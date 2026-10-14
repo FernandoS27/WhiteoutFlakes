@@ -6,6 +6,7 @@
 #include "edit/anim_edits.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/mesh_pose.h"
 #include "edit/node_edits.h"
 #include "edit/node_shapes.h"
 #include "edit/transform_options.h"
@@ -23,6 +24,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -142,8 +144,66 @@ void TransformBar::Build() {
         }
         ImGui::EndDisabled();
         typing_ = typing;
+        if (!nodes)
+            BuildPose(*session);
     }
     ImGui::End();
+}
+
+void TransformBar::BuildPose(edit::EditSession& session) {
+    // Where the meshes are edited (mesh_pose.h): Rest, or an animation at a
+    // time, which the view then stands in and every edit is mapped back from.
+    // Asked for with a mesh in hand; once a pose is up it can always be left.
+    edit::MeshPose& pose = session.State<edit::MeshPose>();
+    const wem::Document& document = session.Document();
+    const edit::TimelineClips clips = edit::ListTimelineClips(document, session.ModelIndex());
+    const bool named = edit::PoseShown(session, pose);
+    const bool open = (!session.MeshPicks().Empty() || named) &&
+                      (!clips.animations.empty() || !clips.globalLoops.empty());
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("|");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!open);
+    ImGui::TextUnformatted(T("transform_bar.pose"));
+    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+    ImGui::SetNextItemWidth(ui::RibbonMetrics().railW * 1.6f);
+    if (ImGui::BeginCombo("##transformbar.pose", named ? document.clips[pose.clip].name.c_str() : T("skin.pose.rest"))) {
+        if (ImGui::Selectable(T("skin.pose.rest"), !named))
+            pose.rest = true;
+        const auto row = [&](u32 clip) {
+            if (clip >= document.clips.size())
+                return;
+            ImGui::PushID(static_cast<int>(clip));
+            if (ImGui::Selectable(document.clips[clip].name.c_str(), named && clip == pose.clip)) {
+                pose.rest = false;
+                if (clip != pose.clip)
+                    pose.ms = 0;
+                pose.clip = clip;
+            }
+            ImGui::PopID();
+        };
+        for (const u32 clip : clips.animations)
+            row(clip);
+        for (const u32 clip : clips.globalLoops)
+            row(clip);
+        ImGui::EndCombo();
+    }
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", T(open ? "transform_bar.pose.tip" : "transform_bar.pose.none"));
+    if (named) {
+        // The scrub, in seconds, as the Skin strip's and the timeline's read.
+        const u32 duration = edit::ClipMs(document.clips[pose.clip]);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(std::max(ImGui::GetFontSize() * 5.0f,
+                                         std::min(ImGui::GetFontSize() * 16.0f, ImGui::GetContentRegionAvail().x)));
+        i32 ms = static_cast<i32>(std::min(pose.ms, duration));
+        char label[32];
+        std::snprintf(label, sizeof(label), "%.3f s", static_cast<double>(ms) / 1000.0);
+        if (ImGui::SliderInt("##transformbar.pose.ms", &ms, 0, static_cast<i32>(duration), label))
+            pose.ms = static_cast<u32>(std::max(ms, 0));
+    }
+    ImGui::EndDisabled();
 }
 
 // ---- Nodes --------------------------------------------------------------------

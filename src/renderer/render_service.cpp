@@ -1099,6 +1099,19 @@ void RenderService::SetGeosetsViewHidden(u32 actor, std::span<const i32> geosetI
     a->render.ApplyViewHidden();
 }
 
+void RenderService::SetGeosetsSeeThrough(u32 actor, std::span<const i32> geosetIds) {
+    model::Actor* a = Scene().Actors().Find(actor);
+    if (!a || std::ranges::equal(geosetIds, a->render.seeThroughGeosets))
+        return;
+    std::vector<i32> ids(geosetIds.begin(), geosetIds.end());
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    if (ids == a->render.seeThroughGeosets)
+        return;
+    a->render.seeThroughGeosets = std::move(ids);
+    a->render.ApplyViewHidden();
+}
+
 void RenderService::SetGeosetMarks(u32 actor, std::span<const core::GeosetMark> marks) {
     if (model::Actor* a = Scene().Actors().Find(actor))
         a->render.SetGeosetMarks(marks);

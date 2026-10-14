@@ -219,6 +219,32 @@ TEST_CASE("Show All is refused while nothing is hidden") {
     CHECK(Find(edit::BuildMeshSubmenu(MeshSubmenu::View, state), C::ShowAll)->enabled);
 }
 
+TEST_CASE("View puts each display verb across the ring from its undoing") {
+    // Hide and Unhide All, Freeze and Unfreeze All, See-Through and Clear,
+    // Isolate and Frame: four apart, so the way back is the opposite throw.
+    MeshWheelState state = At(MeshLevel::Mesh);
+    const edit::MeshWheelRing ring = edit::BuildMeshSubmenu(MeshSubmenu::View, state);
+    CHECK(SectorsOf(ring) == std::vector<Does>{Fire(C::Hide), Fire(C::Freeze), Fire(C::SeeThrough),
+                                               Fire(C::Isolate), Fire(C::ShowAll), Fire(C::UnfreezeAll),
+                                               Fire(C::ClearSeeThrough), Fire(C::Frame)});
+    // An undoing waits for something to undo; See-Through says which way it
+    // is thrown for the selection.
+    CHECK_FALSE(Find(ring, C::UnfreezeAll)->enabled);
+    CHECK_FALSE(Find(ring, C::ClearSeeThrough)->enabled);
+    CHECK(Find(ring, C::SeeThrough)->check == tools::WheelCheck::Off);
+    state.anyFrozen = true;
+    state.anySeeThrough = true;
+    state.selectionSeeThrough = true;
+    const edit::MeshWheelRing lit = edit::BuildMeshSubmenu(MeshSubmenu::View, state);
+    CHECK(Find(lit, C::UnfreezeAll)->enabled);
+    CHECK(Find(lit, C::ClearSeeThrough)->enabled);
+    CHECK(Find(lit, C::SeeThrough)->check == tools::WheelCheck::On);
+    // Freeze and See-Through act on the selection, and say so without one.
+    const edit::MeshWheelRing bare = edit::BuildMeshSubmenu(MeshSubmenu::View, At(MeshLevel::Mesh, false));
+    CHECK_FALSE(Find(bare, C::Freeze)->enabled);
+    CHECK_FALSE(Find(bare, C::SeeThrough)->enabled);
+}
+
 TEST_CASE("Merge is refused when the panel's own check refuses it") {
     MeshWheelState state = At(MeshLevel::Mesh);
     CHECK_FALSE(Find(edit::BuildMeshRing(state), C::Merge)->enabled);

@@ -45,7 +45,7 @@
   "walls.4": "Schalte zurück auf Verschieben ({{KEY:move}}). Halte <kbd>Umschalt</kbd> und ziehe den Pfeil, der nach oben zeigt. Die Fläche steigt, und unter ihr werden Wände gebaut.",
   "alt.walls": "Die Platte, auf der ein kleinerer Quader steht: die Wände, aus der Oberseite hochgezogen.",
   "fig.walls": "Die Ebene Polygon, dann zweimal mit Umschalt ziehen: einmal mit Skalieren für den Rand, einmal mit Verschieben für die Wände.",
-  "walls.note": "<strong>Umschalt, zu Beginn eines Ziehens am Gizmo gehalten, erzeugt neue Geometrie.</strong> Ein Verschieben extrudiert die Auswahl, ein Skalieren fügt einen Ring in sie ein, und ein Drehen klappt sie um die Kante, die dem Zeiger am nächsten liegt. Ohne Umschalt bewegt dasselbe Ziehen nur, was ausgewählt ist. Umschalt wird einmal gelesen, wenn das Ziehen beginnt, und das ganze Ziehen ist ein Schritt für {{UI:edit.undo}} ({{KEY:undo}}).",
+  "walls.note": "<strong>Umschalt, zu Beginn eines Ziehens am Gizmo gehalten, erzeugt neue Geometrie.</strong> Ein Verschieben extrudiert die Auswahl, ein Skalieren fügt einen Ring in sie ein, und ein Drehen klappt sie aus der Fläche heraus, in die Richtung, in die der Ring dreht. Ohne Umschalt bewegt dasselbe Ziehen nur, was ausgewählt ist. Umschalt wird einmal gelesen, wenn das Ziehen beginnt, und das ganze Ziehen ist ein Schritt für {{UI:edit.undo}} ({{KEY:undo}}).",
   "walls.p2": "Während du ziehst, nennt die Beschriftung neben dem Gizmo den Betrag: einen Abstand beim Verschieben, einen Faktor beim Skalieren. Das Mesh-Panel wiederholt die Gesten für die Ebene, auf der du bist. Auf der Ebene Polygon steht dort: „{{UIT:edit.mesh.hint.select}}“.",
 
   "h.roof": "4. Das Dach",

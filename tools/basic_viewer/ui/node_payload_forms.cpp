@@ -21,11 +21,14 @@
 #include "edit/edit_session.h"
 #include "edit/effect_edits.h"
 #include "edit/event_objects.h"
+#include "edit/facefx_edit.h"
 #include "edit/node_shapes.h"
 #include "export/texture_io.h"
 #include "imgui_palette.h"
 #include "io/facefx_actor.h"
 #include "localization.h"
+#include "whiteout/flakes/content_provider.h"
+#include "whiteout/flakes/util/path_utf8.h"
 #include "texture_thumbnail_cache.h"
 #include "ui/curve_editor.h"
 #include "ui/file_dialogs.h"
@@ -555,9 +558,16 @@ public:
 
     /// What the game will do with the actor at @p path: nothing where the file
     /// does not open or one of its bones is not a node here, by exact name
-    /// (`ProcessFacialAnimation` binds all of them or none).
-    void FaceStatus(const std::string& path) {
+    /// (`ProcessFacialAnimation` binds all of them or none); a face off its
+    /// bones where one hangs in another frame than the actor was fitted to.
+    /// Then the button that fits the actor again, and what the file holds.
+    void FaceStatus(std::string& path) {
         const ImVec4 warn = ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram);
+        const auto warned = [&](const char* text) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(warn));
+            ImGui::TextWrapped("%s", text);
+            ImGui::PopStyleColor();
+        };
         // Only the first actor in the file is opened: say so on any other.
         for (u32 n = 0; n < node_; ++n) {
             if (tree_.nodes[n].kind != wem::NodeKind::Wc3FaceFx || tree_.nodes[n].removed)
@@ -565,9 +575,7 @@ public:
             char line[256];
             std::snprintf(line, sizeof(line), T("edit.facefx.not_first"),
                           NodeInspector::NodeLabel(tree_, n).c_str());
-            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(warn));
-            ImGui::TextWrapped("%s", line);
-            ImGui::PopStyleColor();
+            warned(line);
             return;
         }
         if (path.empty()) {
@@ -576,37 +584,200 @@ public:
             ImGui::PopStyleColor();
             return;
         }
-        const std::optional<std::vector<std::string>>& bones = panel_.FaceBones(path);
-        if (!bones) {
-            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(warn));
-            ImGui::TextWrapped("%s", T("edit.facefx.unread"));
-            ImGui::PopStyleColor();
+        NodeInspector::FaceActor& actor = panel_.ReadFaceActor(session_, path);
+        if (!actor.bones) {
+            warned(T("edit.facefx.unread"));
             return;
         }
-        std::string missing;
-        u32 lacking = 0;
-        for (const std::string& bone : *bones) {
-            const bool held = std::any_of(tree_.nodes.begin(), tree_.nodes.end(), [&](const wem::Node& node) {
-                return !node.removed && node.name == bone;
-            });
-            if (held)
-                continue;
-            if (lacking++ < 16)
-                missing += (missing.empty() ? "" : "\n") + bone;
-        }
-        char line[256];
-        if (lacking == 0) {
-            std::snprintf(line, sizeof(line), T("edit.facefx.binds"), static_cast<int>(bones->size()));
+        const io::FaceFxFit& fit = actor.fit;
+        char line[512];
+        if (fit.Fits()) {
+            std::snprintf(line, sizeof(line), T("edit.facefx.binds"), static_cast<int>(fit.bones.size()));
             ImGui::TextWrapped("%s", line);
-            return;
+        } else {
+            // A renamed bone is not found by its old name either.
+            if (const u32 lost = fit.Missing() + fit.Renamed(); lost != 0) {
+                std::snprintf(line, sizeof(line), T("edit.facefx.lacks"), static_cast<int>(lost),
+                              static_cast<int>(fit.bones.size()));
+                warned(line);
+            }
+            if (const u32 moved = fit.Reparented(); moved != 0) {
+                std::snprintf(line, sizeof(line), T("edit.facefx.moved"), static_cast<int>(moved));
+                warned(line);
+            }
+            for (const io::FaceFxBoneFit& bone : fit.bones)
+                FaceChange(bone);
+            if (const u32 rough = fit.Inexact(); rough != 0) {
+                std::snprintf(line, sizeof(line), T("edit.facefx.inexact"), static_cast<int>(rough));
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                ImGui::TextWrapped("%s", line);
+                ImGui::PopStyleColor();
+            }
         }
-        std::snprintf(line, sizeof(line), T("edit.facefx.lacks"), static_cast<int>(lacking),
-                      static_cast<int>(bones->size()));
-        ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(warn));
+        Regenerate(actor, path);
+        FaceSummary(actor);
+    }
+
+    /// One bone the fit changes, as a row: what the model did to it.
+    void FaceChange(const io::FaceFxBoneFit& bone) {
+        if (!bone.Changes())
+            return;
+        char line[512];
+        if (bone.missing) {
+            std::snprintf(line, sizeof(line), T("edit.facefx.row.missing"), bone.bone.c_str());
+        } else if (bone.reparented) {
+            const std::string from = bone.oldParent.empty() ? T("edit.facefx.root") : bone.oldParent;
+            const std::string to = bone.newParent.empty() ? T("edit.facefx.root") : bone.newParent;
+            std::snprintf(line, sizeof(line), T("edit.facefx.row.reparented"), bone.bone.c_str(), from.c_str(),
+                          to.c_str());
+        } else {
+            std::snprintf(line, sizeof(line), T("edit.facefx.row.renamed"), bone.bone.c_str(),
+                          bone.renamedTo.c_str());
+        }
+        const bool rough = bone.reparented && !bone.exact;
+        if (rough)
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::Bullet();
+        ImGui::SameLine();
         ImGui::TextWrapped("%s", line);
-        ImGui::PopStyleColor();
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", missing.c_str());
+        if (rough) {
+            ImGui::PopStyleColor();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s",
+                                  T(bone.parentLost ? "edit.facefx.parent_lost.tip" : "edit.facefx.inexact.tip"));
+        }
+    }
+
+    /// Fit the actor at @p path to the model as it stands, write it beside the
+    /// model and name it here: one undo step for the name. The game's own file
+    /// is never written over (`edit::RegeneratedActorPath`).
+    void Regenerate(NodeInspector::FaceActor& actor, std::string& path) {
+        const std::filesystem::path folder = panel_.DiskFolder();
+        const char* refusal = actor.fit.Fits()    ? "edit.facefx.regenerate.fits"
+                              : !actor.archive    ? "edit.facefx.regenerate.unread"
+                              : folder.empty()    ? "edit.facefx.regenerate.no_folder"
+                                                  : nullptr;
+        const std::filesystem::path& model = panel_.ctx_.app.Documents().ActiveState().modelPath;
+        const std::string stored =
+            edit::RegeneratedActorPath(io::PathToUtf8(model.stem()), path, [&](const std::string& name) {
+                std::error_code ec;
+                return !folder.empty() && std::filesystem::exists(folder / io::FsPathFromUtf8(name), ec);
+            });
+        ImGui::BeginDisabled(refusal != nullptr);
+        const bool pressed = ImGui::Button(T("edit.facefx.regenerate"));
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal)) {
+            char tip[768];
+            if (refusal)
+                std::snprintf(tip, sizeof(tip), "%s", T(refusal));
+            else
+                std::snprintf(tip, sizeof(tip), T("edit.facefx.regenerate.tip"), stored.c_str());
+            ImGui::SetTooltip("%s", tip);
+        }
+        if (pressed && !refusal) {
+            char line[512];
+            const std::optional<edit::FaceFxRegenerated> made =
+                edit::RegenerateFaceFxActor(session_, path, *actor.archive);
+            if (!made || !WriteFileCreatingDirs(folder / io::FsPathFromUtf8(stored), made->bytes)) {
+                std::snprintf(line, sizeof(line), T("edit.facefx.regenerate.failed"), stored.c_str());
+                actor.notice = line;
+                actor.noticeFailed = true;
+            } else {
+                // The new file fits the model as it stands; the old one keeps
+                // the rig it fitted, for an undo back to it.
+                edit::NoteFaceFxRig(session_, stored);
+                std::snprintf(line, sizeof(line), T("edit.facefx.regenerated"), stored.c_str(),
+                              static_cast<int>(made->fit.Missing()), static_cast<int>(made->fit.Renamed()),
+                              static_cast<int>(made->fit.Reparented()));
+                std::string notice = line;
+                Discrete("##regenerated", path, [&](std::string& v) {
+                    v = stored;
+                    return v != path;
+                });
+                ++panel_.faceActorSerial_;
+                // Read again, and the notice kept across the re-read.
+                NodeInspector::FaceActor& again = panel_.ReadFaceActor(session_, path);
+                again.notice = std::move(notice);
+                again.noticeFailed = false;
+                return;
+            }
+        }
+        if (!actor.notice.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text,
+                                  actor.noticeFailed ? ui::ChromeInk(ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram))
+                                                     : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("%s", actor.notice.c_str());
+            ImGui::PopStyleColor();
+        }
+    }
+
+    /// What the actor file holds: its name, the file that opened, its bones,
+    /// face graph, animations and phoneme map.
+    void FaceSummary(const NodeInspector::FaceActor& actor) {
+        if (!Begin("edit.facefx.section", true))
+            return;
+        char value[512];
+        ImGui::LabelText(T("edit.facefx.name"), "%s", actor.name.c_str());
+        // The file's own name in the row; where it was found, and the SDK that
+        // wrote it, on hover.
+        const usize slash = actor.opened.find_last_of("/\\");
+        const std::string leaf = slash == std::string::npos ? actor.opened : actor.opened.substr(slash + 1);
+        ImGui::LabelText(T("edit.facefx.file"), "%s", leaf.c_str());
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) {
+            if (actor.archive)
+                std::snprintf(value, sizeof(value), T("edit.facefx.file_value"), actor.opened.c_str(),
+                              static_cast<int>(actor.archive->header.sdk),
+                              static_cast<int>(actor.archive->header.format));
+            else
+                std::snprintf(value, sizeof(value), "%s", actor.opened.c_str());
+            ImGui::SetTooltip("%s", value);
+        }
+        if (actor.archive) {
+            const io::FaceFxArchive& a = *actor.archive;
+            const auto poses = std::count_if(a.graph.nodes.begin(), a.graph.nodes.end(),
+                                             [](const io::FaceFxGraphNode& n) { return n.type == 4; });
+            std::snprintf(value, sizeof(value), T("edit.facefx.graph_value"), static_cast<int>(a.graph.nodes.size()),
+                          static_cast<int>(poses));
+            ImGui::LabelText(T("edit.facefx.graph"), "%s", value);
+            std::string anims;
+            const auto list = [&](const io::FaceFxAnimGroup& group) {
+                for (const io::FaceFxAnim& anim : group.anims)
+                    anims += (anims.empty() ? "" : ", ") + anim.name;
+            };
+            list(a.defaultGroup);
+            for (const io::FaceFxAnimGroup& group : a.groups)
+                list(group);
+            if (anims.empty())
+                anims = T("edit.panel.none");
+            ImGui::LabelText(T("edit.facefx.anims"), "%s", anims.c_str());
+            std::snprintf(value, sizeof(value), T("edit.facefx.phonemes_value"),
+                          static_cast<int>(a.phonemes.map.size()), static_cast<int>(a.phonemes.targets.size()));
+            ImGui::LabelText(T("edit.facefx.phonemes"), "%s", value);
+        } else {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            std::snprintf(value, sizeof(value), T("edit.facefx.partial"), actor.archiveError.c_str());
+            ImGui::TextWrapped("%s", value);
+            ImGui::PopStyleColor();
+        }
+        // Each bone and the model node the game moves with it.
+        char header[128];
+        std::snprintf(header, sizeof(header), T("edit.facefx.bone_list"), static_cast<int>(actor.bones->size()));
+        if (ImGui::TreeNode("##facefx_bones", "%s", header)) {
+            const ImVec4 warn = ui::ChromeInk(ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram));
+            for (const io::FaceFxBoneFit& bone : actor.fit.bones) {
+                const bool lost = bone.missing || bone.renamed;
+                if (lost)
+                    ImGui::PushStyleColor(ImGuiCol_Text, warn);
+                if (bone.node != bone.bone)
+                    ImGui::BulletText("%s \xE2\x86\x92 %s", bone.bone.c_str(), bone.node.c_str());
+                else
+                    ImGui::BulletText("%s", bone.bone.c_str());
+                if (lost)
+                    ImGui::PopStyleColor();
+            }
+            ImGui::TreePop();
+        }
+        End();
     }
 
     /// What a Warcraft III event object plays: a category, and which row of
@@ -1102,16 +1273,45 @@ std::string StoredActorPath(const std::string& path) {
 
 } // namespace
 
-const std::optional<std::vector<std::string>>& NodeInspector::FaceBones(const std::string& path) {
+NodeInspector::FaceActor& NodeInspector::ReadFaceActor(edit::EditSession& session, const std::string& path) {
     const Document* doc = ctx_.app.Documents().Active();
     const void* provider = doc ? doc->provider.get() : nullptr;
-    if (!faceActorRead_ || faceActorPath_ != path || faceActorProvider_ != provider) {
-        faceActorRead_ = true;
-        faceActorPath_ = path;
-        faceActorProvider_ = provider;
-        faceActorBones_ = doc && doc->provider ? io::WarcraftFaceFxBones(*doc->provider, path) : std::nullopt;
+    FaceActor& actor = faceActor_;
+    if (!actor.read || actor.path != path || actor.provider != provider || actor.serial != faceActorSerial_) {
+        actor = FaceActor{};
+        actor.read = true;
+        actor.path = path;
+        actor.provider = provider;
+        actor.serial = faceActorSerial_;
+        // The first candidate that opens is the one the game takes, read or not.
+        for (const std::string& candidate : io::FaceFxActorPaths(path)) {
+            const std::optional<std::vector<u8>> bytes =
+                doc && doc->provider ? doc->provider->ReadFile(candidate) : std::nullopt;
+            if (!bytes)
+                continue;
+            actor.opened = candidate;
+            actor.archive = io::ReadFaceFxArchive(*bytes, &actor.archiveError);
+            if (actor.archive) {
+                actor.name = actor.archive->name;
+                actor.bones.emplace();
+                for (const io::FaceFxBone& bone : actor.archive->bones)
+                    actor.bones->push_back(bone.name);
+            } else if (const std::optional<io::FaceFxActor> partial = io::ReadFaceFxActor(*bytes)) {
+                actor.name = partial->name;
+                actor.bones = partial->bones;
+            }
+            break;
+        }
     }
-    return faceActorBones_;
+    if (actor.bones && (actor.fitSession != session.Serial() || actor.fitGeneration != session.Generation() ||
+                        actor.fitRevision != session.Revision() || actor.fitNumbering != session.Numbering())) {
+        actor.fitSession = session.Serial();
+        actor.fitGeneration = session.Generation();
+        actor.fitRevision = session.Revision();
+        actor.fitNumbering = session.Numbering();
+        actor.fit = edit::CheckFaceFxActor(session, path, *actor.bones);
+    }
+    return actor;
 }
 
 std::filesystem::path NodeInspector::DiskFolder() const {

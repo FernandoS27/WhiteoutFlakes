@@ -474,6 +474,10 @@ public:
         return noMaterialColor_;
     }
     void SetNoMaterialColor(const Vector3f& color, bool save);
+    /// The colour the actor on screen's geosets are multiplied by, laid again:
+    /// that colour, and a frozen mesh's dimming (`DocumentState::frozenGeosets`),
+    /// which a freeze changes between rebuilds.
+    void RepaintGeosets();
     /// Once a frame, after the UI: the active session's options become the
     /// ones a new tab opens with (edit_defaults.h), written to the ini once no
     /// button is held, so dragging a step is one write rather than one a frame.
@@ -547,6 +551,9 @@ private:
     /// The Skin workspace's pose strip, asserted per frame as the timeline is
     /// (EDIT_MODE_SKIN_DESIGN.md §11.1).
     void TickSkinPose(DocumentState& state, renderer::model::Actor& actor);
+    /// The Mesh workspace's pose, the same way, while its bar names an
+    /// animation (mesh_pose.h).
+    void TickMeshPose(DocumentState& state, renderer::model::Actor& actor);
     /// Anim Layers' share of `Tick`: its playhead played on, and the actor's
     /// own sequence pinned to the main's time under the pose feed's.
     void TickWorkshopLayers(DocumentState& state, renderer::model::Actor& actor, f32 dt);
@@ -609,7 +616,8 @@ private:
     /// The render mode the active document's scene is in — §2's tie-break
     /// between the two Warcraft III profiles.
     bool IsHd() const;
-    /// Lays `noMaterialColor_` on @p actor's geosets that wear no material.
+    /// Lays `noMaterialColor_` on @p actor's geosets that wear no material, and
+    /// dims the frozen ones.
     void PaintNoMaterial(const DocumentState& state, renderer::model::Actor& actor) const;
     /// `SolveTPose` without the commit: the solve stored in the document, and
     /// its entry. Empty when the rig has no limb the record can name.

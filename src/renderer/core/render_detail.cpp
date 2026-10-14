@@ -274,9 +274,13 @@ CollectedDrawLists BuildDrawLists(
 
             if (geo.surfaceCount == 0) {
                 // The sole authority. Asked per geoset per frame, through the
-                // interface, so a non-WC3 model answers with its own rule.
+                // interface, so a non-WC3 model answers with its own rule. A
+                // geoset the host shows see-through is the ghost of what would
+                // draw, and of nothing the source hides unless ghosts are on.
                 const core::SurfaceClass sc = classifier->Classify(view, geo);
-                if (sc.visible)
+                if (sc.visible && geo.seeThrough)
+                    emitGhost();
+                else if (sc.visible)
                     emit(sc, core::SurfaceKey{});
                 else if (mi->render.ghostHidden)
                     emitGhost();

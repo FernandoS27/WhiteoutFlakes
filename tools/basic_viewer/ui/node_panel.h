@@ -33,6 +33,8 @@
 // ============================================================================
 
 #include "edit/node_edits.h"
+#include "io/facefx_archive.h"
+#include "io/facefx_fit.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/anim/pose_stage.h>
@@ -231,14 +233,38 @@ private:
     std::string eventCode_;
     u32 eventCodeNode_ = edit::wem::kInvalidNode;
 
-    /// The bones the FaceFX actor at @p path binds, as the game looks them up
-    /// (`io::WarcraftFaceFxBones`), through the document's own provider; nothing
-    /// where no file opens. Read again only when the path or the document moved.
-    const std::optional<std::vector<std::string>>& FaceBones(const std::string& path);
-    std::string faceActorPath_;
-    const void* faceActorProvider_ = nullptr;
-    bool faceActorRead_ = false;
-    std::optional<std::vector<std::string>> faceActorBones_;
+    /// The FaceFX actor at a node's path, read through the document's own
+    /// provider as the game opens it (`io::FaceFxActorPaths`), and how it fits
+    /// the model.
+    struct FaceActor {
+        std::string path;
+        const void* provider = nullptr;
+        u32 serial = 0;
+        bool read = false;
+        std::string opened; ///< The file that opened; empty when none did.
+        /// Its bones as the actor spells them; nothing where the file is not
+        /// an actor, as the game takes nothing from it.
+        std::optional<std::vector<std::string>> bones;
+        std::string name;
+        /// The whole file, where it reads; why not in `archiveError`.
+        std::optional<io::FaceFxArchive> archive;
+        std::string archiveError;
+        /// Against the edited model, re-planned when the session moves.
+        io::FaceFxFit fit;
+        u64 fitSession = 0;
+        u32 fitGeneration = ~0u;
+        u32 fitRevision = ~0u;
+        u32 fitNumbering = ~0u;
+        /// What the last Regenerate did.
+        std::string notice;
+        bool noticeFailed = false;
+    };
+    /// Read again only when the path, the document or `faceActorSerial_`
+    /// moved, and fitted again when the session did.
+    FaceActor& ReadFaceActor(edit::EditSession& session, const std::string& path);
+    FaceActor faceActor_;
+    /// Moved by a Regenerate, which may rewrite the file the path names.
+    u32 faceActorSerial_ = 0;
 
     // ---- The forms' texture thumbnails and keyed chips (EDIT_MODE_EFFECTS_DESIGN.md §7.4) ----
     /// The thumbnail cache, begun for the frame on its first use in it.

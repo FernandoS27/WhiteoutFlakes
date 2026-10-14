@@ -1621,6 +1621,8 @@ add_library(WhiteoutFlakesLib STATIC
     src/io/mdx_animation.cpp
     src/io/mdx_model_adapter.cpp
     src/io/facefx_actor.cpp
+    src/io/facefx_archive.cpp
+    src/io/facefx_fit.cpp
     src/io/team_glow_data.cpp
     src/io/file_resolver.cpp
     src/io/file_content_provider.cpp
@@ -2489,6 +2491,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # Workshop tool that shows them.
     tools/basic_viewer/edit/extent_edits.cpp
     tools/basic_viewer/edit/extents_tool.cpp
+    # The FaceFX actor against the edited model, and regenerated to fit it.
+    tools/basic_viewer/edit/facefx_edit.cpp
     # The Profiles workspace: add, delete and activate a profile's material set.
     tools/basic_viewer/edit/profile_edits.cpp
     tools/basic_viewer/edit/profile_mask.cpp

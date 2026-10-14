@@ -58,6 +58,9 @@ edit::MeshWheelState MeshWheel::State(const edit::EditSession& session) const {
                           ? !session.MeshPicks().Empty()
                           : !session.ElementPicks().EmptyAt(state.level);
     state.anyHidden = !ctx_.app.Documents().ActiveState().hiddenGeosets.empty();
+    state.anyFrozen = meshes_.AnyFrozen();
+    state.anySeeThrough = meshes_.AnySeeThrough();
+    state.selectionSeeThrough = meshes_.SelectionSeeThrough();
     state.hiddenMeshes = session.MeshView().hiddenMeshes;
     // An armed press is a tool in flight too, so the ring says the same thing
     // about it: starting another would settle this one.
@@ -287,6 +290,18 @@ void MeshWheel::Run(edit::EditSession& session, u32 id) {
         break;
     case C::ShowAll:
         meshes_.ShowAll();
+        break;
+    case C::Freeze:
+        meshes_.FreezeSelected();
+        break;
+    case C::UnfreezeAll:
+        meshes_.UnfreezeAll();
+        break;
+    case C::SeeThrough:
+        meshes_.ToggleSeeThrough();
+        break;
+    case C::ClearSeeThrough:
+        meshes_.ClearSeeThrough();
         break;
     case C::HiddenMeshes:
         session.MeshView().hiddenMeshes = !session.MeshView().hiddenMeshes;

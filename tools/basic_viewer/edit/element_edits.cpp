@@ -1,10 +1,12 @@
 #include "edit/element_edits.h"
 
+#include "edit/mesh_pose.h"
 #include "edit/normal_edits.h"
 
 #include <whiteout/models/wem/geometry/builder.h>
 #include <whiteout/models/wem/geometry/primitives.h>
 #include <whiteout/models/wem/geometry/triangulation.h>
+#include <whiteout/models/wem/skinning/deform.h>
 #include <whiteout/models/wem/skinning/mirror.h>
 
 #include "edit/element_selection.h"
@@ -18,6 +20,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <string>
 #include <utility>
 
@@ -94,6 +97,52 @@ std::vector<u32> FacesAround(const wem::Mesh& mesh, const std::vector<u32>& vert
                 faces.push_back(f.value());
     }
     return SortedUnique(std::move(faces));
+}
+
+/// @p part's way out to @p pose and back (mesh_pose.h), from @p mesh's own
+/// influences; nothing at rest. A matrix with nothing to undo -- a bone the
+/// animation scales to a point -- is left out, and its vertex moves at rest.
+void PosePart(MoveDrag::Part& part, const wem::Mesh& mesh, const ViewPose* pose) {
+    if (!pose || pose->Rest())
+        return;
+    const std::vector<Matrix44f> skin = wem::skinning::VertexSkinMatrices(mesh, pose->skin);
+    part.toPosed.reserve(part.vertices.size());
+    part.toRest.reserve(part.vertices.size());
+    for (const u32 v : part.vertices) {
+        Matrix44f m = v < skin.size() ? skin[v] : Matrix44f::identity();
+        const auto& d = m.data;
+        const f32 det = d[0][0] * (d[1][1] * d[2][2] - d[1][2] * d[2][1]) -
+                        d[0][1] * (d[1][0] * d[2][2] - d[1][2] * d[2][0]) +
+                        d[0][2] * (d[1][0] * d[2][1] - d[1][1] * d[2][0]);
+        if (!(std::abs(det) > 1e-9f))
+            m = Matrix44f::identity();
+        part.toPosed.push_back(m);
+        part.toRest.push_back(Matrix44f::inverse(m));
+    }
+}
+
+/// Whether @p delta is the identity, entry for entry.
+bool Still(const Matrix44f& delta) {
+    const Matrix44f one = Matrix44f::identity();
+    for (usize r = 0; r < 4; ++r)
+        for (usize c = 0; c < 4; ++c)
+            if (delta.data[r][c] != one.data[r][c])
+                return false;
+    return true;
+}
+
+/// Where the view shows @p drag's primary: its base, posed where a pose is up.
+void SeePrimary(MoveDrag& drag) {
+    drag.primarySeen = drag.primaryBase;
+    for (const MoveDrag::Part& part : drag.parts) {
+        if (part.mesh != drag.primaryMesh || part.toPosed.empty())
+            continue;
+        for (usize i = 0; i < part.vertices.size(); ++i)
+            if (part.vertices[i] == drag.primaryVertex) {
+                drag.primarySeen = ::whiteout::transform_point(drag.primaryBase, part.toPosed[i]);
+                return;
+            }
+    }
 }
 
 /// The custom normals of @p faces as they stand, a corner each: what a drag
@@ -279,6 +328,8 @@ const char* RefusalKey(const ToolRefusal& refusal) {
         return "edit.mesh.refused.needs_two_polygons";
     if (refusal.viewer == ViewerRefusal::NeedsBorderEdges)
         return "edit.mesh.refused.needs_border_edges";
+    if (refusal.viewer == ViewerRefusal::Posed)
+        return "edit.mesh.refused.posed";
     return RefusalKey(refusal.model);
 }
 
@@ -483,6 +534,7 @@ ToolRefusal BeginMove(const ElementScope& scope, MeshLevel level, MoveDrag& drag
         }
         part.faces = FacesAround(mesh, part.vertices);
         part.held = HeldNormals(mesh, part.faces);
+        PosePart(part, mesh, scope.pose);
         // A move renumbers nothing; its finish keeps the rows of the faces it
         // bent valid (§5.3).
         wem::geom::ModelPlan plan;
@@ -505,6 +557,7 @@ ToolRefusal BeginMove(const ElementScope& scope, MeshLevel level, MoveDrag& drag
         drag.primaryVertex = drag.parts.front().vertices.front();
         drag.primaryBase = drag.parts.front().base.front();
     }
+    SeePrimary(drag);
     session.BeginLive(std::move(gesture), /*reshaped=*/false);
     return {};
 }
@@ -518,13 +571,28 @@ void MoveTo(EditSession& session, MoveDrag& drag, const Matrix44f& delta, const 
             continue;
         wem::Mesh& mesh = model.meshes[part.mesh];
         const std::span<Vector3f> positions = mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        // Under a pose the delta is the posed view's: each point goes out to
+        // the pose through its own matrix, moves, and comes back to rest. A
+        // still delta skips the trip, whose rounding would read as a move
+        // (§5.3 rule 7).
+        const bool posed =
+            part.toPosed.size() == part.vertices.size() && part.toRest.size() == part.vertices.size();
+        const bool still = Still(delta);
         for (usize i = 0; i < part.vertices.size(); ++i) {
             if (part.vertices[i] >= positions.size())
                 continue;
             // The primary lands exactly: its point's members share its base,
             // since the prepare snapped a point to one position (§2.2).
             const bool primary = snapTo && part.mesh == drag.primaryMesh && part.base[i] == drag.primaryBase;
-            positions[part.vertices[i]] = primary ? *snapTo : ::whiteout::transform_point(part.base[i], delta);
+            if (primary)
+                positions[part.vertices[i]] =
+                    posed ? ::whiteout::transform_point(*snapTo, part.toRest[i]) : *snapTo;
+            else if (posed && !still)
+                positions[part.vertices[i]] = ::whiteout::transform_point(
+                    ::whiteout::transform_point(::whiteout::transform_point(part.base[i], part.toPosed[i]), delta),
+                    part.toRest[i]);
+            else
+                positions[part.vertices[i]] = ::whiteout::transform_point(part.base[i], delta);
         }
         if (reshade)
             Reshade(mesh, part.faces, part.vertices, part.base, part.held);
@@ -1224,6 +1292,9 @@ ToolRefusal BeginCloneDrag(const ElementScope& scope, MeshLevel level, MoveDrag&
             part.base.push_back(motion.base);
         }
         part.faces = FacesAround(document, part.vertices);
+        // The clone's vertices carry their sources' skin, so they leave for
+        // the pose and come back as those did.
+        PosePart(part, document, scope.pose);
         gesture.plans.push_back(std::move(made));
         drag.parts.push_back(std::move(part));
     }
@@ -1255,6 +1326,7 @@ ToolRefusal BeginCloneDrag(const ElementScope& scope, MeshLevel level, MoveDrag&
         drag.primaryVertex = drag.parts.front().vertices.front();
         drag.primaryBase = drag.parts.front().base.front();
     }
+    SeePrimary(drag);
     drag.kind = kind;
     // The selection is the clone from the first frame (rule 6), in the plan's
     // own numbering, which the mesh keeps until Apply canonicalises it and
@@ -1311,6 +1383,79 @@ ToolRefusal BeginHingeDrag(const ElementScope& scope, MeshLevel level, MoveDrag&
                                          : geom::PlanHingeBorder(mesh, skinning::BuildPointTable(mesh), chosen,
                                                                  at, axis);
                           });
+}
+
+bool HingeByTurn(const ElementScope& scope, const Matrix44f& turn, u32* mesh, u32* edge) {
+    const wem::Model& model = ModelOf(scope.session);
+    struct Side {
+        u32 mesh;
+        u32 edge;
+        Vector3f middle;
+    };
+    std::vector<Side> sides;
+    // Twice the selection's area along its normal (Newell's sum), so a large
+    // face counts for more than a sliver; and twice its area, whatever way
+    // each face looks.
+    Vector3f normal{0, 0, 0};
+    f32 area = 0.0f;
+    for (const u32 m : SelectedMeshes(scope, MeshLevel::Polygon)) {
+        const PreparedMesh* view = scope.views.Of(m);
+        const ElementSelection* picks = scope.session.ElementPicks().Find(m);
+        if (!view || !picks)
+            continue;
+        const wem::Mesh& viewed = view->View(model, m);
+        if (!viewed.hasConnectivity())
+            continue;
+        const geom::Topology& topology = viewed.topology();
+        const std::span<const Vector3f> pos = view->cast.positions;
+        std::vector<u8> chosen(topology.faceCount(), 0);
+        for (const u32 f : picks->polygons.Items())
+            if (f < chosen.size())
+                chosen[f] = 1;
+        for (const u32 f : picks->polygons.Items()) {
+            if (f >= chosen.size() || topology.isDeleted(geom::FaceId(f)))
+                continue;
+            Vector3f face{0, 0, 0};
+            for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f))) {
+                const u32 a = topology.from(h).value();
+                const u32 b = topology.to(h).value();
+                if (a >= pos.size() || b >= pos.size())
+                    continue;
+                face = face + ::whiteout::cross(pos[a], pos[b]);
+                const geom::FaceId across = topology.face(geom::Topology::opposite(h));
+                if (!across.valid() || across.value() >= chosen.size() || chosen[across.value()] == 0)
+                    sides.push_back({m, geom::Topology::edge(h).value(), (pos[a] + pos[b]) * 0.5f});
+            }
+            normal = normal + face;
+            area += face.length();
+        }
+    }
+    // A band round a limb looks every way at once: it has no outside to swing
+    // out of.
+    if (sides.empty() || !(normal.length() > 0.25f * area))
+        return false;
+    normal = normal.normalized();
+    f32 deepest = std::numeric_limits<f32>::max();
+    f32 highest = -std::numeric_limits<f32>::max();
+    f32 farthest = 0.0f;
+    usize at = 0;
+    for (usize i = 0; i < sides.size(); ++i) {
+        const Vector3f moved = ::whiteout::transform_point(sides[i].middle, turn) - sides[i].middle;
+        const f32 lift = moved.dot(normal);
+        if (lift < deepest) {
+            deepest = lift;
+            at = i;
+        }
+        highest = std::max(highest, lift);
+        farthest = std::max(farthest, moved.length());
+    }
+    // A spin about the normal moves every side along the surface: no side is
+    // taken in further than another, and none is the hinge.
+    if (highest - deepest <= 0.1f * farthest)
+        return false;
+    *mesh = sides[at].mesh;
+    *edge = sides[at].edge;
+    return true;
 }
 
 ToolRefusal BeginInsetDrag(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 primaryMesh,

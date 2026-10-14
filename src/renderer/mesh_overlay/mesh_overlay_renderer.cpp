@@ -380,8 +380,11 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
     const i32 geosetId = view->model->gpuGeosets[static_cast<usize>(draw.geoIdx)].geosetId;
     const u8 mark = MarkOf(*view, draw.geoIdx);
     // A modelling level's display of this geoset, and the hover, when either
-    // is on it (EDIT_MODE_MODELLING_DESIGN.md §6.2).
-    const core::GeosetElementDisplay* display = draw.ghost ? nullptr : overlay.DisplayOf(geosetId);
+    // is on it (EDIT_MODE_MODELLING_DESIGN.md §6.2). A see-through geoset is a
+    // ghost that is still being edited, so it keeps its display.
+    const bool seeThrough = view->model->gpuGeosets[static_cast<usize>(draw.geoIdx)].seeThrough;
+    const core::GeosetElementDisplay* display =
+        draw.ghost && !seeThrough ? nullptr : overlay.DisplayOf(geosetId);
     const bool hovered = overlay.Hovers(geosetId);
     const u32 hover = hovered ? core::PackMeshHover(overlay.hoverKind,
                                                     static_cast<u32>(overlay.hoverIds.size()))

@@ -15,6 +15,7 @@
 
 #include "edit/edit_session.h"
 #include "edit/element_view.h"
+#include "edit/mesh_pose.h"
 
 #include <span>
 #include <utility>
@@ -28,6 +29,9 @@ struct RefreshOptions {
     /// Unmodelled meshes with at least this many faces are left for a task
     /// unless @ref prepareNow.
     u32 taskFaces = ~0u;
+    /// The pose the casts are wanted at: the Mesh workspace's (mesh_pose.h),
+    /// and rest -- null -- for everything else, an agent's command included.
+    const ViewPose* pose = nullptr;
 };
 
 struct RefreshOutcome {

@@ -89,6 +89,11 @@ bool Hidden(const DocumentState& state, u32 geoset) {
                               static_cast<i32>(geoset));
 }
 
+bool Frozen(const DocumentState& state, u32 geoset) {
+    return std::binary_search(state.frozenGeosets.begin(), state.frozenGeosets.end(),
+                              static_cast<i32>(geoset));
+}
+
 } // namespace
 
 SkinOverlay::SkinOverlay(UiContext& ctx, NodeOverlay& nodes) : ctx_(ctx), nodes_(nodes) {}
@@ -118,12 +123,17 @@ bool SkinOverlay::Prepare(edit::EditSession& session) {
     // EDIT_MODE_MESH §3.4's filter, unchanged (§3.5).
     const bool ghosts = session.SkinView().hiddenMeshes;
     pickable_.assign(meshCount, 0);
+    // A mesh the Mesh wheel froze is not picked here either.
     for (u32 m = 0; m < meshCount; ++m) {
         bool viewHidden = false;
-        for (const u32 g : GeosetsOf(state, m))
+        bool frozen = false;
+        for (const u32 g : GeosetsOf(state, m)) {
             viewHidden = viewHidden || Hidden(state, g);
+            frozen = frozen || Frozen(state, g);
+        }
         pickable_[m] = edit::WhyMeshAbsent(mdl, m, session.Profile(), viewHidden, ghosts) ==
-                               edit::MeshAbsence::None
+                                   edit::MeshAbsence::None &&
+                               !frozen
                            ? 1
                            : 0;
     }

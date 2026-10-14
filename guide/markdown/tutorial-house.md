@@ -81,7 +81,7 @@ The walls come out of the floor's top face. That needs the face on its own, so t
 
 Polygon level, then two Shift-drags: one with scale for the margin, one with move for the walls.
 
-> **Shift held as a gizmo drag begins makes new geometry.** A move extrudes the selection, a scale insets it and a rotation hinges it on the edge nearest the pointer. Without Shift the same drag only moves what is selected. Shift is read once, as the drag starts, and the whole drag is one step for *Undo* (<kbd>Ctrl</kbd>+<kbd>Z</kbd>).
+> **Shift held as a gizmo drag begins makes new geometry.** A move extrudes the selection, a scale insets it and a rotation hinges it out of the surface, the way the ring turns. Without Shift the same drag only moves what is selected. Shift is read once, as the drag starts, and the whole drag is one step for *Undo* (<kbd>Ctrl</kbd>+<kbd>Z</kbd>).
 
 While you drag, the label beside the gizmo gives the amount: a distance for a move, a factor for a scale. The Mesh panel repeats the gestures for the level you are in. At the Polygon level it reads: "Click select · Shift add · Ctrl toggle · Ctrl+Shift remove · Double-click loop · Shift-drag the gizmo extrudes · Right-click menu · Alt pan".
 

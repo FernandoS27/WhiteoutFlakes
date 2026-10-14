@@ -33,6 +33,7 @@
 #include "edit/material_edits.h"
 #include "edit/mesh_edits.h"
 #include "edit/mesh_pick.h"
+#include "edit/mesh_pose.h"
 #include "edit/mesh_stats.h"
 #include "edit/auto_ik.h"
 #include "edit/node_commands.h"
@@ -2859,8 +2860,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-mesh-step-aim" ||
         panel == "edit-mesh-wheel" || panel == "edit-mesh-wheel-edge" ||
         panel == "edit-mesh-wheel-level" ||
-        panel == "edit-mesh-wheel-select" || panel == "edit-mesh-wheel-planar" ||
-        panel == "edit-mesh-create")
+        panel == "edit-mesh-wheel-select" || panel == "edit-mesh-wheel-planar" || panel == "edit-mesh-wheel-view" ||
+        panel == "edit-mesh-create" || panel == "edit-mesh-posed" || panel == "edit-mesh-see-through")
         return OpenMeshForShot(panel);
     // The Skin workspace (EDIT_MODE_SKIN_DESIGN.md §17, S8).
     if (panel.rfind("edit-skin", 0) == 0)
@@ -4886,6 +4887,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         {"edit-mesh-wheel-level", edit::MeshSubmenu::Level},
         {"edit-mesh-wheel-select", edit::MeshSubmenu::Select},
         {"edit-mesh-wheel-planar", edit::MeshSubmenu::Planar},
+        {"edit-mesh-wheel-view", edit::MeshSubmenu::View},
     };
     for (const auto& [name, submenu] : kWheelShots) {
         if (panel == name) {
@@ -4895,6 +4897,42 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
             meshWheel_.HoldOpenForShot(submenu, ImVec2(420.0f, 300.0f));
             return true;
         }
+    }
+    if (panel == "edit-mesh-see-through") {
+        // The wheel's View ▸ (EDIT_MODE_MESH_DESIGN.md §2.5): the biggest mesh
+        // see-through, the next frozen and dim, at the Mesh level.
+        if (drawn.size() < 2)
+            return false;
+        session->SetLevel(edit::MeshLevel::Mesh);
+        meshOverlay_.LookForShot(drawn[0], drawn[1]);
+        return true;
+    }
+    if (panel == "edit-mesh-posed") {
+        // The bar's pose (EDIT_MODE_MODELLING_DESIGN.md §4.6): the Polygon
+        // level's loop, in a death clip half-way through -- the actor posed,
+        // the cage and the gizmo with it, and the bar naming the clip.
+        session->SetLevel(edit::MeshLevel::Polygon);
+        picks.Clear();
+        elementOverlay_.SelectLoopForShot();
+        const wem::Document& document = session->Document();
+        edit::MeshPose& pose = session->State<edit::MeshPose>();
+        for (u32 c = 0; c < document.clips.size(); ++c) {
+            if (document.clips[c].model != model)
+                continue;
+            std::string name = document.clips[c].name;
+            std::transform(name.begin(), name.end(), name.begin(),
+                           [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+            if (pose.rest || name.find("death") != std::string::npos) {
+                pose.clip = c;
+                pose.rest = false;
+                if (name.find("death") != std::string::npos)
+                    break;
+            }
+        }
+        if (pose.rest)
+            return false;
+        pose.ms = edit::ClipMs(document.clips[pose.clip]) / 2;
+        return true;
     }
     if (panel == "edit-mesh-wheel-edge") {
         // The EDGE level's ring, which the shots above cannot show: they all

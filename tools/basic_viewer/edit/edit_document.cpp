@@ -12,10 +12,12 @@
 #include "edit/effect_stage_doc.h"
 #include "edit/extent_edits.h"
 #include "edit/extents_tool.h"
+#include "edit/facefx_edit.h"
 #include "edit/anim_layers.h"
 #include "edit/anim_layers_cache.h"
 #include "edit/anim_mix.h"
 #include "edit/mesh_edits.h"
+#include "edit/mesh_pose.h"
 #include "edit/portrait.h"
 #include "edit/pose_feed.h"
 #include "edit/skin_edits.h"
@@ -74,6 +76,8 @@ namespace wem = ::whiteout::models::wem;
 /// and only while a rebuild stays inside the budget below.
 constexpr f32 kRebuildDelaySeconds = 0.25f;
 constexpr f32 kRebuildBudgetMs = 50.0f;
+/// What a frozen mesh's colour is multiplied by.
+constexpr f32 kFrozenDim = 0.4f;
 
 /// The paused timeline's effects (EDIT_MODE_EFFECTS_DESIGN.md §3.9, §3.11):
 /// the steps a second a replay takes, the longest it looks back, and the cost
@@ -118,6 +122,13 @@ bool RestsTheModel(Workspace workspace) {
     return workspace == Workspace::Nodes || workspace == Workspace::Mesh ||
            workspace == Workspace::Skin || workspace == Workspace::Uv || workspace == Workspace::Physics ||
            workspace == Workspace::Normals;
+}
+
+/// The Mesh workspace is up with an animation's pose chosen in its bar
+/// (mesh_pose.h): the model stands in that pose rather than at its bind.
+bool MeshPosed(DocumentState& state) {
+    return state.edit && state.mode == ViewerMode::Edit && state.workspace == Workspace::Mesh &&
+           edit::PoseShown(*state.edit, state.edit->State<edit::MeshPose>());
 }
 
 /// The buffer's cameras handed to the actor on screen, when they are all it is
@@ -233,14 +244,16 @@ void StampGeosetElements(DocumentState& state, const edit::EditSession& session)
         state.geosetElementsTopology[m] = session.TopologyNumbering(m);
 }
 
-/// The view's hidden geosets, carried from the old actor's numbering to the
-/// new one's through the meshes they were: old geoset -> its mesh then ->
-/// @p meshRemap -> that mesh's geoset now. An absorbed mesh leaves the set; an
-/// id no mesh owned stays as it was. With no remap the meshes kept their
-/// numbers, and a profile mask may still have moved their geosets.
+/// The view's hidden, frozen and see-through geosets, carried from the old
+/// actor's numbering to the new one's through the meshes they were: old geoset
+/// -> its mesh then -> @p meshRemap -> that mesh's geoset now. An absorbed mesh
+/// leaves the set; an id no mesh owned stays as it was. With no remap the
+/// meshes kept their numbers, and a profile mask may still have moved their
+/// geosets.
 void FollowMeshNumbering(DocumentState& state, const std::vector<u32>& meshRemap,
                          const std::vector<std::vector<u32>>& now) {
-    if (state.geosetsOfMesh.empty() || state.hiddenGeosets.empty())
+    if (state.geosetsOfMesh.empty() ||
+        (state.hiddenGeosets.empty() && state.frozenGeosets.empty() && state.seeThroughGeosets.empty()))
         return;
     if (meshRemap.empty() && state.geosetsOfMesh == now)
         return;
@@ -251,27 +264,32 @@ void FollowMeshNumbering(DocumentState& state, const std::vector<u32>& meshRemap
             identity[m] = m;
     }
     const std::vector<u32>& remap = meshRemap.empty() ? identity : meshRemap;
-    std::vector<i32> hidden;
-    for (const i32 id : state.hiddenGeosets) {
-        bool owned = false;
-        for (u32 mesh = 0; mesh < state.geosetsOfMesh.size() && !owned; ++mesh) {
-            const std::vector<u32>& was = state.geosetsOfMesh[mesh];
-            const auto at = std::find(was.begin(), was.end(), static_cast<u32>(id));
-            if (at == was.end())
-                continue;
-            owned = true;
-            const u32 to = mesh < remap.size() ? remap[mesh] : wem::kInvalidIndex;
-            if (to >= now.size() || now[to].empty())
-                continue;
-            const usize k = std::min<usize>(static_cast<usize>(at - was.begin()), now[to].size() - 1);
-            hidden.push_back(static_cast<i32>(now[to][k]));
+    const auto follow = [&](std::vector<i32>& set) {
+        std::vector<i32> followed;
+        for (const i32 id : set) {
+            bool owned = false;
+            for (u32 mesh = 0; mesh < state.geosetsOfMesh.size() && !owned; ++mesh) {
+                const std::vector<u32>& was = state.geosetsOfMesh[mesh];
+                const auto at = std::find(was.begin(), was.end(), static_cast<u32>(id));
+                if (at == was.end())
+                    continue;
+                owned = true;
+                const u32 to = mesh < remap.size() ? remap[mesh] : wem::kInvalidIndex;
+                if (to >= now.size() || now[to].empty())
+                    continue;
+                const usize k = std::min<usize>(static_cast<usize>(at - was.begin()), now[to].size() - 1);
+                followed.push_back(static_cast<i32>(now[to][k]));
+            }
+            if (!owned)
+                followed.push_back(id);
         }
-        if (!owned)
-            hidden.push_back(id);
-    }
-    std::sort(hidden.begin(), hidden.end());
-    hidden.erase(std::unique(hidden.begin(), hidden.end()), hidden.end());
-    state.hiddenGeosets = std::move(hidden);
+        std::sort(followed.begin(), followed.end());
+        followed.erase(std::unique(followed.begin(), followed.end()), followed.end());
+        set = std::move(followed);
+    };
+    follow(state.hiddenGeosets);
+    follow(state.frozenGeosets);
+    follow(state.seeThroughGeosets);
 }
 
 /// The map's node half for the actor already up, which the pose feed names
@@ -286,6 +304,34 @@ void StampNodeMap(DocumentState& state) {
 }
 
 } // namespace
+
+// ---- The Mesh workspace's pose (mesh_pose.h): what the bar chose, as the views see it ----
+
+bool edit::PoseShown(edit::EditSession& session, const edit::MeshPose& pose) {
+    const wem::Document& document = session.Document();
+    return !pose.rest && pose.clip < document.clips.size() && document.clips[pose.clip].model == session.ModelIndex();
+}
+
+bool edit::SyncViewPose(edit::ViewPose& view, edit::EditSession& session, bool shown) {
+    const edit::MeshPose& want = session.State<edit::MeshPose>();
+    if (!shown || !PoseShown(session, want)) {
+        const bool moved = !view.Rest();
+        view = {};
+        return moved;
+    }
+    // Moved by the time and by any edit, a bone's included; never 0, which is
+    // rest.
+    u64 key = 0xcbf29ce484222325ull;
+    for (const u64 part : {u64{want.clip}, u64{want.ms}, u64{session.Generation()}, session.Serial()})
+        key = (key ^ part) * 0x100000001B3ull;
+    key |= 1;
+    if (key == view.key && !view.Rest())
+        return false;
+    view.skin = edit::PoseAt(session.Document(), session.ModelIndex(),
+                             edit::PoseTime{want.clip, want.ms, static_cast<i32>(want.ms)});
+    view.key = view.skin.empty() ? 0 : key;
+    return true;
+}
 
 EditService::EditService(renderer::RenderService& service, DocumentManager& documents,
                          PlaybackController& playback, DocumentLoader& loader, io::LoadTaskRunner& tasks)
@@ -346,6 +392,18 @@ void EditService::PaintNoMaterial(const DocumentState& state, model::Actor& acto
     actor.geosetColorScales.clear();
     for (const u32 geoset : state.geosetsWithoutMaterial)
         actor.geosetColorScales.push_back({static_cast<i32>(geoset), noMaterialColor_});
+    // A frozen mesh is drawn dim, as 3ds Max greys one: still there to model
+    // against, plainly not what a click takes. The scales multiply, so one
+    // without a material is its colour dimmed.
+    for (const i32 geoset : state.frozenGeosets)
+        actor.geosetColorScales.push_back({geoset, Vector3f{kFrozenDim, kFrozenDim, kFrozenDim}});
+}
+
+void EditService::RepaintGeosets() {
+    const DocumentState& state = documents_.ActiveState();
+    if (state.edit)
+        if (model::Actor* actor = playback_.FocusActor())
+            PaintNoMaterial(state, *actor);
 }
 
 bool EditService::IsHd() const {
@@ -487,6 +545,8 @@ bool EditService::Enter() {
     state.edit = std::make_unique<edit::EditSession>(std::move(*buffer), profile);
     edit::SeedSession(*state.edit, *defaults_);
     state.edit->SetPhysicsCommit(&edit::SymmetricCommit);
+    // The rig the model's actor fits, before any edit moves a bone under it.
+    edit::NoteFaceFxRig(*state.edit);
     // A `.wem` on disk is what the buffer is a copy of, so Save writes back to
     // it. Anything else — an `.mdx`, a `.wem` out of a storage — has no file
     // that holds all of the buffer, and the first Save asks for one.
@@ -1266,6 +1326,36 @@ void EditService::TickSkinPose(DocumentState& state, model::Actor& actor) {
     edit::PoseActorAt(actor, request);
 }
 
+/// The Mesh workspace's pose (mesh_pose.h): an animation at a time, pinned as
+/// the Skin strip pins a still one. Rest is the actor's `restPose`, which
+/// `Tick` asserts; only a chosen pose comes here.
+void EditService::TickMeshPose(DocumentState& state, model::Actor& actor) {
+    edit::EditSession& session = *state.edit;
+    edit::MeshPose& pose = session.State<edit::MeshPose>();
+    const wem::Document& document = session.Document();
+    // The pose feed names renderer nodes through the build's map, which the
+    // last rebuild may not have kept for this workspace.
+    if (state.nodeObjectIdNumbering != session.Numbering() || state.nodeObjectId.empty())
+        StampNodeMap(state);
+    // A still picture: the clock stays where the bar put it.
+    if (!playback_.IsPaused())
+        playback_.SetPaused(true);
+    const wem::Clip& clip = document.clips[pose.clip];
+    pose.ms = std::min(pose.ms, edit::ClipMs(clip));
+    const wem::MdxExportMap map =
+        wem::MdxExportMapOf(document, session.ModelIndex(), session.DrawnProfile());
+    edit::PoseRequest request;
+    request.sequence = pose.clip < map.clipSequence.size() && map.clipSequence[pose.clip] != wem::kInvalidIndex &&
+                               !edit::IsGlobalLoop(clip)
+                           ? static_cast<i32>(map.clipSequence[pose.clip])
+                           : -1;
+    request.globalLoop = edit::IsGlobalLoop(clip);
+    request.ms = pose.ms;
+    request.clock = edit::PoseRequest::Clock::Pin;
+    edit::PoseActorAt(actor, request);
+    pose.pinned = true;
+}
+
 void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
     // The Fracture's draft is posed through its own copy's numbering.
     if (FeedFracture(state, actor))
@@ -1293,6 +1383,12 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
                                                  : edit::PoseTime{strip.clip, strip.ms, static_cast<i32>(strip.ms)};
             if (!strip.rest || !strip.deltas.empty())
                 pose = edit::PoseNodes(document, model, at, strip.deltas);
+        } else if (MeshPosed(state)) {
+            // The bar's animation, by the document's own sampler: the pose the
+            // element levels pick and map edits back through (mesh_pose.h).
+            const edit::MeshPose& chosen = session.State<edit::MeshPose>();
+            pose = edit::PoseNodes(document, model,
+                                   edit::PoseTime{chosen.clip, chosen.ms, static_cast<i32>(chosen.ms)});
         } else if (state.workspace == Workspace::Workshop &&
                    state.workshop->tool == WorkshopState::Tool::AnimLayers) {
             // Anim Layers' output at its playhead, before it is baked.
@@ -2657,7 +2753,9 @@ void EditService::Tick(f32 dt) {
     if (model::Actor* actor = playback_.FocusActor()) {
         // Skin rests the model only while its strip says Rest: the Animation
         // pose is the whole point of the other radio (§11.1).
-        const bool posed = state.workspace == Workspace::Skin && !state.edit->PoseStrip().rest;
+        // So does Mesh, while its bar names an animation.
+        const bool posed =
+            (state.workspace == Workspace::Skin && !state.edit->PoseStrip().rest) || MeshPosed(state);
         actor->restPose = (RestsTheModel(state.workspace) && !posed) || SoftToolRests(state);
         // A host's own deforms -- the Test's cloths -- are what the view is for.
         actor->holdClothDeform =
@@ -2679,10 +2777,18 @@ void EditService::Tick(f32 dt) {
             actor->globalClockMs.reset();
             state.workshop->soft.pinned = false;
         }
+        // The Mesh bar's pose gives the clock back the same way, before a
+        // workspace below pins it for itself.
+        if (edit::MeshPose& left = state.edit->State<edit::MeshPose>(); left.pinned && !MeshPosed(state)) {
+            actor->globalClockMs.reset();
+            left.pinned = false;
+        }
         if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Animations)
             TickTimeline(state, *actor);
         if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Skin)
             TickSkinPose(state, *actor);
+        if (MeshPosed(state))
+            TickMeshPose(state, *actor);
         TickPhysicsPreview(state, dt);
         TickSimulate(state, dt);
         TickFracture(state, dt);
@@ -2896,7 +3002,8 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     // Skin rests the model only while its strip says Rest, as `Tick` asserts:
     // set here too, or the frame between the rebuild and the next tick drops a
     // posed model back to its bind (§11.1).
-    const bool skinPosed = state.workspace == Workspace::Skin && !session->PoseStrip().rest;
+    const bool skinPosed =
+        (state.workspace == Workspace::Skin && !session->PoseStrip().rest) || MeshPosed(state);
     hero->restPose = (RestsTheModel(state.workspace) && !skinPosed) || SoftToolRests(state);
     hero->holdClothDeform = RestsTheModel(state.workspace) || animating;
     // The new actor takes the old one's place and plays nothing for arriving
@@ -2954,7 +3061,7 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
         state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::AnimLayers;
     state.nodeObjectId = skinning || state.repose->open || state.workspace == Workspace::Animations ||
                                  state.workspace == Workspace::Nodes || state.workspace == Workspace::Physics ||
-                                 layering
+                                 layering || MeshPosed(state)
                              ? built.nodeObjectId
                              : std::vector<u32>{};
     state.nodeObjectIdNumbering = session->Numbering();

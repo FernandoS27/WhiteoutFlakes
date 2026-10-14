@@ -2995,6 +2995,21 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::Frozen:
         DrawPadlock(dl, centre, size, col);
         break;
+    case Icon::SeeThrough: {
+        // The back square whole, edges and all, and the front one a faint pane
+        // over it: the back's corner reads through the glass.
+        const f32 th = Stroke(size);
+        const f32 r = size * kUnit;
+        const ImVec2 back(centre.x - r * 0.3f, centre.y - r * 0.3f);
+        const ImVec2 front(centre.x + r * 0.3f, centre.y + r * 0.3f);
+        dl->AddRect(ImVec2(back.x - r * 0.62f, back.y - r * 0.62f), ImVec2(back.x + r * 0.62f, back.y + r * 0.62f),
+                    col, 0.0f, ImDrawFlags_None, th);
+        const ImVec2 lo(front.x - r * 0.62f, front.y - r * 0.62f);
+        const ImVec2 hi(front.x + r * 0.62f, front.y + r * 0.62f);
+        dl->AddRectFilled(lo, hi, Fade(col, 0.28f));
+        dl->AddRect(lo, hi, Fade(col, 0.75f), 0.0f, ImDrawFlags_None, th);
+        break;
+    }
     case Icon::Profiles:
         DrawProfiles(dl, centre, size, col);
         break;
@@ -3188,7 +3203,7 @@ constexpr const char* kIconNames[] = {
     "Curve", "MoveKeys", "MoveKeysTime", "MoveKeysValue", "AddKey", "ScaleTime", "ScaleValues",
     "TangentSmooth", "TangentFlat", "TangentLinear", "Normalize", "FrameKeys", "KeyedOnly", "Pointer",
     "KeyProperties", "Stop", "GoStart", "GoEnd", "StepBack", "StepForward", "PrevKey", "NextKey", "Mesh",
-    "Merge", "Skin", "Paint", "Envelope", "Pose", "Rigid", "Auto", "Hidden", "Frozen", "Profiles",
+    "Merge", "Skin", "Paint", "Envelope", "Pose", "Rigid", "Auto", "Hidden", "Frozen", "SeeThrough", "Profiles",
     "PickPoint", "PickFace", "PickIsland", "PickMesh", "RegionBox", "RegionLasso", "RegionBrush",
     "Visible", "SelectAll", "SelectNone", "SelectInvert", "Grow", "Shrink", "Islands", "ByBone",
     "MirrorSelect", "Sets", "Smooth", "RemoveBone", "ReplaceBone", "MirrorWeights", "Soften", "Prune",

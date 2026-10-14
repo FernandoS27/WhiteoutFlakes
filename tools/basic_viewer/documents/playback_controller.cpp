@@ -538,11 +538,14 @@ void PlaybackController::OnModelLoaded(DocumentState& state, model::Actor* hero,
     state.camera.presets = tools::ModelCameraPresets(hero);
     state.walkDrift = {};
     state.hiddenGeosets.clear();
+    state.frozenGeosets.clear();
+    state.seeThroughGeosets.clear();
     state.modelPath = path;
 }
 
 void PlaybackController::PublishHiddenGeosets() {
     const DocumentState& state = State();
+    service_.SetGeosetsSeeThrough(state.focusActor, state.seeThroughGeosets);
     // Armed, the pose is judged on the figure, not on the gore a decay lays
     // round its feet (EDIT_MODE_REPOSING_DESIGN.md Q7). The user's own list is
     // never written: the union is what is drawn.

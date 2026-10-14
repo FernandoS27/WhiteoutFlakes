@@ -42,8 +42,13 @@ struct MeshHit {
 /// The nearest face @p origin + t · @p direction (render space, t > 0) hits,
 /// among the meshes whose @p pickable entry is non-zero.
 /// @p documentToRender is `DocumentToRender` of the actor on screen.
+///
+/// @p posed, per mesh, is where the Mesh workspace's pose puts its vertices
+/// (mesh_pose.h): the picks then meet the posed picture. A mesh with no entry,
+/// or one of the wrong length, is taken at rest.
 MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, const Vector3f& origin,
-                 const Vector3f& direction, std::span<const u8> pickable);
+                 const Vector3f& direction, std::span<const u8> pickable,
+                 std::span<const std::vector<Vector3f>> posed = {});
 
 /// The marquee, crossing as 3ds Max's is: every pickable mesh with any part
 /// that @p documentToRender then @p viewProjection (row vectors) put inside
@@ -51,10 +56,11 @@ MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, con
 std::vector<u32> PickMeshesInRect(const wem::Model& model, const Matrix44f& documentToRender,
                                   const Matrix44f& viewProjection, Vector2f ndcMin, Vector2f ndcMax,
                                   std::span<const u8> pickable);
-/// The same for any outline in NDC: a lasso's.
+/// The same for any outline in NDC: a lasso's. @p posed as `PickMesh` takes it.
 std::vector<u32> PickMeshesInPolygon(const wem::Model& model, const Matrix44f& documentToRender,
                                      const Matrix44f& viewProjection, std::span<const Vector2f> polygon,
-                                     std::span<const u8> pickable);
+                                     std::span<const u8> pickable,
+                                     std::span<const std::vector<Vector3f>> posed = {});
 
 /// The box of @p mesh's rest positions in document space: what the pick
 /// rejects with and Z frames. Min past max for a mesh with no vertices.

@@ -9,7 +9,8 @@
 // averaged over several, and a typed value moves each root by the difference.
 // Mesh shows the selection's centroid under Move; a vertex has no rotation or
 // scale of its own, so Rotate and Scale are offsets about the centroid that
-// read 0 and 100 again once applied.
+// read 0 and 100 again once applied. After them, Mesh's pose: Rest, or an
+// animation at a time the meshes are edited in (edit/mesh_pose.h).
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
@@ -35,6 +36,9 @@ private:
     /// a reason worth a tooltip.
     bool ReadNodes(const edit::EditSession& session, f32 out[3], const char** why) const;
     bool ReadMesh(const edit::EditSession& session, f32 out[3]) const;
+    /// Mesh's pose, after the fields: Rest or an animation, and its time
+    /// (mesh_pose.h).
+    void BuildPose(edit::EditSession& session);
     /// @p axis typed from @p from to @p to.
     void WriteNodes(edit::EditSession& session, u32 axis, f32 from, f32 to);
     void WriteMesh(const edit::EditSession& session, u32 axis, f32 from, f32 to);

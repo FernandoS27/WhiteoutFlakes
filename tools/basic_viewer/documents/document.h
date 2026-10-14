@@ -153,6 +153,11 @@ struct DocumentState {
     /// option, not an edit: kept here rather than on the actor, which an edit
     /// rebuild replaces, and pushed to whichever actor is the focus.
     std::vector<i32> hiddenGeosets;
+    /// The geosets the Mesh wheel froze -- drawn dim, never picked in the view
+    /// -- and the ones it shows see-through, drawn as ghosts. The same kind of
+    /// option as `hiddenGeosets`, kept and followed beside it.
+    std::vector<i32> frozenGeosets;
+    std::vector<i32> seeThroughGeosets;
 
     // ---- Edit Mode (EDIT_MODE_DESIGN.md) ----
     ViewerMode mode = ViewerMode::Preview;

@@ -71,6 +71,8 @@ bool MeshWheelNeedsSelection(MeshWheelCommand command) {
     case C::MirrorFlip:
     case C::SetLevel:
     case C::ShowAll:
+    case C::UnfreezeAll:
+    case C::ClearSeeThrough:
     case C::Frame:
     case C::HiddenMeshes:
     case C::SelectAll:
@@ -211,15 +213,25 @@ MeshWheelRing BuildMeshSubmenu(MeshSubmenu submenu, const MeshWheelState& state)
         r.EndSectors();
         break;
     }
-    case MeshSubmenu::View:
+    case MeshSubmenu::View: {
+        // What 3ds Max's Display panel does to whole meshes, each verb across
+        // the ring from its undoing: Hide and Unhide All, Freeze and Unfreeze
+        // All, See-Through and Clear, Isolate and Frame.
         r.Command(ui::Icon::Hidden, "edit.wheel.hide", C::Hide);
+        r.Command(ui::Icon::Frozen, "edit.wheel.freeze", C::Freeze);
+        MeshWheelItem& through = r.Command(ui::Icon::SeeThrough, "edit.wheel.see_through", C::SeeThrough);
+        through.check = state.selectionSeeThrough ? WheelCheck::On : WheelCheck::Off;
         r.Command(ui::Icon::Cube, "edit.wheel.isolate", C::Isolate);
         r.Add(ui::Icon::Visible, "edit.wheel.unhide_all", PackMeshWheel(C::ShowAll), state.anyHidden);
+        r.Add(ui::Icon::Frozen, "edit.wheel.unfreeze_all", PackMeshWheel(C::UnfreezeAll), state.anyFrozen);
+        r.Add(ui::Icon::SeeThrough, "edit.wheel.clear_see_through", PackMeshWheel(C::ClearSeeThrough),
+              state.anySeeThrough);
         r.Command(ui::Icon::Extents, "edit.wheel.frame", C::Frame);
         r.EndSectors();
         // The viewport bar's Show row, at the pointer too.
         r.Toggle(ui::Icon::None, "viewport.show.hidden_meshes", C::HiddenMeshes, state.hiddenMeshes);
         break;
+    }
     case MeshSubmenu::Select:
         r.Command(ui::Icon::SelectAll, "edit.select_all", C::SelectAll);
         r.Command(ui::Icon::SelectNone, "edit.select_none", C::SelectNone);

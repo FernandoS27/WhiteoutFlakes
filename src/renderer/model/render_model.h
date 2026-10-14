@@ -423,6 +423,9 @@ struct GPUGeoset {
     bool Hidden() const {
         return hidden || viewHidden;
     }
+    /// Drawn as a ghost in place of its surfaces, by the host's choice
+    /// (RenderModel::seeThroughGeosets): a view option, like `viewHidden`.
+    bool seeThrough = false;
     Vector3f geosetColor = {1, 1, 1};
     Matrix44f worldMatrix = Matrix44f::identity();
     i32 priorityPlane = 0;
@@ -650,6 +653,9 @@ struct RenderModel {
     /// By id, like `overlay.states`, so it outlives an upload that reorders
     /// or adds GPU geosets.
     std::vector<i32> viewHiddenGeosets;
+    /// Geoset ids the host shows see-through, sorted: each drawn as a ghost
+    /// (§4.3's) where it would have drawn its surfaces. By id, as above.
+    std::vector<i32> seeThroughGeosets;
 
     /// Whole-geoset states the overlay draws in every view, sorted by geoset
     /// id (EDIT_MODE_MESH_DESIGN.md §4.1). Read at draw time through the id, so
@@ -669,8 +675,9 @@ struct RenderModel {
     /// and repeats dropped. Returns whether it changed.
     bool SetGeosetMarks(std::span<const core::GeosetMark> marks);
 
-    /// Marks every GPU geoset from `viewHiddenGeosets`: when the host sets it,
-    /// and after an upload brings geosets it may name.
+    /// Marks every GPU geoset from `viewHiddenGeosets` and `seeThroughGeosets`:
+    /// when the host sets either, and after an upload brings geosets they may
+    /// name.
     void ApplyViewHidden();
     void ApplyGeosetStates(const FrameState& state);
     void ApplyLayerStates(const FrameState& state);

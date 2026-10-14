@@ -118,6 +118,7 @@ enum class Icon {
     // The node wheel's two view states (EDIT_MODE_WHEEL_PLAN.md §3).
     Hidden, ///< An eye with a slash through it.
     Frozen, ///< A padlock, shackle closed.
+    SeeThrough, ///< Two squares overlapping, the front one a pane the back shows through.
     // The Profiles workspace's.
     Profiles, ///< Three sheets stacked over one another, the top one solid: sets, one active.
     // The Skin workspace's ribbon, panel and wheel (EDIT_MODE_SKIN_UX_DESIGN.md

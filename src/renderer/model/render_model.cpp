@@ -9,8 +9,10 @@ namespace whiteout::flakes::renderer::model {
 using namespace ::whiteout::flakes::renderer::effects;
 
 void RenderModel::ApplyViewHidden() {
-    for (GPUGeoset& geo : gpuGeosets)
+    for (GPUGeoset& geo : gpuGeosets) {
         geo.viewHidden = std::binary_search(viewHiddenGeosets.begin(), viewHiddenGeosets.end(), geo.geosetId);
+        geo.seeThrough = std::binary_search(seeThroughGeosets.begin(), seeThroughGeosets.end(), geo.geosetId);
+    }
 }
 
 void RenderModel::ApplyGeosetStates(const FrameState& state) {

@@ -49,6 +49,9 @@ struct PreparedMesh {
     wem::skinning::PointTable points;
     ElementCast cast;
     ViewKey key;
+    /// The `ViewPose::key` the cast's positions are posed at; 0 is rest, which
+    /// is where a view is made and a live drag refits it (mesh_pose.h).
+    u64 posedAt = 0;
 
     const wem::Mesh& View(const wem::Model& model, u32 mesh) const {
         return copy ? *copy : model.meshes[mesh];

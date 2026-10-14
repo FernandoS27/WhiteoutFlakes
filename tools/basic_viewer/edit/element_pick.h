@@ -49,6 +49,8 @@ struct ElementCast {
 ElementCast BuildElementCast(const wem::Mesh& view);
 /// Its positions moved and nothing else: the tree is refit, not rebuilt.
 void RefitElementCast(ElementCast& cast, const wem::Mesh& view);
+/// The same to @p positions, one a vertex: where a pose puts the view.
+void RefitElementCast(ElementCast& cast, std::span<const Vector3f> positions);
 
 /// One prepared mesh, as the pick reads it.
 struct PickTarget {

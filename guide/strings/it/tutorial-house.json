@@ -45,7 +45,7 @@
   "walls.4": "Torna allo spostamento ({{KEY:move}}). Tieni premuto <kbd>Maiusc</kbd> e trascina la freccia che punta verso l'alto. La faccia si alza e sotto di essa vengono costruite le pareti.",
   "alt.walls": "La lastra con sopra un cubo più piccolo: le pareti, alzate dalla faccia superiore.",
   "fig.walls": "Livello Poligono, poi due trascinamenti con Maiusc: uno con la scala per il margine, uno con lo spostamento per le pareti.",
-  "walls.note": "<strong>Maiusc tenuto premuto all'inizio di un trascinamento del gizmo crea nuova geometria.</strong> Uno spostamento estrude la selezione, una scala vi crea un inserto e una rotazione la fa ruotare a cerniera sullo spigolo più vicino al puntatore. Senza Maiusc lo stesso trascinamento sposta soltanto ciò che è selezionato. Maiusc viene letto una volta sola, quando il trascinamento comincia, e l'intero trascinamento è un solo passo per {{UI:edit.undo}} ({{KEY:undo}}).",
+  "walls.note": "<strong>Maiusc tenuto premuto all'inizio di un trascinamento del gizmo crea nuova geometria.</strong> Uno spostamento estrude la selezione, una scala vi crea un inserto e una rotazione la fa ruotare a cerniera fuori dalla superficie, nel verso in cui gira l'anello. Senza Maiusc lo stesso trascinamento sposta soltanto ciò che è selezionato. Maiusc viene letto una volta sola, quando il trascinamento comincia, e l'intero trascinamento è un solo passo per {{UI:edit.undo}} ({{KEY:undo}}).",
   "walls.p2": "Mentre trascini, l'etichetta accanto al gizmo dà la quantità: una distanza per uno spostamento, un fattore per una scala. Il pannello Mesh ripete i gesti per il livello in cui ti trovi. Al livello Poligono dice: «{{UIT:edit.mesh.hint.select}}».",
 
   "h.roof": "4. Il tetto",

@@ -214,7 +214,10 @@ ElementCast BuildElementCast(const wem::Mesh& view) {
 }
 
 void RefitElementCast(ElementCast& cast, const wem::Mesh& view) {
-    const auto positions = view.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    RefitElementCast(cast, view.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex));
+}
+
+void RefitElementCast(ElementCast& cast, std::span<const Vector3f> positions) {
     if (positions.size() != cast.positions.size())
         return;
     cast.positions.assign(positions.begin(), positions.end());

@@ -9,6 +9,7 @@
 #include "edit/edit_space.h"
 #include "edit/element_refresh.h"
 #include "edit/mesh_pick.h"
+#include "edit/mesh_pose.h"
 #include "edit/mesh_view.h"
 #include "edit/physics_edits.h"
 #include "edit/select_combine.h"
@@ -58,6 +59,25 @@ ImU32 Marquee() {
 /// An unmodelled mesh with fewer faces is prepared on the spot: the task's
 /// own cost is more than the prepare's.
 constexpr u32 kPrepareOnTaskFaces = 2000;
+/// How far a Fast Hinge's ring turns, in radians, before its way picks the
+/// hinge: a degree, past the jitter of a press.
+constexpr f32 kHingeDecides = 0.0175f;
+
+/// The tools that place a plane or a shape in space, which a posed view has
+/// none of (mesh_pose.h).
+bool PlacesInSpace(edit::ToolId tool) {
+    switch (tool) {
+    case edit::ToolId::Primitive:
+    case edit::ToolId::Symmetrize:
+    case edit::ToolId::MakePlanar:
+    case edit::ToolId::Slice:
+    case edit::ToolId::ControlGizmo:
+    case edit::ToolId::Mirror:
+        return true;
+    default:
+        return false;
+    }
+}
 
 bool AtLevel(const DocumentState& state, const edit::EditSession* session) {
     return state.mode == ViewerMode::Edit && state.workspace == Workspace::Mesh && session &&
@@ -71,6 +91,11 @@ const std::vector<u32>& GeosetsOf(const DocumentState& state, u32 mesh) {
 
 bool Hidden(const DocumentState& state, u32 geoset) {
     return std::binary_search(state.hiddenGeosets.begin(), state.hiddenGeosets.end(),
+                              static_cast<i32>(geoset));
+}
+
+bool Frozen(const DocumentState& state, u32 geoset) {
+    return std::binary_search(state.frozenGeosets.begin(), state.frozenGeosets.end(),
                               static_cast<i32>(geoset));
 }
 
@@ -188,6 +213,7 @@ void ElementOverlay::StandDown() {
         tools::ResetGizmo(tools::GizmoOwner::Elements);
     moving_ = false;
     gizmoDrag_ = false;
+    hingeWaiting_ = false;
     drag_ = {};
     clickMode_ = ClickMode::None;
     clickElement_ = ~0u;
@@ -201,14 +227,7 @@ void ElementOverlay::StandDown() {
     slideRail_ = false;
     loopCutMesh_ = loopCutEdge_ = ~0u;
     caddy_.Close();
-    if (publishedActor_ != 0) {
-        renderer::RenderService& service = ctx_.app.Service();
-        service.ClearMeshElementFlags(publishedActor_,
-                                      core::kMeshElementSelected | core::kMeshElementHovered);
-        service.SetGeosetElementDisplay(publishedActor_, {});
-        service.SetMeshHover(publishedActor_, -1, core::MeshElementKind::Vertex, {});
-        publishedActor_ = 0;
-    }
+    Unpublish();
     flags_ = {};
     facesFor_ = ~0u;
     hovered_ = {};
@@ -538,6 +557,9 @@ void ElementOverlay::Build() {
 
 void ElementOverlay::BuildMeshLevel(edit::EditSession& session, bool wheelBlocked) {
     ViewerApp& app = ctx_.app;
+    // A level's cage and flags, left on the actor by the level this one was
+    // entered from: nothing here publishes, so nothing else would take them off.
+    Unpublish();
     // The same preamble `Build` runs, because the two things this level does --
     // step a shape out and move whole meshes -- both project through the camera
     // and the second writes the model live, which needs the map and the views
@@ -643,10 +665,15 @@ std::vector<u8> ElementOverlay::PickableAt(edit::EditSession& session) const {
     std::vector<u8> pickable(meshCount, 0);
     for (u32 m = 0; m < meshCount; ++m) {
         bool viewHidden = false;
-        for (const u32 g : GeosetsOf(state, m))
+        bool frozen = false;
+        for (const u32 g : GeosetsOf(state, m)) {
             viewHidden = viewHidden || Hidden(state, g);
+            frozen = frozen || Frozen(state, g);
+        }
         pickable[m] =
-            edit::WhyMeshAbsent(model, m, session.Profile(), viewHidden, ghosts) == edit::MeshAbsence::None ? 1 : 0;
+            edit::WhyMeshAbsent(model, m, session.Profile(), viewHidden, ghosts) == edit::MeshAbsence::None && !frozen
+                ? 1
+                : 0;
     }
     return pickable;
 }
@@ -764,13 +791,30 @@ edit::ElementScope ElementOverlay::MeshLevelScope(edit::EditSession& session) {
     prepareNow_ = true;
     UpdateViews(session, offered_);
     prepareNow_ = now;
-    return {session, Views(session), offered_};
+    return {session, Views(session), offered_, PoseOrRest()};
+}
+
+void ElementOverlay::SyncPose(edit::EditSession& session) {
+    // The Mesh workspace's alone: every other one this overlay serves edits at
+    // rest, and the views are put back there for it.
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    edit::SyncViewPose(pose_, session, state.mode == ViewerMode::Edit && state.workspace == Workspace::Mesh);
+}
+
+const edit::ViewPose* ElementOverlay::PoseOrRest() const {
+    return pose_.Rest() ? nullptr : &pose_;
+}
+
+bool ElementOverlay::SyncedPose(edit::EditSession& session) {
+    SyncPose(session);
+    return !pose_.Rest();
 }
 
 void ElementOverlay::UpdateViews(edit::EditSession& session, const std::vector<u8>& offered) {
     const auto started = std::chrono::steady_clock::now();
-    const edit::RefreshOutcome refreshed =
-        edit::RefreshElementViews(session, Views(session), offered, {prepareNow_, kPrepareOnTaskFaces});
+    SyncPose(session);
+    const edit::RefreshOutcome refreshed = edit::RefreshElementViews(
+        session, Views(session), offered, {prepareNow_, kPrepareOnTaskFaces, PoseOrRest()});
     if (refreshed.changed)
         ++mapsSerial_;
     preparing_ = refreshed.preparing;
@@ -985,6 +1029,18 @@ void ElementOverlay::Interact(edit::EditSession& session, bool blocked) {
     // A click: the element under the pointer, or empty space.
     combine(edit::CombineOf(io.KeyCtrl, io.KeyShift, edit::SelectGesture::Click), hovered_.mesh,
             hovered_.Hit() ? elementsOf(hovered_, false) : std::vector<u32>{}, true);
+}
+
+void ElementOverlay::Unpublish() {
+    if (publishedActor_ == 0)
+        return;
+    renderer::RenderService& service = ctx_.app.Service();
+    service.ClearMeshElementFlags(publishedActor_, core::kMeshElementSelected | core::kMeshElementHovered);
+    service.SetGeosetElementDisplay(publishedActor_, {});
+    service.SetMeshHover(publishedActor_, -1, core::MeshElementKind::Vertex, {});
+    publishedActor_ = 0;
+    flags_ = {};
+    facesFor_ = ~0u;
 }
 
 void ElementOverlay::Publish(edit::EditSession& session) {
@@ -1323,7 +1379,7 @@ void ElementOverlay::MakeShotLoop(edit::EditSession& session) {
 // ---- The tools (EDIT_MODE_MODELLING_DESIGN.md §5.3-§5.6) -----------------------
 
 edit::ElementScope ElementOverlay::Scope(edit::EditSession& session) {
-    return {session, Views(session), offered_};
+    return {session, Views(session), offered_, PoseOrRest()};
 }
 
 bool ElementOverlay::Show(const edit::ToolRefusal& refusal) {
@@ -1528,9 +1584,9 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
                 refusal = edit::BeginExtrudeDrag(Scope(session), level, drag_, primaryMesh, primaryVertex);
                 break;
             case edit::TransformTool::Rotate: {
-                // The hinge is the boundary element nearest the pointer (rule
-                // 11). The ring's axis is a vertex hinge's axis outright, and
-                // lends an edge hinge's angle its sign (rule 12).
+                // At the Edge and Border levels the hinge is the selected
+                // edges' vertex nearest the pointer, and the ring's axis is its
+                // axis outright (rules 11, 12).
                 const Vector3f ring =
                     ::whiteout::transform_normal(result.rotationAxis, Matrix44f::inverse(toRender));
                 u32 hingeMesh = wem::kInvalidIndex;
@@ -1538,14 +1594,24 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
                 if (!HingeUnderPointer(session, level, toRender, ImGui::GetIO().MousePos.x,
                                        ImGui::GetIO().MousePos.y, &hingeMesh, &hinge))
                     refusal = {.model = wem::geom::ModelRefusal::HingeNotOnBoundary};
-                else
+                else if (level == edit::MeshLevel::Polygon &&
+                         edit::SelectedMeshes(Scope(session), level).size() != 1)
+                    refusal = {.model = wem::geom::ModelRefusal::DifferentMeshes};
+                else if (level == edit::MeshLevel::Polygon) {
+                    // A polygon's hinge waits for the ring to turn: the edge is
+                    // the one the turn takes into the surface (rule 11), so
+                    // which way the hand turns says it. The edge nearest the
+                    // pointer stands in where no way does.
+                    drag_ = {};
+                    drag_.kind = edit::DragKind::Hinge;
+                    hingeWaiting_ = true;
+                    hingeNearest_[0] = hingeMesh;
+                    hingeNearest_[1] = hinge;
+                    hingePrimary_[0] = primaryMesh;
+                    hingePrimary_[1] = primaryVertex;
+                } else
                     refusal = edit::BeginHingeDrag(Scope(session), level, drag_, hingeMesh, hinge, ring,
                                                    primaryMesh, primaryVertex);
-                if (!refusal.Refused() && level == edit::MeshLevel::Polygon) {
-                    const edit::LiveGesture* open = session.Live();
-                    if (open && !open->plans.empty() && open->plans.front().hinge)
-                        hingeSign_ = ring.dot(open->plans.front().hinge->axis) < 0.0f ? -1.0f : 1.0f;
-                }
                 break;
             }
             case edit::TransformTool::Scale:
@@ -1577,10 +1643,47 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
         docToRender_ = toRender;
         renderToDoc_ = Matrix44f::inverse(toRender);
     }
-    if (moving_ && (result.changed || result.began) && drag_.kind == edit::DragKind::Hinge) {
+    if (moving_ && hingeWaiting_ && (result.changed || result.began) &&
+        std::abs(result.rotationAngle) >= kHingeDecides) {
+        // The ring has turned far enough to say which way: the clone hinges on
+        // the boundary edge this turn takes deepest into the surface, so the
+        // rest of it swings out the way the ring goes, and the angle runs
+        // positive -- out -- that way.
+        hingeWaiting_ = false;
+        const Matrix44f turn = docToRender_ * result.delta * renderToDoc_;
+        const Vector3f ring =
+            ::whiteout::transform_normal(result.rotationAxis, renderToDoc_);
+        u32 hingeMesh = hingeNearest_[0];
+        u32 hinge = hingeNearest_[1];
+        const bool byTurn = edit::HingeByTurn(Scope(session), turn, &hingeMesh, &hinge);
+        const edit::ToolRefusal refusal =
+            edit::BeginHingeDrag(Scope(session), edit::MeshLevel::Polygon, drag_, hingeMesh, hinge, ring,
+                                 hingePrimary_[0], hingePrimary_[1]);
+        if (Show(refusal)) {
+            // Rule 4, late: the drag is the rotation it would have been.
+            const char* refused = refusal_;
+            if (Show(edit::BeginMove(Scope(session), level, drag_, hingePrimary_[0], hingePrimary_[1]))) {
+                tools::ResetGizmo(tools::GizmoOwner::Elements);
+                moving_ = false;
+                gizmoDrag_ = false;
+                return true;
+            }
+            refusal_ = refused;
+        } else if (byTurn) {
+            hingeSign_ = result.rotationAngle < 0.0f ? -1.0f : 1.0f;
+        } else {
+            // The ring turns about the normal: rule 12's sign, off the edge.
+            const edit::LiveGesture* open = session.Live();
+            if (open && !open->plans.empty() && open->plans.front().hinge)
+                hingeSign_ = ring.dot(open->plans.front().hinge->axis) < 0.0f ? -1.0f : 1.0f;
+        }
+    }
+    if (moving_ && hingeWaiting_) {
+        // Nothing to swing yet.
+    } else if (moving_ && (result.changed || result.began) && drag_.kind == edit::DragKind::Hinge) {
         // The ring's angle IS the hinge's, in the caddy's degrees and signed as
-        // rule 12 says. The gizmo stays put: the pivot is the hinge, not the
-        // frame the gizmo stands on.
+        // the choice above says. The gizmo stays put: the pivot is the hinge,
+        // not the frame the gizmo stands on.
         edit::SetLiveAmount(session, result.rotationAngle * (180.0f / 3.14159265358979f) * hingeSign_);
         livePending_ = !LiveWrite(session);
     } else if (moving_ && (result.changed || result.began) && drag_.kind == edit::DragKind::Inset) {
@@ -1609,7 +1712,7 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
             const std::vector<edit::PickTarget> targets = Targets(session);
             if (edit::PickSnapPoint(targets, PickViewAt(ImGui::GetIO().MousePos), moving, at).Hit()) {
                 snapTo = at;
-                delta = Matrix44f::translation(at - drag_.primaryBase);
+                delta = Matrix44f::translation(at - drag_.primarySeen);
             }
         }
         edit::MoveTo(session, drag_, delta, snapTo, tools.recomputeNormals);
@@ -1629,6 +1732,7 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
         Show(edit::EndMove(Scope(session), drag_, weld));
         moving_ = false;
         gizmoDrag_ = false;
+        hingeWaiting_ = false;
     }
     return result.hovered || result.dragging || moving_;
 }
@@ -2449,6 +2553,13 @@ void ElementOverlay::StartTool(edit::ToolId tool) {
     const edit::MeshLevel level = session->Level();
     if (!edit::RunsAt(tool, level)) {
         StopSteps();
+        return;
+    }
+    // A plane or a shape placed in space would be placed in the rest's, where
+    // nothing on screen stands while the view is posed (mesh_pose.h).
+    if (PlacesInSpace(tool) && SyncedPose(*session)) {
+        StopSteps();
+        Show({.viewer = edit::ViewerRefusal::Posed});
         return;
     }
     // Create is placed in the viewport too, and stepped out there (UX §7.6) --
@@ -3833,8 +3944,14 @@ void ElementOverlay::ArmLoopCut() {
 }
 
 void ElementOverlay::ArmCut() {
-    if (edit::EditSession* session = ctx_.app.Edit().Session())
+    if (edit::EditSession* session = ctx_.app.Edit().Session()) {
         session->Settle();
+        // A cut's points are placed in space, so it waits for rest too.
+        if (clickMode_ != ClickMode::Cut && SyncedPose(*session)) {
+            Show({.viewer = edit::ViewerRefusal::Posed});
+            return;
+        }
+    }
     clickMode_ = clickMode_ == ClickMode::Cut ? ClickMode::None : ClickMode::Cut;
     clickElement_ = ~0u;
     cutting_ = false;
@@ -4302,6 +4419,7 @@ void ElementOverlay::CancelGesture() {
         tools::ResetGizmo(tools::GizmoOwner::Elements);
     moving_ = false;
     gizmoDrag_ = false;
+    hingeWaiting_ = false;
     drag_ = {};
     refusal_ = nullptr;
 }
@@ -4440,7 +4558,7 @@ void ElementOverlay::RunShotMove(edit::EditSession& session) {
             f32 nearest = std::numeric_limits<f32>::max();
             for (const wem::geom::HalfedgeId h : topology.voh(wem::geom::VertexId(drag_.primaryVertex))) {
                 const Vector3f at = view->cast.positions[topology.to(h).value()];
-                const f32 d = (at - drag_.primaryBase).length();
+                const f32 d = (at - drag_.primarySeen).length();
                 if (d > 0.0f && d < nearest) {
                     nearest = d;
                     snapTo = at;
@@ -4448,7 +4566,7 @@ void ElementOverlay::RunShotMove(edit::EditSession& session) {
             }
         }
         if (snapTo)
-            delta = Matrix44f::translation(*snapTo - drag_.primaryBase);
+            delta = Matrix44f::translation(*snapTo - drag_.primarySeen);
     }
     edit::MoveTo(session, drag_, delta, snapTo, session.ElementToolState().recomputeNormals);
     dragDelta_ = delta;

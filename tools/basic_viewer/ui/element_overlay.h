@@ -21,6 +21,7 @@
 #include "edit/element_edits.h"
 #include "edit/element_selection.h"
 #include "edit/element_view.h"
+#include "edit/mesh_pose.h"
 #include "edit/mesh_primitive.h"
 #include "edit/mesh_steps.h"
 #include "edit/retopo_edits.h"
@@ -642,9 +643,21 @@ private:
     /// Cut's own frame: the chain of clicks, and what ends it.
     void RunCutMode(ImDrawList* dl, edit::EditSession& session, bool blocked);
     edit::ElementScope Scope(edit::EditSession& session);
+    /// The Mesh workspace's pose (mesh_pose.h) as the views are to see it this
+    /// frame, its matrices sampled again only when the time or the document
+    /// moved; rest anywhere else.
+    void SyncPose(edit::EditSession& session);
+    /// `pose_`, or null at rest: what a scope and the views' refresh take.
+    const edit::ViewPose* PoseOrRest() const;
+    /// `SyncPose`, then whether a pose is up: asked by a tool's start, which
+    /// may come from the ribbon before this frame's views.
+    bool SyncedPose(edit::EditSession& session);
     /// Remember @p refusal's sentence for the panel; true when it refused.
     bool Show(const edit::ToolRefusal& refusal);
     void Publish(edit::EditSession& session);
+    /// What `Publish` set, taken off the actor: the cage, the dots, the flags
+    /// and the hover. The Mesh level shows none of them.
+    void Unpublish();
     edit::ElementViews& Views(edit::EditSession& session);
     std::vector<edit::PickTarget> Targets(edit::EditSession& session) const;
     edit::PickView PickViewAt(ImVec2 pointer) const;
@@ -652,6 +665,7 @@ private:
     UiContext& ctx_;
     tools::CameraProjection camera_;
     std::vector<u8> offered_;
+    edit::ViewPose pose_;
     bool everyMesh_ = false;
     /// The buffer `offered_` outgrew, which a scope made before may still read.
     std::vector<u8> retired_;
@@ -778,9 +792,14 @@ private:
     f32 amountAtPress_ = 0.0f;
     edit::SelectionFrame dragFrame_; ///< Where the gizmo stood at `began`.
     Matrix44f dragDelta_ = Matrix44f::identity(); ///< The drag's last delta, document space.
-    /// A Fast Hinge's angle is the ring's, signed by the ring's axis against the
-    /// hinge's (§5.3 rule 12): +1 when they run the same way, else -1.
+    /// A Fast Hinge's angle is the ring's, signed so the swing goes out of the
+    /// surface the way the ring turned (§5.3 rules 11, 12).
     f32 hingeSign_ = 1.0f;
+    /// A polygon Fast Hinge pressed but not yet turned far enough to say which
+    /// edge: the press's nearest one and the snap's primary, for the start.
+    bool hingeWaiting_ = false;
+    u32 hingeNearest_[2] = {~0u, ~0u};
+    u32 hingePrimary_[2] = {~0u, ~0u};
     // The Control Gizmo's lattice, the vertices inside it and the session whose
     // gesture it is; its picked points and the drag working them.
     edit::LatticeDrag lattice_;
@@ -803,10 +822,11 @@ private:
     i32 shotMirrorTool_ = -1;
     bool shotMirrorApply_ = false;
     bool shotMirrorCopy_ = false;
-    /// The hinge a Shift+Rotate takes (§5.3 rule 11): at the Polygon level the
-    /// selection's boundary edge nearest (@p x, @p y) on screen, at the Edge
-    /// and Border levels the selected edges' vertex nearest it. False with
-    /// nothing to choose from -- a closed shell selected whole has no boundary.
+    /// The hinge nearest (@p x, @p y) on screen: at the Polygon level the
+    /// selection's boundary edge, which a Shift+Rotate falls back on, at the
+    /// Edge and Border levels the selected edges' vertex, which it takes
+    /// (§5.3 rule 11). False with nothing to choose from -- a closed shell
+    /// selected whole has no boundary.
     bool HingeUnderPointer(edit::EditSession& session, edit::MeshLevel level, const Matrix44f& toRender,
                            f32 x, f32 y, u32* mesh, u32* element);
     Matrix44f docToRender_ = Matrix44f::identity();

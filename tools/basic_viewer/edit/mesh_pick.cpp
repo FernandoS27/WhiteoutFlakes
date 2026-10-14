@@ -81,6 +81,17 @@ bool Pickable(std::span<const u8> pickable, u32 mesh) {
     return mesh < pickable.size() && pickable[mesh] != 0;
 }
 
+/// @p m's positions as the view shows them: @p posed's entry where it has one
+/// a vertex long, the document's own otherwise.
+std::span<const Vector3f> SeenPositions(const wem::Model& model, u32 m,
+                                        std::span<const std::vector<Vector3f>> posed) {
+    const std::span<const Vector3f> rest =
+        model.meshes[m].attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+    if (m < posed.size() && posed[m].size() == rest.size())
+        return posed[m];
+    return rest;
+}
+
 wem::Extent BoxOf(std::span<const Vector3f> positions) {
     constexpr f32 kBig = std::numeric_limits<f32>::max();
     wem::Extent box;
@@ -105,7 +116,8 @@ wem::Extent MeshRestBox(const wem::Model& model, u32 mesh) {
 }
 
 MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, const Vector3f& origin,
-                 const Vector3f& direction, std::span<const u8> pickable) {
+                 const Vector3f& direction, std::span<const u8> pickable,
+                 std::span<const std::vector<Vector3f>> posed) {
     MeshHit best;
     best.distance = std::numeric_limits<f32>::max();
     // Affine, so t along the document-space ray is t along the render-space one.
@@ -119,8 +131,7 @@ MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, con
         if (!Pickable(pickable, m))
             continue;
         const wem::Mesh& mesh = model.meshes[m];
-        const std::span<const Vector3f> positions = mesh.attributes.get<const Vector3f>(
-            wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+        const std::span<const Vector3f> positions = SeenPositions(model, m, posed);
         if (!RayReachesBox(o, d, BoxOf(positions)))
             continue;
         const wem::geom::FaceSet& faces = mesh.faceSet();
@@ -167,7 +178,7 @@ std::vector<u32> PickMeshesInRect(const wem::Model& model, const Matrix44f& docu
 
 std::vector<u32> PickMeshesInPolygon(const wem::Model& model, const Matrix44f& documentToRender,
                                      const Matrix44f& viewProjection, std::span<const Vector2f> polygon,
-                                     std::span<const u8> pickable) {
+                                     std::span<const u8> pickable, std::span<const std::vector<Vector3f>> posed) {
     std::vector<u32> caught;
     const Matrix44f toClip = documentToRender * viewProjection;
     const DragRegion area(polygon);
@@ -179,8 +190,7 @@ std::vector<u32> PickMeshesInPolygon(const wem::Model& model, const Matrix44f& d
         if (!Pickable(pickable, m))
             continue;
         const wem::Mesh& mesh = model.meshes[m];
-        const std::span<const Vector3f> positions =
-            mesh.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+        const std::span<const Vector3f> positions = SeenPositions(model, m, posed);
         bool in = false;
         for (const Vector3f& p : positions) {
             Vector2f ndc;

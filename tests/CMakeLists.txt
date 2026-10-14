@@ -86,6 +86,10 @@ wdx_add_test(wem_integration_test wem_integration_test.cpp)
 # binds. The fixtures are archives built in memory; the corpus cases need the
 # .mdx corpus, and one of them a Warcraft III install.
 wdx_add_test(facefx_actor_test facefx_actor_test.cpp)
+# The whole actor file, written back byte for byte (the [casc] case over every
+# actor the game ships), and an actor fitted to a model whose bones changed;
+# links the edit layer for the session half.
+wdx_add_edit_test(facefx_archive_test facefx_archive_test.cpp)
 # glTF import/export: the crossing out of the Blizzard family, reaching the
 # same adapter through the same seams. Device-free. See GLTF_DESIGN.md §11.
 wdx_add_test(gltf_integration_test gltf_integration_test.cpp)
@@ -621,7 +625,7 @@ wdx_add_edit_test(uv_pick_test uv_pick_test.cpp)
 wdx_add_test(uv_gizmo_test uv_gizmo_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/uv_gizmo.cpp")
 foreach(_edit_test edit_session_test viewport_profile_test node_edit_test node_create_test node_remove_test
-                   node_commands_test node_copy_test
+                   node_commands_test node_copy_test facefx_archive_test
                    node_link_test node_pick_test node_shapes_test node_emphasis_test
                    gizmo_math_test gizmo_handle_test
                    edit_space_test material_edits_test texture_sets_test material_preview_test profile_edits_test

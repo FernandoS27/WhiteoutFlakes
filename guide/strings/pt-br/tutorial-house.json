@@ -45,7 +45,7 @@
   "walls.4": "Volte para mover ({{KEY:move}}). Segure <kbd>Shift</kbd> e arraste a seta que aponta para cima. A face sobe e as paredes são construídas embaixo dela.",
   "alt.walls": "A laje com uma caixa menor em pé sobre ela: as paredes, erguidas a partir da face de cima.",
   "fig.walls": "Nível Polígono, depois dois arrastos com Shift: um com escala para a margem, outro com mover para as paredes.",
-  "walls.note": "<strong>Shift pressionado quando um arrasto do gizmo começa cria geometria nova.</strong> Um movimento extruda a seleção, uma escala faz uma inserção nela e uma rotação a gira em dobradiça sobre a aresta mais próxima do ponteiro. Sem Shift, o mesmo arrasto só move o que está selecionado. Shift é lido uma única vez, quando o arrasto começa, e o arrasto inteiro é um único passo para {{UI:edit.undo}} ({{KEY:undo}}).",
+  "walls.note": "<strong>Shift pressionado quando um arrasto do gizmo começa cria geometria nova.</strong> Um movimento extruda a seleção, uma escala faz uma inserção nela e uma rotação a abre em dobradiça para fora da superfície, no sentido em que o anel gira. Sem Shift, o mesmo arrasto só move o que está selecionado. Shift é lido uma única vez, quando o arrasto começa, e o arrasto inteiro é um único passo para {{UI:edit.undo}} ({{KEY:undo}}).",
   "walls.p2": "Enquanto você arrasta, o rótulo ao lado do gizmo dá a quantidade: uma distância para um movimento, um fator para uma escala. O painel Malha repete os gestos do nível em que você está. No nível Polígono ele diz: “{{UIT:edit.mesh.hint.select}}”.",
 
   "h.roof": "4. O telhado",

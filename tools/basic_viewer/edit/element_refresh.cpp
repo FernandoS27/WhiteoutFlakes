@@ -5,6 +5,7 @@
 #include "edit/uv_edit.h"
 
 #include <whiteout/models/wem/geometry/modelling.h>
+#include <whiteout/models/wem/skinning/deform.h>
 
 namespace whiteout::flakes::edit {
 
@@ -68,6 +69,7 @@ RefreshOutcome RefreshElementViews(EditSession& session, ElementViews& views, st
             have->key.skinPrint == key.skinPrint) {
             RefitElementCast(have->cast, document);
             have->key = key;
+            have->posedAt = 0;
             continue;
         }
         if (wem::geom::IsModelled(document)) {
@@ -94,6 +96,20 @@ RefreshOutcome RefreshElementViews(EditSession& session, ElementViews& views, st
         views.pending[m] = key;
         outcome.preparing = true;
         outcome.deferred.emplace_back(m, key);
+    }
+    // Every cast at the pose asked for (mesh_pose.h): posed where one is up,
+    // back at rest where none is. A view made or refit above stands at rest.
+    const u64 want = options.pose && !options.pose->Rest() ? options.pose->key : 0;
+    for (u32 m = 0; m < views.views.size(); ++m) {
+        PreparedMesh* view = views.views[m].get();
+        if (!view || view->posedAt == want)
+            continue;
+        const wem::Mesh& mesh = view->View(model, m);
+        if (want != 0)
+            RefitElementCast(view->cast, wem::skinning::DeformMesh(mesh, options.pose->skin));
+        else
+            RefitElementCast(view->cast, mesh);
+        view->posedAt = want;
     }
     return outcome;
 }

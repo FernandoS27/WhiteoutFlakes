@@ -141,8 +141,8 @@ public:
     f32 ParentClockStep();
     /// Reframe a freshly loaded `.pkb` once its particles exist.
     void AdvanceEffectReframe();
-    /// The document's hidden geosets onto its focus actor, which an edit
-    /// rebuild may have replaced since the last frame.
+    /// The document's hidden and see-through geosets onto its focus actor,
+    /// which an edit rebuild may have replaced since the last frame.
     void PublishHiddenGeosets();
 
 private:

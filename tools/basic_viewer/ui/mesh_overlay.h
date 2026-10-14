@@ -3,9 +3,9 @@
 // ============================================================================
 // The Mesh workspace's view half (EDIT_MODE_MESH_DESIGN.md §3, §4): the pick
 // under the pointer, click and marquee, the geoset marks and ghosts it hands
-// the renderer every frame, and the view commands the keys and the viewport
-// menu share — hide, isolate, show all and frame. The UV workspace's Mesh
-// level picks with it too.
+// the renderer every frame, and the view commands the keys, the viewport menu
+// and the wheel share — hide, isolate, show all, freeze, see-through and
+// frame. The UV workspace's Mesh level picks with it too.
 //
 // It draws nothing of its own into the scene: a mark is renderer state
 // (`RenderService::SetGeosetMarks`), so it shows in every geometry mode and
@@ -15,6 +15,7 @@
 
 #include "camera_project.h"
 #include "edit/mesh_pick.h"
+#include "edit/mesh_pose.h"
 #include "ui/drag_select.h"
 #include "whiteout/flakes/types.h"
 
@@ -75,6 +76,19 @@ public:
     void IsolateSelected();
     /// Ctrl+H: the hidden set empties.
     void ShowAll();
+    /// The selection frozen: drawn dim and never picked in the view, and so
+    /// let go of, as 3ds Max's Freeze does.
+    void FreezeSelected();
+    void UnfreezeAll();
+    /// The selection see-through, drawn as ghosts it can still be picked and
+    /// edited through; or back to solid when every one of them already is.
+    void ToggleSeeThrough();
+    void ClearSeeThrough();
+    /// What the wheel's rows say about those three.
+    bool AnyFrozen() const;
+    bool AnySeeThrough() const;
+    /// Every selected mesh is see-through, and one is selected.
+    bool SelectionSeeThrough() const;
     /// Z: the orbit target to the selection's rest bounds, the distance to fit
     /// their sphere; everything with nothing selected. A model camera preset
     /// is dropped first, since the free camera is what moves.
@@ -93,11 +107,20 @@ public:
     void HoverForShot(u32 mesh) {
         shotHover_ = mesh;
     }
+    /// The harness: @p seeThrough shown see-through and @p frozen frozen, once
+    /// the actor's map names their geosets.
+    void LookForShot(u32 seeThrough, u32 frozen) {
+        shotSeeThrough_ = seeThrough;
+        shotFrozen_ = frozen;
+    }
 
 private:
     void Publish(bool shown, bool atMeshLevel);
     void Interact(edit::EditSession& session, bool blocked);
     void FrameMeshes(const std::vector<u32>& meshes);
+    /// Where the workspace's pose (mesh_pose.h) puts each pickable mesh, made
+    /// again when the pose or a mesh moved; empty at rest.
+    void SyncPosed(edit::EditSession& session, bool inMesh);
 
     UiContext& ctx_;
     tools::CameraProjection camera_;
@@ -107,10 +130,16 @@ private:
     u32 hovered_ = ~0u;
     u32 listHover_ = ~0u;
     u32 shotHover_ = ~0u;
-    // The cast is repeated only when the pointer or the document moved.
+    u32 shotSeeThrough_ = ~0u;
+    u32 shotFrozen_ = ~0u;
+    edit::ViewPose pose_;
+    std::vector<std::vector<Vector3f>> posed_;
+    u64 posedKey_ = 0;
+    // The cast is repeated only when the pointer, the document or the pose moved.
     ImVec2 castAt_{-1.0f, -1.0f};
     u32 castGeneration_ = ~0u;
     u32 castNumbering_ = ~0u;
+    u64 castPose_ = 0;
     ui::DragSelect region_;
     bool wantsMouse_ = false;
     /// The actor last given marks, so leaving the workspace, or switching to a

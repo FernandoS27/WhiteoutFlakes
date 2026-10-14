@@ -92,6 +92,10 @@ enum class MeshWheelCommand : u8 {
     Hide,
     Isolate,
     ShowAll,
+    Freeze,
+    UnfreezeAll,
+    SeeThrough, ///< A toggle over the selected meshes.
+    ClearSeeThrough,
     Frame,
     HiddenMeshes, ///< The ghosts of the meshes the model hides at rest.
     // Level >.
@@ -121,6 +125,11 @@ struct MeshWheelState {
     bool selection = false;
     /// A mesh's geometry is hidden, so Show All has something to do.
     bool anyHidden = false;
+    /// The same for Unfreeze All and Clear See-Through.
+    bool anyFrozen = false;
+    bool anySeeThrough = false;
+    /// Every selected mesh is see-through already: the toggle's pip.
+    bool selectionSeeThrough = false;
     /// `MeshViewOptions::hiddenMeshes`.
     bool hiddenMeshes = true;
     /// A tool's preview is open: the ring's tools would settle it, and say so.

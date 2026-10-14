@@ -45,7 +45,7 @@
   "walls.4": "Switch back to move ({{KEY:move}}). Hold <kbd>Shift</kbd> and drag the arrow that points up. The face rises and walls are built under it.",
   "alt.walls": "The slab with a smaller box standing on it: the walls, raised from the top face.",
   "fig.walls": "Polygon level, then two Shift-drags: one with scale for the margin, one with move for the walls.",
-  "walls.note": "<strong>Shift held as a gizmo drag begins makes new geometry.</strong> A move extrudes the selection, a scale insets it and a rotation hinges it on the edge nearest the pointer. Without Shift the same drag only moves what is selected. Shift is read once, as the drag starts, and the whole drag is one step for {{UI:edit.undo}} ({{KEY:undo}}).",
+  "walls.note": "<strong>Shift held as a gizmo drag begins makes new geometry.</strong> A move extrudes the selection, a scale insets it and a rotation hinges it out of the surface, the way the ring turns. Without Shift the same drag only moves what is selected. Shift is read once, as the drag starts, and the whole drag is one step for {{UI:edit.undo}} ({{KEY:undo}}).",
   "walls.p2": "While you drag, the label beside the gizmo gives the amount: a distance for a move, a factor for a scale. The Mesh panel repeats the gestures for the level you are in. At the Polygon level it reads: \"{{UIT:edit.mesh.hint.select}}\".",
 
   "h.roof": "4. The roof",

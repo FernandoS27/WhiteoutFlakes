@@ -45,7 +45,7 @@
   "walls.4": "Vuelve a mover ({{KEY:move}}). Mantén pulsada <kbd>Mayús</kbd> y arrastra la flecha que apunta hacia arriba. La cara sube y debajo de ella se construyen paredes.",
   "alt.walls": "La losa con una caja más pequeña encima: las paredes, levantadas a partir de la cara superior.",
   "fig.walls": "Nivel Polígono, y luego dos arrastres con Mayús: uno con escalar para el margen, otro con mover para las paredes.",
-  "walls.note": "<strong>Mayús pulsada al empezar un arrastre del gizmo crea geometría nueva.</strong> Un movimiento extruye la selección, un escalado inserta en ella y una rotación la gira en bisagra sobre la arista más cercana al puntero. Sin Mayús, el mismo arrastre solo mueve lo seleccionado. Mayús se lee una vez, al empezar el arrastre, y todo el arrastre es un solo paso para {{UI:edit.undo}} ({{KEY:undo}}).",
+  "walls.note": "<strong>Mayús pulsada al empezar un arrastre del gizmo crea geometría nueva.</strong> Un movimiento extruye la selección, un escalado inserta en ella y una rotación la abre en bisagra fuera de la superficie, hacia donde gira el anillo. Sin Mayús, el mismo arrastre solo mueve lo seleccionado. Mayús se lee una vez, al empezar el arrastre, y todo el arrastre es un solo paso para {{UI:edit.undo}} ({{KEY:undo}}).",
   "walls.p2": "Mientras arrastras, la etiqueta que hay junto al gizmo da la cantidad: una distancia para un movimiento, un factor para un escalado. El panel Malla repite los gestos del nivel en el que estás. En el nivel Polígono dice: «{{UIT:edit.mesh.hint.select}}».",
 
   "h.roof": "4. El tejado",

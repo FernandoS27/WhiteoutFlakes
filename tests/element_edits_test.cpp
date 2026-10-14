@@ -10,9 +10,11 @@
 #include "edit/edit_session.h"
 #include "edit/edit_step.h"
 #include "edit/element_edits.h"
+#include "edit/element_refresh.h"
 #include "edit/element_view.h"
 #include "edit/extent_edits.h"
 #include "edit/geometry_edits.h"
+#include "edit/mesh_pose.h"
 #include "edit/node_edits.h"
 
 #include <whiteout/models/mdx/structures.h>
@@ -21,12 +23,14 @@
 #include <whiteout/models/wem/geometry/modelling.h>
 #include <whiteout/models/wem/physics/soft.h>
 #include <whiteout/models/wem/reflect_bytes.h>
+#include <whiteout/models/wem/skinning/deform.h>
 #include <whiteout/models/wem/validate.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <iterator>
 #include <memory>
@@ -1247,6 +1251,115 @@ TEST_CASE("A hinge swings the selection about its edge and keeps the hinge attac
     }
     REQUIRE(bench.session.Undo());
     CHECK(Same(bench.Mesh(0), file));
+}
+
+TEST_CASE("Fast Hinge takes the edge the ring's turn pushes into the surface", "[elements][edits]") {
+    // §5.3 rule 11: the clone swings out the way the ring turns, so the hinge
+    // is the side the turn takes in. The bench grid lies at z = 0, x 0..3 and
+    // y 0..2, facing +Z; a turn about +X through its middle, row vectors,
+    // takes +Y to +Z for a positive angle.
+    Bench bench;
+    bench.SelectAllPolygons(0);
+    const Vector3f middle{1.5f, 1.0f, 0.0f};
+    const auto turned = [&](f32 radians, u32 axis) {
+        const f32 c = std::cos(radians), s = std::sin(radians);
+        const u32 a = (axis + 1) % 3, b = (axis + 2) % 3;
+        Matrix44f r = Matrix44f::identity();
+        r.data[a][a] = c;
+        r.data[a][b] = s;
+        r.data[b][a] = -s;
+        r.data[b][b] = c;
+        return Matrix44f::translation(middle * -1.0f) * r * Matrix44f::translation(middle);
+    };
+    // The y both ends of a view edge stand at, or -1 when they differ.
+    const auto sideOf = [&](u32 e) {
+        const edit::ElementCast& cast = bench.View(0).cast;
+        const f32 a = cast.positions[cast.edgeVertex[e * 2]].y, b = cast.positions[cast.edgeVertex[e * 2 + 1]].y;
+        return a == b ? a : -1.0f;
+    };
+    u32 mesh = wem::kInvalidIndex, edge = wem::kInvalidIndex;
+    REQUIRE(edit::HingeByTurn(bench.Scope(), turned(0.3f, 0), &mesh, &edge));
+    CHECK(mesh == 0);
+    CHECK(sideOf(edge) == 0.0f); // +Y rises, so the near side holds
+    const u32 near = edge;
+    REQUIRE(edit::HingeByTurn(bench.Scope(), turned(-0.3f, 0), &mesh, &edge));
+    CHECK(sideOf(edge) == 2.0f);
+    // A spin in the grid's own plane takes no side in: no hinge, and nothing
+    // written.
+    edge = 12345u;
+    CHECK_FALSE(edit::HingeByTurn(bench.Scope(), turned(0.3f, 2), &mesh, &edge));
+    CHECK(edge == 12345u);
+
+    // And swung positive about the near side, the far side rises, as the
+    // turn that chose it lifts it.
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginHingeDrag(bench.Scope(), MeshLevel::Polygon, drag, 0, near, Vector3f{1, 0, 0},
+                                       wem::kInvalidIndex, wem::kInvalidIndex)
+                      .Refused());
+    edit::SetLiveAmount(bench.session, 30.0f);
+    const auto where = bench.Mesh(0).attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    f32 highest = 0.0f;
+    for (const edit::MoveDrag::Part& part : drag.parts)
+        for (const u32 v : part.vertices) {
+            CHECK(where[v].z >= -1e-5f);
+            highest = std::max(highest, where[v].z);
+        }
+    CHECK(highest > 0.5f);
+    bench.session.CancelLive();
+}
+
+TEST_CASE("A move made in an animation's pose lands back on the rest pose", "[elements][edits]") {
+    // mesh_pose.h: the view is posed, the document is not. Node 0 -- which
+    // skins every vertex of the bench -- turned a quarter about Z (row
+    // vectors: +X goes to +Y), so a drag of +X in the posed view is -Y at rest.
+    Bench bench;
+    edit::ViewPose pose;
+    pose.skin = {Matrix44f::identity(), Matrix44f::identity()};
+    pose.skin[0].data[0][0] = 0.0f;
+    pose.skin[0].data[0][1] = 1.0f;
+    pose.skin[0].data[1][0] = -1.0f;
+    pose.skin[0].data[1][1] = 0.0f;
+    pose.key = 1;
+    const edit::ElementScope scope{bench.session, bench.views, bench.offered, &pose};
+    bench.SelectPoints(0, {{1.0f, 0.0f}});
+    const wem::Mesh file = bench.Mesh(0);
+    const u32 moved = bench.session.ElementPicks().Find(0)->vertices.Items().front();
+
+    // A drag that went nowhere is nothing, posed or not: the trip out to the
+    // pose and back is skipped rather than rounded (§5.3 rule 7).
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginMove(scope, MeshLevel::Vertex, drag, wem::kInvalidIndex, wem::kInvalidIndex).Refused());
+    edit::MoveTo(bench.session, drag, Matrix44f::identity(), std::nullopt, false);
+    REQUIRE_FALSE(edit::EndMove(scope, drag, false).Refused());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 0);
+    CHECK(Same(bench.Mesh(0), file));
+
+    REQUIRE_FALSE(edit::BeginMove(scope, MeshLevel::Vertex, drag, wem::kInvalidIndex, wem::kInvalidIndex).Refused());
+    // Snap's measure is the posed point the view shows.
+    CHECK(drag.primarySeen.x == Catch::Approx(0.0f).margin(1e-5));
+    CHECK(drag.primarySeen.y == Catch::Approx(1.0f).margin(1e-5));
+    edit::MoveTo(bench.session, drag, Matrix44f::translation(Vector3f{1, 0, 0}), std::nullopt, false);
+    REQUIRE_FALSE(edit::EndMove(scope, drag, false).Refused());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 1);
+    const Vector3f rest = PositionOf(bench.Mesh(0), moved);
+    CHECK(rest.x == Catch::Approx(1.0f).margin(1e-5));
+    CHECK(rest.y == Catch::Approx(-1.0f).margin(1e-5));
+    CHECK(rest.z == Catch::Approx(0.0f).margin(1e-5));
+    // And posed, it stands where the drag left it: (1, 0) turned, then +X.
+    const Vector3f seen = wem::skinning::DeformMesh(bench.Mesh(0), pose.skin)[moved];
+    CHECK(seen.x == Catch::Approx(1.0f).margin(1e-5));
+    CHECK(seen.y == Catch::Approx(1.0f).margin(1e-5));
+
+    // The views' casts stand in the pose they are asked for, and back at rest
+    // when none is: what every pick and frame reads.
+    edit::RefreshElementViews(bench.session, bench.views, bench.offered, {true, ~0u, &pose});
+    const Vector3f cast = bench.View(0).cast.positions[moved];
+    CHECK(cast.x == Catch::Approx(seen.x).margin(1e-5));
+    CHECK(cast.y == Catch::Approx(seen.y).margin(1e-5));
+    edit::RefreshElementViews(bench.session, bench.views, bench.offered, {true, ~0u, nullptr});
+    CHECK(bench.View(0).cast.positions[moved] == rest);
 }
 
 TEST_CASE("The Shift-transforms hinge by the ring's angle and inset by the scale's factor",

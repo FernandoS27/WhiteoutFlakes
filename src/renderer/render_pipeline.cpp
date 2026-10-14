@@ -2404,8 +2404,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     for (const auto& [h, mi] : rs_.Scene().Actors().All()) {
         if (!mi)
             continue;
-        marksWanted = marksWanted || !mi->render.geosetMarks.empty() ||
-                      mi->render.ghostHidden || mi->render.overlay.anyMarked;
+        marksWanted = marksWanted || !mi->render.geosetMarks.empty() || mi->render.ghostHidden ||
+                      !mi->render.seeThroughGeosets.empty() || mi->render.overlay.anyMarked;
         // A weight view is per actor and per scene too: the preview pool must
         // not pick up the main view's (EDIT_MODE_SKIN_DESIGN.md §4.4).
         weightsWanted = weightsWanted || mi->render.overlay.weightView.On();

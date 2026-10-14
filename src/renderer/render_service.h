@@ -407,6 +407,12 @@ public:
     // to the model. Replaces the actor's previous set; an id the actor lacks is
     // kept and simply matches nothing. Cheap to call every frame with the same set.
     void SetGeosetsViewHidden(u32 actor, std::span<const i32> geosetIds);
+    // The geosets the host shows see-through: each drawn as a ghost — the
+    // See-Through view's shaded faces, translucent — where it would have drawn
+    // its surfaces, and still under any element display the host gave it. A
+    // display option like the one above, by geoset id, replacing the actor's
+    // previous set; cheap to call every frame with the same set. Warcraft III's.
+    void SetGeosetsSeeThrough(u32 actor, std::span<const i32> geosetIds);
 
     // Whole-geoset states the overlay draws in every view (EDIT_MODE_MESH_DESIGN
     // §4.1): the element flags' vocabulary, one value per geoset id. Replaces the

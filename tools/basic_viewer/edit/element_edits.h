@@ -31,6 +31,8 @@ namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
 
+struct ViewPose;
+
 /// The refusals only the viewer can know (§5.6).
 enum class ViewerRefusal : u8 {
     None,
@@ -48,6 +50,10 @@ enum class ViewerRefusal : u8 {
     /// them is therefore the viewer's own job, as Bridge's count is — half a
     /// command, silently, is worse than one that says why it did nothing.
     NeedsBorderEdges,
+    /// A tool that places a plane or a shape in space, asked while the view
+    /// is posed (mesh_pose.h): it would place it in the rest's space, where
+    /// nothing on screen stands.
+    Posed,
 };
 
 /// Why a command did not run, one sentence each (§5.6).
@@ -64,11 +70,14 @@ struct ToolRefusal {
 const char* RefusalKey(wem::geom::ModelRefusal refusal);
 const char* RefusalKey(const ToolRefusal& refusal);
 
-/// What a command acts on: the session, its views and the offered meshes.
+/// What a command acts on: the session, its views and the offered meshes; and
+/// the pose the views are seen in (mesh_pose.h), which a move maps back from.
+/// Null is rest, which every caller but the Mesh workspace's view is.
 struct ElementScope {
     EditSession& session;
     ElementViews& views;
     std::span<const u8> offered;
+    const ViewPose* pose = nullptr;
 };
 
 /// The offered meshes with a view and a selection at @p level, ascending.
@@ -122,12 +131,20 @@ struct MoveDrag {
         /// The custom normals of `faces` at `began`, a corner each: what every
         /// frame turns from (EDIT_MODE_NORMALS_DESIGN.md §5.3).
         std::vector<std::pair<u32, Vector3f>> held;
+        /// Under a pose (mesh_pose.h), each vertex's skin matrix and its
+        /// inverse: the delta is the posed view's, so a point goes out to the
+        /// pose, moves, and comes back to rest. Empty at rest.
+        std::vector<Matrix44f> toPosed;
+        std::vector<Matrix44f> toRest;
     };
     std::vector<Part> parts;
     /// Snap's primary point (§5.3): a vertex of it, and where it was.
     u32 primaryMesh = wem::kInvalidIndex;
     u32 primaryVertex = wem::kInvalidIndex;
     Vector3f primaryBase{0, 0, 0};
+    /// Where the view shows it: `primaryBase` posed, which is what a snap's
+    /// delta is measured from. The same at rest.
+    Vector3f primarySeen{0, 0, 0};
     bool snapped = false; ///< The last frame landed the primary on a point.
     /// What the drag is (§5.3). Anything but a plain move is a Shift-transform:
     /// its points are a clone pulled out of the selection's base, a drag that
@@ -170,6 +187,14 @@ ToolRefusal EndMove(const ElementScope& scope, MoveDrag& drag, bool weld);
 /// drag would otherwise have been.
 ToolRefusal BeginExtrudeDrag(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 primaryMesh,
                              u32 primaryVertex);
+/// The Polygon level's Fast Hinge edge (§5.3 rule 11): the selection's boundary
+/// edge that @p turn -- the ring's rotation so far, document space -- takes
+/// deepest into the surface against the selection's own normal, so that a
+/// positive swing about it goes out the way the ring turns. Read on the views'
+/// casts, posed or not. False, with nothing written, when the turn lifts no
+/// side over another (a spin about that normal) or the selection has no
+/// outside (a band round a limb).
+bool HingeByTurn(const ElementScope& scope, const Matrix44f& turn, u32* mesh, u32* edge);
 /// Fast Hinge (§5.3, §3.8): Shift held as a ROTATE drag begins. The selection
 /// is cloned about a hinge -- @p hinge an edge of @p hingeMesh's view at the
 /// Polygon level (`PlanHingeFaces`), a vertex at the Border and Edge levels

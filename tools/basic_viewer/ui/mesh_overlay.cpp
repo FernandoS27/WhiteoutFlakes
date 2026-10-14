@@ -8,6 +8,7 @@
 #include "edit/edit_space.h"
 #include "edit/element_selection.h"
 #include "edit/mesh_pick.h"
+#include "edit/mesh_pose.h"
 #include "edit/mesh_view.h"
 #include "edit/select_combine.h"
 #include "edit/uv_state.h"
@@ -19,6 +20,8 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+
+#include <whiteout/models/wem/skinning/deform.h>
 
 #include <algorithm>
 #include <cmath>
@@ -52,6 +55,23 @@ const std::vector<u32>& GeosetsOf(const DocumentState& state, u32 mesh) {
 bool Hidden(const DocumentState& state, u32 geoset) {
     return std::binary_search(state.hiddenGeosets.begin(), state.hiddenGeosets.end(),
                               static_cast<i32>(geoset));
+}
+
+bool In(const std::vector<i32>& set, u32 geoset) {
+    return std::binary_search(set.begin(), set.end(), static_cast<i32>(geoset));
+}
+
+/// @p set with every geoset of @p meshes added (@p add) or taken out.
+void Mark(std::vector<i32>& set, const DocumentState& state, const std::vector<u32>& meshes, bool add) {
+    for (const u32 m : meshes)
+        for (const u32 g : GeosetsOf(state, m)) {
+            if (add)
+                set.push_back(static_cast<i32>(g));
+            else
+                std::erase(set, static_cast<i32>(g));
+        }
+    std::sort(set.begin(), set.end());
+    set.erase(std::unique(set.begin(), set.end()), set.end());
 }
 
 } // namespace
@@ -89,6 +109,17 @@ void MeshOverlay::Build(bool grabbed) {
     // A merge renumbered the meshes the selection named; an index past the
     // end is one the undo of a merge has not given back yet.
     session->MeshPicks().Prune(meshCount);
+    if (shotSeeThrough_ != kNoMesh && !GeosetsOf(state, shotSeeThrough_).empty()) {
+        DocumentState& looked = app.Documents().ActiveState();
+        Mark(looked.seeThroughGeosets, looked, {shotSeeThrough_}, true);
+        shotSeeThrough_ = kNoMesh;
+    }
+    if (shotFrozen_ != kNoMesh && !GeosetsOf(state, shotFrozen_).empty()) {
+        DocumentState& looked = app.Documents().ActiveState();
+        Mark(looked.frozenGeosets, looked, {shotFrozen_}, true);
+        shotFrozen_ = kNoMesh;
+        app.Edit().RepaintGeosets();
+    }
 
     // What each mesh is to the view this frame (§3.4): drawn, or absent and why.
     const bool ghosts = session->MeshView().hiddenMeshes;
@@ -97,12 +128,16 @@ void MeshOverlay::Build(bool grabbed) {
     pickable_.assign(meshCount, 0);
     for (u32 m = 0; m < meshCount; ++m) {
         bool viewHidden = false;
-        for (const u32 g : GeosetsOf(state, m))
+        bool frozen = false;
+        for (const u32 g : GeosetsOf(state, m)) {
             viewHidden = viewHidden || Hidden(state, g);
+            frozen = frozen || In(state.frozenGeosets, g);
+        }
         modelHidden_[m] = edit::MeshDrawnAtRest(model, m, session->Profile()) ? 0 : 1;
         absent_[m] = edit::WhyMeshAbsent(model, m, session->Profile(), viewHidden, ghosts);
-        pickable_[m] = absent_[m] == Absent::None ? 1 : 0;
+        pickable_[m] = absent_[m] == Absent::None && !frozen ? 1 : 0;
     }
+    SyncPosed(*session, InMesh(state));
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     camera_ = tools::MakeCameraProjection(app.Service().Scene().Camera(), vp->Pos, vp->Size);
@@ -140,14 +175,15 @@ void MeshOverlay::Interact(edit::EditSession& session, bool blocked) {
     // The cast, again only when the pointer or the document moved.
     if (!blocked && ImGui::IsMousePosValid()) {
         if (mouse.x != castAt_.x || mouse.y != castAt_.y || session.Generation() != castGeneration_ ||
-            session.MeshNumbering() != castNumbering_) {
+            session.MeshNumbering() != castNumbering_ || posedKey_ != castPose_) {
             Vector3f origin, direction;
             tools::ScreenToRay(camera_, mouse, &origin, &direction);
-            const edit::MeshHit hit = edit::PickMesh(model, toRender, origin, direction, pickable_);
+            const edit::MeshHit hit = edit::PickMesh(model, toRender, origin, direction, pickable_, posed_);
             hovered_ = hit.Hit() ? hit.mesh : kNoMesh;
             castAt_ = mouse;
             castGeneration_ = session.Generation();
             castNumbering_ = session.MeshNumbering();
+            castPose_ = posedKey_;
         }
     } else if (!region_.Pressing()) {
         hovered_ = kNoMesh;
@@ -173,7 +209,7 @@ void MeshOverlay::Interact(edit::EditSession& session, bool blocked) {
             ui::PixelsToNdc(region_.Polygon(), ImVec2(camera_.origin.x, camera_.origin.y),
                             ImVec2(camera_.size.x, camera_.size.y));
         const std::vector<u32> caught =
-            edit::PickMeshesInPolygon(model, toRender, camera_.viewProj, outline, pickable_);
+            edit::PickMeshesInPolygon(model, toRender, camera_.viewProj, outline, pickable_, posed_);
         // The editor's one selection rule (EDIT_MODE_SKIN_UX_DESIGN.md §5.1):
         // Shift or Ctrl adds, both take away.
         const edit::SelectCombine combine =
@@ -268,6 +304,54 @@ void MeshOverlay::ShowAll() {
     ctx_.app.Documents().ActiveState().hiddenGeosets.clear();
 }
 
+void MeshOverlay::FreezeSelected() {
+    DocumentState& state = ctx_.app.Documents().ActiveState();
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->MeshPicks().Empty())
+        return;
+    Mark(state.frozenGeosets, state, session->MeshPicks().Items(), true);
+    session->MeshPicks().Clear();
+    ctx_.app.Edit().RepaintGeosets();
+}
+
+void MeshOverlay::UnfreezeAll() {
+    ctx_.app.Documents().ActiveState().frozenGeosets.clear();
+    ctx_.app.Edit().RepaintGeosets();
+}
+
+void MeshOverlay::ToggleSeeThrough() {
+    DocumentState& state = ctx_.app.Documents().ActiveState();
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->MeshPicks().Empty())
+        return;
+    Mark(state.seeThroughGeosets, state, session->MeshPicks().Items(), !SelectionSeeThrough());
+}
+
+void MeshOverlay::ClearSeeThrough() {
+    ctx_.app.Documents().ActiveState().seeThroughGeosets.clear();
+}
+
+bool MeshOverlay::AnyFrozen() const {
+    return !ctx_.app.Documents().ActiveState().frozenGeosets.empty();
+}
+
+bool MeshOverlay::AnySeeThrough() const {
+    return !ctx_.app.Documents().ActiveState().seeThroughGeosets.empty();
+}
+
+bool MeshOverlay::SelectionSeeThrough() const {
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->MeshPicks().Empty())
+        return false;
+    for (const u32 m : session->MeshPicks().Items()) {
+        const std::vector<u32>& geosets = GeosetsOf(state, m);
+        if (geosets.empty() || !In(state.seeThroughGeosets, geosets.front()))
+            return false;
+    }
+    return true;
+}
+
 void MeshOverlay::SelectAll() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
@@ -317,6 +401,33 @@ void MeshOverlay::FrameMesh(u32 mesh) {
     FrameMeshes({mesh});
 }
 
+void MeshOverlay::SyncPosed(edit::EditSession& session, bool inMesh) {
+    edit::SyncViewPose(pose_, session, inMesh);
+    if (pose_.Rest()) {
+        posed_.clear();
+        posedKey_ = 0;
+        return;
+    }
+    // The pose, and every mesh's own counters: a move or a rebuilt mesh poses
+    // that mesh again. Never 0, which is rest.
+    u64 key = pose_.key ^ (u64{session.MeshNumbering()} << 32);
+    for (const u32 counter : session.PositionNumberings())
+        key = (key ^ counter) * 0x100000001B3ull;
+    for (const u32 counter : session.TopologyNumberings())
+        key = (key ^ counter) * 0x100000001B3ull;
+    for (const u8 p : pickable_)
+        key = (key ^ p) * 0x100000001B3ull;
+    key |= 1;
+    if (key == posedKey_)
+        return;
+    posedKey_ = key;
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    posed_.assign(model.meshes.size(), {});
+    for (u32 m = 0; m < model.meshes.size() && m < pickable_.size(); ++m)
+        if (pickable_[m] != 0)
+            posed_[m] = wem::skinning::DeformMesh(model.meshes[m], pose_.skin);
+}
+
 void MeshOverlay::FrameMeshes(const std::vector<u32>& meshes) {
     ViewerApp& app = ctx_.app;
     const edit::EditSession* session = app.Edit().Session();
@@ -335,7 +446,17 @@ void MeshOverlay::FrameMeshes(const std::vector<u32>& meshes) {
     for (const u32 m : meshes) {
         if (m >= model.meshes.size())
             continue;
-        const wem::Extent box = edit::MeshRestBox(model, m);
+        // Where the view shows it: posed, under the workspace's pose.
+        wem::Extent box = edit::MeshRestBox(model, m);
+        if (m < posed_.size() && !posed_[m].empty()) {
+            box.minimum = box.maximum = posed_[m].front();
+            for (const Vector3f& p : posed_[m]) {
+                box.minimum = Vector3f{std::min(box.minimum.x, p.x), std::min(box.minimum.y, p.y),
+                                       std::min(box.minimum.z, p.z)};
+                box.maximum = Vector3f{std::max(box.maximum.x, p.x), std::max(box.maximum.y, p.y),
+                                       std::max(box.maximum.z, p.z)};
+            }
+        }
         if (!(box.minimum.x <= box.maximum.x))
             continue;
         for (i32 c = 0; c < 8; ++c) {
