@@ -20,7 +20,7 @@
 
   "s.meshes": "<strong>어느 메시인지.</strong> {{UI:uv.level.mesh}} 수준에서는 뷰에서 클릭해 작업할 메시를 고르며, {{UI:uv.window.title}} 맨 위의 상자에서 이름으로도 고를 수 있습니다. 그러면 다른 수준들은 그 메시들 안에서 동작합니다.",
   "s.set": "<strong>어느 세트인지.</strong> 메시는 좌표 세트를 둘 이상 가질 수 있습니다. 메시 상자 옆의 숫자가 {{UIT:uv.window.set}}입니다. 패널의 {{UI:uv.panel.sets}} 섹션에서 세트를 추가하고 삭제합니다.",
-  "s.backdrop": "<strong>레이아웃 밑에 깔리는 것</strong>은 창의 툴바에서 고릅니다. 메시의 {{UI:uv.window.backdrop.texture}}, {{UI:uv.window.backdrop.checker}}, 또는 {{UI:uv.window.backdrop.none}}입니다. {{UI:uv.window.stretch}}은 {{UIT:uv.window.stretch.tip}}를 더하고, {{UI:uv.window.overlaps}}는 두 아일랜드가 함께 덮는 텍셀에 색을 입힙니다. 뷰의 모델에는 따로 있습니다. <a href=\"navigation.html#menu-modes\">뷰 바</a>의 두 번째 플레이트가 모델에 체커를 입히고, 세 번째 플레이트가 늘어남을 표시합니다.",
+  "s.backdrop": "<strong>레이아웃 밑에 깔리는 것</strong>은 창의 툴바에서 고릅니다. 메시의 {{UI:uv.window.backdrop.texture}}, {{UI:uv.window.backdrop.checker}}, 또는 {{UI:uv.window.backdrop.none}}입니다. {{UI:uv.window.backdrop.texture}} 옆의 화살표로 이미지를 고릅니다. {{UI:uv.window.backdrop.material}} 또는 모델의 아무 텍스처나 고를 수 있어, 머티리얼을 설정하기 전에도 메시의 이미지 위에서 레이아웃을 잡을 수 있습니다. {{UI:uv.window.stretch}}은 {{UIT:uv.window.stretch.tip}}를 더하고, {{UI:uv.window.overlaps}}는 두 아일랜드가 함께 덮는 텍셀에 색을 입힙니다. 뷰의 모델에는 따로 있습니다. <a href=\"navigation.html#menu-modes\">뷰 바</a>의 두 번째 플레이트가 모델에 체커를 입히고, 세 번째 플레이트가 늘어남을 표시합니다.",
   "s.live": "<strong>{{UI:uv.window.live}}.</strong> {{UIT:uv.window.live.tip}}.",
   "s.mirror": "<strong>{{UI:uv.tool.mirror}}.</strong> {{UIT:uv.tool.mirror.tip}}.",
   "s.pack": "<strong>아일랜드를 패킹하는 방식</strong>은 {{UI:uv.card.pack}} 카드에 있습니다. 아일랜드 사이의 여백, 자리에 맞추려고 돌려도 되는지, 어느 아일랜드가 움직이는지, 그리고 {{UI:uv.tool.set_density}}이 크기를 맞추는 단위당 텍셀 수입니다.",

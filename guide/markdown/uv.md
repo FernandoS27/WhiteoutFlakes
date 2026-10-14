@@ -50,7 +50,7 @@ The panel is laid out in the order of the work: *Cut*, *Unwrap*, *Straighten*, *
 
 - **Which meshes.** At *Mesh* level a click in the view picks the meshes to work on, and the box at the top of the *UV Editor* does the same by name. The other levels then work inside them.
 - **Which set.** A mesh can carry more than one set of coordinates. The number beside the mesh box is The UV set being worked on, and the panel's *Sets* section adds and deletes sets.
-- **What the layout lies over**, from the window's toolbar: the mesh's *Texture*, a *Checker*, or *No backdrop*. *Stretch* adds Heat on the faces stretched most, and *Show overlaps* tints texels that two islands cover. The model in the view has its own: the [view bar](navigation.md#menu-modes)'s second plate puts the checker on it, and its third the stretch.
+- **What the layout lies over**, from the window's toolbar: the mesh's *Texture*, a *Checker*, or *No backdrop*. The arrow beside *Texture* picks the image: *Material's texture*, or any of the model's textures, so a mesh can be laid out over its picture before its material is set up. *Stretch* adds Heat on the faces stretched most, and *Show overlaps* tints texels that two islands cover. The model in the view has its own: the [view bar](navigation.md#menu-modes)'s second plate puts the checker on it, and its third the stretch.
 - ***Live unwrap*.** Re-solve free islands as marks and pins change.
 - ***Mirror*.** Every cut and clear is made on the other side of the figure too.
 - **How islands are packed**, in the *Pack* card: the padding between islands, whether they may be turned to fit, which of them move, and the texels per unit that *Set density* scales to.

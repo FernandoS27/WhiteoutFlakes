@@ -8,6 +8,8 @@
 
 #include "whiteout/flakes/types.h"
 
+#include <string>
+
 namespace whiteout::flakes::edit {
 
 /// The kind of element a UV selection holds.
@@ -59,6 +61,10 @@ struct UvViewOptions {
     /// level comes back. Never with the Cut brush, which marks edges.
     bool meshLevel = false;
     UvBackdrop backdrop = UvBackdrop::Texture;
+    /// The Texture backdrop's image when the user picked one of the document's
+    /// textures, by its path: a mesh whose material is not set up yet has
+    /// none of its own. Empty, the material's.
+    std::string backdropImage;
     /// Faces stretched more than this against their island's own scale are
     /// flagged (§10.3). 1 is isometric.
     f32 stretchThreshold = 1.5f;

@@ -20,7 +20,7 @@
 
   "s.meshes": "<strong>哪些網格。</strong>在{{UI:uv.level.mesh}}層級，在檢視中按一下可選擇要處理的網格，{{UI:uv.window.title}}頂端的選擇框則依名稱做同樣的事。其他層級接著就在這些網格之內作用。",
   "s.set": "<strong>哪一個 UV 集。</strong>一個網格可以帶有不只一組座標。網格選擇框旁邊的數字是{{UIT:uv.window.set}}，面板的 {{UI:uv.panel.sets}}區段則用來新增和刪除 UV 集。",
-  "s.backdrop": "<strong>配置鋪在什麼上面</strong>，由視窗的工具列決定：網格的{{UI:uv.window.backdrop.texture}}、{{UI:uv.window.backdrop.checker}}，或{{UI:uv.window.backdrop.none}}。{{UI:uv.window.stretch}}會{{UIT:uv.window.stretch.tip}}，{{UI:uv.window.overlaps}}則為兩個島共同覆蓋的紋素著色。檢視中的模型有它自己的一套：<a href=\"navigation.html#menu-modes\">檢視列</a>的第二塊標牌把棋盤格套到模型上，第三塊則套上拉伸顯示。",
+  "s.backdrop": "<strong>配置鋪在什麼上面</strong>，由視窗的工具列決定：網格的{{UI:uv.window.backdrop.texture}}、{{UI:uv.window.backdrop.checker}}，或{{UI:uv.window.backdrop.none}}。{{UI:uv.window.backdrop.texture}}旁邊的箭頭用來選影像：{{UI:uv.window.backdrop.material}}，或模型的任意一張紋理，這樣在材質設定好之前，也能對著網格的影像做配置。{{UI:uv.window.stretch}}會{{UIT:uv.window.stretch.tip}}，{{UI:uv.window.overlaps}}則為兩個島共同覆蓋的紋素著色。檢視中的模型有它自己的一套：<a href=\"navigation.html#menu-modes\">檢視列</a>的第二塊標牌把棋盤格套到模型上，第三塊則套上拉伸顯示。",
   "s.live": "<strong>{{UI:uv.window.live}}。</strong>{{UIT:uv.window.live.tip}}。",
   "s.mirror": "<strong>{{UI:uv.tool.mirror}}。</strong>{{UIT:uv.tool.mirror.tip}}。",
   "s.pack": "<strong>島如何排布</strong>，在{{UI:uv.card.pack}}卡片中設定：島與島之間的間距、是否可以旋轉它們以便放得下、哪些島會移動，以及{{UI:uv.tool.set_density}}縮放時所依據的每單位紋素數。",

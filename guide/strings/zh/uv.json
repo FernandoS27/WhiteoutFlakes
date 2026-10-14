@@ -20,7 +20,7 @@
 
   "s.meshes": "<strong>哪些网格。</strong>在{{UI:uv.level.mesh}}层级，在视图中单击可以选出要处理的网格，{{UI:uv.window.title}}顶部的下拉框按名称做同样的事。其他层级随后就在这些网格之内工作。",
   "s.set": "<strong>哪个 UV 集。</strong>一个网格可以带有不止一组坐标。网格下拉框旁边的数字就是{{UIT:uv.window.set}}，面板的 {{UI:uv.panel.sets}}一节用来添加和删除 UV 集。",
-  "s.backdrop": "<strong>布局铺在什么之上</strong>，在窗口的工具栏里选：网格的{{UI:uv.window.backdrop.texture}}、{{UI:uv.window.backdrop.checker}}，或{{UI:uv.window.backdrop.none}}。{{UI:uv.window.stretch}}会{{UIT:uv.window.stretch.tip}}，{{UI:uv.window.overlaps}}则给两个岛共同覆盖的纹素着色。视图中的模型有它自己的一套：<a href=\"navigation.html#menu-modes\">视图栏</a>的第二块标牌给它铺上棋盘格，第三块标牌给它加上拉伸显示。",
+  "s.backdrop": "<strong>布局铺在什么之上</strong>，在窗口的工具栏里选：网格的{{UI:uv.window.backdrop.texture}}、{{UI:uv.window.backdrop.checker}}，或{{UI:uv.window.backdrop.none}}。{{UI:uv.window.backdrop.texture}}旁边的箭头用来选图像：{{UI:uv.window.backdrop.material}}，或模型的任意一张纹理，这样在材质设置好之前，也能对着网格的图像做布局。{{UI:uv.window.stretch}}会{{UIT:uv.window.stretch.tip}}，{{UI:uv.window.overlaps}}则给两个岛共同覆盖的纹素着色。视图中的模型有它自己的一套：<a href=\"navigation.html#menu-modes\">视图栏</a>的第二块标牌给它铺上棋盘格，第三块标牌给它加上拉伸显示。",
   "s.live": "<strong>{{UI:uv.window.live}}。</strong>{{UIT:uv.window.live.tip}}。",
   "s.mirror": "<strong>{{UI:uv.tool.mirror}}。</strong>{{UIT:uv.tool.mirror.tip}}。",
   "s.pack": "<strong>岛怎样排布</strong>，在{{UI:uv.card.pack}}卡片里设置：岛与岛之间的间距，是否允许为了放得下而旋转它们，其中哪些可以移动，以及{{UI:uv.tool.set_density}}缩放时所依据的每单位纹素数。",

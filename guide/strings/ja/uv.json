@@ -20,7 +20,7 @@
 
   "s.meshes": "<strong>どのメッシュか。</strong>{{UI:uv.level.mesh}}レベルでは、ビューでのクリックで、作業するメッシュを選びます。{{UI:uv.window.title}}の上部にあるボックスでも、名前で同じことができます。ほかのレベルは、そのメッシュの中で動作します。",
   "s.set": "<strong>どのセットか。</strong>メッシュは、複数の座標セットを持つことができます。メッシュのボックスの横にある数値は、{{UIT:uv.window.set}}です。パネルの{{UI:uv.panel.sets}}セクションで、セットの追加と削除ができます。",
-  "s.backdrop": "<strong>レイアウトを何の上に置くか。</strong>ウィンドウのツールバーで選びます。メッシュの{{UI:uv.window.backdrop.texture}}、{{UI:uv.window.backdrop.checker}}、または{{UI:uv.window.backdrop.none}}です。{{UI:uv.window.stretch}}は「{{UIT:uv.window.stretch.tip}}」を加え、{{UI:uv.window.overlaps}}は、2 つのアイランドが覆っているテクセルに色を付けます。ビューのモデルにも、それ用の表示があります。<a href=\"navigation.html#menu-modes\">ビューバー</a>の 2 つ目のプレートでモデルにチェッカーを、3 つ目のプレートで伸びを表示します。",
+  "s.backdrop": "<strong>レイアウトを何の上に置くか。</strong>ウィンドウのツールバーで選びます。メッシュの{{UI:uv.window.backdrop.texture}}、{{UI:uv.window.backdrop.checker}}、または{{UI:uv.window.backdrop.none}}です。{{UI:uv.window.backdrop.texture}}の横の矢印で画像を選びます。{{UI:uv.window.backdrop.material}}か、モデルの任意のテクスチャです。マテリアルを設定する前でも、メッシュの画像に合わせてレイアウトできます。{{UI:uv.window.stretch}}は「{{UIT:uv.window.stretch.tip}}」を加え、{{UI:uv.window.overlaps}}は、2 つのアイランドが覆っているテクセルに色を付けます。ビューのモデルにも、それ用の表示があります。<a href=\"navigation.html#menu-modes\">ビューバー</a>の 2 つ目のプレートでモデルにチェッカーを、3 つ目のプレートで伸びを表示します。",
   "s.live": "<strong>{{UI:uv.window.live}}。</strong>{{UIT:uv.window.live.tip}}。",
   "s.mirror": "<strong>{{UI:uv.tool.mirror}}。</strong>{{UIT:uv.tool.mirror.tip}}。",
   "s.pack": "<strong>アイランドをどうパックするか。</strong>{{UI:uv.card.pack}}カードで設定します。アイランド間のパディング、収めるために回転してよいかどうか、どのアイランドを動かすか、そして{{UI:uv.tool.set_density}}がスケールを合わせる、単位あたりのテクセル数です。",

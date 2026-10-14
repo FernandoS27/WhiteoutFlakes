@@ -10,6 +10,7 @@
 #include "localization.h"
 #include "ui/color_theme.h"
 #include "ui/drag_select.h"
+#include "ui/texture_view.h"
 #include "ui/track_controls.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
@@ -110,6 +111,22 @@ void Hatch(ImDrawList* dl, ImVec2 a, ImVec2 b, ImVec2 c, ImU32 colour, f32 step 
 ImU32 Heat(f32 stretch, f32 threshold) {
     const f32 t = std::clamp((stretch - 1.0f) / std::max(threshold - 1.0f, 1e-3f), 0.0f, 1.0f);
     return IM_COL32(static_cast<int>(60 + 195 * t), static_cast<int>(120 * (1.0f - t) + 40), 60, 90);
+}
+
+/// A texture the backdrop can show: a file, not a replaceable the game fills.
+bool HasImage(const wem::TextureRef& ref) {
+    return !ref.path.empty() && ref.replaceableId == 0;
+}
+
+/// The texture the user picked for the backdrop, or none: kept by path, so a
+/// texture deleted or renumbered under it gives the material's back.
+u32 PickedBackdrop(const wem::Document& document, const std::string& path) {
+    if (path.empty())
+        return wem::kInvalidIndex;
+    for (u32 t = 0; t < document.textures.size(); ++t)
+        if (HasImage(document.textures[t]) && document.textures[t].path == path)
+            return t;
+    return wem::kInvalidIndex;
 }
 
 const wem::Mesh* ViewMesh(edit::EditSession& session, const edit::ElementScope& scope, u32 mesh) {
@@ -318,9 +335,21 @@ void UvWindow::BuildToolbar(edit::EditSession& session) {
     for (usize i = 0; i < std::size(kBackdrops); ++i) {
         if (i != 0)
             ImGui::SameLine(0.0f, track_ui::ToolGap());
+        const bool texture = kBackdrops[i].backdrop == edit::UvBackdrop::Texture;
+        // Texture's tip names the image it shows.
+        std::string image;
+        if (texture) {
+            const u32 picked = PickedBackdrop(session.Document(), options.backdropImage);
+            image = picked != wem::kInvalidIndex ? ui::TextureLabel(session.Document(), picked)
+                                                 : T("uv.window.backdrop.material");
+        }
         if (track_ui::ToolButton(kBackdrops[i].id, kBackdrops[i].icon, options.backdrop == kBackdrops[i].backdrop,
-                                 T(kBackdrops[i].key)))
+                                 T(kBackdrops[i].key), texture ? image.c_str() : nullptr))
             options.backdrop = kBackdrops[i].backdrop;
+        if (texture) {
+            ImGui::SameLine(0.0f, 0.0f);
+            BuildBackdropPicker(session);
+        }
     }
     ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x * 2.0f);
     if (track_ui::ToolButton("##uv.stretch", ui::Icon::Heat, options.stretch, T("uv.window.stretch"),
@@ -345,6 +374,52 @@ void UvWindow::BuildToolbar(edit::EditSession& session) {
     if (track_ui::ToolButton("##uv.isolate", ui::Icon::Islands, isolate_, T("uv.window.isolate"),
                              T("uv.window.isolate.tip")))
         ToggleIsolate(session, overlay_.Scope(session));
+}
+
+void UvWindow::BuildBackdropPicker(edit::EditSession& session) {
+    edit::UvViewOptions& options = session.UvView();
+    const wem::Document& document = session.Document();
+    const f32 side = ImGui::GetFrameHeight();
+    if (ImGui::ArrowButtonEx("##uv.backdrop.image", ImGuiDir_Down, ImVec2(std::floor(side * 0.55f), side)) ||
+        shotPicker_)
+        ImGui::OpenPopup("##uv.backdrop.images");
+    shotPicker_ = false;
+    if (ImGui::IsItemHovered()) {
+        ImGui::BeginTooltip();
+        ImGui::TextUnformatted(T("uv.window.backdrop.image"));
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
+        ImGui::TextDisabled("%s", T("uv.window.backdrop.image.tip"));
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
+    // Under the arrow, as a drop-down opens, not where the pointer was.
+    ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y), ImGuiCond_Appearing);
+    if (!ImGui::BeginPopup("##uv.backdrop.images"))
+        return;
+    // Either way the Texture backdrop is what then shows.
+    const u32 picked = PickedBackdrop(document, options.backdropImage);
+    if (ImGui::Selectable(T("uv.window.backdrop.material"), picked == wem::kInvalidIndex)) {
+        options.backdropImage.clear();
+        options.backdrop = edit::UvBackdrop::Texture;
+    }
+    ImGui::Separator();
+    bool any = false;
+    for (u32 t = 0; t < document.textures.size(); ++t) {
+        const wem::TextureRef& ref = document.textures[t];
+        if (!HasImage(ref))
+            continue;
+        any = true;
+        const std::string label = ui::TextureLabel(document, t) + "##uvbackdrop" + std::to_string(t);
+        if (ImGui::Selectable(label.c_str(), t == picked)) {
+            options.backdropImage = ref.path;
+            options.backdrop = edit::UvBackdrop::Texture;
+        }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", ref.path.c_str());
+    }
+    if (!any)
+        ImGui::TextDisabled("%s", T("mat.panel.no_textures"));
+    ImGui::EndPopup();
 }
 
 void UvWindow::BuildToolStrip(edit::EditSession& session) {
@@ -457,19 +532,22 @@ ui::UvBackdropImage UvWindow::BackdropOf(edit::EditSession& session, const edit:
     ui::UvBackdropImage out;
     const wem::Document& document = session.Document();
     const wem::Model& model = document.models[session.ModelIndex()];
-    // The primary selected mesh, else the first offered one.
-    u32 mesh = session.UvPicks().primaryMesh;
-    if (mesh >= model.meshes.size() || mesh >= scope.offered.size() || !scope.offered[mesh]) {
-        mesh = wem::kInvalidIndex;
-        for (u32 m = 0; m < scope.offered.size(); ++m)
-            if (scope.offered[m]) {
-                mesh = m;
-                break;
-            }
+    u32 texture = PickedBackdrop(document, session.UvView().backdropImage);
+    if (texture == wem::kInvalidIndex) {
+        // The primary selected mesh's material, else the first offered one's.
+        u32 mesh = session.UvPicks().primaryMesh;
+        if (mesh >= model.meshes.size() || mesh >= scope.offered.size() || !scope.offered[mesh]) {
+            mesh = wem::kInvalidIndex;
+            for (u32 m = 0; m < scope.offered.size(); ++m)
+                if (scope.offered[m]) {
+                    mesh = m;
+                    break;
+                }
+        }
+        if (mesh == wem::kInvalidIndex)
+            return out;
+        texture = edit::UvImageOf(document, session.ModelIndex(), session.Profile(), mesh, session.UvView().set);
     }
-    if (mesh == wem::kInvalidIndex)
-        return out;
-    const u32 texture = edit::UvImageOf(document, session.ModelIndex(), session.Profile(), mesh, session.UvView().set);
     if (texture >= document.textures.size())
         return out;
     const wem::TextureRef& ref = document.textures[texture];

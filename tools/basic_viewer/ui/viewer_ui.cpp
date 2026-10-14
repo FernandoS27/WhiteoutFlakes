@@ -3182,7 +3182,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
 // which the window frames on; `-layout` is that with the panel scrolled to
 // every card unfolded; `-seams` holds the Cut brush, its hover wherever `--ui-shot-pointer`
 // puts the pointer. `-pack`, `-occlusion` and `-redo` edit once the model is
-// on the GPU (EditUvAfterSettleForShot).
+// on the GPU (EditUvAfterSettleForShot). `-backdrop` lays the texture after
+// the material's under the layout, its list of images open.
 // The Normals workspace's shots (EDIT_MODE_NORMALS_PLAN.md N3 step 12):
 // `edit-normals` the workspace as it opens, in Clay with hard edges bold;
 // `-groups` the smooth groups tinted; `-lines` a line a fan; `-check` the
@@ -3356,6 +3357,25 @@ bool ViewerUI::OpenUvForShot(std::string_view panel) {
             return false;
         session->MeshPicks().Set(best);
         std::fprintf(stderr, "[uishot] edit-uv-mesh: mesh %u alone, %zu faces\n", best, most);
+        uvWindow_.Frame();
+        return true;
+    }
+    if (panel == "edit-uv-backdrop") {
+        const wem::Document& document = session->Document();
+        const std::vector<u32> meshes = edit::UvMeshes(uvOverlay_.Scope(*session));
+        const u32 own = meshes.empty() ? ~0u
+                                       : edit::UvImageOf(document, session->ModelIndex(), session->Profile(),
+                                                         meshes.front(), options.set);
+        const u32 count = static_cast<u32>(document.textures.size());
+        for (u32 i = 1; i < count; ++i)
+            if (const u32 t = (own + i) % count;
+                !document.textures[t].path.empty() && document.textures[t].replaceableId == 0) {
+                options.backdropImage = document.textures[t].path;
+                break;
+            }
+        std::fprintf(stderr, "[uishot] edit-uv-backdrop: material's %u, shown %s\n", own,
+                     options.backdropImage.c_str());
+        uvWindow_.OpenBackdropPickerForShot();
         uvWindow_.Frame();
         return true;
     }

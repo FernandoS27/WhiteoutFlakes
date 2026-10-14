@@ -57,12 +57,19 @@ public:
     void PlaceForShot(f32 inset, f32 share) {
         shotPlace_ = Vector2f{inset, share};
     }
+    /// The harness's: the backdrop's list of images opened, as a click would.
+    void OpenBackdropPickerForShot() {
+        shotPicker_ = true;
+    }
 
 private:
     void BuildToolbar(edit::EditSession& session);
     /// Which meshes the window shows and the commands work on: the Mesh
     /// level's selection, which already narrows what every level offers.
     void BuildMeshPicker(edit::EditSession& session);
+    /// The arrow beside the Texture backdrop: the material's image, or any of
+    /// the document's textures.
+    void BuildBackdropPicker(edit::EditSession& session);
     /// Select, Transform, Move, Rotate, Scale, the Cut brush, down the left
     /// (R§6.3), and under them what Rotate and Scale work about (W3).
     void BuildToolStrip(edit::EditSession& session);
@@ -137,6 +144,7 @@ private:
     bool wheelRequested_ = false;
     /// `PlaceForShot`'s inset and share, until the next frame takes them.
     Vector2f shotPlace_{0, 0};
+    bool shotPicker_ = false;
     /// A left drag: a marquee, unless it began on the gizmo.
     ui::DragSelect drag_;
     /// The press was a double-click's second: ImGui says so on the press, and
