@@ -1,8 +1,10 @@
 #include "edit/facefx_edit.h"
 
 #include "edit/edit_session.h"
+#include "io/facefx_actor.h"
 
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/optimize.h>
 
 #include <algorithm>
 #include <cctype>
@@ -13,9 +15,6 @@ namespace whiteout::flakes::edit {
 namespace {
 
 namespace wem = ::whiteout::models::wem;
-
-/// `BPOS`'s entry in the tree's pose schema (the `.mdx` converter's name).
-constexpr const char* kBindPoseEntry = "mdxBindPose";
 
 /// The rigs actors were fitted to, by actor path as `ActorKey` spells it.
 struct FaceFxRigs {
@@ -37,10 +36,11 @@ io::FaceFxRig FaceFxRigOf(const EditSession& session) {
     const wem::NodeTree* tree = session.Nodes();
     if (!tree)
         return rig;
-    u32 entry = wem::kInvalidIndex;
+    const u32 entry = tree->bindFrameEntry();
+    u32 fit = wem::kInvalidIndex;
     for (u32 i = 0; i < tree->poseSchema.size(); ++i)
-        if (tree->poseSchema[i].name == kBindPoseEntry)
-            entry = i;
+        if (tree->poseSchema[i].name == kFaceFxFitRow)
+            fit = i;
     std::vector<u32> index(tree->size(), io::kFaceFxNoParent);
     for (u32 n = 0; n < tree->size(); ++n) {
         const wem::Node& node = tree->nodes[n];
@@ -55,14 +55,27 @@ io::FaceFxRig FaceFxRigOf(const EditSession& session) {
                 out.parent = index[p];
                 break;
             }
-        if (entry != wem::kInvalidIndex) {
-            const Matrix44f bind = tree->poseMatrixOf(n, entry);
+        // The frame `toMdx` writes: the row's as it stands, else the identity
+        // at the pivot. A carrier's turn goes to its keys, and its frame is
+        // the identity.
+        const auto frameOf = [&](u32 row) {
+            Matrix44f frame =
+                row < node.poses.size() ? tree->poseMatrixOf(n, row) : Matrix44f::translation(node.pivot);
+            if (wem::IsBindFrameCarrier(node.kind))
+                for (u32 r = 0; r < 3; ++r)
+                    for (u32 c = 0; c < 3; ++c)
+                        frame.data[r][c] = r == c ? 1.0f : 0.0f;
+            io::FaceFxBindFrame rows{};
             for (u32 r = 0; r < 3; ++r)
                 for (u32 c = 0; c < 3; ++c)
-                    out.bind[r * 3 + c] = bind.data[r][c];
+                    rows[r * 3 + c] = frame.data[r][c];
             for (u32 c = 0; c < 3; ++c)
-                out.bind[9 + c] = bind.data[3][c];
-        }
+                rows[9 + c] = frame.data[3][c];
+            return rows;
+        };
+        out.bind = frameOf(entry);
+        if (fit < node.poses.size())
+            out.fitted = frameOf(fit);
         if (const wem::NodeNative::Entry* id = node.native.find("objectId"))
             out.id = id->value;
         index[n] = static_cast<u32>(rig.nodes.size());
@@ -90,23 +103,156 @@ const io::FaceFxRig* FittedFaceFxRig(EditSession& session, std::string_view path
     return found != rigs.byActor.end() ? &found->second : nullptr;
 }
 
-io::FaceFxFit CheckFaceFxActor(EditSession& session, std::string_view path, std::span<const std::string> bones) {
+io::FaceFxFit CheckFaceFxActor(EditSession& session, std::string_view path, std::span<const std::string> bones,
+                               bool own) {
     const io::FaceFxRig now = FaceFxRigOf(session);
     const io::FaceFxRig* fitted = FittedFaceFxRig(session, path);
-    return io::PlanFaceFxFit(bones, fitted ? *fitted : now, now);
+    return io::PlanFaceFxFit(bones, fitted ? *fitted : now, now, own);
 }
 
 std::optional<FaceFxRegenerated> RegenerateFaceFxActor(EditSession& session, std::string_view path,
-                                                       io::FaceFxArchive archive) {
+                                                       io::FaceFxArchive archive, bool own) {
     FaceFxRegenerated out;
     std::vector<std::string> bones;
     for (const io::FaceFxBone& bone : archive.bones)
         bones.push_back(bone.name);
-    out.fit = CheckFaceFxActor(session, path, bones);
+    out.fit = CheckFaceFxActor(session, path, bones, own);
     if (!io::ApplyFaceFxFit(archive, out.fit))
         return std::nullopt;
     out.bytes = io::WriteFaceFxArchive(archive);
     return out;
+}
+
+void SeedFaceFxFit(wem::NodeTree& tree) {
+    const u32 entry = tree.bindFrameEntry();
+    if (entry == wem::kInvalidIndex)
+        return;
+    for (const wem::PoseSchema& row : tree.poseSchema)
+        if (row.name == kFaceFxFitRow)
+            return;
+    tree.poseSchema.push_back(wem::PoseSchema{kFaceFxFitRow, wem::PoseSpace::Model, false, wem::PoseStorage::Trs});
+    const usize fit = tree.poseSchema.size() - 1;
+    for (wem::Node& node : tree.nodes) {
+        if (node.poses.size() <= entry)
+            continue;
+        const wem::Transform bind = node.poses[entry];
+        node.poses.resize(fit + 1, bind);
+        node.poses[fit] = bind;
+        if (!node.poseMatrices.empty())
+            node.poseMatrices.resize(fit + 1, wem::ToMatrix(bind));
+    }
+}
+
+NodeRestEdit ResetFaceFxFit(wem::NodeTree& tree) {
+    const u32 entry = tree.bindFrameEntry();
+    u32 fit = wem::kInvalidIndex;
+    for (u32 i = 0; i < tree.poseSchema.size(); ++i)
+        if (tree.poseSchema[i].name == kFaceFxFitRow)
+            fit = i;
+    if (entry == wem::kInvalidIndex || fit == wem::kInvalidIndex)
+        return {};
+    std::vector<u32> nodes;
+    for (u32 n = 0; n < tree.size(); ++n)
+        if (tree.nodes[n].poses.size() > std::max(entry, fit))
+            nodes.push_back(n);
+    std::vector<NodeRestState> before = CaptureNodeRests(tree, nodes);
+    for (const u32 n : nodes)
+        tree.nodes[n].poses[fit] = tree.nodes[n].poses[entry];
+    return MakeRestEdit(std::move(before), tree);
+}
+
+bool IsOwnFaceFxActor(std::string_view modelStem, std::string_view actorPath) {
+    const std::string path = ActorKey(actorPath);
+    const std::string stem = ActorKey(modelStem.empty() ? std::string_view("actor") : modelStem);
+    // Beside the model: no folder, which every game path has.
+    if (path.find('/') != std::string::npos || path.size() < stem.size() + 7 ||
+        path.compare(path.size() - 7, 7, ".facefx") != 0 || path.compare(0, stem.size(), stem) != 0)
+        return false;
+    const std::string_view tail = std::string_view(path).substr(stem.size(), path.size() - 7 - stem.size());
+    if (tail.empty())
+        return true;
+    if (tail.size() < 2 || tail[0] != '_')
+        return false;
+    return std::all_of(tail.begin() + 1, tail.end(), [](char c) { return c >= '0' && c <= '9'; });
+}
+
+NodeRestEdit AlignToFaceFxActor(EditSession& session, const io::FaceFxArchive& archive, FaceFxAlignment* report,
+                                bool apply) {
+    FaceFxAlignment said;
+    wem::NodeTree* tree = session.Nodes();
+    if (!tree || tree->rig != wem::RigConvention::PivotRelative) {
+        if (report)
+            *report = said;
+        return {};
+    }
+    // Model nodes the actor binds, by the game's name rule, each with the rest
+    // the actor gives it in its model parent's frame.
+    const io::FaceFxRig rig = FaceFxRigOf(session);
+    std::vector<std::pair<u32, io::FaceFxBindFrame>> bound;
+    for (const io::FaceFxBone& bone : archive.bones) {
+        const std::string name = io::WarcraftFaceFxBoneName(bone.name);
+        for (u32 n = 0; n < tree->size(); ++n)
+            if (tree->nodes[n].name == name && !tree->nodes[n].removed) {
+                bound.emplace_back(n, io::FaceFxRestInModel(bone));
+                break;
+            }
+    }
+    // Parents first, so a child's target turns from its parent's new frame.
+    std::sort(bound.begin(), bound.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::vector<u32> nodes;
+    for (const auto& [node, rest] : bound) {
+        if (wem::IsWarcraftLookAtBoneName(tree->nodes[node].name)) {
+            ++said.skipped;
+            continue;
+        }
+        if (const char* refused = OrientRefusal(session.Document(), session.Profile(), *tree, node).refused) {
+            said.refused = refused;
+            if (report)
+                *report = said;
+            return {};
+        }
+        nodes.push_back(node);
+    }
+    if (!apply) {
+        said.oriented = static_cast<u32>(nodes.size());
+        if (report)
+            *report = said;
+        return {};
+    }
+    std::vector<NodeRestState> before = CaptureNodeRests(*tree, nodes);
+    const auto turnOf = [](const Matrix44f& frame) { return wem::FromMatrix(frame).rotation; };
+    for (const auto& [node, rest] : bound) {
+        if (std::find(nodes.begin(), nodes.end(), node) == nodes.end())
+            continue;
+        // The model parent the game reads, the nearest written node above.
+        u32 parent = wem::kInvalidNode;
+        const u32 at = rig.Find(tree->nodes[node].name);
+        if (at < rig.nodes.size() && rig.nodes[at].parent < rig.nodes.size())
+            for (u32 n = 0; n < tree->size(); ++n)
+                if (tree->nodes[n].name == rig.nodes[rig.nodes[at].parent].name) {
+                    parent = n;
+                    break;
+                }
+        Matrix44f local = Matrix44f::identity();
+        for (u32 r = 0; r < 3; ++r)
+            for (u32 c = 0; c < 3; ++c)
+                local.data[r][c] = static_cast<f32>(rest[r * 3 + c]);
+        // `Bind[X] = L . Bind[P]`, the turn alone.
+        const Quaternion above = parent < tree->size() ? turnOf(tree->bindFrame(parent)) : Quaternion{0, 0, 0, 1};
+        const Quaternion target = above * turnOf(local);
+        const Quaternion was = turnOf(tree->bindFrame(node));
+        wem::Transform turn;
+        turn.rotation = target * was.inverse();
+        const Vector3f pivot = tree->nodes[node].pivot;
+        if (!TurnRests(*tree, {node},
+                       Matrix44f::translation(pivot * -1.0f) * wem::ToMatrix(turn) * Matrix44f::translation(pivot),
+                       TurnMode::Orient)
+                 .empty())
+            ++said.oriented;
+    }
+    if (report)
+        *report = said;
+    return MakeRestEdit(std::move(before), *tree);
 }
 
 std::string RegeneratedActorPath(std::string_view modelStem, std::string_view current,

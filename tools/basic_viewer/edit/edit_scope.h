@@ -83,6 +83,10 @@ wem::ProfileId DrawnProfile(wem::ProfileId profile);
 /// `Generic`. `ProfileId::Count` when the document carries none of them.
 wem::ProfileId EntryProfile(const wem::Document& document, wem::ProfileId shown, bool hd);
 
+/// Whether @p document carries a Warcraft III HD profile under either of its
+/// names: Reforged, or Definitive, which is written as the Reforged file it is.
+bool CarriesWc3Hd(const wem::Document& document);
+
 /// The predicate over a parsed document.
 EditRefusal EditRefusalFor(const wem::Document& document, wem::ProfileId profile);
 

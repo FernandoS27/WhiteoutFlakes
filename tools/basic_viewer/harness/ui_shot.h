@@ -51,6 +51,11 @@
 // that stands on its own), edit-nodes-helpers (every helper in a different gizmo,
 // from WDX_HELPER_SHAPE's on and WDX_HELPER_WIDTH wide when given, and the one
 // WDX_NODE names, else the first, in its Helper display section),
+// edit-nodes-orient (Rigging on, Rotate in Local space, a finger bone oriented
+// 35 degrees about its own X with its hand framed: WDX_NODE names it, else the
+// first leaf bone named for a finger), edit-nodes-lookat (the same over the first
+// bone the game aims, its +X arrow and note up), edit-nodes-facefx-align (the
+// FaceFX actor in the Edit tab, where a shipped one offers Align to actor),
 // edit-mesh-mask (a mesh left out of the drawn profile, and the picked one's
 // Profiles boxes), edit-mesh-mask-off (the same, for a --ui-shot-drag/--ui-shot-drop
 // click on the drawn profile's box: the picked mesh greyed too, and no form),

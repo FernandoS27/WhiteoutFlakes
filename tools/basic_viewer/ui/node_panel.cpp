@@ -125,6 +125,19 @@ bool Drag3(const char* key, Vector3f& value, f32 speed) {
     return ImGui::DragFloat3(T(key), value.data.data(), speed, 0.0f, 0.0f, "%.3f");
 }
 
+/// The turn the Rotation field shows. On a pivot rig, whose rest turns are its
+/// bind frames, it is the frame against its parent's, a joint orient
+/// (EDIT_MODE_BIND_ORIENTATION_PLAN.md BO5); elsewhere the rest's own.
+Quaternion ShownTurn(const wem::NodeTree& tree, u32 node) {
+    if (tree.rig != wem::RigConvention::PivotRelative)
+        return tree.nodes[node].local.rotation;
+    const Quaternion own = wem::FromMatrix(tree.bindFrame(node)).rotation;
+    const u32 parent = tree.nodes[node].parent;
+    if (parent >= tree.size())
+        return own;
+    return wem::FromMatrix(tree.bindFrame(parent)).rotation.inverse() * own;
+}
+
 } // namespace
 
 const char* NodeKindKey(wem::NodeKind kind) {
@@ -967,7 +980,7 @@ void NodeInspector::SyncScratch(const wem::NodeTree& tree, u32 node) {
         gestureRest_.clear();
         formNode_ = node;
         nameBuffer_ = self.name;
-        euler_ = edit::EulerOf(self.local.rotation) * kRadToDeg;
+        euler_ = edit::EulerOf(ShownTurn(tree, node)) * kRadToDeg;
         return;
     }
     // Nothing is being typed or dragged, and the node's own values have moved on
@@ -976,8 +989,8 @@ void NodeInspector::SyncScratch(const wem::NodeTree& tree, u32 node) {
         return;
     if (nameBuffer_ != self.name)
         nameBuffer_ = self.name;
-    if (!SameRotation(edit::QuatOfEuler(euler_ * kDegToRad), self.local.rotation))
-        euler_ = edit::EulerOf(self.local.rotation) * kRadToDeg;
+    if (!SameRotation(edit::QuatOfEuler(euler_ * kDegToRad), ShownTurn(tree, node)))
+        euler_ = edit::EulerOf(ShownTurn(tree, node)) * kRadToDeg;
 }
 
 void NodeInspector::BuildIdentity(edit::EditSession& session, wem::NodeTree& tree, u32 node) {
@@ -1082,15 +1095,49 @@ void NodeInspector::BuildTransform(edit::EditSession& session, wem::NodeTree& tr
         write = true;
     TrackGesture(session, tree, node, Gesture::Rest);
 
+    // On a pivot rig the field is the joint orient, and a turn of it turns the
+    // frame: the subtree with it, or the joint alone under Rigging (BO4), and
+    // a turn of its own frame answers to the profile (the user's Q4).
+    const bool pivotRig = tree.rig == wem::RigConvention::PivotRelative;
+    const edit::TurnMode mode = session.Gizmo().rigging ? edit::TurnMode::Orient : edit::TurnMode::Rotate;
+    const edit::OrientVerdict verdict = pivotRig && edit::TurnsOwnFrame(tree, node, mode)
+                                            ? edit::OrientRefusal(session.Document(), session.Profile(), tree, node)
+                                            : edit::OrientVerdict{};
     Vector3f degrees = euler_;
-    if (Drag3("edit.panel.rotation", degrees, 0.5f)) {
+    ImGui::BeginDisabled(verdict.refused != nullptr);
+    const bool turned = Drag3("edit.panel.rotation", degrees, 0.5f);
+    ImGui::EndDisabled();
+    if (verdict.refused && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", T(verdict.refused));
+    if (turned) {
         euler_ = degrees;
         // The exact inverse of the angles shown: `from_euler_angles` composes
         // the other way round and turned a typed angle into another rotation.
-        local.rotation = edit::QuatOfEuler(euler_ * kDegToRad);
-        write = true;
+        const Quaternion typed = edit::QuatOfEuler(euler_ * kDegToRad);
+        if (pivotRig) {
+            const u32 parent = tree.nodes[node].parent;
+            const Quaternion above =
+                parent < tree.size() ? wem::FromMatrix(tree.bindFrame(parent)).rotation : Quaternion{0, 0, 0, 1};
+            const Quaternion was = wem::FromMatrix(tree.bindFrame(node)).rotation;
+            wem::Transform turn;
+            turn.rotation = (above * typed) * was.inverse();
+            const Vector3f at = tree.nodes[node].pivot;
+            edit::TurnRests(tree, {node},
+                            Matrix44f::translation(at * -1.0f) * wem::ToMatrix(turn) * Matrix44f::translation(at),
+                            mode);
+            session.MarkWritten();
+        } else {
+            local.rotation = typed;
+            write = true;
+        }
     }
     TrackGesture(session, tree, node, Gesture::Rest);
+    for (const char* said : {verdict.note, verdict.aim})
+        if (said) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("%s", T(said));
+            ImGui::PopStyleColor();
+        }
 
     if (Drag3("edit.panel.scale", local.scale, 0.01f))
         write = true;

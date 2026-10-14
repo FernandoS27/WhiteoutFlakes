@@ -14,11 +14,12 @@ FinishTrackEdit: the Effects workspace's journal wrapper around a track write.
 FinishStages: the stage verbs' journal wrapper.
 FinishTrackSets: the Track Sets panel's journal wrapper.
 MakeMaterialValueEdit: the material form's journal wrapper around a live write.
-MakeRestEdit: the rest pose's journal wrapper around a live write.
 MakePropsEdit: the node panel's journal wrapper around a live write.
+ResetFaceFxFit: the half of Regenerate that sets the fit frames, committed with its repoint; Regenerate reads the actor through the content provider, which no command may.
 StoreTPose: SolveAndStoreTPose's half that writes the slot; repose tpose runs the whole.
 
 # Reached another way.
+AlignToFaceFxActor: reads the actor through the content provider, which no command may (command_registry.h); a curated tool's, as Regenerate is (EDIT_MODE_BIND_ORIENTATION_PLAN.md P11).
 CopyNodes: through EditSession::CopyNodeSet, which node_copy and node_mirror call.
 MirrorClip: through MirrorClips, which clip_mirror runs over one clip, as Sequences' Mirror does over several.
 LinkNodes: through EditSession::LinkNodeSet, which node_link calls.

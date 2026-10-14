@@ -231,10 +231,10 @@ bool EditSession::Commit(EditStep edit) {
     FollowProfile(edit, true);
     FollowGeometry(edit, true);
     const bool presence = MovesPresence(edit);
-    const bool camera = PlacesCameraOnly(edit);
+    const bool unseen = DrawsNothing(edit);
     impl_->journal.Push(std::move(edit));
     ++revision_;
-    if (!camera)
+    if (!unseen)
         State<DrawnRevision>().at = revision_;
     ++generation_;
     if (presence)
@@ -1090,7 +1090,7 @@ bool EditSession::UndoOne() {
     ++stepSerial_;
     ++selectionSerial_;
     ++revision_;
-    if (!PlacesCameraOnly(*entry))
+    if (!DrawsNothing(*entry))
         State<DrawnRevision>().at = revision_;
     ++generation_;
     if (MovesPresence(*entry))
@@ -1129,7 +1129,7 @@ bool EditSession::RedoOne() {
     ++stepSerial_;
     ++selectionSerial_;
     ++revision_;
-    if (!PlacesCameraOnly(*entry))
+    if (!DrawsNothing(*entry))
         State<DrawnRevision>().at = revision_;
     ++generation_;
     if (MovesPresence(*entry))

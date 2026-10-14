@@ -17,9 +17,12 @@
 #include "io/mdx_model_adapter.h"
 #include "io/storage/casc_registry.h"
 #include "io/wem/wem_export.h"
+#include "edit/node_edits.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/mdx/mdx.h>
+#include <whiteout/models/wem/reflect_bytes.h>
+#include <whiteout/models/wem/rigging/rebind.h>
 
 #include <algorithm>
 #include <array>
@@ -586,4 +589,252 @@ TEST_CASE("every actor the game ships is written back byte for byte", "[facefx][
         std::cout << "  " << line << "\n";
     CHECK(trip.same > 0);
     CHECK(trip.failed.empty());
+}
+
+// ---- Bind orientation (EDIT_MODE_BIND_ORIENTATION_PLAN.md BO7) ------------------
+
+using whiteout::Matrix44f;
+using whiteout::Quaternion;
+using whiteout::Vector3f;
+
+namespace {
+
+/// The speaker as Edit Mode enters it: bind frames seeded, the FaceFX fit row
+/// at them, and the actor's rig noted.
+edit::EditSession EnteredSpeaker(std::mt19937& random, wem::ProfileId profile = wem::ProfileId::Wc3Reforged) {
+    io::MdxModelAdapter adapter(MakeSpeaker("speaker.facefx", random));
+    io::WemExportResult converted = io::ExportModelToWem(adapter);
+    REQUIRE(converted.ok());
+    wem::Document document = std::move(*converted.document);
+    for (wem::Model& model : document.models) {
+        wem::SeedBindFrames(model.nodes);
+        wem::FoldPivotRotations(model.nodes);
+        edit::SeedFaceFxFit(model.nodes);
+    }
+    if (profile == wem::ProfileId::Wc3Classic) {
+        // A Classic-only document: no HD profile carried beside it.
+        document.declare(wem::ProfileId::Wc3Classic);
+        document.profiles = {wem::ProfileId::Wc3Classic};
+        document.defaultProfile = wem::ProfileId::Wc3Classic;
+    }
+    edit::EditSession session(std::move(document), profile);
+    edit::NoteFaceFxRig(session);
+    return session;
+}
+
+Matrix44f TurnAt(const Quaternion& turn, const Vector3f& at) {
+    wem::Transform t;
+    t.rotation = turn;
+    return Matrix44f::translation(at * -1.0f) * wem::ToMatrix(t) * Matrix44f::translation(at);
+}
+
+/// The rest a bone gets as the game binds it, `Bind[X]^-1 . L . Bind[parent]`,
+/// before under the frames it was fitted at and after under the new ones,
+/// compared over random poses.
+double WorstRebound(const io::FaceFxBone& before, const io::FaceFxBindFrame& bind, const io::FaceFxBindFrame& parent,
+                    const io::FaceFxBone& after, const io::FaceFxBindFrame& newBind,
+                    const io::FaceFxBindFrame& newParent, std::mt19937& random) {
+    std::uniform_real_distribution<double> weight(0.0, 1.0);
+    double worst = 0.0;
+    for (int trial = 0; trial < 32; ++trial) {
+        const std::map<u32, double> w = trial == 0 ? std::map<u32, double>{}
+                                                   : std::map<u32, double>{{0, weight(random)}, {1, weight(random)}};
+        worst = std::max(worst, Distance(World(before, w, bind, parent), World(after, w, newBind, newParent)));
+    }
+    return worst;
+}
+
+io::FaceFxBindFrame FittedOf(const io::FaceFxRig& rig, const std::string& name) {
+    const u32 n = rig.Find(name);
+    return n < rig.nodes.size() && rig.nodes[n].fitted ? *rig.nodes[n].fitted : io::kFaceFxIdentityFrame;
+}
+
+double FrameGap(const io::FaceFxBindFrame& a, const io::FaceFxBindFrame& b) {
+    double worst = 0.0;
+    for (usize i = 0; i < 12; ++i)
+        worst = std::max(worst, std::fabs(a[i] - b[i]));
+    return worst;
+}
+
+} // namespace
+
+TEST_CASE("an actor beside the model, under its name, is the model's own", "[facefx][bind]") {
+    CHECK(edit::IsOwnFaceFxActor("Arthas", "Arthas.facefx"));
+    CHECK(edit::IsOwnFaceFxActor("Arthas", "arthas_2.FaceFX"));
+    CHECK(edit::IsOwnFaceFxActor("arthas", "ARTHAS_17.facefx"));
+    CHECK_FALSE(edit::IsOwnFaceFxActor("Arthas", "Units/Human/Arthas/Arthas.facefx"));
+    CHECK_FALSE(edit::IsOwnFaceFxActor("Arthas", "other.facefx"));
+    CHECK_FALSE(edit::IsOwnFaceFxActor("Arthas", "Arthas_.facefx"));
+    CHECK_FALSE(edit::IsOwnFaceFxActor("Arthas", "Arthas_x.facefx"));
+    CHECK_FALSE(edit::IsOwnFaceFxActor("Arth", "Arthas.facefx"));
+}
+
+TEST_CASE("an own actor is carried over a re-oriented bone, and a shipped one is left", "[facefx][bind]") {
+    std::mt19937 random(31);
+    edit::EditSession session = EnteredSpeaker(random);
+    const io::FaceFxRig opened = edit::FaceFxRigOf(session);
+    std::mt19937 shapes(37);
+    const io::FaceFxArchive actor = MakeArchive({"rig:head_bind_jnt", "jaw", "lip"}, shapes);
+    const std::vector<std::string> names = {"rig:head_bind_jnt", "jaw", "lip"};
+    CHECK(edit::CheckFaceFxActor(session, "speaker.facefx", names, true).Fits());
+
+    // Orient the head and the node above it, each about its own pivot.
+    wem::NodeTree& tree = *session.Nodes();
+    const u32 face = NodeNamed(tree, "face");
+    const u32 head = NodeNamed(tree, "bone_head");
+    REQUIRE(session.Commit(edit::TurnRests(tree, {face},
+                                           TurnAt(Quaternion::from_axis_angle({0, 0, 1}, 0.6f), tree.nodes[face].pivot),
+                                           edit::TurnMode::Orient)));
+    REQUIRE(session.Commit(edit::TurnRests(tree, {head},
+                                           TurnAt(Quaternion::from_axis_angle({1, 0, 0}, -0.4f), tree.nodes[head].pivot),
+                                           edit::TurnMode::Orient)));
+    const io::FaceFxRig now = edit::FaceFxRigOf(session);
+    // A re-bind leaves the frames the actor was fitted at.
+    CHECK(FrameGap(FittedOf(now, "bone_head"), BindOf(opened, "bone_head")) < 1e-6);
+    CHECK(FrameGap(BindOf(now, "bone_head"), BindOf(opened, "bone_head")) > 1e-2);
+
+    // The model's own actor: every bone re-bound, the head by its own frame
+    // and its parent's, the jaw and the lip by theirs. An Orient keeps each
+    // origin, so the carry is exact.
+    const io::FaceFxFit fit = edit::CheckFaceFxActor(session, "speaker.facefx", names, true);
+    REQUIRE(fit.bones.size() == 3);
+    CHECK_FALSE(fit.Fits());
+    CHECK(fit.Rebound() == 3);
+    CHECK(fit.Inexact() == 0);
+    const std::optional<edit::FaceFxRegenerated> made = edit::RegenerateFaceFxActor(session, "speaker.facefx", actor, true);
+    REQUIRE(made.has_value());
+    const std::optional<io::FaceFxArchive> read = io::ReadFaceFxArchive(made->bytes);
+    REQUIRE(read.has_value());
+    REQUIRE(read->bones.size() == 3);
+    const char* nodes[] = {"bone_head", "jaw", "lip"};
+    const char* parents[] = {"face", "bone_head", "bone_head"};
+    for (usize i = 0; i < 3; ++i) {
+        const double moved = WorstRebound(actor.bones[i], BindOf(opened, nodes[i]), BindOf(opened, parents[i]),
+                                          read->bones[i], BindOf(now, nodes[i]), BindOf(now, parents[i]), random);
+        INFO(nodes[i] << " " << moved);
+        CHECK(moved < 1e-3);
+    }
+
+    // A shipped actor is left as it is (the user's Q3), and says why.
+    const io::FaceFxFit shipped = edit::CheckFaceFxActor(session, "Units/Human/Footman/Footman.facefx", names, false);
+    CHECK(shipped.Fits());
+    CHECK(shipped.TurnsWithBones() == 3);
+    CHECK(shipped.Rebound() == 0);
+}
+
+TEST_CASE("the frames an actor was fitted at follow a re-bind of the mesh, not one of the bones", "[facefx][bind]") {
+    std::mt19937 random(41);
+    edit::EditSession session = EnteredSpeaker(random);
+    wem::NodeTree& tree = *session.Nodes();
+    const u32 lip = NodeNamed(tree, "lip");
+    const io::FaceFxRig opened = edit::FaceFxRigOf(session);
+
+    // A Move in Nodes is a re-bind: the bind moves, the fit stays.
+    wem::Transform local = tree.nodes[lip].local;
+    local.translation = local.translation + Vector3f{0, 2, 0};
+    REQUIRE(session.Commit(edit::SetNodeLocal(tree, lip, local)));
+    io::FaceFxRig now = edit::FaceFxRigOf(session);
+    CHECK(FrameGap(FittedOf(now, "lip"), BindOf(opened, "lip")) < 1e-6);
+    CHECK(FrameGap(BindOf(now, "lip"), BindOf(opened, "lip")) > 1.0);
+    // Moved, the lip's origin went with it: the carry is the nearest one.
+    const std::vector<std::string> names = {"rig:head_bind_jnt", "jaw", "lip"};
+    const io::FaceFxFit fit = edit::CheckFaceFxActor(session, "speaker.facefx", names, true);
+    CHECK(fit.bones[2].rebound);
+    CHECK_FALSE(fit.bones[2].exact);
+
+    // Make Rest moves the mesh with the frames: the fit goes along, and the
+    // actor fits as it is.
+    REQUIRE(session.Undo());
+    std::vector<wem::Transform> rest(tree.size());
+    const Quaternion turn = Quaternion::from_axis_angle({0, 0, 1}, 0.35f);
+    for (u32 n = 0; n < tree.size(); ++n) {
+        rest[n].rotation = turn;
+        rest[n].translation = turn.rotate_vector(tree.nodes[n].pivot);
+    }
+    REQUIRE(wem::Rebind(session.Document(), session.ModelIndex(), rest).ok);
+    now = edit::FaceFxRigOf(session);
+    for (const char* name : {"bone_head", "jaw", "lip", "face"}) {
+        INFO(name);
+        CHECK(FrameGap(BindOf(now, name), BindOf(opened, name)) > 1e-2);
+        CHECK(FrameGap(FittedOf(now, name), BindOf(now, name)) < 1e-4);
+    }
+    CHECK(edit::CheckFaceFxActor(session, "speaker.facefx", names, true).Fits());
+}
+
+TEST_CASE("Regenerate sets the fit at the frames, in the step that repoints the actor", "[facefx][bind]") {
+    std::mt19937 random(43);
+    edit::EditSession session = EnteredSpeaker(random);
+    wem::NodeTree& tree = *session.Nodes();
+    const u32 head = NodeNamed(tree, "bone_head");
+    REQUIRE(session.Commit(edit::TurnRests(tree, {head},
+                                           TurnAt(Quaternion::from_axis_angle({0, 1, 0}, 0.5f), tree.nodes[head].pivot),
+                                           edit::TurnMode::Orient)));
+    const std::vector<std::string> names = {"rig:head_bind_jnt", "jaw", "lip"};
+    REQUIRE_FALSE(edit::CheckFaceFxActor(session, "speaker.facefx", names, true).Fits());
+    const std::vector<u8> before = wem::ReflectBytes(session.Document());
+
+    // What the form commits: the actor repointed, and the fit reset, one step.
+    u32 node = wem::kInvalidNode;
+    for (u32 n = 0; n < tree.size(); ++n)
+        if (tree.nodes[n].kind == wem::NodeKind::Wc3FaceFx)
+            node = n;
+    REQUIRE(node != wem::kInvalidNode);
+    edit::NodeProps props = edit::CaptureNodeProps(tree, node);
+    std::get<wem::Wc3FaceFxPayload>(props.payload).actor.path = "speaker_2.facefx";
+    session.BeginGroup("Regenerate");
+    REQUIRE(session.Commit(edit::SetNodeProps(tree, node, std::move(props))));
+    REQUIRE(session.Commit(edit::ResetFaceFxFit(tree)));
+    session.EndGroup();
+    edit::NoteFaceFxRig(session, "speaker_2.facefx");
+    CHECK(edit::CheckFaceFxActor(session, "speaker_2.facefx", names, true).Fits());
+
+    REQUIRE(session.Undo());
+    CHECK(wem::ReflectBytes(session.Document()) == before);
+    CHECK_FALSE(edit::CheckFaceFxActor(session, "speaker.facefx", names, true).Fits());
+}
+
+TEST_CASE("Align to Actor orients the bound bones as the actor rests, and not the ones the game aims",
+          "[facefx][bind]") {
+    std::mt19937 random(47);
+    edit::EditSession session = EnteredSpeaker(random);
+    wem::NodeTree& tree = *session.Nodes();
+    std::mt19937 shapes(53);
+    const io::FaceFxArchive actor = MakeArchive({"rig:head_bind_jnt", "jaw", "lip"}, shapes);
+    const std::vector<u8> before = wem::ReflectBytes(session.Document());
+    const Matrix44f headWas = tree.bindFrame(NodeNamed(tree, "bone_head"));
+
+    edit::FaceFxAlignment report;
+    REQUIRE(session.Commit(edit::AlignToFaceFxActor(session, actor, &report)));
+    CHECK(report.oriented == 2);
+    CHECK(report.skipped == 1);
+    CHECK(report.refused == nullptr);
+    // The head is a bone the game aims, and keeps its frame.
+    const Matrix44f headIs = tree.bindFrame(NodeNamed(tree, "bone_head"));
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c)
+            CHECK(headIs.data[r][c] == headWas.data[r][c]);
+    // The jaw and the lip turn as `Bind[X] = L . Bind[P]`, their places kept.
+    const auto turnOf = [](const Matrix44f& m) { return wem::FromMatrix(m).rotation; };
+    for (usize i = 1; i < 3; ++i) {
+        const u32 n = NodeNamed(tree, i == 1 ? "jaw" : "lip");
+        const io::FaceFxBindFrame rest = io::FaceFxRestInModel(actor.bones[i]);
+        Matrix44f local = Matrix44f::identity();
+        for (int r = 0; r < 3; ++r)
+            for (int c = 0; c < 3; ++c)
+                local.data[r][c] = static_cast<f32>(rest[static_cast<usize>(r * 3 + c)]);
+        const Quaternion want = turnOf(headIs) * turnOf(local);
+        const Quaternion got = turnOf(tree.bindFrame(n));
+        INFO(tree.nodes[n].name);
+        CHECK(std::fabs(std::fabs(want.x * got.x + want.y * got.y + want.z * got.z + want.w * got.w) - 1.0f) < 1e-4f);
+    }
+    REQUIRE(session.Undo());
+    CHECK(wem::ReflectBytes(session.Document()) == before);
+
+    // Classic alone keeps no bone's turn: Align is refused with the reason.
+    std::mt19937 again(47);
+    edit::EditSession classic = EnteredSpeaker(again, wem::ProfileId::Wc3Classic);
+    edit::FaceFxAlignment refused;
+    CHECK(edit::AlignToFaceFxActor(classic, actor, &refused).empty());
+    REQUIRE(refused.refused != nullptr);
+    CHECK(std::string(refused.refused) == "edit.node.orient_needs_hd");
 }

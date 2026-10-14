@@ -265,6 +265,9 @@ private:
         std::string archiveError;
         /// Against the edited model, re-planned when the session moves.
         io::FaceFxFit fit;
+        /// The file this model's Regenerate writes (`edit::IsOwnFaceFxActor`):
+        /// the one a re-bind in Nodes is carried for (the user's Q3).
+        bool own = false;
         u64 fitSession = 0;
         u32 fitGeneration = ~0u;
         u32 fitRevision = ~0u;

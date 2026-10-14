@@ -21,13 +21,20 @@
 // That carry is exact for a rigid or uniformly scaled C. A shear or a per-axis
 // scale has no TRS; the fit is then the nearest one, and says so.
 //
-// A bind frame that moved under the same parent is not carried: Make Rest
-// moves the mesh with it, and the actor fits as it is.
+// A bind frame that moved under the same parent (Orient, Rotate or Move in
+// Nodes) is carried for the model's own actor only, from the frames it was
+// fitted at (`FaceFxRigNode::fitted`, which Make Rest moves with the mesh):
+//   L' = lead . L . carry, lead = Bind'[X] . Bind[X]^-1, carry = Bind[P] . Bind'[P]^-1.
+// The lead is exact while the bone's own origin stays (an Orient, or the turned
+// root of a Rotate); where it moved it is the nearest fit at rest. A shipped
+// actor is left alone, and its face turns with the bone
+// (EDIT_MODE_BIND_ORIENTATION_PLAN.md BO7, the user's Q3).
 // ============================================================================
 
 #include "facefx_archive.h"
 
 #include <array>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -49,6 +56,9 @@ struct FaceFxRigNode {
     /// What the node is known by across a rename (an `.mdx` object id); -1
     /// for none.
     i64 id = -1;
+    /// The frame the model's own actor was last fitted at, where the model
+    /// remembers one; the bind where it does not.
+    std::optional<FaceFxBindFrame> fitted;
 };
 
 struct FaceFxRig {
@@ -68,6 +78,12 @@ struct FaceFxBoneFit {
     bool renamed = false; ///< Its node is there under `renamedTo`.
     std::string renamedTo;
     bool reparented = false; ///< Its node hangs under another one now.
+    /// Its bind frame, or its parent's, moved since the actor was fitted, and
+    /// the actor is the model's own: carried.
+    bool rebound = false;
+    /// The same for an actor that is not the model's own, which is left alone:
+    /// its face turns with the bone.
+    bool turnsWithBone = false;
     std::string oldParent, newParent; ///< Empty for the root.
     /// False where the carry is the nearest TRS rather than the same face: a
     /// sheared or unevenly scaled frame change, or a bound parent gone.
@@ -75,9 +91,12 @@ struct FaceFxBoneFit {
     bool parentLost = false; ///< Its old parent was a bound bone the model lost.
     /// C, in FaceFX axes, applied as `L' = L . C`.
     FaceFxBindFrame carry = kFaceFxIdentityFrame;
+    /// The re-bound bone's own frame change, in FaceFX axes, applied as
+    /// `L' = lead . L`.
+    FaceFxBindFrame lead = kFaceFxIdentityFrame;
 
     bool Changes() const {
-        return missing || renamed || reparented;
+        return missing || renamed || reparented || rebound;
     }
 };
 
@@ -89,14 +108,23 @@ struct FaceFxFit {
     u32 Missing() const;
     u32 Renamed() const;
     u32 Reparented() const;
+    u32 Rebound() const;
+    u32 TurnsWithBones() const;
     u32 Inexact() const;
 };
 
 /// What fitting an actor with @p actorBones, last fitted to @p before, to
 /// @p after takes. Nodes are matched by the game's name rule
-/// (`WarcraftFaceFxBoneName`), then by `id` for one renamed since.
+/// (`WarcraftFaceFxBoneName`), then by `id` for one renamed since. With
+/// @p rebinds, the actor is the model's own, and a bind frame that moved from
+/// the one it was fitted at (`fitted`) is carried; without, it is counted.
 FaceFxFit PlanFaceFxFit(std::span<const std::string> actorBones, const FaceFxRig& before,
-                        const FaceFxRig& after);
+                        const FaceFxRig& after, bool rebinds = false);
+
+/// @p bone's rest (its `bind`) in the model's axes, as a row-vector frame: the
+/// turn and place its model node takes relative to its model parent's frame,
+/// `Bind[X] . Bind[parent]^-1`, for the actor to sit at the bind.
+FaceFxBindFrame FaceFxRestInModel(const FaceFxBone& bone);
 
 /// @p fit applied to @p archive's bone list: entries dropped, renamed and
 /// carried into their new parents' frames. Nothing else in an actor names a

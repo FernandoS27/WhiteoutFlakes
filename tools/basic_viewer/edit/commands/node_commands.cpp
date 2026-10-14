@@ -10,6 +10,7 @@
 #include "edit/node_edits.h"
 #include "edit/pose_stage_edits.h"
 #include "edit/rig_edits.h"
+#include "localization.h"
 
 #include <algorithm>
 
@@ -81,6 +82,30 @@ wem::Transform LocalFor(const wem::NodeTree& tree, u32 node, const wem::Transfor
     return wem::Compose(wem::Inverse(EffectiveParentBind(tree, node)), world);
 }
 
+/// A turn of @p node's rest by @p rotation about @p at, model space.
+Matrix44f TurnAbout(const Quaternion& rotation, const Vector3f& at) {
+    wem::Transform turn;
+    turn.rotation = rotation;
+    return Matrix44f::translation(at * -1.0f) * wem::ToMatrix(turn) * Matrix44f::translation(at);
+}
+
+/// The turn of @p node's bind frame on a pivot rig (EDIT_MODE_BIND_ORIENTATION_PLAN.md
+/// BO4), as a model rotation.
+Quaternion FrameTurn(const wem::NodeTree& tree, u32 node) {
+    return wem::FromMatrix(tree.bindFrame(node)).rotation;
+}
+
+/// The user's Q4 over turning @p roots in @p mode: the refusal of the first
+/// whose own frame the turn would turn, in English, or empty.
+std::string TurnRefusal(const EditSession& session, const std::vector<u32>& roots, TurnMode mode) {
+    const wem::NodeTree& tree = *session.Nodes();
+    for (const u32 node : roots)
+        if (TurnsOwnFrame(tree, node, mode))
+            if (const char* refused = OrientRefusal(session.Document(), session.Profile(), tree, node).refused)
+                return i18n::English(refused);
+    return {};
+}
+
 bool NameTooLong(const std::string& name, Args& args) {
     if (name.size() <= kMaxNodeNameBytes)
         return false;
@@ -115,14 +140,25 @@ CommandResult NodeAdd(CommandContext& context, const json::Value& json) {
     // turned only as asked. The draft's parent is what its local composes on.
     const wem::Transform parentWorld =
         draft.node.parent == wem::kInvalidNode ? wem::Transform{} : tree->worldBind(draft.node.parent);
+    // On a pivot rig the turn is the new node's bind frame, not its local
+    // (EDIT_MODE_BIND_ORIENTATION_PLAN.md BO4).
+    const bool framed = tree->rig == wem::RigConvention::PivotRelative && tree->bindFrameEntry() != wem::kInvalidIndex;
     wem::Transform world;
     world.translation = position.value_or(parentWorld.translation);
-    world.rotation = rotation.value_or(Quaternion{0, 0, 0, 1});
+    world.rotation = framed ? Quaternion{0, 0, 0, 1} : rotation.value_or(Quaternion{0, 0, 0, 1});
     draft.node.local = wem::Compose(wem::Inverse(parentWorld), world);
     NodeAddEdit add = AddNode(*tree, draft.node);
     if (add.empty())
         return CommandResult::Fail("The node could not be added under that parent.");
     const u32 index = add.node;
+    if (framed && rotation) {
+        if (const char* refused = OrientRefusal(session.Document(), session.Profile(), *tree, index).refused) {
+            Undo(*tree, add);
+            return CommandResult::Fail(i18n::English(refused));
+        }
+        TurnRests(*tree, {index}, TurnAbout(*rotation, tree->nodes[index].pivot), TurnMode::Orient);
+        add.value = tree->nodes[index];
+    }
     session.Commit(std::move(add));
     CommandResult result;
     result.data = NodeSummary(session, index);
@@ -246,33 +282,53 @@ CommandResult NodeSetLocal(CommandContext& context, const json::Value& json) {
     if (!translate && !rotate && !scale)
         return CommandResult::Fail("Give translate, rotate or scale.");
     wem::NodeTree& tree = *session.Nodes();
+    // A pivot rig's rest turns are its bind frames (EDIT_MODE_BIND_ORIENTATION_PLAN.md
+    // BO4): `rotate` sets the frame, against the parent's in local space and
+    // the model's in world, and turns the subtree with it or, with children
+    // stay, the node alone (Orient).
+    const bool framed = tree.rig == wem::RigConvention::PivotRelative;
+    const TurnMode mode = stay ? TurnMode::Orient : TurnMode::Rotate;
+    if (framed && rotate)
+        if (const std::string refused = TurnRefusal(session, {node}, mode); !refused.empty())
+            return CommandResult::Fail(refused);
+    std::vector<NodeRestState> before = CaptureNodeRests(tree, NodesTouchedBy(tree, {node}));
     wem::Transform local = tree.nodes[node].local;
     if (world) {
         wem::Transform w = tree.worldBind(node);
         w.translation = translate.value_or(w.translation);
-        w.rotation = rotate.value_or(w.rotation);
+        if (!framed)
+            w.rotation = rotate.value_or(w.rotation);
         w.scale = scale.value_or(w.scale);
         local = LocalFor(tree, node, w);
     } else {
         local.translation = translate.value_or(local.translation);
-        local.rotation = rotate.value_or(local.rotation);
+        if (!framed)
+            local.rotation = rotate.value_or(local.rotation);
         local.scale = scale.value_or(local.scale);
     }
-    NodeRestEdit edit;
     if (stay) {
         // Rigging (EDIT_MODE_RIGGING_DESIGN.md §1): the children keep where
         // they stand.
         const RigMove move = BeginRigMove(tree, std::span<const u32>(&node, 1));
         const Matrix44f target = wem::ToMatrix(local) * wem::ToMatrix(EffectiveParentBind(tree, node));
-        edit = MakeRestEdit(ApplyRigMove(tree, move, std::span<const Matrix44f>(&target, 1)).before, tree);
+        ApplyRigMove(tree, move, std::span<const Matrix44f>(&target, 1));
     } else {
-        edit = SetNodeLocal(tree, node, local);
+        SetNodeLocal(tree, node, local);
     }
+    if (framed && rotate) {
+        const u32 parent = tree.nodes[node].parent;
+        const Quaternion above =
+            world || parent >= tree.size() ? Quaternion{0, 0, 0, 1} : FrameTurn(tree, parent);
+        TurnRests(tree, {node}, TurnAbout((above * *rotate) * FrameTurn(tree, node).inverse(), tree.nodes[node].pivot),
+                  mode);
+    }
+    NodeRestEdit edit = MakeRestEdit(std::move(before), tree);
+    const bool moved = !edit.empty();
     CommandResult result;
-    if (!edit.empty())
+    if (moved)
         session.Commit(std::move(edit));
     result.data = NodeSummary(session, node);
-    result.text = (edit.empty() ? "Already there: '" : "Moved '") + session.Handles().HandleOf(HandleKind::Node, node) +
+    result.text = (moved ? "Moved '" : "Already there: '") + session.Handles().HandleOf(HandleKind::Node, node) +
                   "'; its world position is now given in data.world.";
     return result;
 }
@@ -398,6 +454,14 @@ CommandResult TransformNodes(CommandContext& context, const json::Value& json) {
     // With the children staying every node moves alone, one under another
     // included (EDIT_MODE_RIGGING_DESIGN.md §1).
     const std::vector<u32> roots = stay ? nodes : Roots(tree, nodes);
+    // A pivot rig turns its bind frames (BO4): the places move as asked, and
+    // each frame turns after, the subtree with it or, children stay, alone.
+    const bool framed = tree.rig == wem::RigConvention::PivotRelative && rotate.has_value();
+    const TurnMode mode = stay ? TurnMode::Orient : TurnMode::Rotate;
+    if (framed)
+        if (const std::string refused = TurnRefusal(session, roots, mode); !refused.empty())
+            return CommandResult::Fail(refused);
+    std::vector<NodeRestState> before = CaptureNodeRests(tree, NodesTouchedBy(tree, roots));
     Vector3f centre{0, 0, 0};
     for (const u32 n : roots)
         centre = centre + tree.worldBind(n).translation;
@@ -417,22 +481,29 @@ CommandResult TransformNodes(CommandContext& context, const json::Value& json) {
         }
         if (rotate) {
             world.translation = about + rotate->rotate_vector(world.translation - about);
-            world.rotation = *rotate * world.rotation;
+            if (!framed)
+                world.rotation = *rotate * world.rotation;
         }
         if (translate)
             world.translation = world.translation + *translate;
         locals.push_back(LocalFor(tree, n, world));
     }
-    NodeRestEdit edit;
     if (stay) {
         const RigMove move = BeginRigMove(tree, roots);
         std::vector<Matrix44f> targets;
         for (usize i = 0; i < roots.size(); ++i)
             targets.push_back(wem::ToMatrix(locals[i]) * wem::ToMatrix(EffectiveParentBind(tree, roots[i])));
-        edit = MakeRestEdit(ApplyRigMove(tree, move, targets).before, tree);
+        ApplyRigMove(tree, move, targets);
     } else {
-        edit = SetNodeLocals(tree, roots, locals);
+        SetNodeLocals(tree, roots, locals);
     }
+    if (framed) {
+        // `rotate` is a model-space turn after each frame's own, as it is of
+        // the places above; each about the place its node now stands.
+        for (const u32 n : roots)
+            TurnRests(tree, {n}, TurnAbout(*rotate, tree.nodes[n].pivot), mode);
+    }
+    NodeRestEdit edit = MakeRestEdit(std::move(before), tree);
     CommandResult result;
     if (edit.empty()) {
         result.text = "Nothing moved.";
@@ -772,7 +843,7 @@ void RegisterNodeCommands(CommandRegistry& r) {
             "parent":{"type":"string","description":"A node handle; the root when omitted."},
             "position":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3,
                         "description":"World (document) position; the parent's when omitted."},
-            "rotate":{"description":"[x,y,z] degrees, Euler XYZ, or {\"quat\":[x,y,z,w]}; world space."}},
+            "rotate":{"description":"[x,y,z] degrees, Euler XYZ, or {\"quat\":[x,y,z,w]}; world space. On a Warcraft III rig, the new node's bind frame."}},
             "required":["kind"],"additionalProperties":false})",
           {}, NodeAdd);
     r.Add("node_camera", "Add a camera by where it stands and what it looks at, with its lens and clip planes: "
@@ -802,7 +873,10 @@ void RegisterNodeCommands(CommandRegistry& r) {
           {false, false, true, false}, NodeFlags);
     r.Add("node_set_local", "Set a node's rest translate, rotate or scale, in its parent's space (local) or the "
                             "document's (world). Its subtree moves with it, or with children: stay (Rigging) its "
-                            "children keep where they stand.",
+                            "children keep where they stand. On a Warcraft III rig, rotate sets the node's bind frame "
+                            "(its axes; local is against its parent's frame), and with children: stay orients the "
+                            "node alone; with Classic active, a bone's or helper's own frame turns only when the "
+                            "document also carries Reforged or Definitive.",
           R"({"type":"object","properties":{"node":{"type":"string"},
             "translate":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
             "rotate":{"description":"[x,y,z] degrees, Euler XYZ, or {\"quat\":[x,y,z,w]}."},
@@ -828,7 +902,10 @@ void RegisterNodeCommands(CommandRegistry& r) {
           {}, NodeMirror);
     r.Add("transform_nodes", "Move, turn or scale nodes in document space, about their centre, each one, the "
                              "origin or a point; children move with their parents, or with children: stay "
-                             "(Rigging) every node moves alone and the rest keep where they stand. One undo step.",
+                             "(Rigging) every node moves alone and the rest keep where they stand. On a Warcraft III "
+                             "rig a turn turns the nodes' bind frames (their axes), and with children: stay orients "
+                             "each alone; with Classic active, a bone's or helper's own frame turns only when the "
+                             "document also carries Reforged or Definitive. One undo step.",
           R"({"type":"object","properties":{"nodes":{"description":"A node handle or a list."},
             "translate":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
             "rotate":{"description":"[x,y,z] degrees, Euler XYZ, or {\"quat\":[x,y,z,w]}."},

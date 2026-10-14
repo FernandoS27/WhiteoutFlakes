@@ -190,6 +190,20 @@ Quat MToQuat(const f64 m[3][3]) {
     return q;
 }
 
+/// The oracle's `quat_to_m`: the 3x3 a FaceFX rotation is used as, row vectors.
+void QuatToM(const Quat& q, f64 m[3][3]) {
+    const f64 w = q[0], x = q[1], y = q[2], z = q[3];
+    m[0][0] = 1 - 2 * (y * y + z * z);
+    m[0][1] = 2 * (x * y - w * z);
+    m[0][2] = 2 * (x * z + w * y);
+    m[1][0] = 2 * (x * y + w * z);
+    m[1][1] = 1 - 2 * (x * x + z * z);
+    m[1][2] = 2 * (y * z - w * x);
+    m[2][0] = 2 * (x * z - w * y);
+    m[2][1] = 2 * (y * z + w * x);
+    m[2][2] = 1 - 2 * (x * x + y * y);
+}
+
 /// A frame change's 3x3 as a uniform scale and a rotation: exact for a rigid
 /// one, the nearest rotation for the rest.
 struct Split {
@@ -260,8 +274,42 @@ void Rebase(FaceFxBone& bone, const Affine& c) {
     }
 }
 
+/// `L' = lead . L` for every pose: the bone's own bind frame turned under it.
+/// The turn and a uniform scale are exact, a rotation delta riding after the
+/// rest's own; the lead's place moves the bone along its rest turn, which a
+/// pose's position delta cannot follow, so that part is the nearest fit at rest.
+void Lead(FaceFxBone& bone, const Affine& lead) {
+    const Split s = SplitFrame(lead);
+    for (FaceFxTransform* part : {&bone.bind, &bone.weighted}) {
+        f64 turn[3][3];
+        QuatToM(Normalized(Wide(part->rot)), turn);
+        const std::array<f64, 3> scaled = {lead.t[0] * part->scale[0], lead.t[1] * part->scale[1],
+                                           lead.t[2] * part->scale[2]};
+        std::array<f64, 3> pos = Wide(part->pos);
+        for (int c = 0; c < 3; ++c)
+            for (int k = 0; k < 3; ++k)
+                pos[static_cast<usize>(c)] += scaled[static_cast<usize>(k)] * turn[k][c];
+        part->pos = Narrow(pos);
+        part->rot = Narrow(Mul(s.q, Wide(part->rot)));
+        for (f32& v : part->scale)
+            v = static_cast<f32>(s.k * v);
+    }
+    for (FaceFxBoneLink& link : bone.links)
+        for (f32& v : link.delta.scale)
+            v = static_cast<f32>(s.k * v);
+}
+
 const FaceFxBindFrame& BindOf(const FaceFxRig& rig, u32 node) {
     return node < rig.nodes.size() ? rig.nodes[node].bind : kFaceFxIdentityFrame;
+}
+
+/// The frame @p node was fitted at: its `fitted` where the rig remembers one,
+/// else its bind.
+const FaceFxBindFrame& FitOf(const FaceFxRig& rig, u32 node) {
+    if (node >= rig.nodes.size())
+        return kFaceFxIdentityFrame;
+    const FaceFxRigNode& n = rig.nodes[node];
+    return n.fitted ? *n.fitted : n.bind;
 }
 
 u32 ParentOf(const FaceFxRig& rig, u32 node) {
@@ -298,24 +346,32 @@ std::string NameOf(const FaceFxRig& rig, u32 node) {
 /// C for a bone whose parent went from @p oldParent (of @p before) to
 /// @p newParent (of @p after): the one frame in the other's, read from the
 /// latest rig that holds both, so that nothing else that moved since leaks in.
-/// The root is in both, at the identity.
-Affine ParentChange(const FaceFxRig& before, u32 oldParent, const FaceFxRig& after, u32 newParent) {
+/// The root is in both, at the identity. With @p rebinds, the frames of
+/// @p after are those it was fitted at, and the new parent's re-bind since is
+/// carried after: `Fit[old] . Bind'[new]^-1`.
+Affine ParentChange(const FaceFxRig& before, u32 oldParent, const FaceFxRig& after, u32 newParent,
+                    bool rebinds) {
     const bool oldRoot = oldParent >= before.nodes.size();
     const bool newRoot = newParent >= after.nodes.size();
     const u32 oldNow = oldRoot ? kFaceFxNoParent : Match(after, before.nodes[oldParent]);
     const u32 newThen = newRoot ? kFaceFxNoParent : Match(before, after.nodes[newParent]);
+    const auto now = [&](u32 node) -> const FaceFxBindFrame& {
+        return rebinds ? FitOf(after, node) : BindOf(after, node);
+    };
     FaceFxBindFrame from, to;
     if (oldRoot || oldNow != kFaceFxNoParent) {
-        from = BindOf(after, oldNow);
-        to = BindOf(after, newParent);
+        from = now(oldNow);
+        to = now(newParent);
     } else if (newRoot || newThen != kFaceFxNoParent) {
         from = BindOf(before, oldParent);
         to = BindOf(before, newThen);
     } else {
         from = BindOf(before, oldParent);
-        to = BindOf(after, newParent);
+        to = now(newParent);
     }
-    return Then(FromFrame(from), Inverse(FromFrame(to)));
+    const Affine change = Then(FromFrame(from), Inverse(FromFrame(to)));
+    return rebinds ? Then(change, Then(FromFrame(FitOf(after, newParent)), Inverse(FromFrame(BindOf(after, newParent)))))
+                   : change;
 }
 
 } // namespace
@@ -343,12 +399,22 @@ u32 FaceFxFit::Reparented() const {
     return static_cast<u32>(std::count_if(bones.begin(), bones.end(), [](const auto& b) { return b.reparented; }));
 }
 
-u32 FaceFxFit::Inexact() const {
-    return static_cast<u32>(
-        std::count_if(bones.begin(), bones.end(), [](const auto& b) { return b.reparented && !b.exact; }));
+u32 FaceFxFit::Rebound() const {
+    return static_cast<u32>(std::count_if(bones.begin(), bones.end(), [](const auto& b) { return b.rebound; }));
 }
 
-FaceFxFit PlanFaceFxFit(std::span<const std::string> actorBones, const FaceFxRig& before, const FaceFxRig& after) {
+u32 FaceFxFit::TurnsWithBones() const {
+    return static_cast<u32>(
+        std::count_if(bones.begin(), bones.end(), [](const auto& b) { return b.turnsWithBone; }));
+}
+
+u32 FaceFxFit::Inexact() const {
+    return static_cast<u32>(std::count_if(bones.begin(), bones.end(),
+                                          [](const auto& b) { return (b.reparented || b.rebound) && !b.exact; }));
+}
+
+FaceFxFit PlanFaceFxFit(std::span<const std::string> actorBones, const FaceFxRig& before, const FaceFxRig& after,
+                        bool rebinds) {
     FaceFxFit fit;
     fit.bones.reserve(actorBones.size());
     for (const std::string& bone : actorBones) {
@@ -380,18 +446,36 @@ FaceFxFit PlanFaceFxFit(std::span<const std::string> actorBones, const FaceFxRig
             const bool same = oldParent >= before.nodes.size()
                                   ? newParent >= after.nodes.size()
                                   : Match(after, before.nodes[oldParent]) == newParent;
-            if (!same) {
-                const Affine c = ParentChange(before, oldParent, after, newParent);
-                // Two frames that coincide (a helper at its parent's bind)
-                // leave nothing to carry.
-                if (!NearIdentity(c)) {
-                    const Affine face = InFaceAxes(c);
-                    out.reparented = true;
-                    out.oldParent = NameOf(before, oldParent);
-                    out.newParent = NameOf(after, newParent);
-                    out.carry = ToFrame(face);
-                    out.exact = Rigid(face.m, std::cbrt(Det(face.m)));
-                }
+            // The bone's own frame and its parent's, re-bound since the fit:
+            // carried for the model's own actor, counted for any other.
+            const Affine lead = Then(FromFrame(BindOf(after, is)), Inverse(FromFrame(FitOf(after, is))));
+            const Affine under =
+                Then(FromFrame(FitOf(after, newParent)), Inverse(FromFrame(BindOf(after, newParent))));
+            const bool moved = !NearIdentity(lead) || (same && !NearIdentity(under));
+            out.turnsWithBone = !rebinds && moved;
+            Affine c = same ? (rebinds ? under : Affine{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, {0, 0, 0}})
+                            : ParentChange(before, oldParent, after, newParent, rebinds);
+            // Two frames that coincide (a helper at its parent's bind)
+            // leave nothing to carry.
+            if (!same && !NearIdentity(c)) {
+                out.reparented = true;
+                out.oldParent = NameOf(before, oldParent);
+                out.newParent = NameOf(after, newParent);
+            }
+            if (rebinds && moved)
+                out.rebound = true;
+            if (out.reparented || out.rebound) {
+                const Affine face = InFaceAxes(c);
+                out.carry = ToFrame(face);
+                out.exact = Rigid(face.m, std::cbrt(Det(face.m)));
+            }
+            if (out.rebound) {
+                const Affine face = InFaceAxes(lead);
+                out.lead = ToFrame(face);
+                // Exact while the bone's own origin stays.
+                out.exact = out.exact && Rigid(face.m, std::cbrt(Det(face.m))) &&
+                            std::fabs(face.t[0]) <= 1e-4 && std::fabs(face.t[1]) <= 1e-4 &&
+                            std::fabs(face.t[2]) <= 1e-4;
             }
         }
         fit.bones.push_back(std::move(out));
@@ -411,6 +495,18 @@ FaceFxFit PlanFaceFxFit(std::span<const std::string> actorBones, const FaceFxRig
     return fit;
 }
 
+FaceFxBindFrame FaceFxRestInModel(const FaceFxBone& bone) {
+    Affine rest{};
+    QuatToM(Normalized(Wide(bone.bind.rot)), rest.m);
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+            rest.m[r][c] *= bone.bind.scale[static_cast<usize>(r)];
+    for (int c = 0; c < 3; ++c)
+        rest.t[c] = bone.bind.pos[static_cast<usize>(c)];
+    // FaceFX axes back to the model's: `A . L . A^-1` in the oracle's terms.
+    return ToFrame(Then(Then(kToFace, rest), kToModel));
+}
+
 bool ApplyFaceFxFit(FaceFxArchive& archive, const FaceFxFit& fit) {
     if (fit.bones.size() != archive.bones.size())
         return false;
@@ -425,8 +521,10 @@ bool ApplyFaceFxFit(FaceFxArchive& archive, const FaceFxFit& fit) {
             continue;
         FaceFxBone bone = std::move(archive.bones[i]);
         bone.name = f.newName;
-        if (f.reparented)
+        if (f.reparented || f.rebound)
             Rebase(bone, FromFrame(f.carry));
+        if (f.rebound)
+            Lead(bone, FromFrame(f.lead));
         kept.push_back(std::move(bone));
     }
     archive.bones = std::move(kept);

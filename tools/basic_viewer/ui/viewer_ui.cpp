@@ -2291,7 +2291,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-nodes-facefx" || panel == "edit-nodes-facefx-pick" ||
         panel == "edit-nodes-event" || panel == "edit-nodes-event-pick" ||
         panel == "edit-nodes-list-filter" || panel == "edit-nodes-mask" || panel == "edit-nodes-mask-list" ||
-        panel == "edit-nodes-display" || panel == "edit-nodes-helpers") {
+        panel == "edit-nodes-display" || panel == "edit-nodes-helpers" || panel == "edit-nodes-orient" ||
+        panel == "edit-nodes-lookat" || panel == "edit-nodes-facefx-align") {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Nodes);
@@ -2313,7 +2314,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         const bool editTab = panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
                              panel == "edit-nodes-collision" || panel == "edit-nodes-constraint" ||
                              panel == "edit-nodes-mask" || panel == "edit-nodes-display" ||
-                             panel == "edit-nodes-helpers" ||
+                             panel == "edit-nodes-helpers" || panel == "edit-nodes-orient" ||
+                             panel == "edit-nodes-lookat" ||
                              panel.rfind("edit-nodes-facefx", 0) == 0 ||
                              panel.rfind("edit-nodes-event", 0) == 0;
         const bool posing = panel.rfind("edit-nodes-repose", 0) == 0;
@@ -2365,6 +2367,64 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                 return false;
             session->Selection().Set(pick);
             std::fprintf(stderr, "[uishot] edit-nodes-display: %s\n", tree.nodes[pick].name.c_str());
+            return true;
+        }
+        // EDIT_MODE_BIND_ORIENTATION_PLAN.md BO5/BO6: Rigging on and Rotate, so
+        // the gizmo is Orient's, in Local space so its rings are the frame's,
+        // the hand around it framed. `-orient` a finger bone (WDX_NODE, else
+        // the first leaf bone named for a finger, else the first leaf bone)
+        // turned 35 degrees about its own X first; `-lookat` the first bone
+        // the game aims, its arrow and its note up.
+        if (panel == "edit-nodes-orient" || panel == "edit-nodes-lookat") {
+            wem::NodeTree& tree = *session->Nodes();
+            const bool aim = panel == "edit-nodes-lookat";
+            session->Gizmo().rigging = true;
+            session->Gizmo().tool = edit::TransformTool::Rotate;
+            session->Gizmo().space = edit::TransformSpace::Local;
+            const char* named = std::getenv("WDX_NODE");
+            const auto lower = [](std::string text) {
+                for (char& c : text)
+                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                return text;
+            };
+            u32 pick = wem::kInvalidNode;
+            for (u32 i = 0; i < tree.size() && pick == wem::kInvalidNode; ++i)
+                if (named && *named && tree.nodes[i].name == named)
+                    pick = i;
+            for (u32 i = 0; i < tree.size() && pick == wem::kInvalidNode; ++i) {
+                const wem::Node& node = tree.nodes[i];
+                if (aim ? edit::AimsAlongX(node)
+                        : node.kind == wem::NodeKind::Bone && tree.children(i).empty() &&
+                              lower(node.name).find("finger") != std::string::npos)
+                    pick = i;
+            }
+            for (u32 i = 0; i < tree.size() && pick == wem::kInvalidNode && !aim; ++i)
+                if (tree.nodes[i].kind == wem::NodeKind::Bone && tree.children(i).empty())
+                    pick = i;
+            if (pick == wem::kInvalidNode)
+                return false;
+            // Two joints up, so the hand is in the picture and not one knuckle.
+            u32 frame = pick;
+            for (int up = 0; up < 2 && tree.nodes[frame].parent < tree.size(); ++up)
+                frame = tree.nodes[frame].parent;
+            session->Selection().Set(frame);
+            for (const u32 n : tree.subtree(frame))
+                session->Selection().Add(n);
+            nodeOverlay_.FrameSelection();
+            session->Selection().Set(pick);
+            if (!aim) {
+                const Matrix44f bind = tree.bindFrame(pick);
+                const Vector3f x = Vector3f{bind.data[0][0], bind.data[0][1], bind.data[0][2]}.normalized();
+                wem::Transform turn;
+                turn.rotation = Quaternion::from_axis_angle(x, 35.0f * 3.14159265f / 180.0f);
+                const Vector3f at = tree.nodes[pick].pivot;
+                session->Commit(edit::TurnRests(tree, {pick},
+                                                Matrix44f::translation(at * -1.0f) * wem::ToMatrix(turn) *
+                                                    Matrix44f::translation(at),
+                                                edit::TurnMode::Orient));
+            }
+            std::fprintf(stderr, "[uishot] %.*s: %s\n", static_cast<int>(panel.size()), panel.data(),
+                         tree.nodes[pick].name.c_str());
             return true;
         }
         // RIGGING §8: every helper in a gizmo of its own, in turn through the
@@ -2683,9 +2743,9 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             const wem::NodeTree& tree = *session->Nodes();
             if (tree.empty())
                 return false;
-            // A node with children, so the gizmo is up in either tool: a
-            // `PivotRelative` leaf refuses the rotate handle (§9.3) — and, in
-            // the list, a picked row with rows under it.
+            // A node with children, so the gizmo is up in either tool on any
+            // profile (a Classic leaf's turn is refused, the user's Q4) — and,
+            // in the list, a picked row with rows under it.
             u32 pick = 0;
             for (u32 i = 0; i < tree.size(); ++i) {
                 if (!tree.children(i).empty()) {

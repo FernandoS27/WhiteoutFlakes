@@ -66,6 +66,9 @@ wem::Document NewModelDocument(const NewModelSpec& spec) {
     // has no matrix palette for the file to write and nothing for the game to
     // draw it with.
     AddNode(made.nodes, BeginDraft(CreateTool::Bone, made.nodes, wem::kInvalidNode, {}).node);
+    // And the bind frame row entering Edit Mode gives a file's tree
+    // (EDIT_MODE_BIND_ORIENTATION_PLAN.md BO2): a turn is a frame here too.
+    wem::SeedBindFrames(made.nodes);
 
     // And one animation, Sequences' own. A Warcraft III model with no
     // sequence at all is not a model the game can use, and an idle is the one

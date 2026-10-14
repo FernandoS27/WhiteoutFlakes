@@ -28,6 +28,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -356,4 +357,234 @@ TEST_CASE("a collider that becomes a sphere gets its centre on its node", "[edit
     edit::SetCollisionKind(tree, hitbox, shape, wem::CollisionShapeKind::Cylinder);
     CHECK(shape.kind == wem::CollisionShapeKind::Cylinder);
     CheckClose(shape.sphere.center, at + Vector3f{0, 65, 0}, 0.0f);
+}
+
+TEST_CASE("a pivot tree's rest turns move into its bind frames and its pivots stay", "[edit][bind]") {
+    // What Rotate left on a Warcraft III tree before the bind frame: turns in
+    // `local.rotation`, which no pivot rig writer reads. Entering Edit Mode
+    // seeds the bind frame row and folds them into it
+    // (EDIT_MODE_BIND_ORIENTATION_PLAN.md BO2).
+    wem::NodeTree tree = BuildTree(wem::RigConvention::PivotRelative);
+    std::vector<Vector3f> pivots;
+    std::vector<Matrix44f> worlds;
+    for (u32 i = 0; i < tree.size(); ++i) {
+        pivots.push_back(tree.nodes[i].pivot);
+        worlds.push_back(wem::ToMatrix(tree.worldBind(i)));
+    }
+    REQUIRE(tree.bindFrameEntry() == wem::kInvalidIndex);
+    wem::SeedBindFrames(tree);
+    REQUIRE(tree.bindFrameEntry() != wem::kInvalidIndex);
+    wem::FoldPivotRotations(tree);
+    for (u32 i = 0; i < tree.size(); ++i) {
+        INFO(tree.nodes[i].name);
+        CHECK(tree.nodes[i].local.rotation == Quaternion(0, 0, 0, 1));
+        CheckClose(tree.nodes[i].pivot, pivots[i], 0.0f);
+        CheckClose(tree.worldBind(i).translation, pivots[i]);
+        // The turn, and the uniform scale, are the frame's now.
+        CheckClose(tree.bindFrame(i), worlds[i]);
+    }
+    // Done twice, it is what it was.
+    const wem::NodeTree once = tree;
+    wem::SeedBindFrames(tree);
+    wem::FoldPivotRotations(tree);
+    for (u32 i = 0; i < tree.size(); ++i)
+        CheckClose(tree.bindFrame(i), once.bindFrame(i), 0.0f);
+
+    // Folded first, there is no turn left to seed from.
+    wem::NodeTree late = BuildTree(wem::RigConvention::PivotRelative);
+    wem::FoldPivotRotations(late);
+    wem::SeedBindFrames(late);
+    const Matrix44f thigh = late.bindFrame(2);
+    CHECK(thigh.data[1][1] == Catch::Approx(1.0f).margin(kEps));
+    CHECK(thigh.data[1][2] == Catch::Approx(0.0f).margin(kEps));
+    CHECK(worlds[2].data[1][1] < 0.99f);
+}
+
+namespace {
+
+/// The tree as Edit Mode enters it: the bind frame row seeded, no rest turn
+/// left in a local (EDIT_MODE_BIND_ORIENTATION_PLAN.md BO2).
+wem::NodeTree Entered() {
+    wem::NodeTree tree = BuildTree(wem::RigConvention::PivotRelative);
+    wem::SeedBindFrames(tree);
+    wem::FoldPivotRotations(tree);
+    return tree;
+}
+
+Matrix44f TurnAbout(Quaternion turn, Vector3f at) {
+    return Matrix44f::translation(at * -1.0f) * wem::ToMatrix(Trs({0, 0, 0}, turn)) * Matrix44f::translation(at);
+}
+
+} // namespace
+
+TEST_CASE("a leaf's Rotate turns its frame and nothing else", "[edit][bind]") {
+    wem::NodeTree tree = Entered();
+    const wem::NodeTree was = tree;
+    constexpr u32 kShin = 3;
+    REQUIRE(tree.children(kShin).empty());
+    const Matrix44f delta = TurnAbout(AxisAngle({1, 0, 0}, 30.0f), tree.nodes[kShin].pivot);
+    const edit::NodeRestEdit edit = edit::TurnRests(tree, {kShin}, delta, edit::TurnMode::Rotate);
+    REQUIRE_FALSE(edit.empty());
+    // A bone's frame is read by no renderer: nothing is rebuilt for it.
+    CHECK(edit.drawsNothing);
+    for (u32 i = 0; i < tree.size(); ++i) {
+        INFO(tree.nodes[i].name);
+        CheckClose(tree.nodes[i].pivot, was.nodes[i].pivot);
+        CHECK(tree.nodes[i].local.rotation == Quaternion(0, 0, 0, 1));
+        CheckClose(tree.bindFrame(i), i == kShin ? was.bindFrame(i) * delta : was.bindFrame(i));
+    }
+}
+
+TEST_CASE("an Orient turns the joint and leaves its children where they stand", "[edit][bind]") {
+    wem::NodeTree tree = Entered();
+    const wem::NodeTree was = tree;
+    constexpr u32 kThigh = 2;
+    REQUIRE_FALSE(tree.children(kThigh).empty());
+    const Quaternion turn = AxisAngle({0, 1, 1}, -45.0f);
+    // Wherever the gesture's anchor was, an Orient turns the frame about its
+    // own pivot.
+    const edit::NodeRestEdit edit =
+        edit::TurnRests(tree, {kThigh}, TurnAbout(turn, Vector3f{40, 0, 0}), edit::TurnMode::Orient);
+    REQUIRE_FALSE(edit.empty());
+    REQUIRE(edit.before.size() == 1);
+    CheckClose(tree.bindFrame(kThigh), was.bindFrame(kThigh) * TurnAbout(turn, was.nodes[kThigh].pivot));
+    for (u32 i = 0; i < tree.size(); ++i) {
+        if (i == kThigh)
+            continue;
+        INFO(tree.nodes[i].name);
+        CheckClose(tree.nodes[i].pivot, was.nodes[i].pivot, 0.0f);
+        CheckClose(wem::ToMatrix(tree.nodes[i].local), wem::ToMatrix(was.nodes[i].local), 0.0f);
+        CheckClose(tree.bindFrame(i), was.bindFrame(i), 0.0f);
+    }
+}
+
+TEST_CASE("a Rotate turns the subtree about the anchor and leaves no rest turn", "[edit][bind]") {
+    wem::NodeTree tree = Entered();
+    const wem::NodeTree was = tree;
+    constexpr u32 kHip = 1;
+    const Matrix44f delta = TurnAbout(AxisAngle({1, 2, 0}, 33.0f), Vector3f{4, -2, 30});
+    const edit::NodeRestEdit edit = edit::TurnRests(tree, {kHip}, delta, edit::TurnMode::Rotate);
+    REQUIRE_FALSE(edit.empty());
+    CHECK_FALSE(edit.drawsNothing);
+    std::vector<u8> under(tree.size(), 0);
+    for (const u32 n : tree.subtree(kHip))
+        under[n] = 1;
+    for (u32 i = 0; i < tree.size(); ++i) {
+        INFO(tree.nodes[i].name);
+        CHECK(tree.nodes[i].local.rotation == Quaternion(0, 0, 0, 1));
+        CheckClose(tree.worldBind(i).translation, tree.nodes[i].pivot);
+        if (under[i]) {
+            CheckClose(tree.nodes[i].pivot, whiteout::transform_point(was.nodes[i].pivot, delta));
+            CheckClose(tree.bindFrame(i), was.bindFrame(i) * delta);
+        } else {
+            CheckClose(tree.nodes[i].pivot, was.nodes[i].pivot, 0.0f);
+            CheckClose(tree.bindFrame(i), was.bindFrame(i), 0.0f);
+        }
+    }
+}
+
+TEST_CASE("a turn in many steps is the turn made once", "[edit][bind]") {
+    // The gizmo replays a drag from the press every frame, so no frame piles
+    // its turn on the last; the turns themselves must also compose.
+    for (const edit::TurnMode mode : {edit::TurnMode::Rotate, edit::TurnMode::Orient}) {
+        wem::NodeTree once = Entered();
+        wem::NodeTree steps = once;
+        const Vector3f at = once.nodes[1].pivot;
+        edit::TurnRests(once, {1u}, TurnAbout(AxisAngle({0, 0, 1}, 60.0f), at), mode);
+        for (int i = 0; i < 12; ++i)
+            edit::TurnRests(steps, {1u}, TurnAbout(AxisAngle({0, 0, 1}, 5.0f), at), mode);
+        for (u32 i = 0; i < once.size(); ++i) {
+            INFO(once.nodes[i].name);
+            CheckClose(steps.nodes[i].pivot, once.nodes[i].pivot, 1e-3f);
+            CheckClose(steps.bindFrame(i), once.bindFrame(i), 1e-4f);
+        }
+    }
+}
+
+TEST_CASE("a turn undoes and redoes exactly, and the frame alone journals", "[edit][bind]") {
+    wem::NodeTree tree = Entered();
+    const wem::NodeTree was = tree;
+    const std::vector<edit::NodeRestState> before = edit::CaptureNodeRests(tree, edit::NodesTouchedBy(tree, {2u}));
+    edit::TurnRests(tree, {2u}, TurnAbout(AxisAngle({1, 0, 0}, 20.0f), tree.nodes[2].pivot), edit::TurnMode::Orient);
+    const wem::NodeTree turned = tree;
+    // Only the frame row moved, and that is still an edit.
+    const edit::NodeRestEdit edit = edit::MakeRestEdit(before, tree);
+    REQUIRE_FALSE(edit.empty());
+    CHECK(edit.drawsNothing);
+    const auto same = [](const wem::NodeTree& a, const wem::NodeTree& b) {
+        for (u32 i = 0; i < a.size(); ++i) {
+            INFO(a.nodes[i].name);
+            CheckClose(a.nodes[i].pivot, b.nodes[i].pivot, 0.0f);
+            CheckClose(wem::ToMatrix(a.nodes[i].local), wem::ToMatrix(b.nodes[i].local), 0.0f);
+            REQUIRE(a.nodes[i].poses.size() == b.nodes[i].poses.size());
+            for (usize p = 0; p < a.nodes[i].poses.size(); ++p)
+                CheckClose(wem::ToMatrix(a.nodes[i].poses[p]), wem::ToMatrix(b.nodes[i].poses[p]), 0.0f);
+        }
+    };
+    edit::Undo(tree, edit);
+    same(tree, was);
+    edit::Redo(tree, edit);
+    same(tree, turned);
+
+    // A carrier's turn is its keys': the model is rebuilt for it.
+    wem::NodeTree carried = Entered();
+    const u32 hook = carried.add(MakeNode("Hand Ref", 3, wem::NodeKind::Attachment));
+    edit::ConformPivots(carried, {hook});
+    const edit::NodeRestEdit keys =
+        edit::TurnRests(carried, {hook}, TurnAbout(AxisAngle({0, 1, 0}, 15.0f), carried.nodes[hook].pivot),
+                        edit::TurnMode::Orient);
+    REQUIRE_FALSE(keys.empty());
+    CHECK_FALSE(keys.drawsNothing);
+}
+
+TEST_CASE("Classic orients a bone only beside an HD profile, and says so", "[edit][bind][q4]") {
+    // The user's Q4 (EDIT_MODE_BIND_ORIENTATION_PLAN.md).
+    wem::NodeTree tree = Entered();
+    const u32 hook = tree.add(MakeNode("Hand Ref", 0, wem::NodeKind::Attachment));
+    wem::Node board = MakeNode("board", 1, wem::NodeKind::Helper);
+    board.flags = wem::NodeFlags::Billboarded;
+    const u32 billboard = tree.add(std::move(board));
+    const u32 camera = tree.add(MakeNode("Portrait", wem::kInvalidNode, wem::NodeKind::Camera));
+    constexpr u32 kBone = 3, kHelper = 4;
+
+    wem::Document classic, reforged, definitive;
+    classic.declare(wem::ProfileId::Wc3Classic);
+    reforged.declare(wem::ProfileId::Wc3Classic);
+    reforged.declare(wem::ProfileId::Wc3Reforged);
+    definitive.declare(wem::ProfileId::Wc3Classic);
+    definitive.declare(wem::ProfileId::Wc3Definitive);
+    const auto said = [](const char* key) { return std::string(key ? key : ""); };
+
+    for (const u32 node : {kBone, kHelper}) {
+        INFO(tree.nodes[node].name);
+        const edit::OrientVerdict alone = edit::OrientRefusal(classic, wem::ProfileId::Wc3Classic, tree, node);
+        CHECK(said(alone.refused) == "edit.node.orient_needs_hd");
+        for (const wem::Document* both : {&reforged, &definitive}) {
+            const edit::OrientVerdict noted = edit::OrientRefusal(*both, wem::ProfileId::Wc3Classic, tree, node);
+            CHECK(said(noted.refused).empty());
+            CHECK(said(noted.note) == "edit.node.orient_classic_note");
+        }
+        const edit::OrientVerdict hd = edit::OrientRefusal(reforged, wem::ProfileId::Wc3Reforged, tree, node);
+        CHECK(said(hd.refused).empty());
+        CHECK(said(hd.note).empty());
+    }
+    // A carrier's turn is its keys', in Classic too.
+    const edit::OrientVerdict keys = edit::OrientRefusal(classic, wem::ProfileId::Wc3Classic, tree, hook);
+    CHECK(said(keys.refused).empty());
+    CHECK(said(keys.note).empty());
+    CHECK(said(edit::OrientRefusal(reforged, wem::ProfileId::Wc3Reforged, tree, billboard).refused) ==
+          "edit.node.orient_billboarded");
+    CHECK(said(edit::OrientRefusal(reforged, wem::ProfileId::Wc3Reforged, tree, camera).refused) ==
+          "edit.node.orient_camera");
+    // Only a turn of the node's own frame is ruled on: a Rotate of a joint
+    // with children carries them, and moves places Classic keeps.
+    CHECK(edit::TurnsOwnFrame(tree, kBone, edit::TurnMode::Rotate));
+    CHECK_FALSE(edit::TurnsOwnFrame(tree, 1, edit::TurnMode::Rotate));
+    CHECK(edit::TurnsOwnFrame(tree, 1, edit::TurnMode::Orient));
+
+    // A bone the game aims says where it will look, wherever the turn is kept.
+    tree.nodes[kBone].name = "Bone_Head";
+    CHECK(said(edit::OrientRefusal(reforged, wem::ProfileId::Wc3Reforged, tree, kBone).aim) == "edit.node.lookat_note");
+    CHECK(said(edit::OrientRefusal(reforged, wem::ProfileId::Wc3Classic, tree, kBone).aim) == "edit.node.lookat_note");
+    CHECK(said(edit::OrientRefusal(classic, wem::ProfileId::Wc3Classic, tree, kBone).aim).empty());
 }

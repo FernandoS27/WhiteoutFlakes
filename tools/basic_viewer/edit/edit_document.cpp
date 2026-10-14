@@ -132,7 +132,7 @@ bool MeshPosed(DocumentState& state) {
 }
 
 /// The buffer's cameras handed to the actor on screen, when they are all it is
-/// behind by (`edit::PlacesCameraOnly`): no rebuild, so the animation and the
+/// behind by (`edit::DrawsNothing`): no rebuild, so the animation and the
 /// effects play on. False when it is behind by more, or is not an actor that
 /// takes them; the rebuild is still owed then.
 bool SyncCameras(DocumentState& state, PlaybackController& playback) {
@@ -542,6 +542,16 @@ bool EditService::Enter() {
     // Named the document's default, as Make Active names it, so a saved `.wem`
     // opens as what was being edited. Always within one game: nothing converts.
     buffer->defaultProfile = profile;
+    // One bind frame per node, and no rest turn left in `local.rotation`,
+    // which no pivot rig writer reads (EDIT_MODE_BIND_ORIENTATION_PLAN.md BO2).
+    // The buffer conformed, before the session journals anything.
+    for (wem::Model& model : buffer->models) {
+        wem::SeedBindFrames(model.nodes);
+        wem::FoldPivotRotations(model.nodes);
+        // And the frames the model's own FaceFX actor fits at (BO7): its bind,
+        // until a re-bind in Nodes moves one under it.
+        edit::SeedFaceFxFit(model.nodes);
+    }
     state.edit = std::make_unique<edit::EditSession>(std::move(*buffer), profile);
     edit::SeedSession(*state.edit, *defaults_);
     state.edit->SetPhysicsCommit(&edit::SymmetricCommit);

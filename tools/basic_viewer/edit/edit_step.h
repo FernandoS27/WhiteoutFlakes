@@ -96,10 +96,11 @@ bool RenumbersMaterials(const EditStep& edit);
 /// animation added or removed (EDIT_MODE_ANIMATIONS_DESIGN.md §8.2).
 bool RenumbersClips(const EditStep& edit);
 
-/// Whether @p edit wrote a camera's own values and nothing the actor draws.
-/// The host hands the actor its cameras for such a step, where any other
-/// waits for a rebuild (`DrawnRevision`).
-bool PlacesCameraOnly(const EditStep& edit);
+/// Whether @p edit wrote nothing the actor draws: a camera's own values, or a
+/// bone's or helper's bind frame, which no renderer reads (the user's rule, no
+/// rebuild for what draws nothing). The host hands the actor its cameras for
+/// such a step, where any other waits for a rebuild (`DrawnRevision`).
+bool DrawsNothing(const EditStep& edit);
 
 /// What one step touched (MCP_NEXT_PLAN.md 7.2): what `history diff` reports
 /// for it. Indices are as the step left them.

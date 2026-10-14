@@ -261,10 +261,17 @@ private:
     /// Whether a Move moves the selection alone: the switch on, in Nodes.
     bool Rigging(const edit::EditSession& session) const;
     /// Why Rigging cannot take this press, as a catalog key, or null: a turn
-    /// on a rig with no rest turns, or a repose on a rig it does not hold.
+    /// under Reposing, or a repose on a rig it does not hold.
     const char* RiggingRefusal(const edit::EditSession& session) const;
     /// The plate over the gizmo naming what a Rigging press does, or why not.
     void DrawRiggingPlate(ImDrawList* dl, const edit::EditSession& session, ImVec2 at) const;
+    /// The user's Q4 over what a Rotate press turns on its own frame (a leaf,
+    /// or every picked node under Rigging): the first refusal, else the first
+    /// note (EDIT_MODE_BIND_ORIENTATION_PLAN.md BO4).
+    edit::OrientVerdict TurnVerdict(const edit::wem::NodeTree& tree, const edit::EditSession& session) const;
+    /// @p text on the hint's plate at @p at, in the refusal's ink or the hint's,
+    /// wrapped so a note does not run under the panels; its height.
+    f32 DrawPlate(ImDrawList* dl, const char* text, ImVec2 at, bool refused) const;
     /// Under Reposing: the posed joints moved, the posed mesh and children
     /// kept. False, and nothing begun, when nothing picked is in the pose.
     bool BeginRigReposeDrag(edit::EditSession& session, std::span<const u32> nodes);
@@ -523,6 +530,9 @@ private:
     /// drag undoes as one step.
     std::vector<edit::NodeRestState> dragBefore_;
     std::vector<u32> dragTouched_;
+    /// A Rotate on a pivot rig turns frames, not locals: replayed from the
+    /// press every frame (`TurnRests`), so no turn piles on another.
+    std::optional<edit::TurnMode> dragTurn_;
     /// The cameras whose TARGET the drag moves, and each one's at the press, in
     /// the document's space.
     std::vector<u32> dragTargets_;

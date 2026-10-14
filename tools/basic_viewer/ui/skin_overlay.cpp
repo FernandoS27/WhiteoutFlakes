@@ -7,6 +7,7 @@
 #include "edit/anim_edits.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/edit_scope.h"
 #include "edit/edit_space.h"
 #include "edit/mesh_pick.h"
 #include "edit/node_view.h"
@@ -1110,8 +1111,7 @@ bool SkinOverlay::AskFirst(edit::SkinAskCommand command, const char* methodKey,
     const edit::SkinAsk ask =
         edit::SkinAskOf(command, document.models[session->ModelIndex()], session->SkinPicks(),
                         session->AllPoints(), MirrorOf(session->SkinTools()), sources,
-                        document.carries(wem::ProfileId::Wc3Reforged) ||
-                            document.carries(wem::ProfileId::Wc3Definitive));
+                        edit::CarriesWc3Hd(document));
     if (!ask.ask)
         return false;
     ask_ = ask;

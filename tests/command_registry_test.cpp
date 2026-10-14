@@ -130,6 +130,45 @@ TEST_CASE("A five-bone chain built and posed by commands, each call one Undo", "
     UndoesWhole(session, "node_remove", R"({"nodes":["B3"]})");
 }
 
+TEST_CASE("A Warcraft III node's turn is its bind frame, each call one Undo", "[mcp][commands][bind]") {
+    // EDIT_MODE_BIND_ORIENTATION_PLAN.md BO4: `rotate` on a pivot rig turns
+    // bind frames, the subtree with it or, children stay, the node alone.
+    edit::NewModelSpec spec;
+    spec.profile = wem::ProfileId::Wc3Reforged;
+    spec.name = "turned";
+    edit::EditSession session(edit::NewModelDocument(spec), spec.profile);
+    UndoesWhole(session, "node_add", R"({"kind":"bone","name":"B0","position":[0,0,0]})");
+    UndoesWhole(session, "node_add", R"({"kind":"bone","name":"B1","parent":"B0","position":[0,0,10]})");
+    UndoesWhole(session, "node_add", R"({"kind":"bone","name":"B2","parent":"B1","position":[0,0,20]})");
+    const wem::NodeTree& tree = *session.Nodes();
+    const auto turnOf = [&](const char* name) { return wem::FromMatrix(tree.bindFrame(NodeOf(session, name))).rotation; };
+
+    UndoesWhole(session, "node_set_local", R"({"node":"B1","rotate":[0,90,0]})");
+    // The child turned about B1 with it: it stood 10 above, and stands 10 along X now.
+    const Vector3f tip = tree.nodes[NodeOf(session, "B2")].pivot;
+    CHECK(std::fabs(std::fabs(tip.x) - 10.0f) < 1e-3f);
+    CHECK(std::fabs(tip.z - 10.0f) < 1e-3f);
+    CHECK(tree.nodes[NodeOf(session, "B1")].local.rotation == Quaternion(0, 0, 0, 1));
+
+    const Vector3f before = tree.nodes[NodeOf(session, "B2")].pivot;
+    const Quaternion childTurn = turnOf("B2");
+    UndoesWhole(session, "node_set_local", R"({"node":"B1","rotate":[30,0,0],"children":"stay"})");
+    // Orient: the child is where it stood, turned as it was.
+    CHECK((tree.nodes[NodeOf(session, "B2")].pivot - before).length() < 1e-4f);
+    CHECK(std::fabs(std::fabs(turnOf("B2").w) - std::fabs(childTurn.w)) < 1e-5f);
+
+    UndoesWhole(session, "transform_nodes", R"({"nodes":["B2"],"rotate":[0,0,15],"pivot":"each"})");
+    UndoesWhole(session, "node_add", R"({"kind":"bone","name":"B3","parent":"B2","position":[5,0,5],"rotate":[0,0,90]})");
+    const Quaternion made = turnOf("B3");
+    CHECK(std::fabs(std::fabs(made.w) - std::sqrt(0.5f)) < 1e-4f);
+
+    // Classic alone keeps no bone orientation: a leaf's turn is refused.
+    edit::EditSession classic = NewSession();
+    UndoesWhole(classic, "node_add", R"({"kind":"bone","name":"C0","position":[0,0,0]})");
+    const commands::CommandResult refused = Call(classic, "node_set_local", R"({"node":"C0","rotate":[0,0,45]})");
+    CHECK_FALSE(refused.ok);
+}
+
 TEST_CASE("A job command runs long only from its own tool", "[mcp][commands]") {
     edit::EditSession session = NewSession();
     const commands::CommandSpec* skin = commands::Registry().Get("skin_auto");

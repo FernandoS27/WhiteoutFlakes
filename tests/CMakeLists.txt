@@ -416,6 +416,13 @@ target_include_directories(tpose_render_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
+# BO3 — a carrier's bind turn written as keys, read back by `MdxHierarchy`
+# a millisecond at a time (EDIT_MODE_BIND_ORIENTATION_PLAN.md).
+wdx_add_test(bind_orientation_test bind_orientation_test.cpp)
+target_include_directories(bind_orientation_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
+                           "${WhiteoutFlakes_SOURCE_DIR}/src")
 wdx_add_edit_test(tpose_record_test tpose_record_test.cpp)
 target_include_directories(tpose_record_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
@@ -450,7 +457,8 @@ wdx_add_test(gizmo_math_test gizmo_math_test.cpp
 # device-free arithmetic above.
 wdx_add_test(gizmo_handle_test gizmo_handle_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_gizmo.cpp")
-wdx_add_test(edit_space_test edit_space_test.cpp)
+# Edit core: a node is drawn on its bind frame (`NodeFrame`).
+wdx_add_edit_test(edit_space_test edit_space_test.cpp)
 # R0 — the rest pose answers geoset and layer tracks with their static values
 # (EDIT_MODE_MESH_PLAN.md): every scoped track keyed at 0, a PRE2 left playing.
 wdx_add_test(mdx_rest_pose_test mdx_rest_pose_test.cpp)

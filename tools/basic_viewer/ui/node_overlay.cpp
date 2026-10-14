@@ -272,10 +272,11 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
         // `poseMatrixOf(authoritativePose)`: that is the SKINNING bind, and for
         // an `.m3` it is a shipped `IREF` that legitimately differs from the
         // rest chain by 2.2 units on Marine.m3. What the renderer draws with no
-        // clip is the composed chain, so that is what the overlay composes.
-        point.frame = (pose && i < pose->frame.size() ? pose->frame[i]
-                                                      : wem::ToMatrix(tree.worldBind(i))) *
-                      toRender;
+        // clip is the composed chain, so that is what the overlay composes,
+        // turned on a pivot rig by the node's bind frame, which neither the
+        // chain nor a pose holds (EDIT_MODE_BIND_ORIENTATION_PLAN.md BO5).
+        point.frame =
+            edit::NodeFrame(tree, i, pose && i < pose->frame.size() ? &pose->frame[i] : nullptr) * toRender;
         point.world = RowOf(point.frame, 3);
         point.unit = std::max(
             tools::WorldSizeForPixels(camera_, point.world,
@@ -861,21 +862,29 @@ bool NodeOverlay::RunGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     if (aim ? rotating || !aim->onScreen : !anchor.onScreen)
         return false;
 
-    // §9.3: a rest ROTATION has nowhere to go on a `PivotRelative` leaf. It
-    // still rotates a subtree's rest POSITIONS, which is real and exportable,
-    // so the handle stays live for a node with children and is refused — with
-    // the reason — for one without.
+    // A turn of a node's own frame — a leaf's Rotate, or any Orient, which is
+    // Rotate under Rigging — answers to the profile (the user's Q4,
+    // EDIT_MODE_BIND_ORIENTATION_PLAN.md BO4): the plate says why not, or what
+    // the turn means for the file.
     const bool pivotRig = tree.rig == wem::RigConvention::PivotRelative;
-    const bool rotateIsInert = rotating && pivotRig && tree.children(primary).empty();
-    if (rotateIsInert) {
-        dl->AddText(ImVec2(anchor.screen.x + 14.0f, anchor.screen.y + 14.0f), ui::PointerWaiting(),
-                    i18n::tr("edit.node.no_rest_rotation"));
-        return false;
+    const ImVec2 plate(anchor.screen.x + 14.0f, anchor.screen.y + 14.0f);
+    const f32 line = ImGui::GetTextLineHeightWithSpacing();
+    if (rotating && pivotRig && drag_ == Drag::None) {
+        const edit::OrientVerdict verdict = TurnVerdict(tree, session);
+        if (verdict.refused) {
+            DrawPlate(dl, i18n::tr(verdict.refused), plate, true);
+            return false;
+        }
+        f32 below = Rigging(session) ? line : 0.0f;
+        for (const char* said : {verdict.note, verdict.aim})
+            if (said)
+                below += DrawPlate(dl, i18n::tr(said), ImVec2(plate.x, plate.y + below), false) + line -
+                         ImGui::GetTextLineHeight();
     }
     // Rigging (EDIT_MODE_RIGGING_DESIGN.md §1): the plate says the children
     // stay, or why the press would do nothing.
     if (Rigging(session) && drag_ == Drag::None) {
-        DrawRiggingPlate(dl, session, ImVec2(anchor.screen.x + 14.0f, anchor.screen.y + 14.0f));
+        DrawRiggingPlate(dl, session, plate);
         if (RiggingRefusal(session))
             return false;
     }
@@ -891,10 +900,13 @@ bool NodeOverlay::RunGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
         const model::Actor* actor = ctx_.app.Playback().FocusActor();
         if (!actor)
             break;
+        // A pivot rig's parent is turned by its bind frame, as it is drawn.
+        const u32 above = tree.nodes[primary].parent;
+        const Matrix44f parentFrame = pivotRig ? (above < tree.size() ? edit::NodeFrame(tree, above)
+                                                                     : Matrix44f::identity())
+                                               : wem::ToMatrix(edit::EffectiveParentBind(tree, primary));
         const Matrix44f parent =
-            wem::ToMatrix(edit::EffectiveParentBind(tree, primary)) *
-            edit::DocumentToRender(actor->worldTransform, actor->worldScale,
-                                   session.Document().space);
+            parentFrame * edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
         for (i32 a = 0; a < 3; ++a)
             frame.axis[a] = AxisOf(parent, a);
         break;
@@ -1076,6 +1088,12 @@ void NodeOverlay::BeginDrag(const wem::NodeTree& tree, const edit::EditSession& 
         dragRoots_ = rigMove_.moved;
     }
 
+    // A Rotate on a pivot rig turns frames (BO4): under Rigging each picked
+    // node's own, and otherwise the subtrees with the turn.
+    dragTurn_.reset();
+    if (session.Gizmo().tool == edit::TransformTool::Rotate && tree.rig == wem::RigConvention::PivotRelative)
+        dragTurn_ = Rigging(session) ? edit::TurnMode::Orient : edit::TurnMode::Rotate;
+
     dragWorld_.clear();
     dragParentInv_.clear();
     for (const u32 node : dragRoots_) {
@@ -1096,7 +1114,12 @@ void NodeOverlay::ApplyDrag(wem::NodeTree& tree, const Matrix44f& delta) {
     // The drag is a world-space delta in RENDER space; bring it back into the
     // document's before asking what it implies there.
     const Matrix44f inDocument = docToRender_ * delta * renderToDoc_;
-    if (!rigMove_.empty()) {
+    if (dragTurn_) {
+        // From the press each frame: a frame turned by the frame before's turn
+        // would pile the turns up.
+        edit::RestoreNodeRest(tree, dragBefore_);
+        edit::TurnRests(tree, dragRoots_, inDocument, *dragTurn_);
+    } else if (!rigMove_.empty()) {
         edit::ApplyRigMove(tree, rigMove_, inDocument);
     } else if (!dragRoots_.empty()) {
         std::vector<wem::Transform> locals;
@@ -1118,10 +1141,7 @@ void NodeOverlay::EndDrag(wem::NodeTree& tree, edit::EditSession& session) {
         // One drag is one journal entry: the preview wrote the tree every frame,
         // and this pairs the state before the first of those writes with the
         // state after the last.
-        edit::NodeRestEdit entry;
-        entry.before = dragBefore_;
-        entry.after = edit::CaptureNodeRests(tree, dragTouched_);
-        session.Commit(std::move(entry));
+        session.Commit(edit::MakeRestEdit(dragBefore_, tree));
     } else if (!dragBefore_.empty()) {
         // A press that never became a drag still wrote what the pointer's
         // jitter was worth, and journals nothing: back to the press.
@@ -1133,6 +1153,7 @@ void NodeOverlay::EndDrag(wem::NodeTree& tree, edit::EditSession& session) {
 
 void NodeOverlay::CancelDrag() {
     rigMove_ = {};
+    dragTurn_.reset();
     dragRoots_.clear();
     dragWorld_.clear();
     dragParentInv_.clear();
@@ -1437,9 +1458,7 @@ const char* NodeOverlay::RiggingRefusal(const edit::EditSession& session) const 
     const wem::NodeTree* tree = session.Nodes();
     if (!tree)
         return nullptr;
-    // A pivot rig's joint has no rest turn of its own to give it.
-    if (session.Gizmo().tool == edit::TransformTool::Rotate && tree->rig == wem::RigConvention::PivotRelative)
-        return "edit.rigging.no_turn";
+    // Off the pose, Rigging with Rotate is Orient (BO4), and Q4 rules on it.
     if (Reposing(session)) {
         if (session.Gizmo().tool == edit::TransformTool::Rotate)
             return "edit.rigging.no_turn";
@@ -1450,11 +1469,45 @@ const char* NodeOverlay::RiggingRefusal(const edit::EditSession& session) const 
 
 void NodeOverlay::DrawRiggingPlate(ImDrawList* dl, const edit::EditSession& session, ImVec2 at) const {
     const char* refusal = RiggingRefusal(session);
-    const char* what = i18n::tr(refusal ? refusal : "edit.rigging.plate");
-    const ImVec2 size = ImGui::CalcTextSize(what);
+    DrawPlate(dl, i18n::tr(refusal ? refusal : "edit.rigging.plate"), at, refusal != nullptr);
+}
+
+f32 NodeOverlay::DrawPlate(ImDrawList* dl, const char* text, ImVec2 at, bool refused) const {
+    // Short of the inspector, where the view ends.
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    const f32 right = std::min(dl->GetClipRectMax().x,
+                               viewport->WorkPos.x + viewport->WorkSize.x - ui::InspectorWidth(ctx_.app));
+    const f32 wrap =
+        std::max(ImGui::GetFontSize() * 8.0f, std::min(ImGui::GetFontSize() * 18.0f, right - at.x - 12.0f));
+    const ImVec2 size = ImGui::CalcTextSize(text, nullptr, false, wrap);
     dl->AddRectFilled(ImVec2(at.x - 4.0f, at.y - 2.0f), ImVec2(at.x + size.x + 4.0f, at.y + size.y + 2.0f), kHintPlate,
                       3.0f);
-    dl->AddText(at, refusal ? kRefused : ui::PointerWaiting(), what);
+    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), at, refused ? kRefused : ui::PointerWaiting(), text, nullptr,
+                wrap);
+    return size.y;
+}
+
+edit::OrientVerdict NodeOverlay::TurnVerdict(const wem::NodeTree& tree, const edit::EditSession& session) const {
+    const edit::TurnMode mode = Rigging(session) ? edit::TurnMode::Orient : edit::TurnMode::Rotate;
+    edit::OrientVerdict out;
+    for (const u32 node : session.Selection().Nodes()) {
+        // A node under another picked one rides that one's turn, unless
+        // Rigging turns each alone.
+        bool carried = false;
+        for (u32 up = tree.nodes[node].parent; mode == edit::TurnMode::Rotate && up < tree.size() && !carried;
+             up = tree.nodes[up].parent)
+            carried = session.Selection().Contains(up);
+        if (carried || !edit::TurnsOwnFrame(tree, node, mode))
+            continue;
+        const edit::OrientVerdict verdict = edit::OrientRefusal(session.Document(), session.Profile(), tree, node);
+        if (verdict.refused)
+            return verdict;
+        if (!out.note)
+            out.note = verdict.note;
+        if (!out.aim)
+            out.aim = verdict.aim;
+    }
+    return out;
 }
 
 bool NodeOverlay::BeginRigReposeDrag(edit::EditSession& session, std::span<const u32> nodes) {

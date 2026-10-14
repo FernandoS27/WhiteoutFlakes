@@ -16,10 +16,9 @@
 //  * §9.2 — a stored bind pose moves BY DELTA, per what its `PoseSchema` row
 //    says it is. Never `conformPoses()`, which recomputes from the rest chain
 //    and would replace a shipped `.m3` `IREF`'s shear with a shear-free
-//    approximation of it. In the Warcraft III scope this writes nothing (a
-//    `PivotRelative` tree stores no poses at all); it is implemented and gated
-//    anyway, because the alternative is that whoever opens StarCraft II next
-//    reaches for the wrong call and gets a model that renders.
+//    approximation of it. On a Warcraft III tree the rows are model-space
+//    rests that follow their node; the bind frame (`BPOS`) is the one a turn
+//    writes outright (`TurnRests`), since its pivot rig holds no rest turn.
 //
 //  * §9.3 — on a `PivotRelative` tree the exporter reads `Node::pivot`, not
 //    `Node::local`, so a move re-derives the pivots of the whole moved subtree
@@ -44,6 +43,13 @@ namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
 
+/// The pose row holding the bind frames the model's own FaceFX actor was
+/// fitted at (EDIT_MODE_BIND_ORIENTATION_PLAN.md P8): Model space, a `Trs`,
+/// never written to a file. Every rest edit here is a re-bind and leaves it,
+/// so the fit sees the bone moved under the actor; Make Rest moves it with the
+/// mesh (`wem::Rebind` turns every row), so the fit sees nothing.
+inline constexpr const char* kFaceFxFitRow = "faceFxFit";
+
 /// Everything about one node that a rest edit can change. Enough to restore it
 /// exactly, and small enough that a drag over a hundred bones is a few KB.
 struct NodeRestState {
@@ -67,6 +73,9 @@ struct NodeRestState {
 struct NodeRestEdit {
     std::vector<NodeRestState> before;
     std::vector<NodeRestState> after;
+    /// Only bones' and helpers' pose rows changed: a bind frame, which no
+    /// renderer reads, so the actor is not rebuilt for it (`DrawsNothing`).
+    bool drawsNothing = false;
 
     bool empty() const {
         return before.empty();
@@ -140,6 +149,62 @@ NodeRestEdit ApplyRigMove(wem::NodeTree& tree, const RigMove& move, std::span<co
 
 /// The same, every moved node by one world @p delta (row convention).
 NodeRestEdit ApplyRigMove(wem::NodeTree& tree, const RigMove& move, const Matrix44f& delta);
+
+// ---- Turns (EDIT_MODE_BIND_ORIENTATION_PLAN.md BO4) ---------------------------
+
+/// What turning a rest does. Rotate carries the subtree; Orient — Rotate with
+/// Rigging on — turns the joint's own axes, and its children stay. On a leaf
+/// the two are one.
+enum class TurnMode : u8 { Rotate, Orient };
+
+/// Turn the rests of @p roots by @p delta, a model-space rotation about the
+/// gesture's anchor (row convention, the anchor's translation included).
+///
+/// A pivot rig holds no rest turn in `local`: its turns are its bind frames
+/// (`NodeTree::bindFrame`). Rotate moves every pivot under @p roots by @p delta
+/// and turns each frame by it, solving the locals again with their rotation
+/// the identity; Orient turns each root's frame by @p delta's rotation about
+/// its own pivot and changes nothing else. Every other pose row follows its
+/// node as a move's does. An explicit bind, or a tree with no bind frame row,
+/// gets an empty edit: that arm is StarCraft II's channel follow
+/// (EDIT_MODE_SC2_PROFILE_DESIGN.md, phase S3).
+NodeRestEdit TurnRests(wem::NodeTree& tree, const std::vector<u32>& roots, const Matrix44f& delta,
+                       TurnMode mode);
+
+/// Where @p node stands and how it is turned, as its marker is drawn and the
+/// Local gizmo reads its axes (EDIT_MODE_BIND_ORIENTATION_PLAN.md BO5): its
+/// rest, or @p posed (the node's frame in a pose), with a pivot rig's bind
+/// turn applied first, since neither holds it there. Only the turn: a bind
+/// frame's uniform scale sizes no marker. A camera is drawn by its target and
+/// takes none.
+Matrix44f NodeFrame(const wem::NodeTree& tree, u32 node, const Matrix44f* posed = nullptr);
+
+/// Whether the game aims @p node: a bone or helper named as one it looks with
+/// (`wem::IsWarcraftLookAtBoneName`), which points its bind +X at the target.
+bool AimsAlongX(const wem::Node& node);
+
+/// Whether turning @p node in @p mode turns its own frame alone: an Orient, or
+/// a Rotate of a leaf. What @ref OrientRefusal rules on.
+bool TurnsOwnFrame(const wem::NodeTree& tree, u32 node, TurnMode mode);
+
+/// Whether a turn of @p node's own frame may be made under @p profile, and the
+/// note an allowed one carries (EDIT_MODE_BIND_ORIENTATION_PLAN.md BO4):
+///  - a billboarded node is turned to the camera by the game: refused;
+///  - a camera turns toward its target: refused;
+///  - a bone or a helper under Classic keeps its frame only in an HD file, so it
+///    is refused unless @p document carries one, and noted when it does (the
+///    user's Q4);
+///  - a carrier's turn is written as its keys in every profile: allowed;
+///  - a bone the game aims (`wem::IsWarcraftLookAtBoneName`) looks along the
+///    frame's +X in the game: said, as `aim`, wherever the turn is kept.
+/// All null when it is allowed and has nothing to say.
+struct OrientVerdict {
+    const char* refused = nullptr;
+    const char* note = nullptr;
+    const char* aim = nullptr;
+};
+OrientVerdict OrientRefusal(const wem::Document& document, wem::ProfileId profile, const wem::NodeTree& tree,
+                            u32 node);
 
 /// Re-derive `Node::pivot` from the composed rest chain. What makes `toMdx`
 /// write what the overlay drew (§9.3).
@@ -484,9 +549,8 @@ NodeLinkEdit LinkNodes(wem::Document& document, u32 model, const std::vector<u32
 /// Pair @p before with what @p tree holds now. Empty when the gesture put
 /// everything back, so a drag that returned to its start journals nothing.
 ///
-/// Only `pivot`, `local` and a camera's target are compared: every other field
-/// a rest state holds is a pure function of the first two under §9.2's rewrite,
-/// so two states that agree on them agree entirely.
+/// Every field is compared: an Orient writes a bind frame alone, which no
+/// function of `pivot` and `local` recovers.
 NodeRestEdit MakeRestEdit(std::vector<NodeRestState> before, const wem::NodeTree& tree);
 
 /// The same for a payload gesture. No rest fallout: a payload is the one thing

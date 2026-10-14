@@ -50,6 +50,20 @@ Vector3f EulerDegrees(const Quaternion& q) {
     return edit::EulerOf(q) * kRadToDeg;
 }
 
+/// What a node is turned to: on a pivot rig its bind frame's turn, which
+/// holds every rest turn there (EDIT_MODE_BIND_ORIENTATION_PLAN.md BO4); on an
+/// explicit bind its rest's.
+Quaternion TurnOf(const wem::NodeTree& tree, u32 node) {
+    return wem::FromMatrix(tree.bindFrame(node)).rotation;
+}
+
+/// What the bar turns: the selection with a node under another selected one
+/// dropped, or every node alone under Rigging.
+std::vector<u32> TurnRoots(const edit::EditSession& session) {
+    const wem::NodeTree& tree = *session.Nodes();
+    return session.Gizmo().rigging ? session.Selection().Nodes() : edit::DragRoots(tree, session.Selection().Nodes());
+}
+
 /// The selected cameras whose TARGET Move moves, by the part they are picked
 /// by (`edit::CameraPart`), and whether in place of the camera itself.
 struct AimedCameras {
@@ -100,7 +114,8 @@ void TransformBar::Build() {
         const edit::TransformTool tool = session->Gizmo().tool;
         f32 current[3] = {0.0f, 0.0f, 0.0f};
         const char* why = nullptr;
-        const bool any = nodes ? ReadNodes(*session, current, &why) : ReadMesh(*session, current);
+        const char* note = nullptr;
+        const bool any = nodes ? ReadNodes(*session, current, &why, &note) : ReadMesh(*session, current);
         if (!typing_)
             std::copy(current, current + 3, shown_);
 
@@ -129,8 +144,12 @@ void TransformBar::Build() {
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
             ImGui::InputFloat("##value", &shown_[axis], 0.0f, 0.0f, format);
             typing = typing || ImGui::IsItemActive();
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("%s", T(any ? tip : why ? why : "transform_bar.none"));
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                if (any && note)
+                    ImGui::SetTooltip("%s\n\n%s", T(tip), T(note));
+                else
+                    ImGui::SetTooltip("%s", T(any ? tip : why ? why : "transform_bar.none"));
+            }
             // Enter, Tab or a click away; Escape puts the old value back, which
             // is no change.
             if (any && ImGui::IsItemDeactivatedAfterEdit() && std::isfinite(shown_[axis]) &&
@@ -208,19 +227,29 @@ void TransformBar::BuildPose(edit::EditSession& session) {
 
 // ---- Nodes --------------------------------------------------------------------
 
-bool TransformBar::ReadNodes(const edit::EditSession& session, f32 out[3], const char** why) const {
+bool TransformBar::ReadNodes(const edit::EditSession& session, f32 out[3], const char** why,
+                             const char** note) const {
     const wem::NodeTree& tree = *session.Nodes();
     const std::vector<u32>& selected = session.Selection().Nodes();
     const edit::TransformTool tool = session.Gizmo().tool;
     if (selected.empty() || tool == edit::TransformTool::Scale)
         return false;
-    // The gizmo's refusal (§9.3): a rest rotation has nowhere to go on a
-    // `PivotRelative` leaf.
-    const u32 primary = session.Selection().Primary();
-    if (tool == edit::TransformTool::Rotate && tree.rig == wem::RigConvention::PivotRelative &&
-        primary < tree.size() && tree.children(primary).empty()) {
-        *why = "edit.node.no_rest_rotation";
-        return false;
+    // The gizmo's rule (the user's Q4): a turn of a node's own frame answers
+    // to the profile, and what it means is said beside the tip.
+    if (tool == edit::TransformTool::Rotate && tree.rig == wem::RigConvention::PivotRelative) {
+        const edit::TurnMode mode = session.Gizmo().rigging ? edit::TurnMode::Orient : edit::TurnMode::Rotate;
+        for (const u32 node : TurnRoots(session)) {
+            if (!edit::TurnsOwnFrame(tree, node, mode))
+                continue;
+            const edit::OrientVerdict verdict = edit::OrientRefusal(session.Document(), session.Profile(), tree, node);
+            if (verdict.refused) {
+                *why = verdict.refused;
+                return false;
+            }
+            for (const char* said : {verdict.note, verdict.aim})
+                if (said && !*note)
+                    *note = said;
+        }
     }
     // A camera picked by its target alone reads as that point.
     const AimedCameras aimed = AimedOf(session);
@@ -228,7 +257,7 @@ bool TransformBar::ReadNodes(const edit::EditSession& session, f32 out[3], const
     for (const u32 node : selected) {
         const wem::Transform world = tree.worldBind(node);
         const bool target = aimed.alone && std::find(aimed.nodes.begin(), aimed.nodes.end(), node) != aimed.nodes.end();
-        sum = sum + (tool == edit::TransformTool::Rotate ? EulerDegrees(world.rotation)
+        sum = sum + (tool == edit::TransformTool::Rotate ? EulerDegrees(TurnOf(tree, node))
                      : target                            ? std::get<wem::CameraPayload>(tree.nodes[node].payload).target
                                                          : world.translation);
     }
@@ -242,6 +271,26 @@ bool TransformBar::ReadNodes(const edit::EditSession& session, f32 out[3], const
 void TransformBar::WriteNodes(edit::EditSession& session, u32 axis, f32 from, f32 to) {
     wem::NodeTree& tree = *session.Nodes();
     const bool rotating = session.Gizmo().tool == edit::TransformTool::Rotate;
+    if (rotating && tree.rig == wem::RigConvention::PivotRelative) {
+        // Each root's frame to the angles typed, about its own pivot: an
+        // Orient under Rigging, else its subtree turns with it.
+        const edit::TurnMode mode = session.Gizmo().rigging ? edit::TurnMode::Orient : edit::TurnMode::Rotate;
+        const std::vector<u32> roots = TurnRoots(session);
+        std::vector<edit::NodeRestState> before = edit::CaptureNodeRests(tree, edit::NodesTouchedBy(tree, roots));
+        for (const u32 node : roots) {
+            const Quaternion was = TurnOf(tree, node);
+            const Quaternion now = edit::QuatOfEuler((EulerDegrees(was) + Along(axis, to - from)) * kDegToRad);
+            wem::Transform turn;
+            turn.rotation = now * was.inverse();
+            const Vector3f at = tree.nodes[node].pivot;
+            const Matrix44f delta =
+                Matrix44f::translation(at * -1.0f) * wem::ToMatrix(turn) * Matrix44f::translation(at);
+            edit::TurnRests(tree, {node}, delta, mode);
+        }
+        session.MarkWritten();
+        session.Commit(edit::MakeRestEdit(std::move(before), tree));
+        return;
+    }
     // Each root by the difference, which is the typed value outright for one
     // node; a selected node under another rides its ancestor. A camera picked
     // by its target moves that, in its place or with it, as a drag does.

@@ -4,6 +4,7 @@
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/edit_scope.h"
 #include "documents/model_formats.h"
 #include "edit/mesh_edits.h"
 #include "export/corn_effect_build.h"
@@ -384,9 +385,8 @@ void ExportDialogs::MdxRows(MdxChoices& o, bool folderHints) {
         // is written as it is, and one it does not is derived.
         // The HD row is carried under either of its names: Definitive is
         // written as the Reforged file it is.
-        const bool carried = o.profile == 0 ? held->carries(wem::ProfileId::Wc3Classic)
-                                            : held->carries(wem::ProfileId::Wc3Reforged) ||
-                                                  held->carries(wem::ProfileId::Wc3Definitive);
+        const bool carried =
+            o.profile == 0 ? held->carries(wem::ProfileId::Wc3Classic) : edit::CarriesWc3Hd(*held);
         ImGui::TextDisabled("%s", i18n::tr(carried ? "dialog.mdx.carried" : "dialog.mdx.derived"));
     } else if (!o.classic) {
         ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.classic_soon"));

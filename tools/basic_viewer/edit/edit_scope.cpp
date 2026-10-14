@@ -54,6 +54,10 @@ wem::ProfileId EntryProfile(const wem::Document& document, wem::ProfileId shown,
     return wem::ProfileId::Count;
 }
 
+bool CarriesWc3Hd(const wem::Document& document) {
+    return document.carries(wem::ProfileId::Wc3Reforged) || document.carries(wem::ProfileId::Wc3Definitive);
+}
+
 EditRefusal EditRefusalFor(const wem::Document& document, wem::ProfileId profile) {
     if (!EditableProfile(profile))
         return EditRefusal::Profile;

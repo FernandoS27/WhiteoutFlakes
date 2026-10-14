@@ -27,6 +27,7 @@
 
 #include "camera_project.h"
 #include "edit/edit_space.h"
+#include "edit/node_edits.h"
 #include "io/mdx_animation.h"
 #include "io/mdx_model_adapter.h"
 #include "renderer/model/model_instance.h"
@@ -39,8 +40,11 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -314,6 +318,64 @@ TEST_CASE("corpus Warcraft III models rest on their pivots", "[edit][corpus]") {
         }
     }
     CHECK(checked > 0);
+}
+
+TEST_CASE("a Warcraft III node's Local axes are its bind frame", "[edit][bind][corpus]") {
+    // EDIT_MODE_BIND_ORIENTATION_PLAN.md BO5: the overlay draws a node, and
+    // the Local gizmo reads its axes, by the frame `BPOS` holds. The HD
+    // footman rig (the corpus keeps the two-handed one) is a Maya export whose
+    // every joint is oriented.
+    const fs::path path = CorpusRoot() / "TwoHandFooty/footman_two_handed_sword.mdx";
+    const std::vector<u8> bytes = ReadFile(path);
+    if (bytes.empty()) {
+        WARN("no HD footman rig at " << path.string());
+        return;
+    }
+    mdx::Parser parser;
+    const mdx::Model model = parser.parse(std::span<const u8>(bytes), mdx::MDLXFormat::MDX);
+    REQUIRE_FALSE(model.bindPoses.empty());
+    wem::MdxConverter converter;
+    wem::Result<wem::Document> document = converter.fromMdx(model);
+    REQUIRE(document.ok());
+    wem::NodeTree& tree = document->models.front().nodes;
+    // As Edit Mode enters it.
+    wem::SeedBindFrames(tree);
+    wem::FoldPivotRotations(tree);
+
+    const auto unit = [](const Vector3f& v) { return v * (1.0f / std::max(v.length(), 1e-12f)); };
+    u32 bones = 0, turned = 0, agree = 0;
+    bool hand = false;
+    for (u32 n = 0; n < tree.size(); ++n) {
+        if (tree.nodes[n].kind != wem::NodeKind::Bone)
+            continue;
+        const auto* objectId = tree.nodes[n].native.find("objectId");
+        REQUIRE(objectId != nullptr);
+        const std::array<f32, 12>& file = model.bindPoses[static_cast<usize>(objectId->value)];
+        const Matrix44f frame = edit::NodeFrame(tree, n);
+        ++bones;
+        bool identity = true;
+        f32 worst = 1.0f;
+        for (u32 r = 0; r < 3; ++r) {
+            const Vector3f row = unit(Vector3f{file[r * 3], file[r * 3 + 1], file[r * 3 + 2]});
+            const Vector3f axis = unit(Vector3f{frame.data[r][0], frame.data[r][1], frame.data[r][2]});
+            worst = std::min(worst, row.dot(axis));
+            identity = identity && std::fabs(row.data[r] - 1.0f) < 1e-4f;
+        }
+        turned += !identity;
+        agree += worst >= 0.9999f;
+        CheckClose(Vector3f{frame.data[3][0], frame.data[3][1], frame.data[3][2]}, tree.nodes[n].pivot, 1e-3f);
+        if (tree.nodes[n].name == "arm_L0_end_jnt") {
+            // The left hand, named: its axes are the file's three rows.
+            hand = true;
+            CHECK(!identity);
+            CHECK(worst >= 0.9999f);
+        }
+    }
+    std::printf("[orient] footman rig: %u bones, %u turned by BPOS, %u drawn on their BPOS axes\n", bones, turned,
+                agree);
+    CHECK(hand);
+    CHECK(turned > bones / 2);
+    CHECK(agree == bones);
 }
 
 // ---------------------------------------------------------------------------

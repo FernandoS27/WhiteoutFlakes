@@ -1,5 +1,6 @@
 #include "edit/node_shapes.h"
 
+#include "edit/node_edits.h"
 #include "edit/node_limbs.h"
 
 #include <algorithm>
@@ -414,6 +415,16 @@ void ArrowHead(const Pen& pen, const Vector3f& tip, const Vector3f& dir, const V
     pen.Line(tip, back - u * (size * 0.5f));
     pen.Line(tip, back + v * (size * 0.5f));
     pen.Line(tip, back - v * (size * 0.5f));
+}
+
+/// Where a bone the game aims looks: along its bind +X, which the game points
+/// at the target (EDIT_MODE_BIND_ORIENTATION_DESIGN.md §4.1).
+void AimArrow(const Pen& pen, const Matrix44f& frame, f32 unit) {
+    const Vector3f o = OriginOf(frame);
+    const Vector3f x = AxisOf(frame, 0);
+    const Vector3f tip = o + x * (unit * 2.2f);
+    pen.Line(o, tip);
+    ArrowHead(pen, tip, x, AxisOf(frame, 1), AxisOf(frame, 2), unit * 0.4f);
 }
 
 /// What says a `PRE2` is a particle system, and how wide it throws: the cone
@@ -895,6 +906,17 @@ void Face(const Pen& pen, const Matrix44f& frame, f32 unit, bool full) {
     pen.Line(o + side * (0.5f * s) + up * (0.56f * s), o + side * (0.14f * s) + up * (0.5f * s));
 }
 
+/// @p frame without @p node's bind turn (`NodeFrame`): the frame a bone's
+/// stored tip was measured in.
+Matrix44f Unturned(const wem::NodeTree& tree, u32 node, const Matrix44f& frame) {
+    if (tree.rig != wem::RigConvention::PivotRelative || node >= tree.size() ||
+        tree.nodes[node].kind == wem::NodeKind::Camera)
+        return frame;
+    wem::Transform back;
+    back.rotation = wem::FromMatrix(tree.bindFrame(node)).rotation.inverse();
+    return wem::ToMatrix(back) * frame;
+}
+
 } // namespace
 
 CameraConvention CameraConventionOf(wem::ProfileId profile) {
@@ -1230,8 +1252,10 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             // A bone no linked child gives an end runs out along its own tip
             // (RIGGING §5). There is no link to pick it by, so its body is
             // its hit area, at the width it is drawn.
+            // The tip is kept in the node's frame without its bind turn
+            // (bone_display.cpp), as every stored one was measured.
             const Vector3f from = OriginOf(here.frame);
-            const Vector3f to = whiteout::transform_point(display.tip, here.frame);
+            const Vector3f to = whiteout::transform_point(display.tip, Unturned(tree, i, here.frame));
             const f32 width = bone(from, to);
             if (edges && !here.hoverPromoted && width > 0.0f)
                 edges->push_back({i, from, to, here.pixel > 0.0f ? std::max(width / here.pixel, 1.0f) : 0.0f});
@@ -1278,6 +1302,14 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             HelperGizmo(body, here.frame, display.helper, unit * (reduced ? 0.3f : 0.5f),
                         here.pixel * 2.0f / std::max(scale, 1e-6f));
             break;
+        default:
+            break;
+        }
+        // A bone the game aims says where it will look (BO6), whatever it is
+        // drawn as.
+        if (!reduced && tree.rig == wem::RigConvention::PivotRelative && !here.placement && AimsAlongX(node))
+            AimArrow(pen, here.frame, unit);
+        switch (ShownKind(node, here.placement)) {
         case wem::NodeKind::Attachment:
             Pyramid(body, here.frame, unit * (reduced ? 1.08f : 1.8f),
                     unit * (reduced ? 0.27f : 0.45f));

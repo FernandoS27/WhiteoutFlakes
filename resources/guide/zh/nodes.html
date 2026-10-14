@@ -342,7 +342,7 @@
 
 <h2 id="for">它的用途</h2>
 <p>视图把每个节点都绘制在模型之上。单击选中一个，面板的<span class="ui">编辑</span>选项卡随即显示它是什么：<span class="ui">标识</span>下是它的名称、种类和父级，<span class="ui">静止变换</span>下是它静止时的位置，然后是它的<span class="ui">标志</span>，再往后是它那个种类的表单。灯光、摄像机、发射器、事件和碰撞形状在那里各有自己的字段。</p>
-<p>这个工作区设定的是<strong>静止姿势</strong>：没有动画移动节点时，每个节点所在的位置。<span class="ui">移动</span>和<span class="ui">旋转</span>挪动的是蒙皮之下的骨架，网格留在原地不动。要移动一个关节并让网格跟着走，就打开<span class="ui">摆姿势</span>。要让它随时间移动，就去<a href="animations.html">动画</a>，在那里同一个操控器写入的是关键帧。要单独移动一个关节，让它的子节点留在原处，就打开<span class="ui">绑定</span>（<kbd>B</kbd>）。开启<span class="ui">摆姿势</span>时它同样可用：这时它移动姿势中的关节，摆好姿势的网格保持原样。</p>
+<p>这个工作区设定的是<strong>静止姿势</strong>：没有动画移动节点时，每个节点所在的位置。<span class="ui">移动</span>和<span class="ui">旋转</span>挪动的是蒙皮之下的骨架，网格留在原地不动。要移动一个关节并让网格跟着走，就打开<span class="ui">摆姿势</span>。要让它随时间移动，就去<a href="animations.html">动画</a>，在那里同一个操控器写入的是关键帧。要单独移动一个关节，让它的子节点留在原处，就打开<span class="ui">绑定</span>（<kbd>B</kbd>）；这样<span class="ui">旋转</span>转动的就是关节自身的轴，即它的方向，其他什么都不动。开启<span class="ui">摆姿势</span>时它同样可用：这时它移动姿势中的关节，摆好姿势的网格保持原样。</p>
 
 <h2 id="controls">最重要的控件</h2>
 <div class="tw">
@@ -357,7 +357,7 @@
       <tr><td><span class="ui">子树</span></td><td>把挂在选中节点下面的一切加入选择。按住 <kbd>Shift</kbd> 单击一个节点，对那个节点做同样的事。</td><td></td></tr>
       <tr><td>方向键</td><td>把选择移到父级、第一个子级，或者前一个、后一个同级。按住 <kbd>Ctrl</kbd> 时，移到的那个节点改为加入选择。</td><td class="keys"><kbd>上箭头</kbd> <kbd>下箭头</kbd><br><kbd>左箭头</kbd> <kbd>右箭头</kbd></td></tr>
       <tr><td><span class="ui">摆姿势</span></td><td>摆姿势：移动或转动任意节点，网格随之而动；姿势合适后，将其设为静止姿势。T 姿势工具在其中。</td><td></td></tr>
-      <tr><td><span class="ui">绑定</span></td><td>绑定：移动只移动选中的节点；它们的子节点留在原处，网格也不动。开启摆姿势时，它移动摆好姿势的关节所在的位置，而摆好姿势的网格和它的子节点保持不动。</td><td class="keys"><kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">绑定</span></td><td>绑定：移动只移动选中的节点，旋转则转动它们自身的轴，即它们的方向；它们的子节点留在原处，网格也不动。开启摆姿势时，它移动摆好姿势的关节所在的位置，而摆好姿势的网格和它的子节点保持不动。</td><td class="keys"><kbd>B</kbd></td></tr>
       <tr><td><span class="ui">深度</span></td><td>骨架怎样透过模型显示：<span class="ui">遮挡</span>、<span class="ui">虚影</span>或<span class="ui">透视</span>。按键在三者之间依次切换。</td><td class="keys"><kbd>X</kbd></td></tr>
       <tr><td><span class="ui">按住时隔离</span></td><td>按住这个键期间，只显示选中的节点。</td><td class="keys"><kbd>Q</kbd></td></tr>
     </tbody>
@@ -368,6 +368,7 @@
 <ul>
   <li><strong>绘制哪些种类。</strong>一套完整的骨架非常拥挤。<a href="navigation.html#menu-modes">视图栏</a>的第三块标牌可以打开和关闭每一种节点，还有它们的名称和<span class="ui">深度</span>，这样骨骼就不会被埋在挂点下面。轮盘的<span class="ui">显示</span>菜单里有这些，还多几项，其中包括<span class="ui">减淡无关节点</span>和<span class="ui">聚焦选中</span>。</li>
   <li><strong><span class="ui">坐标系</span>。</strong><span class="ui">局部</span>沿节点自己的轴移动它，<span class="ui">父级</span>沿它父级的轴，<span class="ui">世界</span>沿模型的轴。</li>
+  <li><strong>方向。</strong>每个节点都绘制在它自己的轴上，也就是<span class="ui">局部</span>所沿的那些轴。<span class="ui">旋转</span>可以转动末端节点的方向，开启<span class="ui">绑定</span>时则可以转动任何节点的方向。游戏读取骨骼的方向，用于它的 FaceFX 面部动画，以及单位看向哪里：头部、胸部和炮塔沿各自的 +X 瞄准，节点上画有一个箭头标出这个轴。挂点、灯光或发射器把方向保存为动画，导出时会写出。<span class="ui">Warcraft III (Classic)</span>为活动配置时，只有模型同时带有<span class="ui">Warcraft III (Reforged)</span>或<span class="ui">Warcraft III (Definitive Edition)</span>，骨骼或辅助体才能定向，视图中也会注明这一点。</li>
   <li><strong><span class="ui">已隐藏</span>和<span class="ui">已冻结</span></strong>，<span class="ui">标识</span>下的两个勾选项。隐藏的节点不绘制。冻结的节点绘制成灰色，并且无法选中，这样本想点它旁边那个节点时，它就不会碍事。两者都只关乎视图，不写入模型。</li>
   <li><strong><span class="ui">骨骼显示</span>。</strong>骨骼的<span class="ui">编辑</span>选项卡有一节讲它怎么绘制，就像 3ds Max 的骨骼对象：它的<span class="ui">形状</span>、自己的颜色、<span class="ui">宽度</span>、<span class="ui">高度</span>和<span class="ui">收窄</span>、鳍，以及是否<span class="ui">连到父级</span>。每个字段都会改动所有选中的骨骼。打开模型时，与父级没有共享顶点的骨骼独立存在，每根骨骼按它移动的顶点取大小，所以舌头的骨骼和舌头一样大。<span class="ui">按蒙皮适配</span>会为选中的骨骼把这两件事再做一遍。.wem 会保存这一切；导出的文件里都没有这些。</li>
   <li><strong><span class="ui">辅助体显示</span>。</strong>辅助体的<span class="ui">编辑</span>选项卡也有同样的一节，决定它画成什么操控器：像 3ds Max 虚拟对象那样的<span class="ui">盒</span>、<span class="ui">正方形</span>、<span class="ui">圆</span>、<span class="ui">球</span>、<span class="ui">星形</span>、<span class="ui">十字</span>或<span class="ui">菱形</span>，还可以用自己的颜色。设为<span class="ui">自动</span>时，它在屏幕上保持同样大小；填入<span class="ui">宽度</span>、<span class="ui">长度</span>和<span class="ui">高度</span>，它就有了模型中的大小。正方形、圆或星形平放并垂直于<span class="ui">朝向</span>中选的轴。和骨骼一样，.wem 会保存这一切；导出的文件里都没有这些。</li>

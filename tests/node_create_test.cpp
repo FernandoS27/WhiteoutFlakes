@@ -28,6 +28,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cmath>
 #include <initializer_list>
 #include <span>
@@ -896,6 +897,16 @@ TEST_CASE("a created FaceFX actor exports as the model's FAFX entry", "[edit][cr
     CHECK(exported->helpers.size() == without->helpers.size());
     CHECK(exported->bones.size() == without->bones.size());
     CHECK(exported->pivotPoints.size() == without->pivotPoints.size());
+    // The game reads a bound node's `BPOS` frame when the face plays, and a
+    // file with no chunk is a null read there: a made model gets the identity
+    // at each pivot (EDIT_MODE_BIND_ORIENTATION_DESIGN.md §8.2).
+    CHECK(without->bindPoses.empty());
+    REQUIRE(exported->bindPoses.size() == exported->pivotPoints.size() + exported->cameras.size());
+    for (usize i = 0; i < exported->pivotPoints.size(); ++i) {
+        const Vector3f& at = exported->pivotPoints[i];
+        const std::array<f32, 12> identity{1, 0, 0, 0, 1, 0, 0, 0, 1, at.x, at.y, at.z};
+        CHECK(exported->bindPoses[i] == identity);
+    }
 
     // Classic's reader has no FAFX.
     const auto classic = converter.toMdx(session.Document(), wem::ProfileId::Wc3Reforged, 800);

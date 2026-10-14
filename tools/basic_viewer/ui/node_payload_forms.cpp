@@ -605,6 +605,10 @@ public:
                 std::snprintf(line, sizeof(line), T("edit.facefx.moved"), static_cast<int>(moved));
                 warned(line);
             }
+            if (const u32 rebound = fit.Rebound(); rebound != 0) {
+                std::snprintf(line, sizeof(line), T("edit.facefx.rebound"), static_cast<int>(rebound));
+                warned(line);
+            }
             for (const io::FaceFxBoneFit& bone : fit.bones)
                 FaceChange(bone);
             if (const u32 rough = fit.Inexact(); rough != 0) {
@@ -614,8 +618,42 @@ public:
                 ImGui::PopStyleColor();
             }
         }
+        // A shipped actor is left alone (Q3): what that means, said once.
+        if (const u32 turning = fit.TurnsWithBones(); turning != 0) {
+            std::snprintf(line, sizeof(line), T("edit.facefx.rebound_shipped"), static_cast<int>(turning));
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("%s", line);
+            ImGui::PopStyleColor();
+        }
         Regenerate(actor, path);
+        Align(actor);
         FaceSummary(actor);
+    }
+
+    /// Orient the model's bones as an actor that is not its own rests on them
+    /// (EDIT_MODE_BIND_ORIENTATION_PLAN.md P11): one undo step, and refused as
+    /// a turn is (the user's Q4). An own actor is carried by its fit instead.
+    void Align(NodeInspector::FaceActor& actor) {
+        if (actor.own || !actor.archive)
+            return;
+        edit::FaceFxAlignment plan;
+        edit::AlignToFaceFxActor(session_, *actor.archive, &plan, /*apply=*/false);
+        const char* refusal = plan.refused ? plan.refused : plan.oriented == 0 ? "edit.facefx.align.none" : nullptr;
+        ImGui::SameLine();
+        ImGui::BeginDisabled(refusal != nullptr);
+        const bool pressed = ImGui::Button(T("edit.facefx.align"));
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", T(refusal ? refusal : "edit.facefx.align.tip"));
+        if (pressed && !refusal) {
+            edit::FaceFxAlignment done;
+            session_.Commit(edit::AlignToFaceFxActor(session_, *actor.archive, &done));
+            char line[256];
+            std::snprintf(line, sizeof(line), T("edit.facefx.align.done"), static_cast<int>(done.oriented),
+                          static_cast<int>(done.skipped));
+            actor.notice = line;
+            actor.noticeFailed = false;
+        }
     }
 
     /// One bone the fit changes, as a row: what the model did to it.
@@ -630,11 +668,13 @@ public:
             const std::string to = bone.newParent.empty() ? T("edit.facefx.root") : bone.newParent;
             std::snprintf(line, sizeof(line), T("edit.facefx.row.reparented"), bone.bone.c_str(), from.c_str(),
                           to.c_str());
+        } else if (bone.rebound) {
+            std::snprintf(line, sizeof(line), T("edit.facefx.row.rebound"), bone.bone.c_str());
         } else {
             std::snprintf(line, sizeof(line), T("edit.facefx.row.renamed"), bone.bone.c_str(),
                           bone.renamedTo.c_str());
         }
-        const bool rough = bone.reparented && !bone.exact;
+        const bool rough = (bone.reparented || bone.rebound) && !bone.exact;
         if (rough)
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         ImGui::Bullet();
@@ -677,7 +717,7 @@ public:
         if (pressed && !refusal) {
             char line[512];
             const std::optional<edit::FaceFxRegenerated> made =
-                edit::RegenerateFaceFxActor(session_, path, *actor.archive);
+                edit::RegenerateFaceFxActor(session_, path, *actor.archive, actor.own);
             if (!made || !WriteFileCreatingDirs(folder / io::FsPathFromUtf8(stored), made->bytes)) {
                 std::snprintf(line, sizeof(line), T("edit.facefx.regenerate.failed"), stored.c_str());
                 actor.notice = line;
@@ -690,10 +730,15 @@ public:
                               static_cast<int>(made->fit.Missing()), static_cast<int>(made->fit.Renamed()),
                               static_cast<int>(made->fit.Reparented()));
                 std::string notice = line;
+                // The repoint and the frames the new file fits at, one step:
+                // an undo is the old actor at the frames it fitted.
+                session_.BeginGroup(T("edit.facefx.regenerate"));
                 Discrete("##regenerated", path, [&](std::string& v) {
                     v = stored;
                     return v != path;
                 });
+                session_.Commit(edit::ResetFaceFxFit(tree_));
+                session_.EndGroup();
                 ++panel_.faceActorSerial_;
                 // Read again, and the notice kept across the re-read.
                 NodeInspector::FaceActor& again = panel_.ReadFaceActor(session_, path);
@@ -1309,7 +1354,8 @@ NodeInspector::FaceActor& NodeInspector::ReadFaceActor(edit::EditSession& sessio
         actor.fitGeneration = session.Generation();
         actor.fitRevision = session.Revision();
         actor.fitNumbering = session.Numbering();
-        actor.fit = edit::CheckFaceFxActor(session, path, *actor.bones);
+        actor.own = edit::IsOwnFaceFxActor(io::PathToUtf8(ctx_.app.Documents().ActiveState().modelPath.stem()), path);
+        actor.fit = edit::CheckFaceFxActor(session, path, *actor.bones, actor.own);
     }
     return actor;
 }

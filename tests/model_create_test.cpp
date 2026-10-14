@@ -114,10 +114,12 @@ TEST_CASE("A new model holds one model, one bone and one animation") {
     CHECK(set.materials.empty());
     CHECK(set.slotBindings.empty());
 
-    // The rig the editor's gate names, and the bind-pose schema a Warcraft III
-    // import produces: one row, bound at it.
+    // The rig the editor's gate names, and the bind-pose schema an HD Warcraft
+    // III import produces: the row it is bound at, and the bind frame row
+    // (`BPOS`), which a turn writes (EDIT_MODE_BIND_ORIENTATION_PLAN.md BO4).
     CHECK(model.nodes.rig == wem::RigConvention::PivotRelative);
-    REQUIRE(model.nodes.poseSchema.size() == 1);
+    REQUIRE(model.nodes.poseSchema.size() == 2);
+    CHECK(model.nodes.bindFrameEntry() == 1);
     CHECK(model.nodes.authoritativePose == 0);
 
     // One bone, at the root, at the origin — and the first mesh the Mesh

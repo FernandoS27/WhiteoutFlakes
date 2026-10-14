@@ -33,8 +33,9 @@ public:
 private:
     /// The selection's values for the active tool, into @p out; false when
     /// there is nothing to transform, with @p why a catalog key when there is
-    /// a reason worth a tooltip.
-    bool ReadNodes(const edit::EditSession& session, f32 out[3], const char** why) const;
+    /// a reason worth a tooltip, and @p note one said beside the tip when a
+    /// turn means something for the file.
+    bool ReadNodes(const edit::EditSession& session, f32 out[3], const char** why, const char** note) const;
     bool ReadMesh(const edit::EditSession& session, f32 out[3]) const;
     /// Mesh's pose, after the fields: Rest or an animation, and its time
     /// (mesh_pose.h).

@@ -18,7 +18,9 @@
 // points elsewhere; `WDX_BPOS_LIMIT` caps the sweep.
 // ============================================================================
 
+#include <whiteout/models/mdx/parser.h>
 #include <whiteout/models/mdx/structures.h>
+#include <whiteout/models/mdx/writer.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/nodes/tree.h>
@@ -35,6 +37,7 @@
 #include <fstream>
 #include <iterator>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -132,6 +135,27 @@ f32 FrameGap(const std::array<f32, 12>& a, const std::array<f32, 12>& b) {
     return worst;
 }
 
+/// Which object ids of @p model are carriers: every numbered node but a bone
+/// and a helper, whose frame the game never reads and whose turn an import
+/// drops (EDIT_MODE_BIND_ORIENTATION_PLAN.md P4).
+std::vector<bool> CarrierIds(const mdx::Model& model) {
+    std::vector<bool> out(model.pivotPoints.size(), false);
+    const auto mark = [&](const auto& records) {
+        for (const auto& record : records)
+            if (record.node.objectId < out.size())
+                out[record.node.objectId] = true;
+    };
+    mark(model.attachments);
+    mark(model.lights);
+    mark(model.particleEmitters);
+    mark(model.particleEmitters2);
+    mark(model.ribbonEmitters);
+    mark(model.cornEmitters);
+    mark(model.eventObjects);
+    mark(model.collisionShapes);
+    return out;
+}
+
 u32 EntryOf(const wem::NodeTree& tree) {
     for (u32 i = 0; i < tree.poseSchema.size(); ++i)
         if (tree.poseSchema[i].name == kEntry)
@@ -149,6 +173,8 @@ TEST_CASE("BPOS survives the WEM converter, frame for frame", "[bpos][roundtrip]
     }
     const wem::MdxConverter converter;
     std::size_t carried = 0, frames = 0, wrongLength = 0, parseFailed = 0, paddingOnly = 0;
+    std::size_t carrierFrames = 0, carrierTurned = 0, carrierMoved = 0;
+    std::size_t carrierModels = 0;
     f32 worstGap = 0;
     std::string worstAt;
     std::size_t over = 0;
@@ -191,8 +217,26 @@ TEST_CASE("BPOS survives the WEM converter, frame for frame", "[bpos][roundtrip]
                             std::to_string(source.size());
             continue;
         }
+        const std::vector<bool> carriers = CarrierIds(*written.value);
+        bool anyTurned = false;
         for (std::size_t i = 0; i < source.size(); ++i) {
             ++frames;
+            if (i < carriers.size() && carriers[i]) {
+                // A carrier comes back as the identity at the bytes it stood
+                // at: its turn is dropped and nothing else is.
+                ++carrierFrames;
+                std::array<f32, 12> expected{1, 0, 0, 0, 1, 0, 0, 0, 1, source[i][9], source[i][10],
+                                             source[i][11]};
+                const bool turned = FrameGap(source[i], expected) > 0;
+                carrierTurned += turned;
+                anyTurned = anyTurned || turned;
+                if (FrameGap(written.value->bindPoses[i], expected) != 0) {
+                    ++carrierMoved;
+                    if (firstOver.empty())
+                        firstOver = Utf8(path.filename()) + " carrier frame " + std::to_string(i);
+                }
+                continue;
+            }
             // The frame's own scale: a position 3,000 units out cannot be held
             // to the same absolute error as a basis vector of 1.
             f32 size = 1;
@@ -209,12 +253,22 @@ TEST_CASE("BPOS survives the WEM converter, frame for frame", "[bpos][roundtrip]
                     firstOver = Utf8(path.filename()) + " frame " + std::to_string(i);
             }
         }
+        carrierModels += anyTurned;
     }
     std::printf("[bpos] %zu models carry BPOS, %zu frames; %zu shorter (%zu of them trailing "
                 "identity padding); worst relative gap %.3e at %s; %zu over 1e-3 (%s); %zu models "
                 "did not parse\n",
                 carried, frames, wrongLength, paddingOnly, static_cast<double>(worstGap),
                 worstAt.c_str(), over, firstOver.c_str(), parseFailed);
+    std::printf("[bpos] %zu carrier frames, %zu of them turned in the file (in %zu models) and "
+                "written as the identity; %zu not at their bytes\n",
+                carrierFrames, carrierTurned, carrierModels, carrierMoved);
+    // P4: a carrier's turn is dropped and its position bytes are kept. D§2
+    // counted 96 turned carrier frames in at most 33 models on the whole
+    // corpus.
+    CHECK(carrierMoved == 0);
+    CHECK(carrierTurned <= 96);
+    CHECK(carrierModels <= 33);
     REQUIRE(carried > 3000);
     // The layout — one frame per object id, then one per camera — is exact:
     // 3,944 of the 3,947 models that carry the chunk come back the same length,
@@ -354,4 +408,65 @@ TEST_CASE("a model without the chunk gains nothing", "[bpos][absent]") {
         converter.toMdx(*imported.value, imported.value->defaultProfile, 900);
     REQUIRE(written.ok());
     CHECK(written.value->bindPoses.empty());
+}
+
+TEST_CASE("a FaceFX model without the chunk gains identity frames", "[bpos][facefx]") {
+    // The game reads every bound node's frame when the face plays, and with no
+    // chunk that read is a null pointer (EDIT_MODE_BIND_ORIENTATION_DESIGN.md
+    // §8.2). An SD model given an actor is the case: it never had one.
+    mdx::Model source;
+    source.version = 800;
+    source.modelName = "faced";
+    mdx::Sequence stand;
+    stand.name = "Stand";
+    stand.intervalStart = 0;
+    stand.intervalEnd = 1000;
+    source.sequences.push_back(stand);
+    mdx::Bone bone;
+    bone.node.name = "bone_head";
+    bone.node.objectId = 0;
+    bone.node.parentId = mdx::Node::NO_PARENT;
+    source.bones.push_back(bone);
+    mdx::Helper helper;
+    helper.node.name = "bone_jaw";
+    helper.node.objectId = 1;
+    helper.node.parentId = 0;
+    source.helpers.push_back(helper);
+    source.pivotPoints = {Vector3f{0, 0, 60}, Vector3f{2, 0, 55}};
+    mdx::Camera camera;
+    camera.name = "Portrait";
+    camera.position = Vector3f{120, -40, 90};
+    source.cameras.push_back(camera);
+    source.faceEffects.push_back({"Node", "Units/Human/Footman/Footman.facefx"});
+
+    const wem::MdxConverter converter;
+    wem::Result<wem::Document> imported = converter.fromMdx(source);
+    REQUIRE(imported.ok());
+    CHECK(EntryOf(imported.value->models.front().nodes) == wem::kInvalidIndex);
+    wem::Result<mdx::Model> written =
+        converter.toMdx(*imported.value, imported.value->defaultProfile, 1800);
+    REQUIRE(written.ok());
+    REQUIRE(written.value->faceEffects.size() == 1);
+
+    const auto expect = [](const mdx::Model& model) {
+        // One per object id, then one per camera: the length the game reads.
+        REQUIRE(model.bindPoses.size() == model.pivotPoints.size() + model.cameras.size());
+        for (std::size_t i = 0; i < model.bindPoses.size(); ++i) {
+            const Vector3f at = i < model.pivotPoints.size()
+                                    ? model.pivotPoints[i]
+                                    : model.cameras[i - model.pivotPoints.size()].position;
+            const std::array<f32, 12> identity{1, 0, 0, 0, 1, 0, 0, 0, 1, at.x, at.y, at.z};
+            CHECK(FrameGap(model.bindPoses[i], identity) == 0);
+        }
+    };
+    expect(*written.value);
+    CHECK(written.value->bindPoses.size() == 3);
+
+    // And through the text form, which writes the chunk as `BindPose`.
+    mdx::Writer writer;
+    const std::vector<u8> text = writer.write(*written.value, mdx::MDLXFormat::MDL);
+    mdx::Parser parser;
+    const mdx::Model reread = parser.parse(std::span<const u8>(text), mdx::MDLXFormat::MDL);
+    expect(reread);
+    CHECK(reread.bindPoses.size() == 3);
 }

@@ -1,6 +1,9 @@
 #include "edit/node_edits.h"
 
+#include "edit/edit_scope.h"
+
 #include <whiteout/models/wem/nodes/remove.h>
+#include <whiteout/models/wem/optimize.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 
 #include <algorithm>
@@ -39,8 +42,65 @@ bool Differs(const Transform& a, const Transform& b) {
     return a.translation != b.translation || a.rotation != b.rotation || a.scale != b.scale;
 }
 
-/// §9.2's table, one schema row at a time.
-void RewritePoses(NodeTree& tree, const Moved& moved) {
+bool SameMatrix(const Matrix44f& a, const Matrix44f& b) {
+    return std::memcmp(&a, &b, sizeof(Matrix44f)) == 0;
+}
+
+/// Whether two rest states hold the same values, every field.
+bool SameRest(const NodeRestState& a, const NodeRestState& b) {
+    if (a.pivot != b.pivot || Differs(a.local, b.local) || a.sphereCentre != b.sphereCentre ||
+        a.cameraTarget != b.cameraTarget || a.poses.size() != b.poses.size() ||
+        a.poseMatrices.size() != b.poseMatrices.size())
+        return false;
+    for (usize i = 0; i < a.poses.size(); ++i)
+        if (Differs(a.poses[i], b.poses[i]))
+            return false;
+    for (usize i = 0; i < a.poseMatrices.size(); ++i)
+        if (!SameMatrix(a.poseMatrices[i], b.poseMatrices[i]))
+            return false;
+    return true;
+}
+
+/// Whether @p edit changed nothing but bones' and helpers' pose rows, which no
+/// renderer reads: their bind frames.
+bool RowsOnly(const NodeRestEdit& edit, const NodeTree& tree) {
+    for (usize i = 0; i < edit.before.size() && i < edit.after.size(); ++i) {
+        const NodeRestState& a = edit.before[i];
+        const NodeRestState& b = edit.after[i];
+        if (SameRest(a, b))
+            continue;
+        if (a.node >= tree.size() || (tree.nodes[a.node].kind != wem::NodeKind::Bone &&
+                                      tree.nodes[a.node].kind != wem::NodeKind::Helper))
+            return false;
+        if (a.pivot != b.pivot || Differs(a.local, b.local) || a.sphereCentre != b.sphereCentre ||
+            a.cameraTarget != b.cameraTarget || a.poseMatrices.size() != b.poseMatrices.size())
+            return false;
+        for (usize m = 0; m < a.poseMatrices.size(); ++m)
+            if (!SameMatrix(a.poseMatrices[m], b.poseMatrices[m]))
+                return false;
+    }
+    return true;
+}
+
+/// @p node's value in schema row @p entry, made where it has none: the value
+/// `poseOf` answered for it, so nothing that read it moves.
+Transform& RowValue(NodeTree& tree, u32 node, u32 entry) {
+    Node& target = tree.nodes[node];
+    if (target.poses.size() <= entry) {
+        std::vector<Transform> filled = target.poses;
+        for (u32 p = static_cast<u32>(filled.size()); p <= entry; ++p)
+            filled.push_back(tree.poseOf(node, p));
+        if (!target.poseMatrices.empty())
+            for (usize p = target.poseMatrices.size(); p < filled.size(); ++p)
+                target.poseMatrices.push_back(wem::ToMatrix(filled[p]));
+        target.poses = std::move(filled);
+    }
+    return target.poses[entry];
+}
+
+/// §9.2's table, one schema row at a time. The rows in @p keep are left alone:
+/// a turn writes the bind frame outright.
+void RewritePoses(NodeTree& tree, const Moved& moved, std::span<const u32> keep = {}) {
     Node& node = tree.nodes[moved.node];
     if (node.poses.empty() && node.poseMatrices.empty())
         return;
@@ -52,6 +112,8 @@ void RewritePoses(NodeTree& tree, const Moved& moved) {
     const usize rows = std::min<usize>(tree.poseSchema.size(),
                                        std::max(node.poses.size(), node.poseMatrices.size()));
     for (usize i = 0; i < rows; ++i) {
+        if (std::find(keep.begin(), keep.end(), static_cast<u32>(i)) != keep.end())
+            continue;
         const wem::PoseSchema& schema = tree.poseSchema[i];
         const bool matrix = schema.storage == PoseStorage::Matrix && i < node.poseMatrices.size();
         if (!matrix && i >= node.poses.size())
@@ -103,6 +165,14 @@ void CarrySphereCentre(NodeTree& tree, const Moved& moved) {
 /// @p edited names the nodes whose OWN `local` the mutation writes: a
 /// `ParentRelative` pose row follows only those, because a descendant's local is
 /// by definition untouched by an ancestor moving.
+/// The schema index of the row named @p name, or `kInvalidIndex`.
+u32 RowNamed(const NodeTree& tree, const char* name) {
+    for (u32 i = 0; i < tree.poseSchema.size(); ++i)
+        if (tree.poseSchema[i].name == name)
+            return i;
+    return wem::kInvalidIndex;
+}
+
 template <class Mutate>
 NodeRestEdit ApplyToSubtrees(NodeTree& tree, const std::vector<u32>& roots,
                              const std::vector<u32>& edited, Mutate&& mutate) {
@@ -129,8 +199,10 @@ NodeRestEdit ApplyToSubtrees(NodeTree& tree, const std::vector<u32>& roots,
         m.localNew = wem::ToMatrix(tree.nodes[m.node].local);
         m.edited = std::find(edited.begin(), edited.end(), m.node) != edited.end();
     }
+    // A re-bind: the frames the FaceFX actor was fitted at stay (P8).
+    const u32 keep[] = {RowNamed(tree, kFaceFxFitRow)};
     for (const Moved& m : moved) {
-        RewritePoses(tree, m);
+        RewritePoses(tree, m, keep);
         CarrySphereCentre(tree, m);
     }
 
@@ -363,6 +435,134 @@ NodeRestEdit ApplyRigMove(NodeTree& tree, const RigMove& move, const Matrix44f& 
     for (const Matrix44f& world : move.movedWorld)
         targets.push_back(world * delta);
     return ApplyRigMove(tree, move, targets);
+}
+
+// ---- Turns ------------------------------------------------------------------
+
+NodeRestEdit TurnRests(NodeTree& tree, const std::vector<u32>& roots, const Matrix44f& delta, TurnMode mode) {
+    NodeRestEdit edit;
+    const u32 entry = tree.bindFrameEntry();
+    if (tree.rig != wem::RigConvention::PivotRelative || entry == wem::kInvalidIndex)
+        return edit;
+    std::vector<u32> touched;
+    if (mode == TurnMode::Rotate) {
+        touched = NodesTouchedBy(tree, roots);
+    } else {
+        for (const u32 root : roots)
+            if (root < tree.size())
+                touched.push_back(root);
+        std::sort(touched.begin(), touched.end());
+        touched.erase(std::unique(touched.begin(), touched.end()), touched.end());
+    }
+    if (touched.empty())
+        return edit;
+
+    edit.before = CaptureNodeRests(tree, touched);
+    std::vector<Moved> moved;
+    moved.reserve(touched.size());
+    for (const u32 index : touched) {
+        Moved m;
+        m.node = index;
+        m.worldOld = wem::ToMatrix(tree.worldBind(index));
+        m.localOld = wem::ToMatrix(tree.nodes[index].local);
+        moved.push_back(m);
+    }
+
+    if (mode == TurnMode::Orient) {
+        // The axes turn in place: the frame's own position is kept.
+        Matrix44f turn = delta;
+        turn.data[3][0] = turn.data[3][1] = turn.data[3][2] = 0.0f;
+        for (const u32 index : touched) {
+            Transform& frame = RowValue(tree, index, entry);
+            const Vector3f at = frame.translation;
+            frame.translation = Vector3f{0, 0, 0};
+            frame = wem::FromMatrix(wem::ToMatrix(frame) * turn);
+            frame.translation = at;
+        }
+    } else {
+        for (const u32 index : touched) {
+            Transform& frame = RowValue(tree, index, entry);
+            frame = wem::FromMatrix(wem::ToMatrix(frame) * delta);
+            Node& node = tree.nodes[index];
+            node.pivot = whiteout::transform_point(node.pivot, delta);
+            if (auto* collision = std::get_if<wem::CollisionPayload>(&node.payload);
+                collision && collision->shape.kind == wem::CollisionShapeKind::Sphere)
+                collision->shape.sphere.center = whiteout::transform_point(collision->shape.sphere.center, delta);
+        }
+        // Parents first, so each local is solved under where its parent now
+        // stands; no rest turn is left in one.
+        for (const u32 index : touched) {
+            Node& node = tree.nodes[index];
+            node.local.rotation = Quaternion{0, 0, 0, 1};
+            node.local.translation = wem::TransformPoint(wem::Inverse(EffectiveParentBind(tree, index)), node.pivot);
+        }
+        // Every other row follows its node, as a move's does; the FaceFX fit
+        // stays, as at any re-bind.
+        const u32 keep[] = {entry, RowNamed(tree, kFaceFxFitRow)};
+        for (Moved& m : moved) {
+            m.worldNew = wem::ToMatrix(tree.worldBind(m.node));
+            m.localNew = wem::ToMatrix(tree.nodes[m.node].local);
+            m.edited = !SameMatrix(m.localOld, m.localNew);
+            RewritePoses(tree, m, keep);
+        }
+    }
+
+    edit.after = CaptureNodeRests(tree, touched);
+    bool changed = false;
+    for (usize i = 0; i < touched.size(); ++i)
+        changed = changed || !SameRest(edit.before[i], edit.after[i]);
+    if (!changed)
+        return {};
+    edit.drawsNothing = RowsOnly(edit, tree);
+    return edit;
+}
+
+Matrix44f NodeFrame(const NodeTree& tree, u32 node, const Matrix44f* posed) {
+    const Matrix44f base = posed ? *posed : wem::ToMatrix(tree.worldBind(node));
+    // A camera is drawn by where it looks, and an imported one's frame says
+    // nothing the file reads.
+    if (tree.rig != wem::RigConvention::PivotRelative || node >= tree.size() ||
+        tree.nodes[node].kind == wem::NodeKind::Camera)
+        return base;
+    Transform turn;
+    turn.rotation = wem::FromMatrix(tree.bindFrame(node)).rotation;
+    return wem::ToMatrix(turn) * base;
+}
+
+bool AimsAlongX(const Node& node) {
+    return (node.kind == wem::NodeKind::Bone || node.kind == wem::NodeKind::Helper) &&
+           wem::IsWarcraftLookAtBoneName(node.name);
+}
+
+bool TurnsOwnFrame(const NodeTree& tree, u32 node, TurnMode mode) {
+    return node < tree.size() && (mode == TurnMode::Orient || tree.children(node).empty());
+}
+
+OrientVerdict OrientRefusal(const wem::Document& document, wem::ProfileId profile, const NodeTree& tree, u32 node) {
+    OrientVerdict verdict;
+    if (node >= tree.size())
+        return verdict;
+    const Node& self = tree.nodes[node];
+    if (wem::hasFlag(self.flags, wem::NodeFlags::Billboarded) || wem::hasFlag(self.flags, wem::NodeFlags::BillboardLockX) ||
+        wem::hasFlag(self.flags, wem::NodeFlags::BillboardLockY) || wem::hasFlag(self.flags, wem::NodeFlags::BillboardLockZ)) {
+        verdict.refused = "edit.node.orient_billboarded";
+        return verdict;
+    }
+    if (self.kind == wem::NodeKind::Camera) {
+        verdict.refused = "edit.node.orient_camera";
+        return verdict;
+    }
+    // A carrier's turn is its keys' in every profile (P2).
+    if ((self.kind == wem::NodeKind::Bone || self.kind == wem::NodeKind::Helper) &&
+        profile == wem::ProfileId::Wc3Classic) {
+        if (CarriesWc3Hd(document))
+            verdict.note = "edit.node.orient_classic_note";
+        else
+            verdict.refused = "edit.node.orient_needs_hd";
+    }
+    if (!verdict.refused && AimsAlongX(self))
+        verdict.aim = "edit.node.lookat_note";
+    return verdict;
 }
 
 // ---- Properties -------------------------------------------------------------
@@ -1189,13 +1389,13 @@ NodeRestEdit MakeRestEdit(std::vector<NodeRestState> before, const NodeTree& tre
     bool changed = false;
     for (const NodeRestState& state : before) {
         after.push_back(CaptureNodeRest(tree, state.node));
-        changed |= after.back().pivot != state.pivot || Differs(after.back().local, state.local) ||
-                   after.back().cameraTarget != state.cameraTarget;
+        changed |= !SameRest(after.back(), state);
     }
     if (!changed)
         return edit;
     edit.before = std::move(before);
     edit.after = std::move(after);
+    edit.drawsNothing = RowsOnly(edit, tree);
     return edit;
 }
 
