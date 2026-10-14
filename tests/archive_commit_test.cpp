@@ -243,13 +243,13 @@ TEST_CASE("A model committed again goes back where the archive holds it", "[comm
 TEST_CASE("The import list reads back, and lists each file once", "[commit]") {
     ImportList list;
     list.entries.push_back({21, "war3mapImported\\a.mdx"});
-    list.entries.push_back({5, "b.blp"}); // inside war3mapImported\, by the old convention
+    list.entries.push_back({24, "b.blp"}); // no bit 0: inside war3mapImported\, by its leaf
     const std::vector<u8> bytes = WriteImportList(list);
     const std::optional<ImportList> read = ParseImportList(bytes);
     REQUIRE(read.has_value());
     REQUIRE(read->entries.size() == 2);
     CHECK(read->version == 1);
-    CHECK(read->entries[1].flag == 5);
+    CHECK(read->entries[1].flag == 24);
     CHECK(read->entries[1].path == "b.blp");
 
     ImportList grown = *read;
@@ -257,14 +257,22 @@ TEST_CASE("The import list reads back, and lists each file once", "[commit]") {
                                             "war3mapImported\\c.dds"};
     CHECK(AddImports(grown, paths, "war3mapImported\\", kImportFullPathClassic) == 1);
     REQUIRE(grown.entries.size() == 3);
-    // The flag the list's own full-path entries use, not the default.
-    CHECK(grown.entries[2].flag == 21);
+    // The flag asked for, not the 21 beside it: 16 of that is the editor's
+    // "imported this session".
+    CHECK(grown.entries[2].flag == kImportFullPathClassic);
     CHECK(grown.entries[2].path == "war3mapImported\\c.dds");
 
-    // A list of standard-path entries alone gives no full-path flag to copy.
-    ImportList standard = OneImport(8, "d.blp");
-    CHECK(AddImports(standard, paths, "war3mapImported\\", kImportFullPathClassic) == 3);
-    CHECK(standard.entries.back().flag == kImportFullPathClassic);
+    // The World Editor's rule is bit 0 (CImportData::GetImportedFilePath): 5
+    // and 13 are complete paths, 8 a leaf in the folder however it is spelled.
+    ImportList flags;
+    flags.entries.push_back({5, "war3mapImported\\b.blp"});
+    flags.entries.push_back({8, "Sounds\\c.dds"});
+    flags.entries.push_back({13, "Units\\d.mdx"});
+    const std::vector<std::string> named = {"war3mapImported\\b.blp", "war3mapImported\\c.dds", "Units\\d.mdx",
+                                            "war3mapImported\\d.mdx"};
+    CHECK(AddImports(flags, named, "war3mapImported\\", kImportFullPathReforged) == 1);
+    CHECK(flags.entries.back().flag == kImportFullPathReforged);
+    CHECK(flags.entries.back().path == "war3mapImported\\d.mdx");
 
     std::vector<u8> cut = bytes;
     cut.resize(cut.size() - 3);
@@ -318,7 +326,7 @@ TEST_CASE("A commit into a map replaces, adds and lists its files", "[commit]") 
     REQUIRE(list.has_value());
     REQUIRE(list->entries.size() == 3);
     CHECK(list->entries[1].path == "war3mapImported\\Footman.mdx");
-    CHECK(list->entries[1].flag == 21);
+    CHECK(list->entries[1].flag == kImportFullPathClassic);
     CHECK(list->entries[2].path == "war3mapImported\\Footman_fx\\dust.pkb");
 
     // Again: nothing new to list, the same files replaced in place.

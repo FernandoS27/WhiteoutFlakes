@@ -51,9 +51,11 @@ const char* ImportListName(ArchiveKind kind);
 const char* ImportFolder(ArchiveKind kind);
 
 /// An import list: a version, then a flag byte and a path per imported file.
-/// 5 and 8 name a file inside the standard import folder; 10 and 13 a full
-/// archive path, as the classic World Editor writes them; 21 a full path, as
-/// Reforged's writes every one.
+/// Bit 0 of the flag says the path is complete; without it the file is the
+/// path's leaf inside the standard import folder. The other bits are the World
+/// Editor's bookkeeping (8 written by this save, 16 imported this session), so
+/// Reforged's 21 and 13 are one kind of entry at two moments, and 13 is also
+/// the classic editor's custom path.
 struct ImportList {
     u32 version = 1;
     struct Entry {
@@ -71,10 +73,10 @@ std::optional<ImportList> ParseImportList(std::span<const u8> bytes);
 std::vector<u8> WriteImportList(const ImportList& list);
 
 /// Lists each of @p paths (full archive paths) that @p list does not already
-/// name, as a full path or inside @p folder. A new entry takes the flag the
-/// list's own full-path entries use, else @p defaultFlag. How many were added.
-usize AddImports(ImportList& list, std::span<const std::string> paths, std::string_view folder,
-                 u8 defaultFlag);
+/// name, as a full path or inside @p folder. A new entry takes @p flag, never
+/// one copied from the list: an entry's flag also holds what the editor was
+/// doing with it. How many were added.
+usize AddImports(ImportList& list, std::span<const std::string> paths, std::string_view folder, u8 flag);
 
 /// @p path as an archive names a file: backslashes, no leading one, no empty
 /// segment. Empty when it climbs out (`..`), names a drive or is blank.
@@ -117,7 +119,7 @@ struct CommitRequest {
     std::filesystem::path archive;
     ArchiveKind kind = ArchiveKind::Mpq;
     std::vector<StagedFile> files;
-    /// The flag a new import list entry takes when the list has none to copy.
+    /// The flag a new import list entry takes.
     u8 importFlag = kImportFullPathReforged;
 };
 

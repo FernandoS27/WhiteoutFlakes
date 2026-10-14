@@ -174,4 +174,14 @@ EncodedTexture EncodeTextureAs(const tx::Texture& source, std::string_view exten
     return {{}, "no writer for '" + std::string(extension) + "'"};
 }
 
+EncodedTexture EncodeWarcraftTextureAs(const tx::Texture& source, std::string_view extension) {
+    if (extension == ".blp") {
+        return EncodeClassicBlp(source);
+    }
+    if (extension == ".dds") {
+        return EncodeGameDds(source);
+    }
+    return EncodeTextureAs(source, extension);
+}
+
 } // namespace whiteout::flakes

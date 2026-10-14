@@ -730,13 +730,14 @@ ExportOutcome ModelExportService::CommitMdx(const std::filesystem::path& archive
         if (!files)
             return written;
         // Save As writes the textures beside the model; a PopcornFX effect the
-        // model names is a file of its own the archive has to hold as well.
+        // model names is a file of its own the archive has to hold as well,
+        // unless it is the game's: that one stays in the game, as a texture does.
         io::IContentProvider* provider = service_.Scene().ActiveContentProvider();
         int copied = 0;
         int missing = 0;
         for (const whiteout::mdx::CornEmitter& emitter : parsed.cornEmitters) {
             const std::string inArchive = ArchivePath(emitter.path);
-            if (inArchive.empty())
+            if (inArchive.empty() || (provider && provider->IsGameFile(ProductId::Wc3, emitter.path)))
                 continue;
             std::string relative = inArchive;
             std::replace(relative.begin(), relative.end(), '\\', '/');

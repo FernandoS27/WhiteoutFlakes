@@ -33,10 +33,15 @@ std::string PathKey(std::string_view path) {
     return out;
 }
 
-/// Whether an import list entry with @p flag names its file inside the
-/// standard import folder rather than by its full path.
-bool InImportFolder(u8 flag) {
-    return flag == 5 || flag == 8;
+/// The archive path @p entry names, as the World Editor reads one
+/// (`CImportData::GetImportedFilePath`): bit 0 of the flag says the path is
+/// complete, and without it the file is the path's leaf inside @p folder. 10
+/// is the classic editor's custom path, complete as well.
+std::string ImportedPath(const ImportList::Entry& entry, std::string_view folder) {
+    if ((entry.flag & 1) != 0 || entry.flag == 10)
+        return entry.path;
+    const usize slash = entry.path.find_last_of("\\/");
+    return std::string(folder) + (slash == std::string::npos ? entry.path : entry.path.substr(slash + 1));
 }
 
 std::optional<std::vector<u8>> ReadFileBytes(const fs::path& path) {
@@ -127,18 +132,10 @@ std::vector<u8> WriteImportList(const ImportList& list) {
     return out;
 }
 
-usize AddImports(ImportList& list, std::span<const std::string> paths, std::string_view folder, u8 defaultFlag) {
+usize AddImports(ImportList& list, std::span<const std::string> paths, std::string_view folder, u8 flag) {
     std::vector<std::string> listed;
-    u8 flag = defaultFlag;
-    bool flagFound = false;
-    for (const ImportList::Entry& entry : list.entries) {
-        const bool inFolder = InImportFolder(entry.flag);
-        listed.push_back(PathKey(inFolder ? std::string(folder) + entry.path : entry.path));
-        if (!inFolder && !flagFound) {
-            flag = entry.flag;
-            flagFound = true;
-        }
-    }
+    for (const ImportList::Entry& entry : list.entries)
+        listed.push_back(PathKey(ImportedPath(entry, folder)));
     usize added = 0;
     for (const std::string& path : paths) {
         std::string key = PathKey(path);

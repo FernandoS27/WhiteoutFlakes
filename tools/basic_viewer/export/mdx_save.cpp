@@ -107,7 +107,7 @@ TextureExportCounters ExportModelTextures(renderer::RenderService& service, whit
             outBytes = std::move(*bytes);
         } else {
             const TextureDecode decoded = DecodeTexture(*bytes, actualExt);
-            EncodedTexture encoded = decoded.texture ? EncodeTextureAs(*decoded.texture, targetExt)
+            EncodedTexture encoded = decoded.texture ? EncodeWarcraftTextureAs(*decoded.texture, targetExt)
                                                      : EncodedTexture{{}, decoded.problem};
             if (!encoded) {
                 std::fprintf(stderr, "[viewer] Export: convert failed %s -> %s\n", origName.c_str(),

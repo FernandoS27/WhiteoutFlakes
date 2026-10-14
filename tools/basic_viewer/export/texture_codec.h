@@ -58,8 +58,14 @@ EncodedTexture EncodeClassicBlp(const BakedTexture& baked);
 EncodedTexture EncodeBaked(const BakedTexture& baked);
 
 /// @p source re-encoded as @p extension (".png", ".blp", ...), through RGBA8,
-/// which every writer accepts.
+/// which every writer accepts. Each writer's own default: a `.blp` is BLP2.
 EncodedTexture EncodeTextureAs(const ::whiteout::textures::Texture& source,
                                std::string_view extension);
+
+/// `EncodeTextureAs` for a file Warcraft III will read: a `.blp` is its BLP1
+/// and a `.dds` is block-compressed with a chain. The game takes a BLP2's
+/// header for a BLP1's and reads past the file.
+EncodedTexture EncodeWarcraftTextureAs(const ::whiteout::textures::Texture& source,
+                                       std::string_view extension);
 
 } // namespace whiteout::flakes

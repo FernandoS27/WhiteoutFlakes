@@ -258,6 +258,25 @@ TEST_CASE("a classic BLP keeps the colour a map stores", "[convert]") {
         CHECK(std::abs(static_cast<int>(out[c]) - 128) <= 1);
 }
 
+TEST_CASE("a texture re-encoded for Warcraft III is one it reads", "[convert]") {
+    // Save As wrote a `.blp` through the any-format writer, whose default is
+    // World of Warcraft's BLP2: the World Editor takes that header for a
+    // BLP1's and reads past the file (CBLPFile::DecompPal).
+    const tx::Texture source = KeyedChecker(8);
+    const auto magic = [](const EncodedTexture& encoded) {
+        REQUIRE(static_cast<bool>(encoded));
+        REQUIRE(encoded.bytes.size() > 88);
+        return std::string(encoded.bytes.begin(), encoded.bytes.begin() + 4);
+    };
+    CHECK(magic(EncodeWarcraftTextureAs(source, ".blp")) == "BLP1");
+    CHECK(magic(EncodeTextureAs(source, ".blp")) == "BLP2");
+    // Block-compressed under the legacy FourCC, the only `.dds` it has a name for.
+    const EncodedTexture dds = EncodeWarcraftTextureAs(source, ".dds");
+    CHECK(magic(dds) == "DDS ");
+    CHECK(std::string(dds.bytes.begin() + 84, dds.bytes.begin() + 88) == "DXT5");
+    CHECK(EncodeWarcraftTextureAs(source, ".png").bytes == EncodeTextureAs(source, ".png").bytes);
+}
+
 TEST_CASE("a bake that declares no kind is named", "[convert][mips]") {
     const EncodedTexture encoded = EncodeBaked(BakedTexture::Declared(
         tx::Texture::create2D(tx::PixelFormat::RGBA8, 8, 8, 1), tx::PixelFormat::BC3));
