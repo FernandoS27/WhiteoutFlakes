@@ -1,8 +1,10 @@
 #include "ui/node_create_tool.h"
 #include "ui/hotkeys.h"
 
+#include "edit/create_commit.h"
 #include "edit/edit_session.h"
 #include "edit/node_edits.h"
+#include "localization.h"
 #include "edit/transform_options.h"
 #include "ui/ui_metrics.h"
 
@@ -81,7 +83,7 @@ void NodeCreateTool::SyncForm(const wem::NodeTree& tree, const edit::EditSession
     if (parent_ >= tree.size())
         parent_ = kNoNode; // an undo took it away
     if (name_.empty()) {
-        autoName_ = edit::DefaultNodeName(tool_, tree);
+        autoName_ = edit::DefaultNodeName(tool_, tree, session.DrawnProfile());
         name_ = autoName_;
     }
 }
@@ -179,12 +181,10 @@ void NodeCreateTool::Frame(wem::NodeTree& tree, edit::EditSession& session,
 }
 
 void NodeCreateTool::Finish(wem::NodeTree& tree, edit::EditSession& session) {
-    wem::Node node = draft_.node;
-    node.name = name_.empty() ? edit::DefaultNodeName(tool_, tree) : name_;
-    edit::NodeAddEdit add = edit::AddNode(tree, std::move(node));
-    if (!add.empty()) {
-        const u32 made = add.node;
-        session.Commit(std::move(add));
+    edit::NodeDraft draft = draft_;
+    draft.node.name = name_.empty() ? edit::DefaultNodeName(tool_, tree, session.DrawnProfile()) : name_;
+    const u32 made = edit::CommitCreated(session, std::move(draft), i18n::tr(edit::CreateToolNameKey(tool_)));
+    if (made != kNoNode) {
         session.Selection().Set(made);
         seenPrimary_ = made; // the form's parent stays where it was
         name_.clear();       // and its name box takes the next default
@@ -214,6 +214,8 @@ const char* NodeCreateTool::StepKey() const {
         return "edit.create.step.height";
     case edit::CreateStep::Span:
         return "edit.create.step.span";
+    case edit::CreateStep::End:
+        return "edit.create.step.end";
     }
     return "edit.create.step.place";
 }

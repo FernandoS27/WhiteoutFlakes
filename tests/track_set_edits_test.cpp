@@ -153,6 +153,23 @@ TEST_CASE("an animation's SC2 priority follows the Art Tools' name table", "[wor
     CHECK(edit::ApplySc2NamePriorities(document, 0) == 0u);
 }
 
+TEST_CASE("the game's animpriorities.txt rules replace the built-in table", "[workshop][trackset]") {
+    // EDIT_MODE_SC2_PROFILE_PLAN.md S6.2: lines `"<regex>" <n>`, first match
+    // wins, case-insensitive; a line that is not one is skipped.
+    const std::vector<edit::NamePriorityRule> rules =
+        edit::ParseAnimPriorities("// the game's own\n\"^Stand Work.*\" 2\r\n\"^Walk$\" 4\nnot a rule\n\"Spell\" 10\n");
+    REQUIRE(rules.size() == 3u);
+    CHECK(rules[0].pattern == "^Stand Work.*");
+    CHECK(rules[0].priority == 2);
+    CHECK(edit::Sc2NamePriority("Stand Work", rules) == 2);
+    CHECK(edit::Sc2NamePriority("walk", rules) == 4);
+    CHECK(edit::Sc2NamePriority("Walk Fast", rules) == 5);
+    CHECK(edit::Sc2NamePriority("Attack Spell", rules) == 10);
+    // The built-in table's two rows the game's file has and it lacked.
+    CHECK(edit::Sc2NamePriority("Flail Bounce") == 9);
+    CHECK(edit::Sc2NamePriority("Stand Cover") == 4);
+}
+
 TEST_CASE("a set counts the clips that play it", "[workshop][trackset]") {
     wem::Document document = TwoBones();
     const u32 set = edit::AddTrackSet(document, 0, "Legs");

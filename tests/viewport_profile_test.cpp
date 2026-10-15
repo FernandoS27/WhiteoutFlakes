@@ -121,10 +121,11 @@ TEST_CASE("the rows a user can reach are the design's count, per workspace", "[v
     // since its first follow-up Geosets wherever a model is drawn and the
     // level in Mesh; since its second Vertices beside Edges, and the four
     // surfaces wherever a model is drawn; since its third Orthographic
-    // beside Perspective, wherever the view is the model's.
+    // beside Perspective, wherever the view is the model's; since the
+    // StarCraft II profile the bind pose in Nodes.
     const auto rows = [](Workspace workspace) { return edit::RowCount(workspace, DebugViewFamily::Pbr); };
     CHECK(rows(Workspace::Preview) == 37);
-    CHECK(rows(Workspace::Nodes) == 24);
+    CHECK(rows(Workspace::Nodes) == 25);
     CHECK(rows(Workspace::Mesh) == 18);
     CHECK(rows(Workspace::Uv) == 12);
     CHECK(rows(Workspace::Normals) == 17);

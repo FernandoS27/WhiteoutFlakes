@@ -24,37 +24,54 @@ forbid tools/basic_viewer/edit/edit_document.h  externals/WhiteoutLib/include/wh
 # 158: edit/viewport_profile.cpp resolves a workspace's view from its session.
 # 162: the Soft Body's commands, panel, view and strip.
 # 164: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), and one source already past the line before it.
-reach tools/basic_viewer/edit/edit_session.h    164
+# 165: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
+# 166: Create's StarCraft emitters, committed with their material and end point by create_commit.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S5).
+# 167: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
+reach tools/basic_viewer/edit/edit_session.h    167
 reach tools/basic_viewer/edit/edit_step.h        26
 # 113: the Soft Body's panel, view and strip (ui/soft_*.cpp).
-reach tools/basic_viewer/documents/document.h   113
+# 114: the game's name pickers read the tab's storage (ui/game_names_ui.cpp, EDIT_MODE_SC2_PROFILE_PLAN.md S6.0).
+# 115: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
+reach tools/basic_viewer/documents/document.h   115
 # 89: the Soft Body's panel, view and strip (ui/soft_*.cpp).
-reach tools/basic_viewer/edit/edit_document.h     89
+# 90: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
+reach tools/basic_viewer/edit/edit_document.h     90
 # 104: the Soft Body's panel, view and strip (ui/soft_*.cpp).
-reach tools/basic_viewer/app/viewer_app.h        104
+# 105: the game's name pickers read the tab's storage (ui/game_names_ui.cpp, EDIT_MODE_SC2_PROFILE_PLAN.md S6.0).
+# 106: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
+reach tools/basic_viewer/app/viewer_app.h        106
 
 # ---- One edit kind each -------------------------------------------------------
 # 126: the Soft Body's sources: a span and a kick's marks are an AnimEdit.
-reach tools/basic_viewer/edit/anim_edits.h         126
-reach tools/basic_viewer/edit/anim_transfer.h       52
+# 127: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
+# 128: the TVAnim tool's StarCraft arm, tvanim_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4.11).
+reach tools/basic_viewer/edit/anim_edits.h         128
+# 53: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
+reach tools/basic_viewer/edit/anim_transfer.h       53
 reach tools/basic_viewer/edit/effect_value_edit.h   37
 reach tools/basic_viewer/edit/extent_edits.h        37
 # 104: the Soft Body's sources, by scene_edits.h.
-reach tools/basic_viewer/edit/geometry_edits.h     104
-reach tools/basic_viewer/edit/material_edits.h      34
+# 105: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
+reach tools/basic_viewer/edit/geometry_edits.h     105
+# 35: Create's StarCraft emitters, committed with their material and end point by create_commit.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S5).
+# 36: the TVAnim tool's StarCraft arm, tvanim_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4.11).
+reach tools/basic_viewer/edit/material_edits.h      36
 reach tools/basic_viewer/edit/mesh_edits.h          35
 reach tools/basic_viewer/edit/node_edits.h          83
 # 63: the Soft Body's sources: its edits are PhysicsEdits (edit/soft_edits.h).
-reach tools/basic_viewer/edit/physics_edits.h       63
+# 64: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
+reach tools/basic_viewer/edit/physics_edits.h       64
 reach tools/basic_viewer/edit/portrait.h            30
-reach tools/basic_viewer/edit/pose_stage_edits.h    32
+# 33: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
+reach tools/basic_viewer/edit/pose_stage_edits.h    33
 reach tools/basic_viewer/edit/profile_edits.h       37
 reach tools/basic_viewer/edit/profile_mask.h        32
 reach tools/basic_viewer/edit/repose_edits.h        34
 reach tools/basic_viewer/edit/rig_edits.h           31
 # 64: the Soft Body's sources: a Drip's strands are a scene edit, and its three
 # views read the Workshop's state, which holds the merge plan.
-reach tools/basic_viewer/edit/scene_edits.h         64
+# 65: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
+reach tools/basic_viewer/edit/scene_edits.h         65
 reach tools/basic_viewer/edit/skin_edits.h          45
 reach tools/basic_viewer/edit/track_set_edits.h     28
 reach tools/basic_viewer/edit/uv_edit.h             40
@@ -74,29 +91,41 @@ reach tools/basic_viewer/documents/workshop_state.h  33
 
 # ---- Library operations, which only their callers should see ------------------
 # 101: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), and one source already past the line before it.
-reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           101
+# 103: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
+reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           103
 # 109: the Soft Body's sources, by scene_edits.h.
-reach externals/WhiteoutLib/include/whiteout/models/wem/geometry/modelling.h  109
+# 110: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
+reach externals/WhiteoutLib/include/whiteout/models/wem/geometry/modelling.h  110
 reach externals/WhiteoutLib/include/whiteout/models/wem/skinning/ops.h         45
 # 64: the Soft Body's sources, by scene_edits.h.
-reach externals/WhiteoutLib/include/whiteout/models/wem/scene_ops.h            64
+# 65: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
+reach externals/WhiteoutLib/include/whiteout/models/wem/scene_ops.h            65
 reach externals/WhiteoutLib/include/whiteout/models/wem/rigging/tpose.h        36
 # 86: the Soft Body's seven sources: each steps or bakes a clip.
-reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         86
+# 87: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
+reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         87
 # 147: the Soft Body's seven sources, by physics/bake.h.
 # 148: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
-reach externals/WhiteoutLib/include/whiteout/models/wem/anim/animator.h       148
+# 149: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
+# 150: the TVAnim tool's StarCraft arm, tvanim_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4.11).
+reach externals/WhiteoutLib/include/whiteout/models/wem/anim/animator.h       150
 reach externals/WhiteoutLib/include/whiteout/models/wem/anim/stages.h          45
 reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             20
 # 189: the Soft Body's seven sources, by physics/bake.h.
 # 191: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), and one source already past the line before it.
-reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         191
-reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           118
+# 193: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
+reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         193
+# 120: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
+reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           120
 # 109: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
-reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           109
-reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          103
+# 111: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
+# 112: effect_stage_check's StarCraft cases, which export a created emitter and read it back (EDIT_MODE_SC2_PROFILE_PLAN.md S5).
+reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           112
+# 105: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
+reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          105
 # 102: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
-reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               102
+# 104: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
+reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               104
 
 # ---- The whole picture --------------------------------------------------------
 # Headers under tools/ that reach 100 viewer sources or more.

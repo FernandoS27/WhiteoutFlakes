@@ -11,7 +11,9 @@
 // materials as well as HD ones and a classic model SD alone, so the Reforged set
 // binds every slot and the classic set only the SD ones.
 
+#include "edit/create_commit.h"
 #include "edit/edit_session.h"
+#include "edit/effect_edits.h"
 #include "edit/material_edits.h"
 #include "edit/material_preview.h"
 
@@ -25,6 +27,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
+#include <utility>
+#include <variant>
 #include <vector>
 
 using namespace whiteout;
@@ -1081,4 +1085,144 @@ TEST_CASE("A material in one profile, over meshes that wear different ones", "[m
     CHECK(ErrorsOf(f.Doc()) == 0u);
     REQUIRE(f.session.Undo());
     CHECK(wem::SameReflected(f.Doc(), original));
+}
+
+// ---- StarCraft II (EDIT_MODE_SC2_PROFILE_PLAN.md S4) --------------------------------
+
+namespace {
+
+/// A shipped-shape `.m3` document: one Standard material, a diffuse and a
+/// specular over two textures.
+wem::Document ConvertM3() {
+    ::whiteout::m3::Model model;
+    model.name = "sc2";
+    ::whiteout::m3::StandardMaterial standard;
+    standard.name = "painted";
+    standard.flags = ::whiteout::m3::MaterialFlag::GeometryVisible;
+    for (auto [layer, path] : {std::pair{&::whiteout::m3::StandardMaterial::diffuseLayer, "diffuse.dds"},
+                               std::pair{&::whiteout::m3::StandardMaterial::specularLayer, "spec.dds"}}) {
+        ::whiteout::m3::TextureLayer made;
+        made.texturePath = path;
+        made.mapAlpha.initValue = 1.0f;
+        made.rgbMultiply.initValue = 1.0f;
+        standard.*layer = made;
+    }
+    model.standardMaterials.push_back(standard);
+    ::whiteout::m3::MaterialMap entry;
+    entry.materialType = ::whiteout::m3::MaterialType::Standard;
+    entry.materialIndex = 0;
+    model.materialMaps.push_back(entry);
+    wem::Result<wem::Document> result = wem::M3Converter{}.fromM3(model, wem::ProfileId::Sc2);
+    REQUIRE(result.ok());
+    return std::move(*result.value);
+}
+
+const wem::native::M3Standard& StandardOf(const wem::Document& document, u32 material) {
+    const auto& block =
+        std::get<wem::native::M3Material>(document.models[0].setFor(wem::ProfileId::Sc2)->materials[material].Native());
+    return std::get<wem::native::M3Standard>(block.body);
+}
+
+} // namespace
+
+TEST_CASE("an SC2 block edit is one entry, its new path with it", "[material_edits][sc2]") {
+    wem::Document document = ConvertM3();
+    CHECK(edit::IsMaterialProfile(wem::ProfileId::Sc2));
+    CHECK(edit::IsMaterialProfile(wem::ProfileId::Heroes));
+    const wem::Document was = document;
+    wem::native::M3Material block =
+        std::get<wem::native::M3Material>(document.models[0].setFor(wem::ProfileId::Sc2)->materials[0].Native());
+    auto& standard = std::get<wem::native::M3Standard>(block.body);
+    standard.priority = 4;
+    standard.decalLayer = standard.diffuseLayer;
+    standard.decalLayer->texturePath = "decal.dds";
+
+    const edit::MaterialValueEdit made = edit::SetM3MaterialBlock(document, 0, wem::ProfileId::Sc2, 0, block);
+    REQUIRE_FALSE(made.empty());
+    CHECK(StandardOf(document, 0).priority == 4);
+    REQUIRE(made.textures.size() == 1u);
+    CHECK(document.textures.back().path == "decal.dds");
+    edit::Undo(document, made, 0);
+    CHECK(wem::ReflectBytes(document) == wem::ReflectBytes(was));
+    edit::Redo(document, made, 0);
+    CHECK(StandardOf(document, 0).decalLayer.has_value());
+    // The same block again changes nothing.
+    CHECK(edit::SetM3MaterialBlock(document, 0, wem::ProfileId::Sc2, 0, block).empty());
+}
+
+TEST_CASE("New on an SC2 model wears the model's style over its colour map", "[material_edits][sc2]") {
+    wem::Document document = ConvertM3();
+    const wem::Document was = document;
+    const edit::MaterialAddEdit made = edit::AddMaterial(document, 0, 1);
+    REQUIRE_FALSE(made.empty());
+    const wem::ProfileMaterialSet& set = *document.models[0].setFor(wem::ProfileId::Sc2);
+    REQUIRE(set.materials.size() == 2u);
+    const wem::native::M3Standard& fresh = StandardOf(document, 1);
+    REQUIRE(fresh.diffuseLayer.has_value());
+    CHECK(fresh.diffuseLayer->texturePath == document.textures[1].path);
+    CHECK(fresh.flags == StandardOf(document, 0).flags);
+    CHECK_FALSE(fresh.specularLayer.has_value());
+    edit::Undo(document, made, 0);
+    CHECK(wem::ReflectBytes(document) == wem::ReflectBytes(was));
+}
+
+TEST_CASE("Create on an SC2 model: a system with a material of its own, a spline ribbon with its end, one entry each",
+          "[material_edits][sc2]") {
+    edit::EditSession session{ConvertM3(), wem::ProfileId::Sc2};
+    const usize slots = session.Document().models[0].materialSlots.size();
+    const usize nodes = session.Nodes()->size();
+
+    // A particle system as the Art Tools start one, drawing with a new
+    // additive, unlit material that is a colour layer until it has a texture.
+    const u32 system = edit::CommitCreated(
+        session, edit::EffectDraft(*session.Nodes(), edit::CreateTool::Sc2Particle, wem::kInvalidNode), "system");
+    REQUIRE(system != wem::kInvalidNode);
+    {
+        const auto& made = std::get<wem::Sc2ParticleEmitterPayload>(session.Nodes()->nodes[system].payload);
+        CHECK(made.materialSlot == slots);
+        CHECK(made.emissionRate.initValue == 25.0f);
+        CHECK(made.lifetime.initValue == 5.0f);
+        CHECK(made.maxParticles == 125u);
+        CHECK(made.additionalFlags == 0x8u);
+        const wem::native::M3Standard& material = StandardOf(session.Document(), 1);
+        CHECK(material.blendMode == wem::native::M3BlendMode::Add);
+        CHECK((static_cast<u32>(material.flags) & static_cast<u32>(::whiteout::m3::MaterialFlag::Unshaded)) != 0);
+        REQUIRE(material.diffuseLayer.has_value());
+        CHECK((static_cast<u32>(material.diffuseLayer->flags) &
+               static_cast<u32>(::whiteout::m3::TextureLayerFlag::Color)) != 0);
+    }
+    REQUIRE(session.Undo());
+    CHECK(session.Nodes()->size() == nodes);
+    CHECK(session.Document().models[0].materialSlots.size() == slots);
+
+    // A spline ribbon rides a helper made where its end was put.
+    const u32 ribbon = edit::CommitCreated(
+        session, edit::EffectDraft(*session.Nodes(), edit::CreateTool::Sc2SplineRibbon, wem::kInvalidNode), "spline");
+    REQUIRE(ribbon != wem::kInvalidNode);
+    const auto& made = std::get<wem::Sc2RibbonEmitterPayload>(session.Nodes()->nodes[ribbon].payload);
+    REQUIRE(made.splinePoints.size() == 1u);
+    const u32 end = made.splinePoints.front().node;
+    REQUIRE(end < session.Nodes()->size());
+    CHECK(session.Nodes()->nodes[end].kind == wem::NodeKind::Helper);
+    CHECK(session.Nodes()->worldBind(end).translation.x == 1.0f);
+    CHECK(made.splinePoints.front().velocityEndFactor.initValue == 100.0f * 0.01f);
+    CHECK(made.materialSlot == slots);
+    REQUIRE(session.Undo());
+    CHECK(session.Nodes()->size() == nodes);
+    CHECK(session.Document().models[0].materialSlots.size() == slots);
+}
+
+TEST_CASE("a texture's new path is followed by every SC2 layer that named it", "[material_edits][sc2]") {
+    wem::Document document = ConvertM3();
+    REQUIRE(document.textures[0].path == "diffuse.dds");
+    wem::TextureRef renamed = document.textures[0];
+    renamed.path = "diffuse_2.dds";
+    const edit::TextureValueEdit made = edit::SetTexture(document, 0, renamed);
+    REQUIRE_FALSE(made.empty());
+    CHECK(StandardOf(document, 0).diffuseLayer->texturePath == "diffuse_2.dds");
+    CHECK(StandardOf(document, 0).specularLayer->texturePath == "spec.dds");
+    // Still one texture each: the path moved, nothing was interned.
+    CHECK(document.textures.size() == 2u);
+    edit::Undo(document, made, 0);
+    CHECK(StandardOf(document, 0).diffuseLayer->texturePath == "diffuse.dds");
 }

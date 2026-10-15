@@ -8,11 +8,14 @@
 #include "edit/drawn_file.h"
 #include "edit/edit_defaults.h"
 #include "edit/edit_document_impl.h"
+#include "edit/edit_units.h"
+#include "edit/rig_repose.h"
 #include "edit/effect_clock.h"
 #include "edit/effect_edits.h"
 #include "edit/effect_stage_doc.h"
 #include "edit/extent_edits.h"
 #include "edit/extents_tool.h"
+#include "edit/element_selection.h"
 #include "edit/facefx_edit.h"
 #include "edit/anim_layers.h"
 #include "edit/anim_layers_cache.h"
@@ -24,6 +27,7 @@
 #include "edit/skin_edits.h"
 #include "edit/skin_pose.h"
 #include "edit/soft_state.h"
+#include "edit/game_stage_preview.h"
 #include "edit/tpose_edits.h"
 #include "edit/wheel_commands.h"
 #include "edit/physics_tune.h"
@@ -107,10 +111,12 @@ wem::ProfileId PickProfile(const wem::Document& document, bool hd) {
 /// "Editing as …" — and for `Generic`, what it is drawn as too, since that set
 /// names no game and the view is its Reforged derive.
 std::string EnteredLine(wem::ProfileId profile) {
-    if (profile == wem::ProfileId::Generic)
-        return i18n::tr("edit.entered_generic");
     char line[256];
-    std::snprintf(line, sizeof(line), i18n::tr("edit.entered"), i18n::tr(edit::ProfileNameKey(profile)));
+    if (profile == wem::ProfileId::Generic)
+        std::snprintf(line, sizeof(line), i18n::tr("edit.entered_generic"),
+                      i18n::tr(edit::ProfileNameKey(edit::DrawnProfile(profile))));
+    else
+        std::snprintf(line, sizeof(line), i18n::tr("edit.entered"), i18n::tr(edit::ProfileNameKey(profile)));
     return line;
 }
 
@@ -356,7 +362,13 @@ std::optional<wem::OptimizeOptions> EditService::ConversionOptions() const {
 
 bool EditService::EnterConverts() const {
     const Document* doc = documents_.Active();
-    return doc && !doc->state.edit && !doc->state.interchangeDocument;
+    if (!doc || doc->state.edit || doc->state.interchangeDocument)
+        return false;
+    // A shipped `.m3` enters as it was written: nothing to optimize, and so
+    // nothing to ask (EDIT_MODE_SC2_PROFILE_PLAN.md S3.1).
+    wem::ProfileId profile = wem::ProfileId::Count;
+    Refusal(&profile);
+    return !wem::IsStarCraft(profile);
 }
 
 void EditService::KeepDefaults(bool settled) {
@@ -476,10 +488,17 @@ bool EditService::Enter() {
         // reading the very adapter the render thread is drawing.
         io::WemExportOptions options;
         options.documentName = io::PathToUtf8(state.modelPath.stem());
-        options.optimize = edit::OptimizeOptionsOf(impl_->optimize, true);
+        // A shipped `.m3` keeps its rig and its regions: they are what the game
+        // reads back, and what an export must write as they were (S3.1).
+        if (!wem::IsStarCraft(profile))
+            options.optimize = edit::OptimizeOptionsOf(impl_->optimize, true);
         // The tier the model is being read from: a Definitive model enters as
         // the Definitive profile, and keeps its art when it is saved.
         options.artTier = service_.EffectiveArtTier();
+        // A `.m3` enters as the game of the install it came out of; a loose
+        // one goes by its version (EDIT_MODE_SC2_PROFILE_PLAN.md P8).
+        if (state.sourceGame != wem::ProfileId::Count)
+            options.m3Profile = state.sourceGame;
         io::WemExportResult exported =
             io::ExportModelToWem(*source, service_.Scene().ActiveContentProvider(), options);
         if (!exported.ok()) {
@@ -546,6 +565,10 @@ bool EditService::Enter() {
     }
     state.edit = std::make_unique<edit::EditSession>(std::move(*buffer), profile);
     edit::SeedSession(*state.edit, *defaults_);
+    // A shape the Mesh tools make starts at its size in the document's units
+    // (EDIT_MODE_SC2_PROFILE_PLAN.md S3.7).
+    edit::ElementTools& tools = state.edit->ElementToolState();
+    tools.primitiveSize = tools.primitiveSize * edit::EditSize(state.edit->Document(), 1.0f);
     state.edit->SetPhysicsCommit(&edit::SymmetricCommit);
     // The rig the model's actor fits, before any edit moves a bone under it.
     edit::NoteFaceFxRig(*state.edit);
@@ -651,6 +674,10 @@ void EditService::SetWorkspace(Workspace workspace) {
     DocumentState& state = doc->state;
     const Workspace previous = state.workspace;
     if (previous == workspace)
+        return;
+    // Every way in -- a tab, a key, a shot -- asks the one predicate the rail
+    // draws its tabs by.
+    if (state.edit && !WorkspaceOffered(state.edit->Profile(), workspace))
         return;
     // A workspace switch applies an open gesture (§5.4); so does CloseEditor,
     // which switches to Preview first.
@@ -978,8 +1005,10 @@ void EditService::SetTimelineClip(u32 clip) {
     if (TimelinePlaying())
         StopTimeline();
     edit::TimelineState& timeline = session->Timeline();
-    if (timeline.clip != clip)
+    if (timeline.clip != clip) {
         timeline.keys.clear();
+        timeline.container = 0;
+    }
     timeline.clip = clip;
     timeline.ms = 0;
     doc->state.timelinePose = {};
@@ -1342,6 +1371,30 @@ void EditService::TickMeshPose(DocumentState& state, model::Actor& actor) {
     request.clock = edit::PoseRequest::Clock::Pin;
     edit::PoseActorAt(actor, request);
     pose.pinned = true;
+}
+
+void EditService::ApplyStagePreview(DocumentState& state, model::Actor& actor) {
+    edit::EditSession* session = state.mode == ViewerMode::Edit ? state.edit.get() : nullptr;
+    const edit::StagePreview* preview = session && wem::IsStarCraft(session->DrawnProfile())
+                                            ? &session->State<edit::StagePreview>()
+                                            : nullptr;
+    const bool ground = preview && preview->ground;
+    renderer::RenderSettings& settings = service_.Settings();
+    if (ground && (!impl_->groundInstalled || impl_->groundHeight != preview->groundHeight ||
+                   impl_->groundTilt != preview->groundTilt)) {
+        const edit::StagePreview held = *preview;
+        settings.SetGroundQuery([held](const Vector3f& pos, f32 up, f32 down, f32& outZ) {
+            return edit::QueryPreviewGround(held, pos, up, down, outZ);
+        });
+        impl_->groundInstalled = true;
+        impl_->groundHeight = held.groundHeight;
+        impl_->groundTilt = held.groundTilt;
+    } else if (!ground && impl_->groundInstalled) {
+        settings.SetGroundQuery({});
+        impl_->groundInstalled = false;
+    }
+    actor.aimTarget = preview && preview->aim && preview->aimPlaced ? std::optional<Vector3f>(preview->aimPoint)
+                                                                    : std::nullopt;
 }
 
 void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
@@ -2054,6 +2107,12 @@ void EditService::SetReposeOpen(bool open) {
     ReposeState& repose = doc ? *doc->state.repose : *noDocument_;
     if (repose.open == open)
         return;
+    if (open && doc && doc->state.edit && doc->state.edit->ModelIndex() < doc->state.edit->Document().models.size())
+        if (const char* refused =
+                edit::PivotRigRefusal(doc->state.edit->Document().models[doc->state.edit->ModelIndex()])) {
+            status_ = i18n::tr(refused);
+            return;
+        }
     repose.open = open;
     if (open) {
         // Opening arms the mode (§3): the pending repose is worn and every
@@ -2099,6 +2158,9 @@ edit::SkinSetupEdit EditService::StoreSolvedTPose() {
     if (!doc || !doc->state.edit)
         return {};
     edit::EditSession& session = *doc->state.edit;
+    if (session.ModelIndex() >= session.Document().models.size() ||
+        edit::PivotRigRefusal(session.Document().models[session.ModelIndex()]))
+        return {};
     const u32 model = session.ModelIndex();
     if (model >= session.Document().models.size())
         return {};
@@ -2524,6 +2586,8 @@ const char* EditService::LodPreviewBlocked() const {
     if (!doc || !doc->state.edit)
         return nullptr;
     const edit::EditSession& session = *doc->state.edit;
+    if (wem::IsStarCraft(session.DrawnProfile()))
+        return "edit.mesh.lods.m3";
     if (io::MdxVersionForWemProfile(session.DrawnProfile()) <= 800)
         return "edit.mesh.lods.classic";
     if (!LodSimplifierAvailable())
@@ -2674,8 +2738,10 @@ bool EditService::ConvertProfile(wem::ProfileId profile) {
     }
     session->Settle();
     const wem::ProfileId from = edit::ConvertSource(session->Document(), profile);
-    session->Commit(edit::ConvertProfile(session->Document(), profile, session->Profile()));
-    // The edited profile renamed is the same file read from another art tier.
+    wem::Diagnostics report;
+    session->Commit(edit::ConvertProfile(session->Document(), profile, session->Profile(), &report));
+    // The edited profile renamed is the same file read from another art tier,
+    // or written for the other StarCraft game.
     if (session->Profile() == profile)
         RebuildActor(*doc);
     char line[256];
@@ -2683,6 +2749,8 @@ bool EditService::ConvertProfile(wem::ProfileId profile) {
                   i18n::tr(edit::ProfileNameKey(from)), i18n::tr(edit::ProfileNameKey(profile)));
     status_ = line;
     std::printf("[viewer] %s\n", status_.c_str());
+    if (!report.empty())
+        std::fprintf(stderr, "%s", io::DescribeWemDiagnostics(report).c_str());
     return true;
 }
 
@@ -2782,6 +2850,7 @@ void EditService::Tick(f32 dt) {
             state.workshop->soft.pinned = true;
         }
         FeedPose(state, *actor);
+        ApplyStagePreview(state, *actor);
     }
     if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes && state.repose->open) {
         RefreshTPoseTool();
@@ -2902,7 +2971,8 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     // and the live skin all show it (§12.6).
     // Preview level (§8.3): the copy with the ladder made, as the export
     // makes it. A ladder that cannot be made says why and draws the document.
-    if (state.lodPreview != 0 && !staged.document.models.empty()) {
+    // An `.m3` has no ladder to preview (EDIT_MODE_SC2_PROFILE_PLAN.md S3.5).
+    if (state.lodPreview != 0 && !staged.document.models.empty() && !wem::IsStarCraft(drawn)) {
         const u32 version = io::MdxVersionForWemProfile(drawn);
         const io::MdxLodResult ladder = io::GenerateLodLadder(
             staged.document, staged.document.models.front().lodExport, MakeLodSimplifier(), version);
@@ -2945,8 +3015,9 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     state.builtStagesBaked = mdx.bakeStages;
     // The UV workspace draws the set it is working on, whatever the profile
     // writes (EDIT_MODE_UV_DESIGN.md §9.1): set 0 is already the first slot,
-    // so only a set past it asks for anything.
-    if (session->UvView().set >= 1)
+    // so only a set past it asks for anything. An `.m3` writes every set, and
+    // its layers say which they read.
+    if (session->UvView().set >= 1 && !wem::IsStarCraft(drawn))
         mdx.secondUvSet = session->UvView().set;
     // Before the spawn, so a failed one is not retried every frame by `Tick`.
     state.builtSkinAs = mdx.skinAs;
@@ -3004,15 +3075,16 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     // across: the view's hidden set is by geoset id, and a merge since the last
     // build renumbered the meshes those ids were (EDIT_MODE_MESH_DESIGN.md §8).
     edit::DrawnFile built;
-    built.Map(session->Document(), session->ModelIndex(), drawn);
+    built.Map(session->Document(), session->ModelIndex(), drawn, hero);
     // A preview with nodes and meshes of its own (the Fracture's draft) is
     // posed and marked through the staged copy's numbering.
     if (state.workshop->builtPreview != 0 && state.workshop->tool == WorkshopState::Tool::Fracture)
-        state.workshop->previewDrawn.Map(staged.document, session->ModelIndex(), drawn);
+        state.workshop->previewDrawn.Map(staged.document, session->ModelIndex(), drawn, hero);
     else
         state.workshop->previewDrawn.Clear();
     FollowMeshNumbering(state, session->MeshRemapSinceBuild(), built.Parts());
     state.drawn->SetParts(built.Parts());
+    state.drawn->AdoptArm(built);
     // A preview level draws the ladder's geosets, which this map does not number.
     state.geosetsWithoutMaterial =
         state.lodPreview == 0

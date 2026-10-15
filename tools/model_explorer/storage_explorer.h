@@ -57,6 +57,7 @@ struct ActivatedFile {
     StorageFileKind kind = StorageFileKind::Mdx;
     bool isEffect = false;  // kind is Pkb/Pkfx
     bool isTexture = false; // kind is Texture
+    bool heroes = false;    // browsed out of the Heroes install, not StarCraft II's
     std::shared_ptr<io::IContentProvider> provider;
     bool hasBytes = false;
     std::vector<std::uint8_t> bytes;

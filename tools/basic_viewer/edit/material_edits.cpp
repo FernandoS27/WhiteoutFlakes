@@ -1,4 +1,5 @@
 #include "edit/material_edits.h"
+#include "edit/material_game.h"
 
 #include "io/wem/wem_profiles.h"
 
@@ -40,19 +41,6 @@ u32 BoundMaterial(const wem::ProfileMaterialSet& set, u32 slot) {
 void BindAt(wem::ProfileMaterialSet& set, u32 slot, u32 material) {
     for (u32& bound : set.slotBindings[slot].byLook)
         bound = material;
-}
-
-/// A material appended to @p set, bound at @p slot, carrying @p block as its
-/// native truth. Its common view is empty until `Derive` fills it.
-u32 AppendMaterial(wem::ProfileMaterialSet& set, u32 slot, const std::string& name,
-                   const wem::native::MdxMaterial& block) {
-    wem::Material material;
-    material.name = name;
-    material.SetNativeInSync(block);
-    const u32 index = static_cast<u32>(set.materials.size());
-    set.materials.push_back(std::move(material));
-    BindAt(set, slot, index);
-    return index;
 }
 
 bool Derive(wem::Document& document, u32 model, wem::ProfileId profile, u32 material,
@@ -307,20 +295,18 @@ struct MaterialRef {
     u32 material = 0;
 };
 
-/// Every Warcraft III material whose block mentions one of @p textures.
+/// Every material of an edited game whose block mentions one of @p textures.
 std::vector<MaterialRef> MaterialsNaming(const wem::Document& document,
                                          const std::vector<u32>& textures) {
     std::vector<MaterialRef> found;
     for (u32 m = 0; m < document.models.size(); ++m) {
         for (const wem::ProfileMaterialSet& set : document.models[m].profileSets) {
-            if (!IsMaterialProfile(set.profile))
+            const MaterialGame* game = MaterialGameOf(set.profile);
+            if (!game)
                 continue;
             for (u32 i = 0; i < set.materials.size(); ++i) {
-                const auto* block = std::get_if<wem::native::MdxMaterial>(&set.materials[i].Native());
-                if (!block)
-                    continue;
                 for (const u32 texture : textures) {
-                    if (BlockMentions(*block, texture)) {
+                    if (game->names(document, set.materials[i], texture)) {
                         found.push_back({m, set.profile, i});
                         break;
                     }
@@ -358,10 +344,62 @@ wem::Material* MaterialAt(wem::Document& document, u32 model, wem::ProfileId pro
     return set && material < set->materials.size() ? &set->materials[material] : nullptr;
 }
 
+// ---- Warcraft III's arm of `MaterialGame` -------------------------------------
+
+u32 AppendWc3(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, const std::string& name,
+              u32 colourMap, MaterialUse) {
+    if (model >= document.models.size() || !document.models[model].setFor(profile))
+        return kInvalidIndex;
+    const u32 version = BlockVersion(*document.models[model].setFor(profile));
+    // Interns the neutrals into `document.textures`, so the set is looked up
+    // again rather than held across the call.
+    const wem::MaterialBlockDraft draft =
+        wem::MdxConverter{}.defaultMaterialBlock(document, profile, colourMap, version);
+    const u32 index = AppendMaterial(*document.models[model].setFor(profile), slot, name, draft.block);
+    Derive(document, model, profile, index, draft.block);
+    return index;
+}
+
+bool NamesWc3(const wem::Document&, const wem::Material& material, u32 texture) {
+    const auto* block = std::get_if<wem::native::MdxMaterial>(&material.Native());
+    return block && BlockMentions(*block, texture);
+}
+
+/// The wrap word is read into the common view through the texture table, so
+/// the block is re-derived as it stands (§6.3).
+void RetexturedWc3(wem::Document& document, u32 model, wem::ProfileId profile, u32 material, u32,
+                   const wem::TextureRef&) {
+    Rederive(document, {model, profile, material});
+}
+
+const MaterialGame kWarcraftMaterials = {
+    .append = &AppendWc3,
+    .names = &NamesWc3,
+    .retextured = &RetexturedWc3,
+};
+
 } // namespace
 
+const MaterialGame* MaterialGameOf(wem::ProfileId profile) {
+    if (wem::IsWc3(profile))
+        return &kWarcraftMaterials;
+    if (wem::IsStarCraft(profile))
+        return &kStarCraftMaterials;
+    return nullptr;
+}
+
 bool IsMaterialProfile(wem::ProfileId profile) {
-    return wem::IsWc3(profile);
+    return MaterialGameOf(profile) != nullptr;
+}
+
+u32 AppendMaterial(wem::ProfileMaterialSet& set, u32 slot, const std::string& name, wem::NativeMaterial native) {
+    wem::Material material;
+    material.name = name;
+    material.SetNativeInSync(std::move(native));
+    const u32 index = static_cast<u32>(set.materials.size());
+    set.materials.push_back(std::move(material));
+    BindAt(set, slot, index);
+    return index;
 }
 
 // ---- Names --------------------------------------------------------------------
@@ -663,9 +701,9 @@ bool ApplyMaterialBlock(wem::Document& document, u32 model, wem::ProfileId profi
 
 // ---- Materials ----------------------------------------------------------------
 
-MaterialAddEdit AddMaterial(wem::Document& document, u32 model, u32 colourMap) {
+MaterialAddEdit AddMaterial(wem::Document& document, u32 model, u32 colourMap, MaterialUse use) {
     MaterialAddEdit edit;
-    if (model >= document.models.size() || colourMap >= document.textures.size())
+    if (model >= document.models.size() || (colourMap >= document.textures.size() && use == MaterialUse::Surface))
         return edit;
     const usize texturesBefore = document.textures.size();
     {
@@ -677,20 +715,14 @@ MaterialAddEdit AddMaterial(wem::Document& document, u32 model, u32 colourMap) {
         for (wem::ProfileMaterialSet& set : target.profileSets)
             set.resizeBindings(target.materialSlots.size());
     }
-    const wem::MdxConverter converter;
     for (usize s = 0; s < document.models[model].profileSets.size(); ++s) {
         const wem::ProfileId profile = document.models[model].profileSets[s].profile;
-        if (!IsMaterialProfile(profile))
+        const MaterialGame* game = MaterialGameOf(profile);
+        if (!game)
             continue;
-        const u32 version = BlockVersion(document.models[model].profileSets[s]);
-        // Interns the neutrals into `document.textures`, so the set is looked
-        // up again rather than held across the call.
-        const wem::MaterialBlockDraft draft =
-            converter.defaultMaterialBlock(document, profile, colourMap, version);
-        wem::ProfileMaterialSet& set = document.models[model].profileSets[s];
-        const u32 index = AppendMaterial(set, edit.slot, edit.name, draft.block);
-        Derive(document, model, profile, index, draft.block);
-        edit.materials.push_back({profile, document.models[model].profileSets[s].materials[index]});
+        const u32 index = game->append(document, model, profile, edit.slot, edit.name, colourMap, use);
+        if (index != kInvalidIndex)
+            edit.materials.push_back({profile, document.models[model].profileSets[s].materials[index]});
     }
     edit.textures.assign(document.textures.begin() + static_cast<std::ptrdiff_t>(texturesBefore),
                          document.textures.end());
@@ -783,14 +815,11 @@ MaterialBindEdit AddMaterialToProfile(wem::Document& document, u32 model, u32 sl
         return edit;
 
     const usize texturesBefore = document.textures.size();
-    const u32 version = BlockVersion(*set);
-    const wem::MdxConverter converter;
-    const wem::MaterialBlockDraft draft =
-        converter.defaultMaterialBlock(document, profile, colourMap, version);
-    wem::ProfileMaterialSet& target = *document.models[model].setFor(profile);
-    const u32 index =
-        AppendMaterial(target, slot, document.models[model].materialSlots[slot], draft.block);
-    Derive(document, model, profile, index, draft.block);
+    const u32 index = MaterialGameOf(profile)->append(document, model, profile, slot,
+                                                      document.models[model].materialSlots[slot], colourMap,
+                                                      MaterialUse::Surface);
+    if (index == kInvalidIndex)
+        return edit;
     edit.slot = slot;
     edit.profile = profile;
     edit.material = document.models[model].setFor(profile)->materials[index];
@@ -1409,7 +1438,8 @@ TextureValueEdit SetTexture(wem::Document& document, u32 texture, const wem::Tex
     // The wrap word is read into the common view through the texture table, so
     // every material that samples the entry is re-derived with it (§6.3).
     for (TextureValueEdit::Rederived& entry : edit.materials) {
-        Rederive(document, {entry.model, entry.profile, entry.material});
+        MaterialGameOf(entry.profile)
+            ->retextured(document, entry.model, entry.profile, entry.material, texture, edit.before);
         entry.after = *MaterialAt(document, {entry.model, entry.profile, entry.material});
     }
     // `MaterialsNaming` is a superset — a v900+ layer's zeroed `textureId`
@@ -1453,7 +1483,7 @@ TextureRemoveEdit RemoveTextures(wem::Document& document, std::vector<u32> textu
     }
     // The replacement's wrap word is not the removed one's.
     for (const MaterialRef& ref : naming)
-        Rederive(document, ref);
+        MaterialGameOf(ref.profile)->retextured(document, ref.model, ref.profile, ref.material, kInvalidIndex, {});
     edit.removed = std::move(textures);
     edit.remap = std::move(remap);
     edit.after = CaptureTextureAxis(document);

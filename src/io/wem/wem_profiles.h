@@ -109,6 +109,11 @@ bool NameWc3ArtTier(wem::Document& document, Wc3ArtTier tier);
 /// a profile that is not Warcraft III.
 u32 MdxVersionForWemProfile(wem::ProfileId profile);
 
+/// @brief The `MODL` version a StarCraft II or Heroes profile is written at,
+///        and drawn at (EDIT_MODE_SC2_PROFILE_PLAN.md P17): 29 and 30. Zero for
+///        any other profile.
+u32 M3VersionForWemProfile(wem::ProfileId profile);
+
 /// @brief Whether @p path is named like a WEM file.
 ///
 /// The *name*, not the content: a host that has not read the bytes yet — the

@@ -3,6 +3,7 @@
 #if WHITEOUT_HAS_CASC
 
 #include "io/progress.h"
+#include "storage_paths.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/utils/simple_thread_pool.h>
@@ -24,28 +25,6 @@ namespace fs = std::filesystem;
 namespace casc = whiteout::storages::casc;
 
 namespace {
-
-// Two spellings of one install must not open it twice, and on Windows they
-// routinely differ: a discovered root, a path typed into Settings and one
-// dropped on the window can disagree on case, separators and `.` segments.
-// Resolved against the filesystem rather than lexically so a symlinked or
-// relative root normalises too.
-std::string NormalizeRoot(const std::string& root) {
-    std::error_code ec;
-    fs::path p = fs::weakly_canonical(FsPathFromUtf8(root), ec);
-    if (ec)
-        p = FsPathFromUtf8(root);
-    std::string out = PathToUtf8(p);
-    std::replace(out.begin(), out.end(), '\\', '/');
-    while (!out.empty() && out.back() == '/')
-        out.pop_back();
-#ifdef _WIN32
-    // Case-insensitive filesystem, so case cannot be part of the identity.
-    for (char& c : out)
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-#endif
-    return out;
-}
 
 // Read in chunks rather than with an istreambuf_iterator so it can report and
 // be cancelled. A community listfile is ~90 MB, which is a visible pause of its
@@ -235,7 +214,7 @@ std::shared_ptr<const SharedCasc> AcquireSharedCasc(const CascOpenKey& key, std:
         error = "no install path";
         return nullptr;
     }
-    const std::string root = NormalizeRoot(key.root);
+    const std::string root = NormalizeStorageRoot(key.root);
 
     // An empty listfile path means "not chosen", not "none": for a World of
     // Warcraft root it resolves to the conventional drop spots here, BEFORE the

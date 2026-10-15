@@ -26,6 +26,10 @@ namespace whiteout::flakes::edit {
 
 struct EditDefaults {
     TransformOptions gizmo;
+    /// The Move snap's step for a StarCraft II or Heroes document, in its own
+    /// units: `gizmo.translateStep` is Warcraft III's, and a step is a setting,
+    /// never divided behind the user's back (EDIT_MODE_SC2_PROFILE_PLAN.md S3.7).
+    f32 starCraftMoveStep = 0.01f;
     NodeViewOptions nodes;
     TimelineState timeline;
     SkinViewOptions skinView;
@@ -41,7 +45,8 @@ struct EditDefaults {
 EditDefaults LoadEditDefaults();
 void SaveEditDefaults(const EditDefaults& defaults);
 
-/// @p session's options set from @p defaults, the rest of it untouched.
+/// @p session's options set from @p defaults, the rest of it untouched; the
+/// move step its game's.
 void SeedSession(EditSession& session, const EditDefaults& defaults);
 /// @p defaults taken from @p session. True when anything changed.
 bool TakeFromSession(EditDefaults& defaults, const EditSession& session);

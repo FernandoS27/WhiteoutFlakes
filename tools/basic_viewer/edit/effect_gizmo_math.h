@@ -16,6 +16,7 @@
 
 #include <array>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -130,5 +131,58 @@ bool AxisEndOn(const Vector3f& axis, const Vector3f& viewDir, f32 degrees = 8.0f
 
 /// The value a drag lands on: snapped to @p step when @p snap, as is.
 f32 Snapped(f32 value, f32 step, bool snap);
+
+// ---- StarCraft II (EDIT_MODE_SC2_PROFILE_PLAN.md S5.4) ----------------------
+
+/// A `PAR_`'s launch direction in the emitter frame @p s (SC2_PARTICLE_RE.md
+/// §5.7, velocity type 0): @p yaw and @p pitch aim it, and @p h and @p v are
+/// the offsets the two spreads draw, all radians. At rest it is S's Z; pitch
+/// tilts it toward X, yaw toward −Y.
+Vector3f Sc2Direction(const Basis& s, f32 yaw, f32 pitch, f32 h, f32 v);
+
+/// The spread's outline at @p slant: the directions where |h| reaches
+/// @p horizontal or |v| @p vertical, as one closed line.
+std::vector<Vector3f> Sc2SpreadOutline(const Basis& s, f32 yaw, f32 pitch, f32 horizontal, f32 vertical, f32 slant,
+                                       u32 segments);
+
+/// The angle from @p u toward @p w (unit, square) of where the ray meets
+/// their plane through S's origin: a spread's sweep. Nothing when the ray
+/// runs along the plane.
+std::optional<f32> SolveSweep(const Basis& s, const Vector3f& u, const Vector3f& w, const Vector3f& rayOrigin,
+                              const Vector3f& rayDir);
+
+/// The pitch and the yaw (radians) that aim at the ray's hit on the sphere of
+/// @p slant about S's origin, or on the plane through it facing
+/// @p cameraForward when the ray misses the sphere.
+std::optional<std::pair<f32, f32>> SolveSc2Aim(const Basis& s, f32 slant, const Vector3f& cameraForward,
+                                               const Vector3f& rayOrigin, const Vector3f& rayDir);
+
+/// A `PAR_` particle as the runtime's closed form moves it (VSElementUtils.fx,
+/// `CalculateDisplacementAndVelocity`): launched along @p dir at @p speed,
+/// pulled down @p zG by @p gravity, slowed by @p drag over @p mass, the drag
+/// floored as the builder floors it. Speeds and gravity in render units.
+struct Sc2Flight {
+    Vector3f dir{0, 0, 1};
+    Vector3f zG{0, 0, 1};
+    f32 speed = 0.0f;
+    f32 gravity = 0.0f;
+    f32 mass = 1.0f;
+    f32 drag = 0.0f;
+    f32 lifetime = 0.0f;
+};
+Vector3f Sc2FlightAt(const Basis& s, const Sc2Flight& flight, f32 t);
+std::vector<Vector3f> Sc2FlightPath(const Basis& s, const Sc2Flight& flight, u32 samples);
+/// How far the flight's end drops down @p zG for each unit of gravity: the
+/// closed form is linear in it.
+f32 Sc2DropPerGravity(const Basis& s, const Sc2Flight& flight);
+
+/// The distance from @p centre, in the plane through it facing @p normal, of
+/// where the ray meets that plane: a ring's radius.
+std::optional<f32> SolveRadius(const Vector3f& centre, const Vector3f& normal, const Vector3f& rayOrigin,
+                               const Vector3f& rayDir);
+
+/// Where the ray meets the plane through @p point facing @p normal.
+std::optional<Vector3f> PlaneHit(const Vector3f& point, const Vector3f& normal, const Vector3f& rayOrigin,
+                                 const Vector3f& rayDir);
 
 } // namespace whiteout::flakes::edit

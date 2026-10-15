@@ -279,6 +279,20 @@ AnimEdit SetClipLooping(wem::Document& document, u32 model, u32 clip, bool loopi
 AnimEdit SetClipMoveSpeed(wem::Document& document, u32 model, u32 clip, f32 speed);
 AnimEdit SetClipRarity(wem::Document& document, u32 model, u32 clip, f32 rarity);
 
+/// StarCraft II's sequence fields beside rarity and move speed
+/// (EDIT_MODE_SC2_PROFILE_PLAN.md S6.4), as the `.m3` export writes them.
+struct Sc2SequenceFields {
+    /// SEQS 0x2: started with the model, held through a state change, timed
+    /// off the world clock (`ClipFlags` AutoPlay, Persistent, WorldClocked).
+    bool alwaysGlobal = false;
+    bool globalInPreviewer = false; ///< SEQS 0x8.
+    u32 blendMs = 100;              ///< SEQS `blendTime`.
+    u32 replayStart = 1;
+    u32 replayEnd = 1;
+};
+Sc2SequenceFields Sc2FieldsOf(const wem::Clip& clip);
+AnimEdit SetClipSc2Fields(wem::Document& document, u32 model, u32 clip, const Sc2SequenceFields& fields);
+
 /// What a new duration does to the keys (§7.5).
 enum class DurationMode : u8 {
     Extend,  ///< They keep their times.
@@ -394,7 +408,7 @@ std::vector<u8> SolveKey(const NodeSolveFrame& at, KeyTool tool, const Matrix44f
 /// §5.3: @p value keyed for @p node's @p kind at @p ms of @p clip —
 /// `WriteTrackKey` on the node's transform target.
 void WriteKey(wem::Document& document, u32 model, u32 clip, u32 node, u8 kind, u32 ms,
-              std::span<const u8> value, std::span<const u8> before, bool onCurve = false);
+              std::span<const u8> value, std::span<const u8> before, bool onCurve = false, u32 container = 0);
 
 /// §5.3 for any track (CURVE §11.2): @p value keyed for @p target, of value
 /// @p type, at @p ms of @p clip.
@@ -409,9 +423,11 @@ void WriteKey(wem::Document& document, u32 model, u32 clip, u32 node, u8 kind, u
 /// track showed before the edit; the end is not keyed. The hold keys of CURVE
 /// §7.2 follow (`HoldOtherAnimations`); a caller that journals the write
 /// captures `ClipsForTrack` first.
+/// A channel @p clip keys nowhere yet goes into @p container (the timeline's
+/// layer, S6.3), container 0 when it names none.
 void WriteTrackKey(wem::Document& document, u32 model, u32 clip, const wem::TrackTarget& target,
                    wem::geom::AttrType type, u32 ms, std::span<const u8> value, std::span<const u8> before,
-                   bool onCurve = false);
+                   bool onCurve = false, u32 container = 0);
 
 /// The clips an edit of @p target in @p clip may write: @p clip, and every
 /// other animation of the model when the track's two rests differ, since its
@@ -806,5 +822,20 @@ AnimEdit MoveEvents(wem::Document& document, u32 model, u32 clip, std::span<cons
 
 /// @p events erased, as one entry.
 AnimEdit EraseEvents(wem::Document& document, u32 model, u32 clip, std::span<const EventRef> events);
+
+/// What the event form edits of a firing (EDIT_MODE_SC2_PROFILE_PLAN.md S6.5):
+/// what the game hands its handler. The transform is carried as read.
+struct EventFields {
+    std::string name;
+    std::string option; ///< An `.m3` key's option string.
+    u32 value = 0;
+    u32 extra = 0; ///< An `.m3` key's extra parameter.
+};
+/// @p event's fields: the first firing of its node at its time. None when
+/// @p clip has none there.
+std::optional<EventFields> EventFieldsOf(const wem::Document& document, u32 clip, const EventRef& event);
+/// @p event's fields set, as one entry.
+AnimEdit SetEventFields(wem::Document& document, u32 model, u32 clip, const EventRef& event,
+                        const EventFields& fields);
 
 } // namespace whiteout::flakes::edit

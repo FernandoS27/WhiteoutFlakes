@@ -949,7 +949,8 @@ ToolOutcome RunSceneMerge(ToolContext& context, const json::Value& args, const s
     if (!InsideAllowedFolders(context, *session, full, error))
         return Done(ErrorResult(error));
     const Document* doc = context.app.Documents().Active();
-    edit::DonorModel donor = edit::LoadDonorModel(full, doc ? doc->provider.get() : nullptr, /*needNodes=*/false);
+    edit::DonorModel donor = edit::LoadDonorModel(full, doc ? doc->provider.get() : nullptr, /*needNodes=*/false,
+                                                  session->Document().models[session->ModelIndex()].nodes.rig);
     if (donor.ok() && doc) {
         auto rebased = std::make_shared<wem::Document>(*donor.document);
         edit::RebaseDonorTextures(*rebased, full, doc->state.modelPath);

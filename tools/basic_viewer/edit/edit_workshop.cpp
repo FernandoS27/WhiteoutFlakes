@@ -52,6 +52,13 @@ namespace {
 
 namespace wem = ::whiteout::models::wem;
 
+/// The rig a donor is restated as: the edited model's (S3.3).
+wem::RigConvention DonorRig(const edit::EditSession* session) {
+    return session && session->ModelIndex() < session->Document().models.size()
+               ? session->Document().models[session->ModelIndex()].nodes.rig
+               : wem::RigConvention::PivotRelative;
+}
+
 /// @p ws's equivalence for @p session as it stands: remade, with the hand's
 /// changes laid over it by name, whenever the session or its numbering moved.
 const edit::NodeEquivalence& EnsureMap(WorkshopState& ws, const edit::EditSession& session) {
@@ -100,15 +107,16 @@ const WorkshopState& EditService::Workshop() const {
 }
 
 bool EditService::PickWorkshopDonor(const std::filesystem::path& file) {
-    return AdoptWorkshopDonor(edit::LoadDonorModel(file, service_.Scene().ActiveContentProvider()),
-                              io::PathToUtf8(file));
+    return AdoptWorkshopDonor(
+        edit::LoadDonorModel(file, service_.Scene().ActiveContentProvider(), true, DonorRig(Session())),
+        io::PathToUtf8(file));
 }
 
 bool EditService::PickWorkshopDonorFromStorage(const std::string& archivePath,
                                                const std::shared_ptr<io::IContentProvider>& provider) {
     if (!provider)
         return false;
-    return AdoptWorkshopDonor(edit::LoadStorageDonor(archivePath, *provider), archivePath);
+    return AdoptWorkshopDonor(edit::LoadStorageDonor(archivePath, *provider, true, DonorRig(Session())), archivePath);
 }
 
 bool EditService::AdoptWorkshopDonor(edit::DonorModel donor, const std::string& from) {
@@ -1268,8 +1276,8 @@ bool EditService::RescaleScene(f32 factor) {
 }
 
 bool EditService::MergeSceneModel(const std::filesystem::path& file, bool quick) {
-    edit::DonorModel donor =
-        edit::LoadDonorModel(file, service_.Scene().ActiveContentProvider(), /*needNodes=*/false);
+    edit::DonorModel donor = edit::LoadDonorModel(file, service_.Scene().ActiveContentProvider(), /*needNodes=*/false,
+                                                  DonorRig(Session()));
     // Its loose textures, where the edited model's folder finds them.
     if (const Document* doc = documents_.Active(); doc && donor.ok()) {
         auto rebased = std::make_shared<wem::Document>(*donor.document);
@@ -1283,7 +1291,8 @@ bool EditService::MergeSceneModelFromStorage(const std::string& archivePath,
                                              const std::shared_ptr<io::IContentProvider>& provider, bool quick) {
     if (!provider)
         return false;
-    return MergeSceneDonor(edit::LoadStorageDonor(archivePath, *provider, /*needNodes=*/false), archivePath, quick);
+    return MergeSceneDonor(edit::LoadStorageDonor(archivePath, *provider, /*needNodes=*/false, DonorRig(Session())),
+                           archivePath, quick);
 }
 
 edit::DonorModel EditService::DonorFromTab(i32 tab, bool needNodes) const {
@@ -1292,14 +1301,15 @@ edit::DonorModel EditService::DonorFromTab(i32 tab, bool needNodes) const {
         return {};
     // The buffer as it stands, edits unsaved or not; then what the tab was
     // opened from.
+    const wem::RigConvention rig = DonorRig(Session());
     if (doc->state.edit)
-        return edit::DonorFromDocument(doc->state.edit->Document(), doc->title, needNodes);
+        return edit::DonorFromDocument(doc->state.edit->Document(), doc->title, needNodes, rig);
     if (doc->state.interchangeDocument)
-        return edit::DonorFromDocument(doc->state.interchangeDocument->document, doc->title, needNodes);
+        return edit::DonorFromDocument(doc->state.interchangeDocument->document, doc->title, needNodes, rig);
     std::error_code error;
     if (!std::filesystem::exists(doc->state.modelPath, error) && doc->provider)
-        return edit::LoadStorageDonor(io::PathToUtf8(doc->state.modelPath), *doc->provider, needNodes);
-    return edit::LoadDonorModel(doc->state.modelPath, doc->provider.get(), needNodes);
+        return edit::LoadStorageDonor(io::PathToUtf8(doc->state.modelPath), *doc->provider, needNodes, rig);
+    return edit::LoadDonorModel(doc->state.modelPath, doc->provider.get(), needNodes, rig);
 }
 
 bool EditService::MergeSceneTab(i32 tab, bool quick) {

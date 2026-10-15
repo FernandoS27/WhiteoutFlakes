@@ -177,6 +177,8 @@ CommandResult MaterialAssign(CommandContext& context, const json::Value& json) {
                             {{"wc3_reforged", wem::ProfileId::Wc3Reforged},
                              {"wc3_definitive", wem::ProfileId::Wc3Definitive},
                              {"wc3_classic", wem::ProfileId::Wc3Classic},
+                             {"sc2", wem::ProfileId::Sc2},
+                             {"heroes", wem::ProfileId::Heroes},
                              {"generic", wem::ProfileId::Generic}},
                             session.Profile());
     if (!args.Ok())
@@ -356,6 +358,170 @@ CommandResult MaterialDone(EditSession& session, u32 slot, MaterialValueEdit edi
     result.data = MaterialSummary(session, slot);
     result.text = std::move(done);
     return result;
+}
+
+// ---- StarCraft II and Heroes (EDIT_MODE_SC2_PROFILE_PLAN.md S4.12) ----------------------
+
+/// The StarCraft block @p slot is bound to in the profile being edited.
+std::optional<std::pair<u32, native::M3Material>> M3BlockOf(const EditSession& session, u32 slot,
+                                                            std::string& error) {
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const u32 material = Bound(model, session.Profile(), slot);
+    const wem::ProfileMaterialSet* set = model.setFor(session.Profile());
+    const native::M3Material* found =
+        set && material < set->materials.size() ? std::get_if<native::M3Material>(&set->materials[material].Native())
+                                                : nullptr;
+    if (!found) {
+        error = "That material has no StarCraft II or Heroes block in the profile being edited.";
+        return std::nullopt;
+    }
+    return std::make_pair(material, *found);
+}
+
+/// A Standard material's flag @p bit set or cleared from a bool argument.
+void M3Flag(const Args& args, std::string_view key, u32 bit, native::M3Standard& standard) {
+    if (!args.Has(key))
+        return;
+    const u32 word = static_cast<u32>(standard.flags);
+    standard.flags = static_cast<native::M3MaterialFlag>(args.Bool(key, false) ? word | bit : word & ~bit);
+}
+
+CommandResult MaterialM3(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 slot = args.Handle(HandleKind::Material, "material");
+    if (!args.Ok())
+        return args.Failed();
+    std::string error;
+    auto found = M3BlockOf(session, slot, error);
+    if (!found)
+        return CommandResult::Fail(error);
+    native::M3Material block = found->second;
+    auto* standard = std::get_if<native::M3Standard>(&block.body);
+    if (!standard)
+        return CommandResult::Fail("Only a Standard material's fields are set here; a MADD converts first "
+                                   "(material_convert_madd).");
+    if (args.Has("blend"))
+        standard->blendMode = args.Enum("blend",
+                                        {{"opaque", native::M3BlendMode::Opaque},
+                                         {"blend", native::M3BlendMode::AlphaBlend},
+                                         {"add", native::M3BlendMode::Add},
+                                         {"blend_add", native::M3BlendMode::AlphaAdd},
+                                         {"mod", native::M3BlendMode::Mod},
+                                         {"mod_2x", native::M3BlendMode::Mod2x}},
+                                        standard->blendMode);
+    if (args.Has("class"))
+        standard->materialClass = args.Enum("class",
+                                            {{"unit", native::M3MaterialClass::Unit},
+                                             {"building", native::M3MaterialClass::Building},
+                                             {"doodad", native::M3MaterialClass::Doodad},
+                                             {"fx", native::M3MaterialClass::SpecialFX}},
+                                            standard->materialClass);
+    if (args.Has("priority"))
+        standard->priority = static_cast<i32>(args.Number("priority", 0.0f));
+    if (args.Has("specular"))
+        standard->specularExponent = args.Number("specular", standard->specularExponent);
+    if (args.Has("alpha_test"))
+        standard->alphaTestThreshold =
+            static_cast<u32>(std::clamp(args.Number("alpha_test", 0.0f), 0.0f, 255.0f));
+    M3Flag(args, "two_sided", 0x8u, *standard);
+    M3Flag(args, "unshaded", 0x10u, *standard);
+    M3Flag(args, "unfogged", 0x2000u, *standard);
+    M3Flag(args, "no_shadows_cast", 0x20u, *standard);
+    M3Flag(args, "geometry_visible", 0x80000000u, *standard);
+    if (!args.Ok())
+        return args.Failed();
+    std::string why;
+    return MaterialDone(session, slot,
+                        SetM3MaterialBlock(session.Document(), session.ModelIndex(), session.Profile(),
+                                           found->first, block, &why),
+                        why, "Material set.");
+}
+
+CommandResult MaterialM3Layer(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 slot = args.Handle(HandleKind::Material, "material");
+    const std::optional<u32> texture = args.OptionalHandle(HandleKind::Texture, "texture");
+    const u32 layerSlot = args.Enum<u32>(
+        "slot",
+        {{"diffuse", 0}, {"decal", 1}, {"specular", 2}, {"gloss", 3}, {"emissive", 4}, {"emissive2", 5},
+         {"environment", 6}, {"environment_mask", 7}, {"alpha_mask", 8}, {"alpha_mask2", 9}, {"normal", 10},
+         {"height", 11}, {"lightmap", 12}, {"ao", 13}, {"normal_blend_mask", 14}, {"normal_blend_mask2", 15},
+         {"normal_blend", 16}, {"normal_blend2", 17}},
+        0u);
+    if (!args.Ok())
+        return args.Failed();
+    std::string error;
+    auto found = M3BlockOf(session, slot, error);
+    if (!found)
+        return CommandResult::Fail(error);
+    native::M3Material block = found->second;
+    auto* standard = std::get_if<native::M3Standard>(&block.body);
+    if (!standard)
+        return CommandResult::Fail("Only a Standard material has layer slots.");
+    const wem::Document& document = session.Document();
+    std::optional<native::M3TextureLayer>& layer = (*standard).*(M3LayerSlots()[layerSlot].layer);
+    if (args.Bool("clear", false)) {
+        layer.reset();
+    } else {
+        if (!layer) {
+            // Filled as the form fills a slot: a layer as the export makes one.
+            const u32 over = texture.value_or(0u);
+            if (over >= document.textures.size())
+                return CommandResult::Fail("The slot is empty and the document has no texture to fill it over.");
+            layer = FreshM3Layer(document, session.ModelIndex(), session.Profile(), over);
+        } else if (texture) {
+            layer->texturePath = document.textures[*texture].path;
+        }
+        if (args.Has("alpha"))
+            layer->mapAlpha.initValue = std::clamp(args.Number("alpha", 1.0f), 0.0f, 1.0f);
+        if (args.Has("rgb_multiply"))
+            layer->rgbMultiply.initValue = args.Number("rgb_multiply", 1.0f);
+        if (args.Has("rgb_add"))
+            layer->rgbAdd.initValue = args.Number("rgb_add", 0.0f);
+        if (args.Has("offset_u"))
+            layer->uvOffset.initValue.x = args.Number("offset_u", 0.0f);
+        if (args.Has("offset_v"))
+            layer->uvOffset.initValue.y = args.Number("offset_v", 0.0f);
+        if (args.Has("tiling_u"))
+            layer->uvTiling.initValue.x = args.Number("tiling_u", 1.0f);
+        if (args.Has("tiling_v"))
+            layer->uvTiling.initValue.y = args.Number("tiling_v", 1.0f);
+        if (args.Has("angle"))
+            layer->uvAngle.initValue.z = args.Number("angle", 0.0f) * 3.14159265358979f / 180.0f;
+    }
+    std::string why;
+    return MaterialDone(session, slot,
+                        SetM3MaterialBlock(session.Document(), session.ModelIndex(), session.Profile(),
+                                           found->first, block, &why),
+                        why, "Layer set.");
+}
+
+CommandResult MaterialConvertMadd(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 slot = args.Handle(HandleKind::Material, "material");
+    if (!args.Ok())
+        return args.Failed();
+    std::string error;
+    auto found = M3BlockOf(session, slot, error);
+    if (!found)
+        return CommandResult::Fail(error);
+    if (!std::holds_alternative<native::M3DataDriven>(found->second.body))
+        return CommandResult::Fail("That material is not a MADD.");
+    const MaddRestore restore = RestoreMadd(found->second);
+    if (restore.state == MaddRestore::State::Refused)
+        return CommandResult::Fail("This MADD has no Standard form; it is kept as the file holds it.");
+    std::string why;
+    return MaterialDone(session, slot,
+                        ConvertMaddToStandard(session.Document(), session.ModelIndex(), session.Profile(),
+                                              found->first, &why),
+                        why,
+                        restore.state == MaddRestore::State::Exact
+                            ? "Converted: the Standard material it was made from."
+                            : "Converted to the likeness it is drawn as; what its shader graph did beyond that "
+                              "is gone.");
 }
 
 /// Add, duplicate, remove or move a layer: the block rewritten with the
@@ -585,7 +751,9 @@ CommandResult MaterialAddToProfile(CommandContext& context, const json::Value& j
     const wem::ProfileId profile = args.Enum("profile",
                                              {{"wc3_reforged", wem::ProfileId::Wc3Reforged},
                                               {"wc3_definitive", wem::ProfileId::Wc3Definitive},
-                                              {"wc3_classic", wem::ProfileId::Wc3Classic}},
+                                              {"wc3_classic", wem::ProfileId::Wc3Classic},
+                                              {"sc2", wem::ProfileId::Sc2},
+                                              {"heroes", wem::ProfileId::Heroes}},
                                              session.Profile());
     if (!args.Ok())
         return args.Failed();
@@ -646,7 +814,8 @@ void RegisterMaterialCommands(CommandRegistry& r) {
             "wrap":{"type":"boolean","default":true,"description":"Repeat past the 0-1 square; false clamps."}},
             "required":["path"],"additionalProperties":false})",
           {false, false, true, false}, TextureAdd);
-    r.Add("material_add", "Add a material over a texture, in every Warcraft III profile the document carries.",
+    r.Add("material_add", "Add a material over a texture, in every Warcraft III, StarCraft II or Heroes profile "
+                          "the document carries.",
           R"({"type":"object","properties":{"texture":{"type":"string"}},
             "required":["texture"],"additionalProperties":false})",
           {}, MaterialAdd);
@@ -654,7 +823,7 @@ void RegisterMaterialCommands(CommandRegistry& r) {
                              "alone, by a material of their own where the profiles differ.",
           R"({"type":"object","properties":{"material":{"type":"string"},
             "meshes":{"description":"A mesh handle or a list."},
-            "profile":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic","generic"],
+            "profile":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic","sc2","heroes","generic"],
               "description":"Only what this profile draws; the others keep what the meshes wore."}},
             "required":["material","meshes"],"additionalProperties":false})",
           {false, false, true, false}, MaterialAssign);
@@ -751,10 +920,38 @@ void RegisterMaterialCommands(CommandRegistry& r) {
     r.Add("material_copy", "Copy a material, its blocks in every profile and their keys, as '<name> copy'.",
           R"({"type":"object","properties":{)" + material + R"(},"required":["material"],"additionalProperties":false})",
           {}, MaterialCopy);
-    r.Add("material_add_to_profile", "Give a material a block in a Warcraft III profile that does not bind it yet.",
+    r.Add("material_add_to_profile", "Give a material a block in a profile that does not bind it yet.",
           R"({"type":"object","properties":{)" + material +
-              R"(,"profile":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic"]}},"required":["material","profile"],"additionalProperties":false})",
+              R"(,"profile":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic","sc2","heroes"]}},"required":["material","profile"],"additionalProperties":false})",
           {}, MaterialAddToProfile);
+    // StarCraft II and Heroes (EDIT_MODE_SC2_PROFILE_PLAN.md S4.12).
+    r.Add("material_m3", "Set a StarCraft II or Heroes Standard material's blend, class, priority, specular, alpha "
+                         "test and flags.",
+          R"({"type":"object","properties":{)" + material +
+              R"(,"blend":{"type":"string","enum":["opaque","blend","add","blend_add","mod","mod_2x"]},
+              "class":{"type":"string","enum":["unit","building","doodad","fx"]},
+              "priority":{"type":"integer"},"specular":{"type":"number","minimum":0},
+              "alpha_test":{"type":"integer","minimum":0,"maximum":255},
+              "two_sided":{"type":"boolean"},"unshaded":{"type":"boolean"},"unfogged":{"type":"boolean"},
+              "no_shadows_cast":{"type":"boolean"},"geometry_visible":{"type":"boolean"}},
+              "required":["material"],"additionalProperties":false})",
+          {.idempotent = true}, MaterialM3);
+    r.Add("material_m3_layer", "Fill, set or clear one of a StarCraft II or Heroes Standard material's eighteen "
+                               "layer slots: its texture, alpha, RGB multiply and add, and UV offset, tiling and "
+                               "angle (degrees).",
+          R"({"type":"object","properties":{)" + material +
+              R"(,"slot":{"type":"string","enum":["diffuse","decal","specular","gloss","emissive","emissive2",
+                "environment","environment_mask","alpha_mask","alpha_mask2","normal","height","lightmap","ao",
+                "normal_blend_mask","normal_blend_mask2","normal_blend","normal_blend2"],"default":"diffuse"},
+              "texture":{"type":"string"},"clear":{"type":"boolean","default":false},
+              "alpha":{"type":"number","minimum":0,"maximum":1},"rgb_multiply":{"type":"number"},
+              "rgb_add":{"type":"number"},"offset_u":{"type":"number"},"offset_v":{"type":"number"},
+              "tiling_u":{"type":"number"},"tiling_v":{"type":"number"},"angle":{"type":"number"}},
+              "required":["material"],"additionalProperties":false})",
+          {.idempotent = true}, MaterialM3Layer);
+    r.Add("material_convert_madd", "Replace a Heroes MADD material with the Standard material it is drawn as.",
+          R"({"type":"object","properties":{)" + material + R"(},"required":["material"],"additionalProperties":false})",
+          {}, MaterialConvertMadd);
     r.Add("texture_copy", "Copy a texture entry (path, team colour, wrap) as a new one.",
           R"({"type":"object","properties":{"texture":{"type":"string"}},"required":["texture"],"additionalProperties":false})",
           {}, TextureCopy);

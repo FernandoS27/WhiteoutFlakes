@@ -52,7 +52,10 @@ std::optional<::whiteout::models::wem::Document> ConvertThroughWem(
         report.formatId = "wem";
         return *subject.document;
     }
-    io::WemExportResult exported = io::ExportModelToWem(*subject.source, subject.provider, options);
+    io::WemExportOptions converting = options;
+    if (!converting.m3Profile)
+        converting.m3Profile = subject.m3Profile;
+    io::WemExportResult exported = io::ExportModelToWem(*subject.source, subject.provider, converting);
     report.diagnostics.append(exported.diagnostics);
     if (!exported.ok()) {
         report.error = exported.error;

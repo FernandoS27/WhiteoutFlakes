@@ -598,14 +598,20 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
     // animation's combo gives some up first, then the time field and the
     // scale's combo a little each; then the sections after Set Key fold, from
     // the right, into the More button, as a ribbon group does.
-    enum Part : i32 { Filter, Scale, Snap, Game, PartCount };
+    enum Part : i32 { Layer, Filter, Scale, Snap, Game, PartCount };
     const f32 gap = inset * 2.0f;
+    // A clip kept as authored keys a new channel into the layer picked
+    // (EDIT_MODE_SC2_PROFILE_PLAN.md S6.3); every other clip has one.
+    const usize layers = valid ? document.clips[timeline.clip].containers.size() : 0;
+    if (timeline.container >= layers)
+        timeline.container = 0;
     // Snap is absent from a frame scale, which always snaps; where it shows it
     // sits against the scale it refines.
-    f32 partWidth[PartCount] = {frame * 3.0f + inner * 2.0f, ui::kTimelineScaleComboWidth,
+    f32 partWidth[PartCount] = {layers > 1 ? ui::kTimelineScaleComboWidth : 0.0f, frame * 3.0f + inner * 2.0f,
+                                ui::kTimelineScaleComboWidth,
                                 fps == 0 ? frame + inner + ui::kTimelineSnapComboWidth : 0.0f, frame};
-    const f32 partGap[PartCount] = {gap, gap, inset, gap};
-    const bool partRuled[PartCount] = {true, true, false, true};
+    const f32 partGap[PartCount] = {gap, gap, gap, inset, gap};
+    const bool partRuled[PartCount] = {true, true, true, false, true};
     bool folded[PartCount] = {};
     f32 clipWidth = ui::kTimelineClipComboWidth;
     f32 timeWidth = ui::kTimelineTimeFieldWidth;
@@ -708,6 +714,25 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
                            timeline.filter & edit::kTrsScale))
                 timeline.filter ^= edit::kTrsScale;
             break;
+        case Layer: {
+            const std::vector<wem::SubTrackContainer>& containers = document.clips[timeline.clip].containers;
+            const auto label = [&](u32 c) {
+                char text[160];
+                std::snprintf(text, sizeof(text), containers[c].name.empty() ? "%u" : "%u  %s", c,
+                              containers[c].name.c_str());
+                return std::string(text);
+            };
+            ImGui::SetNextItemWidth(listed ? ui::kTimelineScaleComboWidth : partWidth[Layer]);
+            if (ImGui::BeginCombo("##timelinelayer", label(timeline.container).c_str())) {
+                for (u32 c = 0; c < containers.size(); ++c)
+                    if (ImGui::Selectable(label(c).c_str(), c == timeline.container))
+                        timeline.container = c;
+                ImGui::EndCombo();
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", i18n::tr("timeline.layer.tip"));
+            break;
+        }
         case Scale:
             // The time scale: milliseconds, or frames that every time snaps to.
             ImGui::SetNextItemWidth(listed ? ui::kTimelineScaleComboWidth : partWidth[Scale]);
@@ -1212,7 +1237,8 @@ void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
                     continue;
                 const edit::Controller current = edit::ControllerOf(document, model, channel);
                 for (const edit::Controller controller : kControllers) {
-                    const char* refused = ControllerRefusalKey(controller, channel);
+                    const char* refused =
+                        ControllerRefusalKey(controller, channel, wem::GameOf(document.defaultProfile));
                     if (ImGui::MenuItem(i18n::tr(ControllerNameKey(controller)), nullptr, controller == current,
                                         refused == nullptr) &&
                         controller != current)

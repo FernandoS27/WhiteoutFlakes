@@ -21,6 +21,13 @@
 
 namespace whiteout::flakes::io {
 
+// One spelling per install root, so two roots name the same install exactly
+// when these agree: a discovered root, a path typed into Settings and one
+// dropped on the window can disagree on case, separators and `.` segments.
+// Resolved against the filesystem rather than lexically, so a symlinked or
+// relative root normalises too.
+std::string NormalizeStorageRoot(const std::string& root);
+
 // CASC form: lowercase, backslash-separated, no leading separator.
 std::string NormalizeCascPath(std::string_view relPath);
 

@@ -48,6 +48,15 @@ constexpr std::array<ToolRow, static_cast<usize>(CreateTool::Count)> kTools = {{
     {CreateCategory::Effects, wem::NodeKind::Wc3CornEmitter, "PopcornFX",
      "edit.create.tool.corn"},
     {CreateCategory::InGame, wem::NodeKind::Wc3FaceFx, "Node", "edit.create.tool.facefx"},
+    {CreateCategory::Effects, wem::NodeKind::Sc2ParticleEmitter, "Particle System",
+     "edit.create.tool.sc2_particle"},
+    {CreateCategory::Effects, wem::NodeKind::Sc2RibbonEmitter, "Ribbon", "edit.create.tool.sc2_ribbon"},
+    {CreateCategory::Effects, wem::NodeKind::Sc2RibbonEmitter, "Spline Ribbon",
+     "edit.create.tool.spline_ribbon"},
+    {CreateCategory::Effects, wem::NodeKind::ForceField, "Force Field", "edit.create.tool.force_field"},
+    {CreateCategory::Effects, wem::NodeKind::VertexWarp, "Vertex Warp", "edit.create.tool.vertex_warp"},
+    {CreateCategory::Collision, wem::NodeKind::CollisionShape, "Hit Test", "edit.create.tool.hit_test"},
+    {CreateCategory::Scene, wem::NodeKind::Projector, "Projector", "edit.create.tool.projector"},
 }};
 
 const ToolRow& Row(CreateTool tool) {
@@ -61,6 +70,40 @@ constexpr CreateStep kCylinderSteps[] = {CreateStep::Place, CreateStep::Radius,
                                          CreateStep::Height};
 constexpr CreateStep kPlaneSteps[] = {CreateStep::Place, CreateStep::Plane};
 constexpr CreateStep kSpanSteps[] = {CreateStep::Place, CreateStep::Span};
+constexpr CreateStep kEndSteps[] = {CreateStep::Place, CreateStep::End};
+
+/// The Art Tools' unit: their objects are authored a hundred times the `.m3`'s
+/// size, and the exporter scales every length, size and speed by this.
+constexpr f32 kArtToolsUnit = 0.01f;
+
+template <class T>
+void Rest(wem::Sc2Property<T>& property, const T& value) {
+    property.initValue = value;
+}
+
+/// What the Art Tools' particle system and ribbon share, as their ParamBlocks
+/// start them (`Star2Exporter.dlt`): white, opaque, size 10, speed 100, mass
+/// 1, in world space, each range off.
+template <class P>
+void SeedSc2Shared(P& p, f32 lifetime) {
+    Rest(p.initialSpeed, 100.0f * kArtToolsUnit);
+    Rest(p.initialSpeedRandom, 100.0f * kArtToolsUnit);
+    Rest(p.lifetime, lifetime);
+    Rest(p.lifetimeRandom, lifetime);
+    const f32 size = 10.0f * kArtToolsUnit;
+    Rest(p.sizeAnimation, Vector3f{size, size, size});
+    const Vector4f white{1, 1, 1, 1};
+    Rest(p.colorStart, white);
+    Rest(p.colorMid, white);
+    Rest(p.colorEnd, white);
+    p.sizeMidTime = p.colorMidTime = p.alphaMidTime = p.rotationMidTime = 0.5f;
+    p.mass = 1.0f;
+    p.massRandom = 1.0f;
+    p.noiseEdge = 0.1f;
+    p.friction = 1.0f; // the exporter writes 1 - friction%, and it starts at 0
+    p.lodReduce = 2;
+    p.additionalFlags = 0x8; // world space
+}
 
 /// How far the view has to look down (the sine of its pitch) for the ground to
 /// be the plane: a ray that grazes it lands six times as far off per pixel at
@@ -124,6 +167,32 @@ void SeedPayload(CreateTool tool, wem::NodePayload& payload) {
     case CreateTool::Box:
         std::get<wem::CollisionPayload>(payload).shape.kind = wem::CollisionShapeKind::Box;
         break;
+    case CreateTool::HitTest: {
+        // A fuzzy sphere a unit across, the shape most shipped hit tests are.
+        // The record is what the export writes; the shape around it the view's.
+        auto& shape = std::get<wem::CollisionPayload>(payload).shape;
+        shape.kind = wem::CollisionShapeKind::Sphere;
+        shape.hitTest = wem::Sc2HitTest::Fuzzy;
+        shape.sphere.radius = 0.5f;
+        wem::native::M3HitTest record;
+        record.shapeType = wem::native::M3HitTestShapeType::Sphere;
+        record.transform = Matrix44f::identity();
+        record.sizeX = 0.5f;
+        shape.sc2 = record;
+        break;
+    }
+    case CreateTool::Projector: {
+        // A box a unit across, cast a unit down and up.
+        auto& record = std::get<wem::ProjectorPayload>(payload).record;
+        record.projectionType = wem::native::M3ProjectionType::Orthographic;
+        record.boxOffsetXLeft.initValue = -0.5f;
+        record.boxOffsetXRight.initValue = 0.5f;
+        record.boxOffsetYBack.initValue = -0.5f;
+        record.boxOffsetYFront.initValue = 0.5f;
+        record.boxOffsetZBottom.initValue = -1.0f;
+        record.boxOffsetZTop.initValue = 1.0f;
+        break;
+    }
     case CreateTool::Sphere:
         std::get<wem::CollisionPayload>(payload).shape.kind = wem::CollisionShapeKind::Sphere;
         break;
@@ -164,6 +233,59 @@ void SeedPayload(CreateTool tool, wem::NodePayload& payload) {
         auto& ribbon = std::get<wem::Wc3RibbonEmitterPayload>(payload);
         ribbon.lifespan = 0.5f;
         ribbon.emissionRate = 30;
+        break;
+    }
+    case CreateTool::Sc2Particle: {
+        auto& pe = std::get<wem::Sc2ParticleEmitterPayload>(payload);
+        SeedSc2Shared(pe, 5.0f);
+        Rest(pe.emissionRate, 25.0f);
+        // Auto-calculated: an unkeyed emitter's peak is rate x lifetime.
+        pe.maxParticles = 125;
+        pe.rotationFlags = 0x2; // rotation relative
+        Rest(pe.uvTiling, Vector2f{1, 1});
+        break;
+    }
+    case CreateTool::Sc2Ribbon:
+    case CreateTool::Sc2SplineRibbon: {
+        auto& ribbon = std::get<wem::Sc2RibbonEmitterPayload>(payload);
+        SeedSc2Shared(ribbon, 1.0f);
+        // Elements a second, which over its one-second lifetime is the density.
+        ribbon.divisions = tool == CreateTool::Sc2SplineRibbon ? 60.0f : 30.0f;
+        ribbon.edges = 5;
+        ribbon.innerRadius = 0.5f; // 50%
+        Rest(ribbon.maxLength, 100.0f * kArtToolsUnit);
+        Rest(ribbon.active, 1u);
+        if (tool == CreateTool::Sc2SplineRibbon) {
+            // Its end point is named when committed. The two factors are the
+            // ribbon's and the end point's speeds, 100 each; the tangents start
+            // at zero, so it runs straight until one is drawn out.
+            wem::Sc2RibbonSplinePoint point;
+            Rest(point.velocityBaseFactor, 100.0f * kArtToolsUnit);
+            Rest(point.velocityEndFactor, 100.0f * kArtToolsUnit);
+            ribbon.splinePoints.push_back(point);
+        }
+        break;
+    }
+    case CreateTool::ForceField: {
+        // The exporter halves the height and length, and scales the strength.
+        auto& field = std::get<wem::ForceFieldPayload>(payload);
+        field.kind = wem::ForceKind::Radial;
+        field.volume = wem::ForceVolume::Sphere;
+        field.strength = 1000.0f * kArtToolsUnit;
+        field.width = 10.0f * kArtToolsUnit;
+        field.height = 0.5f * 10.0f * kArtToolsUnit;
+        field.length = 0.5f * 10.0f * kArtToolsUnit;
+        field.channels = 1;
+        field.affectsParticles = true;
+        field.affectsBodies = true;
+        break;
+    }
+    case CreateTool::VertexWarp: {
+        // Only the radius goes through the exporter's unit.
+        auto& warp = std::get<wem::VertexWarpPayload>(payload);
+        warp.radius = 1200.0f * kArtToolsUnit;
+        warp.height = 10.0f;
+        warp.strength = 1.0f;
         break;
     }
     // Every multiplier starts at 1, which is the effect as it was authored;
@@ -220,6 +342,8 @@ wem::NodeKind KindOf(CreateTool tool) {
 }
 
 bool ToolOffered(wem::ProfileId profile, CreateTool tool) {
+    if (tool == CreateTool::HitTest)
+        return wem::IsStarCraft(profile);
     return CreatableNodeKind(profile, KindOf(tool));
 }
 
@@ -235,14 +359,16 @@ std::span<const CreateStep> StepsOf(CreateTool tool) {
         return kPlaneSteps;
     case CreateTool::Ribbon:
         return kSpanSteps;
+    case CreateTool::Sc2SplineRibbon:
+        return kEndSteps;
     default:
         return kPlaceOnly;
     }
 }
 
-std::string DefaultNodeName(CreateTool tool, const wem::NodeTree& tree) {
+std::string DefaultNodeName(CreateTool tool, const wem::NodeTree& tree, wem::ProfileId profile) {
     if (tool == CreateTool::Attachment)
-        for (const char* point : AttachmentPointNames())
+        for (const char* point : AttachmentPointNames(profile))
             if (!NodeNameTaken(tree, point))
                 return point;
     if (tool == CreateTool::FaceFx && !NodeNameTaken(tree, Row(tool).stem))
@@ -268,13 +394,14 @@ u32 CreateParent(CreateTool tool, const wem::NodeTree& tree, u32 wanted) {
     return (RootOnly(tool) || wanted >= tree.size()) ? wem::kInvalidNode : wanted;
 }
 
-NodeDraft BeginDraft(CreateTool tool, const wem::NodeTree& tree, u32 parent, std::string name) {
+NodeDraft BeginDraft(CreateTool tool, const wem::NodeTree& tree, u32 parent, std::string name,
+                     wem::ProfileId profile) {
     NodeDraft draft;
     draft.tool = tool;
     wem::Node& node = draft.node;
     node.kind = KindOf(tool);
     node.parent = CreateParent(tool, tree, parent);
-    node.name = name.empty() ? DefaultNodeName(tool, tree) : std::move(name);
+    node.name = name.empty() ? DefaultNodeName(tool, tree, profile) : std::move(name);
     node.resetPayloadForKind();
     SeedPayload(tool, node.payload);
     draft.plane.origin = ParentBind(tree, node.parent).translation;
@@ -361,6 +488,16 @@ bool AimDraft(NodeDraft& draft, const wem::NodeTree& tree, const CreateRay& ray,
             shape->box.minimum.data[n] = std::min(h, 0.0f);
             shape->box.maximum.data[n] = std::max(h, 0.0f);
         }
+        return true;
+    }
+    case CreateStep::End: {
+        // On the plane the ribbon was placed on, as a second placement.
+        if (!Hit(ray, draft.plane.origin, Axis(n), &hit))
+            return false;
+        Vector3f offset = hit - draft.plane.origin;
+        for (u32 a = 0; a < 3; ++a)
+            offset.data[a] = a == n ? 0.0f : Snapped(offset.data[a], snap);
+        draft.end = draft.plane.origin + offset;
         return true;
     }
     case CreateStep::Span: {

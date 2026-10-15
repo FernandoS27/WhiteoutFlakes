@@ -984,6 +984,7 @@ ActivatedFile StorageExplorer::ActivatedOf(const std::string& archivePath, Stora
     af.kind = kind;
     af.isEffect = IsEffectKind(kind);
     af.isTexture = IsTextureKind(kind);
+    af.heroes = IsHeroes();
     af.provider = std::move(provider);
     if (deliverBytes_ && provider_) {
         if (auto data = provider_->ReadFile(archivePath)) {

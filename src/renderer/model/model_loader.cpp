@@ -2031,6 +2031,9 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
         // m3Surface at -1, which routes the draw down the BLS fallback.
         const auto sc2Ribbons = m3->GetSc2RibbonConfigs();
         const i32 ribBase = table->RibbonSurfaceBase();
+        // A respawn that keeps state hands back what the old actor ran, by id,
+        // as the WC3 loops take theirs.
+        KeptEffects* kept = respawn_.handle == actor.handle ? respawn_.kept : nullptr;
         for (i32 i = 0; i < (i32)sc2Ribbons.size(); ++i) {
             ribbon::RibbonDesc desc = ribbon::DescFromSc2Config(sc2Ribbons[i]);
             if (ribBase >= 0) {
@@ -2039,6 +2042,12 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
                     desc.priorityPlane = s->priority;
                 }
             }
+            if (kept)
+                for (auto& held : kept->ribbons)
+                    if (!held.empty() && held.key().id == i) {
+                        rs_.Ribbons().Adopt(std::move(held));
+                        break;
+                    }
             rs_.Ribbons().AddEmitter(actor.handle, i, desc);
         }
 
@@ -2099,10 +2108,21 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
                 // Seeded from stable identity, as every other dialect's are:
                 // the runtime's own generator takes it, so two actors of one
                 // model do not emit one cloud.
-                auto em = particle::EmitterFactory::Create(
-                    desc, rs_.Pipeline().LoadTimeProfile().Particles(),
-                    particle::MixSeed(actor.handle, (u32)i),
-                    {actor.handle, i, [this] { return rs_.Scene().AllocActorId(); }});
+                std::unique_ptr<particle::ParticleEmitter> em;
+                if (kept)
+                    for (auto& [key, held] : kept->particles) {
+                        particle::Emitter2* e2 = held ? held->AsEmitter2() : nullptr;
+                        if (!e2 || !e2->IsSc2() || key.id != i || key.output != desc->output)
+                            continue;
+                        e2->SetDesc(desc);
+                        em = std::move(held);
+                        break;
+                    }
+                if (!em)
+                    em = particle::EmitterFactory::Create(
+                        desc, rs_.Pipeline().LoadTimeProfile().Particles(),
+                        particle::MixSeed(actor.handle, (u32)i),
+                        {actor.handle, i, [this] { return rs_.Scene().AllocActorId(); }});
                 if (emitMesh && sc2Particles[i].emitShape ==
                                     static_cast<u8>(::whiteout::m3::EmitterShape::Mesh)) {
                     em->SetEmitMesh(emitMesh);

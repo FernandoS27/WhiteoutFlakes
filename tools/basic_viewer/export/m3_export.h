@@ -42,6 +42,9 @@ struct M3ExportRequest {
     /// With `options.war3ModTextures`: the StarCraft II install War3 (Mod)'s
     /// copies are read from. The map must depend on War3 (Mod) to find them.
     std::string starCraft2Install;
+    /// The *Check* row's run (EDIT_MODE_SC2_PROFILE_PLAN.md S3.6): everything
+    /// up to the write, and no file written.
+    bool checkOnly = false;
 };
 
 /// @brief What one export did.
@@ -55,6 +58,9 @@ struct M3ExportReport : ConversionReport {
     int hitTests = 0;        ///< Fuzzy hit tests written for collision shapes.
     int modelParticles = 0;  ///< Of the `PAR_`, model particles from spawning emitters.
     int spawnedModels = 0;   ///< `.m3` written for the models they spawn, theirs included.
+    /// The game editor's rules the written model breaks (`m3::CheckEditorRules`),
+    /// each "rule: what is wrong and what fixes it". Empty when all hold.
+    std::vector<std::string> checks;
 };
 
 /// @brief Convert @p request's model to StarCraft II and write it.

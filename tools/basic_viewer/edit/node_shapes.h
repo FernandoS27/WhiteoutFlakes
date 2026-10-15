@@ -137,20 +137,6 @@ struct NodeBodyEdge {
     f32 halfWidthPx = 0.0f;
 };
 
-/// Which way a camera node looks and how its field of view is measured, which
-/// the formats disagree on. MDX and M2 aim at the payload's `target` and give a
-/// diagonal angle; an M3 camera bone looks down its own -Z with +Y up, and a
-/// glTF camera down -Z of glTF space, which the import's permutation makes
-/// WEM's -X with +Z up. Both of those give a vertical angle.
-struct CameraConvention {
-    bool aimsAtTarget = true;
-    bool diagonalFov = true;
-    Vector3f forward{0, 0, -1}; ///< The node axis it looks down, with no target.
-    Vector3f up{0, 1, 0};
-};
-
-CameraConvention CameraConventionOf(wem::ProfileId profile);
-
 /// What a camera's frustum needs besides its node: the file's convention, and
 /// the shape of the view it would fill — the viewport's, which is what looking
 /// through it shows.

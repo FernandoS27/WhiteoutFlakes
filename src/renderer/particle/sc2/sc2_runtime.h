@@ -184,6 +184,10 @@ struct Runtime {
     /// record. See SC2_PARTICLE_RE.md §17.9.
     void Arm(const EmitterDesc& d) {
         store.Init(d.emit.maxParticles);
+        Derive(d);
+    }
+    /// The runtime words alone: a new desc on a live pool keeps its elements.
+    void Derive(const EmitterDesc& d) {
         const InitWords words = InitRuntimeWords(d);
         clock.stateFlags = words.stateFlags;
         emitFlagsWord = words.emitFlags;

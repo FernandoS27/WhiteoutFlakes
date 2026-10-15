@@ -247,7 +247,9 @@ CommandResult SceneMerge(CommandContext& context, const json::Value& json) {
     const std::string path = args.String("path");
     if (path.empty())
         return CommandResult::Fail("path is required: the model file to merge in.");
-    return MergeDonor(context.session, LoadDonorModel(io::FsPathFromUtf8(path), nullptr, /*needNodes=*/false), json);
+    const wem::RigConvention rig = context.session.Document().models[context.session.ModelIndex()].nodes.rig;
+    return MergeDonor(context.session, LoadDonorModel(io::FsPathFromUtf8(path), nullptr, /*needNodes=*/false, rig),
+                      json);
 }
 
 CommandResult SceneFracture(CommandContext& context, const json::Value& json) {

@@ -41,6 +41,10 @@ struct NodeViewOptions {
     bool showEvents = true;
     bool showCollision = true;
     bool showLabels = false;
+    /// Nodes draws an `ExplicitBind` rig's `authoritativePose` beside its rest
+    /// (EDIT_MODE_DESIGN §14.1): an `.m3` skins from a bind the rest chain is
+    /// not, 2.2 units off on Marine.
+    bool showBind = false;
     /// What the scene's depth buffer is allowed to do to the rig
     /// (EDIT_MODE_READABILITY_DESIGN.md §2).
     ///

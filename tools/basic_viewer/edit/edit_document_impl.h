@@ -75,6 +75,11 @@ struct EditService::PhysicsPreview : edit::PhysicsTestRun {
 
 struct EditService::Impl {
     ConversionOptimize optimize;
+    /// The test ground as last installed in the render settings, so a frame
+    /// that keeps it installs nothing (S7.4).
+    bool groundInstalled = false;
+    f32 groundHeight = 0.0f;
+    f32 groundTilt = 0.0f;
     /// The pose feed's physics (WEM_ANIMATION_RUNTIME_DESIGN.md §5.2): one
     /// runner for the session, clip and edit generation it was made for, so
     /// every edit, undo and clip change starts it again.

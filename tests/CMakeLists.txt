@@ -225,7 +225,12 @@ wdx_add_edit_test(bone_display_test bone_display_test.cpp)
 # G11 — the Materials workspace (EDIT_MODE_MATERIALS_DESIGN.md §14): make, copy,
 # name and delete materials and textures, each undone to byte-identical
 # reflection, and every value read back where the exporter writes it.
-wdx_add_edit_test(material_edits_test material_edits_test.cpp)
+# S6.0: the names the games compile into their executables, read from the
+# installed ones and compared with edit/names/*.inc. Hidden: it needs the games.
+wdx_add_edit_test(game_names_test game_names_test.cpp)
+target_compile_definitions(game_names_test PRIVATE WDX_SOURCE_DIR="${WhiteoutFlakes_SOURCE_DIR}")
+wdx_add_edit_test(material_edits_test material_edits_test.cpp
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_create.cpp")
 # The TVAnim Editor's device-free half (EDIT_MODE_TVANIM_PLAN.md §7): the solve
 # against the matrix the renderer composes, the gesture's one entry, Remove and
 # Convert to Keys as one undo step each, a material with no block, and a track
@@ -487,6 +492,10 @@ wdx_add_test(physics_cloth_census_test physics_cloth_census_test.cpp)
 # What a shipped .m3 keeps through WEM and back out, over one game's whole
 # storage (EDIT_MODE_SC2_PROFILE_PLAN.md S0.1). Hidden: `[.m3-carry]`.
 wdx_add_test(m3_carry_census_test m3_carry_census_test.cpp)
+# G-S3a: a shipped .m3 entered as Edit Mode enters it, saved and exported, is
+# the file it was (EDIT_MODE_SC2_PROFILE_PLAN.md S3a); and G-S3e, the pose feed
+# on it is the game's playback. Hidden: `[.sc2-entry]`.
+wdx_add_edit_test(sc2_entry_test sc2_entry_test.cpp)
 # The Workshop's Anim Transfer: the equivalence and the bake, judged by the
 # sampler.
 wdx_add_edit_test(anim_transfer_test anim_transfer_test.cpp)
@@ -547,6 +556,10 @@ wdx_add_edit_test(extent_edits_test extent_edits_test.cpp)
 set(WDX_COMMAND_SOURCES
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_create.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/localization.cpp")
+# G-S6 runs `clip_sc2` through the registry, which reaches every command.
+target_sources(sc2_entry_test PRIVATE ${WDX_COMMAND_SOURCES})
+target_link_libraries(sc2_entry_test PRIVATE WhiteoutFlakesConvert)
+target_include_directories(sc2_entry_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
 # Each tool's controls as data, the caddy's and the panel's one description
 # (EDIT_MODE_MODELLING_UX_DESIGN.md §11).
 wdx_add_edit_test(tool_fields_test tool_fields_test.cpp)

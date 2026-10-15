@@ -327,4 +327,24 @@ struct WorkshopState {
     edit::DrawnFile previewDrawn;
 };
 
+/// Whether a session editing @p profile is offered @p tool
+/// (EDIT_MODE_SC2_PROFILE_PLAN.md P13), as `WorkspaceOffered` is for the
+/// workspaces. Under StarCraft II and Heroes: the animation tools; Fracture
+/// and Soft Body come with the Physics workspace (S8), the scene tools after,
+/// and the Portrait Maker never, since it makes Warcraft III's portrait.
+inline bool WorkshopToolOffered(::whiteout::models::wem::ProfileId profile, WorkshopState::Tool tool) {
+    if (!::whiteout::models::wem::IsStarCraft(profile))
+        return true;
+    switch (tool) {
+    case WorkshopState::Tool::AnimTransfer:
+    case WorkshopState::Tool::TrackSets:
+    case WorkshopState::Tool::PoseStages:
+    case WorkshopState::Tool::AnimLayers:
+    case WorkshopState::Tool::ReduceKeys:
+        return true;
+    default:
+        return false;
+    }
+}
+
 } // namespace whiteout::flakes

@@ -420,7 +420,14 @@ std::shared_ptr<M3ModelAdapter> M3ModelAdapter::Load(const ContentRef& ref,
 M3ModelAdapter::M3ModelAdapter(::whiteout::m3::Model model) : model_(std::move(model)) {
     // Before anything reads a material: past this point the model has no
     // data-driven maps left that could have been standard ones.
-    M3RestoreDataDrivenMaterials(model_);
+    std::vector<::whiteout::m3::MaterialMap> maps = model_.materialMaps;
+    const std::size_t standards = model_.standardMaterials.size();
+    const M3DataDrivenResult restore = M3RestoreDataDrivenMaterials(model_);
+    if (restore.restored + restore.approximated != 0) {
+        authoredMaps_ = std::move(maps);
+        authoredStandards_ = standards;
+        restoredMaterials_ = true;
+    }
 
     // Division 0 is the highest detail level. LOD selection is a later phase;
     // taking one and saying so beats taking whichever happens to be first
@@ -845,6 +852,16 @@ i32 MaddEnvioBlendOp(const ::whiteout::m3::DataDrivenMaterial& madd) {
 }
 
 } // namespace
+
+::whiteout::m3::Model M3ModelAdapter::AuthoredModel() const {
+    ::whiteout::m3::Model out = model_;
+    if (restoredMaterials_) {
+        out.materialMaps = authoredMaps_;
+        out.standardMaterials.erase(out.standardMaterials.begin() + static_cast<std::ptrdiff_t>(authoredStandards_),
+                                    out.standardMaterials.end());
+    }
+    return out;
+}
 
 M3DataDrivenResult M3RestoreDataDrivenMaterials(::whiteout::m3::Model& model) {
     using ::whiteout::m3::BlendMode;
@@ -1319,33 +1336,18 @@ void M3ModelAdapter::CreatePoseStages(renderer::animation::PoseStageList& out) c
     }
 
     // ---- PATU ------------------------------------------------------------
+    // The record whole: its rows are the turret's frame, its weights and
+    // limits what `CTurretSolver` reads (m3_pose_solvers.h). The turn rate is
+    // the actor's, which no model holds.
     for (const auto& tb : model_.turretBehaviors) {
         if (tb.boneIndex >= model_.bones.size())
             continue;
-        // The permitted axis, from the descriptor's third basis row.
-        //
-        // Every PATU descriptor in the corpus is an identity transform with
-        // zero weights and zero limits (checked, not assumed — see
-        // m3_solver_test's corpus sweep), so this reduces to +Z, which is the
-        // yaw axis in StarCraft II's Z-up space and the right answer for a
-        // turret. The chunk names the bone and essentially nothing else; the
-        // axis, limits and turn rate a game would use live in SC2's Actor data,
-        // which is not in the model and not something we have.
-        const Vector3f axis{tb.transform.data[2][0], tb.transform.data[2][1],
-                            tb.transform.data[2][2]};
-        out.push_back(std::make_unique<M3TurretStage>(
-            static_cast<i32>(tb.boneIndex), axis,
-            // No turn rate is parsed; `yawWeight` is the closest authored
-            // quantity and behaves as one (larger = swings faster). A zero
-            // weight would freeze the turret, so it falls back to a rate that
-            // crosses 180 degrees in about a second.
-            tb.yawWeight > 0.0f ? tb.yawWeight : 3.0f, tb.yawLimited != 0, tb.yawMin,
-            tb.yawMax));
+        out.push_back(std::make_unique<M3TurretStage>(static_cast<i32>(tb.boneIndex), tb));
     }
 
 #if WDX_HAS_PHYSICS
     // ---- PHRB/PHYJ -------------------------------------------------------
-    // Physics is last in the list by contract: solvers correct the animated
+    // Physics follows the solvers by contract: they correct the animated
     // pose and physics consumes the corrected one (`pose_stage.h`). Nothing
     // for the overwhelming majority of models, whose rigid bodies are
     // kinematic hit proxies that never become dynamic.
@@ -1362,6 +1364,24 @@ void M3ModelAdapter::CreatePoseStages(renderer::animation::PoseStageList& out) c
         out.push_back(std::move(stage));
     }
 #endif
+
+    // ---- BBSC, again -----------------------------------------------------
+    // StarCraft II faces its billboards in the draw-prep pass, after every
+    // solver: a sprite under a turret faces the camera however the turret
+    // turned. `Evaluate` faced them already, so only a model a solver can
+    // move needs the second pass, and only for a bone under another bone.
+    if (!model_.billboardBehaviors.empty() && (!model_.ikJoints.empty() || !model_.turretBehaviors.empty())) {
+        std::vector<M3BillboardStage::Entry> entries;
+        for (std::size_t bone = 0; bone < boneBillboard_.size(); ++bone) {
+            const ::whiteout::u16 parent = model_.bones[bone].parentIndex;
+            if (boneBillboard_[bone] < 0 || parent == 0xFFFFu || parent >= model_.bones.size())
+                continue;
+            entries.push_back({static_cast<i32>(bone), static_cast<i32>(parent),
+                               model_.billboardBehaviors[static_cast<std::size_t>(boneBillboard_[bone])]});
+        }
+        if (!entries.empty())
+            out.push_back(std::make_unique<M3BillboardStage>(std::move(entries)));
+    }
 }
 
 SkeletonData M3ModelAdapter::GetSkeleton() {
@@ -1622,6 +1642,10 @@ void M3ModelAdapter::BuildLayers(const PoseRequest& req, std::vector<M3Layer>& o
         const ClipRef& clip = clips[c];
         if (tables_.SequenceCount() == 0)
             break;
+        // -1 is the bind (pose_request.h), which plays nothing; wrapped, it
+        // played the last sequence.
+        if (clip.sequence < 0)
+            continue;
         // Wrapped rather than dropped. Hosts pass a raw, unbounded index and
         // rely on the wrap — it is what `ClipPlaylist::Advance` does — and a
         // dropped layer here is invisible: the model renders in bind pose and
@@ -1672,9 +1696,13 @@ renderer::model::FrameState M3ModelAdapter::Evaluate(const PoseRequest& req) con
 
     std::vector<M3Layer> layers;
     BuildLayers(req, layers);
+    // A request for the bind alone (pose_request.h): the bones stand where IREF
+    // bound the mesh, so every skin matrix is the identity. Their AnimRef
+    // defaults, which an empty layer list falls to, are the pose the game shows
+    // when nothing plays, and that is not the bind.
+    const bool atBind = !req.clips.empty() && std::all_of(req.clips.begin(), req.clips.end(),
+                                                          [](const ClipRef& c) { return c.sequence < 0; });
 
-    // Bind pose when nothing is playing: every channel falls back to its
-    // AnimRef default, which is exactly what an empty layer list produces.
     fs.boneWorldMatrices.resize(boneCount);
 #if WDX_HAS_PHYSICS
     // The cloth particles' nodes, seeded so an actor whose stage has not run
@@ -1738,6 +1766,8 @@ renderer::model::FrameState M3ModelAdapter::Evaluate(const PoseRequest& req) con
         bool sampled = false;
         if (ov != nullptr && ov->replace) {
             fs.boneWorldMatrices[i] = ov->m;
+        } else if (atBind && i < model_.initialReference.size()) {
+            fs.boneWorldMatrices[i] = Matrix44f::inverse(model_.initialReference[i].matrix);
         } else {
             const Vector3f t = SampleRef(b.position, layers);
             const Quaternion r = SampleRef(b.rotation, layers);
@@ -1761,7 +1791,7 @@ renderer::model::FrameState M3ModelAdapter::Evaluate(const PoseRequest& req) con
                 fs.boneWorldMatrices[i] = local;
         }
 
-        if (billboarding && boneBillboard_[i] >= 0) {
+        if (billboarding && !atBind && boneBillboard_[i] >= 0) {
             // A bone hanging off the model root keeps its own animated rotation
             // composed onto the billboard — that is what lets a root-level
             // sprite spin in the screen plane. A child bone's is discarded, and
@@ -2243,19 +2273,8 @@ std::vector<renderer::effects::Sc2RibbonEmitterConfig> M3ModelAdapter::GetSc2Rib
             renderer::effects::Sc2SplineRibbonConfig sc;
             sc.emissionOffset = sr.emissionOffset;
             sc.emissionVector = sr.emissionVector;
-            // SRIB 0x18..0x2F are FOUR raw floats x2 (endTangent/endOffset)
-            // that WhiteoutLib still parses under the pre-RE labels — a
-            // 20-byte AnimRef plus `reserved` (RE §1.2). The parse is a
-            // byte-faithful field copy, so the vectors reassemble exactly
-            // from the mislabeled members until the WhiteoutLib struct is
-            // relabeled (planned with the spline phase).
-            sc.endTangent = {
-                std::bit_cast<f32>(static_cast<u32>(sr.velocity.interpType) |
-                                   (static_cast<u32>(sr.velocity.flags) << 16)),
-                std::bit_cast<f32>(sr.velocity.animId), sr.velocity.initValue};
-            sc.endOffset = {sr.velocity.nullValue,
-                            std::bit_cast<f32>(sr.velocity.unused),
-                            std::bit_cast<f32>(sr.reserved)};
+            sc.endTangent = sr.endTangent;
+            sc.endOffset = sr.endOffset;
             sc.boneIndex = static_cast<i32>(sr.boneIndex);
             sc.emissionVectorNormFactor = sr.emissionVectorNormFactor;
             sc.velocityNormFactor = sr.velocityNormFactor;

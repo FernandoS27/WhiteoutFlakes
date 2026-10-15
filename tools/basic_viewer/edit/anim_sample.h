@@ -159,6 +159,13 @@ struct NodeSolveFrame {
     Matrix44f rotateBasis = Matrix44f::identity();
 };
 NodeSolveFrame SolveFrameOf(const wem::NodeTree& tree, const NodePose& pose, u32 node);
+/// @p node composed as `wem::Animator` composes it, from @p t, @p r and @p s
+/// and its parent's frame in @p pose: its frame and both bases. A pivot rig's
+/// are `io::ComposeNode`'s; an explicit rig's node is its own transform under
+/// its parent's frame, which is then both bases, and a bone in model space
+/// composes as a root (EDIT_MODE_SC2_PROFILE_PLAN.md S3.3).
+NodeSolveFrame ComposeNodeOf(const wem::NodeTree& tree, const NodePose& pose, u32 node, const Vector3f& t,
+                             const Quaternion& r, const Vector3f& s);
 
 /// The two halves of a gizmo drag, against one of those frames
 /// (EDIT_MODE_ANIMATIONS_DESIGN.md §5.1). `TurnInBasis` is a world delta

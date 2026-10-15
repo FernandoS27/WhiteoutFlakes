@@ -223,23 +223,25 @@ bool DocumentLoader::OpenDocument(const fs::path& path, bool effect, std::string
 }
 
 bool DocumentLoader::OpenStorageDocument(const std::string& archivePath, bool effect,
-                                         std::shared_ptr<io::IContentProvider> provider) {
+                                         std::shared_ptr<io::IContentProvider> provider,
+                                         std::optional<bool> heroes) {
     // The Storage Explorer's provider opens its storage on first read, and for a
     // double-clicked model that read is this load: put a bar in front of it.
     if (auto* fp = dynamic_cast<io::FileContentProvider*>(provider.get())) {
         const io::StorageState state = fp->StoragesState();
         if (state != io::StorageState::Open && state != io::StorageState::Failed) {
-            session_.RunStorageOpenTask(*fp, [this, archivePath, effect, provider](bool) {
-                OpenStorageDocumentNow(archivePath, effect, provider);
+            session_.RunStorageOpenTask(*fp, [this, archivePath, effect, provider, heroes](bool) {
+                OpenStorageDocumentNow(archivePath, effect, provider, heroes);
             });
             return true;
         }
     }
-    return OpenStorageDocumentNow(archivePath, effect, std::move(provider));
+    return OpenStorageDocumentNow(archivePath, effect, std::move(provider), heroes);
 }
 
 bool DocumentLoader::OpenStorageDocumentNow(const std::string& archivePath, bool effect,
-                                            std::shared_ptr<io::IContentProvider> provider) {
+                                            std::shared_ptr<io::IContentProvider> provider,
+                                            std::optional<bool> heroes) {
     const fs::path apath = io::FsPathFromUtf8(archivePath);
     // The document reads through the EXPLORER's provider, so the model resolves
     // from the storage the user is browsing.
@@ -261,6 +263,16 @@ bool DocumentLoader::OpenStorageDocumentNow(const std::string& archivePath, bool
 
         service_.Loader().RequestClearAll();
         doc.state.modelPath = apath;
+        // Heroes and StarCraft II write one format at overlapping versions, so
+        // a `.m3` is the game of the install it came out of (P8).
+        if (!effect && io::GetLowerExtension(archivePath) == ".m3") {
+            const auto* fp = dynamic_cast<const io::FileContentProvider*>(provider.get());
+            if (!heroes && fp && fp->Game() == ProductId::Sc2)
+                if (const std::string root = fp->RootOf(archivePath); !root.empty())
+                    heroes = fp->IsHeroesRoot(root);
+            if (heroes)
+                doc.state.sourceGame = *heroes ? wem::ProfileId::Heroes : wem::ProfileId::Sc2;
+        }
         model::Actor* hero =
             effect ? service_.Loader().SpawnUnitFromSource(std::make_shared<model::CornEffectSource>(archivePath))
                    : service_.Loader().SpawnUnit(archivePath);

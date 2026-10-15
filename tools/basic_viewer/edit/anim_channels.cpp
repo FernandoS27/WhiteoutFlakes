@@ -2,10 +2,12 @@
 
 #include <whiteout/models/wem/anim/rests.h>
 #include <whiteout/models/wem/anim/track_read.h>
+#include <whiteout/models/wem/native/m3_native.h>
 #include <whiteout/models/wem/native/mdx_native.h>
 #include <whiteout/models/wem/nodes/fields.h>
 
 #include <algorithm>
+#include <span>
 #include <variant>
 
 namespace whiteout::flakes::edit {
@@ -76,6 +78,85 @@ void AddEmitterProperty(std::vector<TrackRow>& rows, u32 node, u32 property, con
                        name, section));
 }
 
+/// A StarCraft II property's row: named and grouped as its form field is, so a
+/// keyed row and its field's chip are one; typed as the library declares it.
+struct Sc2Row {
+    u32 property;
+    const char* name;
+    const char* section;
+};
+
+constexpr Sc2Row kSc2ParticleRows[] = {
+    {static_cast<u32>(wem::Sc2ParticleProperty::EmissionRate), "edit.field.emission_rate", "edit.section.emission"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::SquirtAmount), "edit.field.squirt_amount", "edit.section.emission"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::ShapeOuter), "edit.field.shape_outer", "edit.section.emission"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::ShapeInner), "edit.field.shape_inner", "edit.section.emission"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::OuterRadius), "edit.field.outer_radius", "edit.section.emission"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::InnerRadius), "edit.field.inner_radius", "edit.section.emission"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::InitialSpeed), "edit.field.speed", "edit.section.motion"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::InitialSpeedRandom), "edit.field.speed_random", "edit.section.motion"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::InitialYaw), "edit.field.yaw", "edit.section.motion"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::InitialPitch), "edit.field.pitch", "edit.section.motion"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::InitialHorizontal), "edit.field.spread_horizontal", "edit.section.motion"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::InitialVertical), "edit.field.spread_vertical", "edit.section.motion"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::ParticleVelocity), "edit.field.particle_velocity", "edit.section.motion"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::Lifetime), "edit.field.lifespan", "edit.section.lifetime"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::LifetimeRandom), "edit.field.lifespan_random", "edit.section.lifetime"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::SizeAnimation), "edit.field.size", "edit.section.size"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::SizeRandomAnimation), "edit.field.random", "edit.section.size"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::ColorStart), "edit.field.stage_start", "edit.section.colour"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::ColorMid), "edit.field.stage_middle", "edit.section.colour"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::ColorEnd), "edit.field.stage_end", "edit.section.colour"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::AlphaThreshold), "edit.field.alpha_threshold", "edit.section.colour"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::RotationAnimation), "edit.panel.rotation", "edit.section.rotation"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::RotationRandomAnimation), "edit.field.random", "edit.section.rotation"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::UvOffset), "edit.field.uv_offset", "edit.section.instance"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::UvAngle), "edit.field.uv_angle", "edit.section.instance"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::UvTiling), "edit.field.uv_tiling", "edit.section.instance"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::TrailEmissionRate), "edit.field.trail_rate", "edit.section.trail"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::LowerBound), "edit.field.lower_bound", "edit.section.other"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::UpperBound), "edit.field.upper_bound", "edit.section.other"},
+    {static_cast<u32>(wem::Sc2ParticleProperty::PhaseShift), "edit.field.phase_shift", "edit.section.other"},
+};
+
+constexpr Sc2Row kSc2RibbonRows[] = {
+    {static_cast<u32>(wem::Sc2RibbonProperty::Active), "edit.field.active", "edit.section.shape"},
+    {static_cast<u32>(wem::Sc2RibbonProperty::MaxLength), "edit.field.max_length", "edit.section.shape"},
+    {static_cast<u32>(wem::Sc2RibbonProperty::InitialSpeed), "edit.field.speed", "edit.section.motion"},
+    {static_cast<u32>(wem::Sc2RibbonProperty::InitialSpeedRandom), "edit.field.speed_random", "edit.section.motion"},
+    {static_cast<u32>(wem::Sc2RibbonProperty::InitialYaw), "edit.field.yaw", "edit.section.motion"},
+    {static_cast<u32>(wem::Sc2RibbonProperty::InitialPitch), "edit.field.pitch", "edit.section.motion"},
+    {static_cast<u32>(wem::Sc2RibbonProperty::InitialHorizontal), "edit.field.spread_horizontal", "edit.section.motion"},
+    {static_cast<u32>(wem::Sc2RibbonProperty::InitialVertical), "edit.field.spread_vertical", "edit.section.motion"},
+    {static_cast<u32>(wem::Sc2RibbonProperty::ParticleVelocity), "edit.field.particle_velocity", "edit.section.motion"},
+    {static_cast<u32>(wem::Sc2RibbonProperty::Lifetime), "edit.field.lifespan", "edit.section.lifetime"},
+    {static_cast<u32>(wem::Sc2RibbonProperty::LifetimeRandom), "edit.field.lifespan_random", "edit.section.lifetime"},
+    {static_cast<u32>(wem::Sc2RibbonProperty::SizeAnimation), "edit.field.size", "edit.section.size"},
+    {static_cast<u32>(wem::Sc2RibbonProperty::ColorStart), "edit.field.stage_start", "edit.section.colour"},
+    {static_cast<u32>(wem::Sc2RibbonProperty::ColorMid), "edit.field.stage_middle", "edit.section.colour"},
+    {static_cast<u32>(wem::Sc2RibbonProperty::ColorEnd), "edit.field.stage_end", "edit.section.colour"},
+    {static_cast<u32>(wem::Sc2RibbonProperty::RotationAnimation), "edit.panel.rotation", "edit.section.rotation"},
+    {static_cast<u32>(wem::Sc2RibbonProperty::Overlay), "edit.field.overlay", "edit.section.other"},
+};
+
+constexpr Sc2Row kWarpRows[] = {
+    {static_cast<u32>(wem::VertexWarpProperty::Radius), "physics.force.radius", "edit.kind.sc2_warp"},
+    {static_cast<u32>(wem::VertexWarpProperty::Height), "physics.force.height", "edit.kind.sc2_warp"},
+    {static_cast<u32>(wem::VertexWarpProperty::Strength), "physics.force.strength", "edit.kind.sc2_warp"},
+    {static_cast<u32>(wem::VertexWarpProperty::Angular), "edit.field.warp_angular", "edit.kind.sc2_warp"},
+    {static_cast<u32>(wem::VertexWarpProperty::Axial), "edit.field.warp_axial", "edit.kind.sc2_warp"},
+    {static_cast<u32>(wem::VertexWarpProperty::Radial), "edit.field.warp_radial", "edit.kind.sc2_warp"},
+};
+
+void AddSc2Rows(std::vector<TrackRow>& rows, u32 node, wem::NodeKind kind, std::span<const Sc2Row> table) {
+    for (const Sc2Row& entry : table) {
+        const u32 sub = wem::EmitterPropertySub(entry.property);
+        const wem::EmitterPropertyDesc* desc = wem::FindEmitterProperty(kind, sub);
+        rows.push_back(Row(NodeTarget(node, Channel::EmitterProperty, sub), desc ? desc->type : Type::F32, entry.name,
+                           entry.section));
+    }
+}
+
 const wem::native::MdxLayer* NativeLayer(const wem::Material& material, u32 ordinal) {
     const auto* block = std::get_if<wem::native::MdxMaterial>(&material.Native());
     return block && ordinal < block->layers.size() ? &block->layers[ordinal] : nullptr;
@@ -122,8 +203,10 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
     // A camera is not in the hierarchy: its translation keys add to its
     // position and its target keys to what it looks at, and in place of a
     // rotation and a scale it rolls about its line of sight (KCTR, KTTR, KCRL).
+    // StarCraft II's looks down the bone it rides, and keys as that bone (V24).
+    const bool starcraft = wem::IsStarCraft(document.defaultProfile);
     rows.push_back(Row(NodeTarget(node, Channel::Translation), Type::F32x3, "track.position", kTransform));
-    if (kind == wem::NodeKind::Camera) {
+    if (kind == wem::NodeKind::Camera && !starcraft) {
         rows.push_back(Row(NodeTarget(node, Channel::Target), Type::F32x3, "track.target", kTransform));
         rows.push_back(Row(NodeTarget(node, Channel::Roll), Type::F32, "track.roll", kTransform));
     } else {
@@ -138,6 +221,8 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
     case wem::NodeKind::Camera: {
         constexpr const char* kDof = "edit.section.depth_of_field";
         rows.push_back(Row(NodeTarget(node, Channel::Visibility), Type::F32, "track.visibility", kVisibility));
+        if (starcraft) // CAM_ holds no AnimRef for them.
+            break;
         rows.push_back(Row(NodeTarget(node, Channel::FocusDistance), Type::F32, "edit.panel.focus_distance", kDof));
         rows.push_back(Row(NodeTarget(node, Channel::FocalLength), Type::F32, "edit.panel.focal_length", kDof));
         rows.push_back(Row(NodeTarget(node, Channel::FStop), Type::F32, "edit.panel.f_stop", kDof));
@@ -208,6 +293,19 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
         AddEmitterProperty(rows, node, static_cast<u32>(P::Speed), "edit.field.speed", kParticles);
         break;
     }
+    // A `PARC` keys its own rate and squirt, and nothing else.
+    case wem::NodeKind::Sc2ParticleEmitter: {
+        const auto* particle = std::get_if<wem::Sc2ParticleEmitterPayload>(&source.nodes.nodes[node].payload);
+        const std::span<const Sc2Row> all(kSc2ParticleRows);
+        AddSc2Rows(rows, node, kind, particle && particle->isCopy() ? all.first(2) : all);
+        break;
+    }
+    case wem::NodeKind::Sc2RibbonEmitter:
+        AddSc2Rows(rows, node, kind, kSc2RibbonRows);
+        break;
+    case wem::NodeKind::VertexWarp:
+        AddSc2Rows(rows, node, kind, kWarpRows);
+        break;
     // What Simulate's strip keys (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §4.6).
     case wem::NodeKind::ForceField: {
         constexpr const char* kForces = "physics.list.forces";
@@ -218,10 +316,16 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
         AddEmitterProperty(rows, node, static_cast<u32>(P::Length), "physics.force.length", kForces);
         break;
     }
+    case wem::NodeKind::Bone:
+    case wem::NodeKind::Helper:
+        // StarCraft II's bone hides what hangs from it (BONE's visibility).
+        if (starcraft)
+            rows.push_back(Row(NodeTarget(node, Channel::Visibility), Type::F32, "track.visibility", kVisibility));
+        break;
     default:
-        // A bone, a helper, an event and a collision shape have their
-        // transform alone: a bone hides what it carries through its geosets,
-        // and an event's firing times are no channel (`EventTrack`).
+        // A Warcraft III bone, a helper, an event and a collision shape have
+        // their transform alone: a bone hides what it carries through its
+        // geosets, and an event's firing times are no channel (`EventTrack`).
         break;
     }
 
@@ -252,6 +356,66 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
     return Joined(source, std::move(rows));
 }
 
+namespace {
+
+/// A `MAT_`'s tracks, as the `.m3` import declares them, each in the type it
+/// keys (EDIT_MODE_SC2_PROFILE_PLAN.md S4.3): the material's own, then each
+/// layer's; a composite's are its sections' weights. A layer's rare refs (a
+/// volume texture's W, the tri-planar projection) are listed where keyed.
+std::vector<TrackRow> Sc2MaterialTracks(const wem::Model& source, const wem::Material& material,
+                                        wem::ProfileId profile, u32 slot) {
+    std::vector<TrackRow> rows;
+    const auto at = [&](u32 sub, Channel channel) {
+        return MaterialTarget(Kind::MaterialLayer, profile, slot, sub, channel);
+    };
+    if (const auto* block = std::get_if<wem::native::M3Material>(&material.Native()))
+        if (const auto* composite = std::get_if<wem::native::M3Composite>(&block->body)) {
+            for (u32 k = 0; k < composite->sections.size(); ++k) {
+                TrackRow row = Row(at(k, Channel::SectionWeight), Type::F32, "track.section_weight", "track.material");
+                const u32 map = composite->sections[k].materialIndex;
+                row.label = map < source.materialSlots.size() ? source.materialSlots[map] : std::to_string(k);
+                rows.push_back(std::move(row));
+            }
+            return rows;
+        }
+    rows.push_back(Row(at(wem::kWholeMaterial, Channel::ParallaxHeight), Type::F32, "track.parallax", "track.material"));
+    rows.push_back(Row(at(wem::kWholeMaterial, Channel::MotionBlur), Type::F32, "track.motion_blur", "track.material"));
+    const wem::CommonMaterial& common = material.Common();
+    for (u32 ordinal = 0; ordinal < common.ordinalCount(); ++ordinal) {
+        const auto layer = [&](Channel channel) { return at(ordinal, channel); };
+        rows.push_back(Row(layer(Channel::Alpha), Type::F32, "track.alpha", "track.layer"));
+        rows.push_back(Row(layer(Channel::Color), Type::F32x4, "track.color", "track.layer"));
+        rows.push_back(Row(layer(Channel::Weight), Type::F32, "mat.m3.layer.rgb_multiply", "track.layer"));
+        rows.push_back(Row(layer(Channel::ColorAdd), Type::F32, "mat.m3.layer.rgb_add", "track.layer"));
+        rows.push_back(Row(layer(Channel::TextureIndex), Type::U32, "track.texture", "track.layer"));
+        constexpr struct {
+            Channel channel;
+            Type type;
+            const char* name;
+        } kRare[] = {{Channel::UvWTranslate, Type::F32, "track.uv_w_offset"},
+                     {Channel::UvWScale, Type::F32, "track.uv_w_tiling"},
+                     {Channel::TriplanarTranslate, Type::F32x3, "track.triplanar_offset"},
+                     {Channel::TriplanarScale, Type::F32x3, "track.triplanar_scale"}};
+        for (const auto& rare : kRare)
+            if (FindChannel(source, layer(rare.channel)))
+                rows.push_back(Row(layer(rare.channel), rare.type, rare.name, "track.layer"));
+        for (const wem::MaterialFeature& feature : common.features) {
+            if (feature.layer != ordinal || feature.kind() != wem::FeatureKind::UvAnimation)
+                continue;
+            const auto of = [&](Channel channel) {
+                return MaterialTarget(Kind::MaterialFeature, profile, slot, feature.id, channel);
+            };
+            constexpr const char* kUv = "track.texture_animation";
+            rows.push_back(Row(of(Channel::UvTranslate), Type::F32x2, "track.uv_translation", kUv));
+            rows.push_back(Row(of(Channel::UvRotate), Type::F32x3, "track.uv_rotation", kUv));
+            rows.push_back(Row(of(Channel::UvScale), Type::F32x2, "track.uv_scale", kUv));
+        }
+    }
+    return rows;
+}
+
+} // namespace
+
 std::vector<TrackRow> MaterialTracks(const wem::Document& document, u32 model, wem::ProfileId profile,
                                      u32 slot) {
     std::vector<TrackRow> rows;
@@ -261,6 +425,8 @@ std::vector<TrackRow> MaterialTracks(const wem::Document& document, u32 model, w
     const wem::Material* material = wem::Resolve(source, slot, profile);
     if (!material)
         return rows;
+    if (wem::IsStarCraft(profile))
+        return Joined(source, Sc2MaterialTracks(source, *material, profile, slot));
     const wem::CommonMaterial& common = material->Common();
     // A layer track names the layer's position in the stack its profile keeps,
     // which is its index in the native block (`ImportMaterial`). The common

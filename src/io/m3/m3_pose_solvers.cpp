@@ -1,7 +1,10 @@
 #include "io/m3/m3_pose_solvers.h"
 
+#include "io/m3/m3_billboard.h"
+
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 
 namespace whiteout::flakes::io {
 
@@ -76,7 +79,62 @@ Matrix44f RotateAbout(const Matrix44f& m, const Vector3f& pivot, const Vector3f&
     return out;
 }
 
+Vector3f Scaled(const Vector3f& v, f32 k) {
+    return {v.x * k, v.y * k, v.z * k};
+}
+
+/// A row-vector rotation matrix whose rows are the images of x, y and z.
+Matrix44f Rows(const Vector3f& x, const Vector3f& y, const Vector3f& z) {
+    Matrix44f m = Matrix44f::identity();
+    const Vector3f rows[3] = {x, y, z};
+    for (i32 r = 0; r < 3; ++r) {
+        m.data[r][0] = rows[r].x;
+        m.data[r][1] = rows[r].y;
+        m.data[r][2] = rows[r].z;
+    }
+    return m;
+}
+
+/// `sub_10055AC20` over a projection: @p d with its share along @p normal
+/// taken off, then @p weight of it given back — 0 keeps none of that turn,
+/// 1 all of it (`CTurretSolver`'s first helper, `0x102A31F50`).
+Vector3f Weigh(const Vector3f& d, const Vector3f& normal, f32 weight) {
+    const Vector3f flat = Sub(d, Scaled(normal, Dot(d, normal)));
+    if (Length(flat) <= 1e-6f)
+        return d;
+    const Vector3f off = Normalize(flat);
+    return Normalize(Add(off, Scaled(Sub(d, off), weight)), d);
+}
+
 } // namespace
+
+void M3CarryDescendants(FrameState& fs, std::span<const i32> parents,
+                        std::span<const std::pair<i32, Matrix44f>> moved) {
+    if (moved.empty())
+        return;
+    const std::size_t count = std::min(fs.boneWorldMatrices.size(), parents.size());
+    const auto movedAt = [&](i32 bone) -> const std::pair<i32, Matrix44f>* {
+        for (const auto& entry : moved)
+            if (entry.first == bone)
+                return &entry;
+        return nullptr;
+    };
+    for (std::size_t b = 0; b < count; ++b) {
+        if (movedAt(static_cast<i32>(b)))
+            continue;
+        // The nearest ancestor this stage moved: a bone's world is its local
+        // chain times that ancestor's, so it takes the ancestor's change.
+        i32 p = parents[b];
+        for (std::size_t guard = 0; p >= 0 && static_cast<std::size_t>(p) < count && guard <= count; ++guard) {
+            if (const auto* ancestor = movedAt(p)) {
+                fs.boneWorldMatrices[b] = fs.boneWorldMatrices[b] * Matrix44f::inverse(ancestor->second) *
+                                          fs.boneWorldMatrices[static_cast<std::size_t>(p)];
+                break;
+            }
+            p = parents[static_cast<std::size_t>(p)];
+        }
+    }
+}
 
 f32 M3TurretEase(f32 t) {
     t = (t < 0.0f) ? 0.0f : ((t > 1.0f) ? 1.0f : t);
@@ -219,86 +277,177 @@ void M3JtIkStage::Run(FrameState& fs, const PoseStageContext& ctx) {
     }
 
     // ---- write back ------------------------------------------------------
-    // Root-first, and every bone of the chain — a stage that moved a parent
-    // owns its descendants (pose_stage.h). Bones hanging off the chain that
-    // are not in it are the model's problem, and SC2 has the same gap.
-    for (std::size_t i = 0; i < chain_.size(); ++i)
+    // Every bone of the chain, then everything hanging off it — a toe, an
+    // armour plate on the knee — which StarCraft II re-composes from the
+    // chain's new locals.
+    std::vector<std::pair<i32, Matrix44f>> moved;
+    for (std::size_t i = 0; i < chain_.size(); ++i) {
+        moved.emplace_back(chain_[i], fs.boneWorldMatrices[chain_[i]]);
         fs.boneWorldMatrices[chain_[i]] = work[i];
+    }
+    M3CarryDescendants(fs, ctx.nodeParents, moved);
 }
 
 // ---------------------------------------------------------------------------
 // PATU
 // ---------------------------------------------------------------------------
 
+M3TurretStage::M3TurretStage(i32 bone, const ::whiteout::m3::TurretBehavior& record, f32 turnRatePerSec)
+    : bone_(bone), turnRate_(turnRatePerSec) {
+    const Matrix44f& m = record.transform;
+    const Vector3f row0{m.data[0][0], m.data[0][1], m.data[0][2]};
+    const Vector3f row1{m.data[1][0], m.data[1][1], m.data[1][2]};
+    const Vector3f row2{m.data[2][0], m.data[2][1], m.data[2][2]};
+    forward_ = Normalize(row0, {1.0f, 0.0f, 0.0f});
+    side_ = Normalize(Sub(row1, Scaled(forward_, Dot(row1, forward_))), {0.0f, 1.0f, 0.0f});
+    // Up as the record has it, square to the other two.
+    const Vector3f cross = Cross(forward_, side_);
+    up_ = Dot(cross, row2) < 0.0f ? Scaled(cross, -1.0f) : cross;
+    yawLimited_ = (record.yawLimited & 2u) != 0;
+    yawMin_ = record.yawMin;
+    yawMax_ = record.yawMax;
+    yawWeight_ = record.yawWeight;
+    pitchLimited_ = (record.pitchLimited & 2u) != 0;
+    pitchMin_ = record.pitchMin;
+    pitchMax_ = record.pitchMax;
+    pitchWeight_ = record.pitchWeight;
+}
+
+std::pair<f32, f32> M3TurretStage::Demand(const Vector3f& direction) const {
+    // In the turret's own frame: x forward, y side, z up.
+    Vector3f d = Normalize({Dot(direction, forward_), Dot(direction, side_), Dot(direction, up_)},
+                           {1.0f, 0.0f, 0.0f});
+    // How much of the pitch and of the yaw is taken, in that order.
+    d = Weigh(d, {0.0f, 0.0f, 1.0f}, pitchWeight_);
+    d = Weigh(d, {0.0f, 1.0f, 0.0f}, yawWeight_);
+
+    // The limits (`0x102A32330`): four planes through the turret, each
+    // keeping the aim on its side, a thousandth of a radian past the limit.
+    // An aim past one is moved to where the chord from forward to it crosses
+    // the first plane that keeps the result inside the others.
+    struct Plane {
+        Vector3f normal;
+        bool on;
+    };
+    const f32 yMax = yawMax_ + 0.001f, yMin = yawMin_ - 0.001f;
+    const f32 pMax = pitchMax_ + 0.001f, pMin = pitchMin_ - 0.001f;
+    const Plane planes[4] = {
+        {{std::sin(yMax), -std::cos(yMax), 0.0f}, yawLimited_},
+        {{-std::sin(yMin), std::cos(yMin), 0.0f}, yawLimited_},
+        {{std::sin(pMax), 0.0f, -std::cos(pMax)}, pitchLimited_},
+        {{-std::sin(pMin), 0.0f, std::cos(pMin)}, pitchLimited_},
+    };
+    constexpr f32 kInside = -1e-4f;
+    const Vector3f origin{1.0f, 0.0f, 0.0f};
+    const Vector3f chord = Sub(d, origin);
+    const f32 reach = Length(chord);
+    const bool both = yawLimited_ && pitchLimited_;
+    if (reach > 1e-6f) {
+        const Vector3f along = Scaled(chord, 1.0f / reach);
+        for (i32 k = 0; k < 4; ++k) {
+            if (!planes[k].on)
+                continue;
+            const f32 facing = Dot(planes[k].normal, along);
+            if (std::fabs(facing) <= 1e-7f)
+                continue;
+            const f32 t = -Dot(planes[k].normal, origin) / facing;
+            if (t < 0.0f || t > reach)
+                continue;
+            const Vector3f hit = Normalize(Add(origin, Scaled(along, t)), d);
+            bool inside = true;
+            for (i32 j = 0; both && j < 4; ++j)
+                inside = inside && (j == k || Dot(planes[j].normal, hit) >= kInside);
+            if (inside) {
+                d = hit;
+                break;
+            }
+        }
+    }
+    return {std::atan2(d.y, d.x), std::atan2(d.z, std::sqrt(d.x * d.x + d.y * d.y))};
+}
+
 void M3TurretStage::Run(FrameState& fs, const PoseStageContext& ctx) {
     if (bone_ < 0 || static_cast<std::size_t>(bone_) >= fs.boneWorldMatrices.size())
         return;
 
-    const Matrix44f& animated = fs.boneWorldMatrices[bone_];
-    const Vector3f pivot = TranslationOf(animated);
-    const Vector3f axis = Normalize(axis_);
-
-    // The bone's own forward, taken from the animated pose every frame. That
-    // is what makes the turret compose *onto* the animation instead of
-    // replacing it: when the animation swings the mount, the aim swings with
-    // it and only the residual angle is ours.
-    const Vector3f forward =
-        Normalize({animated.data[1][0], animated.data[1][1], animated.data[1][2]});
-
-    f32 demand = 0.0f;
+    // The demand, from the animated pose every frame: the aim composes onto
+    // the animation, so when the animation swings the mount the aim swings
+    // with it and only the residual turn is ours. No target is a demand of
+    // zero — the animated rotation, which the turret drifts back to.
+    const Matrix44f animated = fs.boneWorldMatrices[bone_];
+    f32 yawDemand = 0.0f, pitchDemand = 0.0f;
     if (ctx.aimTarget) {
-        Vector3f toTarget = Sub(*ctx.aimTarget, pivot);
-        // Only the component perpendicular to the axis is reachable — this is
-        // a single-DOF joint, so the out-of-plane part is simply not aimed at.
-        const f32 along = Dot(toTarget, axis);
-        toTarget = Sub(toTarget, {axis.x * along, axis.y * along, axis.z * along});
-        Vector3f flatFwd = forward;
-        const f32 fAlong = Dot(flatFwd, axis);
-        flatFwd = Sub(flatFwd, {axis.x * fAlong, axis.y * fAlong, axis.z * fAlong});
-
-        if (Length(toTarget) > 1e-6f && Length(flatFwd) > 1e-6f) {
-            toTarget = Normalize(toTarget);
-            flatFwd = Normalize(flatFwd);
-            const f32 c = std::clamp(Dot(flatFwd, toTarget), -1.0f, 1.0f);
-            demand = std::acos(c);
-            if (Dot(Cross(flatFwd, toTarget), axis) < 0.0f)
-                demand = -demand;
-        }
-        // `yawMin == yawMax` is an *unset* limit, not a locked joint. Every
-        // PATU descriptor in the corpus ships zeroed — identity transform, zero
-        // weights, zero limits — so a literal reading of the flag clamps every
-        // turret to zero degrees and the solver silently does nothing. The
-        // shipped chunk names the bone and little else; the real limits live in
-        // StarCraft II's game data, not in the model.
-        if (yawLimited_ && yawMax_ > yawMin_)
-            demand = std::clamp(demand, yawMin_, yawMax_);
+        const Vector3f local = transform_point(*ctx.aimTarget, Matrix44f::inverse(animated));
+        if (Length(local) > 1e-6f)
+            std::tie(yawDemand, pitchDemand) = Demand(Normalize(local));
     }
-    // No target: the demand is zero, i.e. the animated rotation — the release
-    // path, which is what lets a turret drift back into its animation rather
-    // than freezing where it last aimed.
 
-    if (!haveAngle_) {
-        currentAngle_ = demand;
+    if (!haveAngle_ || ctx.frameDtMs <= 0 || turnRate_ <= 0.0f) {
+        yaw_ = yawDemand;
+        pitch_ = pitchDemand;
         haveAngle_ = true;
-    } else if (ctx.frameDtMs > 0 && turnRate_ > 0.0f) {
-        // Blend duration is angle / turnRate, shaped by the easing curve — the
-        // binary uses a 1024-entry table, this uses smoothstep (named
-        // deviation, see the header).
-        const f32 remaining = demand - currentAngle_;
-        const f32 span = std::fabs(remaining);
+    } else {
+        // Duration is angle / turnRate, shaped by the easing curve — a
+        // smoothstep where the binary has a 1024-entry table.
+        const f32 span = std::max(std::fabs(yawDemand - yaw_), std::fabs(pitchDemand - pitch_));
         if (span > 1e-6f) {
             const f32 seconds = static_cast<f32>(ctx.frameDtMs) / 1000.0f;
-            const f32 t = std::min(1.0f, (seconds * turnRate_) / span);
-            currentAngle_ += remaining * M3TurretEase(t);
+            const f32 eased = M3TurretEase(std::min(1.0f, (seconds * turnRate_) / span));
+            yaw_ += (yawDemand - yaw_) * eased;
+            pitch_ += (pitchDemand - pitch_) * eased;
         }
-    } else {
-        currentAngle_ = demand;
     }
-
-    if (std::fabs(currentAngle_) < 1e-7f)
+    if (std::fabs(yaw_) < 1e-7f && std::fabs(pitch_) < 1e-7f)
         return; // exactly the animated pose; do not touch the matrix at all
 
-    fs.boneWorldMatrices[bone_] = RotateAbout(animated, pivot, axis, currentAngle_);
+    // Yaw about up, then pitch about the turned side: forward goes to the aim
+    // and up stays in the plane of the aim and the old up, with no roll.
+    const f32 cy = std::cos(yaw_), sy = std::sin(yaw_), cp = std::cos(pitch_), sp = std::sin(pitch_);
+    const auto inFrame = [&](f32 x, f32 y, f32 z) {
+        return Add(Add(Scaled(forward_, x), Scaled(side_, y)), Scaled(up_, z));
+    };
+    const Matrix44f frame = Rows(forward_, side_, up_);
+    Matrix44f frameT = Matrix44f::identity();
+    for (i32 r = 0; r < 3; ++r)
+        for (i32 c = 0; c < 3; ++c)
+            frameT.data[r][c] = frame.data[c][r];
+    const Matrix44f turned = Rows(inFrame(cy * cp, sy * cp, sp), inFrame(-sy, cy, 0.0f),
+                                  inFrame(-cy * sp, -sy * sp, cp));
+    // Rows' images: forward -> the aim, side -> the turned side, up -> the
+    // pitched up; turning in the bone's frame, ahead of its world.
+    fs.boneWorldMatrices[bone_] = frameT * turned * animated;
+    const std::pair<i32, Matrix44f> moved{bone_, animated};
+    M3CarryDescendants(fs, ctx.nodeParents, std::span(&moved, 1));
+}
+
+// ---------------------------------------------------------------------------
+// BBSC after the solvers
+// ---------------------------------------------------------------------------
+
+void M3BillboardStage::Run(FrameState& fs, const PoseStageContext& ctx) {
+    const M3CameraFrame cam = M3BuildCameraFrame(ctx.world, ctx.view, ctx.cameraPos);
+    for (const Entry& entry : entries_) {
+        const std::size_t bone = static_cast<std::size_t>(entry.bone);
+        const std::size_t parent = static_cast<std::size_t>(entry.parent);
+        if (entry.bone < 0 || entry.parent < 0 || bone >= fs.boneWorldMatrices.size() ||
+            parent >= fs.boneWorldMatrices.size())
+            continue;
+        // Its local, as the parent now carries it: the billboard divides back
+        // through the parent and multiplies by the local scale, signed — a
+        // mirrored bone keeps its mirror on x.
+        const Matrix44f before = fs.boneWorldMatrices[bone];
+        const Matrix44f local = before * Matrix44f::inverse(fs.boneWorldMatrices[parent]);
+        const Vector3f x{local.data[0][0], local.data[0][1], local.data[0][2]};
+        const Vector3f y{local.data[1][0], local.data[1][1], local.data[1][2]};
+        const Vector3f z{local.data[2][0], local.data[2][1], local.data[2][2]};
+        const f32 mirror = Dot(Cross(x, y), z) < 0.0f ? -1.0f : 1.0f;
+        const Vector3f scale{Length(x) * mirror, Length(y), Length(z)};
+        if (!M3ApplyBillboard(entry.record, cam, nullptr, scale, &fs.boneWorldMatrices[parent],
+                              fs.boneWorldMatrices[bone]))
+            continue;
+        const std::pair<i32, Matrix44f> moved{entry.bone, before};
+        M3CarryDescendants(fs, ctx.nodeParents, std::span(&moved, 1));
+    }
 }
 
 } // namespace whiteout::flakes::io

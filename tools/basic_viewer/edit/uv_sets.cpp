@@ -277,6 +277,19 @@ u32 ExportedUvSets(wem::ProfileId profile) {
     return wem::Profile(profile).maxUvSets;
 }
 
+u32 UvsPastM3Range(const wem::Model& model, u32 set) {
+    // `M3VertexEncoder`'s clamp, in coordinates.
+    constexpr f32 kLow = -32768.0f / 2048.0f;
+    constexpr f32 kHigh = 32767.0f / 2048.0f;
+    const std::string name = geom::names::uv(set);
+    u32 past = 0;
+    for (const wem::Mesh& mesh : model.meshes)
+        for (const geom::Domain domain : {geom::Domain::Vertex, geom::Domain::Halfedge})
+            for (const Vector2f& uv : mesh.attributes.get<Vector2f>(name, domain))
+                past += uv.x < kLow || uv.x > kHigh || uv.y < kLow || uv.y > kHigh ? 1u : 0u;
+    return past;
+}
+
 // ---- The journal entry ---------------------------------------------------------
 
 namespace {

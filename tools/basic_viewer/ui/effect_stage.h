@@ -138,6 +138,9 @@ private:
     void PlayFrom(State& state, i32 ms);
     void Replay(State& state, u64 steps);
     void FrameReach(State& state);
+    /// @p centre ± @p reach, a box in the document, as the render space the
+    /// stage actor draws it in: StarCraft II's numbers are a hundredth of it.
+    std::pair<Vector3f, Vector3f> RenderBox(const State& state, const Vector3f& centre, f32 reach) const;
 
     ViewerApp& app_;
     std::vector<std::unique_ptr<State>> states_;

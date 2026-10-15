@@ -183,8 +183,15 @@ void MenuBar::BuildFileItems() {
     if (ImGui::BeginMenu(i18n::tr("menu.file.commit"), caps.commitMdx || caps.commitM3)) {
         if (ImGui::MenuItem(i18n::tr("menu.file.commit_mdx"), nullptr, false, caps.commitMdx))
             exportDialogs_.CommitMdx();
-        if (ImGui::MenuItem(i18n::tr("menu.file.commit_m3"), nullptr, false, caps.commitM3))
+        // Heroes has no map or mod to commit to (EDIT_MODE_SC2_PROFILE_PLAN.md
+        // Q12): the row says where its model goes instead.
+        const DocumentState& shown = app.Documents().ActiveState();
+        const bool heroes = (shown.edit ? shown.edit->Profile() : shown.interchangeProfile) ==
+                            ::whiteout::models::wem::ProfileId::Heroes;
+        if (ImGui::MenuItem(i18n::tr("menu.file.commit_m3"), nullptr, false, caps.commitM3 && !heroes))
             exportDialogs_.CommitM3();
+        if (heroes && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", i18n::tr("menu.file.commit_m3.heroes"));
         ImGui::EndMenu();
     }
     const bool hasModel = !app.Documents().ActiveState().modelPath.empty();

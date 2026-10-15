@@ -7,9 +7,10 @@
 //
 // Game-neutral. What is one game's -- which ordinals stand for the layers of
 // its file, the matrix the three values compose, the solve from a drag to
-// values, in-between keys, Convert to Keys -- sits behind `TvGame`, and only
-// Warcraft III's is written (tvanim_wc3.cpp). Nothing here rewrites a track out
-// of the type its channel has: a key is coded by its channel.
+// values, in-between keys, Convert to Keys -- sits behind `TvGame`: Warcraft
+// III's (tvanim_wc3.cpp) and StarCraft II's (tvanim_sc2.cpp). Nothing here
+// rewrites a track out of the type its channel has: a key is coded by its
+// channel.
 // ============================================================================
 
 #include "edit/anim_edits.h"
@@ -176,6 +177,8 @@ struct TvGame {
 /// The part of the game @p profile's file is, or null where none is written:
 /// the tool is offered where this answers.
 const TvGame* TvGameOf(wem::ProfileId profile);
+/// StarCraft II's and Heroes' part (tvanim_sc2.cpp).
+const TvGame* StarCraftTvGame();
 
 /// @p ordinal of @p profile's material at @p slot, resolved. Invalid when the
 /// slot binds no material or the ordinal is past it.

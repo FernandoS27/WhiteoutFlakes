@@ -5,7 +5,11 @@
 #include "io/wem/wem_export.h"
 #include "io/wem/wem_import.h"
 #include "renderer/model/model_instance.h"
+#if WDX_ENABLE_M3
+#include "io/m3/m3_model_adapter.h"
+#endif
 
+#include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/document.h>
 
 #include <array>
@@ -29,7 +33,11 @@ const char* EditRefusalKey(EditRefusal refusal) {
 }
 
 bool EditableProfile(wem::ProfileId profile) {
-    return wem::IsWc3(profile) || profile == wem::ProfileId::Generic;
+    return wem::IsWc3(profile) || profile == wem::ProfileId::Generic || wem::IsStarCraft(profile);
+}
+
+wem::RigConvention EditedRig(wem::ProfileId profile) {
+    return wem::IsStarCraft(profile) ? wem::RigConvention::ExplicitBind : wem::RigConvention::PivotRelative;
 }
 
 wem::ProfileId DrawnProfile(wem::ProfileId profile) {
@@ -46,6 +54,14 @@ wem::ProfileId EntryProfile(const wem::Document& document, wem::ProfileId shown,
     if (EditableProfile(shown) && ofGame(shown))
         return shown;
     using enum wem::ProfileId;
+    // The file's own game first: a document that carries both is the one it
+    // was saved as.
+    if (game == wem::Game::StarCraft) {
+        for (const wem::ProfileId profile : {document.defaultProfile, Sc2, Heroes})
+            if (EditableProfile(profile) && ofGame(profile))
+                return profile;
+        return wem::ProfileId::Count;
+    }
     const std::array<wem::ProfileId, 4> order = hd ? std::array{Wc3Reforged, Wc3Definitive, Wc3Classic, Generic}
                                                    : std::array{Wc3Classic, Wc3Reforged, Wc3Definitive, Generic};
     for (const wem::ProfileId profile : order)
@@ -65,7 +81,8 @@ EditRefusal EditRefusalFor(const wem::Document& document, wem::ProfileId profile
         return EditRefusal::NoModel;
     if (!document.carries(profile))
         return EditRefusal::Derived;
-    if (document.models.front().nodes.rig != wem::RigConvention::PivotRelative)
+    // A Warcraft III rig shown as StarCraft II is retargeted; S9 converts it.
+    if (document.models.front().nodes.rig != EditedRig(profile))
         return EditRefusal::Retargeted;
     return EditRefusal::None;
 }
@@ -106,7 +123,42 @@ EditRefusal EditRefusalForLoaded(const DocumentState& state, const renderer::mod
         return answer(EditRefusal::None,
                       hd ? wem::ProfileId::Wc3Reforged : wem::ProfileId::Wc3Classic);
     }
+#if WDX_ENABLE_M3
+    // `fromM3` builds an `ExplicitBind` tree of the game the file was read
+    // out of, or the one its version names (EDIT_MODE_SC2_PROFILE_PLAN.md P8).
+    if (const auto* m3 = dynamic_cast<const io::M3ModelAdapter*>(source)) {
+        const i32 version = m3->SourceModel().getVersion();
+        return answer(EditRefusal::None, state.sourceGame != wem::ProfileId::Count
+                                             ? state.sourceGame
+                                             : wem::M3Converter::ProfileForVersion(
+                                                   version < 0 ? 30u : static_cast<u32>(version)));
+    }
+#endif
     return answer(EditRefusal::Profile, wem::ProfileId::Count);
+}
+
+CameraConvention CameraConventionOf(wem::ProfileId profile) {
+    CameraConvention convention;
+    switch (profile) {
+    case wem::ProfileId::Sc2:
+    case wem::ProfileId::Heroes:
+        convention.aimsAtTarget = false;
+        convention.diagonalFov = false;
+        convention.forward = Vector3f{0, 0, -1};
+        convention.up = Vector3f{0, 1, 0};
+        break;
+    case wem::ProfileId::Generic:
+        convention.aimsAtTarget = false;
+        convention.diagonalFov = false;
+        convention.forward = Vector3f{-1, 0, 0};
+        convention.up = Vector3f{0, 0, 1};
+        break;
+    default:
+        // Warcraft III and WoW; Diablo III has no cameras of its own, and one
+        // made in the editor is made with a target.
+        break;
+    }
+    return convention;
 }
 
 } // namespace whiteout::flakes::edit

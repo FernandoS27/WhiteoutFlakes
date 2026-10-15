@@ -94,8 +94,9 @@ bool MergePreview::Render(f32 dt) {
         frame_ = true;
     }
     // What is marked and played, through the preview's own drawn file.
+    renderer::model::Actor* actor = actor_ ? scene.Actors().Find(actor_) : nullptr;
     edit::DrawnFile drawn;
-    drawn.Map(document, request_.model, request_.profile);
+    drawn.Map(document, request_.model, request_.profile, actor);
     std::vector<renderer::core::GeosetMark> marks;
     for (const u32 mesh : request_.meshes)
         if (mesh < drawn.Parts().size())
@@ -103,7 +104,6 @@ bool MergePreview::Render(f32 dt) {
                 marks.push_back({static_cast<i32>(geoset), renderer::core::kMeshElementSelected});
     const i32 sequence = drawn.Sequence(document, request_.model, request_.profile, request_.clip);
     renderer::Camera& camera = scene.Camera();
-    renderer::model::Actor* actor = actor_ ? scene.Actors().Find(actor_) : nullptr;
     if (actor) {
         service_.SetGeosetMarks(actor_, marks);
         actor->restPose = sequence < 0;

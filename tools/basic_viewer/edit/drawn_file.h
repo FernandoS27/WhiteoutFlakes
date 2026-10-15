@@ -4,13 +4,19 @@
 // The file the actor on screen was built from, as the document reaches it
 // (EDIT_MODE_SC2_PROFILE_PLAN.md S2, P10).
 //
-// The editor edits a `wem::Document` and draws it as a native actor: today an
-// `.mdx`, which `toMdx` numbers in its own way. Every host path that crosses
-// from the document to what is drawn -- a node to the renderer's hierarchy, a
-// mesh to its geosets, a clip to its sequence, a vertex to a drawn vertex --
-// asks this one object, so a second drawn format is a second arm here rather
-// than a branch at each of them. Each document has one (`DocumentState::drawn`)
-// and a Workshop preview that draws its own nodes and meshes has another.
+// The editor edits a `wem::Document` and draws it as a native actor: an
+// `.mdx`, which `toMdx` numbers in its own way, or an `.m3`, which `toM3`
+// does. Every host path that crosses from the document to what is drawn -- a
+// node to the renderer's hierarchy, a mesh to its geosets, a clip to its
+// sequence, a vertex to a drawn vertex -- asks this one object, so each drawn
+// format is an arm here rather than a branch at each of them. Each document
+// has one (`DocumentState::drawn`) and a Workshop preview that draws its own
+// nodes and meshes has another.
+//
+// The `.mdx` arm numbers a document afresh whenever asked. The `.m3` arm reads
+// the map of the conversion the actor was built from, which its adapter keeps
+// (P11): `Map` with that actor. Without one it numbers nodes and clips by a
+// conversion of its own, and has no parts.
 //
 // The maps are the last build's, and say so: a caller whose numbering has
 // moved since reads nothing, which is the truth until the rebuild lands.
@@ -20,6 +26,7 @@
 
 #include <whiteout/models/wem/profile.h>
 
+#include <memory>
 #include <optional>
 #include <span>
 #include <utility>
@@ -29,6 +36,7 @@ namespace whiteout::models::wem {
 struct Document;
 struct DrawnElements; // converters.h
 struct WrittenSkin;   // converters.h
+struct M3ExportMap;   // converters.h
 } // namespace whiteout::models::wem
 
 namespace whiteout::flakes {
@@ -45,7 +53,7 @@ class EditSession;
 struct NodePose; // anim_sample.h
 
 /// The format the actor was built as.
-enum class DrawnArm : u8 { Mdx };
+enum class DrawnArm : u8 { Mdx, M3 };
 
 /// What an edit writes onto the actor without a rebuild (the plan's V7). Where
 /// the arm takes none, the write is skipped and the rebuild shows the edit.
@@ -133,8 +141,13 @@ public:
     // ---- the arm's numbering of a document, made apart from any build ----
 
     /// Parts and node handles for @p model of @p document drawn as @p profile.
+    /// @p actor is the one built from it: the `.m3` arm reads its numbering
+    /// there, and has no parts without it.
     void Map(const ::whiteout::models::wem::Document& document, u32 model,
-             ::whiteout::models::wem::ProfileId profile);
+             ::whiteout::models::wem::ProfileId profile, const renderer::model::Actor* actor = nullptr);
+    /// The arm and the drawn map of @p built, the file a rebuild just drew:
+    /// what the maps below are read from.
+    void AdoptArm(const DrawnFile& built);
     /// The node handles alone.
     void MapNodes(const ::whiteout::models::wem::Document& document, u32 model,
                   ::whiteout::models::wem::ProfileId profile);
@@ -168,7 +181,14 @@ public:
     void Clear();
 
 private:
+    /// The `.m3` arm's map, the drawn conversion's or one made for it.
+    std::shared_ptr<const ::whiteout::models::wem::M3ExportMap>
+    M3Map(const ::whiteout::models::wem::Document& document, ::whiteout::models::wem::ProfileId profile) const;
+
     DrawnArm arm_ = DrawnArm::Mdx;
+    std::shared_ptr<const ::whiteout::models::wem::M3ExportMap> m3_;
+    /// Per drawn part, the `REGN` it draws (`M3ModelAdapter::EmittedRegions`).
+    std::vector<u32> m3Regions_;
     std::vector<std::vector<u32>> parts_;
     std::vector<u32> nodes_;
     u32 nodeNumbering_ = 0;
@@ -178,5 +198,10 @@ private:
     u32 elementsMeshNumbering_ = ~0u;
     std::vector<u32> elementsTopology_;
 };
+
+/// The runtime emitter @p map numbers document node @p node as
+/// (`M3ExportMap::nodeEmitter`): its `PAR_`, its source's for a `PARC`, its
+/// `RIB_`. `kInvalidIndex` for any other node, or no map.
+u32 M3DrawnEmitter(const ::whiteout::models::wem::M3ExportMap* map, u32 node);
 
 } // namespace whiteout::flakes::edit

@@ -13,6 +13,7 @@
 
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/native/m3_material.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 #include <whiteout/models/wem/validate.h>
 
@@ -21,6 +22,7 @@
 #include <algorithm>
 #include <string>
 #include <unordered_set>
+#include <variant>
 #include <vector>
 
 using namespace whiteout;
@@ -607,4 +609,38 @@ TEST_CASE("A move within Warcraft III converts nothing", "[profile_edits][conver
     REQUIRE(f.Doc().clips.size() == clips.size());
     for (std::size_t c = 0; c < clips.size(); ++c)
         CHECK(wem::ReflectBytes(f.Doc().clips[c]) == wem::ReflectBytes(clips[c]));
+}
+
+// ---- StarCraft II and Heroes: one model, for the other game ----------------------------
+
+TEST_CASE("Convert names a StarCraft II set Heroes in place, and says what Heroes' file will not hold",
+          "[profile_edits][sc2]") {
+    Fixture f;
+    REQUIRE(f.Add(wem::ProfileId::Sc2, kReforged));
+    // An HDR environment term, which Heroes' MAT_ v19 has no field for.
+    wem::ProfileMaterialSet* set = f.Model().setFor(wem::ProfileId::Sc2);
+    REQUIRE(set != nullptr);
+    REQUIRE_FALSE(set->materials.empty());
+    // A derive states the common view; the block is what a read `.m3` holds.
+    wem::Material& material = set->materials.front();
+    wem::native::M3Material lit;
+    wem::native::M3Standard standard;
+    standard.hdrEnvironmentDiffuse = 2.0f;
+    lit.body = standard;
+    material.SetNativeAuthoritative(lit);
+    const wem::Document before = f.Doc();
+
+    using R = edit::ProfileRefusal;
+    CHECK(edit::ConvertSource(f.Doc(), wem::ProfileId::Heroes) == wem::ProfileId::Sc2);
+    CHECK(edit::CanConvertProfile(f.Doc(), wem::ProfileId::Heroes) == R::None);
+    CHECK(edit::CanConvertProfile(f.Doc(), wem::ProfileId::Sc2) == R::Carried);
+    wem::Diagnostics report;
+    REQUIRE(f.session.Commit(edit::ConvertProfile(f.Doc(), wem::ProfileId::Heroes, f.session.Profile(), &report)));
+    CHECK(f.Doc().carries(wem::ProfileId::Heroes));
+    CHECK_FALSE(f.Doc().carries(wem::ProfileId::Sc2));
+    CHECK(report.bySeverity(wem::Severity::Warning).size() == 1u);
+    // And back, by the same rename.
+    CHECK(edit::ConvertSource(f.Doc(), wem::ProfileId::Sc2) == wem::ProfileId::Heroes);
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), before));
 }

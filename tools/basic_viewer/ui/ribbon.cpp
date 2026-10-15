@@ -21,6 +21,7 @@
 #include "edit/anim_edits.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/rig_repose.h"
 #include "edit/soft_edits.h"
 #include "edit/mesh_edits.h"
 #include "edit/node_commands.h"
@@ -107,11 +108,12 @@ struct WorkspaceTab {
     bool (*offered)(const edit::EditSession&) = nullptr;
 };
 
-/// Effects is offered when Create would make one of the four kinds for the
+/// Effects is offered when Create would make one of the effect kinds for the
 /// drawn profile: one chokepoint answers both (EDIT_MODE_EFFECTS_DESIGN.md §1.4).
 bool EffectsOffered(const edit::EditSession& session) {
     for (const wem::NodeKind kind : {wem::NodeKind::Wc3ParticleEmitter1, wem::NodeKind::Wc3ParticleEmitter2,
-                                     wem::NodeKind::Wc3RibbonEmitter, wem::NodeKind::Wc3CornEmitter})
+                                     wem::NodeKind::Wc3RibbonEmitter, wem::NodeKind::Wc3CornEmitter,
+                                     wem::NodeKind::Sc2ParticleEmitter, wem::NodeKind::Sc2RibbonEmitter})
         if (edit::CreatableNodeKind(session.DrawnProfile(), kind))
             return true;
     return false;
@@ -391,6 +393,8 @@ void Ribbon::BuildRail() {
             };
             const auto shown = [&](Workspace w) {
                 const WorkspaceTab& tab = tabOf(w);
+                if (session && !WorkspaceOffered(session->Profile(), w))
+                    return false;
                 return !tab.offered || (session && tab.offered(*session));
             };
             // Preview heads the rail; the editing tabs follow in the order the
@@ -1167,7 +1171,11 @@ void Ribbon::BuildMeshLevelExtras() {
         ui::EndRibbonRows();
     });
 
-    // The export setting (§8.2): built in MX2, so it is live.
+    // The export setting (§8.2): built in MX2, so it is live. An `.m3` export
+    // writes no ladder, so the group is not there (EDIT_MODE_SC2_PROFILE_PLAN.md
+    // S3.5).
+    if (session && wem::IsStarCraft(session->DrawnProfile()))
+        return;
     ui::RibbonGroup(i18n::tr("ribbon.group.lods"), ui::Icon::Lods, [&] {
         const wem::Model* model = session ? &session->Document().models[session->ModelIndex()] : nullptr;
         const bool classic =
@@ -2424,10 +2432,18 @@ void Ribbon::BuildTransformGroup() {
         // which Nodes edits.
         const bool inNodes = ActiveWorkspace() == Workspace::Nodes;
         if (inNodes) {
-            if (ui::RibbonButton("##repose", ui::Icon::TPose, i18n::tr("edit.repose"), true,
+            const edit::EditSession* edited = ctx_.app.Edit().Session();
+            const char* refused =
+                edited && edited->ModelIndex() < edited->Document().models.size()
+                    ? edit::PivotRigRefusal(edited->Document().models[edited->ModelIndex()])
+                    : nullptr;
+            if (ui::RibbonButton("##repose", ui::Icon::TPose, i18n::tr("edit.repose"), refused == nullptr,
                                  ctx_.app.Edit().ReposeOpen()))
                 ctx_.app.Edit().SetReposeOpen(!ctx_.app.Edit().ReposeOpen());
-            Tip("edit.repose.tip");
+            if (refused && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ui::Tooltip(i18n::tr(refused));
+            else
+                Tip("edit.repose.tip");
         }
         // Auto IK (EDIT_MODE_AUTO_IK_DESIGN.md §4): a switch on Move and Rotate,
         // in Animations and while Reposing is armed, each its own — on in

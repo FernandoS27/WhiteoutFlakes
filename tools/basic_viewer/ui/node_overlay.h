@@ -95,6 +95,12 @@ public:
     u32 Hovered() const {
         return hovered_;
     }
+    /// Where @p node's marker stood on screen this frame, if it was drawn.
+    std::optional<ImVec2> ScreenOf(u32 node) const {
+        if (node >= byNode_.size() || byNode_[node] >= points_.size() || !points_[byNode_[node]].onScreen)
+            return std::nullopt;
+        return points_[byNode_[node]].screen;
+    }
 
     /// The Skin workspace's Alt pick: the bone whose marker or body is under
     /// @p at as this frame drew the rig, or `kInvalidNode`; and the bone to

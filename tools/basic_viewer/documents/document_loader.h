@@ -92,9 +92,11 @@ public:
 
     /// A path inside @p provider's storage (CASC `:` / `\` separators), as the
     /// Storage Explorer hands it over. Waits behind a bar when that storage is
-    /// still to open.
+    /// still to open. @p heroes is the explorer's word on which StarCraft
+    /// install it browsed; without it the storage that answers the read says.
     bool OpenStorageDocument(const std::string& archivePath, bool effect,
-                             std::shared_ptr<io::IContentProvider> provider);
+                             std::shared_ptr<io::IContentProvider> provider,
+                             std::optional<bool> heroes = std::nullopt);
 
     // ---- Render mode ----
     /// "Reforged Graphics": HD for every model, whatever it would be detected as.
@@ -123,7 +125,7 @@ private:
     /// every open but New has.
     bool OpenDocument(const std::filesystem::path& path, bool effect, std::string title = {});
     bool OpenStorageDocumentNow(const std::string& archivePath, bool effect,
-                                std::shared_ptr<io::IContentProvider> provider);
+                                std::shared_ptr<io::IContentProvider> provider, std::optional<bool> heroes);
     bool LoadModelInto(Document& doc, const std::filesystem::path& path);
     bool LoadEffectInto(Document& doc, const std::filesystem::path& path);
     /// Whether a Warcraft III model has any HD layer, from a parse of the file.

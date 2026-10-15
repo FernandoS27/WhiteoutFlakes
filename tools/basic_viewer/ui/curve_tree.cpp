@@ -264,6 +264,12 @@ void CurveTree::Collect(const edit::EditSession& session) {
         std::string section;
         i32 sectionItem = -1;
         for (const edit::TrackRow& row : rows) {
+            // The whole material's and a composite's section's own tracks name
+            // no layer, and sit under the material itself.
+            if (row.target.kind == wem::TrackTarget::Kind::MaterialLayer && !wem::NamesOrdinal(row.target)) {
+                AddTrack(slotItem, row);
+                continue;
+            }
             if (row.target.kind == wem::TrackTarget::Kind::MaterialLayer && row.target.sub != layer) {
                 layer = row.target.sub;
                 layerItem = static_cast<i32>(Add(slotItem, "l:" + std::to_string(slot) + ":" + std::to_string(layer),
@@ -709,7 +715,8 @@ void CurveTree::RowMenu(edit::EditSession& session, CurveEditor& editor, CurveWi
         const wem::AnimChannel* found = edit::FindChannel(document.models[model], row.target);
         const edit::Controller current = found ? edit::ControllerOf(document, model, *found) : edit::Controller::None;
         for (const edit::Controller controller : kControllers) {
-            const char* refused = track_ui::ControllerRefusalKey(controller, row.target, row.type);
+            const char* refused = track_ui::ControllerRefusalKey(controller, row.target, row.type,
+                                                                 wem::GameOf(document.defaultProfile));
             if (ImGui::MenuItem(T(track_ui::ControllerNameKey(controller)), nullptr, controller == current,
                                 refused == nullptr) &&
                 controller != current) {

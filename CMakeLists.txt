@@ -2335,6 +2335,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # journal, the one edit they make, and when the actor catches up with them.
     # The first three are device-free, which is where the gates aim.
     tools/basic_viewer/edit/edit_scope.cpp
+    # Sizes stated in Warcraft III units, in the document's own
+    # (EDIT_MODE_SC2_PROFILE_PLAN.md S3.7).
+    tools/basic_viewer/edit/edit_units.cpp
     tools/basic_viewer/edit/node_edits.cpp
     tools/basic_viewer/edit/corn_guide.cpp
     tools/basic_viewer/edit/node_commands.cpp
@@ -2386,6 +2389,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/repose_edits.cpp
     tools/basic_viewer/edit/geometry_edits.cpp
     tools/basic_viewer/edit/material_edits.cpp
+    tools/basic_viewer/edit/material_sc2.cpp
     tools/basic_viewer/edit/texture_sets.cpp
     tools/basic_viewer/edit/mesh_edits.cpp
     tools/basic_viewer/edit/drag_region.cpp
@@ -2407,6 +2411,10 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/effect_stage_doc.cpp
     tools/basic_viewer/edit/effect_clock.cpp
     tools/basic_viewer/edit/effect_edits.cpp
+    tools/basic_viewer/edit/create_commit.cpp
+    # The names StarCraft II and Heroes compile into their executables
+    # (EDIT_MODE_SC2_PROFILE_PLAN.md S6.0), served from edit/names/*.inc.
+    tools/basic_viewer/edit/game_names.cpp
     tools/basic_viewer/edit/effect_field_edit.cpp
     tools/basic_viewer/edit/effect_gizmo_math.cpp
     tools/basic_viewer/edit/effect_inspect.cpp
@@ -2476,6 +2484,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # clips and the keys in them.
     tools/basic_viewer/edit/anim_edits.cpp
     tools/basic_viewer/edit/tvanim.cpp
+    tools/basic_viewer/edit/tvanim_sc2.cpp
     tools/basic_viewer/edit/tvanim_wc3.cpp
     tools/basic_viewer/edit/anim_transfer.cpp
     tools/basic_viewer/edit/track_set_edits.cpp
@@ -2544,11 +2553,13 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/node_constraints.cpp
     tools/basic_viewer/ui/material_panel.cpp
     tools/basic_viewer/ui/material_forms.cpp
+    tools/basic_viewer/ui/material_forms_sc2.cpp
     tools/basic_viewer/ui/texture_view.cpp
     # The Effects workspace (EDIT_MODE_EFFECTS_DESIGN.md): the stage, its panel,
     # its ribbon groups and its playback strip.
     tools/basic_viewer/ui/effect_stage.cpp
     tools/basic_viewer/ui/effect_overlay.cpp
+    tools/basic_viewer/ui/game_names_ui.cpp
     tools/basic_viewer/ui/effect_aids.cpp
     tools/basic_viewer/ui/effect_lenses.cpp
     tools/basic_viewer/ui/effect_panel.cpp
@@ -2603,6 +2614,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/scene_rescale_editor.cpp
     tools/basic_viewer/ui/extents_editor.cpp
     tools/basic_viewer/ui/extents_overlay.cpp
+    tools/basic_viewer/ui/game_stage_preview_overlay.cpp
     tools/basic_viewer/ui/portrait_editor.cpp
     tools/basic_viewer/ui/portrait_overlay.cpp
     tools/basic_viewer/ui/fracture_editor.cpp

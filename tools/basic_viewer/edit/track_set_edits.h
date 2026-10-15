@@ -104,6 +104,9 @@ std::vector<wem::AnimChannel> SetTrackSetRows(wem::Document& document, u32 model
 const wem::ClipTrackSet* ClipTrackSetUse(const wem::Document& document, u32 clip, u32 set);
 void SetClipTrackSet(wem::Document& document, u32 model, u32 clip, u32 set, bool used, i32 priority);
 void SetClipTrackSetPriority(wem::Document& document, u32 clip, u32 set, i32 priority);
+/// A use transparent (@p concurrent: a channel it does not key falls through)
+/// or opaque, as the file's `runsConcurrent` says.
+void SetClipTrackSetConcurrent(wem::Document& document, u32 clip, u32 set, bool concurrent);
 
 /// The lowest priority a use of @p set in @p clip may take: above everything it
 /// splits from under a Warcraft III main profile (`wem::TrackSetFloor`), and
@@ -115,13 +118,30 @@ i32 LowestTrackSetPriority(const wem::Document& document, u32 clip, u32 set);
 i32 ClipDefaultPriority(const wem::Document& document, u32 clip);
 void SetClipDefaultPriority(wem::Document& document, u32 clip, i32 priority);
 
-/// The priority the StarCraft II Art Tools give an animation by its name (their
-/// Animation Priorities appendix): Walk 5, Attack 9, GL loops 12, ...
-i32 Sc2NamePriority(std::string_view clipName);
+/// One rule of a game's `animpriorities.txt`: an expression a name is matched
+/// against without case (`^`, `.`, `*` and literals, all the file uses), and
+/// the priority the first match gives.
+struct NamePriorityRule {
+    std::string pattern;
+    i32 priority = 0;
+};
+
+/// The rules of an `animpriorities.txt`, one `"<expression>" <priority>` a line.
+std::vector<NamePriorityRule> ParseAnimPriorities(std::string_view text);
+
+/// Where @p profile's game keeps its `animpriorities.txt`; empty outside
+/// StarCraft II and Heroes.
+std::string AnimPrioritiesPath(wem::ProfileId profile);
+
+/// The priority the first of @p rules @p clipName matches gives it: the game's
+/// own when read (EDIT_MODE_SC2_PROFILE_PLAN.md S6.2), else the StarCraft II
+/// Art Tools' appendix, which the game's file matches: Walk 5, Attack 9, GL
+/// loops 12, ...
+i32 Sc2NamePriority(std::string_view clipName, std::span<const NamePriorityRule> rules = {});
 
 /// Every clip of @p model's default set at its `Sc2NamePriority`. Returns how
 /// many changed.
-u32 ApplySc2NamePriorities(wem::Document& document, u32 model);
+u32 ApplySc2NamePriorities(wem::Document& document, u32 model, std::span<const NamePriorityRule> rules = {});
 
 /// How many of @p model's clips play @p set.
 u32 TrackSetUses(const wem::Document& document, u32 model, u32 set);

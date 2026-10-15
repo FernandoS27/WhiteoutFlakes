@@ -497,7 +497,24 @@ TEST_CASE("Create's types are the tab's five categories", "[edit][create][tool]"
         {Tool::Particle2, Category::Effects},   {Tool::Ribbon, Category::Effects},
         {Tool::Corn, Category::Effects},        {Tool::FaceFx, Category::InGame},
     };
-    STATIC_REQUIRE(std::size(expected) == static_cast<usize>(Tool::Count));
+    // StarCraft II's, offered under it alone (EDIT_MODE_SC2_PROFILE_PLAN.md S5.6, S7.1).
+    const std::pair<Tool, Category> starcraft[] = {
+        {Tool::Sc2Particle, Category::Effects}, {Tool::Sc2Ribbon, Category::Effects},
+        {Tool::Sc2SplineRibbon, Category::Effects}, {Tool::ForceField, Category::Effects},
+        {Tool::VertexWarp, Category::Effects},  {Tool::HitTest, Category::Collision},
+        {Tool::Projector, Category::Scene}};
+    STATIC_REQUIRE(std::size(expected) + std::size(starcraft) == static_cast<usize>(Tool::Count));
+    for (const auto& [tool, category] : starcraft) {
+        CHECK(edit::CategoryOf(tool) == category);
+        CHECK(edit::ToolOffered(wem::ProfileId::Sc2, tool));
+        CHECK(edit::ToolOffered(wem::ProfileId::Heroes, tool));
+        CHECK_FALSE(edit::ToolOffered(wem::ProfileId::Wc3Reforged, tool));
+        CHECK(edit::StepsOf(tool).front() == edit::CreateStep::Place);
+    }
+    // Warcraft III's colliders are not StarCraft II's hit tests.
+    CHECK_FALSE(edit::ToolOffered(wem::ProfileId::Sc2, Tool::Box));
+    CHECK(edit::KindOf(Tool::Sc2SplineRibbon) == wem::NodeKind::Sc2RibbonEmitter);
+    CHECK(edit::StepsOf(Tool::Sc2SplineRibbon).back() == edit::CreateStep::End);
     for (const auto& [tool, category] : expected) {
         CHECK(edit::CategoryOf(tool) == category);
         // Every one of them is Warcraft III's to make, and none is a generic
@@ -629,6 +646,9 @@ TEST_CASE("a created node gets a name nothing has yet", "[edit][create][tool]") 
     CHECK(edit::DefaultNodeName(edit::CreateTool::Attachment, tree) == "Origin Ref");
     tree.add(MakeNode("Origin Ref", 0, wem::NodeKind::Attachment));
     CHECK(edit::DefaultNodeName(edit::CreateTool::Attachment, tree) == "Overhead Ref");
+    // StarCraft II's are the game's own (EDIT_MODE_SC2_PROFILE_PLAN.md S7.7).
+    CHECK(edit::DefaultNodeName(edit::CreateTool::Attachment, tree, wem::ProfileId::Sc2) == "Ref_Origin");
+    CHECK(edit::DefaultNodeName(edit::CreateTool::Attachment, tree, wem::ProfileId::Heroes) == "Ref_Origin");
 
     // A name the user typed wins.
     CHECK(edit::BeginDraft(edit::CreateTool::Bone, tree, 0, "Spine").node.name == "Spine");

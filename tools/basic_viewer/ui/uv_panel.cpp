@@ -639,6 +639,11 @@ void UvPanel::BuildSets(edit::EditSession& session) {
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", Say("uv.window.set.authoring", T(edit::ProfileNameKey(session.Profile()))).c_str());
         }
+        // A coordinate an `.m3` would clamp, said under the set that holds it.
+        if (!authoring && wem::IsStarCraft(session.DrawnProfile()))
+            if (const u32 past = edit::UvsPastM3Range(model, s); past != 0)
+                ImGui::TextColored(ui::ChromeInk(kWarn), "%s",
+                                   Say("uv.panel.set.past_m3", static_cast<int>(past)).c_str());
     }
     if (Flow(T("uv.panel.set.add"), true))
         AddSet();

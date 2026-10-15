@@ -77,6 +77,8 @@ void PasteKeys(wem::Document& document, u32 model, u32 dstClip, std::span<const 
                 continue;
             onto = pairs[from].node;
             value = MirroredTransform(value, *mirror);
+            if (const std::optional<wem::Transform> frame = MirrorKeyFrame(shape.nodes, from, onto, *mirror))
+                value = wem::Compose(*frame, value);
         }
         if (onto >= destinationNow.t.size())
             continue;

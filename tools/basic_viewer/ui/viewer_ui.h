@@ -46,6 +46,7 @@
 #include "ui/physics_wheel.h"
 #include "ui/portrait_overlay.h"
 #include "ui/extents_overlay.h"
+#include "ui/game_stage_preview_overlay.h"
 #include "ui/fracture_overlay.h"
 #include "ui/soft_overlay.h"
 #include "ui/scene_merge_overlay.h"
@@ -152,6 +153,9 @@ public:
     std::pair<f32, f32> PoseStripFitForShot() const {
         return poseStrip_.Fit();
     }
+    /// The primary selected node's name and where its marker stood, for the
+    /// harness's selection line: a gizmo drag is read back by position.
+    std::optional<std::pair<std::string, ImVec2>> SelectionScreenForShot() const;
 
     /// §7.1: whether the node editor owns the left mouse button. The orbit
     /// camera stands down for it exactly as it does for ImGui.
@@ -160,7 +164,8 @@ public:
                elementOverlay_.WantsMouse() || skinOverlay_.WantsMouse() || uvOverlay_.WantsMouse() ||
                normalsOverlay_.WantsMouse() ||
                physicsOverlay_.WantsMouse() || sceneMergeOverlay_.WantsMouse() || portraitOverlay_.WantsMouse() ||
-               fractureOverlay_.WantsMouse() || softOverlay_.WantsMouse() || effectOverlay_.WantsMouse();
+               fractureOverlay_.WantsMouse() || softOverlay_.WantsMouse() || effectOverlay_.WantsMouse() ||
+               stagePreviewOverlay_.WantsMouse();
     }
     /// The wheel, which only the element levels ever take, and only while a
     /// Connect or Loop Cut preview is reading it as a segment count
@@ -305,6 +310,7 @@ private:
     FractureOverlay fractureOverlay_;
     /// The Workshop's Extents view: the boxes the model states, around it.
     ExtentsOverlay extentsOverlay_;
+    StagePreviewOverlay stagePreviewOverlay_;
     /// The Workshop's Soft Body view: the points chosen, then the body's
     /// softness and its lumps. Before the Workshop panel, which reads it.
     SoftOverlay softOverlay_;

@@ -588,6 +588,42 @@ TEST_CASE("a key goes to the layer that plays its channel and undoes there", "[a
     CHECK(keyed.containers[1].find(channel)->times.size() > keysBefore);
 }
 
+TEST_CASE("a channel a layered clip keys nowhere goes into the timeline's layer", "[anim][a2]") {
+    // EDIT_MODE_SC2_PROFILE_PLAN.md S6.3: the picked container takes it, and
+    // one the clip does not have falls back to container 0.
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 plain = NodeNamed(document, "plain");
+    wem::Clip& clip = document.clips[walk];
+    clip.containers.emplace_back().name = "Walk_Upper";
+    Journalled(session, walk, [&](wem::Document& d) {
+        edit::WriteKey(d, 0, walk, plain, edit::kTrsRotation, 400, Bytes(Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 0.3f)),
+                       Bytes(Quaternion{0, 0, 0, 1}), false, 1);
+    });
+    const u32 rotation = ChannelOf(document, plain, edit::kTrsRotation);
+    CHECK(document.clips[walk].containers[0].find(rotation) == nullptr);
+    CHECK(document.clips[walk].containers[1].find(rotation) != nullptr);
+    edit::WriteKey(document, 0, walk, plain, edit::kTrsScale, 400, Bytes(Vector3f{2, 2, 2}), Bytes(Vector3f{1, 1, 1}),
+                   false, 7);
+    CHECK(document.clips[walk].containers[0].find(ChannelOf(document, plain, edit::kTrsScale)) != nullptr);
+}
+
+TEST_CASE("a camera turns by its target in Warcraft III and as a bone in StarCraft II", "[anim][a2]") {
+    // V24: the key gate asks the game's camera convention.
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 plain = NodeNamed(document, "plain");
+    document.models[0].nodes.nodes[plain].kind = wem::NodeKind::Camera;
+    CHECK(edit::CanKey(document, 0, walk, plain, edit::kTrsTranslation).ok());
+    CHECK(edit::CanKey(document, 0, walk, plain, edit::kTrsRotation).refusal == edit::KeyRefusal::Camera);
+    CHECK(edit::CanKey(document, 0, walk, plain, edit::kTrsScale).refusal == edit::KeyRefusal::Camera);
+    document.defaultProfile = wem::ProfileId::Sc2;
+    CHECK(edit::CanKey(document, 0, walk, plain, edit::kTrsRotation).ok());
+    CHECK(edit::CanKey(document, 0, walk, plain, edit::kTrsScale).ok());
+}
+
 // ---------------------------------------------------------------------------
 // A2 — moving, copying and erasing keys (§6.5, §6.6)
 // ---------------------------------------------------------------------------
@@ -2231,4 +2267,93 @@ TEST_CASE("a key on the footman's head survives a save and Walk does not move", 
         ++compared;
     }
     CHECK(compared == walkBefore.size());
+}
+
+TEST_CASE("an explicit rig's key lands where the gizmo put it, on a channel its clip did not key",
+          "[anim][a4][sc2]") {
+    // EDIT_MODE_SC2_PROFILE_PLAN.md G-S3b, device-free: a StarCraft II rig
+    // composes each node's whole local under its parent's frame, and a child
+    // no clip keys yet takes its first key from the solve.
+    wem::Document document;
+    document.declare(wem::ProfileId::Sc2);
+    document.defaultProfile = wem::ProfileId::Sc2;
+    wem::Model& model = document.models.emplace_back();
+    model.nodes.rig = wem::RigConvention::ExplicitBind;
+    const auto add = [&](const char* name, u32 parent, const wem::Transform& local) {
+        wem::Node node;
+        node.name = name;
+        node.parent = parent;
+        node.kind = wem::NodeKind::Bone;
+        node.resetPayloadForKind();
+        node.local = local;
+        return model.nodes.add(std::move(node));
+    };
+    wem::Transform hipRest;
+    hipRest.translation = Vector3f{0, 0, 0.6f};
+    hipRest.rotation = Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 0.4f);
+    hipRest.scale = Vector3f{0.8f, 0.8f, 0.8f};
+    wem::Transform thighRest;
+    thighRest.translation = Vector3f{0.1f, 0, -0.2f};
+    thighRest.rotation = Quaternion::from_axis_angle(Vector3f{1, 0, 0}, -0.3f);
+    const u32 root = add("Root", wem::kInvalidNode, wem::Transform{});
+    const u32 hip = add("Hip", root, hipRest);
+    const u32 thigh = add("Thigh", hip, thighRest);
+
+    wem::AnimChannel turn;
+    turn.id = model.animChannels.nextFreeId();
+    turn.target.kind = wem::TrackTarget::Kind::Node;
+    turn.target.node = hip;
+    turn.target.channel = wem::Channel::Rotation;
+    turn.valueType = wem::geom::AttrType::Quat;
+    model.animChannels.add(turn);
+    wem::Clip walk;
+    walk.name = "Walk";
+    walk.model = 0;
+    walk.duration = 1.0f;
+    // Read as the game reads it, as the `.m3` import states every clip, and
+    // looping: a StarCraft II track wraps at its own last key.
+    walk.readRule = wem::ReadRule::Sc2;
+    walk.looping = true;
+    wem::SubTrack track;
+    track.channel = turn.id;
+    track.interp = wem::Interpolation::Slerp;
+    track.times = {0.0f, 1.0f};
+    // Held: a turn the StarCraft II rule lerps raw between two keys is no
+    // rotation at all between them, and no key turns a child exactly under it.
+    for (const f32 angle : {0.64f, 0.64f}) {
+        const std::vector<u8> bytes = Bytes(Quaternion::from_axis_angle(Vector3f{0, 0, 1}, angle));
+        track.values.insert(track.values.end(), bytes.begin(), bytes.end());
+    }
+    walk.containers.emplace_back().subTracks.push_back(track);
+    document.clips.push_back(walk);
+
+    for (const edit::KeyTool tool : {edit::KeyTool::Move, edit::KeyTool::Rotate}) {
+        INFO("tool " << static_cast<int>(tool));
+        wem::Document keyed = document;
+        const u32 ms = 300;
+        const edit::PoseTime at{0, ms, static_cast<i32>(ms)};
+        const edit::NodePose pose = edit::PoseNodes(keyed, 0, at);
+        const edit::NodeSolveFrame solve = edit::SolveFrameOf(keyed.models[0].nodes, pose, thigh);
+        const Matrix44f frame = pose.frame[thigh];
+        // The solve composes the node as the Animator does.
+        CHECK(Close(edit::ComposeNodeOf(keyed.models[0].nodes, pose, thigh, pose.t[thigh], pose.r[thigh],
+                                        pose.s[thigh])
+                        .frame,
+                    frame, 1e-4f));
+        const Matrix44f delta = tool == edit::KeyTool::Move
+                                    ? Matrix44f::translation(Vector3f{0.05f, -0.03f, 0.02f})
+                                    : TurnAbout(Origin(frame), Vector3f{0.2f, 0.9f, 0.4f}.normalized(), 0.5f);
+        const std::vector<u8> value = edit::SolveKey(solve, tool, delta, Vector3f{1, 1, 1});
+        const std::vector<u8> shown = tool == edit::KeyTool::Rotate ? Bytes(solve.r) : Bytes(solve.t);
+        edit::WriteKey(keyed, 0, 0, thigh, edit::KindOf(tool), ms, value, shown);
+        const edit::NodePose moved = edit::PoseNodes(keyed, 0, at);
+        CHECK(Close(moved.frame[thigh], frame * delta, 1e-4f));
+        // The track's first key keys the clip's end too, or the track would
+        // wrap at the playhead and play what it held before.
+        const wem::AnimChannel* channel = edit::TrsChannel(keyed.models[0], thigh, edit::KindOf(tool));
+        REQUIRE(channel != nullptr);
+        const wem::SubTrack* written = edit::FindSubTrack(keyed.clips[0], channel->id);
+        REQUIRE(written != nullptr);
+        CHECK(written->times.back() == Approx(1.0f));
+    }
 }

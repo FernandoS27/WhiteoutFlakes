@@ -132,6 +132,33 @@ StageEdit AddStage(wem::Document& document, u32 model, wem::StageKind kind, std:
     } else {
         stage.targets = std::move(nodes);
     }
+    // StarCraft II's own (EDIT_MODE_SC2_PROFILE_PLAN.md S7.3). A leg is the
+    // chain from the first picked node down to the last, as IKJT names its root
+    // and end; one picked node is the end, with the two joints above it. A
+    // turret drives one node, free to aim until the form limits it.
+    if (kind == wem::StageKind::Sc2LegIk) {
+        const wem::NodeTree& tree = owner.nodes;
+        const u32 end = stage.driven.back();
+        const u32 root = stage.driven.size() > 1 ? stage.driven.front() : wem::kInvalidNode;
+        if (end >= tree.size())
+            return {};
+        std::vector<u32> chain{end};
+        for (u32 at = tree.nodes[end].parent;
+             at < tree.size() && (root == wem::kInvalidNode ? chain.size() < 3 : chain.back() != root);
+             at = tree.nodes[at].parent)
+            chain.push_back(at);
+        if (chain.size() < 2 || (root != wem::kInvalidNode && chain.back() != root))
+            return {};
+        std::reverse(chain.begin(), chain.end());
+        stage.driven = std::move(chain);
+        stage.legIk = wem::Sc2LegIkParams{};
+    } else if (kind == wem::StageKind::Sc2Turret) {
+        stage.driven.resize(1);
+        wem::Sc2TurretParams turret;
+        turret.yawLimited = 0;
+        turret.pitchLimited = 0;
+        stage.turret = turret;
+    }
     if (kind == wem::StageKind::Ragdoll || kind == wem::StageKind::Cloth)
         stage.gravity = wem::DefaultGravity(wem::GameOf(document.defaultProfile));
     wem::CaptureStageOffset(document, model, stage);
@@ -141,7 +168,9 @@ StageEdit AddStage(wem::Document& document, u32 model, wem::StageKind kind, std:
     if (!wem::IsPhysicsStage(kind))
         at = std::find_if(owner.poseStages.begin(), owner.poseStages.end(),
                           [](const wem::PoseStage& s) { return wem::IsPhysicsStage(s.kind); });
-    DeclareWeight(owner, stage);
+    // The game runs its own stages whole: no switch is there to weigh.
+    if (!wem::IsGameStage(kind))
+        DeclareWeight(owner, stage);
     owner.poseStages.insert(at, std::move(stage));
     return FinishStages(document, model, std::move(before));
 }

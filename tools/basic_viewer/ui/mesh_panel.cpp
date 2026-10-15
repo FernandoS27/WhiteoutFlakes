@@ -483,19 +483,21 @@ void MeshPanel::BuildMeshSection(edit::EditSession& session) {
     // A document holds LOD 0 alone, and the export generates the rest
     // (EDIT_MODE_MODELLING_DESIGN.md §8): what is left to say is whether a
     // mesh is drawn at every level, never reduced. A classic file has nowhere
-    // to put it.
-    const bool classic = io::MdxVersionForWemProfile(session.DrawnProfile()) <= 800;
-    std::set<bool> every;
-    for (const u32 m : picks.Items())
-        every.insert(model.meshes[m].lodLevel == wem::kAllLods);
-    bool everyLevel = every.size() == 1 && *every.begin();
-    ImGui::BeginDisabled(classic);
-    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, every.size() > 1);
-    if (ImGui::Checkbox(T("edit.mesh.every_level"), &everyLevel))
-        WriteNow(session, [&](edit::MeshProps& p) { p.lodLevel = everyLevel ? wem::kAllLods : 0u; });
-    ImGui::PopItemFlag();
-    ImGui::EndDisabled();
-    Tip(classic ? "edit.mesh.lod.classic" : "edit.mesh.every_level.tip");
+    // to put it, and an `.m3` export writes no ladder at all.
+    if (!wem::IsStarCraft(session.DrawnProfile())) {
+        const bool classic = io::MdxVersionForWemProfile(session.DrawnProfile()) <= 800;
+        std::set<bool> every;
+        for (const u32 m : picks.Items())
+            every.insert(model.meshes[m].lodLevel == wem::kAllLods);
+        bool everyLevel = every.size() == 1 && *every.begin();
+        ImGui::BeginDisabled(classic);
+        ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, every.size() > 1);
+        if (ImGui::Checkbox(T("edit.mesh.every_level"), &everyLevel))
+            WriteNow(session, [&](edit::MeshProps& p) { p.lodLevel = everyLevel ? wem::kAllLods : 0u; });
+        ImGui::PopItemFlag();
+        ImGui::EndDisabled();
+        Tip(classic ? "edit.mesh.lod.classic" : "edit.mesh.every_level.tip");
+    }
 
     // Which of the document's profiles draw the picked meshes: a box each,
     // mixed where they differ (edit/profile_mask.h). Left out of the drawn
@@ -1162,6 +1164,9 @@ void MeshPanel::BuildRetopology(edit::ElementTools& tools, bool joining) {
 // ---- Levels of detail (EDIT_MODE_MODELLING_DESIGN.md §5.5, §8.2) --------------------
 
 void MeshPanel::BuildLodSection(edit::EditSession& session) {
+    // An `.m3` export writes no ladder (EDIT_MODE_SC2_PROFILE_PLAN.md S3.5).
+    if (wem::IsStarCraft(session.DrawnProfile()))
+        return;
     if (lodsShot_)
         ImGui::SetNextItemOpen(true);
     if (!ImGui::CollapsingHeader(T("edit.mesh.section.lods")))

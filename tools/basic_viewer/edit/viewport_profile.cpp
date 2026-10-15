@@ -59,6 +59,7 @@ constexpr ViewRowInfo kInfo[] = {
     {M::Show, "viewport.geosets", 2, false, 0, false, 3},
     {M::Show, "viewport.nodes", 8, true, 0, false, 4},
     {M::Show, "edit.show.labels", 1, true, 0, false, 4},
+    {M::Show, "edit.show.bind_pose", 1, false, 0, false, 4},
     {M::Show, "edit.show.bones", 1, true, 0, false, 5},
     {M::Show, "edit.show.depth", 3, true, 0, false, 5},
     // With Geosets: both are about which of the model's parts are drawn.
@@ -98,7 +99,7 @@ constexpr ViewRow kPreview[] = {WDX_VIEW_ROWS,  WDX_SURFACE_ROWS, R::DebugViews,
 // Geosets is every workspace's that draws the model: a part in the way is in
 // the way of whatever is being edited.
 constexpr ViewRow kNodes[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Grid,  R::Geosets,
-                              R::NodeKinds,  R::Names,         R::Depth, WDX_EMPHASIS_ROWS};
+                              R::NodeKinds,  R::Names,         R::BindPose, R::Depth, WDX_EMPHASIS_ROWS};
 // The level is the one its export will write (`EditService::SetLodPreview`).
 constexpr ViewRow kMesh[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Lod, R::Grid, R::Geosets, R::HiddenMeshes};
 // No Edges: the cage is always up here.

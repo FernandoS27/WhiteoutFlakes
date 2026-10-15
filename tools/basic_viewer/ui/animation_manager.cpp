@@ -11,6 +11,7 @@
 #include "edit/timeline_state.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
+#include "ui/game_names_ui.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
@@ -625,6 +626,15 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
         if (ImGui::IsItemDeactivatedAfterEdit() && !nameBuffer_.empty() &&
             nameBuffer_ != document.clips[selected_].name)
             CommitClipEdit(session, edit::SetClipName(document, model, selected_, nameBuffer_));
+        // StarCraft II's and Heroes' animation-name tokens (S6.0), each a word
+        // of the name: "Attack", then "Spell" makes "Attack Spell".
+        if (std::string named = nameBuffer_;
+            ui::GameNamePicker(ctx_.app, "clipname", named, session.DrawnProfile(), edit::GameNameList::AnimTokens,
+                               /*word=*/true) &&
+            named != document.clips[selected_].name) {
+            nameBuffer_ = named;
+            CommitClipEdit(session, edit::SetClipName(document, model, selected_, named));
+        }
         if (edit::ClipNameTaken(document, model, selected_, document.clips[selected_].name))
             ui::Warn(ui::kWarnAmber, i18n::tr("animations.name.duplicate"));
     }
@@ -709,6 +719,42 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
             CommitEach(session, "animations.rarity", animations, [&](u32 c) {
                 return edit::EditStep(edit::SetClipRarity(document, model, c, rarity_));
             });
+
+        // What StarCraft II's sequences hold beside them (S6.4), set on every
+        // picked animation, each keeping its other fields.
+        if (wem::IsStarCraft(session.DrawnProfile())) {
+            const edit::Sc2SequenceFields shown = edit::Sc2FieldsOf(document.clips[selected_]);
+            const auto commit = [&](const char* label, auto&& change) {
+                CommitEach(session, label, animations, [&](u32 c) {
+                    edit::Sc2SequenceFields fields = edit::Sc2FieldsOf(document.clips[c]);
+                    change(fields);
+                    return edit::EditStep(edit::SetClipSc2Fields(document, model, c, fields));
+                });
+            };
+            bool global = shown.alwaysGlobal;
+            if (ImGui::Checkbox(i18n::tr("animations.always_global"), &global))
+                commit("animations.always_global", [&](edit::Sc2SequenceFields& f) { f.alwaysGlobal = global; });
+            Tip("animations.always_global.tip");
+            bool previewer = shown.globalInPreviewer;
+            if (ImGui::Checkbox(i18n::tr("animations.global_previewer"), &previewer))
+                commit("animations.global_previewer",
+                       [&](edit::Sc2SequenceFields& f) { f.globalInPreviewer = previewer; });
+            Tip("animations.global_previewer.tip");
+            const auto number = [&](const char* key, const char* tip, u32 value, auto&& change) {
+                int typed = static_cast<int>(value);
+                ImGui::SetNextItemWidth(width);
+                if (ImGui::InputInt(i18n::tr(key), &typed, 1, 10, ImGuiInputTextFlags_EnterReturnsTrue) &&
+                    typed >= 0 && static_cast<u32>(typed) != value)
+                    commit(key, [&](edit::Sc2SequenceFields& f) { change(f, static_cast<u32>(typed)); });
+                Tip(tip);
+            };
+            number("animations.blend_time", "animations.blend_time.tip", shown.blendMs,
+                   [](edit::Sc2SequenceFields& f, u32 v) { f.blendMs = v; });
+            number("animations.replay_start", "animations.replay.tip", shown.replayStart,
+                   [](edit::Sc2SequenceFields& f, u32 v) { f.replayStart = v; });
+            number("animations.replay_end", "animations.replay.tip", shown.replayEnd,
+                   [](edit::Sc2SequenceFields& f, u32 v) { f.replayEnd = v; });
+        }
     }
 
     // The kind is chosen when the clip is made (§7.3).
@@ -726,6 +772,15 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
                                                               : "animations.read_as.wc3"));
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", i18n::tr("animations.read_as.tip"));
+    // An animation an `.m3a` beside the model supplied (S6.7): the export
+    // writes it into the `.m3`.
+    if (document.clips[selected_].native.value("external", 0) != 0) {
+        const std::string& file = document.clips[selected_].native.text("external");
+        char line[320];
+        std::snprintf(line, sizeof(line), i18n::tr("animations.external"), file.empty() ? "-" : file.c_str());
+        ImGui::TextDisabled("%s", line);
+        Tip("animations.external.tip");
+    }
     ImGui::PopID();
 }
 

@@ -28,4 +28,14 @@ namespace whiteout::flakes::edit {
 std::vector<NodeOverride> MdxPoseOverrides(const wem::Document& document, u32 model,
                                            const NodePose& pose, std::span<const i32> targets);
 
+/// The same for an `.m3` actor (EDIT_MODE_SC2_PROFILE_PLAN.md S3.2): a
+/// `replace` per node whose bone is its own, holding the bone's model-space
+/// frame in the `.m3`'s axes (`wem::M3FrameOf`), which the adapter skins
+/// through its `IREF` and runs its own solvers after. Left to the actor: a node
+/// that turns toward the camera or rides one that does, as the `.mdx` sink
+/// leaves it, and a bone a physics body owns, which the actor's own physics
+/// stage claims.
+std::vector<NodeOverride> M3PoseOverrides(const wem::Document& document, u32 model,
+                                          const NodePose& pose, std::span<const i32> targets);
+
 } // namespace whiteout::flakes::edit

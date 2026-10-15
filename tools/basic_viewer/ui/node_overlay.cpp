@@ -551,6 +551,10 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
             order.push_back(i);
     std::sort(order.begin(), order.end(),
               [&](u32 a, u32 b) { return points_[a].depth > points_[b].depth; });
+    // Nodes' bind-pose row: a node's shipped bind, tied to its rest.
+    const bool bindShown = view.showBind && !animating_ && !skinning_ &&
+                           tree.rig == wem::RigConvention::ExplicitBind &&
+                           tree.authoritativePose < tree.poseSchema.size();
 
     for (const u32 index : order) {
         const NodePoint& point = points_[index];
@@ -564,6 +568,19 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
         const wem::NodeKind kind = edit::ShownKind(node, point.placement);
 
         const ImVec2 c = point.screen;
+        // A light or an attachment rides a bone and binds nothing of its own.
+        ImVec2 bind;
+        if (bindShown && (node.kind == wem::NodeKind::Bone || node.kind == wem::NodeKind::Helper) &&
+            tree.authoritativePose < std::max(node.poses.size(), node.poseMatrices.size()) &&
+            tools::WorldToScreen(camera_, RowOf(Matrix44f::inverse(tree.inverseBindMatrix(point.node)) * toRender_, 3),
+                                 &bind, nullptr)) {
+            const ImU32 ink = WithAlpha(col, 0.8f);
+            const f32 r = size * 0.6f;
+            if (std::abs(bind.x - c.x) + std::abs(bind.y - c.y) > 2.0f)
+                dl->AddLine(c, bind, WithAlpha(col, 0.45f), 1.0f);
+            dl->AddQuad(ImVec2(bind.x, bind.y - r), ImVec2(bind.x + r, bind.y), ImVec2(bind.x, bind.y + r),
+                        ImVec2(bind.x - r, bind.y), ink, 1.4f);
+        }
         // Bones, helpers, attachments, collision shapes, cameras, a FaceFX
         // actor's face and the Warcraft III emitters — PRE2's plane, PREM's
         // spray, CORN's burst and the ribbon's span — are 3D bodies in the
@@ -1382,7 +1399,8 @@ void NodeOverlay::ApplyKeyDrag(edit::EditSession& session, const Matrix44f& delt
     const u32 ms = session.Timeline().ms;
     for (usize i = 0; i < dragRoots_.size(); ++i) {
         const std::vector<u8> value = edit::SolveKey(keyFrames_[i], keyTool_, inDocument, factors);
-        edit::WriteKey(document, model, keyDrag_.clip, dragRoots_[i], kind, ms, value, keyBefore_[i]);
+        edit::WriteKey(document, model, keyDrag_.clip, dragRoots_[i], kind, ms, value, keyBefore_[i], false,
+                       session.Timeline().container);
         if (i < keyBlend_.size())
             edit::WriteBlendKeys(document, model, keyDrag_.clip, dragRoots_[i], keyTool_, keyBlend_[i], ms,
                                  keyBlendMs_, inDocument, factors);

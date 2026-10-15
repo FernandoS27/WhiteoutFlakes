@@ -139,6 +139,10 @@ public:
     ExportOutcome ExportWem(const std::filesystem::path& outPath);
     ExportOutcome ExportMdx(const std::filesystem::path& outPath, const MdxExportOptions& options);
     ExportOutcome ExportM3(const std::filesystem::path& outPath, const M3ExportOptions& options);
+    /// `ExportM3` run up to its write, nothing written: the rules of the game's
+    /// editor the file would break (EDIT_MODE_SC2_PROFILE_PLAN.md S3.6). Empty
+    /// when every one holds; nullopt, with @p error, when the export failed.
+    std::optional<std::vector<std::string>> CheckM3(const M3ExportOptions& options, std::string& error);
     ExportOutcome ExportGltf(const std::filesystem::path& outPath, const GltfExportOptions& options);
     ExportOutcome ExportObj(const std::filesystem::path& outPath, const ObjExportOptions& options);
     ExportOutcome ExportFbx(const std::filesystem::path& outPath, const FbxExportOptions& options);

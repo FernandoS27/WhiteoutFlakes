@@ -8,6 +8,8 @@
 
 #include "whiteout/flakes/types.h"
 
+#include <whiteout/models/wem/profile.h>
+
 #include <optional>
 #include <string_view>
 
@@ -46,6 +48,14 @@ inline std::optional<Workspace> WorkspaceFromKey(std::string_view key) {
         if (key == WorkspaceKey(static_cast<Workspace>(i)))
             return static_cast<Workspace>(i);
     return std::nullopt;
+}
+
+/// Whether a session editing @p profile is offered @p workspace
+/// (EDIT_MODE_SC2_PROFILE_PLAN.md P13). A workspace that writes Warcraft III
+/// records is not offered over a StarCraft II or Heroes document until that
+/// game's side of it is built: Physics (S8).
+inline bool WorkspaceOffered(::whiteout::models::wem::ProfileId profile, Workspace workspace) {
+    return !::whiteout::models::wem::IsStarCraft(profile) || workspace != Workspace::Physics;
 }
 
 } // namespace whiteout::flakes

@@ -167,6 +167,20 @@ private:
 
     // ---- The forms (material_forms.cpp, §7, §8) ----
     void BuildMaterialForm(edit::EditSession& session, u32 slot);
+    /// The name field, journalled on the way out.
+    void BuildMaterialName(edit::EditSession& session, u32 slot);
+
+    // ---- StarCraft II and Heroes (material_forms_sc2.cpp, EDIT_MODE_SC2_PROFILE_PLAN.md S4) ----
+    void BuildM3MaterialForm(edit::EditSession& session, u32 slot, u32 material,
+                             const edit::wem::native::M3Material& block);
+    void BuildM3StandardForm(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
+    void BuildM3LayerForm(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
+    void BuildM3CompositeForm(edit::EditSession& session, u32 slot, u32 material,
+                              const edit::wem::native::M3Material& block);
+    void BuildMaddView(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
+    void ContinuousWrite(edit::EditSession& session, u32 material, bool changed,
+                         const edit::wem::native::M3Material& block);
+    void DiscreteWrite(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
     void BuildLayerStack(edit::EditSession& session, u32 slot, u32 material,
                          const edit::wem::native::MdxMaterial& block);
     void BuildLayerForm(edit::EditSession& session, u32 slot, u32 material,
@@ -296,6 +310,13 @@ private:
     std::string nameBuffer_;
     bool gestureActive_ = false;
     edit::MaterialCapture gestureCapture_;
+    /// The `MAT_` slot the StarCraft layer form shows.
+    u32 m3Slot_ = 0;
+    /// A MADD's restore, kept for the material and revision it was made at:
+    /// the restore reads a shader graph, so not once a frame.
+    edit::MaddRestore maddRestore_;
+    u32 maddMaterial_ = edit::wem::kInvalidIndex;
+    u32 maddRevision_ = ~0u;
 
     // ---- The texture form's scratch ----
     u32 formTexture_ = edit::wem::kInvalidIndex;

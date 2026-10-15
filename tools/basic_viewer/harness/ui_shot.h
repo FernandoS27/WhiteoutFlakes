@@ -85,7 +85,8 @@
 //   ▸ From a clip open); WDX_TPOSE_TWIN names a twin file for a model opened from
 //   disk, and the rest to compare with is plain edit-nodes,
 // edit-nodes-frozen (a rig with some nodes hidden and some
-// frozen grey, both marked in Select from List), edit-nodes-gizmo-drag (the
+// frozen grey, both marked in Select from List), edit-nodes-bind (an explicit
+// rig's shipped bind beside its rest, in x-ray), edit-nodes-gizmo-drag (the
 // Move gizmo with a 5-unit snap, for --ui-shot-drag on one of its handles),
 // edit-materials,
 // edit-materials-hd, edit-materials-textures, edit-materials-delete,
@@ -99,7 +100,11 @@
 // edit-materials-texset-loop and edit-materials-texset-keyed (a layer's texture
 // set of each kind), edit-anim (with
 // the Rotate gizmo; WDX_ANIM_CLIP names its animation by how the name starts
-// and WDX_ANIM_MS its playhead, as they do edit-anim-trail's), edit-anim-new (Sequences' New, on "Start from pose
+// and WDX_ANIM_MS its playhead, as they do edit-anim-trail's), edit-anim-move
+// (the same under Move, for a --ui-shot-drag of the selected marker;
+// WDX_ANIM_NODE names the node by how its name starts, for every edit-anim
+// shot; every edit-anim and edit-nodes shot prints where its selection
+// stands), edit-anim-new (Sequences' New, on "Start from pose
 // of"), edit-anim-createkey (Create Key over the busiest node,
 // Mirror on), edit-anim-multicopy (Multicopy Keys, every animation ticked at
 // its start), edit-anim-auto-ik-reach, -swivel and -body (Auto IK under Move

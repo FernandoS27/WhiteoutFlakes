@@ -39,6 +39,7 @@
 namespace whiteout::models::wem {
 struct BakeHooks;
 struct BakeRun;
+struct M3ExportMap; // converters.h
 } // namespace whiteout::models::wem
 
 namespace whiteout::flakes::io {
@@ -263,6 +264,9 @@ struct WemSourceResult {
     /// III's 1.0 draws it at a seventeenth of the size, which reads as a smudge
     /// on the grid rather than as a scale bug.
     f32 worldScale = 1.0f;
+    /// Where the `.m3` arm's `toM3` put the document's nodes, clips and
+    /// sections; the adapter holds the same map. Null for every other arm.
+    std::shared_ptr<const wem::M3ExportMap> m3Map;
     /// Conversion + derive diagnostics, in that order. Not empty on success:
     /// every `toX` reports the clips it did not write (see §2 of the design).
     wem::Diagnostics diagnostics;

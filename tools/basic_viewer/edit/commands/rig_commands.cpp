@@ -188,7 +188,9 @@ CommandResult ValidateRig(CommandContext& context, const json::Value&) {
     u32 bodies = 0;
     std::map<std::string, u32> names;
     if (tree) {
-        const std::span<const char* const> points = AttachmentPointNames();
+        const wem::ProfileId profile = session.DrawnProfile();
+        const bool starcraft = wem::IsStarCraft(profile);
+        const std::span<const char* const> points = AttachmentPointNames(profile);
         for (u32 n = 0; n < tree->size(); ++n) {
             const wem::Node& node = tree->nodes[n];
             if (node.removed)
@@ -212,11 +214,14 @@ CommandResult ValidateRig(CommandContext& context, const json::Value&) {
             if (node.kind == wem::NodeKind::Attachment &&
                 std::find_if(points.begin(), points.end(), [&](const char* p) { return node.name == p; }) ==
                     points.end() &&
-                (node.name.size() < 4 || node.name.substr(node.name.size() - 4) != " Ref"))
+                !(starcraft ? std::string_view(node.name).starts_with("Ref_")
+                            : std::string_view(node.name).ends_with(" Ref")))
                 add(false, "AttachmentName",
-                    "Warcraft III finds attachment points by name, and '" + node.name +
-                        "' is not one it looks for (Origin Ref, Overhead Ref, Head Ref, Chest Ref, Hand Left Ref, "
-                        "...).",
+                    starcraft ? "StarCraft II finds attachment points by name, and '" + node.name +
+                                    "' is not one it looks for (Ref_Origin, Ref_Center, Ref_Overhead, ...)."
+                              : "Warcraft III finds attachment points by name, and '" + node.name +
+                                    "' is not one it looks for (Origin Ref, Overhead Ref, Head Ref, Chest Ref, "
+                                    "Hand Left Ref, ...).",
                     handle);
         }
     }
@@ -256,7 +261,7 @@ void RegisterRigCommands(CommandRegistry& r) {
             "additionalProperties":false})",
           {}, RigBuild);
     r.Add("validate_rig", "Rig checks: names over 79 bytes, duplicate names, unlabelled top bones, no Body, attachment "
-                          "names Warcraft III does not look for; and a count of every role.",
+                          "names the game does not look for; and a count of every role.",
           R"({"type":"object","properties":{},"additionalProperties":false})", {true, false, true, false},
           ValidateRig);
 }

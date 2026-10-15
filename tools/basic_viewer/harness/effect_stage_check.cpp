@@ -3,6 +3,8 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "edit/create_commit.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/effect_clock.h"
@@ -10,6 +12,8 @@
 #include "edit/effect_stage_doc.h"
 #include "edit/effect_view.h"
 #include "edit/viewport_profile.h"
+#include "io/m3/m3_model_adapter.h"
+#include "io/wem/wem_export.h"
 #include "io/wem/wem_import.h"
 #include "renderer/assets/replaceable_texture_manager.h"
 #include "renderer/frame_ticker.h"
@@ -29,6 +33,10 @@
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include "gfx/gfx.h"
+
+#include <whiteout/models/m3/parser.h>
+#include <whiteout/models/m3/writer.h>
+#include <whiteout/models/wem/converters.h>
 
 #include <algorithm>
 #include <chrono>
@@ -265,6 +273,8 @@ f32 Midlife(const Ctx& c, u32 effect) {
     const auto& node = c.session->Document().models[c.session->ModelIndex()].nodes.nodes[effect];
     if (const auto* pre2 = std::get_if<wem::Wc3ParticleEmitter2Payload>(&node.payload))
         return std::clamp(pre2->lifespan * 0.5f, 0.05f, 1.0f);
+    if (const auto* sc2 = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload))
+        return std::clamp(sc2->lifetime.initValue * 0.5f, 0.05f, 1.0f);
     return 1.0f;
 }
 
@@ -1050,11 +1060,11 @@ bool SameEdges(const EffectInspect& a, const EffectInspect& b) {
 
 /// The first ribbon a clip of the model both lays (visible, rate above 0) and
 /// carries (its chain moves): the clip As in the model plays.
-std::pair<u32, i32> CarriedRibbon(Ctx& c) {
+std::pair<u32, i32> CarriedRibbon(Ctx& c, wem::NodeKind kind = wem::NodeKind::Wc3RibbonEmitter) {
     const wem::Document& document = c.session->Document();
     const u32 model = c.session->ModelIndex();
     for (const u32 n : edit::EffectNodes(document, model, c.session->DrawnProfile())) {
-        if (document.models[model].nodes.nodes[n].kind != wem::NodeKind::Wc3RibbonEmitter)
+        if (document.models[model].nodes.nodes[n].kind != kind)
             continue;
         const std::vector<u8> emits = edit::EmitsIn(document, model, n);
         const std::vector<u8> moves = edit::MovesIn(document, model, n);
@@ -1557,6 +1567,248 @@ Outcome Budget(Ctx& c) {
     return Say(over ? Verdict::Fail : Verdict::Pass, "%s", detail.c_str());
 }
 
+// ---- S5: StarCraft II (EDIT_MODE_SC2_PROFILE_PLAN.md S5) -----------------------------
+
+/// The runtime id the `.m3` a scene draws gives @p node of its document: the
+/// export's emitter index, a `PARC` its source's (S3.2). -1 for none.
+i32 M3Id(StageScene& s, u32 node) {
+    renderer::model::Actor* actor = s.Actor();
+    const auto* m3 = actor ? dynamic_cast<const io::M3ModelAdapter*>(actor->animation.Source().get()) : nullptr;
+    if (!m3)
+        return -1;
+    const u32 emitter = edit::M3DrawnEmitter(m3->DrawnMap().get(), node);
+    return emitter == wem::kInvalidIndex ? -1 : static_cast<i32>(emitter);
+}
+
+u32 StageNodeOf(const StageScene& s, u32 effect) {
+    for (const edit::StageDocument::Emitter& e : s.stage.emitters)
+        if (e.source == effect)
+            return e.stage;
+    return wem::kInvalidNode;
+}
+
+/// The first `PAR_` of the model, or its first `PARC` when @p copy.
+u32 FirstSc2Particle(const Ctx& c, bool copy) {
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    for (const u32 n : edit::EffectNodes(document, model, c.session->DrawnProfile()))
+        if (const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&document.models[model].nodes.nodes[n].payload))
+            if (p->isCopy() == copy)
+                return n;
+    return wem::kInvalidNode;
+}
+
+/// S5's E1 on an `.m3`: a stage respawned with an edit keeps its particles.
+Outcome RespawnKeepsParticlesM3(Ctx& c) {
+    const u32 effect = FirstSc2Particle(c, false);
+    if (effect == wem::kInvalidNode)
+        return Say(Verdict::Skip, "no StarCraft II particle system");
+    StageScene s(c);
+    if (!s.Build(effect, Always()) || !s.Spawn())
+        return Say(Verdict::Fail, "the stage did not spawn");
+    s.Settle();
+    s.Advance(1.0f);
+    const i32 id = M3Id(s, StageNodeOf(s, effect));
+    if (id < 0)
+        return Say(Verdict::Fail, "the stage's .m3 numbers no emitter for it");
+    EffectInspect before;
+    s.Inspect(EffectKind::Particle, id, before);
+
+    wem::Document edited = c.session->Document();
+    auto& node = edited.models[c.session->ModelIndex()].nodes.nodes[effect];
+    if (auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload))
+        p->initialSpeed.initValue = p->initialSpeed.initValue * 2.0f + 1.0f;
+    if (!s.Build(effect, Always(), &edited) || !s.Spawn(/*keep=*/true))
+        return Say(Verdict::Fail, "the respawn failed");
+    EffectInspect after;
+    s.Inspect(EffectKind::Particle, id, after);
+    s.Advance(0.1f);
+    EffectInspect later;
+    s.Inspect(EffectKind::Particle, id, later);
+    if (before.particles.empty())
+        return Say(Verdict::Fail, "no particle before the edit (emitter %d)", id);
+    if (!SamePositions(before, after))
+        return Say(Verdict::Fail, "%zu particles before the respawn, %zu after, or they moved",
+                   before.particles.size(), after.particles.size());
+    if (later.particles.empty())
+        return Say(Verdict::Fail, "the live count reached 0 after the edit");
+    return Say(Verdict::Pass, "%zu particles kept in place across the respawn, %zu a tenth later",
+               before.particles.size(), later.particles.size());
+}
+
+/// S5.3: a `PARC` is a slot of its source's system: the runtime id its stage
+/// gives it is its source's, and that system emits.
+Outcome ParcIsASlot(Ctx& c) {
+    const u32 copy = FirstSc2Particle(c, true);
+    if (copy == wem::kInvalidNode)
+        return Say(Verdict::Skip, "no PARC");
+    StageScene s(c);
+    if (!s.Build(copy, Always()) || !s.Spawn())
+        return Say(Verdict::Fail, "the stage did not spawn");
+    s.Settle();
+    const u32 stageCopy = StageNodeOf(s, copy);
+    const auto* staged = std::get_if<wem::Sc2ParticleEmitterPayload>(
+        &s.stage.document.models[0].nodes.nodes[stageCopy].payload);
+    if (!staged || !staged->isCopy())
+        return Say(Verdict::Fail, "the stage's copy names no source");
+    const i32 copyId = M3Id(s, stageCopy);
+    const i32 sourceId = M3Id(s, staged->copyOf);
+    if (copyId < 0 || copyId != sourceId)
+        return Say(Verdict::Fail, "the copy is emitter %d, its source %d", copyId, sourceId);
+    const std::vector<u8> emits = edit::EmitsIn(c.session->Document(), c.session->ModelIndex(), copy);
+    if (std::find(emits.begin(), emits.end(), u8{1}) == emits.end())
+        return Say(Verdict::Skip, "the copy is its source's emitter %d, and emits in no animation", copyId);
+    // A copy that only squirts bursts where its clip keys it: the most seen
+    // over the clip, a tenth at a time.
+    usize most = 0;
+    for (i32 tenth = 0; tenth < 60; ++tenth) {
+        s.Advance(0.1f);
+        EffectInspect seen;
+        if (s.Inspect(EffectKind::Particle, copyId, seen))
+            most = std::max(most, seen.particles.size());
+    }
+    if (most == 0)
+        return Say(Verdict::Fail, "emitter %d drew no particle in six seconds (the copy rests at rate %g, squirt %u)",
+                   copyId, static_cast<double>(staged->emissionRate.initValue), staged->squirtAmount.initValue);
+    return Say(Verdict::Pass, "the copy is its source's emitter %d, up to %zu particles", copyId, most);
+}
+
+/// S5's G2 on an `.m3`: As in the model draws the ribbon the whole model does.
+Outcome RibbonAsInModelM3(Ctx& c) {
+    const auto [ribbon, sequence] = CarriedRibbon(c, wem::NodeKind::Sc2RibbonEmitter);
+    if (ribbon == wem::kInvalidNode)
+        return Say(Verdict::Skip, "no StarCraft II ribbon a clip carries");
+    edit::StageOptions options;
+    options.motion = edit::EffectMotion::Model;
+    StageScene s(c);
+    if (!s.Build(ribbon, options))
+        return Say(Verdict::Fail, "no stage");
+    s.sequence = sequence;
+    if (!s.Spawn())
+        return Say(Verdict::Fail, "the stage did not spawn");
+    StageScene m(c);
+    if (!m.Build(ribbon, options))
+        return Say(Verdict::Fail, "no scene");
+    m.stage.document = c.session->Document();
+    m.stage.document.models = {c.session->Document().models[c.session->ModelIndex()]};
+    m.sequence = sequence;
+    for (wem::Clip& clip : m.stage.document.clips)
+        clip.model = clip.model == c.session->ModelIndex() ? 0 : wem::kInvalidIndex;
+    if (!m.Spawn())
+        return Say(Verdict::Fail, "the model did not spawn");
+    s.Settle();
+    m.Settle();
+    s.Advance(1.0f);
+    m.Advance(1.0f);
+    EffectInspect a, b;
+    const i32 stageId = M3Id(s, StageNodeOf(s, ribbon)), modelId = M3Id(m, ribbon);
+    if (!s.Inspect(EffectKind::Ribbon, stageId, a, renderer::kInspectEdges | renderer::kInspectBounds) ||
+        !m.Inspect(EffectKind::Ribbon, modelId, b, renderer::kInspectEdges | renderer::kInspectBounds))
+        return Say(Verdict::Fail, "the ribbon is not in one of the scenes (ids %d, %d)", stageId, modelId);
+    if (b.edges.empty())
+        return Say(Verdict::Skip, "the model laid no edge in a second of sequence %d (ribbon %d; the stage's %d laid %zu)",
+                   sequence, modelId, stageId, a.edges.size());
+    const f32 counts = std::abs(static_cast<f32>(a.edges.size()) - static_cast<f32>(b.edges.size())) /
+                       static_cast<f32>(b.edges.size());
+    const Vector3f size = b.boundsMax - b.boundsMin;
+    const f32 scale = std::max({size.x, size.y, size.z, 1e-3f});
+    const f32 bounds = std::max((a.boundsMin - b.boundsMin).length(), (a.boundsMax - b.boundsMax).length()) / scale;
+    if (counts > 0.03f || bounds > 0.03f)
+        return Say(Verdict::Fail, "stage %zu edges against the model's %zu; bounds off by %.1f %%", a.edges.size(),
+                   b.edges.size(), static_cast<double>(bounds * 100.0f));
+    return Say(Verdict::Pass, "%zu edges against %zu, bounds within %.2f %% (sequence %d)", a.edges.size(),
+               b.edges.size(), static_cast<double>(bounds * 100.0f), sequence);
+}
+
+/// S5.6: a particle system Create makes plays on the stage, crosses the export
+/// with its numbers and its material, and one undo takes both.
+Outcome CreatedEmitterPlays(Ctx& c) {
+    if (!wem::IsStarCraft(c.session->DrawnProfile()))
+        return Say(Verdict::Skip, "not a StarCraft model");
+    edit::EditSession& session = *c.app.Edit().Session();
+    const u32 model = session.ModelIndex();
+    u32 bone = wem::kInvalidNode;
+    for (u32 n = 0; n < session.Nodes()->size() && bone == wem::kInvalidNode; ++n)
+        if (session.Nodes()->nodes[n].kind == wem::NodeKind::Bone)
+            bone = n;
+    const usize nodesBefore = session.Nodes()->size();
+    const usize slotsBefore = session.Document().models[model].materialSlots.size();
+    const u32 made = edit::CommitCreated(
+        session, edit::EffectDraft(*session.Nodes(), edit::CreateTool::Sc2Particle, bone), "created emitter");
+    if (made == wem::kInvalidNode)
+        return Say(Verdict::Fail, "Create made no particle system");
+    const wem::Sc2ParticleEmitterPayload created =
+        std::get<wem::Sc2ParticleEmitterPayload>(session.Nodes()->nodes[made].payload);
+    const usize slots = session.Document().models[model].materialSlots.size();
+
+    // The stage plays it.
+    usize drawn = 0;
+    {
+        StageScene s(c);
+        if (!s.Build(made, Always()) || !s.Spawn()) {
+            session.Undo();
+            return Say(Verdict::Fail, "the stage did not spawn");
+        }
+        s.Settle();
+        s.Advance(1.0f);
+        EffectInspect seen;
+        const i32 id = M3Id(s, StageNodeOf(s, made));
+        if (id >= 0)
+            s.Inspect(EffectKind::Particle, id, seen);
+        drawn = seen.particles.size();
+    }
+
+    // Exported as Export writes it, read back: the same numbers, a material.
+    io::M3ExportOptions exportOptions;
+    exportOptions.profile = session.DrawnProfile();
+    const io::M3ExportResult exported = io::ConvertWemToM3(session.Document(), exportOptions);
+    std::string crossed = "the export failed";
+    if (exported.ok()) {
+        const std::vector<u8> bytes = m3::Writer().write(*exported.model);
+        m3::Parser parser;
+        const m3::Model back = parser.parse(std::span<const u8>(bytes.data(), bytes.size()));
+        const auto document = wem::M3Converter{}.fromM3(back, session.DrawnProfile());
+        crossed = document.ok() ? "no particle system read back at its rate" : "the export did not read back";
+        if (document.ok())
+            for (const wem::Node& node : document->models.front().nodes.nodes) {
+                const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload);
+                if (!p || p->isCopy() || p->emissionRate.initValue != created.emissionRate.initValue)
+                    continue;
+                char why[256];
+                std::snprintf(why, sizeof why,
+                              "read back: lifetime %g, speed %g, size %g, max %u, material %u of %zu",
+                              static_cast<double>(p->lifetime.initValue), static_cast<double>(p->initialSpeed.initValue),
+                              static_cast<double>(p->sizeAnimation.initValue.x), p->maxParticles, p->materialSlot,
+                              document->models.front().materialSlots.size());
+                crossed = why;
+                if (p->lifetime.initValue == created.lifetime.initValue &&
+                    p->initialSpeed.initValue == created.initialSpeed.initValue &&
+                    p->maxParticles == created.maxParticles &&
+                    p->sizeAnimation.initValue.x == created.sizeAnimation.initValue.x &&
+                    p->materialSlot < document->models.front().materialSlots.size()) {
+                    crossed.clear();
+                    break;
+                }
+            }
+    }
+
+    session.Undo();
+    const bool undone = session.Nodes()->size() == nodesBefore &&
+                        session.Document().models[model].materialSlots.size() == slotsBefore;
+    if (slots != slotsBefore + 1 || created.materialSlot != slotsBefore)
+        return Say(Verdict::Fail, "it made %zu material slots, and draws with slot %u", slots - slotsBefore,
+                   created.materialSlot);
+    if (!undone)
+        return Say(Verdict::Fail, "one undo left %zu nodes and %zu slots", session.Nodes()->size(),
+                   session.Document().models[model].materialSlots.size());
+    if (!crossed.empty())
+        return Say(Verdict::Fail, "%s", crossed.c_str());
+    if (drawn == 0)
+        return Say(Verdict::Fail, "the stage drew no particle of it in a second");
+    return Say(Verdict::Pass, "%zu particles a second in; it crossed the export; one undo took it and its material",
+               drawn);
+}
+
 struct Case {
     const char* name;
     Outcome (*run)(Ctx&);
@@ -1589,6 +1841,10 @@ constexpr Case kCases[] = {
     {"p6-corn-reads", CornReads},
     {"p7-particles-as-in-model", ParticlesAsInModel},
     {"g4-budget", Budget},
+    {"s1-respawn-keeps-particles-m3", RespawnKeepsParticlesM3},
+    {"s2-parc-is-a-slot", ParcIsASlot},
+    {"s3-ribbon-as-in-model-m3", RibbonAsInModelM3},
+    {"s4-created-emitter-plays", CreatedEmitterPlays},
 };
 
 } // namespace

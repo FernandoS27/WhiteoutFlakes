@@ -16,24 +16,34 @@
 namespace whiteout::flakes::renderer::particle {
 
 void Emitter2::DescribeSc2() {
+    // A new desc on a live runtime keeps its elements, as a WC3 pool keeps its
+    // particles across a respawn that keeps state, unless its cap moved: the
+    // pool is sized once per cap.
+    const bool keep = sc2_ && sc2_->store.Capacity() == desc_->sc2.emit.maxParticles;
     if (!sc2_)
         sc2_ = std::make_unique<sc2::Runtime>();
-    // The pool is sized once, here, and the runtime words derived.
-    sc2_->Arm(desc_->sc2);
+    if (keep)
+        sc2_->Derive(desc_->sc2);
+    else
+        sc2_->Arm(desc_->sc2);
     // The emission slots too, before anything can owe one a burst: the
     // actor layer's first crossing arrives ahead of the first tick, and a
-    // burst queued on a slot that does not exist yet is dropped.
-    sc2_->slots.assign((std::max)(usize{1}, desc_->sc2.emit.slotBones.size()),
-                       sc2::Runtime::Slot{});
+    // burst queued on a slot that does not exist yet is dropped. Kept slots
+    // keep their carry.
+    const usize slots = (std::max)(usize{1}, desc_->sc2.emit.slotBones.size());
+    if (!keep || sc2_->slots.size() != slots)
+        sc2_->slots.assign(slots, sc2::Runtime::Slot{});
     // The model-particle side state, with the store it indexes.
     sc2_->host = this;
     sc2_->pending = sc2PendingList_ ? sc2PendingList_ : &sc2_->ownPending;
     const usize models =
         desc_->sc2.Has(ParticleFlag::ModelParticles) ? sc2_->store.Capacity() : 0u;
-    sc2_->hasModel.assign(models, 0);
-    sc2_->modelPath.assign(models, 0);
-    sc2_->modelPose.assign(models, sc2::ModelPose{});
-    sc2_->modelDeaths.clear();
+    if (!keep || sc2_->hasModel.size() != models) {
+        sc2_->hasModel.assign(models, 0);
+        sc2_->modelPath.assign(models, 0);
+        sc2_->modelPose.assign(models, sc2::ModelPose{});
+        sc2_->modelDeaths.clear();
+    }
     // The triangle table is the desc's regions over the mesh, so a new desc
     // rebuilds it on the next tick.
     sc2_->meshTrianglesOf = nullptr;

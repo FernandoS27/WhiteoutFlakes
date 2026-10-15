@@ -8,6 +8,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
+#include "edit/edit_units.h"
 #include "edit/element_refresh.h"
 #include "edit/mesh_pick.h"
 #include "edit/mesh_pose.h"
@@ -3025,7 +3026,7 @@ void ElementOverlay::ArmTool(edit::ToolId tool) {
         // or the origin with nothing selected. The steps move it from there;
         // until one has, the box stands at the size the caddy says.
         primitive_ = edit::BeginPrimitive(armedKind_, frame.any ? frame.origin : Vector3f{0, 0, 0},
-                                          tools.primitiveSize);
+                                          tools.primitiveSize, edit::EditSize(session->Document(), 0.01f));
         armedPlane_.origin = edit::PrimitiveCentre(primitive_);
         armedPlane_.any = true;
         break;

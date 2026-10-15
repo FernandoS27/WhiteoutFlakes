@@ -369,12 +369,14 @@ constexpr Router kWorkspaceRouters[] = {
      "A stage is named by its index or name (scene_query {kind: stages}).",
      kStageOps},
     {"profile_edit", "Profiles",
-     "The profiles a document carries (wc3_reforged, wc3_definitive, wc3_classic, generic): one file each, edited "
-     "one at a time. wc3_definitive is wc3_reforged with its textures read from the Definitive Edition art tier. "
+     "The profiles a document carries (wc3_reforged, wc3_definitive, wc3_classic, generic, sc2, heroes): one file "
+     "each, edited one at a time. wc3_definitive is wc3_reforged with its textures read from the Definitive Edition "
+     "art tier; heroes is the sc2 model written for Heroes of the Storm. "
      "Pick an `op`:\n"
      "- add {profile, from?}: derived from one it carries; remove {profile}; activate (or make_main) {profile}: "
      "edit it now, and it is the one the file opens as.\n"
-     "- convert {profile}: wc3_reforged renamed wc3_definitive, or back, with nothing derived.\n"
+     "- convert {profile}: wc3_reforged renamed wc3_definitive, or back, and sc2 renamed heroes, or back, with "
+     "nothing derived.\n"
      "- masks {profile, nodes?, meshes?, on}: what a profile keeps; a node or a mesh left out of Classic is not "
      "written there.\n"
      "- lod_export {fields: {generate, ratio1, ratio2, ratio3, lockBorders}}: the levels of detail a Reforged "

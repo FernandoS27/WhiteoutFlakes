@@ -2,6 +2,7 @@
 #include "ui/hotkeys.h"
 
 #include "edit/edit_session.h"
+#include "edit/edit_scope.h"
 #include "edit/texture_sets.h"
 #include "edit/timeline_state.h"
 #include "localization.h"
@@ -68,7 +69,7 @@ std::string OwnerName(const edit::EditSession& session, const wem::TrackTarget& 
     case wem::TrackTarget::Kind::MaterialFeature: {
         const u32 slot = target.material.slot;
         std::string name = slot < source.materialSlots.size() ? source.materialSlots[slot] : std::to_string(slot);
-        u32 ordinal = target.sub;
+        u32 ordinal = wem::NamesOrdinal(target) ? target.sub : ~0u;
         if (target.kind == wem::TrackTarget::Kind::MaterialFeature) {
             ordinal = ~0u;
             if (const wem::Material* material = wem::Resolve(source, slot, target.material.profile, target.material.look))
@@ -139,9 +140,11 @@ const char* ControllerNameKey(edit::Controller controller) {
 }
 
 const char* ControllerRefusalKey(edit::Controller controller, const wem::TrackTarget& target,
-                                 wem::geom::AttrType type) {
-    if (edit::ControllerAllowed(controller, target, type))
+                                 wem::geom::AttrType type, wem::Game game) {
+    if (edit::ControllerAllowed(controller, target, type, game))
         return nullptr;
+    if (game == wem::Game::StarCraft && edit::ControllerAllowed(controller, target, type))
+        return "ctrl.starcraft.refused";
     if (type == wem::geom::AttrType::U32)
         return "ctrl.integer.refused";
     return controller == edit::Controller::Bezier ? "ctrl.bezier.refused" : "ctrl.none.refused";
@@ -158,7 +161,8 @@ std::string KeyRefusal(const edit::EditSession& session, const edit::TrackRow& r
     if (target.kind == wem::TrackTarget::Kind::Node && model < document.models.size() &&
         target.node < document.models[model].nodes.size() &&
         document.models[model].nodes.nodes[target.node].kind == wem::NodeKind::Camera &&
-        (target.channel == wem::Channel::Rotation || target.channel == wem::Channel::Scale))
+        (target.channel == wem::Channel::Rotation || target.channel == wem::Channel::Scale) &&
+        edit::CameraConventionOf(session.DrawnProfile()).aimsAtTarget)
         return T("timeline.refused.camera");
     const edit::KeyGate gate = edit::IsEventsTarget(target) ? edit::CanKeyEvents(document, model, clip, target.node)
                                                             : edit::CanKeyTrack(document, model, clip, target);
@@ -238,7 +242,8 @@ bool ControllerCombo(const char* label, edit::EditSession& session, const edit::
     bool changed = false;
     if (ImGui::BeginCombo(label, T(ControllerNameKey(current)))) {
         for (const edit::Controller controller : kControllers) {
-            const char* refused = ControllerRefusalKey(controller, row.target, row.type);
+            const char* refused =
+                ControllerRefusalKey(controller, row.target, row.type, wem::GameOf(document.defaultProfile));
             ImGui::BeginDisabled(refused != nullptr);
             if (ImGui::Selectable(T(ControllerNameKey(controller)), controller == current) && controller != current) {
                 if (controller == edit::Controller::None) {

@@ -113,6 +113,9 @@ struct PoseStageContext {
 
     /// @brief The camera, world space: WoW's vegetation stops beyond 133 yd.
     Vector3f cameraPos{0.0f, 0.0f, 0.0f};
+    /// @brief World to view: what StarCraft II's billboards face, which it
+    ///        runs after its solvers.
+    Matrix44f view = Matrix44f::identity();
     /// @brief Renderer units per model unit (`Actor::worldScale`).
     f32 worldScale = 1.0f;
     /// @brief The scene's other actors that push vegetation; this one excluded.
@@ -143,11 +146,11 @@ public:
     /// @brief Whether this stage is useless without the host-supplied halves of
     ///        @ref PoseStageContext — the ground query and the aim target.
     ///
-    /// The reason the two solvers are off by default is **not** that a
-    /// correction is risky; it is that the viewer has no terrain and no notion
-    /// of what a unit is shooting at, so IK and turret aiming have nothing to
-    /// solve against. That reasoning does not reach physics, which needs no
-    /// host input at all: a `.phys` ragdoll is fully described by the model.
+    /// Such a stage waits on `RenderSettings::PoseSolversEnabled`, on by
+    /// default: the host supplies terrain for IK and a target for a turret,
+    /// and without them IK on the grid is a no-op and a turret rests in its
+    /// animation. That reasoning does not reach physics, which needs no host
+    /// input at all: a `.phys` ragdoll is fully described by the model.
     ///
     /// Gating them together made WoW cloth depend on a toggle labelled "M3 pose
     /// solvers", which is a switch nobody would think to look for and a

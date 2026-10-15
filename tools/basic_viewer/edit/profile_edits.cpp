@@ -4,6 +4,7 @@
 
 #include <whiteout/models/wem/anim/crossing.h>
 #include <whiteout/models/wem/materials/ops.h>
+#include <whiteout/models/wem/native/m3_material.h>
 #include <whiteout/models/wem/retarget.h>
 #include <whiteout/models/wem/validate.h>
 
@@ -162,6 +163,32 @@ void ReportLayering(const wem::Document& document, wem::Diagnostics* report) {
             report->add(entry.severity, entry.code, entry.message, entry.where, entry.profile);
 }
 
+/// What renaming @p from's set to @p to leaves out of the other game's file.
+void ReportCrossing(const wem::Document& document, wem::ProfileId from, wem::ProfileId to,
+                    wem::Diagnostics* report) {
+    if (!report)
+        return;
+    for (const wem::Model& model : document.models) {
+        const wem::ProfileMaterialSet* set = model.setFor(from);
+        if (!set)
+            continue;
+        for (const wem::Material& material : set->materials) {
+            const auto* m3 = std::get_if<wem::native::M3Material>(&material.Native());
+            if (!m3)
+                continue;
+            const auto* standard = std::get_if<wem::native::M3Standard>(&m3->body);
+            if (to == wem::ProfileId::Heroes && standard &&
+                (standard->hdrEnvironmentConstant != 0.0f || standard->hdrEnvironmentDiffuse != 0.0f ||
+                 standard->hdrEnvironmentSpecular != 0.0f))
+                report->warn(wem::DiagCode::LossyKindConversion,
+                             "'" + material.name + "': Heroes writes no HDR environment terms");
+            if (to == wem::ProfileId::Sc2 && m3->authoredDataDriven)
+                report->info(wem::DiagCode::LossyKindConversion,
+                             "'" + material.name + "' is a MADD: a StarCraft II export converts it or names it");
+        }
+    }
+}
+
 /// Every clip whose rule is not @p to's converted to it, from what it showed
 /// stored as @p from's format.
 void ConvertToGame(wem::Document& document, wem::Game from, wem::Game to, wem::Diagnostics* report) {
@@ -215,6 +242,10 @@ const char* ProfileNameKey(wem::ProfileId profile) {
         return "profiles.name.wc3_definitive";
     case wem::ProfileId::Wc3Classic:
         return "profiles.name.wc3_classic";
+    case wem::ProfileId::Sc2:
+        return "profiles.name.sc2";
+    case wem::ProfileId::Heroes:
+        return "profiles.name.heroes";
     default:
         return "profiles.name.generic";
     }
@@ -258,9 +289,12 @@ ProfileRefusal CanActivateProfile(const wem::Document& document, wem::ProfileId 
 }
 
 wem::ProfileId ConvertSource(const wem::Document& document, wem::ProfileId profile) {
-    const wem::ProfileId twin = profile == wem::ProfileId::Wc3Definitive ? wem::ProfileId::Wc3Reforged
-                                : profile == wem::ProfileId::Wc3Reforged ? wem::ProfileId::Wc3Definitive
-                                                                         : wem::ProfileId::Count;
+    using enum wem::ProfileId;
+    const wem::ProfileId twin = profile == Wc3Definitive ? Wc3Reforged
+                                : profile == Wc3Reforged ? Wc3Definitive
+                                : profile == Heroes      ? Sc2
+                                : profile == Sc2         ? Heroes
+                                                         : Count;
     return twin != wem::ProfileId::Count && document.carries(twin) ? twin : wem::ProfileId::Count;
 }
 
@@ -347,10 +381,12 @@ ProfileEdit ActivateProfile(wem::Document& document, wem::ProfileId profile, wem
     return MakeMainProfile(document, profile, active, report);
 }
 
-ProfileEdit ConvertProfile(wem::Document& document, wem::ProfileId profile, wem::ProfileId active) {
+ProfileEdit ConvertProfile(wem::Document& document, wem::ProfileId profile, wem::ProfileId active,
+                           wem::Diagnostics* report) {
     if (CanConvertProfile(document, profile) != ProfileRefusal::None)
         return {};
     const wem::ProfileId from = ConvertSource(document, profile);
+    ReportCrossing(document, from, profile, report);
     ProfileEdit edit;
     edit.before = Capture(document);
     if (!wem::RenameProfile(document, from, profile))

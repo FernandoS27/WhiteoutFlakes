@@ -3,6 +3,7 @@
 #include "edit/anim_sample.h"
 
 #include "edit/anim_curves.h"
+#include "edit/edit_scope.h"
 
 #include <whiteout/models/wem/anim/detach.h>
 #include <whiteout/models/wem/anim/track_read.h>
@@ -297,13 +298,14 @@ wem::SubTrackContainer& EditedContainer(wem::Clip& clip) {
     return clip.containers.front();
 }
 
-/// The container of @p clip that holds @p channel, or container 0 when none
-/// does: a key goes where the channel already plays, never into a second copy.
-wem::SubTrackContainer& ContainerHolding(wem::Clip& clip, u32 channel) {
+/// The container of @p clip that holds @p channel, or @p wanted when none does
+/// (container 0 when it names none): a key goes where the channel already
+/// plays, never into a second copy.
+wem::SubTrackContainer& ContainerHolding(wem::Clip& clip, u32 channel, u32 wanted = 0) {
     for (wem::SubTrackContainer& container : clip.containers)
         if (container.find(channel))
             return container;
-    return EditedContainer(clip);
+    return wanted < clip.containers.size() ? clip.containers[wanted] : EditedContainer(clip);
 }
 
 std::vector<u32> OrderOf(const wem::Clip& clip, usize container) {
@@ -619,6 +621,37 @@ AnimEdit SetClipMoveSpeed(wem::Document& document, u32 model, u32 clip, f32 spee
 
 AnimEdit SetClipRarity(wem::Document& document, u32 model, u32 clip, f32 rarity) {
     return EditFields(document, model, clip, [&](wem::Clip& c) { wem::SetClipRarity(c, rarity); });
+}
+
+namespace {
+
+constexpr wem::ClipFlags kAlwaysGlobal =
+    wem::ClipFlags::AutoPlay | wem::ClipFlags::Persistent | wem::ClipFlags::WorldClocked;
+constexpr i64 kGlobalInPreviewer = 0x8; // SEQS's own bit, kept in the bag
+
+} // namespace
+
+Sc2SequenceFields Sc2FieldsOf(const wem::Clip& clip) {
+    Sc2SequenceFields fields;
+    fields.alwaysGlobal = wem::hasFlag(clip.flags, wem::ClipFlags::AutoPlay);
+    fields.globalInPreviewer = (clip.native.value("m3SeqFlags", 0) & kGlobalInPreviewer) != 0;
+    fields.blendMs = static_cast<u32>(clip.native.value("blendTime", 100));
+    fields.replayStart = static_cast<u32>(clip.native.value("m3ReplayStart", 1));
+    fields.replayEnd = static_cast<u32>(clip.native.value("m3ReplayEnd", 1));
+    return fields;
+}
+
+AnimEdit SetClipSc2Fields(wem::Document& document, u32 model, u32 clip, const Sc2SequenceFields& fields) {
+    return EditFields(document, model, clip, [&](wem::Clip& c) {
+        c.flags = fields.alwaysGlobal ? c.flags | kAlwaysGlobal
+                                      : static_cast<wem::ClipFlags>(static_cast<u32>(c.flags) &
+                                                                    ~static_cast<u32>(kAlwaysGlobal));
+        const i64 bits = c.native.value("m3SeqFlags", 0);
+        c.native.set("m3SeqFlags", fields.globalInPreviewer ? bits | kGlobalInPreviewer : bits & ~kGlobalInPreviewer);
+        c.native.set("blendTime", static_cast<i64>(fields.blendMs));
+        c.native.set("m3ReplayStart", static_cast<i64>(fields.replayStart));
+        c.native.set("m3ReplayEnd", static_cast<i64>(fields.replayEnd));
+    });
 }
 
 namespace {
@@ -1179,9 +1212,10 @@ T Plus(const T& a, const T& b) {
     return out;
 }
 
-/// One key of @p track written as §5.3 and §3.5 say.
+/// One key of @p track written as §5.3 and §3.5 say. @p endMs, when not -1,
+/// is the clip's end, which a first key also keys.
 template <class T>
-void KeyTyped(wem::SubTrack& track, u32 ms, const T& value, const T& before, bool onCurve) {
+void KeyTyped(wem::SubTrack& track, u32 ms, const T& value, const T& before, bool onCurve, i32 endMs = -1) {
     constexpr bool kQuat = std::is_same_v<T, Quaternion>;
     const wem::Interpolation interp = track.interp;
     const bool smooth = interp == wem::Interpolation::Hermite || interp == wem::Interpolation::Bezier;
@@ -1197,10 +1231,12 @@ void KeyTyped(wem::SubTrack& track, u32 ms, const T& value, const T& before, boo
 
     if (keys.empty()) {
         // A first key away from 0 brings a key at 0, holding what the channel
-        // showed before the edit; the end is not keyed (§5.3).
+        // showed before the edit; the end is not keyed (§5.3), unless asked.
         if (ms != 0)
             keys.push_back({0.0f, before, before, before});
         keys.push_back({Seconds(ms), value, value, value});
+        if (endMs > static_cast<i32>(ms))
+            keys.push_back({Seconds(static_cast<u32>(endMs)), value, value, value});
         for (usize i = 0; i < keys.size(); ++i)
             SmoothTangents(interp, keys, i);
         EncodeKeys(track, keys);
@@ -1257,7 +1293,8 @@ void KeyTyped(wem::SubTrack& track, u32 ms, const T& value, const T& before, boo
 /// stream holds no tangents, so a key is its value and nothing else: replaced
 /// where one stands at @p ms, inserted in time order otherwise, and the first
 /// one away from 0 brings a key at 0 holding @p before (§5.3).
-void KeyPlain(wem::SubTrack& track, usize size, u32 ms, std::span<const u8> value, std::span<const u8> before) {
+void KeyPlain(wem::SubTrack& track, usize size, u32 ms, std::span<const u8> value, std::span<const u8> before,
+              i32 endMs = -1) {
     if (value.size() != size || wem::ValuesPerKey(track.interp) != 1 || track.values.size() != track.times.size() * size)
         return;
     const auto put = [&](usize at, f32 time, std::span<const u8> bytes) {
@@ -1268,6 +1305,8 @@ void KeyPlain(wem::SubTrack& track, usize size, u32 ms, std::span<const u8> valu
         if (ms != 0 && before.size() == size)
             put(0, 0.0f, before);
         put(track.times.size(), Seconds(ms), value);
+        if (endMs > static_cast<i32>(ms))
+            put(track.times.size(), Seconds(static_cast<u32>(endMs)), value);
         return;
     }
     const f32 time = Seconds(ms);
@@ -1282,27 +1321,27 @@ void KeyPlain(wem::SubTrack& track, usize size, u32 ms, std::span<const u8> valu
 }
 
 void KeyAny(wem::SubTrack& track, wem::geom::AttrType type, u32 ms, std::span<const u8> value,
-            std::span<const u8> before, bool onCurve) {
+            std::span<const u8> before, bool onCurve, i32 endMs = -1) {
     switch (type) {
     case wem::geom::AttrType::F32x2:
-        KeyPlain(track, sizeof(Vector2f), ms, value, before);
+        KeyPlain(track, sizeof(Vector2f), ms, value, before, endMs);
         break;
     case wem::geom::AttrType::F32:
-        KeyTyped<f32>(track, ms, Loaded<f32>(value), Loaded<f32>(before), onCurve);
+        KeyTyped<f32>(track, ms, Loaded<f32>(value), Loaded<f32>(before), onCurve, endMs);
         break;
     case wem::geom::AttrType::F32x3:
-        KeyTyped<Vector3f>(track, ms, Loaded<Vector3f>(value), Loaded<Vector3f>(before), onCurve);
+        KeyTyped<Vector3f>(track, ms, Loaded<Vector3f>(value), Loaded<Vector3f>(before), onCurve, endMs);
         break;
     case wem::geom::AttrType::F32x4:
-        KeyTyped<Vector4f>(track, ms, Loaded<Vector4f>(value), Loaded<Vector4f>(before), onCurve);
+        KeyTyped<Vector4f>(track, ms, Loaded<Vector4f>(value), Loaded<Vector4f>(before), onCurve, endMs);
         break;
     case wem::geom::AttrType::Quat: {
         Quaternion q = Loaded<Quaternion>(value).normalized();
-        KeyTyped<Quaternion>(track, ms, q, Loaded<Quaternion>(before).normalized(), onCurve);
+        KeyTyped<Quaternion>(track, ms, q, Loaded<Quaternion>(before).normalized(), onCurve, endMs);
         break;
     }
     case wem::geom::AttrType::U32:
-        KeyTyped<u32>(track, ms, Loaded<u32>(value), Loaded<u32>(before), onCurve);
+        KeyTyped<u32>(track, ms, Loaded<u32>(value), Loaded<u32>(before), onCurve, endMs);
         break;
     default:
         break;
@@ -1318,8 +1357,10 @@ KeyGate CanKey(const wem::Document& document, u32 model, u32 clip, u32 node, u8 
         return gate;
     }
     const wem::Model& source = document.models[model];
+    // A camera aimed at a target turns by the target; one aimed by its node
+    // (StarCraft II's) is a bone like any other (V24).
     if (node < source.nodes.size() && source.nodes.nodes[node].kind == wem::NodeKind::Camera &&
-        kind != kTrsTranslation) {
+        kind != kTrsTranslation && CameraConventionOf(DrawnProfile(document.defaultProfile)).aimsAtTarget) {
         gate.refusal = KeyRefusal::Camera;
         return gate;
     }
@@ -1461,18 +1502,18 @@ void WriteBlendKeys(wem::Document& document, u32 model, u32 clip, u32 node, KeyT
 }
 
 void WriteKey(wem::Document& document, u32 model, u32 clip, u32 node, u8 kind, u32 ms,
-              std::span<const u8> value, std::span<const u8> before, bool onCurve) {
+              std::span<const u8> value, std::span<const u8> before, bool onCurve, u32 container) {
     if (!IsModelClip(document, model, clip) || model >= document.models.size() ||
         node >= document.models[model].nodes.size() || !CanKey(document, model, clip, node, kind).ok())
         return;
     WriteTrackKey(document, model, clip, TrsTarget(node, kind),
                   kind == kTrsRotation ? wem::geom::AttrType::Quat : wem::geom::AttrType::F32x3, ms, value,
-                  before, onCurve);
+                  before, onCurve, container);
 }
 
 void WriteTrackKey(wem::Document& document, u32 model, u32 clip, const wem::TrackTarget& target,
                    wem::geom::AttrType type, u32 ms, std::span<const u8> value, std::span<const u8> before,
-                   bool onCurve) {
+                   bool onCurve, u32 container) {
     if (!IsModelClip(document, model, clip) || model >= document.models.size() ||
         !CanKeyTrack(document, model, clip, target).ok())
         return;
@@ -1492,18 +1533,22 @@ void WriteTrackKey(wem::Document& document, u32 model, u32 clip, const wem::Trac
     const wem::AnimChannel channel = *existing;
     const bool wasKeyed = KeyedAnywhere(document, model, channel.id);
     wem::Clip& keyed = document.clips[clip];
-    wem::SubTrackContainer& container = ContainerHolding(keyed, channel.id);
-    auto track = std::find_if(container.subTracks.begin(), container.subTracks.end(),
+    wem::SubTrackContainer& into = ContainerHolding(keyed, channel.id, container);
+    auto track = std::find_if(into.subTracks.begin(), into.subTracks.end(),
                               [&](const wem::SubTrack& t) { return t.channel == channel.id; });
-    if (track == container.subTracks.end()) {
+    if (track == into.subTracks.end()) {
         wem::SubTrack made;
         made.channel = channel.id;
         made.interp = ControllerFor(document, model, channel);
-        container.subTracks.push_back(std::move(made));
-        track = container.subTracks.end() - 1;
+        into.subTracks.push_back(std::move(made));
+        track = into.subTracks.end() - 1;
     }
+    // A StarCraft II track loops at its own last key, so its first one keys the
+    // clip's end too: it holds there, as a Warcraft III track holds past its
+    // last key, and wraps with the clip (EDIT_MODE_SC2_PROFILE_PLAN.md G-S3b).
+    const i32 endMs = keyed.readRule == wem::ReadRule::Sc2 ? static_cast<i32>(ClipMs(keyed)) : -1;
     KeyAny(*track, channel.valueType, std::min(ms, ClipMs(keyed)), HeldValue(target, channel.valueType, value), before,
-           onCurve);
+           onCurve, endMs);
     HoldOtherAnimations(document, model, clip, channel.id, wasKeyed);
 }
 
@@ -2982,6 +3027,41 @@ AnimEdit EraseEvents(wem::Document& document, u32 model, u32 clip, std::span<con
         return {};
     const AnimCapture capture = CaptureClips(document, model, {clip});
     RemoveEvents(document, clip, events);
+    return DiffClips(document, model, capture);
+}
+
+namespace {
+
+wem::ClipEvent* FiringOf(wem::Document& document, u32 clip, const EventRef& event) {
+    if (clip >= document.clips.size())
+        return nullptr;
+    for (wem::ClipEvent& firing : document.clips[clip].events)
+        if (firing.node == event.node && Milliseconds(firing.time) == event.ms)
+            return &firing;
+    return nullptr;
+}
+
+} // namespace
+
+std::optional<EventFields> EventFieldsOf(const wem::Document& document, u32 clip, const EventRef& event) {
+    if (clip >= document.clips.size())
+        return std::nullopt;
+    for (const wem::ClipEvent& firing : document.clips[clip].events)
+        if (firing.node == event.node && Milliseconds(firing.time) == event.ms)
+            return EventFields{firing.name, firing.option, firing.value, firing.extra};
+    return std::nullopt;
+}
+
+AnimEdit SetEventFields(wem::Document& document, u32 model, u32 clip, const EventRef& event,
+                        const EventFields& fields) {
+    if (!IsModelClip(document, model, clip) || !FiringOf(document, clip, event))
+        return {};
+    const AnimCapture capture = CaptureClips(document, model, {clip});
+    wem::ClipEvent& firing = *FiringOf(document, clip, event);
+    firing.name = fields.name;
+    firing.option = fields.option;
+    firing.value = fields.value;
+    firing.extra = fields.extra;
     return DiffClips(document, model, capture);
 }
 

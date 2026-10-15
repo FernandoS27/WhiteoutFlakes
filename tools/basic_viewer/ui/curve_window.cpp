@@ -14,18 +14,21 @@
 #include "ui/color_theme.h"
 #include "ui/curve_editor.h"
 #include "ui/curve_tree.h"
+#include "ui/game_names_ui.h"
 #include "ui/key_properties.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 
 #include <imgui.h>
+#include <imgui_stdlib.h>
 
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <optional>
 
 namespace whiteout::flakes {
 
@@ -1102,6 +1105,7 @@ void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
         ImGui::SetCursorScreenPos(graphEnd);
         ImGui::Dummy(ImVec2(0.0f, 0.0f));
     }
+    BuildEventForm(session);
     // Hovering names a curve when there are several, and a rest line says
     // where its value is edited (§4.7).
     if (result.hovered && gesture_ == Gesture::None && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) {
@@ -1113,8 +1117,16 @@ void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
                 if (e.node == event.node && edit::Milliseconds(e.time) == event.ms &&
                     names.find(e.name) == std::string::npos)
                     names += (names.empty() ? "" : ", ") + e.name;
-            ImGui::SetTooltip("%s\n%.3f s  %s", shown_[markRefs_[static_cast<usize>(result.hoveredMark)].first].label.c_str(),
-                              static_cast<double>(event.ms) / 1000.0, names.c_str());
+            ImGui::SetTooltip("%s\n%.3f s  %s\n%s", shown_[markRefs_[static_cast<usize>(result.hoveredMark)].first].label.c_str(),
+                              static_cast<double>(event.ms) / 1000.0, names.c_str(), T("curves.event.hint"));
+            // A double-click opens what it hands the game (S6.5).
+            if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+                if (const std::optional<edit::EventFields> fields =
+                        edit::EventFieldsOf(document, timeline.clip, event)) {
+                    formEvent_ = event;
+                    formFields_ = *fields;
+                    ImGui::OpenPopup("##eventform");
+                }
         } else if (result.hoveredRest >= 0 && static_cast<usize>(result.hoveredRest) < restRefs_.size()) {
             const Shown& shown = shown_[restRefs_[static_cast<usize>(result.hoveredRest)].first];
             const wem::AnimChannel* channel = shown.row.channel != edit::kNoChannel
@@ -1168,6 +1180,64 @@ void CurveWindow::SelectDot(const DotRef& dot, bool ctrl, bool shift) {
         return;
     }
     selection_.push_back({key, bit});
+}
+
+void CurveWindow::BuildEventForm(edit::EditSession& session) {
+    if (!ImGui::BeginPopup("##eventform"))
+        return;
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 clip = session.Timeline().clip;
+    const std::optional<edit::EventFields> now = edit::EventFieldsOf(document, clip, formEvent_);
+    if (!now) {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+    const auto commit = [&] {
+        const bool same = formFields_.name == now->name && formFields_.option == now->option &&
+                          formFields_.value == now->value && formFields_.extra == now->extra;
+        if (!same)
+            session.Commit(edit::SetEventFields(document, model, clip, formEvent_, formFields_));
+    };
+    const wem::ProfileId profile = session.DrawnProfile();
+    const bool starcraft = wem::IsStarCraft(profile);
+    ImGui::TextDisabled("%.3f s", static_cast<double>(formEvent_.ms) / 1000.0);
+    ImGui::SetNextItemWidth(220.0f);
+    ImGui::InputText(T("curves.event.name"), &formFields_.name);
+    if (ImGui::IsItemDeactivatedAfterEdit())
+        commit();
+    // StarCraft II's and Heroes' event names (S6.0).
+    if (ui::GameNamePicker(ctx_.app, "eventname", formFields_.name, profile, edit::GameNameList::Events))
+        commit();
+    if (starcraft) {
+        ImGui::SetNextItemWidth(220.0f);
+        ImGui::InputText(T("curves.event.option"), &formFields_.option);
+        if (ImGui::IsItemDeactivatedAfterEdit())
+            commit();
+    }
+    const auto number = [&](const char* key, u32& field) {
+        int typed = static_cast<int>(field);
+        ImGui::SetNextItemWidth(220.0f);
+        if (ImGui::InputInt(key, &typed, 1, 10, ImGuiInputTextFlags_EnterReturnsTrue) && typed >= 0) {
+            field = static_cast<u32>(typed);
+            commit();
+        }
+    };
+    number(T("curves.event.value"), formFields_.value);
+    if (starcraft) {
+        number(T("curves.event.extra"), formFields_.extra);
+        // What the game is handed beside it, carried as the file had it.
+        for (const wem::ClipEvent& firing : document.clips[clip].events)
+            if (firing.node == formEvent_.node && edit::Milliseconds(firing.time) == formEvent_.ms) {
+                const Matrix44f& m = firing.transform;
+                ImGui::TextDisabled("%s  %.3f %.3f %.3f", T("curves.event.transform"),
+                                    static_cast<double>(m.data[3][0]), static_cast<double>(m.data[3][1]),
+                                    static_cast<double>(m.data[3][2]));
+                break;
+            }
+    }
+    ImGui::EndPopup();
 }
 
 edit::EventRef CurveWindow::EventOf(u32 mark) const {
@@ -1742,7 +1812,8 @@ void CurveWindow::BeginAdd(edit::EditSession& session, const CurveGraphResult& r
     // the base a drag after it writes over.
     drag_ = {};
     drag_.before = edit::CaptureClips(document, model, edit::ClipsForTrack(document, model, clip, row.target, row.type));
-    edit::WriteTrackKey(document, model, clip, row.target, row.type, ms, value, rest, onCurve);
+    edit::WriteTrackKey(document, model, clip, row.target, row.type, ms, value, rest, onCurve,
+                        session.Timeline().container);
     drag_.clip = clip;
     drag_.base = document.clips[clip];
     const wem::AnimChannel* made = edit::FindChannel(document.models[model], row.target);
@@ -2174,7 +2245,8 @@ void CurveWindow::BuildContextMenu(edit::EditSession& session) {
             const edit::Controller current =
                 found ? edit::ControllerOf(document, model, *found) : edit::Controller::None;
             for (const edit::Controller controller : kControllers) {
-                const char* refused = track_ui::ControllerRefusalKey(controller, row.target, row.type);
+                const char* refused = track_ui::ControllerRefusalKey(controller, row.target, row.type,
+                                                                     wem::GameOf(document.defaultProfile));
                 if (ImGui::MenuItem(T(track_ui::ControllerNameKey(controller)), nullptr, controller == current,
                                     refused == nullptr) &&
                     controller != current) {

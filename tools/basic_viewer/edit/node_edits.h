@@ -76,11 +76,31 @@ struct NodeRestEdit {
     /// Only bones' and helpers' pose rows changed: a bind frame, which no
     /// renderer reads, so the actor is not rebuilt for it (`DrawsNothing`).
     bool drawsNothing = false;
+    /// A keyed transform track that moved with its node's rest
+    /// (`FollowRestChannels`), its values either side.
+    struct FollowedTrack {
+        u32 clip = 0;
+        u32 container = 0;
+        u32 track = 0;
+        std::vector<u8> before;
+        std::vector<u8> after;
+    };
+    std::vector<FollowedTrack> followed;
 
     bool empty() const {
         return before.empty();
     }
 };
+
+/// Channel follow (EDIT_MODE_SC2_PROFILE_PLAN.md S3.3, EDIT_MODE_DESIGN §14.1
+/// b): on an `ExplicitBind` rig a transform channel holds the whole local, so a
+/// rest moved without its keys leaves every clip where it was. Each node
+/// @p edit moved takes the same move on every key of its translation, rotation
+/// and scale tracks: the step added, the turn applied in the parent's space,
+/// the scale multiplied. The tracks' values go into @p edit, one undo step with
+/// the rest. A pivot rig's channel is an offset from the rest, which follows it
+/// already: nothing.
+void FollowRestChannels(wem::Document& document, u32 model, NodeRestEdit& edit);
 
 /// @p node's state as it stands.
 NodeRestState CaptureNodeRest(const wem::NodeTree& tree, u32 node);
@@ -231,6 +251,10 @@ struct NodeProps {
     wem::NodeFlags flags = wem::NodeFlags::None;
     bool uniformScaleOnly = false;
     wem::NodePayload payload;
+    /// StarCraft II's records on the node beside its payload
+    /// (EDIT_MODE_SC2_PROFILE_PLAN.md S7.1): its billboards and its shadow box.
+    std::vector<wem::Sc2Billboard> billboards;
+    std::optional<wem::native::M3ShadowBox> shadowBox;
 };
 
 /// One property write, and what it did to the rest chain.
@@ -320,10 +344,12 @@ inline constexpr usize kMaxNodeNameBytes = 79;
 /// Whether any node of @p tree already answers to @p name.
 bool NodeNameTaken(const wem::NodeTree& tree, std::string_view name);
 
-/// Warcraft III's attachment points, the most asked-for first. The game finds
-/// one by NAME, so a new or copied attachment takes the first nothing claims
-/// rather than a numbered name nothing reads.
-std::span<const char* const> AttachmentPointNames();
+/// The game's attachment points, the most asked-for first: Warcraft III's, or
+/// under StarCraft II and Heroes the `Ref_` names of the game's own table
+/// (`GameNames`, EDIT_MODE_SC2_PROFILE_PLAN.md S7.7). The game finds one by
+/// NAME, so a new or copied attachment takes the first nothing claims rather
+/// than a numbered name nothing reads.
+std::span<const char* const> AttachmentPointNames(wem::ProfileId profile);
 
 /// The first name of @p stem's family that no node of @p tree answers to.
 ///
@@ -410,7 +436,7 @@ struct NodeCopyEdit {
 ///
 /// Empty when @p nodes names nothing that exists.
 NodeCopyEdit CopyNodes(wem::NodeTree& tree, const std::vector<u32>& nodes,
-                       std::optional<MirrorAxis> mirror);
+                       std::optional<MirrorAxis> mirror, wem::ProfileId profile = wem::ProfileId::Generic);
 
 /// The same on model @p model of @p document, and the copies ANIMATED
 /// (EDIT_MODE_WHEEL_PLAN.md W6): every channel that targets a copied node is
@@ -433,13 +459,20 @@ NodeCopyEdit CopyNodes(wem::NodeTree& tree, const std::vector<u32>& nodes,
 /// value, a rotation's squad points and the channel's `initValue` go the way a
 /// value does. Both maps are isometries of the quaternion, so a rotation track
 /// that was in one hemisphere stays in one. Every other channel is copied as
-/// it is.
+/// it is. An attachment's copy is named for `document.defaultProfile`'s game.
 NodeCopyEdit CopyNodes(wem::Document& document, u32 model, const std::vector<u32>& nodes,
                        std::optional<MirrorAxis> mirror);
 
 /// @p transform reflected across the plane whose normal is axis @p axis, on the
 /// TRS components (C1). Public because the gate aims at it directly.
 wem::Transform MirroredTransform(const wem::Transform& transform, MirrorAxis axis);
+
+/// What a local of @p from lands on @p onto as, past the reflection, on an
+/// `ExplicitBind` rig: the fixed frame `parent(onto)⁻¹ ∘ mirror(parent(from))`,
+/// so the mirrored local is `Compose(frame, MirroredTransform(local))`. A pivot
+/// rig's channel is an offset about the pivot and needs none: nullopt
+/// (EDIT_MODE_SC2_PROFILE_PLAN.md S3.3).
+std::optional<wem::Transform> MirrorKeyFrame(const wem::NodeTree& tree, u32 from, u32 onto, MirrorAxis axis);
 
 /// The kinds the Create tab offers for @p profile: what the profile carries,
 /// minus the generic emitter kinds wherever the game runs a system of its own.

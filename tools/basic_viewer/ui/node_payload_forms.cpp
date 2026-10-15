@@ -15,6 +15,7 @@
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "edit/anim_channels.h"
+#include "edit/anim_curves.h"
 #include "edit/anim_edits.h"
 #include "edit/corn_guide.h"
 #include "edit/edit_document.h"
@@ -121,6 +122,29 @@ constexpr const char* kRibbonTypeKeys[] = {
     "edit.ribbon_type.star",
 };
 
+// ---- StarCraft II's setup records, in each enum's value order ----
+
+constexpr const char* kBillboardTypeKeys[] = {
+    "edit.billboard.lock_world_x", "edit.billboard.lock_world_y", "edit.billboard.lock_world_z",
+    "edit.billboard.lock_bone_x",  "edit.billboard.disabled",     "edit.billboard.lock_bone_y",
+    "edit.billboard.full",
+};
+
+constexpr const char* kHitTestRoleKeys[] = {
+    "edit.hit_test.none",
+    "edit.hit_test.tight",
+    "edit.hit_test.fuzzy",
+};
+
+constexpr const char* kHitShapeKeys[] = {
+    "edit.shape.box", "edit.shape.sphere", "edit.shape.capsule", "edit.shape.cylinder", "edit.shape.mesh",
+};
+
+constexpr const char* kProjectionKeys[] = {
+    "edit.projection.orthographic",
+    "edit.projection.perspective",
+};
+
 /// One named bit of a StarCraft II flag word. The words keep the file's own
 /// bits (`m3::ParticleFlag` and friends), so these are those enums' values.
 struct BitName {
@@ -188,6 +212,20 @@ constexpr BitName kExtraBits[] = {
 constexpr BitName kRotationBits[] = {
     {0x2, "edit.bit.rotation_relative"},
     {0x4, "edit.bit.rotation_always"},
+};
+
+/// `ForceKind` and `ForceVolume`, in their order; the Physics workspace's words.
+constexpr const char* kForceKindKeys[] = {"physics.force.directional", "physics.force.radial", "physics.force.drag",
+                                          "physics.force.vortex"};
+constexpr const char* kForceVolumeKeys[] = {"physics.volume.sphere", "physics.volume.cylinder", "physics.volume.box",
+                                            "physics.volume.hemisphere", "physics.volume.cone"};
+
+/// The named World channels; Local 1-16 are the word's low bits.
+constexpr BitName kWorldChannelBits[] = {
+    {1u << 16, "physics.channel.wind"},     {1u << 17, "physics.channel.explosion"},
+    {1u << 18, "physics.channel.energy"},   {1u << 19, "physics.channel.blood"},
+    {1u << 20, "physics.channel.magnetic"}, {1u << 21, "physics.channel.grass"},
+    {1u << 22, "physics.channel.brush"},    {1u << 23, "physics.channel.trees"},
 };
 
 } // namespace
@@ -339,27 +377,145 @@ public:
 
     // ---- StarCraft II's animatable properties: the rest value, `initValue` ----
     //
-    // `nullValue` is left alone. It is live — the engine retires an emitter
-    // whose rate rests at it — but every shipped emitter rests it at zero, and a
-    // second number beside every field would double the form to show a value
-    // nobody sets.
+    // `nullValue` sits behind Advanced. It is live — the engine counts an
+    // emitter whose rate and squirt rest at theirs as done emitting — but every
+    // shipped emitter rests it at zero, and a second number beside every field
+    // would double the form to show a value nobody sets.
+
+    // ---- StarCraft II's setup records (EDIT_MODE_SC2_PROFILE_PLAN.md S7.1) ----
+
+    /// A record's animatable value at rest. Its keys, where the file has
+    /// them, ride the record whole.
+    void Rest(const char* key, wem::native::M3AnimRef<f32>& ref, f32 speed = 0.01f) {
+        Float(key, ref.initValue, speed);
+    }
+    void RestAngle(const char* key, wem::native::M3AnimRef<f32>& ref) {
+        Angle(key, ref.initValue);
+    }
+    void RestColor(const char* key, wem::native::M3AnimRef<Vector3f>& ref) {
+        Color3(key, ref.initValue);
+    }
+    /// A pre-rotation, shown and typed as Euler angles.
+    void Rotation(const char* key, Quaternion& q) {
+        Live(key, q, [&](Quaternion& v) {
+            Vector3f degrees = edit::EulerOf(v) * kRadToDeg;
+            if (!ImGui::DragFloat3(T(key), degrees.data.data(), 0.5f, 0.0f, 0.0f, "%.1f\xC2\xB0"))
+                return false;
+            v = edit::QuatOfEuler(degrees * kDegToRad);
+            return true;
+        });
+    }
+    /// One whole-node change as one entry: a record added or removed, or the
+    /// first billboard's type, which the node's flags follow.
+    template <class Change>
+    void Commit(const char* id, Change&& change) {
+        ImGui::PushID(id);
+        edit::NodeProps before = edit::CaptureNodeProps(tree_, node_);
+        change(tree_.nodes[node_]);
+        session_.Commit(edit::MakePropsEdit(tree_, node_, std::move(before)));
+        ImGui::PopID();
+    }
+    /// The node's billboards (`BBSC`): type, aim, and the two pre-rotations.
+    void Billboards() {
+        wem::Node& node = tree_.nodes[node_];
+        if (!Begin("edit.section.billboard", !node.sc2Billboards.empty()))
+            return;
+        for (u32 i = 0; i < node.sc2Billboards.size(); ++i) {
+            ImGui::PushID(static_cast<i32>(i));
+            wem::Sc2Billboard& bb = node.sc2Billboards[i];
+            i32 type = bb.type;
+            if (ui::KeyCombo(T("edit.panel.billboard_type"), type, kBillboardTypeKeys))
+                Commit("type", [&](wem::Node& n) {
+                    n.sc2Billboards[i].type = static_cast<u8>(type);
+                    if (i == 0) {
+                        constexpr u32 kBits = static_cast<u32>(wem::NodeFlags::Billboarded) |
+                                              static_cast<u32>(wem::NodeFlags::BillboardLockX) |
+                                              static_cast<u32>(wem::NodeFlags::BillboardLockY) |
+                                              static_cast<u32>(wem::NodeFlags::BillboardLockZ);
+                        n.flags = static_cast<wem::NodeFlags>((static_cast<u32>(n.flags) & ~kBits) |
+                                                              static_cast<u32>(wem::Sc2BillboardFlags(n.sc2Billboards[0].type)));
+                    }
+                });
+            Check("edit.panel.camera_look_at", bb.cameraLookAt);
+            Rotation("edit.panel.billboard_pre_axis", bb.up);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", T("edit.panel.billboard_pre_axis.tip"));
+            Rotation("edit.panel.billboard_pre_free", bb.forward);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", T("edit.panel.billboard_pre_free.tip"));
+            if (ImGui::Button(T("edit.panel.billboard_remove")))
+                Commit("remove", [&](wem::Node& n) {
+                    n.sc2Billboards.erase(n.sc2Billboards.begin() + i);
+                    if (n.sc2Billboards.empty())
+                        n.flags = static_cast<wem::NodeFlags>(
+                            static_cast<u32>(n.flags) & ~(static_cast<u32>(wem::NodeFlags::Billboarded) |
+                                                          static_cast<u32>(wem::NodeFlags::BillboardLockX) |
+                                                          static_cast<u32>(wem::NodeFlags::BillboardLockY) |
+                                                          static_cast<u32>(wem::NodeFlags::BillboardLockZ)));
+                });
+            ImGui::Separator();
+            ImGui::PopID();
+        }
+        if (ImGui::Button(T("edit.panel.billboard_add")))
+            Commit("add", [&](wem::Node& n) {
+                n.sc2Billboards.emplace_back();
+                if (n.sc2Billboards.size() == 1)
+                    n.flags = static_cast<wem::NodeFlags>(static_cast<u32>(n.flags) |
+                                                          static_cast<u32>(wem::NodeFlags::Billboarded));
+            });
+        End();
+    }
+    /// A bone's shadow box (`SHBX`): the volume the unit's shadow is cast
+    /// from, its three sizes at rest.
+    void ShadowBox() {
+        wem::Node& node = tree_.nodes[node_];
+        if (!Begin("edit.section.shadow_box", node.sc2ShadowBox.has_value()))
+            return;
+        if (node.sc2ShadowBox) {
+            Rest("edit.panel.length", node.sc2ShadowBox->length, 0.05f);
+            Rest("edit.panel.width", node.sc2ShadowBox->width, 0.05f);
+            Rest("edit.panel.height", node.sc2ShadowBox->height, 0.05f);
+            if (ImGui::Button(T("edit.panel.shadow_box_remove")))
+                Commit("remove", [](wem::Node& n) { n.sc2ShadowBox.reset(); });
+        } else if (ImGui::Button(T("edit.panel.shadow_box_add"))) {
+            Commit("add", [](wem::Node& n) {
+                wem::native::M3ShadowBox box;
+                box.length.initValue = box.width.initValue = box.height.initValue = 1.0f;
+                n.sc2ShadowBox = box;
+            });
+        }
+        End();
+    }
+
+    /// The Advanced switch, at the head of a StarCraft II form. View state:
+    /// it journals nothing.
+    void Advanced() {
+        ImGui::Checkbox(T("edit.field.advanced"), &panel_.showNulls_);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", T("edit.field.advanced.tip"));
+    }
 
     void Prop(const char* key, wem::Sc2Property<f32>& p, f32 speed = 0.01f) {
         Float(key, p.initValue, speed);
+        Null(key, [&] { Float("edit.field.null", p.nullValue, speed); });
     }
     void Prop(const char* key, wem::Sc2Property<u32>& p) {
         UInt(key, p.initValue);
+        Null(key, [&] { UInt("edit.field.null", p.nullValue); });
     }
     void Prop(const char* key, wem::Sc2Property<Vector2f>& p, f32 speed = 0.01f) {
         Vec2(key, p.initValue, speed);
+        Null(key, [&] { Vec2("edit.field.null", p.nullValue, speed); });
     }
     void Prop(const char* key, wem::Sc2Property<Vector3f>& p, f32 speed = 0.01f) {
         Vec3(key, p.initValue, speed);
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
             ImGui::SetTooltip("%s", T("edit.field.curve.tip"));
+        Null(key, [&] { Vec3("edit.field.null", p.nullValue, speed); });
     }
     void PropColor(const char* key, wem::Sc2Property<Vector4f>& p) {
         Color4(key, p.initValue);
+        Null(key, [&] { Color4("edit.field.null", p.nullValue); });
     }
     /// One per-particle variation channel: its curve, amplitude and frequency.
     void Variation(const char* key, wem::Sc2Variation& v) {
@@ -389,12 +545,12 @@ public:
         });
     }
     template <class E>
-    void Enum(const char* key, E& value, std::span<const char* const> keys) {
+    void Enum(const char* key, E& value, std::span<const char* const> keys, i32 first = 0) {
         Discrete(key, value, [&](E& v) {
-            i32 index = static_cast<i32>(v);
+            i32 index = static_cast<i32>(v) - first;
             if (!ui::KeyCombo(T(key), index, keys))
                 return false;
-            v = static_cast<E>(index);
+            v = static_cast<E>(index + first);
             return true;
         });
     }
@@ -529,6 +685,42 @@ public:
             ui::GoToThenLabel(panel_.ctx_, T(key), GoTo::Node, v, v < tree_.size());
             return changed;
         });
+    }
+
+    /// A `PAR_`'s copies, each a go-to, and a bone picker that adds one on the
+    /// bone picked. StarCraft II's only until a Heroes file shows one is read.
+    void EmissionPoints() {
+        if (session_.DrawnProfile() != wem::ProfileId::Sc2)
+            return;
+        if (!Begin("edit.section.emission_points"))
+            return;
+        for (u32 i = 0; i < tree_.size(); ++i) {
+            const auto* other = std::get_if<wem::Sc2ParticleEmitterPayload>(&tree_.nodes[i].payload);
+            if (!other || other->copyOf != node_ || tree_.nodes[i].removed)
+                continue;
+            ImGui::PushID(static_cast<i32>(i));
+            if (ImGui::Selectable(NodeInspector::NodeLabel(tree_, i).c_str()))
+                session_.Selection().Set(i);
+            ImGui::PopID();
+        }
+        if (ImGui::BeginCombo(T("edit.field.add_emission_point"), T("edit.field.pick_bone"))) {
+            for (u32 i = 0; i < tree_.size(); ++i) {
+                const wem::NodeKind kind = tree_.nodes[i].kind;
+                if (tree_.nodes[i].removed || (kind != wem::NodeKind::Bone && kind != wem::NodeKind::Helper))
+                    continue;
+                ImGui::PushID(static_cast<i32>(i));
+                if (ImGui::Selectable(NodeInspector::NodeLabel(tree_, i).c_str())) {
+                    edit::NodeAddEdit add = edit::AddEmissionPoint(tree_, node_, i);
+                    if (!add.empty())
+                        session_.Commit(std::move(add));
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndCombo();
+        }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", T("edit.field.add_emission_point.tip"));
+        End();
     }
 
     /// A file's path: typed, or browsed for on disk or in storage. A PopcornFX
@@ -1064,6 +1256,20 @@ public:
     }
 
 private:
+    /// @p row, a property's null, under its rest value while Advanced is on.
+    template <class Row>
+    void Null(const char* key, Row&& row) {
+        if (!panel_.showNulls_)
+            return;
+        ImGui::PushID(key);
+        ImGui::Indent();
+        row();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", T("edit.field.null.tip"));
+        ImGui::Unindent();
+        ImGui::PopID();
+    }
+
     template <class V, class Widget>
     void Live(const char* id, V& field, Widget&& widget) {
         ImGui::PushID(id);
@@ -1466,14 +1672,17 @@ void LightForm(Fields& f, wem::LightPayload& light, bool warcraft) {
     }
 }
 
-void CameraForm(Fields& f, wem::CameraPayload& camera, bool warcraft) {
+void CameraForm(Fields& f, wem::CameraPayload& camera, bool warcraft, bool aimsAtTarget) {
     f.Float("edit.panel.fov", camera.fov, 0.5f);
     f.Positive("edit.panel.near_clip", camera.nearClip, 0.5f);
     f.Positive("edit.panel.far_clip", camera.farClip, 0.5f);
     // In model space, as MDX stores it: a camera is a root, and the point it
-    // looks at does not move with it.
-    f.Vec3("edit.panel.target", camera.target, 0.5f);
-    f.PickedPart();
+    // looks at does not move with it. A camera that looks down its own axis
+    // has none.
+    if (aimsAtTarget) {
+        f.Vec3("edit.panel.target", camera.target, 0.5f);
+        f.PickedPart();
+    }
     // Warcraft III 3.0's depth of field, offered where such a file is written.
     if (warcraft && f.Begin("edit.section.depth_of_field")) {
         f.Positive("edit.panel.focus_distance", camera.focusDistance, 0.5f);
@@ -1528,6 +1737,144 @@ void CollisionForm(Fields& f, wem::CollisionShapeDesc& shape) {
     }
     if (shape.kind == wem::CollisionShapeKind::Capsule)
         f.Positive("edit.panel.height", shape.height, 0.05f);
+}
+
+// ---- StarCraft II's setup records (EDIT_MODE_SC2_PROFILE_PLAN.md S7.1) ----
+
+/// A hit test (`SSGS`): its role and its shape as the game reads them — the
+/// record, which is what the export writes; the shape around it is the view's.
+void HitTestForm(Fields& f, wem::CollisionShapeDesc& shape) {
+    f.Enum("edit.panel.hit_test_role", shape.hitTest, kHitTestRoleKeys);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+        ImGui::SetTooltip("%s", T("edit.panel.hit_test_role.tip"));
+    if (!shape.sc2)
+        return;
+    wem::native::M3HitTest& record = *shape.sc2;
+    f.Enum("edit.panel.shape", record.shapeType, kHitShapeKeys);
+    const bool round = record.shapeType == wem::native::M3HitTestShapeType::Sphere ||
+                       record.shapeType == wem::native::M3HitTestShapeType::Capsule ||
+                       record.shapeType == wem::native::M3HitTestShapeType::Cylinder;
+    f.Positive(round ? "edit.panel.radius" : "edit.panel.size_x", record.sizeX, 0.01f);
+    if (record.shapeType != wem::native::M3HitTestShapeType::Sphere)
+        f.Positive(round ? "edit.panel.height" : "edit.panel.size_y", record.sizeY, 0.01f);
+    if (record.shapeType == wem::native::M3HitTestShapeType::Box)
+        f.Positive("edit.panel.size_z", record.sizeZ, 0.01f);
+}
+
+/// A projector (`PROJ`): a decal cast from its bone, through a material.
+void ProjectorForm(Fields& f, wem::ProjectorPayload& projector) {
+    wem::native::M3Projector& record = projector.record;
+    // The file counts them from 1.
+    f.Enum("edit.panel.projection", record.projectionType, kProjectionKeys, 1);
+    f.Material("edit.field.material", projector.materialSlot);
+    if (record.projectionType == wem::native::M3ProjectionType::Perspective) {
+        f.RestAngle("edit.panel.fov", record.fieldOfView);
+        f.Rest("edit.panel.aspect", record.aspectRatio);
+        f.Rest("edit.panel.near_clip", record.near, 0.05f);
+        f.Rest("edit.panel.far_clip", record.far, 0.05f);
+    } else {
+        f.Rest("edit.panel.box_left", record.boxOffsetXLeft, 0.05f);
+        f.Rest("edit.panel.box_right", record.boxOffsetXRight, 0.05f);
+        f.Rest("edit.panel.box_back", record.boxOffsetYBack, 0.05f);
+        f.Rest("edit.panel.box_front", record.boxOffsetYFront, 0.05f);
+        f.Rest("edit.panel.box_bottom", record.boxOffsetZBottom, 0.05f);
+        f.Rest("edit.panel.box_top", record.boxOffsetZTop, 0.05f);
+    }
+    if (f.Begin("edit.section.projector_aim", true)) {
+        f.Vec3("edit.panel.offset", record.offset.initValue, 0.05f);
+        f.RestAngle("edit.panel.pitch", record.pitch);
+        f.RestAngle("edit.panel.yaw", record.yaw);
+        f.RestAngle("edit.panel.roll", record.roll);
+        f.End();
+    }
+}
+
+/// An attachment's volumes (`ATVL`): the shapes the game hits it with.
+void AttachmentVolumes(Fields& f, wem::AttachmentPayload& attach) {
+    if (!f.Begin("edit.section.attachment_volumes", !attach.sc2Volumes.empty()))
+        return;
+    for (u32 i = 0; i < attach.sc2Volumes.size(); ++i) {
+        ImGui::PushID(static_cast<i32>(i));
+        wem::native::M3AttachmentVolume& volume = attach.sc2Volumes[i];
+        f.Enum("edit.panel.shape", volume.shapeType, kHitShapeKeys);
+        f.Positive("edit.panel.size_x", volume.sizeX, 0.01f);
+        f.Positive("edit.panel.size_y", volume.sizeY, 0.01f);
+        f.Positive("edit.panel.size_z", volume.sizeZ, 0.01f);
+        if (ImGui::Button(T("edit.panel.volume_remove")))
+            f.Commit("remove", [&](wem::Node& n) {
+                auto& volumes = std::get<wem::AttachmentPayload>(n.payload).sc2Volumes;
+                volumes.erase(volumes.begin() + i);
+            });
+        ImGui::Separator();
+        ImGui::PopID();
+    }
+    if (ImGui::Button(T("edit.panel.volume_add")))
+        f.Commit("add", [](wem::Node& n) {
+            wem::native::M3AttachmentVolume volume;
+            volume.shapeType = wem::native::M3HitTestShapeType::Sphere;
+            volume.transform = Matrix44f::identity();
+            volume.sizeX = volume.sizeY = volume.sizeZ = 0.5f;
+            std::get<wem::AttachmentPayload>(n.payload).sc2Volumes.push_back(volume);
+        });
+    f.End();
+}
+
+/// A light's game fields (`LITE`) beside the ones every game shares.
+void Sc2LightFields(Fields& f, wem::LightPayload& light) {
+    if (!f.Begin("edit.section.game_light", light.sc2.has_value()))
+        return;
+    if (!light.sc2) {
+        if (ImGui::Button(T("edit.panel.game_fields_add")))
+            f.Commit("add", [](wem::Node& n) {
+                wem::native::M3Light record;
+                record.flags = wem::native::M3LightFlag::LightOpaque;
+                std::get<wem::LightPayload>(n.payload).sc2 = record;
+            });
+        f.End();
+        return;
+    }
+    wem::native::M3Light& record = *light.sc2;
+    // Unbounded: a shipped light's shadow cut is often 0xFFFFFFFF.
+    f.UInt("edit.panel.lod_cut", record.lodCut);
+    f.UInt("edit.panel.shadow_lod_cut", record.shadowLodCut);
+    f.RestColor("edit.panel.specular_color", record.specularColor);
+    f.Rest("edit.panel.specular_multiplier", record.specularMultiplier);
+    // The far attenuation again, as an AnimRef the record keeps beside the
+    // plain number the shared row edits (the lib's `decay` is misnamed).
+    f.Rest("edit.panel.atten_end_animated", record.decay, 0.05f);
+    u32 flags = static_cast<u32>(record.flags);
+    static constexpr BitName kLightBits[] = {{0x1, "edit.panel.shadow_casting"},
+                                            {0x2, "edit.panel.light.specular"},
+                                            {0x4, "edit.panel.light.ao"},
+                                            {0x8, "edit.panel.light.opaque"},
+                                            {0x10, "edit.panel.light.transparent"},
+                                            {0x20, "edit.panel.light.team"}};
+    f.Bits("edit.panel.flags", flags, kLightBits);
+    record.flags = static_cast<wem::native::M3LightFlag>(flags);
+    f.End();
+}
+
+/// A camera's game fields (`CAM_`): its depth of field and its clips.
+void Sc2CameraFields(Fields& f, wem::CameraPayload& camera) {
+    if (!f.Begin("edit.section.game_camera", camera.sc2.has_value()))
+        return;
+    if (!camera.sc2) {
+        if (ImGui::Button(T("edit.panel.game_fields_add")))
+            f.Commit("add", [](wem::Node& n) { std::get<wem::CameraPayload>(n.payload).sc2 = wem::native::M3Camera{}; });
+        f.End();
+        return;
+    }
+    wem::native::M3Camera& record = *camera.sc2;
+    f.CheckU32("edit.panel.vertical_fov", record.useVerticalFOV);
+    f.Rest("edit.panel.shadow_clip", record.shadowClipDistance, 0.05f);
+    f.UInt("edit.panel.dof_type", record.dofType, 0, 3);
+    f.Rest("edit.panel.focus_distance", record.focusDistance, 0.05f);
+    f.Rest("edit.panel.far_focus", record.farFocusRange, 0.05f);
+    f.Rest("edit.panel.near_focus", record.nearFocusRange, 0.05f);
+    f.Rest("edit.panel.near_falloff_start", record.nearFalloffStart, 0.05f);
+    f.Rest("edit.panel.near_falloff_end", record.nearFalloffEnd, 0.05f);
+    f.Rest("edit.panel.dof_amount", record.dofAmount);
+    f.End();
 }
 
 // ---- Warcraft III ----
@@ -1724,6 +2071,7 @@ void Sc2ParticleForm(Fields& f, wem::Sc2ParticleEmitterPayload& pe) {
         return;
     }
 
+    f.Advanced();
     f.Material("edit.field.material", pe.materialSlot);
 
     if (f.Begin("edit.section.emission", true)) {
@@ -1753,6 +2101,7 @@ void Sc2ParticleForm(Fields& f, wem::Sc2ParticleEmitterPayload& pe) {
         }
         f.End();
     }
+    f.EmissionPoints();
     if (f.Begin("edit.section.motion")) {
         Sc2Motion(f, pe);
         f.UInt("edit.field.velocity_type", pe.velocityType, 0, 0xFFFFFFFFu, 0.05f);
@@ -1887,6 +2236,7 @@ void Sc2ParticleForm(Fields& f, wem::Sc2ParticleEmitterPayload& pe) {
 }
 
 void Sc2RibbonForm(Fields& f, wem::Sc2RibbonEmitterPayload& ribbon) {
+    f.Advanced();
     f.Material("edit.field.material", ribbon.materialSlot);
 
     if (f.Begin("edit.section.shape", true)) {
@@ -1952,7 +2302,8 @@ void Sc2RibbonForm(Fields& f, wem::Sc2RibbonEmitterPayload& ribbon) {
                 f.NodeLink("edit.field.spline_bone", point.node, wem::NodeKind::Count);
                 f.Vec3("edit.field.emission_offset", point.emissionOffset, 0.01f);
                 f.Vec3("edit.field.emission_vector", point.emissionVector, 0.01f);
-                f.Prop("edit.field.velocity", point.velocity);
+                f.Vec3("edit.field.end_tangent", point.endTangent, 0.01f);
+                f.Vec3("edit.field.end_offset", point.endOffset, 0.01f);
                 f.Prop("edit.field.velocity_base", point.velocityBaseFactor);
                 f.Prop("edit.field.velocity_end", point.velocityEndFactor);
                 f.Prop("edit.field.yaw", point.yaw);
@@ -1983,6 +2334,36 @@ void Sc2RibbonForm(Fields& f, wem::Sc2RibbonEmitterPayload& ribbon) {
     }
 }
 
+/// `FOR_`, in the Physics workspace's words. A cone's height is its angle's
+/// cosine, which the Physics workspace edits as an angle; here it is left out.
+void ForceFieldForm(Fields& f, wem::ForceFieldPayload& field) {
+    f.Enum("physics.menu.force_kind", field.kind, kForceKindKeys);
+    f.Enum("physics.force.volume", field.volume, kForceVolumeKeys);
+    f.Float("physics.force.strength", field.strength, 0.01f, 0.0f, 0.0f, "%.4g");
+    const bool box = field.volume == wem::ForceVolume::Box;
+    f.Float(box ? "physics.force.width" : "physics.force.radius", field.width, 0.005f, 0.0f, 1.0e9f, "%.4g");
+    if (box || field.volume == wem::ForceVolume::Cylinder)
+        f.Float("physics.force.height", field.height, 0.005f, 0.0f, 1.0e9f, "%.4g");
+    if (box)
+        f.Float("physics.force.length", field.length, 0.005f, 0.0f, 1.0e9f, "%.4g");
+    f.Check("physics.force.falloff", field.falloff);
+    f.Check("physics.force.height_gradient", field.heightGradient);
+    f.Check("physics.force.unbounded", field.unbounded);
+    f.Check("physics.force.affects_particles", field.affectsParticles);
+    f.Check("physics.force.affects_bodies", field.affectsBodies);
+    f.Bits("physics.inspector.channels", field.channels, kWorldChannelBits);
+}
+
+/// `WRP_`: a twirl, the one kind the game draws.
+void VertexWarpForm(Fields& f, wem::VertexWarpPayload& warp) {
+    f.Float("physics.force.radius", warp.radius, 0.01f, 0.0f, 1.0e9f, "%.4g");
+    f.Float("physics.force.height", warp.height, 0.01f, 0.0f, 1.0e9f, "%.4g");
+    f.Float("physics.force.strength", warp.strength, 0.01f, 0.0f, 0.0f, "%.4g");
+    f.Float("edit.field.warp_angular", warp.angular, 0.005f, 0.0f, 1.0f);
+    f.Float("edit.field.warp_axial", warp.axial, 0.005f, 0.0f, 1.0f);
+    f.Float("edit.field.warp_radial", warp.radial, 0.005f, 0.0f, 1.0f);
+}
+
 } // namespace
 
 // ============================================================================
@@ -2005,18 +2386,29 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
     // Warcraft III 3.0's own terms are offered only where such a file is written.
     const std::vector<wem::ProfileId>& carried = session.Document().profiles;
     const bool warcraft = std::any_of(carried.begin(), carried.end(), wem::IsWc3);
+    const bool starcraft = wem::IsStarCraft(session.DrawnProfile());
     switch (self.kind) {
     case wem::NodeKind::Bone:
         BoneForm(f, std::get<wem::BonePayload>(self.payload));
         break;
     case wem::NodeKind::Attachment:
         AttachmentForm(f, std::get<wem::AttachmentPayload>(self.payload), session.Document());
+        if (starcraft)
+            AttachmentVolumes(f, std::get<wem::AttachmentPayload>(self.payload));
         break;
     case wem::NodeKind::Light:
         LightForm(f, std::get<wem::LightPayload>(self.payload), warcraft);
+        if (starcraft)
+            Sc2LightFields(f, std::get<wem::LightPayload>(self.payload));
         break;
     case wem::NodeKind::Camera:
-        CameraForm(f, std::get<wem::CameraPayload>(self.payload), warcraft);
+        CameraForm(f, std::get<wem::CameraPayload>(self.payload), warcraft,
+                   edit::CameraConventionOf(session.DrawnProfile()).aimsAtTarget);
+        if (starcraft)
+            Sc2CameraFields(f, std::get<wem::CameraPayload>(self.payload));
+        break;
+    case wem::NodeKind::Projector:
+        ProjectorForm(f, std::get<wem::ProjectorPayload>(self.payload));
         break;
     case wem::NodeKind::ParticleEmitter:
         f.Text("edit.panel.system", std::get<wem::ParticlePayload>(self.payload).system.path);
@@ -2028,7 +2420,10 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
         EventForm(f, std::get<wem::EventPayload>(self.payload), warcraft);
         break;
     case wem::NodeKind::CollisionShape:
-        CollisionForm(f, std::get<wem::CollisionPayload>(self.payload).shape);
+        if (std::get<wem::CollisionPayload>(self.payload).shape.hitTest != wem::Sc2HitTest::None)
+            HitTestForm(f, std::get<wem::CollisionPayload>(self.payload).shape);
+        else
+            CollisionForm(f, std::get<wem::CollisionPayload>(self.payload).shape);
         break;
     case wem::NodeKind::Wc3ParticleEmitter1:
         Wc3Particle1Form(f, std::get<wem::Wc3ParticleEmitter1Payload>(self.payload));
@@ -2051,9 +2446,21 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
     case wem::NodeKind::Wc3FaceFx:
         FaceFxForm(f, std::get<wem::Wc3FaceFxPayload>(self.payload));
         break;
+    case wem::NodeKind::ForceField:
+        ForceFieldForm(f, std::get<wem::ForceFieldPayload>(self.payload));
+        break;
+    case wem::NodeKind::VertexWarp:
+        VertexWarpForm(f, std::get<wem::VertexWarpPayload>(self.payload));
+        break;
     default:
         ImGui::TextWrapped("%s", T("edit.panel.no_properties"));
         break;
+    }
+    // What StarCraft II hangs on any node, and on a bone its shadow box.
+    if (starcraft) {
+        f.Billboards();
+        if (self.kind == wem::NodeKind::Bone || self.kind == wem::NodeKind::Helper)
+            f.ShadowBox();
     }
     ImGui::PopItemWidth();
 }

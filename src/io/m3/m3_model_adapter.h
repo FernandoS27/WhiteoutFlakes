@@ -80,6 +80,9 @@
 namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 struct Sc2ClothBuild;
 }
+namespace whiteout::models::wem {
+struct M3ExportMap;
+}
 
 namespace whiteout::flakes::io {
 
@@ -424,6 +427,20 @@ public:
     const ::whiteout::m3::Model& SourceModel() const {
         return model_;
     }
+    /// @brief The model as its file holds it: @ref SourceModel with the `MATM`
+    ///        entries the constructor pointed at restored MADD records
+    ///        (`M3RestoreDataDrivenMaterials`) put back. What a converter that
+    ///        keeps the file reads; the stand-ins are only how it draws.
+    ::whiteout::m3::Model AuthoredModel() const;
+    /// @brief The map of the `toM3` that wrote this model, when a WEM document
+    ///        did (`BuildWemSource`): how an editor reaches the document's
+    ///        nodes, sections and vertices from what is drawn. Null for a file.
+    void SetDrawnMap(std::shared_ptr<const ::whiteout::models::wem::M3ExportMap> map) {
+        drawnMap_ = std::move(map);
+    }
+    const std::shared_ptr<const ::whiteout::models::wem::M3ExportMap>& DrawnMap() const {
+        return drawnMap_;
+    }
 
     // ---- external animation files (`.m3a`) --------------------------------
     //
@@ -610,6 +627,12 @@ private:
     void RebuildAnimationTables();
 
     ::whiteout::m3::Model model_;
+    /// @brief `MATM` and the `MAT_` count as read, kept only when the restore
+    ///        changed them.
+    std::vector<::whiteout::m3::MaterialMap> authoredMaps_;
+    std::size_t authoredStandards_ = 0;
+    bool restoredMaterials_ = false;
+    std::shared_ptr<const ::whiteout::models::wem::M3ExportMap> drawnMap_;
     /// @brief Attached `.m3a` models. Held behind `unique_ptr` because
     ///        @ref tables_ keeps pointers into them and this vector grows.
     std::vector<std::unique_ptr<::whiteout::m3::Model>> animModels_;

@@ -31,6 +31,10 @@ public:
 private:
     void BuildList(edit::EditSession& session);
     void BuildStage(edit::EditSession& session, u32 index);
+    /// StarCraft II's leg IK and turret (EDIT_MODE_SC2_PROFILE_PLAN.md S7.3).
+    void BuildGameStage(edit::EditSession& session, u32 index);
+    /// Their test ground and aim point (S7.4-S7.5).
+    void BuildPreview(edit::EditSession& session);
 
     UiContext& ctx_;
     u32 selected_ = 0;

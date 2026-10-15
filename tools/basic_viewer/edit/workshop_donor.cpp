@@ -53,18 +53,19 @@ DonorModel Refused(const char* key, std::string detail = {}) {
 
 /// The document's rigs detected, as every model entering the editor has them,
 /// and the first model with nodes named; with @p needNodes, none is a refusal.
-DonorModel Finish(wem::Document document, std::string name, bool needNodes) {
+DonorModel Finish(wem::Document document, std::string name, bool needNodes, wem::RigConvention rig) {
     DonorModel out;
-    // The transfer poses the donor with the editor's sampler, which composes a
-    // pivot rig: an explicit bind (`.m3`, `.m2`, Diablo III, glTF) is restated
-    // as one first, or its rest is not its bind.
-    bool pivots = true;
+    // A donor's channels land on the target's, which mean an offset about a
+    // pivot or a whole local by the target's rig: one of the other convention
+    // is restated as the target's first, or its rest is not its bind.
+    bool same = true;
     for (const wem::Model& model : document.models)
-        pivots = pivots && model.nodes.rig == wem::RigConvention::PivotRelative;
-    if (!pivots) {
-        const wem::SkeletonRetargetResult rig = wem::RetargetSkeleton(document, wem::ProfileId::Wc3Reforged);
-        if (!rig.ok)
-            return Refused("workshop.donor.failed", "the skeleton could not be restated as a pivot rig");
+        same = same && model.nodes.rig == rig;
+    if (!same) {
+        const wem::ProfileId as =
+            rig == wem::RigConvention::ExplicitBind ? wem::ProfileId::Sc2 : wem::ProfileId::Wc3Reforged;
+        if (!wem::RetargetSkeleton(document, as).ok)
+            return Refused("workshop.donor.failed", "the skeleton could not be restated as the model's rig");
     }
     for (wem::Model& model : document.models)
         wem::EnsureRig(model);
@@ -87,7 +88,7 @@ DonorModel Finish(wem::Document document, std::string name, bool needNodes) {
 /// archive path), through the adapter its extension names. @p provider reads
 /// what the model names beside itself.
 DonorModel LoadDonorBytes(const std::string& path, std::span<const u8> data, io::IContentProvider* provider,
-                          bool needNodes) {
+                          bool needNodes, wem::RigConvention rig) {
     const std::filesystem::path named = io::FsPathFromUtf8(path);
     const std::string name = io::PathToUtf8(named.stem());
     const std::string ext = LowerExtension(named);
@@ -98,7 +99,7 @@ DonorModel LoadDonorBytes(const std::string& path, std::span<const u8> data, io:
         std::shared_ptr<io::WemDocument> parsed = io::ParseWemDocument(data, name);
         if (!parsed)
             return Refused("workshop.donor.failed");
-        return Finish(std::move(parsed->document), name, needNodes);
+        return Finish(std::move(parsed->document), name, needNodes, rig);
     }
 
     const ContentRef ref = ContentRef::FromPath(path);
@@ -148,43 +149,46 @@ DonorModel LoadDonorBytes(const std::string& path, std::span<const u8> data, io:
     if (!exported.diagnostics.empty())
         std::fprintf(stderr, "[viewer] Workshop: %zu conversion diagnostic(s) reading %s\n",
                      exported.diagnostics.size(), name.c_str());
-    return Finish(std::move(*exported.document), name, needNodes);
+    return Finish(std::move(*exported.document), name, needNodes, rig);
 }
 
 } // namespace
 
-DonorModel LoadDonorModel(const std::filesystem::path& file, io::IContentProvider* provider, bool needNodes) {
+DonorModel LoadDonorModel(const std::filesystem::path& file, io::IContentProvider* provider, bool needNodes,
+                          wem::RigConvention rig) {
     // glTF reads its buffers beside itself, so it takes the path.
     if (io::LooksLikeGltfPath(file)) {
         std::shared_ptr<io::WemDocument> parsed = io::ParseGltfFile(file);
         if (!parsed)
             return Refused("workshop.donor.failed");
-        return Finish(std::move(parsed->document), io::PathToUtf8(file.stem()), needNodes);
+        return Finish(std::move(parsed->document), io::PathToUtf8(file.stem()), needNodes, rig);
     }
     // So do the DCC formats: an OBJ's materials are a second file.
     if (io::LooksLikeInterchangePath(file)) {
         std::shared_ptr<io::WemDocument> parsed = io::ParseInterchangeFile(file);
         if (!parsed)
             return Refused("workshop.donor.failed");
-        return Finish(std::move(parsed->document), io::PathToUtf8(file.stem()), needNodes);
+        return Finish(std::move(parsed->document), io::PathToUtf8(file.stem()), needNodes, rig);
     }
     std::ifstream in(file, std::ios::binary);
     if (!in)
         return Refused("workshop.donor.unreadable");
     const std::vector<u8> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     return LoadDonorBytes(io::PathToUtf8(file), std::span<const u8>(bytes.data(), bytes.size()), provider,
-                          needNodes);
+                          needNodes, rig);
 }
 
-DonorModel LoadStorageDonor(const std::string& archivePath, io::IContentProvider& provider, bool needNodes) {
+DonorModel LoadStorageDonor(const std::string& archivePath, io::IContentProvider& provider, bool needNodes,
+                            wem::RigConvention rig) {
     const std::optional<std::vector<u8>> bytes = provider.ReadFile(archivePath);
     if (!bytes)
         return Refused("workshop.donor.unreadable");
-    return LoadDonorBytes(archivePath, std::span<const u8>(bytes->data(), bytes->size()), &provider, needNodes);
+    return LoadDonorBytes(archivePath, std::span<const u8>(bytes->data(), bytes->size()), &provider, needNodes, rig);
 }
 
-DonorModel DonorFromDocument(const wem::Document& document, std::string name, bool needNodes) {
-    return Finish(document, std::move(name), needNodes);
+DonorModel DonorFromDocument(const wem::Document& document, std::string name, bool needNodes,
+                             wem::RigConvention rig) {
+    return Finish(document, std::move(name), needNodes, rig);
 }
 
 void RebaseDonorTextures(wem::Document& donor, const std::filesystem::path& donorFile,

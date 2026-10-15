@@ -127,6 +127,8 @@ void WorkshopPanel::PickTool(ViewerApp& app, WorkshopState::Tool tool) {
     WorkshopState& ws = app.Edit().Workshop();
     if (ws.tool == tool)
         return;
+    if (const edit::EditSession* session = app.Edit().Session(); session && !WorkshopToolOffered(session->Profile(), tool))
+        return;
     ws.tool = tool;
     // The donor preview is the transfer's alone.
     app.Edit().TouchWorkshop();
@@ -134,8 +136,11 @@ void WorkshopPanel::PickTool(ViewerApp& app, WorkshopState::Tool tool) {
 
 void WorkshopPanel::BuildToolList(ViewerApp& app, bool menu) {
     const WorkshopState::Tool current = app.Edit().Workshop().tool;
+    const edit::EditSession* session = app.Edit().Session();
     const char* category = nullptr;
     for (const WorkshopToolInfo& info : kTools) {
+        if (session && !WorkshopToolOffered(session->Profile(), info.tool))
+            continue;
         if (category == nullptr || std::string_view(category) != info.category) {
             category = info.category;
             ImGui::SeparatorText(T(category));

@@ -117,12 +117,17 @@ Vector3f AnyPerpendicular(const Vector3f& a) {
 Vector3f BoneSegment(const wem::NodeTree& tree, u32 bone) {
     if (bone >= tree.size())
         return {0, 0, 0};
+    // Where a node stands at rest: its pivot, or an explicit rig's bind frame
+    // (EDIT_MODE_SC2_PROFILE_PLAN.md S3.3).
+    const auto restOf = [&](u32 n) {
+        return tree.rig == wem::RigConvention::PivotRelative ? tree.nodes[n].pivot : tree.worldBind(n).translation;
+    };
     // The first child BONE, as §8.2's segments are measured: a helper hanging
     // off an elbow is not what the forearm points along.
     for (u32 child = 0; child < tree.size(); ++child) {
         if (tree.nodes[child].parent != bone || tree.nodes[child].kind != wem::NodeKind::Bone)
             continue;
-        const Vector3f gap = tree.nodes[child].pivot - tree.nodes[bone].pivot;
+        const Vector3f gap = restOf(child) - restOf(bone);
         if (gap.length_squared() > 1e-12f)
             return gap.normalized();
     }

@@ -10,6 +10,7 @@
 #include "edit/profile_edits.h"
 #include "edit/profile_mask.h"
 #include "edit/repose_edits.h"
+#include "edit/rig_repose.h"
 #include "edit/skin_edits.h"
 #include "edit/tpose_edits.h"
 #include "io/wem/wem_profiles.h"
@@ -27,7 +28,9 @@ wem::ProfileId ProfileArg(Args& args, std::string_view key) {
                      {{"wc3_reforged", wem::ProfileId::Wc3Reforged},
                       {"wc3_definitive", wem::ProfileId::Wc3Definitive},
                       {"wc3_classic", wem::ProfileId::Wc3Classic},
-                      {"generic", wem::ProfileId::Generic}},
+                      {"generic", wem::ProfileId::Generic},
+                      {"sc2", wem::ProfileId::Sc2},
+                      {"heroes", wem::ProfileId::Heroes}},
                      wem::ProfileId::Count);
 }
 
@@ -114,9 +117,12 @@ CommandResult ProfileConvert(CommandContext& context, const json::Value& json) {
     if (const ProfileRefusal refusal = CanConvertProfile(session.Document(), profile); refusal != ProfileRefusal::None)
         return Refusal(refusal);
     const wem::ProfileId from = ConvertSource(session.Document(), profile);
-    return ProfileDone(session, ConvertProfile(session.Document(), profile, session.Profile()), {},
+    wem::Diagnostics report;
+    ProfileEdit edit = ConvertProfile(session.Document(), profile, session.Profile(), &report);
+    return ProfileDone(session, std::move(edit), report,
                        "Converted " + std::string(wem::ToString(from)) + " to " + wem::ToString(profile) +
-                           ": the same materials, read from the other art tier.");
+                           (wem::IsStarCraft(profile) ? ": the same model, written for the other game."
+                                                      : ": the same materials, read from the other art tier."));
 }
 
 CommandResult ProfileMasks(CommandContext& context, const json::Value& json) {
@@ -187,6 +193,8 @@ const char* kNoSlot = "The model has no saved pose to change: repose tpose solve
 
 CommandResult TPoseSolve(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
+    if (const char* refused = PivotRigRefusal(session.Document().models[session.ModelIndex()]))
+        return CommandResult::Fail(i18n::English(refused));
     Args args(json, session);
     wem::TPoseRules rules;
     rules.arms = args.Bool("arms", rules.arms);
@@ -224,6 +232,8 @@ CommandResult TPoseSolve(CommandContext& context, const json::Value& json) {
 
 CommandResult TPoseLimbs(CommandContext& context, const json::Value& json, bool mirror) {
     EditSession& session = context.session;
+    if (const char* refused = PivotRigRefusal(session.Document().models[session.ModelIndex()]))
+        return CommandResult::Fail(i18n::English(refused));
     Args args(json, session);
     const std::vector<u32> nodes = args.Handles(HandleKind::Node, "nodes");
     if (!args.Ok())
@@ -243,6 +253,8 @@ CommandResult TPoseLimbs(CommandContext& context, const json::Value& json, bool 
 
 CommandResult ReposeJoints(CommandContext& context, const json::Value& json, int verb) {
     EditSession& session = context.session;
+    if (const char* refused = PivotRigRefusal(session.Document().models[session.ModelIndex()]))
+        return CommandResult::Fail(i18n::English(refused));
     Args args(json, session);
     const std::vector<u32> nodes = args.Handles(HandleKind::Node, "nodes");
     if (!args.Ok())
@@ -268,6 +280,8 @@ CommandResult ReposeJoints(CommandContext& context, const json::Value& json, int
 
 CommandResult ReposeTurn(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
+    if (const char* refused = PivotRigRefusal(session.Document().models[session.ModelIndex()]))
+        return CommandResult::Fail(i18n::English(refused));
     Args args(json, session);
     const u32 node = args.Handle(HandleKind::Node, "node");
     const std::optional<Quaternion> turn = args.Rotation("rotate");
@@ -298,10 +312,10 @@ CommandResult ReposeTurn(CommandContext& context, const json::Value& json) {
 
 void RegisterProfileCommands(CommandRegistry& r) {
     const std::string profile =
-        R"("profile":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic","generic"]})";
+        R"("profile":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic","generic","sc2","heroes"]})";
     r.Add("profile_add", "Add a profile to the document, derived from another it carries (the edited one by default).",
           R"({"type":"object","properties":{)" + profile +
-              R"(,"from":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic","generic"]}},"required":["profile"],"additionalProperties":false})",
+              R"(,"from":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic","generic","sc2","heroes"]}},"required":["profile"],"additionalProperties":false})",
           {}, ProfileAdd);
     r.Add("profile_remove", "Remove a profile, its materials and their keys; not the one being edited.",
           R"({"type":"object","properties":{)" + profile + R"(},"required":["profile"],"additionalProperties":false})",
@@ -314,7 +328,7 @@ void RegisterProfileCommands(CommandRegistry& r) {
     r.Add("profile_convert",
           "Convert the Reforged profile to Definitive Edition (wc3_definitive), or back (wc3_reforged): the same "
           "materials, nodes and keys under the other name, which says the art tier the model's textures are read "
-          "from. Nothing is derived.",
+          "from. StarCraft II (sc2) and Heroes (heroes) convert into each other the same way. Nothing is derived.",
           R"({"type":"object","properties":{)" + profile + R"(},"required":["profile"],"additionalProperties":false})",
           {}, ProfileConvert);
     r.Add("profile_masks", "Put nodes and meshes in a profile (on) or leave them out of it (off).",

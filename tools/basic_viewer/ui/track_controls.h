@@ -36,9 +36,10 @@ std::string TrackName(const edit::TrackRow& row);
 const char* ControllerNameKey(edit::Controller controller);
 
 /// Why a track of @p target and @p type cannot take @p controller (CURVE §6.1),
-/// or null when it can.
+/// or null when it can. @p game is the document's: a StarCraft II track is Step
+/// or Linear (EDIT_MODE_SC2_PROFILE_PLAN.md S3.3).
 const char* ControllerRefusalKey(edit::Controller controller, const wem::TrackTarget& target,
-                                 wem::geom::AttrType type);
+                                 wem::geom::AttrType type, wem::Game game = wem::Game::Warcraft);
 
 /// Why @p row cannot be keyed in the timeline's animation now (ANIM §5.7,
 /// CURVE §5.9), in words, or empty when it can: no animation, a camera's

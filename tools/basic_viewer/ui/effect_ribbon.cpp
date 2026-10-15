@@ -2,6 +2,7 @@
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
+#include "edit/create_commit.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/effect_edits.h"
@@ -44,8 +45,10 @@ void Tip(const char* key, Hotkey hotkey = Hotkey::Count) {
     ui::Tooltip(hotkey == Hotkey::Count ? text.c_str() : hotkeys::WithKeys(text.c_str(), hotkey).c_str());
 }
 
-constexpr edit::CreateTool kNewTools[] = {edit::CreateTool::Particle2, edit::CreateTool::Ribbon,
-                                          edit::CreateTool::Corn, edit::CreateTool::Particle};
+constexpr edit::CreateTool kNewTools[] = {
+    edit::CreateTool::Particle2,   edit::CreateTool::Ribbon,          edit::CreateTool::Corn,
+    edit::CreateTool::Particle,    edit::CreateTool::Sc2Particle,     edit::CreateTool::Sc2Ribbon,
+    edit::CreateTool::Sc2SplineRibbon, edit::CreateTool::ForceField, edit::CreateTool::VertexWarp};
 
 } // namespace
 
@@ -89,6 +92,16 @@ void EffectRibbon::BuildGizmo() {
         {1, "##effects.tool.spread", ui::Icon::Cone, "effects.tool.spread", "effects.tool.spread.prem.tip"},
         {2, "##effects.tool.flight", ui::Icon::Curve, "effects.tool.flight", "effects.tool.flight.prem.tip"},
     };
+    // StarCraft II's (EDIT_MODE_SC2_PROFILE_PLAN.md S5.4): a system's shape,
+    // spread and flight, and a ribbon's span, which bends a spline's end too.
+    static constexpr Tool kSc2ParticleTools[] = {
+        {0, "##effects.tool.shape", ui::Icon::Extents, "effects.tool.shape", "effects.tool.shape.tip"},
+        {1, "##effects.tool.spread", ui::Icon::Cone, "effects.tool.spread", "effects.tool.spread.sc2.tip"},
+        {2, "##effects.tool.flight", ui::Icon::Curve, "effects.tool.flight", "effects.tool.flight.sc2.tip"},
+    };
+    static constexpr Tool kSc2RibbonTools[] = {
+        {0, "##effects.tool.span", ui::Icon::Extents, "effects.tool.span", "effects.tool.span.sc2.tip"},
+    };
     static constexpr Tool kCornTools[] = {
         {0, "##effects.tool.scale", ui::Icon::Scale, "effects.tool.scale", "effects.tool.scale.tip"},
     };
@@ -104,6 +117,10 @@ void EffectRibbon::BuildGizmo() {
         tools = kPremTools;
     else if (kind == wem::NodeKind::Wc3CornEmitter)
         tools = kCornTools;
+    else if (kind == wem::NodeKind::Sc2ParticleEmitter)
+        tools = kSc2ParticleTools;
+    else if (kind == wem::NodeKind::Sc2RibbonEmitter)
+        tools = kSc2RibbonTools;
     const bool offered = !tools.empty();
     // A slot the kind lacks (Area, carried from a PRE2 to a PREM) is its first tool.
     if (session && offered && session->EffectView().tool != kAim.slot &&
@@ -143,12 +160,10 @@ void EffectRibbon::BuildEffect() {
                     continue;
                 // Beside the selected effect, on its parent; else on the root.
                 const u32 parent = selected ? tree->nodes[effect].parent : wem::kInvalidNode;
-                edit::NodeAddEdit add = edit::NewEffect(*tree, tool, parent);
-                if (!add.empty()) {
-                    const u32 made = add.node;
-                    session->Commit(std::move(add));
+                const u32 made = edit::CommitCreated(*session, edit::EffectDraft(*tree, tool, parent),
+                                                     T(edit::CreateToolNameKey(tool)));
+                if (made != wem::kInvalidNode)
                     session->Selection().Set(made);
-                }
             }
             ImGui::EndPopup();
         }

@@ -116,6 +116,7 @@ public:
     }
 
 private:
+    void BuildEventForm(edit::EditSession& session);
     /// One track the graph shows, and its samples as last drawn.
     struct Shown {
         edit::TrackRow row;
@@ -259,6 +260,10 @@ private:
     std::vector<edit::CurveKeyRef> selection_;
     std::vector<edit::EventRef> eventSelection_;
     u32 selectionClip_ = ~0u;
+    /// The event form (EDIT_MODE_SC2_PROFILE_PLAN.md S6.5): the firing a
+    /// double-click on its mark opened, and the fields as typed.
+    edit::EventRef formEvent_;
+    edit::EventFields formFields_;
 
     // This frame's graph input, which must outlive the call.
     std::vector<std::array<std::vector<ImVec2>, 4>> display_;

@@ -286,6 +286,7 @@ private:
     /// there does to it (`MirroredTransform` on its kind, or nothing).
     std::vector<u32> mirrorOf_;
     std::vector<u8> reflect_;
+    std::vector<std::optional<wem::Transform>> reflectFrames_;
     wem::skinning::MirrorAxis axis_ = wem::skinning::MirrorAxis::Y;
     /// The switches, in the caller's cache or this mixer's own.
     std::optional<std::map<u32, LayerSwitch>>* switches_ = nullptr;

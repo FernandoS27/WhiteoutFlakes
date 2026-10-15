@@ -44,19 +44,22 @@ struct DonorModel {
 
 /// @p file read as a donor. @p provider reads what a model names beside
 /// itself (a `.skin`, a Diablo III appearance). Without @p needNodes a model
-/// with no node is read too: the Scene Merger takes a plain mesh.
+/// with no node is read too: the Scene Merger takes a plain mesh. @p rig is the
+/// rig of the model it is read for: a donor of the other convention is
+/// restated as that one (EDIT_MODE_SC2_PROFILE_PLAN.md S3.3).
 DonorModel LoadDonorModel(const std::filesystem::path& file, io::IContentProvider* provider,
-                          bool needNodes = true);
+                          bool needNodes = true, wem::RigConvention rig = wem::RigConvention::PivotRelative);
 
 /// @p archivePath read out of the storage @p provider browses (the Storage
 /// Explorer's), and its siblings through the same storage. Pump thread only,
 /// as every provider read.
 DonorModel LoadStorageDonor(const std::string& archivePath, io::IContentProvider& provider,
-                            bool needNodes = true);
+                            bool needNodes = true, wem::RigConvention rig = wem::RigConvention::PivotRelative);
 
 /// A copy of @p document — an open tab's edit buffer, unsaved edits and all —
 /// read as a donor named @p name, exactly as a file of it would be.
-DonorModel DonorFromDocument(const wem::Document& document, std::string name, bool needNodes = true);
+DonorModel DonorFromDocument(const wem::Document& document, std::string name, bool needNodes = true,
+                             wem::RigConvention rig = wem::RigConvention::PivotRelative);
 
 /// @p donor's textures that resolve beside @p donorFile and not beside the
 /// model being edited (@p hostFile), named again so they resolve from there:

@@ -345,7 +345,7 @@ TEST_CASE("a copy gets a name no node answers to", "[copy]") {
     CHECK(copy.kind == wem::NodeKind::Attachment);
     CHECK(copy.name != "Hand Left Ref");
     bool known = false;
-    for (const char* point : edit::AttachmentPointNames())
+    for (const char* point : edit::AttachmentPointNames(wem::ProfileId::Generic))
         known |= copy.name == point;
     CHECK(known);
 }

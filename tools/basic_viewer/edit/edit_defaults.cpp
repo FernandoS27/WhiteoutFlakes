@@ -5,8 +5,11 @@
 #include "renderer/core/weight_slots.h"
 #include "settings_ini.h"
 
+#include <whiteout/models/wem/profile.h>
+
 #include <algorithm>
 #include <string>
+#include <string_view>
 #include <type_traits>
 
 namespace whiteout::flakes::edit {
@@ -79,6 +82,7 @@ void Visit(A& a, B& b, F&& f) {
     f("ShowEvents", a.nodes.showEvents, b.nodes.showEvents, 0u);
     f("ShowCollision", a.nodes.showCollision, b.nodes.showCollision, 0u);
     f("ShowLabels", a.nodes.showLabels, b.nodes.showLabels, 0u);
+    f("ShowBindPose", a.nodes.showBind, b.nodes.showBind, 0u);
     f("SkeletonDepth", a.nodes.depth, b.nodes.depth, 3u);
     f("HierarchyRadius", a.nodes.hierarchyRadius, b.nodes.hierarchyRadius, kMaxHierarchyRadius + 1u);
     f("NodeDetail", a.nodes.detail, b.nodes.detail, 2u);
@@ -234,6 +238,8 @@ EditDefaults LoadEditDefaults() {
         if (const std::string* text = file.Get(std::string("Edit.") + key))
             Read(*text, field, bound);
     });
+    if (const std::string* text = file.Get("Edit.MoveStepStarCraft"))
+        Read(*text, defaults.starCraftMoveStep, 0u);
     // The fields whose zero means nothing rather than something.
     defaults.gizmo.chainLength = std::max<u32>(defaults.gizmo.chainLength, 1);
     defaults.skinView.opacity = std::clamp(defaults.skinView.opacity, 0.0f, 1.0f);
@@ -262,23 +268,34 @@ void SaveEditDefaults(const EditDefaults& defaults) {
     Visit(defaults, defaults, [&](const char* key, const auto& field, const auto&, u32) {
         file.Set(std::string("Edit.") + key, Write(field));
     });
+    file.Set("Edit.MoveStepStarCraft", Write(defaults.starCraftMoveStep));
     file.Save(path);
 }
 
 void SeedSession(EditSession& session, const EditDefaults& defaults) {
     auto into = RefsOf(session);
     Visit(into, defaults, [](const char*, auto& field, const auto& value, u32) { field = value; });
+    if (::whiteout::models::wem::IsStarCraft(session.Profile()))
+        session.Gizmo().translateStep = defaults.starCraftMoveStep;
 }
 
 bool TakeFromSession(EditDefaults& defaults, const EditSession& session) {
+    const bool starCraft = ::whiteout::models::wem::IsStarCraft(session.Profile());
     const auto from = RefsOf(session);
     bool changed = false;
-    Visit(defaults, from, [&](const char*, auto& field, const auto& value, u32) {
+    Visit(defaults, from, [&](const char* key, auto& field, const auto& value, u32) {
+        // A StarCraft document's step is its own game's.
+        if (starCraft && std::string_view(key) == "MoveStep")
+            return;
         if (field != value) {
             field = value;
             changed = true;
         }
     });
+    if (starCraft && defaults.starCraftMoveStep != session.Gizmo().translateStep) {
+        defaults.starCraftMoveStep = session.Gizmo().translateStep;
+        changed = true;
+    }
     return changed;
 }
 

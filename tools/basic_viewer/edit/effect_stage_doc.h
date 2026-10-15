@@ -80,14 +80,14 @@ Quaternion QuatFromBasis(const Vector3f& x, const Vector3f& y, const Vector3f& z
 /// The reach a payload says its effect has, before anything was measured
 /// (§3.8): the area and the flight to the end of a particle's life, a
 /// ribbon's span.
-f32 EffectReach(const wem::Node& effect);
+f32 EffectReach(const wem::Node& effect, f32 unit = 1.0f);
 /// What one particle or edge lives, a ribbon's with the dialect's 0.25 s
 /// floor; @p fallback for an effect whose payload does not say.
 f32 EffectLifespan(const wem::Node& effect, f32 fallback);
 
 /// The default radius of @p effect's path: twice its reach, a ribbon's twice
 /// its larger height; at least 64 (§3.4).
-f32 PathRadius(const wem::Node& effect);
+f32 PathRadius(const wem::Node& effect, f32 unit = 1.0f);
 /// The default period: a ribbon's three trail lives, at least 0.75 s; 1.5 s
 /// for the others.
 f32 PathPeriod(const wem::Node& effect);

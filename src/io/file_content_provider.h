@@ -64,6 +64,15 @@ public:
     std::string PathForFileId(u32 fileId) const override;
     // Answered for the game this provider is set to, and false for any other.
     bool IsGameFile(ProductId game, const std::string& path) const override;
+    // The root of the storage that answers @p path, as its source spells it;
+    // empty when none does. StarCraft II's product reads two installs, and this
+    // says which one a file is (EDIT_MODE_SC2_PROFILE_PLAN.md P8).
+    std::string RootOf(const std::string& path) const;
+    // `IsGameFile` asked of the storage opened at @p root alone: a texture
+    // Heroes ships is not one a StarCraft II map has (P9).
+    bool IsGameFileIn(const std::string& root, const std::string& path) const;
+    // Whether @p root is the Heroes of the Storm install, however it is spelled.
+    bool IsHeroesRoot(const std::string& root) const;
 
     // Both open the current game's storages if a reconfiguration left them
     // deferred — the question they answer cannot be answered otherwise.

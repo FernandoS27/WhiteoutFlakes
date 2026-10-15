@@ -241,7 +241,10 @@ void SkinOverlay::RefreshPose(edit::EditSession& session) {
     }
     nodePose_ = edit::PoseNodes(document, model, when, strip.deltas);
 
-    if (strip.AtRest()) {
+    // A pivot rig's rest skin is the identity. An explicit rig draws its rest
+    // through `worldBind · inverseBind`, which is not: Marine's stands 2.2
+    // units off its vertices (EDIT_MODE_SC2_PROFILE_PLAN.md S3.3).
+    if (strip.AtRest() && document.models[model].nodes.rig == wem::RigConvention::PivotRelative) {
         pose_.skin.clear();
         pose_.written.clear();
         writtenPoseKey_ = ~0ull;

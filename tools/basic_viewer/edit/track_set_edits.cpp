@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <string>
+#include <utility>
 
 namespace whiteout::flakes::edit {
 
@@ -28,13 +30,6 @@ bool Same(const TrackSetState& a, const TrackSetState& b) {
 
 std::vector<wem::TrackSet>* SetsOf(wem::Document& document, u32 model) {
     return model < document.models.size() ? &document.models[model].trackSets : nullptr;
-}
-
-std::string Lower(std::string_view text) {
-    std::string out(text);
-    for (char& c : out)
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return out;
 }
 
 } // namespace
@@ -177,6 +172,14 @@ void SetClipTrackSetPriority(wem::Document& document, u32 clip, u32 set, i32 pri
             use.priority = std::max(priority, lowest);
 }
 
+void SetClipTrackSetConcurrent(wem::Document& document, u32 clip, u32 set, bool concurrent) {
+    if (clip >= document.clips.size())
+        return;
+    for (wem::ClipTrackSet& use : document.clips[clip].trackSets)
+        if (use.set == set)
+            use.concurrent = concurrent;
+}
+
 i32 ClipDefaultPriority(const wem::Document& document, u32 clip) {
     if (clip >= document.clips.size() || document.clips[clip].containers.empty())
         return 0;
@@ -196,102 +199,179 @@ void SetClipDefaultPriority(wem::Document& document, u32 clip, i32 priority) {
     target.containers.front().priority = priority;
 }
 
-i32 Sc2NamePriority(std::string_view clipName) {
-    // The appendix's expressions in its order, the first match winning. Each is
-    // a prefix (`^Name.*`, and `^Name` alone, which a search matches the same
-    // way) but for `.*Fidget.*`, matched without case. Rows a broader one
-    // shadows (`Stand Channel End`) stay, in the shipped order.
-    struct Rule {
-        const char* text;
-        bool anywhere;
-        i32 priority;
-    };
-    static constexpr Rule kRules[] = {
-        {"attack", false, 9},
-        {"birth", false, 7},
-        {"build", false, 8},
-        {"burrow", false, 8},
-        {"unburrow", false, 8},
-        {"click", false, 3},
-        {"cover", false, 4},
-        {"death", false, 11},
-        {"dead", false, 11},
-        {"fidget", true, 7},
-        {"flail", false, 8},
-        {"gather", false, 8},
-        {"gl", false, 12},
-        {"highlight", false, 11},
-        {"hover", false, 6},
-        {"jump", false, 8},
-        {"kill", false, 8},
-        {"lighting", false, 11},
-        {"land", false, 8},
-        {"morph", false, 8},
-        {"pickup", false, 4},
-        {"ready", false, 5},
-        {"reload", false, 8},
-        {"run", false, 6},
-        {"silentkill", false, 8},
-        {"spell", false, 9},
-        {"stand victory", false, 7},
-        {"stand dance", false, 7},
-        {"stand channel start", false, 8},
-        {"stand channel", false, 6},
-        {"stand channel end", false, 8},
-        {"stand cover ready talk", false, 6},
-        {"stand attached start", false, 6},
-        {"stand attached end", false, 6},
-        {"stand burrow start", false, 8},
-        {"stand burrow end", false, 8},
-        {"stand burrow", false, 6},
-        {"stand listen", false, 4},
-        {"stand morph", false, 6},
-        {"stand start", false, 4},
-        {"stand unpowered start", false, 10},
-        {"stand unpowered end", false, 10},
-        {"stand unpowered", false, 8},
-        {"stand work start", false, 8},
-        {"stand work end", false, 8},
-        {"stand work", false, 6},
-        {"stand", false, 3},
-        {"thrown", false, 11},
-        {"walk start", false, 6},
-        {"walk end", false, 6},
-        {"walk", false, 5},
-        {"talk", false, 4},
-        {"corrupted", false, 6},
-        {"work", false, 6},
-        {"fly start", false, 6},
-        {"fly end", false, 6},
-        {"fly", false, 5},
-        {"dialog", false, 10},
-        {"angryeyes", false, 12},
-        {"closedeyes", false, 13},
-        {"feareyes", false, 12},
-        {"happyeyes", false, 12},
-        {"neutraleyes", false, 12},
-        {"sadeyes", false, 12},
-        {"seriouseyes", false, 12},
-        {"surpriseeyes", false, 12},
-        {"eye glow", false, 11},
-        {"eye detect", false, 12},
-        {"eye blink", false, 12},
-    };
-    const std::string name = Lower(clipName);
-    for (const Rule& rule : kRules) {
-        const usize at = name.find(rule.text);
-        if (rule.anywhere ? at != std::string::npos : at == 0)
-            return rule.priority;
+namespace {
+
+// The subset of expressions `animpriorities.txt` writes: `^` anchors, `.` is
+// any character, `x*` repeats; everything else is itself, compared without
+// case. Unanchored, it is a search, as the game's is.
+bool Same(char a, char b) {
+    return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+}
+
+bool MatchHere(std::string_view re, std::string_view text);
+
+bool MatchStar(char c, std::string_view re, std::string_view text) {
+    for (;;) {
+        if (MatchHere(re, text))
+            return true;
+        if (text.empty() || (c != '.' && !Same(text.front(), c)))
+            return false;
+        text.remove_prefix(1);
     }
+}
+
+bool MatchHere(std::string_view re, std::string_view text) {
+    if (re.empty())
+        return true;
+    if (re.size() > 1 && re[1] == '*')
+        return MatchStar(re[0], re.substr(2), text);
+    if (re == "$")
+        return text.empty();
+    if (!text.empty() && (re[0] == '.' || Same(re[0], text.front())))
+        return MatchHere(re.substr(1), text.substr(1));
+    return false;
+}
+
+bool Matches(std::string_view re, std::string_view text) {
+    if (!re.empty() && re.front() == '^')
+        return MatchHere(re.substr(1), text);
+    for (;; text.remove_prefix(1)) {
+        if (MatchHere(re, text))
+            return true;
+        if (text.empty())
+            return false;
+    }
+}
+
+/// The StarCraft II Art Tools' Animation Priorities appendix, in its order:
+/// what the game's own file holds, for when it cannot be read.
+constexpr std::pair<const char*, i32> kBuiltInPriorities[] = {
+    {"^Attack.*", 9},
+    {"^Birth.*", 7},
+    {"^Build.*", 8},
+    {"^Burrow.*", 8},
+    {"^Unburrow.*", 8},
+    {"^Click.*", 3},
+    {"^Cover.*", 4},
+    {"^Death.*", 11},
+    {"^Dead.*", 11},
+    {".*Fidget.*", 7},
+    {"^Flail B*", 9},
+    {"^Flail.*", 8},
+    {"^Gather.*", 8},
+    {"^GL.*", 12},
+    {"^Highlight.*", 11},
+    {"^Hover.*", 6},
+    {"^Jump.*", 8},
+    {"^Kill.*", 8},
+    {"^Lighting.*", 11},
+    {"^Land.*", 8},
+    {"^Morph.*", 8},
+    {"^Pickup.*", 4},
+    {"^Ready.*", 5},
+    {"^Reload.*", 8},
+    {"^Run.*", 6},
+    {"^Silentkill.*", 8},
+    {"^Spell.*", 9},
+    {"^Stand Victory", 7},
+    {"^Stand Dance", 7},
+    {"^Stand Channel Start", 8},
+    {"^Stand Channel", 6},
+    {"^Stand Channel End", 8},
+    {"^Stand Cover Ready Talk", 6},
+    {"^Stand Cover.*", 4},
+    {"^Stand Attached Start", 6},
+    {"^Stand Attached End", 6},
+    {"^Stand Burrow Start", 8},
+    {"^Stand Burrow End", 8},
+    {"^Stand Burrow", 6},
+    {"^Stand Listen.*", 4},
+    {"^Stand Morph", 6},
+    {"^Stand Start", 4},
+    {"^Stand Unpowered Start", 10},
+    {"^Stand Unpowered End", 10},
+    {"^Stand Unpowered", 8},
+    {"^Stand Work Start", 8},
+    {"^Stand Work End", 8},
+    {"^Stand Work", 6},
+    {"^Stand.*", 3},
+    {"^Thrown.*", 11},
+    {"^Walk Start", 6},
+    {"^Walk End", 6},
+    {"^Walk.*", 5},
+    {"^Talk.*", 4},
+    {"^Corrupted.*", 6},
+    {"^Work.*", 6},
+    {"^Fly Start", 6},
+    {"^Fly End", 6},
+    {"^Fly", 5},
+    {"^Dialog.*", 10},
+    {"^AngryEyes", 12},
+    {"^ClosedEyes", 13},
+    {"^FearEyes", 12},
+    {"^HappyEyes", 12},
+    {"^NeutralEyes", 12},
+    {"^SadEyes", 12},
+    {"^SeriousEyes", 12},
+    {"^SurpriseEyes", 12},
+    {"^Eye Glow", 11},
+    {"^Eye Detect.*", 12},
+    {"^Eye Blink", 12},
+    {".*", 5},
+};
+
+} // namespace
+
+std::vector<NamePriorityRule> ParseAnimPriorities(std::string_view text) {
+    std::vector<NamePriorityRule> rules;
+    while (!text.empty()) {
+        const usize end = text.find('\n');
+        std::string_view line = text.substr(0, end);
+        text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
+        const usize open = line.find('"');
+        const usize close = open == std::string_view::npos ? open : line.find('"', open + 1);
+        if (close == std::string_view::npos)
+            continue;
+        NamePriorityRule rule;
+        rule.pattern = std::string(line.substr(open + 1, close - open - 1));
+        std::string_view number = line.substr(close + 1);
+        while (!number.empty() && (number.front() == ' ' || number.front() == '\t'))
+            number.remove_prefix(1);
+        if (number.empty() || !std::isdigit(static_cast<unsigned char>(number.front())))
+            continue;
+        rule.priority = static_cast<i32>(std::strtol(std::string(number).c_str(), nullptr, 10));
+        rules.push_back(std::move(rule));
+    }
+    return rules;
+}
+
+std::string AnimPrioritiesPath(wem::ProfileId profile) {
+    if (profile == wem::ProfileId::Sc2)
+        return "mods/core.sc2mod/base.sc2data/animpriorities.txt";
+    if (profile == wem::ProfileId::Heroes)
+        return "mods/core.stormmod/base.stormdata/animpriorities.txt";
+    return {};
+}
+
+i32 Sc2NamePriority(std::string_view clipName, std::span<const NamePriorityRule> rules) {
+    if (!rules.empty()) {
+        for (const NamePriorityRule& rule : rules)
+            if (Matches(rule.pattern, clipName))
+                return rule.priority;
+        return 5;
+    }
+    for (const auto& [pattern, priority] : kBuiltInPriorities)
+        if (Matches(pattern, clipName))
+            return priority;
     return 5;
 }
 
-u32 ApplySc2NamePriorities(wem::Document& document, u32 model) {
+u32 ApplySc2NamePriorities(wem::Document& document, u32 model, std::span<const NamePriorityRule> rules) {
     u32 changed = 0;
     for (u32 c = 0; c < document.clips.size(); ++c) {
         if (document.clips[c].model != model)
             continue;
-        const i32 wanted = Sc2NamePriority(document.clips[c].name);
+        const i32 wanted = Sc2NamePriority(document.clips[c].name, rules);
         if (ClipDefaultPriority(document, c) == wanted && !document.clips[c].containers.empty())
             continue;
         SetClipDefaultPriority(document, c, wanted);

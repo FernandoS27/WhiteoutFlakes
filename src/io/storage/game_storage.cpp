@@ -4,6 +4,7 @@
 
 #include "casc_source.h"
 #include "mpq_source.h"
+#include "storage_paths.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <cstdio>
@@ -19,11 +20,22 @@ GameStorage::GameStorage(ProductId game) : game_(game) {}
 
 GameStorage::~GameStorage() = default;
 
-bool GameStorage::Read(const std::string& path, SourceRead& out) const {
+bool GameStorage::Read(const std::string& path, SourceRead& out, std::string* root) const {
     for (const auto& s : sources_) {
-        if (s->Read(path, out))
+        if (s->Read(path, out)) {
+            if (root)
+                *root = s->Root();
             return true;
+        }
     }
+    return false;
+}
+
+bool GameStorage::ReadFrom(const std::string& root, const std::string& path, SourceRead& out) const {
+    const std::string wanted = NormalizeStorageRoot(root);
+    for (const auto& s : sources_)
+        if (NormalizeStorageRoot(s->Root()) == wanted)
+            return s->Read(path, out);
     return false;
 }
 

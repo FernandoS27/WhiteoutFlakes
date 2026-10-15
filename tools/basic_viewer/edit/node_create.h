@@ -49,6 +49,13 @@ enum class CreateTool : u8 {
     Ribbon,    ///< `RIBB`.
     Corn,      ///< `CORN`: a PopcornFX emitter.
     FaceFx,    ///< `FAFX`: the FaceFX actor the model names.
+    Sc2Particle,     ///< `PAR_`: StarCraft II's particle system.
+    Sc2Ribbon,       ///< `RIB_`.
+    Sc2SplineRibbon, ///< `RIB_` with one `SRIB`, and the end point it bends to.
+    ForceField,      ///< `FOR_`.
+    VertexWarp,      ///< `WRP_`.
+    HitTest,         ///< `SSGS`: a collision shape the game hits with, fuzzy.
+    Projector,       ///< `PROJ`: a decal cast from its bone through a material.
     Count
 };
 
@@ -56,7 +63,8 @@ CreateCategory CategoryOf(CreateTool tool);
 wem::NodeKind KindOf(CreateTool tool);
 
 /// Whether the Create tab offers @p tool for @p profile — `CreatableNodeKind`
-/// on the kind it makes.
+/// on the kind it makes, but for StarCraft II's hit test, which is a
+/// collision shape only those games make.
 bool ToolOffered(wem::ProfileId profile, CreateTool tool);
 
 /// What one step of a creation measures. Every length is in model units.
@@ -67,6 +75,7 @@ enum class CreateStep : u8 {
     Radius, ///< A sphere's or a cylinder's.
     Height, ///< A box's or a cylinder's, along the construction plane's normal.
     Span,   ///< A ribbon's height, the same above and below.
+    End,    ///< A spline ribbon's end point: the pointer on the construction plane.
 };
 
 /// @p tool's steps, `Place` first. A bone has that one step, repeated: each
@@ -74,11 +83,13 @@ enum class CreateStep : u8 {
 std::span<const CreateStep> StepsOf(CreateTool tool);
 
 /// "Bone01", "Collision Box02", … — the first one no node already answers to.
-/// An attachment takes the first Warcraft III attachment point nothing claims
-/// yet ("Origin Ref", "Overhead Ref", …), since the game finds one by name,
-/// and a FaceFX actor "Node", which is what every shipped file calls its own.
-/// Through `UniqueNodeName` (node_edits.h), which Copy uses too.
-std::string DefaultNodeName(CreateTool tool, const wem::NodeTree& tree);
+/// An attachment takes the first attachment point of @p profile's game nothing
+/// claims yet ("Origin Ref", "Overhead Ref", …; "Ref_Origin", … under
+/// StarCraft II), since the game finds one by name, and a FaceFX actor "Node",
+/// which is what every shipped file calls its own. Through `UniqueNodeName`
+/// (node_edits.h), which Copy uses too.
+std::string DefaultNodeName(CreateTool tool, const wem::NodeTree& tree,
+                            wem::ProfileId profile = wem::ProfileId::Generic);
 
 /// The localisation key naming @p tool — the Create panel's buttons and the
 /// wheel's Create ring read the same one.
@@ -119,6 +130,8 @@ struct NodeDraft {
     /// A height step's starting point: the pointer, on the camera-facing plane
     /// through `anchor`, when the step began. Moving up from it is the height.
     Vector3f grab{0, 0, 0};
+    /// A spline ribbon's end point, in model space (`CreateStep::End`).
+    Vector3f end{0, 0, 0};
 };
 
 /// Whether a node of @p tool is always a root: a camera, whose file gives it
@@ -138,7 +151,11 @@ u32 CreateParent(CreateTool tool, const wem::NodeTree& tree, u32 wanted);
 /// without asking is left for the Edit tab — a `PRE2`'s texture and a ribbon's
 /// material (the export draws with the first of each), a `PREM`'s model, an
 /// event's keys, a PopcornFX emitter's effect, a FaceFX actor's file.
-NodeDraft BeginDraft(CreateTool tool, const wem::NodeTree& tree, u32 parent, std::string name);
+/// A StarCraft II type starts as the Art Tools start a new object, in `.m3`
+/// units; its material and a spline ribbon's end point are made beside it
+/// when it is committed (`CommitCreated`).
+NodeDraft BeginDraft(CreateTool tool, const wem::NodeTree& tree, u32 parent, std::string name,
+                     wem::ProfileId profile = wem::ProfileId::Generic);
 
 /// Measure @p draft's current step from @p ray. @p snap is the grid step, zero
 /// for none: a placement snaps its offset from the plane's origin, a size its

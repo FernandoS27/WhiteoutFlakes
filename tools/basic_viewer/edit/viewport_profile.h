@@ -60,6 +60,7 @@ enum class ViewRow : u8 {
     Geosets, ///< Geosets ▸, the other submenu.
     NodeKinds, ///< The eight kinds of node body.
     Names,
+    BindPose, ///< An explicit rig's shipped bind, beside its rest.
     Bones, ///< Skin's own: the one kind it draws.
     Depth,
     HiddenMeshes,

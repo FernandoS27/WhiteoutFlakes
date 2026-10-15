@@ -28,6 +28,14 @@ const char* KindName(wem::NodeKind kind) {
         return "popcorn_emitter";
     case wem::NodeKind::Wc3ParticleEmitter1:
         return "particle_emitter";
+    case wem::NodeKind::Sc2ParticleEmitter:
+        return "sc2_particle_emitter";
+    case wem::NodeKind::Sc2RibbonEmitter:
+        return "sc2_ribbon_emitter";
+    case wem::NodeKind::ForceField:
+        return "force_field";
+    case wem::NodeKind::VertexWarp:
+        return "vertex_warp";
     default:
         return "?";
     }
@@ -88,7 +96,7 @@ CommandResult EffectQuery(CommandContext& context, const json::Value& json) {
         }
     if (only && listed == 0)
         return CommandResult::Fail("That node is not an effect " + std::string(wem::ToString(session.DrawnProfile())) +
-                                   " draws (a particle emitter, particle emitter 2, ribbon or PopcornFX emitter).");
+                                   " draws (an emitter, a ribbon, a force field or a vertex warp).");
     CommandResult result;
     result.data.set("effects", std::move(list));
     result.text = std::to_string(listed) + " effect(s).";
@@ -109,13 +117,17 @@ const EffectField* FieldOf(const EditSession& session, u32 node, const std::stri
     return nullptr;
 }
 
-/// How many of the agent's units one stored unit is: a `PREM`'s angles are
-/// radians, shown in degrees as every angle is (a `PRE2`'s are degrees already).
+/// How many of the agent's units one stored unit is: a `PREM`'s angles and a
+/// `PAR_`'s spreads are radians, shown in degrees as every angle is (a
+/// `PRE2`'s, and StarCraft II's yaw and pitch, are degrees already).
 f32 Shown(const EffectField& field) {
-    return field.kind == wem::NodeKind::Wc3ParticleEmitter1 &&
-                   InDegrees(wem::Wc3ParticleEmitter1Payload{}, field.name)
-               ? static_cast<f32>(kDegreesPerRadian)
-               : 1.0f;
+    const std::string_view name = field.name;
+    const bool spread = field.kind == wem::NodeKind::Sc2ParticleEmitter &&
+                        (name == "spread_horizontal" || name == "spread_vertical");
+    const bool radians = (field.kind == wem::NodeKind::Wc3ParticleEmitter1 &&
+                          InDegrees(wem::Wc3ParticleEmitter1Payload{}, field.name)) ||
+                         spread;
+    return radians ? static_cast<f32>(kDegreesPerRadian) : 1.0f;
 }
 
 std::string Number(f32 value) {
@@ -244,11 +256,35 @@ CommandResult EffectPlace(CommandContext& context, const json::Value& json) {
     return result;
 }
 
+/// A `PARC` of a `PAR_` on another bone (EDIT_MODE_SC2_PROFILE_PLAN.md S5.5),
+/// as the form's Add emission point makes it.
+CommandResult EffectAddEmissionPoint(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 node = args.Handle(HandleKind::Node, "node");
+    const u32 bone = args.Handle(HandleKind::Node, "bone");
+    if (!args.Ok())
+        return args.Failed();
+    if (session.DrawnProfile() != wem::ProfileId::Sc2)
+        return CommandResult::Fail("Emission points are StarCraft II's: no Heroes file is known to read one.");
+    NodeAddEdit add = AddEmissionPoint(*session.Nodes(), node, bone);
+    if (add.empty())
+        return CommandResult::Fail("That node is no particle system of its own, or the bone is not a node.");
+    const u32 made = add.node;
+    session.Commit(std::move(add));
+    CommandResult result;
+    result.data = EffectSummary(session, made);
+    result.text = "Added emission point '" + session.Handles().HandleOf(HandleKind::Node, made) + "' of '" +
+                  session.Handles().HandleOf(HandleKind::Node, node) + "'.";
+    return result;
+}
+
 } // namespace
 
 void RegisterEffectCommands(CommandRegistry& r) {
     r.Add("effect_query",
-          "List the model's effects (particle emitters, ribbons, PopcornFX emitters): kind, parent, the animations "
+          "List the model's effects (particle emitters, ribbons, PopcornFX emitters; under StarCraft II particle "
+          "systems, ribbons, force fields and vertex warps): kind, parent, the animations "
           "each emits in, and its keyed tracks with how many animations and keys key them.",
           R"({"type":"object","properties":{
             "node":{"type":"string","description":"One effect's handle; every effect when omitted."}},
@@ -258,8 +294,13 @@ void RegisterEffectCommands(CommandRegistry& r) {
           "Set one number of an effect, as its gizmo or form row does. A particle emitter 2: speed, variation, "
           "latitude (degrees), gravity, emission_rate, width, length, lifespan, middle_time (0..1), start_size, "
           "middle_size, end_size, tail_length. A ribbon: height_above, height_below, lifespan, gravity. A particle "
-          "emitter: latitude and longitude (degrees), speed, gravity, lifespan, emission_rate. A keyed field is "
-          "refused: effect_scale_track or effect_offset_track edits it.",
+          "emitter: latitude and longitude (degrees), speed, gravity, lifespan, emission_rate. A StarCraft II "
+          "particle system: emission_rate, speed, speed_random, yaw and pitch (degrees), spread_horizontal and "
+          "spread_vertical (degrees), lifespan, lifespan_random, outer_radius, inner_radius, shape_outer_x/y/z, "
+          "gravity, drag; its ribbon: speed, yaw, pitch, lifespan, max_length, inner_radius, span, gravity, drag, "
+          "end_tangent_x/y/z; a force field: strength, width, height, length; a vertex warp: radius, height, "
+          "strength, warp_angular, warp_axial, warp_radial. A keyed field is refused: effect_scale_track or "
+          "effect_offset_track edits it.",
           R"({"type":"object","properties":{
             "node":{"type":"string","description":"The effect's handle."},
             "field":{"type":"string","description":"The field: its name, or the form's key (edit.field.speed)."},
@@ -294,6 +335,15 @@ void RegisterEffectCommands(CommandRegistry& r) {
             "rotate":{"description":"A turn in the world: [x, y, z] Euler degrees, {\"euler_deg\": [..]} or {\"quat\": [x, y, z, w]}."}},
             "required":["node"],"additionalProperties":false})",
           {}, EffectPlace);
+    r.Add("effect_add_emission_point",
+          "Add an emission point to a StarCraft II particle system: a copy (PARC) on another bone that emits at its "
+          "own rate and squirt amount, with everything else the system's. The game numbers it after the system's "
+          "other copies. StarCraft II only.",
+          R"({"type":"object","properties":{
+            "node":{"type":"string","description":"The particle system's handle (not a copy)."},
+            "bone":{"type":"string","description":"The bone or helper it emits from."}},
+            "required":["node","bone"],"additionalProperties":false})",
+          {}, EffectAddEmissionPoint);
 }
 
 } // namespace whiteout::flakes::edit::commands

@@ -83,6 +83,10 @@ struct TimelineState {
     /// entering the workspace means a sequence was picked in Preview since, and
     /// the timeline follows it.
     i32 sequence = -1;
+    /// The clip's container a channel it does not key yet is keyed into
+    /// (EDIT_MODE_SC2_PROFILE_PLAN.md S6.3): a layer of a clip kept as
+    /// authored. 0, the default, for every other.
+    u32 container = 0;
 };
 
 /// The step every time the timeline writes is rounded to, in milliseconds: one

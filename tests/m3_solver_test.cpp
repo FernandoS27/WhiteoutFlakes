@@ -14,6 +14,7 @@
 // with solvers off.
 // ============================================================================
 
+#include "io/m3/m3_billboard.h"
 #include "io/m3/m3_model_adapter.h"
 #include "io/m3/m3_pose_solvers.h"
 #include "m3_anim_builders.h"
@@ -79,6 +80,24 @@ PoseStageContext FlatGround(f32 z, i32 dtMs = 16) {
         return true;
     };
     return ctx;
+}
+
+/// A PATU free in both turns, its frame the bone's own: forward +X, side +Y,
+/// up +Z.
+m3::TurretBehavior FreeTurret() {
+    m3::TurretBehavior tb;
+    tb.transform = Matrix44f::identity();
+    tb.yawLimited = 0;
+    tb.pitchLimited = 0;
+    tb.yawWeight = 1.0f;
+    tb.pitchWeight = 1.0f;
+    return tb;
+}
+
+/// Row @p r of bone @p bone's world matrix.
+Vector3f RowOf(const FrameState& fs, std::size_t bone, i32 r) {
+    const auto& m = fs.boneWorldMatrices[bone];
+    return {m.data[r][0], m.data[r][1], m.data[r][2]};
 }
 
 bool Same(const FrameState& a, const FrameState& b) {
@@ -248,11 +267,15 @@ TEST_CASE("Without a ground query the stage does nothing at all", "[m3solver]") 
 TEST_CASE("A stage that moves a bone moves its descendants too", "[m3solver]") {
     // pose_stage.h's contract: there is no re-composition pass afterwards, so
     // a solver that rotated a parent and left the children behind would tear
-    // the model apart and nothing would catch it.
+    // the model apart and nothing would catch it. A toe hangs off the ankle,
+    // outside the chain (EDIT_MODE_SC2_PROFILE_PLAN.md S7.6).
     M3JtIkStage ik({0, 1, 2}, 50.0f, -50.0f, 100000.0f, 0.5f);
     FrameState fs = Leg();
+    fs.boneWorldMatrices.push_back(At(5, 0, 10));
+    const std::vector<i32> parents{-1, 0, 1, 2};
     const FrameState before = fs;
     auto ctx = FlatGround(-6.0f); // foot 10 -> 4
+    ctx.nodeParents = parents;
     ik.Run(fs, ctx);
 
     // The middle joint has to have moved: reaching 6 units down cannot happen
@@ -260,6 +283,10 @@ TEST_CASE("A stage that moves a bone moves its descendants too", "[m3solver]") {
     const Vector3f mid = PosOf(fs, 1), midBefore = PosOf(before, 1);
     const f32 moved = std::fabs(mid.x - midBefore.x) + std::fabs(mid.z - midBefore.z);
     REQUIRE(moved > 1.0f);
+    // And the toe went with the ankle, at the same distance from it.
+    const Vector3f toe = PosOf(fs, 3), ankle = PosOf(fs, 2);
+    REQUIRE(toe.z < 9.0f);
+    REQUIRE(std::hypot(toe.x - ankle.x, toe.z - ankle.z) == Approx(5.0f).margin(1e-3f));
 }
 
 // ---------------------------------------------------------------------------
@@ -267,7 +294,7 @@ TEST_CASE("A stage that moves a bone moves its descendants too", "[m3solver]") {
 // ---------------------------------------------------------------------------
 
 TEST_CASE("With no target the turret is exactly the animated pose", "[m3solver]") {
-    M3TurretStage t(0, {0, 0, 1}, 3.0f, false, 0, 0);
+    M3TurretStage t(0, FreeTurret());
     FrameState fs;
     fs.boneWorldMatrices = {Matrix44f::identity()};
     const FrameState before = fs;
@@ -277,38 +304,37 @@ TEST_CASE("With no target the turret is exactly the animated pose", "[m3solver]"
     REQUIRE(Same(fs, before));
 }
 
-TEST_CASE("The turret rotates about its permitted axis and no other",
-          "[m3solver]") {
-    // Single DOF: whatever the target's elevation, the delta is a rotation
-    // about the descriptor axis. Checked by the axis staying put under the
-    // rotation the stage applied.
-    M3TurretStage t(0, {0, 0, 1}, 1000.0f, false, 0, 0);
+TEST_CASE("A turret with its pitch held turns about its up and no other", "[m3solver]") {
+    // `CTurretSolver` reads the record's rows as forward, side and up
+    // (SC2 4.8 0x102A310E0): a pitch held at [0, 0] with no weight — as every
+    // shipped yaw-only turret has it — keeps the aim level whatever the
+    // target's height, and the yaw takes it round.
+    m3::TurretBehavior tb = FreeTurret();
+    tb.pitchLimited = 2;
+    tb.pitchWeight = 0.0f;
+    M3TurretStage t(0, tb);
     FrameState fs;
     fs.boneWorldMatrices = {Matrix44f::identity()};
     PoseStageContext ctx;
     ctx.frameDtMs = 1000;
-    ctx.aimTarget = Vector3f{10.0f, 0.0f, 50.0f}; // well above the plane
+    ctx.aimTarget = Vector3f{0.0f, 10.0f, 50.0f}; // to the side, well above
     t.Run(fs, ctx);
-
-    const auto& m = fs.boneWorldMatrices[0];
-    // Row 2 is the Z basis; a pure Z rotation leaves it alone.
-    REQUIRE(m.data[2][0] == Approx(0.0f).margin(1e-4f));
-    REQUIRE(m.data[2][1] == Approx(0.0f).margin(1e-4f));
-    REQUIRE(m.data[2][2] == Approx(1.0f).margin(1e-4f));
-    // And it did rotate: the bone's forward (+Y) swung toward +X.
-    REQUIRE(m.data[1][0] > 0.5f);
+    const Vector3f forward = RowOf(fs, 0, 0), up = RowOf(fs, 0, 2);
+    REQUIRE(up.z == Approx(1.0f).margin(1e-3f));
+    REQUIRE(forward.z == Approx(0.0f).margin(2e-3f));
+    REQUIRE(forward.y > 0.99f);
 }
 
 TEST_CASE("The turret slews rather than snapping, then converges", "[m3solver]") {
-    M3TurretStage t(0, {0, 0, 1}, 1.0f, false, 0, 0);
+    M3TurretStage t(0, FreeTurret(), 1.0f);
     PoseStageContext ctx;
     ctx.frameDtMs = 16;
-    ctx.aimTarget = Vector3f{10.0f, 0.0f, 0.0f}; // 90 degrees off the +Y forward
+    ctx.aimTarget = Vector3f{0.0f, 10.0f, 0.0f}; // 90 degrees off the +X forward
 
     FrameState fs;
     fs.boneWorldMatrices = {Matrix44f::identity()};
     t.Run(fs, ctx); // first frame snaps: nothing to slew from yet
-    const f32 first = fs.boneWorldMatrices[0].data[1][0];
+    const f32 first = fs.boneWorldMatrices[0].data[0][1];
 
     // Re-running with the same demand must not keep rotating — the turret is
     // already there, and a stage that composed onto its own output instead of
@@ -317,20 +343,20 @@ TEST_CASE("The turret slews rather than snapping, then converges", "[m3solver]")
         fs.boneWorldMatrices = {Matrix44f::identity()};
         t.Run(fs, ctx);
     }
-    REQUIRE(fs.boneWorldMatrices[0].data[1][0] == Approx(first).margin(1e-3f));
+    REQUIRE(fs.boneWorldMatrices[0].data[0][1] == Approx(first).margin(1e-3f));
 }
 
 TEST_CASE("Clearing the target releases the turret back to its animation",
           "[m3solver]") {
-    M3TurretStage t(0, {0, 0, 1}, 1.0f, false, 0, 0);
+    M3TurretStage t(0, FreeTurret(), 1.0f);
     FrameState fs;
     fs.boneWorldMatrices = {Matrix44f::identity()};
 
     PoseStageContext aiming;
     aiming.frameDtMs = 16;
-    aiming.aimTarget = Vector3f{10.0f, 0.0f, 0.0f};
+    aiming.aimTarget = Vector3f{0.0f, 10.0f, 0.0f};
     t.Run(fs, aiming);
-    REQUIRE(fs.boneWorldMatrices[0].data[1][0] > 0.5f);
+    REQUIRE(fs.boneWorldMatrices[0].data[0][1] > 0.5f);
 
     // Target gone: the demand is zero, i.e. the animated rotation, and the
     // turret walks back to it over several frames rather than snapping.
@@ -340,21 +366,121 @@ TEST_CASE("Clearing the target releases the turret back to its animation",
         fs.boneWorldMatrices = {Matrix44f::identity()};
         t.Run(fs, idle);
     }
-    REQUIRE(fs.boneWorldMatrices[0].data[1][0] == Approx(0.0f).margin(1e-3f));
-    REQUIRE(fs.boneWorldMatrices[0].data[1][1] == Approx(1.0f).margin(1e-3f));
+    REQUIRE(fs.boneWorldMatrices[0].data[0][1] == Approx(0.0f).margin(1e-3f));
+    REQUIRE(fs.boneWorldMatrices[0].data[0][0] == Approx(1.0f).margin(1e-3f));
 }
 
-TEST_CASE("Yaw limits clamp the demand", "[m3solver]") {
-    // ±0.2 rad, against a target 90 degrees away.
-    M3TurretStage t(0, {0, 0, 1}, 1000.0f, true, -0.2f, 0.2f);
+TEST_CASE("Yaw limits clip the aim", "[m3solver]") {
+    // ±0.2 rad, against a target 90 degrees away: the aim lands a thousandth
+    // of a radian past the limit, where the binary's plane sits.
+    m3::TurretBehavior tb = FreeTurret();
+    tb.yawLimited = 2;
+    tb.yawMin = -0.2f;
+    tb.yawMax = 0.2f;
+    M3TurretStage t(0, tb);
     FrameState fs;
     fs.boneWorldMatrices = {Matrix44f::identity()};
     PoseStageContext ctx;
     ctx.frameDtMs = 1000;
-    ctx.aimTarget = Vector3f{10.0f, 0.0f, 0.0f};
+    ctx.aimTarget = Vector3f{0.0f, 10.0f, 0.0f};
     t.Run(fs, ctx);
-    // sin(0.2) ~= 0.199, nowhere near the sin(pi/2) = 1 an unclamped aim gives.
-    REQUIRE(fs.boneWorldMatrices[0].data[1][0] == Approx(std::sin(0.2f)).margin(1e-3f));
+    REQUIRE(fs.boneWorldMatrices[0].data[0][1] == Approx(std::sin(0.201f)).margin(1e-3f));
+}
+
+TEST_CASE("Pitch stays within its limits", "[m3solver]") {
+    // S7's gate: a target far above and far below, against pitch [-0.2, 0.3].
+    m3::TurretBehavior tb = FreeTurret();
+    tb.pitchLimited = 2;
+    tb.pitchMin = -0.2f;
+    tb.pitchMax = 0.3f;
+    for (const f32 height : {80.0f, -80.0f}) {
+        M3TurretStage t(0, tb);
+        FrameState fs;
+        fs.boneWorldMatrices = {Matrix44f::identity()};
+        PoseStageContext ctx;
+        ctx.frameDtMs = 1000;
+        ctx.aimTarget = Vector3f{10.0f, 0.0f, height};
+        t.Run(fs, ctx);
+        const f32 pitch = std::asin(std::clamp(RowOf(fs, 0, 0).z, -1.0f, 1.0f));
+        INFO("target height " << height << ", pitch " << pitch);
+        REQUIRE(pitch <= 0.3f + 0.002f);
+        REQUIRE(pitch >= -0.2f - 0.002f);
+        REQUIRE(std::fabs(pitch) > 0.19f); // it did pitch, to the limit
+    }
+}
+
+TEST_CASE("A limited turn held at zero, with no weight, does not turn", "[m3solver]") {
+    // One bone of a two-bone turret: yaw is its partner's. Shipped records say
+    // so with yawLimited 2, yawMin == yawMax == 0 and a weight of 0 — and the
+    // binary has no rule that reads that pair as unset.
+    m3::TurretBehavior tb = FreeTurret();
+    tb.yawLimited = 2;
+    tb.yawWeight = 0.0f;
+    M3TurretStage t(0, tb);
+    FrameState fs;
+    fs.boneWorldMatrices = {Matrix44f::identity()};
+    PoseStageContext ctx;
+    ctx.frameDtMs = 1000;
+    ctx.aimTarget = Vector3f{10.0f, 10.0f, 10.0f};
+    t.Run(fs, ctx);
+    const Vector3f forward = RowOf(fs, 0, 0);
+    REQUIRE(forward.y == Approx(0.0f).margin(1e-3f)); // no yaw
+    REQUIRE(forward.z > 0.5f);                        // the pitch is taken
+}
+
+TEST_CASE("A turret's children follow it", "[m3solver]") {
+    // S7's gate: a barrel five units down the turret's forward ends up five
+    // units toward the target.
+    M3TurretStage t(0, FreeTurret());
+    FrameState fs;
+    fs.boneWorldMatrices = {At(1, 2, 3), At(6, 2, 3)};
+    const std::vector<i32> parents{-1, 0};
+    PoseStageContext ctx;
+    ctx.frameDtMs = 1000;
+    ctx.nodeParents = parents;
+    ctx.aimTarget = Vector3f{1.0f, 50.0f, 3.0f};
+    t.Run(fs, ctx);
+    const Vector3f barrel = PosOf(fs, 1);
+    REQUIRE(barrel.x == Approx(1.0f).margin(1e-3f));
+    REQUIRE(barrel.y == Approx(7.0f).margin(1e-3f));
+    REQUIRE(barrel.z == Approx(3.0f).margin(1e-3f));
+}
+
+TEST_CASE("A billboard under a turret faces the camera after it turns", "[m3solver]") {
+    // S7's gate: StarCraft II faces its billboards after the solvers. Carried
+    // with the turret, the sprite turned away; faced again, it is what facing
+    // it from the turret's new pose gives.
+    M3TurretStage t(0, FreeTurret());
+    m3::BillboardBehavior bb;
+    bb.boneIndex = 1;
+    bb.billboardType = 6;
+    bb.cameraLookAt = 1;
+    bb.up = Quaternion{0, 0, 0, 1};
+    bb.forward = Quaternion{0, 0, 0, 1};
+    M3BillboardStage faced({{1, 0, bb}});
+
+    FrameState fs;
+    fs.boneWorldMatrices = {Matrix44f::identity(), At(5, 0, 0)};
+    const std::vector<i32> parents{-1, 0};
+    PoseStageContext ctx;
+    ctx.frameDtMs = 1000;
+    ctx.nodeParents = parents;
+    ctx.aimTarget = Vector3f{0.0f, 50.0f, 0.0f};
+    ctx.cameraPos = Vector3f{0.0f, -40.0f, 10.0f};
+    ctx.view = Matrix44f::look_at_lh_sgcompat(ctx.cameraPos, Vector3f{0, 0, 0}, Vector3f{0, 0, 1});
+    t.Run(fs, ctx);
+    const FrameState carried = fs;
+    faced.Run(fs, ctx);
+
+    FrameState expected = carried;
+    const Matrix44f local = carried.boneWorldMatrices[1] * Matrix44f::inverse(carried.boneWorldMatrices[0]);
+    const Vector3f scale{Vector3f{local.data[0][0], local.data[0][1], local.data[0][2]}.length(),
+                         Vector3f{local.data[1][0], local.data[1][1], local.data[1][2]}.length(),
+                         Vector3f{local.data[2][0], local.data[2][1], local.data[2][2]}.length()};
+    REQUIRE(M3ApplyBillboard(bb, M3BuildCameraFrame(ctx.world, ctx.view, ctx.cameraPos), nullptr, scale,
+                             &carried.boneWorldMatrices[0], expected.boneWorldMatrices[1]));
+    REQUIRE(Same(fs, expected));
+    REQUIRE_FALSE(Same(fs, carried));
 }
 
 TEST_CASE("The easing curve is a smoothstep on [0,1]", "[m3solver]") {
@@ -450,10 +576,8 @@ TEST_CASE("Stage order is IK first, then turrets", "[m3solver]") {
     jt.maxSpeed = 100.0f;
     model.ikJoints.push_back(jt);
 
-    m3::TurretBehavior tb;
-    tb.transform = Matrix44f::identity();
+    m3::TurretBehavior tb = FreeTurret();
     tb.boneIndex = 2;
-    tb.yawWeight = 1.0f;
     model.turretBehaviors.push_back(tb);
 
     M3ModelAdapter a(std::move(model));
@@ -476,7 +600,7 @@ TEST_CASE("Stage order is IK first, then turrets", "[m3solver]") {
     fs2.boneWorldMatrices = {At(0, 0, 30), At(10, 0, 20), Matrix44f::identity()};
     PoseStageContext aim;
     aim.frameDtMs = 1000;
-    aim.aimTarget = Vector3f{10.0f, 0.0f, 0.0f};
+    aim.aimTarget = Vector3f{0.0f, 10.0f, 0.0f};
     const FrameState before2 = fs2;
     stages[1]->Run(fs2, aim);
     REQUIRE_FALSE(Same(fs2, before2));
@@ -563,6 +687,56 @@ TEST_CASE("Solver chunks across the corpus build stages without incident",
     REQUIRE(scanned > 0);
 }
 
+TEST_CASE("The Colossus's feet plant on a raised test ground", "[m3solver][corpus]") {
+    // S7's gate, on the model that ships IKJT: a ground 1.5 units above its
+    // base lifts every foot by that much, and what hangs off a foot comes
+    // with it. The first frame snaps; the rate limit starts from there.
+    namespace fs = std::filesystem;
+    const fs::path root = [] {
+        if (const char* v = std::getenv("WDX_TEST_SC2_CORPUS"); v && *v)
+            return fs::path(v);
+        return fs::path("C:/Projects/WhiteoutLib/Corpus");
+    }();
+    const fs::path path = root / "Sc2BetaM3" / "Colossus.m3";
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        WARN("no " << path.string() << " — skipping");
+        return;
+    }
+    const std::vector<u8> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    const auto adapter =
+        M3ModelAdapter::Load(ContentRef::FromPath(path.string()), std::span<const u8>(bytes.data(), bytes.size()));
+    REQUIRE(adapter);
+    const m3::Model& model = adapter->SourceModel();
+    REQUIRE_FALSE(model.ikJoints.empty());
+    std::vector<i32> parents;
+    for (const m3::Bone& bone : model.bones)
+        parents.push_back(bone.parentIndex == 0xFFFFu ? -1 : static_cast<i32>(bone.parentIndex));
+
+    renderer::animation::PoseStageList stages;
+    adapter->CreatePoseStages(stages);
+    FrameState pose = adapter->Evaluate(PoseRequest{});
+    const FrameState before = pose;
+    constexpr f32 kRaise = 1.5f;
+    auto ground = FlatGround(kRaise);
+    ground.nodeParents = parents;
+    for (std::size_t k = 0; k < model.ikJoints.size(); ++k)
+        stages[k]->Run(pose, ground);
+
+    for (const m3::IKJoint& jt : model.ikJoints) {
+        const std::size_t foot = jt.boneIndex2;
+        INFO("foot " << model.bones[foot].name);
+        REQUIRE(PosOf(pose, foot).z == Approx(PosOf(before, foot).z + kRaise).margin(jt.goalThreshold + 0.05f));
+        // A bone under the foot keeps its place relative to it.
+        for (std::size_t b = 0; b < model.bones.size(); ++b)
+            if (parents[b] == static_cast<i32>(foot)) {
+                const Vector3f was = PosOf(before, b) - PosOf(before, foot);
+                const Vector3f now = PosOf(pose, b) - PosOf(pose, foot);
+                REQUIRE(now.length() == Approx(was.length()).margin(1e-3f));
+            }
+    }
+}
+
 TEST_CASE("Neither current stage claims a bone", "[m3solver]") {
     // The physics seam, asserted from the other direction. `BoneClaim` /
     // `IPoseStage::Claims` exist so a future ragdoll has a writer for
@@ -578,24 +752,11 @@ TEST_CASE("Neither current stage claims a bone", "[m3solver]") {
     ik.Run(fs, ctx);
     REQUIRE(ik.Claims().empty());
 
-    M3TurretStage t(0, {0, 0, 1}, 1.0f, false, 0, 0);
+    M3TurretStage t(0, FreeTurret(), 1.0f);
     PoseStageContext aim;
     aim.frameDtMs = 16;
-    aim.aimTarget = Vector3f{10.0f, 0.0f, 0.0f};
+    aim.aimTarget = Vector3f{0.0f, 10.0f, 0.0f};
     t.Run(fs, aim);
     REQUIRE(t.Claims().empty());
 }
 
-TEST_CASE("A degenerate yaw limit is unset, not locked", "[m3solver]") {
-    // Every PATU descriptor in the corpus ships yawMin == yawMax == 0. Read
-    // literally that clamps the demand to zero and the turret silently never
-    // moves — which is exactly what it did until this was found.
-    M3TurretStage locked(0, {0, 0, 1}, 1000.0f, /*yawLimited=*/true, 0.0f, 0.0f);
-    FrameState fs;
-    fs.boneWorldMatrices = {Matrix44f::identity()};
-    PoseStageContext ctx;
-    ctx.frameDtMs = 1000;
-    ctx.aimTarget = Vector3f{10.0f, 0.0f, 0.0f};
-    locked.Run(fs, ctx);
-    REQUIRE(fs.boneWorldMatrices[0].data[1][0] > 0.5f);
-}

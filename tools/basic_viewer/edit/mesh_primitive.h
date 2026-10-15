@@ -49,12 +49,16 @@ struct PrimitiveDraft {
     /// Where the pointer stood when the `Rise` step opened. Moving up from
     /// there is the height, as 3ds Max measures one.
     Vector3f grab{0, 0, 0};
+    /// The smallest half-extent it is made with, in the document's units: zero
+    /// is a shape with no inside, which the kernel would take and nobody could
+    /// see.
+    f32 least = 0.01f;
 };
 
 /// A draft of @p kind standing at @p at, @p size big -- the tool's current
 /// numbers, so the shape under the pointer is a shape and not a speck before
-/// the first step has measured anything.
-PrimitiveDraft BeginPrimitive(PrimitiveKind kind, const Vector3f& at, const Vector3f& size);
+/// the first step has measured anything. @p least is `PrimitiveDraft::least`.
+PrimitiveDraft BeginPrimitive(PrimitiveKind kind, const Vector3f& at, const Vector3f& size, f32 least = 0.01f);
 
 /// Where `RunPrimitive` puts it: its CENTRE, which is not where it was placed.
 /// Every shape is cut about the origin, so one with a height stands half of it

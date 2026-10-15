@@ -232,6 +232,10 @@ struct DocumentState {
     std::shared_ptr<io::WemDocument> interchangeDocument;
     ::whiteout::models::wem::ProfileId interchangeProfile =
         ::whiteout::models::wem::ProfileId::Count;
+    /// The game a `.m3` out of a storage belongs to: `Sc2` or `Heroes`, by the
+    /// install it was read from (EDIT_MODE_SC2_PROFILE_PLAN.md P8). `Count` for
+    /// a loose file, which goes by its version.
+    ::whiteout::models::wem::ProfileId sourceGame = ::whiteout::models::wem::ProfileId::Count;
 };
 
 struct Document {

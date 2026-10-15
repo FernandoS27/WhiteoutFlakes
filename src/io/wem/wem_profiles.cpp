@@ -134,6 +134,10 @@ u32 MdxVersionForWemProfile(wem::ProfileId profile) {
     return wem::MdxFileVersion(profile);
 }
 
+u32 M3VersionForWemProfile(wem::ProfileId profile) {
+    return wem::IsStarCraft(profile) ? wem::M3Converter::ExportVersionFor(profile) : 0;
+}
+
 bool LooksLikeWemPath(const std::filesystem::path& path) {
     std::string ext = path.extension().string();
     for (char& c : ext)

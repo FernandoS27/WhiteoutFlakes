@@ -34,8 +34,11 @@ public:
         return game_;
     }
 
-    // First hit wins. False leaves `out` untouched.
-    bool Read(const std::string& path, SourceRead& out) const;
+    // First hit wins. False leaves `out` untouched. @p root, when given,
+    // receives the root of the source that answered.
+    bool Read(const std::string& path, SourceRead& out, std::string* root = nullptr) const;
+    // The source opened at @p root alone, however it is spelled.
+    bool ReadFrom(const std::string& root, const std::string& path, SourceRead& out) const;
     bool ReadById(u32 fileId, SourceRead& out) const;
     // First source that recognises the name wins, 0 when none does.
     u32 FileIdForPath(const std::string& path) const;

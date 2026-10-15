@@ -21,6 +21,14 @@ CreateTool EffectTool(wem::NodeKind kind) {
         return CreateTool::Ribbon;
     case wem::NodeKind::Wc3CornEmitter:
         return CreateTool::Corn;
+    case wem::NodeKind::Sc2ParticleEmitter:
+        return CreateTool::Sc2Particle;
+    case wem::NodeKind::Sc2RibbonEmitter:
+        return CreateTool::Sc2Ribbon;
+    case wem::NodeKind::ForceField:
+        return CreateTool::ForceField;
+    case wem::NodeKind::VertexWarp:
+        return CreateTool::VertexWarp;
     default:
         return CreateTool::Count;
     }
@@ -36,7 +44,12 @@ void SeedEffectMedians(NodeDraft& draft) {
     }
 }
 
-NodeAddEdit NewEffect(wem::NodeTree& tree, CreateTool tool, u32 parent, const std::string& name) {
+void SeedSplineEnd(NodeDraft& draft, const Vector3f& at) {
+    if (draft.tool == CreateTool::Sc2SplineRibbon)
+        draft.end = at + Vector3f{1.0f, 0.0f, 0.0f};
+}
+
+NodeDraft EffectDraft(const wem::NodeTree& tree, CreateTool tool, u32 parent, const std::string& name) {
     NodeDraft draft = BeginDraft(tool, tree, parent, name);
     SeedEffectMedians(draft);
     // At the parent: a pivot rig takes the position as the pivot (AddNode's
@@ -46,7 +59,29 @@ NodeAddEdit NewEffect(wem::NodeTree& tree, CreateTool tool, u32 parent, const st
     wem::Transform world;
     world.translation = parentWorld.translation;
     draft.node.local = wem::Compose(wem::Inverse(parentWorld), world);
-    return AddNode(tree, std::move(draft.node));
+    SeedSplineEnd(draft, world.translation);
+    return draft;
+}
+
+NodeAddEdit AddEmissionPoint(wem::NodeTree& tree, u32 source, u32 bone) {
+    const auto* system =
+        source < tree.size() ? std::get_if<wem::Sc2ParticleEmitterPayload>(&tree.nodes[source].payload) : nullptr;
+    if (!system || system->isCopy() || bone >= tree.size())
+        return {};
+    wem::Node copy;
+    copy.kind = wem::NodeKind::Sc2ParticleEmitter;
+    copy.parent = bone;
+    copy.name = UniqueNodeName(tree, tree.nodes[source].name + "_copy");
+    wem::Sc2ParticleEmitterPayload payload;
+    payload.copyOf = source;
+    payload.emissionRate = system->emissionRate;
+    payload.squirtAmount = system->squirtAmount;
+    copy.payload = std::move(payload);
+    return AddNode(tree, std::move(copy));
+}
+
+NodeAddEdit NewEffect(wem::NodeTree& tree, CreateTool tool, u32 parent, const std::string& name) {
+    return AddNode(tree, EffectDraft(tree, tool, parent, name).node);
 }
 
 namespace {
@@ -161,12 +196,44 @@ wem::Wc3RibbonEmitterPayload& Ribb(wem::Node& node) {
     return std::get<wem::Wc3RibbonEmitterPayload>(node.payload);
 }
 
+wem::Sc2ParticleEmitterPayload& Par(wem::Node& node) {
+    return std::get<wem::Sc2ParticleEmitterPayload>(node.payload);
+}
+
+wem::Sc2RibbonEmitterPayload& Rib(wem::Node& node) {
+    return std::get<wem::Sc2RibbonEmitterPayload>(node.payload);
+}
+
+/// The spline point a spline ribbon's end tangent handle edits. A ribbon with
+/// none answers a scratch value, which no handle is offered for.
+Vector3f& EndTangent(wem::Node& node) {
+    static Vector3f none;
+    auto& points = std::get<wem::Sc2RibbonEmitterPayload>(node.payload).splinePoints;
+    return points.empty() ? none : points.front().endTangent;
+}
+
+wem::ForceFieldPayload& For(wem::Node& node) {
+    return std::get<wem::ForceFieldPayload>(node.payload);
+}
+
+wem::VertexWarpPayload& Wrp(wem::Node& node) {
+    return std::get<wem::VertexWarpPayload>(node.payload);
+}
+
 using P2 = wem::Wc3Particle2Property;
 using PR = wem::Wc3RibbonProperty;
 using P1 = wem::Wc3Particle1Property;
 constexpr wem::NodeKind kPrem = wem::NodeKind::Wc3ParticleEmitter1;
 constexpr wem::NodeKind kPre2 = wem::NodeKind::Wc3ParticleEmitter2;
 constexpr wem::NodeKind kRibb = wem::NodeKind::Wc3RibbonEmitter;
+using SP = wem::Sc2ParticleProperty;
+using SR = wem::Sc2RibbonProperty;
+using FF = wem::ForceFieldProperty;
+using VW = wem::VertexWarpProperty;
+constexpr wem::NodeKind kPar = wem::NodeKind::Sc2ParticleEmitter;
+constexpr wem::NodeKind kRib = wem::NodeKind::Sc2RibbonEmitter;
+constexpr wem::NodeKind kFor = wem::NodeKind::ForceField;
+constexpr wem::NodeKind kWrp = wem::NodeKind::VertexWarp;
 
 constexpr f32 kAny = 1e30f;
 
@@ -201,6 +268,66 @@ const EffectField kFields[] = {
     {"lifespan", kPrem, [](wem::Node& n) { return &Prem(n).lifespan; }, static_cast<u32>(P1::Lifespan), false, 0.0f},
     {"emission_rate", kPrem, [](wem::Node& n) { return &Prem(n).emissionRate; }, static_cast<u32>(P1::EmissionRate),
      false, 0.0f},
+    // StarCraft II's: a property's rest value, `initValue`. Yaw and pitch are degrees,
+    // the spreads radians, as the runtime reads them.
+    {"emission_rate", kPar, [](wem::Node& n) { return &Par(n).emissionRate.initValue; },
+     static_cast<u32>(SP::EmissionRate), false, 0.0f},
+    {"speed", kPar, [](wem::Node& n) { return &Par(n).initialSpeed.initValue; }, static_cast<u32>(SP::InitialSpeed),
+     false, -kAny},
+    {"speed_random", kPar, [](wem::Node& n) { return &Par(n).initialSpeedRandom.initValue; },
+     static_cast<u32>(SP::InitialSpeedRandom), false, -kAny},
+    {"yaw", kPar, [](wem::Node& n) { return &Par(n).initialYaw.initValue; }, static_cast<u32>(SP::InitialYaw), true,
+     -kAny},
+    {"pitch", kPar, [](wem::Node& n) { return &Par(n).initialPitch.initValue; }, static_cast<u32>(SP::InitialPitch),
+     true, -kAny},
+    {"spread_horizontal", kPar, [](wem::Node& n) { return &Par(n).initialHorizontal.initValue; },
+     static_cast<u32>(SP::InitialHorizontal), true, -kAny},
+    {"spread_vertical", kPar, [](wem::Node& n) { return &Par(n).initialVertical.initValue; },
+     static_cast<u32>(SP::InitialVertical), true, -kAny},
+    {"lifespan", kPar, [](wem::Node& n) { return &Par(n).lifetime.initValue; }, static_cast<u32>(SP::Lifetime), false,
+     0.0f},
+    {"lifespan_random", kPar, [](wem::Node& n) { return &Par(n).lifetimeRandom.initValue; },
+     static_cast<u32>(SP::LifetimeRandom), false, 0.0f},
+    {"outer_radius", kPar, [](wem::Node& n) { return &Par(n).outerRadius.initValue; },
+     static_cast<u32>(SP::OuterRadius), false, 0.0f},
+    {"inner_radius", kPar, [](wem::Node& n) { return &Par(n).innerRadius.initValue; },
+     static_cast<u32>(SP::InnerRadius), false, 0.0f},
+    {"gravity", kPar, [](wem::Node& n) { return &Par(n).gravity; }, kNoProperty, false, -kAny},
+    // A shape's extents, as Shape's handles drag them: the rest only.
+    {"shape_outer_x", kPar, [](wem::Node& n) { return &Par(n).shapeOuter.initValue.x; }, kNoProperty, false, 0.0f},
+    {"shape_outer_y", kPar, [](wem::Node& n) { return &Par(n).shapeOuter.initValue.y; }, kNoProperty, false, 0.0f},
+    {"shape_outer_z", kPar, [](wem::Node& n) { return &Par(n).shapeOuter.initValue.z; }, kNoProperty, false, 0.0f},
+    {"drag", kPar, [](wem::Node& n) { return &Par(n).drag; }, kNoProperty, false, 0.0f},
+    {"speed", kRib, [](wem::Node& n) { return &Rib(n).initialSpeed.initValue; }, static_cast<u32>(SR::InitialSpeed),
+     false, -kAny},
+    {"yaw", kRib, [](wem::Node& n) { return &Rib(n).initialYaw.initValue; }, static_cast<u32>(SR::InitialYaw), true,
+     -kAny},
+    {"pitch", kRib, [](wem::Node& n) { return &Rib(n).initialPitch.initValue; }, static_cast<u32>(SR::InitialPitch),
+     true, -kAny},
+    {"lifespan", kRib, [](wem::Node& n) { return &Rib(n).lifetime.initValue; }, static_cast<u32>(SR::Lifetime), false,
+     0.0f},
+    {"max_length", kRib, [](wem::Node& n) { return &Rib(n).maxLength.initValue; }, static_cast<u32>(SR::MaxLength),
+     false, 0.0f},
+    {"inner_radius", kRib, [](wem::Node& n) { return &Rib(n).innerRadius; }, kNoProperty, false, 0.0f},
+    // The birth size, which is the width a ribbon is laid at.
+    {"span", kRib, [](wem::Node& n) { return &Rib(n).sizeAnimation.initValue.x; }, kNoProperty, false, 0.0f},
+    {"end_tangent_x", kRib, [](wem::Node& n) { return &EndTangent(n).x; }, kNoProperty, false, -kAny},
+    {"end_tangent_y", kRib, [](wem::Node& n) { return &EndTangent(n).y; }, kNoProperty, false, -kAny},
+    {"end_tangent_z", kRib, [](wem::Node& n) { return &EndTangent(n).z; }, kNoProperty, false, -kAny},
+    {"gravity", kRib, [](wem::Node& n) { return &Rib(n).gravity; }, kNoProperty, false, -kAny},
+    {"drag", kRib, [](wem::Node& n) { return &Rib(n).drag; }, kNoProperty, false, 0.0f},
+    {"strength", kFor, [](wem::Node& n) { return &For(n).strength; }, static_cast<u32>(FF::Strength), false, -kAny},
+    {"width", kFor, [](wem::Node& n) { return &For(n).width; }, static_cast<u32>(FF::Width), false, 0.0f},
+    {"height", kFor, [](wem::Node& n) { return &For(n).height; }, static_cast<u32>(FF::Height), false, 0.0f},
+    {"length", kFor, [](wem::Node& n) { return &For(n).length; }, static_cast<u32>(FF::Length), false, 0.0f},
+    {"radius", kWrp, [](wem::Node& n) { return &Wrp(n).radius; }, static_cast<u32>(VW::Radius), false, 0.0f},
+    {"height", kWrp, [](wem::Node& n) { return &Wrp(n).height; }, static_cast<u32>(VW::Height), false, 0.0f},
+    {"strength", kWrp, [](wem::Node& n) { return &Wrp(n).strength; }, static_cast<u32>(VW::Strength), false, -kAny},
+    {"warp_angular", kWrp, [](wem::Node& n) { return &Wrp(n).angular; }, static_cast<u32>(VW::Angular), false, 0.0f,
+     1.0f},
+    {"warp_axial", kWrp, [](wem::Node& n) { return &Wrp(n).axial; }, static_cast<u32>(VW::Axial), false, 0.0f, 1.0f},
+    {"warp_radial", kWrp, [](wem::Node& n) { return &Wrp(n).radial; }, static_cast<u32>(VW::Radial), false, 0.0f,
+     1.0f},
 };
 
 } // namespace

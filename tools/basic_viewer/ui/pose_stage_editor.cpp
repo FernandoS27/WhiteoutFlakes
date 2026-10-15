@@ -4,6 +4,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/pose_stage_edits.h"
+#include "edit/game_stage_preview.h"
 #include "localization.h"
 #include "ui/ui_context.h"
 
@@ -94,6 +95,30 @@ void PoseStageEditor::Build(edit::EditSession& session) {
     const u32 model = session.ModelIndex();
     if (model < document.models.size() && selected_ < document.models[model].poseStages.size())
         BuildStage(session, selected_);
+    if (wem::IsStarCraft(session.DrawnProfile()))
+        BuildPreview(session);
+}
+
+void PoseStageEditor::BuildPreview(edit::EditSession& session) {
+    // What the game gives its leg IK and turrets, which the model alone does
+    // not say (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
+    edit::StagePreview& preview = session.State<edit::StagePreview>();
+    preview.toolShown = true;
+    ImGui::SeparatorText(T("stages.preview"));
+    ImGui::Checkbox(T("stages.test_ground"), &preview.ground);
+    Tip("stages.test_ground.tip");
+    ImGui::BeginDisabled(!preview.ground);
+    ImGui::DragFloat(T("stages.ground_height"), &preview.groundHeight, 0.01f, -10.0f, 10.0f, "%.2f");
+    ImGui::SliderFloat(T("stages.ground_tilt"), &preview.groundTilt, -45.0f, 45.0f, "%.0f°");
+    ImGui::EndDisabled();
+    ImGui::Checkbox(T("stages.aim_at"), &preview.aim);
+    Tip("stages.aim_at.tip");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!preview.aim);
+    // Back in front of the model, where the overlay places it.
+    if (ImGui::Button(T("stages.aim_reset")))
+        preview.aimPlaced = false;
+    ImGui::EndDisabled();
 }
 
 void PoseStageEditor::BuildList(edit::EditSession& session) {
@@ -159,6 +184,10 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
         draftEditing_ = false;
         return;
     }
+    if (wem::IsGameStage(stage.kind)) {
+        BuildGameStage(session, index);
+        return;
+    }
     ImGui::PushID("stagefields");
 
     ImGui::InputText(T("stages.name"), &stage.name);
@@ -214,6 +243,106 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
         break;
     }
     Note("stages.weight_note");
+    if (ImGui::Button(T("stages.remove"))) {
+        session.Commit(edit::RemoveStage(document, model, index));
+        selected_ = index > 0 ? index - 1 : 0;
+    }
+    ImGui::PopID();
+    draftEditing_ = editing;
+}
+
+void PoseStageEditor::BuildGameStage(edit::EditSession& session, u32 index) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const wem::NodeTree& tree = document.models[model].nodes;
+    wem::PoseStage& stage = draft_;
+    bool editing = false;
+    const auto commit = [&] { session.Commit(edit::SetStage(document, model, index, stage)); };
+    const auto settle = [&] {
+        editing |= ImGui::IsItemActive();
+        if (ImGui::IsItemDeactivatedAfterEdit())
+            commit();
+    };
+    const auto number = [&](const char* key, f32& value, const char* format) {
+        ImGui::InputFloat(T(key), &value, 0.0f, 0.0f, format);
+        settle();
+    };
+    // Shown in degrees, held in radians as the file does.
+    const auto angle = [&](const char* key, f32& radians) {
+        f32 degrees = radians * 57.29578f;
+        ImGui::InputFloat(T(key), &degrees, 0.0f, 0.0f, "%.1f\xC2\xB0");
+        if (ImGui::IsItemEdited())
+            radians = degrees / 57.29578f;
+        settle();
+    };
+    const auto weight = [&](const char* key, f32& value) {
+        ImGui::SliderFloat(T(key), &value, 0.0f, 1.0f, "%.2f");
+        settle();
+        Tip("stages.sc2.weight.tip");
+    };
+    // `yawLimited` and `pitchLimited` limit on their bit 1, the value 2 every
+    // shipped limited record holds.
+    const auto limited = [&](const char* key, u32& flags) {
+        bool on = (flags & 2u) != 0;
+        if (ImGui::Checkbox(T(key), &on)) {
+            flags = on ? (flags | 2u) : (flags & ~2u);
+            commit();
+        }
+    };
+
+    ImGui::PushID("gamestage");
+    ImGui::InputText(T("stages.name"), &stage.name);
+    editing |= ImGui::IsItemActive();
+    if (ImGui::IsItemDeactivatedAfterEdit() && !stage.name.empty())
+        commit();
+    ImGui::TextDisabled("%s: %s", T("stages.driven"), NamesOf(tree, stage.driven).c_str());
+    Note("stages.sc2.runs_in_game");
+
+    if (stage.kind == wem::StageKind::Sc2LegIk) {
+        wem::Sc2LegIkParams& leg = stage.legIk ? *stage.legIk : stage.legIk.emplace();
+        number("stages.sc2.probe_up", leg.probeUp, "%.2f");
+        Tip("stages.sc2.probe.tip");
+        number("stages.sc2.probe_down", leg.probeDown, "%.2f");
+        Tip("stages.sc2.probe.tip");
+        number("stages.sc2.max_speed", leg.maxSpeed, "%.3f");
+        number("stages.sc2.goal_threshold", leg.goalThreshold, "%.3f");
+    } else {
+        wem::Sc2TurretParams& turret = stage.turret ? *stage.turret : stage.turret.emplace();
+        if (ImGui::Checkbox(T("stages.sc2.main_turret"), &turret.mainTurret))
+            commit();
+        ImGui::InputText(T("stages.sc2.group"), &turret.group);
+        settle();
+        Tip("stages.sc2.group.tip");
+        ImGui::SeparatorText(T("stages.sc2.yaw"));
+        limited("stages.sc2.limited", turret.yawLimited);
+        ImGui::BeginDisabled((turret.yawLimited & 2u) == 0);
+        angle("stages.sc2.min", turret.yawMin);
+        angle("stages.sc2.max", turret.yawMax);
+        ImGui::EndDisabled();
+        weight("stages.sc2.weight", turret.yawWeight);
+        ImGui::PushID("pitch");
+        ImGui::SeparatorText(T("stages.sc2.pitch"));
+        limited("stages.sc2.limited", turret.pitchLimited);
+        ImGui::BeginDisabled((turret.pitchLimited & 2u) == 0);
+        angle("stages.sc2.min", turret.pitchMin);
+        angle("stages.sc2.max", turret.pitchMax);
+        ImGui::EndDisabled();
+        weight("stages.sc2.weight", turret.pitchWeight);
+        ImGui::PopID();
+        ImGui::InputFloat3(T("stages.sc2.main_bone_offset"), &turret.mainBoneOffset.x, "%.3f");
+        settle();
+        // The frame the game aims in, and the two rotations its solver
+        // composes, as the file holds them.
+        ImGui::SeparatorText(T("stages.sc2.as_read"));
+        const Matrix44f& m = turret.frame;
+        ImGui::TextDisabled("%s  %.3f %.3f %.3f", T("stages.sc2.forward"), m.data[0][0], m.data[0][1], m.data[0][2]);
+        ImGui::TextDisabled("%s  %.3f %.3f %.3f", T("stages.sc2.side"), m.data[1][0], m.data[1][1], m.data[1][2]);
+        ImGui::TextDisabled("%s  %.3f %.3f %.3f", T("stages.sc2.up"), m.data[2][0], m.data[2][1], m.data[2][2]);
+        ImGui::TextDisabled("%s  %.3f %.3f %.3f %.3f", T("stages.sc2.rest"), turret.rotationA.x, turret.rotationA.y,
+                            turret.rotationA.z, turret.rotationA.w);
+        ImGui::TextDisabled("%s  %.3f %.3f %.3f %.3f", T("stages.sc2.correction"), turret.rotationB.x,
+                            turret.rotationB.y, turret.rotationB.z, turret.rotationB.w);
+    }
     if (ImGui::Button(T("stages.remove"))) {
         session.Commit(edit::RemoveStage(document, model, index));
         selected_ = index > 0 ? index - 1 : 0;

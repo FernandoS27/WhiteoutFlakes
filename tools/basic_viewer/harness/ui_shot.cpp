@@ -380,6 +380,12 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
         std::printf("[uishot] strip: last control right = %.0f of %.0f\n", static_cast<double>(right),
                     static_cast<double>(width));
     }
+    // Where the selection stands, so a drag is read back by position rather
+    // than by a look (EDIT_MODE_SC2_PROFILE_PLAN.md G-S3b).
+    if (options.panel.rfind("edit-anim", 0) == 0 || options.panel.rfind("edit-nodes", 0) == 0)
+        if (const auto at = app.Ui().SelectionScreenForShot())
+            std::printf("[uishot] selection: %s at %.1f %.1f\n", at->first.c_str(), static_cast<double>(at->second.x),
+                        static_cast<double>(at->second.y));
     std::printf("[uishot] %s: %dx%d after %d frame(s) -> %s\n", options.panel.c_str(), w, h,
                 frames, io::PathToUtf8(options.out).c_str());
     return 0;

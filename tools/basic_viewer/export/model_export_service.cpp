@@ -253,8 +253,11 @@ wem::LodExport ModelExportService::SourceLodExport() const {
 
 ExportSubject ModelExportService::SubjectFor(renderer::model::IModelSource& source,
                                              const std::filesystem::path& outPath) const {
-    return {&source, service_.Scene().ActiveContentProvider(), outPath,
-            io::PathToUtf8(documents_.ActiveState().modelPath.stem())};
+    ExportSubject subject{&source, service_.Scene().ActiveContentProvider(), outPath,
+                          io::PathToUtf8(documents_.ActiveState().modelPath.stem())};
+    if (const wem::ProfileId game = documents_.ActiveState().sourceGame; game != wem::ProfileId::Count)
+        subject.m3Profile = game;
+    return subject;
 }
 
 ModelCapabilities ModelExportService::Capabilities() const {
@@ -423,6 +426,32 @@ ExportOutcome ModelExportService::ExportMdx(const std::filesystem::path& outPath
 
 // ExportMdx's twin: a `.mdx`, a `.m2` or a Diablo III `.app` converted through
 // WEM and written as `.m3`. See m3_export.h.
+std::optional<std::vector<std::string>> ModelExportService::CheckM3(const M3ExportOptions& options,
+                                                                    std::string& error) {
+    model::Actor* actor = playback_.FocusActor();
+    auto* source = actor ? dynamic_cast<renderer::model::IModelSource*>(actor->animation.Source().get()) : nullptr;
+    if (!source) {
+        error = "no model on screen";
+        return std::nullopt;
+    }
+    std::filesystem::path named = documents_.ActiveState().modelPath;
+    named.replace_extension(".m3");
+    M3ExportRequest request;
+    request.subject = SubjectFor(*source, named);
+    request.subject.document = HeldDocument();
+    request.options = options;
+    // War3 (Mod) names a texture, which the rules do not read.
+    request.options.war3ModTextures = false;
+    request.tileset = GetCurrentTileset();
+    request.checkOnly = true;
+    M3ExportReport report = ExportModelAsM3(request);
+    if (!report.ok) {
+        error = report.error;
+        return std::nullopt;
+    }
+    return std::move(report.checks);
+}
+
 ExportOutcome ModelExportService::ExportM3(const std::filesystem::path& outPath, const M3ExportOptions& options) {
     model::Actor* actor = playback_.FocusActor();
     auto* source = actor ? dynamic_cast<renderer::model::IModelSource*>(actor->animation.Source().get()) : nullptr;
@@ -458,6 +487,15 @@ ExportOutcome ModelExportService::ExportM3(const std::filesystem::path& outPath,
     outcome.ok = true;
     outcome.summary.push_back(Format("Saved StarCraft II model (%s, %gx scale): %s", report.formatId.c_str(),
                                      static_cast<double>(report.scale), io::PathToUtf8(outPath).c_str()));
+    // The editor's rules, said whether they hold or not: a file that breaks
+    // one loads as nothing in the game's editor (EDIT_MODE_SC2_PROFILE_PLAN.md
+    // S3.6).
+    if (report.checks.empty())
+        outcome.summary.push_back("Check: every rule of the game's editor holds");
+    else
+        outcome.summary.push_back(Format("Check: %zu rule(s) of the game's editor broken", report.checks.size()));
+    for (const std::string& broken : report.checks)
+        outcome.notes.push_back("check " + broken);
     if (report.particleRecords != 0 || report.ribbonRecords != 0 || report.cameraRecords != 0 ||
         report.hitTests != 0)
         outcome.summary.push_back(Format("Effects: %d PAR_ (%d model particles), %d RIB_, %d CAM_ aimed, "
@@ -465,9 +503,10 @@ ExportOutcome ModelExportService::ExportM3(const std::filesystem::path& outPath,
                                          report.particleRecords, report.modelParticles, report.ribbonRecords,
                                          report.cameraRecords, report.hitTests, report.spawnedModels));
     if (options.textures)
-        outcome.summary.push_back(Format("Textures: %d exported, %d skipped, %d failed, %d unused, %d in War3 (Mod)",
+        outcome.summary.push_back(Format("Textures: %d exported, %d skipped, %d failed, %d unused, %d in War3 (Mod), "
+                                         "%d the game's own",
                                          report.textures.exported, report.textures.skipped, report.textures.failed,
-                                         report.textures.unused, report.textures.inWar3Mod));
+                                         report.textures.unused, report.textures.inWar3Mod, report.textures.inGame));
     if (!report.keys.empty())
         outcome.summary.push_back(Format("Keys: %s", report.keys.c_str()));
     return outcome;

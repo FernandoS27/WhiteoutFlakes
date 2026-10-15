@@ -286,7 +286,12 @@ void BakeM3ExternalAnimations(const M3ModelAdapter& adapter, const wem::M3Conver
         if (animation == nullptr)
             continue;
         // `fromM3` builds a one-model document, so the target is index 0.
+        const usize before = document.clips.size();
         wem::Result<u32> merged = converter.mergeAnimation(document, 0, *animation);
+        // Which file each merged clip came from, for the Sequences dialog.
+        for (usize c = before; c < document.clips.size(); ++c)
+            if (document.clips[c].native.value("external", 0) != 0)
+                document.clips[c].native.setText("external", attached[i].label);
         diagnostics.append(merged.diagnostics);
         diagnostics.info(wem::DiagCode::Unspecified,
                          "external animation '" + attached[i].label + "': " +
@@ -497,7 +502,9 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
         // lowers the version to v29 and the answer would change: a Heroes model
         // written out for StarCraft II is still Heroes *content*, and its
         // textures belong under `Heroes\`.
-        const whiteout::m3::Model& authored = m3->SourceModel();
+        // As the file holds it: the adapter draws a Heroes MADD through a
+        // restored standard, which is not the material the file has.
+        const whiteout::m3::Model authored = m3->AuthoredModel();
         const wem::ProfileId profile =
             options.m3Profile ? *options.m3Profile
                               : wem::M3Converter::ProfileForVersion(

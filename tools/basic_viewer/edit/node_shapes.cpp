@@ -3,6 +3,8 @@
 #include "edit/node_edits.h"
 #include "edit/node_limbs.h"
 
+#include <whiteout/models/wem/anim/m3_math.h>
+
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -701,6 +703,33 @@ void RibbonSpan(const Pen& pen, const Pen& symbol, const Matrix44f& frame, f32 a
     Diamond(pen, frame, unit * 0.22f);
 }
 
+/// A StarCraft II volume — a hit test, an attachment's — as the game reads its
+/// record (EDIT_MODE_SC2_PROFILE_PLAN.md S7.2): framed by its own transform
+/// under the bone it rides, half sizes for a box, and a capsule or cylinder
+/// upright, @p y long between its ends' centres, round its origin, which is
+/// how every shipped one stands on the ground.
+void Sc2Volume(const Pen& pen, wem::native::M3HitTestShapeType type, f32 x, f32 y, f32 z, const Matrix44f& transform,
+               const Matrix44f& frame, f32 unit) {
+    const Matrix44f space = wem::WemFrameOf(transform) * frame;
+    const f32 radius = std::max(x, unit * 0.1f);
+    switch (type) {
+    case wem::native::M3HitTestShapeType::Sphere:
+        WireSphere(pen, space, Vector3f{0, 0, 0}, radius);
+        break;
+    case wem::native::M3HitTestShapeType::Capsule:
+    case wem::native::M3HitTestShapeType::Cylinder:
+        WireTube(pen, space, Vector3f{0, 0, -y * 0.5f}, Vector3f{0, 0, y * 0.5f}, radius);
+        break;
+    case wem::native::M3HitTestShapeType::Mesh:
+        Diamond(pen, space, unit * 0.4f);
+        break;
+    default:
+        // WEM's ground axes are the record's two swapped.
+        WireBox(pen, space, Vector3f{-y, -x, -z}, Vector3f{y, x, z});
+        break;
+    }
+}
+
 /// A collider, where the file puts it — which is where the renderer's
 /// Collision Markers draw it (`MdxModelAdapter::GetCollisionShapes`).
 ///
@@ -720,6 +749,11 @@ void BuildCollision(const Pen& pen, const wem::Node& node, const Matrix44f& bind
     const Matrix44f toFrame = Matrix44f::inverse(bind) * frame;
     const Matrix44f aroundPivot = Matrix44f::translation(OriginOf(bind)) * toFrame;
     const wem::CollisionShapeDesc& shape = payload->shape;
+    if (shape.hitTest != wem::Sc2HitTest::None && shape.sc2) {
+        const wem::native::M3HitTest& record = *shape.sc2;
+        Sc2Volume(pen, record.shapeType, record.sizeX, record.sizeY, record.sizeZ, record.transform, frame, unit);
+        return;
+    }
     switch (shape.kind) {
     case wem::CollisionShapeKind::Sphere:
         WireSphere(pen, toFrame, shape.sphere.center, std::max(shape.sphere.radius, unit * 0.1f));
@@ -751,6 +785,51 @@ void BuildCollision(const Pen& pen, const wem::Node& node, const Matrix44f& bind
             WireBox(pen, aroundPivot, shape.box.minimum, shape.box.maximum);
         break;
     }
+}
+
+/// A projector (`PROJ`): its box, or its frustum down its own -Z, where its
+/// record's offset puts it. The record's three angles are kept, not drawn.
+void ProjectorShape(const Pen& pen, const wem::native::M3Projector& record, const Matrix44f& frame, f32 unit) {
+    Matrix44f offset = Matrix44f::identity();
+    offset.data[3][0] = record.offset.initValue.x;
+    offset.data[3][1] = record.offset.initValue.y;
+    offset.data[3][2] = record.offset.initValue.z;
+    const Matrix44f space = wem::WemFrameOf(offset) * frame;
+    if (record.projectionType == wem::native::M3ProjectionType::Orthographic) {
+        const auto extent = [](const wem::native::M3AnimRef<f32>& a, const wem::native::M3AnimRef<f32>& b) {
+            return std::max(std::fabs(a.initValue), std::fabs(b.initValue));
+        };
+        const f32 x = std::max(extent(record.boxOffsetXLeft, record.boxOffsetXRight), unit * 0.1f);
+        const f32 y = std::max(extent(record.boxOffsetYFront, record.boxOffsetYBack), unit * 0.1f);
+        WireBox(pen, space, Vector3f{-y, -x, -std::fabs(record.boxOffsetZBottom.initValue)},
+                Vector3f{y, x, std::fabs(record.boxOffsetZTop.initValue)});
+        return;
+    }
+    const f32 nearZ = std::max(record.near.initValue, 0.0f);
+    const f32 farZ = std::max(record.far.initValue, nearZ + unit * 0.1f);
+    const f32 half = std::tan(std::clamp(record.fieldOfView.initValue, 0.01f, 3.0f) * 0.5f);
+    const f32 aspect = record.aspectRatio.initValue > 0.0f ? record.aspectRatio.initValue : 1.0f;
+    const auto ring = [&](f32 depth) {
+        const f32 h = depth * half, w = h * aspect;
+        const Vector3f corners[4] = {{-w, -h, -depth}, {w, -h, -depth}, {w, h, -depth}, {-w, h, -depth}};
+        for (i32 k = 0; k < 4; ++k)
+            pen.Line(transform_point(corners[k], space), transform_point(corners[(k + 1) % 4], space));
+    };
+    ring(nearZ);
+    ring(farZ);
+    for (const Vector3f& corner : {Vector3f{-1, -1, 0}, Vector3f{1, -1, 0}, Vector3f{1, 1, 0}, Vector3f{-1, 1, 0}}) {
+        const auto at = [&](f32 depth) {
+            return transform_point(Vector3f{corner.x * depth * half * aspect, corner.y * depth * half, -depth}, space);
+        };
+        pen.Line(at(nearZ), at(farZ));
+    }
+}
+
+/// A bone's shadow box (`SHBX`), round the bone in its length and width and
+/// up from it in its height.
+void ShadowBox(const Pen& pen, const wem::native::M3ShadowBox& box, const Matrix44f& frame) {
+    const f32 x = box.length.initValue * 0.5f, y = box.width.initValue * 0.5f;
+    WireBox(pen, frame, Vector3f{-y, -x, 0.0f}, Vector3f{y, x, box.height.initValue});
 }
 
 /// A camera's own axes in render space. Up is squared against the view the way
@@ -918,30 +997,6 @@ Matrix44f Unturned(const wem::NodeTree& tree, u32 node, const Matrix44f& frame) 
 }
 
 } // namespace
-
-CameraConvention CameraConventionOf(wem::ProfileId profile) {
-    CameraConvention convention;
-    switch (profile) {
-    case wem::ProfileId::Sc2:
-    case wem::ProfileId::Heroes:
-        convention.aimsAtTarget = false;
-        convention.diagonalFov = false;
-        convention.forward = Vector3f{0, 0, -1};
-        convention.up = Vector3f{0, 1, 0};
-        break;
-    case wem::ProfileId::Generic:
-        convention.aimsAtTarget = false;
-        convention.diagonalFov = false;
-        convention.forward = Vector3f{-1, 0, 0};
-        convention.up = Vector3f{0, 0, 1};
-        break;
-    default:
-        // Warcraft III and WoW; Diablo III has no cameras of its own, and one
-        // made in the editor is made with a target.
-        break;
-    }
-    return convention;
-}
 
 std::optional<Vector3f> CameraTargetOf(const wem::NodeTree& tree, u32 node, const Matrix44f& frame,
                                        const CameraConvention& convention) {
@@ -1309,10 +1364,23 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
         // drawn as.
         if (!reduced && tree.rig == wem::RigConvention::PivotRelative && !here.placement && AimsAlongX(node))
             AimArrow(pen, here.frame, unit);
+        if (node.sc2ShadowBox && !reduced)
+            ShadowBox(body, *node.sc2ShadowBox, here.frame);
         switch (ShownKind(node, here.placement)) {
         case wem::NodeKind::Attachment:
             Pyramid(body, here.frame, unit * (reduced ? 1.08f : 1.8f),
                     unit * (reduced ? 0.27f : 0.45f));
+            // Its volumes, the shapes the game hits it with.
+            if (const auto* attach = std::get_if<wem::AttachmentPayload>(&node.payload); attach && !reduced)
+                for (const wem::native::M3AttachmentVolume& volume : attach->sc2Volumes)
+                    Sc2Volume(body, volume.shapeType, volume.sizeX, volume.sizeY, volume.sizeZ, volume.transform,
+                              here.frame, unit);
+            break;
+        case wem::NodeKind::Projector:
+            if (const auto* projector = std::get_if<wem::ProjectorPayload>(&node.payload))
+                ProjectorShape(body, projector->record, here.frame, unit);
+            else
+                Diamond(body, here.frame, unit * 0.4f);
             break;
         case wem::NodeKind::CollisionShape:
             // A Rest collider is its PIVOT and nothing else. A collider's

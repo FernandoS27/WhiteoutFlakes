@@ -1,8 +1,12 @@
 #include "storage_paths.h"
 
+#include "whiteout/flakes/util/path_utf8.h"
+
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <filesystem>
+#include <system_error>
 
 namespace whiteout::flakes::io {
 
@@ -60,6 +64,23 @@ char Lower(char c) {
 }
 
 } // namespace
+
+std::string NormalizeStorageRoot(const std::string& root) {
+    std::error_code ec;
+    fs::path p = fs::weakly_canonical(FsPathFromUtf8(root), ec);
+    if (ec)
+        p = FsPathFromUtf8(root);
+    std::string out = PathToUtf8(p);
+    std::replace(out.begin(), out.end(), '\\', '/');
+    while (!out.empty() && out.back() == '/')
+        out.pop_back();
+#ifdef _WIN32
+    // Case-insensitive filesystem, so case cannot be part of the identity.
+    for (char& c : out)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+#endif
+    return out;
+}
 
 std::string NormalizeCascPath(std::string_view relPath) {
     std::string out;

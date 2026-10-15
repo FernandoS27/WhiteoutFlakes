@@ -373,6 +373,9 @@ const TvGame* TvGameOf(wem::ProfileId profile) {
     case wem::ProfileId::Wc3Definitive:
     case wem::ProfileId::Generic:
         return &kWarcraft;
+    case wem::ProfileId::Sc2:
+    case wem::ProfileId::Heroes:
+        return StarCraftTvGame();
     default:
         return nullptr;
     }

@@ -5,6 +5,7 @@
 #include "edit/commands/command_args.h"
 #include "edit/bone_display.h"
 
+#include "edit/create_commit.h"
 #include "edit/effect_edits.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
@@ -33,6 +34,13 @@ constexpr std::pair<std::string_view, CreateTool> kKinds[] = {
     {"popcorn_emitter", CreateTool::Corn},
     {"particle_emitter", CreateTool::Particle},
     {"facefx", CreateTool::FaceFx},
+    {"sc2_particle_emitter", CreateTool::Sc2Particle},
+    {"sc2_ribbon_emitter", CreateTool::Sc2Ribbon},
+    {"sc2_spline_ribbon", CreateTool::Sc2SplineRibbon},
+    {"force_field", CreateTool::ForceField},
+    {"vertex_warp", CreateTool::VertexWarp},
+    {"hit_test", CreateTool::HitTest},
+    {"projector", CreateTool::Projector},
 };
 
 constexpr std::pair<std::string_view, wem::RigRole> kRoles[] = {
@@ -119,7 +127,8 @@ CommandResult NodeAdd(CommandContext& context, const json::Value& json) {
     Args args(json, session);
     const CreateTool tool = args.Enum("kind", {kKinds[0], kKinds[1], kKinds[2], kKinds[3], kKinds[4], kKinds[5],
                                                kKinds[6], kKinds[7], kKinds[8], kKinds[9], kKinds[10], kKinds[11],
-                                               kKinds[12]},
+                                               kKinds[12], kKinds[14], kKinds[15], kKinds[16], kKinds[17],
+                                               kKinds[18]},
                                       CreateTool::Bone);
     const std::optional<u32> parent = args.OptionalHandle(HandleKind::Node, "parent");
     const std::optional<Vector3f> position = args.Vec3("position");
@@ -133,7 +142,7 @@ CommandResult NodeAdd(CommandContext& context, const json::Value& json) {
     if (!ToolOffered(session.DrawnProfile(), tool))
         return CommandResult::Fail(std::string("A ") + NameOf(kKinds, tool) + " is not a node " +
                                    wem::ToString(session.DrawnProfile()) + " can hold.");
-    NodeDraft draft = BeginDraft(tool, *tree, parent.value_or(wem::kInvalidNode), name);
+    NodeDraft draft = BeginDraft(tool, *tree, parent.value_or(wem::kInvalidNode), name, session.DrawnProfile());
     // An effect gets the sizes the Effects workspace's New gives it.
     SeedEffectMedians(draft);
     // Placed in document space: at the parent unless a position is given, and
@@ -147,6 +156,18 @@ CommandResult NodeAdd(CommandContext& context, const json::Value& json) {
     world.translation = position.value_or(parentWorld.translation);
     world.rotation = framed ? Quaternion{0, 0, 0, 1} : rotation.value_or(Quaternion{0, 0, 0, 1});
     draft.node.local = wem::Compose(wem::Inverse(parentWorld), world);
+    if (CreatesCompanions(tool)) {
+        // With its material and a spline's end point, as one step.
+        SeedSplineEnd(draft, world.translation);
+        const u32 made = CommitCreated(session, std::move(draft), std::string("Add ") + NameOf(kKinds, tool));
+        if (made == wem::kInvalidNode)
+            return CommandResult::Fail("The node could not be added under that parent.");
+        CommandResult result;
+        result.data = NodeSummary(session, made);
+        result.text = "Added " + std::string(NameOf(kKinds, tool)) + " '" +
+                      session.Handles().HandleOf(HandleKind::Node, made) + "'.";
+        return result;
+    }
     NodeAddEdit add = AddNode(*tree, draft.node);
     if (add.empty())
         return CommandResult::Fail("The node could not be added under that parent.");
@@ -833,12 +854,16 @@ CommandResult BoneDisplayFit(CommandContext& context, const json::Value& json) {
 
 void RegisterNodeCommands(CommandRegistry& r) {
     r.Add("node_add", "Add a node (bone, helper, attachment, event, light, camera, collider, a FaceFX actor, or "
-                      "an effect: particle emitter 2, ribbon, PopcornFX emitter, particle emitter) at a "
-                      "document-space position under a parent.",
+                      "an effect: particle emitter 2, ribbon, PopcornFX emitter, particle emitter; under StarCraft II "
+                      "a particle system, ribbon, spline ribbon, force field, vertex warp, hit test or projector) at "
+                      "a document-space position under a parent. A StarCraft II particle system or ribbon comes with "
+                      "a new particle material, a projector with a surface material, and a spline ribbon with its "
+                      "end point, in one undo step.",
           R"({"type":"object","properties":{
             "kind":{"type":"string","enum":["bone","helper","attachment","event","light","camera","collision_box",
                     "collision_sphere","collision_cylinder","particle_emitter_2","ribbon_emitter",
-                    "popcorn_emitter","particle_emitter","facefx"]},
+                    "popcorn_emitter","particle_emitter","facefx","sc2_particle_emitter","sc2_ribbon_emitter",
+                    "sc2_spline_ribbon","force_field","vertex_warp","hit_test","projector"]},
             "name":{"type":"string","maxLength":79},
             "parent":{"type":"string","description":"A node handle; the root when omitted."},
             "position":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3,

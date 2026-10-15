@@ -56,6 +56,8 @@ const char* ProfileWord(wem::ProfileId profile) {
 
 /// Definitive has its own, so a model carrying both HD sets shows which binds.
 const char* ProfileChip(wem::ProfileId profile) {
+    if (wem::IsStarCraft(profile))
+        return profile == wem::ProfileId::Heroes ? "HotS" : "SC2";
     if (profile == wem::ProfileId::Wc3Definitive)
         return "DE";
     return profile == wem::ProfileId::Wc3Reforged ? "HD" : "SD";

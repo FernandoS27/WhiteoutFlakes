@@ -51,12 +51,14 @@ TEST_CASE("New offers exactly the profiles the editor edits") {
     for (const wem::ProfileId profile : offered)
         CHECK(edit::EditableProfile(profile));
     // And nothing editable left off it: the two lists are one list, so widening
-    // §1.2's scope widens this prompt without anybody remembering to.
+    // §1.2's scope widens this prompt without anybody remembering to. StarCraft
+    // II and Heroes are edited from a file until a new model can take their
+    // rig (EDIT_MODE_SC2_PROFILE_PLAN.md S9).
     for (u32 i = 0; i < static_cast<u32>(wem::ProfileId::Count); ++i) {
         const auto profile = static_cast<wem::ProfileId>(i);
         const bool listed =
             std::find(offered.begin(), offered.end(), profile) != offered.end();
-        CHECK(listed == edit::EditableProfile(profile));
+        CHECK(listed == (edit::EditableProfile(profile) && !wem::IsStarCraft(profile)));
     }
 }
 

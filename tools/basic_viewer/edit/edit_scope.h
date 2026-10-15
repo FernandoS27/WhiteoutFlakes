@@ -4,9 +4,9 @@
 // §1.1's predicate: which documents Edit Mode is available for, and why not.
 //
 //   Editable(document, profile) :=
-//         profile is a Warcraft III one or Generic        // §1.2 — the scope
+//         profile is a Warcraft III one, Generic, StarCraft II or Heroes   // §1.2 — the scope
 //      && document.carries(profile)                 // no DeriveProfile in the view path
-//      && document.models[0].nodes.rig == PivotRelative   // no RetargetSkeleton either
+//      && document.models[0].nodes.rig == EditedRig(profile)   // no RetargetSkeleton either
 //
 // The last two are not bureaucracy. `BuildWemSource` derives a missing material
 // set and retargets a mismatched rig INTO A SCRATCH COPY before it converts, so
@@ -66,8 +66,13 @@ enum class EditRefusal : u8 {
 /// question this design is trying not to generate.
 const char* EditRefusalKey(EditRefusal refusal);
 
-/// §1.2's scope, on its own: a Warcraft III profile (`wem::IsWc3`) or `Generic`.
+/// §1.2's scope, on its own: a Warcraft III profile (`wem::IsWc3`), `Generic`,
+/// or StarCraft II's and Heroes' (EDIT_MODE_SC2_PROFILE_PLAN.md S3.1).
 bool EditableProfile(wem::ProfileId profile);
+
+/// The rig a session of @p profile edits: Warcraft III's pivots, or the
+/// explicit binds StarCraft II and Heroes write. Any other is a retarget.
+wem::RigConvention EditedRig(wem::ProfileId profile);
 
 /// The Warcraft III file a session editing @p profile is drawn as: the profile
 /// itself, or Reforged for `Generic` — the derive `DefaultWemProfile` opens a
@@ -106,5 +111,19 @@ EditRefusal EditRefusalFor(const wem::Document& document, wem::ProfileId profile
 /// the profile the entry would use — meaningful only on @ref EditRefusal::None.
 EditRefusal EditRefusalForLoaded(const DocumentState& state, const renderer::model::Actor* actor,
                                  bool hd, wem::ProfileId* profile = nullptr);
+
+/// Which way a camera node looks and how its field of view is measured, which
+/// the formats disagree on. MDX and M2 aim at the payload's `target` and give a
+/// diagonal angle; an M3 camera bone looks down its own -Z with +Y up, and a
+/// glTF camera down -Z of glTF space, which the import's permutation makes
+/// WEM's -X with +Z up. Both of those give a vertical angle.
+struct CameraConvention {
+    bool aimsAtTarget = true;
+    bool diagonalFov = true;
+    Vector3f forward{0, 0, -1}; ///< The node axis it looks down, with no target.
+    Vector3f up{0, 1, 0};
+};
+
+CameraConvention CameraConventionOf(wem::ProfileId profile);
 
 } // namespace whiteout::flakes::edit

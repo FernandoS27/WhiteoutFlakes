@@ -790,11 +790,12 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
         // and a future physics stage consumes the corrected one.
         //
         // `poseStagesEnabled` gates only the stages that need something from
-        // the host. It is off by default because the viewer has no terrain for
-        // IK and no aim target for a turret — a reason that does not reach a
-        // `.phys` ragdoll, which is fully described by the model file. Gating
-        // both on one flag is what left WoW cloth inert behind a checkbox
-        // labelled "M3 pose solvers" (see `IPoseStage::NeedsHostInputs`).
+        // the host — the ground IK stands on, the point a turret aims at — and
+        // is on by default: on the grid IK is a no-op and with no target a
+        // turret rests in its animation. A `.phys` ragdoll, fully described by
+        // the model file, is never gated; one flag over both is what left WoW
+        // cloth inert behind a checkbox labelled "M3 pose solvers" (see
+        // `IPoseStage::NeedsHostInputs`).
         if (!actor.animation.PoseStages().empty()) {
             animation::PoseStageContext sctx;
             sctx.nodeParents = actor.render.nodeParents;
@@ -804,6 +805,7 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
             sctx.queryGround = ctx.queryGround;
             sctx.aimTarget = actor.aimTarget;
             sctx.cameraPos = ctx.camPos;
+            sctx.view = ctx.view;
             sctx.worldScale = actor.worldScale;
             std::vector<animation::VegetationPusher> others;
             others.reserve(ctx.pushers.size());

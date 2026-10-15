@@ -167,6 +167,31 @@ CommandResult ClipLoop(CommandContext& context, const json::Value& json) {
     return result;
 }
 
+/// StarCraft II's sequence fields (S6.4): each given one set, the rest kept.
+CommandResult ClipSc2(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 clip = ModelClip(args, session);
+    if (!args.Ok())
+        return args.Failed();
+    Sc2SequenceFields fields = Sc2FieldsOf(session.Document().clips[clip]);
+    fields.alwaysGlobal = args.Bool("always_global", fields.alwaysGlobal);
+    fields.globalInPreviewer = args.Bool("global_in_previewer", fields.globalInPreviewer);
+    fields.blendMs = static_cast<u32>(args.Number("blend_ms", static_cast<f32>(fields.blendMs)));
+    fields.replayStart = static_cast<u32>(args.Number("replay_start", static_cast<f32>(fields.replayStart)));
+    fields.replayEnd = static_cast<u32>(args.Number("replay_end", static_cast<f32>(fields.replayEnd)));
+    if (!args.Ok())
+        return args.Failed();
+    AnimEdit edit = SetClipSc2Fields(session.Document(), session.ModelIndex(), clip, fields);
+    const bool changed = !edit.empty();
+    if (changed)
+        session.Commit(std::move(edit));
+    CommandResult result;
+    result.data = ClipSummary(session, clip);
+    result.text = changed ? "Set the clip's StarCraft II sequence fields." : "Nothing changed.";
+    return result;
+}
+
 CommandResult ClipDuplicate(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
     Args args(json, session);
@@ -1024,6 +1049,32 @@ CommandResult EventAdd(CommandContext& context, const json::Value& json) {
                      "Nothing changed: an event of that node is at that time already.");
 }
 
+/// The event form's fields (S6.5): a firing's name, option string, value and
+/// extra parameter, each given one set.
+CommandResult EventSet(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 clip = ModelClip(args, session);
+    const u32 node = args.Handle(HandleKind::Node, "node");
+    const u32 ms = static_cast<u32>(args.Number("ms", 0.0f));
+    if (!args.Ok())
+        return args.Failed();
+    const EventRef event{node, ms};
+    std::optional<EventFields> fields = EventFieldsOf(session.Document(), clip, event);
+    if (!fields)
+        return CommandResult::Fail("That node does not fire at that time of the clip.");
+    if (args.Has("name"))
+        fields->name = args.String("name");
+    if (args.Has("option"))
+        fields->option = args.String("option");
+    fields->value = static_cast<u32>(args.Number("value", static_cast<f32>(fields->value)));
+    fields->extra = static_cast<u32>(args.Number("extra", static_cast<f32>(fields->extra)));
+    if (!args.Ok())
+        return args.Failed();
+    return Committed(session, SetEventFields(session.Document(), session.ModelIndex(), clip, event, *fields),
+                     "Set the event's fields.", "Nothing changed.");
+}
+
 CommandResult EventMove(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
     Args args(json, session);
@@ -1077,6 +1128,15 @@ void RegisterAnimCommands(CommandRegistry& r) {
           R"({"type":"object","properties":{"clip":{"type":"string"},"looping":{"type":"boolean"}},
             "required":["clip","looping"],"additionalProperties":false})",
           {false, false, true, false}, ClipLoop);
+    r.Add("clip_sc2",
+          "Set a clip's StarCraft II sequence fields, as the .m3 export writes them: always_global (SEQS 0x2: "
+          "started with the model, timed off the world clock), global_in_previewer (SEQS 0x8), blend_ms, "
+          "replay_start and replay_end. Fields left out keep their value.",
+          R"({"type":"object","properties":{"clip":{"type":"string"},"always_global":{"type":"boolean"},
+            "global_in_previewer":{"type":"boolean"},"blend_ms":{"type":"number","minimum":0},
+            "replay_start":{"type":"number","minimum":0},"replay_end":{"type":"number","minimum":0}},
+            "required":["clip"],"additionalProperties":false})",
+          {false, false, true, false}, ClipSc2);
     r.Add("clip_duplicate", "Copy a clip, keys and events, under a new name.",
           R"({"type":"object","properties":{"clip":{"type":"string"},"name":{"type":"string","minLength":1}},
             "required":["clip","name"],"additionalProperties":false})",
@@ -1220,6 +1280,14 @@ void RegisterAnimCommands(CommandRegistry& r) {
           R"({"type":"object","properties":{"clip":{"type":"string"},"node":{"type":"string"},"ms":{"type":"integer","minimum":0}},
             "required":["clip","node","ms"],"additionalProperties":false})",
           {.idempotent = true}, EventAdd);
+    r.Add("event_set",
+          "Set what an event's firing at ms of a clip hands the game: its name, and on a StarCraft II event its "
+          "option string, value and extra parameter. Fields left out keep their value.",
+          R"({"type":"object","properties":{"clip":{"type":"string"},"node":{"type":"string"},
+            "ms":{"type":"integer","minimum":0},"name":{"type":"string"},"option":{"type":"string"},
+            "value":{"type":"integer","minimum":0},"extra":{"type":"integer","minimum":0}},
+            "required":["clip","node","ms"],"additionalProperties":false})",
+          {.idempotent = true}, EventSet);
     r.Add("event_move", "Move an event node's firings in a clip by by_ms (ms narrows which).",
           R"({"type":"object","properties":{"clip":{"type":"string"},"node":{"type":"string"},
             "ms":{"type":"array","items":{"type":"integer","minimum":0}},"by_ms":{"type":"integer"}},

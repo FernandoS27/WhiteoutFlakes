@@ -195,6 +195,8 @@ private:
     bool showEdit_ = false;
     bool shotClipOpen_ = false;
     bool shotTPoseOpen_ = false;
+    /// Advanced: a StarCraft II property's `nullValue` under its rest value.
+    bool showNulls_ = false;
     /// Whether the Reposing tab has actually come up since it was asked for.
     bool sawRepose_ = false;
     /// The section's open state the last frame, so the tab follows the button.

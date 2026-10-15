@@ -416,7 +416,7 @@ LayerMixer::LayerMixer(const wem::Document& document, u32 model, const AnimLayer
                          std::any_of(layering.layers.begin(), layering.layers.end(),
                                      [](const AnimLayer& layer) { return layer.enabled && layer.bar.mirrored; });
     if (mirrors)
-        MirrorChannels(document.models[model], axis_, mirrorOf_, reflect_);
+        MirrorChannels(document.models[model], axis_, mirrorOf_, reflect_, &reflectFrames_);
     for (const AnimLayer& source : layering.layers) {
         Layer layer;
         layer.source = &source;
@@ -433,7 +433,10 @@ LayerMixer::LayerMixer(const wem::Document& document, u32 model, const AnimLayer
 }
 
 std::vector<u8> LayerMixer::Reflected(u32 source, const std::vector<u8>& value) const {
-    return source < reflect_.size() ? ReflectedValue(reflect_[source], axis_, value) : value;
+    return source < reflect_.size()
+               ? ReflectedValue(reflect_[source], axis_, value,
+                                source < reflectFrames_.size() ? reflectFrames_[source] : std::nullopt)
+               : value;
 }
 
 wem::Mix LayerMixer::MainMix(u32 ms, bool globals) const {

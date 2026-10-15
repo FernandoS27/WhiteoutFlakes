@@ -1,5 +1,7 @@
 #include "edit/effect_gizmo_math.h"
 
+#include "renderer/sc2/sc2_element_math.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -260,6 +262,116 @@ bool AxisEndOn(const Vector3f& axis, const Vector3f& viewDir, f32 degrees) {
 
 f32 Snapped(f32 value, f32 step, bool snap) {
     return snap && step > 0.0f ? std::round(value / step) * step : value;
+}
+
+Vector3f Sc2Direction(const Basis& s, f32 yaw, f32 pitch, f32 h, f32 v) {
+    const f32 a = yaw, b = pitch, hh = kPi + h;
+    // sin(hh − B) and cos(hh − B), expanded as the runtime takes them.
+    const f32 sinHb = std::sin(hh) * std::cos(b) - std::cos(hh) * std::sin(b);
+    const f32 cosHb = std::cos(hh) * std::cos(b) + std::sin(hh) * std::sin(b);
+    const f32 x = std::cos(v) * sinHb;
+    const f32 y = std::sin(a) * std::cos(v) * cosHb + std::cos(a) * std::sin(v);
+    const f32 z = std::sin(a) * std::sin(v) - std::cos(a) * std::cos(v) * cosHb;
+    return s.x * x + s.y * y + s.z * z;
+}
+
+std::vector<Vector3f> Sc2SpreadOutline(const Basis& s, f32 yaw, f32 pitch, f32 horizontal, f32 vertical, f32 slant,
+                                       u32 segments) {
+    const f32 hMax = std::min(std::abs(horizontal), kPi), vMax = std::min(std::abs(vertical), kPi * 0.5f);
+    std::vector<Vector3f> out;
+    const auto at = [&](f32 h, f32 v) { out.push_back(s.origin + Sc2Direction(s, yaw, pitch, h, v) * slant); };
+    const f32 n = static_cast<f32>(std::max(segments, 1u));
+    for (u32 i = 0; i <= segments; ++i)
+        at(-hMax + 2.0f * hMax * static_cast<f32>(i) / n, vMax);
+    for (u32 i = 1; i <= segments; ++i)
+        at(hMax, vMax - 2.0f * vMax * static_cast<f32>(i) / n);
+    for (u32 i = 1; i <= segments; ++i)
+        at(hMax - 2.0f * hMax * static_cast<f32>(i) / n, -vMax);
+    for (u32 i = 1; i <= segments; ++i)
+        at(-hMax, -vMax + 2.0f * vMax * static_cast<f32>(i) / n);
+    return out;
+}
+
+std::optional<f32> SolveSweep(const Basis& s, const Vector3f& u, const Vector3f& w, const Vector3f& rayOrigin,
+                              const Vector3f& rayDir) {
+    const std::optional<Vector3f> hit = RayPlane(rayOrigin, rayDir, s.origin, cross(u, w));
+    if (!hit)
+        return std::nullopt;
+    const Vector3f out = *hit - s.origin;
+    if (out.length() < 1e-9f)
+        return std::nullopt;
+    return std::atan2(Dot(out, w), Dot(out, u));
+}
+
+std::optional<std::pair<f32, f32>> SolveSc2Aim(const Basis& s, f32 slant, const Vector3f& cameraForward,
+                                               const Vector3f& rayOrigin, const Vector3f& rayDir) {
+    // The near hit on the sphere, else the plane through its centre.
+    const Vector3f dir = Unit(rayDir);
+    const Vector3f to = s.origin - rayOrigin;
+    const f32 along = Dot(to, dir);
+    const f32 miss = Dot(to, to) - along * along;
+    std::optional<Vector3f> hit;
+    if (miss <= slant * slant && along > 0.0f)
+        hit = rayOrigin + dir * (along - std::sqrt(slant * slant - miss));
+    else
+        hit = RayPlane(rayOrigin, rayDir, s.origin, cameraForward);
+    if (!hit)
+        return std::nullopt;
+    const Vector3f d = Unit(*hit - s.origin);
+    const f32 x = Dot(d, s.x), y = Dot(d, s.y), z = Dot(d, s.z);
+    // At h = v = 0 the direction is (sin B, −sin A cos B, cos A cos B).
+    const f32 pitch = std::asin(std::clamp(x, -1.0f, 1.0f));
+    const f32 yaw = std::atan2(-y, z);
+    return std::pair<f32, f32>{pitch, yaw};
+}
+
+Vector3f Sc2FlightAt(const Basis& s, const Sc2Flight& flight, f32 t) {
+    namespace vs = ::whiteout::flakes::renderer::sc2::vs;
+    // The closed form's frame has gravity on Z: the velocity crosses into it.
+    const Vector3f z = Unit(flight.zG);
+    Vector3f e1 = cross(z, s.x);
+    if (e1.length() < 1e-4f)
+        e1 = cross(z, s.y);
+    e1 = Unit(e1);
+    const Vector3f e2 = cross(z, e1);
+    const Vector3f v = Unit(flight.dir) * flight.speed;
+    const Vector3f v0{Dot(v, e1), Dot(v, e2), Dot(v, z)};
+    const f32 mass = std::max(flight.mass, 1e-4f);
+    const f32 drag = std::max(flight.drag, 0.01f);
+    const f32 invDrag = flight.drag < 0.01f ? 100.0f : 1.0f / drag;
+    const vs::DragResult r =
+        vs::CalculateDisplacementAndVelocity(t, v0, mass, 1.0f / mass, drag, invDrag, -flight.gravity);
+    return s.origin + e1 * r.displacement.x + e2 * r.displacement.y + z * r.displacement.z;
+}
+
+std::vector<Vector3f> Sc2FlightPath(const Basis& s, const Sc2Flight& flight, u32 samples) {
+    std::vector<Vector3f> out;
+    out.reserve(samples + 1);
+    for (u32 i = 0; i <= samples; ++i)
+        out.push_back(Sc2FlightAt(s, flight, flight.lifetime * static_cast<f32>(i) / static_cast<f32>(samples)));
+    return out;
+}
+
+std::optional<f32> SolveRadius(const Vector3f& centre, const Vector3f& normal, const Vector3f& rayOrigin,
+                               const Vector3f& rayDir) {
+    const std::optional<Vector3f> hit = RayPlane(rayOrigin, rayDir, centre, normal);
+    if (!hit)
+        return std::nullopt;
+    const Vector3f n = Unit(normal);
+    const Vector3f out = *hit - centre;
+    return (out - n * Dot(out, n)).length();
+}
+
+std::optional<Vector3f> PlaneHit(const Vector3f& point, const Vector3f& normal, const Vector3f& rayOrigin,
+                                 const Vector3f& rayDir) {
+    return RayPlane(rayOrigin, rayDir, point, normal);
+}
+
+f32 Sc2DropPerGravity(const Basis& s, const Sc2Flight& flight) {
+    Sc2Flight none = flight, one = flight;
+    none.gravity = 0.0f;
+    one.gravity = 1.0f;
+    return Dot(Sc2FlightAt(s, none, flight.lifetime) - Sc2FlightAt(s, one, flight.lifetime), Unit(flight.zG));
 }
 
 } // namespace whiteout::flakes::edit

@@ -11,6 +11,7 @@
 
 #include "ui/material_panel.h"
 #include "ui/hotkeys.h"
+#include "ui/material_form_widgets.h"
 #include "ui/widgets.h"
 
 #include "app/storage_explorer_host.h"
@@ -77,11 +78,10 @@ constexpr const char* kFilterKeys[] = {
 };
 static_assert(std::size(kFilterKeys) == static_cast<usize>(native::MdxFilterMode::Count));
 
-struct Bit {
-    u32 mask;
-    const char* key;
-    const char* tip = nullptr;
-};
+using material_ui::Bit;
+using material_ui::BitCheckbox;
+using material_ui::HexWord;
+using material_ui::KeyedBadge;
 
 /// The material header's named bits (§7.1). Read by nothing in 3.0.0 and by
 /// the viewer only for Two-sided, so they sit under "Legacy flags".
@@ -145,28 +145,6 @@ constexpr int kMostNumberedFrames = 512;
 /// A loop's rows before its list scrolls inside the form.
 constexpr usize kLoopRowsShown = 10;
 
-bool BitCheckbox(const Bit& bit, u32& word) {
-    bool on = (word & bit.mask) != 0;
-    if (!ImGui::Checkbox(T(bit.key), &on))
-        return false;
-    word = on ? (word | bit.mask) : (word & ~bit.mask);
-    return true;
-}
-
-bool HexWord(const char* label, u32& word) {
-    return ImGui::InputScalar(label, ImGuiDataType_U32, &word, nullptr, nullptr, "%08X",
-                              ImGuiInputTextFlags_CharsHexadecimal);
-}
-
-/// "keyed": a static value under a channel still plays outside the keys, so the
-/// field stays editable and says why the model may not follow it (§7.5).
-void KeyedBadge(bool keyed) {
-    if (!keyed)
-        return;
-    ImGui::SameLine();
-    ImGui::TextDisabled("%s", T("mat.field.keyed"));
-    ImGui::SetItemTooltip("%s", T("mat.field.keyed.tip"));
-}
 
 using ui::DrawCheckers;
 using ui::DrawFitted;
@@ -314,6 +292,19 @@ bool MaterialPanel::TexturePicker(const char* id, const wem::Document& document,
 
 // ---- The material form (§7) ------------------------------------------------------
 
+void MaterialPanel::BuildMaterialName(edit::EditSession& session, u32 slot) {
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const edit::NameProblem problem = edit::CheckMaterialName(model, slot, nameBuffer_);
+    ImGui::InputText(T("mat.name"), &nameBuffer_);
+    ImGui::SetItemTooltip("%s", problem == edit::NameProblem::None
+                                    ? T("mat.name.tip")
+                                    : T(problem == edit::NameProblem::Empty ? "mat.name.empty"
+                                                                            : "mat.name.taken"));
+    // On the way out, as one edit; refused, the field keeps what was typed.
+    if (ImGui::IsItemDeactivatedAfterEdit() && problem == edit::NameProblem::None)
+        session.Commit(edit::RenameMaterial(session.Document(), session.ModelIndex(), slot, nameBuffer_));
+}
+
 void MaterialPanel::BuildMaterialForm(edit::EditSession& session, u32 slot) {
     wem::Document& document = session.Document();
     const wem::Model& model = document.models[session.ModelIndex()];
@@ -321,6 +312,12 @@ void MaterialPanel::BuildMaterialForm(edit::EditSession& session, u32 slot) {
     const wem::ProfileMaterialSet* set = model.setFor(session.Profile());
     if (!set || material >= set->materials.size())
         return;
+    // A StarCraft II or Heroes block has its own forms (material_forms_sc2.cpp).
+    if (const auto* m3 = std::get_if<native::M3Material>(&set->materials[material].Native())) {
+        const native::M3Material block = *m3;
+        BuildM3MaterialForm(session, slot, material, block);
+        return;
+    }
     const auto* found = std::get_if<native::MdxMaterial>(&set->materials[material].Native());
     if (!found)
         return;
@@ -341,15 +338,7 @@ void MaterialPanel::BuildMaterialForm(edit::EditSession& session, u32 slot) {
 
     // ---- The header (§7.1) ----
     ImGui::SeparatorText(T("mat.section.material"));
-    const edit::NameProblem problem = edit::CheckMaterialName(model, slot, nameBuffer_);
-    ImGui::InputText(T("mat.name"), &nameBuffer_);
-    ImGui::SetItemTooltip("%s", problem == edit::NameProblem::None
-                                    ? T("mat.name.tip")
-                                    : T(problem == edit::NameProblem::Empty ? "mat.name.empty"
-                                                                            : "mat.name.taken"));
-    // On the way out, as one edit; refused, the field keeps what was typed.
-    if (ImGui::IsItemDeactivatedAfterEdit() && problem == edit::NameProblem::None)
-        session.Commit(edit::RenameMaterial(document, session.ModelIndex(), slot, nameBuffer_));
+    BuildMaterialName(session, slot);
 
     {
         native::MdxMaterial edited = block;
@@ -1607,6 +1596,8 @@ wem::ProfileId PreviewProfile(const wem::Model& model, u32 slot, wem::ProfileId 
 /// The model's other generation beside @p profile: Classic for an HD one, and
 /// for anything else the HD set it carries.
 wem::ProfileId OtherProfile(const wem::Model& model, wem::ProfileId profile) {
+    if (wem::IsStarCraft(profile))
+        return profile == wem::ProfileId::Sc2 ? wem::ProfileId::Heroes : wem::ProfileId::Sc2;
     if (wem::IsWc3Hd(profile))
         return wem::ProfileId::Wc3Classic;
     return !model.setFor(wem::ProfileId::Wc3Reforged) && model.setFor(wem::ProfileId::Wc3Definitive)
@@ -1617,9 +1608,13 @@ wem::ProfileId OtherProfile(const wem::Model& model, wem::ProfileId profile) {
 /// A Warcraft III set by the two words its corner reads. Game terms, in no
 /// catalog.
 const char* ShadingWord(wem::ProfileId profile) {
+    if (wem::IsStarCraft(profile))
+        return profile == wem::ProfileId::Heroes ? "HotS" : "SC2";
     return profile == wem::ProfileId::Wc3Definitive ? "DE" : wem::IsWc3Hd(profile) ? "HD" : "SD";
 }
 const char* GenerationWord(wem::ProfileId profile) {
+    if (wem::IsStarCraft(profile))
+        return profile == wem::ProfileId::Heroes ? "Heroes of the Storm" : "StarCraft II";
     return profile == wem::ProfileId::Wc3Definitive ? "Definitive"
            : wem::IsWc3Hd(profile)                  ? "Reforged"
                                                     : "Classic";

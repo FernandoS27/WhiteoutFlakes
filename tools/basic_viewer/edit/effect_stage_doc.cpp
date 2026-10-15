@@ -2,8 +2,10 @@
 
 #include "edit/anim_channels.h"
 #include "edit/anim_sample.h"
+#include "edit/edit_units.h"
 #include "edit/effect_clock.h"
 #include "edit/material_preview.h"
+#include "edit/node_edits.h"
 #include "renderer/corn_effects/corn_guide.h"
 
 #include <whiteout/models/wem/anim/track_read.h>
@@ -33,6 +35,9 @@ f32 FloatOf(const std::vector<u8>& bytes, f32 fallback) {
 /// is static.
 bool RateSub(wem::NodeKind kind, u32& sub) {
     switch (kind) {
+    case wem::NodeKind::Sc2ParticleEmitter:
+        sub = wem::EmitterPropertySub(static_cast<u32>(wem::Sc2ParticleProperty::EmissionRate));
+        return true;
     case wem::NodeKind::Wc3ParticleEmitter2:
         sub = wem::EmitterPropertySub(static_cast<u32>(wem::Wc3Particle2Property::EmissionRate));
         return true;
@@ -58,6 +63,8 @@ wem::TrackTarget NodeTarget(u32 node, wem::Channel channel, u32 sub = 0) {
 
 /// The payload's rate field, which a keyed rate's largest value replaces.
 f32* RateField(wem::Node& node) {
+    if (auto* sc2 = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload))
+        return &sc2->emissionRate.initValue;
     if (auto* pre2 = std::get_if<wem::Wc3ParticleEmitter2Payload>(&node.payload))
         return &pre2->emissionRate;
     if (auto* prem = std::get_if<wem::Wc3ParticleEmitter1Payload>(&node.payload))
@@ -92,7 +99,7 @@ f32 LargestValue(const wem::Document& document, u32 model, const wem::AnimChanne
 } // namespace
 
 bool IsEffectKind(wem::NodeKind kind) {
-    return (wem::NodeKindBit(kind) & wem::kWc3NodeKinds) != 0;
+    return wem::HasNodeKind(wem::kWc3NodeKinds | wem::kSc2NodeKinds | wem::kSc2FieldKinds, kind);
 }
 
 std::vector<u32> EffectNodes(const wem::Document& document, u32 model, wem::ProfileId profile) {
@@ -143,24 +150,41 @@ Quaternion QuatFromBasis(const Vector3f& x, const Vector3f& y, const Vector3f& z
     return q.normalized();
 }
 
-f32 EffectReach(const wem::Node& node) {
+f32 EffectReach(const wem::Node& node, f32 unit) {
+    // StarCraft's in its own units; the floors are Warcraft III's, restated.
+    if (const auto* sc2 = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload)) {
+        const f32 life = std::max(sc2->lifetime.initValue + std::abs(sc2->lifetimeRandom.initValue), 0.0f);
+        const f32 speed = std::abs(sc2->initialSpeed.initValue) + std::abs(sc2->initialSpeedRandom.initValue);
+        const f32 flight = speed * life + 0.5f * std::abs(sc2->gravity) * life * life;
+        const Vector3f& size = sc2->sizeAnimation.initValue;
+        return std::max({flight, size.x, size.y, size.z, 16.0f * unit});
+    }
+    if (const auto* sc2 = std::get_if<wem::Sc2RibbonEmitterPayload>(&node.payload)) {
+        const f32 life = std::max(sc2->lifetime.initValue, 0.0f);
+        const Vector3f& size = sc2->sizeAnimation.initValue;
+        return std::max({std::abs(sc2->initialSpeed.initValue) * life, size.x, size.y, size.z, 32.0f * unit});
+    }
     if (const auto* pre2 = std::get_if<wem::Wc3ParticleEmitter2Payload>(&node.payload)) {
         const f32 life = std::max(pre2->lifespan, 0.0f);
         const f32 flight = std::abs(pre2->speed) * (1.0f + std::abs(pre2->variation)) * life +
                            0.5f * std::abs(pre2->gravity) * life * life;
         const f32 size = std::max({pre2->start.scaling, pre2->middle.scaling, pre2->end.scaling});
-        return std::max({flight, pre2->width * 0.5f, pre2->length * 0.5f, size, 16.0f});
+        return std::max({flight, pre2->width * 0.5f, pre2->length * 0.5f, size, 16.0f * unit});
     }
     if (const auto* prem = std::get_if<wem::Wc3ParticleEmitter1Payload>(&node.payload)) {
         const f32 life = std::max(prem->lifespan, 0.0f);
-        return std::max(std::abs(prem->speed) * life + 0.5f * std::abs(prem->gravity) * life * life, 32.0f);
+        return std::max(std::abs(prem->speed) * life + 0.5f * std::abs(prem->gravity) * life * life, 32.0f * unit);
     }
     if (const auto* ribbon = std::get_if<wem::Wc3RibbonEmitterPayload>(&node.payload))
-        return std::max({ribbon->heightAbove, ribbon->heightBelow, 32.0f}) * 2.0f;
-    return 128.0f;
+        return std::max({ribbon->heightAbove, ribbon->heightBelow, 32.0f * unit}) * 2.0f;
+    return 128.0f * unit;
 }
 
 f32 EffectLifespan(const wem::Node& node, f32 fallback) {
+    if (const auto* sc2 = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload))
+        return sc2->lifetime.initValue + std::abs(sc2->lifetimeRandom.initValue);
+    if (const auto* sc2 = std::get_if<wem::Sc2RibbonEmitterPayload>(&node.payload))
+        return std::max(sc2->lifetime.initValue, 0.25f);
     if (const auto* pre2 = std::get_if<wem::Wc3ParticleEmitter2Payload>(&node.payload))
         return pre2->lifespan;
     if (const auto* prem = std::get_if<wem::Wc3ParticleEmitter1Payload>(&node.payload))
@@ -170,14 +194,15 @@ f32 EffectLifespan(const wem::Node& node, f32 fallback) {
     return fallback;
 }
 
-f32 PathRadius(const wem::Node& node) {
+f32 PathRadius(const wem::Node& node, f32 unit) {
     if (const auto* ribbon = std::get_if<wem::Wc3RibbonEmitterPayload>(&node.payload))
-        return std::max(2.0f * std::max(ribbon->heightAbove, ribbon->heightBelow), 64.0f);
-    return std::max(2.0f * EffectReach(node), 64.0f);
+        return std::max(2.0f * std::max(ribbon->heightAbove, ribbon->heightBelow), 64.0f * unit);
+    return std::max(2.0f * EffectReach(node, unit), 64.0f * unit);
 }
 
 f32 PathPeriod(const wem::Node& node) {
-    if (std::holds_alternative<wem::Wc3RibbonEmitterPayload>(node.payload))
+    if (std::holds_alternative<wem::Wc3RibbonEmitterPayload>(node.payload) ||
+        std::holds_alternative<wem::Sc2RibbonEmitterPayload>(node.payload))
         return std::max(3.0f * EffectLifespan(node, 0.25f), 0.75f);
     return 1.5f;
 }
@@ -293,9 +318,19 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
     // One carrier cannot place effects that hang from different bones (§3.6).
     const bool chained = options.motion == EffectMotion::Model || options.show == EffectShow::All;
 
-    // The nodes copied, in the model's order.
+    // The nodes copied, in the model's order: the shown ones, and every node
+    // one names -- a PARC's source, a trail or spawned emitter, a spline's
+    // bones -- or what it names would not draw.
+    std::vector<u32> named = shown;
+    for (usize i = 0; i < named.size(); ++i) {
+        wem::NodePayload payload = tree.nodes[named[i]].payload;
+        wem::ForEachNodeLink(payload, [&](u32& link, auto) {
+            if (link < tree.size() && !tree.nodes[link].removed && !Member(named, link))
+                named.push_back(link);
+        });
+    }
     std::vector<u32> copied;
-    for (const u32 n : shown) {
+    for (const u32 n : named) {
         copied.push_back(n);
         if (!chained)
             continue;
@@ -331,6 +366,10 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
     root.kind = wem::NodeKind::Helper;
     root.payload = wem::HelperPayload{};
     target.nodes.add(root);
+    // An explicit rig's carrier stands where the effect's parent does: its
+    // channels hold the whole local, so a path keys that rest and its motion.
+    const bool pivotRig = tree.rig == wem::RigConvention::PivotRelative;
+    wem::Transform carrierRest;
     if (!chained) {
         wem::Node carrier;
         carrier.name = "carrier";
@@ -338,13 +377,17 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
         carrier.payload = wem::HelperPayload{};
         carrier.parent = 0;
         carrier.pivot = tree.nodes[effect].pivot;
+        if (!pivotRig) {
+            carrierRest = EffectiveParentBind(tree, effect);
+            carrier.local = carrierRest;
+        }
         stage.carrier = target.nodes.add(carrier);
     }
     const bool path = !chained && IsPath(options.motion);
     u32 translation = 0;
     u32 rotation = 0;
     if (path) {
-        stage.radius = options.radius > 0.0f ? options.radius : PathRadius(tree.nodes[effect]);
+        stage.radius = options.radius > 0.0f ? options.radius : PathRadius(tree.nodes[effect], EditSize(source, 1.0f));
         stage.period = options.period > 0.0f ? options.period : PathPeriod(tree.nodes[effect]);
         // A stroke loops back and forth, one sample a step at 60 Hz.
         if (options.motion == EffectMotion::Hand && options.stroke.size() > 1)
@@ -379,6 +422,11 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
     }
     for (const u32 n : shown)
         stage.emitters.push_back({n, remap[n]});
+    // Their links name the stage's nodes; one past it names nothing.
+    for (const u32 n : copied)
+        wem::ForEachNodeLink(target.nodes.nodes[remap[n]].payload, [&](u32& link, auto) {
+            link = link < tree.size() ? remap[link] : wem::kInvalidNode;
+        });
 
     // A ribbon draws through its material (`ForEachMaterialLink`): each distinct
     // slot the shown ribbons use, in the order they first use it.
@@ -470,10 +518,13 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
     doc.bounds = from.bounds;
     if (options.checker > 0.0f) {
         u32 version = wem::IsWc3Hd(profile) ? 1000u : 800u;
-        if (!target.profileSets.front().materials.empty())
-            if (const auto* block =
-                    std::get_if<wem::native::MdxMaterial>(&target.profileSets.front().materials.front().Native()))
+        if (!target.profileSets.front().materials.empty()) {
+            const wem::NativeMaterial& first = target.profileSets.front().materials.front().Native();
+            if (const auto* block = std::get_if<wem::native::MdxMaterial>(&first))
                 version = block->sourceVersion;
+            if (const auto* block = std::get_if<wem::native::M3Material>(&first))
+                version = block->sourceVersion;
+        }
         AppendCheckerBackdrop(doc, target, profile, version, options.checker, 0);
     }
     doc.models.push_back(std::move(target));
@@ -509,7 +560,8 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
     // A path: one key a step of its period at 60 Hz, on a loop of the stage's
     // own after the model's clips, so animation n is still the model's n.
     if (path) {
-        const bool ribbon = std::holds_alternative<wem::Wc3RibbonEmitterPayload>(tree.nodes[effect].payload);
+        const bool ribbon = std::holds_alternative<wem::Wc3RibbonEmitterPayload>(tree.nodes[effect].payload) ||
+                            std::holds_alternative<wem::Sc2RibbonEmitterPayload>(tree.nodes[effect].payload);
         const bool turn = options.turn.value_or(ribbon);
         wem::Clip loop;
         loop.name = "stage path";
@@ -537,9 +589,9 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
                 std::memcpy(bytes.data() + at, &value, sizeof(value));
             };
             move.times.push_back(t);
-            append(move.values, pose.offset);
+            append(move.values, pivotRig ? pose.offset : carrierRest.translation + pose.offset);
             spin.times.push_back(t);
-            append(spin.values, pose.turn);
+            append(spin.values, pivotRig ? pose.turn : (pose.turn * carrierRest.rotation).normalized());
             if (t >= stage.period)
                 break;
         }
@@ -571,6 +623,21 @@ std::vector<u8> EmitsIn(const wem::Document& document, u32 model, u32 effect) {
         restRate = static_cast<f32>(ribbon->emissionRate);
     else if (const auto* corn = std::get_if<wem::Wc3CornEmitterPayload>(&node.payload))
         restRate = corn->emissionRate;
+    else if (const auto* sc2 = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload))
+        restRate = sc2->emissionRate.initValue;
+    // A StarCraft ribbon and a field act wherever they are shown.
+    else if (node.kind == wem::NodeKind::Sc2RibbonEmitter || node.kind == wem::NodeKind::ForceField ||
+             node.kind == wem::NodeKind::VertexWarp)
+        restRate = 1.0f;
+
+    // A StarCraft system bursts too: a keyed squirt emits where its rate
+    // rests at zero, as a copy that only squirts does.
+    const wem::AnimChannel* squirt =
+        std::holds_alternative<wem::Sc2ParticleEmitterPayload>(node.payload)
+            ? FindChannel(host, NodeTarget(effect, wem::Channel::EmitterProperty,
+                                           wem::EmitterPropertySub(static_cast<u32>(
+                                               wem::Sc2ParticleProperty::SquirtAmount))))
+            : nullptr;
 
     // A PopcornFX emitter plays only in the animations its guide allows.
     std::optional<renderer::corn_effects::CornGuide> guide;
@@ -589,7 +656,13 @@ std::vector<u8> EmitsIn(const wem::Document& document, u32 model, u32 effect) {
             when.globalMs = static_cast<i32>(ms);
             const f32 r = rate ? FloatOf(SampleChannel(document, model, *rate, when), restRate) : restRate;
             const f32 v = visibility ? FloatOf(SampleChannel(document, model, *visibility, when), 1.0f) : 1.0f;
-            if (r * v > 0.0f) {
+            u32 burst = 0;
+            if (squirt) {
+                const std::vector<u8> bytes = SampleChannel(document, model, *squirt, when);
+                if (bytes.size() >= sizeof burst)
+                    std::memcpy(&burst, bytes.data(), sizeof burst);
+            }
+            if ((r > 0.0f || burst > 0) && v > 0.0f) {
                 emits[c] = 1;
                 break;
             }
@@ -604,6 +677,8 @@ std::vector<u8> MovesIn(const wem::Document& document, u32 model, u32 node) {
     std::vector<u8> moves(document.clips.size(), 0);
     if (model >= document.models.size() || node >= document.models[model].nodes.size())
         return moves;
+    // A step of one Warcraft III unit, in the document's.
+    const f32 step = EditSize(document, 1.0f);
     for (u32 c = 0; c < document.clips.size(); ++c) {
         const wem::Clip& clip = document.clips[c];
         if (clip.model != model || wem::IsGlobalLoop(clip))
@@ -619,7 +694,7 @@ std::vector<u8> MovesIn(const wem::Document& document, u32 model, u32 node) {
             if (node < pose.frame.size()) {
                 const Vector3f at{pose.frame[node].data[3][0], pose.frame[node].data[3][1],
                                   pose.frame[node].data[3][2]};
-                if (last && (at - *last).length() >= 1.0f) {
+                if (last && (at - *last).length() >= step) {
                     moves[c] = 1;
                     break;
                 }

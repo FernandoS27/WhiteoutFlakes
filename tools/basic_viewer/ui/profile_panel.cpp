@@ -155,6 +155,8 @@ void ProfilePanel::BuildDetails(edit::EditSession& session) {
         Line("profiles.detail.channels", static_cast<int>(row.channels));
         if (const u32 version = io::MdxVersionForWemProfile(profile))
             Line("profiles.detail.written", static_cast<int>(version));
+        else if (const u32 m3 = io::M3VersionForWemProfile(profile))
+            Line("profiles.detail.written_m3", static_cast<int>(m3));
         else
             Note("profiles.detail.written.none");
         if (row.isDefault)
@@ -187,15 +189,17 @@ void ProfilePanel::BuildDetails(edit::EditSession& session) {
         if (CommandButton("profiles.add", "profiles.add.tip", edit::CanAddProfile(document, profile, from)))
             app.Edit().AddProfile(profile, from);
         // Reforged and Definitive hold the same materials, so one is made of
-        // the other by name alone: offered where there is one to rename. On
-        // its own line: the label names a profile, and is long in any catalog.
+        // the other by name alone, and so do StarCraft II and Heroes: offered
+        // where there is one to rename. On its own line: the label names a
+        // profile, and is long in any catalog.
         if (const wem::ProfileId twin = edit::ConvertSource(document, profile); twin != wem::ProfileId::Count) {
             char label[160];
             std::snprintf(label, sizeof(label), T("profiles.convert"), T(edit::ProfileNameKey(twin)));
             if (ImGui::Button(label))
                 app.Edit().ConvertProfile(profile);
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", T("profiles.convert.tip"));
+                ImGui::SetTooltip("%s", T(wem::IsStarCraft(profile) ? "profiles.convert.tip_game"
+                                                                    : "profiles.convert.tip"));
         }
         return;
     }

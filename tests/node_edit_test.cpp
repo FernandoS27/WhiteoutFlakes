@@ -23,11 +23,13 @@
 // ============================================================================
 
 #include "edit/node_edits.h"
+#include "edit/skin_motion.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <cstring>
 #include <string>
 #include <variant>
 #include <vector>
@@ -587,4 +589,147 @@ TEST_CASE("Classic orients a bone only beside an HD profile, and says so", "[edi
     CHECK(said(edit::OrientRefusal(reforged, wem::ProfileId::Wc3Reforged, tree, kBone).aim) == "edit.node.lookat_note");
     CHECK(said(edit::OrientRefusal(reforged, wem::ProfileId::Wc3Classic, tree, kBone).aim) == "edit.node.lookat_note");
     CHECK(said(edit::OrientRefusal(classic, wem::ProfileId::Wc3Classic, tree, kBone).aim).empty());
+}
+
+namespace {
+
+template <class T>
+void Append(std::vector<u8>& out, const T& value) {
+    const u8* bytes = reinterpret_cast<const u8*>(&value);
+    out.insert(out.end(), bytes, bytes + sizeof(T));
+}
+
+template <class T>
+T KeyOf(const wem::SubTrack& track, usize key) {
+    T out;
+    std::memcpy(&out, track.values.data() + key * sizeof(T), sizeof(T));
+    return out;
+}
+
+/// @p tree in a document with one clip that keys the thigh's translation,
+/// rotation and scale, and the arm's translation. Each thigh track's first key
+/// is the thigh's rest.
+wem::Document KeyedDocument(wem::NodeTree tree) {
+    wem::Document document;
+    document.declare(wem::ProfileId::Sc2);
+    document.defaultProfile = wem::ProfileId::Sc2;
+    wem::Model& model = document.models.emplace_back();
+    model.nodes = std::move(tree);
+    const auto channel = [&](u32 node, wem::Channel which, wem::geom::AttrType type) {
+        wem::AnimChannel made;
+        made.id = model.animChannels.nextFreeId();
+        made.target.kind = wem::TrackTarget::Kind::Node;
+        made.target.node = node;
+        made.target.channel = which;
+        made.valueType = type;
+        return model.animChannels.channels[model.animChannels.add(made)].id;
+    };
+    const wem::Transform& rest = model.nodes.nodes[2].local;
+    wem::Clip clip;
+    clip.name = "Walk";
+    clip.model = 0;
+    clip.duration = 1.0f;
+    wem::SubTrackContainer& body = clip.containers.emplace_back();
+    const auto track = [&](u32 id, wem::Interpolation interp) -> wem::SubTrack& {
+        wem::SubTrack& made = body.subTracks.emplace_back();
+        made.channel = id;
+        made.interp = interp;
+        made.times = {0.0f, 1.0f};
+        return made;
+    };
+    wem::SubTrack& t = track(channel(2, wem::Channel::Translation, wem::geom::AttrType::F32x3), wem::Interpolation::Linear);
+    Append(t.values, rest.translation);
+    Append(t.values, rest.translation + Vector3f{0, 3, 1});
+    wem::SubTrack& r = track(channel(2, wem::Channel::Rotation, wem::geom::AttrType::Quat), wem::Interpolation::Slerp);
+    Append(r.values, rest.rotation);
+    Append(r.values, (AxisAngle({0, 0, 1}, 30.0f) * rest.rotation).normalized());
+    wem::SubTrack& sc = track(channel(2, wem::Channel::Scale, wem::geom::AttrType::F32x3), wem::Interpolation::Linear);
+    Append(sc.values, rest.scale);
+    Append(sc.values, Vector3f{1.5f, 1.5f, 1.5f});
+    wem::SubTrack& arm = track(channel(5, wem::Channel::Translation, wem::geom::AttrType::F32x3), wem::Interpolation::Linear);
+    Append(arm.values, Vector3f{0, 14, 55});
+    Append(arm.values, Vector3f{0, 20, 55});
+    document.clips.push_back(std::move(clip));
+    return document;
+}
+
+void CheckClose(const Quaternion& a, const Quaternion& b) {
+    // q and -q are one turn.
+    const f32 dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+    CHECK(std::abs(dot) == Catch::Approx(1.0f).margin(kEps));
+}
+
+} // namespace
+
+TEST_CASE("an explicit rig's keys take its rest's move, and undo with it", "[edit][sc2]") {
+    // EDIT_MODE_SC2_PROFILE_PLAN.md S3.3: an `.m3` channel holds the whole
+    // local, so a key that stood at the rest stands at the moved rest.
+    wem::Document document = KeyedDocument(BuildTree(wem::RigConvention::ExplicitBind));
+    const wem::Clip was = document.clips[0];
+    wem::NodeTree& tree = document.models[0].nodes;
+    const wem::Transform wanted = Trs({7, -2, -12}, AxisAngle({0, 1, 0}, 25.0f), {1.1f, 1.1f, 1.1f});
+    edit::NodeRestEdit edit = edit::SetNodeLocal(tree, 2, wanted);
+    REQUIRE_FALSE(edit.empty());
+    edit::FollowRestChannels(document, 0, edit);
+    CHECK(edit.followed.size() == 3u);
+
+    const std::vector<wem::SubTrack>& tracks = document.clips[0].containers[0].subTracks;
+    CheckClose(KeyOf<Vector3f>(tracks[0], 0), wanted.translation);
+    CheckClose(KeyOf<Quaternion>(tracks[1], 0), wanted.rotation);
+    CheckClose(KeyOf<Vector3f>(tracks[2], 0), wanted.scale);
+    // A later key takes the same move: the step added, the turn applied.
+    REQUIRE(edit.before[0].node == 2u);
+    const wem::Transform rest = edit.before[0].local;
+    const Quaternion turn = (wanted.rotation * rest.rotation.inverse()).normalized();
+    CheckClose(KeyOf<Vector3f>(tracks[0], 1), wanted.translation + Vector3f{0, 3, 1});
+    CheckClose(KeyOf<Quaternion>(tracks[1], 1),
+               (turn * (AxisAngle({0, 0, 1}, 30.0f) * rest.rotation).normalized()).normalized());
+    // A node the edit did not move keeps its keys.
+    CHECK(tracks[3].values == was.containers[0].subTracks[3].values);
+
+    // One step: the rest and its keys go back and come again together.
+    const wem::Clip moved = document.clips[0];
+    edit::Undo(document, edit, 0);
+    for (usize t = 0; t < tracks.size(); ++t)
+        CHECK(tracks[t].values == was.containers[0].subTracks[t].values);
+    edit::Redo(document, edit, 0);
+    for (usize t = 0; t < tracks.size(); ++t)
+        CHECK(tracks[t].values == moved.containers[0].subTracks[t].values);
+
+    // A pivot rig's channel is an offset from the rest, which follows it already.
+    wem::Document pivot = KeyedDocument(BuildTree(wem::RigConvention::PivotRelative));
+    const wem::Clip kept = pivot.clips[0];
+    edit::NodeRestEdit offset = edit::SetNodeLocal(pivot.models[0].nodes, 2, wanted);
+    edit::FollowRestChannels(pivot, 0, offset);
+    CHECK(offset.followed.empty());
+    for (usize t = 0; t < kept.containers[0].subTracks.size(); ++t)
+        CHECK(pivot.clips[0].containers[0].subTracks[t].values == kept.containers[0].subTracks[t].values);
+}
+
+TEST_CASE("a mirrored key on an explicit rig lands where the source's reflection stands", "[edit][sc2]") {
+    // MirrorKeyFrame: the shin's key, reflected, put on the tail, whose parent
+    // chain is another. The tail's world is the reflection of the shin's.
+    const wem::NodeTree tree = BuildTree(wem::RigConvention::ExplicitBind);
+    constexpr u32 kFrom = 3, kOnto = 4;
+    const wem::Transform key = Trs({2, -3, 7}, AxisAngle({1, 2, 3}, 40.0f));
+    for (const edit::MirrorAxis axis : {edit::MirrorAxis::X, edit::MirrorAxis::Y, edit::MirrorAxis::Z}) {
+        INFO(static_cast<int>(axis));
+        const std::optional<wem::Transform> frame = edit::MirrorKeyFrame(tree, kFrom, kOnto, axis);
+        REQUIRE(frame.has_value());
+        const wem::Transform landed =
+            wem::Compose(edit::EffectiveParentBind(tree, kOnto), wem::Compose(*frame, edit::MirroredTransform(key, axis)));
+        const wem::Transform wanted =
+            edit::MirroredTransform(wem::Compose(edit::EffectiveParentBind(tree, kFrom), key), axis);
+        CheckClose(wem::ToMatrix(landed), wem::ToMatrix(wanted));
+    }
+    // A pivot rig's key is an offset, mirrored as it is.
+    CHECK_FALSE(
+        edit::MirrorKeyFrame(BuildTree(wem::RigConvention::PivotRelative), kFrom, kOnto, edit::MirrorAxis::X).has_value());
+}
+
+TEST_CASE("an explicit rig's bone points at its child bone's bind", "[edit][sc2]") {
+    // Its pivots are unset: Skin's segment reads the bind frames.
+    const wem::NodeTree tree = BuildTree(wem::RigConvention::ExplicitBind);
+    const Vector3f gap = tree.worldBind(3).translation - tree.worldBind(2).translation;
+    CheckClose(edit::BoneSegment(tree, 2), gap.normalized());
 }

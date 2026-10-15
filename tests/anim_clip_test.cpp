@@ -30,6 +30,7 @@
 #include <iterator>
 #include <map>
 #include <numeric>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -321,6 +322,52 @@ TEST_CASE("every clip command undoes and redoes to the byte", "[anim][a6]") {
         CHECK(wem::ClipMoveSpeed(document.clips[walk]) == 190.5f);
         // The properties touch no key and do not detach (§7.5).
         CHECK(edit::OnImportedTimeline(document.clips[walk]));
+    }
+    // EDIT_MODE_SC2_PROFILE_PLAN.md S6.4, both ways.
+    SECTION("StarCraft II's sequence fields") {
+        edit::Sc2SequenceFields fields = edit::Sc2FieldsOf(document.clips[walk]);
+        CHECK(fields.blendMs == 100u);
+        CHECK_FALSE(fields.alwaysGlobal);
+        fields.alwaysGlobal = true;
+        fields.globalInPreviewer = true;
+        fields.blendMs = 250;
+        fields.replayEnd = 3;
+        RoundTrip(session, [&](wem::Document& d) { return edit::SetClipSc2Fields(d, model, walk, fields); });
+        const edit::Sc2SequenceFields set = edit::Sc2FieldsOf(document.clips[walk]);
+        CHECK(set.alwaysGlobal);
+        CHECK(set.globalInPreviewer);
+        CHECK(set.blendMs == 250u);
+        CHECK(set.replayEnd == 3u);
+        fields.alwaysGlobal = false;
+        fields.globalInPreviewer = false;
+        RoundTrip(session, [&](wem::Document& d) { return edit::SetClipSc2Fields(d, model, walk, fields); });
+        CHECK_FALSE(edit::Sc2FieldsOf(document.clips[walk]).alwaysGlobal);
+        CHECK_FALSE(edit::Sc2FieldsOf(document.clips[walk]).globalInPreviewer);
+        CHECK(edit::SetClipSc2Fields(document, model, walk, fields).empty());
+    }
+    // S6.5: what a firing hands the game.
+    SECTION("an event's fields") {
+        u32 clip = wem::kInvalidIndex;
+        for (u32 c = 0; c < document.clips.size() && clip == wem::kInvalidIndex; ++c)
+            if (!document.clips[c].events.empty())
+                clip = c;
+        REQUIRE(clip != wem::kInvalidIndex);
+        const wem::ClipEvent& firing = document.clips[clip].events[0];
+        const edit::EventRef event{firing.node, edit::Milliseconds(firing.time)};
+        std::optional<edit::EventFields> fields = edit::EventFieldsOf(document, clip, event);
+        REQUIRE(fields);
+        CHECK(fields->name == firing.name);
+        fields->name = "Evt_Fade";
+        fields->option = "Hold";
+        fields->value = 7;
+        fields->extra = 2;
+        RoundTrip(session, [&](wem::Document& d) { return edit::SetEventFields(d, model, clip, event, *fields); });
+        const wem::ClipEvent& set = document.clips[clip].events[0];
+        CHECK(set.name == "Evt_Fade");
+        CHECK(set.option == "Hold");
+        CHECK(set.value == 7u);
+        CHECK(set.extra == 2u);
+        CHECK(edit::SetEventFields(document, model, clip, {event.node, event.ms + 1}, *fields).empty());
     }
     SECTION("duration, trimmed and stretched") {
         RoundTrip(session, [&](wem::Document& d) { return edit::SetClipDuration(d, model, walk, 0.6f, false); });

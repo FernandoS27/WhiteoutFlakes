@@ -51,7 +51,7 @@ u32 M2VersionOf(const wem::Model& model, wem::ProfileId profile) {
 /// A source's own version is not kept: v30+ reads as Heroes, and a StarCraft II
 /// export is pinned to 29 whatever it was read at.
 u32 M3VersionOf(const wem::Model&, wem::ProfileId profile) {
-    return wem::M3Converter::ExportVersionFor(profile);
+    return M3VersionForWemProfile(profile);
 }
 
 /// Give a texture MDX cannot name the one key the host can still resolve.
@@ -481,14 +481,20 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
 #if WDX_ENABLE_M3
     if (formatId == "m3") {
         wem::M3Converter converter;
+        auto map = std::make_shared<wem::M3ExportMap>();
         wem::Result<::whiteout::m3::Model> converted =
-            converter.toM3(*source, profile, M3VersionOf(source->models.front(), profile));
+            converter.toM3(*source, profile, M3VersionOf(source->models.front(), profile), {}, map.get());
         result.diagnostics.append(converted.diagnostics);
         if (!converted.ok()) {
             result.error = "converting '" + parsed.name + "' to a StarCraft II model failed";
             return result;
         }
-        result.source = std::make_shared<M3ModelAdapter>(converted.take());
+        // The map of the conversion drawn, so an editor's crossings are this
+        // file's by construction (EDIT_MODE_SC2_PROFILE_PLAN.md P11).
+        auto adapter = std::make_shared<M3ModelAdapter>(converted.take());
+        adapter->SetDrawnMap(map);
+        result.m3Map = std::move(map);
+        result.source = std::move(adapter);
         return result;
     }
 #endif

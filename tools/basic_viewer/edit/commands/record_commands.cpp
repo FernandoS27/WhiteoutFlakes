@@ -412,6 +412,8 @@ std::optional<CommandResult> SetNode(EditSession& session, u32 index, const json
     props.flags = patched.flags;
     props.uniformScaleOnly = patched.uniformScaleOnly;
     props.payload = patched.payload;
+    props.billboards = patched.sc2Billboards;
+    props.shadowBox = patched.sc2ShadowBox;
     bool changed = Commits(session, SetNodeProps(tree, index, std::move(props)));
     for (const auto& [field, value] : effects) {
         EffectFieldEdit edit(session, index, *field, *field->ref(tree.nodes[index]));

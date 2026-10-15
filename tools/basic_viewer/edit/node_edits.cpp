@@ -1,6 +1,7 @@
 #include "edit/node_edits.h"
 
 #include "edit/edit_scope.h"
+#include "edit/game_names.h"
 
 #include <whiteout/models/wem/nodes/remove.h>
 #include <whiteout/models/wem/optimize.h>
@@ -64,6 +65,10 @@ bool SameRest(const NodeRestState& a, const NodeRestState& b) {
 /// Whether @p edit changed nothing but bones' and helpers' pose rows, which no
 /// renderer reads: their bind frames.
 bool RowsOnly(const NodeRestEdit& edit, const NodeTree& tree) {
+    // An explicit rig skins through its bind, which `toM3` writes as `IREF`:
+    // there a row draws (EDIT_MODE_SC2_PROFILE_PLAN.md S3.3).
+    if (tree.rig != wem::RigConvention::PivotRelative)
+        return false;
     for (usize i = 0; i < edit.before.size() && i < edit.after.size(); ++i) {
         const NodeRestState& a = edit.before[i];
         const NodeRestState& b = edit.after[i];
@@ -224,6 +229,16 @@ NodeRestEdit ApplyToSubtrees(NodeTree& tree, const std::vector<u32>& roots,
 // `reflect()`, so they are compared through it (`SameReflected`): the emitter
 // systems (WEM §10.9) carry a hundred fields each, and a hand-written list would
 // be one more to keep in step with the payload's own.
+
+/// The node's StarCraft II records beside its payload, alike.
+bool SameSc2Records(const NodeProps& a, const NodeProps& b) {
+    if (a.billboards.size() != b.billboards.size() || a.shadowBox.has_value() != b.shadowBox.has_value())
+        return false;
+    for (usize i = 0; i < a.billboards.size(); ++i)
+        if (!wem::SameReflected(a.billboards[i], b.billboards[i]))
+            return false;
+    return !a.shadowBox || wem::SameReflected(*a.shadowBox, *b.shadowBox);
+}
 
 bool SamePayload(const wem::NodePayload& a, const wem::NodePayload& b) {
     if (a.index() != b.index())
@@ -576,6 +591,8 @@ NodeProps CaptureNodeProps(const NodeTree& tree, u32 node) {
     props.flags = source.flags;
     props.uniformScaleOnly = source.uniformScaleOnly;
     props.payload = source.payload;
+    props.billboards = source.sc2Billboards;
+    props.shadowBox = source.sc2ShadowBox;
     return props;
 }
 
@@ -587,6 +604,8 @@ void RestoreNodeProps(NodeTree& tree, u32 node, const NodeProps& props) {
     target.flags = props.flags;
     target.uniformScaleOnly = props.uniformScaleOnly;
     target.payload = props.payload;
+    target.sc2Billboards = props.billboards;
+    target.sc2ShadowBox = props.shadowBox;
 }
 
 namespace {
@@ -599,7 +618,7 @@ NodePropsEdit WriteNodeProps(NodeTree& tree, u32 node, NodeProps props, bool kee
     NodeProps before = CaptureNodeProps(tree, node);
     if (before.name == props.name && before.flags == props.flags &&
         before.uniformScaleOnly == props.uniformScaleOnly &&
-        SamePayload(before.payload, props.payload))
+        SamePayload(before.payload, props.payload) && SameSc2Records(before, props))
         return edit;
 
     // Through the same machinery a move goes through, for the inherit bits:
@@ -614,6 +633,8 @@ NodePropsEdit WriteNodeProps(NodeTree& tree, u32 node, NodeProps props, bool kee
         target.flags = props.flags;
         target.uniformScaleOnly = props.uniformScaleOnly;
         target.payload = props.payload;
+        target.sc2Billboards = props.billboards;
+        target.sc2ShadowBox = props.shadowBox;
         if (keepWorld)
             target.local = wem::FromMatrix(
                 world * Matrix44f::inverse(wem::ToMatrix(EffectiveParentBind(tree, node))));
@@ -667,11 +688,18 @@ bool NodeNameTaken(const NodeTree& tree, std::string_view name) {
     return false;
 }
 
-std::span<const char* const> AttachmentPointNames() {
+std::span<const char* const> AttachmentPointNames(wem::ProfileId profile) {
     static constexpr const char* kPoints[] = {
         "Origin Ref",     "Overhead Ref",  "Head Ref",       "Chest Ref", "Hand Left Ref",
         "Hand Right Ref", "Foot Left Ref", "Foot Right Ref", "Weapon Ref",
     };
+    if (wem::IsStarCraft(profile)) {
+        // The table's positions (`Pos_`) come first; its points run to the end.
+        const std::span<const char* const> names = GameNames(profile, GameNameList::Attachments);
+        for (usize i = 0; i < names.size(); ++i)
+            if (std::string_view(names[i]).starts_with("Ref_"))
+                return names.subspan(i);
+    }
     return std::span<const char* const>(kPoints, std::size(kPoints));
 }
 
@@ -720,6 +748,13 @@ wem::Transform MirroredTransform(const wem::Transform& transform, MirrorAxis axi
         if (c != k)
             out.rotation.data[c] = -out.rotation.data[c];
     return out;
+}
+
+std::optional<wem::Transform> MirrorKeyFrame(const wem::NodeTree& tree, u32 from, u32 onto, MirrorAxis axis) {
+    if (tree.rig != wem::RigConvention::ExplicitBind || from >= tree.size() || onto >= tree.size())
+        return std::nullopt;
+    return wem::Compose(wem::Inverse(EffectiveParentBind(tree, onto)),
+                        MirroredTransform(EffectiveParentBind(tree, from), axis));
 }
 
 namespace {
@@ -797,10 +832,10 @@ void MirrorPoses(NodeTree& tree, u32 node, MirrorAxis axis) {
 /// §4.3: a name no node answers to, at most 79 bytes.
 ///
 /// 1. Mirrored, and the name carries an L/R token: the swap, if it is free.
-/// 2. An attachment: the first Warcraft III point nothing claims, because the
-///    game finds one by name.
+/// 2. An attachment: the first point of @p profile's game nothing claims,
+///    because the game finds one by name.
 /// 3. Otherwise: the source name with its trailing digits bumped.
-std::string CopyName(const NodeTree& tree, const Node& copy, bool mirrored) {
+std::string CopyName(const NodeTree& tree, const Node& copy, bool mirrored, wem::ProfileId profile) {
     if (mirrored) {
         const std::string swapped = wem::skinning::MirroredName(copy.name);
         if (!swapped.empty() && swapped.size() <= kMaxNodeNameBytes &&
@@ -808,7 +843,7 @@ std::string CopyName(const NodeTree& tree, const Node& copy, bool mirrored) {
             return swapped;
     }
     if (copy.kind == wem::NodeKind::Attachment)
-        for (const char* point : AttachmentPointNames())
+        for (const char* point : AttachmentPointNames(profile))
             if (!NodeNameTaken(tree, point))
                 return point;
     return UniqueNodeName(tree, copy.name);
@@ -937,9 +972,7 @@ void CopyAnimation(wem::Document& document, u32 model, const std::vector<u32>& s
             const u32 parent = tree.nodes[sources[i]].parent;
             if (tree.rig != wem::RigConvention::ExplicitBind || parent >= tree.size() || copied(parent))
                 continue;
-            const u32 copy = edit.first + static_cast<u32>(i);
-            mirrors[i].frame = wem::Compose(wem::Inverse(EffectiveParentBind(tree, copy)),
-                                            MirroredTransform(EffectiveParentBind(tree, sources[i]), *mirror));
+            mirrors[i].frame = MirrorKeyFrame(tree, sources[i], edit.first + static_cast<u32>(i), *mirror);
         }
     }
 
@@ -1005,7 +1038,7 @@ void CopyAnimation(wem::Document& document, u32 model, const std::vector<u32>& s
 } // namespace
 
 NodeCopyEdit CopyNodes(NodeTree& tree, const std::vector<u32>& nodes,
-                       std::optional<MirrorAxis> mirror) {
+                       std::optional<MirrorAxis> mirror, wem::ProfileId profile) {
     NodeCopyEdit edit;
     const std::vector<u32> sources = CopySources(tree, nodes);
     if (sources.empty())
@@ -1026,7 +1059,7 @@ NodeCopyEdit CopyNodes(NodeTree& tree, const std::vector<u32>& nodes,
         const u32 parent = copy.parent;
         if (parent < copyOf.size() && copyOf[parent] != wem::kInvalidNode)
             copy.parent = copyOf[parent];
-        copy.name = CopyName(tree, copy, mirror.has_value());
+        copy.name = CopyName(tree, copy, mirror.has_value(), profile);
         if (mirror) {
             MirrorPayload(copy.payload, *mirror);
             // A tip in the node's frame mirrors as a point does: the copy's
@@ -1098,7 +1131,7 @@ NodeCopyEdit CopyNodes(wem::Document& document, u32 model, const std::vector<u32
         return {};
     NodeTree& tree = document.models[model].nodes;
     const std::vector<u32> sources = CopySources(tree, nodes);
-    NodeCopyEdit edit = CopyNodes(tree, sources, mirror);
+    NodeCopyEdit edit = CopyNodes(tree, sources, mirror, document.defaultProfile);
     if (!edit.empty())
         CopyAnimation(document, model, sources, mirror, edit);
     return edit;
@@ -1107,6 +1140,16 @@ NodeCopyEdit CopyNodes(wem::Document& document, u32 model, const std::vector<u32
 bool CreatableNodeKind(wem::ProfileId profile, wem::NodeKind kind) {
     if (!wem::CarriesNodeKind(profile, kind))
         return false;
+    // StarCraft II and Heroes make the kinds both games share and their own
+    // emitters, fields, warps and projectors (EDIT_MODE_SC2_PROFILE_PLAN.md
+    // S3.9, S5, S7); a hit test is a collision shape the Create tab offers as
+    // a tool of its own (`ToolOffered`).
+    if (wem::IsStarCraft(profile))
+        return kind == wem::NodeKind::Bone || kind == wem::NodeKind::Helper || kind == wem::NodeKind::Attachment ||
+               kind == wem::NodeKind::Light || kind == wem::NodeKind::Camera ||
+               kind == wem::NodeKind::Sc2ParticleEmitter || kind == wem::NodeKind::Sc2RibbonEmitter ||
+               kind == wem::NodeKind::ForceField || kind == wem::NodeKind::VertexWarp ||
+               kind == wem::NodeKind::Projector;
     const bool particle = kind == wem::NodeKind::ParticleEmitter;
     const bool ribbon = kind == wem::NodeKind::RibbonEmitter;
     if (!particle && !ribbon)
@@ -1406,7 +1449,7 @@ NodePropsEdit MakePropsEdit(const NodeTree& tree, u32 node, NodeProps before) {
     NodeProps after = CaptureNodeProps(tree, node);
     if (before.name == after.name && before.flags == after.flags &&
         before.uniformScaleOnly == after.uniformScaleOnly &&
-        SamePayload(before.payload, after.payload))
+        SamePayload(before.payload, after.payload) && SameSc2Records(before, after))
         return edit;
     edit.node = node;
     edit.before = std::move(before);
@@ -1522,14 +1565,107 @@ void Redo(NodeTree& tree, const NodeCopyEdit& edit) {
         AppendCopiedNodes(tree, edit);
 }
 
+namespace {
+
+/// @p edit's followed tracks set to their values before or after.
+void PutFollowed(wem::Document& document, const NodeRestEdit& edit, bool after) {
+    for (const NodeRestEdit::FollowedTrack& followed : edit.followed) {
+        if (followed.clip >= document.clips.size() ||
+            followed.container >= document.clips[followed.clip].containers.size())
+            continue;
+        std::vector<wem::SubTrack>& tracks = document.clips[followed.clip].containers[followed.container].subTracks;
+        if (followed.track < tracks.size())
+            tracks[followed.track].values = after ? followed.after : followed.before;
+    }
+}
+
+/// One key element of a transform track moved as its rest moved. A Hermite
+/// translation tangent is a derivative, which the step does not reach.
+void FollowElement(u8* element, wem::Channel channel, bool value, const Vector3f& step, const Quaternion& turn,
+                   const Vector3f& grow) {
+    if (channel == wem::Channel::Translation) {
+        Vector3f v;
+        std::memcpy(&v, element, sizeof(v));
+        if (value)
+            v = v + step;
+        std::memcpy(element, &v, sizeof(v));
+    } else if (channel == wem::Channel::Rotation) {
+        Quaternion q;
+        std::memcpy(&q, element, sizeof(q));
+        q = (turn * q).normalized();
+        std::memcpy(element, &q, sizeof(q));
+    } else if (channel == wem::Channel::Scale) {
+        Vector3f v;
+        std::memcpy(&v, element, sizeof(v));
+        v = Vector3f{v.x * grow.x, v.y * grow.y, v.z * grow.z};
+        std::memcpy(element, &v, sizeof(v));
+    }
+}
+
+} // namespace
+
+void FollowRestChannels(wem::Document& document, u32 model, NodeRestEdit& edit) {
+    if (model >= document.models.size() || !edit.followed.empty() ||
+        document.models[model].nodes.rig != wem::RigConvention::ExplicitBind)
+        return;
+    const wem::AnimChannelTable& table = document.models[model].animChannels;
+    const auto ratio = [](f32 now, f32 was) { return std::abs(was) > 1e-12f ? now / was : 1.0f; };
+    for (usize i = 0; i < edit.before.size() && i < edit.after.size(); ++i) {
+        const wem::Transform& was = edit.before[i].local;
+        const wem::Transform& now = edit.after[i].local;
+        const u32 node = edit.after[i].node;
+        const Vector3f step = now.translation - was.translation;
+        const Quaternion turn = (now.rotation * was.rotation.inverse()).normalized();
+        const Vector3f grow{ratio(now.scale.x, was.scale.x), ratio(now.scale.y, was.scale.y),
+                            ratio(now.scale.z, was.scale.z)};
+        const bool moved = step.length_squared() > 0.0f || 1.0f - std::abs(turn.w) > 1e-7f ||
+                           grow.x != 1.0f || grow.y != 1.0f || grow.z != 1.0f;
+        if (!moved)
+            continue;
+        for (const wem::AnimChannel& channel : table.channels) {
+            const wem::TrackTarget& target = channel.target;
+            const bool vector = channel.valueType == wem::geom::AttrType::F32x3;
+            if (target.kind != wem::TrackTarget::Kind::Node || target.node != node ||
+                !((target.channel == wem::Channel::Translation && vector) ||
+                  (target.channel == wem::Channel::Scale && vector) ||
+                  (target.channel == wem::Channel::Rotation && channel.valueType == wem::geom::AttrType::Quat)))
+                continue;
+            const usize size = wem::geom::AttrTypeSize(channel.valueType);
+            for (u32 c = 0; c < document.clips.size(); ++c) {
+                if (document.clips[c].model != model)
+                    continue;
+                for (u32 k = 0; k < document.clips[c].containers.size(); ++k) {
+                    std::vector<wem::SubTrack>& tracks = document.clips[c].containers[k].subTracks;
+                    for (u32 t = 0; t < tracks.size(); ++t) {
+                        wem::SubTrack& track = tracks[t];
+                        if (track.channel != channel.id || !track.wellSized(channel.valueType))
+                            continue;
+                        NodeRestEdit::FollowedTrack followed{c, k, t, track.values, {}};
+                        const u32 per = wem::ValuesPerKey(track.interp);
+                        for (usize key = 0; key < track.keyCount(); ++key)
+                            for (u32 slot = 0; slot < per; ++slot)
+                                FollowElement(track.values.data() + (key * per + slot) * size, target.channel,
+                                              slot == 0 || track.interp != wem::Interpolation::Hermite, step, turn,
+                                              grow);
+                        followed.after = track.values;
+                        edit.followed.push_back(std::move(followed));
+                    }
+                }
+            }
+        }
+    }
+}
+
 void Undo(wem::Document& document, const NodeRestEdit& edit, u32 model) {
     if (model < document.models.size())
         Undo(document.models[model].nodes, edit);
+    PutFollowed(document, edit, false);
 }
 
 void Redo(wem::Document& document, const NodeRestEdit& edit, u32 model) {
     if (model < document.models.size())
         Redo(document.models[model].nodes, edit);
+    PutFollowed(document, edit, true);
 }
 
 void Undo(wem::Document& document, const NodePropsEdit& edit, u32 model) {

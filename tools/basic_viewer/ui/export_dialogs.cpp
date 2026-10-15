@@ -291,7 +291,19 @@ void ExportDialogs::ExportM3() {
         return;
     ctx_.app.Edit().PrepareExport();
     PreparePhysicsChoices();
+    PrepareM3Choices(m3_.Values());
     m3_.Open(std::move(target));
+}
+
+void ExportDialogs::PrepareM3Choices(M3Choices& o) {
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    const wem::ProfileId shown = state.edit                                  ? state.edit->DrawnProfile()
+                                 : state.sourceGame != wem::ProfileId::Count ? state.sourceGame
+                                                                             : state.interchangeProfile;
+    o.profile = shown == wem::ProfileId::Heroes ? 1 : 0;
+    o.checks.reset();
+    o.checkedProfile = -1;
+    o.checkError.clear();
 }
 
 // Out of the Blizzard family: any model WEM reads, lowered to metallic-roughness
@@ -345,8 +357,10 @@ bool ExportDialogs::OpenForShot(std::string_view dialog) {
         PrepareMdxChoices(mdx_.Values(), dialog == "dialog-mdl");
         mdx_.Open(shot);
     }
-    else if (dialog == "dialog-m3")
+    else if (dialog == "dialog-m3") {
+        PrepareM3Choices(m3_.Values());
         m3_.Open(withExtension(".m3"));
+    }
     else if (dialog == "dialog-gltf")
         gltf_.Open(withExtension(".glb"));
     else if (dialog == "dialog-obj") {
@@ -593,6 +607,7 @@ void ExportDialogs::M3Rows(M3Choices& o, bool folderHints) {
     ImGui::TextDisabled("%s", i18n::tr("dialog.m3.war3_mod_hint"));
     ImGui::EndDisabled();
     ReduceKeysRow(o.reduceKeys, o.reducePercent);
+    CheckRow(o);
     // D6: a baked clip plays its source's physics, or its keys.
     if (o.baked > 0) {
         ImGui::Separator();
@@ -606,6 +621,38 @@ void ExportDialogs::M3Rows(M3Choices& o, bool folderHints) {
         o.bakedKeys = keys == 1;
         ImGui::TextDisabled("%s", i18n::tr(o.bakedKeys ? "dialog.m3.baked.keys.tip" : "dialog.m3.baked.live.tip"));
     }
+}
+
+// The *Check* row (EDIT_MODE_SC2_PROFILE_PLAN.md S3.6): the export run up to
+// its write, and the rules of the game's editor the file would break, each
+// with what fixes it. The export and Commit check again as they write.
+void ExportDialogs::CheckRow(M3Choices& o) {
+    ImGui::Separator();
+    if (ImGui::Button(i18n::tr("dialog.m3.check"))) {
+        o.checkError.clear();
+        o.checks = ctx_.app.Exports().CheckM3(M3OptionsOf(o), o.checkError);
+        o.checkedProfile = o.profile;
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", i18n::tr("dialog.m3.check.tip"));
+    // An answer for the other game is not this one's.
+    if (o.checkedProfile != o.profile)
+        return;
+    if (!o.checkError.empty()) {
+        ui::ErrorText(i18n::tr("dialog.m3.check.failed"), o.checkError.c_str());
+        return;
+    }
+    if (!o.checks)
+        return;
+    if (o.checks->empty()) {
+        ImGui::TextDisabled("%s", i18n::tr("dialog.m3.check.clean"));
+        return;
+    }
+    char line[128];
+    std::snprintf(line, sizeof(line), i18n::tr("dialog.m3.check.broken"), static_cast<int>(o.checks->size()));
+    ImGui::TextUnformatted(line);
+    for (const std::string& broken : *o.checks)
+        ImGui::BulletText("%s", broken.c_str());
 }
 
 M3ExportOptions ExportDialogs::M3OptionsOf(const M3Choices& o) {
@@ -735,6 +782,7 @@ void ExportDialogs::OpenCommit(std::filesystem::path archive, CommitGame game) {
     } else {
         o.convert = caps.exportM3;
         o.modelPath = CommitModelPath(archive, o.kind, game, stem, {});
+        PrepareM3Choices(o.m3);
     }
     PreparePhysicsChoices();
     o.mdx.bakeable = mdx_.Values().bakeable;

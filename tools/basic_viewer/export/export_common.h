@@ -42,6 +42,9 @@ struct ExportSubject {
     /// as one profile, and keeps nothing MDX has no field for. Last, so the
     /// positional initialisers that predate it still mean what they say.
     const ::whiteout::models::wem::Document* document = nullptr;
+    /// A `.m3` read out of a storage converts as that install's game, not as
+    /// its version says (EDIT_MODE_SC2_PROFILE_PLAN.md P8).
+    std::optional<::whiteout::models::wem::ProfileId> m3Profile;
 };
 
 /// What an export did with the textures of the model it wrote.

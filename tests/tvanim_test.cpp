@@ -18,6 +18,7 @@
 #include "edit/material_edits.h"
 #include "edit/timeline_state.h"
 #include "edit/tvanim.h"
+#include "io/m3/m3_model_adapter.h"
 
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/anim/mdx_uv.h>
@@ -309,6 +310,104 @@ TEST_CASE("the gizmo's box turns with the set", "[tvanim][v1]") {
 
 // ============================================================================
 // V2, V4: what a gesture writes, and how
+// StarCraft II's arm (EDIT_MODE_SC2_PROFILE_PLAN.md S4.11): `S * R` about the
+// centre, with the offset taken off ahead of both.
+TEST_CASE("StarCraft II's matrix is the one the .m3 adapter composes", "[tvanim][sc2]") {
+    const edit::TvGame& game = *edit::TvGameOf(wem::ProfileId::Sc2);
+    CHECK(edit::TvGameOf(wem::ProfileId::Heroes) == &game);
+    for (const edit::TvValues& values :
+         {edit::TvValues{}, edit::TvValues{{0.3f, -0.2f}, 0.7f, {2.0f, 3.0f}},
+          edit::TvValues{{-1.5f, 0.25f}, -2.4f, {0.5f, 1.5f}}}) {
+        const wem::Matrix3x2f ours = game.matrix(values);
+        f32 row0[4], row1[4];
+        io::M3ComposeUvTransform(values.translation, Vector3f{0.0f, 0.0f, values.angle}, values.scale, row0, row1);
+        CHECK(ours.m[0][0] == Approx(row0[0]).margin(1e-5f));
+        CHECK(ours.m[0][1] == Approx(row0[1]).margin(1e-5f));
+        CHECK(ours.m[0][2] == Approx(row0[3]).margin(1e-5f));
+        CHECK(ours.m[1][0] == Approx(row1[0]).margin(1e-5f));
+        CHECK(ours.m[1][1] == Approx(row1[1]).margin(1e-5f));
+        CHECK(ours.m[1][2] == Approx(row1[3]).margin(1e-5f));
+        // A layer's rest reads back as the values that compose it.
+        const edit::TvValues back = game.fixed(ours);
+        CHECK(back.translation.x == Approx(values.translation.x).margin(1e-4f));
+        CHECK(back.translation.y == Approx(values.translation.y).margin(1e-4f));
+        CHECK(back.scale.x == Approx(values.scale.x).margin(1e-4f));
+        CHECK(back.scale.y == Approx(values.scale.y).margin(1e-4f));
+        CHECK_FALSE(game.unplayable(ours));
+    }
+    wem::Matrix3x2f shear;
+    shear.m[0][1] = 0.5f;
+    CHECK(game.unplayable(shear));
+}
+
+TEST_CASE("StarCraft II's solve draws the drag applied to the old picture", "[tvanim][sc2]") {
+    const edit::TvGame& game = *edit::TvGameOf(wem::ProfileId::Sc2);
+    const Vector2f points[] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {0.3f, 0.8f}, {-0.4f, 1.6f}};
+    const Vector2f pivots[] = {{0.5f, 0.5f}, {0.1f, 0.9f}, {1.4f, -0.3f}};
+    for (const edit::TvValues& start :
+         {edit::TvValues{}, edit::TvValues{{0.3f, -0.2f}, 0.7f, {2.0f, 2.0f}},
+          edit::TvValues{{-1.5f, 0.25f}, -2.4f, {0.5f, 1.5f}}}) {
+        const wem::Matrix3x2f before = game.matrix(start);
+        const Vector2f delta{0.37f, -0.12f};
+        const wem::Matrix3x2f moved = game.matrix(game.move(start, delta));
+        for (const Vector2f& p : points) {
+            CHECK(Apply(moved, p).x == Approx(Apply(before, p).x + delta.x).margin(1e-4f));
+            CHECK(Apply(moved, p).y == Approx(Apply(before, p).y + delta.y).margin(1e-4f));
+        }
+        CHECK(game.move(start, delta).angle == start.angle);
+        CHECK(game.move(start, delta).scale == start.scale);
+        const bool uniform = start.scale.x == start.scale.y;
+        for (const Vector2f& pivot : pivots) {
+            // Turn: the set's point at the pivot stays there, and an even
+            // tiling turns the whole picture about it.
+            const f32 phi = 1.1f;
+            const wem::Matrix3x2f turned = game.matrix(game.turn(start, phi, pivot));
+            for (const Vector2f& p : points) {
+                const Vector2f old = Apply(before, p);
+                const Vector2f want = Turned(Vector2f{old.x - pivot.x, old.y - pivot.y}, phi);
+                if (uniform) {
+                    CHECK(Apply(turned, p).x == Approx(want.x + pivot.x).margin(1e-4f));
+                    CHECK(Apply(turned, p).y == Approx(want.y + pivot.y).margin(1e-4f));
+                }
+            }
+            // The set's point that sat at the pivot, whatever the tiling.
+            const f32 det = before.m[0][0] * before.m[1][1] - before.m[0][1] * before.m[1][0];
+            const Vector2f d{pivot.x - before.m[0][2], pivot.y - before.m[1][2]};
+            const Vector2f held{(before.m[1][1] * d.x - before.m[0][1] * d.y) / det,
+                                (before.m[0][0] * d.y - before.m[1][0] * d.x) / det};
+            CHECK(Apply(turned, held).x == Approx(pivot.x).margin(1e-4f));
+            CHECK(Apply(turned, held).y == Approx(pivot.y).margin(1e-4f));
+            // Scale: stretched along the canvas, about the pivot.
+            const Vector2f k{1.5f, 0.6f};
+            const wem::Matrix3x2f scaled = game.matrix(game.scale(start, k, pivot));
+            for (const Vector2f& p : points) {
+                const Vector2f old = Apply(before, p);
+                CHECK(Apply(scaled, p).x == Approx(pivot.x + (old.x - pivot.x) * k.x).margin(1e-4f));
+                CHECK(Apply(scaled, p).y == Approx(pivot.y + (old.y - pivot.y) * k.y).margin(1e-4f));
+            }
+        }
+    }
+}
+
+TEST_CASE("StarCraft II's box stands along the canvas round the set", "[tvanim][sc2]") {
+    const edit::TvGame& game = *edit::TvGameOf(wem::ProfileId::Sc2);
+    const edit::TvValues values{{0.1f, 0.0f}, Degrees(30.0f), {2.0f, 1.0f}};
+    const Vector2f low{0.25f, 0.25f};
+    const Vector2f high{0.75f, 0.5f};
+    const edit::TvBox box = game.box(values, low, high);
+    CHECK(box.axisU.x == 1.0f);
+    CHECK(box.axisV.y == 1.0f);
+    // Every corner of the set is inside it, and each side touches one.
+    f32 touched = 0.0f;
+    for (const Vector2f& corner : {low, Vector2f{high.x, low.y}, high, Vector2f{low.x, high.y}}) {
+        const Vector2f at = Apply(game.matrix(values), corner);
+        CHECK(std::fabs(at.x - box.centre.x) <= box.half.x + 1e-5f);
+        CHECK(std::fabs(at.y - box.centre.y) <= box.half.y + 1e-5f);
+        touched += std::fabs(std::fabs(at.x - box.centre.x) - box.half.x) < 1e-5f ? 1.0f : 0.0f;
+    }
+    CHECK(touched >= 2.0f);
+}
+
 // ============================================================================
 
 TEST_CASE("a turn or a scale about the texture centre writes its own track only", "[tvanim][v2]") {

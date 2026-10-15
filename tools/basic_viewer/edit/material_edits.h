@@ -19,6 +19,7 @@
 //    walks a second list; the snapshots only have to cover what those write.
 // ============================================================================
 
+#include "edit/material_game.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/anim/clip.h>
@@ -26,6 +27,8 @@
 #include <whiteout/models/wem/native/mdx_native.h>
 #include <whiteout/models/wem/profile.h>
 
+#include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -33,9 +36,14 @@ namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
 
-/// Whether the workspace edits @p profile's materials: the Warcraft III
-/// sets, the only ones with a native block `setMaterialBlock` understands.
+/// Whether the workspace edits @p profile's materials: a game with a
+/// `MaterialGame` (Warcraft III, StarCraft II, Heroes).
 bool IsMaterialProfile(wem::ProfileId profile);
+
+/// A material appended to @p set, bound at @p slot at every look, carrying
+/// @p native as its truth. Its common view is empty until its game's block
+/// edit derives it.
+u32 AppendMaterial(wem::ProfileMaterialSet& set, u32 slot, const std::string& name, wem::NativeMaterial native);
 
 // ---- Names ------------------------------------------------------------------
 
@@ -383,10 +391,12 @@ struct TextureRemoveEdit {
 // ---- The commands -------------------------------------------------------------------
 
 /// New (§4.1): a slot named `Material <n>` at the end, bound in every carried
-/// Warcraft III set to that profile's default over document texture
-/// @p colourMap, the neutrals it needs interned. Empty when @p colourMap is not
-/// a texture of the document.
-MaterialAddEdit AddMaterial(wem::Document& document, u32 model, u32 colourMap);
+/// set to that profile's default over document texture @p colourMap, the
+/// neutrals it needs interned. Empty when @p colourMap is not a texture of the
+/// document, unless @p use is `Particles`: a StarCraft emitter's material
+/// draws a colour layer until it is given one.
+MaterialAddEdit AddMaterial(wem::Document& document, u32 model, u32 colourMap,
+                            MaterialUse use = MaterialUse::Surface);
 
 /// Copy (§4.2): a slot named `<name> copy`, bound in each set that binds @p slot
 /// to a copy of that set's material, and animated as the source is — its
@@ -513,6 +523,43 @@ TextureValueEdit SetTexture(wem::Document& document, u32 texture, const wem::Tex
 /// Empty, the document untouched, when WEM refuses.
 TextureRemoveEdit RemoveTextures(wem::Document& document, std::vector<u32> textures,
                                  u32 replacement, std::string* why = nullptr);
+
+// ---- StarCraft II and Heroes (EDIT_MODE_SC2_PROFILE_PLAN.md S4) -------------------
+
+/// One `MAT_` layer slot. Its place in @ref M3LayerSlots is its slot number.
+struct M3LayerSlot {
+    const char* key; ///< Its catalog key.
+    std::optional<wem::native::M3TextureLayer> wem::native::M3Standard::*layer;
+};
+/// The eighteen, in the engine's order.
+std::span<const M3LayerSlot> M3LayerSlots();
+/// A layer over document texture @p texture as the export makes a fresh one,
+/// for an empty slot of @p profile's set of @p model.
+wem::native::M3TextureLayer FreshM3Layer(const wem::Document& document, u32 model, wem::ProfileId profile,
+                                         u32 texture);
+
+/// A StarCraft material's block written and its common view re-derived
+/// (`M3Converter::setMaterialBlock`), with no journal entry: a held gesture.
+bool ApplyM3MaterialBlock(wem::Document& document, u32 model, wem::ProfileId profile, u32 material,
+                          const wem::native::M3Material& block, std::string* why = nullptr);
+/// The same, as one entry; a path the textures lacked is appended with it.
+/// Empty when the library refuses the block or nothing changed.
+MaterialValueEdit SetM3MaterialBlock(wem::Document& document, u32 model, wem::ProfileId profile, u32 material,
+                                     const wem::native::M3Material& block, std::string* why = nullptr);
+
+/// What restoring a MADD makes of it, as the view restores it: the record's
+/// own standard (exact), a likeness inferred from its shader graph, or none.
+struct MaddRestore {
+    enum class State : u8 { Exact, Approximated, Refused };
+    State state = State::Refused;
+    wem::native::M3Material standard;
+};
+MaddRestore RestoreMadd(const wem::native::M3Material& block);
+
+/// Convert to Standard (Q11): a MADD's block replaced by what its restore
+/// draws, in one entry. Empty for one whose restore is refused.
+MaterialValueEdit ConvertMaddToStandard(wem::Document& document, u32 model, wem::ProfileId profile, u32 material,
+                                        std::string* why = nullptr);
 
 // ---- Stepping ---------------------------------------------------------------------
 //

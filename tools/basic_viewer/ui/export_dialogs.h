@@ -14,6 +14,7 @@
 #include "ui/options_modal.h"
 #include "whiteout/flakes/types.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -120,6 +121,10 @@ private:
     // version field is the difference (v29 imports as StarCraft II, v30 as Heroes).
     struct M3Choices {
         i32 profile = 0; // 0 = StarCraft II, 1 = Heroes of the Storm
+        /// The *Check* row's last answer, for the profile it was asked of.
+        std::optional<std::vector<std::string>> checks;
+        i32 checkedProfile = -1;
+        std::string checkError;
         bool textures = true;
         bool exactPasses = false;
         bool sharpenTeamKey = false;
@@ -196,6 +201,10 @@ private:
     MdxExportOptions MdxOptionsOf(const MdxChoices& o, bool rememberPrefix);
     void M3Rows(M3Choices& o, bool folderHints = true);
     M3ExportOptions M3OptionsOf(const M3Choices& o);
+    /// Preselects the game the document is: the session's, or the install a
+    /// `.m3` came out of.
+    void PrepareM3Choices(M3Choices& o);
+    void CheckRow(M3Choices& o);
     usize AttachedAnimationFiles() const;
     void M3SaveRows(M3SaveChoices& o, const std::string& error, bool folderHints = true);
     M3SaveOptions M3SaveOptionsOf(const M3SaveChoices& o);

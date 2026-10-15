@@ -30,12 +30,12 @@ namespace whiteout::flakes::edit {
 namespace wem = ::whiteout::models::wem;
 
 /// The profiles the workspace offers, in the order its list shows them: the
-/// Warcraft III profiles the editor edits, the two HD ones together, and
+/// Warcraft III profiles the editor edits, the two HD ones together, then
 /// `Generic`, the neutral set a document can carry for glTF and every other
-/// reader.
-inline constexpr std::array<wem::ProfileId, 4> kWorkspaceProfiles = {
+/// reader, then StarCraft II and Heroes.
+inline constexpr std::array<wem::ProfileId, 6> kWorkspaceProfiles = {
     wem::ProfileId::Wc3Reforged, wem::ProfileId::Wc3Definitive, wem::ProfileId::Wc3Classic,
-    wem::ProfileId::Generic};
+    wem::ProfileId::Generic,     wem::ProfileId::Sc2,           wem::ProfileId::Heroes};
 
 bool WorkspaceProfile(wem::ProfileId profile);
 
@@ -77,8 +77,9 @@ ProfileRefusal CanConvertProfile(const wem::Document& document, wem::ProfileId p
 
 /// The carried profile Convert would rename to @p profile: Reforged for
 /// Definitive and Definitive for Reforged, which hold the same materials and
-/// differ in the art tier they are read from. `ProfileId::Count` for any other,
-/// and when that one is not carried.
+/// differ in the art tier they are read from; StarCraft II for Heroes and back,
+/// one model for the other game (EDIT_MODE_SC2_PROFILE_PLAN.md S3.4).
+/// `ProfileId::Count` for any other, and when that one is not carried.
 wem::ProfileId ConvertSource(const wem::Document& document, wem::ProfileId profile);
 
 /// One row of the workspace's list.
@@ -166,9 +167,12 @@ ProfileEdit ActivateProfile(wem::Document& document, wem::ProfileId profile, wem
 
 /// Convert: `ConvertSource`'s set becomes @p profile's, in place and whole
 /// (`wem::RenameProfile`): its materials, the nodes and sections in it and the
-/// channels that animate it. Nothing is derived, so nothing is lost. The
-/// session follows when the renamed profile was the one it edits.
-ProfileEdit ConvertProfile(wem::Document& document, wem::ProfileId profile, wem::ProfileId active);
+/// channels that animate it. Nothing is derived. The session follows when the
+/// renamed profile was the one it edits. @p report receives what the other
+/// game's file will not hold: Heroes' `MAT_` has no HDR environment terms, and
+/// StarCraft II's export converts or refuses a `MADD`.
+ProfileEdit ConvertProfile(wem::Document& document, wem::ProfileId profile, wem::ProfileId active,
+                           wem::Diagnostics* report = nullptr);
 
 /// Make Active without the workspace's refusals: @p profile becomes the main
 /// profile, and when that moves the document to another game every clip of

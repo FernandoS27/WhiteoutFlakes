@@ -38,8 +38,8 @@ struct MaterialPreviewOptions {
 };
 
 /// The views a preview of @p profile can answer: a Reforged or Definitive
-/// material is drawn in HD and answers the PBR set, a classic one the legacy
-/// set (§9.4).
+/// material is drawn in HD and answers the PBR set; a classic one, and a
+/// StarCraft II or Heroes one, the legacy set (§9.4).
 inline DebugViewFamily PreviewFamilyOf(::whiteout::models::wem::ProfileId profile) {
     return ::whiteout::models::wem::IsWc3Hd(profile) ? DebugViewFamily::Pbr : DebugViewFamily::Legacy;
 }
@@ -95,9 +95,11 @@ void AppendCheckerBackdrop(::whiteout::models::wem::Document& document, ::whiteo
                            ::whiteout::models::wem::ProfileId profile, u32 version, f32 radius, u32 rigidNode);
 
 /// The sample surface alone, as a mesh with one section on slot 0 drawn by
-/// @p profile. What G13 measures (§14).
+/// @p profile, @p radius across in the document's units. What G13 measures
+/// (§14).
 ::whiteout::models::wem::Mesh BuildPreviewSample(PreviewShape shape, u32 uvSets, u32 tiling,
-                                                 ::whiteout::models::wem::ProfileId profile);
+                                                 ::whiteout::models::wem::ProfileId profile,
+                                                 f32 radius = kPreviewRadius);
 
 /// The Materials workspace's selection (EDIT_MODE_MATERIALS_DESIGN.md §10.2):
 /// the row of each list the form, the preview and the Library commands act on.

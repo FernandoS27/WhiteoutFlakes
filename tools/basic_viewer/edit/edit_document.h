@@ -496,7 +496,8 @@ public:
     std::optional<::whiteout::models::wem::OptimizeOptions> ConversionOptions() const;
     /// Whether entering Edit Mode on the active document converts it — and so
     /// optimizes, and asks how first when `ConversionOptimize::ask` says to. A
-    /// `.wem` is already a document.
+    /// `.wem` is already a document, and a shipped `.m3` enters as it was
+    /// written.
     bool EnterConverts() const;
 
     // ---- The Profiles workspace (profile_edits.h) ----
@@ -563,6 +564,10 @@ private:
     /// in Nodes, Anim Layers' output in the Workshop — and none anywhere else,
     /// which rests the model.
     void FeedPose(DocumentState& state, renderer::model::Actor& actor);
+    /// What StarCraft II's own stages read from their host
+    /// (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5): the Pose Stages tool's test
+    /// ground as the renderer's ground query, and its aim point as @p actor's.
+    void ApplyStagePreview(DocumentState& state, renderer::model::Actor& actor);
     /// The Physics workspace's share of `Tick`: its preview stepped by @p dt.
     void TickPhysicsPreview(DocumentState& state, f32 dt);
     /// Simulate's: the recording asked for once an edit is released, the

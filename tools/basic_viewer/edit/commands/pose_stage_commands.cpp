@@ -74,6 +74,10 @@ const char* EnglishName(wem::StageKind kind) {
         return "Spring";
     case wem::StageKind::Ragdoll:
         return "Ragdoll";
+    case wem::StageKind::Sc2LegIk:
+        return "Leg IK";
+    case wem::StageKind::Sc2Turret:
+        return "Turret";
     default:
         return "Cloth";
     }
@@ -100,7 +104,9 @@ CommandResult StageAdd(CommandContext& context, const json::Value& json) {
                                            {"chain_ik", wem::StageKind::ChainIk},
                                            {"spring", wem::StageKind::Spring},
                                            {"ragdoll", wem::StageKind::Ragdoll},
-                                           {"cloth", wem::StageKind::Cloth}},
+                                           {"cloth", wem::StageKind::Cloth},
+                                           {"sc2_leg_ik", wem::StageKind::Sc2LegIk},
+                                           {"sc2_turret", wem::StageKind::Sc2Turret}},
                                           wem::StageKind::Count);
     const std::vector<u32> driven = args.Handles(HandleKind::Node, "driven");
     const std::vector<u32> nodes = args.Has("sources") ? args.Handles(HandleKind::Node, "sources") : std::vector<u32>{};
@@ -109,12 +115,18 @@ CommandResult StageAdd(CommandContext& context, const json::Value& json) {
         return args.Failed();
     if (kind == wem::StageKind::Count)
         return CommandResult::Fail("kind is required.");
+    if (!StageKindOffered(session.Profile(), kind))
+        return CommandResult::Fail("A " + std::string(EnglishName(kind)) +
+                                   " stage is StarCraft II's and Heroes' own: profile_set to one of them first.");
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     const std::vector<wem::PoseStage> before = document.models[model].poseStages;
     StageEdit edit = AddStage(document, model, kind, driven, nodes, name.c_str());
     if (edit.empty())
-        return CommandResult::Fail("No stage was added: driven names the node(s) it moves.");
+        return CommandResult::Fail(kind == wem::StageKind::Sc2LegIk
+                                       ? "No stage was added: a leg is the parent chain from its first driven node "
+                                         "down to its last."
+                                       : "No stage was added: driven names the node(s) it moves.");
     const std::vector<wem::PoseStage>& after = document.models[model].poseStages;
     u32 index = 0;
     while (index < after.size() && std::any_of(before.begin(), before.end(), [&](const wem::PoseStage& s) {
@@ -214,9 +226,11 @@ void RegisterStageCommands(CommandRegistry& r) {
     const std::string stage = R"("stage":{"description":"The stage's index or name (scene_query {\"kind\":\"stages\"})."})";
     r.Add("stage_add",
           "Add a pose stage: a constraint (position, orientation, look_at, link) driving one node from sources, IK "
-          "(limb_ik: driven upper, lower, end; sources goal then pole), or physics (spring, ragdoll, cloth).",
+          "(limb_ik: driven upper, lower, end; sources goal then pole), physics (spring, ragdoll, cloth), or, under "
+          "StarCraft II and Heroes, the game's own leg IK (sc2_leg_ik: driven root then end, or the end alone) and "
+          "turret (sc2_turret: driven the turret bone).",
           R"({"type":"object","properties":{
-            "kind":{"type":"string","enum":["position","orientation","look_at","link","limb_ik","chain_ik","spring","ragdoll","cloth"]},
+            "kind":{"type":"string","enum":["position","orientation","look_at","link","limb_ik","chain_ik","spring","ragdoll","cloth","sc2_leg_ik","sc2_turret"]},
             "driven":{"description":"The node(s) it moves: handles."},
             "sources":{"description":"Constraints: the nodes it follows. IK: the goal, then the pole."},
             "name":{"type":"string","minLength":1}},

@@ -222,22 +222,13 @@ f32 HeightOf(std::span<const Matrix44f> rest, std::span<const u32> joints) {
 /// @p node's frame composed from its parent's and its own track values,
 /// exactly as `PoseNodes` composes it, with @p t for its translation.
 Matrix44f ComposedWith(const wem::NodeTree& tree, const NodePose& pose, u32 node, const Vector3f& t) {
-    const u32 count = tree.size();
-    const wem::Node& self = tree.nodes[node];
-    const auto pivotOf = [&](u32 n) {
-        return tree.rig == wem::RigConvention::PivotRelative ? tree.nodes[n].pivot : tree.worldBind(n).translation;
-    };
-    const u32 parent = self.parent;
-    const bool rooted = parent < count && parent != node && tree.nodes[parent].kind != wem::NodeKind::Camera;
-    return io::ComposeNode(rooted ? pose.frame[parent] : Matrix44f::identity(),
-                           rooted ? pivotOf(parent) : Vector3f{0, 0, 0}, pivotOf(node), t, pose.r[node],
-                           pose.s[node], MdxNodeFlags(self))
-        .frame;
+    return ComposeNodeOf(tree, pose, node, t, pose.r[node], pose.s[node]).frame;
 }
 
-/// @p node's frame composed again. A camera keeps the frame it was posed at.
+/// @p node's frame composed again. A Warcraft III camera keeps the frame it
+/// was posed at: it hangs from nothing.
 void Recompose(const wem::NodeTree& tree, NodePose& pose, u32 node) {
-    if (tree.nodes[node].kind != wem::NodeKind::Camera)
+    if (tree.rig != wem::RigConvention::PivotRelative || tree.nodes[node].kind != wem::NodeKind::Camera)
         pose.frame[node] = ComposedWith(tree, pose, node, pose.t[node]);
 }
 

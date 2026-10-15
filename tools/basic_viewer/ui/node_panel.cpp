@@ -4,6 +4,7 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/repose_state.h"
+#include "edit/rig_repose.h"
 #include "edit/anim_curves.h"
 #include "edit/anim_edits.h"
 #include "edit/edit_document.h"
@@ -19,6 +20,7 @@
 #include "localization.h"
 #include "texture_thumbnail_cache.h"
 #include "ui/file_dialogs.h"
+#include "ui/game_names_ui.h"
 #include "ui/node_glyphs.h"
 #include "ui/node_overlay.h"
 #include "ui/ui_context.h"
@@ -91,7 +93,9 @@ constexpr const char* kToolNoteKeys[] = {
     "edit.create.note.event",    "edit.create.note.omni",      "edit.create.note.camera",
     "edit.create.note.box",      "edit.create.note.sphere",    "edit.create.note.cylinder",
     "edit.create.note.particle", "edit.create.note.particle2", "edit.create.note.ribbon",
-    "edit.create.note.corn",     "edit.create.note.facefx",
+    "edit.create.note.corn",     "edit.create.note.facefx",    "edit.create.note.sc2_particle",
+    "edit.create.note.sc2_ribbon", "edit.create.note.spline_ribbon", "edit.create.note.force_field",
+    "edit.create.note.vertex_warp", "edit.create.note.hit_test", "edit.create.note.projector",
 };
 static_assert(std::size(kToolNoteKeys) == static_cast<usize>(edit::CreateTool::Count));
 
@@ -401,6 +405,11 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
     const u32 model = session.ModelIndex();
     const wem::Model* owner =
         model < session.Document().models.size() ? &session.Document().models[model] : nullptr;
+    if (owner != nullptr)
+        if (const char* refused = edit::PivotRigRefusal(*owner)) {
+            ImGui::TextWrapped("%s", T(refused));
+            return;
+        }
     if (owner == nullptr) {
         ImGui::TextUnformatted(T("edit.refused.no_model"));
         return;
@@ -1004,6 +1013,20 @@ void NodeInspector::BuildIdentity(edit::EditSession& session, wem::NodeTree& tre
         edit::NodeProps props = edit::CaptureNodeProps(tree, node);
         props.name = nameBuffer_;
         CommitProps(session, tree, node, std::move(props));
+    }
+    // StarCraft II's and Heroes' attachment points and special bones are the
+    // game's own names (EDIT_MODE_SC2_PROFILE_PLAN.md S6.0), offered beside it.
+    const wem::ProfileId drawn = session.DrawnProfile();
+    if (wem::IsStarCraft(drawn) && (self.kind == wem::NodeKind::Attachment || self.kind == wem::NodeKind::Bone)) {
+        std::string picked = nameBuffer_;
+        const auto list =
+            self.kind == wem::NodeKind::Attachment ? edit::GameNameList::Attachments : edit::GameNameList::Bones;
+        if (ui::GameNamePicker(ctx_.app, "name", picked, drawn, list) && picked != self.name) {
+            nameBuffer_ = picked;
+            edit::NodeProps props = edit::CaptureNodeProps(tree, node);
+            props.name = picked;
+            CommitProps(session, tree, node, std::move(props));
+        }
     }
 
     // Kind and parent are read-only here: both are structural, and both have a

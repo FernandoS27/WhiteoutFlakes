@@ -244,9 +244,11 @@ void AnimationPanel::BuildNode(edit::EditSession& session, u32 node) {
         euler_ = {};
         eulerNode_ = node;
     }
-    // Under a bone's or a helper's transform, where its visibility would be.
+    // Under a Warcraft III bone's or helper's transform, where its visibility
+    // would be. StarCraft II's has one.
     const auto note = [&] {
-        if (self.kind == wem::NodeKind::Bone || self.kind == wem::NodeKind::Helper)
+        if ((self.kind == wem::NodeKind::Bone || self.kind == wem::NodeKind::Helper) &&
+            !wem::IsStarCraft(session.DrawnProfile()))
             ImGui::TextWrapped("%s", T("animpanel.bone_visibility"));
     };
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_Text));
@@ -467,7 +469,8 @@ void AnimationPanel::BuildRow(edit::EditSession& session, const edit::TrackRow& 
         if (!gesture_)
             BeginValue(session, row);
         if (gesture_ && edit::SameTarget(gestureRow_.target, row.target)) {
-            edit::WriteTrackKey(document, model, timeline.clip, row.target, row.type, timeline.ms, value, before_);
+            edit::WriteTrackKey(document, model, timeline.clip, row.target, row.type, timeline.ms, value, before_,
+                                false, timeline.container);
             session.MarkWritten();
         }
     }

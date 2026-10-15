@@ -15,6 +15,7 @@
 #include "renderer/corn_effects/corn_effects_service.h"
 #include "renderer/particle/base/particle2_emitter.h"
 #include "renderer/particle/output/particle_geometry.h"
+#include "renderer/particle/sc2/sc2_runtime.h"
 #include "renderer/ribbon/ribbon_emitter.h"
 
 #include <cornflakes/interface/sim/effect_runtime.hpp>
@@ -228,6 +229,28 @@ bool RenderService::InspectEmitter(SceneId scene, u32 actor, EffectKind kind, i3
             return false;
         const particle::EmitterDesc& desc = e2->Desc();
         out.lifespan = desc.lifeSpan;
+        // A StarCraft II system keeps its own elements: where each was born,
+        // which is where a state-keeping respawn must leave it.
+        if (const particle::sc2::Runtime* sc2 = e2->InspectSc2()) {
+            out.alive = static_cast<i32>(sc2->store.AliveCount());
+            if (what & (kInspectParticles | kInspectBounds)) {
+                std::vector<i32> live;
+                sc2->store.list.Walk(live);
+                for (const i32 index : live) {
+                    if (index < 0 || static_cast<usize>(index) >= sc2->store.elements.size())
+                        continue;
+                    const particle::sc2::SpawnedElement& element = sc2->store.elements[static_cast<usize>(index)];
+                    EffectInspect::Particle q;
+                    q.position = element.position;
+                    q.velocity = element.velocity;
+                    if (bounds)
+                        grow(q.position);
+                    if (what & kInspectParticles)
+                        out.particles.push_back(q);
+                }
+            }
+            return true;
+        }
         const f32 perSecond = desc.lifeSpan > 0.0f ? 1.0f / desc.lifeSpan : 0.0f;
         const particle::ParticlePool& pool = e2->Pool();
         out.alive = static_cast<i32>(pool.AliveCount());

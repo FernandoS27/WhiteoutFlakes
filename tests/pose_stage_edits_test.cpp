@@ -264,3 +264,49 @@ TEST_CASE("a Move or a Rotate on a linked node moves it by the drag, under a tur
     for (int c = 0; c < 3; ++c)
         CHECK(std::fabs(after.frame[kHead].data[0][c] - (&expect.x)[c]) < 1e-3f);
 }
+
+TEST_CASE("StarCraft II's leg IK takes the chain above its foot, a turret its one node", "[stages][sc2]") {
+    // A hip, a knee, an ankle and a toe, and a head (EDIT_MODE_SC2_PROFILE_PLAN.md S7.3).
+    wem::Document document = Rig();
+    document.declare(wem::ProfileId::Sc2);
+    document.defaultProfile = wem::ProfileId::Sc2;
+    wem::NodeTree& tree = document.models[0].nodes;
+    const auto bone = [&](const char* name, u32 parent) {
+        wem::Node made;
+        made.name = name;
+        made.parent = parent;
+        made.kind = wem::NodeKind::Bone;
+        return tree.add(made);
+    };
+    const u32 hip = bone("hip", 0);
+    const u32 knee = bone("knee", hip);
+    const u32 ankle = bone("ankle", knee);
+    bone("toe", ankle);
+    CHECK(edit::StageKindOffered(wem::ProfileId::Sc2, wem::StageKind::Sc2LegIk));
+    CHECK(edit::StageKindOffered(wem::ProfileId::Heroes, wem::StageKind::Sc2Turret));
+    CHECK_FALSE(edit::StageKindOffered(wem::ProfileId::Wc3Reforged, wem::StageKind::Sc2LegIk));
+
+    // One pick is the foot: the chain is it and the two joints above it.
+    edit::EditSession session{std::move(document), wem::ProfileId::Sc2};
+    REQUIRE(session.Commit(edit::AddStage(session.Document(), 0, wem::StageKind::Sc2LegIk, {ankle}, {}, "Leg IK")));
+    const wem::PoseStage& leg = session.Document().models[0].poseStages.back();
+    CHECK(leg.driven == std::vector<u32>{hip, knee, ankle});
+    CHECK(leg.legIk.has_value());
+    // The game runs it whole: no weight to key.
+    CHECK(wem::StageWeightChannel(session.Document().models[0], leg) == nullptr);
+
+    // Two picks are the chain's ends.
+    REQUIRE(session.Commit(
+        edit::AddStage(session.Document(), 0, wem::StageKind::Sc2LegIk, {knee, ankle}, {}, "Leg IK")));
+    CHECK(session.Document().models[0].poseStages.back().driven == std::vector<u32>{knee, ankle});
+    // An end that is not under the root is no chain.
+    CHECK(edit::AddStage(session.Document(), 0, wem::StageKind::Sc2LegIk, {kHead, ankle}, {}, "Leg IK").empty());
+
+    REQUIRE(session.Commit(
+        edit::AddStage(session.Document(), 0, wem::StageKind::Sc2Turret, {kHead, ankle}, {}, "Turret")));
+    const wem::PoseStage& turret = session.Document().models[0].poseStages.back();
+    CHECK(turret.driven == std::vector<u32>{kHead});
+    REQUIRE(turret.turret.has_value());
+    CHECK(turret.turret->yawLimited == 0);
+    CHECK(turret.turret->pitchLimited == 0);
+}

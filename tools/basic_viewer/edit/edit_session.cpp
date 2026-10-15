@@ -219,6 +219,9 @@ bool EditSession::Commit(EditStep edit) {
     }
     if (auto* physics = std::get_if<PhysicsEdit>(&edit.kind); physics != nullptr && physicsCommit_ != nullptr)
         physicsCommit_(document_, model_, impl_->physicsView, *physics);
+    // An explicit rig's keys move with the rest they are the whole local of.
+    if (auto* rest = std::get_if<NodeRestEdit>(&edit.kind))
+        FollowRestChannels(document_, model_, *rest);
     if (Empty(edit))
         return false;
     numbering_ += RenumbersNodes(edit) ? 1 : 0;

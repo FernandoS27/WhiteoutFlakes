@@ -27,7 +27,8 @@ const char* ControllerNameKey(edit::Controller controller);
 /// Why @p channel cannot take @p controller (§3.1, CURVE §6.1), or null when
 /// it can.
 const char* ControllerRefusalKey(edit::Controller controller,
-                                 const ::whiteout::models::wem::AnimChannel& channel);
+                                 const ::whiteout::models::wem::AnimChannel& channel,
+                                 ::whiteout::models::wem::Game game);
 
 class KeyProperties {
 public:

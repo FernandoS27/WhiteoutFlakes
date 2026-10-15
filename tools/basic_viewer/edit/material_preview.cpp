@@ -1,5 +1,6 @@
 #include "edit/material_preview.h"
 
+#include "edit/edit_units.h"
 #include "renderer/camera.h"
 
 #include <whiteout/models/wem/converters.h>
@@ -283,7 +284,34 @@ void Backdrop(geom::MeshBuilder& builder, u32 dark, u32 light, f32 r) {
 /// Assembled directly and attached `InSync`: it is part of a preview, not an
 /// edit, so it has nothing for `setMaterialBlock`'s journal and remaps to do
 /// (§9.3).
-wem::Material BackdropMaterial(wem::ProfileId profile, u32 white, u32 version) {
+wem::Material BackdropMaterial(const wem::Document& document, wem::ProfileId profile, u32 white, u32 version,
+                               f32 grey) {
+    // StarCraft's: a fresh Standard over white, as the export makes one, drawn
+    // unshaded and unfogged (EDIT_MODE_SC2_PROFILE_PLAN.md S4.10).
+    if (wem::IsStarCraft(profile)) {
+        wem::native::M3Material block =
+            wem::M3Converter{}.defaultMaterialBlock(document, wem::kInvalidIndex, profile, white);
+        block.sourceVersion = version;
+        auto& standard = std::get<wem::native::M3Standard>(block.body);
+        standard.name = "backdrop";
+        // The grey the geoset colour gives a Warcraft III backdrop: an `.m3`
+        // writes no static geoset colour, so its layer multiplies it in.
+        standard.diffuseLayer->rgbMultiply.initValue = grey;
+        standard.flags = static_cast<wem::native::M3MaterialFlag>(
+            static_cast<u32>(standard.flags) | static_cast<u32>(::whiteout::m3::MaterialFlag::Unshaded) |
+            static_cast<u32>(::whiteout::m3::MaterialFlag::Unfogged));
+        wem::Material material;
+        material.name = "backdrop";
+        wem::CommonMaterial& common = material.InitCommon();
+        common.flags = wem::MaterialFlags::Unlit;
+        wem::CompositeBody body;
+        wem::CompositeLayer base;
+        base.input.texture = white;
+        body.layers.push_back(base);
+        common.body = std::move(body);
+        material.SetNativeInSync(std::move(block));
+        return material;
+    }
     wem::native::MdxMaterial block;
     block.sourceVersion = version;
     wem::native::MdxLayer layer;
@@ -331,7 +359,7 @@ u32 WidestUvSets(const wem::Model& model) {
 
 } // namespace
 
-wem::Mesh BuildPreviewSample(PreviewShape shape, u32 uvSets, u32 tiling, wem::ProfileId profile) {
+wem::Mesh BuildPreviewSample(PreviewShape shape, u32 uvSets, u32 tiling, wem::ProfileId profile, f32 radius) {
     geom::MeshBuilder builder;
     wem::MeshSection section;
     section.name = "sample";
@@ -342,17 +370,17 @@ wem::Mesh BuildPreviewSample(PreviewShape shape, u32 uvSets, u32 tiling, wem::Pr
     Sampler sampler(builder, index, uvSets, tiling);
     switch (shape) {
     case PreviewShape::Box:
-        Box(sampler, kPreviewRadius);
+        Box(sampler, radius);
         break;
     case PreviewShape::Cylinder:
-        Cylinder(sampler, kPreviewRadius);
+        Cylinder(sampler, radius);
         break;
     case PreviewShape::Plane:
-        Plane(sampler, kPreviewRadius);
+        Plane(sampler, radius);
         break;
     case PreviewShape::Sphere:
     case PreviewShape::Count:
-        Sphere(sampler, kPreviewRadius);
+        Sphere(sampler, radius);
         break;
     }
     geom::MeshBuilder::BuildOutcome outcome = builder.build();
@@ -362,15 +390,19 @@ wem::Mesh BuildPreviewSample(PreviewShape shape, u32 uvSets, u32 tiling, wem::Pr
 
 void AppendCheckerBackdrop(wem::Document& document, wem::Model& model, wem::ProfileId profile, u32 version,
                            f32 radius, u32 rigidNode) {
+    // A StarCraft backdrop has a material per grey (`BackdropMaterial`).
+    const bool starcraft = wem::IsStarCraft(profile);
     const u32 slot = static_cast<u32>(model.materialSlots.size());
     model.materialSlots.push_back("backdrop");
+    if (starcraft)
+        model.materialSlots.push_back("backdrop light");
 
     geom::MeshBuilder builder;
     u32 sections[2];
     for (u32 s = 0; s < 2; ++s) {
         wem::MeshSection section;
         section.name = s == 0 ? "checker dark" : "checker light";
-        section.materialSlot = slot;
+        section.materialSlot = starcraft ? slot + s : slot;
         section.profiles = wem::ProfileBit(profile);
         section.rigidNode = rigidNode;
         // A static geoset colour, which `toMdx` writes as a GEOA.
@@ -398,10 +430,14 @@ void AppendCheckerBackdrop(wem::Document& document, wem::Model& model, wem::Prof
         model.profileSets.push_back(std::move(fresh));
         set = &model.profileSets.back();
     }
-    const u32 material = static_cast<u32>(set->materials.size());
-    set->materials.push_back(BackdropMaterial(profile, static_cast<u32>(document.textures.size() - 1), version));
     set->resizeBindings(model.materialSlots.size());
-    set->slotBindings[slot].byLook.assign(set->looks.size(), material);
+    const u32 whiteIndex = static_cast<u32>(document.textures.size() - 1);
+    for (u32 s = 0; s < (starcraft ? 2u : 1u); ++s) {
+        const u32 material = static_cast<u32>(set->materials.size());
+        set->materials.push_back(BackdropMaterial(document, profile, whiteIndex, version,
+                                                  s == 0 ? kCheckerDark : kCheckerLight));
+        set->slotBindings[slot + s].byLook.assign(set->looks.size(), material);
+    }
 }
 
 std::optional<wem::Document> BuildMaterialPreviewDocument(const wem::Document& source, u32 model,
@@ -436,8 +472,10 @@ std::optional<wem::Document> BuildMaterialPreviewDocument(const wem::Document& s
     root.payload = wem::BonePayload{};
     target.nodes.add(root);
 
+    // Warcraft III's size, in the document's units.
+    const f32 radius = EditSize(source, kPreviewRadius);
     target.materialSlots = {from.materialSlots[slot]};
-    target.meshes.push_back(BuildPreviewSample(options.shape, WidestUvSets(from), options.tiling, profile));
+    target.meshes.push_back(BuildPreviewSample(options.shape, WidestUvSets(from), options.tiling, profile, radius));
 
     wem::ProfileMaterialSet set;
     set.profile = profile;
@@ -452,7 +490,9 @@ std::optional<wem::Document> BuildMaterialPreviewDocument(const wem::Document& s
         u32 version = 800;
         if (const auto* block = std::get_if<wem::native::MdxMaterial>(&material->Native()))
             version = block->sourceVersion;
-        AppendCheckerBackdrop(preview, target, profile, version, kPreviewRadius * 6.0f, 0);
+        if (const auto* block = std::get_if<wem::native::M3Material>(&material->Native()))
+            version = block->sourceVersion;
+        AppendCheckerBackdrop(preview, target, profile, version, radius * 6.0f, 0);
     }
 
     // The channels on the slot, retargeted to slot 0. Nothing else in this
@@ -469,9 +509,9 @@ std::optional<wem::Document> BuildMaterialPreviewDocument(const wem::Document& s
         kept.push_back(channel.id);
     }
 
-    target.bounds.minimum = Vector3f{-kPreviewRadius, -kPreviewRadius, -kPreviewRadius};
-    target.bounds.maximum = Vector3f{kPreviewRadius, kPreviewRadius, kPreviewRadius};
-    target.bounds.sphereRadius = kPreviewRadius * 1.7320508f;
+    target.bounds.minimum = Vector3f{-radius, -radius, -radius};
+    target.bounds.maximum = Vector3f{radius, radius, radius};
+    target.bounds.sphereRadius = radius * 1.7320508f;
     preview.bounds = target.bounds;
     preview.models.push_back(std::move(target));
 

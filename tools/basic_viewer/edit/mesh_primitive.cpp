@@ -12,10 +12,6 @@ namespace {
 /// that grazes lands six times as far off per pixel at ten degrees.
 constexpr f32 kGroundPitch = 0.34f;
 
-/// The smallest half-extent a shape is made with. Zero is a shape with no
-/// inside, which the kernel would take and nobody could see.
-constexpr f32 kLeast = 0.01f;
-
 f32 Snapped(f32 value, f32 step) {
     return step > 0.0f ? std::round(value / step) * step : value;
 }
@@ -48,12 +44,13 @@ bool TooLevel(const PrimitiveRay& ray) {
 
 } // namespace
 
-PrimitiveDraft BeginPrimitive(PrimitiveKind kind, const Vector3f& at, const Vector3f& size) {
+PrimitiveDraft BeginPrimitive(PrimitiveKind kind, const Vector3f& at, const Vector3f& size, f32 least) {
     PrimitiveDraft draft;
     draft.kind = kind;
     draft.base = at;
     draft.corner = at;
-    draft.size = {std::max(size.x, kLeast), std::max(size.y, kLeast), std::max(size.z, kLeast)};
+    draft.least = least;
+    draft.size = {std::max(size.x, least), std::max(size.y, least), std::max(size.z, least)};
     // The height it already has, so the box drawn before the `Rise` step is
     // reached is the height the shape would be made at.
     draft.rise = draft.size.z * 2.0f;
@@ -98,8 +95,8 @@ bool AimPrimitive(PrimitiveDraft& draft, MeshStep step, const PrimitiveRay& ray,
         const f32 dy = Snapped(at.y - draft.corner.y, snap);
         draft.base.x = draft.corner.x + dx * 0.5f;
         draft.base.y = draft.corner.y + dy * 0.5f;
-        draft.size.x = std::max(std::abs(dx) * 0.5f, kLeast);
-        draft.size.y = std::max(std::abs(dy) * 0.5f, kLeast);
+        draft.size.x = std::max(std::abs(dx) * 0.5f, draft.least);
+        draft.size.y = std::max(std::abs(dy) * 0.5f, draft.least);
         return true;
     }
     case MeshStep::Radius: {
@@ -110,7 +107,7 @@ bool AimPrimitive(PrimitiveDraft& draft, MeshStep step, const PrimitiveRay& ray,
         const bool ball = draft.kind == PrimitiveKind::Sphere;
         if (!Hit(ray, draft.base, ball ? Facing(ray) : Vector3f{0, 0, 1}, &at))
             return false;
-        const f32 radius = std::max(Snapped((at - draft.base).length(), snap), kLeast);
+        const f32 radius = std::max(Snapped((at - draft.base).length(), snap), draft.least);
         draft.size.x = radius;
         draft.size.y = radius;
         // A sphere reads `size.x` for everything, so the third number is set
@@ -129,7 +126,7 @@ bool AimPrimitive(PrimitiveDraft& draft, MeshStep step, const PrimitiveRay& ray,
         if (!Hit(ray, draft.base, Facing(ray), &at))
             return false;
         draft.rise = Snapped((at - draft.grab).dot(ray.up), snap);
-        draft.size.z = std::max(std::abs(draft.rise) * 0.5f, kLeast);
+        draft.size.z = std::max(std::abs(draft.rise) * 0.5f, draft.least);
         return true;
     }
     default:
@@ -146,7 +143,7 @@ void OpenPrimitiveStep(PrimitiveDraft& draft, MeshStep step, const PrimitiveRay&
     if (!Hit(ray, draft.base, Facing(ray), &draft.grab))
         draft.grab = draft.base;
     draft.rise = 0.0f;
-    draft.size.z = kLeast;
+    draft.size.z = draft.least;
 }
 
 } // namespace whiteout::flakes::edit

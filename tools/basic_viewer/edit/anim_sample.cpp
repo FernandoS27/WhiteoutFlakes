@@ -283,31 +283,57 @@ NodePose PoseNodes(const wem::Document& document, u32 model, const PoseTime& whe
     return pose;
 }
 
+NodeSolveFrame ComposeNodeOf(const wem::NodeTree& tree, const NodePose& pose, u32 node, const Vector3f& t,
+                             const Quaternion& r, const Vector3f& s) {
+    NodeSolveFrame out;
+    out.t = t;
+    out.r = r;
+    out.s = s;
+    if (node >= tree.size())
+        return out;
+    const wem::Node& self = tree.nodes[node];
+    const u32 parent = self.parent;
+    if (tree.rig != wem::RigConvention::PivotRelative) {
+        // `Animator::composeNode`'s explicit arm, under `composition()`'s parent.
+        const bool rooted = parent < tree.size() && parent != node && parent < pose.frame.size() &&
+                            !wem::hasFlag(self.flags, wem::NodeFlags::ModelSpace);
+        const Matrix44f parentFrame = rooted ? pose.frame[parent] : Matrix44f::identity();
+        out.frame = wem::ToMatrix(wem::Transform{t, r, s}) * parentFrame;
+        out.translateBasis = parentFrame;
+        out.rotateBasis = parentFrame;
+        return out;
+    }
+    const bool rooted = parent < tree.size() && parent != node && parent < pose.frame.size() &&
+                        tree.nodes[parent].kind != wem::NodeKind::Camera;
+    const io::ComposedNode composed =
+        io::ComposeNode(rooted ? pose.frame[parent] : Matrix44f::identity(),
+                        rooted ? tree.nodes[parent].pivot : Vector3f{0, 0, 0}, self.pivot, t, r, s, MdxNodeFlags(self));
+    out.frame = composed.frame;
+    out.translateBasis = composed.translateBasis;
+    out.rotateBasis = composed.rotateBasis;
+    return out;
+}
+
 NodeSolveFrame SolveFrameOf(const wem::NodeTree& tree, const NodePose& pose, u32 node) {
     NodeSolveFrame out;
     if (node >= tree.size() || node >= pose.frame.size())
         return out;
-    out.t = pose.t[node];
-    out.r = pose.r[node];
-    out.s = pose.s[node];
+    // A Warcraft III camera has no parent and no turn: its offset is its world
+    // displacement. Every other node composes.
+    if (tree.rig == wem::RigConvention::PivotRelative && tree.nodes[node].kind == wem::NodeKind::Camera) {
+        out.t = pose.t[node];
+        out.r = pose.r[node];
+        out.s = pose.s[node];
+        out.frame = pose.frame[node];
+        return out;
+    }
+    out = ComposeNodeOf(tree, pose, node, pose.t[node], pose.r[node], pose.s[node]);
+    const Matrix44f composed = out.frame;
     out.frame = pose.frame[node];
-    const wem::Node& self = tree.nodes[node];
-    if (self.kind == wem::NodeKind::Camera)
-        return out; // No parent, no turn: the offset is its world displacement.
-    const u32 parent = self.parent;
-    const bool rooted = parent < tree.size() && parent != node && tree.nodes[parent].kind != wem::NodeKind::Camera;
-    const auto pivotOf = [&](u32 n) {
-        return tree.rig == wem::RigConvention::PivotRelative ? tree.nodes[n].pivot : tree.worldBind(n).translation;
-    };
-    const io::ComposedNode composed = io::ComposeNode(
-        rooted ? pose.frame[parent] : Matrix44f::identity(), rooted ? pivotOf(parent) : Vector3f{0, 0, 0},
-        pivotOf(node), out.t, out.r, out.s, MdxNodeFlags(self));
-    out.translateBasis = composed.translateBasis;
-    out.rotateBasis = composed.rotateBasis;
     if (node < pose.linked.size() && pose.linked[node]) {
         // The Link stands the tracks' frame on its carrier, `F = F_tracks · L`,
         // L the same whatever the tracks say, so both bases go on through it.
-        const Matrix44f carry = Matrix44f::inverse(composed.frame) * out.frame;
+        const Matrix44f carry = Matrix44f::inverse(composed) * out.frame;
         out.translateBasis = out.translateBasis * carry;
         out.rotateBasis = out.rotateBasis * carry;
     }

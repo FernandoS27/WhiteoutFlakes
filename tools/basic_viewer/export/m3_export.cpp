@@ -14,6 +14,7 @@
 #include "wc3_to_sc2_export.h"
 
 #include "io/d3/d3_types.h"
+#include "io/file_content_provider.h"
 #include "io/mdx_model_adapter.h"
 #include "io/wem/wem_export.h"
 #include "io/storage/casc_source.h"
@@ -23,6 +24,7 @@
 #include <whiteout/models/cross/m2_wc3_sequences.h>
 #include <whiteout/models/cross/mdx_m3_effects.h>
 #include <whiteout/models/cross/wc3_sc2_emitters.h>
+#include <whiteout/models/m3/engine_compat.h>
 #include <whiteout/models/m3/writer.h>
 #include <whiteout/models/mdx/parser.h>
 #include <whiteout/textures/texture.h>
@@ -606,7 +608,11 @@ struct TexturePlan {
 /// model's stem for a texture the source only had an id for. Replaceables
 /// (`replaceableId != 0`) name a runtime team colour or glow that no file
 /// backs, in either game; they are left alone for the surface pass to spend.
-std::vector<TexturePlan> PlanTextures(wem::Document& document, const std::string& modelStem) {
+/// A texture @p inGame says the target game ships keeps its path and is not
+/// written: the game has it.
+std::vector<TexturePlan> PlanTextures(wem::Document& document, const std::string& modelStem,
+                                      const std::function<bool(const std::string&)>& inGame,
+                                      TextureExportCounters& counters) {
     std::vector<TexturePlan> plans;
     std::map<std::string, std::size_t> taken;
     for (std::size_t i = 0; i < document.textures.size(); ++i) {
@@ -624,6 +630,10 @@ std::vector<TexturePlan> PlanTextures(wem::Document& document, const std::string
         std::string key = ref.path.empty() ? TextureIdKey(ref) : ref.path;
         if (key.empty())
             continue;
+        if (inGame && key[0] != '#' && inGame(key)) {
+            ++counters.inGame;
+            continue;
+        }
 
         std::string base;
         if (key[0] != '#')
@@ -976,6 +986,20 @@ void CrossEffects(const ::whiteout::mdx::Model& source, io::M3ExportResult& conv
     report.hitTests = static_cast<int>(crossed.hitTests);
 }
 
+/// Whether a path names a texture the target game ships, asked of that game's
+/// install alone (EDIT_MODE_SC2_PROFILE_PLAN.md P9): a Heroes texture in a
+/// StarCraft II export is still written. Empty where no StarCraft storage is
+/// open to ask.
+std::function<bool(const std::string&)> GameTextures(io::IContentProvider* provider, wem::ProfileId profile) {
+    const auto* storage = dynamic_cast<const io::FileContentProvider*>(provider);
+    if (storage == nullptr || storage->Game() != ProductId::Sc2)
+        return {};
+    for (const std::string& root : storage->OpenCascRoots())
+        if (storage->IsHeroesRoot(root) == (profile == wem::ProfileId::Heroes))
+            return [storage, root](const std::string& path) { return storage->IsGameFileIn(root, path); };
+    return {};
+}
+
 /// War3 (Mod) ships Warcraft III's textures, and only StarCraft II loads it.
 std::unique_ptr<War3ModCopies> OpenWar3Mod(const M3ExportRequest& request, M3ExportReport& report) {
     if (request.options.profile != wem::ProfileId::Sc2) {
@@ -1052,7 +1076,8 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     // wait until the model exists, so a conversion failure costs no files.
     std::vector<TexturePlan> plans;
     if (options.textures)
-        plans = PlanTextures(document, io::PathToUtf8(subject.outPath.stem()));
+        plans = PlanTextures(document, io::PathToUtf8(subject.outPath.stem()),
+                             GameTextures(subject.provider, options.profile), report.textures);
 
     const bool warcraft = wem::IsWc3(document.defaultProfile);
 
@@ -1082,7 +1107,8 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         ::whiteout::models::cross::Wc3EmitterOptions emitters;
         emitters.profile = options.profile;
         emitters.teamGlowMask = teamGlowMask;
-        emitters.spawnedModels = ExportSpawnedModels(document, request, chain, depth, report);
+        if (!request.checkOnly)
+            emitters.spawnedModels = ExportSpawnedModels(document, request, chain, depth, report);
         m3Options.warcraftEmitters = std::move(emitters);
     }
     m3Options.keepStagedDocument = source != nullptr;
@@ -1110,6 +1136,17 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
 
     if (source != nullptr && converted.staged)
         CrossEffects(*source, converted, report);
+
+    // The rules the game's editor holds a model to, on the model as it will
+    // be written (EDIT_MODE_SC2_PROFILE_PLAN.md S3.6).
+    for (const ::whiteout::m3::EditorRuleFailure& failure : ::whiteout::m3::CheckEditorRules(
+             *converted.model, options.profile == wem::ProfileId::Heroes ? ::whiteout::m3::Engine::HeroesOfTheStorm
+                                                                          : ::whiteout::m3::Engine::StarCraft2))
+        report.checks.push_back(failure.rule + ": " + failure.message);
+    if (request.checkOnly) {
+        report.ok = true;
+        return report;
+    }
 
     std::unique_ptr<War3ModCopies> war3;
     if (options.textures && options.war3ModTextures && warcraft)

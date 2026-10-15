@@ -32,9 +32,23 @@ CreateTool EffectTool(wem::NodeKind kind);
 /// area, 5 × 5, and a ribbon's heights, 20 each — the corpus's medians.
 void SeedEffectMedians(NodeDraft& draft);
 
-/// New ▾: an effect of @p tool under @p parent (the root when invalid), at
-/// the parent's pivot, named @p name (the tool's default when empty), as one
-/// entry. Empty when the tree refused it.
+/// What a spline ribbon's second click gives it and New ▾ has none for: its
+/// end, the Art Tools' maximum length (one unit) along X from @p at.
+void SeedSplineEnd(NodeDraft& draft, const Vector3f& at);
+
+/// New ▾'s draft: an effect of @p tool under @p parent (the root when
+/// invalid), at the parent's pivot, named @p name (the tool's default when
+/// empty). `CommitCreated` makes it, with what it needs beside it.
+NodeDraft EffectDraft(const wem::NodeTree& tree, CreateTool tool, u32 parent, const std::string& name = {});
+
+/// *Add emission point* (EDIT_MODE_SC2_PROFILE_PLAN.md S5.5): a `PARC` of the
+/// `PAR_` @p source under @p bone, at the bone, at the source's rate and
+/// squirt. The engine numbers copies in node order, so it is the last slot.
+/// Empty when @p source is no `PAR_` or the tree refused it.
+NodeAddEdit AddEmissionPoint(wem::NodeTree& tree, u32 source, u32 bone);
+
+/// New ▾ for a tool that makes one node: `EffectDraft` added as one entry.
+/// Empty when the tree refused it.
 NodeAddEdit NewEffect(wem::NodeTree& tree, CreateTool tool, u32 parent, const std::string& name = {});
 
 /// The effect the workspace opens on (§2.2): @p primary when it is one, else

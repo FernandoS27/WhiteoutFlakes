@@ -1,6 +1,7 @@
 #include "ui/track_set_editor.h"
 
 #include "app/viewer_app.h"
+#include "documents/document_manager.h"
 #include "documents/workshop_state.h"
 #include "edit/anim_channels.h"
 #include "edit/edit_document.h"
@@ -11,6 +12,7 @@
 #include "localization.h"
 #include "ui/node_glyphs.h"
 #include "ui/ui_context.h"
+#include "whiteout/flakes/content_provider.h"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -138,8 +140,16 @@ void TrackSetEditor::BuildSets(edit::EditSession& session) {
     Tip("trackset.remove.tip");
     ImGui::SameLine();
     if (ImGui::Button(T("trackset.sc2_priorities"))) {
+        // The game's own rules when its storage answers (S6.2), the Art Tools'
+        // appendix otherwise.
+        std::vector<edit::NamePriorityRule> rules;
+        const std::string path = edit::AnimPrioritiesPath(session.DrawnProfile());
+        if (const Document* active = ctx_.app.Documents().Active(); active && active->provider && !path.empty())
+            if (const std::optional<std::vector<u8>> text = active->provider->ReadFile(path))
+                rules = edit::ParseAnimPriorities(
+                    std::string_view(reinterpret_cast<const char*>(text->data()), text->size()));
         Change(session, [&](wem::Document& doc, u32 m) {
-            edit::ApplySc2NamePriorities(doc, m);
+            edit::ApplySc2NamePriorities(doc, m, rules);
             return std::vector<wem::AnimChannel>{};
         });
     }
@@ -206,16 +216,19 @@ void TrackSetEditor::BuildUses(edit::EditSession& session, u32 set) {
     constexpr ImGuiTableFlags kTable =
         ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY;
     const f32 rows = static_cast<f32>(std::clamp<usize>(clips.size(), 3, 7) + 1);
-    if (!ImGui::BeginTable("##uses", 3, kTable, ImVec2(0.0f, rows * ImGui::GetFrameHeightWithSpacing())))
+    if (!ImGui::BeginTable("##uses", 4, kTable, ImVec2(0.0f, rows * ImGui::GetFrameHeightWithSpacing())))
         return;
     const f32 number = ImGui::CalcTextSize("0000").x + ImGui::GetFrameHeight() * 2.0f;
     ImGui::TableSetupScrollFreeze(0, 1);
     ImGui::TableSetupColumn(T("trackset.col.animation"), ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableSetupColumn(T("trackset.col.priority"), ImGuiTableColumnFlags_WidthFixed, number);
+    ImGui::TableSetupColumn(T("trackset.col.opaque"), ImGuiTableColumnFlags_WidthFixed,
+                            std::max(ImGui::GetFrameHeight(), ImGui::CalcTextSize(T("trackset.col.opaque")).x));
     ImGui::TableSetupColumn(T("trackset.col.default"), ImGuiTableColumnFlags_WidthFixed, number);
     ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
-    const char* headers[] = {"trackset.col.animation", "trackset.col.priority", "trackset.col.default"};
-    for (int column = 0; column < 3; ++column) {
+    const char* headers[] = {"trackset.col.animation", "trackset.col.priority", "trackset.col.opaque",
+                             "trackset.col.default"};
+    for (int column = 0; column < 4; ++column) {
         ImGui::TableSetColumnIndex(column);
         ImGui::TableHeader(T(headers[column]));
         if (column > 0) {
@@ -242,6 +255,14 @@ void TrackSetEditor::BuildUses(edit::EditSession& session, u32 set) {
             });
             use = edit::ClipTrackSetUse(session.Document(), c, set);
         }
+        // A clip the import kept as the file laid it out: its layers are its
+        // containers, reached by the Animations' layer picker.
+        if (clip.containers.size() > 1) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", T("trackset.kept"));
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", T("trackset.kept.tip"));
+        }
         ImGui::TableNextColumn();
         ImGui::SetNextItemWidth(-FLT_MIN);
         if (use) {
@@ -253,6 +274,19 @@ void TrackSetEditor::BuildUses(edit::EditSession& session, u32 set) {
                     return std::vector<wem::AnimChannel>{};
                 });
             }
+        } else {
+            ImGui::TextDisabled("-");
+        }
+        // Opaque: a channel the set does not key stops here rather than
+        // falling through to the layers under it (the file's runsConcurrent).
+        ImGui::TableNextColumn();
+        if (use) {
+            bool opaque = !use->concurrent;
+            if (ImGui::Checkbox("##opaque", &opaque))
+                Change(session, [&](wem::Document& doc, u32) {
+                    edit::SetClipTrackSetConcurrent(doc, c, set, !opaque);
+                    return std::vector<wem::AnimChannel>{};
+                });
         } else {
             ImGui::TextDisabled("-");
         }

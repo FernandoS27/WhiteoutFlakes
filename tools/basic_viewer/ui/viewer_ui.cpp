@@ -185,6 +185,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       portraitOverlay_(ctx_),
       fractureOverlay_(ctx_),
       extentsOverlay_(ctx_),
+      stagePreviewOverlay_(ctx_),
       softOverlay_(ctx_, elementOverlay_),
       viewportMenu_(ctx_, meshOverlay_, skinOverlay_),
       nodeOverlay_(ctx_),
@@ -370,6 +371,8 @@ void ViewerUI::BuildFrame() {
     fractureOverlay_.Build();
     // The Extents tool's boxes: scene lines, so after the node overlay too.
     extentsOverlay_.Build();
+    // The Pose Stages tool's test ground and aim point.
+    stagePreviewOverlay_.Build();
     softOverlay_.Build();
     // Last in the Skin workspace's right-button queue, as the node wheel is in
     // Nodes: it reads the overlay's stroke, radial and New Part this frame.
@@ -2293,7 +2296,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-nodes-event" || panel == "edit-nodes-event-pick" ||
         panel == "edit-nodes-list-filter" || panel == "edit-nodes-mask" || panel == "edit-nodes-mask-list" ||
         panel == "edit-nodes-display" || panel == "edit-nodes-helpers" || panel == "edit-nodes-orient" ||
-        panel == "edit-nodes-lookat" || panel == "edit-nodes-facefx-align") {
+        panel == "edit-nodes-lookat" || panel == "edit-nodes-facefx-align" || panel == "edit-nodes-bind") {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Nodes);
@@ -2312,6 +2315,10 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         session->View().depth = (panel == "edit-nodes-xray" || panel == "edit-nodes-frozen")
                                     ? edit::SkeletonDepth::Always
                                     : edit::SkeletonDepth::Ghost;
+        // An explicit rig's shipped bind beside its rest, through the mesh.
+        session->View().showBind = panel == "edit-nodes-bind";
+        if (panel == "edit-nodes-bind")
+            session->View().depth = edit::SkeletonDepth::Always;
         const bool editTab = panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
                              panel == "edit-nodes-collision" || panel == "edit-nodes-constraint" ||
                              panel == "edit-nodes-mask" || panel == "edit-nodes-display" ||
@@ -2754,6 +2761,11 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                     break;
                 }
             }
+            // The inspector on the node WDX_NODE names, for a form of its own.
+            if (const char* named = std::getenv("WDX_NODE"); named && panel == "edit-nodes-inspect")
+                for (u32 i = 0; i < tree.size(); ++i)
+                    if (tree.nodes[i].name.c_str() == std::string_view(named))
+                        pick = i;
             session->Selection().Set(pick);
         }
         if (panel == "edit-nodes-list")
@@ -2771,8 +2783,18 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         // A type picked, so the tab shows its category, the lit button and
         // what the view is waiting for. The harness has no pointer, so the
         // node in hand is not drawn.
-        if (panel == "edit-nodes-create")
-            nodeOverlay_.BeginCreate(edit::CreateTool::Box);
+        if (panel == "edit-nodes-create") {
+            // WDX_CREATE_TOOL arms another type, by its name key's last part
+            // (`sc2_particle`); a Box otherwise.
+            edit::CreateTool tool = edit::CreateTool::Box;
+            if (const char* named = std::getenv("WDX_CREATE_TOOL"))
+                for (u32 t = 0; t < static_cast<u32>(edit::CreateTool::Count); ++t) {
+                    const std::string key = edit::CreateToolNameKey(static_cast<edit::CreateTool>(t));
+                    if (key == std::string("edit.create.tool.") + named)
+                        tool = static_cast<edit::CreateTool>(t);
+                }
+            nodeOverlay_.BeginCreate(tool);
+        }
         return true;
     }
     // The Materials workspace: the model keeps playing (§2.2), so the harness's
@@ -3028,7 +3050,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                         panel == "edit-curves-visibility" || panel == "edit-curves-visibility-multi" ||
                         panel == "edit-curves-default" || panel == "edit-curves-clear" ||
                         panel == "edit-curves-texture";
-    if (panel == "edit-anim" || panel == "edit-anim-start" || panel == "edit-anim-dialog" ||
+    if (panel == "edit-anim" || panel == "edit-anim-move" || panel == "edit-anim-start" || panel == "edit-anim-dialog" ||
         panel == "edit-anim-dialog-multi" ||
         panel == "edit-anim-empty" || panel == "edit-anim-keys" || panel == "edit-anim-keyprops" ||
         panel == "edit-anim-panel" || panel == "edit-anim-trail" || panel == "edit-anim-frames" ||
@@ -3118,12 +3140,13 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             animationManager_.OpenNewForShot();
             return true;
         }
-        if (panel == "edit-anim" || trail) {
+        if (panel == "edit-anim" || panel == "edit-anim-move" || trail) {
             // 40 % in, or at WDX_ANIM_MS.
             const char* at = std::getenv("WDX_ANIM_MS");
             app.Edit().SeekTimeline(at && *at ? static_cast<u32>(std::max(std::atoi(at), 0))
                                               : edit::ClipMs(document.clips[stand]) * 2 / 5);
-            session->Gizmo().tool = edit::TransformTool::Rotate;
+            session->Gizmo().tool =
+                panel == "edit-anim-move" ? edit::TransformTool::Move : edit::TransformTool::Rotate;
         }
         if (panel == "edit-anim-panel") {
             app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);
@@ -3183,6 +3206,13 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                 best = n;
             }
         }
+        // WDX_ANIM_NODE names the node instead, by how its name starts.
+        if (const char* named = std::getenv("WDX_ANIM_NODE"); named && *named)
+            for (u32 n = 0; tree && n < tree->size(); ++n)
+                if (tree->nodes[n].name.rfind(named, 0) == 0) {
+                    best = n;
+                    break;
+                }
         if (best != wem::kInvalidNode)
             session->Selection().Set(best);
         // And the node it hangs off, so two trails are in the picture: the
@@ -3354,17 +3384,23 @@ bool ViewerUI::OpenTvAnimForShot(std::string_view panel) {
             }
         return false;
     }
+    // A drawn layer with no texture animation yet, else (a StarCraft II import,
+    // whose every layer has one) the first drawn layer.
     u32 slot = wem::kInvalidIndex;
     u32 ordinal = wem::kInvalidIndex;
-    for (u32 s = 0; s < document.models[model].materialSlots.size() && slot == wem::kInvalidIndex; ++s)
+    bool has = false;
+    for (u32 s = 0; s < document.models[model].materialSlots.size() && (slot == wem::kInvalidIndex || has); ++s)
         for (const edit::TvLayer& layer : game->layers(document, model, session->Profile(), s)) {
             const edit::TvSubject subject =
                 edit::ResolveTvSubject(document, model, *game, session->Profile(), s, layer.ordinal);
-            if (subject.refusal != edit::TvRefusal::None || subject.meshes.empty() || subject.HasFeature())
+            if (subject.refusal != edit::TvRefusal::None || subject.meshes.empty() ||
+                (subject.HasFeature() && slot != wem::kInvalidIndex))
                 continue;
             slot = s;
             ordinal = layer.ordinal;
-            break;
+            has = subject.HasFeature();
+            if (!has)
+                break;
         }
     const edit::TimelineClips clips = edit::ListTimelineClips(document, model);
     if (slot == wem::kInvalidIndex || clips.animations.empty())
@@ -3378,7 +3414,7 @@ bool ViewerUI::OpenTvAnimForShot(std::string_view panel) {
     app.Edit().SetTimelineClip(stand);
     app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);
     const bool ribbon = panel == "edit-tvanim-ribbon";
-    if (panel != "edit-tvanim-empty" && !ribbon)
+    if (panel != "edit-tvanim-empty" && !ribbon && !has)
         session->Commit(edit::AddTextureAnimation(document, model, session->Profile(), slot, ordinal));
     ctx_.OpenTvAnim(slot, ordinal);
     session->State<edit::TvAnimState>().gizmo =
@@ -5577,6 +5613,16 @@ bool ViewerUI::ReposeAfterSettleForShot(std::string_view panel) {
 //                          applied once it has landed (§8.4-8.5). Beside
 //                          `edit-skin-influences`, the shipped weights in the
 //                          same view, they are S7's numbers as a picture.
+std::optional<std::pair<std::string, ImVec2>> ViewerUI::SelectionScreenForShot() const {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    const wem::NodeTree* tree = session ? session->Nodes() : nullptr;
+    const u32 node = session ? session->Selection().Primary() : wem::kInvalidNode;
+    const std::optional<ImVec2> at = nodeOverlay_.ScreenOf(node);
+    if (!tree || node >= tree->size() || !at)
+        return std::nullopt;
+    return std::pair{tree->nodes[node].name, *at};
+}
+
 bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {
     if (panel.rfind("edit-effects", 0) == 0 && panel != "edit-effects-empty") {
         f32 seconds = 1.0f;

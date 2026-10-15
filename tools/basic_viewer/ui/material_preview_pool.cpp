@@ -192,9 +192,10 @@ void MaterialPreviewPool::SetupScene(Cell& cell, const Request& request) {
     // open storage and IO threads per cell (§9.4).
     scene.SetContentProvider(request.provider);
     // The Warcraft III rig and probes are realised by nothing but a spawn or
-    // this; per scene, because the rig is.
+    // this; per scene, because the rig is. A StarCraft preview loads none.
     service_.SetActiveScene(cell.scene);
-    service_.EnsureWc3GameData();
+    if (wem::IsWc3(request.profile))
+        service_.EnsureWc3GameData();
 }
 
 void MaterialPreviewPool::PlaceCamera(Cell& cell) {

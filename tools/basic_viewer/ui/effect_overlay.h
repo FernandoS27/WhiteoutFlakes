@@ -85,6 +85,22 @@ private:
         Drop,
         Longitude,
         TailLength,
+        // StarCraft II's (EDIT_MODE_SC2_PROFILE_PLAN.md S5.4): a `PAR_`'s shape,
+        // spreads, aim and flight, a `RIB_`'s span and section, and a spline
+        // ribbon's end tangent, whose three components one drag writes.
+        Sc2OuterRadius,
+        Sc2InnerRadius,
+        Sc2ShapeX,
+        Sc2ShapeY,
+        Sc2ShapeZ,
+        Sc2Horizontal,
+        Sc2Vertical,
+        Sc2Aim,
+        Sc2Speed,
+        Sc2Gravity,
+        Sc2Span,
+        Sc2Section,
+        EndTangent,
         Count
     };
     /// How a handle is drawn (§5.3's table).
@@ -126,6 +142,14 @@ private:
     /// one is under the pointer.
     bool BuildBeacons(edit::EditSession& session, u32 effect, const edit::StageDocument& stage,
                       const edit::NodePose& pose, const Matrix44f& toRender, const ImVec2& pointer);
+    /// A `PAR_`'s Shape, Spread and Flight (S5.4), in the emitter frame @p s.
+    void BuildSc2Particle(edit::EditSession& session, u32 node, const edit::Basis& s, const ImVec2& pointer,
+                          bool offered);
+    /// A `RIB_`'s Span and Section, and a spline ribbon's curve and end
+    /// tangent, its bone posed as the stage plays it.
+    void BuildSc2Ribbon(edit::EditSession& session, u32 node, u32 stageNode, const edit::StageDocument& stage,
+                        const edit::NodePose& pose, const Matrix44f& nodeFrame, const Matrix44f& toRender,
+                        const edit::Basis& s, const ImVec2& pointer, bool offered);
     /// A ribbon's Span, Length and Fall (§5.4), in the node's own frame @p b.
     void BuildRibbon(edit::EditSession& session, u32 node, u32 stageNode, const edit::Basis& b,
                      renderer::model::Actor& actor, const ImVec2& pointer, bool offered);
@@ -185,8 +209,28 @@ private:
     f32 grabGravity_ = 0.0f;
     /// A `PREM`'s longitude ring, its height up the axis at the grab.
     f32 grabRing_ = 0.0f;
-    /// The held field is a `PREM` angle: the drag's degrees are stored as radians.
+    /// The held field is a `PREM` angle or a `PAR_` spread: the drag's degrees
+    /// are stored as radians.
     bool radians_ = false;
+    /// Render units per document unit: StarCraft II's numbers are its own.
+    f32 unit_ = 1.0f;
+    /// A `PAR_`'s flight, aim and reach at the grab, and the third component a
+    /// vector handle solves to.
+    edit::Sc2Flight grabSc2_;
+    f32 grabYaw_ = 0.0f;
+    f32 grabPitch_ = 0.0f;
+    f32 grabSlant_ = 0.0f;
+    f32 grabSectionSize_ = 0.0f;
+    f32 grabThird_ = 0.0f;
+    f32 grabSolveThird_ = 0.0f;
+    f32 pendingThird_ = 0.0f;
+    mutable f32 third_ = 0.0f;
+    /// A spline ribbon's end tangent at the grab: where it stood, its bone's
+    /// frame inverted, the SRIB turn, and the factor it is drawn at.
+    Vector3f grabTangentAt_{0, 0, 0};
+    Matrix44f grabBoneInverse_ = Matrix44f::identity();
+    Matrix44f grabSribInverse_ = Matrix44f::identity();
+    f32 grabEndFactor_ = 0.0f;
     std::string readout_;
 
     // ---- Aim, and the Scale ring: one placement capture, on the session that began it ----

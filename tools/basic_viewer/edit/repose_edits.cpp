@@ -137,6 +137,10 @@ const char* RigReposeRefusal(const wem::Model& model) {
     return model.nodes.rig == wem::RigConvention::PivotRelative ? nullptr : "edit.rigging.repose_pivot";
 }
 
+const char* PivotRigRefusal(const wem::Model& model) {
+    return model.nodes.rig == wem::RigConvention::PivotRelative ? nullptr : "edit.rig.pivot_only";
+}
+
 RigReposeMove BeginRigReposeMove(const wem::Model& model, const NodePose& press, std::span<const u32> nodes) {
     RigReposeMove move;
     const wem::NodeTree& tree = model.nodes;

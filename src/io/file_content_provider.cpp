@@ -687,6 +687,37 @@ bool FileContentProvider::IsGameFile(ProductId game, const std::string& path) co
     return !loose.ok || loose.data == shipped.data;
 }
 
+std::string FileContentProvider::RootOf(const std::string& path) const {
+    if (path.empty())
+        return {};
+    impl_->EnsureStorage();
+    std::shared_lock sg(impl_->storageMu);
+    const auto& storage = impl_->Slot().storage;
+    SourceRead hit;
+    std::string root;
+    return storage && storage->Read(path, hit, &root) ? root : std::string();
+}
+
+bool FileContentProvider::IsGameFileIn(const std::string& root, const std::string& path) const {
+    if (path.empty() || root.empty())
+        return false;
+    impl_->EnsureStorage();
+    std::shared_lock sg(impl_->storageMu);
+    const auto& storage = impl_->Slot().storage;
+    SourceRead shipped;
+    if (!storage || !storage->ReadFrom(root, path, shipped))
+        return false;
+    // As `IsGameFile`: a loose copy is the game's only while it is the same file.
+    RequestResult loose;
+    impl_->ReadDisk(path, loose);
+    return !loose.ok || loose.data == shipped.data;
+}
+
+bool FileContentProvider::IsHeroesRoot(const std::string& root) const {
+    const std::string heroes = HotsInstallPath();
+    return !root.empty() && !heroes.empty() && NormalizeStorageRoot(root) == NormalizeStorageRoot(heroes);
+}
+
 // ---- Storage observers / configuration --------------------------------------
 
 bool FileContentProvider::HasCasc() const {

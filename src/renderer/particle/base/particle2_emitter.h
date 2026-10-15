@@ -60,6 +60,11 @@ public:
     bool IsSc2() const {
         return sc2_ != nullptr;
     }
+    /// The SC2 runtime, read-only, for an inspection of its live elements
+    /// (`RenderService::InspectEmitter`); null for every other family.
+    const sc2::Runtime* InspectSc2() const {
+        return sc2_.get();
+    }
 
     // Per-frame animated state from the model's FrameState. Virtual so an
     // output kind that reads different fields (child models use latitude and

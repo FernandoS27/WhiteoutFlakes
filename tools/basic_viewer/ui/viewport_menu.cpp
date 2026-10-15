@@ -390,6 +390,15 @@ void ViewportMenu::BuildMenu(ViewMenu menu, const Frame& frame) {
         if (row == ViewRow::WrittenAs &&
             !(frame.session && frame.session->Document().carries(edit::wem::ProfileId::Wc3Classic)))
             continue;
+        // An `.m3` export writes no ladder, so there is no level to preview.
+        if (row == ViewRow::Lod && frame.session && edit::wem::IsStarCraft(frame.session->DrawnProfile()))
+            continue;
+        // A pivot rig binds at its rest: there is no other pose to draw.
+        if (row == ViewRow::BindPose &&
+            !(frame.session && frame.session->ModelIndex() < frame.session->Document().models.size() &&
+              frame.session->Document().models[frame.session->ModelIndex()].nodes.rig ==
+                  edit::wem::RigConvention::ExplicitBind))
+            continue;
         if (group >= 0 && info.group != group)
             ImGui::Separator();
         group = info.group;
@@ -605,6 +614,10 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
     case ViewRow::Names:
         if (session)
             ImGui::MenuItem(label, nullptr, &session->View().showLabels);
+        break;
+    case ViewRow::BindPose:
+        if (session)
+            ImGui::MenuItem(label, nullptr, &session->View().showBind);
         break;
     case ViewRow::Bones:
         if (session)

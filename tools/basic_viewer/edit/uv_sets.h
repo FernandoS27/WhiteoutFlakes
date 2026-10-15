@@ -73,6 +73,11 @@ u32 UvSetCount(const wem::Model& model);
 /// past this is an authoring set: it lives in the `.wem` and reaches no game.
 u32 ExportedUvSets(wem::ProfileId profile);
 
+/// How many of @p model's coordinates in @p set an `.m3` cannot hold: its
+/// vertex keeps a coordinate as an `i16` of 1/2048, so one past [-16, 16) is
+/// clamped on the way out (EDIT_MODE_SC2_PROFILE_PLAN.md S3.5).
+u32 UvsPastM3Range(const wem::Model& model, u32 set);
+
 /// Why a set could not be added or deleted. @ref key is the catalogue key of
 /// the sentence to show; @ref reader names the layer that stands in the way
 /// when one does.

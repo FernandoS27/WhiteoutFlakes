@@ -15,6 +15,7 @@
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/skinning/mirror.h>
 
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -24,12 +25,16 @@ namespace whiteout::flakes::edit {
 enum Reflect : u8 { kKeep, kTranslation, kRotation };
 
 /// Per channel of @p model (by table index), the channel its value lands on
-/// when mirrored, and what the landing does to it.
+/// when mirrored, and what the landing does to it. @p frames, when given,
+/// receives each reflected channel's `MirrorKeyFrame`: an explicit rig's.
 void MirrorChannels(const wem::Model& model, wem::skinning::MirrorAxis axis, std::vector<u32>& to,
-                    std::vector<u8>& reflect);
+                    std::vector<u8>& reflect, std::vector<std::optional<wem::Transform>>* frames = nullptr);
 
-/// @p value, one element, reflected as @p reflect says.
-std::vector<u8> ReflectedValue(u8 reflect, wem::skinning::MirrorAxis axis, const std::vector<u8>& value);
+/// @p value, one element, reflected as @p reflect says, then brought through
+/// @p frame. A Hermite tangent is a derivative, which the frame's translation
+/// does not reach: @p affine false.
+std::vector<u8> ReflectedValue(u8 reflect, wem::skinning::MirrorAxis axis, const std::vector<u8>& value,
+                               const std::optional<wem::Transform>& frame = std::nullopt, bool affine = true);
 
 /// Declares, for every translation, rotation and scale channel of a paired
 /// node, the same channel on its pair when the pair has none, so a mirrored

@@ -1,8 +1,8 @@
 #pragma once
 
 /// @file m3_pose_solvers.h
-/// @brief StarCraft II's two live post-skeleton solvers: terrain foot IK
-///        (`IKJT`) and the single-axis turret (`PATU`).
+/// @brief StarCraft II's live post-skeleton solvers: terrain foot IK
+///        (`IKJT`), the turret (`PATU`), and the billboards it runs after both.
 ///
 /// Both **compose a delta onto the animated pose** rather than replacing it —
 /// that is the whole point of running after the sampler, and it is why neither
@@ -22,18 +22,21 @@
 ///   plane through effector/mid/root as the binary does. It does *not* keep the
 ///   binary's gain constant; see `kStepDamping` for why that is a deliberate
 ///   deviation rather than an oversight.
-/// - `CTurretSolver`'s descriptor carries a rotation axis, reference/forward
-///   bases and a rest quaternion at offsets the parser does not expose; what
-///   WhiteoutLib gives us is `TurretBehavior` with yaw/pitch limits and a
-///   transform. It matters less than it sounds: **every PATU descriptor in the
-///   corpus is empty** — identity transform, zero weights, `yawMin == yawMax ==
-///   0`. The chunk names the bone and little else, and the axis, limits and
-///   turn rate a game would use live in StarCraft II's Actor data. That data is
-///   not in the model, and the actor↔solver seam is explicitly unread
-///   (SC2_ANIM_RE §11: where the aim target comes from, and who sets
-///   `solver+32`). So the axis falls out as +Z, a degenerate limit pair is read
-///   as *unset* rather than as a lock, and the easing curve (a 1024-entry table
-///   in the binary) is a smoothstep.
+/// - The turret follows `CTurretSolver_ComputeAimRotation` (SC2 4.8
+///   `0x102A310E0`) and its two helpers, read 2026-10-15
+///   (EDIT_MODE_SC2_PROFILE_PLAN.md S7.6). The record's matrix rows are the
+///   turret's forward, side and up, in the bone's frame; the target is taken
+///   into that frame; the yaw and pitch weights blend how much of each turn
+///   is taken; the limits clip the aim against four planes where
+///   `yawLimited` / `pitchLimited` set bit 1, a pair at 0 holding that axis
+///   still. The aim is turned onto the animated rotation as yaw then pitch,
+///   the roll the binary corrects away never made. Not reproduced:
+///   `PreSolve`'s re-expression of the rows through the record's two
+///   quaternions (exact while the bone holds its rest rotation), the turn
+///   rate, which is the actor's game data (`kViewerTurnRate` stands in), and
+///   the 1024-entry easing table, for which a smoothstep stands in.
+/// - A stage that moves a bone carries the bones below it (pose_stage.h),
+///   as StarCraft II's node walk re-composes them from their locals.
 ///
 /// Neither runs unless the host supplies its input — no ground query means no
 /// IK, no aim target means the turret converges back to its animation. That is
@@ -44,6 +47,8 @@
 
 #include <whiteout/models/m3/structures.h>
 
+#include <span>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes::io {
@@ -96,32 +101,75 @@ private:
     f32 goalZ_ = 0.0f;
 };
 
-/// @brief `PATU` — aims one bone about a single permitted axis.
+/// @brief `PATU` — aims one bone at the host's target, in yaw and pitch.
 class M3TurretStage final : public renderer::animation::IPoseStage {
 public:
-    M3TurretStage(i32 bone, Vector3f axis, f32 turnRatePerSec, bool yawLimited, f32 yawMin,
-                  f32 yawMax)
-        : bone_(bone), axis_(axis), turnRate_(turnRatePerSec), yawLimited_(yawLimited),
-          yawMin_(yawMin), yawMax_(yawMax) {}
+    /// @brief How fast the viewer swings a turret, radians a second. The game
+    ///        takes it from the actor's data, which no model holds.
+    static constexpr f32 kViewerTurnRate = 3.14159265f;
+
+    M3TurretStage(i32 bone, const ::whiteout::m3::TurretBehavior& record, f32 turnRatePerSec = kViewerTurnRate);
+
+    void Run(renderer::model::FrameState& fs,
+             const renderer::animation::PoseStageContext& ctx) override;
+
+    /// @brief The aim @p direction (the bone's frame, unit) weighed and
+    ///        clipped as the binary does, as yaw and pitch in the turret's
+    ///        frame. Exposed for the tests.
+    std::pair<f32, f32> Demand(const Vector3f& direction) const;
+
+private:
+    i32 bone_ = -1;
+    /// The record's rows, orthonormal: forward, side, up.
+    Vector3f forward_{1.0f, 0.0f, 0.0f};
+    Vector3f side_{0.0f, 1.0f, 0.0f};
+    Vector3f up_{0.0f, 0.0f, 1.0f};
+    bool yawLimited_ = false;
+    f32 yawMin_ = 0.0f;
+    f32 yawMax_ = 0.0f;
+    f32 yawWeight_ = 1.0f;
+    bool pitchLimited_ = false;
+    f32 pitchMin_ = 0.0f;
+    f32 pitchMax_ = 0.0f;
+    f32 pitchWeight_ = 1.0f;
+    f32 turnRate_ = kViewerTurnRate;
+
+    /// @brief Where the turret points now, yaw and pitch in its frame.
+    ///        Swung toward the demand so it turns rather than snapping, and
+    ///        toward zero when nothing is aiming — which is what makes a turret
+    ///        drift back into its animation.
+    f32 yaw_ = 0.0f;
+    f32 pitch_ = 0.0f;
+    bool haveAngle_ = false;
+};
+
+/// @brief `BBSC` again after the solvers, the order StarCraft II draws in
+///        (`CBBSolver::Solve` is a stub; the draw-prep pass faces them): a
+///        billboarded bone under one a solver turned faces the camera again,
+///        and its subtree follows. A child bone's only — a root-level one has
+///        no parent a solver moves, and `Evaluate` already faced it.
+class M3BillboardStage final : public renderer::animation::IPoseStage {
+public:
+    struct Entry {
+        i32 bone = -1;
+        i32 parent = -1;
+        ::whiteout::m3::BillboardBehavior record;
+    };
+    explicit M3BillboardStage(std::vector<Entry> entries) : entries_(std::move(entries)) {}
 
     void Run(renderer::model::FrameState& fs,
              const renderer::animation::PoseStageContext& ctx) override;
 
 private:
-    i32 bone_ = -1;
-    Vector3f axis_{0.0f, 0.0f, 1.0f};
-    f32 turnRate_ = 3.0f;
-    bool yawLimited_ = false;
-    f32 yawMin_ = 0.0f;
-    f32 yawMax_ = 0.0f;
-
-    /// @brief Where the turret currently points, in radians about @ref axis_.
-    ///        Slerped toward the demand so it swings rather than snapping, and
-    ///        toward zero when nothing is aiming — which is what makes a turret
-    ///        drift back into its animation.
-    f32 currentAngle_ = 0.0f;
-    bool haveAngle_ = false;
+    std::vector<Entry> entries_;
 };
+
+/// @brief Every bone below one in @p moved carried with it: a bone takes its
+///        nearest moved ancestor's change, from the world @p moved holds for
+///        it to the one @p fs holds now. Bones in @p moved are left as they
+///        are.
+void M3CarryDescendants(renderer::model::FrameState& fs, std::span<const i32> parents,
+                        std::span<const std::pair<i32, Matrix44f>> moved);
 
 /// @brief Smoothstep in place of the binary's 1024-entry easing table.
 f32 M3TurretEase(f32 t);

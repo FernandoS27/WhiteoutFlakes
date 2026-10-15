@@ -4,8 +4,12 @@
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "edit/edit_document.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_session.h"
+#include "edit/edit_space.h"
+#include "edit/edit_units.h"
 #include "edit/effect_view.h"
+#include "io/m3/m3_model_adapter.h"
 #include "io/wem/wem_import.h"
 #include "renderer/camera.h"
 #include "renderer/model/model_instance.h"
@@ -48,14 +52,45 @@ f32 Lifespan(const wem::Node& node) {
     return edit::EffectLifespan(node, kWarmCap);
 }
 
-f32 Reach(const wem::Node& node) {
-    return edit::EffectReach(node);
+/// Warcraft III's floors in the document's units.
+f32 Reach(const wem::Document& document, const wem::Node& node) {
+    return edit::EffectReach(node, edit::EditSize(document, 1.0f));
+}
+
+/// Where @p node stands at rest: its pivot on a pivot rig, its bind frame on
+/// an explicit one, whose pivots are zero.
+Vector3f RestPoint(const wem::NodeTree& tree, u32 node) {
+    return tree.rig == wem::RigConvention::PivotRelative ? tree.nodes[node].pivot : tree.worldBind(node).translation;
+}
+
+/// What a StarCraft material's blend does to the pixels under it.
+edit::EffectBackdrop M3Backdrop(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot) {
+    const wem::Material* material =
+        slot != wem::kInvalidIndex ? wem::Resolve(document.models[model], slot, profile) : nullptr;
+    const auto* block = material ? std::get_if<native::M3Material>(&material->Native()) : nullptr;
+    const auto* standard = block ? std::get_if<native::M3Standard>(&block->body) : nullptr;
+    if (!standard)
+        return edit::EffectBackdrop::Dark;
+    switch (standard->blendMode) {
+    case native::M3BlendMode::Opaque:
+    case native::M3BlendMode::AlphaBlend:
+        return edit::EffectBackdrop::Checker;
+    case native::M3BlendMode::Mod:
+    case native::M3BlendMode::Mod2x:
+        return edit::EffectBackdrop::Grey;
+    default:
+        return edit::EffectBackdrop::Dark;
+    }
 }
 
 /// The backdrop Auto picks for what an effect's particles do to the pixels
 /// under them (§3.7): light added wants dark, a darkening wants grey, an
 /// opacity wants something to be judged against.
 edit::EffectBackdrop AutoBackdrop(const wem::Document& document, u32 model, wem::ProfileId profile, const wem::Node& node) {
+    if (const auto* sc2 = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload))
+        return M3Backdrop(document, model, profile, sc2->materialSlot);
+    if (const auto* sc2 = std::get_if<wem::Sc2RibbonEmitterPayload>(&node.payload))
+        return M3Backdrop(document, model, profile, sc2->materialSlot);
     if (const auto* pre2 = std::get_if<wem::Wc3ParticleEmitter2Payload>(&node.payload)) {
         switch (pre2->filter) {
         case wem::Wc3ParticleFilter::Blend:
@@ -216,7 +251,8 @@ void EffectStage::Setup(State& state, const Document& doc) {
     // The day/night rig and the probes a lit ribbon and a lit layer read are
     // realised by a spawn or by this; per scene, because the rig is.
     service.SetActiveScene(state.scene);
-    service.EnsureWc3GameData();
+    if (const edit::EditSession* session = app_.Edit().Session(); !session || wem::IsWc3(session->DrawnProfile()))
+        service.EnsureWc3GameData();
     service.SetActiveScene(doc.scene);
     renderer::Camera& camera = scene.Camera();
     camera.SetOrbitalMode();
@@ -332,18 +368,33 @@ void EffectStage::Rebuild(State& state, bool restart) {
     state.overBudget = state.rebuildMs > kBudgetMs;
 }
 
+std::pair<Vector3f, Vector3f> EffectStage::RenderBox(const State& state, const Vector3f& centre, f32 reach) const {
+    Matrix44f toRender = Matrix44f::identity();
+    const edit::EditSession* session = app_.Edit().Session();
+    if (const renderer::model::Actor* actor = app_.Service().SceneAt(state.scene).Actors().Find(state.actor);
+        actor && session)
+        toRender = edit::DocumentToRender(actor->worldTransform, actor->worldScale, session->Document().space);
+    Vector3f lo{1e30f, 1e30f, 1e30f}, hi{-1e30f, -1e30f, -1e30f};
+    for (int corner = 0; corner < 8; ++corner) {
+        const Vector3f at = transform_point(
+            centre + Vector3f{corner & 1 ? reach : -reach, corner & 2 ? reach : -reach, corner & 4 ? reach : -reach},
+            toRender);
+        lo = {std::min(lo.x, at.x), std::min(lo.y, at.y), std::min(lo.z, at.z)};
+        hi = {std::max(hi.x, at.x), std::max(hi.y, at.y), std::max(hi.z, at.z)};
+    }
+    return {lo, hi};
+}
+
 void EffectStage::FrameReach(State& state) {
     const edit::EditSession* session = app_.Edit().Session();
     if (!session || state.effect == wem::kInvalidNode || !state.scene)
         return;
-    const wem::Node& node = session->Document().models[session->ModelIndex()].nodes.nodes[state.effect];
-    const f32 reach = Reach(node);
-    // The pivot is where a pivot rig stands the node at rest; under Still it
-    // stays there, and under As in the model it is where the chain starts it.
-    const Vector3f centre = node.pivot;
-    renderer::Camera& camera = app_.Service().SceneAt(state.scene).Camera();
-    ui::FrameWorldBounds(app_, camera, centre - Vector3f{reach, reach, reach}, centre + Vector3f{reach, reach, reach},
-                         /*clearPreset=*/false);
+    const wem::NodeTree& tree = session->Document().models[session->ModelIndex()].nodes;
+    const f32 reach = Reach(session->Document(), tree.nodes[state.effect]);
+    // Where the node stands at rest; under Still it stays there, and under As
+    // in the model it is where the chain starts it.
+    const auto [lo, hi] = RenderBox(state, RestPoint(tree, state.effect), reach);
+    ui::FrameWorldBounds(app_, app_.Service().SceneAt(state.scene).Camera(), lo, hi, /*clearPreset=*/false);
     state.framed = true;
 }
 
@@ -385,7 +436,7 @@ bool EffectStage::RenderOffscreen(f32 dt) {
 
     // What the stage is to show, by the options and the effect's kind.
     const wem::Node& node = source.models[model].nodes.nodes[effect];
-    const bool ribbon = node.kind == wem::NodeKind::Wc3RibbonEmitter;
+    const bool ribbon = node.kind == wem::NodeKind::Wc3RibbonEmitter || node.kind == wem::NodeKind::Sc2RibbonEmitter;
     edit::StageOptions options;
     options.show = view.show;
     options.emit = view.emit;
@@ -454,7 +505,7 @@ bool EffectStage::RenderOffscreen(f32 dt) {
     // The box is sized once an effect: an edit reaches the running effect,
     // and an edit that resized the box would start it over.
     if (effectChanged || state->checkerRadius <= 0.0f)
-        state->checkerRadius = std::max(Reach(node) * 4.0f, 256.0f);
+        state->checkerRadius = std::max(Reach(source, node) * 4.0f, 256.0f * edit::EditSize(source, 1.0f));
     if (backdrop == edit::EffectBackdrop::Checker)
         options.checker = state->checkerRadius;
 
@@ -648,11 +699,11 @@ void EffectStage::Frame() {
     if (!state || !state->actor || !session || state->effect == wem::kInvalidNode)
         return;
     // The measured bounds join the estimate once there are any (§3.8).
-    const wem::Node& node = session->Document().models[session->ModelIndex()].nodes.nodes[state->effect];
+    const wem::NodeTree& tree = session->Document().models[session->ModelIndex()].nodes;
+    const wem::Node& node = tree.nodes[state->effect];
     const renderer::EffectKind kind = InspectKind(node.kind);
-    const f32 reach = Reach(node);
-    Vector3f lo = node.pivot - Vector3f{reach, reach, reach};
-    Vector3f hi = node.pivot + Vector3f{reach, reach, reach};
+    const f32 reach = Reach(session->Document(), node);
+    auto [lo, hi] = RenderBox(*state, RestPoint(tree, state->effect), reach);
     const i32 id = RuntimeId(state->effect);
     renderer::EffectInspect inspect;
     if (id >= 0 &&
@@ -727,6 +778,7 @@ u32 EffectStage::Actor() const {
 renderer::EffectKind EffectStage::InspectKind(wem::NodeKind kind) {
     switch (kind) {
     case wem::NodeKind::Wc3RibbonEmitter:
+    case wem::NodeKind::Sc2RibbonEmitter:
         return renderer::EffectKind::Ribbon;
     case wem::NodeKind::Wc3CornEmitter:
         return renderer::EffectKind::Corn;
@@ -748,6 +800,13 @@ i32 EffectStage::RuntimeId(u32 effect) const {
             stageNode = e.stage;
     if (stageNode == wem::kInvalidNode)
         return -1;
+    // An `.m3`'s emitters are numbered by its export: a PARC is a slot of its
+    // source's PAR_, and a field is no emitter.
+    if (const renderer::model::Actor* actor = app_.Service().SceneAt(state->scene).Actors().Find(state->actor))
+        if (const auto* m3 = dynamic_cast<const io::M3ModelAdapter*>(actor->animation.Source().get())) {
+            const u32 emitter = edit::M3DrawnEmitter(m3->DrawnMap().get(), stageNode);
+            return emitter == wem::kInvalidIndex ? -1 : static_cast<i32>(emitter);
+        }
     i32 id = 0;
     for (u32 n = 0; n < stageNode; ++n)
         id += tree.nodes[n].kind == tree.nodes[stageNode].kind ? 1 : 0;

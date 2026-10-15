@@ -124,19 +124,24 @@ wem::Document Wc3Document() {
 // §1.1 — the scope
 // ---------------------------------------------------------------------------
 
-TEST_CASE("the Warcraft III profiles and Generic are in scope", "[edit]") {
+TEST_CASE("the Warcraft III, StarCraft II and Heroes profiles and Generic are in scope", "[edit]") {
     for (u32 i = 0; i < static_cast<u32>(wem::ProfileId::Count); ++i) {
         const auto profile = static_cast<wem::ProfileId>(i);
+        const bool starCraft = profile == wem::ProfileId::Sc2 || profile == wem::ProfileId::Heroes;
         const bool wanted = profile == wem::ProfileId::Wc3Classic ||
                             profile == wem::ProfileId::Wc3Reforged ||
                             profile == wem::ProfileId::Wc3Definitive ||
-                            profile == wem::ProfileId::Generic;
+                            profile == wem::ProfileId::Generic || starCraft;
         INFO(wem::Profile(profile).name);
         CHECK(edit::EditableProfile(profile) == wanted);
-        // What the actor is built as: a Warcraft III file, always.
+        // What the actor is built as: a Warcraft III file, or the StarCraft
+        // file the profile is.
         const wem::ProfileId drawn = edit::DrawnProfile(profile);
         if (wanted)
-            CHECK(wem::IsWc3(drawn));
+            CHECK((starCraft ? drawn == profile : wem::IsWc3(drawn)));
+        // And the rig each edits, which any other is a retarget of.
+        CHECK(edit::EditedRig(profile) ==
+              (starCraft ? wem::RigConvention::ExplicitBind : wem::RigConvention::PivotRelative));
     }
     // Definitive is drawn as itself: its file is Reforged's, its art is not.
     CHECK(edit::DrawnProfile(wem::ProfileId::Wc3Definitive) == wem::ProfileId::Wc3Definitive);
@@ -167,7 +172,7 @@ TEST_CASE("a document is entered as the profile it is shown as, else a Warcraft 
     CHECK(edit::EntryProfile(document, wem::ProfileId::Generic, true) == wem::ProfileId::Generic);
 }
 
-TEST_CASE("a document made for another game is not entered as Warcraft III", "[edit]") {
+TEST_CASE("a document made for another game is entered as that game, never as Warcraft III", "[edit]") {
     // Entering never converts (WEM_ANIMATION_RUNTIME_DESIGN.md §3.7): with a
     // StarCraft II main profile, the Warcraft III sets it carries are export
     // targets, not something to open it as.
@@ -176,8 +181,12 @@ TEST_CASE("a document made for another game is not entered as Warcraft III", "[e
     document.declare(wem::ProfileId::Wc3Reforged);
     document.declare(wem::ProfileId::Generic);
     document.defaultProfile = wem::ProfileId::Sc2;
-    CHECK(edit::EntryProfile(document, wem::ProfileId::Wc3Reforged, true) == wem::ProfileId::Count);
-    CHECK(edit::EntryProfile(document, wem::ProfileId::Sc2, true) == wem::ProfileId::Count);
+    CHECK(edit::EntryProfile(document, wem::ProfileId::Wc3Reforged, true) == wem::ProfileId::Sc2);
+    CHECK(edit::EntryProfile(document, wem::ProfileId::Sc2, true) == wem::ProfileId::Sc2);
+    // Heroes is StarCraft's game too: shown as it, it enters as it.
+    document.declare(wem::ProfileId::Heroes);
+    CHECK(edit::EntryProfile(document, wem::ProfileId::Heroes, false) == wem::ProfileId::Heroes);
+    CHECK(edit::EntryProfile(document, wem::ProfileId::Wc3Reforged, true) == wem::ProfileId::Sc2);
     document.defaultProfile = wem::ProfileId::Generic;
     CHECK(edit::EntryProfile(document, wem::ProfileId::Sc2, true) == wem::ProfileId::Wc3Reforged);
 }
@@ -191,8 +200,26 @@ TEST_CASE("a Warcraft III document is editable, and says why when it is not", "[
     CHECK(edit::EditRefusalFor(document, document.defaultProfile) == edit::EditRefusal::None);
 
     SECTION("a profile out of scope") {
-        CHECK(edit::EditRefusalFor(document, wem::ProfileId::Sc2) == edit::EditRefusal::Profile);
         CHECK(edit::EditRefusalFor(document, wem::ProfileId::Wow) == edit::EditRefusal::Profile);
+        CHECK(edit::EditRefusalFor(document, wem::ProfileId::Diablo3) == edit::EditRefusal::Profile);
+    }
+
+    SECTION("shown as StarCraft II, its pivots would be retargeted") {
+        // In scope, but not carried, and once carried still a Warcraft III rig:
+        // S9 converts one, until then it is refused with its reason.
+        CHECK(edit::EditRefusalFor(document, wem::ProfileId::Sc2) == edit::EditRefusal::Derived);
+        wem::Document both = document;
+        REQUIRE(wem::DeriveProfile(both, both.defaultProfile, wem::ProfileId::Sc2).ok);
+        CHECK(edit::EditRefusalFor(both, wem::ProfileId::Sc2) == edit::EditRefusal::Retargeted);
+    }
+
+    SECTION("a StarCraft II document on its own explicit binds") {
+        wem::Document sc2 = document;
+        REQUIRE(wem::DeriveProfile(sc2, sc2.defaultProfile, wem::ProfileId::Sc2).ok);
+        sc2.defaultProfile = wem::ProfileId::Sc2;
+        sc2.models.front().nodes.rig = wem::RigConvention::ExplicitBind;
+        CHECK(edit::EditRefusalFor(sc2, wem::ProfileId::Sc2) == edit::EditRefusal::None);
+        CHECK(edit::EntryProfile(sc2, wem::ProfileId::Sc2, true) == wem::ProfileId::Sc2);
     }
 
     SECTION("Generic, in scope once it is carried") {
