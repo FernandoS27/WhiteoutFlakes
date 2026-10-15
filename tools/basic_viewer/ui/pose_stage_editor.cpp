@@ -54,6 +54,10 @@ const char* KindKey(wem::StageKind kind) {
         return "stages.kind.spring";
     case wem::StageKind::Ragdoll:
         return "stages.kind.ragdoll";
+    case wem::StageKind::Sc2LegIk:
+        return "stages.kind.sc2_leg_ik";
+    case wem::StageKind::Sc2Turret:
+        return "stages.kind.sc2_turret";
     default:
         return "stages.kind.cloth";
     }
@@ -116,7 +120,7 @@ void PoseStageEditor::BuildList(edit::EditSession& session) {
     if (ImGui::BeginCombo("##stageadd", T("stages.add"))) {
         for (u32 k = 0; k < static_cast<u32>(wem::StageKind::Count); ++k) {
             const wem::StageKind kind = static_cast<wem::StageKind>(k);
-            if (wem::IsConstraint(kind))
+            if (wem::IsConstraint(kind) || !edit::StageKindOffered(session.Profile(), kind))
                 continue;
             if (ImGui::Selectable(T(KindKey(kind)))) {
                 // A constraint goes in ahead of the physics stages, so the new

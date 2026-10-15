@@ -5,6 +5,7 @@
 #include "documents/playback_controller.h"
 #include "documents/repose_state.h"
 #include "documents/workshop_state.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_defaults.h"
 #include "edit/edit_document_impl.h"
 #include "edit/effect_clock.h"
@@ -136,6 +137,8 @@ bool MeshPosed(DocumentState& state) {
 /// effects play on. False when it is behind by more, or is not an actor that
 /// takes them; the rebuild is still owed then.
 bool SyncCameras(DocumentState& state, PlaybackController& playback) {
+    if (!state.drawn->Live(edit::LiveKind::Cameras))
+        return false;
     edit::EditSession& session = *state.edit;
     // Behind by cameras alone: built at or past the last step that was not one.
     if (!session.Stale() ||
@@ -234,16 +237,6 @@ bool BakesStages(const DocumentState& state) {
            (state.workspace != Workspace::Animations && !RestsTheModel(state.workspace));
 }
 
-/// What the element levels' map was just made from (§6.1): the numbering and
-/// every mesh's topology counter.
-void StampGeosetElements(DocumentState& state, const edit::EditSession& session) {
-    state.geosetElementsMeshNumbering = session.MeshNumbering();
-    const u32 meshes = static_cast<u32>(session.Document().models[session.ModelIndex()].meshes.size());
-    state.geosetElementsTopology.resize(meshes);
-    for (u32 m = 0; m < meshes; ++m)
-        state.geosetElementsTopology[m] = session.TopologyNumbering(m);
-}
-
 /// The view's hidden, frozen and see-through geosets, carried from the old
 /// actor's numbering to the new one's through the meshes they were: old geoset
 /// -> its mesh then -> @p meshRemap -> that mesh's geoset now. An absorbed mesh
@@ -252,14 +245,14 @@ void StampGeosetElements(DocumentState& state, const edit::EditSession& session)
 /// geosets.
 void FollowMeshNumbering(DocumentState& state, const std::vector<u32>& meshRemap,
                          const std::vector<std::vector<u32>>& now) {
-    if (state.geosetsOfMesh.empty() ||
-        (state.hiddenGeosets.empty() && state.frozenGeosets.empty() && state.seeThroughGeosets.empty()))
+    const std::vector<std::vector<u32>>& then = state.drawn->Parts();
+    if (then.empty() || (state.hiddenGeosets.empty() && state.frozenGeosets.empty() && state.seeThroughGeosets.empty()))
         return;
-    if (meshRemap.empty() && state.geosetsOfMesh == now)
+    if (meshRemap.empty() && then == now)
         return;
     std::vector<u32> identity;
     if (meshRemap.empty()) {
-        identity.resize(state.geosetsOfMesh.size());
+        identity.resize(then.size());
         for (u32 m = 0; m < identity.size(); ++m)
             identity[m] = m;
     }
@@ -268,8 +261,8 @@ void FollowMeshNumbering(DocumentState& state, const std::vector<u32>& meshRemap
         std::vector<i32> followed;
         for (const i32 id : set) {
             bool owned = false;
-            for (u32 mesh = 0; mesh < state.geosetsOfMesh.size() && !owned; ++mesh) {
-                const std::vector<u32>& was = state.geosetsOfMesh[mesh];
+            for (u32 mesh = 0; mesh < then.size() && !owned; ++mesh) {
+                const std::vector<u32>& was = then[mesh];
                 const auto at = std::find(was.begin(), was.end(), static_cast<u32>(id));
                 if (at == was.end())
                     continue;
@@ -298,9 +291,8 @@ void StampNodeMap(DocumentState& state) {
     if (!state.edit)
         return;
     const edit::EditSession& session = *state.edit;
-    state.nodeObjectId =
-        wem::MdxExportMapOf(session.Document(), session.ModelIndex(), session.DrawnProfile()).nodeObjectId;
-    state.nodeObjectIdNumbering = session.Numbering();
+    state.drawn->MapNodes(session.Document(), session.ModelIndex(), session.DrawnProfile());
+    state.drawn->SetNodeNumbering(session.Numbering());
 }
 
 } // namespace
@@ -715,8 +707,8 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
         // A render view per mesh is not worth holding for a workspace that is
         // not up (§12.4).
         if (workspace == Workspace::Skin) {
-            state.geosetVertices.clear();
-            state.nodeObjectId.clear();
+            state.drawn->ClearVertices();
+            state.drawn->SetNodes({});
             // The hand pose was this workspace's and the actor carries it; so
             // was Written as ▸ Classic, which built the actor from the classic
             // file (§11.2, §12.6). Both go with the workspace, and the rebuild
@@ -738,9 +730,9 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
             }
         }
         // The element levels' map is this workspace's (§4.2).
-        if (workspace == Workspace::Mesh && !state.geosetElements.empty()) {
-            state.geosetElements.clear();
-            ++state.geosetElementsSerial;
+        if (workspace == Workspace::Mesh && !state.drawn->Elements().empty()) {
+            state.drawn->ClearElements();
+            state.drawn->TouchElements();
         }
         if (state.restorePlaying)
             playback_.SetPaused(false);
@@ -792,19 +784,19 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
 
 void EditService::EnsureGeosetElements() {
     Document* doc = documents_.Active();
-    if (!doc || !doc->state.edit || !doc->state.geosetElements.empty())
+    if (!doc || !doc->state.edit || !doc->state.drawn->Elements().empty())
         return;
     const edit::EditSession& session = *doc->state.edit;
-    doc->state.geosetElements =
-        wem::MdxGeosetElements(session.Document(), session.ModelIndex(), session.DrawnProfile());
-    ++doc->state.geosetElementsSerial;
+    edit::DrawnFile& drawn = *doc->state.drawn;
+    drawn.MapElements(session.Document(), session.ModelIndex(), session.DrawnProfile());
+    drawn.TouchElements();
     // Of the actor on screen, which is the document's only while it is not
     // stale; else it is the rebuild's to make.
     if (session.Stale()) {
-        doc->state.geosetElements.clear();
+        drawn.ClearElements();
         return;
     }
-    StampGeosetElements(doc->state, session);
+    drawn.StampElements(session);
 }
 
 void EditService::EnterSkin(DocumentState& state) {
@@ -825,11 +817,8 @@ void EditService::EnterSkin(DocumentState& state) {
     }
     // The map's vertex and node halves, for the actor that is already up: a
     // rebuild fills them again, and entering does not always cause one.
-    state.geosetVertices =
-        wem::MdxGeosetVertices(session.Document(), session.ModelIndex(), session.DrawnProfile());
-    state.nodeObjectId =
-        wem::MdxExportMapOf(session.Document(), session.ModelIndex(), session.DrawnProfile())
-            .nodeObjectId;
+    state.drawn->MapVertices(session.Document(), session.ModelIndex(), session.DrawnProfile());
+    state.drawn->MapNodes(session.Document(), session.ModelIndex(), session.DrawnProfile());
     // And the actor's bone streams become writable, so a command shows before
     // its rebuild (§11.6). A refusal is not an error: the picture then simply
     // waits the rebuild out, which is what every other workspace does.
@@ -936,11 +925,7 @@ i32 EditService::TimelineSequence(const DocumentState& state) const {
     if (!edit::IsModelClip(document, session->ModelIndex(), clip) ||
         edit::IsGlobalLoop(document.clips[clip]))
         return -1;
-    const wem::MdxExportMap map =
-        wem::MdxExportMapOf(document, session->ModelIndex(), session->DrawnProfile());
-    return clip < map.clipSequence.size() && map.clipSequence[clip] != wem::kInvalidIndex
-               ? static_cast<i32>(map.clipSequence[clip])
-               : -1;
+    return state.drawn->Sequence(document, session->ModelIndex(), session->DrawnProfile(), clip);
 }
 
 void EditService::ResolveTimelineClip(DocumentState& state) {
@@ -957,8 +942,8 @@ void EditService::ResolveTimelineClip(DocumentState& state) {
     if (!kept) {
         timeline.keys.clear();
         timeline.ms = 0;
-        const wem::MdxExportMap map = wem::MdxExportMapOf(document, model, session->DrawnProfile());
-        const u32 playing = edit::ClipOfSequence(map.clipSequence, active);
+        const u32 playing =
+            edit::ClipOfSequence(state.drawn->Sequences(document, model, session->DrawnProfile()), active);
         if (playing != wem::kInvalidIndex) {
             // The model stops where it was, so the playhead starts there.
             timeline.clip = playing;
@@ -1079,13 +1064,14 @@ edit::PoseTime EditService::PlayheadTime() const {
     }
     // On a global loop's timeline the actor's own sequence stays where it
     // was, and the sequence channels are read there.
-    const edit::PoseTime own = ActorTime(*session, *actor);
+    const edit::PoseTime own = ActorTime(documents_.Active()->state, *actor);
     when.clip = own.clip;
     when.ms = own.ms;
     return when;
 }
 
-edit::PoseTime EditService::ActorTime(const edit::EditSession& session, const model::Actor& actor) const {
+edit::PoseTime EditService::ActorTime(const DocumentState& state, const model::Actor& actor) const {
+    const edit::EditSession& session = *state.edit;
     edit::PoseTime when;
     when.globalMs = actor.globalClockMs ? *actor.globalClockMs
                                         : service_.Scene().GetAnimationTime() - actor.animation.BirthTimeMs();
@@ -1095,8 +1081,7 @@ edit::PoseTime EditService::ActorTime(const edit::EditSession& session, const mo
                         (static_cast<u64>(session.DrawnProfile()) << 56);
         kept.sequencesFor != key) {
         kept.sequencesFor = key;
-        kept.clipSequence =
-            wem::MdxExportMapOf(session.Document(), session.ModelIndex(), session.DrawnProfile()).clipSequence;
+        kept.clipSequence = state.drawn->Sequences(session.Document(), session.ModelIndex(), session.DrawnProfile());
     }
     const i32 sequence = actor.animation.ActiveSequenceIndex();
     when.clip = edit::ClipOfSequence(kept.clipSequence, sequence);
@@ -1239,12 +1224,10 @@ void EditService::ReplayTimelineEffects(DocumentState& state, model::Actor& acto
     const std::vector<wem::PoseStage>& stages = document.models[model].poseStages;
     const bool own = !session.Stale() && session.Generation() == state.builtGeneration && timeline.extra.empty() &&
                      std::none_of(stages.begin(), stages.end(), [](const wem::PoseStage& s) { return s.enabled; });
-    const bool feeds = !own && !timeline.gamePreview && session.Numbering() == state.nodeObjectIdNumbering;
+    const bool feeds = !own && !timeline.gamePreview && session.Numbering() == state.drawn->NodeNumbering();
     if (own)
         actor.hostOverrides.clear();
-    std::vector<i32> targets(feeds ? tree.size() : 0, -1);
-    for (u32 n = 0; n < targets.size(); ++n)
-        targets[n] = edit::RendererNodeOf(actor, state.nodeObjectId, n);
+    const std::vector<i32> targets = feeds ? state.drawn->Targets(actor) : std::vector<i32>{};
     i32 elapsed = 0;
     renderer::RenderService::AdvanceOptions options;
     options.silent = true;
@@ -1259,7 +1242,8 @@ void EditService::ReplayTimelineEffects(DocumentState& state, model::Actor& acto
         const wem::Mix mix = edit::TimelineMix(document, model, timeline, when.ms, when.globalMs);
         if (!timeline.extra.empty())
             when.mix = &mix;
-        actor.hostOverrides = edit::MdxPoseOverrides(document, model, edit::PoseNodes(document, model, when), targets);
+        actor.hostOverrides =
+            state.drawn->PoseOverrides(document, model, edit::PoseNodes(document, model, when), targets);
     };
     service_.AdvanceScene(id, steps, options);
 
@@ -1302,13 +1286,10 @@ void EditService::TickSkinPose(DocumentState& state, model::Actor& actor) {
     }
     const wem::Clip& clip = document.clips[pose.clip];
     const u32 duration = edit::ClipMs(clip);
-    const wem::MdxExportMap map =
-        wem::MdxExportMapOf(document, session.ModelIndex(), session.DrawnProfile());
-    const i32 sequence = pose.clip < map.clipSequence.size() &&
-                                 map.clipSequence[pose.clip] != wem::kInvalidIndex &&
-                                 !edit::IsGlobalLoop(clip)
-                             ? static_cast<i32>(map.clipSequence[pose.clip])
-                             : -1;
+    const i32 sequence =
+        edit::IsGlobalLoop(clip)
+            ? -1
+            : state.drawn->Sequence(document, session.ModelIndex(), session.DrawnProfile(), pose.clip);
 
     edit::PoseRequest request;
     request.sequence = sequence;
@@ -1345,20 +1326,17 @@ void EditService::TickMeshPose(DocumentState& state, model::Actor& actor) {
     const wem::Document& document = session.Document();
     // The pose feed names renderer nodes through the build's map, which the
     // last rebuild may not have kept for this workspace.
-    if (state.nodeObjectIdNumbering != session.Numbering() || state.nodeObjectId.empty())
+    if (state.drawn->NodeNumbering() != session.Numbering() || state.drawn->NodeHandles().empty())
         StampNodeMap(state);
     // A still picture: the clock stays where the bar put it.
     if (!playback_.IsPaused())
         playback_.SetPaused(true);
     const wem::Clip& clip = document.clips[pose.clip];
     pose.ms = std::min(pose.ms, edit::ClipMs(clip));
-    const wem::MdxExportMap map =
-        wem::MdxExportMapOf(document, session.ModelIndex(), session.DrawnProfile());
     edit::PoseRequest request;
-    request.sequence = pose.clip < map.clipSequence.size() && map.clipSequence[pose.clip] != wem::kInvalidIndex &&
-                               !edit::IsGlobalLoop(clip)
-                           ? static_cast<i32>(map.clipSequence[pose.clip])
-                           : -1;
+    request.sequence = edit::IsGlobalLoop(clip) ? -1
+                                                : state.drawn->Sequence(document, session.ModelIndex(),
+                                                                        session.DrawnProfile(), pose.clip);
     request.globalLoop = edit::IsGlobalLoop(clip);
     request.ms = pose.ms;
     request.clock = edit::PoseRequest::Clock::Pin;
@@ -1375,7 +1353,7 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
     const u32 model = session.ModelIndex();
     std::optional<edit::NodePose> pose;
     if (state.mode == ViewerMode::Edit && model < document.models.size() && !session.Timeline().gamePreview &&
-        session.Numbering() == state.nodeObjectIdNumbering) {
+        session.Numbering() == state.drawn->NodeNumbering()) {
         if (state.workspace == Workspace::Animations) {
             // The mix beside the timeline's clip, when there is one (§7.4).
             edit::PoseTime at = PlayheadTime();
@@ -1444,8 +1422,8 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
         // where the model is looked at. Game preview is on the timeline's clock.
         const bool timed = state.workspace == Workspace::Animations && session.Timeline().gamePreview;
         if (state.mode == ViewerMode::Edit && model < document.models.size() && (timed || !actor.restPose) &&
-            session.Numbering() == state.nodeObjectIdNumbering && !document.models[model].physics.soft.empty()) {
-            edit::PoseTime at = timed ? PlayheadTime() : ActorTime(session, actor);
+            session.Numbering() == state.drawn->NodeNumbering() && !document.models[model].physics.soft.empty()) {
+            edit::PoseTime at = timed ? PlayheadTime() : ActorTime(state, actor);
             if (!edit::IsModelClip(document, model, at.clip) || !SoftKeysIn(session, at.clip))
                 return;
             at.ms = std::min(at.ms, edit::ClipMs(document.clips[at.clip]));
@@ -1466,10 +1444,7 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
         }
         return;
     }
-    std::vector<i32> targets(document.models[model].nodes.size(), -1);
-    for (u32 n = 0; n < targets.size(); ++n)
-        targets[n] = edit::RendererNodeOf(actor, state.nodeObjectId, n);
-    actor.hostOverrides = edit::MdxPoseOverrides(document, model, *pose, targets);
+    actor.hostOverrides = state.drawn->PoseOverrides(document, model, *pose, state.drawn->Targets(actor));
     FeedClothDeforms(state, actor, *pose);
     // Soft deforms only while something soft can show (soft plan P7): the
     // tool; a clip that holds a lump's baked track, in Animations and in
@@ -1496,6 +1471,8 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
 
 void EditService::FeedClothDeforms(DocumentState& state, model::Actor& actor, const edit::NodePose& pose) {
     actor.hostDeforms.clear();
+    if (!state.drawn->Live(edit::LiveKind::Deforms))
+        return;
     edit::EditSession& session = *state.edit;
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
@@ -1536,15 +1513,15 @@ void EditService::FeedClothDeforms(DocumentState& state, model::Actor& actor, co
         return;
     // The geosets the cloths' faces draw as, mapped once per build of the
     // actor: what the export slices them as.
-    const u64 key = (session.Serial() << 32) ^ session.Generation() ^ (static_cast<u64>(state.geosetsOfMesh.size()) << 48);
+    const std::vector<std::vector<u32>>& parts = state.drawn->Parts();
+    const u64 key = (session.Serial() << 32) ^ session.Generation() ^ (static_cast<u64>(parts.size()) << 48);
     if (impl_->preview.clothMapsFor != key) {
         impl_->preview.clothMapsFor = key;
         impl_->preview.clothMaps.clear();
-        const std::vector<wem::DrawnElements> drawn =
-            wem::MdxGeosetElements(document, model, session.DrawnProfile());
-        for (u32 m = 0; m < owner.meshes.size() && m < state.geosetsOfMesh.size(); ++m)
-            for (u32 s = 0; s < owner.meshes[m].sections.size() && s < state.geosetsOfMesh[m].size(); ++s) {
-                const u32 geoset = state.geosetsOfMesh[m][s];
+        const std::vector<wem::DrawnElements> drawn = state.drawn->ElementsOf(document, model, session.DrawnProfile());
+        for (u32 m = 0; m < owner.meshes.size() && m < parts.size(); ++m)
+            for (u32 s = 0; s < owner.meshes[m].sections.size() && s < parts[m].size(); ++s) {
+                const u32 geoset = parts[m][s];
                 if (!wem::hasFlag(owner.meshes[m].sections[s].flags, wem::SectionFlags::ClothInfluenced) ||
                     geoset >= drawn.size())
                     continue;
@@ -1613,7 +1590,7 @@ void EditService::RefreshSoftTool() {
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     if (model >= document.models.size() || document.models[model].physics.soft.empty() ||
-        session.Numbering() != state.nodeObjectIdNumbering ||
+        session.Numbering() != state.drawn->NodeNumbering() ||
         session.State<edit::SoftState>().preview.Current(
             edit::SoftPreview::KeyOf(session.Serial(), session.Generation())))
         return;
@@ -1636,7 +1613,7 @@ void EditService::WaitSoftToolForShot() {
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     if (model >= document.models.size() || document.models[model].physics.soft.empty() ||
-        session.Numbering() != state.nodeObjectIdNumbering)
+        session.Numbering() != state.drawn->NodeNumbering())
         return;
     const edit::NodePose pose = edit::PoseNodes(document, model, SoftToolTime(state));
     if (pose.skin.empty())
@@ -2089,13 +2066,11 @@ void EditService::SetReposeOpen(bool open) {
         // the section does not cause a rebuild.
         if (doc && doc->state.edit) {
             edit::EditSession& session = *doc->state.edit;
-            doc->state.nodeObjectId = wem::MdxExportMapOf(session.Document(), session.ModelIndex(),
-                                                          session.DrawnProfile())
-                                          .nodeObjectId;
-            doc->state.nodeObjectIdNumbering = session.Numbering();
+            doc->state.drawn->MapNodes(session.Document(), session.ModelIndex(), session.DrawnProfile());
+            doc->state.drawn->SetNodeNumbering(session.Numbering());
             if (doc->state.lodPreview == 0)
                 doc->state.unseenAtStand = edit::GeosetsUnseenAtStand(session.Document(), session.ModelIndex(),
-                                                                      doc->state.geosetsOfMesh);
+                                                                      doc->state.drawn->Parts());
         }
     }
     if (!open) {
@@ -3028,30 +3003,24 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     // The new actor's numbering, and what was keyed by the old one's carried
     // across: the view's hidden set is by geoset id, and a merge since the last
     // build renumbered the meshes those ids were (EDIT_MODE_MESH_DESIGN.md §8).
-    const wem::MdxExportMap built =
-        wem::MdxExportMapOf(session->Document(), session->ModelIndex(), drawn);
+    edit::DrawnFile built;
+    built.Map(session->Document(), session->ModelIndex(), drawn);
     // A preview with nodes and meshes of its own (the Fracture's draft) is
     // posed and marked through the staged copy's numbering.
-    if (state.workshop->builtPreview != 0 && state.workshop->tool == WorkshopState::Tool::Fracture) {
-        const wem::MdxExportMap staging = wem::MdxExportMapOf(staged.document, session->ModelIndex(), drawn);
-        state.workshop->previewNodeObjectId = staging.nodeObjectId;
-        state.workshop->previewGeosetsOfMesh = staging.geosetsOfMesh;
-    } else {
-        state.workshop->previewNodeObjectId.clear();
-        state.workshop->previewGeosetsOfMesh.clear();
-    }
-    FollowMeshNumbering(state, session->MeshRemapSinceBuild(), built.geosetsOfMesh);
-    state.geosetsOfMesh = built.geosetsOfMesh;
+    if (state.workshop->builtPreview != 0 && state.workshop->tool == WorkshopState::Tool::Fracture)
+        state.workshop->previewDrawn.Map(staged.document, session->ModelIndex(), drawn);
+    else
+        state.workshop->previewDrawn.Clear();
+    FollowMeshNumbering(state, session->MeshRemapSinceBuild(), built.Parts());
+    state.drawn->SetParts(built.Parts());
     // A preview level draws the ladder's geosets, which this map does not number.
     state.geosetsWithoutMaterial =
         state.lodPreview == 0
-            ? edit::GeosetsWithoutMaterial(session->Document().models[session->ModelIndex()],
-                                           built.geosetsOfMesh)
+            ? edit::GeosetsWithoutMaterial(session->Document().models[session->ModelIndex()], built.Parts())
             : std::vector<u32>{};
-    state.unseenAtStand = state.lodPreview == 0
-                              ? edit::GeosetsUnseenAtStand(session->Document(), session->ModelIndex(),
-                                                           built.geosetsOfMesh)
-                              : std::vector<i32>{};
+    state.unseenAtStand = state.lodPreview == 0 ? edit::GeosetsUnseenAtStand(session->Document(),
+                                                                               session->ModelIndex(), built.Parts())
+                                                : std::vector<i32>{};
     PaintNoMaterial(state, *hero);
     // The Skin workspace's half of the map, which builds every mesh's render
     // view: asked for at a rebuild, never per frame, and only where it is read
@@ -3061,20 +3030,21 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     // until it is told otherwise (§11.6).
     if (skinning)
         service_.EnableLiveSkin(hero->handle);
-    state.geosetVertices = skinning ? wem::MdxGeosetVertices(session->Document(),
-                                                             session->ModelIndex(), drawn)
-                                    : std::vector<std::vector<u32>>{};
+    if (skinning)
+        state.drawn->MapVertices(session->Document(), session->ModelIndex(), drawn);
+    else
+        state.drawn->ClearVertices();
     // Reposing's preview reads the same map, in Nodes
     // (EDIT_MODE_REPOSING_DESIGN.md §3), so a rebuild while it is armed keeps
     // it; so does Anim Layers' preview, in the Workshop.
     const bool layering =
         state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::AnimLayers;
-    state.nodeObjectId = skinning || state.repose->open || state.workspace == Workspace::Animations ||
-                                 state.workspace == Workspace::Nodes || state.workspace == Workspace::Physics ||
-                                 layering || MeshPosed(state)
-                             ? built.nodeObjectId
-                             : std::vector<u32>{};
-    state.nodeObjectIdNumbering = session->Numbering();
+    const bool posing = skinning || state.repose->open || state.workspace == Workspace::Animations ||
+                        state.workspace == Workspace::Nodes || state.workspace == Workspace::Physics || layering ||
+                        MeshPosed(state);
+    state.drawn->SetNodes(posing ? std::vector<u32>(built.NodeHandles().begin(), built.NodeHandles().end())
+                                 : std::vector<u32>{});
+    state.drawn->SetNodeNumbering(session->Numbering());
     // The element levels' map, for the same reason and only at a level
     // (EDIT_MODE_MODELLING_DESIGN.md §4.2): the new actor's drawn elements.
     const bool atLevel =
@@ -3082,12 +3052,12 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
         state.workspace == Workspace::Uv || state.workspace == Workspace::Normals;
     // The same option the actor was built with, or the map would be the map of
     // geosets that were not drawn (EDIT_MODE_UV_PLAN.md C5).
-    state.geosetElements = atLevel ? wem::MdxGeosetElements(session->Document(),
-                                                            session->ModelIndex(), drawn,
-                                                            mdx.secondUvSet)
-                                   : std::vector<wem::DrawnElements>{};
-    ++state.geosetElementsSerial;
-    StampGeosetElements(state, *session);
+    if (atLevel)
+        state.drawn->MapElements(session->Document(), session->ModelIndex(), drawn, mdx.secondUvSet);
+    else
+        state.drawn->ClearElements();
+    state.drawn->TouchElements();
+    state.drawn->StampElements(*session);
     ++state.rebuildSerial;
 
     const auto elapsed = std::chrono::steady_clock::now() - started;

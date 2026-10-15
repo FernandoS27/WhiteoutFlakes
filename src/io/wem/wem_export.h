@@ -82,6 +82,11 @@ struct WemExportOptions {
     /// belong under `Heroes\` rather than in StarCraft II's folder.
     bool retargetHeroesToStarCraft2 = false;
 
+    /// StarCraft II / Heroes only: the game whose storage the model came from
+    /// (EDIT_MODE_SC2_PROFILE_PLAN.md P8). Unset, the `MODL` version decides,
+    /// which reads a Heroes model below v30 as StarCraft II's.
+    std::optional<wem::ProfileId> m3Profile;
+
     /// Optimize the document once it is converted (`wem::OptimizeDocument`,
     /// EDIT_MODE_OPTIMIZE_DESIGN.md). Set by the two conversions whose document
     /// is the result -- entering Edit Mode, File ▸ Export ▸ WEM -- and by

@@ -67,7 +67,7 @@ constexpr const char* kKindKeys[] = {
     "edit.kind.wc3_particle1", "edit.kind.wc3_particle2", "edit.kind.wc3_ribbon",
     "edit.kind.sc2_particle",  "edit.kind.sc2_ribbon",    "edit.kind.wc3_corn",
     "edit.kind.m2_particle",   "edit.kind.sc2_force",     "edit.kind.sc2_warp",
-    "edit.kind.facefx",
+    "edit.kind.facefx",        "edit.kind.projector",
 };
 static_assert(std::size(kKindKeys) == static_cast<usize>(wem::NodeKind::Count));
 

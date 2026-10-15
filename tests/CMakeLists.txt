@@ -484,6 +484,9 @@ wdx_add_test(rig_census_test rig_census_test.cpp)
 # storages (EDIT_MODE_PHYSICS_REDESIGN.md §2.1). Hidden: `[.physics-material-census]`.
 wdx_add_test(physics_material_census_test physics_material_census_test.cpp)
 wdx_add_test(physics_cloth_census_test physics_cloth_census_test.cpp)
+# What a shipped .m3 keeps through WEM and back out, over one game's whole
+# storage (EDIT_MODE_SC2_PROFILE_PLAN.md S0.1). Hidden: `[.m3-carry]`.
+wdx_add_test(m3_carry_census_test m3_carry_census_test.cpp)
 # The Workshop's Anim Transfer: the equivalence and the bake, judged by the
 # sampler.
 wdx_add_edit_test(anim_transfer_test anim_transfer_test.cpp)

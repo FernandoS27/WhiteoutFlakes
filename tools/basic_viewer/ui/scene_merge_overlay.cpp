@@ -4,6 +4,7 @@
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "documents/workshop_state.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
@@ -198,9 +199,9 @@ void SceneMergeOverlay::Publish(bool shown) {
     std::vector<renderer::core::GeosetMark> marks;
     const auto mark = [&](const edit::SceneGroup& group, u8 flags) {
         for (const u32 m : group.meshes) {
-            if (m >= state.geosetsOfMesh.size())
+            if (m >= state.drawn->Parts().size())
                 continue;
-            for (const u32 g : state.geosetsOfMesh[m])
+            for (const u32 g : state.drawn->Parts()[m])
                 marks.push_back({static_cast<i32>(g), flags});
         }
     };

@@ -36,6 +36,7 @@ NodeFamily FamilyOf(wem::NodeKind kind) {
         return NodeFamily::Collision;
     case wem::NodeKind::ForceField:
     case wem::NodeKind::VertexWarp:
+    case wem::NodeKind::Projector:
         return NodeFamily::Fields;
     default:
         break;

@@ -27,7 +27,6 @@
 
 namespace whiteout::models::wem {
 struct BakeRun;
-struct DrawnElements; // converters.h
 } // namespace whiteout::models::wem
 
 namespace whiteout::flakes::renderer {
@@ -42,6 +41,7 @@ namespace whiteout::flakes {
 
 namespace edit {
 class EditSession; // edit/edit_session.h
+class DrawnFile;   // edit/drawn_file.h
 }
 struct ReposeState;   // documents/repose_state.h
 struct WorkshopState; // documents/workshop_state.h
@@ -182,11 +182,12 @@ struct DocumentState {
     /// Cleared once a rebuild ran over budget: the viewer stops rebuilding this
     /// document on its own and the Apply button lights instead.
     bool autoRebuild = true;
-    /// The actor on screen's numbering (EDIT_MODE_MESH_DESIGN.md §4.4): per
-    /// document mesh, the geoset ids `toMdx` gave it when the actor was built.
-    /// What the Mesh workspace's marks, eye and pick filter speak through, so
-    /// between an edit and its rebuild they still land on what is drawn.
-    std::vector<std::vector<u32>> geosetsOfMesh;
+    /// The file the actor on screen was built from (EDIT_MODE_SC2_PROFILE_PLAN.md
+    /// S2): its numbering of the document's meshes, nodes, vertices and
+    /// elements, which the marks, the pose feed and the live writes speak
+    /// through, so between an edit and its rebuild they still land on what is
+    /// drawn. Never null.
+    std::unique_ptr<edit::DrawnFile> drawn;
     /// The geoset ids of that numbering that wear no material, which the
     /// editor's no-material colour is laid on (`edit::GeosetsWithoutMaterial`).
     std::vector<u32> geosetsWithoutMaterial;
@@ -196,26 +197,6 @@ struct DocumentState {
     /// at a rebuild and on arming, never per frame; `hiddenGeosets` is not
     /// written.
     std::vector<i32> unseenAtStand;
-    /// The same map's other half (EDIT_MODE_SKIN_DESIGN.md §12.4): per geoset
-    /// id, the WEM vertex of each of its vertices, in the geoset's own order.
-    /// It is what turns a document vertex into an overlay element (§4.3), and
-    /// it costs a render view per mesh — so it is filled only while the Skin
-    /// workspace is up, at Enter and at each rebuild, and dropped on the way
-    /// out.
-    std::vector<std::vector<u32>> geosetVertices;
-    /// The element levels' map (EDIT_MODE_MODELLING_DESIGN.md §4.2): per
-    /// geoset id, `wem::DrawnElements` -- each drawn vertex's WEM vertex and
-    /// each drawn triangle's face. Filled while the Mesh workspace is at an
-    /// element level, at entry and at each rebuild; `geosetElementsSerial`
-    /// moves every time it is.
-    std::vector<::whiteout::models::wem::DrawnElements> geosetElements;
-    u32 geosetElementsSerial = 0;
-    /// What the map above was made from (§6.1): the session's mesh numbering
-    /// and each mesh's topology counter then. A view keyed otherwise is not
-    /// the actor's, and nothing is published or live-written through it until
-    /// the rebuild lands.
-    u32 geosetElementsMeshNumbering = ~0u;
-    std::vector<u32> geosetElementsTopology;
     /// Moved by every rebuild of the actor: what a cache of the actor's own
     /// numbering (Skin's element map, EDIT_MODE_MODELLING_DESIGN.md §7.2) is
     /// keyed on.
@@ -228,15 +209,6 @@ struct DocumentState {
     /// 1-3 rebuilds the actor from a copy with the ladder made and pins it to
     /// that level; 0 draws the document. View state, never journalled.
     u32 lodPreview = 0;
-    /// And the map's node half (`MdxExportMap::nodeObjectId`): per document
-    /// node, the `objectId` the export gave it. A renderer hierarchy index is a
-    /// node's place in the bones-then-helpers order, NOT its objectId, so a
-    /// document node reaches the renderer through this and the adapter's
-    /// `ObjectIdToNodeIndex`. Filled and dropped with `geosetVertices`.
-    std::vector<u32> nodeObjectId;
-    /// The session's node `Numbering()` when the map above was made: after an
-    /// undone removal the document's indices are not the map's (§11.6).
-    u32 nodeObjectIdNumbering = 0;
     /// What the actor was last built with for Written as ▸ Classic (§12.6): a
     /// toggle, or leaving the workspace with it on, rebuilds when it differs.
     std::optional<::whiteout::models::wem::ProfileId> builtSkinAs;

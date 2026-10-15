@@ -2433,6 +2433,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/anim_mix.cpp
     tools/basic_viewer/edit/pose_feed.cpp
     tools/basic_viewer/edit/skin_pose.cpp
+    # The drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), with its .mdx arm.
+    tools/basic_viewer/edit/drawn_file.cpp
     tools/basic_viewer/edit/pose_stage_edits.cpp
     tools/basic_viewer/edit/physics_edits.cpp
     tools/basic_viewer/edit/physics_cloth.cpp

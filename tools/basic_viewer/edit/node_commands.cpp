@@ -28,9 +28,11 @@ NodeKindGroup GroupOf(wem::NodeKind kind) {
     case wem::NodeKind::Sc2ParticleEmitter:
     case wem::NodeKind::Sc2RibbonEmitter:
     case wem::NodeKind::M2ParticleEmitter:
-    // What a force field pushes and a warp bends are the emitters' particles.
+    // What a force field pushes and a warp bends are the emitters' particles,
+    // and a projector casts an effect of its own.
     case wem::NodeKind::ForceField:
     case wem::NodeKind::VertexWarp:
+    case wem::NodeKind::Projector:
         return NodeKindGroup::Emitters;
     case wem::NodeKind::Event:
     // The other thing the game plays on the model by name: its lip sync.

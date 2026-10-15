@@ -22,7 +22,7 @@ namespace whiteout::flakes::edit {
 
 /// `MdxPoseSink`: the overrides that pose an `.mdx` actor as @p pose — one
 /// `replace` per node of @p model, in the renderer's space, onto the actor's
-/// hierarchy index @p targets gives it (-1: none, `RendererNodeOf`). A node
+/// hierarchy index @p targets gives it (-1: none, `DrawnFile::Targets`). A node
 /// that turns toward the camera, or rides one that does, is left to the actor:
 /// a replaced node skips its billboard, and the pose has none.
 std::vector<NodeOverride> MdxPoseOverrides(const wem::Document& document, u32 model,

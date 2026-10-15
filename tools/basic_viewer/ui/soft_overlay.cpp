@@ -4,6 +4,7 @@
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "documents/workshop_state.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
@@ -226,7 +227,7 @@ void SoftOverlay::LightMesh(u32 mesh) {
     }
     if (lit.empty() || handle == 0)
         return;
-    const std::vector<std::vector<u32>>& geosets = app.Documents().ActiveState().geosetsOfMesh;
+    const std::vector<std::vector<u32>>& geosets = app.Documents().ActiveState().drawn->Parts();
     std::vector<renderer::core::GeosetMark> marks;
     for (const u32 m : lit)
         if (m < geosets.size())

@@ -4,6 +4,7 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/element_pick.h"
 #include "edit/select_combine.h"
@@ -582,9 +583,9 @@ void UvOverlay::LiveWrite(edit::EditSession& session, std::span<const edit::Mesh
     ViewerApp& app = ctx_.app;
     const renderer::model::Actor* actor = app.Playback().FocusActor();
     const edit::ElementViews* views = session.ElementCache().Get<edit::ElementViews>();
-    if (!actor || !views)
-        return;
     const DocumentState& state = app.Documents().ActiveState();
+    if (!actor || !views || !state.drawn->Live(edit::LiveKind::Geometry))
+        return;
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     // The second slot carries the active set when it is past 0, else set 1.
     const u32 second = session.UvView().set >= 1 ? session.UvView().set : 1u;
@@ -596,14 +597,14 @@ void UvOverlay::LiveWrite(edit::EditSession& session, std::span<const edit::Mesh
             continue;
         const u32 mesh = change.mesh;
         if (mesh >= views->drawn.size() || mesh >= model.meshes.size() ||
-            mesh >= state.geosetElementsTopology.size() ||
-            state.geosetElementsTopology[mesh] != session.TopologyNumbering(mesh))
+            mesh >= state.drawn->ElementsTopology().size() ||
+            state.drawn->ElementsTopology()[mesh] != session.TopologyNumbering(mesh))
             continue;
         for (const edit::DrawnMap& map : views->drawn[mesh]) {
-            if (map.geoset >= state.geosetElements.size())
+            if (map.geoset >= state.drawn->Elements().size())
                 continue;
             const edit::LiveSpans spans =
-                edit::FillLiveSpans(model.meshes[mesh], state.geosetElements[map.geoset], second);
+                edit::FillLiveSpans(model.meshes[mesh], state.drawn->Elements()[map.geoset], second);
             app.Service().SetGeosetGeometry(actor->handle, static_cast<i32>(map.geoset), spans.positions,
                                             spans.normals, spans.tangents, spans.uvs, spans.uvs1);
         }

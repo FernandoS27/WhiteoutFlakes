@@ -5,6 +5,7 @@
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "documents/workshop_state.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/effect_view.h"
@@ -917,7 +918,7 @@ void ViewportMenu::BuildHiddenChip(const Frame& frame) {
     // §8.4). Only when there is something to say.
     const DocumentState& state = ctx_.app.Documents().ActiveState();
     const std::span<const std::vector<u32>> meshes =
-        frame.session ? std::span<const std::vector<u32>>(state.geosetsOfMesh) : std::span<const std::vector<u32>>();
+        frame.session ? std::span<const std::vector<u32>>(state.drawn->Parts()) : std::span<const std::vector<u32>>();
     const edit::HiddenNote note = edit::HiddenCount(frame.workspace, frame.session, state.hiddenGeosets, meshes);
     if (note.hidden == 0 && note.frozen == 0)
         return;

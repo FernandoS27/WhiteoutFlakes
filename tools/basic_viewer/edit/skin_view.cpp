@@ -1,5 +1,6 @@
 #include "edit/skin_view.h"
 
+#include "edit/drawn_file.h"
 #include "edit/skin_print.h"
 #include "edit/skin_state.h"
 
@@ -205,6 +206,13 @@ WrittenSkins ReadWrittenSkins(const wem::Document& document, u32 model, wem::Pro
 void RefreshWrittenSkins(WrittenSkins& skins, const wem::Document& document, u32 model,
                          wem::ProfileId profile, std::optional<wem::ProfileId> skinAs,
                          std::span<const u32> topology) {
+    static const DrawnFile mdx;
+    RefreshWrittenSkins(skins, mdx, document, model, profile, skinAs, topology);
+}
+
+void RefreshWrittenSkins(WrittenSkins& skins, const DrawnFile& drawn, const wem::Document& document, u32 model,
+                         wem::ProfileId profile, std::optional<wem::ProfileId> skinAs,
+                         std::span<const u32> topology) {
     if (model >= document.models.size()) {
         skins = {};
         return;
@@ -220,14 +228,13 @@ void RefreshWrittenSkins(WrittenSkins& skins, const wem::Document& document, u32
     }
     skins.classic = classic;
 
-    static const wem::MdxConverter converter;
     const u64 skeleton = SkeletonPrint(document.models[model].nodes);
     for (u32 mesh = 0; mesh < meshes.size(); ++mesh) {
         const u64 print = SkinPrint(meshes[mesh], skeleton, mesh < topology.size() ? topology[mesh] : 0u);
         if (skins.prints[mesh] == print)
             continue;
         skins.prints[mesh] = print;
-        skins.meshes[mesh] = converter.writtenSkin(document, model, profile, mesh, skinAs);
+        skins.meshes[mesh] = drawn.WrittenSkin(document, model, profile, mesh, skinAs);
     }
 }
 
@@ -596,9 +603,7 @@ void SkinFrameState::Clear() {
     *this = SkinFrameState{};
 }
 
-bool SkinFrameState::Refresh(const EditSession& session,
-                             const std::vector<std::vector<u32>>& geosetsOfMesh,
-                             const std::vector<std::vector<u32>>& geosetVertices, u32 mapRevision,
+bool SkinFrameState::Refresh(const EditSession& session, const DrawnFile& drawn, u32 mapRevision,
                              std::optional<wem::ProfileId> skinAs, bool wantClassic) {
     const u32 wants = skinAs ? static_cast<u32>(*skinAs) : ~0u;
     if (built_ && generation_ == session.Generation() && numbering_ == session.MeshNumbering() &&
@@ -625,14 +630,14 @@ bool SkinFrameState::Refresh(const EditSession& session,
     const std::span<const skinning::PointTable> points = session.AllPoints();
 
     const std::vector<u32> topology = session.TopologyNumberings();
-    RefreshWrittenSkins(written, document, index, session.DrawnProfile(), skinAs, topology);
+    RefreshWrittenSkins(written, drawn, document, index, session.DrawnProfile(), skinAs, topology);
     written.generation = generation_;
     // The second reading, for the Classic section (§12.6). Skipped where
     // `written` IS the classic one, and where the document carries no classic
     // profile at all, because then there is nothing to check against (C28).
     if (wantClassic && !written.classic) {
-        RefreshWrittenSkins(classicOnly, document, index, session.DrawnProfile(),
-                            wem::ProfileId::Wc3Classic, topology);
+        RefreshWrittenSkins(classicOnly, drawn, document, index, session.DrawnProfile(), wem::ProfileId::Wc3Classic,
+                            topology);
         classicOnly.generation = generation_;
     } else if (!wantClassic) {
         classicOnly = {};
@@ -646,7 +651,7 @@ bool SkinFrameState::Refresh(const EditSession& session,
         counts.push_back(static_cast<u32>(
             mesh.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex)
                 .size()));
-    elements = BuildSkinElementMap(geosetsOfMesh, geosetVertices, counts);
+    elements = BuildSkinElementMap(drawn.Parts(), drawn.Vertices(), counts);
 
     // How many points each bone moves, counted once per point (§5.2). Walked
     // by point rather than by vertex: a point's members are not adjacent, so a

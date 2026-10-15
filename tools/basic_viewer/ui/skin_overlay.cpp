@@ -5,6 +5,7 @@
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "edit/anim_edits.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_scope.h"
@@ -82,7 +83,7 @@ bool InSkin(const DocumentState& state) {
 
 const std::vector<u32>& GeosetsOf(const DocumentState& state, u32 mesh) {
     static const std::vector<u32> kNoGeosets;
-    return mesh < state.geosetsOfMesh.size() ? state.geosetsOfMesh[mesh] : kNoGeosets;
+    return mesh < state.drawn->Parts().size() ? state.drawn->Parts()[mesh] : kNoGeosets;
 }
 
 bool Hidden(const DocumentState& state, u32 geoset) {
@@ -143,12 +144,12 @@ bool SkinOverlay::Prepare(edit::EditSession& session) {
     // derived state follows it. By the rebuild's serial, not the map's size:
     // an undo of a geometry edit in Skin rebuilds with the same geoset count
     // and other vertices (EDIT_MODE_MODELLING_DESIGN.md §7.2).
-    if (state.geosetVertices.size() != mapSize_ || state.rebuildSerial != mapBuild_) {
-        mapSize_ = state.geosetVertices.size();
+    if (state.drawn->Vertices().size() != mapSize_ || state.rebuildSerial != mapBuild_) {
+        mapSize_ = state.drawn->Vertices().size();
         mapBuild_ = state.rebuildSerial;
         ++mapRevision_;
     }
-    frame_.Refresh(session, state.geosetsOfMesh, state.geosetVertices, mapRevision_,
+    frame_.Refresh(session, *state.drawn, mapRevision_,
                    app.Edit().SkinAs(state), ClassicOffered());
 
     // Where the strip, the hand moves and Flex put the model (§11.2). At Rest
@@ -1030,9 +1031,9 @@ i32 SkinOverlay::RendererNodeOf(u32 node) const {
     // nodes without a rebuild, and a node crossed through the old map would
     // name another bone -- "no bone" until the rebuild is the truth.
     const edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session || session->Numbering() != state.nodeObjectIdNumbering)
+    if (!session || session->Numbering() != state.drawn->NodeNumbering())
         return -1;
-    return edit::RendererNodeOf(*actor, state.nodeObjectId, node);
+    return state.drawn->RendererNode(*actor, node);
 }
 
 void SkinOverlay::RefreshForShot() {
@@ -1040,7 +1041,7 @@ void SkinOverlay::RefreshForShot() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!InSkin(state) || !session)
         return;
-    frame_.Refresh(*session, state.geosetsOfMesh, state.geosetVertices, mapRevision_,
+    frame_.Refresh(*session, *state.drawn, mapRevision_,
                    ctx_.app.Edit().SkinAs(state), ClassicOffered());
 }
 
@@ -2055,10 +2056,10 @@ void SkinOverlay::IsolateSelected() {
         return;
     const edit::SkinSelection& picks = session->SkinPicks();
     std::vector<i32> hidden;
-    for (u32 m = 0; m < state.geosetsOfMesh.size(); ++m) {
+    for (u32 m = 0; m < state.drawn->Parts().size(); ++m) {
         if (!picks.Of(m).Empty())
             continue;
-        for (const u32 g : state.geosetsOfMesh[m])
+        for (const u32 g : state.drawn->Parts()[m])
             hidden.push_back(static_cast<i32>(g));
     }
     std::sort(hidden.begin(), hidden.end());
@@ -2134,7 +2135,7 @@ void SkinOverlay::SendLiveSkin(std::span<const u32> meshes) {
     const edit::EditSession* session = app.Edit().Session();
     const model::Actor* actor = app.Playback().FocusActor();
     const DocumentState& state = app.Documents().ActiveState();
-    if (!session || !actor || meshes.empty())
+    if (!session || !actor || meshes.empty() || !state.drawn->Live(edit::LiveKind::Skin))
         return;
     const auto* adapter = dynamic_cast<const io::MdxModelAdapter*>(actor->animation.Source().get());
     if (!adapter)
@@ -2150,16 +2151,14 @@ void SkinOverlay::SendLiveSkin(std::span<const u32> meshes) {
     // The WRITTEN influences, per MDX vertex: the same function `toMdx` calls,
     // so the live picture is the rebuilt picture rather than a second opinion
     // about what the file will hold (§11.6, §12.3).
-    const wem::MdxConverter converter;
     for (const u32 mesh : meshes) {
-        if (mesh >= state.geosetsOfMesh.size())
+        if (mesh >= state.drawn->Parts().size())
             continue;
         // Written as ▸ Classic sends the classic groups, as §12.6 says the
         // whole picture follows it: the actor was built that way too.
-        const wem::WrittenSkin written =
-            converter.writtenSkin(session->Document(), session->ModelIndex(), session->DrawnProfile(),
-                                  mesh, app.Edit().SkinAs(state));
-        const std::vector<u32>& geosets = state.geosetsOfMesh[mesh];
+        const wem::WrittenSkin written = state.drawn->WrittenSkin(
+            session->Document(), session->ModelIndex(), session->DrawnProfile(), mesh, app.Edit().SkinAs(state));
+        const std::vector<u32>& geosets = state.drawn->Parts()[mesh];
         for (usize g = 0; g < written.geosets.size() && g < geosets.size(); ++g) {
             const wem::WrittenGeosetSkin& geoset = written.geosets[g];
             // A classic group of five to eight bones is drawn through a pseudo

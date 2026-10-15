@@ -27,6 +27,8 @@ namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
 
+class DrawnFile; // drawn_file.h
+
 // ---- What the file holds ----------------------------------------------------
 
 /// Every mesh's written skin, read once and kept until the document moves.
@@ -58,6 +60,10 @@ WrittenSkins ReadWrittenSkins(const wem::Document& document, u32 model, wem::Pro
 /// @p topology is each mesh's topology counter (`SkinPrint`'s term); a mesh
 /// past its end reads 0.
 void RefreshWrittenSkins(WrittenSkins& skins, const wem::Document& document, u32 model,
+                         wem::ProfileId profile, std::optional<wem::ProfileId> skinAs,
+                         std::span<const u32> topology);
+/// The same through @p drawn, whose file the skins are a reading of.
+void RefreshWrittenSkins(WrittenSkins& skins, const DrawnFile& drawn, const wem::Document& document, u32 model,
                          wem::ProfileId profile, std::optional<wem::ProfileId> skinAs,
                          std::span<const u32> topology);
 
@@ -292,8 +298,8 @@ struct SkinFrameState {
     /// @p wantClassic asks for the second reading: true in a Warcraft III
     /// session whose document carries `Wc3Classic`, which is where §12.6's
     /// tools are offered (C28).
-    bool Refresh(const EditSession& session, const std::vector<std::vector<u32>>& geosetsOfMesh,
-                 const std::vector<std::vector<u32>>& geosetVertices, u32 mapRevision,
+    /// @p drawn is the actor's: its parts, its vertices and its file.
+    bool Refresh(const EditSession& session, const DrawnFile& drawn, u32 mapRevision,
                  std::optional<wem::ProfileId> skinAs, bool wantClassic = false);
     /// Drop it: what leaving the workspace does.
     void Clear();

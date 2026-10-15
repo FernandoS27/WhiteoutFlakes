@@ -5,6 +5,7 @@
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/euler.h"
@@ -868,8 +869,9 @@ ToolOutcome RunRender(ToolContext& context) {
         const auto stage = [&](wem::Document copy, SheetRequest& r, const std::string& suffix) -> std::string {
             // The copy's own node map: what its spawn numbers the renderer's
             // nodes by, so a bone is found whatever the user's actor last built.
-            const std::vector<u32> nodeMap =
-                weights ? wem::MdxExportMapOf(copy, model, s->DrawnProfile()).nodeObjectId : std::vector<u32>{};
+            edit::DrawnFile copyDrawn;
+            if (weights)
+                copyDrawn.MapNodes(copy, model, s->DrawnProfile());
             edit::PoseSheet staged;
             if (poseSheet) {
                 staged = edit::StagePoseSheet(copy, model);
@@ -928,7 +930,7 @@ ToolOutcome RunRender(ToolContext& context) {
             r.actor = agent.Actor();
             if (weights) {
                 const renderer::model::Actor* actor = app.Service().SceneAt(agent.Scene()).Actors().Find(agent.Actor());
-                const i32 node = actor ? edit::RendererNodeOf(*actor, nodeMap, weightBone) : -1;
+                const i32 node = actor ? copyDrawn.RendererNode(*actor, weightBone) : -1;
                 if (node < 0)
                     return "That bone draws no weights: the drawn profile writes no such bone.";
                 renderer::core::WeightView view;
@@ -1050,7 +1052,8 @@ ToolOutcome RunPhysicsTestStrip(ToolContext& context, const json::Value& command
         if (!doc || !s)
             return ErrorResult("The document left Edit Mode before it could be rendered.");
         wem::Document copy = s->Document();
-        const std::vector<u32> nodeMap = wem::MdxExportMapOf(copy, model, s->DrawnProfile()).nodeObjectId;
+        edit::DrawnFile copyDrawn;
+        copyDrawn.MapNodes(copy, model, s->DrawnProfile());
         const f32 height = request.frame ? request.frame->second.z - request.frame->first.z : 100.0f;
         const ViewSpec view = request.views.front();
         request.views.clear();
@@ -1061,7 +1064,6 @@ ToolOutcome RunPhysicsTestStrip(ToolContext& context, const json::Value& command
             request.tileOverlays.push_back(PhysicsSheet(copy.models[model], poses[i].frame, height));
         }
         AgentScene& agent = host->Scene();
-        const usize nodeCount = copy.models[model].nodes.size();
         if (!agent.Spawn(*doc, *s, std::move(copy)))
             return ErrorResult("The agent's copy of the model did not spawn; nothing was rendered.");
         request.scene = agent.Scene();
@@ -1069,13 +1071,11 @@ ToolOutcome RunPhysicsTestStrip(ToolContext& context, const json::Value& command
         const renderer::model::Actor* actor = app.Service().SceneAt(agent.Scene()).Actors().Find(agent.Actor());
         if (!actor)
             return ErrorResult("The agent's copy of the model did not spawn; nothing was rendered.");
-        std::vector<i32> targets(nodeCount, -1);
-        for (u32 n = 0; n < targets.size(); ++n)
-            targets[n] = edit::RendererNodeOf(*actor, nodeMap, n);
+        const std::vector<i32> targets = copyDrawn.Targets(*actor);
         // Each tile's simulated pose, as the pose feed writes one onto the actor.
         std::vector<std::vector<NodeOverride>> overrides;
         for (const edit::NodePose& pose : poses)
-            overrides.push_back(edit::MdxPoseOverrides(s->Document(), model, pose, targets));
+            overrides.push_back(copyDrawn.PoseOverrides(s->Document(), model, pose, targets));
         request.prepareTile = [&agent, overrides = std::move(overrides)](usize tile) {
             agent.Pose(std::string(), 0,
                        tile < overrides.size() ? std::span<const NodeOverride>(overrides[tile])

@@ -5,6 +5,7 @@
 
 #include "documents/workshop_state.h"
 #include "edit/edit_document_impl.h"
+#include "edit/drawn_file.h"
 
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
@@ -340,16 +341,12 @@ void EditService::TickWorkshopLayers(DocumentState& state, renderer::model::Acto
     // scrub, a wrap — and played on by the scene's clock in between; every
     // frame while the main's bar plays it at another speed or backwards,
     // which the scene's clock cannot.
-    const wem::MdxExportMap map = wem::MdxExportMapOf(document, model, session.DrawnProfile());
-    const u32 main = ws.layering.main.clip;
-    const i32 sequence = main < map.clipSequence.size() && map.clipSequence[main] != wem::kInvalidIndex
-                             ? static_cast<i32>(map.clipSequence[main])
-                             : -1;
+    const i32 sequence = state.drawn->Sequence(document, model, session.DrawnProfile(), ws.layering.main.clip);
     // The pose feed's map onto the actor's nodes, which only the workspaces
     // that pose the model keep: made here once the tool is up.
-    if (state.nodeObjectId.empty() || state.nodeObjectIdNumbering != session.Numbering()) {
-        state.nodeObjectId = map.nodeObjectId;
-        state.nodeObjectIdNumbering = session.Numbering();
+    if (state.drawn->NodeHandles().empty() || state.drawn->NodeNumbering() != session.Numbering()) {
+        state.drawn->MapNodes(document, model, session.DrawnProfile());
+        state.drawn->SetNodeNumbering(session.Numbering());
     }
     const std::optional<f64> at = edit::MainClipMsAt(document, ws.layering, ws.layersMs);
     const u32 mainMs = at ? static_cast<u32>(std::llround(*at)) : 0;
@@ -447,11 +444,10 @@ void EditService::StageWorkshopPreview(DocumentState& state, wem::Document& stag
         edit::TransferAnimations(staged, session.ModelIndex(), *ws.donor, ws.donorModel, map, options);
     if (!report.ok() || report.landed.empty())
         return;
-    const wem::MdxExportMap exported =
-        wem::MdxExportMapOf(staged, session.ModelIndex(), session.DrawnProfile());
-    const u32 landed = report.landed.front();
-    if (landed < exported.clipSequence.size() && exported.clipSequence[landed] != wem::kInvalidIndex)
-        ws.previewSequence = static_cast<i32>(exported.clipSequence[landed]);
+    const i32 landed = state.drawn->Sequence(staged, session.ModelIndex(), session.DrawnProfile(),
+                                             report.landed.front());
+    if (landed >= 0)
+        ws.previewSequence = landed;
 }
 
 // ---- Fracture (EDIT_MODE_FRACTURE_DESIGN.md §3) -------------------------------------
@@ -963,15 +959,12 @@ void EditService::TickSoftTool(DocumentState& state, renderer::model::Actor& act
     soft.ms = std::min(soft.ms, length);
     // The actor's own sequence is the clip's, for the tracks the pose feed
     // does not write; and the feed's map onto its nodes, made once the tool is up.
-    const wem::MdxExportMap map = wem::MdxExportMapOf(document, model, session.DrawnProfile());
-    if (state.nodeObjectId.empty() || state.nodeObjectIdNumbering != session.Numbering()) {
-        state.nodeObjectId = map.nodeObjectId;
-        state.nodeObjectIdNumbering = session.Numbering();
+    if (state.drawn->NodeHandles().empty() || state.drawn->NodeNumbering() != session.Numbering()) {
+        state.drawn->MapNodes(document, model, session.DrawnProfile());
+        state.drawn->SetNodeNumbering(session.Numbering());
     }
     edit::PoseRequest request;
-    request.sequence = soft.clip < map.clipSequence.size() && map.clipSequence[soft.clip] != wem::kInvalidIndex
-                           ? static_cast<i32>(map.clipSequence[soft.clip])
-                           : -1;
+    request.sequence = state.drawn->Sequence(document, model, session.DrawnProfile(), soft.clip);
     request.ms = soft.ms;
     request.clock = edit::PoseRequest::Clock::Pin;
     edit::PoseActorAt(actor, request);
@@ -1032,6 +1025,8 @@ std::span<const wem::Transform> StepSoftTool(DocumentState& state, std::span<con
 
 void EditService::FeedSoftDeforms(DocumentState& state, renderer::model::Actor& actor, const edit::NodePose& pose,
                                   u32 baked, f32 seconds, bool recorded) {
+    if (!state.drawn->Live(edit::LiveKind::Deforms))
+        return;
     Impl::SoftPreview& soft = impl_->soft;
     edit::EditSession& session = *state.edit;
     const wem::Document& document = session.Document();
@@ -1053,18 +1048,17 @@ void EditService::FeedSoftDeforms(DocumentState& state, renderer::model::Actor& 
         return;
     // The deformer and the geosets the soft points draw as, once per build of
     // the actor: the lanes as a file for the drawn profile holds them.
-    const u64 key = edited ^ (static_cast<u64>(state.geosetsOfMesh.size()) << 48) ^
-                    (static_cast<u64>(actor.handle) << 20);
+    const std::vector<std::vector<u32>>& parts = state.drawn->Parts();
+    const u64 key = edited ^ (static_cast<u64>(parts.size()) << 48) ^ (static_cast<u64>(actor.handle) << 20);
     if (soft.builtFor != key || !soft.deformer) {
         soft.builtFor = key;
         soft.deformer = std::make_unique<wem::SoftDeformer>(owner, wem::SoftWeightsFor(session.DrawnProfile()));
         soft.maps.clear();
-        const std::vector<wem::DrawnElements> drawn =
-            wem::MdxGeosetElements(document, model, session.DrawnProfile());
+        const std::vector<wem::DrawnElements> drawn = state.drawn->ElementsOf(document, model, session.DrawnProfile());
         const std::vector<std::vector<u8>> sections = wem::SoftSections(owner);
-        for (u32 m = 0; m < owner.meshes.size() && m < state.geosetsOfMesh.size(); ++m)
-            for (u32 s = 0; s < owner.meshes[m].sections.size() && s < state.geosetsOfMesh[m].size(); ++s) {
-                const u32 geoset = state.geosetsOfMesh[m][s];
+        for (u32 m = 0; m < owner.meshes.size() && m < parts.size(); ++m)
+            for (u32 s = 0; s < owner.meshes[m].sections.size() && s < parts[m].size(); ++s) {
+                const u32 geoset = parts[m][s];
                 // A cloth's faces are the cloth's to move; a point of them is never soft.
                 if (sections[m][s] == 0 || geoset >= drawn.size() ||
                     wem::hasFlag(owner.meshes[m].sections[s].flags, wem::SectionFlags::ClothInfluenced))
@@ -1177,7 +1171,7 @@ bool EditService::FeedFracture(DocumentState& state, renderer::model::Actor& act
     WorkshopState::Fracture& fr = state.workshop->fracture;
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Workshop ||
         ws.tool != WorkshopState::Tool::Fracture || ws.builtPreview == 0 || !fr.draft ||
-        ws.previewNodeObjectId.empty())
+        ws.previewDrawn.NodeHandles().empty())
         return false;
     const edit::FractureDraft& draft = *fr.draft;
     const wem::Document& display = draft.display;
@@ -1217,10 +1211,7 @@ bool EditService::FeedFracture(DocumentState& state, renderer::model::Actor& act
         rest.globals = false;
         pose = edit::PoseNodes(display, draft.model, rest, deltas);
     }
-    std::vector<i32> targets(model.nodes.size(), -1);
-    for (u32 n = 0; n < targets.size(); ++n)
-        targets[n] = edit::RendererNodeOf(actor, ws.previewNodeObjectId, n);
-    actor.hostOverrides = edit::MdxPoseOverrides(display, draft.model, pose, targets);
+    actor.hostOverrides = ws.previewDrawn.PoseOverrides(display, draft.model, pose, ws.previewDrawn.Targets(actor));
     actor.hostDeforms.clear();
     // The tints (§7.2): a piece's shade, brighter while hovered. With *Start*
     // open and a staggered release, a dynamic piece's says when it lets go.
@@ -1229,7 +1220,7 @@ bool EditService::FeedFracture(DocumentState& state, renderer::model::Actor& act
     const bool byRelease = fr.blastShown && fr.posed.empty() &&
                            draft.physics.release != edit::FractureRelease::AllAtOnce && draft.physics.over > 0.0f;
     if (fr.show == 0)
-        for (u32 m = 0; m < draft.pieceOfMesh.size() && m < ws.previewGeosetsOfMesh.size(); ++m) {
+        for (u32 m = 0; m < draft.pieceOfMesh.size() && m < ws.previewDrawn.Parts().size(); ++m) {
             const u32 p = draft.pieceOfMesh[m];
             if (p == ~0u)
                 continue;
@@ -1239,7 +1230,7 @@ bool EditService::FeedFracture(DocumentState& state, renderer::model::Actor& act
             if (p == fr.hovered)
                 colour = Vector3f(std::min(1.0f, colour.x * 1.3f + 0.1f), std::min(1.0f, colour.y * 1.3f + 0.1f),
                                   std::min(1.0f, colour.z * 1.3f + 0.1f));
-            for (const u32 g : ws.previewGeosetsOfMesh[m])
+            for (const u32 g : ws.previewDrawn.Parts()[m])
                 actor.geosetColorScales.push_back({static_cast<i32>(g), colour});
         }
     return true;
@@ -1536,12 +1527,11 @@ bool EditService::FeedSceneDrag(DocumentState& state, renderer::model::Actor& ac
         ws.mergeDragging = false;
         return false;
     }
-    if (state.nodeObjectId.empty() || state.nodeObjectIdNumbering != session.Numbering()) {
-        state.nodeObjectId =
-            wem::MdxExportMapOf(session.Document(), session.ModelIndex(), session.DrawnProfile()).nodeObjectId;
-        state.nodeObjectIdNumbering = session.Numbering();
+    if (state.drawn->NodeHandles().empty() || state.drawn->NodeNumbering() != session.Numbering()) {
+        state.drawn->MapNodes(session.Document(), session.ModelIndex(), session.DrawnProfile());
+        state.drawn->SetNodeNumbering(session.Numbering());
     }
-    const i32 target = edit::RendererNodeOf(actor, state.nodeObjectId, group.root);
+    const i32 target = state.drawn->RendererNode(actor, group.root);
     if (target < 0)
         return false;
     // The helper's own matrix replaced: its whole subtree, and every vertex on

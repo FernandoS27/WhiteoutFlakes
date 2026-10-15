@@ -663,7 +663,7 @@ private:
     bool SoftKeysIn(const edit::EditSession& session, u32 clip);
     /// Where @p actor is in the animation it plays by itself: the document's
     /// clip of its sequence, the time in it, and the global clock.
-    edit::PoseTime ActorTime(const edit::EditSession& session, const renderer::model::Actor& actor) const;
+    edit::PoseTime ActorTime(const DocumentState& state, const renderer::model::Actor& actor) const;
     /// The Soft Body tool's playhead: advanced while it plays, and the actor
     /// pinned to its clip and time, as the Skin strip pins it.
     void TickSoftTool(DocumentState& state, renderer::model::Actor& actor, f32 dt);

@@ -9,6 +9,7 @@
 
 #include "edit/anim_layers.h"
 #include "edit/anim_transfer.h"
+#include "edit/drawn_file.h"
 #include "edit/extents_tool.h"
 #include "edit/fracture_settings.h"
 #include "edit/key_reduce_tool.h"
@@ -320,12 +321,10 @@ struct WorkshopState {
         }
     } soft;
 
-    /// The staged copy's own numbering, when a preview draws other nodes and
-    /// meshes than the session's (the Fracture's draft): each node's objectId
-    /// and each mesh's geosets, as `nodeObjectId` and `geosetsOfMesh` are the
-    /// session's.
-    std::vector<u32> previewNodeObjectId;
-    std::vector<std::vector<u32>> previewGeosetsOfMesh;
+    /// The staged copy's own drawn file, when a preview draws other nodes and
+    /// meshes than the session's (the Fracture's draft): its parts and node
+    /// handles, as `DocumentState::drawn` holds the session's.
+    edit::DrawnFile previewDrawn;
 };
 
 } // namespace whiteout::flakes

@@ -490,15 +490,18 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
         result.formatId = "m3";
         wem::M3Converter converter;
 
-        // The profile follows the MODL version — v30+ is Heroes — and the
-        // adapter has not touched it, so the converter's own rule stands. It is
+        // The profile is the storage's game where the caller names it, and
+        // otherwise follows the MODL version — v30+ is Heroes — which the
+        // adapter has not touched, so the converter's own rule stands. It is
         // read here rather than left to `fromM3` because the retarget below
         // lowers the version to v29 and the answer would change: a Heroes model
         // written out for StarCraft II is still Heroes *content*, and its
         // textures belong under `Heroes\`.
         const whiteout::m3::Model& authored = m3->SourceModel();
-        const wem::ProfileId profile = wem::M3Converter::ProfileForVersion(
-            authored.getVersion() < 0 ? 30u : static_cast<u32>(authored.getVersion()));
+        const wem::ProfileId profile =
+            options.m3Profile ? *options.m3Profile
+                              : wem::M3Converter::ProfileForVersion(
+                                    authored.getVersion() < 0 ? 30u : static_cast<u32>(authored.getVersion()));
 
         // Heroes of the Storm's half of MD34, rewritten as StarCraft II's.
         // Everything downstream of here — the derive, the surface crossing in

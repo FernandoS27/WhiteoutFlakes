@@ -4,6 +4,7 @@
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "documents/workshop_state.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
@@ -49,7 +50,7 @@ bool InFracture(const DocumentState& state) {
 bool ShowsDraft(const DocumentState& state) {
     const WorkshopState::Fracture& f = state.workshop->fracture;
     return f.draft && f.draft->result.ok() && state.workshop->builtPreview != 0 &&
-           !state.workshop->previewGeosetsOfMesh.empty();
+           !state.workshop->previewDrawn.Parts().empty();
 }
 
 /// @p items into @p set by the editor's one rule (`CombineOf`).
@@ -764,20 +765,20 @@ void FractureOverlay::Publish(bool shown) {
         if (hovered_ < source.size())
             for (u32 m = 0; m < source.size(); ++m)
                 if (source[m] == source[hovered_])
-                    mark(state.workshop->previewGeosetsOfMesh, m, renderer::core::kMeshElementHovered);
+                    mark(state.workshop->previewDrawn.Parts(), m, renderer::core::kMeshElementHovered);
     } else if (ShowsDraft(state)) {
         // A picked piece takes the selection colour, which replaces its tint.
         for (const u32 p : f.pieces)
             if (p < f.draft->meshesOfPiece.size())
                 for (const u32 m : f.draft->meshesOfPiece[p])
-                    mark(state.workshop->previewGeosetsOfMesh, m, renderer::core::kMeshElementSelected);
+                    mark(state.workshop->previewDrawn.Parts(), m, renderer::core::kMeshElementSelected);
         if (hovered_ != kNone)
-            mark(state.workshop->previewGeosetsOfMesh, hovered_, renderer::core::kMeshElementHovered);
+            mark(state.workshop->previewDrawn.Parts(), hovered_, renderer::core::kMeshElementHovered);
     } else {
         for (const edit::FractureTargetRow& row : f.settings.targets)
-            mark(state.geosetsOfMesh, row.mesh, renderer::core::kMeshElementSelected);
+            mark(state.drawn->Parts(), row.mesh, renderer::core::kMeshElementSelected);
         if (hovered_ != kNone)
-            mark(state.geosetsOfMesh, hovered_, renderer::core::kMeshElementHovered);
+            mark(state.drawn->Parts(), hovered_, renderer::core::kMeshElementHovered);
     }
     service.SetGeosetMarks(handle, marks);
     markedActor_ = handle;

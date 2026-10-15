@@ -23,7 +23,8 @@ forbid tools/basic_viewer/edit/edit_document.h  externals/WhiteoutLib/include/wh
 # ---- The hubs -----------------------------------------------------------------
 # 158: edit/viewport_profile.cpp resolves a workspace's view from its session.
 # 162: the Soft Body's commands, panel, view and strip.
-reach tools/basic_viewer/edit/edit_session.h    162
+# 164: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), and one source already past the line before it.
+reach tools/basic_viewer/edit/edit_session.h    164
 reach tools/basic_viewer/edit/edit_step.h        26
 # 113: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 reach tools/basic_viewer/documents/document.h   113
@@ -72,7 +73,8 @@ reach tools/basic_viewer/documents/repose_state.h    12
 reach tools/basic_viewer/documents/workshop_state.h  33
 
 # ---- Library operations, which only their callers should see ------------------
-reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           99
+# 101: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), and one source already past the line before it.
+reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           101
 # 109: the Soft Body's sources, by scene_edits.h.
 reach externals/WhiteoutLib/include/whiteout/models/wem/geometry/modelling.h  109
 reach externals/WhiteoutLib/include/whiteout/models/wem/skinning/ops.h         45
@@ -82,15 +84,19 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/rigging/tpose.h        3
 # 86: the Soft Body's seven sources: each steps or bakes a clip.
 reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         86
 # 147: the Soft Body's seven sources, by physics/bake.h.
-reach externals/WhiteoutLib/include/whiteout/models/wem/anim/animator.h       147
+# 148: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
+reach externals/WhiteoutLib/include/whiteout/models/wem/anim/animator.h       148
 reach externals/WhiteoutLib/include/whiteout/models/wem/anim/stages.h          45
 reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             20
 # 189: the Soft Body's seven sources, by physics/bake.h.
-reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         189
+# 191: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), and one source already past the line before it.
+reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         191
 reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           118
-reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           108
+# 109: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
+reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           109
 reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          103
-reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               101
+# 102: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
+reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               102
 
 # ---- The whole picture --------------------------------------------------------
 # Headers under tools/ that reach 100 viewer sources or more.

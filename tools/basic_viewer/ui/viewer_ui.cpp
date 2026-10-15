@@ -1,4 +1,5 @@
 #include "ui/viewer_ui.h"
+#include "edit/drawn_file.h"
 #include "edit/effect_edits.h"
 #include "edit/effect_stage_doc.h"
 #include "edit/uv_edits.h"
@@ -4085,12 +4086,11 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
             app.Edit().SeekTimeline(ms);
         }
         if (std::getenv("WDX_SOFT_PREVIEW") != nullptr && ws.soft.clip != ~0u) {
-            const std::vector<u32> sequences =
-                wem::MdxExportMapOf(session->Document(), session->ModelIndex(), session->DrawnProfile()).clipSequence;
-            const u32 clip = ws.soft.clip;
+            const i32 sequence = app.Documents().ActiveState().drawn->Sequence(
+                session->Document(), session->ModelIndex(), session->DrawnProfile(), ws.soft.clip);
             app.Edit().SetWorkspace(Workspace::Preview);
-            if (clip < sequences.size() && sequences[clip] != wem::kInvalidIndex)
-                app.Playback().SelectSequence(static_cast<i32>(sequences[clip]));
+            if (sequence >= 0)
+                app.Playback().SelectSequence(sequence);
         }
         // Physics ▸ Simulate on that animation: its strip's *Soft bodies* rows.
         if (std::getenv("WDX_SOFT_SIMULATE") != nullptr && ws.soft.clip != ~0u) {

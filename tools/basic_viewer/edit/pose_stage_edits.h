@@ -72,6 +72,11 @@ inline void Redo(wem::Document& document, const StageEdit& edit, u32 model) {
     WriteStages(document, edit.after, model);
 }
 
+/// Whether a stage of @p kind may be added to a document edited as @p profile:
+/// a game's own stage (StarCraft II's leg IK and turrets) only where that game
+/// runs it, every other kind anywhere (EDIT_MODE_SC2_PROFILE_PLAN.md S1.4).
+bool StageKindOffered(wem::ProfileId profile, wem::StageKind kind);
+
 /// A new stage of @p kind driving @p driven and reading @p nodes, named after
 /// its kind, with its weight channel declared: a constraint drives the first
 /// of @p driven from @p nodes as its sources, each at full weight (a Link's

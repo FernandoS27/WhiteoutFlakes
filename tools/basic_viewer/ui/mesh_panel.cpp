@@ -5,6 +5,7 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "edit/anim_channels.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/material_edits.h"
@@ -268,7 +269,7 @@ void MeshPanel::BuildList(edit::EditSession& session) {
         // The eye: the view's hidden set, the Geosets ▸ checkbox's value.
         ImGui::TableNextColumn();
         const std::vector<u32>& geosets =
-            m < state.geosetsOfMesh.size() ? state.geosetsOfMesh[m] : std::vector<u32>{};
+            m < state.drawn->Parts().size() ? state.drawn->Parts()[m] : std::vector<u32>{};
         bool visible = true;
         for (const u32 g : geosets)
             visible = visible && !std::binary_search(state.hiddenGeosets.begin(),

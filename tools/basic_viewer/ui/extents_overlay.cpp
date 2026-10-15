@@ -6,6 +6,7 @@
 #include "documents/playback_controller.h"
 #include "documents/workshop_state.h"
 #include "edit/anim_edits.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
@@ -205,7 +206,7 @@ void ExtentsOverlay::Mark(u32 mesh) {
     const model::Actor* actor = app.Playback().FocusActor();
     const u32 handle = actor ? actor->handle : 0;
     const DocumentState& state = app.Documents().ActiveState();
-    const bool pointed = handle != 0 && mesh < state.geosetsOfMesh.size();
+    const bool pointed = handle != 0 && mesh < state.drawn->Parts().size();
     if (markedActor_ != 0 && (markedActor_ != handle || !pointed)) {
         service.SetGeosetMarks(markedActor_, {});
         markedActor_ = 0;
@@ -213,7 +214,7 @@ void ExtentsOverlay::Mark(u32 mesh) {
     if (!pointed)
         return;
     std::vector<renderer::core::GeosetMark> marks;
-    for (const u32 geoset : state.geosetsOfMesh[mesh])
+    for (const u32 geoset : state.drawn->Parts()[mesh])
         marks.push_back({static_cast<i32>(geoset), renderer::core::kMeshElementHovered});
     service.SetGeosetMarks(handle, marks);
     markedActor_ = handle;

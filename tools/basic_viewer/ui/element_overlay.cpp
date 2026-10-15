@@ -4,6 +4,7 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
@@ -86,7 +87,7 @@ bool AtLevel(const DocumentState& state, const edit::EditSession* session) {
 
 const std::vector<u32>& GeosetsOf(const DocumentState& state, u32 mesh) {
     static const std::vector<u32> kNone;
-    return mesh < state.geosetsOfMesh.size() ? state.geosetsOfMesh[mesh] : kNone;
+    return mesh < state.drawn->Parts().size() ? state.drawn->Parts()[mesh] : kNone;
 }
 
 bool Hidden(const DocumentState& state, u32 geoset) {
@@ -878,10 +879,10 @@ void ElementOverlay::UpdateDrawn(edit::EditSession& session) {
         return key;
     };
     const auto built = [&](u32 m, const edit::ViewKey& key) {
-        return state.geosetElementsMeshNumbering == key.meshNumbering && m < state.geosetElementsTopology.size() &&
-               state.geosetElementsTopology[m] == key.topology;
+        return state.drawn->ElementsMeshNumbering() == key.meshNumbering && m < state.drawn->ElementsTopology().size() &&
+               state.drawn->ElementsTopology()[m] == key.topology;
     };
-    bool moved = views.drawnGeneration != state.geosetElementsSerial;
+    bool moved = views.drawnGeneration != state.drawn->ElementsSerial();
     for (u32 m = 0; m < meshCount && !moved; ++m) {
         const edit::PreparedMesh* view = views.views[m].get();
         const bool wantsMap = view && offered_[m] && built(m, view->key);
@@ -899,10 +900,10 @@ void ElementOverlay::UpdateDrawn(edit::EditSession& session) {
             continue;
         const wem::Mesh& viewMesh = view->View(model, m);
         for (const u32 g : GeosetsOf(state, m))
-            if (g < state.geosetElements.size())
-                views.drawn[m].push_back(edit::MapDrawn(g, state.geosetElements[g], *view, viewMesh));
+            if (g < state.drawn->Elements().size())
+                views.drawn[m].push_back(edit::MapDrawn(g, state.drawn->Elements()[g], *view, viewMesh));
     }
-    views.drawnGeneration = state.geosetElementsSerial;
+    views.drawnGeneration = state.drawn->ElementsSerial();
     ++mapsSerial_;
 }
 
@@ -1755,7 +1756,7 @@ bool ElementOverlay::LiveWrite(edit::EditSession& session) {
     ViewerApp& app = ctx_.app;
     const model::Actor* actor = app.Playback().FocusActor();
     const DocumentState& state = app.Documents().ActiveState();
-    if (!actor)
+    if (!actor || !state.drawn->Live(edit::LiveKind::Geometry))
         return false;
     bool landed = true;
     const edit::ElementViews& views = Views(session);
@@ -1768,9 +1769,9 @@ bool ElementOverlay::LiveWrite(edit::EditSession& session) {
             return;
         }
         for (const edit::DrawnMap& map : views.drawn[mesh]) {
-            if (map.geoset >= state.geosetElements.size())
+            if (map.geoset >= state.drawn->Elements().size())
                 continue;
-            const edit::LiveSpans spans = edit::FillLiveSpans(model.meshes[mesh], state.geosetElements[map.geoset]);
+            const edit::LiveSpans spans = edit::FillLiveSpans(model.meshes[mesh], state.drawn->Elements()[map.geoset]);
             landed = app.Service().SetGeosetGeometry(actor->handle, static_cast<i32>(map.geoset), spans.positions,
                                                      spans.normals, spans.tangents, spans.uvs, spans.uvs1) &&
                      landed;

@@ -46,17 +46,12 @@ u32 M2VersionOf(const wem::Model& model, wem::ProfileId profile) {
     return 274;
 }
 
-/// The `MODL` version, which decides everything downstream: v30+ is Heroes,
-/// where MADD is the load-time truth. A derived set carries no `modelVersion`,
-/// so the profile answers instead — the same rule `ProfileForVersion` states,
-/// read backwards.
-u32 M3VersionOf(const wem::Model& model, wem::ProfileId profile) {
-    if (const wem::ProfileMaterialSet* set = model.setFor(profile)) {
-        const i64 stored = set->native.value("modelVersion", 0);
-        if (stored > 0)
-            return static_cast<u32>(stored);
-    }
-    return profile == wem::ProfileId::Heroes ? 30u : 29u;
+/// The `MODL` version the view converts at: the one Export writes, so the file
+/// drawn while editing is the file written (EDIT_MODE_SC2_PROFILE_PLAN.md P17).
+/// A source's own version is not kept: v30+ reads as Heroes, and a StarCraft II
+/// export is pinned to 29 whatever it was read at.
+u32 M3VersionOf(const wem::Model&, wem::ProfileId profile) {
+    return wem::M3Converter::ExportVersionFor(profile);
 }
 
 /// Give a texture MDX cannot name the one key the host can still resolve.

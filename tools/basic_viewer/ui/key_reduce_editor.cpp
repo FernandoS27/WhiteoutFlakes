@@ -4,6 +4,7 @@
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "documents/workshop_state.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/key_reduce_tool.h"
@@ -355,7 +356,7 @@ void KeyReduceEditor::MarkVertices(edit::EditSession& session) {
     for (const wem::Mesh& mesh : mdl.meshes)
         counts.push_back(mesh.vertexCount());
     const edit::SkinElementMap map = edit::BuildSkinElementMap(
-        docState.geosetsOfMesh, wem::MdxGeosetVertices(document, model, session.DrawnProfile()), counts);
+        docState.drawn->Parts(), docState.drawn->VerticesOf(document, model, session.DrawnProfile()), counts);
     renderer::RenderService& service = ctx_.app.Service();
     service.ClearMeshElementFlags(actor->handle, core::kMeshElementFlagged);
     std::vector<core::GeosetElementDisplay> display;

@@ -106,6 +106,11 @@ StageEdit FinishStages(const wem::Document& document, u32 model, StageState befo
     return edit;
 }
 
+bool StageKindOffered(wem::ProfileId profile, wem::StageKind kind) {
+    return !wem::IsGameStage(kind) ||
+           (wem::Profile(profile).nativeStages & (1u << static_cast<u32>(kind))) != 0;
+}
+
 StageEdit AddStage(wem::Document& document, u32 model, wem::StageKind kind, std::vector<u32> driven,
                    std::vector<u32> nodes, const char* name) {
     if (model >= document.models.size() || driven.empty())

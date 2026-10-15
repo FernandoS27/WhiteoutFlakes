@@ -3,6 +3,7 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
@@ -49,7 +50,7 @@ bool InUvMeshLevel(const DocumentState& state, const edit::EditSession* session)
 
 const std::vector<u32>& GeosetsOf(const DocumentState& state, u32 mesh) {
     static const std::vector<u32> kNone;
-    return mesh < state.geosetsOfMesh.size() ? state.geosetsOfMesh[mesh] : kNone;
+    return mesh < state.drawn->Parts().size() ? state.drawn->Parts()[mesh] : kNone;
 }
 
 bool Hidden(const DocumentState& state, u32 geoset) {
@@ -289,10 +290,10 @@ void MeshOverlay::IsolateSelected() {
     if (!session || session->MeshPicks().Empty())
         return;
     std::vector<i32> hidden;
-    for (u32 m = 0; m < state.geosetsOfMesh.size(); ++m) {
+    for (u32 m = 0; m < state.drawn->Parts().size(); ++m) {
         if (session->MeshPicks().Contains(m))
             continue;
-        for (const u32 g : state.geosetsOfMesh[m])
+        for (const u32 g : state.drawn->Parts()[m])
             hidden.push_back(static_cast<i32>(g));
     }
     std::sort(hidden.begin(), hidden.end());

@@ -1,7 +1,9 @@
 #include "ui/live_layer_uv.h"
 
 #include "app/viewer_app.h"
+#include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_session.h"
 #include "edit/timeline_state.h"
 #include "edit/tvanim.h"
@@ -14,7 +16,7 @@ namespace model = renderer::model;
 void LiveLayerUv::Set(ViewerApp& app, const edit::EditSession&, const edit::TvSubject& subject,
                       const ::whiteout::models::wem::Matrix3x2f& matrix) {
     model::Actor* actor = app.Playback().FocusActor();
-    if (!actor)
+    if (!actor || !app.Documents().ActiveState().drawn->Live(edit::LiveKind::LayerUv))
         return;
     // The file's own numbering: a material is its slot, and the layer is the
     // one the export's map gave the subject's ordinal.

@@ -1,5 +1,6 @@
 #include "ui/merge_preview.h"
 
+#include "edit/drawn_file.h"
 #include "edit/edit_space.h"
 #include "edit/node_shapes.h"
 #include "io/wem/wem_import.h"
@@ -92,16 +93,15 @@ bool MergePreview::Render(f32 dt) {
         builtKey_ = request_.key;
         frame_ = true;
     }
-    // What is marked and played, through the export's own numbering.
-    const wem::MdxExportMap map = wem::MdxExportMapOf(document, request_.model, request_.profile);
+    // What is marked and played, through the preview's own drawn file.
+    edit::DrawnFile drawn;
+    drawn.Map(document, request_.model, request_.profile);
     std::vector<renderer::core::GeosetMark> marks;
     for (const u32 mesh : request_.meshes)
-        if (mesh < map.geosetsOfMesh.size())
-            for (const u32 geoset : map.geosetsOfMesh[mesh])
+        if (mesh < drawn.Parts().size())
+            for (const u32 geoset : drawn.Parts()[mesh])
                 marks.push_back({static_cast<i32>(geoset), renderer::core::kMeshElementSelected});
-    const i32 sequence = request_.clip < map.clipSequence.size() && map.clipSequence[request_.clip] != ~0u
-                             ? static_cast<i32>(map.clipSequence[request_.clip])
-                             : -1;
+    const i32 sequence = drawn.Sequence(document, request_.model, request_.profile, request_.clip);
     renderer::Camera& camera = scene.Camera();
     renderer::model::Actor* actor = actor_ ? scene.Actors().Find(actor_) : nullptr;
     if (actor) {

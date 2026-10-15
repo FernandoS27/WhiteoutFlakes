@@ -445,10 +445,9 @@ private:
     void DrawToolHint(edit::SkinTool tool) const;
     /// The camera's eye in document space, for the visibility test.
     Vector3f EyeInDocument() const;
-    /// The renderer hierarchy node a DOCUMENT node is, through the on-screen
-    /// map's `nodeObjectId` and the adapter's own table (§4.1). -1 for a node
-    /// the file does not write, or an actor that is not an `.mdx` one — the
-    /// weight view then shows no bone, which is the truth.
+    /// The renderer hierarchy node a DOCUMENT node is, through the drawn file
+    /// (§4.1). -1 for a node the file does not write, or one renumbered since
+    /// the build — the weight view then shows no bone, which is the truth.
     i32 RendererNodeOf(u32 node) const;
     /// Send @p meshes' written skin to the actor, so the change shows before the
     /// rebuild (§11.6). A refusal leaves that geoset to the rebuild.
