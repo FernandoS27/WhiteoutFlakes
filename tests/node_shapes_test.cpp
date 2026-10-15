@@ -39,6 +39,7 @@
 
 #include "edit/node_emphasis.h"
 #include "edit/node_limbs.h"
+#include "edit/node_pick.h"
 #include "edit/node_shapes.h"
 
 #include <catch2/catch_approx.hpp>
@@ -1638,4 +1639,63 @@ TEST_CASE("a hip with a kneecap owns its body toward the knee", "[auto-ik]") {
     CHECK(edit::BodyChildOf(tree, 4) == 6u);
     CHECK_FALSE(edit::BranchesAway(tree, 0, 1));
     CHECK_FALSE(edit::BranchesAway(tree, 4, 6));
+}
+
+TEST_CASE("a node hovered by its body stays hovered, frame after frame") {
+    // EDIT_MODE_READABILITY_DESIGN.md §5, and the user's report of 2026-10-15
+    // that hovering bones and other nodes flickered. A node the pointer lights
+    // used to give up its whole hit area, so the next frame missed it, lit
+    // nothing, and the one after found it again: every other frame. Each
+    // frame here is the overlay's own loop, with the screen as the X-Y plane.
+    wem::NodeTree tree = BuildTree();
+    // A helper with a gizmo of its own size, and a bone no child gives an
+    // end, so each is reached along its body, far from its marker.
+    tree.nodes[2].display.helper.width = 20.0f;
+    tree.nodes.push_back(MakeNode("tip", 0, wem::NodeKind::Bone));
+    tree.nodes[5].display.tip = Vector3f{12.0f, 0.0f, 0.0f};
+    const std::vector<edit::NodeShapeFrame> placed = Frames(tree);
+    const auto screen = [](const Vector3f& p) { return ImVec2(p.x, p.y); };
+    std::vector<edit::PickPoint> markers(tree.size());
+    for (u32 i = 0; i < tree.size(); ++i) {
+        markers[i].node = i;
+        markers[i].screen = screen(OriginOfFrame(placed[i].frame));
+        markers[i].pickable = true;
+    }
+    const auto hover = [&](const edit::NodeSelection& selection, const edit::NodeViewOptions& view, ImVec2 pointer) {
+        std::vector<u32> seen;
+        u32 hovered = wem::kInvalidNode;
+        for (i32 frame = 0; frame < 4; ++frame) {
+            std::vector<edit::NodeEmphasis> drawn;
+            std::vector<edit::NodeEmphasis> picked;
+            edit::ComputeEmphasis(tree, selection, hovered, view, &drawn);
+            edit::ComputeEmphasis(tree, selection, wem::kInvalidNode, view, &picked);
+            std::vector<edit::NodeShapeFrame> frames = placed;
+            for (u32 i = 0; i < frames.size(); ++i) {
+                frames[i].emphasis = drawn[i];
+                if (drawn[i] != picked[i])
+                    frames[i].pickEmphasis = picked[i];
+            }
+            renderer::SceneOverlay overlay;
+            std::vector<edit::NodeBodyEdge> edges;
+            edit::BuildNodeShapes(tree, frames, selection, hovered, view, overlay, &edges);
+            std::vector<edit::PickSegment> bodies;
+            for (const edit::NodeBodyEdge& edge : edges)
+                bodies.push_back({edge.node, screen(edge.a), screen(edge.b), edge.halfWidthPx});
+            hovered = edit::PickAt(markers, bodies, pointer, 3.0f, 2.0f, 2.0f);
+            seen.push_back(hovered);
+        }
+        return seen;
+    };
+    const ImVec2 onGizmo(10.0f, 3.0f);
+    const ImVec2 onTip(6.0f, 0.5f);
+    edit::NodeViewOptions view;
+    // Nothing selected: the pointer lifts the node from Near to Focus.
+    CHECK(hover({}, view, onGizmo) == std::vector<u32>(4, 2u));
+    CHECK(hover({}, view, onTip) == std::vector<u32>(4, 5u));
+    // Something else selected: from Rest, where a node is drawn reduced.
+    edit::NodeSelection root;
+    root.Set(0);
+    view.hierarchyRadius = 0;
+    CHECK(hover(root, view, onGizmo) == std::vector<u32>(4, 2u));
+    CHECK(hover(root, view, onTip) == std::vector<u32>(4, 5u));
 }

@@ -47,13 +47,13 @@ struct NodeShapeFrame {
     /// How loudly this node is drawn (`node_emphasis.h`). Computed once per
     /// frame by the caller, never worked out again here.
     NodeEmphasis emphasis = NodeEmphasis::Near;
-    /// This tier came from the POINTER rather than the selection, so whatever
-    /// extra geometry it buys is drawn and NOT handed to the picker
-    /// (EDIT_MODE_READABILITY_DESIGN.md §5). Revealing a collider's wireframe
-    /// on hover and letting it take the hit test lets the next frame pick a
-    /// different node, which hides it again: a two-frame flicker under the
-    /// pointer.
-    bool hoverPromoted = false;
+    /// The tier the selection alone gives this node where the POINTER lifted
+    /// it to `emphasis`; unset where the two agree. The picker is handed the
+    /// shape at this tier, never the drawn one (EDIT_MODE_READABILITY_DESIGN.md
+    /// §5): a hit area that changed with the hover would let the next frame
+    /// miss it, or pick another node, and then come back — a flicker under
+    /// the pointer.
+    std::optional<NodeEmphasis> pickEmphasis;
     /// The world size of one screen pixel at this node, which a stroke's width
     /// is measured in (EDIT_MODE_READABILITY_DESIGN.md §7). Zero draws every
     /// line one hardware pixel wide, as a caller with no camera gets.

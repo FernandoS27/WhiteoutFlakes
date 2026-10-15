@@ -42,7 +42,9 @@ struct RetopoSummary {
     u32 quads = 0;
     u32 otherFaces = 0;
     u32 irregular = 0;
-    u32 piecesKept = 0; ///< Kept as they were: too small, or no valid quads.
+    u32 piecesKept = 0; ///< Kept as they were: too small, or no try held their shape.
+    u32 piecesBroken = 0; ///< Of those, the ones no try held: each folded, tore or lost part of the piece.
+    u32 fellBack = 0;     ///< Pieces the patch layout made where the even grid could not.
     u32 floor = 0;      ///< The fewest quads the layouts allowed.
     /// The first failed mesh's reason, `RetopoReport::Failure`.
     retopo::RetopoReport::Failure failure = retopo::RetopoReport::Failure::None;

@@ -534,6 +534,11 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
             ctx_.MarkSettingsDirty();
         ItemTip("viewport.shading.vertices.tip");
         break;
+    case ViewRow::Backfaces:
+        if (ImGui::MenuItem(label, nullptr, &state.backfaces))
+            ctx_.MarkSettingsDirty();
+        ItemTip("viewport.shading.backfaces.tip");
+        break;
     case ViewRow::NormalMaps: {
         if (!session)
             break;

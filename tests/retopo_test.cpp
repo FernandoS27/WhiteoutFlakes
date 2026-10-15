@@ -307,16 +307,17 @@ TEST_CASE("retopo corpus sweep", "[.retopocorpus]") {
             const retopo::RetopoReport& r = result.report;
             outputQuads += r.quads;
             outputOther += r.otherFaces;
-            char line[640];
+            char line[768];
             std::snprintf(line, sizeof(line),
                           " {\"mesh\": \"%s\", \"ok\": %d, \"failure\": \"%s\", \"triangles\": %u, \"target\": %u, "
-                          "\"quads\": %u, \"other\": %u, \"remeshed\": %u, \"kept\": %u, \"patches\": %u, "
+                          "\"quads\": %u, \"other\": %u, \"remeshed\": %u, \"kept\": %u, \"failed\": %u, "
+                          "\"by_layout\": %u, \"worst_lost\": %.4f, \"patches\": %u, "
                           "\"unfilled\": %u, \"mismatched\": %u, \"singularities\": %u, \"irregular\": %u, \"collapsed\": %u, "
                           "\"floor\": %u, \"rounds\": %u, \"seconds\": %.3f},\n",
                           mesh.name.c_str(), r.ok() ? 1 : 0, retopo::ToString(r.failure), triangles,
-                          options.targetQuads, r.quads, r.otherFaces, r.piecesRemeshed, r.piecesKept, r.patches,
-                          r.patchesUnfilled, r.patchesMismatched, r.singularities, r.irregularVertices, r.arcsCollapsed, r.minimumQuads,
-                          r.validityRounds, took);
+                          options.targetQuads, r.quads, r.otherFaces, r.piecesRemeshed, r.piecesKept, r.piecesFailed,
+                          r.piecesFellBack, r.worstLost, r.patches, r.patchesUnfilled, r.patchesMismatched, r.singularities,
+                          r.irregularVertices, r.arcsCollapsed, r.minimumQuads, r.validityRounds, took);
             json += line;
             for (const std::string& note : r.notes) {
                 json += "  {\"note\": \"" + note + "\"},\n";

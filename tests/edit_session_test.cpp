@@ -729,6 +729,48 @@ TEST_CASE("a selection is one journal entry that undo and redo step through", "[
     CHECK(session.Selection().Primary() == 1);
 }
 
+TEST_CASE("a Hide is undone like a selection", "[edit][selection]") {
+    // The user's ask of 2026-10-15: hiding a node or a geoset is undoable. A
+    // view's set is no more the document than a selection, so it is one of
+    // the selection's entries: nothing to save, and Undo takes it back.
+    edit::EditSession session = MakeSession();
+    std::vector<i32> hidden;
+    std::vector<i32> frozen;
+    std::vector<i32> seeThrough;
+    session.KeepGeosetView(hidden, frozen, seeThrough);
+    session.RecordSelection(false, false);
+
+    session.View().hidden.Add(1);
+    session.RecordSelection(true, false);
+    hidden = {3};
+    session.KeepGeosetView(hidden, frozen, seeThrough);
+    session.RecordSelection(true, false);
+    CHECK(session.JournalSize() == 2);
+    CHECK_FALSE(session.Unsaved());
+
+    REQUIRE(session.Undo());
+    session.KeepGeosetView(hidden, frozen, seeThrough);
+    CHECK(hidden.empty());
+    CHECK(session.View().hidden.Contains(1));
+    session.RecordSelection(true, false);
+    CHECK(session.JournalSize() == 2); // the undo's own result is not an entry
+    REQUIRE(session.Undo());
+    CHECK(session.View().hidden.Empty());
+    REQUIRE(session.Redo());
+    REQUIRE(session.Redo());
+    session.KeepGeosetView(hidden, frozen, seeThrough);
+    CHECK(hidden == std::vector<i32>{3});
+    CHECK(session.View().hidden.Contains(1));
+
+    // A rebuild that numbers the geosets anew is no Hide of the user's.
+    hidden = {5};
+    session.FollowGeosetView(hidden, frozen, seeThrough);
+    session.KeepGeosetView(hidden, frozen, seeThrough);
+    session.RecordSelection(true, false);
+    CHECK(session.JournalSize() == 2);
+    CHECK(hidden == std::vector<i32>{5});
+}
+
 TEST_CASE("a selection no click or key made is taken as it stands", "[edit][selection]") {
     edit::EditSession session = MakeSession();
     session.RecordSelection(false, false);

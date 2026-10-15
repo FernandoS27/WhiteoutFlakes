@@ -289,6 +289,9 @@ void FollowMeshNumbering(DocumentState& state, const std::vector<u32>& meshRemap
     follow(state.hiddenGeosets);
     follow(state.frozenGeosets);
     follow(state.seeThroughGeosets);
+    // The same sets, renumbered, and no Hide of the user's to undo.
+    if (state.edit)
+        state.edit->FollowGeosetView(state.hiddenGeosets, state.frozenGeosets, state.seeThroughGeosets);
 }
 
 /// The map's node half for the actor already up, which the pose feed names

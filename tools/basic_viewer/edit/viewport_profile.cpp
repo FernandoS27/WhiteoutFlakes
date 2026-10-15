@@ -39,6 +39,7 @@ constexpr ViewRowInfo kInfo[] = {
     // What is laid over it.
     {M::Shading, "viewport.shading.edges", 1, false, 0, false, 1},
     {M::Shading, "viewport.shading.vertices", 1, false, 0, false, 1},
+    {M::Shading, "viewport.shading.backfaces", 1, false, 0, false, 1},
     {M::Shading, "viewport.shading.normal_maps", 1, false, 0, false, 1},
     {M::Shading, "viewport.weights.opacity", 1, false, 0, false, 1},
     {M::Shading, "viewport.weights.contours", 1, true, 0, false, 1},
@@ -101,13 +102,15 @@ constexpr ViewRow kPreview[] = {WDX_VIEW_ROWS,  WDX_SURFACE_ROWS, R::DebugViews,
 constexpr ViewRow kNodes[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Grid,  R::Geosets,
                               R::NodeKinds,  R::Names,         R::BindPose, R::Depth, WDX_EMPHASIS_ROWS};
 // The level is the one its export will write (`EditService::SetLodPreview`).
-constexpr ViewRow kMesh[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Lod, R::Grid, R::Geosets, R::HiddenMeshes};
+// Backfaces wherever a level's cage is drawn: the user's to see or not,
+// whether Select Through picks there or not (2026-10-15).
+constexpr ViewRow kMesh[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Backfaces, R::Lod, R::Grid, R::Geosets, R::HiddenMeshes};
 // No Edges: the cage is always up here.
-constexpr ViewRow kUv[] = {WDX_VIEW_ROWS, R::UvChecker, WDX_FOUR_ROWS, R::Grid, R::Geosets, R::Stretch};
+constexpr ViewRow kUv[] = {WDX_VIEW_ROWS, R::UvChecker, WDX_FOUR_ROWS, R::Backfaces, R::Grid, R::Geosets, R::Stretch};
 // Clay first: it is what the workspace opens on.
-constexpr ViewRow kNormals[] = {WDX_VIEW_ROWS, R::Clay,    R::Shaded,    R::Unshaded, R::SeeThrough,
-                                R::NormalMaps, R::Grid,    R::Geosets,   R::HardEdges, R::Groups,
-                                R::Lines,      R::Tangents};
+constexpr ViewRow kNormals[] = {WDX_VIEW_ROWS, R::Clay,     R::Shaded,    R::Unshaded,  R::SeeThrough,
+                                R::NormalMaps, R::Backfaces, R::Grid,     R::Geosets,   R::HardEdges,
+                                R::Groups,     R::Lines,     R::Tangents};
 // The weight view is laid over whichever surface is up.
 constexpr ViewRow kSkin[] = {WDX_VIEW_ROWS, R::WeightViews, R::WeightOpacity, R::WeightContours, WDX_FOUR_ROWS,
                              WDX_WIRE_ROWS, R::WrittenAs,   R::Grid,          R::Geosets,        R::HiddenMeshes,
@@ -115,7 +118,9 @@ constexpr ViewRow kSkin[] = {WDX_VIEW_ROWS, R::WeightViews, R::WeightOpacity, R:
                              // No Detail: bones are all this workspace draws, so
                              // there is nothing for it to reduce.
                              R::Depth, R::Points, R::Hierarchy, R::DimUnrelated, R::FocusSelection};
-constexpr ViewRow kPhysics[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Grid, R::Geosets, R::Joints, R::Cloth, R::Drivers};
+// Backfaces for the cloth tool's cage.
+constexpr ViewRow kPhysics[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Backfaces, R::Grid,  R::Geosets,
+                                R::Joints,     R::Cloth,         R::Drivers};
 constexpr ViewRow kMaterials[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::DebugViews, R::Grid,
                                   R::Particles,  R::Ribbons,       R::Geosets};
 // The stage has no model cameras and draws no model: its second plate is what
@@ -290,6 +295,8 @@ void Normalise(Workspace workspace, ViewportState& state) {
         state.edges = false;
     if (!Offers(workspace, ViewRow::Vertices))
         state.vertices = false;
+    if (!Offers(workspace, ViewRow::Backfaces))
+        state.backfaces = false;
 }
 
 /// A file from before the bar: one view and one set of flags for everything,
@@ -406,6 +413,7 @@ ViewportFrame ResolveViewport(Workspace workspace, const ViewportStates& states,
     frame.view = state.view;
     frame.edges = state.edges && Offers(workspace, ViewRow::Edges);
     frame.vertices = state.vertices && Offers(workspace, ViewRow::Vertices);
+    frame.backfaces = state.backfaces && Offers(workspace, ViewRow::Backfaces);
     frame.orthographic = states.orthographic && Offers(workspace, ViewRow::Orthographic);
     frame.grid = overlays && on(kShowGrid);
     frame.particles = on(kShowParticles);
@@ -467,6 +475,7 @@ void LoadViewport(const ini::IniMap& file, ViewportStates& states) {
             state.view = ViewFromInt(v);
         ReadBool(file, SectionKey(workspace, "Edges"), state.edges);
         ReadBool(file, SectionKey(workspace, "Vertices"), state.vertices);
+        ReadBool(file, SectionKey(workspace, "Backfaces"), state.backfaces);
         if (i32 v = 0; SavesLod(workspace) && ReadInt(file, SectionKey(workspace, "Lod"), v) && v >= -1 &&
                        v <= kHighestLod)
             state.lod = v;
@@ -490,6 +499,8 @@ void SaveViewport(ini::IniMap& file, const ViewportStates& states) {
             file.Set(SectionKey(workspace, "Edges"), state.edges ? "1" : "0");
         if (Offers(workspace, ViewRow::Vertices))
             file.Set(SectionKey(workspace, "Vertices"), state.vertices ? "1" : "0");
+        if (Offers(workspace, ViewRow::Backfaces))
+            file.Set(SectionKey(workspace, "Backfaces"), state.backfaces ? "1" : "0");
         if (SavesLod(workspace))
             file.Set(SectionKey(workspace, "Lod"), ini::ToString(state.lod));
         const u32 offered = FlagsOffered(workspace) & ~kSharedFlags;

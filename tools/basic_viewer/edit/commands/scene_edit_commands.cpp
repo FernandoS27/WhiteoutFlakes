@@ -473,9 +473,20 @@ CommandResult FinishRetopoCommand(EditSession& session, const RetopoPrepared& pr
     out.data.set("quads", Num(summary.quads));
     out.data.set("other_faces", Num(summary.otherFaces));
     out.data.set("irregular", Num(summary.irregular));
+    out.data.set("pieces_kept", Num(summary.piecesKept));
+    out.data.set("pieces_broken", Num(summary.piecesBroken));
+    out.data.set("pieces_by_layout", Num(summary.fellBack));
+    std::string kept;
+    if (summary.piecesKept > 0) {
+        kept = " " + std::to_string(summary.piecesKept) + " piece(s) kept as they were";
+        if (summary.piecesBroken > 0)
+            kept += ", " + std::to_string(summary.piecesBroken) + " because every try folded, tore or lost part of them";
+        kept += ".";
+    }
     out.text = "Retopologized " + std::to_string(summary.meshes) + " mesh(es): " + std::to_string(summary.quads) +
                " quads, " + std::to_string(summary.otherFaces) + " other faces, " + std::to_string(summary.irregular) +
-               " irregular vertices." +
+               " irregular vertices." + kept +
+               (summary.fellBack ? " " + std::to_string(summary.fellBack) + " piece(s) made by the patch layout." : "") +
                (summary.failed ? " " + std::to_string(summary.failed) + " mesh(es) were left as they were." : "");
     return out;
 }

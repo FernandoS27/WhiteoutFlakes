@@ -89,6 +89,12 @@ struct EditSession::Impl {
     /// is still making (`RecordSelection`).
     SelectionState recordedSelection;
     std::optional<SelectionState> heldSelection;
+    /// The tab's geoset view sets as the host last handed them over, and
+    /// whether a step has put others in their place since (`KeepGeosetView`).
+    std::vector<i32> hiddenGeosets;
+    std::vector<i32> frozenGeosets;
+    std::vector<i32> seeThroughGeosets;
+    bool geosetsStepped = false;
     /// The journal's cursor when the open group began, and the next group id.
     usize groupStart = 0;
     u32 nextGroup = 1;
@@ -1437,15 +1443,29 @@ bool Same(const SkinSelection& a, const SkinSelection& b) {
 } // namespace
 
 SelectionState EditSession::CaptureSelection() const {
-    return {selection_,       meshPicks_,   impl_->elementPicks,  impl_->uvPicks,      impl_->uvView.set,
-            impl_->skinPicks, primaryBone_, impl_->timeline.keys, impl_->physicsPicks, TestPoseOf(impl_->poseStrip)};
+    return {selection_,
+            meshPicks_,
+            impl_->elementPicks,
+            impl_->uvPicks,
+            impl_->uvView.set,
+            impl_->skinPicks,
+            primaryBone_,
+            impl_->timeline.keys,
+            impl_->physicsPicks,
+            TestPoseOf(impl_->poseStrip),
+            {impl_->view.hidden, impl_->view.frozen, impl_->physicsView.hidden, impl_->hiddenGeosets,
+             impl_->frozenGeosets, impl_->seeThroughGeosets}};
 }
 
 bool EditSession::SelectionIs(const SelectionState& state) const {
     return Same(selection_, state.nodes) && Same(meshPicks_, state.meshes) && Same(impl_->elementPicks, state.elements) &&
            Same(impl_->uvPicks, state.uv) && Same(impl_->skinPicks, state.skin) && primaryBone_ == state.primaryBone &&
            impl_->timeline.keys == state.keys && impl_->physicsPicks == state.physics &&
-           TestPoseOf(impl_->poseStrip) == state.pose;
+           TestPoseOf(impl_->poseStrip) == state.pose && impl_->view.hidden.Items() == state.hiding.nodes.Items() &&
+           impl_->view.frozen.Items() == state.hiding.frozenNodes.Items() &&
+           impl_->physicsView.hidden == state.hiding.physics && impl_->hiddenGeosets == state.hiding.geosets &&
+           impl_->frozenGeosets == state.hiding.frozenGeosets &&
+           impl_->seeThroughGeosets == state.hiding.seeThroughGeosets;
 }
 
 void EditSession::StepSelection(const SelectionStep& step, bool undo) {
@@ -1471,7 +1491,50 @@ void EditSession::StepSelection(const SelectionStep& step, bool undo) {
         impl_->physicsPicks = to.physics;
     if (!(from.pose == to.pose))
         SetTestPose(impl_->poseStrip, to.pose);
+    const ViewHiding& was = from.hiding;
+    const ViewHiding& now = to.hiding;
+    if (was.nodes.Items() != now.nodes.Items())
+        impl_->view.hidden = now.nodes;
+    if (was.frozenNodes.Items() != now.frozenNodes.Items())
+        impl_->view.frozen = now.frozenNodes;
+    if (was.physics != now.physics)
+        impl_->physicsView.hidden = now.physics;
+    if (was.geosets != now.geosets || was.frozenGeosets != now.frozenGeosets ||
+        was.seeThroughGeosets != now.seeThroughGeosets) {
+        impl_->hiddenGeosets = now.geosets;
+        impl_->frozenGeosets = now.frozenGeosets;
+        impl_->seeThroughGeosets = now.seeThroughGeosets;
+        impl_->geosetsStepped = true;
+    }
     ++selectionSerial_;
+}
+
+void EditSession::KeepGeosetView(std::vector<i32>& hidden, std::vector<i32>& frozen, std::vector<i32>& seeThrough) {
+    if (impl_->geosetsStepped) {
+        hidden = impl_->hiddenGeosets;
+        frozen = impl_->frozenGeosets;
+        seeThrough = impl_->seeThroughGeosets;
+        impl_->geosetsStepped = false;
+        return;
+    }
+    impl_->hiddenGeosets = hidden;
+    impl_->frozenGeosets = frozen;
+    impl_->seeThroughGeosets = seeThrough;
+}
+
+void EditSession::FollowGeosetView(const std::vector<i32>& hidden, const std::vector<i32>& frozen,
+                                   const std::vector<i32>& seeThrough) {
+    impl_->hiddenGeosets = hidden;
+    impl_->frozenGeosets = frozen;
+    impl_->seeThroughGeosets = seeThrough;
+    impl_->geosetsStepped = false;
+    for (SelectionState* state : {&impl_->recordedSelection, impl_->heldSelection ? &*impl_->heldSelection : nullptr}) {
+        if (!state)
+            continue;
+        state->hiding.geosets = hidden;
+        state->hiding.frozenGeosets = frozen;
+        state->hiding.seeThroughGeosets = seeThrough;
+    }
 }
 
 void EditSession::JournalHeldSelection() {

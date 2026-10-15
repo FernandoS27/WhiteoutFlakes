@@ -502,6 +502,8 @@ void ViewerUI::KeepEditState() {
         acted = false;
     keptWorkspace_ = workspace;
     keptSession_ = session->Serial();
+    DocumentState& state = app.Documents().ActiveState();
+    session->KeepGeosetView(state.hiddenGeosets, state.frozenGeosets, state.seeThroughGeosets);
     session->RecordSelection(acted, held);
 }
 

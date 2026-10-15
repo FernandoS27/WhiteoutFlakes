@@ -1175,6 +1175,20 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
     const renderer::OverlayDepth solid =
         always ? renderer::OverlayDepth::Always : renderer::OverlayDepth::Front;
 
+    // §5: a node the pointer lifted is handed to the picker as it stands
+    // without the pointer, built again at its own tier and drawn nowhere.
+    if (edges && std::any_of(frames.begin(), frames.begin() + count,
+                             [](const NodeShapeFrame& frame) { return frame.pickEmphasis.has_value(); })) {
+        std::vector<NodeShapeFrame> unlit(frames.begin(), frames.begin() + count);
+        for (NodeShapeFrame& frame : unlit) {
+            frame.visible = frame.visible && frame.pickEmphasis.has_value();
+            frame.emphasis = frame.pickEmphasis.value_or(frame.emphasis);
+            frame.pickEmphasis.reset();
+        }
+        renderer::SceneOverlay nowhere;
+        BuildNodeShapes(tree, unlit, selection, wem::kInvalidNode, view, nowhere, edges, cameras);
+    }
+
     for (u32 i = 0; i < count; ++i) {
         const NodeShapeFrame& here = frames[i];
         if (!here.visible)
@@ -1214,11 +1228,10 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             pen.eye = *cameras.eye;
         }
         // The same pen, keeping a copy for the picker. A bone draws with the
-        // plain one: its fin is the link test's (see the header). Geometry the
-        // POINTER bought is drawn and not picked, or it would change the hit
-        // test that produced the hover (§5).
+        // plain one: its fin is the link test's (see the header). A node the
+        // POINTER lifted has its hit area from the pass above (§5).
         Pen body = pen;
-        body.edges = here.hoverPromoted ? nullptr : edges;
+        body.edges = here.pickEmphasis ? nullptr : edges;
         const f32 unit = std::max(here.unit, 1e-4f);
         // @p base for one part of a node that is picked in parts (a camera and
         // its target): the state's ink at weight where that part is picked or
@@ -1312,7 +1325,7 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             const Vector3f from = OriginOf(here.frame);
             const Vector3f to = whiteout::transform_point(display.tip, Unturned(tree, i, here.frame));
             const f32 width = bone(from, to);
-            if (edges && !here.hoverPromoted && width > 0.0f)
+            if (edges && !here.pickEmphasis && width > 0.0f)
                 edges->push_back({i, from, to, here.pixel > 0.0f ? std::max(width / here.pixel, 1.0f) : 0.0f});
         }
         const NodeSegment segment = SegmentOf(tree, i);

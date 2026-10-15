@@ -28,6 +28,21 @@
 
 namespace whiteout::flakes::edit {
 
+/// What the view hides and freezes: Nodes' and Physics' own sets, and the
+/// geosets Mesh, Skin and the viewport's Geosets ▸ hide, freeze or show
+/// see-through. No more the document than a selection is, and undone as one,
+/// so Undo takes a Hide back.
+struct ViewHiding {
+    IndexSelection nodes;
+    IndexSelection frozenNodes;
+    std::vector<u32> physics;
+    /// By geoset id of the actor on screen: the session's copy of the tab's
+    /// own sets (`EditSession::KeepGeosetView`).
+    std::vector<i32> geosets;
+    std::vector<i32> frozenGeosets;
+    std::vector<i32> seeThroughGeosets;
+};
+
 /// Every selection the session holds, as one value: what a selection entry of
 /// the journal puts back.
 struct SelectionState {
@@ -44,6 +59,7 @@ struct SelectionState {
     /// Skin's test pose: no more the document than a selection is, and undone
     /// as one, so a bone turned by hand goes back where a painted weight does.
     TestPoseState pose;
+    ViewHiding hiding;
 };
 
 /// A click, a marquee, Select All: the selection before and after, journalled

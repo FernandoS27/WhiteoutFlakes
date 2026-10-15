@@ -129,6 +129,8 @@ RetopoSummary SummarizeRetopo(const RetopoJob& job) {
         summary.otherFaces += report.otherFaces;
         summary.irregular += report.irregularVertices;
         summary.piecesKept += report.piecesKept;
+        summary.piecesBroken += report.piecesFailed;
+        summary.fellBack += report.piecesFellBack;
         summary.floor += report.minimumQuads;
     }
     return summary;

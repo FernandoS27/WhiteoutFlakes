@@ -220,7 +220,9 @@ wdx_add_test(node_pick_test node_pick_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/drag_region.cpp")
 # G7 — §5.2's node bodies: the world-space geometry the scene is handed, which
 # is what the depth buffer then hides half of.
-wdx_add_edit_test(node_shapes_test node_shapes_test.cpp)
+# And the picker over them, which reads ImGui's types and so is not in the core.
+wdx_add_edit_test(node_shapes_test node_shapes_test.cpp
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_pick.cpp")
 wdx_add_edit_test(bone_display_test bone_display_test.cpp)
 # G11 — the Materials workspace (EDIT_MODE_MATERIALS_DESIGN.md §14): make, copy,
 # name and delete materials and textures, each undone to byte-identical

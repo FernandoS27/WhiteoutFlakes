@@ -1129,8 +1129,18 @@ void MeshPanel::BuildRetopology(edit::ElementTools& tools, bool joining) {
         std::snprintf(line, sizeof(line), T("edit.mesh.retopo.done"), static_cast<int>(summary.quads),
                       static_cast<int>(summary.otherFaces), static_cast<int>(summary.irregular), status.seconds);
         ImGui::TextWrapped("%s", line);
-        if (summary.piecesKept > 0) {
-            std::snprintf(line, sizeof(line), T("edit.mesh.retopo.kept"), static_cast<int>(summary.piecesKept));
+        // Too small for a quad apart from those no try could rebuild whole.
+        if (summary.piecesKept > summary.piecesBroken) {
+            std::snprintf(line, sizeof(line), T("edit.mesh.retopo.kept"),
+                          static_cast<int>(summary.piecesKept - summary.piecesBroken));
+            ImGui::TextWrapped("%s", line);
+        }
+        if (summary.piecesBroken > 0) {
+            std::snprintf(line, sizeof(line), T("edit.mesh.retopo.kept_broken"), static_cast<int>(summary.piecesBroken));
+            ImGui::TextWrapped("%s", line);
+        }
+        if (summary.fellBack > 0) {
+            std::snprintf(line, sizeof(line), T("edit.mesh.retopo.fell_back"), static_cast<int>(summary.fellBack));
             ImGui::TextWrapped("%s", line);
         }
         // Well over what was asked: the layout's own floor is why.

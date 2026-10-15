@@ -581,6 +581,16 @@ public:
     /// taken as it stands, and so is whatever a step, an undo or a gesture
     /// selected: those are the step's, and undo with it.
     void RecordSelection(bool acted, bool held);
+    /// The geosets the view hides, freezes and shows see-through, which the
+    /// tab holds (`DocumentState::hiddenGeosets` and the two beside it): kept
+    /// here too so that Undo steps a Hide as it steps a selection. The host
+    /// hands them over before each `RecordSelection` and takes back whatever
+    /// an Undo or Redo put in their place since.
+    void KeepGeosetView(std::vector<i32>& hidden, std::vector<i32>& frozen, std::vector<i32>& seeThrough);
+    /// A rebuild renumbered them: the sets as they now stand, taken as no
+    /// change of the user's.
+    void FollowGeosetView(const std::vector<i32>& hidden, const std::vector<i32>& frozen,
+                          const std::vector<i32>& seeThrough);
     /// Whether anything has been committed at all.
     usize JournalSize() const;
     usize JournalCursor() const;

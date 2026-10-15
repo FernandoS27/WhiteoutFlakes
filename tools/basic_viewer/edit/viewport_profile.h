@@ -43,6 +43,7 @@ enum class ViewRow : u8 {
     Backdrop,    ///< Effects': what the stage is drawn on.
     Edges,
     Vertices, ///< The mesh's points as dots, as Edges are its lines.
+    Backfaces, ///< A level's cage on the far side too, through the surface.
     NormalMaps, ///< Normals: clay with the normal maps back in.
     WeightOpacity,
     WeightContours,
@@ -157,6 +158,7 @@ struct ViewportState {
     DebugView view = DebugView::Off;
     bool edges = false;
     bool vertices = false;
+    bool backfaces = false;
     /// @ref ShowFlag bits, the shared ones aside (@ref ViewportStates::shared).
     u32 shown = 0;
     /// -1 is Auto.
@@ -192,6 +194,9 @@ struct ViewportFrame {
     DebugView view = DebugView::Off;
     bool edges = false;
     bool vertices = false;
+    /// Not the renderer's: what a level's cage is published with
+    /// (`core::GeosetElementDisplay::xray`). Select Through only picks there.
+    bool backfaces = false;
     /// The free camera's lens, where the workspace offers the choice.
     bool orthographic = false;
     bool grid = false;

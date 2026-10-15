@@ -17,6 +17,7 @@
 #include "edit/select_combine.h"
 #include "edit/skin_print.h"
 #include "edit/transform_options.h"
+#include "edit/viewport_profile.h"
 #include "export/retopo_quantize.h"
 #include "imgui_gizmo.h"
 #include "imgui_theme.h"
@@ -79,6 +80,12 @@ bool PlacesInSpace(edit::ToolId tool) {
     default:
         return false;
     }
+}
+
+/// The viewport's Backfaces row: the cage's far side drawn through the
+/// surface. Select Through says what a pick reaches, not what is drawn.
+bool Backfaces(ViewerApp& app) {
+    return edit::ResolveViewport(app.Edit().ActiveWorkspace(), app.Views(), app.Edit().Session()).backfaces;
 }
 
 bool AtLevel(const DocumentState& state, const edit::EditSession* session) {
@@ -737,7 +744,7 @@ void ElementOverlay::PublishUv(edit::EditSession& session, edit::MeshLevel level
                                .cage = true,
                                .dots = level == edit::MeshLevel::Vertex,
                                .diagonals = false,
-                               .xray = session.ElementToolState().through,
+                               .xray = Backfaces(app),
                                .hardEdges = shown.hardEdges,
                                .groups = shown.groups});
     service.SetGeosetElementDisplay(handle, display);
@@ -1065,8 +1072,8 @@ void ElementOverlay::Publish(edit::EditSession& session) {
     const edit::MeshLevel level = session.Level();
     const edit::ElementViews& views = Views(session);
 
-    // The cage of every offered geoset, its dots at the Vertex level, and
-    // x-ray under Select Through (§6.2). Cheap to repeat.
+    // The cage of every offered geoset, its dots at the Vertex level, and its
+    // far side under the viewport's Backfaces (§6.2). Cheap to repeat.
     std::vector<core::GeosetElementDisplay> display;
     for (u32 m = 0; m < views.drawn.size(); ++m)
         for (const edit::DrawnMap& map : views.drawn[m])
@@ -1079,7 +1086,7 @@ void ElementOverlay::Publish(edit::EditSession& session) {
                                        HoverLevel(level) == edit::MeshLevel::Vertex,
                                // Turn picks a diagonal, so it has to see them (§3.4).
                                .diagonals = clickMode_ == ClickMode::Turn,
-                               .xray = session.ElementToolState().through});
+                               .xray = Backfaces(app)});
     service.SetGeosetElementDisplay(handle, display);
 
     // The face of each drawn triangle, so a polygon draws as one; held by
@@ -4327,10 +4334,11 @@ void ElementOverlay::FinishRetopo(const edit::RetopoJob& job, u64 owner, u32 gen
     retopoStatus_.seconds = job.seconds;
     retopoStatus_.summary = edit::SummarizeRetopo(job);
     const edit::RetopoSummary& summary = retopoStatus_.summary;
-    std::printf("[viewer] Retopologize: %u mesh(es), %u quads, %u other faces, %u irregular, %u kept, floor %u, "
-                "%u failed, %.1f s%s\n",
+    std::printf("[viewer] Retopologize: %u mesh(es), %u quads, %u other faces, %u irregular, %u kept (%u no try "
+                "held), %u by the patch layout, floor %u, %u failed, %.1f s%s\n",
                 summary.meshes, summary.quads, summary.otherFaces, summary.irregular, summary.piecesKept,
-                summary.floor, summary.failed, job.seconds, cancelled ? " (cancelled)" : "");
+                summary.piecesBroken, summary.fellBack, summary.floor, summary.failed, job.seconds,
+                cancelled ? " (cancelled)" : "");
     if (cancelled) {
         retopoStatus_.outcome = Outcome::Cancelled;
         return;

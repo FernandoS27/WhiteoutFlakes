@@ -76,7 +76,9 @@ LineHit NearestBody(std::span<const PickSegment> bodies, ImVec2 at, f32 radius) 
         const f32 d = DistanceToSegment(at, edge.a, edge.b);
         if (d > std::max(radius, edge.radius))
             continue;
-        if (best.node == kNoPick || d < best.distance)
+        // Two at one distance go to the lower node, not the one listed first:
+        // which order the bodies come in is the hover's doing (node_shapes.h).
+        if (best.node == kNoPick || d < best.distance || (d == best.distance && edge.node < best.node))
             best = {edge.node, d};
     }
     return best;

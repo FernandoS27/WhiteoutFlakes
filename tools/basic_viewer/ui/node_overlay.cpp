@@ -682,9 +682,9 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
         frame.emphasis = point.emphasis;
         frame.placement = point.placement;
         // The two tiers disagree exactly where the POINTER is the only reason
-        // this node is lit, which is what the builder must not turn into a hit
-        // area (§5).
-        frame.hoverPromoted = emphasisPick_[point.node] != point.emphasis;
+        // this node is lit: the builder picks it at the tier it has without (§5).
+        if (emphasisPick_[point.node] != point.emphasis)
+            frame.pickEmphasis = emphasisPick_[point.node];
         frame.pixel = tools::WorldSizeForPixels(camera_, point.world, 1.0f);
         if (point.node < tints.size())
             frame.tint = tints[point.node];

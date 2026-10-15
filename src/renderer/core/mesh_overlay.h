@@ -148,7 +148,7 @@ struct GeosetElementDisplay {
     bool cage = false;      ///< Every edge that is not a diagonal, in the neutral wire colour.
     bool dots = false;      ///< Vertex dots.
     bool diagonals = false; ///< Diagonals too, in their own colour (Turn).
-    bool xray = false;      ///< Cage and dots without the depth test (Select Through).
+    bool xray = false;      ///< Cage and dots without the depth test (the viewport's Backfaces).
     /// An edge flagged Seam is a hard edge here: twice the cage's width, in the
     /// cage's own colour (EDIT_MODE_NORMALS_DESIGN.md §6.3). No state bit was
     /// free for it, and the workspace that shows hard edges shows no UV cuts.

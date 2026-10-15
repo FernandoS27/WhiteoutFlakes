@@ -122,15 +122,16 @@ TEST_CASE("the rows a user can reach are the design's count, per workspace", "[v
     // level in Mesh; since its second Vertices beside Edges, and the four
     // surfaces wherever a model is drawn; since its third Orthographic
     // beside Perspective, wherever the view is the model's; since the
-    // StarCraft II profile the bind pose in Nodes.
+    // StarCraft II profile the bind pose in Nodes; since the user's ask of
+    // 2026-10-15 Backfaces wherever a level's cage is drawn.
     const auto rows = [](Workspace workspace) { return edit::RowCount(workspace, DebugViewFamily::Pbr); };
     CHECK(rows(Workspace::Preview) == 37);
     CHECK(rows(Workspace::Nodes) == 25);
-    CHECK(rows(Workspace::Mesh) == 18);
-    CHECK(rows(Workspace::Uv) == 12);
-    CHECK(rows(Workspace::Normals) == 17);
+    CHECK(rows(Workspace::Mesh) == 19);
+    CHECK(rows(Workspace::Uv) == 13);
+    CHECK(rows(Workspace::Normals) == 18);
     CHECK(rows(Workspace::Skin) == 30);
-    CHECK(rows(Workspace::Physics) == 15);
+    CHECK(rows(Workspace::Physics) == 16);
     CHECK(rows(Workspace::Materials) == 28);
     CHECK(rows(Workspace::Effects) == 18);
     CHECK(rows(Workspace::Animations) == 27);
@@ -341,6 +342,34 @@ TEST_CASE("the LOD pick is a parsed file's, and Edges and Vertices only where th
     CHECK(edit::ResolveViewport(Workspace::Mesh, states, &session).vertices);
     CHECK(!edit::ResolveViewport(Workspace::Mesh, states, &session).edges);
     CHECK(!edit::ResolveViewport(Workspace::Uv, states, &session).vertices);
+}
+
+TEST_CASE("Backfaces is its own row where a level's cage is drawn, off until ticked, and saved", "[viewport]") {
+    // The user's ask of 2026-10-15: Select Through picks behind the surface,
+    // and whether the cage's far side is drawn is the viewport's to say.
+    edit::EditSession session = Session();
+    edit::ViewportStates states;
+    for (const Workspace workspace : kEvery) {
+        INFO(WorkspaceKey(workspace));
+        CHECK(edit::Offers(workspace, edit::ViewRow::Backfaces) ==
+              (workspace == Workspace::Mesh || workspace == Workspace::Uv || workspace == Workspace::Normals ||
+               workspace == Workspace::Physics));
+        CHECK(!edit::ResolveViewport(workspace, states, &session).backfaces);
+    }
+    states.Of(Workspace::Mesh).backfaces = true;
+    states.Of(Workspace::Skin).backfaces = true;
+    CHECK(edit::ResolveViewport(Workspace::Mesh, states, &session).backfaces);
+    CHECK(!edit::ResolveViewport(Workspace::Uv, states, &session).backfaces);
+    CHECK(!edit::ResolveViewport(Workspace::Skin, states, &session).backfaces);
+
+    ini::IniMap file;
+    edit::SaveViewport(file, states);
+    REQUIRE(file.Get("Viewport.mesh.Backfaces"));
+    CHECK(!file.Get("Viewport.skin.Backfaces"));
+    edit::ViewportStates loaded;
+    edit::LoadViewport(file, loaded);
+    CHECK(loaded.Of(Workspace::Mesh).backfaces);
+    CHECK(!loaded.Of(Workspace::Uv).backfaces);
 }
 
 TEST_CASE("the state survives the settings file, and it is the state that is saved", "[viewport]") {
