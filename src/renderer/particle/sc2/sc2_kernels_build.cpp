@@ -6,6 +6,7 @@
 
 #include "renderer/sc2/sc2_element.h"
 #include "renderer/sc2/sc2_element_math.h"
+#include "renderer/sc2/sc2_newton.h"
 
 #include <algorithm>
 #include <cmath>
@@ -34,6 +35,14 @@ using renderer::sc2::kInvDragUnderFloor;
 /// What the clamped-tail latch adds to `spawnOrigin.x`: not an epsilon, a
 /// distance no tail reaches, so the particle stays in the long branch.
 constexpr f32 kTailLatchOffset = 10000.0f;
+/// The size keys' 1/256, multiplied rather than divided, as the clamp does.
+constexpr f32 kInvSizeQuant = 1.0f / kSizeQuant;
+
+/// `rsqrtss` plus one Newton step as a length, zero for a zero argument —
+/// the clamp's two roots.
+f32 MaskedLength(f32 s) {
+    return s == 0.0f ? 0.0f : renderer::sc2::NewtonLength(s, 1.0f / std::sqrt(s));
+}
 
 void Store3(f32 (&dst)[3], const Vector3f& v) {
     dst[0] = v.x;
@@ -147,11 +156,11 @@ void CpuVertexBody(const CpuVertexInputs& in, SpawnedElement& e, GpuVertex& cach
     // their gravity lane becomes a has-field flag rather than a gravity.
     const auto terrainLanes = [&] {
         if (in.field) {
-            f32 lanes[2];
+            f32 lanes[3];
             in.field(in.fieldCtx, e.position.x, e.position.y, lanes);
             cache.instanceVec[0] = lanes[0];
             cache.instanceVec[1] = lanes[1];
-            cache.instanceVec[2] = e.position.y;
+            cache.instanceVec[2] = lanes[2];
             cache.gravityZ = 1.0f;
         } else {
             cache.instanceVec[0] = 0.0f;
@@ -169,29 +178,47 @@ void CpuVertexBody(const CpuVertexInputs& in, SpawnedElement& e, GpuVertex& cach
         // `.x` alone — the list builder leaves `.y/.z` as the cache had them.
         cache.instanceVec[0] = in.tailLength;
         if (Has(in.parFlags, ParticleFlag::ClampTailLength) && !in.gpuMotion) {
+            // The size now, off the SIGNED keys and the unsaturated age. With
+            // keys 1 and 2 equal the first half reads key 0 unlerped — the
+            // binary's shortcut, not a curve.
+            const f32 t = (in.emitterTime - e.birthTime) / (e.deathTime - e.birthTime);
+            const f32 k0 = static_cast<f32>(static_cast<i16>(e.size[0]));
+            const f32 k1 = static_cast<f32>(static_cast<i16>(e.size[1]));
+            const f32 k2 = static_cast<f32>(static_cast<i16>(e.size[2]));
+            const f32 k1q = k1 * kInvSizeQuant;
+            const f32 k2q = k2 * kInvSizeQuant;
+            const f32 mid = in.sizeMidTime;
+            f32 sizeNow;
+            if (!(t > mid)) {
+                sizeNow = k0 * kInvSizeQuant;
+                if (k2q != k1q)
+                    sizeNow = sizeNow + ((k1 - k0) * kInvSizeQuant) * (t / mid);
+            } else if (k2q == k1q) {
+                sizeNow = k1q;
+            } else {
+                sizeNow = ((k2 - k1) * kInvSizeQuant) * ((t - mid) / (1.0f - mid)) + k1q;
+            }
+
             const Vector3f d{e.position.x - e.spawnOrigin.x, e.position.y - e.spawnOrigin.y,
                              e.position.z - e.spawnOrigin.z};
             const f32 dist2 = Dot3(d, d);
-            const f32 speed = std::sqrt(Dot3(e.velocity, e.velocity));
-            f32 reach = in.tailLength * speed;
+            const Vector3f& v = e.velocity;
+            const f32 speed = MaskedLength((v.z * v.z + v.x * v.x) + v.y * v.y);
+            f32 budget = in.tailLength * speed;
             if (!Has(in.parFlags, ParticleFlag::FixTailLengthOnCreation))
-                reach = (std::max)(reach, in.tailLength);
+                budget = (std::max)(budget, in.tailLength);
+            const f32 reach = budget * sizeNow;
             if (dist2 >= reach * reach) {
                 // Not an epsilon: nothing writes `spawnOrigin.x` back, so this
                 // pins the particle in the long branch for the rest of its
                 // life — and destroys the spawn origin for anything else.
                 e.spawnOrigin.x = e.position.x + kTailLatchOffset;
             } else {
-                // A TIME, on the short branch only: the distance over the
-                // speed, in units of the particle's size now — the same
-                // two-segment knee the spawn size uses.
-                const f32 k0 = static_cast<f32>(e.size[0]) / kSizeQuant;
-                const f32 k1 = static_cast<f32>(e.size[1]) / kSizeQuant;
-                const f32 k2 = static_cast<f32>(e.size[2]) / kSizeQuant;
-                const f32 mid = in.sizeMidTime;
-                const f32 sizeNow = age < mid ? k0 + (k1 - k0) * (age / mid)
-                                              : k1 + (k2 - k1) * ((age - mid) / (1.0f - mid));
-                cache.instanceVec[0] = std::sqrt(dist2) / (speed * sizeNow);
+                // A TIME, on the short branch only, capped at the authored tail
+                // by `ucomiss` + `cmovb`, so a still particle's 0/0 takes the
+                // tail too.
+                const f32 time = MaskedLength(dist2) / (speed * sizeNow);
+                cache.instanceVec[0] = !(in.tailLength >= time) ? in.tailLength : time;
             }
         }
         break;

@@ -60,7 +60,8 @@ enum class M3UvSource : u8 {
     Uv23Zw = 3,       ///< uv23.zw (UV set 3)
     RandomOffset = 4, ///< uv01.zw plus the particle's random offset (LAYR 0x2000)
     Screen = 5,       ///< the screen position, per vertex (vsuvmapping.fx GenUV)
-    PlanarLocalX = 6, ///< PlanarLocalX/Y/Z: 6-8, from the bind-pose local position
+    PlanarLocalX = 6, ///< PlanarLocalX/Y/Z: 6-8, from the bind-pose local position (a
+                      ///< world vertex's: its world position in game units)
     PlanarWorldX = 9, ///< PlanarWorldX/Y/Z: 9-11, from the world position
     Zero = 12,        ///< envio and triplanar mappings on a particle
 };
@@ -73,7 +74,8 @@ enum class M3Producer : u8 { Geoset, Particle, Ribbon };
 ///        Geosets: the four UV sets, planar local, screen; planar world stays
 ///        on UV set 0 (a viewer has no map tiling). Particles: the flipbook
 ///        cell or the plain corner UV, the random offset, screen, and planar
-///        mappings off the particle's world position (`particle.fx:170`).
+///        mappings off the particle's world position (`particle.fx:170`), each
+///        at its own rate.
 ///        Ribbons: UV 0/1 the strip's (ringU, V), UV 2/3 its (V, ringU) swizzle.
 M3UvSource M3UvSourceFor(::whiteout::m3::UVMappingMode mapping, bool randomOffset,
                          M3Producer producer);
@@ -97,7 +99,7 @@ struct M3Layer {
     bool particleFlipbookUv = false;
     u8 channels = 0;    ///< Raw ColorChannelSelect.
     u8 mode = 0;        ///< 0 off, 1 texture, 2 solid colour.
-    u8 blendOp = 0;     ///< Raw LayerBlendOp; decal and emissive slots only.
+    u8 blendOp = 0;     ///< Raw LayerBlendOp; decal, emissive and env slots only.
     /// TEAMCOLOR_DIFFUSE (psmateriallayer.fx): 1 on the diffuse layer when its
     /// channel select is not RGB — the diffuse alpha is the team mask. The
     /// engine keys this on "the instance has a team colour", which the viewer

@@ -2390,7 +2390,10 @@ void M3ModelAdapter::EvaluateMaterialUvTransforms(std::span<const M3Layer> layer
         for (u32 slot = 0; slot < static_cast<u32>(M3LayerSlot::Count); ++slot) {
             const ::whiteout::m3::TextureLayer* layer =
                 M3LayerForSlot(mat, static_cast<M3LayerSlot>(slot));
-            if (!layer)
+            // The game never binds a transform to a flipbook-mapped layer
+            // (sub_1028BF350 returns on mapping 6): the cell is the whole UV,
+            // and a rotated or tiled cell would sample its neighbours.
+            if (!layer || layer->uvMapping == ::whiteout::m3::UVMappingMode::ParticleFlipbook)
                 continue;
             // A driven track, or a bind pose that is not the identity. Every
             // shipped AnimRef carries a non-zero animId whether or not anything
@@ -3033,8 +3036,13 @@ void M3ModelAdapter::EvaluateParticles(std::span<const M3Layer> layers,
         const auto& par = model_.particleEmitters[i];
         renderer::model::FrameState::ParticleFrameState st{};
         st.emitterId = static_cast<i32>(i);
-        st.transform = boneWorld(par.boneIndex);
-        if (pushed[i] != 0) {
+        // A Mesh emitter's node is the model instance, not its bone
+        // (`CParticleSystem_Init` 0x102923140 swaps it in): the skinned surface
+        // is already in model space, so the bone would offset every particle by
+        // wherever the helper was parked. The bone still gates the emission.
+        const bool modelFrame = par.emitterShape == ::whiteout::m3::EmitterShape::Mesh;
+        st.transform = modelFrame ? world : boneWorld(par.boneIndex);
+        if (pushed[i] != 0 && !modelFrame) {
             // The bone's own local scale: the row lengths of its local matrix,
             // its model-space matrix over its parent's.
             const std::size_t bone = par.boneIndex;
@@ -3104,13 +3112,14 @@ void M3ModelAdapter::EvaluateParticles(std::span<const M3Layer> layers,
 
         // Overlay waves, in the runtime's channel order. Their static types
         // live in the desc; sampling the pairs unconditionally is cheap and
-        // inert wherever the type is 0.
+        // inert wherever the type is 0. The record's FIRST group, which the
+        // reader names `pitch*`, is the runtime's yaw group (RE §11.5).
         const ::whiteout::m3::AnimRef<f32>* amp[9] = {
-            &par.yawAmplitude,      &par.pitchAmplitude,      &par.speedAmplitude,
+            &par.pitchAmplitude,    &par.yawAmplitude,        &par.speedAmplitude,
             &par.sizeAmplitude,     &par.alphaAmplitude,      &par.colorAmplitude,
             &par.rotationAmplitude, &par.horizontalAmplitude, &par.verticalAmplitude};
         const ::whiteout::m3::AnimRef<f32>* freq[9] = {
-            &par.yawFrequency,      &par.pitchFrequency,      &par.speedFrequency,
+            &par.pitchFrequency,    &par.yawFrequency,        &par.speedFrequency,
             &par.sizeFrequency,     &par.alphaFrequency,      &par.colorFrequency,
             &par.rotationFrequency, &par.horizontalFrequency, &par.verticalFrequency};
         for (int k = 0; k < 9; ++k) {
@@ -3155,9 +3164,42 @@ void M3ModelAdapter::EvaluateForceFields(std::span<const M3Layer> layers, const 
     // `CForceField`'s update (`0x102810DF0`): the strength first, and the
     // three sizes only when it is outside the epsilon — zero otherwise.
     constexpr f32 kStrengthEpsilon = 1.1920929e-7f;
+    // Its classifier (vtable slot 3, `0x102810C80`): a channel is dead when it
+    // is a constant at its null value and no playing layer has a track for it.
+    const auto dead = [&](const ::whiteout::m3::AnimRef<f32>& r) {
+        if (r.initValue != r.nullValue)
+            return false;
+        const i32 row = r.animId == 0 || r.animId == 0xFFFFFFFFu ? -1 : tables_.RowOf(r.animId);
+        if (row < 0)
+            return true;
+        for (const M3Layer& l : layers) {
+            if (tables_.At(row, l.stc).Valid() && tables_.StcAt(l.stc) != nullptr)
+                return false;
+        }
+        return true;
+    };
     fs.sc2Forces.reserve(model_.forces.size());
     for (const ::whiteout::m3::Force& f : model_.forces) {
         renderer::model::FrameState::Sc2ForceField st;
+        using Shape = ::whiteout::m3::ForceShape;
+        st.live = !dead(f.strength);
+        if (st.live && (static_cast<u32>(f.flags) & 0x4u) == 0) {
+            switch (f.forceShape) {
+            case Shape::Sphere:
+            case Shape::Hemisphere:
+                st.live = !dead(f.width);
+                break;
+            case Shape::Cylinder:
+            case Shape::Cone:
+                st.live = !dead(f.width) && !dead(f.height);
+                break;
+            case Shape::Box:
+                st.live = !dead(f.width) && !dead(f.height) && !dead(f.length);
+                break;
+            default:
+                break;
+            }
+        }
         st.type = static_cast<u32>(f.forceType);
         st.shape = static_cast<u32>(f.forceShape);
         st.flags = static_cast<u32>(f.flags);
@@ -3290,7 +3332,8 @@ std::vector<renderer::effects::Sc2ParticleEmitterConfig> M3ModelAdapter::GetSc2P
         // `alphaRandomEnable` (+0x2BC) is not carried: `SampleParticleColor`
         // (4.8 `0x102920A90`) tests `colorRandomEnable` at +0x27C and never
         // reads the record's +0x2BC.
-        const u32 types[9] = {par.yawType,      par.pitchType,      par.speedType,
+        // The first group drives yaw, as the samples above.
+        const u32 types[9] = {par.pitchType,    par.yawType,        par.speedType,
                               par.sizeType,     par.alphaType,      par.colorType,
                               par.rotationType, par.horizontalType, par.verticalType};
         for (int k = 0; k < 9; ++k)

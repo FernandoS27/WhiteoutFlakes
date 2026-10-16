@@ -51,8 +51,9 @@ struct Sc2Runtime {
     /// one has been.
     u32 appended = 0;
     /// The wall clock and frame number the tick reads, which the host does not
-    /// hand an emitter.
+    /// hand an emitter, and the fraction of a millisecond not yet handed on.
     i32 wallMs = 0, frameIndex = 0;
+    f32 msCarry = 0.0f;
     /// The length walk's current positions, kept to spare an allocation a step.
     std::vector<Vector3f> walk;
 

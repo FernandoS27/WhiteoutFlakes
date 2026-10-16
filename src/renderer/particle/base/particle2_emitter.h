@@ -141,6 +141,10 @@ public:
     /// one runs is gap-driven and PREP's decision, not the caller's (RE §15.4).
     void SetActiveSequenceSc2(i32 sequence);
 
+    /// The speed of the model's animation player, 0 when none plays: what a
+    /// `ScaleTimeByParent` emitter's clock runs at.
+    void SetPlayerSpeedSc2(f32 speed);
+
     /// Where this emitter registers the ModelParticles elements waiting for a
     /// model. The service installs its frame-wide list at registration; until
     /// then the emitter keeps its own and walks it at the end of each tick.

@@ -62,13 +62,20 @@ bool Normalize(Vector3f& v) {
 }
 
 f32 Bezier3(const Vector3f* p, f32 u, i32 i) {
+    // `0x10291F8F6`: the two end weights cubed in DOUBLE, the inner two in
+    // float, summed in key order. An extrapolated `u` cancels hard, so the
+    // order is the value.
     const f32 iu = 1.0f - u;
-    const f32 b0 = (iu * iu) * iu;
-    const f32 b1 = (3.0f * u) * (iu * iu);
-    const f32 b2 = (3.0f * (u * u)) * iu;
-    const f32 b3 = (u * u) * u;
-    return (Component(p[0], i) * b0 + Component(p[1], i) * b1) +
-           (Component(p[2], i) * b2 + Component(p[3], i) * b3);
+    const double du = u;
+    const double diu = iu;
+    const f32 b0 = static_cast<f32>((diu * diu) * diu);
+    const f32 b1 = (u * 3.0f) * (iu * iu);
+    const f32 b2 = (3.0f * iu) * (u * u);
+    const f32 b3 = static_cast<f32>((du * du) * du);
+    f32 sum = Component(p[0], i) * b0;
+    sum = Component(p[1], i) * b1 + sum;
+    sum = Component(p[2], i) * b2 + sum;
+    return Component(p[3], i) * b3 + sum;
 }
 
 f32 Bezier3Deriv(const Vector3f* p, f32 u, i32 i) {
@@ -135,7 +142,8 @@ Vector3f SampleSpawnPosition(renderer::sc2::Rng& rng, const SpawnPosInputs& in, 
             const f32 span = (Component(in.shapeOuter, a) - Component(in.shapeInner, a)) * 0.5f;
             const f32 v = SymRand(rng, span);
             const f32 half = Component(in.shapeInner, a) * 0.5f;
-            SetComponent(p, a, v >= 0.0f ? v + half : v - half);
+            // `0 < v`: a flat face (zero span) always lands on the minus side.
+            SetComponent(p, a, v > 0.0f ? v + half : v - half);
         }
         return p;
     }
@@ -159,9 +167,11 @@ Vector3f SampleSpawnPosition(renderer::sc2::Rng& rng, const SpawnPosInputs& in, 
         if (nSeg <= 0)
             return {0.0f, 0.0f, 0.0f};
         const f32 t = rng.RangeF(in.splineLowerBound, in.splineUpperBound);
-        const i32 seg = (std::min)(nSeg - 1, static_cast<i32>(static_cast<f32>(nSeg) * t));
-        const f32 u = (t - static_cast<f32>(seg) / static_cast<f32>(nSeg)) *
-                      static_cast<f32>(nSeg);
+        // Clamped as UNSIGNED: a negative index is past the last segment.
+        const i32 raw = static_cast<i32>(static_cast<f32>(nSeg) * t);
+        const i32 seg = static_cast<u32>(raw) <= static_cast<u32>(nSeg - 1) ? raw : nSeg - 1;
+        const f32 n = static_cast<f32>(nSeg);
+        const f32 u = (t - static_cast<f32>(seg) * (1.0f / n)) * n;
         const Vector3f* cp = in.spline.data() + 4 * seg;
         const Vector3f p{Bezier3(cp, u, 0), Bezier3(cp, u, 1), Bezier3(cp, u, 2)};
 
@@ -203,18 +213,10 @@ constexpr f32 kFlattenMinXY = 1e-5f;
 
 Vector3f SampleSpawnVelocity(renderer::sc2::Rng& rng, const SpawnVelInputs& in,
                                 const Vector3f& position, const Vector3f& normal) {
-    // SPEED FIRST. Only a type-5 overlay draws, so this ordering is invisible
-    // until two of them are armed at once; OP5's widened grid is what pins it.
+    // SPEED FIRST, and for every type. Only a type-5 overlay draws, so this
+    // ordering is invisible until two of them are armed at once; OP5's widened
+    // grid is what pins it.
     const f32 speedOverlay = DrawOverlay(rng, in.speedOverlay, in.variation);
-    const f32 yaw = in.spawnYaw +
-                    DrawOverlay(rng, in.yawOverlay, in.variation);
-    const f32 pitch = in.spawnPitch +
-                      DrawOverlay(rng, in.pitchOverlay, in.variation);
-    const f32 horizontal =
-        in.spawnHorizontal +
-        DrawOverlay(rng, in.horizontalOverlay, in.variation);
-    const f32 vertical =
-        in.spawnVertical + DrawOverlay(rng, in.verticalOverlay, in.variation);
 
     Vector3f dir{0.0f, 0.0f, 0.0f};
     f32 speed = 0.0f;
@@ -226,6 +228,13 @@ Vector3f SampleSpawnVelocity(renderer::sc2::Rng& rng, const SpawnVelInputs& in,
 
     switch (static_cast<VelocityType>(in.velocityType)) {
     case VelocityType::Cone: {
+        // The angle overlays are the cone's alone, sampled inside its arm.
+        const f32 yaw = in.spawnYaw + DrawOverlay(rng, in.yawOverlay, in.variation);
+        const f32 pitch = in.spawnPitch + DrawOverlay(rng, in.pitchOverlay, in.variation);
+        const f32 horizontal =
+            in.spawnHorizontal + DrawOverlay(rng, in.horizontalOverlay, in.variation);
+        const f32 vertical =
+            in.spawnVertical + DrawOverlay(rng, in.verticalOverlay, in.variation);
         // The overlays are added in DEGREES, before the conversion — an
         // amplitude of 1.5 is 1.5°, not 1.5 rad. Yaw never touches x, which is
         // how the group-0/group-1 swap is visible at all.
@@ -266,9 +275,11 @@ Vector3f SampleSpawnVelocity(renderer::sc2::Rng& rng, const SpawnVelInputs& in,
         break;
     }
     case VelocityType::MeshNormal:
-    default:
         dir = normal;
         speed = drawSpeed();
+        break;
+    default:
+        // Retail has no arm past 4 and writes nothing, so no speed is drawn.
         break;
     }
 
@@ -507,10 +518,16 @@ void InitSpawned(renderer::sc2::Rng& rng, const InitInputs& in,
     // Its TRANSLATION is NOT the matrix's: `curPos + spawnPosStep`, and for
     // slot > 0 the bone's translation MINUS the emitter world matrix's, so a
     // PARC copy emits from its bone while simulating in the emitter's frame.
-    Vector3f emitPos{state.curPos.x + in.spawnPosStep.x,
-                     state.curPos.y + in.spawnPosStep.y,
-                     state.curPos.z + in.spawnPosStep.z};
-    if (in.slot > 0 && in.hasBone) {
+    // Only a world-space batch that does not OPEN with a request sweeps: one
+    // that does lays its plain particles at the origin, and the cursor stands
+    // (`0x10291E390`).
+    const bool sweeps =
+        Has(in.additionalFlags, ParticleAdditionalFlag::WorldSpace) && requests.empty();
+    const Vector3f step = sweeps ? in.spawnPosStep : Vector3f{0.0f, 0.0f, 0.0f};
+    Vector3f emitPos{0.0f, 0.0f, 0.0f};
+    if (sweeps)
+        emitPos = {state.curPos.x + step.x, state.curPos.y + step.y, state.curPos.z + step.z};
+    if (sweeps && in.slot > 0 && in.hasBone) {
         emitPos = {emitPos.x + in.boneMatrix.data[3][0] - in.worldMatrix.data[3][0],
                    emitPos.y + in.boneMatrix.data[3][1] - in.worldMatrix.data[3][1],
                    emitPos.z + in.boneMatrix.data[3][2] - in.worldMatrix.data[3][2]};
@@ -554,9 +571,8 @@ void InitSpawned(renderer::sc2::Rng& rng, const InitInputs& in,
         e = SpawnedElement{};
 
         state.emitterTime += in.spawnTimeStep;
-        state.curPos = {state.curPos.x + in.spawnPosStep.x,
-                        state.curPos.y + in.spawnPosStep.y,
-                        state.curPos.z + in.spawnPosStep.z};
+        state.curPos = {state.curPos.x + step.x, state.curPos.y + step.y,
+                        state.curPos.z + step.z};
 
         e.flags = collideBits;
         if (noise)
@@ -613,8 +629,7 @@ void InitSpawned(renderer::sc2::Rng& rng, const InitInputs& in,
             } else {
                 velocity = renderer::sc2::vs::MulVecMat3(velocity, basis3);
             }
-            emitPos = {emitPos.x + in.spawnPosStep.x, emitPos.y + in.spawnPosStep.y,
-                       emitPos.z + in.spawnPosStep.z};
+            emitPos = {emitPos.x + step.x, emitPos.y + step.y, emitPos.z + step.z};
             if (type == InstanceType::EmitterOriented)
                 e.orientVec = packed;
             else if (type == InstanceType::TerrainDirOriented)

@@ -120,13 +120,21 @@ QuadFlags QuadFlagsFrom(const EmitterDesc& d, bool flipbookUv,
 QuadInput QuadInputFrom(const GpuVertex& v);
 
 /// How @ref BuildQuads orders an emitter: `PAR_.flags` Sort (0x1) by view
-/// depth, or SortHeight (0x80) by the element's height — both as the ints
-/// `BuildRenderBatch_CPU` keys them on.
+/// depth, or SortHeight (0x80) by the element's height.
 enum class SortKey : u8 { None, Depth, Height };
 
+/// `BuildRenderBatch_CPU`'s key for one particle: its position z, or its depth
+/// along the camera, off its own position.
+f32 SortKeyOf(const GpuVertex& v, const QuadCamera& camera, SortKey sort);
+
+/// The live list in the order @ref BuildQuads draws it: forward from the head
+/// unless @p sortReverse (`PAR_.flags & 0x100`); with @p sort, the keys
+/// compared as floats, back to front, and SortReverse front to back.
+void DrawOrder(const ParticleStore& store, const QuadCamera& camera, bool sortReverse,
+               SortKey sort, std::vector<i32>& order);
+
 /// Walk the live list and write two triangles per particle; returns how many.
-/// Forward from the head unless @p sortReverse (`PAR_.flags & 0x100`); with
-/// @p sort, reordered on `BuildRenderBatch_CPU`'s INT keys, back to front.
+/// In @ref DrawOrder's order.
 /// Types past the eleven are SKIPPED. Runs in SC2 units; @p hostScale scales
 /// only the written corners. See SC2_PARTICLE_RE.md §17.1.
 usize BuildQuads(const ParticleStore& store, const QuadBatch& batch,

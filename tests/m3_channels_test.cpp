@@ -416,6 +416,31 @@ TEST_CASE("A driven layer map alpha is sampled, a still one is not", "[m3chan]")
     CHECK(rest.layerMapAlphas[0].alpha == Approx(1.0f));
 }
 
+// The zealot's blade smoke rotates both flipbook layers by -pi and tiles one by
+// 1.1; the game drops both (sub_1028BF350), so the two layers share one cell.
+TEST_CASE("A flipbook-mapped layer never takes a UV transform", "[m3chan]") {
+    m3fix::ModelBuilder mb;
+    mb.StaticBone("root", -1);
+    m3::Model model = mb.Build();
+
+    m3::TextureLayer flip;
+    flip.texturePath = "flip.dds";
+    flip.uvMapping = m3::UVMappingMode::ParticleFlipbook;
+    flip.uvAngle.initValue = {0.0f, 0.0f, -3.14159f};
+    flip.uvTiling.initValue = {1.1f, 1.1f};
+    m3::TextureLayer plain = flip;
+    plain.uvMapping = m3::UVMappingMode::ExplicitUV0;
+    m3::StandardMaterial mat;
+    mat.emissiveLayer1 = flip;
+    mat.emissiveLayer2 = plain;
+    model.standardMaterials = {mat};
+
+    M3ModelAdapter a(std::move(model));
+    const auto fs = EvalAt(a, {});
+    REQUIRE(fs.texAnimMatrices.size() == 1);
+    CHECK(fs.texAnimMatrices[0].textureAnimId == M3UvTransformId(0, M3LayerSlot::Emissive2));
+}
+
 // rgbMultiply, rgbAdd and the LAYR colour are the per-draw half of a layer's
 // constants (0x1028AD120): a layer any of them is driven on reports all three.
 TEST_CASE("A driven layer colour is sampled, a still one is not", "[m3chan]") {

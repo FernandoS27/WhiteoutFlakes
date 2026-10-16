@@ -198,6 +198,8 @@ void ApplyParticleFrameStates(Actor& mi, const FrameState& state,
             // The pre-roll follows the ACTIVE sequence, which the player list
             // does not name: a global loop starting under it asks nothing.
             em->SetActiveSequenceSc2(particle::sc2::ActiveSequence(state.sc2AnimPlayers));
+            // `Tick`'s time accessor: the first live player's speed, or 0.
+            em->SetPlayerSpeedSc2(state.sc2AnimPlayers.empty() ? 0.0f : mi.playbackSpeed);
         }
 
         // The squirt edge (rate crossing zero) is actor state, not emitter
@@ -216,12 +218,15 @@ void ApplyParticleFrameStates(Actor& mi, const FrameState& state,
 
 // StarCraft II force fields push every SC2 emitter in the scene, so a model's
 // go to the service whether it emits anything or not — in SC2 units, as the
-// emitters' own runtimes run.
-void ApplySc2ForceFields(const Actor& mi, const FrameState& state,
+// emitters' own runtimes run: the profile's scale off, the actor's own kept.
+void ApplySc2ForceFields(Actor& mi, const FrameState& state,
                          particle::ParticleService& particles) {
     if (state.sc2Forces.empty())
         return;
     std::vector<renderer::sc2::ForceFieldInstance> fields(state.sc2Forces.size());
+    auto& hold = mi.render.sc2ForceHold;
+    if (hold.size() != fields.size())
+        hold.assign(fields.size(), {0.0f, 1.0f, 1.0f, 1.0f});
     for (usize i = 0; i < fields.size(); ++i) {
         const FrameState::Sc2ForceField& s = state.sc2Forces[i];
         renderer::sc2::ForceFieldInstance& f = fields[i];
@@ -229,11 +234,13 @@ void ApplySc2ForceFields(const Actor& mi, const FrameState& state,
         f.shape = s.shape;
         f.flags = s.flags;
         f.channels = s.channels;
-        f.strength = s.strength;
-        f.width = s.width;
-        f.height = s.height;
-        f.length = s.length;
-        f.world = particle::sc2::Mat16(particle::sc2::FromHostSpace(s.transform, s.unitScale));
+        if (s.live)
+            hold[i] = {s.strength, s.width, s.height, s.length};
+        f.strength = hold[i][0];
+        f.width = hold[i][1];
+        f.height = hold[i][2];
+        f.length = hold[i][3];
+        f.world = particle::sc2::Mat16(particle::sc2::FromHostSpace(s.transform, mi.worldScale));
     }
     particles.SetForceFieldsSc2(mi.handle, fields);
 }

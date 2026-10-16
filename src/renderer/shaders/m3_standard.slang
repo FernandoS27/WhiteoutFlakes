@@ -1273,7 +1273,9 @@ PSInput vsM3World(M3WorldVSInput input)
     // UV; a ribbon's (ringU, V) and (V, ringU)); each layer picks one.
     o.uv01 = input.uv;
     o.uv23 = input.uv;
-    o.localPos = float3(0.0, 0.0, 0.0);
+    // Particle.fx hands GenUV the world corner as the local position, in game
+    // units, so planar local tiles it at 0.09375.
+    o.localPos = worldPos.xyz * draw.worldParams.x;
     o.uvExtra = float4(input.tangent.w, input.binormal.w, M3ScreenUV(o.position));
     o.vColor = input.color;
     return o;

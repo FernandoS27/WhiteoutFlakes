@@ -54,10 +54,9 @@ struct Runtime {
     /// the kernel mutates. See SC2_PARTICLE_DESIGN.md §16.6.
     EmitClock clock;
 
-    /// Where the emitter is THIS frame. `clock.prevPos` is the other end of
-    /// the spawn sweep, and the tick refreshes it only on the full-step path —
-    /// which is why the two are not one field.
-    Vector3f curPos{0, 0, 0};
+    /// The parent velocity an `InheritParentVelocity` emitter adds at a
+    /// world-space birth, smoothed over its last eight sub-stepped frames.
+    VelocityRing parentVelocity;
 
     /// `CParticleSystem+0x17C` and `+0x180`, neither a `PAR_` field. The rate
     /// is only tested against zero (RE §5.1) and has no writer; the offset
@@ -70,6 +69,11 @@ struct Runtime {
     /// where the pre-roll gap is measured from. See SC2_PARTICLE_DESIGN.md §16.6.
     i32 frameIndex = 0;
     i32 wallMs = 0;
+    /// The fraction of a millisecond the last frame did not hand `Tick`.
+    f32 msCarry = 0.0f;
+    /// The animation player's speed, the `Tick` time scale under
+    /// `ScaleTimeByParent` (`0x10288DD30`): 0 when nothing plays.
+    f32 playerSpeed = 1.0f;
 
     /// This emitter's own draw stream, where retail shares the GLOBAL `g_Rand`
     /// (design §8). See SC2_PARTICLE_DESIGN.md §16.6.
@@ -216,7 +220,7 @@ struct Runtime {
         activeSequence = -1;
         timeOffset = 0.0f;
         accumTime = 0.0f;
-        curPos = {0, 0, 0};
+        parentVelocity = VelocityRing{};
         Arm(d);
         inbox.clear();
         outbox.clear();

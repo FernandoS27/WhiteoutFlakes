@@ -1237,6 +1237,10 @@ struct FrameState {
         Matrix44f transform = Matrix44f::identity();
         /// Renderer units per model unit, as on @ref ParticleFrameState.
         f32 unitScale = 1.0f;
+        /// False for a field the runtime never updates (`0x102810C80`): its
+        /// strength, or an extent its shape reads, a constant at its null value
+        /// with nothing playing a track for it. It keeps its last values.
+        bool live = true;
     };
     std::vector<Sc2ForceField> sc2Forces;
 

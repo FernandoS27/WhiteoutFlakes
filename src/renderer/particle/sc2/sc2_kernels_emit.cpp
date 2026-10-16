@@ -210,6 +210,9 @@ Schedule SpawnSchedule(const ScheduleInputs& in, std::span<f32> carry,
     // The two paths order the pre-emit hook against the rate sampling
     // differently; the golden's event log is the only reason we know.
     if (in.fullStep) {
+        // The full step never writes `accumTime` (OP3d `skip`): a skipped
+        // frame keeps the carry it found.
+        out.accumTime = in.accumTime;
         measure();
         events.push_back({EmitEventKind::PreEmit, 0, 0});
         if (out.total != 0)
@@ -279,9 +282,31 @@ Sweep SpawnSweep(const SweepInputs& in) {
                             (in.worldPos.y - in.prevPos.y) * inv,
                             (in.worldPos.z - in.prevPos.z) * inv};
     }
-    if (in.nSubSteps != 0)
-        out.prevPos = in.worldPos;
+    out.prevPos = in.worldPos;
     return out;
+}
+
+void PushParentVelocity(VelocityRing& ring, const Vector3f& displacement, f32 subDt) {
+    ring.index = (ring.index + 1) & 7u;
+    ring.displacement[ring.index] = displacement;
+    ring.times[ring.index] = subDt;
+    // Lane by lane in tap order, the times likewise.
+    Vector3f sum = ring.displacement[0];
+    f32 t = ring.times[0];
+    for (usize k = 1; k < 8; ++k) {
+        sum = {ring.displacement[k].x + sum.x, ring.displacement[k].y + sum.y,
+               ring.displacement[k].z + sum.z};
+        t = t + ring.times[k];
+    }
+    if (!(t > 0.0f))
+        return;
+#if WDX_SC2_HAS_SSE
+    const f32 r = _mm_cvtss_f32(_mm_rcp_ss(_mm_set_ss(t)));
+#else
+    const f32 r = 1.0f / t;
+#endif
+    const f32 inv = (1.0f - t * r) * r + r;
+    ring.velocity = {sum.x * inv, sum.y * inv, sum.z * inv};
 }
 
 } // namespace whiteout::flakes::renderer::particle::sc2

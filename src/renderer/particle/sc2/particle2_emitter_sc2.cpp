@@ -121,6 +121,11 @@ void Emitter2::SetActiveSequenceSc2(i32 sequence) {
         sc2::NoteActiveSequence(*sc2_, desc_->sc2, sequence);
 }
 
+void Emitter2::SetPlayerSpeedSc2(f32 speed) {
+    if (sc2_)
+        sc2_->playerSpeed = speed;
+}
+
 void Emitter2::AttachPendingListSc2(sc2::PendingModels* list) {
     sc2PendingList_ = list;
     if (sc2_)
@@ -151,7 +156,8 @@ void Emitter2::ServicePendingModelSc2(i32 node) {
     }
     sc2_->hasModel[n] = 1;
     sc2_->modelPose[n] = sc2::PoseModelParticle(
-        *sc2_, desc_->sc2, sc2::FromHostSpace(placement_.modelToWorld, sc2_->actorWorldScale), node);
+        *sc2_, desc_->sc2, sc2::FromHostSpace(placement_.modelToWorld, sc2_->actorWorldScale), node,
+        sc2_->clock.emitterTime);
     OnParticleBorn(static_cast<u32>(node));
 }
 
@@ -191,12 +197,16 @@ void Emitter2::TickSc2(f32 elapsed, f32 emissionScaler) {
     sc2::TickFrame f;
     // Milliseconds as an integer, because the time scale multiplies it while it
     // still is one — which is where a negative scale stops being a small
-    // backwards step and becomes a 4.29-billion-ms one (RE §5.1).
-    f.dtMs = static_cast<i32>(elapsed * renderer::sc2::kMsPerSec + 0.5f);
+    // backwards step and becomes a 4.29-billion-ms one (RE §5.1). The fraction
+    // carries, as the game's millisecond clock does: a 60 Hz host alternates
+    // 16 and 17 ms instead of running 17 and two percent fast.
+    const f32 ms = elapsed * renderer::sc2::kMsPerSec + sc2_->msCarry;
+    f.dtMs = static_cast<i32>(ms);
+    sc2_->msCarry = ms - static_cast<f32>(f.dtMs);
     sc2_->wallMs += f.dtMs;
     f.nowMs = sc2_->wallMs;
     f.frameIndex = ++sc2_->frameIndex;
-    f.timeScale = 1.0f;
+    f.timeScale = sc2_->playerSpeed;
     f.emissionScaler = emissionScaler;
     f.modelPaused = false;
     f.quality = renderer::sc2::kViewerQuality;

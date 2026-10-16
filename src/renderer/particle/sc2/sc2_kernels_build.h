@@ -73,11 +73,11 @@ struct CpuVertexInputs {
     /// `PAR_` and the element; clear, it keeps the element's cached ones.
     bool gpuMotion = false;
     u32 batchIndex = 0;
-    /// `SampleVectorField2D` on the scene's wind object, for types 5 and 6.
-    /// Null is a scene with no such object, which retail answers with a flat
-    /// `(0,0,1)` and a zero gravity lane.
+    /// `SampleVectorField2D` on the scene's wind object, for types 5 and 6: a
+    /// 3-vector (xmm0 x,y and xmm1 z). Null is a scene with no such object,
+    /// which retail answers with a flat `(0,0,1)` and a zero gravity lane.
     void* fieldCtx = nullptr;
-    void (*field)(void* ctx, f32 x, f32 y, f32 out[2]) = nullptr;
+    void (*field)(void* ctx, f32 x, f32 y, f32 out[3]) = nullptr;
 };
 
 /// One element through the CPU quad builder. @p cache is the element's GPU

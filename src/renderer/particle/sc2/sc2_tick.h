@@ -25,7 +25,8 @@ struct TickFrame {
     i32 dtMs = 0;
     i32 nowMs = 0;
     i32 frameIndex = 0;
-    /// `Tick`'s own argument: it scales `dtMs` only under `stateFlags & 0x60`.
+    /// What `Tick` scales `dtMs` by under `stateFlags & 0x60`: the animation
+    /// player's speed (`0x10288DD30`); `Tick`'s own float argument is dead.
     f32 timeScale = 1.0f;
     /// The animation player's time scale, which `ComputeEmitCount` multiplies
     /// the rate by; NOT `Tick`'s argument. Never set, so the rate ignores the
@@ -109,9 +110,10 @@ f32 PreRollPeakFor(const EmitterDesc& d, i32 sequence);
 /// The pose one model particle holds — the join around `ModelParticlePose`,
 /// in SC2 units: @p world has the host's scale off (`FromHostSpace`), and only
 /// the position is scaled back out. Types 5 and 6 see the grid's up.
-/// See SC2_PARTICLE_DESIGN.md §16.7.
+/// @p emitterTime is the clock it ages the particle by: inside a sub-step the
+/// running one. See SC2_PARTICLE_DESIGN.md §16.7.
 ModelPose PoseModelParticle(const Runtime& rt, const EmitterDesc& d,
-                                  const Matrix44f& world, i32 node);
+                                  const Matrix44f& world, i32 node, f32 emitterTime);
 
 /// Retail's unregistration of a pending model particle that died before its
 /// model was built: find the entry, overwrite it with the LAST one, shrink the

@@ -228,8 +228,33 @@ struct Sweep {
 
 /// `EmitParticles`' position lane — RE §16.7, gate OP3b. The sub-stepped arm
 /// measures the step from `prevPos` and THEN moves `prevPos` to `worldPos`,
-/// busy or idle; `nSubSteps == 0` leaves it alone. See SC2_PARTICLE_RE.md §17.5.
+/// busy or idle, with or without a sub-step (`0x102921EC0`, ahead of the
+/// `nSubSteps` test). See SC2_PARTICLE_RE.md §17.5.
 Sweep SpawnSweep(const SweepInputs& in);
+
+/// Where `EmitParticles` lays the frame's first element, the cursor
+/// `InitSpawned` then advances: the world translation on the full step
+/// (`0x102921D49`), where the last sweep ended on the sub-stepped one.
+inline Vector3f SweepStart(const SweepInputs& in) {
+    return in.fullStep ? in.worldPos : in.prevPos;
+}
+
+/// `posRing`/`ringTimes` (`+0x1B0`): the emitter's last eight per-step
+/// displacements and the sub-step each covered, and their quotient.
+struct VelocityRing {
+    std::array<Vector3f, 8> displacement{};
+    std::array<f32, 8> times{};
+    u32 index = 0;
+    /// `smoothedPos`, despite its name a velocity: what an
+    /// `InheritParentVelocity` emitter adds to a world-space birth.
+    Vector3f velocity{0, 0, 0};
+};
+
+/// `EmitParticles` `0x1029221AC`: one tap per sub-stepped frame that runs a
+/// step, under `stateFlags & 8`. `velocity = Σdisplacement · (1/Σtimes)`, the
+/// reciprocal an `rcpps` with one Newton step; untouched while the times sum
+/// to nothing.
+void PushParentVelocity(VelocityRing& ring, const Vector3f& displacement, f32 subDt);
 
 /// The window `ComputeEmitCount` is asked for: one SUB-step on the full-step
 /// path, the whole FRAME on the sub-stepped one. One line, so the schedule and

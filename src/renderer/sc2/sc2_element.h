@@ -184,6 +184,16 @@ struct StepPlan {
 /// exactly. See SC2_PARTICLE_RE.md §17.5.
 StepPlan TickClock(ElementClock& clock, const ClockInputs& in);
 
+/// `EmitBurst`'s `--lastFrameIndex` on a never-ticked stamp. Retail's stamp is
+/// unsigned and starts at 0, which the decrement wraps to the largest frame:
+/// the skipped-frame test reads that as no gap at all, so the block sub-steps,
+/// and on that −1 `Tick` starts the sweep where the emitter is. Ours starts at
+/// −1, and the wrapped stamp is frame − 1 with `prevPos` already there.
+inline void WrapNeverTickedStamp(ElementClock& clock, i32 frameIndex, const Vector3f& worldPos) {
+    clock.lastFrameIndex = frameIndex - 1;
+    clock.prevPos = worldPos;
+}
+
 /// What `Tick` does FIRST: before its once-per-frame test, so it runs even on
 /// a frame the emitter has already ticked.
 struct RestartCheck {

@@ -150,8 +150,11 @@ void RibbonEmitter::TickSc2(f32 dt) {
         return;
     }
     // Whole milliseconds, a wall clock and a frame number: what the tick reads,
-    // and what the host hands an emitter none of.
-    const i32 dtMs = static_cast<i32>(((dt > 0.0f) ? dt : 0.0f) * kMsPerSec + 0.5f);
+    // and what the host hands an emitter none of. The fraction carries, as the
+    // game's millisecond clock does.
+    const f32 ms = ((dt > 0.0f) ? dt : 0.0f) * kMsPerSec + sc2_->msCarry;
+    const i32 dtMs = static_cast<i32>(ms);
+    sc2_->msCarry = ms - static_cast<f32>(dtMs);
     sc2_->wallMs += dtMs;
     sc2_->frameIndex += 1;
     UpdateSc2At(dtMs, sc2_->wallMs, sc2_->frameIndex);

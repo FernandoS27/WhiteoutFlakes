@@ -6,7 +6,8 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
+#include <cmath>
+#include <limits>
 #include <utility>
 
 namespace whiteout::flakes::renderer::particle::sc2 {
@@ -166,7 +167,10 @@ QuadFlags QuadFlagsFrom(const EmitterDesc& d, bool flipbookUv,
     f.modelInstancing = false;
     f.proceduralPosition = d.motion.analytic;
     f.fixedTailLength = d.Has(ParticleFlag::FixTailLengthOnCreation);
-    f.clampedTailLength = d.Has(ParticleFlag::ClampTailLength);
+    // A Pinned quad's `vInterpolator2` is its spawn origin, which the clamp
+    // must not overwrite.
+    f.clampedTailLength = d.Has(ParticleFlag::ClampTailLength) &&
+                          InstanceTypeOf(d.look.instanceType) != InstanceType::Pinned;
     f.randomFlipbookStart = d.Has(ParticleFlag::RandomFlipbookStart);
     f.flipbookUv = flipbookUv;
     f.uvRandomOffset = uvRandomOffset;
@@ -176,13 +180,15 @@ QuadFlags QuadFlagsFrom(const EmitterDesc& d, bool flipbookUv,
 QuadInput QuadInputFrom(const GpuVertex& v) {
     QuadInput q;
     q.position = {v.position[0], v.position[1], v.position[2]};
+    // `int4 vSize` and `int4 vRotation`, fed from Short4 lanes: SIGNED, so a
+    // negative key is negative and not 2048 rad past it.
+    const auto s16 = [](u16 lane) { return static_cast<f32>(static_cast<i16>(lane)); };
     for (usize i = 0; i < 4; ++i)
-        q.size[i] = static_cast<f32>(v.size[i]);
+        q.size[i] = s16(v.size[i]);
     for (usize i = 0; i < 3; ++i)
         q.color[i] = UnpackColor(v.color[i]);
-    q.rotation = {static_cast<f32>(v.rotation[0]), static_cast<f32>(v.rotation[1]),
-                  static_cast<f32>(v.rotation[2]),
-                  static_cast<f32>(v.flipbookRand)};
+    q.rotation = {s16(v.rotation[0]), s16(v.rotation[1]), s16(v.rotation[2]),
+                  s16(v.flipbookRand)};
     q.birthTime = v.birthTime;
     q.deathTime = v.deathTime;
     q.drag = v.drag;
@@ -196,6 +202,45 @@ QuadInput QuadInputFrom(const GpuVertex& v) {
     return q;
 }
 
+f32 SortKeyOf(const GpuVertex& v, const QuadCamera& camera, SortKey sort) {
+    if (sort == SortKey::Height)
+        return v.position[2];
+    // y and z summed first, then x — the decompile's grouping.
+    return ((v.position[1] - camera.eye.y) * camera.direction.y +
+            (v.position[2] - camera.eye.z) * camera.direction.z) +
+           (v.position[0] - camera.eye.x) * camera.direction.x;
+}
+
+void DrawOrder(const ParticleStore& store, const QuadCamera& camera, bool sortReverse,
+               SortKey sort, std::vector<i32>& order) {
+    order.clear();
+    if (sortReverse)
+        store.list.WalkBackward(order);
+    else
+        store.list.Walk(order);
+    if (sort == SortKey::None)
+        return;
+    // `BuildRenderBatch_CPU` (OP11c): the keys compared as FLOATS by
+    // `CompareFloatAsc` (0x1029333C0), descending, both off the element's own
+    // position, never taken into world space, a local emitter's too. Retail's
+    // qsort is not stable; ties keep the walk order here.
+    std::vector<std::pair<f32, i32>> keyed;
+    keyed.reserve(order.size());
+    for (const i32 node : order) {
+        f32 key = SortKeyOf(store.vertices[static_cast<usize>(node)], camera, sort);
+        // A NaN key would break the sort's ordering; it sorts as the nearest.
+        if (std::isnan(key))
+            key = -std::numeric_limits<f32>::infinity();
+        keyed.emplace_back(key, node);
+    }
+    // Back to front, the farthest first; SortReverse draws front to back.
+    std::stable_sort(keyed.begin(), keyed.end(), [sortReverse](const auto& a, const auto& b) {
+        return sortReverse ? a.first < b.first : a.first > b.first;
+    });
+    for (usize i = 0; i < keyed.size(); ++i)
+        order[i] = keyed[i].second;
+}
+
 namespace {
 
 // The walk, the sort and the expansion both vertex shapes share; @p emit
@@ -204,41 +249,7 @@ template <class Emit>
 usize BuildQuadsWith(const ParticleStore& store, const QuadBatch& batch, const QuadCamera& camera,
                      const QuadFlags& flags, bool sortReverse, SortKey sort, Emit&& emit) {
     std::vector<i32> order;
-    if (sortReverse)
-        store.list.WalkBackward(order);
-    else
-        store.list.Walk(order);
-
-    if (sort != SortKey::None) {
-        // `BuildRenderBatch_CPU`'s keys, which are INTS: SortHeight takes the
-        // element's `[+0x4C]` — the bits of its position z — and Sort the BIT
-        // PATTERN of its depth along the camera, so the order is a depth order
-        // only in front of the eye and folds behind it. Both read the element's
-        // own position, never taken into world space, a local emitter's too.
-        std::vector<std::pair<i32, i32>> keyed;
-        keyed.reserve(order.size());
-        for (const i32 node : order) {
-            const GpuVertex& v = store.vertices[static_cast<usize>(node)];
-            i32 key = 0;
-            if (sort == SortKey::Height) {
-                key = std::bit_cast<i32>(v.position[2]);
-            } else {
-                // y and z summed first, then x — the decompile's grouping.
-                const f32 depth = ((v.position[1] - camera.eye.y) * camera.direction.y +
-                                   (v.position[2] - camera.eye.z) * camera.direction.z) +
-                                  (v.position[0] - camera.eye.x) * camera.direction.x;
-                key = std::bit_cast<i32>(depth);
-            }
-            keyed.emplace_back(key, node);
-        }
-        // Back to front, the farthest first; SortReverse draws front to back.
-        std::stable_sort(keyed.begin(), keyed.end(),
-                         [sortReverse](const auto& a, const auto& b) {
-                             return sortReverse ? a.first < b.first : a.first > b.first;
-                         });
-        for (usize i = 0; i < keyed.size(); ++i)
-            order[i] = keyed[i].second;
-    }
+    DrawOrder(store, camera, sortReverse, sort, order);
 
     usize drawn = 0;
     for (const i32 node : order) {

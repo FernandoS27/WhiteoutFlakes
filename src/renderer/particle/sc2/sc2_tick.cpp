@@ -19,9 +19,20 @@ struct GroundContext {
     f32 hostScale = 1.0f;
 };
 
-/// `CollideParticle` against the host's ground query: a HEIGHT where retail
-/// sweeps a 0.05 sphere, so a sub-step hits where it crosses the surface going
-/// down. World-space segment, the grid's normal. See SC2_PARTICLE_RE.md §17.10.
+/// `dmTOI_SolveSweptSphere`'s skin (`max(0.001, 0.005)`) and the floor below
+/// which a start counts as already inside (`2·skin`).
+constexpr f32 kSweepSkin = 0.005f;
+constexpr f32 kSweepInside = 2.0f * kSweepSkin;
+/// The slowest approach the solver still advances on.
+constexpr f32 kSweepMinClosing = 1.1920929e-7f;
+
+/// `CollideParticle` against the host's ground query, which answers a height,
+/// so the surface is a plane with the grid's up. Retail sweeps a 0.05 sphere
+/// by conservative advancement: from clear of it, contact when the centre is
+/// `max(r − skin, 0.75·r)` above the surface; from inside the radius (a
+/// particle resting on it), once it has come one skin closer; deeper than two
+/// skins, none. The contact point is on the surface. World-space segment.
+/// See SC2_PARTICLE_RE.md §17.10.
 bool GroundContact(void* ctx, const Vector3f& a, const Vector3f& b, Contact& out) {
     const GroundContext& ground = *static_cast<const GroundContext*>(ctx);
     const f32 k = ground.hostScale;
@@ -29,12 +40,20 @@ bool GroundContact(void* ctx, const Vector3f& a, const Vector3f& b, Contact& out
     const f32 reach = std::fabs(a.z - b.z) + 1.0f;
     // The segment is in SC2 units and the ground in the host's: asked in the
     // host's, and the height brought back.
-    if (!(*ground.query)(Vector3f{b.x * k, b.y * k, b.z * k}, reach * k, reach * k, z))
+    if (!(*ground.query)(Vector3f{a.x * k, a.y * k, a.z * k}, reach * k, reach * k, z))
         return false;
     z = z / k;
-    if (a.z < z || b.z >= z)
+    constexpr f32 r = renderer::sc2::kParticleCollideRadius;
+    const f32 d0 = a.z - z;
+    if (!(d0 > kSweepInside))
         return false;
-    const f32 t = (a.z - z) / (a.z - b.z);
+    const f32 target = d0 > r ? (std::max)(r - kSweepSkin, 0.75f * r) : d0 - kSweepSkin;
+    const f32 closing = a.z - b.z;
+    if (!(closing >= kSweepMinClosing))
+        return false;
+    const f32 t = (d0 - target) / closing;
+    if (t < 0.0f || t > 1.0f)
+        return false;
     out.hit = true;
     out.position = {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, z};
     out.normal = {0.0f, 0.0f, 1.0f};
@@ -146,10 +165,6 @@ struct FrameCtx {
     const Frame& s;
     TickResult out;
 
-    // PREP
-    f32 startTime = 0.0f;
-    Vector3f startPos{0, 0, 0};
-
     // EMIT
     usize slots = 1;
     Schedule sched;
@@ -170,19 +185,8 @@ struct FrameCtx {
 /// PREP: the clock. False when this frame already ticked, which leaves the
 /// clock untouched.
 bool PrepSc2(FrameCtx& c) {
-    // The sweep's two endpoints have to be read BEFORE the clock advances:
-    // `TickClock` overwrites `emitterTime` with the frame's end and may
-    // refresh `prevPos`, and the batch is laid from where the frame STARTED to
-    // where it ended. Recovering the start by subtracting `catchUp` afterwards
-    // would not even be the same float.
-    c.startTime = c.rt.clock.emitterTime;
-    c.startPos = c.rt.clock.prevPos;
-
     c.out.plan = TickClock(c.rt.clock, ClockInputsFor(c.rt, c.f));
-    if (!c.out.plan.ticked)
-        return false;
-    c.rt.curPos = c.f.worldPos;
-    return true;
+    return c.out.plan.ticked;
 }
 
 /// PREP, `Tick`'s second act: the force fields, under `stateFlags & 1` alone
@@ -263,7 +267,9 @@ void ScheduleSc2(FrameCtx& c) {
     si.remainder = c.out.plan.remainder;
     si.accumTime = rt.accumTime;
     si.frozen = rt.emissionFrozen;
-    si.anythingAlive = rt.store.AliveCount() != 0;
+    // `elementCount || GetPendingSpawnCount()` (vtbl 27): a waiting request
+    // is spawned before the test, so it counts as alive.
+    si.anythingAlive = rt.store.AliveCount() != 0 || !rt.inbox.empty();
     si.haveRequests = !rt.inbox.empty();
     si.counts = scratch.counts;
 
@@ -278,8 +284,9 @@ void ScheduleSc2(FrameCtx& c) {
 
     // The batch is laid along the frame: `spawnTimeStep` from the schedule,
     // `spawnPosStep` from the sweep, which also moves `prevPos` on for the next
-    // frame. The clock touched `prevPos` only on a full step, so on the
-    // sub-stepped path it is still `startPos`.
+    // frame. On the full step the clock already moved `prevPos` to where the
+    // emitter is, which is where `EmitParticles` lays that batch
+    // (`0x102921D49`); a sub-stepped batch starts where the last sweep ended.
     SweepInputs swi;
     swi.fullStep = c.out.plan.fullStep;
     swi.nSubSteps = c.out.plan.nSteps;
@@ -290,12 +297,14 @@ void ScheduleSc2(FrameCtx& c) {
     c.posStep = sweep.spawnPosStep;
     rt.clock.prevPos = sweep.prevPos;
 
-    // `InitSpawned` advances these per element. The gate's fixture left
-    // `curPos` at zero, so where the sweep BEGINS is a composition choice and
-    // not a measurement: it begins where the frame did and, after `total`
-    // elements, lands on where the emitter ended up.
-    rt.initState.emitterTime = c.startTime;
-    rt.initState.curPos = c.startPos;
+    if (!c.out.plan.fullStep && c.out.plan.nSteps != 0 &&
+        (rt.clock.stateFlags & renderer::sc2::kStateInheritVelocity) != 0)
+        PushParentVelocity(rt.parentVelocity, c.out.plan.displacement, c.out.plan.subDt);
+
+    // `InitSpawned` advances these per element, from the SEEDED clock: `Tick`
+    // writes the frame's end only once `EmitParticles` returns.
+    rt.initState.emitterTime = c.out.plan.startTime;
+    rt.initState.curPos = SweepStart(swi);
 }
 
 /// The MOVE and SPAWN inputs that hold for every event of the frame.
@@ -447,7 +456,7 @@ InitInputs SpawnInputsFor(FrameCtx& c) {
     in.worldMatrix = f.worldMatrix;
     in.spawnPosStep = c.posStep;
     in.spawnTimeStep = c.sched.spawnTimeStep;
-    in.smoothedPos = s.parentVelocityScale != 0.0f ? rt.curPos : Vector3f{0, 0, 0};
+    in.smoothedPos = rt.parentVelocity.velocity;
     in.inheritVelocityScale = s.parentVelocityScale;
     in.nowMs = static_cast<u32>(f.nowMs);
     in.shape.elemScale = {f.elemScaleX, f.elemScaleX, f.elemScaleX};
@@ -457,17 +466,20 @@ InitInputs SpawnInputsFor(FrameCtx& c) {
 /// MOVE: one `Update` event.
 void MoveSc2(FrameCtx& c) {
     Runtime& rt = c.rt;
+    // The clock as the spawns left it, the frame's start plus a
+    // `spawnTimeStep` per particle so far, never the frame's end.
+    const f32 now = rt.initState.emitterTime;
     // `Update`'s own pick (A8). The analytic emitter integrates nothing — the
     // vertex shader moves its particles from the birth state — so its whole
     // MOVE is the retirement; every other one takes a CPU sub-step.
     if (UseRetirePath(rt.clock.stateFlags, false)) {
-        c.out.retired += RetireExpired(rt.store.list, rt.store.elements, rt.clock.emitterTime,
-                                          rt.store.recycle);
+        c.out.retired += RetireExpired(rt.store.list, rt.store.elements, now, rt.store.recycle);
         return;
     }
     std::vector<i32>& killed = rt.scratch.killed;
-    c.sim.dt = c.out.plan.fullStep ? c.out.plan.dt : c.out.plan.subDt;
-    c.sim.emitterTime = rt.clock.emitterTime;
+    // One sub-step on either arm: the full step too hands `Update` `1/rate`.
+    c.sim.dt = c.out.plan.subDt;
+    c.sim.emitterTime = now;
     killed.clear();
     c.out.retired += SimulateParticles(rt.store.list, rt.store.elements, c.sim, c.collider,
                                           rt.rng, rt.scratch.asked,
@@ -484,7 +496,7 @@ void MoveSc2(FrameCtx& c) {
         if (static_cast<usize>(node) < rt.hasModel.size() &&
             rt.hasModel[static_cast<usize>(node)] != 0) {
             rt.modelPose[static_cast<usize>(node)] =
-                PoseModelParticle(rt, c.d, c.f.worldMatrix, node);
+                PoseModelParticle(rt, c.d, c.f.worldMatrix, node, now);
         }
     }
     for (const i32 node : killed) {
@@ -716,13 +728,13 @@ TickResult TickEmitter(Runtime& rt, const EmitterDesc& d,
             // `EmitBurst`: the frame index forced back so the block ticks,
             // and the offset pushed on first — so the emitter clock runs ahead
             // of the scene by the whole pre-roll from here on.
-            --rt.clock.lastFrameIndex;
+            if (rt.clock.lastFrameIndex < 0)
+                renderer::sc2::WrapNeverTickedStamp(rt.clock, f.frameIndex, f.worldPos);
+            else
+                --rt.clock.lastFrameIndex;
             rt.timeOffset = rt.timeOffset + kPreRollOffsetStep;
             TickFrame block = f;
             block.dtMs = kPreRollBlockMs;
-            // Design §8: retail leaves `timeOffset` in the register this
-            // argument is read from.
-            block.timeScale = 1.0f;
             const TickResult r = TickOnce(rt, d, block);
             out.spawned += r.spawned;
             out.retired += r.retired;
@@ -747,7 +759,7 @@ TickResult TickEmitter(Runtime& rt, const EmitterDesc& d,
 }
 
 ModelPose PoseModelParticle(const Runtime& rt, const EmitterDesc& d,
-                                  const Matrix44f& world, i32 node) {
+                                  const Matrix44f& world, i32 node, f32 emitterTime) {
     const usize n = static_cast<usize>(node);
     const SpawnedElement& e = rt.store.elements[n];
     const GpuVertex& vert = rt.store.vertices[n];
@@ -768,7 +780,7 @@ ModelPose PoseModelParticle(const Runtime& rt, const EmitterDesc& d,
     }
 
     in.world = Mat16(world);
-    in.emitterTime = rt.clock.emitterTime;
+    in.emitterTime = emitterTime;
     in.stateFlags = rt.clock.stateFlags;
     const auto& s = rt.frame;
     in.sizeKeys = {s.size3.x, s.size3.y, s.size3.z};

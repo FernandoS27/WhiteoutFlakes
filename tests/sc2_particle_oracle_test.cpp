@@ -67,6 +67,14 @@ void CloseRel(f32 got, f32 want, f32 rtol, const std::string& what) {
     REQUIRE(std::fabs(got - want) <= tol);
 }
 
+/// A frame stamp as the u32 retail keeps: the goldens write a wrapped one as
+/// 4294967295, which no `int` holds.
+i32 Stamp(const wdx_golden::Value& v) {
+    return static_cast<i32>(v.U());
+}
+
+Vector3f Vec3From(const wdx_golden::Value& node);
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -404,21 +412,27 @@ TEST_CASE("op3: the emit clock replays Tick's whole argument tuple",
         clock.emitterTime = in["emitterTime"].F();
         clock.variationTime = in["variationTime"].F();
         clock.lastSubStepTime = in["lastSubStepTime"].F();
-        clock.lastFrameIndex = in["lastFrameIndex"].I();
+        clock.lastFrameIndex = Stamp(in["lastFrameIndex"]);
         clock.lastTimeMs = in["lastTimeMs"].I();
         clock.prevPos = {in["prevPos"][0].F(), in["prevPos"][1].F(), in["prevPos"][2].F()};
         clock.stateFlags = in["flags"].U();
 
         particle::sc2::ClockInputs args;
         args.dtMs = in["dtMs"].I();
-        args.timeScale = in["timeScale"].F();
+        // What scales `dtMs` is the time accessor's return, not `Tick`'s float
+        // argument; the rows that predate the stub's fix ran with the two equal.
+        args.timeScale = in.Has("accessorScale") ? in["accessorScale"].F() : in["timeScale"].F();
         args.subStepRate = in["subStepRate"].F();
         args.timeOffset = in["timeOffset"].F();
         args.nowMs = in["nowMs"].I();
-        args.frameIndex = in["frameIndex"].I();
+        args.frameIndex = Stamp(in["frameIndex"]);
         args.worldPos = {in["worldPos"][0].F(), in["worldPos"][1].F(), in["worldPos"][2].F()};
         args.modelPaused = in["modelPaused"].I() != 0;
         args.force60Hz = in["force60Hz"].I() != 0;
+        // Retail's wrapped 0xFFFFFFFF stamp in ours (`WrapNeverTickedStamp`),
+        // unless the frame is that same stamp and the tick returns at once.
+        if (clock.lastFrameIndex == -1 && args.frameIndex != -1)
+            sc2::WrapNeverTickedStamp(clock, args.frameIndex, args.worldPos);
 
         // The restart check first, as `Tick` makes it: ahead of the
         // once-per-frame test, so a frame that returns early still runs it.
@@ -445,7 +459,7 @@ TEST_CASE("op3: the emit clock replays Tick's whole argument tuple",
         REQUIRE(clock.emitterTime == st["emitterTime"].F());
         REQUIRE(clock.variationTime == st["variationTime"].F());
         REQUIRE(clock.lastSubStepTime == st["lastSubStepTime"].F());
-        REQUIRE(clock.lastFrameIndex == st["lastFrameIndex"].I());
+        REQUIRE(clock.lastFrameIndex == Stamp(st["lastFrameIndex"]));
         REQUIRE(clock.lastTimeMs == st["lastTimeMs"].I());
         REQUIRE(clock.stateFlags == st["stateFlags"].U());
         REQUIRE(clock.prevPos.x == st["prevPos"][0].F());
@@ -514,6 +528,7 @@ TEST_CASE("op3b: the sub-step split replays EmitParticles' event log",
     const auto doc = wdx_golden::Load(path.string());
     const auto& cases = (*doc)["cases"];
     REQUIRE(cases.Size() >= 75);
+    unsigned ringRows = 0;
 
     for (std::size_t i = 0; i < cases.Size(); ++i) {
         const auto& c = cases[i];
@@ -606,7 +621,276 @@ TEST_CASE("op3b: the sub-step split replays EmitParticles' event log",
         CloseRel(sweep.spawnPosStep.x, want["spawnPosStep"][0].F(), 2e-6f, "spawnPosStep.x");
         CloseRel(sweep.spawnPosStep.y, want["spawnPosStep"][1].F(), 2e-6f, "spawnPosStep.y");
         CloseRel(sweep.spawnPosStep.z, want["spawnPosStep"][2].F(), 2e-6f, "spawnPosStep.z");
+
+        // The rows that record the calls' view: every spawn and every move sees
+        // the clock it was handed — no spawn has advanced it under the stub —
+        // the cursor `SweepStart` names, and `Update` a sub-step on both arms.
+        if (!in.Has("posRingIn"))
+            continue;
+        ++ringRows;
+        const Vector3f start = particle::sc2::SweepStart(sw);
+        for (std::size_t e = 0; e < log.size(); ++e) {
+            const auto& ev = *log[e];
+            if (ev["ev"].S() != "spawn" && ev["ev"].S() != "update")
+                continue;
+            INFO("  event " << e << " " << ev["ev"].S());
+            CHECK(ev["emitterTime"].F() == in["emitterTime"].F());
+            CHECK(ev["curPos"][0].F() == start.x);
+            CHECK(ev["curPos"][1].F() == start.y);
+            CHECK(ev["curPos"][2].F() == start.z);
+            if (ev["ev"].S() == "update")
+                CHECK(ev["dt"].F() == args.subDt);
+        }
+        CHECK(want["prevPos"][0].F() == sweep.prevPos.x);
+        // The ring: one tap per sub-stepped frame that runs a step.
+        particle::sc2::VelocityRing ring;
+        for (usize k = 0; k < 8; ++k) {
+            ring.displacement[k] = {in["posRingIn"][4 * k].F(), in["posRingIn"][4 * k + 1].F(),
+                                    in["posRingIn"][4 * k + 2].F()};
+            ring.times[k] = in["ringTimesIn"][k].F();
+        }
+        ring.index = in["ringIndexIn"].U();
+        const bool taps = !args.fullStep && args.nSubSteps != 0 &&
+                          (in["stateFlags"].U() & sc2::kStateInheritVelocity) != 0 &&
+                          in["ringEnabled"].I() != 0;
+        if (taps) {
+            particle::sc2::PushParentVelocity(ring, Vec3From(in["displacement"]), args.subDt);
+            CloseRel(ring.velocity.x, want["smoothedPos"][0].F(), 2e-6f, "smoothedPos.x");
+            CloseRel(ring.velocity.y, want["smoothedPos"][1].F(), 2e-6f, "smoothedPos.y");
+            CloseRel(ring.velocity.z, want["smoothedPos"][2].F(), 2e-6f, "smoothedPos.z");
+        }
+        CHECK(ring.index == want["ringIndex"].U());
+        for (usize k = 0; k < 8; ++k) {
+            CHECK(ring.displacement[k].x == want["posRing"][4 * k].F());
+            CHECK(ring.displacement[k].y == want["posRing"][4 * k + 1].F());
+            CHECK(ring.displacement[k].z == want["posRing"][4 * k + 2].F());
+            CHECK(ring.times[k] == want["ringTimes"][k].F());
+        }
     }
+    CHECK(ringRows >= 20u);
+}
+
+TEST_CASE("op3d: Tick over EmitParticles hands the spawns and the moves their clock",
+          "[sc2_particle][oracle][op3d]") {
+    // `CElementBased_Tick` and `EmitParticles` run for real over recording
+    // stubs (OP3d): the seeded clock every call sees, the cursor, `Update`'s
+    // sub-step, `prevPos` on every sub-stepped frame and the ring, through the
+    // kernels `TickOnce` composes, in its order.
+    const fs::path path = GoldenDir() / "op3d_tickcompose.json";
+    if (!fs::exists(path))
+        SKIP("no golden at " + path.string() + "; record with tools/sc2_particle_oracle");
+    const auto doc = wdx_golden::Load(path.string());
+    const auto& cases = (*doc)["cases"];
+    REQUIRE(cases.Size() >= 40);
+
+    particle::sc2::VelocityRing ring;
+    for (std::size_t i = 0; i < cases.Size(); ++i) {
+        const auto& c = cases[i];
+        const auto& in = c["in"];
+        const auto& want = c["out"]["state"];
+        INFO("case " << i << " tag=" << c["tag"].S() << " chain=" << in["chain"].S() << " step="
+                     << in["step"].I());
+        // Each chain is one system, its ring fresh at the first step.
+        if (in["step"].I() == 0)
+            ring = particle::sc2::VelocityRing{};
+
+        particle::sc2::EmitClock clock;
+        clock.emitterTime = in["emitterTime"].F();
+        clock.variationTime = in["variationTime"].F();
+        clock.lastSubStepTime = in["lastSubStepTime"].F();
+        clock.lastFrameIndex = Stamp(in["lastFrameIndex"]);
+        clock.lastTimeMs = in["lastTimeMs"].I();
+        clock.prevPos = Vec3From(in["prevPos"]);
+        clock.stateFlags = in["stateFlags"].U();
+        particle::sc2::ClockInputs args;
+        args.dtMs = in["dtMs"].I();
+        args.timeScale = in["accessorScale"].F();
+        args.subStepRate = in["subStepRate"].F();
+        args.timeOffset = in["timeOffset"].F();
+        args.nowMs = in["nowMs"].I();
+        args.frameIndex = Stamp(in["frameIndex"]);
+        args.worldPos = Vec3From(in["worldPos"]);
+        args.modelPaused = in["modelPaused"].I() != 0;
+        if (clock.lastFrameIndex == -1 && args.frameIndex != -1)
+            sc2::WrapNeverTickedStamp(clock, args.frameIndex, args.worldPos);
+        particle::sc2::TickRestartCheck(clock, args);
+        const auto plan = particle::sc2::TickClock(clock, args);
+        REQUIRE(plan.ticked);
+
+        const auto& rates = in["rates"].A();
+        const std::size_t slots = rates.size();
+        const f32 window = particle::sc2::EmitWindow(plan.fullStep, plan.subDt, plan.dt);
+        std::vector<f32> counts(slots), carry(slots);
+        std::vector<u32> targets(slots, 0u), booked(slots, 0u);
+        for (std::size_t s = 0; s < slots; ++s) {
+            counts[s] = rates[s]->F() * window;
+            carry[s] = in["emitFrac"][s].F();
+        }
+        particle::sc2::ScheduleInputs si;
+        si.fullStep = plan.fullStep;
+        si.nSubSteps = plan.nSteps;
+        si.subDt = plan.subDt;
+        si.frameDt = plan.dt;
+        si.catchUp = plan.catchUp;
+        si.remainder = plan.remainder;
+        si.accumTime = in["accumTime"].F();
+        si.frozen = in["elementState"].I() != 0;
+        si.anythingAlive = in["elementCount"].I() != 0 || in["spawnRequestCount"].I() != 0;
+        si.haveRequests = in["spawnRequestCount"].I() != 0;
+        si.counts = counts;
+        std::vector<particle::sc2::EmitEvent> events;
+        const auto sched = particle::sc2::SpawnSchedule(si, carry, targets, booked, events);
+
+        particle::sc2::SweepInputs sw;
+        sw.fullStep = plan.fullStep;
+        sw.nSubSteps = plan.nSteps;
+        sw.total = sched.total;
+        sw.prevPos = clock.prevPos;
+        sw.worldPos = args.worldPos;
+        const Vector3f start = particle::sc2::SweepStart(sw);
+        const auto sweep = particle::sc2::SpawnSweep(sw);
+        clock.prevPos = sweep.prevPos;
+        if (!plan.fullStep && plan.nSteps != 0 &&
+            (clock.stateFlags & sc2::kStateInheritVelocity) != 0)
+            particle::sc2::PushParentVelocity(ring, plan.displacement, plan.subDt);
+
+        // The calls, in order; `GetPendingSpawnCount` queries are not ours.
+        std::vector<const wdx_golden::Value*> log;
+        for (const auto& ev : c["out"]["log"].A())
+            if ((*ev)["ev"].S() != "pending")
+                log.push_back(ev.get());
+        REQUIRE(events.size() == log.size());
+        for (std::size_t e = 0; e < events.size(); ++e) {
+            const auto& ev = *log[e];
+            const std::string& kind = ev["ev"].S();
+            INFO("  event " << e << " want=" << kind);
+            switch (events[e].kind) {
+            case particle::sc2::EmitEventKind::Count:
+                REQUIRE(kind == "count");
+                CHECK(events[e].slot == ev["slot"].U());
+                CHECK(ev["dt"].F() == window);
+                break;
+            case particle::sc2::EmitEventKind::PreEmit:
+                REQUIRE(kind == "preemit");
+                break;
+            case particle::sc2::EmitEventKind::Spawn:
+            case particle::sc2::EmitEventKind::Update: {
+                const bool spawn = events[e].kind == particle::sc2::EmitEventKind::Spawn;
+                REQUIRE(kind == (spawn ? "spawn" : "update"));
+                if (spawn) {
+                    CHECK(events[e].slot == ev["slot"].U());
+                    CHECK(events[e].count == ev["count"].U());
+                } else {
+                    CHECK(ev["xmm0"].F() == plan.subDt);
+                }
+                CHECK(ev["emitterTime"].F() == plan.startTime);
+                CHECK(ev["curPos"][0].F() == start.x);
+                CHECK(ev["curPos"][1].F() == start.y);
+                CHECK(ev["curPos"][2].F() == start.z);
+                CHECK(ev["prevPos"][0].F() == sweep.prevPos.x);
+                CHECK(ev["prevPos"][1].F() == sweep.prevPos.y);
+                CHECK(ev["prevPos"][2].F() == sweep.prevPos.z);
+                CloseRel(sweep.spawnPosStep.x, ev["spawnPosStep"][0].F(), 2e-6f, "posStep.x");
+                CloseRel(sched.spawnTimeStep, ev["spawnPosStep"][3].F(), 2e-6f, "timeStep");
+                break;
+            }
+            }
+        }
+
+        CHECK(clock.emitterTime == want["emitterTime"].F());
+        CHECK(clock.variationTime == want["variationTime"].F());
+        CHECK(clock.lastSubStepTime == want["lastSubStepTime"].F());
+        CHECK(clock.lastFrameIndex == Stamp(want["lastFrameIndex"]));
+        CHECK(clock.lastTimeMs == want["lastTimeMs"].I());
+        CHECK(clock.stateFlags == want["stateFlags"].U());
+        CHECK(clock.prevPos.x == want["prevPos"][0].F());
+        CHECK(clock.prevPos.y == want["prevPos"][1].F());
+        CHECK(clock.prevPos.z == want["prevPos"][2].F());
+        CHECK(sched.accumTime == want["accumTime"].F());
+        for (std::size_t s = 0; s < slots; ++s) {
+            CHECK(carry[s] == want["emitFrac"][s].F());
+            CHECK(targets[s] == want["emitCounts"][s].U());
+            CHECK(booked[s] == want["emittedCounts"][s].U());
+        }
+        CHECK(ring.index == want["ringIndex"].U());
+        CloseRel(ring.velocity.x, want["smoothedPos"][0].F(), 2e-6f, "smoothedPos.x");
+        CloseRel(ring.velocity.y, want["smoothedPos"][1].F(), 2e-6f, "smoothedPos.y");
+        CloseRel(ring.velocity.z, want["smoothedPos"][2].F(), 2e-6f, "smoothedPos.z");
+    }
+}
+
+TEST_CASE("op11c: the CPU batch sorts its keys as floats, farthest first",
+          "[sc2_particle][oracle][op11c]") {
+    // `BuildRenderBatch_CPU` with the introsort and `CompareFloatAsc` running
+    // for real. Retail's qsort is not stable, so the order is compared as the
+    // KEYS drawn: tied particles may trade places, nothing else may.
+    const fs::path path = GoldenDir() / "op11c_renderbatch.json";
+    if (!fs::exists(path))
+        SKIP("no golden at " + path.string() + "; record with tools/sc2_particle_oracle");
+    const auto doc = wdx_golden::Load(path.string());
+    const auto& cases = (*doc)["cases"];
+    REQUIRE(cases.Size() >= 50);
+
+    const auto asFloat = [](u32 bits) {
+        f32 f = 0.0f;
+        std::memcpy(&f, &bits, sizeof(f));
+        return f;
+    };
+    unsigned negative = 0;
+    for (std::size_t i = 0; i < cases.Size(); ++i) {
+        const auto& c = cases[i];
+        const auto& in = c["in"];
+        const auto& out = c["out"];
+        INFO("case " << i << " tag=" << c["tag"].S());
+        const u32 flags = in["flags"].U();
+        REQUIRE((flags & 1u) != 0u);
+        const auto sort =
+            (flags & 0x80u) != 0 ? particle::sc2::SortKey::Height : particle::sc2::SortKey::Depth;
+        const bool reverse = (flags & 0x100u) != 0;
+        const auto& positions = in["positions"].A();
+
+        particle::sc2::ParticleStore store;
+        store.Init(static_cast<u32>((std::max)(positions.size(), std::size_t{1})));
+        std::map<i32, std::size_t> inputOf;
+        for (std::size_t k = 0; k < positions.size(); ++k) {
+            const i32 node = store.Acquire();
+            REQUIRE(node >= 0);
+            auto& v = store.vertices[static_cast<std::size_t>(node)];
+            for (int a = 0; a < 3; ++a)
+                v.position[a] = (*positions[k])[a].F();
+            inputOf[node] = k;
+        }
+        particle::sc2::QuadCamera cam;
+        cam.eye = Vec3From(in["camOrg"]);
+        cam.direction = Vec3From(in["camFwd"]);
+
+        // The keys, to the bit.
+        for (const auto& [node, k] : inputOf) {
+            const f32 key =
+                particle::sc2::SortKeyOf(store.vertices[static_cast<std::size_t>(node)], cam, sort);
+            u32 bits = 0;
+            std::memcpy(&bits, &key, sizeof(bits));
+            CHECK(bits == out["keys"][k].U());
+            negative += key < 0.0f ? 1u : 0u;
+        }
+
+        std::vector<i32> order;
+        particle::sc2::DrawOrder(store, cam, reverse, sort, order);
+        std::vector<f32> wantKeys;
+        for (const auto& w : out["walk"].A()) {
+            const i64 k = (*w).I();
+            if (k >= 0)
+                wantKeys.push_back(asFloat(out["keys"][static_cast<std::size_t>(k)].U()));
+        }
+        REQUIRE(order.size() == wantKeys.size());
+        for (std::size_t k = 0; k < order.size(); ++k) {
+            INFO("  drawn " << k);
+            const std::size_t input = inputOf[order[k]];
+            CHECK(asFloat(out["keys"][input].U()) == wantKeys[k]);
+        }
+    }
+    // Negative keys are the case the int reading got wrong.
+    CHECK(negative > 20u);
 }
 
 // ---------------------------------------------------------------------------
@@ -1118,6 +1402,11 @@ TEST_CASE("op4: the spawn shapes replay the draw stream, not just the point",
         for (const auto& p : in["spline"].A())
             spline.push_back({(*p)[0].F(), (*p)[1].F(), (*p)[2].F()});
         args.spline = spline;
+        // The rows that predate the bounds ran the fixture's 0..1.
+        if (in.Has("splineLowerBound")) {
+            args.splineLowerBound = in["splineLowerBound"].F();
+            args.splineUpperBound = in["splineUpperBound"].F();
+        }
 
         sc2::Rng rng(in["rngIn"][0].U(), in["rngIn"][1].U());
         const Vector3f got = particle::sc2::SampleSpawnPosition(rng, args);
@@ -3393,6 +3682,175 @@ TEST_CASE("op9: Update pushes the basis row lengths onto the children",
     CHECK(pushes > 0u);
 }
 
+TEST_CASE("compose: the batch, the clock and the step are EmitParticles'",
+          "[sc2_particle][compose]") {
+    // `Tick` and `EmitParticles` as the 2026-10-16 audit read them in the
+    // binary: where a batch is laid, which clock its births and the move
+    // read, the step a full step integrates and what an inheriting emitter
+    // inherits. No gate drives the two together, so these pin the join.
+    const auto placeAt = [](Sc2Rig& rig, const Vector3f& p) {
+        rig.f.worldMatrix = Matrix44f::translation(p);
+        rig.f.boneMatrix = rig.f.worldMatrix;
+        rig.f.worldPos = p;
+    };
+    const auto worldSpace = [](Sc2Rig& rig) {
+        rig.d.additionalFlags = particle::ParticleAdditionalFlag::WorldSpace;
+        rig.rt.Derive(rig.d);
+    };
+    const auto alive = [](const Sc2Rig& rig) {
+        std::vector<i32> nodes;
+        rig.rt.store.list.Walk(nodes);
+        return nodes;
+    };
+
+    SECTION("a full step lays its batch where the emitter is") {
+        // The first frame is a full step, laid from the world translation
+        // (0x102921D49) — never from the origin the clock started at.
+        Sc2Rig rig(64, 600.0f, 100.0f);
+        worldSpace(rig);
+        placeAt(rig, {5.0f, 0.0f, 0.0f});
+        REQUIRE(rig.Step(kSixtieth).spawned > 0u);
+        for (const i32 n : alive(rig))
+            CHECK(rig.rt.store.elements[static_cast<usize>(n)].position.x == 5.0f);
+    }
+
+    SECTION("prevPos follows the emitter on a frame with no sub-step") {
+        // A 7 ms frame runs no sub-step at 60 Hz, and the sweep still moves on.
+        Sc2Rig rig(64, 60.0f, 100.0f);
+        worldSpace(rig);
+        placeAt(rig, {0.0f, 0.0f, 0.0f});
+        rig.Step(kSixtieth);
+        placeAt(rig, {1.0f, 0.0f, 0.0f});
+        const auto r = rig.Step(0.007f);
+        REQUIRE_FALSE(r.plan.fullStep);
+        REQUIRE(r.plan.nSteps == 0u);
+        CHECK(rig.rt.clock.prevPos.x == 1.0f);
+    }
+
+    SECTION("births after a rewind sit on the seeded clock") {
+        // Rearm zeroes the clock, which the next tick seeds from the wall. A
+        // burst laid from the zero instead is born long dead and retired at
+        // once, so the squirt at t = 0 vanished on every Restart.
+        Sc2Rig rig(64, 0.0f, 0.5f);
+        rig.Run(60, kSixtieth);
+        rig.rt.Rearm(rig.d);
+        rig.rt.slots.assign(1, particle::sc2::Runtime::Slot{});
+        rig.rt.slots[0].burst = 4;
+        CHECK(rig.Step(kSixtieth).spawned == 4u);
+        CHECK(rig.rt.store.AliveCount() == 4u);
+    }
+
+    SECTION("a full step integrates one sub-step, not the frame") {
+        // `Update` gets `1/rate` on both arms: a 500 ms first frame is one
+        // 1/15 s Euler step.
+        Sc2Rig rig(64, 600.0f, 100.0f);
+        rig.SetAnalytic(false);
+        rig.d.motion.gravity3 = {0.0f, 0.0f, -9.8f};
+        rig.d.motion.mass = 1.0f;
+        const auto r = rig.Step(0.5f);
+        REQUIRE(r.plan.fullStep);
+        REQUIRE(r.spawned > 0u);
+        for (const i32 n : alive(rig))
+            CHECK(rig.rt.store.elements[static_cast<usize>(n)].velocity.z ==
+                  Catch::Approx(-9.8f / 15.0f).epsilon(1e-5));
+    }
+
+    SECTION("the move and the retirement read the clock the spawns left") {
+        // A frame that spawns nothing moves and retires against its START.
+        // 70 ms frames run one 15 Hz sub-step each; a 0.1 s life born at the
+        // end of frame 1 outlives frame 3, whose end alone is past its death.
+        Sc2Rig rig(64, 0.0f, 0.1f);
+        rig.rt.slots.assign(1, particle::sc2::Runtime::Slot{});
+        rig.rt.slots[0].burst = 1;
+        REQUIRE(rig.Step(0.07f).spawned == 1u);
+        for (int frame = 2; frame <= 3; ++frame) {
+            INFO("frame " << frame);
+            REQUIRE(rig.Step(0.07f).plan.nSteps == 1u);
+            CHECK(rig.rt.store.AliveCount() == 1u);
+        }
+        REQUIRE(rig.Step(0.07f).plan.nSteps == 1u);
+        CHECK(rig.rt.store.AliveCount() == 0u);
+    }
+
+    SECTION("an inheriting emitter adds its velocity, not its position") {
+        // Far from the origin and moving at 3 units a second: the births take
+        // the smoothed velocity of the last eight sub-stepped frames, not the
+        // emitter's position. Each tap is the frame's move over the gap the
+        // clock stepped, carried remainder included, so it reads below 3 as
+        // the remainder grows — retail's arithmetic (`Tick`'s displacement).
+        Sc2Rig rig(256, 60.0f, 100.0f);
+        rig.d.flags = particle::ParticleFlag::InheritParentVelocity;
+        worldSpace(rig);
+        rig.rt.frame.parentVelocityScale = 1.0f;
+        f32 x = 100.0f;
+        for (int i = 0; i < 12; ++i) {
+            placeAt(rig, {x, 0.0f, 0.0f});
+            rig.Step(0.07f);
+            x += 3.0f * 0.07f;
+        }
+        const f32 v = rig.rt.parentVelocity.velocity.x;
+        CHECK(v > 2.0f);
+        CHECK(v < 3.0f);
+        const auto nodes = alive(rig);
+        REQUIRE_FALSE(nodes.empty());
+        const auto& newest = rig.rt.store.elements[static_cast<usize>(nodes.back())];
+        CHECK(newest.velocity.x == Catch::Approx(v).epsilon(1e-5));
+    }
+}
+
+TEST_CASE("the parent-velocity ring is the taps over their times",
+          "[sc2_particle][emit]") {
+    // `EmitParticles` 0x1029221AC: eight taps, index first, the sum through
+    // one `rcpps` and a Newton step.
+    particle::sc2::VelocityRing ring;
+    particle::sc2::PushParentVelocity(ring, {0.2f, 0.0f, -0.1f}, 1.0f / 15.0f);
+    CHECK(ring.index == 1u);
+    CHECK(ring.velocity.x == Catch::Approx(3.0f).epsilon(1e-5));
+    CHECK(ring.velocity.z == Catch::Approx(-1.5f).epsilon(1e-5));
+    for (int k = 0; k < 7; ++k)
+        particle::sc2::PushParentVelocity(ring, {0.1f, 0.0f, 0.0f}, 1.0f / 30.0f);
+    CHECK(ring.index == 0u);
+    // 0.2 + 7·0.1 over 1/15 + 7/30: the first tap still counts.
+    CHECK(ring.velocity.x == Catch::Approx(0.9f / 0.3f).epsilon(1e-5));
+    particle::sc2::PushParentVelocity(ring, {0.1f, 0.0f, 0.0f}, 1.0f / 30.0f);
+    // The ninth replaces the first.
+    CHECK(ring.velocity.x == Catch::Approx(3.0f).epsilon(1e-5));
+    CHECK(ring.velocity.z == Catch::Approx(0.0f).margin(1e-6));
+}
+
+TEST_CASE("compose: the quad reads the lanes and flags the shader does",
+          "[sc2_particle][compose]") {
+    SECTION("the size and rotation lanes are signed") {
+        // `int4 vSize` / `int4 vRotation` over Short4: a negative key is
+        // negative, not 2048 rad past it.
+        particle::sc2::GpuVertex v{};
+        v.rotation[0] = static_cast<u16>(-32);
+        v.rotation[1] = 16;
+        v.rotation[2] = static_cast<u16>(-1);
+        v.flipbookRand = static_cast<u16>(-2);
+        v.size[0] = static_cast<u16>(-128);
+        v.size[1] = 256;
+        const auto q = particle::sc2::QuadInputFrom(v);
+        CHECK(q.rotation[0] == -32.0f);
+        CHECK(q.rotation[1] == 16.0f);
+        CHECK(q.rotation[2] == -1.0f);
+        CHECK(q.rotation[3] == -2.0f);
+        CHECK(q.size[0] == -128.0f);
+        CHECK(q.size[1] == 256.0f);
+    }
+
+    SECTION("a Pinned quad never takes the tail clamp") {
+        // Its `vInterpolator2` is the spawn origin (`SetupShaderFlags`
+        // 0x102B3BAE0: `ClampTailLength && instanceType != 9`).
+        particle::sc2::EmitterDesc d;
+        d.flags = particle::ParticleFlag::ClampTailLength;
+        d.look.instanceType = 1;
+        CHECK(particle::sc2::QuadFlagsFrom(d, false, false).clampedTailLength);
+        d.look.instanceType = 9;
+        CHECK_FALSE(particle::sc2::QuadFlagsFrom(d, false, false).clampedTailLength);
+    }
+}
+
 TEST_CASE("compose: a pushed scale replaces the child bone's own",
           "[sc2_particle][compose][children]") {
     // RE §16.34: the push lands on the child's BONE as its local scale. So the
@@ -3450,13 +3908,15 @@ TEST_CASE("op11: the CPU quad builder writes the element's vertex",
         unsigned calls = 0;
         f32 x = 0.0f, y = 0.0f;
     };
-    const auto fieldFn = [](void* ctx, f32 x, f32 y, f32 out[2]) {
+    const auto fieldFn = [](void* ctx, f32 x, f32 y, f32 out[3]) {
         auto* fd = static_cast<Field*>(ctx);
         ++fd->calls;
         fd->x = x;
         fd->y = y;
         out[0] = 0.125f;
         out[1] = 0.375f;
+        // The z lane rides xmm1, which the stub sets apart from xmm0's lanes.
+        out[2] = 0.5625f;
     };
 
     unsigned replayed = 0, appendRows = 0, nodeRows = 0, packedRows = 0;
@@ -3700,6 +4160,31 @@ TEST_CASE("compose: an Euler emitter moves, lands and draws where it is",
         CHECK(landed > alive.size() / 2);
     }
 
+    SECTION("a bouncing particle comes to rest") {
+        // The swept sphere re-contacts a particle sitting at 0.05 once it has
+        // fallen a skin, 0.005, so the bounces die out; a contact that waited
+        // for the centre to cross the surface dropped it 0.05 every time and
+        // kept it bouncing at any bounce above about 0.22.
+        for (const f32 bounce : {0.3f, 0.5f}) {
+            INFO("bounce " << bounce);
+            Sc2Rig rig(16, 60.0f, 100.0f);
+            euler(rig);
+            rig.d.motion.bounce = bounce;
+            rig.surface.groundQuery = ground;
+            REQUIRE(rig.Run(2, kSixtieth) > 0u);
+            rig.rt.frame.emissionRate = 0.0f;
+            rig.Run(240, kSixtieth);
+            std::vector<i32> alive;
+            rig.rt.store.list.Walk(alive);
+            REQUIRE_FALSE(alive.empty());
+            for (const i32 n : alive) {
+                const auto& e = rig.rt.store.elements[static_cast<usize>(n)];
+                CHECK((e.flags & 0x40u) != 0u);
+                CHECK(e.position.z == kGround + 0.05f);
+            }
+        }
+    }
+
     SECTION("without a ground query nothing is collided with") {
         Sc2Rig rig(256, 30.0f, 100.0f);
         euler(rig);
@@ -3786,12 +4271,11 @@ TEST_CASE("the runtime words Init derives from the record", "[sc2_particle][init
 }
 
 TEST_CASE("compose: a sorted emitter draws back to front", "[sc2_particle][compose]") {
-    // `BuildRenderBatch_CPU` (RE §8.4): `Sort` keys each particle on the BIT
-    // PATTERN of its depth along the camera, `SortHeight` on the bits of its
-    // position z, both read off the element's own position, and the batch goes
-    // out back to front unless `SortReverse` flips it. No golden records a
-    // sorted order, so this pins the decompile's keys and the one choice made
-    // where it is silent: ties keep the walk order.
+    // `BuildRenderBatch_CPU` (RE §8.4): `Sort` keys each particle on its depth
+    // along the camera, `SortHeight` on its position z, both read off the
+    // element's own position and compared as FLOATS (`CompareFloatAsc`), and
+    // the batch goes out back to front unless `SortReverse` flips it. Ties
+    // keep the walk order, the one choice made where the decompile is silent.
     particle::sc2::ParticleStore store;
     store.Init(4);
     particle::sc2::QuadBatch batch;
@@ -3836,13 +4320,12 @@ TEST_CASE("compose: a sorted emitter draws back to front", "[sc2_particle][compo
         CHECK(drawnDepths(true, Key::Depth) == std::vector<f32>{5.0f, 10.0f, 20.0f});
     }
 
-    SECTION("the depth runs along the camera, and folds behind the eye") {
-        // With the eye at y 12 the depths are -7, 8 and -2. Retail keys their
-        // bit patterns as ints, so every depth behind the eye sorts before the
-        // one in front of it, and among themselves by magnitude, largest first:
-        // -7 is drawn before -2, where a float key would draw -2 first.
+    SECTION("the depth runs along the camera, behind the eye too") {
+        // With the eye at y 12 the depths are -7, 8 and -2: as floats, -2 is
+        // drawn before -7, where their bit patterns read as ints would put -7
+        // first.
         cam.eye = {0.0f, 12.0f, 0.0f};
-        CHECK(drawnDepths(false, Key::Depth) == std::vector<f32>{20.0f, 5.0f, 10.0f});
+        CHECK(drawnDepths(false, Key::Depth) == std::vector<f32>{20.0f, 10.0f, 5.0f});
         // Turned round, the depths are 7, -8 and 2, and in front of the eye the
         // key orders like depth again.
         cam.direction = {0.0f, -1.0f, 0.0f};
@@ -3864,6 +4347,10 @@ TEST_CASE("compose: a sorted emitter draws back to front", "[sc2_particle][compo
         store.vertices[1].position[2] = 1.0f;
         store.vertices[2].position[2] = 2.0f;
         CHECK(drawnDepths(false, Key::Height) == std::vector<f32>{5.0f, 10.0f, 20.0f});
+        // Below the ground: -1 is higher than -3, which an int key reverses.
+        store.vertices[0].position[2] = -1.0f;
+        store.vertices[1].position[2] = -3.0f;
+        CHECK(drawnDepths(false, Key::Height) == std::vector<f32>{10.0f, 5.0f, 20.0f});
     }
 
     SECTION("a local-space emitter sorts on its elements' own positions") {
@@ -4811,7 +5298,7 @@ TEST_CASE("compose: a model particle's pose runs in SC2 units and lands in the h
     const Matrix44f world =
         Matrix44f::scaling({100.0f, 100.0f, 100.0f}) * Matrix44f::translation({500.0f, 0.0f, 0.0f});
     const particle::sc2::ModelPose pose = particle::sc2::PoseModelParticle(
-        rt, d, particle::sc2::FromHostSpace(world, rt.actorWorldScale), node);
+        rt, d, particle::sc2::FromHostSpace(world, rt.actorWorldScale), node, rt.clock.emitterTime);
 
     CHECK(pose.scale.x == Catch::Approx(1.0f).epsilon(1e-5));
     CHECK(pose.scale.z == Catch::Approx(1.0f).epsilon(1e-5));

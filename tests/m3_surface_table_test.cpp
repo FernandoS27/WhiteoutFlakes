@@ -318,6 +318,37 @@ TEST_CASE("m3_surface_table: layer slots resolve, including the fallbacks") {
     CHECK(decal.mode == 0);
 }
 
+TEST_CASE("m3_surface_table: the decal op and the team colour follow the permutation") {
+    // 0x102B362F0: b_iDecalOp is always Lerp, and TEAMCOLOR_DIFFUSE needs an
+    // RGBA select on anything but a doodad.
+    const auto build = [](m3::ColorChannelSelect diffuseSelect, m3::MaterialClass cls) {
+        m3::Model model;
+        m3::StandardMaterial mat;
+        mat.materialClass = cls;
+        mat.layerBlendMode = m3::LayerBlendOp::Mod;
+        mat.diffuseLayer = TexLayer("d.dds", m3::UVMappingMode::ExplicitUV0, diffuseSelect);
+        mat.decalLayer = TexLayer("decal.dds", m3::UVMappingMode::ExplicitUV1,
+                                  m3::ColorChannelSelect::RGBA);
+        model.standardMaterials = {mat};
+        model.materialMaps = {Matm(m3::MaterialType::Standard, 0)};
+        model.divisions = {Division(0)};
+        return BuildM3SurfaceTable(model, kOneRegion, kMatm0);
+    };
+
+    const auto unit = build(m3::ColorChannelSelect::RGBA, m3::MaterialClass::Unit);
+    REQUIRE(unit->Surface(0) != nullptr);
+    CHECK(unit->Surface(0)->layers[1].blendOp == static_cast<u8>(m3::LayerBlendOp::Lerp));
+    CHECK(unit->Surface(0)->layers[0].teamColorMode == 1);
+
+    const auto doodad = build(m3::ColorChannelSelect::RGBA, m3::MaterialClass::Doodad);
+    REQUIRE(doodad->Surface(0) != nullptr);
+    CHECK(doodad->Surface(0)->layers[0].teamColorMode == 0);
+
+    const auto alpha = build(m3::ColorChannelSelect::Alpha, m3::MaterialClass::Unit);
+    REQUIRE(alpha->Surface(0) != nullptr);
+    CHECK(alpha->Surface(0)->layers[0].teamColorMode == 0);
+}
+
 TEST_CASE("m3_surface_table: solid-colour layers and the unauthored sentinels") {
     m3::Model model;
     m3::StandardMaterial mat;
@@ -1701,7 +1732,8 @@ TEST_CASE("m3_surface_table: each layer's UV source follows its mapping and its 
     CHECK(par(U::ParticleFlipbook, true) == S::Uv01Xy); // the flipbook arm outranks
     CHECK(par(U::ExplicitUV0, false) == S::Uv01Zw);
     CHECK(par(U::ExplicitUV2, true) == S::RandomOffset);
-    CHECK(par(U::PlanarLocalZ, false) == static_cast<S>(11)); // its world position
+    // Its world position, at the LOCAL rate.
+    CHECK(par(U::PlanarLocalZ, false) == static_cast<S>(8));
     CHECK(par(U::PlanarWorldX, false) == S::PlanarWorldX);
     CHECK(par(U::ScreenSpace, false) == S::Screen);
     CHECK(par(U::CubicEnvio, false) == S::Zero);
@@ -1712,6 +1744,7 @@ TEST_CASE("m3_surface_table: each layer's UV source follows its mapping and its 
     CHECK(rib(U::ExplicitUV1) == S::Uv01Xy);
     CHECK(rib(U::ExplicitUV2) == S::Uv01Zw);
     CHECK(rib(U::ExplicitUV3) == S::Uv01Zw);
+    CHECK(rib(U::PlanarLocalX) == S::PlanarLocalX);
 }
 
 TEST_CASE("m3_surface_table: a particle row maps its layers by the particle's vertex") {
@@ -1741,7 +1774,7 @@ TEST_CASE("m3_surface_table: a particle row maps its layers by the particle's ve
     CHECK(p->layers[static_cast<u32>(wio::M3LayerSlot::Emissive)].uvRandomOffset);
     CHECK(src(p, wio::M3LayerSlot::Diffuse) == M3UvSource::Uv01Xy);
     CHECK(src(p, wio::M3LayerSlot::Emissive) == M3UvSource::RandomOffset);
-    CHECK(src(p, wio::M3LayerSlot::AlphaMask) == static_cast<M3UvSource>(11));
+    CHECK(src(p, wio::M3LayerSlot::AlphaMask) == static_cast<M3UvSource>(8));
     CHECK(src(p, wio::M3LayerSlot::Normal) == M3UvSource::Screen);
     CHECK(src(g, wio::M3LayerSlot::Emissive) == M3UvSource::Uv01Xy);
     CHECK(src(g, wio::M3LayerSlot::AlphaMask) == static_cast<M3UvSource>(8));

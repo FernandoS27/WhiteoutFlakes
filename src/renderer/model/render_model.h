@@ -595,6 +595,10 @@ struct RenderModel {
     std::vector<PE2State> pe2State;
     /// Per SC2 `PAR_`, index-parallel with the actor's registered emitters.
     std::vector<Sc2ParticleClock> sc2ParticleClocks;
+    /// Per `FOR_`: strength, width, height and length as last updated, which a
+    /// field the runtime stops updating keeps (the constructor's 0, 1, 1, 1
+    /// before its first update).
+    std::vector<std::array<f32, 4>> sc2ForceHold;
     // Trails themselves live in the scene's RibbonService, keyed by actor
     // handle; only the upload buffer is per-actor.
     gfx::BufferHandle ribbonVB = gfx::BufferHandle::Invalid;

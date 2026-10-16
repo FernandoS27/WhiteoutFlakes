@@ -12,6 +12,8 @@ namespace {
 
 using ::whiteout::m3::BlendMode;
 using ::whiteout::m3::ColorChannelSelect;
+using ::whiteout::m3::LayerBlendOp;
+using ::whiteout::m3::MaterialClass;
 using ::whiteout::m3::Model;
 using ::whiteout::m3::SpecularMode;
 using ::whiteout::m3::StandardMaterial;
@@ -329,14 +331,18 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
         f32 extraMul = 1.0f;
         switch (static_cast<M3LayerSlot>(slot)) {
         case M3LayerSlot::Diffuse:
-            // TEAMCOLOR_DIFFUSE, gated the way the shader is
-            // (psmateriallayer.fx:213: ChannelSelect != RGB): the diffuse
-            // alpha is the team mask.
-            if (layer->colorType != ColorChannelSelect::RGB)
+            // TEAMCOLOR_DIFFUSE: the diffuse alpha is the team mask. The
+            // permutation sets it for an RGBA select on anything but a doodad
+            // (0x102B362F0: MAT_+280 != 2, LAYR+44 == 1).
+            if (layer->colorType == ColorChannelSelect::RGBA &&
+                mat->materialClass != MaterialClass::Doodad)
                 out.teamColorMode = 1;
             break;
         case M3LayerSlot::Decal:
-            out.blendOp = static_cast<u8>(mat->layerBlendMode);
+            // b_iDecalOp is Lerp on every material (0x102B362F0), whatever
+            // layerBlendMode says. Read as that field, a Mod there blacked out
+            // the war-chest skins' bodies under their decal sheets.
+            out.blendOp = static_cast<u8>(LayerBlendOp::Lerp);
             break;
         case M3LayerSlot::Specular:
             extraMul = hdrSpec;
@@ -357,8 +363,8 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
                 out.channels = static_cast<u8>(ColorChannelSelect::Alpha);
             break;
         case M3LayerSlot::Environment:
-            // ApplyEnv's op is the material's layer blend, the same field
-            // the decal reads (psmaterial.fx:332).
+            // ApplyEnv's op is the material's layer blend (psmaterial.fx:332,
+            // b_iEnvioOp = MAT_+284 in 0x102B362F0).
             out.blendOp = static_cast<u8>(mat->layerBlendMode);
             extraMul = envConstant;
             s.envReflect = layer->uvMapping == UVMappingMode::ReflectCubicEnvio ||
@@ -628,8 +634,9 @@ M3UvSource M3UvSourceFor(UVMappingMode mapping, bool randomOffset, M3Producer pr
     case U::PlanarLocalX:
     case U::PlanarLocalY:
     case U::PlanarLocalZ:
-        // A particle's or a ribbon's "local" position is its world one.
-        return planar(mapping, producer == M3Producer::Geoset ? S::PlanarLocalX : S::PlanarWorldX);
+        // A particle's or a ribbon's "local" position is its world one, but it
+        // still tiles at the local rate (`Particle.fx:170`, `VSUVMapping.fx:80`).
+        return planar(mapping, S::PlanarLocalX);
     case U::PlanarWorldX:
     case U::PlanarWorldY:
     case U::PlanarWorldZ:
