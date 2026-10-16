@@ -24,6 +24,7 @@
 #include "renderer/particle/sc2/sc2_model_particle_emitter.h"
 #include "renderer/particle/sc2/sc2_tick.h"
 #include "renderer/profiles/sc2_heroes/m3_surface_table.h"
+#include "renderer/sc2/sc2_force_field.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -223,7 +224,9 @@ TEST_CASE("a material only a PAR_ references still gets a surface row",
     // named only by the emitter, so without the appended block it has no row
     // and the emitter's draw has no surface to resolve to.
     m3::Model model;
+    model.standardMaterials.resize(2);
     model.materialMaps.resize(2);
+    model.materialMaps[1].materialIndex = 1;
     model.divisions.resize(1);
     model.divisions[0].regions.resize(1);
     model.particleEmitters.resize(2);
@@ -235,20 +238,24 @@ TEST_CASE("a material only a PAR_ references still gets a surface row",
     auto table = BuildM3SurfaceTable(model, regions, materials);
     REQUIRE(table != nullptr);
 
-    const i32 base = table->ParticleSurfaceBase();
-    REQUIRE(base >= 0);
     // One row per record, after the geoset rows — and after the ribbon block
     // when there is one, which is what keeps the two id spaces independent.
-    REQUIRE(table->Count() == static_cast<usize>(base) + 2);
-    REQUIRE(table->Surface(static_cast<u32>(base)) != nullptr);
-    REQUIRE(table->Surface(static_cast<u32>(base) + 1) != nullptr);
-    // No ribbons here, so that base stays absent rather than aliasing this one.
-    REQUIRE(table->RibbonSurfaceBase() == -1);
+    const auto first = table->ParticleSurfaces(0);
+    const auto second = table->ParticleSurfaces(1);
+    REQUIRE(first.count == 1);
+    REQUIRE(second.count == 1);
+    CHECK(first.first == 1);
+    CHECK(second.first == 2);
+    REQUIRE(table->Count() == 3);
+    CHECK(table->Surface(static_cast<u32>(first.first))->valid);
+    // No ribbons here, so there is no ribbon range to alias this one.
+    CHECK(table->RibbonSurfaces(0).count == 0);
 }
 
 TEST_CASE("the ribbon and particle surface blocks do not overlap",
           "[sc2_particle][surface]") {
     m3::Model model;
+    model.standardMaterials.resize(1);
     model.materialMaps.resize(1);
     model.divisions.resize(1);
     model.divisions[0].regions.resize(1);
@@ -258,9 +265,52 @@ TEST_CASE("the ribbon and particle surface blocks do not overlap",
     const std::size_t regions[1] = {0};
     const u32 materials[1] = {0};
     auto table = BuildM3SurfaceTable(model, regions, materials);
-    REQUIRE(table->RibbonSurfaceBase() >= 0);
-    REQUIRE(table->ParticleSurfaceBase() == table->RibbonSurfaceBase() + 3);
-    REQUIRE(table->Count() == static_cast<usize>(table->ParticleSurfaceBase()) + 2);
+    REQUIRE(table->RibbonSurfaces(0).first == 1);
+    REQUIRE(table->RibbonSurfaces(2).first == 3);
+    REQUIRE(table->ParticleSurfaces(0).first == 4);
+    REQUIRE(table->Count() == 6);
+}
+
+TEST_CASE("a PAR_ on a composite gets a row per section, one on a DIS_ a displacement row",
+          "[sc2_particle][surface]") {
+    // SC2_RENDER_PLAN.md P2: a CMP_ draws every section as its own pass
+    // (CCompositeMaterial, 0x1028B6F70). A DIS_ draws into the distortion
+    // buffer (F6), so it has a row of its own kind, never the scene's.
+    m3::Model model;
+    model.standardMaterials.resize(2);
+    model.standardMaterials[1].blendMode = m3::BlendMode::Add;
+    model.displacementMaterials.resize(1);
+    m3::CompositeMaterial cmp;
+    cmp.sections.resize(3);
+    cmp.sections[0].materialIndex = 0;
+    cmp.sections[1].materialIndex = 3; // the DIS_: a displacement pass
+    cmp.sections[2].materialIndex = 1;
+    model.compositeMaterials = {cmp};
+    model.materialMaps.resize(4);
+    model.materialMaps[1].materialIndex = 1;
+    model.materialMaps[2].materialType = m3::MaterialType::Composite;
+    model.materialMaps[2].materialIndex = 0;
+    model.materialMaps[3].materialType = m3::MaterialType::Displacement;
+    model.materialMaps[3].materialIndex = 0;
+    model.divisions.resize(1);
+    model.divisions[0].regions.resize(1);
+    model.particleEmitters.resize(2);
+    model.particleEmitters[0].materialIndex = 2;
+    model.particleEmitters[1].materialIndex = 3;
+
+    const std::size_t regions[1] = {0};
+    const u32 materials[1] = {0};
+    auto table = BuildM3SurfaceTable(model, regions, materials);
+    const auto cmpRange = table->ParticleSurfaces(0);
+    REQUIRE(cmpRange.count == 3);
+    CHECK(table->Surface(static_cast<u32>(cmpRange.first))->blendMode == m3::BlendMode::Opaque);
+    CHECK(table->Surface(static_cast<u32>(cmpRange.first + 1))->kind ==
+          M3SurfaceKind::Displacement);
+    CHECK(table->Surface(static_cast<u32>(cmpRange.first + 2))->blendMode == m3::BlendMode::Add);
+    const auto disRange = table->ParticleSurfaces(1);
+    REQUIRE(disRange.count == 1);
+    CHECK(table->Surface(static_cast<u32>(disRange.first))->kind ==
+          M3SurfaceKind::Displacement);
 }
 
 // ---------------------------------------------------------------------------
@@ -1334,6 +1384,32 @@ TEST_CASE("an SC2 model particle's transform follows its particle",
     CHECK(laterZ > bornZ + 10.0f);
 }
 
+TEST_CASE("an SC2 model particle's colour reaches its child as tint and visibility",
+          "[sc2_particle][service][model]") {
+    // UpdateModelParticle (OP14) writes the particle's colour as the model's
+    // tint and its alpha as the model's; the child takes both (F10), and the
+    // blend promotion makes the alpha show on an opaque child.
+    ModelRig rig(64);
+    auto st = StateSc2(0, 30.0f);
+    for (auto& c : st.sc2.colorBGRA)
+        c = 0x8040C0FFu; // A 0x80, R 0x40, G 0xC0, B 0xFF
+    bool seen = false;
+    for (int frame = 0; frame < 30 && !seen; ++frame) {
+        rig.Step(st);
+        for (const auto& ev : rig.last) {
+            if (ev.kind != particle::ChildModelEvent::Kind::Transform)
+                continue;
+            seen = true;
+            CHECK(ev.visibility == Catch::Approx(128.0f / 255.0f).margin(0.02));
+            CHECK(ev.tint.x == Catch::Approx(64.0f / 255.0f).margin(0.02));
+            CHECK(ev.tint.y == Catch::Approx(192.0f / 255.0f).margin(0.02));
+            CHECK(ev.tint.z == Catch::Approx(1.0f).margin(0.02));
+            break;
+        }
+    }
+    CHECK(seen);
+}
+
 TEST_CASE("an SC2 Bezier size channel poses its model through the authored mid key",
           "[sc2_particle][service][model][bezier]") {
     // `ApplyState` turns a Bezier channel's sampled keys into the curve's
@@ -1491,4 +1567,197 @@ TEST_CASE("a pending model particle that dies first is unregistered by swap-remo
     REQUIRE(list.size() == 2u);
     CHECK((list[0].runtime == &a && list[0].node == 2));
     CHECK((list[1].runtime == &a && list[1].node == 1));
+}
+
+// ---------------------------------------------------------------------------
+// Force fields (SC2_RENDER_PLAN.md Phase 12): FOR_ into the frame state, the
+// local list at load, and the service handing every model's fields to every
+// SC2 emitter's tick.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+namespace element = whiteout::flakes::renderer::sc2;
+
+element::ForceFieldInstance FieldAt(f32 x, f32 y, f32 z, u32 channels, f32 strength) {
+    element::ForceFieldInstance f;
+    f.type = static_cast<u32>(element::ForceKind::Directional);
+    f.shape = static_cast<u32>(element::ForceVolume::Sphere);
+    f.flags = element::kForceAffectsParticles | element::kForceUnbounded;
+    f.channels = channels;
+    f.strength = strength;
+    f.width = 2.0f;
+    f.world[12] = x;
+    f.world[13] = y;
+    f.world[14] = z;
+    return f;
+}
+
+/// A CPU emitter with no speed and no gravity, so a particle moves only if a
+/// field pushes it. A nonzero fallback pair is what arms the collection.
+effects::Sc2ParticleEmitterConfig ForcedConfig(u32 forces, u32 fallback) {
+    effects::Sc2ParticleEmitterConfig c;
+    c.maxParticles = 64;
+    c.mass = 1.0f;
+    c.massRandom = 1.0f;
+    c.forces = forces;
+    c.forcesFallback = fallback;
+    c.slotBones = {0};
+    c.squirt.emplace_back();
+    return c;
+}
+
+/// The highest and lowest vertical speed among the live particles.
+std::pair<f32, f32> RiseRange(const particle::Emitter2& e) {
+    const auto* rt = e.InspectSc2();
+    f32 lo = 1e30f, hi = -1e30f;
+    for (i32 n = rt->store.list.head; n >= 0; n = rt->store.list.next[static_cast<usize>(n)]) {
+        const f32 vz = rt->store.elements[static_cast<usize>(n)].velocity.z;
+        lo = (std::min)(lo, vz);
+        hi = (std::max)(hi, vz);
+    }
+    return {lo, hi};
+}
+
+} // namespace
+
+TEST_CASE("FOR_ fields reach the frame state as CForceField samples them",
+          "[sc2_particle][convert][forces]") {
+    m3fix::ModelBuilder mb;
+    mb.StaticBone("root", -1);
+    mb.StaticBone("field", -1, {3.0f, 0.0f, 1.0f});
+    m3::Model model = mb.Build();
+
+    const auto field = [](u32 channels, u32 scope, f32 strength) {
+        m3::Force f;
+        f.forceType = m3::ForceType::Radial;
+        f.forceShape = m3::ForceShape::Sphere;
+        f.unknown = scope;
+        f.boneIndex = 1;
+        f.flags = m3::ForceFlag::AffectsParticles | m3::ForceFlag::Falloff;
+        f.localChannels = channels;
+        f.strength = m3fix::ConstRef(strength);
+        f.width = m3fix::ConstRef(2.5f);
+        f.height = m3fix::ConstRef(1.5f);
+        f.length = m3fix::ConstRef(0.5f);
+        return f;
+    };
+    // A plain field, one within the strength epsilon, one of world scope and
+    // one on another channel.
+    model.forces = {field(0x1, 0, 4.0f), field(0x1, 0, 1e-8f), field(0x1, 1, 4.0f),
+                    field(0x2, 0, 4.0f)};
+    m3::ParticleEmitter par;
+    par.boneIndex = 0;
+    par.localForces = 0x1;
+    par.localForcesFallback = 0x1;
+    model.particleEmitters = {par};
+
+    wio::M3ModelAdapter adapter(model);
+    const auto fs = adapter.Evaluate(PoseRequest{});
+    REQUIRE(fs.sc2Forces.size() == 4u);
+    const auto& f0 = fs.sc2Forces[0];
+    CHECK(f0.type == static_cast<u32>(m3::ForceType::Radial));
+    CHECK(f0.channels == 0x1u);
+    CHECK(f0.strength == 4.0f);
+    CHECK(f0.width == 2.5f);
+    CHECK(f0.height == 1.5f);
+    CHECK(f0.length == 0.5f);
+    CHECK(f0.transform.data[3][0] == Catch::Approx(3.0f));
+    CHECK(f0.transform.data[3][2] == Catch::Approx(1.0f));
+    // Within the epsilon the field's update leaves the three sizes at zero.
+    CHECK(fs.sc2Forces[1].strength == 1e-8f);
+    CHECK(fs.sc2Forces[1].width == 0.0f);
+    CHECK(fs.sc2Forces[1].height == 0.0f);
+
+    // The local list: local scope and a channel shared with the PRIMARY pair,
+    // strength aside — the band test is the collection's, every tick.
+    const auto configs = adapter.GetSc2ParticleConfigs();
+    REQUIRE(configs.size() == 1u);
+    CHECK(configs[0].localForceFields == std::vector<u16>{0, 1});
+    const auto desc = particle::DescFromSc2ParticleConfig(configs[0], configs);
+    CHECK(desc->sc2.motion.localFields == std::vector<u16>{0, 1});
+}
+
+TEST_CASE("an SC2 emitter's particles feel the scene's fields through the service",
+          "[sc2_particle][service][forces]") {
+    // A world channel in both pairs: the fallback arms the collection and
+    // matches, the primary turns the world search on.
+    const std::vector<effects::Sc2ParticleEmitterConfig> configs = {
+        ForcedConfig(0x10000u, 0x10000u)};
+    const auto run = [&](u32 channels, f32 x) {
+        particle::ParticleService service;
+        auto em = std::make_unique<particle::Emitter2>();
+        em->SetDesc(particle::DescFromSc2ParticleConfig(configs[0], configs));
+        service.AddEmitter(1, 0, std::move(em));
+        particle::Emitter2* e = service.GetEmitter(1, particle::ParticleOutput::Billboard, 0)->AsEmitter2();
+        // Another actor's field, straight up.
+        const element::ForceFieldInstance f = FieldAt(x, 0.0f, 0.0f, channels, 6.0f);
+        service.SetForceFieldsSc2(2, std::span<const element::ForceFieldInstance>(&f, 1));
+        for (int k = 0; k < 30; ++k) {
+            e->ApplyState(StateSc2(0, 60.0f));
+            service.Simulate(1.0f / 60.0f);
+        }
+        REQUIRE(e->TotalAlive() > 0);
+        return std::make_pair(e->InspectSc2()->fields.count, RiseRange(*e));
+    };
+
+    SECTION("within its reach it is collected and lifts the particles") {
+        const auto [count, rise] = run(0x10000u, 1.0f);
+        CHECK(count == 1u);
+        // Nothing pulls down; one born on the frame's last event has not
+        // stepped yet, so the slowest may still be at rest.
+        CHECK(rise.first >= 0.0f);
+        CHECK(rise.second > 0.0f);
+    }
+    SECTION("past width + 10 the world search leaves it") {
+        const auto [count, rise] = run(0x10000u, 12.5f);
+        CHECK(count == 0u);
+        CHECK(rise.second == 0.0f);
+    }
+    SECTION("on a channel the emitter does not share it pushes nothing") {
+        const auto [count, rise] = run(0x20000u, 1.0f);
+        CHECK(count == 0u);
+        CHECK(rise.second == 0.0f);
+    }
+}
+
+TEST_CASE("an SC2 emitter's local field reaches it wherever it is",
+          "[sc2_particle][service][forces]") {
+    // Model 1's field, far away: its own emitter holds it in the local list
+    // and takes it with no distance test; model 3's, searching the world on
+    // the same channel, finds it out of reach.
+    effects::Sc2ParticleEmitterConfig local = ForcedConfig(0x1u, 0x1u);
+    local.localForceFields = {0};
+    effects::Sc2ParticleEmitterConfig searching = ForcedConfig(0x10000u, 0x10000u);
+    const std::vector<effects::Sc2ParticleEmitterConfig> a = {local}, b = {searching};
+
+    particle::ParticleService service;
+    auto e1 = std::make_unique<particle::Emitter2>();
+    e1->SetDesc(particle::DescFromSc2ParticleConfig(local, a));
+    service.AddEmitter(1, 0, std::move(e1));
+    auto e3 = std::make_unique<particle::Emitter2>();
+    e3->SetDesc(particle::DescFromSc2ParticleConfig(searching, b));
+    service.AddEmitter(3, 0, std::move(e3));
+    particle::Emitter2* own = service.GetEmitter(1, particle::ParticleOutput::Billboard, 0)->AsEmitter2();
+    particle::Emitter2* other = service.GetEmitter(3, particle::ParticleOutput::Billboard, 0)->AsEmitter2();
+
+    const element::ForceFieldInstance f = FieldAt(500.0f, 0.0f, 0.0f, 0x10001u, 6.0f);
+    service.SetForceFieldsSc2(1, std::span<const element::ForceFieldInstance>(&f, 1));
+    for (int k = 0; k < 30; ++k) {
+        own->ApplyState(StateSc2(0, 60.0f));
+        other->ApplyState(StateSc2(0, 60.0f));
+        service.Simulate(1.0f / 60.0f);
+    }
+    CHECK(own->InspectSc2()->fields.count == 1u);
+    CHECK(RiseRange(*own).second > 0.0f);
+    CHECK(other->InspectSc2()->fields.count == 0u);
+    CHECK(RiseRange(*other).second == 0.0f);
+
+    // A model that goes away takes its fields with it.
+    service.RemoveModel(1);
+    for (int k = 0; k < 2; ++k) {
+        other->ApplyState(StateSc2(0, 60.0f));
+        service.Simulate(1.0f / 60.0f);
+    }
+    CHECK(service.ForceFieldsSc2().World().empty());
 }

@@ -35,6 +35,11 @@ public:
         /// Specular colour x multiplier; zero means no highlight, which is
         /// what a light without LightFlag::Specular resolves to.
         Vector3f specular = {0.0f, 0.0f, 0.0f};
+        /// A spot's direction (view space) and cone (LightState's); a fall
+        /// below -1 is an omni.
+        Vector3f dirVS = {0.0f, 0.0f, -1.0f};
+        f32 coneCosHot = 1.0f;
+        f32 coneCosFall = -2.0f;
     };
 
     M3DeferredLightService() = default;
@@ -67,7 +72,8 @@ private:
         Vector4f unproject; // .x 1/p00, .y 1/p11, .z light count
         Vector4f lightPos[kMaxLights];
         Vector4f lightColor[kMaxLights];
-        Vector4f lightSpecular[kMaxLights];
+        Vector4f lightSpecular[kMaxLights]; // .w the cone's cosHot
+        Vector4f lightSpot[kMaxLights];     // .xyz direction, .w cosFall
     };
 
     gfx::IGFXDevice* gfx_ = nullptr;

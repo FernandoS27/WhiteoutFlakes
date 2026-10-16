@@ -88,13 +88,31 @@ Vector3f Sc2GeometryTangent(usize i, usize count, PosAt&& posAt) {
     return vs::Sub(posAt(i + 1), posAt(i - 1));
 }
 
+/// One strip vertex: position and shading frame, the node's colour, and the UV
+/// pair the per-layer mappings pick from — (ringU, V) and the explicit-UV-2/3
+/// swizzle (V, ringU) (`Ribbon.fx:229-233`).
+M3WorldVertex StripVertex(const Vector3f& pos, const Vector3f& normal, const Vector3f& tangent,
+                          const Vector3f& binormal, const Vector4f& color, f32 u, f32 v) {
+    M3WorldVertex w;
+    w.position = pos;
+    w.normal = normal;
+    w.tangent = {tangent.x, tangent.y, tangent.z, 0.0f};
+    w.binormal = {binormal.x, binormal.y, binormal.z, 0.0f};
+    w.color = color;
+    w.uv = {u, v, v, u};
+    return w;
+}
+
 /// Billboard / planar: two edge vertices per node, bridged into quads. U runs
-/// across the width (0/1); V is the node's V along the length.
+/// across the width (0/1); V is the node's V along the length. The frame is
+/// the vertex shader's (`vs::BuildFrame`): normal, tangent = -binormal,
+/// binormal = -trail tangent.
 i32 EmitFlatStrip(const std::vector<StripNode>& nodes, const Sc2Section& sec,
-                  const Vector3f& camDir, std::vector<Vertex>& out) {
+                  const Vector3f& camDir, std::vector<M3WorldVertex>& out) {
     const i32 before = (i32)out.size();
     struct Edge {
-        Vector3f top, bot, normal;
+        Vector3f top, bot;
+        vs::Frame frame;
         Vector4f color;
         f32 v;
     };
@@ -104,17 +122,21 @@ i32 EmitFlatStrip(const std::vector<StripNode>& nodes, const Sc2Section& sec,
         const vs::Frame f = vs::BuildFrame(static_cast<int>(sec.xsec), n.tangent, n.up,
                                            camDir, 1.0f, 1.0f, n.twist, sec.smoothPath);
         const Vector3f half = vs::Scale(f.offset, n.size);
-        ev.push_back({vs::Add(n.pos, half), vs::Sub(n.pos, half), f.normal, n.color, n.v});
+        ev.push_back({vs::Add(n.pos, half), vs::Sub(n.pos, half), f, n.color, n.v});
     }
+    const auto vert = [](const Edge& e, bool top) {
+        return StripVertex(top ? e.top : e.bot, e.frame.normal, e.frame.tangent, e.frame.binormal,
+                           e.color, top ? 0.0f : 1.0f, e.v);
+    };
     for (usize i = 0; i + 1 < ev.size(); ++i) {
         const Edge& a = ev[i];
         const Edge& b = ev[i + 1];
-        out.push_back({a.top, a.normal, a.color, {0.0f, a.v}});
-        out.push_back({a.bot, a.normal, a.color, {1.0f, a.v}});
-        out.push_back({b.top, b.normal, b.color, {0.0f, b.v}});
-        out.push_back({a.bot, a.normal, a.color, {1.0f, a.v}});
-        out.push_back({b.bot, b.normal, b.color, {1.0f, b.v}});
-        out.push_back({b.top, b.normal, b.color, {0.0f, b.v}});
+        out.push_back(vert(a, true));
+        out.push_back(vert(a, false));
+        out.push_back(vert(b, true));
+        out.push_back(vert(a, false));
+        out.push_back(vert(b, false));
+        out.push_back(vert(b, true));
     }
     return (i32)out.size() - before;
 }
@@ -125,7 +147,7 @@ i32 EmitFlatStrip(const std::vector<StripNode>& nodes, const Sc2Section& sec,
 /// normal/binormal; the outward offset is the vertex normal, so the tube shades
 /// as a tube instead of a flat strip that vanishes edge-on.
 i32 EmitTubeStrip(const std::vector<StripNode>& nodes, const Sc2Section& sec,
-                  f32 innerRadius, std::vector<Vertex>& out) {
+                  f32 innerRadius, std::vector<M3WorldVertex>& out) {
     const i32 before = (i32)out.size();
     const i32 ringEdges = sec.ringEdges;
     // Cylinder / star: a ring of `ringEdges` vertices per node — the section
@@ -148,9 +170,12 @@ i32 EmitTubeStrip(const std::vector<StripNode>& nodes, const Sc2Section& sec,
         N = vs::MulVecMat3(normal, rot);
     };
     // One ring vertex: outward direction (normalized for a cylinder; the star
-    // pinches odd spokes to innerRadius, Ribbon.fx:527) and its world position.
-    auto ringVert = [&](const StripNode& n, const Vector3f& N, const Vector3f& B,
-                        i32 k, Vector3f& pos, Vector3f& nrm) {
+    // pinches odd spokes to innerRadius, Ribbon.fx:527), its world position,
+    // and the frame: the offset is the normal (the star's raw, pinched one, as
+    // the shader takes it), the trail tangent the tangent, cross(T, N) the
+    // binormal.
+    auto ringVert = [&](const StripNode& n, const Vector3f& N, const Vector3f& B, i32 k,
+                        f32 u) {
         const f32 th = kTwoPi * (f32)k / (f32)ringEdges;
         const f32 cs = std::cos(th), sn = std::sin(th);
         Vector3f o;
@@ -165,30 +190,34 @@ i32 EmitTubeStrip(const std::vector<StripNode>& nodes, const Sc2Section& sec,
             const f32 mag = ((k & 1) == 0) ? innerRadius : 1.0f;
             o = vs::Add(vs::Scale(N, cs * mag), vs::Scale(B, sn * mag));
         }
-        nrm = vs::SafeNormalize(o, Vector3f{0, 0, 1});
-        pos = vs::Add(n.pos, vs::Scale(o, n.size));
+        const Vector3f t = n.tangent;
+        // A spoke pinched to a zero inner radius has no offset to shade by;
+        // it takes its direction.
+        const Vector3f nrm = (vs::Dot3(o, o) > 1e-12f)
+                                 ? o
+                                 : vs::SafeNormalize(vs::Add(vs::Scale(N, cs), vs::Scale(B, sn)),
+                                                     Vector3f{0, 0, 1});
+        return StripVertex(vs::Add(n.pos, vs::Scale(o, n.size)), nrm, t, vs::Cross3(t, nrm), n.color,
+                           u, n.v);
     };
     for (usize i = 0; i + 1 < nodes.size(); ++i) {
         Vector3f Na, Ba, Nb, Bb;
         ringAxes(nodes[i], Na, Ba);
         ringAxes(nodes[i + 1], Nb, Bb);
-        const Vector4f ca = nodes[i].color, cb = nodes[i + 1].color;
-        const f32 va = nodes[i].v, vb = nodes[i + 1].v;
         for (i32 k = 0; k < ringEdges; ++k) {
             const i32 k1 = (k + 1) % ringEdges;
             const f32 ua = (f32)k / (f32)ringEdges;
             const f32 ub = (f32)(k + 1) / (f32)ringEdges;
-            Vector3f a0, a1, b0, b1, na0, na1, nb0, nb1;
-            ringVert(nodes[i], Na, Ba, k, a0, na0);
-            ringVert(nodes[i], Na, Ba, k1, a1, na1);
-            ringVert(nodes[i + 1], Nb, Bb, k, b0, nb0);
-            ringVert(nodes[i + 1], Nb, Bb, k1, b1, nb1);
-            out.push_back({a0, na0, ca, {ua, va}});
-            out.push_back({a1, na1, ca, {ub, va}});
-            out.push_back({b0, nb0, cb, {ua, vb}});
-            out.push_back({a1, na1, ca, {ub, va}});
-            out.push_back({b1, nb1, cb, {ub, vb}});
-            out.push_back({b0, nb0, cb, {ua, vb}});
+            const M3WorldVertex a0 = ringVert(nodes[i], Na, Ba, k, ua);
+            const M3WorldVertex a1 = ringVert(nodes[i], Na, Ba, k1, ub);
+            const M3WorldVertex b0 = ringVert(nodes[i + 1], Nb, Bb, k, ua);
+            const M3WorldVertex b1 = ringVert(nodes[i + 1], Nb, Bb, k1, ub);
+            out.push_back(a0);
+            out.push_back(a1);
+            out.push_back(b0);
+            out.push_back(a1);
+            out.push_back(b1);
+            out.push_back(b0);
         }
     }
     return (i32)out.size() - before;
@@ -198,7 +227,7 @@ i32 EmitTubeStrip(const std::vector<StripNode>& nodes, const Sc2Section& sec,
 /// fill a list of StripNode and hand it here, so the section math
 /// (Ribbon.fx 4.1/4.7) lives once regardless of how the centreline was made.
 i32 EmitSc2Strip(const std::vector<StripNode>& nodes, const Sc2Section& sec,
-                 const Vector3f& camDir, f32 innerRadius, std::vector<Vertex>& out) {
+                 const Vector3f& camDir, f32 innerRadius, std::vector<M3WorldVertex>& out) {
     return sec.tube ? EmitTubeStrip(nodes, sec, innerRadius, out)
                     : EmitFlatStrip(nodes, sec, camDir, out);
 }
@@ -231,36 +260,56 @@ Vector3f NoiseDisplacement(f32 t, f32 headU, f32 amplitude, f32 frequency,
 // ---------------------------------------------------------------------------
 
 i32 RibbonEmitter::BuildStage(const RibbonBuildContext& ctx, std::vector<Vertex>& out,
-                              std::vector<RibbonDrawList>& outDraws) const {
+                              std::vector<RibbonDrawList>& outDraws,
+                              std::vector<M3WorldVertex>* sc2Out) const {
     // The one place BUILD reads the family. Each arm returns; nothing falls
     // through into a body written below the switch.
     switch (desc_.family) {
     case RibbonDesc::Family::Wc3:
         return BuildStageWc3(out, outDraws);
     case RibbonDesc::Family::Sc2:
-        return BuildStageSc2(ctx, out, outDraws);
+        return BuildStageSc2(ctx, out, outDraws, sc2Out);
     }
     return 0;
 }
 
 i32 RibbonEmitter::BuildStageSc2(const RibbonBuildContext& ctx, std::vector<Vertex>& out,
-                                 std::vector<RibbonDrawList>& outDraws) const {
-    const i32 offset = (i32)out.size();
+                                 std::vector<RibbonDrawList>& outDraws,
+                                 std::vector<M3WorldVertex>* sc2Out) const {
+    if (desc_.sc2.unresolved)
+        return 0;
+    // The M3 material's own vertex; projected onto `renderer::Vertex` for a
+    // caller without the SC2 stream (the BLS fallback, the sim tests).
+    std::vector<M3WorldVertex> local;
+    std::vector<M3WorldVertex>& strip = sc2Out ? *sc2Out : local;
+    const i32 offset = sc2Out ? (i32)sc2Out->size() : (i32)out.size();
     const i32 added =
-        desc_.sc2.hasSpline ? BuildStripSplineSc2(ctx, out) : BuildStripSc2(ctx, out);
+        desc_.sc2.hasSpline ? BuildStripSplineSc2(ctx, strip) : BuildStripSc2(ctx, strip);
     if (added <= 0)
         return 0;
+    if (!sc2Out) {
+        for (const M3WorldVertex& w : local)
+            out.push_back({w.position, vs::SafeNormalize(w.normal, Vector3f{0, 0, 1}), w.color,
+                           {w.uv.x, w.uv.y}});
+    }
 
-    // One draw record, routed through the resolved M3 surface (blend +
-    // lighting). m3Surface == -1 falls back to the BLS path.
-    RibbonDrawList dl;
-    dl.vertexOffset = offset;
-    dl.vertexCount = added;
-    dl.priorityPlane = desc_.priorityPlane;
-    dl.m3Surface = desc_.sc2.m3Surface;
-    dl.twoSided = true;
-    dl.worldOrigin = out[(usize)offset].position;
-    outDraws.push_back(dl);
+    // One draw record per resolved M3 surface (blend + lighting) — a composite
+    // material's sections are passes over the one strip. m3Surface == -1
+    // falls back to the BLS path.
+    const i32 passes = desc_.sc2.m3Surface >= 0 ? (std::max)(desc_.sc2.m3SurfaceCount, 1) : 1;
+    for (i32 k = 0; k < passes; ++k) {
+        RibbonDrawList dl;
+        dl.vertexOffset = offset;
+        dl.vertexCount = added;
+        dl.priorityPlane = desc_.priorityPlane;
+        dl.m3Surface = desc_.sc2.m3Surface >= 0 ? desc_.sc2.m3Surface + k : -1;
+        dl.sc2Stream = sc2Out != nullptr;
+        dl.twoSided = true;
+        // The transparent sort reads the emitter's position, not the strip's
+        // oldest vertex.
+        dl.worldOrigin = currPos_;
+        outDraws.push_back(dl);
+    }
     return added;
 }
 
@@ -368,40 +417,23 @@ i32 RibbonEmitter::BuildStrip(std::vector<Vertex>& out) const {
 void RibbonEmitter::CollectNodesSc2(std::vector<RibbonElement>& elements,
                                     std::vector<Sc2Node>& nodes) const {
     const auto& s = desc_.sc2;
-    const SimTechnique tech = s.simTechnique;
     const Matrix44f& xform = state_.transform;
-    const f32 mass = (s.mass > 0.0f) ? s.mass : 1.0f;
-    const f32 drag = (s.drag > 0.0f) ? s.drag : kDragFloor;
-    const f32 gravityZ = s.gravity3.z;
     const bool worldSpace = s.IsWorldSpace();
 
     nodes.reserve(elements.size() + 1);
 
-
-    const bool legacy = IntegratesOnCpu(tech);
     // Legacy: position/velocity were integrated per-tick and stored on the
     // element (Simulate_Type4), so BUILD reads them directly — the VS sets
-    // b_proceduralPosition = false there. The analytic techniques
-    // reconstruct pos = birthPos + closed-form drag/gravity displacement(age)
-    // here (the VS's b_proceduralPosition path). Age is the RAW seconds
-    // (ribbon_vs.slang:402); gravity takes the renderer-unit scale in world space
-    // (the velocity was already scaled into world). `e` must outlive `nodes`.
+    // b_proceduralPosition = false there. The analytic techniques reconstruct
+    // the closed-form drag/gravity displacement (the VS's
+    // b_proceduralPosition path), as the length walk does.
     auto appendNode = [&](usize index) {
         const RibbonElement& e = elements[index];
         if (e.deathU - e.birthU <= 0.0f)
             return;
-        Vector3f localPos, localVel;
-        if (legacy) {
-            localPos = e.pos;
-            localVel = e.velocity;
-        } else {
-            const f32 age = sc2_->headU - e.birthU;
-            const f32 g = worldSpace ? (-gravityZ * state_.unitScale) : -gravityZ;
-            const vs::DragResult d = vs::CalculateDisplacementAndVelocity(
-                age, e.velocity, mass, 1.0f / mass, drag, 1.0f / drag, g);
-            localPos = vs::Add(e.birthPos, d.displacement);
-            localVel = d.velocity;
-        }
+        const ElementMotion m = ElementMotionSc2(e);
+        const Vector3f& localPos = m.pos;
+        const Vector3f& localVel = m.vel;
         Sc2Node n;
         if (worldSpace) {
             n.pos = localPos;
@@ -418,19 +450,20 @@ void RibbonEmitter::CollectNodesSc2(std::vector<RibbonElement>& elements,
     };
     for (usize i = 0; i < edges_.size(); ++i)
         appendNode(i);
-    // Live head. The binary keeps a persistent head element (pBuffer[3]) that
-    // CRibbon_UpdateHeadSegment re-stamps EVERY frame at the emitter world pos
-    // with birthU == headU, and Simulate skips integrating it. Our edges_ hold
-    // only the frozen history, appended at the sub-frame emission cadence
-    // (divisions/maxLength, ~one segment per 8 frames for Tyrael's wings), so
-    // without the head the newest strip vertex is a discrete spawn: arcFront —
-    // hence rpVScale, hence every node's V→size/twist — jumps on each spawn and
-    // retire, the Tyrael-wing / Zealot-hair twinkle at rest. Synthesising the
-    // head here anchors the leading edge to the emitter (birthU == headU keeps
-    // the newest age at 0), so the arc grows continuously between spawns.
-    elements.push_back(MakeSegmentSc2(sc2_->headU, 1.0f));
-    appendNode(elements.size() - 1);
-
+    // Live head, while the emitter lays segments (D8). The game restamps its
+    // head element only when a segment is appended; our edges_ are appended at
+    // the sub-frame emission cadence (divisions/maxLength, ~one segment per 8
+    // frames for Tyrael's wings), so without a head the newest strip vertex is
+    // a discrete spawn: arcFront — hence rpVScale, hence every node's V→size/
+    // twist — jumps on each spawn and retire, the Tyrael-wing / Zealot-hair
+    // twinkle at rest. Synthesising the head each frame anchors the leading
+    // edge to the emitter (birthU == headU keeps the newest age at 0). A
+    // recorded deviation; once emission stops the trail detaches as the
+    // game's does.
+    if (sc2_->Emitting()) {
+        elements.push_back(MakeSegmentSc2(sc2_->headU));
+        appendNode(elements.size() - 1);
+    }
 }
 
 /// Step 2: the frame's tangent. The procedural techniques keep the analytic
@@ -479,28 +512,28 @@ void RibbonEmitter::ResolveAgeSc2(const std::vector<RibbonElement>& elements,
     // flags & 0x1000 (UseLengthAndTime) maxes V with the time fraction. Nodes run
     // oldest (front) → head (back).
     const bool lengthMode = (s.cullMethod == CullMethod::Length);
-    const f32 maxLen = state_.sc2.maxLength * state_.unitScale;
+    // In the emitter matrix's scale (R7): every length technique scales its
+    // cut by the longest row, so a scaled bone lengthens the trail.
+    const f32 maxLen = state_.sc2.maxLength * MaxRowLength(state_.transform);
     if (lengthMode && maxLen > 0.0f) {
+        // The walk the simulators recycle by (sc2::WalkArc), from the head node
+        // through the rest; the tail lands on maxLength.
         const usize head = nodes.size() - 1;
+        std::vector<Vector3f> points(head);
+        for (usize i = 0; i < head; ++i)
+            points[i] = nodes[i].pos;
         std::vector<f32> arcFromHead(nodes.size(), 0.0f); // render-space arc head→node
-        f32 acc = 0.0f;
+        const sc2::ArcCut walk = sc2::WalkArc(nodes[head].pos, points, maxLen, arcFromHead.data());
+        const bool cutFound = walk.cut;
         usize keepFrom = 0;
-        bool cutFound = false;
         f32 cutU = elements[nodes.front().src].birthU; // oldest kept birthU (no-cut default)
-        for (usize i = head; i > 0; --i) {
-            const f32 seg = vs::Length3(vs::Sub(nodes[i - 1].pos, nodes[i].pos));
-            if (acc + seg >= maxLen && seg > kArcEpsilon) {
-                const f32 t = (maxLen - acc) / seg; // land the tail on maxLength
-                nodes[i - 1].pos = vs::Lerp(nodes[i].pos, nodes[i - 1].pos, t);
-                arcFromHead[i - 1] = maxLen;
-                cutU = elements[nodes[i].src].birthU +
-                       (elements[nodes[i - 1].src].birthU - elements[nodes[i].src].birthU) * t;
-                keepFrom = i - 1;
-                cutFound = true;
-                break;
-            }
-            acc += seg;
-            arcFromHead[i - 1] = acc;
+        if (cutFound) {
+            const usize k = walk.crossing;
+            const f32 newerU = elements[nodes[k + 1].src].birthU;
+            nodes[k].pos = walk.pos;
+            arcFromHead[k] = maxLen;
+            cutU = newerU + (elements[nodes[k].src].birthU - newerU) * walk.t;
+            keepFrom = k;
         }
         if (keepFrom > 0) {
             const auto cut = static_cast<std::ptrdiff_t>(keepFrom);
@@ -546,6 +579,10 @@ void RibbonEmitter::SampleAttributesSc2(const std::vector<RibbonElement>& elemen
                                         std::vector<Sc2Node>& nodes) const {
     const auto& s = desc_.sc2;
     const bool legacy = IntegratesOnCpu(s.simTechnique);
+    // R7: a world-space segment carries the emitter's scale from birth, so only
+    // the actor's own is left; a local strip scales with the matrix now.
+    const f32 widthUnits =
+        s.IsWorldSpace() ? state_.unitScale : MaxRowLength(state_.transform);
     // Interpolated scalars, now that fAge is settled. The sampled size is model
     // units; the half-width is added in WORLD space, so it takes the
     // model->renderer factor by hand (as EmitWc3 rescales above/below).
@@ -553,11 +590,17 @@ void RibbonEmitter::SampleAttributesSc2(const std::vector<RibbonElement>& elemen
         const RibbonElement& e = elements[n.src];
         Sc2Keys keys;
         keys.size3 = e.size3;
+        // The GPU vertex's size lane (FillVertices_Line, techniques 0/2/3,
+        // O10): magnitude capped at 10, a negative component packed as zero,
+        // so a negative key no longer flips the strip.
+        if (!legacy)
+            keys.size3 = {std::clamp(keys.size3.x, 0.0f, 10.0f), std::clamp(keys.size3.y, 0.0f, 10.0f),
+                          std::clamp(keys.size3.z, 0.0f, 10.0f)};
         keys.rotation3 = e.rotation3;
         for (i32 c = 0; c < ColorStop::kCount; ++c)
             keys.color3[c] = e.color3[c];
         const Sc2Attributes attr =
-            Sc2SampleAttributes(n.fAge, keys, s, kSizeHalfScale * state_.unitScale);
+            Sc2SampleAttributes(n.fAge, keys, s, kSizeHalfScale * widthUnits);
         n.twist = attr.twist;
         n.size = attr.size;
         n.color = attr.color;
@@ -579,7 +622,7 @@ void RibbonEmitter::SampleAttributesSc2(const std::vector<RibbonElement>& elemen
 }
 
 i32 RibbonEmitter::BuildStripSc2(const RibbonBuildContext& ctx,
-                                 std::vector<Vertex>& out) const {
+                                 std::vector<M3WorldVertex>& out) const {
     if (state_.visibility <= 0.0f || edges_.size() < 2)
         return 0;
 
@@ -606,7 +649,7 @@ i32 RibbonEmitter::BuildStripSc2(const RibbonBuildContext& ctx,
     strip.reserve(nodes.size());
     for (const Sc2Node& n : nodes)
         strip.push_back({n.pos, n.tangent, n.up, n.size, n.twist, n.v, n.color});
-    return EmitSc2Strip(strip, Sc2SectionFor(s, UsesSmoothFrame(tech)),
+    return EmitSc2Strip(strip, Sc2SectionFor(s, UsesSmoothFrame(tech, false)),
                         ctx.cameraDir, s.innerRadius, out);
 }
 
@@ -725,8 +768,8 @@ Vector3f RibbonEmitter::SplineUpSc2(const Sc2SplineFrame& f) const {
 }
 
 i32 RibbonEmitter::BuildStripSplineSc2(const RibbonBuildContext& ctx,
-                                       std::vector<Vertex>& out) const {
-    if (state_.visibility <= 0.0f)
+                                       std::vector<M3WorldVertex>& out) const {
+    if (state_.visibility <= 0.0f || sc2_->splineDead)
         return 0;
     const auto& s = desc_.sc2;
 
@@ -747,17 +790,17 @@ i32 RibbonEmitter::BuildStripSplineSc2(const RibbonBuildContext& ctx,
                 f.p[0].z * w0 + f.p[1].z * w1 + f.p[2].z * w2 + f.p[3].z * w3};
     };
 
-    // Every spline takes Ribbon.fx's smooth (non-flattened) frame branch.
-    const Sc2Section section = Sc2SectionFor(s, /*smoothPath=*/true);
+    // A spline takes Ribbon.fx's flattened frame branch (O12b): its section is
+    // cross(T, up), not the up vector itself.
+    const Sc2Section section = Sc2SectionFor(s, UsesSmoothFrame(s.simTechnique, true));
 
     std::vector<Vector3f> pos(kSplineSamples);
     for (i32 i = 0; i < kSplineSamples; ++i)
         pos[static_cast<usize>(i)] = cubic(static_cast<f32>(i) / (kSplineSamples - 1.0f));
 
     // fAge = t drives the interpolators (start value at C0/emitter, end value at
-    // C3/tip); V = 1 − t (RE §4.6). up = world +Z; tangent = the finite-diff
-    // curve direction (spline elements carry no velocity, so the frame reads the
-    // geometry). Every spline takes Ribbon.fx's smooth (non-flattened) branch.
+    // C3/tip); V = 1 − t (RE §4.6); tangent = the finite-diff curve direction
+    // (spline elements carry no velocity, so the frame reads the geometry).
     std::vector<StripNode> strip(kSplineSamples);
     for (i32 i = 0; i < kSplineSamples; ++i) {
         const usize u = static_cast<usize>(i);
@@ -786,10 +829,12 @@ i32 RibbonEmitter::BuildStripSplineSc2(const RibbonBuildContext& ctx,
         // the binary halves TWICE and the spline has no head writer to have done
         // the first, so both halvings land here or the tube renders twice as
         // thick.
+        // No twist: the spline simulator never writes the rotation lane (R2),
+        // so the game reads what the pool last held; zero is the defensible
+        // value.
         Sc2Keys keys;
         keys.size3 = {state_.sc2.size3.x + sizeWave, state_.sc2.size3.y + sizeWave,
                       state_.sc2.size3.z + sizeWave};
-        keys.rotation3 = state_.sc2.rotation3;
         for (i32 c = 0; c < ColorStop::kCount; ++c)
             keys.color3[c] = state_.sc2.color3[c];
         const Sc2Attributes attr =

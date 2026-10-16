@@ -184,6 +184,9 @@ struct QuadInput {
 struct QuadCorner {
     Vector3f position{0, 0, 0};
     Vector2f uv{0, 0};
+    /// The corner's own UV, before the flipbook or the random offset: what an
+    /// explicit-UV layer reads beside a flipbook one.
+    Vector2f plainUv{0, 0};
     Vector3f normal{0, 0, 0};
     /// Gate-only, with `QuadResult::age`/`size`: the gate compares them and
     /// the CPU vertex stream has no lane for them.
@@ -196,6 +199,9 @@ struct QuadResult {
     f32 size = 0.0f;
     std::array<f32, 4> color{1, 1, 1, 1};
     std::array<QuadCorner, 4> corner{};
+    /// The per-particle tile offset `b_UVRandomOffsetEnable` adds (the
+    /// `flipbookRand` byte pair over 255), whatever the flags asked for.
+    Vector2f randomOffset{0, 0};
     /// False past the eleven types the shader has. The corners are still
     /// filled — as billboards, which is the shader's own final `else` — so
     /// nothing downstream reads uninitialised memory; no shipped record

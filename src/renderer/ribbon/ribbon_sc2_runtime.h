@@ -19,42 +19,76 @@
 // Grouped by the stage that reads it, as the desc is.
 // ============================================================================
 
+#include "renderer/ribbon/ribbon_stages_sc2.h"
 #include "renderer/sc2/sc2_element.h"
 #include "types.h"
 #include "whiteout/flakes/types.h"
+
+#include <vector>
 
 namespace whiteout::flakes::renderer::ribbon {
 
 struct Sc2Runtime {
     // ---- EMIT ----------------------------------------------------------
+    /// `CElementBased_Tick`'s clock, the particles' own (R6). Its
+    /// `emitterTime` is headU between frames and its `prevPos` the ribbon's
+    /// `prevEmitPos`.
+    sc2::ElementClock clock;
     /// The emission-time clock, in seconds. Every element's `birthU`/`deathU`
-    /// is stamped against it and BUILD measures age from it, so it advances
-    /// whether or not the emitter is laying segments — `active` gates NEW
-    /// segments, never the live trail.
+    /// is stamped against it and BUILD measures age from it. EmitSegments
+    /// marches it per sub-step; between frames it is `clock.emitterTime`.
     f32 headU = 0;
-    /// Fractional carry across the emission period, lapping once per segment.
-    f32 emitAccum = 0;
-    /// One-shot: the spawn pre-roll (CatchUpEmission) has run.
-    bool caughtUp = false;
+    /// CRibbon headPos, marched per sub-step from `clock.prevPos`, in the
+    /// elements' space: the emitter's world position, or the local origin.
+    Vector3f headPos = {0, 0, 0};
+    /// UpdateEmit's accumulator and the emitting bit, which `CRibbon_Init`
+    /// sets (O5d: renderFlags 2 before the first lapse). While it holds the
+    /// live head is drawn and shielded from retirement (R3).
+    sc2::EmitClock emit{0.0f, static_cast<u16>(kEmittingFlag), 0};
+    /// How far the pre-roll ran the clock ahead of the scene.
+    f32 timeOffset = 0;
+    /// Elements appended (`rpEmitCounter`); Type3 walks its length only once
+    /// one has been.
+    u32 appended = 0;
+    /// The wall clock and frame number the tick reads, which the host does not
+    /// hand an emitter.
+    i32 wallMs = 0, frameIndex = 0;
+    /// The length walk's current positions, kept to spare an allocation a step.
+    std::vector<Vector3f> walk;
+
+    bool Emitting() const {
+        return (emit.renderFlags & kEmittingFlag) != 0;
+    }
 
     // ---- SPLINE (W5) ---------------------------------------------------
     /// The whole-ribbon clock. A spline has no per-segment aging: it is rebuilt
-    /// from four control points every frame and loops on its lifetime.
+    /// from four control points every frame.
     f32 splineAge = 0;
+    /// A time-mode spline past its lifetime: it draws nothing until the trail
+    /// is reset, and never re-arms on its own (`0x10295DF10`).
+    bool splineDead = false;
     /// Per-control-point gravity offset, `accel·age²`. Simulate_Spline
     /// recomputes these from the age each frame rather than integrating.
     Vector3f sag[4] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
 
     // ---- MOVE ----------------------------------------------------------
+    /// What the host hands the next tick: this ribbon's own model's force
+    /// fields and the scene's whole list, good for that tick alone.
+    std::span<const ::whiteout::flakes::renderer::sc2::ForceFieldInstance> modelFields;
+    std::span<const ::whiteout::flakes::renderer::sc2::ForceFieldInstance* const> worldFields;
+    /// What `Tick` collected, in the elements' space (SC2 units).
+    ::whiteout::flakes::renderer::sc2::CollectedFields fields;
+    std::vector<const ::whiteout::flakes::renderer::sc2::ForceFieldInstance*> localFields;
+
     /// 8-tap inherit-velocity smoothing (CRibbon+0x1B0/0x230/0x250): a ring of
     /// recent per-tick position deltas and dt weights, `smoothedVel =
     /// Σ posDelta / Σ dt`. Retail pushes one tap per emission sub-step; a
     /// per-tick tap is the CPU-side approximation.
     ::whiteout::flakes::renderer::sc2::SmoothedVelocity smoothed;
 
-    // The overlay-wave clock (CRibbon+0x184) advances by dt identically to
-    // `headU`, so a segment's wave phase runs on its own birthU and no separate
-    // field is kept.
+    // The overlay-wave clock (CRibbon+0x184) is `clock.variationTime`. The head
+    // still runs a segment's waves on its own birthU, which advances by the
+    // same dt: only the phase's origin differs (RIBBON_REVIEW_FINDINGS A1).
 };
 
 } // namespace whiteout::flakes::renderer::ribbon

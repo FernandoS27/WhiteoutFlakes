@@ -1,7 +1,7 @@
 # GATE G6 — the M3 simple material corpus (M3_SIMPLE_MATERIAL_DESIGN.md §7).
 #
-# Paths are relative to the -Sc2Mat arm's corpus root
-# (C:/Projects/WhiteoutLib/Corpus). Bare path per line, no scenario tokens.
+# Storage paths, as particle_diff/corpus_m3.txt explains. Bare path per
+# line; `|seq=` is the one token.
 #
 # Run:
 #   .\scripts\render-diff.ps1 -Record -Sc2Mat -Golden
@@ -25,17 +25,17 @@
 # Selection: the -M3 geometry corpus (so the two arms' images are directly
 # comparable) plus models chosen for the layer axes they exercise.
 
-Sc2M3/Marine.m3            # diffuse + spec + emissive + normal, the workhorse
-Sc2M3/Zergling.m3          # organic set, alpha-tested wing membranes
-Sc2M3/Zealot.m3            # strong emissive (psi blades), team-colour slots
-Sc2M3/SCV.m3               # metallic spec, high exponent
-Sc2M3/Thor.m3              # many regions, mixed blend modes
-Sc2M3/Ultralisk.m3         # large organic, normal-map heavy
-Sc2M3/BattleCruiser.m3     # emissive windows over dark albedo
-Sc2M3/Baneling.m3          # transparency (acid sacs), AlphaBlend surfaces
-Sc2M3/Immortal.m3          # protoss glow set, Add-blend layers
-Sc2M3/Mothership.m3        # additive effects geometry over hull
-Sc2M3/Abathur_ConsoleZerg_00.m3  # measured Diff/Spec/Emiss/Norm layer set
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/marine/marine.m3            # diffuse + spec + emissive + normal, the workhorse
+mods/liberty.sc2mod/base.sc2assets/assets/units/zerg/zergling/zergling.m3          # organic set, alpha-tested wing membranes
+mods/liberty.sc2mod/base.sc2assets/assets/units/protoss/zealot/zealot.m3            # strong emissive (psi blades), team-colour slots
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/scv/scv.m3               # metallic spec, high exponent
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/thor/thor.m3              # many regions, mixed blend modes
+mods/liberty.sc2mod/base.sc2assets/assets/units/zerg/ultralisk/ultralisk.m3         # large organic, normal-map heavy
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/battlecruiser/battlecruiser.m3     # emissive windows over dark albedo
+mods/liberty.sc2mod/base.sc2assets/assets/units/zerg/baneling/baneling.m3          # transparency (acid sacs), AlphaBlend surfaces
+mods/liberty.sc2mod/base.sc2assets/assets/units/protoss/immortal/immortal.m3          # protoss glow set, Add-blend layers
+mods/liberty.sc2mod/base.sc2assets/assets/units/protoss/mothership/mothership.m3        # additive effects geometry over hull
+mods/liberty.sc2mod/base.sc2assets/assets/ui/console/zerg/abathur_consolezerg/abathur_consolezerg_00.m3  # measured Diff/Spec/Emiss/Norm layer set
 # The eleven above are all pre-LotV material versions carrying NO gloss and no
 # second alpha mask, so on their own they cannot tell a working implementation
 # of either from a missing one. The two below cover one of those axes each, and
@@ -45,8 +45,8 @@ Sc2M3/Abathur_ConsoleZerg_00.m3  # measured Diff/Spec/Emiss/Norm layer set
 # nothing else does. Carrying a layer is NOT enough to be a witness for it —
 # Aiur_Nydus_Building carries both, on materials no drawn region resolves to,
 # and renders byte-identical either way.
-Sc2M3/Adept.m3                        # gloss (SpecularExponent) layer, no alpha2
-Sc2M3/AI_Champion_Hologram_Adept.m3   # both alpha-mask layers, no gloss
+mods/liberty.sc2mod/base.sc2assets/assets/units/protoss/adept/adept.m3                        # gloss (SpecularExponent) layer, no alpha2
+mods/liberty.sc2mod/base.sc2assets/assets/effects/protoss/ai_champion_hologram_adept/ai_champion_hologram_adept.m3   # both alpha-mask layers, no gloss
 # ...and neither of the thirteen above carries an environment (reflection)
 # layer on a material a drawn region resolves to, so the same measurement was
 # needed again. These two do, on EVERY drawn region, and they cover the two
@@ -56,11 +56,11 @@ Sc2M3/AI_Champion_Hologram_Adept.m3   # both alpha-mask layers, no gloss
 # (Storm_Building_ArenaHell_FortressArchway, Sc2M3/AdeptIcon) were not — a
 # model that renders as an off-screen sliver can move thousands of bytes and
 # still show nothing.
-Sc2M3/Adept_Golden.m3                             # cubic env + env mask
-Sc2M3/GhostEx3.m3          # a material with NO diffuse layer, emissive solid colour
-Sc2M3/War3HD_HeroPaladin.m3 # ditto, emissive TEXTURE, and the one CMP_ composite here
-Sc2M3/Reaper.m3            # normal map named ReaperA_Norms.dds - the slot-declared linear path
-HotSM3/Storm_Doodad_ArenaHeaven_PortalFrame.m3    # spherical env + env mask
+mods/liberty.sc2mod/base.sc2assets/assets/units/protoss/adept_golden/adept_golden.m3                             # cubic env + env mask
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/ghostex3/ghostex3.m3          # a material with NO diffuse layer, emissive solid colour
+mods/war3.sc2mod/base.sc2assets/assets/units/human/war3hd_heropaladin/war3hd_heropaladin.m3 # ditto, emissive TEXTURE, and the one CMP_ composite here
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/reaper/reaper.m3            # normal map named ReaperA_Norms.dds - the slot-declared linear path
+mods/heroes.stormmod/base.stormassets/assets/doodads/storm_doodad_arenaheaven_portalframe/storm_doodad_arenaheaven_portalframe.m3    # spherical env + env mask
 
 # Per-layer UV transforms and fresnel. Both features already sit on drawn
 # materials elsewhere in this list — Adept_Golden carries four fresnel layers
@@ -68,5 +68,60 @@ HotSM3/Storm_Doodad_ArenaHeaven_PortalFrame.m3    # spherical env + env mask
 # gold rim on it) and Mothership six driven UV tracks — but neither is dense
 # enough to catch a partial regression. These two are: 5299 corpus models
 # carry both on a drawn material, and these are near the top of that list.
-Sc2M3/TempestPlasmaMissile_TeamColor.m3    # 14 fresnel layers, 17 driven UV tracks
-HotSM3/Storm_FX_Crusader_Base_FallingSword.m3  # scrolling flame column, 5 fresnel
+mods/liberty.sc2mod/base.sc2assets/assets/effects/protoss/tempestplasmamissile_teamcolor/tempestplasmamissile_teamcolor.m3    # 14 fresnel layers, 17 driven UV tracks
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_crusader_base_fallingsword/storm_fx_crusader_base_fallingsword.m3  # scrolling flame column, 5 fresnel
+
+# --- SC2_RENDER_PLAN.md witnesses, from the [.m3-render-census] ------------
+# Each is the census's first carrier of the item that draws at the arm's
+# camera; the comment names the item it gates.
+# M4 blend 6
+campaigns/liberty.sc2campaign/base.sc2assets/assets/storymodecameras/camera_terran04a/camera_terran04a.m3
+# M4 blend 7
+campaigns/void.sc2campaign/base.sc2assets/assets/storymodesets/protoss/smx2_background_aiurcomplete_bridgenebula/smx2_background_aiurcomplete_bridgenebula.m3
+# F9 vertex colour
+campaigns/swarm.sc2campaign/base.sc2assets/assets/storymodecharacters/zerg/smx1_kerrigandezerged_background_portrait/smx1_kerrigandezerged_background_portrait.m3
+# F9 vertex alpha
+mods/heroes.stormmod/base.stormassets/assets/buildings/storm_building_arenaheaven_fortressarchway_birth/storm_building_arenaheaven_fortressarchway_birth.m3
+# fade promotion: Add with vertex alpha
+campaigns/swarm.sc2campaign/base.sc2assets/assets/storymodesets/zerg/smx1_dominionspaceset/smx1_dominionspaceset_00.m3
+# M6 ClampOutput
+mods/heroes.stormmod/base.stormassets/assets/buildings/storm_building_hell_keep_birth/storm_building_hell_keep_birth.m3
+# M6 FresnelSaturate
+mods/heroes.stormmod/base.stormassets/assets/buildings/storm_building_luxbazaar_core_fire/storm_building_luxbazaar_core_fire.m3
+# F5 depth prepass on a transparent
+campaigns/liberty.sc2campaign/base.sc2assets/assets/storymodecharacters/terran/sm_arcturus/sm_arcturus.m3
+# F2 soft geoset
+mods/heroes.stormmod/base.stormassets/assets/buildings/storm_building_arenabazaar_moonwell/storm_building_arenabazaar_moonwell.m3
+# Phase 11 AO layer
+campaigns/liberty.sc2campaign/base.sc2assets/assets/storymodecameras/sm_unncamera/sm_unncamera.m3
+# Phase 11 lightmap layer
+campaigns/liberty.sc2campaign/base.sc2assets/assets/storymodecharacters/terran/sm_char_gatlinggun/sm_char_gatlinggun.m3
+# Phase 11 height layer
+campaigns/liberty.sc2campaign/base.sc2assets/assets/storymodeprops/terran/sm_terran11props/sm_terran11props.m3
+# Phase 11 normal-blend layers
+mods/liberty.sc2mod/base.sc2assets/assets/coop/stetmann/portraits/commander_stetmann_coop_portrait/commander_stetmann_coop_portrait.m3
+# P1 PlanarLocal Z
+mods/heroes.stormmod/base.stormassets/assets/buildings/storm_building_coreattachment_nexus_coin/storm_building_coreattachment_nexus_coin.m3
+# P1 screen-space UVs
+campaigns/liberty.sc2campaign/base.sc2assets/assets/storymodecharacters/terran/sm_arcturushologram/sm_arcturushologram.m3
+# P1 explicit UV2
+campaigns/liberty.sc2campaign/base.sc2assets/assets/storymodecharacters/protoss/sm_zeratul/sm_zeratul.m3
+# F7 LITE spot
+campaigns/liberty.sc2campaign/base.sc2assets/assets/campaign/terran/artifact1/artifact1.m3
+# F6 DIS_ heat haze
+campaigns/liberty.sc2campaign/base.sc2assets/assets/campaign/terran/securitycameraoverlay/securitycameraoverlay.m3
+# --- SC2_RENDER_AUDIT_2.md witnesses: Heroes' data-driven (MADD) restore -----
+# H1-H6 vertex alpha, MADD channels, UV-scroll tracks, env constant, multipliers
+mods/heroes.stormmod/base.stormassets/assets/units/heroes/storm_hero_imperius_base/storm_hero_imperius_base.m3
+# H6 alpha and multiplier tracks
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_d3crusaderf_owc20_fallingsword/storm_fx_d3crusaderf_owc20_fallingsword.m3
+# H2 a flipbook particle's UV slot
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_junkrat_base_blowemup/storm_fx_junkrat_base_blowemup.m3
+# H1 a team-coloured diffuse
+mods/heroes.stormmod/base.stormassets/assets/units/heroes/storm_hero_valeera_toys18/storm_hero_valeera_toys18.m3
+# H8 a displacement record
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_xalatath_base_darkheart_protectiveshield/storm_fx_xalatath_base_darkheart_protectiveshield.m3
+# G1 ground splats: a splat-only model (the pylon's power field, a standard material)
+mods/core.sc2mod/base.sc2assets/assets/ui/feedback/pylonradius/pylonradius.m3
+# G1 a dust splat beside the mesh
+campaigns/void.sc2campaign/base.sc2assets/assets/effects/terran/siegetank_blackops_jumpjets_land/siegetank_blackops_jumpjets_land.m3

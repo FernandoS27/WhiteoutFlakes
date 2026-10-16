@@ -33,6 +33,7 @@ void FillRenderableView(RenderableView& view, model::Actor& mi, const ActorMap& 
     view.skinning = &mi.render.skinning;
     view.texAnimPalette = &mi.render.texAnimPalette;
     view.layerMapAlphaPalette = &mi.render.layerMapAlphaPalette;
+    view.layerColorPalette = &mi.render.layerColorPalette;
     view.surfaceAnim = &mi.render.surfaceAnim;
     view.model = &mi.render;
     // Scaled, not raw: `worldTransform` is the host's, in game units. Returns
@@ -49,6 +50,7 @@ void FillRenderableView(RenderableView& view, model::Actor& mi, const ActorMap& 
     }
     view.wowUnit = root->wowUnit;
     view.parentVisibility = mi.parentVisibility;
+    view.materialTint = mi.materialTint;
     view.renderState = mi.renderState;
     view.mirrored = mi.mirrored;
     view.hasLods = mi.render.hasLods;

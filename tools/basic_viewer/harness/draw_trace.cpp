@@ -218,16 +218,16 @@ std::vector<model::Actor*> SpawnInstances(renderer::RenderService& renderer,
     return spawned;
 }
 
-void PrintDrawCounts(const dbg::DrawTrace& trace) {
+void PrintDrawCounts(const dbg::DrawTrace& trace, u32 unresolved) {
     usize totalDraws = 0;
-    i32 kinds[4] = {0, 0, 0, 0};
+    i32 kinds[5] = {0, 0, 0, 0, 0};
     // SC2_PARTICLE_PLAN X0: particle draws whose shading model is M3Standard —
     // the SC2 particle dialect. A carrier with a firing emitter moves it off zero.
     i32 sc2Particles = 0;
     for (const auto& fr : trace.frames) {
         totalDraws += fr.draws.size();
         for (const auto& d : fr.draws) {
-            if (d.producer < 4)
+            if (d.producer < 5)
                 ++kinds[d.producer];
             if (d.producer == static_cast<decltype(d.producer)>(dbg::TraceProducer::Particle) &&
                 d.shadingModel == static_cast<decltype(d.shadingModel)>(dbg::TraceShadingModel::M3Standard))
@@ -237,7 +237,7 @@ void PrintDrawCounts(const dbg::DrawTrace& trace) {
     std::cout << "[dtrace] " << totalDraws << " draw(s) over " << trace.frames.size()
               << " frame(s); kinds geoset=" << kinds[0] << " particle=" << kinds[1]
               << " ribbon=" << kinds[2] << " corn=" << kinds[3] << " sc2par=" << sc2Particles
-              << std::endl;
+              << " sc2par_unresolved=" << unresolved << " splat=" << kinds[4] << std::endl;
 }
 
 // The readbacks of the frames `--draw-trace-golden-mean` asks for, summed.
@@ -331,6 +331,14 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
     // root, and the engine's own `.bls` shaders read through the same provider.
     if (game != ProductId::Neutral)
         scene.GetContentProvider().SetGame(game);
+    // Heroes alone, both slots naming it: with StarCraft II open beside it, a
+    // texture both games ship by one name would resolve to StarCraft II's.
+    if (o.game == "heroes") {
+        auto& provider = scene.GetContentProvider();
+        const std::string root = provider.HotsPath();
+        provider.SetInstallPath(root);
+        provider.SetHotsInstallPath(root);
+    }
 
     const renderer::RenderTargetId tid = pipe.CreateOffscreenTarget(kTraceTargetSize, kTraceTargetSize);
     if (!tid) {
@@ -363,7 +371,7 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
     model::Actor& hero = *spawned.front();
     draw_trace::ApplyD3Outfit(renderer, scene, spawned, anim, ctx.model, ctx.contentRoot);
     draw_trace::ApplyWmoDoodadSets(renderer, spawned, anim);
-    if (const auto failed = draw_trace::AttachAnimations(spawned, attachAnims))
+    if (const auto failed = draw_trace::AttachAnimations(scene, spawned, attachAnims))
         return *failed;
 
     if (auto* dnc = renderer.GetDncService())
@@ -529,7 +537,7 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
     }
 
     const dbg::DrawTrace& trace = rec.Trace();
-    PrintDrawCounts(trace);
+    PrintDrawCounts(trace, rec.Unresolved());
 #if WDX_ENABLE_M2
     // Where the eye stood among the WMOs, which the camera-inside effects follow.
     if (const auto& cam = scene.WowCameraWmo(); cam.location.inside) {

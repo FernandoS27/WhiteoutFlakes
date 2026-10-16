@@ -4,6 +4,7 @@
 #include "io/m3/m3_pose_solvers.h"
 #if WDX_HAS_PHYSICS
 #include "renderer/particle/sc2/particle_stages_sc2.h"
+#include "renderer/particle/sc2/sc2_compose.h"
 #include "renderer/profiles/sc2_heroes/sc2_cloth.h"
 #include "renderer/profiles/sc2_heroes/sc2_physics.h"
 #endif
@@ -181,6 +182,38 @@ f32 MixLayers(f32 a, f32 b, f32 t) {
 ::whiteout::m3::ColorBGRA MixLayers(const ::whiteout::m3::ColorBGRA& a,
                                     const ::whiteout::m3::ColorBGRA& b, f32 t) {
     return MixColor(a, b, t);
+}
+
+/// One answer per container — the column the runtime indexes by the ACTIVE
+/// SEQUENCE's number (RE §16.33) — for a float track: @p reduce over the
+/// container's keys, or the init value where it holds no track. Empty for a
+/// track nothing animates, whose init answers every column.
+template <class Reduce>
+std::vector<f32> PerContainer(const M3AnimTables& tables, const ::whiteout::m3::AnimRef<f32>& ref,
+                              Reduce&& reduce) {
+    std::vector<f32> out;
+    const i32 row = tables.RowOf(ref.animId);
+    if (ref.animId == 0 || ref.animId == 0xFFFFFFFFu || row < 0)
+        return out;
+    out.assign(tables.StcCount(), ref.initValue);
+    for (u16 stc = 0; stc < tables.StcCount(); ++stc) {
+        const ::whiteout::m3::SubTrackContainer* coll = tables.StcAt(stc);
+        const M3TrackHandle h = tables.At(row, stc);
+        if (!coll || !h.Valid())
+            continue;
+        if (const auto* blk = BlockOf(*coll, h, static_cast<const f32*>(nullptr)))
+            out[stc] = reduce(std::span<const f32>(blk->keys));
+    }
+    return out;
+}
+
+/// The pre-roll's peak (`EmitBurst`, `CRibbon_Init`): the gated
+/// `sc2::PreRollPeak`, keys seeded at zero.
+std::vector<f32> PeaksPerContainer(const M3AnimTables& tables,
+                                   const ::whiteout::m3::AnimRef<f32>& ref) {
+    return PerContainer(tables, ref, [&ref](std::span<const f32> keys) {
+        return renderer::particle::sc2::PreRollPeak(keys, true, ref.initValue);
+    });
 }
 
 } // namespace
@@ -408,7 +441,8 @@ std::shared_ptr<M3ModelAdapter> M3ModelAdapter::Load(const ContentRef& ref,
     // invisible rather than merely mesh-less. So the refusal is now about
     // having NOTHING to draw, not about having no mesh.
     const bool hasMesh = !model.divisions.empty() && model.vertices.vertexCount() != 0;
-    const bool hasEffects = !model.particleEmitters.empty() || !model.ribbonEmitters.empty();
+    const bool hasEffects =
+        !model.particleEmitters.empty() || !model.ribbonEmitters.empty() || !model.projections.empty();
     if (!hasMesh && !hasEffects) {
         std::fprintf(stderr, "[m3] no geometry and no emitters in '%s'\n",
                      ref.Describe().c_str());
@@ -422,10 +456,12 @@ M3ModelAdapter::M3ModelAdapter(::whiteout::m3::Model model) : model_(std::move(m
     // data-driven maps left that could have been standard ones.
     std::vector<::whiteout::m3::MaterialMap> maps = model_.materialMaps;
     const std::size_t standards = model_.standardMaterials.size();
+    const std::size_t displacements = model_.displacementMaterials.size();
     const M3DataDrivenResult restore = M3RestoreDataDrivenMaterials(model_);
-    if (restore.restored + restore.approximated != 0) {
+    if (restore.restored + restore.approximated + restore.displacements != 0) {
         authoredMaps_ = std::move(maps);
         authoredStandards_ = standards;
+        authoredDisplacements_ = displacements;
         restoredMaterials_ = true;
     }
 
@@ -721,6 +757,20 @@ const ::whiteout::m3::TextureLayer* M3LayerForSlot(const ::whiteout::m3::Standar
         return get(mat.environmentLayer);
     case M3LayerSlot::EnvironmentMask:
         return get(mat.environmentMaskLayer);
+    case M3LayerSlot::AmbientOcclusion:
+        return get(mat.ambientOcclusionLayer);
+    case M3LayerSlot::Lightmap:
+        return get(mat.lightMapLayer);
+    case M3LayerSlot::NormalBlendMask:
+        return get(mat.normalBlend1MaskLayer);
+    case M3LayerSlot::NormalBlendMask2:
+        return get(mat.normalBlend2MaskLayer);
+    case M3LayerSlot::NormalBlendNormal:
+        return get(mat.normalBlend1Layer);
+    case M3LayerSlot::NormalBlendNormal2:
+        return get(mat.normalBlend2Layer);
+    case M3LayerSlot::Height:
+        return get(mat.heightLayer);
     default:
         return nullptr;
     }
@@ -748,6 +798,37 @@ M3CompositeForMaterial(const ::whiteout::m3::Model& model, ::whiteout::u32 matmI
     return &model.compositeMaterials[map.materialIndex];
 }
 
+bool M3SlotIsLinear(M3LayerSlot slot) {
+    switch (slot) {
+    case M3LayerSlot::Normal:
+    case M3LayerSlot::AlphaMask:
+    case M3LayerSlot::AlphaMask2:
+    case M3LayerSlot::Gloss:
+    case M3LayerSlot::EnvironmentMask:
+    case M3LayerSlot::AmbientOcclusion:
+    case M3LayerSlot::NormalBlendMask:
+    case M3LayerSlot::NormalBlendMask2:
+    case M3LayerSlot::NormalBlendNormal:
+    case M3LayerSlot::NormalBlendNormal2:
+    case M3LayerSlot::Height:
+        return true;
+    default:
+        return false;
+    }
+}
+
+std::string M3TextureKey(const std::string& cleanPath, bool cube, bool linear) {
+    std::string key;
+    if (cube)
+        key += "cube:";
+    if (linear)
+        key += "lin:";
+    key += cleanPath;
+    std::transform(key.begin(), key.end(), key.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return key;
+}
+
 std::vector<M3TextureRef> CollectM3Textures(const ::whiteout::m3::Model& model) {
     std::vector<M3TextureRef> out;
     std::unordered_map<std::string, std::size_t> seen; // lowercase key -> index
@@ -758,22 +839,11 @@ std::vector<M3TextureRef> CollectM3Textures(const ::whiteout::m3::Model& model) 
                 continue;
             const std::string path = M3CleanPath(layer->texturePath);
             const bool cube = static_cast<M3LayerSlot>(s) == M3LayerSlot::Environment;
-            // Only the Normal slot is declared linear. The mask and gloss
-            // slots are data too and still sample through an sRGB view — 56%
-            // of them read alpha, which that view leaves alone, so it is a
-            // separate question rather than this one.
-            const bool linear = static_cast<M3LayerSlot>(s) == M3LayerSlot::Normal;
+            const bool linear = M3SlotIsLinear(static_cast<M3LayerSlot>(s));
             // Cube-ness and linearity join the key: the same file wanted two
             // ways is two GPU textures, and one view cannot answer both
             // bindings.
-            std::string key;
-            if (cube)
-                key += "cube:";
-            if (linear)
-                key += "lin:";
-            key += path;
-            std::transform(key.begin(), key.end(), key.begin(),
-                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            std::string key = M3TextureKey(path, cube, linear);
             if (seen.contains(key))
                 continue;
             seen.emplace(std::move(key), out.size());
@@ -784,6 +854,54 @@ std::vector<M3TextureRef> CollectM3Textures(const ::whiteout::m3::Model& model) 
             ref.wrapFlags = ((f & static_cast<u32>(TextureLayerFlag::UVWrapX)) ? 0x1u : 0u) |
                             ((f & static_cast<u32>(TextureLayerFlag::UVWrapY)) ? 0x2u : 0u);
             ref.cube = cube;
+            ref.linear = linear;
+            out.push_back(std::move(ref));
+        }
+    }
+    // A DIS_'s normal and strength maps: data, on linear views, keyed as the
+    // standard slots are so the surface table finds them the same way.
+    for (const auto& dis : model.displacementMaterials) {
+        for (const auto* layer : {dis.normalMap ? &*dis.normalMap : nullptr,
+                                  dis.strengthMap ? &*dis.strengthMap : nullptr}) {
+            if (!layer || !M3LayerHasTexture(*layer))
+                continue;
+            const std::string path = M3CleanPath(layer->texturePath);
+            std::string key = M3TextureKey(path, false, true);
+            if (seen.contains(key))
+                continue;
+            seen.emplace(std::move(key), out.size());
+            using ::whiteout::m3::TextureLayerFlag;
+            const u32 f = static_cast<u32>(layer->flags);
+            M3TextureRef ref;
+            ref.path = path;
+            ref.wrapFlags = ((f & static_cast<u32>(TextureLayerFlag::UVWrapX)) ? 0x1u : 0u) |
+                            ((f & static_cast<u32>(TextureLayerFlag::UVWrapY)) ? 0x2u : 0u);
+            ref.linear = true;
+            out.push_back(std::move(ref));
+        }
+    }
+    // An STBM's maps, which only a projector's splat draws: keyed as the
+    // standard Diffuse, Normal and Specular slots, whose views they take.
+    for (const auto& stb : model.stbMaterials) {
+        const std::pair<const std::optional<::whiteout::m3::TextureLayer>*, M3LayerSlot> maps[] = {
+            {&stb.diffuseMap, M3LayerSlot::Diffuse},
+            {&stb.normalMap, M3LayerSlot::Normal},
+            {&stb.specularMap, M3LayerSlot::Specular}};
+        for (const auto& [map, slot] : maps) {
+            if (!*map || !M3LayerHasTexture(**map))
+                continue;
+            const std::string path = M3CleanPath((*map)->texturePath);
+            const bool linear = M3SlotIsLinear(slot);
+            std::string key = M3TextureKey(path, false, linear);
+            if (seen.contains(key))
+                continue;
+            seen.emplace(std::move(key), out.size());
+            using ::whiteout::m3::TextureLayerFlag;
+            const u32 f = static_cast<u32>((*map)->flags);
+            M3TextureRef ref;
+            ref.path = path;
+            ref.wrapFlags = ((f & static_cast<u32>(TextureLayerFlag::UVWrapX)) ? 0x1u : 0u) |
+                            ((f & static_cast<u32>(TextureLayerFlag::UVWrapY)) ? 0x2u : 0u);
             ref.linear = linear;
             out.push_back(std::move(ref));
         }
@@ -851,6 +969,321 @@ i32 MaddEnvioBlendOp(const ::whiteout::m3::DataDrivenMaterial& madd) {
     return -1;
 }
 
+/// Byte @p i of the MAT_ flags the converter packs at +136..+140.
+u8 MaddFlagByte(const ::whiteout::m3::DataDrivenMaterial& madd, u32 i) {
+    return static_cast<u8>(i < 4 ? madd.unknown136 >> (8 * i) : madd.unknown140 >> (8 * (i - 4)));
+}
+
+/// The MAT_ fields the converter (sub_1027A2380) keeps outside the property
+/// blob, which `toStandardMaterial()` reads alone: the HDR multipliers, motion
+/// blur and priority it copies, and the flags it packs a bit at a time.
+/// Without them a hero lost its vertex alpha (Imperius' wings drew as solid
+/// sheets), its x2 glow and its draw order. NormalBlend (+140 bit 0) stays
+/// off: the record keeps neither the blend layers nor their factors, and the
+/// flag over an empty factor array crashes the Galaxy editor on export.
+void MaddRestoreRecordFields(MaddMaterial& mat, const ::whiteout::m3::DataDrivenMaterial& madd) {
+    using ::whiteout::m3::MaterialAdditionalFlag;
+    using ::whiteout::m3::MaterialFlag;
+    struct Bit {
+        u8 byte, mask;
+        MaterialFlag flag;
+    };
+    static constexpr Bit kBits[] = {
+        {0, 0x01, MaterialFlag::DepthPrepass},
+        {0, 0x04, MaterialFlag::NoShadowsCast},
+        {0, 0x08, MaterialFlag::TransparentShadows},
+        {0, 0x10, MaterialFlag::TwoSided},
+        {0, 0x20, MaterialFlag::NoHitTest},
+        {0, 0x40, MaterialFlag::AcceptSplats},
+        {0, 0x80, MaterialFlag::AcceptSplatsOnly},
+        {1, 0x08, MaterialFlag::DepthPrepassLowRequired},
+        {1, 0x10, MaterialFlag::Unfogged},
+        {1, 0x20, MaterialFlag::Unshaded},
+        {1, 0x80, MaterialFlag::DecalLowRequired},
+        {2, 0x01, MaterialFlag::EmisLowRequired},
+        {2, 0x02, MaterialFlag::DecalLighting},
+        {2, 0x04, MaterialFlag::BackgroundObject},
+        {2, 0x10, MaterialFlag::NoHighlighting},
+        {2, 0x20, MaterialFlag::DoubleLambert},
+        {2, 0x40, MaterialFlag::NoShadowsReceive},
+        {3, 0x02, MaterialFlag::TransparentDepthEffects},
+        {4, 0x02, MaterialFlag::PixelForwardLighting},
+    };
+    if (madd.unknown108 > 0.0f)
+        mat.hdrEmissiveMultiplier = madd.unknown108;
+    if (madd.unknown112 > 0.0f)
+        mat.hdrSpecularMultiplier = madd.unknown112;
+    mat.motionBlurAmount.initValue = madd.unknown116;
+    mat.priority = madd.unknown132;
+    for (const Bit& b : kBits)
+        if ((MaddFlagByte(madd, b.byte) & b.mask) != 0)
+            mat.flags |= b.flag;
+    // Inverted: the converter marks a MAT_ that is NOT geometry-visible.
+    if ((MaddFlagByte(madd, 2) & 0x08) != 0)
+        mat.flags &= ~MaterialFlag::GeometryVisible;
+    if ((MaddFlagByte(madd, 1) & 0x01) != 0)
+        mat.additionalFlags |= MaterialAdditionalFlag::VertexColor;
+    if ((MaddFlagByte(madd, 1) & 0x02) != 0)
+        mat.additionalFlags |= MaterialAdditionalFlag::VertexAlpha;
+}
+
+u32 MaddCrc32(const std::string& s) {
+    static const std::array<u32, 256> table = [] {
+        std::array<u32, 256> t{};
+        for (u32 i = 0; i < 256; ++i) {
+            u32 c = i;
+            for (int k = 0; k < 8; ++k)
+                c = (c & 1u) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            t[i] = c;
+        }
+        return t;
+    }();
+    u32 c = 0xFFFFFFFFu;
+    for (const unsigned char ch : s)
+        c = table[(c ^ ch) & 0xFFu] ^ (c >> 8);
+    return ~c;
+}
+
+/// The emitter kind a record's tracks are named after (sub_10278EAC0): 5 when
+/// a particle emitter draws its first MATM entry, 6 a projector or a ribbon, 3
+/// anything else, reached directly or through a composite's section.
+u32 MaddBindingContext(const ::whiteout::m3::Model& model, u32 matm) {
+    const auto uses = [&](u32 index) {
+        if (index >= model.materialMaps.size())
+            return false;
+        const auto& map = model.materialMaps[index];
+        if (map.materialType != ::whiteout::m3::MaterialType::Composite)
+            return index == matm;
+        if (map.materialIndex >= model.compositeMaterials.size())
+            return false;
+        for (const auto& section : model.compositeMaterials[map.materialIndex].sections)
+            if (section.materialIndex == matm)
+                return true;
+        return false;
+    };
+    for (const auto& par : model.particleEmitters)
+        if (uses(par.materialIndex))
+            return 5;
+    for (const auto& proj : model.projections)
+        if (uses(proj.materialReferenceIndex))
+            return 6;
+    for (const auto& rib : model.ribbonEmitters)
+        if (uses(rib.materialIndex))
+            return 6;
+    return 3;
+}
+
+/// How the binder (sub_1027B12E0) names a record's tracks. Each animated
+/// property is `<struct>_<material>_<id>[_<field>]_<layer>`, its track the
+/// name's crc32 & 0x7FFFFFFF, with the material's id `kind + (context << 7)`
+/// (kind 1 standard, 2 displacement) and a layer's that shifted by 10. A record
+/// without +139 bit 2 binds nothing. 2489 shipped Heroes tracks resolve this
+/// way, Imperius' scrolling wings among them; the binder keeps no
+/// interpolation, and Heroes draws every material through it, so linear.
+struct MaddTrackNames {
+    std::string material; ///< The record's name, without the NUL it is stored with
+    u32 id = 0;           ///< kind + (context << 7)
+
+    MaddTrackNames(const ::whiteout::m3::DataDrivenMaterial& madd, u32 kind, u32 context)
+        : material(madd.materialName), id(kind + (context << 7)) {
+        while (!material.empty() && material.back() == '\0')
+            material.pop_back();
+    }
+
+    template <typename T>
+    void Bind(::whiteout::m3::AnimRef<T>& ref, const std::string& name) const {
+        ref.animId = MaddCrc32(name) & 0x7FFFFFFFu;
+        ref.interpType = 1;
+    }
+    template <typename T>
+    void BindMaterial(::whiteout::m3::AnimRef<T>& ref, const char* structName, const char* field) const {
+        Bind(ref, std::string(structName) + "_" + material + "_" + std::to_string(id) + "_" + field);
+    }
+
+    /// One layer under the binder's name for its slot. The UV transform and
+    /// its flipbook cell bind on every layer; the rest only where the binder
+    /// lists that layer.
+    void BindLayer(::whiteout::m3::TextureLayer& layer, const char* name, bool channel, bool color,
+                   bool triplanar) const {
+        const std::string prefix = "SMaterialLayerData_" + material + "_" + std::to_string(id << 10) + "_";
+        const auto bind = [&](auto& ref, const char* field) { Bind(ref, prefix + field + "_" + name); };
+        bind(layer.uvOffset, "uvTransform.translationTrack");
+        bind(layer.uvTiling, "uvTransform.scaleTrack");
+        bind(layer.uvAngle, "uvTransform.rotationTrack");
+        bind(layer.currentFrame, "flipbook.cellTrack");
+        if (channel) {
+            bind(layer.rgbMultiply, "rgbMultiply");
+            bind(layer.rgbAdd, "rgbAdd");
+            // Also a constant layer's `<family>Alpha`, under the same name.
+            bind(layer.mapAlpha, "alphaAnimation.alphaTrack");
+        }
+        if (color)
+            bind(layer.color, "colorTrack");
+        if (triplanar) {
+            bind(layer.triplanarOffset, "triPlanarData.offsetTrack");
+            bind(layer.triplanarScale, "triPlanarData.scaleTrack");
+        }
+    }
+};
+
+void MaddBindTracks(MaddMaterial& mat, const ::whiteout::m3::DataDrivenMaterial& madd, u32 context) {
+    if ((MaddFlagByte(madd, 3) & 0x04) == 0)
+        return;
+    const MaddTrackNames names(madd, 1, context);
+    // +139 bits 5 and 4: the record's one emissive or alpha mask is the MAT_'s
+    // second, and binds under that layer's name.
+    const bool emissiveIsSecond = (MaddFlagByte(madd, 3) & 0x20) != 0;
+    const bool alphaIsSecond = (MaddFlagByte(madd, 3) & 0x10) != 0;
+    struct Layer {
+        MaddLayerSlot slot;
+        const char* name;
+        bool channel, color, triplanar;
+    };
+    const Layer layers[] = {
+        {&MaddMaterial::diffuseLayer, "Diffuse", true, true, true},
+        {&MaddMaterial::decalLayer, "Decal", false, false, false},
+        {&MaddMaterial::specularLayer, "Specular", true, true, true},
+        {&MaddMaterial::glossLayer, "SpecularExponent", true, true, false},
+        {&MaddMaterial::emissiveLayer1, emissiveIsSecond ? "Emissive2" : "Emissive", true, true, true},
+        {&MaddMaterial::emissiveLayer2, "Emissive2", true, true, false},
+        {&MaddMaterial::environmentLayer, "Envio", true, true, false},
+        {&MaddMaterial::environmentMaskLayer, "EnvioMask", true, true, false},
+        {&MaddMaterial::alphaLayer1, alphaIsSecond ? "AlphaMask2" : "AlphaMask", true, true, !alphaIsSecond},
+        {&MaddMaterial::alphaLayer2, "AlphaMask2", true, true, false},
+        {&MaddMaterial::normalLayer, "Normal", false, false, true},
+        {&MaddMaterial::heightLayer, "Heightmap", true, false, false},
+        {&MaddMaterial::lightMapLayer, "Lightmap", true, true, false},
+        {&MaddMaterial::ambientOcclusionLayer, "AmbientOcclusion", true, true, false},
+    };
+    for (const Layer& l : layers)
+        if (auto& layer = mat.*(l.slot); layer)
+            names.BindLayer(*layer, l.name, l.channel, l.color, l.triplanar);
+    names.BindMaterial(mat.parallaxHeight, "SMaterialData", "parallaxHeight");
+}
+
+using MaddProperties = std::unordered_map<std::string, const ::whiteout::m3::DataDrivenProperty*>;
+
+const ::whiteout::m3::DataDrivenProperty* MaddFind(const MaddProperties& props, const std::string& name,
+                                                   std::size_t size) {
+    const auto it = props.find(name);
+    return it != props.end() && it->second->data.size() >= size ? it->second : nullptr;
+}
+
+/// One of a displacement record's two layers, `Normal` or `Strength`, from the
+/// properties sub_10279D220 writes: a texture with its UV slot, transform and
+/// channel select, or a constant. MADD's own channel numbering and UV-slot
+/// codes, as WhiteoutLib's restore reads them for a standard record.
+std::optional<::whiteout::m3::TextureLayer> MaddDisplacementLayer(const MaddProperties& props,
+                                                                 const ::whiteout::m3::DataDrivenMaterial& madd,
+                                                                 const std::string& prefix) {
+    using ::whiteout::m3::ColorChannelSelect;
+    using ::whiteout::m3::TextureLayerFlag;
+    using ::whiteout::m3::UVMappingMode;
+    ::whiteout::m3::TextureLayer layer;
+    layer.mapAlpha.initValue = 1.0f;
+    layer.rgbMultiply.initValue = 1.0f;
+    layer.uvTiling.initValue = {1.0f, 1.0f};
+    layer.flags = TextureLayerFlag::UVWrapX | TextureLayerFlag::UVWrapY;
+    if (const auto* tex = MaddFind(props, "Tex" + prefix, 8)) {
+        u32 index = 0;
+        std::memcpy(&index, tex->data.data(), sizeof index);
+        std::memcpy(&layer.textureSource, tex->data.data() + 4, sizeof layer.textureSource);
+        if (index >= madd.texturePaths.size())
+            return std::nullopt;
+        layer.texturePath = madd.texturePaths[index];
+    } else if (const auto* c = MaddFind(props, prefix + "Constant", 4)) {
+        u32 packed = 0;
+        std::memcpy(&packed, c->data.data(), sizeof packed);
+        layer.flags |= TextureLayerFlag::Color;
+        layer.color.initValue = {static_cast<u8>(packed), static_cast<u8>(packed >> 8),
+                                 static_cast<u8>(packed >> 16), static_cast<u8>(packed >> 24)};
+        return layer;
+    } else {
+        return std::nullopt;
+    }
+    if (const auto* sel = MaddFind(props, prefix + "UVSelection", 4)) {
+        u32 slot = 0;
+        std::memcpy(&slot, sel->data.data(), sizeof slot);
+        static constexpr UVMappingMode kExplicit[] = {UVMappingMode::ExplicitUV0, UVMappingMode::ExplicitUV1,
+                                                      UVMappingMode::ExplicitUV2, UVMappingMode::ExplicitUV3};
+        static constexpr UVMappingMode kCode[] = {
+            UVMappingMode::ExplicitUV0,  UVMappingMode::PlanarLocalX, UVMappingMode::PlanarLocalY,
+            UVMappingMode::PlanarLocalZ, UVMappingMode::PlanarWorldX, UVMappingMode::PlanarWorldY,
+            UVMappingMode::PlanarWorldZ, UVMappingMode::ScreenSpace,  UVMappingMode::TriPlanarWorldLocalZ,
+            UVMappingMode::ParticleFlipbook};
+        const u32 code = slot < 4 ? (madd.unknown144 >> (8 * slot)) & 0xFFu : 0xFFu;
+        if (code == 0)
+            layer.uvMapping = kExplicit[slot];
+        else if (code < std::size(kCode))
+            layer.uvMapping = kCode[code];
+    }
+    if (const auto* xf = MaddFind(props, prefix + "UVTransform", 32)) {
+        f32 w[7];
+        std::memcpy(w, xf->data.data(), sizeof w);
+        layer.uvOffset.initValue = {w[0], w[1]};
+        layer.uvTiling.initValue = {w[2], w[3]};
+        layer.uvAngle.initValue = {w[4], w[5], w[6]};
+    }
+    if (const auto* ch = MaddFind(props, prefix + "ChannelSelection", 20)) {
+        static constexpr ColorChannelSelect kChannel[] = {
+            ColorChannelSelect::RGBA, ColorChannelSelect::RGB,  ColorChannelSelect::Red,
+            ColorChannelSelect::Green, ColorChannelSelect::Blue, ColorChannelSelect::Alpha};
+        u32 selector = 0;
+        std::memcpy(&selector, ch->data.data(), sizeof selector);
+        if (selector < std::size(kChannel))
+            layer.colorType = kChannel[selector];
+        std::memcpy(&layer.rgbMultiply.initValue, ch->data.data() + 4, sizeof(f32));
+        std::memcpy(&layer.rgbAdd.initValue, ch->data.data() + 8, sizeof(f32));
+        std::memcpy(&layer.mapAlpha.initValue, ch->data.data() + 12, sizeof(f32));
+        if (ch->data[16])
+            layer.flags |= TextureLayerFlag::ColorInvert;
+        if (ch->data[17])
+            layer.flags |= TextureLayerFlag::ColorClamp;
+    }
+    return layer;
+}
+
+/// A record the converter made from a DIS_ (sub_10279D220), back as one. Its
+/// flag bytes hold only what that converter writes: vertex colour and alpha
+/// (+137 bits 0 and 1) and two-sided (+136 bit 4), the DIS_ flags 1, 2 and 8.
+std::optional<::whiteout::m3::DisplacementMaterial> MaddDisplacement(
+    const ::whiteout::m3::DataDrivenMaterial& madd, u32 context) {
+    const ::whiteout::m3::DataDrivenProperties decoded = madd.decodeProperties();
+    MaddProperties props;
+    bool displacement = false;
+    for (const auto& group : decoded.groups) {
+        displacement = displacement || group.name == "Displacement";
+        for (const auto& prop : group.properties)
+            if (!prop.name.empty())
+                props.emplace(prop.name, &prop);
+    }
+    if (!displacement)
+        return std::nullopt;
+    ::whiteout::m3::DisplacementMaterial dis;
+    dis.name = madd.materialName;
+    dis.strength.initValue = 1.0f;
+    if (const auto* p = MaddFind(props, "DisplacementStrengthMultiplier", 4))
+        std::memcpy(&dis.strength.initValue, p->data.data(), sizeof(f32));
+    dis.normalMap = MaddDisplacementLayer(props, madd, "Normal");
+    dis.strengthMap = MaddDisplacementLayer(props, madd, "Strength");
+    dis.priority = static_cast<u32>(madd.unknown132);
+    if ((MaddFlagByte(madd, 1) & 0x01) != 0)
+        dis.flags.value |= 0x1u;
+    if ((MaddFlagByte(madd, 1) & 0x02) != 0)
+        dis.flags.value |= 0x2u;
+    if ((MaddFlagByte(madd, 0) & 0x10) != 0)
+        dis.flags.value |= 0x8u;
+    if ((MaddFlagByte(madd, 3) & 0x04) != 0) {
+        const MaddTrackNames names(madd, 2, context);
+        names.BindMaterial(dis.strength, "SDisplacementMaterialData", "strength");
+        if (dis.normalMap)
+            names.BindLayer(*dis.normalMap, "Normal", false, true, false);
+        if (dis.strengthMap)
+            names.BindLayer(*dis.strengthMap, "Strength", true, true, false);
+    }
+    return dis;
+}
+
 } // namespace
 
 ::whiteout::m3::Model M3ModelAdapter::AuthoredModel() const {
@@ -859,6 +1292,9 @@ i32 MaddEnvioBlendOp(const ::whiteout::m3::DataDrivenMaterial& madd) {
         out.materialMaps = authoredMaps_;
         out.standardMaterials.erase(out.standardMaterials.begin() + static_cast<std::ptrdiff_t>(authoredStandards_),
                                     out.standardMaterials.end());
+        out.displacementMaterials.erase(
+            out.displacementMaterials.begin() + static_cast<std::ptrdiff_t>(authoredDisplacements_),
+            out.displacementMaterials.end());
     }
     return out;
 }
@@ -882,34 +1318,54 @@ M3DataDrivenResult M3RestoreDataDrivenMaterials(::whiteout::m3::Model& model) {
         model.standardMaterials.empty()
             ? static_cast<i32>(::whiteout::m3::HOTS_MAX_STANDARD_MATERIAL_VERSION)
             : model.standardMaterials.front().getVersion();
+    // DIS_ is v0-v4 at one size in both games.
+    const i32 displacementVersion =
+        model.displacementMaterials.empty() ? 4 : model.displacementMaterials.front().getVersion();
 
-    // MADD -> StandardMaterial index, or -1 for a record with no standard form.
-    // Keyed because several MATM entries can name the same record and the
-    // conversion is the expensive part.
-    std::unordered_map<u32, i64> rebuilt;
-    for (auto& map : model.materialMaps) {
+    // MADD -> the rebuilt material, or index -1 for a record with no form of
+    // ours. Keyed because several MATM entries can name the same record and
+    // the conversion is the expensive part.
+    struct Rebuilt {
+        MaterialType type = MaterialType::Standard;
+        i64 index = -1;
+    };
+    std::unordered_map<u32, Rebuilt> rebuilt;
+    for (u32 m = 0; m < model.materialMaps.size(); ++m) {
+        auto& map = model.materialMaps[m];
         if (map.materialType != MaterialType::DataDriven ||
             map.materialIndex >= model.dataDrivenMaterials.size())
             continue;
-        const auto [it, fresh] = rebuilt.try_emplace(map.materialIndex, i64{-1});
+        const auto [it, fresh] = rebuilt.try_emplace(map.materialIndex);
         if (fresh) {
             const auto& madd = model.dataDrivenMaterials[map.materialIndex];
+            // The engine binds once, with the first entry that names the record.
+            const u32 context = MaddBindingContext(model, m);
             auto conv = madd.toStandardMaterial();
             const bool exact = conv.converted;
-            if (!exact)
-                conv = madd.approximateStandardMaterial();
-            if (conv.converted) {
+            std::optional<::whiteout::m3::DisplacementMaterial> dis;
+            if (!exact) {
+                dis = MaddDisplacement(madd, context);
+                if (!dis)
+                    conv = madd.approximateStandardMaterial();
+            }
+            if (dis) {
+                dis->forceVersion(displacementVersion);
+                it->second = {MaterialType::Displacement, static_cast<i64>(model.displacementMaterials.size())};
+                model.displacementMaterials.push_back(std::move(*dis));
+                ++out.displacements;
+            } else if (conv.converted) {
                 MaddWrapLayers(conv.material);
                 if (!exact)
                     MaddApproximateLayerOps(conv.material);
+                MaddRestoreRecordFields(conv.material, madd);
+                if (exact)
+                    MaddBindTracks(conv.material, madd, context);
                 // MAT_.blendMode survives the forward conversion in the field
-                // WhiteoutLib still calls `unknown124` — measured across all
-                // 2582 shipped records, SC2_MATERIAL_RENDERING_DESIGN.md §2.7.
-                // The 15 values past the enum blend rather than paint an FX
-                // reticle as an opaque quad.
-                conv.material.blendMode = madd.unknown124 <= static_cast<u32>(BlendMode::Mod2x)
-                                              ? static_cast<BlendMode>(madd.unknown124)
-                                              : BlendMode::AlphaBlend;
+                // WhiteoutLib still calls `unknown124`, promoted the way the
+                // converter promotes it (an opaque vertex-alpha material
+                // blends). Nothing ships past 7.
+                conv.material.blendMode = madd.unknown124 <= 7u ? static_cast<BlendMode>(madd.unknown124)
+                                                                 : BlendMode::AlphaBlend;
                 // The op the reflection is applied with, which the
                 // conversion misses because the record files it under `Envio`
                 // and the layer under `EnvironmentMap`. Left at the default
@@ -923,7 +1379,7 @@ M3DataDrivenResult M3RestoreDataDrivenMaterials(::whiteout::m3::Model& model) {
                             : LayerBlendOp::Add;
                 }
                 conv.material.forceVersion(standardVersion);
-                it->second = static_cast<i64>(model.standardMaterials.size());
+                it->second = {MaterialType::Standard, static_cast<i64>(model.standardMaterials.size())};
                 model.standardMaterials.push_back(std::move(conv.material));
                 ++(exact ? out.restored : out.approximated);
             } else {
@@ -932,9 +1388,9 @@ M3DataDrivenResult M3RestoreDataDrivenMaterials(::whiteout::m3::Model& model) {
                              model.name.c_str(), madd.materialName.c_str(), conv.blocker.c_str());
             }
         }
-        if (it->second >= 0) {
-            map.materialType = MaterialType::Standard;
-            map.materialIndex = static_cast<u32>(it->second);
+        if (it->second.index >= 0) {
+            map.materialType = it->second.type;
+            map.materialIndex = static_cast<u32>(it->second.index);
         }
     }
     return out;
@@ -1833,9 +2289,12 @@ renderer::model::FrameState M3ModelAdapter::Evaluate(const PoseRequest& req) con
     EvaluateGeosetVisibility(layers, visible, fs);
     EvaluateMaterialUvTransforms(layers, fs);
     EvaluateMaterialMapAlphas(layers, fs);
+    EvaluateMaterialLayerColors(layers, fs);
     EvaluateLights(layers, visible, req.world, fs);
     EvaluateRibbons(layers, visible, req.world, fs);
+    EvaluateProjectors(layers, visible, req.world, fs);
     EvaluateParticles(layers, visible, req.world, fs);
+    EvaluateForceFields(layers, req.world, fs);
     EvaluatePhysics(layers, fs);
     return fs;
 }
@@ -1908,6 +2367,39 @@ void M3ModelAdapter::EvaluateMaterialMapAlphas(std::span<const M3Layer> layers,
             fs.layerMapAlphas.push_back(
                 {M3UvTransformId(static_cast<u32>(m), static_cast<M3LayerSlot>(slot)),
                  std::clamp(SampleRef(layer->mapAlpha, layers), 0.0f, 1.0f)});
+        }
+    }
+}
+
+void M3ModelAdapter::EvaluateMaterialLayerColors(std::span<const M3Layer> layers,
+                                                 renderer::model::FrameState& fs) const {
+    for (std::size_t m = 0; m < model_.standardMaterials.size(); ++m) {
+        const auto& mat = model_.standardMaterials[m];
+        for (u32 slot = 0; slot < static_cast<u32>(M3LayerSlot::Count); ++slot) {
+            const ::whiteout::m3::TextureLayer* layer =
+                M3LayerForSlot(mat, static_cast<M3LayerSlot>(slot));
+            if (!layer)
+                continue;
+            const bool colorDriven = tables_.RowOf(layer->color.animId) >= 0;
+            const bool mulDriven = tables_.RowOf(layer->rgbMultiply.animId) >= 0;
+            const bool addDriven = tables_.RowOf(layer->rgbAdd.animId) >= 0;
+            if (!colorDriven && !mulDriven && !addDriven)
+                continue;
+            renderer::model::FrameState::LayerColor out{};
+            out.layerId = M3UvTransformId(static_cast<u32>(m), static_cast<M3LayerSlot>(slot));
+            // A driven track at face value; a still one at its rest, with the
+            // surface table's two unauthored-sentinel guards (LayerTint).
+            const auto c = SampleRef(layer->color, layers);
+            const bool unauthored = !colorDriven && c.r == 0 && c.g == 0 && c.b == 0 && c.a == 0;
+            out.color[0] = unauthored ? 1.0f : c.r / 255.0f;
+            out.color[1] = unauthored ? 1.0f : c.g / 255.0f;
+            out.color[2] = unauthored ? 1.0f : c.b / 255.0f;
+            out.color[3] = unauthored ? 1.0f : c.a / 255.0f;
+            out.multiply = SampleRef(layer->rgbMultiply, layers);
+            if (!mulDriven && out.multiply <= 0.0f)
+                out.multiply = 1.0f;
+            out.add = SampleRef(layer->rgbAdd, layers);
+            fs.layerColors.push_back(out);
         }
     }
 }
@@ -2118,7 +2610,59 @@ void M3ModelAdapter::EvaluateLights(std::span<const M3Layer> layers,
         st.attenStart = SampleRef(l.attenuationStart, layers);
         st.attenEnd = l.attenuationEnd;
         st.enabled = bone >= visible.size() || visible[bone] != 0;
+        if (l.lightType == ::whiteout::m3::LightType::Spot) {
+            // 0x10289EF20: full cone angles; the hotspot at most 0.95 of the
+            // falloff. A spot shines down its node's -Z, 3ds Max's convention,
+            // which the SC2 art tools export.
+            const f32 fall = SampleRef(l.falloff, layers);
+            const f32 hot = std::min(fall * 0.95f, SampleRef(l.hotSpot, layers));
+            st.coneCosFall = std::cos(fall * 0.5f);
+            st.coneCosHot = std::cos(hot * 0.5f);
+            st.worldDir = {-st.worldDir.x, -st.worldDir.y, -st.worldDir.z};
+        }
         fs.lights.push_back(st);
+    }
+}
+
+void M3ModelAdapter::EvaluateProjectors(std::span<const M3Layer> layers,
+                                        std::span<const ::whiteout::u8> visible,
+                                        const Matrix44f& world,
+                                        renderer::model::FrameState& fs) const {
+    using ::whiteout::m3::MaterialType;
+    for (std::size_t i = 0; i < model_.projections.size(); ++i) {
+        const auto& p = model_.projections[i];
+        // All 10,908 shipped projectors are boxes with no offset angles; the
+        // engine builds a perspective one from tan(fov / 2) (sub_102541500),
+        // but none ships, and the angles' order was never pinned.
+        if (p.projectionType != ::whiteout::m3::ProjectionType::Orthographic)
+            continue;
+        if (p.bone < visible.size() && !visible[p.bone])
+            continue;
+        // A driven `active` switches the projector. An undriven one is a splat
+        // model's (Assets/Splats, the UI rings): it rests at 0 and the game's
+        // splat actor spawns its projector without reading it (sub_102560710).
+        if (tables_.RowOf(p.active.animId) >= 0 && SampleRefOverride(p.active, layers) == 0)
+            continue;
+        renderer::model::FrameState::ProjectorState st;
+        st.projector = static_cast<i32>(i);
+        const Matrix44f bone = p.bone < fs.boneWorldMatrices.size() ? fs.boneWorldMatrices[p.bone] * world : world;
+        st.transform = Matrix44f::translation(SampleRef(p.offset, layers)) * bone;
+        // ortho(left XLeft, right XRight, bottom YFront, top YBack, near
+        // ZBottom, far ZTop) in the projector's own space (sub_1025DDE60).
+        st.boxMin = {SampleRef(p.boxOffsetXLeft, layers), SampleRef(p.boxOffsetYFront, layers),
+                     SampleRef(p.boxOffsetZBottom, layers)};
+        st.boxMax = {SampleRef(p.boxOffsetXRight, layers), SampleRef(p.boxOffsetYBack, layers),
+                     SampleRef(p.boxOffsetZTop, layers)};
+        // The game fades a spawned splat in over the attack and out over the
+        // decay (sub_10255C250); a model's own projector holds between, which
+        // is the mid alpha.
+        st.alpha = std::clamp(p.alphaMid, 0.0f, 1.0f);
+        st.attenuation = p.attenuationDistance;
+        st.layer = p.layer;
+        st.terrainBake = p.materialReferenceIndex < model_.materialMaps.size() &&
+                         model_.materialMaps[p.materialReferenceIndex].materialType ==
+                             MaterialType::SplatTerrainBake;
+        fs.projectors.push_back(st);
     }
 }
 
@@ -2143,6 +2687,14 @@ void M3ModelAdapter::EvaluateRibbons(std::span<const M3Layer> layers,
     const auto colorOf = [](const ::whiteout::m3::ColorBGRA& c) -> Vector4f {
         return {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f};
     };
+    // The active sequence, which the spawn pre-roll budgets from — the same
+    // lookup the particle pre-roll makes over the same players.
+    std::vector<renderer::model::FrameState::Sc2AnimPlayer> players;
+    players.reserve(layers.size());
+    for (const M3Layer& l : layers)
+        players.push_back(
+            {l.stc, l.timeMs, l.loop, l.sequence, l.priority, l.global, l.blendingOut});
+    const i32 sequence = renderer::particle::sc2::ActiveSequence(players);
 
     for (std::size_t i = 0; i < model_.ribbonEmitters.size(); ++i) {
         const auto& rib = model_.ribbonEmitters[i];
@@ -2180,6 +2732,7 @@ void M3ModelAdapter::EvaluateRibbons(std::span<const M3Layer> layers,
         s2.parentVelocityScale =
             (static_cast<u32>(rib.flags) & 0x10u) ? SampleRef(rib.particleVelocity, layers)
                                                   : 0.0f;
+        s2.sequence = sequence;
         // Overlay-wave amplitude/frequency pairs (yaw/pitch/speed/size/alpha) and
         // the shared overlay phase (RE §4.7). The head applies them per channel
         // whose static type is nonzero; sampling them unconditionally is cheap
@@ -2230,6 +2783,8 @@ std::vector<renderer::effects::Sc2RibbonEmitterConfig> M3ModelAdapter::GetSc2Rib
         // pair at RIB_+0x174, not the primary pair (RE §3, oracle O1).
         c.forcesFallback = static_cast<u32>(rib.localForcesFallback) |
                            (static_cast<u32>(rib.worldForcesFallback) << 16);
+        c.forces = static_cast<u32>(rib.localForces) | (static_cast<u32>(rib.worldForces) << 16);
+        c.localForceFields = LocalForceFields(c.forces);
         // WhiteoutLib carries the pre-RE labels for the 0x190/0x194 pair
         // (RE §1.1): its `emitterShape` is the cross-section and its
         // `ribbonType` is the cull method.
@@ -2267,6 +2822,26 @@ std::vector<renderer::effects::Sc2RibbonEmitterConfig> M3ModelAdapter::GetSc2Rib
         c.lifetimeInit = rib.lifetime.initValue;
         c.maxLengthInit = rib.maxLength.initValue;
         c.initialSpeedInit = rib.initialSpeed.initValue;
+
+        // Per sequence, the track reductions `CRibbon_Init` and the pre-roll
+        // read (O16, O5). An unbound track answers its init in every column —
+        // which leaves a model with no sequences no columns, and so no bound.
+        const auto columns = [this](const ::whiteout::m3::AnimRef<f32>& ref,
+                                    std::vector<f32> perContainer) {
+            if (perContainer.empty())
+                perContainer.assign(tables_.StcCount(), ref.initValue);
+            return perContainer;
+        };
+        c.maxLengthPeaks = columns(rib.maxLength, PeaksPerContainer(tables_, rib.maxLength));
+        c.lifetimePeaks = columns(rib.lifetime, PeaksPerContainer(tables_, rib.lifetime));
+        // CatchUpEmission takes the slowest key. Where a track holds none the
+        // init stands in (no golden pins a keyless speed track).
+        c.speedTroughs = columns(
+            rib.initialSpeed,
+            PerContainer(tables_, rib.initialSpeed, [&rib](std::span<const f32> keys) {
+                return keys.empty() ? rib.initialSpeed.initValue
+                                    : *std::min_element(keys.begin(), keys.end());
+            }));
 
         c.splines.reserve(rib.splineRibbons.size());
         for (const auto& sr : rib.splineRibbons) {
@@ -2479,6 +3054,49 @@ void M3ModelAdapter::EvaluateParticles(std::span<const M3Layer> layers,
     }
 }
 
+void M3ModelAdapter::EvaluateForceFields(std::span<const M3Layer> layers, const Matrix44f& world,
+                                         renderer::model::FrameState& fs) const {
+    if (model_.forces.empty())
+        return;
+    const f32 scale = std::sqrt(world.data[0][0] * world.data[0][0] +
+                                world.data[0][1] * world.data[0][1] +
+                                world.data[0][2] * world.data[0][2]);
+    // `CForceField`'s update (`0x102810DF0`): the strength first, and the
+    // three sizes only when it is outside the epsilon — zero otherwise.
+    constexpr f32 kStrengthEpsilon = 1.1920929e-7f;
+    fs.sc2Forces.reserve(model_.forces.size());
+    for (const ::whiteout::m3::Force& f : model_.forces) {
+        renderer::model::FrameState::Sc2ForceField st;
+        st.type = static_cast<u32>(f.forceType);
+        st.shape = static_cast<u32>(f.forceShape);
+        st.flags = static_cast<u32>(f.flags);
+        st.channels = f.localChannels;
+        st.strength = SampleRef(f.strength, layers);
+        if (std::fabs(st.strength) > kStrengthEpsilon) {
+            st.width = SampleRef(f.width, layers);
+            st.height = SampleRef(f.height, layers);
+            st.length = SampleRef(f.length, layers);
+        }
+        st.transform = f.boneIndex < fs.boneWorldMatrices.size()
+                           ? fs.boneWorldMatrices[f.boneIndex] * world
+                           : world;
+        st.unitScale = (scale > 0.0f) ? scale : 1.0f;
+        fs.sc2Forces.push_back(st);
+    }
+}
+
+std::vector<u16> M3ModelAdapter::LocalForceFields(u32 forces) const {
+    // `Model_BuildInstanceObjects` (`sub_1028E26E0`): the fields of local
+    // scope (`FOR_+8 == 0`) sharing a channel with the emitter's PRIMARY pair.
+    std::vector<u16> out;
+    for (usize i = 0; i < model_.forces.size(); ++i) {
+        const ::whiteout::m3::Force& f = model_.forces[i];
+        if (f.unknown == 0 && (forces & f.localChannels) != 0)
+            out.push_back(static_cast<u16>(i));
+    }
+    return out;
+}
+
 std::vector<renderer::effects::Sc2ParticleEmitterConfig> M3ModelAdapter::GetSc2ParticleConfigs() {
     using ::whiteout::m3::EmitterShape;
     using ::whiteout::m3::ParticleEmitter;
@@ -2530,25 +3148,10 @@ std::vector<renderer::effects::Sc2ParticleEmitterConfig> M3ModelAdapter::GetSc2P
     };
     // The pre-roll's peaks, one per container. `EmitBurst` reads the lifetime
     // track in the column the ACTIVE SEQUENCE's number names (RE §16.33), which
-    // only the frame knows, so the desc holds every column's answer — each
-    // through the gated `sc2::PreRollPeak`: the curve seeded at zero, or the raw
-    // init value where the container has no track. An unbound track has no
-    // columns and budgets from its init value alone.
+    // only the frame knows, so the desc holds every column's answer. An unbound
+    // track has no columns and budgets from its init value alone.
     const auto preRollPeaks = [this](const ::whiteout::m3::AnimRef<f32>& ref) {
-        std::vector<f32> peaks;
-        const i32 row = tables_.RowOf(ref.animId);
-        if (ref.animId == 0 || ref.animId == 0xFFFFFFFFu || row < 0)
-            return peaks;
-        peaks.assign(tables_.StcCount(), ref.initValue);
-        for (u16 stc = 0; stc < tables_.StcCount(); ++stc) {
-            const ::whiteout::m3::SubTrackContainer* coll = tables_.StcAt(stc);
-            const M3TrackHandle h = tables_.At(row, stc);
-            if (!coll || !h.Valid())
-                continue;
-            if (const auto* blk = BlockOf(*coll, h, static_cast<const f32*>(nullptr)))
-                peaks[stc] = renderer::particle::sc2::PreRollPeak(blk->keys, true, ref.initValue);
-        }
-        return peaks;
+        return PeaksPerContainer(tables_, ref);
     };
 
     std::vector<renderer::effects::Sc2ParticleEmitterConfig> out;
@@ -2562,6 +3165,7 @@ std::vector<renderer::effects::Sc2ParticleEmitterConfig> M3ModelAdapter::GetSc2P
         c.forces = static_cast<u32>(par.localForces) | (static_cast<u32>(par.worldForces) << 16);
         c.forcesFallback = static_cast<u32>(par.localForcesFallback) |
                            (static_cast<u32>(par.worldForcesFallback) << 16);
+        c.localForceFields = LocalForceFields(c.forces);
 
         // WhiteoutLib's `EmitterShape` already carries the RE's numbering —
         // 6 Spline, 7 Mesh — so this is a cast, not the swap the design

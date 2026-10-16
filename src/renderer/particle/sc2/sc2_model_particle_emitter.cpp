@@ -2,6 +2,7 @@
 
 #include "renderer/particle/sc2/sc2_runtime.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace whiteout::flakes::renderer::particle {
@@ -26,8 +27,14 @@ void Sc2ModelParticleEmitter::CollectOutputEvents(std::vector<ChildModelEvent>& 
     const sc2::ElementList& list = rt->store.list;
     for (i32 node = list.head; node >= 0; node = list.next[static_cast<usize>(node)]) {
         const u32 idx = static_cast<u32>(node);
-        if (children_.Holds(idx))
-            children_.Transform(idx, TransformFor(idx), VisibilityFor(idx), out);
+        if (children_.Holds(idx)) {
+            // UpdateModelParticle's tint and alpha (OP14): the child fades and
+            // takes the colour, which an opaque child's blend promotion shows.
+            const sc2::ModelPose& p = rt->modelPose[idx];
+            const Vector3f tint{std::max(p.tint.x, 0.0f), std::max(p.tint.y, 0.0f),
+                                std::max(p.tint.z, 0.0f)};
+            children_.Transform(idx, TransformFor(idx), VisibilityFor(idx), out, tint);
+        }
     }
 }
 
@@ -56,7 +63,8 @@ f32 Sc2ModelParticleEmitter::VisibilityFor(u32 node) const {
     const sc2::Runtime* rt = StateSc2();
     if (!rt || node >= rt->modelPose.size())
         return 0.0f;
-    return Placeable(rt->modelPose[node]) ? 1.0f : 0.0f;
+    const sc2::ModelPose& p = rt->modelPose[node];
+    return Placeable(p) ? std::clamp(p.alpha, 0.0f, 1.0f) : 0.0f;
 }
 
 u32 Sc2ModelParticleEmitter::PathIndexFor(u32 node) const {

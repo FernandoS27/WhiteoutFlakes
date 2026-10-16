@@ -141,6 +141,14 @@ public:
     ///        a tonemap. SD is gamma unless SceneHdrInSd opts it in.
     virtual bool LinearShading() const = 0;
 
+    /// @brief False when a profile with a linear chain still shades in gamma
+    ///        space, as StarCraft II's game does: colour textures sample raw,
+    ///        authored colours are used as written, and the tonemap is handed
+    ///        gamma-space light. The HDR target and the G-buffer stay.
+    virtual bool DecodesSrgbColors() const {
+        return true;
+    }
+
     /// @brief Game units → renderer units. Identity for WC3; a WoW creature is
     ///        2–5 yards against WC3 camera constants sized in the hundreds, so
     ///        this is what keeps an M2 from rendering as a sub-pixel dot.
@@ -189,11 +197,22 @@ public:
         return ShadowRule::Wc3;
     }
 
+    /// @brief Whose tonemap the Tonemap slot runs. Reforged's by default, for
+    ///        the same reason as Ribbons().
+    virtual TonemapRule Tonemap() const {
+        return TonemapRule::Bls;
+    }
+
     /// @brief The shading models this profile can dispatch to. Binds a profile
     ///        to the registry: a build with a product disabled never lists its
     ///        models here, so nothing can name one.
     virtual std::span<shading::IShadingModel* const> ShadingModels() const = 0;
 };
+
+/// The light @p profile shades in is linear: its chain is, and its colours decode.
+inline bool ShadesLinearLight(const IRenderProfile& profile) {
+    return profile.LinearShading() && profile.DecodesSrgbColors();
+}
 
 // ---------------------------------------------------------------------------
 // Startup validation

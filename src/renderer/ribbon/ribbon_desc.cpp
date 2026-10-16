@@ -4,6 +4,8 @@
 
 #include "renderer/ribbon/ribbon_desc.h"
 
+#include "renderer/ribbon/ribbon_stages_sc2.h"
+
 #include <algorithm>
 
 namespace whiteout::flakes::renderer::ribbon {
@@ -98,6 +100,16 @@ RibbonDesc DescFromSc2Config(const Sc2RibbonEmitterConfig& cfg) {
     d.sc2.hasSpline = !cfg.splines.empty();
     if (d.sc2.hasSpline)
         d.sc2.spline = cfg.splines.front(); // splineData = splineRibbons.ptr[0]
+    // `CRibbon_Init`'s derivations, from the per-sequence track reductions the
+    // loader made (O16).
+    d.sc2.maxLengthBound = sc2::MaxLengthBound(d.sc2.cullMethod, d.sc2.hasSpline,
+                                               cfg.maxLengthPeaks);
+    d.sc2.lifetimePeaks = cfg.lifetimePeaks;
+    d.sc2.speedTroughs = cfg.speedTroughs;
+    d.sc2.forceMask = cfg.forcesFallback;
+    constexpr u32 kFirstWorldForceChannel = 0x10000u;
+    d.sc2.forceWorldSearch = cfg.forces >= kFirstWorldForceChannel;
+    d.sc2.localForceFields = cfg.localForceFields;
     return d;
 }
 } // namespace whiteout::flakes::renderer::ribbon

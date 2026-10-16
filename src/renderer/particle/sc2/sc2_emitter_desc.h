@@ -132,9 +132,12 @@ struct EmitterDesc {
         f32 windMultiplier = 0.0f, killRadius = 0.0f;
         f32 noiseAmplitude = 0.0f, noiseFrequency = 0.0f;
         f32 noiseCoherence = 0.0f, noiseEdge = 0.0f;
-        /// `local | world << 16` — the `FOR_` channel masks. Stubbed; both
-        /// pairs are kept because `CanUseGpuMotion` tests the FALLBACK one.
+        /// `local | world << 16` — the `FOR_` channel masks. The FALLBACK pair
+        /// is what `CanUseGpuMotion` tests and the collection matches; a
+        /// world channel in the primary one turns the world search on.
         u32 forces = 0, forcesFallback = 0;
+        /// The model's fields the local list holds, chosen at load.
+        std::vector<u16> localFields;
         /// `CanUseGpuMotion` (RE §2), decided once at load, never per frame.
         bool analytic = false;
     } motion;

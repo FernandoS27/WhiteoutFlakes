@@ -10,6 +10,7 @@
 #include "renderer/particle/output/particle_geometry.h"
 #include "renderer/particle/sc2/sc2_runtime.h"
 #include "renderer/particle/sc2/sc2_tick.h"
+#include "renderer/sc2/sc2_world_vertex.h"
 
 #include <algorithm>
 
@@ -175,6 +176,14 @@ void Emitter2::SetSceneSc2(const Matrix44f& worldToView, f32 actorWorldScale) {
     sc2_->actorWorldScale = sc2::HostScale(actorWorldScale);
 }
 
+void Emitter2::SetForceFieldsSc2(std::span<const renderer::sc2::ForceFieldInstance> model,
+                                 std::span<const renderer::sc2::ForceFieldInstance* const> world) {
+    if (!sc2_)
+        return;
+    sc2_->modelFields = model;
+    sc2_->worldFields = world;
+}
+
 void Emitter2::TickSc2(f32 elapsed, f32 emissionScaler) {
     if (elapsed < 0.0f)
         elapsed = 0.0f;
@@ -238,10 +247,10 @@ i32 Emitter2::BuildGeometrySc2(const Emitter2& e, const BuildGeometryInput& in,
     sc2::WriteQuadBatch(e.sc2_->batch, sc2::BatchDescFrom(e.desc_->sc2), frame);
 
     // Both UV arms are per texture SLOT and live on the MATERIAL, not on
-    // `PAR_`. The flipbook one is resolved at load into the desc; the random
-    // offset stays off because the `.m3` field behind it is unidentified
-    // (RE §16.29) — a guessed source would shift every UV by a random byte
-    // pair, which is far worse than not offsetting at all.
+    // `PAR_`. The flipbook one is resolved at load into the desc (any layer
+    // mapping 6); the world vertex carries the flipbook cell, the plain corner
+    // UV and the random offset (LAYR 0x2000) side by side, and each layer
+    // picks its own in the shader. The `renderer::Vertex` fallback keeps one.
     const sc2::QuadFlags flags =
         sc2::QuadFlagsFrom(e.desc_->sc2, e.desc_->sc2.look.flipbookUv, false);
     const sc2::SortKey sort = !e.desc_->sc2.Has(ParticleFlag::Sort)         ? sc2::SortKey::None
@@ -251,8 +260,14 @@ i32 Emitter2::BuildGeometrySc2(const Emitter2& e, const BuildGeometryInput& in,
     sc2::QuadCamera camera = sc2::CameraFromView(*in.worldToView);
     if (hostScale != 1.0f)
         camera.eye = {camera.eye.x / hostScale, camera.eye.y / hostScale, camera.eye.z / hostScale};
-    sc2::BuildQuads(e.sc2_->store, e.sc2_->batch, camera, flags,
-                  e.desc_->sc2.Has(ParticleFlag::SortReverse), out, sort, hostScale);
+    const bool reverse = e.desc_->sc2.Has(ParticleFlag::SortReverse);
+    if (in.sc2) {
+        const std::size_t first = in.sc2->size();
+        sc2::BuildQuads(e.sc2_->store, e.sc2_->batch, camera, flags, reverse, *in.sc2, sort,
+                        hostScale);
+        return static_cast<i32>(in.sc2->size() - first);
+    }
+    sc2::BuildQuads(e.sc2_->store, e.sc2_->batch, camera, flags, reverse, out, sort, hostScale);
     return static_cast<i32>(out.size() - start);
 }
 

@@ -8,6 +8,98 @@
 
 namespace whiteout::flakes::renderer::sc2 {
 
+std::array<f32, 16> Mat4Adjugate(const std::array<f32, 16>& a) {
+    const f32 v2 = a[9], v65 = a[13], v3 = a[14], v4 = a[1], v5 = a[2], v50 = a[12];
+    const f32 v60 = v50 * v4;
+    const f32 v45 = a[10];
+    const f32 v55 = v4 * v45 - v5 * v2;
+    const f32 v49 = v5 * v65 - v4 * v3;
+    const f32 v53 = a[8];
+    const f32 v6 = v53 * v4;
+    const f32 v7 = a[4];
+    const f32 v8 = v7 * v4;
+    const f32 v9 = a[6];
+    const f32 v10 = a[5];
+    const f32 v11 = v4 * v9 - v5 * v10;
+    const f32 v58 = v7 * v45 - v53 * v9;
+    const f32 v67 = v50 * v9 - v7 * v3;
+    const f32 v57 = v50 * v5 - a[0] * v3;
+    const f32 v12 = a[0] * v9 - v7 * v5;
+    const f32 v64 = v7 * v2 - v53 * v10;
+    const f32 v52 = v53 * v65;
+    const f32 v13 = v7 * v65;
+    const f32 v51 = v50 * v2;
+    const f32 v48 = v2 * a[0];
+    const f32 v14 = a[0] * v10 - v8;
+    const f32 v41 = v65 * v9;
+    const f32 v42 = v65 * v45;
+    const f32 v15 = v3 * v10;
+    const f32 v16 = a[11];
+    const f32 v17 = (v65 * v9 - v3 * v10) * v16;
+    const f32 v18 = a[15];
+    const f32 v62 = v53 * v3;
+    const f32 v40 = a[0] * v45;
+    const f32 v54 = v53 * v5;
+    const f32 v61 = v60 - v65 * a[0];
+    const f32 v43 = (v50 * v10 - v13) * v45;
+    const f32 v66 = (v48 - v6) * v3;
+    const f32 v19 = v45 * v10 - v2 * v9;
+    const f32 v20 = v3 * v2 - v42;
+    const f32 v21 = a[7];
+    const f32 v22 = (v20 * v21 + v18 * v19) + v17;
+    const f32 v23 = a[3];
+    const f32 v24 = (v20 * v23 + v55 * v18) + v49 * v16;
+    const f32 v25 = ((v15 - v41) * v23 + v11 * v18) + v49 * v21;
+    const f32 v56 = v55 * v21 - (v19 * v23 + v11 * v16);
+    const f32 v26 = v62 - v50 * v45;
+    const f32 v27 = (v26 * v21 + v58 * v18) + v67 * v16;
+    const f32 v63 = (v26 * v23 + (v40 - v54) * v18) + v57 * v16;
+    const f32 v68 = (v67 * v23 - v12 * v18) - v57 * v21;
+    const f32 v59 = (v58 * v23 + v12 * v16) + (v54 - v40) * v21;
+    const f32 v28 = ((v52 - v51) * v21 + v64 * v18) + (v50 * v10 - v13) * v16;
+    const f32 v29 = ((v52 - v51) * v23 + (v48 - v6) * v18) + v61 * v16;
+    const f32 v30 = v13 - v50 * v10;
+    const f32 v31 = (v30 * v23 + v18 * v14) + v61 * v21;
+    const f32 v32 = v6 - v48;
+    return {v22,
+            -v24,
+            v25,
+            v56,
+            -v27,
+            v63,
+            v68,
+            v59,
+            v28,
+            -v29,
+            v31,
+            -((v23 * v64 + v16 * v14) + v21 * v32),
+            -(((v52 - v51) * v9 + v64 * v3) + v43),
+            ((v52 - v51) * v5 + v66) + v61 * v45,
+            -((v30 * v5 + v3 * v14) + v61 * v9),
+            (v64 * v5 + v14 * v45) + v32 * v9};
+}
+
+std::array<f32, 16> Mat4Inverse(const std::array<f32, 16>& w) {
+    const f32 t4 = (w[13] * w[6] - w[14] * w[5]) * w[11];
+    const f32 t1 = (w[4] * w[14] - w[12] * w[6]) * w[11];
+    const f32 a = w[12] * w[5] - w[4] * w[13];
+    const f32 b = w[10] * w[5] - w[9] * w[6];
+    const f32 c = w[8] * w[6] - w[4] * w[10];
+    const f32 d = w[4] * w[9] - w[8] * w[5];
+    const f32 e = w[8] * w[13] - w[12] * w[9];
+    const f32 r0 = ((w[14] * w[9] - w[13] * w[10]) * w[7] + b * w[15]) + t4;
+    const f32 r1 = ((w[12] * w[10] - w[8] * w[14]) * w[7] + c * w[15]) + t1;
+    const f32 r2 = (w[7] * e + w[15] * d) + w[11] * a;
+    const f32 r3 = (e * w[6] + d * w[14]) + a * w[10];
+    const f32 det = (r2 * w[2] + r0 * w[0]) + (r1 * w[1] - r3 * w[3]);
+    const std::array<f32, 16> adj = Mat4Adjugate(w);
+    const f32 s = 1.0f / det;
+    std::array<f32, 16> out;
+    for (usize i = 0; i < 16; ++i)
+        out[i] = adj[i] * s;
+    return out;
+}
+
 f32 SampleWave(u32 type, f32 phase, f32 amp, Rng* rng) {
     switch (type) {
     case 1:
@@ -110,6 +202,136 @@ void SmoothedVelocity::Push(const Vector3f& delta, f32 dt) {
     }
     value_ = (wsum > 1e-6f) ? Vector3f{sum.x / wsum, sum.y / wsum, sum.z / wsum}
                             : Vector3f{0, 0, 0};
+}
+
+// -- the element clock --------------------------------------------------------
+
+namespace {
+
+/// Both bits arm the same multiply — see `kStateScaleTimeAlso`.
+constexpr u32 kScaleTimeMask = kStateScaleTimeByParent | kStateScaleTimeAlso;
+
+/// `Tick`'s sub-step ladder — 60 Hz below a 60th of a second, 30 Hz below a
+/// 30th, 15 Hz otherwise — and the cap on the steps one frame may take.
+constexpr f32 kSubStepHz60 = 60.0f;
+constexpr f32 kSubStepHz30 = 30.0f;
+constexpr f32 kSubStepHz15 = 15.0f;
+constexpr u32 kMaxSubSteps = 100u;
+/// Below this a rate cannot be inverted into a sub-step, and the full step
+/// takes `min(1, dt)` instead.
+constexpr f32 kMinInvertibleRate = 0.001f;
+
+} // namespace
+
+StepPlan TickClock(ElementClock& clock, const ClockInputs& in) {
+    StepPlan plan;
+
+    // Already ticked this frame: retail returns before touching anything, so a
+    // second call in the same frame is not a second half-step.
+    if (clock.lastFrameIndex == in.frameIndex)
+        return plan;
+    plan.ticked = true;
+
+    const bool scaled = (clock.stateFlags & kScaleTimeMask) != 0;
+    // The scaled step goes back into an UNSIGNED millisecond slot. That is not
+    // pedantry: a time scale of −1 does not step backwards, it wraps to
+    // 4,294,967,280 ms and the frame asks for a 4.29-million-second step, which
+    // the 100-step cap is then the only thing standing between and a hang.
+    const u32 dtMs =
+        scaled ? static_cast<u32>(static_cast<i32>(static_cast<f32>(in.dtMs) * in.timeScale))
+               : static_cast<u32>(in.dtMs);
+
+    // Exact equality with zero, deliberately: an emitter whose time genuinely
+    // lands on 0.0 after a frame is re-seeded again rather than left behind.
+    if (clock.emitterTime == 0.0f)
+        clock.emitterTime =
+            static_cast<f32>(in.nowMs - static_cast<i32>(dtMs)) * kSecondsPerMs;
+    plan.startTime = clock.emitterTime;
+
+    plan.dt = static_cast<f32>(dtMs) * kSecondsPerMs;
+    plan.catchUp = (clock.stateFlags & kStateUseLocalTime) != 0
+                       ? plan.dt
+                       : (static_cast<f32>(in.nowMs) * kSecondsPerMs + in.timeOffset) -
+                             clock.emitterTime;
+    clock.variationTime += plan.dt;
+
+    // `subStepRate` is only ever tested against zero — it is never the rate.
+    f32 rate = 0.0f;
+    if (in.subStepRate != 0.0f) {
+        rate = in.force60Hz                    ? kSubStepHz60
+               : plan.dt < 1.0f / kSubStepHz60 ? kSubStepHz60
+               : plan.dt < 1.0f / kSubStepHz30 ? kSubStepHz30
+                                               : kSubStepHz15;
+    }
+
+    const bool skippedFrame = clock.lastFrameIndex < in.frameIndex - 1;
+    if (rate == 0.0f || skippedFrame || in.modelPaused ||
+        (clock.stateFlags & kStateSquirtResync) != 0) {
+        plan.fullStep = true;
+        plan.nSteps = 1;
+        plan.subDt = rate >= kMinInvertibleRate ? 1.0f / rate : (std::min)(1.0f, plan.dt);
+        plan.remainder = 0.0f;
+        // `Tick`'s only `prevPos` write; the sub-stepped path's is the emit
+        // stage's, after it has measured the frame.
+        clock.prevPos = in.worldPos;
+        clock.lastSubStepTime = clock.variationTime;
+        // The resync is one-shot: it buys this one full step and is spent. The
+        // golden cannot say whether retail clears it here or before the test —
+        // both produce the same frame — so it is cleared where it is consumed.
+        clock.stateFlags &= ~static_cast<u32>(kStateSquirtResync);
+    } else {
+        const f32 gap = clock.variationTime - clock.lastSubStepTime;
+        plan.subDt = 1.0f / rate;
+
+        const f32 wanted = std::floor(gap * rate);
+        u32 n = wanted <= 0.0f ? 0u
+                : wanted >= 4294967296.0f
+                    ? 0xFFFFFFFFu   // unreachable at any sane gap; keeps the cast defined
+                    : static_cast<u32>(wanted);
+        plan.remainder = gap - static_cast<f32>(n) * plan.subDt;
+
+        if (n != 0) {
+            // Divided by the UNCAPPED count and only then capped (retail's). TWO
+            // vector multiplies, not one folded scalar: folding costs an ulp.
+            // See SC2_PARTICLE_RE.md §17.5.
+            const f32 inv = 1.0f / static_cast<f32>(n);
+            const f32 covered = (static_cast<f32>(n) * plan.subDt) / gap;
+            plan.displacement = {(in.worldPos.x - clock.prevPos.x) * inv * covered,
+                                 (in.worldPos.y - clock.prevPos.y) * inv * covered,
+                                 (in.worldPos.z - clock.prevPos.z) * inv * covered};
+            clock.lastSubStepTime = clock.variationTime - plan.remainder;
+            n = (std::min)(n, kMaxSubSteps);
+        }
+        plan.nSteps = n;
+    }
+
+    // A scaled frame that rounded to zero milliseconds does not advance the
+    // clock at all — otherwise `catchUp` would pull it forward while `dt` said
+    // nothing happened.
+    if (dtMs != 0 || !scaled)
+        clock.emitterTime += plan.catchUp;
+
+    clock.lastFrameIndex = in.frameIndex;
+    clock.lastTimeMs = in.nowMs;
+    return plan;
+}
+
+RestartCheck TickRestartCheck(ElementClock& clock, const ClockInputs& in) {
+    RestartCheck out;
+    constexpr u32 kArmMask = kStateSequenceChanged | kStateRestartBusy;
+    if ((clock.stateFlags & kArmMask) != kStateSequenceChanged)
+        return out;
+    clock.stateFlags &= ~static_cast<u32>(kStateSequenceChanged);
+    out.armed = true;
+    // The same scaled frame `TickClock` steps, measured against the stamp
+    // the PREVIOUS tick left: the pre-roll is owed for the frames the emitter
+    // missed, not for this one.
+    const bool scaled = (clock.stateFlags & kScaleTimeMask) != 0;
+    const i32 dtMs =
+        scaled ? static_cast<i32>(static_cast<f32>(in.dtMs) * in.timeScale) : in.dtMs;
+    out.gapMs = static_cast<u32>(in.nowMs) - static_cast<u32>(clock.lastTimeMs);
+    out.owed = out.gapMs > static_cast<u32>(2 * dtMs);
+    return out;
 }
 
 // -- noise --------------------------------------------------------------------

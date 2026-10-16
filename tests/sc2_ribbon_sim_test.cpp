@@ -18,6 +18,7 @@
 #include "io/m3/m3_model_adapter.h"
 #include "renderer/profiles/sc2_heroes/m3_surface_table.h"
 #include "renderer/ribbon/ribbon_emitter.h"
+#include "renderer/ribbon/ribbon_service.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -167,15 +168,28 @@ TEST_CASE("sc2 inactive stops new segments while the live trail finishes",
     CHECK(e.Edges().empty());
 }
 
-TEST_CASE("sc2 catch-up pre-populates the trail on the first tick",
+TEST_CASE("sc2 catch-up pre-populates the trail on the first tick, under SimulateInit only",
           "[ribbon][sc2_ribbon]") {
-    RibbonEmitter e;
-    e.SetDesc(Sc2TimeDesc(10.0f));
     // One seeding SetState then one Update: without catch-up the trail would
-    // hold at most a segment or two; the pre-roll lays the age distribution.
-    e.SetState(Sc2FrameAt(0.0f, 1.0f));
-    e.Update(1.0f / 60.0f);
-    CHECK(e.Edges().size() >= 5);
+    // hold at most a segment; the pre-roll lays the age distribution. R5 / O5c:
+    // only RIB_ SimulateInit arms it (`simulateinit-off` pre-rolls nothing) and
+    // it budgets from the active sequence (`no-active-sequence` runs none) —
+    // the old expectation, a pre-roll for every ribbon, was not the game's.
+    const auto firstTick = [](bool simulateInit, i32 sequence) {
+        RibbonDesc d = Sc2TimeDesc(10.0f);
+        if (simulateInit)
+            d.sc2.flags |= whiteout::m3::RibbonFlag::SimulateInit;
+        RibbonEmitter e;
+        e.SetDesc(d);
+        RibbonState st = Sc2FrameAt(0.0f, 1.0f);
+        st.sc2.sequence = sequence;
+        e.SetState(st);
+        e.Update(1.0f / 60.0f);
+        return e.Edges().size();
+    };
+    CHECK(firstTick(true, 0) >= 5);
+    CHECK(firstTick(false, 0) <= 1);
+    CHECK(firstTick(true, -1) <= 1);
 }
 
 TEST_CASE("sc2 BuildStage emits a strip and one m3-surface draw record",
@@ -344,7 +358,8 @@ TEST_CASE("sc2 spline rebuilds every frame and never accumulates elements",
 
     i32 lastCount = -1;
     for (int i = 0; i < 300; ++i) {
-        e.SetState(Sc2SplineFrame());
+        // Longer than the run: a time-mode spline dies at its lifetime.
+        e.SetState(Sc2SplineFrame(10.0f));
         e.Update(1.0f / 60.0f);
         std::vector<renderer::Vertex> verts;
         std::vector<RibbonDrawList> draws;
@@ -355,6 +370,235 @@ TEST_CASE("sc2 spline rebuilds every frame and never accumulates elements",
         lastCount = added;
     }
     CHECK(lastCount > 0);
+}
+
+TEST_CASE("sc2 a scaled emitter widens its trail, in world space and local (R7)",
+          "[ribbon][sc2_ribbon]") {
+    // World space bakes 0.5 x the matrix's longest row into each segment it
+    // lays (O4c); a local strip is drawn through the matrix. Either way a bone
+    // scaled 2x draws a strip twice as wide.
+    const auto width = [](bool world, f32 scale) {
+        RibbonDesc d = Sc2TimeDesc(10.0f);
+        if (world)
+            d.sc2.additionalFlags = whiteout::m3::RibbonAdditionalFlag::WorldSpace;
+        RibbonEmitter e;
+        e.SetDesc(d);
+        f32 x = 0.0f;
+        for (int i = 0; i < 60; ++i) {
+            x += 0.05f;
+            RibbonState st = Sc2FrameAt(x, 1.0f);
+            for (int a = 0; a < 3; ++a)
+                st.transform.data[a][a] = scale;
+            e.SetState(st);
+            e.Update(1.0f / 60.0f);
+        }
+        RibbonBuildContext ctx;
+        ctx.cameraDir = {0.0f, -1.0f, 0.0f};
+        std::vector<renderer::Vertex> verts;
+        std::vector<RibbonDrawList> draws;
+        REQUIRE(e.BuildStage(ctx, verts, draws) >= 6);
+        return (verts[0].position - verts[1].position).length();
+    };
+    for (const bool world : {false, true}) {
+        INFO("world space " << world);
+        const f32 one = width(world, 1.0f);
+        REQUIRE(one > 0.0f);
+        CHECK(width(world, 2.0f) == Catch::Approx(2.0f * one).epsilon(1e-3));
+    }
+}
+
+TEST_CASE("sc2 a planar spline's section is cross(T, up), not up", "[ribbon][sc2_ribbon]") {
+    // R1 / O12b: every spline takes Ribbon.fx's flattened branch. The test
+    // hull lies in the XZ plane, so the spline up (the hull's mean normal,
+    // x-biased) is normalize(1, -20, 0); the smooth branch would lay the width
+    // along it, the flattened one across it.
+    RibbonEmitter e;
+    e.SetDesc(Sc2SplineDesc(whiteout::m3::RibbonType::Planar));
+    e.SetState(Sc2SplineFrame());
+    e.Update(1.0f / 60.0f);
+    RibbonBuildContext ctx;
+    ctx.cameraDir = {0.0f, -1.0f, 0.0f};
+    std::vector<renderer::Vertex> verts;
+    std::vector<RibbonDrawList> draws;
+    REQUIRE(e.BuildStage(ctx, verts, draws) == 31 * 6);
+    const whiteout::Vector3f up = whiteout::Vector3f{1.0f, -20.0f, 0.0f}.normalized();
+    for (std::size_t q = 0; q + 6 <= verts.size(); q += 6) {
+        // Each quad's first two vertices are one node's top and bottom edge.
+        const auto w = (verts[q].position - verts[q + 1].position).normalized();
+        CHECK(std::fabs(w.x * up.x + w.y * up.y + w.z * up.z) < 0.1f);
+    }
+}
+
+TEST_CASE("sc2 a spline does not twist, whatever its rotation keys", "[ribbon][sc2_ribbon]") {
+    // R2: the spline simulator never writes the rotation lane.
+    RibbonBuildContext ctx;
+    ctx.cameraDir = {0.0f, -1.0f, 0.0f};
+    const auto build = [&](whiteout::Vector3f rotation) {
+        RibbonEmitter e;
+        e.SetDesc(Sc2SplineDesc(whiteout::m3::RibbonType::Cylinder));
+        RibbonState st = Sc2SplineFrame();
+        st.sc2.rotation3 = rotation;
+        e.SetState(st);
+        e.Update(1.0f / 60.0f);
+        std::vector<renderer::Vertex> verts;
+        std::vector<RibbonDrawList> draws;
+        e.BuildStage(ctx, verts, draws);
+        return verts;
+    };
+    const auto still = build({0, 0, 0});
+    const auto keyed = build({1.0f, 2.0f, 3.0f});
+    REQUIRE(still.size() == keyed.size());
+    for (std::size_t i = 0; i < still.size(); ++i)
+        CHECK(still[i].position == keyed[i].position);
+}
+
+TEST_CASE("sc2 a time-mode spline dies at its lifetime, a length-mode one never",
+          "[ribbon][sc2_ribbon]") {
+    // R8 / `Update` 0x10295DF10: it does not loop; only a trail reset re-arms it.
+    RibbonBuildContext ctx;
+    const auto drawsAfter = [&](CullMethod cull, f32 seconds) {
+        RibbonDesc d = Sc2SplineDesc();
+        d.sc2.cullMethod = cull;
+        RibbonEmitter e;
+        e.SetDesc(d);
+        for (f32 t = 0.0f; t < seconds; t += 1.0f / 60.0f) {
+            e.SetState(Sc2SplineFrame(0.5f));
+            e.Update(1.0f / 60.0f);
+        }
+        std::vector<renderer::Vertex> verts;
+        std::vector<RibbonDrawList> draws;
+        return e.BuildStage(ctx, verts, draws);
+    };
+    CHECK(drawsAfter(CullMethod::Time, 0.25f) > 0);
+    CHECK(drawsAfter(CullMethod::Time, 2.0f) == 0);
+    CHECK(drawsAfter(CullMethod::Length, 2.0f) > 0);
+}
+
+TEST_CASE("sc2 active 1 -> 0 -> 1 joins the trail at zero width, and draws no head while off",
+          "[ribbon][sc2_ribbon]") {
+    // R3 / O17: the head is drawn only while emitting, and resuming over a live
+    // trail appends an invisible copy of its newest element and of the new head
+    // before the head.
+    RibbonEmitter e;
+    e.SetDesc(Sc2TimeDesc(10.0f));
+    RibbonBuildContext ctx;
+    ctx.cameraDir = {0.0f, -1.0f, 0.0f};
+    const auto quads = [&] {
+        std::vector<renderer::Vertex> verts;
+        std::vector<RibbonDrawList> draws;
+        return e.BuildStage(ctx, verts, draws) / 6;
+    };
+    f32 x = 0.0f;
+    const auto tick = [&](bool active) {
+        x += 0.05f;
+        e.SetState(Sc2FrameAt(x, 2.0f, active));
+        e.Update(1.0f / 60.0f);
+    };
+    for (int i = 0; i < 60; ++i)
+        tick(true);
+    // On: n frozen elements plus the synthesised head, n quads.
+    CHECK(quads() == static_cast<i32>(e.Edges().size()));
+    // RIB_.active is read only when an emit period (here 0.2 s) lapses (O3,
+    // O17), so the switch takes effect at the next lapse, not on the frame.
+    for (int i = 0; i < 30; ++i)
+        tick(false);
+    // Off, the trail still live: no head, n - 1 quads.
+    const std::size_t live = e.Edges().size();
+    REQUIRE(live >= 2);
+    CHECK(quads() == static_cast<i32>(live) - 1);
+    const RibbonElement newest = e.Edges().back();
+    for (int i = 0; i < 30 && e.Edges().size() == live; ++i)
+        tick(true);
+    const auto& edges = e.Edges();
+    REQUIRE(edges.size() >= live + 3);
+    const RibbonElement& tailCopy = edges[live];
+    const RibbonElement& headCopy = edges[live + 1];
+    CHECK(tailCopy.birthU == newest.birthU);
+    CHECK(tailCopy.size3 == whiteout::Vector3f{0, 0, 0});
+    CHECK(tailCopy.color3[0].w == 0.0f);
+    CHECK(headCopy.size3 == whiteout::Vector3f{0, 0, 0});
+    CHECK(headCopy.color3[2].w == 0.0f);
+    CHECK(edges[live + 2].birthU == headCopy.birthU);
+    CHECK(edges[live + 2].size3.x > 0.0f);
+}
+
+// ---------------------------------------------------------------------------
+// The game's clock (Phase 6: R4, R5, R6). The kernels are O15/O5c/O5d's; these
+// pin the three visible consequences.
+// ---------------------------------------------------------------------------
+
+TEST_CASE("sc2 a slow length-mode trail outlives one second", "[ribbon][sc2_ribbon]") {
+    // R4 / O15: length mode has no deathU test; an element goes when the arc
+    // from the head passes maxLength. A world trail drawn at 0.5 u/s with a
+    // 3-unit maxLength spans about six seconds of path.
+    RibbonDesc d = Sc2TimeDesc(30.0f);
+    d.sc2.simTechnique = SimTechnique::MixedLength;
+    d.sc2.cullMethod = CullMethod::Length;
+    d.sc2.additionalFlags = whiteout::m3::RibbonAdditionalFlag::WorldSpace;
+    RibbonEmitter e;
+    e.SetDesc(d);
+    f32 x = 0.0f;
+    for (int i = 0; i < 600; ++i) { // 10 s
+        x += 0.5f / 60.0f;
+        RibbonState st = Sc2FrameAt(x, 1.0f);
+        st.sc2.speed = 0.0f;
+        st.sc2.maxLength = 3.0f;
+        e.SetState(st);
+        e.Update(1.0f / 60.0f);
+    }
+    REQUIRE(e.Edges().size() >= 3);
+    const f32 oldest = e.Sc2State()->headU - e.Edges().front().birthU;
+    CHECK(oldest > 4.0f);
+    CHECK(oldest < 7.0f);
+}
+
+TEST_CASE("sc2 an idle world-space legacy ribbon stops emitting", "[ribbon][sc2_ribbon]") {
+    // R6 / O5d `t4-world-idle-still`: the 1e-4 re-emission gate compares the
+    // head with the element before the newest at its LIVE position. Launched
+    // at speed 0 nothing moves, so the trail stops at its first pair; launched
+    // at speed 4 (`t4-world-idle`) its elements fly off and it keeps emitting.
+    const auto most = [](f32 speed) {
+        RibbonDesc d = Sc2TimeDesc(12.0f);
+        d.sc2.simTechnique = SimTechnique::Legacy;
+        d.sc2.additionalFlags = whiteout::m3::RibbonAdditionalFlag::WorldSpace;
+        RibbonEmitter e;
+        e.SetDesc(d);
+        std::size_t n = 0;
+        for (int i = 0; i < 180; ++i) {
+            RibbonState st = Sc2FrameAt(1.0f, 1.0f);
+            st.sc2.speed = speed;
+            e.SetState(st);
+            e.Update(1.0f / 60.0f);
+            n = (std::max)(n, e.Edges().size());
+        }
+        return n;
+    };
+    CHECK(most(0.0f) <= 2);
+    CHECK(most(4.0f) >= 8);
+}
+
+TEST_CASE("sc2 a ribbon spawned inactive does not pop in full-grown", "[ribbon][sc2_ribbon]") {
+    // R5 / O5d `t0-preroll-spawn-inactive`: the pre-roll runs whatever
+    // `active` says and each step's gate decides what is born, so a
+    // SimulateInit ribbon spawned off lays nothing, then grows from its head.
+    RibbonDesc d = Sc2TimeDesc(10.0f);
+    d.sc2.flags |= whiteout::m3::RibbonFlag::SimulateInit;
+    RibbonEmitter e;
+    e.SetDesc(d);
+    RibbonState st = Sc2FrameAt(0.0f, 1.0f, false);
+    st.sc2.sequence = 0;
+    e.SetState(st);
+    e.Update(1.0f / 60.0f);
+    CHECK(e.Edges().empty());
+    st.sc2.active = true;
+    std::size_t prev = 0;
+    for (int i = 0; i < 60; ++i) {
+        e.SetState(st);
+        e.Update(1.0f / 60.0f);
+        CHECK(e.Edges().size() <= prev + 1);
+        prev = e.Edges().size();
+    }
+    CHECK(prev >= 5);
 }
 
 // ---------------------------------------------------------------------------
@@ -816,7 +1060,8 @@ TEST_CASE("surface table appends one row per RIB_ material ref",
     auto table = BuildM3SurfaceTable(model, regions, materials);
 
     REQUIRE(table->Count() == 2);
-    REQUIRE(table->RibbonSurfaceBase() == 1);
+    REQUIRE(table->RibbonSurfaces(0).first == 1);
+    REQUIRE(table->RibbonSurfaces(0).count == 1);
     const M3Surface* s = table->Surface(1);
     REQUIRE(s != nullptr);
     CHECK(s->valid);
@@ -841,7 +1086,7 @@ TEST_CASE("a model with no ribbons appends nothing", "[ribbon][sc2_ribbon]") {
     const u32 materials[] = {0};
     auto table = BuildM3SurfaceTable(model, regions, materials);
     CHECK(table->Count() == 1);
-    CHECK(table->RibbonSurfaceBase() == -1);
+    CHECK(table->RibbonSurfaces(0).count == 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -920,3 +1165,137 @@ TEST_CASE("every HotS ribbon corpus RIB_ registers with sane statics",
     CHECK(records > 0);
 }
 
+// ---------------------------------------------------------------------------
+// Force fields (SC2_RENDER_PLAN.md Phase 12): a legacy trail integrates the
+// collected fields after gravity, and a spline sags under them.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+namespace element = whiteout::flakes::renderer::sc2;
+
+element::ForceFieldInstance UpdraftAt(f32 x, u32 channels, f32 strength) {
+    element::ForceFieldInstance f;
+    f.type = static_cast<u32>(element::ForceKind::Directional);
+    f.shape = static_cast<u32>(element::ForceVolume::Sphere);
+    f.flags = element::kForceAffectsParticles | element::kForceUnbounded;
+    f.channels = channels;
+    f.strength = strength;
+    f.width = 2.0f;
+    f.world[12] = x;
+    return f;
+}
+
+RibbonDesc Sc2LegacyDesc(bool world) {
+    RibbonDesc d = Sc2TimeDesc(12.0f);
+    d.sc2.simTechnique = SimTechnique::Legacy;
+    if (world)
+        d.sc2.additionalFlags = whiteout::m3::RibbonAdditionalFlag::WorldSpace;
+    d.sc2.drag = 1.0f;
+    d.sc2.mass = 1.0f;
+    return d;
+}
+
+/// Two seconds of a slow trail through the service, the scene's fields handed
+/// over as the frame ticker hands them.
+const RibbonElement& RunTrail(RibbonService& service, const element::ForceFieldScene* scene) {
+    service.SetForceFieldsSc2(scene);
+    f32 x = 0.0f;
+    for (int i = 0; i < 120; ++i) {
+        x += 1.0f / 60.0f;
+        RibbonState st = Sc2FrameAt(x, 2.0f);
+        st.sc2.speed = 0.5f;
+        service.SetState(1, 0, st);
+        service.Simulate(1.0f / 60.0f);
+    }
+    const RibbonEmitter* e = service.GetEmitter(1, 0);
+    REQUIRE(e != nullptr);
+    REQUIRE(e->Edges().size() >= 3);
+    return e->Edges().front();
+}
+
+} // namespace
+
+TEST_CASE("sc2 a legacy trail rises in another model's field, within its reach",
+          "[ribbon][sc2_ribbon][forces]") {
+    RibbonDesc d = Sc2LegacyDesc(true);
+    d.sc2.forceMask = 0x10000u;
+    d.sc2.forceWorldSearch = true;
+
+    RibbonService plain;
+    plain.AddEmitter(1, 0, d);
+    const RibbonElement still = RunTrail(plain, nullptr);
+
+    element::ForceFieldScene scene;
+    const element::ForceFieldInstance f = UpdraftAt(1.0f, 0x10000u, 4.0f);
+    scene.Set(2, std::span<const element::ForceFieldInstance>(&f, 1));
+    scene.Rebuild();
+    RibbonService pushed;
+    pushed.AddEmitter(1, 0, d);
+    const RibbonElement risen = RunTrail(pushed, &scene);
+    REQUIRE(pushed.GetEmitter(1, 0)->Sc2State()->fields.count == 1u);
+    CHECK(risen.pos.z > still.pos.z + 0.1f);
+    CHECK(risen.velocity.z > still.velocity.z);
+    // The field adds to gravity's accumulator and the drag still bounds it:
+    // terminal at strength / (drag · invMass) = 4.
+    CHECK(risen.velocity.z < 4.5f);
+
+    // Past width + 10 of the emitter the world search leaves it alone.
+    element::ForceFieldScene far;
+    const element::ForceFieldInstance g = UpdraftAt(40.0f, 0x10000u, 4.0f);
+    far.Set(2, std::span<const element::ForceFieldInstance>(&g, 1));
+    far.Rebuild();
+    RibbonService missed;
+    missed.AddEmitter(1, 0, d);
+    const RibbonElement level = RunTrail(missed, &far);
+    CHECK(missed.GetEmitter(1, 0)->Sc2State()->fields.count == 0u);
+    CHECK(level.pos.z == still.pos.z);
+}
+
+TEST_CASE("sc2 a local legacy trail takes its own model's field wherever it is",
+          "[ribbon][sc2_ribbon][forces]") {
+    RibbonDesc d = Sc2LegacyDesc(false);
+    d.sc2.forceMask = 0x1u;
+    d.sc2.localForceFields = {0};
+
+    RibbonService plain;
+    plain.AddEmitter(1, 0, d);
+    const RibbonElement still = RunTrail(plain, nullptr);
+
+    element::ForceFieldScene scene;
+    const element::ForceFieldInstance f = UpdraftAt(300.0f, 0x1u, 4.0f);
+    scene.Set(1, std::span<const element::ForceFieldInstance>(&f, 1));
+    scene.Rebuild();
+    RibbonService pushed;
+    pushed.AddEmitter(1, 0, d);
+    const RibbonElement risen = RunTrail(pushed, &scene);
+    CHECK(pushed.GetEmitter(1, 0)->Sc2State()->fields.count == 1u);
+    CHECK(risen.pos.z > still.pos.z + 0.1f);
+}
+
+TEST_CASE("sc2 a spline sags under its fields as it does under gravity",
+          "[ribbon][sc2_ribbon][forces]") {
+    RibbonDesc d = Sc2SplineDesc();
+    d.sc2.mass = 1.0f;
+    d.sc2.forceMask = 0x10000u;
+    d.sc2.forceWorldSearch = true;
+    element::ForceFieldScene scene;
+    const element::ForceFieldInstance f = UpdraftAt(0.0f, 0x10000u, 3.0f);
+    scene.Set(2, std::span<const element::ForceFieldInstance>(&f, 1));
+    scene.Rebuild();
+
+    RibbonEmitter e;
+    e.SetDesc(d);
+    for (int i = 0; i < 30; ++i) {
+        e.SetState(Sc2SplineFrame(10.0f));
+        e.SetForceFieldsSc2(scene.Owned(1), scene.World());
+        e.Update(1.0f / 60.0f);
+    }
+    // Gravity is zero: the lift is the field's alone, (0, 0, 3)·age² on every
+    // control point.
+    const f32 age = e.Sc2State()->splineAge;
+    for (const Vector3f& sag : e.Sc2State()->sag) {
+        CHECK(sag.x == 0.0f);
+        CHECK(sag.z == Catch::Approx(3.0f * age * age).epsilon(1e-5));
+    }
+}

@@ -3,7 +3,6 @@
 #include "io/m3/m3_model_adapter.h"
 
 #include <algorithm>
-#include <cctype>
 #include <string>
 #include <unordered_map>
 
@@ -21,15 +20,20 @@ using ::whiteout::m3::TextureLayerFlag;
 using ::whiteout::m3::UVMappingMode;
 using io::M3LayerSlot;
 
+/// LAYR flag bits WhiteoutLib's enum does not name.
+constexpr u32 kLayerFresnelSaturate = 0x20000u;
+constexpr u32 kLayerUvRandomOffset = 0x2000u;
+
 static_assert(kM3LayerCount == static_cast<u32>(M3LayerSlot::Count));
 static_assert(kM3LayerNormal == static_cast<u32>(M3LayerSlot::Normal));
 static_assert(kM3LayerEnvironment == static_cast<u32>(M3LayerSlot::Environment));
 static_assert(kM3LayerSpecular == static_cast<u32>(M3LayerSlot::Specular));
+static_assert(kM3RegisterPoolSize == sizeof(kM3RegisterPool));
 
 /// Bind-pose tint. Two unauthored-sentinel guards, both of which otherwise
 /// paint models black: an all-zero ColorBGRA and a zero rgbMultiply are what
 /// an exporter writes for a field nobody touched, not "multiply by nothing".
-Vector4f LayerTint(const TextureLayer& layer, f32 extraMul) {
+Vector4f LayerTint(const TextureLayer& layer, bool solid) {
     const auto c = layer.color.initValue;
     f32 r = c.r / 255.0f, g = c.g / 255.0f, b = c.b / 255.0f, a = c.a / 255.0f;
     if (c.r == 0 && c.g == 0 && c.b == 0 && c.a == 0) {
@@ -38,21 +42,7 @@ Vector4f LayerTint(const TextureLayer& layer, f32 extraMul) {
     f32 mul = layer.rgbMultiply.initValue;
     if (mul <= 0.0f)
         mul = 1.0f;
-    // Retail multiplies all four channels (`cResult * multiply`,
-    // ComputeLayerColorInternal), so a mask layer's multiply IS its weight --
-    // Blizzard's own Warcraft III conversions fade a ghost with exactly that
-    // (`alphaLayer1.rgbMultiply = 0.66`). The slot's HDR multiplier is a
-    // host-side fold of a different term and stays off the alpha.
-    const f32 alphaMul = mul;
-    mul *= extraMul;
-    return {r * mul, g * mul, b * mul, a * alphaMul};
-}
-
-u8 ResolveUvSource(const TextureLayer& layer) {
-    // The v1 subset: explicit set 0 or 1. Planar modes fall back to set 0
-    // rather than sampling garbage; the envio modes carry no UV at all and
-    // the environment slot reads a direction instead.
-    return layer.uvMapping == UVMappingMode::ExplicitUV1 ? u8{1} : u8{0};
+    return M3LayerTint(solid, {r, g, b, a}, mul);
 }
 
 u32 LayerWrapFlags(const TextureLayer& layer) {
@@ -73,13 +63,9 @@ u32 LayerWrapFlags(const TextureLayer& layer) {
 /// that mask and 1182 that translate, so the two cheap halves cover the flag
 /// and the rotation is left out rather than guessed at.
 ///
-/// `b_i<Layer>FresnelSaturate` has no identified source field: no `.m3` layer
-/// flag correlates with it (the best candidate, 0x20000, is set on 833 layers
-/// of which 486 have fresnel — not the near-1.0 the 0x4000 transform bit
-/// shows). Its two arms differ only where the shading normal faces AWAY from
-/// the camera: `1 - saturate(-dot(N,V))` and `1 - abs(dot(N,V))` are equal for
-/// every front-facing pixel. The shader takes the `abs` arm, which is the one
-/// that keeps a rim on both sides of a two-sided surface.
+/// `b_i<Layer>FresnelSaturate` is LAYR 0x20000 (the layer key builder,
+/// 0x102B5B8E0): `1 - saturate(-dot(N,V))` rather than `1 - abs(dot(N,V))`.
+/// The two differ only where the normal faces away from the camera.
 void ResolveFresnel(const TextureLayer& layer, M3Layer& out) {
     out.fresnelMode = static_cast<u8>(layer.fresnelMode);
     if (out.fresnelMode == 0)
@@ -87,6 +73,7 @@ void ResolveFresnel(const TextureLayer& layer, M3Layer& out) {
     out.fresnelExponentBiasScale = {layer.fresnelExponent, layer.fresnelMin,
                                     layer.fresnelMax - layer.fresnelMin};
     const u32 f = static_cast<u32>(layer.flags);
+    out.fresnelSaturate = (f & kLayerFresnelSaturate) != 0;
     if ((f & static_cast<u32>(TextureLayerFlag::FresnelTransform)) == 0)
         return;
     out.fresnelFlags = 0x1u;
@@ -99,9 +86,104 @@ void ResolveFresnel(const TextureLayer& layer, M3Layer& out) {
 /// Resolve one MATM entry into @p s — the shared half of the geoset loop and
 /// the appended per-`RIB_` block. Leaves `s.valid` false when the entry does
 /// not resolve to a standard material, exactly as the loop always did.
+// The pool registers, in slot order: every textured 2D layer one. The
+// census's widest material fills 10 of the 13; past them a layer is off.
+void AssignRegisters(M3Surface& s) {
+    u32 next = 0;
+    for (u32 slot = 0; slot < kM3LayerCount; ++slot) {
+        M3Layer& l = s.layers[slot];
+        if (slot == kM3LayerEnvironment || l.mode != 1)
+            continue;
+        if (next < kM3RegisterPoolSize)
+            l.reg = static_cast<u8>(next++);
+        else
+            l.mode = 0;
+    }
+}
+
+// A DIS_ (U4): its normal map on the Normal slot and its strength map on the
+// AlphaMask slot, both read raw. It blends like a transparent surface, but
+// only into the distortion buffer.
+void ResolveDisplacementMaterial(const Model& model, u32 matmIndex,
+                                 const std::unordered_map<std::string, i32>& textureIndex,
+                                 M3Surface& s) {
+    if (matmIndex >= model.materialMaps.size())
+        return;
+    const auto& map = model.materialMaps[matmIndex];
+    if (map.materialType != ::whiteout::m3::MaterialType::Displacement ||
+        map.materialIndex >= model.displacementMaterials.size())
+        return;
+    const auto& dis = model.displacementMaterials[map.materialIndex];
+    s = M3Surface{};
+    s.valid = true;
+    s.kind = M3SurfaceKind::Displacement;
+    s.blendMode = BlendMode::AlphaBlend;
+    s.priority = static_cast<i32>(dis.priority);
+    s.displaceStrength = dis.strength.initValue;
+    const auto take = [&](const std::optional<TextureLayer>& src, u32 slot) {
+        if (!src || !io::M3LayerActive(*src))
+            return;
+        M3Layer& out = s.layers[slot];
+        out.mode = io::M3LayerHasTexture(*src) ? u8{1} : u8{2};
+        if (out.mode == 1) {
+            const auto it = textureIndex.find(io::M3TextureKey(io::M3CleanPath(src->texturePath), false, true));
+            if (it != textureIndex.end())
+                out.textureId = it->second;
+        }
+        out.channels = static_cast<u8>(slot == kM3LayerNormal ? src->colorType : ColorChannelSelect::Alpha);
+        out.wrapFlags = LayerWrapFlags(*src);
+        out.tint = LayerTint(*src, out.mode == 2);
+    };
+    take(dis.normalMap, kM3LayerNormal);
+    take(dis.strengthMap, static_cast<u32>(M3LayerSlot::AlphaMask));
+    AssignRegisters(s);
+}
+
+// An STBM, the "splat terrain bake": the game blends its diffuse, normal and
+// specular into the terrain's own under a mask alpha (terrainblend.fx
+// BLEND_PROJECTOR_*). With the grid for terrain that is a lit surface blended
+// by the diffuse's alpha.
+void ResolveSplatBakeMaterial(const Model& model, u32 matmIndex,
+                              const std::unordered_map<std::string, i32>& textureIndex, M3Surface& s) {
+    if (matmIndex >= model.materialMaps.size())
+        return;
+    const auto& map = model.materialMaps[matmIndex];
+    if (map.materialType != ::whiteout::m3::MaterialType::SplatTerrainBake ||
+        map.materialIndex >= model.stbMaterials.size())
+        return;
+    const auto& stb = model.stbMaterials[map.materialIndex];
+    s = M3Surface{};
+    s.valid = true;
+    s.blendMode = BlendMode::AlphaBlend;
+    // `view` is the slot whose texture view the map was collected under.
+    const auto take = [&](const std::optional<TextureLayer>& src, M3LayerSlot slot, M3LayerSlot view,
+                          ColorChannelSelect channels) {
+        if (!src || !io::M3LayerHasTexture(*src))
+            return;
+        M3Layer& out = s.layers[static_cast<u32>(slot)];
+        out.mode = 1;
+        const auto key = io::M3TextureKey(io::M3CleanPath(src->texturePath), false, io::M3SlotIsLinear(view));
+        if (const auto it = textureIndex.find(key); it != textureIndex.end())
+            out.textureId = it->second;
+        out.channels = static_cast<u8>(channels);
+        out.wrapFlags = LayerWrapFlags(*src);
+        out.uvSource = static_cast<u8>(M3UvSourceFor(UVMappingMode::ExplicitUV0, false, M3Producer::Ribbon));
+    };
+    using Slot = M3LayerSlot;
+    if (stb.diffuseMap) {
+        take(stb.diffuseMap, Slot::Diffuse, Slot::Diffuse, stb.diffuseMap->colorType);
+        take(stb.diffuseMap, Slot::AlphaMask, Slot::Diffuse, ColorChannelSelect::Alpha);
+    }
+    if (stb.normalMap)
+        take(stb.normalMap, Slot::Normal, Slot::Normal, stb.normalMap->colorType);
+    if (stb.specularMap)
+        take(stb.specularMap, Slot::Specular, Slot::Specular, stb.specularMap->colorType);
+    AssignRegisters(s);
+}
+
 void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
                             const std::unordered_map<std::string, i32>& textureIndex,
-                            M3Surface& s) {
+                            M3Producer producer, M3Surface& s) {
     const StandardMaterial* mat = io::M3StandardForMaterial(model, matmIndex);
     if (!mat)
         return;
@@ -112,6 +194,14 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
     s.valid = true;
     s.blendMode = mat->blendMode;
     s.materialFlags = static_cast<u32>(mat->flags);
+    const u32 extra = static_cast<u32>(mat->additionalFlags);
+    s.vertexColor = (extra & 0x4u) != 0;
+    s.vertexAlpha = (extra & 0x8u) != 0;
+    s.twoSided = (s.materialFlags & static_cast<u32>(::whiteout::m3::MaterialFlag::TwoSided)) != 0 ||
+                 (extra & 0x400u) != 0;
+    s.depthBlend = (extra & 3u) == 1u && (s.materialFlags & 0x40000u) == 0 &&
+                   mat->blendMode != ::whiteout::m3::BlendMode::Opaque && mat->depthBlendFalloff > 0.0f;
+    s.depthBlendFalloff = s.depthBlend ? mat->depthBlendFalloff : 0.0f;
     s.priority = mat->priority;
     s.specularExponent = mat->specularExponent > 0.0f ? mat->specularExponent : 20.0f;
     if (mat->alphaTestThreshold > 0) {
@@ -177,20 +267,25 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
             continue;
         out.mode = io::M3LayerHasTexture(*layer) ? u8{1} : u8{2};
         if (out.mode == 1) {
-            std::string key = io::M3CleanPath(layer->texturePath);
-            std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) {
-                return static_cast<char>(std::tolower(c));
-            });
+            const auto s = static_cast<M3LayerSlot>(slot);
+            const std::string key = io::M3TextureKey(io::M3CleanPath(layer->texturePath),
+                                                     s == M3LayerSlot::Environment,
+                                                     io::M3SlotIsLinear(s));
             if (auto it = textureIndex.find(key); it != textureIndex.end())
                 out.textureId = it->second;
         }
-        out.uvSource = ResolveUvSource(*layer);
+        out.uvMapping = static_cast<u8>(layer->uvMapping);
+        out.uvRandomOffset = (static_cast<u32>(layer->flags) & kLayerUvRandomOffset) != 0;
+        out.uvSource = static_cast<u8>(M3UvSourceFor(layer->uvMapping, out.uvRandomOffset, producer));
         out.particleFlipbookUv = layer->uvMapping == UVMappingMode::ParticleFlipbook;
         out.channels = static_cast<u8>(layer->colorType);
         out.wrapFlags = LayerWrapFlags(*layer);
         out.uvTransformId = io::M3UvTransformId(matIndex, static_cast<M3LayerSlot>(slot));
         ResolveFresnel(*layer, out);
 
+        // The slot's multiplier beyond the layer's own (hdrSpecular x the
+        // energy dim, the env constant). Retail applies it to the layer's
+        // finished value, after ColorClamp and the fresnel term.
         f32 extraMul = 1.0f;
         switch (static_cast<M3LayerSlot>(slot)) {
         case M3LayerSlot::Diffuse:
@@ -205,7 +300,6 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
             break;
         case M3LayerSlot::Specular:
             extraMul = hdrSpec;
-            s.specularScale = hdrSpec;
             if (mat->specularMode == SpecularMode::AlphaOnly)
                 out.channels = static_cast<u8>(ColorChannelSelect::Alpha);
             break;
@@ -217,6 +311,7 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
             break;
         case M3LayerSlot::AlphaMask:
         case M3LayerSlot::AlphaMask2:
+        case M3LayerSlot::AmbientOcclusion:
             // A mask samples its alpha unless the author picked a channel.
             if (layer->colorType == ColorChannelSelect::RGB)
                 out.channels = static_cast<u8>(ColorChannelSelect::Alpha);
@@ -232,7 +327,8 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
         default:
             break;
         }
-        out.tint = LayerTint(*layer, extraMul);
+        out.tint = LayerTint(*layer, out.mode == 2);
+        out.postScale = extraMul;
         // A Color-flag alpha mask is a fade carrier — the layer the WC3
         // and WoW conversions (and Blizzard's own) animate. Its REST is the
         // map alpha a frame without a sample draws with; the evaluator's
@@ -244,7 +340,7 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
              static_cast<M3LayerSlot>(slot) == M3LayerSlot::AlphaMask2)) {
             out.mapAlpha = std::clamp(layer->mapAlpha.initValue, 0.0f, 1.0f);
         }
-        out.add = layer->rgbAdd.initValue * extraMul;
+        out.add = layer->rgbAdd.initValue;
         out.invert =
             (static_cast<u32>(layer->flags) & static_cast<u32>(TextureLayerFlag::ColorInvert))
                 ? u8{1}
@@ -253,6 +349,15 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
             (static_cast<u32>(layer->flags) & static_cast<u32>(TextureLayerFlag::ColorClamp))
                 ? u8{1}
                 : u8{0};
+    }
+
+    AssignRegisters(s);
+
+    if (mat->getVersion() >= 19) {
+        const auto& f = mat->normalBlendFactors;
+        const auto at = [&](usize i) { return i < f.size() ? f[i].initValue : 0.0f; };
+        s.normalBlendFactors[0] = {at(0), at(1), at(2), at(3)};
+        s.normalBlendFactors[1] = {at(4), at(5), at(6), at(7)};
     }
 }
 
@@ -270,12 +375,9 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
     const std::vector<io::M3TextureRef> textures = io::CollectM3Textures(model);
     std::unordered_map<std::string, i32> textureIndex;
     textureIndex.reserve(textures.size());
-    for (std::size_t i = 0; i < textures.size(); ++i) {
-        std::string key = textures[i].path;
-        std::transform(key.begin(), key.end(), key.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        textureIndex.emplace(std::move(key), static_cast<i32>(i));
-    }
+    for (std::size_t i = 0; i < textures.size(); ++i)
+        textureIndex.emplace(io::M3TextureKey(textures[i].path, textures[i].cube, textures[i].linear),
+                             static_cast<i32>(i));
 
     auto& surfaces = table->Surfaces();
     surfaces.resize(emittedRegions.size());
@@ -296,56 +398,186 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
 
         // The MATM index the adapter settled on for this geoset — the region's
         // first batch, or one section of the composite that batch names.
-        if (g < emittedMaterials.size())
-            ResolveSurfaceMaterial(model, emittedMaterials[g], textureIndex, s);
-    }
-
-    // One appended surface per `RIB_` material ref: a material only a ribbon
-    // references has no geoset and therefore no entry above, and the ribbon
-    // draw path routes through the same table (RIBBON_SERVICE.md §4).
-    // Registration stamps `ribbonSurfaceBase + i` into the emitter's desc.
-    if (!model.ribbonEmitters.empty()) {
-        table->SetRibbonSurfaceBase(static_cast<i32>(surfaces.size()));
-        for (const auto& rib : model.ribbonEmitters) {
-            M3Surface s;
-            ResolveSurfaceMaterial(model, rib.materialIndex, textureIndex, s);
-            surfaces.push_back(s);
+        if (g < emittedMaterials.size()) {
+            ResolveSurfaceMaterial(model, emittedMaterials[g], textureIndex, M3Producer::Geoset, s);
+            if (!s.valid)
+                ResolveDisplacementMaterial(model, emittedMaterials[g], textureIndex, s);
         }
     }
 
-    // And one per `PAR_` material ref, for the same reason. It follows the
-    // ribbon block rather than sharing it: the two id spaces are independent,
-    // so a model with three ribbons and two emitters gets five appended rows
-    // and each emitter still finds its own at `particleSurfaceBase + i`.
-    if (!model.particleEmitters.empty()) {
-        table->SetParticleSurfaceBase(static_cast<i32>(surfaces.size()));
-        for (const auto& par : model.particleEmitters) {
+    // The emitters' rows: a material only a ribbon or a particle emitter
+    // references has no geoset and therefore no entry above, and both draw
+    // paths route through the same table (RIBBON_SERVICE.md §4). A standard
+    // material is one row; a composite one row per standard section, each
+    // drawn as its own pass like a geoset's sections (CCompositeMaterial,
+    // 0x1028B6F70); anything else none, and the emitter draws nothing.
+    // Registration stamps the range into the emitter's desc. The two id spaces
+    // are independent, so the particle block follows the ribbon one.
+    const auto appendEmitter = [&](u32 matm, M3Producer producer) {
+        M3SurfaceTable::Range range{static_cast<i32>(surfaces.size()), 0};
+        const auto push = [&](u32 index) {
             M3Surface s;
-            ResolveSurfaceMaterial(model, par.materialIndex, textureIndex, s);
+            ResolveSurfaceMaterial(model, index, textureIndex, producer, s);
+            if (!s.valid)
+                ResolveDisplacementMaterial(model, index, textureIndex, s);
+            if (!s.valid)
+                ResolveSplatBakeMaterial(model, index, textureIndex, s);
+            if (!s.valid)
+                return;
             surfaces.push_back(s);
+            ++range.count;
+        };
+        if (const auto* composite = io::M3CompositeForMaterial(model, matm)) {
+            for (const auto& section : composite->sections)
+                push(section.materialIndex);
+        } else {
+            push(matm);
         }
+        return range;
+    };
+    for (const auto& rib : model.ribbonEmitters)
+        table->RibbonRanges().push_back(appendEmitter(rib.materialIndex, M3Producer::Ribbon));
+    for (const auto& par : model.particleEmitters)
+        table->ParticleRanges().push_back(appendEmitter(par.materialIndex, M3Producer::Particle));
+    // A projector's splat reads one UV, which splat.fx hands every layer, so a
+    // ribbon's mapping rule serves it when the vertex repeats (u, v) in both
+    // pairs. Its alpha rides the vertex whatever the material says.
+    for (const auto& proj : model.projections) {
+        const auto range = appendEmitter(proj.materialReferenceIndex, M3Producer::Ribbon);
+        for (i32 k = 0; k < range.count; ++k)
+            surfaces[static_cast<std::size_t>(range.first + k)].vertexAlpha = true;
+        table->ProjectorRanges().push_back(range);
     }
     return table;
 }
 
+u8 M3EffectiveBlend(const M3Surface& surface, f32 modelAlpha) {
+    const u8 blend = static_cast<u8>(surface.blendMode);
+    if (modelAlpha >= 1.0f && !surface.vertexAlpha)
+        return blend;
+    if (surface.blendMode == BlendMode::Opaque)
+        return static_cast<u8>(BlendMode::AlphaBlend);
+    if (surface.blendMode == BlendMode::Add)
+        return static_cast<u8>(BlendMode::AlphaAdd);
+    return blend;
+}
+
+f32 M3AlphaRef(const M3Surface& surface, f32 modelAlpha) {
+    if (surface.alphaTestThreshold <= 0.0f)
+        return 0.0f;
+    return std::max(surface.alphaTestThreshold * std::clamp(modelAlpha, 0.0f, 1.0f), 1.0f / 255.0f);
+}
+
 bool M3ParticleFlipbookUv(const M3Surface& surface) {
     for (const auto& layer : surface.layers) {
-        if (layer.mode != 0)
-            return layer.particleFlipbookUv;
+        if (layer.mode != 0 && layer.particleFlipbookUv)
+            return true;
     }
     return false;
 }
 
-core::SurfaceClass M3ClassifySurface(const M3Surface& surface) {
+M3UvSource M3UvSourceFor(UVMappingMode mapping, bool randomOffset, M3Producer producer) {
+    using U = UVMappingMode;
+    using S = M3UvSource;
+    const auto planar = [](U m, S x) {
+        switch (m) {
+        case U::PlanarLocalX:
+        case U::PlanarWorldX:
+            return x;
+        case U::PlanarLocalY:
+        case U::PlanarWorldY:
+            return static_cast<S>(static_cast<u8>(x) + 1);
+        default:
+            return static_cast<S>(static_cast<u8>(x) + 2);
+        }
+    };
+    switch (mapping) {
+    case U::ScreenSpace:
+        return S::Screen;
+    case U::PlanarLocalX:
+    case U::PlanarLocalY:
+    case U::PlanarLocalZ:
+        // A particle's or a ribbon's "local" position is its world one.
+        return planar(mapping, producer == M3Producer::Geoset ? S::PlanarLocalX : S::PlanarWorldX);
+    case U::PlanarWorldX:
+    case U::PlanarWorldY:
+    case U::PlanarWorldZ:
+        // Geosets keep UV set 0: their world tiling is the map's.
+        return producer == M3Producer::Geoset ? S::Uv01Xy : planar(mapping, S::PlanarWorldX);
+    default:
+        break;
+    }
+    switch (producer) {
+    case M3Producer::Geoset:
+        switch (mapping) {
+        case U::ExplicitUV1:
+            return S::Uv01Zw;
+        case U::ExplicitUV2:
+            return S::Uv23Xy;
+        case U::ExplicitUV3:
+            return S::Uv23Zw;
+        default:
+            return S::Uv01Xy;
+        }
+    case M3Producer::Particle:
+        switch (mapping) {
+        case U::ParticleFlipbook:
+            return S::Uv01Xy;
+        case U::ExplicitUV0:
+        case U::ExplicitUV1:
+        case U::ExplicitUV2:
+        case U::ExplicitUV3:
+            return randomOffset ? S::RandomOffset : S::Uv01Zw;
+        default:
+            return S::Zero;
+        }
+    case M3Producer::Ribbon:
+        switch (mapping) {
+        case U::ExplicitUV2:
+        case U::ExplicitUV3:
+            return S::Uv01Zw;
+        case U::ExplicitUV0:
+        case U::ExplicitUV1:
+        case U::ParticleFlipbook:
+            return S::Uv01Xy;
+        default:
+            return S::Zero;
+        }
+    }
+    return S::Uv01Xy;
+}
+
+core::SurfaceClass M3ClassifySurface(const M3Surface& surface, f32 modelAlpha) {
     core::SurfaceClass c;
+    if (surface.kind == M3SurfaceKind::Displacement) {
+        // Only into the distortion buffer (D3's phase 3), never the scene.
+        c.blend = core::BlendClass::Transparent;
+        c.needsDistortion = surface.valid;
+        return c;
+    }
     c.visible = surface.valid;
-    if (surface.blendMode == BlendMode::Opaque) {
+    if (M3EffectiveBlend(surface, modelAlpha) == static_cast<u8>(BlendMode::Opaque)) {
         c.blend = surface.alphaTestThreshold > 0.0f ? core::BlendClass::AlphaKey
                                                     : core::BlendClass::Opaque;
     } else {
         c.blend = core::BlendClass::Transparent;
+        // DepthPrepass: a transparent surface first lays its own depth down,
+        // so it hides its own far side.
+        c.needsDepthTwin =
+            (surface.materialFlags & static_cast<u32>(::whiteout::m3::MaterialFlag::DepthPrepass)) != 0;
     }
     return c;
+}
+
+Vector4f M3LayerTint(bool solid, const Vector4f& color, f32 multiply) {
+    // Retail multiplies all four channels (`cResult * multiply`,
+    // ComputeLayerColorInternal), so a mask layer's multiply IS its weight --
+    // Blizzard's own Warcraft III conversions fade a ghost with exactly that
+    // (`alphaLayer1.rgbMultiply = 0.66`). The LAYR colour reaches only a solid
+    // layer's ConstantColor (0x1028AD120).
+    if (!solid)
+        return {multiply, multiply, multiply, multiply};
+    return {color.x * multiply, color.y * multiply, color.z * multiply, color.w * multiply};
 }
 
 } // namespace whiteout::flakes::renderer::profiles::sc2_heroes

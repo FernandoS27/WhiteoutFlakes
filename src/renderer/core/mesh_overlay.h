@@ -20,6 +20,8 @@
 
 namespace whiteout::flakes::renderer::core {
 
+struct DisplayCurve;
+
 // One byte per vertex and per face. Bits, so a hovered selection is both.
 enum MeshElementFlag : u8 {
     kMeshElementSelected = 1u << 0,
@@ -352,6 +354,10 @@ inline constexpr u32 kMeshMarkUnset = 0xFF000000u;
 // leaves the struct's.
 MeshOverlayColors MeshOverlayColorsFor(DebugView view, u32 teamColorRgb, u32 backgroundRgb,
                                        f32 hdrExposure = 0.0f, u32 selectedRgb = kMeshMarkUnset,
+                                       u32 hoveredRgb = kMeshMarkUnset);
+// The same through the frame's own curve (a StarCraft II frame's is not ACES).
+MeshOverlayColors MeshOverlayColorsFor(DebugView view, u32 teamColorRgb, u32 backgroundRgb,
+                                       const DisplayCurve& hdr, u32 selectedRgb = kMeshMarkUnset,
                                        u32 hoveredRgb = kMeshMarkUnset);
 // The display values alone, which is what the colours are with no exposure.
 MeshOverlayColors MeshOverlayDisplayColors(DebugView view, u32 teamColorRgb, u32 backgroundRgb,

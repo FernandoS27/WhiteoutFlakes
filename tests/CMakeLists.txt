@@ -494,6 +494,9 @@ wdx_add_test(physics_cloth_census_test physics_cloth_census_test.cpp)
 # What a shipped .m3 keeps through WEM and back out, over one game's whole
 # storage (EDIT_MODE_SC2_PROFILE_PLAN.md S0.1). Hidden: `[.m3-carry]`.
 wdx_add_test(m3_carry_census_test m3_carry_census_test.cpp)
+# Which shipped models carry each material, particle and ribbon axis the SC2
+# render plan changes (SC2_RENDER_PLAN.md Phase 0.2). Hidden: `[.m3-render-census]`.
+wdx_add_test(m3_render_census_test m3_render_census_test.cpp)
 # G-S3a: a shipped .m3 entered as Edit Mode enters it, saved and exported, is
 # the file it was (EDIT_MODE_SC2_PROFILE_PLAN.md S3a); and G-S3e, the pose feed
 # on it is the game's playback. Hidden: `[.sc2-entry]`.
@@ -972,6 +975,9 @@ if(WDX_ENABLE_M3)
     # the canonical texture set, layer fallbacks, classification. Synthetic
     # models, no device.
     wdx_add_test(m3_surface_table_test m3_surface_table_test.cpp)
+    # StarCraft II's tonemap operators and their inverses, and the
+    # lightdata.xml reader's layering on a synthetic catalog. No device.
+    wdx_add_test(sc2_tonemap_test sc2_tonemap_test.cpp)
     # The SC2 ribbon module measured against the ORIGINAL: replays the goldens
     # `tools/sc2_ribbon_oracle/` recorded from the real 4.8 client under
     # Unicorn. No emulator or binary needed at test time — that is the point.

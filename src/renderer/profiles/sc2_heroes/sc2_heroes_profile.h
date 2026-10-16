@@ -58,6 +58,9 @@ public:
             TargetDesc{TargetSlot::GBufferDiffuse, gfx::Format::R8G8B8A8_UNORM, 1.0f},
             TargetDesc{TargetSlot::AmbientOcclusion, gfx::Format::R8G8B8A8_UNORM, 1.0f},
             TargetDesc{TargetSlot::Bloom, gfx::Format::R11G11B10_FLOAT, 0.5f},
+            TargetDesc{TargetSlot::ShadowMap, gfx::Format::D32_FLOAT, 1.0f},
+            // (key shadow, AO): the screen mask the M3 material reads at t12.
+            TargetDesc{TargetSlot::ShadowMask, gfx::Format::R8G8B8A8_UNORM, 1.0f},
             TargetDesc{TargetSlot::Backbuffer, gfx::Format::R8G8B8A8_UNORM, 1.0f},
         };
         // No ShadowMap pass or target: nothing casts one yet, and declaring a
@@ -69,10 +72,37 @@ public:
         // fills them" is stated per model. That is why an unlit fallback
         // actor coexists: its PSO declares the same attachment count and
         // masks the extra writes.
+        // The prepass and the screen mask (SC2_RENDER_PLAN.md D7): the opaque
+        // surfaces' depth and normal, the AO from them (Gtao, its apply off),
+        // the key light's cascade, and the mask both reach the material
+        // through. The game computes AO and shadow ahead of its forward pass,
+        // so they scale the ambient, fill and key lights alone. The predicates
+        // are the pipeline's.
+        passes_.push_back({PassSlot::Normals,
+                           [] { return false; },
+                           0,
+                           0,
+                           TargetBits({TargetSlot::Depth, TargetSlot::LinearDepth,
+                                       TargetSlot::Normal})});
+        passes_.push_back({PassSlot::Gtao,
+                           [] { return false; },
+                           TargetBits({TargetSlot::LinearDepth, TargetSlot::Normal}),
+                           0,
+                           TargetBit(TargetSlot::AmbientOcclusion)});
+        passes_.push_back({PassSlot::ShadowMap,
+                           [] { return false; },
+                           0,
+                           0,
+                           TargetBit(TargetSlot::ShadowMap)});
+        passes_.push_back({PassSlot::ShadowMask,
+                           [] { return false; },
+                           TargetBit(TargetSlot::LinearDepth),
+                           TargetBits({TargetSlot::AmbientOcclusion, TargetSlot::ShadowMap}),
+                           TargetBit(TargetSlot::ShadowMask)});
         passes_.push_back({PassSlot::GBuffer,
                            nullptr,
                            0,
-                           0,
+                           TargetBit(TargetSlot::ShadowMask),
                            TargetBits({TargetSlot::SceneColor, TargetSlot::Depth,
                                        TargetSlot::LinearDepth, TargetSlot::Normal,
                                        TargetSlot::GBufferDiffuse})});
@@ -81,28 +111,25 @@ public:
                            TargetBit(TargetSlot::Depth),
                            0,
                            TargetBit(TargetSlot::SceneColor)});
-        // Live now that M3StandardShading writes real normals and linear
-        // depth — the predicate is replaced by ProfileForMode with the
-        // service-backed one, exactly as Wc3Hd's is. This was the moment the
-        // old `[]{ return false; }` gate was declared for.
-        passes_.push_back({PassSlot::Gtao,
-                           [] { return false; },
-                           TargetBits({TargetSlot::LinearDepth, TargetSlot::Normal}),
-                           0,
-                           TargetBits({TargetSlot::AmbientOcclusion, TargetSlot::SceneColor})});
         // The M3 deferred local-light pass (M3_SIMPLE_MATERIAL_DESIGN §4):
         // reads the sidecar, adds onto SceneColor. Unconditional in the
         // declaration — the dispatch self-gates on collected lights — which
         // also keeps ValidateProfile's conditional-writer rule trivially
-        // satisfied. It necessarily runs after the scene pass closes (the
-        // sidecar becomes SRV-readable then), and the scene pass already
-        // contains the transparent queue — so a transparent pixel over a lit
-        // opaque gains the opaque's light response on top. Known v1 artifact;
-        // the real engine's TransparentLocalLights routing is full-plan work.
+        // satisfied. The scene pass runs the lights in its break after the
+        // opaques (SC2_RENDER_PLAN.md D5), so the transparents never take the
+        // opaque surface's light, and this slot then has nothing left; it
+        // lights only on a backend that cannot resume the pass.
         passes_.push_back({PassSlot::DeferredLights,
                            nullptr,
                            TargetBits({TargetSlot::LinearDepth, TargetSlot::Normal,
                                        TargetSlot::GBufferDiffuse}),
+                           0,
+                           TargetBit(TargetSlot::SceneColor)});
+        // A DIS_ (heat haze) bends the finished scene through D3's distortion
+        // buffer and resolve. The predicate is the pipeline's.
+        passes_.push_back({PassSlot::Distortion,
+                           [] { return false; },
+                           TargetBits({TargetSlot::SceneColor, TargetSlot::Depth}),
                            0,
                            TargetBit(TargetSlot::SceneColor)});
         // DoF stays gated off: it would run on real depth now, but nothing
@@ -144,8 +171,20 @@ public:
     bool LinearShading() const override {
         return true;
     }
+    // The game shades in gamma space (SC2_RENDER_PLAN.md U1): CorrectGamma is
+    // off on every shipped rig, no shipped .fx decodes sRGB, and the Filmic
+    // operator linearises its own input.
+    bool DecodesSrgbColors() const override {
+        return false;
+    }
     f32 WorldScale() const override {
         return kSc2UnitsToRendererUnits;
+    }
+    core::TonemapRule Tonemap() const override {
+        return core::TonemapRule::Sc2;
+    }
+    core::ShadowRule Shadows() const override {
+        return core::ShadowRule::Sc2;
     }
     core::UnlitLightingModel UnlitLighting() const override {
         // Per-pixel Lambert — the diffuse half of WoW's Blinn-Phong, chosen

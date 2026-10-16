@@ -89,6 +89,7 @@ void DrawTraceRecorder::End() {
 void DrawTraceRecorder::Clear() {
     trace_.frames.clear();
     ctx_ = {};
+    unresolved_ = 0;
 }
 
 void DrawTraceRecorder::BeginFrame(i32 frame) {

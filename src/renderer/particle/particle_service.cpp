@@ -1,6 +1,7 @@
 #include "renderer/particle/particle_service.h"
 
 #include "renderer/particle/sc2/sc2_runtime.h"
+#include "renderer/sc2/sc2_world_vertex.h"
 
 namespace whiteout::flakes::renderer::particle {
 
@@ -30,12 +31,20 @@ void ParticleService::RemoveModel(ModelId model) {
     while (it != emitters_.end() && it->first.model == model)
         it = emitters_.erase(it);
     owed_.erase(model);
+    sc2Forces_.Remove(model);
 }
 
 void ParticleService::Clear() {
     std::lock_guard<std::mutex> lock(mutex_);
     emitters_.clear();
     owed_.clear();
+    sc2Forces_.Clear();
+}
+
+void ParticleService::SetForceFieldsSc2(ModelId model,
+                                        std::span<const renderer::sc2::ForceFieldInstance> fields) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    sc2Forces_.Set(model, fields);
 }
 
 void ParticleService::ResetEmitters() {
@@ -128,6 +137,9 @@ bool ParticleService::RemoveEmitter(ModelId model, ParticleOutput output, i32 em
 void ParticleService::Simulate(f32 dt, const std::function<bool(ModelId)>& frozen) {
     std::lock_guard<std::mutex> lock(mutex_);
     std::vector<sc2::RoutedSpawnRequest> routed;
+    // Every model's force fields as the actor layer left them this frame: the
+    // list each SC2 emitter's world search walks, and the ribbons after it.
+    sc2Forces_.Rebuild();
     // A model's emitters are contiguous in key order: it is asked once.
     ModelId model = 0;
     bool first = true, skip = false;
@@ -147,10 +159,13 @@ void ParticleService::Simulate(f32 dt, const std::function<bool(ModelId)>& froze
         }
         if (skip)
             continue;
-        e->Update(step, emissionScaler_);
         Emitter2* e2 = e->AsEmitter2();
+        if (e2)
+            e2->SetForceFieldsSc2(sc2Forces_.Owned(model), sc2Forces_.World());
+        e->Update(step, emissionScaler_);
         if (!e2)
             continue;
+        e2->SetForceFieldsSc2({}, {});
         // An SC2 emitter's requests of its children leave right after its own
         // step, into the child's inbox: a child later in this walk takes them
         // this frame and one earlier takes them next frame, as retail's update
@@ -256,6 +271,20 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
             const i32 vcount = e.BuildGeometry(refractIn, out.refraction->vertices);
             if (vcount > 0)
                 out.refraction->draws.push_back(MakeDraw(h, model, id, offset, vcount, origin));
+            return;
+        }
+        // A StarCraft II emitter with an M3 surface (or one whose material has
+        // no standard form, which the draw counts and skips) writes the M3
+        // material's own vertex into its own stream.
+        if (out.sc2 && (h.material->m3Surface >= 0 || h.material->sc2Unresolved)) {
+            BuildGeometryInput sc2In = in;
+            sc2In.d3 = nullptr;
+            sc2In.sc2 = out.sc2;
+            std::vector<Vertex> unused;
+            const i32 offset = (i32)out.sc2->size();
+            const i32 vcount = e.BuildGeometry(sc2In, unused);
+            if (vcount > 0)
+                out.draws.push_back(MakeDraw(h, model, id, offset, vcount, origin));
             return;
         }
         // A World of Warcraft single-texture emitter takes the same stream and

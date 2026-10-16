@@ -82,8 +82,12 @@ struct ChildModelEvent {
     // Transform events only. Zero when the emitter wants the child hidden this
     // frame without ending its life — an M2 model particle blinked off by
     // twinkle, which the client expresses by clearing the child model's own
-    // render flags. PE1 has no twinkle and leaves this at 1.
+    // render flags. PE1 has no twinkle and leaves this at 1. An SC2 model
+    // particle's is its pose alpha.
     f32 visibility = 1.0f;
+    // Transform events only: an SC2 model particle's pose tint, which the
+    // child multiplies into its material after the vertex colour.
+    Vector3f tint{1.0f, 1.0f, 1.0f};
 };
 
 /// @brief One emitter's child-model output: which child each slot holds, and the
@@ -176,10 +180,12 @@ public:
     /// Where the child @p slot holds is this frame. The caller asks `Holds`
     /// first, so a slot with no child costs no transform.
     void Transform(u32 slot, const Matrix44f& xf, f32 visibility,
-                   std::vector<ChildModelEvent>& out) const {
+                   std::vector<ChildModelEvent>& out,
+                   const Vector3f& tint = {1.0f, 1.0f, 1.0f}) const {
         ChildModelEvent ev = Event(ChildModelEvent::Kind::Transform, handles_[slot]);
         ev.transform = xf;
         ev.visibility = visibility;
+        ev.tint = tint;
         out.push_back(ev);
     }
 

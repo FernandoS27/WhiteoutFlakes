@@ -622,13 +622,13 @@ void DebugRenderer::RenderSceneOverlay() {
     // the mesh overlay's marks do: written as they are, a state's colour came
     // out washed and a dimmed line hardly dimmer than a lit one.
     const bool tonemapped = rs_.Pipeline().SceneIsTonemapped();
-    const f32 exposure = rs_.Settings().GetTonemapExposure();
+    const core::DisplayCurve curve = rs_.Pipeline().FrameDisplayCurve();
     std::vector<OverlayVertex> mapped;
     const auto draw = [&](gfx::PipelineHandle pso, const std::vector<OverlayVertex>& list) {
         if (list.empty())
             return;
         cmd->BindPipeline(pso);
-        if (!tonemapped || exposure <= 0.0f) {
+        if (!tonemapped || curve.exposure <= 0.0f) {
             DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), list);
             return;
         }
@@ -641,7 +641,7 @@ void DebugRenderer::RenderSceneOverlay() {
             if (v.color.x != from.x || v.color.y != from.y || v.color.z != from.z) {
                 from = v.color;
                 f32 rgb[3] = {from.x, from.y, from.z};
-                core::HdrSceneColorFor(rgb, exposure);
+                core::HdrMarkColorFor(curve, rgb);
                 to = {rgb[0], rgb[1], rgb[2], from.w};
             }
             v.color = {to.x, to.y, to.z, v.color.w};

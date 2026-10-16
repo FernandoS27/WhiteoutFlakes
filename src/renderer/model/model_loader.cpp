@@ -39,6 +39,7 @@
 #if WDX_ENABLE_M3
 #include "io/m3/m3_model_adapter.h"
 #include "renderer/profiles/sc2_heroes/m3_surface_table.h"
+#include "renderer/profiles/sc2_heroes/sc2_light_rig.h"
 #include "renderer/profiles/sc2_heroes/sc2_model_catalog.h"
 #endif
 #if WDX_ENABLE_D3
@@ -567,6 +568,12 @@ profiles::sc2_heroes::Sc2ModelCatalog& ModelLoader::Sc2Catalog() {
     if (!sc2Catalog_)
         sc2Catalog_ = std::make_unique<profiles::sc2_heroes::Sc2ModelCatalog>();
     return *sc2Catalog_;
+}
+
+profiles::sc2_heroes::Sc2LightRigs& ModelLoader::Sc2LightRigs() {
+    if (!sc2LightRigs_)
+        sc2LightRigs_ = std::make_unique<profiles::sc2_heroes::Sc2LightRigs>();
+    return *sc2LightRigs_;
 }
 #endif
 
@@ -1903,6 +1910,13 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
             auto& catalog = Sc2Catalog();
             catalog.SetContentProvider(provider);
             catalog.Apply(*m3, ref);
+            // The rigs it is lit by, from the same install: Heroes' own when
+            // the model is a Heroes asset.
+            std::string lower = ref.IsPath() ? ref.path : std::string{};
+            for (char& c : lower)
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            const bool heroes = lower.find(".storm") != std::string::npos;
+            Sc2LightRigs().SetContentProvider(provider, heroes);
         }
         source = m3;
     }
@@ -2025,22 +2039,24 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
             anyValid |= s.valid;
 
         // The `RIB_` emitters register here rather than beside the WC3 loop:
-        // their descs carry the surface index this table just appended for
-        // each ribbon material and that surface's priority as the transparent
-        // sort key (RIBBON_SERVICE.md §4). An unresolved material leaves
-        // m3Surface at -1, which routes the draw down the BLS fallback.
+        // their descs carry the surfaces this table just appended for each
+        // ribbon material and the first one's priority as the transparent sort
+        // key (RIBBON_SERVICE.md §4). A material with no standard form gets no
+        // surface, and the ribbon draws nothing, as the game draws no
+        // standard pass for it.
         const auto sc2Ribbons = m3->GetSc2RibbonConfigs();
-        const i32 ribBase = table->RibbonSurfaceBase();
         // A respawn that keeps state hands back what the old actor ran, by id,
         // as the WC3 loops take theirs.
         KeptEffects* kept = respawn_.handle == actor.handle ? respawn_.kept : nullptr;
         for (i32 i = 0; i < (i32)sc2Ribbons.size(); ++i) {
             ribbon::RibbonDesc desc = ribbon::DescFromSc2Config(sc2Ribbons[i]);
-            if (ribBase >= 0) {
-                if (const auto* s = table->Surface((u32)(ribBase + i)); s && s->valid) {
-                    desc.sc2.m3Surface = ribBase + i;
-                    desc.priorityPlane = s->priority;
-                }
+            const auto range = table->RibbonSurfaces(static_cast<usize>(i));
+            if (range.count > 0) {
+                desc.sc2.m3Surface = range.first;
+                desc.sc2.m3SurfaceCount = range.count;
+                desc.priorityPlane = table->Surface(static_cast<u32>(range.first))->priority;
+            } else {
+                desc.sc2.unresolved = true;
             }
             if (kept)
                 for (auto& held : kept->ribbons)
@@ -2056,7 +2072,6 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
         // in the id space their own output declares: a ModelParticles emitter
         // emits child models, and the two spaces are separate id ranges.
         const auto sc2Particles = m3->GetSc2ParticleConfigs();
-        const i32 parBase = table->ParticleSurfaceBase();
         if (!sc2Particles.empty()) {
             // Shape 7 needs the model's own triangles. Built at most once per
             // TEMPLATE and shared by every actor of it; an actor spawned from a
@@ -2087,17 +2102,22 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
 
             for (i32 i = 0; i < (i32)sc2Particles.size(); ++i) {
                 auto desc = particle::DescFromSc2ParticleConfig(sc2Particles[i], sc2Particles);
-                if (parBase >= 0) {
-                    if (const auto* surf = table->Surface((u32)(parBase + i)); surf && surf->valid) {
-                        // Stamped BEFORE the desc is frozen, so nothing looks a
-                        // material up at draw time. The draw dispatcher
-                        // branches on the material's index, as
-                        // `DrawRibbonStrip` does.
-                        desc->material.m3Surface = parBase + i;
-                        desc->sc2.look.flipbookUv =
-                            profiles::sc2_heroes::M3ParticleFlipbookUv(*surf);
-                        desc->priorityPlane = surf->priority;
-                    }
+                // Stamped BEFORE the desc is frozen, so nothing looks a
+                // material up at draw time. The draw dispatcher branches on
+                // the material's index, as `DrawRibbonStrip` does; a material
+                // with no standard form leaves none, and the emitter simulates
+                // but draws nothing (SC2_RENDER_PLAN.md P2).
+                const auto range = table->ParticleSurfaces(static_cast<usize>(i));
+                if (range.count > 0) {
+                    const auto* surf = table->Surface(static_cast<u32>(range.first));
+                    desc->material.m3Surface = range.first;
+                    desc->material.m3SurfaceCount = range.count;
+                    desc->material.m3Distortion =
+                        surf->kind == profiles::sc2_heroes::M3SurfaceKind::Displacement;
+                    desc->sc2.look.flipbookUv = profiles::sc2_heroes::M3ParticleFlipbookUv(*surf);
+                    desc->priorityPlane = surf->priority;
+                } else {
+                    desc->material.sc2Unresolved = true;
                 }
                 // A ModelParticles emitter reports its particles as child
                 // actors, through the same handle allocator M2's use.

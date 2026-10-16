@@ -159,13 +159,19 @@ void ApplyWmoDoodadSets(renderer::RenderService& renderer, Actors spawned,
 #endif
 }
 
-std::optional<i32> AttachAnimations(Actors spawned, std::span<const std::filesystem::path> files) {
+std::optional<i32> AttachAnimations(renderer::SceneManager& scene, Actors spawned,
+                                    std::span<const std::filesystem::path> files) {
     for (const std::filesystem::path& ap : files) {
 #if WDX_ENABLE_M3
         std::ifstream in(ap, std::ios::binary);
         std::vector<u8> bytes;
         if (in)
             bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        // Not on disk: a storage path, read as the model beside it was.
+        if (bytes.empty()) {
+            if (auto stored = scene.GetContentProvider().ReadFile(io::PathToUtf8(ap)))
+                bytes = std::move(*stored);
+        }
         if (bytes.empty()) {
             std::cerr << "[dtrace] --attach-anim unreadable: " << io::PathToUtf8(ap) << std::endl;
             return exit_code::kSpawn;
@@ -197,6 +203,7 @@ std::optional<i32> AttachAnimations(Actors spawned, std::span<const std::filesys
         }
 #else
         (void)ap;
+        (void)scene;
         (void)spawned;
         std::cerr << "[dtrace] --attach-anim needs -DWDX_ENABLE_M3=ON" << std::endl;
         return exit_code::kSpawn;
@@ -320,6 +327,36 @@ void PrintParticles(renderer::RenderService& renderer, model::Actor& hero, io::M
                     std::cout << "*";
                 std::cout << ",";
             }
+            // The material's draw axes as the game derives them
+            // (SC2_RENDER_PLAN.md, Settled): vertex colour/alpha and the soft
+            // rule from `additionalFlags`, then each active layer's mapping and
+            // whether it takes the random UV offset (LAYR 0x2000).
+            const u32 extra = static_cast<u32>(mat->additionalFlags);
+            const u32 mflags = static_cast<u32>(mat->flags);
+            const bool soft = (mflags & static_cast<u32>(m3::MaterialFlag::DisableSoft)) == 0 &&
+                              (extra & 3u) == 1u && static_cast<u32>(mat->blendMode) != 0;
+            std::cout << " lit=" << ((mflags & static_cast<u32>(m3::MaterialFlag::Unshaded)) ? 0 : 1)
+                      << " vtx=" << ((extra & 4u) ? "c" : "") << ((extra & 8u) ? "a" : "")
+                      << ((extra & 0xCu) ? "" : "-") << " soft=" << (soft ? 1 : 0);
+            if (soft)
+                std::cout << "@" << mat->depthBlendFalloff;
+            std::cout << " uvmap=";
+            bool rnd = false;
+            for (u32 s = 0; s < static_cast<u32>(io::M3LayerSlot::Count); ++s) {
+                const auto* ls = io::M3LayerForSlot(*mat, static_cast<io::M3LayerSlot>(s));
+                if (!ls || !io::M3LayerActive(*ls))
+                    continue;
+                std::cout << s << ":" << static_cast<u32>(ls->uvMapping) << ",";
+                rnd = rnd || (static_cast<u32>(ls->flags) & 0x2000u) != 0;
+            }
+            std::cout << " rnd=" << (rnd ? 1 : 0);
+        }
+        // The force channels, and the fallback pair the game collects under.
+        {
+            const auto& raw = src.particleEmitters[i];
+            std::cout << " forces=0x" << std::hex << raw.localForces << "/0x" << raw.worldForces
+                      << ",fb=0x" << raw.localForcesFallback << "/0x" << raw.worldForcesFallback
+                      << std::dec;
         }
         // What the settle produced: a registered emitter holding nothing is the
         // difference between "the conversion landed" and "the emitter runs".

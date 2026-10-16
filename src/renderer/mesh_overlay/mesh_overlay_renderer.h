@@ -9,6 +9,7 @@
 
 #include "core/debug_view.h"
 #include "core/mesh_overlay.h"
+#include "core/tonemap_math.h"
 #include "core/surface_vocabulary.h"
 #include "gfx/gfx.h"
 #include "whiteout/flakes/types.h"
@@ -127,7 +128,7 @@ private:
     f32 depthPull_ = 0.0f;
     f32 clipToView_[3] = {0, 0, 0};
     u32 background_ = 0;
-    f32 exposure_ = 1.0f;
+    core::DisplayCurve curve_;
     // The host's mark colours this frame (RenderSettings::SetMeshMarkColors).
     u32 selected_ = core::kMeshMarkUnset;
     u32 hovered_ = core::kMeshMarkUnset;

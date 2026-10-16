@@ -56,7 +56,7 @@ enum class TracePassSlot : u8 {
 // Which producer issued the draw. `SurfacePass` (P2) only ever sees Geoset;
 // the other three keep their own hooks for the life of the plan, and P2's gate
 // is that this histogram is unchanged.
-enum class TraceProducer : u8 { Geoset = 0, Particle = 1, Ribbon = 2, Corn = 3 };
+enum class TraceProducer : u8 { Geoset = 0, Particle = 1, Ribbon = 2, Corn = 3, Splat = 4 };
 
 // Pre-refactor these are the four BLS programs a geoset draw can resolve to,
 // which is what `ShadingModelId` will name from P2 on.
@@ -243,6 +243,16 @@ public:
     }
     void Clear();
 
+    // A draw a producer skipped on purpose (an SC2 emitter with no standard
+    // material). Counted beside the trace, not in it: the trace's record
+    // shape is a cross-profile file format.
+    void NoteUnresolved() {
+        ++unresolved_;
+    }
+    u32 Unresolved() const {
+        return unresolved_;
+    }
+
     TraceSubmitContext& Context() {
         return ctx_;
     }
@@ -253,6 +263,7 @@ public:
 private:
     DrawTrace trace_;
     TraceSubmitContext ctx_;
+    u32 unresolved_ = 0;
 };
 
 // ---------------------------------------------------------------------------

@@ -358,6 +358,41 @@ TEST_CASE("WoW runs 12.1's ASSAO after the depth copy, only with its shadows and
 }
 #endif
 
+#if WDX_ENABLE_M3
+TEST_CASE("SC2 lays its AO and key shadow into a mask ahead of the scene pass") {
+    // SC2_RENDER_PLAN.md D7: the game computes both before its forward pass,
+    // where they scale the ambient, fill and key light alone.
+    RenderSettings settings;
+    whiteout::flakes::renderer::profiles::sc2_heroes::Sc2HeroesProfile sc2(settings);
+    int prepass = -1, gtao = -1, shadow = -1, mask = -1, gbuffer = -1, i = 0;
+    for (const auto& p : sc2.Passes()) {
+        if (p.slot == PassSlot::Normals)
+            prepass = i;
+        if (p.slot == PassSlot::Gtao)
+            gtao = i;
+        if (p.slot == PassSlot::ShadowMap)
+            shadow = i;
+        if (p.slot == PassSlot::ShadowMask)
+            mask = i;
+        if (p.slot == PassSlot::GBuffer)
+            gbuffer = i;
+        ++i;
+    }
+    CHECK(prepass >= 0);
+    CHECK(prepass < gtao);
+    CHECK(gtao < mask);
+    CHECK(shadow < mask);
+    CHECK(mask < gbuffer);
+    CHECK(sc2.Shadows() == ShadowRule::Sc2);
+    // Every predicate on: the chain is still coherent.
+    for (const PassSlot s : {PassSlot::Normals, PassSlot::Gtao, PassSlot::ShadowMap, PassSlot::ShadowMask})
+        sc2.SetPassPredicate(s, [] { return true; });
+    auto v = ValidateProfile(sc2);
+    INFO(v.error);
+    CHECK(v.ok);
+}
+#endif
+
 #if WDX_ENABLE_D3
 TEST_CASE("Diablo III keeps WC3's on-screen scale, not the other profiles' 100") {
     // D3 shares WC3's and WoW's axes but NOT the 100 unit scale the other
@@ -388,6 +423,21 @@ TEST_CASE("The two WC3 profiles disagree on format and linearity, as they must")
     settings.SetSceneHdrInSd(true);
     REQUIRE(sd.SceneColorFormat() == gfx::Format::R11G11B10_FLOAT);
 }
+
+#if WDX_ENABLE_M3
+TEST_CASE("SC2 keeps its float chain and G-buffer but shades in gamma space") {
+    // SC2_RENDER_PLAN.md U1: the game never decodes a colour, yet its frame
+    // still ends in its own tonemap over a float target.
+    RenderSettings settings;
+    whiteout::flakes::renderer::profiles::sc2_heroes::Sc2HeroesProfile sc2(settings);
+    Wc3HdProfile hd(settings);
+    REQUIRE(sc2.LinearShading());
+    REQUIRE(sc2.SceneColorFormat() == gfx::Format::R11G11B10_FLOAT);
+    REQUIRE_FALSE(sc2.DecodesSrgbColors());
+    REQUIRE_FALSE(ShadesLinearLight(sc2));
+    REQUIRE(ShadesLinearLight(hd));
+}
+#endif
 
 TEST_CASE("An optional read of a switchable producer is allowed") {
     // The distinction optionalReads exists for, and the reason WC3's real

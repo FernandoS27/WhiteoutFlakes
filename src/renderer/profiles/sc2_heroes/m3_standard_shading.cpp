@@ -8,13 +8,18 @@
 #include "renderer/assets/texture_asset_manager.h"
 #include "renderer/bls/bls_frame.h"
 #include "renderer/camera.h"
+#include "renderer/depth_copy/depth_copy_service.h"
+#include "renderer/distortion/distortion_service.h"
 #include "renderer/debug/draw_trace_hooks.h"
 #include "renderer/mesh_overlay/mesh_overlay_renderer.h"
 #include "renderer/model/model_instance.h"
+#include "renderer/model/model_loader.h"
 #include "renderer/model/render_model.h"
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
+#include "renderer/sc2/sc2_world_vertex.h"
 #include "renderer/types.h"
+#include "sc2_light_rig.h"
 #include "sc2_team_colors.h"
 
 #include "compiled_shaders.h"
@@ -81,6 +86,19 @@ constexpr gfx::BlendDesc kM3BlendTable[] = {
      .dstColor = BF::SrcColor,
      .srcAlpha = BF::DstAlpha,
      .dstAlpha = BF::SrcAlpha},
+    // 6: Mod's state; the shader fades the colour (b_iModAlpha). The game's
+    // material-to-state map is {0,1,2,3,5,6,5,4} (0x103C2AEA0).
+    {.enable = true,
+     .srcColor = BF::DstColor,
+     .dstColor = BF::Zero,
+     .srcAlpha = BF::DstAlpha,
+     .dstAlpha = BF::Zero},
+    // 7: premultiplied alpha (b_useBlendAdd + b_iModAlpha in the shader).
+    {.enable = true,
+     .srcColor = BF::One,
+     .dstColor = BF::InvSrcAlpha,
+     .srcAlpha = BF::One,
+     .dstAlpha = BF::InvSrcAlpha},
 };
 
 gfx::BlendDesc M3BlendDesc(u8 mode) {
@@ -104,66 +122,142 @@ f32 LayerMapAlpha(const M3Layer& l, const std::vector<f32>* palette) {
     return l.mapAlpha;
 }
 
-// ---- The recovered SC2 light rigs ------------------------------------------
-//
-// mods/core.sc2mod/base.sc2data/gamedata/lightdata.xml. InGame is CLight
-// id="DefaultLight" — the LightGroup:Tilesets fallback a melee map lights
-// with; Glue is CLight id="GlueBackground" — the menu / portrait rig. The
-// engine layout (lighting.fx): key directional with its own specular colour,
-// two diffuse-only fills, flat ambient. Colours are display-referred editor
-// picks; the multipliers are the XML ColorMultiplier / SpecColorMultiplier
-// and apply after the de-gamma. Directions are the direction the light
-// TRAVELS, normalised in the data, z-up world.
-struct Sc2LightRig {
-    Vector3f ambient;
-    Vector3f keyDir;
-    Vector3f keyColor;
-    f32 keyMul;
-    Vector3f keySpecColor;
-    f32 keySpecMul;
-    Vector3f fillDir;
-    Vector3f fillColor;
-    f32 fillMul;
-    Vector3f backDir;
-    Vector3f backColor;
-    f32 backMul;
-    f32 hdrSpecMul; ///< Rig HDRSpecMultiplier, folded into the key spec.
-    f32 hdrEmisMul; ///< Rig HDREmisMultiplier, scales additive emissive.
-};
+// params0.w's flag bits, as m3_standard.slang reads them. @p vertexColors says
+// the vertices carry a colour at all (a geoset's buffer may not).
+u32 SurfaceFlagBits(const M3Surface& surf, bool twoSided, bool vertexColors) {
+    const bool dblLambert = (surf.materialFlags & static_cast<u32>(MaterialFlag::DoubleLambert)) != 0;
+    const bool clampOutput = (surf.materialFlags & static_cast<u32>(MaterialFlag::ClampOutput)) != 0;
+    const u32 blend = static_cast<u32>(surf.blendMode);
+    // b_iModAlpha = (blend | 1) == 7, b_useBlendAdd = blend 7 (0x102B362F0).
+    const bool modAlpha = (blend | 1u) == 7u;
+    const bool blendAdd = blend == 7u;
+    const bool receives = (surf.materialFlags & static_cast<u32>(MaterialFlag::NoShadowsReceive)) == 0;
+    return (dblLambert ? 1u : 0u) | (twoSided ? 2u : 0u) | (surf.dimPerPixel ? 4u : 0u) |
+           (surf.envReflect ? 8u : 0u) | (surf.envBlur ? 16u : 0u) | (clampOutput ? 32u : 0u) |
+           (modAlpha ? 64u : 0u) | (blendAdd ? 128u : 0u) | (surf.vertexColor ? 256u : 0u) |
+           (surf.vertexAlpha ? 512u : 0u) | (vertexColors ? 1024u : 0u) | (receives ? 4096u : 0u);
+}
 
-constexpr Sc2LightRig kSc2DefaultLight = {
-    .ambient = {0.454902f, 0.509804f, 0.454902f},
-    .keyDir = {0.412953f, -0.598833f, -0.686199f},
-    .keyColor = {1.0f, 0.992157f, 0.901961f},
-    .keyMul = 1.02f,
-    .keySpecColor = {1.0f, 1.0f, 1.0f},
-    .keySpecMul = 1.25f,
-    .fillDir = {0.939778f, -0.328921f, -0.092892f},
-    .fillColor = {0.403922f, 0.458824f, 0.792157f},
-    .fillMul = 0.73f,
-    .backDir = {0.910194f, 0.309146f, 0.275637f},
-    .backColor = {0.137255f, 0.392157f, 0.694118f},
-    .backMul = 1.06f,
-    .hdrSpecMul = 1.0f,
-    .hdrEmisMul = 1.0f,
-};
+// params0.w bit 2048: the vertex carries its own tangent and binormal (an
+// sc2::M3WorldVertex) rather than a geoset's tangent and handedness.
+constexpr u32 kExplicitFrame = 2048u;
 
-constexpr Sc2LightRig kSc2GlueBackground = {
-    .ambient = {0.082353f, 0.145098f, 0.141176f},
-    .keyDir = {0.169115f, -0.974000f, -0.150743f},
-    .keyColor = {0.737255f, 0.886275f, 1.0f},
-    .keyMul = 1.799f,
-    .keySpecColor = {0.654902f, 0.847059f, 1.0f},
-    .keySpecMul = 1.928f,
-    .fillDir = {-0.226722f, 0.930757f, -0.286859f},
-    .fillColor = {1.0f, 0.321569f, 0.301961f},
-    .fillMul = 0.275f,
-    .backDir = {0.753593f, -0.619669f, -0.219336f},
-    .backColor = {0.349020f, 0.486275f, 1.0f},
-    .backMul = 1.884f,
-    .hdrSpecMul = 2.63f,
-    .hdrEmisMul = 0.56f,
-};
+// Every layer's constants, the one way for geosets and world vertices. A
+// template so the draw CB, a private member type, can be passed without being
+// named.
+template <class DrawCb>
+void WriteLayerConstants(DrawCb& c, const M3Surface& surf,
+                         assets::TextureAssetManager::ModelScope* textures,
+                         const std::vector<model::RenderModel::TexAnimPaletteEntry>* texAnim,
+                         const std::vector<f32>* mapAlphas,
+                         const std::vector<model::RenderModel::LayerColorEntry>* colors) {
+    for (u32 i = 0; i < kM3LayerCount; ++i) {
+        const M3Layer& l = surf.layers[i];
+        u32 mode = l.mode;
+        // Every other slot degrades gracefully to the white default, but a
+        // white texel through the DXT5nm decode is a garbage normal — so a
+        // normal layer whose texture has not resolved (still loading, or a
+        // corpus with no assets beside it) switches off instead. Flips on by
+        // itself the frame the texture lands.
+        if (i == kM3LayerNormal && mode == 1) {
+            const bool resolved = l.textureId >= 0 && textures &&
+                                  textures->Get(l.textureId) != gfx::TextureHandle::Invalid;
+            if (!resolved)
+                mode = 0;
+        }
+        // A driven colour, multiply or add replaces the rest this frame.
+        Vector4f tint = l.tint;
+        f32 add = l.add;
+        if (l.uvTransformId >= 0 && colors && static_cast<usize>(l.uvTransformId) < colors->size()) {
+            const auto& e = (*colors)[static_cast<usize>(l.uvTransformId)];
+            if (e.driven) {
+                tint = M3LayerTint(mode == 2, {e.color[0], e.color[1], e.color[2], e.color[3]},
+                                   e.multiply);
+                add = e.add;
+            }
+        }
+        c.layerTint[i] = tint;
+        // The environment slot's .y is the blur's mip range: the bound cube's
+        // last level, which is what the engine-set p_vEnvioTextureSize.z has
+        // to be for the guide's "sharp at 0, very blurry at 4" to hold for its
+        // 1024 cubes.
+        f32 addY = 0.0f;
+        if (i == kM3LayerEnvironment && surf.envBlur && l.textureId >= 0 && textures)
+            addY = static_cast<f32>(std::max(0, textures->MipLevels(l.textureId) - 1));
+        c.layerAdd[i] = {add, addY, LayerMapAlpha(l, mapAlphas), l.postScale};
+        // Low nibble = UV set; bits 4-5 = which of the four wrap-variant
+        // samplers this layer reads through; bit 6 invert, bit 7 clamp.
+        // Bits 8-11: the layer's place in the register pool.
+        c.layerCtl[i][0] = l.uvSource | ((l.wrapFlags & assets::kSamplerWrapBitsMask) << 4) |
+                           ((l.reg != kM3NoRegister ? (l.reg & 0xFu) : 0u) << 8) |
+                           (l.invert ? 0x40u : 0u) | (l.clampColor ? 0x80u : 0u);
+        c.layerCtl[i][1] = l.channels;
+        c.layerCtl[i][2] = mode;
+        // The diffuse slot's .w is its team mode; the decal and emissive slots
+        // carry their LayerBlendOp.
+        c.layerCtl[i][3] = (i == 0) ? l.teamColorMode : l.blendOp;
+
+        // The layer's UV transform, out of the per-frame palette the source
+        // fills (io::M3UvTransformId). A layer whose transform never moves has
+        // no entry — that is the common case, and the identity below is what
+        // it means.
+        c.layerUvRow0[i] = {1.0f, 0.0f, 0.0f, 0.0f};
+        c.layerUvRow1[i] = {0.0f, 1.0f, 0.0f, 0.0f};
+        if (l.uvTransformId >= 0 && texAnim && static_cast<usize>(l.uvTransformId) < texAnim->size()) {
+            const auto& e = (*texAnim)[static_cast<usize>(l.uvTransformId)];
+            c.layerUvRow0[i] = {e.row0[0], e.row0[1], e.row0[3], 0.0f};
+            c.layerUvRow1[i] = {e.row1[0], e.row1[1], e.row1[3], 0.0f};
+        }
+
+        // Fresnel. `.w` carries the mode (bit 2 the saturate arm) on the first
+        // and the two transform flags on the other two, which is what keeps the
+        // shader to one compare per layer for the 99% that have none.
+        const Vector3f& fbs = l.fresnelExponentBiasScale;
+        c.layerFresnel[i] = {fbs.x, fbs.y, fbs.z,
+                             static_cast<f32>(l.fresnelMode | (l.fresnelSaturate ? 4u : 0u))};
+        c.layerFresnelMask[i] = {l.fresnelMask.x, l.fresnelMask.y, l.fresnelMask.z,
+                                 (l.fresnelFlags & 0x1u) ? 1.0f : 0.0f};
+        c.layerFresnelTrans[i] = {l.fresnelTranslation.x, l.fresnelTranslation.y,
+                                  l.fresnelTranslation.z, (l.fresnelFlags & 0x2u) ? 1.0f : 0.0f};
+    }
+    c.normalBlend[0] = surf.normalBlendFactors[0];
+    c.normalBlend[1] = surf.normalBlendFactors[1];
+}
+
+// CDisplacementMaterial_ApplyForDraw (0x1028B89F8): p_vStrength2D is the DIS_
+// strength x the fade x 0.1 over the viewport's size in pixels.
+Vector4f DisplaceParams(const M3Surface& surf, f32 fade, i32 width, i32 height) {
+    return {surf.displaceStrength * fade * 0.1f, width > 0 ? 1.0f / static_cast<f32>(width) : 0.0f,
+            height > 0 ? 1.0f / static_cast<f32>(height) : 0.0f,
+            1.0f / M3StandardShading::kDistortionGain};
+}
+
+// Every pool register, every draw — which of them survive into the compiled PS
+// is Slang's dead-code decision, and binding fewer than it kept is a descriptor
+// the runtime never writes (m2_shading.cpp's lesson): white where no layer sits.
+void BindLayerTextures(gfx::IGFXCommandList* cmd, const M3Surface& surf,
+                       assets::TextureAssetManager::ModelScope* textures,
+                       const assets::TextureAssetManager::Defaults& defaults) {
+    gfx::TextureHandle pool[kM3RegisterPoolSize];
+    for (gfx::TextureHandle& t : pool)
+        t = defaults.White;
+    gfx::TextureHandle env = defaults.BlackCube;
+    for (u32 u = 0; u < kM3LayerCount; ++u) {
+        const M3Layer& l = surf.layers[u];
+        gfx::TextureHandle tex = gfx::TextureHandle::Invalid;
+        if (l.textureId >= 0 && textures)
+            tex = textures->Get(l.textureId);
+        if (tex == gfx::TextureHandle::Invalid)
+            continue;
+        if (u == kM3LayerEnvironment)
+            env = tex;
+        else if (l.reg < kM3RegisterPoolSize)
+            pool[l.reg] = tex;
+    }
+    for (u32 r = 0; r < kM3RegisterPoolSize; ++r)
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, kM3RegisterPool[r], pool[r]);
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 13, env);
+}
 
 } // namespace
 
@@ -173,6 +267,7 @@ M3StandardShading::~M3StandardShading() {
 }
 
 void M3StandardShading::Init() {
+    static_assert(kLayerCount == kM3LayerCount);
     if (initTried_)
         return;
     auto* gfxDev = rs_.Pipeline().Gfx();
@@ -204,7 +299,10 @@ void M3StandardShading::Init() {
     psMrt_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3StandardMrtPS));
     psDebug_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3StandardDebugPS));
     psDebugMrt_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3StandardDebugMrtPS));
-    vsWorld_ = mk(gfx::ShaderStage::Vertex, WDX_M3_BLOB(M3RibbonVS));
+    psPrepass_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3PrepassPS));
+    psCaster_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3CasterPS));
+    psDisplace_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3DisplaceOffsetPS));
+    vsWorld_ = mk(gfx::ShaderStage::Vertex, WDX_M3_BLOB(M3WorldVS));
     vsOverlay_ = mk(gfx::ShaderStage::Vertex, WDX_M3_BLOB(M3OverlayVS));
     vsOverlaySkinned_ = mk(gfx::ShaderStage::Vertex, WDX_M3_BLOB(M3OverlaySkinnedVS));
 #undef WDX_M3_BLOB
@@ -260,6 +358,9 @@ void M3StandardShading::ReleaseGpu() {
     debugCb_ = gfx::BufferHandle::Invalid;
     psDebug_ = gfx::ShaderHandle::Invalid;
     psDebugMrt_ = gfx::ShaderHandle::Invalid;
+    psPrepass_ = gfx::ShaderHandle::Invalid;
+    psCaster_ = gfx::ShaderHandle::Invalid;
+    psDisplace_ = gfx::ShaderHandle::Invalid;
     drawCb_ = gfx::BufferHandle::Invalid;
     passCb_ = gfx::BufferHandle::Invalid;
     worldPassCb_ = gfx::BufferHandle::Invalid;
@@ -274,6 +375,17 @@ void M3StandardShading::ReleaseGpu() {
 bool M3StandardShading::IsAvailable() const {
     return vs_ != gfx::ShaderHandle::Invalid && ps_ != gfx::ShaderHandle::Invalid &&
            drawCb_ != gfx::BufferHandle::Invalid && passCb_ != gfx::BufferHandle::Invalid;
+}
+
+bool M3StandardShading::SceneWantsSoftDepth() const {
+    for (const auto& [handle, actor] : rs_.Scene().Actors().All()) {
+        if (!actor)
+            continue;
+        if (const auto* t = core::SurfaceTableCast<M3SurfaceTable>(actor->render.surfaceTable.get());
+            t && t->AnySoft())
+            return true;
+    }
+    return false;
 }
 
 const M3SurfaceTable* M3StandardShading::TableOf(const render_detail::RenderableView& view) {
@@ -323,6 +435,17 @@ gfx::PipelineHandle M3StandardShading::GetOrBuildPso(const PsoKey& key) {
     // A UV-less model still has to feed TEXCOORD0 or the input layout is
     // rejected; offset 0 reads position bytes nothing samples.
     const u16 uvOffset = uv0 ? uv0->offset : u16{0};
+    // COLOR always, for the same reason: a buffer without colours feeds it the
+    // normal's bytes, and the draw's flag bit 1024 says nothing reads them.
+    const auto* col = find(core::VertexSemantic::Color, 0);
+    const u16 colorOffset = col ? col->offset : nrm->offset;
+    // UV sets 2/3 the same way: contiguous after set 1 when present, set 0's
+    // bytes (no layer's source reads them) when not.
+    const auto* uv2 = find(core::VertexSemantic::TexCoord, 2);
+    const gfx::Format uv23Format = find(core::VertexSemantic::TexCoord, 3)
+                                       ? gfx::Format::R16G16B16A16_SNORM
+                                       : gfx::Format::R16G16_SNORM;
+    const u16 uv23Offset = uv2 ? uv2->offset : uvOffset;
 
     std::vector<gfx::InputElement> elements;
     elements.push_back({"POSITION", 0, pos->format, pos->offset, 0});
@@ -333,6 +456,8 @@ gfx::PipelineHandle M3StandardShading::GetOrBuildPso(const PsoKey& key) {
     elements.push_back({"NORMAL", 0, nrm->format, nrm->offset, 0});
     elements.push_back({"TEXCOORD", 0, uvFormat, uvOffset, 0});
     elements.push_back({"TANGENT", 0, tan->format, tan->offset, 0});
+    elements.push_back({"COLOR", 0, gfx::Format::R8G8B8A8_UNORM, colorOffset, 0});
+    elements.push_back({"UVTWO", 0, uv2 ? uv23Format : uvFormat, uv23Offset, 0});
 
     gfx::GraphicsPipelineDesc desc{};
     desc.vs = key.skinned ? vsSkinned_ : vs_;
@@ -344,12 +469,33 @@ gfx::PipelineHandle M3StandardShading::GetOrBuildPso(const PsoKey& key) {
     desc.depthStencil.depthTest = true;
     desc.depthStencil.depthWrite = M3BlendWritesDepth(key.blend);
     desc.depthStencil.depthCompare = gfx::CompareOp::LessEqual;
+    if (key.depthOnly || key.pass == 2) {
+        desc.blend = {};
+        desc.blend.colorWrite = false;
+        desc.blend.alphaWrite = false;
+        desc.depthStencil.depthWrite = true;
+    }
+    if (key.pass == 1) {
+        desc.ps = psPrepass_;
+        desc.blend = {};
+        desc.depthStencil.depthWrite = true;
+    } else if (key.pass == 2) {
+        desc.ps = psCaster_;
+    } else if (key.pass == 3) {
+        desc.ps = psDisplace_;
+        desc.blend = M3BlendDesc(static_cast<u8>(BlendMode::AlphaBlend));
+        desc.depthStencil.depthWrite = false;
+    }
     // Backface culling except where the material asks for both sides, which is
     // what retail does. Safe to tighten now that the winding is measured rather
     // than assumed: SV_IsFrontFace reports the exterior shell as front-facing
     // for 79-99.7% of a model's pixels under frontCCW, the remainder being the
     // genuinely two-sided thin geometry this flag exists for.
     desc.rasterizer.cull = key.twoSided ? gfx::CullMode::None : gfx::CullMode::Back;
+    // A caster lays its far side down, so a lit face never compares against
+    // itself.
+    if (key.pass == 2 && !key.twoSided)
+        desc.rasterizer.cull = gfx::CullMode::Front;
     desc.rasterizer.frontCCW = true;
     desc.rtvFormat = key.rtv;
     desc.dsvFormat = key.dsv;
@@ -357,10 +503,10 @@ gfx::PipelineHandle M3StandardShading::GetOrBuildPso(const PsoKey& key) {
     desc.extraRtvFormats[1] = key.extra1;
     desc.extraRtvFormats[2] = key.extra2;
     desc.extraRtvCount = key.extraRtvCount;
-    // The MRT entry really writes SV_Target1..3; everything else declares the
-    // attachments only to satisfy the pass and must leave the cleared
-    // G-buffer data alone.
-    desc.extraColorWrite = key.mrt;
+    // The MRT entry really writes SV_Target1..3, and the prepass its normal;
+    // everything else declares the attachments only to satisfy the pass and
+    // must leave the cleared G-buffer data alone.
+    desc.extraColorWrite = key.mrt || key.pass == 1;
 
     const auto pso = gfxDev->CreateGraphicsPipeline(desc);
     psos_.emplace(key, pso);
@@ -398,7 +544,7 @@ bool M3StandardShading::BeginPass(const core::PassContext& ctx,
     auto* gfxDev = rs_.Pipeline().Gfx();
     if (auto* c = static_cast<M3PassCb*>(gfxDev->MapBuffer(passCb_))) {
         WritePassCb(*c, passView_, passProj_, passCameraPos_,
-                    !ctx.profile || ctx.profile->LinearShading());
+                    !ctx.profile || core::ShadesLinearLight(*ctx.profile));
         gfxDev->UnmapBuffer(passCb_);
     }
     return true;
@@ -410,9 +556,11 @@ void M3StandardShading::WritePassCb(M3PassCb& c, const Matrix44f& view, const Ma
     c.view = view.transpose();
     c.projection = proj.transpose();
     c.cameraPosWS = {camPos.x, camPos.y, camPos.z, 0.0f};
+    c.depthAxis = DepthCopyViewAxis(view, proj, camPos);
 
-    // Authored in display space, de-gamma'd for this linear profile — the same
-    // discipline (and budget) as UnlitShading's constants. The multiplier
+    // Authored in display space, and de-gamma'd only for a profile that shades
+    // linear light — the same discipline (and budget) as UnlitShading's
+    // constants. StarCraft II's game uses them as written. The multiplier
     // applies after: the engine multiplies in shader-constant space, and >1
     // intensities must survive the transfer.
     auto lin = [&](f32 r, f32 g, f32 b, f32 mul) -> Vector4f {
@@ -452,21 +600,23 @@ void M3StandardShading::WritePassCb(M3PassCb& c, const Matrix44f& view, const Ma
         c.backLightDir = {0.0f, 0.0f, -1.0f, 0.0f};
         c.backLightDiffuse = {0.0f, 0.0f, 0.0f, 0.0f};
     } else {
-        // The recovered rigs (core lightdata.xml): the game look for InGame,
-        // the menu / portrait look for Glue. World-fixed directions, exactly as
-        // a unit on a map is lit.
-        const Sc2LightRig& rig =
-            (mode == LightingMode::Glue) ? kSc2GlueBackground : kSc2DefaultLight;
+        // The game's rigs (sc2_light_rig.h): the game look for InGame, the
+        // menu / portrait look for Glue. World-fixed directions, exactly as a
+        // unit on a map is lit.
+        const Sc2LightRig& rig = rs_.Loader().Sc2LightRigs().Rig(mode == LightingMode::Glue);
+        const f32 diffuse = rig.hdrDiffuseMul;
         c.keyLightDir = {rig.keyDir.x, rig.keyDir.y, rig.keyDir.z, 0.0f};
-        c.keyLightDiffuse = lin(rig.keyColor.x, rig.keyColor.y, rig.keyColor.z, rig.keyMul);
+        c.keyLightDiffuse = lin(rig.keyColor.x, rig.keyColor.y, rig.keyColor.z, rig.keyMul * diffuse);
         c.keyLightSpecular = lin(rig.keySpecColor.x, rig.keySpecColor.y, rig.keySpecColor.z,
                                  rig.keySpecMul * rig.hdrSpecMul);
-        c.ambient = lin(rig.ambient.x, rig.ambient.y, rig.ambient.z, 1.0f);
+        c.ambient = lin(rig.ambient.x, rig.ambient.y, rig.ambient.z, rig.hdrAmbientMul);
         c.ambient.w = rig.hdrEmisMul;
         c.fillLightDir = {rig.fillDir.x, rig.fillDir.y, rig.fillDir.z, 0.0f};
-        c.fillLightDiffuse = lin(rig.fillColor.x, rig.fillColor.y, rig.fillColor.z, rig.fillMul);
+        c.fillLightDiffuse =
+            lin(rig.fillColor.x, rig.fillColor.y, rig.fillColor.z, rig.fillMul * diffuse);
         c.backLightDir = {rig.backDir.x, rig.backDir.y, rig.backDir.z, 0.0f};
-        c.backLightDiffuse = lin(rig.backColor.x, rig.backColor.y, rig.backColor.z, rig.backMul);
+        c.backLightDiffuse =
+            lin(rig.backColor.x, rig.backColor.y, rig.backColor.z, rig.backMul * diffuse);
     }
 }
 
@@ -488,29 +638,66 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
     if (!cmd)
         return;
 
+    // The AlphaFactor: the geoset's alpha (a composite section's multiplier
+    // rides it) times the parent's visibility. Below one it promotes the blend.
+    const f32 modelAlpha = geo.geosetAlpha * item.view->parentVisibility;
+    // The distortion pass takes the DIS_ surfaces, and only that pass does.
+    const bool displace = ctx.pass == core::PassSlot::Distortion;
+    if (displace != (surf->kind == M3SurfaceKind::Displacement))
+        return;
+    // The prepass and the casters (D7) take the surfaces that lay depth.
+    const bool prepass = ctx.pass == core::PassSlot::Normals;
+    const bool caster = ctx.pass == core::PassSlot::ShadowMap;
+    if ((prepass || caster) && !M3BlendWritesDepth(M3EffectiveBlend(*surf, modelAlpha)))
+        return;
+    if (caster && (surf->materialFlags & static_cast<u32>(MaterialFlag::NoShadowsCast)) != 0)
+        return;
+
     PsoKey key;
     key.rtv = rs_.Pipeline().SceneTargetFormat();
     key.dsv = rs_.Pipeline().DepthStencilFormat();
     gfx::Format extra[3] = {gfx::Format::Unknown, gfx::Format::Unknown, gfx::Format::Unknown};
     key.extraRtvCount = rs_.Pipeline().SceneExtraRtvFormats(extra);
+    if (prepass) {
+        key.rtv = RenderPipeline::kLinearDepthFormat;
+        extra[0] = RenderPipeline::kNormalBufferFormat;
+        extra[1] = extra[2] = gfx::Format::Unknown;
+        key.extraRtvCount = 1;
+        key.pass = 1;
+    } else if (caster) {
+        key.rtv = gfx::Format::Unknown;
+        key.dsv = gfx::Format::D32_FLOAT;
+        extra[0] = extra[1] = extra[2] = gfx::Format::Unknown;
+        key.extraRtvCount = 0;
+        key.pass = 2;
+    } else if (displace) {
+        key.rtv = distortion::DistortionService::kBufferFormat;
+        extra[0] = extra[1] = extra[2] = gfx::Format::Unknown;
+        key.extraRtvCount = 0;
+        key.pass = 3;
+    }
     key.extra0 = extra[0];
     key.extra1 = extra[1];
     key.extra2 = extra[2];
     key.layoutId = geo.layoutId;
     key.stride = geo.baseStride;
-    key.blend = static_cast<u8>(surf->blendMode);
+    key.blend = M3EffectiveBlend(*surf, modelAlpha);
     key.skinned = ResolveSkinned(*item.view, geo);
-    key.twoSided = (surf->materialFlags & static_cast<u32>(MaterialFlag::TwoSided)) != 0;
+    key.twoSided = surf->twoSided;
+    // The depth half of a DepthPrepass pair: the same shader and alpha test,
+    // depth written, no colour.
+    key.depthOnly = item.depthFill == bls::DepthFill::Depth;
     // The sidecar entry whenever the sidecar attachment is bound and the
     // surface is opaque. NOT keyed on ctx.pass: the pipeline dispatches the
     // scene block's opaque bucket as OpaqueColor even under a G-buffer
     // profile, and extraRtvCount == 3 already means "the sc2 scene pass" —
     // no other frame binds the fourth attachment. A transparent draw in the
     // same pass stays on the forward entry and writes SV_Target0 alone.
-    key.mrt = key.extraRtvCount == 3 && M3BlendWritesDepth(key.blend);
+    key.mrt = key.pass == 0 && key.extraRtvCount == 3 && M3BlendWritesDepth(key.blend);
     // A debug view swaps the pixel entry. Only the lighting views keep the
     // sidecar: the deferred lights read it, and the channel views skip them.
-    key.debug = passDebug_.debugSurfaces && psDebug_ != gfx::ShaderHandle::Invalid &&
+    key.debug = !key.depthOnly && key.pass == 0 && passDebug_.debugSurfaces &&
+                psDebug_ != gfx::ShaderHandle::Invalid &&
                 psDebugMrt_ != gfx::ShaderHandle::Invalid;
     if (key.debug && core::KindOf(passDebug_.surfaceView) != core::DebugViewKind::Lighting)
         key.mrt = false;
@@ -520,16 +707,14 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
 
     const bool unshaded =
         (surf->materialFlags & static_cast<u32>(MaterialFlag::Unshaded)) != 0;
-    const bool dblLambert =
-        (surf->materialFlags & static_cast<u32>(MaterialFlag::DoubleLambert)) != 0;
 
+    const bool vertexColors =
+        rs_.Pipeline().VertexLayouts().Has(geo.layoutId, core::VertexSemantic::Color);
     if (auto* c = static_cast<M3DrawCb*>(gfxDev->MapBuffer(drawCb_))) {
         c->world = item.view->worldTransform.transpose();
-        c->params0 = {surf->alphaTestThreshold, unshaded ? 1.0f : 0.0f, surf->specularExponent,
-                      static_cast<f32>((dblLambert ? 1u : 0u) | (key.twoSided ? 2u : 0u) |
-                                       (surf->dimPerPixel ? 4u : 0u) |
-                                       (surf->envReflect ? 8u : 0u) |
-                                       (surf->envBlur ? 16u : 0u))};
+        c->params0 = {M3AlphaRef(*surf, modelAlpha), unshaded ? 1.0f : 0.0f,
+                      surf->specularExponent,
+                      static_cast<f32>(SurfaceFlagBits(*surf, key.twoSided, vertexColors))};
         // The shader samples SNORM (raw/32767); fold the decode back so the
         // authored `uv = i16 * mul + add` comes out. .z rides the material's
         // emissive multiplier (see M3Surface::emissiveMultiplier), .w retail's
@@ -537,13 +722,12 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         // alpha-mask layers multiply into. It carries the composite section's
         // multiplier, which the source samples into FrameState::geosetAlphas.
         c->uvTransform = {32767.0f * surf->uvMultiply, surf->uvOffset,
-                          surf->emissiveMultiplier,
-                          geo.geosetAlpha * item.view->parentVisibility};
+                          surf->emissiveMultiplier, modelAlpha};
         // The instance's palette pair, de-gamma'd like every other authored
-        // colour when the profile shades linearly.
+        // colour when the profile shades linear light.
         {
             const Sc2TeamColor& tc = ResolveSc2TeamColor(item.view->teamColor);
-            const bool linear = !ctx.profile || ctx.profile->LinearShading();
+            const bool linear = !ctx.profile || core::ShadesLinearLight(*ctx.profile);
             auto enc = [&](const Vector3f& v) -> Vector4f {
                 if (!linear)
                     return {v.x, v.y, v.z, 0.0f};
@@ -552,67 +736,18 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
             c->teamDiffuse = enc(tc.diffuse);
             c->teamEmissive = enc(tc.emissive);
         }
-        for (u32 i = 0; i < kLayerCount; ++i) {
-            const M3Layer& l = surf->layers[i];
-            u32 mode = l.mode;
-            // Every other slot degrades gracefully to the white default, but
-            // a white texel through the DXT5nm decode is a garbage normal —
-            // so a normal layer whose texture has not resolved (still
-            // loading, or a corpus with no assets beside it) switches off
-            // instead. Flips on by itself the frame the texture lands.
-            if (i == kM3LayerNormal && mode == 1) {
-                const bool resolved = l.textureId >= 0 && item.view->textures &&
-                                      item.view->textures->Get(l.textureId) !=
-                                          gfx::TextureHandle::Invalid;
-                if (!resolved)
-                    mode = 0;
-            }
-            c->layerTint[i] = l.tint;
-            // The environment slot's .y is the blur's mip range: the bound
-            // cube's last level, which is what the engine-set
-            // p_vEnvioTextureSize.z has to be for the guide's "sharp at 0,
-            // very blurry at 4" to hold for its 1024 cubes.
-            f32 addY = i == kM3LayerSpecular ? surf->specularScale : 0.0f;
-            if (i == kM3LayerEnvironment && surf->envBlur && l.textureId >= 0 &&
-                item.view->textures)
-                addY = static_cast<f32>(
-                    std::max(0, item.view->textures->MipLevels(l.textureId) - 1));
-            c->layerAdd[i] = {l.add, addY, LayerMapAlpha(l, item.view->layerMapAlphaPalette),
-                              0.0f};
-            // Low nibble = UV set; bits 4-5 = which of the four wrap-variant
-            // samplers this layer reads through; bit 6 invert, bit 7 clamp.
-            c->layerCtl[i][0] = l.uvSource |
-                                ((l.wrapFlags & assets::kSamplerWrapBitsMask) << 4) |
-                                (l.invert ? 0x40u : 0u) | (l.clampColor ? 0x80u : 0u);
-            c->layerCtl[i][1] = l.channels;
-            c->layerCtl[i][2] = mode;
-            // The diffuse slot's .w is its team mode; the decal and emissive
-            // slots carry their LayerBlendOp.
-            c->layerCtl[i][3] = (i == 0) ? l.teamColorMode : l.blendOp;
-
-            // The layer's UV transform, out of the per-frame palette the
-            // source fills (io::M3UvTransformId). A layer whose transform never
-            // moves has no entry — that is the common case, and the identity
-            // below is what it means.
-            c->layerUvRow0[i] = {1.0f, 0.0f, 0.0f, 0.0f};
-            c->layerUvRow1[i] = {0.0f, 1.0f, 0.0f, 0.0f};
-            if (l.uvTransformId >= 0 && item.view->texAnimPalette &&
-                static_cast<usize>(l.uvTransformId) < item.view->texAnimPalette->size()) {
-                const auto& e = (*item.view->texAnimPalette)[static_cast<usize>(l.uvTransformId)];
-                c->layerUvRow0[i] = {e.row0[0], e.row0[1], e.row0[3], 0.0f};
-                c->layerUvRow1[i] = {e.row1[0], e.row1[1], e.row1[3], 0.0f};
-            }
-
-            // Fresnel. `.w` carries the mode on the first and the two
-            // transform flags on the other two, which is what keeps the shader
-            // to one compare per layer for the 99% that have none.
-            const Vector3f& fbs = l.fresnelExponentBiasScale;
-            c->layerFresnel[i] = {fbs.x, fbs.y, fbs.z, static_cast<f32>(l.fresnelMode)};
-            c->layerFresnelMask[i] = {l.fresnelMask.x, l.fresnelMask.y, l.fresnelMask.z,
-                                      (l.fresnelFlags & 0x1u) ? 1.0f : 0.0f};
-            c->layerFresnelTrans[i] = {l.fresnelTranslation.x, l.fresnelTranslation.y,
-                                       l.fresnelTranslation.z,
-                                       (l.fresnelFlags & 0x2u) ? 1.0f : 0.0f};
+        WriteLayerConstants(*c, *surf, item.view->textures, item.view->texAnimPalette,
+                            item.view->layerMapAlphaPalette, item.view->layerColorPalette);
+        c->modelTint = {item.view->materialTint.x, item.view->materialTint.y,
+                        item.view->materialTint.z, 1.0f};
+        const f32 worldScale = ctx.profile ? ctx.profile->WorldScale() : 1.0f;
+        const bool soft = surf->depthBlend && ctx.softDepth != gfx::TextureHandle::Invalid;
+        c->worldParams = {worldScale > 0.0f ? 1.0f / worldScale : 1.0f,
+                          soft ? surf->depthBlendFalloff * worldScale : 0.0f, 0.0f, 0.0f};
+        if (displace) {
+            // worldParams.y: the depth fix (the copy is bound).
+            c->worldParams.y = ctx.softDepth != gfx::TextureHandle::Invalid ? 1.0f : 0.0f;
+            c->displaceParams = DisplaceParams(*surf, modelAlpha, ctx.viewportWidth, ctx.viewportHeight);
         }
         gfxDev->UnmapBuffer(drawCb_);
     }
@@ -638,9 +773,19 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 3, debugCb_);
     }
 
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, kSceneDepthRegister,
+                            ctx.softDepth != gfx::TextureHandle::Invalid
+                                ? ctx.softDepth
+                                : rs_.Textures().GetDefaults().White);
+    // The mask on the surfaces that lay depth; a transparent one reads 1.
+    const bool masked = key.pass == 0 && M3BlendWritesDepth(key.blend) &&
+                        ctx.shadowMask != gfx::TextureHandle::Invalid;
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, kScreenMaskRegister,
+                            masked ? ctx.shadowMask : rs_.Textures().GetDefaults().White);
     if (passDebug_.drawSurfaces)
         DrawSurface(item, ctx, *surf, geo, key);
-    EmitOverlay(item, ctx, key);
+    if (!key.depthOnly && key.pass == 0)
+        EmitOverlay(item, ctx, key);
 }
 
 void M3StandardShading::EmitOverlay(const render_detail::DrawItem& item,
@@ -673,17 +818,7 @@ void M3StandardShading::DrawSurface(const render_detail::DrawItem& item,
     // lesson). Samplers are the four wrap VARIANTS, not one per layer: the
     // D3D12 root signature budgets four per stage, and four states is all
     // that exists — the layer picks its slot in the CB.
-    const auto& defaults = rs_.Textures().GetDefaults();
-    for (u32 u = 0; u < kLayerCount; ++u) {
-        const M3Layer& l = surf->layers[u];
-        const bool cubeSlot = u == kM3LayerEnvironment;
-        gfx::TextureHandle tex = gfx::TextureHandle::Invalid;
-        if (l.textureId >= 0 && item.view->textures)
-            tex = item.view->textures->Get(l.textureId);
-        if (tex == gfx::TextureHandle::Invalid)
-            tex = cubeSlot ? defaults.BlackCube : defaults.White;
-        cmd->BindShaderResource(gfx::ShaderStage::Pixel, kLayerRegister[u], tex);
-    }
+    BindLayerTextures(cmd, *surf, item.view->textures, rs_.Textures().GetDefaults());
     for (u32 w = 0; w <= assets::kSamplerWrapBitsMask; ++w)
         cmd->BindSampler(gfx::ShaderStage::Pixel, w, rs_.Samplers().WrapVariant(w));
 
@@ -725,31 +860,30 @@ gfx::PipelineHandle M3StandardShading::GetOrBuildWorldVertexPso(const WorldVerte
     if (!gfxDev)
         return gfx::PipelineHandle::Invalid;
 
-    // renderer::Vertex, by hand: the stream carries POSITION / COLOR / UV and
-    // no bone weights. The VS consumes exactly these three, so the layout
-    // matches the DXIL signature on D3D12 with no over-declaration. A particle
-    // quad DOES carry a normal (OP12 writes one per corner) and this drops it:
-    // the VS builds its shading frame from the view vector instead, which for
-    // a camera-facing billboard is the vector that normal holds anyway —
-    // `sc2::ExpandQuad` writes `cross(right, up)`, and rotating the camera basis
-    // about `direction` leaves that cross alone, so it is `-direction` for
-    // every instance type this phase draws. The types where it would not be
-    // are X4's, and they are skipped rather than drawn.
+    // sc2::M3WorldVertex, in vsM3World's field order (Vulkan, WebGPU and Metal
+    // take locations from array position). The whole shading frame rides
+    // along, so a lit, normal-mapped or fresnel particle shades against its
+    // own frame rather than the eye vector. One TEXCOORD, never TEXCOORD1 (the
+    // slangc semantic trap m2_combiners.slang documents).
+    using sc2::M3WorldVertex;
     const gfx::InputElement elements[] = {
-        {"POSITION", 0, gfx::Format::R32G32B32_FLOAT, offsetof(Vertex, position), 0},
-        {"COLOR", 0, gfx::Format::R32G32B32A32_FLOAT, offsetof(Vertex, color), 0},
-        {"TEXCOORD", 0, gfx::Format::R32G32_FLOAT, offsetof(Vertex, uv), 0},
+        {"POSITION", 0, gfx::Format::R32G32B32_FLOAT, offsetof(M3WorldVertex, position), 0},
+        {"NORMAL", 0, gfx::Format::R32G32B32_FLOAT, offsetof(M3WorldVertex, normal), 0},
+        {"TANGENT", 0, gfx::Format::R32G32B32A32_FLOAT, offsetof(M3WorldVertex, tangent), 0},
+        {"BINORMAL", 0, gfx::Format::R32G32B32A32_FLOAT, offsetof(M3WorldVertex, binormal), 0},
+        {"COLOR", 0, gfx::Format::R32G32B32A32_FLOAT, offsetof(M3WorldVertex, color), 0},
+        {"TEXCOORD", 0, gfx::Format::R32G32B32A32_FLOAT, offsetof(M3WorldVertex, uv), 0},
     };
 
     gfx::GraphicsPipelineDesc desc{};
     desc.vs = vsWorld_;
-    desc.ps = ps_; // the full material PS — same layer stack a geoset gets
+    desc.ps = key.displace ? psDisplace_ : ps_; // the full material PS — same layer stack a geoset gets
     desc.inputLayout = std::span<const gfx::InputElement>(elements);
-    desc.inputSlotStrides[0] = sizeof(Vertex);
+    desc.inputSlotStrides[0] = sizeof(M3WorldVertex);
     desc.topology = gfx::PrimitiveTopology::TriangleList;
-    desc.blend = M3BlendDesc(key.blend);
+    desc.blend = M3BlendDesc(key.displace ? static_cast<u8>(BlendMode::AlphaBlend) : key.blend);
     desc.depthStencil.depthTest = true;
-    desc.depthStencil.depthWrite = M3BlendWritesDepth(key.blend);
+    desc.depthStencil.depthWrite = !key.displace && M3BlendWritesDepth(key.blend);
     desc.depthStencil.depthCompare = gfx::CompareOp::LessEqual;
     desc.rasterizer.cull = key.twoSided ? gfx::CullMode::None : gfx::CullMode::Back;
     desc.rasterizer.frontCCW = true;
@@ -772,7 +906,7 @@ gfx::PipelineHandle M3StandardShading::GetOrBuildWorldVertexPso(const WorldVerte
 void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
                                           gfx::BufferHandle vb, i32 vertexOffset, i32 vertexCount,
                                           const bls::FrameInputs& frame, M3WorldVertexKind kind,
-                                          i32 emitterId, bool forceUnshaded) {
+                                          i32 emitterId, bool forceUnshaded, bool distortion) {
     Init();
     if (vsWorld_ == gfx::ShaderHandle::Invalid || ps_ == gfx::ShaderHandle::Invalid ||
         vertexCount <= 0 || vb == gfx::BufferHandle::Invalid)
@@ -781,6 +915,8 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
     const auto* table = core::SurfaceTableCast<M3SurfaceTable>(actor.render.surfaceTable.get());
     const M3Surface* surf = table ? table->Surface(static_cast<u32>(surfaceIndex)) : nullptr;
     if (!surf || !surf->valid)
+        return;
+    if (distortion != (surf->kind == M3SurfaceKind::Displacement))
         return;
 
     auto* gfxDev = rs_.Pipeline().Gfx();
@@ -796,7 +932,8 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
     key.extra0 = extra[0];
     key.extra1 = extra[1];
     key.extra2 = extra[2];
-    key.blend = static_cast<u8>(surf->blendMode);
+    const f32 modelAlpha = actor.parentVisibility;
+    key.blend = M3EffectiveBlend(*surf, modelAlpha);
     // Dual-sided regardless of the material's TwoSided flag, and for both
     // producers: a camera-facing billboard flips winding as the camera orbits,
     // and a ribbon tube's far wall faces away, so a single-sided cull drops
@@ -806,6 +943,12 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
     // (params0.w bit 2, keyed on this) then lights both walls. Ribbon.fx:532
     // calls planar ribbons dual-sided.
     key.twoSided = true;
+    if (distortion) {
+        key.rtv = distortion::DistortionService::kBufferFormat;
+        key.extra0 = key.extra1 = key.extra2 = gfx::Format::Unknown;
+        key.extraRtvCount = 0;
+        key.displace = true;
+    }
     const gfx::PipelineHandle pso = GetOrBuildWorldVertexPso(key);
     if (pso == gfx::PipelineHandle::Invalid)
         return;
@@ -816,14 +959,13 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
     // black (which is exactly what an empty CB did).
     if (auto* c = static_cast<M3PassCb*>(gfxDev->MapBuffer(worldPassCb_))) {
         WritePassCb(*c, frame.view, frame.projection, rs_.Pipeline().FrameCamera().GetSource(),
-                    rs_.Pipeline().ActiveProfile().LinearShading());
+                    core::ShadesLinearLight(rs_.Pipeline().ActiveProfile()));
         gfxDev->UnmapBuffer(worldPassCb_);
     }
 
     const bool unshaded =
         forceUnshaded || (surf->materialFlags & static_cast<u32>(MaterialFlag::Unshaded)) != 0;
-    const bool dblLambert =
-        (surf->materialFlags & static_cast<u32>(MaterialFlag::DoubleLambert)) != 0;
+    const gfx::TextureHandle sceneDepth = rs_.Pipeline().FrameSoftDepth();
 
     if (auto* c = static_cast<M3DrawCb*>(gfxDev->MapBuffer(drawCb_))) {
         *c = M3DrawCb{};
@@ -831,16 +973,15 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
         // The material decides shading, exactly as a geoset, unless the caller
         // forced it off — Unshaded and the flag bits ride through so a lit ribbon
         // lights and an emissive one glows.
-        c->params0 = {surf->alphaTestThreshold, unshaded ? 1.0f : 0.0f, surf->specularExponent,
-                      static_cast<f32>((dblLambert ? 1u : 0u) | (key.twoSided ? 2u : 0u) |
-                                       (surf->dimPerPixel ? 4u : 0u) |
-                                       (surf->envReflect ? 8u : 0u) |
-                                       (surf->envBlur ? 16u : 0u))};
+        // The back-face flip is the material's TwoSided; the cull stays off.
+        c->params0 = {M3AlphaRef(*surf, modelAlpha), unshaded ? 1.0f : 0.0f,
+                      surf->specularExponent,
+                      static_cast<f32>(SurfaceFlagBits(*surf, surf->twoSided, true) | kExplicitFrame)};
         // No SNORM fold for the uv (.x/.y unused by this VS); .z the
         // emissive multiplier, .w the AlphaFactor coverage (parent visibility).
-        c->uvTransform = {1.0f, 0.0f, surf->emissiveMultiplier, actor.parentVisibility};
+        c->uvTransform = {1.0f, 0.0f, surf->emissiveMultiplier, modelAlpha};
         {
-            const bool linear = rs_.Pipeline().ActiveProfile().LinearShading();
+            const bool linear = core::ShadesLinearLight(rs_.Pipeline().ActiveProfile());
             const Sc2TeamColor& tc = ResolveSc2TeamColor(actor.teamColor);
             auto enc = [&](const Vector3f& v) -> Vector4f {
                 if (!linear)
@@ -850,74 +991,43 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
             c->teamDiffuse = enc(tc.diffuse);
             c->teamEmissive = enc(tc.emissive);
         }
-        for (u32 i = 0; i < kLayerCount; ++i) {
-            const M3Layer& l = surf->layers[i];
-            c->layerTint[i] = l.tint;
-            // The environment slot's .y is the blur's mip range: the bound
-            // cube's last level, which is what the engine-set
-            // p_vEnvioTextureSize.z has to be for the guide's "sharp at 0,
-            // very blurry at 4" to hold for its 1024 cubes.
-            f32 addY = i == kM3LayerSpecular ? surf->specularScale : 0.0f;
-            if (i == kM3LayerEnvironment && surf->envBlur && l.textureId >= 0 &&
-                actor.render.textures)
-                addY = static_cast<f32>(
-                    std::max(0, actor.render.textures->MipLevels(l.textureId) - 1));
-            c->layerAdd[i] = {l.add, addY, LayerMapAlpha(l, &actor.render.layerMapAlphaPalette),
-                              0.0f};
-            c->layerCtl[i][0] = l.uvSource |
-                                ((l.wrapFlags & assets::kSamplerWrapBitsMask) << 4) |
-                                (l.invert ? 0x40u : 0u) | (l.clampColor ? 0x80u : 0u);
-            c->layerCtl[i][1] = l.channels;
-            c->layerCtl[i][2] = l.mode;
-            c->layerCtl[i][3] = (i == 0) ? l.teamColorMode : l.blendOp;
-            // The full material UV matrix, exactly as the geoset path. A strip
-            // takes the same centre-pivot TRS every other layer does (composed in
-            // M3ComposeUvTransform), so the wings' -90° and its animated scroll
-            // land where the artist authored them — width across, age along.
-            c->layerUvRow0[i] = {1.0f, 0.0f, 0.0f, 0.0f};
-            c->layerUvRow1[i] = {0.0f, 1.0f, 0.0f, 0.0f};
-            if (l.uvTransformId >= 0 &&
-                static_cast<usize>(l.uvTransformId) < actor.render.texAnimPalette.size()) {
-                const auto& e = actor.render.texAnimPalette[static_cast<usize>(l.uvTransformId)];
-                c->layerUvRow0[i] = {e.row0[0], e.row0[1], e.row0[3], 0.0f};
-                c->layerUvRow1[i] = {e.row1[0], e.row1[1], e.row1[3], 0.0f};
-            }
-            const Vector3f& fbs = l.fresnelExponentBiasScale;
-            c->layerFresnel[i] = {fbs.x, fbs.y, fbs.z, static_cast<f32>(l.fresnelMode)};
-            c->layerFresnelMask[i] = {l.fresnelMask.x, l.fresnelMask.y, l.fresnelMask.z,
-                                      (l.fresnelFlags & 0x1u) ? 1.0f : 0.0f};
-            c->layerFresnelTrans[i] = {l.fresnelTranslation.x, l.fresnelTranslation.y,
-                                       l.fresnelTranslation.z,
-                                       (l.fresnelFlags & 0x2u) ? 1.0f : 0.0f};
+        // The full material layer stack, exactly as the geoset path: a strip
+        // takes the same UV TRS every other layer does, so the wings' -90° and
+        // its animated scroll land where the artist authored them.
+        WriteLayerConstants(*c, *surf, actor.render.textures.get(), &actor.render.texAnimPalette,
+                            &actor.render.layerMapAlphaPalette, &actor.render.layerColorPalette);
+        c->modelTint = {actor.materialTint.x, actor.materialTint.y, actor.materialTint.z, 1.0f};
+        const f32 worldScale = rs_.Pipeline().ActiveProfile().WorldScale();
+        const bool soft = surf->depthBlend && sceneDepth != gfx::TextureHandle::Invalid;
+        c->worldParams = {worldScale > 0.0f ? 1.0f / worldScale : 1.0f,
+                          soft ? surf->depthBlendFalloff * worldScale : 0.0f, 0.0f, 0.0f};
+        if (distortion) {
+            c->worldParams.y = sceneDepth != gfx::TextureHandle::Invalid ? 1.0f : 0.0f;
+            c->displaceParams = DisplaceParams(*surf, modelAlpha, rs_.Pipeline().Width(),
+                                               rs_.Pipeline().Height());
         }
         gfxDev->UnmapBuffer(drawCb_);
     }
 
     cmd->BindPipeline(pso);
-    cmd->BindVertexBuffer(0, vb, sizeof(Vertex));
+    cmd->BindVertexBuffer(0, vb, sizeof(sc2::M3WorldVertex));
     cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 0, worldPassCb_);
     cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, worldPassCb_);
     cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 1, drawCb_);
     cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 1, drawCb_);
 
     const auto& defaults = rs_.Textures().GetDefaults();
-    for (u32 u = 0; u < kLayerCount; ++u) {
-        const M3Layer& l = surf->layers[u];
-        const bool cubeSlot = u == kM3LayerEnvironment;
-        gfx::TextureHandle tex = gfx::TextureHandle::Invalid;
-        if (l.textureId >= 0 && actor.render.textures)
-            tex = actor.render.textures->Get(l.textureId);
-        if (tex == gfx::TextureHandle::Invalid)
-            tex = cubeSlot ? defaults.BlackCube : defaults.White;
-        cmd->BindShaderResource(gfx::ShaderStage::Pixel, kLayerRegister[u], tex);
-    }
+    BindLayerTextures(cmd, *surf, actor.render.textures.get(), defaults);
     for (u32 w = 0; w <= assets::kSamplerWrapBitsMask; ++w)
         cmd->BindSampler(gfx::ShaderStage::Pixel, w, rs_.Samplers().WrapVariant(w));
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, kSceneDepthRegister,
+                            sceneDepth != gfx::TextureHandle::Invalid ? sceneDepth : defaults.White);
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, kScreenMaskRegister, defaults.White);
 
     if (debug::DrawTraceEnabled()) {
         debug::TraceDraw d;
         d.shadingModel = static_cast<u8>(debug::TraceShadingModel::M3Standard);
-        d.blendClass = static_cast<u8>(M3ClassifySurface(*surf).blend);
+        d.blendClass = static_cast<u8>(M3ClassifySurface(*surf, modelAlpha).blend);
         d.streamMask = debug::kStreamBase;
         d.surface = surfaceIndex;
         d.matFlags = static_cast<i32>(surf->materialFlags);
@@ -932,7 +1042,9 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
         // 0x400 is the ribbon marker the baselines were recorded with, so it
         // stays put and the particle takes the next bit up. Without one the
         // two producers hash identically whenever they share a blend mode.
-        const u32 kindBit = kind == M3WorldVertexKind::Ribbon ? 0x400u : 0x800u;
+        const u32 kindBit = kind == M3WorldVertexKind::Ribbon     ? 0x400u
+                            : kind == M3WorldVertexKind::Particle ? 0x800u
+                                                                  : 0x1000u;
         d.psoKey = debug::TracePsoKey({
             .psPermute = static_cast<u32>(key.blend) | kindBit,
             .extraRtvCount = key.extraRtvCount,
@@ -953,20 +1065,23 @@ core::SurfaceClass M3StandardShading::Classify(const render_detail::RenderableVi
 
 core::SurfaceClass M3StandardShading::ClassifySurface(const render_detail::RenderableView& view,
                                                       const GPUGeoset& geo, u32 surface) const {
-    (void)geo;
     const M3SurfaceTable* table = TableOf(view);
     const M3Surface* s = table ? table->Surface(surface) : nullptr;
     if (!s)
         return {.visible = false};
-    return M3ClassifySurface(*s);
+    // The same alpha Draw promotes the blend by, so a fading opaque surface
+    // sorts with the transparents it now is.
+    return M3ClassifySurface(*s, geo.geosetAlpha * view.parentVisibility);
 }
 
 core::VertexNeeds M3StandardShading::Needs(u32 surface) const {
     (void)surface;
+    // Four UV sets: a layer may map UV 2 or 3 (M3UvSourceFor); a mesh with
+    // fewer simply has fewer.
     return core::VertexNeeds{.position = true,
                              .normal = true,
                              .tangent = true,
-                             .uvSets = 2,
+                             .uvSets = 4,
                              .boneWeights = true};
 }
 

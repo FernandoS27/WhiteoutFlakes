@@ -60,6 +60,12 @@ class ProgressMonitor;
 
 namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 
+/// What decides a provider's answer: which install it reads and as which
+/// product. Two providers that agree here read the same GameData, whichever
+/// objects they are. Empty for a provider that cannot say, which then caches
+/// nothing rather than sharing an answer it cannot vouch for.
+std::string Sc2InstallKey(io::IContentProvider* provider);
+
 /// @brief The `.m3` → `.m3a` map the GameData catalog spells, for one install.
 ///
 /// Serves StarCraft II and Heroes of the Storm both: they share

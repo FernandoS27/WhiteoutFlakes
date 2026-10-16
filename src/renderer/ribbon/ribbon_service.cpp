@@ -112,25 +112,33 @@ void RibbonService::SimulateModel(ModelId model, f32 dt, bool frozen) {
         dt += it->second;
         owed_.erase(it);
     }
-    ForModel(*this, model, [dt](auto it) { it->second.Update(dt); });
+    ForModel(*this, model, [this, dt](auto it) { UpdateWithFields(it->first.model, it->second, dt); });
 }
 
 void RibbonService::Simulate(f32 dt) {
     std::lock_guard<std::mutex> lock(mutex_);
     for (auto& [key, em] : emitters_)
-        em.Update(dt);
+        UpdateWithFields(key.model, em, dt);
+}
+
+void RibbonService::UpdateWithFields(ModelId model, RibbonEmitter& em, f32 dt) {
+    if (forces_)
+        em.SetForceFieldsSc2(forces_->Owned(model), forces_->World());
+    em.Update(dt);
+    em.SetForceFieldsSc2({}, {});
 }
 
 void RibbonService::BuildGeometry(ModelId model, const RibbonBuildContext& ctx,
                                   std::vector<Vertex>& outVertices,
-                                  std::vector<RibbonDrawList>& outDrawLists) const {
+                                  std::vector<RibbonDrawList>& outDrawLists,
+                                  std::vector<M3WorldVertex>* sc2Vertices) const {
     std::lock_guard<std::mutex> lock(mutex_);
     ForModel(*this, model, [&](auto it) {
         // The BUILD stage owns vertices AND draw records (per-layer fan-out
         // for WC3, the m3Surface record for SC2); only the map key is stamped
         // here, because the emitter does not know it.
         const usize firstDraw = outDrawLists.size();
-        it->second.BuildStage(ctx, outVertices, outDrawLists);
+        it->second.BuildStage(ctx, outVertices, outDrawLists, sc2Vertices);
         for (usize i = firstDraw; i < outDrawLists.size(); ++i) {
             outDrawLists[i].model = model;
             outDrawLists[i].emitterId = it->first.id;

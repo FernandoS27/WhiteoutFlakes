@@ -1,6 +1,8 @@
 # StarCraft II / Heroes of the Storm `.m3` corpus for the P10 white-render gate.
 #
-# Paths are relative to C:/Projects/WhiteoutLib/Corpus. Unlike `.m2`, an `.m3`
+# Paths are storage paths: `mods/` and `campaigns/` lines read StarCraft II's
+# CASC, `.stormmod` ones Heroes' alone (render-diff passes
+# `--draw-trace-game sc2|heroes`). Unlike `.m2`, an `.m3`
 # is one self-contained file — no `.skin` siblings, no fileDataID resolution,
 # so any extracted model is loadable on its own.
 #
@@ -12,13 +14,13 @@
 #   scripts/render-diff.ps1 -Record -Golden -M3 -Exe <m3-build>/standalone/RelWithDebInfo/WhiteoutFlakes.exe
 #   scripts/render-diff.ps1 -Check  -Golden -M3 -Exe <m3-build>/standalone/RelWithDebInfo/WhiteoutFlakes.exe
 
-Sc2M3/Marine.m3
-Sc2M3/Zergling.m3
-Sc2M3/Zealot.m3
-Sc2M3/SCV.m3
-Sc2M3/Thor.m3
-Sc2M3/Ultralisk.m3
-Sc2M3/BattleCruiser.m3
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/marine/marine.m3
+mods/liberty.sc2mod/base.sc2assets/assets/units/zerg/zergling/zergling.m3
+mods/liberty.sc2mod/base.sc2assets/assets/units/protoss/zealot/zealot.m3
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/scv/scv.m3
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/thor/thor.m3
+mods/liberty.sc2mod/base.sc2assets/assets/units/zerg/ultralisk/ultralisk.m3
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/battlecruiser/battlecruiser.m3
 
 # Heroes' data-driven materials (MADD). Every MATM entry in these is type 12, so
 # they draw with no material at all unless the record is restored to a MAT_.
@@ -26,7 +28,7 @@ Sc2M3/BattleCruiser.m3
 # blend op the record hides in `EnvioControl`; Brightwing has no reflection and
 # a second, alpha-add FX material; the Butcher is a shader graph, approximated
 # from node types and texture names.
-HotSM3/Storm_Hero_Chogall_Base.m3
-HotSM3/Storm_Hero_Alexstrasza_Cowl.m3
-HotSM3/Storm_Hero_Brightwing_Base.m3
-HotSM3/Storm_Hero_Butcher_Classic21.m3
+mods/heroes.stormmod/base.stormassets/assets/units/heroes/storm_hero_chogall_base/storm_hero_chogall_base.m3
+mods/heroes.stormmod/base.stormassets/assets/units/heroes/storm_hero_alexstrasza_cowl/storm_hero_alexstrasza_cowl.m3
+mods/heroes.stormmod/base.stormassets/assets/units/heroes/storm_hero_brightwing_base/storm_hero_brightwing_base.m3
+mods/heroes.stormmod/base.stormassets/assets/units/heroes/storm_hero_butcher_classic21/storm_hero_butcher_classic21.m3

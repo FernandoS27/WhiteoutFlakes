@@ -124,6 +124,19 @@ enum class M3LayerSlot : ::whiteout::u32 {
     /// Its own slot because retail applies it and the env layer's own alpha
     /// together (psmaterial.fx:320-325), not one instead of the other.
     EnvironmentMask,
+    /// psmaterial.fx DecodeAOValue: its alpha scales the ambient and fill.
+    AmbientOcclusion,
+    /// 2 x its colour replaces the diffuse light; the specular goes to 0.
+    Lightmap,
+    /// NormalBlending (MAT_ v19+): the two masks weigh, by the material's
+    /// factors, which of the two normal maps the shading normal leans to.
+    NormalBlendMask,
+    NormalBlendMask2,
+    NormalBlendNormal,
+    NormalBlendNormal2,
+    /// Parallax. Resolved and collected, not shaded (SC2_RENDER_PLAN.md
+    /// Phase 11).
+    Height,
     Count,
 };
 
@@ -135,7 +148,7 @@ struct M3TextureRef {
     /// path: one `.dds` can be an environment map on one material and a flat
     /// layer on another, and those are two different GPU textures.
     bool cube = false;
-    /// Bound to the Normal slot, so it is linear data and must not be sampled
+    /// Bound to a data slot (@ref M3SlotIsLinear), so it must not be sampled
     /// through an sRGB view. In the dedupe key for the same reason `cube` is.
     ///
     /// The slot is the authority here because the filename is not: over the
@@ -145,6 +158,15 @@ struct M3TextureRef {
     /// See AssetManager's kTextureLinearSubKind for what that costs.
     bool linear = false;
 };
+
+/// @brief Whether @p slot carries data rather than colour: the normal map, the
+///        alpha masks, the gloss and the environment mask. Their texels are
+///        read as numbers, so an sRGB view would bend them.
+bool M3SlotIsLinear(M3LayerSlot slot);
+
+/// @brief The dedupe key of one binding: the lowercased path, prefixed by how
+///        it is viewed. The texture list and the surface table both key by it.
+std::string M3TextureKey(const std::string& cleanPath, bool cube, bool linear);
 
 /// @brief Strip the terminator every M3 `Ref<CHAR>` keeps. `size()` is one
 ///        past the text, so a raw copy carries an embedded NUL into the asset
@@ -212,12 +234,14 @@ void M3ComposeUvTransform(const Vector2f& offset, const Vector3f& angle, const V
 
 /// @brief What `M3RestoreDataDrivenMaterials` made of a model's MADD records.
 struct M3DataDrivenResult {
-    ::whiteout::u32 restored = 0;     ///< Rebuilt from a fixed-function record.
-    ::whiteout::u32 approximated = 0; ///< Inferred from a shader graph.
-    ::whiteout::u32 refused = 0;      ///< No standard form; the surface stays unlit and undrawn.
+    ::whiteout::u32 restored = 0;      ///< Rebuilt from a fixed-function record.
+    ::whiteout::u32 approximated = 0;  ///< Inferred from a shader graph.
+    ::whiteout::u32 displacements = 0; ///< Rebuilt as the DIS_ they were converted from.
+    ::whiteout::u32 refused = 0;       ///< No form of ours; the surface stays unlit and undrawn.
 };
 
-/// @brief Rewrite every `MaterialType::DataDriven` map into a StandardMaterial.
+/// @brief Rewrite every `MaterialType::DataDriven` map into a StandardMaterial
+/// (or, for a converted DIS_, a DisplacementMaterial).
 ///
 /// MADD is not a kind of material — it is what the engine converts every MAT_,
 /// DIS_ and REF_ into at load, and Heroes of the Storm ships models already in
@@ -230,9 +254,12 @@ struct M3DataDrivenResult {
 /// types and texture names where it is a graph. The result is appended to
 /// `standardMaterials` and the map repointed at it, so texture collection, the
 /// surface table and composite resolution all see an ordinary standard material
-/// and need no MADD path of their own. A record with no standard form — a
-/// converted DIS_ or REF_, or a graph with no assignable texture role — keeps
-/// its data-driven map and stays undrawn, which is what it did before.
+/// and need no MADD path of their own. The library reads the property blob;
+/// this adds what the record keeps beside it (flags, multipliers, priority,
+/// blend) and binds the tracks the engine names after the material. A converted
+/// DIS_ comes back as one. A record with no form of ours — a converted REF_, or
+/// a graph with no assignable texture role — keeps its data-driven map and
+/// stays undrawn, which is what it did before.
 M3DataDrivenResult M3RestoreDataDrivenMaterials(::whiteout::m3::Model& model);
 
 /// @brief Geometry-only `IModelSource` over `whiteout::m3::Model`.
@@ -585,12 +612,26 @@ private:
                          std::span<const ::whiteout::u8> visible, const Matrix44f& world,
                          renderer::model::FrameState& fs) const;
 
+    /// @brief Every live `PROJ`'s box into `FrameState::projectors`.
+    void EvaluateProjectors(std::span<const M3Layer> layers,
+                            std::span<const ::whiteout::u8> visible, const Matrix44f& world,
+                            renderer::model::FrameState& fs) const;
+
     /// @brief Sample every `PAR_`'s animated tracks into
     ///        `FrameState::particleStates` (the `sc2` block), and the players
     ///        their squirt keys are read against into `sc2AnimPlayers`.
     void EvaluateParticles(std::span<const M3Layer> layers,
                            std::span<const ::whiteout::u8> visible, const Matrix44f& world,
                            renderer::model::FrameState& fs) const;
+
+    /// @brief Sample every `FOR_` field into `FrameState::sc2Forces`, as
+    ///        `CForceField`'s own update does, with its bone's world matrix.
+    void EvaluateForceFields(std::span<const M3Layer> layers, const Matrix44f& world,
+                             renderer::model::FrameState& fs) const;
+
+    /// @brief The `FOR_` indices an emitter whose primary force pair is
+    ///        @p forces holds in its local list.
+    std::vector<::whiteout::u16> LocalForceFields(::whiteout::u32 forces) const;
 
     /// @brief Sample every standard material layer's UV transform into
     ///        `FrameState::texAnimMatrices`.
@@ -609,6 +650,12 @@ private:
     /// surface table resolved.
     void EvaluateMaterialMapAlphas(std::span<const M3Layer> layers,
                                    renderer::model::FrameState& fs) const;
+
+    /// @brief Sample every standard material layer whose colour, rgbMultiply
+    ///        or rgbAdd a track drives into `FrameState::layerColors` — the
+    ///        per-draw half of a layer's constants (`0x1028AD120`).
+    void EvaluateMaterialLayerColors(std::span<const M3Layer> layers,
+                                     renderer::model::FrameState& fs) const;
 
     /// @brief Sample each `PHRB`'s `dynamicState` and place its shapes.
     ///
@@ -631,6 +678,7 @@ private:
     ///        changed them.
     std::vector<::whiteout::m3::MaterialMap> authoredMaps_;
     std::size_t authoredStandards_ = 0;
+    std::size_t authoredDisplacements_ = 0;
     bool restoredMaterials_ = false;
     std::shared_ptr<const ::whiteout::models::wem::M3ExportMap> drawnMap_;
     /// @brief Attached `.m3a` models. Held behind `unique_ptr` because

@@ -38,6 +38,7 @@
 #include "renderer/ribbon/ribbon_sc2_runtime.h"
 #include "renderer/ribbon/ribbon_stages_sc2.h"
 #include "renderer/ribbon/ribbon_types.h"
+#include "renderer/sc2/sc2_world_vertex.h"
 #include "types.h"
 #include "whiteout/flakes/types.h"
 
@@ -48,17 +49,14 @@
 
 namespace whiteout::flakes::renderer::ribbon {
 
-/// @brief One step of the fractional emission carry, which BOTH families run.
+using M3WorldVertex = ::whiteout::flakes::renderer::sc2::M3WorldVertex;
+
+/// @brief One step of `InitInterpDeltas`' fractional edge carry (the WC3
+///        family; SC2 runs the game's sub-step clock instead, O5d): accumulate
+///        `rate·dt`, lay `floor()` of it, keep the fraction.
 ///
-/// `InitInterpDeltas`' edge loop and `EmitSegments`' headU clock are the same
-/// arithmetic under different names: accumulate `rate·dt` into a carry, lay
-/// `floor()` of it, and keep the fraction. They agree on the count too —
-/// WC3 computes `floor(end - 1) + 1` and SC2 `floor(end)`, which are equal for
-/// every value including exact integers — so this is one kernel that was
-/// written twice, once in golden-bound code.
-///
-/// Operand order is WC3's, because that is the half that is pixel-golden: the
-/// span is a reciprocal MULTIPLY, not a divide, and edge *n* takes
+/// Operand order is the client's, because it is pixel-golden: the span is a
+/// reciprocal MULTIPLY, not a divide, and edge *n* takes
 /// `(f32)n - carryAtEntry` exactly as the client's `newEdgeTime` accumulator
 /// does. @p carry is advanced whether or not the caller lays anything.
 struct EmissionBurst {
@@ -81,6 +79,33 @@ inline EmissionBurst AdvanceEmissionCarry(f32& carry, f32 dt, f32 rate) {
     b.ooSpan = (span > kVectorEpsilon) ? 1.0f / span : 1.0f;
     carry = end - std::floor(end);
     return b;
+}
+
+/// @brief The SC2 resume joint (`AppendAndMaintain` 0x1029615C0, oracle O17):
+///        an emitter starting again over a live trail appends a copy of the
+///        trail's newest element and a copy of the new head, both at zero size
+///        and zero alpha, then the head. The strip bridges the gap at zero width.
+inline void AppendResumeJoint(std::vector<RibbonElement>& trail, const RibbonElement& head) {
+    const auto invisible = [](RibbonElement e) {
+        e.size3 = {0, 0, 0};
+        for (Vector4f& c : e.color3)
+            c.w = 0.0f;
+        return e;
+    };
+    const RibbonElement tail = invisible(trail.back());
+    trail.push_back(tail);
+    trail.push_back(invisible(head));
+    trail.push_back(head);
+}
+
+/// @brief The emitter matrix's scale as the SC2 ribbon reads it: the length of
+///        its longest row (`CRibbon_Init` and the head stage; oracle O4c).
+inline f32 MaxRowLength(const Matrix44f& m) {
+    f32 best = 0.0f;
+    for (int r = 0; r < 3; ++r)
+        best = (std::max)(best, m.data[r][0] * m.data[r][0] + m.data[r][1] * m.data[r][1] +
+                                    m.data[r][2] * m.data[r][2]);
+    return std::sqrt(best);
 }
 
 class RibbonEmitter {
@@ -112,13 +137,44 @@ public:
     ///        family in the client's own order (retire → emit → move).
     void Update(f32 dt);
 
+    /// @brief One SC2 tick on an explicit clock: the frame's whole
+    ///        milliseconds, the wall clock and the frame number
+    ///        `CElementBased_Tick` reads. Update(dt) makes them from the
+    ///        emitter's own counters; the oracle replays hand the game's in.
+    void UpdateSc2At(i32 dtMs, i32 nowMs, i32 frameIndex);
+
+    /// @brief The SC2 runtime block, read-only (null for the WC3 family).
+    const Sc2Runtime* Sc2State() const {
+        return sc2_.get();
+    }
+
+    /// @brief The force fields the next SC2 tick collects from: this ribbon's
+    ///        own model's and the scene's whole list. Good for that tick alone.
+    void SetForceFieldsSc2(
+        std::span<const ::whiteout::flakes::renderer::sc2::ForceFieldInstance> model,
+        std::span<const ::whiteout::flakes::renderer::sc2::ForceFieldInstance* const> world) {
+        if (!sc2_)
+            return;
+        sc2_->modelFields = model;
+        sc2_->worldFields = world;
+    }
+    /// @brief Record every EmitSegments call into @p sink (null stops). For
+    ///        the O5d replay; nothing else reads it.
+    void TraceSc2(std::vector<sc2::EmitSegmentsRecord>* sink) {
+        sc2Trace_ = sink;
+    }
+
     /// @brief The BUILD stage: append this emitter's triangles and one draw
     ///        record per pass (WC3: one per layer; SC2: one, with m3Surface).
     ///        Returns the vertex count added; records carry offsets relative
     ///        to `out`'s state at entry and zeroed model/emitterId for the
     ///        caller to stamp.
+    /// An SC2 emitter writes into @p sc2Out when it is given one (the M3
+    /// material's own vertex, SC2_RENDER_PLAN.md D1) and marks its draws so;
+    /// without one, its strip is projected onto @p out.
     i32 BuildStage(const RibbonBuildContext& ctx, std::vector<Vertex>& out,
-                   std::vector<RibbonDrawList>& outDraws) const;
+                   std::vector<RibbonDrawList>& outDraws,
+                   std::vector<M3WorldVertex>* sc2Out = nullptr) const;
 
     /// @brief Append this emitter's WC3-family triangles. Returns the vertex
     ///        count added.
@@ -172,35 +228,50 @@ private:
                       std::vector<RibbonDrawList>& outDraws) const;
 
     // -- SC2 family (ribbon_tick_sc2.cpp) -------------------------------------
-    // The per-element launch state comes from the oracle-gated kernels in
-    // ribbon_stages_sc2.cpp; the frame loop follows RIBBON_SERVICE.md §5.1
-    // (design-driven, not oracle-pinned): headU is the emission-time clock
-    // advancing by dt, and a segment is committed each
-    // `emitPeriod = lifetime / divisions`.
+    // The game's clock (O5c/O5d): `CElementBased_Tick` (sc2::TickRibbon) plans
+    // the frame's 60/30/15 Hz sub-steps, EmitSegments marches headU and the
+    // head through them, UpdateEmit (sc2::EmitGate) says each step how many
+    // elements to append, and Update runs the technique's simulator on them.
     void TickSc2(f32 dt);
-    void PrepSc2(TickCtx& t, f32 dt);
-    /// One whole SC2 tick: append, integrate if the technique is a CPU one,
-    /// retire. The frame runs it once; the spawn pre-roll runs it per 33 ms
-    /// step, so "what a tick is" has exactly one definition.
-    void StepSc2(f32 dt);
-    /// Advance headU by dt and commit any segments whose interval lapsed
-    /// (EmitSegments' headU clock + append).
-    void AppendSc2(f32 dt);
-    /// Drop segments aged past their deathU (Simulate_Type0's retire walk).
+    /// EmitSegments (slot 28): the sub-steps of one plan.
+    void EmitSegmentsSc2(const sc2::StepPlan& plan);
+    /// UpdateEmit's inputs at this sub-step.
+    sc2::EmitGateInputs GateInputsSc2(f32 dt) const;
+    /// Update (slot 29) → Simulate_TypeN: append @p tiles elements, integrate
+    /// a CPU technique, retire.
+    void SimulateSc2(f32 dt, i32 tiles);
+    /// `Tick`'s force-field collection (OP16b), once per tick that runs: armed
+    /// by a nonzero fallback pair, moved into emitter space for a local trail
+    /// unless @p worldRecords (the spline, which sags in world space).
+    void CollectFieldsSc2(bool worldRecords);
+    /// The emitter matrix in SC2 units, which the fields are measured against.
+    std::array<f32, 16> Sc2WorldMatrix() const;
+    /// AppendAndMaintain: one head, or the resume joint and the head (O17),
+    /// within the game's element cap.
+    void AppendSc2(i32 tiles);
+    /// Time mode retires on deathU per technique; length mode walks the arc.
     void RetireSc2();
+    void RetireLengthSc2();
     /// Legacy per-segment Euler integration (Simulate_Type4): advance each
     /// element's velocity/position semi-implicitly under gravity, then
     /// (CollideTerrain) sweep it against the ground query and reflect off the
     /// surface, then apply drag damping — the binary's integrate/collide/drag
-    /// order. Collision is the grid stand-in for the map colliders.
+    /// order. Collision is the grid stand-in for the map colliders. The newest
+    /// is the head and sits still while the ribbon emits (O7).
     void IntegrateLegacySc2(f32 dt);
+    /// An element's position and velocity now, in its own space: the stored
+    /// ones for Legacy, the closed-form drag displacement otherwise.
+    struct ElementMotion {
+        Vector3f pos, vel;
+    };
+    ElementMotion ElementMotionSc2(const RibbonElement& e) const;
     /// Push this tick's emitter motion into the 8-tap ring and recompute the
     /// runtime's smoothed velocity. No-op unless inheriting.
     void UpdateSmoothedVelocitySc2(f32 dt);
-    /// Build one segment at the interpolated emitter pose, birthU-stamped (the
+    /// Build one segment at the live emitter pose, birthU-stamped (the
     /// UpdateHeadSegment field write). Used both for committed history and for
     /// the live head BUILD synthesises each frame.
-    RibbonElement MakeSegmentSc2(f32 birthU, f32 fracToCurr) const;
+    RibbonElement MakeSegmentSc2(f32 birthU) const;
     /// Fold the inherited parent velocity in, then apply the stationary floor —
     /// the two steps both anchoring modes run, in the binary's order. @p dir is
     /// the emission direction in the ELEMENT's own space, which is what a
@@ -213,16 +284,12 @@ private:
     /// from the four control points every frame — so it replaces the emit/move
     /// stages rather than augmenting them.
     void TickSplineSc2(f32 dt);
-    /// emitPeriod's reciprocal (segments per second): the density that keeps
-    /// `divisions` segments alive over one lifetime. lodKeepFactor and
-    /// emissionScale are 1 at viewer quality (RIBBON_SERVICE.md §5.1).
-    f32 SegmentsPerSecondSc2() const;
 
     // -- BUILD (ribbon_build.cpp) ---------------------------------------------
     /// Per-element the vertex shader math on the CPU (drag displacement,
     /// camera/planar frame, size/colour interpolation, V = fAge), then the
     /// emitter world transform. Four steps, in the order the data settles.
-    i32 BuildStripSc2(const RibbonBuildContext& ctx, std::vector<Vertex>& out) const;
+    i32 BuildStripSc2(const RibbonBuildContext& ctx, std::vector<M3WorldVertex>& out) const;
     void CollectNodesSc2(std::vector<RibbonElement>& elements,
                          std::vector<Sc2Node>& nodes) const;
     void ResolveTangentsSc2(std::vector<Sc2Node>& nodes, bool velTangent) const;
@@ -233,7 +300,7 @@ private:
     /// One cubic Bezier from the SRIB control points, sampled at
     /// @ref kSplineSamples points, expanded through the shared cross-section.
     i32 BuildStripSplineSc2(const RibbonBuildContext& ctx,
-                            std::vector<Vertex>& out) const;
+                            std::vector<M3WorldVertex>& out) const;
     /// The four world-space control points this frame, plus the two overlay-wave
     /// channels the SAMPLING loop applies rather than the control points.
     struct Sc2SplineFrame {
@@ -243,7 +310,8 @@ private:
     Sc2SplineFrame BuildSplineFrameSc2() const;
     Vector3f SplineUpSc2(const Sc2SplineFrame& f) const;
     i32 BuildStageSc2(const RibbonBuildContext& ctx, std::vector<Vertex>& out,
-                      std::vector<RibbonDrawList>& outDraws) const;
+                      std::vector<RibbonDrawList>& outDraws,
+                      std::vector<M3WorldVertex>* sc2Out) const;
 
     RibbonDesc desc_;
     RibbonState state_;
@@ -266,6 +334,7 @@ private:
     /// Everything the SC2 stages keep between frames, or null for a WC3 ribbon
     /// (R8: the class grows by a handle, not by fields).
     std::unique_ptr<Sc2Runtime> sc2_;
+    std::vector<sc2::EmitSegmentsRecord>* sc2Trace_ = nullptr;
 };
 
 } // namespace whiteout::flakes::renderer::ribbon

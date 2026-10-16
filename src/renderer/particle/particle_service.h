@@ -6,6 +6,7 @@
 #include "renderer/particle/output/particle_geometry.h"
 #include "renderer/particle/output/particle_output.h"
 #include "renderer/particle/sc2/sc2_kernel_types.h"
+#include "renderer/sc2/sc2_force_field.h"
 #include "types.h"
 #include "whiteout/flakes/types.h"
 
@@ -111,6 +112,16 @@ public:
     /// pushes down, rather than something each emitter goes looking for.
     void SetGroundQuery(GroundQuery query);
 
+    /// @brief @p model's StarCraft II force fields this frame, in SC2 units.
+    ///        Every SC2 emitter's world search reads every model's, so the
+    ///        actor layer hands them over whether the model emits or not.
+    void SetForceFieldsSc2(ModelId model, std::span<const renderer::sc2::ForceFieldInstance> fields);
+    /// The frame's fields, as `Simulate` last gathered them: what the ribbons
+    /// read after it.
+    const renderer::sc2::ForceFieldScene& ForceFieldsSc2() const {
+        return sc2Forces_;
+    }
+
 private:
     /// The smallest key a model's emitters can have: the first id space, the
     /// lowest id. Where that model's range of the map begins.
@@ -132,6 +143,7 @@ private:
 
     f32 emissionScaler_ = 1.0f;
     GroundQuery groundQuery_;
+    renderer::sc2::ForceFieldScene sc2Forces_;
 };
 
 } // namespace whiteout::flakes::renderer::particle

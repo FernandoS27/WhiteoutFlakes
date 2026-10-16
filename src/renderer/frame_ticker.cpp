@@ -1121,6 +1121,7 @@ void FrameTicker::DriveChildModels() {
             if (auto* c = rs_.Scene().Actors().Find(ev.childHandle)) {
                 c->worldTransform = ev.transform;
                 c->parentVisibility = ev.visibility;
+                c->materialTint = ev.tint;
             }
             break;
         case particle::ChildModelEvent::Kind::Death:
@@ -1145,6 +1146,9 @@ void FrameTicker::UpdateRibbons(f32 dt) {
     // Driven per actor rather than with one RibbonService::Simulate call
     // because the visibility gate reads actor state, which the service has no
     // business knowing about.
+    //
+    // The SC2 force fields are the ones UpdateParticles just gathered.
+    rs_.Ribbons().SetForceFieldsSc2(&rs_.Particles().ForceFieldsSc2());
     for (auto& [h, mi] : rs_.Scene().Actors().All()) {
         if (mi->parentVisibility <= 0.02f)
             continue;

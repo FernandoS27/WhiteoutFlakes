@@ -142,6 +142,21 @@ void RenderModel::ApplyLayerStates(const FrameState& state) {
             layerMapAlphaPalette[static_cast<usize>(ma.layerId)] = ma.alpha;
     }
 
+    i32 maxLayerColorId = -1;
+    for (const auto& lc : state.layerColors)
+        maxLayerColorId = std::max(maxLayerColorId, lc.layerId);
+    layerColorPalette.assign(static_cast<usize>(maxLayerColorId + 1), LayerColorEntry{});
+    for (const auto& lc : state.layerColors) {
+        if (lc.layerId < 0)
+            continue;
+        auto& e = layerColorPalette[static_cast<usize>(lc.layerId)];
+        for (i32 k = 0; k < 4; ++k)
+            e.color[k] = lc.color[k];
+        e.multiply = lc.multiply;
+        e.add = lc.add;
+        e.driven = true;
+    }
+
     // The animated half of the material. It lives in the table because the
     // submission path reads it from there, but it is rewritten every frame —
     // which is why Wc3SurfaceTable is mutable rather than build-once. An actor
@@ -212,6 +227,7 @@ void RenderModel::ApplyLayerStates(const FrameState& state) {
     }
 
     activeLights = state.lights;
+    activeProjectors = state.projectors;
 }
 
 std::shared_ptr<const MeshOverlaySource> MakeMeshOverlaySource(const MeshData& mesh) {

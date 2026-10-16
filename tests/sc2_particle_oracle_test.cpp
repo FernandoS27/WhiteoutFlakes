@@ -16,9 +16,12 @@
 #include "renderer/particle/sc2/particle_stages_sc2.h"
 #include "renderer/particle/sc2/sc2_compose.h"
 #include "renderer/particle/sc2/sc2_tick.h"
+#include "renderer/ribbon/ribbon_stages_sc2.h"
 #include "renderer/sc2/sc2_element.h"
 #include "renderer/sc2/sc2_element_math.h"
+#include "renderer/sc2/sc2_force_field.h"
 #include "renderer/sc2/sc2_rng.h"
+#include "renderer/sc2/sc2_world_vertex.h"
 
 #include <algorithm>
 #include <array>
@@ -2513,6 +2516,106 @@ TEST_CASE("compose: an empty pool draws nothing and a full one draws in order",
     CHECK(none.empty());
 }
 
+TEST_CASE("compose: the M3 world vertex carries ExpandQuad's whole corner frame",
+          "[sc2_particle][compose]") {
+    // SC2_RENDER_PLAN.md S1: a lit particle shades against the normal,
+    // tangent and binormal the vertex shader emits, for every instance type.
+    // The world-vertex build must hand over exactly ExpandQuad's corners, in
+    // the shared winding, beside the same positions the `renderer::Vertex`
+    // build writes.
+    particle::sc2::ParticleStore store;
+    store.Init(1);
+    const i32 n = store.Acquire();
+    auto& v = store.vertices[static_cast<std::size_t>(n)];
+    v.position[0] = 1.0f;
+    v.position[1] = 2.0f;
+    v.position[2] = 3.0f;
+    for (auto& sz : v.size)
+        sz = 256;
+    v.velocity[0] = 3.0f;
+    v.velocity[1] = -1.0f;
+    v.velocity[2] = 2.0f;
+    v.instanceVec[0] = 0.5f;
+    v.instanceVec[1] = 0.25f;
+    v.instanceVec[2] = 1.0f;
+    v.rotation[0] = 40;
+    v.birthTime = 0.0f;
+    v.deathTime = 2.0f;
+    v.drag = 0.01f;
+    v.invDrag = 100.0f;
+    v.invMass = 1.0f;
+    v.color[0] = v.color[1] = v.color[2] = 0xFF808080u;
+
+    particle::sc2::QuadBatch batch;
+    batch.systemTime = 0.5f;
+    batch.elementScale = 1.0f;
+    particle::sc2::QuadCamera cam;
+    cam.direction = renderer::sc2::vs::Normalize3({0.3f, 1.0f, -0.4f});
+    cam.billboardRight = renderer::sc2::vs::Normalize3({1.0f, -0.3f, 0.0f});
+    cam.billboardUp = renderer::sc2::vs::Cross3(cam.billboardRight, cam.direction);
+    cam.eye = {0.0f, -10.0f, 4.0f};
+
+    int checked = 0;
+    for (u32 type = 0; type < 11; ++type) {
+        INFO("instance type " << type);
+        particle::sc2::QuadFlags fl;
+        fl.instanceType = type;
+        const auto q =
+            particle::sc2::ExpandQuad(particle::sc2::QuadInputFrom(v), batch, cam, fl);
+        REQUIRE(q.supported);
+        std::vector<renderer::sc2::M3WorldVertex> world;
+        std::vector<renderer::Vertex> plain;
+        REQUIRE(particle::sc2::BuildQuads(store, batch, cam, fl, false, world, particle::sc2::SortKey::None,
+                                          2.0f) == 1u);
+        REQUIRE(particle::sc2::BuildQuads(store, batch, cam, fl, false, plain, particle::sc2::SortKey::None,
+                                          2.0f) == 1u);
+        REQUIRE(world.size() == 6);
+        const usize corner[6] = {0, 1, 2, 3, 2, 1};
+        for (usize i = 0; i < 6; ++i) {
+            const auto& c = q.corner[corner[i]];
+            const auto& w = world[i];
+            CHECK(w.position == plain[i].position);
+            CHECK(w.normal == c.normal);
+            CHECK(w.tangent.x == c.tangent.x);
+            CHECK(w.tangent.y == c.tangent.y);
+            CHECK(w.tangent.z == c.tangent.z);
+            CHECK(w.binormal.x == c.binormal.x);
+            CHECK(w.binormal.y == c.binormal.y);
+            CHECK(w.binormal.z == c.binormal.z);
+            CHECK(w.uv.x == c.uv.x);
+            CHECK(w.uv.y == c.uv.y);
+            ++checked;
+        }
+    }
+    CHECK(checked == 66);
+
+    // Phase 5: the flipbook cell and the plain corner UV ride side by side, and
+    // the random offset with them, so each layer can take its own.
+    particle::sc2::QuadFlags flip;
+    flip.flipbookUv = true;
+    batch.flipbookColumns = 4.0f;
+    batch.cellSize[0] = 0.25f;
+    batch.cellSize[1] = 0.25f;
+    batch.flipbookFrames[0] = 5.0f;
+    batch.flipbookFrames[1] = 5.0f;
+    batch.flipbookFrames[2] = 5.0f;
+    v.flipbookRand = 0x0507u;
+    const auto q = particle::sc2::ExpandQuad(particle::sc2::QuadInputFrom(v), batch, cam, flip);
+    std::vector<renderer::sc2::M3WorldVertex> both;
+    REQUIRE(particle::sc2::BuildQuads(store, batch, cam, flip, false, both) == 1u);
+    const usize corner[6] = {0, 1, 2, 3, 2, 1};
+    for (usize i = 0; i < 6; ++i) {
+        const auto& c = q.corner[corner[i]];
+        CHECK(both[i].uv.x == c.uv.x); // the cell
+        CHECK(both[i].uv.y == c.uv.y);
+        CHECK(both[i].uv.z == c.plainUv.x); // the corner
+        CHECK(both[i].uv.w == c.plainUv.y);
+        CHECK(both[i].tangent.w == 5.0f / 255.0f);
+        CHECK(both[i].binormal.w == 7.0f / 255.0f);
+    }
+    CHECK(both[0].uv.x != both[0].uv.z); // cell 5 is not the corner
+}
+
 TEST_CASE("compose: the shader permutation follows the record",
           "[sc2_particle][compose]") {
     particle::sc2::EmitterDesc d;
@@ -4787,6 +4890,315 @@ TEST_CASE("compose: a Mesh emitter is born on its surface, and type 4 follows th
             CHECK(e.velocity.x == 0.0f);
             CHECK(e.velocity.y == 0.0f);
             CHECK(e.velocity.z == 0.0f);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// OP16 / OP16b — force fields: the kernel, Simulate_Type4's field order, the
+// collection and Tick's move into emitter space (SC2_RENDER_PLAN.md Phase 12).
+// ---------------------------------------------------------------------------
+
+namespace {
+
+using FieldWords = std::array<u32, 10>;
+
+constexpr u32 kPoison = 0xA5A5A5A5u;
+
+Vector3f Vec3(const wdx_golden::Value& a) {
+    return {a[0].F(), a[1].F(), a[2].F()};
+}
+
+std::array<f32, 16> Mat16Of(const wdx_golden::Value& a) {
+    std::array<f32, 16> m{};
+    for (std::size_t i = 0; i < 16; ++i)
+        m[i] = a[i].F();
+    return m;
+}
+
+/// One kernel input as op16's `spec_json` writes it: the field and its record.
+struct GoldenField {
+    sc2::ForceFieldInstance field;
+    sc2::CollectedField rec;
+};
+
+GoldenField FieldOf(const wdx_golden::Value& in) {
+    GoldenField g;
+    g.field.type = in["type"].U();
+    g.field.shape = in["shape"].U();
+    g.field.flags = in["flags"].U();
+    g.field.channels = 1;
+    g.field.strength = in["strength"].F();
+    g.field.width = in["width"].F();
+    g.field.height = in["height"].F();
+    g.field.length = in["length"].F();
+    g.field.world = Mat16Of(in["world"]);
+    g.rec.direction = Vec3(in["dir"]);
+    g.rec.position = Vec3(in["recPos"]);
+    g.rec.top = Vec3(in["top"]);
+    g.rec.widthSq = in["widthSq"].F();
+    return g;
+}
+
+/// Bit for bit, a NaN matching any NaN (a commuted operand may carry the other
+/// payload); with @p rtol non-zero, the bound the libm lanes carry.
+void SameF32(f32 got, u32 want, f32 rtol, const std::string& what) {
+    const f32 w = std::bit_cast<f32>(want);
+    INFO(what << " got=" << got << " (" << std::bit_cast<u32>(got) << ") want=" << w << " ("
+              << want << ")");
+    if (std::isnan(w)) {
+        REQUIRE(std::isnan(got));
+        return;
+    }
+    if (rtol == 0.0f) {
+        REQUIRE(std::bit_cast<u32>(got) == want);
+        return;
+    }
+    REQUIRE(std::fabs(got - w) <= rtol * (std::max)(1.0f, std::fabs(w)));
+}
+
+void SameVec(const Vector3f& got, const wdx_golden::Value& want, f32 rtol, const std::string& what) {
+    SameF32(got.x, want[0].U(), rtol, what + ".x");
+    SameF32(got.y, want[1].U(), rtol, what + ".y");
+    SameF32(got.z, want[2].U(), rtol, what + ".z");
+}
+
+FieldWords WordsOf(const sc2::CollectedField& f) {
+    const f32 v[10] = {f.direction.x, f.direction.y, f.direction.z, f.position.x, f.position.y,
+                       f.position.z, f.top.x, f.top.y, f.top.z, f.widthSq};
+    FieldWords w{};
+    for (std::size_t i = 0; i < 10; ++i)
+        w[i] = std::bit_cast<u32>(v[i]);
+    return w;
+}
+
+sc2::CollectedField RecordOf(const wdx_golden::Value& words, const sc2::ForceFieldInstance* f) {
+    f32 v[10];
+    for (std::size_t i = 0; i < 10; ++i)
+        v[i] = std::bit_cast<f32>(words[i].U());
+    sc2::CollectedField r;
+    r.field = f;
+    r.direction = {v[0], v[1], v[2]};
+    r.position = {v[3], v[4], v[5]};
+    r.top = {v[6], v[7], v[8]};
+    r.widthSq = v[9];
+    return r;
+}
+
+} // namespace
+
+TEST_CASE("op16: the force-field kernel replays bit for bit",
+          "[sc2_particle][oracle][op16]") {
+    const fs::path path = GoldenDir() / "op16_forcefield.json";
+    if (!fs::exists(path))
+        SKIP("no golden at " + path.string() + "; record with tools/sc2_particle_oracle");
+    const auto doc = wdx_golden::Load(path.string());
+    const auto& cases = (*doc)["cases"];
+    REQUIRE(cases.Size() >= 1000);
+
+    std::size_t libm = 0;
+    for (std::size_t i = 0; i < cases.Size(); ++i) {
+        const auto& c = cases[i];
+        const auto& in = c["in"];
+        const auto& out = c["out"];
+        INFO("case " << i << " tag=" << c["tag"].S() << " place=" << in["place"].S()
+                     << " flags=" << in["flags"].U());
+        GoldenField g = FieldOf(in);
+        g.rec.field = &g.field;
+        const Vector3f p = Vec3(in["p"]);
+        const f32 dt = in["dt"].F(), im = in["invMass"].F();
+        // The cone vortex alone leaves IEEE arithmetic, through sincosf.
+        const f32 rtol = out["libm"].B() ? kRsqrtRtol : 0.0f;
+        libm += out["libm"].B() ? 1 : 0;
+
+        Vector3f vel = Vec3(in["vel"]), acc = Vec3(in["accum"]);
+        sc2::ApplyForceField(g.rec, p, vel, acc, dt, im, sc2::ExactRsqrtSeed);
+        SameVec(vel, out["vel"], rtol, "vel");
+        SameVec(acc, out["accum"], rtol, "accum");
+
+        // The viewer's own seed is the hardware estimate: one Newton step
+        // leaves it a few ULP from the exact one, and the vortex divides that
+        // by dt — held to 1e-5 of the vector it lands in.
+        Vector3f hv = Vec3(in["vel"]), ha = Vec3(in["accum"]);
+        sc2::ApplyForceField(g.rec, p, hv, ha, dt, im);
+        const auto near = [](const Vector3f& got, const wdx_golden::Value& want, const char* what) {
+            const Vector3f w{std::bit_cast<f32>(want[0].U()), std::bit_cast<f32>(want[1].U()),
+                             std::bit_cast<f32>(want[2].U())};
+            const f32 len = std::sqrt(w.x * w.x + w.y * w.y + w.z * w.z);
+            const f32 tol = 1e-5f * (std::max)(1.0f, len);
+            const f32 g3[3] = {got.x, got.y, got.z}, w3[3] = {w.x, w.y, w.z};
+            for (int k = 0; k < 3; ++k) {
+                INFO(what << "[" << k << "] hardware seed got=" << g3[k] << " want=" << w3[k]);
+                if (std::isnan(w3[k]))
+                    REQUIRE(std::isnan(g3[k]));
+                else
+                    REQUIRE(std::fabs(g3[k] - w3[k]) <= tol);
+            }
+        };
+        near(hv, out["vel"], "vel");
+        near(ha, out["accum"], "accum");
+    }
+    CHECK(libm > 0);
+}
+
+TEST_CASE("op16: Simulate_Type4 runs the fields in list order",
+          "[sc2_particle][oracle][op16][sc2_ribbon]") {
+    namespace ribbon = whiteout::flakes::renderer::ribbon;
+    const fs::path path = GoldenDir() / "op16_type4.json";
+    if (!fs::exists(path))
+        SKIP("no golden at " + path.string() + "; record with tools/sc2_particle_oracle");
+    const auto doc = wdx_golden::Load(path.string());
+    const auto& cases = (*doc)["cases"];
+    REQUIRE(cases.Size() >= 8);
+
+    for (std::size_t i = 0; i < cases.Size(); ++i) {
+        const auto& c = cases[i];
+        const auto& in = c["in"];
+        INFO("case " << i << " tag=" << c["tag"].S());
+        const auto& specs = in["fields"];
+        std::vector<GoldenField> fields(specs.Size());
+        std::vector<sc2::CollectedField> recs(specs.Size());
+        for (std::size_t k = 0; k < specs.Size(); ++k) {
+            fields[k] = FieldOf(specs[k]);
+            recs[k] = fields[k].rec;
+            recs[k].field = &fields[k].field;
+        }
+        const auto& elems = in["elems"];
+        std::vector<Vector3f> pos, vel;
+        for (std::size_t k = 0; k < elems.Size(); ++k) {
+            pos.push_back(Vec3(elems[k]["pos"]));
+            vel.push_back(Vec3(elems[k]["v0"]));
+        }
+        const Vector3f gravity = Vec3(in["gravity"]);
+        const f32 dt = in["dt"].F(), drag = in["drag"].F(), im = in["invMass"].F();
+        const f32 rtol = c["out"]["libm"].B() ? kRsqrtRtol : 0.0f;
+        const auto& steps = c["out"]["steps"];
+        for (std::size_t s = 0; s < steps.Size(); ++s) {
+            for (std::size_t k = 0; k + 1 < pos.size(); ++k) {
+                ribbon::sc2::IntegrateLegacyElement(pos[k], vel[k], im, gravity, recs, dt, 1.0f,
+                                                    sc2::ExactRsqrtSeed);
+                // The damping, in Type4's own grouping: invMass · (drag · dt).
+                const f32 damping = (std::max)(1.0f - im * (drag * dt), 0.0f);
+                vel[k] = {vel[k].x * damping, vel[k].y * damping, damping * vel[k].z};
+            }
+            for (std::size_t k = 0; k < pos.size(); ++k) {
+                INFO("step " << s << " element " << k);
+                SameVec(pos[k], steps[s][k]["pos"], rtol, "pos");
+                SameVec(vel[k], steps[s][k]["vel"], rtol, "vel");
+            }
+        }
+    }
+}
+
+TEST_CASE("op16b: CollectForceFields replays the band, the cap, the search and the records",
+          "[sc2_particle][oracle][op16]") {
+    const fs::path path = GoldenDir() / "op16b_collectforces.json";
+    if (!fs::exists(path))
+        SKIP("no golden at " + path.string() + "; record with tools/sc2_particle_oracle");
+    const auto doc = wdx_golden::Load(path.string());
+    const auto& cases = (*doc)["cases"];
+    REQUIRE(cases.Size() >= 60);
+
+    for (std::size_t i = 0; i < cases.Size(); ++i) {
+        const auto& c = cases[i];
+        const auto& in = c["in"];
+        const auto& out = c["out"];
+        INFO("case " << i << " tag=" << c["tag"].S());
+        std::map<std::string, sc2::ForceFieldInstance> byLabel;
+        std::map<std::string, u32> elemType;
+        for (const auto& fp : in["fields"].A()) {
+            const auto& f = *fp;
+            sc2::ForceFieldInstance inst;
+            inst.type = f["type"].U();
+            inst.shape = f["shape"].U();
+            inst.flags = f["flags"].U();
+            inst.channels = f["channels"].U();
+            inst.strength = std::bit_cast<f32>(f["strength"].U());
+            inst.width = std::bit_cast<f32>(f["width"].U());
+            inst.height = std::bit_cast<f32>(f["height"].U());
+            inst.length = std::bit_cast<f32>(f["length"].U());
+            inst.world = Mat16Of(f["world"]);
+            byLabel[f["label"].S()] = inst;
+            elemType[f["label"].S()] = f["elemType"].U();
+        }
+        std::vector<const sc2::ForceFieldInstance*> local, world;
+        for (const auto& l : in["local"].A())
+            local.push_back(&byLabel.at(l->S()));
+        // The scene's search returns elements of every kind and the walk keeps
+        // force fields; the world list holds fields alone.
+        for (const auto& l : in["world"].A()) {
+            if (elemType.at(l->S()) == 1)
+                world.push_back(&byLabel.at(l->S()));
+        }
+        sc2::CollectedFields got;
+        sc2::CollectForceFields(local, world, in["mask"].U(), in["worldSearch"].B(),
+                                Vec3(in["pos"]), nullptr, got, sc2::ExactRsqrtSeed);
+        REQUIRE(got.count == out["count"].U());
+        for (u32 k = 0; k < got.count; ++k) {
+            const std::string label = out["picks"][k].S();
+            INFO("record " << k << " " << label);
+            REQUIRE(got.fields[k].field == &byLabel.at(label));
+            const FieldWords words = WordsOf(got.fields[k]);
+            for (std::size_t w = 0; w < 10; ++w) {
+                const u32 want = out["records"][k][w].U();
+                if (want == kPoison)
+                    continue; // never written: the kernel never reads it either
+                INFO("word " << w);
+                REQUIRE(words[w] == want);
+            }
+        }
+    }
+}
+
+TEST_CASE("op16b: Tick moves a local emitter's fields into its space, and only those lanes",
+          "[sc2_particle][oracle][op16]") {
+    const fs::path path = GoldenDir() / "op16b_tickspace.json";
+    if (!fs::exists(path))
+        SKIP("no golden at " + path.string() + "; record with tools/sc2_particle_oracle");
+    const auto doc = wdx_golden::Load(path.string());
+    const auto& cases = (*doc)["cases"];
+    REQUIRE(cases.Size() >= 16);
+
+    for (std::size_t i = 0; i < cases.Size(); ++i) {
+        const auto& c = cases[i];
+        const auto& in = c["in"];
+        const auto& out = c["out"];
+        const u32 state = in["stateFlags"].U();
+        INFO("case " << i << " frame=" << in["frame"].S() << " stateFlags=" << state);
+        const std::array<f32, 16> world = Mat16Of(in["world"]);
+        if ((state & sc2::kStateForces) == 0) {
+            // No collection at all: the list Tick hands on is empty.
+            REQUIRE_FALSE(out["collected"].B());
+            REQUIRE(out["forces"]["count"].U() == 0u);
+            continue;
+        }
+        // What the collection is handed: the fallback mask, the world switch,
+        // and the emitter's translation with the search radius.
+        const auto& args = out["collectArgs"];
+        CHECK(args["worldSearch"].U() == ((state & sc2::kStateWorldForces) != 0 ? 1u : 0u));
+        CHECK(args["pos"][0].F() == world[12]);
+        CHECK(args["pos"][1].F() == world[13]);
+        CHECK(args["pos"][2].F() == world[14]);
+        CHECK(args["pos"][3].F() == sc2::kWorldFieldReach);
+
+        const auto& recIn = in["records"];
+        std::vector<sc2::ForceFieldInstance> fields(recIn.Size());
+        sc2::CollectedFields list;
+        list.count = static_cast<u32>(recIn.Size());
+        for (std::size_t k = 0; k < recIn.Size(); ++k) {
+            fields[k].type = recIn[k]["type"].U();
+            fields[k].shape = recIn[k]["shape"].U();
+            list.fields[k] = RecordOf(recIn[k]["words"], &fields[k]);
+        }
+        if ((state & (sc2::kStateForces | sc2::kStateWorldSpace)) == sc2::kStateForces)
+            sc2::MoveFieldsToEmitterSpace(list, world);
+        REQUIRE(out["forces"]["count"].U() == list.count);
+        for (u32 k = 0; k < list.count; ++k) {
+            const FieldWords words = WordsOf(list.fields[k]);
+            for (std::size_t w = 0; w < 10; ++w) {
+                INFO("record " << k << " word " << w);
+                REQUIRE(words[w] == out["forces"]["records"][k][w].U());
+            }
         }
     }
 }

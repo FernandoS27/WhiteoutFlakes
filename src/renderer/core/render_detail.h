@@ -35,6 +35,7 @@ struct RenderableView {
     const animation::SkinningSystem* skinning = nullptr;
     const std::vector<model::RenderModel::TexAnimPaletteEntry>* texAnimPalette = nullptr;
     const std::vector<f32>* layerMapAlphaPalette = nullptr;
+    const std::vector<model::RenderModel::LayerColorEntry>* layerColorPalette = nullptr;
     const std::vector<model::RenderModel::SurfaceAnim>* surfaceAnim = nullptr;
     // The mesh overlay's per-actor state, and the deform bytes it repacks
     // positions from. Everything else a draw reads is in the fields above.
@@ -50,6 +51,7 @@ struct RenderableView {
     // Actor::wowUnit, its root's for an attached model.
     bool wowUnit = false;
     f32 parentVisibility = 1.0f;
+    Vector3f materialTint{1.0f, 1.0f, 1.0f};
     model::ModelRenderState renderState; // WoW's; see Actor::renderState
     bool mirrored = false; // reversed winding — see Actor::mirrored
     bool hasLods = false;

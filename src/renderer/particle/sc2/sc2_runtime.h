@@ -12,6 +12,7 @@
 #include "renderer/particle/base/emitter_placement.h"
 #include "renderer/particle/sc2/particle_stages_sc2.h"
 #include "renderer/particle/sc2/sc2_compose.h"
+#include "renderer/sc2/sc2_force_field.h"
 #include "renderer/sc2/sc2_rng.h"
 #include "types.h"
 #include "whiteout/flakes/model_types.h"
@@ -44,6 +45,7 @@ struct TickScratch {
     std::vector<SpawnedElement> batch;
     SpawnBatchPlan batchPlan;
     ChildRequests asked;
+    std::vector<const renderer::sc2::ForceFieldInstance*> localFields;
 };
 
 struct Runtime {
@@ -175,6 +177,16 @@ struct Runtime {
     std::array<Vector3f, 3> camera{Vector3f{1, 0, 0}, Vector3f{0, -1, 0}, Vector3f{0, 0, 1}};
     f32 actorWorldScale = 1.0f;
 
+    // ---- MOVE: force fields ----
+    /// What the host hands the next tick, as the scene holds them: the
+    /// emitter's own model's fields and every model's. Spans into the
+    /// service's store, good for that tick alone.
+    std::span<const renderer::sc2::ForceFieldInstance> modelFields;
+    std::span<const renderer::sc2::ForceFieldInstance* const> worldFields;
+    /// What `Tick` collected, in the elements' space: every CPU sub-step of
+    /// the frame runs these on every element.
+    renderer::sc2::CollectedFields fields;
+
     TickScratch scratch;
 
     // ---- arming ----
@@ -208,6 +220,7 @@ struct Runtime {
         Arm(d);
         inbox.clear();
         outbox.clear();
+        fields.count = 0;
         for (Slot& slot : slots)
             slot = Slot{};
     }

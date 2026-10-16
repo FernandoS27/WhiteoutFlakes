@@ -403,6 +403,9 @@ struct Actor {
     std::vector<std::uint32_t> assetSlots;
 
     f32 parentVisibility = 1.0f;
+    // An SC2 model particle's pose tint, multiplied into the child's material
+    // after its vertex colour. White for everything else.
+    Vector3f materialTint{1.0f, 1.0f, 1.0f};
 
     // Draw this actor with the winding reversed. `CM2Model::SetMirrored` is the
     // client's only caller of SetReverseCulling, and that walks the child list —
@@ -489,7 +492,13 @@ struct Actor {
         render.surfaces.clear();
         gfx.Destroy(render.ribbonVB);
         render.ribbonVB = gfx::BufferHandle::Invalid;
+        gfx.Destroy(render.ribbonSc2VB);
+        render.ribbonSc2VB = gfx::BufferHandle::Invalid;
         render.ribbonVBSize = 0;
+        render.ribbonSc2VBSize = 0;
+        gfx.Destroy(render.splatSc2VB);
+        render.splatSc2VB = gfx::BufferHandle::Invalid;
+        render.splatSc2VBSize = 0;
         // Retained upload bytes for the deformed geosets, which the geosets
         // they belong to have just been released.
         render.deformStaging.clear();

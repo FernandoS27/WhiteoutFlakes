@@ -220,12 +220,18 @@ void Set(f32 out[4], f32 r, f32 g, f32 b, f32 a) {
 
 MeshOverlayColors MeshOverlayColorsFor(DebugView view, u32 teamColorRgb, u32 backgroundRgb,
                                        f32 hdrExposure, u32 selectedRgb, u32 hoveredRgb) {
+    if (hdrExposure > 0.0f)
+        return MeshOverlayColorsFor(view, teamColorRgb, backgroundRgb,
+                                    DisplayCurve::Aces(hdrExposure), selectedRgb, hoveredRgb);
+    return MeshOverlayDisplayColors(view, teamColorRgb, backgroundRgb, selectedRgb, hoveredRgb);
+}
+
+MeshOverlayColors MeshOverlayColorsFor(DebugView view, u32 teamColorRgb, u32 backgroundRgb,
+                                       const DisplayCurve& hdr, u32 selectedRgb, u32 hoveredRgb) {
     MeshOverlayColors c =
         MeshOverlayDisplayColors(view, teamColorRgb, backgroundRgb, selectedRgb, hoveredRgb);
-    if (hdrExposure > 0.0f) {
-        for (f32* colour : {c.face, c.edge, c.vertex, c.selected, c.hovered, c.diagonal, c.wire})
-            HdrSceneColorFor(colour, hdrExposure);
-    }
+    for (f32* colour : {c.face, c.edge, c.vertex, c.selected, c.hovered, c.diagonal, c.wire})
+        HdrMarkColorFor(hdr, colour);
     return c;
 }
 

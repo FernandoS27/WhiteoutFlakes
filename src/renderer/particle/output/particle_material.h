@@ -97,10 +97,18 @@ struct ParticleMaterialDesc {
     std::shared_ptr<const d3::MaterialDesc> d3;
 
     /// @brief The prebuilt SC2 surface this draw shades through, or −1 (the BLS
-    ///        fallback, also an unresolved material's). Stamped by the loader
-    ///        before the desc is frozen, as the ribbon's `m3Surface` is.
-    ///        M2_PARTICLE_DESIGN.md §11.14.
+    ///        fallback). Stamped by the loader before the desc is frozen, as the
+    ///        ribbon's `m3Surface` is. M2_PARTICLE_DESIGN.md §11.14. A
+    ///        composite material is `m3SurfaceCount` rows, one pass each.
     i32 m3Surface = -1;
+    i32 m3SurfaceCount = 1;
+    /// @brief An SC2 emitter whose material has no standard form (a DIS_, VOL_
+    ///        or TER_): it simulates and draws nothing, rather than falling to
+    ///        the BLS approximation.
+    bool sc2Unresolved = false;
+    /// @brief An SC2 emitter whose surface is a DIS_: it draws into the
+    ///        distortion buffer, in the Distortion pass, and nowhere else.
+    bool m3Distortion = false;
 
     /// @brief The program this draw asks for, derived and never stored, in the
     ///        dispatcher's precedence: multi-texture, SC2 surface, D3 chain, BLS.

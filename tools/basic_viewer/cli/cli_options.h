@@ -453,7 +453,7 @@ ParseResult Parse(std::span<const std::string> args);
 /// The `--help` text, grouped, one line per option.
 std::string HelpText();
 
-/// `vk` / `D3D12` / ... through the backend table, `wc3 | wow | sc2 | d3` for
+/// `vk` / `D3D12` / ... through the backend table, `wc3 | wow | sc2 | heroes | d3` for
 /// `--draw-trace-game`.
 std::optional<ProductId> TraceGameFromName(std::string_view name);
 

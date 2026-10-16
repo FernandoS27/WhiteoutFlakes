@@ -2,6 +2,7 @@
 
 #include "renderer/sc2/sc2_element.h"
 #include "renderer/sc2/sc2_element_math.h"
+#include "renderer/sc2/sc2_world_vertex.h"
 
 #include <algorithm>
 #include <array>
@@ -195,11 +196,13 @@ QuadInput QuadInputFrom(const GpuVertex& v) {
     return q;
 }
 
-usize BuildQuads(const ParticleStore& store, const QuadBatch& batch,
-                    const QuadCamera& camera, const QuadFlags& flags,
-                    bool sortReverse, std::vector<Vertex>& out, SortKey sort,
-                    f32 hostScale) {
-    namespace vs = whiteout::flakes::renderer::sc2::vs;
+namespace {
+
+// The walk, the sort and the expansion both vertex shapes share; @p emit
+// writes one corner of an expanded quad.
+template <class Emit>
+usize BuildQuadsWith(const ParticleStore& store, const QuadBatch& batch, const QuadCamera& camera,
+                     const QuadFlags& flags, bool sortReverse, SortKey sort, Emit&& emit) {
     std::vector<i32> order;
     if (sortReverse)
         store.list.WalkBackward(order);
@@ -246,15 +249,52 @@ usize BuildQuads(const ParticleStore& store, const QuadBatch& batch,
             ExpandQuad(QuadInputFrom(store.vertices[n]), batch, camera, flags);
         if (!q.supported)
             continue;
-        const Vector4f color{q.color[0], q.color[1], q.color[2], q.color[3]};
         // c0 c1 c2 / c3 c2 c1 over `kCorners` — the same winding every other
         // dialect's quad takes, so one pipeline state draws all of them.
         for (const usize k : {usize{0}, usize{1}, usize{2}, usize{3}, usize{2}, usize{1}})
-            out.push_back({vs::Scale(q.corner[k].position, hostScale), q.corner[k].normal,
-                           color, q.corner[k].uv});
+            emit(q, k);
         ++drawn;
     }
     return drawn;
+}
+
+} // namespace
+
+usize BuildQuads(const ParticleStore& store, const QuadBatch& batch,
+                    const QuadCamera& camera, const QuadFlags& flags,
+                    bool sortReverse, std::vector<Vertex>& out, SortKey sort,
+                    f32 hostScale) {
+    namespace vs = whiteout::flakes::renderer::sc2::vs;
+    return BuildQuadsWith(store, batch, camera, flags, sortReverse, sort,
+                          [&](const QuadResult& q, usize k) {
+                              out.push_back({vs::Scale(q.corner[k].position, hostScale),
+                                             q.corner[k].normal,
+                                             {q.color[0], q.color[1], q.color[2], q.color[3]},
+                                             q.corner[k].uv});
+                          });
+}
+
+usize BuildQuads(const ParticleStore& store, const QuadBatch& batch,
+                    const QuadCamera& camera, const QuadFlags& flags,
+                    bool sortReverse, std::vector<renderer::sc2::M3WorldVertex>& out,
+                    SortKey sort, f32 hostScale) {
+    namespace vs = whiteout::flakes::renderer::sc2::vs;
+    return BuildQuadsWith(store, batch, camera, flags, sortReverse, sort,
+                          [&](const QuadResult& q, usize k) {
+                              const QuadCorner& c = q.corner[k];
+                              renderer::sc2::M3WorldVertex v;
+                              v.position = vs::Scale(c.position, hostScale);
+                              v.normal = c.normal;
+                              // .w of the pair: the random UV offset a layer
+                              // with LAYR 0x2000 adds to the plain UV.
+                              v.tangent = {c.tangent.x, c.tangent.y, c.tangent.z, q.randomOffset.x};
+                              v.binormal = {c.binormal.x, c.binormal.y, c.binormal.z, q.randomOffset.y};
+                              v.color = {q.color[0], q.color[1], q.color[2], q.color[3]};
+                              // The flipbook cell (when the flags walk one) and
+                              // the plain corner UV: each layer picks its own.
+                              v.uv = {c.uv.x, c.uv.y, c.plainUv.x, c.plainUv.y};
+                              out.push_back(v);
+                          });
 }
 
 Crossing CrossSquirtKeys(const EmitterDesc& d, std::span<const ClockSample> players,

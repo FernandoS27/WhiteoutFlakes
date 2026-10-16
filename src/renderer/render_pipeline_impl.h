@@ -24,6 +24,7 @@
 #endif
 #if WDX_ENABLE_M3
 #include "renderer/profiles/sc2_heroes/m3_standard_shading.h"
+#include "renderer/profiles/sc2_heroes/sc2_shadow.h"
 #endif
 #if WDX_ENABLE_D3
 #include "renderer/profiles/diablo3/d3_particle_shading.h"
@@ -221,6 +222,10 @@ struct RenderPipeline::Impl {
     // ---- Particle / splat VBs ----
     gfx::BufferHandle particleServiceVB_ = gfx::BufferHandle::Invalid;
     i32 particleServiceVBSize_ = 0;
+    // The StarCraft II emitters' quads, in the M3 material's own vertex
+    // (sc2::M3WorldVertex), grown the same way.
+    gfx::BufferHandle particleSc2VB_ = gfx::BufferHandle::Invalid;
+    i32 particleSc2VBSize_ = 0;
     // This frame's refraction emitters. Built where every other particle's
     // geometry is built — inside the transparent scene — but drawn later, by
     // the Refraction pass, into a buffer of its own. Cleared at the top of
@@ -243,6 +248,9 @@ struct RenderPipeline::Impl {
     gfx::TextureHandle frameDepthCopy_ = gfx::TextureHandle::Invalid;
     // The same copy without the grid's ground, which the soft fades read.
     gfx::TextureHandle frameSoftDepth_ = gfx::TextureHandle::Invalid;
+    // The `.m3` local lights ran inside the scene pass's break this frame, so
+    // the DeferredLights slot has nothing left to add.
+    bool frameM3LightsInScene_ = false;
     // A frame without that copy makes one for the corn soft fade, mid-scene.
     gfx::TextureHandle frameCornDepth_ = gfx::TextureHandle::Invalid;
     // Warcraft III's lighting as this frame's HD pass bound it, for corn's
@@ -264,6 +272,14 @@ struct RenderPipeline::Impl {
     gfx::TextureHandle frameLightBuffer_ = gfx::TextureHandle::Invalid;
     // This frame's shadow mask: Invalid until the mask pass writes it.
     gfx::TextureHandle frameShadowMask_ = gfx::TextureHandle::Invalid;
+#if WDX_ENABLE_M3
+    // StarCraft II's screen mask and key cascade (D7), and this frame's halves.
+    std::unique_ptr<profiles::sc2_heroes::Sc2ScreenMaskService> sc2ScreenMask_;
+    profiles::sc2_heroes::Sc2ShadowFrame frameSc2Shadow_;
+    bool frameSc2Prepass_ = false;
+    bool frameSc2ShadowOn_ = false;
+    bool frameSc2Ao_ = false;
+#endif
     // This frame's WoW AO: Invalid until the ASSAO pass writes it.
     gfx::TextureHandle frameWowAo_ = gfx::TextureHandle::Invalid;
     // This frame's cascade rows (12.1's cb9), once its shadow map exists, and a
@@ -359,6 +375,11 @@ struct RenderPipeline::Impl {
     bls::BlsShader* blsTonemapPs_ = nullptr;
     gfx::BufferHandle tonemapVB_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle tonemapPsCb_ = gfx::BufferHandle::Invalid;
+    // StarCraft II's tonemap (sc2_tonemap.slang), built on first use.
+    gfx::ShaderHandle sc2TonemapVs_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle sc2TonemapPs_ = gfx::ShaderHandle::Invalid;
+    gfx::BufferHandle sc2TonemapCb_ = gfx::BufferHandle::Invalid;
+    std::vector<std::pair<gfx::Format, gfx::PipelineHandle>> sc2TonemapPSOs_;
     gfx::SamplerHandle tonemapSampler_ = gfx::SamplerHandle::Invalid;
 
     // ---- Optional frame capture (PNG / GIF export) ----

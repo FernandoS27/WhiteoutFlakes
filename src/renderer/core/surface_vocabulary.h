@@ -326,7 +326,11 @@ enum class DrawSortRule : u8 { Wc3 = 0, M2 = 1 };
 
 // Which client's shadow map the ShadowMap slot runs: Warcraft III's cascades
 // (shadow::ShadowPass), or WoW 12.1's (profiles/wow/wow_shadow).
-enum class ShadowRule : u8 { Wc3 = 0, Wow = 1 };
+enum class ShadowRule : u8 { Wc3 = 0, Wow = 1, Sc2 = 2 };
+
+// Which tonemap the Tonemap slot runs: Reforged's (the BLS program), or
+// StarCraft II's operators at the light rig's constants (sc2_tonemap.slang).
+enum class TonemapRule : u8 { Bls = 0, Sc2 = 1 };
 
 // What a shading model needs to know about the pass it is being asked to draw
 // into. Carries the slot because SC2 resolves a distinct compiled VS/PS *and*

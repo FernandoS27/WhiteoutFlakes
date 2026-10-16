@@ -968,9 +968,17 @@ TEST_CASE("E3 a ribbon lays its edges at the authored rate and lives its floored
     CHECK(sc2Oldest == Catch::Approx(0.25f).margin(2.0f * kFrame));
 
     // Rejected: divisions copied from the rate (Blizzard's), and the raw life.
-    RibbonCase copied = rc;
+    // UpdateEmit lapses at most one period per sub-step (O3, O5d), so at 40 a
+    // second both choices are capped by the 30 Hz step and the count cannot
+    // tell them apart; a ribbon whose period outlasts a step can.
+    RibbonCase slow = rc;
+    slow.rate = 10.0f;
+    slow.lifespan = 3.0f;
+    const f32 slowKept = slow.rate * slow.lifespan;
+    CHECK(std::fabs(static_cast<f32>(RunRibbon(path, slow, 4.0f).sc2Segments) - slowKept) <= 2.0f);
+    RibbonCase copied = slow;
     copied.divisionsPerRate = 1.0f;
-    CHECK(std::fabs(static_cast<f32>(RunRibbon(path, copied, 2.0f).sc2Segments) - kept) > 10.0f);
+    CHECK(std::fabs(static_cast<f32>(RunRibbon(path, copied, 4.0f).sc2Segments) - slowKept) > 10.0f);
     RibbonCase raw = rc;
     raw.floorLifetime = false;
     CHECK(std::fabs(OldestAge(RunRibbon(path, raw, 2.0f).sc2) - wc3Oldest) > 0.1f);

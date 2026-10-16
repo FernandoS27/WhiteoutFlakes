@@ -1,7 +1,7 @@
 # GATE G5 — StarCraft II `.m3` animation corpus (M3_ANIMATION_PLAN.md §2.2).
 #
-# Paths are relative to C:/Projects/WhiteoutLib/Corpus, same root as
-# corpus_m3.txt. What is different is the rest of the line: a scripted scenario,
+# Storage paths, as corpus_m3.txt explains; `anim=` names one the same
+# way. What is different is the rest of the line: a scripted scenario,
 # because spawning an `.m3` and letting it run reaches one steady layer and
 # nothing else. Cross-fades, layered plays and the weight budget only exist once
 # something asks for a second sequence, so the corpus has to ask.
@@ -45,29 +45,29 @@
 # --- the seven geometry-gate models, now animated -------------------------
 # Same models corpus_m3.txt uses, so a regression that is really a geometry
 # regression shows up in both arms and is easy to tell apart from a blend bug.
-Sc2M3/Marine.m3          seq=Stand switch=40:Walk layer=80:Attack
-Sc2M3/Zergling.m3        seq=Walk  switch=60:Attack
-Sc2M3/Zealot.m3          seq=Stand switch=45:Attack
-Sc2M3/SCV.m3             seq=Walk
-Sc2M3/Thor.m3            seq=Stand switch=50:Attack
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/marine/marine.m3          seq=Stand switch=40:Walk layer=80:Attack
+mods/liberty.sc2mod/base.sc2assets/assets/units/zerg/zergling/zergling.m3        seq=Walk  switch=60:Attack
+mods/liberty.sc2mod/base.sc2assets/assets/units/protoss/zealot/zealot.m3          seq=Stand switch=45:Attack
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/scv/scv.m3             seq=Walk
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/thor/thor.m3            seq=Stand switch=50:Attack
 # Half weight, so the budget has something left for the layer underneath and
 # the result is a real blend rather than the top layer winning outright.
-Sc2M3/Ultralisk.m3       seq=Walk  layer=70:Attack weight=0.5
-Sc2M3/BattleCruiser.m3   seq=Stand
+mods/liberty.sc2mod/base.sc2assets/assets/units/zerg/ultralisk/ultralisk.m3       seq=Walk  layer=70:Attack weight=0.5
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/battlecruiser/battlecruiser.m3   seq=Stand
 
 # --- the same unit twice, different scenario ------------------------------
 # The start sequence joins the baseline key, so this is a second baseline
 # rather than a collision. Marine is the split-body case: its attack rides an
 # upper-body container while the legs keep their own.
-Sc2M3/Marine.m3          seq=Walk  layer=30:Attack blend=100
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/marine/marine.m3          seq=Walk  layer=30:Attack blend=100
 
 # --- solver models, traced before the solvers exist -----------------------
 # Both are here from P-A0 rather than from P-A7 on purpose: the baseline that
 # proves a solver changed something has to predate the solver. Colossus names
 # `Attack+02`: a bare "Attack" would match "Attack Ready Channel" first, and
 # the two are different animations.
-Sc2M3/Colossus.m3        seq=Walk  switch=60:Attack+02
-Sc2M3/SiegeTank.m3       seq=Stand switch=50:Attack
+mods/liberty.sc2mod/base.sc2assets/assets/units/protoss/colossus/colossus.m3        seq=Walk  switch=60:Attack+02
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/siegetank/siegetank.m3       seq=Stand switch=50:Attack
 # The turret case. SiegeTank above carries no PATU chunk despite the name —
 # its barrel is animated, not solved — so it covers nothing for `-Solvers`.
 # Autoturret does, with exactly one behaviour on bone 2.
@@ -81,7 +81,7 @@ Sc2M3/SiegeTank.m3       seq=Stand switch=50:Attack
 #
 # Of the whole corpus, only Colossus shows a solver in the image — it is the
 # IKJT model, and the one entry that makes `-Solvers` non-vacuous.
-Sc2M3/Autoturret.m3      seq=Stand
+mods/liberty.sc2mod/base.sc2assets/assets/buildings/terran/autoturret/autoturret.m3      seq=Stand
 
 # --- `.m3a`-driven models -------------------------------------------------
 # Every entry above is a self-animated `.m3`, which is a coverage hole rather
@@ -92,10 +92,12 @@ Sc2M3/Autoturret.m3      seq=Stand
 # `flags & 0x10`) stepped 75.5% of bone SRT refs on these models while leaving
 # every model above untouched — a visible tremor no baseline here could see.
 #
-# Jaina is the case that surfaced it: 139 bones, 0 sequences, 51 arriving from
-# the `.m3a`. The two scenarios cover the plain playhead and the blender.
-HotSM3/Storm_Hero_Jaina_Base.m3   anim=HotSM3/Storm_Hero_Jaina_RequiredAnims.m3a seq=Stand+Ready switch=45:Walk
-HotSM3/Storm_Hero_Jaina_Base.m3   anim=HotSM3/Storm_Hero_Jaina_RequiredAnims.m3a seq=Walk layer=50:Attack weight=0.5
+# Jaina is the case that surfaced it: 139 bones, 0 sequences of her own. Read
+# from the storage, the loader joins her `.m3a`s itself (63 sequences), so the
+# lines need no `anim=`: a second attach of the same file is refused. The two
+# scenarios cover the plain playhead and the blender.
+mods/heroes.stormmod/base.stormassets/assets/units/heroes/storm_hero_jaina_base/storm_hero_jaina_base.m3   seq=Stand+Ready switch=45:Walk
+mods/heroes.stormmod/base.stormassets/assets/units/heroes/storm_hero_jaina_base/storm_hero_jaina_base.m3   seq=Walk layer=50:Attack weight=0.5
 
 # --- sub-tracks and global loops -------------------------------------------
 # A sequence is not one track. `Cover` is `Cover_Shield` (priority 11, three
@@ -106,18 +108,18 @@ HotSM3/Storm_Hero_Jaina_Base.m3   anim=HotSM3/Storm_Hero_Jaina_RequiredAnims.m3a
 # below: the shield-only layer and the whole-`Cover` layer produce the same
 # pose, and the `_full`-only layer produces the unlayered one — so container 0
 # is carrying all of it.
-Sc2M3/Marine.m3          seq=Stand layer=5:Cover subtrack=0 blend=0
-Sc2M3/Marine.m3          seq=Stand layer=5:Cover subtrack=1 blend=0
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/marine/marine.m3          seq=Stand layer=5:Cover subtrack=0 blend=0
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/marine/marine.m3          seq=Stand layer=5:Cover subtrack=1 blend=0
 # `GLstand` is a global loop: the model starts it itself, over everything, and
 # keeps it running through every sequence switch. Barracks sets the
 # `AlwaysGlobal` flag (a blinking `_RedLight` container at priority 10);
 # Hatchery does not — 89% of shipped `GL*` sequences do not — and is caught by
 # the naming convention instead. The `globals=off` pair is the control: a
 # difference between the two runs is the loop actually contributing.
-Sc2M3/Barracks.m3        seq=Stand switch=50:Stand+Work
-Sc2M3/Barracks.m3        seq=Stand switch=50:Stand+Work globals=off
-Sc2M3/Hatchery.m3        seq=Stand
-Sc2M3/Hatchery.m3        seq=Stand globals=off
+mods/liberty.sc2mod/base.sc2assets/assets/buildings/terran/barracks/barracks.m3        seq=Stand switch=50:Stand+Work
+mods/liberty.sc2mod/base.sc2assets/assets/buildings/terran/barracks/barracks.m3        seq=Stand switch=50:Stand+Work globals=off
+mods/liberty.sc2mod/base.sc2assets/assets/buildings/zerg/hatchery/hatchery.m3        seq=Stand
+mods/liberty.sc2mod/base.sc2assets/assets/buildings/zerg/hatchery/hatchery.m3        seq=Stand globals=off
 
 # --- not covered, and why -------------------------------------------------
 # §2.2 also asked for a >256-bone model, to exercise the Path A/Path B palette

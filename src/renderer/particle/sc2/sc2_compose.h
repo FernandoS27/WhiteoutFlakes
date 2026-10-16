@@ -17,6 +17,10 @@
 #include <span>
 #include <vector>
 
+namespace whiteout::flakes::renderer::sc2 {
+struct M3WorldVertex;
+}
+
 namespace whiteout::flakes::renderer::particle::sc2 {
 
 /// The element pool: retail's `pElementBuffer` and the array it links over, as
@@ -128,6 +132,14 @@ enum class SortKey : u8 { None, Depth, Height };
 usize BuildQuads(const ParticleStore& store, const QuadBatch& batch,
                     const QuadCamera& camera, const QuadFlags& flags,
                     bool sortReverse, std::vector<Vertex>& out,
+                    SortKey sort = SortKey::None, f32 hostScale = 1.0f);
+
+/// The same quads as the M3 material's own vertex: the corner's whole shading
+/// frame (normal, tangent, binormal as `ExpandQuad` emits them) rides along,
+/// which `renderer::Vertex` has no lanes for (SC2_RENDER_PLAN.md D1).
+usize BuildQuads(const ParticleStore& store, const QuadBatch& batch,
+                    const QuadCamera& camera, const QuadFlags& flags,
+                    bool sortReverse, std::vector<::whiteout::flakes::renderer::sc2::M3WorldVertex>& out,
                     SortKey sort = SortKey::None, f32 hostScale = 1.0f);
 
 } // namespace whiteout::flakes::renderer::particle::sc2

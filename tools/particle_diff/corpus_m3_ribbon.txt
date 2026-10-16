@@ -1,8 +1,7 @@
 # Track C — StarCraft II / Heroes of the Storm `.m3` RIBBON corpus
 # (RIBBON_REVIEW_PLAN.md §4, the -M3Ribbon render-diff arm).
 #
-# Paths are relative to C:/Projects/WhiteoutLib/Corpus, same root as
-# corpus_m3.txt. Every line is a VERIFIED ribbon carrier: found by `_BIR`
+# Storage paths, as corpus_m3.txt explains. Every line is a VERIFIED ribbon carrier: found by `_BIR`
 # (RIB_) chunk CONTENT and confirmed with the real WhiteoutLib parser, not by
 # filename — the `*Ribbon*.m3` files are cocoon meshes with no RIB_ chunk.
 #
@@ -37,30 +36,56 @@
 # Record G1/G2 baselines only once each LOOKS right against an in-game capture.
 
 # length-mode billboard trail — the classic velocity trail (UseLengthAndTime).
-Sc2M3/Griffon.m3 seq=Stand
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/griffon/griffon.m3 seq=Stand
 
 # time-mode billboard — Overmind tentacles wave a billboard ribbon (rib 0-2/4/5,
 # flags=0). active.init=1 keeps EMISSION on, but the tentacle bone is visibility-
 # gated: it is retracted in Stand (render: ribbon=0) and extended only in Death,
 # where the billboard ribbons draw (ribbon=2784 over 120 frames, stable). Death is
 # non-looping (5334ms) so the 2s capture stays in-clip. Also carries tube + spline.
-Sc2M3/AiurOvermindTentacle.m3 seq=Death
+mods/liberty.sc2mod/base.sc2assets/assets/doodads/aiurovermindtentacle/aiurovermindtentacle.m3 seq=Death
 
 # tube (cross-section 2) + legacy gravity faller (gravity -5): the sprinkler's
 # falling water arc. Always-on, continuous — a stable golden.
-HotSM3/Storm_Doodad_KingsCrest_Sprinkler.m3 seq=GLstand
+mods/heroes.stormmod/base.stormassets/assets/doodads/storm_doodad_kingscrest_sprinkler/storm_doodad_kingscrest_sprinkler.m3 seq=GLstand
 
 # star (cross-section 3, rare) — Anduin's Leap of Faith wing ribbons. active keys
 # to a steady 1 in Stand (verified), so Stand is the stable golden.
-HotSM3/Storm_Effect_Anduin_Base_LeapOfFaith_Wings.m3 seq=Stand
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_effect_anduin_base_leapoffaith_wings/storm_effect_anduin_base_leapoffaith_wings.m3 seq=Stand
 
 # spline ribbon (one SRIB, 4 control points) — the Spine Crawler's tentacle. The
 # spline path ignores `active` (builds from control points every frame), so the
 # strip draws in any visible clip; Attack is the intended extended pose. The
 # canonical content-verified spline (no Auriel file carries an SRIB — the plan's
 # guess; this replaces it).
-HotSM3/SpineCrawlerEx1.m3 seq=Attack
+mods/liberty.sc2mod/base.sc2assets/assets/buildings/zerg/spinecrawlerex1/spinecrawlerex1.m3 seq=Attack
 
 # colliding legacy ribbon (CollideTerrain + gravity) — should settle on the grid
 # at ~contact height (§4 look check). Fired by the one-shot Death clip.
-HotSM3/Storm_Building_KingsCrest_Keep_Damage_Explosion.m3 seq=Death
+mods/heroes.stormmod/base.stormassets/assets/buildings/storm_building_kingscrest_keep_damage_explosion/storm_building_kingscrest_keep_damage_explosion.m3 seq=Death
+
+# --- SC2_RENDER_PLAN.md witnesses, from the [.m3-render-census] ------------
+# Each is the census's first carrier of the item that drew a strip in the
+# clip named.
+# R1 planar spline
+campaigns/liberty.sc2campaign/base.sc2assets/assets/storymodecharacters/zerg/sm_zergling/sm_zergling.m3
+# R2 spline with rotation keys
+campaigns/liberty.sc2campaign/base.sc2assets/assets/storymodesets/terran/sm_hyperionmedlabstage1/sm_hyperionmedlabstage1_00.m3
+# R8 time-mode spline
+mods/heroes.stormmod/base.stormassets/assets/doodads/storm_doodad_nexus_planetsflyby/storm_doodad_nexus_planetsflyby.m3
+# R3 active keyed on then off
+mods/liberty.sc2mod/base.sc2assets/assets/buildings/protoss/assimilator/assimilator.m3
+# R4 slow length-mode trail
+campaigns/liberty.sc2campaign/base.sc2assets/assets/storymodeprops/terran/ipistolad/ipistolad.m3
+# R5 SimulateInit with active.init 0
+campaigns/swarm.sc2campaign/base.sc2assets/assets/storymodesets/zerg/smx1_droppodmengsk/smx1_droppodmengsk.m3
+# R6 world-space legacy trail; R7 emitter bone with scale keys
+campaigns/liberty.sc2campaign/base.sc2assets/assets/storymodecameras/sm_newscamera/sm_newscamera.m3
+# F8 legacy ribbon with forces
+campaigns/void.sc2campaign/base.sc2assets/assets/effects/terran/nova_dashattack/nova_dashattack.m3
+# S1 lit tube
+campaigns/liberty.sc2campaign/base.sc2assets/assets/ui/overmindbriefingmenu/overmindbriefingmenu.m3
+# Phase 5 explicit UV 2/3 layer
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_effect_muradin_base_stormbolt_missile/storm_effect_muradin_base_stormbolt_missile.m3
+# F2 soft ribbon
+mods/heroes.stormmod/base.stormassets/assets/doodads/storm_doodad_lfbrawl2017_missile/storm_doodad_lfbrawl2017_missile.m3

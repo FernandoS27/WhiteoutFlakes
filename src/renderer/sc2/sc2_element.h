@@ -21,9 +21,22 @@
 #include "renderer/sc2/sc2_rng.h"
 #include "whiteout/flakes/types.h"
 
+#include <array>
+
 namespace whiteout::flakes::renderer::sc2 {
 
 using whiteout::Vector3f;
+
+// -- 4x4 matrices, row-major ----------------------------------------------------
+
+/// `Mat4Adjugate` (`0x10056A760`), term for term: the transposed cofactors,
+/// before any division.
+std::array<f32, 16> Mat4Adjugate(const std::array<f32, 16>& a);
+
+/// `Mat4Inverse` (`0x10055B8C0`): the adjugate times one reciprocal of a
+/// determinant built in the routine's own grouping. No singular guard: a
+/// collapsed matrix comes back infinite, as retail's does.
+std::array<f32, 16> Mat4Inverse(const std::array<f32, 16>& m);
 
 // The runtime bit names (`SystemStateFlag`, `EmitStateFlag`, `ElementFlag`)
 // live in `sc2_constants.h` with the rest of the vocabulary.
@@ -90,6 +103,105 @@ struct GroundHit {
 GroundHit GroundCollide(const Vector3f& oldPos, const Vector3f& newPos,
                         const Vector3f& vel, f32 dt, f32 friction, f32 bounce,
                         const GroundQuery& query);
+
+// -- the element clock (`CElementBased::Tick`, vtable slot 2) -----------------
+// One function drives both dialects: a `PAR_` hands its plan to EmitParticles,
+// a `RIB_` to EmitSegments. Gated by OP3 (particles) and O5c/O5d (ribbons).
+
+/// Everything `Tick` carries between frames, passed by reference because the
+/// kernel mutates it exactly as retail does and the goldens record the mutated
+/// fields, not just the return.
+struct ElementClock {
+    /// Pinned to the scene clock every frame, never accumulated: outside the
+    /// local-time arm `catchUp` is itself `now - emitterTime`, so `emitterTime`
+    /// ends at `now` and any drift is erased. RE §3.6. A ribbon's `headU`.
+    f32 emitterTime = 0.0f;
+    /// The overlay-wave phase clock, which IS an accumulation of `dt`.
+    f32 variationTime = 0.0f;
+    /// Where the previous sub-step sweep ended, in `variationTime`.
+    f32 lastSubStepTime = 0.0f;
+    /// The model frame this emitter last ticked on; a second tick in the same
+    /// frame returns without touching anything.
+    i32 lastFrameIndex = -1;
+    /// Wall clock at the last tick — the pre-roll gap is measured from it.
+    i32 lastTimeMs = 0;
+    /// Where the last sweep ended: `Tick` refreshes it on the full step, the
+    /// dialect's emit stage on every sub-stepped frame that runs its loop (a
+    /// ribbon's `prevEmitPos`).
+    Vector3f prevPos{0, 0, 0};
+    /// `+0x120`, the derived state word (`SystemStateFlag`). Carried here
+    /// because the tick clears bit 31 on the restart check.
+    u32 stateFlags = 0;
+};
+
+/// The per-frame inputs. `dtMs` is the host's milliseconds and stays an
+/// integer through the time-scale multiply, which is where a negative scale
+/// stops being a small negative step and becomes a 4.29-billion-ms one.
+struct ClockInputs {
+    i32 dtMs = 0;
+    f32 timeScale = 1.0f;
+    /// Only ever tested against zero — never used as a rate (RE §5.1).
+    f32 subStepRate = 1.0f;
+    f32 timeOffset = 0.0f;
+    i32 nowMs = 0;
+    i32 frameIndex = 0;
+    Vector3f worldPos{0, 0, 0};
+    /// `pModel[921]` — a paused model takes the full-step path.
+    bool modelPaused = false;
+    /// The `g_force60Hz` byte: pins the ladder at 60 Hz whatever `dt` says.
+    bool force60Hz = false;
+};
+
+/// What `Tick` hands to the emit stage — the whole observable output, which is
+/// why the gates capture the argument tuple rather than the object.
+struct StepPlan {
+    /// False when the emitter already ticked this frame: nothing ran and the
+    /// clock is untouched.
+    bool ticked = false;
+    /// One step covering the whole frame: first frame, skipped frame, paused
+    /// model, `subStepRate == 0`, or the explicit bit.
+    bool fullStep = false;
+    /// Legitimately **zero** on a frame shorter than one sub-step. Retail still
+    /// calls the emit stage, runs no `Update`, and carries the whole elapsed
+    /// time as the remainder — so a viewer above 60 Hz simulates on some
+    /// frames only, and that is retail behaviour, not something to smooth.
+    u32 nSteps = 0;
+    /// The per-step emitter move. The particle sweep measures its own from
+    /// `prevPos`; a ribbon marches its head by it.
+    Vector3f displacement{0, 0, 0};
+    f32 subDt = 0.0f;
+    f32 dt = 0.0f;
+    f32 catchUp = 0.0f;
+    f32 remainder = 0.0f;
+    /// `emitterTime` as the emit stage sees it: after the seed, before the
+    /// frame's advance (a ribbon marches `headU` from here).
+    f32 startTime = 0.0f;
+};
+
+/// `CElementBased::Tick(dtMs, timeScale)` — RE §5.1, gate OP3. Advances
+/// @p clock and returns the plan the emit stage walks; `nSteps` is capped at
+/// 100 only AFTER the displacement is divided, and the seed tests `== 0`
+/// exactly. See SC2_PARTICLE_RE.md §17.5.
+StepPlan TickClock(ElementClock& clock, const ClockInputs& in);
+
+/// What `Tick` does FIRST: before its once-per-frame test, so it runs even on
+/// a frame the emitter has already ticked.
+struct RestartCheck {
+    /// Bit 31 was set and the busy bit was not, so the check consumed it.
+    bool armed = false;
+    /// Armed, and more than two frames of wall time have passed since the last
+    /// tick.
+    bool owed = false;
+    /// `nowMs − lastTimeMs`, what the pre-roll is asked for.
+    u32 gapMs = 0;
+};
+
+/// Consumes `stateFlags` bit 31 when it is set and the busy bit (0x800) is
+/// not, and reports whether a pre-roll is owed. Both sides of the gap compare
+/// are UNSIGNED, as retail's are, and the frame length is the scaled one.
+/// The caller brackets the pre-roll blocks with the busy bit, so a block's own
+/// tick never re-enters the check.
+RestartCheck TickRestartCheck(ElementClock& clock, const ClockInputs& in);
 
 // -- parent velocity ----------------------------------------------------------
 

@@ -45,6 +45,7 @@ namespace mesh_overlay {
 class MeshOverlayRenderer;
 }
 namespace core {
+struct DisplayCurve;
 class IRenderProfile;
 class VertexLayoutCache;
 }
@@ -75,6 +76,20 @@ struct RibbonDrawUnit {
     /// SC2: surface index into the actor's M3SurfaceTable; >= 0 routes the draw
     /// through the M3 material (DrawRibbon) instead of the BLS SD path.
     i32 m3Surface = -1;
+    /// The offsets index the actor's SC2 strip buffer (`render.ribbonSc2VB`).
+    bool sc2Stream = false;
+};
+
+// One `.m3` projector's splat on the ground, for the same queue: its triangles
+// in the actor's `render.splatSc2VB`, drawn with one of its surface rows.
+struct SplatDrawUnit {
+    model::Actor* actor = nullptr;
+    i32 m3Surface = -1;
+    i32 offset = 0;
+    i32 count = 0;
+    Vector3f origin = {0, 0, 0};
+    i32 priorityPlane = 0;
+    i32 projector = 0;
 };
 
 class RenderPipeline {
@@ -181,6 +196,12 @@ public:
     ///        tonemap after it: what a display colour drawn into the scene has
     ///        to be mapped for (core/tonemap_math.h).
     bool SceneIsTonemapped() const;
+    /// @brief The curve this frame's tonemap applies, for a display colour
+    ///        that has to come out of it as itself (core/tonemap_math.h).
+    core::DisplayCurve FrameDisplayCurve();
+    /// @brief This frame's copy of the scene's depth for the soft fades, or
+    ///        Invalid before it is made or when nothing asked for one.
+    gfx::TextureHandle FrameSoftDepth() const;
 
     /// @brief The colour format a target must have to be the destination of
     ///        the frame this pipeline would render into it next.
@@ -370,6 +391,9 @@ private:
     // `copyOnly` replaces the tonemap with a straight copy (debug channel views).
     void RunTonemapPass(const RenderTarget& target, gfx::TextureHandle dstColor,
                         bool copyOnly = false);
+    // StarCraft II's tonemap for @p dstFormat; Invalid when the frame's
+    // profile runs Reforged's.
+    gfx::PipelineHandle Sc2TonemapPso(gfx::Format dstFormat);
     bool InitBlsShaders(gfx::GfxApi api);
     void ShutdownBlsShaders();
     bool RenderSplatsBls();
@@ -380,6 +404,11 @@ private:
     void RenderGeosets(GeosetBucket bucket);
     // World of Warcraft's prepass: the opaque `.m2` surfaces' depth, marks and normals.
     void RenderPrepass();
+    // StarCraft II's prepass (D7): the M3 opaque surfaces' linear depth and
+    // normal, through the left-handed camera GTAO reads.
+    void RenderSc2Prepass();
+    // The key light's casters into its cascade.
+    void RenderSc2ShadowCasters(const Matrix44f& view, const Matrix44f& proj);
     // World of Warcraft's shadow map: every layer cleared, the casters drawn into
     // the view cascades.
     void RenderWowShadowMap();
@@ -406,6 +435,9 @@ private:
     void UploadGeosetDeforms();
     void PrepareRibbons(std::vector<RibbonDrawUnit>& out, bls::FrameInputs& outFrame);
     void DrawRibbonStrip(const RibbonDrawUnit& u, const bls::FrameInputs& frame);
+    // `.m3` projectors, cut by the grid's plane into each actor's splat VB.
+    void PrepareSplats(std::vector<SplatDrawUnit>& out, bls::FrameInputs& outFrame, f32 groundZ);
+    void DrawSplat(const SplatDrawUnit& u, const bls::FrameInputs& frame);
     void ApplyIblMode(IblMode mode);
     void SetEnvProbe(const std::string& relPath);
     void SetDayNightProbes(const std::string& dayPath, const std::string& nightPath);

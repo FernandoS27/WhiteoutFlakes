@@ -112,6 +112,9 @@ struct RibbonState {
         f32 splineWaveFreq[SplineWaveChannel::kCount] = {0, 0, 0};
         /// flags & 0x10 inherit-parent-velocity scale (0 when not inheriting).
         f32 parentVelocityScale = 0;
+        /// The active sequence (CRibbon+0x450); -1 when nothing plays, which
+        /// pre-rolls nothing.
+        i32 sequence = -1;
     } sc2;
 };
 /// One centreline sample mid-construction: the displaced world position and
@@ -155,6 +158,9 @@ struct RibbonDrawList {
     /// SC2: index into the actor's M3SurfaceTable; -1 routes down the
     /// existing BLS path.
     i32 m3Surface = -1;
+    /// The offsets index the SC2 stream (sc2::M3WorldVertex), not the
+    /// `renderer::Vertex` one.
+    bool sc2Stream = false;
     /// Strip head in world space — sort key for the back-to-front transparent
     /// pass, where ribbons interleave with geosets, particles and corn.
     Vector3f worldOrigin = {0, 0, 0};

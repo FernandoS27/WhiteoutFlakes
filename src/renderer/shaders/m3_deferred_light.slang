@@ -31,7 +31,8 @@ struct M3DeferredLightData
     float4 unproject;
     float4 lightPos[kM3MaxDeferredLights];      // view space; .w = attenuationEnd
     float4 lightColor[kM3MaxDeferredLights];    // .rgb diffuse; .w = attenuationStart
-    float4 lightSpecular[kM3MaxDeferredLights]; // .rgb specular colour x multiplier
+    float4 lightSpecular[kM3MaxDeferredLights]; // .rgb specular colour x multiplier; .w cos hot
+    float4 lightSpot[kM3MaxDeferredLights];     // .xyz spot direction (view); .w cos fall, < -1 omni
 }
 
 #if defined(WGSL_TARGET) || defined(METAL_TARGET)
@@ -112,7 +113,17 @@ float4 psM3DeferredLight(VsOut input) : SV_Target0
         // the square is the part that was missing. It is what keeps a local
         // light from ending in a visible ring at its radius.
         let window = saturate((attenEnd - d) / max(attenEnd - attenStart, 1e-4));
-        let atten = window * window;
+        float atten = window * window;
+        // lighttypes.fx ComputeSpotLight, with the bias, scale and hotspot
+        // multiplier the engine derives (0x10289EF20) folded together.
+        let cosFall = cb.lightSpot[i].w;
+        if (cosFall >= -1.0)
+        {
+            let cosHot = cb.lightSpecular[i].w;
+            let cosTheta = saturate(dot(-toLight / max(d, 1e-4), cb.lightSpot[i].xyz));
+            let cone = saturate((cosTheta - cosFall) / max(cosHot - cosFall, 1e-4));
+            atten *= cone * cone;
+        }
         if (atten <= 0.0)
             continue;
         let l = toLight / max(d, 1e-4);

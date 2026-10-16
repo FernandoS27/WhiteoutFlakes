@@ -67,13 +67,13 @@ inline constexpr f32 kCatchUpTickSeconds = ::whiteout::flakes::renderer::sc2::kC
 inline constexpr u32 kCatchUpCapMs = 2500u;
 inline constexpr u32 kLengthModeFallbackTicks = 15000u;
 
+/// The sub-step rate field `CRibbon_Init` writes (+0x17C; `InitSpline` zeroes
+/// it). `Tick` only tests it against zero (O16).
+inline constexpr f32 kSubStepRateInit = 15.0f;
+
 /// The load-time ceiling on a mid-time: it is a divisor in the two-piece
 /// interpolators, so 1.0 exactly would divide by zero in the second piece.
 inline constexpr f32 kMidTimeCeil = ::whiteout::flakes::renderer::sc2::kMidTimeCeil;
-
-/// The mid-time a twist track falls back to when none was authored. Rotation is
-/// the one channel the VS reads without the desc's clamp having run on it.
-inline constexpr f32 kDefaultRotationMidTime = 0.5f;
 
 /// The reciprocal the two-piece interpolators take beside the mid-time itself.
 /// A zero mid-time would divide by zero in the second piece, so it answers 1 —
@@ -110,8 +110,8 @@ inline constexpr i32 kSplineSamples = 32;
 inline constexpr i32 kRingEdgeMin = 3;
 inline constexpr i32 kRingEdgeMax = 64;
 
-/// Below this a strip segment has no measurable length, so the length-mode arc
-/// walk cannot land a cut on it.
+/// Below this the length-mode V span (headU − cutU) has no measurable length,
+/// so rpVScale is not taken from it.
 inline constexpr f32 kArcEpsilon = 1e-6f;
 
 /// `Ribbon.fx:442` halves the sampled size at the vertex. The trail path is
@@ -187,11 +187,13 @@ inline constexpr bool TangentFromVelocity(SimTechnique t) {
     return t == SimTechnique::GpuOnly || t == SimTechnique::MixedLength;
 }
 
-/// `Ribbon.fx:457` — the non-flattened ("smooth") frame branch, which every
-/// technique but the pure billboard takes.
-inline constexpr bool UsesSmoothFrame(SimTechnique t) {
-    return t == SimTechnique::MixedLength || t == SimTechnique::MixedTangent ||
-           t == SimTechnique::Legacy;
+/// `Ribbon.fx:535` — the non-flattened ("smooth") frame branch: a trail of the
+/// length, accurate-tangent or legacy technique. Every spline, the noisy ones
+/// demoted to Legacy included, and the pure billboard take the flattened one
+/// (oracle O12b).
+inline constexpr bool UsesSmoothFrame(SimTechnique t, bool spline) {
+    return !spline && (t == SimTechnique::MixedLength || t == SimTechnique::MixedTangent ||
+                       t == SimTechnique::Legacy);
 }
 
 } // namespace whiteout::flakes::renderer::ribbon

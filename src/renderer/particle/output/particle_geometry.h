@@ -7,6 +7,10 @@
 
 #include <vector>
 
+namespace whiteout::flakes::renderer::sc2 {
+struct M3WorldVertex;
+}
+
 namespace whiteout::flakes::renderer::particle {
 
 struct D3VertexStream;
@@ -37,6 +41,12 @@ struct BuildGeometryInput {
     /// Null for every other dialect, and a D3 emitter built with it null still
     /// produces its quads; they just sample every layer at the raw quad uv.
     D3VertexStream* d3 = nullptr;
+
+    /// @brief Where a StarCraft II emitter writes its quads INSTEAD of @p out:
+    ///        the M3 material's own vertex, shading frame and all
+    ///        (SC2_RENDER_PLAN.md D1). Null builds `renderer::Vertex` quads,
+    ///        which is what the BLS fallback draws.
+    std::vector<::whiteout::flakes::renderer::sc2::M3WorldVertex>* sc2 = nullptr;
 };
 
 /// Where the Warcraft III build draws @p p: a model-space emitter's particle

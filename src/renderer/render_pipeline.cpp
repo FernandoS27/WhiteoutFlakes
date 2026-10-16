@@ -33,7 +33,11 @@
 #include "renderer/profiles/wow/wow_profile.h"
 #endif
 #if WDX_ENABLE_M3
+#include "renderer/model/model_loader.h"
 #include "renderer/profiles/sc2_heroes/sc2_heroes_profile.h"
+#include "renderer/profiles/sc2_heroes/m3_surface_table.h"
+#include "renderer/profiles/sc2_heroes/sc2_light_rig.h"
+#include "renderer/sc2/sc2_splat.h"
 #endif
 #if WDX_ENABLE_D3
 #include "renderer/profiles/diablo3/diablo3_profile.h"
@@ -62,6 +66,7 @@
 #include "renderer/render_service.h"
 #include "renderer/render_service_impl.h"
 #include "renderer/scene_manager.h"
+#include "renderer/sc2/sc2_world_vertex.h"
 #include "shadow/shadow_pass.h"
 #include "whiteout/flakes/util/team_glow_data.h"
 
@@ -76,6 +81,31 @@ using namespace ::whiteout::flakes::renderer::model;
 using namespace ::whiteout::flakes::renderer::effects;
 
 namespace {
+
+// A CPU-written vertex buffer grown by doubling to a cap and never shrunk:
+// an effect stream changes size every frame, and exact-size growth churned a
+// fresh buffer each time. Nothing to upload leaves the buffer as it was.
+void UploadGrowing(gfx::IGFXDevice& dev, gfx::BufferHandle& vb, i32& capacity, const void* data,
+                   i32 count, u32 stride, i32 floor, i32 ceiling) {
+    if (count <= 0)
+        return;
+    if (vb == gfx::BufferHandle::Invalid || count > capacity) {
+        dev.Destroy(vb);
+        const i32 doubled = (std::max)(capacity * 2, floor);
+        const i32 size = (std::max)(count, (std::min)(doubled, ceiling));
+        gfx::BufferDesc bd;
+        bd.size = static_cast<u32>(stride * static_cast<u32>(size));
+        bd.usage = gfx::BufferUsage::Vertex | gfx::BufferUsage::CpuWritable;
+        bd.ringSlotsHint = 4;
+        vb = dev.CreateBuffer(bd);
+        capacity = size;
+    }
+    if (void* mapped = dev.MapBuffer(vb)) {
+        memcpy(mapped, data, static_cast<std::size_t>(stride) * static_cast<std::size_t>(count));
+        dev.UnmapBuffer(vb);
+    }
+}
+
 // The camera 12.1's sort keys read, in @p storage, or null when the profile
 // sorts the Warcraft III way.
 const render_detail::M2SortCamera* M2SortCameraFor(const core::IRenderProfile& profile,
@@ -142,6 +172,29 @@ const gfx::IGFXDevice* RenderPipeline::Gfx() const {
 
 bool RenderPipeline::SceneIsTonemapped() const {
     return impl_->frameDebug_.tonemap && SceneTargetFormat() == kHdrSceneFormat;
+}
+
+gfx::TextureHandle RenderPipeline::FrameSoftDepth() const {
+    return impl_->frameSoftDepth_;
+}
+
+core::DisplayCurve RenderPipeline::FrameDisplayCurve() {
+    const f32 exposure = rs_.Settings().GetTonemapExposure();
+    core::DisplayCurve c = core::DisplayCurve::Aces(exposure);
+#if WDX_ENABLE_M3
+    core::IRenderProfile& profile = ActiveProfile();
+    if (profile.Tonemap() == core::TonemapRule::Sc2) {
+        // The host's exposure scales the rig's, so its 1 is the game's look.
+        const auto& rig = rs_.Loader().Sc2LightRigs().Rig(rs_.Settings().GetLightingMode() ==
+                                                          LightingMode::Glue);
+        c.kind = core::DisplayCurve::Kind::Sc2;
+        c.exposure = rig.exposure * exposure;
+        c.sc2Operator = rig.tonemapOperator;
+        c.sc2WhitePoint = rig.whitePoint;
+        c.sc2SceneLinear = core::ShadesLinearLight(profile);
+    }
+#endif
+    return c;
 }
 
 gfx::Format RenderPipeline::SceneTargetFormat() const {
@@ -346,21 +399,32 @@ void RenderPipeline::DrawParticleEmitter(const particle::EmitterDrawList& dl,
     }
 
 #if WDX_ENABLE_M3
+    // An SC2 emitter whose material has no standard form draws nothing; the
+    // trace counts it so a witness can tell "skipped" from "never emitted".
+    if (dl.material.sc2Unresolved) {
+        if (debug::DrawTraceEnabled())
+            debug::DrawTraceRecorder::Instance().NoteUnresolved();
+        return;
+    }
     // An SC2 `PAR_` batch carries a resolved M3 surface, exactly as a `RIB_`
-    // strip does, and the M3 material draws it out of the SHARED particle VB
-    // rather than a per-actor one. Not in the distortion pass: that target has
-    // its own format and attachment count, and no SC2 emitter reaches it —
+    // strip does, and the M3 material draws it out of the SHARED SC2 particle
+    // stream (the M3 material's own vertex) rather than a per-actor one — once
+    // per composite section. Never in the distortion pass: that target has its
+    // own format and attachment count, and no SC2 emitter reaches it —
     // refraction is WoW's `CMultiTexParticle`, which never resolves a surface.
-    if (shading == particle::ParticleShading::M3Surface && impl_->m3Shading_ && !distortionTarget) {
-        if (Actor* owner = rs_.Scene().Actors().Find(dl.model)) {
-            impl_->m3Shading_->DrawWorldVertices(
-                *owner, dl.material.m3Surface, impl_->particleServiceVB_, dl.vertexOffset,
-                dl.vertexCount, frame, profiles::sc2_heroes::M3WorldVertexKind::Particle,
-                dl.emitterId, dl.material.unshaded);
+    if (shading == particle::ParticleShading::M3Surface && impl_->m3Shading_) {
+        // A DIS_ emitter draws only into the distortion buffer, and nothing
+        // else draws there.
+        if (distortionTarget != dl.material.m3Distortion)
             return;
+        if (Actor* owner = rs_.Scene().Actors().Find(dl.model)) {
+            for (i32 k = 0; k < (std::max)(dl.material.m3SurfaceCount, 1); ++k)
+                impl_->m3Shading_->DrawWorldVertices(
+                    *owner, dl.material.m3Surface + k, impl_->particleSc2VB_, dl.vertexOffset,
+                    dl.vertexCount, frame, profiles::sc2_heroes::M3WorldVertexKind::Particle,
+                    dl.emitterId, dl.material.unshaded, distortionTarget);
         }
-        // No owner means no surface table to look the material up in; fall
-        // through to the BLS approximation rather than dropping the draw.
+        return;
     }
 #endif
 
@@ -802,38 +866,30 @@ void RenderPipeline::PrepareRibbons(std::vector<RibbonDrawUnit>& out, bls::Frame
     }
 
     std::vector<Vertex> verts;
+    std::vector<renderer::sc2::M3WorldVertex> sc2Verts;
     std::vector<ribbon::RibbonDrawList> drawLists;
     for (u32 h : ribbonActors) {
         auto* mi = rs_.Scene().Actors().Find(h);
         if (!mi || !rs_.Ribbons().HasEmittersForModel(h) || mi->parentVisibility <= 0.02f || mi->viewCulled)
             continue;
         verts.clear();
+        sc2Verts.clear();
         drawLists.clear();
-        rs_.Ribbons().BuildGeometry(h, buildCtx, verts, drawLists);
+        // SC2 strips go to their own stream, the M3 material's vertex, when
+        // that material can draw them.
+        rs_.Ribbons().BuildGeometry(h, buildCtx, verts, drawLists,
+                                    impl_->m3Shading_ ? &sc2Verts : nullptr);
         const i32 vertCount = (i32)verts.size();
-        if (vertCount <= 0)
+        if (vertCount <= 0 && sc2Verts.empty())
             continue;
 
-        if (mi->render.ribbonVB == gfx::BufferHandle::Invalid ||
-            vertCount > mi->render.ribbonVBSize) {
-            impl_->gfx_->Destroy(mi->render.ribbonVB);
-            // Doubled-and-capped growth — ribbons stream continuously as the
-            // actor animates; exact-size growth churned a fresh VB every frame.
-            constexpr i32 kFloor = 512;
-            constexpr i32 kCeiling = 64 * 1024;
-            const i32 doubled = (std::max)(mi->render.ribbonVBSize * 2, kFloor);
-            const i32 newSize = (std::max)(vertCount, (std::min)(doubled, kCeiling));
-            gfx::BufferDesc bd;
-            bd.size = (u32)(sizeof(Vertex) * newSize);
-            bd.usage = gfx::BufferUsage::Vertex | gfx::BufferUsage::CpuWritable;
-            bd.ringSlotsHint = 4;
-            mi->render.ribbonVB = impl_->gfx_->CreateBuffer(bd);
-            mi->render.ribbonVBSize = newSize;
-        }
-        if (void* mapped = impl_->gfx_->MapBuffer(mi->render.ribbonVB)) {
-            memcpy(mapped, verts.data(), sizeof(Vertex) * vertCount);
-            impl_->gfx_->UnmapBuffer(mi->render.ribbonVB);
-        }
+        // Doubled-and-capped growth — ribbons stream continuously as the actor
+        // animates; exact-size growth churned a fresh VB every frame.
+        UploadGrowing(*impl_->gfx_, mi->render.ribbonVB, mi->render.ribbonVBSize, verts.data(),
+                      vertCount, sizeof(Vertex), 512, 64 * 1024);
+        UploadGrowing(*impl_->gfx_, mi->render.ribbonSc2VB, mi->render.ribbonSc2VBSize,
+                      sc2Verts.data(), static_cast<i32>(sc2Verts.size()), sizeof(renderer::sc2::M3WorldVertex),
+                      512, 64 * 1024);
 
         for (const auto& dl : drawLists) {
             RibbonDrawUnit u;
@@ -849,9 +905,91 @@ void RenderPipeline::PrepareRibbons(std::vector<RibbonDrawUnit>& out, bls::Frame
             u.priorityPlane = dl.priorityPlane;
             u.emitterId = dl.emitterId;
             u.m3Surface = dl.m3Surface;
+            u.sc2Stream = dl.sc2Stream;
             out.push_back(u);
         }
     }
+}
+
+void RenderPipeline::PrepareSplats(std::vector<SplatDrawUnit>& out, bls::FrameInputs& outFrame, f32 groundZ) {
+#if WDX_ENABLE_M3
+    if (!impl_->m3Shading_)
+        return;
+    const f32 aspect = (Height() > 0) ? (f32)Width() / (f32)Height() : 1.0f;
+    outFrame.world = Matrix44f::identity();
+    outFrame.view = FrameCamera().GetViewMatrix();
+    outFrame.projection = FrameCamera().ProjectionRH(aspect);
+    outFrame.numLights = 0;
+    outFrame.effectTime = rs_.Scene().GetAnimationTime() * 0.001f;
+    outFrame.fog = render_detail::FogParamsFrom(rs_.Settings().GetWorldFog());
+    outFrame.viewportRect = {(f32)Width(), (f32)Height(), 0.0f, 0.0f};
+
+    // Over the grid it paints by a hundredth of a model unit.
+    const f32 lift = 0.01f * ActiveProfile().WorldScale();
+    // Under every other transparent, terrain bakes first (they sort below
+    // every other material's splats), then by layer: the lowest is on top.
+    constexpr i32 kSplatPlane = -(1 << 20);
+    std::vector<u32> handles;
+    for (auto& [h, _mi] : rs_.Scene().Actors().All())
+        handles.push_back(h);
+    std::sort(handles.begin(), handles.end());
+    std::vector<renderer::sc2::M3WorldVertex> verts;
+    for (u32 h : handles) {
+        auto* mi = rs_.Scene().Actors().Find(h);
+        if (!mi || mi->render.activeProjectors.empty() || mi->parentVisibility <= 0.02f || mi->viewCulled)
+            continue;
+        const auto* table =
+            core::SurfaceTableCast<profiles::sc2_heroes::M3SurfaceTable>(mi->render.surfaceTable.get());
+        if (!table)
+            continue;
+        verts.clear();
+        const std::size_t first = out.size();
+        for (const auto& p : mi->render.activeProjectors) {
+            const auto range = table->ProjectorSurfaces(static_cast<usize>(p.projector));
+            if (range.count <= 0)
+                continue;
+            const renderer::sc2::Sc2SplatBox box{p.transform, p.boxMin, p.boxMax, p.alpha, p.attenuation};
+            const i32 offset = static_cast<i32>(verts.size());
+            Vector3f centroid;
+            const u32 n = renderer::sc2::BuildSc2Splat(box, groundZ, lift, verts, &centroid);
+            if (n == 0)
+                continue;
+            for (i32 k = 0; k < range.count; ++k) {
+                const auto* surf = table->Surface(static_cast<u32>(range.first + k));
+                // A DIS_ has no scene pass to draw a splat in.
+                if (!surf || !surf->valid || surf->kind == profiles::sc2_heroes::M3SurfaceKind::Displacement)
+                    continue;
+                SplatDrawUnit u;
+                u.actor = mi;
+                u.m3Surface = range.first + k;
+                u.offset = offset;
+                u.count = static_cast<i32>(n);
+                u.origin = centroid;
+                u.projector = p.projector;
+                u.priorityPlane = kSplatPlane + (p.terrainBake ? 0 : 64) - static_cast<i32>(std::min(p.layer, 63u));
+                out.push_back(u);
+            }
+        }
+        if (out.size() > first)
+            UploadGrowing(*impl_->gfx_, mi->render.splatSc2VB, mi->render.splatSc2VBSize, verts.data(),
+                          static_cast<i32>(verts.size()), sizeof(renderer::sc2::M3WorldVertex), 64, 16 * 1024);
+    }
+#else
+    (void)out;
+    (void)outFrame;
+    (void)groundZ;
+#endif
+}
+
+void RenderPipeline::DrawSplat(const SplatDrawUnit& u, const bls::FrameInputs& frame) {
+#if WDX_ENABLE_M3
+    if (u.count > 0 && u.actor && impl_->m3Shading_)
+        impl_->m3Shading_->DrawWorldVertices(*u.actor, u.m3Surface, u.actor->render.splatSc2VB, u.offset, u.count,
+                                             frame, profiles::sc2_heroes::M3WorldVertexKind::Splat, u.projector);
+#else
+    (void)u;
+    (void)frame;
+#endif
 }
 
 void RenderPipeline::DrawRibbonStrip(const RibbonDrawUnit& u, const bls::FrameInputs& frame) {
@@ -863,8 +1001,9 @@ void RenderPipeline::DrawRibbonStrip(const RibbonDrawUnit& u, const bls::FrameIn
     if (u.m3Surface >= 0) {
         if (impl_->m3Shading_) {
             impl_->m3Shading_->DrawWorldVertices(
-                *u.actor, u.m3Surface, u.actor->render.ribbonVB, u.offset, u.count, frame,
-                profiles::sc2_heroes::M3WorldVertexKind::Ribbon);
+                *u.actor, u.m3Surface,
+                u.sc2Stream ? u.actor->render.ribbonSc2VB : gfx::BufferHandle::Invalid, u.offset,
+                u.count, frame, profiles::sc2_heroes::M3WorldVertexKind::Ribbon);
         }
         return;
     }
@@ -1303,6 +1442,12 @@ bool RenderPipeline::InitBlsShaders(gfx::GfxApi api) {
         impl_->depthCopy_ = std::make_unique<DepthCopyService>();
         impl_->depthCopy_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
     }
+#if WDX_ENABLE_M3
+    if (!impl_->sc2ScreenMask_) {
+        impl_->sc2ScreenMask_ = std::make_unique<profiles::sc2_heroes::Sc2ScreenMaskService>();
+        impl_->sc2ScreenMask_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
+    }
+#endif
 #if WDX_ENABLE_M2
     if (!impl_->wowLightBuffer_) {
         impl_->wowLightBuffer_ = std::make_unique<profiles::wow::WowLightBufferService>();
@@ -1872,6 +2017,15 @@ void RenderPipeline::CleanupGFX() {
         for (auto& [fmt, pso] : impl_->debugCopyPSOs_)
             impl_->gfx_->Destroy(pso);
         impl_->debugCopyPSOs_.clear();
+        for (auto& [fmt, pso] : impl_->sc2TonemapPSOs_)
+            impl_->gfx_->Destroy(pso);
+        impl_->sc2TonemapPSOs_.clear();
+        impl_->gfx_->Destroy(impl_->sc2TonemapVs_);
+        impl_->gfx_->Destroy(impl_->sc2TonemapPs_);
+        impl_->gfx_->Destroy(impl_->sc2TonemapCb_);
+        impl_->sc2TonemapVs_ = gfx::ShaderHandle::Invalid;
+        impl_->sc2TonemapPs_ = gfx::ShaderHandle::Invalid;
+        impl_->sc2TonemapCb_ = gfx::BufferHandle::Invalid;
         impl_->gfx_->Destroy(impl_->debugCopyVs_);
         impl_->gfx_->Destroy(impl_->debugCopyPs_);
         impl_->debugCopyVs_ = gfx::ShaderHandle::Invalid;
@@ -1914,6 +2068,12 @@ void RenderPipeline::CleanupGFX() {
             impl_->depthCopy_->Shutdown();
             impl_->depthCopy_.reset();
         }
+#if WDX_ENABLE_M3
+        if (impl_->sc2ScreenMask_) {
+            impl_->sc2ScreenMask_->Shutdown();
+            impl_->sc2ScreenMask_.reset();
+        }
+#endif
 #if WDX_ENABLE_M2
         if (impl_->wowLightBuffer_) {
             impl_->wowLightBuffer_->Shutdown();
@@ -1993,6 +2153,9 @@ void RenderPipeline::CleanupGFX() {
         impl_->gfx_->Destroy(impl_->particleServiceVB_);
         impl_->particleServiceVB_ = gfx::BufferHandle::Invalid;
         impl_->particleServiceVBSize_ = 0;
+        impl_->gfx_->Destroy(impl_->particleSc2VB_);
+        impl_->particleSc2VB_ = gfx::BufferHandle::Invalid;
+        impl_->particleSc2VBSize_ = 0;
 
         impl_->gfx_->Destroy(impl_->splatServiceVB_);
         impl_->splatServiceVB_ = gfx::BufferHandle::Invalid;
@@ -2394,7 +2557,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
 
     // The debug view is decided once per frame (core/debug_view.h). The target
     // half says whether a colour texture sampled linear — the asset policy
-    // gives float scenes sRGB views — and whether the RTV that finally takes
+    // gives float scenes sRGB views, unless the profile shades in gamma
+    // space — and whether the RTV that finally takes
     // the frame encodes: the swap chain's sRGB view after the HD copy, never
     // a gamma frame's UNORM one or an offscreen target.
     // Marks are per scene: the preview pool renders other scenes through this
@@ -2419,7 +2583,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         const gfx::Format outFmt = (target.swap != gfx::SwapChainHandle::Invalid)
                                        ? impl_->gfx_->GetSwapChainFormat(target.swap)
                                        : target.colorFormat;
-        impl_->frameDebugTarget_.colorSamplesLinear = sceneToHdr;
+        impl_->frameDebugTarget_.colorSamplesLinear = sceneToHdr && profile.DecodesSrgbColors();
         impl_->frameDebugTarget_.targetEncodesSrgb =
             sceneToHdr && outFmt != gfx::Format::Unknown && StripSrgb(outFmt) != outFmt;
     }
@@ -2541,20 +2705,13 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     const u8 rB = static_cast<u8>(bg & 0xFF);
     const u8 gB = static_cast<u8>((bg >> 8) & 0xFF);
     const u8 bB = static_cast<u8>((bg >> 16) & 0xFF);
-    auto hdrClear = [&](u8 byte) {
-        return core::HdrForDisplay(byte / 255.0f, rs_.Settings().GetTonemapExposure());
-    };
-
     // SD writes gamma to a UNORM target (no sRGB encode on write or in the
     // capture copy), so the background clear is the gamma byte value directly —
     // it then reads back as the picked colour, matching the HD tonemap path.
-    auto sdClear = [&](u8 byte) { return byte / 255.0f; };
-    f32 clearColor[4] = {
-        sceneToHdr ? hdrClear(rB) : sdClear(rB),
-        sceneToHdr ? hdrClear(gB) : sdClear(gB),
-        sceneToHdr ? hdrClear(bB) : sdClear(bB),
-        1.0f,
-    };
+    // An HDR scene clears to what the frame's tonemap maps back onto it.
+    f32 clearColor[4] = {rB / 255.0f, gB / 255.0f, bB / 255.0f, 1.0f};
+    if (sceneToHdr)
+        core::HdrClearColorFor(FrameDisplayCurve(), clearColor);
 
     // The one scene-block local that outlives the block: GTAO reads the same
     // view/projection the scene pass built. Declared out here so both lambdas
@@ -2637,6 +2794,95 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         shadow::ShadowPass(rs_).Run(*rs_.GetShadowService());
     };
 
+#if WDX_ENABLE_M3
+    // StarCraft II's key-light cascade (D7), around what the camera looks at,
+    // along the rig's key: only when the rig casts directional shadows.
+    auto runSc2ShadowPass = [&] {
+        auto* mask = impl_->sc2ScreenMask_.get();
+        const LightingMode mode = rs_.Settings().GetLightingMode();
+        if (!mask || mode == LightingMode::Dynamic)
+            return;
+        const auto& rig = rs_.Loader().Sc2LightRigs().Rig(mode == LightingMode::Glue);
+        if (!rig.keyShadows)
+            return;
+        const gfx::TextureHandle map = mask->ShadowMap();
+        if (map == gfx::TextureHandle::Invalid)
+            return;
+        WDX_CPU_ZONE("Sc2ShadowPass");
+        WDX_GPU_ZONE(cmd, "Sc2ShadowPass");
+        // Fitted to the actors' boxes, so a building the camera is close to
+        // still shadows end to end; the camera's rule when no box is valid.
+        const Camera& camera = FrameCamera();
+        Vector3f center = camera.GetTarget();
+        f32 radius = 150.0f;
+        if (camera.GetMode() == Camera::Mode::Orbital)
+            radius = std::max(50.0f, camera.GetDistance() * 0.6f);
+        Vector3f lo{1e30f, 1e30f, 1e30f}, hi{-1e30f, -1e30f, -1e30f};
+        for (const auto& [h, actor] : rs_.Scene().Actors().All()) {
+            if (!actor || !actor->bounds.valid)
+                continue;
+            const Matrix44f& m = actor->ScaledWorldTransform();
+            for (i32 k = 0; k < 8; ++k) {
+                const Vector3f c{(k & 1) ? actor->bounds.max.x : actor->bounds.min.x,
+                                 (k & 2) ? actor->bounds.max.y : actor->bounds.min.y,
+                                 (k & 4) ? actor->bounds.max.z : actor->bounds.min.z};
+                const Vector3f w{c.x * m.data[0][0] + c.y * m.data[1][0] + c.z * m.data[2][0] + m.data[3][0],
+                                 c.x * m.data[0][1] + c.y * m.data[1][1] + c.z * m.data[2][1] + m.data[3][1],
+                                 c.x * m.data[0][2] + c.y * m.data[1][2] + c.z * m.data[2][2] + m.data[3][2]};
+                lo = {std::min(lo.x, w.x), std::min(lo.y, w.y), std::min(lo.z, w.z)};
+                hi = {std::max(hi.x, w.x), std::max(hi.y, w.y), std::max(hi.z, w.z)};
+            }
+        }
+        if (lo.x <= hi.x) {
+            center = {(lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (lo.z + hi.z) * 0.5f};
+            const Vector3f e{hi.x - center.x, hi.y - center.y, hi.z - center.z};
+            radius = std::max(1.0f, std::sqrt(e.x * e.x + e.y * e.y + e.z * e.z));
+        }
+        const auto frame = profiles::sc2_heroes::Sc2KeyShadowFrame(center, radius, rig.keyDir);
+        if (!cmd->BeginDepthSlicePass(map, 0, 1.0f, 0))
+            return;
+        const f32 res = static_cast<f32>(profiles::sc2_heroes::Sc2ScreenMaskService::kShadowResolution);
+        cmd->SetViewport({0.0f, 0.0f, res, res, 0.0f, 1.0f});
+        RenderSc2ShadowCasters(frame.view, frame.proj);
+        cmd->EndRenderPass();
+        impl_->frameSc2Shadow_ = frame;
+        impl_->frameSc2ShadowOn_ = true;
+    };
+
+    // The screen mask, from the prepass, the AO and the cascade.
+    auto runSc2ScreenMask = [&] {
+        auto* mask = impl_->sc2ScreenMask_.get();
+        if (!mask || !impl_->frameSc2Prepass_)
+            return;
+        WDX_GPU_ZONE(cmd, "Sc2ScreenMask");
+        profiles::sc2_heroes::Sc2ScreenMaskView v;
+        v.unprojectX = proj.data[0][0] != 0.0f ? 1.0f / proj.data[0][0] : 1.0f;
+        v.unprojectY = proj.data[1][1] != 0.0f ? 1.0f / proj.data[1][1] : 1.0f;
+        v.ao = impl_->frameSc2Ao_;
+        v.shadows = impl_->frameSc2ShadowOn_;
+        if (v.shadows) {
+            const auto& f = impl_->frameSc2Shadow_;
+            v.viewToShadow = Matrix44f::inverse(view) * f.view * f.proj;
+            const LightingMode mode = rs_.Settings().GetLightingMode();
+            const auto& rig = rs_.Loader().Sc2LightRigs().Rig(mode == LightingMode::Glue);
+            // ShadowPenumbraSize in game units, as a radius on the map; the
+            // bias a fiftieth of a game unit, in the cascade's 0..1 depth.
+            v.tapRadius = rig.shadowPenumbraSize * profile.WorldScale() / (2.0f * f.halfExtent);
+            v.depthBias = 0.02f * profile.WorldScale() / (4.0f * f.halfExtent);
+            v.shadowMap = mask->ShadowMap();
+        }
+        v.width = target.width;
+        v.height = target.height;
+        v.linearDepth = target.linearDepth;
+        v.ambientOcclusion = v.ao ? target.gtao.lastAoOutput : gfx::TextureHandle::Invalid;
+        v.fallback = rs_.Textures().GetDefaults().White;
+        v.fallbackDepth = mask->FallbackDepth();
+        v.compare = rs_.Samplers().ShadowComparison();
+        if (mask->Run(cmd, v, target.shadowMask))
+            impl_->frameShadowMask_ = target.shadowMask;
+    };
+#endif
+
     auto passOn = [&](core::PassSlot slot) {
         return std::any_of(profile.Passes().begin(), profile.Passes().end(),
                            [slot](const core::PassEntry& e) { return e.slot == slot && e.Enabled(); });
@@ -2650,6 +2896,24 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // their class marks and the normal target (t13), cleared to face the camera,
     // and the grid's ground joins the normals wherever it is nearer.
     auto runPrepass = [&] {
+#if WDX_ENABLE_M3
+        // StarCraft II's (D7): into the G-buffer's own depth and normal, so
+        // GTAO reads it as it reads the scene pass's; the scene pass then
+        // clears and draws as before.
+        if (useHdr && profile.Shadows() == core::ShadowRule::Sc2) {
+            view = FrameCamera().ViewLH();
+            proj = FrameCamera().ProjectionLH(frameAspect);
+            WDX_GPU_ZONE(cmd, "Sc2Prepass");
+            const gfx::TextureHandle colors[2] = {target.linearDepth, target.normalBuffer};
+            f32 clears[4][4] = {{1.0e5f, 0.0f, 0.0f, 0.0f}, {0.5f, 0.5f, 1.0f, 0.0f}, {}, {}};
+            cmd->BeginRenderPass(colors, 2, target.depth, clears, 1.0f, 0);
+            cmd->SetViewport({0, 0, (f32)target.width, (f32)target.height, 0, 1});
+            RenderSc2Prepass();
+            cmd->EndRenderPass();
+            impl_->frameSc2Prepass_ = true;
+            return;
+        }
+#endif
         if (useHdr)
             return;
         WDX_GPU_ZONE(cmd, "Prepass");
@@ -2830,6 +3094,93 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
 #endif
     };
 
+    // The `.m3` local lights, view space, sorted by actor handle: BuildDrawLists'
+    // discipline, CB order must be stable across STL implementations or the
+    // golden isn't.
+#if WDX_ENABLE_M3
+    auto collectM3Lights = [&] {
+        std::vector<renderer::sc2::M3DeferredLightService::Light> lights;
+        auto* svc = rs_.GetM3DeferredLightService();
+        if (!svc || !rs_.Settings().DeferredLightsEnabled())
+            return lights;
+        auto toView = [&](const Vector3f& p) {
+            return Vector3f{
+                p.x * view.data[0][0] + p.y * view.data[1][0] + p.z * view.data[2][0] +
+                    view.data[3][0],
+                p.x * view.data[0][1] + p.y * view.data[1][1] + p.z * view.data[2][1] +
+                    view.data[3][1],
+                p.x * view.data[0][2] + p.y * view.data[1][2] + p.z * view.data[2][2] +
+                    view.data[3][2]};
+        };
+        auto dirToView = [&](const Vector3f& d) {
+            Vector3f v{d.x * view.data[0][0] + d.y * view.data[1][0] + d.z * view.data[2][0],
+                       d.x * view.data[0][1] + d.y * view.data[1][1] + d.z * view.data[2][1],
+                       d.x * view.data[0][2] + d.y * view.data[1][2] + d.z * view.data[2][2]};
+            const f32 len = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+            return len > 0.0f ? Vector3f{v.x / len, v.y / len, v.z / len} : Vector3f{0.0f, 0.0f, -1.0f};
+        };
+        const f32 worldScale = profile.WorldScale();
+        const auto& actors = rs_.Scene().Actors().All();
+        std::vector<u32> handles;
+        handles.reserve(actors.size());
+        for (const auto& [h, miPtr] : actors)
+            handles.push_back(h);
+        std::sort(handles.begin(), handles.end());
+        for (u32 h : handles) {
+            auto it = actors.find(h);
+            if (it == actors.end() || !it->second)
+                continue;
+            for (const auto& ls : it->second->render.activeLights) {
+                if (!ls.enabled || ls.kind != model::FrameState::LightKind::Omni)
+                    continue;
+                if (ls.attenEnd <= 0.0f)
+                    continue;
+                renderer::sc2::M3DeferredLightService::Light l;
+                l.posVS = toView(ls.worldPos);
+                l.color = ls.diffuse;
+                if (ls.useSpecular)
+                    l.specular = ls.specular;
+                l.attenStart = ls.attenStart * worldScale;
+                l.attenEnd = ls.attenEnd * worldScale;
+                l.dirVS = dirToView(ls.worldDir);
+                l.coneCosHot = ls.coneCosHot;
+                l.coneCosFall = ls.coneCosFall;
+                lights.push_back(l);
+            }
+        }
+        if (rs_.Settings().DebugPointLightEnabled()) {
+            renderer::sc2::M3DeferredLightService::Light l;
+            l.posVS = toView(rs_.Settings().DebugPointLightPos());
+            l.color = rs_.Settings().DebugPointLightColor();
+            // A scripted viewer light, so it carries no LITE record to read a
+            // specular colour off — its own colour is the sensible stand-in,
+            // and it keeps the gate's DebugLight arm exercising the highlight.
+            l.specular = l.color;
+            l.attenStart = 0.0f;
+            l.attenEnd = rs_.Settings().DebugPointLightRange();
+            lights.push_back(l);
+        }
+        return lights;
+    };
+#endif
+
+    // Onto @p sceneColor, the scene target this frame draws into.
+    auto runM3DeferredLights = [&](gfx::TextureHandle sceneColor) {
+#if WDX_ENABLE_M3
+        auto* svc = rs_.GetM3DeferredLightService();
+        const auto lights = collectM3Lights();
+        if (!svc || lights.empty())
+            return;
+        WDX_CPU_ZONE("M3DeferredLights");
+        WDX_GPU_ZONE(cmd, "M3DeferredLights");
+        RenderTarget lit = target;
+        lit.hdrColor = sceneColor;
+        svc->Run(cmd, lit, proj, lights, kHdrSceneFormat);
+#else
+        (void)sceneColor;
+#endif
+    };
+
     // The scene block is ONE render pass, and that is why the walk below maps
     // several slots onto it. OpaqueColor/GBuffer and TransparentScene are two
     // submissions inside a single Begin/EndRenderPass, with the grid, splats,
@@ -2934,18 +3285,44 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         }
         RenderDecals();
     }
-    // A corn effect's soft fade reads the scene's depth, of which a frame
-    // without the WoW copy keeps none: with the opaque scene drawn, the pass
-    // stops for one and resumes with every attachment kept.
-    if (impl_->frameSoftDepth_ == gfx::TextureHandle::Invalid && impl_->depthCopy_ &&
-        impl_->depthCopy_->IsReady() && cmd->SupportsMrtLoad() && dbg.effects &&
-        rs_.Settings().ShowParticles() && rs_.CornEffects().WantsSceneDepth()) {
+    // With the opaque scene drawn, the pass stops when a transparent needs what
+    // it made, and resumes with every attachment kept (D5). A corn effect's
+    // soft fade, and an SC2 surface's, read the scene's depth, of which a frame
+    // without the WoW copy keeps none; SC2's local lights add onto the opaques
+    // alone, as the game lights its transparents apart.
+    const bool copyReady = impl_->frameSoftDepth_ == gfx::TextureHandle::Invalid &&
+                           impl_->depthCopy_ && impl_->depthCopy_->IsReady();
+    const bool cornBreak = copyReady && dbg.effects && rs_.Settings().ShowParticles() &&
+                           rs_.CornEffects().WantsSceneDepth();
+    bool sc2Soft = false;
+    bool sc2Lights = false;
+#if WDX_ENABLE_M3
+    if (useHdr && dynamic_cast<profiles::sc2_heroes::Sc2HeroesProfile*>(&profile)) {
+        sc2Soft = copyReady && dbg.effects && impl_->m3Shading_ &&
+                  impl_->m3Shading_->SceneWantsSoftDepth();
+        sc2Lights = dbg.deferredLights && !collectM3Lights().empty();
+    }
+#endif
+    if ((cornBreak || sc2Soft || sc2Lights) && cmd->SupportsMrtLoad()) {
         cmd->EndRenderPass();
-        const DepthCopyConstants c = MakeDepthCopyConstants(
-            FrameCamera().GetViewMatrix(), FrameCamera().ProjectionRH(aspect),
-            FrameCamera().GetSource(), false, groundZ, target.width, target.height);
-        if (impl_->depthCopy_->Run(cmd, target.depth, target.softDepth, c))
-            impl_->frameCornDepth_ = target.softDepth;
+        if (cornBreak || sc2Soft) {
+            // SC2's copy counts the grid as its ground, so an effect fades
+            // where it meets the floor it stands on.
+            const DepthCopyConstants c = MakeDepthCopyConstants(
+                FrameCamera().GetViewMatrix(), FrameCamera().ProjectionRH(aspect),
+                FrameCamera().GetSource(), sc2Soft && rs_.Settings().ShowGrid(), groundZ,
+                target.width, target.height);
+            if (impl_->depthCopy_->Run(cmd, target.depth, target.softDepth, c)) {
+                if (cornBreak)
+                    impl_->frameCornDepth_ = target.softDepth;
+                if (sc2Soft)
+                    impl_->frameSoftDepth_ = target.softDepth;
+            }
+        }
+        if (sc2Lights) {
+            runM3DeferredLights(sceneTarget);
+            impl_->frameM3LightsInScene_ = true;
+        }
         const gfx::TextureHandle colors[4] = {sceneTarget, target.linearDepth,
                                               target.normalBuffer, target.gbufDiffuse};
         gfx::Format extra[3];
@@ -3017,6 +3394,10 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             const bool aoOnly = dbg.gtaoAoOnly;
             g->SetEnabled(rs_.Settings().AoEnabled() || aoOnly);
             g->SetDebugAoOnly(aoOnly);
+            // StarCraft II reads the AO through its screen mask, on the ambient
+            // and fill light alone, so nothing is multiplied into the scene.
+            const bool sc2 = profile.Shadows() == core::ShadowRule::Sc2;
+            g->SetApplyEnabled(!sc2);
             {
                 const u32 q = rs_.Settings().AoQuality();
                 const u32 qMax = static_cast<u32>(gtao::Quality::Count) - 1;
@@ -3031,12 +3412,15 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
                 WDX_CPU_ZONE("GTAO");
                 WDX_GPU_ZONE(cmd, "GTAO");
                 g->Run(cmd, target, view, proj, static_cast<u32>(frameCounter));
+#if WDX_ENABLE_M3
+                impl_->frameSc2Ao_ = sc2;
+#endif
 
                 // Post-process IBL bent-normal boost. Same probe-pair
                 // selection logic as the BLS HD lit pass (see
                 // GeosetPassHd::BindPassResources): day/night blend when
                 // DnC is active, otherwise the static from/to probes.
-                if (g->Params().bentBoost > 0.0f) {
+                if (!sc2 && g->Params().bentBoost > 0.0f) {
                     gtao::GtaoService::IblBoostInputs in;
                     const bool useDayNight = impl_->iblDayNightLoaded_ &&
                                              rs_.GetDncService() != nullptr &&
@@ -3083,66 +3467,9 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // settings' scripted debug point light, which is what the gate uses so
     // goldens don't depend on which corpus models happen to ship lights.
     auto runDeferredLightsPass = [&] {
-#if WDX_ENABLE_M3
-        auto* svc = rs_.GetM3DeferredLightService();
-        if (!svc || !rs_.Settings().DeferredLightsEnabled())
-            return;
-        std::vector<renderer::sc2::M3DeferredLightService::Light> lights;
-        auto toView = [&](const Vector3f& p) {
-            return Vector3f{
-                p.x * view.data[0][0] + p.y * view.data[1][0] + p.z * view.data[2][0] +
-                    view.data[3][0],
-                p.x * view.data[0][1] + p.y * view.data[1][1] + p.z * view.data[2][1] +
-                    view.data[3][1],
-                p.x * view.data[0][2] + p.y * view.data[1][2] + p.z * view.data[2][2] +
-                    view.data[3][2]};
-        };
-        const f32 worldScale = profile.WorldScale();
-        // Sorted handle walk, BuildDrawLists' discipline: CB order must be
-        // stable across STL implementations or the golden isn't.
-        const auto& actors = rs_.Scene().Actors().All();
-        std::vector<u32> handles;
-        handles.reserve(actors.size());
-        for (const auto& [h, miPtr] : actors)
-            handles.push_back(h);
-        std::sort(handles.begin(), handles.end());
-        for (u32 h : handles) {
-            auto it = actors.find(h);
-            if (it == actors.end() || !it->second)
-                continue;
-            for (const auto& ls : it->second->render.activeLights) {
-                if (!ls.enabled || ls.kind != model::FrameState::LightKind::Omni)
-                    continue;
-                if (ls.attenEnd <= 0.0f)
-                    continue;
-                renderer::sc2::M3DeferredLightService::Light l;
-                l.posVS = toView(ls.worldPos);
-                l.color = ls.diffuse;
-                if (ls.useSpecular)
-                    l.specular = ls.specular;
-                l.attenStart = ls.attenStart * worldScale;
-                l.attenEnd = ls.attenEnd * worldScale;
-                lights.push_back(l);
-            }
-        }
-        if (rs_.Settings().DebugPointLightEnabled()) {
-            renderer::sc2::M3DeferredLightService::Light l;
-            l.posVS = toView(rs_.Settings().DebugPointLightPos());
-            l.color = rs_.Settings().DebugPointLightColor();
-            // A scripted viewer light, so it carries no LITE record to read a
-            // specular colour off — its own colour is the sensible stand-in,
-            // and it keeps the gate's DebugLight arm exercising the highlight.
-            l.specular = l.color;
-            l.attenStart = 0.0f;
-            l.attenEnd = rs_.Settings().DebugPointLightRange();
-            lights.push_back(l);
-        }
-        if (lights.empty())
-            return;
-        WDX_CPU_ZONE("M3DeferredLights");
-        WDX_GPU_ZONE(cmd, "M3DeferredLights");
-        svc->Run(cmd, target, proj, lights, kHdrSceneFormat);
-#endif
+        // A frame that lit them inside the scene pass's break has nothing left.
+        if (!impl_->frameM3LightsInScene_)
+            runM3DeferredLights(target.hdrColor);
     };
 
     // Depth of field — bokeh blur on `hdrColor` after GTAO/SSAO and before
@@ -3286,6 +3613,13 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         distortion::DistortionParams dp = d->Params();
         dp.enabled = rs_.Settings().D3DistortionEnabled();
         dp.debugShowBuffer = rs_.Settings().D3DistortionDebugBuffer();
+        // The resolve reads the offsets at the gain they were written at: a
+        // DIS_ pulls further than D3's 0.03 reaches.
+        dp.strength = distortion::DistortionParams{}.strength;
+#if WDX_ENABLE_M3
+        if (profile.Tonemap() == core::TonemapRule::Sc2)
+            dp.strength = profiles::sc2_heroes::M3StandardShading::kDistortionGain;
+#endif
         d->SetParams(dp);
         // A redirected frame runs even with the effect switched off between the
         // redirect and here: the scene is in the service's texture and this
@@ -3334,6 +3668,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
                 dctx.projection = FrameCamera().ProjectionRH(
                     Height() > 0 ? static_cast<f32>(Width()) / static_cast<f32>(Height()) : 1.0f);
                 dctx.profile = &ActiveProfile();
+                // A DIS_ cancels its pull where the scene is nearer.
+                dctx.softDepth = impl_->frameSoftDepth_;
 
                 shading::SurfacePass dpass(impl_->shadingModels_);
                 auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
@@ -3455,12 +3791,18 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
 #endif
     impl_->frameDepthCopy_ = gfx::TextureHandle::Invalid;
     impl_->frameSoftDepth_ = gfx::TextureHandle::Invalid;
+    impl_->frameM3LightsInScene_ = false;
     impl_->frameCornDepth_ = gfx::TextureHandle::Invalid;
     impl_->cornLighting_ = {};
     impl_->frameNormals_ = gfx::TextureHandle::Invalid;
     impl_->frameLightBuffer_ = gfx::TextureHandle::Invalid;
     impl_->frameShadowMask_ = gfx::TextureHandle::Invalid;
     impl_->frameWowAo_ = gfx::TextureHandle::Invalid;
+#if WDX_ENABLE_M3
+    impl_->frameSc2Prepass_ = false;
+    impl_->frameSc2ShadowOn_ = false;
+    impl_->frameSc2Ao_ = false;
+#endif
     for (const auto& entry : profile.Passes()) {
         if (!entry.Enabled())
             continue;
@@ -3475,6 +3817,12 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             runLightBuffer();
             break;
         case core::PassSlot::ShadowMask:
+#if WDX_ENABLE_M3
+            if (profile.Shadows() == core::ShadowRule::Sc2) {
+                runSc2ScreenMask();
+                break;
+            }
+#endif
             runWowShadowMask();
             break;
         case core::PassSlot::Ssao:
@@ -3483,6 +3831,10 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         case core::PassSlot::ShadowMap:
             if (profile.Shadows() == core::ShadowRule::Wow)
                 runWowShadowPass();
+#if WDX_ENABLE_M3
+            else if (profile.Shadows() == core::ShadowRule::Sc2)
+                runSc2ShadowPass();
+#endif
             else
                 runShadowPass();
             break;
@@ -3557,13 +3909,68 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     }
 }
 
+gfx::PipelineHandle RenderPipeline::Sc2TonemapPso(gfx::Format dstFormat) {
+#if WDX_ENABLE_M3
+    if (ActiveProfile().Tonemap() != core::TonemapRule::Sc2)
+        return gfx::PipelineHandle::Invalid;
+    for (const auto& [fmt, cached] : impl_->sc2TonemapPSOs_)
+        if (fmt == dstFormat)
+            return cached;
+    if (impl_->sc2TonemapVs_ == gfx::ShaderHandle::Invalid) {
+        using namespace whiteout::flakes::Shaders;
+        auto mk = [&](gfx::ShaderStage stage, const u8* dxbc, usize dxbcN, const u8* spv, usize spvN,
+                      const u8* wgsl, usize wgslN, const u8* mtl, usize mtlN) {
+            switch (impl_->gfx_->GetApi()) {
+            case gfx::GfxApi::Vulkan:
+                return impl_->gfx_->CreateShader(stage, spv, spvN);
+            case gfx::GfxApi::WebGPU:
+                return impl_->gfx_->CreateShader(stage, wgsl, wgslN);
+            case gfx::GfxApi::Metal:
+                return impl_->gfx_->CreateShader(stage, mtl, mtlN);
+            default:
+                return impl_->gfx_->CreateShader(stage, dxbc, dxbcN);
+            }
+        };
+        impl_->sc2TonemapVs_ =
+            mk(gfx::ShaderStage::Vertex, kSc2TonemapVS, sizeof(kSc2TonemapVS), kSc2TonemapVSSpv,
+               sizeof(kSc2TonemapVSSpv), kSc2TonemapVSWgsl, sizeof(kSc2TonemapVSWgsl),
+               kSc2TonemapVSMtl, sizeof(kSc2TonemapVSMtl));
+        impl_->sc2TonemapPs_ =
+            mk(gfx::ShaderStage::Pixel, kSc2TonemapPS, sizeof(kSc2TonemapPS), kSc2TonemapPSSpv,
+               sizeof(kSc2TonemapPSSpv), kSc2TonemapPSWgsl, sizeof(kSc2TonemapPSWgsl),
+               kSc2TonemapPSMtl, sizeof(kSc2TonemapPSMtl));
+        impl_->sc2TonemapCb_ = impl_->gfx_->CreateBuffer({
+            .size = 32,
+            .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
+        });
+    }
+    if (impl_->sc2TonemapVs_ == gfx::ShaderHandle::Invalid ||
+        impl_->sc2TonemapPs_ == gfx::ShaderHandle::Invalid ||
+        impl_->sc2TonemapCb_ == gfx::BufferHandle::Invalid)
+        return gfx::PipelineHandle::Invalid;
+    gfx::GraphicsPipelineDesc d;
+    d.vs = impl_->sc2TonemapVs_;
+    d.ps = impl_->sc2TonemapPs_;
+    d.topology = gfx::PrimitiveTopology::TriangleList;
+    d.blend.enable = false;
+    d.depthStencil.depthTest = false;
+    d.depthStencil.depthWrite = false;
+    d.rasterizer.cull = gfx::CullMode::None;
+    d.rasterizer.frontCCW = true;
+    d.rtvFormat = dstFormat;
+    d.dsvFormat = impl_->depthStencilFormat_;
+    const gfx::PipelineHandle pso = impl_->gfx_->CreateGraphicsPipeline(d);
+    if (pso != gfx::PipelineHandle::Invalid)
+        impl_->sc2TonemapPSOs_.emplace_back(dstFormat, pso);
+    return pso;
+#else
+    (void)dstFormat;
+    return gfx::PipelineHandle::Invalid;
+#endif
+}
+
 void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHandle dstColor,
                                     bool copyOnly) {
-    if (!impl_->blsSpriteVs_ || !impl_->blsTonemapPs_ ||
-        impl_->blsSpriteVs_->permuteHandles.empty() ||
-        impl_->blsTonemapPs_->permuteHandles.empty())
-        return;
-
     // Lazy-build the tonemap PSO against the destination view's real format.
     // Some backends only expose BGRA8 (Metal via MoltenVK, WebGPU/Dawn-D3D12),
     // others give RGBA8 — a single hardcoded rtvFormat at CreateShaders time
@@ -3576,10 +3983,17 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
             ? impl_->gfx_->GetSwapChainFormat(target.swap)
             : (target.colorFormat != gfx::Format::Unknown ? target.colorFormat
                                                          : kSdSceneFormat);
-    gfx::PipelineHandle pso = gfx::PipelineHandle::Invalid;
+    const gfx::PipelineHandle sc2Pso =
+        copyOnly ? gfx::PipelineHandle::Invalid : Sc2TonemapPso(dstFormat);
+    if (sc2Pso == gfx::PipelineHandle::Invalid &&
+        (!impl_->blsSpriteVs_ || !impl_->blsTonemapPs_ ||
+         impl_->blsSpriteVs_->permuteHandles.empty() ||
+         impl_->blsTonemapPs_->permuteHandles.empty()))
+        return;
+    gfx::PipelineHandle pso = sc2Pso;
     auto& psoCache = copyOnly ? impl_->debugCopyPSOs_ : impl_->tonemapPSOs_;
     for (const auto& [fmt, cached] : psoCache) {
-        if (fmt == dstFormat) {
+        if (pso == gfx::PipelineHandle::Invalid && fmt == dstFormat) {
             pso = cached;
             break;
         }
@@ -3667,7 +4081,25 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
     }
 
     cmd->BindPipeline(pso);
-    if (copyOnly) {
+    if (sc2Pso != gfx::PipelineHandle::Invalid) {
+        const core::DisplayCurve curve = FrameDisplayCurve();
+        if (void* mapped = impl_->gfx_->MapBuffer(impl_->sc2TonemapCb_)) {
+            const f32 cb[8] = {curve.exposure,
+                               curve.sc2WhitePoint,
+                               static_cast<f32>(curve.sc2Operator),
+                               curve.sc2SceneLinear ? 1.0f : 0.0f,
+                               StripSrgb(dstFormat) != dstFormat ? 1.0f : 0.0f,
+                               0.0f,
+                               0.0f,
+                               0.0f};
+            std::memcpy(mapped, cb, sizeof(cb));
+            impl_->gfx_->UnmapBuffer(impl_->sc2TonemapCb_);
+        }
+        cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, impl_->sc2TonemapCb_);
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, target.hdrColor);
+        cmd->BindSampler(gfx::ShaderStage::Pixel, 0, impl_->tonemapSampler_);
+        cmd->Draw(3, 0);
+    } else if (copyOnly) {
         // Full-screen triangle from the vertex id; no buffer, no exposure.
         cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, target.hdrColor);
         cmd->BindSampler(gfx::ShaderStage::Pixel, 0, impl_->tonemapSampler_);
@@ -3882,14 +4314,27 @@ core::IRenderProfile& RenderPipeline::ProfileForMode(RenderMode mode) {
 #if WDX_ENABLE_M3
         auto sc2 = std::make_unique<profiles::sc2_heroes::Sc2HeroesProfile>(rs_.Settings());
         sc2->SetShadingModels({impl_->m3Shading_.get(), impl_->unlitShading_.get()});
-        // Bloom and GTAO gate on their services, like HD's — the profile is
-        // handed the predicates rather than reaching for them. GTAO is live
-        // now that M3StandardShading writes real normals; DoF stays declared
-        // off in the profile itself.
+        // Bloom gates on its service, like HD's — the profile is handed the
+        // predicate rather than reaching for it. DoF stays declared off in the
+        // profile itself.
         sc2->SetPassPredicate(core::PassSlot::Bloom,
                               [this] { return rs_.GetPostProcessService() != nullptr; });
+        // The prepass and the mask run whenever the mask can: its halves
+        // are 1 when their source is off. GTAO's own toggles live in its pass.
+        auto sc2Mask = [this] {
+            return impl_->sc2ScreenMask_ != nullptr && impl_->m3Shading_ != nullptr;
+        };
+        sc2->SetPassPredicate(core::PassSlot::Normals, sc2Mask);
+        sc2->SetPassPredicate(core::PassSlot::ShadowMask, sc2Mask);
         sc2->SetPassPredicate(core::PassSlot::Gtao,
                               [this] { return rs_.GetGtaoService() != nullptr; });
+        sc2->SetPassPredicate(core::PassSlot::Distortion, [this] {
+            return rs_.GetDistortionService() != nullptr && rs_.Settings().D3DistortionEnabled();
+        });
+        sc2->SetPassPredicate(core::PassSlot::ShadowMap, [this] {
+            auto* svc = rs_.GetShadowService();
+            return impl_->sc2ScreenMask_ != nullptr && svc && svc->IsEnabled();
+        });
         const auto vsc2 = core::ValidateProfile(*sc2);
         if (!vsc2.ok)
             std::fprintf(stderr, "[profile] invalid SC2/Heroes render profile: %s\n",
@@ -4034,6 +4479,86 @@ void RenderPipeline::RenderPrepass() {
             pass.Submit(item, ctx, collected);
     }
     pass.Finish(ctx);
+}
+
+void RenderPipeline::RenderSc2Prepass() {
+#if WDX_ENABLE_M3
+    shading::IShadingModel& active = ActiveShadingModel();
+    if (!active.IsAvailable() || rs_.Scene().Actors().All().empty())
+        return;
+    const Vector3f camPos = FrameCamera().GetSource();
+    render_detail::M2SortCamera m2Camera;
+    auto collected = render_detail::BuildDrawLists(
+        rs_.Scene().Actors().All(), ComputeSelectedLod(), camPos, active,
+        rs_.Settings().DebugUnlitOddGeosets(), &impl_->shadingModels_,
+        M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera), render_detail::DrawCull::View);
+
+    const f32 aspect = Height() > 0 ? static_cast<f32>(Width()) / static_cast<f32>(Height()) : 1.0f;
+    core::PassContext ctx;
+    ctx.pass = core::PassSlot::Normals;
+    ctx.viewportWidth = Width();
+    ctx.viewportHeight = Height();
+    ctx.cameraPos = camPos;
+    ctx.view = FrameCamera().ViewLH();
+    ctx.projection = FrameCamera().ProjectionLH(aspect);
+    ctx.profile = &ActiveProfile();
+
+    auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
+    traceCtx = {};
+    traceCtx.pass = debug::TracePassSlot::DepthPrepass;
+    shading::SurfacePass pass(impl_->shadingModels_);
+    for (usize i = 0; i < collected.lists.opaque.size(); ++i) {
+        const auto& item = collected.lists.opaque[i];
+        if (item.key.model != core::ShadingModelId::M3Standard)
+            continue;
+        traceCtx.sortOrder = static_cast<i32>(i);
+        pass.Submit(item, ctx, collected);
+    }
+    pass.Finish(ctx);
+    traceCtx = {};
+#endif
+}
+
+void RenderPipeline::RenderSc2ShadowCasters(const Matrix44f& view, const Matrix44f& proj) {
+#if WDX_ENABLE_M3
+    shading::IShadingModel& active = ActiveShadingModel();
+    if (!active.IsAvailable() || rs_.Scene().Actors().All().empty())
+        return;
+    const Vector3f camPos = FrameCamera().GetSource();
+    render_detail::M2SortCamera m2Camera;
+    // Not culled to the view: a caster off screen still throws its shadow on.
+    auto collected = render_detail::BuildDrawLists(
+        rs_.Scene().Actors().All(), ComputeSelectedLod(), camPos, active,
+        rs_.Settings().DebugUnlitOddGeosets(), &impl_->shadingModels_,
+        M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera), render_detail::DrawCull::None);
+
+    const Matrix44f invView = Matrix44f::inverse(view);
+    core::PassContext ctx;
+    ctx.pass = core::PassSlot::ShadowMap;
+    ctx.viewportWidth = profiles::sc2_heroes::Sc2ScreenMaskService::kShadowResolution;
+    ctx.viewportHeight = profiles::sc2_heroes::Sc2ScreenMaskService::kShadowResolution;
+    ctx.cameraPos = {invView.data[3][0], invView.data[3][1], invView.data[3][2]};
+    ctx.view = view;
+    ctx.projection = proj;
+    ctx.profile = &ActiveProfile();
+
+    auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
+    traceCtx = {};
+    traceCtx.pass = debug::TracePassSlot::ShadowMap;
+    shading::SurfacePass pass(impl_->shadingModels_);
+    for (usize i = 0; i < collected.lists.opaque.size(); ++i) {
+        const auto& item = collected.lists.opaque[i];
+        if (item.key.model != core::ShadingModelId::M3Standard)
+            continue;
+        traceCtx.sortOrder = static_cast<i32>(i);
+        pass.Submit(item, ctx, collected);
+    }
+    pass.Finish(ctx);
+    traceCtx = {};
+#else
+    (void)view;
+    (void)proj;
+#endif
 }
 
 void RenderPipeline::SetShadowInputs(core::PassContext& ctx) const {
@@ -4229,7 +4754,15 @@ void RenderPipeline::RenderTransparentScene() {
             const model::Actor* a = rs_.Scene().Actors().Find(model);
             return a && a->viewCulled;
         };
-        rs_.Particles().BuildGeometry(viewMat, {verts, partDraws, refractOut, multiTexOut, d3UvOut, hidden});
+        std::vector<renderer::sc2::M3WorldVertex> sc2Verts;
+        particle::ParticleStreams streams{verts, partDraws, refractOut, multiTexOut, d3UvOut, hidden};
+#if WDX_ENABLE_M3
+        if (impl_->m3Shading_)
+            streams.sc2 = &sc2Verts;
+#endif
+        rs_.Particles().BuildGeometry(viewMat, streams);
+        UploadGrowing(*impl_->gfx_, impl_->particleSc2VB_, impl_->particleSc2VBSize_, sc2Verts.data(),
+                      static_cast<i32>(sc2Verts.size()), sizeof(renderer::sc2::M3WorldVertex), 4096, 512 * 1024);
 #if WDX_ENABLE_D3
         // Only when a draw actually wants it. The parallel arrays cost memory
         // whatever the dialect, but creating and mapping a vertex buffer is a
@@ -4299,29 +4832,13 @@ void RenderPipeline::RenderTransparentScene() {
             impl_->refractionProjection_ = rs_.Pipeline().FrameCamera().ProjectionRH(aspect);
         }
         const i32 vertCount = (i32)verts.size();
-        if (vertCount > 0) {
-            // Only the ORDINARY stream lands in this buffer. A model whose
-            // emitters are all multi-texture leaves it empty and still has
-            // draws, which is why `haveParticles` is decided by the draw list
-            // below rather than by this count.
-            if (impl_->particleServiceVB_ == gfx::BufferHandle::Invalid ||
-                vertCount > impl_->particleServiceVBSize_) {
-                impl_->gfx_->Destroy(impl_->particleServiceVB_);
-                constexpr i32 kFloor = 4096;
-                constexpr i32 kCeiling = 512 * 1024;
-                const i32 doubled = (std::max)(impl_->particleServiceVBSize_ * 2, kFloor);
-                const i32 newSize = (std::max)(vertCount, (std::min)(doubled, kCeiling));
-                gfx::BufferDesc bd;
-                bd.size = (u32)(sizeof(Vertex) * newSize);
-                bd.usage = gfx::BufferUsage::Vertex | gfx::BufferUsage::CpuWritable;
-                bd.ringSlotsHint = 4;
-                impl_->particleServiceVB_ = impl_->gfx_->CreateBuffer(bd);
-                impl_->particleServiceVBSize_ = newSize;
-            }
-            if (void* mapped = impl_->gfx_->MapBuffer(impl_->particleServiceVB_)) {
-                memcpy(mapped, verts.data(), sizeof(Vertex) * vertCount);
-                impl_->gfx_->UnmapBuffer(impl_->particleServiceVB_);
-            }
+        // Only the ORDINARY stream lands in this buffer. A model whose
+        // emitters are all multi-texture leaves it empty and still has draws,
+        // which is why `haveParticles` is decided by the draw list below
+        // rather than by this count.
+        UploadGrowing(*impl_->gfx_, impl_->particleServiceVB_, impl_->particleServiceVBSize_,
+                      verts.data(), vertCount, sizeof(Vertex), 4096, 512 * 1024);
+        if (vertCount > 0 || !sc2Verts.empty()) {
             partFrame.world = Matrix44f::identity();
             partFrame.view = viewMat;
             const f32 aspect = (Height() > 0) ? (f32)Width() / (f32)Height() : 1.0f;
@@ -4345,6 +4862,13 @@ void RenderPipeline::RenderTransparentScene() {
     bls::FrameInputs ribbonFrame;
     if (drawEffects && rs_.Settings().ShowRibbons())
         PrepareRibbons(ribbonUnits, ribbonFrame);
+
+    // --- Splats: each .m3 projector cut by the grid's plane, while it shows ---
+    std::vector<SplatDrawUnit> splatUnits;
+    bls::FrameInputs splatFrame;
+    if (const f32 groundZ = physics::kGroundZ * ActiveProfile().WorldScale();
+        rs_.Settings().ShowGrid() && FrameCamera().GetSource().z > groundZ)
+        PrepareSplats(splatUnits, splatFrame, groundZ);
 
     // --- Corn (PopcornFX): tick + consolidate into the shared buffers ---
     // Taken whether or not effects draw: a frame with them off drops its step,
@@ -4419,7 +4943,7 @@ void RenderPipeline::RenderTransparentScene() {
 
     std::vector<render_detail::TransparentDraw> entries;
     entries.reserve((haveGeo ? geo.lists.transparent.size() : 0) + partDraws.size() +
-                    ribbonUnits.size() + cornUnits.size());
+                    ribbonUnits.size() + cornUnits.size() + splatUnits.size());
     if (haveGeo)
         for (u32 i = 0; i < geo.lists.transparent.size(); ++i)
             entries.push_back({geo.lists.transparent[i].sqDist,
@@ -4445,6 +4969,11 @@ void RenderPipeline::RenderTransparentScene() {
                 continue;
             }
 #endif
+            // An SC2 DIS_ emitter, likewise.
+            if (partDraws[i].material.m3Distortion) {
+                impl_->distortionParticles_.push_back(partDraws[i]);
+                continue;
+            }
             entries.push_back({sqDistTo(partDraws[i].worldOrigin), partDraws[i].priorityPlane,
                                render_detail::TransparentKind::Particle, i});
             if (m2Sort)
@@ -4456,6 +4985,9 @@ void RenderPipeline::RenderTransparentScene() {
         if (m2Sort)
             entries.back().m2 = m2RibbonKey(ribbonUnits[i]);
     }
+    for (u32 i = 0; i < splatUnits.size(); ++i)
+        entries.push_back({sqDistTo(splatUnits[i].origin), splatUnits[i].priorityPlane,
+                           render_detail::TransparentKind::Splat, i});
     for (u32 i = 0; i < cornUnits.size(); ++i) {
         Vector3f origin = {0, 0, 0};
         if (Actor* owner = rs_.Scene().Actors().Find(cornUnits[i].model))
@@ -4474,7 +5006,7 @@ void RenderPipeline::RenderTransparentScene() {
 
     // --- Dispatch in sorted order ---
     // The interleave is the most fragile behaviour in the renderer, so the
-    // trace records the queue position of every entry, from all four
+    // trace records the queue position of every entry, from all five
     // producers, in submit order (G1).
     auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
     for (u32 ei = 0; ei < entries.size(); ++ei) {
@@ -4497,6 +5029,9 @@ void RenderPipeline::RenderTransparentScene() {
             break;
         case render_detail::TransparentKind::Ribbon:
             DrawRibbonStrip(ribbonUnits[e.unit], ribbonFrame);
+            break;
+        case render_detail::TransparentKind::Splat:
+            DrawSplat(splatUnits[e.unit], splatFrame);
             break;
         case render_detail::TransparentKind::Corn:
             // Corn draws have no producer-level hook — DrawCornSlice is inside

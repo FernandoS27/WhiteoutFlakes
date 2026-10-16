@@ -336,7 +336,7 @@ bool UnlitShading::BeginPass(const core::PassContext& ctx,
             // diffuse term has to be lower than a side light would want —
             // otherwise every front surface saturates to flat white and the
             // shading that is the whole point of this disappears.
-            const bool linear = ctx.profile && ctx.profile->LinearShading();
+            const bool linear = ctx.profile && core::ShadesLinearLight(*ctx.profile);
             p->lightDirWS = {l.x, l.y, l.z, 0.0f};
             p->lightColor = LightColor(0.62f, 0.62f, 0.62f, 0.0f, linear);
             p->ambient = LightColor(0.22f, 0.22f, 0.26f, 0.0f, linear);

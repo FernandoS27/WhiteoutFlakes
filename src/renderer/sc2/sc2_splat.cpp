@@ -1,0 +1,91 @@
+#include "renderer/sc2/sc2_splat.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace whiteout::flakes::renderer::sc2 {
+
+u32 BuildSc2Splat(const Sc2SplatBox& box, f32 groundZ, f32 lift, std::vector<M3WorldVertex>& out,
+                  Vector3f* centroid) {
+    const Matrix44f& m = box.transform;
+    const Vector3f lo = box.boxMin, hi = box.boxMax;
+    if (!(hi.x > lo.x) || !(hi.y > lo.y) || !(hi.z > lo.z))
+        return 0;
+    // Height above the plane of a box-space point, which is linear in it.
+    const auto above = [&](const Vector3f& p) {
+        return p.x * m.data[0][2] + p.y * m.data[1][2] + p.z * m.data[2][2] + m.data[3][2] - groundZ;
+    };
+    Vector3f corner[8];
+    f32 h[8];
+    for (u32 i = 0; i < 8; ++i) {
+        corner[i] = {(i & 1) ? hi.x : lo.x, (i & 2) ? hi.y : lo.y, (i & 4) ? hi.z : lo.z};
+        h[i] = above(corner[i]);
+    }
+    // The cut is convex: where the plane crosses the box's twelve edges.
+    std::vector<Vector3f> cut;
+    for (u32 a = 0; a < 8; ++a) {
+        for (u32 bit = 1; bit < 8; bit <<= 1) {
+            const u32 b = a | bit;
+            if (b == a || (h[a] > 0.0f) == (h[b] > 0.0f))
+                continue;
+            const f32 t = h[a] / (h[a] - h[b]);
+            cut.push_back(corner[a] + (corner[b] - corner[a]) * t);
+        }
+    }
+    if (cut.size() < 3)
+        return 0;
+
+    std::vector<M3WorldVertex> ring(cut.size());
+    Vector3f mid = {0, 0, 0};
+    for (std::size_t i = 0; i < cut.size(); ++i) {
+        ring[i].position = transform_point(cut[i], m);
+        mid = mid + ring[i].position;
+    }
+    mid = mid * (1.0f / static_cast<f32>(cut.size()));
+    if (centroid)
+        *centroid = mid;
+
+    const f32 half = 0.5f * (hi.z - lo.z), centre = 0.5f * (hi.z + lo.z);
+    f32 minHeight = half;
+    if (box.attenuation > 0.0001f)
+        minHeight = (1.0f - 1.0f / box.attenuation) * half;
+    if ((minHeight - half) * (minHeight - half) < 1e-6f)
+        minHeight = half - 0.001f;
+    // The box's x axis on the ground; splat.fx's p_vTangent, with its binormal.
+    const Vector3f n = {0, 0, 1};
+    Vector3f t = {m.data[0][0], m.data[0][1], 0.0f};
+    t = t.length() > 1e-6f ? t.normalized() : Vector3f{1, 0, 0};
+    const Vector3f bn = cross(t, n);
+    for (std::size_t i = 0; i < cut.size(); ++i) {
+        const Vector3f& p = cut[i];
+        M3WorldVertex& v = ring[i];
+        const f32 u = (p.x - lo.x) / (hi.x - lo.x);
+        const f32 w = (hi.y - p.y) / (hi.y - lo.y);
+        f32 fade = 1.0f;
+        if (box.attenuation >= 0.001f)
+            fade = std::clamp((half - std::abs(p.z - centre)) / (half - minHeight), 0.0f, 1.0f);
+        v.position.z = groundZ + lift;
+        v.normal = n;
+        v.tangent = {t.x, t.y, t.z, 0.0f};
+        v.binormal = {bn.x, bn.y, bn.z, 0.0f};
+        v.color = {1.0f, 1.0f, 1.0f, box.alpha * fade};
+        v.uv = {u, w, u, w};
+    }
+    // Around the centroid, so the fan is the polygon.
+    std::vector<u32> order(ring.size());
+    for (u32 i = 0; i < order.size(); ++i)
+        order[i] = i;
+    std::sort(order.begin(), order.end(), [&](u32 a, u32 b) {
+        return std::atan2(ring[a].position.y - mid.y, ring[a].position.x - mid.x) <
+               std::atan2(ring[b].position.y - mid.y, ring[b].position.x - mid.x);
+    });
+    const std::size_t before = out.size();
+    for (std::size_t k = 1; k + 1 < order.size(); ++k) {
+        out.push_back(ring[order[0]]);
+        out.push_back(ring[order[k]]);
+        out.push_back(ring[order[k + 1]]);
+    }
+    return static_cast<u32>(out.size() - before);
+}
+
+} // namespace whiteout::flakes::renderer::sc2

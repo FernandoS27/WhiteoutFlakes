@@ -470,9 +470,16 @@ set(SHADER_ENTRIES
     # the overridden albedo so the deferred lights agree in the lighting views.
     "m3_standard.slang|psM3StandardDebug|fragment|kM3StandardDebugPS"
     "m3_standard.slang|psM3StandardDebugMrt|fragment|kM3StandardDebugMrtPS"
-    # The ribbon strip VS: world-space CPU strip into the shared full material
-    # PS (psM3Standard). No PS of its own — the ribbon runs the geoset shader.
-    "m3_standard.slang|vsM3Ribbon|vertex|kM3RibbonVS"
+    # The world-vertex VS: SC2 ribbon strips and particle quads, built on the
+    # CPU in world space (sc2::M3WorldVertex), into the shared full material PS
+    # (psM3Standard).
+    "m3_standard.slang|vsM3World|vertex|kM3WorldVS"
+    # The SC2 prepass (linear depth + normal ahead of the scene pass, for the AO
+    # and the shadow mask) and the key light's shadow casters.
+    "m3_standard.slang|psM3Prepass|fragment|kM3PrepassPS"
+    "m3_standard.slang|psM3Caster|fragment|kM3CasterPS"
+    # A DIS_ (heat haze): its screen offset into the distortion buffer.
+    "m3_standard.slang|psM3DisplaceOffset|fragment|kM3DisplaceOffsetPS"
     # D3 standard material (Diablo III actors). One PS: the frame is gamma-LDR
     # with no G-buffer, so there is no MRT twin to split off.
     "d3_standard.slang|vsD3Standard|vertex|kD3StandardVS"
@@ -487,6 +494,12 @@ set(SHADER_ENTRIES
     "d3_particle.slang|psD3Particle|fragment|kD3ParticlePS"
     "m3_deferred_light.slang|vsM3DeferredLight|vertex|kM3DeferredLightVS"
     "m3_deferred_light.slang|psM3DeferredLight|fragment|kM3DeferredLightPS"
+    # StarCraft II's tonemap (hdr.fx + pstonemap.fx), the Sc2Heroes frame's.
+    "sc2_tonemap.slang|vsSc2Tonemap|vertex|kSc2TonemapVS"
+    "sc2_tonemap.slang|psSc2Tonemap|fragment|kSc2TonemapPS"
+    # StarCraft II's screen mask: the key's filtered shadow and the AO.
+    "sc2_screen_mask.slang|vsSc2ScreenMask|vertex|kSc2ScreenMaskVS"
+    "sc2_screen_mask.slang|psSc2ScreenMask|fragment|kSc2ScreenMaskPS"
     # Debug views (DEBUG_VIEW_DESIGN.md). The WC3 programs pair with the retail
     # HD / SD vertex permutations and import Wc3Shaders for every decode, so they
     # take the `wc3` flag set: its include path and the DX constant-buffer layout
@@ -1553,7 +1566,9 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/ribbon/ribbon_stages_sc2.cpp
     src/renderer/ribbon/ribbon_service.cpp
     src/renderer/sc2/sc2_element.cpp
+    src/renderer/sc2/sc2_force_field.cpp
     src/renderer/sc2/sc2_rng.cpp
+    src/renderer/sc2/sc2_splat.cpp
     src/renderer/effects/spn_spawner.cpp
     src/renderer/corn_effects/corn_effects_emitter.cpp
     src/renderer/corn_effects/corn_effects_gfx_backend.cpp
@@ -1723,9 +1738,12 @@ if(WDX_ENABLE_M3)
         src/io/m3/m3_animation.cpp
         src/io/m3/m3_billboard.cpp
         src/io/m3/m3_pose_solvers.cpp
+        src/io/sc2/sc2_light_data.cpp
         src/renderer/profiles/sc2_heroes/m3_standard_shading.cpp
         src/renderer/profiles/sc2_heroes/m3_surface_table.cpp
+        src/renderer/profiles/sc2_heroes/sc2_light_rig.cpp
         src/renderer/profiles/sc2_heroes/sc2_model_catalog.cpp
+        src/renderer/profiles/sc2_heroes/sc2_shadow.cpp
         src/renderer/sc2/m3_deferred_light_service.cpp
     )
     target_compile_definitions(WhiteoutFlakesLib PUBLIC WDX_ENABLE_M3=1)

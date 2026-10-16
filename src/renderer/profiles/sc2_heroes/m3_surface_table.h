@@ -35,7 +35,12 @@
 namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 
 /// @brief Layer slots, matching io::M3LayerSlot and the shader's layerCtl.
-inline constexpr u32 kM3LayerCount = 11;
+inline constexpr u32 kM3LayerCount = 18;
+/// The pixel shader's 2D layer pool (D2): t0-t11 and t14. t12 is the screen
+/// mask, t13 the environment cube, t15 the scene depth.
+inline constexpr u32 kM3RegisterPoolSize = 13;
+inline constexpr u8 kM3RegisterPool[kM3RegisterPoolSize] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14};
+inline constexpr u8 kM3NoRegister = 0xFF;
 /// The two ordinals the renderer treats specially — the normal layer switches
 /// itself off until its texture lands, and the environment layer is the one
 /// cube. Mirrors of io::M3LayerSlot, which m3_model_adapter.h owns; pinned
@@ -44,15 +49,50 @@ inline constexpr u32 kM3LayerSpecular = 2;
 inline constexpr u32 kM3LayerNormal = 5;
 inline constexpr u32 kM3LayerEnvironment = 9;
 
+/// Where a layer's UV comes from, as the shader's `M3LayerUV` reads it (the
+/// layerCtl.x low nibble). Which code a mapping becomes depends on the producer
+/// the row draws: see @ref M3UvSourceFor.
+enum class M3UvSource : u8 {
+    Uv01Xy = 0,       ///< uv01.xy
+    Uv01Zw = 1,       ///< uv01.zw
+    Uv23Xy = 2,       ///< uv23.xy (a geoset's UV set 2)
+    Uv23Zw = 3,       ///< uv23.zw (UV set 3)
+    RandomOffset = 4, ///< uv01.zw plus the particle's random offset (LAYR 0x2000)
+    Screen = 5,       ///< the screen position, per vertex (vsuvmapping.fx GenUV)
+    PlanarLocalX = 6, ///< PlanarLocalX/Y/Z: 6-8, from the bind-pose local position
+    PlanarWorldX = 9, ///< PlanarWorldX/Y/Z: 9-11, from the world position
+    Zero = 12,        ///< envio and triplanar mappings on a particle
+};
+
+/// The draws a surface row serves: a row's layers take their UV sources from
+/// what that producer's vertex carries.
+enum class M3Producer : u8 { Geoset, Particle, Ribbon };
+
+/// @brief The UV source of a layer with @p mapping, drawn by @p producer.
+///        Geosets: the four UV sets, planar local, screen; planar world stays
+///        on UV set 0 (a viewer has no map tiling). Particles: the flipbook
+///        cell or the plain corner UV, the random offset, screen, and planar
+///        mappings off the particle's world position (`particle.fx:170`).
+///        Ribbons: UV 0/1 the strip's (ringU, V), UV 2/3 its (V, ringU) swizzle.
+M3UvSource M3UvSourceFor(::whiteout::m3::UVMappingMode mapping, bool randomOffset,
+                         M3Producer producer);
+
 struct M3Layer {
     i32 textureId = -1; ///< Index into the adapter's CollectM3Textures order.
-    u8 uvSource = 0;    ///< 0 = UV set 0, 1 = UV set 1.
-    /// `b_iUVMapping[slot] == UVMAP_PARTICLE_FLIPBOOK` (`Particle.fx:131`).
-    /// The mapping mode is a whole enum and @ref uvSource keeps only the two
-    /// explicit-set values out of it, so this is the one other value anything
-    /// reads — a particle's flipbook cell walk is a UV MAPPING mode on the
-    /// material, not a flag on the `PAR_`. The emitter's own flipbook fields
-    /// say how many cells and when; this says whether they are used at all.
+    /// The layer's place in kM3RegisterPool, for a textured 2D layer; the
+    /// environment cube has its own register.
+    u8 reg = kM3NoRegister;
+    /// The raw `UVMappingMode`, 0-18.
+    u8 uvMapping = 0;
+    /// LAYR 0x2000 (`b_UVRandomOffsetEnable`): the particle's per-particle tile
+    /// offset is added. Such a layer never shares a UV slot (`0x102B56EC0`).
+    bool uvRandomOffset = false;
+    /// Where the shader reads the UV from (@ref M3UvSource).
+    u8 uvSource = 0;
+    /// `b_iUVMapping[slot] == UVMAP_PARTICLE_FLIPBOOK` (`Particle.fx:131`): a
+    /// particle's flipbook cell walk is a UV MAPPING mode on the material, not a
+    /// flag on the `PAR_`. The emitter's own flipbook fields say how many cells
+    /// and when; this says whether they are used at all.
     bool particleFlipbookUv = false;
     u8 channels = 0;    ///< Raw ColorChannelSelect.
     u8 mode = 0;        ///< 0 off, 1 texture, 2 solid colour.
@@ -63,16 +103,20 @@ struct M3Layer {
     /// always does.
     u8 teamColorMode = 0;
     u32 wrapFlags = 0x3;
-    /// Bind-pose colour x rgbMultiply; .w = alpha. The specular tint also
-    /// folds hdrSpecularMultiplier and the energy-conserving dim; the emissive
-    /// multiplier stays OUT of the tint (see M3Surface::emissiveMultiplier —
-    /// retail scales the additive emissive sum, team-colour adds included).
+    /// Bind-pose M3LayerTint: colour x rgbMultiply on a solid layer, the
+    /// multiply alone on a textured one; .w = alpha.
     Vector4f tint = {1.0f, 1.0f, 1.0f, 1.0f};
     /// rgbAdd — the `+ add` half of psmateriallayer.fx's
     /// `cResult.rgba = cResult.rgba * multiply + add`, applied to rgb AND
-    /// alpha. Carries whatever extra multiplier the tint carries, so the pair
-    /// still reads `(texel * rgbMultiply + rgbAdd) * extra`.
+    /// alpha.
     f32 add = 0.0f;
+    /// What the material multiplies the finished layer's rgb by, after
+    /// ColorClamp and the fresnel term: hdrSpecularMultiplier x the
+    /// energy-conserving dim on the specular slot, hdrEnvironmentConstant on
+    /// the environment one, 1 elsewhere. The emissive multiplier is not here
+    /// (see M3Surface::emissiveMultiplier — retail scales the additive
+    /// emissive sum, team-colour adds included).
+    f32 postScale = 1.0f;
     /// ColorInvert (0x10) / ColorClamp (0x20) — `1 - c` before the multiply,
     /// `saturate` after it. Clamp is what decides whether a layer whose
     /// multiply-add lifts it past 1 stays past 1.
@@ -85,6 +129,9 @@ struct M3Layer {
     u8 fresnelMode = 0;
     /// bit 0 = `TextureLayerFlag::FresnelTransform`, bit 1 = `FresnelNormalize`.
     u8 fresnelFlags = 0;
+    /// `b_i<Layer>FresnelSaturate` (LAYR 0x20000): the term saturates the
+    /// facing ratio instead of taking its absolute value.
+    bool fresnelSaturate = false;
     /// `p_v<L>FresnelExponentBiasScale` — psmateriallayer.fx applies
     /// `saturate(f * scale + bias)` after the pow, so the record's
     /// `fresnelMin`/`fresnelMax` are the output range: bias = min,
@@ -111,10 +158,37 @@ struct M3Layer {
     f32 mapAlpha = 1.0f;
 };
 
+/// What a surface draws as: the standard material, or a DIS_ (heat haze),
+/// which draws only into the distortion buffer.
+enum class M3SurfaceKind : u8 { Standard = 0, Displacement = 1 };
+
 struct M3Surface {
     bool valid = false; ///< Resolved to a standard material.
+    /// The raw MAT_ value, 0-7: WhiteoutLib's enum stops at Mod2x, and 6 (a
+    /// Mod that fades) and 7 (premultiplied alpha) ship on 245 materials.
     ::whiteout::m3::BlendMode blendMode = ::whiteout::m3::BlendMode::Opaque;
     u32 materialFlags = 0; ///< Raw m3::MaterialFlag bits.
+    /// `b_useVertexColors` / `b_useVertexAlpha`: MAT_ additionalFlags 0x4 /
+    /// 0x8. Vertex colour and alpha reach the material only through these
+    /// (`0x102B362F0`), on geosets, particles and ribbons alike.
+    bool vertexColor = false;
+    bool vertexAlpha = false;
+    /// `b_iTwoSided`: MAT_ flags 0x8, or additionalFlags 0x400. Back faces
+    /// light from behind.
+    bool twoSided = false;
+    /// `b_useDepthBlend` (`0x102B362F0`): additionalFlags & 3 == 1, not
+    /// DisableSoft (0x40000), not Opaque. The surface fades where it nears
+    /// the scene behind it, over @ref depthBlendFalloff game units; a falloff
+    /// of 0 is off.
+    bool depthBlend = false;
+    f32 depthBlendFalloff = 0.0f;
+    M3SurfaceKind kind = M3SurfaceKind::Standard;
+    /// A DIS_'s strength (its rest); its normal map rides the Normal slot and
+    /// its strength map the AlphaMask slot.
+    f32 displaceStrength = 0.0f;
+    /// p_vNormalBlendingFactors and ...2 (MAT_ v19+): each mask's channels
+    /// dotted into the blend factor.
+    Vector4f normalBlendFactors[2] = {{0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}};
     i32 priority = 0;
     /// The material constant. A gloss layer scales it per pixel by its alpha
     /// squared (psmaterial.fx MaterialSpecularity), so this is the ceiling
@@ -123,10 +197,6 @@ struct M3Surface {
     /// FakeEnergyConservingSpec could not be folded into the specular tint —
     /// the gloss layer makes the exponent, and therefore the dim, per-pixel.
     bool dimPerPixel = false;
-    /// hdrSpecularMultiplier with the folded dim: what the specular tint
-    /// carries beyond the layer's own colour, and what the team colour takes
-    /// in retail's team-coloured specular.
-    f32 specularScale = 1.0f;
     /// The environment layer looks the cube up along the REFLECTED view
     /// vector rather than along the normal — UVMappingMode Reflect*Envio
     /// against plain *Envio. 710 of the 744 shipped env layers reflect.
@@ -173,32 +243,54 @@ public:
         return surfaces_;
     }
 
-    /// @brief First entry of the per-`RIB_` block BuildM3SurfaceTable appends
-    ///        after the geoset entries (a material only a ribbon references
-    ///        has no geoset, so it needs its own row). Ribbon i's surface is
-    ///        `ribbonSurfaceBase + i`; -1 when the model has no ribbons.
-    i32 RibbonSurfaceBase() const {
-        return ribbonSurfaceBase_;
+    /// @brief The surfaces an emitter draws: one for a standard material, one
+    ///        per standard section for a composite (each its own pass, as a
+    ///        geoset's sections are), none for anything else.
+    struct Range {
+        i32 first = -1;
+        i32 count = 0;
+    };
+
+    /// @brief `RIB_` i's surfaces, appended after the geoset entries (a
+    ///        material only a ribbon references has no geoset, so it needs its
+    ///        own rows). An empty range when out of bounds.
+    Range RibbonSurfaces(usize i) const {
+        return i < ribbonRanges_.size() ? ribbonRanges_[i] : Range{};
     }
-    void SetRibbonSurfaceBase(i32 base) {
-        ribbonSurfaceBase_ = base;
+    /// @brief `PAR_` i's surfaces, appended after the ribbon block for the same
+    ///        reason; the two id spaces are independent.
+    Range ParticleSurfaces(usize i) const {
+        return i < particleRanges_.size() ? particleRanges_[i] : Range{};
+    }
+    /// @brief `PROJ` i's surfaces, after the particle block: the splat draws
+    ///        each the way an emitter does.
+    Range ProjectorSurfaces(usize i) const {
+        return i < projectorRanges_.size() ? projectorRanges_[i] : Range{};
+    }
+    std::vector<Range>& ProjectorRanges() {
+        return projectorRanges_;
+    }
+    std::vector<Range>& RibbonRanges() {
+        return ribbonRanges_;
+    }
+    std::vector<Range>& ParticleRanges() {
+        return particleRanges_;
     }
 
-    /// @brief First entry of the per-`PAR_` block, appended after the ribbon
-    ///        one for the same reason: a material only a particle emitter
-    ///        references has no geoset. Particle i's surface is
-    ///        `particleSurfaceBase + i`; -1 when the model has no `PAR_`.
-    i32 ParticleSurfaceBase() const {
-        return particleSurfaceBase_;
-    }
-    void SetParticleSurfaceBase(i32 base) {
-        particleSurfaceBase_ = base;
+    /// @brief Whether any surface, emitter rows included, blends against the
+    ///        scene's depth — what asks the frame for a depth copy.
+    bool AnySoft() const {
+        for (const M3Surface& s : surfaces_)
+            if (s.depthBlend || s.kind == M3SurfaceKind::Displacement)
+                return true;
+        return false;
     }
 
 private:
     std::vector<M3Surface> surfaces_;
-    i32 ribbonSurfaceBase_ = -1;
-    i32 particleSurfaceBase_ = -1;
+    std::vector<Range> ribbonRanges_;
+    std::vector<Range> particleRanges_;
+    std::vector<Range> projectorRanges_;
 };
 
 /// @brief Build the table for @p model. @p emittedRegions and
@@ -213,25 +305,34 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const ::whiteout::m3::Model&
                                                     std::span<const std::size_t> emittedRegions,
                                                     std::span<const u32> emittedMaterials);
 
-/// @brief Which bucket a surface draws in. Opaque with an alpha test is
-///        AlphaKey; every real blend mode is transparent. Invalid surfaces are
-///        invisible to this model — the loader keeps them on Unlit instead.
-core::SurfaceClass M3ClassifySurface(const M3Surface& surface);
+/// @brief The blend mode a draw uses, the material's promoted when it fades
+///        (`0x1028BB670`): Opaque becomes AlphaBlend and Add becomes AlphaAdd
+///        when @p modelAlpha (geoset alpha x parent visibility) is below one,
+///        or when the material takes vertex alpha. Raw 0-7.
+u8 M3EffectiveBlend(const M3Surface& surface, f32 modelAlpha);
+
+/// @brief The alpha-test reference a draw uses, normalised; 0 = no test. The
+///        game scales the threshold by the fade and floors it at 1/255.
+f32 M3AlphaRef(const M3Surface& surface, f32 modelAlpha);
+
+/// @brief Which bucket a surface draws in, at @p modelAlpha. Opaque with an
+///        alpha test is AlphaKey; every real (or promoted) blend mode is
+///        transparent. Invalid surfaces are invisible to this model — the
+///        loader keeps them on Unlit instead.
+core::SurfaceClass M3ClassifySurface(const M3Surface& surface, f32 modelAlpha = 1.0f);
+
+/// A layer's tint from its colour and rgbMultiply: the colour on a solid
+/// layer only, the multiply on all four channels.
+Vector4f M3LayerTint(bool solid, const Vector4f& color, f32 multiply);
 
 /// @brief Does an SC2 `PAR_` drawn with @p surface walk its flipbook cells?
 ///
 /// `b_iUVMapping[slot]` is per texture SLOT (`Particle.fx:131`) and retail
-/// builds a UV per slot in the vertex shader. A `renderer::Vertex` carries ONE
-/// UV set, so one slot has to answer for all of them, and it cannot be slot 0
-/// unconditionally: surveyed over 5037 corpus emitters, **1223 have no active
-/// diffuse layer at all** and draw out of the emissive one instead. Reading the
-/// empty slot reported "no flipbook" on every one of those — 899 emitters that
-/// retail cell-walks and this did not.
-///
-/// So: the first slot the material actually fills, which is the diffuse
-/// whenever there is one. 1057 of the 5037 have active layers that DISAGREE
-/// about the mapping; no single baked UV set can serve those, and there the
-/// dominant layer wins rather than nothing does.
+/// builds a UV per slot in the vertex shader. The particle's world vertex
+/// carries the flipbook cell beside the plain corner UV, so this asks whether
+/// ANY active layer wants the cell walked; each layer then reads its own
+/// (@ref M3UvSourceFor). 1223 of 5037 surveyed emitters have no diffuse layer
+/// and 1057 have layers that disagree about the mapping.
 bool M3ParticleFlipbookUv(const M3Surface& surface);
 
 } // namespace whiteout::flakes::renderer::profiles::sc2_heroes

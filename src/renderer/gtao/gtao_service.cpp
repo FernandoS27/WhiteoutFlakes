@@ -595,7 +595,7 @@ void GtaoService::Run(gfx::IGFXCommandList* cmd, RenderTarget& target,
     }
 
     // --- Apply pass: hdrColor (load) ← hdrColor * curAo (via blend) ---
-    {
+    if (applyEnabled_) {
         cmd->BeginRenderPassLoad(target.hdrColor, gfx::TextureHandle::Invalid, 1.0f, 0);
         cmd->SetViewport({0, 0, (f32)target.width, (f32)target.height, 0, 1});
         cmd->BindPipeline(debugAoOnly_ ? applyPsoDebug_ : applyPso_);

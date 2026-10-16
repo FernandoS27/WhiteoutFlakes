@@ -18,6 +18,10 @@
 #include <functional>
 #include <vector>
 
+namespace whiteout::flakes::renderer::sc2 {
+struct M3WorldVertex;
+}
+
 namespace whiteout::flakes::renderer::particle {
 
 struct EmitterDrawList {
@@ -119,6 +123,10 @@ struct ParticleStreams {
     D3VertexStream* d3 = nullptr;
     /// A model whose emitters the viewport does not draw (a profile's cull).
     std::function<bool(ModelId)> hidden;
+    /// StarCraft II: an emitter with an M3 surface writes its quads here, the
+    /// M3 material's own vertex, and its draw indexes this stream. Null keeps
+    /// them in @ref vertices.
+    std::vector<::whiteout::flakes::renderer::sc2::M3WorldVertex>* sc2 = nullptr;
 };
 
 } // namespace whiteout::flakes::renderer::particle

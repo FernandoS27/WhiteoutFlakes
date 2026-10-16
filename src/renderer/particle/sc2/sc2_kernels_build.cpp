@@ -617,7 +617,14 @@ QuadResult ExpandQuad(const QuadInput& v, const QuadBatch& b,
 
         c.position = p;
         c.uv = ParticleUv(v, kCorners[k], out.age, b, fl);
+        c.plainUv = {static_cast<f32>(kCorners[k][0]) * 0.5f + 0.5f,
+                     static_cast<f32>(kCorners[k][1]) * -0.5f + 0.5f};
     }
+    // The random-UV arm's offset alone, for a material whose layers disagree
+    // about taking it (SC2_RENDER_PLAN.md Phase 5): ParticleUv's own split.
+    const f32 r = v.rotation[3];
+    const f32 rx = std::floor(r / kUvByteSplit);
+    out.randomOffset = {rx / kUvByteMax, (r - rx * kUvByteSplit) / kUvByteMax};
     return out;
 }
 

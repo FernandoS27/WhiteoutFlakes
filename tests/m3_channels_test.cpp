@@ -15,6 +15,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 using namespace whiteout;
@@ -315,6 +317,59 @@ TEST_CASE("Spot lights are carried as omni rather than dropped", "[m3chan]") {
     const auto fs = EvalAt(a, {});
     REQUIRE(fs.lights.size() == 1);
     REQUIRE(fs.lights[0].kind == renderer::model::FrameState::LightKind::Omni);
+    // No angles: a zero cone, which lights nothing off its axis.
+    CHECK(fs.lights[0].coneCosFall == Approx(1.0f));
+}
+
+// 0x10289EF20: full cone angles, the hotspot held to 0.95 of the falloff, and
+// the light shining down its node's -Z.
+TEST_CASE("A spot light carries its cone", "[m3chan]") {
+    m3fix::ModelBuilder mb;
+    mb.StaticBone("root", -1);
+    m3::Model model = mb.Build();
+    m3::Light light;
+    light.lightType = m3::LightType::Spot;
+    light.boneIndex = 0;
+    light.diffuseColor = m3fix::ConstRef(Vector3f{1, 1, 1});
+    light.intensityMultiplier = m3fix::ConstRef<f32>(1.0f);
+    light.attenuationStart = m3fix::ConstRef<f32>(0.0f);
+    light.falloff = m3fix::ConstRef<f32>(1.0f);
+    light.hotSpot = m3fix::ConstRef<f32>(2.0f);
+    model.lights.push_back(std::move(light));
+    m3::Light omni;
+    omni.lightType = m3::LightType::Omni;
+    omni.boneIndex = 0;
+    omni.diffuseColor = m3fix::ConstRef(Vector3f{1, 1, 1});
+    omni.intensityMultiplier = m3fix::ConstRef<f32>(1.0f);
+    omni.attenuationStart = m3fix::ConstRef<f32>(0.0f);
+    model.lights.push_back(std::move(omni));
+    M3ModelAdapter a(std::move(model));
+
+    const auto fs = EvalAt(a, {});
+    REQUIRE(fs.lights.size() == 2);
+    const auto& spot = fs.lights[0];
+    CHECK(spot.coneCosFall == Approx(std::cos(0.5f)));
+    CHECK(spot.coneCosHot == Approx(std::cos(0.475f)));
+    CHECK(spot.worldDir.z == Approx(-1.0f));
+    CHECK(fs.lights[1].coneCosFall < -1.0f);
+    CHECK(fs.lights[1].worldDir.z == Approx(1.0f));
+}
+
+// m3_deferred_light.slang folds lighttypes.fx's three steps into one ratio:
+// with the engine's bias -cosFall, scale 1/(1 - cosFall) and hotspot multiplier
+// 1/((cosHot - 1) scale + 1), the chain is (cos - cosFall) / (cosHot - cosFall).
+TEST_CASE("The folded spot term is the game's chain", "[m3chan]") {
+    const f32 cosFall = std::cos(0.5f);
+    const f32 cosHot = std::cos(0.475f);
+    const f32 bias = -cosFall;
+    const f32 scale = 1.0f / (1.0f - cosFall);
+    const f32 hotspot = 1.0f / ((cosHot - 1.0f) * scale + 1.0f);
+    const auto sat = [](f32 v) { return std::clamp(v, 0.0f, 1.0f); };
+    for (const f32 c : {0.5f, cosFall, 0.879f, 0.885f, cosHot, 0.95f, 1.0f}) {
+        const f32 game = sat(sat(sat(c + bias) * scale) * hotspot);
+        const f32 folded = sat((c - cosFall) / (cosHot - cosFall));
+        CHECK(folded == Approx(game).margin(1e-5));
+    }
 }
 
 TEST_CASE("A model with no lights emits none", "[m3chan]") {
@@ -359,6 +414,43 @@ TEST_CASE("A driven layer map alpha is sampled, a still one is not", "[m3chan]")
     const auto rest = EvalAt(a, {});
     REQUIRE(rest.layerMapAlphas.size() == 1);
     CHECK(rest.layerMapAlphas[0].alpha == Approx(1.0f));
+}
+
+// rgbMultiply, rgbAdd and the LAYR colour are the per-draw half of a layer's
+// constants (0x1028AD120): a layer any of them is driven on reports all three.
+TEST_CASE("A driven layer colour is sampled, a still one is not", "[m3chan]") {
+    constexpr u32 kMulId = 11;
+    constexpr u32 kStillId = 12; // named by no container
+
+    m3fix::ModelBuilder mb;
+    mb.StaticBone("root", -1);
+    m3fix::StcBuilder s("Stand_full");
+    s.Float(kMulId, m3fix::Block<f32>({0, 1000}, {1.0f, 0.0f}));
+    mb.Sequence("Stand", 0, 1000, {mb.AddStc(s.Build())});
+    m3::Model model = mb.Build();
+
+    m3::TextureLayer pulse;
+    pulse.flags = m3::TextureLayerFlag::Color;
+    pulse.color.initValue = {0, 128, 255, 255}; // BGRA: red 255, green 128
+    pulse.rgbMultiply = m3fix::Ref<f32>(kMulId, 1.0f);
+    pulse.rgbAdd.initValue = 0.25f;
+    m3::TextureLayer still = pulse;
+    still.rgbMultiply = m3fix::Ref<f32>(kStillId, 0.5f);
+    m3::StandardMaterial mat;
+    mat.emissiveLayer1 = pulse;
+    mat.emissiveLayer2 = still;
+    model.standardMaterials = {mat};
+
+    M3ModelAdapter a(std::move(model));
+    const auto fs = EvalAt(a, {Clip(0, 500)});
+    REQUIRE(fs.layerColors.size() == 1);
+    const auto& c = fs.layerColors[0];
+    CHECK(c.layerId == M3UvTransformId(0, M3LayerSlot::Emissive));
+    CHECK(c.multiply == Approx(0.5f));
+    CHECK(c.add == Approx(0.25f));
+    CHECK(c.color[0] == Approx(1.0f));
+    CHECK(c.color[1] == Approx(128.0f / 255.0f));
+    CHECK(c.color[2] == Approx(0.0f));
 }
 
 TEST_CASE("A track the file states as stepped holds its key", "[m3chan]") {

@@ -25,6 +25,8 @@
 #include "renderer/particle/base/rnd_seed.h"
 #include "renderer/particle/particle_service.h"
 #include "renderer/particle/sc2/sc2_compose.h"
+#include "renderer/particle/sc2/sc2_tick.h"
+#include "renderer/sc2/sc2_force_field.h"
 #include "ribbon/ribbon_service.h"
 #include "scene_manager.h"
 #include "whiteout/flakes/model_types.h"
@@ -97,6 +99,7 @@ void ApplyRibbonFrameStates(Actor& mi, const FrameState& state, ribbon::RibbonSe
         st.sc2.splineYawDeg = rs.sc2.splineYawDeg;
         st.sc2.splinePitchDeg = rs.sc2.splinePitchDeg;
         st.sc2.parentVelocityScale = rs.sc2.parentVelocityScale;
+        st.sc2.sequence = rs.sc2.sequence;
         std::copy(std::begin(rs.sc2.waveAmp), std::end(rs.sc2.waveAmp), std::begin(st.sc2.waveAmp));
         std::copy(std::begin(rs.sc2.waveFreq), std::end(rs.sc2.waveFreq), std::begin(st.sc2.waveFreq));
         st.sc2.overlayPhase = rs.sc2.overlayPhase;
@@ -209,6 +212,30 @@ void ApplyParticleFrameStates(Actor& mi, const FrameState& state,
             st.emissionValid = true;
         }
     }
+}
+
+// StarCraft II force fields push every SC2 emitter in the scene, so a model's
+// go to the service whether it emits anything or not — in SC2 units, as the
+// emitters' own runtimes run.
+void ApplySc2ForceFields(const Actor& mi, const FrameState& state,
+                         particle::ParticleService& particles) {
+    if (state.sc2Forces.empty())
+        return;
+    std::vector<renderer::sc2::ForceFieldInstance> fields(state.sc2Forces.size());
+    for (usize i = 0; i < fields.size(); ++i) {
+        const FrameState::Sc2ForceField& s = state.sc2Forces[i];
+        renderer::sc2::ForceFieldInstance& f = fields[i];
+        f.type = s.type;
+        f.shape = s.shape;
+        f.flags = s.flags;
+        f.channels = s.channels;
+        f.strength = s.strength;
+        f.width = s.width;
+        f.height = s.height;
+        f.length = s.length;
+        f.world = particle::sc2::Mat16(particle::sc2::FromHostSpace(s.transform, s.unitScale));
+    }
+    particles.SetForceFieldsSc2(mi.handle, fields);
 }
 
 // PE1 emitters live in the same service; only the frame-state struct differs.
@@ -519,9 +546,11 @@ void Actor::ApplyFrameState(const FrameState& state, i32 localTimeMs, const Acto
         render.ApplyGeosetColorScales(geosetColorScales);
     render.ApplyLayerStates(state);
     render.ApplyLayerUvOverrides(layerUvOverrides);
-    if (ctx.particles)
+    if (ctx.particles) {
+        ApplySc2ForceFields(*this, state, *ctx.particles);
         ApplyParticleFrameStates(*this, state, *ctx.particles, ctx.camPos, ctx.view,
                                  ctx.frameDtMs, ctx.scene);
+    }
     if (ctx.ribbons)
         ApplyRibbonFrameStates(*this, state, *ctx.ribbons, ctx.queryGround);
     if (ctx.particles)

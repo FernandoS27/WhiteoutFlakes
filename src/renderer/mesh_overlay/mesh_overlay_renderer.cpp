@@ -95,7 +95,7 @@ void MeshOverlayRenderer::BeginFrame(const core::DebugFrame& frame,
     depthPull_ = core::MeshOverlayDepthPull(projection, kDepthPullFraction);
     core::MeshOverlayClipToView(projection, clipToView_);
     background_ = backgroundRgb;
-    exposure_ = rs_.Settings().GetTonemapExposure();
+    curve_ = rs_.Pipeline().FrameDisplayCurve();
     static_assert(RenderSettings::kOverlayColorUnset == core::kMeshMarkUnset);
     selected_ = rs_.Settings().MeshSelectedColorRaw();
     hovered_ = rs_.Settings().MeshHoveredColorRaw();
@@ -415,8 +415,11 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
     // and dots laid over the view are drawn into that scene as marks are.
     const bool linearColours = (marksOnly || draw.ghost || style.edgesOver || style.verticesOver) &&
                                frame_.tonemap && draw.target.rtv == RenderPipeline::kHdrSceneFormat;
-    const core::MeshOverlayColors colors = core::MeshOverlayColorsFor(
-        colourView, view->teamColor, background_, linearColours ? exposure_ : 0.0f, selected_, hovered_);
+    const core::MeshOverlayColors colors =
+        linearColours ? core::MeshOverlayColorsFor(colourView, view->teamColor, background_, curve_,
+                                                   selected_, hovered_)
+                      : core::MeshOverlayColorsFor(colourView, view->teamColor, background_, 0.0f,
+                                                   selected_, hovered_);
 
     cmd->BindShaderResource(gfx::ShaderStage::Vertex, 17, g.elements);
     // Every overlay draw binds a table at t18, so no product ever reads an

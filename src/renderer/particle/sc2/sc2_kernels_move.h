@@ -8,6 +8,7 @@
 
 #include "renderer/particle/sc2/sc2_kernel_types.h"
 #include "renderer/sc2/sc2_constants.h"
+#include "renderer/sc2/sc2_force_field.h"
 #include "renderer/sc2/sc2_rng.h"
 #include "whiteout/flakes/types.h"
 #include "whiteout/vector_types.h"
@@ -203,6 +204,9 @@ struct SimulateInputs {
     bool worldSpace = false;
     /// `CParticleSystem+0x3CC`, the sampled `trailEmissionRate`.
     f32 trailRate = 0.0f;
+    /// The fields `Tick` collected, run on every element after its gravity
+    /// and before its drag, in list order.
+    std::span<const renderer::sc2::CollectedField> fields;
 
     // ---- the children (RE §16.10) ----
     /// Child 0 exists AND simulates in world space. Retail reads the second

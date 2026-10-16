@@ -72,6 +72,7 @@ namespace whiteout::flakes::renderer::profiles::wow {
 class WowReplaceableTextures;
 } // namespace whiteout::flakes::renderer::profiles::wow
 namespace whiteout::flakes::renderer::profiles::sc2_heroes {
+class Sc2LightRigs;
 class Sc2ModelCatalog;
 } // namespace whiteout::flakes::renderer::profiles::sc2_heroes
 
@@ -308,6 +309,12 @@ public:
     // Hosts reach it to prewarm it off the draw thread (the catalog is ~5,700
     // GameData files) and to report what a model was given.
     profiles::sc2_heroes::Sc2ModelCatalog& Sc2Catalog();
+
+    // The light rigs of the install the last `.m3` was read from (the game's
+    // lightdata.xml), which M3StandardShading lights with and the SC2 tonemap
+    // exposes with. Here for the catalog's reason: the spawn path is what
+    // knows the provider.
+    profiles::sc2_heroes::Sc2LightRigs& Sc2LightRigs();
 #endif
 
 #if WDX_ENABLE_D3
@@ -560,6 +567,7 @@ private:
 #endif
 #if WDX_ENABLE_M3
     std::unique_ptr<profiles::sc2_heroes::Sc2ModelCatalog> sc2Catalog_;
+    std::unique_ptr<profiles::sc2_heroes::Sc2LightRigs> sc2LightRigs_;
     // The `.m3` models StarCraft II model particles become, by path. Null is a
     // remembered failure, for `particleModels_`' reason.
     std::unordered_map<std::string, std::shared_ptr<io::M3ModelAdapter>> sc2ParticleModels_;

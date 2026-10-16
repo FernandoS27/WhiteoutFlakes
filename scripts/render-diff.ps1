@@ -261,6 +261,15 @@ if (($PSBoundParameters.ContainsKey('Listfile') -or $PSBoundParameters.ContainsK
 }
 # The WoW arms read their corpus from the install's CASC by storage path.
 $wow = $M2 -or $Wmo
+# So do the StarCraft II arms, line by line: a path under `mods/` or
+# `campaigns/` is read from StarCraft II's storage, or Heroes' alone when it
+# names a `.stormmod`. Any other line is a loose file under the corpus root
+# (`Sc2BetaM3/` is still on disk).
+$m3Arm = $M3 -or $M3Anim -or $M3Ribbon -or $M3Particle -or $Sc2Mat
+function Get-M3Storage([string]$path) {
+    if (-not $m3Arm -or $path -notmatch '^(mods|campaigns)/') { return $null }
+    if ($path -match '\.stormmod/') { 'heroes' } else { 'sc2' }
+}
 if ($wow) {
     foreach ($f in @($Listfile, $TactKeys)) {
         if (-not (Test-Path $f)) {
@@ -453,13 +462,18 @@ $failed = @()
 
 foreach ($entry in $entries) {
     $rel = $entry.Path
+    $storage = Get-M3Storage $rel
     # A storage path: a miss shows up as a failed spawn, not here.
-    $model = if ($wow) { $rel } else { Join-Path $CorpusRoot $rel }
-    if (-not $wow -and -not (Test-Path $model)) {
+    $stored = $wow -or $storage
+    $model = if ($stored) { $rel } else { Join-Path $CorpusRoot $rel }
+    if (-not $stored -and -not (Test-Path $model)) {
         Write-Host "SKIP (missing): $rel" -ForegroundColor DarkYellow
         continue
     }
-    if ($entry.Anim -and -not (Test-Path (Join-Path $CorpusRoot $entry.Anim))) {
+    $anim = if (-not $entry.Anim) { '' }
+            elseif (Get-M3Storage $entry.Anim) { $entry.Anim }
+            else { Join-Path $CorpusRoot $entry.Anim }
+    if ($anim -and -not (Get-M3Storage $entry.Anim) -and -not (Test-Path $anim)) {
         Write-Host "SKIP (missing anim): $($entry.Anim)" -ForegroundColor DarkYellow
         continue
     }
@@ -468,7 +482,11 @@ foreach ($entry in $entries) {
     # start sequence joins the key so one model can appear in the corpus more
     # than once — different sequences of the same unit are different baselines,
     # not a collision.
-    $key = (($rel -replace '[\\/ ]', '_') -replace '\.(mdx|m2|m3|app|acr|wmo)$', '') + "_$mode"
+    # A stored `.m3` keys as its loose copy did (`Sc2M3/<name>`, `HotSM3/<name>`),
+    # so a baseline keeps its name across the move to CASC.
+    $keyPath = if ($storage) { (@{ sc2 = 'Sc2M3'; heroes = 'HotSM3' })[$storage] + '/' + ($rel -split '/')[-1] }
+               else { $rel }
+    $key = (($keyPath -replace '[\\/ ]', '_') -replace '\.(mdx|m2|m3|app|acr|wmo)$', '') + "_$mode"
     if ($entry.Seq)  { $key += '_' + ($entry.Seq -replace '[^A-Za-z0-9]', '') }
     if ($entry.Anim) { $key += '_' + ([IO.Path]::GetFileNameWithoutExtension($entry.Anim) -replace '[^A-Za-z0-9]', '') }
     # Sub-track and globals join the key so the shield-on and shield-off runs of
@@ -515,7 +533,7 @@ foreach ($entry in $entries) {
     }
     # An interchange import derives into Reforged, which draws HD by construction.
     if ($crossing) { $argv += '--draw-trace-hd' }
-    if ($entry.Anim)   { $argv += @('--attach-anim', (Join-Path $CorpusRoot $entry.Anim)) }
+    if ($anim)         { $argv += @('--attach-anim', $anim) }
     if ($entry.Seq)    { $argv += @('--draw-trace-anim', $entry.Seq) }
     if ($entry.Switch) {
         $s = $entry.Switch -split ':', 2
@@ -551,6 +569,7 @@ foreach ($entry in $entries) {
     if ($Hover -ne '') { $argv += @('--draw-trace-hover', $Hover) }
     if ($LazyAnim) { $argv += '--draw-trace-lazy-anim' }
     if ($wow) { $argv += @('--draw-trace-game', 'wow', '--listfile', $Listfile, '--tact-keys', $TactKeys) }
+    if ($storage) { $argv += @('--draw-trace-game', $storage) }
     if ($WowShadows -ge 0) { $argv += @('--draw-trace-wow-shadows', $WowShadows) }
     if ($WowSsao -ge 0) { $argv += @('--draw-trace-wow-ssao', $WowSsao) }
     if ($entry.Light) { $argv += @('--draw-trace-wow-light', $entry.Light) }

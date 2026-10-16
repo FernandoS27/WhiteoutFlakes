@@ -366,8 +366,15 @@ struct Sc2RibbonEmitterConfig {
     u32 additionalFlags = 0; ///< RIB_+0x08; bit 3 = world space.
     /// The u32 at RIB_+0x174 — the localForcesFallback/worldForcesFallback
     /// u16 pair as one dword. This is the value `Ribbon_SelectSimTechnique`
-    /// tests, NOT the primary pair at +0x170 (RE §3, oracle O1).
+    /// tests, NOT the primary pair at +0x170 (RE §3, oracle O1). It is also
+    /// the channel mask the force-field collection matches.
     u32 forcesFallback = 0;
+    /// The primary pair at RIB_+0x170: a world channel turns the world search
+    /// on, and the whole word picks the local fields at load.
+    u32 forces = 0;
+    /// The model's `FOR_` fields this ribbon's local list holds (OP16b): those
+    /// of local scope sharing a channel with @ref forces, in file order.
+    std::vector<u16> localForceFields;
 
     u8 ribbonType = 0;  ///< Cross-section: 0 billboard / 1 planar / 2 cylinder / 3 star.
     u8 cullMethod = 0;  ///< 0 = time-based, 1 = length-based.
@@ -401,6 +408,14 @@ struct Sc2RibbonEmitterConfig {
     f32 lifetimeInit = 1.0f;
     f32 maxLengthInit = 0.0f;
     f32 initialSpeedInit = 0.0f;
+
+    /// Per sequence (the track table's columns), the reductions `CRibbon_Init`
+    /// and the pre-roll read: `maxLength`'s peak (keys from zero; the init
+    /// where the sequence holds no track), `lifetime`'s peak and
+    /// `initialSpeed`'s trough.
+    std::vector<f32> maxLengthPeaks;
+    std::vector<f32> lifetimePeaks;
+    std::vector<f32> speedTroughs;
 };
 
 /// @brief One authored `squirtAmount` key, with the container it lives in.
@@ -442,8 +457,12 @@ struct Sc2ParticleEmitterConfig {
     u32 rotationFlags = 0;   ///< PAR_ `ParticleRotationFlag` (v18+).
 
     /// Both force pairs as `local | world << 16`. `CanUseGpuMotion` tests the
-    /// FALLBACK one, so the primary is carried only to keep the pair honest.
+    /// FALLBACK one and the force-field collection matches it; the primary
+    /// turns the world search on and picks the local fields at load.
     u32 forces = 0, forcesFallback = 0;
+    /// The model's `FOR_` fields this emitter's local list holds (OP16b):
+    /// those of local scope sharing a channel with @ref forces, in file order.
+    std::vector<u16> localForceFields;
 
     // ---- emission ----
     u8 emitShape = 0;    ///< 0 Point … 5 Disc, 6 Spline, 7 Mesh — POST-swap.
@@ -1187,6 +1206,9 @@ struct FrameState {
             f32 splineYawDeg = 0, splinePitchDeg = 0;
             bool active = true;             ///< Gates EMISSION only, never the trail.
             f32 parentVelocityScale = 0;    ///< flags & 0x10 inherit.
+            /// The active sequence, whose peaks the spawn pre-roll budgets
+            /// from; -1 when nothing plays.
+            i32 sequence = -1;
             /// Overlay waves. `waveAmp`/`waveFreq` are the per-frame sampled
             /// amplitude/frequency for yaw/pitch/speed/size/alpha; the head
             /// applies `value += SampleWave(type, freq·overlayTime + phase, amp)`
@@ -1202,6 +1224,21 @@ struct FrameState {
         } sc2;
     };
     std::vector<RibbonFrameState> ribbonStates;
+
+    /// @brief One StarCraft II `FOR_` force field this frame, in file order:
+    ///        its record's words and the four channels as the field's own
+    ///        update samples them (width, height and length zero while the
+    ///        strength is within 1.19e-7 of zero). Read by every SC2 particle
+    ///        and ribbon in the scene, not just this model's.
+    struct Sc2ForceField {
+        u32 type = 0, shape = 0, flags = 0, channels = 0;
+        f32 strength = 0, width = 0, height = 0, length = 0;
+        /// The field's bone in world space, renderer units.
+        Matrix44f transform = Matrix44f::identity();
+        /// Renderer units per model unit, as on @ref ParticleFrameState.
+        f32 unitScale = 1.0f;
+    };
+    std::vector<Sc2ForceField> sc2Forces;
 
     /// Per-collision-shape node transforms, in model space — unlike the
     /// emitter/attachment states these do *not* bake the actor's
@@ -1321,8 +1358,28 @@ struct FrameState {
         ///        point-shadow slot ahead of every other caster.
         bool shadowPriority = false;
         bool enabled = true;
+        /// @brief A spot's cone, as the cosines of its half angles along
+        ///        @ref worldDir: full at @ref coneCosHot, out at
+        ///        @ref coneCosFall. A fall below -1 is no cone (an omni).
+        f32 coneCosHot = 1.0f;
+        f32 coneCosFall = -2.0f;
     };
     std::vector<LightState> lights;
+
+    /// @brief One live `.m3` projector (`PROJ`): its box, which the renderer
+    ///        cuts with the ground plane and draws as a splat in the
+    ///        projector's material.
+    struct ProjectorState {
+        i32 projector = 0;                           ///< PROJ index
+        Matrix44f transform = Matrix44f::identity(); ///< Box space to renderer space
+        Vector3f boxMin = {-0.5f, -0.5f, -0.5f};     ///< boxOffset XLeft, YFront, ZBottom
+        Vector3f boxMax = {0.5f, 0.5f, 0.5f};        ///< XRight, YBack, ZTop
+        f32 alpha = 1.0f;
+        f32 attenuation = 0.0f; ///< PROJ attenuationDistance; below 0.001 no depth fade
+        u32 layer = 0;          ///< Splat layer: lower draws on top
+        bool terrainBake = false; ///< An STBM, which draws below every other splat
+    };
+    std::vector<ProjectorState> projectors;
 
     /// @brief Pre-baked 2x4 texture-coord matrix for fast per-vertex apply
     ///        (row0/row1 of the 3x3 affine matrix, stored as `vec4` so
@@ -1345,6 +1402,20 @@ struct FrameState {
         f32 alpha;
     };
     std::vector<LayerMapAlpha> layerMapAlphas;
+
+    /// @brief One `.m3` layer's colour constants, keyed like
+    ///        @ref layerMapAlphas: the LAYR colour (RGBA, 0..1), rgbMultiply
+    ///        and rgbAdd, each sampled where a track drives it and at its rest
+    ///        where none does.
+    ///
+    /// Emitted only for a layer a track drives one of the three on.
+    struct LayerColor {
+        i32 layerId;
+        f32 color[4];
+        f32 multiply;
+        f32 add;
+    };
+    std::vector<LayerColor> layerColors;
 
     /// @brief Per-(material, layer) alpha override sampled from KMTA.
     struct LayerAlphaState {

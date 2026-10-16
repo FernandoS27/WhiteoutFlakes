@@ -92,6 +92,12 @@ public:
     void SetDebugAoOnly(bool on) {
         debugAoOnly_ = on;
     }
+    // Off for a frame that reads the AO itself rather than having it
+    // multiplied into the scene (StarCraft II's screen mask): Run stops after
+    // the AO buffer.
+    void SetApplyEnabled(bool on) {
+        applyEnabled_ = on;
+    }
     bool IsReady() const {
         return gfx_ != nullptr && shadersReady_;
     }
@@ -172,6 +178,7 @@ private:
 
     Quality quality_ = Quality::Medium;
     bool debugAoOnly_ = false;
+    bool applyEnabled_ = true;
 
     // Temporal history reset generation. Stamped into RenderTarget::gtao on
     // each Run(); ResetHistory() bumps it so every target's stored history

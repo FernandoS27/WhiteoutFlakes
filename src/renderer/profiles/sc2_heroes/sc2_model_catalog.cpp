@@ -263,13 +263,7 @@ void Resolve(const std::unordered_map<std::string, RawEntry>& raw, const std::st
 
 } // namespace
 
-namespace {
-
-/// What decides a provider's answer: which install it reads and as which
-/// product. Two providers that agree here have the same catalog, whichever
-/// objects they are. Empty for a provider that cannot say, which then caches
-/// nothing rather than sharing an index it cannot vouch for.
-std::string InstallKeyOf(io::IContentProvider* provider) {
+std::string Sc2InstallKey(io::IContentProvider* provider) {
     const auto* file = dynamic_cast<const io::FileContentProvider*>(provider);
     if (!file)
         return {};
@@ -279,13 +273,15 @@ std::string InstallKeyOf(io::IContentProvider* provider) {
            std::to_string(static_cast<int>(file->Game()));
 }
 
+namespace {
+
 // Enough for the two a session reaches, and a bound rather than a budget.
 constexpr usize kMaxCachedIndexes = 4;
 
 } // namespace
 
 void Sc2ModelCatalog::SetContentProvider(io::IContentProvider* provider) {
-    std::string key = InstallKeyOf(provider);
+    std::string key = Sc2InstallKey(provider);
     // The KEY, not just the pointer. A host keeps one provider and repoints it
     // — the viewer's settings page switches its product, and its install path
     // with it — so an unchanged pointer is no promise the install is the same

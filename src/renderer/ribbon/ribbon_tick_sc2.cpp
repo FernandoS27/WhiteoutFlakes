@@ -1,10 +1,11 @@
-// The SC2 tick: emit, move, retire, and the spline's whole-ribbon clock.
+// The SC2 tick: the game's frame clock, emit, move, retire, and the spline's
+// whole-ribbon clock.
 //
-// Everything here is a JOIN. `WriteHead` and `CatchUpTicks` are each measured
-// against a golden on their own (ribbon_stages_sc2.cpp); what nothing measures
-// is the ORDER they run in and what happens between two of them, which is what
-// this file is. The frame loop follows RIBBON_SERVICE.md §5.1 and is gated
-// structurally, not bit-for-bit.
+// The frame is the game's own (O5c, O5d): `CElementBased_Tick` plans the
+// 60/30/15 Hz sub-steps, EmitSegments marches headU and the head through them,
+// UpdateEmit gates each step's append, and Simulate_TypeN appends, integrates
+// and retires. Each is a kernel measured on its own (ribbon_stages_sc2.cpp,
+// sc2/sc2_element.cpp); this file is the join, and O5d replays it whole.
 
 #include "renderer/ribbon/ribbon_emitter.h"
 
@@ -20,6 +21,7 @@ namespace whiteout::flakes::renderer::ribbon {
 namespace {
 
 namespace vs = ::whiteout::flakes::renderer::sc2::vs;
+namespace element = ::whiteout::flakes::renderer::sc2;
 
 // Terrain collision (W4) lives in sc2/sc2_element.h: a swept step against the
 // ground query is element code, and the particle MOVE stage is its second
@@ -27,26 +29,15 @@ namespace vs = ::whiteout::flakes::renderer::sc2::vs;
 using ::whiteout::flakes::renderer::sc2::GroundCollide;
 using ::whiteout::flakes::renderer::sc2::GroundHit;
 
-} // namespace
-
-// ---------------------------------------------------------------------------
-// SC2 time-mode stages. The per-element launch state is the oracle-gated
-// kernel; the frame loop is RIBBON_SERVICE.md §5.1 (design-driven): headU is
-// the emission-time clock (seconds), a segment is committed each
-// emitPeriod = P / (emissionScale·lodKeepFactor·divisions) with the last two
-// factors 1 at viewer quality, and Simulate_Type0 retires whatever has aged
-// past its deathU. Length/Legacy techniques (2/3/4) are W4.
-// ---------------------------------------------------------------------------
-
-f32 RibbonEmitter::SegmentsPerSecondSc2() const {
-    // P = lifetime (time mode) / maxLength (length mode). rate = divisions / P
-    // keeps `divisions` segments alive across one P.
-    const f32 P = (desc_.sc2.cullMethod == CullMethod::Length) ? state_.sc2.maxLength
-                                              : state_.sc2.lifetime;
-    if (P <= 0.0f || desc_.sc2.divisions <= 0.0f)
-        return 0.0f;
-    return desc_.sc2.divisions / P;
+/// The column the active sequence names, or the frame's sampled value past
+/// them (the init, where nothing is keyed).
+f32 PerSequence(const std::vector<f32>& columns, i32 sequence, f32 sampled) {
+    return (sequence >= 0 && static_cast<usize>(sequence) < columns.size())
+               ? columns[static_cast<usize>(sequence)]
+               : sampled;
 }
+
+} // namespace
 
 /// Inherit-parent-velocity (`InheritParentVelocity`) and the stationary floor,
 /// in the binary's order: fold the smoothed emitter velocity in, then test the
@@ -74,7 +65,7 @@ void RibbonEmitter::ApplyInheritAndStationaryFloor(Vector3f& velocity, const Vec
                     dir.z * kSqStationaryFloor};
 }
 
-RibbonElement RibbonEmitter::MakeSegmentSc2(f32 birthU, f32 fracToCurr) const {
+RibbonElement RibbonEmitter::MakeSegmentSc2(f32 birthU) const {
     sc2::HeadInputs in;
     in.simTechnique = desc_.sc2.simTechnique;
     in.ribbonType = desc_.sc2.ribbonType;
@@ -86,6 +77,10 @@ RibbonElement RibbonEmitter::MakeSegmentSc2(f32 birthU, f32 fracToCurr) const {
     in.speed = state_.sc2.speed;
     in.lifetime = state_.sc2.lifetime;
     in.size3 = state_.sc2.size3;
+    // World space bakes the emitter's scale into the segment (R7): the
+    // matrix's longest row over the actor's own scale, which BUILD applies.
+    if (desc_.sc2.IsWorldSpace() && state_.unitScale > 0.0f)
+        in.widthScale = kSizeHalfScale * MaxRowLength(state_.transform) / state_.unitScale;
     in.rotation3 = state_.sc2.rotation3;
     in.mass = desc_.sc2.mass;
     in.maxLengthBound = desc_.sc2.maxLengthBound;
@@ -115,11 +110,9 @@ RibbonElement RibbonEmitter::MakeSegmentSc2(f32 birthU, f32 fracToCurr) const {
     // steps out per branch is how they came to be twenty duplicated lines.
     const bool world = desc_.sc2.IsWorldSpace();
     if (world) {
-        // birthU sits between the previous and current pose; interpolate the
-        // world origin the same fraction, like EmitWc3 interpolates its edges.
-        e.birthPos = {prevPos_.x + (currPos_.x - prevPos_.x) * fracToCurr,
-                      prevPos_.y + (currPos_.y - prevPos_.y) * fracToCurr,
-                      prevPos_.z + (currPos_.z - prevPos_.z) * fracToCurr};
+        // UpdateHeadSegment places a world head at the emitter matrix's
+        // translation as the frame has it, whichever sub-step appends it (O5d).
+        e.birthPos = currPos_;
         e.velocity = whiteout::transform_normal(h.velocity, state_.transform);
         e.up = whiteout::transform_normal(h.up, state_.transform);
     } else {
@@ -156,77 +149,227 @@ void RibbonEmitter::TickSc2(f32 dt) {
         TickSplineSc2(dt);
         return;
     }
-    TickCtx t;
-    PrepSc2(t, dt);
-    StepSc2(t.dt);
+    // Whole milliseconds, a wall clock and a frame number: what the tick reads,
+    // and what the host hands an emitter none of.
+    const i32 dtMs = static_cast<i32>(((dt > 0.0f) ? dt : 0.0f) * kMsPerSec + 0.5f);
+    sc2_->wallMs += dtMs;
+    sc2_->frameIndex += 1;
+    UpdateSc2At(dtMs, sc2_->wallMs, sc2_->frameIndex);
 }
 
-void RibbonEmitter::PrepSc2(TickCtx& t, f32 dt) {
-    t.lifeSpan = state_.sc2.lifetime;
-    t.firstTick = !updatedOnce_;
+void RibbonEmitter::UpdateSc2At(i32 dtMs, i32 nowMs, i32 frameIndex) {
+    if (!sc2_ || !posSet_)
+        return;
+    const f32 dt = static_cast<f32>(dtMs) * element::kSecondsPerMs;
+    if (desc_.sc2.hasSpline) {
+        TickSplineSc2(dt);
+        return;
+    }
+    const bool firstTick = !updatedOnce_;
     updatedOnce_ = true;
-    t.dt = (dt >= 0) ? dt : 0.0f;
-
     // Inherit-parent-velocity smoothing: push this tick's emitter motion into
-    // the 8-tap ring (no-op unless inheriting + world-space).
-    UpdateSmoothedVelocitySc2(t.dt);
+    // the 8-tap ring (no-op unless inheriting).
+    UpdateSmoothedVelocitySc2(dt);
 
-    // Spawn pre-roll (CatchUpEmission): the first tick after seeding lays the
-    // trail's age distribution so it does not pop in truncated. Without motion
-    // history the pre-rolled segments sit at the spawn pose; their staggered
-    // birthU/deathU is the part that matters. The tick count is the gated O5
-    // kernel; each pre-roll tick is a full 33 ms emit + (legacy) move + retire.
-    if (posSet_ && !sc2_->caughtUp && state_.sc2.active) {
-        sc2_->caughtUp = true;
-        const sc2::CatchUpResult cu = sc2::CatchUpTicks(
-            desc_.sc2.cullMethod, state_.sc2.speed, state_.sc2.lifetime,
-            state_.sc2.maxLength);
-        if (!cu.earlyOut) {
-            // Each pre-roll tick is a WHOLE tick — the same StepSc2 the frame
-            // runs, so the two cannot drift apart when a stage is added.
-            for (i32 k = 0; k < cu.ticks; ++k)
-                StepSc2(kCatchUpTickSeconds);
+    // R5: a spawn or a ResetTrail is our structure-changed pass, the one place
+    // SimulateInit arms the pre-roll — whatever `active` says, since each
+    // pre-rolled step's own gate decides what is born.
+    if (firstTick && desc_.sc2.SimulatesInit())
+        sc2_->clock.stateFlags |= element::kStateSequenceChanged;
+
+    sc2::ClockInputs in;
+    in.dtMs = dtMs;
+    in.nowMs = nowMs;
+    in.frameIndex = frameIndex;
+    in.subStepRate = kSubStepRateInit;
+    // The head marches in the elements' space. The game marches the world
+    // translation for a local ribbon too; ours is born at the local origin, so
+    // the origin is what its walk and its snap measure from.
+    in.worldPos = desc_.sc2.IsWorldSpace() ? currPos_ : Vector3f{0, 0, 0};
+
+    sc2::CatchUpInputs cu;
+    cu.cullMethod = desc_.sc2.cullMethod;
+    cu.sequence = state_.sc2.sequence;
+    cu.lifetime = PerSequence(desc_.sc2.lifetimePeaks, cu.sequence, state_.sc2.lifetime);
+    cu.speed = PerSequence(desc_.sc2.speedTroughs, cu.sequence, state_.sc2.speed);
+    cu.maxLengthBound = desc_.sc2.maxLengthBound;
+    cu.fresh = sc2_->clock.lastFrameIndex < 0;
+
+    sc2::TickRibbon(sc2_->clock, sc2_->timeOffset, in, cu,
+                    [this](const sc2::StepPlan& plan) { EmitSegmentsSc2(plan); });
+    // The driver's overwrite: the frame's end, not the sum of the steps.
+    sc2_->headU = sc2_->clock.emitterTime;
+}
+
+void RibbonEmitter::EmitSegmentsSc2(const sc2::StepPlan& plan) {
+    sc2::EmitSegmentsRecord* rec = nullptr;
+    if (sc2Trace_) {
+        sc2Trace_->push_back({plan, {}, {}});
+        rec = &sc2Trace_->back();
+    }
+    // `Tick` collects before it calls EmitSegments, whatever the step count.
+    CollectFieldsSc2(false);
+    if (plan.nSteps == 0)
+        return;
+    Sc2Runtime& rt = *sc2_;
+    const f32 stepAdvance = plan.catchUp / static_cast<f32>(plan.nSteps);
+    f32 headU = plan.startTime;
+    i32 crossed = 0;
+    for (u32 k = 0; k < plan.nSteps; ++k) {
+        headU = headU + stepAdvance;
+        rt.headU = headU;
+        rt.headPos = {rt.clock.prevPos.x + plan.displacement.x,
+                      rt.clock.prevPos.y + plan.displacement.y,
+                      rt.clock.prevPos.z + plan.displacement.z};
+        const sc2::EmitGateResult gate = sc2::EmitGate(rt.emit, GateInputsSc2(plan.subDt));
+        // The step's scroll, and so its element count: UpdateEmit's 0 / 1 / 3
+        // never leaves a fraction to carry.
+        const i32 tiles = static_cast<i32>(gate.ret);
+        crossed += tiles;
+        if (rec)
+            rec->uvSteps.push_back(gate.ret);
+        // Update runs once anything has crossed this frame or anything lives;
+        // the emit predicate (slot 27) that could also ask is not modelled.
+        if (crossed != 0 || !edges_.empty()) {
+            if (rec)
+                rec->appends.push_back(tiles);
+            SimulateSc2(plan.subDt, tiles);
         }
+        rt.clock.prevPos = rt.headPos;
     }
 }
 
-void RibbonEmitter::AppendSc2(f32 dt) {
-    const bool emitting = posSet_ && IsEmitterVisible(state_.visibility) &&
-                          state_.sc2.active;
-    if (emitting) {
-        // The same carry the WC3 emit loop runs — one kernel, two dialects.
-        const EmissionBurst burst =
-            AdvanceEmissionCarry(sc2_->emitAccum, dt, SegmentsPerSecondSc2());
-        for (i32 i = 0; i < burst.count; ++i) {
-            const f32 frac = burst.Fraction(i + 1);
-            edges_.push_back(MakeSegmentSc2(sc2_->headU + frac * dt, frac));
-        }
+sc2::EmitGateInputs RibbonEmitter::GateInputsSc2(f32 dt) const {
+    const auto& s = desc_.sc2;
+    sc2::EmitGateInputs g;
+    g.active = true; // CRibbon activeFlag: a registered emitter is enabled
+    g.worldReemit = s.IsWorldSpace();
+    g.simTechnique = s.simTechnique;
+    // The re-emission gates read the element before the newest (the newest's
+    // prev link): its birthU, and its LIVE position — so an idle world legacy
+    // trail stops only when its elements stop flying off, at launch speed 0
+    // (O5d `t4-world-idle-still`).
+    if (edges_.size() >= 2) {
+        const RibbonElement& prev = edges_[edges_.size() - 2];
+        g.haveHead = true;
+        g.headBirthU = prev.birthU;
+        g.headElemPos = prev.pos;
     }
-    // headU is the clock whether or not we emit, so a muted trail still ages
-    // out (active gates NEW segments, never the live trail).
-    sc2_->headU += dt;
+    g.headU = sc2_->headU;
+    g.headPos = sc2_->headPos;
+    g.quality = element::kViewerQuality;
+    g.lodCut = s.lodCut;
+    g.lodReduce = s.lodReduce;
+    g.cullMethod = s.cullMethod;
+    g.emissionScale = 1.0f;
+    g.divisions = s.divisions;
+    g.lifetimeAux = state_.sc2.lifetime;
+    g.maxLengthAux = state_.sc2.maxLength;
+    g.dt = dt;
+    g.sampledActive = state_.sc2.active;
+    g.nodeActive = IsEmitterVisible(state_.visibility);
+    g.elementCount = static_cast<u32>(edges_.size());
+    return g;
 }
 
-void RibbonEmitter::RetireSc2() {
-    // Segments are in birth order, oldest at the front. Retire from the front
-    // whatever has aged past its deathU (Simulate_Type0's deathU < headU walk).
-    const f32 headU = sc2_->headU;
-    edges_.erase(edges_.begin(),
-                 std::find_if(edges_.begin(), edges_.end(),
-                              [headU](const RibbonElement& e) {
-                                  return e.deathU >= headU;
-                              }));
-}
-
-void RibbonEmitter::StepSc2(f32 dt) {
-    // Append, integrate, retire. A Legacy ribbon integrates each segment's
-    // stored velocity/position under gravity + drag before retiring; the
-    // analytic techniques leave the motion to the closed form BUILD applies
-    // (Simulate_Type0 is append + retire only).
-    AppendSc2(dt);
+void RibbonEmitter::SimulateSc2(f32 dt, i32 tiles) {
+    AppendSc2(tiles);
     if (IntegratesOnCpu(desc_.sc2.simTechnique))
         IntegrateLegacySc2(dt);
     RetireSc2();
+}
+
+std::array<f32, 16> RibbonEmitter::Sc2WorldMatrix() const {
+    const f32 k = state_.unitScale > 0.0f ? state_.unitScale : 1.0f;
+    std::array<f32, 16> m{};
+    for (usize r = 0; r < 4; ++r)
+        for (usize c = 0; c < 4; ++c)
+            m[r * 4 + c] = (c < 3 && k != 1.0f) ? state_.transform.data[r][c] / k
+                                                : state_.transform.data[r][c];
+    return m;
+}
+
+void RibbonEmitter::CollectFieldsSc2(bool worldRecords) {
+    Sc2Runtime& rt = *sc2_;
+    rt.fields.count = 0;
+    const auto& s = desc_.sc2;
+    // `CRibbon_Init` arms the collection on the fallback pair alone, as
+    // `CParticleSystem::Init` does.
+    if (s.forceMask == 0)
+        return;
+    rt.localFields.clear();
+    for (const u16 i : s.localForceFields) {
+        if (i < rt.modelFields.size())
+            rt.localFields.push_back(&rt.modelFields[i]);
+    }
+    const std::array<f32, 16> world = Sc2WorldMatrix();
+    const bool toEmitter = !s.IsWorldSpace() && !worldRecords;
+    element::CollectForceFields(rt.localFields, rt.worldFields, s.forceMask, s.forceWorldSearch,
+                                Vector3f{world[12], world[13], world[14]},
+                                toEmitter ? &world : nullptr, rt.fields);
+}
+
+void RibbonEmitter::AppendSc2(i32 tiles) {
+    if (tiles <= 0)
+        return;
+    const RibbonElement head = MakeSegmentSc2(sc2_->headU);
+    if (tiles >= 3 && !edges_.empty()) {
+        // Resuming over a live trail (UpdateEmit's 3): the old tail and the
+        // head twinned at zero size and alpha, then the head (O17).
+        AppendResumeJoint(edges_, head);
+    } else {
+        // A legacy trail's previous head, still where it was born, snaps to
+        // where the head marched (O17 `single-t4`).
+        if (IntegratesOnCpu(desc_.sc2.simTechnique) && !edges_.empty())
+            edges_.back().pos = sc2_->headPos;
+        edges_.push_back(head);
+    }
+    sc2_->appended += static_cast<u32>(tiles);
+    // CRibbon_Init's element cap (O16). What the game does on reaching it is
+    // not pinned; the oldest go.
+    const usize cap = MaxSegmentsSc2(Sc2SectionFor(desc_.sc2, false));
+    if (edges_.size() > cap)
+        edges_.erase(edges_.begin(), edges_.end() - static_cast<std::ptrdiff_t>(cap));
+}
+
+void RibbonEmitter::RetireSc2() {
+    if (desc_.sc2.cullMethod == CullMethod::Length) {
+        RetireLengthSc2();
+        return;
+    }
+    // The shield also lifts for attachMode 1, which nothing here sets.
+    sc2::RetireByDeathU(edges_, desc_.sc2.simTechnique, sc2_->headU, sc2_->Emitting());
+}
+
+void RibbonEmitter::RetireLengthSc2() {
+    const auto& s = desc_.sc2;
+    // Type3 walks only once a head has been written (rpEmitCounter).
+    if (edges_.empty() || (s.simTechnique == SimTechnique::MixedTangent && sc2_->appended == 0))
+        return;
+    std::vector<Vector3f>& walk = sc2_->walk;
+    walk.clear();
+    for (const RibbonElement& e : edges_)
+        walk.push_back(ElementMotionSc2(e).pos);
+    // In the elements' space: a world trail's cut scales with the emitter
+    // matrix (R7, O4c), a local one is in the record's own units.
+    const f32 maxLen = s.IsWorldSpace() ? state_.sc2.maxLength * MaxRowLength(state_.transform)
+                                        : state_.sc2.maxLength;
+    sc2::RetireByLength(edges_, walk, sc2_->headPos, maxLen, IntegratesOnCpu(s.simTechnique));
+}
+
+RibbonEmitter::ElementMotion RibbonEmitter::ElementMotionSc2(const RibbonElement& e) const {
+    const auto& s = desc_.sc2;
+    // Legacy integrated it per tick (Simulate_Type4); the others are the
+    // closed form the VS runs (b_proceduralPosition), on the raw age.
+    if (IntegratesOnCpu(s.simTechnique))
+        return {e.pos, e.velocity};
+    const f32 mass = (s.mass > 0.0f) ? s.mass : 1.0f;
+    const f32 drag = (s.drag > 0.0f) ? s.drag : kDragFloor;
+    // World space: the velocity is already in renderer units, gravity takes them.
+    const f32 g = s.IsWorldSpace() ? (-s.gravity3.z * state_.unitScale) : -s.gravity3.z;
+    const vs::DragResult d = vs::CalculateDisplacementAndVelocity(
+        sc2_->headU - e.birthU, e.velocity, mass, 1.0f / mass, drag, 1.0f / drag, g);
+    return {vs::Add(e.birthPos, d.displacement), d.velocity};
 }
 
 void RibbonEmitter::IntegrateLegacySc2(f32 dt) {
@@ -234,13 +377,11 @@ void RibbonEmitter::IntegrateLegacySc2(f32 dt) {
         return;
     const auto& s = desc_.sc2;
     const bool worldSpace = s.IsWorldSpace();
-    // Acceleration = gravity3 (force fields are out of scope). World-space
-    // positions live in renderer units, so gravity takes the model→renderer
-    // factor there.
+    // World-space positions live in renderer units, so gravity and the fields
+    // take the model→renderer factor there.
     const f32 sc = worldSpace ? state_.unitScale : 1.0f;
-    const Vector3f a = {s.gravity3.x * sc, s.gravity3.y * sc, s.gravity3.z * sc};
+    const std::span<const element::CollectedField> fields = sc2_->fields.Active();
     const f32 drag = (s.drag > 0.0f) ? s.drag : 0.01f;
-    const f32 halfDt = 0.5f * dt;
 
     // Terrain collision (flags & 0x2, which also forces this technique): the
     // swept segment reflects off the ground query. It answers in scene space, so
@@ -254,15 +395,15 @@ void RibbonEmitter::IntegrateLegacySc2(f32 dt) {
         fromScene = Matrix44f::inverse(state_.transform);
     }
 
-    for (RibbonElement& e : edges_) {
+    // The newest is the head: it stays where UpdateHeadSegment put it while
+    // the ribbon emits (O7).
+    const usize end = (sc2_->Emitting() && !edges_.empty()) ? edges_.size() - 1 : edges_.size();
+    for (usize i = 0; i < end; ++i) {
+        RibbonElement& e = edges_[i];
         const Vector3f oldPos = e.pos;
-        // Semi-implicit Euler (Simulate_Type4): pos += (0.5·a·dt + v)·dt using
-        // the OLD velocity, then v += a·dt.
-        e.pos = {e.pos.x + (halfDt * a.x + e.velocity.x) * dt,
-                 e.pos.y + (halfDt * a.y + e.velocity.y) * dt,
-                 e.pos.z + (halfDt * a.z + e.velocity.z) * dt};
-        e.velocity = {e.velocity.x + a.x * dt, e.velocity.y + a.y * dt,
-                      e.velocity.z + a.z * dt};
+        // Simulate_Type4: gravity and the fields into the accumulator, then
+        // pos += (0.5·a·dt + v)·dt on the velocity the fields left, v += a·dt.
+        sc2::IntegrateLegacyElement(e.pos, e.velocity, e.invMass, s.gravity3, fields, dt, sc);
 
         // Collision sits between the integrate and the drag, as the binary does.
         if (collide) {
@@ -313,15 +454,12 @@ void RibbonEmitter::TickSplineSc2(f32 dt) {
     updatedOnce_ = true;
     sc2_->splineAge += (dt >= 0) ? dt : 0.0f;
 
-    // Whole-ribbon death: past its lifetime the spline restarts (age and sag
-    // reset), so a gravity-drooping spline loops rather than sagging forever
-    // (RE §3.4: per-segment aging does not exist for splines).
+    // Whole-ribbon death (`Update` 0x10295DF10): a time-mode spline zeroes its
+    // elements once its age reaches the lifetime and never re-arms; only a
+    // trail reset brings it back. A length-mode spline never dies.
     const f32 life = state_.sc2.lifetime;
-    if (life > 0.0f && sc2_->splineAge >= life) {
-        sc2_->splineAge = 0.0f;
-        for (Vector3f& sg : sc2_->sag)
-            sg = {0, 0, 0};
-    }
+    if (desc_.sc2.cullMethod == CullMethod::Time && life > 0.0f && sc2_->splineAge >= life)
+        sc2_->splineDead = true;
 
     // Quadratic sag, per control point. The binary rotates gravity into
     // emitter-local, adds the sag there, then transforms the strip back to world
@@ -336,7 +474,27 @@ void RibbonEmitter::TickSplineSc2(f32 dt) {
     const Vector3f g = desc_.sc2.gravity3;
     const f32 age2 = sc2_->splineAge * sc2_->splineAge * state_.unitScale;
     const Vector3f d = {g.x * age2, g.y * age2, g.z * age2};
-    for (Vector3f& sg : sc2_->sag)
-        sg = d;
+    // The fields join gravity in each point's accelerator, run at the point as
+    // it hangs now with no velocity of its own and `1/mass` (Simulate_Spline's
+    // xmm1). DEVIATION: retail evaluates in emitter space against fields it
+    // moved there; this spline lives in world space, so the records stay in
+    // it and the points go to SC2 units for the kernel.
+    CollectFieldsSc2(true);
+    const std::span<const element::CollectedField> fields = sc2_->fields.Active();
+    if (fields.empty()) {
+        for (Vector3f& sg : sc2_->sag)
+            sg = d;
+        return;
+    }
+    const Sc2SplineFrame frame = BuildSplineFrameSc2();
+    const f32 k = state_.unitScale > 0.0f ? state_.unitScale : 1.0f;
+    const f32 invMass = 1.0f / desc_.sc2.mass;
+    for (i32 i = 0; i < 4; ++i) {
+        const Vector3f at{frame.p[i].x / k, frame.p[i].y / k, frame.p[i].z / k};
+        Vector3f vel{0.0f, 0.0f, 0.0f};
+        Vector3f a = g;
+        element::ApplyForceFields(fields, at, vel, a, dt, invMass);
+        sc2_->sag[i] = {a.x * age2, a.y * age2, a.z * age2};
+    }
 }
 } // namespace whiteout::flakes::renderer::ribbon

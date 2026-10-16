@@ -194,79 +194,6 @@ using renderer::sc2::NewtonRsqrt;
 
 using Mat16 = std::array<f32, 16>;
 
-/// `Mat4Adjugate` (`0x10056A760`), term for term: the transposed cofactors of
-/// a row-major 4×4, before any division.
-Mat16 Adjugate(const Mat16& a) {
-    const f32 v2 = a[9], v65 = a[13], v3 = a[14], v4 = a[1], v5 = a[2], v50 = a[12];
-    const f32 v60 = v50 * v4;
-    const f32 v45 = a[10];
-    const f32 v55 = v4 * v45 - v5 * v2;
-    const f32 v49 = v5 * v65 - v4 * v3;
-    const f32 v53 = a[8];
-    const f32 v6 = v53 * v4;
-    const f32 v7 = a[4];
-    const f32 v8 = v7 * v4;
-    const f32 v9 = a[6];
-    const f32 v10 = a[5];
-    const f32 v11 = v4 * v9 - v5 * v10;
-    const f32 v58 = v7 * v45 - v53 * v9;
-    const f32 v67 = v50 * v9 - v7 * v3;
-    const f32 v57 = v50 * v5 - a[0] * v3;
-    const f32 v12 = a[0] * v9 - v7 * v5;
-    const f32 v64 = v7 * v2 - v53 * v10;
-    const f32 v52 = v53 * v65;
-    const f32 v13 = v7 * v65;
-    const f32 v51 = v50 * v2;
-    const f32 v48 = v2 * a[0];
-    const f32 v14 = a[0] * v10 - v8;
-    const f32 v41 = v65 * v9;
-    const f32 v42 = v65 * v45;
-    const f32 v15 = v3 * v10;
-    const f32 v16 = a[11];
-    const f32 v17 = (v65 * v9 - v3 * v10) * v16;
-    const f32 v18 = a[15];
-    const f32 v62 = v53 * v3;
-    const f32 v40 = a[0] * v45;
-    const f32 v54 = v53 * v5;
-    const f32 v61 = v60 - v65 * a[0];
-    const f32 v43 = (v50 * v10 - v13) * v45;
-    const f32 v66 = (v48 - v6) * v3;
-    const f32 v19 = v45 * v10 - v2 * v9;
-    const f32 v20 = v3 * v2 - v42;
-    const f32 v21 = a[7];
-    const f32 v22 = (v20 * v21 + v18 * v19) + v17;
-    const f32 v23 = a[3];
-    const f32 v24 = (v20 * v23 + v55 * v18) + v49 * v16;
-    const f32 v25 = ((v15 - v41) * v23 + v11 * v18) + v49 * v21;
-    const f32 v56 = v55 * v21 - (v19 * v23 + v11 * v16);
-    const f32 v26 = v62 - v50 * v45;
-    const f32 v27 = (v26 * v21 + v58 * v18) + v67 * v16;
-    const f32 v63 = (v26 * v23 + (v40 - v54) * v18) + v57 * v16;
-    const f32 v68 = (v67 * v23 - v12 * v18) - v57 * v21;
-    const f32 v59 = (v58 * v23 + v12 * v16) + (v54 - v40) * v21;
-    const f32 v28 = ((v52 - v51) * v21 + v64 * v18) + (v50 * v10 - v13) * v16;
-    const f32 v29 = ((v52 - v51) * v23 + (v48 - v6) * v18) + v61 * v16;
-    const f32 v30 = v13 - v50 * v10;
-    const f32 v31 = (v30 * v23 + v18 * v14) + v61 * v21;
-    const f32 v32 = v6 - v48;
-    return {v22,
-            -v24,
-            v25,
-            v56,
-            -v27,
-            v63,
-            v68,
-            v59,
-            v28,
-            -v29,
-            v31,
-            -((v23 * v64 + v16 * v14) + v21 * v32),
-            -(((v52 - v51) * v9 + v64 * v3) + v43),
-            ((v52 - v51) * v5 + v66) + v61 * v45,
-            -((v30 * v5 + v3 * v14) + v61 * v9),
-            (v64 * v5 + v14 * v45) + v32 * v9};
-}
-
 /// The determinant `SimulateParticles` builds inline before it divides, in its
 /// own SSE grouping — the same number the adjugate would give, spelled
 /// differently in the last bits.
@@ -298,7 +225,7 @@ LocalFrame BuildLocalFrame(const Mat16& w) {
         f.t = {-w[12], -w[13], -w[14]};
         return f;
     }
-    const Mat16 adj = Adjugate(w);
+    const Mat16 adj = renderer::sc2::Mat4Adjugate(w);
     const f32 s = 1.0f / det;
     f.r = {adj[0] * s, adj[1] * s, adj[2] * s, adj[4] * s, adj[5] * s,
            adj[6] * s, adj[8] * s, adj[9] * s, adj[10] * s};
@@ -354,6 +281,9 @@ void StepEuler(SpawnedElement& e, const SimulateInputs& in) {
         if (Has(in.parFlags, kSceneGravity))
             a = {a.x * in.gravityScale, a.y * in.gravityScale, a.z * in.gravityScale};
     }
+    // A resting particle feels them too: only its gravity is off. Drag and a
+    // vortex rewrite the velocity the drag below then reads.
+    renderer::sc2::ApplyForceFields(in.fields, e.position, e.velocity, a, in.dt, e.invMass);
 
     // Over-damped, the drag cancels the whole velocity in one step and what is
     // left is gravity's. Both branches are the binary's; OP9 arms each side of

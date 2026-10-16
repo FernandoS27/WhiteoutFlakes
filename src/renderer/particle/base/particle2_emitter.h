@@ -20,6 +20,10 @@
 #include <span>
 #include <vector>
 
+namespace whiteout::flakes::renderer::sc2 {
+struct ForceFieldInstance;
+}
+
 namespace whiteout::flakes::renderer::particle {
 
 using ParticleBehavior = core::ParticleBehavior;
@@ -150,6 +154,11 @@ public:
     /// What an SC2 model particle's pose reads from the scene each frame: the
     /// camera, and the owning actor's world scale.
     void SetSceneSc2(const Matrix44f& worldToView, f32 actorWorldScale);
+
+    /// The force fields the next tick collects from: this emitter's own
+    /// model's and the scene's whole list. Good for that tick alone.
+    void SetForceFieldsSc2(std::span<const renderer::sc2::ForceFieldInstance> model,
+                           std::span<const renderer::sc2::ForceFieldInstance* const> world);
 
     // Deterministic per-emitter RNG seed. Callers derive it from stable identity
     // (actor handle + emitter index) so the same scene reproduces run to run.

@@ -185,6 +185,31 @@ bool PrepSc2(FrameCtx& c) {
     return true;
 }
 
+/// PREP, `Tick`'s second act: the force fields, under `stateFlags & 1` alone
+/// (OP16b). The local list is the model's fields the desc chose at load, the
+/// world list the scene's; a local emitter's records move into its space.
+void CollectFieldsSc2(FrameCtx& c) {
+    Runtime& rt = c.rt;
+    rt.fields.count = 0;
+    const u32 state = rt.clock.stateFlags;
+    if ((state & renderer::sc2::kStateForces) == 0)
+        return;
+    std::vector<const renderer::sc2::ForceFieldInstance*>& local = rt.scratch.localFields;
+    local.clear();
+    for (const u16 i : c.d.motion.localFields) {
+        if (i < rt.modelFields.size())
+            local.push_back(&rt.modelFields[i]);
+    }
+    const std::array<f32, 16> world = Mat16(c.f.worldMatrix);
+    const bool toEmitter =
+        (state & (renderer::sc2::kStateForces | renderer::sc2::kStateWorldSpace)) ==
+        renderer::sc2::kStateForces;
+    renderer::sc2::CollectForceFields(local, rt.worldFields, c.d.motion.forcesFallback,
+                                      (state & renderer::sc2::kStateWorldForces) != 0,
+                                      Vector3f{world[12], world[13], world[14]},
+                                      toEmitter ? &world : nullptr, rt.fields);
+}
+
 /// EMIT: each slot's count, the schedule of the frame's events, and the sweep
 /// the batch is laid along.
 void ScheduleSc2(FrameCtx& c) {
@@ -317,6 +342,7 @@ void ArmEventsSc2(FrameCtx& c) {
     sim.worldMatrix = Mat16(f.worldMatrix);
     sim.worldSpace = d.emit.worldSpace;
     sim.trailRate = s.trailEmissionRate;
+    sim.fields = rt.fields.Active();
     // The children as the desc resolved them at load, so the step never looks
     // an emitter up. A collision child counts only when it is world-space.
     sim.collisionChild =
@@ -595,6 +621,7 @@ TickResult TickOnce(Runtime& rt, const EmitterDesc& d, const TickFrame& f) {
     FrameCtx c(rt, d, f);
     if (!PrepSc2(c))
         return c.out; // already ticked this frame; the clock is untouched
+    CollectFieldsSc2(c);
     ScheduleSc2(c);
     ArmEventsSc2(c);
     const InitInputs spawnBase = SpawnInputsFor(c);

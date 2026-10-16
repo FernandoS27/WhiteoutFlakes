@@ -16,6 +16,8 @@
 
 #include "whiteout/flakes/types.h"
 
+#include <cmath>
+
 #if defined(__SSE__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 1)
 #define WDX_SC2_HAS_SSE 1
 #include <xmmintrin.h>
@@ -24,6 +26,25 @@
 #endif
 
 namespace whiteout::flakes::renderer::sc2 {
+
+/// An `rsqrtss` seed, for the kernels that take theirs as a parameter.
+using RsqrtSeedFn = f32 (*)(f32);
+
+/// The hardware's 12-bit estimate: what the game's own CPU hands back, to
+/// within that estimate (Intel and AMD do not agree on its bits either).
+inline f32 HardwareRsqrtSeed(f32 v) {
+#if WDX_SC2_HAS_SSE
+    return _mm_cvtss_f32(_mm_rsqrt_ss(_mm_set_ss(v)));
+#else
+    return 1.0f / std::sqrt(v);
+#endif
+}
+
+/// `1 / fl(sqrt(v))`, which is what Unicorn computes for `rsqrtss`, so a
+/// replay that passes it holds a kernel to the golden bit for bit.
+inline f32 ExactRsqrtSeed(f32 v) {
+    return 1.0f / std::sqrt(v);
+}
 
 /// `(r·−0.5)·((v·r)·r − 3)`: `1/sqrt(v)`, refined once from the seed `r`.
 inline f32 NewtonRsqrt(f32 v, f32 seed) {

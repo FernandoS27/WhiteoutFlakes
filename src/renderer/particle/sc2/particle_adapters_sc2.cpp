@@ -71,6 +71,7 @@ DescFromSc2ParticleConfig(const effects::Sc2ParticleEmitterConfig& cfg,
     s.motion.noiseEdge = cfg.noiseEdge;
     s.motion.forces = cfg.forces;
     s.motion.forcesFallback = cfg.forcesFallback;
+    s.motion.localFields = cfg.localForceFields;
 
     // ---- BUILD ----
     s.look.instanceType = cfg.instanceType;

@@ -153,7 +153,7 @@ inline bool TransparentOrder(const DrawItem& a, const DrawItem& b) {
 // IModelRenderSceneTransparent). `kind` selects which producer draws it and
 // `unit` indexes into that producer's per-unit list. Sorting is producer-
 // agnostic: priorityPlane ascending, then camera distance back-to-front.
-enum class TransparentKind : u8 { Geoset = 0, Particle = 1, Ribbon = 2, Corn = 3 };
+enum class TransparentKind : u8 { Geoset = 0, Particle = 1, Ribbon = 2, Corn = 3, Splat = 4 };
 
 struct TransparentDraw {
     f32 sqDist = 0.0f;

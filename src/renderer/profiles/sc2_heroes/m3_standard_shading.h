@@ -41,11 +41,11 @@ class M3SurfaceTable;
 ///
 /// Nothing about the pipeline state, the constant buffers or the layer stack
 /// depends on it — a ribbon strip and a particle batch are the same geometry
-/// by the time they reach here, world-space `renderer::Vertex` triangles the
+/// by the time they reach here, world-space `sc2::M3WorldVertex` triangles the
 /// CPU has already billboarded — so this exists ONLY so the draw trace can
 /// tell the two apart. The producer field of the trace comes from the submit
 /// context; this is the marker inside the PSO key hash.
-enum class M3WorldVertexKind : u8 { Ribbon, Particle };
+enum class M3WorldVertexKind : u8 { Ribbon, Particle, Splat };
 
 class M3StandardShading final : public shading::IShadingModel {
 public:
@@ -76,9 +76,10 @@ public:
     ///        `surfaceIndex`.
     ///
     /// Two producers reach it. A ribbon strip (RIBBON_SERVICE.md §7) lives in
-    /// the actor's `render.ribbonVB`; an SC2 `PAR_` batch lives in the shared
-    /// particle service VB. Both hand over the same thing — a `renderer::Vertex`
-    /// range already in world space, already billboarded on the CPU — so both
+    /// the actor's `render.ribbonSc2VB`; an SC2 `PAR_` batch lives in the
+    /// shared SC2 particle VB. Both hand over the same thing — an
+    /// `sc2::M3WorldVertex` range already in world space, already billboarded
+    /// on the CPU, with its frame — so both
     /// take the same VS, the same full material PS and the same cull-none
     /// state, and `vb` is what separates them.
     ///
@@ -92,7 +93,16 @@ public:
     void DrawWorldVertices(model::Actor& actor, i32 surfaceIndex, gfx::BufferHandle vb,
                            i32 vertexOffset, i32 vertexCount, const bls::FrameInputs& frame,
                            M3WorldVertexKind kind, i32 emitterId = -1,
-                           bool forceUnshaded = false);
+                           bool forceUnshaded = false, bool distortion = false);
+
+    /// The distortion buffer's offset range a DIS_ writes into, in viewport
+    /// UV; the resolve reads it back at this gain.
+    static constexpr f32 kDistortionGain = 0.05f;
+
+    /// Whether any SC2 actor in the scene has a surface that blends against
+    /// the scene's depth: the frame's scene pass then stops after the opaques
+    /// for a copy (D5).
+    bool SceneWantsSoftDepth() const;
 
     core::SurfaceClass Classify(const render_detail::RenderableView& view,
                                 const model::GPUGeoset& geo) const override;
@@ -111,18 +121,19 @@ public:
     }
 
 private:
-    static constexpr u32 kLayerCount = 11;
-    /// Which PS texture register each layer slot binds to. The first nine are
-    /// the free 2D window t0..t8 in slot order; the environment MASK takes
-    /// t9, the last free 2D slot in the shared SRV layout; and the
-    /// environment map itself takes t13, which that layout already types as a
-    /// cube array for the WC3 HD IBL probe. Sharing t13 is deliberate — the
-    /// layout is a slot-TYPE map, not an ownership map, and the two passes
-    /// never draw in the same frame — but it does mean t13's binding is a
-    /// cube everywhere, which is why the environment slot binds
-    /// Defaults::BlackCube rather than Defaults::White when it is off.
-    static constexpr u32 kLayerRegister[kLayerCount] = {0, 1, 2, 3,  4, 5,
-                                                        6, 7, 8, 13, 9};
+    static constexpr u32 kLayerCount = 18; ///< kM3LayerCount (m3_surface_table.h)
+    /// The environment map's register: t13, which the shared SRV layout
+    /// already types as a cube array for the WC3 HD IBL probe. Sharing it is
+    /// deliberate — the layout is a slot-TYPE map, not an ownership map, and
+    /// the two passes never draw in the same frame — but it does mean t13's
+    /// binding is a cube everywhere, which is why the environment slot binds
+    /// Defaults::BlackCube rather than Defaults::White when it is off. Every
+    /// other layer takes its own register out of kM3RegisterPool (M3Layer::reg).
+    static constexpr u32 kEnvRegister = 13;
+    /// The scene's depth copy, read by Load (D2): the soft fade's.
+    static constexpr u32 kSceneDepthRegister = 15;
+    /// The screen mask (D2): .r the key's shadow, .g the AO.
+    static constexpr u32 kScreenMaskRegister = 12;
 
     // Mirrors of m3_standard.slang's constant buffers, uploaded transposed.
     struct alignas(16) M3PassCb {
@@ -138,6 +149,9 @@ private:
         Vector4f backLightDir;
         Vector4f backLightDiffuse;
         Vector4f teamParams; // .xy p_fTeamColorIntensity
+        // The depth copy's axis (DepthCopyViewAxis): a world point's copy depth
+        // is dot(p, xyz) + w, whichever handedness the pass's view has.
+        Vector4f depthAxis;
     };
     struct alignas(16) M3DrawCb {
         Matrix44f world;
@@ -146,9 +160,9 @@ private:
         Vector4f teamDiffuse;
         Vector4f teamEmissive;
         Vector4f layerTint[kLayerCount];
-        Vector4f layerAdd[kLayerCount]; // .x = rgbAdd, .z = mapAlpha (an HLSL
-                                        // cbuffer array strides by 16 whatever
-                                        // the element)
+        Vector4f layerAdd[kLayerCount]; // .x = rgbAdd, .z = mapAlpha, .w =
+                                        // postScale (an HLSL cbuffer array
+                                        // strides by 16 whatever the element)
         u32 layerCtl[kLayerCount][4];   // x uvSet | wrap | invert | clamp,
                                         // y channels, z mode,
                                         // w blendOp / diffuse team mode
@@ -163,6 +177,13 @@ private:
         Vector4f layerFresnel[kLayerCount];
         Vector4f layerFresnelMask[kLayerCount];
         Vector4f layerFresnelTrans[kLayerCount];
+        Vector4f worldParams; // .x SC2 units per renderer unit (planar-world UVs),
+                              // .y the soft falloff in renderer units (0 off)
+        Vector4f normalBlend[2]; // p_vNormalBlendingFactors, ...2
+        Vector4f modelTint;      // .rgb an SC2 model particle's pose tint
+        // A DIS_: .x p_vStrength2D's numerator (strength x fade x 0.1), .yz the
+        // viewport's reciprocal size, .w the buffer's encode gain reciprocal.
+        Vector4f displaceParams;
     };
 
     struct PsoKey {
@@ -184,6 +205,11 @@ private:
         bool twoSided = false;
         /// The debug entry (or its MRT twin) in place of the material's.
         bool debug = false;
+        /// The depth half of a DepthPrepass pair: no colour, depth written.
+        bool depthOnly = false;
+        /// 0 the scene pass; 1 the prepass (linear depth and normal, D7);
+        /// 2 a shadow caster (depth only); 3 a DIS_ into the distortion buffer.
+        u8 pass = 0;
 
         auto operator<=>(const PsoKey&) const = default;
     };
@@ -205,7 +231,7 @@ private:
     void WritePassCb(M3PassCb& c, const Matrix44f& view, const Matrix44f& proj,
                      const Vector3f& camPos, bool linearShading);
 
-    /// The world-vertex PSO — its own vertex layout (renderer::Vertex),
+    /// The world-vertex PSO — its own vertex layout (sc2::M3WorldVertex),
     /// forward entry only, blend from the surface. No skinned/MRT variants,
     /// and no @ref M3WorldVertexKind in it: ribbons and particles that agree
     /// on formats and blend agree on the pipeline state too, so they share
@@ -219,6 +245,7 @@ private:
         u32 extraRtvCount = 0;
         u8 blend = 0; ///< m3::BlendMode.
         bool twoSided = false;
+        bool displace = false; ///< A DIS_ into the distortion buffer.
         auto operator<=>(const WorldVertexPsoKey&) const = default;
     };
     gfx::PipelineHandle GetOrBuildWorldVertexPso(const WorldVertexPsoKey& key);
@@ -238,13 +265,15 @@ private:
     gfx::ShaderHandle psMrt_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle psDebug_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle psDebugMrt_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle psPrepass_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle psCaster_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle psDisplace_ = gfx::ShaderHandle::Invalid;
     // The mesh overlay's vertex stages (shaders/m3_overlay.slang).
     gfx::ShaderHandle vsOverlay_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle vsOverlaySkinned_ = gfx::ShaderHandle::Invalid;
     /// DebugViewData at b3, written per draw only while a debug view is on.
     gfx::BufferHandle debugCb_ = gfx::BufferHandle::Invalid;
-    /// `vsM3Ribbon`. Named for the shader entry, which keeps the ribbon name
-    /// it was written under; the particle batch draws through it too.
+    /// `vsM3World`: the ribbon strips and the particle quads.
     gfx::ShaderHandle vsWorld_ = gfx::ShaderHandle::Invalid;
     gfx::BufferHandle passCb_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle drawCb_ = gfx::BufferHandle::Invalid;

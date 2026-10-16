@@ -691,7 +691,7 @@ constexpr std::array kOptions = {
         ROW_INT(drawTraceOptions.wowWaterDetail)},
     Option{"--draw-trace-wow-area", "", "i", Group::Gates, "<row>", "AreaTable row: the units' ambient multiplier",
         ROW_INT(drawTraceOptions.wowArea)},
-    Option{"--draw-trace-game", "", "s", Group::Gates, "<game>", "wc3 | wow | sc2 | d3: resolve SNO/ids through that install",
+    Option{"--draw-trace-game", "", "s", Group::Gates, "<game>", "wc3 | wow | sc2 | heroes | d3: resolve SNO/ids through that install",
         ROW_STRING(drawTraceOptions.game)},
     Option{"--draw-trace-distance-tol", "", "f", Group::Gates, "<units>", "compare distances with a tolerance",
         ROW_FLOAT(drawTraceOptions.distanceTol)},
@@ -924,7 +924,8 @@ std::optional<ProductId> TraceGameFromName(std::string_view name) {
         return ProductId::Wc3;
     if (name == "wow")
         return ProductId::Wow;
-    if (name == "sc2")
+    // Heroes shares StarCraft II's product; the trace opens its install alone.
+    if (name == "sc2" || name == "heroes")
         return ProductId::Sc2;
     if (name == "d3")
         return ProductId::D3;

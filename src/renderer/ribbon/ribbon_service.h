@@ -87,14 +87,23 @@ public:
     /// @brief Tick every registered emitter. Used by tests and headless tools.
     void Simulate(f32 dt);
 
+    /// @brief The scene's StarCraft II force fields, which the particle service
+    ///        gathers each frame before the ribbons tick. Null pushes nothing.
+    void SetForceFieldsSc2(const ::whiteout::flakes::renderer::sc2::ForceFieldScene* scene) {
+        forces_ = scene;
+    }
+
     /// @brief Build one model's triangles into `outVertices`, appending the
     ///        draw records each emitter's BUILD stage produced. Offsets are
     ///        relative to the start of this call, because the pipeline uploads
     ///        each actor into its own vertex buffer. `ctx` carries the camera
     ///        for the SC2 billboard frames; headless callers pass a default.
+    ///        SC2 emitters write @p sc2Vertices when given it (their draws say
+    ///        so), else they are projected onto `outVertices`.
     void BuildGeometry(ModelId model, const RibbonBuildContext& ctx,
                        std::vector<Vertex>& outVertices,
-                       std::vector<RibbonDrawList>& outDrawLists) const;
+                       std::vector<RibbonDrawList>& outDrawLists,
+                       std::vector<M3WorldVertex>* sc2Vertices = nullptr) const;
 
     void ForEachEmitter(const std::function<void(const EmitterKey&, const RibbonEmitter&)>& fn)
         const;
@@ -114,6 +123,9 @@ private:
             fn(it);
     }
 
+    /// One emitter's tick with the fields its model and the scene hold.
+    void UpdateWithFields(ModelId model, RibbonEmitter& em, f32 dt);
+
     /// The mutex guards the map's STRUCTURE, not the emitters in it:
     /// registration happens on the load thread and the per-frame walks are
     /// the frame's. That is why `GetEmitter` may hand back a pointer the
@@ -122,6 +134,7 @@ private:
     std::map<EmitterKey, RibbonEmitter> emitters_;
     /// Per frozen model, the time its emitters owe (SimulateModel).
     std::map<ModelId, f32> owed_;
+    const ::whiteout::flakes::renderer::sc2::ForceFieldScene* forces_ = nullptr;
 };
 
 } // namespace whiteout::flakes::renderer::ribbon

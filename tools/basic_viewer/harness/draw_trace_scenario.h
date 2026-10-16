@@ -49,8 +49,10 @@ void ApplyWmoDoodadSets(renderer::RenderService& renderer, Actors spawned,
                         const cli::AnimScenario& anim);
 
 /// Merge each `.m3a` into every spawned `.m3`, before the scenario resolves a
-/// sequence name. Nullopt on success, else the exit code.
-std::optional<i32> AttachAnimations(Actors spawned, std::span<const std::filesystem::path> files);
+/// sequence name; a path not on disk is read through the scene's storages.
+/// Nullopt on success, else the exit code.
+std::optional<i32> AttachAnimations(renderer::SceneManager& scene, Actors spawned,
+                                    std::span<const std::filesystem::path> files);
 
 /// `--draw-trace-anim-list`, `-particle-list`, `-ribbon-list`: print and report
 /// true, after which the run ends. False when none was asked for.

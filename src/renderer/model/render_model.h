@@ -599,6 +599,12 @@ struct RenderModel {
     // handle; only the upload buffer is per-actor.
     gfx::BufferHandle ribbonVB = gfx::BufferHandle::Invalid;
     i32 ribbonVBSize = 0;
+    /// The SC2 strips, in the M3 material's own vertex (sc2::M3WorldVertex).
+    gfx::BufferHandle ribbonSc2VB = gfx::BufferHandle::Invalid;
+    i32 ribbonSc2VBSize = 0;
+    /// The `.m3` projectors' splats on the ground, in the same vertex.
+    gfx::BufferHandle splatSc2VB = gfx::BufferHandle::Invalid;
+    i32 splatSc2VBSize = 0;
     std::vector<CollisionShape> collisionShapes;
     std::vector<ClothOverlay> cloths;
 
@@ -625,6 +631,16 @@ struct RenderModel {
     ///        negative entry is a layer no track drove this frame.
     std::vector<f32> layerMapAlphaPalette;
 
+    /// @brief Per-frame `FrameState::layerColors`, dense by layer id. An entry
+    ///        with `driven` false is a layer no track drove this frame.
+    struct LayerColorEntry {
+        f32 color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+        f32 multiply = 1.0f;
+        f32 add = 0.0f;
+        bool driven = false;
+    };
+    std::vector<LayerColorEntry> layerColorPalette;
+
     /// @brief Per-frame `FrameState::SurfaceState`, indexed by surface.
     ///
     /// Kept here rather than written back into `surfaceTable` because the table
@@ -645,6 +661,7 @@ struct RenderModel {
     std::vector<std::array<Vector4f, 2>> decalPlanes;
 
     std::vector<FrameState::LightState> activeLights;
+    std::vector<FrameState::ProjectorState> activeProjectors;
 
     MeshOverlayActorState overlay;
 

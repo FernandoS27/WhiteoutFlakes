@@ -13,6 +13,7 @@
 // ============================================================================
 
 #include "oracle_golden.h"
+#include "renderer/particle/sc2/sc2_kernels_emit.h"
 #include "renderer/ribbon/ribbon_emitter.h"
 #include "renderer/sc2/sc2_element.h"
 #include "renderer/sc2/sc2_element_math.h"
@@ -449,6 +450,92 @@ TEST_CASE("o4b: the head element replays the full UpdateHeadSegment surface",
 }
 
 // ---------------------------------------------------------------------------
+// O4c — the emitter matrix's scale. kind "head": in.worldMat (16 floats), world;
+// out.size3 / pos / velA / up (u32 words), deathU, expire, where size3 =
+// widthScale·(1,2,4) and widthScale = world ? 0.5·longest row : 0.5. kind
+// "cut": out.count, alive (original indices), Type4 arcNorm / pos and Type2/3
+// rpVScale / rpTailCutPos (f32 values) for a line trail cut at row·maxLength.
+// ---------------------------------------------------------------------------
+TEST_CASE("o4c: the head width and the length cut scale with the emitter matrix",
+          "[ribbon][sc2_ribbon][oracle]") {
+    const fs::path path = GoldenDir() / "o4c_worldwidth.json";
+    if (!fs::exists(path))
+        SKIP("no golden at " + path.string());
+    const auto doc = wdx_golden::Load(path.string());
+    const auto& cases = (*doc)["cases"];
+    REQUIRE(cases.Size() > 0);
+    REQUIRE(static_cast<std::size_t>((*doc)["count"].I()) == cases.Size());
+
+    // The head half (R7): WriteHead stores the sampled size by the width
+    // scale the emitter matrix gives. The cut half is the length walk
+    // (RetireByLength) at maxLength x the row length in world space.
+    int seen = 0, cuts = 0;
+    for (std::size_t i = 0; i < cases.Size(); ++i) {
+        const auto& in = cases[i]["in"];
+        const auto& out = cases[i]["out"];
+        INFO("case " << cases[i]["tag"].S());
+        Matrix44f m = Matrix44f::identity();
+        for (int r = 0; r < 4; ++r)
+            for (int c = 0; c < 4; ++c)
+                m.data[r][c] = in["worldMat"][static_cast<std::size_t>(r * 4 + c)].F();
+        if (in["kind"].S() == "cut") {
+            // A still line trail, x = i, birthU = 0.1 i, the head on the newest
+            // at headU 1. The row length goes through rsqrt + Newton in the
+            // binary: rtol 2e-6 on the lanes it reaches. Not replayed: an uncut
+            // Type2/3 rpVScale, whose span the binary takes from the newest
+            // element where BUILD's live head takes headU (as in O6).
+            const bool legacy = in["tech"].I() == 4;
+            std::vector<RibbonElement> trail(8);
+            std::vector<Vector3f> current(8);
+            for (std::size_t k = 0; k < 8; ++k) {
+                trail[k].pos = current[k] = {static_cast<f32>(k), 0.0f, 0.0f};
+                trail[k].birthU = static_cast<f32>(0.1 * static_cast<double>(k));
+                trail[k].deathU = trail[k].birthU + 1.0f;
+            }
+            const std::vector<RibbonElement> before = trail;
+            const f32 maxLen = in["maxLength"].F() * (in["world"].I() != 0 ? MaxRowLength(m) : 1.0f);
+            std::vector<f32> arcNorm;
+            const sc2::ArcCut cut =
+                sc2::RetireByLength(trail, current, {7.0f, 0.0f, 0.0f}, maxLen, legacy, &arcNorm);
+            REQUIRE(trail.size() == out["count"].U());
+            REQUIRE(out["alive"].Size() == trail.size());
+            const std::size_t first = 8 - trail.size();
+            for (std::size_t k = 0; k < trail.size(); ++k)
+                CHECK(out["alive"][k].I() == static_cast<int>(first + k));
+            if (legacy) {
+                for (std::size_t k = 0; k < trail.size(); ++k) {
+                    CloseRel(arcNorm[k], out["arcNorm"][k].F(), 2e-6f, "arcNorm");
+                    CloseRel(trail[k].pos.x, out["pos"][k][0].F(), 2e-6f, "pos.x");
+                }
+            } else if (cut.cut) {
+                const f32 newerU = (cut.crossing + 1 < before.size())
+                                       ? before[cut.crossing + 1].birthU
+                                       : 1.0f;
+                const f32 cutU = newerU + (before[cut.crossing].birthU - newerU) * cut.t;
+                CloseRel(cut.pos.x, out["rpTailCutPos"][0].F(), 2e-6f, "cutPos.x");
+                CloseRel(cutU, out["rpTailCutPos"][3].F(), 2e-6f, "cutU");
+                CloseRel(1.0f / (1.0f - cutU), out["rpVScale"].F(), 2e-6f, "rpVScale");
+            } else {
+                for (int a = 0; a < 4; ++a)
+                    CHECK(out["rpTailCutPos"][static_cast<std::size_t>(a)].F() == 0.0f);
+            }
+            ++cuts;
+            continue;
+        }
+        sc2::HeadInputs h;
+        h.size3 = {in["sampledSize"][0].F(), in["sampledSize"][1].F(), in["sampledSize"][2].F()};
+        h.widthScale = in["world"].I() != 0 ? kSizeHalfScale * MaxRowLength(m) : kSizeHalfScale;
+        const sc2::HeadElement e = sc2::WriteHead(h);
+        CloseRel(e.size3.x, Bits(out["size3"][0]), 2e-6f, "size3.x");
+        CloseRel(e.size3.y, Bits(out["size3"][1]), 2e-6f, "size3.y");
+        CloseRel(e.size3.z, Bits(out["size3"][2]), 2e-6f, "size3.z");
+        ++seen;
+    }
+    REQUIRE(seen > 0);
+    REQUIRE(cuts > 0);
+}
+
+// ---------------------------------------------------------------------------
 // O5 — the pre-roll clock. The tick count IS the observable (the loop body is
 // Update, stubbed to a counter in the recording); a zero-tick result is the
 // length-mode too-slow skip.
@@ -497,11 +584,10 @@ TEST_CASE("o5: catch-up tick count replays CatchUpEmission",
 // carrying headU / the scroll remainder / elementCount across ticks. The golden
 // is the resulting emission SCHEDULE: per-tick emit count, headU trajectory,
 // scroll remainder, running count, and the cumulative birthU total. This is the
-// binary's own multi-tick composition; the C++ pre-roll (CatchUpTicks + the
-// Sc2Append loop, ribbon_emitter.cpp:706) reimplements the same accumulator
-// (numNew = floor(accum + dt·rate), remainder carried, headU += dt), so replay
-// it here: K from the real CatchUpTicks, then the accumulator with the same
-// per-tick step (uvStep = dt·rate). Bit-exact — identical f32 accumulation.
+// binary's own multi-tick composition with a scripted uvStep (the scroll
+// accumulator: numNew = floor(accum + uvStep), remainder carried), replayed
+// here as such: K from the real CatchUpTicks, then the accumulator. Bit-exact.
+// The emitter's own pre-roll, with UpdateEmit supplying each step, is O5d's.
 //
 // Pins the cross-tick composition (counts, headU, remainder, total). The
 // per-SEGMENT birthU spread within a tick is the A2 per-frame deviation (§5 item
@@ -540,7 +626,7 @@ TEST_CASE("o5b: the pre-roll emission schedule composes CatchUpEmission + EmitSe
             continue;
         }
 
-        // The Sc2Append accumulator over K ticks, with the same per-tick step.
+        // The scroll accumulator over K ticks, with the scripted per-tick step.
         const f32 uvStep = std::bit_cast<f32>(in["uvStep"].U());
         const auto& perTick = out["perTick"];
         REQUIRE((i32)perTick.Size() == cu.ticks);
@@ -568,6 +654,230 @@ TEST_CASE("o5b: the pre-roll emission schedule composes CatchUpEmission + EmitSe
             const auto& pd = in["posDelta"];
             for (int k = 0; k < 3; ++k)
                 CloseRel(sd[k].F(), pd[k].F(), 3e-4f, "smoothedDir");
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// O5c — when the pre-roll runs. in: sim (RIB_ 0x800), spline, cull, player,
+// scaleTime, guard, last0 (lastTickMs), lifetime / speed / maxLength, frames
+// [structurePass, dtMs, nowMs, timeScale]. out.frames[k]: armed (bit 31 after
+// slot 13), entered (CatchUp called), gapArg, ticks, flagsAfter, seqIndex,
+// lastTickMs, emits (each EmitSegments call: first, nSteps, subDt / dt /
+// catchUp / remainder as f32 bits).
+// ---------------------------------------------------------------------------
+TEST_CASE("o5c: the pre-roll runs on SimulateInit and a tick gap over 2 dt",
+          "[ribbon][sc2_ribbon][oracle]") {
+    const fs::path path = GoldenDir() / "o5c_preroll.json";
+    if (!fs::exists(path))
+        SKIP("no golden at " + path.string());
+    const auto doc = wdx_golden::Load(path.string());
+    const auto& cases = (*doc)["cases"];
+    REQUIRE(cases.Size() > 0);
+    REQUIRE(static_cast<std::size_t>((*doc)["count"].I()) == cases.Size());
+
+    // Through the driver the emitter runs (sc2::TickRibbon), with a recorder
+    // for EmitSegments; slot 13's arm is the bit it sets. Not replayed: the
+    // spline vectors (our spline tick never reaches the driver, so it never
+    // pre-rolls), `seqIndex` (the sequence arrives with the frame here, not
+    // stored by slot 13) and the flag dword's bits we do not carry (0x200).
+    namespace element = whiteout::flakes::renderer::sc2;
+    int seen = 0;
+    for (std::size_t i = 0; i < cases.Size(); ++i) {
+        const auto& in = cases[i]["in"];
+        const auto& frames = cases[i]["out"]["frames"];
+        INFO("case " << cases[i]["tag"].S());
+        if (in["spline"].B())
+            continue;
+        const auto cull = static_cast<CullMethod>(in["cull"].I());
+        sc2::ElementClock clock;
+        clock.lastTimeMs = in["last0"].I();
+        if (in["scaleTime"].B())
+            clock.stateFlags |= element::kStateScaleTimeByParent;
+        if (in["guard"].B())
+            clock.stateFlags |= element::kStateRestartBusy;
+        f32 timeOffset = 0.0f;
+        sc2::CatchUpInputs cu;
+        cu.cullMethod = cull;
+        cu.sequence = in["player"].B() ? 0 : -1;
+        cu.lifetime = in["lifetime"].F();
+        cu.speed = in["speed"].F();
+        // Init's bound: one sequence, maxLength unkeyed at its init.
+        const f32 peaks[] = {in["maxLength"].F()};
+        cu.maxLengthBound = sc2::MaxLengthBound(cull, false, peaks);
+        constexpr u32 kModelled = element::kStateSequenceChanged | element::kStateRestartBusy |
+                                  element::kStateScaleTimeByParent;
+        int frameIndex = 10;
+        for (std::size_t f = 0; f < frames.Size(); ++f) {
+            const auto& fr = in["frames"][f];
+            const auto& want = frames[f];
+            INFO("frame " << f);
+            ++frameIndex;
+            if (fr[0].I() != 0 && in["sim"].I() != 0)
+                clock.stateFlags |= element::kStateSequenceChanged;
+            CHECK(((clock.stateFlags >> 31) & 1u) == want["armed"].U());
+            sc2::ClockInputs ci;
+            ci.dtMs = fr[1].I();
+            ci.nowMs = fr[2].I();
+            ci.timeScale = fr[3].F();
+            ci.frameIndex = frameIndex;
+            ci.subStepRate = kSubStepRateInit;
+            std::vector<sc2::StepPlan> plans;
+            const sc2::RibbonTick t = sc2::TickRibbon(
+                clock, timeOffset, ci, cu, [&](const sc2::StepPlan& p) { plans.push_back(p); });
+            CHECK(t.entered == (want["entered"].I() != 0));
+            if (t.entered)
+                CHECK(t.gapMs == want["gapArg"].U());
+            CHECK(t.blocks == want["ticks"].I());
+            CHECK((clock.stateFlags & kModelled) == (want["flagsAfter"].U() & kModelled));
+            CHECK(clock.lastTimeMs == want["lastTickMs"].I());
+            const auto& emits = want["emits"];
+            REQUIRE(plans.size() == emits.Size());
+            for (std::size_t k = 0; k < plans.size(); ++k) {
+                INFO("emit " << k);
+                const auto& w = emits[k];
+                CHECK(plans[k].fullStep == (w["first"].I() != 0));
+                CHECK(plans[k].nSteps == w["nSteps"].U());
+                CHECK(std::bit_cast<u32>(plans[k].subDt) == w["subDt"].U());
+                CHECK(std::bit_cast<u32>(plans[k].dt) == w["dt"].U());
+                CHECK(std::bit_cast<u32>(plans[k].catchUp) == w["catchUp"].U());
+                CHECK(std::bit_cast<u32>(plans[k].remainder) == w["remainder"].U());
+            }
+        }
+        ++seen;
+    }
+    REQUIRE(seen > 0);
+}
+
+// ---------------------------------------------------------------------------
+// O5d — the production emission schedule, Tick down to the element list. in:
+// dts (ms per frame), tech, cull, world, active (per period lapse), sim,
+// structureFirst, lifetime, divisions, speed, motionX, fixed. out.frames[k]: calls
+// (each EmitSegments: first, nSteps, subDt, headAdvance, uvSteps, appends),
+// headU, acc, variation, lastSubStep, prevEmitPos, headPos (f32 bits),
+// renderFlags, count, elems ([birthU, deathU, pos.xyz, size3.x] as u32 words
+// plus the start alpha byte).
+// ---------------------------------------------------------------------------
+TEST_CASE("o5d: the frame loop's sub-steps, emit clock and list replay the binary",
+          "[ribbon][sc2_ribbon][oracle]") {
+    const fs::path path = GoldenDir() / "o5d_emitschedule.json";
+    if (!fs::exists(path))
+        SKIP("no golden at " + path.string());
+    const auto doc = wdx_golden::Load(path.string());
+    const auto& cases = (*doc)["cases"];
+    REQUIRE(cases.Size() > 0);
+    REQUIRE(static_cast<std::size_t>((*doc)["count"].I()) == cases.Size());
+
+    // The emitter itself, fed the fixture's frames on the game's clock (now
+    // from 1000 ms, frame 10 at Init). Everything the golden pins as bits
+    // replays as bits, except a legacy trail's positions: its launch velocity
+    // goes through sin/cos, and the integrate carries the ULP a few steps, so
+    // those take 1e-5. Not replayed: renderFlags bits other than emitting
+    // (0x2), which we do not carry.
+    for (std::size_t i = 0; i < cases.Size(); ++i) {
+        const auto& in = cases[i]["in"];
+        const auto& frames = cases[i]["out"]["frames"];
+        INFO("case " << cases[i]["tag"].S());
+        const int tech = in["tech"].I();
+        const bool world = in["world"].I() != 0;
+        Sc2RibbonEmitterConfig cfg;
+        cfg.flags = (tech == 3 ? 0x2000u : tech == 4 ? 0x200u : 0u) | (in["sim"].I() ? 0x800u : 0u);
+        cfg.cullMethod = static_cast<u8>(in["cull"].I());
+        cfg.additionalFlags = world ? 8u : 0u;
+        cfg.ribbonType = 1;
+        cfg.drag = 0.5f;
+        cfg.mass = 2.0f;
+        cfg.divisions = in["divisions"].F();
+        cfg.maxLengthPeaks = {3.0f}; // one sequence, maxLength unkeyed at 3
+        RibbonEmitter e;
+        e.SetDesc(DescFromSc2Config(cfg));
+        REQUIRE(int(e.Desc().sc2.simTechnique) == tech);
+        std::vector<sc2::EmitSegmentsRecord> trace;
+        e.TraceSc2(&trace);
+
+        // RIB_.active is sampled once per period lapse, from a script. A lapse
+        // consumes a period, and each period here (0.05 s) outlasts a 30 Hz
+        // step, so with one step in the frame a lapse is a fall of the
+        // accumulator. Frames of several steps carry a constant script.
+        const auto& script = in["active"];
+        std::size_t lapses = 0;
+        int nowMs = 1000, frameIndex = 10;
+        for (std::size_t k = 0; k < frames.Size(); ++k) {
+            INFO("frame " << k);
+            const int dtMs = in["dts"][k].I();
+            nowMs += dtMs;
+            ++frameIndex;
+            RibbonState st;
+            if (world)
+                st.transform.data[3][0] = in["motionX"][k].F();
+            st.visibility = 1.0f;
+            st.sc2.speed = in["speed"].F();
+            st.sc2.yawDeg = 30.0f;
+            st.sc2.pitchDeg = 15.0f;
+            st.sc2.lifetime = in["lifetime"].F();
+            st.sc2.maxLength = 3.0f;
+            st.sc2.size3 = {2.0f, 3.0f, 1.0f};
+            for (Vector4f& c : st.sc2.color3)
+                c = {1.0f, 1.0f, 1.0f, 128.0f / 255.0f};
+            st.sc2.sequence = 0;
+            st.sc2.active = script.Size() == 0 ||
+                            script[(std::min)(lapses, script.Size() - 1)].I() != 0;
+            e.SetState(st);
+            const f32 acc0 = e.Sc2State()->emit.dtAccumulator;
+            trace.clear();
+            e.UpdateSc2At(dtMs, nowMs, frameIndex);
+            const Sc2Runtime& rt = *e.Sc2State();
+            if (trace.size() == 1 && trace[0].plan.nSteps == 1 && rt.emit.dtAccumulator < acc0)
+                ++lapses;
+
+            const auto& want = frames[k];
+            const auto& calls = want["calls"];
+            REQUIRE(trace.size() == calls.Size());
+            for (std::size_t c = 0; c < trace.size(); ++c) {
+                INFO("call " << c);
+                const auto& w = calls[c];
+                const sc2::EmitSegmentsRecord& r = trace[c];
+                CHECK(r.plan.fullStep == (w["first"].I() != 0));
+                CHECK(r.plan.nSteps == w["nSteps"].U());
+                CHECK(std::bit_cast<u32>(r.plan.subDt) == w["subDt"].U());
+                CHECK(std::bit_cast<u32>(r.plan.catchUp) == w["headAdvance"].U());
+                REQUIRE(r.uvSteps.size() == w["uvSteps"].Size());
+                for (std::size_t s = 0; s < r.uvSteps.size(); ++s)
+                    CHECK(std::bit_cast<u32>(r.uvSteps[s]) == w["uvSteps"][s].U());
+                REQUIRE(r.appends.size() == w["appends"].Size());
+                for (std::size_t s = 0; s < r.appends.size(); ++s)
+                    CHECK(r.appends[s] == w["appends"][s].I());
+            }
+            CHECK(std::bit_cast<u32>(rt.headU) == want["headU"].U());
+            CHECK(std::bit_cast<u32>(rt.emit.dtAccumulator) == want["acc"].U());
+            CHECK(std::bit_cast<u32>(rt.clock.variationTime) == want["variation"].U());
+            CHECK(std::bit_cast<u32>(rt.clock.lastSubStepTime) == want["lastSubStep"].U());
+            const f32 prev[3] = {rt.clock.prevPos.x, rt.clock.prevPos.y, rt.clock.prevPos.z};
+            const f32 head[3] = {rt.headPos.x, rt.headPos.y, rt.headPos.z};
+            for (std::size_t a = 0; a < 3; ++a) {
+                CHECK(std::bit_cast<u32>(prev[a]) == want["prevEmitPos"][a].U());
+                CHECK(std::bit_cast<u32>(head[a]) == want["headPos"][a].U());
+            }
+            CHECK((rt.emit.renderFlags & kEmittingFlag) == (want["renderFlags"].U() & kEmittingFlag));
+            const auto& elems = want["elems"];
+            REQUIRE(e.Edges().size() == want["count"].U());
+            REQUIRE(e.Edges().size() == elems.Size());
+            for (std::size_t j = 0; j < elems.Size(); ++j) {
+                INFO("element " << j);
+                const RibbonElement& el = e.Edges()[j];
+                const auto& w = elems[j];
+                CHECK(std::bit_cast<u32>(el.birthU) == w[0].U());
+                CHECK(std::bit_cast<u32>(el.deathU) == w[1].U());
+                const f32 pos[3] = {el.pos.x, el.pos.y, el.pos.z};
+                for (std::size_t a = 0; a < 3; ++a) {
+                    if (tech == 4)
+                        CHECK(std::fabs(pos[a] - Bits(w[2 + a])) <= 1e-5f);
+                    else
+                        CHECK(std::bit_cast<u32>(pos[a]) == w[2 + a].U());
+                }
+                CHECK(std::bit_cast<u32>(el.size3.x) == w[5].U());
+                CHECK(std::lround(el.color3[0].w * 255.0f) == w[6].I());
+            }
         }
     }
 }
@@ -1392,5 +1702,267 @@ TEST_CASE("o12: the CPU vertex math matches the .fx refimpl",
     }
     INFO("replayed " << seen << " vs-math cases, skipped " << skipped
                      << " (W4/W5 fn kinds)");
+    REQUIRE(seen > 0);
+}
+
+// ---------------------------------------------------------------------------
+// O12b — the Ribbon.fx:520/:535 branch per permutation. in: simTech, spline,
+// type, tangent / up (indices) with tangentVec, upVec, cam. out: bits (the four
+// permutation booleans), averagedTangent, smoothFrame, reachable, and the frame
+// at twist 0: offset, normal, vtangent, binormal (f32 values).
+// ---------------------------------------------------------------------------
+TEST_CASE("o12b: the frame branch follows the spline and technique permutation",
+          "[ribbon][sc2_ribbon][oracle]") {
+    const fs::path path = GoldenDir() / "o12b_splineframe.json";
+    if (!fs::exists(path))
+        SKIP("no golden at " + path.string());
+    const auto doc = wdx_golden::Load(path.string());
+    const auto& cases = (*doc)["cases"];
+    REQUIRE(cases.Size() > 0);
+    REQUIRE(static_cast<std::size_t>((*doc)["count"].I()) == cases.Size());
+
+    // The branch is what this pins; the frame math under it is O12's. A case a
+    // technique and spline pair cannot produce (a spline is technique 1, or 4
+    // when noise demotes it) asserts nothing.
+    int seen = 0;
+    for (std::size_t i = 0; i < cases.Size(); ++i) {
+        const auto& in = cases[i]["in"];
+        const auto& out = cases[i]["out"];
+        if (!out["reachable"].B())
+            continue;
+        const auto tech = static_cast<SimTechnique>(in["simTech"].I());
+        const bool spline = in["spline"].I() != 0;
+        INFO("case " << i << " simTech=" << in["simTech"].I() << " spline=" << spline);
+        const bool smooth = UsesSmoothFrame(tech, spline);
+        REQUIRE(smooth == out["smoothFrame"].B());
+        const vs::Frame f = vs::BuildFrame(in["type"].I(), Vec(in["tangentVec"]), Vec(in["upVec"]),
+                                           Vec(in["cam"]), 0.70710678f, 0.70710678f, 0.0f, smooth);
+        CloseVec(f.offset, out["offset"], 1e-5f, "offset");
+        CloseVec(f.normal, out["normal"], 1e-5f, "normal");
+        CloseVec(f.tangent, out["vtangent"], 1e-5f, "vtangent");
+        CloseVec(f.binormal, out["binormal"], 1e-5f, "binormal");
+        ++seen;
+    }
+    REQUIRE(seen > 0);
+}
+
+// ---------------------------------------------------------------------------
+// O15 — retirement over K ticks. in: tech, cull, n, lives, emitting, attach,
+// ticks, spacing, maxLen, step, rpEmit, headU0 / dt / birthU / deathU (f32
+// bits), fixed (invMass, drag, mass, ribbonType). out.ticks[k]:
+// called, headU, headPos (f32 bits), count, buffer, free, alive (original
+// indices oldest -> newest); length vectors add pos and, for Type4, arcNorm.
+// ---------------------------------------------------------------------------
+TEST_CASE("o15: the simulators retire elements as the binary does",
+          "[ribbon][sc2_ribbon][oracle]") {
+    const fs::path path = GoldenDir() / "o15_retire.json";
+    if (!fs::exists(path))
+        SKIP("no golden at " + path.string());
+    const auto doc = wdx_golden::Load(path.string());
+    const auto& cases = (*doc)["cases"];
+    REQUIRE(cases.Size() > 0);
+    REQUIRE(static_cast<std::size_t>((*doc)["count"].I()) == cases.Size());
+
+    // Through the kernels the simulators run: RetireByDeathU in time mode,
+    // RetireByLength in length mode. Not replayed: the pool's free list (the
+    // trail is a vector), and Type4's integrate, which moves nothing here
+    // (velocity 0, no gravity).
+    for (std::size_t i = 0; i < cases.Size(); ++i) {
+        const auto& in = cases[i]["in"];
+        const auto& ticks = cases[i]["out"]["ticks"];
+        INFO("case " << cases[i]["tag"].S());
+        const auto tech = static_cast<SimTechnique>(in["tech"].I());
+        const bool lengthMode = in["cull"].I() == 1;
+        const bool legacy = tech == SimTechnique::Legacy;
+        const std::size_t n = static_cast<std::size_t>(in["n"].I());
+        std::vector<RibbonElement> trail(n);
+        for (std::size_t k = 0; k < n; ++k) {
+            trail[k].birthU = Bits(in["birthU"][k]);
+            trail[k].deathU = Bits(in["deathU"][k]);
+            trail[k].pos = trail[k].birthPos = {static_cast<f32>(k) * in["spacing"].F(), 0, 0};
+        }
+        const auto originalIndex = [&](const RibbonElement& e) {
+            for (std::size_t k = 0; k < n; ++k)
+                if (std::bit_cast<u32>(e.birthU) == in["birthU"][k].U())
+                    return static_cast<int>(k);
+            return -1;
+        };
+        // The newest is shielded while emitting and not attached.
+        const bool shield = in["emitting"].I() != 0 && in["attach"].I() != 1;
+        const f32 maxLen = in["maxLen"].F();
+        for (std::size_t t = 0; t < ticks.Size(); ++t) {
+            const auto& tk = ticks[t];
+            INFO("tick " << t);
+            const f32 headU = Bits(tk["headU"]);
+            const Vector3f headPos = {Bits(tk["headPos"][0]), Bits(tk["headPos"][1]),
+                                      Bits(tk["headPos"][2])};
+            // EmitSegments runs Update only on a live list.
+            const bool called = !trail.empty();
+            REQUIRE(called == tk["called"].B());
+            std::vector<f32> arcNorm;
+            if (called && !lengthMode) {
+                sc2::RetireByDeathU(trail, tech, headU, shield);
+            } else if (called && !(tech == SimTechnique::MixedTangent && in["rpEmit"].I() == 0)) {
+                std::vector<Vector3f> current;
+                for (const RibbonElement& e : trail)
+                    current.push_back(e.pos);
+                sc2::RetireByLength(trail, current, headPos, maxLen, legacy, &arcNorm);
+            }
+            REQUIRE(trail.size() == tk["count"].U());
+            REQUIRE(trail.size() == tk["buffer"].U());
+            const auto& alive = tk["alive"];
+            REQUIRE(alive.Size() == trail.size());
+            for (std::size_t k = 0; k < trail.size(); ++k)
+                CHECK(originalIndex(trail[k]) == alive[k].I());
+            if (!lengthMode)
+                continue;
+            // The crossing element lands on the cut through rsqrt + Newton in the
+            // binary: rtol 3e-4 there, as in O7; Type2/3 move nothing.
+            const auto& pos = tk["pos"];
+            for (std::size_t k = 0; k < trail.size(); ++k) {
+                if (legacy) {
+                    CloseRel(trail[k].pos.x, pos[k][0].F(), 3e-4f, "pos.x");
+                    CloseRel(trail[k].pos.y, pos[k][1].F(), 3e-4f, "pos.y");
+                    CloseRel(trail[k].pos.z, pos[k][2].F(), 3e-4f, "pos.z");
+                } else {
+                    CHECK(trail[k].pos.x == pos[k][0].F());
+                    CHECK(trail[k].pos.y == pos[k][1].F());
+                    CHECK(trail[k].pos.z == pos[k][2].F());
+                }
+            }
+            if (legacy && called) {
+                REQUIRE(arcNorm.size() == trail.size());
+                for (std::size_t k = 0; k < trail.size(); ++k)
+                    CloseRel(arcNorm[k], tk["arcNorm"][k].F(), 3e-4f, "arcNorm");
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// O16 — CRibbon_Init. in: cull, flags, rtype, edges, spline, seqs, animId, init,
+// tracks (per-sequence key lists, null = no track), decoys ([animId, seq,
+// keys]). out: maxLengthBound and rate (f32 bits), simTechnique, maxSegments,
+// crossSectionVerts, indicesPerSegment, elementCount.
+// ---------------------------------------------------------------------------
+TEST_CASE("o16: maxLengthBound and the init caps replay CRibbon_Init",
+          "[ribbon][sc2_ribbon][oracle]") {
+    const fs::path path = GoldenDir() / "o16_init.json";
+    if (!fs::exists(path))
+        SKIP("no golden at " + path.string());
+    const auto doc = wdx_golden::Load(path.string());
+    const auto& cases = (*doc)["cases"];
+    REQUIRE(cases.Size() > 0);
+    REQUIRE(static_cast<std::size_t>((*doc)["count"].I()) == cases.Size());
+
+    // The loader reduces each sequence's maxLength keys through the particle
+    // pre-roll's own PreRollPeak (the init where the sequence holds no track or
+    // nothing animates it) and DescFromSc2Config takes the bound, as Init does.
+    // Not replayed: the decoy rows (the loader's table is indexed by animId row
+    // already, so no stride can reach them) and indicesPerSegment (the strip
+    // is drawn as a triangle list).
+    for (std::size_t i = 0; i < cases.Size(); ++i) {
+        const auto& in = cases[i]["in"];
+        const auto& out = cases[i]["out"];
+        INFO("case " << cases[i]["tag"].S());
+        Sc2RibbonEmitterConfig cfg;
+        cfg.cullMethod = static_cast<u8>(in["cull"].I());
+        cfg.flags = in["flags"].U();
+        cfg.ribbonType = static_cast<u8>(in["rtype"].I());
+        cfg.edges = in["edges"].I();
+        const bool spline = in["spline"].B();
+        cfg.splines.resize(spline ? 1u : 0u);
+        const f32 init = in["init"].F();
+        const bool animated = in["animId"].I() != 0xFFFF;
+        const auto& tracks = in["tracks"];
+        for (int s = 0; s < in["seqs"].I(); ++s) {
+            const std::size_t k = static_cast<std::size_t>(s);
+            if (!animated || k >= tracks.Size() || tracks[k].IsNull()) {
+                cfg.maxLengthPeaks.push_back(init);
+                continue;
+            }
+            std::vector<f32> keys;
+            for (std::size_t j = 0; j < tracks[k].Size(); ++j)
+                keys.push_back(tracks[k][j].F());
+            cfg.maxLengthPeaks.push_back(renderer::particle::sc2::PreRollPeak(keys, true, init));
+        }
+        const RibbonDesc d = DescFromSc2Config(cfg);
+        CHECK(std::bit_cast<u32>(d.sc2.maxLengthBound) == out["maxLengthBound"].U());
+        CHECK(int(d.sc2.simTechnique) == out["simTechnique"].I());
+        const Sc2Section sec = Sc2SectionFor(d.sc2, false);
+        CHECK(MaxSegmentsSc2(sec) == out["maxSegments"].U());
+        CHECK(sec.Verts() == out["crossSectionVerts"].I());
+        if (spline) {
+            // InitSpline's 32 elements are the spline's samples; its tick has
+            // no sub-step clock to zero.
+            CHECK(out["elementCount"].I() == kSplineSamples);
+        } else {
+            CHECK(std::bit_cast<u32>(kSubStepRateInit) == out["rate"].U());
+            CHECK(out["elementCount"].I() == 0);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// O17 — resuming emission. kind "emit": in.active per frame, live, emitting;
+// out.frames[k] = ret, acc (f32 bits), renderFlags, emitting, activeState.
+// kind "append": in.tiles, tech, cull, world, ribbonType, trail, head; out =
+// elementCount, buffer, rpEmitCounter, expire, ctxCount, order, trail / added
+// (payload u32 words: pos, curPos, birthU, deathU, size3, colours, alphaBytes,
+// packed, velA, velB, up, rot3, invMass, flagByte).
+// ---------------------------------------------------------------------------
+TEST_CASE("o17: resuming on a live trail appends the zero-size joint and the head",
+          "[ribbon][sc2_ribbon][oracle]") {
+    const fs::path path = GoldenDir() / "o17_reactivate.json";
+    if (!fs::exists(path))
+        SKIP("no golden at " + path.string());
+    const auto doc = wdx_golden::Load(path.string());
+    const auto& cases = (*doc)["cases"];
+    REQUIRE(cases.Size() > 0);
+    REQUIRE(static_cast<std::size_t>((*doc)["count"].I()) == cases.Size());
+
+    // The joint rule, on the golden's own elements: fed the trail's newest
+    // element and the head the binary stamped, AppendResumeJoint must produce
+    // the two invisible elements it appended before that head. The head's own
+    // values are the head stage's, pinned by O4/O4b.
+    const auto element = [](const wdx_golden::Value& w) {
+        RibbonElement e;
+        e.pos = {Bits(w["pos"][0]), Bits(w["pos"][1]), Bits(w["pos"][2])};
+        e.birthU = Bits(w["birthU"]);
+        e.deathU = Bits(w["deathU"]);
+        e.size3 = {Bits(w["size3"][0]), Bits(w["size3"][1]), Bits(w["size3"][2])};
+        for (int k = 0; k < ColorStop::kCount; ++k)
+            e.color3[k].w = static_cast<f32>(w["alphaBytes"][static_cast<std::size_t>(k)].I()) / 255.0f;
+        return e;
+    };
+    int seen = 0;
+    for (std::size_t i = 0; i < cases.Size(); ++i) {
+        const auto& in = cases[i]["in"];
+        const auto& out = cases[i]["out"];
+        if (!in.Has("trail") || in["tiles"].I() != 3 || in["live"].I() == 0)
+            continue;
+        INFO("case " << cases[i]["tag"].S());
+        const auto& trail = out["trail"];
+        const auto& added = out["added"];
+        REQUIRE(added.Size() == 3);
+        std::vector<RibbonElement> got = {element(trail[trail.Size() - 1])};
+        AppendResumeJoint(got, element(added[2]));
+        REQUIRE(got.size() == 4);
+        for (std::size_t k = 0; k < 2; ++k) {
+            const RibbonElement want = element(added[k]);
+            const RibbonElement& e = got[1 + k];
+            CHECK(std::bit_cast<u32>(e.birthU) == std::bit_cast<u32>(want.birthU));
+            CHECK(std::bit_cast<u32>(e.deathU) == std::bit_cast<u32>(want.deathU));
+            CHECK(e.pos.x == want.pos.x);
+            CHECK(e.pos.y == want.pos.y);
+            CHECK(e.pos.z == want.pos.z);
+            CHECK(e.size3.x == want.size3.x);
+            CHECK(e.size3.y == want.size3.y);
+            CHECK(e.size3.z == want.size3.z);
+            for (int c = 0; c < ColorStop::kCount; ++c)
+                CHECK(e.color3[c].w == want.color3[c].w);
+        }
+        ++seen;
+    }
     REQUIRE(seen > 0);
 }

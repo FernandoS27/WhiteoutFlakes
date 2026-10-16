@@ -70,9 +70,15 @@ struct RibbonDesc {
     /// does not use — `UseLocator` is the yaw/pitch operand swap — the
     /// predicate below is where the two are reconciled, once.
     struct Sc2 {
-        /// RIB_'s material ref resolved to an M3SurfaceTable entry at
-        /// registration; -1 = unresolved (draws route down the BLS path).
+        /// RIB_'s material ref resolved to M3SurfaceTable entries at
+        /// registration: `m3SurfaceCount` rows from `m3Surface`, one per
+        /// composite section, each drawn as its own pass. -1 = no table
+        /// (draws route down the BLS path).
         i32 m3Surface = -1;
+        i32 m3SurfaceCount = 1;
+        /// The table has no standard form for the material (a DIS_, VOL_ or
+        /// TER_): the ribbon simulates and draws nothing.
+        bool unresolved = false;
 
         // ---- raw bits, read through the enums (R7) ----
         m3::RibbonFlag flags{};
@@ -99,11 +105,20 @@ struct RibbonDesc {
         bool hasSpline = false;
         /// SRIB record 0 — the only one the runtime ever reads.
         Sc2SplineRibbonConfig spline;
-        /// UNFILLED — see RIBBON_REFACTOR_PLAN.md C7c. The load-time
-        /// derivations RE §3.1 describes were never written, so the head
-        /// kernel's length-mode expiry runs on a constant 0. The inputs reach
-        /// `Sc2RibbonEmitterConfig` (`*Init`) and stop there.
+        /// `CRibbon_Init`'s bound on `maxLength` over every sequence (O16): the
+        /// length-mode pre-roll's numerator. 0 for time mode and splines.
         f32 maxLengthBound = 0;
+        /// Per sequence, what the pre-roll budgets from: the lifetime track's
+        /// peak and the launch speed's trough. A sequence past them takes the
+        /// frame's sampled value, which is the init where nothing is keyed.
+        std::vector<f32> lifetimePeaks, speedTroughs;
+        /// The force fields (OP16b): the channel mask the collection matches
+        /// (`RIB_+0x174`, the fallback pair — nonzero is what arms it), the
+        /// world search (a world channel in the primary pair at `+0x170`),
+        /// and the model's fields the local list holds.
+        u32 forceMask = 0;
+        bool forceWorldSearch = false;
+        std::vector<u16> localForceFields;
 
         bool Has(m3::RibbonFlag f) const {
             return (static_cast<u32>(flags) & static_cast<u32>(f)) != 0;
@@ -129,6 +144,10 @@ struct RibbonDesc {
         bool CollidesTerrain() const {
             return Has(m3::RibbonFlag::CollideTerrain);
         }
+        /// The spawn pre-roll (CatchUpEmission) is armed at all.
+        bool SimulatesInit() const {
+            return Has(m3::RibbonFlag::SimulateInit);
+        }
         /// Length mode maxes V with the time fraction rather than replacing it.
         bool UsesLengthAndTime() const {
             return Has(m3::RibbonFlag::UseLengthAndTime);
@@ -139,11 +158,10 @@ struct RibbonDesc {
         bool HasNoise() const {
             return noiseAmplitude > kNoiseThreshold;
         }
-        /// The twist channel's mid-time, with the unauthored fallback both
-        /// BUILD paths apply.
+        /// The twist channel's mid-time, raw: the game reads it with no
+        /// fallback, and 0 is a plain linear twist from mid to end.
         f32 RotationMidTime() const {
-            return (midTime[MidChannel::Rotation] > 0.0f) ? midTime[MidChannel::Rotation]
-                                                          : kDefaultRotationMidTime;
+            return midTime[MidChannel::Rotation];
         }
     } sc2;
 };
@@ -160,10 +178,16 @@ struct Sc2Section {
     i32 ringEdges = 1;     ///< 1 for a flat strip; the ring size for a tube.
     bool tube = false;     ///< Cylinder or star: a closed ring, bridged rung to rung.
     bool smoothPath = false; ///< Ribbon.fx:457's non-flattened frame branch.
+
+    /// `BuildCrossSection`'s point count: the two corners of a flat strip, or
+    /// the ring plus its closing copy.
+    i32 Verts() const {
+        return tube ? ringEdges + 1 : 2;
+    }
 };
 
-/// @p smoothPath is the caller's, because a spline always takes the smooth
-/// branch while a trail takes it per technique (@ref UsesSmoothFrame).
+/// @p smoothPath is the caller's (@ref UsesSmoothFrame): a trail takes it per
+/// technique, a spline never.
 inline Sc2Section Sc2SectionFor(const RibbonDesc::Sc2& s, bool smoothPath) {
     Sc2Section sec;
     sec.xsec = s.ribbonType;
@@ -176,6 +200,14 @@ inline Sc2Section Sc2SectionFor(const RibbonDesc::Sc2& s, bool smoothPath) {
     sec.ringEdges = (s.ribbonType == m3::RibbonType::Star) ? baseEdges * 2 : baseEdges;
     sec.smoothPath = smoothPath;
     return sec;
+}
+
+/// `CRibbon_Init`'s element cap (O16): the CPU vertex budget, 0x200000 bytes of
+/// 120-byte vertices per section point, and for a tube the 0x4000-index limit.
+inline u32 MaxSegmentsSc2(const Sc2Section& sec) {
+    const u32 byVerts = 0x200000u / (120u * static_cast<u32>(sec.Verts()));
+    return sec.tube ? (std::min)(byVerts, 0x4000u / (2u * static_cast<u32>(sec.ringEdges)))
+                    : byVerts;
 }
 
 /// @brief Convert the public MDX-shaped config into the neutral desc.

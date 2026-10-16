@@ -1311,9 +1311,12 @@ void RenderService::CreateDeviceAssetManagers(gfx::IGFXDevice& gfx) {
     // gamma document just opened. That is resolved in AssetManager itself: the
     // latch is part of a Texture slot's identity, and the two contexts get two
     // slots instead of the browse poisoning the document's (or vice versa).
+    // A float scene can still shade in gamma space (StarCraft II), and then its
+    // colour textures sample raw as well.
     impl_->assets_->SetGammaColorTexturesQuery([this]() {
-        return Pipeline().LoadTimeProfile().SceneColorFormat() !=
-               RenderPipeline::kHdrSceneFormat;
+        const core::IRenderProfile& profile = Pipeline().LoadTimeProfile();
+        return profile.SceneColorFormat() != RenderPipeline::kHdrSceneFormat ||
+               !profile.DecodesSrgbColors();
     });
     // The second acquire-time latch: which art tier the acquiring scene reads
     // through. Unlike gamma (a decode policy) this decides which BYTES the
