@@ -228,6 +228,9 @@ void RenderModel::ApplyLayerStates(const FrameState& state) {
 
     activeLights = state.lights;
     activeProjectors = state.projectors;
+    compositeWeights = state.compositeWeights;
+    volumeDensities = state.volumeDensities;
+    activeLensFlares = state.lensFlares;
 }
 
 std::shared_ptr<const MeshOverlaySource> MakeMeshOverlaySource(const MeshData& mesh) {

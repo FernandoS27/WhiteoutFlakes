@@ -3297,6 +3297,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     bool sc2Soft = false;
     bool sc2Lights = false;
 #if WDX_ENABLE_M3
+    if (impl_->m3Shading_)
+        impl_->m3Shading_->ForgetVolumes();
     if (useHdr && dynamic_cast<profiles::sc2_heroes::Sc2HeroesProfile*>(&profile)) {
         sc2Soft = copyReady && dbg.effects && impl_->m3Shading_ &&
                   impl_->m3Shading_->SceneWantsSoftDepth();
@@ -3319,6 +3321,14 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
                     impl_->frameSoftDepth_ = target.softDepth;
             }
         }
+#if WDX_ENABLE_M3
+        // A VOL_'s thickness, against the copy, before the fog reads it.
+        if (sc2Soft && impl_->frameSoftDepth_ != gfx::TextureHandle::Invalid)
+            impl_->m3Shading_->RenderVolumeThickness(
+                cmd, impl_->frameSoftDepth_, FrameCamera().GetViewMatrix(),
+                FrameCamera().ProjectionRH(aspect), FrameCamera().GetSource(), target.width,
+                target.height);
+#endif
         if (sc2Lights) {
             runM3DeferredLights(sceneTarget);
             impl_->frameM3LightsInScene_ = true;
@@ -3339,6 +3349,13 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         WDX_GPU_ZONE(cmd, "Transparent");
         RenderTransparentScene();
     }
+#if WDX_ENABLE_M3
+    // StarCraft II's lens flares, over everything the scene drew.
+    if (impl_->m3Shading_ && dbg.effects)
+        impl_->m3Shading_->DrawLensFlares(cmd, FrameCamera().GetViewMatrix(),
+                                          FrameCamera().ProjectionRH(aspect), FrameCamera().GetSource(),
+                                          target.width, target.height, impl_->frameSoftDepth_);
+#endif
     if (rs_.Settings().ShowCollisions())
         rs_.Debug().RenderCollisions();
     if (rs_.Settings().ShowAnyPhysicsBodies())

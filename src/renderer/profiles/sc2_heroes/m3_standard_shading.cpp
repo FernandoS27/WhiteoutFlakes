@@ -24,7 +24,10 @@
 
 #include "compiled_shaders.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstring>
 
 namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 
@@ -302,6 +305,10 @@ void M3StandardShading::Init() {
     psPrepass_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3PrepassPS));
     psCaster_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3CasterPS));
     psDisplace_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3DisplaceOffsetPS));
+    psVolumeThickness_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3VolumeThicknessPS));
+    psVolumeFog_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3VolumeFogPS));
+    vsFlare_ = mk(gfx::ShaderStage::Vertex, WDX_M3_BLOB(Sc2LensFlareVS));
+    psFlare_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(Sc2LensFlarePS));
     vsWorld_ = mk(gfx::ShaderStage::Vertex, WDX_M3_BLOB(M3WorldVS));
     vsOverlay_ = mk(gfx::ShaderStage::Vertex, WDX_M3_BLOB(M3OverlayVS));
     vsOverlaySkinned_ = mk(gfx::ShaderStage::Vertex, WDX_M3_BLOB(M3OverlaySkinnedVS));
@@ -330,6 +337,12 @@ void M3StandardShading::Init() {
         .size = sizeof(M3PassCb),
         .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
         .ringSlotsHint = 256,
+    });
+    // One write per lens flare drawn.
+    flareCb_ = gfxDev->CreateBuffer({
+        .size = 2 * sizeof(Vector4f),
+        .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
+        .ringSlotsHint = kCbRingSlots,
     });
 }
 
@@ -361,6 +374,26 @@ void M3StandardShading::ReleaseGpu() {
     psPrepass_ = gfx::ShaderHandle::Invalid;
     psCaster_ = gfx::ShaderHandle::Invalid;
     psDisplace_ = gfx::ShaderHandle::Invalid;
+    psVolumeThickness_ = gfx::ShaderHandle::Invalid;
+    psVolumeFog_ = gfx::ShaderHandle::Invalid;
+    vsFlare_ = gfx::ShaderHandle::Invalid;
+    psFlare_ = gfx::ShaderHandle::Invalid;
+    if (flarePso_ != gfx::PipelineHandle::Invalid)
+        gfxDev->Destroy(flarePso_);
+    flarePso_ = gfx::PipelineHandle::Invalid;
+    if (flareCb_ != gfx::BufferHandle::Invalid)
+        gfxDev->Destroy(flareCb_);
+    flareCb_ = gfx::BufferHandle::Invalid;
+    if (flareVb_ != gfx::BufferHandle::Invalid)
+        gfxDev->Destroy(flareVb_);
+    flareVb_ = gfx::BufferHandle::Invalid;
+    flareVbCapacity_ = 0;
+    for (gfx::TextureHandle t : volumeTargets_)
+        if (t != gfx::TextureHandle::Invalid)
+            gfxDev->Destroy(t);
+    volumeTargets_.clear();
+    volumeSlots_.clear();
+    volumeWidth_ = volumeHeight_ = 0;
     drawCb_ = gfx::BufferHandle::Invalid;
     passCb_ = gfx::BufferHandle::Invalid;
     worldPassCb_ = gfx::BufferHandle::Invalid;
@@ -386,6 +419,260 @@ bool M3StandardShading::SceneWantsSoftDepth() const {
             return true;
     }
     return false;
+}
+
+f32 M3StandardShading::VolumeDensity(const M3Surface& surf, const model::RenderModel& render) {
+    if (surf.volumeIndex >= 0 && static_cast<usize>(surf.volumeIndex) < render.volumeDensities.size())
+        return render.volumeDensities[static_cast<usize>(surf.volumeIndex)];
+    return surf.volumeDensity;
+}
+
+void M3StandardShading::RenderVolumeThickness(gfx::IGFXCommandList* cmd, gfx::TextureHandle sceneDepth,
+                                              const Matrix44f& view, const Matrix44f& proj,
+                                              const Vector3f& cameraPos, u32 width, u32 height) {
+    volumeSlots_.clear();
+    Init();
+    auto* gfxDev = rs_.Pipeline().Gfx();
+    if (!cmd || !gfxDev || !IsAvailable() || psVolumeThickness_ == gfx::ShaderHandle::Invalid ||
+        sceneDepth == gfx::TextureHandle::Invalid || width == 0 || height == 0)
+        return;
+    if (width != volumeWidth_ || height != volumeHeight_) {
+        for (gfx::TextureHandle t : volumeTargets_)
+            if (t != gfx::TextureHandle::Invalid)
+                gfxDev->Destroy(t);
+        volumeTargets_.clear();
+        volumeWidth_ = width;
+        volumeHeight_ = height;
+    }
+
+    const auto& actors = rs_.Scene().Actors().All();
+    const auto& defaults = rs_.Textures().GetDefaults();
+    const f32 worldScale = rs_.Pipeline().ActiveProfile().WorldScale();
+    bool passWritten = false;
+    for (const auto& [handle, actor] : actors) {
+        const auto* table =
+            actor ? core::SurfaceTableCast<M3SurfaceTable>(actor->render.surfaceTable.get()) : nullptr;
+        if (!table || !table->AnyVolume())
+            continue;
+        render_detail::RenderableView rv;
+        render_detail::FillRenderableView(rv, *actor, actors);
+        const auto& geosets = actor->render.gpuGeosets;
+        for (usize g = 0; g < geosets.size(); ++g) {
+            const GPUGeoset& geo = geosets[g];
+            if (geo.Hidden() || geo.ib == gfx::BufferHandle::Invalid || geo.indexCount == 0 ||
+                geo.geosetAlpha <= 0.0f)
+                continue;
+            const auto& keys = actor->render.surfaces;
+            const u32 surface = geo.surfaceCount > 0 && geo.surfaceBegin < keys.size()
+                                    ? keys[geo.surfaceBegin].surface
+                                    : static_cast<u32>(g);
+            const M3Surface* surf = table->Surface(surface);
+            if (!surf || !surf->valid || surf->kind != M3SurfaceKind::Volume)
+                continue;
+
+            const usize slot = volumeSlots_.size();
+            if (slot == volumeTargets_.size()) {
+                gfx::TextureDesc d{};
+                d.width = static_cast<i32>(width);
+                d.height = static_cast<i32>(height);
+                d.format = kVolumeThicknessFormat;
+                d.usage = gfx::TextureUsage::RenderTarget | gfx::TextureUsage::ShaderResource;
+                volumeTargets_.push_back(gfxDev->CreateTexture(d));
+            }
+            if (volumeTargets_[slot] == gfx::TextureHandle::Invalid)
+                return;
+            PsoKey key;
+            key.rtv = kVolumeThicknessFormat;
+            key.layoutId = geo.layoutId;
+            key.stride = geo.baseStride;
+            key.skinned = ResolveSkinned(rv, geo);
+            key.twoSided = true;
+            key.pass = 4;
+            const gfx::PipelineHandle pso = GetOrBuildPso(key);
+            if (pso == gfx::PipelineHandle::Invalid)
+                continue;
+            if (!passWritten) {
+                if (auto* c = static_cast<M3PassCb*>(gfxDev->MapBuffer(passCb_))) {
+                    WritePassCb(*c, view, proj, cameraPos,
+                                core::ShadesLinearLight(rs_.Pipeline().ActiveProfile()));
+                    gfxDev->UnmapBuffer(passCb_);
+                }
+                passWritten = true;
+            }
+
+            constexpr f32 kClear[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+            cmd->BeginRenderPass(volumeTargets_[slot], gfx::TextureHandle::Invalid, kClear, 1.0f, 0);
+            cmd->SetViewport({0, 0, static_cast<f32>(width), static_cast<f32>(height), 0, 1});
+            if (auto* c = static_cast<M3DrawCb*>(gfxDev->MapBuffer(drawCb_))) {
+                *c = M3DrawCb{};
+                c->world = rv.worldTransform.transpose();
+                c->uvTransform = {32767.0f * surf->uvMultiply, surf->uvOffset, 1.0f, 1.0f};
+                c->worldParams = {worldScale > 0.0f ? 1.0f / worldScale : 1.0f, 0.0f, 0.0f, 0.0f};
+                gfxDev->UnmapBuffer(drawCb_);
+            }
+            cmd->BindPipeline(pso);
+            cmd->BindVertexBuffer(0, geo.Stream(core::StreamId::Base), geo.baseStride);
+            cmd->BindIndexBuffer(geo.ib, gfx::Format::R32_UINT);
+            cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 0, passCb_);
+            cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, passCb_);
+            cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 1, drawCb_);
+            cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 1, drawCb_);
+            if (key.skinned)
+                cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 2, geo.bonePaletteCb);
+            BindLayerTextures(cmd, *surf, rv.textures, defaults);
+            for (u32 w = 0; w <= assets::kSamplerWrapBitsMask; ++w)
+                cmd->BindSampler(gfx::ShaderStage::Pixel, w, rs_.Samplers().WrapVariant(w));
+            cmd->BindShaderResource(gfx::ShaderStage::Pixel, kSceneDepthRegister, sceneDepth);
+            cmd->BindShaderResource(gfx::ShaderStage::Pixel, kScreenMaskRegister, defaults.White);
+            cmd->DrawIndexed(geo.indexCount);
+            cmd->EndRenderPass();
+            volumeSlots_.push_back({&actor->render, static_cast<i32>(g)});
+        }
+    }
+}
+
+void M3StandardShading::DrawLensFlares(gfx::IGFXCommandList* cmd, const Matrix44f& view,
+                                       const Matrix44f& proj, const Vector3f& cameraPos, u32 width,
+                                       u32 height, gfx::TextureHandle sceneDepth) {
+    Init();
+    auto* gfxDev = rs_.Pipeline().Gfx();
+    if (!cmd || !gfxDev || vsFlare_ == gfx::ShaderHandle::Invalid ||
+        psFlare_ == gfx::ShaderHandle::Invalid || flareCb_ == gfx::BufferHandle::Invalid || width == 0 ||
+        height == 0)
+        return;
+
+    // Lay every flare out first, so the frame uploads one buffer.
+    struct Batch {
+        u32 first = 0;
+        u32 count = 0;
+        gfx::TextureHandle atlas = gfx::TextureHandle::Invalid;
+        gfx::TextureHandle mask = gfx::TextureHandle::Invalid;
+        Vector4f light{0, 0, 0, 0};
+    };
+    std::vector<sc2::Sc2FlareVertex> verts;
+    std::vector<Batch> batches;
+    const Vector4f axis = DepthCopyViewAxis(view, proj, cameraPos);
+    const f32 worldScale = rs_.Pipeline().ActiveProfile().WorldScale();
+    const Matrix44f viewProj = view * proj;
+    for (const auto& [handle, actor] : rs_.Scene().Actors().All()) {
+        const auto* table =
+            actor ? core::SurfaceTableCast<M3SurfaceTable>(actor->render.surfaceTable.get()) : nullptr;
+        if (!table || table->LensFlares().empty() || actor->render.activeLensFlares.empty())
+            continue;
+        for (const auto& st : actor->render.activeLensFlares) {
+            if (st.record >= table->LensFlares().size())
+                continue;
+            const M3SurfaceTable::LensFlare& flare = table->LensFlares()[st.record];
+            const auto& p = st.position;
+            const auto& m = viewProj.data;
+            const f32 cx = p.x * m[0][0] + p.y * m[1][0] + p.z * m[2][0] + m[3][0];
+            const f32 cy = p.x * m[0][1] + p.y * m[1][1] + p.z * m[2][1] + m[3][1];
+            const f32 cw = p.x * m[0][3] + p.y * m[1][3] + p.z * m[2][3] + m[3][3];
+            if (cw <= 0.0f)
+                continue; // behind the camera
+            sc2::Sc2LensFlareFrame frame;
+            frame.ndcX = cx / cw;
+            frame.ndcY = cy / cw;
+            frame.viewDepth = cw / (worldScale > 0.0f ? worldScale : 1.0f);
+            frame.aspect = static_cast<f32>(width) / static_cast<f32>(height);
+            frame.intensity = st.intensity * actor->parentVisibility;
+            frame.hdr = st.hdr;
+            frame.size = st.size;
+            frame.color = st.color;
+            Batch b;
+            b.first = static_cast<u32>(verts.size());
+            b.count = sc2::BuildSc2LensFlare(flare.desc, frame, verts);
+            if (b.count == 0)
+                continue;
+            if (flare.atlas >= 0 && actor->render.textures)
+                b.atlas = actor->render.textures->Get(flare.atlas);
+            if (flare.mask >= 0 && actor->render.textures)
+                b.mask = actor->render.textures->Get(flare.mask);
+            b.light = {frame.ndcX, frame.ndcY, p.x * axis.x + p.y * axis.y + p.z * axis.z + axis.w,
+                       sceneDepth != gfx::TextureHandle::Invalid ? 1.0f : 0.0f};
+            batches.push_back(b);
+        }
+    }
+    if (batches.empty())
+        return;
+
+    const u32 stride = sizeof(sc2::Sc2FlareVertex);
+    if (flareVb_ == gfx::BufferHandle::Invalid || verts.size() > flareVbCapacity_) {
+        if (flareVb_ != gfx::BufferHandle::Invalid)
+            gfxDev->Destroy(flareVb_);
+        flareVbCapacity_ = std::max<u32>(static_cast<u32>(verts.size()), 1024u);
+        gfx::BufferDesc bd;
+        bd.size = stride * flareVbCapacity_;
+        bd.usage = gfx::BufferUsage::Vertex | gfx::BufferUsage::CpuWritable;
+        bd.ringSlotsHint = 4;
+        flareVb_ = gfxDev->CreateBuffer(bd);
+    }
+    if (void* mapped = gfxDev->MapBuffer(flareVb_)) {
+        std::memcpy(mapped, verts.data(), stride * verts.size());
+        gfxDev->UnmapBuffer(flareVb_);
+    }
+
+    // The pipeline follows the scene pass's attachments, as a transparent's
+    // does: alpha-add, no depth, both sides.
+    PsoKey key;
+    key.rtv = rs_.Pipeline().SceneTargetFormat();
+    key.dsv = rs_.Pipeline().DepthStencilFormat();
+    gfx::Format extra[3] = {gfx::Format::Unknown, gfx::Format::Unknown, gfx::Format::Unknown};
+    key.extraRtvCount = rs_.Pipeline().SceneExtraRtvFormats(extra);
+    key.extra0 = extra[0];
+    key.extra1 = extra[1];
+    key.extra2 = extra[2];
+    if (flarePso_ == gfx::PipelineHandle::Invalid || !(key == flarePsoKey_)) {
+        if (flarePso_ != gfx::PipelineHandle::Invalid)
+            gfxDev->Destroy(flarePso_);
+        const gfx::InputElement elements[] = {
+            {"POSITION", 0, gfx::Format::R32G32_FLOAT, offsetof(sc2::Sc2FlareVertex, x), 0},
+            {"TEXCOORD", 0, gfx::Format::R32G32_FLOAT, offsetof(sc2::Sc2FlareVertex, u), 0},
+            {"COLOR", 0, gfx::Format::R32G32B32A32_FLOAT, offsetof(sc2::Sc2FlareVertex, r), 0},
+        };
+        gfx::GraphicsPipelineDesc desc{};
+        desc.vs = vsFlare_;
+        desc.ps = psFlare_;
+        desc.inputLayout = std::span<const gfx::InputElement>(elements);
+        desc.inputSlotStrides[0] = stride;
+        desc.topology = gfx::PrimitiveTopology::TriangleList;
+        desc.blend = M3BlendDesc(static_cast<u8>(BlendMode::AlphaAdd));
+        desc.depthStencil.depthTest = false;
+        desc.depthStencil.depthWrite = false;
+        desc.rasterizer.cull = gfx::CullMode::None;
+        desc.rtvFormat = key.rtv;
+        desc.dsvFormat = key.dsv;
+        desc.extraRtvFormats[0] = key.extra0;
+        desc.extraRtvFormats[1] = key.extra1;
+        desc.extraRtvFormats[2] = key.extra2;
+        desc.extraRtvCount = key.extraRtvCount;
+        desc.extraColorWrite = false;
+        flarePso_ = gfxDev->CreateGraphicsPipeline(desc);
+        flarePsoKey_ = key;
+    }
+    if (flarePso_ == gfx::PipelineHandle::Invalid)
+        return;
+
+    const auto& defaults = rs_.Textures().GetDefaults();
+    cmd->BindPipeline(flarePso_);
+    cmd->BindVertexBuffer(0, flareVb_, stride);
+    cmd->BindSampler(gfx::ShaderStage::Pixel, 0, rs_.Samplers().WrapVariant(0));
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 2,
+                            sceneDepth != gfx::TextureHandle::Invalid ? sceneDepth : defaults.White);
+    for (const Batch& b : batches) {
+        if (auto* c = static_cast<Vector4f*>(gfxDev->MapBuffer(flareCb_))) {
+            c[0] = b.light;
+            c[1] = {b.mask != gfx::TextureHandle::Invalid ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
+            gfxDev->UnmapBuffer(flareCb_);
+        }
+        cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 0, flareCb_);
+        cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, flareCb_);
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0,
+                                b.atlas != gfx::TextureHandle::Invalid ? b.atlas : defaults.White);
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, 1,
+                                b.mask != gfx::TextureHandle::Invalid ? b.mask : defaults.White);
+        cmd->Draw(b.count, b.first);
+    }
 }
 
 const M3SurfaceTable* M3StandardShading::TableOf(const render_detail::RenderableView& view) {
@@ -484,6 +771,18 @@ gfx::PipelineHandle M3StandardShading::GetOrBuildPso(const PsoKey& key) {
     } else if (key.pass == 3) {
         desc.ps = psDisplace_;
         desc.blend = M3BlendDesc(static_cast<u8>(BlendMode::AlphaBlend));
+        desc.depthStencil.depthWrite = false;
+    } else if (key.pass == 4 || key.pass == 5) {
+        // A VOL_: its signed depths summed into the thickness target, then the
+        // fog; neither tests depth (the scene's rides the thickness instead).
+        desc.ps = key.pass == 4 ? psVolumeThickness_ : psVolumeFog_;
+        if (key.pass == 4)
+            desc.blend = {.enable = true,
+                          .srcColor = gfx::BlendFactor::One,
+                          .dstColor = gfx::BlendFactor::One,
+                          .srcAlpha = gfx::BlendFactor::One,
+                          .dstAlpha = gfx::BlendFactor::One};
+        desc.depthStencil.depthTest = false;
         desc.depthStencil.depthWrite = false;
     }
     // Backface culling except where the material asks for both sides, which is
@@ -652,6 +951,19 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         return;
     if (caster && (surf->materialFlags & static_cast<u32>(MaterialFlag::NoShadowsCast)) != 0)
         return;
+    // A VOL_ draws its fog in the transparent pass, over the thickness its own
+    // pass laid down this frame, and nothing else of it draws.
+    const bool volume = surf->kind == M3SurfaceKind::Volume;
+    gfx::TextureHandle thickness = gfx::TextureHandle::Invalid;
+    if (volume) {
+        if (ctx.pass != core::PassSlot::TransparentScene)
+            return;
+        for (usize k = 0; k < volumeSlots_.size(); ++k)
+            if (volumeSlots_[k].model == item.view->model && volumeSlots_[k].geoIdx == item.geoIdx)
+                thickness = volumeTargets_[k];
+        if (thickness == gfx::TextureHandle::Invalid)
+            return;
+    }
 
     PsoKey key;
     key.rtv = rs_.Pipeline().SceneTargetFormat();
@@ -675,6 +987,8 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         extra[0] = extra[1] = extra[2] = gfx::Format::Unknown;
         key.extraRtvCount = 0;
         key.pass = 3;
+    } else if (volume) {
+        key.pass = 5;
     }
     key.extra0 = extra[0];
     key.extra1 = extra[1];
@@ -749,6 +1063,9 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
             c->worldParams.y = ctx.softDepth != gfx::TextureHandle::Invalid ? 1.0f : 0.0f;
             c->displaceParams = DisplaceParams(*surf, modelAlpha, ctx.viewportWidth, ctx.viewportHeight);
         }
+        if (volume)
+            c->displaceParams = {item.view->model ? VolumeDensity(*surf, *item.view->model) : surf->volumeDensity,
+                                 surf->volumeExponential ? 1.0f : 0.0f, 0.0f, 0.0f};
         gfxDev->UnmapBuffer(drawCb_);
     }
 
@@ -781,7 +1098,7 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
     const bool masked = key.pass == 0 && M3BlendWritesDepth(key.blend) &&
                         ctx.shadowMask != gfx::TextureHandle::Invalid;
     cmd->BindShaderResource(gfx::ShaderStage::Pixel, kScreenMaskRegister,
-                            masked ? ctx.shadowMask : rs_.Textures().GetDefaults().White);
+                            volume ? thickness : masked ? ctx.shadowMask : rs_.Textures().GetDefaults().White);
     if (passDebug_.drawSurfaces)
         DrawSurface(item, ctx, *surf, geo, key);
     if (!key.depthOnly && key.pass == 0)
@@ -932,7 +1249,14 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
     key.extra0 = extra[0];
     key.extra1 = extra[1];
     key.extra2 = extra[2];
-    const f32 modelAlpha = actor.parentVisibility;
+    // A composite section's row fades by its multiplier, and is not drawn at zero.
+    f32 modelAlpha = actor.parentVisibility;
+    if (surf->weightSlot >= 0 && static_cast<usize>(surf->weightSlot) < actor.render.compositeWeights.size()) {
+        const f32 weight = actor.render.compositeWeights[static_cast<usize>(surf->weightSlot)];
+        if (weight <= 0.0f)
+            return;
+        modelAlpha *= weight;
+    }
     key.blend = M3EffectiveBlend(*surf, modelAlpha);
     // Dual-sided regardless of the material's TwoSided flag, and for both
     // producers: a camera-facing billboard flips winding as the camera orbits,
@@ -1071,7 +1395,21 @@ core::SurfaceClass M3StandardShading::ClassifySurface(const render_detail::Rende
         return {.visible = false};
     // The same alpha Draw promotes the blend by, so a fading opaque surface
     // sorts with the transparents it now is.
-    return M3ClassifySurface(*s, geo.geosetAlpha * view.parentVisibility);
+    core::SurfaceClass c = M3ClassifySurface(*s, geo.geosetAlpha * view.parentVisibility);
+    // A later composite section rides its first section's opaque bucket while
+    // that one draws opaque, at full alpha. It keeps its own blend, so it is
+    // drawn after the first in geoset order and writes no depth.
+    if (c.visible && c.blend == core::BlendClass::Transparent && s->opaqueBucket) {
+        f32 leadAlpha = view.parentVisibility;
+        if (s->compositeLead >= 0 && view.geosets &&
+            static_cast<usize>(s->compositeLead) < view.geosets->size())
+            leadAlpha *= (*view.geosets)[static_cast<usize>(s->compositeLead)].geosetAlpha;
+        if (leadAlpha >= 1.0f) {
+            c.blend = core::BlendClass::Opaque;
+            c.needsDepthTwin = false;
+        }
+    }
+    return c;
 }
 
 core::VertexNeeds M3StandardShading::Needs(u32 surface) const {

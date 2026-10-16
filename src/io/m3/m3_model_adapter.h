@@ -195,6 +195,17 @@ M3StandardForMaterial(const ::whiteout::m3::Model& model, ::whiteout::u32 matmIn
 const ::whiteout::m3::CompositeMaterial*
 M3CompositeForMaterial(const ::whiteout::m3::Model& model, ::whiteout::u32 matmIndex);
 
+/// @brief Whether a geoset drawing `MATM` @p matmIndex draws anything here: a
+///        standard, displacement or volume material. A composite's other sections
+///        (terrain, creep, reflection) emit no geoset, which is why the surface
+///        table asks this too when it walks a composite.
+bool M3MaterialDraws(const ::whiteout::m3::Model& model, ::whiteout::u32 matmIndex);
+
+/// @brief The first slot composite @p compositeIndex's sections take in
+///        `FrameState::compositeWeights`: every section of every composite
+///        before it.
+::whiteout::u32 M3CompositeWeightBase(const ::whiteout::m3::Model& model, ::whiteout::u32 compositeIndex);
+
 /// @brief Every texture the standard materials reference through the
 ///        supported slots, deduped case-insensitively (and by cube-ness),
 ///        first-seen order.
@@ -617,6 +628,11 @@ private:
                             std::span<const ::whiteout::u8> visible, const Matrix44f& world,
                             renderer::model::FrameState& fs) const;
 
+    /// @brief Every visible lens-flare region's point and animated values
+    ///        into `fs.lensFlares` (@ref lensFlareSources_).
+    void EvaluateLensFlares(std::span<const M3Layer> layers, const Matrix44f& world,
+                            renderer::model::FrameState& fs) const;
+
     /// @brief Sample every `PAR_`'s animated tracks into
     ///        `FrameState::particleStates` (the `sc2` block), and the players
     ///        their squirt keys are read against into `sc2AnimPlayers`.
@@ -702,6 +718,17 @@ private:
     ///        `AlphaFactor` (psmaterial.fx:358) sits: before the alpha-mask
     ///        layers and before the test.
     std::vector<::whiteout::m3::AnimRef<f32>> emittedWeights_;
+
+    /// @brief An emitted geoset whose material is an `LFLR`: the game draws
+    ///        no mesh for it, only the flare where the region is. Its bind-pose
+    ///        centre rides the region's root bone.
+    struct LensFlareSource {
+        std::size_t geoset = 0;
+        ::whiteout::u32 record = 0;
+        Vector3f centre{0, 0, 0};
+        ::whiteout::u32 bone = 0;
+    };
+    std::vector<LensFlareSource> lensFlareSources_;
     std::vector<::whiteout::u32> geosetRegionFlags_;
     /// @brief Geoset -> the bone whose visibility gates its draw, `0xFFFF` for
     ///        "always drawn". Parallel to @ref emittedRegions_.

@@ -24,6 +24,7 @@
 
 #include "core/surface_table.h"
 #include "core/surface_vocabulary.h"
+#include "renderer/sc2/sc2_lens_flare.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/m3/m3.h>
@@ -158,9 +159,9 @@ struct M3Layer {
     f32 mapAlpha = 1.0f;
 };
 
-/// What a surface draws as: the standard material, or a DIS_ (heat haze),
-/// which draws only into the distortion buffer.
-enum class M3SurfaceKind : u8 { Standard = 0, Displacement = 1 };
+/// What a surface draws as: the standard material, a DIS_ (heat haze), which
+/// draws only into the distortion buffer, or a VOL_ (fog inside the mesh).
+enum class M3SurfaceKind : u8 { Standard = 0, Displacement = 1, Volume = 2 };
 
 struct M3Surface {
     bool valid = false; ///< Resolved to a standard material.
@@ -186,10 +187,30 @@ struct M3Surface {
     /// A DIS_'s strength (its rest); its normal map rides the Normal slot and
     /// its strength map the AlphaMask slot.
     f32 displaceStrength = 0.0f;
+    /// A VOL_: its record (`FrameState::volumeDensities` holds the frame's
+    /// density), the rest density and the exponential falloff. Its colour
+    /// layer rides the Diffuse slot.
+    i32 volumeIndex = -1;
+    f32 volumeDensity = 0.0f;
+    bool volumeExponential = false;
     /// p_vNormalBlendingFactors and ...2 (MAT_ v19+): each mask's channels
     /// dotted into the blend factor.
     Vector4f normalBlendFactors[2] = {{0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}};
+    /// The material's, or for a composite section the composite's: the game
+    /// sorts every section at the composite's priority, in section order.
     i32 priority = 0;
+    /// A later section of a composite whose first section is opaque. The game
+    /// enlists the whole stack in that section's bucket (`0x1028B5E30`), so
+    /// while the first draws opaque at full alpha this one draws in the opaque
+    /// list right after it, keeping its own blend. `compositeLead` is the
+    /// geoset the first section draws as, or -1 when it draws nothing here (a
+    /// `TER_`).
+    bool opaqueBucket = false;
+    i32 compositeLead = -1;
+    /// An emitter row drawn for a composite section: its slot in
+    /// `FrameState::compositeWeights`, which scales the row's alpha. -1 for
+    /// any other row; a geoset section's weight rides its geoset alpha.
+    i32 weightSlot = -1;
     /// The material constant. A gloss layer scales it per pixel by its alpha
     /// squared (psmaterial.fx MaterialSpecularity), so this is the ceiling
     /// rather than the value whenever `layers[Gloss]` is on.
@@ -244,7 +265,7 @@ public:
     }
 
     /// @brief The surfaces an emitter draws: one for a standard material, one
-    ///        per standard section for a composite (each its own pass, as a
+    ///        per resolved section for a composite (each its own pass, as a
     ///        geoset's sections are), none for anything else.
     struct Range {
         i32 first = -1;
@@ -281,7 +302,30 @@ public:
     ///        scene's depth — what asks the frame for a depth copy.
     bool AnySoft() const {
         for (const M3Surface& s : surfaces_)
-            if (s.depthBlend || s.kind == M3SurfaceKind::Displacement)
+            if (s.depthBlend || s.kind != M3SurfaceKind::Standard)
+                return true;
+        // A flare's occlusion test reads the copy too.
+        return !lensFlares_.empty();
+    }
+    /// @brief One LFLR record: its sprite layout, and its atlas and dirty-lens
+    ///        mask as texture ids (-1 for none). Indexed as the model's
+    ///        records, which `FrameState::lensFlares` name.
+    struct LensFlare {
+        sc2::Sc2LensFlareDesc desc;
+        i32 atlas = -1;
+        i32 mask = -1;
+    };
+    std::vector<LensFlare>& LensFlares() {
+        return lensFlares_;
+    }
+    const std::vector<LensFlare>& LensFlares() const {
+        return lensFlares_;
+    }
+
+    /// @brief Whether any surface is a VOL_, which needs a thickness pass.
+    bool AnyVolume() const {
+        for (const M3Surface& s : surfaces_)
+            if (s.valid && s.kind == M3SurfaceKind::Volume)
                 return true;
         return false;
     }
@@ -291,6 +335,7 @@ private:
     std::vector<Range> ribbonRanges_;
     std::vector<Range> particleRanges_;
     std::vector<Range> projectorRanges_;
+    std::vector<LensFlare> lensFlares_;
 };
 
 /// @brief Build the table for @p model. @p emittedRegions and

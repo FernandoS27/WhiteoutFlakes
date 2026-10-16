@@ -31,6 +31,9 @@ struct Actor;
 namespace whiteout::flakes::renderer::bls {
 struct FrameInputs;
 }
+namespace whiteout::flakes::renderer::model {
+struct RenderModel;
+}
 
 namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 
@@ -103,6 +106,28 @@ public:
     /// the scene's depth: the frame's scene pass then stops after the opaques
     /// for a copy (D5).
     bool SceneWantsSoftDepth() const;
+
+    /// @brief The thickness passes of every visible VOL_ geoset
+    ///        (CVolumeMaterialUniform passes 0-4), each into its own float
+    ///        target, against @p sceneDepth. Run between render passes, after
+    ///        the depth copy and before the transparent pass, whose fog draws
+    ///        read them. Forgets the last frame's first.
+    void RenderVolumeThickness(gfx::IGFXCommandList* cmd, gfx::TextureHandle sceneDepth,
+                               const Matrix44f& view, const Matrix44f& proj,
+                               const Vector3f& cameraPos, u32 width, u32 height);
+    /// @brief Every SC2 actor's lens flares (FrameState::lensFlares), laid out
+    ///        on the CPU and drawn alpha-add over the finished scene, inside
+    ///        the scene pass after the transparents. @p sceneDepth, the depth
+    ///        copy, hides a flare whose light is behind the scene; without one
+    ///        every flare shows.
+    void DrawLensFlares(gfx::IGFXCommandList* cmd, const Matrix44f& view, const Matrix44f& proj,
+                        const Vector3f& cameraPos, u32 width, u32 height, gfx::TextureHandle sceneDepth);
+
+    /// @brief Drop the last frame's thickness slots, so a frame that runs no
+    ///        thickness pass draws no fog. CPU only.
+    void ForgetVolumes() {
+        volumeSlots_.clear();
+    }
 
     core::SurfaceClass Classify(const render_detail::RenderableView& view,
                                 const model::GPUGeoset& geo) const override;
@@ -208,7 +233,8 @@ private:
         /// The depth half of a DepthPrepass pair: no colour, depth written.
         bool depthOnly = false;
         /// 0 the scene pass; 1 the prepass (linear depth and normal, D7);
-        /// 2 a shadow caster (depth only); 3 a DIS_ into the distortion buffer.
+        /// 2 a shadow caster (depth only); 3 a DIS_ into the distortion buffer;
+        /// 4 a VOL_'s thickness; 5 its fog.
         u8 pass = 0;
 
         auto operator<=>(const PsoKey&) const = default;
@@ -268,6 +294,17 @@ private:
     gfx::ShaderHandle psPrepass_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle psCaster_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle psDisplace_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle psVolumeThickness_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle psVolumeFog_ = gfx::ShaderHandle::Invalid;
+    // Lens flares (shaders/sc2_lens_flare.slang): their own stages, CB, vertex
+    // buffer and pipeline, which follows the scene pass's formats.
+    gfx::ShaderHandle vsFlare_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle psFlare_ = gfx::ShaderHandle::Invalid;
+    gfx::BufferHandle flareCb_ = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle flareVb_ = gfx::BufferHandle::Invalid;
+    u32 flareVbCapacity_ = 0;
+    gfx::PipelineHandle flarePso_ = gfx::PipelineHandle::Invalid;
+    PsoKey flarePsoKey_;
     // The mesh overlay's vertex stages (shaders/m3_overlay.slang).
     gfx::ShaderHandle vsOverlay_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle vsOverlaySkinned_ = gfx::ShaderHandle::Invalid;
@@ -284,6 +321,21 @@ private:
     gfx::BufferHandle worldPassCb_ = gfx::BufferHandle::Invalid;
     std::map<PsoKey, gfx::PipelineHandle> psos_;
     std::map<WorldVertexPsoKey, gfx::PipelineHandle> worldVertexPsos_;
+
+    /// The VOL_ thickness targets, one per volume geoset drawn this frame, and
+    /// which geoset (by its render model and index) each holds.
+    static constexpr gfx::Format kVolumeThicknessFormat = gfx::Format::R32_FLOAT;
+    struct VolumeSlot {
+        const model::RenderModel* model = nullptr;
+        i32 geoIdx = -1;
+    };
+    std::vector<gfx::TextureHandle> volumeTargets_;
+    std::vector<VolumeSlot> volumeSlots_;
+    u32 volumeWidth_ = 0;
+    u32 volumeHeight_ = 0;
+    /// The frame's density of the VOL_ @p surf draws, the sampled one when the
+    /// actor has it.
+    static f32 VolumeDensity(const M3Surface& surf, const model::RenderModel& render);
 
     // Captured in BeginPass, read by Draw.
     Matrix44f passView_ = Matrix44f::identity();

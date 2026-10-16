@@ -11,6 +11,7 @@
 
 #include "io/m3/m3_model_adapter.h"
 #include "renderer/profiles/sc2_heroes/m3_surface_table.h"
+#include "renderer/sc2/sc2_lens_flare.h"
 #include "renderer/sc2/sc2_splat.h"
 
 #include <cstring>
@@ -424,6 +425,167 @@ TEST_CASE("m3_surface_table: every composite section gets its own surface") {
     // Canonical texture order is first-seen: glow.dds 0, skin.dds 1.
     CHECK(table->Surface(0)->layers[0].textureId == 0);
     CHECK(table->Surface(1)->layers[0].textureId == 1);
+}
+
+TEST_CASE("m3_surface_table: a composite stacks as the game enlists it") {
+    // CCompositeMaterial's enlist (0x1028B5E30): every section at the
+    // composite's priority, in order; behind an opaque first section the later
+    // ones ride its opaque bucket until a CREP section hands them back theirs.
+    m3::Model model;
+    m3::StandardMaterial base;
+    base.diffuseLayer = TexLayer("base.dds");
+    base.priority = 5;
+    m3::StandardMaterial glow;
+    glow.diffuseLayer = TexLayer("glow.dds");
+    glow.blendMode = m3::BlendMode::Add;
+    m3::StandardMaterial after = glow;
+    model.standardMaterials = {base, glow, after};
+    model.displacementMaterials.resize(1);
+    model.creepMaterials.resize(1);
+    model.materialMaps = {Matm(m3::MaterialType::Standard, 0),     Matm(m3::MaterialType::Standard, 1),
+                          Matm(m3::MaterialType::Displacement, 0), Matm(m3::MaterialType::Creep, 0),
+                          Matm(m3::MaterialType::Standard, 2),     Matm(m3::MaterialType::Composite, 0)};
+    m3::CompositeMaterial comp;
+    comp.priority = 3;
+    for (u32 m : {0u, 1u, 2u, 3u, 4u}) {
+        m3::CompositeSection s;
+        s.materialIndex = m;
+        comp.sections.push_back(s);
+    }
+    model.compositeMaterials = {comp};
+    model.divisions = {Division(5)};
+
+    // The adapter emits the sections that draw: the creep one does not.
+    CHECK(wio::M3MaterialDraws(model, 2));
+    CHECK_FALSE(wio::M3MaterialDraws(model, 3));
+    constexpr std::size_t kRegions[] = {0, 0, 0, 0};
+    constexpr u32 kMaterials[] = {0, 1, 2, 4};
+    const auto table = BuildM3SurfaceTable(model, kRegions, kMaterials);
+    REQUIRE(table->Count() == 4);
+    for (u32 g = 0; g < 4; ++g)
+        CHECK(table->Surface(g)->priority == 3);
+    CHECK_FALSE(table->Surface(0)->opaqueBucket);
+    CHECK(table->Surface(1)->opaqueBucket);
+    CHECK(table->Surface(1)->compositeLead == 0);
+    CHECK(table->Surface(2)->kind == M3SurfaceKind::Displacement);
+    CHECK_FALSE(table->Surface(3)->opaqueBucket);
+}
+
+TEST_CASE("m3_surface_table: an emitter's composite rows carry their section's weight slot") {
+    m3::Model model;
+    m3::StandardMaterial mat;
+    mat.diffuseLayer = TexLayer("spark.dds");
+    mat.blendMode = m3::BlendMode::Add;
+    model.standardMaterials = {mat};
+    model.materialMaps = {Matm(m3::MaterialType::Standard, 0), Matm(m3::MaterialType::Composite, 0),
+                          Matm(m3::MaterialType::Composite, 1)};
+    m3::CompositeSection s;
+    s.materialIndex = 0;
+    m3::CompositeMaterial unused;
+    unused.sections = {s, s, s};
+    m3::CompositeMaterial used;
+    used.priority = 2;
+    used.sections = {s, s};
+    model.compositeMaterials = {unused, used};
+    model.particleEmitters.resize(1);
+    model.particleEmitters[0].materialIndex = 2;
+    model.divisions = {Division(0)};
+
+    const auto table = BuildM3SurfaceTable(model, kOneRegion, kMatm0);
+    const auto range = table->ParticleSurfaces(0);
+    REQUIRE(range.count == 2);
+    // The first composite's three sections take slots 0-2.
+    CHECK(wio::M3CompositeWeightBase(model, 1) == 3);
+    CHECK(table->Surface(static_cast<u32>(range.first))->weightSlot == 3);
+    CHECK(table->Surface(static_cast<u32>(range.first + 1))->weightSlot == 4);
+    CHECK(table->Surface(static_cast<u32>(range.first))->priority == 2);
+}
+
+TEST_CASE("m3_surface_table: an AcceptSplatsOnly material draws nothing") {
+    m3::Model model;
+    m3::StandardMaterial mat;
+    mat.diffuseLayer = TexLayer("ice.dds");
+    mat.flags = mat.flags | m3::MaterialFlag::AcceptSplatsOnly;
+    model.standardMaterials = {mat};
+    model.materialMaps = {Matm(m3::MaterialType::Standard, 0)};
+    model.divisions = {Division(0)};
+    const auto table = BuildM3SurfaceTable(model, kOneRegion, kMatm0);
+    REQUIRE(table->Count() == 1);
+    CHECK_FALSE(table->Surface(0)->valid);
+}
+
+TEST_CASE("m3_surface_table: a VOL_ resolves as fog with its colour layer") {
+    const auto build = [](u32 blend) {
+        m3::Model model;
+        m3::VolumeMaterial vol;
+        vol.blendMode = blend;
+        vol.falloffType = m3::VolumeFalloffType::Exponential;
+        vol.density.initValue = 0.5f;
+        m3::TextureLayer color;
+        color.flags = m3::TextureLayerFlag::Color;
+        color.color.initValue = {0, 0, 255, 255}; // BGRA red
+        color.rgbMultiply.initValue = 2.0f;
+        vol.colorMap = color;
+        model.volumeMaterials = {vol};
+        model.materialMaps = {Matm(m3::MaterialType::Volume, 0)};
+        model.divisions = {Division(0)};
+        return model;
+    };
+    const auto table = BuildM3SurfaceTable(build(1), kOneRegion, kMatm0);
+    const M3Surface* s = table->Surface(0);
+    REQUIRE(s->valid);
+    CHECK(s->kind == M3SurfaceKind::Volume);
+    CHECK(s->blendMode == m3::BlendMode::AlphaAdd);
+    CHECK(s->volumeExponential);
+    CHECK(s->volumeDensity == 0.5f);
+    CHECK(s->layers[0].mode == 2);
+    CHECK(s->layers[0].tint.x == 2.0f);
+    CHECK(s->layers[0].tint.y == 0.0f);
+    CHECK(table->AnyVolume());
+    // Blend 2 needs b_iVolumeMod, which nothing sets.
+    CHECK_FALSE(BuildM3SurfaceTable(build(2), kOneRegion, kMatm0)->Surface(0)->valid);
+}
+
+TEST_CASE("sc2_lens_flare: sprites lie along the light's line and fade by its distance from the centre") {
+    using namespace whiteout::flakes::renderer::sc2;
+    Sc2LensFlareDesc desc;
+    desc.columns = 2;
+    desc.rows = 2;
+    Sc2LensFlareSprite onLight;
+    onLight.cell = 3;
+    onLight.position = 1.0f;
+    onLight.size = {1920.0f, 1920.0f};
+    onLight.color = {1.0f, 0.5f, 1.0f, 1.0f};
+    Sc2LensFlareSprite ghost = onLight;
+    ghost.position = -1.0f;
+    // Gone once the light is half way out.
+    ghost.fadeOut = {0.25f, 4.0f};
+    desc.sprites = {onLight, ghost};
+
+    Sc2LensFlareFrame frame;
+    frame.ndcX = 0.5f;
+    frame.aspect = 2.0f;
+    frame.intensity = 2.0f;
+    frame.hdr = 1.5f;
+    std::vector<Sc2FlareVertex> out;
+    REQUIRE(BuildSc2LensFlare(desc, frame, out) == 6);
+    // A 1920-unit sprite spans the viewport's half width each way; y is
+    // stretched by the aspect so the sprite is square in pixels.
+    CHECK_THAT(out[0].x, Catch::Matchers::WithinAbs(-0.5f, 1e-5f));
+    CHECK_THAT(out[0].y, Catch::Matchers::WithinAbs(-2.0f, 1e-5f));
+    CHECK_THAT(out[5].x, Catch::Matchers::WithinAbs(1.5f, 1e-5f));
+    // Cell 3 of a 2x2 grid is the bottom-right quarter.
+    CHECK(out[0].u == 0.5f);
+    CHECK(out[0].v == 0.5f);
+    CHECK(out[5].u == 1.0f);
+    // Colour and alpha carry intensity x hdr.
+    CHECK_THAT(out[0].g, Catch::Matchers::WithinAbs(1.5f, 1e-5f));
+    CHECK_THAT(out[0].a, Catch::Matchers::WithinAbs(3.0f, 1e-5f));
+
+    frame.ndcX = 0.25f;
+    out.clear();
+    CHECK(BuildSc2LensFlare(desc, frame, out) == 12);
+    CHECK_THAT(out[6].x + out[11].x, Catch::Matchers::WithinAbs(-0.5f, 1e-5f));
 }
 
 TEST_CASE("m3_surface_table: a data-driven material is restored as a standard one") {

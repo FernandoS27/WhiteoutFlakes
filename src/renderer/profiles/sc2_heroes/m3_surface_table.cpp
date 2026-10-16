@@ -181,6 +181,40 @@ void ResolveSplatBakeMaterial(const Model& model, u32 matmIndex,
     AssignRegisters(s);
 }
 
+// A VOL_, the uniform volume (CVolumeMaterialUniform, 0x1028DAFC0): fog as
+// thick as the mesh is deep, blended 0 alpha or 1 alpha-add. Its blend 2 needs
+// b_iVolumeMod, which nothing found sets, so it stays undrawn. Every shipped
+// colour layer is a solid colour; a textured one would read its colour too,
+// with no texture.
+void ResolveVolumeMaterial(const Model& model, u32 matmIndex, M3Surface& s) {
+    if (matmIndex >= model.materialMaps.size())
+        return;
+    const auto& map = model.materialMaps[matmIndex];
+    if (map.materialType != ::whiteout::m3::MaterialType::Volume ||
+        map.materialIndex >= model.volumeMaterials.size())
+        return;
+    const auto& vol = model.volumeMaterials[map.materialIndex];
+    if (vol.blendMode > 1)
+        return;
+    s = M3Surface{};
+    s.valid = true;
+    s.kind = M3SurfaceKind::Volume;
+    s.blendMode = vol.blendMode == 1 ? BlendMode::AlphaAdd : BlendMode::AlphaBlend;
+    s.twoSided = true;
+    s.volumeIndex = static_cast<i32>(map.materialIndex);
+    s.volumeDensity = vol.density.initValue;
+    s.volumeExponential = vol.falloffType == ::whiteout::m3::VolumeFalloffType::Exponential;
+    if (vol.alphaThreshold > 0)
+        s.alphaTestThreshold = std::min(static_cast<f32>(vol.alphaThreshold) / 255.0f, 1.0f);
+    if (vol.colorMap && io::M3LayerActive(*vol.colorMap)) {
+        M3Layer& out = s.layers[static_cast<u32>(M3LayerSlot::Diffuse)];
+        out.mode = 2;
+        out.channels = static_cast<u8>(ColorChannelSelect::RGBA);
+        out.tint = LayerTint(*vol.colorMap, true);
+        out.add = vol.colorMap->rgbAdd.initValue;
+    }
+}
+
 void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
                             const std::unordered_map<std::string, i32>& textureIndex,
                             M3Producer producer, M3Surface& s) {
@@ -190,6 +224,12 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
     // M3StandardForMaterial only ever points into this array, so the index
     // the UV-transform palette is keyed on comes straight back out of it.
     const u32 matIndex = static_cast<u32>(mat - model.standardMaterials.data());
+
+    // AcceptSplatsOnly: a surface that only receives splats. The game's
+    // enlist (0x1028B91C0) returns before drawing it.
+    if (producer == M3Producer::Geoset &&
+        (static_cast<u32>(mat->flags) & static_cast<u32>(::whiteout::m3::MaterialFlag::AcceptSplatsOnly)) != 0)
+        return;
 
     s.valid = true;
     s.blendMode = mat->blendMode;
@@ -361,6 +401,38 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
     }
 }
 
+::whiteout::m3::MaterialType TypeOf(const Model& model, u32 matm) {
+    return matm < model.materialMaps.size() ? model.materialMaps[matm].materialType
+                                            : ::whiteout::m3::MaterialType::Standard;
+}
+
+// A geoset's place in its composite (CCompositeMaterial's enlist, 0x1028B5E30):
+// every section sorts at the composite's priority, and while the first section
+// is an opaque MAT_ (or a TER_) the later ones ride its opaque bucket, until a
+// CREP section hands them back their own. `cursor` walks the sections as the
+// region's geosets come; `lead` is the run's first geoset.
+void PlaceCompositeSection(const Model& model, const ::whiteout::m3::CompositeMaterial& composite,
+                           u32 matm, std::size_t& cursor, i32 lead, M3Surface& s) {
+    using ::whiteout::m3::MaterialType;
+    const auto& sections = composite.sections;
+    while (cursor < sections.size() && sections[cursor].materialIndex != matm)
+        ++cursor;
+    if (cursor >= sections.size())
+        return;
+    const std::size_t index = cursor++;
+    s.priority = static_cast<i32>(composite.priority);
+    if (index == 0)
+        return;
+    for (std::size_t k = 1; k <= index; ++k)
+        if (TypeOf(model, sections[k].materialIndex) == MaterialType::Creep)
+            return;
+    const u32 first = sections[0].materialIndex;
+    const StandardMaterial* firstMat = io::M3StandardForMaterial(model, first);
+    s.opaqueBucket = firstMat ? firstMat->blendMode == BlendMode::Opaque
+                              : TypeOf(model, first) == MaterialType::Terrain;
+    s.compositeLead = io::M3MaterialDraws(model, first) ? lead : -1;
+}
+
 } // namespace
 
 std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
@@ -379,10 +451,26 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
         textureIndex.emplace(io::M3TextureKey(textures[i].path, textures[i].cube, textures[i].linear),
                              static_cast<i32>(i));
 
+    // The region's first batch names its material, as the adapter reads it; a
+    // composite there means the region's run of geosets is its drawable
+    // sections, in order.
+    const auto batchMaterial = [&](std::size_t r) -> u32 {
+        for (const auto& batch : div.batches)
+            if (batch.regionIndex == r)
+                return batch.materialIndex;
+        return 0xFFFFFFFFu;
+    };
+    std::size_t runStart = 0;
+    std::size_t sectionCursor = 0;
+
     auto& surfaces = table->Surfaces();
     surfaces.resize(emittedRegions.size());
     for (std::size_t g = 0; g < emittedRegions.size(); ++g) {
         M3Surface& s = surfaces[g];
+        if (g == 0 || emittedRegions[g] != emittedRegions[g - 1]) {
+            runStart = g;
+            sectionCursor = 0;
+        }
         if (emittedRegions[g] >= div.regions.size())
             continue;
         const auto& region = div.regions[emittedRegions[g]];
@@ -402,15 +490,21 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
             ResolveSurfaceMaterial(model, emittedMaterials[g], textureIndex, M3Producer::Geoset, s);
             if (!s.valid)
                 ResolveDisplacementMaterial(model, emittedMaterials[g], textureIndex, s);
+            if (!s.valid)
+                ResolveVolumeMaterial(model, emittedMaterials[g], s);
+            if (const auto* composite = io::M3CompositeForMaterial(model, batchMaterial(emittedRegions[g])))
+                PlaceCompositeSection(model, *composite, emittedMaterials[g], sectionCursor,
+                                      static_cast<i32>(runStart), s);
         }
     }
 
     // The emitters' rows: a material only a ribbon or a particle emitter
     // references has no geoset and therefore no entry above, and both draw
     // paths route through the same table (RIBBON_SERVICE.md §4). A standard
-    // material is one row; a composite one row per standard section, each
+    // material is one row; a composite one row per section that resolves, each
     // drawn as its own pass like a geoset's sections (CCompositeMaterial,
-    // 0x1028B6F70); anything else none, and the emitter draws nothing.
+    // 0x1028B6F70) and scaled by its multiplier; anything else none, and the
+    // emitter draws nothing.
     // Registration stamps the range into the emitter's desc. The two id spaces
     // are independent, so the particle block follows the ribbon one.
     const auto appendEmitter = [&](u32 matm, M3Producer producer) {
@@ -428,8 +522,16 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
             ++range.count;
         };
         if (const auto* composite = io::M3CompositeForMaterial(model, matm)) {
-            for (const auto& section : composite->sections)
-                push(section.materialIndex);
+            const u32 base = io::M3CompositeWeightBase(
+                model, static_cast<u32>(composite - model.compositeMaterials.data()));
+            for (std::size_t k = 0; k < composite->sections.size(); ++k) {
+                const i32 before = range.count;
+                push(composite->sections[k].materialIndex);
+                if (range.count == before)
+                    continue;
+                surfaces.back().weightSlot = static_cast<i32>(base + k);
+                surfaces.back().priority = static_cast<i32>(composite->priority);
+            }
         } else {
             push(matm);
         }
@@ -447,6 +549,35 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
         for (i32 k = 0; k < range.count; ++k)
             surfaces[static_cast<std::size_t>(range.first + k)].vertexAlpha = true;
         table->ProjectorRanges().push_back(range);
+    }
+    for (const auto& flare : model.lensFlareMaterials) {
+        M3SurfaceTable::LensFlare out;
+        out.desc.columns = flare.columns;
+        out.desc.rows = flare.rows;
+        out.desc.distanceFade = flare.distanceFade;
+        for (const auto& sub : flare.subFlares) {
+            sc2::Sc2LensFlareSprite s;
+            s.cell = sub.index;
+            s.position = sub.position;
+            s.size = sub.sizeXY;
+            s.sizeFaded = sub.scaleXY;
+            s.fadeIn = sub.fadeIn;
+            s.fadeOut = sub.fadeOut;
+            s.offset = sub.offset;
+            s.color = {sub.colorAlpha.r / 255.0f, sub.colorAlpha.g / 255.0f, sub.colorAlpha.b / 255.0f,
+                       sub.colorAlpha.a / 255.0f};
+            s.faceCenter = sub.faceCenter != 0;
+            out.desc.sprites.push_back(s);
+        }
+        const auto texture = [&](const std::optional<TextureLayer>& layer) {
+            if (!layer || !io::M3LayerHasTexture(*layer))
+                return -1;
+            const auto it = textureIndex.find(io::M3TextureKey(io::M3CleanPath(layer->texturePath), false, false));
+            return it != textureIndex.end() ? it->second : -1;
+        };
+        out.atlas = texture(flare.flareMap);
+        out.mask = texture(flare.maskMap);
+        table->LensFlares().push_back(std::move(out));
     }
     return table;
 }

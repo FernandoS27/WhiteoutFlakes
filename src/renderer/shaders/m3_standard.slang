@@ -1127,6 +1127,38 @@ float4 psM3DisplaceOffset(PSInput input, bool isFront : SV_IsFrontFace) : SV_Tar
     return float4(saturate(offset * draw.displaceParams.w * 0.5 + 0.5), 0.5, 1.0);
 }
 
+// A VOL_ (psvolume.fx VolumeUniform). The thickness passes: every face adds
+// its view depth, or the scene's where the scene is nearer, back faces up and
+// front faces down, into a float target; in game units.
+[shader("pixel")]
+float4 psM3VolumeThickness(PSInput input, bool isFront : SV_IsFrontFace) : SV_Target0
+{
+    let scene = texSceneDepth.Load(int3(int2(input.position.xy), 0)).r;
+    let d = min(dot(input.worldPos.xyz, pass.depthAxis.xyz) + pass.depthAxis.w, scene) *
+            draw.worldParams.x;
+    return float4(isFront ? -d : d, 0.0, 0.0, 0.0);
+}
+
+// The fog pass (PASS_VOLUME_FOG): the thickness times the density, linear or
+// 1 - e^-x by displaceParams.y, coloured by the colour layer. The thickness
+// rides t12, which no other entry of a volume draw reads.
+[shader("pixel")]
+float4 psM3VolumeFog(PSInput input, bool isFront : SV_IsFrontFace) : SV_Target0
+{
+    let thickness = max(0.0, texScreenMask.Load(int3(int2(input.position.xy), 0)).r * draw.displaceParams.x);
+    let density = draw.displaceParams.y > 0.5 ? 1.0 - saturate(exp(-thickness)) : saturate(thickness);
+    float3 color = float3(1.0, 1.0, 1.0);
+    if (draw.layerCtl[kM3LayerDiffuse].z != 0u)
+    {
+        let n = normalize(input.normalWS);
+        let toEye = normalize(pass.cameraPosWS.xyz - input.worldPos.xyz);
+        color = M3LayerValue(kM3LayerDiffuse, M3SampleLayer(kM3LayerDiffuse, input), n, toEye).rgb;
+    }
+    if (draw.params0.x > 0.0 && density < draw.params0.x)
+        discard;
+    return float4(color, density);
+}
+
 // ---- Debug views (DEBUG_VIEW_DESIGN.md) ------------------------------------
 //
 // The same ShadeM3 the real entries run, so every channel is the value the

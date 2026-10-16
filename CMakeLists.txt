@@ -480,6 +480,9 @@ set(SHADER_ENTRIES
     "m3_standard.slang|psM3Caster|fragment|kM3CasterPS"
     # A DIS_ (heat haze): its screen offset into the distortion buffer.
     "m3_standard.slang|psM3DisplaceOffset|fragment|kM3DisplaceOffsetPS"
+    # A VOL_: its thickness, then its fog.
+    "m3_standard.slang|psM3VolumeThickness|fragment|kM3VolumeThicknessPS"
+    "m3_standard.slang|psM3VolumeFog|fragment|kM3VolumeFogPS"
     # D3 standard material (Diablo III actors). One PS: the frame is gamma-LDR
     # with no G-buffer, so there is no MRT twin to split off.
     "d3_standard.slang|vsD3Standard|vertex|kD3StandardVS"
@@ -500,6 +503,9 @@ set(SHADER_ENTRIES
     # StarCraft II's screen mask: the key's filtered shadow and the AO.
     "sc2_screen_mask.slang|vsSc2ScreenMask|vertex|kSc2ScreenMaskVS"
     "sc2_screen_mask.slang|psSc2ScreenMask|fragment|kSc2ScreenMaskPS"
+    # StarCraft II's lens flares: CPU-built sprites, after the transparents.
+    "sc2_lens_flare.slang|vsSc2LensFlare|vertex|kSc2LensFlareVS"
+    "sc2_lens_flare.slang|psSc2LensFlare|fragment|kSc2LensFlarePS"
     # Debug views (DEBUG_VIEW_DESIGN.md). The WC3 programs pair with the retail
     # HD / SD vertex permutations and import Wc3Shaders for every decode, so they
     # take the `wc3` flag set: its include path and the DX constant-buffer layout
@@ -1569,6 +1575,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/sc2/sc2_force_field.cpp
     src/renderer/sc2/sc2_rng.cpp
     src/renderer/sc2/sc2_splat.cpp
+    src/renderer/sc2/sc2_lens_flare.cpp
     src/renderer/effects/spn_spawner.cpp
     src/renderer/corn_effects/corn_effects_emitter.cpp
     src/renderer/corn_effects/corn_effects_gfx_backend.cpp

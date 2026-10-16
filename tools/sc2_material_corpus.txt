@@ -125,3 +125,23 @@ mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_xalatath_base_dark
 mods/core.sc2mod/base.sc2assets/assets/ui/feedback/pylonradius/pylonradius.m3
 # G1 a dust splat beside the mesh
 campaigns/void.sc2campaign/base.sc2assets/assets/effects/terran/siegetank_blackops_jumpjets_land/siegetank_blackops_jumpjets_land.m3
+
+# --- SC2_MATERIAL_AUDIT.md witnesses (composites and the missing types) ---
+# C1 a composite's DIS_ section
+mods/heroes.stormmod/base.stormassets/assets/buildings/storm_building_luxoria_capturepoint_ring/storm_building_luxoria_capturepoint_ring_00.m3
+# C2 transparent sections riding an opaque first section's bucket
+campaigns/liberty.sc2campaign/base.sc2assets/assets/storymodecharacters/terran/sm_marine02/sm_marine02.m3
+# C3 sections whose own priorities differ, at the composite's
+mods/heroes.stormmod/base.stormassets/assets/buildings/storm_building_ds19kingscrest_gate/storm_building_ds19kingscrest_gate_00.m3
+# C4 a projector's animated section weight
+mods/liberty.sc2mod/base.sc2assets/assets/coop/mengsk/splats/thor_mengsk_coop_sieged_splat/thor_mengsk_coop_sieged_splat.m3
+# M1 a model of terrain materials only: draws nothing
+mods/liberty.sc2mod/base.sc2assets/assets/doodads/brokengroundedging/brokengroundedging_00.m3
+# M2 an AcceptSplatsOnly surface: draws nothing
+mods/liberty.sc2mod/base.sc2assets/assets/doodads/iceworldcrackingice/iceworldcrackingice_00.m3
+# VOL_ fog volumes, exponential and linear
+mods/liberty.sc2mod/base.sc2assets/assets/coop/mengsk/portraits/ghost_mengsk_coop_portrait/ghost_mengsk_coop_portrait.m3
+campaigns/liberty.sc2campaign/base.sc2assets/assets/storymodeprops/terran/sm_hyperioncorridorprops/sm_hyperioncorridorprops.m3
+# LFLR lens flares
+mods/core.stormmod/base.stormassets/assets/effects/lensflares/lensflare_materialset/lensflare_materialset_00.m3
+campaigns/void.sc2campaign/base.sc2assets/assets/storymodesets/protoss/smx2_aiur01_glare01/smx2_aiur01_glare01.m3

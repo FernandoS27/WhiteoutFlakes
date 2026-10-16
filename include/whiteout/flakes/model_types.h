@@ -1381,6 +1381,28 @@ struct FrameState {
     };
     std::vector<ProjectorState> projectors;
 
+    /// @brief Every `CMS_` section's multiplier this frame, clamped to [0,1]:
+    ///        composite 0's sections first, then composite 1's, and so on.
+    ///        An emitter drawing a composite scales each row's alpha by its
+    ///        section's (a geoset's rides `geosetAlphas`).
+    std::vector<f32> compositeWeights;
+
+    /// @brief Every `VOL_` record's density this frame, in record order.
+    std::vector<f32> volumeDensities;
+
+    /// @brief One `LFLR` lens flare this frame: a visible region whose
+    ///        material is a lens flare, at the region's centre. The renderer
+    ///        lays the record's sprites out from where it projects.
+    struct LensFlareState {
+        u32 record = 0;     ///< Index into the model's lens-flare records
+        Vector3f position{0, 0, 0}; ///< World space
+        f32 intensity = 1.0f;
+        f32 hdr = 1.0f;
+        f32 size = 1.0f;
+        Vector4f color{1.0f, 1.0f, 1.0f, 1.0f}; ///< 0-1 RGBA
+    };
+    std::vector<LensFlareState> lensFlares;
+
     /// @brief Pre-baked 2x4 texture-coord matrix for fast per-vertex apply
     ///        (row0/row1 of the 3x3 affine matrix, stored as `vec4` so
     ///        the shader can mad it).

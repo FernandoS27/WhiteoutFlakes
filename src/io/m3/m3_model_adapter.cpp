@@ -682,9 +682,33 @@ void M3ModelAdapter::BuildEmittedRegions() {
             // A section pointing at anything the surface table cannot resolve
             // would emit a geoset that never draws; skip it rather than pay for
             // a duplicate vertex range.
-            if (M3StandardForMaterial(model_, section.materialIndex))
+            if (M3MaterialDraws(model_, section.materialIndex))
                 push(section.materialIndex, section.mapMultiplier);
         }
+    }
+
+    lensFlareSources_.clear();
+    for (std::size_t g = 0; g < emittedRegions_.size(); ++g) {
+        const ::whiteout::u32 matm = emittedMaterials_[g];
+        if (matm >= model_.materialMaps.size() ||
+            model_.materialMaps[matm].materialType != ::whiteout::m3::MaterialType::LensFlare ||
+            model_.materialMaps[matm].materialIndex >= model_.lensFlareMaterials.size())
+            continue;
+        const auto& region = div.regions[emittedRegions_[g]];
+        LensFlareSource src;
+        src.geoset = g;
+        src.record = model_.materialMaps[matm].materialIndex;
+        src.bone = region.rootBone < model_.bones.size() ? region.rootBone : 0u;
+        // The position leads every .m3 vertex, three floats.
+        Vector3f sum{0, 0, 0};
+        for (std::size_t v = 0; v < region.vertexCount; ++v) {
+            f32 p[3];
+            std::memcpy(p, model_.vertices.data.data() + (region.firstVertex + v) * stride, sizeof p);
+            sum = {sum.x + p[0], sum.y + p[1], sum.z + p[2]};
+        }
+        const f32 n = static_cast<f32>(std::max<std::size_t>(region.vertexCount, 1));
+        src.centre = {sum.x / n, sum.y / n, sum.z / n};
+        lensFlareSources_.push_back(src);
     }
 }
 
@@ -798,6 +822,25 @@ M3CompositeForMaterial(const ::whiteout::m3::Model& model, ::whiteout::u32 matmI
     return &model.compositeMaterials[map.materialIndex];
 }
 
+bool M3MaterialDraws(const ::whiteout::m3::Model& model, ::whiteout::u32 matmIndex) {
+    if (M3StandardForMaterial(model, matmIndex))
+        return true;
+    if (matmIndex >= model.materialMaps.size())
+        return false;
+    const auto& map = model.materialMaps[matmIndex];
+    if (map.materialType == ::whiteout::m3::MaterialType::Volume)
+        return map.materialIndex < model.volumeMaterials.size();
+    return map.materialType == ::whiteout::m3::MaterialType::Displacement &&
+           map.materialIndex < model.displacementMaterials.size();
+}
+
+::whiteout::u32 M3CompositeWeightBase(const ::whiteout::m3::Model& model, ::whiteout::u32 compositeIndex) {
+    ::whiteout::u32 base = 0;
+    for (::whiteout::u32 c = 0; c < compositeIndex && c < model.compositeMaterials.size(); ++c)
+        base += static_cast<::whiteout::u32>(model.compositeMaterials[c].sections.size());
+    return base;
+}
+
 bool M3SlotIsLinear(M3LayerSlot slot) {
     switch (slot) {
     case M3LayerSlot::Normal:
@@ -903,6 +946,22 @@ std::vector<M3TextureRef> CollectM3Textures(const ::whiteout::m3::Model& model) 
             ref.wrapFlags = ((f & static_cast<u32>(TextureLayerFlag::UVWrapX)) ? 0x1u : 0u) |
                             ((f & static_cast<u32>(TextureLayerFlag::UVWrapY)) ? 0x2u : 0u);
             ref.linear = linear;
+            out.push_back(std::move(ref));
+        }
+    }
+    // An LFLR's flare atlas and dirty-lens mask, keyed as the Diffuse slot.
+    for (const auto& flare : model.lensFlareMaterials) {
+        for (const auto* layer : {flare.flareMap ? &*flare.flareMap : nullptr,
+                                  flare.maskMap ? &*flare.maskMap : nullptr}) {
+            if (!layer || !M3LayerHasTexture(*layer))
+                continue;
+            const std::string path = M3CleanPath(layer->texturePath);
+            std::string key = M3TextureKey(path, false, false);
+            if (seen.contains(key))
+                continue;
+            seen.emplace(std::move(key), out.size());
+            M3TextureRef ref;
+            ref.path = path;
             out.push_back(std::move(ref));
         }
     }
@@ -2287,12 +2346,20 @@ renderer::model::FrameState M3ModelAdapter::Evaluate(const PoseRequest& req) con
     }
 
     EvaluateGeosetVisibility(layers, visible, fs);
+    fs.compositeWeights.clear();
+    for (const auto& composite : model_.compositeMaterials)
+        for (const auto& section : composite.sections)
+            fs.compositeWeights.push_back(std::clamp(SampleRef(section.mapMultiplier, layers), 0.0f, 1.0f));
+    fs.volumeDensities.clear();
+    for (const auto& volume : model_.volumeMaterials)
+        fs.volumeDensities.push_back(SampleRef(volume.density, layers));
     EvaluateMaterialUvTransforms(layers, fs);
     EvaluateMaterialMapAlphas(layers, fs);
     EvaluateMaterialLayerColors(layers, fs);
     EvaluateLights(layers, visible, req.world, fs);
     EvaluateRibbons(layers, visible, req.world, fs);
     EvaluateProjectors(layers, visible, req.world, fs);
+    EvaluateLensFlares(layers, req.world, fs);
     EvaluateParticles(layers, visible, req.world, fs);
     EvaluateForceFields(layers, req.world, fs);
     EvaluatePhysics(layers, fs);
@@ -2621,6 +2688,30 @@ void M3ModelAdapter::EvaluateLights(std::span<const M3Layer> layers,
             st.worldDir = {-st.worldDir.x, -st.worldDir.y, -st.worldDir.z};
         }
         fs.lights.push_back(st);
+    }
+}
+
+void M3ModelAdapter::EvaluateLensFlares(std::span<const M3Layer> layers, const Matrix44f& world,
+                                        renderer::model::FrameState& fs) const {
+    fs.lensFlares.clear();
+    for (const LensFlareSource& src : lensFlareSources_) {
+        if (src.geoset < fs.geosetHidden.size() && fs.geosetHidden[src.geoset])
+            continue;
+        // The bind-pose centre through its bone's skin matrix (IREF, then the
+        // bone's pose), then the actor.
+        Matrix44f skin = world;
+        if (src.bone < fs.boneWorldMatrices.size() && src.bone < model_.initialReference.size())
+            skin = model_.initialReference[src.bone].matrix * fs.boneWorldMatrices[src.bone] * world;
+        const auto& flare = model_.lensFlareMaterials[src.record];
+        renderer::model::FrameState::LensFlareState st;
+        st.record = src.record;
+        st.position = transform_point(src.centre, skin);
+        st.intensity = SampleRef(flare.intensity, layers);
+        st.hdr = SampleRef(flare.hdr, layers);
+        st.size = SampleRef(flare.size, layers);
+        const auto c = SampleRef(flare.color, layers);
+        st.color = {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f};
+        fs.lensFlares.push_back(st);
     }
 }
 

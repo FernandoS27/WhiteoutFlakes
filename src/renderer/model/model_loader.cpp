@@ -2029,14 +2029,13 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
 #if WDX_ENABLE_M3
     if (auto* m3 = dynamic_cast<io::M3ModelAdapter*>(source.get())) {
         // Built off the raw model, M2's precedent — per-batch binding does not
-        // fit MaterialData. Stamped only when something resolved: a table with
-        // no valid entry (every material displacement / volume / …) leaves the
-        // whole actor on Unlit, which draws where this model would vanish.
+        // fit MaterialData. Stamped whenever the model has surfaces, valid or
+        // not: a model whose every material is a terrain, flare or volume one
+        // draws nothing here, as the game draws nothing standard for it, where
+        // Unlit would draw its meshes as grey slabs.
         auto table = profiles::sc2_heroes::BuildM3SurfaceTable(
             m3->SourceModel(), m3->EmittedRegions(), m3->EmittedMaterials());
-        bool anyValid = false;
-        for (const auto& s : table->Surfaces())
-            anyValid |= s.valid;
+        const bool hasSurfaces = !table->Surfaces().empty();
 
         // The `RIB_` emitters register here rather than beside the WC3 loop:
         // their descs carry the surfaces this table just appended for each
@@ -2152,7 +2151,7 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
             actor.render.sc2ParticleClocks.assign(sc2Particles.size(), {});
         }
 
-        if (anyValid) {
+        if (hasSurfaces) {
             actor.render.surfaceTable = std::move(table);
             BuildM3Surfaces(actor);
             actor.shadingModel = core::ShadingModelId::M3Standard;
