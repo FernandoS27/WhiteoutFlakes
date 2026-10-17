@@ -1034,6 +1034,28 @@ struct MrtOut
     float4 diffuseSpec : SV_Target3; // .rgb albedo, .a mono spec intensity
 }
 
+// The sidecar is the left-handed view's, which GTAO, the shadow mask and the
+// deferred lights rebuild positions in. The prepass draws under that view and
+// the scene pass under the right-handed one, the same x and y with z mirrored,
+// so the depth and the normal's z go along depthAxis, the forward axis of both.
+float M3SidecarDepth(PSInput input)
+{
+    return dot(input.worldPos.xyz, pass.depthAxis.xyz) + pass.depthAxis.w;
+}
+
+float3 M3SidecarNormal(float3 normalWS)
+{
+    let n = mul(float4(normalWS, 0.0), pass.view).xyz;
+    let nVS0 = normalize(float3(n.xy, dot(normalWS, pass.depthAxis.xyz)));
+    // Camera-facing (z <= 0) is a G-buffer *encoding* contract, not a shading
+    // decision: gtao.slang trusts the stored orientation and documents at
+    // length why it will not re-flip defensively. The shading normal follows
+    // retail's two-sided rule and so no longer guarantees it, which is why
+    // the orient lives here — the same thing the HD path's orientNormal()
+    // does before its own MRT write.
+    return (nVS0.z > 0.0) ? -nVS0 : nVS0;
+}
+
 [shader("pixel")]
 MrtOut psM3StandardMrt(PSInput input, bool isFront : SV_IsFrontFace)
 {
@@ -1041,16 +1063,8 @@ MrtOut psM3StandardMrt(PSInput input, bool isFront : SV_IsFrontFace)
 
     MrtOut o;
     o.color = float4(s.color, s.alpha);
-    o.linearDepth = input.worldPos.w;
-    // Camera-facing (z <= 0) is a G-buffer *encoding* contract, not a shading
-    // decision: gtao.slang trusts the stored orientation and documents at
-    // length why it will not re-flip defensively. The shading normal above
-    // follows retail's two-sided rule and so no longer guarantees it, which is
-    // why the orient lives here now — the same thing the HD path's
-    // orientNormal() does before its own MRT write.
-    let nVS0 = normalize(mul(float4(s.normalWS, 0.0), pass.view).xyz);
-    let nVS = (nVS0.z > 0.0) ? -nVS0 : nVS0;
-    o.normalSpec = float4(nVS * 0.5 + 0.5, sqrt(saturate(s.specPower / 512.0)));
+    o.linearDepth = M3SidecarDepth(input);
+    o.normalSpec = float4(M3SidecarNormal(s.normalWS) * 0.5 + 0.5, sqrt(saturate(s.specPower / 512.0)));
     o.diffuseSpec =
         float4(s.albedo, dot(s.specColor, float3(0.299, 0.587, 0.114)));
     return o;
@@ -1070,10 +1084,8 @@ PrepassOut psM3Prepass(PSInput input, bool isFront : SV_IsFrontFace)
 {
     let s = ShadeM3(input, isFront);
     PrepassOut o;
-    o.linearDepth = input.worldPos.w;
-    let nVS0 = normalize(mul(float4(s.normalWS, 0.0), pass.view).xyz);
-    let nVS = (nVS0.z > 0.0) ? -nVS0 : nVS0;
-    o.normalSpec = float4(nVS * 0.5 + 0.5, sqrt(saturate(s.specPower / 512.0)));
+    o.linearDepth = M3SidecarDepth(input);
+    o.normalSpec = float4(M3SidecarNormal(s.normalWS) * 0.5 + 0.5, sqrt(saturate(s.specPower / 512.0)));
     return o;
 }
 
@@ -1221,10 +1233,8 @@ MrtOut psM3StandardDebugMrt(PSInput input, bool isFront : SV_IsFrontFace)
 
     MrtOut o;
     o.color = DebugLegacy(surface, debugView, input.position.xy);
-    o.linearDepth = input.worldPos.w;
-    let nVS0 = normalize(mul(float4(sh.normalWS, 0.0), pass.view).xyz);
-    let nVS = (nVS0.z > 0.0) ? -nVS0 : nVS0;
-    o.normalSpec = float4(nVS * 0.5 + 0.5, sqrt(saturate(sh.specPower / 512.0)));
+    o.linearDepth = M3SidecarDepth(input);
+    o.normalSpec = float4(M3SidecarNormal(sh.normalWS) * 0.5 + 0.5, sqrt(saturate(sh.specPower / 512.0)));
     let unshaded = draw.params0.y > 0.5;
     let base = unshaded ? float3(0.0, 0.0, 0.0) : DebugOverrideAlbedo(debugView, sh.albedo);
     o.diffuseSpec = float4(base, dot(sh.specColor, float3(0.299, 0.587, 0.114)));

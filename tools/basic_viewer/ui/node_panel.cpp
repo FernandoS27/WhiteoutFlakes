@@ -90,7 +90,8 @@ static_assert(std::size(kCategoryIcons) == std::size(kCategoryKeys));
 /// What each type asks of the view, and what it still needs afterwards.
 constexpr const char* kToolNoteKeys[] = {
     "edit.create.note.bone",     "edit.create.note.helper",    "edit.create.note.attachment",
-    "edit.create.note.event",    "edit.create.note.omni",      "edit.create.note.camera",
+    "edit.create.note.event",    "edit.create.note.omni",      "edit.create.note.aimed_light",
+    "edit.create.note.aimed_light", "edit.create.note.camera",
     "edit.create.note.box",      "edit.create.note.sphere",    "edit.create.note.cylinder",
     "edit.create.note.particle", "edit.create.note.particle2", "edit.create.note.ribbon",
     "edit.create.note.corn",     "edit.create.note.facefx",    "edit.create.note.sc2_particle",

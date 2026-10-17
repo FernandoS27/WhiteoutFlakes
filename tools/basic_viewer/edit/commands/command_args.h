@@ -16,6 +16,7 @@
 
 #include <initializer_list>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -54,6 +55,11 @@ public:
 
     template <class E>
     E Enum(std::string_view key, std::initializer_list<std::pair<std::string_view, E>> table, E fallback) {
+        return Enum(key, std::span<const std::pair<std::string_view, E>>(table.begin(), table.size()), fallback);
+    }
+    /// A command's whole table, so a name added to it is one the command reads.
+    template <class E>
+    E Enum(std::string_view key, std::span<const std::pair<std::string_view, E>> table, E fallback) {
         const std::string text = String(key);
         if (text.empty())
             return fallback;

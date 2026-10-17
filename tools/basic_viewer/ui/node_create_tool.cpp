@@ -93,7 +93,7 @@ u32 NodeCreateTool::NextParent(const wem::NodeTree& tree) const {
 }
 
 void NodeCreateTool::Restart(const wem::NodeTree& tree, const edit::EditSession& session) {
-    draft_ = edit::BeginDraft(tool_, tree, NextParent(tree), name_);
+    draft_ = edit::BeginDraft(tool_, tree, NextParent(tree), name_, session.DrawnProfile());
     // Not drawn until the pointer places it, not at its parent's origin.
     shown_ = false;
     aimed_ = false;

@@ -32,6 +32,8 @@ constexpr std::array<ToolRow, static_cast<usize>(CreateTool::Count)> kTools = {{
      "edit.create.tool.attachment"},
     {CreateCategory::InGame, wem::NodeKind::Event, "Event", "edit.create.tool.event"},
     {CreateCategory::Scene, wem::NodeKind::Light, "Omni", "edit.create.tool.omni"},
+    {CreateCategory::Scene, wem::NodeKind::Light, "Spot", "edit.create.tool.spot"},
+    {CreateCategory::Scene, wem::NodeKind::Light, "Directional", "edit.create.tool.directional"},
     {CreateCategory::Scene, wem::NodeKind::Camera, "Camera", "edit.create.tool.camera"},
     {CreateCategory::Collision, wem::NodeKind::CollisionShape, "Collision Box",
      "edit.create.tool.box"},
@@ -140,7 +142,7 @@ wem::Transform ParentBind(const wem::NodeTree& tree, u32 parent) {
 /// What each type starts as. An emitter that emits nothing, or a light whose
 /// reach ends where it starts, is a node the user has to finish before the
 /// preview shows it — the whole point of these numbers is that it does not.
-void SeedPayload(CreateTool tool, wem::NodePayload& payload) {
+void SeedPayload(CreateTool tool, wem::NodePayload& payload, wem::ProfileId profile) {
     switch (tool) {
     case CreateTool::Event: {
         auto& event = std::get<wem::EventPayload>(payload);
@@ -150,11 +152,23 @@ void SeedPayload(CreateTool tool, wem::NodePayload& payload) {
         event.category = wem::EventCategory::Sound;
         break;
     }
-    case CreateTool::OmniLight: {
+    case CreateTool::OmniLight:
+    case CreateTool::SpotLight:
+    case CreateTool::DirectionalLight: {
+        // 3ds Max's new light: far attenuation 80 to 200, and a spot's hotspot
+        // 43 degrees and falloff 45, whole cones as an `.m3` keeps them. A
+        // StarCraft II one is the Art Tools' export of it, in the file's unit.
         auto& light = std::get<wem::LightPayload>(payload);
-        light.kind = wem::LightKind::Omni;
-        light.attenuationStart = 80.0f;
-        light.attenuationEnd = 200.0f;
+        light.kind = tool == CreateTool::SpotLight          ? wem::LightKind::Spot
+                     : tool == CreateTool::DirectionalLight ? wem::LightKind::Directional
+                                                            : wem::LightKind::Omni;
+        const f32 unit = wem::IsStarCraft(profile) ? kArtToolsUnit : 1.0f;
+        light.attenuationStart = 80.0f * unit;
+        light.attenuationEnd = 200.0f * unit;
+        if (tool == CreateTool::SpotLight) {
+            light.hotSpot = 43.0f * kPi / 180.0f;
+            light.falloff = 45.0f * kPi / 180.0f;
+        }
         break;
     }
     case CreateTool::Camera: {
@@ -344,6 +358,8 @@ wem::NodeKind KindOf(CreateTool tool) {
 bool ToolOffered(wem::ProfileId profile, CreateTool tool) {
     if (tool == CreateTool::HitTest)
         return wem::IsStarCraft(profile);
+    if (tool == CreateTool::SpotLight || tool == CreateTool::DirectionalLight)
+        return wem::IsStarCraft(profile) && CreatableNodeKind(profile, KindOf(tool));
     return CreatableNodeKind(profile, KindOf(tool));
 }
 
@@ -403,7 +419,7 @@ NodeDraft BeginDraft(CreateTool tool, const wem::NodeTree& tree, u32 parent, std
     node.parent = CreateParent(tool, tree, parent);
     node.name = name.empty() ? DefaultNodeName(tool, tree, profile) : std::move(name);
     node.resetPayloadForKind();
-    SeedPayload(tool, node.payload);
+    SeedPayload(tool, node.payload, profile);
     draft.plane.origin = ParentBind(tree, node.parent).translation;
     return draft;
 }

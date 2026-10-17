@@ -157,6 +157,53 @@ void StrokeCircle(ImDrawList* dl, const tools::CameraProjection& cam, const Vect
         dl->AddLine(previous, first, col, thickness);
 }
 
+/// Where a light reaches: an omni's attenuation ring, a spot's falloff cone out
+/// to it, a directional light's aim. Both of those shine down their node's -Z,
+/// as the renderer lights them (`M3ModelAdapter::EvaluateLights`). @p docScale
+/// takes a document length to render space: 100 under StarCraft II, where a
+/// light reaches a fraction of a unit.
+void DrawLightReach(ImDrawList* dl, const tools::CameraProjection& cam, const Matrix44f& frame, f32 unit,
+                    const wem::LightPayload& light, f32 docScale, ImU32 col) {
+    const Vector3f centre = RowOf(frame, 3);
+    const f32 reach = light.attenuationEnd * docScale;
+    if (light.kind != wem::LightKind::Spot && light.kind != wem::LightKind::Directional) {
+        if (reach > 0.0f)
+            StrokeCircle(dl, cam, centre, cam.right, cam.up, reach, col, 1.1f);
+        return;
+    }
+    const Vector3f aim = AxisOf(frame, 2) * -1.0f;
+    ImVec2 from, to;
+    if (!tools::WorldToScreen(cam, centre, &from))
+        return;
+    if (light.kind == wem::LightKind::Directional) {
+        // It reaches everywhere, so an arrow a few markers long.
+        if (!tools::WorldToScreen(cam, centre + aim * (unit * 6.0f), &to))
+            return;
+        dl->AddLine(from, to, col, 1.4f);
+        const f32 dx = to.x - from.x, dy = to.y - from.y;
+        const f32 length = std::sqrt(dx * dx + dy * dy);
+        if (length > 1.0f) {
+            const f32 hx = dx / length * 7.0f, hy = dy / length * 7.0f;
+            dl->AddLine(to, ImVec2(to.x - hx - hy * 0.6f, to.y - hy + hx * 0.6f), col, 1.4f);
+            dl->AddLine(to, ImVec2(to.x - hx + hy * 0.6f, to.y - hy - hx * 0.6f), col, 1.4f);
+        }
+        return;
+    }
+    // The falloff is the whole cone, as an `.m3` keeps it; its rim stands at
+    // the reach from the apex.
+    const f32 slant = reach > 0.0f ? reach : unit * 6.0f;
+    const f32 half = std::clamp(light.falloff * 0.5f, 0.0f, 1.5f);
+    const Vector3f u = AxisOf(frame, 0), v = AxisOf(frame, 1);
+    const Vector3f base = centre + aim * (slant * std::cos(half));
+    const f32 radius = slant * std::sin(half);
+    StrokeCircle(dl, cam, base, u, v, radius, col, 1.1f);
+    for (i32 i = 0; i < 4; ++i) {
+        const f32 t = static_cast<f32>(i) * 0.5f * kPi;
+        if (tools::WorldToScreen(cam, base + u * (std::cos(t) * radius) + v * (std::sin(t) * radius), &to))
+            dl->AddLine(from, to, col, 1.1f);
+    }
+}
+
 /// The node Create has in hand, appended to the tree for one frame's drawing
 /// and taken back out when that frame is done with it, so that nothing outside
 /// it — the journal, a rebuild, an undo, the panels — sees a node that does not
@@ -613,9 +660,9 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
         const bool ringShown = view.detail == edit::NodeDetail::All ||
                                (!isFrozen && point.emphasis != edit::NodeEmphasis::Rest);
         if (const auto* light = std::get_if<wem::LightPayload>(&node.payload);
-            ringShown && light && !point.placement && light->attenuationEnd > 0.0f)
-            StrokeCircle(dl, camera_, point.world, camera_.right, camera_.up, light->attenuationEnd,
-                         WithAlpha(col, 0.45f), 1.1f);
+            ringShown && light && !point.placement)
+            DrawLightReach(dl, camera_, point.frame, point.unit, *light, RowOf(toRender_, 0).length(),
+                           WithAlpha(col, 0.45f));
 
         // §10.5's two marks, in the Animations workspace and under the same
         // rule as the light's ring: a rig's worth of ticks is not a picture.

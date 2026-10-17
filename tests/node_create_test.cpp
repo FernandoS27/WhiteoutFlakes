@@ -502,7 +502,8 @@ TEST_CASE("Create's types are the tab's five categories", "[edit][create][tool]"
         {Tool::Sc2Particle, Category::Effects}, {Tool::Sc2Ribbon, Category::Effects},
         {Tool::Sc2SplineRibbon, Category::Effects}, {Tool::ForceField, Category::Effects},
         {Tool::VertexWarp, Category::Effects},  {Tool::HitTest, Category::Collision},
-        {Tool::Projector, Category::Scene}};
+        {Tool::Projector, Category::Scene},     {Tool::SpotLight, Category::Scene},
+        {Tool::DirectionalLight, Category::Scene}};
     STATIC_REQUIRE(std::size(expected) + std::size(starcraft) == static_cast<usize>(Tool::Count));
     for (const auto& [tool, category] : starcraft) {
         CHECK(edit::CategoryOf(tool) == category);
@@ -560,6 +561,22 @@ TEST_CASE("a created node starts as one that works", "[edit][create][tool]") {
     CHECK(light.color.length() > 0.0f);
     CHECK(light.attenuationStart > 0.0f);
     CHECK(light.attenuationEnd > light.attenuationStart); // a reach that reaches
+
+    // StarCraft II's are the Art Tools' export of 3ds Max's new light: its
+    // reach in the `.m3`'s unit, a spot's cone whole, in radians.
+    const auto sc2 = [&](edit::CreateTool tool) {
+        return std::get<wem::LightPayload>(
+            edit::BeginDraft(tool, tree, wem::kInvalidNode, {}, wem::ProfileId::Sc2).node.payload);
+    };
+    CHECK(sc2(edit::CreateTool::OmniLight).kind == wem::LightKind::Omni);
+    CHECK(sc2(edit::CreateTool::OmniLight).attenuationEnd == Catch::Approx(light.attenuationEnd * 0.01f));
+    const wem::LightPayload spot = sc2(edit::CreateTool::SpotLight);
+    CHECK(spot.kind == wem::LightKind::Spot);
+    CHECK(spot.attenuationStart == Catch::Approx(0.8f));
+    CHECK(spot.attenuationEnd == Catch::Approx(2.0f));
+    CHECK(spot.hotSpot == Catch::Approx(43.0f * 3.14159265f / 180.0f));
+    CHECK(spot.falloff == Catch::Approx(45.0f * 3.14159265f / 180.0f));
+    CHECK(sc2(edit::CreateTool::DirectionalLight).kind == wem::LightKind::Directional);
 
     const auto camera = std::get<wem::CameraPayload>(payload(edit::CreateTool::Camera));
     CHECK(camera.fov > 0.0f);

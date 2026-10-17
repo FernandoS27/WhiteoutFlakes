@@ -25,6 +25,8 @@ constexpr std::pair<std::string_view, CreateTool> kKinds[] = {
     {"attachment", CreateTool::Attachment},
     {"event", CreateTool::Event},
     {"light", CreateTool::OmniLight},
+    {"spot_light", CreateTool::SpotLight},
+    {"directional_light", CreateTool::DirectionalLight},
     {"camera", CreateTool::Camera},
     {"collision_box", CreateTool::Box},
     {"collision_sphere", CreateTool::Sphere},
@@ -125,11 +127,8 @@ bool NameTooLong(const std::string& name, Args& args) {
 CommandResult NodeAdd(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
     Args args(json, session);
-    const CreateTool tool = args.Enum("kind", {kKinds[0], kKinds[1], kKinds[2], kKinds[3], kKinds[4], kKinds[5],
-                                               kKinds[6], kKinds[7], kKinds[8], kKinds[9], kKinds[10], kKinds[11],
-                                               kKinds[12], kKinds[14], kKinds[15], kKinds[16], kKinds[17],
-                                               kKinds[18]},
-                                      CreateTool::Bone);
+    const CreateTool tool =
+        args.Enum("kind", std::span<const std::pair<std::string_view, CreateTool>>(kKinds), CreateTool::Bone);
     const std::optional<u32> parent = args.OptionalHandle(HandleKind::Node, "parent");
     const std::optional<Vector3f> position = args.Vec3("position");
     const std::optional<Quaternion> rotation = args.Rotation("rotate");
@@ -855,12 +854,14 @@ CommandResult BoneDisplayFit(CommandContext& context, const json::Value& json) {
 void RegisterNodeCommands(CommandRegistry& r) {
     r.Add("node_add", "Add a node (bone, helper, attachment, event, light, camera, collider, a FaceFX actor, or "
                       "an effect: particle emitter 2, ribbon, PopcornFX emitter, particle emitter; under StarCraft II "
-                      "a particle system, ribbon, spline ribbon, force field, vertex warp, hit test or projector) at "
+                      "a spot or directional light, a particle system, ribbon, spline ribbon, force field, vertex "
+                      "warp, hit test or projector) at "
                       "a document-space position under a parent. A StarCraft II particle system or ribbon comes with "
                       "a new particle material, a projector with a surface material, and a spline ribbon with its "
                       "end point, in one undo step.",
           R"({"type":"object","properties":{
-            "kind":{"type":"string","enum":["bone","helper","attachment","event","light","camera","collision_box",
+            "kind":{"type":"string","enum":["bone","helper","attachment","event","light","spot_light",
+                    "directional_light","camera","collision_box",
                     "collision_sphere","collision_cylinder","particle_emitter_2","ribbon_emitter",
                     "popcorn_emitter","particle_emitter","facefx","sc2_particle_emitter","sc2_ribbon_emitter",
                     "sc2_spline_ribbon","force_field","vertex_warp","hit_test","projector"]},

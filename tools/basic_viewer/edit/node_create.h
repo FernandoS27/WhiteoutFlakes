@@ -40,6 +40,8 @@ enum class CreateTool : u8 {
     Attachment,
     Event,
     OmniLight,
+    SpotLight,        ///< A `LITE` of type 2: a cone down its node's -Z.
+    DirectionalLight, ///< A `LITE` of type 0, down its node's -Z.
     Camera,
     Box,
     Sphere,
@@ -64,7 +66,8 @@ wem::NodeKind KindOf(CreateTool tool);
 
 /// Whether the Create tab offers @p tool for @p profile — `CreatableNodeKind`
 /// on the kind it makes, but for StarCraft II's hit test, which is a
-/// collision shape only those games make.
+/// collision shape only those games make, and its spot and directional
+/// lights, which only those games' files are offered with.
 bool ToolOffered(wem::ProfileId profile, CreateTool tool);
 
 /// What one step of a creation measures. Every length is in model units.

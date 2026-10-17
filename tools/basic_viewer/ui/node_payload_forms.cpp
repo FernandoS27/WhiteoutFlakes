@@ -554,6 +554,18 @@ public:
             return true;
         });
     }
+    /// One of @p values, each named by the key at its place in @p keys: the
+    /// enum's values a game can write, where it cannot write them all.
+    template <class E>
+    void EnumOf(const char* key, E& value, std::span<const E> values, std::span<const char* const> keys) {
+        Discrete(key, value, [&](E& v) {
+            i32 index = static_cast<i32>(std::find(values.begin(), values.end(), v) - values.begin());
+            if (!ui::KeyCombo(T(key), index, keys))
+                return false;
+            v = values[static_cast<usize>(index)];
+            return true;
+        });
+    }
     /// A flag word: a checkbox per named bit, then the word itself in hex, so a
     /// bit nobody has named is still reachable and still round-trips.
     void Bits(const char* key, u32& word, std::span<const BitName> names) {
@@ -1642,14 +1654,27 @@ void AttachmentForm(Fields& f, wem::AttachmentPayload& attach, const wem::Docume
     ImGui::LabelText(T("edit.panel.child_model"), "%s", rider.c_str());
 }
 
-void LightForm(Fields& f, wem::LightPayload& light, bool warcraft) {
-    f.Enum("edit.panel.light.kind", light.kind, kLightKeys);
+void LightForm(Fields& f, wem::LightPayload& light, bool warcraft, bool starcraft) {
+    if (starcraft) {
+        // An `.m3` light is directional, omni or spot (lighttypes.fx): there
+        // is no ambient one to write.
+        static constexpr wem::LightKind kSc2Kinds[] = {wem::LightKind::Omni, wem::LightKind::Spot,
+                                                       wem::LightKind::Directional};
+        static constexpr const char* kSc2Keys[] = {"edit.light.omni", "edit.light.spot", "edit.light.directional"};
+        f.EnumOf("edit.panel.light.kind", light.kind, std::span<const wem::LightKind>(kSc2Kinds), kSc2Keys);
+    } else {
+        f.Enum("edit.panel.light.kind", light.kind, kLightKeys);
+    }
     f.Color3("edit.panel.color", light.color);
     f.Float("edit.panel.intensity", light.intensity, 0.01f);
-    f.Positive("edit.panel.atten_start", light.attenuationStart, 0.5f);
-    f.Positive("edit.panel.atten_end", light.attenuationEnd, 0.5f);
-    f.Float("edit.panel.hotspot", light.hotSpot, 0.5f);
-    f.Float("edit.panel.falloff", light.falloff, 0.5f);
+    // A StarCraft II light reaches a fraction of a unit (the marine's 0.57).
+    const f32 reach = starcraft ? 0.01f : 0.5f;
+    f.Positive("edit.panel.atten_start", light.attenuationStart, reach);
+    f.Positive("edit.panel.atten_end", light.attenuationEnd, reach);
+    if (light.kind == wem::LightKind::Spot) {
+        f.Angle("edit.panel.hotspot", light.hotSpot);
+        f.Angle("edit.panel.falloff", light.falloff);
+    }
     // Warcraft III 3.0's own terms: no other game reads them, so they are
     // offered only where a Warcraft III file can be written.
     if (warcraft && f.Begin("edit.section.shadow_falloff")) {
@@ -2404,7 +2429,7 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
             AttachmentVolumes(f, std::get<wem::AttachmentPayload>(self.payload));
         break;
     case wem::NodeKind::Light:
-        LightForm(f, std::get<wem::LightPayload>(self.payload), warcraft);
+        LightForm(f, std::get<wem::LightPayload>(self.payload), warcraft, starcraft);
         if (starcraft)
             Sc2LightFields(f, std::get<wem::LightPayload>(self.payload));
         break;
