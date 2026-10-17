@@ -222,12 +222,20 @@ TEST_CASE("A diagonal is never picked and maps to no edge", "[elements][pick]") 
     const edit::PreparedMesh view = edit::PrepareView(mesh, {});
     REQUIRE(view.copy->faceSet().faceCount() == 3u);
     const std::vector<edit::PickTarget> targets = TargetsOf(view);
-    // The middle of a quad, on its diagonal and 100 pixels from any edge.
-    CHECK_FALSE(edit::PickEdge(targets, ViewAt(0.5f, 0.5f), false).Hit());
-    CHECK(edit::PickEdge(targets, ViewAt(0.5f, 0.0f), false).Hit());
-    // It still picks as the polygon it is inside.
+    // It picks as the polygon it is inside.
     const edit::ElementPick face = edit::PickPolygon(targets, ViewAt(0.5f, 0.5f));
     REQUIRE(face.Hit());
+    // The middle of a quad, on its diagonal and 100 pixels from any edge: one
+    // of the quad's own four edges, never the diagonal.
+    const edit::ElementPick middle = edit::PickEdge(targets, ViewAt(0.5f, 0.5f), false);
+    REQUIRE(middle.Hit());
+    const std::span<const u32> own(view.cast.faceEdges.data() + view.cast.faceEdgeFirst[face.element],
+                                   view.cast.faceEdgeFirst[face.element + 1] - view.cast.faceEdgeFirst[face.element]);
+    CHECK(own.size() == 4);
+    CHECK(std::find(own.begin(), own.end(), middle.element) != own.end());
+    CHECK(edit::PickEdge(targets, ViewAt(0.5f, 0.0f), false).Hit());
+    // Off the mesh and out of reach: nothing.
+    CHECK_FALSE(edit::PickEdge(targets, ViewAt(0.5f, 1.5f), false).Hit());
 
     const std::vector<wem::DrawnElements> drawn = wem::MdxGeosetElements(document, 0, wem::ProfileId::Wc3Classic);
     REQUIRE(drawn.size() == 1);
@@ -354,4 +362,117 @@ TEST_CASE("A marquee leaves out the face behind unless Select Through", "[elemen
         edit::PickElementsInPolygon(targets, view, edit::MeshLevel::Polygon, box);
     REQUIRE(both.size() == 2);
     CHECK(both[1].mesh == 1);
+}
+
+TEST_CASE("The pointer on a face picks the face's nearest edge and corner", "[elements][pick]") {
+    wem::Document document = Import(Strip(3));
+    wem::Mesh& mesh = document.models[0].meshes[0];
+    for (f32 x = 0; x < 3; ++x)
+        REQUIRE(DissolveBetween(mesh, {x, 0, 0}, {x + 1, 1, 0}));
+    const edit::PreparedMesh view = edit::PrepareView(mesh, {});
+    const std::vector<edit::PickTarget> targets = TargetsOf(view);
+    // 40 pixels above the first quad's bottom edge, out of every reach.
+    const edit::ElementPick edge = edit::PickEdge(targets, ViewAt(0.4f, 0.2f), false);
+    REQUIRE(edge.Hit());
+    CHECK(PositionOf(view, view.cast.edgeVertex[edge.element * 2]).y == 0.0f);
+    CHECK(PositionOf(view, view.cast.edgeVertex[edge.element * 2 + 1]).y == 0.0f);
+    CHECK(edge.pixels > edit::kPickEdgePixels);
+    // The corner nearest on screen, which is (0, 0).
+    const edit::ElementPick corner = edit::PickVertex(targets, ViewAt(0.3f, 0.2f));
+    REQUIRE(corner.Hit());
+    const std::vector<u32> members =
+        edit::ElementsOfPick(edit::MeshLevel::Vertex, corner.element, *view.copy, view.points);
+    REQUIRE_FALSE(members.empty());
+    CHECK(PositionOf(view, members.front()).x == 0.0f);
+    CHECK(PositionOf(view, members.front()).y == 0.0f);
+    // A border is picked from the face's border edges alone.
+    const edit::ElementPick border = edit::PickEdge(targets, ViewAt(0.9f, 0.5f), true);
+    REQUIRE(border.Hit());
+    CHECK(view.cast.edgeBorder[border.element] != 0);
+}
+
+TEST_CASE("Under Select Through a shown edge beats a hidden one nearer the pointer", "[elements][pick]") {
+    // The same strip twice, the second a unit behind the first, a little to
+    // the right and inside its rows, so its edges show between the front's on
+    // screen and every part of it is behind the front's surface.
+    wem::Document front = Import(Strip(3));
+    mdx::Geoset lower = Strip(3);
+    for (Vector3f& p : lower.vertexPositions) {
+        p.x += 0.02f;
+        p.y = p.y * 0.98f + 0.01f;
+        p.z = -1.0f;
+    }
+    wem::Document back = Import(std::move(lower));
+    const edit::PreparedMesh shell = edit::PrepareView(front.models[0].meshes[0], {});
+    const edit::PreparedMesh under = edit::PrepareView(back.models[0].meshes[0], {});
+    const std::vector<edit::PickTarget> targets = {{0, &shell.points, &shell.cast}, {1, &under.points, &under.cast}};
+    // Three pixels from the front's edge at x = 1, one from the hidden one's.
+    edit::PickView view = ViewAt(1.015f, 0.5f);
+    view.sight = {0, 0, -1};
+    view.through = true;
+    const edit::ElementPick shown = edit::PickEdge(targets, view, false);
+    REQUIRE(shown.Hit());
+    CHECK(shown.mesh == 0);
+    view.through = false;
+    CHECK(edit::PickEdge(targets, view, false).mesh == 0);
+    // Drawn through the surface, the hidden one is in sight too, and nearer.
+    view.through = true;
+    view.xray = true;
+    CHECK(edit::PickEdge(targets, view, false).mesh == 1);
+    // The points the same way: the front's corner, four pixels off, unless the
+    // cage shows the back's, under one.
+    view = ViewAt(1.018f, 0.008f);
+    view.sight = {0, 0, -1};
+    view.through = true;
+    CHECK(edit::PickVertex(targets, view).mesh == 0);
+    view.xray = true;
+    CHECK(edit::PickVertex(targets, view).mesh == 1);
+}
+
+namespace {
+
+/// One triangle, its corners given.
+mdx::Geoset Triangle(Vector3f a, Vector3f b, Vector3f c) {
+    mdx::Geoset g;
+    for (const Vector3f& p : {a, b, c}) {
+        g.vertexPositions.push_back(p);
+        g.vertexNormals.push_back(Vector3f{1, 0, 0});
+        g.vertexGroups.push_back(0);
+    }
+    g.faces = {0, 1, 2};
+    g.textureCoordinateSets.push_back({{0, 0}, {1, 0}, {0, 1}});
+    g.materialId = 0;
+    g.matrixIndices = {0};
+    g.matrixGroups = {1};
+    return g;
+}
+
+} // namespace
+
+TEST_CASE("An edge reaching behind the eye picks by the part on screen", "[elements][pick]") {
+    // The eye at the origin looking down -Z, clip w = -z; the edge from a unit
+    // in front of it to a unit behind it, its on-screen part a ray from
+    // NDC (0.1, 0) to the right.
+    wem::Document document = Import(Triangle({0.1f, 0, -1}, {0.1f, 0, 1}, {0.1f, 1, -1}));
+    const edit::PreparedMesh view = edit::PrepareView(document.models[0].meshes[0], {});
+    const std::vector<edit::PickTarget> targets = TargetsOf(view);
+    edit::PickView pick;
+    pick.viewProjection = Matrix44f::identity();
+    pick.viewProjection.data[2][2] = 0.0f;
+    pick.viewProjection.data[2][3] = -1.0f;
+    pick.viewProjection.data[3][2] = 1.0f;
+    pick.viewProjection.data[3][3] = 0.0f;
+    pick.viewport = {1000.0f, 1000.0f};
+    pick.pointer = {750.0f, 501.0f}; // NDC (0.5, 0), a pixel below
+    pick.origin = {0, 0, 0};
+    pick.direction = {0.5f, 0, -1};
+    pick.eye = {0, 0, 0};
+    const edit::ElementPick edge = edit::PickEdge(targets, pick, false);
+    REQUIRE(edge.Hit());
+    CHECK(edge.pixels < 2.0f);
+    const Vector3f a = PositionOf(view, view.cast.edgeVertex[edge.element * 2]);
+    const Vector3f b = PositionOf(view, view.cast.edgeVertex[edge.element * 2 + 1]);
+    CHECK(a.y == 0.0f);
+    CHECK(b.y == 0.0f);
+    CHECK(a.z * b.z < 0.0f);
 }

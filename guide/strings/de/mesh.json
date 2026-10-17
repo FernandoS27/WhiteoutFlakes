@@ -20,7 +20,7 @@
   "c.level": "{{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}} und {{UI:edit.mesh.level.polygon}}, in dieser Reihenfolge. Die Taste der Ebene, auf der du gerade bist, oder {{KEYT:level_none}} führt zurück zu {{UI:edit.mesh.level.mesh}}.",
   "c.shift.name": "<kbd>Umschalt</kbd> am Gizmo",
   "c.shift": "Auf den Ebenen {{UI:edit.mesh.level.polygon}}, {{UI:edit.mesh.level.border}} und {{UI:edit.mesh.level.edge}} arbeitet <kbd>Umschalt</kbd>, zu Beginn eines Ziehens gehalten, an neuer Geometrie statt an der Auswahl: {{UI:edit.move}} extrudiert, {{UI:edit.scale}} fügt einen Ring ein und {{UI:edit.rotate}} klappt um ein Scharnier. Es ist fertig, sobald die Maustaste losgelassen wird, ohne einen Kasten zum Bestätigen.",
-  "c.delete": "Löscht die ausgewählten Polygone und hinterlässt ein Loch, während {{UI:edit.mesh.tool.remove}} die Oberfläche über dem schließt, was es herausnimmt.",
+  "c.delete": "Löscht die ausgewählten Polygone oder jedes Polygon, zu dem ein ausgewählter Vertex oder eine ausgewählte Kante gehört, und hinterlässt ein Loch, während {{UI:edit.mesh.tool.remove}} die Oberfläche über dem schließt, was es herausnimmt.",
 
   "s.through": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}. Ist es aus, nimmt ein Klick oder ein Rahmen nur, was dir zugewandt ist.",
   "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}.</strong> {{UIT:edit.mesh.tool.symmetry.tip}}.",

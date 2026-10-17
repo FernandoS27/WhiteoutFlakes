@@ -1491,6 +1491,8 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
              Hotkey::Collapse},
             {"##v.remove", ui::Icon::Remove, "edit.mesh.tool.remove", "edit.mesh.tool.remove.tip", false,
              Hotkey::Remove},
+            {"##v.delete", ui::Icon::Delete, "edit.mesh.tool.delete", "edit.mesh.tool.delete_vertex.tip", false,
+             Hotkey::Delete},
         };
         static constexpr LevelCommand kB[] = {
             {"##v.connect", ui::Icon::Connect, "edit.mesh.tool.connect", "edit.mesh.tool.connect.tip", false,
@@ -1511,6 +1513,8 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
                 elementOverlay_.Collapse();
             if (Live(false, kA[1], live) == ui::RibbonPress::Main)
                 elementOverlay_.Remove();
+            if (Live(false, kA[2], live) == ui::RibbonPress::Main)
+                elementOverlay_.Delete();
             if (Live(true, kB[0], live) == ui::RibbonPress::Main)
                 elementOverlay_.Connect();
             if (Live(false, kB[1], live) == ui::RibbonPress::Main)
@@ -1538,6 +1542,8 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
              Hotkey::Collapse},
             {"##e.remove", ui::Icon::Remove, "edit.mesh.tool.remove", "edit.mesh.tool.remove.tip", false,
              Hotkey::Remove},
+            {"##e.delete", ui::Icon::Delete, "edit.mesh.tool.delete", "edit.mesh.tool.delete_edge.tip", false,
+             Hotkey::Delete},
         };
         static constexpr LevelCommand kTurn = {"##e.turn", ui::Icon::Turn, "edit.mesh.tool.turn", "edit.mesh.tool.turn.tip",
                                                false, Hotkey::Turn};
@@ -1569,6 +1575,8 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
                 elementOverlay_.Collapse();
             if (Live(false, kB[1], live) == ui::RibbonPress::Main)
                 elementOverlay_.Remove();
+            if (Live(false, kB[2], live) == ui::RibbonPress::Main)
+                elementOverlay_.Delete();
             // Turn is a click mode on the drawn diagonals (§3.4), lit while armed.
             ImGui::SameLine(0.0f, ui::RibbonIconGap());
             if (Live(false, kTurn, live, elementOverlay_.TurnArmed()) == ui::RibbonPress::Main)
@@ -1600,6 +1608,8 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
              "edit.mesh.tool.target_weld_edge.tip", false, Hotkey::TargetWeld},
             {"##b.weld", ui::Icon::Weld, "edit.mesh.tool.weld", "edit.mesh.tool.weld.tip", false, Hotkey::Weld},
         };
+        static constexpr LevelCommand kDelete = {"##b.delete", ui::Icon::Delete, "edit.mesh.tool.delete",
+                                                 "edit.mesh.tool.delete_edge.tip", false, Hotkey::Delete};
         ui::RibbonGroup(i18n::tr("ribbon.group.border"), ui::Icon::Border, [&] {
             ui::BeginRibbonRows(2, 0.0f);
             if (Live(true, kA[0], live, Previewing(session, edit::LiveTool::ExtrudeBorder)) ==
@@ -1609,6 +1619,8 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
                 elementOverlay_.Cap();
             if (Live(false, kA[2], live) == ui::RibbonPress::Main)
                 elementOverlay_.Bridge();
+            if (Live(false, kDelete, live) == ui::RibbonPress::Main)
+                elementOverlay_.Delete();
             if (Live(true, kB[0], live) == ui::RibbonPress::Main)
                 elementOverlay_.CreatePolygon();
             ImGui::SameLine(0.0f, ui::RibbonIconGap());

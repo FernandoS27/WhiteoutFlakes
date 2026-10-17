@@ -388,7 +388,9 @@ const char* ToolTipKey(ToolId tool, MeshLevel level) {
     case ToolId::Flip:
         return "edit.mesh.tool.flip.tip";
     case ToolId::Delete:
-        return "edit.mesh.tool.delete.tip";
+        return level == MeshLevel::Vertex   ? "edit.mesh.tool.delete_vertex.tip"
+               : level == MeshLevel::Polygon ? "edit.mesh.tool.delete.tip"
+                                             : "edit.mesh.tool.delete_edge.tip";
     case ToolId::Collapse:
         return "edit.mesh.tool.collapse.tip";
     case ToolId::Duplicate:

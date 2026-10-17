@@ -20,7 +20,7 @@
   "c.level": "{{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}} and {{UI:edit.mesh.level.polygon}}, in that order. The key of the level you are on, or {{KEYT:level_none}}, goes back to {{UI:edit.mesh.level.mesh}}.",
   "c.shift.name": "<kbd>Shift</kbd> on the gizmo",
   "c.shift": "At {{UI:edit.mesh.level.polygon}}, {{UI:edit.mesh.level.border}} and {{UI:edit.mesh.level.edge}} level, <kbd>Shift</kbd> held as a drag begins works on new geometry instead of the selection: {{UI:edit.move}} extrudes, {{UI:edit.scale}} insets and {{UI:edit.rotate}} hinges. It is done when the button is let go, with no box to confirm.",
-  "c.delete": "Deletes the selected polygons and leaves a hole, where {{UI:edit.mesh.tool.remove}} closes the surface over what it takes out.",
+  "c.delete": "Deletes the selected polygons, or every polygon a selected vertex or edge is in, and leaves a hole, where {{UI:edit.mesh.tool.remove}} closes the surface over what it takes out.",
 
   "s.through": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}. With it off, a click or a box takes only what faces you.",
   "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}.</strong> {{UIT:edit.mesh.tool.symmetry.tip}}.",

@@ -177,6 +177,10 @@ UvPickResult PickUvInView(std::span<const PickTarget> targets, const PickView& v
 /// ...and in the 3D view, over the face the pointer's ray hits.
 f32 ViewAutoEdgeReach(std::span<const PickTarget> targets, const PickView& view, std::span<const UvViewMesh> meshes,
                       f32 maxPx);
+/// Auto's most in the 3D view: past it a click takes the face. Tighter than
+/// the Edge level's own reach (`kPickEdgePixels`), which has no face to give
+/// way to.
+inline constexpr f32 kUvAutoEdgePixels = 6.0f;
 
 /// Everything a marquee or a lasso (@p polygon, NDC, y up) holds at @p level,
 /// per mesh, through the element levels' own polygon pick: whole islands at

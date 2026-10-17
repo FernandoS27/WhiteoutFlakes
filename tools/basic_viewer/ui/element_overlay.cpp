@@ -129,6 +129,32 @@ std::vector<u32> DrawnIds(const edit::DrawnMap& map, edit::MeshLevel level, cons
     return ids;
 }
 
+/// The hover as the overlay's constant names it in @p map: a vertex or an edge
+/// by its drawn id, a face by its face id, the prepared face `SetGeosetFaceIds`
+/// gave each drawn triangle. Empty when @p map draws none of @p elements.
+std::vector<u32> HoverIds(const edit::DrawnMap& map, edit::MeshLevel level, const std::vector<u32>& elements) {
+    if (level != edit::MeshLevel::Polygon)
+        return DrawnIds(map, level, elements);
+    std::vector<u32> faces;
+    for (const u32 f : elements)
+        if (std::find(map.faceOf.begin(), map.faceOf.end(), f) != map.faceOf.end())
+            faces.push_back(f);
+    return faces;
+}
+
+/// The drawn edges round @p faces in @p map: a hovered polygon's outline,
+/// which a tint alone loses on a pale texture.
+std::vector<u32> OutlineIds(const edit::DrawnMap& map, const edit::ElementCast& cast, std::span<const u32> faces) {
+    std::vector<u32> edges;
+    for (const u32 f : faces)
+        if (f + 1 < cast.faceEdgeFirst.size())
+            edges.insert(edges.end(), cast.faceEdges.begin() + cast.faceEdgeFirst[f],
+                         cast.faceEdges.begin() + cast.faceEdgeFirst[f + 1]);
+    std::sort(edges.begin(), edges.end());
+    edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
+    return DrawnIds(map, edit::MeshLevel::Edge, edges);
+}
+
 } // namespace
 
 namespace {
@@ -790,16 +816,20 @@ void ElementOverlay::PublishUv(edit::EditSession& session, edit::MeshLevel level
     }
     i32 hoverGeoset = -1;
     std::vector<u32> hoverIds;
+    std::vector<u32> outline;
     if (hoverMesh < views.drawn.size() && !hover.empty()) {
+        const edit::PreparedMesh* view = views.Of(hoverMesh);
         for (const edit::DrawnMap& map : views.drawn[hoverMesh]) {
-            hoverIds = DrawnIds(map, hoverLevel, hover);
+            hoverIds = HoverIds(map, hoverLevel, hover);
             if (!hoverIds.empty()) {
                 hoverGeoset = static_cast<i32>(map.geoset);
+                if (hoverLevel == edit::MeshLevel::Polygon && view)
+                    outline = OutlineIds(map, view->cast, hoverIds);
                 break;
             }
         }
     }
-    service.SetMeshHover(handle, hoverGeoset, KindOf(hoverLevel), hoverIds);
+    service.SetMeshHover(handle, hoverGeoset, KindOf(hoverLevel), hoverIds, outline);
 }
 
 edit::ElementScope ElementOverlay::MeshLevelScope(edit::EditSession& session) {
@@ -954,6 +984,7 @@ edit::PickView ElementOverlay::PickViewAt(ImVec2 pointer) const {
     view.eye = app.Service().Scene().Camera().GetSource();
     view.sight = tools::SightAlong(camera_);
     view.through = session->ElementToolState().through;
+    view.xray = Backfaces(app);
     return view;
 }
 
@@ -965,16 +996,28 @@ void ElementOverlay::Interact(edit::EditSession& session, bool blocked) {
     const edit::ElementViews& views = Views(session);
     const wem::Model& model = session.Document().models[session.ModelIndex()];
 
-    // The cast, again only when the pointer or the selection moved.
+    // The cast, again only when the pointer or anything it reads moved: a zoom,
+    // a frame or a playing pose moves the picture under a still pointer.
     if (!blocked && ImGui::IsMousePosValid() && !select_.Dragging()) {
-        if (mouse.x != castAt_.x || mouse.y != castAt_.y || session.SelectionSerial() != castSerial_) {
-            const edit::PickView pick = PickViewAt(mouse);
+        const edit::PickView pick = PickViewAt(mouse);
+        u64 key = 0xCBF29CE484222325ull;
+        const auto fold = [&](const void* bytes, usize size) {
+            for (usize i = 0; i < size; ++i)
+                key = (key ^ static_cast<const u8*>(bytes)[i]) * 0x100000001B3ull;
+        };
+        const u32 counters[] = {session.SelectionSerial(), session.Generation(), mapsSerial_,
+                                static_cast<u32>(level), pick.through ? 1u : 0u, pick.xray ? 1u : 0u};
+        fold(counters, sizeof(counters));
+        fold(&pose_.key, sizeof(pose_.key));
+        fold(&pick.viewProjection.data, sizeof(pick.viewProjection.data));
+        fold(&pick.documentToRender.data, sizeof(pick.documentToRender.data));
+        if (mouse.x != castAt_.x || mouse.y != castAt_.y || key != castKey_) {
             hovered_ = level == edit::MeshLevel::Vertex   ? edit::PickVertex(targets, pick)
                        : level == edit::MeshLevel::Edge   ? edit::PickEdge(targets, pick, false)
                        : level == edit::MeshLevel::Border ? edit::PickEdge(targets, pick, true)
                                                           : edit::PickPolygon(targets, pick);
             castAt_ = mouse;
-            castSerial_ = session.SelectionSerial();
+            castKey_ = key;
         }
     } else if (!select_.Pressing()) {
         hovered_ = {};
@@ -1172,28 +1215,27 @@ void ElementOverlay::Publish(edit::EditSession& session) {
     // The kind the hover actually IS, which a tool taking its own picks can
     // change without the level changing under it.
     const edit::MeshLevel hoverLevel = HoverLevel(level);
+    std::vector<u32> outline;
     if (hovered_.Hit() && hovered_.mesh < views.drawn.size()) {
         const edit::PreparedMesh* view = views.Of(hovered_.mesh);
         std::vector<u32> elements;
-        if (view)
+        if (hoverLevel == edit::MeshLevel::Polygon)
+            elements = {hovered_.element};
+        else if (view)
             elements = edit::ElementsOfPick(hoverLevel, hovered_.element,
                                             view->View(session.Document().models[session.ModelIndex()], hovered_.mesh),
                                             view->points);
         for (const edit::DrawnMap& map : views.drawn[hovered_.mesh]) {
-            if (hoverLevel == edit::MeshLevel::Polygon) {
-                if (std::find(map.faceOf.begin(), map.faceOf.end(), hovered_.element) == map.faceOf.end())
-                    continue;
-                hoverIds = {hovered_.element};
-            } else {
-                hoverIds = DrawnIds(map, hoverLevel, elements);
-            }
+            hoverIds = HoverIds(map, hoverLevel, elements);
             if (!hoverIds.empty()) {
                 hoverGeoset = static_cast<i32>(map.geoset);
+                if (hoverLevel == edit::MeshLevel::Polygon && view)
+                    outline = OutlineIds(map, view->cast, hoverIds);
                 break;
             }
         }
     }
-    service.SetMeshHover(handle, hoverGeoset, KindOf(hoverLevel), hoverIds);
+    service.SetMeshHover(handle, hoverGeoset, KindOf(hoverLevel), hoverIds, outline);
 }
 
 void ElementOverlay::Run(edit::ElementCommand command) {
@@ -2397,9 +2439,11 @@ std::span<const MeshToolKey> MeshToolKeys() {
         {Hotkey::MakeFace, kVertex, T::CreatePolygon},
         // Remove deletes what the level is, as Blender's X does: the ring
         // closed at the Vertex and Edge levels, the hole left at the Polygon
-        // level. Del keeps doing the same.
+        // level. Del is 3ds Max's Delete at every level: the polygons the
+        // selection is in go, leaving a hole.
         {Hotkey::Remove, static_cast<u8>(kVertex | kEdge), T::Remove},
         {Hotkey::Remove, kPolygon, T::Delete},
+        {Hotkey::Delete, static_cast<u8>(kVertex | kEdge | kBorder | kPolygon), T::Delete},
         {Hotkey::Detach, kPolygon, T::Detach},
         {Hotkey::Extrude, static_cast<u8>(kEdge | kBorder), T::ExtrudeBorder},
         {Hotkey::Extrude, kPolygon, T::Extrude},

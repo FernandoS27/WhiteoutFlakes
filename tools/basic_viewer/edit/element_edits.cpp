@@ -1716,7 +1716,8 @@ ToolRefusal RunRemove(const ElementScope& scope, MeshLevel level) {
 }
 
 ToolRefusal RunDelete(const ElementScope& scope, MeshLevel level) {
-    if (level != MeshLevel::Polygon)
+    // Whole meshes go through the Mesh panel's question instead (§7.5).
+    if (level == MeshLevel::Mesh)
         return {.model = wem::geom::ModelRefusal::EmptySelection};
     return PressOverSelection(scope, level, true, [&](wem::Mesh& mesh, const wem::geom::ElementSet& set) {
         return geom::PlanDelete(mesh, set);

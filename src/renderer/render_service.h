@@ -398,7 +398,10 @@ public:
     // stage: vertices and edges by the geoset's own ids, a face by its face id,
     // up to core::kMeshHoverMax. Empty `ids` clears. Held in the overlay's
     // constant buffer: a change writes the constant, never the element buffer.
-    void SetMeshHover(u32 actor, i32 geosetId, core::MeshElementKind kind, std::span<const u32> ids);
+    // `outline`: edges of the same geoset drawn Hovered beside them, as many as
+    // fit after the ids: a hovered polygon's own, which a tint alone can lose.
+    void SetMeshHover(u32 actor, i32 geosetId, core::MeshElementKind kind, std::span<const u32> ids,
+                      std::span<const u32> outline = {});
     // The renderer's own edge list for `geosetId`, in the numbering Edge flags
     // and edge hovers use; empty for an actor or geoset it lacks.
     std::vector<core::MeshEdge> GeosetOverlayEdges(u32 actor, i32 geosetId) const;

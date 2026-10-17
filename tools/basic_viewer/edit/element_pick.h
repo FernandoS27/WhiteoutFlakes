@@ -39,6 +39,10 @@ struct ElementCast {
     /// edge of the view. Two vertices each, and the face they cut.
     std::vector<u32> diagonalVertex;
     std::vector<u32> diagonalFace;
+    /// Per face slot, the edges round it: `faceEdges[faceEdgeFirst[f] ..
+    /// faceEdgeFirst[f + 1])`. What the pointer on a face picks from.
+    std::vector<u32> faceEdgeFirst;
+    std::vector<u32> faceEdges;
 
     bool Empty() const {
         return triangleFace.empty();
@@ -73,6 +77,9 @@ struct PickView {
     Vector3f sight{0, 0, 0};
     /// Select Through (§4.4): nothing the surface hides is skipped.
     bool through = false;
+    /// The cage is drawn through the surface (the viewport's Backfaces), so a
+    /// hidden element is in sight too and is not passed over for a shown one.
+    bool xray = false;
 };
 
 /// What a pick found, in the prepared view's numbering.
@@ -88,14 +95,18 @@ struct ElementPick {
 /// A visible point within this many pixels beats the surface under the pointer.
 inline constexpr f32 kPickVertexPixels = 8.0f;
 /// The nearest edge within this many pixels is picked.
-inline constexpr f32 kPickEdgePixels = 6.0f;
+inline constexpr f32 kPickEdgePixels = 8.0f;
 
-/// The point under the pointer (§4.4): a visible point within
-/// `kPickVertexPixels`, nearest first, else the hit triangle's corner nearest
-/// by barycentric weight.
+// Every pick near the pointer (§4.4) ranks the same way: the nearest element
+// in sight within reach; else, with the pointer on the surface, the nearest of
+// the face under it, however far; else, under Select Through, the nearest
+// hidden one within reach. With the cage drawn through the surface (`xray`) a
+// hidden element is in sight too, and loses only a tie to a shown one.
+
+/// The point under the pointer: the ranking above, over points.
 ElementPick PickVertex(std::span<const PickTarget> targets, const PickView& view);
 /// Snap to Vertex's reach (§5.3): the Vertex pick's, raised by two pixels.
-inline constexpr f32 kSnapPixels = 10.0f;
+inline constexpr f32 kSnapPixels = kPickVertexPixels + 2.0f;
 
 /// Snap to Vertex's target (§5.3): the visible point nearest the pointer
 /// within `kSnapPixels`, skipping every point with a member in
@@ -104,14 +115,13 @@ inline constexpr f32 kSnapPixels = 10.0f;
 ElementPick PickSnapPoint(std::span<const PickTarget> targets, const PickView& view,
                           std::span<const std::vector<u32>> moving, Vector3f& at);
 
-/// The nearest projected edge within `kPickEdgePixels`, visible at its closest
-/// point unless `through`; with @p bordersOnly, among border edges alone.
+/// The edge under the pointer: the ranking above, over edges, an edge in sight
+/// where it is nearest; with @p bordersOnly, over border edges alone.
 ElementPick PickEdge(std::span<const PickTarget> targets, const PickView& view, bool bordersOnly);
 /// The face of the hit triangle.
 ElementPick PickPolygon(std::span<const PickTarget> targets, const PickView& view);
-/// Turn's pick (§3.4): the nearest projected diagonal within
-/// `kPickEdgePixels`, visible unless `through`. `element` is its index in the
-/// cast's diagonal list.
+/// Turn's pick (§3.4): the ranking above, over diagonals. `element` is its
+/// index in the cast's diagonal list.
 ElementPick PickDiagonal(std::span<const PickTarget> targets, const PickView& view);
 
 /// One mesh's share of a marquee or a lasso.

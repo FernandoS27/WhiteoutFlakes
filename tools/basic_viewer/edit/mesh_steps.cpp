@@ -63,10 +63,12 @@ u8 LevelsOf(ToolId tool) {
     case ToolId::MakePlanar:
     case ToolId::EditTriangulation:
     case ToolId::Detach:
-    case ToolId::Delete:
     case ToolId::Flip:
     case ToolId::Duplicate:
         return kPolygon;
+    // 3ds Max's Delete: a polygon, or every polygon a vertex or an edge is in.
+    case ToolId::Delete:
+        return static_cast<u8>(kVertex | kEdge | kBorder | kPolygon);
     case ToolId::Cap:
         return kBorder;
     // Border Extrude runs wherever border edges can be selected: whole loops at
@@ -290,7 +292,6 @@ PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level) {
     case ToolId::Inset:
     case ToolId::MakePlanar:
     case ToolId::Detach:
-    case ToolId::Delete:
     case ToolId::Flip:
     case ToolId::Duplicate:
     case ToolId::ToQuads:
@@ -300,7 +301,7 @@ PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level) {
     case ToolId::ControlGizmo:
         return PickKind::Polygon;
     default:
-        // Weld, Target Weld, Bridge, Connect, Remove, Collapse, Create Polygon:
+        // Weld, Target Weld, Bridge, Connect, Remove, Collapse, Delete, Create Polygon:
         // the level's own elements, which is how each already reads them.
         return OfLevel(level);
     }
@@ -483,13 +484,15 @@ std::span<const ToolId> ToolsOffered(MeshLevel level) {
                                        ToolId::Primitive,   ToolId::ControlGizmo, ToolId::Mirror};
     static constexpr ToolId kVertex[] = {ToolId::Weld,   ToolId::TargetWeld,    ToolId::Connect,
                                          ToolId::Cut,    ToolId::Collapse,      ToolId::Remove,
-                                         ToolId::CreatePolygon};
+                                         ToolId::Delete, ToolId::CreatePolygon};
     static constexpr ToolId kEdge[] = {ToolId::Chamfer,  ToolId::Connect,  ToolId::LoopCut,
                                        ToolId::InsertVertex, ToolId::Divide, ToolId::Cut,
                                        ToolId::Turn,     ToolId::Collapse, ToolId::Remove,
-                                       ToolId::Hard,     ToolId::Soft,     ToolId::ExtrudeBorder};
+                                       ToolId::Delete,   ToolId::Hard,     ToolId::Soft,
+                                       ToolId::ExtrudeBorder};
     static constexpr ToolId kBorder[] = {ToolId::ExtrudeBorder, ToolId::Cap,        ToolId::Bridge,
-                                         ToolId::CreatePolygon, ToolId::TargetWeld, ToolId::Weld};
+                                         ToolId::CreatePolygon, ToolId::TargetWeld, ToolId::Weld,
+                                         ToolId::Delete};
     static constexpr ToolId kPolygon[] = {
         ToolId::Extrude,    ToolId::Inset,     ToolId::Hinge,      ToolId::Slice,      ToolId::Bridge,
         ToolId::Detach,     ToolId::Duplicate, ToolId::Symmetrize, ToolId::MakePlanar,

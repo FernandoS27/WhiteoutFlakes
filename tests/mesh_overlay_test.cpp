@@ -686,6 +686,10 @@ TEST_CASE("A hover names its count and its kind in one word", "[mesh_overlay][mo
     // Past the constant buffer's room the count stops at it.
     CHECK(PackMeshHover(MeshElementKind::Vertex, 500) == kMeshHoverMax);
     CHECK(kMeshHoverMax == 64u);
+    // A polygon's outline counts above the kind, in the room the ids leave.
+    CHECK(PackMeshHover(MeshElementKind::Face, 1, 4) == (1u | (1u << 8) | (4u << 16)));
+    CHECK(PackMeshHover(MeshElementKind::Face, 62, 9) == (62u | (1u << 8) | (2u << 16)));
+    CHECK(PackMeshHover(MeshElementKind::Face, 64, 9) == (64u | (1u << 8)));
     CHECK(sizeof(MeshOverlayCbData::hoverIds) == 16 * 4 * sizeof(u32));
     // And the diagonal is a state bit nothing else uses.
     for (const u8 older : {kMeshElementSelected, kMeshElementHovered, kMeshElementHidden,

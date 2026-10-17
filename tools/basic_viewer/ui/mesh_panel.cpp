@@ -260,6 +260,9 @@ void MeshPanel::BuildList(edit::EditSession& session) {
     ImGui::TableHeadersRow();
 
     static const wem::MdxConverter converter;
+    // The header pushes each column's index too: row 0's eye would be the eye
+    // column's header without a scope of its own.
+    ImGui::PushID("rows");
     for (u32 m = 0; m < count; ++m) {
         const wem::Mesh& mesh = model.meshes[m];
         const MeshOverlay::Absent absent = overlay_.WhyAbsent(m);
@@ -368,6 +371,7 @@ void MeshPanel::BuildList(edit::EditSession& session) {
             ImGui::PopStyleColor();
         ImGui::PopID();
     }
+    ImGui::PopID();
     ImGui::EndTable();
 }
 

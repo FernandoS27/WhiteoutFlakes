@@ -20,7 +20,7 @@
   "c.level": "{{UI:edit.mesh.level.vertex}}、{{UI:edit.mesh.level.edge}}、{{UI:edit.mesh.level.border}}、{{UI:edit.mesh.level.polygon}}の順です。今いるレベルのキー、または {{KEYT:level_none}} で、{{UI:edit.mesh.level.mesh}}に戻ります。",
   "c.shift.name": "ギズモで <kbd>Shift</kbd>",
   "c.shift": "{{UI:edit.mesh.level.polygon}}、{{UI:edit.mesh.level.border}}、{{UI:edit.mesh.level.edge}}の各レベルでは、ドラッグの開始時に <kbd>Shift</kbd> を押していると、選択ではなく新しいジオメトリに対して動作します。{{UI:edit.move}}は押し出し、{{UI:edit.scale}}はインセット、{{UI:edit.rotate}}はヒンジになります。ボタンを離した時点で完了し、確定のためのボックスは出ません。",
-  "c.delete": "選択したポリゴンを削除し、穴を残します。これに対して{{UI:edit.mesh.tool.remove}}は、取り除いた部分の上で表面を閉じます。",
+  "c.delete": "選択したポリゴン、または選択した頂点やエッジを含むすべてのポリゴンを削除し、穴を残します。これに対して{{UI:edit.mesh.tool.remove}}は、取り除いた部分の上で表面を閉じます。",
 
   "s.through": "<strong>{{UI:edit.mesh.select.through}}。</strong>{{UIT:edit.mesh.select.through.tip}}。オフのときは、クリックでも矩形でも、手前を向いているものだけが選ばれます。",
   "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}。</strong>{{UIT:edit.mesh.tool.symmetry.tip}}。",

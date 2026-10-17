@@ -20,7 +20,7 @@
   "c.level": "{{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}} e {{UI:edit.mesh.level.polygon}}, in quest'ordine. Il tasto del livello in cui ti trovi, oppure {{KEYT:level_none}}, riporta a {{UI:edit.mesh.level.mesh}}.",
   "c.shift.name": "<kbd>Maiusc</kbd> sul gizmo",
   "c.shift": "Ai livelli {{UI:edit.mesh.level.polygon}}, {{UI:edit.mesh.level.border}} e {{UI:edit.mesh.level.edge}}, <kbd>Maiusc</kbd> tenuto premuto all'inizio di un trascinamento lavora su nuova geometria invece che sulla selezione: {{UI:edit.move}} estrude, {{UI:edit.scale}} crea un inserto e {{UI:edit.rotate}} ruota a cerniera. È fatto quando il tasto del mouse viene rilasciato, senza un riquadro da confermare.",
-  "c.delete": "Elimina i poligoni selezionati e lascia un buco, mentre {{UI:edit.mesh.tool.remove}} chiude la superficie sopra ciò che toglie.",
+  "c.delete": "Elimina i poligoni selezionati, o ogni poligono di cui fa parte un vertice o uno spigolo selezionato, e lascia un buco, mentre {{UI:edit.mesh.tool.remove}} chiude la superficie sopra ciò che toglie.",
 
   "s.through": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}. Quando è disattivato, un clic o un riquadro prende solo ciò che è rivolto verso di te.",
   "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}.</strong> {{UIT:edit.mesh.tool.symmetry.tip}}.",

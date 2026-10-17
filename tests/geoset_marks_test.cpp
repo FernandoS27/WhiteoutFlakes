@@ -9,6 +9,7 @@
 #include "renderer/model/model_instance.h"
 
 #include <iterator>
+#include <span>
 #include <vector>
 
 using namespace whiteout::flakes;
@@ -173,6 +174,21 @@ TEST_CASE("A display or a hover asks for the marks style and a hover repacks not
     rm.overlay.SetHover(1, core::MeshElementKind::Vertex, many);
     CHECK(rm.overlay.hoverIds.size() == core::kMeshHoverMax);
     rm.overlay.SetHover(1, core::MeshElementKind::Vertex, {});
+
+    // A polygon's outline rides beside its face, in the room the ids leave;
+    // a change of the outline alone is a change, and no hover keeps none.
+    const u32 face[] = {7};
+    const u32 edges[] = {3, 4, 9};
+    CHECK(rm.overlay.SetHover(6, core::MeshElementKind::Face, face, edges));
+    CHECK(rm.overlay.hoverOutline == std::vector<u32>{3, 4, 9});
+    CHECK_FALSE(rm.overlay.SetHover(6, core::MeshElementKind::Face, face, edges));
+    CHECK(rm.overlay.SetHover(6, core::MeshElementKind::Face, face));
+    CHECK(rm.overlay.hoverOutline.empty());
+    rm.overlay.SetHover(6, core::MeshElementKind::Face, std::span<const u32>(many).first(62), edges);
+    CHECK(rm.overlay.hoverOutline.size() == 2);
+    CHECK(rm.overlay.SetHover(6, core::MeshElementKind::Face, {}, edges));
+    CHECK(rm.overlay.hoverOutline.empty());
+    CHECK_FALSE(rm.overlay.Hovers(6));
 
     // A display, sorted by id and found by it.
     const core::GeosetElementDisplay display[] = {{.geosetId = 9, .cage = true},

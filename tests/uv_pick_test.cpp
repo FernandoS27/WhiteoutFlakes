@@ -266,9 +266,12 @@ struct Sheet3 {
         targets = {{0, &prepared.points, &prepared.cast}};
         meshes = {{prepared.copy.get(), &prepared.points, &target}};
     }
-    /// What a click takes at Auto, with or without a modifier held.
+    /// What a click takes at Auto, with or without a modifier held: the
+    /// overlay's own question (`UvOverlay::EdgeInReach`).
     edit::UvLevel AutoLevel(f32 x, f32 y, edit::UvLevel current, bool modifier) const {
-        const bool edge = edit::PickEdge(targets, ViewAt(x, y), false).Hit();
+        const edit::ElementPick pick = edit::PickEdge(targets, ViewAt(x, y), false);
+        const bool edge = pick.Hit() && pick.pixels <= edit::ViewAutoEdgeReach(targets, ViewAt(x, y), meshes,
+                                                                               edit::kUvAutoEdgePixels);
         return edit::ClickLevel(current, true, modifier, edge);
     }
 };
@@ -277,7 +280,7 @@ struct Sheet3 {
 
 TEST_CASE("uv pick: Auto takes an edge within reach and a face beyond it", "[edit][uv][pick]") {
     const Sheet3 sheet;
-    // The edge at x = 1 is 5 pixels away at 1.025 and 7 at 1.035 (kPickEdgePixels
+    // The edge at x = 1 is 5 pixels away at 1.025 and 7 at 1.035 (Auto's reach
     // is 6).
     CHECK(sheet.AutoLevel(1.025f, 1.5f, edit::UvLevel::Face, false) == edit::UvLevel::Edge);
     CHECK(sheet.AutoLevel(1.035f, 1.5f, edit::UvLevel::Edge, false) == edit::UvLevel::Face);

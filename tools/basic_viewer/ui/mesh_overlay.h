@@ -135,11 +135,13 @@ private:
     edit::ViewPose pose_;
     std::vector<std::vector<Vector3f>> posed_;
     u64 posedKey_ = 0;
-    // The cast is repeated only when the pointer, the document or the pose moved.
+    // The cast is repeated only when the pointer, the document, the pose or
+    // the view moved.
     ImVec2 castAt_{-1.0f, -1.0f};
     u32 castGeneration_ = ~0u;
     u32 castNumbering_ = ~0u;
     u64 castPose_ = 0;
+    u64 castView_ = 0; ///< The camera's projection and the actor's place, hashed.
     ui::DragSelect region_;
     bool wantsMouse_ = false;
     /// The actor last given marks, so leaving the workspace, or switching to a

@@ -122,6 +122,7 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         r.Opens(ui::Icon::Visible, "viewport.section.view", MeshSubmenu::View);
         r.EndSectors();
         r.Command(ui::Icon::Remove, "edit.mesh.tool.remove", C::Remove);
+        r.Command(ui::Icon::Delete, "edit.mesh.tool.delete", C::Delete);
         r.Command(ui::Icon::CreatePolygon, "edit.mesh.tool.create_polygon", C::CreatePolygon);
         break;
     case MeshLevel::Edge:
@@ -141,6 +142,7 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         r.EndSectors();
         r.Command(ui::Icon::Collapse, "edit.mesh.tool.collapse", C::Collapse);
         r.Command(ui::Icon::Remove, "edit.mesh.tool.remove", C::Remove);
+        r.Command(ui::Icon::Delete, "edit.mesh.tool.delete", C::Delete);
         r.Command(ui::Icon::InsertVertex, "edit.mesh.tool.insert_vertex", C::InsertVertex);
         r.Command(ui::Icon::InsertVertex, "edit.mesh.tool.divide", C::Divide);
         r.Command(ui::Icon::Turn, "edit.mesh.tool.turn", C::Turn);
@@ -158,6 +160,7 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         r.Opens(ui::Icon::Visible, "viewport.section.view", MeshSubmenu::View);
         r.EndSectors();
         r.Command(ui::Icon::TargetWeld, "edit.mesh.tool.target_weld", C::TargetWeld);
+        r.Command(ui::Icon::Delete, "edit.mesh.tool.delete", C::Delete);
         break;
     case MeshLevel::Polygon:
         r.Command(ui::Icon::Extrude, "edit.mesh.tool.extrude", C::Extrude);

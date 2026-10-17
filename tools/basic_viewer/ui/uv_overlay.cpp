@@ -671,7 +671,7 @@ void UvOverlay::Interact(edit::EditSession& session, const edit::ElementScope& s
 bool UvOverlay::EdgeInReach(std::span<const edit::PickTarget> targets, const edit::PickView& view,
                             std::span<const edit::UvViewMesh> meshes) {
     const edit::ElementPick edge = edit::PickEdge(targets, view, false);
-    return edge.Hit() && edge.pixels <= edit::ViewAutoEdgeReach(targets, view, meshes, edit::kPickEdgePixels);
+    return edge.Hit() && edge.pixels <= edit::ViewAutoEdgeReach(targets, view, meshes, edit::kUvAutoEdgePixels);
 }
 
 std::vector<edit::UvViewMesh> UvOverlay::ViewMeshes(edit::EditSession& session, const edit::ElementScope& scope) {

@@ -742,11 +742,11 @@ void RenderService::SetGeosetFaceGroups(u32 actor, i32 geosetId, std::span<const
 }
 
 void RenderService::SetMeshHover(u32 actor, i32 geosetId, core::MeshElementKind kind,
-                                 std::span<const u32> ids) {
+                                 std::span<const u32> ids, std::span<const u32> outline) {
     model::Actor* a = Scene().Actors().Find(actor);
     if (!a)
         return;
-    a->render.overlay.SetHover(geosetId, kind, ids);
+    a->render.overlay.SetHover(geosetId, kind, ids, outline);
 }
 
 std::vector<core::MeshEdge> RenderService::GeosetOverlayEdges(u32 actor, i32 geosetId) const {

@@ -45,7 +45,7 @@ Most of these put up a preview and wait for <kbd>Enter</kbd>: see [tools that sh
 | *Target Weld* | Click a vertex, then the vertex to weld it onto | <kbd>Shift</kbd>+<kbd>M</kbd> |
 | *Bridge* | Join two border loops with a band of polygons | <kbd>Shift</kbd>+<kbd>B</kbd> |
 | *Remove* | Dissolve: the surface stays closed | <kbd>X</kbd>, <kbd>Backspace</kbd> |
-| *Delete* | Deletes the selected polygons and leaves a hole, where *Remove* closes the surface over what it takes out. | <kbd>Del</kbd> |
+| *Delete* | Deletes the selected polygons, or every polygon a selected vertex or edge is in, and leaves a hole, where *Remove* closes the surface over what it takes out. | <kbd>Del</kbd> |
 | *Detach* | Move the selected polygons out of their mesh | <kbd>P</kbd> |
 | *Symmetrize* | Replace one side of the mesh with a mirror of the other | <kbd>Ctrl</kbd>+<kbd>M</kbd> |
 | *Control Gizmo* | Put a lattice of control points round the selected meshes: moving its points bends the meshes inside it | <kbd>Ctrl</kbd>+<kbd>G</kbd> |

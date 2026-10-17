@@ -386,8 +386,8 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
     const core::GeosetElementDisplay* display =
         draw.ghost && !seeThrough ? nullptr : overlay.DisplayOf(geosetId);
     const bool hovered = overlay.Hovers(geosetId);
-    const u32 hover = hovered ? core::PackMeshHover(overlay.hoverKind,
-                                                    static_cast<u32>(overlay.hoverIds.size()))
+    const u32 hover = hovered ? core::PackMeshHover(overlay.hoverKind, static_cast<u32>(overlay.hoverIds.size()),
+                                                    static_cast<u32>(overlay.hoverOutline.size()))
                               : 0u;
     core::MeshOverlayStyle style = frame_.overlay;
     DebugView colourView = frame_.view;
@@ -482,9 +482,14 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
             c->edgeBase = g.layout.edgeBase;
             c->faceBase = g.layout.faceBase;
             c->hover = hover;
-            if (hover != 0)
-                std::memcpy(c->hoverIds, overlay.hoverIds.data(),
-                            std::min<usize>(overlay.hoverIds.size(), core::kMeshHoverMax) * sizeof(u32));
+            if (hover != 0) {
+                // The outline's edges after the ids, as many as PackMeshHover counted.
+                const usize ids = std::min<usize>(overlay.hoverIds.size(), core::kMeshHoverMax);
+                const usize edges = std::min<usize>(overlay.hoverOutline.size(), core::kMeshHoverMax - ids);
+                std::memcpy(c->hoverIds, overlay.hoverIds.data(), ids * sizeof(u32));
+                if (edges != 0)
+                    std::memcpy(c->hoverIds + ids, overlay.hoverOutline.data(), edges * sizeof(u32));
+            }
             c->faceIdBase = g.layout.faceIdCount != 0 ? g.layout.faceIdBase : core::kMeshNoFaceIds;
             c->groupBase = g.layout.groupCount != 0 ? g.layout.groupBase : core::kMeshNoFaceIds;
             Copy4(c->diagonalColor, colors.diagonal);

@@ -20,7 +20,7 @@
   "c.level": "{{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}} e {{UI:edit.mesh.level.polygon}}, nessa ordem. A tecla do nível em que você está, ou {{KEYT:level_none}}, volta para {{UI:edit.mesh.level.mesh}}.",
   "c.shift.name": "<kbd>Shift</kbd> no gizmo",
   "c.shift": "Nos níveis {{UI:edit.mesh.level.polygon}}, {{UI:edit.mesh.level.border}} e {{UI:edit.mesh.level.edge}}, <kbd>Shift</kbd> pressionado quando um arrasto começa atua sobre geometria nova em vez da seleção: {{UI:edit.move}} extruda, {{UI:edit.scale}} faz uma inserção e {{UI:edit.rotate}} gira em dobradiça. A operação termina quando o botão é solto, sem caixa para confirmar.",
-  "c.delete": "Exclui os polígonos selecionados e deixa um buraco, enquanto {{UI:edit.mesh.tool.remove}} fecha a superfície sobre o que retira.",
+  "c.delete": "Exclui os polígonos selecionados, ou todo polígono de que um vértice ou uma aresta selecionados fazem parte, e deixa um buraco, enquanto {{UI:edit.mesh.tool.remove}} fecha a superfície sobre o que retira.",
 
   "s.through": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}. Com ele desligado, um clique ou uma caixa pega só o que está de frente para você.",
   "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}.</strong> {{UIT:edit.mesh.tool.symmetry.tip}}.",

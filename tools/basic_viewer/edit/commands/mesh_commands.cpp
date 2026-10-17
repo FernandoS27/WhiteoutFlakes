@@ -545,7 +545,8 @@ const OpEntry kOps[] = {
      kVertices | kEdges | kFaces, "", OpCollapse, kRemoves},
     {"mesh_dissolve", "Dissolve the selected edges (or vertices), merging the faces either side.", MeshLevel::Edge,
      kEdges | kVertices, R"("clean_vertices":{"type":"boolean","default":false})", OpDissolve, kRemoves},
-    {"mesh_delete", "Delete the selected faces, leaving a hole.", MeshLevel::Polygon, kFaces, "", OpDelete, kRemoves},
+    {"mesh_delete", "Delete the selected faces, or every face using the selected vertices or edges, leaving a hole.",
+     MeshLevel::Polygon, kFaces | kVertices | kEdges | kBorders, "", OpDelete, kRemoves},
     {"mesh_cap", "Close each selected border loop with one face.", MeshLevel::Border, kBorders, "", OpCap, kWrites},
     {"mesh_flip", "Reverse the selected faces' winding.", MeshLevel::Polygon, kFaces, "", OpFlip, kWrites},
     {"mesh_hard", "Hard shading: the selected edges; every edge of the selected faces, so they shade flat; every "

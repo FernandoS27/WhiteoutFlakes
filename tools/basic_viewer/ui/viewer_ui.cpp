@@ -742,8 +742,8 @@ void ViewerUI::HandleShortcuts() {
             ran = softOverlay_.DeleteSite(); // the picked site of a Drip
         else if (state.workspace == Workspace::Workshop)
             ran = workshopPanel_.EraseSelected();
-        else if (state.workspace == Workspace::Mesh && session->Level() == edit::MeshLevel::Polygon)
-            elementOverlay_.Delete(); // the selected polygons, leaving a hole (§3.7)
+        // At an element level Del is a tool key (`MeshToolKeys`): the polygons
+        // the selection is in, leaving a hole (§3.7).
         else if (state.workspace == Workspace::Mesh && session->Level() == edit::MeshLevel::Mesh)
             meshPanel_.RequestDelete(); // the selected MESHES, after the question (§7.5)
         // In Simulate, Delete takes spans, never a record (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §5.3).

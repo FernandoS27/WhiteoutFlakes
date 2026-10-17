@@ -20,7 +20,7 @@
   "c.level": "{{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}} et {{UI:edit.mesh.level.polygon}}, dans cet ordre. La touche du niveau où vous êtes, ou {{KEYT:level_none}}, revient à {{UI:edit.mesh.level.mesh}}.",
   "c.shift.name": "<kbd>Maj</kbd> sur le gizmo",
   "c.shift": "Aux niveaux {{UI:edit.mesh.level.polygon}}, {{UI:edit.mesh.level.border}} et {{UI:edit.mesh.level.edge}}, <kbd>Maj</kbd> maintenue au début d'un glissement travaille sur de la géométrie nouvelle au lieu de la sélection : {{UI:edit.move}} extrude, {{UI:edit.scale}} incruste et {{UI:edit.rotate}} fait charnière. C'est fait dès que le bouton est relâché, sans boîte à confirmer.",
-  "c.delete": "Supprime les polygones sélectionnés et laisse un trou, là où {{UI:edit.mesh.tool.remove}} referme la surface sur ce qu'il enlève.",
+  "c.delete": "Supprime les polygones sélectionnés, ou tout polygone auquel appartient un sommet ou une arête sélectionnés, et laisse un trou, là où {{UI:edit.mesh.tool.remove}} referme la surface sur ce qu'il enlève.",
 
   "s.through": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}. Quand elle est désactivée, un clic ou un cadre ne prend que ce qui vous fait face.",
   "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}.</strong> {{UIT:edit.mesh.tool.symmetry.tip}}.",

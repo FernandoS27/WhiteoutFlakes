@@ -20,7 +20,7 @@
   "c.level": "{{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}} и {{UI:edit.mesh.level.polygon}}, в таком порядке. Клавиша того уровня, на котором вы находитесь, или {{KEYT:level_none}} возвращает на уровень {{UI:edit.mesh.level.mesh}}.",
   "c.shift.name": "<kbd>Shift</kbd> на гизмо",
   "c.shift": "На уровнях {{UI:edit.mesh.level.polygon}}, {{UI:edit.mesh.level.border}} и {{UI:edit.mesh.level.edge}} клавиша <kbd>Shift</kbd>, зажатая в начале перетаскивания, работает с новой геометрией вместо выделения: {{UI:edit.move}} выдавливает, {{UI:edit.scale}} делает вставку, а {{UI:edit.rotate}} поворачивает на шарнире. Всё готово, когда кнопка отпущена, без окошка для подтверждения.",
-  "c.delete": "Удаляет выделенные полигоны и оставляет дыру, тогда как {{UI:edit.mesh.tool.remove}} замыкает поверхность над тем, что убирает.",
+  "c.delete": "Удаляет выделенные полигоны или все полигоны, в которые входит выделенная вершина или ребро, и оставляет дыру, тогда как {{UI:edit.mesh.tool.remove}} замыкает поверхность над тем, что убирает.",
 
   "s.through": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}. Если выключено, щелчок или рамка берёт только то, что обращено к вам.",
   "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}.</strong> {{UIT:edit.mesh.tool.symmetry.tip}}.",

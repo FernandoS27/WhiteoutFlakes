@@ -173,10 +173,18 @@ void MeshOverlay::Interact(edit::EditSession& session, bool blocked) {
     ImGuiIO& io = ImGui::GetIO();
     const ImVec2 mouse = io.MousePos;
 
-    // The cast, again only when the pointer or the document moved.
+    // The cast, again only when the pointer, the document, the pose or the
+    // view moved: a zoom or a frame moves the picture under a still pointer.
+    u64 view = 0xCBF29CE484222325ull;
+    const auto fold = [&](const Matrix44f& m) {
+        for (usize i = 0; i < sizeof(m.data); ++i)
+            view = (view ^ reinterpret_cast<const u8*>(&m.data)[i]) * 0x100000001B3ull;
+    };
+    fold(camera_.viewProj);
+    fold(toRender);
     if (!blocked && ImGui::IsMousePosValid()) {
         if (mouse.x != castAt_.x || mouse.y != castAt_.y || session.Generation() != castGeneration_ ||
-            session.MeshNumbering() != castNumbering_ || posedKey_ != castPose_) {
+            session.MeshNumbering() != castNumbering_ || posedKey_ != castPose_ || view != castView_) {
             Vector3f origin, direction;
             tools::ScreenToRay(camera_, mouse, &origin, &direction);
             const edit::MeshHit hit = edit::PickMesh(model, toRender, origin, direction, pickable_, posed_);
@@ -185,6 +193,7 @@ void MeshOverlay::Interact(edit::EditSession& session, bool blocked) {
             castGeneration_ = session.Generation();
             castNumbering_ = session.MeshNumbering();
             castPose_ = posedKey_;
+            castView_ = view;
         }
     } else if (!region_.Pressing()) {
         hovered_ = kNoMesh;

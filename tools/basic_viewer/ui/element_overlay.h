@@ -695,7 +695,7 @@ private:
     // What is under the pointer, in the prepared view's numbering.
     edit::ElementPick hovered_;
     ImVec2 castAt_{-1.0f, -1.0f};
-    u32 castSerial_ = ~0u;
+    u64 castKey_ = 0; ///< What the cast read besides the pointer, hashed.
     ui::DragSelect select_;
     // The renderer's side, re-sent when it moved.
     edit::FlagPublisher flags_;

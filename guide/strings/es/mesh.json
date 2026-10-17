@@ -20,7 +20,7 @@
   "c.level": "{{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}} y {{UI:edit.mesh.level.polygon}}, en ese orden. La tecla del nivel en el que estás, o {{KEYT:level_none}}, vuelve a {{UI:edit.mesh.level.mesh}}.",
   "c.shift.name": "<kbd>Mayús</kbd> en el gizmo",
   "c.shift": "En los niveles {{UI:edit.mesh.level.polygon}}, {{UI:edit.mesh.level.border}} y {{UI:edit.mesh.level.edge}}, <kbd>Mayús</kbd> pulsada al empezar un arrastre trabaja sobre geometría nueva en lugar de sobre la selección: {{UI:edit.move}} extruye, {{UI:edit.scale}} inserta y {{UI:edit.rotate}} gira en bisagra. Queda hecho al soltar el botón, sin ningún cuadro que confirmar.",
-  "c.delete": "Elimina los polígonos seleccionados y deja un agujero, mientras que {{UI:edit.mesh.tool.remove}} cierra la superficie sobre lo que quita.",
+  "c.delete": "Elimina los polígonos seleccionados, o todos los polígonos de los que forma parte un vértice o una arista seleccionados, y deja un agujero, mientras que {{UI:edit.mesh.tool.remove}} cierra la superficie sobre lo que quita.",
 
   "s.through": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}. Desactivado, un clic o una caja solo toman lo que mira hacia ti.",
   "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}.</strong> {{UIT:edit.mesh.tool.symmetry.tip}}.",

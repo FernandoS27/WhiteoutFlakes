@@ -140,7 +140,8 @@ MeshOverlayLayout MeshOverlayLayoutFor(u32 vertexCount, u32 edgeCount, u32 faceC
 // hovered face is then matched by its triangle number.
 inline constexpr u32 kMeshNoFaceIds = 0xFFFFFFFFu;
 
-// How many elements one hover names at most: four per uint4, sixteen of them.
+// How many elements one hover names at most, its outline's edges included:
+// four per uint4, sixteen of them.
 inline constexpr u32 kMeshHoverMax = 64;
 
 // A geoset whose elements draw in every view, over whatever the frame's style
@@ -410,8 +411,8 @@ struct MeshOverlayCbData {
     u32 vertexBase = 0;
     u32 edgeBase = 0;
     u32 faceBase = 0;
-    /// sections.w: how many `hoverIds` count (low byte), and their
-    /// MeshElementKind above it.
+    /// sections.w: how many `hoverIds` count (low byte), their
+    /// MeshElementKind above it, and above that how many edge ids follow them.
     u32 hover = 0;
     f32 halfViewport[2] = {0, 0};
     f32 edgeWidth = 1.0f;
@@ -436,9 +437,12 @@ struct MeshOverlayCbData {
     u32 hoverIds[kMeshHoverMax] = {};
 };
 
-// sections.w for a hover of @p count elements of @p kind.
-inline constexpr u32 PackMeshHover(MeshElementKind kind, u32 count) {
-    return (count < kMeshHoverMax ? count : kMeshHoverMax) | (static_cast<u32>(kind) << 8);
+// sections.w for a hover of @p count elements of @p kind, and @p outline edges
+// drawn Hovered beside them (a polygon's own), as many as fit after them.
+inline constexpr u32 PackMeshHover(MeshElementKind kind, u32 count, u32 outline = 0) {
+    const u32 kept = count < kMeshHoverMax ? count : kMeshHoverMax;
+    const u32 room = kMeshHoverMax - kept;
+    return kept | (static_cast<u32>(kind) << 8) | ((outline < room ? outline : room) << 16);
 }
 
 } // namespace whiteout::flakes::renderer::core

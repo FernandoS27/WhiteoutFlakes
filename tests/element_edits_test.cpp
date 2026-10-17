@@ -603,16 +603,12 @@ TEST_CASE("Delete leaves a hole and Cap closes it in one entry each", "[elements
     Bench bench;
     const wem::Mesh file = bench.Mesh(0);
     const u32 faces = bench.Mesh(0).faceCount();
-    // One triangle deleted: the level's own command, and only at the Polygon
-    // level.
+    // One triangle deleted.
     std::vector<std::pair<Vector3f, Vector3f>> rim; // the mesh's border before it
     for (u32 e = 0; e < bench.View(0).cast.edgeBorder.size(); ++e)
         if (bench.View(0).cast.edgeBorder[e] != 0)
             rim.emplace_back(bench.View(0).cast.positions[bench.View(0).cast.edgeVertex[e * 2]],
                              bench.View(0).cast.positions[bench.View(0).cast.edgeVertex[e * 2 + 1]]);
-    bench.SelectPoints(0, {{0, 0}});
-    CHECK(edit::RunDelete(bench.Scope(), MeshLevel::Vertex).Refused());
-    bench.session.ElementPicksToChange().ClearAt(MeshLevel::Vertex);
     bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
     REQUIRE_FALSE(edit::RunDelete(bench.Scope(), MeshLevel::Polygon).Refused());
     bench.Refresh();
@@ -646,6 +642,80 @@ TEST_CASE("Delete leaves a hole and Cap closes it in one entry each", "[elements
     CHECK(Same(bench.Mesh(0), holed));
     REQUIRE(bench.session.Undo());
     CHECK(Same(bench.Mesh(0), file));
+}
+
+TEST_CASE("Delete at a vertex or an edge takes the polygons it is in, as 3ds Max's does",
+          "[elements][edits]") {
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    const u32 faces = bench.Mesh(0).faceCount();
+    // The view's polygons with a corner among @p vertices.
+    const auto using_ = [&](const std::vector<u32>& vertices) {
+        const geom::Topology& topology = bench.View(0).View(bench.session.Document().models[0], 0).topology();
+        u32 count = 0;
+        for (u32 f = 0; f < topology.faceCount(); ++f) {
+            bool uses = false;
+            for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f)))
+                uses = uses || std::find(vertices.begin(), vertices.end(), topology.from(h).value()) != vertices.end();
+            count += uses ? 1u : 0u;
+        }
+        return count;
+    };
+
+    // A vertex: every polygon round it, and the corner only they used.
+    bench.SelectPoints(0, {{1, 1}});
+    const u32 around = using_(bench.session.ElementPicks().Find(0)->vertices.Items());
+    REQUIRE(around > 0);
+    REQUIRE_FALSE(edit::RunDelete(bench.Scope(), MeshLevel::Vertex).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() == faces - around);
+    CHECK(bench.PointAt(0, 1, 1) == wem::kInvalidIndex);
+    CHECK(bench.PointAt(0, 0, 0) == wem::kInvalidIndex);
+    CHECK(bench.PointAt(0, 2, 1) != wem::kInvalidIndex);
+    CHECK(bench.session.JournalSize() == 1);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+
+    // An inner edge: the polygon either side of it.
+    bench.Refresh();
+    bench.session.ElementPicksToChange().ClearAt(MeshLevel::Vertex);
+    const u32 edge = bench.EdgeAt(0, {1, 1, 0}, {1, 2, 0});
+    REQUIRE(edge != wem::kInvalidIndex);
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll({edge});
+    REQUIRE_FALSE(edit::RunDelete(bench.Scope(), MeshLevel::Edge).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() == faces - 2);
+    CHECK(bench.EdgeAt(0, {1, 1, 0}, {1, 2, 0}) == wem::kInvalidIndex);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+
+    // A border edge: its one polygon.
+    bench.Refresh();
+    bench.session.ElementPicksToChange().ClearAt(MeshLevel::Edge);
+    const u32 border = bench.EdgeAt(0, {0, 0, 0}, {1, 0, 0});
+    REQUIRE(border != wem::kInvalidIndex);
+    bench.session.ElementPicksToChange().Of(0).borders.SetAll({border});
+    REQUIRE_FALSE(edit::RunDelete(bench.Scope(), MeshLevel::Border).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() == faces - 1);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+    // Whole meshes are the Mesh panel's question, not this press.
+    CHECK(edit::RunDelete(bench.Scope(), MeshLevel::Mesh).Refused());
+}
+
+TEST_CASE("Remove takes every selected vertex, each a ring of its own", "[elements][edits]") {
+    Bench bench;
+    const u32 faces = bench.Mesh(0).faceCount();
+    // The grid's two interior points: each fan becomes one polygon. Each ring
+    // renumbers the mesh, and the second must still be the point selected.
+    bench.SelectPoints(0, {{1, 1}, {2, 1}});
+    REQUIRE_FALSE(edit::RunRemove(bench.Scope(), MeshLevel::Vertex).Refused());
+    bench.Refresh();
+    CHECK(bench.PointAt(0, 1, 1) == wem::kInvalidIndex);
+    CHECK(bench.PointAt(0, 2, 1) == wem::kInvalidIndex);
+    CHECK(bench.Mesh(0).faceCount() < faces);
+    CHECK(bench.session.JournalSize() == 1);
 }
 
 TEST_CASE("Remove closes a ring and Collapse pulls an edge to its centre", "[elements][edits]") {

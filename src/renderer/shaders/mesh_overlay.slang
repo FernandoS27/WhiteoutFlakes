@@ -66,6 +66,13 @@ public static const uint kMeshElementSeam = 64u;
 public static const uint kMeshElementMark = 128u;
 // A dashed line's period, in pixels: on for half, off for half.
 public static const float kMeshOverlayDashPx = 8.0;
+// Above the state byte, set in the vertex stage alone: the element is drawn
+// bolder, a wider edge or a bigger dot, for its own selection or the hover,
+// and a little for a hovered geoset's mark. A selected mesh's every edge in
+// bold would be a smear.
+static const uint kMeshOverlayBoldSelected = 256u;
+static const uint kMeshOverlayBoldHovered = 512u;
+static const uint kMeshOverlayBoldMark = 1024u;
 
 // core::MeshElementKind, as MeshOverlayData::sections.w names a hover's kind.
 public static const uint kMeshElementKindVertex = 0u;
@@ -104,7 +111,8 @@ public struct MeshOverlayData
     public uint4 ctl;
     // Where each section starts in the element buffer: .x vertex records
     // (three per vertex), .y edges, .z faces; .w the hover: how many of
-    // `hover`'s ids count (low byte) and their element kind above it.
+    // `hover`'s ids count (low byte), their element kind above it, and above
+    // that how many edge ids follow them (a hovered polygon's outline).
     public uint4 sections;
     // .xy half the viewport in pixels, .z edge width, .w vertex dot diameter.
     public float4 viewport;
@@ -565,23 +573,35 @@ MeshOverlayVSOut MeshOverlayEdge(MeshOverlayData d, MeshOverlayCorner c, float4 
     dir = (len > 1e-4) ? dir / len : float2(1, 0);
     let across = float2(-dir.y, dir.x);
     // One pixel past the width to feather into, half of one past each end.
-    let width = hardEdge ? d.viewport.z * 2.0 : d.viewport.z;
-    let halfWidth = width * 0.5 + 1.0;
+    let bold = (c.state & kMeshOverlayBoldHovered) != 0u    ? 2.4
+               : (c.state & kMeshOverlayBoldSelected) != 0u ? 1.8
+               : (c.state & kMeshOverlayBoldMark) != 0u     ? 1.4
+                                                            : 1.0;
+    let width = hardEdge ? d.viewport.z * max(bold, 2.0) : d.viewport.z * bold;
+    // The hover takes a rim of the opposite brightness, as a dot does: a pale
+    // hover colour on a pale surface reads by it. A pixel each side, past the
+    // width, so the colour keeps its own.
+    let rimmed = (c.state & kMeshOverlayBoldHovered) != 0u;
+    let rimWidth = rimmed ? 1.0 : 0.0;
+    let halfWidth = width * 0.5 + rimWidth + 1.0;
     let atB = kMeshOverlayEdgeEnd[c.corner] > 0.5;
     let side = kMeshOverlayEdgeSide[c.corner];
     let px = (atB ? pb : pa) + across * side * halfWidth + dir * (atB ? 0.5 : -0.5);
 
     MeshOverlayVSOut o;
     o.position = MeshOverlayPixelToClip(d, px, atB ? b : a);
-    o.color = MeshOverlayOut(d, MeshOverlayStateColor(d, wire, c.state));
-    o.rim = float4(0, 0, 0, 0);
+    let fill = MeshOverlayStateColor(d, wire, c.state);
+    o.color = MeshOverlayOut(d, fill);
+    let luma = dot(fill.rgb, float3(0.2126, 0.7152, 0.0722));
+    o.rim = rimmed ? MeshOverlayOut(d, (luma > 0.5) ? float4(0, 0, 0, fill.a) : float4(1, 1, 1, fill.a))
+                   : float4(0, 0, 0, 0);
     o.weight = 0;
     o.posed = float3(0, 0, 0);
     o.rest = float3(0, 0, 0);
     // .x the pixel distance along the edge from A, for a dashed mark; a dashed
     // line is still a line (.w < 1.5), marked by the quarter.
     let along = atB ? len + 0.5 : -0.5;
-    o.shape = float4(along, side * halfWidth, width * 0.5 + 0.5, dashed ? 1.25 : 1.0);
+    o.shape = float4(along, side * halfWidth, width * 0.5 + rimWidth + 0.5, dashed ? 1.25 : 1.0);
     o.facet = float3(0, 0, 0);
     return o;
 }
@@ -603,7 +623,10 @@ MeshOverlayVSOut MeshOverlayDot(MeshOverlayData d, MeshOverlayCorner c, float4 c
             return MeshOverlayCulled();
     }
 
-    let radius = d.viewport.w * 0.5;
+    let bold = (c.state & kMeshOverlayBoldHovered) != 0u    ? 1.6
+               : (c.state & kMeshOverlayBoldSelected) != 0u ? 1.3
+                                                            : 1.0;
+    let radius = d.viewport.w * 0.5 * bold;
     let offset = kMeshOverlayQuad[c.corner] * (radius + 1.0);
     var fill = MeshOverlayStateColor(d, d.vertexColor, c.state);
     // A dot says what the vertex is, under whatever the faces show: a locked
@@ -643,45 +666,58 @@ uint MeshOverlayFaceId(MeshOverlayData d, uint tri)
     return uint(id + 0.5);
 }
 
-// Whether @p id is one of the hovered elements.
-bool MeshOverlayHoverHas(MeshOverlayData d, uint id, uint count)
+// Whether @p id is one of the hover's ids from @p begin up to @p end.
+bool MeshOverlayHoverHas(MeshOverlayData d, uint id, uint begin, uint end)
 {
     [loop]
-    for (uint j = 0u; j * 4u < count; ++j)
+    for (uint j = begin / 4u; j * 4u < end; ++j)
     {
         let q = d.hover[j];
         let at = j * 4u;
-        if ((q.x == id && at < count) || (q.y == id && at + 1u < count) ||
-            (q.z == id && at + 2u < count) || (q.w == id && at + 3u < count))
+        if ((q.x == id && at >= begin && at < end) || (q.y == id && at + 1u >= begin && at + 1u < end) ||
+            (q.z == id && at + 2u >= begin && at + 2u < end) || (q.w == id && at + 3u >= begin && at + 3u < end))
             return true;
     }
     return false;
 }
 
 // The hover, drawn Hovered as a mark is: a vertex its dot, an edge its own
-// segment, a face every triangle of its polygon.
+// segment, a face every triangle of its polygon and the edges round it.
 uint MeshOverlayHoverState(MeshOverlayData d, MeshOverlayCorner c, uint vid)
 {
     let count = min(d.sections.w & 0xFFu, 64u);
     if (count == 0u)
         return 0u;
     let kind = (d.sections.w >> 8u) & 0xFFu;
+    let outline = min((d.sections.w >> 16u) & 0xFFu, 64u - count);
     uint id = 0xFFFFFFFFu;
+    uint begin = 0u;
+    uint end = count;
     if (d.ctl.x == kMeshOverlayFaces && kind == kMeshElementKindFace)
         id = MeshOverlayFaceId(d, vid / 3u);
     else if (d.ctl.x == kMeshOverlayEdges && kind == kMeshElementKindEdge)
         id = vid / 6u;
+    else if (d.ctl.x == kMeshOverlayEdges && outline != 0u)
+    {
+        id = vid / 6u;
+        begin = count;
+        end = count + outline;
+    }
     else if (d.ctl.x == kMeshOverlayVertices && kind == kMeshElementKindVertex)
         id = c.vertex[0];
-    return (id != 0xFFFFFFFFu && MeshOverlayHoverHas(d, id, count)) ? kMeshElementHovered : 0u;
+    return (id != 0xFFFFFFFFu && MeshOverlayHoverHas(d, id, begin, end)) ? kMeshElementHovered : 0u;
 }
 
 public MeshOverlayVSOut MeshOverlayVertexStage<S : IMeshOverlaySkin>(MeshOverlayData d, uint vid)
 {
     var c = MeshOverlayResolveCorner(d, vid);
     // The geoset's mark is one more element state (core::MeshOverlayResolveState),
-    // and so is the hover.
-    c.state |= d.ctl.z | MeshOverlayHoverState(d, c, vid);
+    // and so is the hover. Bold is taken before the mark joins in.
+    let own = c.state | MeshOverlayHoverState(d, c, vid);
+    let bold = ((own & kMeshElementHovered) != 0u ? kMeshOverlayBoldHovered : 0u) |
+               ((own & kMeshElementSelected) != 0u ? kMeshOverlayBoldSelected : 0u) |
+               ((d.ctl.z & kMeshElementHovered) != 0u ? kMeshOverlayBoldMark : 0u);
+    c.state = own | d.ctl.z | bold;
     if ((c.state & kMeshElementHidden) != 0u)
         return MeshOverlayCulled();
 
@@ -787,6 +823,13 @@ float4 psMeshOverlay(MeshOverlayVSOut input) : SV_Target
         // A mark that is not yet a cut: on for half the period, off for half.
         if (input.shape.w > 1.1 && frac(input.shape.x / kMeshOverlayDashPx) < 0.5)
             discard;
+        // A rimmed line's outer pixel each side is its rim, as a dot's is.
+        if (input.rim.a > 0.0)
+        {
+            let inner = saturate(input.shape.z - 1.0 - abs(input.shape.y));
+            let c = lerp(input.rim, input.color, inner);
+            return float4(c.rgb, c.a * cover);
+        }
         return float4(input.color.rgb, input.color.a * cover);
     }
 

@@ -170,12 +170,85 @@ std::vector<std::vector<u8>> FacesSeen(std::span<const PickTarget> targets, cons
     return seen;
 }
 
-f32 SegmentPixels(Vector2f p, Vector2f a, Vector2f b, f32& along) {
-    const f32 dx = b.x - a.x, dy = b.y - a.y;
-    const f32 len2 = dx * dx + dy * dy;
-    along = len2 > 0.0f ? std::clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / len2, 0.0f, 1.0f) : 0.0f;
-    const f32 x = a.x + dx * along - p.x, y = a.y + dy * along - p.y;
-    return std::sqrt(x * x + y * y);
+/// How far the pointer is from @p a – @p b on screen, in pixels, and where its
+/// nearest point is along the 3D segment, the divide by w undone. Cut where the
+/// overlay cuts what it draws (`kMeshOverlayNearW`), so an edge reaching behind
+/// the eye still picks by the part on screen; in doubles, since that cut end
+/// lands far off it. False when all of it is behind the eye.
+bool SegmentNear(const Matrix44f& toClip, const PickView& view, const Vector3f& a, const Vector3f& b,
+                 f32& pixels, f32& along) {
+    constexpr f64 kNearW = 1e-4;
+    const ClipPoint ca = ToClipPoint(toClip, a), cb = ToClipPoint(toClip, b);
+    const bool aIn = ca.w > kNearW, bIn = cb.w > kNearW;
+    if (!aIn && !bIn)
+        return false;
+    const f64 dw = static_cast<f64>(cb.w) - ca.w;
+    const f64 cut = aIn == bIn ? 0.0 : (kNearW - ca.w) / dw;
+    const f64 t0 = aIn ? 0.0 : cut, t1 = bIn ? 1.0 : cut;
+    f64 px[2], py[2], w[2];
+    const f64 ends[2] = {t0, t1};
+    for (u32 k = 0; k < 2; ++k) {
+        const f64 t = ends[k];
+        w[k] = ca.w + dw * t;
+        px[k] = (0.5 + 0.5 * (ca.x + (static_cast<f64>(cb.x) - ca.x) * t) / w[k]) * view.viewport.x;
+        py[k] = (0.5 - 0.5 * (ca.y + (static_cast<f64>(cb.y) - ca.y) * t) / w[k]) * view.viewport.y;
+    }
+    const f64 dx = px[1] - px[0], dy = py[1] - py[0];
+    const f64 len2 = dx * dx + dy * dy;
+    const f64 s =
+        len2 > 0.0 ? std::clamp(((view.pointer.x - px[0]) * dx + (view.pointer.y - py[0]) * dy) / len2, 0.0, 1.0)
+                   : 0.0;
+    const f64 x = px[0] + dx * s - view.pointer.x, y = py[0] + dy * s - view.pointer.y;
+    pixels = static_cast<f32>(std::sqrt(x * x + y * y));
+    const f64 u = s * w[0] / ((1.0 - s) * w[1] + s * w[0]);
+    along = static_cast<f32>(t0 + (t1 - t0) * u);
+    return std::isfinite(pixels) && std::isfinite(along);
+}
+
+/// The best within reach of each kind (§4.4's ranking): in sight, and hidden,
+/// which only Select Through reaches.
+struct Ranked {
+    ElementPick seen;
+    ElementPick hidden;
+    f32 reach;
+    bool through;
+    bool xray;
+
+    Ranked(f32 r, const PickView& view) : reach(r), through(view.through), xray(view.xray) {}
+    /// Whether one @p pixels away could still win either.
+    bool Wants(f32 pixels) const {
+        return pixels < (seen.Hit() ? seen.pixels : reach) ||
+               (through && pixels < (hidden.Hit() ? hidden.pixels : reach));
+    }
+    void Offer(const ElementPick& pick, bool inSight) {
+        if (!inSight && !through)
+            return;
+        ElementPick& slot = inSight ? seen : hidden;
+        if (pick.pixels < (slot.Hit() ? slot.pixels : reach))
+            slot = pick;
+    }
+    /// @p onFace: the face under the pointer's nearest, or none.
+    ElementPick Choose(const ElementPick& onFace) const {
+        if (xray && seen.Hit() && hidden.Hit())
+            return hidden.pixels + 1.5f < seen.pixels ? hidden : seen;
+        if (seen.Hit())
+            return seen;
+        if (xray && hidden.Hit())
+            return hidden;
+        return onFace.Hit() ? onFace : hidden;
+    }
+};
+
+/// The triangles of the face @p triangle belongs to: `TriangulateMesh` emits a
+/// face's together.
+std::pair<usize, usize> FaceRun(const ElementCast& c, u32 triangle) {
+    const u32 face = c.triangleFace[triangle];
+    usize first = triangle, end = triangle + 1;
+    while (first > 0 && c.triangleFace[first - 1] == face)
+        --first;
+    while (end < c.triangleFace.size() && c.triangleFace[end] == face)
+        ++end;
+    return {first, end};
 }
 
 } // namespace
@@ -197,6 +270,15 @@ ElementCast BuildElementCast(const wem::Mesh& view) {
             cast.edgeVertex.push_back(gone ? wem::kInvalidIndex : topology.to(h).value());
             cast.edgeBorder.push_back(!gone && topology.isBoundary(geom::EdgeId(e)) ? 1 : 0);
         }
+        cast.faceEdgeFirst.reserve(static_cast<usize>(topology.faceCount()) + 1);
+        for (u32 f = 0; f < topology.faceCount(); ++f) {
+            cast.faceEdgeFirst.push_back(static_cast<u32>(cast.faceEdges.size()));
+            if (topology.isDeleted(geom::FaceId(f)))
+                continue;
+            for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f)))
+                cast.faceEdges.push_back(geom::Topology::edge(h).value());
+        }
+        cast.faceEdgeFirst.push_back(static_cast<u32>(cast.faceEdges.size()));
         // A triangle side that is no edge is a diagonal of its polygon, once
         // per pair: each sits between two triangles of the face.
         for (usize t = 0; t < cast.triangleFace.size(); ++t) {
@@ -229,9 +311,9 @@ ElementPick PickVertex(std::span<const PickTarget> targets, const PickView& view
     const Frame f = FrameOf(view);
     if (!f.ok)
         return best;
-    // A visible point near the pointer first, so a silhouette vertex can be
-    // picked without a surface behind it.
-    f32 nearest = kPickVertexPixels;
+    // A point near the pointer first, so a silhouette vertex can be picked
+    // without a surface behind it.
+    Ranked ranked(kPickVertexPixels, view);
     for (const PickTarget& t : targets) {
         if (!t.cast || !t.points)
             continue;
@@ -244,25 +326,30 @@ ElementPick PickVertex(std::span<const PickTarget> targets, const PickView& view
             if (!ToPixels(f.toClip, view.viewport, at, px))
                 continue;
             const f32 d = std::hypot(px.x - view.pointer.x, px.y - view.pointer.y);
-            if (d >= nearest)
+            if (!ranked.Wants(d))
                 continue;
-            if (!view.through && !Visible(targets, f, t.mesh, at, members))
-                continue;
-            nearest = d;
-            best = {t.mesh, p, d};
+            ranked.Offer({t.mesh, p, d}, Visible(targets, f, t.mesh, at, members));
         }
     }
-    if (best.Hit())
-        return best;
-    // Else the corner of the hit triangle nearest by barycentric weight: the
-    // nearest point of the face, measured on the surface.
+    // Else the corner of the face under the pointer nearest it on screen.
     const SurfaceHit s = CastSurface(targets, f);
-    if (!s.target || !s.target->points)
-        return best;
-    const f32 w[3] = {1.0f - s.hit.u - s.hit.v, s.hit.u, s.hit.v};
-    const u32 k = w[0] >= w[1] && w[0] >= w[2] ? 0u : (w[1] >= w[2] ? 1u : 2u);
-    const u32 vertex = s.target->cast->triangleVertex[s.hit.triangle * 3 + k];
-    return {s.target->mesh, s.target->points->pointOfVertex(vertex), 0.0f};
+    if (s.target && s.target->points) {
+        const ElementCast& c = *s.target->cast;
+        const auto [first, end] = FaceRun(c, s.hit.triangle);
+        f32 nearest = std::numeric_limits<f32>::max();
+        for (usize k = first * 3; k < end * 3; ++k) {
+            Vector2f px;
+            const u32 v = c.triangleVertex[k];
+            if (v >= c.positions.size() || !ToPixels(f.toClip, view.viewport, c.positions[v], px))
+                continue;
+            const f32 d = std::hypot(px.x - view.pointer.x, px.y - view.pointer.y);
+            if (d < nearest) {
+                nearest = d;
+                best = {s.target->mesh, s.target->points->pointOfVertex(v), d};
+            }
+        }
+    }
+    return ranked.Choose(best);
 }
 
 ElementPick PickSnapPoint(std::span<const PickTarget> targets, const PickView& view,
@@ -305,7 +392,7 @@ ElementPick PickEdge(std::span<const PickTarget> targets, const PickView& view, 
     const Frame f = FrameOf(view);
     if (!f.ok)
         return best;
-    f32 nearest = kPickEdgePixels;
+    Ranked ranked(kPickEdgePixels, view);
     for (const PickTarget& t : targets) {
         if (!t.cast)
             continue;
@@ -315,26 +402,37 @@ ElementPick PickEdge(std::span<const PickTarget> targets, const PickView& view, 
             if (bordersOnly && c.edgeBorder[e] == 0)
                 continue;
             const u32 a = c.edgeVertex[e * 2], b = c.edgeVertex[e * 2 + 1];
-            if (a >= c.positions.size() || b >= c.positions.size())
+            f32 d = 0.0f, along = 0.0f;
+            if (a >= c.positions.size() || b >= c.positions.size() ||
+                !SegmentNear(f.toClip, view, c.positions[a], c.positions[b], d, along) ||
+                !ranked.Wants(d))
                 continue;
-            Vector2f pa, pb;
-            if (!ToPixels(f.toClip, view.viewport, c.positions[a], pa) ||
-                !ToPixels(f.toClip, view.viewport, c.positions[b], pb))
-                continue;
-            f32 along = 0.0f;
-            const f32 d = SegmentPixels(view.pointer, pa, pb, along);
-            if (d >= nearest)
-                continue;
-            // Visible at its closest point (`node_pick.h`'s pattern).
+            // In sight at its closest point (`node_pick.h`'s pattern).
             const Vector3f at = c.positions[a] + (c.positions[b] - c.positions[a]) * along;
             const u32 own[2] = {a, b};
-            if (!view.through && !Visible(targets, f, t.mesh, at, own))
-                continue;
-            nearest = d;
-            best = {t.mesh, e, d};
+            ranked.Offer({t.mesh, e, d}, Visible(targets, f, t.mesh, at, own));
         }
     }
-    return best;
+    // Else the edge of the face under the pointer nearest it on screen.
+    const SurfaceHit s = CastSurface(targets, f);
+    const u32 face = s.target ? s.target->cast->triangleFace[s.hit.triangle] : wem::kInvalidIndex;
+    if (s.target && face + 1 < s.target->cast->faceEdgeFirst.size()) {
+        const ElementCast& c = *s.target->cast;
+        f32 nearest = std::numeric_limits<f32>::max();
+        for (u32 k = c.faceEdgeFirst[face]; k < c.faceEdgeFirst[face + 1]; ++k) {
+            const u32 e = c.faceEdges[k];
+            if (e >= c.edgeBorder.size() || (bordersOnly && c.edgeBorder[e] == 0))
+                continue;
+            const u32 a = c.edgeVertex[e * 2], b = c.edgeVertex[e * 2 + 1];
+            f32 d = 0.0f, along = 0.0f;
+            if (a < c.positions.size() && b < c.positions.size() &&
+                SegmentNear(f.toClip, view, c.positions[a], c.positions[b], d, along) && d < nearest) {
+                nearest = d;
+                best = {s.target->mesh, e, d};
+            }
+        }
+    }
+    return ranked.Choose(best);
 }
 
 ElementPick PickDiagonal(std::span<const PickTarget> targets, const PickView& view) {
@@ -342,31 +440,33 @@ ElementPick PickDiagonal(std::span<const PickTarget> targets, const PickView& vi
     const Frame f = FrameOf(view);
     if (!f.ok)
         return best;
-    f32 nearest = kPickEdgePixels;
+    Ranked ranked(kPickEdgePixels, view);
+    const SurfaceHit s = CastSurface(targets, f);
+    const u32 face = s.target ? s.target->cast->triangleFace[s.hit.triangle] : wem::kInvalidIndex;
+    f32 nearest = std::numeric_limits<f32>::max();
     for (const PickTarget& t : targets) {
         if (!t.cast)
             continue;
         const ElementCast& c = *t.cast;
         for (u32 d = 0; d < c.diagonalFace.size(); ++d) {
             const u32 a = c.diagonalVertex[d * 2], b = c.diagonalVertex[d * 2 + 1];
-            Vector2f pa, pb;
+            f32 px = 0.0f, along = 0.0f;
             if (a >= c.positions.size() || b >= c.positions.size() ||
-                !ToPixels(f.toClip, view.viewport, c.positions[a], pa) ||
-                !ToPixels(f.toClip, view.viewport, c.positions[b], pb))
+                !SegmentNear(f.toClip, view, c.positions[a], c.positions[b], px, along))
                 continue;
-            f32 along = 0.0f;
-            const f32 px = SegmentPixels(view.pointer, pa, pb, along);
-            if (px >= nearest)
+            // Else a diagonal of the face under the pointer, nearest first.
+            if (&t == s.target && c.diagonalFace[d] == face && px < nearest) {
+                nearest = px;
+                best = {t.mesh, d, px};
+            }
+            if (!ranked.Wants(px))
                 continue;
             const Vector3f at = c.positions[a] + (c.positions[b] - c.positions[a]) * along;
             const u32 own[2] = {a, b};
-            if (!view.through && !Visible(targets, f, t.mesh, at, own))
-                continue;
-            nearest = px;
-            best = {t.mesh, d, px};
+            ranked.Offer({t.mesh, d, px}, Visible(targets, f, t.mesh, at, own));
         }
     }
-    return best;
+    return ranked.Choose(best);
 }
 
 ElementPick PickPolygon(std::span<const PickTarget> targets, const PickView& view) {

@@ -190,6 +190,8 @@ struct MeshOverlayActorState {
     i32 hoverGeoset = -1;
     core::MeshElementKind hoverKind = core::MeshElementKind::Vertex;
     std::vector<u32> hoverIds;
+    /// Edges drawn Hovered beside them: a hovered polygon's outline.
+    std::vector<u32> hoverOutline;
 
     const core::GeosetElementDisplay* DisplayOf(i32 geosetId) const {
         const auto it = std::lower_bound(
@@ -239,14 +241,20 @@ struct MeshOverlayActorState {
     }
     /// `RenderService::SetMeshHover`: a change moves no revision, since the
     /// hover lives in the constant buffer.
-    bool SetHover(i32 geosetId, core::MeshElementKind kind, std::span<const u32> ids) {
+    bool SetHover(i32 geosetId, core::MeshElementKind kind, std::span<const u32> ids,
+                  std::span<const u32> outline = {}) {
         const std::span<const u32> kept = ids.first(std::min<usize>(ids.size(), core::kMeshHoverMax));
+        const std::span<const u32> edges =
+            kept.empty() ? std::span<const u32>{}
+                         : outline.first(std::min<usize>(outline.size(), core::kMeshHoverMax - kept.size()));
         const i32 geoset = kept.empty() ? -1 : geosetId;
-        if (hoverGeoset == geoset && hoverKind == kind && std::ranges::equal(hoverIds, kept))
+        if (hoverGeoset == geoset && hoverKind == kind && std::ranges::equal(hoverIds, kept) &&
+            std::ranges::equal(hoverOutline, edges))
             return false;
         hoverGeoset = geoset;
         hoverKind = kind;
         hoverIds.assign(kept.begin(), kept.end());
+        hoverOutline.assign(edges.begin(), edges.end());
         RecomputeAnyMarked();
         return true;
     }

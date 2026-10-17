@@ -20,7 +20,7 @@
   "c.level": "依序是{{UI:edit.mesh.level.vertex}}、{{UI:edit.mesh.level.edge}}、{{UI:edit.mesh.level.border}}與{{UI:edit.mesh.level.polygon}}。按目前所在層級的按鍵，或按 {{KEYT:level_none}}，就回到{{UI:edit.mesh.level.mesh}}。",
   "c.shift.name": "在操控器上按住 <kbd>Shift</kbd>",
   "c.shift": "在{{UI:edit.mesh.level.polygon}}、{{UI:edit.mesh.level.border}}和{{UI:edit.mesh.level.edge}}層級，開始拖曳時按住 <kbd>Shift</kbd>，作用的對象就是新的幾何，而不是選取範圍：{{UI:edit.move}}會擠出，{{UI:edit.scale}}會內插，{{UI:edit.rotate}}會做鉸鏈翻轉。放開按鍵就完成了，沒有需要確認的小框。",
-  "c.delete": "刪除選取的多邊形並留下一個洞；{{UI:edit.mesh.tool.remove}}則會在它拿掉的地方把表面補合起來。",
+  "c.delete": "刪除選取的多邊形，或選取的頂點或邊所在的所有多邊形，並留下一個洞；{{UI:edit.mesh.tool.remove}}則會在它拿掉的地方把表面補合起來。",
 
   "s.through": "<strong>{{UI:edit.mesh.select.through}}。</strong>{{UIT:edit.mesh.select.through.tip}}。關閉時，按一下或框選只會取到朝向你的部分。",
   "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}。</strong>{{UIT:edit.mesh.tool.symmetry.tip}}。",

@@ -106,7 +106,7 @@ Only the StarCraft II export (.m3) writes track sets. Every other format plays a
 | *Used by animations* | A checked animation plays this set's tracks on a layer of its own at the set's priority, and every other track at its default priority. Where two animations play at once, each track plays the one it has the higher priority in. |
 | *Set* | The priority this animation plays the set's tracks at. |
 | *Default* | The priority this animation plays every other track at: the default track set. |
-| *SC2 priorities* | Set every animation's default priority from its name, as the StarCraft II Art Tools do: Stand 3, Walk 5, Attack 9, Death 11, GL loops 12. |
+| *SC2 priorities* | Set every animation's default priority from its name, by the game's own rules (animpriorities.txt) when its storage can be read, else as the StarCraft II Art Tools do: Stand 3, Walk 5, Attack 9, Death 11, GL loops 12. |
 | *Tracks* | Check the tracks this set holds. A node's box takes all of its tracks; open a node to pick them one by one. |
 | *Add selection* *Remove selection* | Add the nodes selected in the viewport, with their tracks. Take the nodes selected in the viewport out of this set. |
 | *Members only* | List only the nodes with a track in this set. |

@@ -225,6 +225,9 @@ void PhysicsListWindow::BuildRows(edit::EditSession& session, const std::vector<
     picked.w = 0.45f;
     ImGui::PushStyleColor(ImGuiCol_Header, picked);
     const f32 indent = ImGui::GetFontSize() * 0.8f;
+    // Out of the header's scope, which pushes each column's index: row 5's
+    // lock would be the lock column's header.
+    ImGui::PushID("rows");
     for (usize i = 0; i < rows.size(); ++i) {
         const Row& row = rows[i];
         ImGui::TableNextRow();
@@ -303,6 +306,7 @@ void PhysicsListWindow::BuildRows(edit::EditSession& session, const std::vector<
             ImGui::PopStyleColor();
         ImGui::PopID();
     }
+    ImGui::PopID();
     ImGui::PopStyleColor();
 }
 
