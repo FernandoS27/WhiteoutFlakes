@@ -639,12 +639,27 @@ enum class VertexSemantic : u8 {
     BoneWeights,
 };
 
+/// @brief How a value was written into an attribute's bytes, where its format
+///        alone does not say: what a live write packs a record with
+///        (`RenderService::SetGeosetGeometry`). The upload never reads it.
+enum class VertexEncoding : u8 {
+    /// The format's own meaning. A live write packs a float format of it and
+    /// refuses any other.
+    Format,
+    /// `.m3`'s basis vector: UNORM8 of `v * 0.5 + 0.5` per axis. A normal's
+    /// fourth byte is the tangent's handedness, a tangent's 255.
+    M3Unit,
+    /// `.m3`'s UV at the stock region pair: an i16 pair of `uv * 2048`.
+    M3Uv,
+};
+
 /// @brief One attribute inside a @ref MeshBuffer's interleaved record.
 struct VertexAttribute {
     VertexSemantic semantic = VertexSemantic::Position;
     u8 semanticIndex = 0;
     gfx::Format format = gfx::Format::Unknown;
     u16 offset = 0; ///< Byte offset within one vertex record.
+    VertexEncoding encoding = VertexEncoding::Format;
 };
 
 /// @brief Vertex data an adapter hands over already GPU-ready.
@@ -717,13 +732,14 @@ struct MeshData {
     ///        other mesh.
     MeshBuffer instances;
 
-    /// @brief A solver rebuilds this geoset's positions and normals every
-    ///        frame, so the renderer must keep the upload bytes to patch.
+    /// @brief A solver or a host rewrites this geoset's records, so the
+    ///        renderer must keep the upload bytes to patch.
     ///
     /// Costs one retained CPU copy of the vertex stream per marked geoset and
     /// nothing at all for the rest, which is why it is opt-in rather than
-    /// inferred: only Diablo III's cloth sets it, and only on the two or three
-    /// sub-objects of a model that carry a `ClothStructure`.
+    /// inferred: Diablo III's cloth sets it on the sub-objects that carry a
+    /// `ClothStructure`, the editor's cloth on its geosets, and Edit Mode on
+    /// every baked `.m3` region its live write patches.
     bool deformable = false;
 };
 

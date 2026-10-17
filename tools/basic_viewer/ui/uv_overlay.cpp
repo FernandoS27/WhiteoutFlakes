@@ -603,10 +603,7 @@ void UvOverlay::LiveWrite(edit::EditSession& session, std::span<const edit::Mesh
         for (const edit::DrawnMap& map : views->drawn[mesh]) {
             if (map.geoset >= state.drawn->Elements().size())
                 continue;
-            const edit::LiveSpans spans =
-                edit::FillLiveSpans(model.meshes[mesh], state.drawn->Elements()[map.geoset], second);
-            app.Service().SetGeosetGeometry(actor->handle, static_cast<i32>(map.geoset), spans.positions,
-                                            spans.normals, spans.tangents, spans.uvs, spans.uvs1);
+            state.drawn->WriteGeometry(app.Service(), actor->handle, map.geoset, model.meshes[mesh], second);
         }
     }
 }

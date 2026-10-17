@@ -208,6 +208,58 @@ void StageClay(wem::Document& document) {
             }
 }
 
+/// @p session's document's state, or null when no tab holds it.
+DocumentState* StateOf(DocumentManager& documents, const edit::EditSession* session) {
+    for (i32 i = 0; i < documents.Count(); ++i)
+        if (Document* doc = documents.At(i); doc && doc->state.edit.get() == session)
+            return &doc->state;
+    return nullptr;
+}
+
+/// Whether the actor on screen stays through a step that takes mesh @p mesh
+/// from @p from to @p to (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3, T0): it
+/// draws the document, through elements mapped at the mesh's numbering, and
+/// the file would cut the same vertices and triangles from @p to.
+bool KeepsActor(const DocumentState& state, u32 mesh, const wem::Mesh& from, const wem::Mesh& to) {
+    const edit::EditSession& session = *state.edit;
+    // A view of other geometry than the document's -- a preview level, a game
+    // preview's bake, the Workshop's draft -- or a rebuild already owed.
+    if (state.lodPreview != 0 || session.Timeline().gamePreview || state.workshop->builtPreview != 0 ||
+        state.focusActor == 0 || session.RebuildSerial() != state.builtRequest ||
+        edit::DrawnProfile(session.BuiltProfile()) != session.DrawnProfile() ||
+        !state.drawn->Live(edit::LiveKind::Geometry))
+        return false;
+    const edit::DrawnFile& drawn = *state.drawn;
+    if (drawn.ElementsMeshNumbering() != session.MeshNumbering() || mesh >= drawn.ElementsTopology().size() ||
+        drawn.ElementsTopology()[mesh] != session.TopologyNumbering(mesh) || mesh >= drawn.Parts().size() ||
+        drawn.Parts()[mesh].empty())
+        return false;
+    for (const u32 part : drawn.Parts()[mesh])
+        if (part >= drawn.Elements().size())
+            return false;
+    return edit::DrawnElementsStand(session.Document().models[session.ModelIndex()], mesh, session.DrawnProfile(),
+                                    state.builtSecondUvSet, from, to);
+}
+
+/// The meshes a step kept the actor for, written onto it as they now stand.
+/// False when one could not be: the actor is owed the rebuild then.
+bool WriteKept(const DocumentState& state, renderer::RenderService& service, const model::Actor* actor,
+               std::span<const u32> meshes) {
+    const edit::EditSession& session = *state.edit;
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    if (!actor)
+        return false;
+    const u32 second = state.builtSecondUvSet.value_or(1);
+    for (const u32 mesh : meshes) {
+        if (mesh >= model.meshes.size() || mesh >= state.drawn->Parts().size())
+            return false;
+        for (const u32 part : state.drawn->Parts()[mesh])
+            if (!state.drawn->WriteGeometry(service, actor->handle, part, model.meshes[mesh], second))
+                return false;
+    }
+    return true;
+}
+
 /// The Workshop's Soft Body is the tool up.
 bool SoftToolUp(const DocumentState& state) {
     return state.mode == ViewerMode::Edit && state.workspace == Workspace::Workshop &&
@@ -575,6 +627,12 @@ bool EditService::Enter() {
     edit::ElementTools& tools = state.edit->ElementToolState();
     tools.primitiveSize = tools.primitiveSize * edit::EditSize(state.edit->Document(), 1.0f);
     state.edit->SetPhysicsCommit(&edit::SymmetricCommit);
+    // By the session, not the state: the tabs' vector moves its documents.
+    state.edit->SetDrawnStands([documents = &documents_, session = state.edit.get()](
+                                   u32 mesh, const wem::Mesh& from, const wem::Mesh& to) {
+        const DocumentState* owner = StateOf(*documents, session);
+        return owner && KeepsActor(*owner, mesh, from, to);
+    });
     // The rig the model's actor fits, before any edit moves a bone under it.
     edit::NoteFaceFxRig(*state.edit);
     // A `.wem` on disk is what the buffer is a copy of, so Save writes back to
@@ -2803,6 +2861,11 @@ void EditService::Tick(f32 dt) {
     DocumentState& state = doc->state;
     if (!state.edit)
         return;
+    // What a step kept the actor for, onto it before anything below reads it
+    // (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3); the rebuild, where it cannot be.
+    if (const std::vector<u32> kept = state.edit->TakeKeptWrites(); !kept.empty())
+        if (!WriteKept(state, service_, playback_.FocusActor(), kept))
+            state.edit->RequestRebuild();
 
     // Re-asserted per frame rather than stamped once: a rebuild hands back a
     // new actor, and a document switched away from and back keeps its workspace.
@@ -2897,9 +2960,16 @@ void EditService::Tick(f32 dt) {
         return;
     }
     // A geometry change's rebuild, at once (§6.4), and one a document left
-    // with when it was switched away from.
+    // with when it was switched away from. Where it reshaped meshes and
+    // nothing else, they are drawn again in the actor on screen
+    // (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3, T1).
+    // A full rebuild out off the frame lands when it is done (§4.7); until
+    // then the actor on screen plays on.
+    if (LandOffFrame(*doc))
+        return;
     if (state.edit->RebuildSerial() != state.builtRequest) {
-        RebuildActor(*doc, /*forced=*/true);
+        if (!RedrawReshaped(*doc) && !StartOffFrame(*doc, /*forced=*/true))
+            RebuildActor(*doc, /*forced=*/true);
         return;
     }
     if (!state.edit->Stale()) {
@@ -2913,52 +2983,14 @@ void EditService::Tick(f32 dt) {
     if (!state.autoRebuild)
         return;
     state.sinceLastEdit += dt;
-    if (state.sinceLastEdit >= kRebuildDelaySeconds)
+    if (state.sinceLastEdit >= kRebuildDelaySeconds && !StartOffFrame(*doc, /*forced=*/false))
         RebuildActor(*doc);
 }
 
-bool EditService::RebuildActor(Document& doc, bool forced) {
-    DocumentState& state = doc.state;
+bool EditService::StageBuild(DocumentState& state, io::WemDocument& staged, io::WemMdxOptions& mdx,
+                             const wem::StageHooks& hooks) {
     edit::EditSession* session = state.edit.get();
-    if (!session)
-        return false;
-
-    service_.SetActiveScene(doc.scene);
-    // Another profile is another file (Make Active, or its undo), and the mode
-    // follows it as it would a `.wem` opened as that profile
-    // (DocumentLoader::LoadModelInto). Only then: the entry keeps the mode the
-    // model was being looked at in (§2).
     const wem::ProfileId drawn = session->DrawnProfile();
-    if (const wem::ProfileId built = edit::DrawnProfile(session->BuiltProfile()); drawn != built) {
-        loader_.ApplyRenderMode(loader_.ForceHd() || io::WemProfileIsHd(drawn) ? RenderMode::HD
-                                                                               : RenderMode::SD);
-        // The spawn states a Definitive profile's art tier; a profile that
-        // states none gives up the one the last did.
-        if (io::WemProfileArtTier(built) && !io::WemProfileArtTier(drawn))
-            service_.Scene().ClearArtTier();
-    }
-
-    // What survives a rebuild, because a rebuild is not a reload (§10). The
-    // free camera, the selection, the tracks and the workspace are not touched
-    // at all (a model camera is the model's, re-read below); these two live on
-    // the actor, which is about to be replaced.
-    const model::Actor* previous = playback_.FocusActor();
-    const u32 team = previous ? previous->teamColor : 0x000000FFu;
-    const i32 sequence = previous ? previous->animation.ActiveSequenceIndex() : 0;
-    // Only a rebuild that is CATCHING UP to an edit is measured against the
-    // budget. The one on entry is the cold spawn — first mesh upload, empty
-    // texture cache — and judging the incremental path by it would switch
-    // auto-rebuild off for every document before a single edit was made.
-    const bool catchingUp = session->Stale() && !forced;
-
-    const auto started = std::chrono::steady_clock::now();
-    service_.Loader().RequestClearAll();
-
-    // SpawnWemDocument takes the host's parsed document, which is what every
-    // host with a profile dialog already has. The copy is the price of the
-    // buffer staying the truth: the spawn converts it to a native model and
-    // keeps nothing.
-    io::WemDocument staged;
     staged.document = session->Document();
     // A model made in the editor has no file to be named after, so it is named
     // by what it calls itself — the only name it has until the first Save.
@@ -3009,14 +3041,12 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
         if (prepared.ok() && prepared.document != &staged.document)
             staged.document = *prepared.document;
     }
-    io::WemMdxOptions mdx;
     mdx.skinAs = SkinAs(state);
-    StagePhysics spawnPhysics;
-    const wem::StageHooks spawnHooks = spawnPhysics.Hooks();
     mdx.bakeStages = BakesStages(state);
-    mdx.stageHooks = &spawnHooks;
+    mdx.stageHooks = &hooks;
     // The host skins a soft body's geosets itself, through its lumps.
     mdx.expandSoft = false;
+    mdx.liveGeometry = true;
     state.builtStagesBaked = mdx.bakeStages;
     // The UV workspace draws the set it is working on, whatever the profile
     // writes (EDIT_MODE_UV_DESIGN.md §9.1): set 0 is already the first slot,
@@ -3024,13 +3054,80 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     // its layers say which they read.
     if (session->UvView().set >= 1 && !wem::IsStarCraft(drawn))
         mdx.secondUvSet = session->UvView().set;
+    state.builtSecondUvSet = mdx.secondUvSet;
     // Before the spawn, so a failed one is not retried every frame by `Tick`.
     state.builtSkinAs = mdx.skinAs;
+    return true;
+}
+
+bool EditService::RebuildActor(Document& doc, bool forced) {
+    DocumentState& state = doc.state;
+    edit::EditSession* session = state.edit.get();
+    if (!session)
+        return false;
+
+    service_.SetActiveScene(doc.scene);
+    // Another profile is another file (Make Active, or its undo), and the mode
+    // follows it as it would a `.wem` opened as that profile
+    // (DocumentLoader::LoadModelInto). Only then: the entry keeps the mode the
+    // model was being looked at in (§2).
+    const wem::ProfileId drawn = session->DrawnProfile();
+    if (const wem::ProfileId built = edit::DrawnProfile(session->BuiltProfile()); drawn != built) {
+        loader_.ApplyRenderMode(loader_.ForceHd() || io::WemProfileIsHd(drawn) ? RenderMode::HD
+                                                                               : RenderMode::SD);
+        // The spawn states a Definitive profile's art tier; a profile that
+        // states none gives up the one the last did.
+        if (io::WemProfileArtTier(built) && !io::WemProfileArtTier(drawn))
+            service_.Scene().ClearArtTier();
+    }
+
+    // What survives a rebuild, because a rebuild is not a reload (§10). The
+    // free camera, the selection, the tracks and the workspace are not touched
+    // at all (a model camera is the model's, re-read below); these two live on
+    // the actor, which is about to be replaced.
+    const model::Actor* previous = playback_.FocusActor();
+    const u32 team = previous ? previous->teamColor : 0x000000FFu;
+    const i32 sequence = previous ? previous->animation.ActiveSequenceIndex() : 0;
+    // Only a rebuild that is CATCHING UP to an edit is measured against the
+    // budget. The one on entry is the cold spawn — first mesh upload, empty
+    // texture cache — and judging the incremental path by it would switch
+    // auto-rebuild off for every document before a single edit was made.
+    const bool catchingUp = session->Stale() && !forced;
+
+    const auto started = std::chrono::steady_clock::now();
+    // One out off the frame is older than this, and the next may try again.
+    if (impl_->offFrame)
+        impl_->offFrame->voided = true;
+    impl_->offFrameDropped = 0;
+    service_.Loader().RequestClearAll();
+
+    // SpawnWemDocument takes the host's parsed document, which is what every
+    // host with a profile dialog already has. The copy is the price of the
+    // buffer staying the truth: the spawn converts it to a native model and
+    // keeps nothing.
+    io::WemDocument staged;
+    io::WemMdxOptions mdx;
+    StagePhysics spawnPhysics;
+    const wem::StageHooks spawnHooks = spawnPhysics.Hooks();
+    if (!StageBuild(state, staged, mdx, spawnHooks))
+        return false;
     // Every mesh of the buffer, every skin profile of a World of Warcraft
     // document included: the picture is the buffer (EDIT_MODE §1.1). Its
     // export still writes the one the dialog names.
     model::Actor* hero = service_.Loader().SpawnWemDocument(staged, drawn, Matrix44f::identity(), mdx,
                                                             /*oneSet=*/false);
+    const f32 earlierMs = std::chrono::duration_cast<std::chrono::duration<f32, std::milli>>(
+                              std::chrono::steady_clock::now() - started)
+                              .count();
+    return LandActor(doc, hero, staged.document, team, sequence, catchingUp, session->RebuildSerial(), earlierMs);
+}
+
+bool EditService::LandActor(Document& doc, model::Actor* hero, const wem::Document& stagedDocument, u32 team,
+                            i32 sequence, bool catchingUp, u32 request, f32 earlierMs) {
+    const auto started = std::chrono::steady_clock::now();
+    DocumentState& state = doc.state;
+    edit::EditSession* session = state.edit.get();
+    const wem::ProfileId drawn = session->DrawnProfile();
     if (!hero) {
         std::fprintf(stderr, "[viewer] Edit Mode: rebuild FAILED for %s\n",
                      io::PathToUtf8(state.modelPath).c_str());
@@ -3084,7 +3181,7 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     // A preview with nodes and meshes of its own (the Fracture's draft) is
     // posed and marked through the staged copy's numbering.
     if (state.workshop->builtPreview != 0 && state.workshop->tool == WorkshopState::Tool::Fracture)
-        state.workshop->previewDrawn.Map(staged.document, session->ModelIndex(), drawn, hero);
+        state.workshop->previewDrawn.Map(stagedDocument, session->ModelIndex(), drawn, hero);
     else
         state.workshop->previewDrawn.Clear();
     FollowMeshNumbering(state, session->MeshRemapSinceBuild(), built.Parts());
@@ -3130,7 +3227,7 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     // The same option the actor was built with, or the map would be the map of
     // geosets that were not drawn (EDIT_MODE_UV_PLAN.md C5).
     if (atLevel)
-        state.drawn->MapElements(session->Document(), session->ModelIndex(), drawn, mdx.secondUvSet);
+        state.drawn->MapElements(session->Document(), session->ModelIndex(), drawn, state.builtSecondUvSet);
     else
         state.drawn->ClearElements();
     state.drawn->TouchElements();
@@ -3139,10 +3236,10 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
 
     const auto elapsed = std::chrono::steady_clock::now() - started;
     state.lastRebuildMs =
-        std::chrono::duration_cast<std::chrono::duration<f32, std::milli>>(elapsed).count();
+        std::chrono::duration_cast<std::chrono::duration<f32, std::milli>>(elapsed).count() + earlierMs;
     state.sinceLastEdit = 0.0f;
     // Before the budget check below: a request stands answered either way.
-    state.builtRequest = session->RebuildSerial();
+    state.builtRequest = request;
     state.builtGeneration = session->Generation();
     session->MarkBuilt();
 
@@ -3155,6 +3252,191 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
                      static_cast<double>(state.lastRebuildMs),
                      static_cast<double>(kRebuildBudgetMs));
     }
+    return true;
+}
+
+bool EditService::StartOffFrame(Document& doc, bool forced) {
+    DocumentState& state = doc.state;
+    edit::EditSession* session = state.edit.get();
+    // One at a time: until it lands or is dropped, the actor on screen plays on.
+    if (impl_->offFrame)
+        return true;
+    // An actor to keep drawing, as the file it was drawn as; no gesture whose
+    // live writes are its; edits that have not outrun the last two builds.
+    const wem::ProfileId drawn = session ? session->DrawnProfile() : wem::ProfileId::Count;
+    if (!session || !playback_.FocusActor() || session->HasLive() || impl_->offFrameDropped >= 2 ||
+        edit::DrawnProfile(session->BuiltProfile()) != drawn)
+        return false;
+    // The formats whose conversion is the document's alone: an `.mdx` and an `.m3`.
+    const char* format = wem::Profile(drawn).formatId;
+    if (!format || (std::string_view(format) != "mdx" && std::string_view(format) != "m3"))
+        return false;
+    const auto started = std::chrono::steady_clock::now();
+    service_.SetActiveScene(doc.scene);
+    auto staged = std::make_shared<io::WemDocument>();
+    io::WemMdxOptions mdx;
+    StagePhysics physics;
+    const wem::StageHooks hooks = physics.Hooks();
+    if (!StageBuild(state, *staged, mdx, hooks))
+        return false;
+    // What reads through the provider as it converts (a Generic document's
+    // derived maps), or steps physics (a pose stage baked), stays on the frame.
+    const bool baking = mdx.bakeStages && std::any_of(staged->document.models.begin(), staged->document.models.end(),
+                                                      [](const wem::Model& model) {
+                                                          return std::any_of(model.poseStages.begin(),
+                                                                             model.poseStages.end(),
+                                                                             [](const wem::PoseStage& stage) {
+                                                                                 return stage.enabled;
+                                                                             });
+                                                      });
+    if (baking || staged->document.defaultProfile == wem::ProfileId::Generic)
+        return false;
+    mdx.stageHooks = nullptr;
+    const wem::ProfileId chosen = service_.Loader().SettleWemProfile(*staged, drawn);
+    io::IContentProvider* provider = service_.Scene().ActiveContentProvider();
+    Impl::OffFrameBuild job;
+    job.session = session->Serial();
+    job.generation = session->Generation();
+    job.request = session->RebuildSerial();
+    job.forced = forced;
+    job.staged = staged;
+    job.stagedMs = std::chrono::duration_cast<std::chrono::duration<f32, std::milli>>(
+                       std::chrono::steady_clock::now() - started)
+                       .count();
+    job.built = std::async(std::launch::async, [staged, chosen, provider, mdx] {
+        return io::BuildWemSource(*staged, chosen, {}, provider, nullptr, mdx, /*oneSet=*/false);
+    });
+    impl_->offFrame = std::move(job);
+    return true;
+}
+
+bool EditService::LandOffFrame(Document& doc) {
+    if (!impl_->offFrame)
+        return false;
+    if (impl_->offFrame->built.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        return true;
+    Impl::OffFrameBuild job = std::move(*impl_->offFrame);
+    impl_->offFrame.reset();
+    const io::WemSourceResult built = job.built.get();
+    DocumentState& state = doc.state;
+    edit::EditSession* session = state.edit.get();
+    // Built from what the document no longer is, or under a rebuild made at
+    // once since: dropped, and the next frame asks again.
+    if (job.voided || !session || session->Serial() != job.session || session->Generation() != job.generation ||
+        !built.ok()) {
+        impl_->offFrameDropped += job.voided ? 0u : 1u;
+        return false;
+    }
+    impl_->offFrameDropped = 0;
+    service_.SetActiveScene(doc.scene);
+    // What survives a rebuild (§10), off the actor it replaces.
+    const model::Actor* previous = playback_.FocusActor();
+    const u32 team = previous ? previous->teamColor : 0x000000FFu;
+    const i32 sequence = previous ? previous->animation.ActiveSequenceIndex() : 0;
+    const bool catchingUp = session->Stale() && !job.forced;
+    const auto started = std::chrono::steady_clock::now();
+    service_.Loader().RequestClearAll();
+    model::Actor* hero = service_.Loader().SpawnWemSource(*job.staged, built, Matrix44f::identity());
+    const f32 spawnMs = std::chrono::duration_cast<std::chrono::duration<f32, std::milli>>(
+                            std::chrono::steady_clock::now() - started)
+                            .count();
+    if (LandActor(doc, hero, job.staged->document, team, sequence, catchingUp, job.request, job.stagedMs + spawnMs))
+        std::printf("[viewer] Edit Mode: rebuilt off the frame, %.1f ms of it on the frame\n",
+                    static_cast<double>(state.lastRebuildMs));
+    return true;
+}
+
+bool EditService::RedrawReshaped(Document& doc) {
+    DocumentState& state = doc.state;
+    edit::EditSession* session = state.edit.get();
+    model::Actor* actor = playback_.FocusActor();
+    const std::optional<std::vector<u32>> reshaped = session ? session->ReshapedSinceBuild() : std::nullopt;
+    // A view of other geometry than the document's is the rebuild's, as is an
+    // actor drawn as another file or through no map of its own.
+    const wem::ProfileId drawn = session ? session->DrawnProfile() : wem::ProfileId::Count;
+    if (!actor || !reshaped || reshaped->empty() || state.lodPreview != 0 || session->Timeline().gamePreview ||
+        state.workshop->builtPreview != 0 || edit::DrawnProfile(session->BuiltProfile()) != drawn ||
+        !state.drawn->Live(edit::LiveKind::Geometry) || state.drawn->ElementsMeshNumbering() != session->MeshNumbering())
+        return false;
+    const u32 modelIndex = session->ModelIndex();
+    const wem::Model& model = session->Document().models[modelIndex];
+    for (const u32 mesh : *reshaped)
+        if (mesh >= model.meshes.size() || mesh >= state.drawn->Parts().size() || edit::MeshFeedsTheSpawn(model, mesh))
+            return false;
+
+    const auto started = std::chrono::steady_clock::now();
+    service_.SetActiveScene(doc.scene);
+    // The document converted as a rebuild converts it, and nothing spawned.
+    io::WemDocument staged;
+    io::WemMdxOptions mdx;
+    StagePhysics physics;
+    const wem::StageHooks hooks = physics.Hooks();
+    if (!StageBuild(state, staged, mdx, hooks))
+        return false;
+    const io::WemSourceResult built = io::BuildWemSource(staged, drawn, {}, service_.Scene().ActiveContentProvider(),
+                                                         nullptr, mdx, /*oneSet=*/false);
+    if (!built.ok() || !built.source)
+        return false;
+    // The parts must be the actor's: the same geosets of each mesh, as the
+    // same regions.
+    edit::DrawnFile next;
+    next.MapSource(session->Document(), modelIndex, drawn, built.source.get());
+    if (!state.drawn->SameParts(next))
+        return false;
+    std::vector<model::MeshData> meshes = built.source->GetMeshes();
+    std::vector<model::SkinWeightData> skins = built.source->GetSkinWeights();
+    const auto meshOf = [&](u32 part) -> const model::MeshData* {
+        for (const model::MeshData& mesh : meshes)
+            if (mesh.geosetId == static_cast<i32>(part))
+                return &mesh;
+        return nullptr;
+    };
+    const auto skinOf = [&](u32 part) -> const model::SkinWeightData* {
+        for (const model::SkinWeightData& skin : skins)
+            if (skin.geosetId == static_cast<i32>(part))
+                return &skin;
+        return nullptr;
+    };
+    for (const u32 mesh : *reshaped) {
+        for (const u32 part : state.drawn->Parts()[mesh]) {
+            const model::MeshData* replacement = meshOf(part);
+            // A geoset half replaced is no picture at all: the rebuild then
+            // draws every one again.
+            if (!replacement || !service_.ReplaceGeoset(actor->handle, *replacement, skinOf(part)))
+                return false;
+        }
+    }
+    // The maps of what is drawn now, where they were made.
+    if (!state.drawn->Elements().empty() || !state.drawn->Vertices().empty()) {
+        std::vector<wem::DrawnElements> m3Elements;
+        if (wem::IsStarCraft(drawn))
+            m3Elements = next.ElementsOf(session->Document(), modelIndex, drawn);
+        for (const u32 mesh : *reshaped) {
+            const std::vector<u32>& parts = state.drawn->Parts()[mesh];
+            std::vector<wem::DrawnElements> elements =
+                wem::IsStarCraft(drawn) ? std::vector<wem::DrawnElements>{}
+                                        : wem::MdxMeshElements(session->Document(), modelIndex, mesh, drawn,
+                                                               state.builtSecondUvSet);
+            for (usize k = 0; k < parts.size(); ++k) {
+                if (wem::IsStarCraft(drawn) && parts[k] < m3Elements.size())
+                    state.drawn->ReplacePart(parts[k], std::move(m3Elements[parts[k]]));
+                else if (k < elements.size())
+                    state.drawn->ReplacePart(parts[k], std::move(elements[k]));
+            }
+        }
+    }
+    state.drawn->AdoptArm(next);
+    state.drawn->TouchElements();
+    state.drawn->StampElements(*session);
+    ++state.rebuildSerial;
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    state.lastRebuildMs = std::chrono::duration_cast<std::chrono::duration<f32, std::milli>>(elapsed).count();
+    std::printf("[viewer] Edit Mode: %zu mesh(es) redrawn in place on actor %u in %.1f ms\n", reshaped->size(),
+                actor->handle, static_cast<double>(state.lastRebuildMs));
+    state.sinceLastEdit = 0.0f;
+    state.builtRequest = session->RebuildSerial();
+    state.builtGeneration = session->Generation();
+    session->MarkBuilt();
     return true;
 }
 

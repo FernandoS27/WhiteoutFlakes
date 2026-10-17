@@ -37,7 +37,9 @@ struct Actor;
 
 namespace whiteout::flakes::io {
 class LoadTaskRunner;
-}
+struct WemDocument;   // io/wem/wem_import.h
+struct WemMdxOptions; // io/wem/wem_profiles.h
+} // namespace whiteout::flakes::io
 
 // What the service's functions pass on, and the header that defines each.
 namespace whiteout::flakes::edit {
@@ -597,6 +599,33 @@ private:
     i32 TimelineSequence(const DocumentState& state) const;
     /// @p forced skips the budget's bookkeeping (§6.4).
     bool RebuildActor(Document& doc, bool forced = false);
+    /// What every rebuild does once its actor is spawned: the host's state and
+    /// maps made for @p hero, the request @p request answered. @p stagedDocument
+    /// is the copy it was converted from; @p earlierMs the frame time the
+    /// rebuild spent before the spawn returned, which the budget counts.
+    bool LandActor(Document& doc, renderer::model::Actor* hero, const ::whiteout::models::wem::Document& stagedDocument,
+                   u32 team, i32 sequence, bool catchingUp, u32 request, f32 earlierMs);
+    /// A full rebuild converted off the frame (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md
+    /// §4.7): staged here, converted on a worker while the actor on screen
+    /// plays on, spawned by `LandOffFrame`. False where it cannot be -- an
+    /// actor that has to change at once, a conversion that reads through the
+    /// provider or steps physics, edits that outran two builds in a row --
+    /// and the caller rebuilds at once.
+    bool StartOffFrame(Document& doc, bool forced);
+    /// The build `StartOffFrame` began, spawned when its worker is done and
+    /// the document is still what it was staged from. True while one is out
+    /// and on the frame it lands; a build the document outran is dropped.
+    bool LandOffFrame(Document& doc);
+    /// The copy a build converts and the options it converts it with, the
+    /// view states it is built with stamped; false when the drawn set cannot
+    /// be derived.
+    bool StageBuild(DocumentState& state, io::WemDocument& staged, io::WemMdxOptions& mdx,
+                    const ::whiteout::models::wem::StageHooks& hooks);
+    /// The meshes reshaped since the build drawn again in the actor on screen,
+    /// from a fresh conversion and with nothing spawned
+    /// (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3, T1). False, and the rebuild
+    /// still owed, where they cannot be.
+    bool RedrawReshaped(Document& doc);
     /// The Workshop preview a rebuild of @p state should carry: the state's
     /// serial while one is up, 0 otherwise.
     u32 WantedWorkshopPreview(const DocumentState& state) const;

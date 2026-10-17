@@ -33,6 +33,11 @@ struct MeshGeometryEdit {
         u32 mesh = wem::kInvalidIndex;
         std::shared_ptr<const wem::Mesh> before; ///< As the document had it.
         std::shared_ptr<const wem::Mesh> after;
+        /// A first edit's `before` prepared, as the gesture wrote it at its
+        /// start: what an unchanged first edit is compared with at the commit,
+        /// which then need not prepare the mesh again
+        /// (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.6). Never journalled.
+        std::shared_ptr<const wem::Mesh> prepared;
     };
     std::vector<Change> changes;           ///< One per mesh the gesture touched, ascending.
     MeshLevel level = MeshLevel::Vertex;   ///< Mesh for the Mesh level's commands.

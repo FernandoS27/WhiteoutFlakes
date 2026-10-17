@@ -824,8 +824,8 @@ void MeshPanel::BuildStatistics(edit::EditSession& session, const std::vector<u3
         session.Profile() == wem::ProfileId::Generic ? session.DrawnProfile() : session.Profile();
     const edit::MeshStats stats = edit::CountMeshes(model, meshes, false);
     // What `toMdx` writes after splitting at seams: the export's own path,
-    // once per selection change or commit.
-    if (statsFor_ != meshes || statsRevision_ != session.Generation()) {
+    // once per selection change or commit, and not on every frame of a drag.
+    if ((statsFor_ != meshes || statsRevision_ != session.Generation()) && !elements_.Dragging()) {
         statsFor_ = meshes;
         statsRevision_ = session.Generation();
         writtenVertices_ = edit::WrittenVertices(session.Document(), session.ModelIndex(), meshes, profile);

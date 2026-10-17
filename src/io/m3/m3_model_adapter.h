@@ -480,6 +480,13 @@ public:
         return drawnMap_;
     }
 
+    /// @brief Every region a host rewrites in place, so the renderer keeps its
+    ///        upload bytes (`MeshData::deformable`): Edit Mode's live write
+    ///        (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.1).
+    void SetLiveGeometry(bool live) {
+        liveGeometry_ = live;
+    }
+
     // ---- external animation files (`.m3a`) --------------------------------
     //
     // StarCraft II never finds these from the `.m3` — the chunk table holds no
@@ -697,6 +704,7 @@ private:
     std::size_t authoredDisplacements_ = 0;
     bool restoredMaterials_ = false;
     std::shared_ptr<const ::whiteout::models::wem::M3ExportMap> drawnMap_;
+    bool liveGeometry_ = false;
     /// @brief Attached `.m3a` models. Held behind `unique_ptr` because
     ///        @ref tables_ keeps pointers into them and this vector grows.
     std::vector<std::unique_ptr<::whiteout::m3::Model>> animModels_;

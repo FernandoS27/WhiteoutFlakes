@@ -136,6 +136,15 @@ struct MoveDrag {
         /// pose, moves, and comes back to rest. Empty at rest.
         std::vector<Matrix44f> toPosed;
         std::vector<Matrix44f> toRest;
+        /// The re-shade a move that keeps every shape makes
+        /// (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.5): the corners at points
+        /// whose every face moves whole, with their normal and tangent at
+        /// `began`, are turned with the move; the other points of `faces`,
+        /// the rim, are shaded again.
+        std::vector<u32> turned;
+        std::vector<Vector3f> turnedNormals;
+        std::vector<Vector4f> turnedTangents;
+        std::vector<u32> rim;
     };
     std::vector<Part> parts;
     /// Snap's primary point (§5.3): a vertex of it, and where it was.
@@ -481,6 +490,20 @@ struct JoinCount {
     };
     std::vector<MeshEdges> going;
 };
+/// A count's meshes taken on the frame: each one's view copied, with the faces
+/// the tool would run over, so the plan can run on another thread.
+struct CountInput {
+    struct Mesh {
+        u32 mesh = wem::kInvalidIndex;
+        wem::Mesh copy;
+        wem::skinning::PointTable points;
+        wem::geom::ElementSet faces;
+    };
+    std::vector<Mesh> meshes;
+};
+CountInput TakeCountInput(const ElementScope& scope, MeshLevel level);
+/// Any thread.
+JoinCount CountToQuads(CountInput input, const wem::geom::JoinTrianglesParams& params);
 JoinCount CountToQuads(const ElementScope& scope, MeshLevel level, const wem::geom::JoinTrianglesParams& params);
 /// On release: the join written and opened as the gesture, or re-planned from
 /// the captured meshes when one is open (a parameter moved).
@@ -489,7 +512,9 @@ ToolRefusal BeginToQuads(const ElementScope& scope, MeshLevel level, const wem::
 // ---- The rest of the Topology group (§3.3, §3.4) ----------------------------------
 
 wem::geom::LimitedDissolveParams DissolveParamsOf(const ElementTools& tools);
-/// To Polygons' counts line ("%d of %d edges dissolve"), on a copy.
+/// To Polygons' counts line ("%d of %d edges dissolve"), on a copy; the first
+/// form on any thread.
+JoinCount CountToPolygons(CountInput input, const wem::geom::LimitedDissolveParams& params);
 JoinCount CountToPolygons(const ElementScope& scope, MeshLevel level, const wem::geom::LimitedDissolveParams& params);
 /// Presses, journalled at once over `TopologyMeshes`.
 ToolRefusal RunToPolygons(const ElementScope& scope, MeshLevel level, const wem::geom::LimitedDissolveParams& params);
@@ -514,9 +539,16 @@ struct LiveSpans {
     std::vector<Vector4f> tangents;
     std::vector<Vector2f> uvs;
     std::vector<Vector2f> uvs1;
+    /// Sets 2 and past, for a geoset that holds every set (`FillEverySet`).
+    std::vector<std::vector<Vector2f>> laterUvs;
 };
 /// @p secondSet is the set the actor's second stream carries: 1, or the UV
 /// workspace's active set past 0 (EDIT_MODE_UV_DESIGN.md §9.1).
 LiveSpans FillLiveSpans(const wem::Mesh& mesh, const wem::DrawnElements& drawn, u32 secondSet = 1);
+/// The same for a geoset whose records hold every set the mesh has, up to
+/// @p sets: `uvs` is set 0, `uvs1` set 1, `laterUvs` the rest. A layer the mesh
+/// lacks is left empty, so the write keeps what the upload holds there
+/// (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.1).
+LiveSpans FillEverySet(const wem::Mesh& mesh, const wem::DrawnElements& drawn, u32 sets);
 
 } // namespace whiteout::flakes::edit

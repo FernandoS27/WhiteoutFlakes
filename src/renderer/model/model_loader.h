@@ -67,6 +67,7 @@ class M3ModelAdapter;
 class WmoModelAdapter;
 class D3ModelAdapter;
 struct WemDocument;
+struct WemSourceResult;
 } // namespace whiteout::flakes::io
 namespace whiteout::flakes::renderer::profiles::wow {
 class WowReplaceableTextures;
@@ -167,6 +168,18 @@ public:
         ::whiteout::models::wem::ProfileId profile = ::whiteout::models::wem::ProfileId::Count,
         const Matrix44f& initialTm = Matrix44f::identity(), const io::WemMdxOptions& mdx = {},
         bool oneSet = true);
+
+    // SpawnWemDocument in its three steps, for a host that converts off the
+    // frame (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.7). The first settles the
+    // scene for @p document as @p profile (product, mode, art tier) and
+    // returns the profile chosen; `io::BuildWemSource` is the second, with
+    // the scene's provider and no D3 cache; the third spawns what it built.
+    // Only the second may run on another thread, and only for a document
+    // that reads nothing through the provider as it converts.
+    ::whiteout::models::wem::ProfileId SettleWemProfile(const io::WemDocument& document,
+                                                        ::whiteout::models::wem::ProfileId profile);
+    Actor* SpawnWemSource(const io::WemDocument& document, const io::WemSourceResult& built,
+                          const Matrix44f& initialTm = Matrix44f::identity());
 
     /// @brief SpawnWemDocument again, under actor @p handle's own handle.
     ///

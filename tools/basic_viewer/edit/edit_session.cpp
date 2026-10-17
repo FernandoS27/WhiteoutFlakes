@@ -98,6 +98,16 @@ struct EditSession::Impl {
     /// The journal's cursor when the open group began, and the next group id.
     usize groupStart = 0;
     u32 nextGroup = 1;
+    /// Live geometry's tiers (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3): the
+    /// host's answer, the meshes owed a write, and whether the step being
+    /// followed kept the actor.
+    EditSession::DrawnStands drawnStands;
+    std::vector<u32> keptWrites;
+    bool keptStep = false;
+    /// Since the last build: the meshes whose topology moved, and whether
+    /// anything else the actor draws did (`ReshapedSinceBuild`).
+    std::vector<u32> reshaped;
+    bool wholeSinceBuild = false;
 };
 
 EditSession::EditSession(wem::Document document, wem::ProfileId profile)
@@ -239,10 +249,16 @@ bool EditSession::Commit(EditStep edit) {
     FollowMeshes(edit, true);
     FollowProfile(edit, true);
     FollowGeometry(edit, true);
+    NoteWhole(edit);
+    // The journal holds no prepared copy.
+    if (auto* geometry = std::get_if<MeshGeometryEdit>(&edit.kind))
+        for (MeshGeometryEdit::Change& change : geometry->changes)
+            change.prepared.reset();
     const bool presence = MovesPresence(edit);
     const bool unseen = DrawsNothing(edit);
     impl_->journal.Push(std::move(edit));
     ++revision_;
+    SettleKept();
     if (!unseen)
         State<DrawnRevision>().at = revision_;
     ++generation_;
@@ -300,6 +316,26 @@ void SelectOutput(ElementSelections& picks, u32 mesh, MeshLevel level, const geo
     selection.At(level).SetAll(list);
 }
 
+/// Whether @p changes, stepped @p forward, keep the actor (`DrawnStands`).
+bool KeepsActor(const EditSession::DrawnStands& stands, std::span<const MeshGeometryEdit::Change> changes,
+                bool forward) {
+    if (!stands || changes.empty())
+        return false;
+    for (const MeshGeometryEdit::Change& change : changes) {
+        if (!change.before || !change.after)
+            return false;
+        // A first edit's actor was drawn again welded when its gesture began
+        // (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.6): what it draws is the mesh
+        // the gesture prepared, not the file's.
+        const wem::Mesh& from = forward ? (change.prepared ? *change.prepared : *change.before) : *change.after;
+        const wem::Mesh& to = forward ? *change.after : *change.before;
+        // A first edit's weld renumbers the mesh, and so does its undo.
+        if (!geom::IsModelled(from) || !geom::IsModelled(to) || !stands(change.mesh, from, to))
+            return false;
+    }
+    return true;
+}
+
 } // namespace
 
 std::shared_ptr<const wem::Mesh> EditSession::CaptureMesh(u32 mesh) const {
@@ -315,8 +351,10 @@ void EditSession::MoveCounters(u32 mesh, bool renumbered) {
     meshTopology_.resize(size, 0);
     meshPositions_.resize(size, 0);
     selectionStamps_.resize(size, {~0u, ~0u});
-    if (renumbered)
+    if (renumbered) {
         ++meshTopology_[mesh];
+        NoteReshaped(mesh);
+    }
     ++meshPositions_[mesh];
     selectionStamps_[mesh] = {meshTopology_[mesh], meshPositions_[mesh]};
 }
@@ -338,7 +376,7 @@ void EditSession::BeginLive(LiveGesture gesture, bool reshaped) {
     ++selectionSerial_;
     ++selectionFollowed_;
     if (rebuild)
-        RequestRebuild();
+        RequestReshape();
 }
 
 void EditSession::NoteLiveWrite(u32 mesh) {
@@ -355,7 +393,7 @@ void EditSession::NoteLiveReshape(u32 mesh) {
     ++generation_;
     ++selectionSerial_;
     ++selectionFollowed_;
-    RequestRebuild();
+    RequestReshape();
 }
 
 bool EditSession::ApplyLive() {
@@ -383,15 +421,26 @@ bool EditSession::ApplyLive() {
             if (gesture.planSelects && gesture.plans[i].renumbers)
                 SelectOutput(after, mesh, gesture.level, gesture.plans[i].selection, target);
         }
-        edit.changes.push_back({mesh, gesture.captured[i].before, std::make_shared<const wem::Mesh>(target)});
+        edit.changes.push_back({mesh, gesture.captured[i].before, std::make_shared<const wem::Mesh>(target),
+                                gesture.captured[i].prepared});
     }
     edit.selectionAfter = std::move(after);
+    const std::vector<MeshGeometryEdit::Change> changes = edit.changes;
     if (!Commit(EditStep(std::move(edit)))) {
-        // Nothing to journal: whatever the gesture left is the document's.
+        // Nothing to journal: whatever the gesture left is the document's. A
+        // mesh it left where it began is drawn as its live writes left it,
+        // which the last of them may not be: it is written once more.
         ++generation_;
         ++selectionSerial_;
         ++selectionFollowed_;
-        RequestRebuild();
+        if (builtRevision_ == revision_ && KeepsActor(impl_->drawnStands, changes, true)) {
+            for (const MeshGeometryEdit::Change& change : changes)
+                impl_->keptWrites.push_back(change.mesh);
+        } else {
+            for (const MeshGeometryEdit::Change& change : changes)
+                NoteReshaped(change.mesh);
+            RequestReshape();
+        }
     }
     return true;
 }
@@ -443,7 +492,7 @@ bool EditSession::CancelLive() {
     ++selectionSerial_;
     ++selectionFollowed_;
     ++generation_;
-    RequestRebuild();
+    RequestReshape();
     return true;
 }
 
@@ -458,13 +507,18 @@ void EditSession::DropUnchanged(MeshGeometryEdit& edit) {
         if (geom::IsModelled(*change.before))
             return wem::SameReflected(*change.before, *change.after);
         // A first edit: `before` is the file's unwelded mesh, which a welded
-        // one never equals, so it is compared with that mesh prepared. Equal,
-        // and the file's mesh goes back: a mesh nobody modified is never left
-        // welded (U2).
-        wem::Mesh prepared = *change.before;
-        geom::PrepareForModelling(prepared);
-        if (!wem::SameReflected(prepared, *change.after))
-            return false;
+        // one never equals, so it is compared with that mesh prepared -- the
+        // one its gesture wrote, where it kept it. Equal, and the file's mesh
+        // goes back: a mesh nobody modified is never left welded (U2).
+        if (change.prepared) {
+            if (!wem::SameReflected(*change.prepared, *change.after))
+                return false;
+        } else {
+            wem::Mesh prepared = *change.before;
+            geom::PrepareForModelling(prepared);
+            if (!wem::SameReflected(prepared, *change.after))
+                return false;
+        }
         meshes[change.mesh] = *change.before;
         MoveCounters(change.mesh, true);
         shared_.resize(std::max<usize>(shared_.size(), change.mesh + 1));
@@ -474,8 +528,72 @@ void EditSession::DropUnchanged(MeshGeometryEdit& edit) {
     });
     if (restored) {
         ++generation_;
-        RequestRebuild();
+        RequestReshape();
     }
+}
+
+void EditSession::SetDrawnStands(DrawnStands stands) {
+    impl_->drawnStands = std::move(stands);
+}
+
+std::vector<u32> EditSession::TakeKeptWrites() {
+    return std::exchange(impl_->keptWrites, {});
+}
+
+void EditSession::MarkBuilt() {
+    builtRevision_ = revision_;
+    builtProfile_ = profile_;
+    meshRemapSinceBuild_.clear();
+    impl_->reshaped.clear();
+    impl_->wholeSinceBuild = false;
+}
+
+std::optional<std::vector<u32>> EditSession::ReshapedSinceBuild() const {
+    if (impl_->wholeSinceBuild)
+        return std::nullopt;
+    return impl_->reshaped;
+}
+
+void EditSession::RequestRebuild() {
+    impl_->wholeSinceBuild = true;
+    ++rebuildSerial_;
+}
+
+void EditSession::NoteReshaped(u32 mesh) {
+    const auto at = std::lower_bound(impl_->reshaped.begin(), impl_->reshaped.end(), mesh);
+    if (at == impl_->reshaped.end() || *at != mesh)
+        impl_->reshaped.insert(at, mesh);
+}
+
+void EditSession::NoteWhole(const EditStep& step) {
+    if (DrawsNothing(step))
+        return;
+    // A geometry or UV step reshapes its meshes and nothing else, unless it
+    // added or took one away, or moved what a section is.
+    const std::vector<MeshGeometryEdit::Change>* changes = nullptr;
+    if (const auto* geometry = std::get_if<MeshGeometryEdit>(&step.kind))
+        changes = &geometry->changes;
+    else if (const auto* uv = std::get_if<UvEdit>(&step.kind))
+        changes = &uv->changes;
+    bool whole = changes == nullptr;
+    for (usize i = 0; changes && i < changes->size() && !whole; ++i) {
+        const MeshGeometryEdit::Change& change = (*changes)[i];
+        if (!change.before || !change.after || change.before->sections.size() != change.after->sections.size()) {
+            whole = true;
+            continue;
+        }
+        for (usize s = 0; s < change.before->sections.size() && !whole; ++s) {
+            wem::MeshSection a = change.before->sections[s];
+            a.bounds = change.after->sections[s].bounds;
+            whole = !wem::SameReflected(a, change.after->sections[s]);
+        }
+    }
+    impl_->wholeSinceBuild = impl_->wholeSinceBuild || whole;
+}
+
+void EditSession::SettleKept() {
+    if (std::exchange(impl_->keptStep, false))
+        builtRevision_ = revision_;
 }
 
 void EditSession::FollowGeometry(const EditStep& step, bool forward) {
@@ -517,6 +635,35 @@ void EditSession::FollowGeometry(const EditStep& step, bool forward) {
     const bool renumbers = geometry && geometry->renumbers;
     const u32 count = static_cast<u32>(document_.models[model_].meshes.size());
     shared_.resize(std::max<usize>(shared_.size(), count));
+    // A step the actor already draws as it now stands, but for the values its
+    // live write carries, keeps the actor (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md
+    // §4.3): positions counters alone, a write owed, nothing rebuilt. Its
+    // selection is the step's, as below.
+    if (!sets && !renumbers && builtRevision_ == revision_ && KeepsActor(impl_->drawnStands, *changes, forward)) {
+        for (const MeshGeometryEdit::Change& change : *changes) {
+            MoveCounters(change.mesh, false);
+            if (change.mesh < shared_.size())
+                shared_[change.mesh] = forward ? change.after : change.before;
+            // A first edit's weld renumbered the mesh when it began, and Skin
+            // holds vertices (§7.3).
+            if (!geom::IsModelled(*change.before) && change.mesh < impl_->skinPicks.meshes.size()) {
+                impl_->skinPicks.meshes[change.mesh].Clear();
+                if (impl_->skinPicks.primaryMesh == change.mesh) {
+                    impl_->skinPicks.primaryMesh = wem::kInvalidIndex;
+                    impl_->skinPicks.primaryVertex = wem::kInvalidIndex;
+                }
+            }
+            if (std::find(impl_->keptWrites.begin(), impl_->keptWrites.end(), change.mesh) == impl_->keptWrites.end())
+                impl_->keptWrites.push_back(change.mesh);
+        }
+        if (geometry)
+            impl_->elementPicks = forward ? geometry->selectionAfter : geometry->selectionBefore;
+        if (uv)
+            impl_->uvPicks = forward ? uv->selectionAfter : uv->selectionBefore;
+        ++selectionSerial_;
+        impl_->keptStep = true;
+        return;
+    }
     for (const MeshGeometryEdit::Change& change : *changes) {
         if (!change.before) {
             // A mesh this entry added, or took away again: the model's list is
@@ -552,7 +699,7 @@ void EditSession::FollowGeometry(const EditStep& step, bool forward) {
     if (uv)
         impl_->uvPicks = forward ? uv->selectionAfter : uv->selectionBefore;
     ++selectionSerial_;
-    RequestRebuild();
+    RequestReshape();
 }
 
 namespace {
@@ -1094,11 +1241,13 @@ bool EditSession::UndoOne() {
     FollowMeshes(*entry, false);
     FollowProfile(*entry, false);
     FollowGeometry(*entry, false);
+    NoteWhole(*entry);
     steppedSkinMeshes_ = SkinMeshesOf(*entry);
     steppedReshapes_ = ReshapesMeshes(*entry);
     ++stepSerial_;
     ++selectionSerial_;
     ++revision_;
+    SettleKept();
     if (!DrawsNothing(*entry))
         State<DrawnRevision>().at = revision_;
     ++generation_;
@@ -1133,11 +1282,13 @@ bool EditSession::RedoOne() {
     FollowMeshes(*entry, true);
     FollowProfile(*entry, true);
     FollowGeometry(*entry, true);
+    NoteWhole(*entry);
     steppedSkinMeshes_ = SkinMeshesOf(*entry);
     steppedReshapes_ = ReshapesMeshes(*entry);
     ++stepSerial_;
     ++selectionSerial_;
     ++revision_;
+    SettleKept();
     if (!DrawsNothing(*entry))
         State<DrawnRevision>().at = revision_;
     ++generation_;

@@ -2339,8 +2339,20 @@ Actor* ModelLoader::SpawnWem(const ContentRef& ref, wem::ProfileId profile,
 Actor* ModelLoader::SpawnWemDocument(const io::WemDocument& document, wem::ProfileId profile,
                                      const Matrix44f& initialTm, const io::WemMdxOptions& mdx,
                                      bool oneSet) {
+    const wem::ProfileId chosen = SettleWemProfile(document, profile);
+    // Re-read: settling re-points the provider at another game's storage.
     auto* provider = rs_.Scene().ActiveContentProvider();
+    const io::WemSourceResult built = io::BuildWemSource(document, chosen, {}, provider,
+#if WDX_ENABLE_D3
+                                                         &D3Cache(),
+#else
+                                                         nullptr,
+#endif
+                                                         mdx, oneSet);
+    return SpawnWemSource(document, built, initialTm);
+}
 
+wem::ProfileId ModelLoader::SettleWemProfile(const io::WemDocument& document, wem::ProfileId profile) {
     // The product is settled from the PROFILE and before anything is staged,
     // for the reason the format sniff above settles it before parsing: the
     // product picks the storage every texture reference resolves against, and
@@ -2363,8 +2375,6 @@ Actor* ModelLoader::SpawnWemDocument(const io::WemDocument& document, wem::Profi
                              document.name.c_str(), ProductName(product), ProductName(was));
             }
         }
-        // Re-read: SetProduct re-points the provider at another game's storage.
-        provider = rs_.Scene().ActiveContentProvider();
         // The same commitment AddModelByPath makes, for the same reason: a
         // Warcraft III `.wem` is Warcraft III content, and the day/night rig
         // and the environment probes are realised by nothing but a spawn. A
@@ -2390,14 +2400,12 @@ Actor* ModelLoader::SpawnWemDocument(const io::WemDocument& document, wem::Profi
         if (const auto tier = io::WemProfileArtTier(chosen))
             rs_.Scene().SetArtTier(*tier);
     }
+    return chosen;
+}
 
-    const io::WemSourceResult built = io::BuildWemSource(document, chosen, {}, provider,
-#if WDX_ENABLE_D3
-                                                         &D3Cache(),
-#else
-                                                         nullptr,
-#endif
-                                                         mdx, oneSet);
+Actor* ModelLoader::SpawnWemSource(const io::WemDocument& document, const io::WemSourceResult& built,
+                                   const Matrix44f& initialTm) {
+    auto* provider = rs_.Scene().ActiveContentProvider();
     if (!built.ok()) {
         // The diagnostics are the most useful thing there is on this path: a
         // derive that cost 400 rows and a converter that refused the profile
@@ -3243,18 +3251,19 @@ void ModelLoader::CreateNodePalette(Actor& mi) {
 }
 
 void ModelLoader::CommitPendingUploads() {
-    // Reap actors flagged by RequestClearAll(). Collect handles first to avoid mutating
-    // the actor map while iterating.
+    // Actors flagged by RequestClearAll(), reaped only after the new ones have
+    // uploaded: a texture both name is then acquired before it is released,
+    // so it never reaches zero references and is not read and decoded again
+    // (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.4). Handles first, to avoid
+    // mutating the actor map while iterating.
     std::vector<u32> toReap;
     for (auto& [h, mi] : rs_.Scene().Actors().All())
         if (mi->render.stagedClear)
             toReap.push_back(h);
-    for (u32 h : toReap)
-        DestroyActor(h);
 
     for (auto& [h, miPtr] : rs_.Scene().Actors().All()) {
         auto* mi = miPtr.get();
-        if (!mi->render.stagedDirty && !mi->render.skinDirty)
+        if (mi->render.stagedClear || (!mi->render.stagedDirty && !mi->render.skinDirty))
             continue;
 
         if (mi->render.stagedDirty) {
@@ -3290,6 +3299,8 @@ void ModelLoader::CommitPendingUploads() {
             mi->paletteFresh = false;
         }
     }
+    for (u32 h : toReap)
+        DestroyActor(h);
 }
 
 } // namespace whiteout::flakes::renderer::model

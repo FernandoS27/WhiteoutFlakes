@@ -193,6 +193,131 @@ void Reshade(wem::Mesh& mesh, const std::vector<u32>& around, const std::vector<
         geom::RecomputeTangents(mesh, faces, 0);
 }
 
+/// @p part's corners split for a shape-keeping move (§4.5): the ones at points
+/// whose every face moves whole, with their frames now, and the rest of the
+/// points of its faces.
+void PlanTurn(MoveDrag::Part& part, const wem::Mesh& mesh) {
+    if (!mesh.hasConnectivity())
+        return;
+    const geom::Topology& topology = mesh.topology();
+    std::vector<u8> moved(topology.vertexCount(), 0);
+    for (const u32 v : part.vertices)
+        if (v < moved.size())
+            moved[v] = 1;
+    const auto whole = [&](geom::FaceId f) {
+        for (const geom::VertexId v : topology.fv(f))
+            if (v.index() >= moved.size() || moved[v.index()] == 0)
+                return false;
+        return true;
+    };
+    std::vector<u8> interior(topology.vertexCount(), 0);
+    for (const u32 v : part.vertices) {
+        if (v >= interior.size() || interior[v] != 0)
+            continue;
+        bool any = false;
+        bool all = true;
+        for (const geom::HalfedgeId h : topology.voh(geom::VertexId(v))) {
+            if (topology.isBoundary(h))
+                continue;
+            any = true;
+            if (!whole(topology.face(h))) {
+                all = false;
+                break;
+            }
+        }
+        interior[v] = any && all ? 1 : 0;
+    }
+    const auto normals = mesh.attributes.get<const Vector3f>(geom::names::kNormal, geom::Domain::Halfedge);
+    const auto tangents = mesh.attributes.get<const Vector4f>(geom::names::kTangent, geom::Domain::Halfedge);
+    std::vector<u8> seen(topology.vertexCount(), 0);
+    for (const u32 v : part.vertices) {
+        if (v >= interior.size() || interior[v] == 0 || seen[v] != 0)
+            continue;
+        seen[v] = 1;
+        for (const geom::HalfedgeId h : topology.voh(geom::VertexId(v))) {
+            if (topology.isBoundary(h))
+                continue;
+            part.turned.push_back(h.value());
+            part.turnedNormals.push_back(h.index() < normals.size() ? normals[h.index()] : Vector3f{0, 0, 1});
+            if (!tangents.empty())
+                part.turnedTangents.push_back(h.index() < tangents.size() ? tangents[h.index()] : Vector4f{1, 0, 0, 1});
+        }
+    }
+    for (const u32 f : part.faces) {
+        if (f >= topology.faceCount() || topology.isDeleted(geom::FaceId(f)))
+            continue;
+        for (const geom::VertexId v : topology.fv(geom::FaceId(f)))
+            if (v.index() < interior.size() && interior[v.index()] == 0 && seen[v.index()] == 0) {
+                seen[v.index()] = 1;
+                part.rim.push_back(v.value());
+            }
+    }
+}
+
+/// The scale of @p delta when it keeps every shape -- a rotation, with any
+/// uniform scale -- which turns a face's frames as it turns the face. None
+/// under a shear, a non-uniform scale or a mirror, whose frames a recompute
+/// must find.
+std::optional<f32> ShapeKeepingScale(const Matrix44f& delta) {
+    const Vector3f rows[3] = {{delta.data[0][0], delta.data[0][1], delta.data[0][2]},
+                              {delta.data[1][0], delta.data[1][1], delta.data[1][2]},
+                              {delta.data[2][0], delta.data[2][1], delta.data[2][2]}};
+    const f32 lengths[3] = {rows[0].length(), rows[1].length(), rows[2].length()};
+    const f32 scale = (lengths[0] + lengths[1] + lengths[2]) / 3.0f;
+    constexpr f32 kTolerance = 1e-5f;
+    if (!(scale > 1e-12f))
+        return std::nullopt;
+    for (i32 a = 0; a < 3; ++a) {
+        if (std::fabs(lengths[a] - scale) > kTolerance * scale)
+            return std::nullopt;
+        const Vector3f& u = rows[a];
+        const Vector3f& w = rows[(a + 1) % 3];
+        if (std::fabs(u.x * w.x + u.y * w.y + u.z * w.z) > kTolerance * scale * scale)
+            return std::nullopt;
+    }
+    const Vector3f& r0 = rows[0];
+    const Vector3f& r1 = rows[1];
+    const Vector3f& r2 = rows[2];
+    const f32 det = r0.x * (r1.y * r2.z - r1.z * r2.y) - r0.y * (r1.x * r2.z - r1.z * r2.x) +
+                    r0.z * (r1.x * r2.y - r1.y * r2.x);
+    if (!(det > 0.0f))
+        return std::nullopt;
+    return scale;
+}
+
+/// A shape-keeping move's re-shade (§4.5): the turned corners' frames from
+/// `began`, turned by @p delta, and the rim shaded again as `Reshade` would.
+void TurnFrames(wem::Mesh& mesh, const MoveDrag::Part& part, const Matrix44f& delta, f32 scale) {
+    const std::span<Vector3f> normals = mesh.attributes.get<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge);
+    const std::span<Vector4f> tangents = mesh.attributes.get<Vector4f>(geom::names::kTangent, geom::Domain::Halfedge);
+    // A tangent turns where a recompute would write one: on a mapped mesh.
+    const bool mapped = mesh.attributes.has(geom::names::uv(0), geom::Domain::Halfedge);
+    const f32 inverse = 1.0f / scale;
+    const auto turn = [&](const Vector3f& v) {
+        const Vector3f t = ::whiteout::transform_normal(v, delta);
+        return Vector3f{t.x * inverse, t.y * inverse, t.z * inverse};
+    };
+    for (usize i = 0; i < part.turned.size(); ++i) {
+        const u32 h = part.turned[i];
+        if (h < normals.size() && i < part.turnedNormals.size())
+            normals[h] = turn(part.turnedNormals[i]);
+        if (mapped && h < tangents.size() && i < part.turnedTangents.size()) {
+            const Vector4f& was = part.turnedTangents[i];
+            const Vector3f axis = turn(Vector3f{was.x, was.y, was.z});
+            tangents[h] = Vector4f{axis.x, axis.y, axis.z, was.w};
+        }
+    }
+    if (part.rim.empty() || !mesh.hasConnectivity())
+        return;
+    std::vector<geom::VertexId> rim;
+    rim.reserve(part.rim.size());
+    for (const u32 v : part.rim)
+        rim.push_back(geom::VertexId(v));
+    geom::RecomputeNormalsAt(mesh, rim, geom::ShadingAngle(mesh));
+    if (mesh.attributes.has(geom::names::kTangent, geom::Domain::Halfedge))
+        geom::RecomputeTangentsAt(mesh, rim, 0);
+}
+
 /// Every mesh of @p written back as it was: a refused command writes nothing.
 void Restore(EditSession& session, const std::vector<MeshGeometryEdit::Change>& written) {
     wem::Model& model = ModelOf(session);
@@ -213,8 +338,12 @@ ToolRefusal CaptureAndWrite(const ElementScope& scope, const std::vector<u32>& m
             written.clear();
             return refusal;
         }
-        written.push_back({m, std::move(before), nullptr});
-        ModelOf(scope.session).meshes[m].ensureConnectivity();
+        wem::Mesh& wrote = ModelOf(scope.session).meshes[m];
+        wrote.ensureConnectivity();
+        // A first edit keeps what it wrote, for the commit to compare with.
+        std::shared_ptr<const wem::Mesh> prepared =
+            before && !geom::IsModelled(*before) ? std::make_shared<const wem::Mesh>(wrote) : nullptr;
+        written.push_back({m, std::move(before), nullptr, std::move(prepared)});
     }
     return {};
 }
@@ -535,6 +664,7 @@ ToolRefusal BeginMove(const ElementScope& scope, MeshLevel level, MoveDrag& drag
         part.faces = FacesAround(mesh, part.vertices);
         part.held = HeldNormals(mesh, part.faces);
         PosePart(part, mesh, scope.pose);
+        PlanTurn(part, mesh);
         // A move renumbers nothing; its finish keeps the rows of the faces it
         // bent valid (§5.3).
         wem::geom::ModelPlan plan;
@@ -594,8 +724,17 @@ void MoveTo(EditSession& session, MoveDrag& drag, const Matrix44f& delta, const 
             else
                 positions[part.vertices[i]] = ::whiteout::transform_point(part.base[i], delta);
         }
-        if (reshade)
-            Reshade(mesh, part.faces, part.vertices, part.base, part.held);
+        if (reshade) {
+            // A move that keeps every shape turns the frames it carries whole
+            // and shades its rim; anything else, or a hand-set normal to keep,
+            // shades every face it bent (§4.5).
+            const std::optional<f32> scale =
+                posed || snapTo || !part.held.empty() ? std::nullopt : ShapeKeepingScale(delta);
+            if (scale)
+                TurnFrames(mesh, part, delta, *scale);
+            else
+                Reshade(mesh, part.faces, part.vertices, part.base, part.held);
+        }
         session.NoteLiveWrite(part.mesh);
     }
 }
@@ -988,26 +1127,38 @@ ToolRefusal JoinOne(EditSession& session, u32 mesh, wem::Mesh& document, const g
 
 } // namespace
 
-JoinCount CountToQuads(const ElementScope& scope, MeshLevel level, const wem::geom::JoinTrianglesParams& params) {
-    JoinCount count;
+CountInput TakeCountInput(const ElementScope& scope, MeshLevel level) {
+    CountInput input;
     const wem::Model& model = ModelOf(scope.session);
     for (const u32 m : TopologyMeshes(scope, level)) {
         const PreparedMesh& view = *scope.views.Of(m);
         wem::Mesh copy = view.View(model, m);
         if (!copy.hasConnectivity() && !copy.ensureConnectivity().ok())
             continue;
-        const geom::ElementSet faces = JoinFaces(scope.session.ElementPicks(), m, level, copy);
-        count.of += TrianglesAmong(copy, faces.faces);
-        wem::geom::ModelPlan plan = geom::PlanJoinTriangles(copy, view.points, faces, params);
+        geom::ElementSet faces = JoinFaces(scope.session.ElementPicks(), m, level, copy);
+        input.meshes.push_back({m, std::move(copy), view.points, std::move(faces)});
+    }
+    return input;
+}
+
+JoinCount CountToQuads(CountInput input, const wem::geom::JoinTrianglesParams& params) {
+    JoinCount count;
+    for (CountInput::Mesh& mesh : input.meshes) {
+        count.of += TrianglesAmong(mesh.copy, mesh.faces.faces);
+        wem::geom::ModelPlan plan = geom::PlanJoinTriangles(mesh.copy, mesh.points, mesh.faces, params);
         if (!plan.refused()) {
             count.joined += plan.changed * 2; // two triangles per quad
             // And WHICH edges it joined over, in the copy's numbering -- which is
             // the view's, since the copy is the view (UX §7.5).
             if (!plan.dissolvedEdges.empty())
-                count.going.push_back({m, std::move(plan.dissolvedEdges)});
+                count.going.push_back({mesh.mesh, std::move(plan.dissolvedEdges)});
         }
     }
     return count;
+}
+
+JoinCount CountToQuads(const ElementScope& scope, MeshLevel level, const wem::geom::JoinTrianglesParams& params) {
+    return CountToQuads(TakeCountInput(scope, level), params);
 }
 
 ToolRefusal BeginToQuads(const ElementScope& scope, MeshLevel level, const wem::geom::JoinTrianglesParams& params) {
@@ -2367,34 +2518,32 @@ wem::geom::LimitedDissolveParams DissolveParamsOf(const ElementTools& tools) {
     return params;
 }
 
-JoinCount CountToPolygons(const ElementScope& scope, MeshLevel level, const wem::geom::LimitedDissolveParams& params) {
+JoinCount CountToPolygons(CountInput input, const wem::geom::LimitedDissolveParams& params) {
     JoinCount count;
-    const wem::Model& model = ModelOf(scope.session);
-    for (const u32 m : TopologyMeshes(scope, level)) {
-        const PreparedMesh& view = *scope.views.Of(m);
-        wem::Mesh copy = view.View(model, m);
-        if (!copy.hasConnectivity() && !copy.ensureConnectivity().ok())
-            continue;
-        const geom::ElementSet faces = JoinFaces(scope.session.ElementPicks(), m, level, copy);
+    for (CountInput::Mesh& mesh : input.meshes) {
+        const std::vector<u32>& faces = mesh.faces.faces;
         // "of": the interior edges between two of the faces.
-        const geom::Topology& topology = std::as_const(copy).topology();
+        const geom::Topology& topology = std::as_const(mesh.copy).topology();
         for (u32 e = 0; e < topology.edgeCount(); ++e) {
             if (topology.isDeleted(geom::EdgeId(e)) || topology.isBoundary(geom::EdgeId(e)))
                 continue;
             const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), 0);
             const u32 a = topology.face(h).value(), b = topology.face(geom::Topology::opposite(h)).value();
-            if (std::binary_search(faces.faces.begin(), faces.faces.end(), a) &&
-                std::binary_search(faces.faces.begin(), faces.faces.end(), b))
+            if (std::binary_search(faces.begin(), faces.end(), a) && std::binary_search(faces.begin(), faces.end(), b))
                 ++count.of;
         }
-        wem::geom::ModelPlan plan = geom::PlanLimitedDissolve(copy, view.points, faces, params);
+        wem::geom::ModelPlan plan = geom::PlanLimitedDissolve(mesh.copy, mesh.points, mesh.faces, params);
         if (!plan.refused()) {
             count.joined += plan.changed;
             if (!plan.dissolvedEdges.empty())
-                count.going.push_back({m, std::move(plan.dissolvedEdges)});
+                count.going.push_back({mesh.mesh, std::move(plan.dissolvedEdges)});
         }
     }
     return count;
+}
+
+JoinCount CountToPolygons(const ElementScope& scope, MeshLevel level, const wem::geom::LimitedDissolveParams& params) {
+    return CountToPolygons(TakeCountInput(scope, level), params);
 }
 
 ToolRefusal RunToPolygons(const ElementScope& scope, MeshLevel level, const wem::geom::LimitedDissolveParams& params) {
@@ -2576,6 +2725,43 @@ LiveSpans FillLiveSpans(const wem::Mesh& mesh, const wem::DrawnElements& drawn, 
         out.uvs[i] = ReadAt(cornerUv0, vertexUv0, h, v, Vector2f{0, 0});
         if (second)
             out.uvs1[i] = ReadAt(cornerUv1, vertexUv1, h, v, Vector2f{0, 0});
+    }
+    return out;
+}
+
+LiveSpans FillEverySet(const wem::Mesh& mesh, const wem::DrawnElements& drawn, u32 sets) {
+    LiveSpans out;
+    const auto& attributes = mesh.attributes;
+    const usize count = drawn.vertices.size();
+    const auto corner = [&](usize i) {
+        return i < drawn.halfedges.size() ? drawn.halfedges[i] : geom::HalfedgeId{};
+    };
+    // Each layer read through the drawn corners, or nothing where the mesh
+    // has none.
+    const auto read = [&]<class T>(std::vector<T>& into, const std::string& name) {
+        const auto perCorner = attributes.get<const T>(name, geom::Domain::Halfedge);
+        const auto perVertex = attributes.get<const T>(name, geom::Domain::Vertex);
+        if (perCorner.empty() && perVertex.empty())
+            return;
+        into.resize(count);
+        for (usize i = 0; i < count; ++i)
+            into[i] = ReadAt(perCorner, perVertex, corner(i), drawn.vertices[i], T{});
+    };
+    const auto positions = attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    out.positions.resize(count);
+    for (usize i = 0; i < count; ++i)
+        out.positions[i] = drawn.vertices[i] < positions.size() ? positions[drawn.vertices[i]] : Vector3f{0, 0, 0};
+    read(out.normals, geom::names::kNormal);
+    read(out.tangents, geom::names::kTangent);
+    for (u32 set = 0; set < sets; ++set) {
+        std::vector<Vector2f> values;
+        read(values, geom::names::uv(set));
+        if (set == 0)
+            out.uvs = std::move(values);
+        else if (set == 1)
+            out.uvs1 = std::move(values);
+        else
+            out.laterUvs.push_back(std::move(values));
     }
     return out;
 }

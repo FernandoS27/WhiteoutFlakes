@@ -158,7 +158,8 @@ private:
             return false;
         for (usize i = 0; i < a.size(); ++i) {
             if (a[i].semantic != b[i].semantic || a[i].semanticIndex != b[i].semanticIndex ||
-                a[i].format != b[i].format || a[i].offset != b[i].offset)
+                a[i].format != b[i].format || a[i].offset != b[i].offset ||
+                a[i].encoding != b[i].encoding)
                 return false;
         }
         return true;

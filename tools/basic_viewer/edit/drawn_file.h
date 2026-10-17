@@ -33,7 +33,9 @@
 #include <vector>
 
 namespace whiteout::models::wem {
+class Mesh;
 struct Document;
+struct Model;
 struct DrawnElements; // converters.h
 struct WrittenSkin;   // converters.h
 struct M3ExportMap;   // converters.h
@@ -43,9 +45,13 @@ namespace whiteout::flakes {
 struct NodeOverride; // whiteout/flakes/pose_request.h
 }
 
+namespace whiteout::flakes::renderer {
+class RenderService;
+}
 namespace whiteout::flakes::renderer::model {
 struct Actor;
-}
+class IAnimationSource;
+} // namespace whiteout::flakes::renderer::model
 
 namespace whiteout::flakes::edit {
 
@@ -120,6 +126,13 @@ public:
     const std::vector<::whiteout::models::wem::DrawnElements>& Elements() const {
         return elements_;
     }
+    /// Part @p part of @p actor rewritten in place from @p mesh through its
+    /// elements, in the arm's own basis and vertex records
+    /// (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.2). @p secondSet is the set an
+    /// `.mdx` part's second stream carries; an `.m3` record holds every set.
+    /// False where the renderer refused it, or the part has no elements.
+    bool WriteGeometry(renderer::RenderService& service, u32 actor, u32 part,
+                       const ::whiteout::models::wem::Mesh& mesh, u32 secondSet = 1) const;
     void ClearElements();
     /// Moved every time the elements are made or dropped.
     u32 ElementsSerial() const {
@@ -145,6 +158,16 @@ public:
     /// there, and has no parts without it.
     void Map(const ::whiteout::models::wem::Document& document, u32 model,
              ::whiteout::models::wem::ProfileId profile, const renderer::model::Actor* actor = nullptr);
+    /// The same from the source an actor would be spawned from.
+    void MapSource(const ::whiteout::models::wem::Document& document, u32 model,
+                   ::whiteout::models::wem::ProfileId profile, const renderer::model::IAnimationSource* source);
+    /// Whether @p other numbers the parts as this does: the same geosets of
+    /// each mesh, an `.m3`'s drawing the same regions.
+    bool SameParts(const DrawnFile& other) const;
+    /// Part @p part's elements and vertices made again, as a mesh redrawn in
+    /// place has them (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3, T1). A map not
+    /// made is left unmade.
+    void ReplacePart(u32 part, ::whiteout::models::wem::DrawnElements elements);
     /// The arm and the drawn map of @p built, the file a rebuild just drew:
     /// what the maps below are read from.
     void AdoptArm(const DrawnFile& built);
@@ -198,6 +221,23 @@ private:
     u32 elementsMeshNumbering_ = ~0u;
     std::vector<u32> elementsTopology_;
 };
+
+/// Whether something took mesh @p mesh's rest at the spawn, which a live write
+/// and a redraw in place never reach: a cloth's cage or bound section, a soft
+/// body, a mesh emitter's shape (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md Q2).
+bool MeshFeedsTheSpawn(const ::whiteout::models::wem::Model& model, u32 mesh);
+
+/// Whether @p from and @p to, two states of mesh @p mesh of @p model, are drawn
+/// as the same vertices and triangles in the file @p profile writes, with only
+/// the values a live write carries told apart: positions, normals, tangents and
+/// UVs (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3, T0). Asked of the export's own
+/// render view of each, so an attribute that splits or joins a drawn vertex, or
+/// a polygon whose cut moved, says no. So does a mesh something took its rest
+/// from at the spawn -- a cloth's, a soft body's, one a mesh emitter samples.
+/// @p secondUvSet is the `.mdx` build's (`WemMdxOptions::secondUvSet`).
+bool DrawnElementsStand(const ::whiteout::models::wem::Model& model, u32 mesh,
+                        ::whiteout::models::wem::ProfileId profile, std::optional<u32> secondUvSet,
+                        const ::whiteout::models::wem::Mesh& from, const ::whiteout::models::wem::Mesh& to);
 
 /// The runtime emitter @p map numbers document node @p node as
 /// (`M3ExportMap::nodeEmitter`): its `PAR_`, its source's for a `PARC`, its

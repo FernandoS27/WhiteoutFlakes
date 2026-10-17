@@ -35,6 +35,8 @@
 #include "whiteout/flakes/util/replaceable_paths.h"
 #include "whiteout/flakes/util/texture_image_usage.h"
 
+#include <whiteout/models/m3/vertex_encoding.h>
+
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
@@ -963,10 +965,169 @@ bool RenderService::SetGeosetSkin(u32 actor, i32 geosetId,
     return true;
 }
 
+namespace {
+
+/// The centre of @p positions' box: a geoset's sort position, as the upload
+/// takes it (`GeosetBoundsCenter`).
+Vector3f BoxCentre(std::span<const Vector3f> positions) {
+    if (positions.empty())
+        return {0, 0, 0};
+    Vector3f lo = positions.front();
+    Vector3f hi = lo;
+    for (const Vector3f& p : positions) {
+        lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+        hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+    }
+    return {(lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (lo.z + hi.z) * 0.5f};
+}
+
+/// The bytes a live write packs for @p a, or 0 where it has no encoding the
+/// pack knows.
+usize PackedSize(const model::VertexAttribute& a) {
+    switch (a.encoding) {
+    case model::VertexEncoding::Format:
+        switch (a.format) {
+        case gfx::Format::R32G32_FLOAT:
+            return sizeof(Vector2f);
+        case gfx::Format::R32G32B32_FLOAT:
+            return sizeof(Vector3f);
+        case gfx::Format::R32G32B32A32_FLOAT:
+            return sizeof(Vector4f);
+        default:
+            return 0;
+        }
+    case model::VertexEncoding::M3Unit:
+    case model::VertexEncoding::M3Uv:
+        return 4;
+    }
+    return 0;
+}
+
+/// @p a in every record, from @p values (one element per record, of the span
+/// type its semantic takes) by @p a's encoding. An `.m3` normal's fourth byte
+/// is the handedness of @p tangents, or the record's own when there are none.
+void PackAttribute(std::span<u8> records, u32 stride, const model::VertexAttribute& a, const void* values,
+                   std::span<const Vector4f> tangents) {
+    const usize count = records.size() / stride;
+    u8* at = records.data() + a.offset;
+    switch (a.encoding) {
+    case model::VertexEncoding::Format: {
+        const usize step = a.semantic == model::VertexSemantic::Tangent    ? sizeof(Vector4f)
+                           : a.semantic == model::VertexSemantic::TexCoord ? sizeof(Vector2f)
+                                                                           : sizeof(Vector3f);
+        const usize size = std::min(PackedSize(a), step);
+        const u8* from = static_cast<const u8*>(values);
+        for (usize i = 0; i < count; ++i, at += stride)
+            std::memcpy(at, from + i * step, size);
+        break;
+    }
+    case model::VertexEncoding::M3Unit:
+        if (a.semantic == model::VertexSemantic::Normal) {
+            const auto* normals = static_cast<const Vector3f*>(values);
+            for (usize i = 0; i < count; ++i, at += stride)
+                ::whiteout::m3::EncodeNormal(at, normals[i],
+                                             i < tangents.size() ? tangents[i].w : (at[3] == 0 ? -1.0f : 1.0f));
+        } else {
+            const auto* frames = static_cast<const Vector4f*>(values);
+            for (usize i = 0; i < count; ++i, at += stride)
+                ::whiteout::m3::EncodeTangent(at, Vector3f{frames[i].x, frames[i].y, frames[i].z});
+        }
+        break;
+    case model::VertexEncoding::M3Uv: {
+        const auto* uvs = static_cast<const Vector2f*>(values);
+        for (usize i = 0; i < count; ++i, at += stride)
+            ::whiteout::m3::EncodeStockUv(at, uvs[i]);
+        break;
+    }
+    }
+}
+
+} // namespace
+
 bool RenderService::SetGeosetGeometry(u32 actor, i32 geosetId, std::span<const Vector3f> positions,
                                       std::span<const Vector3f> normals,
                                       std::span<const Vector4f> tangents, std::span<const Vector2f> uvs,
                                       std::span<const Vector2f> uvs1) {
+    return SetGeosetGeometry(actor, geosetId, GeosetVertices{positions, normals, tangents, {uvs, uvs1}});
+}
+
+bool RenderService::WriteBakedGeometry(model::RenderModel& rm, model::GPUGeoset& geo, const GeosetVertices& v) {
+    const usize count = static_cast<usize>(geo.vertexCount);
+    const u32 stride = geo.baseStride;
+    const auto retained = rm.deformStaging.find(geo.geosetId);
+    if (retained == rm.deformStaging.end() || retained->second.size() != count * stride ||
+        v.positions.size() != count || (!v.normals.empty() && v.normals.size() != count) ||
+        (!v.tangents.empty() && v.tangents.size() != count))
+        return false;
+    for (const std::span<const Vector2f> set : v.uvs)
+        if (!set.empty() && set.size() != count)
+            return false;
+    // What the spans carry, by attribute; a span left empty keeps the upload's.
+    const auto source = [&](const model::VertexAttribute& a) -> const void* {
+        switch (a.semantic) {
+        case model::VertexSemantic::Position:
+            return a.semanticIndex == 0 ? v.positions.data() : nullptr;
+        case model::VertexSemantic::Normal:
+            return a.semanticIndex == 0 && !v.normals.empty() ? v.normals.data() : nullptr;
+        case model::VertexSemantic::Tangent:
+            return a.semanticIndex == 0 && !v.tangents.empty() ? v.tangents.data() : nullptr;
+        case model::VertexSemantic::TexCoord:
+            return a.semanticIndex < v.uvs.size() && !v.uvs[a.semanticIndex].empty() ? v.uvs[a.semanticIndex].data()
+                                                                                       : nullptr;
+        default:
+            return nullptr;
+        }
+    };
+    const auto attributes = Pipeline().VertexLayouts().Attributes(geo.layoutId);
+    // Refused whole, before anything is written, where a carried attribute has
+    // no encoding the pack knows: a half-written record is worse than none.
+    bool positioned = false;
+    for (const model::VertexAttribute& a : attributes) {
+        if (!source(a))
+            continue;
+        const usize size = PackedSize(a);
+        if (size == 0 || a.offset + size > stride)
+            return false;
+        positioned = positioned || a.semantic == model::VertexSemantic::Position;
+    }
+    auto* gfx = Pipeline().Gfx();
+    if (!positioned || !gfx)
+        return false;
+    if (!geo.liveGeometry) {
+        const gfx::BufferHandle base = gfx->CreateBuffer({
+            .size = static_cast<u64>(stride) * count,
+            .usage = gfx::BufferUsage::Vertex | gfx::BufferUsage::CpuWritable,
+            .ringSlotsHint = 4,
+        });
+        if (base == gfx::BufferHandle::Invalid)
+            return false;
+        gfx->Destroy(geo.unskinnedVb);
+        geo.unskinnedVb = base;
+        if (geo.overlaySource) {
+            geo.liveOverlay = std::make_shared<model::MeshOverlaySource>(*geo.overlaySource);
+            geo.overlaySource = geo.liveOverlay;
+        }
+        geo.liveGeometry = true;
+    }
+    std::vector<u8>& records = retained->second;
+    for (const model::VertexAttribute& a : attributes)
+        if (const void* values = source(a))
+            PackAttribute(records, stride, a, values, v.tangents);
+    void* mapped = gfx->MapBuffer(geo.unskinnedVb);
+    if (!mapped)
+        return false;
+    std::memcpy(mapped, records.data(), records.size());
+    gfx->UnmapBuffer(geo.unskinnedVb);
+    // Where the transparent pass sorts it, as a rebuild would put it.
+    geo.localCentroid = BoxCentre(v.positions);
+    if (geo.liveOverlay) {
+        geo.liveOverlay->positions.assign(v.positions.begin(), v.positions.end());
+        rm.overlay.Touch(geo.geosetId);
+    }
+    return true;
+}
+
+bool RenderService::SetGeosetGeometry(u32 actor, i32 geosetId, const GeosetVertices& vertices) {
     model::Actor* a = Scene().Actors().Find(actor);
     // A template's actors share every geoset buffer (C37), as a shared
     // source's do: only an actor with none of its own -- Edit Mode's -- is
@@ -982,10 +1143,15 @@ bool RenderService::SetGeosetGeometry(u32 actor, i32 geosetId, std::span<const V
     if (!geo || geo->unskinnedVb == gfx::BufferHandle::Invalid || geo->vertexCount <= 0 ||
         geo->deformActive)
         return false;
-    // A baked geoset uploads verbatim, in a layout this would have to decode.
+    // A baked geoset uploaded verbatim: its own records, packed by its layout.
     if (geo->baseStride != sizeof(Vertex) ||
         geo->layoutId != core::VertexLayoutCache::kWc3Interleaved)
-        return false;
+        return WriteBakedGeometry(rm, *geo, vertices);
+    const std::span<const Vector3f> positions = vertices.positions;
+    const std::span<const Vector3f> normals = vertices.normals;
+    const std::span<const Vector4f> tangents = vertices.tangents;
+    const std::span<const Vector2f> uvs = vertices.uvs[0];
+    const std::span<const Vector2f> uvs1 = vertices.uvs[1];
     const usize count = static_cast<usize>(geo->vertexCount);
     const bool tangentStream = geo->tangentVb != gfx::BufferHandle::Invalid;
     const bool uv1Stream = geo->uv1Vb != gfx::BufferHandle::Invalid;
@@ -1085,10 +1251,244 @@ bool RenderService::SetGeosetGeometry(u32 actor, i32 geosetId, std::span<const V
             gfx->UnmapBuffer(geo->unskinnedVb1);
         }
     }
+    geo->localCentroid = BoxCentre(positions);
     if (geo->liveOverlay) {
         geo->liveOverlay->positions.assign(positions.begin(), positions.end());
         rm.overlay.Touch(geosetId);
     }
+    return true;
+}
+
+gfx::BufferHandle RenderService::MakeLiveBuffer(std::span<const u8> bytes, u32 ringSlots) {
+    auto* gfx = Pipeline().Gfx();
+    if (!gfx || bytes.empty())
+        return gfx::BufferHandle::Invalid;
+    const gfx::BufferHandle buffer = gfx->CreateBuffer({
+        .size = static_cast<u64>(bytes.size()),
+        .usage = gfx::BufferUsage::Vertex | gfx::BufferUsage::CpuWritable,
+        .ringSlotsHint = ringSlots,
+    });
+    if (buffer == gfx::BufferHandle::Invalid)
+        return buffer;
+    void* mapped = gfx->MapBuffer(buffer);
+    if (!mapped) {
+        gfx->Destroy(buffer);
+        return gfx::BufferHandle::Invalid;
+    }
+    std::memcpy(mapped, bytes.data(), bytes.size());
+    gfx->UnmapBuffer(buffer);
+    return buffer;
+}
+
+bool RenderService::ReplaceGeoset(u32 actor, const model::MeshData& mesh, const model::SkinWeightData* skin) {
+    model::Actor* a = Scene().Actors().Find(actor);
+    auto* gfx = Pipeline().Gfx();
+    if (!a || a->SharesGeometry() || !gfx)
+        return false;
+    model::RenderModel& rm = a->render;
+    model::GPUGeoset* geo = nullptr;
+    for (model::GPUGeoset& candidate : rm.gpuGeosets)
+        if (candidate.geosetId == mesh.geosetId)
+            geo = &candidate;
+    if (!geo || geo->deformActive || geo->materialId != mesh.materialId || geo->lod != mesh.lod)
+        return false;
+    const usize count = mesh.positions.size();
+    if (count == 0 || mesh.indices.empty() || mesh.instances.Valid())
+        return false;
+    for (const u32 index : mesh.indices)
+        if (index >= count)
+            return false;
+    const bool baked = mesh.baked.Valid();
+    const bool wasBaked = geo->layoutId != core::VertexLayoutCache::kWc3Interleaved;
+    if (baked != wasBaked)
+        return false;
+    const std::shared_ptr<animation::SkinningData> data = rm.skinning.SharedData();
+
+    // The new streams, built in full before anything of the old is let go.
+    gfx::BufferHandle base = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle tangent = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle uv1 = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle base1 = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle bones = gfx::BufferHandle::Invalid;
+    std::vector<model::VertexInfluence> influences;
+    std::vector<u8> records;
+    const auto abandon = [&] {
+        gfx->Destroy(base);
+        gfx->Destroy(tangent);
+        gfx->Destroy(uv1);
+        gfx->Destroy(base1);
+        gfx->Destroy(bones);
+        return false;
+    };
+    // A node's slot in this geoset's palette as the actor holds it.
+    const auto layoutOf = [&]() -> const animation::GeosetPaletteLayout* {
+        if (!data)
+            return nullptr;
+        const auto it = data->geosetLayouts.find(mesh.geosetId);
+        return it != data->geosetLayouts.end() ? &it->second : nullptr;
+    };
+    const auto bytesOf = [](const auto& values) {
+        return std::span<const u8>(reinterpret_cast<const u8*>(values.data()), values.size() * sizeof(values[0]));
+    };
+    const auto slotOf = [](const animation::GeosetPaletteLayout& layout, i32 node) {
+        const auto& subset = layout.subsetNodeIndices;
+        const auto found = std::find(subset.begin(), subset.end(), node);
+        return found != subset.end() ? static_cast<i32>(found - subset.begin()) : -1;
+    };
+    if (baked) {
+        if (mesh.baked.stride != geo->baseStride ||
+            Pipeline().VertexLayouts().Intern(mesh.baked.attributes) != geo->layoutId ||
+            mesh.baked.VertexCount() != count)
+            return false;
+        records = mesh.baked.data;
+        // The record's bone bytes are slots in the conversion's window of the
+        // region; the actor's palette is the window it was spawned with.
+        if (skin && skin->paletteLocalVertexIndices) {
+            const animation::GeosetPaletteLayout* layout = layoutOf();
+            const model::VertexAttribute* lanes = nullptr;
+            for (const model::VertexAttribute& attribute : mesh.baked.attributes)
+                if (attribute.semantic == model::VertexSemantic::BoneIndices && attribute.semanticIndex == 0 &&
+                    attribute.format == gfx::Format::R8G8B8A8_UINT && attribute.offset + 4u <= mesh.baked.stride)
+                    lanes = &attribute;
+            if (!layout || !lanes)
+                return false;
+            std::vector<i32> remap(skin->subsetNodeIndices.size(), -1);
+            for (usize s = 0; s < remap.size(); ++s)
+                remap[s] = slotOf(*layout, skin->subsetNodeIndices[s]);
+            for (usize v = 0; v < count && !remap.empty(); ++v) {
+                u8* slots = records.data() + v * mesh.baked.stride + lanes->offset;
+                for (i32 k = 0; k < 4; ++k) {
+                    if (slots[k] >= remap.size() || remap[slots[k]] < 0)
+                        return false;
+                    slots[k] = static_cast<u8>(remap[slots[k]]);
+                }
+            }
+        }
+        base = MakeLiveBuffer(bytesOf(records), 4);
+        if (base == gfx::BufferHandle::Invalid)
+            return abandon();
+    } else {
+        // The streams the geoset was drawn with, no more and no fewer: its
+        // pipeline permutation stays the one it has.
+        const bool tangentStream = geo->tangentVb != gfx::BufferHandle::Invalid;
+        const bool uv1Stream = geo->uv1Vb != gfx::BufferHandle::Invalid;
+        const bool uv1Copy = geo->unskinnedVb1 != gfx::BufferHandle::Invalid;
+        const bool skinned = geo->boneVb != gfx::BufferHandle::Invalid;
+        if (tangentStream != (mesh.tangents.size() == count) || (uv1Stream || uv1Copy) != (mesh.uvs1.size() == count))
+            return false;
+        if (skinned) {
+            if (!data || !skin || skin->influences.size() != count || !skin->groupAverages.empty())
+                return false;
+            const animation::GeosetPaletteLayout* layout = layoutOf();
+            influences.resize(count);
+            std::vector<BoneVertex> stream(count);
+            for (usize v = 0; v < count; ++v) {
+                const model::VertexInfluence& in = skin->influences[v];
+                model::VertexInfluence& out = influences[v];
+                i32 indices[4] = {0, 0, 0, 0};
+                f32 lanes[4] = {0, 0, 0, 0};
+                for (i32 k = 0; k < 4; ++k) {
+                    out.boneIdx[k] = 0;
+                    out.weight[k] = 0.0f;
+                    if (!(in.weight[k] > 0.0f))
+                        continue;
+                    // The conversion's slot names a node of its own subset.
+                    const i32 local = in.boneIdx[k];
+                    const i32 node = skin->globalVertexIndices                        ? local
+                                     : local >= 0 && local < static_cast<i32>(skin->subsetNodeIndices.size())
+                                         ? skin->subsetNodeIndices[static_cast<usize>(local)]
+                                         : -1;
+                    const i32 slot = data->usesPerActorPalette ? (node >= 0 && node < data->nodeCount ? node : -1)
+                                     : layout                  ? slotOf(*layout, node)
+                                                               : -1;
+                    if (slot < 0)
+                        return false;
+                    out.boneIdx[k] = slot;
+                    out.weight[k] = in.weight[k];
+                    indices[k] = slot;
+                    lanes[k] = in.weight[k];
+                }
+                bls::PackBoneVertex(stream[v], indices, lanes);
+            }
+            bones = MakeLiveBuffer(bytesOf(stream), 2);
+            if (bones == gfx::BufferHandle::Invalid)
+                return abandon();
+        }
+        std::vector<Vertex> vertices(count);
+        for (usize i = 0; i < count; ++i) {
+            vertices[i].position = mesh.positions[i];
+            vertices[i].normal = i < mesh.normals.size() ? mesh.normals[i] : Vector3f{0, 0, 1};
+            vertices[i].uv = i < mesh.uvs.size() ? mesh.uvs[i] : Vector2f{0, 0};
+            vertices[i].color = {1.0f, 1.0f, 1.0f, 1.0f};
+        }
+        base = MakeLiveBuffer(bytesOf(vertices), 4);
+        if (base == gfx::BufferHandle::Invalid)
+            return abandon();
+        if (tangentStream && (tangent = MakeLiveBuffer(bytesOf(mesh.tangents), 4)) == gfx::BufferHandle::Invalid)
+            return abandon();
+        if (uv1Stream && (uv1 = MakeLiveBuffer(bytesOf(mesh.uvs1), 4)) == gfx::BufferHandle::Invalid)
+            return abandon();
+        if (uv1Copy) {
+            for (usize i = 0; i < count; ++i)
+                vertices[i].uv = mesh.uvs1[i];
+            if ((base1 = MakeLiveBuffer(bytesOf(vertices), 4)) == gfx::BufferHandle::Invalid)
+                return abandon();
+        }
+    }
+    const gfx::BufferHandle ib = gfx->CreateBuffer(
+        {
+            .size = static_cast<u64>(sizeof(u32) * mesh.indices.size()),
+            .usage = gfx::BufferUsage::Index,
+        },
+        mesh.indices.data());
+    if (ib == gfx::BufferHandle::Invalid)
+        return abandon();
+
+    // The geoset is the new one from here.
+    gfx->Destroy(geo->unskinnedVb);
+    geo->unskinnedVb = base;
+    gfx->Destroy(geo->ib);
+    geo->ib = ib;
+    if (tangent != gfx::BufferHandle::Invalid) {
+        gfx->Destroy(geo->tangentVb);
+        geo->tangentVb = tangent;
+    }
+    if (uv1 != gfx::BufferHandle::Invalid) {
+        gfx->Destroy(geo->uv1Vb);
+        geo->uv1Vb = uv1;
+    }
+    if (base1 != gfx::BufferHandle::Invalid) {
+        gfx->Destroy(geo->unskinnedVb1);
+        geo->unskinnedVb1 = base1;
+    }
+    if (bones != gfx::BufferHandle::Invalid) {
+        // An actor with no template made its own stream at upload, and frees it.
+        gfx->Destroy(geo->boneVb);
+        geo->boneVb = bones;
+        geo->ownsBoneVb = true;
+        data->geosetWeights[mesh.geosetId].vertices = std::move(influences);
+    }
+    geo->vertexCount = static_cast<i32>(count);
+    geo->indexCount = static_cast<i32>(mesh.indices.size());
+    geo->localCentroid = BoxCentre(mesh.positions);
+    if (baked)
+        rm.deformStaging[mesh.geosetId] = std::move(records);
+    // The overlay's source from the record as it now stands, its bone bytes
+    // in the actor's slots.
+    model::MeshData drawn;
+    drawn.positions = mesh.positions;
+    drawn.indices = mesh.indices;
+    if (baked) {
+        drawn.baked.stride = mesh.baked.stride;
+        drawn.baked.attributes = mesh.baked.attributes;
+        drawn.baked.data = rm.deformStaging[mesh.geosetId];
+    }
+    geo->liveOverlay = std::make_shared<model::MeshOverlaySource>(*model::MakeMeshOverlaySource(drawn));
+    geo->overlaySource = geo->liveOverlay;
+    geo->liveGeometry = true;
+    rm.overlay.Touch(mesh.geosetId);
+    if (rm.overlay.weightView.On())
+        BuildWeightSlots(rm);
     return true;
 }
 

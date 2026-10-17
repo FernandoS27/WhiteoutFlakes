@@ -1991,6 +1991,7 @@ ViewportMenu::Plate ShotPlate(std::string_view panel) {
 bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     // Whatever the user arranged, a shot is of the default layout.
     ui::UseDefaultLayoutForShot();
+    elementOverlay_.CountOnTheFrameForShot();
     struct MenuShot {
         std::string_view name;
         const char* key;
@@ -2980,9 +2981,11 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-mesh-lods" || panel == "edit-mesh-vertex" || panel == "edit-mesh-edge" ||
         panel == "edit-mesh-border" || panel == "edit-mesh-polygon" || panel == "edit-mesh-move" ||
         panel == "edit-mesh-moved" || panel == "edit-mesh-weld" || panel == "edit-mesh-toquads" ||
+        panel == "edit-mesh-moved-twice" || panel == "edit-mesh-moved-twice-rebuilt" ||
         panel == "edit-mesh-quads" || panel == "edit-mesh-retopo" || panel == "edit-mesh-lods-preview" ||
         panel == "edit-mesh-lod-bar" ||
         panel == "edit-mesh-extrude" || panel == "edit-mesh-extrude-edge" ||
+        panel == "edit-mesh-extruded" || panel == "edit-mesh-extruded-rebuilt" ||
         panel == "edit-mesh-edge-border" ||
         panel == "edit-mesh-extrude-fast" || panel == "edit-mesh-extrude-fast-drop" ||
         panel == "edit-mesh-hinge" ||
@@ -5134,6 +5137,17 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         elementOverlay_.MoveForShot(Vector3f{0.0f, 0.0f, 12.0f}, panel != "edit-mesh-move", weld);
         return true;
     }
+    // The same move made twice: the second release keeps the actor
+    // (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3), and its picture is the one
+    // the rebuild draws.
+    if (panel == "edit-mesh-moved-twice" || panel == "edit-mesh-moved-twice-rebuilt") {
+        session->SetLevel(edit::MeshLevel::Vertex);
+        picks.Clear();
+        elementOverlay_.SelectLoopForShot();
+        elementOverlay_.MoveForShot(Vector3f{0.0f, 0.0f, 6.0f}, true, false, 2,
+                                    panel == "edit-mesh-moved-twice-rebuilt");
+        return true;
+    }
     if (panel == "edit-mesh-divide") {
         // Divide's cuts as ticks on the edges they land on (UX §6).
         session->SetLevel(edit::MeshLevel::Edge);
@@ -5371,13 +5385,17 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         elementOverlay_.HingeForShot(45.0f);
         return true;
     }
-    if (panel == "edit-mesh-extrude") {
-        // A band of the body lifted, the preview open at half its height (MV5).
+    if (panel == "edit-mesh-extrude" || panel == "edit-mesh-extruded" || panel == "edit-mesh-extruded-rebuilt") {
+        // A band of the body lifted, the preview open at half its height (MV5);
+        // or applied, its mesh redrawn in place, and that held against the
+        // whole actor rebuilt (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3).
         session->SetLevel(edit::MeshLevel::Edge);
         picks.Clear();
         picks.Set(drawn.front());
         elementOverlay_.SelectLoopForShot();
-        elementOverlay_.ExtrudeForShot(8.0f);
+        elementOverlay_.ExtrudeForShot(8.0f, panel == "edit-mesh-extruded"           ? 1
+                                             : panel == "edit-mesh-extruded-rebuilt" ? 2
+                                                                                     : 0);
         return true;
     }
     if (panel == "edit-mesh-edge-border") {

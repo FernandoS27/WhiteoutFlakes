@@ -598,6 +598,9 @@ wdx_add_edit_test(element_selection_test element_selection_test.cpp)
 # G26's journal, settling and commands (MV2): the session's gesture, the
 # snapshots and their sharing, and the command layer over the views.
 wdx_add_edit_test(element_edits_test element_edits_test.cpp)
+# Live geometry (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §6): which steps keep the
+# actor and which rebuild it, and the shape-keeping move's re-shade.
+wdx_add_edit_test(live_geometry_test live_geometry_test.cpp)
 # U8: the UV workspace's commands through the chokepoint, over the element
 # levels' views (EDIT_MODE_UV_PLAN.md §13.2). Charts by shape reaches
 # xatlas through the converters.
@@ -663,7 +666,7 @@ foreach(_edit_test edit_session_test viewport_profile_test node_edit_test node_c
                    timeline_math_test anim_live_mesh_test mix_test anim_layers_test pose_stage_edits_test physics_edits_test physics_select_test physics_fit_test physics_list_test physics_create_test physics_forces_test physics_wheel_test physics_tune_test physics_problems_test physics_cloth_test extent_edits_test anim_track_test
                    mesh_edits_test mesh_pick_test skin_pick_test skin_view_test
                    skin_edits_test skin_pose_test skin_organic_test element_pick_test
-                   element_selection_test element_edits_test tool_fields_test tool_caddy_test hotkeys_test
+                   element_selection_test element_edits_test live_geometry_test tool_fields_test tool_caddy_test hotkeys_test
                    mesh_steps_test mesh_primitive_test model_create_test
                    uv_sets_test uv_transfer_test uv_edits_test uv_tools_test uv_workflow_test uv_pick_test
                    uv_gizmo_test)

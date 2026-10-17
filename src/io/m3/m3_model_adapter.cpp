@@ -53,15 +53,20 @@ namespace {
 // Deriving this a second time here rather than asking the parser is the one
 // genuinely risky thing in the M3 path, which is why mesh_buffer_test asserts
 // the description agrees with getPositions()/getNormals() byte for byte.
+//
+// The encodings say how a live write packs a record (`vertex_encoding.h`); the
+// UVs' is the stock region pair's, so a region read through another is never
+// kept for one (`GetMeshes`).
 std::vector<VertexAttribute> DescribeM3Vertex(const ::whiteout::m3::VertexBuffer& vb) {
     const u16 stride = static_cast<u16>(vb.vertexSize());
     const u16 uvBase = vb.hasVertexColors() ? 28 : 24;
+    using renderer::model::VertexEncoding;
 
     std::vector<VertexAttribute> attrs;
     attrs.push_back({VertexSemantic::Position, 0, gfx::Format::R32G32B32_FLOAT, 0});
     attrs.push_back({VertexSemantic::BoneWeights, 0, gfx::Format::R8G8B8A8_UNORM, 12});
     attrs.push_back({VertexSemantic::BoneIndices, 0, gfx::Format::R8G8B8A8_UINT, 16});
-    attrs.push_back({VertexSemantic::Normal, 0, gfx::Format::R8G8B8A8_UNORM, 20});
+    attrs.push_back({VertexSemantic::Normal, 0, gfx::Format::R8G8B8A8_UNORM, 20, VertexEncoding::M3Unit});
     if (vb.hasVertexColors())
         attrs.push_back({VertexSemantic::Color, 0, gfx::Format::R8G8B8A8_UNORM, 24});
     for (u8 i = 0; i < static_cast<u8>(vb.UVsNum()); ++i) {
@@ -70,11 +75,16 @@ std::vector<VertexAttribute> DescribeM3Vertex(const ::whiteout::m3::VertexBuffer
         // uvMultiply/uvOffset — is material work, so the honest description
         // here is the storage layout, not a usable texture coordinate.
         attrs.push_back({VertexSemantic::TexCoord, i, gfx::Format::R16G16_SNORM,
-                         static_cast<u16>(uvBase + i * 4)});
+                         static_cast<u16>(uvBase + i * 4), VertexEncoding::M3Uv});
     }
-    attrs.push_back(
-        {VertexSemantic::Tangent, 0, gfx::Format::R8G8B8A8_UNORM, static_cast<u16>(stride - 4)});
+    attrs.push_back({VertexSemantic::Tangent, 0, gfx::Format::R8G8B8A8_UNORM, static_cast<u16>(stride - 4),
+                     VertexEncoding::M3Unit});
     return attrs;
+}
+
+/// Whether @p region reads its raw UV units at the stock pair, `uv * 2048`.
+bool StockUvPair(const ::whiteout::m3::Region& region) {
+    return region.getVersion() < 5 || region.uvScale <= 0.0f || (region.uvScale == 16.0f && region.uvOffset == 0.0f);
 }
 
 // The local matrix, built exactly as M3Anim_EvaluateBoneTransform builds it:
@@ -1529,6 +1539,7 @@ std::vector<MeshData> M3ModelAdapter::GetMeshes() {
         mesh.baked.attributes = attrs;
         mesh.baked.data.assign(blob.begin() + static_cast<std::ptrdiff_t>(byteBegin),
                                blob.begin() + static_cast<std::ptrdiff_t>(byteEnd));
+        mesh.deformable = liveGeometry_ && StockUvPair(region);
 
         mesh.indices.reserve(region.indexCount);
         for (std::size_t i = iBegin; i < iEnd; ++i)

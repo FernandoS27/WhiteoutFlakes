@@ -12,6 +12,12 @@
 //     permutation is the one it was drawn with (C37);
 //   - writing the originals back restores the frame, UV1's occlusion with it.
 //
+// An `.m3` actor (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §6) is checked the same
+// way through its packed records. Two writes must give the upload's bytes
+// exactly: every region's, from the document through the drawn file, as Edit
+// Mode writes it -- what lets a release keep the actor -- and the values
+// decoded from the upload.
+//
 // Every frame is drawn at the same instant, so nothing but the write moves.
 // It also reports what a rebuild spends of the backend's shared CPU-writable
 // block with the overlay up (C38).
@@ -19,6 +25,7 @@
 #include "harness/harness.h"
 #include "harness/harness_common.h"
 
+#include "edit/drawn_file.h"
 #include "io/mdx_model_adapter.h"
 #include "io/wem/wem_import.h"
 #include "renderer/model/model_instance.h"
@@ -32,7 +39,9 @@
 #include "renderer/frame_ticker.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <optional>
 #include <vector>
@@ -119,6 +128,252 @@ bool Write(renderer::RenderService& renderer, u32 actor, i32 geosetId, const Geo
                                       d.uvs1);
 }
 
+/// A baked geoset's values, decoded from its retained records by its layout:
+/// what a write must pack back into the same bytes.
+struct BakedData {
+    std::vector<Vector3f> positions;
+    std::vector<Vector3f> normals;
+    std::vector<Vector4f> tangents;
+    std::array<std::vector<Vector2f>, 5> uvs;
+
+    renderer::RenderService::GeosetVertices Vertices(std::span<const Vector3f> at) const {
+        renderer::RenderService::GeosetVertices v{at, normals, tangents, {}};
+        for (usize k = 0; k < uvs.size(); ++k)
+            v.uvs[k] = uvs[k];
+        return v;
+    }
+};
+
+BakedData DecodeBaked(std::span<const model::VertexAttribute> attributes, std::span<const u8> records, u32 stride) {
+    BakedData d;
+    const usize count = records.size() / stride;
+    const auto unit = [](u8 b) { return static_cast<f32>(b) / 255.0f * 2.0f - 1.0f; };
+    for (const model::VertexAttribute& a : attributes) {
+        const u8* at = records.data() + a.offset;
+        switch (a.semantic) {
+        case model::VertexSemantic::Position:
+            d.positions.resize(count);
+            for (usize i = 0; i < count; ++i)
+                std::memcpy(&d.positions[i], at + i * stride, sizeof(Vector3f));
+            break;
+        case model::VertexSemantic::Normal:
+            d.normals.resize(count);
+            for (usize i = 0; i < count; ++i) {
+                const u8* b = at + i * stride;
+                d.normals[i] = {unit(b[0]), unit(b[1]), unit(b[2])};
+            }
+            break;
+        case model::VertexSemantic::Tangent:
+            d.tangents.resize(count);
+            for (usize i = 0; i < count; ++i) {
+                const u8* b = at + i * stride;
+                d.tangents[i] = {unit(b[0]), unit(b[1]), unit(b[2]), 1.0f};
+            }
+            break;
+        case model::VertexSemantic::TexCoord:
+            if (a.semanticIndex < d.uvs.size()) {
+                auto& set = d.uvs[a.semanticIndex];
+                set.resize(count);
+                for (usize i = 0; i < count; ++i) {
+                    i16 raw[2];
+                    std::memcpy(raw, at + i * stride, sizeof(raw));
+                    set[i] = {static_cast<f32>(raw[0]) / 2048.0f, static_cast<f32>(raw[1]) / 2048.0f};
+                }
+            }
+            break;
+        default:
+            break;
+        }
+    }
+    // The handedness rides the normal's fourth byte.
+    for (const model::VertexAttribute& a : attributes)
+        if (a.semantic == model::VertexSemantic::Normal && d.tangents.size() == count)
+            for (usize i = 0; i < count; ++i)
+                d.tangents[i].w = records[i * stride + a.offset + 3] == 0 ? -1.0f : 1.0f;
+    return d;
+}
+
+/// Every region written from @p document through a drawn file of @p live, as
+/// Edit Mode writes one, must pack to the bytes `toM3` uploaded.
+bool DocumentPacksToUpload(renderer::RenderService& renderer, model::Actor& live,
+                           const ::whiteout::models::wem::Document& document) {
+    const auto profile = io::DefaultWemProfile(document);
+    edit::DrawnFile drawn;
+    drawn.Map(document, 0, profile, &live);
+    drawn.MapElements(document, 0, profile);
+    const auto& meshes = document.models.front().meshes;
+    usize regions = 0;
+    for (u32 mesh = 0; mesh < drawn.Parts().size() && mesh < meshes.size(); ++mesh) {
+        for (const u32 part : drawn.Parts()[mesh]) {
+            const auto retained = live.render.deformStaging.find(static_cast<i32>(part));
+            if (retained == live.render.deformStaging.end())
+                continue;
+            const std::vector<u8> upload = retained->second;
+            if (!drawn.WriteGeometry(renderer, live.handle, part, meshes[mesh])) {
+                std::cerr << kTag << " FAIL: region " << part << " of mesh " << mesh << " refused the write\n";
+                return false;
+            }
+            const std::vector<u8>& now = live.render.deformStaging.at(static_cast<i32>(part));
+            if (now != upload) {
+                usize first = 0;
+                while (first < now.size() && first < upload.size() && now[first] == upload[first])
+                    ++first;
+                const model::GPUGeoset* geo = nullptr;
+                for (const model::GPUGeoset& g : live.render.gpuGeosets)
+                    if (g.geosetId == static_cast<i32>(part))
+                        geo = &g;
+                const u32 stride = geo ? geo->baseStride : 1;
+                std::cerr << kTag << " FAIL: region " << part << " of mesh " << mesh
+                          << " written from the document is not the upload, first at vertex " << first / stride
+                          << " byte " << first % stride << "\n";
+                return false;
+            }
+            ++regions;
+        }
+    }
+    std::cout << kTag << " " << regions << " region(s) written from the document: the upload's bytes\n";
+    return regions > 0;
+}
+
+/// The `.m3` arm: the geoset with the most vertices, moved, its corners moved,
+/// and both written back to the upload's own bytes.
+i32 CheckBaked(renderer::RenderService& renderer, renderer::SceneManager& scene, renderer::RenderTargetId target,
+               model::Actor& live, const std::filesystem::path& file,
+               const ::whiteout::models::wem::Document& document) {
+    const model::GPUGeoset* chosen = nullptr;
+    for (const model::GPUGeoset& geo : live.render.gpuGeosets) {
+        const auto retained = live.render.deformStaging.find(geo.geosetId);
+        if (retained == live.render.deformStaging.end() || geo.baseStride == sizeof(renderer::Vertex))
+            continue;
+        if (!chosen || geo.vertexCount > chosen->vertexCount)
+            chosen = &geo;
+    }
+    if (!chosen) {
+        std::cerr << kTag << " FAIL: no baked geoset kept its records for a live write\n";
+        return kFailed;
+    }
+    // GTAO's history carries one frame into the next, a hidden geoset's
+    // included, and each comparison here is of single frames.
+    renderer.Settings().SetAoEnabled(false);
+    const i32 geosetId = chosen->geosetId;
+    const u32 stride = chosen->baseStride;
+    const std::vector<u8> upload = live.render.deformStaging.at(geosetId);
+    const auto attributes = renderer.Pipeline().VertexLayouts().Attributes(chosen->layoutId);
+    const BakedData original = DecodeBaked(attributes, upload, stride);
+    std::cout << kTag << " " << io::PathToUtf8(file.filename()) << ": baked geoset " << geosetId << ", "
+              << chosen->vertexCount << " vertices of " << stride << " bytes, of "
+              << live.render.gpuGeosets.size() << " geosets\n";
+
+    if (!DocumentPacksToUpload(renderer, live, document))
+        return kFailed;
+
+    const std::optional<Readback> before = Still(renderer, scene, target);
+    const std::optional<Readback> again = Still(renderer, scene, target);
+    const i32 hidden[] = {geosetId};
+    renderer.SetGeosetsViewHidden(live.handle, hidden);
+    const std::optional<Readback> othersBefore = Still(renderer, scene, target);
+    renderer.SetGeosetsViewHidden(live.handle, {});
+    if (!before || !again || !othersBefore) {
+        std::cerr << kTag << " no readback\n";
+        return exit_code::kTraceIo;
+    }
+    const u64 control = Compare(*before, *again).bytes;
+    std::cout << kTag << " control (the same instant twice): bytes differing " << control << "\n";
+    if (Mean(before->rgba, kTraceTargetSize * kTraceTargetSize).Black()) {
+        std::cerr << kTag << " the frame is black\n";
+        return kFailed;
+    }
+
+    // The values decoded from the upload pack back into its bytes: the
+    // encodings are the converter's own.
+    if (!renderer.SetGeosetGeometry(live.handle, geosetId, original.Vertices(original.positions))) {
+        std::cerr << kTag << " FAIL: SetGeosetGeometry refused the baked geoset\n";
+        return kFailed;
+    }
+    if (live.render.deformStaging.at(geosetId) != upload) {
+        usize first = 0;
+        const std::vector<u8>& now = live.render.deformStaging.at(geosetId);
+        while (first < now.size() && now[first] == upload[first])
+            ++first;
+        std::cerr << kTag << " FAIL: the decoded values packed to other bytes, first at vertex " << first / stride
+                  << " byte " << first % stride << "\n";
+        return kFailed;
+    }
+
+    Vector3f lo = original.positions.front();
+    Vector3f hi = lo;
+    for (const Vector3f& p : original.positions) {
+        lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+        hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+    }
+    const f32 lift = std::max({hi.x - lo.x, hi.y - lo.y, hi.z - lo.z}) / 3.0f;
+    std::vector<Vector3f> moved = original.positions;
+    for (Vector3f& p : moved)
+        p.z += lift;
+    if (!renderer.SetGeosetGeometry(live.handle, geosetId, original.Vertices(moved))) {
+        std::cerr << kTag << " FAIL: the move was refused\n";
+        return kFailed;
+    }
+    const std::optional<Readback> after = Still(renderer, scene, target);
+    renderer.SetGeosetsViewHidden(live.handle, hidden);
+    const std::optional<Readback> othersAfter = Still(renderer, scene, target);
+    renderer.SetGeosetsViewHidden(live.handle, {});
+    if (!after || !othersAfter) {
+        std::cerr << kTag << " no readback\n";
+        return exit_code::kTraceIo;
+    }
+    const Difference movedBy = Compare(*before, *after);
+    const Difference others = Compare(*othersBefore, *othersAfter);
+    std::cout << kTag << " moved: bytes differing " << movedBy.bytes << "; the other geosets: " << others.bytes
+              << "\n";
+    if (movedBy.bytes <= control) {
+        std::cerr << kTag << " FAIL: the moved geoset's pixels did not move\n";
+        return kFailed;
+    }
+    if (others.bytes > control) {
+        std::cerr << kTag << " FAIL: another geoset's pixels moved with it\n";
+        return kFailed;
+    }
+
+    // The corners half a tile over, positions back: every texel it samples changes.
+    BakedData shifted = original;
+    for (Vector2f& uv : shifted.uvs[0])
+        uv.x += 0.5f;
+    if (shifted.uvs[0].empty() || !renderer.SetGeosetGeometry(live.handle, geosetId, shifted.Vertices(original.positions))) {
+        std::cerr << kTag << " FAIL: the UV write was refused\n";
+        return kFailed;
+    }
+    const std::optional<Readback> uvAfter = Still(renderer, scene, target);
+    if (!uvAfter) {
+        std::cerr << kTag << " no readback\n";
+        return exit_code::kTraceIo;
+    }
+    const Difference uvMoved = Compare(*before, *uvAfter);
+    std::cout << kTag << " uv drag: bytes differing " << uvMoved.bytes << "\n";
+    if (uvMoved.bytes <= control) {
+        std::cerr << kTag << " FAIL: the UV write moved no texel\n";
+        return kFailed;
+    }
+
+    if (!renderer.SetGeosetGeometry(live.handle, geosetId, original.Vertices(original.positions))) {
+        std::cerr << kTag << " FAIL: the restore was refused\n";
+        return kFailed;
+    }
+    const std::optional<Readback> restored = Still(renderer, scene, target);
+    if (!restored) {
+        std::cerr << kTag << " no readback\n";
+        return exit_code::kTraceIo;
+    }
+    const Difference back = Compare(*before, *restored);
+    std::cout << kTag << " restored: bytes differing " << back.bytes << ", worst " << back.worst << "\n";
+    if (live.render.deformStaging.at(geosetId) != upload || (back.bytes > control && back.worst > kPackFloor)) {
+        std::cerr << kTag << " FAIL: writing the originals back did not restore the upload\n";
+        return kFailed;
+    }
+    std::cout << kTag << " PASS\n";
+    return exit_code::kPass;
+}
+
 } // namespace
 
 i32 RunLiveGeometryCheck(const GateContext& ctx) {
@@ -155,13 +410,19 @@ i32 RunLiveGeometryCheck(const GateContext& ctx) {
     cam.SetDistance(350.0f);
 
     gfx::IGFXDevice* device = pipeline.Gfx();
-    model::Actor* live = renderer.Loader().SpawnWemDocument(*document, kDocumentProfile);
+    // As Edit Mode spawns it: a baked geoset keeps its records for the write.
+    io::WemMdxOptions spawnOptions;
+    spawnOptions.liveGeometry = true;
+    model::Actor* live =
+        renderer.Loader().SpawnWemDocument(*document, kDocumentProfile, Matrix44f::identity(), spawnOptions);
     if (!live) {
         std::cerr << kTag << " spawn failed\n";
         return exit_code::kSpawn;
     }
     SettleAssets(renderer, ctx.scene);
     const auto* adapter = dynamic_cast<const io::MdxModelAdapter*>(live->animation.Source().get());
+    if (!adapter && !live->render.deformStaging.empty())
+        return CheckBaked(renderer, ctx.scene, target, *live, ctx.model, document->document);
     if (!adapter) {
         std::cerr << kTag << " the actor is not an .mdx actor\n";
         return kFailed;

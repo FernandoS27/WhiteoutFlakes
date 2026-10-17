@@ -322,11 +322,13 @@ public:
     u32 PendingEdits() const {
         return revision_ - builtRevision_;
     }
-    void MarkBuilt() {
-        builtRevision_ = revision_;
-        builtProfile_ = profile_;
-        meshRemapSinceBuild_.clear();
-    }
+    void MarkBuilt();
+    /// The meshes whose drawn topology moved since the last `MarkBuilt`, when
+    /// nothing else the actor draws did: what a rebuild may redraw of it alone
+    /// (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3, T1). None once a step of
+    /// another kind, a mesh added or taken away, a section changed, or a
+    /// `RequestRebuild` asked for the whole actor.
+    std::optional<std::vector<u32>> ReshapedSinceBuild() const;
     /// The profile the actor on screen was built as. A rebuild that draws
     /// another one — after Make Active, or its undo — draws another file, and
     /// the host settles the render mode for it first.
@@ -415,9 +417,8 @@ public:
     u32 RebuildSerial() const {
         return rebuildSerial_;
     }
-    void RequestRebuild() {
-        ++rebuildSerial_;
-    }
+    /// The whole actor, at once, whatever the steps since its build were.
+    void RequestRebuild();
 
     // ---- Edits ----
     /// Commit @p edit: journal it and bump the revision. An empty edit — a drag
@@ -441,6 +442,19 @@ public:
     void SetPhysicsCommit(PhysicsCommit hook) {
         physicsCommit_ = hook;
     }
+
+    /// Whether the actor on screen draws mesh @p mesh as @p to the way it drew
+    /// it as @p from, once a live write has carried @p to's values: a geometry
+    /// step whose every mesh says yes keeps the actor, and moves positions
+    /// counters alone (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3, T0). Asked only
+    /// while the actor is built at the revision the step starts from. The host
+    /// sets it; without one every geometry step rebuilds.
+    using DrawnStands = std::function<bool(u32 mesh, const wem::Mesh& from, const wem::Mesh& to)>;
+    void SetDrawnStands(DrawnStands stands);
+    /// The meshes a step kept the actor for, whose geometry the host writes
+    /// onto it once, as it now stands. Taken, so each is written once; a host
+    /// that cannot write one asks for the rebuild.
+    std::vector<u32> TakeKeptWrites();
 
     // ---- The open gesture (EDIT_MODE_MODELLING_DESIGN.md §5.4) ----
     /// @p mesh as it stands, for a geometry edit's `before`: the snapshot the
@@ -639,6 +653,17 @@ private:
     /// of a mesh whose elements it renumbered, and the rebuild request. Any
     /// other step drops the shared snapshots, which it may have written.
     void FollowGeometry(const EditStep& step, bool forward);
+    /// After a step's revision moved: the actor it kept is built at it.
+    void SettleKept();
+    /// A rebuild for the meshes whose counters `MoveCounters` moved, which
+    /// `ReshapedSinceBuild` names.
+    void RequestReshape() {
+        ++rebuildSerial_;
+    }
+    /// What a step moved besides mesh topology: the whole actor is owed.
+    void NoteWhole(const EditStep& step);
+    /// @p mesh is owed a redraw of its own.
+    void NoteReshaped(u32 mesh);
     /// After a step that moves what the drawn profile holds -- a mask, or the
     /// profile itself (`MovesPresence`): what it no longer holds leaves the
     /// selections, and the actor is rebuilt at once, since the file's

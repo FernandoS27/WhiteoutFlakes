@@ -32,6 +32,7 @@
 
 #include <imgui.h>
 
+#include <memory>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -171,14 +172,21 @@ public:
     /// the selection (document space) once the first edit's rebuild has
     /// landed; with @p end the move is journalled, else the shot shows its
     /// live write. With @p weld, the primary point snaps onto a neighbour
-    /// instead and Weld on Snap closes the edge between them.
-    void MoveForShot(Vector3f by, bool end, bool weld);
+    /// instead and Weld on Snap closes the edge between them. @p gestures
+    /// ended moves are made in turn, each by @p by: the first edit's release
+    /// rebuilds, a later one keeps the actor (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md
+    /// §4.3) -- or, with @p rebuildLast, is rebuilt anyway, the picture to
+    /// hold it against.
+    void MoveForShot(Vector3f by, bool end, bool weld, u8 gestures = 1, bool rebuildLast = false);
     /// To Quads' preview over the selected polygons, once the views are up;
     /// with @p apply it is journalled, so the shot shows the joined cage.
     void ToQuadsForShot(bool apply);
     /// The shot's extrude: the loop's polygons lifted to @p amount, left open
-    /// so the preview and its panel are on screen.
-    void ExtrudeForShot(f32 amount);
+    /// so the preview and its panel are on screen. With @p apply 1 it is
+    /// applied, which redraws its mesh in place
+    /// (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3); with 2 the whole actor is
+    /// rebuilt after, the picture to hold that against.
+    void ExtrudeForShot(f32 amount, u8 apply = 0);
     /// The same loop's polygons hinged on the boundary edge nearest the
     /// selection's centre on screen, the preview open at @p degrees (§3.8).
     void HingeForShot(f32 degrees);
@@ -404,7 +412,8 @@ public:
     void ToPolygons();
     void Retriangulate();
     void Triangulate();
-    /// To Polygons' counts line, on a copy.
+    /// To Polygons' counts line, planned on a copy on a worker: the last one
+    /// that landed until the one for the document as it stands does.
     edit::JoinCount DissolveCounts();
     /// To Quads (§5.4): the join written as the session's gesture, or
     /// re-planned from its captured meshes when one is open.
@@ -428,8 +437,18 @@ public:
     }
     /// The triangles of the meshes Retopologize would take, for its target.
     u32 RetopoTriangles();
-    /// The counts line, re-planned on a copy while the parameters move.
+    /// The counts line, re-planned on a copy while the parameters move; on a
+    /// worker, as `DissolveCounts`.
     edit::JoinCount JoinCounts();
+    /// A gizmo, lattice or amount drag in hand: it writes the document every
+    /// frame, so a readout of the whole document waits for its release.
+    bool Dragging() const {
+        return moving_ || latticeMoving_ || amountDragging_;
+    }
+    /// The shots' counts, planned on the frame so the picture holds them.
+    void CountOnTheFrameForShot() {
+        countNow_ = true;
+    }
     /// Run the open gesture's tool again with what its fields now say (§5.4
     /// step 3): what a re-planning field does when it is let go, in the caddy
     /// and in the panel alike. A tool with nothing re-plannable is left as it is.
@@ -692,9 +711,12 @@ private:
         Vector3f by{0, 0, 0};
         bool end = false;
         bool weld = false;
+        u8 gestures = 1;
+        bool rebuildLast = false;
     } shotMove_;
     u8 shotQuads_ = 0; ///< 1 preview, 2 preview and apply.
     bool shotExtrude_ = false;
+    u8 shotExtrudeApply_ = 0;
     bool shotHinge_ = false;
     bool shotEdgeRun_ = false;    ///< Move the found border loop to the Edge level.
     bool shotExtrudeEdge_ = false; ///< And extrude it there.
@@ -840,16 +862,21 @@ private:
     u32 retopoTriangles_ = 0;
     u64 retopoTrianglesKey_ = ~0ull;
     bool previewPress_ = false;
-    // The counts lines, kept until the selection, the document, the level or
-    // the parameters move.
-    edit::JoinCount joinCount_;
-    u32 joinSerial_ = ~0u;
-    u32 joinGeneration_ = ~0u;
-    u64 joinParams_ = ~0ull;
-    edit::JoinCount dissolveCount_;
-    u32 dissolveSerial_ = ~0u;
-    u32 dissolveGeneration_ = ~0u;
-    u64 dissolveParams_ = ~0ull;
+    // The counts lines, planned again on a worker when the selection, the
+    // document, the level or the parameters move: a plan of a hard-surface
+    // body takes a few hundred milliseconds, which no frame can hold.
+    struct CountRun;
+    struct HeldCount {
+        edit::JoinCount count;
+        u64 key = ~0ull;     ///< What `count` was planned for.
+        u64 session = ~0ull; ///< The session it is of.
+        std::shared_ptr<CountRun> run;
+    };
+    template <class Plan>
+    const edit::JoinCount& Held(HeldCount& held, edit::EditSession& session, u64 key, Plan plan);
+    HeldCount joinHeld_;
+    HeldCount dissolveHeld_;
+    bool countNow_ = false;
 };
 
 } // namespace whiteout::flakes

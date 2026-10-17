@@ -41,6 +41,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <future>
 #include <optional>
 #include <limits>
 #include <memory>
@@ -478,6 +479,15 @@ void ElementOverlay::Build() {
         Run(edit::ElementCommand::Grow);
         Extrude();
         SetAmount(shotAmount_);
+        if (shotExtrudeApply_ != 0) {
+            const model::Actor* drawing = ctx_.app.Playback().FocusActor();
+            ApplyGesture();
+            if (shotExtrudeApply_ == 2)
+                session->RequestRebuild();
+            std::printf("[viewer] Mesh: shot extrude applied on actor %u, %zu entries\n",
+                        drawing ? drawing->handle : 0u, session->JournalSize());
+            shotExtrudeApply_ = 0;
+        }
     }
     if (!shotLoop_ && shotEdgeRun_) {
         // The border loop the shot found, moved to the EDGE level: the same
@@ -1779,10 +1789,7 @@ bool ElementOverlay::LiveWrite(edit::EditSession& session) {
         for (const edit::DrawnMap& map : views.drawn[mesh]) {
             if (map.geoset >= state.drawn->Elements().size())
                 continue;
-            const edit::LiveSpans spans = edit::FillLiveSpans(model.meshes[mesh], state.drawn->Elements()[map.geoset]);
-            landed = app.Service().SetGeosetGeometry(actor->handle, static_cast<i32>(map.geoset), spans.positions,
-                                                     spans.normals, spans.tangents, spans.uvs, spans.uvs1) &&
-                     landed;
+            landed = state.drawn->WriteGeometry(app.Service(), actor->handle, map.geoset, model.meshes[mesh]) && landed;
         }
     };
     // A move writes the meshes its drag holds. An AMOUNT writes the ones the
@@ -3998,29 +4005,86 @@ void ElementOverlay::Triangulate() {
     Show(edit::RunTriangulate(Scope(*session), session->Level()));
 }
 
+struct ElementOverlay::CountRun {
+    u64 key = 0;
+    u64 session = 0;
+    u32 generation = 0;
+    std::future<edit::JoinCount> result;
+};
+
+namespace {
+
+/// What a count is planned for: the level, the Mesh level's picks, the
+/// element selection, the document and @p params.
+u64 CountKey(const edit::EditSession& session, std::initializer_list<f32> params) {
+    u64 key = static_cast<u64>(session.Level());
+    const auto mix = [&key](u64 part) { key = (key ^ part) * 0x100000001B3ull; };
+    for (const u32 mesh : session.MeshPicks().Items())
+        mix(mesh);
+    for (const f32 value : params) {
+        u32 bits = 0;
+        std::memcpy(&bits, &value, sizeof(bits));
+        mix(bits);
+    }
+    mix(session.SelectionSerial());
+    mix(session.Generation());
+    return key;
+}
+
+} // namespace
+
+template <class Plan>
+const edit::JoinCount& ElementOverlay::Held(HeldCount& held, edit::EditSession& session, u64 key, Plan plan) {
+    using namespace std::chrono_literals;
+    if (held.run && held.run->result.wait_for(0s) == std::future_status::ready) {
+        // Shown when it is of this document; its lit edges only while they
+        // still number the views it was planned on.
+        edit::JoinCount landed = held.run->result.get();
+        if (held.run->session == session.Serial()) {
+            held.count = std::move(landed);
+            held.key = held.run->key;
+            if (held.run->generation != session.Generation())
+                held.count.going.clear();
+        }
+        held.run.reset();
+    }
+    if (held.session != session.Serial()) {
+        // Another tab's numbers say nothing of this one. A run still out for
+        // it is kept: dropping its future would wait for it here.
+        held.count = {};
+        held.key = ~0ull;
+        held.session = session.Serial();
+    }
+    // None starts mid-drag: the count is of where the document comes to rest.
+    if (held.key == key || held.run || Dragging())
+        return held.count;
+    const edit::MeshLevel level = session.Level();
+    const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(session) : Scope(session);
+    edit::CountInput input = edit::TakeCountInput(scope, level);
+    if (countNow_) {
+        held.count = plan(std::move(input));
+        held.key = key;
+        return held.count;
+    }
+    held.run = std::make_shared<CountRun>();
+    held.run->key = key;
+    held.run->session = session.Serial();
+    held.run->generation = session.Generation();
+    held.run->result = std::async(std::launch::async, [plan, input = std::move(input)]() mutable {
+        return plan(std::move(input));
+    });
+    return held.count;
+}
+
 edit::JoinCount ElementOverlay::DissolveCounts() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
         return {};
     const edit::ElementTools& tools = session->ElementToolState();
-    u64 params = static_cast<u64>(session->Level());
-    for (const u32 mesh : session->MeshPicks().Items())
-        params = (params ^ mesh) * 0x100000001B3ull;
-    for (const f32 value : {tools.dissolveAngle, tools.dissolveFlagged ? 1.0f : 0.0f}) {
-        u32 bits = 0;
-        std::memcpy(&bits, &value, sizeof(bits));
-        params = (params ^ bits) * 0x100000001B3ull;
-    }
-    if (dissolveSerial_ != session->SelectionSerial() || dissolveGeneration_ != session->Generation() ||
-        dissolveParams_ != params) {
-        const edit::MeshLevel level = session->Level();
-        const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(*session) : Scope(*session);
-        dissolveCount_ = edit::CountToPolygons(scope, level, edit::DissolveParamsOf(tools));
-        dissolveSerial_ = session->SelectionSerial();
-        dissolveGeneration_ = session->Generation();
-        dissolveParams_ = params;
-    }
-    return dissolveCount_;
+    const u64 key = CountKey(*session, {tools.dissolveAngle, tools.dissolveFlagged ? 1.0f : 0.0f});
+    return Held(dissolveHeld_, *session, key, [params = edit::DissolveParamsOf(tools)](edit::CountInput input) {
+        return edit::CountToPolygons(std::move(input), params);
+    });
 }
 
 void ElementOverlay::Weld() {
@@ -4395,24 +4459,12 @@ edit::JoinCount ElementOverlay::JoinCounts() {
         return {};
     const edit::ElementTools& tools = session->ElementToolState();
     // The Mesh level's own selection decides which meshes are counted, and it
-    // moves no element serial.
-    u64 params = static_cast<u64>(session->Level());
-    for (const u32 mesh : session->MeshPicks().Items())
-        params = (params ^ mesh) * 0x100000001B3ull;
-    for (const f32 value : {tools.joinFaceAngle, tools.joinShapeAngle, tools.joinFlagged ? 1.0f : 0.0f}) {
-        u32 bits = 0;
-        std::memcpy(&bits, &value, sizeof(bits));
-        params = (params ^ bits) * 0x100000001B3ull;
-    }
-    if (joinSerial_ != session->SelectionSerial() || joinGeneration_ != session->Generation() || joinParams_ != params) {
-        const edit::MeshLevel level = session->Level();
-        const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(*session) : Scope(*session);
-        joinCount_ = edit::CountToQuads(scope, level, edit::JoinParamsOf(tools));
-        joinSerial_ = session->SelectionSerial();
-        joinGeneration_ = session->Generation();
-        joinParams_ = params;
-    }
-    return joinCount_;
+    // moves no element serial: `CountKey` takes it.
+    const u64 key =
+        CountKey(*session, {tools.joinFaceAngle, tools.joinShapeAngle, tools.joinFlagged ? 1.0f : 0.0f});
+    return Held(joinHeld_, *session, key, [params = edit::JoinParamsOf(tools)](edit::CountInput input) {
+        return edit::CountToQuads(std::move(input), params);
+    });
 }
 
 void ElementOverlay::ApplyGesture() {
@@ -4474,8 +4526,8 @@ bool ElementOverlay::Escape() {
     return false;
 }
 
-void ElementOverlay::MoveForShot(Vector3f by, bool end, bool weld) {
-    shotMove_ = {1, by, end, weld};
+void ElementOverlay::MoveForShot(Vector3f by, bool end, bool weld, u8 gestures, bool rebuildLast) {
+    shotMove_ = {1, by, end, weld, std::max<u8>(gestures, 1), rebuildLast};
     if (edit::EditSession* session = ctx_.app.Edit().Session()) {
         session->ElementToolState().snapVertex = weld;
         session->ElementToolState().weldOnSnap = weld;
@@ -4486,9 +4538,10 @@ void ElementOverlay::ToQuadsForShot(bool apply) {
     shotQuads_ = apply ? 2 : 1;
 }
 
-void ElementOverlay::ExtrudeForShot(f32 amount) {
+void ElementOverlay::ExtrudeForShot(f32 amount, u8 apply) {
     shotExtrude_ = true;
     shotAmount_ = amount;
+    shotExtrudeApply_ = apply;
 }
 
 void ElementOverlay::HingeForShot(f32 degrees) {
@@ -4549,6 +4602,7 @@ void ElementOverlay::RunShotMove(edit::EditSession& session) {
         dragDelta_ = Matrix44f::identity();
         moving_ = true;
         shotMove_.stage = 2;
+        std::printf("[viewer] Mesh: shot move began on actor %u\n", actor->handle);
         return;
     }
     if (shotMove_.stage != 2)
@@ -4584,11 +4638,23 @@ void ElementOverlay::RunShotMove(edit::EditSession& session) {
     if (shotMove_.end) {
         const u32 before = session.Document().models[session.ModelIndex()].meshes[drag_.primaryMesh].vertexCount();
         const u32 mesh = drag_.primaryMesh;
+        const u32 rebuilds = session.RebuildSerial();
         Show(edit::EndMove(Scope(session), drag_, shotMove_.weld && drag_.snapped));
         moving_ = false;
         gizmoDrag_ = false;
-        std::printf("[viewer] Mesh: shot move ended, mesh %u %u -> %u vertices, %zu entries\n", mesh, before,
-                    session.Document().models[session.ModelIndex()].meshes[mesh].vertexCount(), session.JournalSize());
+        const bool kept = session.RebuildSerial() == rebuilds && !session.Stale();
+        const model::Actor* drawing = ctx_.app.Playback().FocusActor();
+        std::printf("[viewer] Mesh: shot move ended on actor %u, mesh %u %u -> %u vertices, %zu entries, %s\n",
+                    drawing ? drawing->handle : 0u, mesh, before,
+                    session.Document().models[session.ModelIndex()].meshes[mesh].vertexCount(), session.JournalSize(),
+                    kept ? "actor kept" : "redraw owed");
+        if (shotMove_.gestures > 1) {
+            --shotMove_.gestures;
+            shotMove_.stage = 1;
+            return;
+        }
+        if (shotMove_.rebuildLast)
+            session.RequestRebuild();
     }
     shotMove_.stage = 3;
 }

@@ -64,10 +64,14 @@ RefreshOutcome RefreshElementViews(EditSession& session, ElementViews& views, st
         wem::Mesh& document = model.meshes[m];
         // A live drag moved only positions: the cast is refit and the point
         // table kept, since the drag's points were fixed at its start (§4.2).
-        if (have && !have->copy && session.HasLive() && wem::geom::IsModelled(document) &&
+        // So did a step that kept the actor (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md
+        // §4.3), whose points are joined again where they now stand.
+        if (have && !have->copy && wem::geom::IsModelled(document) &&
             have->key.meshNumbering == key.meshNumbering && have->key.topology == key.topology &&
             have->key.skinPrint == key.skinPrint) {
             RefitElementCast(have->cast, document);
+            if (!session.HasLive())
+                have->points = wem::skinning::BuildPointTable(document);
             have->key = key;
             have->posedAt = 0;
             continue;

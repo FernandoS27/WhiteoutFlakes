@@ -35,6 +35,7 @@
 #include "sc2/m3_deferred_light_service.h"
 #endif
 
+#include <array>
 #include <memory>
 #include <functional>
 #include <optional>
@@ -456,20 +457,57 @@ public:
 
     // ---- Live geometry (EDIT_MODE_MODELLING_DESIGN.md §6.1) ----
 
-    // Rewrite one geoset's vertex data, in its own vertex order and count. The
-    // records are rebuilt from these spans as the no-template upload builds
-    // them (colour white), so nothing needs retaining. The first write swaps in
-    // the actor's own CPU-writable base, tangent and (when the geoset has one)
-    // UV1 buffers, each with a ring of 4 slots; a stream the geoset lacks is
-    // never made, and its span is ignored. Every write rewrites them whole, and
-    // a host writes at most once per geoset per frame. The overlay's copy of
-    // the positions is rewritten in place (its edges kept) and the geoset
-    // repacks alone. False for an unknown actor or geoset, a template's actor
-    // (its geosets are shared), a baked geoset, one not yet uploaded, or a
-    // count that differs.
+    /// One geoset's vertex data for `SetGeosetGeometry`, in its own vertex
+    /// order and count.
+    struct GeosetVertices {
+        std::span<const Vector3f> positions;
+        std::span<const Vector3f> normals;
+        std::span<const Vector4f> tangents;
+        /// UV sets by index. A WC3 geoset reads [0], and [1] as its second
+        /// slot; a baked one each set its layout holds, keeping the uploaded
+        /// bytes of a set left empty.
+        std::array<std::span<const Vector2f>, 5> uvs;
+    };
+
+    // Rewrite one geoset's vertex data, in its own vertex order and count.
+    //
+    // A WC3 geoset's records are rebuilt from these spans as the no-template
+    // upload builds them (colour white), so nothing needs retaining. A baked
+    // geoset's are its retained upload bytes (`MeshData::deformable`) with the
+    // attributes the spans carry packed over them, each by its layout's
+    // `VertexEncoding` (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.1): skin, colour
+    // and the sets left empty stay as uploaded, and the packed record is kept
+    // as the new upload.
+    //
+    // The first write swaps in the actor's own CPU-writable base, tangent and
+    // (when the geoset has one) UV1 buffers, each with a ring of 4 slots; a
+    // stream the geoset lacks is never made, and its span is ignored. Every
+    // write rewrites them whole, and a host writes at most once per geoset per
+    // frame. The overlay's copy of the positions is rewritten in place (its
+    // edges kept) and the geoset repacks alone. False for an unknown actor or
+    // geoset, a template's actor (its geosets are shared), a baked geoset with
+    // no retained bytes or an attribute it cannot encode, one not yet
+    // uploaded, or a count that differs.
+    bool SetGeosetGeometry(u32 actor, i32 geosetId, const GeosetVertices& vertices);
     bool SetGeosetGeometry(u32 actor, i32 geosetId, std::span<const Vector3f> positions,
                            std::span<const Vector3f> normals, std::span<const Vector4f> tangents,
                            std::span<const Vector2f> uvs, std::span<const Vector2f> uvs1 = {});
+
+    // Replace geoset `mesh.geosetId` of `actor` with @p mesh -- one geoset of
+    // a fresh conversion of the actor's own source, of any vertex and index
+    // count -- and its @p skin, as the upload would have built them
+    // (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3, T1). Nothing else of the actor
+    // changes: its clock, its other geosets, its textures. The new buffers
+    // are the actor's own and CPU-writable, so a live write reaches them, and
+    // the overlay repacks the geoset alone.
+    //
+    // The new geoset must be drawn as the old one was: the same material and
+    // level, the same streams (WC3) or record layout (baked), and a skin its
+    // palette holds -- Path B's subset, or a baked region's window, takes the
+    // new bones in its own order or refuses. A group average (SD's pseudo
+    // slot) is refused. False, and the actor untouched, for any of these, for
+    // an unknown or shared actor, or for a geoset a deform is drawing.
+    bool ReplaceGeoset(u32 actor, const model::MeshData& mesh, const model::SkinWeightData* skin);
 
     // ---- App-tunable knobs ----
     RenderSettings& Settings();
@@ -538,6 +576,12 @@ private:
     // whenever a new input becomes available. Both steps are idempotent.
     void InitSceneServices(SceneServices& svc);
     void InitAllSceneServices();
+
+    // `SetGeosetGeometry`'s arm for a baked geoset.
+    bool WriteBakedGeometry(model::RenderModel& rm, model::GPUGeoset& geo, const GeosetVertices& vertices);
+    // A CPU-writable vertex buffer of @p bytes, filled: what a replaced
+    // geoset's streams are, so a live write reaches them.
+    gfx::BufferHandle MakeLiveBuffer(std::span<const u8> bytes, u32 ringSlots);
 
     // ---- Pimpl: all instance state lives here. ----
     // Subsystems reach RenderService state through the public accessors above

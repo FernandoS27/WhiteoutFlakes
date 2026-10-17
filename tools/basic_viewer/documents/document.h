@@ -220,6 +220,9 @@ struct DocumentState {
     /// Whether the actor was last built with its pose stages baked
     /// (`WemMdxOptions::bakeStages`): a workspace that wants the other rebuilds.
     bool builtStagesBaked = false;
+    /// The second UV set the actor was last built with
+    /// (`WemMdxOptions::secondUvSet`): what its second stream carries.
+    std::optional<u32> builtSecondUvSet;
     /// Reposing's own state, reached through `EditService::Repose()`.
     std::unique_ptr<ReposeState> repose;
     std::unique_ptr<WorkshopState> workshop;

@@ -14,13 +14,16 @@
 #include "edit/physics_simulate.h"
 #include "edit/physics_test.h"
 #include "export/pose_stage_physics.h"
+#include "io/wem/wem_import.h"
 #include "settings_ini.h"
 
 #include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/physics/soft_run.h>
 #include <whiteout/models/wem/physics/switches.h>
 
+#include <future>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -75,6 +78,24 @@ struct EditService::PhysicsPreview : edit::PhysicsTestRun {
 
 struct EditService::Impl {
     ConversionOptimize optimize;
+    /// A full rebuild converted off the frame (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md
+    /// §4.7): the session, edit generation and request it was staged at, its
+    /// staged copy, and the conversion out on its worker. One at a time; a
+    /// rebuild made at once in the meantime voids it.
+    struct OffFrameBuild {
+        u64 session = 0;
+        u32 generation = 0;
+        u32 request = 0;
+        bool forced = false;
+        bool voided = false;
+        f32 stagedMs = 0.0f;
+        std::shared_ptr<io::WemDocument> staged;
+        std::future<io::WemSourceResult> built;
+    };
+    std::optional<OffFrameBuild> offFrame;
+    /// Off-frame builds dropped in a row because the document moved on under
+    /// them: past two, the rebuild is made at once.
+    u32 offFrameDropped = 0;
     /// The test ground as last installed in the render settings, so a frame
     /// that keeps it installs nothing (S7.4).
     bool groundInstalled = false;

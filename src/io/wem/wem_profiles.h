@@ -199,6 +199,11 @@ struct WemMdxOptions {
     /// export would. Off for Edit Mode's spawn, whose host skins the soft
     /// geosets itself and needs the document's own nodes.
     bool expandSoft = true;
+
+    /// The host rewrites the actor's geometry in place (Edit Mode's live
+    /// write): a baked geoset keeps its upload bytes for the write to patch
+    /// (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.1). An `.mdx` needs none.
+    bool liveGeometry = false;
 };
 
 } // namespace whiteout::flakes::io

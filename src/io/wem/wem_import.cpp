@@ -493,6 +493,7 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
         // file's by construction (EDIT_MODE_SC2_PROFILE_PLAN.md P11).
         auto adapter = std::make_shared<M3ModelAdapter>(converted.take());
         adapter->SetDrawnMap(map);
+        adapter->SetLiveGeometry(mdx.liveGeometry);
         result.m3Map = std::move(map);
         result.source = std::move(adapter);
         return result;
