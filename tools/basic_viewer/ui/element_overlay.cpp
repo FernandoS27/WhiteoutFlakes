@@ -471,6 +471,16 @@ void ElementOverlay::Build() {
         Chamfer();
         SetAmount(shotAmount_);
     }
+    if (!shotLoop_ && shotChamferVertex_) {
+        // The loop's vertices, each cut off: the amount is a share of the
+        // plans' own reach, since a unit means nothing on a model this size.
+        shotChamferVertex_ = false;
+        Convert(edit::MeshLevel::Vertex, false);
+        Chamfer();
+        const auto [low, high] = edit::LiveAmountRange(*session);
+        if (high > 0.0f && high < 1e9f)
+            SetAmount(high * 0.6f);
+    }
     if (!shotLoop_ && shotHinge_) {
         // The loop's polygons hinged on the boundary edge nearest the
         // selection's centre on screen, and left mid-angle: the caddy's Hinge
@@ -676,10 +686,10 @@ void ElementOverlay::BuildMeshLevel(edit::EditSession& session, bool wheelBlocke
         gizmoHot_ = false;
     } else if (armed_ != edit::ToolId::None) {
         // A shape armed with its steps put down (the caddy's Apply): it still
-        // has to be drawn and still has its caddy. Mirror's plane has a gizmo,
-        // which a mesh picked from under it must not steal.
+        // has to be drawn and still has its caddy. Mirror's and Symmetrize's
+        // planes have a gizmo, which a mesh picked from under it must not steal.
         taken = RunArmed(dl, session, blocked);
-        gizmoHot_ = taken && armed_ == edit::ToolId::Mirror;
+        gizmoHot_ = taken && (armed_ == edit::ToolId::Mirror || armed_ == edit::ToolId::Symmetrize);
     } else {
         // Nothing in hand: the transform gizmo, standing on the selected
         // MESHES and moving every vertex of them (§7.5). It is the only other
@@ -2281,6 +2291,39 @@ edit::SelectionFrame PlaneAbout(const edit::SelectionFrame& frame, u32 axis) {
     return plane;
 }
 
+/// The caddy's choices that decide where @p tool's plane starts: a change to
+/// any of them puts it up again there (`RunArmed`).
+u32 PlacementKey(edit::ToolId tool, const edit::ElementTools& tools) {
+    switch (tool) {
+    case edit::ToolId::Slice:
+        return tools.sliceAxis;
+    case edit::ToolId::Symmetrize:
+        return tools.symmetryAxis + 4u * tools.symmetryPivot;
+    case edit::ToolId::Mirror:
+        return tools.mirrorAxis + 4u * tools.mirrorPivot;
+    case edit::ToolId::MakePlanar:
+        return tools.planarAxis + 8u * tools.planarThrough + (tools.planarEachPart ? 64u : 0u);
+    default:
+        return 0u;
+    }
+}
+
+/// @p plane as the gizmo's frame in render space, and the scale its normal
+/// takes on the way there.
+tools::GizmoFrame RenderFrame(const edit::SelectionFrame& plane, const Matrix44f& toRender, f32* scale) {
+    tools::GizmoFrame g;
+    g.origin = ::whiteout::transform_point(plane.origin, toRender);
+    *scale = 1.0f;
+    for (i32 a = 0; a < 3; ++a) {
+        const Vector3f mapped = ::whiteout::transform_normal(plane.axis[a], toRender);
+        const f32 length = mapped.length();
+        if (a == 2)
+            *scale = length;
+        g.axis[a] = length > 1e-9f ? mapped * (1.0f / length) : g.axis[a];
+    }
+    return g;
+}
+
 } // namespace
 
 bool ElementOverlay::HaveTarget(const edit::EditSession& session) const {
@@ -2389,8 +2432,14 @@ void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
                             ui::PointerWaiting(), i18n::tr("edit.mesh.right.cancel"));
         return;
     }
-    // Mirror waits on the gizmo as Slice does, and Enter is what mirrors.
-    if (armed_ == edit::ToolId::Mirror) {
+    // Mirror and Symmetrize wait on the gizmo as Slice does, and Enter is what
+    // mirrors; Make Planar too, once it has what it flattens.
+    if (armed_ == edit::ToolId::MakePlanar && !stepping_) {
+        ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr("edit.mesh.step.planar"),
+                            ui::PointerWaiting(), i18n::tr("edit.mesh.right.exit"));
+        return;
+    }
+    if (armed_ == edit::ToolId::Mirror || armed_ == edit::ToolId::Symmetrize) {
         ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr("edit.mesh.step.mirror"),
                             ui::PointerWaiting(), i18n::tr("edit.mesh.right.exit"));
         return;
@@ -2456,7 +2505,7 @@ std::span<const MeshToolKey> MeshToolKeys() {
         // Both levels: the border loops form and §3.16's two-polygons form are
         // one call (`RunBridge`).
         {Hotkey::Bridge, static_cast<u8>(kBorder | kPolygon), T::Bridge},
-        {Hotkey::Chamfer, kEdge, T::Chamfer},
+        {Hotkey::Chamfer, static_cast<u8>(kVertex | kEdge), T::Chamfer},
         {Hotkey::LoopCut, kEdge, T::LoopCut},
         {Hotkey::Hinge, kPolygon, T::Hinge},
         {Hotkey::Collapse, static_cast<u8>(kVertex | kEdge | kPolygon), T::Collapse},
@@ -2467,7 +2516,7 @@ std::span<const MeshToolKey> MeshToolKeys() {
         {Hotkey::Soft, kEdge, T::Soft},
         {Hotkey::Slice, static_cast<u8>(kMesh | kPolygon), T::Slice},
         {Hotkey::Symmetrize, static_cast<u8>(kMesh | kPolygon), T::Symmetrize},
-        {Hotkey::MakePlanar, kPolygon, T::MakePlanar},
+        {Hotkey::MakePlanar, static_cast<u8>(kVertex | kEdge | kPolygon), T::MakePlanar},
         {Hotkey::Primitive, static_cast<u8>(kMesh | kPolygon), T::Primitive},
         {Hotkey::ToPolygons, static_cast<u8>(kMesh | kPolygon), T::ToPolygons},
         {Hotkey::EditTriangulation, kPolygon, T::EditTriangulation},
@@ -2643,23 +2692,22 @@ void ElementOverlay::StartTool(edit::ToolId tool) {
         ArmTool(tool);
         return;
     }
-    // A plane is placed in the viewport, and the overlay does not run at the
-    // Mesh level (§4.2) -- so up there these three stay the presses they have
-    // always been, over every mesh on offer.
+    // A plane is placed in the viewport: up at once where the caddy's choices
+    // put it, the gizmo moving it, Apply running the tool. At the Mesh level
+    // Slice stays the press it has always been (`ArmTool`).
     if (PlaneTool(tool)) {
-        const bool fitted = tool == edit::ToolId::MakePlanar &&
-                            session->ElementToolState().planarAxis >= 3;
-        ArmTool(tool); // the plane, its preview and the caddy
-        // Best fit answers both plane steps by itself: only the kernel knows
-        // where the fitted plane is, and it is already drawn there.
-        if (level == edit::MeshLevel::Mesh || fitted) {
-            if (fitted)
-                ApplyArmed();
-            return;
+        // Make Planar asks for what it flattens when nothing is selected, and
+        // its plane goes up over that once it is picked (`FinishDraft`); the
+        // other two have no step at all.
+        if (level != edit::MeshLevel::Mesh && armed_ != tool) {
+            draft_ = edit::BeginDraft(tool, level, HaveTarget(*session));
+            if (!edit::Done(draft_)) {
+                Disarm();
+                stepping_ = true;
+                return;
+            }
         }
-        draft_ = edit::BeginDraft(tool, level, HaveTarget(*session));
-        // Slice has no steps: the gizmo places its plane and Apply cuts.
-        stepping_ = !edit::Done(draft_);
+        ArmTool(tool); // the plane, its preview and the caddy
         return;
     }
     draft_ = edit::BeginDraft(tool, level, HaveTarget(*session));
@@ -2723,8 +2771,11 @@ bool ElementOverlay::BeginDraftTool(edit::EditSession& session, edit::ToolId too
     // the selection (`PickAnswersTool`), in the mesh that pick landed in.
     case edit::ToolId::Hinge:
         return Show(edit::BeginHinge(Scope(session), level, draft_.mesh, draft_.second));
-    case edit::ToolId::Chamfer:
-        return Show(edit::BeginChamfer(Scope(session), level));
+    case edit::ToolId::Chamfer: {
+        wem::geom::ChamferParams params;
+        params.open = level == edit::MeshLevel::Vertex && tools.chamferOpen;
+        return Show(edit::BeginChamfer(Scope(session), level, params));
+    }
     // These wear a ring, a row of ticks or a caddy rather than a gesture, and
     // the armed path is what draws them. The target step is what they were
     // missing, not a new way of running.
@@ -2869,10 +2920,16 @@ void ElementOverlay::WritePrimitive(edit::EditSession& session) {
 }
 
 void ElementOverlay::FinishDraft(edit::EditSession& session) {
-    // The plane tools read `armedPlane_`, which is exactly what the two steps
-    // have been placing, so Apply is the one the gizmo has always used -- and
-    // Create is the same shape of tool: its steps wrote the place and the size
-    // that `ApplyArmed` builds from.
+    // Make Planar's one step is what it flattens: answered, its plane goes up
+    // over that for the gizmo and the caddy, and Apply is what flattens.
+    if (draft_.tool == edit::ToolId::MakePlanar) {
+        StopSteps();
+        armed_ = edit::ToolId::None; // so ArmTool places rather than applying
+        ArmTool(edit::ToolId::MakePlanar);
+        return;
+    }
+    // Create's steps wrote the place and the size that `ApplyArmed` builds
+    // from, so finishing them is Apply.
     if (PlaneTool(draft_.tool) || draft_.tool == edit::ToolId::Primitive) {
         ApplyArmed();
         StopSteps();
@@ -3034,39 +3091,43 @@ void ElementOverlay::ArmTool(edit::ToolId tool) {
         if (!frame.any)
             armedPlane_.origin = Vector3f{0, 0, 0};
         break;
-    case edit::ToolId::Symmetrize:
-        // Through the model's origin, which is where a mirrored model's own
-        // plane is; the gizmo moves it from there, and `SymmetrizeParams` now
-        // carries wherever it ends up.
+    case edit::ToolId::Symmetrize: {
+        // Square to the axis the caddy names, through the model's origin --
+        // where a mirrored model's own plane is -- or the selection's centre;
+        // the gizmo moves and turns it from there, and `SymmetrizeParams`
+        // carries wherever it ends up. `PlaneAbout` is handed an empty frame,
+        // whose `any` is false, so `any` is set after it.
         armedPlane_ = PlaneAbout(edit::SelectionFrame{}, tools.symmetryAxis);
-        armedPlane_.origin = Vector3f{0, 0, 0};
-        armedPlane_.radius = frame.radius > 0.0f ? frame.radius * 1.5f : 0.0f;
-        // `PlaneAbout` copies the frame it is given, and the empty frame it is
-        // given here says `any` is false -- which is how Symmetrize came to draw
-        // no plane at all, for as long as it has had one.
+        armedPlane_.origin = tools.symmetryPivot == 1 || !frame.any ? Vector3f{0, 0, 0} : frame.origin;
         armedPlane_.any = true;
+        // Sized to what it mirrors, which is whole meshes at either level: the
+        // selected polygons only say which. With none, every mesh on offer.
+        std::vector<u32> meshes = edit::TopologyMeshes(scope, level);
+        if (meshes.empty())
+            for (u32 m = 0; m < scope.offered.size(); ++m)
+                if (scope.offered[m])
+                    meshes.push_back(m);
+        Vector3f low{FLT_MAX, FLT_MAX, FLT_MAX};
+        Vector3f high{-FLT_MAX, -FLT_MAX, -FLT_MAX};
+        for (const u32 m : meshes)
+            if (const edit::PreparedMesh* view = scope.views.Of(m))
+                for (const Vector3f& p : view->cast.positions) {
+                    low = Vector3f{std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+                    high = Vector3f{std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+                }
+        armedPlane_.radius = high.x >= low.x ? (high - low).length() * 0.6f : 0.0f;
         break;
+    }
     case edit::ToolId::MakePlanar:
-        // Through the selection's own centre, about an axis -- or, for Best fit,
-        // the plane `FitPlane` finds, which is the same call the kernel makes,
-        // so the plane drawn is the plane flattened onto.
-        armedPlane_ = PlaneAbout(frame, tools.planarAxis);
-        armedPlane_.any = frame.any;
-        if (tools.planarAxis >= 3) {
-            const std::vector<Vector3f> points = edit::SelectedPointPositions(scope, level);
-            Vector3f origin = frame.origin;
-            Vector3f normal{0, 0, 1};
-            if (wem::geom::FitPlane(points, &origin, &normal)) {
-                armedPlane_.origin = origin;
-                armedPlane_.axis[2] = normal;
-                // Two directions across it, for the quad `DrawPlane` draws.
-                const Vector3f other = std::abs(normal.x) < 0.9f ? Vector3f{1, 0, 0} : Vector3f{0, 1, 0};
-                armedPlane_.axis[0] = cross(other, normal).normalized();
-                armedPlane_.axis[1] = cross(normal, armedPlane_.axis[0]).normalized();
-            } else {
-                armedPlane_.any = false; // a line or a point fits no plane
-            }
-        }
+        // Where the caddy's rule puts it over the whole selection -- the call
+        // Apply makes, so the plane drawn is the plane flattened onto -- and,
+        // with Each part, every part's own, for the preview.
+        planarRule_ = PlanarRuleNow(*session);
+        armedPlane_ = edit::PlanarStart(scope, level, planarRule_);
+        planarStart_ = armedPlane_;
+        planarPieces_.clear();
+        if (tools.planarEachPart)
+            planarPieces_ = edit::PlanarPiecesAt(scope, level, planarRule_);
         break;
     case edit::ToolId::Weld:
         // No plane: its picture is a ring at every point it measures from.
@@ -3099,11 +3160,8 @@ void ElementOverlay::ArmTool(edit::ToolId tool) {
     }
     if (armedPlane_.radius <= 0.0f)
         armedPlane_.radius = frame.radius > 0.0f ? frame.radius : 1.0f;
-    armedAxis_ = tool == edit::ToolId::Slice        ? tools.sliceAxis
-                 : tool == edit::ToolId::Symmetrize ? tools.symmetryAxis
-                 : tool == edit::ToolId::MakePlanar ? tools.planarAxis
-                 : tool == edit::ToolId::Mirror     ? tools.mirrorAxis + 4u * tools.mirrorPivot
-                                                    : 0u;
+    armedAxis_ = PlacementKey(tool, tools);
+    armedSerial_ = session->SelectionSerial();
     // The element overlay stands down at the Mesh level -- it has no views
     // there (§4.2) -- so nothing of this would survive to the next frame: no
     // plane, no caddy. At that level the plane tools stay the presses they have
@@ -3113,7 +3171,10 @@ void ElementOverlay::ArmTool(edit::ToolId tool) {
     //
     // Create is the exception, and the reason `BuildPlacing` keeps a narrow
     // path open up there: a shape is measured out by hand wherever it is made.
-    if (level == edit::MeshLevel::Mesh && tool != edit::ToolId::Primitive && tool != edit::ToolId::Mirror)
+    // Mirror and Symmetrize are the others: their plane is placed by its
+    // gizmo, and over whole meshes is where both are mostly used.
+    if (level == edit::MeshLevel::Mesh && tool != edit::ToolId::Primitive && tool != edit::ToolId::Mirror &&
+        tool != edit::ToolId::Symmetrize)
         ApplyArmed();
 }
 
@@ -3122,6 +3183,7 @@ void ElementOverlay::Disarm() {
         tools::ResetGizmo(tools::GizmoOwner::Elements);
     armed_ = edit::ToolId::None;
     armedPlane_ = {};
+    planarPieces_.clear();
 }
 
 void ElementOverlay::ApplyArmed() {
@@ -3149,18 +3211,22 @@ void ElementOverlay::ApplyArmed() {
     }
     case edit::ToolId::Symmetrize:
         // The plane as it now stands, which is the one the mirrored half was
-        // drawn about: the picture and the edit are the same plane. At the Mesh
-        // level nothing placed it, so the axis form is what runs.
+        // drawn about: the picture and the edit are the same plane.
         Show(edit::RunSymmetrize(scope, level, tools.symmetryAxis, tools.symmetryFromPositive,
-                                 armedPlane_.origin,
-                                 level == edit::MeshLevel::Mesh ? Vector3f{0, 0, 0} : armedPlane_.axis[2]));
+                                 armedPlane_.origin, armedPlane_.axis[2]));
         break;
-    case edit::ToolId::MakePlanar:
-        Show(edit::RunMakePlanar(scope, level, tools.planarAxis, armedPlane_.origin,
-                                 level == edit::MeshLevel::Mesh || !armedPlane_.any
-                                     ? Vector3f{0, 0, 0}
-                                     : armedPlane_.axis[2]));
+    case edit::ToolId::MakePlanar: {
+        // Likewise the plane the preview landed the points on, and the rule
+        // that put it there for each part to follow.
+        edit::PlanarRun run;
+        run.rule = planarRule_;
+        run.eachPart = tools.planarEachPart;
+        run.strength = tools.planarStrength / 100.0f;
+        run.start = planarStart_;
+        run.placed = armedPlane_;
+        Show(edit::RunMakePlanar(scope, level, run));
         break;
+    }
     case edit::ToolId::Weld:
         WeldNow();
         break;
@@ -3277,29 +3343,67 @@ void ElementOverlay::DrawPlanarPreview(ImDrawList* dl, edit::EditSession& sessio
                                        const Matrix44f& toRender) {
     // Where each selected point lands, and the way it travels to get there (UX
     // §5.2): the whole question Make Planar is asked is "how far will this
-    // move?", and a plane on its own does not answer it.
-    const edit::MeshLevel level = session.Level();
-    const edit::ElementScope scope = Scope(session);
-    const std::vector<Vector3f> points = edit::SelectedPointPositions(scope, level);
-    const Vector3f normal = armedPlane_.axis[2];
-    const Vector3f origin = armedPlane_.origin;
+    // move?", and a plane on its own does not answer it. Part of the way, at a
+    // strength under 100.
+    const edit::ElementTools& tools = session.ElementToolState();
+    const f32 strength = std::clamp(tools.planarStrength / 100.0f, 0.0f, 1.0f);
     constexpr ImU32 kLands = IM_COL32(126, 214, 168, 235);
     constexpr ImU32 kTravel = IM_COL32(126, 214, 168, 120);
     const f32 dpi = ImGuiDpiScale();
     usize drawn = 0;
     constexpr usize kMostPoints = 3000;
-    for (const Vector3f& p : points) {
+    const auto land = [&](const Vector3f& p, const edit::SelectionFrame& plane) {
         if (drawn++ >= kMostPoints)
             return;
-        const Vector3f onto = p - normal * (p - origin).dot(normal);
+        const Vector3f onto = p - plane.axis[2] * ((p - plane.origin).dot(plane.axis[2]) * strength);
         ImVec2 was;
         ImVec2 will;
         if (!tools::WorldToScreen(camera_, ::whiteout::transform_point(p, toRender), &was) ||
             !tools::WorldToScreen(camera_, ::whiteout::transform_point(onto, toRender), &will))
-            continue;
+            return;
         dl->AddLine(was, will, kTravel, 1.0f * dpi);
         dl->AddCircleFilled(will, 2.5f * dpi, kLands);
+    };
+    if (!tools.planarEachPart) {
+        for (const Vector3f& p : edit::SelectedPointPositions(Scope(session), session.Level()))
+            land(p, armedPlane_);
+        return;
     }
+    // Each part on its own plane, turned and moved as the gizmo's has been,
+    // and drawn where the part is: a plane drawn once for all of them would be
+    // a picture of the press Each part does not make.
+    const edit::ElementViews& views = Views(session);
+    constexpr usize kMostPlanes = 64;
+    usize planes = 0;
+    for (const edit::PlanarMeshPieces& mesh : planarPieces_) {
+        const edit::PreparedMesh* view = views.Of(mesh.mesh);
+        if (!view)
+            continue;
+        for (const edit::PlanarPiece& piece : mesh.pieces) {
+            const edit::SelectionFrame plane = edit::PlacedLike(piece.plane, planarStart_, armedPlane_);
+            if (planes++ < kMostPlanes) {
+                f32 scale = 1.0f;
+                const tools::GizmoFrame g = RenderFrame(plane, toRender, &scale);
+                tools::DrawPlane(dl, camera_, g, std::max(plane.radius, 1e-3f) * std::max(scale, 1e-6f), dpi, false,
+                                 true);
+            }
+            for (const u32 v : piece.vertices)
+                if (v < view->cast.positions.size())
+                    land(view->cast.positions[v], plane);
+        }
+    }
+}
+
+edit::PlanarRule ElementOverlay::PlanarRuleNow(edit::EditSession& session) const {
+    const edit::ElementTools& tools = session.ElementToolState();
+    edit::PlanarRule rule;
+    rule.facing = tools.planarAxis;
+    rule.through = tools.planarThrough;
+    Vector3f ahead;
+    Vector3f up;
+    if (CameraInDocument(session, ahead, up))
+        rule.view = ahead.normalized();
+    return rule;
 }
 
 void ElementOverlay::DrawMirroredMeshes(ImDrawList* dl, edit::EditSession& session,
@@ -3530,39 +3634,33 @@ bool ElementOverlay::RunArmed(ImDrawList* dl, edit::EditSession& session, bool b
     const edit::ElementTools& tools = session.ElementToolState();
     // A choice in the caddy moves the plane: picking Y is asking to see the Y
     // plane, not to be told about it.
-    const u32 axis = armed_ == edit::ToolId::Slice        ? tools.sliceAxis
-                     : armed_ == edit::ToolId::Symmetrize ? tools.symmetryAxis
-                     : armed_ == edit::ToolId::Mirror     ? tools.mirrorAxis + 4u * tools.mirrorPivot
-                                                          : tools.planarAxis;
-    if (axis != armedAxis_) {
+    // Make Planar's plane is the selection's own, so another selection is
+    // another plane.
+    const u32 key = PlacementKey(armed_, tools);
+    if (key != armedAxis_ || (armed_ == edit::ToolId::MakePlanar && session.SelectionSerial() != armedSerial_)) {
         const edit::ToolId tool = armed_;
         armed_ = edit::ToolId::None; // so ArmTool re-places rather than applying
         ArmTool(tool);
-        armedAxis_ = axis;
+        armedAxis_ = key;
     }
     if (!armedPlane_.any)
         return false;
 
     const Matrix44f toRender =
         edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
-    tools::GizmoFrame g;
-    g.origin = ::whiteout::transform_point(armedPlane_.origin, toRender);
     f32 scale = 1.0f;
-    for (i32 a = 0; a < 3; ++a) {
-        const Vector3f mapped = ::whiteout::transform_normal(armedPlane_.axis[a], toRender);
-        const f32 length = mapped.length();
-        if (a == 2)
-            scale = length;
-        g.axis[a] = length > 1e-9f ? mapped * (1.0f / length) : g.axis[a];
-    }
+    const tools::GizmoFrame g = RenderFrame(armedPlane_, toRender, &scale);
     const f32 radius = std::max(armedPlane_.radius, 1e-3f) * std::max(scale, 1e-6f);
 
     // The plane itself, and which half a Remove -- or a Symmetrize -- keeps.
+    // With Each part there is a plane per part, drawn by the preview; the
+    // gizmo still stands here and moves them all.
     const bool shades = (armed_ == edit::ToolId::Slice && tools.sliceMode == 2) ||
                         armed_ == edit::ToolId::Symmetrize;
     const bool keeps = armed_ == edit::ToolId::Symmetrize ? tools.symmetryFromPositive
                                                           : tools.sliceKeepPositive;
-    tools::DrawPlane(dl, camera_, g, radius, ImGuiDpiScale(), shades, keeps);
+    if (!(armed_ == edit::ToolId::MakePlanar && tools.planarEachPart))
+        tools::DrawPlane(dl, camera_, g, radius, ImGuiDpiScale(), shades, keeps);
     // What each one will do with it, drawn where it will happen.
     if (armed_ == edit::ToolId::Slice)
         DrawCutLine(dl, session, toRender);
@@ -3573,12 +3671,11 @@ bool ElementOverlay::RunArmed(ImDrawList* dl, edit::EditSession& session, bool b
     else if (armed_ == edit::ToolId::Mirror)
         DrawMirroredMeshes(dl, session, toRender);
 
-    // All three planes are placed the same way: the same gizmo, the same delta,
-    // the same plane read back by the same Apply. At the Mesh level there is no
-    // overlay to place one in, so those stay presses (§4.2).
-    // While the steps are placing it, the pointer turns the plane and the gizmo
-    // stands down: two things moving one plane from the same drag is one too
-    // many. It comes back the moment the tool is applied.
+    // Every plane is placed the same way: the same gizmo, the same delta, the
+    // same plane read back by the same Apply. Slice at the Mesh level stays a
+    // press (§4.2); Symmetrize and Mirror are placed up there too.
+    // While a step is still asking for something, the pointer is the step's
+    // and the gizmo stands down: it comes back once the step is answered.
     if (stepping_)
         return true;
     tools::GizmoOptions options;
@@ -3810,14 +3907,27 @@ void ElementOverlay::ReplanLive() {
     const edit::LiveGesture* open = session ? session->Live() : nullptr;
     if (!open)
         return;
+    // Straight into the open gesture's own start, which re-plans it in place:
+    // through `StartTool` it would be applied first and a second one opened
+    // on what it made.
+    const edit::ElementTools& tools = session->ElementToolState();
     switch (open->tool) {
     case edit::LiveTool::Extrude:
+        Show(edit::BeginExtrude(Scope(*session), open->level, edit::ExtrudeTypeOf(tools)));
+        break;
     case edit::LiveTool::ExtrudeBorder:
-        Extrude();
+        Show(edit::BeginExtrudeBorder(Scope(*session), open->level));
         break;
     case edit::LiveTool::Inset:
-        Inset();
+        Show(edit::BeginInset(Scope(*session), open->level, edit::InsetTypeOf(tools)));
         break;
+    // Open, a vertex's hole, is the one of its fields that is built.
+    case edit::LiveTool::Chamfer: {
+        wem::geom::ChamferParams params;
+        params.open = open->level == edit::MeshLevel::Vertex && tools.chamferOpen;
+        Show(edit::BeginChamfer(Scope(*session), open->level, params));
+        break;
+    }
     case edit::LiveTool::Connect:
         Connect();
         break;
@@ -3836,10 +3946,8 @@ void ElementOverlay::ReplanLive() {
     case edit::LiveTool::Lattice:
         RefitLatticeNow(false);
         break;
-    // Chamfer's two are §3.9's unbuilt ones, a hinge has no type, and a move
-    // and a cut have nothing to re-plan.
+    // A hinge has no type, and a move and a cut have nothing to re-plan.
     case edit::LiveTool::Hinge:
-    case edit::LiveTool::Chamfer:
     case edit::LiveTool::Cut:
     case edit::LiveTool::Move:
         break;

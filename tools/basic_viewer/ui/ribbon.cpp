@@ -1444,14 +1444,13 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
         // button is drawn disabled with the others that wait, rather than
         // lighting up over a flag with no reader.
         LevelNext(kShape[0]);
-        // Make Planar is a press, and its caret picks the plane: 0, 1 and 2 are
-        // the axis planes through the centre and 3 the fit (`RunMakePlanar`),
-        // which until now nothing could choose -- the caret was drawn and never
-        // read, so the tool only ever flattened onto one of them.
+        // Make Planar puts its plane up, and its caret picks which way the plane
+        // faces (`ElementTools::planarAxis`); the caddy holds the rest.
         LevelCommand planarCommand = kShape[3];
-        if (level == L::Polygon)
+        if (level != L::Border)
             planarCommand.hotkey = Hotkey::MakePlanar;
-        const Press planar = Live(false, planarCommand, live);
+        // A border is no surface to flatten: the one level it is greyed at.
+        const Press planar = Live(false, planarCommand, live && level != L::Border);
         const ui::PopupAnchor planarAnchor = ui::RibbonIconAnchor();
         if (planar == Press::Main)
             elementOverlay_.MakePlanar();
@@ -1459,9 +1458,9 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
             ImGui::OpenPopup("##xf.planarmenu");
         ui::SetNextPopupUnder(planarAnchor);
         if (ImGui::BeginPopup("##xf.planarmenu")) {
-            static constexpr std::array<const char*, 4> kPlanes = {
-                "edit.mesh.wheel.plane_x", "edit.mesh.wheel.plane_y", "edit.mesh.wheel.plane_z",
-                "edit.mesh.wheel.plane_fit"};
+            static constexpr std::array<const char*, 6> kPlanes = {
+                "edit.mesh.wheel.plane_x",   "edit.mesh.wheel.plane_y",      "edit.mesh.wheel.plane_z",
+                "edit.mesh.wheel.plane_fit", "edit.mesh.wheel.plane_normal", "edit.mesh.wheel.plane_view"};
             for (u32 plane = 0; plane < kPlanes.size(); ++plane)
                 if (ImGui::MenuItem(i18n::tr(kPlanes[plane]), nullptr, tools.planarAxis == plane)) {
                     tools.planarAxis = plane;
@@ -1495,6 +1494,8 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
              Hotkey::Delete},
         };
         static constexpr LevelCommand kB[] = {
+            {"##v.chamfer", ui::Icon::Chamfer, "edit.mesh.tool.chamfer", "edit.mesh.tool.chamfer_vertex.tip", false,
+             Hotkey::Chamfer},
             {"##v.connect", ui::Icon::Connect, "edit.mesh.tool.connect", "edit.mesh.tool.connect.tip", false,
              Hotkey::Connect},
             {"##v.create_polygon", ui::Icon::CreatePolygon, "edit.mesh.tool.create_polygon",
@@ -1515,11 +1516,14 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
                 elementOverlay_.Remove();
             if (Live(false, kA[2], live) == ui::RibbonPress::Main)
                 elementOverlay_.Delete();
-            if (Live(true, kB[0], live) == ui::RibbonPress::Main)
-                elementOverlay_.Connect();
+            // Chamfer first, as the Edge group has it: one verb at both levels.
+            if (Live(true, kB[0], live, Previewing(session, edit::LiveTool::Chamfer)) == ui::RibbonPress::Main)
+                elementOverlay_.Chamfer();
             if (Live(false, kB[1], live) == ui::RibbonPress::Main)
+                elementOverlay_.Connect();
+            if (Live(false, kB[2], live) == ui::RibbonPress::Main)
                 elementOverlay_.CreatePolygon();
-            if (Live(false, kB[2], live, elementOverlay_.CutArmed()) == ui::RibbonPress::Main)
+            if (Live(false, kB[3], live, elementOverlay_.CutArmed()) == ui::RibbonPress::Main)
                 elementOverlay_.ArmCut();
             ui::EndRibbonRows();
         });

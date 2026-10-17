@@ -86,10 +86,10 @@
   "mirror.p1": "Only one end has the recessed gable. Rather than build the other by hand, copy one half of the house over the other half. {{UI:edit.mesh.tool.symmetrize}} does that: \"{{UIT:edit.mesh.tool.symmetrize.tip}}\".",
   "mirror.1": "Go back to whole meshes: right-click, {{UI:ribbon.group.level}}, {{UI:edit.mesh.level.mesh}}; or {{KEY:level_none}}. Click the house.",
   "mirror.2": "Look at it from the side and drag it along its length until the model's origin, where the grid's two axis lines cross, is under the middle of the house.",
-  "mirror.3": "Right-click, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.wheel.copy.mirror_y}}.",
+  "mirror.3": "Right-click, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.wheel.copy.mirror_y}}. The plane comes up through the model's origin with a gizmo on it, and the half that will be copied is drawn in green. Apply: \"{{UIT:edit.mesh.step.mirror}}\".",
   "alt.mirror": "The house seen from the front, selected as a whole mesh, the same at both ends.",
   "fig.mirror": "The mesh is slid onto the origin, then mirrored along its length.",
-  "mirror.note": "<strong>From the wheel, Symmetrize mirrors across the plane through the model's origin</strong>, not through the middle of the mesh. That is why the house is moved first. {{UI:edit.mesh.wheel.mirror_side}}, under the wheel, says which half is kept: switched on, the half on the positive side of the axis replaces the other. Whatever was on the other half is gone.",
+  "mirror.note": "<strong>Symmetrize's plane starts through the model's origin</strong>, not through the middle of the mesh. That is why the house is moved first. {{UI:edit.mesh.wheel.mirror_side}}, under the wheel, says which half is kept: switched on, the half on the positive side of the axis replaces the other. Whatever was on the other half is gone.",
 
   "h.slice": "8. More points to bend",
   "slice.p1": "The last step bends the house, and a surface can only bend where it has points. Each wall is still one flat piece from end to end, so it gets two cuts first.",

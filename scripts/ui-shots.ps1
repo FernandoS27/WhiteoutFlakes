@@ -299,6 +299,7 @@ $shots = @(
     @{ panel = "edit-mesh-inset-fast";        args = @("--ui-shot-hold", "shift", "--ui-shot-drag", "687", "385", "657", "415") },
     @{ panel = "edit-mesh-inset-fast-drop";   args = @("--ui-shot-hold", "shift", "--ui-shot-drag", "687", "385", "657", "415", "--ui-shot-drop") },
     @{ panel = "edit-mesh-chamfer";    args = @() },
+    @{ panel = "edit-mesh-chamfer-vertex"; args = @() },
     @{ panel = "edit-mesh-connect";    args = @() },
     @{ panel = "edit-mesh-divide";     args = @() },
     @{ panel = "edit-mesh-slice";      args = @() },

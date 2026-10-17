@@ -222,10 +222,14 @@ ToolRefusal OpInset(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
 }
 
 ToolRefusal OpChamfer(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
-    run.amount = AmountArg(args, "amount", "how far each new edge moves from the old one, in model units", true);
+    run.amount = AmountArg(args, "amount",
+                           "how far each new edge moves from the old one, or each point along its edge, in model units",
+                           true);
+    wem::geom::ChamferParams params;
+    params.open = args.Bool("open", false);
     if (!args.Ok())
         return {};
-    return BeginChamfer(offer.Scope(), level);
+    return BeginChamfer(offer.Scope(), level, params);
 }
 
 ToolRefusal OpBevel(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
@@ -375,10 +379,14 @@ ToolRefusal OpSymmetrize(Args& args, Offer& offer, MeshLevel level, OpRun&) {
     const u32 axis = AxisIndex(args, "axis", 1, false);
     const bool fromPositive = args.Bool("from_positive", true);
     const Vector3f origin = args.Vec3("origin").value_or(Vector3f{0, 0, 0});
+    const std::optional<Vector3f> normal = args.Vec3("normal");
     if (!args.Ok())
         return {};
+    // A plane turned off the axis is the gizmo's; the axis still picks the bones.
     return RunSymmetrize(offer.Scope(), level, axis, fromPositive, origin,
-                         args.Has("origin") ? AxisVector(axis) : Vector3f{0, 0, 0});
+                         normal                ? normal->normalized()
+                         : args.Has("origin") ? AxisVector(axis)
+                                              : Vector3f{0, 0, 0});
 }
 
 ToolRefusal OpMirror(Args& args, Offer& offer, MeshLevel, OpRun&) {
@@ -395,13 +403,24 @@ ToolRefusal OpMirror(Args& args, Offer& offer, MeshLevel, OpRun&) {
 }
 
 ToolRefusal OpPlanar(Args& args, Offer& offer, MeshLevel level, OpRun&) {
-    const u32 axis = AxisIndex(args, "axis", 3, true);
+    PlanarRun run;
+    // The caddy's Plane, but for the view: a call has no eye to face.
+    run.rule.facing = args.Enum("axis", {{"x", 0u}, {"y", 1u}, {"z", 2u}, {"fit", 3u}, {"normal", 4u}}, 3u);
+    run.rule.through = args.Enum("through", {{"centre", 0u}, {"lowest", 1u}, {"highest", 2u}, {"origin", 3u}}, 0u);
+    run.eachPart = args.Bool("each_part", false);
+    run.strength = std::clamp(args.Number("strength", 1.0f), 0.0f, 1.0f);
     const std::optional<Vector3f> origin = args.Vec3("origin");
     const std::optional<Vector3f> normal = args.Vec3("normal");
     if (!args.Ok())
         return {};
-    return RunMakePlanar(offer.Scope(), level, axis, origin.value_or(Vector3f{0, 0, 0}),
-                         normal ? normal->normalized() : Vector3f{0, 0, 0});
+    // A plane the call names stands as given, as the gizmo's does.
+    if (normal && normal->length() > 1e-12f) {
+        run.placed.any = true;
+        run.placed.origin = origin.value_or(Vector3f{0, 0, 0});
+        run.placed.axis[2] = normal->normalized();
+        run.start = run.placed;
+    }
+    return RunMakePlanar(offer.Scope(), level, run);
 }
 
 /// The Control Gizmo as one press (MCP_NEXT_PLAN.md 5.8): a lattice boxed round
@@ -521,8 +540,10 @@ const OpEntry kOps[] = {
     {"mesh_inset", "Inset the selected faces: a rim of new faces, the inner ones selected.", MeshLevel::Polygon,
      kFaces, R"("amount":{"type":"number","minimum":0},"type":{"type":"string","enum":["group","by_polygon"],"default":"group"})",
      OpInset, kWrites},
-    {"mesh_chamfer", "Chamfer the selected edges: each becomes a strip of the given width.", MeshLevel::Edge, kEdges,
-     R"("amount":{"type":"number","minimum":0})", OpChamfer, kWrites},
+    {"mesh_chamfer", "Chamfer the selected edges, each becoming a strip of the given width; or the selected vertices, "
+                     "each cut off with a polygon where it was, or with open a hole.",
+     MeshLevel::Edge, kEdges | kVertices, R"("amount":{"type":"number","minimum":0},"open":{"type":"boolean","default":false})",
+     OpChamfer, kWrites},
     {"mesh_bevel", "Bevel the selected edges: each becomes segments strips across a curve (profile 0.5 round, "
                    "0.25 flat, toward 1 square); corners close with a fan.",
      MeshLevel::Edge, kEdges,
@@ -573,15 +594,17 @@ const OpEntry kOps[] = {
      kBorders | kFaces, "", OpBridge, kWrites},
     {"mesh_symmetrize", "Make one side the mirror of the other across an axis plane (y: left and right).",
      MeshLevel::Mesh, kMeshes | kVertices | kEdges | kFaces,
-     R"("axis":{"type":"string","enum":["x","y","z","fit"],"default":"y"},"from_positive":{"type":"boolean","default":true},"origin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3})",
+     R"("axis":{"type":"string","enum":["x","y","z","fit"],"default":"y"},"from_positive":{"type":"boolean","default":true},"origin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"normal":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3})",
      OpSymmetrize, kWrites},
     {"mesh_mirror", "Reflect whole meshes in an axis plane, in place or as copies; bones crosses the skin over.",
      MeshLevel::Mesh, kMeshes,
      R"("axis":{"type":"string","enum":["x","y","z","fit"],"default":"y"},"origin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"copy":{"type":"boolean","default":false},"bones":{"type":"boolean","default":false})",
      OpMirror, kWrites},
-    {"mesh_planar", "Flatten the selection onto a plane: an axis plane through its centre, the best fit, or one given.",
+    {"mesh_planar", "Flatten the selection onto a plane: square to an axis, the best fit or the faces' mean normal, "
+                    "through its centre, its lowest or highest point or the origin; or onto one given. each_part "
+                    "gives every connected part its own; strength goes part of the way.",
      MeshLevel::Polygon, kFaces | kVertices | kEdges,
-     R"("axis":{"type":"string","enum":["x","y","z","fit"],"default":"fit"},"origin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"normal":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3})",
+     R"("axis":{"type":"string","enum":["x","y","z","fit","normal"],"default":"fit"},"through":{"type":"string","enum":["centre","lowest","highest","origin"],"default":"centre"},"each_part":{"type":"boolean","default":false},"strength":{"type":"number","minimum":0,"maximum":1,"default":1},"origin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"normal":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3})",
      OpPlanar, kWrites},
     {"mesh_triangulate", "Cut every face (of the meshes, or the selected ones) into triangles.", MeshLevel::Mesh,
      kMeshes | kFaces, "", OpTriangulate, kWrites},

@@ -86,10 +86,10 @@
   "mirror.p1": "Nur ein Ende hat den zurückgesetzten Giebel. Statt das andere von Hand zu bauen, kopiere eine Hälfte des Hauses über die andere. {{UI:edit.mesh.tool.symmetrize}} tut das: „{{UIT:edit.mesh.tool.symmetrize.tip}}“.",
   "mirror.1": "Gehe zurück zu ganzen Meshes: Rechtsklick, {{UI:ribbon.group.level}}, {{UI:edit.mesh.level.mesh}}; oder {{KEY:level_none}}. Klicke auf das Haus.",
   "mirror.2": "Sieh es von der Seite an und ziehe es entlang seiner Länge, bis der Ursprung des Modells, wo sich die zwei Achsenlinien des Gitters kreuzen, unter der Mitte des Hauses liegt.",
-  "mirror.3": "Rechtsklick, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.wheel.copy.mirror_y}}.",
+  "mirror.3": "Rechtsklick, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.wheel.copy.mirror_y}}. Die Ebene erscheint durch den Ursprung des Modells mit einem Gizmo darauf, und die Hälfte, die kopiert wird, ist grün gezeichnet. Wende an: „{{UIT:edit.mesh.step.mirror}}“.",
   "alt.mirror": "Das Haus von vorn gesehen, als ganzes Mesh ausgewählt, an beiden Enden gleich.",
   "fig.mirror": "Das Mesh wird auf den Ursprung geschoben und dann entlang seiner Länge gespiegelt.",
-  "mirror.note": "<strong>Vom Rad aus spiegelt Symmetrisieren an der Ebene durch den Ursprung des Modells</strong>, nicht durch die Mitte des Meshes. Deshalb wird das Haus zuerst verschoben. {{UI:edit.mesh.wheel.mirror_side}}, unter dem Rad, sagt, welche Hälfte behalten wird: Ist es eingeschaltet, ersetzt die Hälfte auf der positiven Seite der Achse die andere. Was auf der anderen Hälfte war, ist weg.",
+  "mirror.note": "<strong>Die Ebene von Symmetrisieren beginnt im Ursprung des Modells</strong>, nicht in der Mitte des Meshes. Deshalb wird das Haus zuerst verschoben. {{UI:edit.mesh.wheel.mirror_side}}, unter dem Rad, sagt, welche Hälfte behalten wird: Ist es eingeschaltet, ersetzt die Hälfte auf der positiven Seite der Achse die andere. Was auf der anderen Hälfte war, ist weg.",
 
   "h.slice": "8. Mehr Punkte zum Biegen",
   "slice.p1": "Der letzte Schritt biegt das Haus, und eine Oberfläche kann sich nur dort biegen, wo sie Punkte hat. Jede Wand ist noch von einem Ende zum anderen ein einziges flaches Stück, also bekommt sie zuerst zwei Schnitte.",

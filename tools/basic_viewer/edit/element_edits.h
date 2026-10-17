@@ -54,6 +54,11 @@ enum class ViewerRefusal : u8 {
     /// is posed (mesh_pose.h): it would place it in the rest's space, where
     /// nothing on screen stands.
     Posed,
+    /// Make Planar's rule finds no plane in the selection: Best fit over a line,
+    /// a mean normal with no face under it.
+    NoPlane,
+    /// Make Planar with every point already on its plane.
+    AlreadyFlat,
 };
 
 /// Why a command did not run, one sentence each (§5.6).
@@ -317,8 +322,9 @@ ToolRefusal BeginExtrudeBorder(const ElementScope& scope, MeshLevel level);
 ToolRefusal BeginHinge(const ElementScope& scope, MeshLevel level, u32 hingeMesh, u32 hingeEdge);
 ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, wem::geom::InsetType type);
 
-/// Chamfer at the Edge level (§3.9): a strip per selected edge, opened as a
-/// preview like the others. @p params' segments and profile make it a bevel.
+/// Chamfer (§3.9), opened as a preview like the others: at the Edge level a
+/// strip per selected edge, @p params' segments and profile making it a bevel;
+/// at the Vertex level each selected vertex cut off, with `open` a hole.
 ToolRefusal BeginChamfer(const ElementScope& scope, MeshLevel level, const wem::geom::ChamferParams& params = {});
 
 // ---- Adding topology by hand (§3.14, §5.4) --------------------------------------
@@ -390,13 +396,64 @@ ToolRefusal RunSymmetrize(const ElementScope& scope, MeshLevel level, u32 axis, 
 ToolRefusal RunMirror(const ElementScope& scope, const Vector3f& origin, const Vector3f& normal, u32 axis, bool copy,
                       bool bones);
 
-/// Make Planar (§3.17): the selection flattened onto the plane @p axis names —
-/// 0, 1, 2 for the axis planes through its centre, 3 for the fit — or onto
-/// @p origin and @p normal when those name one, which is what the placed plane
-/// hands over (UX §5.2). One plane for every selected mesh, where the axis form
-/// takes each mesh's own centre.
-ToolRefusal RunMakePlanar(const ElementScope& scope, MeshLevel level, u32 axis,
-                          const Vector3f& origin = {}, const Vector3f& normal = {});
+/// Make Planar's rule for its plane (§3.17), as `ElementTools` holds it.
+struct PlanarRule {
+    /// 0, 1, 2 square to that axis; 3 the best fit; 4 the mean normal of the
+    /// faces the selection covers (3ds Max's); 5 square to @ref view.
+    u32 facing = 3;
+    /// Where it stands along its normal: 0 the centre, 1 the lowest point, 2
+    /// the highest, 3 the model's origin.
+    u32 through = 0;
+    /// The eye's direction in the document, for facing 5.
+    Vector3f view{0, 0, -1};
+};
+
+/// The plane @p rule gives @p points, whose faces' summed area normal is
+/// @p faces: its normal in axis 2, standing where `through` says, sized to
+/// reach them. False when it gives none: no point, Best fit over a line, or no
+/// face to take a normal from.
+bool PlanarPlaneOf(std::span<const Vector3f> points, const Vector3f& faces, const PlanarRule& rule,
+                   SelectionFrame& plane);
+/// The rule's plane over the whole selection at @p level, every selected
+/// mesh's points together: where the placed plane starts.
+SelectionFrame PlanarStart(const ElementScope& scope, MeshLevel level, const PlanarRule& rule);
+
+/// One connected part of the selection (*Each part*) and its rule's plane.
+struct PlanarPiece {
+    std::vector<u32> vertices;
+    SelectionFrame plane;
+};
+/// @p set's parts in @p mesh, each with the plane @p rule gives it. A part the
+/// rule finds no plane for is left out, and stays where it is.
+std::vector<PlanarPiece> PlanarPiecesOf(const wem::Mesh& mesh, const wem::skinning::PointTable& points,
+                                        const wem::geom::ElementSet& set, const PlanarRule& rule);
+/// Every selected mesh's pieces at @p level, on its view: what Each part's
+/// preview draws, from the same call Apply makes on the document.
+struct PlanarMeshPieces {
+    u32 mesh = wem::kInvalidIndex;
+    std::vector<PlanarPiece> pieces;
+};
+std::vector<PlanarMeshPieces> PlanarPiecesAt(const ElementScope& scope, MeshLevel level, const PlanarRule& rule);
+/// @p plane turned and moved as the gizmo took @p start to @p placed: each
+/// part's plane goes with the one the gizmo stands on, about its own place.
+SelectionFrame PlacedLike(const SelectionFrame& plane, const SelectionFrame& start, const SelectionFrame& placed);
+
+/// Make Planar as the caddy leaves it.
+struct PlanarRun {
+    PlanarRule rule;
+    bool eachPart = false;
+    /// 0 leaves each point where it is, 1 lands it on its plane.
+    f32 strength = 1.0f;
+    /// Where the plane started (`PlanarStart`) and where the gizmo has put it
+    /// since. Neither set: the rule's plane, as it stands.
+    SelectionFrame start;
+    SelectionFrame placed;
+};
+
+/// Make Planar (§3.17): the selection flattened onto `placed`, one plane for
+/// every selected mesh -- or with `eachPart` every connected part onto its own
+/// rule's plane, turned and moved as `placed` was from `start`. One entry.
+ToolRefusal RunMakePlanar(const ElementScope& scope, MeshLevel level, PlanarRun run);
 
 /// A primitive placed at @p at: one entry, which adds it.
 ///

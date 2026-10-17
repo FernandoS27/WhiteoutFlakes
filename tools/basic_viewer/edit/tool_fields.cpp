@@ -17,9 +17,14 @@ constexpr const char* kSliceModes[] = {"edit.mesh.tool.slice.cut", "edit.mesh.to
                                        "edit.mesh.tool.slice.remove"};
 constexpr const char* kPlanes[] = {"edit.mesh.wheel.plane_x", "edit.mesh.wheel.plane_y",
                                    "edit.mesh.wheel.plane_z"};
-/// Make Planar's fourth: the plane fitted to the selection (§3.17).
-constexpr const char* kPlanarPlanes[] = {"edit.mesh.wheel.plane_x", "edit.mesh.wheel.plane_y",
-                                         "edit.mesh.wheel.plane_z", "edit.mesh.wheel.plane_fit"};
+/// Make Planar's, as `ElementTools::planarAxis`: the three axes, the plane
+/// fitted to the selection, its faces' mean normal and the view (§3.17).
+constexpr const char* kPlanarPlanes[] = {"edit.mesh.wheel.plane_x",   "edit.mesh.wheel.plane_y",
+                                         "edit.mesh.wheel.plane_z",   "edit.mesh.wheel.plane_fit",
+                                         "edit.mesh.wheel.plane_normal", "edit.mesh.wheel.plane_view"};
+/// Where Make Planar's plane stands along its normal, as `planarThrough`.
+constexpr const char* kPlanarThrough[] = {"edit.mesh.tool.mirror.pivot.selection", "edit.mesh.tool.planar.lowest",
+                                          "edit.mesh.tool.planar.highest", "edit.mesh.tool.mirror.pivot.origin"};
 constexpr const char* kDetachWays[] = {"edit.mesh.tool.detach.new", "edit.mesh.tool.detach.clone",
                                        "edit.mesh.tool.detach.element"};
 /// Where Create puts what it makes (§3.16): a mesh of its own, or a shell in
@@ -79,8 +84,13 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
                  .label = "edit.mesh.tool.angle",
                  .format = "%.1f"}};
     case ToolId::Chamfer:
-        // Segments and Open are §3.9's unbuilt two, described so the caddy and
-        // the panel both say the tool has them and neither has them yet.
+        // A vertex is cut off with a polygon or, Open, a hole (3ds Max's).
+        if (level == MeshLevel::Vertex)
+            return {Amount("edit.mesh.tool.chamfer.amount"),
+                    Bool(ToolParam::ChamferOpen, "edit.mesh.tool.chamfer.open", "edit.mesh.tool.chamfer.open.tip",
+                         true)};
+        // At an edge Segments and Open are §3.9's unbuilt two, described so the
+        // caddy and the panel both say the tool has them and neither has them yet.
         return {Amount("edit.mesh.tool.chamfer.amount"),
                 {.param = ToolParam::ChamferSegments,
                  .kind = FieldKind::Int,
@@ -152,10 +162,27 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
         return fields;
     }
     case ToolId::Symmetrize:
+        // The axis and the pivot place the plane, as Mirror's do; the gizmo
+        // moves it from there.
         return {Choice(ToolParam::SymmetryAxis, "edit.mesh.tool.plane", kPlanes, true),
+                Choice(ToolParam::SymmetryPivot, "edit.mesh.tool.mirror.pivot", kMirrorPivots, true),
                 Bool(ToolParam::SymmetrySide, "edit.mesh.wheel.mirror_side", nullptr, true)};
-    case ToolId::MakePlanar:
-        return {Choice(ToolParam::PlanarAxis, "edit.mesh.tool.plane", kPlanarPlanes, true)};
+    case ToolId::MakePlanar: {
+        // Which way the plane faces and where it stands place it; the gizmo
+        // moves it from there. The strength is read at Apply.
+        ToolField through = Choice(ToolParam::PlanarThrough, "edit.mesh.tool.planar.through", kPlanarThrough, true);
+        through.tip = "edit.mesh.tool.planar.through.tip";
+        return {Choice(ToolParam::PlanarAxis, "edit.mesh.tool.plane", kPlanarPlanes, true), through,
+                Bool(ToolParam::PlanarEachPart, "edit.mesh.tool.planar.each_part",
+                     "edit.mesh.tool.planar.each_part.tip", true),
+                {.param = ToolParam::PlanarStrength,
+                 .kind = FieldKind::Float,
+                 .label = "edit.mesh.tool.planar.strength",
+                 .tip = "edit.mesh.tool.planar.strength.tip",
+                 .low = 1.0f,
+                 .high = 100.0f,
+                 .format = "%.0f%%"}};
+    }
     case ToolId::Detach:
         return {Choice(ToolParam::DetachTo, "edit.mesh.tool.detach.to", kDetachWays, false)};
     case ToolId::Primitive: {
@@ -236,7 +263,7 @@ std::span<const ToolId> ToolsAt(MeshLevel level) {
     // whose only field is the amount is here too: it contributes nothing until
     // it runs, and leaving it out would mean two lists to keep in step.
     static constexpr ToolId kMesh[] = {ToolId::Slice};
-    static constexpr ToolId kVertex[] = {ToolId::Weld, ToolId::Remove, ToolId::Connect};
+    static constexpr ToolId kVertex[] = {ToolId::Weld, ToolId::Remove, ToolId::Connect, ToolId::Chamfer};
     static constexpr ToolId kEdge[] = {ToolId::Chamfer, ToolId::Connect, ToolId::Divide, ToolId::Remove};
     static constexpr ToolId kBorder[] = {ToolId::Weld};
     static constexpr ToolId kPolygon[] = {ToolId::Extrude, ToolId::Inset, ToolId::Slice};
@@ -346,7 +373,7 @@ const char* ToolTipKey(ToolId tool, MeshLevel level) {
     case ToolId::Hinge:
         return "edit.mesh.tool.hinge.tip";
     case ToolId::Chamfer:
-        return "edit.mesh.tool.chamfer.tip";
+        return level == MeshLevel::Vertex ? "edit.mesh.tool.chamfer_vertex.tip" : "edit.mesh.tool.chamfer.tip";
     case ToolId::Connect:
         return "edit.mesh.tool.connect.tip";
     case ToolId::LoopCut:

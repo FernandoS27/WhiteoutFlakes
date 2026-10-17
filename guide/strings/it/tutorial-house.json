@@ -86,10 +86,10 @@
   "mirror.p1": "Solo un'estremità ha il timpano rientrato. Invece di costruire l'altra a mano, copia una metà della casa sull'altra metà. Lo fa {{UI:edit.mesh.tool.symmetrize}}: «{{UIT:edit.mesh.tool.symmetrize.tip}}».",
   "mirror.1": "Torna alle mesh intere: clic destro, {{UI:ribbon.group.level}}, {{UI:edit.mesh.level.mesh}}; oppure {{KEY:level_none}}. Fai clic sulla casa.",
   "mirror.2": "Guardala di lato e trascinala lungo la sua lunghezza finché l'origine del modello, dove si incrociano le due linee degli assi della griglia, non è sotto il centro della casa.",
-  "mirror.3": "Clic destro, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.wheel.copy.mirror_y}}.",
+  "mirror.3": "Clic destro, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.wheel.copy.mirror_y}}. Il piano compare nell'origine del modello con un gizmo sopra, e la metà che verrà copiata è disegnata in verde. Applica: «{{UIT:edit.mesh.step.mirror}}».",
   "alt.mirror": "La casa vista di fronte, selezionata come mesh intera, uguale alle due estremità.",
   "fig.mirror": "La mesh viene fatta scorrere sull'origine, poi specchiata lungo la sua lunghezza.",
-  "mirror.note": "<strong>Dalla ruota, Simmetrizza specchia rispetto al piano che passa per l'origine del modello</strong>, non per il centro della mesh. Ecco perché prima si sposta la casa. {{UI:edit.mesh.wheel.mirror_side}}, sotto la ruota, dice quale metà viene tenuta: se è attivo, la metà sul lato positivo dell'asse sostituisce l'altra. Tutto ciò che c'era sull'altra metà sparisce.",
+  "mirror.note": "<strong>Il piano di Simmetrizza parte dall'origine del modello</strong>, non dal centro della mesh. Ecco perché prima si sposta la casa. {{UI:edit.mesh.wheel.mirror_side}}, sotto la ruota, dice quale metà viene tenuta: se è attivo, la metà sul lato positivo dell'asse sostituisce l'altra. Tutto ciò che c'era sull'altra metà sparisce.",
 
   "h.slice": "8. Più punti da piegare",
   "slice.p1": "L'ultimo passo piega la casa, e una superficie può piegarsi solo dove ha dei punti. Ogni parete è ancora un unico pezzo piatto da un capo all'altro, quindi prima riceve due tagli.",

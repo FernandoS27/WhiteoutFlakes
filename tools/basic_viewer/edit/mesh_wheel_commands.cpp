@@ -124,6 +124,8 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         r.Command(ui::Icon::Remove, "edit.mesh.tool.remove", C::Remove);
         r.Command(ui::Icon::Delete, "edit.mesh.tool.delete", C::Delete);
         r.Command(ui::Icon::CreatePolygon, "edit.mesh.tool.create_polygon", C::CreatePolygon);
+        r.Command(ui::Icon::Chamfer, "edit.mesh.tool.chamfer", C::Chamfer);
+        r.Opens(ui::Icon::MakePlanar, "edit.mesh.tool.make_planar", MeshSubmenu::Planar);
         break;
     case MeshLevel::Edge:
         r.Command(ui::Icon::Chamfer, "edit.mesh.tool.chamfer", C::Chamfer);
@@ -148,6 +150,7 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         r.Command(ui::Icon::Turn, "edit.mesh.tool.turn", C::Turn);
         r.Command(ui::Icon::Hard, "edit.mesh.tool.hard", C::Sharpen, 1);
         r.Command(ui::Icon::Soft, "edit.mesh.tool.soft", C::Sharpen, 0);
+        r.Opens(ui::Icon::MakePlanar, "edit.mesh.tool.make_planar", MeshSubmenu::Planar);
         break;
     case MeshLevel::Border:
         r.Command(ui::Icon::Extrude, "edit.mesh.tool.extrude", C::Extrude);
@@ -276,13 +279,15 @@ MeshWheelRing BuildMeshSubmenu(MeshSubmenu submenu, const MeshWheelState& state)
         r.EndSectors();
         break;
     case MeshSubmenu::Planar:
-        // 0, 1 and 2 are the axis planes through the centre and 3 the fit
-        // (`RunMakePlanar`), which is where the placed plane STARTS: the caddy
-        // and the gizmo move it from there (UX 5.2).
+        // Which way the plane faces, as `ElementTools::planarAxis`: the three
+        // axes, the fit, the faces' mean normal and the view. That is where the
+        // placed plane STARTS: the caddy and the gizmo move it from there (UX 5.2).
         r.Command(ui::Icon::MakePlanar, "edit.mesh.wheel.plane_x", C::MakePlanar, 0);
         r.Command(ui::Icon::MakePlanar, "edit.mesh.wheel.plane_y", C::MakePlanar, 1);
         r.Command(ui::Icon::MakePlanar, "edit.mesh.wheel.plane_z", C::MakePlanar, 2);
         r.Command(ui::Icon::MakePlanar, "edit.mesh.wheel.plane_fit", C::MakePlanar, 3);
+        r.Command(ui::Icon::MakePlanar, "edit.mesh.wheel.plane_normal", C::MakePlanar, 4);
+        r.Command(ui::Icon::MakePlanar, "edit.mesh.wheel.plane_view", C::MakePlanar, 5);
         r.EndSectors();
         break;
     case MeshSubmenu::Symmetry:

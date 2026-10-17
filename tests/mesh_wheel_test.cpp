@@ -163,13 +163,22 @@ TEST_CASE("Level offers every level and checks the one it is on") {
     }
 }
 
-TEST_CASE("Make Planar hands back the four planes RunMakePlanar takes") {
+TEST_CASE("Make Planar hands back the six ways its plane can face") {
     const edit::MeshWheelRing ring = edit::BuildMeshSubmenu(MeshSubmenu::Planar, At(MeshLevel::Polygon));
-    REQUIRE(ring.sectors == 4);
-    for (i32 i = 0; i < 4; ++i) {
+    REQUIRE(ring.sectors == 6);
+    for (i32 i = 0; i < 6; ++i) {
         const MeshWheelItem& item = ring.items[static_cast<usize>(i)];
         CHECK(edit::MeshWheelCommandOf(item.id) == C::MakePlanar);
-        CHECK(edit::MeshWheelArgOf(item.id) == static_cast<u32>(i)); // 0-2 the axes, 3 the fit
+        // 0-2 the axes, 3 the fit, 4 the faces' normal, 5 the view.
+        CHECK(edit::MeshWheelArgOf(item.id) == static_cast<u32>(i));
+    }
+    // And it is offered wherever the tool runs.
+    for (const MeshLevel level : {MeshLevel::Vertex, MeshLevel::Edge, MeshLevel::Polygon}) {
+        const edit::MeshWheelRing levelRing = edit::BuildMeshRing(At(level));
+        bool found = false;
+        for (const MeshWheelItem& item : levelRing.items)
+            found = found || item.opens == MeshSubmenu::Planar;
+        CHECK(found);
     }
 }
 
@@ -310,7 +319,7 @@ TEST_CASE("no ring hands back a command with an argument out of its range") {
                 CHECK(arg <= 2); // DetachTo::Element
                 break;
             case C::MakePlanar:
-                CHECK(arg <= 3); // the fit
+                CHECK(arg <= 5); // the view
                 break;
             case C::Symmetrize:
                 CHECK(arg <= 2);

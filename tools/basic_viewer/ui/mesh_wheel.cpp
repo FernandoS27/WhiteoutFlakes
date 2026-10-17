@@ -218,8 +218,8 @@ void MeshWheel::Run(edit::EditSession& session, u32 id) {
     case C::Primitive:
         elements_.Primitive(static_cast<edit::PrimitiveKind>(arg));
         break;
-    // The axis rings are the only control either of these has: the tool state
-    // carries it, as the panel's fields carry every other tool's.
+    // The axis rings start either one facing that way: the tool state carries
+    // it, and the caddy the tool puts up holds the rest.
     case C::Symmetrize:
         tools.symmetryAxis = arg;
         elements_.Symmetrize();

@@ -86,10 +86,10 @@
   "mirror.p1": "Solo un extremo tiene el hastial rehundido. En lugar de construir el otro a mano, copia una mitad de la casa sobre la otra mitad. {{UI:edit.mesh.tool.symmetrize}} hace eso: «{{UIT:edit.mesh.tool.symmetrize.tip}}».",
   "mirror.1": "Vuelve a las mallas enteras: clic derecho, {{UI:ribbon.group.level}}, {{UI:edit.mesh.level.mesh}}; o {{KEY:level_none}}. Haz clic en la casa.",
   "mirror.2": "Mírala de lado y arrástrala a lo largo hasta que el origen del modelo, donde se cruzan las dos líneas de eje de la cuadrícula, quede bajo el centro de la casa.",
-  "mirror.3": "Clic derecho, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.wheel.copy.mirror_y}}.",
+  "mirror.3": "Clic derecho, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.wheel.copy.mirror_y}}. El plano aparece por el origen del modelo con un gizmo encima, y la mitad que se copiará se dibuja en verde. Aplica: «{{UIT:edit.mesh.step.mirror}}».",
   "alt.mirror": "La casa vista de frente, seleccionada como malla entera, igual en los dos extremos.",
   "fig.mirror": "La malla se desliza hasta el origen, y luego se refleja a lo largo.",
-  "mirror.note": "<strong>Desde la rueda, Simetrizar refleja en el plano que pasa por el origen del modelo</strong>, no por el centro de la malla. Por eso la casa se mueve primero. {{UI:edit.mesh.wheel.mirror_side}}, bajo la rueda, dice qué mitad se conserva: activado, la mitad del lado positivo del eje sustituye a la otra. Lo que hubiera en la otra mitad desaparece.",
+  "mirror.note": "<strong>El plano de Simetrizar empieza en el origen del modelo</strong>, no en el centro de la malla. Por eso la casa se mueve primero. {{UI:edit.mesh.wheel.mirror_side}}, bajo la rueda, dice qué mitad se conserva: activado, la mitad del lado positivo del eje sustituye a la otra. Lo que hubiera en la otra mitad desaparece.",
 
   "h.slice": "8. Más puntos para doblar",
   "slice.p1": "El último paso dobla la casa, y una superficie solo puede doblarse donde tiene puntos. Cada pared sigue siendo una sola pieza plana de extremo a extremo, así que antes recibe dos cortes.",

@@ -459,6 +459,10 @@ const char* RefusalKey(const ToolRefusal& refusal) {
         return "edit.mesh.refused.needs_border_edges";
     if (refusal.viewer == ViewerRefusal::Posed)
         return "edit.mesh.refused.posed";
+    if (refusal.viewer == ViewerRefusal::NoPlane)
+        return "edit.mesh.refused.no_plane";
+    if (refusal.viewer == ViewerRefusal::AlreadyFlat)
+        return "edit.mesh.refused.already_flat";
     return RefusalKey(refusal.model);
 }
 
@@ -1362,12 +1366,14 @@ ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, wem::geom::In
 }
 
 ToolRefusal BeginChamfer(const ElementScope& scope, MeshLevel level, const wem::geom::ChamferParams& params) {
-    if (level != MeshLevel::Edge)
+    if (level != MeshLevel::Edge && level != MeshLevel::Vertex)
         return {.model = wem::geom::ModelRefusal::EmptySelection};
     return OpenAmountTool(scope, level, LiveTool::Chamfer,
                           [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
-                              return geom::PlanChamferEdges(mesh, skinning::BuildPointTable(mesh),
-                                                            SelectionSetOf(picks, m, level), params);
+                              const skinning::PointTable points = skinning::BuildPointTable(mesh);
+                              const geom::ElementSet set = SelectionSetOf(picks, m, level);
+                              return level == MeshLevel::Vertex ? geom::PlanChamferVertices(mesh, points, set, params)
+                                                                : geom::PlanChamferEdges(mesh, points, set, params);
                           });
 }
 
@@ -2259,21 +2265,221 @@ ToolRefusal RunMirror(const ElementScope& scope, const Vector3f& origin, const V
     return {};
 }
 
-ToolRefusal RunMakePlanar(const ElementScope& scope, MeshLevel level, u32 axis,
-                          const Vector3f& origin, const Vector3f& normal) {
+namespace {
+
+/// The summed area normal of the faces @p vertices (sorted) cover, every
+/// corner in it -- or, when it covers none, of the faces it touches: what a
+/// Vertex or an Edge selection stands on.
+Vector3f FacesNormalOf(const wem::Mesh& mesh, std::span<const u32> vertices) {
+    if (!mesh.hasConnectivity())
+        return {0, 0, 0};
+    const geom::Topology& topology = mesh.topology();
+    const std::span<const Vector3f> at = mesh.attributes.get<const Vector3f>(geom::names::kPosition,
+                                                                             geom::Domain::Vertex);
+    Vector3f covered{0, 0, 0};
+    Vector3f touched{0, 0, 0};
+    for (const u32 f : FacesAround(mesh, std::vector<u32>(vertices.begin(), vertices.end()))) {
+        // The face's Newell normal, area-weighted.
+        Vector3f n{0, 0, 0};
+        bool all = true;
+        for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f))) {
+            const Vector3f& a = at[topology.from(h).value()];
+            const Vector3f& b = at[topology.to(h).value()];
+            n = n + Vector3f{(a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)};
+            all = all && std::binary_search(vertices.begin(), vertices.end(), topology.from(h).value());
+        }
+        touched = touched + n;
+        if (all)
+            covered = covered + n;
+    }
+    return covered.length() > 1e-12f ? covered : touched;
+}
+
+/// @p vertices' places, once per point: a crack's twins do not weigh twice.
+std::vector<Vector3f> PlacesOf(const wem::Mesh& mesh, const skinning::PointTable& points,
+                               std::span<const u32> vertices) {
+    const std::span<const Vector3f> at = mesh.attributes.get<const Vector3f>(geom::names::kPosition,
+                                                                             geom::Domain::Vertex);
+    std::vector<Vector3f> out;
+    std::vector<u32> seen;
+    for (const u32 v : vertices) {
+        const u32 p = points.pointOfVertex(v);
+        if (v >= at.size() || std::find(seen.begin(), seen.end(), p) != seen.end())
+            continue;
+        seen.push_back(p);
+        out.push_back(at[v]);
+    }
+    return out;
+}
+
+} // namespace
+
+bool PlanarPlaneOf(std::span<const Vector3f> points, const Vector3f& faces, const PlanarRule& rule,
+                   SelectionFrame& plane) {
+    plane = {};
+    if (points.empty())
+        return false;
+    Vector3f centre{0, 0, 0};
+    for (const Vector3f& p : points)
+        centre = centre + p;
+    centre = centre * (1.0f / static_cast<f32>(points.size()));
+    Vector3f normal{0, 0, 1};
+    switch (rule.facing) {
+    case 0:
+    case 1:
+    case 2:
+        normal = Vector3f{0, 0, 0};
+        (&normal.x)[rule.facing] = 1.0f;
+        break;
+    case 3: {
+        if (!geom::FitPlane(points, &centre, &normal))
+            return false; // a line or a point fits no plane
+        // The fit has no side of its own: the surface's says which is up, so
+        // Lowest and Highest mean below and above it. With no surface, the
+        // positive side of the axis it leans on most.
+        Vector3f up = faces;
+        if (!(up.length() > 1e-12f)) {
+            const Vector3f size{std::abs(normal.x), std::abs(normal.y), std::abs(normal.z)};
+            up = Vector3f{0, 0, 0};
+            (&up.x)[size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2] = 1.0f;
+        }
+        if (normal.dot(up) < 0.0f)
+            normal = normal * -1.0f;
+        break;
+    }
+    case 4:
+        if (!(faces.length() > 1e-12f))
+            return false;
+        normal = faces.normalized();
+        break;
+    default:
+        if (!(rule.view.length() > 1e-12f))
+            return false;
+        normal = rule.view.normalized() * -1.0f; // toward the eye
+        break;
+    }
+    f32 lowest = FLT_MAX;
+    f32 highest = -FLT_MAX;
+    for (const Vector3f& p : points) {
+        lowest = std::min(lowest, p.dot(normal));
+        highest = std::max(highest, p.dot(normal));
+    }
+    // Always over the selection: the plane's place along its normal is what the
+    // choice moves, and the gizmo stands where the hand is working.
+    const f32 height = centre.dot(normal);
+    const f32 to = rule.through == 1 ? lowest : rule.through == 2 ? highest : rule.through == 3 ? 0.0f : height;
+    plane.origin = centre + normal * (to - height);
+    plane.axis[2] = normal;
+    if (rule.facing < 3) {
+        plane.axis[0] = Vector3f{0, 0, 0};
+        plane.axis[1] = Vector3f{0, 0, 0};
+        (&plane.axis[0].x)[(rule.facing + 1) % 3] = 1.0f;
+        (&plane.axis[1].x)[(rule.facing + 2) % 3] = 1.0f;
+    } else {
+        const Vector3f other = std::abs(normal.x) < 0.9f ? Vector3f{1, 0, 0} : Vector3f{0, 1, 0};
+        plane.axis[0] = cross(other, normal).normalized();
+        plane.axis[1] = cross(normal, plane.axis[0]).normalized();
+    }
+    for (const Vector3f& p : points)
+        plane.radius = std::max(plane.radius, (p - centre).length());
+    plane.any = true;
+    return true;
+}
+
+SelectionFrame PlanarStart(const ElementScope& scope, MeshLevel level, const PlanarRule& rule) {
+    std::vector<Vector3f> points;
+    Vector3f faces{0, 0, 0};
+    const wem::Model& model = ModelOf(scope.session);
+    for (const u32 m : SelectedMeshes(scope, level)) {
+        const PreparedMesh& view = *scope.views.Of(m);
+        const wem::Mesh& mesh = view.View(model, m);
+        std::vector<u32> vertices = VerticesOf(scope, m, level);
+        std::sort(vertices.begin(), vertices.end());
+        const std::vector<Vector3f> places = PlacesOf(mesh, view.points, vertices);
+        points.insert(points.end(), places.begin(), places.end());
+        faces = faces + FacesNormalOf(mesh, vertices);
+    }
+    SelectionFrame plane;
+    PlanarPlaneOf(points, faces, rule, plane);
+    return plane;
+}
+
+std::vector<PlanarPiece> PlanarPiecesOf(const wem::Mesh& mesh, const skinning::PointTable& points,
+                                        const geom::ElementSet& set, const PlanarRule& rule) {
+    std::vector<PlanarPiece> pieces;
+    for (std::vector<u32>& part : geom::SelectionParts(mesh, points, set)) {
+        PlanarPiece piece;
+        if (!PlanarPlaneOf(PlacesOf(mesh, points, part), FacesNormalOf(mesh, part), rule, piece.plane))
+            continue;
+        piece.vertices = std::move(part);
+        pieces.push_back(std::move(piece));
+    }
+    return pieces;
+}
+
+std::vector<PlanarMeshPieces> PlanarPiecesAt(const ElementScope& scope, MeshLevel level, const PlanarRule& rule) {
+    std::vector<PlanarMeshPieces> out;
+    const wem::Model& model = ModelOf(scope.session);
+    for (const u32 m : SelectedMeshes(scope, level)) {
+        const PreparedMesh& view = *scope.views.Of(m);
+        const geom::ElementSet set = SelectionSetOf(scope.session.ElementPicks(), m, level);
+        out.push_back({m, PlanarPiecesOf(view.View(model, m), view.points, set, rule)});
+    }
+    return out;
+}
+
+SelectionFrame PlacedLike(const SelectionFrame& plane, const SelectionFrame& start, const SelectionFrame& placed) {
+    // The gizmo's turn is the one taking the start's axes onto the placed ones,
+    // and its move is how far the start's origin went.
+    const auto turn = [&](const Vector3f& v) {
+        Vector3f out{0, 0, 0};
+        for (i32 a = 0; a < 3; ++a)
+            out = out + placed.axis[a] * start.axis[a].dot(v);
+        return out;
+    };
+    SelectionFrame out = plane;
+    for (i32 a = 0; a < 3; ++a)
+        out.axis[a] = turn(plane.axis[a]);
+    out.origin = plane.origin + (placed.origin - start.origin);
+    return out;
+}
+
+ToolRefusal RunMakePlanar(const ElementScope& scope, MeshLevel level, PlanarRun run) {
     if (level == MeshLevel::Mesh)
         return {.model = wem::geom::ModelRefusal::EmptySelection};
-    const bool placed = normal.length() > 1e-6f;
-    return PressOverSelection(scope, level, false, [&](wem::Mesh& mesh, const geom::ElementSet& set) {
+    if (!run.placed.any) {
+        run.start = PlanarStart(scope, level, run.rule);
+        run.placed = run.start;
+    }
+    if (SelectedMeshes(scope, level).empty())
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    if (!run.eachPart && !run.placed.any)
+        return {.viewer = ViewerRefusal::NoPlane};
+    const f32 strength = std::clamp(run.strength, 0.0f, 1.0f);
+    const ToolRefusal done = PressOverSelection(scope, level, false, [&](wem::Mesh& mesh, const geom::ElementSet& set) {
         const skinning::PointTable points = skinning::BuildPointTable(mesh);
-        wem::geom::ModelPlan made = placed ? geom::PlanMakePlanar(mesh, points, set, origin, normal)
-                                           : geom::PlanMakePlanar(mesh, points, set, axis);
-        // A press goes all the way onto the plane; a part of the way would be a
-        // preview, and Make Planar is not one (§3.17).
+        wem::geom::ModelPlan made;
+        if (run.eachPart) {
+            std::vector<geom::PlanarPart> parts;
+            for (PlanarPiece& piece : PlanarPiecesOf(mesh, points, set, run.rule)) {
+                const SelectionFrame plane = PlacedLike(piece.plane, run.start, run.placed);
+                parts.push_back({std::move(piece.vertices), plane.origin, plane.axis[2]});
+            }
+            made = geom::PlanMakePlanar(mesh, parts);
+        } else {
+            made = geom::PlanMakePlanar(mesh, points, set, run.placed.origin, run.placed.axis[2]);
+        }
+        // A press goes as far as the strength says, at once: Make Planar has
+        // its preview before the press, not a handle after it (§3.17).
         if (!made.refused())
-            geom::ApplyAmount(mesh, made, 1.0f);
+            geom::ApplyAmount(mesh, made, strength);
         return made;
     });
+    // The kernel's "nothing moves" is about a tool with a size; here it means
+    // every point is already on its plane.
+    if (done.model == wem::geom::ModelRefusal::ZeroAmount)
+        return {.viewer = ViewerRefusal::AlreadyFlat};
+    return done;
 }
 
 ToolRefusal RunPrimitive(const ElementScope& scope, PrimitiveKind kind,

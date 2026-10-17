@@ -2991,7 +2991,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-mesh-hinge" ||
         panel == "edit-mesh-hinge-fast" || panel == "edit-mesh-hinge-fast-drop" ||
         panel == "edit-mesh-inset-fast" || panel == "edit-mesh-inset-fast-drop" ||
-        panel == "edit-mesh-chamfer" ||
+        panel == "edit-mesh-chamfer" || panel == "edit-mesh-chamfer-vertex" ||
         panel == "edit-mesh-connect" || panel == "edit-mesh-slice" ||
         panel == "edit-mesh-weld-ring" || panel == "edit-mesh-divide" ||
         panel == "edit-mesh-primitive" || panel == "edit-mesh-mirror" ||
@@ -5349,6 +5349,16 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         picks.Set(drawn.front());
         elementOverlay_.SelectLoopForShot();
         elementOverlay_.ConnectForShot(0.4f, 2);
+        return true;
+    }
+    if (panel == "edit-mesh-chamfer-vertex") {
+        // The same loop's vertices cut off, 3ds Max's vertex chamfer, the
+        // preview open.
+        session->SetLevel(edit::MeshLevel::Edge);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.SelectLoopForShot();
+        elementOverlay_.ChamferVertexForShot();
         return true;
     }
     if (panel == "edit-mesh-chamfer") {

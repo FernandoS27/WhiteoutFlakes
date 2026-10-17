@@ -86,10 +86,10 @@
   "mirror.p1": "Une seule extrémité a le pignon en retrait. Plutôt que de construire l'autre à la main, copiez une moitié de la maison sur l'autre moitié. {{UI:edit.mesh.tool.symmetrize}} fait cela : « {{UIT:edit.mesh.tool.symmetrize.tip}} ».",
   "mirror.1": "Revenez aux maillages entiers : clic droit, {{UI:ribbon.group.level}}, {{UI:edit.mesh.level.mesh}} ; ou {{KEY:level_none}}. Cliquez sur la maison.",
   "mirror.2": "Regardez-la de côté et faites-la glisser dans le sens de sa longueur jusqu'à ce que l'origine du modèle, là où se croisent les deux lignes d'axe de la grille, soit sous le milieu de la maison.",
-  "mirror.3": "Clic droit, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.wheel.copy.mirror_y}}.",
+  "mirror.3": "Clic droit, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.wheel.copy.mirror_y}}. Le plan apparaît à l'origine du modèle avec un gizmo dessus, et la moitié qui sera copiée est dessinée en vert. Appliquez : « {{UIT:edit.mesh.step.mirror}} ».",
   "alt.mirror": "La maison vue de face, sélectionnée comme un maillage entier, identique aux deux extrémités.",
   "fig.mirror": "Le maillage est glissé sur l'origine, puis reflété dans le sens de sa longueur.",
-  "mirror.note": "<strong>Depuis la roue, Symétriser reflète par le plan qui passe par l'origine du modèle</strong>, et non par le milieu du maillage. C'est pourquoi la maison est d'abord déplacée. {{UI:edit.mesh.wheel.mirror_side}}, sous la roue, dit quelle moitié est gardée : quand il est activé, la moitié du côté positif de l'axe remplace l'autre. Tout ce qui se trouvait sur l'autre moitié disparaît.",
+  "mirror.note": "<strong>Le plan de Symétriser part de l'origine du modèle</strong>, et non du milieu du maillage. C'est pourquoi la maison est d'abord déplacée. {{UI:edit.mesh.wheel.mirror_side}}, sous la roue, dit quelle moitié est gardée : quand il est activé, la moitié du côté positif de l'axe remplace l'autre. Tout ce qui se trouvait sur l'autre moitié disparaît.",
 
   "h.slice": "8. Plus de points à plier",
   "slice.p1": "La dernière étape plie la maison, et une surface ne peut plier que là où elle a des points. Chaque mur est encore une seule pièce plate d'un bout à l'autre : il reçoit donc d'abord deux coupes.",

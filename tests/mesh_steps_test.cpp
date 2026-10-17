@@ -239,24 +239,42 @@ TEST_CASE("A picking step picks the kind the tool means, not the level's") {
         CHECK(edit::PickOf(ToolId::Extrude, step, MeshLevel::Polygon) == PickKind::None);
 }
 
-TEST_CASE("The plane tools place the plane and then turn it") {
-    CHECK(Shape(ToolId::Symmetrize, MeshLevel::Polygon) == std::vector{MeshStep::Where, MeshStep::Aim});
-    // Over the whole mesh too: the plane is the tool, at either level.
-    CHECK(Shape(ToolId::Symmetrize, MeshLevel::Mesh) == std::vector{MeshStep::Where, MeshStep::Aim});
-    // A selection cannot answer "where": the plane is placed, never assumed.
-    const MeshDraft mirror = edit::BeginDraft(ToolId::Symmetrize, MeshLevel::Polygon, true);
-    CHECK(edit::StepAt(mirror) == MeshStep::Where);
-    // Slice's plane is the gizmo's to move and turn, so it has no steps at all.
-    CHECK(Shape(ToolId::Slice, MeshLevel::Polygon).empty());
-    CHECK(edit::Done(edit::BeginDraft(ToolId::Slice, MeshLevel::Polygon, true)));
-    // Make Planar flattens a selection ONTO a plane, so it asks for both.
-    CHECK(Shape(ToolId::MakePlanar, MeshLevel::Polygon) ==
-          std::vector{MeshStep::Target, MeshStep::Where, MeshStep::Aim});
-    MeshDraft planar = edit::BeginDraft(ToolId::MakePlanar, MeshLevel::Polygon, true);
-    CHECK(edit::StepAt(planar) == MeshStep::Where);
-    CHECK_FALSE(edit::Advance(planar));
-    CHECK(edit::StepAt(planar) == MeshStep::Aim);
-    CHECK(edit::Advance(planar));
+TEST_CASE("The plane tools put their plane up for the gizmo") {
+    // Each plane is up at once where the caddy's choices put it, and the gizmo
+    // moves and turns it: no step asks the pointer where it goes.
+    for (const MeshLevel level : {MeshLevel::Mesh, MeshLevel::Polygon}) {
+        CHECK(Shape(ToolId::Symmetrize, level).empty());
+        CHECK(Shape(ToolId::Slice, level).empty());
+        CHECK(edit::Done(edit::BeginDraft(ToolId::Symmetrize, level, true)));
+    }
+    // Make Planar flattens what is selected, and asks for it when nothing is,
+    // at every level that has a surface to flatten.
+    for (const MeshLevel level : {MeshLevel::Vertex, MeshLevel::Edge, MeshLevel::Polygon}) {
+        CAPTURE(static_cast<u32>(level));
+        CHECK(edit::RunsAt(ToolId::MakePlanar, level));
+        CHECK(Shape(ToolId::MakePlanar, level) == std::vector{MeshStep::Target});
+        CHECK(edit::PickOf(ToolId::MakePlanar, MeshStep::Target, level) ==
+              (level == MeshLevel::Vertex ? PickKind::Vertex
+               : level == MeshLevel::Edge ? PickKind::Edge
+                                          : PickKind::Polygon));
+        CHECK(edit::Done(edit::BeginDraft(ToolId::MakePlanar, level, true)));
+        CHECK_FALSE(edit::Done(edit::BeginDraft(ToolId::MakePlanar, level, false)));
+    }
+    CHECK_FALSE(edit::RunsAt(ToolId::MakePlanar, MeshLevel::Border));
+    CHECK_FALSE(edit::RunsAt(ToolId::MakePlanar, MeshLevel::Mesh));
+}
+
+TEST_CASE("Chamfer cuts a vertex off as well as an edge") {
+    CHECK(edit::RunsAt(ToolId::Chamfer, MeshLevel::Vertex));
+    CHECK(edit::RunsAt(ToolId::Chamfer, MeshLevel::Edge));
+    CHECK_FALSE(edit::RunsAt(ToolId::Chamfer, MeshLevel::Polygon));
+    // What it cuts is the level's own element, and then a width.
+    CHECK(Shape(ToolId::Chamfer, MeshLevel::Vertex) == std::vector{MeshStep::Target, MeshStep::Amount});
+    CHECK(edit::PickOf(ToolId::Chamfer, MeshStep::Target, MeshLevel::Vertex) == PickKind::Vertex);
+    CHECK(edit::PickOf(ToolId::Chamfer, MeshStep::Target, MeshLevel::Edge) == PickKind::Edge);
+    const std::span<const ToolId> vertex = edit::ToolsOffered(MeshLevel::Vertex);
+    CHECK(std::find(vertex.begin(), vertex.end(), ToolId::Chamfer) != vertex.end());
+    CHECK(std::find(vertex.begin(), vertex.end(), ToolId::MakePlanar) != vertex.end());
 }
 
 TEST_CASE("The Control Gizmo asks for its polygons, and Mirror is the Mesh level's plane") {

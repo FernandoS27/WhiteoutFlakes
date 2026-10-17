@@ -41,8 +41,12 @@ u32 ReadChoice(edit::ToolParam param, const edit::ElementTools& tools) {
         return std::min<u32>(tools.sliceMode, 2);
     case edit::ToolParam::SymmetryAxis:
         return std::min<u32>(tools.symmetryAxis, 2);
+    case edit::ToolParam::SymmetryPivot:
+        return std::min<u32>(tools.symmetryPivot, 1);
     case edit::ToolParam::PlanarAxis:
-        return std::min<u32>(tools.planarAxis, 3);
+        return std::min<u32>(tools.planarAxis, 5);
+    case edit::ToolParam::PlanarThrough:
+        return std::min<u32>(tools.planarThrough, 3);
     case edit::ToolParam::DetachTo:
         return std::min<u32>(tools.detachTo, 2);
     case edit::ToolParam::PrimitiveTo:
@@ -73,8 +77,14 @@ void WriteChoice(edit::ToolParam param, edit::ElementTools& tools, u32 value) {
     case edit::ToolParam::SymmetryAxis:
         tools.symmetryAxis = value;
         break;
+    case edit::ToolParam::SymmetryPivot:
+        tools.symmetryPivot = value;
+        break;
     case edit::ToolParam::PlanarAxis:
         tools.planarAxis = value;
+        break;
+    case edit::ToolParam::PlanarThrough:
+        tools.planarThrough = value;
         break;
     case edit::ToolParam::DetachTo:
         tools.detachTo = value;
@@ -155,6 +165,10 @@ bool ReadBool(edit::ToolParam param, const edit::ElementTools& tools) {
         return tools.mirrorCopy;
     case edit::ToolParam::MirrorBones:
         return tools.mirrorBones;
+    case edit::ToolParam::PlanarEachPart:
+        return tools.planarEachPart;
+    case edit::ToolParam::ChamferOpen:
+        return tools.chamferOpen;
     default:
         return false;
     }
@@ -183,6 +197,12 @@ void WriteBool(edit::ToolParam param, edit::ElementTools& tools, bool value) {
     case edit::ToolParam::MirrorBones:
         tools.mirrorBones = value;
         break;
+    case edit::ToolParam::PlanarEachPart:
+        tools.planarEachPart = value;
+        break;
+    case edit::ToolParam::ChamferOpen:
+        tools.chamferOpen = value;
+        break;
     default:
         break;
     }
@@ -198,6 +218,8 @@ f32 ReadFloat(edit::ToolParam param, const edit::ElementTools& tools) {
         return tools.joinShapeAngle;
     case edit::ToolParam::DissolveAngle:
         return tools.dissolveAngle;
+    case edit::ToolParam::PlanarStrength:
+        return tools.planarStrength;
     default:
         return 0.0f;
     }
@@ -236,6 +258,9 @@ void WriteFloat(edit::ToolParam param, edit::ElementTools& tools, f32 value) {
         break;
     case edit::ToolParam::DissolveAngle:
         tools.dissolveAngle = value;
+        break;
+    case edit::ToolParam::PlanarStrength:
+        tools.planarStrength = std::clamp(value, 1.0f, 100.0f);
         break;
     default:
         break;

@@ -68,7 +68,7 @@ enum class MeshWheelCommand : u8 {
     Detach,    ///< A `DetachTo`.
     Primitive, ///< A `PrimitiveKind`.
     Symmetrize,
-    MakePlanar,    ///< 0-2 an axis plane, 3 the fit.
+    MakePlanar,    ///< Which way its plane faces, as `ElementTools::planarAxis`.
     MirrorFlip,    ///< Which side Symmetrize keeps, a toggle.
     ToQuads,
     ToPolygons,

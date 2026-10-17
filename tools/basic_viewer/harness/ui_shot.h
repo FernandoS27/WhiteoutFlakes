@@ -164,8 +164,9 @@
 // Fast Hinge and the Fast Inset, §5.3), edit-mesh-extrude-fast and -fast-drop
 // (the Polygon level's loop selected and left alone, for --ui-shot-hold shift
 // with a drag on the gizmo's arrow: the clone the drag pulls out of its base
-// with no caddy in sight, mid-flight and then let go) and edit-mesh-chamfer (a
-// loop cut into strips, the preview open),
+// with no caddy in sight, mid-flight and then let go), edit-mesh-chamfer (a
+// loop cut into strips, the preview open) and edit-mesh-chamfer-vertex (the
+// loop's vertices cut off),
 // edit-skin
 // (the Bone view, a bone's heaviest points selected), edit-skin-influences,
 // edit-skin-problems, edit-skin-sd-group (the Count view on a classic file),

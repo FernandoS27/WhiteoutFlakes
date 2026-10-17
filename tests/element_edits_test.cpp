@@ -1949,19 +1949,151 @@ TEST_CASE("Symmetrize and Make Planar run as one entry each", "[elements][edits]
     // nothing to do rather than journalling an empty entry.
     bench.Refresh();
     bench.SelectPoints(0, {{0, 0}, {1, 0}, {1, 1}, {0, 1}});
-    CHECK(edit::RunMakePlanar(bench.Scope(), MeshLevel::Vertex, 2).Refused());
+    CHECK(edit::RunMakePlanar(bench.Scope(), MeshLevel::Vertex, {.rule = {.facing = 2}}).viewer ==
+          edit::ViewerRefusal::AlreadyFlat);
     // Dent it, and Make Planar takes the four back onto one plane.
     bench.SelectPoints(0, {{1, 1}});
     REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, Vector3f{0, 0, 0.5f}).Refused());
     bench.Refresh();
     bench.SelectAll(0, MeshLevel::Vertex);
-    REQUIRE_FALSE(edit::RunMakePlanar(bench.Scope(), MeshLevel::Vertex, 2).Refused());
+    REQUIRE_FALSE(edit::RunMakePlanar(bench.Scope(), MeshLevel::Vertex, {.rule = {.facing = 2}}).Refused());
     bench.Refresh();
     CHECK(bench.session.JournalSize() == 2);
     // The dent is gone: every point is back on the grid s own plane.
     for (const Vector3f& place : bench.Mesh(0).attributes.get<const Vector3f>(
              geom::names::kPosition, wem::geom::Domain::Vertex))
         CHECK(std::abs(place.z) < 0.06f);
+}
+
+TEST_CASE("Make Planar's plane faces and stands where the caddy says", "[elements][edits]") {
+    // The grid with (1, 1) lifted half a unit: twelve points, one off the rest.
+    Bench bench;
+    bench.SelectPoints(0, {{1, 1}});
+    REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, Vector3f{0, 0, 0.5f}).Refused());
+    bench.SelectAll(0, MeshLevel::Vertex);
+    const auto heights = [&] {
+        bench.Refresh();
+        std::vector<f32> z;
+        for (const Vector3f& place : bench.View(0).cast.positions)
+            z.push_back(place.z);
+        std::sort(z.begin(), z.end());
+        return z;
+    };
+    const auto flatten = [&](edit::PlanarRun run) {
+        REQUIRE_FALSE(edit::RunMakePlanar(bench.Scope(), MeshLevel::Vertex, run).Refused());
+        const std::vector<f32> z = heights();
+        REQUIRE(bench.session.Undo());
+        bench.Refresh();
+        bench.SelectAll(0, MeshLevel::Vertex);
+        return z;
+    };
+    // Square to Z through the lowest point, the highest, and the origin.
+    std::vector<f32> z = flatten({.rule = {.facing = 2, .through = 1}});
+    CHECK(z.front() == Catch::Approx(0.0f).margin(1e-5));
+    CHECK(z.back() == Catch::Approx(0.0f).margin(1e-5));
+    z = flatten({.rule = {.facing = 2, .through = 2}});
+    CHECK(z.front() == Catch::Approx(0.5f).margin(1e-5));
+    CHECK(z.back() == Catch::Approx(0.5f).margin(1e-5));
+    z = flatten({.rule = {.facing = 2, .through = 3}});
+    CHECK(z.back() == Catch::Approx(0.0f).margin(1e-5));
+    // Half the strength goes half the way: the lifted point halfway down to
+    // the centre's height, the rest halfway up to it.
+    const f32 centre = 0.5f / 12.0f;
+    z = flatten({.rule = {.facing = 2}, .strength = 0.5f});
+    CHECK(z.back() == Catch::Approx((0.5f + centre) * 0.5f).margin(1e-5));
+    CHECK(z.front() == Catch::Approx(centre * 0.5f).margin(1e-5));
+    // The rule's plane is the one drawn: the faces' mean normal is the grid's
+    // up, and through the highest point it stands above the centre.
+    const edit::SelectionFrame normal =
+        edit::PlanarStart(bench.Scope(), MeshLevel::Vertex, {.facing = 4, .through = 2});
+    REQUIRE(normal.any);
+    CHECK(normal.axis[2].z > 0.9f);
+    CHECK(normal.origin.z > centre);
+    // Facing the view: square to where the eye looks, toward it.
+    const edit::SelectionFrame view =
+        edit::PlanarStart(bench.Scope(), MeshLevel::Vertex, {.facing = 5, .view = Vector3f{0, -2, 0}});
+    REQUIRE(view.any);
+    CHECK(view.axis[2].y == Catch::Approx(1.0f));
+    // Two points make no fitted plane, and say so with nothing written.
+    bench.SelectPoints(0, {{0, 0}, {1, 0}});
+    const usize entries = bench.session.JournalSize();
+    CHECK(edit::RunMakePlanar(bench.Scope(), MeshLevel::Vertex, {.rule = {.facing = 3}}).viewer ==
+          edit::ViewerRefusal::NoPlane);
+    CHECK(bench.session.JournalSize() == entries);
+}
+
+TEST_CASE("Make Planar's Each part puts every part on its own plane", "[elements][edits]") {
+    // Mesh B's two quads, the right one a unit higher; the left one with a
+    // corner lifted a fifth.
+    Bench bench;
+    const f32 far = 1.1f + 1.0f;
+    bench.SelectPoints(1, {{1.1f, 0}, {far, 0}, {far, 1}, {1.1f, 1}});
+    REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, Vector3f{0, 0, 1}).Refused());
+    bench.SelectPoints(1, {{1, 1}});
+    REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, Vector3f{0, 0, 0.2f}).Refused());
+    bench.SelectAll(1, MeshLevel::Vertex);
+    const auto at = [&](f32 x, f32 y) {
+        for (const Vector3f& place : bench.View(1).cast.positions)
+            if (place.x == x && place.y == y)
+                return place.z;
+        return -1e9f;
+    };
+    // One plane: both quads meet it, a little over half a unit up.
+    REQUIRE_FALSE(edit::RunMakePlanar(bench.Scope(), MeshLevel::Vertex, {.rule = {.facing = 2}}).Refused());
+    bench.Refresh();
+    CHECK(at(0, 0) == Catch::Approx(0.525f).margin(1e-5));
+    CHECK(at(far, 1) == Catch::Approx(0.525f).margin(1e-5));
+    REQUIRE(bench.session.Undo());
+    bench.Refresh();
+    bench.SelectAll(1, MeshLevel::Vertex);
+    // Each part: the left quad onto its own centre's height, and the right
+    // one, flat already, where it was.
+    REQUIRE_FALSE(
+        edit::RunMakePlanar(bench.Scope(), MeshLevel::Vertex, {.rule = {.facing = 2}, .eachPart = true}).Refused());
+    bench.Refresh();
+    CHECK(at(0, 0) == Catch::Approx(0.05f).margin(1e-5));
+    CHECK(at(1, 1) == Catch::Approx(0.05f).margin(1e-5));
+    CHECK(at(far, 1) == Catch::Approx(1.0f).margin(1e-5));
+    CHECK(bench.session.JournalSize() == 3);
+}
+
+TEST_CASE("Chamfer at the Vertex level cuts each vertex off, or leaves a hole", "[elements][edits]") {
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    bench.SelectPoints(0, {{1, 1}});
+    CHECK(edit::BeginChamfer(bench.Scope(), MeshLevel::Polygon).Refused());
+    REQUIRE_FALSE(edit::BeginChamfer(bench.Scope(), MeshLevel::Vertex).Refused());
+    bench.Refresh();
+    // (1, 1) has six edges in the file's triangles: six points, and a hexagon
+    // where the vertex was.
+    CHECK(bench.Mesh(0).faceCount() == file.faceCount() + 1);
+    const auto [low, high] = edit::LiveAmountRange(bench.session);
+    CHECK(high > 0.0f);
+    edit::SetLiveAmount(bench.session, 0.2f);
+    REQUIRE(bench.session.ApplyLive());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 1);
+    CHECK(bench.PointAt(0, 1, 1) == wem::kInvalidIndex);
+    CHECK(bench.PointAt(0, 1.2f, 1) != wem::kInvalidIndex);
+    // The new points are what is selected now.
+    CHECK(bench.session.ElementPicks().CountAt(MeshLevel::Vertex).first == 6u);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+
+    // Open: the same six points round a hole.
+    bench.Refresh();
+    bench.SelectPoints(0, {{1, 1}});
+    wem::geom::ChamferParams open;
+    open.open = true;
+    REQUIRE_FALSE(edit::BeginChamfer(bench.Scope(), MeshLevel::Vertex, open).Refused());
+    edit::SetLiveAmount(bench.session, 0.2f);
+    REQUIRE(bench.session.ApplyLive());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() == file.faceCount());
+    u32 border = 0;
+    for (const u8 edge : bench.View(0).cast.edgeBorder)
+        border += edge != 0;
+    CHECK(border == 10u + 6u); // the grid's rim and the hole
 }
 
 TEST_CASE("The rebuild request moves with every command that rebuilds", "[elements][edits]") {

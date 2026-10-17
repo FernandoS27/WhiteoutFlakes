@@ -147,13 +147,13 @@ Only one end has the recessed gable. Rather than build the other by hand, copy o
 
 1. Go back to whole meshes: right-click, *Level*, *Mesh*; or <kbd>5</kbd>. Click the house.
 2. Look at it from the side and drag it along its length until the model's origin, where the grid's two axis lines cross, is under the middle of the house.
-3. Right-click, *Symmetrize*, *Mirror Y*.
+3. Right-click, *Symmetrize*, *Mirror Y*. The plane comes up through the model's origin with a gizmo on it, and the half that will be copied is drawn in green. Apply: "Move or turn the plane with the gizmo · Apply or Enter, Keypad Enter to mirror".
 
 [![The house seen from the front, selected as a whole mesh, the same at both ends.](../../resources/guide/img/house-mirror.webp)](../../resources/guide/img/house-mirror-play.webp)
 
 The mesh is slid onto the origin, then mirrored along its length.
 
-> **From the wheel, Symmetrize mirrors across the plane through the model's origin**, not through the middle of the mesh. That is why the house is moved first. *Mirror from the + side*, under the wheel, says which half is kept: switched on, the half on the positive side of the axis replaces the other. Whatever was on the other half is gone.
+> **Symmetrize's plane starts through the model's origin**, not through the middle of the mesh. That is why the house is moved first. *Mirror from the + side*, under the wheel, says which half is kept: switched on, the half on the positive side of the axis replaces the other. Whatever was on the other half is gone.
 
 <a id="slice"></a>
 ## 8. More points to bend

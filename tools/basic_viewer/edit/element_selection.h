@@ -163,13 +163,24 @@ struct ElementTools {
     /// re-plans it.
     ExtrudeKind extrudeType = ExtrudeKind::Group;
     InsetKind insetType = InsetKind::Group;
-    /// Symmetry (§3.15): the plane, which side is the source, and whether
-    /// editing is mirrored. Make Planar's plane is 0-2 for an axis and 3 for
-    /// the fit (§3.17).
+    /// Symmetry (§3.15): the plane, which side is the source, where Symmetrize's
+    /// plane starts (0 the selection's centre, 1 the model's origin) and
+    /// whether editing is mirrored.
     u32 symmetryAxis = 1;
     bool symmetryFromPositive = true;
+    u32 symmetryPivot = 1;
     bool symmetry = false;
+    /// Make Planar (§3.17): which way its plane faces (0-2 square to an axis, 3
+    /// the fit, 4 the faces' mean normal, 5 the view), where it stands along
+    /// that (0 the centre, 1 the lowest point, 2 the highest, 3 the model's
+    /// origin), each connected part on a plane of its own, and how far the
+    /// points go, in percent.
     u32 planarAxis = 3;
+    u32 planarThrough = 0;
+    bool planarEachPart = false;
+    f32 planarStrength = 100.0f;
+    /// Chamfer at the Vertex level (§3.9): a hole where each vertex was.
+    bool chamferOpen = false;
     /// What Create builds (§3.16): how big, how round and how finely cut, and
     /// whether it becomes a mesh or a shell in the selected one.
     ///

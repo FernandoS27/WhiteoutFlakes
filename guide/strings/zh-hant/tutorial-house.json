@@ -86,10 +86,10 @@
   "mirror.p1": "只有一端有內凹的山牆。與其手動做另一端，不如把房子的一半複製到另一半上。{{UI:edit.mesh.tool.symmetrize}}做的就是這件事：「{{UIT:edit.mesh.tool.symmetrize.tip}}」。",
   "mirror.1": "回到整個網格的層級：按右鍵，{{UI:ribbon.group.level}}，{{UI:edit.mesh.level.mesh}}；或按 {{KEY:level_none}}。在房子上按一下。",
   "mirror.2": "從側面看它，沿著它的長度方向拖曳，直到模型的原點（格線上兩條軸線相交的地方）位於房子正中央的下方。",
-  "mirror.3": "按右鍵，{{UI:edit.mesh.tool.symmetrize}}，{{UI:edit.wheel.copy.mirror_y}}。",
+  "mirror.3": "按右鍵，{{UI:edit.mesh.tool.symmetrize}}，{{UI:edit.wheel.copy.mirror_y}}。平面會出現在模型原點處，上面帶著操控器，將被複製的那一半以綠色畫出。然後套用：「{{UIT:edit.mesh.step.mirror}}」。",
   "alt.mirror": "從正面看到的房子，以整個網格選取，兩端一模一樣。",
   "fig.mirror": "先把網格滑到原點上，再沿它的長度方向鏡像。",
-  "mirror.note": "<strong>從輪盤使用時，「對稱化」是以通過模型原點的平面來鏡像</strong>，而不是通過網格中央的平面。這就是為什麼要先移動房子。輪盤下方的{{UI:edit.mesh.wheel.mirror_side}}決定保留哪一半：開啟時，位於軸正向那一側的一半會取代另一半。另一半上原有的東西就沒了。",
+  "mirror.note": "<strong>「對稱化」的平面從模型原點開始</strong>，而不是從網格中央開始。這就是為什麼要先移動房子。輪盤下方的{{UI:edit.mesh.wheel.mirror_side}}決定保留哪一半：開啟時，位於軸正向那一側的一半會取代另一半。另一半上原有的東西就沒了。",
 
   "h.slice": "8. 增加可彎折的點",
   "slice.p1": "最後一步要把房子彎一彎，而表面只有在有點的地方才彎得動。每面牆從頭到尾仍是一整塊平面，所以先給它切兩刀。",

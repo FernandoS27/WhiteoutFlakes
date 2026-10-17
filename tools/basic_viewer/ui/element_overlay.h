@@ -200,6 +200,11 @@ public:
     void ExtrudeEdgeForShot(f32 amount);
     /// The shot's chamfer: the loop's edges cut to @p amount, left open.
     void ChamferForShot(f32 amount);
+    /// The same loop's vertices cut off, three fifths of the way to where two
+    /// cuts on one edge meet, left open.
+    void ChamferVertexForShot() {
+        shotChamferVertex_ = true;
+    }
     /// The shot's connect: the loop's edges joined with @p segments loops, the
     /// slide left at @p amount so the handle riding the rail is on screen.
     void ConnectForShot(f32 amount, u32 segments);
@@ -616,9 +621,12 @@ private:
     /// plane as it now stands (UX §5.2): what the press would add, before it
     /// adds it.
     void DrawMirrorPreview(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender);
-    /// Make Planar's result: every selected point on the plane, with the way it
-    /// travels drawn from where it is now (UX §5.2).
+    /// Make Planar's result: every selected point where it lands, with the way
+    /// it travels drawn from where it is now (UX §5.2) -- and with Each part,
+    /// each part's own plane.
     void DrawPlanarPreview(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender);
+    /// Make Planar's rule from the caddy, facing the view as it is now.
+    edit::PlanarRule PlanarRuleNow(edit::EditSession& session) const;
     /// Mirror's result: every edge of the selected meshes reflected in the
     /// plane as it now stands.
     void DrawMirroredMeshes(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender);
@@ -721,6 +729,7 @@ private:
     bool shotEdgeRun_ = false;    ///< Move the found border loop to the Edge level.
     bool shotExtrudeEdge_ = false; ///< And extrude it there.
     bool shotChamfer_ = false;
+    bool shotChamferVertex_ = false;
     u32 shotConnect_ = 0; ///< The segment count, or 0 for no connect.
     i32 shotMirror_ = -1;  ///< Symmetrize's axis, or -1.
     i32 shotPlanar_ = -1;  ///< Make Planar's plane, or -1.
@@ -778,8 +787,19 @@ private:
     /// Where the plane stood when the gizmo grabbed it: the delta is the total
     /// since `began`, so it is applied to that rather than accumulated.
     edit::SelectionFrame planeAtGrab_;
-    /// The axis the caddy last named, so a change to it re-places the plane.
+    /// The caddy's choices that place the plane, as last read, so a change to
+    /// one re-places it (`PlacementKey`).
     u32 armedAxis_ = ~0u;
+    /// Make Planar: where its rule put the plane, before the gizmo moved it --
+    /// what each part's own plane turns and moves from (`PlacedLike`) -- and,
+    /// with Each part, every part's plane, per mesh, for the preview.
+    edit::SelectionFrame planarStart_;
+    std::vector<edit::PlanarMeshPieces> planarPieces_;
+    /// The rule it was placed by, the view's direction as it was then: Apply
+    /// gives each part the plane the preview drew for it.
+    edit::PlanarRule planarRule_;
+    /// The selection it was placed over: another one is another plane.
+    u32 armedSerial_ = ~0u;
     /// Which shape an armed Create will make: the button said it, and Apply is
     /// what builds it.
     edit::PrimitiveKind armedKind_ = edit::PrimitiveKind::Box;

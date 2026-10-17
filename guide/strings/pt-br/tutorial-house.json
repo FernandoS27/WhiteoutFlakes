@@ -86,10 +86,10 @@
   "mirror.p1": "Só uma ponta tem a empena recuada. Em vez de construir a outra à mão, copie uma metade da casa sobre a outra metade. {{UI:edit.mesh.tool.symmetrize}} faz isso: “{{UIT:edit.mesh.tool.symmetrize.tip}}”.",
   "mirror.1": "Volte para malhas inteiras: clique com o botão direito, {{UI:ribbon.group.level}}, {{UI:edit.mesh.level.mesh}}; ou {{KEY:level_none}}. Clique na casa.",
   "mirror.2": "Olhe para ela de lado e arraste-a ao longo do comprimento até que a origem do modelo, onde as duas linhas de eixo da grade se cruzam, fique embaixo do meio da casa.",
-  "mirror.3": "Clique com o botão direito, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.wheel.copy.mirror_y}}.",
+  "mirror.3": "Clique com o botão direito, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.wheel.copy.mirror_y}}. O plano aparece na origem do modelo com um gizmo em cima, e a metade que será copiada aparece em verde. Aplique: “{{UIT:edit.mesh.step.mirror}}”.",
   "alt.mirror": "A casa vista de frente, selecionada como malha inteira, igual nas duas pontas.",
   "fig.mirror": "A malha é deslizada até a origem e depois espelhada ao longo do comprimento.",
-  "mirror.note": "<strong>Pela roda, Simetrizar espelha no plano que passa pela origem do modelo</strong>, e não pelo meio da malha. É por isso que a casa é movida primeiro. {{UI:edit.mesh.wheel.mirror_side}}, abaixo da roda, diz qual metade é mantida: ligado, a metade do lado positivo do eixo substitui a outra. O que quer que estivesse na outra metade some.",
+  "mirror.note": "<strong>O plano de Simetrizar começa na origem do modelo</strong>, e não no meio da malha. É por isso que a casa é movida primeiro. {{UI:edit.mesh.wheel.mirror_side}}, abaixo da roda, diz qual metade é mantida: ligado, a metade do lado positivo do eixo substitui a outra. O que quer que estivesse na outra metade some.",
 
   "h.slice": "8. Mais pontos para entortar",
   "slice.p1": "O último passo entorta a casa, e uma superfície só pode se dobrar onde tem pontos. Cada parede ainda é uma única peça plana de ponta a ponta, então antes ela recebe dois cortes.",

@@ -111,9 +111,10 @@ TEST_CASE("Each tool's fields are the ones the design lists") {
     CHECK(ParamsOf(ToolId::ToPolygons, MeshLevel::Polygon, state) ==
           std::vector<ToolParam>{ToolParam::DissolveAngle, ToolParam::DissolveFlagged});
     CHECK(ParamsOf(ToolId::Symmetrize, MeshLevel::Mesh, state) ==
-          std::vector<ToolParam>{ToolParam::SymmetryAxis, ToolParam::SymmetrySide});
+          std::vector<ToolParam>{ToolParam::SymmetryAxis, ToolParam::SymmetryPivot, ToolParam::SymmetrySide});
     CHECK(ParamsOf(ToolId::MakePlanar, MeshLevel::Polygon, state) ==
-          std::vector<ToolParam>{ToolParam::PlanarAxis});
+          std::vector<ToolParam>{ToolParam::PlanarAxis, ToolParam::PlanarThrough, ToolParam::PlanarEachPart,
+                                 ToolParam::PlanarStrength});
     CHECK(ParamsOf(ToolId::Detach, MeshLevel::Polygon, state) ==
           std::vector<ToolParam>{ToolParam::DetachTo});
     CHECK(ParamsOf(ToolId::Primitive, MeshLevel::Mesh, state) ==
@@ -214,6 +215,12 @@ TEST_CASE("Chamfer says it has the two controls the kernel has not built") {
     CHECK_FALSE(fields[1].built);
     CHECK(fields[2].param == ToolParam::ChamferOpen);
     CHECK_FALSE(fields[2].built);
+    // At a vertex Open is built, and Segments not asked: a vertex has no strip.
+    const std::vector<edit::ToolField> vertex = edit::FieldsOf(ToolId::Chamfer, MeshLevel::Vertex, state);
+    REQUIRE(vertex.size() == 2);
+    CHECK(vertex[0].param == ToolParam::Amount);
+    CHECK(vertex[1].param == ToolParam::ChamferOpen);
+    CHECK(vertex[1].built);
     // And nothing else anywhere claims to be unbuilt.
     for (const ToolId tool : EveryTool())
         for (const MeshLevel level : kLevels)

@@ -89,13 +89,20 @@ enum class ToolParam : u8 {
     ConnectSegments,
     DivideSegments,
     ChamferSegments, ///< Not built (§3.9): described, and drawn disabled.
-    ChamferOpen,     ///< Likewise.
+    ChamferOpen,     ///< Built at the Vertex level, drawn disabled at the Edge level.
     SliceAxis,
     SliceMode,
     SliceKeep,
     SymmetryAxis,
     SymmetrySide,
+    /// Where Symmetrize's plane starts: the selection's centre, or the model's origin.
+    SymmetryPivot,
     PlanarAxis,
+    /// Where Make Planar's plane stands along its normal.
+    PlanarThrough,
+    PlanarEachPart,
+    /// How far the points go toward it, in percent.
+    PlanarStrength,
     PrimitiveSize, ///< Three numbers, as the shape's own `size` is.
     PrimitiveSides,
     PrimitiveSegments,

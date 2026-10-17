@@ -23,8 +23,6 @@ constexpr MeshStep kTargetSegmentsSlide[] = {MeshStep::Target, MeshStep::Segment
 constexpr MeshStep kTargetSlide[] = {MeshStep::Target, MeshStep::Slide};
 constexpr MeshStep kTargetSecond[] = {MeshStep::Target, MeshStep::Second};
 constexpr MeshStep kTargetSecondAmount[] = {MeshStep::Target, MeshStep::Second, MeshStep::Amount};
-constexpr MeshStep kWhereAim[] = {MeshStep::Where, MeshStep::Aim};
-constexpr MeshStep kTargetWhereAim[] = {MeshStep::Target, MeshStep::Where, MeshStep::Aim};
 constexpr MeshStep kChainOnly[] = {MeshStep::Chain};
 // Create's five, which are the node editor's collision shapes with a plane and
 // a cone added: place it, size its base, raise it. A shape with no height stops
@@ -60,7 +58,6 @@ u8 LevelsOf(ToolId tool) {
     case ToolId::Extrude:
     case ToolId::Inset:
     case ToolId::Hinge:
-    case ToolId::MakePlanar:
     case ToolId::EditTriangulation:
     case ToolId::Detach:
     case ToolId::Flip:
@@ -75,7 +72,6 @@ u8 LevelsOf(ToolId tool) {
     // the Border level, a run picked edge by edge at the Edge level (§5.2).
     case ToolId::ExtrudeBorder:
         return static_cast<u8>(kEdge | kBorder);
-    case ToolId::Chamfer:
     case ToolId::Divide:
     case ToolId::LoopCut:
     case ToolId::InsertVertex:
@@ -87,10 +83,13 @@ u8 LevelsOf(ToolId tool) {
     case ToolId::TargetWeld:
     case ToolId::CreatePolygon:
         return static_cast<u8>(kVertex | kBorder);
+    // Chamfer cuts a vertex off as 3ds Max's does, as well as an edge.
+    case ToolId::Chamfer:
     case ToolId::Connect:
     case ToolId::Remove:
         return static_cast<u8>(kVertex | kEdge);
     case ToolId::Collapse:
+    case ToolId::MakePlanar:
         return static_cast<u8>(kVertex | kEdge | kPolygon);
     case ToolId::Cut:
         return static_cast<u8>(kVertex | kEdge | kPolygon);
@@ -159,14 +158,14 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level, PrimitiveKind sh
         return kTargetSlide;
 
     // ---- A plane, placed (§5.1, §5.2) ----
-    // Slice's plane is up at once, through the selection, for the gizmo to
-    // move and turn; Apply or Enter cuts along it.
+    // Each one's plane is up at once, where its caddy's choices put it, for
+    // the gizmo to move and turn; Apply or Enter runs it. Make Planar asks for
+    // what it flattens first, when nothing is selected.
     case ToolId::Slice:
-        return {};
     case ToolId::Symmetrize:
-        return kWhereAim;
+        return {};
     case ToolId::MakePlanar:
-        return kTargetWhereAim;
+        return kTargetOnly;
 
     // ---- Two picks ----
     case ToolId::TargetWeld:
@@ -266,7 +265,6 @@ PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level) {
     case ToolId::LoopCut:
         return PickKind::Ring;
     case ToolId::InsertVertex:
-    case ToolId::Chamfer:
     case ToolId::Divide:
     case ToolId::Hard:
     case ToolId::Soft:
@@ -290,7 +288,6 @@ PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level) {
         return step == MeshStep::Second ? PickKind::Edge : PickKind::Polygon;
     case ToolId::Extrude:
     case ToolId::Inset:
-    case ToolId::MakePlanar:
     case ToolId::Detach:
     case ToolId::Flip:
     case ToolId::Duplicate:
@@ -301,8 +298,9 @@ PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level) {
     case ToolId::ControlGizmo:
         return PickKind::Polygon;
     default:
-        // Weld, Target Weld, Bridge, Connect, Remove, Collapse, Delete, Create Polygon:
-        // the level's own elements, which is how each already reads them.
+        // Weld, Target Weld, Bridge, Connect, Remove, Collapse, Delete, Create
+        // Polygon, Chamfer, Make Planar: the level's own elements, which is how
+        // each already reads them.
         return OfLevel(level);
     }
 }
@@ -422,28 +420,14 @@ const char* StepKey(const MeshDraft& draft) {
     case MeshStep::Slide:
         return "edit.mesh.step.slide";
     case MeshStep::Where:
-        switch (draft.tool) {
-        case ToolId::Primitive:
+        if (draft.tool == ToolId::Primitive)
             // A box and a plane are drawn corner to corner.
             return draft.shape == PrimitiveKind::Box || draft.shape == PrimitiveKind::Plane
                        ? "edit.mesh.step.corner"
                        : "edit.mesh.step.place";
-        case ToolId::Symmetrize:
-            return "edit.mesh.step.plane.mirror";
-        case ToolId::MakePlanar:
-            return "edit.mesh.step.plane.planar";
-        default:
-            return "edit.mesh.step.plane.slice";
-        }
+        return "edit.mesh.step.plane.slice";
     case MeshStep::Aim:
-        switch (draft.tool) {
-        case ToolId::Symmetrize:
-            return "edit.mesh.step.aim.mirror";
-        case ToolId::MakePlanar:
-            return "edit.mesh.step.aim.planar";
-        default:
-            return "edit.mesh.step.aim.slice";
-        }
+        return "edit.mesh.step.aim.slice";
     case MeshStep::Base:
         return "edit.mesh.step.base";
     case MeshStep::Radius:
@@ -482,14 +466,15 @@ std::span<const ToolId> ToolsOffered(MeshLevel level) {
     static constexpr ToolId kMesh[] = {ToolId::ToQuads,     ToolId::ToPolygons,   ToolId::Retriangulate,
                                        ToolId::Triangulate, ToolId::Slice,        ToolId::Symmetrize,
                                        ToolId::Primitive,   ToolId::ControlGizmo, ToolId::Mirror};
-    static constexpr ToolId kVertex[] = {ToolId::Weld,   ToolId::TargetWeld,    ToolId::Connect,
-                                         ToolId::Cut,    ToolId::Collapse,      ToolId::Remove,
-                                         ToolId::Delete, ToolId::CreatePolygon};
+    static constexpr ToolId kVertex[] = {ToolId::Weld,    ToolId::TargetWeld,    ToolId::Connect,
+                                         ToolId::Cut,     ToolId::Collapse,      ToolId::Remove,
+                                         ToolId::Delete,  ToolId::CreatePolygon, ToolId::Chamfer,
+                                         ToolId::MakePlanar};
     static constexpr ToolId kEdge[] = {ToolId::Chamfer,  ToolId::Connect,  ToolId::LoopCut,
                                        ToolId::InsertVertex, ToolId::Divide, ToolId::Cut,
                                        ToolId::Turn,     ToolId::Collapse, ToolId::Remove,
                                        ToolId::Delete,   ToolId::Hard,     ToolId::Soft,
-                                       ToolId::ExtrudeBorder};
+                                       ToolId::ExtrudeBorder, ToolId::MakePlanar};
     static constexpr ToolId kBorder[] = {ToolId::ExtrudeBorder, ToolId::Cap,        ToolId::Bridge,
                                          ToolId::CreatePolygon, ToolId::TargetWeld, ToolId::Weld,
                                          ToolId::Delete};
