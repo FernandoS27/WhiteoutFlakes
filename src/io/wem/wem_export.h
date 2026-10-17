@@ -87,6 +87,13 @@ struct WemExportOptions {
     /// which reads a Heroes model below v30 as StarCraft II's.
     std::optional<wem::ProfileId> m3Profile;
 
+    /// StarCraft II / Heroes only: lay the model out as an editor works on it
+    /// (`wem::M3ImportOptions`, both on): a record and the bone that only
+    /// holds it are one node, and a mesh per material and visibility gate.
+    /// Set where the document is the result, as `optimize` is; the export
+    /// writes the file's own shape back either way.
+    bool m3ForEditing = false;
+
     /// Optimize the document once it is converted (`wem::OptimizeDocument`,
     /// EDIT_MODE_OPTIMIZE_DESIGN.md). Set by the two conversions whose document
     /// is the result -- entering Edit Mode, File ▸ Export ▸ WEM -- and by

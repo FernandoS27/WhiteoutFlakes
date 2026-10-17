@@ -143,6 +143,8 @@ DonorModel LoadDonorBytes(const std::string& path, std::span<const u8> data, io:
 
     io::WemExportOptions options;
     options.documentName = name;
+    // Laid out as the model it gives to is, so its nodes go by the same names.
+    options.m3ForEditing = true;
     io::WemExportResult exported = io::ExportModelToWem(*source, provider, options);
     if (!exported.ok())
         return Refused("workshop.donor.failed", exported.error);

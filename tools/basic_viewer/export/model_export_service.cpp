@@ -358,6 +358,7 @@ ExportOutcome ModelExportService::ExportWem(const std::filesystem::path& outPath
     io::WemExportOptions options;
     options.documentName = io::PathToUtf8(documents_.ActiveState().modelPath.stem());
     options.optimize = edit_.ConversionOptions();
+    options.m3ForEditing = true;
     // A model read from the Definitive tier is written as that profile, so
     // the `.wem` opens reading the art it was saved with.
     options.artTier = service_.EffectiveArtTier();

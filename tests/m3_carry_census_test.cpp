@@ -19,7 +19,9 @@
 // material kinds must still come back the same. WDX_M3_CARRY_EDIT=1 changes
 // one field of every record of each kind S7's forms edit, where those forms
 // write it, and the same field of the expected file (S7's census arm): only
-// that field may differ from the shipped one.
+// that field may differ from the shipped one. WDX_M3_CARRY_EDITING=1 imports
+// laid out as Edit Mode enters (`wem::M3ImportOptions`): the claimed kinds must
+// still come back the same.
 // ============================================================================
 
 #include "io/file_content_provider.h"
@@ -189,6 +191,8 @@ TEST_CASE("a shipped .m3 comes back out of WEM as it went in", "[.m3-carry]") {
     const std::string dump = Lower(Env("WDX_M3_CARRY_DUMP"));
     const bool reset = Env("WDX_M3_CARRY_RESET") == "1";
     const bool editOne = Env("WDX_M3_CARRY_EDIT") == "1";
+    wem::M3ImportOptions layout;
+    layout.foldRecordBones = layout.splitByMaterial = Env("WDX_M3_CARRY_EDITING") == "1";
     std::map<std::string, u32> edited;
     u32 shard = 0, shards = 1;
     if (const std::string named = Env("WDX_M3_CARRY_SHARD"); !named.empty())
@@ -272,7 +276,7 @@ TEST_CASE("a shipped .m3 comes back out of WEM as it went in", "[.m3-carry]") {
 
         // The import, as `ExportModelToWem` makes it: the storage's profile and
         // the animation files the game's data names for this model.
-        wem::Result<wem::Document> imported = converter.fromM3(original, profile);
+        wem::Result<wem::Document> imported = converter.fromM3(original, profile, layout);
         if (!imported.ok()) {
             ++failures["import"];
             ++totals.failed;

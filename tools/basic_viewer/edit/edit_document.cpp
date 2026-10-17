@@ -491,10 +491,12 @@ bool EditService::Enter() {
         // reading the very adapter the render thread is drawing.
         io::WemExportOptions options;
         options.documentName = io::PathToUtf8(state.modelPath.stem());
-        // A shipped `.m3` keeps its rig and its regions: they are what the game
-        // reads back, and what an export must write as they were (S3.1).
+        // A shipped `.m3` is not optimized: its rig and its regions are what the
+        // game reads back, and what an export must write as they were (S3.1).
+        // It is laid out to be edited, which the export writes back as the file.
         if (!wem::IsStarCraft(profile))
             options.optimize = edit::OptimizeOptionsOf(impl_->optimize, true);
+        options.m3ForEditing = true;
         // The tier the model is being read from: a Definitive model enters as
         // the Definitive profile, and keeps its art when it is saved.
         options.artTier = service_.EffectiveArtTier();

@@ -213,6 +213,7 @@ TEST_CASE("a shipped .m3 entered, saved and exported is the file it was", "[.sc2
         io::WemExportOptions options;
         options.documentName = BaseName(path).substr(0, BaseName(path).size() - 3);
         options.m3Profile = profile;
+        options.m3ForEditing = true;
         io::WemExportResult entered = io::ExportModelToWem(*adapter, &provider, options);
         REQUIRE(entered.ok());
         wem::Document document = std::move(*entered.document);

@@ -538,7 +538,9 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
             }
         }
 
-        wem::Result<wem::Document> converted = converter.fromM3(*model, profile);
+        wem::M3ImportOptions layout;
+        layout.foldRecordBones = layout.splitByMaterial = options.m3ForEditing;
+        wem::Result<wem::Document> converted = converter.fromM3(*model, profile, layout);
         result.diagnostics.append(converted.diagnostics);
         if (!converted.ok()) {
             result.error = "the StarCraft II model did not convert";

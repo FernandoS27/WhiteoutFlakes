@@ -2057,7 +2057,7 @@ void Sc2Colours(Fields& f, Payload& p) {
     f.Enum("edit.field.smoothing", p.colorSmoothing, kSmoothingKeys);
 }
 
-void Sc2ParticleForm(Fields& f, wem::Sc2ParticleEmitterPayload& pe) {
+void Sc2ParticleForm(Fields& f, wem::Sc2ParticleEmitterPayload& pe, const wem::Model& model) {
     if (pe.isCopy()) {
         // A `PARC`: another emission point of the source system. It reads its
         // own rate and squirt and nothing else, so nothing else is offered.
@@ -2094,9 +2094,16 @@ void Sc2ParticleForm(Fields& f, wem::Sc2ParticleEmitterPayload& pe) {
             ImGui::TreePop();
         }
         if (!pe.shapeSections.empty()) {
+            // By the mesh's name, and the section where it has several.
             std::string list;
-            for (const u32 section : pe.shapeSections)
-                list += (list.empty() ? "" : ", ") + std::to_string(section);
+            for (const u32 entry : pe.shapeSections) {
+                const u32 mesh = wem::Sc2ShapeSectionMesh(entry);
+                const u32 section = wem::Sc2ShapeSectionIndex(entry);
+                std::string item = mesh < model.meshes.size() ? model.meshes[mesh].name : std::to_string(mesh);
+                if (mesh >= model.meshes.size() || model.meshes[mesh].sections.size() != 1)
+                    item += " #" + std::to_string(section);
+                list += (list.empty() ? "" : ", ") + item;
+            }
             ImGui::LabelText(T("edit.field.mesh_sections"), "%s", list.c_str());
         }
         f.End();
@@ -2438,7 +2445,8 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
         Wc3CornForm(f, std::get<wem::Wc3CornEmitterPayload>(self.payload));
         break;
     case wem::NodeKind::Sc2ParticleEmitter:
-        Sc2ParticleForm(f, std::get<wem::Sc2ParticleEmitterPayload>(self.payload));
+        Sc2ParticleForm(f, std::get<wem::Sc2ParticleEmitterPayload>(self.payload),
+                        session.Document().models[session.ModelIndex()]);
         break;
     case wem::NodeKind::Sc2RibbonEmitter:
         Sc2RibbonForm(f, std::get<wem::Sc2RibbonEmitterPayload>(self.payload));
