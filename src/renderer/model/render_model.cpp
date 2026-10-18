@@ -3,6 +3,7 @@
 #include "renderer/profiles/wc3/wc3_surface_table.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace whiteout::flakes::renderer::model {
 
@@ -236,6 +237,8 @@ void RenderModel::ApplyLayerStates(const FrameState& state) {
 std::shared_ptr<const MeshOverlaySource> MakeMeshOverlaySource(const MeshData& mesh) {
     auto src = std::make_shared<MeshOverlaySource>();
     src->positions = mesh.positions;
+    if (mesh.normals.size() == mesh.positions.size())
+        src->normals = mesh.normals;
     src->indices = mesh.indices;
 
     // `.m3` carries its weights inside the record, so no bone stream will be
@@ -245,17 +248,41 @@ std::shared_ptr<const MeshOverlaySource> MakeMeshOverlaySource(const MeshData& m
         return src;
     const VertexAttribute* weights = nullptr;
     const VertexAttribute* indices = nullptr;
+    const VertexAttribute* normal = nullptr;
     for (const auto& a : mesh.baked.attributes) {
         if (a.semantic == VertexSemantic::BoneWeights && a.semanticIndex == 0)
             weights = &a;
         else if (a.semantic == VertexSemantic::BoneIndices && a.semanticIndex == 0)
             indices = &a;
+        else if (a.semantic == VertexSemantic::Normal && a.semanticIndex == 0)
+            normal = &a;
     }
+    const u32 count = mesh.baked.VertexCount();
+    const u32 stride = mesh.baked.stride;
+
+    // A record that carries its normals alone (`.m3`, the WoW and Diablo III
+    // formats): See-Through shades by them, so they are read back out.
+    const bool floatNormal = normal && normal->format == gfx::Format::R32G32B32_FLOAT &&
+                             normal->offset + sizeof(Vector3f) <= stride;
+    const bool unitNormal = normal && normal->encoding == VertexEncoding::M3Unit &&
+                            normal->offset + 3u <= stride;
+    if (src->normals.empty() && count == src->positions.size() && (floatNormal || unitNormal)) {
+        src->normals.resize(count);
+        for (u32 v = 0; v < count; ++v) {
+            const u8* at = mesh.baked.data.data() + static_cast<usize>(v) * stride + normal->offset;
+            if (floatNormal) {
+                std::memcpy(&src->normals[v], at, sizeof(Vector3f));
+            } else {
+                // UNORM8 of v * 0.5 + 0.5 (VertexEncoding::M3Unit).
+                const auto axis = [&](u32 k) { return static_cast<f32>(at[k]) / 127.5f - 1.0f; };
+                src->normals[v] = {axis(0), axis(1), axis(2)};
+            }
+        }
+    }
+
     if (!weights || !indices || weights->format != gfx::Format::R8G8B8A8_UNORM ||
         indices->format != gfx::Format::R8G8B8A8_UINT)
         return src;
-    const u32 count = mesh.baked.VertexCount();
-    const u32 stride = mesh.baked.stride;
     if (weights->offset + 4u > stride || indices->offset + 4u > stride)
         return src;
     src->boneWeights.resize(static_cast<usize>(count) * 4);

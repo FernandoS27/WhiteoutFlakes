@@ -1,5 +1,6 @@
 #include "renderer/mesh_overlay/mesh_overlay_renderer.h"
 
+#include "renderer/assets/sampler_asset_manager.h"
 #include "renderer/bls/bls_frame.h" // PackBoneVertex
 #include "renderer/core/render_detail.h"
 #include "renderer/model/render_model.h"
@@ -43,24 +44,33 @@ void MeshOverlayRenderer::Init() {
     case gfx::GfxApi::Vulkan:
         ps_ = gfxDev->CreateShader(gfx::ShaderStage::Pixel, kMeshOverlayPSSpv,
                                    sizeof(kMeshOverlayPSSpv));
+        blitVs_ = gfxDev->CreateShader(gfx::ShaderStage::Vertex, kBlitVSSpv, sizeof(kBlitVSSpv));
+        blitPs_ = gfxDev->CreateShader(gfx::ShaderStage::Pixel, kBlitPSSpv, sizeof(kBlitPSSpv));
         break;
     case gfx::GfxApi::WebGPU:
         ps_ = gfxDev->CreateShader(gfx::ShaderStage::Pixel, kMeshOverlayPSWgsl,
                                    sizeof(kMeshOverlayPSWgsl));
+        blitVs_ = gfxDev->CreateShader(gfx::ShaderStage::Vertex, kBlitVSWgsl, sizeof(kBlitVSWgsl));
+        blitPs_ = gfxDev->CreateShader(gfx::ShaderStage::Pixel, kBlitPSWgsl, sizeof(kBlitPSWgsl));
         break;
     case gfx::GfxApi::Metal:
         ps_ = gfxDev->CreateShader(gfx::ShaderStage::Pixel, kMeshOverlayPSMtl,
                                    sizeof(kMeshOverlayPSMtl));
+        blitVs_ = gfxDev->CreateShader(gfx::ShaderStage::Vertex, kBlitVSMtl, sizeof(kBlitVSMtl));
+        blitPs_ = gfxDev->CreateShader(gfx::ShaderStage::Pixel, kBlitPSMtl, sizeof(kBlitPSMtl));
         break;
     default:
         ps_ = gfxDev->CreateShader(gfx::ShaderStage::Pixel, kMeshOverlayPS, sizeof(kMeshOverlayPS));
+        blitVs_ = gfxDev->CreateShader(gfx::ShaderStage::Vertex, kBlitVS, sizeof(kBlitVS));
+        blitPs_ = gfxDev->CreateShader(gfx::ShaderStage::Pixel, kBlitPS, sizeof(kBlitPS));
         break;
     }
-    // Up to three draws per geoset per frame.
+    // Up to six draws per geoset per frame, and See-Through's face pass adds
+    // up to four more.
     cb_ = gfxDev->CreateBuffer({
         .size = sizeof(core::MeshOverlayCbData),
         .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
-        .ringSlotsHint = 4096,
+        .ringSlotsHint = 8192,
     });
 }
 
@@ -78,9 +88,16 @@ void MeshOverlayRenderer::Release() {
     for (auto& [key, pso] : psos_)
         gfxDev->Destroy(pso);
     psos_.clear();
+    for (auto& [key, pso] : composites_)
+        gfxDev->Destroy(pso);
+    composites_.clear();
     gfxDev->Destroy(ps_);
+    gfxDev->Destroy(blitVs_);
+    gfxDev->Destroy(blitPs_);
     gfxDev->Destroy(cb_);
     ps_ = gfx::ShaderHandle::Invalid;
+    blitVs_ = gfx::ShaderHandle::Invalid;
+    blitPs_ = gfx::ShaderHandle::Invalid;
     cb_ = gfx::BufferHandle::Invalid;
     initTried_ = false;
 }
@@ -100,6 +117,75 @@ void MeshOverlayRenderer::BeginFrame(const core::DebugFrame& frame,
     selected_ = rs_.Settings().MeshSelectedColorRaw();
     hovered_ = rs_.Settings().MeshHoveredColorRaw();
     emitted_.clear();
+    facePass_ = FacePass::None;
+    facePassEmitted_.clear();
+    facesDrawn_.clear();
+    packed_.clear();
+}
+
+bool MeshOverlayRenderer::WantsFacePass() const {
+    return frame_.overlay.faces && frame_.overlay.nearest;
+}
+
+void MeshOverlayRenderer::BeginFacePass(FacePass pass, const OverlayTarget& target) {
+    facePass_ = pass;
+    faceTarget_ = target;
+    facePassEmitted_.clear();
+}
+
+void MeshOverlayRenderer::EndFacePass() {
+    if (facePass_ == FacePass::Colour)
+        facesDrawn_ = std::move(facePassEmitted_);
+    facePass_ = FacePass::None;
+    facePassEmitted_.clear();
+}
+
+void MeshOverlayRenderer::CompositeFaces(gfx::IGFXCommandList* cmd, gfx::TextureHandle faces,
+                                         const OverlayTarget& target) {
+    Init();
+    auto* gfxDev = rs_.Pipeline().Gfx();
+    if (!cmd || !gfxDev || faces == gfx::TextureHandle::Invalid ||
+        blitVs_ == gfx::ShaderHandle::Invalid || blitPs_ == gfx::ShaderHandle::Invalid)
+        return;
+    PsoKey key;
+    key.rtv = target.rtv;
+    key.extra0 = target.extra[0];
+    key.extra1 = target.extra[1];
+    key.extra2 = target.extra[2];
+    key.extraCount = target.extraCount;
+    key.dsv = target.dsv;
+    auto it = composites_.find(key);
+    if (it == composites_.end()) {
+        gfx::GraphicsPipelineDesc desc{};
+        desc.vs = blitVs_;
+        desc.ps = blitPs_;
+        desc.topology = gfx::PrimitiveTopology::TriangleList;
+        // The faces were blended onto clear black, so their colour is
+        // premultiplied: over the scene, this is the blend they would have had.
+        desc.blend.enable = true;
+        desc.blend.srcColor = gfx::BlendFactor::One;
+        desc.blend.dstColor = gfx::BlendFactor::InvSrcAlpha;
+        desc.blend.srcAlpha = gfx::BlendFactor::One;
+        desc.blend.dstAlpha = gfx::BlendFactor::InvSrcAlpha;
+        desc.depthStencil.depthTest = false;
+        desc.depthStencil.depthWrite = false;
+        desc.rasterizer.cull = gfx::CullMode::None;
+        desc.rtvFormat = target.rtv;
+        desc.extraRtvFormats[0] = target.extra[0];
+        desc.extraRtvFormats[1] = target.extra[1];
+        desc.extraRtvFormats[2] = target.extra[2];
+        desc.extraRtvCount = target.extraCount;
+        desc.extraColorWrite = false;
+        desc.dsvFormat = target.dsv;
+        it = composites_.emplace(key, gfxDev->CreateGraphicsPipeline(desc)).first;
+    }
+    if (it->second == gfx::PipelineHandle::Invalid)
+        return;
+    cmd->BindPipeline(it->second);
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, faces);
+    cmd->BindSampler(gfx::ShaderStage::Pixel, 0,
+                     rs_.Samplers().WrapVariant(assets::WrapMode::ClampClamp));
+    cmd->Draw(3);
 }
 
 bool MeshOverlayRenderer::Wants(core::PassSlot pass) const {
@@ -152,16 +238,30 @@ gfx::PipelineHandle MeshOverlayRenderer::Pso(const PsoKey& key) {
     desc.topology = gfx::PrimitiveTopology::TriangleList;
     const bool opaqueFaces = key.pass == static_cast<u32>(core::MeshOverlayPass::Faces) &&
                              !key.markedOnly && !key.translucent;
-    if (!opaqueFaces) {
+    if (key.facePass == FacePass::Depth) {
+        desc.blend.colorWrite = false;
+        desc.blend.alphaWrite = false;
+    } else if (!opaqueFaces) {
         desc.blend.enable = true;
         desc.blend.srcColor = gfx::BlendFactor::SrcAlpha;
         desc.blend.dstColor = gfx::BlendFactor::InvSrcAlpha;
         desc.blend.srcAlpha = gfx::BlendFactor::One;
         desc.blend.dstAlpha = gfx::BlendFactor::InvSrcAlpha;
     }
-    desc.depthStencil.depthTest = key.occluded;
-    desc.depthStencil.depthWrite = key.occluded && opaqueFaces;
+    if (key.facePass != FacePass::None) {
+        // The face pass's own depth, which only the faces ever write.
+        desc.depthStencil.depthTest = true;
+        desc.depthStencil.depthWrite = key.facePass == FacePass::Depth;
+    } else {
+        desc.depthStencil.depthTest = key.occluded;
+        desc.depthStencil.depthWrite = key.occluded && opaqueFaces;
+    }
     desc.depthStencil.depthCompare = gfx::CompareOp::LessEqual;
+    if (key.once) {
+        desc.depthStencil.stencilTest = true;
+        desc.depthStencil.stencilCompare = gfx::CompareOp::Equal;
+        desc.depthStencil.stencilPass = gfx::StencilOp::IncrementClamp;
+    }
     desc.rasterizer.cull = gfx::CullMode::None;
     desc.rtvFormat = key.rtv;
     desc.extraRtvFormats[0] = key.extra0;
@@ -188,7 +288,9 @@ bool MeshOverlayRenderer::Prepare(const render_detail::RenderableView& view, i32
         state.geosets.resize(rm.gpuGeosets.size());
     auto& g = state.geosets[static_cast<usize>(geoIdx)];
     const u64 revision = state.RevisionOf(geo.geosetId);
-    if (g.source == source && g.revision == revision && !geo.deformActive &&
+    const std::pair<const model::RenderModel*, i32> packKey{&rm, geoIdx};
+    if (g.source == source && g.revision == revision &&
+        (!geo.deformActive || packed_.contains(packKey)) &&
         g.elements != gfx::BufferHandle::Invalid)
         return true;
 
@@ -197,23 +299,29 @@ bool MeshOverlayRenderer::Prepare(const render_detail::RenderableView& view, i32
     // A cloth's positions this frame, read back out of the bytes its deform
     // buffer was just filled from.
     std::vector<Vector3f> deformed;
+    std::vector<Vector3f> deformedNormals;
     std::span<const Vector3f> positions = source->positions;
+    std::span<const Vector3f> normals = source->normals;
     if (geo.deformActive) {
         auto it = rm.deformStaging.find(geo.geosetId);
         if (it != rm.deformStaging.end() && geo.baseStride != 0) {
             for (const auto& a : rs_.Pipeline().VertexLayouts().Attributes(geo.layoutId)) {
-                if (a.semantic != core::VertexSemantic::Position || a.semanticIndex != 0 ||
-                    a.format != gfx::Format::R32G32B32_FLOAT ||
+                const bool position = a.semantic == core::VertexSemantic::Position;
+                if ((!position && a.semantic != core::VertexSemantic::Normal) ||
+                    a.semanticIndex != 0 || a.format != gfx::Format::R32G32B32_FLOAT ||
                     a.offset + sizeof(Vector3f) > geo.baseStride)
                     continue;
+                const std::vector<Vector3f>& rest = position ? source->positions : source->normals;
+                if (rest.size() != vertexCount)
+                    continue;
+                std::vector<Vector3f>& out = position ? deformed : deformedNormals;
                 const usize count =
                     std::min<usize>(it->second.size() / geo.baseStride, vertexCount);
-                deformed.assign(source->positions.begin(), source->positions.end());
+                out.assign(rest.begin(), rest.end());
                 for (usize i = 0; i < count; ++i)
-                    std::memcpy(&deformed[i], it->second.data() + i * geo.baseStride + a.offset,
+                    std::memcpy(&out[i], it->second.data() + i * geo.baseStride + a.offset,
                                 sizeof(Vector3f));
-                positions = deformed;
-                break;
+                (position ? positions : normals) = out;
             }
         }
     }
@@ -290,6 +398,7 @@ bool MeshOverlayRenderer::Prepare(const render_detail::RenderableView& view, i32
     core::PackMeshOverlay(
         std::span<f32>(static_cast<f32*>(mapped), static_cast<usize>(layout.elementCount) * 4),
         {.positions = positions,
+         .normals = normals,
          .boneWeights = weightSpan,
          .boneIndices = indexSpan,
          .indices = source->indices,
@@ -303,6 +412,8 @@ bool MeshOverlayRenderer::Prepare(const render_detail::RenderableView& view, i32
     g.revision = revision;
     g.layout = layout;
     g.markedFaces = states && core::AnyMarkedFace(*states);
+    if (geo.deformActive)
+        packed_.insert(packKey);
     return true;
 }
 
@@ -366,7 +477,8 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
     const bool marksOnly = frame_.overlay.MarksOnly();
     if (marksOnly && !draw.ghost && !Marked(*view, draw.geoIdx))
         return;
-    if (!emitted_.emplace(view->model, draw.geoIdx).second)
+    const bool faceWalk = facePass_ != FacePass::None;
+    if (!(faceWalk ? facePassEmitted_ : emitted_).emplace(view->model, draw.geoIdx).second)
         return;
     Init();
     if (ps_ == gfx::ShaderHandle::Invalid || cb_ == gfx::BufferHandle::Invalid)
@@ -445,12 +557,16 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
         key.occluded = displayed ? displayOccluded : style.occluded;
         key.markedOnly = markedOnly;
         key.translucent = style.translucent && pass == core::MeshOverlayPass::Faces;
-        key.rtv = draw.target.rtv;
-        key.extra0 = draw.target.extra[0];
-        key.extra1 = draw.target.extra[1];
-        key.extra2 = draw.target.extra[2];
-        key.extraCount = draw.target.extraCount;
-        key.dsv = draw.target.dsv;
+        key.facePass = facePass_;
+        key.once = facePass_ == FacePass::Colour && pass == core::MeshOverlayPass::Faces &&
+                   !markedOnly && !weightFaces;
+        const OverlayTarget& target = faceWalk ? faceTarget_ : draw.target;
+        key.rtv = target.rtv;
+        key.extra0 = target.extra[0];
+        key.extra1 = target.extra[1];
+        key.extra2 = target.extra[2];
+        key.extraCount = target.extraCount;
+        key.dsv = target.dsv;
         const gfx::PipelineHandle pso = Pso(key);
         if (pso == gfx::PipelineHandle::Invalid)
             return;
@@ -512,6 +628,10 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
             gfxDev->UnmapBuffer(cb_);
         }
         cmd->BindPipeline(pso);
+        // Against the face pass's clear: a model may have set its own (the
+        // `.m2` stencil marks) on its way here.
+        if (key.once)
+            cmd->SetStencilRef(0);
         cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, draw.cbSlot, cb_);
         cmd->Draw(vertexCount);
     };
@@ -520,17 +640,33 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
     const bool weightsUp = style.weights && overlay.weightView.On() && !draw.ghost;
     const bool dots = style.vertices && !weightsUp;
     const bool hoveredFaces = hovered && overlay.hoverKind == core::MeshElementKind::Face;
+    // See-Through's face pass draws the faces and the tints laid on them: the
+    // depth walk the faces alone, the colour walk all three. The scene's Emit
+    // then draws the rest.
+    const bool facesDrawn = !faceWalk && facesDrawn_.contains({view->model, draw.geoIdx});
+    const bool depthWalk = facePass_ == FacePass::Depth;
     // The group tint first, so a selected or hovered face draws over it: the
     // marked faces' blend and depth, one colour a group.
-    if (display != nullptr && display->groups && g.layout.groupCount != 0) {
+    if (display != nullptr && display->groups && g.layout.groupCount != 0 && !facesDrawn &&
+        !depthWalk) {
         groupFaces = true;
         issue(core::MeshOverlayPass::Faces, true, g.layout.faceCount * 3);
         groupFaces = false;
     }
-    if (style.faces)
-        issue(core::MeshOverlayPass::Faces, false, g.layout.faceCount * 3);
-    else if (g.markedFaces || mark != 0 || hoveredFaces)
+    if (style.faces) {
+        if (!facesDrawn)
+            issue(core::MeshOverlayPass::Faces, false, g.layout.faceCount * 3);
+    } else if (g.markedFaces || mark != 0 || hoveredFaces) {
         issue(core::MeshOverlayPass::Faces, true, g.layout.faceCount * 3);
+    }
+    if (faceWalk) {
+        if (weightsUp && !depthWalk) {
+            weightFaces = true;
+            style.translucent = true;
+            issue(core::MeshOverlayPass::Faces, false, g.layout.faceCount * 3);
+        }
+        return;
+    }
     if (display != nullptr && (display->cage || display->dots)) {
         // The level's display replaces the frame's edges and dots for this
         // geoset: every edge but the diagonals (or with them, in their own
@@ -566,11 +702,13 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
     // (EDIT_MODE_SKIN_DESIGN.md §4.4). Its own passes, so a see-through frame
     // keeps its shaded faces underneath.
     if (weightsUp) {
-        weightFaces = true;
         style.occluded = true;
-        style.translucent = true;
-        issue(core::MeshOverlayPass::Faces, false, g.layout.faceCount * 3);
-        weightFaces = false;
+        if (!facesDrawn) {
+            weightFaces = true;
+            style.translucent = true;
+            issue(core::MeshOverlayPass::Faces, false, g.layout.faceCount * 3);
+            weightFaces = false;
+        }
         // The dots say what each vertex IS (§4.3); which of them get one is
         // §2.5's Points setting, which the shader reads off the packed view,
         // or every one where the frame draws its vertices.

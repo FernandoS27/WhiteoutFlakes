@@ -127,7 +127,7 @@ MeshOverlayLayout MeshOverlayLayoutFor(u32 vertexCount, u32 edgeCount, u32 faceC
     l.edgeCount = edgeCount;
     l.faceCount = faceCount;
     l.vertexBase = 0;
-    l.edgeBase = vertexCount * 3;
+    l.edgeBase = vertexCount * kMeshOverlayVertexRecords;
     l.faceBase = l.edgeBase + edgeCount;
     l.faceIdBase = l.faceBase + faceCount;
     l.faceIdCount = faceIds ? (faceCount + 3) / 4 : 0;
@@ -145,9 +145,10 @@ void PackMeshOverlay(std::span<f32> out, const MeshOverlayGeometry& g,
     const MeshElementStates& s = states ? *states : kNone;
     const bool skinned = g.boneWeights.size() >= static_cast<usize>(layout.vertexCount) * 4 &&
                          g.boneIndices.size() >= static_cast<usize>(layout.vertexCount) * 4;
+    const bool normals = g.normals.size() >= layout.vertexCount;
 
     for (u32 v = 0; v < layout.vertexCount; ++v) {
-        f32* r = &out[(layout.vertexBase + v * 3) * 4];
+        f32* r = &out[(layout.vertexBase + v * kMeshOverlayVertexRecords) * 4];
         const Vector3f p = v < g.positions.size() ? g.positions[v] : Vector3f{0, 0, 0};
         r[0] = p.x;
         r[1] = p.y;
@@ -157,6 +158,11 @@ void PackMeshOverlay(std::span<f32> out, const MeshOverlayGeometry& g,
             r[4 + k] = skinned ? static_cast<f32>(g.boneWeights[v * 4 + k]) / 255.0f : 0.0f;
             r[8 + k] = skinned ? static_cast<f32>(g.boneIndices[v * 4 + k]) : 0.0f;
         }
+        const Vector3f n = normals ? g.normals[v] : Vector3f{0, 0, 0};
+        r[12] = n.x;
+        r[13] = n.y;
+        r[14] = n.z;
+        r[15] = 0.0f;
     }
     const bool faceIds = layout.faceIdCount != 0 && g.faceIds.size() >= layout.faceCount;
     for (u32 e = 0; e < layout.edgeCount && e < g.edges.size(); ++e) {

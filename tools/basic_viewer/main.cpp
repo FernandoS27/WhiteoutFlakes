@@ -13,6 +13,7 @@
 #include "mcp/stdio_fds.h"
 #endif
 #include "platform/platform_paths.h"
+#include "platform/viewer_instance.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "settings_ini.h"
@@ -33,7 +34,8 @@ int main(int argc, char* argv[]) {
     // in Release the exe has no console window, and this is the only dev log.
     wf::tools::LogConsole::Instance().Begin();
 
-    const wf::cli::ParseResult parsed = wf::cli::Parse(wf::platform::Utf8Arguments(argc, argv));
+    const std::vector<std::string> args = wf::platform::Utf8Arguments(argc, argv);
+    const wf::cli::ParseResult parsed = wf::cli::Parse(args);
     std::cerr << parsed.warnings;
     if (parsed.exitCode) {
         (parsed.messageIsError ? std::cerr : std::cout) << parsed.message;
@@ -41,6 +43,18 @@ int main(int argc, char* argv[]) {
     }
     const wf::cli::CliOptions& options = parsed.options;
     const wf::cli::RunMode mode = wf::cli::SelectRunMode(options);
+
+    // Before anything slow: a model double-clicked while this exe's viewer is
+    // up opens there, and this launch is done.
+    if (mode == wf::cli::RunMode::Interactive) {
+        std::vector<std::filesystem::path> documents;
+        if (wf::cli::OnlyDocuments(args)) {
+            documents.push_back(options.model);
+            documents.insert(documents.end(), options.extraModels.begin(), options.extraModels.end());
+        }
+        if (wf::platform::JoinOpenViewer(documents))
+            return 0;
+    }
     if (!options.wgpuBackend.empty())
         wf::gfx::SetWebGPUBackend(options.wgpuBackend.c_str());
 

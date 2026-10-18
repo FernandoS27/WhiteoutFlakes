@@ -614,7 +614,10 @@ void WmoShading::Draw(const render_detail::DrawItem& item, const core::PassConte
         gfxDev->UnmapBuffer(drawCb_);
     }
 
-    cmd->BindPipeline(pso);
+    // Not in a view that leaves the surfaces to the overlay: See-Through's face
+    // pass draws into a target of its own (MeshOverlayRenderer::BeginFacePass).
+    if (passDebug_.drawSurfaces)
+        cmd->BindPipeline(pso);
     cmd->BindVertexBuffer(0, geo.Stream(core::StreamId::Base), geo.baseStride);
     cmd->BindIndexBuffer(geo.ib, gfx::Format::R32_UINT);
     cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 0, passCb_);

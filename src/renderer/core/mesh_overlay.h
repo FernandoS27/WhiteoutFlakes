@@ -115,10 +115,13 @@ inline constexpr u32 MeshOverlayResolveState(u32 elementState, u32 mark) {
 }
 
 // Where each section starts in the element buffer (MeshOverlayData::sections).
-// Every element is float4: three per vertex (position + state, weights,
-// indices), one per edge (a, b, derived state, own state), one per face (a, b,
-// c, state), and, when the host gave face ids, one per four triangles (their
-// face ids, in order), and the same again for face groups.
+// Every element is float4: kMeshOverlayVertexRecords per vertex (position +
+// state, weights, indices, normal), one per edge (a, b, derived state, own
+// state), one per face (a, b, c, state), and, when the host gave face ids, one
+// per four triangles (their face ids, in order), and the same again for face
+// groups.
+inline constexpr u32 kMeshOverlayVertexRecords = 4;
+
 struct MeshOverlayLayout {
     u32 vertexBase = 0;
     u32 edgeBase = 0;
@@ -168,6 +171,8 @@ struct GeosetElementDisplay {
 // stage divides them.
 struct MeshOverlayGeometry {
     std::span<const Vector3f> positions;
+    /// Packed as zero when absent, which the shader draws flat.
+    std::span<const Vector3f> normals;
     std::span<const u8> boneWeights;
     std::span<const u8> boneIndices;
     std::span<const u32> indices;
@@ -195,9 +200,14 @@ struct MeshOverlayStyle {
     bool vertices = false;
     // Depth-tested against the scene, so the far side of a mesh hides.
     bool occluded = false;
-    // The faces blend and write no depth, so every layer of the mesh shows
-    // through the ones in front of it.
+    // The faces blend and write no depth, so what lies behind the mesh shows
+    // through it.
     bool translucent = false;
+    // Of the translucent faces only the nearest at each pixel blends: they lay
+    // a depth of their own first, in a pass of their own, so the layers behind
+    // never add up and nothing drawn after them is tested against it
+    // (MeshOverlayRenderer::BeginFacePass).
+    bool nearest = false;
     // The faces are lit by how squarely they face the eye rather than flat,
     // which is what lets a mesh of one colour read as a shape.
     bool shaded = false;
@@ -251,6 +261,7 @@ inline constexpr MeshOverlayStyle MeshOverlayStyleFor(DebugView v) {
     case DebugView::SeeThrough:
         s.faces = true;
         s.translucent = true;
+        s.nearest = true;
         s.shaded = true;
         break;
     default:

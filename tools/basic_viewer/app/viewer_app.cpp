@@ -11,6 +11,7 @@
 #include "capture/capture_controller.h"
 #include "documents/document_loader.h"
 #include "documents/document_manager.h"
+#include "documents/model_formats.h"
 #include "documents/playback_controller.h"
 #include "edit/edit_document.h"
 #include "edit/viewport_profile.h"
@@ -138,11 +139,19 @@ bool ViewerApp::Open(i32 width, i32 height, gfx::GfxApi api, bool visible) {
     events.scroll = [this](f64 yoffset) { impl_->cameraInput.OnScroll(yoffset); };
     // Unsaved edits are asked about before the window goes.
     events.closing = [this] { return impl_->ui->RequestQuit(); };
-#if defined(__APPLE__)
+    // Each model in a tab of its own. A drop can carry anything; what is not
+    // a model this build opens is passed over.
     events.openPaths = [this](std::vector<std::string> paths) {
-        for (const std::string& path : paths)
-            impl_->ui->OpenPath(io::FsPathFromUtf8(path));
+        for (const std::string& path : paths) {
+            std::filesystem::path file = io::FsPathFromUtf8(path);
+            std::error_code ec;
+            if (FindModelFormat(file) && std::filesystem::is_regular_file(file, ec))
+                impl_->ui->OpenPath(std::move(file));
+            else
+                std::fprintf(stderr, "[viewer] not a model this viewer opens: %s\n", path.c_str());
+        }
     };
+#if defined(__APPLE__)
     events.trackpadScroll = [this](f64 xoffset, f64 yoffset) {
         return impl_->cameraInput.OnTrackpadScroll(xoffset, yoffset);
     };

@@ -155,6 +155,8 @@ public struct MeshOverlayVertex
     public float3 position;
     public float4 weights;
     public uint4 indices;
+    // Zero where the geoset has none.
+    public float3 normal;
 };
 
 public interface IMeshOverlaySkin
@@ -188,19 +190,25 @@ public struct MeshOverlayVSOut
     // Shaded faces only: the view-space position plus a constant, whose screen
     // derivatives span the face.
     public float3 facet : TEXCOORD1;
+    // Shaded faces only: the vertex normal in view space, unnormalised; zero
+    // where the geoset has none, which shades the face by its facet instead.
+    public float3 normal : TEXCOORD5;
 };
 
 static const float kMeshOverlayNearW = 1e-4;
+// core::kMeshOverlayVertexRecords: position + state, weights, indices, normal.
+static const uint kMeshOverlayVertexRecords = 4u;
 
 MeshOverlayVertex MeshOverlayFetch(MeshOverlayData d, uint v, out uint state)
 {
-    let base = d.sections.x + v * 3u;
+    let base = d.sections.x + v * kMeshOverlayVertexRecords;
     let p = gMeshOverlayElements[base];
     MeshOverlayVertex o;
     o.position = p.xyz;
     o.weights = gMeshOverlayElements[base + 1u];
     // Small integers, exact in a float.
     o.indices = uint4(gMeshOverlayElements[base + 2u] + 0.5);
+    o.normal = gMeshOverlayElements[base + 3u].xyz;
     state = uint(p.w + 0.5);
     return o;
 }
@@ -248,6 +256,7 @@ MeshOverlayVSOut MeshOverlayCulled()
     o.rest = float3(0, 0, 0);
     o.shape = float4(0, 0, 0, 0);
     o.facet = float3(0, 0, 0);
+    o.normal = float3(0, 0, 0);
     return o;
 }
 
@@ -420,7 +429,8 @@ MeshOverlayCorner MeshOverlayResolveCorner(MeshOverlayData d, uint vid)
         c.corner = vid % 6u;
         c.vertex[0] = vid / 6u;
         c.vertex[1] = c.vertex[0];
-        c.state = uint(gMeshOverlayElements[d.sections.x + c.vertex[0] * 3u].w + 0.5);
+        let record = d.sections.x + c.vertex[0] * kMeshOverlayVertexRecords;
+        c.state = uint(gMeshOverlayElements[record].w + 0.5);
         break;
     }
     }
@@ -453,6 +463,7 @@ MeshOverlayVSOut MeshOverlayWeightFace(MeshOverlayData d, MeshOverlayVertex v, u
     o.rest = v.position;
     o.shape = float4(0, 0, 0, stretchView ? 4.0 : 0.0);
     o.facet = float3(0, 0, 0);
+    o.normal = float3(0, 0, 0);
     return o;
 }
 
@@ -476,7 +487,8 @@ float3 MeshOverlayGroupColour(uint group)
     return lerp(float3(1, 1, 1), pure, 0.75) * 0.95;
 }
 
-MeshOverlayVSOut MeshOverlayFace(MeshOverlayData d, MeshOverlayCorner c, float4 clip, uint tri)
+MeshOverlayVSOut MeshOverlayFace(MeshOverlayData d, MeshOverlayCorner c, float4 clip,
+                                 float3 viewNormal, uint tri)
 {
     if ((d.ctl.y & kMeshOverlayGroupFaces) != 0u)
     {
@@ -494,6 +506,7 @@ MeshOverlayVSOut MeshOverlayFace(MeshOverlayData d, MeshOverlayCorner c, float4 
         g.rest = float3(0, 0, 0);
         g.shape = float4(0, 0, 0, 0);
         g.facet = float3(0, 0, 0);
+        g.normal = float3(0, 0, 0);
         return g;
     }
     let markedOnly = (d.ctl.y & kMeshOverlayMarkedFacesOnly) != 0u;
@@ -530,6 +543,7 @@ MeshOverlayVSOut MeshOverlayFace(MeshOverlayData d, MeshOverlayCorner c, float4 
     o.rest = float3(0, 0, 0);
     o.shape = float4(0, 0, 0, shaded ? 3.0 : 0.0);
     o.facet = shaded ? clip.xyz * d.depth.yzw : float3(0, 0, 0);
+    o.normal = shaded ? viewNormal : float3(0, 0, 0);
     return o;
 }
 
@@ -603,6 +617,7 @@ MeshOverlayVSOut MeshOverlayEdge(MeshOverlayData d, MeshOverlayCorner c, float4 
     let along = atB ? len + 0.5 : -0.5;
     o.shape = float4(along, side * halfWidth, width * 0.5 + rimWidth + 0.5, dashed ? 1.25 : 1.0);
     o.facet = float3(0, 0, 0);
+    o.normal = float3(0, 0, 0);
     return o;
 }
 
@@ -650,6 +665,7 @@ MeshOverlayVSOut MeshOverlayDot(MeshOverlayData d, MeshOverlayCorner c, float4 c
     o.rest = float3(0, 0, 0);
     o.shape = float4(offset, radius + 0.5, 2);
     o.facet = float3(0, 0, 0);
+    o.normal = float3(0, 0, 0);
     return o;
 }
 
@@ -727,10 +743,16 @@ public MeshOverlayVSOut MeshOverlayVertexStage<S : IMeshOverlaySkin>(MeshOverlay
     float4 clip[2];
     uint vertexState[2];
     MeshOverlayVertex vertex[2];
+    // A face's second position is its first moved along the normal, through
+    // the same skinning: every product's clip position is affine in the
+    // vertex, so the two apart are the skinned normal, mapped as the facet is.
+    let faces = d.ctl.x == kMeshOverlayFaces;
     [unroll]
     for (int k = 0; k < 2; ++k)
     {
         vertex[k] = MeshOverlayFetch(d, c.vertex[k], vertexState[k]);
+        if (k == 1 && faces)
+            vertex[k].position += vertex[k].normal;
         clip[k] = S.ClipPosition(vertex[k]);
     }
 
@@ -745,7 +767,8 @@ public MeshOverlayVSOut MeshOverlayVertexStage<S : IMeshOverlaySkin>(MeshOverlay
 
     switch (d.ctl.x)
     {
-    case kMeshOverlayFaces: return MeshOverlayFace(d, c, clip[0], vid / 3u);
+    case kMeshOverlayFaces:
+        return MeshOverlayFace(d, c, clip[0], (clip[1].xyz - clip[0].xyz) * d.depth.yzw, vid / 3u);
     case kMeshOverlayEdges: return MeshOverlayEdge(d, c, clip[0], clip[1]);
     default: return MeshOverlayDot(d, c, clip[0]);
     }
@@ -760,8 +783,8 @@ float3 MeshOverlayStretchColour(float stretch)
 }
 
 // A see-through face: thin face-on and dense edge-on, as an X-ray is, so the
-// outline of every layer shows through the ones in front of it; a little
-// darker as it turns away, so the facets of one colour still read as a shape.
+// outlines and folds read through it; a little darker as it turns away, so
+// the facets of one colour still read as a shape.
 float4 MeshOverlayShadeFace(float4 c, float facing)
 {
     return float4(c.rgb * (0.8 + 0.2 * facing), saturate(c.a * (1.75 - 1.25 * facing)));
@@ -807,10 +830,14 @@ float4 psMeshOverlay(MeshOverlayVSOut input) : SV_Target
 
     if (input.shape.w > 2.5)
     {
+        // The vertex normals, or where the geoset has none the facet's:
         // core::MeshOverlayFacing, which the G0 test holds to the view normal.
+        let smooth = length(input.normal);
         let n = cross(across, down);
         let len = length(n);
-        let facing = (len > 1e-20) ? abs(n.z) / len : 1.0;
+        let facing = (smooth > 1e-20) ? abs(input.normal.z) / smooth
+                     : (len > 1e-20)  ? abs(n.z) / len
+                                      : 1.0;
         return MeshOverlayShadeFace(input.color, facing);
     }
 

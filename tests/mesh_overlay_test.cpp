@@ -141,6 +141,7 @@ TEST_CASE("An edge hides with an end or with every face beside it", "[mesh_overl
 
 TEST_CASE("The element buffer is what the vertex stages pull", "[mesh_overlay]") {
     const std::vector<Vector3f> positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {1, 1, 0.5f}};
+    const std::vector<Vector3f> normals = {{0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0.6f, 0, 0.8f}};
     // Vertex 3 skins through bones 7 and 2 at 128/255 and 127/255.
     std::vector<u8> weights(16, 0);
     std::vector<u8> bones(16, 0);
@@ -151,9 +152,9 @@ TEST_CASE("The element buffer is what the vertex stages pull", "[mesh_overlay]")
     const auto edges = BuildMeshEdges(kQuad, 4);
     const auto layout = MeshOverlayLayoutFor(4, static_cast<u32>(edges.size()), 2);
     CHECK(layout.vertexBase == 0);
-    CHECK(layout.edgeBase == 12);
-    CHECK(layout.faceBase == 17);
-    CHECK(layout.elementCount == 19);
+    CHECK(layout.edgeBase == 16);
+    CHECK(layout.faceBase == 21);
+    CHECK(layout.elementCount == 23);
 
     MeshElementStates s;
     const u32 v3[] = {3};
@@ -165,13 +166,14 @@ TEST_CASE("The element buffer is what the vertex stages pull", "[mesh_overlay]")
     std::vector<f32> out(layout.elementCount * 4, -1.0f);
     PackMeshOverlay(out,
                     {.positions = positions,
+                     .normals = normals,
                      .boneWeights = weights,
                      .boneIndices = bones,
                      .indices = kQuad,
                      .edges = edges},
                     &s, layout);
 
-    const f32* v = &out[3 * 3 * 4];
+    const f32* v = &out[3 * kMeshOverlayVertexRecords * 4];
     CHECK(v[0] == 1.0f);
     CHECK(v[1] == 1.0f);
     CHECK(v[2] == 0.5f);
@@ -181,6 +183,10 @@ TEST_CASE("The element buffer is what the vertex stages pull", "[mesh_overlay]")
     CHECK(v[5] == 127.0f / 255.0f);
     CHECK(v[8] == 7.0f);
     CHECK(v[9] == 2.0f);
+    // See-Through's smooth shading.
+    CHECK(v[12] == 0.6f);
+    CHECK(v[13] == 0.0f);
+    CHECK(v[14] == 0.8f);
 
     const f32* face = &out[(layout.faceBase + 1) * 4];
     CHECK(face[0] == 2.0f);
@@ -203,9 +209,12 @@ TEST_CASE("A rigid geoset packs zero weights, a broken triangle packs hidden", "
     PackMeshOverlay(out, {.positions = positions, .indices = indices, .edges = edges}, nullptr,
                     layout);
     for (u32 i = 0; i < 3; ++i) {
-        CHECK(out[(i * 3 + 1) * 4] == 0.0f);
-        CHECK(out[(i * 3 + 2) * 4] == 0.0f);
-        CHECK(out[i * 3 * 4 + 3] == 0.0f);
+        const u32 r = i * kMeshOverlayVertexRecords;
+        CHECK(out[(r + 1) * 4] == 0.0f);
+        CHECK(out[(r + 2) * 4] == 0.0f);
+        CHECK(out[r * 4 + 3] == 0.0f);
+        // No normals: the face is shaded by its facet.
+        CHECK(out[(r + 3) * 4 + 2] == 0.0f);
     }
     CHECK(out[(layout.faceBase + 1) * 4 + 3] == static_cast<f32>(kMeshElementHidden));
 }

@@ -450,6 +450,11 @@ struct ParseResult {
 /// @p args excludes the program name.
 ParseResult Parse(std::span<const std::string> args);
 
+/// Model paths and nothing else, as the shell launches the viewer for a file:
+/// a command line that hands its models to a viewer already open
+/// (platform/viewer_instance.h). Any option keeps the run its own.
+bool OnlyDocuments(std::span<const std::string> args);
+
 /// The `--help` text, grouped, one line per option.
 std::string HelpText();
 

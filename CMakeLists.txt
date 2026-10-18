@@ -2325,6 +2325,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The entry point: parse, settle the platform, dispatch on the run mode.
     tools/basic_viewer/main.cpp
     tools/basic_viewer/platform/platform_paths.cpp
+    # A model the shell opens while this exe's viewer is up goes to that viewer.
+    tools/basic_viewer/platform/viewer_instance.cpp
     # The command line as a table of options, and the work each mode runs on the app.
     tools/basic_viewer/cli/cli_options.cpp
     tools/basic_viewer/cli/cli_commands.cpp

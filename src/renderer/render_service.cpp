@@ -1267,6 +1267,8 @@ bool RenderService::WriteBakedGeometry(model::RenderModel& rm, model::GPUGeoset&
     geo.localCentroid = BoxCentre(v.positions);
     if (geo.liveOverlay) {
         geo.liveOverlay->positions.assign(v.positions.begin(), v.positions.end());
+        if (v.normals.size() == v.positions.size())
+            geo.liveOverlay->normals.assign(v.normals.begin(), v.normals.end());
         rm.overlay.Touch(geo.geosetId);
     }
     return true;
@@ -1399,6 +1401,7 @@ bool RenderService::SetGeosetGeometry(u32 actor, i32 geosetId, const GeosetVerti
     geo->localCentroid = BoxCentre(positions);
     if (geo->liveOverlay) {
         geo->liveOverlay->positions.assign(positions.begin(), positions.end());
+        geo->liveOverlay->normals.assign(normals.begin(), normals.end());
         rm.overlay.Touch(geosetId);
     }
     return true;

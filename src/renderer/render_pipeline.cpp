@@ -1879,6 +1879,8 @@ void RenderPipeline::DestroyTarget(RenderTargetId id) {
     impl_->gfx_->Destroy(t.linearDepthHistory);
     impl_->gfx_->Destroy(t.bloomScratchA);
     impl_->gfx_->Destroy(t.bloomScratchB);
+    impl_->gfx_->Destroy(t.faceColor);
+    impl_->gfx_->Destroy(t.faceDepth);
     if (t.swap != gfx::SwapChainHandle::Invalid) {
         // color / colorLinear are owned by the swap-chain — released with it.
         impl_->gfx_->DestroySwapChain(t.swap);
@@ -1916,6 +1918,8 @@ void RenderPipeline::ResizePrimaryTarget(i32 w, i32 h) {
     impl_->gfx_->Destroy(t.linearDepthHistory);
     impl_->gfx_->Destroy(t.bloomScratchA);
     impl_->gfx_->Destroy(t.bloomScratchB);
+    impl_->gfx_->Destroy(t.faceColor);
+    impl_->gfx_->Destroy(t.faceDepth);
 
     if (t.swap != gfx::SwapChainHandle::Invalid) {
         impl_->gfx_->ResizeSwapChain(t.swap, w, h);
@@ -1951,6 +1955,8 @@ void RenderPipeline::ResizePrimaryTarget(i32 w, i32 h) {
     t.linearDepthHistory = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
     t.bloomScratchA = impl_->gfx_->CreateColorTarget(w, h, kHdrSceneFormat);
     t.bloomScratchB = impl_->gfx_->CreateColorTarget(w, h, kHdrSceneFormat);
+    t.faceColor = gfx::TextureHandle::Invalid;
+    t.faceDepth = gfx::TextureHandle::Invalid;
     t.width = w;
     t.height = h;
 
@@ -2182,6 +2188,8 @@ void RenderPipeline::CleanupGFX() {
             impl_->gfx_->Destroy(t.linearDepthHistory);
             impl_->gfx_->Destroy(t.bloomScratchA);
             impl_->gfx_->Destroy(t.bloomScratchB);
+            impl_->gfx_->Destroy(t.faceColor);
+            impl_->gfx_->Destroy(t.faceDepth);
         }
     }
     impl_->targets_.clear();
@@ -3187,6 +3195,33 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // debug overlays and SD's ImGui interleaved between them. Giving each slot
     // its own pass boundary would change both pixels and cost.
     auto runScenePass = [&] {
+    // See-Through's faces, before the scene block in a pass of their own
+    // (MeshOverlayRenderer::BeginFacePass): a colour with alpha, which the HDR
+    // scene's has not, and a depth only the faces write. The scene pass lays
+    // their colour over its grid.
+    mesh_overlay::OverlayTarget faceLayout;
+    faceLayout.rtv = gfx::Format::R16G16B16A16_FLOAT;
+    faceLayout.dsv = impl_->depthStencilFormat_;
+    bool facePass = false;
+    if (dbg.overlay.nearest && MeshOverlay().WantsFacePass()) {
+        const i32 w = target.width;
+        const i32 h = target.height;
+        if (target.faceColor == gfx::TextureHandle::Invalid)
+            target.faceColor = impl_->gfx_->CreateColorTarget(w, h, faceLayout.rtv);
+        if (target.faceDepth == gfx::TextureHandle::Invalid)
+            target.faceDepth = impl_->gfx_->CreateDepthTarget(w, h, faceLayout.dsv);
+        facePass = target.faceColor != gfx::TextureHandle::Invalid &&
+                   target.faceDepth != gfx::TextureHandle::Invalid;
+    }
+    if (facePass) {
+        WDX_GPU_ZONE(cmd, "SeeThroughFaces");
+        const f32 clear[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        cmd->BeginRenderPass(target.faceColor, target.faceDepth, clear, 1.0f, 0);
+        cmd->SetViewport({0, 0, (f32)target.width, (f32)target.height, 0, 1});
+        RenderFacePass(faceLayout);
+        cmd->EndRenderPass();
+    }
+
     // G-buffer MRT bind. In HD mode the scene pass writes 3 colour
     // attachments — scene HDR (slot 0), linear view-space depth (slot 1,
     // R32F), encoded world-space normal (slot 2, RGBA8). Mirrors the
@@ -3259,6 +3294,13 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     if (rs_.Settings().ShowGrid()) {
         WDX_GPU_ZONE(cmd, "Grid");
         rs_.Debug().RenderGrid();
+    }
+    if (facePass) {
+        mesh_overlay::OverlayTarget sceneLayout;
+        sceneLayout.rtv = SceneTargetFormat();
+        sceneLayout.extraCount = SceneExtraRtvFormats(sceneLayout.extra);
+        sceneLayout.dsv = impl_->depthStencilFormat_;
+        MeshOverlay().CompositeFaces(cmd, target.faceColor, sceneLayout);
     }
 
     {
@@ -4462,6 +4504,50 @@ void RenderPipeline::RenderGeosets(GeosetBucket bucket) {
         pass.Finish(ctx);
     }
     traceCtx = {};
+}
+
+void RenderPipeline::RenderFacePass(const mesh_overlay::OverlayTarget& target) {
+    shading::IShadingModel& active = ActiveShadingModel();
+    if (!active.IsAvailable() || rs_.Scene().Actors().All().empty())
+        return;
+
+    const Vector3f camPos = FrameCamera().GetSource();
+    render_detail::M2SortCamera m2Camera;
+    auto collected = render_detail::BuildDrawLists(
+        rs_.Scene().Actors().All(), ComputeSelectedLod(), camPos, active,
+        rs_.Settings().DebugUnlitOddGeosets(), &impl_->shadingModels_,
+        M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera), render_detail::DrawCull::View);
+
+    core::PassContext ctx;
+    ctx.viewportWidth = Width();
+    ctx.viewportHeight = Height();
+    ctx.cameraPos = camPos;
+    ctx.view = FrameCamera().GetViewMatrix();
+    ctx.projection = FrameCamera().ProjectionRH(
+        Height() > 0 ? static_cast<f32>(Width()) / static_cast<f32>(Height()) : 1.0f);
+    ctx.profile = &ActiveProfile();
+    ctx.debug = impl_->frameDebug_;
+    ctx.debugTarget = impl_->frameDebugTarget_;
+    SetShadowInputs(ctx);
+
+    // Each surface in the pass that draws it, as the scene does. A model draws
+    // nothing of its own here and binds no PSO, so only the overlay's, built
+    // for @p target, meet this pass.
+    using FacePass = mesh_overlay::MeshOverlayRenderer::FacePass;
+    auto& overlay = MeshOverlay();
+    shading::SurfacePass pass(impl_->shadingModels_);
+    for (const FacePass walk : {FacePass::Depth, FacePass::Colour}) {
+        overlay.BeginFacePass(walk, target);
+        ctx.pass = core::PassSlot::OpaqueColor;
+        for (const auto& item : collected.lists.opaque)
+            pass.Submit(item, ctx, collected);
+        pass.Finish(ctx);
+        ctx.pass = core::PassSlot::TransparentScene;
+        for (const auto& item : collected.lists.transparent)
+            pass.Submit(item, ctx, collected);
+        pass.Finish(ctx);
+    }
+    overlay.EndFacePass();
 }
 
 void RenderPipeline::RenderPrepass() {

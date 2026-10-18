@@ -74,6 +74,24 @@ public:
     ///        surfaces the geoset draws.
     void Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& draw);
 
+    /// The two walks of See-Through's face pass (core::MeshOverlayStyle::nearest).
+    enum class FacePass : u8 { None, Depth, Colour };
+
+    /// @brief Whether this frame's faces want a pass of their own, before the
+    ///        scene's: a colour target with alpha and a depth of its own,
+    ///        which CompositeFaces then lays over the scene.
+    bool WantsFacePass() const;
+
+    /// @brief Every model is walked once per pass, and Emit draws the faces
+    ///        alone, into @p target: their depth, then their colour where it
+    ///        is the nearest, each pixel once. EndFacePass after the colour walk.
+    void BeginFacePass(FacePass pass, const OverlayTarget& target);
+    void EndFacePass();
+
+    /// @brief The face pass's colour, premultiplied, over the scene pass.
+    void CompositeFaces(gfx::IGFXCommandList* cmd, gfx::TextureHandle faces,
+                        const OverlayTarget& target);
+
     /// @brief Destroy everything this owns while the device is alive.
     void Release();
 
@@ -89,6 +107,10 @@ private:
         bool occluded = false;
         bool markedOnly = false;
         bool translucent = false;
+        FacePass facePass = FacePass::None;
+        // The colour walk's faces blend each pixel once, so a face doubled
+        // back to back at one depth adds no second layer.
+        bool once = false;
         gfx::Format rtv = gfx::Format::Unknown;
         gfx::Format extra0 = gfx::Format::Unknown;
         gfx::Format extra1 = gfx::Format::Unknown;
@@ -121,6 +143,11 @@ private:
     // What a draw with no weight view binds at t18: 1 KB of zeroes, made once.
     gfx::BufferHandle zeroSlots_ = gfx::BufferHandle::Invalid;
     std::map<PsoKey, gfx::PipelineHandle> psos_;
+    // CompositeFaces: the full-screen blit, a PSO per scene layout (only the
+    // target fields of the key are set).
+    gfx::ShaderHandle blitVs_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle blitPs_ = gfx::ShaderHandle::Invalid;
+    std::map<PsoKey, gfx::PipelineHandle> composites_;
 
     core::DebugFrame frame_;
     bool targetEncodesSrgb_ = false;
@@ -134,6 +161,15 @@ private:
     u32 hovered_ = core::kMeshMarkUnset;
     // The (actor, geoset) pairs emitted this frame.
     std::set<std::pair<const model::RenderModel*, i32>> emitted_;
+    // The face pass under way, the pairs its walk has emitted, and those whose
+    // faces its colour walk drew, which the scene's Emit then leaves out.
+    FacePass facePass_ = FacePass::None;
+    OverlayTarget faceTarget_;
+    std::set<std::pair<const model::RenderModel*, i32>> facePassEmitted_;
+    std::set<std::pair<const model::RenderModel*, i32>> facesDrawn_;
+    // Deforming geosets packed this frame: under the face pass each is emitted
+    // three times a frame, and its element buffer's ring holds four maps.
+    std::set<std::pair<const model::RenderModel*, i32>> packed_;
 };
 
 } // namespace whiteout::flakes::renderer::mesh_overlay

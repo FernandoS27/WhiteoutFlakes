@@ -505,3 +505,13 @@ TEST_CASE("The interchange flags take a unit", "[viewer][cli]") {
         CHECK(*bad.exitCode != 0);
     }
 }
+
+TEST_CASE("Only a command line of models is one the shell made", "[viewer][cli]") {
+    using Args = std::vector<std::string>;
+    CHECK(OnlyDocuments(Args{"C:\\Models\\footman.mdx"}));
+    CHECK(OnlyDocuments(Args{"C:\\a b\\grunt.m3", "D:\\Models\\knight.wem"}));
+    CHECK_FALSE(OnlyDocuments(Args{}));
+    CHECK_FALSE(OnlyDocuments(Args{"--backend", "vulkan", "C:\\Models\\footman.mdx"}));
+    CHECK_FALSE(OnlyDocuments(Args{"C:\\Models\\footman.mdx", "-b", "d3d11"}));
+    CHECK_FALSE(OnlyDocuments(Args{"--mcp-http"}));
+}

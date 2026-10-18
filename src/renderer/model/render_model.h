@@ -84,6 +84,8 @@ struct StagedMaterial {
 /// by every actor on the same template.
 struct MeshOverlaySource {
     std::vector<Vector3f> positions;
+    /// What See-Through shades the faces by; empty draws them flat.
+    std::vector<Vector3f> normals;
     /// Four bytes per vertex when the weights ride inside the vertex record
     /// (`.m3`); empty when a separate bone stream carries them, which the
     /// overlay re-packs from the actor's SkinningSystem exactly as the upload did.

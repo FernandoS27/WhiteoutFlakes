@@ -5,6 +5,7 @@
 #include "io/wem/wem_profiles.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <charconv>
@@ -896,8 +897,15 @@ ParseResult Parse(std::span<const std::string> args) {
     return result;
 }
 
+// Every option starts with a dash, and the shell passes absolute paths.
+bool OnlyDocuments(std::span<const std::string> args) {
+    return !args.empty() &&
+           std::none_of(args.begin(), args.end(), [](const std::string& arg) { return arg.empty() || arg[0] == '-'; });
+}
+
 std::string HelpText() {
     std::string out = "Usage: WhiteoutFlakes [options] [<model-path>...]\n";
+    out += "Model paths alone, while this exe's viewer is open on Windows, open as tabs of it.\n";
     for (const Group group :
          {Group::Viewer, Group::Content, Group::Conversion, Group::Capture, Group::Gates}) {
         out += "\n";

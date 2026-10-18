@@ -1000,7 +1000,7 @@ void M2CombinerShading::Draw(const render_detail::DrawItem& item, const core::Pa
     const bool normals = ctx.pass == core::PassSlot::Normals;
     // 12.1 never draws a projector batch as geometry.
     if (surf->projection == M2Projection::Projected) {
-        if (!normals)
+        if (!normals && passDebug_.drawSurfaces)
             DrawProjected(item, *surf, geo, ctx);
         return;
     }
@@ -1132,7 +1132,10 @@ void M2CombinerShading::Draw(const render_detail::DrawItem& item, const core::Pa
         gfxDev->UnmapBuffer(drawCb_);
     }
 
-    cmd->BindPipeline(pso);
+    // Not in a view that leaves the surfaces to the overlay: See-Through's face
+    // pass draws into a target of its own (MeshOverlayRenderer::BeginFacePass).
+    if (passDebug_.drawSurfaces)
+        cmd->BindPipeline(pso);
     if (row == M2DepthRow::Mark)
         cmd->SetStencilRef(table->StencilMark());
     cmd->BindVertexBuffer(0, geo.Stream(core::StreamId::Base), geo.baseStride);

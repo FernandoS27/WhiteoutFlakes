@@ -122,6 +122,8 @@ TEST_CASE("The see-through mesh is the overlay's translucent faces alone", "[deb
     CHECK_FALSE(f.overlay.occluded);
     CHECK_FALSE(f.overlay.edges);
     CHECK_FALSE(f.overlay.vertices);
+    // But of its own faces only the nearest blends: the layers never add up.
+    CHECK(f.overlay.nearest);
     // Only the see-through faces blend or shade.
     for (u8 v = 0; v <= kLastView; ++v) {
         CAPTURE(int(v));
@@ -129,6 +131,7 @@ TEST_CASE("The see-through mesh is the overlay's translucent faces alone", "[deb
             continue;
         const DebugFrame other = ResolveDebugFrame(static_cast<DebugView>(v));
         CHECK_FALSE(other.overlay.translucent);
+        CHECK_FALSE(other.overlay.nearest);
         CHECK_FALSE(other.overlay.shaded);
     }
 }

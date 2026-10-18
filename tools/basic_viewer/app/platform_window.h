@@ -45,10 +45,11 @@ struct WindowEvents {
     /// The user asked the window to close — its close button, Alt+F4. False
     /// keeps it open. `RequestClose` does not ask.
     std::function<bool()> closing;
-    // ---- A Mac's alone: nothing raises these anywhere else ----
     /// Files handed to the application, as UTF-8 paths: dropped on the window,
-    /// or opened from the Finder.
+    /// opened from the Finder, or handed over by another launch of this exe
+    /// (platform/viewer_instance.h).
     std::function<void(std::vector<std::string> paths)> openPaths;
+    // ---- A Mac's alone: nothing raises these anywhere else ----
     /// Two fingers on a trackpad, in `scroll`'s units. True when taken; false
     /// leaves the event to `scroll`, as a wheel's.
     std::function<bool(f64 xoffset, f64 yoffset)> trackpadScroll;
@@ -126,8 +127,8 @@ private:
     static void CursorPosCallback(GLFWwindow* w, double x, double y);
     static void ScrollCallback(GLFWwindow* w, double xoff, double yoff);
     static void WindowCloseCallback(GLFWwindow* w);
-#if defined(__APPLE__)
     static void DropCallback(GLFWwindow* w, int count, const char** paths);
+#if defined(__APPLE__)
     /// A Control-click is the right button's on a Mac, until that press ends.
     bool controlClick_ = false;
 #endif
@@ -142,6 +143,8 @@ private:
     i32 lastFbW_ = 0;
     i32 lastFbH_ = 0;
     bool inCallbackRedraw_ = false;
+    /// Where Dear ImGui keeps the window layout; it holds the pointer.
+    std::string layoutFile_;
 };
 
 } // namespace whiteout::flakes

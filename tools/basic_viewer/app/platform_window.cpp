@@ -6,6 +6,7 @@
 #include "imgui_app_icon.h"
 #include "imgui_theme.h"
 #include "localization.h"
+#include "platform/viewer_instance.h"
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
 #include "settings_ini.h"
@@ -224,8 +225,8 @@ bool PlatformWindow::Open(i32 width, i32 height, gfx::GfxApi api, bool visible,
     glfwSetCursorPosCallback(window_, &PlatformWindow::CursorPosCallback);
     glfwSetScrollCallback(window_, &PlatformWindow::ScrollCallback);
     glfwSetWindowCloseCallback(window_, &PlatformWindow::WindowCloseCallback);
-#if defined(__APPLE__)
     glfwSetDropCallback(window_, &PlatformWindow::DropCallback);
+#if defined(__APPLE__)
     mac::InstallGestureMonitor();
 #endif
     ApplyWindowIcon(window_);
@@ -233,6 +234,13 @@ bool PlatformWindow::Open(i32 width, i32 height, gfx::GfxApi api, bool visible,
     // The ImGui context before InitDevice: InitBlsShaders calls
     // RenderService::EnsureImGui, whose renderer reads io.Fonts on first Render.
     InitImGui(dpiScale);
+    // The layout beside the settings, not in the working directory, which for
+    // a model double-clicked in Explorer is that model's folder. A hidden run
+    // keeps ImGui's own.
+    if (visible) {
+        layoutFile_ = io::PathToUtf8(SettingsIniPath().parent_path() / "imgui.ini");
+        ImGui::GetIO().IniFilename = layoutFile_.c_str();
+    }
     // After it: the tint is the style's menu bar.
     TintWindowChrome(window_);
 
@@ -342,6 +350,14 @@ void PlatformWindow::PollEvents() {
     if (std::vector<std::string> paths = mac::TakeOpenedPaths(); !paths.empty() && events_.openPaths)
         events_.openPaths(std::move(paths));
 #endif
+    // The launch that handed these over let the window come forward.
+    if (std::vector<std::string> paths = platform::TakeHandedDocuments(); !paths.empty()) {
+        if (glfwGetWindowAttrib(window_, GLFW_ICONIFIED))
+            glfwRestoreWindow(window_);
+        glfwFocusWindow(window_);
+        if (events_.openPaths)
+            events_.openPaths(std::move(paths));
+    }
 }
 
 bool PlatformWindow::SyncFramebufferSize() {
@@ -492,13 +508,11 @@ void PlatformWindow::ScrollCallback(GLFWwindow* w, [[maybe_unused]] double xoff,
         self->events_.scroll(yoff);
 }
 
-#if defined(__APPLE__)
 void PlatformWindow::DropCallback(GLFWwindow* w, int count, const char** paths) {
     auto* self = static_cast<PlatformWindow*>(glfwGetWindowUserPointer(w));
     if (self && self->events_.openPaths && count > 0)
         self->events_.openPaths(std::vector<std::string>(paths, paths + count));
 }
-#endif
 
 // GLFW has already raised the close flag when this runs; clearing it again is
 // how a close is refused.

@@ -43,6 +43,7 @@ class Wc3DebugPrograms;
 }
 namespace mesh_overlay {
 class MeshOverlayRenderer;
+struct OverlayTarget;
 }
 namespace core {
 struct DisplayCurve;
@@ -402,6 +403,9 @@ private:
     // selection is the mixed-shading work.
     shading::IShadingModel& ActiveShadingModel();
     void RenderGeosets(GeosetBucket bucket);
+    // See-Through's face pass: every surface walked twice, the overlay drawing
+    // its faces' depth and then their colour (MeshOverlayRenderer::BeginFacePass).
+    void RenderFacePass(const mesh_overlay::OverlayTarget& target);
     // World of Warcraft's prepass: the opaque `.m2` surfaces' depth, marks and normals.
     void RenderPrepass();
     // StarCraft II's prepass (D7): the M3 opaque surfaces' linear depth and
