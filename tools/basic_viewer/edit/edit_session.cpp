@@ -867,6 +867,15 @@ void EditSession::FollowClips(const EditStep& step, bool forward) {
                                : (c < remove->index ? c : c + 1);
         impl_->handles.Remap(HandleKind::Clip, remap, Remover());
     }
+    // A reordering moves each clip to its new index, and its undo back: the
+    // handles, the pose strip and the timeline stay on the clip they named.
+    if (const auto* order = std::get_if<ClipOrderEdit>(&step.kind)) {
+        const std::vector<u32> remap = forward ? order->remap : InverseRemap(order->remap);
+        impl_->handles.Remap(HandleKind::Clip, remap, Remover());
+        for (u32* clip : {&impl_->poseStrip.clip, &impl_->timeline.clip})
+            if (*clip < remap.size())
+                *clip = remap[*clip];
+    }
     // The Skin pose strip's Animation base names a clip the same way: a removal
     // renumbers it, and a strip on the removed clip goes back to Rest rather
     // than onto whichever animation slid into its index (§11.1).
@@ -1731,7 +1740,7 @@ bool EditSession::Commit(Kind edit) {
     return Commit(EditStep(std::move(edit)));
 }
 
-static_assert(std::variant_size_v<EditStep::Kinds> == 42, "a kind added to EditStep needs its Commit line below");
+static_assert(std::variant_size_v<EditStep::Kinds> == 43, "a kind added to EditStep needs its Commit line below");
 template bool EditSession::Commit<NodeRestEdit>(NodeRestEdit);
 template bool EditSession::Commit<NodePropsEdit>(NodePropsEdit);
 template bool EditSession::Commit<NodeAddEdit>(NodeAddEdit);
@@ -1750,6 +1759,7 @@ template bool EditSession::Commit<TextureRemoveEdit>(TextureRemoveEdit);
 template bool EditSession::Commit<AnimEdit>(AnimEdit);
 template bool EditSession::Commit<ClipAddEdit>(ClipAddEdit);
 template bool EditSession::Commit<ClipRemoveEdit>(ClipRemoveEdit);
+template bool EditSession::Commit<ClipOrderEdit>(ClipOrderEdit);
 template bool EditSession::Commit<ExtentEdit>(ExtentEdit);
 template bool EditSession::Commit<MeshPropsEdit>(MeshPropsEdit);
 template bool EditSession::Commit<MeshMergeEdit>(MeshMergeEdit);

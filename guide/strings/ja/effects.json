@@ -14,7 +14,7 @@
   "leg.strip": "<strong>ストリップ。</strong>アニメーションが今どこにあるか、そしてそこでエフェクトが放出するかどうか。",
 
   "for.p1": "エフェクトはノードであり、配置とリンクは<a href=\"nodes.html\">ノード</a>で行います。しかし、それをエフェクトにしているのは、数値の並ぶ長いフォームと、動いて初めてわかる見た目です。そこでこのワークスペースは、モデルを画面から外し、エフェクトだけを、毎回同じように再生します。これで、変更の結果を、そのまま見ることができます。",
-  "for.p2": "種類は、Warcraft III のものです。{{UI:effects.new}}のツールチップに、その名前が挙げられています：{{UIT:effects.new.tip}}レールに{{UI:ribbon.mode.effects}}があるのは、プロファイルがそのいずれかを保持できるモデルの場合だけです。",
+  "for.p2": "Warcraft III の種類は、{{UI:effects.new}} のツールチップが挙げるものです：{{UIT:effects.new.tip}} StarCraft II や Heroes のモデルでは、パーティクルシステム、トレイル、スプラインリボンが種類になります（下記）。{{UI:ribbon.mode.effects}} がレールに出るのは、プロファイルがそのいずれかを持てるモデルだけです。",
 
   "c.ribbon": "リボンには、最初の 3 つの代わりに、固有の 3 つのツールがあります。",
   "c.next": "パネルのリストで、前のエフェクトと、次のエフェクト。",
@@ -32,6 +32,18 @@
   "w.4": "パネルで、見た目を設定します。テクスチャと、そのどのセルを再生するか、次に、パーティクルの寿命の最初、中間、最後での色、不透明度、サイズです。",
   "w.5": "{{UI:effects.numbers}}を読みます。ステージ上で生きているパーティクルの数を、ゲームがそのエミッターのために確保する数と比べて表示します。また、設定に問題が起こりそうな箇所では、フォームにオレンジ色の警告が表示されます。",
   "note": "<strong>リボンは、動かなければなりません。</strong>リボンは軌跡なので、止まっていると何も描きません。ステージに、{{UI:effects.motion.still}}以外の{{UI:effects.motion}}を与えます。",
+
+  "h.sc2": "StarCraft II のシステムとリボン",
+  "sc2.p1": "StarCraft II モデルのエフェクトは、ゲーム自身のパーティクルとリボンのコードでステージ上で再生されます。そのため、そこで動くものはゲームと同じように動きます。ツールは種類によって変わります。パーティクルシステムには次のツールがあります：",
+  "c.sc2ribbon": "トレイルには専用の {{UI:effects.tool.shape}}、{{UI:effects.tool.flight}}、{{UI:effects.tool.waves}}、{{UI:effects.tool.look}}、{{UI:effects.tool.field}} があり、スプラインリボンには {{UI:effects.tool.curve}}、{{UI:effects.tool.waves}}、{{UI:effects.tool.look}}、{{UI:effects.tool.field}} があります。{{UIT:effects.tool.curve.tip}}",
+  "sc2.panes": "リストの下に、パネルはシステム専用のセクションを加え、ステージも独自の要素をいくつか加えます：",
+  "sc2.flipbook": "<strong>{{UI:effects.flipbook.pane}}。</strong>セルが再生されるかどうかは、システムではなくマテリアルが決めます。マテリアルがマップしていないグリッドには {{UI:effects.flipbook.play}} が表示されます。セルの上をドラッグすると、再生の始まりと終わりが決まり、{{UI:effects.life.middle}} はその中間に置かれます。",
+  "sc2.life": "<strong>{{UI:effects.life}}。</strong>1 つのパーティクルの誕生から消滅までを 5 つのレーンで表示します。どのレーンもゲーム自身のカーブで描かれます：{{UI:effects.life.colour}}、{{UI:edit.field.alpha}}、{{UI:effects.life.size}}、{{UI:edit.panel.rotation}}、{{UI:effects.life.cells}}。各レーンには {{UI:edit.field.mid}}、中間点を一緒に動かす {{UI:effects.life.link}}、スムージングがあります。キー、中間点、ホールドのバーをドラッグします。",
+  "sc2.models": "<strong>{{UI:effects.models.pane}}。</strong>システムがクアッドの代わりに放つモデルです。{{UI:effects.models.add}} でゲームのデータから 1 つ選び、{{UI:edit.bit.random_spin_axis}} で各モデルをそれぞれの軸で回転させます。",
+  "sc2.pushed": "<strong>{{UI:effects.fields.pane}}。</strong>システムのチャンネルを使うモデルの力場です。強さは物理と同じようにここで編集でき、1 回のドラッグが 1 回の元に戻すになります。{{UI:effects.fields.show_in_physics}} でその他を開きます。",
+  "sc2.family": "<strong>ファミリー。</strong>リストでは、システムのトレイルの子（{{UI:effects.family.trail}}）と衝突の子（{{UI:effects.family.on_hit}}）が、その放出点（{{UI:effects.family.point}}）とともにシステムの下に並びます。{{UI:effects.family.warn}} と表示された行は、ポインターを置くと理由を示し、右クリックメニューでリンクを変更または削除できます。",
+  "sc2.world": "<strong>{{UI:effects.world}} と {{UI:effects.with_forces}}。</strong>{{UI:effects.show}} の横の {{UI:effects.with_forces}} は、モデルの力場をステージに持ち込み、モデル内と同じように押させます。{{UI:effects.emit}} の横の {{UI:effects.world}} では、マップの重力、ステージ専用の風と爆風、ステージを再生する {{UI:effects.quality}} を設定します。",
+  "sc2.lenses": "<strong>{{UI:effects.lenses}}。</strong>ビューバーのメニューで、6 つのレンズがシステムを読み取ります：{{UI:effects.lens.births}}、{{UI:effects.lens.velocity}}、{{UI:effects.lens.collisions}}、{{UI:effects.lens.draw_order}}、{{UI:effects.lens.children}}、{{UI:effects.lens.forces}}。",
 
   "next": "次へ：アニメーション"
 }

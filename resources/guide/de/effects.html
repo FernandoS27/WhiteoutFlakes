@@ -122,6 +122,7 @@
 <a class="sec" href="effects.html#controls">Die wichtigsten Bedienelemente</a>
 <a class="sec" href="effects.html#setup">Einrichten</a>
 <a class="sec" href="effects.html#work">So läuft die Arbeit</a>
+<a class="sec" href="effects.html#sc2">Die Systeme und Bänder von StarCraft II</a>
 </div>
 <div class="nav-ch part" data-ch="animations">
 <a class="ch" href="animations.html"><span class="n"></span>Animationen</a>
@@ -344,7 +345,7 @@
 
 <h2 id="for">Wofür er da ist</h2>
 <p>Ein Effekt ist ein Knoten, und platziert und verknüpft wird er in <a href="nodes.html">Knoten</a>. Was ihn aber zum Effekt macht, ist ein langes Formular voller Zahlen und ein Aussehen, das sich nur in Bewegung zeigt. Deshalb nimmt dieser Arbeitsbereich das Modell vom Bildschirm und spielt den Effekt für sich allein, jedes Mal auf dieselbe Weise, damit eine Änderung als das zu sehen ist, was sie ist.</p>
-<p>Die Arten sind die von Warcraft III. Der Tooltip von <span class="ui">Neu</span> nennt sie: Erstellt einen Effekt neben dem ausgewählten, an dessen Elternknoten: Partikelemitter 2, Band, PopcornFX-Emitter oder Partikelemitter. Die Seitenleiste hat <span class="ui">Effekte</span> nur bei einem Modell, dessen Profil eine davon enthalten kann.</p>
+<p>Die Arten von Warcraft III sind die, die der Tooltip von <span class="ui">Neu</span> nennt: Erstellt einen Effekt neben dem ausgewählten, an dessen Elternknoten: Partikelemitter 2, Band, PopcornFX-Emitter oder Partikelemitter. Die eines StarCraft-II- oder Heroes-Modells sind seine Partikelsysteme, seine Spuren und seine Spline-Bänder, siehe unten. Die Seitenleiste hat <span class="ui">Effekte</span> nur bei einem Modell, dessen Profil eine davon enthalten kann.</p>
 
 <h2 id="controls">Die wichtigsten Bedienelemente</h2>
 <div class="tw">
@@ -387,6 +388,32 @@
   <li>Lies <span class="ui">Zahlen</span>. Dort werden die Partikel, die auf der Bühne leben, gegen das gezählt, was das Spiel für den Emitter reserviert, und das Formular druckt eine Warnung in Orange, wo eine Einstellung wahrscheinlich schiefgeht.</li>
 </ol>
 <div class="note"><p><strong>Ein Band muss sich bewegen.</strong> Ein Band ist eine Spur, im Stillstand zeichnet es also nichts. Gib der Bühne eine andere <span class="ui">Bewegung</span> als <span class="ui">Ruhend</span>.</p></div>
+
+<h2 id="sc2">Die Systeme und Bänder von StarCraft II</h2>
+<p>Die Effekte eines StarCraft-II-Modells laufen auf der Bühne mit dem eigenen Partikel- und Bandcode des Spiels, was sich dort bewegt, bewegt sich also so wie im Spiel. Die Werkzeuge wechseln mit der Art. Ein Partikelsystem hat diese:</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Bedienelement</th><th>Was es tut</th><th>Taste</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Form</span></td><td>Wo ein Partikel entsteht: eine Seite des Quaders oder der Ebene ziehen, oder den Rand der Kugel, des Zylinders oder der Scheibe. Jede Größe ist zentriert, daher bewegt sich die Gegenseite mit.</td><td class="keys"><kbd>1</kbd></td></tr>
+      <tr><td><span class="ui">Richtung</span></td><td>Wohin die Partikel starten: die Richtungen, die ihnen die Startregel gibt. Bei einem Kegel ziehst du die Raute zum Ausrichten (Nicken und Gieren) und die zwei Punkte für die horizontale und vertikale Streuung; die anderen Regeln zeichnen die Starts von Partikeln, die überall in der Form entstehen.</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">Flug</span></td><td>Wie die Partikel fliegen: das Band, in dem alle fliegen, gebremst durch ihren Luftwiderstand und von ihrer Schwerkraft gezogen, so wie das Spiel sie bewegt. Ziehe die Rauten für die Geschwindigkeit und ihr Zufallsende, den Pfeil für die Schwerkraft, die Punkte für die beiden Lebensdauern und den Balken für den Luftwiderstand.</td><td class="keys"><kbd>3</kbd></td></tr>
+      <tr><td><span class="ui">Aussehen</span></td><td>Das Partikel selbst bei der Geburt, in der Mitte der Größe und beim Tod, so wie das Spiel es für diese Ansicht baut: Ziehe eine Ecke für die Größe dort, die Raute für die Drehung, den Ring, um die Mitte entlang des Flugs zu schieben, und den eigenen Griff der gezeichneten Art.</td><td class="keys"><kbd>5</kbd></td></tr>
+      <tr><td><span class="ui">Feld</span></td><td>Was ein Partikel nach dem Start spürt: Ziehe den Punkt der roten Kugel für den Vernichtungsradius, den Rand der Röhre und die Raute für das Rauschen und die Strecke, über die es einsetzt, und bei Geländekollision die Spitze des Abpralls für das Abprallen und seine Landung für die Reibung.</td><td class="keys"><kbd>6</kbd></td></tr>
+      <tr><td><span class="ui">Kurve</span><br><span class="ui">Wellen</span></td><td>Eine Spur hat eigene Werkzeuge <span class="ui">Form</span>, <span class="ui">Flug</span>, <span class="ui">Wellen</span>, <span class="ui">Aussehen</span> und <span class="ui">Feld</span>; ein Spline-Band hat <span class="ui">Kurve</span>, <span class="ui">Wellen</span>, <span class="ui">Aussehen</span> und <span class="ui">Feld</span>. Die eine Kurve des Bandes, wie das Spiel sie legt: Ziehe einen ihrer vier Punkte. Umschalt auf dem Punkt einer Tangente ändert ihren Faktor und behält die Richtung.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Unter der Liste fügt das Panel die eigenen Rubriken eines Systems hinzu und die Bühne ein paar eigene Dinge:</p>
+<ul>
+  <li><strong><span class="ui">Flipbook</span>.</strong> Ob seine Zellen spielen, was das Material entscheidet, nicht das System: Ein Raster, das das Material nicht zuordnet, bietet <span class="ui">Als Flipbook abspielen</span>. Ein Ziehen über die Zellen legt fest, wo der Durchlauf beginnt und endet, mit <span class="ui">Mitte</span> auf halbem Weg.</li>
+  <li><strong><span class="ui">Leben</span>.</strong> Das Leben eines Partikels von der Geburt bis zum Tod in fünf Bahnen, jede mit der eigenen Kurve des Spiels gezeichnet: <span class="ui">Farbe</span>, <span class="ui">Alpha</span>, <span class="ui">Größe</span>, <span class="ui">Drehung</span> und <span class="ui">Zellen</span>. Jede Bahn hat ihre <span class="ui">Mitte</span>, ein <span class="ui">Koppeln</span>, das Mittelpunkte gemeinsam bewegt, und ihre Glättung; ziehe einen Key, den Mittelpunkt oder den Balken eines Haltens.</li>
+  <li><strong><span class="ui">Modelle</span>.</strong> Die Modelle, die ein System statt seiner Quads wirft. <span class="ui">Hinzufügen</span> wählt eines aus den Spieldaten, und <span class="ui">Zufällige Drehachse</span> dreht jedes um eine eigene Achse.</li>
+  <li><strong><span class="ui">Geschoben von</span>.</strong> Die Kraftfelder des Modells, die die Kanäle des Systems nutzen. Jede Stärke wird hier bearbeitet, wie Physik sie bearbeitet, ein Rückgängig je Ziehen; <span class="ui">In Physik zeigen</span> öffnet den Rest.</li>
+  <li><strong>Die Familie.</strong> In der Liste stehen das Spur-Kind eines Systems (<span class="ui">Spur</span>) und sein Kollisions-Kind (<span class="ui">bei Treffer</span>) unter ihm, mit seinen Emissionspunkten (<span class="ui">Punkt</span>). Eine Zeile mit <span class="ui">feuert nie</span> sagt warum, wenn der Zeiger auf ihr ruht, und ihr Rechtsklickmenü ändert oder entfernt die Verknüpfung.</li>
+  <li><strong><span class="ui">Welt</span> und <span class="ui">Mit Kräften</span>.</strong> Neben <span class="ui">Zeigen</span> bringt <span class="ui">Mit Kräften</span> die Kraftfelder des Modells auf die Bühne, damit sie dort wie im Modell schieben. Neben <span class="ui">Ausstoß</span> legt <span class="ui">Welt</span> die Schwerkraft der Karte, einen Wind und eine Druckwelle der Bühne selbst und die <span class="ui">Qualität</span> fest, mit der die Bühne spielt.</li>
+  <li><strong><span class="ui">Linsen</span>.</strong> Im Menü der Ansichtsleiste lesen sechs Linsen ein System: <span class="ui">Geburten</span>, <span class="ui">Geschwindigkeit</span>, <span class="ui">Kollisionen</span>, <span class="ui">Zeichenreihenfolge</span>, <span class="ui">Kinder</span> und <span class="ui">Kräfte</span>.</li>
+</ul>
 
 <p class="next"><a href="animations.html">Weiter: Animationen</a></p>
 

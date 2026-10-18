@@ -153,6 +153,7 @@ McpHost::McpHost(ViewerApp& app) : app_(app) {
         {"editor_status", RunEditorStatus},
         {"scene_query", RunSceneQuery},
         {"render", RunRender},
+        {"effect_forecast", RunEffectForecast},
         {"select", RunCommandTool},
         {"selection_get", RunCommandTool},
         {"transform", RunCommandTool},

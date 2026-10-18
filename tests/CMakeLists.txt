@@ -307,6 +307,9 @@ wdx_add_edit_test(effect_stage_test effect_stage_test.cpp
 # the cone's latitude, the line emitter's fan, the flight path and the squares;
 # G9 — the Paths lens's back-projected birth against the sim.
 wdx_add_edit_test(effect_gizmo_test effect_gizmo_test.cpp)
+# StarCraft II effects' form tables (EDIT_MODE_SC2_EFFECTS_PLAN.md X1): every
+# reflected field in one row, the hiding rules, the units, the wave targets.
+wdx_add_edit_test(sc2_effect_fields_test sc2_effect_fields_test.cpp)
 # ---- Edit Mode: the Mesh workspace (EDIT_MODE_MESH_DESIGN.md §14) ----
 # G15 — a mesh's colour, alpha, flags, name and LOD, each read in the exported
 # model on the record found by geosetId, and merge: its result, its refusals
@@ -662,7 +665,7 @@ foreach(_edit_test edit_session_test viewport_profile_test node_edit_test node_c
                    node_link_test node_pick_test node_shapes_test node_emphasis_test bone_display_test
                    gizmo_math_test gizmo_handle_test
                    edit_space_test material_edits_test texture_sets_test material_preview_test profile_edits_test
-                   anim_sample_test anim_mdx_roundtrip_test anim_clip_test anim_key_test anim_transfer_test track_set_edits_test scene_tools_test merge_plan_test portrait_test profile_mask_test effect_stage_test effect_gizmo_test
+                   anim_sample_test anim_mdx_roundtrip_test anim_clip_test anim_key_test anim_transfer_test track_set_edits_test scene_tools_test merge_plan_test portrait_test profile_mask_test effect_stage_test effect_gizmo_test sc2_effect_fields_test
                    timeline_math_test anim_live_mesh_test mix_test anim_layers_test pose_stage_edits_test physics_edits_test physics_select_test physics_fit_test physics_list_test physics_create_test physics_forces_test physics_wheel_test physics_tune_test physics_problems_test physics_cloth_test extent_edits_test anim_track_test
                    mesh_edits_test mesh_pick_test skin_pick_test skin_view_test
                    skin_edits_test skin_pose_test skin_organic_test element_pick_test
@@ -991,6 +994,11 @@ if(WDX_ENABLE_M3)
     # appended per-RIB_ block, and the HotS corpus registration sweep (which
     # is what catches the emitterShape/ribbonType label swap).
     wdx_add_test(sc2_ribbon_sim_test sc2_ribbon_sim_test.cpp)
+    # The ribbon forecast is the live strip, and what the workspace finds on
+    # it (EDIT_MODE_SC2_EFFECTS_PLAN.md X8, X8b).
+    wdx_add_edit_test(ribbon_forecast_test ribbon_forecast_test.cpp)
+    target_compile_definitions(ribbon_forecast_test PRIVATE
+        WDX_SC2_RIBBON_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../tools/sc2_ribbon_oracle/golden")
     # The SC2 particle module against the same kind of oracle:
     # `tools/sc2_particle_oracle/` recorded these from the 4.8 client under
     # Unicorn, and this replays them with no emulator at test time.

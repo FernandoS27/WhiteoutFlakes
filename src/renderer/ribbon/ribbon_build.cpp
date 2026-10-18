@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace whiteout::flakes::renderer::ribbon {
 
@@ -141,6 +142,38 @@ i32 EmitFlatStrip(const std::vector<StripNode>& nodes, const Sc2Section& sec,
     return (i32)out.size() - before;
 }
 
+/// The plane a tube's ring lies in: BuildFrame's post-twist normal and
+/// binormal at a node.
+void TubeRingAxes(const Sc2Section& sec, const Vector3f& t, const Vector3f& up, f32 twist, Vector3f& N,
+                  Vector3f& B) {
+    Vector3f binormal, normal;
+    if (sec.smoothPath) {
+        binormal = up;
+        normal = vs::SafeNormalize(vs::Cross3(t, binormal), Vector3f{0, 0, 1});
+    } else {
+        binormal = vs::SafeNormalize(vs::Cross3(t, up), Vector3f{0, 1, 0});
+        normal = vs::SafeNormalize(vs::Cross3(t, binormal), Vector3f{0, 0, 1});
+    }
+    const vs::Mat3 rot = vs::MakeRotation(twist, t);
+    B = vs::MulVecMat3(binormal, rot);
+    N = vs::MulVecMat3(normal, rot);
+}
+
+/// Ring point @p k's outward offset, before the half width: normalized for a
+/// cylinder; a star pinches its even spokes to @p innerRadius (Ribbon.fx:527).
+Vector3f TubeRingOffset(const Sc2Section& sec, const Vector3f& N, const Vector3f& B, i32 k, f32 innerRadius) {
+    const f32 th = kTwoPi * (f32)k / (f32)sec.ringEdges;
+    const f32 cs = std::cos(th), sn = std::sin(th);
+    if (sec.xsec == m3::RibbonType::Cylinder)
+        return vs::SafeNormalize(vs::Add(vs::Scale(N, cs), vs::Scale(B, sn)), Vector3f{0, 0, 1});
+    // Star (BuildCrossSection type 3): EVEN spokes pinch to innerRadius,
+    // odd spokes stay at the outer radius — index 0 is inner. The ring
+    // holds 2·edges points (set at the call site), one inner + one outer
+    // per authored edge.
+    const f32 mag = ((k & 1) == 0) ? innerRadius : 1.0f;
+    return vs::Add(vs::Scale(N, cs * mag), vs::Scale(B, sn * mag));
+}
+
 /// Cylinder / star: a ring of `sec.ringEdges` vertices per node - the section
 /// perpendicular to the trail - with consecutive rings bridged into a closed
 /// tube (Ribbon.fx:521). The ring plane is BuildFrame's post-twist
@@ -150,46 +183,18 @@ i32 EmitTubeStrip(const std::vector<StripNode>& nodes, const Sc2Section& sec,
                   f32 innerRadius, std::vector<M3WorldVertex>& out) {
     const i32 before = (i32)out.size();
     const i32 ringEdges = sec.ringEdges;
-    // Cylinder / star: a ring of `ringEdges` vertices per node — the section
-    // perpendicular to the trail — with consecutive rings bridged into a closed
-    // tube (Ribbon.fx:521). The ring plane is BuildFrame's post-twist
-    // normal/binormal; the outward offset is the vertex normal, so the tube
-    // shades as a tube instead of a flat strip that vanishes edge-on.
     auto ringAxes = [&](const StripNode& n, Vector3f& N, Vector3f& B) {
-        const Vector3f t = n.tangent;
-        Vector3f binormal, normal;
-        if (sec.smoothPath) {
-            binormal = n.up;
-            normal = vs::SafeNormalize(vs::Cross3(t, binormal), Vector3f{0, 0, 1});
-        } else {
-            binormal = vs::SafeNormalize(vs::Cross3(t, n.up), Vector3f{0, 1, 0});
-            normal = vs::SafeNormalize(vs::Cross3(t, binormal), Vector3f{0, 0, 1});
-        }
-        const vs::Mat3 rot = vs::MakeRotation(n.twist, t);
-        B = vs::MulVecMat3(binormal, rot);
-        N = vs::MulVecMat3(normal, rot);
+        TubeRingAxes(sec, n.tangent, n.up, n.twist, N, B);
     };
-    // One ring vertex: outward direction (normalized for a cylinder; the star
-    // pinches odd spokes to innerRadius, Ribbon.fx:527), its world position,
-    // and the frame: the offset is the normal (the star's raw, pinched one, as
-    // the shader takes it), the trail tangent the tangent, cross(T, N) the
+    // One ring vertex: its outward direction, its world position, and the
+    // frame: the offset is the normal (the star's raw, pinched one, as the
+    // shader takes it), the trail tangent the tangent, cross(T, N) the
     // binormal.
     auto ringVert = [&](const StripNode& n, const Vector3f& N, const Vector3f& B, i32 k,
                         f32 u) {
         const f32 th = kTwoPi * (f32)k / (f32)ringEdges;
         const f32 cs = std::cos(th), sn = std::sin(th);
-        Vector3f o;
-        if (sec.xsec == m3::RibbonType::Cylinder)
-            o = vs::SafeNormalize(vs::Add(vs::Scale(N, cs), vs::Scale(B, sn)),
-                                  Vector3f{0, 0, 1});
-        else {
-            // Star (BuildCrossSection type 3): EVEN spokes pinch to innerRadius,
-            // odd spokes stay at the outer radius — index 0 is inner. The ring
-            // holds 2·edges points (set at the call site), one inner + one outer
-            // per authored edge.
-            const f32 mag = ((k & 1) == 0) ? innerRadius : 1.0f;
-            o = vs::Add(vs::Scale(N, cs * mag), vs::Scale(B, sn * mag));
-        }
+        const Vector3f o = TubeRingOffset(sec, N, B, k, innerRadius);
         const Vector3f t = n.tangent;
         // A spoke pinched to a zero inner radius has no offset to shade by;
         // it takes its direction.
@@ -234,18 +239,40 @@ i32 EmitSc2Strip(const std::vector<StripNode>& nodes, const Sc2Section& sec,
 
 } // namespace
 
+void Sc2SectionPoints(const Sc2Section& sec, const Vector3f& pos, const Vector3f& tangent, const Vector3f& up,
+                      f32 halfWidth, f32 twist, f32 innerRadius, const Vector3f& cameraDir,
+                      std::vector<Vector3f>& out) {
+    out.clear();
+    if (sec.tube) {
+        Vector3f N, B;
+        TubeRingAxes(sec, tangent, up, twist, N, B);
+        for (i32 k = 0; k < sec.ringEdges; ++k)
+            out.push_back(vs::Add(pos, vs::Scale(TubeRingOffset(sec, N, B, k, innerRadius), halfWidth)));
+        return;
+    }
+    const vs::Frame f = vs::BuildFrame(static_cast<int>(sec.xsec), tangent, up, cameraDir, 1.0f, 1.0f, twist,
+                                       sec.smoothPath);
+    const Vector3f half = vs::Scale(f.offset, halfWidth);
+    out.push_back(vs::Add(pos, half));
+    out.push_back(vs::Sub(pos, half));
+}
+
 namespace sc2 {
+
+f32 NoiseMute(f32 t, f32 edge, bool spline) {
+    // The near edge, or else the far one on a spline: alternatives, never a product.
+    if (t < edge)
+        return t / edge;
+    if (edge != 0.0f && t > (1.0f - edge) && spline)
+        return (1.0f - t) / edge;
+    return 1.0f;
+}
 
 Vector3f NoiseDisplacement(f32 t, f32 headU, f32 amplitude, f32 frequency,
                            f32 coherence, f32 edge, bool spline) {
-    // `FillVertices_Animated`'s order: the mute first — the near edge, or else
-    // the far one on a spline — then the two coordinates, then three samples
-    // each times the muted amplitude.
-    f32 amp = amplitude;
-    if (t < edge)
-        amp = amp * (t / edge);
-    else if (edge != 0.0f && t > (1.0f - edge) && spline)
-        amp = amp * ((1.0f - t) / edge);
+    // `FillVertices_Animated`'s order: the mute first, then the two
+    // coordinates, then three samples each times the muted amplitude.
+    const f32 amp = amplitude * NoiseMute(t, edge, spline);
     const f32 u = t * frequency;
     const f32 w = coherence * headU;
     const auto& table = ::whiteout::flakes::renderer::sc2::GlobalNoiseTable();
@@ -446,9 +473,10 @@ void RibbonEmitter::CollectNodesSc2(std::vector<RibbonElement>& elements,
         }
         n.up = vs::SafeNormalize(n.up, Vector3f{0, 0, 1});
         n.src = index;
+        n.birthU = e.birthU;
         nodes.push_back(n);
     };
-    for (usize i = 0; i < edges_.size(); ++i)
+    for (usize i = 0; i < elements.size(); ++i)
         appendNode(i);
     // Live head, while the emitter lays segments (D8). The game restamps its
     // head element only when a segment is appended; our edges_ are appended at
@@ -494,7 +522,7 @@ void RibbonEmitter::ResolveTangentsSc2(std::vector<Sc2Node>& nodes,
 /// Step 3: fAge per node, and in length mode the arc walk and tail cut that
 /// define it. The only step the cull method reaches.
 void RibbonEmitter::ResolveAgeSc2(const std::vector<RibbonElement>& elements,
-                                  std::vector<Sc2Node>& nodes) const {
+                                  std::vector<Sc2Node>& nodes, Sc2Cut* cut, bool trueStrip) const {
     const auto& s = desc_.sc2;
     const bool legacy = IntegratesOnCpu(s.simTechnique);
     // fAge per node. Time mode (cullMethod 0): the age fraction over the
@@ -527,13 +555,34 @@ void RibbonEmitter::ResolveAgeSc2(const std::vector<RibbonElement>& elements,
         const bool cutFound = walk.cut;
         usize keepFrom = 0;
         f32 cutU = elements[nodes.front().src].birthU; // oldest kept birthU (no-cut default)
-        if (cutFound) {
+        // A replay past the cut (`Replay::extension`) runs the strip on to
+        // the farther cut; V and the cut it reports stay on the true one.
+        const f32 extension = trueStrip ? 1.0f : s.replay.extension;
+        if (cutFound && extension > 1.0f) {
+            const usize k = walk.crossing;
+            const f32 newerU = elements[nodes[k + 1].src].birthU;
+            cutU = newerU + (elements[nodes[k].src].birthU - newerU) * walk.t;
+            const sc2::ArcCut far = sc2::WalkArc(nodes[head].pos, points, maxLen * extension, arcFromHead.data());
+            if (far.cut) {
+                nodes[far.crossing].pos = far.pos;
+                arcFromHead[far.crossing] = maxLen * extension;
+                keepFrom = far.crossing;
+            }
+            if (cut) {
+                cut->node = static_cast<i32>(k - keepFrom);
+                cut->point = walk.pos;
+            }
+        } else if (cutFound) {
             const usize k = walk.crossing;
             const f32 newerU = elements[nodes[k + 1].src].birthU;
             nodes[k].pos = walk.pos;
             arcFromHead[k] = maxLen;
             cutU = newerU + (elements[nodes[k].src].birthU - newerU) * walk.t;
             keepFrom = k;
+            if (cut) {
+                cut->node = 0;
+                cut->point = walk.pos;
+            }
         }
         if (keepFrom > 0) {
             const auto cut = static_cast<std::ptrdiff_t>(keepFrom);
@@ -611,36 +660,61 @@ void RibbonEmitter::SampleAttributesSc2(const std::vector<RibbonElement>& elemen
         // them to legacy). n.pos is in render space, so the amplitude takes the
         // model->renderer factor; muted toward the head only.
         if (legacy && s.HasNoise()) {
-            n.pos = vs::Add(n.pos, sc2::NoiseDisplacement(
-                                       n.fAge, sc2_->headU,
-                                       s.noiseAmplitude * state_.unitScale,
-                                       s.noiseFrequency, s.noiseCoherence,
-                                       s.noiseEdge, /*spline=*/false));
+            n.noise = sc2::NoiseDisplacement(n.fAge, sc2_->headU, s.noiseAmplitude * state_.unitScale,
+                                             s.noiseFrequency, s.noiseCoherence, s.noiseEdge, /*spline=*/false);
+            n.pos = vs::Add(n.pos, n.noise);
         }
     }
 
 }
 
+void RibbonEmitter::Sc2Nodes(std::vector<Sc2Node>& nodes) const {
+    Sc2Cut cut;
+    Sc2Nodes(nodes, cut);
+}
+
+void RibbonEmitter::Sc2Nodes(std::vector<Sc2Node>& nodes, Sc2Cut& cut, bool trueStrip) const {
+    cut = {};
+    nodes.clear();
+    if (!sc2_ || edges_.size() + (trueStrip ? 0 : sc2_->beyond.size()) < 2)
+        return;
+    // Four steps, in the order the data settles: where the nodes ARE, which way
+    // they point, how far along the trail each one is, and what colour and size
+    // that makes it. Only the third reaches the cull method and only the fourth
+    // the material, so each one reads on its own.
+    // A replay's strip on past the true end: what the trail retired, merged
+    // back in by birth.
+    std::vector<RibbonElement> elements(edges_.begin(), edges_.end());
+    if (!trueStrip && !sc2_->beyond.empty()) {
+        std::vector<RibbonElement> all;
+        all.reserve(elements.size() + sc2_->beyond.size());
+        std::merge(sc2_->beyond.begin(), sc2_->beyond.end(), elements.begin(), elements.end(),
+                   std::back_inserter(all),
+                   [](const RibbonElement& a, const RibbonElement& b) { return a.birthU < b.birthU; });
+        elements = std::move(all);
+    }
+    CollectNodesSc2(elements, nodes);
+    if (nodes.size() < 2) {
+        nodes.clear();
+        return;
+    }
+    ResolveTangentsSc2(nodes, TangentFromVelocity(desc_.sc2.simTechnique));
+    ResolveAgeSc2(elements, nodes, &cut, trueStrip);
+    SampleAttributesSc2(elements, nodes);
+}
+
 i32 RibbonEmitter::BuildStripSc2(const RibbonBuildContext& ctx,
                                  std::vector<M3WorldVertex>& out) const {
-    if (state_.visibility <= 0.0f || edges_.size() < 2)
+    if (state_.visibility <= 0.0f)
         return 0;
 
     const auto& s = desc_.sc2;
     const SimTechnique tech = s.simTechnique;
 
-    // Four steps, in the order the data settles: where the nodes ARE, which way
-    // they point, how far along the trail each one is, and what colour and size
-    // that makes it. Only the third reaches the cull method and only the fourth
-    // the material, so each one reads on its own.
-    std::vector<RibbonElement> elements(edges_.begin(), edges_.end());
     std::vector<Sc2Node> nodes;
-    CollectNodesSc2(elements, nodes);
-    if (nodes.size() < 2)
+    Sc2Nodes(nodes);
+    if (nodes.empty())
         return 0;
-    ResolveTangentsSc2(nodes, TangentFromVelocity(tech));
-    ResolveAgeSc2(elements, nodes);
-    SampleAttributesSc2(elements, nodes);
 
     // U across the width (0/1), V = fAge along the length (the SC2 clock puts
     // age on V, RE 4.6); the material's own tiling is separate. The section
@@ -652,6 +726,29 @@ i32 RibbonEmitter::BuildStripSc2(const RibbonBuildContext& ctx,
     return EmitSc2Strip(strip, Sc2SectionFor(s, UsesSmoothFrame(tech, false)),
                         ctx.cameraDir, s.innerRadius, out);
 }
+
+namespace {
+
+/// B(t) = C0(1−t)³ + 3C1·t(1−t)² + 3C2·t²(1−t) + C3·t³, the weights in the
+/// binary's order.
+Vector3f SplinePointAt(const Vector3f (&p)[4], f32 t) {
+    const f32 u = 1.0f - t;
+    const f32 w0 = u * u * u, w1 = 3.0f * t * u * u, w2 = 3.0f * t * t * u, w3 = t * t * t;
+    return {p[0].x * w0 + p[1].x * w1 + p[2].x * w2 + p[3].x * w3,
+            p[0].y * w0 + p[1].y * w1 + p[2].y * w2 + p[3].y * w3,
+            p[0].z * w0 + p[1].z * w1 + p[2].z * w2 + p[3].z * w3};
+}
+
+/// A 3×3 turn, times @p factor, as a row-vector matrix with no translation.
+Matrix44f TurnOf(const vs::Mat3& m, f32 factor) {
+    Matrix44f out = Matrix44f::identity();
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+            out.data[r][c] = m.m[r][c] * factor;
+    return out;
+}
+
+} // namespace
 
 // ---------------------------------------------------------------------------
 // SC2 spline (technique 1). One cubic Bezier from the single SRIB record - a
@@ -733,6 +830,10 @@ RibbonEmitter::Sc2SplineFrame RibbonEmitter::BuildSplineFrameSc2() const {
         vs::Scale(vs::MulVecMat3(sp.endTangent, rSrib), endFactor), nw);
 
 
+    f.from[0] = ew;
+    f.from[1] = TurnOf(rRib, baseFactor) * ew;
+    f.from[2] = TurnOf(rSrib, endFactor) * nw;
+    f.from[3] = TurnOf(rSrib, 1.0f) * nw;
     f.p[0] = vs::Add(c0, sc2_->sag[0]);
     const f32 sizeWave = mainWave(WaveChannel::Size);
     const f32 alphaWave = mainWave(WaveChannel::Alpha);
@@ -767,61 +868,58 @@ Vector3f RibbonEmitter::SplineUpSc2(const Sc2SplineFrame& f) const {
     }
 }
 
-i32 RibbonEmitter::BuildStripSplineSc2(const RibbonBuildContext& ctx,
-                                       std::vector<M3WorldVertex>& out) const {
-    if (state_.visibility <= 0.0f || sc2_->splineDead)
-        return 0;
+bool RibbonEmitter::SplineCurveSc2(Sc2SplineCurve& out) const {
+    out = {};
+    if (!sc2_ || !desc_.sc2.hasSpline)
+        return false;
     const auto& s = desc_.sc2;
 
     // Three steps: where the curve IS, which way its section faces, and what
     // each sample along it looks like.
     const Sc2SplineFrame f = BuildSplineFrameSc2();
-    const Vector3f splineUp = SplineUpSc2(f);
+    for (int i = 0; i < 4; ++i) {
+        out.p[i] = f.p[i];
+        out.from[i] = f.from[i];
+        out.sag[i] = sc2_->sag[i];
+    }
+    out.up = SplineUpSc2(f);
+    out.age = sc2_->splineAge;
     const f32 sizeWave = f.sizeWave, alphaWave = f.alphaWave;
 
-    // B(t) = C0(1−t)³ + 3C1·t(1−t)² + 3C2·t²(1−t) + C3·t³ (weights in the
-    // binary's order).
-    auto cubic = [&](f32 t) -> Vector3f {
-        const f32 u = 1.0f - t;
-        const f32 w0 = u * u * u, w1 = 3.0f * t * u * u, w2 = 3.0f * t * t * u,
-                  w3 = t * t * t;
-        return {f.p[0].x * w0 + f.p[1].x * w1 + f.p[2].x * w2 + f.p[3].x * w3,
-                f.p[0].y * w0 + f.p[1].y * w1 + f.p[2].y * w2 + f.p[3].y * w3,
-                f.p[0].z * w0 + f.p[1].z * w1 + f.p[2].z * w2 + f.p[3].z * w3};
-    };
-
-    // A spline takes Ribbon.fx's flattened frame branch (O12b): its section is
-    // cross(T, up), not the up vector itself.
-    const Sc2Section section = Sc2SectionFor(s, UsesSmoothFrame(s.simTechnique, true));
-
-    std::vector<Vector3f> pos(kSplineSamples);
+    out.samples.resize(kSplineSamples);
     for (i32 i = 0; i < kSplineSamples; ++i)
-        pos[static_cast<usize>(i)] = cubic(static_cast<f32>(i) / (kSplineSamples - 1.0f));
+        out.samples[static_cast<usize>(i)] = SplinePointAt(f.p, static_cast<f32>(i) / (kSplineSamples - 1.0f));
+    // The curve before its sag, which only gravity and the fields give it.
+    if (vs::Dot3(out.sag[0], out.sag[0]) + vs::Dot3(out.sag[1], out.sag[1]) + vs::Dot3(out.sag[2], out.sag[2]) +
+            vs::Dot3(out.sag[3], out.sag[3]) >
+        0.0f) {
+        const Vector3f still[4] = {vs::Sub(f.p[0], out.sag[0]), vs::Sub(f.p[1], out.sag[1]),
+                                   vs::Sub(f.p[2], out.sag[2]), vs::Sub(f.p[3], out.sag[3])};
+        for (i32 i = 0; i < kSplineSamples; ++i)
+            out.rest.push_back(SplinePointAt(still, static_cast<f32>(i) / (kSplineSamples - 1.0f)));
+    }
 
     // fAge = t drives the interpolators (start value at C0/emitter, end value at
     // C3/tip); V = 1 − t (RE §4.6); tangent = the finite-diff curve direction
     // (spline elements carry no velocity, so the frame reads the geometry).
-    std::vector<StripNode> strip(kSplineSamples);
+    out.noise.assign(kSplineSamples, Vector3f{0, 0, 0});
+    out.tangents.resize(kSplineSamples);
+    out.halfWidths.resize(kSplineSamples);
+    out.twists.resize(kSplineSamples);
+    out.colours.resize(kSplineSamples);
     for (i32 i = 0; i < kSplineSamples; ++i) {
         const usize u = static_cast<usize>(i);
         const f32 t = static_cast<f32>(i) / (kSplineSamples - 1.0f);
-        const auto posAt = [&](usize k) { return pos[k]; };
-        const Vector3f tan = Sc2GeometryTangent(u, pos.size(), posAt);
-
-        StripNode n;
-        n.pos = pos[u];
+        const auto posAt = [&](usize k) { return out.samples[k]; };
+        const Vector3f tan = Sc2GeometryTangent(u, out.samples.size(), posAt);
         // Noise displacement (RE 4.3): a spline mutes near the head by t/edge
         // or, past 1 - edge, near the tip by (1-t)/edge. Present only when noise
         // was authored (which demotes the spline to Legacy but keeps the spline
         // geometry).
-        if (s.HasNoise()) {
-            n.pos = vs::Add(n.pos, sc2::NoiseDisplacement(
-                                       t, sc2_->splineAge, s.noiseAmplitude * state_.unitScale,
-                                       s.noiseFrequency, s.noiseCoherence, s.noiseEdge,
-                                       /*spline=*/true));
-        }
-        n.up = splineUp;
-        n.tangent = vs::SafeNormalize(tan, Vector3f{1, 0, 0});
+        if (s.HasNoise())
+            out.noise[u] = sc2::NoiseDisplacement(t, sc2_->splineAge, s.noiseAmplitude * state_.unitScale,
+                                                  s.noiseFrequency, s.noiseCoherence, s.noiseEdge, /*spline=*/true);
+        out.tangents[u] = vs::SafeNormalize(tan, Vector3f{1, 0, 0});
 
         // The same interpolators the trail path runs, on the emitter's own keys
         // rather than an element's: a spline has no elements. The size wave is
@@ -839,13 +937,38 @@ i32 RibbonEmitter::BuildStripSplineSc2(const RibbonBuildContext& ctx,
             keys.color3[c] = state_.sc2.color3[c];
         const Sc2Attributes attr =
             Sc2SampleAttributes(t, keys, s, kSplineSizeScale * state_.unitScale);
-        n.twist = attr.twist;
-        n.size = attr.size;
+        out.twists[u] = attr.twist;
+        out.halfWidths[u] = attr.size;
         // The alpha overlay wave rides on top of the interpolated alpha, as
         // Simulate_Spline applies it.
-        n.color = {attr.color.x, attr.color.y, attr.color.z,
-                   std::clamp(attr.color.w + alphaWave, 0.0f, 1.0f)};
-        n.v = 1.0f - t;
+        out.colours[u] = {attr.color.x, attr.color.y, attr.color.z,
+                          std::clamp(attr.color.w + alphaWave, 0.0f, 1.0f)};
+    }
+    return true;
+}
+
+i32 RibbonEmitter::BuildStripSplineSc2(const RibbonBuildContext& ctx,
+                                       std::vector<M3WorldVertex>& out) const {
+    if (state_.visibility <= 0.0f || sc2_->splineDead)
+        return 0;
+    const auto& s = desc_.sc2;
+    Sc2SplineCurve curve;
+    SplineCurveSc2(curve);
+
+    // A spline takes Ribbon.fx's flattened frame branch (O12b): its section is
+    // cross(T, up), not the up vector itself.
+    const Sc2Section section = Sc2SectionFor(s, UsesSmoothFrame(s.simTechnique, true));
+    std::vector<StripNode> strip(kSplineSamples);
+    for (i32 i = 0; i < kSplineSamples; ++i) {
+        const usize u = static_cast<usize>(i);
+        StripNode n;
+        n.pos = s.HasNoise() ? vs::Add(curve.samples[u], curve.noise[u]) : curve.samples[u];
+        n.up = curve.up;
+        n.tangent = curve.tangents[u];
+        n.twist = curve.twists[u];
+        n.size = curve.halfWidths[u];
+        n.color = curve.colours[u];
+        n.v = 1.0f - static_cast<f32>(i) / (kSplineSamples - 1.0f);
         strip[u] = n;
     }
     return EmitSc2Strip(strip, section, ctx.cameraDir, s.innerRadius, out);

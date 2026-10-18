@@ -11,6 +11,7 @@ SetNodePropsInPlace: a field's live edit while it is dragged; record_set node is
 
 # Journal wrappers: what a verb's capture becomes, called inside the verbs.
 FinishTrackEdit: the Effects workspace's journal wrapper around a track write.
+FinishTracksEdit: the same around a spline shape's point tracks, which effect_spline_point moves through SplinePointsDrag.
 FinishStages: the stage verbs' journal wrapper.
 FinishTrackSets: the Track Sets panel's journal wrapper.
 MakeMaterialValueEdit: the material form's journal wrapper around a live write.

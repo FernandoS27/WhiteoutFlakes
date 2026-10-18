@@ -222,6 +222,18 @@ public:
     static i32 BuildGeometrySc2(const Emitter2& e, const BuildGeometryInput& in,
                                 std::vector<Vertex>& out);
 
+    /// The SC2 arm of an inspection: each live particle as the build resolves
+    /// it for @p worldToView, in draw order, and with @p quads the build's own
+    /// triangles. With @p paths, a system on the closed form adds each
+    /// particle's flight, `sc2::kInspectPathSamples` points from birth to death
+    /// at the build's own step; any other adds none. It writes a copy of the
+    /// batch row, so nothing the build keeps moves.
+    /// The scene's map gravity and graphics quality for the next tick (E-S2,
+    /// E-S3); a non-SC2 emitter ignores them.
+    void SetWorldSc2(f32 gravityScale, i32 quality);
+    void InspectBuildSc2(const Matrix44f& worldToView, std::vector<sc2::InspectedParticle>& particles,
+                         std::vector<Vertex>* quads, std::vector<Vector3f>* paths = nullptr) const;
+
     /// The SC2 arm of `InternalUpdate`. Assembles the frame `sc2::TickEmitter`
     /// takes and runs it; the composition itself lives in `sc2_tick.cpp` so it
     /// can be driven without an emitter.

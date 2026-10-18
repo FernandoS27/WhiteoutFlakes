@@ -629,8 +629,9 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
                         ImVec2(bind.x - r, bind.y), ink, 1.4f);
         }
         // Bones, helpers, attachments, collision shapes, cameras, a FaceFX
-        // actor's face and the Warcraft III emitters — PRE2's plane, PREM's
-        // spray, CORN's burst and the ribbon's span — are 3D bodies in the
+        // actor's face, the Warcraft III emitters — PRE2's plane, PREM's
+        // spray, CORN's burst and the ribbon's span — and StarCraft II's — a
+        // system's shape, a ribbon's section or curve — are 3D bodies in the
         // scene (node_shapes.h) and are deliberately absent here. What is left
         // is the kinds whose marker is a SYMBOL rather than a shape: a symbol
         // drawn in perspective is a worse symbol, and a light is not a volume
@@ -640,6 +641,8 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
                              kind == wem::NodeKind::Wc3ParticleEmitter1 ||
                              kind == wem::NodeKind::Wc3CornEmitter ||
                              kind == wem::NodeKind::Wc3RibbonEmitter ||
+                             kind == wem::NodeKind::Sc2ParticleEmitter ||
+                             kind == wem::NodeKind::Sc2RibbonEmitter ||
                              kind == wem::NodeKind::Wc3FaceFx || kind == wem::NodeKind::Camera;
         // The symbol thins with the rig (§8.1): a node far from the selection
         // keeps its occludable beacon in the scene, which says where it is,
@@ -997,6 +1000,17 @@ bool NodeOverlay::RunGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     options.inputEnabled = !blocked && (drag_ == Drag::None || drag_ == Drag::Gizmo);
 
     const tools::GizmoResult result = tools::DrawGizmo(dl, camera_, frame, options);
+    // What it covers, for the tools whose handles share the view with it.
+    if (GizmoPrint print; tools::WorldToScreen(camera_, frame.origin, &print.centre)) {
+        const f32 pixels = options.pixelRadius * options.dpiScale;
+        const f32 reach = tools::WorldSizeForPixels(camera_, frame.origin, pixels);
+        for (i32 a = 0; a < 3; ++a)
+            if (!tools::WorldToScreen(camera_, frame.origin + frame.axis[a] * reach, &print.tips[a]))
+                print.tips[a] = print.centre;
+        print.rings = options.mode == tools::GizmoMode::Rotate;
+        print.radius = pixels;
+        gizmoPrint_ = print;
+    }
     if (result.began) {
         drag_ = Drag::Gizmo;
         moved_ = false;
@@ -2569,6 +2583,7 @@ void NodeOverlay::PoseReposePreview(edit::EditSession* session) {
 }
 
 void NodeOverlay::Build() {
+    gizmoPrint_.reset();
     ViewerApp& app = ctx_.app;
     const DocumentState& state = app.Documents().ActiveState();
     edit::EditSession* session = app.Edit().Session();

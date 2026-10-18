@@ -103,6 +103,10 @@ public:
 
     // Emission-rate multiplier for every emitter in THIS service — per scene.
     void SetEmissionScaler(f32 s);
+    /// @brief The scene's map gravity scale and graphics quality, handed to
+    ///        every StarCraft II emitter before its tick, as the emission
+    ///        scaler is (EDIT_MODE_SC2_EFFECTS_PLAN.md X9, E-S2, E-S3).
+    void SetWorldSc2(f32 gravityScale, i32 quality);
 
     /// @brief Install the surface every emitter's particles collide against.
     ///
@@ -142,6 +146,8 @@ private:
     std::map<ModelId, f32> owed_;
 
     f32 emissionScaler_ = 1.0f;
+    f32 sc2GravityScale_ = 1.0f;
+    i32 sc2Quality_ = renderer::sc2::kViewerQuality;
     GroundQuery groundQuery_;
     renderer::sc2::ForceFieldScene sc2Forces_;
 };

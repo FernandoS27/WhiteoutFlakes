@@ -180,6 +180,10 @@ struct Runtime {
     /// applies that scale itself.
     std::array<Vector3f, 3> camera{Vector3f{1, 0, 0}, Vector3f{0, -1, 0}, Vector3f{0, 0, 1}};
     f32 actorWorldScale = 1.0f;
+    /// The scene's map gravity and graphics quality (E-S2, E-S3), handed over
+    /// before each tick: 1 and the viewer's 4 unless a host sets them.
+    f32 worldGravityScale = 1.0f;
+    i32 quality = renderer::sc2::kViewerQuality;
 
     // ---- MOVE: force fields ----
     /// What the host hands the next tick, as the scene holds them: the
@@ -190,6 +194,10 @@ struct Runtime {
     /// What `Tick` collected, in the elements' space: every CPU sub-step of
     /// the frame runs these on every element.
     renderer::sc2::CollectedFields fields;
+
+    // ---- MOVE: contacts ----
+    /// Every contact a step bounced, for the editor's Collisions lens.
+    ImpactRing impacts;
 
     TickScratch scratch;
 
@@ -225,6 +233,7 @@ struct Runtime {
         inbox.clear();
         outbox.clear();
         fields.count = 0;
+        impacts = ImpactRing{};
         for (Slot& slot : slots)
             slot = Slot{};
     }

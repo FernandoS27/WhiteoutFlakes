@@ -129,6 +129,45 @@ struct SpawnedElement {
 };
 
 
+/// One live particle as the build resolves it, for an inspection
+/// (`RenderService::InspectEmitter`): where the shader puts it now, in the
+/// host's units, and what it was born with.
+struct InspectedParticle {
+    Vector3f position{0, 0, 0};
+    /// The stored velocity: its birth one, on the closed form.
+    Vector3f velocity{0, 0, 0};
+    Vector3f spawnOrigin{0, 0, 0};
+    /// Seconds on the emitter's clock.
+    f32 age = 0.0f;
+    f32 lifetime = 0.0f;
+    /// The half extent, in the host's units.
+    f32 size = 0.0f;
+    f32 angle = 0.0f;
+    std::array<f32, 4> color{1, 1, 1, 1};
+    /// The flipbook cell it shows, before the grid wraps it; -1 with no flipbook.
+    i32 cell = -1;
+    /// Its slot in the store and its birth on the emitter clock: together, it
+    /// across reads while it lives.
+    u32 slot = 0;
+    f32 birthTime = 0.0f;
+    /// A model particle's: where its child stands (`ModelPoseMatrix` of the
+    /// last pose, identity otherwise), and what it was posed from, in SC2
+    /// units: the element's position, orientation and random spin axis.
+    Matrix44f instance = Matrix44f::identity();
+    Vector3f element{0, 0, 0};
+    Vector3f orientVec{0, 0, 0};
+    Vector3f spinAxis{0, 0, 0};
+    /// The acceleration the fields the emitter last collected give it where it
+    /// stands, by the runtime's own `ApplyForceFields`, in the elements' space
+    /// and units (X9's Forces lens). Drag and Vortex, which act on the
+    /// velocity, add nothing here.
+    Vector3f force{0, 0, 0};
+};
+
+/// The points `Emitter2::InspectBuildSc2` samples a particle's closed-form
+/// flight at, birth to death.
+inline constexpr usize kInspectPathSamples = 16;
+
 /// `Particle.fx`'s `Input`, byte for byte (RE §8.1).
 ///
 /// Plain scalars rather than `Vector3f` on purpose: this is a vertex-buffer

@@ -2,8 +2,11 @@
 
 #include "edit/anim_channels.h"
 #include "edit/anim_sample.h"
+#include "edit/edit_space.h"
 #include "edit/edit_units.h"
+#include "edit/effect_mesh_source.h"
 #include "edit/effect_clock.h"
+#include "edit/effect_gizmo_math.h"
 #include "edit/material_preview.h"
 #include "edit/node_edits.h"
 #include "renderer/corn_effects/corn_guide.h"
@@ -18,6 +21,12 @@
 namespace whiteout::flakes::edit {
 
 namespace {
+
+/// The World channels' bits begin at 16, Wind the first and Explosion the second
+/// (physics_forces.h's order, which this file does not reach for).
+constexpr u32 kStageFirstWorldChannel = 16;
+constexpr u32 kStageWindChannel = 0;
+constexpr u32 kStageExplosionChannel = 1;
 
 bool Member(const std::vector<u32>& set, u32 value) {
     return std::find(set.begin(), set.end(), value) != set.end();
@@ -96,6 +105,27 @@ f32 LargestValue(const wem::Document& document, u32 model, const wem::AnimChanne
     return largest;
 }
 
+/// Whether any key of @p channel, in any clip of @p model, turns a switch on.
+bool AnyKeyOn(const wem::Document& document, u32 model, const wem::AnimChannel& channel) {
+    for (const wem::Clip& clip : document.clips) {
+        if (clip.model != model)
+            continue;
+        for (const wem::SubTrackContainer& container : clip.containers)
+            for (const wem::SubTrack& track : container.subTracks) {
+                if (track.channel != channel.id || track.times.empty())
+                    continue;
+                const usize stride = track.values.size() / track.times.size();
+                for (usize k = 0; k < track.times.size() && stride >= sizeof(u32); ++k) {
+                    u32 bits = 0;
+                    std::memcpy(&bits, track.values.data() + k * stride, sizeof(u32));
+                    if (bits != 0)
+                        return true;
+                }
+            }
+    }
+    return false;
+}
+
 } // namespace
 
 bool IsEffectKind(wem::NodeKind kind) {
@@ -115,8 +145,19 @@ std::vector<u32> EffectNodes(const wem::Document& document, u32 model, wem::Prof
     return effects;
 }
 
-Matrix44f RuntimeFrame(const wem::NodeTree& tree, u32 node, const Matrix44f& posed) {
-    if (node >= tree.size() || tree.rig == wem::RigConvention::PivotRelative)
+Matrix44f RuntimeFrame(const wem::Document& document, u32 model, u32 node, const Matrix44f& posed,
+                       wem::ProfileId profile) {
+    if (model >= document.models.size() || node >= document.models[model].nodes.size())
+        return posed;
+    const wem::NodeTree& tree = document.models[model].nodes;
+    if (wem::IsStarCraft(profile)) {
+        const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&tree.nodes[node].payload);
+        const Matrix44f world = p && p->emitterShape == wem::Sc2EmitterShape::Mesh ? Matrix44f::identity() : posed;
+        if (document.space == wem::CoordSpace::Sc2)
+            return world;
+        return renderer::CoordinateSystem::BasisChange(renderer::CoordSpace::Sc2, RendererSpace(document.space)) * world;
+    }
+    if (tree.rig == wem::RigConvention::PivotRelative)
         return posed;
     return Matrix44f::translation(tree.nodes[node].pivot) * Matrix44f::inverse(wem::ToMatrix(tree.worldBind(node))) *
            posed;
@@ -153,11 +194,26 @@ Quaternion QuatFromBasis(const Vector3f& x, const Vector3f& y, const Vector3f& z
 f32 EffectReach(const wem::Node& node, f32 unit) {
     // StarCraft's in its own units; the floors are Warcraft III's, restated.
     if (const auto* sc2 = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload)) {
-        const f32 life = std::max(sc2->lifetime.initValue + std::abs(sc2->lifetimeRandom.initValue), 0.0f);
-        const f32 speed = std::abs(sc2->initialSpeed.initValue) + std::abs(sc2->initialSpeedRandom.initValue);
-        const f32 flight = speed * life + 0.5f * std::abs(sc2->gravity) * life * life;
+        // The farthest flight by the closed form, drag and all (X4): the
+        // fastest, heaviest particle over the longest life the record draws,
+        // from the shape's rim.
+        const Sc2FlightRanges ranges =
+            Sc2RangesOf(*sc2, sc2->initialSpeed.initValue, sc2->initialSpeedRandom.initValue, sc2->lifetime.initValue,
+                        sc2->lifetimeRandom.initValue, 1.0f);
+        const f32 life = Sc2LongestLife(ranges);
+        Sc2Flight flight;
+        flight.dir = {1, 0, 0};
+        flight.speed = std::max(std::abs(ranges.speed[0]), std::abs(ranges.speed[1]));
+        flight.gravity = std::abs(sc2->gravity);
+        flight.mass = std::max(ranges.mass[0], ranges.mass[1]);
+        flight.drag = sc2->drag;
+        const f32 reach = life > 0.0f ? Sc2FlightAt(Basis{}, flight, life).length() : 0.0f;
+        const Sc2Shape shape = Sc2ShapeOf(*sc2);
+        f32 rim = std::max(std::abs(shape.outerRadius), 0.5f * shape.outer.length());
+        for (const Vector3f& point : shape.spline)
+            rim = std::max(rim, point.length());
         const Vector3f& size = sc2->sizeAnimation.initValue;
-        return std::max({flight, size.x, size.y, size.z, 16.0f * unit});
+        return std::max({reach + rim, size.x, size.y, size.z, 16.0f * unit});
     }
     if (const auto* sc2 = std::get_if<wem::Sc2RibbonEmitterPayload>(&node.payload)) {
         const f32 life = std::max(sc2->lifetime.initValue, 0.0f);
@@ -181,10 +237,15 @@ f32 EffectReach(const wem::Node& node, f32 unit) {
 }
 
 f32 EffectLifespan(const wem::Node& node, f32 fallback) {
+    // The longest a particle lives: the random life is the other end of a
+    // range, drawn only under LifespanRandomize (X4).
     if (const auto* sc2 = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload))
-        return sc2->lifetime.initValue + std::abs(sc2->lifetimeRandom.initValue);
+        return (sc2->additionalFlags & kSc2LifespanRandomize)
+                   ? std::max(sc2->lifetime.initValue, sc2->lifetimeRandom.initValue)
+                   : sc2->lifetime.initValue;
+    // StarCraft II has no lifespan floor: Warcraft III's 0.25 s is its own.
     if (const auto* sc2 = std::get_if<wem::Sc2RibbonEmitterPayload>(&node.payload))
-        return std::max(sc2->lifetime.initValue, 0.25f);
+        return std::max(sc2->lifetime.initValue, 0.0f);
     if (const auto* pre2 = std::get_if<wem::Wc3ParticleEmitter2Payload>(&node.payload))
         return pre2->lifespan;
     if (const auto* prem = std::get_if<wem::Wc3ParticleEmitter1Payload>(&node.payload))
@@ -329,6 +390,49 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
                 named.push_back(link);
         });
     }
+    // A mesh emitter's sources come with it, and the bones that skin them with
+    // their whole chain (D§3.5): the runtime emits from the model's frame, so a
+    // wing that moves is a source that moves, wherever the emitter is carried.
+    std::vector<u32> sources;
+    for (const u32 n : named)
+        if (const auto* par = std::get_if<wem::Sc2ParticleEmitterPayload>(&tree.nodes[n].payload);
+            par && par->emitterShape == wem::Sc2EmitterShape::Mesh)
+            for (const u32 entry : par->shapeSections)
+                if (const u32 m = wem::Sc2ShapeSectionMesh(entry); m < from.meshes.size() && !Member(sources, m))
+                    sources.push_back(m);
+    std::vector<u32> sourceBones;
+    // With forces (X9, D§11.3): the model's fields that share a channel with
+    // a system shown, on their own bones, as a mesh source's are: the runtime
+    // pushes on the stage as in the model, its fallback derived from them.
+    std::vector<u32> fields;
+    if (options.withForces) {
+        u32 mask = 0;
+        for (const u32 n : named) {
+            if (const auto* par = std::get_if<wem::Sc2ParticleEmitterPayload>(&tree.nodes[n].payload))
+                mask |= par->localForces | (static_cast<u32>(par->worldForces) << 16);
+            if (const auto* rib = std::get_if<wem::Sc2RibbonEmitterPayload>(&tree.nodes[n].payload))
+                mask |= rib->localForces | (static_cast<u32>(rib->worldForces) << 16);
+        }
+        for (u32 n = 0; n < tree.size(); ++n)
+            if (const auto* field = std::get_if<wem::ForceFieldPayload>(&tree.nodes[n].payload);
+                field && !tree.nodes[n].removed && (field->channels & mask) != 0 && !Member(named, n))
+                fields.push_back(n);
+        sourceBones.insert(sourceBones.end(), fields.begin(), fields.end());
+    }
+    for (const u32 m : sources) {
+        for (const wem::geom::Influence& influence : from.meshes[m].skin.influences)
+            if (influence.bone < tree.size() && !Member(sourceBones, influence.bone))
+                sourceBones.push_back(influence.bone);
+        for (const wem::MeshSection& section : from.meshes[m].sections)
+            if (section.rigidNode && *section.rigidNode < tree.size() && !Member(sourceBones, *section.rigidNode))
+                sourceBones.push_back(*section.rigidNode);
+    }
+    for (usize i = 0; i < sourceBones.size(); ++i)
+        for (u32 up = tree.nodes[sourceBones[i]].parent; up != wem::kInvalidNode && up < tree.size();
+             up = tree.nodes[up].parent)
+            if (!Member(sourceBones, up))
+                sourceBones.push_back(up);
+
     std::vector<u32> copied;
     for (const u32 n : named) {
         copied.push_back(n);
@@ -337,6 +441,7 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
         for (u32 up = tree.nodes[n].parent; up != wem::kInvalidNode && up < tree.size(); up = tree.nodes[up].parent)
             copied.push_back(up);
     }
+    copied.insert(copied.end(), sourceBones.begin(), sourceBones.end());
     std::sort(copied.begin(), copied.end());
     copied.erase(std::unique(copied.begin(), copied.end()), copied.end());
 
@@ -417,11 +522,15 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
     // parent (Guldan's root is node 41, its chest node 8).
     for (const u32 n : copied) {
         const u32 up = tree.nodes[n].parent;
-        const u32 parent = chained ? (up != wem::kInvalidNode ? remap[up] : 0) : stage.carrier;
+        // A source's bone keeps its own chain under the stage's root.
+        const bool own = chained || (Member(sourceBones, n) && !Member(named, n));
+        const u32 parent = own ? (up != wem::kInvalidNode ? remap[up] : 0) : stage.carrier;
         target.nodes.nodes[remap[n]].parent = parent == wem::kInvalidNode ? 0 : parent;
     }
     for (const u32 n : shown)
         stage.emitters.push_back({n, remap[n]});
+    for (const u32 n : fields)
+        stage.fields.push_back({n, remap[n]});
     // Their links name the stage's nodes; one past it names nothing.
     for (const u32 n : copied)
         wem::ForEachNodeLink(target.nodes.nodes[remap[n]].payload, [&](u32& link, auto) {
@@ -429,9 +538,10 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
         });
 
     // A ribbon draws through its material (`ForEachMaterialLink`): each distinct
-    // slot the shown ribbons use, in the order they first use it.
+    // slot the copied effects use, in the order they first use it -- a named
+    // one too, a PARC's source or a trail, which draws as the shown one does.
     std::vector<u32> slots;
-    for (const u32 n : shown) {
+    for (const u32 n : copied) {
         wem::Node& node = target.nodes.nodes[remap[n]];
         wem::ForEachMaterialLink(node.payload, [&](u32& slot) {
             if (slot == wem::kInvalidIndex || slot >= from.materialSlots.size() ||
@@ -447,6 +557,50 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
             slot = static_cast<u32>(at - slots.begin());
         });
     }
+    // The sources, first among the meshes so the backdrop comes after them:
+    // the sections emitted from drawn with their materials, the others hidden,
+    // and each system's entries naming the copies.
+    std::vector<u32> meshOf(from.meshes.size(), wem::kInvalidIndex);
+    for (const u32 m : sources) {
+        wem::Mesh mesh = from.meshes[m];
+        for (wem::geom::Influence& influence : mesh.skin.influences)
+            influence.bone = influence.bone < tree.size() && remap[influence.bone] != wem::kInvalidNode
+                                 ? remap[influence.bone]
+                                 : 0;
+        for (u32 s = 0; s < mesh.sections.size(); ++s) {
+            wem::MeshSection& section = mesh.sections[s];
+            if (section.rigidNode)
+                section.rigidNode = *section.rigidNode < tree.size() ? remap[*section.rigidNode] : 0;
+            bool emits = false;
+            for (const u32 n : named)
+                if (const auto* par = std::get_if<wem::Sc2ParticleEmitterPayload>(&tree.nodes[n].payload))
+                    emits = emits || Member(par->shapeSections, wem::Sc2ShapeSection(m, s));
+            const u32 slot = section.materialSlot;
+            if (!emits || slot >= from.materialSlots.size() || !wem::Resolve(from, slot, profile)) {
+                section.profiles = emits ? section.profiles : wem::kNoProfiles;
+                section.materialSlot = wem::kInvalidIndex;
+                continue;
+            }
+            auto at = std::find(slots.begin(), slots.end(), slot);
+            if (at == slots.end()) {
+                slots.push_back(slot);
+                at = slots.end() - 1;
+            }
+            section.materialSlot = static_cast<u32>(at - slots.begin());
+        }
+        meshOf[m] = static_cast<u32>(target.meshes.size());
+        target.meshes.push_back(std::move(mesh));
+        stage.sourceMeshes.push_back(m);
+    }
+    for (const u32 n : copied)
+        if (auto* par = std::get_if<wem::Sc2ParticleEmitterPayload>(&target.nodes.nodes[remap[n]].payload))
+            for (u32& entry : par->shapeSections) {
+                const u32 m = wem::Sc2ShapeSectionMesh(entry);
+                entry = m < meshOf.size() && meshOf[m] != wem::kInvalidIndex
+                            ? wem::Sc2ShapeSection(meshOf[m], wem::Sc2ShapeSectionIndex(entry))
+                            : entry;
+            }
+
     wem::ProfileMaterialSet set;
     set.profile = profile;
     set.looks = wem::LookTable::Single();
@@ -492,6 +646,10 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
                 corn->animVisibilityGuide.clear();
             u32 rateSub = 0;
             const bool hasRate = RateSub(node.kind, rateSub);
+            // A StarCraft II ribbon lays while its Active is on: held on when
+            // any clip turns it on, as a rate is held at its largest.
+            auto* ribbon = std::get_if<wem::Sc2RibbonEmitterPayload>(&node.payload);
+            const u32 activeSub = wem::EmitterPropertySub(static_cast<u32>(wem::Sc2RibbonProperty::Active));
             std::vector<u32> dropped;
             for (const wem::AnimChannel& channel : target.animChannels.channels) {
                 const wem::TrackTarget& t = channel.target;
@@ -503,6 +661,10 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
                     if (f32* rate = RateField(node))
                         *rate = LargestValue(source, model, channel, *rate);
                     dropped.push_back(channel.id);
+                } else if (ribbon && t.channel == wem::Channel::EmitterProperty && t.sub == activeSub) {
+                    if (AnyKeyOn(source, model, channel))
+                        ribbon->active.initValue = 1;
+                    dropped.push_back(channel.id);
                 }
             }
             std::vector<wem::AnimChannel>& list = target.animChannels.channels;
@@ -512,6 +674,63 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
             kept.erase(std::remove_if(kept.begin(), kept.end(), [&](u32 id) { return Member(dropped, id); }),
                        kept.end());
         }
+    }
+
+    // The world (X9, D§11.3): fields of the stage's own, under its root, which
+    // reach a system through its World channels only, as another model's would.
+    // A Directional field pushes along its frame's Z.
+    u32 blastChannel = wem::kInvalidIndex;
+    if (options.windStrength != 0.0f) {
+        wem::Node wind;
+        wind.name = "stage wind";
+        wind.kind = wem::NodeKind::ForceField;
+        wind.parent = 0;
+        wem::ForceFieldPayload field;
+        field.kind = wem::ForceKind::Directional;
+        field.volume = wem::ForceVolume::Sphere;
+        field.unbounded = true;
+        field.affectsBodies = false;
+        field.channels = 1u << (kStageFirstWorldChannel + kStageWindChannel);
+        field.strength = options.windStrength;
+        field.width = 1000.0f * EditSize(source, 1.0f);
+        const f32 c = std::cos(options.windHeading), s = std::sin(options.windHeading);
+        field.transform = Matrix44f::identity();
+        field.transform.data[0][0] = 0.0f;
+        field.transform.data[0][2] = 1.0f;
+        field.transform.data[1][0] = s;
+        field.transform.data[1][1] = -c;
+        field.transform.data[2][0] = c;
+        field.transform.data[2][1] = s;
+        field.transform.data[2][2] = 0.0f;
+        wind.payload = field;
+        stage.wind = target.nodes.add(std::move(wind));
+    }
+    if (options.blastStrength != 0.0f) {
+        wem::Node blast;
+        blast.name = "stage blast";
+        blast.kind = wem::NodeKind::ForceField;
+        blast.parent = 0;
+        blast.local.translation = tree.worldBind(effect).translation;
+        wem::ForceFieldPayload field;
+        field.kind = wem::ForceKind::Radial;
+        field.volume = wem::ForceVolume::Sphere;
+        field.affectsBodies = false;
+        field.channels = 1u << (kStageFirstWorldChannel + kStageExplosionChannel);
+        field.strength = options.blastStrength;
+        field.width = std::max(EffectReach(tree.nodes[effect]) * 2.0f, EditSize(source, 1.0f));
+        blast.payload = field;
+        stage.blast = target.nodes.add(std::move(blast));
+        wem::AnimChannel strength;
+        strength.id = target.animChannels.nextFreeId();
+        strength.target.kind = wem::TrackTarget::Kind::Node;
+        strength.target.node = stage.blast;
+        strength.target.channel = wem::Channel::EmitterProperty;
+        strength.target.sub = wem::EmitterPropertySub(static_cast<u32>(wem::ForceFieldProperty::Strength));
+        strength.valueType = wem::geom::AttrType::F32;
+        strength.initValue.resize(sizeof(f32));
+        std::memcpy(strength.initValue.data(), &field.strength, sizeof(f32));
+        blastChannel = strength.id;
+        target.animChannels.add(strength);
     }
 
     target.bounds = from.bounds;
@@ -553,6 +772,22 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
             for (const wem::SubTrack& track : container.subTracks)
                 if (Member(kept, track.channel))
                     shell.subTracks.push_back(track);
+        }
+        // The blast fires as the clip starts, and is gone 0.15 s later.
+        if (blastChannel != wem::kInvalidIndex) {
+            if (copy.containers.empty())
+                copy.containers.emplace_back();
+            wem::SubTrack fire;
+            fire.channel = blastChannel;
+            fire.interp = wem::Interpolation::Linear;
+            const f32 zero = 0.0f;
+            for (const auto& [t, v] : {std::pair{0.0f, options.blastStrength}, std::pair{0.15f, zero}}) {
+                fire.times.push_back(t);
+                const usize at = fire.values.size();
+                fire.values.resize(at + sizeof(f32));
+                std::memcpy(fire.values.data() + at, &v, sizeof(f32));
+            }
+            copy.containers.front().subTracks.push_back(std::move(fire));
         }
         doc.clips.push_back(std::move(copy));
     }
@@ -705,6 +940,14 @@ std::vector<u8> MovesIn(const wem::Document& document, u32 model, u32 node) {
         }
     }
     return moves;
+}
+
+std::vector<Vector3f> SourceRest(const StageDocument& stage, u32 mesh) {
+    const wem::Document& document = stage.document;
+    if (document.models.empty() || mesh >= document.models[0].meshes.size())
+        return {};
+    const NodePose pose = PoseNodes(document, 0, PoseTime{}, {}, /*constrain=*/false);
+    return PosedPositions(document.models[0].meshes[mesh], pose.skin);
 }
 
 i32 SequenceOfClip(const wem::Document& document, u32 model, u32 clip) {

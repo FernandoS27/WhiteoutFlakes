@@ -328,6 +328,20 @@ void StepEuler(SpawnedElement& e, const SimulateInputs& in) {
 
 } // namespace
 
+Vector3f BounceResponse(const Vector3f& mv, const Vector3f& n, f32 d, f32 bounce, f32 friction) {
+    const Vector3f vn{d * n.x, d * n.y, n.z * d};
+    const f32 nb = -bounce;
+    Vector3f r{nb * vn.x, nb * vn.y, nb * vn.z};
+    // `|v + wind|²` and `v + wind − vn`: the friction gate and the tangent both
+    // read the MOVING velocity, not the particle's own.
+    if ((mv.z * mv.z + mv.x * mv.x) + mv.y * mv.y > kFrictionSpeedSq) {
+        r.x = r.x + friction * (mv.x - vn.x);
+        r.y = r.y + friction * (mv.y - vn.y);
+        r.z = r.z + (mv.z - vn.z) * friction;
+    }
+    return r;
+}
+
 namespace {
 
 /// The collision half of one element's sub-step: the swept query in world
@@ -335,7 +349,7 @@ namespace {
 /// rest transition, the bounce count, and what a hit asks of child 0.
 void CollideElement(SpawnedElement& e, const Vector3f& from, const SimulateInputs& in,
                     const Collider& collider, const LocalFrame& local, const Vector3f& wind,
-                    renderer::sc2::Rng& rng, ChildRequests& children) {
+                    renderer::sc2::Rng& rng, ChildRequests& children, ImpactRing* impacts) {
     const Vector3f a = in.worldSpace ? from : renderer::sc2::vs::MulPointMat4(from, in.worldMatrix);
     const Vector3f b =
         in.worldSpace ? e.position : renderer::sc2::vs::MulPointMat4(e.position, in.worldMatrix);
@@ -383,16 +397,7 @@ void CollideElement(SpawnedElement& e, const Vector3f& from, const SimulateInput
     if (d >= 0.0f)
         return;
 
-    const Vector3f vn{d * n.x, d * n.y, n.z * d};
-    const f32 nb = -in.bounce;
-    Vector3f r{nb * vn.x, nb * vn.y, nb * vn.z};
-    // `|v + wind|²` and `v + wind − vn`: the friction gate and the tangent both
-    // read the MOVING velocity, not the particle's own.
-    if ((mv.z * mv.z + mv.x * mv.x) + mv.y * mv.y > kFrictionSpeedSq) {
-        r.x = r.x + in.friction * (mv.x - vn.x);
-        r.y = r.y + in.friction * (mv.y - vn.y);
-        r.z = r.z + (mv.z - vn.z) * in.friction;
-    }
+    const Vector3f r = BounceResponse(mv, n, d, in.bounce, in.friction);
 
     // The wind comes back OUT, so it never accumulates into the particle's
     // own momentum across a bounce either.
@@ -420,6 +425,7 @@ void CollideElement(SpawnedElement& e, const Vector3f& from, const SimulateInput
     // Retail draws both chances inline off `RandomNextU32` rather than through
     // `Rand_RangeF` (RE §16.10); `RangeF(0, 1)` is the same bits, its span
     // exactly 1 and its base exactly 0.
+    const usize asked = children.collision.size();
     if (in.collisionChild && (forced || rng.RangeF(0.0f, 1.0f) <= in.collisionSpawnChance)) {
         SpawnRequest req;
         req.position = p;
@@ -439,6 +445,8 @@ void CollideElement(SpawnedElement& e, const Vector3f& from, const SimulateInput
     }
     if (in.splat && (forced || rng.RangeF(0.0f, 1.0f) <= in.splatChance))
         e.deathTime = 0.0f;
+    if (impacts)
+        impacts->Add({c.position, c.normal, in.emitterTime, children.collision.size() > asked});
 }
 
 /// `trailAccum` drains on a STRICT `> 1`, one request per whole unit, each with
@@ -470,7 +478,8 @@ SimulateResult SimulateParticles(ElementList& list,
                                        std::span<SpawnedElement> elements,
                                        const SimulateInputs& in,
                                        const Collider& collider, renderer::sc2::Rng& rng,
-                                       ChildRequests& children, std::vector<i32>* killed) {
+                                       ChildRequests& children, std::vector<i32>* killed,
+                                       ImpactRing* impacts) {
     SimulateResult out;
     const Vector3f wind{in.wind.x * in.windMultiplier, in.wind.y * in.windMultiplier,
                         in.wind.z * in.windMultiplier};
@@ -491,7 +500,7 @@ SimulateResult SimulateParticles(ElementList& list,
         if (e.deathTime > in.emitterTime &&
             (e.flags & (renderer::sc2::kElemCollideTerrain | renderer::sc2::kElemCollideObjects)) != 0 &&
             in.collisionEnabled) {
-            CollideElement(e, from, in, collider, local, wind, rng, children);
+            CollideElement(e, from, in, collider, local, wind, rng, children, impacts);
         }
 
         // After the collision, so a particle a hit killed lays no trail.

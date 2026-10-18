@@ -23,7 +23,7 @@ Effects edits particle emitters and ribbons. The model leaves the view and the s
 
 An effect is a node, and [Nodes](nodes.md) is where it is placed and linked. But what makes it an effect is a long form of numbers and a look that only shows in motion. So this workspace takes the model off the screen and plays the effect by itself, the same way every time, so that a change can be seen for what it is.
 
-The kinds are Warcraft III's. *New*'s tooltip names them: Make an effect beside the selected one, on its parent: a particle emitter 2, a ribbon, a PopcornFX emitter or a particle emitter. The rail has *Effects* only for a model whose profile can hold one of them.
+Warcraft III's kinds are the ones *New*'s tooltip names: Make an effect beside the selected one, on its parent: a particle emitter 2, a ribbon, a PopcornFX emitter or a particle emitter. A StarCraft II or Heroes model's are its particle systems, its trails and its spline ribbons, below. The rail has *Effects* only for a model whose profile can hold one of them.
 
 <a id="controls"></a>
 ## The controls that matter most
@@ -64,5 +64,29 @@ The kinds are Warcraft III's. *New*'s tooltip names them: Make an effect beside 
 5. Read *Numbers*. It counts the particles alive on the stage against what the game reserves for the emitter, and the form prints a warning in orange where a setting is likely to go wrong.
 
 > **A ribbon has to move.** A ribbon is a trail, so standing still it draws nothing. Give the stage a *Motion* other than *Still*.
+
+<a id="sc2"></a>
+## StarCraft II's systems and ribbons
+
+A StarCraft II model's effects play on the stage through the game's own particle and ribbon code, so what moves there moves as it will in the game. The tools change with the kind. A particle system has these:
+
+| Control | What it does | Key |
+|---|---|---|
+| *Shape* | Where a particle is born: drag a side of the box or the plane, or the rim of the sphere, the cylinder or the disc. Every size is centred, so the opposite side moves too. | <kbd>1</kbd> |
+| *Direction* | Where the particles head off: the directions the launch rule gives them. For a cone, drag the diamond to aim it (pitch and yaw) and the two dots for the horizontal and vertical spreads; the other rules draw the launches of particles born across the shape. | <kbd>2</kbd> |
+| *Flight* | How the particles go: the band they all fly in, slowed by their drag and pulled by their gravity, as the game moves them. Drag the diamonds for the speed and its random end, the arrow for the gravity, the dots for the two lifespans and the bar for the drag. | <kbd>3</kbd> |
+| *Look* | The particle itself at birth, at the size's middle and at death, as the game builds it for this view: drag a corner for the size there, the diamond for the turn, the ring to slide the middle along the flight, and the drawn type's own handle. | <kbd>5</kbd> |
+| *Field* | What a particle feels after its launch: drag the red sphere's dot for the kill radius, the tube's rim and the diamond for the noise and the edge it fades in over, and, with terrain collision, the rebound's top for the bounce and its landing for the friction. | <kbd>6</kbd> |
+| *Curve* *Waves* | A trail has *Shape*, *Flight*, *Waves*, *Look* and *Field* of its own; a spline ribbon has *Curve*, *Waves*, *Look* and *Field*. The ribbon's one curve, as the game lays it: drag any of its four points. Shift on a tangent's point changes its factor and keeps its direction. |  |
+
+Under the list, the panel adds a system's own panes, and the stage a few things of its own:
+
+- ***Flipbook*.** Whether its cells play, which the material decides, not the system: a grid the material leaves unmapped offers *Play as a flipbook*. A drag across the cells sets where the walk starts and ends, with *Middle* halfway.
+- ***Life*.** One particle's life, birth to death, in five lanes, each drawn by the game's own curve: *Colour*, *Alpha*, *Size*, *Rotation* and *Cells*. Each lane has its *Mid*, a *Link* that moves mid stops together, and its smoothing; drag a key, the mid stop or a hold's bar.
+- ***Models*.** The models a system throws in place of its quads. *Add* picks one from the game's storage, and *Random spin axis* spins each about an axis of its own.
+- ***Pushed by*.** The model's force fields that take the system's channels. Each strength is edited here as Physics edits it, one undo a drag; *Show in Physics* opens the rest.
+- **The family.** In the list, a system's trail child (*trail*) and its collision child (*on hit*) sit under it, with its emission points (*point*). A row that reads *never fires* says why when the pointer rests on it, and its right-click menu changes or removes the link.
+- ***World* and *With forces*.** Beside *Show*, *With forces* brings the model's force fields onto the stage, so they push there as in the model. Beside *Emit*, *World* sets the map's gravity, a wind and a blast of the stage's own, and the *Quality* the stage plays at.
+- ***Lenses*.** In the view bar's menu, six lenses read a system: *Births*, *Velocity*, *Collisions*, *Draw order*, *Children* and *Forces*.
 
 [Next: Animations](animations.md)

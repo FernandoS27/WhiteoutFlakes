@@ -239,6 +239,10 @@ enum class Hotkey : u16 {
     CopyKey,
     // And its Multicopy Keys, appended likewise.
     MulticopyKeys,
+    // A StarCraft II ribbon's Look and Field (EDIT_MODE_SC2_EFFECTS_PLAN.md
+    // X8), appended likewise.
+    EffectsTool5,
+    EffectsTool6,
     Count,
 };
 

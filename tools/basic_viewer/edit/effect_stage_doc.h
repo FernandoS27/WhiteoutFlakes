@@ -37,7 +37,8 @@ enum class EffectShow : u8 { Selected, Siblings, All, Count };
 /// Whether the stage plays the effect's own rate and visibility (§3.5).
 enum class EffectEmit : u8 { Animated, Always, Count };
 
-/// The four Warcraft III effect kinds the workspace edits (§1.4).
+/// The kinds the workspace edits (§1.4): Warcraft III's four effects, StarCraft
+/// II's particle systems and ribbons, and its force fields and vertex warps.
 bool IsEffectKind(wem::NodeKind kind);
 
 /// @p model's effects the drawn profile @p profile holds, in tree order.
@@ -65,6 +66,19 @@ struct StageOptions {
     /// Hand: the released stroke, one sample a step, as offsets from the
     /// emitter's rest; it loops back and forth from its last sample.
     std::vector<Vector3f> stroke;
+
+    // ---- StarCraft II's world (EDIT_MODE_SC2_EFFECTS_PLAN.md X9, D§11.3) ----
+    /// With forces: the model's force fields that share a channel with the
+    /// shown systems, each on its own bones as in the model.
+    bool withForces = true;
+    /// A wind, stage-only: an unbounded Directional field on World Wind, along
+    /// its heading about Z (radians), at its strength; none at 0.
+    f32 windHeading = 0.0f;
+    f32 windStrength = 0.0f;
+    /// A blast, stage-only: a Radial sphere on World Explosion about the
+    /// effect, at its strength at every clip's start and gone 0.15 s later;
+    /// none at 0.
+    f32 blastStrength = 0.0f;
 };
 
 /// One instant of a path: the carrier's offset from its rest, and its turn.
@@ -113,14 +127,29 @@ struct StageDocument {
     u32 stageLoop = wem::kInvalidIndex;
     f32 radius = 0.0f;
     f32 period = 0.0f;
+    /// The model's meshes a mesh emitter emits from (D§3.5): the stage's
+    /// first meshes, mesh i the model's `sourceMeshes[i]`.
+    std::vector<u32> sourceMeshes;
+    /// The model's force fields brought (X9): each source node and its stage
+    /// node; and the stage's own wind and blast, invalid when off.
+    std::vector<Emitter> fields;
+    u32 wind = wem::kInvalidNode;
+    u32 blast = wem::kInvalidNode;
 };
 
-/// The frame the runtime places an emitter in (§5.1): its pivot pushed through
-/// the skinning, which is the posed frame @p posed relative to the bind, as the
-/// MDX adapter composes `worldOf`. A pivot rig's is @p posed; an explicit-bind
-/// node's bind turn is not in it, so its axes are the world's, moved by the
-/// animation.
-Matrix44f RuntimeFrame(const wem::NodeTree& tree, u32 node, const Matrix44f& posed);
+/// Source @p mesh of @p stage (`sourceMeshes`) where its rest draws it, as
+/// Weight's and Density's views pose it: an explicit rig's rest skin is no
+/// identity (D§3.5).
+std::vector<Vector3f> SourceRest(const StageDocument& stage, u32 mesh);
+
+/// The frame the runtime places an emitter in (§5.1), in @p document's space,
+/// from @p node's posed frame @p posed. Warcraft III's: its pivot pushed through
+/// the skinning, @p posed relative to the bind, as the MDX adapter composes
+/// `worldOf`; a pivot rig's is @p posed. StarCraft II's (@p profile): its bone's
+/// posed world, or the model's for a Mesh shape, as the M3 adapter places it,
+/// with the local axes in SC2's basis, which `toM3` rebases the document's into.
+Matrix44f RuntimeFrame(const wem::Document& document, u32 model, u32 node, const Matrix44f& posed,
+                       wem::ProfileId profile);
 
 /// The largest rate @p node emits at: its rest value, or a keyed rate's
 /// largest key. 0 for a node with no rate.

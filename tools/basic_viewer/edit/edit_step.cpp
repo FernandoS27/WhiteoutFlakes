@@ -73,6 +73,7 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const AnimEdit&) { return false; },
                           [](const ClipAddEdit&) { return false; },
                           [](const ClipRemoveEdit&) { return false; },
+                          [](const ClipOrderEdit&) { return false; },
                           [](const ExtentEdit&) { return false; },
                           [](const MeshPropsEdit&) { return false; },
                           [](const MeshMergeEdit&) { return false; },
@@ -125,6 +126,7 @@ bool RenumbersMaterials(const EditStep& edit) {
                           [](const AnimEdit&) { return false; },
                           [](const ClipAddEdit&) { return false; },
                           [](const ClipRemoveEdit&) { return false; },
+                          [](const ClipOrderEdit&) { return false; },
                           [](const ExtentEdit&) { return false; },
                           [](const MeshPropsEdit&) { return false; },
                           [](const MeshMergeEdit&) { return false; },
@@ -179,6 +181,7 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const AnimEdit&) { return false; },
                           [](const ClipAddEdit&) { return true; },
                           [](const ClipRemoveEdit&) { return true; },
+                          [](const ClipOrderEdit&) { return true; },
                           [](const ExtentEdit&) { return false; },
                           [](const MeshPropsEdit&) { return false; },
                           [](const MeshMergeEdit&) { return false; },
@@ -229,6 +232,7 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const AnimEdit&) { return false; },
                           [](const ClipAddEdit&) { return false; },
                           [](const ClipRemoveEdit&) { return false; },
+                          [](const ClipOrderEdit&) { return false; },
                           [](const ExtentEdit&) { return false; },
                           [](const MeshPropsEdit&) { return false; },
                           [](const MeshMergeEdit&) { return true; },
@@ -278,6 +282,7 @@ std::vector<u32> SkinMeshesOf(const EditStep& edit) {
                           [](const AnimEdit&) { return std::vector<u32>{}; },
                           [](const ClipAddEdit&) { return std::vector<u32>{}; },
                           [](const ClipRemoveEdit&) { return std::vector<u32>{}; },
+                          [](const ClipOrderEdit&) { return std::vector<u32>{}; },
                           [](const ExtentEdit&) { return std::vector<u32>{}; },
                           [](const MeshPropsEdit&) { return std::vector<u32>{}; },
                           // A merge rewrites the binding of the mesh that
@@ -349,6 +354,7 @@ std::vector<u32> ReshapesMeshes(const EditStep& edit) {
                           [](const AnimEdit&) { return std::vector<u32>{}; },
                           [](const ClipAddEdit&) { return std::vector<u32>{}; },
                           [](const ClipRemoveEdit&) { return std::vector<u32>{}; },
+                          [](const ClipOrderEdit&) { return std::vector<u32>{}; },
                           [](const ExtentEdit&) { return std::vector<u32>{}; },
                           [](const MeshPropsEdit&) { return std::vector<u32>{}; },
                           [](const MeshMergeEdit&) { return std::vector<u32>{}; },
@@ -490,6 +496,12 @@ StepTouch Summarize(const EditStep& step, const wem::Document& document, u32 mod
             [&](const ClipRemoveEdit& e) {
                 touch.kind = "clip removed";
                 AddUnique(touch.clips, e.index);
+            },
+            [&](const ClipOrderEdit& e) {
+                touch.kind = "clips reordered";
+                for (u32 c = 0; c < e.remap.size(); ++c)
+                    if (e.remap[c] != c)
+                        AddUnique(touch.clips, e.remap[c]);
             },
             [&](const ExtentEdit&) { touch.kind = "extents"; },
             [&](const MeshPropsEdit& e) {

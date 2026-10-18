@@ -153,6 +153,13 @@ struct Contact {
     f32 toi = 1.0f;
 };
 
+/// The response a contact gives (RE §16.10), `CollideElement`'s own: on the
+/// MOVING velocity @p mv (the particle's plus the wind) against the normal
+/// @p n, with @p d = n·mv < 0, `−bounce·v_n`, plus `friction·v_t` above the
+/// friction gate. The caller takes the wind back out. Public for the editor's
+/// bounce arcs (EDIT_MODE_SC2_EFFECTS_PLAN.md X4).
+Vector3f BounceResponse(const Vector3f& mv, const Vector3f& n, f32 d, f32 bounce, f32 friction);
+
 /// The scene's two collision queries, both in WORLD space: the step maps a
 /// local emitter's segment out and the contact back (RE §16.10). Function
 /// pointers, not `std::function`: per particle per sub-step.
@@ -244,6 +251,30 @@ struct ChildRequests {
     std::vector<SpawnRequest> trail;     ///< to child 1
 };
 
+/// One contact a step bounced (EDIT_MODE_SC2_EFFECTS_PLAN.md X7, E-S1): the
+/// point it landed on and the surface's normal, in world space and the
+/// runtime's units; the sub-step's clock; and whether it asked the collision
+/// child for particles.
+struct Impact {
+    Vector3f position{0, 0, 0};
+    Vector3f normal{0, 0, 1};
+    f32 time = 0.0f;
+    bool spawned = false;
+};
+/// The last contacts, the oldest overwritten. Written whatever reads it; read
+/// by no stage of the runtime, so it moves nothing drawn and draws no random.
+struct ImpactRing {
+    static constexpr usize kCapacity = 256;
+    std::array<Impact, kCapacity> at{};
+    u32 next = 0;
+    u32 count = 0;
+    void Add(const Impact& impact) {
+        at[next] = impact;
+        next = (next + 1) % static_cast<u32>(kCapacity);
+        count = count < kCapacity ? count + 1 : count;
+    }
+};
+
 /// `QueueSpawnRequest` (`0x102923CD0`): append while fewer than 128 wait, and
 /// drop the rest without a word — a dropped request is a particle that never
 /// spawns (OP9 `cap`).
@@ -253,13 +284,15 @@ void QueueSpawnRequest(std::vector<SpawnRequest>& queue, const SpawnRequest& req
 /// and appends to @p children what the step asked of them, drawing the
 /// collision-spawn, splat and trail randoms from @p rng in retail's order.
 /// @p killed, when given, receives each unlinked node in death order, which
-/// decides which pending element gets which model (RE §16.16).
+/// decides which pending element gets which model (RE §16.16). @p impacts,
+/// when given, receives each contact a step bounces.
 SimulateResult SimulateParticles(ElementList& list,
                                        std::span<SpawnedElement> elements,
                                        const SimulateInputs& in,
                                        const Collider& collider, renderer::sc2::Rng& rng,
                                        ChildRequests& children,
-                                       std::vector<i32>* killed = nullptr);
+                                       std::vector<i32>* killed = nullptr,
+                                       ImpactRing* impacts = nullptr);
 
 /// `Update`'s push onto the children's nodes (RE §16.10, OP9 `scale`): the
 /// emitter matrix's basis ROW lengths, a collapsed row pushing 0 rather than a

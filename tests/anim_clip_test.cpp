@@ -659,6 +659,151 @@ TEST_CASE("the export map names each clip's sequence after adds and deletes", "[
     CheckSequenceNames(document);
 }
 
+namespace {
+
+/// @p track's keys inside @p model's sequence @p name, each by its time in the
+/// window and its bytes: what that sequence plays, wherever it sits.
+template <class T>
+std::vector<std::pair<u32, std::vector<u8>>> WindowKeys(const mdx::Model& model, const std::string& name,
+                                                        const mdx::Track<T>& track) {
+    const auto sequence = std::find_if(model.sequences.begin(), model.sequences.end(),
+                                       [&](const mdx::Sequence& s) { return s.name == name; });
+    REQUIRE(sequence != model.sequences.end());
+    std::vector<std::pair<u32, std::vector<u8>>> out;
+    const usize perKey = track.timestamps.empty() ? 0 : track.keys_data.size() / track.timestamps.size();
+    for (usize k = 0; k < track.timestamps.size(); ++k) {
+        const u32 t = track.timestamps[k];
+        if (t < sequence->intervalStart || t > sequence->intervalEnd)
+            continue;
+        const u8* bytes = reinterpret_cast<const u8*>(track.keys_data.data() + k * perKey);
+        out.emplace_back(t - sequence->intervalStart, std::vector<u8>(bytes, bytes + perKey * sizeof(T)));
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("reordered animations export in the order listed, laid out afresh", "[anim][a6]") {
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 stand = ClipNamed(document, "Stand");
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 attack = ClipNamed(document, "Attack");
+    wem::AnimSet set;
+    set.name = "tags";
+    set.byTag = {{1, stand}, {2, walk}, {3, attack}};
+    document.animSets.push_back(set);
+    document.models[model].testPoses.push_back({"crouch", walk, 400.0f});
+    session.Timeline().clip = walk;
+    wem::MdxConverter converter;
+
+    const std::vector<u32> order{attack, stand, walk, edit::ListTimelineClips(document, model).globalLoops.at(0)};
+    RoundTrip(session, [&](wem::Document& d) { return edit::EditStep(edit::ReorderClips(d, model, order)); });
+    const std::vector<std::string> listed{"Attack", "Stand", "Walk"};
+    std::vector<std::string> names;
+    for (const u32 c : edit::ListTimelineClips(document, model).animations)
+        names.push_back(document.clips[c].name);
+    CHECK(names == listed);
+    // What names a clip by index follows it.
+    CHECK(document.clips[session.Timeline().clip].name == "Walk");
+    CHECK(document.clips[document.animSets[0].byTag[1].clip].name == "Walk");
+    CHECK(document.clips[document.models[model].testPoses[0].clip].name == "Walk");
+    CheckSequenceNames(document);
+
+    // The SEQS in the list's order, from 1000 ms with 1000 ms between them,
+    // each playing the keys it played in the file read in: those inside its
+    // window, at the same place in it.
+    const wem::Result<mdx::Model> now = converter.toMdx(document, wem::ProfileId::Wc3Classic);
+    REQUIRE(now.ok());
+    REQUIRE(now->sequences.size() == listed.size());
+    u32 next = 1000;
+    for (usize s = 0; s < listed.size(); ++s) {
+        const mdx::Sequence& sequence = now->sequences[s];
+        INFO("sequence " << s);
+        CHECK(sequence.name == listed[s]);
+        CHECK(sequence.intervalStart == next);
+        next = sequence.intervalEnd + 1000;
+    }
+    const mdx::Model source = Fixture();
+    REQUIRE(now->bones.size() == source.bones.size());
+    for (const std::string& name : listed) {
+        INFO(name);
+        CHECK(WindowKeys(*now, name, now->bones[0].node.translationTracks) ==
+              WindowKeys(source, name, source.bones[0].node.translationTracks));
+    }
+    // Read back, the file lists them so again.
+    const wem::Result<wem::Document> reread = converter.fromMdx(*now);
+    REQUIRE(reread.ok());
+    names.clear();
+    for (const u32 c : edit::ListTimelineClips(*reread.value, 0).animations)
+        names.push_back(reread.value->clips[c].name);
+    CHECK(names == listed);
+
+    REQUIRE(session.Undo());
+    CHECK(session.Timeline().clip == walk);
+    CHECK(document.animSets[0].byTag[1].clip == walk);
+    CHECK(document.models[model].testPoses[0].clip == walk);
+}
+
+TEST_CASE("global loops reorder among themselves and export numbered as listed", "[anim][a6]") {
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    REQUIRE(session.Commit(edit::AddClip(document, model, {"Blink", 0.5f, true, true})));
+    const edit::TimelineClips clips = edit::ListTimelineClips(document, model);
+    REQUIRE(clips.globalLoops.size() == 2u);
+    const u32 spin = clips.globalLoops[0];
+    const u32 blink = clips.globalLoops[1];
+    std::vector<u32> order = clips.animations;
+    order.push_back(blink);
+    order.push_back(spin);
+    RoundTrip(session, [&](wem::Document& d) { return edit::EditStep(edit::ReorderClips(d, model, order)); });
+    // The animations kept their places; the loops traded theirs.
+    const edit::TimelineClips after = edit::ListTimelineClips(document, model);
+    CHECK(after.animations == clips.animations);
+    CHECK(document.clips[after.globalLoops[0]].name == "Blink");
+
+    wem::MdxConverter converter;
+    const wem::Result<mdx::Model> exported = converter.toMdx(document, wem::ProfileId::Wc3Classic);
+    REQUIRE(exported.ok());
+    // The spinner rides the loop listed second, its cycle whole.
+    const mdx::Track<Quaternion>& spinner = exported->bones[1].node.rotationTracks;
+    REQUIRE(spinner.globalSequenceId < exported->globalSequences.size());
+    CHECK(exported->globalSequences[spinner.globalSequenceId] == 1500u);
+    CHECK(spinner.timestamps.front() == 0u);
+    CHECK(spinner.timestamps.back() == 1500u);
+}
+
+TEST_CASE("a reorder takes the model's whole list, and the list helpers move runs", "[anim][a6]") {
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const edit::TimelineClips clips = edit::ListTimelineClips(document, model);
+    REQUIRE(clips.animations.size() == 3u);
+    REQUIRE(clips.globalLoops.size() == 1u);
+    const u32 a = clips.animations[0];
+    const u32 b = clips.animations[1];
+    const u32 c = clips.animations[2];
+    const u32 loop = clips.globalLoops[0];
+    CHECK(edit::ReorderClips(document, model, clips.all()).empty());
+    CHECK(edit::ReorderClips(document, model, std::vector<u32>{c, b, a}).empty());
+    CHECK(edit::ReorderClips(document, model, std::vector<u32>{b, a, a, loop}).empty());
+    // Each kind fills its own places, however the two are interleaved.
+    REQUIRE_FALSE(edit::ReorderClips(document, model, std::vector<u32>{loop, c, b, a}).empty());
+    CHECK(edit::ListTimelineClips(document, model).globalLoops == clips.globalLoops);
+    CHECK(document.clips[a].name == "Attack");
+
+    const std::vector<u32> list{10, 11, 12, 13, 14};
+    CHECK(edit::MovedOrder(list, std::vector<u32>{13}, 0) == std::vector<u32>{13, 10, 11, 12, 14});
+    CHECK(edit::MovedOrder(list, std::vector<u32>{10, 12}, 5) == std::vector<u32>{11, 13, 14, 10, 12});
+    CHECK(edit::MovedOrder(list, std::vector<u32>{11, 13}, 3) == std::vector<u32>{10, 12, 11, 13, 14});
+    CHECK(edit::NudgedOrder(list, std::vector<u32>{11, 12}, -1) == std::vector<u32>{11, 12, 10, 13, 14});
+    CHECK(edit::NudgedOrder(list, std::vector<u32>{10, 12}, -1) == std::vector<u32>{10, 12, 11, 13, 14});
+    CHECK(edit::NudgedOrder(list, std::vector<u32>{13, 14}, 1) == list);
+    CHECK(edit::NudgedOrder(list, std::vector<u32>{10, 13}, 1) == std::vector<u32>{11, 10, 12, 14, 13});
+}
+
 TEST_CASE("a new animation on the footman survives a save and a reopen", "[anim][a6][corpus]") {
     const char* path = "C:/Projects/WhiteoutLib/Corpus/MDL/war3.w3mod/_hd.w3mod/units/human/footman/footman.mdx";
     std::ifstream file(path, std::ios::binary);

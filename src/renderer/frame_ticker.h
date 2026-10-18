@@ -16,15 +16,12 @@
 
 #include "whiteout/flakes/types.h"
 
+#include "whiteout/flakes/pose_request.h"
 #include "whiteout/flakes/pose_stage.h"
 
 #include <functional>
 #include <span>
 #include <vector>
-
-namespace whiteout::flakes {
-struct ClipRef;
-}
 
 namespace whiteout::flakes::renderer::animation {
 struct ActorEvalContext;
@@ -70,6 +67,36 @@ void UpdateWowGroundTilt(model::Actor& actor, const ClipRef& clip,
                          const animation::ActorEvalContext& ctx,
                          const io::wow::AnimationDataTable& animationData);
 #endif
+
+/// @brief One actor's clips and clocks @p backMs before now, and the pose
+///        request over them (EDIT_MODE_SC2_EFFECTS_PLAN.md X8). Every clock moves
+///        back before the windowing: the local time, each clip's elapsed time and
+///        the global time. At 0 it is the request the ticker always built; the
+///        ribbon forecast poses at each step of its window. What the ticker alone
+///        adds -- WoW's tilt, render state, LOD, wind and ground snap, and the
+///        overrides -- it adds after, and re-reads the world and LOD there.
+struct ActorPose {
+    /// What `request.clips` views: moving the pose keeps the view, copying it
+    /// would not.
+    std::vector<ClipRef> clips;
+    /// The ticker's own clip, its sequence and time, which WoW's tilt reads
+    /// even while the playlist blends.
+    ClipRef primary;
+    /// The local time `ApplyFrameState` is handed.
+    i32 localTimeMs = 0;
+    PoseRequest request;
+
+    ActorPose() = default;
+    ActorPose(ActorPose&&) = default;
+    ActorPose& operator=(ActorPose&&) = default;
+    ActorPose(const ActorPose&) = delete;
+    ActorPose& operator=(const ActorPose&) = delete;
+};
+
+/// @brief @p actor posed @p backMs before now. @p ancestorClock is the clock a
+///        child derives its time from (the ticker hands it down the tree).
+ActorPose PoseRequestAt(const model::Actor& actor, i32 backMs, const animation::ActorEvalContext& ctx,
+                        i32 ancestorClock);
 
 class FrameTicker {
 public:

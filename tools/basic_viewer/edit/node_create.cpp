@@ -2,6 +2,7 @@
 
 #include "camera_project.h"
 #include "edit/node_edits.h"
+#include "edit/sc2_units.h"
 
 #include <algorithm>
 #include <array>
@@ -73,10 +74,6 @@ constexpr CreateStep kCylinderSteps[] = {CreateStep::Place, CreateStep::Radius,
 constexpr CreateStep kPlaneSteps[] = {CreateStep::Place, CreateStep::Plane};
 constexpr CreateStep kSpanSteps[] = {CreateStep::Place, CreateStep::Span};
 constexpr CreateStep kEndSteps[] = {CreateStep::Place, CreateStep::End};
-
-/// The Art Tools' unit: their objects are authored a hundred times the `.m3`'s
-/// size, and the exporter scales every length, size and speed by this.
-constexpr f32 kArtToolsUnit = 0.01f;
 
 template <class T>
 void Rest(wem::Sc2Property<T>& property, const T& value) {
@@ -363,7 +360,7 @@ bool ToolOffered(wem::ProfileId profile, CreateTool tool) {
     return CreatableNodeKind(profile, KindOf(tool));
 }
 
-std::span<const CreateStep> StepsOf(CreateTool tool) {
+std::span<const CreateStep> StepsOf(CreateTool tool, wem::Sc2EmitterShape shape) {
     switch (tool) {
     case CreateTool::Box:
         return kBoxSteps;
@@ -377,9 +374,33 @@ std::span<const CreateStep> StepsOf(CreateTool tool) {
         return kSpanSteps;
     case CreateTool::Sc2SplineRibbon:
         return kEndSteps;
+    case CreateTool::Sc2Particle:
+        switch (shape) {
+        case wem::Sc2EmitterShape::Sphere:
+        case wem::Sc2EmitterShape::Disc:
+            return kSphereSteps;
+        case wem::Sc2EmitterShape::Cylinder:
+            return kCylinderSteps;
+        case wem::Sc2EmitterShape::Box:
+            return kBoxSteps;
+        case wem::Sc2EmitterShape::Plane:
+            return kPlaneSteps;
+        default:
+            return kPlaceOnly;
+        }
     default:
         return kPlaceOnly;
     }
+}
+
+std::span<const CreateStep> StepsOf(const NodeDraft& draft) {
+    const auto* par = std::get_if<wem::Sc2ParticleEmitterPayload>(&draft.node.payload);
+    return StepsOf(draft.tool, par ? par->emitterShape : wem::Sc2EmitterShape::Point);
+}
+
+void SeedSc2Shape(NodeDraft& draft, wem::Sc2EmitterShape shape) {
+    if (auto* par = std::get_if<wem::Sc2ParticleEmitterPayload>(&draft.node.payload))
+        par->emitterShape = shape;
 }
 
 std::string DefaultNodeName(CreateTool tool, const wem::NodeTree& tree, wem::ProfileId profile) {
@@ -425,10 +446,12 @@ NodeDraft BeginDraft(CreateTool tool, const wem::NodeTree& tree, u32 parent, std
 }
 
 bool AimDraft(NodeDraft& draft, const wem::NodeTree& tree, const CreateRay& ray, f32 snap) {
-    const std::span<const CreateStep> steps = StepsOf(draft.tool);
+    const std::span<const CreateStep> steps = StepsOf(draft);
     if (draft.step >= steps.size())
         return false;
     wem::CollisionShapeDesc* shape = ShapeOf(draft);
+    // A StarCraft II system's shape is centred in its own frame, as Shape draws it.
+    auto* par = std::get_if<wem::Sc2ParticleEmitterPayload>(&draft.node.payload);
     const u32 n = draft.plane.axis;
     Vector3f hit;
 
@@ -454,6 +477,13 @@ bool AimDraft(NodeDraft& draft, const wem::NodeTree& tree, const CreateRay& ray,
         // From the corner that was placed to the one under the pointer, as a
         // rectangle is drawn: the node stands in the middle of the two.
         Vector3f extent;
+        if (par) {
+            if (!SpanBase(draft, tree, ray, 2, snap, &extent))
+                return false;
+            par->shapeOuter.initValue.x = extent.x;
+            par->shapeOuter.initValue.y = extent.y;
+            return true;
+        }
         if (!shape || !SpanBase(draft, tree, ray, n, snap, &extent))
             return false;
         for (u32 a = 0; a < 3; ++a) {
@@ -467,13 +497,31 @@ bool AimDraft(NodeDraft& draft, const wem::NodeTree& tree, const CreateRay& ray,
         // has no rest rotation to turn it by (§9.3).
         auto* pe = std::get_if<wem::Wc3ParticleEmitter2Payload>(&draft.node.payload);
         Vector3f extent;
-        if (!pe || !SpanBase(draft, tree, ray, 2, snap, &extent))
+        if ((!pe && !par) || !SpanBase(draft, tree, ray, 2, snap, &extent))
             return false;
+        if (par) {
+            par->shapeOuter.initValue.x = extent.x;
+            par->shapeOuter.initValue.y = extent.y;
+            return true;
+        }
         pe->length = extent.x;
         pe->width = extent.y;
         return true;
     }
     case CreateStep::Radius: {
+        if (par) {
+            // As a collider's: a sphere where it is seen, a disc or a cylinder
+            // in its own base unless that is edge on.
+            const bool round = par->emitterShape == wem::Sc2EmitterShape::Sphere;
+            const bool inBase = !round && n == kCylinderAxis;
+            if (!Hit(ray, draft.anchor, inBase ? Axis(kCylinderAxis) : ray.forward, &hit))
+                return false;
+            Vector3f reach = hit - draft.anchor;
+            if (!round)
+                reach.data[kCylinderAxis] = 0.0f;
+            par->outerRadius.initValue = Snapped(reach.length(), snap);
+            return true;
+        }
         if (!shape)
             return false;
         // A sphere is sized where it is seen, a cylinder in its own base --
@@ -494,9 +542,14 @@ bool AimDraft(NodeDraft& draft, const wem::NodeTree& tree, const CreateRay& ray,
         // the camera through the node. A box grows along the axis the view
         // looks down the most, so where it lands under the pointer is no
         // measure at all; a cylinder grows along its own (`kCylinderAxis`).
-        if (!shape || !Hit(ray, draft.anchor, ray.forward, &hit))
+        if ((!shape && !par) || !Hit(ray, draft.anchor, ray.forward, &hit))
             return false;
         const f32 h = Snapped((hit - draft.grab).dot(ray.up), snap);
+        // A StarCraft II shape is centred on its node: up by h is 2h tall.
+        if (par) {
+            par->shapeOuter.initValue.z = 2.0f * std::abs(h);
+            return true;
+        }
         if (shape->kind == wem::CollisionShapeKind::Cylinder) {
             shape->box.minimum = Vector3f{0, 0, 0};
             shape->box.maximum = Axis(kCylinderAxis) * h;
@@ -530,7 +583,7 @@ bool AimDraft(NodeDraft& draft, const wem::NodeTree& tree, const CreateRay& ray,
 }
 
 bool AdvanceDraft(NodeDraft& draft, const CreateRay& ray) {
-    const std::span<const CreateStep> steps = StepsOf(draft.tool);
+    const std::span<const CreateStep> steps = StepsOf(draft);
     if (++draft.step >= steps.size())
         return true;
     wem::CollisionShapeDesc* shape = ShapeOf(draft);

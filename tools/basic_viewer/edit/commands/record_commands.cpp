@@ -329,6 +329,30 @@ json::Value Without(const json::Value& fields, std::span<const Denied> denied) {
 
 constexpr Denied kIdDenied[] = {{"id", "a record keeps its id"}};
 
+/// A StarCraft II ribbon's two words under their old names, for one release
+/// (EDIT_MODE_SC2_EFFECTS_PLAN.md X0, L1): each alias names the field that
+/// holds the same bytes, so `ribbonType` sets the cull method.
+constexpr std::pair<const char*, const char*> kRibbonAliases[] = {{"ribbonType", "cullMethod"},
+                                                                  {"emitterShape", "crossSection"}};
+
+json::Value WithRibbonAliases(const json::Value& fields) {
+    const json::Value* ribbon = fields.find("sc2Ribbon");
+    if (!ribbon || !ribbon->isObject())
+        return fields;
+    json::Value renamed = json::Value::object();
+    for (usize i = 0; i < ribbon->size(); ++i) {
+        const json::Member& member = ribbon->memberAt(i);
+        const char* key = member.key.c_str();
+        for (const auto& [old, now] : kRibbonAliases)
+            if (member.key == old && !ribbon->find(now))
+                key = now;
+        renamed.set(key, member.value);
+    }
+    json::Value out = fields;
+    out.set("sc2Ribbon", std::move(renamed));
+    return out;
+}
+
 bool Commits(EditSession& session, auto edit) {
     if (edit.empty())
         return false;
@@ -364,7 +388,8 @@ std::optional<CommandResult> SetNode(EditSession& session, u32 index, const json
     const wem::Node before = tree.nodes[index];
     if (std::optional<CommandResult> refused = Refused(given, JsonRead(before), kNodeDenied, "node"))
         return refused;
-    const json::Value fields = Without(given, kNodeDenied);
+    const json::Value fields = Without(before.kind == wem::NodeKind::Sc2RibbonEmitter ? WithRibbonAliases(given) : given,
+                                       kNodeDenied);
     wem::Node patched = before;
     std::string error;
     if (!JsonPatch(patched, fields, error))
@@ -663,7 +688,9 @@ void RegisterRecordCommands(CommandRegistry& r) {
           "Write fields of any record record_get reads, as one undo step through the edit its workspace makes: only "
           "the fields named change, nested objects patch member by member, a list of records patches in place "
           "(null leaves an entry). Enums take their names; angles are degrees. Refused, with the command to use, "
-          "for what another verb owns (a node's rest pose, parent or kind; a clip's keys; ids).",
+          "for what another verb owns (a node's rest pose, parent or kind; a clip's keys; ids). A StarCraft II "
+          "ribbon's old field names still write, for one release: ribbonType is cullMethod and emitterShape "
+          "crossSection, the words they always held.",
           std::string(R"({"type":"object","properties":{)") + kAddress + R"(,
             "fields":{"type":"object","description":"The fields to write, shaped as record_get shows them."}},
             "required":["record","fields"],"additionalProperties":false})",

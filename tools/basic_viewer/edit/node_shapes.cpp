@@ -1,5 +1,6 @@
 #include "edit/node_shapes.h"
 
+#include "edit/effect_gizmo_math.h"
 #include "edit/node_edits.h"
 #include "edit/node_limbs.h"
 
@@ -646,6 +647,28 @@ void Spray(const Pen& pen, const Matrix44f& frame, f32 latitude, f32 longitude, 
 /// many and short, and at one hardware pixel the two shapes read as a smudge
 /// rather than as what they are.
 constexpr f32 kEmitterStrokePixels = 2.0f;
+
+/// A StarCraft II effect's body (X2, D§16.1), its dashed lines in dashes
+/// @p dash long.
+void Sc2BodyLines(const Pen& pen, const Sc2Body& body, f32 dash) {
+    for (const std::vector<Vector3f>& line : body.lines)
+        for (usize i = 1; i < line.size(); ++i)
+            pen.Line(line[i - 1], line[i]);
+    for (const std::vector<Vector3f>& line : body.dashed)
+        for (usize i = 1; i < line.size(); ++i) {
+            const Vector3f d = line[i] - line[i - 1];
+            const f32 length = d.length();
+            const i32 dashes = std::clamp(static_cast<i32>(length / std::max(dash, 1e-6f)), 1, 64);
+            for (i32 k = 0; k < dashes; k += 2)
+                pen.Line(line[i - 1] + d * (static_cast<f32>(k) / dashes),
+                         line[i - 1] + d * (static_cast<f32>(k + 1) / dashes));
+        }
+}
+
+/// Render units per the record's at a node: its frame's first row.
+f32 FrameUnit(const Matrix44f& m) {
+    return Vector3f{m.data[0][0], m.data[0][1], m.data[0][2]}.length();
+}
 
 Pen Weighted(const Pen& pen, const NodeShapeFrame& here, const CameraShapeContext& cameras) {
     Pen out = pen;
@@ -1485,10 +1508,44 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             else
                 Diamond(body, here.frame, unit * 0.4f);
             break;
+        case wem::NodeKind::Sc2ParticleEmitter:
+            // Its shape and its aim, with Effects' own geometry; a copy, its
+            // source's shape dashed at its own bone. The aim survives the
+            // reduction and the shape does not, as PRE2's area.
+            if (const auto* par = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload)) {
+                const wem::Sc2ParticleEmitterPayload* source =
+                    par->isCopy() ? (par->copyOf < tree.size()
+                                         ? std::get_if<wem::Sc2ParticleEmitterPayload>(&tree.nodes[par->copyOf].payload)
+                                         : nullptr)
+                                  : par;
+                const Vector3f eye = cameras.eye ? *cameras.eye : OriginOf(here.frame) + AxisOf(here.frame, 2) * 1e4f;
+                if (source)
+                    Sc2BodyLines(Weighted(body, here, cameras),
+                                 Sc2ParticleBody(*source, BasisOf(here.frame), FrameUnit(here.frame), eye, unit * 0.8f,
+                                                 !reduced, par->isCopy()),
+                                 unit * 0.12f);
+            }
+            break;
+        case wem::NodeKind::Sc2RibbonEmitter:
+            // A trail's section at its width and its launch; a spline's curve
+            // to its end bone at rest, and its four points.
+            if (const auto* ribbon = std::get_if<wem::Sc2RibbonEmitterPayload>(&node.payload)) {
+                if (ribbon->splinePoints.empty()) {
+                    Sc2BodyLines(Weighted(body, here, cameras),
+                                 Sc2RibbonBody(*ribbon, BasisOf(here.frame), FrameUnit(here.frame), unit * 0.8f),
+                                 unit * 0.12f);
+                } else {
+                    const u32 end = ribbon->splinePoints.front().node;
+                    const Matrix44f& endFrame = end < count ? frames[end].frame : here.frame;
+                    Sc2BodyLines(Weighted(body, here, cameras),
+                                 Sc2SplineRibbonBody(*ribbon, BasisOf(here.frame), BasisOf(endFrame),
+                                                     FrameUnit(here.frame), unit * 0.2f),
+                                 unit * 0.12f);
+                }
+            }
+            break;
         case wem::NodeKind::ParticleEmitter:
         case wem::NodeKind::RibbonEmitter:
-        case wem::NodeKind::Sc2ParticleEmitter:
-        case wem::NodeKind::Sc2RibbonEmitter:
         case wem::NodeKind::M2ParticleEmitter: {
             // A three-line fan up the node's +Z, the way the systems that have
             // an area fire: an emitter with none still says which way it faces.

@@ -1,6 +1,9 @@
 #include "ui/viewer_ui.h"
 #include "edit/drawn_file.h"
 #include "edit/effect_edits.h"
+#include "edit/effect_mesh_source.h"
+#include "edit/effect_gizmo_math.h"
+#include "edit/effect_life.h"
 #include "edit/effect_stage_doc.h"
 #include "edit/uv_edits.h"
 
@@ -200,7 +203,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       animationTimeline_(ctx_, animationManager_, keyProperties_), layerStrip_(ctx_), softStrip_(ctx_), physicsTimeline_(ctx_),
       meshPanel_(ctx_, meshOverlay_, elementOverlay_, curveEditor_), skinPanel_(ctx_, skinOverlay_),
       poseStrip_(ctx_, skinOverlay_), transformBar_(ctx_, elementOverlay_), profilePanel_(ctx_), workshopPanel_(ctx_, softOverlay_),
-      effectStage_(app), effectOverlay_(ctx_, effectStage_), effectPanel_(ctx_, effectStage_, nodeInspector_), effectRibbon_(ctx_, effectStage_, effectPanel_),
+      effectStage_(app), effectOverlay_(ctx_, effectStage_), effectPanel_(ctx_, effectStage_, nodeInspector_, effectOverlay_.Report()), effectRibbon_(ctx_, effectStage_, effectPanel_),
       effectStrip_(ctx_, effectStage_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
               nodeOverlay_, nodeList_, materialPanel_, animationManager_, curveEditor_, meshPanel_,
@@ -316,10 +319,32 @@ void ViewerUI::BuildFrame() {
     // The wheel is built after the overlay but claims the mouse ahead of it:
     // the click that dismisses an open ring must not also pick the marker it
     // landed on (EDIT_MODE_WHEEL_PLAN.md §1).
-    if (nodeWheel_.IsOpen())
+    // A StarCraft II system's Shape handle held or under the pointer in Nodes
+    // last frame stands the node overlay down too (D§16.2).
+    if (nodeWheel_.IsOpen() || effectOverlay_.ClaimsNodes())
         nodeOverlay_.BlockForFrame();
     nodeOverlay_.Build();
     effectOverlay_.Build();
+    // Nodes' Shape handles, on the frame and beside the gizmo the overlay drew.
+    {
+        EffectOverlay::NodesView view;
+        const EffectOverlay::NodesView* given = nullptr;
+        if (const edit::EditSession* session = app.Edit().Session(); session && session->Selection().Count() == 1)
+            if (const std::optional<Matrix44f> frame = nodeOverlay_.FrameOf(session->Selection().Primary())) {
+                view.frame = *frame;
+                view.projection = &nodeOverlay_.Projection();
+                if (const std::optional<NodeOverlay::GizmoPrint>& gizmo = nodeOverlay_.Gizmo()) {
+                    view.gizmo = true;
+                    view.gizmoCentre = gizmo->centre;
+                    for (int a = 0; a < 3; ++a)
+                        view.gizmoTips[a] = gizmo->tips[a];
+                    view.gizmoRings = gizmo->rings;
+                    view.gizmoRadius = gizmo->radius;
+                }
+                given = &view;
+            }
+        effectOverlay_.BuildNodes(given);
+    }
     // And after it: the wheel is LAST in the right button's queue, so it reads
     // the overlay's own claim on it (Create armed, Link picking) this frame
     // rather than a frame late (EDIT_MODE_WHEEL_PLAN.md §1).
@@ -818,6 +843,10 @@ void ViewerUI::HandleShortcuts() {
             view.tool = 2;
         else if (Pressed(Hotkey::EffectsTool4))
             view.tool = 3;
+        else if (Pressed(Hotkey::EffectsTool5))
+            view.tool = 4;
+        else if (Pressed(Hotkey::EffectsTool6))
+            view.tool = 5;
         else
             ran = false;
         if (ran)
@@ -1986,6 +2015,141 @@ ViewportMenu::Plate ShotPlate(std::string_view panel) {
     return ViewportMenu::Plate::None;
 }
 
+/// -shape-<kind>[-shell] (EDIT_MODE_SC2_EFFECTS_PLAN.md X2's shots): @p node
+/// drawn as that shape, its shell on, @p k record units to a step of its size,
+/// whatever the file holds.
+void ShotShape(edit::EditSession& session, u32 node, std::string_view rest, f32 k) {
+    auto* par = std::get_if<wem::Sc2ParticleEmitterPayload>(&session.Nodes()->nodes[node].payload);
+    if (!par)
+        return;
+    static constexpr std::pair<std::string_view, wem::Sc2EmitterShape> kShapes[] = {
+        {"point", wem::Sc2EmitterShape::Point},       {"plane", wem::Sc2EmitterShape::Plane},
+        {"sphere", wem::Sc2EmitterShape::Sphere},     {"box", wem::Sc2EmitterShape::Box},
+        {"cylinder", wem::Sc2EmitterShape::Cylinder}, {"disc", wem::Sc2EmitterShape::Disc},
+        {"spline", wem::Sc2EmitterShape::Spline}};
+    for (const auto& [name, shape] : kShapes)
+        if (rest.rfind(name, 0) == 0)
+            par->emitterShape = shape;
+    par->shapeOuter.initValue = Vector3f{1.2f, 0.8f, 0.6f} * k;
+    par->shapeInner.initValue = par->shapeOuter.initValue * 0.5f;
+    par->outerRadius.initValue = 0.6f * k;
+    par->innerRadius.initValue = 0.3f * k;
+    if (par->emitterShape == wem::Sc2EmitterShape::Spline) {
+        par->splinePoints.clear();
+        edit::AddSplineSegment(*par);
+        edit::AddSplineSegment(*par);
+        for (wem::Sc2Property<Vector3f>& point : par->splinePoints)
+            point.initValue = (point.initValue - Vector3f{1.5f, 0.0f, 0.0f}) * (0.6f * k);
+        par->splinePoints[1].initValue.z += 0.4f * k;
+        par->splinePoints[2].initValue.z += 0.4f * k;
+        par->splinePoints[6].initValue.y += 0.4f * k;
+        par->outerRadius.initValue = 0.12f * k;
+        par->innerRadius.initValue = 0.06f * k;
+        par->lowerBound.initValue = 0.1f;
+        par->upperBound.initValue = 0.9f;
+    }
+    if (rest.find("-shell") != std::string_view::npos)
+        par->flags |= edit::kSc2ShapeCutout;
+    else
+        par->flags &= ~edit::kSc2ShapeCutout;
+    session.MarkWritten();
+}
+
+/// X4's shots (EDIT_MODE_SC2_EFFECTS_PLAN.md X4): @p node set up so the tool
+/// has what it draws. -direction-<rule> launches by that rule from a shape that
+/// shows it; -flight-band draws every range, drag included; -kill, -noise and
+/// -bounce give Field its sphere, its tube and a fall to the grid. @p reach is
+/// the system's in the record's units.
+void ShotFlight(edit::EditSession& session, u32 node, std::string_view panel, f32 reach) {
+    auto* par = std::get_if<wem::Sc2ParticleEmitterPayload>(&session.Nodes()->nodes[node].payload);
+    if (!par)
+        return;
+    using V = wem::Sc2VelocityType;
+    static constexpr std::pair<std::string_view, V> kRules[] = {
+        {"-direction-cone", V::Cone},     {"-direction-flat", V::Cone},       {"-direction-radial", V::Radial},
+        {"-direction-axis", V::Axis},     {"-direction-random", V::Random},   {"-direction-normal", V::MeshNormal}};
+    for (const auto& [name, rule] : kRules)
+        if (panel.find(name) != std::string_view::npos) {
+            par->velocityType = rule;
+            // Born across a shape, so where each is born shows in its launch.
+            if (rule == V::Radial || rule == V::Random)
+                ShotShape(session, node, "sphere", std::max(reach / 4.5f, 0.2f));
+            if (rule == V::Axis)
+                ShotShape(session, node, "box", std::max(reach / 4.5f, 0.2f));
+            if (name == "-direction-flat") {
+                par->rotationFlags |= edit::kSc2FlattenXY;
+                par->initialPitch.initValue = 35.0f;
+                par->initialVertical.initValue = 0.5f;
+                par->initialHorizontal.initValue = 0.6f;
+            }
+        }
+    const f32 life = std::max(par->lifetime.initValue, 0.1f);
+    const f32 longest = (par->additionalFlags & edit::kSc2LifespanRandomize)
+                            ? std::max(life, par->lifetimeRandom.initValue)
+                            : life;
+    if (panel.find("-flight-band") != std::string_view::npos) {
+        par->additionalFlags |= edit::kSc2SpeedRandomize | edit::kSc2LifespanRandomize | edit::kSc2MassRandomize;
+        par->initialSpeedRandom.initValue = par->initialSpeed.initValue * 1.5f;
+        par->lifetimeRandom.initValue = life * 1.5f;
+        par->massRandom = par->mass * 2.0f;
+        // A drag whose bar stands inside the view: x = v·m ÷ drag at 0.7 of the life's reach.
+        if (par->drag <= 0.0f)
+            par->drag = par->mass / (0.7f * life);
+    }
+    if (panel.find("-kill") != std::string_view::npos) {
+        // A box past the sphere's reach, so its corners show red.
+        ShotShape(session, node, "box", std::max(reach / 2.5f, 0.2f));
+        par->killRadius = (0.25f * reach) * (0.25f * reach);
+    }
+    if (panel.find("-noise") != std::string_view::npos && par->noiseAmplitude <= 0.0f) {
+        par->noiseAmplitude = 0.08f * reach;
+        par->noiseFrequency = 4.0f;
+        par->noiseCoherence = 1.0f;
+        par->noiseEdge = 0.3f;
+    }
+    // -look-<type> (X5): Look on the system drawn as that instance type.
+    if (const usize at = panel.find("-look-"); at != std::string_view::npos) {
+        static constexpr std::pair<std::string_view, wem::Sc2ParticleInstance> kTypes[] = {
+            {"billboard", wem::Sc2ParticleInstance::Billboard},
+            {"tail", wem::Sc2ParticleInstance::Tail},
+            {"travel", wem::Sc2ParticleInstance::FaceTravelDir},
+            {"world", wem::Sc2ParticleInstance::FaceWorldDir},
+            {"axis", wem::Sc2ParticleInstance::SingleAxis},
+            {"terraindir", wem::Sc2ParticleInstance::TerrainDirOriented},
+            {"terrain", wem::Sc2ParticleInstance::TerrainOriented},
+            {"emitter", wem::Sc2ParticleInstance::EmitterOriented},
+            {"physics", wem::Sc2ParticleInstance::PhysicsOriented},
+            {"pinned", wem::Sc2ParticleInstance::Pinned},
+            {"trail", wem::Sc2ParticleInstance::Trail}};
+        const std::string_view type = panel.substr(at + 6);
+        for (const auto& [name, kind] : kTypes)
+            if (type.rfind(name, 0) == 0) {
+                par->instanceType = kind;
+                break;
+            }
+        // Sizes and turns that read at each moment, and a facing to point.
+        par->sizeAnimation.initValue = Vector3f{0.08f, 0.16f, 0.05f} * reach;
+        par->rotationAnimation.initValue = {0.0f, 0.6f, 1.2f};
+        par->instanceAngle = {0.3f, -0.4f, 0.85f};
+        par->tailLength = 1.5f;
+        par->instanceDistance = 0.5f;
+        par->flags &= ~edit::kSc2ModelParticles;
+    }
+    if (panel.find("-bounce") != std::string_view::npos) {
+        // A throw at 45° that lands mid-life: gravity pulls toward −Z when negative.
+        par->velocityType = wem::Sc2VelocityType::Cone;
+        par->initialYaw.initValue = 0.0f;
+        par->initialPitch.initValue = 45.0f;
+        par->initialSpeed.initValue = 1.5f * reach / longest;
+        par->gravity = -4.0f * reach / (longest * longest);
+        par->flags |= edit::kSc2CollideTerrain;
+        par->bounce = 0.6f;
+        par->friction = 0.8f;
+        par->collisionDieBounce = 0;
+    }
+    session.MarkWritten();
+}
+
 } // namespace
 
 bool ViewerUI::OpenPanelForShot(std::string_view panel) {
@@ -2028,6 +2192,220 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             return effects.empty();
         if (effects.empty())
             return false;
+        // StarCraft II's (EDIT_MODE_SC2_EFFECTS_PLAN.md §1.1 item 18): the name
+        // picks the kind -- -ribbon- a trail, -spline- a spline ribbon, -field- a
+        // force field, -copy- a PARC, else a particle system -- and the tool,
+        // from one table.
+        if (panel.rfind("edit-effects-sc2", 0) == 0) {
+            // A trailing @rollout opens that rollout of the form alone.
+            if (const usize at = panel.find('@'); at != std::string_view::npos) {
+                nodeInspector_.OpenRolloutForShot(std::string(panel.substr(at + 1)));
+                panel = panel.substr(0, at);
+            }
+            const wem::NodeTree& tree = session->Document().models[session->ModelIndex()].nodes;
+            const bool spline =
+                panel.find("-spline") != std::string::npos && panel.find("-shape-spline") == std::string::npos;
+            const bool trail = !spline && panel.find("-ribbon") != std::string::npos;
+            const bool field = panel.find("-field") != std::string::npos;
+            const bool copy = panel.find("-copy") != std::string::npos;
+            // A ribbon that shows what the shot is of (X8b, X8c): a yaw or
+            // pitch wave, noise, a wave under four segments a cycle.
+            const auto shows = [&](const wem::Sc2RibbonEmitterPayload& r) {
+                const bool lengthEnded = r.cullMethod == wem::Sc2RibbonCull::Length;
+                const f32 p = lengthEnded ? r.maxLength.initValue : r.lifetime.initValue;
+                const auto coarse = [&](const wem::Sc2Variation& w) {
+                    const f32 period = edit::Sc2WavePeriod(w.type, w.frequency.initValue);
+                    return edit::Sc2WavePeriodic(w.type) && period > 0.0f && p > 0.0f && r.divisions / p * period < 4.0f;
+                };
+                if (panel.find("-ribbon-waves") != std::string_view::npos)
+                    return r.yaw.type != wem::Sc2WaveCurve::None || r.pitch.type != wem::Sc2WaveCurve::None;
+                if (panel.find("-spline-cones") != std::string_view::npos) {
+                    const wem::Sc2RibbonSplinePoint& sp = r.splinePoints.front();
+                    return r.yaw.type != wem::Sc2WaveCurve::None || r.pitch.type != wem::Sc2WaveCurve::None ||
+                           sp.yawVariation.type != wem::Sc2WaveCurve::None ||
+                           sp.pitchVariation.type != wem::Sc2WaveCurve::None;
+                }
+                if (panel.find("-ribbon-noise") != std::string_view::npos ||
+                    panel.find("-spline-noise") != std::string_view::npos)
+                    return r.noiseAmplitude > 0.0f;
+                if (panel.find("-ribbon-coarse") != std::string_view::npos)
+                    return coarse(r.yaw) || coarse(r.pitch);
+                return true;
+            };
+            // A -shape- shot draws the radius that plays: one no track holds.
+            const auto radiusKeyed = [&](u32 n) {
+                return panel.find("-shape-") != std::string_view::npos &&
+                       edit::PropertyKeyed(session->Document(), session->ModelIndex(), n,
+                                           static_cast<u32>(wem::Sc2ParticleProperty::OuterRadius));
+            };
+            const auto flipbookShows = [&](const wem::Sc2ParticleEmitterPayload& p) {
+                const edit::Sc2FlipbookStatus status =
+                    edit::Sc2FlipbookOf(session->Document(), session->ModelIndex(), session->Profile(), p);
+                return panel.find("-flipbook-unmapped") != std::string_view::npos
+                           ? status.grid && !status.mapped && status.layer >= 0
+                           : status.Plays();
+            };
+            u32 pick = wem::kInvalidNode;
+            for (const u32 n : effects) {
+                const wem::Node& node = tree.nodes[n];
+                const auto* ribbon = std::get_if<wem::Sc2RibbonEmitterPayload>(&node.payload);
+                const auto* particle = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload);
+                const bool fits = trail    ? ribbon && ribbon->splinePoints.empty() && shows(*ribbon)
+                                  : spline ? ribbon && !ribbon->splinePoints.empty() && shows(*ribbon)
+                                  : field  ? node.kind == wem::NodeKind::ForceField
+                                           : particle && particle->isCopy() == copy && !radiusKeyed(n) &&
+                                                 ((panel.find("-mesh") == std::string_view::npos &&
+                                                   panel.find("-direction-normal") == std::string_view::npos) ||
+                                                  particle->emitterShape == wem::Sc2EmitterShape::Mesh) &&
+                                                 // X4's: one that launches, a noisy one, one that
+                                                 // hits the ground.
+                                                 ((panel.find("-direction-") == std::string_view::npos &&
+                                                   panel.find("-flight-band") == std::string_view::npos &&
+                                                   panel.find("-kill") == std::string_view::npos &&
+                                                   panel.find("-look-") == std::string_view::npos) ||
+                                                  particle->initialSpeed.initValue != 0.0f) &&
+                                                 // X5's: a system that draws models.
+                                                 (panel.find("-models") == std::string_view::npos ||
+                                                  !particle->models.empty()) &&
+                                                 (panel.find("-noise") == std::string_view::npos ||
+                                                  particle->noiseAmplitude > 0.0f) &&
+                                                 (panel.find("-bounce") == std::string_view::npos ||
+                                                  (particle->flags & edit::kSc2CollideTerrain) != 0) &&
+                                                 // X6's: a flipbook that plays, or a grid the
+                                                 // material leaves unmapped.
+                                                 (panel.find("-flipbook") == std::string_view::npos ||
+                                                  flipbookShows(*particle)) &&
+                                                 // X7's: a system with a family.
+                                                 ((panel.find("-family") == std::string_view::npos &&
+                                                   panel.find("-lens-children") == std::string_view::npos &&
+                                                   panel.find("-lens-collisions") == std::string_view::npos) ||
+                                                  particle->collisionSpawn < tree.size() ||
+                                                  particle->trailLink < tree.size()) &&
+                                                 // X9's: a system that takes a field's channel.
+                                                 ((panel.find("-world") == std::string_view::npos &&
+                                                   panel.find("-pushed-by") == std::string_view::npos &&
+                                                   panel.find("-lens-forces") == std::string_view::npos) ||
+                                                  (particle->localForces | particle->worldForces) != 0);
+                if (fits && pick == wem::kInvalidNode)
+                    pick = n;
+            }
+            if (const char* name = std::getenv("WDX_EFFECT_NAME"))
+                for (const u32 n : effects)
+                    if (tree.nodes[n].name == name)
+                        pick = n;
+            if (pick == wem::kInvalidNode)
+                return false;
+            session->Selection().Set(pick);
+            // -shape-<kind>[-shell] (X2): the system drawn as that shape.
+            if (const usize at = panel.find("-shape-"); at != std::string_view::npos && !trail && !spline && !field)
+                ShotShape(*session, pick, panel.substr(at + 7),
+                          std::max(edit::EffectReach(session->Nodes()->nodes[pick]) / 4.5f, 0.2f));
+            // X4's: Direction's rules, Flight's band, Field's three.
+            if (!trail && !spline && !field)
+                ShotFlight(*session, pick, panel, edit::EffectReach(session->Nodes()->nodes[pick]));
+            // -mesh-density, -mesh-pick, -mesh-paint (X3): the sources' view, and
+            // Paint with a patch of black painted round the first source corner.
+            if (panel.find("-mesh") != std::string_view::npos) {
+                edit::EffectViewOptions& view = session->EffectView();
+                view.meshView = panel.find("-mesh-density") != std::string_view::npos ? 1 : 0;
+                view.meshPick = panel.find("-mesh-pick") != std::string_view::npos;
+                view.meshPaint = panel.find("-mesh-paint") != std::string_view::npos;
+                const auto& par = std::get<wem::Sc2ParticleEmitterPayload>(session->Nodes()->nodes[pick].payload);
+                const wem::Model& model = session->Document().models[session->ModelIndex()];
+                const std::vector<edit::SourceFace> faces = edit::SourceFaces(model, par.shapeSections);
+                if (view.meshPaint && !faces.empty()) {
+                    const wem::Mesh& mesh = model.meshes[faces.front().mesh];
+                    const std::span<const Vector3f> rest =
+                        mesh.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+                    const Vector3f centre = rest[faces.front().vertex[0]];
+                    f32 size = 0.0f;
+                    for (const edit::SourceFace& f : faces)
+                        if (f.mesh == faces.front().mesh)
+                            size = std::max(size, (rest[f.vertex[0]] - centre).length());
+                    edit::WeightStroke stroke(*session, pick);
+                    std::vector<u32> vertices;
+                    std::vector<f32> strength;
+                    for (u32 v = 0; v < rest.size(); ++v)
+                        if (const f32 d = (rest[v] - centre).length(); d < 0.4f * size) {
+                            vertices.push_back(v);
+                            strength.push_back(1.0f - d / (0.4f * size));
+                        }
+                    stroke.Dab(faces.front().mesh, vertices, strength, edit::WeightPaint::Set, 0.0f);
+                    stroke.Commit();
+                }
+            }
+            struct ShotTool {
+                const char* suffix;
+                u32 tool;
+            };
+            static constexpr ShotTool kTools[] = {
+                {"-shape", 0}, {"-spread", 1}, {"-flight", 2}, {"-aim", 3}, {"-ribbon-span", 0}, {"-spline-ribbon", 0},
+                // A trail's (X8), after the particle's Flight they end like.
+                {"-ribbon-forecast", 0}, {"-ribbon-flight", 1}, {"-ribbon-look", 4},
+                // X8b's: Waves and Field; the findings show in every tool.
+                {"-ribbon-waves", 2}, {"-ribbon-noise", 5}, {"-ribbon-coarse", 0}, {"-ribbon-edge-on", 0},
+                {"-ribbon-sweep", 0}, {"-ribbon-flight-lines", 1},
+                // X8c's: a spline's Waves, Look and Field.
+                {"-spline-cones", 2}, {"-spline-look", 4}, {"-spline-noise", 5},
+                // X4's: a system's Direction, Flight and Field.
+                {"-direction-cone", 1}, {"-direction-flat", 1}, {"-direction-radial", 1}, {"-direction-axis", 1},
+                {"-direction-random", 1}, {"-direction-normal", 1}, {"-flight-band", 2}, {"-kill", 5},
+                {"-noise", 5}, {"-bounce", 5}, {"-models", 4},
+            };
+            session->EffectView().tool = 0;
+            for (const ShotTool& t : kTools)
+                if (panel.size() >= std::strlen(t.suffix) &&
+                    panel.compare(panel.size() - std::strlen(t.suffix), std::string::npos, t.suffix) == 0)
+                    session->EffectView().tool = t.tool;
+            // X5's -look-<type>: Look.
+            if (panel.find("-look-") != std::string_view::npos)
+                session->EffectView().tool = 4;
+            // X9's -world: the stage's wind and blast on; -pushed-by: its pane.
+            if (panel.find("-world") != std::string_view::npos) {
+                session->EffectView().wind = true;
+                session->EffectView().blast = true;
+            }
+            if (panel.find("-pushed-by") != std::string_view::npos)
+                effectPanel_.ScrollToSc2PaneForShot(3);
+            // X6's -life, -flipbook[-unmapped]: the panel at that pane.
+            if (panel.find("-flipbook") != std::string_view::npos)
+                effectPanel_.ScrollToSc2PaneForShot(1);
+            else if (panel.size() >= 5 && panel.compare(panel.size() - 5, 5, "-life") == 0)
+                effectPanel_.ScrollToSc2PaneForShot(2);
+            // -lens-*: that lens on, with what reads beside it.
+            struct ShotLens {
+                const char* name;
+                u32 lenses;
+            };
+            static constexpr ShotLens kLenses[] = {
+                {"-lens-paths", edit::kLensPaths},
+                {"-lens-age", edit::kLensAge},
+                {"-lens-quads", edit::kLensQuads | edit::kLensBounds},
+                {"-lens-cells", edit::kLensCells | edit::kLensAge},
+                {"-lens-edges", edit::kLensEdges | edit::kLensAge},
+                // X7's, a StarCraft II system's.
+                {"-lens-births", edit::kLensBirths},
+                {"-lens-velocity", edit::kLensVelocity},
+                {"-lens-collisions", edit::kLensCollisions},
+                {"-lens-draw-order", edit::kLensDrawOrder | edit::kLensQuads},
+                {"-lens-children", edit::kLensChildren},
+                {"-lens-forces", edit::kLensForces},
+            };
+            for (const ShotLens& lens : kLenses)
+                if (panel.find(lens.name) != std::string_view::npos) {
+                    session->EffectView().lenses = lens.lenses;
+                    // Particles to read, whatever the clip does at the second shot.
+                    session->EffectView().emit = edit::EffectEmit::Always;
+                }
+            // A trail to read, whatever its Active does at the shot's moment.
+            if (trail)
+                session->EffectView().emit = edit::EffectEmit::Always;
+            session->EffectView().sweep = panel.find("-ribbon-sweep") != std::string_view::npos;
+            session->EffectView().flightLines = panel.find("-ribbon-flight-lines") != std::string_view::npos;
+            if (const ViewportMenu::Plate plate = ShotPlate(panel); plate != ViewportMenu::Plate::None)
+                viewportMenu_.HoldOpenForShot(plate);
+            return true;
+        }
         u32 pick = effects.front();
         // -ribbon-*, -lens-edges: the model's first ribbon; -corn: its first
         // PopcornFX effect; -prem*: its first PREM.
@@ -2284,6 +2662,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     // see the gate rather than only the chrome.
     if (panel == "edit-nodes" || panel == "edit-nodes-selected" || panel == "edit-nodes-xray" ||
         panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
+        panel.rfind("edit-nodes-shape", 0) == 0 ||
         panel == "edit-nodes-collision" || panel == "edit-nodes-list" ||
         panel == "edit-nodes-create" || panel == "edit-nodes-camera" ||
         panel == "edit-nodes-wheel" || panel == "edit-nodes-wheel-empty" ||
@@ -2323,6 +2702,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         if (panel == "edit-nodes-bind")
             session->View().depth = edit::SkeletonDepth::Always;
         const bool editTab = panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
+                             panel.rfind("edit-nodes-shape", 0) == 0 ||
                              panel == "edit-nodes-collision" || panel == "edit-nodes-constraint" ||
                              panel == "edit-nodes-mask" || panel == "edit-nodes-display" ||
                              panel == "edit-nodes-helpers" || panel == "edit-nodes-orient" ||
@@ -2468,6 +2848,23 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             session->Selection().Set(pick);
             std::fprintf(stderr, "[uishot] edit-nodes-helpers: %s\n", tree.nodes[pick].name.c_str());
             return true;
+        }
+        // -shape[-<kind>[-shell]] (X2, D§16.1-§16.2): the first StarCraft II
+        // system with an unkeyed radius, its body and its Shape handles.
+        if (panel.rfind("edit-nodes-shape", 0) == 0) {
+            const wem::NodeTree& tree = *session->Nodes();
+            for (u32 i = 0; i < tree.size(); ++i) {
+                const auto* par = std::get_if<wem::Sc2ParticleEmitterPayload>(&tree.nodes[i].payload);
+                if (!par || par->isCopy() ||
+                    edit::PropertyKeyed(session->Document(), session->ModelIndex(), i,
+                                        static_cast<u32>(wem::Sc2ParticleProperty::OuterRadius)))
+                    continue;
+                session->Selection().Set(i);
+                if (panel.size() > 17)
+                    ShotShape(*session, i, panel.substr(17), 1.0f);
+                return true;
+            }
+            return false;
         }
         if (panel == "edit-nodes-emitter" || panel == "edit-nodes-collision") {
             // The first Warcraft III emitter system — its form is the longest in

@@ -45,7 +45,7 @@ constexpr RouterOp kClipOps[] = {
     {"from_pose", "clip_from_pose"}, {"copy_pose", "clip_copy_pose"}, {"mirror", "clip_mirror"},
     {"reduce", "clip_reduce"},      {"event_add", "event_add"},      {"event_move", "event_move"},
     {"event_remove", "event_remove"}, {"set", "record_set", R"({"record":{"kind":"clip"}})"},
-    {"swap", "clip_swap"},
+    {"swap", "clip_swap"},          {"move", "clip_move"},
 };
 
 constexpr RouterOp kMeshOps[] = {
@@ -105,6 +105,8 @@ constexpr Router kRouters[] = {
      "Death, Spell, Birth, Portrait...; variants add a suffix (\"Stand 2\", \"Attack Slam\").\n"
      "- rename {clip, name}; duration {clip, duration_ms, stretch?, trim?}; loop {clip, looping}; duplicate {clip, "
      "name}; reverse {clip}; remove {clip}; swap {clip, with}: what the two play, each keeping its name.\n"
+     "- move {clip, to}: a clip to place `to` among its kind, animations or global loops (0 the first), the "
+     "order every export writes them in.\n"
      "- key_set {clip, node, ms, translate?, rotate?, scale?}: the values are the node's animation channels, in "
      "its parent's frame about its pivot; translate is an offset from the rest pose.\n"
      "- key_erase / keys_smooth {clip, node, ms?, channels?}; key_interpolation {node, channel, interpolation}.\n"

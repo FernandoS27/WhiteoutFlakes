@@ -21,9 +21,11 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/effect_edits.h"
+#include "edit/effect_gizmo_math.h"
 #include "edit/event_objects.h"
 #include "edit/facefx_edit.h"
 #include "edit/node_shapes.h"
+#include "edit/sc2_effect_fields.h"
 #include "export/texture_io.h"
 #include "imgui_palette.h"
 #include "io/facefx_actor.h"
@@ -32,6 +34,7 @@
 #include "whiteout/flakes/util/path_utf8.h"
 #include "texture_thumbnail_cache.h"
 #include "ui/curve_editor.h"
+#include "ui/effect_wave_popover.h"
 #include "ui/file_dialogs.h"
 #include "ui/node_overlay.h"
 #include "ui/texture_view.h"
@@ -122,6 +125,26 @@ constexpr const char* kRibbonTypeKeys[] = {
     "edit.ribbon_type.star",
 };
 
+constexpr const char* kWaveCurveKeys[] = {
+    "edit.wave.none",   "edit.wave.sine",   "edit.wave.cosine", "edit.wave.sawtooth",
+    "edit.wave.square", "edit.wave.random", "edit.wave.noise",
+};
+
+constexpr const char* kVelocityTypeKeys[] = {
+    "edit.velocity.cone", "edit.velocity.radial", "edit.velocity.axis", "edit.velocity.random",
+    "edit.velocity.mesh_normal",
+};
+
+constexpr const char* kRibbonEndKeys[] = {
+    "edit.ribbon_end.time",
+    "edit.ribbon_end.length",
+};
+/// The same word on a spline ribbon, in the Art Tools' words (§13.4).
+constexpr const char* kSplineEndKeys[] = {
+    "edit.ribbon_end.time_based",
+    "edit.ribbon_end.infinite",
+};
+
 // ---- StarCraft II's setup records, in each enum's value order ----
 
 constexpr const char* kBillboardTypeKeys[] = {
@@ -197,8 +220,8 @@ constexpr BitName kRibbonBits[] = {
     {0x800, "edit.bit.simulate_init"},
     {0x1000, "edit.bit.length_and_time"},
     {0x2000, "edit.bit.gpu_tangents"},
-    {0x4000, "edit.bit.yaw_from_speed"},
-    {0x8000, "edit.bit.use_locator"},
+    {0x4000, "edit.bit.dual_collision"},
+    {0x8000, "edit.bit.swap_yaw_pitch"},
 };
 
 /// `PAR_.additionalFlags` and `RIB_.flags2` name the same four bits.
@@ -210,8 +233,13 @@ constexpr BitName kExtraBits[] = {
 };
 
 constexpr BitName kRotationBits[] = {
+    {0x1, "edit.bit.random_uv_offset"},
     {0x2, "edit.bit.rotation_relative"},
     {0x4, "edit.bit.rotation_always"},
+    {0x8, "edit.bit.flatten_velocity_xy"},
+    {0x10, "edit.bit.scale_collision_child"},
+    {0x20, "edit.bit.scale_trail_child"},
+    {0x80, "edit.bit.random_spin_axis"},
 };
 
 /// `ForceKind` and `ForceVolume`, in their order; the Physics workspace's words.
@@ -255,6 +283,11 @@ public:
     /// appears in two sections ("Middle time" in Size and in Colour) is two
     /// widgets and not one. Pair a true return with `End()`.
     bool Begin(const char* key, bool open = false) {
+        if (const std::string& shot = panel_.shotRollout_; !shot.empty()) {
+            const std::string_view name = key;
+            ImGui::SetNextItemOpen(name.size() > shot.size() && name.ends_with(shot) &&
+                                   name[name.size() - shot.size() - 1] == '.');
+        }
         if (!ImGui::CollapsingHeader(T(key), open ? ImGuiTreeNodeFlags_DefaultOpen : 0))
             return false;
         ImGui::PushID(key);
@@ -284,6 +317,17 @@ public:
             if (!ImGui::DragFloat(T(key), &degrees, 0.5f, 0.0f, 0.0f, "%.2f\xC2\xB0"))
                 return false;
             v = degrees * kDegToRad;
+            return true;
+        });
+    }
+    /// An angle the payload keeps as its cosine (a force cone's half angle):
+    /// degrees on the screen, 0 to 180.
+    void CosineAngle(const char* key, f32& cosine) {
+        Live(key, cosine, [&](f32& v) {
+            f32 degrees = std::acos(std::clamp(v, -1.0f, 1.0f)) * kRadToDeg;
+            if (!ImGui::DragFloat(T(key), &degrees, 0.5f, 0.0f, 180.0f, "%.2f\xC2\xB0", ImGuiSliderFlags_AlwaysClamp))
+                return false;
+            v = std::cos(degrees * kDegToRad);
             return true;
         });
     }
@@ -495,9 +539,66 @@ public:
             ImGui::SetTooltip("%s", T("edit.field.advanced.tip"));
     }
 
+    bool ShowingAdvanced() const {
+        return panel_.showNulls_;
+    }
+
     void Prop(const char* key, wem::Sc2Property<f32>& p, f32 speed = 0.01f) {
         Float(key, p.initValue, speed);
         Null(key, [&] { Float("edit.field.null", p.nullValue, speed); });
+    }
+    /// Radians in the record, degrees on the screen: a spread.
+    void PropDegrees(const char* key, wem::Sc2Property<f32>& p) {
+        Angle(key, p.initValue);
+        Null(key, [&] { Angle("edit.field.null", p.nullValue); });
+    }
+    /// The `~` chip of a wave-capable row (§9.2), lit when its curve is not
+    /// None; a click opens the pop-over: the curve, its amplitude and
+    /// frequency, the period that gives, the plot, and the system's phase.
+    void WaveChip(const char* key, wem::Sc2Variation& wave, wem::Sc2Property<f32>* phase) {
+        ImGui::SameLine();
+        ImGui::PushID(key);
+        ImGui::PushID("~wave");
+        const bool lit = wave.type != wem::Sc2WaveCurve::None;
+        if (lit)
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_CheckMark));
+        if (ImGui::SmallButton("~"))
+            ImGui::OpenPopup("wave");
+        if (lit)
+            ImGui::PopStyleColor();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", T("edit.wave.tip"));
+        if (ImGui::BeginPopup("wave")) {
+            ImGui::SeparatorText(T(key));
+            Enum("edit.field.variation_type", wave.type, kWaveCurveKeys);
+            Prop("edit.field.amplitude", wave.amplitude);
+            Prop("edit.field.frequency", wave.frequency);
+            if (const f32 period = ui::WavePeriod(wave); period > 0.0f) {
+                char text[96];
+                std::snprintf(text, sizeof(text), T("edit.wave.period"), static_cast<double>(period));
+                ImGui::TextDisabled("%s", text);
+            }
+            // In Effects, the last four seconds up to the playhead, with each
+            // moment a live element read the wave; in Nodes, from 0.
+            constexpr f32 kSpan = 4.0f;
+            const f32 shift = phase ? phase->initValue : 0.0f;
+            f32 now = 0.0f;
+            std::vector<f32> reads;
+            if (panel_.waveClock_ && panel_.waveClock_(now, reads)) {
+                const f32 start = now - kSpan;
+                std::vector<f32> marks{kSpan};
+                for (const f32 read : reads)
+                    marks.push_back(read - start);
+                ui::DrawWavePlot(wave, shift + wave.frequency.initValue * start, kSpan, marks);
+            } else {
+                ui::DrawWavePlot(wave, shift, kSpan);
+            }
+            if (phase)
+                Prop("edit.field.phase_shift", *phase);
+            ImGui::EndPopup();
+        }
+        ImGui::PopID();
+        ImGui::PopID();
     }
     void Prop(const char* key, wem::Sc2Property<u32>& p) {
         UInt(key, p.initValue);
@@ -521,7 +622,7 @@ public:
     void Variation(const char* key, wem::Sc2Variation& v) {
         ImGui::PushID(key);
         if (ImGui::TreeNode(T(key))) {
-            UInt("edit.field.variation_type", v.type, 0, 0xFFFFFFFFu, 0.05f);
+            Enum("edit.field.variation_type", v.type, kWaveCurveKeys);
             Prop("edit.field.amplitude", v.amplitude);
             Prop("edit.field.frequency", v.frequency);
             ImGui::TreePop();
@@ -535,6 +636,25 @@ public:
         Discrete(key, value, [&](bool& v) { return ImGui::Checkbox(T(key), &v); });
     }
     /// A `u32` the file uses as an on/off switch.
+    /// A StarCraft II lane's mid (§8.2): a toggle, and its time while it is on,
+    /// which a drag keeps short of reading as off. @p lane names it in the
+    /// session's memory of what Off took away. True while it is on.
+    bool Mid(const char* key, u32 lane, f32& midTime) {
+        ImGui::PushID(static_cast<i32>(lane));
+        Discrete(key, midTime, [&](f32& v) {
+            bool on = !edit::MidIsOff(v);
+            // Colour and alpha each have one, side by side.
+            if (!ImGui::Checkbox(T(lane == 2 ? "edit.field.mid_alpha" : "edit.field.mid"), &on))
+                return false;
+            v = edit::ToggleMid(session_, node_, lane, v, on);
+            return true;
+        });
+        ImGui::PopID();
+        if (edit::MidIsOff(midTime))
+            return false;
+        Float(key, midTime, 0.005f, 0.0f, edit::kMidOffAbove);
+        return true;
+    }
     void CheckU32(const char* key, u32& value) {
         Discrete(key, value, [&](u32& v) {
             bool on = v != 0;
@@ -568,10 +688,22 @@ public:
     }
     /// A flag word: a checkbox per named bit, then the word itself in hex, so a
     /// bit nobody has named is still reachable and still round-trips.
-    void Bits(const char* key, u32& word, std::span<const BitName> names) {
+    /// A flag word's bits. Those in @p unread the runtime never reads: they
+    /// show under Advanced alone, dimmed; those in @p noted too, with @p note
+    /// for why (a shape that reads no inner shape).
+    /// @p locked: bits that cannot be turned on now, @p lockNote says why.
+    void Bits(const char* key, u32& word, std::span<const BitName> names, u32 unread = 0, u32 noted = 0,
+              const char* note = nullptr, u32 locked = 0, const char* lockNote = nullptr) {
         ImGui::PushID(key);
         ImGui::SeparatorText(T(key));
         for (const BitName& name : names) {
+            const bool never = (name.bit & (unread | noted)) != 0;
+            if (never && !ShowingAdvanced())
+                continue;
+            if (never)
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            const bool barred = (name.bit & locked) != 0 && (word & name.bit) == 0;
+            ImGui::BeginDisabled(barred);
             Discrete(name.key, word, [&](u32& v) {
                 bool on = (v & name.bit) != 0;
                 if (!ImGui::Checkbox(T(name.key), &on))
@@ -579,6 +711,14 @@ public:
                 v = on ? (v | name.bit) : (v & ~name.bit);
                 return true;
             });
+            ImGui::EndDisabled();
+            if (barred && lockNote && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", T(lockNote));
+            if (never) {
+                ImGui::PopStyleColor();
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                    ImGui::SetTooltip("%s", T((name.bit & noted) && note ? note : "edit.field.never_read"));
+            }
         }
         Live("edit.field.flag_word", word, [&](u32& v) {
             return ImGui::InputScalar(T("edit.field.flag_word"), ImGuiDataType_U32, &v, nullptr,
@@ -2041,45 +2181,316 @@ void Wc3CornForm(Fields& f, wem::Wc3CornEmitterPayload& corn) {
 // system's parameters), so a direction here is SC2's, not the viewport's.
 
 /// The fields a `PAR_` and a `RIB_` both carry under the same names.
+/// The node kind a StarCraft II row's link names.
+wem::NodeKind Sc2LinkKind(std::string_view field) {
+    return field == "node"             ? wem::NodeKind::Count
+           : field == "splatProjector" ? wem::NodeKind::Projector
+                                       : wem::NodeKind::Sc2ParticleEmitter;
+}
+
+/// The OR of the model's own force fields' channels: what the export derives a
+/// system's local fallback over (L6).
+u32 FieldChannels(const wem::Model& model) {
+    u32 channels = 0;
+    for (const wem::Node& node : model.nodes.nodes)
+        if (const auto* field = std::get_if<wem::ForceFieldPayload>(&node.payload); field && !node.removed)
+            channels |= field->channels;
+    return channels;
+}
+
+/// One StarCraft II row by the type its field reflects as.
 template <class Payload>
-void Sc2Motion(Fields& f, Payload& p) {
-    f.Prop("edit.field.speed", p.initialSpeed);
-    f.Prop("edit.field.speed_random", p.initialSpeedRandom);
-    f.Prop("edit.field.yaw", p.initialYaw);
-    f.Prop("edit.field.pitch", p.initialPitch);
-    f.Prop("edit.field.spread_horizontal", p.initialHorizontal);
-    f.Prop("edit.field.spread_vertical", p.initialVertical);
-    f.Prop("edit.field.particle_velocity", p.particleVelocity);
-    f.Float("edit.field.gravity", p.gravity, 0.05f);
-    f.Float("edit.field.drag", p.drag, 0.005f);
-    f.Float("edit.field.mass", p.mass, 0.005f);
-    f.Float("edit.field.mass_random", p.massRandom, 0.005f);
-    f.Float("edit.field.mass_size", p.massSizeMultiplier, 0.005f);
-    f.Mask16("edit.field.local_forces", p.localForces);
-    f.Mask16("edit.field.world_forces", p.worldForces);
-    f.Mask16("edit.field.local_forces_fallback", p.localForcesFallback);
-    f.Mask16("edit.field.world_forces_fallback", p.worldForcesFallback);
-    f.Float("edit.field.force_mass", p.worldForcesMassMultiplier, 0.005f);
+bool IsSplineRibbon(const Payload& p) {
+    if constexpr (std::is_same_v<Payload, wem::Sc2RibbonEmitterPayload>)
+        return !p.splinePoints.empty();
+    else
+        return false;
 }
 
 template <class Payload>
-void Sc2Noise(Fields& f, Payload& p) {
-    f.Float("edit.field.amplitude", p.noiseAmplitude, 0.005f);
-    f.Float("edit.field.frequency", p.noiseFrequency, 0.005f);
-    f.Float("edit.field.coherence", p.noiseCoherence, 0.005f);
-    f.Float("edit.field.edge", p.noiseEdge, 0.005f);
+void Sc2FieldRow(Fields& f, Payload& p, const edit::Sc2FormRow<Payload>& row) {
+    namespace e = edit;
+    const char* key = row.key;
+    const bool spline = IsSplineRibbon(p);
+    // Our spline sags by acceleration x age squared where the game adds it up
+    // each frame (TickSplineSc2's DEVIATION): its Gravity says so.
+    const bool sag = spline && std::string_view(row.field) == "gravity";
+    if (sag)
+        ImGui::BeginGroup();
+    if (auto* v = e::Sc2Field<wem::Sc2Property<f32>>(p, row.field)) {
+        if (row.unit == e::Sc2Unit::Degrees)
+            f.PropDegrees(key, *v);
+        else
+            f.Prop(key, *v);
+    } else if (auto* v3 = e::Sc2Field<wem::Sc2Property<Vector3f>>(p, row.field)) {
+        f.Prop(key, *v3);
+    } else if (auto* v2 = e::Sc2Field<wem::Sc2Property<Vector2f>>(p, row.field)) {
+        f.Prop(key, *v2);
+    } else if (auto* c = e::Sc2Field<wem::Sc2Property<Vector4f>>(p, row.field)) {
+        f.PropColor(key, *c);
+    } else if (auto* pu = e::Sc2Field<wem::Sc2Property<u32>>(p, row.field)) {
+        f.Prop(key, *pu);
+    } else if (auto* x = e::Sc2Field<f32>(p, row.field)) {
+        f.Float(key, *x, 0.005f);
+    } else if (auto* u = e::Sc2Field<u32>(p, row.field)) {
+        if (std::string_view(row.field).ends_with("Enable"))
+            f.CheckU32(key, *u);
+        else
+            f.UInt(key, *u);
+    } else if (auto* i = e::Sc2Field<i32>(p, row.field)) {
+        f.Int(key, *i);
+    } else if (auto* h = e::Sc2Field<u16>(p, row.field)) {
+        f.U16(key, *h);
+    } else if (auto* b = e::Sc2Field<u8>(p, row.field)) {
+        f.U8(key, *b);
+    } else if (auto* v3v = e::Sc2Field<Vector3f>(p, row.field)) {
+        f.Vec3(key, *v3v, 0.01f);
+    } else if (auto* shape = e::Sc2Field<wem::Sc2EmitterShape>(p, row.field)) {
+        f.Enum(key, *shape, kEmitShapeKeys);
+    } else if (auto* rule = e::Sc2Field<wem::Sc2VelocityType>(p, row.field)) {
+        f.Enum(key, *rule, kVelocityTypeKeys);
+    } else if (auto* instance = e::Sc2Field<wem::Sc2ParticleInstance>(p, row.field)) {
+        f.Enum(key, *instance, kInstanceKeys);
+    } else if (auto* smoothing = e::Sc2Field<wem::Sc2Smoothing>(p, row.field)) {
+        f.Enum(key, *smoothing, kSmoothingKeys);
+    } else if (auto* section = e::Sc2Field<wem::Sc2RibbonType>(p, row.field)) {
+        f.Enum(key, *section, kRibbonTypeKeys);
+    } else if (auto* end = e::Sc2Field<wem::Sc2RibbonCull>(p, row.field)) {
+        f.Enum(key, *end, spline ? std::span<const char* const>(kSplineEndKeys) : kRibbonEndKeys);
+    }
+    if (sag) {
+        ImGui::EndGroup();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", T("edit.field.gravity.spline.tip"));
+    }
+    // An inner past the outer is legal, and the runtime samples it; the
+    // handles stop at the outer surface, the form only says so (D§3.3).
+    if constexpr (std::is_same_v<Payload, wem::Sc2ParticleEmitterPayload>) {
+        const std::string_view field = row.field;
+        // The runtime compares it with the squared distance (D§5.4).
+        if (field == "killRadius" && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", T("edit.field.kill_radius.tip"));
+        const Vector3f in = p.shapeInner.initValue, out = p.shapeOuter.initValue;
+        const bool beyond =
+            (field == "innerRadius" && p.innerRadius.initValue > p.outerRadius.initValue) ||
+            (field == "shapeInner" && (in.x > std::abs(out.x) || in.y > std::abs(out.y) || in.z > std::abs(out.z)));
+        if (beyond) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram)));
+            ImGui::TextWrapped("%s", T("edit.field.inner_beyond"));
+            ImGui::PopStyleColor();
+        }
+    }
 }
 
 template <class Payload>
-void Sc2Colours(Fields& f, Payload& p) {
-    f.PropColor("edit.field.stage_start", p.colorStart);
-    f.PropColor("edit.field.stage_middle", p.colorMid);
-    f.PropColor("edit.field.stage_end", p.colorEnd);
-    f.Float("edit.field.middle_time", p.colorMidTime, 0.005f, 0.0f, 1.0f);
-    f.Float("edit.field.middle_hold", p.colorMidHoldTime, 0.005f, 0.0f, 1.0f);
-    f.Float("edit.field.alpha_middle_time", p.alphaMidTime, 0.005f, 0.0f, 1.0f);
-    f.Float("edit.field.alpha_middle_hold", p.alphaMidHoldTime, 0.005f, 0.0f, 1.0f);
-    f.Enum("edit.field.smoothing", p.colorSmoothing, kSmoothingKeys);
+void Sc2Rows(Fields& f, Payload& p, std::span<const edit::Sc2FormRow<Payload>> rows, wem::Sc2Property<f32>* phase,
+             const wem::Model& model, bool (*unread)(std::string_view), void (Fields::*afterEmission)() = nullptr);
+
+/// A list row: mesh sources, spline points, models.
+template <class Payload>
+void Sc2ListRow(Fields& f, Payload& p, const edit::Sc2FormRow<Payload>& row, const wem::Model& model) {
+    if constexpr (std::is_same_v<Payload, wem::Sc2ParticleEmitterPayload>) {
+        const std::string_view field = row.field;
+        if (field == "shapeSections") {
+            // By the mesh's name, and the section where it has several.
+            std::string list;
+            for (const u32 entry : p.shapeSections) {
+                const u32 mesh = wem::Sc2ShapeSectionMesh(entry);
+                const u32 section = wem::Sc2ShapeSectionIndex(entry);
+                std::string item = mesh < model.meshes.size() ? model.meshes[mesh].name : std::to_string(mesh);
+                if (mesh >= model.meshes.size() || model.meshes[mesh].sections.size() != 1)
+                    item += " #" + std::to_string(section);
+                list += (list.empty() ? "" : ", ") + item;
+            }
+            ImGui::LabelText(T(row.key), "%s", list.empty() ? T("edit.panel.none") : list.c_str());
+        } else if (field == "splinePoints" && ImGui::TreeNode(T(row.key))) {
+            for (usize i = 0; i < p.splinePoints.size(); ++i) {
+                char index[16];
+                std::snprintf(index, sizeof(index), "%zu", i + 1);
+                ImGui::PushID(static_cast<i32>(i));
+                f.Vec3(index, p.splinePoints[i].initValue, 0.01f);
+                ImGui::PopID();
+            }
+            ImGui::TreePop();
+        } else if (field == "models" && ImGui::TreeNode(T(row.key))) {
+            for (usize i = 0; i < p.models.size(); ++i) {
+                char index[16];
+                std::snprintf(index, sizeof(index), "%zu", i + 1);
+                ImGui::PushID(static_cast<i32>(i));
+                f.Text(index, p.models[i].path);
+                ImGui::PopID();
+            }
+            ImGui::TreePop();
+        }
+    } else if constexpr (std::is_same_v<Payload, wem::Sc2RibbonEmitterPayload>) {
+        for (usize i = 0; i < p.splinePoints.size(); ++i) {
+            char title[32];
+            std::snprintf(title, sizeof(title), "%zu", i + 1);
+            ImGui::PushID(static_cast<i32>(i));
+            if (ImGui::TreeNode(title)) {
+                Sc2Rows(f, p.splinePoints[i], edit::Sc2SplinePointRows(), &p.overlay, model, nullptr);
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
+        }
+    }
+}
+
+/// One row of a StarCraft II form, with its wave chip when a wave drives it.
+template <class Payload>
+void Sc2Row(Fields& f, Payload& p, std::span<const edit::Sc2FormRow<Payload>> rows,
+            const edit::Sc2FormRow<Payload>& row, wem::Sc2Property<f32>* phase, const wem::Model& model,
+            bool neverRead) {
+    namespace e = edit;
+    using K = e::Sc2RowKind;
+    const wem::Sc2Variation* replacing = nullptr;
+    switch (row.kind) {
+    case K::Retired:
+        return;
+    case K::Wave:
+        // Drawn beside the row it drives; the colour wave stands alone.
+        if (!row.drives)
+            if (auto* wave = e::Sc2Field<wem::Sc2Variation>(p, row.field))
+                f.Variation(row.key, *wave);
+        break;
+    case K::Material:
+        if (auto* slot = e::Sc2Field<u32>(p, row.field))
+            f.Material(row.key, *slot);
+        break;
+    case K::Mid:
+        if (auto* t = e::Sc2Field<f32>(p, row.field))
+            f.Mid(row.key, row.lane, *t);
+        break;
+    case K::Hold: {
+        const f32* mid = row.drives ? e::Sc2Field<f32>(p, row.drives) : nullptr;
+        auto* hold = e::Sc2Field<f32>(p, row.field);
+        if (hold && !(mid && e::MidIsOff(*mid)))
+            f.Float(row.key, *hold, 0.005f, 0.0f, 1.0f);
+        break;
+    }
+    case K::Bits:
+        if (auto* mask = e::Sc2Field<u16>(p, row.field)) {
+            f.Mask16(row.key, *mask);
+        } else if (auto* word = e::Sc2Field<u32>(p, row.field)) {
+            // What the runtime never reads (§17): a system's CollideEmit,
+            // InheritEmitParams and UseVertexAlpha; a spline ribbon's World
+            // Space and Pre-pump.
+            bool spline = false;
+            if constexpr (std::is_same_v<Payload, wem::Sc2RibbonEmitterPayload>)
+                spline = !p.splinePoints.empty();
+            const std::string_view field = row.field;
+            if (field == "additionalFlags")
+                f.Bits(row.key, *word, kExtraBits, spline ? 0x8u : 0u);
+            else if (field == "rotationFlags")
+                f.Bits(row.key, *word, kRotationBits);
+            else if constexpr (std::is_same_v<Payload, wem::Sc2RibbonEmitterPayload>)
+                f.Bits(row.key, *word, kRibbonBits, spline ? 0x800u : 0u);
+            else if constexpr (std::is_same_v<Payload, wem::Sc2ParticleEmitterPayload>)
+                // A point, plane or mesh reads no inner shape: its cutout bit
+                // is a dead shell (D§3.3).
+                // Use Model with no model divides by zero in the game (D§7.2).
+                f.Bits(row.key, *word, kParticleBits, 0x8u | 0x20u | 0x200000u,
+                       edit::Sc2ShapeReadsInner(p.emitterShape) ? 0u : edit::kSc2ShapeCutout, "edit.field.dead_shell",
+                       p.models.empty() ? edit::kSc2ModelParticles : 0u, "effects.models.none");
+        }
+        break;
+    case K::Link:
+        if (auto* link = e::Sc2Field<u32>(p, row.field))
+            f.NodeLink(row.key, *link, Sc2LinkKind(row.field));
+        break;
+    case K::List:
+        Sc2ListRow(f, p, row, model);
+        break;
+    case K::Derived:
+        // The export derives the pair (L6): shown, never edited, with what the
+        // export will write where the document holds another.
+        if (const u16* stored = e::Sc2Field<u16>(p, row.field)) {
+            u16 written = *stored;
+            if constexpr (!std::is_same_v<Payload, wem::Sc2RibbonSplinePoint>) {
+                written = std::string_view(row.field) == "localForcesFallback"
+                              ? static_cast<u16>(p.localForces & FieldChannels(model))
+                              : p.worldForces;
+            }
+            ImGui::LabelText(T(row.key), "%04X", *stored);
+            if (written != *stored) {
+                char text[128];
+                std::snprintf(text, sizeof(text), T("edit.field.derived_differs"), written);
+                ImGui::TextDisabled("%s", text);
+            }
+        }
+        break;
+    case K::Field:
+        // A spline point's yaw or pitch greys while its wave replaces it.
+        if constexpr (std::is_same_v<Payload, wem::Sc2RibbonSplinePoint>) {
+            for (const auto& wave : rows)
+                if (wave.kind == K::Wave && wave.drives && std::string_view(wave.drives) == row.field &&
+                    (std::string_view(row.field) == "yaw" || std::string_view(row.field) == "pitch"))
+                    if (const auto* w = e::Sc2Field<wem::Sc2Variation>(p, wave.field);
+                        w && w->type != wem::Sc2WaveCurve::None)
+                        replacing = w;
+        }
+        if (replacing)
+            ImGui::BeginDisabled();
+        Sc2FieldRow(f, p, row);
+        if (replacing) {
+            ImGui::EndDisabled();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", T("edit.wave.replaces"));
+        }
+        for (const auto& wave : rows)
+            if (wave.kind == K::Wave && wave.drives && std::string_view(wave.drives) == row.field)
+                if (auto* w = e::Sc2Field<wem::Sc2Variation>(p, wave.field))
+                    f.WaveChip(wave.key, *w, phase);
+        break;
+    }
+    if (neverRead)
+        ImGui::TextDisabled("%s", T("edit.field.never_read"));
+}
+
+/// A StarCraft II payload drawn from its rows (`edit::Sc2*Rows`, §17): the
+/// rollouts in the Art Tools' order, each row where the payload's choices make
+/// it mean something, a group's heading over its rows, and what the runtime
+/// never reads -- by the table, or by @p unread for this payload -- under
+/// *Advanced* alone. @p afterEmission draws what follows the Emission rollout.
+template <class Payload>
+void Sc2Rows(Fields& f, Payload& p, std::span<const edit::Sc2FormRow<Payload>> rows, wem::Sc2Property<f32>* phase,
+             const wem::Model& model, bool (*unread)(std::string_view), void (Fields::*afterEmission)()) {
+    namespace e = edit;
+    const auto rolloutOf = [&](const e::Sc2FormRow<Payload>& row) {
+        const bool never = row.neverRead || (unread && unread(row.field));
+        return never ? e::Sc2Rollout::Advanced : row.rollout;
+    };
+    for (u32 r = 0; r < static_cast<u32>(e::Sc2Rollout::Count); ++r) {
+        const auto rollout = static_cast<e::Sc2Rollout>(r);
+        if (rollout == e::Sc2Rollout::Advanced && !f.ShowingAdvanced())
+            continue;
+        std::vector<const e::Sc2FormRow<Payload>*> shown;
+        for (const auto& row : rows)
+            if (rolloutOf(row) == rollout && row.kind != e::Sc2RowKind::Retired &&
+                !(row.kind == e::Sc2RowKind::Wave && row.drives) && e::Sc2RowShown(row, p))
+                shown.push_back(&row);
+        if (rollout == e::Sc2Rollout::PerElement && afterEmission)
+            (f.*afterEmission)();
+        if (shown.empty())
+            continue;
+        const bool header = rollout == e::Sc2Rollout::Header;
+        if (!header && !f.Begin(e::Sc2RolloutKey(rollout), rollout == e::Sc2Rollout::Emission))
+            continue;
+        const char* group = nullptr;
+        for (const auto* row : shown) {
+            if (row->group && (!group || std::string_view(group) != row->group)) {
+                ImGui::SeparatorText(T(row->group));
+                group = row->group;
+            }
+            Sc2Row(f, p, rows, *row, phase, model, row->neverRead || (unread && unread(row->field)));
+        }
+        if (!header)
+            f.End();
+    }
+}
+
+bool NoneUnread(std::string_view) {
+    return false;
 }
 
 void Sc2ParticleForm(Fields& f, wem::Sc2ParticleEmitterPayload& pe, const wem::Model& model) {
@@ -2095,275 +2506,15 @@ void Sc2ParticleForm(Fields& f, wem::Sc2ParticleEmitterPayload& pe, const wem::M
         ImGui::TextWrapped("%s", T("edit.panel.copy_note"));
         return;
     }
-
     f.Advanced();
-    f.Material("edit.field.material", pe.materialSlot);
-
-    if (f.Begin("edit.section.emission", true)) {
-        f.Prop("edit.field.emission_rate", pe.emissionRate, 0.1f);
-        f.Prop("edit.field.squirt_amount", pe.squirtAmount);
-        f.UInt("edit.field.max_particles", pe.maxParticles);
-        f.Enum("edit.panel.shape", pe.emitterShape, kEmitShapeKeys);
-        f.Prop("edit.field.shape_outer", pe.shapeOuter);
-        f.Prop("edit.field.shape_inner", pe.shapeInner);
-        f.Prop("edit.field.outer_radius", pe.outerRadius);
-        f.Prop("edit.field.inner_radius", pe.innerRadius);
-        if (!pe.splinePoints.empty() && ImGui::TreeNode(T("edit.field.spline_points"))) {
-            for (usize i = 0; i < pe.splinePoints.size(); ++i) {
-                char index[16];
-                std::snprintf(index, sizeof(index), "%zu", i + 1);
-                ImGui::PushID(static_cast<i32>(i));
-                f.Vec3(index, pe.splinePoints[i].initValue, 0.01f);
-                ImGui::PopID();
-            }
-            ImGui::TreePop();
-        }
-        if (!pe.shapeSections.empty()) {
-            // By the mesh's name, and the section where it has several.
-            std::string list;
-            for (const u32 entry : pe.shapeSections) {
-                const u32 mesh = wem::Sc2ShapeSectionMesh(entry);
-                const u32 section = wem::Sc2ShapeSectionIndex(entry);
-                std::string item = mesh < model.meshes.size() ? model.meshes[mesh].name : std::to_string(mesh);
-                if (mesh >= model.meshes.size() || model.meshes[mesh].sections.size() != 1)
-                    item += " #" + std::to_string(section);
-                list += (list.empty() ? "" : ", ") + item;
-            }
-            ImGui::LabelText(T("edit.field.mesh_sections"), "%s", list.c_str());
-        }
-        f.End();
-    }
-    f.EmissionPoints();
-    if (f.Begin("edit.section.motion")) {
-        Sc2Motion(f, pe);
-        f.UInt("edit.field.velocity_type", pe.velocityType, 0, 0xFFFFFFFFu, 0.05f);
-        f.Float("edit.field.wind", pe.windMultiplier, 0.005f);
-        f.End();
-    }
-    if (f.Begin("edit.section.lifetime")) {
-        f.Prop("edit.field.lifespan", pe.lifetime);
-        f.Prop("edit.field.lifespan_random", pe.lifetimeRandom);
-        f.Float("edit.field.kill_radius", pe.killRadius, 0.05f);
-        f.End();
-    }
-    if (f.Begin("edit.section.size")) {
-        f.Prop("edit.field.size", pe.sizeAnimation);
-        f.CheckU32("edit.field.randomise", pe.sizeRandomEnable);
-        f.Prop("edit.field.random", pe.sizeRandomAnimation);
-        f.Float("edit.field.middle_time", pe.sizeMidTime, 0.005f, 0.0f, 1.0f);
-        f.Float("edit.field.middle_hold", pe.sizeMidHoldTime, 0.005f, 0.0f, 1.0f);
-        f.Enum("edit.field.smoothing", pe.sizeSmoothing, kSmoothingKeys);
-        f.End();
-    }
-    if (f.Begin("edit.section.colour")) {
-        Sc2Colours(f, pe);
-        f.CheckU32("edit.field.randomise", pe.colorRandomEnable);
-        if (ImGui::TreeNode(T("edit.field.random"))) {
-            f.PropColor("edit.field.stage_start", pe.colorStartRandom);
-            f.PropColor("edit.field.stage_middle", pe.colorMidRandom);
-            f.PropColor("edit.field.stage_end", pe.colorEndRandom);
-            ImGui::TreePop();
-        }
-        f.CheckU32("edit.field.randomise_alpha", pe.alphaRandomEnable);
-        f.Prop("edit.field.alpha_threshold", pe.alphaThreshold);
-        f.End();
-    }
-    if (f.Begin("edit.section.rotation")) {
-        f.Prop("edit.panel.rotation", pe.rotationAnimation);
-        f.CheckU32("edit.field.randomise", pe.rotationRandomEnable);
-        f.Prop("edit.field.random", pe.rotationRandomAnimation);
-        f.Float("edit.field.middle_time", pe.rotationMidTime, 0.005f, 0.0f, 1.0f);
-        f.Float("edit.field.middle_hold", pe.rotationMidHoldTime, 0.005f, 0.0f, 1.0f);
-        f.Enum("edit.field.smoothing", pe.rotationSmoothing, kSmoothingKeys);
-        f.Bits("edit.field.rotation_flags", pe.rotationFlags, kRotationBits);
-        f.End();
-    }
-    if (f.Begin("edit.section.flipbook")) {
-        f.U16("edit.field.columns", pe.flipbookColumns);
-        f.U16("edit.field.rows", pe.flipbookRows);
-        f.Float("edit.field.column_size", pe.flipbookColumnFraction, 0.005f);
-        f.Float("edit.field.row_size", pe.flipbookRowFraction, 0.005f);
-        f.U8("edit.field.start_first", pe.flipbookStartInitIndex);
-        f.U8("edit.field.start_last", pe.flipbookStartStopIndex);
-        f.U8("edit.field.end_first", pe.flipbookEndInitIndex);
-        f.U8("edit.field.end_last", pe.flipbookEndStopIndex);
-        f.Float("edit.field.middle_time", pe.flipbookMidTime, 0.005f, 0.0f, 1.0f);
-        f.End();
-    }
-    if (f.Begin("edit.section.instance")) {
-        f.Enum("edit.field.instance_type", pe.instanceType, kInstanceKeys);
-        f.Float("edit.field.tail_length", pe.tailLength, 0.01f);
-        f.Vec3("edit.field.instance_angle", pe.instanceAngle, 0.01f);
-        f.Float("edit.field.instance_distance", pe.instanceDistance, 0.01f);
-        f.Prop("edit.field.uv_offset", pe.uvOffset);
-        f.Prop("edit.field.uv_angle", pe.uvAngle);
-        f.Prop("edit.field.uv_tiling", pe.uvTiling);
-        if (!pe.models.empty() && ImGui::TreeNode(T("edit.field.models"))) {
-            for (usize i = 0; i < pe.models.size(); ++i) {
-                char index[16];
-                std::snprintf(index, sizeof(index), "%zu", i + 1);
-                ImGui::PushID(static_cast<i32>(i));
-                f.Text(index, pe.models[i].path);
-                ImGui::PopID();
-            }
-            ImGui::TreePop();
-        }
-        f.End();
-    }
-    if (f.Begin("edit.section.noise")) {
-        Sc2Noise(f, pe);
-        f.End();
-    }
-    if (f.Begin("edit.section.variation")) {
-        f.Variation("edit.field.pitch", pe.pitch);
-        f.Variation("edit.field.yaw", pe.yaw);
-        f.Variation("edit.field.speed", pe.speed);
-        f.Variation("edit.field.size", pe.size);
-        f.Variation("edit.field.alpha", pe.alpha);
-        f.Variation("edit.panel.color", pe.color);
-        f.Variation("edit.panel.rotation", pe.rotation);
-        f.Variation("edit.field.spread_horizontal", pe.horizontal);
-        f.Variation("edit.field.spread_vertical", pe.vertical);
-        f.End();
-    }
-    if (f.Begin("edit.section.collision")) {
-        f.Float("edit.field.bounce", pe.bounce, 0.005f);
-        f.Float("edit.field.friction", pe.friction, 0.005f);
-        f.NodeLink("edit.field.spawn_emitter", pe.collisionSpawn, wem::NodeKind::Sc2ParticleEmitter);
-        f.UInt("edit.field.spawn_min", pe.collisionSpawnMin);
-        f.UInt("edit.field.spawn_max", pe.collisionSpawnMax);
-        f.Float("edit.field.spawn_chance", pe.collisionSpawnChance, 0.005f, 0.0f, 1.0f);
-        f.Float("edit.field.spawn_energy", pe.collisionSpawnEnergy, 0.005f);
-        f.UInt("edit.field.die_bounce", pe.collisionDieBounce);
-        f.NodeLink("edit.field.bounce_ribbon", pe.ribbonLink, wem::NodeKind::Sc2RibbonEmitter);
-        f.Float("edit.field.bounce_ribbon_chance", pe.spawnRibbonOnBounceChance, 0.005f, 0.0f,
-                1.0f);
-        f.End();
-    }
-    if (f.Begin("edit.section.trail")) {
-        f.NodeLink("edit.field.trail_emitter", pe.trailLink, wem::NodeKind::Sc2ParticleEmitter);
-        f.Float("edit.field.trail_chance", pe.trailChance, 0.005f, 0.0f, 1.0f);
-        f.Prop("edit.field.trail_rate", pe.trailEmissionRate, 0.1f);
-        f.End();
-    }
-    if (f.Begin("edit.panel.section.flags")) {
-        f.Bits("edit.field.flags", pe.flags, kParticleBits);
-        f.Bits("edit.field.extra_flags", pe.additionalFlags, kExtraBits);
-        f.End();
-    }
-    if (f.Begin("edit.section.other")) {
-        f.Prop("edit.field.lower_bound", pe.lowerBound);
-        f.Prop("edit.field.upper_bound", pe.upperBound);
-        f.Prop("edit.field.phase_shift", pe.phaseShift);
-        f.UInt("edit.field.lod_reduce", pe.lodReduce, 0, 0xFFFFFFFFu, 0.05f);
-        f.UInt("edit.field.lod_cut", pe.lodCut, 0, 0xFFFFFFFFu, 0.05f);
-        f.Int("edit.field.splat_projector", pe.splatProjectionIndex);
-        f.Float("edit.field.splat_chance", pe.splatChance, 0.005f, 0.0f, 1.0f);
-        f.UInt("edit.field.gravity_x", pe.gravityX);
-        f.UInt("edit.field.gravity_y", pe.gravityY);
-        f.UInt("edit.field.index_plus_length", pe.indexPlusLength);
-        f.Float("edit.field.noise_smoothness", pe.noiseSmoothness, 0.005f);
-        f.End();
-    }
+    Sc2Rows(f, pe, edit::Sc2ParticleRows(), &pe.phaseShift, model, NoneUnread, &Fields::EmissionPoints);
 }
 
-void Sc2RibbonForm(Fields& f, wem::Sc2RibbonEmitterPayload& ribbon) {
+void Sc2RibbonForm(Fields& f, wem::Sc2RibbonEmitterPayload& ribbon, const wem::Model& model) {
     f.Advanced();
-    f.Material("edit.field.material", ribbon.materialSlot);
-
-    if (f.Begin("edit.section.shape", true)) {
-        f.Enum("edit.field.ribbon_type", ribbon.ribbonType, kRibbonTypeKeys);
-        f.UInt("edit.field.emitter_shape", ribbon.emitterShape, 0, 0xFFFFFFFFu, 0.05f);
-        f.Float("edit.field.divisions", ribbon.divisions, 0.05f);
-        f.UInt("edit.field.edges", ribbon.edges, 0, 0xFFFFFFFFu, 0.05f);
-        f.Float("edit.field.inner_radius", ribbon.innerRadius, 0.01f);
-        f.Prop("edit.field.max_length", ribbon.maxLength);
-        f.Prop("edit.field.active", ribbon.active);
-        f.End();
-    }
-    if (f.Begin("edit.section.motion")) {
-        Sc2Motion(f, ribbon);
-        f.Float("edit.field.gravity_x", ribbon.gravityX, 0.05f);
-        f.Float("edit.field.gravity_y", ribbon.gravityY, 0.05f);
-        f.Float("edit.field.friction", ribbon.friction, 0.005f);
-        f.Float("edit.field.bounce", ribbon.bounce, 0.005f);
-        f.End();
-    }
-    if (f.Begin("edit.section.lifetime")) {
-        f.Prop("edit.field.lifespan", ribbon.lifetime);
-        f.Prop("edit.field.lifespan_random", ribbon.lifetimeRandom);
-        f.UInt("edit.field.kill_radius", ribbon.killRadius); // a u32 in RIB_
-        f.End();
-    }
-    if (f.Begin("edit.section.size")) {
-        f.Prop("edit.field.size", ribbon.sizeAnimation);
-        f.Float("edit.field.middle_time", ribbon.sizeMidTime, 0.005f, 0.0f, 1.0f);
-        f.Float("edit.field.middle_hold", ribbon.sizeMidHoldTime, 0.005f, 0.0f, 1.0f);
-        f.Enum("edit.field.smoothing", ribbon.sizeSmoothing, kSmoothingKeys);
-        f.End();
-    }
-    if (f.Begin("edit.section.colour")) {
-        Sc2Colours(f, ribbon);
-        f.End();
-    }
-    if (f.Begin("edit.section.rotation")) {
-        f.Prop("edit.panel.rotation", ribbon.rotationAnimation);
-        f.Float("edit.field.middle_time", ribbon.rotationMidTime, 0.005f, 0.0f, 1.0f);
-        f.Float("edit.field.middle_hold", ribbon.rotationMidHoldTime, 0.005f, 0.0f, 1.0f);
-        f.End();
-    }
-    if (f.Begin("edit.section.noise")) {
-        Sc2Noise(f, ribbon);
-        f.End();
-    }
-    if (f.Begin("edit.section.variation")) {
-        f.Variation("edit.field.yaw", ribbon.yaw);
-        f.Variation("edit.field.pitch", ribbon.pitch);
-        f.Variation("edit.field.speed", ribbon.speed);
-        f.Variation("edit.field.size", ribbon.size);
-        f.Variation("edit.field.alpha", ribbon.alpha);
-        f.End();
-    }
-    if (!ribbon.splinePoints.empty() && f.Begin("edit.section.spline")) {
-        for (usize i = 0; i < ribbon.splinePoints.size(); ++i) {
-            wem::Sc2RibbonSplinePoint& point = ribbon.splinePoints[i];
-            char title[32];
-            std::snprintf(title, sizeof(title), "%zu", i + 1);
-            ImGui::PushID(static_cast<i32>(i));
-            if (ImGui::TreeNode(title)) {
-                f.NodeLink("edit.field.spline_bone", point.node, wem::NodeKind::Count);
-                f.Vec3("edit.field.emission_offset", point.emissionOffset, 0.01f);
-                f.Vec3("edit.field.emission_vector", point.emissionVector, 0.01f);
-                f.Vec3("edit.field.end_tangent", point.endTangent, 0.01f);
-                f.Vec3("edit.field.end_offset", point.endOffset, 0.01f);
-                f.Prop("edit.field.velocity_base", point.velocityBaseFactor);
-                f.Prop("edit.field.velocity_end", point.velocityEndFactor);
-                f.Prop("edit.field.yaw", point.yaw);
-                f.Prop("edit.field.pitch", point.pitch);
-                f.Variation("edit.field.yaw", point.yawVariation);
-                f.Variation("edit.field.pitch", point.pitchVariation);
-                f.Variation("edit.field.velocity", point.velocityVariation);
-                f.Float("edit.field.vector_norm", point.emissionVectorNormFactor, 0.0001f);
-                f.Float("edit.field.velocity_norm", point.velocityNormFactor, 0.0001f);
-                ImGui::TreePop();
-            }
-            ImGui::PopID();
-        }
-        f.End();
-    }
-    if (f.Begin("edit.panel.section.flags")) {
-        f.Bits("edit.field.flags", ribbon.flags, kRibbonBits);
-        f.Bits("edit.field.extra_flags", ribbon.additionalFlags, kExtraBits);
-        f.End();
-    }
-    if (f.Begin("edit.section.other")) {
-        f.Prop("edit.field.overlay", ribbon.overlay);
-        f.UInt("edit.field.lod_reduce", ribbon.lodReduce, 0, 0xFFFFFFFFu, 0.05f);
-        f.UInt("edit.field.lod_cut", ribbon.lodCut, 0, 0xFFFFFFFFu, 0.05f);
-        f.UInt("edit.field.index_plus_length", ribbon.indexPlusLength);
-        f.Int("edit.field.legacy_value", ribbon.deprecatedUnknown);
-        f.End();
-    }
+    // A spline ribbon never reads its twist, drag or Active (§13.4).
+    Sc2Rows(f, ribbon, edit::Sc2RibbonRows(), &ribbon.overlay, model,
+            ribbon.splinePoints.empty() ? NoneUnread : edit::Sc2SplineUnread);
 }
 
 /// `FOR_`, in the Physics workspace's words. A cone's height is its angle's
@@ -2376,6 +2527,9 @@ void ForceFieldForm(Fields& f, wem::ForceFieldPayload& field) {
     f.Float(box ? "physics.force.width" : "physics.force.radius", field.width, 0.005f, 0.0f, 1.0e9f, "%.4g");
     if (box || field.volume == wem::ForceVolume::Cylinder)
         f.Float("physics.force.height", field.height, 0.005f, 0.0f, 1.0e9f, "%.4g");
+    // A cone keeps its half angle's cosine where the others keep a height.
+    if (field.volume == wem::ForceVolume::Cone)
+        f.CosineAngle("physics.force.cone_angle", field.height);
     if (box)
         f.Float("physics.force.length", field.length, 0.005f, 0.0f, 1.0e9f, "%.4g");
     f.Check("physics.force.falloff", field.falloff);
@@ -2474,7 +2628,8 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
                         session.Document().models[session.ModelIndex()]);
         break;
     case wem::NodeKind::Sc2RibbonEmitter:
-        Sc2RibbonForm(f, std::get<wem::Sc2RibbonEmitterPayload>(self.payload));
+        Sc2RibbonForm(f, std::get<wem::Sc2RibbonEmitterPayload>(self.payload),
+                      session.Document().models[session.ModelIndex()]);
         break;
     case wem::NodeKind::Wc3FaceFx:
         FaceFxForm(f, std::get<wem::Wc3FaceFxPayload>(self.payload));

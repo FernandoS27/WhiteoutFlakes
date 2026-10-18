@@ -107,7 +107,7 @@ struct HeadInputs {
     SimTechnique simTechnique = SimTechnique::GpuOnly;
     m3::RibbonType ribbonType = m3::RibbonType::Billboard;
     CullMethod cullMethod = CullMethod::Time;
-    bool swapYawPitch = false; ///< Sc2RibbonDesc::SwapsYawPitch (UseLocator).
+    bool swapYawPitch = false; ///< Sc2RibbonDesc::SwapsYawPitch.
     f32 headU = 0;
     f32 yawDeg = 0, pitchDeg = 0, speed = 0, lifetime = 1.0f;
     Vector3f size3 = {1, 1, 1};
@@ -310,6 +310,8 @@ void IntegrateLegacyElement(Vector3f& pos, Vector3f& vel, f32 invMass, const Vec
 /// 0 mutes nothing. Returned in the ribbon's own space.
 Vector3f NoiseDisplacement(f32 t, f32 headU, f32 amplitude, f32 frequency,
                               f32 coherence, f32 edge, bool spline);
+/// The amplitude's mute at @p t, the factor `NoiseDisplacement` scales it by.
+f32 NoiseMute(f32 t, f32 edge, bool spline);
 
 } // namespace sc2
 } // namespace whiteout::flakes::renderer::ribbon

@@ -82,8 +82,12 @@ enum class CreateStep : u8 {
 };
 
 /// @p tool's steps, `Place` first. A bone has that one step, repeated: each
-/// click adds a joint under the last (the viewport's chain).
-std::span<const CreateStep> StepsOf(CreateTool tool);
+/// click adds a joint under the last (the viewport's chain). A StarCraft II
+/// system's are its @p shape's (EDIT_MODE_SC2_EFFECTS_DESIGN.md §16.3): a
+/// point a click, a sphere or disc its middle and reach, a cylinder those and
+/// its height, a box a corner, the other corner and its height, a plane its
+/// two corners.
+std::span<const CreateStep> StepsOf(CreateTool tool, wem::Sc2EmitterShape shape = wem::Sc2EmitterShape::Point);
 
 /// "Bone01", "Collision Box02", … — the first one no node already answers to.
 /// An attachment takes the first attachment point of @p profile's game nothing
@@ -136,6 +140,11 @@ struct NodeDraft {
     /// A spline ribbon's end point, in model space (`CreateStep::End`).
     Vector3f end{0, 0, 0};
 };
+
+/// The draft's steps: its tool's, by the shape its payload holds.
+std::span<const CreateStep> StepsOf(const NodeDraft& draft);
+/// A StarCraft II system drafted as @p shape, the Create tab's option for it.
+void SeedSc2Shape(NodeDraft& draft, wem::Sc2EmitterShape shape);
 
 /// Whether a node of @p tool is always a root: a camera, whose file gives it
 /// no parent — the exporter writes its local translation as its position —

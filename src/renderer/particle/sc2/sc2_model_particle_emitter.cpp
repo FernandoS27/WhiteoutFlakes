@@ -49,14 +49,7 @@ Matrix44f Sc2ModelParticleEmitter::TransformFor(u32 node) const {
     // exactly the rows of the row-vector matrix that places it. The scale is
     // the pose's in SC2 units — the child actor applies its world scale on
     // top — and the position is already the renderer's.
-    const std::array<Vector3f, 3> rows = sc2::QuatRows(p.rotation);
-    Matrix44f r = Matrix44f::identity();
-    for (usize i = 0; i < 3; ++i) {
-        r.data[i][0] = rows[i].x;
-        r.data[i][1] = rows[i].y;
-        r.data[i][2] = rows[i].z;
-    }
-    return Matrix44f::scaling(p.scale) * r * Matrix44f::translation(p.position);
+    return sc2::ModelPoseMatrix(p);
 }
 
 f32 Sc2ModelParticleEmitter::VisibilityFor(u32 node) const {

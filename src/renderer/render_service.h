@@ -87,6 +87,8 @@ class ParticleService;
 } // namespace particle
 namespace ribbon {
 class RibbonService;
+struct ForecastRequest;
+struct RibbonForecast;
 } // namespace ribbon
 namespace corn_effects {
 class CornEffectsService;
@@ -180,6 +182,22 @@ public:
     ///        emitter: a dead id is never read as the default scene.
     bool InspectEmitter(SceneId scene, u32 actor, EffectKind kind, i32 id, const Matrix44f& worldToView, u32 what,
                         EffectInspect& out);
+    /// @brief Forecast StarCraft II trail @p ribbonId of actor @p actor in scene
+    ///        @p scene (EDIT_MODE_SC2_EFFECTS_PLAN.md X8): its live desc replayed
+    ///        over @p request's window, posed by the actor's own sampler at each
+    ///        past step, with the scene's force fields and ground as they stand.
+    ///        The window ends on the live emitter's clock, read once before the
+    ///        replay. Reads and never writes. False for an unknown scene, actor
+    ///        or trail.
+    bool ForecastRibbon(SceneId scene, u32 actor, i32 ribbonId, ribbon::ForecastRequest request,
+                        ribbon::RibbonForecast& out);
+    /// @brief Scene @p scene's ribbons keep what a forecast needs to start
+    ///        mid-run, over their last @p ticks ticks (0: nothing).
+    void KeepRibbonHistory(SceneId scene, u32 ticks);
+    /// @brief Scene @p scene's StarCraft II map gravity scale and graphics
+    ///        quality (EDIT_MODE_SC2_EFFECTS_PLAN.md X9, E-S2, E-S3): 1 and 4
+    ///        unless set, as every scene is.
+    void SetSceneWorldSc2(SceneId scene, f32 gravityScale, i32 quality);
     /// The scene Scene() and the spawn paths act on.
     SceneId ActiveSceneId() const;
     void SetActiveScene(SceneManager& scene); // by-reference overload

@@ -15,6 +15,7 @@
 #include "edit/effect_inspect.h"
 #include "edit/effect_stage_doc.h"
 #include "edit/effect_view.h"
+#include "edit/sc2_effect_fields.h"
 #include "localization.h"
 #include "renderer/camera.h"
 #include "renderer/model/model_instance.h"
@@ -22,9 +23,11 @@
 #include "renderer/scene_manager.h"
 #include "renderer/scene_overlay.h"
 #include "ui/effect_stage.h"
+#include "ui/node_panel.h"
 #include "ui/ui_context.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -40,6 +43,13 @@ const Vector4f kRoute{0.55f, 0.8f, 1.0f, 1.0f};
 const Vector4f kPath{0.75f, 0.75f, 1.0f, 1.0f};
 const Vector4f kQuad{1.0f, 0.9f, 0.45f, 1.0f};
 const Vector4f kBounds{1.0f, 1.0f, 1.0f, 1.0f};
+const Vector4f kBirth{0.55f, 1.0f, 0.6f, 1.0f};
+const Vector4f kVelocity{1.0f, 0.75f, 0.35f, 1.0f};
+const Vector4f kImpact{1.0f, 0.45f, 0.4f, 1.0f};
+const Vector4f kForce{0.45f, 0.85f, 1.0f, 1.0f};
+/// Arrows and numbers drawn at most, as the paths.
+constexpr usize kMaxArrows = 512;
+constexpr usize kMaxLabels = 400;
 /// Paths drawn at most: a lens is for reading, and a thousand parabolas are not.
 constexpr usize kMaxPaths = 256;
 constexpr int kPathSegments = 8;
@@ -187,7 +197,9 @@ f32 EffectOverlay::PlayingValue(const edit::EditSession& session, u32 node, u32 
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     const u32 channel = edit::PropertyChannel(document.models[model], node, property);
-    if (channel == edit::kNoChannel)
+    // Nothing keys it: the record's own rest plays, which a plain edit writes.
+    // StarCraft II's channel keeps a second copy only a track's drag updates.
+    if (channel == edit::kNoChannel || !edit::ClipsKeying(document, model, channel).Keyed())
         return rest;
     const wem::AnimChannel* found = document.models[model].animChannels.find(channel);
     if (!found)
@@ -209,6 +221,9 @@ void EffectOverlay::BuildLenses(edit::EditSession& session, u32 effect, u32 stag
     const u32 lenses = ctx_.app.OverlaysShown() ? session.EffectView().lenses : 0u;
     if (lenses == 0 || effect != boundsEffect_) {
         bounds_.Clear();
+        seenPaths_.Clear();
+        births_.clear();
+        birthIds_.clear();
         boundsEffect_ = effect;
     }
     if (lenses == 0)
@@ -223,8 +238,18 @@ void EffectOverlay::BuildLenses(edit::EditSession& session, u32 effect, u32 stag
     const auto* pre2 = std::get_if<wem::Wc3ParticleEmitter2Payload>(&node.payload);
     // A PREM's particles are models: their flights and ages, no quads or cells.
     const auto* prem = std::get_if<wem::Wc3ParticleEmitter1Payload>(&node.payload);
-    const bool particles = pre2 || prem;
-    const f32 lifespan = pre2 ? std::max(pre2->lifespan, 0.0f) : prem ? std::max(prem->lifespan, 0.0f) : 0.0f;
+    // A StarCraft II system's: each particle its own life, from E-S1.
+    const auto* sc2 = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload);
+    const bool particles = pre2 || prem || sc2;
+    const f32 lifespan = pre2   ? std::max(pre2->lifespan, 0.0f)
+                         : prem ? std::max(prem->lifespan, 0.0f)
+                         : sc2  ? std::max(edit::EffectLifespan(node, 0.0f), 0.0f)
+                                : 0.0f;
+    // The Age ramp's middle: Warcraft III's segment time, StarCraft II's
+    // colour mid while it is on.
+    const f32 middle = pre2                                       ? pre2->time
+                       : sc2 && !edit::MidIsOff(sc2->colorMidTime) ? sc2->colorMidTime
+                                                                   : 0.5f;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
 
     // Route: where the emitter went over the last lifespan (§5.4's route);
@@ -241,26 +266,63 @@ void EffectOverlay::BuildLenses(edit::EditSession& session, u32 effect, u32 stag
     // What the runtime holds, as far as the lenses on need it.
     const renderer::EffectKind kind = EffectStage::InspectKind(node.kind);
     const auto* ribbon = std::get_if<wem::Wc3RibbonEmitterPayload>(&node.payload);
+    const bool sc2Ribbon = std::holds_alternative<wem::Sc2RibbonEmitterPayload>(node.payload);
     u32 what = 0;
     if (particles && (lenses & (edit::kLensPaths | edit::kLensAge | edit::kLensCells)))
         what |= renderer::kInspectParticles;
-    if (pre2 && (lenses & edit::kLensQuads))
+    if (sc2 && (lenses & edit::kLensPaths))
+        what |= renderer::kInspectPaths;
+    if ((pre2 || sc2) && (lenses & edit::kLensQuads))
         what |= renderer::kInspectQuads;
-    if (ribbon && (lenses & (edit::kLensEdges | edit::kLensAge | edit::kLensQuads | edit::kLensCells)))
+    if ((ribbon || sc2Ribbon) && (lenses & (edit::kLensEdges | edit::kLensAge | edit::kLensQuads | edit::kLensCells)))
         what |= renderer::kInspectEdges;
     const bool corn = node.kind == wem::NodeKind::Wc3CornEmitter;
     if (corn && (lenses & edit::kLensPoints))
         what |= renderer::kInspectParticles;
     if (lenses & edit::kLensBounds)
         what |= renderer::kInspectBounds;
+    if (sc2 && (lenses & (edit::kLensBirths | edit::kLensVelocity | edit::kLensDrawOrder | edit::kLensChildren |
+                          edit::kLensForces)))
+        what |= renderer::kInspectParticles;
+    if (sc2 && (lenses & edit::kLensCollisions))
+        what |= renderer::kInspectImpacts;
     const i32 id = stage_.RuntimeId(effect);
     renderer::EffectInspect inspect;
     if (what == 0 || id < 0 ||
         !service.InspectEmitter(scene, actor.handle, kind, id, camera.GetViewMatrix(), what, inspect))
         return;
 
+    // Paths, StarCraft II's (X1): on the closed form, the build's own flight
+    // birth to death; off it, where the lens has seen each particle.
+    if (sc2 && (lenses & edit::kLensPaths)) {
+        const Vector4f faint{kPath.x, kPath.y, kPath.z, 0.5f};
+        const usize count = std::min(inspect.particles.size(), kMaxPaths);
+        const usize n = inspect.pathSamples;
+        if (n > 1 && inspect.paths.size() >= inspect.particles.size() * n) {
+            for (usize i = 0; i < count; ++i) {
+                const renderer::EffectInspect::Particle& p = inspect.particles[i];
+                const Vector3f* line = inspect.paths.data() + i * n;
+                const f32 now = p.lifetime > 0.0f ? std::clamp(p.age / p.lifetime, 0.0f, 1.0f) : 1.0f;
+                for (usize k = 1; k < n; ++k) {
+                    const bool lived = static_cast<f32>(k) / static_cast<f32>(n - 1) <= now;
+                    if (lived || k % 2 == 0)
+                        overlay.AddLine(line[k - 1], line[k], lived ? kPath : faint);
+                }
+            }
+        } else {
+            seenPaths_.Begin();
+            for (const renderer::EffectInspect::Particle& p : inspect.particles)
+                seenPaths_.See(p.key, p.position);
+            seenPaths_.End();
+            for (usize i = 0; i < count; ++i)
+                if (const std::vector<Vector3f>* seen = seenPaths_.Of(inspect.particles[i].key))
+                    for (usize k = 1; k < seen->size(); ++k)
+                        overlay.AddLine((*seen)[k - 1], (*seen)[k], kPath);
+        }
+    }
+
     // Paths: each particle's flight, birth to now solid, now to death dashed (§6.1).
-    if (particles && (lenses & edit::kLensPaths)) {
+    if ((pre2 || prem) && (lenses & edit::kLensPaths)) {
         const f32 gravity =
             pre2 ? PlayingValue(session, effect, static_cast<u32>(wem::Wc3Particle2Property::Gravity), pre2->gravity)
                  : PlayingValue(session, effect, static_cast<u32>(wem::Wc3Particle1Property::Gravity), prem->gravity);
@@ -295,8 +357,10 @@ void EffectOverlay::BuildLenses(edit::EditSession& session, u32 effect, u32 stag
 
     // A ribbon's strip as the runtime holds it (§6.1): the triangles between
     // its edges, each edge thin where the tick laid it and thick where the rate
-    // did, the strip coloured by age, and the one cell it shows.
-    if (ribbon && !inspect.edges.empty()) {
+    // did, the strip coloured by age, and the one cell it shows. A StarCraft
+    // II trail's edges are its nodes across the frame the build gives them,
+    // each node's age a share of the trail life.
+    if ((ribbon || sc2Ribbon) && !inspect.edges.empty()) {
         const f32 life = inspect.trailLife > 0.0f ? inspect.trailLife : edit::EffectLifespan(node, 0.25f);
         const usize count = inspect.edges.size();
         std::vector<ImVec2> top(count), bottom(count);
@@ -311,7 +375,8 @@ void EffectOverlay::BuildLenses(edit::EditSession& session, u32 effect, u32 stag
                 overlay.AddLine(inspect.edges[e - 1].top, inspect.edges[e].bottom, kQuad);
             }
             if ((lenses & edit::kLensAge) && seen[e - 1] && seen[e]) {
-                const f32 age = 0.5f * (inspect.edges[e - 1].age + inspect.edges[e].age);
+                const f32 share = 0.5f * (inspect.edges[e - 1].age + inspect.edges[e].age);
+                const f32 age = sc2Ribbon ? share * life : share;
                 Vector4f c = edit::AgeColour(age, life, 0.5f);
                 c.w = 0.45f;
                 dl->AddQuadFilled(top[e - 1], bottom[e - 1], bottom[e], top[e], ToU32(c));
@@ -321,7 +386,7 @@ void EffectOverlay::BuildLenses(edit::EditSession& session, u32 effect, u32 stag
             for (usize e = 0; e < count; ++e)
                 if (seen[e])
                     dl->AddLine(top[e], bottom[e], IM_COL32(255, 255, 255, 220), inspect.edges[e].byTick ? 1.0f : 3.0f);
-        if ((lenses & edit::kLensCells) && seen[0]) {
+        if (ribbon && (lenses & edit::kLensCells) && seen[0]) {
             u32 cell = ribbon->textureSlot;
             for (const wem::AnimChannel& channel : session.Document().models[session.ModelIndex()].animChannels.channels)
                 if (channel.target.kind == wem::TrackTarget::Kind::Node && channel.target.node == effect &&
@@ -377,19 +442,192 @@ void EffectOverlay::BuildLenses(edit::EditSession& session, u32 effect, u32 stag
             ImVec2 at;
             if (!tools::WorldToScreen(projection, p.position, &at))
                 continue;
+            // StarCraft II's particles each have their own life.
+            const f32 life = sc2 ? p.lifetime : lifespan;
             if (lenses & edit::kLensAge) {
-                const ImU32 colour = ToU32(edit::AgeColour(p.age, lifespan, pre2 ? pre2->time : 0.5f));
+                const ImU32 colour = ToU32(edit::AgeColour(p.age, life, middle));
                 dl->AddCircleFilled(at, 3.0f, colour);
-                const f32 u = lifespan > 0.0f ? std::clamp(p.age / lifespan, 0.0f, 1.0f) : 0.0f;
+                const f32 u = life > 0.0f ? std::clamp(p.age / life, 0.0f, 1.0f) : 0.0f;
                 dl->PathArcTo(at, 6.0f, -kPi * 0.5f, -kPi * 0.5f + u * 2.0f * kPi, 16);
                 dl->PathStroke(colour, 0, 1.5f);
             }
-            if (pre2 && (lenses & edit::kLensCells)) {
+            if ((pre2 || (sc2 && p.headCell >= 0)) && (lenses & edit::kLensCells)) {
                 char text[12];
                 std::snprintf(text, sizeof(text), "%d", p.headCell);
                 dl->AddText(ImVec2(at.x + 6.0f, at.y - 14.0f), IM_COL32(255, 255, 255, 220), text);
             }
         }
+
+    if (sc2)
+        BuildSc2Lenses(session, effect, s, *sc2, inspect, projection);
+}
+
+void EffectOverlay::BuildSc2Lenses(edit::EditSession& session, u32 effect, const edit::Basis& s,
+                                   const wem::Sc2ParticleEmitterPayload& p, const renderer::EffectInspect& inspect,
+                                   const tools::CameraProjection& projection) {
+    const u32 lenses = session.EffectView().lenses;
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    // A world-space system keeps its points in the world, a local one in the
+    // emitter's frame; both in the runtime's units.
+    const bool worldSpace = (p.additionalFlags & edit::kSc2WorldSpace) != 0;
+    const Matrix44f& m = inspect.emitterWorld;
+    const auto direction = [&](const Vector3f& v) {
+        if (worldSpace)
+            return v * inspect.hostScale;
+        return Vector3f{m.data[0][0], m.data[0][1], m.data[0][2]} * v.x +
+               Vector3f{m.data[1][0], m.data[1][1], m.data[1][2]} * v.y +
+               Vector3f{m.data[2][0], m.data[2][1], m.data[2][2]} * v.z;
+    };
+    const auto point = [&](const Vector3f& v) {
+        return worldSpace ? v * inspect.hostScale : direction(v) + Vector3f{m.data[3][0], m.data[3][1], m.data[3][2]};
+    };
+
+    // Births: where each particle was born, kept two seconds after it is seen.
+    if (lenses & edit::kLensBirths) {
+        constexpr f64 kKeep = 2.0;
+        const f64 now = ImGui::GetTime();
+        for (const renderer::EffectInspect::Particle& q : inspect.particles) {
+            const u32 bits = std::bit_cast<u32>(q.spawnOrigin.x) ^ (std::bit_cast<u32>(q.spawnOrigin.y) * 31u) ^
+                             (std::bit_cast<u32>(q.spawnOrigin.z) * 131u);
+            const u64 id = ((q.key & 0xFFFFFFFFull) << 32) | bits;
+            if (birthIds_.insert(id).second)
+                births_.push_back({id, point(q.spawnOrigin), now});
+        }
+        while (!births_.empty() && now - births_.front().seen > kKeep) {
+            birthIds_.erase(births_.front().id);
+            births_.pop_front();
+        }
+        for (const Birth& b : births_) {
+            ImVec2 at;
+            if (!tools::WorldToScreen(projection, b.at, &at))
+                continue;
+            const f32 fade = 1.0f - static_cast<f32>((now - b.seen) / kKeep);
+            dl->AddCircleFilled(at, 2.5f, ToU32(Vector4f{kBirth.x, kBirth.y, kBirth.z, 0.3f + 0.7f * fade}));
+        }
+    }
+
+    // Velocity: an arrow along each particle's velocity, the way it covers a
+    // tenth of a second, at most 48 px.
+    if (lenses & edit::kLensVelocity) {
+        const usize count = std::min(inspect.particles.size(), kMaxArrows);
+        for (usize i = 0; i < count; ++i) {
+            const renderer::EffectInspect::Particle& q = inspect.particles[i];
+            ImVec2 a, b;
+            if (!tools::WorldToScreen(projection, q.position, &a) ||
+                !tools::WorldToScreen(projection, q.position + direction(q.velocity) * 0.1f, &b))
+                continue;
+            const ImVec2 d(b.x - a.x, b.y - a.y);
+            const f32 length = std::sqrt(d.x * d.x + d.y * d.y);
+            if (length < 2.0f)
+                continue;
+            const ImVec2 unit(d.x / length, d.y / length);
+            const f32 shown = std::min(length, 48.0f);
+            const ImVec2 tip(a.x + unit.x * shown, a.y + unit.y * shown);
+            const ImU32 colour = ToU32(kVelocity);
+            dl->AddLine(a, tip, colour, 1.5f);
+            dl->AddTriangleFilled(tip, ImVec2(tip.x - unit.x * 6.0f + unit.y * 3.0f, tip.y - unit.y * 6.0f - unit.x * 3.0f),
+                                  ImVec2(tip.x - unit.x * 6.0f - unit.y * 3.0f, tip.y - unit.y * 6.0f + unit.x * 3.0f),
+                                  colour);
+        }
+    }
+
+    // Forces: each particle's push from the fields where it stands, as far as a
+    // second of it carries the particle, at most 48 px (a field pushes gently).
+    if (lenses & edit::kLensForces) {
+        const usize count = std::min(inspect.particles.size(), kMaxArrows);
+        for (usize i = 0; i < count; ++i) {
+            const renderer::EffectInspect::Particle& q = inspect.particles[i];
+            ImVec2 a, b;
+            if (!tools::WorldToScreen(projection, q.position, &a) ||
+                !tools::WorldToScreen(projection, q.position + direction(q.force), &b))
+                continue;
+            const ImVec2 d(b.x - a.x, b.y - a.y);
+            const f32 length = std::sqrt(d.x * d.x + d.y * d.y);
+            if (length < 2.0f)
+                continue;
+            const ImVec2 unit(d.x / length, d.y / length);
+            const f32 shown = std::min(length, 48.0f);
+            const ImVec2 tip(a.x + unit.x * shown, a.y + unit.y * shown);
+            const ImU32 colour = ToU32(kForce);
+            dl->AddLine(a, tip, colour, 1.5f);
+            dl->AddTriangleFilled(tip, ImVec2(tip.x - unit.x * 6.0f + unit.y * 3.0f, tip.y - unit.y * 6.0f - unit.x * 3.0f),
+                                  ImVec2(tip.x - unit.x * 6.0f - unit.y * 3.0f, tip.y - unit.y * 6.0f + unit.x * 3.0f),
+                                  colour);
+        }
+    }
+
+    // Collisions: each contact of the last second, a ring widening as it fades;
+    // filled where it asked the collision child for particles.
+    if (lenses & edit::kLensCollisions)
+        for (const renderer::EffectInspect::Impact& i : inspect.impacts) {
+            if (i.age < 0.0f || i.age > 1.0f)
+                continue;
+            ImVec2 at;
+            if (!tools::WorldToScreen(projection, i.position, &at))
+                continue;
+            const ImU32 colour = ToU32(Vector4f{kImpact.x, kImpact.y, kImpact.z, 1.0f - i.age});
+            dl->AddCircle(at, 4.0f + 14.0f * i.age, colour, 0, 2.0f);
+            if (i.spawned)
+                dl->AddCircleFilled(at, 2.5f, colour);
+        }
+
+    // Draw order: each quad numbered in the order the build draws it, after
+    // its sort (E-S1 hands them over in that order).
+    if (lenses & edit::kLensDrawOrder) {
+        const usize count = std::min(inspect.particles.size(), kMaxLabels);
+        for (usize i = 0; i < count; ++i) {
+            ImVec2 at;
+            if (!tools::WorldToScreen(projection, inspect.particles[i].position, &at))
+                continue;
+            char text[12];
+            std::snprintf(text, sizeof(text), "%zu", i + 1);
+            dl->AddText(ImVec2(at.x + 4.0f, at.y - 7.0f), IM_COL32(255, 255, 255, 220), text);
+        }
+    }
+
+    // Children: the system and each child it links, each in its own tint, and
+    // the legend beside the emitter.
+    if (lenses & edit::kLensChildren) {
+        const wem::NodeTree& tree = *session.Nodes();
+        std::vector<u32> family{effect};
+        for (const u32 link : {p.trailLink, p.collisionSpawn})
+            if (link < tree.size() && std::holds_alternative<wem::Sc2ParticleEmitterPayload>(tree.nodes[link].payload) &&
+                std::find(family.begin(), family.end(), link) == family.end())
+                family.push_back(link);
+        ImVec2 legend;
+        const bool legendShown = tools::WorldToScreen(projection, s.origin, &legend);
+        legend = ImVec2(legend.x + 24.0f, legend.y + 24.0f);
+        renderer::RenderService& service = ctx_.app.Service();
+        const renderer::SceneId scene = stage_.ViewScene();
+        for (usize f = 0; f < family.size(); ++f) {
+            const ImU32 tint = ToU32(edit::LayerColour(static_cast<u32>(f)));
+            renderer::EffectInspect member;
+            const renderer::EffectInspect* seen = &inspect;
+            if (f > 0) {
+                const i32 id = stage_.LinkedRuntimeId(effect, family[f]);
+                if (id < 0 || !service.InspectEmitter(scene, stage_.Actor(), renderer::EffectKind::Particle, id,
+                                                      service.SceneAt(scene).Camera().GetViewMatrix(),
+                                                      renderer::kInspectParticles, member))
+                    continue;
+                seen = &member;
+            }
+            for (const renderer::EffectInspect::Particle& q : seen->particles) {
+                ImVec2 at;
+                if (tools::WorldToScreen(projection, q.position, &at))
+                    dl->AddCircleFilled(at, 3.0f, tint);
+            }
+            if (!legendShown)
+                continue;
+            const std::string& name = tree.nodes[family[f]].name;
+            char line[160];
+            std::snprintf(line, sizeof(line), "%s  %zu",
+                          name.empty() ? T(NodeKindKey(tree.nodes[family[f]].kind)) : name.c_str(),
+                          seen->particles.size());
+            const ImVec2 row(legend.x, legend.y + 16.0f * static_cast<f32>(f));
+            dl->AddRectFilled(ImVec2(row.x, row.y + 3.0f), ImVec2(row.x + 9.0f, row.y + 12.0f), tint);
+            dl->AddText(ImVec2(row.x + 14.0f, row.y), IM_COL32(255, 255, 255, 230), line);
+        }
+    }
 }
 
 } // namespace whiteout::flakes

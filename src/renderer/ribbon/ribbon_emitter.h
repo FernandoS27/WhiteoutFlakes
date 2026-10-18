@@ -150,6 +150,11 @@ public:
 
     /// @brief The force fields the next SC2 tick collects from: this ribbon's
     ///        own model's and the scene's whole list. Good for that tick alone.
+    /// The scene's graphics quality for the next tick (E-S3).
+    void SetQualitySc2(i32 quality) {
+        if (sc2_)
+            sc2_->quality = quality;
+    }
     void SetForceFieldsSc2(
         std::span<const ::whiteout::flakes::renderer::sc2::ForceFieldInstance> model,
         std::span<const ::whiteout::flakes::renderer::sc2::ForceFieldInstance* const> world) {
@@ -158,6 +163,19 @@ public:
         sc2_->modelFields = model;
         sc2_->worldFields = world;
     }
+    /// @brief Keep the replay seed after each of the last @p ticks ticks
+    ///        (EDIT_MODE_SC2_EFFECTS_PLAN.md X8), for a forecast to start from
+    ///        mid-run. 0 keeps none; a reset keeps the setting, not the seeds.
+    void KeepReplayHistory(u32 ticks) {
+        historyTicks_ = ticks;
+    }
+    /// @brief The seed @p ticksBack ticks before the latest (0: after the
+    ///        latest tick). False when it is not kept that far back.
+    bool ReplaySeedAt(u32 ticksBack, ReplaySeed& out) const;
+    /// @brief Overwrite this emitter's carried clocks with @p seed: a replay's
+    ///        first tick, so the rest continues as the live emitter did.
+    void ApplyReplaySeed(const ReplaySeed& seed);
+
     /// @brief Record every EmitSegments call into @p sink (null stops). For
     ///        the O5d replay; nothing else reads it.
     void TraceSc2(std::vector<sc2::EmitSegmentsRecord>* sink) {
@@ -182,6 +200,24 @@ public:
 
     const std::vector<RibbonElement>& Edges() const {
         return edges_;
+    }
+    /// @brief An SC2 trail's nodes as BUILD makes them, oldest first, before
+    ///        the cross-section: the four node steps over a copy of the live
+    ///        elements (the live head appended while it emits). Empty when the
+    ///        strip has fewer than two, and for a WC3 ribbon or a spline.
+    void Sc2Nodes(std::vector<Sc2Node>& nodes) const;
+    /// @brief The same, and where a replay past the cut (`Replay::extension`)
+    ///        finds the true one. With @p trueStrip, a replay's strip as the
+    ///        live trail holds it: what it kept past the true end left out,
+    ///        cut where the live one is.
+    void Sc2Nodes(std::vector<Sc2Node>& nodes, Sc2Cut& cut, bool trueStrip = false) const;
+    /// @brief An SC2 spline ribbon's curve as BUILD lays it this frame; false
+    ///        for a trail.
+    bool SplineCurveSc2(Sc2SplineCurve& out) const;
+    /// @brief Where an SC2 segment is now, in its own space: the stored
+    ///        position on Legacy, the closed form otherwise.
+    Vector3f Sc2SegmentPosition(const RibbonElement& e) const {
+        return ElementMotionSc2(e).pos;
     }
     bool PositionSeeded() const {
         return posSet_;
@@ -252,6 +288,10 @@ private:
     /// Time mode retires on deathU per technique; length mode walks the arc.
     void RetireSc2();
     void RetireLengthSc2();
+    /// A replay past the true end: what the retirement took of `retiring` (the
+    /// trail before it) moves to `beyond`, which then retires at the farther
+    /// death or cut.
+    void KeepBeyondSc2(bool lengthMode);
     /// Legacy per-segment Euler integration (Simulate_Type4): advance each
     /// element's velocity/position semi-implicitly under gravity, then
     /// (CollideTerrain) sweep it against the ground query and reflect off the
@@ -294,7 +334,7 @@ private:
                          std::vector<Sc2Node>& nodes) const;
     void ResolveTangentsSc2(std::vector<Sc2Node>& nodes, bool velTangent) const;
     void ResolveAgeSc2(const std::vector<RibbonElement>& elements,
-                       std::vector<Sc2Node>& nodes) const;
+                       std::vector<Sc2Node>& nodes, Sc2Cut* cut = nullptr, bool trueStrip = false) const;
     void SampleAttributesSc2(const std::vector<RibbonElement>& elements,
                              std::vector<Sc2Node>& nodes) const;
     /// One cubic Bezier from the SRIB control points, sampled at
@@ -306,6 +346,9 @@ private:
     struct Sc2SplineFrame {
         Vector3f p[4] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
         f32 sizeWave = 0, alphaWave = 0;
+        /// The record vectors' maps to the points, before sag (`Sc2SplineCurve::from`).
+        Matrix44f from[4] = {Matrix44f::identity(), Matrix44f::identity(), Matrix44f::identity(),
+                             Matrix44f::identity()};
     };
     Sc2SplineFrame BuildSplineFrameSc2() const;
     Vector3f SplineUpSc2(const Sc2SplineFrame& f) const;
@@ -320,6 +363,7 @@ private:
     f32 accumEmission_ = 0;  ///< The client's `m_startTime`: fractional edge carry.
     bool posSet_ = false;
     bool updatedOnce_ = false;
+    u32 historyTicks_ = 0;
     /// Set when Update emitted a provisional head; that head is the last
     /// element and must be dropped before the next emission commits over it.
     bool headPending_ = false;

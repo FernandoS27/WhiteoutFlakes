@@ -92,8 +92,16 @@ u32 NodeCreateTool::NextParent(const wem::NodeTree& tree) const {
     return edit::CreateParent(tool_, tree, chain_ < tree.size() ? chain_ : parent_);
 }
 
+void NodeCreateTool::SetSc2Shape(wem::Sc2EmitterShape shape, const wem::NodeTree& tree,
+                                 const edit::EditSession& session) {
+    sc2Shape_ = shape;
+    if (armed_)
+        Restart(tree, session);
+}
+
 void NodeCreateTool::Restart(const wem::NodeTree& tree, const edit::EditSession& session) {
     draft_ = edit::BeginDraft(tool_, tree, NextParent(tree), name_, session.DrawnProfile());
+    edit::SeedSc2Shape(draft_, sc2Shape_);
     // Not drawn until the pointer places it, not at its parent's origin.
     shown_ = false;
     aimed_ = false;
@@ -195,7 +203,7 @@ void NodeCreateTool::Finish(wem::NodeTree& tree, edit::EditSession& session) {
 }
 
 const char* NodeCreateTool::StepKey() const {
-    const std::span<const edit::CreateStep> steps = edit::StepsOf(tool_);
+    const std::span<const edit::CreateStep> steps = edit::StepsOf(draft_);
     switch (steps[std::min<usize>(draft_.step, steps.size() - 1)]) {
     case edit::CreateStep::Place:
         if (chain_ != kNoNode)

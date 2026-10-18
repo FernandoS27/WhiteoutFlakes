@@ -74,8 +74,10 @@ constexpr ViewRowInfo kInfo[] = {
     {M::Show, "physics.show_joints", 1, true, 0, false, 6},
     {M::Show, "physics.show_cloth", 1, true, 0, false, 6},
     {M::Show, "physics.show_drivers", 1, true, 0, false, 6},
-    {M::Show, "effects.lenses", 8, false, 0, false, 6},
+    {M::Show, "effects.lenses", 14, false, 0, false, 6},
     {M::Show, "effects.shapes", 2, false, 0, false, 7},
+    {M::Show, "effects.flight_lines", 1, false, 0, false, 6},
+    {M::Show, "effects.sweep", 1, false, 0, false, 6},
 
     {M::Wheel, "edit.show.detail", 2, true, 0, false, 0},
     {M::Wheel, "edit.show.hierarchy", 0, true, 0, false, 0},
@@ -125,7 +127,8 @@ constexpr ViewRow kMaterials[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::DebugViews
                                   R::Particles,  R::Ribbons,       R::Geosets};
 // The stage has no model cameras and draws no model: its second plate is what
 // it is drawn on. Its camera is its own, and perspective.
-constexpr ViewRow kEffects[] = {R::Perspective, R::ViewCube, R::Backdrop, R::Grid, R::Lenses, R::GizmoShapes};
+constexpr ViewRow kEffects[] = {R::Perspective, R::ViewCube,    R::Backdrop, R::Grid,
+                                R::Lenses,      R::FlightLines, R::Sweep,    R::GizmoShapes};
 constexpr ViewRow kAnimations[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Grid,      R::Particles, R::Ribbons,
                                    R::Events,     R::Geosets,       R::NodeKinds, R::Names,     R::Depth,
                                    WDX_EMPHASIS_ROWS};

@@ -76,6 +76,8 @@ enum class ViewRow : u8 {
     Drivers,
     Lenses,
     GizmoShapes,
+    FlightLines, ///< A StarCraft II trail's: every k-th segment's flight.
+    Sweep,       ///< ... and the space it takes over a span.
     // ---- On the wheel alone (§8.3): how loudly the rig reads round the selection.
     Detail,
     Hierarchy,

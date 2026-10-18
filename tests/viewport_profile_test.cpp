@@ -123,7 +123,9 @@ TEST_CASE("the rows a user can reach are the design's count, per workspace", "[v
     // surfaces wherever a model is drawn; since its third Orthographic
     // beside Perspective, wherever the view is the model's; since the
     // StarCraft II profile the bind pose in Nodes; since the user's ask of
-    // 2026-10-15 Backfaces wherever a level's cage is drawn.
+    // 2026-10-15 Backfaces wherever a level's cage is drawn; since
+    // EDIT_MODE_SC2_EFFECTS_PLAN.md X7 StarCraft II's five lenses in Effects,
+    // and since its X9 the Forces lens.
     const auto rows = [](Workspace workspace) { return edit::RowCount(workspace, DebugViewFamily::Pbr); };
     CHECK(rows(Workspace::Preview) == 37);
     CHECK(rows(Workspace::Nodes) == 25);
@@ -133,7 +135,7 @@ TEST_CASE("the rows a user can reach are the design's count, per workspace", "[v
     CHECK(rows(Workspace::Skin) == 30);
     CHECK(rows(Workspace::Physics) == 16);
     CHECK(rows(Workspace::Materials) == 28);
-    CHECK(rows(Workspace::Effects) == 18);
+    CHECK(rows(Workspace::Effects) == 26);
     CHECK(rows(Workspace::Animations) == 27);
     CHECK(rows(Workspace::Profiles) == 28);
     CHECK(rows(Workspace::Workshop) == 15);

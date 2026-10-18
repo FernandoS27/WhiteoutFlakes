@@ -250,7 +250,9 @@ constexpr const char* kShippedDefaults =
     "soft_choose=C\n"
     "soft_paint=B\n"
     "copy_key=Shift+K\n"
-    "multicopy_keys=Ctrl+Shift+K\n";
+    "multicopy_keys=Ctrl+Shift+K\n"
+    "effects_tool_5=5\n"
+    "effects_tool_6=6\n";
 
 // The keys every platform but the Mac ships, as the ini spells them: a default
 // that moves is seen here, whichever table it was meant for.

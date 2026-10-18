@@ -290,6 +290,29 @@ i32 IMod(i32 a, i32 b) {
 
 } // namespace
 
+i32 FlipbookCell(const QuadInput& v, f32 age, const QuadBatch& b, const QuadFlags& fl) {
+    if (!fl.flipbookUv)
+        return -1;
+    const f32 mid = b.flipbookMidKeyTime;
+    f32 cellF = 0.0f;
+    // `<=`, as the shader spells it; equivalent to `<`, since both arms
+    // return `flipbookFrames[1]` at `age == mid`. See SC2_PARTICLE_RE.md §17.4.
+    if (age <= mid) {
+        const f32 range = b.flipbookFrames[1] - b.flipbookFrames[0];
+        cellF = b.flipbookFrames[0] + std::floor(range * (age / mid) + 0.5f);
+    } else {
+        const f32 range = b.flipbookFrames[2] - b.flipbookFrames[1];
+        cellF = b.flipbookFrames[1] + std::floor(range * ((age - mid) / (1.0f - mid)) + 0.5f);
+    }
+    i32 cell = static_cast<i32>(std::trunc(cellF));
+    if (fl.randomFlipbookStart) {
+        // The element's `flipbookRandStart` at +108, floored — a whole
+        // number of cells, so two particles never land mid-frame.
+        cell += static_cast<i32>(std::trunc(std::floor(v.flipbookRandStart)));
+    }
+    return cell;
+}
+
 Vector2f ParticleUv(const QuadInput& v, const i16 (&corner)[2], f32 age,
                        const QuadBatch& b, const QuadFlags& fl) {
     f32 u = static_cast<f32>(corner[0]) * 0.5f + 0.5f;
@@ -297,24 +320,7 @@ Vector2f ParticleUv(const QuadInput& v, const i16 (&corner)[2], f32 age,
     f32 vv = static_cast<f32>(corner[1]) * -0.5f + 0.5f;
 
     if (fl.flipbookUv) {
-        const f32 mid = b.flipbookMidKeyTime;
-        f32 cellF = 0.0f;
-        // `<=`, as the shader spells it; equivalent to `<`, since both arms
-        // return `flipbookFrames[1]` at `age == mid`. See SC2_PARTICLE_RE.md §17.4.
-        if (age <= mid) {
-            const f32 range = b.flipbookFrames[1] - b.flipbookFrames[0];
-            cellF = b.flipbookFrames[0] + std::floor(range * (age / mid) + 0.5f);
-        } else {
-            const f32 range = b.flipbookFrames[2] - b.flipbookFrames[1];
-            cellF = b.flipbookFrames[1] +
-                    std::floor(range * ((age - mid) / (1.0f - mid)) + 0.5f);
-        }
-        i32 cell = static_cast<i32>(std::trunc(cellF));
-        if (fl.randomFlipbookStart) {
-            // The element's `flipbookRandStart` at +108, floored — a whole
-            // number of cells, so two particles never land mid-frame.
-            cell += static_cast<i32>(std::trunc(std::floor(v.flipbookRandStart)));
-        }
+        const i32 cell = FlipbookCell(v, age, b, fl);
         const f32 colsF = b.flipbookColumns == 0.0f ? 1.0f : b.flipbookColumns;
         const i32 cols = static_cast<i32>(std::trunc(colsF));
         const i32 cellX = IMod(cell, cols);
@@ -333,17 +339,14 @@ Vector2f ParticleUv(const QuadInput& v, const i16 (&corner)[2], f32 age,
     return {u, vv};
 }
 
-QuadResult ExpandQuad(const QuadInput& v, const QuadBatch& b,
-                            const QuadCamera& cam, const QuadFlags& fl) {
+ResolvedElement Sc2ResolveElement(const QuadInput& v, const QuadBatch& b, const QuadFlags& fl) {
     namespace vs = whiteout::flakes::renderer::sc2::vs;
-    QuadResult out;
+    ResolvedElement out;
     const auto type = static_cast<InstanceType>(fl.instanceType);
-    out.supported = fl.instanceType <= static_cast<u32>(InstanceType::Trail);
 
-    f32 inSize[4];
-    for (usize i = 0; i < 4; ++i)
+    f32 inSize[3];
+    for (usize i = 0; i < 3; ++i)
         inSize[i] = v.size[i] * renderer::sc2::kInvSizeQuant;
-    inSize[3] = vs::Saturate(inSize[3]);
     f32 inRot[3];
     for (usize i = 0; i < 3; ++i)
         inRot[i] = v.rotation[i] * renderer::sc2::kInvRotationQuant;
@@ -358,9 +361,12 @@ QuadResult ExpandQuad(const QuadInput& v, const QuadBatch& b,
 
     // The shader's own copy of `Input`. `CalculatePositionAndVelocity` writes
     // two of its registers back, and the tail types add the noise into one.
-    Vector3f position = v.position;
-    Vector3f interp1 = v.velocity;
-    Vector3f interp2 = v.instanceVec;
+    Vector3f& position = out.position;
+    Vector3f& interp1 = out.interp1;
+    Vector3f& interp2 = out.interp2;
+    position = v.position;
+    interp1 = v.velocity;
+    interp2 = v.instanceVec;
     if (fl.proceduralPosition) {
         AnalyticInputs step;
         step.position = position;
@@ -393,7 +399,7 @@ QuadResult ExpandQuad(const QuadInput& v, const QuadBatch& b,
     // instance type — so a rotated emitter matrix never turns it.
     position = vs::Add(position, v.noise);
 
-    const f32 angle =
+    out.angle =
         vs::InterpolateValue(out.age, inRot[0], inRot[1], inRot[2], b.midKey[mid::Rotation],
                              b.invMidKey[mid::Rotation], b.hold[mid::Rotation], fl.rotationInterp);
     const auto rgbOf = [&](usize k) {
@@ -409,6 +415,33 @@ QuadResult ExpandQuad(const QuadInput& v, const QuadBatch& b,
     out.color[3] = vs::InterpolateValue(
         out.age, v.color[0][3], v.color[1][3], v.color[2][3], b.midKey[mid::Alpha],
         b.invMidKey[mid::Alpha], b.hold[mid::Alpha], fl.colorInterp);
+
+    return out;
+}
+
+QuadResult ExpandQuad(const QuadInput& v, const QuadBatch& b,
+                            const QuadCamera& cam, const QuadFlags& fl) {
+    namespace vs = whiteout::flakes::renderer::sc2::vs;
+    QuadResult out;
+    const auto type = static_cast<InstanceType>(fl.instanceType);
+    out.supported = fl.instanceType <= static_cast<u32>(InstanceType::Trail);
+
+    f32 inSize[4];
+    for (usize i = 0; i < 4; ++i)
+        inSize[i] = v.size[i] * renderer::sc2::kInvSizeQuant;
+    inSize[3] = vs::Saturate(inSize[3]);
+    f32 inRot[3];
+    for (usize i = 0; i < 3; ++i)
+        inRot[i] = v.rotation[i] * renderer::sc2::kInvRotationQuant;
+
+    const ResolvedElement resolved = Sc2ResolveElement(v, b, fl);
+    out.age = resolved.age;
+    out.size = resolved.size;
+    out.color = resolved.color;
+    Vector3f position = resolved.position;
+    Vector3f interp1 = resolved.interp1;
+    Vector3f interp2 = resolved.interp2;
+    const f32 angle = resolved.angle;
 
     const f32 scale = b.elementScale;
 

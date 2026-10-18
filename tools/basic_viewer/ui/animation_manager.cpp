@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <optional>
 
 namespace whiteout::flakes {
 
@@ -51,14 +52,65 @@ void Tip(const char* key) {
         ImGui::SetTooltip("%s", i18n::tr(key));
 }
 
+/// The global loops among @p clips (@p loops), or the animations.
+std::vector<u32> OfKind(const wem::Document& document, const std::vector<u32>& clips, bool loops) {
+    std::vector<u32> out;
+    for (const u32 c : clips)
+        if (edit::IsGlobalLoop(document.clips[c]) == loops)
+            out.push_back(c);
+    return out;
+}
+
 /// The animations among @p clips: what Duplicate, Mirror and the animation
 /// fields act on, a global loop having none of them.
 std::vector<u32> AnimationsOf(const wem::Document& document, const std::vector<u32>& clips) {
-    std::vector<u32> out;
-    for (const u32 c : clips)
-        if (!edit::IsGlobalLoop(document.clips[c]))
-            out.push_back(c);
-    return out;
+    return OfKind(document, clips, false);
+}
+
+/// What a dragged row carries: nothing, the rows being the window's.
+constexpr const char* kRowsPayload = "WDX_CLIP_ROWS";
+
+/// Inside the table while rows are dragged: the place between the rows of
+/// their kind, @p tops and @p bottoms, that the pointer is nearest (0 above
+/// the first, their count below the last), marked by a line, and returned on
+/// the frame the rows are dropped. Held near the table's top or bottom, it
+/// scrolls.
+std::optional<usize> DropBetween(const std::vector<f32>& tops, const std::vector<f32>& bottoms) {
+    const ImRect area = ImGui::GetCurrentWindow()->InnerRect;
+    const f32 header = ImGui::TableGetHeaderRowHeight();
+    const ImVec2 pointer = ImGui::GetMousePos();
+    if (pointer.x >= area.Min.x && pointer.x <= area.Max.x) {
+        const f32 edge = ImGui::GetTextLineHeightWithSpacing();
+        const f32 step = edge * 12.0f * ImGui::GetIO().DeltaTime;
+        if (pointer.y < area.Min.y + header + edge)
+            ImGui::SetScrollY(std::max(ImGui::GetScrollY() - step, 0.0f));
+        else if (pointer.y > area.Max.y - edge)
+            ImGui::SetScrollY(std::min(ImGui::GetScrollY() + step, ImGui::GetScrollMaxY()));
+    }
+    usize slot = 0;
+    while (slot < tops.size() && pointer.y > (tops[slot] + bottoms[slot]) * 0.5f)
+        ++slot;
+    std::optional<usize> dropped;
+    // The target's hover test is clipped, and the clip here is the last
+    // column's: the whole table body, so every column takes the drop.
+    ImGui::PushClipRect(area.Min, area.Max, false);
+    if (ImGui::BeginDragDropTargetCustom(area, ImGui::GetID("##cliporder"))) {
+        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(
+                kRowsPayload, ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
+            const f32 y = slot == 0 ? tops.front() : bottoms[slot - 1];
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            // Under the frozen header, never over it.
+            dl->PushClipRect(ImVec2(area.Min.x, area.Min.y + header), area.Max, false);
+            dl->AddLine(ImVec2(area.Min.x, y), ImVec2(area.Max.x, y), ImGui::GetColorU32(ImGuiCol_DragDropTarget),
+                        std::max(2.0f, ImGui::GetTextLineHeight() * 0.12f));
+            dl->PopClipRect();
+            if (payload->IsDelivery())
+                dropped = slot;
+        }
+        ImGui::EndDragDropTarget();
+    }
+    ImGui::PopClipRect();
+    return dropped;
 }
 
 } // namespace
@@ -186,6 +238,27 @@ void AnimationManager::DeletePicked(edit::EditSession& session, const std::vecto
     anchor_ = selected_;
 }
 
+void AnimationManager::Reorder(edit::EditSession& session, const std::vector<u32>& order) {
+    edit::ClipOrderEdit edit = edit::ReorderClips(session.Document(), session.ModelIndex(), order);
+    if (edit.empty())
+        return;
+    const std::vector<u32> remap = edit.remap;
+    session.Commit(std::move(edit));
+    // The rows moved, not the picks: each follows its clip, and the window
+    // keeps them rather than starting over as after an add or a removal.
+    const auto follow = [&](u32& clip) {
+        if (clip < remap.size())
+            clip = remap[clip];
+    };
+    follow(selected_);
+    follow(anchor_);
+    follow(fieldsClip_);
+    for (u32& c : picked_)
+        follow(c);
+    std::sort(picked_.begin(), picked_.end());
+    clipNumbering_ = session.ClipNumbering();
+}
+
 void AnimationManager::Renumbered(edit::EditSession& session) {
     clipNumbering_ = session.ClipNumbering();
     if (!edit::IsModelClip(session.Document(), session.ModelIndex(), selected_))
@@ -259,15 +332,29 @@ void AnimationManager::BuildTable(edit::EditSession& session) {
                                        ImGuiTableFlags_BordersOuterH | ImGuiTableFlags_ScrollY |
                                        ImGuiTableFlags_SizingStretchProp;
     u32 clicked = wem::kInvalidIndex;
-    if (ImGui::BeginTable("##clips", 6, kFlags, ImVec2(0.0f, -footer))) {
+    // Each row's top and bottom on the screen, by kind (the animations, then
+    // the loops): a drop lands between two rows of the dragged kind.
+    std::vector<f32> tops[2];
+    std::vector<f32> bottoms[2];
+    std::optional<usize> dropAt;
+    if (ImGui::BeginTable("##clips", 7, kFlags, ImVec2(0.0f, -footer))) {
         ImGui::TableSetupScrollFreeze(0, 1);
+        const std::string widest = std::to_string(std::max<usize>(clips.animations.size(), 1) - 1);
+        ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed,
+                                std::max(ImGui::CalcTextSize("#").x, ImGui::CalcTextSize(widest.c_str()).x));
         ImGui::TableSetupColumn(i18n::tr("animations.col.name"), ImGuiTableColumnFlags_None, 3.0f);
         ImGui::TableSetupColumn(i18n::tr("animations.col.duration"), ImGuiTableColumnFlags_None, 1.2f);
         ImGui::TableSetupColumn(i18n::tr("animations.col.looping"), ImGuiTableColumnFlags_None, 1.0f);
         ImGui::TableSetupColumn(i18n::tr("animations.col.move_speed"), ImGuiTableColumnFlags_None, 1.2f);
         ImGui::TableSetupColumn(i18n::tr("animations.col.rarity"), ImGuiTableColumnFlags_None, 1.0f);
         ImGui::TableSetupColumn(i18n::tr("animations.col.keys"), ImGuiTableColumnFlags_None, 0.9f);
-        ImGui::TableHeadersRow();
+        ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
+        for (int column = 0; column < 7; ++column) {
+            ImGui::TableSetColumnIndex(column);
+            ImGui::TableHeader(ImGui::TableGetColumnName(column));
+            if (column == 0)
+                Tip("animations.col.id.tip");
+        }
 
         // The theme's selected-row grey is a shade off the rows behind it, too
         // faint to count several picks by: the accent, at half strength.
@@ -277,12 +364,17 @@ void AnimationManager::BuildTable(edit::EditSession& session) {
         const u32 current = session.Timeline().clip;
         const auto section = [](const char* key) {
             ImGui::TableNextRow();
-            ImGui::TableNextColumn();
+            ImGui::TableSetColumnIndex(1);
             ImGui::TextDisabled("%s", i18n::tr(key));
         };
-        const auto row = [&](u32 c, bool animation) {
+        // @p id: the animation's place among the animations, the number an
+        // export gives it and the game plays it by; a global loop has none.
+        const auto row = [&](u32 c, bool animation, u32 id) {
             const wem::Clip& clip = document.clips[c];
             ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            if (animation)
+                ImGui::Text("%u", id);
             ImGui::TableNextColumn();
             // The timeline's row wears a dot, and says so when hovered.
             const f32 dot = ImGui::GetTextLineHeight() * 0.5f;
@@ -303,8 +395,27 @@ void AnimationManager::BuildTable(edit::EditSession& session) {
                 if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
                     ctx_.app.Edit().SetTimelineClip(c);
             }
-            if (c == current && ImGui::IsItemHovered())
+            if (c == current && ImGui::IsItemHovered() && !ImGui::IsDragDropActive())
                 ImGui::SetTooltip("%s", i18n::tr("animations.current"));
+            tops[animation ? 0 : 1].push_back(ImGui::GetItemRectMin().y);
+            bottoms[animation ? 0 : 1].push_back(ImGui::GetItemRectMax().y);
+            // A row drags to a new place among its kind (§7.10): the picked
+            // rows of that kind together when it is one of them, else it alone.
+            if (ImGui::BeginDragDropSource()) {
+                dragRows_ = std::binary_search(picked_.begin(), picked_.end(), c)
+                                ? OfKind(document, Picked(session), !animation)
+                                : std::vector<u32>{c};
+                ImGui::SetDragDropPayload(kRowsPayload, nullptr, 0);
+                if (dragRows_.size() == 1) {
+                    ImGui::TextUnformatted(document.clips[dragRows_.front()].name.c_str());
+                } else {
+                    char line[96];
+                    std::snprintf(line, sizeof(line), i18n::tr("animations.picked"),
+                                  static_cast<int>(dragRows_.size()));
+                    ImGui::TextUnformatted(line);
+                }
+                ImGui::EndDragDropSource();
+            }
             ImGui::TableNextColumn();
             ImGui::Text("%.3f", static_cast<double>(clip.duration));
             ImGui::TableNextColumn();
@@ -321,18 +432,34 @@ void AnimationManager::BuildTable(edit::EditSession& session) {
         };
 
         section("animations.section.sequences");
-        for (const u32 c : clips.animations)
-            row(c, true);
+        for (u32 id = 0; id < clips.animations.size(); ++id)
+            row(clips.animations[id], true, id);
         if (!clips.globalLoops.empty()) {
             section("animations.section.globals");
             for (const u32 c : clips.globalLoops)
-                row(c, false);
+                row(c, false, 0);
         }
         ImGui::PopStyleColor();
+        const ImGuiPayload* dragged = ImGui::GetDragDropPayload();
+        if (dragged && dragged->IsDataType(kRowsPayload) && !dragRows_.empty() &&
+            edit::IsModelClip(document, model, dragRows_.front())) {
+            const usize kind = edit::IsGlobalLoop(document.clips[dragRows_.front()]) ? 1 : 0;
+            if (!tops[kind].empty())
+                dropAt = DropBetween(tops[kind], bottoms[kind]);
+        }
         ImGui::EndTable();
     }
     if (clicked != wem::kInvalidIndex)
         Click(clicked, order);
+    if (dropAt) {
+        const bool loops = edit::IsGlobalLoop(document.clips[dragRows_.front()]);
+        std::vector<u32> moved =
+            loops ? clips.animations : edit::MovedOrder(clips.animations, dragRows_, *dropAt);
+        const std::vector<u32> tail =
+            loops ? edit::MovedOrder(clips.globalLoops, dragRows_, *dropAt) : clips.globalLoops;
+        moved.insert(moved.end(), tail.begin(), tail.end());
+        Reorder(session, moved);
+    }
 
     BuildCommands(session);
     ImGui::Separator();
@@ -434,6 +561,34 @@ void AnimationManager::BuildCommands(edit::EditSession& session) {
         ImGui::OpenPopup("##animationdelete");
     }
     BuildDeletePopup(session);
+
+    // The picked rows one place up or down among their kind (§7.10), at the
+    // row's end.
+    const edit::TimelineClips listed = edit::ListTimelineClips(document, model);
+    const std::vector<u32> list = listed.all();
+    const auto nudged = [&](i32 step) {
+        std::vector<u32> out = edit::NudgedOrder(listed.animations, picked, step);
+        const std::vector<u32> loops = edit::NudgedOrder(listed.globalLoops, picked, step);
+        out.insert(out.end(), loops.begin(), loops.end());
+        return out;
+    };
+    const std::vector<u32> up = nudged(-1);
+    const std::vector<u32> down = nudged(1);
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const f32 arrows = ImGui::GetFrameHeight() * 2.0f + style.ItemSpacing.x;
+    ImGui::SameLine();
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(ImGui::GetContentRegionAvail().x - arrows, 0.0f));
+    ImGui::BeginDisabled(up == list);
+    if (ImGui::ArrowButton("##clipup", ImGuiDir_Up))
+        Reorder(session, up);
+    ImGui::EndDisabled();
+    Tip("animations.move_up.tip");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(down == list);
+    if (ImGui::ArrowButton("##clipdown", ImGuiDir_Down))
+        Reorder(session, down);
+    ImGui::EndDisabled();
+    Tip("animations.move_down.tip");
 }
 
 void AnimationManager::BuildNewPopup(edit::EditSession& session) {

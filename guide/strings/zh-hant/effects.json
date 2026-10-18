@@ -14,7 +14,7 @@
   "leg.strip": "<strong>橫條。</strong>動畫進行到哪裡，以及特效在那裡是否發射。",
 
   "for.p1": "特效是一個節點，放置和連結它的地方是<a href=\"nodes.html\">節點</a>。但讓它成為特效的，是一長串數值的表單，以及只有動起來才看得出來的外觀。所以這個工作區把模型從畫面上拿掉，單獨播放特效，而且每次播放都一模一樣，這樣就能看清楚一項變更到底改變了什麼。",
-  "for.p2": "種類是 Warcraft III 的那幾種。{{UI:effects.new}}的工具提示列出了它們：{{UIT:effects.new.tip}}只有模型的設定檔能容納其中一種時，側邊欄上才有{{UI:ribbon.mode.effects}}。",
+  "for.p2": "Warcraft III 的類型就是 {{UI:effects.new}} 的工具提示所列的那些：{{UIT:effects.new.tip}} StarCraft II 或 Heroes 模型的類型是它的粒子系統、拖尾和樣條飄帶，見下文。只有設定檔能容納其中某種類型的模型，側邊欄才有 {{UI:ribbon.mode.effects}}。",
 
   "c.ribbon": "飄帶有三個自己的工具，取代前三個。",
   "c.next": "面板清單中的前一個特效，以及後一個特效。",
@@ -32,6 +32,18 @@
   "w.4": "在面板中設定它的外觀：紋理以及播放其中哪些格子，然後是粒子一生的開始、中間和結束時的顏色、不透明度和大小。",
   "w.5": "看看{{UI:effects.numbers}}。它把舞台上存活的粒子數與遊戲為這個發射器保留的數量相對照；設定有可能出問題的地方，表單會以橘色印出警告。",
   "note": "<strong>飄帶必須移動。</strong>飄帶是一道拖尾，所以靜止不動時它什麼都不畫。給舞台設定一個{{UI:effects.motion.still}}以外的{{UI:effects.motion}}。",
+
+  "h.sc2": "StarCraft II 的系統與飄帶",
+  "sc2.p1": "StarCraft II 模型的特效在舞台上透過遊戲自身的粒子與飄帶程式碼播放，因此在那裡運動的東西會和在遊戲中一樣運動。工具隨類型而變。粒子系統的工具如下：",
+  "c.sc2ribbon": "拖尾有自己的 {{UI:effects.tool.shape}}、{{UI:effects.tool.flight}}、{{UI:effects.tool.waves}}、{{UI:effects.tool.look}} 和 {{UI:effects.tool.field}}；樣條飄帶有 {{UI:effects.tool.curve}}、{{UI:effects.tool.waves}}、{{UI:effects.tool.look}} 和 {{UI:effects.tool.field}}。{{UIT:effects.tool.curve.tip}}",
+  "sc2.panes": "在清單下方，面板加入系統自己的幾個區塊，舞台也加入幾樣自己的東西：",
+  "sc2.flipbook": "<strong>{{UI:effects.flipbook.pane}}。</strong>它的格子是否播放，由材質決定，而不是系統：材質未對應的網格會提供 {{UI:effects.flipbook.play}}。在格子上拖曳可設定播放從哪裡開始、到哪裡結束，{{UI:effects.life.middle}} 位於兩者中間。",
+  "sc2.life": "<strong>{{UI:effects.life}}。</strong>一個粒子從誕生到消亡的一生，分為五條軌道，每條都依遊戲自身的曲線繪製：{{UI:effects.life.colour}}、{{UI:edit.field.alpha}}、{{UI:effects.life.size}}、{{UI:edit.panel.rotation}} 和 {{UI:effects.life.cells}}。每條軌道都有自己的 {{UI:edit.field.mid}}、一個讓中點一起移動的 {{UI:effects.life.link}}，以及自己的平滑方式；可拖曳關鍵影格、中點或保持區間的長條。",
+  "sc2.models": "<strong>{{UI:effects.models.pane}}。</strong>系統用來代替四邊形拋出的模型。{{UI:effects.models.add}} 從遊戲資料中挑選一個，{{UI:edit.bit.random_spin_axis}} 讓每個模型繞自己的軸旋轉。",
+  "sc2.pushed": "<strong>{{UI:effects.fields.pane}}。</strong>使用該系統通道的模型力場。每個強度都可在這裡像在物理工作區中一樣編輯，每次拖曳一次復原；{{UI:effects.fields.show_in_physics}} 可開啟其餘設定。",
+  "sc2.family": "<strong>家族。</strong>在清單中，系統的拖尾子系統（{{UI:effects.family.trail}}）和碰撞子系統（{{UI:effects.family.on_hit}}）排在它下方，一同列出的還有它的發射點（{{UI:effects.family.point}}）。顯示 {{UI:effects.family.warn}} 的項目在指標停留其上時會說明原因，它的右鍵選單可更換或移除連結。",
+  "sc2.world": "<strong>{{UI:effects.world}} 與 {{UI:effects.with_forces}}。</strong>在 {{UI:effects.show}} 旁邊，{{UI:effects.with_forces}} 會把模型的力場帶到舞台上，讓它們在那裡像在模型中一樣推動。在 {{UI:effects.emit}} 旁邊，{{UI:effects.world}} 可設定地圖重力、舞台自帶的風和衝擊，以及舞台播放時的 {{UI:effects.quality}}。",
+  "sc2.lenses": "<strong>{{UI:effects.lenses}}。</strong>在檢視列的選單中，有六個透鏡用於讀取系統：{{UI:effects.lens.births}}、{{UI:effects.lens.velocity}}、{{UI:effects.lens.collisions}}、{{UI:effects.lens.draw_order}}、{{UI:effects.lens.children}} 和 {{UI:effects.lens.forces}}。",
 
   "next": "接下來：動畫"
 }

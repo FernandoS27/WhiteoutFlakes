@@ -9,6 +9,8 @@
 #include "whiteout/flakes/types.h"
 
 #include <deque>
+#include <unordered_map>
+#include <vector>
 
 namespace whiteout::flakes::edit {
 
@@ -56,6 +58,33 @@ private:
         Vector3f hi;
     };
     std::deque<Frame> frames_;
+};
+
+/// The Paths lens's memory for a StarCraft II system off the closed form
+/// (EDIT_MODE_SC2_EFFECTS_PLAN.md X1): where each particle has been seen
+/// while the lens is on, by the key the inspection gives it. A read is
+/// `Begin`, a `See` per live particle, `End`; a particle a read missed has
+/// died and goes.
+class SeenPaths {
+public:
+    /// The points a track keeps, its oldest dropped first.
+    static constexpr usize kMaxPoints = 600;
+
+    void Begin();
+    void See(u64 key, const Vector3f& at);
+    void End();
+    void Clear() {
+        tracks_.clear();
+    }
+    /// Where the particle @p key has been, oldest first; null for none seen.
+    const std::vector<Vector3f>* Of(u64 key) const;
+
+private:
+    struct Track {
+        std::vector<Vector3f> points;
+        bool seen = false;
+    };
+    std::unordered_map<u64, Track> tracks_;
 };
 
 } // namespace whiteout::flakes::edit

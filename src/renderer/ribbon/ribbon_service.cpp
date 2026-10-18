@@ -5,7 +5,16 @@ namespace whiteout::flakes::renderer::ribbon {
 void RibbonService::AddEmitter(ModelId model, i32 emitterId,
                                const RibbonDesc& desc) {
     std::lock_guard<std::mutex> lock(mutex_);
-    emitters_[{model, emitterId}].SetDesc(desc);
+    RibbonEmitter& emitter = emitters_[{model, emitterId}];
+    emitter.SetDesc(desc);
+    emitter.KeepReplayHistory(historyTicks_);
+}
+
+void RibbonService::KeepReplayHistory(u32 ticks) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    historyTicks_ = ticks;
+    for (auto& [key, emitter] : emitters_)
+        emitter.KeepReplayHistory(ticks);
 }
 
 void RibbonService::RemoveModel(ModelId model) {
@@ -124,6 +133,7 @@ void RibbonService::Simulate(f32 dt) {
 void RibbonService::UpdateWithFields(ModelId model, RibbonEmitter& em, f32 dt) {
     if (forces_)
         em.SetForceFieldsSc2(forces_->Owned(model), forces_->World());
+    em.SetQualitySc2(quality_);
     em.Update(dt);
     em.SetForceFieldsSc2({}, {});
 }

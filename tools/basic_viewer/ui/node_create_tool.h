@@ -58,6 +58,12 @@ public:
     std::string& Name() {
         return name_;
     }
+    /// The Particle System's shape (D§16.3): its steps are the shape's.
+    edit::wem::Sc2EmitterShape Sc2Shape() const {
+        return sc2Shape_;
+    }
+    void SetSc2Shape(edit::wem::Sc2EmitterShape shape, const edit::wem::NodeTree& tree,
+                     const edit::EditSession& session);
     u32& Parent() {
         return parent_;
     }
@@ -92,6 +98,7 @@ private:
 
     bool armed_ = false;
     edit::CreateTool tool_ = edit::CreateTool::Bone;
+    edit::wem::Sc2EmitterShape sc2Shape_ = edit::wem::Sc2EmitterShape::Point;
     /// The buffer the tool was picked on: a node begun on one document tab
     /// cannot land on the next one's tree.
     const edit::EditSession* session_ = nullptr;

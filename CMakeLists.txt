@@ -1569,6 +1569,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/ribbon/ribbon_desc.cpp
     src/renderer/ribbon/ribbon_tick_sc2.cpp
     src/renderer/ribbon/ribbon_build.cpp
+    src/renderer/ribbon/ribbon_forecast.cpp
     src/renderer/ribbon/ribbon_stages_sc2.cpp
     src/renderer/ribbon/ribbon_service.cpp
     src/renderer/sc2/sc2_element.cpp
@@ -2442,7 +2443,14 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/game_names.cpp
     tools/basic_viewer/edit/effect_field_edit.cpp
     tools/basic_viewer/edit/effect_gizmo_math.cpp
+    tools/basic_viewer/edit/effect_mesh_source.cpp
+    tools/basic_viewer/edit/effect_spawn_preview.cpp
+    tools/basic_viewer/edit/effect_look.cpp
+    tools/basic_viewer/edit/effect_life.cpp
     tools/basic_viewer/edit/effect_inspect.cpp
+    tools/basic_viewer/edit/ribbon_forecast_view.cpp
+    # StarCraft II effects' form rules (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
+    tools/basic_viewer/edit/sc2_effect_fields.cpp
     # Retopologize (EDIT_MODE_RETOPOLOGY_DESIGN.md §3): the job a task runs.
     tools/basic_viewer/edit/retopo_edits.cpp
     # The Skin workspace (EDIT_MODE_SKIN_DESIGN.md): the posed cast over the
@@ -2584,8 +2592,16 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # its ribbon groups and its playback strip.
     tools/basic_viewer/ui/effect_stage.cpp
     tools/basic_viewer/ui/effect_overlay.cpp
+    tools/basic_viewer/ui/effect_overlay_sc2.cpp
+    tools/basic_viewer/ui/effect_overlay_ribbon_sc2.cpp
+    tools/basic_viewer/ui/effect_overlay_spline_sc2.cpp
+    tools/basic_viewer/ui/effect_overlay_mesh_sc2.cpp
+    tools/basic_viewer/ui/effect_overlay_look_sc2.cpp
+    tools/basic_viewer/ui/effect_wave_popover.cpp
     tools/basic_viewer/ui/game_names_ui.cpp
     tools/basic_viewer/ui/effect_aids.cpp
+    tools/basic_viewer/ui/effect_life_panel.cpp
+    tools/basic_viewer/ui/effect_fields_panel.cpp
     tools/basic_viewer/ui/effect_lenses.cpp
     tools/basic_viewer/ui/effect_panel.cpp
     tools/basic_viewer/ui/effect_ribbon.cpp

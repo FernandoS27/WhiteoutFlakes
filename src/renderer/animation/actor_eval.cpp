@@ -27,6 +27,7 @@
 #include "renderer/particle/sc2/sc2_compose.h"
 #include "renderer/particle/sc2/sc2_tick.h"
 #include "renderer/sc2/sc2_force_field.h"
+#include "ribbon/ribbon_frame_state.h"
 #include "ribbon/ribbon_service.h"
 #include "scene_manager.h"
 #include "whiteout/flakes/model_types.h"
@@ -67,48 +68,8 @@ void ApplyBoneMatrices(Actor& mi, const FrameState& state) {
 
 void ApplyRibbonFrameStates(Actor& mi, const FrameState& state, ribbon::RibbonService& ribbons,
                             const ribbon::GroundQuery& queryGround) {
-    for (const auto& rs : state.ribbonStates) {
-        ribbon::RibbonState st;
-        st.transform = rs.transform;
-        // The grid (or the host's terrain) the SC2 legacy integrator collides
-        // against — the same query terrain IK plants feet on.
-        st.groundQuery = queryGround;
-        st.above = rs.above;
-        st.below = rs.below;
-        st.alpha = rs.alpha;
-        st.color = rs.color;
-        st.visibility = rs.visibility;
-        st.slot = rs.slot;
-        st.unitScale = rs.unitScale;
-        std::copy(std::begin(rs.texAnimRow0), std::end(rs.texAnimRow0), std::begin(st.texAnimRow0));
-        std::copy(std::begin(rs.texAnimRow1), std::end(rs.texAnimRow1), std::begin(st.texAnimRow1));
-        // SC2 sampled block: the .m3 evaluator fills rs.sc2; MDX/M2 leave it
-        // inert, so the copy is harmless for the WC3 family.
-        st.sc2.speed = rs.sc2.speed;
-        st.sc2.yawDeg = rs.sc2.yawDeg;
-        st.sc2.pitchDeg = rs.sc2.pitchDeg;
-        st.sc2.lifetime = rs.sc2.lifetime;
-        st.sc2.maxLength = rs.sc2.maxLength;
-        st.sc2.size3 = rs.sc2.size3;
-        std::copy(std::begin(rs.sc2.color3), std::end(rs.sc2.color3), std::begin(st.sc2.color3));
-        st.sc2.rotation3 = rs.sc2.rotation3;
-        st.sc2.active = rs.sc2.active;
-        st.sc2.splineNodeTransform = rs.sc2.splineNodeTransform;
-        st.sc2.velocityBaseFactor = rs.sc2.velocityBaseFactor;
-        st.sc2.velocityEndFactor = rs.sc2.velocityEndFactor;
-        st.sc2.splineYawDeg = rs.sc2.splineYawDeg;
-        st.sc2.splinePitchDeg = rs.sc2.splinePitchDeg;
-        st.sc2.parentVelocityScale = rs.sc2.parentVelocityScale;
-        st.sc2.sequence = rs.sc2.sequence;
-        std::copy(std::begin(rs.sc2.waveAmp), std::end(rs.sc2.waveAmp), std::begin(st.sc2.waveAmp));
-        std::copy(std::begin(rs.sc2.waveFreq), std::end(rs.sc2.waveFreq), std::begin(st.sc2.waveFreq));
-        st.sc2.overlayPhase = rs.sc2.overlayPhase;
-        std::copy(std::begin(rs.sc2.splineWaveAmp), std::end(rs.sc2.splineWaveAmp),
-                  std::begin(st.sc2.splineWaveAmp));
-        std::copy(std::begin(rs.sc2.splineWaveFreq), std::end(rs.sc2.splineWaveFreq),
-                  std::begin(st.sc2.splineWaveFreq));
-        ribbons.SetState(mi.handle, rs.emitterId, st);
-    }
+    for (const auto& rs : state.ribbonStates)
+        ribbons.SetState(mi.handle, rs.emitterId, ribbon::ToRibbonState(rs, queryGround));
 }
 
 void ApplyParticleFrameStates(Actor& mi, const FrameState& state,
@@ -692,3 +653,48 @@ void Actor::EvaluateAndApply(const ActorEvalContext& ctx) {
 }
 
 } // namespace whiteout::flakes::renderer::model
+
+namespace whiteout::flakes::renderer::ribbon {
+
+RibbonState ToRibbonState(const model::FrameState::RibbonFrameState& rs, const GroundQuery& ground) {
+    RibbonState st;
+    st.transform = rs.transform;
+    // The grid (or the host's terrain) the SC2 legacy integrator collides
+    // against — the same query terrain IK plants feet on.
+    st.groundQuery = ground;
+    st.above = rs.above;
+    st.below = rs.below;
+    st.alpha = rs.alpha;
+    st.color = rs.color;
+    st.visibility = rs.visibility;
+    st.slot = rs.slot;
+    st.unitScale = rs.unitScale;
+    std::copy(std::begin(rs.texAnimRow0), std::end(rs.texAnimRow0), std::begin(st.texAnimRow0));
+    std::copy(std::begin(rs.texAnimRow1), std::end(rs.texAnimRow1), std::begin(st.texAnimRow1));
+    // SC2 sampled block: the .m3 evaluator fills rs.sc2; MDX/M2 leave it
+    // inert, so the copy is harmless for the WC3 family.
+    st.sc2.speed = rs.sc2.speed;
+    st.sc2.yawDeg = rs.sc2.yawDeg;
+    st.sc2.pitchDeg = rs.sc2.pitchDeg;
+    st.sc2.lifetime = rs.sc2.lifetime;
+    st.sc2.maxLength = rs.sc2.maxLength;
+    st.sc2.size3 = rs.sc2.size3;
+    std::copy(std::begin(rs.sc2.color3), std::end(rs.sc2.color3), std::begin(st.sc2.color3));
+    st.sc2.rotation3 = rs.sc2.rotation3;
+    st.sc2.active = rs.sc2.active;
+    st.sc2.splineNodeTransform = rs.sc2.splineNodeTransform;
+    st.sc2.velocityBaseFactor = rs.sc2.velocityBaseFactor;
+    st.sc2.velocityEndFactor = rs.sc2.velocityEndFactor;
+    st.sc2.splineYawDeg = rs.sc2.splineYawDeg;
+    st.sc2.splinePitchDeg = rs.sc2.splinePitchDeg;
+    st.sc2.parentVelocityScale = rs.sc2.parentVelocityScale;
+    st.sc2.sequence = rs.sc2.sequence;
+    std::copy(std::begin(rs.sc2.waveAmp), std::end(rs.sc2.waveAmp), std::begin(st.sc2.waveAmp));
+    std::copy(std::begin(rs.sc2.waveFreq), std::end(rs.sc2.waveFreq), std::begin(st.sc2.waveFreq));
+    st.sc2.overlayPhase = rs.sc2.overlayPhase;
+    std::copy(std::begin(rs.sc2.splineWaveAmp), std::end(rs.sc2.splineWaveAmp), std::begin(st.sc2.splineWaveAmp));
+    std::copy(std::begin(rs.sc2.splineWaveFreq), std::end(rs.sc2.splineWaveFreq), std::begin(st.sc2.splineWaveFreq));
+    return st;
+}
+
+} // namespace whiteout::flakes::renderer::ribbon

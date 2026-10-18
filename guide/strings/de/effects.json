@@ -14,7 +14,7 @@
   "leg.strip": "<strong>Die Leiste.</strong> Wo die Animation gerade ist, und ob der Effekt dort ausstößt.",
 
   "for.p1": "Ein Effekt ist ein Knoten, und platziert und verknüpft wird er in <a href=\"nodes.html\">Knoten</a>. Was ihn aber zum Effekt macht, ist ein langes Formular voller Zahlen und ein Aussehen, das sich nur in Bewegung zeigt. Deshalb nimmt dieser Arbeitsbereich das Modell vom Bildschirm und spielt den Effekt für sich allein, jedes Mal auf dieselbe Weise, damit eine Änderung als das zu sehen ist, was sie ist.",
-  "for.p2": "Die Arten sind die von Warcraft III. Der Tooltip von {{UI:effects.new}} nennt sie: {{UIT:effects.new.tip}} Die Seitenleiste hat {{UI:ribbon.mode.effects}} nur bei einem Modell, dessen Profil eine davon enthalten kann.",
+  "for.p2": "Die Arten von Warcraft III sind die, die der Tooltip von {{UI:effects.new}} nennt: {{UIT:effects.new.tip}} Die eines StarCraft-II- oder Heroes-Modells sind seine Partikelsysteme, seine Spuren und seine Spline-Bänder, siehe unten. Die Seitenleiste hat {{UI:ribbon.mode.effects}} nur bei einem Modell, dessen Profil eine davon enthalten kann.",
 
   "c.ribbon": "Ein Band hat drei eigene Werkzeuge anstelle der ersten drei.",
   "c.next": "Der Effekt davor und der danach, in der Liste des Panels.",
@@ -32,6 +32,18 @@
   "w.4": "Lege sein Aussehen im Panel fest: die Textur und welche ihrer Zellen spielen, dann Farbe, Deckkraft und Größe am Anfang, in der Mitte und am Ende des Lebens eines Partikels.",
   "w.5": "Lies {{UI:effects.numbers}}. Dort werden die Partikel, die auf der Bühne leben, gegen das gezählt, was das Spiel für den Emitter reserviert, und das Formular druckt eine Warnung in Orange, wo eine Einstellung wahrscheinlich schiefgeht.",
   "note": "<strong>Ein Band muss sich bewegen.</strong> Ein Band ist eine Spur, im Stillstand zeichnet es also nichts. Gib der Bühne eine andere {{UI:effects.motion}} als {{UI:effects.motion.still}}.",
+
+  "h.sc2": "Die Systeme und Bänder von StarCraft II",
+  "sc2.p1": "Die Effekte eines StarCraft-II-Modells laufen auf der Bühne mit dem eigenen Partikel- und Bandcode des Spiels, was sich dort bewegt, bewegt sich also so wie im Spiel. Die Werkzeuge wechseln mit der Art. Ein Partikelsystem hat diese:",
+  "c.sc2ribbon": "Eine Spur hat eigene Werkzeuge {{UI:effects.tool.shape}}, {{UI:effects.tool.flight}}, {{UI:effects.tool.waves}}, {{UI:effects.tool.look}} und {{UI:effects.tool.field}}; ein Spline-Band hat {{UI:effects.tool.curve}}, {{UI:effects.tool.waves}}, {{UI:effects.tool.look}} und {{UI:effects.tool.field}}. {{UIT:effects.tool.curve.tip}}",
+  "sc2.panes": "Unter der Liste fügt das Panel die eigenen Rubriken eines Systems hinzu und die Bühne ein paar eigene Dinge:",
+  "sc2.flipbook": "<strong>{{UI:effects.flipbook.pane}}.</strong> Ob seine Zellen spielen, was das Material entscheidet, nicht das System: Ein Raster, das das Material nicht zuordnet, bietet {{UI:effects.flipbook.play}}. Ein Ziehen über die Zellen legt fest, wo der Durchlauf beginnt und endet, mit {{UI:effects.life.middle}} auf halbem Weg.",
+  "sc2.life": "<strong>{{UI:effects.life}}.</strong> Das Leben eines Partikels von der Geburt bis zum Tod in fünf Bahnen, jede mit der eigenen Kurve des Spiels gezeichnet: {{UI:effects.life.colour}}, {{UI:edit.field.alpha}}, {{UI:effects.life.size}}, {{UI:edit.panel.rotation}} und {{UI:effects.life.cells}}. Jede Bahn hat ihre {{UI:edit.field.mid}}, ein {{UI:effects.life.link}}, das Mittelpunkte gemeinsam bewegt, und ihre Glättung; ziehe einen Key, den Mittelpunkt oder den Balken eines Haltens.",
+  "sc2.models": "<strong>{{UI:effects.models.pane}}.</strong> Die Modelle, die ein System statt seiner Quads wirft. {{UI:effects.models.add}} wählt eines aus den Spieldaten, und {{UI:edit.bit.random_spin_axis}} dreht jedes um eine eigene Achse.",
+  "sc2.pushed": "<strong>{{UI:effects.fields.pane}}.</strong> Die Kraftfelder des Modells, die die Kanäle des Systems nutzen. Jede Stärke wird hier bearbeitet, wie Physik sie bearbeitet, ein Rückgängig je Ziehen; {{UI:effects.fields.show_in_physics}} öffnet den Rest.",
+  "sc2.family": "<strong>Die Familie.</strong> In der Liste stehen das Spur-Kind eines Systems ({{UI:effects.family.trail}}) und sein Kollisions-Kind ({{UI:effects.family.on_hit}}) unter ihm, mit seinen Emissionspunkten ({{UI:effects.family.point}}). Eine Zeile mit {{UI:effects.family.warn}} sagt warum, wenn der Zeiger auf ihr ruht, und ihr Rechtsklickmenü ändert oder entfernt die Verknüpfung.",
+  "sc2.world": "<strong>{{UI:effects.world}} und {{UI:effects.with_forces}}.</strong> Neben {{UI:effects.show}} bringt {{UI:effects.with_forces}} die Kraftfelder des Modells auf die Bühne, damit sie dort wie im Modell schieben. Neben {{UI:effects.emit}} legt {{UI:effects.world}} die Schwerkraft der Karte, einen Wind und eine Druckwelle der Bühne selbst und die {{UI:effects.quality}} fest, mit der die Bühne spielt.",
+  "sc2.lenses": "<strong>{{UI:effects.lenses}}.</strong> Im Menü der Ansichtsleiste lesen sechs Linsen ein System: {{UI:effects.lens.births}}, {{UI:effects.lens.velocity}}, {{UI:effects.lens.collisions}}, {{UI:effects.lens.draw_order}}, {{UI:effects.lens.children}} und {{UI:effects.lens.forces}}.",
 
   "next": "Weiter: Animationen"
 }

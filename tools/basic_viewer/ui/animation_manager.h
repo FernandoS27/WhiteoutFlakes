@@ -6,6 +6,8 @@
 // ribbon's Tools group, in the Animations workspace, where they are edited.
 // Non-modal, like Select from List. Rows are picked as any list's are (Ctrl,
 // Shift), and the commands and the shared fields act on every picked row (§7.9).
+// The rows are put in order, each among its kind, by dragging them or with the
+// arrows, which is the order every export writes them in (§7.10).
 //
 // It is not the StarCraft II Animation window of the Playback group
 // (ui/animation_window.h), which layers plays and is unchanged.
@@ -70,7 +72,7 @@ public:
 private:
     void BuildTable(edit::EditSession& session);
     /// New, Duplicate, Reverse, Mirror and Delete, under the table (§7.3, §7.4,
-    /// §7.6, §7.8, §7.9).
+    /// §7.6, §7.8, §7.9), and the arrows that move the picked rows (§7.10).
     void BuildCommands(edit::EditSession& session);
     void BuildNewPopup(edit::EditSession& session);
     void BuildMirrorPopup(edit::EditSession& session);
@@ -88,6 +90,9 @@ private:
     /// are several: the Undo tooltip names it @p labelKey's command and the count.
     void CommitEach(edit::EditSession& session, const char* labelKey, const std::vector<u32>& clips,
                     const std::function<edit::EditStep(u32)>& make);
+    /// The model's clips put in @p order as one entry (§7.10); the picked
+    /// rows follow their clips.
+    void Reorder(edit::EditSession& session, const std::vector<u32>& order);
     /// After a commit that added or removed a clip: the rows read again.
     void Renumbered(edit::EditSession& session);
     /// @p picked removed as one entry, the row in the first one's place picked.
@@ -108,6 +113,9 @@ private:
     const edit::EditSession* session_ = nullptr;
     /// The session's clip numbering the selection was last read against.
     u32 clipNumbering_ = 0;
+    /// The rows a drag carries: the picked ones of its kind when it started
+    /// on one of them, else its own row.
+    std::vector<u32> dragRows_;
     bool openNew_ = false;
     bool shotHoldNew_ = false;
     bool confirmDelete_ = false;

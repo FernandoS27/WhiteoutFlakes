@@ -28,7 +28,14 @@
 #include "edit/pose_feed.h"
 #include "mcp/command_batch.h"
 #include "edit/pose_sheet.h"
+#include "edit/ribbon_forecast_view.h"
+#include "edit/edit_space.h"
+#include "edit/effect_clock.h"
+#include "edit/effect_gizmo_math.h"
 #include "edit/skin_pose.h"
+#include "io/m3/m3_model_adapter.h"
+#include "renderer/ribbon/ribbon_emitter.h"
+#include "renderer/ribbon/ribbon_forecast.h"
 
 #include <whiteout/models/wem/converters.h>
 #include "renderer/core/weight_slots.h"
@@ -1085,6 +1092,190 @@ ToolOutcome RunPhysicsTestStrip(ToolContext& context, const json::Value& command
         if (!sheet.error.empty())
             return ErrorResult("Render failed: " + sheet.error + ".");
         return SheetResult(sheet, doc->title, "physics", ran.text + " ", std::move(ran.data));
+    };
+    return outcome;
+}
+
+// ---- effect_forecast (EDIT_MODE_SC2_EFFECTS_PLAN.md X8, C18) ------------------
+
+ToolOutcome RunEffectForecast(ToolContext& context) {
+    ToolOutcome outcome;
+    ViewerApp& app = context.app;
+    edit::EditSession* session = app.Edit().Session();
+    if (!app.Documents().Active() || !session) {
+        outcome.result = ErrorResult("No document is in Edit Mode; there is nothing to forecast.");
+        return outcome;
+    }
+    const json::Value& args = context.args;
+    const edit::HandleTable::Lookup found = session->Handles().Resolve(edit::HandleKind::Node, args.stringOf("effect"));
+    if (!found.Found()) {
+        outcome.result = ErrorResult("effect: " + found.error);
+        return outcome;
+    }
+    const u32 node = found.index;
+    const u32 model = session->ModelIndex();
+    const auto* trail =
+        std::get_if<wem::Sc2RibbonEmitterPayload>(&session->Document().models[model].nodes.nodes[node].payload);
+    if (!trail || !trail->splinePoints.empty()) {
+        outcome.result = ErrorResult("effect: " + args.stringOf("effect") +
+                                     " is no StarCraft II ribbon without a spline; a spline is drawn whole each frame "
+                                     "and has nothing to forecast.");
+        return outcome;
+    }
+    const std::string clip = args.stringOf("clip");
+    const i32 timeMs = static_cast<i32>(std::lround(std::max(args.numberOf("time_s", 1.0), 0.0) * 1000.0));
+    const bool lengthEnded = trail->cullMethod == wem::Sc2RibbonCull::Length;
+    const f32 seconds = edit::ForecastWindowSeconds(lengthEnded, trail->lifetime.initValue, trail->maxLength.initValue,
+                                                    trail->initialSpeed.initValue, 0.0f);
+    const f32 lifetime = trail->lifetime.initValue;
+    const f32 maxLength = trail->maxLength.initValue;
+    McpHost* host = &context.host;
+    outcome.render = [&app, host, node, model, clip, timeMs, seconds, lengthEnded, lifetime,
+                      maxLength]() -> ToolResult {
+        Document* doc = app.Documents().Active();
+        edit::EditSession* s = app.Edit().Session();
+        if (!doc || !s)
+            return ErrorResult("The document left Edit Mode before the trail could be forecast.");
+        const wem::CoordSpace space = s->Document().space;
+        AgentScene& agent = host->Scene();
+        if (!agent.Spawn(*doc, *s, s->Document()))
+            return ErrorResult("The agent's copy of the model did not spawn; nothing was forecast.");
+        agent.Pose(clip, timeMs);
+        renderer::RenderService& service = app.Service();
+        const renderer::model::Actor* actor = service.SceneAt(agent.Scene()).Actors().Find(agent.Actor());
+        const auto* m3 = actor ? dynamic_cast<const io::M3ModelAdapter*>(actor->animation.Source().get()) : nullptr;
+        if (!m3)
+            return ErrorResult("The agent's copy of the model is no StarCraft II model; nothing was forecast.");
+        const u32 emitter = edit::M3DrawnEmitter(m3->DrawnMap().get(), node);
+        renderer::ribbon::ForecastRequest request;
+        request.steps = edit::ForecastSteps(60, edit::EffectStepsTo(60, timeMs), seconds, false);
+        request.endWallMs = timeMs;
+        renderer::ribbon::RibbonForecast forecast;
+        if (emitter == wem::kInvalidIndex ||
+            !service.ForecastRibbon(agent.Scene(), agent.Actor(), static_cast<i32>(emitter), request, forecast))
+            return ErrorResult("The game holds no trail for that node in the agent's copy; nothing was forecast.");
+
+        // Back into document space, as every other tool answers.
+        const Matrix44f toDocument =
+            Matrix44f::inverse(edit::DocumentToRender(actor->worldTransform, actor->worldScale, space));
+        const f32 unit = actor->worldScale > 0.0f ? actor->worldScale : 1.0f;
+        json::Value nodes = json::Value::array();
+        usize kept = 0;
+        for (const renderer::ribbon::ForecastNode& n : forecast.nodes) {
+            json::Value row = json::Value::object();
+            row.set("position", Vec(transform_point(n.position, toDocument)));
+            row.set("half_width", Round(n.halfWidth / unit));
+            row.set("age", Round(n.age));
+            if (n.extended)
+                row.set("extended", json::Value::boolean(true));
+            else
+                ++kept;
+            nodes.push(std::move(row));
+        }
+        const usize count = forecast.nodes.size();
+        f32 length = 0.0f;
+        for (usize i = 1; i < count; ++i)
+            if (!forecast.nodes[i - 1].extended)
+                length += (forecast.nodes[i].position - forecast.nodes[i - 1].position).length();
+        f32 reach = 0.0f;
+        for (const renderer::ribbon::ForecastNode& n : forecast.nodes)
+            if (!n.extended && count)
+                reach = std::max(reach, (n.position - forecast.nodes.back().position).length());
+        const usize triangles =
+            (kept > 0 ? kept - 1 : 0) * 2 * (forecast.section.tube ? static_cast<usize>(forecast.section.ringEdges) : 1);
+        static constexpr const char* kTechniques[] = {"analytic", "spline", "analytic (length-ended)",
+                                                      "analytic (accurate tangents)", "stepped"};
+        json::Value reasons = json::Value::array();
+        static constexpr std::pair<u32, const char*> kReasons[] = {
+            {renderer::ribbon::kForecastForceCpu, "forced to the CPU"},
+            {renderer::ribbon::kForecastNoise, "noise"},
+            {renderer::ribbon::kForecastForces, "force fields"},
+            {renderer::ribbon::kForecastTerrain, "terrain"},
+            {renderer::ribbon::kForecastObjects, "objects"},
+            {renderer::ribbon::kForecastLengthAndTime, "length and time"},
+            {renderer::ribbon::kForecastTangents, "accurate tangents"},
+            {renderer::ribbon::kForecastLength, "length-ended"},
+        };
+        for (const auto& [bit, name] : kReasons)
+            if (forecast.reasons & bit)
+                reasons.push(Str(name));
+        json::Value out = json::Value::object();
+        out.set("nodes", std::move(nodes));
+        if (forecast.cut >= 0) {
+            json::Value cut = json::Value::object();
+            cut.set("node", Num(forecast.cut));
+            cut.set("position", Vec(transform_point(forecast.cutPoint, toDocument)));
+            out.set("cut", std::move(cut));
+        }
+        out.set("segments", Num(static_cast<f64>(kept)));
+        out.set("triangles", Num(static_cast<f64>(triangles)));
+        out.set("length", Round(length / unit));
+        out.set("reach", Round(reach / unit));
+        out.set("technique", Str(kTechniques[std::min<usize>(static_cast<usize>(forecast.technique), 4)]));
+        out.set("reasons", std::move(reasons));
+        out.set("window_s", Round(seconds));
+
+        // What the forecast finds (X8b), from the record's own values.
+        const auto& rib = std::get<wem::Sc2RibbonEmitterPayload>(s->Document().models[model].nodes.nodes[node].payload);
+        edit::TrailFacts facts;
+        facts.lengthEnded = lengthEnded;
+        facts.lifetime = lifetime;
+        facts.maxLength = maxLength;
+        facts.divisions = rib.divisions;
+        renderer::EffectInspect placed;
+        if (service.InspectEmitter(agent.Scene(), agent.Actor(), renderer::EffectKind::Ribbon, static_cast<i32>(emitter),
+                                   Matrix44f::identity(), 0, placed))
+            facts.rowScale = std::max(renderer::ribbon::MaxRowLength(placed.emitterWorld), 1e-6f);
+        const wem::Sc2Variation* waves[] = {&rib.yaw, &rib.pitch, &rib.speed, &rib.size, &rib.alpha};
+        for (usize c = 0; c < std::size(waves); ++c)
+            facts.waves[c] = {waves[c]->type, waves[c]->amplitude.initValue, waves[c]->frequency.initValue,
+                              rib.overlay.initValue};
+        facts.billboard = forecast.section.xsec == decltype(forecast.section.xsec)::Billboard;
+        facts.twisted = rib.rotationAnimation.initValue.z != 0.0f;
+        static constexpr const char* kKinds[] = {"coarse", "edge_on", "faceted", "short_of_length", "nothing_to_draw",
+                                                 "billboard_twist"};
+        static constexpr const char* kChannels[] = {"yaw", "pitch", "speed", "size", "alpha"};
+        json::Value findings = json::Value::array();
+        std::string named;
+        for (const edit::TrailFinding& x : edit::FindTrail(forecast, facts)) {
+            json::Value row = json::Value::object();
+            row.set("kind", Str(kKinds[static_cast<usize>(x.kind)]));
+            switch (x.kind) {
+            case edit::TrailFindingKind::Coarse:
+                row.set("wave", Str(kChannels[std::min<usize>(x.channel, 4)]));
+                row.set("segments_a_cycle", Round(x.measure));
+                row.set("aliased", json::Value::boolean(x.aliased));
+                row.set("fix_divisions", Round(x.fix));
+                break;
+            case edit::TrailFindingKind::EdgeOn:
+                row.set("share_of_length", Round(x.measure));
+                row.set("fix_flag", Num(static_cast<f64>(edit::kAccurateTangents)));
+                break;
+            case edit::TrailFindingKind::Faceted:
+                row.set("segments", Round(x.measure));
+                row.set("fix_divisions", Round(x.fix));
+                break;
+            case edit::TrailFindingKind::ShortOfLength:
+                row.set("reach", Round(x.measure));
+                row.set("fix_max_length", Round(x.fix));
+                break;
+            default:
+                break;
+            }
+            named += std::string(named.empty() ? " Finds: " : ", ") + kKinds[static_cast<usize>(x.kind)];
+            findings.push(std::move(row));
+        }
+        out.set("findings", std::move(findings));
+        if (!named.empty())
+            named += ".";
+        char text[320];
+        std::snprintf(text, sizeof(text),
+                      "%zu segments, %zu triangles; %s %.3f, reach %.3f, from a %.2f s window; %s.%s", kept, triangles,
+                      lengthEnded ? "length" : "life", static_cast<double>(lengthEnded ? maxLength : lifetime),
+                      static_cast<double>(reach / unit), static_cast<double>(seconds),
+                      kTechniques[std::min<usize>(static_cast<usize>(forecast.technique), 4)],
+                      count < 2 ? " Nothing to draw: give the trail a motion or a launch." : "");
+        return TextResult(std::string(text) + named, std::move(out));
     };
     return outcome;
 }

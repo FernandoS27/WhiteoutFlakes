@@ -44,6 +44,31 @@ void BoundsWindow::Trim(f64 now, f64 span) {
         frames_.pop_front();
 }
 
+void SeenPaths::Begin() {
+    for (auto& [key, track] : tracks_)
+        track.seen = false;
+}
+
+void SeenPaths::See(u64 key, const Vector3f& at) {
+    Track& track = tracks_[key];
+    track.seen = true;
+    // A still particle adds nothing: the track is where it went.
+    if (!track.points.empty() && (track.points.back() - at).length() <= 1e-6f)
+        return;
+    if (track.points.size() >= kMaxPoints)
+        track.points.erase(track.points.begin());
+    track.points.push_back(at);
+}
+
+void SeenPaths::End() {
+    std::erase_if(tracks_, [](const auto& entry) { return !entry.second.seen; });
+}
+
+const std::vector<Vector3f>* SeenPaths::Of(u64 key) const {
+    const auto found = tracks_.find(key);
+    return found == tracks_.end() ? nullptr : &found->second.points;
+}
+
 bool BoundsWindow::Union(Vector3f& lo, Vector3f& hi) const {
     if (frames_.empty())
         return false;

@@ -122,6 +122,7 @@
 <a class="sec" href="effects.html#controls">The controls that matter most</a>
 <a class="sec" href="effects.html#setup">Setting it up</a>
 <a class="sec" href="effects.html#work">How the work goes</a>
+<a class="sec" href="effects.html#sc2">StarCraft II&#x27;s systems and ribbons</a>
 </div>
 <div class="nav-ch part" data-ch="animations">
 <a class="ch" href="animations.html"><span class="n"></span>Animations</a>
@@ -344,7 +345,7 @@
 
 <h2 id="for">What it is for</h2>
 <p>An effect is a node, and <a href="nodes.html">Nodes</a> is where it is placed and linked. But what makes it an effect is a long form of numbers and a look that only shows in motion. So this workspace takes the model off the screen and plays the effect by itself, the same way every time, so that a change can be seen for what it is.</p>
-<p>The kinds are Warcraft III's. <span class="ui">New</span>'s tooltip names them: Make an effect beside the selected one, on its parent: a particle emitter 2, a ribbon, a PopcornFX emitter or a particle emitter. The rail has <span class="ui">Effects</span> only for a model whose profile can hold one of them.</p>
+<p>Warcraft III's kinds are the ones <span class="ui">New</span>'s tooltip names: Make an effect beside the selected one, on its parent: a particle emitter 2, a ribbon, a PopcornFX emitter or a particle emitter. A StarCraft II or Heroes model's are its particle systems, its trails and its spline ribbons, below. The rail has <span class="ui">Effects</span> only for a model whose profile can hold one of them.</p>
 
 <h2 id="controls">The controls that matter most</h2>
 <div class="tw">
@@ -387,6 +388,32 @@
   <li>Read <span class="ui">Numbers</span>. It counts the particles alive on the stage against what the game reserves for the emitter, and the form prints a warning in orange where a setting is likely to go wrong.</li>
 </ol>
 <div class="note"><p><strong>A ribbon has to move.</strong> A ribbon is a trail, so standing still it draws nothing. Give the stage a <span class="ui">Motion</span> other than <span class="ui">Still</span>.</p></div>
+
+<h2 id="sc2">StarCraft II's systems and ribbons</h2>
+<p>A StarCraft II model's effects play on the stage through the game's own particle and ribbon code, so what moves there moves as it will in the game. The tools change with the kind. A particle system has these:</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>What it does</th><th>Key</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Shape</span></td><td>Where a particle is born: drag a side of the box or the plane, or the rim of the sphere, the cylinder or the disc. Every size is centred, so the opposite side moves too.</td><td class="keys"><kbd>1</kbd></td></tr>
+      <tr><td><span class="ui">Direction</span></td><td>Where the particles head off: the directions the launch rule gives them. For a cone, drag the diamond to aim it (pitch and yaw) and the two dots for the horizontal and vertical spreads; the other rules draw the launches of particles born across the shape.</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">Flight</span></td><td>How the particles go: the band they all fly in, slowed by their drag and pulled by their gravity, as the game moves them. Drag the diamonds for the speed and its random end, the arrow for the gravity, the dots for the two lifespans and the bar for the drag.</td><td class="keys"><kbd>3</kbd></td></tr>
+      <tr><td><span class="ui">Look</span></td><td>The particle itself at birth, at the size&#x27;s middle and at death, as the game builds it for this view: drag a corner for the size there, the diamond for the turn, the ring to slide the middle along the flight, and the drawn type&#x27;s own handle.</td><td class="keys"><kbd>5</kbd></td></tr>
+      <tr><td><span class="ui">Field</span></td><td>What a particle feels after its launch: drag the red sphere&#x27;s dot for the kill radius, the tube&#x27;s rim and the diamond for the noise and the edge it fades in over, and, with terrain collision, the rebound&#x27;s top for the bounce and its landing for the friction.</td><td class="keys"><kbd>6</kbd></td></tr>
+      <tr><td><span class="ui">Curve</span><br><span class="ui">Waves</span></td><td>A trail has <span class="ui">Shape</span>, <span class="ui">Flight</span>, <span class="ui">Waves</span>, <span class="ui">Look</span> and <span class="ui">Field</span> of its own; a spline ribbon has <span class="ui">Curve</span>, <span class="ui">Waves</span>, <span class="ui">Look</span> and <span class="ui">Field</span>. The ribbon&#x27;s one curve, as the game lays it: drag any of its four points. Shift on a tangent&#x27;s point changes its factor and keeps its direction.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Under the list, the panel adds a system's own panes, and the stage a few things of its own:</p>
+<ul>
+  <li><strong><span class="ui">Flipbook</span>.</strong> Whether its cells play, which the material decides, not the system: a grid the material leaves unmapped offers <span class="ui">Play as a flipbook</span>. A drag across the cells sets where the walk starts and ends, with <span class="ui">Middle</span> halfway.</li>
+  <li><strong><span class="ui">Life</span>.</strong> One particle's life, birth to death, in five lanes, each drawn by the game's own curve: <span class="ui">Colour</span>, <span class="ui">Alpha</span>, <span class="ui">Size</span>, <span class="ui">Rotation</span> and <span class="ui">Cells</span>. Each lane has its <span class="ui">Mid</span>, a <span class="ui">Link</span> that moves mid stops together, and its smoothing; drag a key, the mid stop or a hold's bar.</li>
+  <li><strong><span class="ui">Models</span>.</strong> The models a system throws in place of its quads. <span class="ui">Add</span> picks one from the game's storage, and <span class="ui">Random spin axis</span> spins each about an axis of its own.</li>
+  <li><strong><span class="ui">Pushed by</span>.</strong> The model's force fields that take the system's channels. Each strength is edited here as Physics edits it, one undo a drag; <span class="ui">Show in Physics</span> opens the rest.</li>
+  <li><strong>The family.</strong> In the list, a system's trail child (<span class="ui">trail</span>) and its collision child (<span class="ui">on hit</span>) sit under it, with its emission points (<span class="ui">point</span>). A row that reads <span class="ui">never fires</span> says why when the pointer rests on it, and its right-click menu changes or removes the link.</li>
+  <li><strong><span class="ui">World</span> and <span class="ui">With forces</span>.</strong> Beside <span class="ui">Show</span>, <span class="ui">With forces</span> brings the model's force fields onto the stage, so they push there as in the model. Beside <span class="ui">Emit</span>, <span class="ui">World</span> sets the map's gravity, a wind and a blast of the stage's own, and the <span class="ui">Quality</span> the stage plays at.</li>
+  <li><strong><span class="ui">Lenses</span>.</strong> In the view bar's menu, six lenses read a system: <span class="ui">Births</span>, <span class="ui">Velocity</span>, <span class="ui">Collisions</span>, <span class="ui">Draw order</span>, <span class="ui">Children</span> and <span class="ui">Forces</span>.</li>
+</ul>
 
 <p class="next"><a href="animations.html">Next: Animations</a></p>
 

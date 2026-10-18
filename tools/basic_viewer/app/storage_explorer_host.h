@@ -74,8 +74,9 @@ public:
     // the game names it (the mod chain dropped: `ToListingPath`), and the
     // picker closes. Closing it cancels the pick.
 
-    /// What a pick takes: a texture, a PopcornFX effect, a Warcraft III model
-    /// (a `PREM`'s), or a FaceFX actor (an `FAFX` entry's).
+    /// What a pick takes: a texture, a PopcornFX effect, a model (a `PREM`'s,
+    /// or a StarCraft II model particle's), or a FaceFX actor (an `FAFX`
+    /// entry's).
     enum class PickKind : u8 { Texture, Effect, Model, FaceFx };
 
     /// Arm a pick and show the picker on @p profile's game. A second pick

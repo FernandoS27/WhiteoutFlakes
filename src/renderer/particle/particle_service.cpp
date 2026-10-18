@@ -160,8 +160,10 @@ void ParticleService::Simulate(f32 dt, const std::function<bool(ModelId)>& froze
         if (skip)
             continue;
         Emitter2* e2 = e->AsEmitter2();
-        if (e2)
+        if (e2) {
             e2->SetForceFieldsSc2(sc2Forces_.Owned(model), sc2Forces_.World());
+            e2->SetWorldSc2(sc2GravityScale_, sc2Quality_);
+        }
         e->Update(step, emissionScaler_);
         if (!e2)
             continue;
@@ -343,6 +345,12 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
 void ParticleService::SetEmissionScaler(f32 s) {
     std::lock_guard<std::mutex> lock(mutex_);
     emissionScaler_ = s;
+}
+
+void ParticleService::SetWorldSc2(f32 gravityScale, i32 quality) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    sc2GravityScale_ = gravityScale;
+    sc2Quality_ = quality;
 }
 
 void ParticleService::SetGroundQuery(GroundQuery query) {

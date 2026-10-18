@@ -105,6 +105,12 @@ constexpr Lens kLenses[] = {
     {edit::kLensBounds, "effects.lens.bounds", "effects.lens.bounds.tip"},
     {edit::kLensEdges, "effects.lens.edges", "effects.lens.edges.tip"},
     {edit::kLensPoints, "effects.lens.points", "effects.lens.points.tip"},
+    {edit::kLensBirths, "effects.lens.births", "effects.lens.births.tip"},
+    {edit::kLensVelocity, "effects.lens.velocity", "effects.lens.velocity.tip"},
+    {edit::kLensCollisions, "effects.lens.collisions", "effects.lens.collisions.tip"},
+    {edit::kLensDrawOrder, "effects.lens.draw_order", "effects.lens.draw_order.tip"},
+    {edit::kLensChildren, "effects.lens.children", "effects.lens.children.tip"},
+    {edit::kLensForces, "effects.lens.forces", "effects.lens.forces.tip"},
 };
 
 constexpr i32 kHighestLod = 3;
@@ -712,7 +718,8 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
     case ViewRow::Lenses: {
         if (!session)
             break;
-        // Any combination; Edges for a ribbon and Points for PopcornFX.
+        // Any combination; Edges for a ribbon, Points for PopcornFX and the
+        // last six for a StarCraft II system.
         edit::EffectViewOptions& view = session->EffectView();
         ImGui::TextDisabled("%s", label);
         if (ImGui::BeginTable("##lenses", 2, ImGuiTableFlags_SizingFixedFit)) {
@@ -725,6 +732,15 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
             }
             ImGui::EndTable();
         }
+        break;
+    }
+    case ViewRow::FlightLines:
+    case ViewRow::Sweep: {
+        if (!session)
+            break;
+        edit::EffectViewOptions& view = session->EffectView();
+        ImGui::MenuItem(label, nullptr, row == ViewRow::FlightLines ? &view.flightLines : &view.sweep);
+        ItemTip(row == ViewRow::FlightLines ? "effects.flight_lines.tip" : "effects.sweep.tip");
         break;
     }
     case ViewRow::GizmoShapes: {

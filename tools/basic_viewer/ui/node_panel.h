@@ -41,6 +41,7 @@
 #include <whiteout/models/wem/anim/pose_stage.h>
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -92,6 +93,24 @@ public:
     /// `--ui-shot` only: open ▸ T-Pose, for its rows and its Still off list.
     void OpenReposeTPoseForShot() {
         shotTPoseOpen_ = true;
+    }
+    /// The Effects host's clock for the wave plots (§9.2), asked only while a
+    /// plot is open: the emitter's wave clock now and the moments its live
+    /// elements read their waves, false when it has none. Nodes has no stage
+    /// and sets none; `ClearWaveClock` after the form.
+    using WaveClock = std::function<bool(f32& now, std::vector<f32>& reads)>;
+    void SetWaveClock(WaveClock clock) {
+        waveClock_ = std::move(clock);
+    }
+    void ClearWaveClock() {
+        waveClock_ = nullptr;
+    }
+    /// `--ui-shot` only: a form's rollouts all closed but the one whose key
+    /// ends in @p rollout (`physics`, `noise`, `advanced`, which also turns
+    /// Advanced on), so a rollout below the window's height is in the picture.
+    void OpenRolloutForShot(std::string rollout) {
+        showNulls_ = showNulls_ || rollout == "advanced";
+        shotRollout_ = std::move(rollout);
     }
 
     /// The kind's own form for @p node, drawn into the caller's current
@@ -195,6 +214,8 @@ private:
     bool showEdit_ = false;
     bool shotClipOpen_ = false;
     bool shotTPoseOpen_ = false;
+    std::string shotRollout_;
+    WaveClock waveClock_;
     /// Advanced: a StarCraft II property's `nullValue` under its rest value.
     bool showNulls_ = false;
     /// Whether the Reposing tab has actually come up since it was asked for.

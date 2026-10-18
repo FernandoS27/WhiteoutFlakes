@@ -122,6 +122,7 @@
 <a class="sec" href="effects.html#controls">Les contrôles qui comptent le plus</a>
 <a class="sec" href="effects.html#setup">Le régler</a>
 <a class="sec" href="effects.html#work">Comment se déroule le travail</a>
+<a class="sec" href="effects.html#sc2">Les systèmes et rubans de StarCraft II</a>
 </div>
 <div class="nav-ch part" data-ch="animations">
 <a class="ch" href="animations.html"><span class="n"></span>Animations</a>
@@ -344,7 +345,7 @@
 
 <h2 id="for">À quoi il sert</h2>
 <p>Un effet est un nœud, et c'est dans <a href="nodes.html">Nœuds</a> qu'il est placé et lié. Mais ce qui en fait un effet, c'est un long formulaire de nombres et une apparence qui ne se voit qu'en mouvement. Cet espace de travail retire donc le modèle de l'écran et joue l'effet seul, de la même façon à chaque fois, pour qu'un changement se voie pour ce qu'il est.</p>
-<p>Les types sont ceux de Warcraft III. L'infobulle de <span class="ui">Nouveau</span> les nomme : « Crée un effet à côté de celui sélectionné, sur son parent : émetteur de particules 2, ruban, émetteur PopcornFX ou émetteur de particules. » Le rail n'a <span class="ui">Effets</span> que pour un modèle dont le profil peut contenir l'un d'eux.</p>
+<p>Les types de Warcraft III sont ceux que nomme l'infobulle de <span class="ui">Nouveau</span> : « Crée un effet à côté de celui sélectionné, sur son parent : émetteur de particules 2, ruban, émetteur PopcornFX ou émetteur de particules. » Ceux d'un modèle StarCraft II ou Heroes sont ses systèmes de particules, ses traînées et ses rubans en spline, plus bas. Le rail n'a <span class="ui">Effets</span> que pour un modèle dont le profil peut contenir l'un d'eux.</p>
 
 <h2 id="controls">Les contrôles qui comptent le plus</h2>
 <div class="tw">
@@ -387,6 +388,32 @@
   <li>Lisez <span class="ui">Chiffres</span>. Cette section compare le nombre de particules vivantes sur la scène à ce que le jeu réserve pour l'émetteur, et le formulaire affiche un avertissement en orange là où un réglage risque de mal tourner.</li>
 </ol>
 <div class="note"><p><strong>Un ruban doit bouger.</strong> Un ruban est une traînée : immobile, il ne dessine rien. Donnez à la scène un <span class="ui">Mouvement</span> autre qu'<span class="ui">Immobile</span>.</p></div>
+
+<h2 id="sc2">Les systèmes et rubans de StarCraft II</h2>
+<p>Les effets d'un modèle StarCraft II jouent sur la scène avec le code de particules et de rubans du jeu lui-même, donc ce qui bouge là bouge comme dans le jeu. Les outils changent avec le type. Un système de particules a ceux-ci :</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Contrôle</th><th>Ce qu'il fait</th><th>Touche</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Forme</span></td><td>Où naît une particule : faites glisser un côté de la boîte ou du plan, ou le bord de la sphère, du cylindre ou du disque. Chaque taille est centrée, donc le côté opposé bouge aussi.</td><td class="keys"><kbd>1</kbd></td></tr>
+      <tr><td><span class="ui">Direction</span></td><td>Vers où partent les particules : les directions que leur donne la règle de lancement. Pour un cône, fais glisser le losange pour le viser (tangage et lacet) et les deux points pour les ouvertures horizontale et verticale ; les autres règles dessinent les lancements de particules nées à travers la forme.</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">Vol</span></td><td>Comment vont les particules : la bande dans laquelle elles volent toutes, freinées par leur traînée et tirées par leur gravité, comme le jeu les déplace. Fais glisser les losanges pour la vitesse et sa borne aléatoire, la flèche pour la gravité, les points pour les deux durées de vie et la barre pour la traînée.</td><td class="keys"><kbd>3</kbd></td></tr>
+      <tr><td><span class="ui">Aspect</span></td><td>La particule elle-même à la naissance, au milieu de la taille et à la mort, telle que le jeu la construit pour cette vue : fais glisser un coin pour la taille à ce moment, le losange pour la rotation, l&#x27;anneau pour faire glisser le milieu le long du vol, et la poignée propre au type dessiné.</td><td class="keys"><kbd>5</kbd></td></tr>
+      <tr><td><span class="ui">Champ</span></td><td>Ce qu&#x27;une particule subit après son lancement : fais glisser le point de la sphère rouge pour le rayon de destruction, le bord du tube et le losange pour le bruit et la marge où il apparaît, et, avec la collision au terrain, le sommet du rebond pour le rebond et son atterrissage pour le frottement.</td><td class="keys"><kbd>6</kbd></td></tr>
+      <tr><td><span class="ui">Courbe</span><br><span class="ui">Ondes</span></td><td>Une traînée a ses propres <span class="ui">Forme</span>, <span class="ui">Vol</span>, <span class="ui">Ondes</span>, <span class="ui">Aspect</span> et <span class="ui">Champ</span> ; un ruban en spline a <span class="ui">Courbe</span>, <span class="ui">Ondes</span>, <span class="ui">Aspect</span> et <span class="ui">Champ</span>. L&#x27;unique courbe du ruban, telle que le jeu la trace : faites glisser l&#x27;un de ses quatre points. Maj sur le point d&#x27;une tangente change son facteur et garde sa direction.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Sous la liste, le panneau ajoute les rubriques propres d'un système, et la scène quelques éléments à elle :</p>
+<ul>
+  <li><strong><span class="ui">Flipbook</span>.</strong> Si ses cellules jouent, ce que décide le matériau, pas le système : une grille que le matériau laisse sans mappage propose <span class="ui">Jouer comme flipbook</span>. Un glissement à travers les cellules fixe où le parcours commence et finit, avec <span class="ui">Milieu</span> à mi-chemin.</li>
+  <li><strong><span class="ui">Vie</span>.</strong> La vie d'une particule, de la naissance à la mort, en cinq couloirs, chacun tracé par la courbe du jeu lui-même : <span class="ui">Couleur</span>, <span class="ui">Alpha</span>, <span class="ui">Taille</span>, <span class="ui">Rotation</span> et <span class="ui">Cellules</span>. Chaque couloir a son <span class="ui">Milieu</span>, un <span class="ui">Lier</span> qui déplace ensemble les points du milieu, et son lissage ; faites glisser une clé, le point du milieu ou la barre d'un maintien.</li>
+  <li><strong><span class="ui">Modèles</span>.</strong> Les modèles qu'un système lance à la place de ses quads. <span class="ui">Ajouter</span> en choisit un dans les données du jeu, et <span class="ui">Axe de rotation aléatoire</span> fait tourner chacun autour d'un axe à lui.</li>
+  <li><strong><span class="ui">Poussé par</span>.</strong> Les champs de force du modèle qui prennent les canaux du système. Chaque force se modifie ici comme Physique la modifie, une annulation par glissement ; <span class="ui">Afficher dans Physique</span> ouvre le reste.</li>
+  <li><strong>La famille.</strong> Dans la liste, l'enfant de traînée d'un système (<span class="ui">traînée</span>) et son enfant de collision (<span class="ui">à l&#x27;impact</span>) se placent sous lui, avec ses points d'émission (<span class="ui">point</span>). Une ligne qui affiche <span class="ui">ne se déclenche jamais</span> dit pourquoi quand le pointeur s'y pose, et son menu du clic droit change ou retire le lien.</li>
+  <li><strong><span class="ui">Monde</span> et <span class="ui">Avec forces</span>.</strong> À côté de <span class="ui">Afficher</span>, <span class="ui">Avec forces</span> apporte sur la scène les champs de force du modèle, pour qu'ils y poussent comme dans le modèle. À côté de <span class="ui">Émission</span>, <span class="ui">Monde</span> règle la gravité de la carte, un vent et un souffle propres à la scène, et la <span class="ui">Qualité</span> à laquelle la scène joue.</li>
+  <li><strong><span class="ui">Loupes</span>.</strong> Dans le menu de la barre de vue, six lentilles lisent un système : <span class="ui">Naissances</span>, <span class="ui">Vitesse</span>, <span class="ui">Collisions</span>, <span class="ui">Ordre de dessin</span>, <span class="ui">Enfants</span> et <span class="ui">Forces</span>.</li>
+</ul>
 
 <p class="next"><a href="animations.html">Suite : Animations</a></p>
 

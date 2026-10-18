@@ -3,6 +3,7 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "edit/anim_channels.h"
 #include "edit/create_commit.h"
 #include "edit/drawn_file.h"
 #include "edit/edit_document.h"
@@ -11,6 +12,12 @@
 #include "edit/effect_edits.h"
 #include "edit/effect_stage_doc.h"
 #include "edit/effect_view.h"
+#include "edit/edit_space.h"
+#include "edit/edit_units.h"
+#include "edit/effect_gizmo_math.h"
+#include "edit/effect_life.h"
+#include "edit/effect_look.h"
+#include "edit/ribbon_forecast_view.h"
 #include "edit/viewport_profile.h"
 #include "io/m3/m3_model_adapter.h"
 #include "io/wem/wem_export.h"
@@ -23,6 +30,10 @@
 #include "renderer/particle/output/particle_draw.h"
 #include "renderer/particle/output/particle_geometry.h"
 #include "renderer/particle/particle_service.h"
+#include "renderer/particle/sc2/sc2_compose.h"
+#include "renderer/ribbon/ribbon_emitter.h"
+#include "renderer/ribbon/ribbon_forecast.h"
+#include "renderer/ribbon/ribbon_service.h"
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
 #include "renderer/render_settings.h"
@@ -30,22 +41,28 @@
 #include "ui/effect_stage.h"
 #include "ui/viewer_ui.h"
 #include "renderer/scene_manager.h"
+#include "renderer/sc2/sc2_constants.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include "gfx/gfx.h"
 
 #include <whiteout/models/m3/parser.h>
 #include <whiteout/models/m3/writer.h>
+#include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/converters.h>
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <map>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -64,7 +81,7 @@ struct Outcome {
 };
 
 Outcome Say(Verdict verdict, const char* format, ...) {
-    char text[512];
+    char text[4096];
     va_list args;
     va_start(args, format);
     std::vsnprintf(text, sizeof(text), format, args);
@@ -156,6 +173,8 @@ struct StageScene {
                 sequence = edit::SequenceOfClip(from, c.session->ModelIndex(), clip);
         if (!id) {
             id = c.service.CreateScene();
+            // As the Effects stage keeps it: a ribbon forecast starts mid-run.
+            c.service.KeepRibbonHistory(id, static_cast<u32>(edit::kForecastMaxSeconds * 120.0f) + 8u);
             renderer::SceneManager& scene = c.service.SceneAt(id);
             scene.SetContentProvider(c.doc.provider);
             scene.SetRenderMode(wem::IsWc3Hd(profile) ? RenderMode::HD : RenderMode::SD);
@@ -1277,8 +1296,8 @@ Outcome RibbonToolsMatch(Ctx& c) {
             when.clip = clip;
             when.ms = static_cast<u32>(clipMs > 0 ? ((ms % clipMs) + clipMs) % clipMs : 0);
             when.globalMs = ms;
-            return edit::RuntimeFrame(s.stage.document.models[0].nodes, node,
-                                      edit::PoseNodes(s.stage.document, 0, when, {}, false).frame[node]);
+            return edit::RuntimeFrame(s.stage.document, 0, node,
+                                      edit::PoseNodes(s.stage.document, 0, when, {}, false).frame[node], s.profile);
         };
         const i32 now = s.globalMs;
         const Matrix44f head = frameAt(now);
@@ -1809,6 +1828,1994 @@ Outcome CreatedEmitterPlays(Ctx& c) {
                drawn);
 }
 
+
+// ---- X0: StarCraft II effects (EDIT_MODE_SC2_EFFECTS_PLAN.md X0) ----------------------
+
+/// The frame the overlay draws @p stageNode's gizmos in at the stage's clock:
+/// `RuntimeFrame` of the host sampler's pose, in render space, as
+/// `EffectOverlay::Build` makes it.
+Matrix44f OverlayFrame(StageScene& s, u32 stageNode) {
+    renderer::model::Actor* actor = s.Actor();
+    const u32 clip = edit::ClipOfSequence(s.stage.document, 0, s.sequence);
+    const f32 duration = clip < s.stage.document.clips.size() ? s.stage.document.clips[clip].duration : 0.0f;
+    const f32 time = static_cast<f32>(s.globalMs) * 0.001f;
+    edit::PoseTime when;
+    when.clip = clip;
+    when.ms = static_cast<u32>((duration > 0.0f ? std::fmod(time, duration) : 0.0f) * 1000.0f);
+    when.globalMs = s.globalMs;
+    const edit::NodePose pose = edit::PoseNodes(s.stage.document, 0, when, {}, /*constrain=*/false);
+    const Matrix44f toRender =
+        edit::DocumentToRender(actor->worldTransform, actor->worldScale, s.stage.document.space);
+    return edit::RuntimeFrame(s.stage.document, 0, stageNode, pose.frame[stageNode], s.profile) * toRender;
+}
+
+/// How far two frames part: the origins' distance over the frame's scale, the
+/// largest angle between their axes in degrees, and the largest ratio of
+/// their axes' lengths.
+struct FrameGap {
+    f32 offset = 0.0f;
+    f32 degrees = 0.0f;
+    f32 scale = 0.0f;
+};
+
+FrameGap GapOf(const Matrix44f& drawn, const Matrix44f& runtime) {
+    FrameGap gap;
+    f32 unit = 0.0f;
+    for (int r = 0; r < 3; ++r) {
+        const Vector3f a{drawn.data[r][0], drawn.data[r][1], drawn.data[r][2]};
+        const Vector3f b{runtime.data[r][0], runtime.data[r][1], runtime.data[r][2]};
+        unit = std::max(unit, b.length());
+        const f32 la = a.length(), lb = b.length();
+        if (la > 1e-9f && lb > 1e-9f) {
+            const f32 cosine = std::clamp(a.dot(b) / (la * lb), -1.0f, 1.0f);
+            gap.degrees = std::max(gap.degrees, std::acos(cosine) * 57.2957795f);
+        }
+        gap.scale = std::max(gap.scale, std::abs(la - lb) / std::max(lb, 1e-9f));
+    }
+    const Vector3f oa{drawn.data[3][0], drawn.data[3][1], drawn.data[3][2]};
+    const Vector3f ob{runtime.data[3][0], runtime.data[3][1], runtime.data[3][2]};
+    gap.offset = (oa - ob).length() / std::max(unit, 1e-6f);
+    return gap;
+}
+
+/// The nodes of @p stageNode's chain whose transform the playing clip leaves
+/// unkeyed and whose rest differs from their stored value: the host sampler
+/// poses them at the rest (WEM's `RestsPlayed`, the bind), the runtime at the
+/// value (an `.m3`'s BONE values). Empty when there is none.
+std::string RestsUnkeyed(StageScene& s, u32 stageNode) {
+    const wem::Model& model = s.stage.document.models[0];
+    const u32 clip = edit::ClipOfSequence(s.stage.document, 0, s.sequence);
+    std::string found;
+    for (u32 n = stageNode; n < model.nodes.size(); n = model.nodes.nodes[n].parent) {
+        const wem::Transform& local = model.nodes.nodes[n].local;
+        for (const wem::AnimChannel& channel : model.animChannels.channels) {
+            if (channel.target.kind != wem::TrackTarget::Kind::Node || channel.target.node != n ||
+                !channel.hasInitValue())
+                continue;
+            const wem::Channel which = channel.target.channel;
+            if (which != wem::Channel::Translation && which != wem::Channel::Rotation && which != wem::Channel::Scale)
+                continue;
+            if (clip < s.stage.document.clips.size()) {
+                const wem::SubTrack* track = wem::FindSubTrack(s.stage.document.clips[clip], channel.id);
+                if (track && !track->times.empty())
+                    continue;
+            }
+            f32 v[4] = {0, 0, 0, 0};
+            std::memcpy(v, channel.initValue.data(), std::min<usize>(channel.initValue.size(), sizeof v));
+            const f32* rest = which == wem::Channel::Translation ? &local.translation.x
+                            : which == wem::Channel::Scale       ? &local.scale.x
+                                                                 : &local.rotation.x;
+            const int count = which == wem::Channel::Rotation ? 4 : 3;
+            f32 gap = 0.0f;
+            for (int k = 0; k < count; ++k)
+                gap = std::max(gap, std::abs(v[k] - rest[k]));
+            if (gap > 1e-3f)
+                found += " '" + model.nodes.nodes[n].name + "' " + wem::ToString(which);
+        }
+        if (model.nodes.nodes[n].parent >= model.nodes.size() || model.nodes.nodes[n].parent == n)
+            break;
+    }
+    return found.empty() ? std::string{}
+                         : "unkeyed in the clip and resting off their stored value:" + found + "; ";
+}
+
+/// G-X0: the overlay draws in the matrix the emitter received, at rest and
+/// mid-clip: the model's first `PAR_` (a Mesh one when it has one) and its
+/// first ribbon.
+Outcome FrameIsRuntime(Ctx& c) {
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    u32 particle = wem::kInvalidNode, mesh = wem::kInvalidNode, ribbon = wem::kInvalidNode;
+    for (const u32 n : edit::EffectNodes(document, model, c.session->DrawnProfile())) {
+        const wem::Node& node = document.models[model].nodes.nodes[n];
+        if (const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload); p && !p->isCopy()) {
+            if (particle == wem::kInvalidNode)
+                particle = n;
+            if (mesh == wem::kInvalidNode && p->emitterShape == wem::Sc2EmitterShape::Mesh)
+                mesh = n;
+        }
+        if (node.kind == wem::NodeKind::Sc2RibbonEmitter && ribbon == wem::kInvalidNode)
+            ribbon = n;
+    }
+    std::vector<u32> effects;
+    for (const u32 n : {mesh != wem::kInvalidNode ? mesh : particle, ribbon})
+        if (n != wem::kInvalidNode)
+            effects.push_back(n);
+    if (effects.empty())
+        return Say(Verdict::Skip, "no StarCraft II particle system or ribbon");
+    std::string detail;
+    bool failed = false;
+    for (const u32 effect : effects) {
+        const bool isRibbon = document.models[model].nodes.nodes[effect].kind == wem::NodeKind::Sc2RibbonEmitter;
+        StageScene s(c);
+        if (!s.Build(effect, Always()) || !s.Spawn())
+            return Say(Verdict::Fail, "the stage did not spawn node %u", effect);
+        s.Settle();
+        const u32 stageNode = StageNodeOf(s, effect);
+        const i32 id = M3Id(s, stageNode);
+        const u32 clip = edit::ClipOfSequence(s.stage.document, 0, s.sequence);
+        const f32 duration = clip < s.stage.document.clips.size() ? s.stage.document.clips[clip].duration : 0.0f;
+        for (int at = 0; at < 2; ++at) {
+            if (at == 1)
+                s.Advance(duration > 0.0f ? duration * 0.5f : 1.0f);
+            EffectInspect inspect;
+            bool found = s.Inspect(isRibbon ? EffectKind::Ribbon : EffectKind::Particle, id, inspect,
+                                   renderer::kInspectBounds);
+            if (!found && !isRibbon)
+                found = s.Inspect(EffectKind::ModelParticle, id, inspect, renderer::kInspectBounds);
+            if (!found)
+                return Say(Verdict::Fail, "node %u: the runtime holds no emitter %d", effect, id);
+            const Matrix44f drawn = OverlayFrame(s, stageNode);
+            const FrameGap gap = GapOf(drawn, inspect.emitterWorld);
+            const bool off = gap.offset > 1e-3f || gap.degrees > 0.05f || gap.scale > 1e-3f;
+            if (off && !failed) {
+                // The first miss in full: which part of the frame parts.
+                const auto rows = [](const Matrix44f& m) {
+                    char text[320];
+                    std::snprintf(text, sizeof text, "[%.3f %.3f %.3f | %.3f %.3f %.3f | %.3f %.3f %.3f | %.3f %.3f %.3f]",
+                                  m.data[0][0], m.data[0][1], m.data[0][2], m.data[1][0], m.data[1][1], m.data[1][2],
+                                  m.data[2][0], m.data[2][1], m.data[2][2], m.data[3][0], m.data[3][1], m.data[3][2]);
+                    return std::string(text);
+                };
+                detail += "drawn " + rows(drawn) + " runtime " + rows(inspect.emitterWorld) + "; ";
+                detail += RestsUnkeyed(s, stageNode);
+            }
+            failed = failed || off;
+            char line[200];
+            std::snprintf(line, sizeof line, "%s node %u %s: origin %.4f, axes %.3f deg, scale %.4f; ",
+                          isRibbon ? "ribbon" : "particles", effect, at == 0 ? "at rest" : "mid-clip",
+                          static_cast<double>(gap.offset), static_cast<double>(gap.degrees),
+                          static_cast<double>(gap.scale));
+            detail += line;
+        }
+    }
+    return Say(failed ? Verdict::Fail : Verdict::Pass, "%s", detail.c_str());
+}
+
+/// The model's `PAR_`s drawn as billboards, whose quads are centred on them.
+std::vector<u32> BillboardSystems(const Ctx& c) {
+    std::vector<u32> out;
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    for (const u32 n : edit::EffectNodes(document, model, c.session->DrawnProfile()))
+        if (const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&document.models[model].nodes.nodes[n].payload))
+            if (!p->isCopy() && static_cast<u32>(p->instanceType) == 0u)
+                out.push_back(n);
+    return out;
+}
+
+/// E-S1: each particle's resolved position is the centre of its built quad, on
+/// the first billboard system that holds particles a second in.
+Outcome InspectSc2Positions(Ctx& c) {
+    const std::vector<u32> systems = BillboardSystems(c);
+    if (systems.empty())
+        return Say(Verdict::Skip, "no StarCraft II billboard system");
+    for (const u32 effect : systems) {
+        StageScene s(c);
+        if (!s.Build(effect, Always()) || !s.Spawn())
+            return Say(Verdict::Fail, "the stage did not spawn node %u", effect);
+        s.Settle();
+        s.Advance(1.0f);
+        EffectInspect inspect;
+        const i32 id = M3Id(s, StageNodeOf(s, effect));
+        if (!s.Inspect(EffectKind::Particle, id, inspect))
+            return Say(Verdict::Fail, "node %u: no emitter %d", effect, id);
+        if (inspect.particles.empty())
+            continue;
+        if (inspect.quads.size() != inspect.particles.size() * 6)
+            return Say(Verdict::Fail, "node %u: %zu particles, %zu quad vertices", effect, inspect.particles.size(),
+                       inspect.quads.size());
+        f32 worst = 0.0f, size = 0.0f;
+        for (usize i = 0; i < inspect.particles.size(); ++i) {
+            const renderer::Vertex* q = inspect.quads.data() + 6 * i;
+            const Vector3f centre = (q[0].position + q[1].position + q[2].position + q[3].position) * 0.25f;
+            worst = std::max(worst, (centre - inspect.particles[i].position).length() /
+                                        std::max(inspect.particles[i].size, 1e-4f));
+            size = std::max(size, inspect.particles[i].size);
+        }
+        if (worst > 1e-3f)
+            return Say(Verdict::Fail, "node %u: a particle sits %.4f of its size off its quad's centre", effect,
+                       static_cast<double>(worst));
+        return Say(Verdict::Pass, "node %u: %zu particles on their quads' centres (worst %.2e of a size, largest %.3f)",
+                   effect, inspect.particles.size(), static_cast<double>(worst), static_cast<double>(size));
+    }
+    return Say(Verdict::Skip, "no billboard system holds a particle a second in");
+}
+
+/// E-S1: the quads are the live build's for the same camera.
+Outcome InspectSc2Quads(Ctx& c) {
+    const u32 effect = FirstSc2Particle(c, false);
+    if (effect == wem::kInvalidNode)
+        return Say(Verdict::Skip, "no StarCraft II particle system");
+    StageScene s(c);
+    if (!s.Build(effect, Always()) || !s.Spawn())
+        return Say(Verdict::Fail, "the stage did not spawn");
+    s.Settle();
+    s.Advance(1.0f);
+    const i32 id = M3Id(s, StageNodeOf(s, effect));
+    EffectInspect inspect;
+    s.Inspect(EffectKind::Particle, id, inspect);
+    const Matrix44f view = c.service.SceneAt(s.id).Camera().GetViewMatrix();
+    c.service.SetActiveScene(s.id);
+    std::vector<renderer::Vertex> verts;
+    std::vector<renderer::particle::EmitterDrawList> draws;
+    c.service.Particles().BuildGeometry(view, {verts, draws});
+    c.service.SetActiveScene(c.doc.scene);
+    i32 offset = -1, count = 0;
+    for (const auto& dl : draws)
+        if (dl.model == s.actor && dl.emitterId == id) {
+            offset = dl.vertexOffset;
+            count = dl.vertexCount;
+        }
+    if (inspect.quads.empty() || offset < 0)
+        return Say(Verdict::Fail, "%zu inspected vertices; the build drew %d", inspect.quads.size(), count);
+    if (static_cast<i32>(inspect.quads.size()) != count ||
+        std::memcmp(inspect.quads.data(), verts.data() + offset, sizeof(renderer::Vertex) * static_cast<usize>(count)) != 0)
+        return Say(Verdict::Fail, "%zu inspected vertices differ from the build's %d", inspect.quads.size(), count);
+    return Say(Verdict::Pass, "%d vertices, identical to the build's", count);
+}
+
+/// E-S1: a trail's nodes are the strip the build makes: each flat row's two
+/// edges, or each tube ring's centre and radius.
+Outcome InspectSc2Nodes(Ctx& c) {
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    std::vector<u32> trails;
+    for (const u32 n : edit::EffectNodes(document, model, c.session->DrawnProfile()))
+        if (const auto* r = std::get_if<wem::Sc2RibbonEmitterPayload>(&document.models[model].nodes.nodes[n].payload))
+            if (r->splinePoints.empty())
+                trails.push_back(n);
+    if (trails.empty())
+        return Say(Verdict::Skip, "no StarCraft II trail");
+    // The first trail that lays a strip in its first second.
+    for (const u32 effect : trails) {
+        StageScene s(c);
+        if (!s.Build(effect, Always()) || !s.Spawn())
+            return Say(Verdict::Fail, "the stage did not spawn node %u", effect);
+        s.Settle();
+        s.Advance(1.0f);
+        const i32 id = M3Id(s, StageNodeOf(s, effect));
+        EffectInspect inspect;
+        if (!s.Inspect(EffectKind::Ribbon, id, inspect, renderer::kInspectEdges))
+            return Say(Verdict::Fail, "node %u: no ribbon %d", effect, id);
+        if (inspect.ribbonNodes.size() < 2)
+            continue;
+
+        const Matrix44f view = c.service.SceneAt(s.id).Camera().GetViewMatrix();
+        c.service.SetActiveScene(s.id);
+        const renderer::ribbon::RibbonEmitter* live = c.service.Ribbons().GetEmitter(s.actor, id);
+        renderer::ribbon::RibbonBuildContext ctx;
+        ctx.cameraDir = renderer::particle::sc2::CameraFromView(view).direction;
+        std::vector<renderer::Vertex> flat;
+        std::vector<renderer::ribbon::RibbonDrawList> draws;
+        std::vector<renderer::sc2::M3WorldVertex> strip;
+        if (live)
+            live->BuildStage(ctx, flat, draws, &strip);
+        c.service.SetActiveScene(c.doc.scene);
+        if (!live || strip.empty())
+            return Say(Verdict::Fail, "the build made no strip of ribbon %d", id);
+
+        const auto& desc = live->Desc().sc2;
+        const renderer::ribbon::Sc2Section section =
+            renderer::ribbon::Sc2SectionFor(desc, renderer::ribbon::UsesSmoothFrame(desc.simTechnique, false));
+        const usize nodes = inspect.ribbonNodes.size();
+        const usize perSegment = section.tube ? 6u * static_cast<usize>(section.ringEdges) : 6u;
+        if (strip.size() != (nodes - 1) * perSegment)
+            return Say(Verdict::Fail, "%zu nodes, but the strip holds %zu vertices (%zu a segment)", nodes, strip.size(),
+                       perSegment);
+        f32 worst = 0.0f;
+        for (usize i = 0; i < nodes; ++i) {
+            const EffectInspect::RibbonNode& n = inspect.ribbonNodes[i];
+            const usize segment = i + 1 < nodes ? i : i - 1;
+            const usize corner = i + 1 < nodes ? 0u : 2u; // a0, or the last ring's b0
+            const f32 width = std::max(n.halfWidth, 1e-4f);
+            if (!section.tube) {
+                const Vector3f top = strip[segment * 6 + corner].position;
+                const Vector3f bottom = strip[segment * 6 + corner + 1 + (corner ? 1 : 0)].position;
+                worst = std::max({worst, (top - inspect.edges[i].top).length() / width,
+                                  (bottom - inspect.edges[i].bottom).length() / width});
+            } else {
+                Vector3f centre{0, 0, 0};
+                for (i32 k = 0; k < section.ringEdges; ++k)
+                    centre = centre + strip[(segment * section.ringEdges + k) * 6 + corner].position;
+                centre = centre * (1.0f / static_cast<f32>(section.ringEdges));
+                const f32 radius = (strip[(segment * section.ringEdges + 1) * 6 + corner].position - n.position).length();
+                worst = std::max({worst, (centre - n.position).length() / width, std::abs(radius - n.halfWidth) / width});
+            }
+        }
+        if (worst > 1e-3f)
+            return Say(Verdict::Fail, "node %u: a node is %.4f of its half width off the strip", effect,
+                       static_cast<double>(worst));
+        return Say(Verdict::Pass, "node %u: %zu nodes on the strip (%s, worst %.2e of a half width)", effect, nodes,
+                   section.tube ? "tube" : "flat", static_cast<double>(worst));
+    }
+    return Say(Verdict::Skip, "no trail lays a strip in its first second");
+}
+
+/// X1: on the closed form, the Paths lens's flight is where the particle goes.
+/// A flight read once, then three later moments, each a whole number of
+/// milliseconds on and landing on one of its samples; the emitter holds still,
+/// so what is read now stays true.
+Outcome PathsMatchLive(Ctx& c) {
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    for (const u32 effect : edit::EffectNodes(document, model, c.session->DrawnProfile())) {
+        const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&document.models[model].nodes.nodes[effect].payload);
+        if (!p || p->isCopy())
+            continue;
+        StageScene s(c);
+        if (!s.Build(effect, Always()))
+            return Say(Verdict::Fail, "the stage did not build node %u", effect);
+        s.sequence = -1;
+        if (!s.Spawn())
+            return Say(Verdict::Fail, "the stage did not spawn node %u", effect);
+        s.Settle();
+        s.Advance(Midlife(c, effect));
+        const i32 id = M3Id(s, StageNodeOf(s, effect));
+        EffectInspect before;
+        if (!s.Inspect(EffectKind::Particle, id, before, renderer::kInspectParticles | renderer::kInspectPaths) ||
+            before.pathSamples < 2 || before.particles.empty())
+            continue;
+        // The moments: a particle's sample a whole millisecond ahead, short
+        // of its death.
+        struct Mark {
+            i32 ms;
+            usize particle;
+            usize sample;
+            /// Seconds the whole millisecond lands past the sample.
+            f32 past;
+        };
+        std::vector<Mark> marks;
+        const usize n = before.pathSamples;
+        for (usize i = 0; i < before.particles.size(); ++i) {
+            const EffectInspect::Particle& q = before.particles[i];
+            for (usize k = 1; k + 1 < n; ++k) {
+                const f32 ms = (q.lifetime * static_cast<f32>(k) / static_cast<f32>(n - 1) - q.age) * 1000.0f;
+                if (ms >= 20.0f && std::abs(ms - std::round(ms)) <= 0.02f)
+                    marks.push_back({static_cast<i32>(std::lround(ms)), i, k, (std::round(ms) - ms) * 0.001f});
+            }
+        }
+        std::sort(marks.begin(), marks.end(), [](const Mark& a, const Mark& b) { return a.ms < b.ms; });
+        std::vector<Mark> chosen;
+        for (const Mark& mark : marks)
+            if (chosen.size() < 3 && (chosen.empty() || mark.ms > chosen.back().ms))
+                chosen.push_back(mark);
+        if (chosen.size() < 3)
+            continue;
+        i32 at = 0;
+        f32 worst = 0.0f, moved = 0.0f;
+        std::string detail;
+        for (const Mark& mark : chosen) {
+            std::vector<i32> steps;
+            for (i32 left = mark.ms - at; left > 0; left -= 16)
+                steps.push_back(std::min(left, 16));
+            s.AdvanceSteps(steps);
+            at = mark.ms;
+            EffectInspect later;
+            s.Inspect(EffectKind::Particle, id, later, renderer::kInspectParticles);
+            const u64 key = before.particles[mark.particle].key;
+            const auto found = std::find_if(later.particles.begin(), later.particles.end(),
+                                            [&](const EffectInspect::Particle& q) { return q.key == key; });
+            if (found == later.particles.end())
+                return Say(Verdict::Fail, "node %u: the particle followed is gone %d ms on, short of its death",
+                           effect, mark.ms);
+            // The sample, carried along the flight's own tangent to where the
+            // whole millisecond lands.
+            const Vector3f* flight = before.paths.data() + mark.particle * n;
+            const f32 step = before.particles[mark.particle].lifetime / static_cast<f32>(n - 1);
+            const Vector3f tangent = (flight[mark.sample + 1] - flight[mark.sample - 1]) * (0.5f / step);
+            const f32 gap = (found->position - (flight[mark.sample] + tangent * mark.past)).length();
+            const f32 went = (found->position - before.particles[mark.particle].position).length();
+            worst = std::max(worst, gap);
+            moved = std::max(moved, went);
+            char line[96];
+            std::snprintf(line, sizeof line, "%d ms on: %.2e off, %.3f flown; ", mark.ms, static_cast<double>(gap),
+                          static_cast<double>(went));
+            detail += line;
+        }
+        // A flight that goes nowhere holds any path: look further.
+        if (moved <= 1e-2f)
+            continue;
+        return Say(worst <= 1e-3f ? Verdict::Pass : Verdict::Fail, "node %u: %s(%zu particles, %zu samples a flight)",
+                   effect, detail.c_str(), before.particles.size(), n);
+    }
+    return Say(Verdict::Skip, "no StarCraft II system on the closed form holds particles");
+}
+
+/// G-X14 on the stage: restarted, run for twice the window and held, the
+/// stage's trails are their forecasts, node for node -- E-S1's nodes against
+/// the forecast's true strip, within 1e-4 of its length.
+Outcome ForecastIsLive(Ctx& c) {
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    std::string detail;
+    bool failed = false;
+    u32 compared = 0;
+    for (const u32 effect : edit::EffectNodes(document, model, c.session->DrawnProfile())) {
+        const auto* ribbon =
+            std::get_if<wem::Sc2RibbonEmitterPayload>(&document.models[model].nodes.nodes[effect].payload);
+        if (!ribbon || !ribbon->splinePoints.empty())
+            continue;
+        StageScene s(c);
+        if (!s.Build(effect, Always()) || !s.Spawn())
+            return Say(Verdict::Fail, "the stage did not spawn node %u", effect);
+        s.Settle();
+        const bool lengthEnded = ribbon->cullMethod == wem::Sc2RibbonCull::Length;
+        const f32 window = edit::ForecastWindowSeconds(lengthEnded, ribbon->lifetime.initValue,
+                                                       ribbon->maxLength.initValue, ribbon->initialSpeed.initValue, 0.0f);
+        const i64 ranMs = static_cast<i64>(2.0f * window * 1000.0f);
+        s.Advance(2.0f * window);
+        const i32 id = M3Id(s, StageNodeOf(s, effect));
+        renderer::ribbon::ForecastRequest request;
+        request.steps = edit::ForecastSteps(60, edit::EffectStepsTo(60, ranMs), window, false);
+        renderer::ribbon::RibbonForecast forecast;
+        if (!c.service.ForecastRibbon(s.id, s.actor, id, request, forecast))
+            return Say(Verdict::Fail, "node %u: no forecast of ribbon %d", effect, id);
+        EffectInspect inspect;
+        if (!s.Inspect(EffectKind::Ribbon, id, inspect, renderer::kInspectEdges))
+            return Say(Verdict::Fail, "node %u: no ribbon %d", effect, id);
+        std::vector<Vector3f> live;
+        for (const EffectInspect::RibbonNode& n : inspect.ribbonNodes)
+            live.push_back(n.position);
+        std::vector<Vector3f> drawn;
+        for (const auto& n : forecast.nodes)
+            if (!n.extended)
+                drawn.push_back(n.position);
+        f32 length = 0.0f, worst = 0.0f;
+        for (usize i = 1; i < live.size(); ++i)
+            length += (live[i] - live[i - 1]).length();
+        const bool same = drawn.size() == live.size();
+        if (same)
+            for (usize i = 0; i < live.size(); ++i)
+                worst = std::max(worst, (drawn[i] - live[i]).length() / std::max(length, 1e-3f));
+        const bool off = !same || worst > 1e-4f;
+        failed = failed || off;
+        ++compared;
+        char line[200];
+        std::snprintf(line, sizeof line, "node %u: %zu live, %zu forecast (%zu with the extension), worst %.2e; ",
+                      effect, live.size(), drawn.size(), forecast.nodes.size(), static_cast<double>(worst));
+        detail += line;
+    }
+    if (compared == 0)
+        return Say(Verdict::Skip, "no StarCraft II trail");
+    return Say(failed ? Verdict::Fail : Verdict::Pass, "%s", detail.c_str());
+}
+
+/// A trail's stage run for twice its window and held, and its forecast then.
+struct HeldForecast {
+    renderer::ribbon::RibbonForecast forecast;
+    f32 rowScale = 1.0f;
+    bool ok = false;
+    /// As the overlay solves in them: the emitter's frame, render units per
+    /// the record's, and the camera's axis.
+    edit::Basis frame;
+    f32 unit = 1.0f;
+    Vector3f forward{0, 0, 1};
+    /// How far the emitter's frame turned, in degrees, and moved, over the
+    /// window: a streamer's stands still.
+    f32 turned = 0.0f, moved = 0.0f;
+    /// The matrix the runtime turned the launches by.
+    Matrix44f emitterWorld = Matrix44f::identity();
+};
+
+/// The stage camera's looking direction, as the runtime takes it from the view
+/// (`CameraFromView`): what a drag plane faces, and what BUILD widens toward.
+Vector3f CameraAxis(Ctx& c, renderer::SceneId scene) {
+    const Matrix44f& v = c.service.SceneAt(scene).Camera().GetViewMatrix();
+    const Vector3f axis{-v.data[0][2], -v.data[1][2], -v.data[2][2]};
+    const f32 length = axis.length();
+    return length > 1e-6f ? axis * (1.0f / length) : Vector3f{0, 0, 1};
+}
+
+/// @p runSeconds, when given, is how long the stage runs: one moment of its
+/// animation for every run compared, whatever window each one forecasts.
+HeldForecast ForecastHeld(Ctx& c, u32 effect, const wem::Document& source, bool held = false, f32 runSeconds = 0.0f,
+                          f32 extension = 2.0f) {
+    HeldForecast out;
+    const auto& ribbon = std::get<wem::Sc2RibbonEmitterPayload>(
+        source.models[c.session->ModelIndex()].nodes.nodes[effect].payload);
+    StageScene s(c);
+    if (!s.Build(effect, Always(), &source) || !s.Spawn())
+        return out;
+    s.Settle();
+    const bool lengthEnded = ribbon.cullMethod == wem::Sc2RibbonCull::Length;
+    // A longer extension needs a window that laid it.
+    const f32 window = edit::ForecastWindowSeconds(lengthEnded, ribbon.lifetime.initValue, ribbon.maxLength.initValue,
+                                                   ribbon.initialSpeed.initValue, 0.0f) *
+                       extension / 2.0f;
+    const f32 run = std::max(runSeconds > 0.0f ? runSeconds : 2.0f * window, window);
+    s.Advance(run);
+    const i32 id = M3Id(s, StageNodeOf(s, effect));
+    renderer::ribbon::ForecastRequest request;
+    request.extension = extension;
+    request.steps = edit::ForecastSteps(60, edit::EffectStepsTo(60, static_cast<i64>(run * 1000.0f)), window, held);
+    out.ok = c.service.ForecastRibbon(s.id, s.actor, id, request, out.forecast);
+    EffectInspect inspect;
+    if (s.Inspect(EffectKind::Ribbon, id, inspect, 0)) {
+        out.rowScale = std::max(renderer::ribbon::MaxRowLength(inspect.emitterWorld), 1e-6f);
+        out.emitterWorld = inspect.emitterWorld;
+    }
+    out.frame = edit::BasisOf(OverlayFrame(s, StageNodeOf(s, effect)));
+    // The frame back over the window, a few times: how much it turned and moved.
+    const i32 now = s.globalMs;
+    for (int k = 1; k <= 4; ++k) {
+        s.globalMs = now - static_cast<i32>(window * 250.0f * static_cast<f32>(k));
+        const edit::Basis then = edit::BasisOf(OverlayFrame(s, StageNodeOf(s, effect)));
+        const f32 x = std::clamp(then.x.dot(out.frame.x), -1.0f, 1.0f);
+        const f32 z = std::clamp(then.z.dot(out.frame.z), -1.0f, 1.0f);
+        out.turned = std::max(out.turned, std::max(std::acos(x), std::acos(z)) * 57.2957795f);
+        out.moved = std::max(out.moved, (then.origin - out.frame.origin).length());
+    }
+    s.globalMs = now;
+    renderer::model::Actor* actor = s.Actor();
+    const Matrix44f toRender = edit::DocumentToRender(actor->worldTransform, actor->worldScale, s.stage.document.space);
+    out.unit = Vector3f{toRender.data[0][0], toRender.data[0][1], toRender.data[0][2]}.length();
+    out.forward = CameraAxis(c, s.id);
+    return out;
+}
+
+/// A ray onto @p at across the strip's run @p along there, as a camera would
+/// look at a handle: never down the strip.
+std::pair<Vector3f, Vector3f> RayOnto(const Vector3f& at, const Vector3f& along) {
+    const Vector3f run = along * (1.0f / std::max(along.length(), 1e-6f));
+    const Vector3f axis = std::abs(run.z) < 0.9f ? Vector3f{0, 0, 1} : Vector3f{1, 0, 0};
+    Vector3f dir = cross(run, axis);
+    dir = dir * (1.0f / std::max(dir.length(), 1e-6f));
+    return {at - dir * 50.0f, dir};
+}
+
+/// The true strip's end: the cut, or its oldest node.
+Vector3f TrueEnd(const renderer::ribbon::RibbonForecast& f) {
+    if (f.cut >= 0)
+        return f.cutPoint;
+    for (const auto& n : f.nodes)
+        if (!n.extended)
+            return n.position;
+    return f.nodes.empty() ? Vector3f{0, 0, 0} : f.nodes.back().position;
+}
+
+/// G-X11, X8's part: Shape's Tail dragged to a node lands there once the
+/// forecast refreshes, within a segment; Spacing's period within 2 %.
+Outcome RibbonHandlesLand(Ctx& c) {
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    std::string skipped;
+    for (const u32 effect : edit::EffectNodes(document, model, c.session->DrawnProfile())) {
+        const auto* ribbon =
+            std::get_if<wem::Sc2RibbonEmitterPayload>(&document.models[model].nodes.nodes[effect].payload);
+        if (!ribbon || !ribbon->splinePoints.empty())
+            continue;
+        // A keyed field is dragged as its whole track; this drives the rest.
+        const auto keyed = [&](wem::Sc2RibbonProperty property) {
+            const u32 channel = edit::PropertyChannel(document.models[model], effect, static_cast<u32>(property));
+            return channel != edit::kNoChannel && edit::ClipsKeying(document, model, channel).Keyed();
+        };
+        if (keyed(wem::Sc2RibbonProperty::Lifetime) || keyed(wem::Sc2RibbonProperty::MaxLength))
+            continue;
+        // A pre-rolled trail's spawn runs ahead by a time its length bounds: a
+        // new length moves its clock, and every wave's phase with it, so the
+        // game lays another strip, not this one cut elsewhere.
+        if ((ribbon->flags & 0x800u) != 0) {
+            skipped += "node " + std::to_string(effect) + " pre-rolls; ";
+            continue;
+        }
+        const bool lengthEnded = ribbon->cullMethod == wem::Sc2RibbonCull::Length;
+        // Every run stands at one moment of the clip.
+        const f32 run = 2.0f * edit::ForecastWindowSeconds(lengthEnded, ribbon->lifetime.initValue,
+                                                           ribbon->maxLength.initValue, ribbon->initialSpeed.initValue, 0.0f);
+        const HeldForecast before = ForecastHeld(c, effect, document, false, run);
+        if (!before.ok)
+            return Say(Verdict::Fail, "node %u: no forecast", effect);
+        const auto& f = before.forecast;
+        std::vector<usize> live;
+        for (usize i = 0; i < f.nodes.size(); ++i)
+            if (!f.nodes[i].extended)
+                live.push_back(i);
+        if (live.size() < 6)
+            continue;
+        // Tail: down onto the node two thirds of the way from the head.
+        const usize at = live[live.size() / 3];
+        const Vector3f target = f.nodes[at].position;
+        const auto [tailFrom, tailDir] = RayOnto(target, f.nodes[at + 1].position - f.nodes[at].position);
+        const i32 nearest = edit::NearestForecastNode(f, tailFrom, tailDir);
+        if (nearest < 0)
+            return Say(Verdict::Fail, "node %u: the tail's solve found no node", effect);
+        wem::Document copy = document;
+        auto& edited = std::get<wem::Sc2RibbonEmitterPayload>(copy.models[model].nodes.nodes[effect].payload);
+        // As a pointer held still: each drag frame solves on the forecast the
+        // last one made (a length sets the period too, so the strip's sampling
+        // moves with it). The node under it is the one nearest the aimed point:
+        // a ray across a curled strip passes near its other loops too, which
+        // the user, who sees the strip, does not mean.
+        HeldForecast after;
+        const Vector3f aimed = f.nodes[static_cast<usize>(nearest)].position;
+        const renderer::ribbon::RibbonForecast* on = &f;
+        std::string frames;
+        for (int frame = 0; frame < 4; ++frame) {
+            i32 under = -1;
+            f32 best = 1e30f;
+            for (usize i = 0; i < on->nodes.size(); ++i)
+                if (const f32 d = (on->nodes[i].position - aimed).length(); d < best) {
+                    best = d;
+                    under = static_cast<i32>(i);
+                }
+            char step[96];
+            std::snprintf(step, sizeof step, "[%d of %zu, %.3f off] ", under, on->nodes.size(),
+                          under >= 0 ? static_cast<double>((on->nodes[static_cast<usize>(under)].position - aimed).length())
+                                     : -1.0);
+            frames += step;
+            if (under < 0)
+                return Say(Verdict::Fail, "node %u: the tail's solve found no node", effect);
+            if (lengthEnded)
+                edited.maxLength.initValue = edit::ForecastArc(*on, static_cast<usize>(under)) / before.rowScale;
+            else
+                edited.lifetime.initValue = edit::ForecastAge(*on, static_cast<usize>(under));
+            after = ForecastHeld(c, effect, copy, false, run);
+            if (!after.ok)
+                return Say(Verdict::Fail, "node %u: no forecast after the tail's edit", effect);
+            on = &after.forecast;
+        }
+        // Where the solve put it: the node under the pointer, as the user sees it.
+        const usize picked = static_cast<usize>(nearest);
+        const f32 segment = (f.nodes[std::min(picked + 1, f.nodes.size() - 1)].position - f.nodes[picked].position).length();
+        const f32 tailGap = (TrueEnd(after.forecast) - aimed).length();
+
+        // Spacing: the first tick behind the head, dragged a fifth of the way
+        // toward it; the age there is the new period.
+        wem::Document spaced = document;
+        auto& density = std::get<wem::Sc2RibbonEmitterPayload>(spaced.models[model].nodes.nodes[effect].payload);
+        const usize head = f.nodes.size() - 1;
+        const i32 tick = edit::FirstTickBehindHead(f);
+        if (tick < 0)
+            return Say(Verdict::Fail, "node %u: no tick behind the head", effect);
+        const Vector3f first = f.nodes[static_cast<usize>(tick)].position;
+        const Vector3f dragged = first + (f.nodes[head].position - first) * 0.2f;
+        const auto [spaceFrom, spaceDir] = RayOnto(dragged, f.nodes[head].position - first);
+        const std::optional<f32> solved = edit::ForecastAgeAt(f, spaceFrom, spaceDir);
+        if (!solved || *solved <= 1e-4f)
+            return Say(Verdict::Fail, "node %u: the spacing's solve found no age (%.4f; the head's last ages %.4f %.4f %.4f %.4f)",
+                       effect, static_cast<double>(solved.value_or(-1.0f)), static_cast<double>(edit::ForecastAge(f, head)),
+                       static_cast<double>(edit::ForecastAge(f, head - 1)), static_cast<double>(edit::ForecastAge(f, head - 2)),
+                       static_cast<double>(edit::ForecastAge(f, head - 3)));
+        const f32 period = *solved;
+        const f32 p = lengthEnded ? ribbon->maxLength.initValue : ribbon->lifetime.initValue;
+        density.divisions = p / period;
+        const HeldForecast respaced = ForecastHeld(c, effect, spaced, false, run, 8.0f);
+        if (!respaced.ok)
+            return Say(Verdict::Fail, "node %u: no forecast after the spacing's edit", effect);
+        // The laid period: the replayed strip's age span over its gaps, from
+        // the first tick behind the head. A segment lands on the sub-step
+        // grid, so the span is up to a sub-step off; an extension of eight,
+        // laid on the same clock, spreads that over eight times the gaps.
+        const auto& g = respaced.forecast;
+        const i32 newest = edit::FirstTickBehindHead(g);
+        const usize oldest = 0;
+        const usize gaps = newest > 0 && oldest < static_cast<usize>(newest) ? static_cast<usize>(newest) - oldest : 0;
+        const f32 laid = gaps ? (edit::ForecastAge(g, oldest) - edit::ForecastAge(g, static_cast<usize>(newest))) /
+                                    static_cast<f32>(gaps)
+                              : 0.0f;
+        const f32 spacingGap = period > 0.0f ? std::abs(laid - period) / period : 1.0f;
+        const bool ok = tailGap <= segment * 1.0001f + 1e-5f && spacingGap <= 0.02f;
+        return Say(ok ? Verdict::Pass : Verdict::Fail,
+                   "node %u (%s): the tail lands %.4f from where it was dragged (a segment is %.4f; node %d of %zu, cut "
+                   "%d then %d, length %.3f to %.3f at a scale of %.3f; frames %s); the period %.4f s asked, %.4f s laid "
+                   "(%.2f %%)",
+                   effect, lengthEnded ? "length-ended" : "time-ended", static_cast<double>(tailGap),
+                   static_cast<double>(segment), nearest, f.nodes.size(), f.cut, after.forecast.cut,
+                   static_cast<double>(ribbon->maxLength.initValue), static_cast<double>(edited.maxLength.initValue),
+                   static_cast<double>(before.rowScale), frames.c_str(), static_cast<double>(period), static_cast<double>(laid),
+                   static_cast<double>(100.0f * spacingGap));
+    }
+    return Say(Verdict::Skip, "no StarCraft II trail with an unkeyed life and length lays six segments; %s",
+               skipped.c_str());
+}
+
+/// G-X14's budget: a held handle's forecast (33 ms steps), timed, each trail
+/// alone and on Show ▸ All's stage; the median alone under 1 ms, and the 99th
+/// percentile of every one under 4 ms.
+Outcome ForecastBudget(Ctx& c) {
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    std::vector<f64> times, alone;
+    std::string detail;
+    for (const u32 effect : edit::EffectNodes(document, model, c.session->DrawnProfile())) {
+        const auto* ribbon =
+            std::get_if<wem::Sc2RibbonEmitterPayload>(&document.models[model].nodes.nodes[effect].payload);
+        if (!ribbon || !ribbon->splinePoints.empty())
+            continue;
+        for (const edit::EffectShow show : {edit::EffectShow::Selected, edit::EffectShow::All}) {
+            StageScene s(c);
+            edit::StageOptions options = Always();
+            options.show = show;
+            if (!s.Build(effect, options) || !s.Spawn())
+                return Say(Verdict::Fail, "the stage did not spawn node %u", effect);
+            s.Settle();
+            const bool lengthEnded = ribbon->cullMethod == wem::Sc2RibbonCull::Length;
+            const f32 window = edit::ForecastWindowSeconds(lengthEnded, ribbon->lifetime.initValue,
+                                                           ribbon->maxLength.initValue, ribbon->initialSpeed.initValue,
+                                                           0.0f);
+            s.Advance(2.0f * window);
+            const i32 id = M3Id(s, StageNodeOf(s, effect));
+            renderer::ribbon::ForecastRequest request;
+            request.steps = edit::ForecastSteps(60, 0, window, true);
+            for (int run = 0; run < 40; ++run) {
+                renderer::ribbon::RibbonForecast forecast;
+                const auto t0 = std::chrono::steady_clock::now();
+                c.service.ForecastRibbon(s.id, s.actor, id, request, forecast);
+                times.push_back(std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - t0).count());
+                if (show == edit::EffectShow::Selected)
+                    alone.push_back(times.back());
+            }
+            // What the flights cost of it, said beside.
+            renderer::ribbon::ForecastRequest bare = request;
+            bare.flightLines = 0;
+            f64 flightless = 0.0;
+            for (int run = 0; run < 10; ++run) {
+                renderer::ribbon::RibbonForecast forecast;
+                const auto t0 = std::chrono::steady_clock::now();
+                c.service.ForecastRibbon(s.id, s.actor, id, bare, forecast);
+                flightless += std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            }
+            char line[160];
+            std::snprintf(line, sizeof line, "node %u %s: %zu steps, %.3f ms without the flights; ", effect,
+                          show == edit::EffectShow::All ? "all" : "alone", request.steps.size(), flightless / 10.0);
+            detail += line;
+        }
+    }
+    if (times.empty())
+        return Say(Verdict::Skip, "no StarCraft II trail");
+    std::sort(times.begin(), times.end());
+    std::sort(alone.begin(), alone.end());
+    const f64 median = alone[alone.size() / 2];
+    const f64 p99 = times[std::min(times.size() - 1, times.size() * 99 / 100)];
+    return Say(median < 1.0 && p99 < 4.0 ? Verdict::Pass : Verdict::Fail,
+               "%zu forecasts at the 33 ms step: median alone %.3f ms, p99 of all %.3f ms, worst %.3f ms; %s",
+               times.size(), median, p99, times.back(), detail.c_str());
+}
+
+// ---- X8b: a StarCraft II trail's waves and findings (EDIT_MODE_SC2_EFFECTS_PLAN.md X8b) ----
+
+/// The forecast point born at @p birth, between the two nodes either side of
+/// it, and the strip's run there; none when the forecast does not reach it.
+std::optional<std::pair<Vector3f, Vector3f>> PointBorn(const renderer::ribbon::RibbonForecast& f, f32 birth) {
+    for (usize i = 0; i + 1 < f.nodes.size(); ++i) {
+        const f32 a = f.nodes[i].birthU, b = f.nodes[i + 1].birthU;
+        if (a <= birth && birth <= b && b > a) {
+            const f32 u = (birth - a) / (b - a);
+            const Vector3f run = f.nodes[i + 1].position - f.nodes[i].position;
+            return std::pair{f.nodes[i].position + run * u, run};
+        }
+    }
+    return std::nullopt;
+}
+
+/// The crest Waves draws on @p wave, and what its handle solves on.
+struct CrestOn {
+    usize node = 0;
+    edit::WaveCrestGrab grab;
+};
+std::optional<CrestOn> CrestOf(const HeldForecast& held, const wem::Sc2RibbonEmitterPayload& ribbon,
+                               const edit::TrailWave& wave) {
+    const renderer::ribbon::RibbonForecast& f = held.forecast;
+    const std::vector<usize> crests = edit::WaveCrests(f, wave);
+    const std::optional<usize> handled = edit::HandleCrest(f, crests);
+    if (!handled)
+        return std::nullopt;
+    CrestOn out;
+    out.node = *handled;
+    const auto segment = std::find_if(f.segments.begin(), f.segments.end(), [&](const auto& g) {
+        return g.birthU == f.nodes[out.node].birthU;
+    });
+    if (segment == f.segments.end())
+        return std::nullopt;
+    out.grab.birth = segment->birth;
+    out.grab.age = f.headU - segment->birthU;
+    out.grab.curve = edit::Sc2WaveCurveAt(wave.type, wave.frequency, wave.phase, segment->birthU);
+    out.grab.yaw = ribbon.initialYaw.initValue;
+    out.grab.pitch = ribbon.initialPitch.initValue;
+    out.grab.swap = (ribbon.flags & 0x8000u) != 0;
+    out.grab.mass = ribbon.mass > 0.0f ? ribbon.mass : 1.0f;
+    out.grab.drag = std::max(ribbon.drag, 0.01f);
+    out.grab.gravity = ribbon.gravity;
+    out.grab.unit = held.unit;
+    out.grab.toLocal = Matrix44f::inverse(held.emitterWorld);
+    return out;
+}
+
+/// The amplitude the crest segment of @p held flies at: its flight from its
+/// birth, its fall taken off, back to the wave's angle over its curve.
+f32 CrestReads(const HeldForecast& held, const CrestOn& crest, bool pitchChannel) {
+    const edit::WaveCrestGrab& g = crest.grab;
+    const Vector3f fall =
+        Vector3f{0, 0, -1} * (edit::RibbonDropPerGravity(g.age, g.mass, g.drag, g.unit) * g.gravity);
+    const Vector3f d = held.forecast.nodes[crest.node].position - g.birth - fall;
+    return edit::Sc2WaveSwing(transform_normal(d, g.toLocal), g.yaw, g.pitch, g.swap, pitchChannel) / g.curve;
+}
+
+/// G-X11's trail cases (X8b): once the forecast refreshes, a crest dragged to
+/// 20° reads 20° within 0.5°, a period dragged to 0.8 s reads within 2 %, and
+/// Phase moves the crest to the pointer within one segment.
+Outcome WaveHandlesLand(Ctx& c) {
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    std::string detail, skipped;
+    bool failed = false;
+    u32 tried = 0;
+    for (const u32 effect : edit::EffectNodes(document, model, c.session->DrawnProfile())) {
+        const auto* ribbon =
+            std::get_if<wem::Sc2RibbonEmitterPayload>(&document.models[model].nodes.nodes[effect].payload);
+        if (!ribbon || !ribbon->splinePoints.empty())
+            continue;
+        const bool pitchChannel = !edit::Sc2WavePeriodic(ribbon->yaw.type);
+        const wem::Sc2Variation& wave = pitchChannel ? ribbon->pitch : ribbon->yaw;
+        if (!edit::Sc2WavePeriodic(wave.type)) {
+            skipped += "node " + std::to_string(effect) + " waves yaw " + std::to_string(static_cast<u32>(ribbon->yaw.type)) +
+                       ", pitch " + std::to_string(static_cast<u32>(ribbon->pitch.type)) + "; ";
+            continue;
+        }
+        // A keyed field is dragged as its whole track; this drives the rest.
+        const auto keyed = [&](wem::Sc2RibbonProperty property) {
+            const u32 channel = edit::PropertyChannel(document.models[model], effect, static_cast<u32>(property));
+            return channel != edit::kNoChannel && edit::ClipsKeying(document, model, channel).Keyed();
+        };
+        using SR = wem::Sc2RibbonProperty;
+        const SR amplitudeOf = pitchChannel ? SR::PitchAmplitude : SR::YawAmplitude;
+        const SR frequencyOf = pitchChannel ? SR::PitchFrequency : SR::YawFrequency;
+        if (keyed(amplitudeOf) || keyed(frequencyOf) || keyed(SR::Overlay) || keyed(SR::InitialYaw) ||
+            keyed(SR::InitialPitch) || keyed(SR::InitialSpeed)) {
+            skipped += "node " + std::to_string(effect) + " keys its wave; ";
+            continue;
+        }
+        const bool lengthEnded = ribbon->cullMethod == wem::Sc2RibbonCull::Length;
+        const f32 run = 2.0f * edit::ForecastWindowSeconds(lengthEnded, ribbon->lifetime.initValue,
+                                                           ribbon->maxLength.initValue, ribbon->initialSpeed.initValue,
+                                                           0.0f);
+        const HeldForecast before = ForecastHeld(c, effect, document, false, run);
+        if (!before.ok)
+            return Say(Verdict::Fail, "node %u: no forecast", effect);
+        const renderer::ribbon::RibbonForecast& f = before.forecast;
+        // A stepped trail flies by forces, noise or collision, which the
+        // closed form leaves out: the refreshed forecast shows the truth.
+        if (f.technique == renderer::ribbon::SimTechnique::Legacy) {
+            skipped += "node " + std::to_string(effect) + " is stepped; ";
+            continue;
+        }
+        // The solve is in the emitter's frame as it stands: a streamer's, whose
+        // segments are all born at one point. A moving emitter's turn at each
+        // birth the solve leaves out, and the refreshed forecast shows.
+        if (before.turned > 0.05f || before.moved > 1e-3f * before.unit) {
+            char moved[120];
+            std::snprintf(moved, sizeof moved, "node %u's emitter moves (%.2f\xC2\xB0, %.3f over the window); ",
+                          effect, static_cast<double>(before.turned), static_cast<double>(before.moved / before.unit));
+            skipped += moved;
+            continue;
+        }
+        const edit::TrailWave w{wave.type, wave.amplitude.initValue, wave.frequency.initValue, ribbon->overlay.initValue};
+        const std::optional<CrestOn> crest = CrestOf(before, *ribbon, w);
+        if (!crest) {
+            skipped += "node " + std::to_string(effect) + " shows no crest; ";
+            continue;
+        }
+        ++tried;
+        const Vector3f at = f.nodes[crest->node].position;
+        const Vector3f forward = before.forward;
+        char line[400];
+
+        // Crest: the pointer where the crest segment flies at 20°, dragged in
+        // the plane the crest swings in, as one looks at a wave from its side.
+        constexpr f32 kAimDeg = 20.0f;
+        const edit::WaveCrestGrab& g = crest->grab;
+        const auto launchAt = [&](f32 amplitudeDeg) {
+            const f32 swing = amplitudeDeg * g.curve;
+            const Vector3f l = edit::RibbonLaunchDir(pitchChannel ? g.yaw : g.yaw + swing,
+                                                     pitchChannel ? g.pitch + swing : g.pitch, g.swap);
+            const Vector3f d = transform_normal(l, before.emitterWorld);
+            return d * (1.0f / std::max(d.length(), 1e-6f));
+        };
+        const Vector3f dir = launchAt(kAimDeg);
+        Vector3f swingNormal = cross(launchAt(std::abs(w.amplitude - kAimDeg) > 1.0f ? w.amplitude : kAimDeg + 5.0f), dir);
+        if (swingNormal.length() < 1e-5f)
+            return Say(Verdict::Fail, "node %u: the crest swings in no plane", effect);
+        swingNormal = swingNormal * (1.0f / swingNormal.length());
+        const Vector3f from =
+            g.birth + Vector3f{0, 0, -1} * (edit::RibbonDropPerGravity(g.age, g.mass, g.drag, g.unit) * g.gravity);
+        const Vector3f target = from + dir * (at - from).length();
+        const std::optional<f32> amplitude =
+            edit::SolveWaveCrest(g, pitchChannel, at, swingNormal, target - swingNormal * 50.0f, swingNormal);
+        if (!amplitude)
+            return Say(Verdict::Fail, "node %u: the crest's solve found nothing", effect);
+        wem::Document crested = document;
+        auto& c1 = std::get<wem::Sc2RibbonEmitterPayload>(crested.models[model].nodes.nodes[effect].payload);
+        (pitchChannel ? c1.pitch : c1.yaw).amplitude.initValue = *amplitude;
+        const HeldForecast afterCrest = ForecastHeld(c, effect, crested, false, run);
+        edit::TrailWave w1 = w;
+        w1.amplitude = *amplitude;
+        const std::optional<CrestOn> crest1 = afterCrest.ok ? CrestOf(afterCrest, c1, w1) : std::nullopt;
+        const f32 reads = crest1 ? CrestReads(afterCrest, *crest1, pitchChannel) : 1e9f;
+        const bool crestOk = std::abs(reads - kAimDeg) <= 0.5f;
+
+        // Period: the ruler's end on the strip's point 0.8 s before the crest
+        // (0.4 s on a ruler to the trough), or as far as the strip reaches.
+        const std::optional<edit::WaveRuler> ruler = edit::WaveRulerFrom(f, w, std::vector<usize>{crest->node});
+        const bool half = !ruler || ruler->half || edit::WaveCrests(f, w).size() < 2;
+        f32 aimPeriod = 0.8f;
+        const f32 reach = f.nodes[crest->node].birthU - f.nodes.front().birthU;
+        if ((half ? 0.5f : 1.0f) * aimPeriod > 0.9f * reach)
+            aimPeriod = 0.9f * reach / (half ? 0.5f : 1.0f);
+        bool periodOk = false;
+        f32 readPeriod = 0.0f;
+        if (const auto p = PointBorn(f, f.nodes[crest->node].birthU - (half ? 0.5f : 1.0f) * aimPeriod)) {
+            const auto [o, d] = RayOnto(p->first, p->second);
+            if (const std::optional<f32> frequency =
+                    edit::SolveWavePeriod(f, f.nodes[crest->node].birthU, half, w.type, w.frequency, o, d)) {
+                readPeriod = edit::Sc2WavePeriod(w.type, *frequency);
+                periodOk = std::abs(readPeriod - aimPeriod) <= 0.02f * aimPeriod;
+            }
+        }
+
+        // Phase: the crest dragged with Alt half a period older, to a trough,
+        // or as far as the strip holds a crest.
+        bool phaseOk = false;
+        f32 phaseOff = 1e9f, segmentGap = 0.0f;
+        const f32 period = edit::Sc2WavePeriod(w.type, w.frequency);
+        const f32 pointerBirth = f.nodes[crest->node].birthU - std::min(0.5f * period, 0.7f * reach);
+        if (const auto p = PointBorn(f, pointerBirth)) {
+            const auto [o, d] = RayOnto(p->first, p->second);
+            if (const std::optional<f32> phase =
+                    edit::SolveWavePhase(f, f.nodes[crest->node].birthU, w.phase, w.frequency, o, d)) {
+                wem::Document phased = document;
+                auto& c2 = std::get<wem::Sc2RibbonEmitterPayload>(phased.models[model].nodes.nodes[effect].payload);
+                c2.overlay.initValue = *phase;
+                const HeldForecast afterPhase = ForecastHeld(c, effect, phased, false, run);
+                edit::TrailWave w2 = w;
+                w2.phase = *phase;
+                if (afterPhase.ok)
+                    for (const usize k : edit::WaveCrests(afterPhase.forecast, w2)) {
+                        const auto& nodes = afterPhase.forecast.nodes;
+                        phaseOff = std::min(phaseOff, std::abs(nodes[k].birthU - pointerBirth));
+                        if (k > 0)
+                            segmentGap = std::max(segmentGap, nodes[k].birthU - nodes[k - 1].birthU);
+                    }
+                phaseOk = phaseOff <= segmentGap * 1.0001f + 1e-5f;
+            }
+        }
+        const bool ok = crestOk && periodOk && phaseOk;
+        failed = failed || !ok;
+        std::snprintf(line, sizeof line,
+                      "%snode %u %s (technique %d%s): crest %.2f\xC2\xB0, period %.3f of %.3f s%s, phase %.3f of %.3f s; ",
+                      ok ? "" : "FAILS ", effect, pitchChannel ? "pitch" : "yaw", static_cast<int>(f.technique),
+                      (ribbon->flags & 0x10u) != 0 ? ", inherits" : "", static_cast<double>(reads),
+                      static_cast<double>(readPeriod), static_cast<double>(aimPeriod), half ? " (half)" : "",
+                      static_cast<double>(phaseOff), static_cast<double>(segmentGap));
+        detail = ok ? detail + line : line + detail;
+    }
+    if (tried == 0)
+        return Say(Verdict::Skip, "no StarCraft II trail with an unkeyed periodic yaw or pitch wave; %s", skipped.c_str());
+    return Say(failed ? Verdict::Fail : Verdict::Pass, "%s%s", detail.c_str(), skipped.c_str());
+}
+
+/// G-X14's edge-on arm (X8b): the forecast finds a strip edge-on where E-S1's
+/// live quads stand under half their drawn width across the strip, over a
+/// quarter of its length or more, and Accurate GPU Tangents clears it. Half is
+/// the width a segment flying 60° off the strip leaves, the finding's own
+/// test; a fifth (the plan's word) is 78°, a stricter strip than it names.
+Outcome EdgeOnIsLive(Ctx& c) {
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    std::string detail;
+    bool failed = false;
+    u32 found = 0;
+    for (const u32 effect : edit::EffectNodes(document, model, c.session->DrawnProfile())) {
+        const auto* ribbon =
+            std::get_if<wem::Sc2RibbonEmitterPayload>(&document.models[model].nodes.nodes[effect].payload);
+        if (!ribbon || !ribbon->splinePoints.empty())
+            continue;
+        StageScene s(c);
+        if (!s.Build(effect, Always()) || !s.Spawn())
+            return Say(Verdict::Fail, "the stage did not spawn node %u", effect);
+        s.Settle();
+        const bool lengthEnded = ribbon->cullMethod == wem::Sc2RibbonCull::Length;
+        const f32 window = edit::ForecastWindowSeconds(lengthEnded, ribbon->lifetime.initValue,
+                                                       ribbon->maxLength.initValue, ribbon->initialSpeed.initValue, 0.0f);
+        const i64 ranMs = static_cast<i64>(2.0f * window * 1000.0f);
+        s.Advance(2.0f * window);
+        const i32 id = M3Id(s, StageNodeOf(s, effect));
+        renderer::ribbon::ForecastRequest request;
+        request.steps = edit::ForecastSteps(60, edit::EffectStepsTo(60, ranMs), window, false);
+        renderer::ribbon::RibbonForecast forecast;
+        if (!c.service.ForecastRibbon(s.id, s.actor, id, request, forecast))
+            return Say(Verdict::Fail, "node %u: no forecast of ribbon %d", effect, id);
+        // Seen from the stage's camera, as the workspace finds it.
+        const Vector3f axis = CameraAxis(c, s.id);
+        edit::TrailFacts facts;
+        facts.view = axis;
+        const std::vector<edit::TrailFinding> findings = edit::FindTrail(forecast, facts);
+        const auto edgeOn = std::find_if(findings.begin(), findings.end(), [](const edit::TrailFinding& x) {
+            return x.kind == edit::TrailFindingKind::EdgeOn;
+        });
+        if (edgeOn == findings.end())
+            continue;
+        ++found;
+        // The live quads, for the stage's camera, seen in its view plane: how
+        // wide each stands across the strip's run, against how wide it is drawn.
+        EffectInspect inspect;
+        if (!s.Inspect(EffectKind::Ribbon, id, inspect, renderer::kInspectEdges) ||
+            inspect.edges.size() != inspect.ribbonNodes.size())
+            return Say(Verdict::Fail, "node %u: no live quads", effect);
+        const auto flat = [&](const Vector3f& v) { return v - axis * v.dot(axis); };
+        f32 total = 0.0f, thin = 0.0f, halved = 0.0f;
+        for (usize i = 0; i + 1 < inspect.ribbonNodes.size(); ++i) {
+            const Vector3f run = flat(inspect.ribbonNodes[i + 1].position - inspect.ribbonNodes[i].position);
+            const f32 length = run.length();
+            const Vector3f wide = flat(inspect.edges[i].top - inspect.edges[i].bottom);
+            const f32 drawn = (inspect.edges[i].top - inspect.edges[i].bottom).length();
+            if (length <= 1e-6f || drawn <= 1e-6f)
+                continue;
+            const Vector3f along = run * (1.0f / length);
+            const f32 across = (wide - along * wide.dot(along)).length();
+            total += length;
+            if (across < 0.2f * drawn)
+                thin += length;
+            if (across < 0.5f * drawn)
+                halved += length;
+        }
+        const f32 share = total > 0.0f ? halved / total : 0.0f;
+        // Accurate GPU Tangents: the width follows the strip, and it is found no more.
+        wem::Document fixed = document;
+        std::get<wem::Sc2RibbonEmitterPayload>(fixed.models[model].nodes.nodes[effect].payload).flags |=
+            edit::kAccurateTangents;
+        const HeldForecast after = ForecastHeld(c, effect, fixed);
+        bool cleared = after.ok;
+        for (const edit::TrailFinding& x : after.ok ? edit::FindTrail(after.forecast, facts) : findings)
+            cleared = cleared && x.kind != edit::TrailFindingKind::EdgeOn;
+        const bool ok = share >= 0.25f && cleared;
+        failed = failed || !ok;
+        char line[256];
+        std::snprintf(line, sizeof line,
+                      "node %u: found edge-on over %.0f %%, the live quads under half their width over %.0f %% (a "
+                      "fifth over %.0f %%), %s with 0x2000; ",
+                      effect, static_cast<double>(100.0f * edgeOn->measure), static_cast<double>(100.0f * share),
+                      static_cast<double>(total > 0.0f ? 100.0f * thin / total : 0.0f),
+                      cleared ? "cleared" : "NOT cleared");
+        detail += line;
+    }
+    if (found == 0)
+        return Say(Verdict::Skip, "no StarCraft II trail the forecast finds edge-on");
+    return Say(failed ? Verdict::Fail : Verdict::Pass, "%s", detail.c_str());
+}
+
+/// G-X12's cone part (X8c): over two seconds of the stage, every live control
+/// point a wave turns lies inside the cone the forecast draws for it, within
+/// the cone grid's spacing there.
+Outcome ConesBoundTheCurve(Ctx& c) {
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    std::string detail;
+    bool failed = false;
+    u32 bounded = 0;
+    for (const u32 effect : edit::EffectNodes(document, model, c.session->DrawnProfile())) {
+        const auto* ribbon =
+            std::get_if<wem::Sc2RibbonEmitterPayload>(&document.models[model].nodes.nodes[effect].payload);
+        if (!ribbon || ribbon->splinePoints.empty())
+            continue;
+        StageScene s(c);
+        if (!s.Build(effect, Always()) || !s.Spawn())
+            return Say(Verdict::Fail, "the stage did not spawn node %u", effect);
+        s.Settle();
+        const i32 id = M3Id(s, StageNodeOf(s, effect));
+        constexpr int kMoments = 40;
+        f32 worst[3] = {0.0f, 0.0f, 0.0f};
+        u32 seen[3] = {0, 0, 0};
+        for (int moment = 0; moment < kMoments; ++moment) {
+            s.Advance(2.0f / kMoments);
+            EffectInspect inspect;
+            if (!s.Inspect(EffectKind::Ribbon, id, inspect, 0) || !inspect.hasSplineControl)
+                return Say(Verdict::Fail, "node %u: no live curve", effect);
+            renderer::ribbon::ForecastRequest request;
+            request.cones = true;
+            request.coneGrid = true;
+            renderer::ribbon::RibbonForecast forecast;
+            if (!c.service.ForecastRibbon(s.id, s.actor, id, request, forecast))
+                return Say(Verdict::Fail, "node %u: no forecast", effect);
+            for (int k = 0; k < 3; ++k) {
+                const std::vector<Vector3f>& grid = forecast.cones[k].grid;
+                constexpr int kGrid = 21;
+                if (grid.size() != kGrid * kGrid)
+                    continue;
+                const Vector3f live = inspect.splineControl[k + 1];
+                usize nearest = 0;
+                for (usize g = 1; g < grid.size(); ++g)
+                    if ((grid[g] - live).length() < (grid[nearest] - live).length())
+                        nearest = g;
+                // The spacing there: the farthest of the nearest point's neighbours.
+                const int i = static_cast<int>(nearest) / kGrid, j = static_cast<int>(nearest) % kGrid;
+                f32 spacing = 1e-4f;
+                for (const auto [di, dj] : {std::pair{-1, 0}, std::pair{1, 0}, std::pair{0, -1}, std::pair{0, 1}}) {
+                    const int ni = i + di, nj = j + dj;
+                    if (ni >= 0 && ni < kGrid && nj >= 0 && nj < kGrid)
+                        spacing = std::max(spacing, (grid[static_cast<usize>(ni * kGrid + nj)] - grid[nearest]).length());
+                }
+                worst[k] = std::max(worst[k], (grid[nearest] - live).length() / spacing);
+                ++seen[k];
+            }
+        }
+        if (seen[0] + seen[1] + seen[2] == 0)
+            continue;
+        ++bounded;
+        char line[192];
+        std::snprintf(line, sizeof line, "node %u: off its cone by %.2f / %.2f / %.2f of the grid's spacing (C1 / C2 / C3); ",
+                      effect, static_cast<double>(worst[0]), static_cast<double>(worst[1]),
+                      static_cast<double>(worst[2]));
+        detail += line;
+        for (const f32 w : worst)
+            failed = failed || w > 1.0f;
+    }
+    if (bounded == 0)
+        return Say(Verdict::Skip, "no StarCraft II spline ribbon a wave turns");
+    return Say(failed ? Verdict::Fail : Verdict::Pass, "%s", detail.c_str());
+}
+
+// ---- X4: Flight's band and Field's kill sphere (EDIT_MODE_SC2_EFFECTS_PLAN.md X4) ----
+
+/// A particle as itself across reads: a kill swap-removes, so its store slot
+/// (the key's high word) moves; its birth and where it was born do not.
+u64 Itself(const EffectInspect::Particle& q) {
+    const u64 place = (static_cast<u64>(std::bit_cast<u32>(q.spawnOrigin.x)) << 32) ^
+                      (static_cast<u64>(std::bit_cast<u32>(q.spawnOrigin.y)) << 16) ^ std::bit_cast<u32>(q.spawnOrigin.z);
+    return place ^ ((q.key & 0xFFFFFFFFull) * 0x9E3779B97F4A7C15ull);
+}
+
+/// Render units per the record's on @p s's stage, as the overlay takes them.
+f32 StageUnit(StageScene& s) {
+    renderer::model::Actor* actor = s.Actor();
+    if (!actor)
+        return 1.0f;
+    const Matrix44f toRender = edit::DocumentToRender(actor->worldTransform, actor->worldScale, s.stage.document.space);
+    return Vector3f{toRender.data[0][0], toRender.data[0][1], toRender.data[0][2]}.length();
+}
+
+/// A particle's launch in render space: its stored velocity, which a
+/// local system keeps in the emitter's frame.
+Vector3f LaunchOf(const EffectInspect::Particle& q, const EffectInspect& in, bool worldSpace) {
+    const Vector3f& v = q.velocity;
+    if (worldSpace)
+        return v;
+    const Matrix44f& m = in.emitterWorld;
+    return Vector3f{m.data[0][0], m.data[0][1], m.data[0][2]} * v.x + Vector3f{m.data[1][0], m.data[1][1], m.data[1][2]} * v.y +
+           Vector3f{m.data[2][0], m.data[2][1], m.data[2][2]} * v.z;
+}
+
+/// G-X3: over 5 s of each system on the closed form, every live particle lies
+/// in Flight's band at its age, turned to its own launch, and the two end dots
+/// bracket every life.
+Outcome BandHolds(Ctx& c) {
+    using SP = wem::Sc2ParticleProperty;
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    std::string detail;
+    bool failed = false;
+    u32 held = 0;
+    for (const u32 effect : edit::EffectNodes(document, model, c.session->DrawnProfile())) {
+        const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&document.models[model].nodes.nodes[effect].payload);
+        if (!p || p->isCopy())
+            continue;
+        // The band is drawn from the values that play: a launch keyed over the
+        // clip gives each particle the value at its birth.
+        bool keyed = false;
+        for (const SP property : {SP::InitialSpeed, SP::InitialSpeedRandom, SP::Lifetime, SP::LifetimeRandom})
+            keyed = keyed || edit::PropertyKeyed(document, model, effect, static_cast<u32>(property));
+        if (keyed)
+            continue;
+        StageScene s(c);
+        if (!s.Build(effect, Always()) || !s.Spawn())
+            return Say(Verdict::Fail, "the stage did not spawn node %u", effect);
+        s.Settle();
+        const i32 id = M3Id(s, StageNodeOf(s, effect));
+        const f32 u = StageUnit(s);
+        const bool worldSpace = (p->additionalFlags & edit::kSc2WorldSpace) != 0;
+        const auto rangesAt = [&](const edit::Sc2FlightUnits& units) {
+            return edit::Sc2RangesOf(*p, p->initialSpeed.initValue, p->initialSpeedRandom.initValue,
+                                     p->lifetime.initValue, p->lifetimeRandom.initValue, units.launch);
+        };
+        const edit::Sc2FlightRanges rest = rangesAt({});
+        const f32 lo = std::min(rest.life[0], rest.life[1]), hi = std::max(rest.life[0], rest.life[1]);
+        f32 worst = 0.0f, reach = 0.0f, lifeOff = 0.0f, frameScale = 0.0f, rowLo = 1e30f, rowHi = 0.0f;
+        u32 seen = 0;
+        bool closed = true;
+        // The frame's scale after each step: a particle launched through the
+        // emitter's matrix took the bone's scale at its birth.
+        std::vector<std::pair<f32, f32>> scales;
+        f32 now = 0.0f;
+        const std::vector<i32> steps = StageScene::Steps(5.0f);
+        for (usize k = 0; k < steps.size() && closed; ++k) {
+            s.AdvanceSteps({steps[k]});
+            now += static_cast<f32>(steps[k]) * 0.001f;
+            EffectInspect placed;
+            if (!s.Inspect(EffectKind::Particle, id, placed, 0)) {
+                closed = false;
+                break;
+            }
+            scales.push_back({now, edit::Sc2FrameScale(placed.emitterWorld)});
+            if ((k + 1) % 15 != 0)
+                continue;
+            EffectInspect in;
+            if (!s.Inspect(EffectKind::Particle, id, in, renderer::kInspectParticles | renderer::kInspectPaths)) {
+                closed = false;
+                break;
+            }
+            if (in.particles.empty())
+                continue;
+            if (in.pathSamples == 0) {
+                closed = false;
+                break;
+            }
+            const edit::Basis b = edit::BasisOf(in.emitterWorld);
+            frameScale = edit::Sc2FrameScale(in.emitterWorld) / u;
+            for (int r = 0; r < 3; ++r) {
+                const f32 row = Vector3f{in.emitterWorld.data[r][0], in.emitterWorld.data[r][1], in.emitterWorld.data[r][2]}.length() / u;
+                rowLo = std::min(rowLo, row);
+                rowHi = std::max(rowHi, row);
+            }
+            for (usize i = 0; i < in.particles.size(); ++i) {
+                const EffectInspect::Particle& q = in.particles[i];
+                const Vector3f launch = LaunchOf(q, in, worldSpace);
+                if (launch.length() < 1e-6f)
+                    continue;
+                // As the overlay draws it, with the frame's scale at the birth
+                // where the runtime takes the emitter's matrix.
+                f32 bornScale = scales.back().second;
+                for (const auto& [at, scale] : scales)
+                    if (at >= now - q.age - 1e-4f) {
+                        bornScale = scale;
+                        break;
+                    }
+                const edit::Sc2FlightUnits units = edit::Sc2FlightUnitsOf(*p, bornScale, u);
+                const edit::Sc2FlightRanges ranges = rangesAt(units);
+                edit::Sc2Flight flight;
+                flight.zG = edit::GravityAxis(b, !worldSpace);
+                flight.speed = ranges.speed[0];
+                flight.gravity = p->gravity * units.gravity;
+                flight.mass = p->mass;
+                flight.drag = p->drag;
+                flight.lifetime = ranges.life[0];
+                const Vector3f birth = in.paths[i * in.pathSamples];
+                const Vector3f offset = q.position - birth;
+                // The closed form runs on past the life until the particle is
+                // retired: its own clock, unclamped.
+                const f32 t = std::max(q.age, 0.0f);
+                worst = std::max(worst, edit::Sc2BandMiss(b, flight, ranges, launch * (1.0f / launch.length()), t, offset));
+                reach = std::max(reach, offset.length());
+                lifeOff = std::max({lifeOff, lo - q.lifetime, q.lifetime - hi});
+                ++seen;
+            }
+        }
+        if (!closed || seen == 0)
+            continue;
+        ++held;
+        const bool off = worst > 2e-3f * std::max(reach, 1e-3f) || lifeOff > 1e-4f * std::max(hi, 1e-3f);
+        failed = failed || off;
+        char line[200];
+        std::snprintf(line, sizeof line,
+                      "node %u (%s, its frame %.3f of the unit, rows %.3f to %.3f): %u reads, %.2e outside the band "
+                      "(flown %.3f), lives %.2e past the ends; ",
+                      effect, worldSpace ? "world" : "local", static_cast<double>(frameScale), static_cast<double>(rowLo),
+                      static_cast<double>(rowHi), seen,
+                      static_cast<double>(worst), static_cast<double>(reach), static_cast<double>(std::max(lifeOff, 0.0f)));
+        detail += line;
+    }
+    if (held == 0)
+        return Say(Verdict::Skip, "no StarCraft II system on the closed form holds particles");
+    return Say(failed ? Verdict::Fail : Verdict::Pass, "%s", detail.c_str());
+}
+
+/// G-X7: with a kill sphere halfway out, a particle that crosses the sphere
+/// Field draws is gone within a step, one born past it lives a frame (the Art
+/// Tools say so), and each killed before its life ends was within a step of it.
+Outcome KillSphere(Ctx& c) {
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    for (const u32 effect : edit::EffectNodes(document, model, c.session->DrawnProfile())) {
+        const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&document.models[model].nodes.nodes[effect].payload);
+        // The kill test reads where a particle is, which the noise moves off
+        // where it is drawn; a collision kills too.
+        if (!p || p->isCopy() || p->noiseAmplitude > 0.0f || (p->flags & 0x6u) != 0)
+            continue;
+        // How far its particles fly, without a sphere, and the stage's unit.
+        f32 farthest = 0.0f, flown = 0.0f, u = 1.0f, killUnit = 1.0f;
+        {
+            StageScene s(c);
+            if (!s.Build(effect, Always()) || !s.Spawn())
+                return Say(Verdict::Fail, "the stage did not spawn node %u", effect);
+            s.Settle();
+            u = StageUnit(s);
+            const i32 id = M3Id(s, StageNodeOf(s, effect));
+            EffectInspect placed;
+            if (s.Inspect(EffectKind::Particle, id, placed, 0))
+                killUnit = edit::Sc2FlightUnitsOf(*p, edit::Sc2FrameScale(placed.emitterWorld), u).kill;
+            s.Advance(0.75f);
+            EffectInspect before, in;
+            s.Inspect(EffectKind::Particle, id, before, renderer::kInspectParticles);
+            s.Advance(0.25f);
+            if (!s.Inspect(EffectKind::Particle, id, in, renderer::kInspectParticles))
+                continue;
+            const Vector3f origin{in.emitterWorld.data[3][0], in.emitterWorld.data[3][1], in.emitterWorld.data[3][2]};
+            for (const EffectInspect::Particle& q : in.particles) {
+                farthest = std::max(farthest, (q.position - origin).length());
+                for (const EffectInspect::Particle& b : before.particles)
+                    if (b.key == q.key)
+                        flown = std::max(flown, (q.position - b.position).length());
+            }
+        }
+        // A system whose particles stand still crosses no sphere.
+        if (farthest <= 1e-3f || flown <= 1e-3f * farthest)
+            continue;
+        // The sphere halfway out, as Field's handle writes it: the square of
+        // the radius it draws, in the record's units.
+        wem::Document copy = document;
+        auto& par = std::get<wem::Sc2ParticleEmitterPayload>(copy.models[model].nodes.nodes[effect].payload);
+        // The kill sphere's unit: the world's, or the frame's for a local system.
+        const f32 record = 0.5f * farthest / killUnit;
+        par.killRadius = record * record;
+        StageScene s(c);
+        if (!s.Build(effect, Always(), &copy) || !s.Spawn())
+            return Say(Verdict::Fail, "the stage did not spawn node %u with a kill sphere", effect);
+        s.Settle();
+        const i32 id = M3Id(s, StageNodeOf(s, effect));
+        const f32 drawn = edit::Sc2KillSphereRadius(par.killRadius) * killUnit;
+        struct Seen {
+            f32 distance = 0.0f;
+            /// Its last two moves out: the runtime sub-steps, so a read in
+            /// between finds it where it was.
+            f32 travel = 0.0f;
+            f32 travelBefore = 0.0f;
+            f32 age = 0.0f;
+            f32 lifetime = 0.0f;
+            bool wasInside = false;
+            u32 outsideReads = 0;
+        };
+        std::unordered_map<u64, Seen> last;
+        f32 outside = 0.0f, early = 0.0f, frameScale = 0.0f;
+        u32 killed = 0, reads = 0, bornOutside = 0;
+        const std::vector<i32> steps = StageScene::Steps(2.0f);
+        for (const i32 ms : steps) {
+            s.AdvanceSteps({ms});
+            EffectInspect in;
+            if (!s.Inspect(EffectKind::Particle, id, in, renderer::kInspectParticles))
+                return Say(Verdict::Fail, "node %u: no emitter %d", effect, id);
+            const Vector3f origin{in.emitterWorld.data[3][0], in.emitterWorld.data[3][1], in.emitterWorld.data[3][2]};
+            frameScale = Vector3f{in.emitterWorld.data[0][0], in.emitterWorld.data[0][1], in.emitterWorld.data[0][2]}.length() / u;
+            std::unordered_map<u64, Seen> now;
+            for (const EffectInspect::Particle& q : in.particles) {
+                const f32 d = (q.position - origin).length();
+                const auto before = last.find(Itself(q));
+                Seen seen = before != last.end() ? before->second : Seen{};
+                if (const f32 moved = before != last.end() ? std::abs(d - seen.distance) : 0.0f; moved > 1e-6f) {
+                    seen.travelBefore = seen.travel;
+                    seen.travel = moved;
+                }
+                seen.distance = d;
+                seen.age = q.age;
+                seen.lifetime = q.lifetime;
+                if (d <= drawn * (1.0f + 1e-4f)) {
+                    seen.wasInside = true;
+                } else {
+                    ++seen.outsideReads;
+                    bornOutside += !seen.wasInside && seen.outsideReads == 1 ? 1u : 0u;
+                    // Crossed and still alive, or past it longer than its frame.
+                    if (seen.wasInside || seen.outsideReads > 2)
+                        outside = std::max(outside, d - drawn);
+                }
+                now[Itself(q)] = seen;
+                ++reads;
+            }
+            // Gone before its life's end: killed, so it stood within a step of it.
+            for (const auto& [key, was] : last)
+                if (!now.count(key) && was.age + 2.0f * static_cast<f32>(ms) * 0.001f < was.lifetime &&
+                    was.outsideReads == 0) {
+                    ++killed;
+                    early = std::max(early, drawn - (was.distance + 1.25f * std::max(was.travel, was.travelBefore)));
+                }
+            last = std::move(now);
+        }
+        if (reads == 0)
+            continue;
+        const f32 tolerance = 1e-3f * drawn;
+        return Say(outside > tolerance || early > tolerance ? Verdict::Fail : Verdict::Pass,
+                   "node %u (%s, its frame %.3f of the unit): sphere %.4f drawn (stored %.5f); %u reads, %u born past "
+                   "it; worst %.2e outside it alive past its frame, %u killed crossing, the farthest-in of them %.2e "
+                   "short of it",
+                   effect, (p->additionalFlags & edit::kSc2WorldSpace) ? "world" : "local",
+                   static_cast<double>(frameScale), static_cast<double>(drawn), static_cast<double>(par.killRadius), reads,
+                   bornOutside, static_cast<double>(std::max(outside, 0.0f)), killed,
+                   static_cast<double>(std::max(early, 0.0f)));
+    }
+    return Say(Verdict::Skip, "no StarCraft II particle system flies");
+}
+
+// ---- X5: Look's model particles (EDIT_MODE_SC2_EFFECTS_PLAN.md X5) ----
+
+/// G-X5 (`x5-model-pose`): each live model particle, placed by Look's own
+/// `Sc2ModelPlacement` from the element E-S1 hands back, stands where E-S1 says
+/// its child stands: the same axes, the same scale, the same place.
+Outcome ModelPoseIsLook(Ctx& c) {
+    using SP = wem::Sc2ParticleProperty;
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    std::string detail;
+    bool failed = false;
+    u32 posed = 0;
+    for (const u32 effect : edit::EffectNodes(document, model, c.session->DrawnProfile())) {
+        const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&document.models[model].nodes.nodes[effect].payload);
+        if (!p || p->isCopy() || !(p->flags & edit::kSc2ModelParticles) || p->models.empty())
+            continue;
+        // Look draws the rest: a key over the clip poses each by its moment.
+        bool keyed = false;
+        for (const SP property : {SP::SizeAnimation, SP::RotationAnimation, SP::ColorStart, SP::ColorMid, SP::ColorEnd})
+            keyed = keyed || edit::PropertyKeyed(document, model, effect, static_cast<u32>(property));
+        if (keyed)
+            continue;
+        StageScene s(c);
+        if (!s.Build(effect, Always()) || !s.Spawn())
+            return Say(Verdict::Fail, "the stage did not spawn node %u", effect);
+        s.Settle();
+        s.Advance(1.0f);
+        const u32 stageNode = StageNodeOf(s, effect);
+        const i32 id = M3Id(s, stageNode);
+        EffectInspect in;
+        if (!s.Inspect(EffectKind::ModelParticle, id, in, renderer::kInspectParticles))
+            return Say(Verdict::Fail, "node %u: no model emitter %d", effect, id);
+        if (in.particles.empty())
+            continue;
+        const auto& staged = std::get<wem::Sc2ParticleEmitterPayload>(s.stage.document.models[0].nodes.nodes[stageNode].payload);
+        const f32 u = StageUnit(s);
+        f32 worstAxis = 0.0f, worstPlace = 0.0f;
+        for (const EffectInspect::Particle& q : in.particles) {
+            edit::Sc2ModelState state;
+            state.position = q.element;
+            state.velocity = q.velocity;
+            state.orientVec = q.orientVec;
+            state.spawnOrigin = q.spawnOrigin;
+            state.spinAxis = q.spinAxis;
+            state.birthTime = std::bit_cast<f32>(static_cast<u32>(q.key & 0xFFFFFFFFull));
+            state.deathTime = state.birthTime + q.lifetime;
+            state.emitterTime = state.birthTime + q.age;
+            const Matrix44f look = edit::Sc2ModelPlacement(staged, in.emitterWorld, u, state);
+            for (int r = 0; r < 3; ++r) {
+                const Vector3f a{look.data[r][0], look.data[r][1], look.data[r][2]};
+                const Vector3f b{q.instance.data[r][0], q.instance.data[r][1], q.instance.data[r][2]};
+                worstAxis = std::max(worstAxis, (a - b).length() / std::max(b.length(), 1e-6f));
+            }
+            const Vector3f at{look.data[3][0], look.data[3][1], look.data[3][2]};
+            const Vector3f was{q.instance.data[3][0], q.instance.data[3][1], q.instance.data[3][2]};
+            worstPlace = std::max(worstPlace, (at - was).length() / std::max(u, 1e-6f));
+        }
+        ++posed;
+        failed = failed || worstAxis > 1e-3f || worstPlace > 1e-3f;
+        char line[200];
+        std::snprintf(line, sizeof line, "node %u: %zu models, axes %.2e apart, places %.2e of a unit apart; ", effect,
+                      in.particles.size(), static_cast<double>(worstAxis), static_cast<double>(worstPlace));
+        detail += line;
+    }
+    if (posed == 0)
+        return Say(Verdict::Skip, "no StarCraft II model particle flies");
+    return Say(failed ? Verdict::Fail : Verdict::Pass, "%s", detail.c_str());
+}
+
+/// G-X6: the flipbook pane's status is whether E-S1's particles show a cell,
+/// and its Start, Mid and End are the cells the runtime walks: birth to Mid at
+/// the flipbook's mid time, then to End, each step rounded as the build rounds.
+Outcome FlipbookStatusIsLive(Ctx& c) {
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    std::string detail;
+    bool failed = false;
+    u32 checked = 0, playing = 0;
+    for (const u32 effect : edit::EffectNodes(document, model, c.session->DrawnProfile())) {
+        const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&document.models[model].nodes.nodes[effect].payload);
+        if (!p || p->isCopy() || (p->flags & edit::kSc2ModelParticles))
+            continue;
+        const edit::Sc2FlipbookStatus status = edit::Sc2FlipbookOf(document, model, c.session->Profile(), *p);
+        if (!status.grid && !status.mapped)
+            continue;
+        StageScene s(c);
+        if (!s.Build(effect, Always()) || !s.Spawn())
+            return Say(Verdict::Fail, "the stage did not spawn node %u", effect);
+        s.Settle();
+        s.Advance(1.0f);
+        const u32 stageNode = StageNodeOf(s, effect);
+        const i32 id = M3Id(s, stageNode);
+        EffectInspect in;
+        if (!s.Inspect(EffectKind::Particle, id, in, renderer::kInspectParticles))
+            return Say(Verdict::Fail, "node %u: no emitter %d", effect, id);
+        if (in.particles.empty())
+            continue;
+        usize shown = 0;
+        for (const EffectInspect::Particle& q : in.particles)
+            shown += q.headCell >= 0 ? 1 : 0;
+        char line[240];
+        if ((shown > 0) != status.Plays() || (shown > 0 && shown != in.particles.size())) {
+            failed = true;
+            std::snprintf(line, sizeof line, "node %u: the pane says %s, %zu of %zu particles show a cell; ", effect,
+                          status.Plays() ? "it plays" : "it does not play", shown, in.particles.size());
+            detail += line;
+            continue;
+        }
+        ++checked;
+        if (shown == 0) {
+            std::snprintf(line, sizeof line, "node %u: %s, no cell; ", effect, status.grid ? "unmapped" : "no grid");
+            detail += line;
+            continue;
+        }
+        ++playing;
+        // The walk as authored; then, staged from a copy, three distinct cells
+        // as the pane writes them, which shipped walks (Mid = End) never show.
+        const auto offWalk = [&](const wem::Sc2ParticleEmitterPayload& staged, const edit::Sc2FlipbookWalk& walk,
+                                 const EffectInspect& seen, usize& edges) {
+            const f32 mid = std::min(staged.flipbookMidTime, renderer::sc2::kMidTimeCeil);
+            const bool random = (staged.flags & 0x10000u) != 0;
+            const i32 cells = static_cast<i32>(staged.flipbookColumns) * static_cast<i32>(staged.flipbookRows);
+            usize wrong = 0;
+            for (const EffectInspect::Particle& q : seen.particles) {
+            const f32 a = std::clamp(q.age / q.lifetime, 0.0f, 1.0f);
+            const bool first = a <= mid;
+            const f32 from = static_cast<f32>(first ? walk.start : walk.mid);
+            const f32 to = static_cast<f32>(first ? walk.mid : walk.end);
+            const f32 x = (to - from) * (first ? a / mid : (a - mid) / (1.0f - mid)) + 0.5f;
+            const i32 want = static_cast<i32>(from + std::floor(x));
+            const i32 off = q.headCell - want;
+            // A step's rounding edge, where the age's last bit decides.
+            const f32 frac = x - std::floor(x);
+            const bool edge = frac < 1e-3f || frac > 1.0f - 1e-3f;
+            edges += edge ? 1 : 0;
+            if (random ? (off < 0 || off > cells) : (off != 0 && !(edge && std::abs(off) <= 1)))
+                ++wrong;
+            }
+            return wrong;
+        };
+        const auto& staged =
+            std::get<wem::Sc2ParticleEmitterPayload>(s.stage.document.models[0].nodes.nodes[stageNode].payload);
+        usize edges = 0;
+        const edit::Sc2FlipbookWalk shipped = edit::Sc2WalkOf(staged);
+        const usize wrong = offWalk(staged, shipped, in, edges);
+        std::snprintf(line, sizeof line, "node %u: walks %u, %u, %u%s; %zu particles, %zu off the walk (%zu on an edge)",
+                      effect, shipped.start + 1, shipped.mid + 1, shipped.end + 1,
+                      (staged.flags & 0x10000u) ? " from a random start" : "", in.particles.size(), wrong, edges);
+        detail += line;
+        failed = failed || wrong > 0;
+        const u32 cells = static_cast<u32>(staged.flipbookColumns) * staged.flipbookRows;
+        if (playing == 1 && cells >= 3) {
+            wem::Document written = document;
+            auto& w = std::get<wem::Sc2ParticleEmitterPayload>(written.models[model].nodes.nodes[effect].payload);
+            const edit::Sc2FlipbookWalk wrote{0, cells / 2, cells - 1};
+            edit::SetSc2Walk(w, wrote);
+            // Early, so a second in some particles walk each half.
+            constexpr f32 kWrittenMid = 0.2f;
+            w.flipbookMidTime = kWrittenMid;
+            w.flags &= ~0x10000u;
+            StageScene t(c);
+            EffectInspect seen;
+            if (!t.Build(effect, Always(), &written) || !t.Spawn())
+                return Say(Verdict::Fail, "the stage did not spawn node %u's written walk", effect);
+            t.Settle();
+            t.Advance(1.0f);
+            const u32 node = StageNodeOf(t, effect);
+            t.Inspect(EffectKind::Particle, M3Id(t, node), seen, renderer::kInspectParticles);
+            const auto& back =
+                std::get<wem::Sc2ParticleEmitterPayload>(t.stage.document.models[0].nodes.nodes[node].payload);
+            usize writtenEdges = 0;
+            const usize writtenWrong = offWalk(back, wrote, seen, writtenEdges);
+            usize late = 0;
+            for (const EffectInspect::Particle& q : seen.particles)
+                late += q.age > kWrittenMid * q.lifetime ? 1 : 0;
+            // And the pane reads back the three it wrote.
+            const edit::Sc2FlipbookWalk read = edit::Sc2WalkOf(back);
+            const bool readBack = read.start == wrote.start && read.mid == wrote.mid && read.end == wrote.end;
+            failed = failed || writtenWrong > 0 || late == 0 || late == seen.particles.size() || !readBack;
+            std::snprintf(line, sizeof line, "; written 1, %u, %u: %zu particles (%zu past mid), %zu off, read %u, %u, %u",
+                          cells / 2 + 1, cells, seen.particles.size(), late, writtenWrong, read.start + 1, read.mid + 1,
+                          read.end + 1);
+            detail += line;
+        }
+        detail += "; ";
+    }
+    if (checked == 0)
+        return Say(Verdict::Skip, "no StarCraft II system with a flipbook grid or mapping flies");
+    if (playing == 0 && !failed)
+        detail += "(none plays) ";
+    return Say(failed ? Verdict::Fail : Verdict::Pass, "%s", detail.c_str());
+}
+
+/// G-X7 (`x7-collisions-seen`): every child a collision spawned stands on a
+/// contact its parent's ring holds, made within 1 ms of its birth. A child
+/// born before the ring's oldest contact, or one its own rate may have made,
+/// is not asked.
+Outcome CollisionsSeen(Ctx& c) {
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    const wem::NodeTree& tree = document.models[model].nodes;
+    std::string detail;
+    bool failed = false;
+    u32 checked = 0;
+    for (const u32 effect : edit::EffectNodes(document, model, c.session->DrawnProfile())) {
+        const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&tree.nodes[effect].payload);
+        if (!p || p->isCopy() || p->collisionSpawn >= tree.size() || !(p->flags & edit::kSc2CollideTerrain))
+            continue;
+        const auto* child = std::get_if<wem::Sc2ParticleEmitterPayload>(&tree.nodes[p->collisionSpawn].payload);
+        if (!child)
+            continue;
+        // As in the model: at its bone's height, where its launches reach the ground.
+        edit::StageOptions options = Always();
+        options.motion = edit::EffectMotion::Model;
+        StageScene s(c);
+        if (!s.Build(effect, options) || !s.Spawn())
+            return Say(Verdict::Fail, "the stage did not spawn node %u", effect);
+        s.Settle();
+        s.Advance(2.0f);
+        EffectInspect parent, born;
+        const u32 stageParent = StageNodeOf(s, effect);
+        // The child is copied as a node the parent names, under the stage's own index.
+        const u32 stageChild =
+            stageParent < s.stage.document.models[0].nodes.size()
+                ? std::get<wem::Sc2ParticleEmitterPayload>(s.stage.document.models[0].nodes.nodes[stageParent].payload)
+                      .collisionSpawn
+                : wem::kInvalidNode;
+        if (!s.Inspect(EffectKind::Particle, M3Id(s, stageParent), parent, renderer::kInspectImpacts) ||
+            !s.Inspect(EffectKind::Particle, M3Id(s, stageChild), born, renderer::kInspectParticles))
+            return Say(Verdict::Fail, "node %u: its stage emitters were not found", effect);
+        // A child placed by its own shape stands that far off the contact.
+        const f32 u = StageUnit(s);
+        const f32 shape = std::max({child->outerRadius.initValue, child->shapeOuter.initValue.x,
+                                    child->shapeOuter.initValue.y, child->shapeOuter.initValue.z, 0.0f});
+        const f32 reach = (shape + 1e-3f) * u;
+        const bool ownRate = child->emissionRate.initValue > 0.0f || child->squirtAmount.initValue > 0;
+        const f32 oldest = parent.impacts.empty() ? 0.0f : parent.impacts.back().age;
+        usize asked = 0, unmatched = 0, spawning = 0;
+        f32 lo = 1e30f, hi = -1e30f;
+        for (const EffectInspect::Impact& i : parent.impacts)
+            spawning += i.spawned ? 1 : 0;
+        for (const EffectInspect::Particle& q : born.particles) {
+            if (q.age > oldest)
+                continue;
+            const Vector3f at = q.spawnOrigin * u;
+            f32 best = 1e30f, gap = 0.0f;
+            for (const EffectInspect::Impact& i : parent.impacts) {
+                if (!i.spawned)
+                    continue;
+                const f32 d = (i.position - at).length();
+                if (d <= reach && std::abs(i.age - q.age) < best) {
+                    best = std::abs(i.age - q.age);
+                    gap = i.age - q.age;
+                }
+            }
+            ++asked;
+            if (best > 1e29f) {
+                unmatched += ownRate ? 0 : 1;
+                continue;
+            }
+            lo = std::min(lo, gap);
+            hi = std::max(hi, gap);
+            if (std::abs(gap) > 1e-3f)
+                ++unmatched;
+        }
+        ++checked;
+        failed = failed || unmatched > 0 || (asked == 0 && spawning > 0);
+        char line[260];
+        std::snprintf(line, sizeof line,
+                      "node %u -> %u: %zu contacts (%zu spawning), %zu children asked, %zu without their contact, "
+                      "contact to birth %.4f..%.4f s%s; ",
+                      effect, p->collisionSpawn, parent.impacts.size(), spawning, asked, unmatched,
+                      static_cast<double>(lo <= hi ? lo : 0.0f), static_cast<double>(lo <= hi ? hi : 0.0f),
+                      ownRate ? " (it emits too)" : "");
+        detail += line;
+    }
+    if (checked == 0)
+        return Say(Verdict::Skip, "no StarCraft II system spawns on a collision");
+    return Say(failed ? Verdict::Fail : Verdict::Pass, "%s", detail.c_str());
+}
+
+// ---- X9: forces, the world (EDIT_MODE_SC2_EFFECTS_PLAN.md X9) ---------------------
+
+/// @p node's `PAR_` as an export of @p document writes it: what the runtime of
+/// the drawn file reads, the derived fallback pair included (L6).
+std::optional<m3::ParticleEmitter> ExportedParticle(const wem::Document& document, u32 node, wem::ProfileId profile) {
+    io::M3ExportOptions options;
+    options.profile = profile;
+    const io::M3ExportResult exported = io::ConvertWemToM3(document, options);
+    if (!exported.ok() || node >= exported.map.nodeEmitter.size())
+        return std::nullopt;
+    const u32 record = exported.map.nodeEmitter[node];
+    if (record >= exported.model->particleEmitters.size())
+        return std::nullopt;
+    return exported.model->particleEmitters[record];
+}
+
+/// Where each live particle of @p effect stands after @p seconds of a stage
+/// built from @p source (the session's when null) with @p options, by its
+/// birth: two stages of one effect draw the same particles, so the same keys.
+std::map<u64, Vector3f> StagedPositions(Ctx& c, u32 effect, const edit::StageOptions& options, f32 seconds,
+                                        const wem::Document* source = nullptr, f32 gravityScale = 1.0f,
+                                        i32 quality = renderer::sc2::kViewerQuality, bool* closedForm = nullptr) {
+    std::map<u64, Vector3f> out;
+    StageScene s(c);
+    if (!s.Build(effect, options, source))
+        return out;
+    // The scene's map gravity and quality, as the stage hands them (E-S2, E-S3).
+    c.service.SetSceneWorldSc2(s.id, gravityScale, quality);
+    if (!s.Spawn())
+        return out;
+    s.Settle();
+    s.Advance(seconds);
+    EffectInspect in;
+    const u32 what = renderer::kInspectParticles | (closedForm ? renderer::kInspectPaths : 0u);
+    if (!s.Inspect(EffectKind::Particle, M3Id(s, StageNodeOf(s, effect)), in, what))
+        return out;
+    if (closedForm)
+        *closedForm = in.pathSamples > 1;
+    for (const EffectInspect::Particle& q : in.particles)
+        out[q.key] = q.position;
+    return out;
+}
+
+/// How many particles two stagings share, and how many of those stand apart.
+std::pair<usize, usize> Moved(const std::map<u64, Vector3f>& a, const std::map<u64, Vector3f>& b, f32 tolerance) {
+    usize shared = 0, moved = 0;
+    for (const auto& [key, at] : a)
+        if (const auto other = b.find(key); other != b.end()) {
+            ++shared;
+            moved += (at - other->second).length() > tolerance ? 1 : 0;
+        }
+    return {shared, moved};
+}
+
+/// The first StarCraft II system that emits under Always (its largest rate),
+/// not a copy.
+u32 EmittingSc2System(const Ctx& c) {
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    for (const u32 n : edit::EffectNodes(document, model, c.session->DrawnProfile()))
+        if (const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&document.models[model].nodes.nodes[n].payload);
+            p && !p->isCopy() && edit::LargestRate(document, model, n) > 0.0f)
+            return n;
+    return wem::kInvalidNode;
+}
+
+/// G-X8 (a): With forces brings the model's fields, so the stage's export
+/// derives each system's fallback pair as the whole document's does (what the
+/// runtime collects with), and the fields push its particles.
+Outcome FieldsAsInModel(Ctx& c) {
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    const wem::ProfileId profile = c.session->DrawnProfile();
+    std::string detail;
+    bool failed = false;
+    u32 checked = 0, pushed = 0;
+    for (const u32 effect : edit::EffectNodes(document, model, profile)) {
+        const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&document.models[model].nodes.nodes[effect].payload);
+        if (!p || p->isCopy())
+            continue;
+        const std::optional<m3::ParticleEmitter> whole = ExportedParticle(document, effect, profile);
+        if (!whole || (whole->localForcesFallback == 0 && whole->worldForcesFallback == 0))
+            continue;
+        edit::StageOptions with = Always();
+        with.motion = edit::EffectMotion::Model;
+        std::optional<edit::StageDocument> stage =
+            edit::BuildEffectStageDocument(document, model, profile, effect, with);
+        if (!stage)
+            return Say(Verdict::Fail, "node %u: no stage", effect);
+        // A system only another model's fields reach (its World channels) has
+        // none of its own to bring.
+        if (stage->fields.empty())
+            continue;
+        u32 stageNode = wem::kInvalidNode;
+        for (const edit::StageDocument::Emitter& e : stage->emitters)
+            if (e.source == effect)
+                stageNode = e.stage;
+        const std::optional<m3::ParticleEmitter> staged = ExportedParticle(stage->document, stageNode, profile);
+        const bool same = staged && staged->localForcesFallback == whole->localForcesFallback &&
+                          staged->worldForcesFallback == whole->worldForcesFallback;
+        // And the push itself: the same stage without its fields.
+        edit::StageOptions without = with;
+        without.withForces = false;
+        const auto [shared, moved] =
+            Moved(StagedPositions(c, effect, with, 2.0f), StagedPositions(c, effect, without, 2.0f),
+                  1e-3f * edit::EditSize(document, 1.0f));
+        ++checked;
+        pushed += moved > 0 ? 1 : 0;
+        failed = failed || !same;
+        char line[260];
+        std::snprintf(line, sizeof line,
+                      "node %u: %zu fields brought, fallback %04X/%04X in the model and %04X/%04X on the stage, "
+                      "%zu of %zu particles pushed at 2 s; ",
+                      effect, stage->fields.size(), whole->localForcesFallback, whole->worldForcesFallback,
+                      staged ? staged->localForcesFallback : 0u, staged ? staged->worldForcesFallback : 0u, moved,
+                      shared);
+        detail += line;
+    }
+    if (checked == 0)
+        return Say(Verdict::Skip, "no StarCraft II system the model's own fields reach");
+    failed = failed || pushed == 0;
+    return Say(failed ? Verdict::Fail : Verdict::Pass, "%s", detail.c_str());
+}
+
+/// G-X8 (b): the stage's blast, on World Explosion, pushes a system that takes
+/// that channel and not one that takes Local 1 alone.
+Outcome BlastWorldOnly(Ctx& c) {
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    edit::StageOptions off = Always();
+    off.withForces = false;
+    edit::StageOptions on = off;
+    on.blastStrength = 400.0f;
+    // The first system with particles in the blast while it fires: the same
+    // system taking World Explosion, then Local 1 alone.
+    for (const u32 effect : edit::EffectNodes(document, model, c.session->DrawnProfile())) {
+        const auto* found = std::get_if<wem::Sc2ParticleEmitterPayload>(&document.models[model].nodes.nodes[effect].payload);
+        if (!found || found->isCopy() || edit::LargestRate(document, model, effect) <= 0.0f)
+            continue;
+        std::string detail;
+        usize movedWorld = 0, movedLocal = 0;
+        for (const bool world : {true, false}) {
+            wem::Document copy = document;
+            auto& p = std::get<wem::Sc2ParticleEmitterPayload>(copy.models[model].nodes.nodes[effect].payload);
+            // World Explosion is the second World channel; Local 1 the first local.
+            p.worldForces = world ? 0x2u : 0u;
+            p.localForces = world ? 0u : 0x1u;
+            const auto [shared, moved] = Moved(StagedPositions(c, effect, on, 1.0f, &copy),
+                                               StagedPositions(c, effect, off, 1.0f, &copy),
+                                               1e-3f * edit::EditSize(copy, 1.0f));
+            (world ? movedWorld : movedLocal) = moved;
+            char line[160];
+            std::snprintf(line, sizeof line, "%s: %zu of %zu particles moved by the blast; ",
+                          world ? "on World Explosion" : "on Local 1", moved, shared);
+            detail += line;
+        }
+        if (movedWorld == 0 && movedLocal == 0)
+            continue;
+        return Say(movedWorld > 0 && movedLocal == 0 ? Verdict::Pass : Verdict::Fail, "node %u, %s", effect,
+                   detail.c_str());
+    }
+    return Say(Verdict::Skip, "no StarCraft II system has particles in the blast while it fires");
+}
+
+/// G-X8 (c), L6: a field added on Local 1 (or, where the model's own fields
+/// take it, the first local channel they leave free) under a system that takes
+/// it is in its exported record's derived local pair, and pushes on the stage.
+Outcome LocalFieldExported(Ctx& c) {
+    const u32 effect = EmittingSc2System(c);
+    if (effect == wem::kInvalidNode)
+        return Say(Verdict::Skip, "no StarCraft II system that emits");
+    const u32 model = c.session->ModelIndex();
+    const wem::ProfileId profile = c.session->DrawnProfile();
+    wem::Document bare = c.session->Document();
+    u32 taken = 0;
+    for (const wem::Node& n : bare.models[model].nodes.nodes)
+        if (const auto* f = std::get_if<wem::ForceFieldPayload>(&n.payload); f && !n.removed)
+            taken |= f->channels;
+    u32 channel = 0;
+    while (channel < 16 && (taken & (1u << channel)))
+        ++channel;
+    if (channel == 16)
+        return Say(Verdict::Skip, "node %u: the model's fields take every local channel", effect);
+    const u32 bit = 1u << channel;
+    auto& p = std::get<wem::Sc2ParticleEmitterPayload>(bare.models[model].nodes.nodes[effect].payload);
+    p.localForces = static_cast<u16>(p.localForces | bit);
+    wem::Document fielded = bare;
+    wem::NodeTree& tree = fielded.models[model].nodes;
+    wem::Node node;
+    node.name = "x9 local field";
+    node.kind = wem::NodeKind::ForceField;
+    node.parent = tree.nodes[effect].parent;
+    wem::ForceFieldPayload field;
+    field.kind = wem::ForceKind::Directional;
+    field.volume = wem::ForceVolume::Sphere;
+    field.unbounded = true;
+    field.affectsBodies = false;
+    field.channels = bit;
+    field.strength = 50.0f;
+    field.width = 1000.0f * edit::EditSize(fielded, 1.0f);
+    node.payload = field;
+    tree.add(std::move(node));
+    const std::optional<m3::ParticleEmitter> without = ExportedParticle(bare, effect, profile);
+    const std::optional<m3::ParticleEmitter> with = ExportedParticle(fielded, effect, profile);
+    if (!without || !with)
+        return Say(Verdict::Fail, "node %u: no record exported", effect);
+    edit::StageOptions options = Always();
+    const auto [shared, moved] = Moved(StagedPositions(c, effect, options, 1.0f, &fielded),
+                                       StagedPositions(c, effect, options, 1.0f, &bare),
+                                       1e-3f * edit::EditSize(bare, 1.0f));
+    const bool derived = (with->localForcesFallback & bit) != 0 && (without->localForcesFallback & bit) == 0;
+    return Say(derived && moved > 0 ? Verdict::Pass : Verdict::Fail,
+               "node %u, Local %u: local fallback %04X without the field, %04X with it; %zu of %zu particles pushed",
+               effect, channel + 1, without->localForcesFallback, with->localForcesFallback, moved, shared);
+}
+
+/// E-S2: the scene's map gravity scales a falling system's gravity on the
+/// closed form whatever its flags, and on Euler steps only under 0x20000, as
+/// the game's two paths do (SC2_PARTICLE_RE.md §15.6, OP11b; OP9).
+Outcome GravityScale(Ctx& c) {
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    std::string detail;
+    bool failed = false;
+    u32 checked = 0;
+    for (const u32 effect : edit::EffectNodes(document, model, c.session->DrawnProfile())) {
+        const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&document.models[model].nodes.nodes[effect].payload);
+        if (!p || p->isCopy() || p->gravity == 0.0f || edit::LargestRate(document, model, effect) <= 0.0f)
+            continue;
+        edit::StageOptions options = Always();
+        options.withForces = false;
+        bool closed = false;
+        const std::map<u64, Vector3f> one = StagedPositions(c, effect, options, 1.0f, nullptr, 1.0f,
+                                                            renderer::sc2::kViewerQuality, &closed);
+        const std::map<u64, Vector3f> quarter = StagedPositions(c, effect, options, 1.0f, nullptr, 0.25f);
+        const auto [shared, moved] = Moved(one, quarter, 1e-3f * edit::EditSize(document, 1.0f));
+        if (shared == 0)
+            continue;
+        const bool flagged = (p->flags & 0x20000u) != 0;
+        const bool expected = closed || flagged;
+        ++checked;
+        failed = failed || (moved > 0) != expected;
+        char line[200];
+        std::snprintf(line, sizeof line, "node %u (%s%s): %zu of %zu particles moved at a quarter's gravity; ", effect,
+                      closed ? "closed form" : "Euler", flagged ? ", 0x20000" : "", moved, shared);
+        detail += line;
+    }
+    if (checked == 0)
+        return Say(Verdict::Skip, "no StarCraft II system with gravity emits");
+    return Say(failed ? Verdict::Fail : Verdict::Pass, "%s", detail.c_str());
+}
+
+/// E-S3: at the lowest quality a system with an LOD row emits less, or
+/// nothing where its cut row cuts it; at the viewer's it emits as it did.
+Outcome QualityCuts(Ctx& c) {
+    const wem::Document& document = c.session->Document();
+    const u32 model = c.session->ModelIndex();
+    std::string detail;
+    bool failed = false;
+    u32 checked = 0;
+    for (const u32 effect : edit::EffectNodes(document, model, c.session->DrawnProfile())) {
+        const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&document.models[model].nodes.nodes[effect].payload);
+        if (!p || p->isCopy() || (p->lodCut == 0 && p->lodReduce == 0) || edit::LargestRate(document, model, effect) <= 0.0f)
+            continue;
+        edit::StageOptions options = Always();
+        options.withForces = false;
+        const usize ultra = StagedPositions(c, effect, options, 1.0f).size();
+        const usize low = StagedPositions(c, effect, options, 1.0f, nullptr, 1.0f, 0).size();
+        if (ultra == 0)
+            continue;
+        ++checked;
+        const bool cut = p->lodCut != 0;
+        failed = failed || (cut ? low != 0 : low >= ultra);
+        char line[160];
+        std::snprintf(line, sizeof line, "node %u (cut row %u, reduce row %u): %zu at the viewer's, %zu at the lowest; ",
+                      effect, p->lodCut, p->lodReduce, ultra, low);
+        detail += line;
+    }
+    if (checked == 0)
+        return Say(Verdict::Skip, "no StarCraft II system with an LOD row emits");
+    return Say(failed ? Verdict::Fail : Verdict::Pass, "%s", detail.c_str());
+}
+
 struct Case {
     const char* name;
     Outcome (*run)(Ctx&);
@@ -1845,6 +3852,27 @@ constexpr Case kCases[] = {
     {"s2-parc-is-a-slot", ParcIsASlot},
     {"s3-ribbon-as-in-model-m3", RibbonAsInModelM3},
     {"s4-created-emitter-plays", CreatedEmitterPlays},
+    {"x0-frame-is-runtime", FrameIsRuntime},
+    {"x0-inspect-sc2-positions", InspectSc2Positions},
+    {"x0-inspect-sc2-quads", InspectSc2Quads},
+    {"x0-inspect-sc2-nodes", InspectSc2Nodes},
+    {"x1-paths-match-live", PathsMatchLive},
+    {"x8-forecast-is-live", ForecastIsLive},
+    {"x8-ribbon-handles-land", RibbonHandlesLand},
+    {"x8-forecast-budget", ForecastBudget},
+    {"x8b-ribbon-handles-land", WaveHandlesLand},
+    {"x8b-edge-on-is-live", EdgeOnIsLive},
+    {"x8c-cones-bound-the-curve", ConesBoundTheCurve},
+    {"x4-band-holds", BandHolds},
+    {"x4-kill-sphere", KillSphere},
+    {"x5-model-pose", ModelPoseIsLook},
+    {"x6-flipbook-status", FlipbookStatusIsLive},
+    {"x7-collisions-seen", CollisionsSeen},
+    {"x9-fields-as-in-model", FieldsAsInModel},
+    {"x9-blast-world-only", BlastWorldOnly},
+    {"x9-local-field-exported", LocalFieldExported},
+    {"x9-gravity-scale", GravityScale},
+    {"x9-quality", QualityCuts},
 };
 
 } // namespace

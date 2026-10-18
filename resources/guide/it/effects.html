@@ -122,6 +122,7 @@
 <a class="sec" href="effects.html#controls">I controlli che contano di più</a>
 <a class="sec" href="effects.html#setup">Come impostarla</a>
 <a class="sec" href="effects.html#work">Come procede il lavoro</a>
+<a class="sec" href="effects.html#sc2">I sistemi e i nastri di StarCraft II</a>
 </div>
 <div class="nav-ch part" data-ch="animations">
 <a class="ch" href="animations.html"><span class="n"></span>Animazioni</a>
@@ -344,7 +345,7 @@
 
 <h2 id="for">A cosa serve</h2>
 <p>Un effetto è un nodo, ed è in <a href="nodes.html">Nodi</a> che viene posizionato e collegato. Ma ciò che ne fa un effetto è un lungo modulo di numeri e un aspetto che si vede solo in movimento. Perciò quest'area di lavoro toglie il modello dallo schermo e riproduce l'effetto da solo, ogni volta allo stesso modo, così che una modifica si veda per quello che è.</p>
-<p>I tipi sono quelli di Warcraft III. Li nomina il suggerimento di <span class="ui">Nuovo</span>: «Crea un effetto accanto a quello selezionato, sul suo genitore: emettitore di particelle 2, nastro, emettitore PopcornFX o emettitore di particelle.» La barra laterale ha <span class="ui">Effetti</span> solo per un modello il cui profilo può contenerne uno.</p>
+<p>I tipi di Warcraft III sono quelli che nomina il suggerimento di <span class="ui">Nuovo</span>: Crea un effetto accanto a quello selezionato, sul suo genitore: emettitore di particelle 2, nastro, emettitore PopcornFX o emettitore di particelle. Quelli di un modello StarCraft II o Heroes sono i suoi sistemi di particelle, le sue scie e i suoi nastri spline, più sotto. La barra laterale ha <span class="ui">Effetti</span> solo per un modello il cui profilo può contenerne uno.</p>
 
 <h2 id="controls">I controlli che contano di più</h2>
 <div class="tw">
@@ -387,6 +388,32 @@
   <li>Leggi <span class="ui">Numeri</span>. Conta le particelle vive sul palco rispetto a ciò che il gioco riserva all'emettitore, e il modulo stampa un avviso in arancione dove un'impostazione rischia di andare storta.</li>
 </ol>
 <div class="note"><p><strong>Un nastro deve muoversi.</strong> Un nastro è una scia, quindi da fermo non disegna nulla. Dai al palco un <span class="ui">Movimento</span> diverso da <span class="ui">Fermo</span>.</p></div>
+
+<h2 id="sc2">I sistemi e i nastri di StarCraft II</h2>
+<p>Gli effetti di un modello StarCraft II girano sul palco con il codice di particelle e nastri del gioco stesso, quindi ciò che si muove lì si muove come nel gioco. Gli strumenti cambiano con il tipo. Un sistema di particelle ha questi:</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controllo</th><th>Cosa fa</th><th>Tasto</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Forma</span></td><td>Dove nasce una particella: trascina un lato del box o del piano, o il bordo della sfera, del cilindro o del disco. Ogni dimensione è centrata, quindi si sposta anche il lato opposto.</td><td class="keys"><kbd>1</kbd></td></tr>
+      <tr><td><span class="ui">Direzione</span></td><td>Verso dove partono le particelle: le direzioni che dà loro la regola di lancio. Per un cono, trascina il rombo per puntarlo (beccheggio e imbardata) e i due punti per le aperture orizzontale e verticale; le altre regole disegnano i lanci delle particelle nate in tutta la forma.</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">Volo</span></td><td>Come vanno le particelle: la fascia in cui volano tutte, frenate dal loro attrito e tirate dalla loro gravità, come le muove il gioco. Trascina i rombi per la velocità e il suo estremo casuale, la freccia per la gravità, i punti per le due durate e la barra per l&#x27;attrito.</td><td class="keys"><kbd>3</kbd></td></tr>
+      <tr><td><span class="ui">Aspetto</span></td><td>La particella stessa alla nascita, a metà della dimensione e alla morte, come il gioco la costruisce per questa vista: trascina un angolo per la dimensione lì, il rombo per la rotazione, l&#x27;anello per far scorrere la metà lungo il volo, e la maniglia propria del tipo disegnato.</td><td class="keys"><kbd>5</kbd></td></tr>
+      <tr><td><span class="ui">Campo</span></td><td>Ciò che una particella subisce dopo il lancio: trascina il punto della sfera rossa per il raggio di eliminazione, il bordo del tubo e il rombo per il rumore e il margine in cui entra e, con la collisione col terreno, la cima del rimbalzo per il rimbalzo e il suo atterraggio per l&#x27;attrito.</td><td class="keys"><kbd>6</kbd></td></tr>
+      <tr><td><span class="ui">Curva</span><br><span class="ui">Onde</span></td><td>Una scia ha i propri <span class="ui">Forma</span>, <span class="ui">Volo</span>, <span class="ui">Onde</span>, <span class="ui">Aspetto</span> e <span class="ui">Campo</span>; un nastro spline ha <span class="ui">Curva</span>, <span class="ui">Onde</span>, <span class="ui">Aspetto</span> e <span class="ui">Campo</span>. L&#x27;unica curva del nastro, come la traccia il gioco: trascina uno dei suoi quattro punti. Maiusc sul punto di una tangente ne cambia il fattore mantenendo la direzione.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Sotto l'elenco, il pannello aggiunge le sezioni proprie di un sistema, e il palco alcune cose sue:</p>
+<ul>
+  <li><strong><span class="ui">Flipbook</span>.</strong> Se le sue celle si riproducono, cosa che decide il materiale, non il sistema: una griglia che il materiale lascia senza mappatura offre <span class="ui">Riproduci come flipbook</span>. Un trascinamento sulle celle fissa dove il percorso inizia e finisce, con <span class="ui">Metà</span> a metà strada.</li>
+  <li><strong><span class="ui">Vita</span>.</strong> La vita di una particella, dalla nascita alla morte, in cinque corsie, ognuna disegnata con la curva del gioco stesso: <span class="ui">Colore</span>, <span class="ui">Alfa</span>, <span class="ui">Dimensione</span>, <span class="ui">Rotazione</span> e <span class="ui">Celle</span>. Ogni corsia ha la sua <span class="ui">Metà</span>, un <span class="ui">Collega</span> che sposta insieme i punti di metà, e la sua levigatura; trascina una chiave, il punto di metà o la barra di un mantenimento.</li>
+  <li><strong><span class="ui">Modelli</span>.</strong> I modelli che un sistema lancia al posto dei suoi quad. <span class="ui">Aggiungi</span> ne sceglie uno dai dati del gioco, e <span class="ui">Asse di rotazione casuale</span> fa ruotare ognuno su un asse suo.</li>
+  <li><strong><span class="ui">Spinto da</span>.</strong> I campi di forza del modello che usano i canali del sistema. Ogni forza si modifica qui come la modifica Fisica, un annullamento per trascinamento; <span class="ui">Mostra in Fisica</span> apre il resto.</li>
+  <li><strong>La famiglia.</strong> Nell'elenco, il figlio di scia di un sistema (<span class="ui">scia</span>) e il suo figlio di collisione (<span class="ui">all&#x27;urto</span>) stanno sotto di esso, con i suoi punti di emissione (<span class="ui">punto</span>). Una voce che mostra <span class="ui">non scatta mai</span> dice perché quando il puntatore vi si ferma, e il suo menu del clic destro cambia o rimuove il collegamento.</li>
+  <li><strong><span class="ui">Mondo</span> e <span class="ui">Con forze</span>.</strong> Accanto a <span class="ui">Mostra</span>, <span class="ui">Con forze</span> porta sul palco i campi di forza del modello, così spingono lì come nel modello. Accanto a <span class="ui">Emissione</span>, <span class="ui">Mondo</span> imposta la gravità della mappa, un vento e un'esplosione propri del palco, e la <span class="ui">Qualità</span> con cui il palco gira.</li>
+  <li><strong><span class="ui">Lenti</span>.</strong> Nel menu della barra della vista, sei lenti leggono un sistema: <span class="ui">Nascite</span>, <span class="ui">Velocità</span>, <span class="ui">Collisioni</span>, <span class="ui">Ordine di disegno</span>, <span class="ui">Figli</span> e <span class="ui">Forze</span>.</li>
+</ul>
 
 <p class="next"><a href="animations.html">Avanti: Animazioni</a></p>
 

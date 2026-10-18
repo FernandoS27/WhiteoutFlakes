@@ -66,6 +66,12 @@ public:
     ///        ribbons at all until it was respawned.
     void ResetTrails();
 
+    /// @brief Every emitter, now and later, keeps the replay seed after each of
+    ///        its last @p ticks ticks (`RibbonEmitter::KeepReplayHistory`), for
+    ///        a ribbon forecast to start mid-run. A host's stage scene turns it
+    ///        on; 0, the default, keeps none.
+    void KeepReplayHistory(u32 ticks);
+
     RibbonEmitter* GetEmitter(ModelId model, i32 emitterId);
     const RibbonEmitter* GetEmitter(ModelId model, i32 emitterId) const;
 
@@ -91,6 +97,11 @@ public:
     ///        gathers each frame before the ribbons tick. Null pushes nothing.
     void SetForceFieldsSc2(const ::whiteout::flakes::renderer::sc2::ForceFieldScene* scene) {
         forces_ = scene;
+    }
+    /// @brief The scene's StarCraft II graphics quality (E-S3), handed to every
+    ///        emitter before its tick.
+    void SetQualitySc2(i32 quality) {
+        quality_ = quality;
     }
 
     /// @brief Build one model's triangles into `outVertices`, appending the
@@ -126,6 +137,8 @@ private:
     /// One emitter's tick with the fields its model and the scene hold.
     void UpdateWithFields(ModelId model, RibbonEmitter& em, f32 dt);
 
+    u32 historyTicks_ = 0;
+
     /// The mutex guards the map's STRUCTURE, not the emitters in it:
     /// registration happens on the load thread and the per-frame walks are
     /// the frame's. That is why `GetEmitter` may hand back a pointer the
@@ -135,6 +148,7 @@ private:
     /// Per frozen model, the time its emitters owe (SimulateModel).
     std::map<ModelId, f32> owed_;
     const ::whiteout::flakes::renderer::sc2::ForceFieldScene* forces_ = nullptr;
+    i32 quality_ = ::whiteout::flakes::renderer::sc2::kViewerQuality;
 };
 
 } // namespace whiteout::flakes::renderer::ribbon

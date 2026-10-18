@@ -54,21 +54,30 @@ enum class Kind : u8 {
     Madd,
     M3a,   ///< Each external animation's containers, as the `.m3a` holds them.
     Rules, ///< `CheckEditorRules` on the export.
+    Par,   ///< Each `PAR_`, by bytes, its material by name and its fallback pair apart.
+    Parf,  ///< Each `PAR_`'s fallback force pair, which the exporter derives.
+    Parc,  ///< Each `PARC`.
+    Rib,   ///< Each `RIB_`, as `Par` is.
+    Ribf,  ///< Each `RIB_`'s fallback force pair.
+    For,   ///< Each `FOR_`.
     Count,
 };
 
 constexpr std::array<const char*, static_cast<usize>(Kind::Count)> kKindNames = {
     "rig",  "skin", "seqs", "stc",  "ids",  "sts",  "evnt", "bbsc", "patu", "trgd", "ikjt", "ssgs",
     "shbx", "atvl", "proj", "att",  "cam",  "lite", "msec", "mat",  "cms",  "madd", "m3a",  "rules",
+    "par",  "parf", "parc", "rib",  "ribf", "for",
 };
 
 /// The kinds a phase has made its own: anything but `same` fails the case.
 /// S1 claims all but `skin`, whose palettes the import's weld may reorder
-/// and which is reported.
+/// and which is reported. X0 claims the effects but `rib`: two shipped ribbons
+/// key `rotationAnimation` with AnimRef flag 0x8, which nothing carries.
 constexpr std::array kClaimed = {Kind::Rig,  Kind::Seqs, Kind::Stc,  Kind::Ids,  Kind::Sts,  Kind::Evnt,
                                  Kind::Bbsc, Kind::Patu, Kind::Trgd, Kind::Ikjt, Kind::Ssgs, Kind::Shbx,
                                  Kind::Atvl, Kind::Proj, Kind::Att,  Kind::Cam,  Kind::Lite, Kind::Msec,
-                                 Kind::Mat,  Kind::Cms,  Kind::Madd, Kind::M3a,  Kind::Rules};
+                                 Kind::Mat,  Kind::Cms,  Kind::Madd, Kind::M3a,  Kind::Rules, Kind::Par,
+                                 Kind::Parf, Kind::Parc, Kind::Ribf, Kind::For};
 
 enum class Verdict : u8 { Absent, Same, Differs, Lost, Gained, Count };
 
@@ -179,11 +188,197 @@ inline std::vector<const m3::SubTrackContainer*> ContainersOf(const m3::Model& m
     return out;
 }
 
+/// The name of the material a `MATM` entry maps to: what an emitter's
+/// material index means, since the export may number them otherwise.
+inline std::string MaterialNameOf(const m3::Model& model, u32 index) {
+    if (index >= model.materialMaps.size())
+        return "#" + std::to_string(index);
+    const m3::MaterialMap& map = model.materialMaps[index];
+    const u32 at = map.materialIndex;
+    switch (map.materialType) {
+    case m3::MaterialType::Standard:
+        return at < model.standardMaterials.size() ? model.standardMaterials[at].name : "?";
+    case m3::MaterialType::Composite:
+        return at < model.compositeMaterials.size() ? model.compositeMaterials[at].name : "?";
+    case m3::MaterialType::DataDriven:
+        return at < model.dataDrivenMaterials.size() ? model.dataDrivenMaterials[at].materialName : "?";
+    default:
+        return "type" + std::to_string(static_cast<u32>(map.materialType)) + ":" + std::to_string(at);
+    }
+}
+
+/// What an AnimRef holds that nothing reads: its last word always, and its
+/// interpolation and flags where nothing keys it. The export states them as
+/// its defaults, so they are quieted and a record compares by what it holds.
+/// An id of -1, which Heroes gives the refs it never animates (several share
+/// it), names no track as 0 does; the export writes 0. A keyed ref's row is
+/// read once, as whether it is 0 -- the loader then sets flag 0x10, by which
+/// it steps -- so it is quieted to that: a stepping ref states a zero row,
+/// the export's spelling, and any other states 1.
+template <class T>
+void QuietRef(m3::AnimRef<T>& ref, const std::set<u32>& keyed) {
+    ref.unused = -1;
+    if (keyed.count(ref.animId) != 0) {
+        const bool step = (ref.flags & 0x10u) != 0 || ref.interpType == 0;
+        ref.interpType = step ? 0 : 1;
+        ref.flags = static_cast<u16>(ref.flags & ~0x10u);
+        return;
+    }
+    ref.interpType = 0;
+    ref.flags = 0;
+    if (ref.animId == 0xFFFFFFFFu)
+        ref.animId = 0;
+}
+
+inline std::set<u32> KeyedIds(const m3::Model& model) {
+    std::set<u32> out;
+    for (const m3::SubTrackContainer& stc : model.subTrackCollections)
+        out.insert(stc.animIds.begin(), stc.animIds.end());
+    return out;
+}
+
+template <class F>
+inline void EachRef(m3::ParticleEmitter& p, F&& f) {
+    f(p.initialSpeed);
+    f(p.initialSpeedRandom);
+    f(p.initialYaw);
+    f(p.initialPitch);
+    f(p.initialHorizontal);
+    f(p.initialVertical);
+    f(p.lifetime);
+    f(p.lifetimeRandom);
+    f(p.sizeAnimation);
+    f(p.rotationAnimation);
+    f(p.colorStart);
+    f(p.colorMid);
+    f(p.colorEnd);
+    f(p.emissionRate);
+    f(p.shapeOuter);
+    f(p.shapeInner);
+    f(p.outerRadius);
+    f(p.innerRadius);
+    f(p.sizeRandomAnimation);
+    f(p.rotationRandomAnimation);
+    f(p.colorStartRandom);
+    f(p.colorMidRandom);
+    f(p.colorEndRandom);
+    f(p.squirtAmount);
+    f(p.pitchAmplitude);
+    f(p.pitchFrequency);
+    f(p.yawAmplitude);
+    f(p.yawFrequency);
+    f(p.speedAmplitude);
+    f(p.speedFrequency);
+    f(p.sizeAmplitude);
+    f(p.sizeFrequency);
+    f(p.alphaAmplitude);
+    f(p.alphaFrequency);
+    f(p.colorAmplitude);
+    f(p.colorFrequency);
+    f(p.rotationAmplitude);
+    f(p.rotationFrequency);
+    f(p.horizontalAmplitude);
+    f(p.horizontalFrequency);
+    f(p.verticalAmplitude);
+    f(p.verticalFrequency);
+    f(p.particleVelocity);
+    f(p.phaseShift);
+    f(p.alphaThreshold);
+    f(p.uvOffset);
+    f(p.uvAngle);
+    f(p.uvTiling);
+    f(p.lowerBound);
+    f(p.upperBound);
+    f(p.trailEmissionRate);
+    for (m3::AnimRef<Vector3f>& point : p.splineLineData)
+        f(point);
+}
+
+template <class F>
+inline void EachRef(m3::ParticleEmitterCopy& c, F&& f) {
+    f(c.emissionRate);
+    f(c.squirtAmount);
+}
+
+template <class F>
+inline void EachRef(m3::RibbonEmitter& r, F&& f) {
+    f(r.initialSpeed);
+    f(r.initialSpeedRandom);
+    f(r.initialYaw);
+    f(r.initialPitch);
+    f(r.initialHorizontal);
+    f(r.initialVertical);
+    f(r.lifetime);
+    f(r.lifetimeRandom);
+    f(r.sizeAnimation);
+    f(r.rotationAnimation);
+    f(r.colorStart);
+    f(r.colorMid);
+    f(r.colorEnd);
+    f(r.maxLength);
+    f(r.active);
+    f(r.yawAmplitude);
+    f(r.yawFrequency);
+    f(r.pitchAmplitude);
+    f(r.pitchFrequency);
+    f(r.speedAmplitude);
+    f(r.speedFrequency);
+    f(r.sizeAmplitude);
+    f(r.sizeFrequency);
+    f(r.alphaAmplitude);
+    f(r.alphaFrequency);
+    f(r.particleVelocity);
+    f(r.overlay);
+    for (m3::SplineRibbon& point : r.splineRibbons) {
+        f(point.velocityBaseFactor);
+        f(point.velocityEndFactor);
+        f(point.yawAmplitude);
+        f(point.yawFrequency);
+        f(point.pitchAmplitude);
+        f(point.pitchFrequency);
+        f(point.velocityAmplitude);
+        f(point.velocityFrequency);
+        f(point.yaw);
+        f(point.pitch);
+    }
+}
+
+template <class F>
+inline void EachRef(m3::Force& force, F&& f) {
+    f(force.strength);
+    f(force.width);
+    f(force.height);
+    f(force.length);
+}
+
+/// Each emitter and force record's AnimRefs quieted (`QuietRef`).
+template <class Record>
+void Quiet(Record& record, const std::set<u32>& keyed) {
+    EachRef(record, [&](auto& ref) { QuietRef(ref, keyed); });
+}
+
+/// A `PARC` by what it holds, at one record version.
+inline std::string CopyOf(const m3::Model& model, u32 index, const std::set<u32>& keyed) {
+    if (index >= model.particleEmitterCopies.size())
+        return "#" + std::to_string(index);
+    m3::ParticleEmitterCopy copy = model.particleEmitterCopies[index];
+    copy.forceVersion(-1);
+    Quiet(copy, keyed);
+    Sig one;
+    one.Bytes(AloneBytes([&](m3::Model& m) { m.particleEmitterCopies = {copy}; }));
+    return one.str();
+}
+
 /// @p model's records of @p kind as text. @p sequences limits the sequence
 /// kinds to the first ones -- the base model's, before any merged `.m3a`.
 /// @p flagsOf states each bone's flags the way the original would.
-inline std::string Signature(const m3::Model& model, Kind kind, usize sequences, const m3::Model& flagsOf) {
+/// @p keyedIn, when given, is the model whose keyed ids the effect kinds quiet
+/// by: the export's for both sides, since it keys what an attached `.m3a` did.
+inline std::string Signature(const m3::Model& model, Kind kind, usize sequences, const m3::Model& flagsOf,
+                             const m3::Model* keyedIn = nullptr) {
     Sig sig;
+    const std::set<u32> keyed =
+        kind >= Kind::Par && kind <= Kind::For ? KeyedIds(keyedIn ? *keyedIn : model) : std::set<u32>{};
     sequences = std::min(sequences, model.sequences.size());
     switch (kind) {
     case Kind::Rig: {
@@ -409,6 +604,73 @@ inline std::string Signature(const m3::Model& model, Kind kind, usize sequences,
             sig << line;
         return sig.str();
     }
+    case Kind::Par:
+        for (const m3::ParticleEmitter& emitter : model.particleEmitters) {
+            // At one record version: the export writes the newest.
+            m3::ParticleEmitter bare = emitter;
+            bare.localForcesFallback = bare.worldForcesFallback = 0;
+            bare.materialIndex = 0;
+            bare.copyIndices.clear();
+            bare.forceVersion(-1);
+            Quiet(bare, keyed);
+            sig << MaterialNameOf(model, emitter.materialIndex);
+            // Its copies by what they hold: the export numbers them in node order.
+            std::vector<std::string> copies;
+            for (const u32 index : emitter.copyIndices)
+                copies.push_back(CopyOf(model, index, keyed));
+            std::sort(copies.begin(), copies.end());
+            for (const std::string& copy : copies)
+                sig << copy;
+            sig.Bytes(AloneBytes([&](m3::Model& m) { m.particleEmitters = {bare}; }));
+            sig.Line();
+        }
+        return sig.str();
+    case Kind::Parf:
+        for (const m3::ParticleEmitter& emitter : model.particleEmitters)
+            sig << emitter.localForcesFallback << emitter.worldForcesFallback;
+        return model.particleEmitters.empty() ? std::string{} : sig.str();
+    case Kind::Parc: {
+        if (model.particleEmitterCopies.empty())
+            return {};
+        // As a set: a copy is named by its place only in its source's
+        // `copyIndices`, which `Par` reads by content, and the export writes
+        // them in node order.
+        std::vector<std::string> each;
+        for (u32 c = 0; c < model.particleEmitterCopies.size(); ++c)
+            each.push_back(CopyOf(model, c, keyed));
+        std::sort(each.begin(), each.end());
+        for (const std::string& line : each)
+            sig << line;
+        return sig.str();
+    }
+    case Kind::Rib:
+        for (const m3::RibbonEmitter& emitter : model.ribbonEmitters) {
+            m3::RibbonEmitter bare = emitter;
+            bare.localForcesFallback = bare.worldForcesFallback = 0;
+            bare.materialIndex = 0;
+            bare.forceVersion(-1);
+            Quiet(bare, keyed);
+            sig << MaterialNameOf(model, emitter.materialIndex);
+            sig.Bytes(AloneBytes([&](m3::Model& m) { m.ribbonEmitters = {bare}; }));
+            sig.Line();
+        }
+        return sig.str();
+    case Kind::Ribf:
+        for (const m3::RibbonEmitter& emitter : model.ribbonEmitters)
+            sig << emitter.localForcesFallback << emitter.worldForcesFallback;
+        return model.ribbonEmitters.empty() ? std::string{} : sig.str();
+    case Kind::For:
+        if (model.forces.empty())
+            return {};
+        return sig
+            .Bytes(AloneBytes([&](m3::Model& m) {
+                m.forces = model.forces;
+                for (m3::Force& force : m.forces) {
+                    force.forceVersion(-1);
+                    Quiet(force, keyed);
+                }
+            }))
+            .str();
     case Kind::Count:
         break;
     }
@@ -471,6 +733,23 @@ inline m3::Model Expected(const m3::Model& original, const std::vector<m3::Model
         keyedNow(light.intensityMultiplier);
         keyedNow(light.attenuationStart);
     }
+    // So with an effect's, and one a few shipped files key and leave unbound:
+    // the export states every keyed ref bound, as it does a bone's.
+    const auto boundNow = [&](auto& ref) {
+        keyedNow(ref);
+        if (ref.flags == 0 && own.count(ref.animId) != 0) {
+            ref.flags = 0x6;
+            ref.interpType = 1;
+        }
+    };
+    for (m3::ParticleEmitter& particle : out.particleEmitters)
+        EachRef(particle, boundNow);
+    for (m3::ParticleEmitterCopy& copy : out.particleEmitterCopies)
+        EachRef(copy, boundNow);
+    for (m3::RibbonEmitter& ribbon : out.ribbonEmitters)
+        EachRef(ribbon, boundNow);
+    for (m3::Force& force : out.forces)
+        EachRef(force, boundNow);
     for (m3::StandardMaterial& material : out.standardMaterials) {
         if (material.getVersion() >= 19 && material.normalBlendFactors.size() < 4)
             material.flags &= ~m3::MaterialFlag::NormalBlend;

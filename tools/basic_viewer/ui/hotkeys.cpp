@@ -289,6 +289,10 @@ constexpr Command kCommands[] = {
     // Beside Set Key's K.
     {H::CopyKey, "copy_key", G::Animation, kAnimations, {K(kShift | ImGuiKey_K)}},
     {H::MulticopyKeys, "multicopy_keys", G::Animation, kAnimations, {K(kCtrl | kShift | ImGuiKey_K)}},
+
+    // After the other four: a StarCraft II ribbon's tools take six.
+    {H::EffectsTool5, "effects_tool_5", G::Effects, kEffects, {K(ImGuiKey_5)}},
+    {H::EffectsTool6, "effects_tool_6", G::Effects, kEffects, {K(ImGuiKey_6)}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

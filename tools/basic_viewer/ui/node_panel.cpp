@@ -875,6 +875,27 @@ void NodeInspector::BuildCreateTab(edit::EditSession& session, wem::NodeTree& tr
             ImGui::SetTooltip("%s", T("viewport.view.create_camera.tip"));
     }
 
+    // The Particle System's shape, which its steps draw (D§16.3); a spline
+    // or a mesh is set after, in the form.
+    if (create.Armed() && create.Tool() == edit::CreateTool::Sc2Particle) {
+        static constexpr std::pair<wem::Sc2EmitterShape, const char*> kShapes[] = {
+            {wem::Sc2EmitterShape::Point, "edit.shape.point"},       {wem::Sc2EmitterShape::Sphere, "edit.shape.sphere"},
+            {wem::Sc2EmitterShape::Box, "edit.shape.box"},           {wem::Sc2EmitterShape::Cylinder, "edit.shape.cylinder"},
+            {wem::Sc2EmitterShape::Disc, "edit.shape.disc"},         {wem::Sc2EmitterShape::Plane, "edit.shape.plane"}};
+        ImGui::PushItemWidth(-kLabelWidth);
+        const char* shown = "edit.shape.point";
+        for (const auto& [shape, key] : kShapes)
+            if (shape == create.Sc2Shape())
+                shown = key;
+        if (ImGui::BeginCombo(T("edit.create.shape"), T(shown))) {
+            for (const auto& [shape, key] : kShapes)
+                if (ImGui::Selectable(T(key), shape == create.Sc2Shape()))
+                    create.SetSc2Shape(shape, tree, session);
+            ImGui::EndCombo();
+        }
+        ImGui::PopItemWidth();
+    }
+
     ImGui::SeparatorText(T("edit.create.name_parent"));
     ImGui::PushItemWidth(-kLabelWidth);
     // The name is the next node's, so there is none until a type is picked.
@@ -951,6 +972,15 @@ void NodeInspector::BuildEditTab(edit::EditSession& session, wem::NodeTree& tree
     const bool leads = placeless || tree.nodes[node].kind == wem::NodeKind::Event;
     const auto kindForm = [&] {
         ImGui::SeparatorText(T(kKindKeys[static_cast<usize>(tree.nodes[node].kind)]));
+        // A StarCraft II effect's other tools are the Effects workspace's
+        // (EDIT_MODE_SC2_EFFECTS_DESIGN.md §16.2): one press, the node kept.
+        const wem::NodeKind kind = tree.nodes[node].kind;
+        if (kind == wem::NodeKind::Sc2ParticleEmitter || kind == wem::NodeKind::Sc2RibbonEmitter) {
+            if (ImGui::SmallButton(T("edit.panel.edit_in_effects")))
+                ctx_.app.Edit().SetWorkspace(Workspace::Effects);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", T("edit.panel.edit_in_effects.tip"));
+        }
         BuildKindForm(session, tree, node);
     };
     if (leads)

@@ -232,6 +232,42 @@ CommandResult ClipSwap(CommandContext& context, const json::Value& json) {
     return result;
 }
 
+CommandResult ClipMove(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 clip = ModelClip(args, session);
+    const u32 to = static_cast<u32>(args.Number("to", 0.0f));
+    if (!args.Ok())
+        return args.Failed();
+    wem::Document& document = session.Document();
+    // Named before the move, while the handles still match the document.
+    const std::string name = session.Handles().HandleOf(HandleKind::Clip, clip);
+    // Among its kind: the animations, or the global loops.
+    const bool loop = wem::IsGlobalLoop(document.clips[clip]);
+    const TimelineClips listed = ListTimelineClips(document, session.ModelIndex());
+    std::vector<u32> kind = loop ? listed.globalLoops : listed.animations;
+    std::erase(kind, clip);
+    const usize place = std::min<usize>(to, kind.size());
+    kind.insert(kind.begin() + static_cast<std::ptrdiff_t>(place), clip);
+    std::vector<u32> order = loop ? listed.animations : kind;
+    const std::vector<u32>& tail = loop ? kind : listed.globalLoops;
+    order.insert(order.end(), tail.begin(), tail.end());
+    ClipOrderEdit edit = ReorderClips(document, session.ModelIndex(), order);
+    CommandResult result;
+    if (edit.empty()) {
+        result.data = ClipSummary(session, clip);
+        result.text = "'" + name + "' is already at place " + std::to_string(place) + ".";
+        return result;
+    }
+    const u32 moved = edit.remap[clip];
+    session.Commit(std::move(edit));
+    result.data = ClipSummary(session, moved);
+    result.data.set("place", Num(static_cast<f64>(place)));
+    result.text = "Moved '" + name + "' to place " + std::to_string(place) + " of " + std::to_string(kind.size()) +
+                  (loop ? " global loops" : " animations") + "; every export writes them in this order.";
+    return result;
+}
+
 CommandResult ClipReverse(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
     Args args(json, session);
@@ -1145,6 +1181,13 @@ void RegisterAnimCommands(CommandRegistry& r) {
           R"({"type":"object","properties":{"clip":{"type":"string"},"with":{"type":"string"}},
             "required":["clip","with"],"additionalProperties":false})",
           {}, ClipSwap);
+    r.Add("clip_move",
+          "Put a clip at a place among the model's animations, or among its global loops for a loop, 0 the "
+          "first: the order every export writes them in (the .mdx SEQS and global sequences). A place past the "
+          "end is the last.",
+          R"({"type":"object","properties":{"clip":{"type":"string"},"to":{"type":"integer","minimum":0}},
+            "required":["clip","to"],"additionalProperties":false})",
+          {false, false, true, false}, ClipMove);
     r.Add("clip_reverse", "Play a clip backwards: every key at duration minus its time.",
           R"({"type":"object","properties":{"clip":{"type":"string"}},
             "required":["clip"],"additionalProperties":false})",

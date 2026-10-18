@@ -57,7 +57,7 @@ struct EditStep {
         std::variant<NodeRestEdit, NodePropsEdit, NodeAddEdit, NodeCopyEdit, NodeRemoveEdit, NodeLinkEdit,
                      MaterialAddEdit, MaterialBindEdit, MaterialRenameEdit, MaterialValueEdit,
                      MaterialRemoveEdit, SectionMaterialEdit, TextureAddEdit, TextureValueEdit,
-                     TextureRemoveEdit, AnimEdit, ClipAddEdit, ClipRemoveEdit, ExtentEdit,
+                     TextureRemoveEdit, AnimEdit, ClipAddEdit, ClipRemoveEdit, ClipOrderEdit, ExtentEdit,
                      MeshPropsEdit, MeshMergeEdit, MeshRemoveEdit, SkinEdit, SkinSetupEdit, NewPartEdit, ProfileEdit,
                      RigEdit, LodExportEdit, MeshGeometryEdit, RebindEdit, UvSetEdit, UvEdit,
                      AnimTransferEdit, TrackSetEdit, StageEdit, PhysicsEdit, SceneImageEdit, ScenePlaceEdit,
@@ -93,7 +93,7 @@ bool RenumbersNodes(const EditStep& edit);
 bool RenumbersMaterials(const EditStep& edit);
 
 /// Whether stepping @p edit, either way, changes what a clip index means: an
-/// animation added or removed (EDIT_MODE_ANIMATIONS_DESIGN.md §8.2).
+/// animation added, removed or moved (EDIT_MODE_ANIMATIONS_DESIGN.md §8.2).
 bool RenumbersClips(const EditStep& edit);
 
 /// Whether @p edit wrote nothing the actor draws: a camera's own values, or a

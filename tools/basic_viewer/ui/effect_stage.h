@@ -82,6 +82,10 @@ public:
     /// Per clip of the model, whether the effect emits in it (§3.5).
     const std::vector<u8>& Emits() const;
     f32 TimeSeconds() const;
+    /// The steps the clock has taken since the restart, and its rate: where
+    /// the ribbon forecast's window ends, on the clock's own pattern.
+    u64 Steps() const;
+    u32 Rate() const;
     f32 DurationSeconds() const;
     bool Loading() const;
     bool Warming() const;
@@ -101,6 +105,10 @@ public:
     /// The id the runtime gives @p effect (its index among the stage's effects
     /// of its kind), or -1 when the stage does not hold it.
     i32 RuntimeId(u32 effect) const;
+    /// The id of @p child, an effect @p effect links (a trail or a collision
+    /// child, X7), which the stage copies with it under its own index; -1 when
+    /// the stage holds neither.
+    i32 LinkedRuntimeId(u32 effect, u32 child) const;
     /// The runtime list an effect of @p kind is read from (E3).
     static renderer::EffectKind InspectKind(::whiteout::models::wem::NodeKind kind);
     /// What the stage document is, for the overlay's frames.
@@ -122,6 +130,7 @@ public:
     void AdvanceForShot(f32 seconds);
 
 private:
+    i32 RuntimeIdOfStage(u32 stageNode) const;
     struct State;
     /// Advance the stage @p steps, its actor's global loops pinned to the
     /// stage's own clock, so a path's loop starts where the stage does.
@@ -130,6 +139,7 @@ private:
     const State* Active() const;
     void KeepOnly();
     void Destroy(State& state);
+    std::pair<Vector3f, Vector3f> FrameBox(const State& state, const Vector3f& centre, f32 reach) const;
     void Setup(State& state, const Document& doc);
     /// Build the document and spawn it: @p restart starts the clock over (a
     /// warm start), else the edit reaches the running effect (§3.10).

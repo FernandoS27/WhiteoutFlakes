@@ -611,6 +611,102 @@ AnimEdit SwapClips(wem::Document& document, u32 model, u32 clip, u32 with) {
     return DiffClips(document, model, capture);
 }
 
+namespace {
+
+/// Each clip to its index in @p remap, and every row and pose that names one
+/// along with it.
+void Permute(wem::Document& document, const std::vector<u32>& remap) {
+    if (remap.size() != document.clips.size())
+        return;
+    std::vector<wem::Clip> clips(document.clips.size());
+    for (u32 c = 0; c < remap.size(); ++c)
+        clips[remap[c]] = std::move(document.clips[c]);
+    document.clips = std::move(clips);
+    const auto follow = [&](u32& clip) {
+        if (clip < remap.size())
+            clip = remap[clip];
+    };
+    for (wem::AnimSet& set : document.animSets)
+        for (wem::AnimTag& row : set.byTag)
+            follow(row.clip);
+    for (wem::Model& each : document.models)
+        for (wem::TestPose& pose : each.testPoses)
+            follow(pose.clip);
+}
+
+} // namespace
+
+void Undo(wem::Document& document, const ClipOrderEdit& edit, u32) {
+    std::vector<u32> back(edit.remap.size());
+    for (u32 c = 0; c < edit.remap.size(); ++c)
+        back[edit.remap[c]] = c;
+    Permute(document, back);
+}
+
+void Redo(wem::Document& document, const ClipOrderEdit& edit, u32) {
+    Permute(document, edit.remap);
+}
+
+ClipOrderEdit ReorderClips(wem::Document& document, u32 model, std::span<const u32> order) {
+    // Ascending: the places each kind holds, which it fills again.
+    const TimelineClips places = ListTimelineClips(document, model);
+    std::vector<u32> sorted(order.begin(), order.end());
+    std::sort(sorted.begin(), sorted.end());
+    std::vector<u32> all = places.all();
+    std::sort(all.begin(), all.end());
+    if (sorted != all)
+        return {};
+    TimelineClips wanted;
+    for (const u32 c : order)
+        (IsGlobalLoop(document.clips[c]) ? wanted.globalLoops : wanted.animations).push_back(c);
+    if (wanted.animations == places.animations && wanted.globalLoops == places.globalLoops)
+        return {};
+    ClipOrderEdit edit;
+    edit.remap.resize(document.clips.size());
+    for (u32 c = 0; c < edit.remap.size(); ++c)
+        edit.remap[c] = c;
+    for (usize k = 0; k < wanted.animations.size(); ++k)
+        edit.remap[wanted.animations[k]] = places.animations[k];
+    for (usize k = 0; k < wanted.globalLoops.size(); ++k)
+        edit.remap[wanted.globalLoops[k]] = places.globalLoops[k];
+    Permute(document, edit.remap);
+    return edit;
+}
+
+std::vector<u32> MovedOrder(std::span<const u32> list, std::span<const u32> moving, usize at) {
+    const auto moves = [&](u32 c) { return std::find(moving.begin(), moving.end(), c) != moving.end(); };
+    std::vector<u32> out;
+    std::vector<u32> run;
+    usize place = 0;
+    for (usize k = 0; k < list.size(); ++k) {
+        if (k == at)
+            place = out.size();
+        (moves(list[k]) ? run : out).push_back(list[k]);
+    }
+    if (at >= list.size())
+        place = out.size();
+    out.insert(out.begin() + static_cast<std::ptrdiff_t>(place), run.begin(), run.end());
+    return out;
+}
+
+std::vector<u32> NudgedOrder(std::span<const u32> list, std::span<const u32> moving, i32 step) {
+    std::vector<u32> out(list.begin(), list.end());
+    if (out.size() < 2)
+        return out;
+    const auto moves = [&](u32 c) { return std::find(moving.begin(), moving.end(), c) != moving.end(); };
+    // From the end it moves toward, so a run steps past its neighbour whole.
+    if (step < 0) {
+        for (usize k = 1; k < out.size(); ++k)
+            if (moves(out[k]) && !moves(out[k - 1]))
+                std::swap(out[k], out[k - 1]);
+    } else if (step > 0) {
+        for (usize k = out.size() - 1; k-- > 0;)
+            if (moves(out[k]) && !moves(out[k + 1]))
+                std::swap(out[k], out[k + 1]);
+    }
+    return out;
+}
+
 AnimEdit SetClipLooping(wem::Document& document, u32 model, u32 clip, bool looping) {
     return EditFields(document, model, clip, [&](wem::Clip& c) { c.looping = looping; });
 }

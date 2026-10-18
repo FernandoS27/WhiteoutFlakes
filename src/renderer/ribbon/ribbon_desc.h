@@ -66,9 +66,8 @@ struct RibbonDesc {
     ///
     /// The raw bits are kept as WhiteoutLib's enums rather than as `u32`, so a
     /// consumer names the bit it wants and the compiler catches the wrong word
-    /// (SC2_PARTICLE_DESIGN.md R7). Where the RE settled a name the file enum
-    /// does not use — `UseLocator` is the yaw/pitch operand swap — the
-    /// predicate below is where the two are reconciled, once.
+    /// (SC2_PARTICLE_DESIGN.md R7). The predicates below say what each bit
+    /// does, once.
     struct Sc2 {
         /// RIB_'s material ref resolved to M3SurfaceTable entries at
         /// registration: `m3SurfaceCount` rows from `m3Surface`, one per
@@ -120,6 +119,20 @@ struct RibbonDesc {
         bool forceWorldSearch = false;
         std::vector<u16> localForceFields;
 
+        /// A replay's knobs (EDIT_MODE_SC2_EFFECTS_PLAN.md X8, the ribbon
+        /// forecast), which a live emitter leaves at their defaults: the spawn
+        /// pre-roll at all, and without it the lead the live one's gave its
+        /// clock; the death and the cut moved out by `extension` while the
+        /// period and the look keep the true values; the segment count scaled.
+        struct Replay {
+            bool catchUp = true;
+            f32 timeOffset = 0.0f;
+            f32 extension = 1.0f;
+            f32 divisionsScale = 1.0f;
+            /// A spline's age, set at its tick rather than run up to (< 0: run).
+            f32 splineAge = -1.0f;
+        } replay;
+
         bool Has(m3::RibbonFlag f) const {
             return (static_cast<u32>(flags) & static_cast<u32>(f)) != 0;
         }
@@ -127,11 +140,11 @@ struct RibbonDesc {
             return (static_cast<u32>(additionalFlags) & static_cast<u32>(f)) != 0;
         }
 
-        /// `RIB_` `UseLocator` (0x8000), under the name the RE settled for what
-        /// it DOES: it exchanges the yaw and pitch operands of the emission
-        /// basis (SC2_RIBBON_RE.md §3.2, oracle O4).
+        /// `RIB_` `SwapYawPitch` (0x8000), once named `UseLocator`: it
+        /// exchanges the yaw and pitch operands of the emission basis
+        /// (SC2_RIBBON_RE.md §3.2, oracle O4).
         bool SwapsYawPitch() const {
-            return Has(m3::RibbonFlag::UseLocator);
+            return Has(m3::RibbonFlag::SwapYawPitch);
         }
         /// Where a segment is anchored. Nearly every shipped hero ribbon is
         /// world-space: the strip traces the emitter's path through space.
@@ -201,6 +214,14 @@ inline Sc2Section Sc2SectionFor(const RibbonDesc::Sc2& s, bool smoothPath) {
     sec.smoothPath = smoothPath;
     return sec;
 }
+
+/// The section BUILD draws round one node, in render space: a flat strip's
+/// two edges for a camera looking along @p cameraDir, or a tube's
+/// `sec.ringEdges` ring points (`EmitTubeStrip`'s). For a host that draws a
+/// strip the way the runtime will (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
+void Sc2SectionPoints(const Sc2Section& sec, const Vector3f& pos, const Vector3f& tangent, const Vector3f& up,
+                      f32 halfWidth, f32 twist, f32 innerRadius, const Vector3f& cameraDir,
+                      std::vector<Vector3f>& out);
 
 /// `CRibbon_Init`'s element cap (O16): the CPU vertex budget, 0x200000 bytes of
 /// 120-byte vertices per section point, and for a tube the 0x4000-index limit.

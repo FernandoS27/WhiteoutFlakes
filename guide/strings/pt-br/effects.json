@@ -14,7 +14,7 @@
   "leg.strip": "<strong>A faixa abaixo da vista.</strong> Onde a animação está, e se o efeito emite ali.",
 
   "for.p1": "Um efeito é um nó, e é em <a href=\"nodes.html\">Nós</a> que ele é posicionado e vinculado. Mas o que faz dele um efeito é um longo formulário de números e uma aparência que só se mostra em movimento. Por isso este espaço de trabalho tira o modelo da tela e reproduz o efeito sozinho, do mesmo jeito todas as vezes, para que uma mudança possa ser vista pelo que ela é.",
-  "for.p2": "Os tipos são os do Warcraft III. A dica de {{UI:effects.new}} os nomeia: {{UIT:effects.new.tip}} A barra lateral só tem {{UI:ribbon.mode.effects}} para um modelo cujo perfil pode conter um deles.",
+  "for.p2": "Os tipos de Warcraft III são os que a dica de {{UI:effects.new}} nomeia: {{UIT:effects.new.tip}} Os de um modelo de StarCraft II ou de Heroes são seus sistemas de partículas, seus rastros e suas fitas em spline, mais abaixo. A barra lateral tem {{UI:ribbon.mode.effects}} apenas para um modelo cujo perfil pode conter um deles.",
 
   "c.ribbon": "Uma fita tem três ferramentas próprias no lugar das três primeiras.",
   "c.next": "O efeito anterior e o seguinte, na lista do painel.",
@@ -32,6 +32,18 @@
   "w.4": "Defina a aparência dele no painel: a textura e quais das células dela são reproduzidas, depois a cor, a opacidade e o tamanho no início, no meio e no fim da vida de uma partícula.",
   "w.5": "Leia {{UI:effects.numbers}}. Essa seção conta as partículas vivas no palco em comparação com o que o jogo reserva para o emissor, e o formulário mostra um aviso em laranja onde um ajuste tende a dar errado.",
   "note": "<strong>Uma fita precisa se mover.</strong> Uma fita é um rastro, então parada ela não desenha nada. Dê ao palco um {{UI:effects.motion}} que não seja {{UI:effects.motion.still}}.",
+
+  "h.sc2": "Os sistemas e as fitas de StarCraft II",
+  "sc2.p1": "Os efeitos de um modelo de StarCraft II tocam no palco com o próprio código de partículas e de fitas do jogo, então o que se move ali se move como no jogo. As ferramentas mudam com o tipo. Um sistema de partículas tem estas:",
+  "c.sc2ribbon": "Um rastro tem {{UI:effects.tool.shape}}, {{UI:effects.tool.flight}}, {{UI:effects.tool.waves}}, {{UI:effects.tool.look}} e {{UI:effects.tool.field}} próprios; uma fita em spline tem {{UI:effects.tool.curve}}, {{UI:effects.tool.waves}}, {{UI:effects.tool.look}} e {{UI:effects.tool.field}}. {{UIT:effects.tool.curve.tip}}",
+  "sc2.panes": "Abaixo da lista, o painel acrescenta as seções próprias de um sistema, e o palco algumas coisas suas:",
+  "sc2.flipbook": "<strong>{{UI:effects.flipbook.pane}}.</strong> Se suas células tocam, o que o material decide, não o sistema: uma grade que o material deixa sem mapeamento oferece {{UI:effects.flipbook.play}}. Arrastar pelas células define onde o percurso começa e termina, com {{UI:effects.life.middle}} no meio do caminho.",
+  "sc2.life": "<strong>{{UI:effects.life}}.</strong> A vida de uma partícula, do nascimento à morte, em cinco raias, cada uma desenhada pela própria curva do jogo: {{UI:effects.life.colour}}, {{UI:edit.field.alpha}}, {{UI:effects.life.size}}, {{UI:edit.panel.rotation}} e {{UI:effects.life.cells}}. Cada raia tem seu {{UI:edit.field.mid}}, um {{UI:effects.life.link}} que move juntos os pontos do meio, e sua suavização; arraste uma chave, o ponto do meio ou a barra de uma retenção.",
+  "sc2.models": "<strong>{{UI:effects.models.pane}}.</strong> Os modelos que um sistema lança no lugar de seus quads. {{UI:effects.models.add}} escolhe um nos dados do jogo, e {{UI:edit.bit.random_spin_axis}} gira cada um em torno de um eixo próprio.",
+  "sc2.pushed": "<strong>{{UI:effects.fields.pane}}.</strong> Os campos de força do modelo que usam os canais do sistema. Cada força é editada aqui como Física a edita, um desfazer por arrasto; {{UI:effects.fields.show_in_physics}} abre o resto.",
+  "sc2.family": "<strong>A família.</strong> Na lista, o filho de rastro de um sistema ({{UI:effects.family.trail}}) e seu filho de colisão ({{UI:effects.family.on_hit}}) ficam abaixo dele, com seus pontos de emissão ({{UI:effects.family.point}}). Uma linha que mostra {{UI:effects.family.warn}} diz por quê quando o ponteiro para sobre ela, e seu menu do clique direito troca ou remove o vínculo.",
+  "sc2.world": "<strong>{{UI:effects.world}} e {{UI:effects.with_forces}}.</strong> Ao lado de {{UI:effects.show}}, {{UI:effects.with_forces}} traz para o palco os campos de força do modelo, para que empurrem ali como no modelo. Ao lado de {{UI:effects.emit}}, {{UI:effects.world}} define a gravidade do mapa, um vento e uma explosão do próprio palco, e a {{UI:effects.quality}} com que o palco toca.",
+  "sc2.lenses": "<strong>{{UI:effects.lenses}}.</strong> No menu da barra da vista, seis lentes leem um sistema: {{UI:effects.lens.births}}, {{UI:effects.lens.velocity}}, {{UI:effects.lens.collisions}}, {{UI:effects.lens.draw_order}}, {{UI:effects.lens.children}} e {{UI:effects.lens.forces}}.",
 
   "next": "A seguir: Animações"
 }

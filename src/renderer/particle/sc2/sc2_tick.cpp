@@ -483,7 +483,7 @@ void MoveSc2(FrameCtx& c) {
     killed.clear();
     c.out.retired += SimulateParticles(rt.store.list, rt.store.elements, c.sim, c.collider,
                                           rt.rng, rt.scratch.asked,
-                                          c.modelParticles ? &killed : nullptr)
+                                          c.modelParticles ? &killed : nullptr, &rt.impacts)
                          .killed;
     if (!c.modelParticles)
         return;

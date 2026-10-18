@@ -124,12 +124,55 @@ struct RibbonState {
 /// the strip has been measured and trimmed. An index, not a pointer: the live
 /// head is a temporary, and a raw pointer to it asked every future reader to
 /// keep that in mind.
+/// Where a length-ended trail's strip is cut, when a replay runs it on past the
+/// cut (`RibbonDesc::Sc2::Replay::extension`): the node the live strip would
+/// move onto the cut, and the point it would move to. -1: no cut.
+struct Sc2Cut {
+    i32 node = -1;
+    Vector3f point{0, 0, 0};
+};
+
 struct Sc2Node {
     Vector3f pos, tangent, up;
+    /// `size` is the half width the strip draws: the sampled Size, halved
+    /// twice (the head writer and the build), in render units.
     f32 fAge, twist, size, v;
     Vector4f color;
     usize src;
+    /// The element's birth on the emitter's own clock, which fixes its wave
+    /// phase (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
+    f32 birthU = 0.0f;
+    /// The noise wobble already in `pos` (RIBBON_RE §4.3): the line before
+    /// noise is `pos − noise`.
+    Vector3f noise{0, 0, 0};
 };
+/// A StarCraft II spline ribbon's curve as BUILD lays it (EDIT_MODE_SC2_EFFECTS_PLAN.md
+/// X8c): the control points, the maps each record vector takes to its point (so
+/// an editor runs them backwards), the samples and the noise BUILD adds to each,
+/// and the section's up.
+struct Sc2SplineCurve {
+    Vector3f p[4] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
+    /// `p[i] = transform_point(record, from[i]) + sag[i]`: emissionOffset by the
+    /// emitter, emissionVector by the start turn and factor, endTangent by the
+    /// end turn and factor, endOffset by the end turn.
+    Matrix44f from[4] = {Matrix44f::identity(), Matrix44f::identity(), Matrix44f::identity(),
+                         Matrix44f::identity()};
+    Vector3f sag[4] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
+    /// At `t = i / (samples − 1)`, without the noise; `noise` is what BUILD
+    /// adds, and each sample's tangent, half width, twist and colour as it
+    /// draws them. `rest` is the curve without its sag, when it has one.
+    std::vector<Vector3f> samples;
+    std::vector<Vector3f> noise;
+    std::vector<Vector3f> tangents;
+    std::vector<f32> halfWidths;
+    std::vector<f32> twists;
+    std::vector<Vector4f> colours;
+    std::vector<Vector3f> rest;
+    Vector3f up{0, 0, 1};
+    /// The age its waves and sag read.
+    f32 age = 0.0f;
+};
+
 /// @brief Per-frame camera state BUILD needs: billboard and camera-flattened
 ///        frames expand on the CPU here where retail's VS gets a constant.
 ///        The WC3 variant ignores it; headless callers pass a default.

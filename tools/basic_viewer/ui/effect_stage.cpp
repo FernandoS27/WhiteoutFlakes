@@ -9,6 +9,7 @@
 #include "edit/edit_space.h"
 #include "edit/edit_units.h"
 #include "edit/effect_view.h"
+#include "edit/ribbon_forecast_view.h"
 #include "io/m3/m3_model_adapter.h"
 #include "io/wem/wem_import.h"
 #include "renderer/camera.h"
@@ -244,6 +245,10 @@ void EffectStage::Shutdown() {
 void EffectStage::Setup(State& state, const Document& doc) {
     renderer::RenderService& service = app_.Service();
     state.scene = service.CreateScene();
+    // A ribbon forecast starts mid-run from where the live trail stood
+    // (EDIT_MODE_SC2_EFFECTS_PLAN.md X8): its whole longest window, at the
+    // fastest tick.
+    service.KeepRibbonHistory(state.scene, static_cast<u32>(edit::kForecastMaxSeconds * 120.0f) + 8u);
     renderer::SceneManager& scene = service.SceneAt(state.scene);
     // The document's provider, so every path resolves as it does for the
     // model, and no second storage opens.
@@ -385,6 +390,31 @@ std::pair<Vector3f, Vector3f> EffectStage::RenderBox(const State& state, const V
     return {lo, hi};
 }
 
+/// What the stage frames before any particle is measured: a mesh emitter's
+/// sources where its rest draws them (D§3.5) -- the runtime emits from the
+/// model's frame, wherever its bone is -- else @p centre ± @p reach.
+std::pair<Vector3f, Vector3f> EffectStage::FrameBox(const State& state, const Vector3f& centre, f32 reach) const {
+    const wem::Model* model = state.stage.document.models.empty() ? nullptr : &state.stage.document.models[0];
+    if (!model || state.stage.sourceMeshes.empty())
+        return RenderBox(state, centre, reach);
+    Vector3f lo{1e30f, 1e30f, 1e30f}, hi{-1e30f, -1e30f, -1e30f};
+    Matrix44f toRender = Matrix44f::identity();
+    const edit::EditSession* session = app_.Edit().Session();
+    if (const renderer::model::Actor* actor = app_.Service().SceneAt(state.scene).Actors().Find(state.actor);
+        actor && session)
+        toRender = edit::DocumentToRender(actor->worldTransform, actor->worldScale, session->Document().space);
+    // Where the stage's rest draws them: an explicit rig's rest is no identity.
+    for (u32 m = 0; m < state.stage.sourceMeshes.size() && m < model->meshes.size(); ++m)
+        for (const Vector3f& p : edit::SourceRest(state.stage, m)) {
+            const Vector3f at = transform_point(p, toRender);
+            lo = {std::min(lo.x, at.x), std::min(lo.y, at.y), std::min(lo.z, at.z)};
+            hi = {std::max(hi.x, at.x), std::max(hi.y, at.y), std::max(hi.z, at.z)};
+        }
+    if (lo.x > hi.x)
+        return RenderBox(state, centre, reach);
+    return {lo, hi};
+}
+
 void EffectStage::FrameReach(State& state) {
     const edit::EditSession* session = app_.Edit().Session();
     if (!session || state.effect == wem::kInvalidNode || !state.scene)
@@ -393,7 +423,7 @@ void EffectStage::FrameReach(State& state) {
     const f32 reach = Reach(session->Document(), tree.nodes[state.effect]);
     // Where the node stands at rest; under Still it stays there, and under As
     // in the model it is where the chain starts it.
-    const auto [lo, hi] = RenderBox(state, RestPoint(tree, state.effect), reach);
+    const auto [lo, hi] = FrameBox(state, RestPoint(tree, state.effect), reach);
     ui::FrameWorldBounds(app_, app_.Service().SceneAt(state.scene).Camera(), lo, hi, /*clearPreset=*/false);
     state.framed = true;
 }
@@ -437,6 +467,12 @@ bool EffectStage::RenderOffscreen(f32 dt) {
     // What the stage is to show, by the options and the effect's kind.
     const wem::Node& node = source.models[model].nodes.nodes[effect];
     const bool ribbon = node.kind == wem::NodeKind::Wc3RibbonEmitter || node.kind == wem::NodeKind::Sc2RibbonEmitter;
+    // A StarCraft II trail that launches its segments stands on a still bone as
+    // a streamer (EDIT_MODE_SC2_EFFECTS_DESIGN.md §12.9): no animation need
+    // carry it.
+    const auto* sc2Ribbon = std::get_if<wem::Sc2RibbonEmitterPayload>(&node.payload);
+    const bool launches =
+        sc2Ribbon && sc2Ribbon->splinePoints.empty() && sc2Ribbon->initialSpeed.initValue != 0.0f;
     edit::StageOptions options;
     options.show = view.show;
     options.emit = view.emit;
@@ -446,6 +482,12 @@ bool EffectStage::RenderOffscreen(f32 dt) {
     if (view.turn < 2)
         options.turn = view.turn != 0;
     options.stroke = state->stroke;
+    // StarCraft II's world (X9): its fields come with it, the wind and blast
+    // are the stage's own.
+    options.withForces = view.withForces;
+    options.windHeading = view.windHeading * (3.14159265358979323846f / 180.0f);
+    options.windStrength = view.wind ? view.windStrength : 0.0f;
+    options.blastStrength = view.blast ? view.blastStrength : 0.0f;
 
     // Selecting another effect the stage shows (a beacon) moves the gizmos
     // there and keeps the stage: the document does not depend on which (§3.6).
@@ -469,7 +511,7 @@ bool EffectStage::RenderOffscreen(f32 dt) {
     // ribbon's must also carry it, or it lays no trail of its own (§3.5).
     const auto fits = [&](u32 clip) {
         return clip < state->emits.size() && state->emits[clip] &&
-               (!ribbon || (clip < state->moves.size() && state->moves[clip]));
+               (!ribbon || launches || (clip < state->moves.size() && state->moves[clip]));
     };
     i32 sequence = state->picked;
     if (sequence < 0) {
@@ -485,12 +527,17 @@ bool EffectStage::RenderOffscreen(f32 dt) {
                 sequence = edit::SequenceOfClip(source, model, c);
     }
     // Motion: the user's, else Still for particles; for a ribbon, As in the
-    // model where its animation carries it, else Orbit (§3.4).
+    // model where its animation carries it, else Orbit (§3.4). A StarCraft II
+    // ribbon off its animation: Still when it launches, else Line, the trail
+    // of a model the game moves (EDIT_MODE_SC2_EFFECTS_DESIGN.md §12.9).
     const u32 pickedClip = edit::ClipOfSequence(source, model, sequence);
     const bool carried = pickedClip < state->moves.size() && state->moves[pickedClip];
     options.motion = view.motionSet ? view.motion
-                     : ribbon       ? (carried ? edit::EffectMotion::Model : edit::EffectMotion::Orbit)
-                                    : edit::EffectMotion::Still;
+                     : !ribbon      ? edit::EffectMotion::Still
+                     : carried      ? edit::EffectMotion::Model
+                     : sc2Ribbon    ? (launches || !sc2Ribbon->splinePoints.empty() ? edit::EffectMotion::Still
+                                                                                   : edit::EffectMotion::Line)
+                                    : edit::EffectMotion::Orbit;
     // One carrier cannot place effects that hang from different bones.
     if (options.show == edit::EffectShow::All)
         options.motion = edit::EffectMotion::Model;
@@ -519,6 +566,10 @@ bool EffectStage::RenderOffscreen(f32 dt) {
                          options.radius != state->options.radius || options.period != state->options.period ||
                          options.fullTurn != state->options.fullTurn || options.turn != state->options.turn ||
                          options.stroke.size() != state->options.stroke.size() ||
+                         options.withForces != state->options.withForces ||
+                         options.windHeading != state->options.windHeading ||
+                         options.windStrength != state->options.windStrength ||
+                         options.blastStrength != state->options.blastStrength ||
                          session->DrawnProfile() != state->profile;
     const bool edited = session->Generation() != state->generation || state->keepNext;
     // Past the budget, a drag catches up on release (§3.11): a gizmo's or a
@@ -546,6 +597,8 @@ bool EffectStage::RenderOffscreen(f32 dt) {
         return true;
     state->clock.SetRate(edit::kEffectTickRates[std::min<u32>(view.tick, 2u)]);
     state->clock.SetSpeed(edit::kEffectSpeeds[std::min<u32>(view.speed, 3u)]);
+    // The map's gravity and the graphics quality reach the next tick (E-S2, E-S3).
+    service.SetSceneWorldSc2(state->scene, view.gravityScale, static_cast<i32>(std::min(view.quality, 4u)));
 
     // The warm start waits for the stage's assets to settle, then looks ahead
     // to the effect's steady state without drawing (§3.9).
@@ -703,7 +756,7 @@ void EffectStage::Frame() {
     const wem::Node& node = tree.nodes[state->effect];
     const renderer::EffectKind kind = InspectKind(node.kind);
     const f32 reach = Reach(session->Document(), node);
-    auto [lo, hi] = RenderBox(*state, RestPoint(tree, state->effect), reach);
+    auto [lo, hi] = FrameBox(*state, RestPoint(tree, state->effect), reach);
     const i32 id = RuntimeId(state->effect);
     renderer::EffectInspect inspect;
     if (id >= 0 &&
@@ -738,6 +791,16 @@ const std::vector<u8>& EffectStage::Emits() const {
 f32 EffectStage::TimeSeconds() const {
     const State* state = Active();
     return state ? static_cast<f32>(state->clock.TimeMs()) * 0.001f : 0.0f;
+}
+
+u64 EffectStage::Steps() const {
+    const State* state = Active();
+    return state ? state->clock.Steps() : 0;
+}
+
+u32 EffectStage::Rate() const {
+    const State* state = Active();
+    return state ? state->clock.Rate() : 60u;
 }
 
 f32 EffectStage::DurationSeconds() const {
@@ -798,7 +861,41 @@ i32 EffectStage::RuntimeId(u32 effect) const {
     for (const edit::StageDocument::Emitter& e : state->stage.emitters)
         if (e.source == effect)
             stageNode = e.stage;
-    if (stageNode == wem::kInvalidNode)
+    return RuntimeIdOfStage(stageNode);
+}
+
+i32 EffectStage::LinkedRuntimeId(u32 effect, u32 child) const {
+    const State* state = Active();
+    if (!state || state->stage.document.models.empty())
+        return -1;
+    const edit::EditSession* session = app_.Edit().Session();
+    if (!session || !session->Nodes() || effect >= session->Nodes()->size())
+        return -1;
+    u32 stageNode = wem::kInvalidNode;
+    for (const edit::StageDocument::Emitter& e : state->stage.emitters)
+        if (e.source == effect)
+            stageNode = e.stage;
+    const wem::NodeTree& tree = state->stage.document.models[0].nodes;
+    if (stageNode >= tree.size())
+        return -1;
+    // The staged copy names its links in the source's order, under the stage's indices.
+    std::vector<u32> from, to;
+    wem::NodePayload source = session->Nodes()->nodes[effect].payload;
+    wem::ForEachNodeLink(source, [&](u32& link, auto) { from.push_back(link); });
+    wem::NodePayload staged = tree.nodes[stageNode].payload;
+    wem::ForEachNodeLink(staged, [&](u32& link, auto) { to.push_back(link); });
+    for (usize i = 0; i < from.size() && i < to.size(); ++i)
+        if (from[i] == child && to[i] < tree.size())
+            return RuntimeIdOfStage(to[i]);
+    return -1;
+}
+
+i32 EffectStage::RuntimeIdOfStage(u32 stageNode) const {
+    const State* state = Active();
+    if (!state || state->stage.document.models.empty())
+        return -1;
+    const wem::NodeTree& tree = state->stage.document.models[0].nodes;
+    if (stageNode >= tree.size())
         return -1;
     // An `.m3`'s emitters are numbered by its export: a PARC is a slot of its
     // source's PAR_, and a field is no emitter.

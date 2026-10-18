@@ -89,3 +89,6 @@ campaigns/liberty.sc2campaign/base.sc2assets/assets/ui/overmindbriefingmenu/over
 mods/heroes.stormmod/base.stormassets/assets/effects/storm_effect_muradin_base_stormbolt_missile/storm_effect_muradin_base_stormbolt_missile.m3
 # F2 soft ribbon
 mods/heroes.stormmod/base.stormassets/assets/doodads/storm_doodad_lfbrawl2017_missile/storm_doodad_lfbrawl2017_missile.m3
+# Inherit velocity (flags 0x10): ToRibbonState's parentVelocityScale, the
+# kerrigan sample of EDIT_MODE_SC2_EFFECTS_PLAN.md (X8).
+campaigns/swarm.sc2campaign/base.sc2assets/assets/storymodeprops/smx1_kerriganupgradebackground/smx1_kerriganupgradebackground.m3

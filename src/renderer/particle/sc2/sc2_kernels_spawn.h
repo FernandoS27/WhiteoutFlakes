@@ -98,6 +98,18 @@ struct SpawnPosInputs {
     const MeshSurfaceInputs* mesh = nullptr;
 };
 
+/// A Spline shape's point at @p t and the two axes its ring is laid on, as
+/// `SampleSpawnPosition` builds them (EDIT_MODE_SC2_EFFECTS_PLAN.md X2, the
+/// gizmo's tube): the segment `int(nSeg·t)`, the tangent's frame about world
+/// Z, or the world basis where the tangent runs vertical. The origin and the
+/// world basis when there is no segment.
+struct SplineShapePoint {
+    Vector3f position{0.0f, 0.0f, 0.0f};
+    Vector3f n1{1.0f, 0.0f, 0.0f};
+    Vector3f n2{0.0f, 1.0f, 0.0f};
+};
+SplineShapePoint SplineShapeAt(std::span<const Vector3f> spline, f32 t);
+
 /// `CParticleSystem::SampleSpawnPosition` — emitter space, except the Mesh
 /// shape, whose points are the posed model's. @p normal receives the Mesh
 /// shape's face normal and is left alone by every other shape.

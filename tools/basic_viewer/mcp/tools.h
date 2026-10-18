@@ -19,6 +19,8 @@ namespace whiteout::flakes::mcp {
 ToolOutcome RunEditorStatus(ToolContext& context);
 ToolOutcome RunSceneQuery(ToolContext& context);
 ToolOutcome RunRender(ToolContext& context);
+/// A StarCraft II trail's forecast (EDIT_MODE_SC2_EFFECTS_PLAN.md X8, C18).
+ToolOutcome RunEffectForecast(ToolContext& context);
 /// physics_sim test with `render: true` (MCP_NEXT_PLAN.md 9.5): the run
 /// measured, and a strip of it drawn from its own poses.
 ToolOutcome RunPhysicsTestStrip(ToolContext& context, const json::Value& commandArgs);

@@ -419,3 +419,104 @@ TEST_CASE("A 90 degree yaw sends the effect's +Y where the world turn sends it, 
         CHECK((got - want).length() < 1e-4f);
     }
 }
+
+TEST_CASE("X2: a keyed Height drag scales that component alone in every clip, and undoes", "[effects][x2]") {
+    edit::NewModelSpec spec;
+    spec.profile = wem::ProfileId::Sc2;
+    Effect e{edit::EditSession(edit::NewModelDocument(spec), spec.profile)};
+    edit::NodeAddEdit add = edit::NewEffect(*e.session.Nodes(), edit::CreateTool::Sc2Particle, wem::kInvalidNode);
+    REQUIRE(!add.empty());
+    e.node = add.node;
+    e.session.Commit(std::move(add));
+    auto& p = std::get<wem::Sc2ParticleEmitterPayload>(e.session.Nodes()->nodes[e.node].payload);
+    p.emitterShape = wem::Sc2EmitterShape::Box;
+    p.shapeOuter.initValue = {1, 2, 4};
+
+    // The extents keyed in two clips, three components a key.
+    wem::Document& document = e.session.Document();
+    wem::Model& model = document.models[0];
+    wem::AnimChannel channel;
+    channel.id = model.animChannels.nextFreeId();
+    channel.target.kind = wem::TrackTarget::Kind::Node;
+    channel.target.node = e.node;
+    channel.target.channel = wem::Channel::EmitterProperty;
+    channel.target.sub = wem::EmitterPropertySub(static_cast<u32>(wem::Sc2ParticleProperty::ShapeOuter));
+    channel.valueType = wem::geom::AttrType::F32x3;
+    channel.initValue = Bytes({1, 2, 4});
+    model.animChannels.add(channel);
+    wem::Clip stand = Clip("Stand", 1.0f);
+    stand.containers[0].subTracks.push_back(
+        Track(channel.id, wem::Interpolation::Linear, {0.0f, 1.0f}, {1, 2, 4, 3, 5, 8}));
+    wem::Clip walk = Clip("Walk", 2.0f);
+    walk.containers[0].subTracks.push_back(
+        Track(channel.id, wem::Interpolation::Linear, {0.0f, 1.0f, 2.0f}, {1, 1, 2, 2, 2, 6, 3, 3, 10}));
+    document.clips = {stand, walk};
+    const std::vector<wem::Clip> clipsBefore = document.clips;
+    const std::vector<u8> before = wem::ReflectBytes(document);
+
+    const edit::EffectField* height = edit::FindEffectField(wem::NodeKind::Sc2ParticleEmitter, "shape_outer_z");
+    REQUIRE(height);
+    edit::EffectFieldEdit drag(e.session, e.node, *height, 4.0f);
+    REQUIRE(drag.Keyed());
+    drag.Set(5.0f); // x1.25
+    drag.Commit();
+    for (u32 c = 0; c < clipsBefore.size(); ++c) {
+        INFO("clip " << c);
+        const std::vector<f32> was = Floats(clipsBefore[c].containers[0].subTracks.front().values);
+        const std::vector<f32> now = Floats(TrackIn(e.session.Document(), c, channel.id).values);
+        REQUIRE(was.size() == now.size());
+        for (usize i = 0; i < was.size(); ++i)
+            CHECK(now[i] == Approx(i % 3 == 2 ? was[i] * 1.25f : was[i]));
+    }
+    CHECK(Floats(e.session.Document().models[0].animChannels.find(channel.id)->initValue) ==
+          std::vector<f32>{1, 2, 5});
+    const auto& rest = std::get<wem::Sc2ParticleEmitterPayload>(e.session.Nodes()->nodes[e.node].payload);
+    CHECK(rest.shapeOuter.initValue.x == 1.0f);
+    CHECK(rest.shapeOuter.initValue.y == 2.0f);
+    CHECK(rest.shapeOuter.initValue.z == Approx(5.0f));
+    REQUIRE(e.session.Undo());
+    CHECK(wem::ReflectBytes(e.session.Document()) == before);
+}
+
+TEST_CASE("X2: a keyed spline point's drag offsets its whole track, beside a plain one, as one step",
+          "[effects][x2]") {
+    edit::NewModelSpec spec;
+    spec.profile = wem::ProfileId::Sc2;
+    Effect e{edit::EditSession(edit::NewModelDocument(spec), spec.profile)};
+    edit::NodeAddEdit add = edit::NewEffect(*e.session.Nodes(), edit::CreateTool::Sc2Particle, wem::kInvalidNode);
+    REQUIRE(!add.empty());
+    e.node = add.node;
+    e.session.Commit(std::move(add));
+    auto& p = std::get<wem::Sc2ParticleEmitterPayload>(e.session.Nodes()->nodes[e.node].payload);
+    p.emitterShape = wem::Sc2EmitterShape::Spline;
+    REQUIRE(edit::AddSplineSegment(p));
+    // Point 1 keyed in one clip; point 2 plain.
+    wem::Document& document = e.session.Document();
+    wem::AnimChannel channel;
+    channel.id = document.models[0].animChannels.nextFreeId();
+    channel.target.kind = wem::TrackTarget::Kind::Node;
+    channel.target.node = e.node;
+    channel.target.channel = wem::Channel::EmitterProperty;
+    channel.target.sub = wem::EmitterPropertySub(static_cast<u32>(wem::Sc2ParticleProperty::SplinePoint), 1);
+    channel.valueType = wem::geom::AttrType::F32x3;
+    channel.initValue = Bytes({0.5f, 0, 0});
+    document.models[0].animChannels.add(channel);
+    wem::Clip stand = Clip("Stand", 1.0f);
+    stand.containers[0].subTracks.push_back(
+        Track(channel.id, wem::Interpolation::Linear, {0.0f, 1.0f}, {0.5f, 0, 0, 0.5f, 1, 0}));
+    document.clips = {stand};
+    const std::vector<u8> before = wem::ReflectBytes(document);
+
+    edit::SplinePointsDrag drag(e.session, e.node, {1, 2});
+    REQUIRE(drag.Keyed() == 1);
+    const Vector3f moved[] = {Vector3f{0.5f, 0, 2}, Vector3f{1, 0, 3}};
+    drag.Set(moved);
+    drag.Set(moved); // every frame from the grab
+    drag.Commit();
+    CHECK(Floats(TrackIn(e.session.Document(), 0, channel.id).values) == std::vector<f32>{0.5f, 0, 2, 0.5f, 1, 2});
+    const auto& now = std::get<wem::Sc2ParticleEmitterPayload>(e.session.Nodes()->nodes[e.node].payload);
+    CHECK(now.splinePoints[1].initValue == Vector3f{0.5f, 0, 2});
+    CHECK(now.splinePoints[2].initValue == Vector3f{1, 0, 3});
+    REQUIRE(e.session.Undo());
+    CHECK(wem::ReflectBytes(e.session.Document()) == before);
+}

@@ -99,6 +99,32 @@ f32 DrawOverlay(renderer::sc2::Rng& rng, const Overlay& o, const Variation& v) {
 
 } // namespace
 
+SplineShapePoint SplineShapeAt(std::span<const Vector3f> spline, f32 t) {
+    SplineShapePoint out;
+    const i32 nSeg = static_cast<i32>(spline.size()) / 4;
+    if (nSeg <= 0)
+        return out;
+    // Clamped as UNSIGNED: a negative index is past the last segment.
+    const i32 raw = static_cast<i32>(static_cast<f32>(nSeg) * t);
+    const i32 seg = static_cast<u32>(raw) <= static_cast<u32>(nSeg - 1) ? raw : nSeg - 1;
+    const f32 n = static_cast<f32>(nSeg);
+    const f32 u = (t - static_cast<f32>(seg) * (1.0f / n)) * n;
+    const Vector3f* cp = spline.data() + 4 * seg;
+    out.position = {Bezier3(cp, u, 0), Bezier3(cp, u, 1), Bezier3(cp, u, 2)};
+
+    Vector3f tangent{Bezier3Deriv(cp, u, 0), Bezier3Deriv(cp, u, 1), Bezier3Deriv(cp, u, 2)};
+    // A vertical tangent has no well-defined frame about world Z, so the
+    // world basis stands in. The threshold is the shipped constant, not a
+    // round number: a segment at 0.9989 still builds its own frame.
+    if (Normalize(tangent) && std::fabs(tangent.z) <= kVerticalCos) {
+        out.n1 = Cross3(tangent, Vector3f{0.0f, 0.0f, 1.0f});
+        Normalize(out.n1);
+        out.n2 = Cross3(out.n1, tangent);
+        Normalize(out.n2);
+    }
+    return out;
+}
+
 Vector3f SampleSpawnPosition(renderer::sc2::Rng& rng, const SpawnPosInputs& in, Vector3f* normal) {
     switch (in.shape) {
     case SpawnShape::Point:
@@ -163,31 +189,13 @@ Vector3f SampleSpawnPosition(renderer::sc2::Rng& rng, const SpawnPosInputs& in, 
     }
 
     case SpawnShape::Spline: {
-        const i32 nSeg = static_cast<i32>(in.spline.size()) / 4;
-        if (nSeg <= 0)
+        if (static_cast<i32>(in.spline.size()) / 4 <= 0)
             return {0.0f, 0.0f, 0.0f};
         const f32 t = rng.RangeF(in.splineLowerBound, in.splineUpperBound);
-        // Clamped as UNSIGNED: a negative index is past the last segment.
-        const i32 raw = static_cast<i32>(static_cast<f32>(nSeg) * t);
-        const i32 seg = static_cast<u32>(raw) <= static_cast<u32>(nSeg - 1) ? raw : nSeg - 1;
-        const f32 n = static_cast<f32>(nSeg);
-        const f32 u = (t - static_cast<f32>(seg) * (1.0f / n)) * n;
-        const Vector3f* cp = in.spline.data() + 4 * seg;
-        const Vector3f p{Bezier3(cp, u, 0), Bezier3(cp, u, 1), Bezier3(cp, u, 2)};
-
-        Vector3f tangent{Bezier3Deriv(cp, u, 0), Bezier3Deriv(cp, u, 1),
-                         Bezier3Deriv(cp, u, 2)};
-        Vector3f n1{1.0f, 0.0f, 0.0f};
-        Vector3f n2{0.0f, 1.0f, 0.0f};
-        // A vertical tangent has no well-defined frame about world Z, so the
-        // world basis stands in. The threshold is the shipped constant, not a
-        // round number: a segment at 0.9989 still builds its own frame.
-        if (Normalize(tangent) && std::fabs(tangent.z) <= kVerticalCos) {
-            n1 = Cross3(tangent, Vector3f{0.0f, 0.0f, 1.0f});
-            Normalize(n1);
-            n2 = Cross3(n1, tangent);
-            Normalize(n2);
-        }
+        const SplineShapePoint at = SplineShapeAt(in.spline, t);
+        const Vector3f& p = at.position;
+        const Vector3f& n1 = at.n1;
+        const Vector3f& n2 = at.n2;
         const f32 r = ShapeRadius(rng, in);
         const f32 az = rng.RangeF(0.0f, 1.0f) * kTwoPi;
         const f32 ca = std::cos(az);

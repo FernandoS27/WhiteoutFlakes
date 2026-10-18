@@ -604,87 +604,9 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
     // Skinned child is posed from these, and they are the only copy.
     FrameState fs;
     if (actor.role != ActorRole::External && actor.animation.HasSource()) {
-        i32 localTimeMs;
-        i32 globalTimeMs;
-        i32 childElapsedMs = 0;
-        const i32 seqIdx = actor.animation.ActiveSequenceIndex();
-
-        if (actor.role == ActorRole::Unit) {
-            // Top-level: trust the actor's own clock (set by Actor::Advance).
-            localTimeMs = actor.animation.TimeMs();
-            globalTimeMs = actor.globalClockMs
-                               ? *actor.globalClockMs
-                               : ctx.sceneAnimationTimeMs - actor.animation.BirthTimeMs();
-        } else {
-            // Child: derive local time from a clock chosen by role.
-            //   - Attachment / PE1: use ancestor's actorTimeMs so paused
-            //     parents pause their visual children's animation cursors.
-            //   - SPN: keep using the wall clock — SPN children have a
-            //     wall-clock expiry that the spawner manages, and decoupling
-            //     the cursor from that expiry would let visuals run past the
-            //     scheduled despawn time.
-            const i32 clock =
-                (actor.role == ActorRole::SPN) ? ctx.sceneAnimationTimeMs : ancestorClock;
-            i32 localTime = clock - actor.animation.BirthTimeMs();
-            if (localTime < 0)
-                localTime = 0;
-            const i32 unwrappedTime = localTime;
-            const auto seqs = actor.animation.Sequences();
-            if (!seqs.empty()) {
-                const i32 boundedSeq = seqIdx % (i32)seqs.size();
-                const auto& seq = seqs[boundedSeq];
-                // Shares the playlist's windowing rather than repeating it.
-                // The zero-duration case stays outside on purpose: a child
-                // holds its derived clock there, where a top-level actor
-                // snaps to the sequence start.
-                if (seq.endMs - seq.startMs > 0)
-                    localTime =
-                        animation::WindowSequence(seq, localTime, actor.ignoreNonLooping).frameMs;
-            }
-            localTimeMs = localTime;
-            globalTimeMs = localTime;
-            // Before the window folded it: an M3 track loops on its own
-            // duration, so a child handed only the windowed time aliases every
-            // track shorter or longer than its sequence.
-            childElapsedMs = unwrappedTime;
-        }
-
-        // The playlist is the authority on everything a clip carries beyond
-        // sequence-and-time, and this is the path every renderer-driven actor
-        // takes — `Actor::EvaluateAndApply` only runs for host-driven ones.
-        // Synthesising the clip here and leaving `elapsedMs` at its default
-        // pinned every M3 layer to t=0: the model rendered, posed, and never
-        // moved, with a healthy draw count and a stable trace the whole time.
-        //
-        // `sequence` and `timeMs` are still the ticker's own values in the
-        // single-play case rather than the playlist's, so Warcraft III and WoW
-        // stay byte-identical across this: the two agree by construction
-        // (`TimeMs()` *is* the primary play's frame time), and taking the
-        // playlist's copy would swap a raw host index for a bounded one.
-        const auto playlistClips = actor.animation.Playlist().Clips();
-        ClipRef clip{.sequence = seqIdx, .timeMs = localTimeMs};
-        if (!playlistClips.empty()) {
-            const ClipRef& p = playlistClips.front();
-            clip.elapsedMs = p.elapsedMs;
-            clip.weight = p.weight;
-            clip.speed = p.speed;
-            clip.loop = p.loop;
-            clip.mask = p.mask;
-            clip.rootNode = p.rootNode;
-            clip.subtrack = p.subtrack;
-        } else {
-            // Children derive their cursor from an ancestor clock and never
-            // run a playlist, so the unwrapped elapsed is the pre-window time.
-            clip.elapsedMs = childElapsedMs;
-        }
-        // A rest-posed actor is evaluated at the bind and nowhere else: the
-        // windowing above had a real sequence index to work with, and this
-        // replaces its answer rather than feeding -1 into it (model_instance.h).
-        if (actor.restPose) {
-            clip = ClipRef{.sequence = -1, .timeMs = 0};
-            localTimeMs = 0;
-            globalTimeMs = 0;
-        }
+        ActorPose pose = PoseRequestAt(actor, 0, ctx, ancestorClock);
+        const ClipRef& clip = pose.primary;
+        PoseRequest& req = pose.request;
 #if WDX_ENABLE_M2
         // Before the world is read: the client sets the display transform
         // before it animates.
@@ -709,23 +631,11 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
                              rs_.Pipeline().FrameCamera().VerticalFovAt(aspect), height),
                          findActor);
         }
-#endif
-        PoseRequest req = PoseRequest::OneClip(clip);
-        // More than one play exists while a sequence switch blends, or once a
-        // host asks for a layer through `ActorView::Play`; a settled actor
-        // stays on the single-clip path above.
-        if (!actor.restPose && playlistClips.size() > 1)
-            req.clips = playlistClips;
-        req.globalTimeMs = globalTimeMs;
-        req.holdGlobalEnd = actor.role == ActorRole::Unit && actor.globalClockMs &&
-                            actor.globalClockHoldsEnd && !actor.restPose;
+        // The tilt moved the world and the LOD may have changed: as they are now.
         req.world = actor.ScaledWorldTransform();
-        req.cameraPos = ctx.camPos;
-        req.view = ctx.view;
-        req.nodeWeights = actor.nodeWeights;
-        req.nodeAbsoluteWeights = actor.nodeAbsoluteWeights;
         req.lod = (std::max)(actor.autoLod, 0);
         req.requestedLod = actor.requestedLod;
+#endif
 #if WDX_ENABLE_M2
         // Bone wind. The viewer's scene stands in for 12.1's world, the one scene
         // with a wind hook; distances and scale are in the model's own units.
@@ -857,7 +767,7 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
             actor.stageOverrides.clear();
         }
 
-        actor.ApplyFrameState(fs, localTimeMs, ctx);
+        actor.ApplyFrameState(fs, pose.localTimeMs, ctx);
     }
 
     // Recurse — copy the list because ApplyFrameState may have mutated
@@ -874,6 +784,134 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
             EvaluateActorTreeRec(*c, ctx, ancestorClock, fs.boneWorldMatrices);
         }
     }
+}
+
+ActorPose PoseRequestAt(const Actor& actor, i32 backMs, const ActorEvalContext& ctx, i32 ancestorClock) {
+    ActorPose pose;
+    i32 localTimeMs;
+    i32 globalTimeMs;
+    i32 childElapsedMs = 0;
+    const i32 seqIdx = actor.animation.ActiveSequenceIndex();
+    const auto seqs = actor.animation.Sequences();
+
+    if (actor.role == ActorRole::Unit) {
+        // Top-level: trust the actor's own clock (set by Actor::Advance).
+        localTimeMs = actor.animation.TimeMs();
+        globalTimeMs = actor.globalClockMs
+                           ? *actor.globalClockMs
+                           : ctx.sceneAnimationTimeMs - actor.animation.BirthTimeMs();
+        // Earlier, the global clock goes back with the rest; never below its start.
+        if (backMs != 0)
+            globalTimeMs = (std::max)(globalTimeMs - backMs, 0);
+    } else {
+        // Child: derive local time from a clock chosen by role.
+        //   - Attachment / PE1: use ancestor's actorTimeMs so paused
+        //     parents pause their visual children's animation cursors.
+        //   - SPN: keep using the wall clock — SPN children have a
+        //     wall-clock expiry that the spawner manages, and decoupling
+        //     the cursor from that expiry would let visuals run past the
+        //     scheduled despawn time.
+        const i32 clock = (actor.role == ActorRole::SPN) ? ctx.sceneAnimationTimeMs : ancestorClock;
+        i32 localTime = clock - backMs - actor.animation.BirthTimeMs();
+        if (localTime < 0)
+            localTime = 0;
+        const i32 unwrappedTime = localTime;
+        if (!seqs.empty()) {
+            const i32 boundedSeq = seqIdx % (i32)seqs.size();
+            const auto& seq = seqs[boundedSeq];
+            // Shares the playlist's windowing rather than repeating it.
+            // The zero-duration case stays outside on purpose: a child
+            // holds its derived clock there, where a top-level actor
+            // snaps to the sequence start.
+            if (seq.endMs - seq.startMs > 0)
+                localTime = animation::WindowSequence(seq, localTime, actor.ignoreNonLooping).frameMs;
+        }
+        localTimeMs = localTime;
+        globalTimeMs = localTime;
+        // Before the window folded it: an M3 track loops on its own
+        // duration, so a child handed only the windowed time aliases every
+        // track shorter or longer than its sequence.
+        childElapsedMs = unwrappedTime;
+    }
+
+    // A clip @p backMs earlier: its elapsed time back by the time it ran in
+    // that span, and its frame windowed from there.
+    const auto earlier = [&](ClipRef& clip) {
+        if (backMs == 0)
+            return;
+        clip.elapsedMs -= static_cast<i32>(std::lround(static_cast<f32>(backMs) * clip.speed));
+        if (clip.sequence >= 0 && static_cast<usize>(clip.sequence) < seqs.size())
+            clip.timeMs =
+                animation::WindowSequence(seqs[static_cast<usize>(clip.sequence)], clip.elapsedMs, actor.ignoreNonLooping)
+                    .frameMs;
+    };
+
+    // The playlist is the authority on everything a clip carries beyond
+    // sequence-and-time, and this is the path every renderer-driven actor
+    // takes — `Actor::EvaluateAndApply` only runs for host-driven ones.
+    // Synthesising the clip here and leaving `elapsedMs` at its default
+    // pinned every M3 layer to t=0: the model rendered, posed, and never
+    // moved, with a healthy draw count and a stable trace the whole time.
+    //
+    // `sequence` and `timeMs` are still the ticker's own values in the
+    // single-play case rather than the playlist's, so Warcraft III and WoW
+    // stay byte-identical across this: the two agree by construction
+    // (`TimeMs()` *is* the primary play's frame time), and taking the
+    // playlist's copy would swap a raw host index for a bounded one.
+    const auto playlistClips = actor.animation.Playlist().Clips();
+    ClipRef clip{.sequence = seqIdx, .timeMs = localTimeMs};
+    if (!playlistClips.empty()) {
+        const ClipRef& p = playlistClips.front();
+        clip.elapsedMs = p.elapsedMs;
+        clip.weight = p.weight;
+        clip.speed = p.speed;
+        clip.loop = p.loop;
+        clip.mask = p.mask;
+        clip.rootNode = p.rootNode;
+        clip.subtrack = p.subtrack;
+        if (actor.role == ActorRole::Unit) {
+            earlier(clip);
+            localTimeMs = clip.timeMs;
+        }
+    } else {
+        // Children derive their cursor from an ancestor clock and never
+        // run a playlist, so the unwrapped elapsed is the pre-window time.
+        clip.elapsedMs = childElapsedMs;
+    }
+    // A rest-posed actor is evaluated at the bind and nowhere else: the
+    // windowing above had a real sequence index to work with, and this
+    // replaces its answer rather than feeding -1 into it (model_instance.h).
+    if (actor.restPose) {
+        clip = ClipRef{.sequence = -1, .timeMs = 0};
+        localTimeMs = 0;
+        globalTimeMs = 0;
+    }
+    // More than one play exists while a sequence switch blends, or once a
+    // host asks for a layer through `ActorView::Play`; a settled actor
+    // stays on the single-clip path above.
+    if (!actor.restPose && playlistClips.size() > 1) {
+        pose.clips.assign(playlistClips.begin(), playlistClips.end());
+        for (ClipRef& each : pose.clips)
+            earlier(each);
+    } else {
+        pose.clips.push_back(clip);
+    }
+    pose.primary = clip;
+    pose.localTimeMs = localTimeMs;
+
+    PoseRequest& req = pose.request;
+    req.clips = pose.clips;
+    req.globalTimeMs = globalTimeMs;
+    req.holdGlobalEnd = actor.role == ActorRole::Unit && actor.globalClockMs && actor.globalClockHoldsEnd &&
+                        !actor.restPose;
+    req.world = actor.ScaledWorldTransform();
+    req.cameraPos = ctx.camPos;
+    req.view = ctx.view;
+    req.nodeWeights = actor.nodeWeights;
+    req.nodeAbsoluteWeights = actor.nodeAbsoluteWeights;
+    req.lod = (std::max)(actor.autoLod, 0);
+    req.requestedLod = actor.requestedLod;
+    return pose;
 }
 
 // Fill a single per-actor bone palette CB on Path A. Writes the

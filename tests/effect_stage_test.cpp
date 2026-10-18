@@ -7,7 +7,9 @@
 #include "edit/effect_edits.h"
 #include "edit/effect_stage_doc.h"
 #include "edit/material_preview.h"
+#include "edit/sc2_effect_fields.h"
 
+#include <whiteout/models/m3/structures.h>
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/reflect_bytes.h>
@@ -617,4 +619,157 @@ TEST_CASE("A ribbon node's rig and flags", "[.ribbon-node]") {
     for (u32 up = tree.nodes[ribbon].parent; up != wem::kInvalidNode && up < tree.size(); up = tree.nodes[up].parent)
         std::cout << "  up " << up << " '" << tree.nodes[up].name << "' flags 0x" << std::hex
                   << static_cast<u32>(tree.nodes[up].flags) << std::dec << "\n";
+}
+
+// ---- StarCraft II (EDIT_MODE_SC2_EFFECTS_PLAN.md X0) ----------------------------------
+
+TEST_CASE("A PARC's stage draws its source through the source's own material", "[effects][x0]") {
+    // C15: the stage remapped the shown effects' slots alone, so a named node
+    // -- a copy's source, a trail -- kept the model's slot number.
+    namespace m3 = ::whiteout::m3;
+    m3::Model model;
+    model.name = "sc2";
+    for (const char* name : {"first", "second"}) {
+        m3::StandardMaterial standard;
+        standard.name = name;
+        standard.flags = m3::MaterialFlag::GeometryVisible;
+        m3::TextureLayer diffuse;
+        diffuse.texturePath = std::string(name) + ".dds";
+        diffuse.mapAlpha.initValue = 1.0f;
+        diffuse.rgbMultiply.initValue = 1.0f;
+        standard.diffuseLayer = diffuse;
+        model.standardMaterials.push_back(standard);
+        m3::MaterialMap entry;
+        entry.materialType = m3::MaterialType::Standard;
+        entry.materialIndex = static_cast<u32>(model.materialMaps.size());
+        model.materialMaps.push_back(entry);
+    }
+    m3::Bone bone;
+    bone.name = "root";
+    bone.parentIndex = 0xFFFFu;
+    bone.rotation.initValue = Quaternion{0, 0, 0, 1};
+    bone.scale.initValue = Vector3f{1, 1, 1};
+    model.bones.push_back(bone);
+    m3::InitialReference reference;
+    reference.matrix = Matrix44f::identity();
+    model.initialReference.push_back(reference);
+    m3::ParticleEmitter source;
+    source.boneIndex = 0;
+    source.materialIndex = 1;
+    source.copyIndices = {0};
+    model.particleEmitters.push_back(source);
+    m3::ParticleEmitterCopy copy;
+    copy.boneIndex = 0;
+    model.particleEmitterCopies.push_back(copy);
+    wem::Result<wem::Document> imported = wem::M3Converter{}.fromM3(model, wem::ProfileId::Sc2);
+    REQUIRE(imported.ok());
+    const wem::Document& document = *imported.value;
+    const wem::NodeTree& tree = document.models[0].nodes;
+    u32 copyNode = wem::kInvalidNode;
+    for (u32 n = 0; n < tree.size(); ++n)
+        if (const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&tree.nodes[n].payload); p && p->isCopy())
+            copyNode = n;
+    REQUIRE(copyNode != wem::kInvalidNode);
+    const u32 sourceNode = std::get<wem::Sc2ParticleEmitterPayload>(tree.nodes[copyNode].payload).copyOf;
+    const u32 sourceSlot = std::get<wem::Sc2ParticleEmitterPayload>(tree.nodes[sourceNode].payload).materialSlot;
+    REQUIRE(sourceSlot == 1u);
+
+    edit::StageOptions options;
+    options.emit = edit::EffectEmit::Always;
+    const std::optional<edit::StageDocument> stage =
+        edit::BuildEffectStageDocument(document, 0, wem::ProfileId::Sc2, copyNode, options);
+    REQUIRE(stage);
+    const wem::Model& staged = stage->document.models[0];
+    u32 stagedSource = wem::kInvalidNode;
+    for (u32 n = 0; n < staged.nodes.size(); ++n)
+        if (const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&staged.nodes.nodes[n].payload); p && !p->isCopy())
+            stagedSource = n;
+    REQUIRE(stagedSource != wem::kInvalidNode);
+    const u32 slot = std::get<wem::Sc2ParticleEmitterPayload>(staged.nodes.nodes[stagedSource].payload).materialSlot;
+    REQUIRE(slot < staged.materialSlots.size());
+    CHECK(staged.materialSlots[slot] == document.models[0].materialSlots[sourceSlot]);
+}
+
+TEST_CASE("Emit Always holds a StarCraft II ribbon's Active on when a clip turns it on", "[effects][x8]") {
+    m3::Model model;
+    model.name = "sc2";
+    m3::StandardMaterial standard;
+    standard.name = "trail";
+    model.standardMaterials.push_back(standard);
+    m3::MaterialMap entry;
+    entry.materialType = m3::MaterialType::Standard;
+    model.materialMaps.push_back(entry);
+    m3::Bone bone;
+    bone.name = "root";
+    bone.parentIndex = 0xFFFFu;
+    bone.rotation.initValue = Quaternion{0, 0, 0, 1};
+    bone.scale.initValue = Vector3f{1, 1, 1};
+    model.bones.push_back(bone);
+    m3::InitialReference reference;
+    reference.matrix = Matrix44f::identity();
+    model.initialReference.push_back(reference);
+    model.ribbonEmitters.resize(2);
+    wem::Result<wem::Document> imported = wem::M3Converter{}.fromM3(model, wem::ProfileId::Sc2);
+    REQUIRE(imported.ok());
+    wem::Document document = *imported.value;
+    wem::Model& target = document.models[0];
+    std::vector<u32> ribbons;
+    for (u32 n = 0; n < target.nodes.size(); ++n)
+        if (std::holds_alternative<wem::Sc2RibbonEmitterPayload>(target.nodes.nodes[n].payload))
+            ribbons.push_back(n);
+    REQUIRE(ribbons.size() == 2);
+
+    // The first is keyed off then on in Stand; the second only ever off.
+    const u32 activeSub = wem::EmitterPropertySub(static_cast<u32>(wem::Sc2RibbonProperty::Active));
+    wem::Clip stand = MakeClip("Stand", 1.0f);
+    std::vector<u32> channels;
+    for (usize r = 0; r < ribbons.size(); ++r) {
+        std::get<wem::Sc2RibbonEmitterPayload>(target.nodes.nodes[ribbons[r]].payload).active.initValue = 0;
+        wem::AnimChannel channel;
+        channel.id = target.animChannels.nextFreeId();
+        channel.target.kind = wem::TrackTarget::Kind::Node;
+        channel.target.node = ribbons[r];
+        channel.target.channel = wem::Channel::EmitterProperty;
+        channel.target.sub = activeSub;
+        channel.valueType = wem::geom::AttrType::U32;
+        channels.push_back(target.animChannels.add(channel));
+        wem::SubTrack track = Keys(channels.back(), {0.0f, 0.5f});
+        track.interp = wem::Interpolation::Step;
+        const u32 values[2] = {0u, r == 0 ? 1u : 0u};
+        track.values.assign(sizeof values, 0);
+        std::memcpy(track.values.data(), values, sizeof values);
+        stand.containers[0].subTracks.push_back(track);
+    }
+    document.clips.push_back(stand);
+
+    for (usize r = 0; r < ribbons.size(); ++r) {
+        edit::StageOptions options;
+        options.emit = edit::EffectEmit::Always;
+        const std::optional<edit::StageDocument> stage =
+            edit::BuildEffectStageDocument(document, 0, wem::ProfileId::Sc2, ribbons[r], options);
+        REQUIRE(stage);
+        const wem::Model& staged = stage->document.models[0];
+        for (const edit::StageDocument::Emitter& e : stage->emitters) {
+            const auto* ribbon = std::get_if<wem::Sc2RibbonEmitterPayload>(&staged.nodes.nodes[e.stage].payload);
+            REQUIRE(ribbon);
+            CHECK(ribbon->active.initValue == (r == 0 ? 1u : 0u));
+            for (const wem::AnimChannel& channel : staged.animChannels.channels)
+                CHECK_FALSE((channel.target.kind == wem::TrackTarget::Kind::Node && channel.target.node == e.stage &&
+                             channel.target.channel == wem::Channel::EmitterProperty && channel.target.sub == activeSub));
+        }
+    }
+}
+
+TEST_CASE("G-X5: Mid off writes the Art Tools' 0.996, on gives the last time back, and past 0.9959 reads as off",
+          "[effects][x0]") {
+    edit::Sc2MidMemory memory;
+    CHECK(edit::ToggleMid(memory, 4, 0, 0.3f, false) == edit::kMidOff);
+    CHECK(edit::MidIsOff(edit::kMidOff));
+    CHECK(edit::ToggleMid(memory, 4, 0, edit::kMidOff, true) == 0.3f);
+    // Another lane, or a shipped system that opened off, comes back at 0.5.
+    CHECK(edit::ToggleMid(memory, 4, 1, edit::kMidOff, true) == 0.5f);
+    CHECK(edit::MidIsOff(0.997f));
+    CHECK_FALSE(edit::MidIsOff(0.9959f));
+    // A drag of a Mid that is on stays on.
+    CHECK_FALSE(edit::MidIsOff(edit::MidOnTime(1.0f)));
 }

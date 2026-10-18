@@ -73,6 +73,32 @@ void AppendReadTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
     }
     {
         ToolDef t;
+        t.name = "effect_forecast";
+        t.title = "Forecast a StarCraft II trail";
+        t.description =
+            "The strip a StarCraft II ribbon without a spline would draw at a moment of a clip, had it run with the "
+            "values it has now: the game's own emitter replayed over the window before that moment, on a private "
+            "copy of the model (the user's view never moves).\n"
+            "`effect` is the ribbon's node handle; `clip` a clip's name (none: the rest pose); `time_s` the moment "
+            "in it (default 1).\n"
+            "Returns: the nodes oldest first (position in document space, half width, age along the trail from 0 at "
+            "the head to 1 at its end, and `extended` for the part past the true end, which the forecast runs on to "
+            "show where a longer life or length would reach); the cut where a length-ended trail ends; the segment "
+            "and triangle counts; the length and the reach from the emitter; the technique the game runs it with "
+            "and why; and what the forecast finds, each with its fix: a wave too coarsely sampled (`fix_divisions`), "
+            "a strip turning edge-on (`fix_flag`, Accurate GPU Tangents), a faceted trail, one that never reaches its "
+            "Max Length (`fix_max_length`), a billboard's unread twist.";
+        t.annotations = {true, false, true, false};
+        if (SetSchema(t, R"({"type":"object","properties":{
+                "effect":{"type":"string","description":"The ribbon's node handle."},
+                "clip":{"type":"string","description":"A clip's name; none poses the rest."},
+                "time_s":{"type":"number","minimum":0,"description":"Seconds into the clip."}},
+                "required":["effect"],"additionalProperties":false})",
+                      errors))
+            out.push_back(std::move(t));
+    }
+    {
+        ToolDef t;
         t.name = "render";
         t.title = "Render a contact sheet";
         t.description =

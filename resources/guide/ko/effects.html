@@ -122,6 +122,7 @@
 <a class="sec" href="effects.html#controls">가장 중요한 컨트롤</a>
 <a class="sec" href="effects.html#setup">설정하기</a>
 <a class="sec" href="effects.html#work">작업 순서</a>
+<a class="sec" href="effects.html#sc2">StarCraft II의 시스템과 리본</a>
 </div>
 <div class="nav-ch part" data-ch="animations">
 <a class="ch" href="animations.html"><span class="n"></span>애니메이션</a>
@@ -344,7 +345,7 @@
 
 <h2 id="for">용도</h2>
 <p>효과는 노드이며, 배치하고 연결하는 곳은 <a href="nodes.html">노드</a>입니다. 하지만 그것을 효과로 만드는 것은 수치가 길게 이어지는 양식과, 움직일 때만 드러나는 모습입니다. 그래서 이 작업 공간은 모델을 화면에서 치우고 효과만 따로, 매번 똑같은 방식으로 재생해, 변경을 있는 그대로 볼 수 있게 합니다.</p>
-<p>종류는 Warcraft III의 것입니다. <span class="ui">새로 만들기</span>의 툴팁에 이름이 나옵니다: 선택한 효과 옆, 그 부모에 효과를 만듭니다: 파티클 이미터 2, 리본, PopcornFX 이미터 또는 파티클 이미터. 레일에는 프로필이 이 가운데 하나를 담을 수 있는 모델에서만 <span class="ui">효과</span>가 있습니다.</p>
+<p>Warcraft III의 종류는 <span class="ui">새로 만들기</span>의 툴팁이 나열하는 것들입니다. 선택한 효과 옆, 그 부모에 효과를 만듭니다: 파티클 이미터 2, 리본, PopcornFX 이미터 또는 파티클 이미터. StarCraft II나 Heroes 모델의 종류는 파티클 시스템, 트레일, 스플라인 리본이며 아래에서 다룹니다. 레일에 <span class="ui">효과</span>가 나타나는 것은 프로필이 그중 하나를 담을 수 있는 모델뿐입니다.</p>
 
 <h2 id="controls">가장 중요한 컨트롤</h2>
 <div class="tw">
@@ -387,6 +388,32 @@
   <li><span class="ui">수치</span>를 읽습니다. 무대 위에 살아 있는 파티클 수를 게임이 그 이미터에 예약하는 수와 견주어 세며, 양식은 설정이 잘못되기 쉬운 곳에 주황색으로 경고를 적습니다.</li>
 </ol>
 <div class="note"><p><strong>리본은 움직여야 합니다.</strong> 리본은 궤적이므로, 가만히 서 있으면 아무것도 그리지 않습니다. 무대의 <span class="ui">움직임</span>을 <span class="ui">정지</span> 말고 다른 것으로 두세요.</p></div>
+
+<h2 id="sc2">StarCraft II의 시스템과 리본</h2>
+<p>StarCraft II 모델의 이펙트는 게임 자체의 파티클·리본 코드로 무대에서 재생되므로, 그곳에서 움직이는 것은 게임에서와 똑같이 움직입니다. 도구는 종류에 따라 바뀝니다. 파티클 시스템에는 다음 도구가 있습니다.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>컨트롤</th><th>하는 일</th><th>키</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">모양</span></td><td>파티클이 생겨나는 곳입니다. 상자나 평면의 변, 또는 구·원기둥·원반의 테두리를 드래그합니다. 모든 크기는 중앙 기준이라 반대쪽 변도 함께 움직입니다.</td><td class="keys"><kbd>1</kbd></td></tr>
+      <tr><td><span class="ui">방향</span></td><td>파티클이 출발하는 방향: 발사 규칙이 주는 방향입니다. 원뿔에서는 마름모를 드래그해 겨누고(피치와 요), 두 점으로 수평·수직 퍼짐을 정합니다. 다른 규칙은 형태 전체에서 태어난 파티클의 발사를 그립니다.</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">비행</span></td><td>파티클이 날아가는 방식: 모든 파티클이 날아가는 띠를, 항력으로 느려지고 중력에 끌리는 대로 게임과 똑같이 보여 줍니다. 마름모로 속도와 그 무작위 끝을, 화살표로 중력을, 점으로 두 수명을, 막대로 항력을 드래그합니다.</td><td class="keys"><kbd>3</kbd></td></tr>
+      <tr><td><span class="ui">모양새</span></td><td>태어날 때, 크기 중간, 죽을 때의 파티클 자체를 게임이 이 뷰에 맞게 만드는 그대로 보여 줍니다. 모서리로 그 시점의 크기를, 마름모로 회전을, 고리로 중간을 비행 경로를 따라 옮기고, 그려지는 유형 고유의 핸들도 씁니다.</td><td class="keys"><kbd>5</kbd></td></tr>
+      <tr><td><span class="ui">필드</span></td><td>발사 뒤 파티클이 받는 것: 빨간 구의 점으로 소멸 반경을, 튜브의 테두리와 마름모로 노이즈와 그것이 서서히 커지는 구간을, 지형 충돌이 켜져 있으면 튕김의 꼭대기로 탄성을, 착지점으로 마찰을 드래그합니다.</td><td class="keys"><kbd>6</kbd></td></tr>
+      <tr><td><span class="ui">커브</span><br><span class="ui">파형</span></td><td>트레일에는 전용 <span class="ui">모양</span>, <span class="ui">비행</span>, <span class="ui">파형</span>, <span class="ui">모양새</span>, <span class="ui">필드</span>가 있고, 스플라인 리본에는 <span class="ui">커브</span>, <span class="ui">파형</span>, <span class="ui">모양새</span>, <span class="ui">필드</span>가 있습니다. 리본의 단 하나뿐인 커브, 게임이 그리는 그대로입니다. 네 점 중 아무거나 끌 수 있습니다. 탄젠트의 점에서 Shift를 누르면 방향을 유지한 채 계수를 바꿉니다.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>목록 아래에 패널은 시스템 전용 섹션을 더하고, 무대도 자체 요소를 몇 가지 더합니다.</p>
+<ul>
+  <li><strong><span class="ui">플립북</span>.</strong> 셀이 재생되는지는 시스템이 아니라 머티리얼이 정합니다. 머티리얼이 매핑하지 않은 격자에는 <span class="ui">플립북으로 재생</span>가 나옵니다. 셀 위를 드래그하면 진행이 시작하고 끝나는 위치가 정해지며, <span class="ui">중간</span>은 그 중간에 놓입니다.</li>
+  <li><strong><span class="ui">수명</span>.</strong> 파티클 하나의 생성부터 소멸까지를 다섯 레인으로 보여 주며, 각 레인은 게임 자체의 곡선으로 그려집니다. <span class="ui">색상</span>, <span class="ui">알파</span>, <span class="ui">크기</span>, <span class="ui">회전</span>, <span class="ui">셀</span>. 각 레인에는 <span class="ui">중간</span>, 중간 지점을 함께 옮기는 <span class="ui">연동</span>, 그리고 스무딩이 있습니다. 키, 중간 지점, 유지 구간의 막대를 드래그하세요.</li>
+  <li><strong><span class="ui">모델</span>.</strong> 시스템이 쿼드 대신 내보내는 모델입니다. <span class="ui">추가</span>로 게임 데이터에서 하나를 고르고, <span class="ui">회전축 무작위</span>으로 각 모델을 저마다의 축으로 회전시킵니다.</li>
+  <li><strong><span class="ui">미는 필드</span>.</strong> 시스템의 채널을 쓰는 모델의 힘 필드입니다. 세기는 물리에서처럼 여기서 편집하며, 한 번의 드래그가 한 번의 실행 취소입니다. <span class="ui">물리에서 보기</span>로 나머지를 엽니다.</li>
+  <li><strong>패밀리.</strong> 목록에서 시스템의 트레일 자식(<span class="ui">트레일</span>)과 충돌 자식(<span class="ui">충돌 시</span>)이 방출점(<span class="ui">방출점</span>)과 함께 시스템 아래에 놓입니다. <span class="ui">발동하지 않음</span>이라고 표시된 행은 포인터를 올리면 이유를 알려 주며, 오른쪽 클릭 메뉴로 연결을 바꾸거나 제거합니다.</li>
+  <li><strong><span class="ui">월드</span>와 <span class="ui">힘 포함</span>.</strong> <span class="ui">표시</span> 옆의 <span class="ui">힘 포함</span>는 모델의 힘 필드를 무대로 가져와 모델에서처럼 밀게 합니다. <span class="ui">방출</span> 옆의 <span class="ui">월드</span>에서는 맵의 중력, 무대 전용 바람과 폭풍, 무대가 재생되는 <span class="ui">품질</span>를 정합니다.</li>
+  <li><strong><span class="ui">렌즈</span>.</strong> 뷰 바의 메뉴에서 여섯 렌즈가 시스템을 읽습니다. <span class="ui">생성 지점</span>, <span class="ui">속도</span>, <span class="ui">충돌</span>, <span class="ui">그리기 순서</span>, <span class="ui">자식</span>, <span class="ui">힘</span>.</li>
+</ul>
 
 <p class="next"><a href="animations.html">다음: 애니메이션</a></p>
 

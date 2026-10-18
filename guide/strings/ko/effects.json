@@ -14,7 +14,7 @@
   "leg.strip": "<strong>스트립.</strong> 애니메이션이 어디쯤인지, 그리고 효과가 거기서 방출하는지.",
 
   "for.p1": "효과는 노드이며, 배치하고 연결하는 곳은 <a href=\"nodes.html\">노드</a>입니다. 하지만 그것을 효과로 만드는 것은 수치가 길게 이어지는 양식과, 움직일 때만 드러나는 모습입니다. 그래서 이 작업 공간은 모델을 화면에서 치우고 효과만 따로, 매번 똑같은 방식으로 재생해, 변경을 있는 그대로 볼 수 있게 합니다.",
-  "for.p2": "종류는 Warcraft III의 것입니다. {{UI:effects.new}}의 툴팁에 이름이 나옵니다: {{UIT:effects.new.tip}} 레일에는 프로필이 이 가운데 하나를 담을 수 있는 모델에서만 {{UI:ribbon.mode.effects}}가 있습니다.",
+  "for.p2": "Warcraft III의 종류는 {{UI:effects.new}}의 툴팁이 나열하는 것들입니다. {{UIT:effects.new.tip}} StarCraft II나 Heroes 모델의 종류는 파티클 시스템, 트레일, 스플라인 리본이며 아래에서 다룹니다. 레일에 {{UI:ribbon.mode.effects}}가 나타나는 것은 프로필이 그중 하나를 담을 수 있는 모델뿐입니다.",
 
   "c.ribbon": "리본에는 앞의 세 도구 자리에 리본만의 도구 세 개가 있습니다.",
   "c.next": "패널의 목록에서 앞의 효과와 뒤의 효과.",
@@ -32,6 +32,18 @@
   "w.4": "패널에서 모습을 정합니다. 텍스처와 그 칸 가운데 어느 것을 재생할지, 그다음 파티클 수명의 시작, 중간, 끝에서의 색, 불투명도, 크기입니다.",
   "w.5": "{{UI:effects.numbers}}를 읽습니다. 무대 위에 살아 있는 파티클 수를 게임이 그 이미터에 예약하는 수와 견주어 세며, 양식은 설정이 잘못되기 쉬운 곳에 주황색으로 경고를 적습니다.",
   "note": "<strong>리본은 움직여야 합니다.</strong> 리본은 궤적이므로, 가만히 서 있으면 아무것도 그리지 않습니다. 무대의 {{UI:effects.motion}}을 {{UI:effects.motion.still}} 말고 다른 것으로 두세요.",
+
+  "h.sc2": "StarCraft II의 시스템과 리본",
+  "sc2.p1": "StarCraft II 모델의 이펙트는 게임 자체의 파티클·리본 코드로 무대에서 재생되므로, 그곳에서 움직이는 것은 게임에서와 똑같이 움직입니다. 도구는 종류에 따라 바뀝니다. 파티클 시스템에는 다음 도구가 있습니다.",
+  "c.sc2ribbon": "트레일에는 전용 {{UI:effects.tool.shape}}, {{UI:effects.tool.flight}}, {{UI:effects.tool.waves}}, {{UI:effects.tool.look}}, {{UI:effects.tool.field}}가 있고, 스플라인 리본에는 {{UI:effects.tool.curve}}, {{UI:effects.tool.waves}}, {{UI:effects.tool.look}}, {{UI:effects.tool.field}}가 있습니다. {{UIT:effects.tool.curve.tip}}",
+  "sc2.panes": "목록 아래에 패널은 시스템 전용 섹션을 더하고, 무대도 자체 요소를 몇 가지 더합니다.",
+  "sc2.flipbook": "<strong>{{UI:effects.flipbook.pane}}.</strong> 셀이 재생되는지는 시스템이 아니라 머티리얼이 정합니다. 머티리얼이 매핑하지 않은 격자에는 {{UI:effects.flipbook.play}}가 나옵니다. 셀 위를 드래그하면 진행이 시작하고 끝나는 위치가 정해지며, {{UI:effects.life.middle}}은 그 중간에 놓입니다.",
+  "sc2.life": "<strong>{{UI:effects.life}}.</strong> 파티클 하나의 생성부터 소멸까지를 다섯 레인으로 보여 주며, 각 레인은 게임 자체의 곡선으로 그려집니다. {{UI:effects.life.colour}}, {{UI:edit.field.alpha}}, {{UI:effects.life.size}}, {{UI:edit.panel.rotation}}, {{UI:effects.life.cells}}. 각 레인에는 {{UI:edit.field.mid}}, 중간 지점을 함께 옮기는 {{UI:effects.life.link}}, 그리고 스무딩이 있습니다. 키, 중간 지점, 유지 구간의 막대를 드래그하세요.",
+  "sc2.models": "<strong>{{UI:effects.models.pane}}.</strong> 시스템이 쿼드 대신 내보내는 모델입니다. {{UI:effects.models.add}}로 게임 데이터에서 하나를 고르고, {{UI:edit.bit.random_spin_axis}}으로 각 모델을 저마다의 축으로 회전시킵니다.",
+  "sc2.pushed": "<strong>{{UI:effects.fields.pane}}.</strong> 시스템의 채널을 쓰는 모델의 힘 필드입니다. 세기는 물리에서처럼 여기서 편집하며, 한 번의 드래그가 한 번의 실행 취소입니다. {{UI:effects.fields.show_in_physics}}로 나머지를 엽니다.",
+  "sc2.family": "<strong>패밀리.</strong> 목록에서 시스템의 트레일 자식({{UI:effects.family.trail}})과 충돌 자식({{UI:effects.family.on_hit}})이 방출점({{UI:effects.family.point}})과 함께 시스템 아래에 놓입니다. {{UI:effects.family.warn}}이라고 표시된 행은 포인터를 올리면 이유를 알려 주며, 오른쪽 클릭 메뉴로 연결을 바꾸거나 제거합니다.",
+  "sc2.world": "<strong>{{UI:effects.world}}와 {{UI:effects.with_forces}}.</strong> {{UI:effects.show}} 옆의 {{UI:effects.with_forces}}는 모델의 힘 필드를 무대로 가져와 모델에서처럼 밀게 합니다. {{UI:effects.emit}} 옆의 {{UI:effects.world}}에서는 맵의 중력, 무대 전용 바람과 폭풍, 무대가 재생되는 {{UI:effects.quality}}를 정합니다.",
+  "sc2.lenses": "<strong>{{UI:effects.lenses}}.</strong> 뷰 바의 메뉴에서 여섯 렌즈가 시스템을 읽습니다. {{UI:effects.lens.births}}, {{UI:effects.lens.velocity}}, {{UI:effects.lens.collisions}}, {{UI:effects.lens.draw_order}}, {{UI:effects.lens.children}}, {{UI:effects.lens.forces}}.",
 
   "next": "다음: 애니메이션"
 }

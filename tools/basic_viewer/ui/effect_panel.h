@@ -19,9 +19,15 @@ struct UiContext;
 class EffectStage;
 class NodeInspector;
 
+namespace edit {
+struct TrailReport; // ribbon_forecast_view.h
+}
+
 class EffectPanel {
 public:
-    EffectPanel(UiContext& ctx, EffectStage& stage, NodeInspector& inspector);
+    /// @p report is what the overlay found on the trail it drew last, for the
+    /// trail's Warnings.
+    EffectPanel(UiContext& ctx, EffectStage& stage, NodeInspector& inspector, const edit::TrailReport& report);
 
     /// One frame. Draws nothing outside the Effects workspace.
     void Build();
@@ -43,13 +49,26 @@ public:
     void ScrollToNumbersForShot() {
         aids_.ScrollToNumbersForShot();
     }
+    /// `--ui-shot` only: to a StarCraft II system's Flipbook (1), Life (2) or
+    /// Pushed by (3).
+    void ScrollToSc2PaneForShot(u8 pane) {
+        aids_.ScrollToSc2PaneForShot(pane);
+    }
 
 private:
     void BuildList(const std::vector<u32>& effects);
+    /// A StarCraft II system's family beneath its row (X7, D§10.1): the trail
+    /// and collision children it links, and its emission points.
+    void BuildFamily(u32 node, const std::vector<u32>& effects);
+    /// How many rows that is, so the list is sized before it is drawn.
+    usize FamilyRows(u32 node, const std::vector<u32>& effects) const;
+    /// The wave plots' clock for a StarCraft II emitter's form (§9.2).
+    void WaveClock(u32 effect, ::whiteout::models::wem::NodeKind kind);
 
     UiContext& ctx_;
     EffectStage& stage_;
     NodeInspector& inspector_;
+    const edit::TrailReport& report_;
     EffectAids aids_;
     std::string filter_;
     u32 renaming_ = ~0u;

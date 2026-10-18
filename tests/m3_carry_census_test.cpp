@@ -47,6 +47,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <map>
 #include <set>
 #include <string>
@@ -191,6 +192,11 @@ TEST_CASE("a shipped .m3 comes back out of WEM as it went in", "[.m3-carry]") {
     const std::string dump = Lower(Env("WDX_M3_CARRY_DUMP"));
     const bool reset = Env("WDX_M3_CARRY_RESET") == "1";
     const bool editOne = Env("WDX_M3_CARRY_EDIT") == "1";
+    // EDIT_MODE_SC2_EFFECTS_PLAN.md X0 L6's dry run: every shipped system whose
+    // stored local fallback is not its local mask over the model's own field
+    // channels, and every one whose world fallback is not its world mask.
+    const bool derive = Env("WDX_M3_CARRY_DERIVE") == "1";
+    u32 derivedSystems = 0, derivedLocalMisses = 0, derivedWorldDiffers = 0;
     wem::M3ImportOptions layout;
     layout.foldRecordBones = layout.splitByMaterial = Env("WDX_M3_CARRY_EDITING") == "1";
     std::map<std::string, u32> edited;
@@ -272,6 +278,35 @@ TEST_CASE("a shipped .m3 comes back out of WEM as it went in", "[.m3-carry]") {
         if (original.getVersion() <= 0) {
             ++totals.unread;
             continue;
+        }
+
+        if (derive) {
+            u32 fields = 0;
+            for (const m3::Force& force : original.forces)
+                fields |= force.localChannels;
+            const auto check = [&](const char* record, usize index, u16 local, u16 world, u16 localFallback,
+                                   u16 worldFallback) {
+                ++derivedSystems;
+                const u16 derived = static_cast<u16>(local & fields);
+                if (derived != localFallback) {
+                    ++derivedLocalMisses;
+                    std::printf("[carry] derive-local %s %s %zu: local %04x fields %04x derives %04x, stored %04x\n",
+                                path.c_str(), record, index, local, fields, derived, localFallback);
+                }
+                if (world != worldFallback) {
+                    ++derivedWorldDiffers;
+                    std::printf("[carry] derive-world %s %s %zu: world %04x, stored fallback %04x\n", path.c_str(),
+                                record, index, world, worldFallback);
+                }
+            };
+            for (usize i = 0; i < original.particleEmitters.size(); ++i) {
+                const m3::ParticleEmitter& p = original.particleEmitters[i];
+                check("PAR_", i, p.localForces, p.worldForces, p.localForcesFallback, p.worldForcesFallback);
+            }
+            for (usize i = 0; i < original.ribbonEmitters.size(); ++i) {
+                const m3::RibbonEmitter& r = original.ribbonEmitters[i];
+                check("RIB_", i, r.localForces, r.worldForces, r.localForcesFallback, r.worldForcesFallback);
+            }
         }
 
         // The import, as `ExportModelToWem` makes it: the storage's profile and
@@ -648,8 +683,8 @@ TEST_CASE("a shipped .m3 comes back out of WEM as it went in", "[.m3-carry]") {
                 for (const m3::EditorRuleFailure& failure : broken)
                     now += "|" + failure.rule + ": " + failure.message + "\n";
             } else {
-                was = Signature(expected, kind, original.sequences.size(), original);
-                now = Signature(back, kind, original.sequences.size(), original);
+                was = Signature(expected, kind, original.sequences.size(), original, &back);
+                now = Signature(back, kind, original.sequences.size(), original, &back);
             }
             const Verdict verdict = Compare(was, now);
             ++totals.counts[k][static_cast<usize>(verdict)];
@@ -692,6 +727,10 @@ TEST_CASE("a shipped .m3 comes back out of WEM as it went in", "[.m3-carry]") {
         std::printf("[carry]   declared: %s x%u\n", channel.c_str(), count);
     for (const auto& [kind, count] : edited)
         std::printf("[carry]   edited: %s x%u\n", kind.c_str(), count);
+    if (derive)
+        std::printf("[carry] derive: %u systems, %u whose local fallback is not the derivation, %u whose world "
+                    "fallback is not the world mask\n",
+                    derivedSystems, derivedLocalMisses, derivedWorldDiffers);
     std::printf("[carry] %-5s %8s %8s %8s %8s\n", "kind", "same", "differs", "lost", "gained");
     for (usize k = 0; k < static_cast<usize>(Kind::Count); ++k) {
         const auto& row = totals.counts[k];
@@ -700,4 +739,120 @@ TEST_CASE("a shipped .m3 comes back out of WEM as it went in", "[.m3-carry]") {
                     row[static_cast<usize>(Verdict::Gained)]);
     }
     REQUIRE(totals.files > 0);
+}
+
+/// EDIT_MODE_SC2_EFFECTS_PLAN.md §0.6: the SC2 effects gates' sample models,
+/// written out of the storage as files (the check and the shots open files),
+/// with the animations each one's effects emit in. WDX_SC2_SAMPLES_OUT names
+/// the folder, `sc2-samples` under the working directory by default.
+TEST_CASE("the SC2 effects samples come out of the storage", "[.sc2-effect-samples]") {
+    struct Sample {
+        const char* name;
+        const char* file;
+    };
+    static constexpr Sample kSamples[] = {
+        {"tychus", "marinetychus.m3"},
+        {"dropship", "specialopsdropship.m3"},
+        {"odin", "odinwrecked.m3"},
+        // bubba's trails lay in none of its clips: swapped (plan §20, X8).
+        {"geyser", "vespenegeyser.m3"},
+        {"pistol", "ipistolad.m3"},
+        {"smoke", "sm_terran07fx_smoke.m3"},
+        {"corruptor", "corruptor_stetmann_coop.m3"},
+        {"terran12", "sm_terran12fx.m3"},
+        {"frigate", "protossfrigate.m3"},
+        {"burrow", "lurker_stetmann_coop_burrowcharge.m3"},
+        {"kerrigan", "smx1_kerriganupgradebackground.m3"},
+        {"beam", "disruptorbeam.m3"},
+        {"arcs", "electrical_arcs_protoss.m3"},
+        {"crystal", "zeratulcrystalcharge.m3"},
+        {"droppod", "smx1_droppodkorhalset.m3"},
+        {"adjutant", "smx1_zergadjutant.m3"},
+        // sm_terran17fx's collision children launch up with no gravity and
+        // never land on the stage's ground: swapped (plan §20, X7).
+        {"collide", "vipertongue.m3"},
+        {"terran17", "sm_terran17fx.m3"},
+        {"noise", "sm_terran05fx.m3"},
+        {"forces", "sm_terran06cfx.m3"},
+        // X8b's: a trail whose wave gets under four segments a cycle.
+        {"coarse", "war3_levelupcaster.m3"},
+    };
+    std::string out = Env("WDX_SC2_SAMPLES_OUT");
+    if (out.empty())
+        out = "sc2-samples";
+    std::filesystem::create_directories(out);
+
+    io::FileContentProvider provider;
+    provider.SetGame(ProductId::Sc2);
+    const std::string root = provider.GamePath(ProductId::Sc2);
+    REQUIRE(!root.empty());
+    provider.SetInstallPath(root);
+    provider.SetHotsInstallPath(root);
+    REQUIRE(provider.HasCasc());
+
+    std::map<std::string, std::string> found;
+    for (const std::string& path : provider.ListFiles("", true)) {
+        const std::string lower = Lower(path);
+        const usize slash = lower.find_last_of("/\\");
+        const std::string base = slash == std::string::npos ? lower : lower.substr(slash + 1);
+        for (const Sample& sample : kSamples)
+            if (base == sample.file && found.count(sample.file) == 0)
+                found[sample.file] = path;
+    }
+
+    u32 written = 0;
+    for (const Sample& sample : kSamples) {
+        const auto at = found.find(sample.file);
+        if (at == found.end()) {
+            std::printf("[samples] %-9s %s: not in the storage\n", sample.name, sample.file);
+            continue;
+        }
+        const std::optional<std::vector<u8>> bytes = provider.ReadFile(at->second);
+        if (!bytes || bytes->empty()) {
+            std::printf("[samples] %-9s %s: unread\n", sample.name, at->second.c_str());
+            continue;
+        }
+        const std::string target = out + "/" + sample.file;
+        if (std::FILE* file = std::fopen(target.c_str(), "wb")) {
+            std::fwrite(bytes->data(), 1, bytes->size(), file);
+            std::fclose(file);
+            ++written;
+        }
+        m3::Parser parser;
+        const m3::Model model = parser.parse(std::span<const u8>(bytes->data(), bytes->size()));
+        // The animations whose containers key a system's emission, which is
+        // the check's pick; "rest" when nothing keys it.
+        const auto keyedIn = [&](std::initializer_list<u32> ids) {
+            std::string names;
+            for (usize s = 0; s < model.sequences.size(); ++s) {
+                bool keyed = false;
+                for (const m3::SubTrackContainer* stc : ContainersOf(model, s))
+                    for (u32 id : ids)
+                        keyed = keyed || (id != 0 && std::find(stc->animIds.begin(), stc->animIds.end(), id) !=
+                                                         stc->animIds.end());
+                if (keyed)
+                    names += (names.empty() ? "" : ", ") + model.sequences[s].name;
+            }
+            return names.empty() ? std::string("rest") : names;
+        };
+        std::printf("[samples] %-9s %s (%zu PAR_, %zu PARC, %zu RIB_)\n", sample.name, at->second.c_str(),
+                    model.particleEmitters.size(), model.particleEmitterCopies.size(), model.ribbonEmitters.size());
+        for (usize i = 0; i < model.particleEmitters.size(); ++i) {
+            const m3::ParticleEmitter& p = model.particleEmitters[i];
+            std::printf("    PAR_ %zu %s: %s\n", i, BoneName(model, p.boneIndex).c_str(),
+                        keyedIn({p.emissionRate.animId, p.squirtAmount.animId}).c_str());
+        }
+        for (usize i = 0; i < model.particleEmitterCopies.size(); ++i) {
+            const m3::ParticleEmitterCopy& c = model.particleEmitterCopies[i];
+            std::printf("    PARC %zu %s: %s\n", i, BoneName(model, c.boneIndex).c_str(),
+                        keyedIn({c.emissionRate.animId, c.squirtAmount.animId}).c_str());
+        }
+        for (usize i = 0; i < model.ribbonEmitters.size(); ++i) {
+            const m3::RibbonEmitter& r = model.ribbonEmitters[i];
+            std::printf("    RIB_ %zu %s%s: %s\n", i, BoneName(model, r.boneIndex).c_str(),
+                        r.splineRibbons.empty() ? "" : " (spline)", keyedIn({r.active.animId}).c_str());
+        }
+    }
+    std::printf("[samples] %u of %zu written to %s\n", written, std::size(kSamples), out.c_str());
+    CHECK(written == std::size(kSamples));
 }

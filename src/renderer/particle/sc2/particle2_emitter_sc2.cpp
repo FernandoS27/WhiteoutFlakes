@@ -182,6 +182,13 @@ void Emitter2::SetSceneSc2(const Matrix44f& worldToView, f32 actorWorldScale) {
     sc2_->actorWorldScale = sc2::HostScale(actorWorldScale);
 }
 
+void Emitter2::SetWorldSc2(f32 gravityScale, i32 quality) {
+    if (!sc2_)
+        return;
+    sc2_->worldGravityScale = gravityScale;
+    sc2_->quality = quality;
+}
+
 void Emitter2::SetForceFieldsSc2(std::span<const renderer::sc2::ForceFieldInstance> model,
                                  std::span<const renderer::sc2::ForceFieldInstance* const> world) {
     if (!sc2_)
@@ -209,7 +216,8 @@ void Emitter2::TickSc2(f32 elapsed, f32 emissionScaler) {
     f.timeScale = sc2_->playerSpeed;
     f.emissionScaler = emissionScaler;
     f.modelPaused = false;
-    f.quality = renderer::sc2::kViewerQuality;
+    f.quality = sc2_->quality;
+    f.worldGravityScale = sc2_->worldGravityScale;
     // The game's emission scale (`Model_Set*EmissionScale`), which a viewer
     // never sets — not `placement_.unitScale`. The world scale is already in the world
     // matrix, so feeding it here multiplied every count and every shape extent
@@ -240,45 +248,125 @@ void Emitter2::TickSc2(f32 elapsed, f32 emissionScaler) {
     }
 }
 
-i32 Emitter2::BuildGeometrySc2(const Emitter2& e, const BuildGeometryInput& in,
-                               std::vector<Vertex>& out) {
-    if (!in.worldToView || e.sc2_->store.AliveCount() == 0)
-        return 0;
-    const std::size_t start = out.size();
+namespace {
 
+/// What the SC2 build draws with for one camera: the shader's flags, the order
+/// and the camera in SC2 units.
+struct Sc2Draw {
+    sc2::QuadFlags flags;
+    sc2::SortKey sort = sc2::SortKey::None;
+    sc2::QuadCamera camera;
+    bool reverse = false;
+    f32 hostScale = 1.0f;
+};
+
+/// The build's setup for @p worldToView, its batch row written into @p row.
+Sc2Draw PrepareSc2Draw(const Emitter2& e, const Matrix44f& worldToView, sc2::QuadBatch& row) {
+    const sc2::Runtime& runtime = *e.InspectSc2();
+    const sc2::EmitterDesc& desc = e.Desc().sc2;
+    Sc2Draw d;
     // The runtime's space: the transform without the host's world scale, as the
     // tick handed it to the simulation. The corners go back into the host's.
-    const f32 hostScale = sc2::HostScale(e.sc2_->actorWorldScale);
+    d.hostScale = sc2::HostScale(runtime.actorWorldScale);
     sc2::BatchFrame frame;
-    frame.world = sc2::Mat16(sc2::FromHostSpace(e.placement_.modelToWorld, hostScale));
-    frame.emitterTime = e.sc2_->clock.emitterTime;
+    frame.world = sc2::Mat16(sc2::FromHostSpace(e.ModelToWorld(), d.hostScale));
+    frame.emitterTime = runtime.clock.emitterTime;
     // No model-instancing node: `b_useModelInstancing` is a render-context
     // capability we do not turn on, so the instance transform stays identity.
-    sc2::WriteQuadBatch(e.sc2_->batch, sc2::BatchDescFrom(e.desc_->sc2), frame);
+    sc2::WriteQuadBatch(row, sc2::BatchDescFrom(desc), frame);
 
     // Both UV arms are per texture SLOT and live on the MATERIAL, not on
     // `PAR_`. The flipbook one is resolved at load into the desc (any layer
     // mapping 6); the world vertex carries the flipbook cell, the plain corner
     // UV and the random offset (LAYR 0x2000) side by side, and each layer
     // picks its own in the shader. The `renderer::Vertex` fallback keeps one.
-    const sc2::QuadFlags flags =
-        sc2::QuadFlagsFrom(e.desc_->sc2, e.desc_->sc2.look.flipbookUv, false);
-    const sc2::SortKey sort = !e.desc_->sc2.Has(ParticleFlag::Sort)         ? sc2::SortKey::None
-                            : e.desc_->sc2.Has(ParticleFlag::SortHeight) ? sc2::SortKey::Height
-                                                                        : sc2::SortKey::Depth;
+    d.flags = sc2::QuadFlagsFrom(desc, desc.look.flipbookUv, false);
+    d.sort = !desc.Has(ParticleFlag::Sort)         ? sc2::SortKey::None
+           : desc.Has(ParticleFlag::SortHeight) ? sc2::SortKey::Height
+                                                : sc2::SortKey::Depth;
     // The eye into SC2 units with everything else; the directions carry no scale.
-    sc2::QuadCamera camera = sc2::CameraFromView(*in.worldToView);
-    if (hostScale != 1.0f)
-        camera.eye = {camera.eye.x / hostScale, camera.eye.y / hostScale, camera.eye.z / hostScale};
-    const bool reverse = e.desc_->sc2.Has(ParticleFlag::SortReverse);
+    d.camera = sc2::CameraFromView(worldToView);
+    if (d.hostScale != 1.0f)
+        d.camera.eye = {d.camera.eye.x / d.hostScale, d.camera.eye.y / d.hostScale, d.camera.eye.z / d.hostScale};
+    d.reverse = desc.Has(ParticleFlag::SortReverse);
+    return d;
+}
+
+} // namespace
+
+i32 Emitter2::BuildGeometrySc2(const Emitter2& e, const BuildGeometryInput& in,
+                               std::vector<Vertex>& out) {
+    if (!in.worldToView || e.sc2_->store.AliveCount() == 0)
+        return 0;
+    const std::size_t start = out.size();
+    const Sc2Draw d = PrepareSc2Draw(e, *in.worldToView, e.sc2_->batch);
     if (in.sc2) {
         const std::size_t first = in.sc2->size();
-        sc2::BuildQuads(e.sc2_->store, e.sc2_->batch, camera, flags, reverse, *in.sc2, sort,
-                        hostScale);
+        sc2::BuildQuads(e.sc2_->store, e.sc2_->batch, d.camera, d.flags, d.reverse, *in.sc2, d.sort,
+                        d.hostScale);
         return static_cast<i32>(in.sc2->size() - first);
     }
-    sc2::BuildQuads(e.sc2_->store, e.sc2_->batch, camera, flags, reverse, out, sort, hostScale);
+    sc2::BuildQuads(e.sc2_->store, e.sc2_->batch, d.camera, d.flags, d.reverse, out, d.sort, d.hostScale);
     return static_cast<i32>(out.size() - start);
+}
+
+void Emitter2::InspectBuildSc2(const Matrix44f& worldToView, std::vector<sc2::InspectedParticle>& particles,
+                               std::vector<Vertex>* quads, std::vector<Vector3f>* paths) const {
+    particles.clear();
+    if (paths)
+        paths->clear();
+    if (!sc2_)
+        return;
+    sc2::QuadBatch row = sc2_->batch;
+    const Sc2Draw d = PrepareSc2Draw(*this, worldToView, row);
+    const sc2::ParticleStore& store = sc2_->store;
+    std::vector<i32> order;
+    sc2::DrawOrder(store, d.camera, d.reverse, d.sort, order);
+    particles.reserve(order.size());
+    for (const i32 node : order) {
+        const usize n = static_cast<usize>(node);
+        if (n >= store.vertices.size() || n >= store.elements.size())
+            continue;
+        const sc2::QuadInput input = sc2::QuadInputFrom(store.vertices[n]);
+        const sc2::ResolvedElement r = sc2::Sc2ResolveElement(input, row, d.flags);
+        const sc2::SpawnedElement& element = store.elements[n];
+        sc2::InspectedParticle p;
+        p.position = {r.position.x * d.hostScale, r.position.y * d.hostScale, r.position.z * d.hostScale};
+        p.velocity = element.velocity;
+        p.spawnOrigin = element.spawnOrigin;
+        p.age = row.systemTime - input.birthTime;
+        p.lifetime = input.deathTime - input.birthTime;
+        p.size = r.size * d.hostScale;
+        p.angle = r.angle;
+        p.color = r.color;
+        p.cell = sc2::FlipbookCell(input, r.age, row, d.flags);
+        p.slot = static_cast<u32>(n);
+        p.birthTime = input.birthTime;
+        p.element = element.position;
+        p.orientVec = element.orientVec;
+        // The pending walk's random axis rides in the vertex's velocity lanes.
+        p.spinAxis = {store.vertices[n].velocity[0], store.vertices[n].velocity[1], store.vertices[n].velocity[2]};
+        if (n < sc2_->modelPose.size())
+            p.instance = sc2::ModelPoseMatrix(sc2_->modelPose[n]);
+        if (sc2_->fields.count != 0) {
+            Vector3f velocity = element.velocity;
+            renderer::sc2::ApplyForceFields(sc2_->fields.Active(), element.position, velocity, p.force,
+                                            1.0f / 60.0f, element.invMass);
+        }
+        particles.push_back(p);
+        if (paths && d.flags.proceduralPosition) {
+            // The same step at later clocks: where the build will draw it.
+            sc2::QuadBatch at = row;
+            for (usize k = 0; k < sc2::kInspectPathSamples; ++k) {
+                const f32 u = static_cast<f32>(k) / static_cast<f32>(sc2::kInspectPathSamples - 1);
+                at.systemTime = input.birthTime + (input.deathTime - input.birthTime) * u;
+                const Vector3f s = sc2::Sc2ResolveElement(input, at, d.flags).position;
+                paths->push_back({s.x * d.hostScale, s.y * d.hostScale, s.z * d.hostScale});
+            }
+        }
+    }
+    if (quads)
+        sc2::BuildQuads(store, row, d.camera, d.flags, d.reverse, *quads, d.sort, d.hostScale);
 }
 
 } // namespace whiteout::flakes::renderer::particle

@@ -7,6 +7,7 @@
 // removed. Each call one undo step. Headless, over the physics warrior's clips.
 // ============================================================================
 
+#include "edit/anim_edits.h"
 #include "edit/commands/command_registry.h"
 #include "edit/model_create.h"
 #include "mcp/command_batch.h"
@@ -209,6 +210,19 @@ TEST_CASE("Two clips swap what they play, each keeping its name, in one step", "
     CHECK(session.Document().clips[walk].name == "Walk");
     CHECK(session.Document().clips[walk].duration == attackLength);
     CHECK_FALSE(Call(session, "clip_swap", R"({"clip":"Walk","with":"Walk"})").ok);
+}
+
+TEST_CASE("An animation moved to the head of the list in one step, keeping its handle", "[mcp][anim]") {
+    edit::EditSession session = Warrior();
+    const commands::CommandResult moved = UndoesWhole(session, "clip_move", R"({"clip":"Walk","to":0})");
+    CHECK(moved.data.numberOf("place") == 0);
+    const edit::TimelineClips clips = edit::ListTimelineClips(session.Document(), 0);
+    REQUIRE_FALSE(clips.animations.empty());
+    CHECK(session.Document().clips[clips.animations.front()].name == "Walk");
+    // The handle names the clip where it went, and moving it there again changes nothing.
+    const std::vector<u8> before = wem::ReflectBytes(session.Document());
+    CHECK(Ok(session, "clip_move", R"({"clip":"Walk","to":0})").text.find("already") != std::string::npos);
+    CHECK(wem::ReflectBytes(session.Document()) == before);
 }
 
 TEST_CASE("A shorter clip trims what validate counts past its end, or keeps it when asked", "[mcp][anim]") {

@@ -13,7 +13,10 @@
 #include "edit/node_edits.h"
 #include "whiteout/flakes/types.h"
 
+#include <memory>
 #include <optional>
+#include <span>
+#include <vector>
 
 namespace whiteout::flakes::edit {
 
@@ -24,6 +27,9 @@ public:
     /// From the field as it stands; @p grab is the value playing, which a
     /// keyed field's factor is taken against.
     EffectFieldEdit(EditSession& session, u32 node, const EffectField& field, f32 grab);
+    ~EffectFieldEdit();
+    EffectFieldEdit(EffectFieldEdit&&) noexcept;
+    EffectFieldEdit& operator=(EffectFieldEdit&&) = delete;
 
     bool Keyed() const {
         return track_.has_value();
@@ -39,6 +45,10 @@ public:
     /// A second plain field of the same node, in the same entry: an area
     /// corner's other side.
     void SetAlso(const EffectField& other, f32 value);
+    /// A second field that may be keyed, @p grab its value playing at the grab:
+    /// an aim's yaw beside its pitch. Its track maps as this one's does, and
+    /// both commit as one undo step.
+    void SetSecond(const EffectField& other, f32 grab, f32 value);
 
     // ---- What a keyed drag's readout says (§5.2) ----
     bool Offsetting() const {
@@ -73,6 +83,49 @@ private:
     bool offsetting_ = false;
     f32 factor_ = 1.0f;
     f32 delta_ = 0.0f;
+    std::unique_ptr<EffectFieldEdit> second_;
+};
+
+/// A drag of a spline shape's points (EDIT_MODE_SC2_EFFECTS_PLAN.md X2,
+/// D§3.4): each one's rest value, and a keyed one's whole track by as far,
+/// mapped from the grab; one entry.
+class SplinePointsDrag {
+public:
+    /// @p points: the ones the drag writes, its selection with what Joined
+    /// and Smooth carry.
+    SplinePointsDrag(EditSession& session, u32 node, std::vector<u32> points);
+    ~SplinePointsDrag();
+    SplinePointsDrag(SplinePointsDrag&&) noexcept;
+    SplinePointsDrag& operator=(SplinePointsDrag&&) = delete;
+
+    const std::vector<u32>& Points() const {
+        return points_;
+    }
+    /// Where each stood at the grab, the record's units.
+    const std::vector<Vector3f>& Grab() const {
+        return grab_;
+    }
+    /// How many of them are keyed.
+    u32 Keyed() const {
+        return static_cast<u32>(keyedAt_.size());
+    }
+    const EditSession& Session() const {
+        return session_;
+    }
+    /// `Points()[i]` to @p at[i].
+    void Set(std::span<const Vector3f> at);
+    void Commit();
+    void Cancel();
+
+private:
+    EditSession& session_;
+    u32 node_ = 0;
+    std::vector<u32> points_;
+    std::vector<Vector3f> grab_;
+    NodeProps before_;
+    /// The keyed points' places in `points_`, and their tracks as one capture.
+    std::vector<usize> keyedAt_;
+    std::optional<TracksCapture> tracks_;
 };
 
 } // namespace whiteout::flakes::edit

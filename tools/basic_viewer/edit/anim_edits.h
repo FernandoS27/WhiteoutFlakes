@@ -331,6 +331,38 @@ u32 KeysPastEnd(const wem::Clip& clip);
 /// a global loop paired with an animation.
 AnimEdit SwapClips(wem::Document& document, u32 model, u32 clip, u32 with);
 
+/// The model's clips put in a new order (§7.10): what the Sequences window
+/// lists, and so what every export writes — the `.mdx` and `.mdl` SEQS and
+/// global sequences, the `.m3` SEQS, the `.m2`, glTF and FBX animations. A
+/// permutation of `Document::clips`, undone by its inverse: each clip keeps
+/// its keys, and what names a clip by index (an animation set's tag, a test
+/// pose) follows it.
+struct ClipOrderEdit {
+    /// Old index -> new, over every clip of the document.
+    std::vector<u32> remap;
+    bool empty() const {
+        return remap.empty();
+    }
+};
+void Undo(wem::Document& document, const ClipOrderEdit& edit, u32 model);
+void Redo(wem::Document& document, const ClipOrderEdit& edit, u32 model);
+
+/// @p order names each of @p model's clips once, first to last: its
+/// animations fill again the places the animations hold among the document's
+/// clips, in the order @p order gives them, and its global loops the loops'
+/// places. Other models' clips keep theirs. Empty when @p order is not the
+/// model's clips, or keeps their order.
+ClipOrderEdit ReorderClips(wem::Document& document, u32 model, std::span<const u32> order);
+
+/// @p list with @p moving taken out and put back as one run, in @p list's
+/// order, where `list[at]` was (`at == list.size()`: at the end) — a drop
+/// between two rows.
+std::vector<u32> MovedOrder(std::span<const u32> list, std::span<const u32> moving, usize at);
+/// @p list with each of @p moving one place up (@p step −1) or down (+1),
+/// past the row beside it that is not moving; a run already at that end
+/// stays.
+std::vector<u32> NudgedOrder(std::span<const u32> list, std::span<const u32> moving, i32 step);
+
 /// What `SetClipDuration` would erase or merge, asked before it does (§7.5).
 struct DurationEffect {
     u32 erased = 0;

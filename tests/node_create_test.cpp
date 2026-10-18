@@ -1037,3 +1037,46 @@ TEST_CASE("a camera from the view stands at the eye and looks where the view loo
     CHECK(out.fieldOfView == 0.8f);
     CHECK(out.farClippingPlane == Catch::Approx(4000.0f));
 }
+
+TEST_CASE("X2: a StarCraft II system is drawn by its shape's steps", "[edit][create][tool][x2]") {
+    using S = wem::Sc2EmitterShape;
+    using St = edit::CreateStep;
+    const auto steps = [](S shape) {
+        const std::span<const St> s = edit::StepsOf(edit::CreateTool::Sc2Particle, shape);
+        return std::vector<St>(s.begin(), s.end());
+    };
+    CHECK(steps(S::Point) == std::vector<St>{St::Place});
+    CHECK(steps(S::Sphere) == std::vector<St>{St::Place, St::Radius});
+    CHECK(steps(S::Disc) == std::vector<St>{St::Place, St::Radius});
+    CHECK(steps(S::Cylinder) == std::vector<St>{St::Place, St::Radius, St::Height});
+    CHECK(steps(S::Box) == std::vector<St>{St::Place, St::Base, St::Height});
+    CHECK(steps(S::Plane) == std::vector<St>{St::Place, St::Plane});
+
+    // Drawn, each lands in the shape's own record, centred on the node.
+    wem::NodeTree tree = BuildTree();
+    const auto draw = [&](S shape, std::initializer_list<edit::CreateRay> clicks) {
+        edit::NodeDraft draft = edit::BeginDraft(edit::CreateTool::Sc2Particle, tree, wem::kInvalidNode, {});
+        edit::SeedSc2Shape(draft, shape);
+        for (const edit::CreateRay& ray : clicks) {
+            REQUIRE(edit::AimDraft(draft, tree, ray, 0.0f));
+            if (edit::AdvanceDraft(draft, ray))
+                return draft;
+        }
+        FAIL("the clicks ran out before the system was finished");
+        return draft;
+    };
+    const auto par = [](const edit::NodeDraft& d) { return std::get<wem::Sc2ParticleEmitterPayload>(d.node.payload); };
+    const edit::NodeDraft box = draw(S::Box, {FromAbove(10, 10), FromAbove(16, 2), FromAbove(0, 12)});
+    CheckClose(box.node.local.translation, Vector3f{13, 6, 0});
+    CheckClose(par(box).shapeOuter.initValue, Vector3f{6, 8, 20});
+    const edit::NodeDraft sphere = draw(S::Sphere, {FromAbove(10, 10), FromAbove(13, 14)});
+    CHECK(par(sphere).outerRadius.initValue == Catch::Approx(5.0f));
+    const edit::NodeDraft cylinder = draw(S::Cylinder, {FromAbove(0, 0), FromAbove(3, 4), FromAbove(0, 12)});
+    CHECK(par(cylinder).outerRadius.initValue == Catch::Approx(5.0f));
+    CHECK(par(cylinder).shapeOuter.initValue.z == Catch::Approx(16.0f));
+    const edit::NodeDraft plane = draw(S::Plane, {FromAbove(0, 0), FromAbove(4, 6)});
+    CHECK(par(plane).shapeOuter.initValue.x == Catch::Approx(4.0f));
+    CHECK(par(plane).shapeOuter.initValue.y == Catch::Approx(6.0f));
+    const edit::NodeDraft point = draw(S::Point, {FromAbove(3, 3)});
+    CheckClose(point.node.local.translation, Vector3f{3, 3, 0});
+}

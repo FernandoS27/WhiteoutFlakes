@@ -210,7 +210,9 @@ bool StorageExplorerHost::Wanted(const tools::ActivatedFile& file) const {
     case PickKind::Effect:
         return file.kind == tools::StorageFileKind::Pkb;
     case PickKind::Model:
-        return file.kind == tools::StorageFileKind::Mdx || file.kind == tools::StorageFileKind::Mdl;
+        // A StarCraft II model particle's is an `.m3`; the picker lists one game.
+        return file.kind == tools::StorageFileKind::Mdx || file.kind == tools::StorageFileKind::Mdl ||
+               file.kind == tools::StorageFileKind::M3;
     case PickKind::FaceFx:
         return file.kind == tools::StorageFileKind::FaceFx;
     case PickKind::Texture:

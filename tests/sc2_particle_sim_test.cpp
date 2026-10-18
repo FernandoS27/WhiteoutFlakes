@@ -24,6 +24,7 @@
 #include "renderer/particle/sc2/sc2_model_particle_emitter.h"
 #include "renderer/particle/sc2/sc2_tick.h"
 #include "renderer/profiles/sc2_heroes/m3_surface_table.h"
+#include "renderer/sc2/sc2_element_math.h"
 #include "renderer/sc2/sc2_force_field.h"
 
 #include <algorithm>
@@ -1760,4 +1761,14 @@ TEST_CASE("an SC2 emitter's local field reaches it wherever it is",
         service.Simulate(1.0f / 60.0f);
     }
     CHECK(service.ForceFieldsSc2().World().empty());
+}
+
+TEST_CASE("G-X5: a mid time of 0.996, the Art Tools' Mid off, sizes a particle along start to end",
+          "[sc2][particle][x0]") {
+    // EDIT_MODE_SC2_EFFECTS_PLAN.md X0: with the mid key on the end key, the
+    // size at age 0.5 is the start-end lerp, within what 0.996 is short of 1.
+    namespace vs = whiteout::flakes::renderer::sc2::vs;
+    const f32 start = 1.0f, end = 3.0f, mid = 0.996f;
+    const f32 at = vs::InterpolateValue(0.5f, start, end, end, mid, 1.0f / mid, 0.0f, 0);
+    CHECK(at == Catch::Approx(start + (end - start) * 0.5f).epsilon(5e-3));
 }

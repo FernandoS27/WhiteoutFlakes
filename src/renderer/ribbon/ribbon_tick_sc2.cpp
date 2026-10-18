@@ -177,8 +177,10 @@ void RibbonEmitter::UpdateSc2At(i32 dtMs, i32 nowMs, i32 frameIndex) {
     // R5: a spawn or a ResetTrail is our structure-changed pass, the one place
     // SimulateInit arms the pre-roll — whatever `active` says, since each
     // pre-rolled step's own gate decides what is born.
-    if (firstTick && desc_.sc2.SimulatesInit())
+    if (firstTick && desc_.sc2.SimulatesInit() && desc_.sc2.replay.catchUp)
         sc2_->clock.stateFlags |= element::kStateSequenceChanged;
+    if (firstTick && !desc_.sc2.replay.catchUp)
+        sc2_->timeOffset = desc_.sc2.replay.timeOffset;
 
     sc2::ClockInputs in;
     in.dtMs = dtMs;
@@ -202,6 +204,60 @@ void RibbonEmitter::UpdateSc2At(i32 dtMs, i32 nowMs, i32 frameIndex) {
                     [this](const sc2::StepPlan& plan) { EmitSegmentsSc2(plan); });
     // The driver's overwrite: the frame's end, not the sum of the steps.
     sc2_->headU = sc2_->clock.emitterTime;
+
+    // A tick that moves nothing leaves the carried clocks as they were.
+    if (historyTicks_ != 0 && dtMs > 0) {
+        Sc2Runtime& rt = *sc2_;
+        if (rt.history.size() != historyTicks_) {
+            rt.history.assign(historyTicks_, ReplaySeed{});
+            rt.historyNext = rt.historyCount = 0;
+        }
+        ReplaySeed& seed = rt.history[rt.historyNext];
+        seed.emitterTime = rt.clock.emitterTime;
+        seed.variationTime = rt.clock.variationTime;
+        seed.lastSubStepTime = rt.clock.lastSubStepTime;
+        seed.prevPos = rt.clock.prevPos;
+        seed.headPos = rt.headPos;
+        seed.emit = rt.emit;
+        seed.count = static_cast<u8>((std::min)(edges_.size(), usize{2}));
+        for (usize i = 0; i < seed.count; ++i)
+            seed.newest[i] = edges_[edges_.size() - seed.count + i];
+        seed.lifetime = state_.sc2.lifetime;
+        seed.appended = rt.appended;
+        seed.smoothed = rt.smoothed;
+        rt.historyNext = (rt.historyNext + 1) % rt.history.size();
+        rt.historyCount = (std::min)(rt.historyCount + 1, rt.history.size());
+    }
+}
+
+bool RibbonEmitter::ReplaySeedAt(u32 ticksBack, ReplaySeed& out) const {
+    if (!sc2_ || ticksBack >= sc2_->historyCount)
+        return false;
+    const usize size = sc2_->history.size();
+    out = sc2_->history[(sc2_->historyNext + size - 1 - ticksBack) % size];
+    return true;
+}
+
+void RibbonEmitter::ApplyReplaySeed(const ReplaySeed& seed) {
+    if (!sc2_)
+        return;
+    Sc2Runtime& rt = *sc2_;
+    rt.clock.emitterTime = seed.emitterTime;
+    rt.clock.variationTime = seed.variationTime;
+    rt.clock.lastSubStepTime = seed.lastSubStepTime;
+    rt.headU = seed.emitterTime;
+    rt.clock.prevPos = seed.prevPos;
+    rt.headPos = seed.headPos;
+    rt.emit = seed.emit;
+    rt.appended = seed.appended;
+    rt.smoothed = seed.smoothed;
+    // The live trail's newest in place of what a fresh first tick laid, each
+    // living as long as the lifetime the replay is under would have made it.
+    const f32 scale = seed.lifetime > 0.0f ? state_.sc2.lifetime / seed.lifetime : 1.0f;
+    edges_.assign(seed.newest, seed.newest + seed.count);
+    for (RibbonElement& e : edges_)
+        e.deathU = e.birthU + (e.deathU - e.birthU) * scale;
+    rt.beyond.clear();
 }
 
 void RibbonEmitter::EmitSegmentsSc2(const sc2::StepPlan& plan) {
@@ -260,12 +316,12 @@ sc2::EmitGateInputs RibbonEmitter::GateInputsSc2(f32 dt) const {
     }
     g.headU = sc2_->headU;
     g.headPos = sc2_->headPos;
-    g.quality = element::kViewerQuality;
+    g.quality = sc2_->quality;
     g.lodCut = s.lodCut;
     g.lodReduce = s.lodReduce;
     g.cullMethod = s.cullMethod;
     g.emissionScale = 1.0f;
-    g.divisions = s.divisions;
+    g.divisions = s.divisions * s.replay.divisionsScale;
     g.lifetimeAux = state_.sc2.lifetime;
     g.maxLengthAux = state_.sc2.maxLength;
     g.dt = dt;
@@ -340,8 +396,14 @@ void RibbonEmitter::RetireSc2() {
         RetireLengthSc2();
         return;
     }
-    // The shield also lifts for attachMode 1, which nothing here sets.
+    // The shield also lifts for attachMode 1, which nothing here sets. A replay
+    // past the death holds each element `extension − 1` lives longer.
+    const bool replay = desc_.sc2.replay.extension > 1.0f;
+    if (replay)
+        sc2_->retiring = edges_;
     sc2::RetireByDeathU(edges_, desc_.sc2.simTechnique, sc2_->headU, sc2_->Emitting());
+    if (replay)
+        KeepBeyondSc2(false);
 }
 
 void RibbonEmitter::RetireLengthSc2() {
@@ -357,7 +419,58 @@ void RibbonEmitter::RetireLengthSc2() {
     // matrix (R7, O4c), a local one is in the record's own units.
     const f32 maxLen = s.IsWorldSpace() ? state_.sc2.maxLength * MaxRowLength(state_.transform)
                                         : state_.sc2.maxLength;
+    const bool replay = s.replay.extension > 1.0f;
+    if (replay)
+        sc2_->retiring = edges_;
     sc2::RetireByLength(edges_, walk, sc2_->headPos, maxLen, IntegratesOnCpu(s.simTechnique));
+    if (replay)
+        KeepBeyondSc2(true);
+}
+
+void RibbonEmitter::KeepBeyondSc2(bool lengthMode) {
+    const auto& s = desc_.sc2;
+    std::vector<RibbonElement>& beyond = sc2_->beyond;
+    const std::vector<RibbonElement>& before = sc2_->retiring;
+    // What the retirement kept, in order; the rest it took. A legacy length
+    // crossing moved, so an element is known by its birth and death alone.
+    const usize held = beyond.size();
+    usize k = 0;
+    for (const RibbonElement& e : before) {
+        if (k < edges_.size() && edges_[k].birthU == e.birthU && edges_[k].deathU == e.deathU)
+            ++k;
+        else
+            beyond.push_back(e);
+    }
+    const auto byBirth = [](const RibbonElement& a, const RibbonElement& b) { return a.birthU < b.birthU; };
+    std::inplace_merge(beyond.begin(), beyond.begin() + static_cast<std::ptrdiff_t>(held), beyond.end(), byBirth);
+    if (beyond.empty())
+        return;
+    if (!lengthMode) {
+        // `extension − 1` lives past the true death.
+        const f32 slack = (s.replay.extension - 1.0f) * state_.sc2.lifetime;
+        sc2::RetireByDeathU(beyond, s.simTechnique, sc2_->headU - slack, false);
+        return;
+    }
+    // On from the trail's oldest, to `extension` times the cut, keeping the
+    // element the farther cut falls on.
+    const f32 maxLen = s.IsWorldSpace() ? state_.sc2.maxLength * MaxRowLength(state_.transform)
+                                        : state_.sc2.maxLength;
+    f32 left = maxLen * s.replay.extension;
+    Vector3f prev = sc2_->headPos;
+    for (usize i = edges_.size(); i-- > 0;) {
+        const Vector3f at = ElementMotionSc2(edges_[i]).pos;
+        left -= (at - prev).length();
+        prev = at;
+    }
+    for (usize i = beyond.size(); i-- > 0;) {
+        const Vector3f at = ElementMotionSc2(beyond[i]).pos;
+        left -= (at - prev).length();
+        prev = at;
+        if (left <= 0.0f) {
+            beyond.erase(beyond.begin(), beyond.begin() + static_cast<std::ptrdiff_t>(i));
+            return;
+        }
+    }
 }
 
 RibbonEmitter::ElementMotion RibbonEmitter::ElementMotionSc2(const RibbonElement& e) const {
@@ -399,10 +512,11 @@ void RibbonEmitter::IntegrateLegacySc2(f32 dt) {
     }
 
     // The newest is the head: it stays where UpdateHeadSegment put it while
-    // the ribbon emits (O7).
+    // the ribbon emits (O7). A replay's retired elements fly on with the rest.
     const usize end = (sc2_->Emitting() && !edges_.empty()) ? edges_.size() - 1 : edges_.size();
-    for (usize i = 0; i < end; ++i) {
-        RibbonElement& e = edges_[i];
+    const usize beyond = sc2_->beyond.size();
+    for (usize i = 0; i < end + beyond; ++i) {
+        RibbonElement& e = i < end ? edges_[i] : sc2_->beyond[i - end];
         const Vector3f oldPos = e.pos;
         // Simulate_Type4: gravity and the fields into the accumulator, then
         // pos += (0.5·a·dt + v)·dt on the velocity the fields left, v += a·dt.
@@ -455,7 +569,8 @@ void RibbonEmitter::UpdateSmoothedVelocitySc2(f32 dt) {
 
 void RibbonEmitter::TickSplineSc2(f32 dt) {
     updatedOnce_ = true;
-    sc2_->splineAge += (dt >= 0) ? dt : 0.0f;
+    sc2_->splineAge = desc_.sc2.replay.splineAge >= 0.0f ? desc_.sc2.replay.splineAge
+                                                         : sc2_->splineAge + ((dt >= 0) ? dt : 0.0f);
 
     // Whole-ribbon death (`Update` 0x10295DF10): a time-mode spline zeroes its
     // elements once its age reaches the lifetime and never re-arms; only a

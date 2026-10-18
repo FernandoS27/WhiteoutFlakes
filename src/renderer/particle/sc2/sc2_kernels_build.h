@@ -209,6 +209,26 @@ struct QuadResult {
     bool supported = true;
 };
 
+/// What the shader makes of a particle before its corners: the age, the size,
+/// the position (the closed form when procedural, the local transform, the
+/// noise), the two interpolators the corner arms read, the angle and the
+/// colour. @ref ExpandQuad's first steps, which an inspection reads too.
+struct ResolvedElement {
+    f32 age = 0.0f;
+    f32 size = 0.0f;
+    Vector3f position{0, 0, 0};
+    Vector3f interp1{0, 0, 0};
+    Vector3f interp2{0, 0, 0};
+    f32 angle = 0.0f;
+    std::array<f32, 4> color{1, 1, 1, 1};
+};
+
+ResolvedElement Sc2ResolveElement(const QuadInput& v, const QuadBatch& b, const QuadFlags& fl);
+
+/// The flipbook cell a particle of normalised @p age shows, before the grid
+/// wraps it; -1 when the slot is no flipbook.
+i32 FlipbookCell(const QuadInput& v, f32 age, const QuadBatch& b, const QuadFlags& fl);
+
 /// One UV for one corner: the flipbook cell, or the random per-particle tile.
 Vector2f ParticleUv(const QuadInput& v, const i16 (&corner)[2], f32 age,
                        const QuadBatch& b, const QuadFlags& fl);

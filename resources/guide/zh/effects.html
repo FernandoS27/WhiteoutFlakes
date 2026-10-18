@@ -122,6 +122,7 @@
 <a class="sec" href="effects.html#controls">最重要的控件</a>
 <a class="sec" href="effects.html#setup">相关设置</a>
 <a class="sec" href="effects.html#work">工作流程</a>
+<a class="sec" href="effects.html#sc2">StarCraft II 的系统与条带</a>
 </div>
 <div class="nav-ch part" data-ch="animations">
 <a class="ch" href="animations.html"><span class="n"></span>动画</a>
@@ -344,7 +345,7 @@
 
 <h2 id="for">它的用途</h2>
 <p>特效是一个节点，它的放置和链接是在<a href="nodes.html">节点</a>里做的。但让它成为特效的，是一长串数值的表单，和一种只有动起来才看得出的外观。所以这个工作区把模型从屏幕上拿开，单独播放特效，而且每次都以同样的方式播放，这样一处改动的效果才能如实看清。</p>
-<p>种类就是 Warcraft III 的那几种。<span class="ui">新建</span>的工具提示列出了它们：在所选特效旁、其父节点上新建特效：粒子发射器 2、条带、PopcornFX 发射器或粒子发射器。只有当模型的配置能容纳其中某一种时，侧栏上才有<span class="ui">特效</span>。</p>
+<p>Warcraft III 的类型就是 <span class="ui">新建</span> 的工具提示所列的那些：在所选特效旁、其父节点上新建特效：粒子发射器 2、条带、PopcornFX 发射器或粒子发射器。 StarCraft II 或 Heroes 模型的类型是它的粒子系统、拖尾和样条条带，见下文。只有配置能容纳其中某种类型的模型，侧栏才有 <span class="ui">特效</span>。</p>
 
 <h2 id="controls">最重要的控件</h2>
 <div class="tw">
@@ -387,6 +388,32 @@
   <li>查看<span class="ui">数据</span>。它把舞台上存活的粒子数与游戏为这个发射器预留的数量相对照；某项设置很可能出问题时，表单会在那里用橙色打出警告。</li>
 </ol>
 <div class="note"><p><strong>条带必须动起来。</strong>条带是一道拖尾，所以静止不动时它什么也不绘制。给舞台设一种<span class="ui">静止</span>以外的<span class="ui">运动</span>。</p></div>
+
+<h2 id="sc2">StarCraft II 的系统与条带</h2>
+<p>StarCraft II 模型的特效在舞台上通过游戏自身的粒子与条带代码播放，因此在那里运动的东西会和在游戏中一样运动。工具随类型而变。粒子系统的工具如下：</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>控件</th><th>作用</th><th>按键</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">形状</span></td><td>粒子诞生的位置：拖动盒体或平面的一边，或球体、圆柱或圆盘的边缘。每个尺寸都居中，因此对边也会移动。</td><td class="keys"><kbd>1</kbd></td></tr>
+      <tr><td><span class="ui">方向</span></td><td>粒子出发的方向：发射规则赋予它们的方向。对于锥形，拖动菱形来瞄准（俯仰和偏航），拖动两个圆点调整水平和垂直扩散；其他规则会画出在整个形状上出生的粒子的发射方向。</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">飞行</span></td><td>粒子如何运动：所有粒子飞行的带状范围，受阻力减速、受重力牵引，与游戏中的运动一致。拖动菱形调整速度及其随机端，拖动箭头调整重力，拖动圆点调整两个寿命，拖动竖条调整阻力。</td><td class="keys"><kbd>3</kbd></td></tr>
+      <tr><td><span class="ui">外观</span></td><td>粒子本身在出生、尺寸中点和死亡时的样子，与游戏为当前视图构建的一致：拖动角点调整该时刻的尺寸，拖动菱形调整旋转，拖动圆环沿飞行路径滑动中点，以及所绘类型自己的手柄。</td><td class="keys"><kbd>5</kbd></td></tr>
+      <tr><td><span class="ui">场</span></td><td>粒子发射后受到的作用：拖动红色球体上的圆点调整销毁半径，拖动管子边缘和菱形调整噪声及其渐入范围；开启地形碰撞时，拖动反弹的最高点调整弹性，拖动其落点调整摩擦。</td><td class="keys"><kbd>6</kbd></td></tr>
+      <tr><td><span class="ui">曲线</span><br><span class="ui">波形</span></td><td>拖尾有自己的 <span class="ui">形状</span>、<span class="ui">飞行</span>、<span class="ui">波形</span>、<span class="ui">外观</span> 和 <span class="ui">场</span>；样条条带有 <span class="ui">曲线</span>、<span class="ui">波形</span>、<span class="ui">外观</span> 和 <span class="ui">场</span>。条带唯一的曲线，与游戏中一致：拖动其四个点中的任意一个。在切线的点上按住 Shift 可改变其系数并保持方向。</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>在列表下方，面板加入系统自己的几个区块，舞台也加入几样自己的东西：</p>
+<ul>
+  <li><strong><span class="ui">序列帧</span>。</strong>它的单元是否播放，由材质决定，而不是系统：材质未映射的网格会提供 <span class="ui">作为序列帧播放</span>。在单元上拖动可设定播放从哪里开始、到哪里结束，<span class="ui">中间</span> 位于两者中间。</li>
+  <li><strong><span class="ui">生命</span>。</strong>一个粒子从出生到消亡的一生，分为五条通道，每条都按游戏自身的曲线绘制：<span class="ui">颜色</span>、<span class="ui">Alpha</span>、<span class="ui">大小</span>、<span class="ui">旋转</span> 和 <span class="ui">单元</span>。每条通道都有自己的 <span class="ui">中点</span>、一个让中点一起移动的 <span class="ui">联动</span>，以及自己的平滑方式；可拖动关键帧、中点或保持区间的竖条。</li>
+  <li><strong><span class="ui">模型</span>。</strong>系统用来代替四边形抛出的模型。<span class="ui">添加</span> 从游戏数据中挑选一个，<span class="ui">随机旋转轴</span> 让每个模型绕自己的轴旋转。</li>
+  <li><strong><span class="ui">受力于</span>。</strong>使用该系统通道的模型力场。每个强度都可在这里像在物理工作区中一样编辑，每次拖动一次撤销；<span class="ui">在物理中显示</span> 可打开其余设置。</li>
+  <li><strong>家族。</strong>在列表中，系统的拖尾子系统（<span class="ui">拖尾</span>）和碰撞子系统（<span class="ui">碰撞时</span>）排在它下方，一同列出的还有它的发射点（<span class="ui">发射点</span>）。显示 <span class="ui">永不触发</span> 的行在指针停留其上时会说明原因，它的右键菜单可更换或移除链接。</li>
+  <li><strong><span class="ui">世界</span> 与 <span class="ui">包含力场</span>。</strong>在 <span class="ui">显示</span> 旁边，<span class="ui">包含力场</span> 会把模型的力场带到舞台上，让它们在那里像在模型中一样推动。在 <span class="ui">发射</span> 旁边，<span class="ui">世界</span> 可设定地图重力、舞台自带的风和冲击，以及舞台播放时的 <span class="ui">质量</span>。</li>
+  <li><strong><span class="ui">透镜</span>。</strong>在视图栏的菜单中，有六个透镜用于读取系统：<span class="ui">出生</span>、<span class="ui">速度</span>、<span class="ui">碰撞</span>、<span class="ui">绘制顺序</span>、<span class="ui">子系统</span> 和 <span class="ui">力</span>。</li>
+</ul>
 
 <p class="next"><a href="animations.html">接下来：动画</a></p>
 

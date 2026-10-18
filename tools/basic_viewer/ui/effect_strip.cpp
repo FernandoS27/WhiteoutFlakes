@@ -86,12 +86,17 @@ void EffectStrip::Build() {
         if (stage_.Travelling() && stage_.Playing() && stage_.Effect() != ~0u &&
             stage_.Motion() != edit::EffectMotion::Hand)
             notice(T("effects.hold.hint"));
-        // A still ribbon lays every edge in one place (§3.4).
-        if (stage_.Motion() == edit::EffectMotion::Still && session->Nodes() && stage_.Effect() < session->Nodes()->size())
-            if (const auto* ribbon =
-                    std::get_if<wem::Wc3RibbonEmitterPayload>(&session->Nodes()->nodes[stage_.Effect()].payload);
-                ribbon && ribbon->gravity == 0.0f)
+        // A still ribbon lays every edge in one place (§3.4); a StarCraft II
+        // trail only when it launches nothing either, a launched one standing
+        // as its streamer (EDIT_MODE_SC2_EFFECTS_DESIGN.md §12.9).
+        if (stage_.Motion() == edit::EffectMotion::Still && session->Nodes() && stage_.Effect() < session->Nodes()->size()) {
+            const wem::Node& node = session->Nodes()->nodes[stage_.Effect()];
+            if (const auto* ribbon = std::get_if<wem::Wc3RibbonEmitterPayload>(&node.payload); ribbon && ribbon->gravity == 0.0f)
                 notice(T("effects.refuse.still_ribbon"));
+            if (const auto* trail = std::get_if<wem::Sc2RibbonEmitterPayload>(&node.payload);
+                trail && trail->splinePoints.empty() && trail->initialSpeed.initValue == 0.0f && trail->gravity == 0.0f)
+                notice(T("effects.refuse.still_ribbon"));
+        }
         if (stage_.OverBudget()) {
             char budget[128];
             std::snprintf(budget, sizeof(budget), "%s (%.1f ms)", T("effects.budget.release"),

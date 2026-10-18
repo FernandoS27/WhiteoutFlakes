@@ -195,10 +195,20 @@ void Visit(A& a, B& b, F&& f) {
     f("EffectsGrid", a.effects.grid, b.effects.grid, 0u);
     f("EffectsLenses", a.effects.lenses, b.effects.lenses, kLensAll + 1u);
     f("EffectsAllShapes", a.effects.allShapes, b.effects.allShapes, 0u);
+    f("EffectsFlightLines", a.effects.flightLines, b.effects.flightLines, 0u);
+    f("EffectsSweep", a.effects.sweep, b.effects.sweep, 0u);
     f("EffectsRadius", a.effects.radius, b.effects.radius, 0u);
     f("EffectsPeriod", a.effects.period, b.effects.period, 0u);
     f("EffectsFullTurn", a.effects.fullTurn, b.effects.fullTurn, 0u);
     f("EffectsTurn", a.effects.turn, b.effects.turn, 3u);
+    f("EffectsWithForces", a.effects.withForces, b.effects.withForces, 0u);
+    f("EffectsGravityScale", a.effects.gravityScale, b.effects.gravityScale, 0u);
+    f("EffectsWind", a.effects.wind, b.effects.wind, 0u);
+    f("EffectsWindHeading", a.effects.windHeading, b.effects.windHeading, 0u);
+    f("EffectsWindStrength", a.effects.windStrength, b.effects.windStrength, 0u);
+    f("EffectsBlast", a.effects.blast, b.effects.blast, 0u);
+    f("EffectsBlastStrength", a.effects.blastStrength, b.effects.blastStrength, 0u);
+    f("EffectsQuality", a.effects.quality, b.effects.quality, 5u);
 }
 
 template <class T>

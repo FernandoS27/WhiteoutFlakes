@@ -95,6 +95,29 @@ public:
     u32 Hovered() const {
         return hovered_;
     }
+    /// Where the selection's transform gizmo stood on screen this frame: its
+    /// centre, its arms' tips, and its rings' radius when it rotates. Another
+    /// tool's handles give way to it there (EDIT_MODE_SC2_EFFECTS_DESIGN.md
+    /// §16.2), by where it is drawn, not by what the pointer is over.
+    struct GizmoPrint {
+        ImVec2 centre{0, 0};
+        ImVec2 tips[3];
+        bool rings = false;
+        f32 radius = 0.0f;
+    };
+    const std::optional<GizmoPrint>& Gizmo() const {
+        return gizmoPrint_;
+    }
+    /// Where @p node stood this frame, in render space; none when not drawn.
+    std::optional<Matrix44f> FrameOf(u32 node) const {
+        if (node >= byNode_.size() || byNode_[node] >= points_.size() || !points_[byNode_[node]].visible)
+            return std::nullopt;
+        return points_[byNode_[node]].frame;
+    }
+    const tools::CameraProjection& Projection() const {
+        return camera_;
+    }
+
     /// Where @p node's marker stood on screen this frame, if it was drawn.
     std::optional<ImVec2> ScreenOf(u32 node) const {
         if (node >= byNode_.size() || byNode_[node] >= points_.size() || !points_[byNode_[node]].onScreen)
@@ -354,6 +377,7 @@ private:
 
     u32 hovered_ = edit::wem::kInvalidNode;
     bool wantsMouse_ = false;
+    std::optional<GizmoPrint> gizmoPrint_;
     /// @ref BlockForFrame, consumed and cleared by the next `Build`.
     bool blockedByHost_ = false;
     /// @ref LightBone, the same way.

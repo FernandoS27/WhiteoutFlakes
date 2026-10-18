@@ -119,6 +119,11 @@ ModelPose ModelParticlePose(const ModelPoseInputs& in);
 /// rows of the row-vector matrix that places the child.
 std::array<Vector3f, 3> QuatRows(const std::array<f32, 4>& q);
 
+/// The row-vector matrix that places a child from @p pose: its scale, then the
+/// quaternion's rows, then its position. One for the child, the inspection
+/// and the editor's Look (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
+Matrix44f ModelPoseMatrix(const ModelPose& pose);
+
 struct PendingDraw {
     u32 pathIndex = 0;
     /// Drawn under `rotationFlags & 0x80`: a point in the CUBE normalised,

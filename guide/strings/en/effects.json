@@ -14,7 +14,7 @@
   "leg.strip": "<strong>The strip.</strong> Where the animation is, and whether the effect emits there.",
 
   "for.p1": "An effect is a node, and <a href=\"nodes.html\">Nodes</a> is where it is placed and linked. But what makes it an effect is a long form of numbers and a look that only shows in motion. So this workspace takes the model off the screen and plays the effect by itself, the same way every time, so that a change can be seen for what it is.",
-  "for.p2": "The kinds are Warcraft III's. {{UI:effects.new}}'s tooltip names them: {{UIT:effects.new.tip}} The rail has {{UI:ribbon.mode.effects}} only for a model whose profile can hold one of them.",
+  "for.p2": "Warcraft III's kinds are the ones {{UI:effects.new}}'s tooltip names: {{UIT:effects.new.tip}} A StarCraft II or Heroes model's are its particle systems, its trails and its spline ribbons, below. The rail has {{UI:ribbon.mode.effects}} only for a model whose profile can hold one of them.",
 
   "c.ribbon": "A ribbon has three tools of its own in place of the first three.",
   "c.next": "The effect before, and the one after, in the panel's list.",
@@ -32,6 +32,18 @@
   "w.4": "Set its look in the panel: the texture and which of its cells play, then colour, opacity and size at the start, the middle and the end of a particle's life.",
   "w.5": "Read {{UI:effects.numbers}}. It counts the particles alive on the stage against what the game reserves for the emitter, and the form prints a warning in orange where a setting is likely to go wrong.",
   "note": "<strong>A ribbon has to move.</strong> A ribbon is a trail, so standing still it draws nothing. Give the stage a {{UI:effects.motion}} other than {{UI:effects.motion.still}}.",
+
+  "h.sc2": "StarCraft II's systems and ribbons",
+  "sc2.p1": "A StarCraft II model's effects play on the stage through the game's own particle and ribbon code, so what moves there moves as it will in the game. The tools change with the kind. A particle system has these:",
+  "c.sc2ribbon": "A trail has {{UI:effects.tool.shape}}, {{UI:effects.tool.flight}}, {{UI:effects.tool.waves}}, {{UI:effects.tool.look}} and {{UI:effects.tool.field}} of its own; a spline ribbon has {{UI:effects.tool.curve}}, {{UI:effects.tool.waves}}, {{UI:effects.tool.look}} and {{UI:effects.tool.field}}. {{UIT:effects.tool.curve.tip}}",
+  "sc2.panes": "Under the list, the panel adds a system's own panes, and the stage a few things of its own:",
+  "sc2.flipbook": "<strong>{{UI:effects.flipbook.pane}}.</strong> Whether its cells play, which the material decides, not the system: a grid the material leaves unmapped offers {{UI:effects.flipbook.play}}. A drag across the cells sets where the walk starts and ends, with {{UI:effects.life.middle}} halfway.",
+  "sc2.life": "<strong>{{UI:effects.life}}.</strong> One particle's life, birth to death, in five lanes, each drawn by the game's own curve: {{UI:effects.life.colour}}, {{UI:edit.field.alpha}}, {{UI:effects.life.size}}, {{UI:edit.panel.rotation}} and {{UI:effects.life.cells}}. Each lane has its {{UI:edit.field.mid}}, a {{UI:effects.life.link}} that moves mid stops together, and its smoothing; drag a key, the mid stop or a hold's bar.",
+  "sc2.models": "<strong>{{UI:effects.models.pane}}.</strong> The models a system throws in place of its quads. {{UI:effects.models.add}} picks one from the game's storage, and {{UI:edit.bit.random_spin_axis}} spins each about an axis of its own.",
+  "sc2.pushed": "<strong>{{UI:effects.fields.pane}}.</strong> The model's force fields that take the system's channels. Each strength is edited here as Physics edits it, one undo a drag; {{UI:effects.fields.show_in_physics}} opens the rest.",
+  "sc2.family": "<strong>The family.</strong> In the list, a system's trail child ({{UI:effects.family.trail}}) and its collision child ({{UI:effects.family.on_hit}}) sit under it, with its emission points ({{UI:effects.family.point}}). A row that reads {{UI:effects.family.warn}} says why when the pointer rests on it, and its right-click menu changes or removes the link.",
+  "sc2.world": "<strong>{{UI:effects.world}} and {{UI:effects.with_forces}}.</strong> Beside {{UI:effects.show}}, {{UI:effects.with_forces}} brings the model's force fields onto the stage, so they push there as in the model. Beside {{UI:effects.emit}}, {{UI:effects.world}} sets the map's gravity, a wind and a blast of the stage's own, and the {{UI:effects.quality}} the stage plays at.",
+  "sc2.lenses": "<strong>{{UI:effects.lenses}}.</strong> In the view bar's menu, six lenses read a system: {{UI:effects.lens.births}}, {{UI:effects.lens.velocity}}, {{UI:effects.lens.collisions}}, {{UI:effects.lens.draw_order}}, {{UI:effects.lens.children}} and {{UI:effects.lens.forces}}.",
 
   "next": "Next: Animations"
 }

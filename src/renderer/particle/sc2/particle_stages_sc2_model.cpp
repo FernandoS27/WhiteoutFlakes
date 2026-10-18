@@ -659,6 +659,17 @@ Quat PinnedPose(const ModelPoseInputs& in, bool worldSpace, const Vector3f& pos,
 
 } // namespace
 
+Matrix44f ModelPoseMatrix(const ModelPose& pose) {
+    const std::array<Vector3f, 3> rows = QuatRows(pose.rotation);
+    Matrix44f r = Matrix44f::identity();
+    for (usize i = 0; i < 3; ++i) {
+        r.data[i][0] = rows[i].x;
+        r.data[i][1] = rows[i].y;
+        r.data[i][2] = rows[i].z;
+    }
+    return Matrix44f::scaling(pose.scale) * r * Matrix44f::translation(pose.position);
+}
+
 ModelPose ModelParticlePose(const ModelPoseInputs& in) {
     namespace mid = renderer::sc2::MidChannel;
     ModelPose out;

@@ -28,6 +28,29 @@
 
 namespace whiteout::flakes::renderer::ribbon {
 
+/// What a tick carries into the next that no state the host sets restores:
+/// the sub-step phase, where the last sweep ended, UpdateEmit's accumulator,
+/// the two newest elements its re-emission gate reads, and the inherit ring.
+/// None of them converges on its own, so a replay that starts mid-run (the
+/// ribbon forecast, EDIT_MODE_SC2_EFFECTS_PLAN.md X8) takes them from the live
+/// emitter's history to lay its segments where the live one did.
+struct ReplaySeed {
+    /// The clock whole, not the sub-step phase alone: the phase is a
+    /// difference of two accumulations, which rounds as the live one's does
+    /// only at the live one's magnitude.
+    f32 emitterTime = 0.0f, variationTime = 0.0f, lastSubStepTime = 0.0f;
+    Vector3f prevPos{0, 0, 0};
+    Vector3f headPos{0, 0, 0};
+    sc2::EmitClock emit{0.0f, static_cast<u16>(kEmittingFlag), 0};
+    /// The head and the element laid before it, oldest first, `count` of them,
+    /// and the lifetime they were laid under.
+    RibbonElement newest[2];
+    u8 count = 0;
+    f32 lifetime = 0.0f;
+    u32 appended = 0;
+    ::whiteout::flakes::renderer::sc2::SmoothedVelocity smoothed;
+};
+
 struct Sc2Runtime {
     // ---- EMIT ----------------------------------------------------------
     /// `CElementBased_Tick`'s clock, the particles' own (R6). Its
@@ -56,6 +79,14 @@ struct Sc2Runtime {
     f32 msCarry = 0.0f;
     /// The length walk's current positions, kept to spare an allocation a step.
     std::vector<Vector3f> walk;
+    /// A replay past the true end (`RibbonDesc::Sc2::Replay::extension`): what
+    /// the trail retired, in birth order, flying on until the farther death or
+    /// cut. The trail itself stays as the live one holds it.
+    std::vector<RibbonElement> beyond, retiring;
+    /// The seed after each recent tick, a ring, newest at `historyNext − 1`;
+    /// empty unless the emitter keeps it (`RibbonEmitter::KeepReplayHistory`).
+    std::vector<ReplaySeed> history;
+    usize historyNext = 0, historyCount = 0;
 
     bool Emitting() const {
         return (emit.renderFlags & kEmittingFlag) != 0;
@@ -75,6 +106,8 @@ struct Sc2Runtime {
     // ---- MOVE ----------------------------------------------------------
     /// What the host hands the next tick: this ribbon's own model's force
     /// fields and the scene's whole list, good for that tick alone.
+    /// The scene's graphics quality (E-S3), handed over before each tick.
+    i32 quality = ::whiteout::flakes::renderer::sc2::kViewerQuality;
     std::span<const ::whiteout::flakes::renderer::sc2::ForceFieldInstance> modelFields;
     std::span<const ::whiteout::flakes::renderer::sc2::ForceFieldInstance* const> worldFields;
     /// What `Tick` collected, in the elements' space (SC2 units).

@@ -122,6 +122,7 @@
 <a class="sec" href="effects.html#controls">Os controles mais importantes</a>
 <a class="sec" href="effects.html#setup">Configuração</a>
 <a class="sec" href="effects.html#work">Como se trabalha</a>
+<a class="sec" href="effects.html#sc2">Os sistemas e as fitas de StarCraft II</a>
 </div>
 <div class="nav-ch part" data-ch="animations">
 <a class="ch" href="animations.html"><span class="n"></span>Animações</a>
@@ -344,7 +345,7 @@
 
 <h2 id="for">Para que serve</h2>
 <p>Um efeito é um nó, e é em <a href="nodes.html">Nós</a> que ele é posicionado e vinculado. Mas o que faz dele um efeito é um longo formulário de números e uma aparência que só se mostra em movimento. Por isso este espaço de trabalho tira o modelo da tela e reproduz o efeito sozinho, do mesmo jeito todas as vezes, para que uma mudança possa ser vista pelo que ela é.</p>
-<p>Os tipos são os do Warcraft III. A dica de <span class="ui">Novo</span> os nomeia: Cria um efeito ao lado do selecionado, no pai dele: emissor de partículas 2, fita, emissor PopcornFX ou emissor de partículas. A barra lateral só tem <span class="ui">Efeitos</span> para um modelo cujo perfil pode conter um deles.</p>
+<p>Os tipos de Warcraft III são os que a dica de <span class="ui">Novo</span> nomeia: Cria um efeito ao lado do selecionado, no pai dele: emissor de partículas 2, fita, emissor PopcornFX ou emissor de partículas. Os de um modelo de StarCraft II ou de Heroes são seus sistemas de partículas, seus rastros e suas fitas em spline, mais abaixo. A barra lateral tem <span class="ui">Efeitos</span> apenas para um modelo cujo perfil pode conter um deles.</p>
 
 <h2 id="controls">Os controles mais importantes</h2>
 <div class="tw">
@@ -387,6 +388,32 @@
   <li>Leia <span class="ui">Números</span>. Essa seção conta as partículas vivas no palco em comparação com o que o jogo reserva para o emissor, e o formulário mostra um aviso em laranja onde um ajuste tende a dar errado.</li>
 </ol>
 <div class="note"><p><strong>Uma fita precisa se mover.</strong> Uma fita é um rastro, então parada ela não desenha nada. Dê ao palco um <span class="ui">Movimento</span> que não seja <span class="ui">Parado</span>.</p></div>
+
+<h2 id="sc2">Os sistemas e as fitas de StarCraft II</h2>
+<p>Os efeitos de um modelo de StarCraft II tocam no palco com o próprio código de partículas e de fitas do jogo, então o que se move ali se move como no jogo. As ferramentas mudam com o tipo. Um sistema de partículas tem estas:</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controle</th><th>O que faz</th><th>Tecla</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Forma</span></td><td>Onde uma partícula nasce: arraste um lado da caixa ou do plano, ou a borda da esfera, do cilindro ou do disco. Cada tamanho é centralizado, então o lado oposto também se move.</td><td class="keys"><kbd>1</kbd></td></tr>
+      <tr><td><span class="ui">Direção</span></td><td>Para onde as partículas saem: as direções que a regra de lançamento lhes dá. Num cone, arraste o losango para mirá-lo (arfagem e guinada) e os dois pontos para as aberturas horizontal e vertical; as outras regras desenham os lançamentos de partículas nascidas por toda a forma.</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">Voo</span></td><td>Como as partículas vão: a faixa em que todas voam, freadas pelo arrasto e puxadas pela gravidade, como o jogo as move. Arraste os losangos para a velocidade e seu extremo aleatório, a seta para a gravidade, os pontos para as duas durações e a barra para o arrasto.</td><td class="keys"><kbd>3</kbd></td></tr>
+      <tr><td><span class="ui">Aparência</span></td><td>A própria partícula ao nascer, no meio do tamanho e ao morrer, como o jogo a constrói para esta vista: arraste um canto para o tamanho ali, o losango para a rotação, o anel para deslizar o meio pelo voo, e a alça própria do tipo desenhado.</td><td class="keys"><kbd>5</kbd></td></tr>
+      <tr><td><span class="ui">Campo</span></td><td>O que uma partícula sente após o lançamento: arraste o ponto da esfera vermelha para o raio de eliminação, a borda do tubo e o losango para o ruído e a margem em que ele entra e, com colisão com o terreno, o topo do quique para o quique e sua aterrissagem para o atrito.</td><td class="keys"><kbd>6</kbd></td></tr>
+      <tr><td><span class="ui">Curva</span><br><span class="ui">Ondas</span></td><td>Um rastro tem <span class="ui">Forma</span>, <span class="ui">Voo</span>, <span class="ui">Ondas</span>, <span class="ui">Aparência</span> e <span class="ui">Campo</span> próprios; uma fita em spline tem <span class="ui">Curva</span>, <span class="ui">Ondas</span>, <span class="ui">Aparência</span> e <span class="ui">Campo</span>. A única curva da fita, como o jogo a traça: arraste qualquer um dos seus quatro pontos. Shift no ponto de uma tangente muda o fator e mantém a direção.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Abaixo da lista, o painel acrescenta as seções próprias de um sistema, e o palco algumas coisas suas:</p>
+<ul>
+  <li><strong><span class="ui">Flipbook</span>.</strong> Se suas células tocam, o que o material decide, não o sistema: uma grade que o material deixa sem mapeamento oferece <span class="ui">Tocar como flipbook</span>. Arrastar pelas células define onde o percurso começa e termina, com <span class="ui">Meio</span> no meio do caminho.</li>
+  <li><strong><span class="ui">Vida</span>.</strong> A vida de uma partícula, do nascimento à morte, em cinco raias, cada uma desenhada pela própria curva do jogo: <span class="ui">Cor</span>, <span class="ui">Alfa</span>, <span class="ui">Tamanho</span>, <span class="ui">Rotação</span> e <span class="ui">Células</span>. Cada raia tem seu <span class="ui">Meio</span>, um <span class="ui">Vincular</span> que move juntos os pontos do meio, e sua suavização; arraste uma chave, o ponto do meio ou a barra de uma retenção.</li>
+  <li><strong><span class="ui">Modelos</span>.</strong> Os modelos que um sistema lança no lugar de seus quads. <span class="ui">Adicionar</span> escolhe um nos dados do jogo, e <span class="ui">Eixo de giro aleatório</span> gira cada um em torno de um eixo próprio.</li>
+  <li><strong><span class="ui">Empurrado por</span>.</strong> Os campos de força do modelo que usam os canais do sistema. Cada força é editada aqui como Física a edita, um desfazer por arrasto; <span class="ui">Mostrar em Física</span> abre o resto.</li>
+  <li><strong>A família.</strong> Na lista, o filho de rastro de um sistema (<span class="ui">rastro</span>) e seu filho de colisão (<span class="ui">ao colidir</span>) ficam abaixo dele, com seus pontos de emissão (<span class="ui">ponto</span>). Uma linha que mostra <span class="ui">nunca dispara</span> diz por quê quando o ponteiro para sobre ela, e seu menu do clique direito troca ou remove o vínculo.</li>
+  <li><strong><span class="ui">Mundo</span> e <span class="ui">Com forças</span>.</strong> Ao lado de <span class="ui">Mostrar</span>, <span class="ui">Com forças</span> traz para o palco os campos de força do modelo, para que empurrem ali como no modelo. Ao lado de <span class="ui">Emissão</span>, <span class="ui">Mundo</span> define a gravidade do mapa, um vento e uma explosão do próprio palco, e a <span class="ui">Qualidade</span> com que o palco toca.</li>
+  <li><strong><span class="ui">Lentes</span>.</strong> No menu da barra da vista, seis lentes leem um sistema: <span class="ui">Nascimentos</span>, <span class="ui">Velocidade</span>, <span class="ui">Colisões</span>, <span class="ui">Ordem de desenho</span>, <span class="ui">Filhos</span> e <span class="ui">Forças</span>.</li>
+</ul>
 
 <p class="next"><a href="animations.html">A seguir: Animações</a></p>
 

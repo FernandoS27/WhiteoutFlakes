@@ -5,7 +5,9 @@
 #include "edit/create_commit.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/edit_units.h"
 #include "edit/effect_edits.h"
+#include "edit/effect_stage_doc.h"
 #include "edit/effect_view.h"
 #include "localization.h"
 #include "ui/effect_panel.h"
@@ -68,7 +70,8 @@ void EffectRibbon::BuildGizmo() {
     const wem::NodeKind kind = session && session->Nodes() && effect < session->Nodes()->size()
                                    ? session->Nodes()->nodes[effect].kind
                                    : wem::NodeKind::Helper;
-    // Each kind's tools in their slots, keys 1 to 3; Aim, slot 4, is every kind's.
+    // Each kind's tools in their slots, keys 1 to 3 (a StarCraft II trail's to
+    // 6); Aim, slot 4, is every kind's.
     struct Tool {
         u32 slot;
         const char* id;
@@ -92,22 +95,39 @@ void EffectRibbon::BuildGizmo() {
         {1, "##effects.tool.spread", ui::Icon::Cone, "effects.tool.spread", "effects.tool.spread.prem.tip"},
         {2, "##effects.tool.flight", ui::Icon::Curve, "effects.tool.flight", "effects.tool.flight.prem.tip"},
     };
-    // StarCraft II's (EDIT_MODE_SC2_PROFILE_PLAN.md S5.4): a system's shape,
-    // spread and flight, and a ribbon's span, which bends a spline's end too.
+    // StarCraft II's (EDIT_MODE_SC2_PROFILE_PLAN.md S5.4, EDIT_MODE_SC2_EFFECTS_PLAN.md
+    // X4, X5): a system's shape, its launch rule's directions, its flight, its
+    // look, slot 4, and the field it feels after launch, slot 5.
     static constexpr Tool kSc2ParticleTools[] = {
         {0, "##effects.tool.shape", ui::Icon::Extents, "effects.tool.shape", "effects.tool.shape.tip"},
-        {1, "##effects.tool.spread", ui::Icon::Cone, "effects.tool.spread", "effects.tool.spread.sc2.tip"},
+        {1, "##effects.tool.direction", ui::Icon::Cone, "effects.tool.direction", "effects.tool.direction.tip"},
         {2, "##effects.tool.flight", ui::Icon::Curve, "effects.tool.flight", "effects.tool.flight.sc2.tip"},
+        {4, "##effects.tool.look", ui::Icon::Scale, "effects.tool.look", "effects.tool.look.par.tip"},
+        {5, "##effects.tool.field", ui::Icon::Stress, "effects.tool.field", "effects.tool.field.par.tip"},
     };
+    // A spline ribbon's (X8c): its Curve, the cones its Waves sweep, Look and
+    // Field along it.
     static constexpr Tool kSc2RibbonTools[] = {
-        {0, "##effects.tool.span", ui::Icon::Extents, "effects.tool.span", "effects.tool.span.sc2.tip"},
+        {0, "##effects.tool.curve", ui::Icon::Curve, "effects.tool.curve", "effects.tool.curve.tip"},
+        {2, "##effects.tool.waves", ui::Icon::Normalize, "effects.tool.waves", "effects.tool.waves.spline.tip"},
+        {4, "##effects.tool.look", ui::Icon::Scale, "effects.tool.look", "effects.tool.look.spline.tip"},
+        {5, "##effects.tool.field", ui::Icon::Stress, "effects.tool.field", "effects.tool.field.spline.tip"},
+    };
+    // A trail's (EDIT_MODE_SC2_EFFECTS_PLAN.md X8): its forecast's Shape, the
+    // segments' Flight, and Look, slot 5.
+    static constexpr Tool kSc2TrailTools[] = {
+        {0, "##effects.tool.shape", ui::Icon::Extents, "effects.tool.shape", "effects.tool.shape.trail.tip"},
+        {1, "##effects.tool.flight", ui::Icon::Curve, "effects.tool.flight", "effects.tool.flight.trail.tip"},
+        {2, "##effects.tool.waves", ui::Icon::Normalize, "effects.tool.waves", "effects.tool.waves.tip"},
+        {4, "##effects.tool.look", ui::Icon::Scale, "effects.tool.look", "effects.tool.look.tip"},
+        {5, "##effects.tool.field", ui::Icon::Stress, "effects.tool.field", "effects.tool.field.tip"},
     };
     static constexpr Tool kCornTools[] = {
         {0, "##effects.tool.scale", ui::Icon::Scale, "effects.tool.scale", "effects.tool.scale.tip"},
     };
     static constexpr Tool kAim = {3, "##effects.tool.aim", ui::Icon::Rotate, "effects.tool.aim", "effects.tool.aim.tip"};
     static constexpr Hotkey kKeys[] = {Hotkey::EffectsTool1, Hotkey::EffectsTool2, Hotkey::EffectsTool3,
-                                       Hotkey::EffectsTool4};
+                                       Hotkey::EffectsTool4, Hotkey::EffectsTool5, Hotkey::EffectsTool6};
     std::span<const Tool> tools;
     if (kind == wem::NodeKind::Wc3ParticleEmitter2)
         tools = kPre2Tools;
@@ -120,7 +140,13 @@ void EffectRibbon::BuildGizmo() {
     else if (kind == wem::NodeKind::Sc2ParticleEmitter)
         tools = kSc2ParticleTools;
     else if (kind == wem::NodeKind::Sc2RibbonEmitter)
-        tools = kSc2RibbonTools;
+        tools = std::get<wem::Sc2RibbonEmitterPayload>(session->Nodes()->nodes[effect].payload).splinePoints.empty()
+                    ? std::span<const Tool>(kSc2TrailTools)
+                    : std::span<const Tool>(kSc2RibbonTools);
+    // A force field or a vertex warp has no tool of its own: Aim alone.
+    const bool aimOnly = kind == wem::NodeKind::ForceField || kind == wem::NodeKind::VertexWarp;
+    if (session && aimOnly)
+        session->EffectView().tool = kAim.slot;
     const bool offered = !tools.empty();
     // A slot the kind lacks (Area, carried from a PRE2 to a PREM) is its first tool.
     if (session && offered && session->EffectView().tool != kAim.slot &&
@@ -133,12 +159,13 @@ void EffectRibbon::BuildGizmo() {
                 ImGui::SameLine();
             first = false;
             const bool active = session && session->EffectView().tool == tool.slot;
-            if (ui::RibbonButton(tool.id, tool.icon, T(tool.label), offered, active) && session)
+            if (ui::RibbonButton(tool.id, tool.icon, T(tool.label), offered || aimOnly, active) && session)
                 session->EffectView().tool = tool.slot;
             Tip(tool.tip, kKeys[tool.slot]);
         };
-        for (const Tool& tool : tools.empty() ? std::span<const Tool>(kPre2Tools) : tools)
-            button(tool);
+        if (!aimOnly)
+            for (const Tool& tool : tools.empty() ? std::span<const Tool>(kPre2Tools) : tools)
+                button(tool);
         button(kAim);
     });
 }
@@ -210,8 +237,13 @@ void EffectRibbon::BuildStage() {
         // What plays when the user has not picked is the kind's default: the
         // combo shows it, and picking one makes it the user's.
         const u32 effect = stage_.Effect();
-        const bool ribbon = session && session->Nodes() && effect < session->Nodes()->size() &&
-                            session->Nodes()->nodes[effect].kind == wem::NodeKind::Wc3RibbonEmitter;
+        const wem::Node* picked = session && session->Nodes() && effect < session->Nodes()->size()
+                                      ? &session->Nodes()->nodes[effect]
+                                      : nullptr;
+        // Both games' ribbons turn to travel, as the stage turns them.
+        const bool ribbon = picked && (picked->kind == wem::NodeKind::Wc3RibbonEmitter ||
+                                       picked->kind == wem::NodeKind::Sc2RibbonEmitter);
+        const auto* sc2Trail = picked ? std::get_if<wem::Sc2RibbonEmitterPayload>(&picked->payload) : nullptr;
         // All effects plays As in the model (§3.6): the combo says so, and waits.
         const bool all = view.show == edit::EffectShow::All;
         i32 motion = static_cast<i32>(all ? edit::EffectMotion::Model : view.motionSet ? view.motion : stage_.Motion());
@@ -250,6 +282,32 @@ void EffectRibbon::BuildStage() {
                     view.fullTurn = false;
                     view.turn = 2;
                 }
+                // A length-ended StarCraft II trail lays Divisions ÷ Max Length
+                // segments a second whatever its speed, so its length holds
+                // about Divisions ÷ speed (EDIT_MODE_SC2_EFFECTS_DESIGN.md §12.9).
+                const f32 pathPeriod = stage_.PathPeriod();
+                if (sc2Trail && sc2Trail->splinePoints.empty() && sc2Trail->cullMethod == wem::Sc2RibbonCull::Length &&
+                    pathPeriod > 0.0f) {
+                    edit::StageOptions options;
+                    options.motion = static_cast<edit::EffectMotion>(motion);
+                    f32 run = 0.0f;
+                    Vector3f last = edit::PathAt(options.motion, options, stage_.PathRadius(), pathPeriod, false, 0.0f).offset;
+                    for (int k = 1; k <= 120; ++k) {
+                        const Vector3f at =
+                            edit::PathAt(options.motion, options, stage_.PathRadius(), pathPeriod, false, pathPeriod * k / 120.0f)
+                                .offset;
+                        run += (at - last).length();
+                        last = at;
+                    }
+                    const f32 unit = edit::EditSize(session->Document(), 1.0f);
+                    const f32 speed = run / pathPeriod / std::max(unit, 1e-6f);
+                    char readout[128];
+                    if (speed > 1e-4f) {
+                        std::snprintf(readout, sizeof(readout), T("effects.path.segments"),
+                                      static_cast<double>(sc2Trail->divisions / speed), static_cast<double>(speed));
+                        ImGui::TextDisabled("%s", readout);
+                    }
+                }
                 // What the trail covers of the path: a ribbon's life over the period.
                 if (ribbon && stage_.PathPeriod() > 0.0f) {
                     const f32 life = edit::EffectLifespan(session->Nodes()->nodes[effect], 0.25f);
@@ -267,12 +325,60 @@ void EffectRibbon::BuildStage() {
         if (ui::KeyCombo("##effects.show", show, kShowKeys))
             view.show = static_cast<edit::EffectShow>(show);
         Tip("effects.show.tip");
+        // StarCraft II's: the model's fields come along (X9, D§2.3).
+        const bool starcraft = session && wem::IsStarCraft(session->DrawnProfile());
+        if (starcraft) {
+            ImGui::SameLine();
+            ImGui::Checkbox(T("effects.with_forces"), &view.withForces);
+            Tip("effects.with_forces.tip");
+        }
         ui::RibbonRow(rowKeys[2]);
         i32 emit = static_cast<i32>(view.emit);
         ImGui::SetNextItemWidth(ui::kEditSpaceComboWidth);
         if (ui::KeyCombo("##effects.emit", emit, kEmitKeys))
             view.emit = static_cast<edit::EffectEmit>(emit);
         Tip(stage_.ForcedAlways() ? "effects.emit.forced" : "effects.emit.tip");
+        // World: the map's gravity, a wind and a blast of the stage's own, and
+        // the graphics quality (X9, D§2.3, §11.3).
+        if (starcraft) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton(T("effects.world")))
+                ImGui::OpenPopup("##effects.world");
+            Tip("effects.world.tip");
+            if (ImGui::BeginPopup("##effects.world")) {
+                ImGui::SeparatorText(T("effects.world"));
+                ImGui::SetNextItemWidth(120.0f);
+                ImGui::DragFloat(T("effects.world.gravity"), &view.gravityScale, 0.01f, -4.0f, 4.0f, "x%.2f");
+                Tip("effects.world.gravity.tip");
+                ImGui::Checkbox(T("effects.world.wind"), &view.wind);
+                Tip("effects.world.wind.tip");
+                ImGui::BeginDisabled(!view.wind);
+                ImGui::SetNextItemWidth(120.0f);
+                ImGui::DragFloat(T("effects.world.heading"), &view.windHeading, 1.0f, -360.0f, 360.0f, "%.0f°");
+                ImGui::SetNextItemWidth(120.0f);
+                ImGui::DragFloat(T("effects.world.strength"), &view.windStrength, 0.05f, 0.0f, 100.0f, "%.2f");
+                ImGui::EndDisabled();
+                ImGui::Checkbox(T("effects.world.blast"), &view.blast);
+                Tip("effects.world.blast.tip");
+                ImGui::BeginDisabled(!view.blast);
+                ImGui::SetNextItemWidth(120.0f);
+                const std::string blastLabel = std::string(T("effects.world.strength")) + "##blast";
+                ImGui::DragFloat(blastLabel.c_str(), &view.blastStrength, 0.1f, 0.0f, 1000.0f, "%.1f");
+                ImGui::EndDisabled();
+                ImGui::SeparatorText(T("effects.quality"));
+                // The LOD tables' column: Low 0, Medium 1, High 2, Ultra 4, the
+                // viewer's (columns 3 and 4 are one in both tables).
+                static constexpr std::array<const char*, 4> kQualityKeys = {
+                    "effects.quality.low", "effects.quality.medium", "effects.quality.high", "effects.quality.ultra"};
+                static constexpr std::array<u32, 4> kColumns = {0, 1, 2, 4};
+                i32 quality = view.quality >= 3 ? 3 : static_cast<i32>(view.quality);
+                ImGui::SetNextItemWidth(120.0f);
+                if (ui::KeyCombo("##effects.quality", quality, kQualityKeys))
+                    view.quality = kColumns[static_cast<usize>(std::clamp(quality, 0, 3))];
+                Tip("effects.quality.tip");
+                ImGui::EndPopup();
+            }
+        }
         ui::EndRibbonRows();
         ImGui::EndDisabled();
     });

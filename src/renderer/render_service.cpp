@@ -16,7 +16,13 @@
 #include "renderer/particle/base/particle2_emitter.h"
 #include "renderer/particle/output/particle_geometry.h"
 #include "renderer/particle/sc2/sc2_runtime.h"
+#include "renderer/particle/sc2/sc2_tick.h"
 #include "renderer/ribbon/ribbon_emitter.h"
+#include "renderer/ribbon/ribbon_forecast.h"
+#include "renderer/ribbon/ribbon_frame_state.h"
+#include "renderer/frame_ticker.h"
+#include "renderer/animation/actor_eval_context.h"
+#include "renderer/sc2/sc2_element_math.h"
 
 #include <cornflakes/interface/sim/effect_runtime.hpp>
 #include "renderer/dnc/dnc_service.h"
@@ -38,6 +44,7 @@
 #include <whiteout/models/m3/vertex_encoding.h>
 
 #include <algorithm>
+#include <bit>
 #include <cstdio>
 #include <filesystem>
 
@@ -203,6 +210,67 @@ void RenderService::AdvanceScene(SceneId id, std::span<const i32> stepsMs, const
     SetActiveScene(caller);
 }
 
+bool RenderService::ForecastRibbon(SceneId scene, u32 actorHandle, i32 ribbonId, ribbon::ForecastRequest request,
+                                   ribbon::RibbonForecast& out) {
+    out = {};
+    const auto services = impl_->sceneServices_.find(scene);
+    const auto found = impl_->scenes_.find(scene);
+    if (services == impl_->sceneServices_.end() || found == impl_->scenes_.end())
+        return false;
+    SceneManager& sceneManager = *found->second;
+    const ribbon::RibbonEmitter* live = services->second->ribbons.GetEmitter(actorHandle, ribbonId);
+    const model::Actor* actor = sceneManager.Actors().Find(actorHandle);
+    if (!live || !live->Sc2State() || !actor || !actor->animation.HasSource())
+        return false;
+    // Read once, before the replay: the service ticks the live emitter.
+    const ribbon::Sc2Runtime& now = *live->Sc2State();
+    // An emitter that has never ticked (a copy posed for one moment) keeps the
+    // caller's clock.
+    if (now.frameIndex > 0) {
+        request.endWallMs = now.wallMs;
+        request.timeOffset = now.timeOffset;
+    }
+    if (!live->Edges().empty())
+        request.liveOldestU = live->Edges().front().birthU;
+    request.splineAge = now.splineAge;
+    request.seeded = !request.steps.empty() &&
+                     live->ReplaySeedAt(static_cast<u32>(request.steps.size() - 1), request.seed);
+    const ribbon::RibbonDesc desc = live->Desc();
+    const ribbon::RibbonState fallback = live->State();
+
+    // What the pose request reads of the frame: the camera and the scene clock.
+    ActorEvalContext ctx;
+    ctx.camPos = sceneManager.Camera().GetSource();
+    ctx.view = sceneManager.Camera().GetViewMatrix();
+    ctx.sceneAnimationTimeMs = sceneManager.GetAnimationTime();
+    const ribbon::GroundQuery ground = impl_->settings_.GetGroundQuery()
+                                           ? impl_->settings_.GetGroundQuery()
+                                           : RenderSettings::GroundQuery(&physics::FlatGroundQuery);
+    const auto poseAt = [&](usize, i32 back) {
+        const ActorPose pose = PoseRequestAt(*actor, back, ctx, ctx.sceneAnimationTimeMs);
+        const model::FrameState fs = actor->animation.Source()->Evaluate(pose.request);
+        for (const auto& rs : fs.ribbonStates)
+            if (rs.emitterId == ribbonId)
+                return ribbon::ToRibbonState(rs, ground);
+        return fallback;
+    };
+    const renderer::sc2::ForceFieldScene& forces = services->second->particles.ForceFieldsSc2();
+    const ribbon::ForecastFields fields{forces.Owned(actorHandle), forces.World()};
+    return ribbon::ForecastSc2(desc, poseAt, request, fields, out);
+}
+
+void RenderService::KeepRibbonHistory(SceneId scene, u32 ticks) {
+    if (const auto services = impl_->sceneServices_.find(scene); services != impl_->sceneServices_.end())
+        services->second->ribbons.KeepReplayHistory(ticks);
+}
+
+void RenderService::SetSceneWorldSc2(SceneId scene, f32 gravityScale, i32 quality) {
+    if (const auto services = impl_->sceneServices_.find(scene); services != impl_->sceneServices_.end()) {
+        services->second->particles.SetWorldSc2(gravityScale, quality);
+        services->second->ribbons.SetQualitySc2(quality);
+    }
+}
+
 bool RenderService::InspectEmitter(SceneId scene, u32 actor, EffectKind kind, i32 id,
                                    const Matrix44f& worldToView, u32 what, EffectInspect& out) {
     out = EffectInspect{};
@@ -231,24 +299,53 @@ bool RenderService::InspectEmitter(SceneId scene, u32 actor, EffectKind kind, i3
             return false;
         const particle::EmitterDesc& desc = e2->Desc();
         out.lifespan = desc.lifeSpan;
-        // A StarCraft II system keeps its own elements: where each was born,
-        // which is where a state-keeping respawn must leave it.
+        out.emitterWorld = e2->ModelToWorld();
+        // A StarCraft II system: each particle where the build draws it now,
+        // through the build's own steps.
         if (const particle::sc2::Runtime* sc2 = e2->InspectSc2()) {
             out.alive = static_cast<i32>(sc2->store.AliveCount());
-            if (what & (kInspectParticles | kInspectBounds)) {
-                std::vector<i32> live;
-                sc2->store.list.Walk(live);
-                for (const i32 index : live) {
-                    if (index < 0 || static_cast<usize>(index) >= sc2->store.elements.size())
-                        continue;
-                    const particle::sc2::SpawnedElement& element = sc2->store.elements[static_cast<usize>(index)];
+            out.waveClock = sc2->clock.variationTime;
+            out.hostScale = particle::sc2::HostScale(sc2->actorWorldScale);
+            const bool quads = (what & kInspectQuads) && !models;
+            if (what & (kInspectParticles | kInspectBounds | kInspectPaths) || quads) {
+                std::vector<particle::sc2::InspectedParticle> live;
+                e2->InspectBuildSc2(worldToView, live, quads ? &out.quads : nullptr,
+                                    (what & kInspectPaths) ? &out.paths : nullptr);
+                if (!out.paths.empty())
+                    out.pathSamples = particle::sc2::kInspectPathSamples;
+                for (const particle::sc2::InspectedParticle& p : live) {
                     EffectInspect::Particle q;
-                    q.position = element.position;
-                    q.velocity = element.velocity;
+                    q.position = p.position;
+                    q.velocity = p.velocity;
+                    q.age = p.age;
+                    q.lifetime = p.lifetime;
+                    q.size = p.size;
+                    q.colour = {p.color[0], p.color[1], p.color[2], p.color[3]};
+                    q.rotation = p.angle;
+                    q.spawnOrigin = p.spawnOrigin;
+                    q.headCell = q.tailCell = p.cell;
+                    q.key = (static_cast<u64>(p.slot) << 32) | std::bit_cast<u32>(p.birthTime);
+                    q.instance = p.instance;
+                    q.element = p.element;
+                    q.orientVec = p.orientVec;
+                    q.spinAxis = p.spinAxis;
+                    q.force = p.force;
                     if (bounds)
                         grow(q.position);
                     if (what & kInspectParticles)
                         out.particles.push_back(q);
+                }
+            }
+            // The contacts, out of the runtime's units as the particles are.
+            if (what & kInspectImpacts) {
+                const f32 host = out.hostScale;
+                const particle::sc2::ImpactRing& ring = sc2->impacts;
+                for (u32 k = 0; k < ring.count; ++k) {
+                    const usize at = (ring.next + particle::sc2::ImpactRing::kCapacity - 1 - k) %
+                                     particle::sc2::ImpactRing::kCapacity;
+                    const particle::sc2::Impact& i = ring.at[at];
+                    out.impacts.push_back(
+                        {i.position * host, i.normal, sc2->clock.emitterTime - i.time, i.spawned});
                 }
             }
             return true;
@@ -282,6 +379,54 @@ bool RenderService::InspectEmitter(SceneId scene, u32 actor, EffectKind kind, i3
         const ribbon::RibbonEmitter* emitter = services.ribbons.GetEmitter(actor, id);
         if (!emitter)
             return false;
+        out.emitterWorld = emitter->State().transform;
+        if (emitter->Sc2State()) {
+            // A StarCraft II trail keeps no edges of its own: its nodes as the
+            // build makes them, each edge across the frame the build gives it
+            // for this camera.
+            out.trailLife = emitter->State().sc2.lifetime;
+            out.splineEndWorld = emitter->State().sc2.splineNodeTransform;
+            if (emitter->Desc().sc2.hasSpline) {
+                out.waveClock = emitter->Sc2State()->splineAge;
+                ribbon::Sc2SplineCurve curve;
+                if (emitter->SplineCurveSc2(curve)) {
+                    for (int i = 0; i < 4; ++i)
+                        out.splineControl[i] = curve.p[i];
+                    out.hasSplineControl = true;
+                }
+            }
+            std::vector<ribbon::Sc2Node> nodes;
+            if (what & (kInspectEdges | kInspectBounds))
+                emitter->Sc2Nodes(nodes);
+            const ribbon::RibbonDesc::Sc2& s = emitter->Desc().sc2;
+            const ribbon::Sc2Section section =
+                ribbon::Sc2SectionFor(s, ribbon::UsesSmoothFrame(s.simTechnique, false));
+            const Vector3f cameraDir = particle::sc2::CameraFromView(worldToView).direction;
+            for (const ribbon::Sc2Node& n : nodes) {
+                EffectInspect::RibbonNode r;
+                r.position = n.pos;
+                r.tangent = n.tangent;
+                r.up = n.up;
+                r.halfWidth = n.size;
+                r.twist = n.twist;
+                r.age = n.fAge;
+                r.birthU = n.birthU;
+                r.colour = n.color;
+                if (!emitter->Desc().sc2.hasSpline)
+                    out.waveClock = std::max(out.waveClock, n.birthU);
+                if (what & kInspectEdges) {
+                    out.ribbonNodes.push_back(r);
+                    const renderer::sc2::vs::Frame f = renderer::sc2::vs::BuildFrame(static_cast<int>(section.xsec), n.tangent, n.up,
+                                                                 cameraDir, 1.0f, 1.0f, n.twist, section.smoothPath);
+                    const Vector3f half = renderer::sc2::vs::Scale(f.offset, n.size);
+                    out.edges.push_back(
+                        {renderer::sc2::vs::Add(n.pos, half), renderer::sc2::vs::Sub(n.pos, half), n.fAge, false});
+                }
+                if (bounds)
+                    grow(n.pos);
+            }
+            return true;
+        }
         out.trailLife = emitter->SimLifespan();
         for (const ribbon::RibbonElement& e : emitter->Edges()) {
             if (what & kInspectEdges)

@@ -9,16 +9,21 @@
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
 #include "edit/effect_stage_doc.h"
+#include "edit/effect_mesh_source.h"
 #include "edit/effect_view.h"
+#include "edit/physics_wire.h"
+#include "edit/sc2_effect_fields.h"
 #include "edit/transform_options.h"
 #include "imgui_gizmo.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "renderer/model/model_instance.h"
+#include "renderer/physics/ground_plane.h"
 #include "renderer/render_service.h"
 #include "renderer/ribbon/ribbon_stages_sc2.h"
 #include "renderer/scene_manager.h"
 #include "renderer/scene_overlay.h"
+#include "ui/effect_overlay_draw.h"
 #include "ui/effect_stage.h"
 #include "ui/ui_context.h"
 #include "ui/theme_ink.h"
@@ -35,14 +40,15 @@ namespace {
 
 namespace wem = ::whiteout::models::wem;
 
-constexpr f32 kPi = 3.14159265358979323846f;
-constexpr f32 kDegrees = 180.0f / kPi;
+using effect_draw::kDegrees;
+using effect_draw::kFaint;
+using effect_draw::kGuide;
+using effect_draw::kPi;
+using effect_draw::kShape;
+using effect_draw::Dashed;
+using effect_draw::Polyline;
 constexpr f32 kPickPixels = 9.0f;
 constexpr f32 kDotPixels = 5.0f;
-const Vector4f kShape{240.0f / 255.0f, 150.0f / 255.0f, 70.0f / 255.0f, 1.0f};
-const Vector4f kFaint{240.0f / 255.0f, 150.0f / 255.0f, 70.0f / 255.0f, 0.45f};
-/// The sphere a spread is read against: dim, since the overlay draws opaque.
-const Vector4f kGuide{0.34f, 0.36f, 0.42f, 1.0f};
 constexpr ImU32 kIdle = IM_COL32(226, 232, 244, 255);
 /// A handle in hand, as the gizmo draws one.
 ImU32 Hot() {
@@ -57,6 +63,8 @@ const char* T(const char* key) {
 } // namespace
 
 EffectOverlay::EffectOverlay(UiContext& ctx, EffectStage& stage) : ctx_(ctx), stage_(stage) {}
+
+EffectOverlay::~EffectOverlay() = default;
 
 namespace {
 
@@ -99,7 +107,29 @@ const char* FieldName(u8 field) {
                                              "tail_length", "outer_radius", "inner_radius", "shape_outer_x",
                                              "shape_outer_y", "shape_outer_z", "spread_horizontal",
                                              "spread_vertical", "pitch", "speed", "gravity", "span",
-                                             "inner_radius", "end_tangent_x"};
+                                             "inner_radius", "end_tangent_x",
+                                             // A StarCraft II trail's (X8); Edges is no float field.
+                                             "lifespan", "max_length", "divisions", "yaw", "speed",
+                                             "gravity", "drag", "span", "size_middle", "size_end",
+                                             "size_mid_time", "twist_end", "",
+                                             // Its Waves and Field (X8b).
+                                             "yaw_amplitude", "pitch_amplitude", "yaw_frequency",
+                                             "pitch_frequency", "overlay", "yaw_amplitude", "pitch_amplitude",
+                                             "noise_amplitude", "noise_edge",
+                                             // A spline ribbon's (X8c).
+                                             "emission_offset_x", "emission_vector_x", "end_offset_x",
+                                             "velocity_base_factor", "velocity_end_factor", "yaw_amplitude",
+                                             "pitch_amplitude", "spline_yaw_amplitude", "spline_pitch_amplitude",
+                                             // A `PAR_`'s shape (X2); a spline's points are no float field.
+                                             "shape_inner_x", "shape_inner_y", "shape_inner_z", "shape_outer_x",
+                                             "shape_outer_x", "lower_bound", "upper_bound", "", "",
+                                             // Its Flight and Field (X4).
+                                             "speed_random", "drag", "lifespan", "lifespan_random", "kill_radius",
+                                             "noise_edge", "bounce", "friction",
+                                             // Its Look (X5).
+                                             "size_start", "size_middle", "size_end", "rotation_start",
+                                             "rotation_middle", "rotation_end", "size_mid_time", "tail_length",
+                                             "instance_angle_x", "instance_distance"};
     return field < std::size(kNames) ? kNames[field] : "";
 }
 
@@ -113,18 +143,46 @@ const char* ReadoutKey(u8 field) {
                                             "effects.readout.below",    "effects.readout.lifespan",
                                             "effects.readout.fall",     "effects.readout.longitude",
                                             "edit.field.tail_length",   "edit.field.outer_radius",
-                                            "edit.field.inner_radius",  "edit.field.shape_outer",
-                                            "edit.field.shape_outer",   "edit.field.shape_outer",
+                                            "edit.field.inner_radius",  "effects.readout.width",
+                                            "effects.readout.length",   "effects.readout.height",
                                             "edit.field.spread_horizontal", "edit.field.spread_vertical",
                                             "edit.field.pitch",         "effects.readout.speed",
                                             "effects.readout.gravity",  "edit.field.size",
-                                            "edit.field.inner_radius",  "edit.field.end_tangent"};
+                                            "edit.field.inner_radius",  "edit.field.end_tangent",
+                                            "effects.readout.lifespan", "edit.field.max_length",
+                                            "edit.field.divisions",     "edit.field.yaw",
+                                            "effects.readout.speed",    "effects.readout.gravity",
+                                            "edit.field.drag",          "edit.field.size",
+                                            "edit.field.size",          "edit.field.size",
+                                            "edit.field.middle_time",   "edit.field.twist",
+                                            "edit.field.edges",         "edit.field.amplitude",
+                                            "edit.field.amplitude",     "edit.field.frequency",
+                                            "edit.field.frequency",     "edit.field.phase_shift",
+                                            "edit.field.amplitude",     "edit.field.amplitude",
+                                            "edit.field.amplitude",     "edit.field.edge",
+                                            "edit.field.emission_offset", "edit.field.emission_vector",
+                                            "edit.field.end_offset",    "edit.field.velocity_base",
+                                            "edit.field.velocity_end",  "edit.field.amplitude",
+                                            "edit.field.amplitude",     "edit.field.amplitude",
+                                            "edit.field.amplitude",
+                                            // A `PAR_`'s shape (X2).
+                                            "effects.readout.width",    "effects.readout.length",
+                                            "effects.readout.height",   "effects.readout.width",
+                                            "effects.readout.width",    "edit.field.lower_bound",
+                                            "edit.field.upper_bound",   "effects.readout.point",
+                                            "effects.readout.point",
+                                            // Its Flight and Field (X4).
+                                            "edit.field.speed_random",  "edit.field.drag",
+                                            "effects.readout.lifespan", "edit.field.lifespan_random",
+                                            "edit.field.kill_radius",   "edit.field.edge",
+                                            "edit.field.bounce",        "edit.field.friction",
+                                            // Its Look (X5).
+                                            "effects.readout.size",     "effects.readout.size",
+                                            "effects.readout.size",     "effects.readout.rotation",
+                                            "effects.readout.rotation", "effects.readout.rotation",
+                                            "effects.readout.time",     "edit.field.tail_length",
+                                            "edit.field.instance_angle", "edit.field.instance_distance"};
     return field < std::size(kKeys) ? kKeys[field] : "";
-}
-
-void Polyline(renderer::SceneOverlay& overlay, const std::vector<Vector3f>& points, const Vector4f& colour) {
-    for (usize i = 1; i < points.size(); ++i)
-        overlay.AddLine(points[i - 1], points[i], colour);
 }
 
 /// The spread's guide sphere where the spread does not cover it: more than
@@ -137,13 +195,6 @@ void GuideBeyond(renderer::SceneOverlay& overlay, const std::vector<Vector3f>& p
         if (out.dot(s.z) < (rim - 1e-3f) * out.length())
             overlay.AddLine(points[i - 1], points[i], kGuide);
     }
-}
-
-void Dashed(renderer::SceneOverlay& overlay, const Vector3f& a, const Vector3f& b, const Vector4f& colour) {
-    constexpr int kDashes = 12;
-    for (int i = 0; i < kDashes; i += 2)
-        overlay.AddLine(a + (b - a) * (static_cast<f32>(i) / kDashes), a + (b - a) * (static_cast<f32>(i + 1) / kDashes),
-                        colour);
 }
 
 /// The screen direction of @p dir at @p at, unit length; right when it has none.
@@ -164,6 +215,9 @@ void EffectOverlay::Build() {
     ViewerApp& app = ctx_.app;
     const DocumentState& state = app.Documents().ActiveState();
     edit::EditSession* session = app.Edit().Session();
+    // Nodes' half is `BuildNodes`, after the node overlay; its drag is its own.
+    if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes)
+        return;
     const renderer::SceneId scene = stage_.ViewScene();
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Effects || !session || !scene) {
         Drop(session);
@@ -200,9 +254,31 @@ void EffectOverlay::Build() {
         return;
     const Matrix44f toRender =
         edit::DocumentToRender(actor->worldTransform, actor->worldScale, stage->document.space);
-    const Matrix44f nodeFrame =
-        edit::RuntimeFrame(stage->document.models[0].nodes, stageNode, pose.frame[stageNode]) * toRender;
+    Matrix44f nodeFrame =
+        edit::RuntimeFrame(stage->document, 0, stageNode, pose.frame[stageNode], session->DrawnProfile()) * toRender;
     unit_ = Vector3f{toRender.data[0][0], toRender.data[0][1], toRender.data[0][2]}.length();
+    sc2FrameScale_ = unit_;
+    // A StarCraft II system draws where the runtime placed it last tick. The
+    // host sampler agrees but for a bone a playing clip leaves unkeyed, which
+    // WEM rests at its bind and the game at its BONE values. A copy's frame is
+    // its own bone, not its source's emitter.
+    f32 waveClock = 0.0f;
+    {
+        const wem::NodeKind kind = tree->nodes[effect].kind;
+        const auto* copy = std::get_if<wem::Sc2ParticleEmitterPayload>(&tree->nodes[effect].payload);
+        if ((kind == wem::NodeKind::Sc2ParticleEmitter || kind == wem::NodeKind::Sc2RibbonEmitter) &&
+            !(copy && copy->isCopy())) {
+            renderer::EffectInspect placed;
+            const i32 id = stage_.RuntimeId(effect);
+            if (id >= 0 && service.InspectEmitter(scene, actor->handle, EffectStage::InspectKind(kind), id,
+                                                  Matrix44f::identity(), 0, placed)) {
+                nodeFrame = placed.emitterWorld;
+                waveClock = placed.waveClock;
+                // A bone's scale reaches the launch: the frame's own (X4).
+                sc2FrameScale_ = edit::Sc2FrameScale(nodeFrame);
+            }
+        }
+    }
 
     const bool offered = !stage_.Travelling() || !stage_.Playing();
     const ImVec2 pointer = ImGui::GetIO().MousePos;
@@ -211,6 +287,40 @@ void EffectOverlay::Build() {
     const edit::Basis frame = edit::BasisOf(kind == wem::NodeKind::Wc3ParticleEmitter2 ? edit::Pre2Frame(nodeFrame)
                                                                                       : nodeFrame);
     BuildLenses(*session, effect, stageNode, frame, overlay, *actor);
+    // The fields the stage brought, and its own wind and blast (X9, D§11.3),
+    // drawn as Physics draws a field: the brought ones in its field colour,
+    // the stage's in its world colour.
+    if (kind == wem::NodeKind::Sc2ParticleEmitter || kind == wem::NodeKind::Sc2RibbonEmitter) {
+        const wem::NodeTree& staged = stage->document.models[0].nodes;
+        const edit::wire::Sink sink = [&](const Vector3f& a, const Vector3f& b, u32 rgba) {
+            overlay.AddLine(a, b, Vector4f{static_cast<f32>(rgba & 0xFFu) / 255.0f,
+                                           static_cast<f32>((rgba >> 8) & 0xFFu) / 255.0f,
+                                           static_cast<f32>((rgba >> 16) & 0xFFu) / 255.0f, 1.0f});
+        };
+        const auto draw = [&](u32 node, u32 rgba) {
+            if (node >= staged.size() || node >= pose.frame.size())
+                return;
+            if (const auto* field = std::get_if<wem::ForceFieldPayload>(&staged.nodes[node].payload))
+                edit::wire::Field(sink, *field, pose.frame[node] * toRender, rgba);
+        };
+        for (const edit::StageDocument::Emitter& f : stage->fields)
+            draw(f.stage, edit::wire::kField);
+        draw(stage->blast, edit::wire::kWorld);
+        // The wind has no volume to draw: an arrow at the effect, down its
+        // heading, as long as the effect reaches.
+        if (const auto* field = stage->wind < staged.size() && stage->wind < pose.frame.size()
+                                    ? std::get_if<wem::ForceFieldPayload>(&staged.nodes[stage->wind].payload)
+                                    : nullptr) {
+            // Its own turn first, as `wire::Field` places a field.
+            const Matrix44f wind = field->transform * pose.frame[stage->wind] * toRender;
+            Vector3f along{wind.data[2][0], wind.data[2][1], wind.data[2][2]};
+            if (along.length() > 1e-6f) {
+                along = along * (1.0f / along.length());
+                const f32 reach = std::max(edit::EffectReach(tree->nodes[effect]) * unit_, unit_);
+                edit::wire::Arrow(sink, frame.origin, frame.origin + along * reach, edit::wire::kWorld);
+            }
+        }
+    }
     // Each kind's shapes, and its handles while one of its tools is up; Aim,
     // tool 4, is every kind's.
     if (kind == wem::NodeKind::Wc3ParticleEmitter2)
@@ -221,10 +331,57 @@ void EffectOverlay::Build() {
         BuildRibbon(*session, effect, stageNode, frame, *actor, pointer, offered);
     else if (kind == wem::NodeKind::Wc3CornEmitter && (session->EffectView().tool == 0 || cornCapture_))
         BuildCorn(*session, effect, frame, *actor, offered);
-    else if (kind == wem::NodeKind::Sc2ParticleEmitter)
-        BuildSc2Particle(*session, effect, frame, pointer, offered);
+    else if (kind == wem::NodeKind::Sc2ParticleEmitter) {
+        // What the arm reads off the stage (X4): the sources, the emitter's
+        // velocity over the last two frames, its waves' clock.
+        Sc2StageView view;
+        view.stage = stage;
+        view.pose = &pose;
+        view.stageNode = stageNode;
+        view.toRender = toRender;
+        view.waveClock = waveClock;
+        view.frame = nodeFrame;
+        view.worldToView = service.SceneAt(scene).Camera().GetViewMatrix();
+        // A model particle's child, alive on the stage: Look poses its box.
+        const i32 runtimeId = stage_.RuntimeId(effect);
+        for (const u32 handle : actor->children)
+            if (const renderer::model::Actor* a = service.SceneAt(scene).Actors().Find(handle);
+                a && !view.child && a->spawnEmitterId == runtimeId && a->bounds.valid) {
+                const Matrix44f& pose = a->worldTransform;
+                const Vector3f r0{pose.data[0][0], pose.data[0][1], pose.data[0][2]};
+                const Vector3f r1{pose.data[1][0], pose.data[1][1], pose.data[1][2]};
+                const Vector3f r2{pose.data[2][0], pose.data[2][1], pose.data[2][2]};
+                if (std::abs(r0.dot(cross(r1, r2))) > 1e-12f) {
+                    view.child = true;
+                    view.childMin = a->bounds.min;
+                    view.childMax = a->bounds.max;
+                    view.childChain = a->ScaledWorldTransform() * Matrix44f::inverse(pose);
+                }
+            }
+        if (const std::vector<Vector3f> route = RouteBack(stageNode, *actor, 2.0f / 60.0f); route.size() == 3)
+            view.emitterVelocity = (route[0] - route[2]) * 30.0f;
+        sc2Stage_ = &view;
+        BuildSc2Particle(*session, effect, frame, pointer, offered, overlay,
+                         tools::MakeCameraProjection(service.SceneAt(scene).Camera(), ImGui::GetMainViewport()->Pos,
+                                                     ImGui::GetMainViewport()->Size),
+                         session->EffectView().tool, true);
+        sc2Stage_ = nullptr;
+        // A mesh emitter's sources, under Shape (X3).
+        if (session->EffectView().tool == 0 &&
+            std::get<wem::Sc2ParticleEmitterPayload>(tree->nodes[effect].payload).emitterShape ==
+                wem::Sc2EmitterShape::Mesh)
+            BuildSc2Mesh(*session, effect, stageNode, *stage, pose, toRender,
+                         tools::MakeCameraProjection(service.SceneAt(scene).Camera(), ImGui::GetMainViewport()->Pos,
+                                                     ImGui::GetMainViewport()->Size),
+                         pointer, offered);
+    }
+    // A trail is drawn as its forecast (X8), a spline as the runtime's own
+    // curve (X8c), each with its own tools.
+    else if (kind == wem::NodeKind::Sc2RibbonEmitter &&
+             std::get<wem::Sc2RibbonEmitterPayload>(tree->nodes[effect].payload).splinePoints.empty())
+        BuildSc2Trail(*session, effect, stageNode, frame, pointer, offered);
     else if (kind == wem::NodeKind::Sc2RibbonEmitter)
-        BuildSc2Ribbon(*session, effect, stageNode, *stage, pose, nodeFrame, toRender, frame, pointer, offered);
+        BuildSc2Spline(*session, effect, frame, pointer, offered);
     if (session->EffectView().tool == 3 || aimCapture_)
         BuildAim(*session, effect, stageNode, nodeFrame, toRender, when, offered);
     const bool beacon = BuildBeacons(*session, effect, *stage, pose, toRender, pointer);
@@ -621,310 +778,6 @@ void EffectOverlay::BuildPrem(edit::EditSession& session, u32 node, const edit::
     RunHandles(session, node, handles, hot, pointer, offered, projection, values);
 }
 
-void EffectOverlay::BuildSc2Particle(edit::EditSession& session, u32 node, const edit::Basis& s, const ImVec2& pointer,
-                                     bool offered) {
-    renderer::RenderService& service = ctx_.app.Service();
-    const renderer::SceneId scene = stage_.ViewScene();
-    renderer::SceneOverlay& overlay = service.SceneAt(scene).Overlay();
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const tools::CameraProjection projection =
-        tools::MakeCameraProjection(service.SceneAt(scene).Camera(), vp->Pos, vp->Size);
-    const auto& p = std::get<wem::Sc2ParticleEmitterPayload>(session.Nodes()->nodes[node].payload);
-    // A copy emits its source's system; its own form is its rate.
-    if (p.isCopy())
-        return;
-    using SP = wem::Sc2ParticleProperty;
-    const auto playing = [&](SP property, f32 rest) {
-        return PlayingValue(session, node, static_cast<u32>(property), rest);
-    };
-    const f32 u = unit_;
-    // Yaw and pitch are degrees in the file, the spreads radians.
-    const f32 yaw = playing(SP::InitialYaw, p.initialYaw.initValue) / kDegrees;
-    const f32 pitch = playing(SP::InitialPitch, p.initialPitch.initValue) / kDegrees;
-    const f32 horizontal = playing(SP::InitialHorizontal, p.initialHorizontal.initValue);
-    const f32 vertical = playing(SP::InitialVertical, p.initialVertical.initValue);
-    const f32 outer = playing(SP::OuterRadius, p.outerRadius.initValue);
-    const f32 inner = playing(SP::InnerRadius, p.innerRadius.initValue);
-    const Vector3f half = p.shapeOuter.initValue * (0.5f * u);
-    edit::Sc2Flight flight;
-    flight.dir = edit::Sc2Direction(s, yaw, pitch, 0.0f, 0.0f);
-    flight.zG = edit::GravityAxis(s, (p.additionalFlags & 0x8u) == 0);
-    flight.speed = playing(SP::InitialSpeed, p.initialSpeed.initValue) * u;
-    flight.gravity = p.gravity * u;
-    flight.mass = p.mass;
-    flight.drag = p.drag;
-    flight.lifetime = std::max(playing(SP::Lifetime, p.lifetime.initValue), 0.0f);
-    const u32 tool = session.EffectView().tool;
-    const bool all = session.EffectView().allShapes && ctx_.app.OverlaysShown();
-    const auto shapeColour = [&](u32 of) { return of == tool ? kShape : kFaint; };
-    std::vector<Handle> handles;
-
-    // ① Shape: where a particle is born.
-    if (tool == 0 || all) {
-        const Vector4f colour = shapeColour(0);
-        const bool handled = tool == 0;
-        const bool cutout = (p.flags & 0x10u) != 0;
-        const auto ring = [&](f32 r, f32 z) {
-            Polyline(overlay, edit::Circle(s.origin + s.z * z, s.x, s.y, r, 48), colour);
-        };
-        const auto extentHandle = [&](Field field, const Vector3f& axis, f32 reach) {
-            if (handled && !edit::AxisEndOn(axis, projection.forward))
-                handles.push_back({field, s.origin + axis * reach, {}, false, Mark::Bar, {}, axis});
-        };
-        switch (p.emitterShape) {
-        case wem::Sc2EmitterShape::Point: {
-            const f32 tick = tools::WorldSizeForPixels(projection, s.origin, 6.0f);
-            for (const Vector3f& axis : {s.x, s.y, s.z})
-                overlay.AddLine(s.origin - axis * tick, s.origin + axis * tick, colour);
-            break;
-        }
-        case wem::Sc2EmitterShape::Plane: {
-            const std::array<Vector3f, 4> corners = edit::AreaCorners(s, half.x * 2.0f, half.y * 2.0f);
-            for (int i = 0; i < 4; ++i)
-                overlay.AddLine(corners[i], corners[(i + 1) % 4], colour);
-            extentHandle(Field::Sc2ShapeX, s.x, half.x);
-            extentHandle(Field::Sc2ShapeY, s.y, half.y);
-            break;
-        }
-        case wem::Sc2EmitterShape::Box: {
-            for (int corner = 0; corner < 8; ++corner)
-                for (int axis = 0; axis < 3; ++axis) {
-                    if (corner & (1 << axis))
-                        continue;
-                    const auto at = [&](int c) {
-                        return s.origin + s.x * ((c & 1) ? half.x : -half.x) + s.y * ((c & 2) ? half.y : -half.y) +
-                               s.z * ((c & 4) ? half.z : -half.z);
-                    };
-                    overlay.AddLine(at(corner), at(corner | (1 << axis)), colour);
-                }
-            extentHandle(Field::Sc2ShapeX, s.x, half.x);
-            extentHandle(Field::Sc2ShapeY, s.y, half.y);
-            extentHandle(Field::Sc2ShapeZ, s.z, half.z);
-            break;
-        }
-        case wem::Sc2EmitterShape::Sphere: {
-            const f32 r = outer * u;
-            Polyline(overlay, edit::Circle(s.origin, s.x, s.y, r, 48), colour);
-            Polyline(overlay, edit::Circle(s.origin, s.x, s.z, r, 48), colour);
-            Polyline(overlay, edit::Circle(s.origin, s.y, s.z, r, 48), colour);
-            if (cutout)
-                Polyline(overlay, edit::Circle(s.origin, projection.right, projection.up, inner * u, 48), kFaint);
-            if (handled) {
-                handles.push_back({Field::Sc2OuterRadius, s.origin + projection.right * r, {}, false, Mark::Dot, {},
-                                   projection.forward});
-                if (cutout)
-                    handles.push_back({Field::Sc2InnerRadius, s.origin + projection.right * (inner * u), {}, false,
-                                       Mark::Dot, {}, projection.forward});
-            }
-            break;
-        }
-        case wem::Sc2EmitterShape::Cylinder:
-        case wem::Sc2EmitterShape::Disc: {
-            const bool cylinder = p.emitterShape == wem::Sc2EmitterShape::Cylinder;
-            const f32 r = outer * u;
-            const f32 h = cylinder ? half.z : 0.0f;
-            ring(r, h);
-            if (cylinder) {
-                ring(r, -h);
-                for (const Vector3f& side : {s.x, s.y, s.x * -1.0f, s.y * -1.0f})
-                    overlay.AddLine(s.origin + side * r + s.z * h, s.origin + side * r - s.z * h, colour);
-            }
-            if (cutout)
-                ring(inner * u, 0.0f);
-            if (handled && !edit::PlaneEdgeOn(s.z, projection.forward)) {
-                handles.push_back({Field::Sc2OuterRadius, s.origin + s.x * r, {}, false, Mark::Dot, {}, s.z});
-                if (cutout)
-                    handles.push_back({Field::Sc2InnerRadius, s.origin + s.y * (inner * u), {}, false, Mark::Dot,
-                                       {}, s.z});
-            }
-            if (cylinder)
-                extentHandle(Field::Sc2ShapeZ, s.z, h);
-            break;
-        }
-        case wem::Sc2EmitterShape::Spline: {
-            // Cubic segments of four points each, in the emitter's frame.
-            for (usize seg = 0; seg + 3 < p.splinePoints.size(); seg += 4) {
-                Vector3f c[4];
-                for (usize k = 0; k < 4; ++k) {
-                    const Vector3f& at = p.splinePoints[seg + k].initValue;
-                    c[k] = s.origin + (s.x * at.x + s.y * at.y + s.z * at.z) * u;
-                }
-                std::vector<Vector3f> curve;
-                for (int i = 0; i <= 32; ++i) {
-                    const f32 t = static_cast<f32>(i) / 32.0f, m = 1.0f - t;
-                    curve.push_back(c[0] * (m * m * m) + c[1] * (3.0f * t * m * m) + c[2] * (3.0f * t * t * m) +
-                                    c[3] * (t * t * t));
-                }
-                Polyline(overlay, curve, colour);
-            }
-            break;
-        }
-        case wem::Sc2EmitterShape::Mesh:
-            // The mesh it emits from is drawn already.
-            break;
-        }
-    }
-    // ② Spread: the directions it launches in, on the sphere the reach draws.
-    const f32 slant =
-        std::max(std::abs(flight.speed) * flight.lifetime, tools::WorldSizeForPixels(projection, s.origin, 80.0f));
-    if (tool == 1 || all) {
-        Polyline(overlay, edit::Sc2SpreadOutline(s, yaw, pitch, horizontal, vertical, slant, 16), shapeColour(1));
-        overlay.AddLine(s.origin, s.origin + flight.dir * slant, shapeColour(1));
-        if (tool == 1) {
-            Polyline(overlay, edit::SphereOutline(s.origin, slant, projection.eye, 64), kGuide);
-            handles.push_back({Field::Sc2Aim, s.origin + flight.dir * slant, {}, false, Mark::Diamond});
-            handles.push_back({Field::Sc2Horizontal,
-                               s.origin + edit::Sc2Direction(s, yaw, pitch, std::abs(horizontal), 0.0f) * slant});
-            handles.push_back({Field::Sc2Vertical,
-                               s.origin + edit::Sc2Direction(s, yaw, pitch, 0.0f, std::abs(vertical)) * slant});
-        }
-    }
-    // ③ Flight, slowed by its drag as the runtime's closed form moves it.
-    if (tool == 2 || all) {
-        Polyline(overlay, edit::Sc2FlightPath(s, flight, 32), shapeColour(2));
-        const Vector3f tip = s.origin + flight.dir * (flight.speed * flight.lifetime);
-        Dashed(overlay, s.origin, tip, shapeColour(2));
-        if (tool == 2 && flight.lifetime > 0.0f && !edit::AxisEndOn(flight.dir, projection.forward)) {
-            handles.push_back({Field::Sc2Speed, tip, {}, false, Mark::Diamond});
-            Vector3f end = edit::Sc2FlightAt(s, flight, flight.lifetime);
-            if ((end - tip).length() < 1e-3f)
-                end = end - flight.zG * tools::WorldSizeForPixels(projection, end, 12.0f);
-            handles.push_back({Field::Sc2Gravity, end, {}, false, Mark::Arrow, {}, flight.zG * -1.0f});
-        }
-    }
-
-    const i32 hot = PickHandle(handles, pointer, offered, projection);
-    f32 values[static_cast<usize>(Field::Count)] = {};
-    values[static_cast<u8>(Field::Sc2OuterRadius)] = outer;
-    values[static_cast<u8>(Field::Sc2InnerRadius)] = inner;
-    values[static_cast<u8>(Field::Sc2ShapeX)] = p.shapeOuter.initValue.x;
-    values[static_cast<u8>(Field::Sc2ShapeY)] = p.shapeOuter.initValue.y;
-    values[static_cast<u8>(Field::Sc2ShapeZ)] = p.shapeOuter.initValue.z;
-    values[static_cast<u8>(Field::Sc2Horizontal)] = std::abs(horizontal) * kDegrees;
-    values[static_cast<u8>(Field::Sc2Vertical)] = std::abs(vertical) * kDegrees;
-    values[static_cast<u8>(Field::Sc2Aim)] = pitch * kDegrees;
-    values[static_cast<u8>(Field::Sc2Speed)] = flight.speed / u;
-    values[static_cast<u8>(Field::Sc2Gravity)] = p.gravity;
-    if (!dragging_) {
-        grabFrame_ = s;
-        grabFlight_.forward = projection.forward;
-        grabSc2_ = flight;
-        grabYaw_ = yaw;
-        grabPitch_ = pitch;
-        grabSlant_ = slant;
-        grabSecond_ = yaw * kDegrees; // the aim's other half
-    }
-    RunHandles(session, node, handles, hot, pointer, offered, projection, values);
-}
-
-void EffectOverlay::BuildSc2Ribbon(edit::EditSession& session, u32 node, u32 stageNode,
-                                   const edit::StageDocument& stage, const edit::NodePose& pose,
-                                   const Matrix44f& nodeFrame, const Matrix44f& toRender, const edit::Basis& s,
-                                   const ImVec2& pointer, bool offered) {
-    renderer::RenderService& service = ctx_.app.Service();
-    const renderer::SceneId scene = stage_.ViewScene();
-    renderer::SceneOverlay& overlay = service.SceneAt(scene).Overlay();
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const tools::CameraProjection projection =
-        tools::MakeCameraProjection(service.SceneAt(scene).Camera(), vp->Pos, vp->Size);
-    const auto& ribbon = std::get<wem::Sc2RibbonEmitterPayload>(session.Nodes()->nodes[node].payload);
-    const f32 u = unit_;
-    const f32 size = PlayingValue(session, node, static_cast<u32>(wem::Sc2RibbonProperty::SizeAnimation),
-                                  ribbon.sizeAnimation.initValue.x) * u;
-    const u32 tool = session.EffectView().tool;
-    const bool all = session.EffectView().allShapes && ctx_.app.OverlaysShown();
-    const auto shapeColour = [&](u32 of) { return of == tool ? kShape : kFaint; };
-    std::vector<Handle> handles;
-
-    // ① Span, and the section a tube or a star is drawn round.
-    if (tool == 0 || all) {
-        overlay.AddLine(s.origin - s.y * size, s.origin + s.y * size, shapeColour(0));
-        const bool tube = ribbon.ribbonType == wem::Sc2RibbonType::Cylinder;
-        const bool star = ribbon.ribbonType == wem::Sc2RibbonType::Star;
-        if (tube || star) {
-            const u32 edges = std::max(ribbon.edges, 3u);
-            const u32 points = star ? edges * 2 : edges;
-            std::vector<Vector3f> section;
-            for (u32 i = 0; i <= points; ++i) {
-                const f32 angle = 2.0f * kPi * static_cast<f32>(i % points) / static_cast<f32>(points);
-                // A star's even points sit at its inner radius.
-                const f32 r = star && i % 2 == 0 ? size * ribbon.innerRadius : size;
-                section.push_back(s.origin + (s.x * std::cos(angle) + s.y * std::sin(angle)) * r);
-            }
-            Polyline(overlay, section, shapeColour(0));
-        }
-        if (tool == 0) {
-            if (!edit::AxisEndOn(s.y, projection.forward))
-                handles.push_back({Field::Sc2Span, s.origin + s.y * size, {}, false, Mark::Bar, {}, s.y});
-            if (star && !edit::PlaneEdgeOn(s.z, projection.forward))
-                handles.push_back({Field::Sc2Section, s.origin + s.x * (size * ribbon.innerRadius), {}, false,
-                                   Mark::Dot, {}, s.z});
-        }
-    }
-
-    // ② A spline ribbon: its one Bezier, from the emitter to the bone the SRIB
-    // rides, and the end tangent's handle (SC2_RIBBON_RE.md §3.4).
-    const wem::NodeTree& stageTree = stage.document.models[0].nodes;
-    const auto* staged = std::get_if<wem::Sc2RibbonEmitterPayload>(&stageTree.nodes[stageNode].payload);
-    const bool spline = !ribbon.splinePoints.empty() && staged && !staged->splinePoints.empty() &&
-                        staged->splinePoints.front().node < stageTree.size() &&
-                        staged->splinePoints.front().node < pose.frame.size();
-    if (spline && (tool == 0 || all)) {
-        const wem::Sc2RibbonSplinePoint& point = ribbon.splinePoints.front();
-        const u32 bone = staged->splinePoints.front().node;
-        const Matrix44f boneFrame = edit::RuntimeFrame(stageTree, bone, pose.frame[bone]) * toRender;
-        const bool swap = (ribbon.flags & 0x8000u) != 0;
-        const auto basis = [&](f32 yawDeg, f32 pitchDeg) {
-            const auto m = renderer::ribbon::sc2::YawPitchBasis(yawDeg, pitchDeg, swap);
-            Matrix44f out = Matrix44f::identity();
-            for (int r = 0; r < 3; ++r)
-                for (int c = 0; c < 3; ++c)
-                    out.data[r][c] = m.m[r][c];
-            return out;
-        };
-        const Matrix44f rRib = basis(ribbon.initialYaw.initValue, ribbon.initialPitch.initValue);
-        const Matrix44f rSrib = basis(point.yaw.initValue, point.pitch.initValue);
-        const f32 baseFactor = point.velocityBaseFactor.initValue;
-        const f32 endFactor = point.velocityEndFactor.initValue;
-        const Vector3f c0 = transform_point(point.emissionOffset, nodeFrame);
-        const Vector3f c1 = transform_point(transform_point(point.emissionVector, rRib) * baseFactor, nodeFrame);
-        const Vector3f c3 = transform_point(transform_point(point.endOffset, rSrib), boneFrame);
-        const Vector3f c2 = transform_point(transform_point(point.endTangent, rSrib) * endFactor, boneFrame);
-        std::vector<Vector3f> curve;
-        for (int i = 0; i <= 32; ++i) {
-            const f32 t = static_cast<f32>(i) / 32.0f, m = 1.0f - t;
-            curve.push_back(c0 * (m * m * m) + c1 * (3.0f * t * m * m) + c2 * (3.0f * t * t * m) + c3 * (t * t * t));
-        }
-        Polyline(overlay, curve, shapeColour(0));
-        Dashed(overlay, c0, c1, shapeColour(0));
-        Dashed(overlay, c3, c2, shapeColour(0));
-        // A zero end factor draws the tangent nowhere: nothing to drag.
-        if (tool == 0 && std::abs(endFactor) > 1e-6f)
-            handles.push_back({Field::EndTangent, c2, {}, false, Mark::Diamond});
-        if (!dragging_) {
-            grabTangentAt_ = c2;
-            grabBoneInverse_ = Matrix44f::inverse(boneFrame);
-            grabSribInverse_ = Matrix44f::inverse(rSrib);
-            grabEndFactor_ = endFactor;
-            grabSecond_ = point.endTangent.y;
-            grabThird_ = point.endTangent.z;
-        }
-    }
-
-    const i32 hot = PickHandle(handles, pointer, offered, projection);
-    f32 values[static_cast<usize>(Field::Count)] = {};
-    values[static_cast<u8>(Field::Sc2Span)] = size / u;
-    values[static_cast<u8>(Field::Sc2Section)] = ribbon.innerRadius;
-    if (spline)
-        values[static_cast<u8>(Field::EndTangent)] = ribbon.splinePoints.front().endTangent.x;
-    if (!dragging_) {
-        grabFrame_ = s;
-        grabFlight_.forward = projection.forward;
-        grabSectionSize_ = size;
-    }
-    RunHandles(session, node, handles, hot, pointer, offered, projection, values);
-}
-
 void EffectOverlay::BuildAim(edit::EditSession& session, u32 node, u32 stageNode, const Matrix44f& nodeFrame,
                              const Matrix44f& toRender, const edit::PoseTime& when, bool offered) {
     renderer::RenderService& service = ctx_.app.Service();
@@ -979,9 +832,10 @@ void EffectOverlay::BuildAim(edit::EditSession& session, u32 node, u32 stageNode
     }
     if (r.hovered || r.dragging) {
         wantsMouse_ = true;
-        // A Warcraft III node has no rest rotation: the aim is a key.
+        // A Warcraft III node has no rest rotation, so its aim is a key; a
+        // StarCraft II one turns at rest where nothing keys it.
         if (!r.dragging)
-            ImGui::SetTooltip("%s", T("effects.aim.tip"));
+            ImGui::SetTooltip("%s", T(wem::IsStarCraft(session.DrawnProfile()) ? "effects.aim.tip_sc2" : "effects.aim.tip"));
     }
 }
 
@@ -1002,7 +856,8 @@ bool EffectOverlay::BuildBeacons(edit::EditSession& session, u32 effect, const e
     for (const edit::StageDocument::Emitter& e : stage.emitters) {
         if (e.source == effect || e.stage >= pose.frame.size())
             continue;
-        const Matrix44f frame = edit::RuntimeFrame(tree, e.stage, pose.frame[e.stage]) * toRender;
+        const Matrix44f frame =
+            edit::RuntimeFrame(stage.document, 0, e.stage, pose.frame[e.stage], session.DrawnProfile()) * toRender;
         const Vector3f at{frame.data[3][0], frame.data[3][1], frame.data[3][2]};
         // An octahedron, in the scene's overlay so what stands in front hides it.
         const f32 r = tools::WorldSizeForPixels(projection, at, 7.0f * scale);
@@ -1029,6 +884,33 @@ bool EffectOverlay::BuildBeacons(edit::EditSession& session, u32 effect, const e
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         session.Selection().Set(hot);
     return true;
+}
+
+void EffectOverlay::BuildNodes(const NodesView* view) {
+    nodesClaim_ = false;
+    ViewerApp& app = ctx_.app;
+    const DocumentState& state = app.Documents().ActiveState();
+    edit::EditSession* session = app.Edit().Session();
+    if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Nodes || !session)
+        return;
+    const wem::NodeTree& tree = *session->Nodes();
+    const u32 node = session->Selection().Count() == 1 ? session->Selection().Primary() : wem::kInvalidNode;
+    const auto* p = node < tree.size() ? std::get_if<wem::Sc2ParticleEmitterPayload>(&tree.nodes[node].payload)
+                                       : nullptr;
+    if (!view || !view->projection || !p || p->isCopy()) {
+        if (dragging_ && dragInNodes_)
+            Drop(session);
+        return;
+    }
+    // Shape's handles on the node as the main view draws it (D§16.2): the
+    // body is the node overlay's, so only the handles are drawn here.
+    nodesView_ = view;
+    unit_ = Vector3f{view->frame.data[0][0], view->frame.data[0][1], view->frame.data[0][2]}.length();
+    sc2FrameScale_ = edit::Sc2FrameScale(view->frame);
+    BuildSc2Particle(*session, node, edit::BasisOf(view->frame), ImGui::GetIO().MousePos, true,
+                     app.Service().Scene().Overlay(), *view->projection, 0, false);
+    nodesView_ = nullptr;
+    nodesClaim_ = wantsMouse_;
 }
 
 i32 EffectOverlay::PickHandle(std::vector<Handle>& handles, const ImVec2& pointer, bool offered,
@@ -1059,12 +941,12 @@ void EffectOverlay::RunHandles(edit::EditSession& session, u32 node, const std::
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const f32 scale = ImGui::GetIO().FontGlobalScale > 0.0f ? ImGui::GetIO().FontGlobalScale : 1.0f;
     const auto lit = [&](usize i) {
-        return static_cast<i32>(i) == hot ||
-               (dragging_ && held_.field == handles[i].field && held_.mirrored == handles[i].mirrored);
+        return static_cast<i32>(i) == hot || (dragging_ && held_.field == handles[i].field &&
+                                              held_.mirrored == handles[i].mirrored && held_.index == handles[i].index);
     };
     for (usize i = 0; i < handles.size(); ++i) {
         const Handle& h = handles[i];
-        const ImU32 fill = lit(i) ? Hot() : kIdle;
+        const ImU32 fill = lit(i) || h.picked ? Hot() : kIdle;
         const f32 r = kDotPixels * scale;
         const ImVec2 p = h.screen;
         switch (h.mark) {
@@ -1098,6 +980,10 @@ void EffectOverlay::RunHandles(edit::EditSession& session, u32 node, const std::
             dl->AddLine(ImVec2(p.x - side.x, p.y - side.y), ImVec2(p.x + side.x, p.y + side.y), fill, 4.0f);
             break;
         }
+        case Mark::Ring:
+            dl->AddCircle(p, r + 0.5f, kOutline, 0, 4.0f);
+            dl->AddCircle(p, r + 0.5f, fill, 0, 2.0f);
+            break;
         }
     }
 
@@ -1107,27 +993,61 @@ void EffectOverlay::RunHandles(edit::EditSession& session, u32 node, const std::
     if (dragging_) {
         wantsMouse_ = true;
         if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
-            edit_->Cancel();
+            if (edit_)
+                edit_->Cancel();
             edit_.reset();
+            if (splineDrag_)
+                splineDrag_->Cancel();
+            splineDrag_.reset();
+            // Edges, set live: back to what it was.
+            if (propsBefore_ && propsNode_ < session.Nodes()->size()) {
+                std::get<wem::Sc2RibbonEmitterPayload>(session.Nodes()->nodes[propsNode_].payload).edges =
+                    static_cast<u32>(grabValue_);
+                session.MarkWritten();
+            }
+            propsBefore_.reset();
+            forecast_.Release();
             dragging_ = false;
             readout_.clear();
             return;
         }
         if (!io.MouseDown[ImGuiMouseButton_Left]) {
-            edit_->Commit();
-            edit_.reset();
-            dragging_ = false;
-            readout_.clear();
+            Drop(&session);
             return;
         }
         f32 second = 0.0f;
-        if (const std::optional<f32> solved = Solve(held_, rayOrigin, rayDir, &second)) {
+        if (splineDrag_)
+            MoveSplinePoints(session.Gizmo().translateStep, session.Gizmo().snapTranslate != io.KeyCtrl, rayOrigin,
+                             rayDir);
+        else if (const std::optional<f32> solved = Solve(held_, rayOrigin, rayDir, &second)) {
             // Ctrl inverts the session's snap (§5.1).
             const edit::TransformOptions& steps = session.Gizmo();
             const bool snapLength = steps.snapTranslate != io.KeyCtrl;
             const bool snapAngle = steps.snapRotate != io.KeyCtrl;
             f32 value = grabValue_ + (*solved - grabSolve_);
             f32 other = grabSecond_ + (second - grabSolveSecond_);
+            // A spline's point is its map run backwards, exactly where the
+            // pointer stands: the record, not a change of it.
+            const bool splinePoint = held_.field == Field::Sc2SplineStart || held_.field == Field::Sc2SplineStartTangent ||
+                                     held_.field == Field::EndTangent || held_.field == Field::Sc2SplineEnd;
+            if (splinePoint) {
+                value = *solved;
+                other = second;
+            }
+            // A trail's tail is solved on the forecast as it refreshes, so a held
+            // pointer settles where it points: the value, not a change of it.
+            if (held_.field == Field::Sc2TrailLife || held_.field == Field::Sc2MaxLength)
+                value = *solved;
+            // A rebound's apex and landing are solved for the value that puts
+            // them under the pointer (X4).
+            if (held_.field == Field::Sc2Bounce || held_.field == Field::Sc2Friction || held_.field == Field::Sc2LookMid)
+                value = *solved;
+            // The facing's direction is where the pointer is, all three parts.
+            if (held_.field == Field::Sc2LookFacing) {
+                value = *solved;
+                other = second;
+                pendingThird_ = third_;
+            }
             switch (held_.field) {
             case Field::Area:
                 value = std::max(edit::Snapped(value, steps.translateStep, snapLength), 0.0f);
@@ -1175,12 +1095,44 @@ void EffectOverlay::RunHandles(edit::EditSession& session, u32 node, const std::
                 value = std::max(edit::Snapped(value, 0.05f, snapLength), 0.0f);
                 break;
             case Field::Sc2OuterRadius:
-            case Field::Sc2InnerRadius:
             case Field::Sc2ShapeX:
             case Field::Sc2ShapeY:
             case Field::Sc2ShapeZ:
             case Field::Sc2Span:
                 value = std::max(edit::Snapped(value, steps.translateStep, snapLength), 0.0f);
+                break;
+            case Field::Sc2InnerRadius:
+            case Field::Sc2InnerX:
+            case Field::Sc2InnerY:
+            case Field::Sc2InnerZ: {
+                // An inner handle stops at the outer surface (D§3.3).
+                const f32 outer = held_.field == Field::Sc2InnerX   ? grabShape_.outer.x
+                                  : held_.field == Field::Sc2InnerY ? grabShape_.outer.y
+                                  : held_.field == Field::Sc2InnerZ ? grabShape_.outer.z
+                                                                    : grabShape_.outerRadius;
+                value = std::clamp(edit::Snapped(value, steps.translateStep, snapLength), 0.0f,
+                                   std::max(std::abs(outer), 0.0f));
+                break;
+            }
+            case Field::Sc2ShapeCorner:
+                value = std::max(edit::Snapped(value, 0.05f, snapLength), 0.0f);
+                break;
+            case Field::Sc2PlaneCorner:
+                value = std::max(edit::Snapped(value, steps.translateStep, snapLength), 0.0f);
+                other = std::max(edit::Snapped(other, steps.translateStep, snapLength), 0.0f);
+                // Shift keeps the ratio.
+                if (io.KeyShift && grabValue_ + grabSecond_ > 1e-6f) {
+                    const f32 k = (value + other) / (grabValue_ + grabSecond_);
+                    value = grabValue_ * k;
+                    other = grabSecond_ * k;
+                }
+                break;
+            case Field::Sc2SplineLower:
+            case Field::Sc2SplineUpper:
+                value = std::clamp(edit::Snapped(*solved, 0.05f, snapLength), 0.0f, 1.0f);
+                break;
+            case Field::Sc2SplinePoint:
+            case Field::Sc2SplineAxis:
                 break;
             case Field::Sc2Section:
                 value = std::clamp(edit::Snapped(value, 0.05f, snapLength), 0.0f, 1.0f);
@@ -1198,9 +1150,108 @@ void EffectOverlay::RunHandles(edit::EditSession& session, u32 node, const std::
                 value = edit::Snapped(value, steps.translateStep, snapLength);
                 break;
             case Field::EndTangent:
+            case Field::Sc2SplineStart:
+            case Field::Sc2SplineStartTangent:
+            case Field::Sc2SplineEnd:
                 value = edit::Snapped(value, steps.translateStep, snapLength);
                 other = edit::Snapped(other, steps.translateStep, snapLength);
-                pendingThird_ = edit::Snapped(grabThird_ + (third_ - grabSolveThird_), steps.translateStep, snapLength);
+                pendingThird_ = edit::Snapped(third_, steps.translateStep, snapLength);
+                break;
+            case Field::Sc2SplineStartFactor:
+            case Field::Sc2SplineEndFactor:
+                value = edit::Snapped(value, 0.05f, snapLength);
+                break;
+            case Field::Sc2ConeStartYaw:
+            case Field::Sc2ConeStartPitch:
+            case Field::Sc2ConeEndYaw:
+            case Field::Sc2ConeEndPitch:
+                value = std::clamp(edit::Snapped(value, steps.rotateStepDeg, snapAngle), 0.0f, 180.0f);
+                break;
+            case Field::Sc2TrailLife:
+                value = std::max(edit::Snapped(value, 0.05f, snapLength), 0.01f);
+                break;
+            case Field::Sc2MaxLength:
+            case Field::Sc2SizeStart:
+            case Field::Sc2SizeMiddle:
+            case Field::Sc2SizeEnd:
+                value = std::max(edit::Snapped(value, steps.translateStep, snapLength), 0.0f);
+                break;
+            case Field::Sc2Divisions:
+                value = std::clamp(std::round(value), 1.0f, 512.0f);
+                break;
+            case Field::Sc2LaunchAim:
+                value = std::clamp(edit::Snapped(value, steps.rotateStepDeg, snapAngle), -180.0f, 180.0f);
+                other = std::clamp(edit::Snapped(other, steps.rotateStepDeg, snapAngle), -90.0f, 90.0f);
+                break;
+            case Field::Sc2LaunchSpeed:
+            case Field::Sc2LaunchGravity:
+                value = edit::Snapped(value, steps.translateStep, snapLength);
+                break;
+            case Field::Sc2LaunchDrag:
+                value = std::max(edit::Snapped(value, 0.05f, snapLength), 0.01f);
+                break;
+            case Field::Sc2SizeMidTime:
+                value = std::clamp(edit::Snapped(value, 0.05f, snapLength), 0.0f, edit::kMidOffAbove);
+                break;
+            case Field::Sc2Twist:
+                value = edit::Snapped(value, steps.rotateStepDeg / kDegrees, snapAngle);
+                break;
+            case Field::Sc2Edges:
+                break;
+            case Field::Sc2YawCrest:
+            case Field::Sc2PitchCrest:
+                value = std::clamp(edit::Snapped(value, steps.rotateStepDeg, snapAngle), -180.0f, 180.0f);
+                break;
+            case Field::Sc2YawFan:
+            case Field::Sc2PitchFan:
+                value = std::clamp(edit::Snapped(value, steps.rotateStepDeg, snapAngle), 0.0f, 180.0f);
+                break;
+            case Field::Sc2YawPeriod:
+            case Field::Sc2PitchPeriod:
+            case Field::Sc2WavePhase:
+                break;
+            case Field::Sc2NoiseAmplitude:
+                value = std::max(edit::Snapped(value, steps.translateStep, snapLength), 0.0f);
+                break;
+            case Field::Sc2NoiseEdge:
+            case Field::Sc2FlightNoiseEdge:
+                value = std::clamp(edit::Snapped(value, 0.05f, snapLength), 0.0f, 1.0f);
+                break;
+            case Field::Sc2SpeedRange:
+                value = edit::Snapped(value, steps.translateStep, snapLength);
+                break;
+            case Field::Sc2Drag:
+            case Field::Sc2Lifetime:
+            case Field::Sc2LifetimeRange:
+            case Field::Sc2Bounce:
+                value = std::max(edit::Snapped(value, 0.05f, snapLength), 0.0f);
+                break;
+            case Field::Sc2KillRadius:
+                value = std::max(edit::Snapped(value, steps.translateStep, snapLength), 0.0f);
+                break;
+            case Field::Sc2Friction:
+                value = std::clamp(edit::Snapped(value, 0.05f, snapLength), 0.0f, 2.0f);
+                break;
+            case Field::Sc2LookSizeStart:
+            case Field::Sc2LookSizeMiddle:
+            case Field::Sc2LookSizeEnd:
+                value = std::max(edit::Snapped(value, steps.translateStep, snapLength), 0.0f);
+                break;
+            case Field::Sc2LookTurnStart:
+            case Field::Sc2LookTurnMiddle:
+            case Field::Sc2LookTurnEnd:
+                value = edit::Snapped(value, steps.rotateStepDeg, snapAngle);
+                break;
+            case Field::Sc2LookMid:
+                value = std::clamp(edit::Snapped(value, 0.05f, snapLength), 0.0f, edit::kMidOffAbove);
+                break;
+            case Field::Sc2LookTail:
+                value = std::max(edit::Snapped(value, 0.05f, snapLength), 0.0f);
+                break;
+            case Field::Sc2LookOffset:
+                value = edit::Snapped(value, 0.05f, snapLength);
+                break;
+            case Field::Sc2LookFacing:
                 break;
             case Field::Count:
                 break;
@@ -1214,7 +1265,24 @@ void EffectOverlay::RunHandles(edit::EditSession& session, u32 node, const std::
             grabValue_ = values[static_cast<u8>(h.field)];
             // A corner's other side, or the other height Shift scales with it.
             // An aim's yaw and a tangent's Y were set with the frame, as an area's length.
-            const bool paired = h.field == Field::Area || h.field == Field::Sc2Aim || h.field == Field::EndTangent;
+            const bool paired = h.field == Field::Area || h.field == Field::Sc2Aim || h.field == Field::EndTangent ||
+                                h.field == Field::Sc2LaunchAim || h.field == Field::Sc2PlaneCorner;
+            if (h.field == Field::Sc2SplinePoint) {
+                // A click picks the point; Shift adds it, or takes it back out.
+                edit::EffectViewOptions& view = session.EffectView();
+                if (view.splineNode != node) {
+                    view.splineNode = node;
+                    view.splinePoints.clear();
+                }
+                std::vector<u32>& pick = view.splinePoints;
+                const auto at = std::find(pick.begin(), pick.end(), h.index);
+                if (io.KeyShift && at != pick.end())
+                    pick.erase(at);
+                else if (io.KeyShift)
+                    pick.push_back(h.index);
+                else if (at == pick.end())
+                    pick = {h.index};
+            }
             grabSecond_ = paired                   ? grabSecond_
                           : h.field == Field::Above ? values[static_cast<u8>(Field::Below)]
                           : h.field == Field::Below ? values[static_cast<u8>(Field::Above)]
@@ -1234,8 +1302,71 @@ void EffectOverlay::RunHandles(edit::EditSession& session, u32 node, const std::
         char text[192];
         if (dragging_ && !readout_.empty())
             std::snprintf(text, sizeof(text), "%s", readout_.c_str());
-        else if (field == Field::Latitude || field == Field::Longitude || field == Field::Sc2Horizontal ||
-                 field == Field::Sc2Vertical || field == Field::Sc2Aim)
+        else if (field == Field::Sc2Edges)
+            std::snprintf(text, sizeof(text), "%s %.0f", T(ReadoutKey(static_cast<u8>(field))),
+                          static_cast<double>(value));
+        else if (field == Field::Sc2SplinePoint || field == Field::Sc2SplineAxis)
+            std::snprintf(text, sizeof(text), T("effects.readout.point"),
+                          dragging_ ? held_.index : handles[static_cast<usize>(hot)].index);
+        else if ((field == Field::Sc2InnerRadius || field == Field::Sc2InnerX || field == Field::Sc2InnerY ||
+                  field == Field::Sc2InnerZ) &&
+                 std::holds_alternative<wem::Sc2ParticleEmitterPayload>(session.Nodes()->nodes[node].payload)) {
+            // An inner handle reads the shell it leaves: the gap to the outer,
+            // a box's slab half the extents' difference.
+            const bool hollow = !dragging_ && handles[static_cast<usize>(hot)].hollow;
+            const f32 outer = field == Field::Sc2InnerX   ? grabShape_.outer.x
+                              : field == Field::Sc2InnerY ? grabShape_.outer.y
+                              : field == Field::Sc2InnerZ ? grabShape_.outer.z
+                                                          : grabShape_.outerRadius;
+            const f32 shell = (std::abs(outer) - value) * (field == Field::Sc2InnerRadius ? 1.0f : 0.5f);
+            if (hollow)
+                std::snprintf(text, sizeof(text), "%s", T("effects.readout.shell_off"));
+            else if (shell <= 1e-4f)
+                std::snprintf(text, sizeof(text), T("effects.readout.shell_surface"), 0.0);
+            else
+                std::snprintf(text, sizeof(text), T("effects.readout.shell"), static_cast<double>(shell));
+        } else if (field == Field::Sc2ShapeCorner || field == Field::Sc2PlaneCorner) {
+            const auto& par = std::get<wem::Sc2ParticleEmitterPayload>(session.Nodes()->nodes[node].payload);
+            const Vector3f e = par.shapeOuter.initValue;
+            if (field == Field::Sc2PlaneCorner)
+                std::snprintf(text, sizeof(text), "%s %.2f \xC2\xB7 %s %.2f", T("effects.readout.width"),
+                              static_cast<double>(e.x), T("effects.readout.length"), static_cast<double>(e.y));
+            else
+                std::snprintf(text, sizeof(text), "%s %.2f \xC2\xB7 %s %.2f \xC2\xB7 %s %.2f",
+                              T("effects.readout.width"), static_cast<double>(e.x), T("effects.readout.length"),
+                              static_cast<double>(e.y), T("effects.readout.height"), static_cast<double>(e.z));
+        }
+        else if (field == Field::Sc2KillRadius) {
+            // The radius drawn and the square the record keeps (D§5.4); a drag
+            // reads the record.
+            const f32 radius = dragging_ && edit_ ? std::sqrt(std::max(value, 0.0f)) : value;
+            std::snprintf(text, sizeof(text), T("effects.readout.kill"), static_cast<double>(radius),
+                          static_cast<double>(radius * radius));
+        } else if (field == Field::Sc2Friction)
+            std::snprintf(text, sizeof(text), T("effects.readout.friction"), static_cast<double>(value),
+                          static_cast<double>(value * 100.0f));
+        else if (field == Field::Sc2Bounce)
+            std::snprintf(text, sizeof(text), T("effects.readout.bounce"), static_cast<double>(value * 100.0f));
+        else if (field == Field::Sc2YawPeriod || field == Field::Sc2PitchPeriod)
+            std::snprintf(text, sizeof(text), T("edit.wave.period"),
+                          static_cast<double>(edit::Sc2WavePeriod(
+                              grabWaves_[field == Field::Sc2PitchPeriod ? 1 : 0].type, value)));
+        else if (field == Field::Sc2WavePhase)
+            std::snprintf(text, sizeof(text), "%s %.2f \xC2\xB7 %s", T(ReadoutKey(static_cast<u8>(field))),
+                          static_cast<double>(value), phaseMoves_.c_str());
+        else if (field == Field::Sc2YawCrest || field == Field::Sc2PitchCrest || field == Field::Sc2YawFan ||
+                 field == Field::Sc2PitchFan)
+            std::snprintf(text, sizeof(text), "%s %.1f\xC2\xB0", T(ReadoutKey(static_cast<u8>(field))),
+                          static_cast<double>(value));
+        else if (field == Field::Sc2LookFacing) {
+            const auto& par = std::get<wem::Sc2ParticleEmitterPayload>(session.Nodes()->nodes[node].payload);
+            std::snprintf(text, sizeof(text), "%s %.2f, %.2f, %.2f", T(ReadoutKey(static_cast<u8>(field))),
+                          static_cast<double>(par.instanceAngle.x), static_cast<double>(par.instanceAngle.y),
+                          static_cast<double>(par.instanceAngle.z));
+        } else if (field == Field::Latitude || field == Field::Longitude || field == Field::Sc2Horizontal ||
+                   field == Field::Sc2Vertical || field == Field::Sc2Aim || field == Field::Sc2LaunchAim ||
+                   field == Field::Sc2LookTurnStart || field == Field::Sc2LookTurnMiddle ||
+                   field == Field::Sc2LookTurnEnd)
             std::snprintf(text, sizeof(text), "%s %.0f\xC2\xB0", T(ReadoutKey(static_cast<u8>(field))),
                           static_cast<double>(value));
         else if (field == Field::Speed)
@@ -1355,20 +1486,32 @@ std::optional<f32> EffectOverlay::Solve(const Handle& handle, const Vector3f& ra
         return static_cast<f32>(best) / 60.0f;
     }
     case Field::Sc2OuterRadius:
-    case Field::Sc2InnerRadius: {
-        const std::optional<f32> r = edit::SolveRadius(g.origin, handle.up, rayOrigin, rayDir);
-        return r ? std::optional<f32>(*r / unit_) : std::nullopt;
-    }
+    case Field::Sc2InnerRadius:
     case Field::Sc2ShapeX:
     case Field::Sc2ShapeY:
-    case Field::Sc2ShapeZ: {
-        // A centred extent: twice the reach along its axis.
-        const std::optional<f32> t = edit::AlongAxis(g.origin, handle.up, rayOrigin, rayDir);
-        return t ? std::optional<f32>(std::max(2.0f * *t, 0.0f) / unit_) : std::nullopt;
+    case Field::Sc2ShapeZ:
+    case Field::Sc2InnerX:
+    case Field::Sc2InnerY:
+    case Field::Sc2InnerZ:
+    case Field::Sc2ShapeCorner:
+    case Field::Sc2PlaneCorner:
+    case Field::Sc2SplineLower:
+    case Field::Sc2SplineUpper: {
+        // The shape's own solve (X2), on the handle as it stood at the grab.
+        edit::Sc2ShapeHandle h;
+        h.value = ShapeValue(handle.field);
+        h.at = handle.at;
+        h.from = handle.centre;
+        h.axis = handle.up;
+        return edit::SolveSc2ShapeHandle(h, grabShape_, g, grabUnits_.shape, rayOrigin, rayDir, second);
     }
+    case Field::Sc2SplinePoint:
+    case Field::Sc2SplineAxis:
+        return std::nullopt;
     case Field::Sc2Span: {
+        // The handle sits at the half width; the Size is four of it.
         const std::optional<f32> t = edit::AlongAxis(g.origin, handle.up, rayOrigin, rayDir);
-        return t ? std::optional<f32>(std::max(*t, 0.0f) / unit_) : std::nullopt;
+        return t ? std::optional<f32>(edit::Sc2RibbonSizeOf(std::max(*t, 0.0f)) / unit_) : std::nullopt;
     }
     case Field::Sc2Section: {
         // A star's inner points, as a fraction of its outer.
@@ -1394,11 +1537,100 @@ std::optional<f32> EffectOverlay::Solve(const Handle& handle, const Vector3f& ra
         *second = aim->second * kDegrees;
         return aim->first * kDegrees;
     }
-    case Field::Sc2Speed: {
+    case Field::Sc2Speed:
+    case Field::Sc2SpeedRange: {
+        // Along the launch line, gravity off: the closed form is linear in the
+        // speed, its drag taken (X4).
         const std::optional<f32> t = edit::AlongAxis(g.origin, grabSc2_.dir, rayOrigin, rayDir);
-        if (!t || grabSc2_.lifetime <= 0.0f)
+        if (!t || std::abs(grabPerSpeed_) < 1e-9f)
             return std::nullopt;
-        return *t / grabSc2_.lifetime / unit_;
+        return *t / grabPerSpeed_ / grabUnits_.launch;
+    }
+    case Field::Sc2Drag: {
+        // The bar at v₀·m ÷ drag across gravity: drag = v₀·m ÷ x∞.
+        const std::optional<f32> x = edit::AlongAxis(g.origin, grabAsymptote_.across, rayOrigin, rayDir);
+        if (!x || *x <= 1e-6f)
+            return std::nullopt;
+        return grabAcrossSpeed_ * std::max(grabSc2_.mass, 1e-4f) / *x;
+    }
+    case Field::Sc2Lifetime:
+    case Field::Sc2LifetimeRange:
+        // The base flight's time nearest the pointer, past its end too.
+        return edit::NearestSc2FlightTime(g, grabSc2_, grabUntil_, rayOrigin, rayDir);
+    case Field::Sc2KillRadius: {
+        const std::optional<f32> r = edit::SolveRadius(g.origin, f.forward, rayOrigin, rayDir);
+        return r ? std::optional<f32>(*r / grabUnits_.kill) : std::nullopt;
+    }
+    case Field::Sc2FlightNoiseEdge:
+        if (grabSc2_.lifetime <= 0.0f)
+            return std::nullopt;
+        return edit::NearestSc2FlightTime(g, grabSc2_, grabSc2_.lifetime, rayOrigin, rayDir) / grabSc2_.lifetime;
+    case Field::Sc2LookSizeStart:
+    case Field::Sc2LookSizeMiddle:
+    case Field::Sc2LookSizeEnd:
+    case Field::Sc2LookTail:
+    case Field::Sc2LookOffset: {
+        // Along the handle's line from the sample's centre, which the value
+        // stretches in proportion (X5): a size's corner, a tail's end, a pinned
+        // quad's leading corner, whose half width is size times (1 + offset).
+        const usize k = std::min<usize>(handle.index, 3);
+        const std::optional<f32> t = edit::AlongAxis(handle.centre, handle.across, rayOrigin, rayDir);
+        if (!t || grabLookReach_[k] <= 1e-6f)
+            return std::nullopt;
+        const f32 stretched = grabLookKey_[k] * (*t / grabLookReach_[k]);
+        return handle.field == Field::Sc2LookOffset ? stretched - 1.0f : stretched;
+    }
+    case Field::Sc2LookTurnStart:
+    case Field::Sc2LookTurnMiddle:
+    case Field::Sc2LookTurnEnd: {
+        // Round the quad's normal from the tick at the grab: the shader turns a
+        // corner from up toward -right as its angle grows.
+        const usize k = std::min<usize>(handle.index, 2);
+        const std::optional<Vector3f> hit =
+            edit::PlaneHit(handle.centre, cross(handle.right, handle.up), rayOrigin, rayDir);
+        if (!hit)
+            return std::nullopt;
+        const Vector3f d = *hit - handle.centre;
+        return grabLookKey_[k] + std::atan2(-d.dot(handle.right), d.dot(handle.up)) * kDegrees;
+    }
+    case Field::Sc2LookMid:
+        if (grabSc2_.lifetime <= 0.0f)
+            return std::nullopt;
+        return edit::NearestSc2FlightTime(g, grabSc2_, grabSc2_.lifetime, rayOrigin, rayDir) / grabSc2_.lifetime;
+    case Field::Sc2LookFacing: {
+        // Toward the pointer from the sample, in the space the runtime reads
+        // the angle in, its length kept.
+        const std::optional<Vector3f> hit = edit::PlaneHit(handle.at, f.forward, rayOrigin, rayDir);
+        if (!hit)
+            return std::nullopt;
+        Vector3f d = transform_normal(*hit - handle.centre, grabToLocal_);
+        if (d.length() < 1e-9f)
+            return std::nullopt;
+        d = d * (grabLookKey_[3] / d.length());
+        *second = d.y;
+        third_ = d.z;
+        return d.x;
+    }
+    case Field::Sc2Bounce: {
+        // The apex's height over the first contact, up the ground's normal.
+        const std::optional<f32> height = edit::AlongAxis(grabContact_, Vector3f{0, 0, 1}, rayOrigin, rayDir);
+        if (!height)
+            return std::nullopt;
+        edit::Sc2Flight drawn = grabSc2_;
+        drawn.lifetime = grabLongest_;
+        return edit::SolveSc2Bounce(g, drawn, renderer::physics::kGroundZ, grabFriction_, grabDie_, grabUnits_.gravity,
+                                    std::max(*height, 0.0f));
+    }
+    case Field::Sc2Friction: {
+        // The landing's slide from the first contact, on the ground.
+        const std::optional<Vector3f> hit = edit::PlaneHit(grabContact_, Vector3f{0, 0, 1}, rayOrigin, rayDir);
+        if (!hit)
+            return std::nullopt;
+        const Vector3f d = *hit - grabContact_;
+        edit::Sc2Flight drawn = grabSc2_;
+        drawn.lifetime = grabLongest_;
+        return edit::SolveSc2Friction(g, drawn, renderer::physics::kGroundZ, grabBounce_, grabDie_, grabUnits_.gravity,
+                                      std::sqrt(d.x * d.x + d.y * d.y));
     }
     case Field::Sc2Gravity: {
         // The closed form is linear in gravity: the drop below the weightless
@@ -1410,19 +1642,179 @@ std::optional<f32> EffectOverlay::Solve(const Handle& handle, const Vector3f& ra
         const f32 per = edit::Sc2DropPerGravity(g, grabSc2_);
         if (!drop || std::abs(per) < 1e-9f)
             return std::nullopt;
-        return *drop / per / unit_;
+        return *drop / per / grabUnits_.gravity;
     }
-    case Field::EndTangent: {
-        // On the plane facing the camera through where it stood, back into
-        // the bone's frame, the SRIB turn and the factor taken off.
-        const std::optional<Vector3f> hit = edit::PlaneHit(grabTangentAt_, f.forward, rayOrigin, rayDir);
-        if (!hit || std::abs(grabEndFactor_) < 1e-6f)
+    case Field::Sc2SplineStart:
+    case Field::Sc2SplineStartTangent:
+    case Field::EndTangent:
+    case Field::Sc2SplineEnd: {
+        // On the plane facing the camera through it, back through the map the
+        // runtime took its record by (X8c).
+        const int point = handle.field == Field::Sc2SplineStart          ? 0
+                          : handle.field == Field::Sc2SplineStartTangent ? 1
+                          : handle.field == Field::EndTangent            ? 2
+                                                                         : 3;
+        const std::optional<Vector3f> hit = edit::PlaneHit(handle.at, f.forward, rayOrigin, rayDir);
+        if (!hit)
             return std::nullopt;
-        const Vector3f local =
-            transform_point(transform_point(*hit, grabBoneInverse_), grabSribInverse_) * (1.0f / grabEndFactor_);
-        *second = local.y;
-        third_ = local.z;
-        return local.x;
+        const Vector3f record = edit::SolveSplinePoint(grabCurve_, point, *hit);
+        *second = record.y;
+        third_ = record.z;
+        return record.x;
+    }
+    case Field::Sc2SplineStartFactor:
+    case Field::Sc2SplineEndFactor: {
+        // Shift: along the point's own line, its record kept.
+        const std::optional<Vector3f> hit = edit::PlaneHit(handle.at, f.forward, rayOrigin, rayDir);
+        if (!hit)
+            return std::nullopt;
+        return edit::SolveSplineFactor(grabCurve_, handle.field == Field::Sc2SplineStartFactor ? 1 : 2, *hit,
+                                       grabSplineRecord_, grabSplineFactor_);
+    }
+    case Field::Sc2ConeStartYaw:
+    case Field::Sc2ConeStartPitch:
+    case Field::Sc2ConeEndYaw:
+    case Field::Sc2ConeEndPitch: {
+        // Along the edge's reach, the runtime's point every 5° of amplitude.
+        const bool start = handle.field == Field::Sc2ConeStartYaw || handle.field == Field::Sc2ConeStartPitch;
+        const bool yaw = handle.field == Field::Sc2ConeStartYaw || handle.field == Field::Sc2ConeEndYaw;
+        const int edge = (yaw ? 0 : 2) + (handle.mirrored ? 0 : 1);
+        const std::optional<f32> at =
+            edit::NearestAlongLine(grabForecast_.cones[start ? 0 : 1].reach[edge], rayOrigin, rayDir);
+        return at ? std::optional<f32>(*at * renderer::ribbon::kConeStepDeg) : std::nullopt;
+    }
+    case Field::Sc2TrailLife: {
+        // The pointer's closest node, its extension included: its age.
+        const i32 at = edit::NearestForecastNode(grabForecast_, rayOrigin, rayDir);
+        return at >= 0 ? std::optional<f32>(edit::ForecastAge(grabForecast_, static_cast<usize>(at))) : std::nullopt;
+    }
+    case Field::Sc2MaxLength: {
+        // Its arc from the head, in the record's units: the cut scales with
+        // the emitter's matrix.
+        const i32 at = edit::NearestForecastNode(grabForecast_, rayOrigin, rayDir);
+        if (at < 0 || grabRowScale_ <= 1e-6f)
+            return std::nullopt;
+        return edit::ForecastArc(grabForecast_, static_cast<usize>(at)) / grabRowScale_;
+    }
+    case Field::Sc2Divisions: {
+        // The age along the strip at the pointer is one period: P ÷ period.
+        const std::optional<f32> period = edit::ForecastAgeAt(grabForecast_, rayOrigin, rayDir);
+        if (!period || *period <= 1e-4f)
+            return std::nullopt;
+        return grabFlight_.lifespan / *period;
+    }
+    case Field::Sc2LaunchAim: {
+        // The launch toward the pointer, in the emitter's frame, back to yaw
+        // and pitch by the runtime's basis.
+        const std::optional<Vector3f> hit = edit::PlaneHit(handle.at, f.forward, rayOrigin, rayDir);
+        if (!hit)
+            return std::nullopt;
+        const auto [yaw, pitch] = edit::RibbonAimOf(transform_normal(*hit - g.origin, grabToLocal_), grabSwap_);
+        *second = pitch;
+        return yaw;
+    }
+    case Field::Sc2LaunchSpeed: {
+        // Along the oldest segment's launch, from its birth with the fall
+        // taken off: the closed form is linear in the speed.
+        const f32 per = edit::RibbonReachPerSpeed(grabSegmentAge_, grabMass_, grabDrag_);
+        const Vector3f fall = Vector3f{0, 0, -1} * (edit::RibbonDropPerGravity(grabSegmentAge_, grabMass_, grabDrag_, unit_) *
+                                                    grabGravity_);
+        const std::optional<f32> t = edit::AlongAxis(grabSegmentBirth_ + fall, grabLaunchDir_, rayOrigin, rayDir);
+        if (!t || std::abs(per) < 1e-9f)
+            return std::nullopt;
+        return *t / per / unit_;
+    }
+    case Field::Sc2LaunchGravity: {
+        // Below the weightless flight's end, over the drop a unit of gravity makes.
+        const f32 per = edit::RibbonDropPerGravity(grabSegmentAge_, grabMass_, grabDrag_, unit_);
+        const Vector3f end = grabSegmentBirth_ + grabLaunchDir_ * (grabLaunchSpeed_ * unit_ *
+                                                                   edit::RibbonReachPerSpeed(grabSegmentAge_, grabMass_, grabDrag_));
+        const std::optional<f32> drop = edit::AlongAxis(end, Vector3f{0, 0, -1}, rayOrigin, rayDir);
+        if (!drop || std::abs(per) < 1e-9f)
+            return std::nullopt;
+        return *drop / per;
+    }
+    case Field::Sc2LaunchDrag: {
+        // The asymptote v₀·m ÷ drag along the launch: drag = v₀·m ÷ x∞.
+        const std::optional<f32> x = edit::AlongAxis(grabSegmentBirth_, grabLaunchDir_, rayOrigin, rayDir);
+        if (!x || *x <= 1e-4f)
+            return std::nullopt;
+        return std::abs(grabLaunchSpeed_) * grabMass_ * unit_ / *x;
+    }
+    case Field::Sc2SizeStart:
+    case Field::Sc2SizeMiddle:
+    case Field::Sc2SizeEnd: {
+        // Across the strip at that node: the half width, four of which are the Size.
+        const std::optional<f32> t = edit::AlongAxis(handle.centre, handle.across, rayOrigin, rayDir);
+        return t ? std::optional<f32>(edit::Sc2RibbonSizeOf(std::abs(*t)) / unit_) : std::nullopt;
+    }
+    case Field::Sc2SizeMidTime: {
+        const i32 at = edit::NearestForecastNode(grabForecast_, rayOrigin, rayDir);
+        return at >= 0 ? std::optional<f32>(grabForecast_.nodes[static_cast<usize>(at)].age) : std::nullopt;
+    }
+    case Field::Sc2Twist: {
+        // Round the end's tangent, from the untwisted across.
+        const std::optional<Vector3f> hit = edit::PlaneHit(handle.centre, handle.up, rayOrigin, rayDir);
+        if (!hit)
+            return std::nullopt;
+        const Vector3f d = *hit - handle.centre;
+        const Vector3f side = cross(handle.up, handle.across);
+        return std::atan2(d.dot(side), d.dot(handle.across));
+    }
+    case Field::Sc2Edges: {
+        const std::optional<Vector3f> hit = edit::PlaneHit(handle.centre, handle.up, rayOrigin, rayDir);
+        if (!hit)
+            return std::nullopt;
+        const Vector3f d = *hit - handle.centre;
+        const Vector3f side = cross(handle.up, handle.across);
+        return static_cast<f32>(edit::EdgesForNotch(std::atan2(d.dot(side), d.dot(handle.across))));
+    }
+    case Field::Sc2YawCrest:
+    case Field::Sc2PitchCrest: {
+        const bool pitch = handle.field == Field::Sc2PitchCrest;
+        const WaveGrab& w = grabWaves_[pitch ? 1 : 0];
+        edit::WaveCrestGrab crest;
+        crest.birth = w.birth;
+        crest.age = w.age;
+        crest.curve = w.curve;
+        crest.yaw = grabTrailYaw_;
+        crest.pitch = grabPitch_;
+        crest.swap = grabSwap_;
+        crest.mass = grabMass_;
+        crest.drag = grabDrag_;
+        crest.gravity = grabGravity_;
+        crest.unit = unit_;
+        crest.toLocal = grabToLocal_;
+        return edit::SolveWaveCrest(crest, pitch, handle.at, f.forward, rayOrigin, rayDir);
+    }
+    case Field::Sc2YawPeriod:
+    case Field::Sc2PitchPeriod: {
+        const WaveGrab& w = grabWaves_[handle.field == Field::Sc2PitchPeriod ? 1 : 0];
+        return edit::SolveWavePeriod(grabForecast_, w.birthU, w.half, w.type, w.frequency, rayOrigin, rayDir);
+    }
+    case Field::Sc2WavePhase: {
+        const WaveGrab& w = grabWaves_[handle.mirrored ? 1 : 0];
+        return edit::SolveWavePhase(grabForecast_, w.birthU, grabPhase_, w.frequency, rayOrigin, rayDir);
+    }
+    case Field::Sc2YawFan:
+    case Field::Sc2PitchFan: {
+        // From the head toward the pointer, as the crest's, unsigned.
+        const std::optional<Vector3f> hit = edit::PlaneHit(handle.at, f.forward, rayOrigin, rayDir);
+        if (!hit)
+            return std::nullopt;
+        return std::abs(edit::Sc2WaveSwing(transform_normal(*hit - grabFanFrom_, grabToLocal_), grabTrailYaw_, grabPitch_,
+                                           grabSwap_, handle.field == Field::Sc2PitchFan));
+    }
+    case Field::Sc2NoiseAmplitude: {
+        // The tube's radius at the node, over the mute there.
+        const std::optional<f32> r = edit::SolveRadius(handle.centre, handle.up, rayOrigin, rayDir);
+        if (!r || grabNoiseMute_ <= 1e-4f)
+            return std::nullopt;
+        return *r / (unit_ * grabNoiseMute_);
+    }
+    case Field::Sc2NoiseEdge: {
+        const i32 at = edit::NearestForecastNode(grabForecast_, rayOrigin, rayDir);
+        return at >= 0 ? std::optional<f32>(grabForecast_.nodes[static_cast<usize>(at)].age) : std::nullopt;
     }
     case Field::Drop: {
         // The fall is g·t², along world −Z for every ribbon (§5.4 ③).
@@ -1443,8 +1835,28 @@ void EffectOverlay::BeginDrag(edit::EditSession& session, u32 node, const Handle
                               const Vector3f& rayDir) {
     held_ = handle;
     readout_.clear();
+    if (handle.field == Field::Sc2SplinePoint || handle.field == Field::Sc2SplineAxis) {
+        BeginSplineDrag(session, node, handle, rayOrigin, rayDir);
+        return;
+    }
+    // A hollow handle turns the shell on as its drag goes in.
+    shapeNode_ = node;
+    captureSession_ = &session;
+    dragInNodes_ = nodesView_ != nullptr;
     f32 second = 0.0f;
     const std::optional<f32> solved = Solve(handle, rayOrigin, rayDir, &second);
+    // Edges is a whole number, no float field: the node's properties at the
+    // grab, the count set live, one commit on release.
+    if (handle.field == Field::Sc2Edges) {
+        if (!solved)
+            return;
+        propsBefore_ = edit::CaptureNodeProps(*session.Nodes(), node);
+        propsNode_ = node;
+        captureSession_ = &session;
+        dragging_ = true;
+        forecast_.Grab();
+        return;
+    }
     const edit::EffectField* field =
         edit::FindEffectField(session.Nodes()->nodes[node].kind, FieldName(static_cast<u8>(handle.field)));
     if (!solved || !field)
@@ -1453,11 +1865,14 @@ void EffectOverlay::BeginDrag(edit::EditSession& session, u32 node, const Handle
     grabSolveSecond_ = second;
     radians_ = (session.Nodes()->nodes[node].kind == wem::NodeKind::Wc3ParticleEmitter1 &&
                 (handle.field == Field::Latitude || handle.field == Field::Longitude)) ||
-               handle.field == Field::Sc2Horizontal || handle.field == Field::Sc2Vertical;
+               handle.field == Field::Sc2Horizontal || handle.field == Field::Sc2Vertical ||
+               handle.field == Field::Sc2LookTurnStart || handle.field == Field::Sc2LookTurnMiddle ||
+               handle.field == Field::Sc2LookTurnEnd;
     grabSolveThird_ = third_;
     // A keyed field is dragged as its whole track (§5.2), from the grab.
     edit_.emplace(session, node, *field, radians_ ? grabValue_ / kDegrees : grabValue_);
     dragging_ = true;
+    forecast_.Grab();
 }
 
 void EffectOverlay::BuildCorn(edit::EditSession& session, u32 node, const edit::Basis& b, renderer::model::Actor& actor,
@@ -1532,6 +1947,13 @@ void EffectOverlay::Drop(edit::EditSession* session) {
     if (edit_ && session == &edit_->Session())
         edit_->Commit();
     edit_.reset();
+    if (splineDrag_ && session == &splineDrag_->Session())
+        splineDrag_->Commit();
+    splineDrag_.reset();
+    if (propsBefore_ && session && session == captureSession_ && propsNode_ < session->Nodes()->size())
+        session->Commit(edit::MakePropsEdit(*session->Nodes(), propsNode_, std::move(*propsBefore_)));
+    propsBefore_.reset();
+    forecast_.Release();
     // A placement in flight is committed to the session it began on, else dropped.
     for (std::optional<edit::ScenePlaceEdit>* capture : {&aimCapture_, &cornCapture_}) {
         if (*capture && session && session == captureSession_) {
@@ -1546,15 +1968,70 @@ void EffectOverlay::Drop(edit::EditSession* session) {
 }
 
 void EffectOverlay::Drag(f32 value, f32 second) {
+    if (held_.field == Field::Sc2Edges) {
+        // Live, as the form would set it; the commit waits for the release.
+        if (edit::EditSession* session = captureSession_; session && propsNode_ < session->Nodes()->size()) {
+            auto& ribbon = std::get<wem::Sc2RibbonEmitterPayload>(session->Nodes()->nodes[propsNode_].payload);
+            ribbon.edges = static_cast<u32>(std::max(value, 3.0f));
+            session->MarkWritten();
+        }
+        return;
+    }
+    // A box's corner: all three extents by its factor (D§3.2).
+    if (held_.field == Field::Sc2ShapeCorner) {
+        edit_->Set(grabShape_.outer.x * value);
+        edit_->SetAlso(*edit::FindEffectField(wem::NodeKind::Sc2ParticleEmitter, "shape_outer_y"),
+                       grabShape_.outer.y * value);
+        edit_->SetAlso(*edit::FindEffectField(wem::NodeKind::Sc2ParticleEmitter, "shape_outer_z"),
+                       grabShape_.outer.z * value);
+        return;
+    }
+    // The kill sphere is dragged by its radius; the record keeps the square.
+    if (held_.field == Field::Sc2KillRadius) {
+        edit_->Set(value * value);
+        return;
+    }
     edit_->Set(radians_ ? value / kDegrees : value);
+    if (held_.field == Field::Sc2PlaneCorner)
+        edit_->SetAlso(*edit::FindEffectField(wem::NodeKind::Sc2ParticleEmitter, "shape_outer_y"), second);
+    // Pulled in off the outer surface, a hollow handle turns the shell on, in
+    // the same entry; no handle turns it off (D§3.3).
+    if (held_.hollow && value < grabValue_ - 1e-6f && captureSession_ &&
+        shapeNode_ < captureSession_->Nodes()->size())
+        if (auto* par = std::get_if<wem::Sc2ParticleEmitterPayload>(&captureSession_->Nodes()->nodes[shapeNode_].payload);
+            par && !(par->flags & edit::kSc2ShapeCutout)) {
+            par->flags |= edit::kSc2ShapeCutout;
+            captureSession_->MarkWritten();
+        }
     if (held_.field == Field::Area)
         edit_->SetAlso(*edit::FindEffectField(wem::NodeKind::Wc3ParticleEmitter2, "length"), second);
+    // The aim's yaw may be keyed as its pitch may: a track of its own.
     if (held_.field == Field::Sc2Aim)
-        edit_->SetAlso(*edit::FindEffectField(wem::NodeKind::Sc2ParticleEmitter, "yaw"), second);
-    if (held_.field == Field::EndTangent) {
-        edit_->SetAlso(*edit::FindEffectField(wem::NodeKind::Sc2RibbonEmitter, "end_tangent_y"), second);
-        edit_->SetAlso(*edit::FindEffectField(wem::NodeKind::Sc2RibbonEmitter, "end_tangent_z"), pendingThird_);
+        edit_->SetSecond(*edit::FindEffectField(wem::NodeKind::Sc2ParticleEmitter, "yaw"), grabYaw_ * kDegrees,
+                         second);
+    // Look's facing: its other two parts.
+    if (held_.field == Field::Sc2LookFacing) {
+        edit_->SetAlso(*edit::FindEffectField(wem::NodeKind::Sc2ParticleEmitter, "instance_angle_y"), second);
+        edit_->SetAlso(*edit::FindEffectField(wem::NodeKind::Sc2ParticleEmitter, "instance_angle_z"), pendingThird_);
     }
+    // A ribbon's launch: the value is its yaw's, the second its pitch's.
+    if (held_.field == Field::Sc2LaunchAim)
+        edit_->SetSecond(*edit::FindEffectField(wem::NodeKind::Sc2RibbonEmitter, "pitch"), grabPitch_, second);
+    // A spline's point: the record's other two components.
+    struct Point {
+        Field field;
+        const char* y;
+        const char* z;
+    };
+    static constexpr Point kPoints[] = {{Field::Sc2SplineStart, "emission_offset_y", "emission_offset_z"},
+                                        {Field::Sc2SplineStartTangent, "emission_vector_y", "emission_vector_z"},
+                                        {Field::EndTangent, "end_tangent_y", "end_tangent_z"},
+                                        {Field::Sc2SplineEnd, "end_offset_y", "end_offset_z"}};
+    for (const Point& p : kPoints)
+        if (held_.field == p.field) {
+            edit_->SetAlso(*edit::FindEffectField(wem::NodeKind::Sc2RibbonEmitter, p.y), second);
+            edit_->SetAlso(*edit::FindEffectField(wem::NodeKind::Sc2RibbonEmitter, p.z), pendingThird_);
+        }
     // Shift keeps a span's ratio: the other height scales with it, when plain.
     if ((held_.field == Field::Above || held_.field == Field::Below) && ImGui::GetIO().KeyShift && !edit_->Keyed())
         edit_->SetAlso(*edit::FindEffectField(wem::NodeKind::Wc3RibbonEmitter,
@@ -1564,7 +2041,16 @@ void EffectOverlay::Drag(f32 value, f32 second) {
         return;
     const edit::ChannelKeying& keying = edit_->Keying();
     char text[192];
-    if (edit_->Offsetting())
+    // One component of a vector track names its part (L5): Height.
+    const bool part = held_.field == Field::Sc2ShapeX || held_.field == Field::Sc2ShapeY ||
+                      held_.field == Field::Sc2ShapeZ || held_.field == Field::Sc2InnerX ||
+                      held_.field == Field::Sc2InnerY || held_.field == Field::Sc2InnerZ;
+    if (part)
+        std::snprintf(text, sizeof(text), T(edit_->Offsetting() ? "effects.readout.offset_part" : "effects.readout.scaled_part"),
+                      static_cast<double>(edit_->Offsetting() ? edit_->Delta() : edit_->Factor()),
+                      T(ReadoutKey(static_cast<u8>(held_.field))), keying.Keys(),
+                      static_cast<u32>(keying.animations.size()));
+    else if (edit_->Offsetting())
         std::snprintf(text, sizeof(text), T("effects.readout.offset"), static_cast<double>(edit_->Delta()),
                       keying.Keys(), static_cast<u32>(keying.animations.size()));
     else

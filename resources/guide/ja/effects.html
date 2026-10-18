@@ -122,6 +122,7 @@
 <a class="sec" href="effects.html#controls">特に重要なコントロール</a>
 <a class="sec" href="effects.html#setup">設定</a>
 <a class="sec" href="effects.html#work">作業の流れ</a>
+<a class="sec" href="effects.html#sc2">StarCraft II のシステムとリボン</a>
 </div>
 <div class="nav-ch part" data-ch="animations">
 <a class="ch" href="animations.html"><span class="n"></span>アニメーション</a>
@@ -344,7 +345,7 @@
 
 <h2 id="for">用途</h2>
 <p>エフェクトはノードであり、配置とリンクは<a href="nodes.html">ノード</a>で行います。しかし、それをエフェクトにしているのは、数値の並ぶ長いフォームと、動いて初めてわかる見た目です。そこでこのワークスペースは、モデルを画面から外し、エフェクトだけを、毎回同じように再生します。これで、変更の結果を、そのまま見ることができます。</p>
-<p>種類は、Warcraft III のものです。<span class="ui">新規</span>のツールチップに、その名前が挙げられています：選択中のエフェクトの隣、その親にエフェクトを作成します: パーティクル エミッター 2、リボン、PopcornFX エミッター、パーティクル エミッター。レールに<span class="ui">エフェクト</span>があるのは、プロファイルがそのいずれかを保持できるモデルの場合だけです。</p>
+<p>Warcraft III の種類は、<span class="ui">新規</span> のツールチップが挙げるものです：選択中のエフェクトの隣、その親にエフェクトを作成します: パーティクル エミッター 2、リボン、PopcornFX エミッター、パーティクル エミッター。 StarCraft II や Heroes のモデルでは、パーティクルシステム、トレイル、スプラインリボンが種類になります（下記）。<span class="ui">エフェクト</span> がレールに出るのは、プロファイルがそのいずれかを持てるモデルだけです。</p>
 
 <h2 id="controls">特に重要なコントロール</h2>
 <div class="tw">
@@ -387,6 +388,32 @@
   <li><span class="ui">数値</span>を読みます。ステージ上で生きているパーティクルの数を、ゲームがそのエミッターのために確保する数と比べて表示します。また、設定に問題が起こりそうな箇所では、フォームにオレンジ色の警告が表示されます。</li>
 </ol>
 <div class="note"><p><strong>リボンは、動かなければなりません。</strong>リボンは軌跡なので、止まっていると何も描きません。ステージに、<span class="ui">静止</span>以外の<span class="ui">モーション</span>を与えます。</p></div>
+
+<h2 id="sc2">StarCraft II のシステムとリボン</h2>
+<p>StarCraft II モデルのエフェクトは、ゲーム自身のパーティクルとリボンのコードでステージ上で再生されます。そのため、そこで動くものはゲームと同じように動きます。ツールは種類によって変わります。パーティクルシステムには次のツールがあります：</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>コントロール</th><th>動作</th><th>キー</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">形状</span></td><td>パーティクルが生まれる場所です。ボックスや平面の辺、または球・円柱・円盤の縁をドラッグします。サイズはすべて中央基準なので、反対側の辺も動きます。</td><td class="keys"><kbd>1</kbd></td></tr>
+      <tr><td><span class="ui">方向</span></td><td>パーティクルが飛び出す向き：発射ルールが与える方向です。円錐ではひし形をドラッグして向け（ピッチとヨー）、2つの点で水平と垂直の広がりを調整します。ほかのルールは、形全体で生まれたパーティクルの発射を描きます。</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">飛行</span></td><td>パーティクルの飛び方：すべてのパーティクルが飛ぶ帯を、抗力で減速し重力に引かれるまま、ゲームと同じ動きで示します。ひし形で速度とそのランダム端、矢印で重力、点で2つの寿命、バーで抗力をドラッグします。</td><td class="keys"><kbd>3</kbd></td></tr>
+      <tr><td><span class="ui">見た目</span></td><td>生まれた時、サイズの中間、死ぬ時のパーティクルそのものを、ゲームがこのビュー用に組み立てる通りに描きます。角でその時点のサイズ、ひし形で回転、リングで中間を飛行経路に沿って動かし、描画タイプ固有のハンドルも使えます。</td><td class="keys"><kbd>5</kbd></td></tr>
+      <tr><td><span class="ui">フィールド</span></td><td>発射後にパーティクルが受けるもの：赤い球の点で消滅半径を、チューブの縁とひし形でノイズとそのフェードインの幅を、地形との衝突があれば跳ね返りの頂点で弾性を、その着地点で摩擦をドラッグします。</td><td class="keys"><kbd>6</kbd></td></tr>
+      <tr><td><span class="ui">カーブ</span><br><span class="ui">波</span></td><td>トレイルには専用の <span class="ui">形状</span>、<span class="ui">飛行</span>、<span class="ui">波</span>、<span class="ui">見た目</span>、<span class="ui">フィールド</span> があり、スプラインリボンには <span class="ui">カーブ</span>、<span class="ui">波</span>、<span class="ui">見た目</span>、<span class="ui">フィールド</span> があります。リボンのただ一本のカーブ、ゲームが描くとおりに。4 つの点のどれでもドラッグできます。接線の点で Shift を押すと方向を保ったまま係数を変えます。</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>リストの下に、パネルはシステム専用のセクションを加え、ステージも独自の要素をいくつか加えます：</p>
+<ul>
+  <li><strong><span class="ui">フリップブック</span>。</strong>セルが再生されるかどうかは、システムではなくマテリアルが決めます。マテリアルがマップしていないグリッドには <span class="ui">フリップブックとして再生</span> が表示されます。セルの上をドラッグすると、再生の始まりと終わりが決まり、<span class="ui">中間</span> はその中間に置かれます。</li>
+  <li><strong><span class="ui">寿命</span>。</strong>1 つのパーティクルの誕生から消滅までを 5 つのレーンで表示します。どのレーンもゲーム自身のカーブで描かれます：<span class="ui">カラー</span>、<span class="ui">アルファ</span>、<span class="ui">サイズ</span>、<span class="ui">回転</span>、<span class="ui">セル</span>。各レーンには <span class="ui">中間</span>、中間点を一緒に動かす <span class="ui">連動</span>、スムージングがあります。キー、中間点、ホールドのバーをドラッグします。</li>
+  <li><strong><span class="ui">モデル</span>。</strong>システムがクアッドの代わりに放つモデルです。<span class="ui">追加</span> でゲームのデータから 1 つ選び、<span class="ui">回転軸をランダム化</span> で各モデルをそれぞれの軸で回転させます。</li>
+  <li><strong><span class="ui">押す力場</span>。</strong>システムのチャンネルを使うモデルの力場です。強さは物理と同じようにここで編集でき、1 回のドラッグが 1 回の元に戻すになります。<span class="ui">物理で表示</span> でその他を開きます。</li>
+  <li><strong>ファミリー。</strong>リストでは、システムのトレイルの子（<span class="ui">トレイル</span>）と衝突の子（<span class="ui">衝突時</span>）が、その放出点（<span class="ui">放出点</span>）とともにシステムの下に並びます。<span class="ui">発火しない</span> と表示された行は、ポインターを置くと理由を示し、右クリックメニューでリンクを変更または削除できます。</li>
+  <li><strong><span class="ui">ワールド</span> と <span class="ui">力場あり</span>。</strong><span class="ui">表示</span> の横の <span class="ui">力場あり</span> は、モデルの力場をステージに持ち込み、モデル内と同じように押させます。<span class="ui">放出</span> の横の <span class="ui">ワールド</span> では、マップの重力、ステージ専用の風と爆風、ステージを再生する <span class="ui">品質</span> を設定します。</li>
+  <li><strong><span class="ui">レンズ</span>。</strong>ビューバーのメニューで、6 つのレンズがシステムを読み取ります：<span class="ui">誕生</span>、<span class="ui">速度</span>、<span class="ui">衝突</span>、<span class="ui">描画順</span>、<span class="ui">子</span>、<span class="ui">力</span>。</li>
+</ul>
 
 <p class="next"><a href="animations.html">次へ：アニメーション</a></p>
 

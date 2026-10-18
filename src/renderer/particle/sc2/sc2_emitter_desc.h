@@ -53,23 +53,18 @@ inline constexpr ParticleFlag CpuBounds = static_cast<ParticleFlag>(0x80000000u)
 } // namespace ParBit
 
 /// The `rotationFlags` bits by what the runtime does with them (RE §3, §16).
-/// WhiteoutLib's `m3::ParticleRotationFlag` names only 0x2, 0x4, 0x40 and 0x80,
-/// two of those provisionally, so the roles are named here over its enum.
 namespace RotationBit {
 /// A random u16 `flipbookRand` per particle — the random UV byte pair.
-/// TODO(WhiteoutLib): unnamed in `ParticleRotationFlag`.
-inline constexpr ParticleRotationFlag RandomUvOffset = static_cast<ParticleRotationFlag>(0x1u);
+inline constexpr ParticleRotationFlag RandomUvOffset = ParticleRotationFlag::RandomUvOffset;
 /// The mid and end rotation keys are deltas on the running value.
 inline constexpr ParticleRotationFlag Relative = ParticleRotationFlag::Relative;
 /// A model particle reads the ELEMENT's own keys, not the emitter's cache.
 inline constexpr ParticleRotationFlag ElementKeys = ParticleRotationFlag::AlwaysSet;
 /// Drop z of the spawn velocity and rescale xy to the original magnitude.
-/// TODO(WhiteoutLib): unnamed in `ParticleRotationFlag`.
-inline constexpr ParticleRotationFlag FlattenVelocityXY = static_cast<ParticleRotationFlag>(0x8u);
+inline constexpr ParticleRotationFlag FlattenVelocityXY = ParticleRotationFlag::FlattenVelocityXY;
 /// `Update` pushes the emitter's row lengths onto child 0 / child 1.
-/// TODO(WhiteoutLib): unnamed in `ParticleRotationFlag`.
-inline constexpr ParticleRotationFlag ScaleCollisionChild = static_cast<ParticleRotationFlag>(0x10u);
-inline constexpr ParticleRotationFlag ScaleTrailChild = static_cast<ParticleRotationFlag>(0x20u);
+inline constexpr ParticleRotationFlag ScaleCollisionChild = ParticleRotationFlag::ScaleCollisionChild;
+inline constexpr ParticleRotationFlag ScaleTrailChild = ParticleRotationFlag::ScaleTrailChild;
 /// A model particle draws a random direction at its pending spawn. The low
 /// byte is tested signed, so this is bit 0x80 and not bit 31.
 inline constexpr ParticleRotationFlag RandomDirection = ParticleRotationFlag::Unknown7;
