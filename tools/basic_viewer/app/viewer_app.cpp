@@ -346,6 +346,9 @@ void ViewerApp::Tick(f32 dt) {
     // provider's pump: a task body blocked in ReadFile is woken by that, and
     // delivering its completion first would report a task that has not returned.
     impl_->tasks.Pump();
+    // What a running export hands this thread: its conversion, which reads the
+    // model on screen (ExportHooks::onHost).
+    impl_->exports.Host()->Pump();
 
     // Before the UI frame, so the modal opens in the frame the task is submitted.
     impl_->loader.OpenNextQueued(impl_->tasks.Busy());

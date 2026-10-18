@@ -6,14 +6,18 @@
 // (WEM, MDX, M3, glTF) and File ▸ Commit, which publishes an `.mdx` or `.m3`
 // into a map, a mod or an MPQ (archive_commit.h).
 // Each picks a target in the native dialog, then — all but WEM — confirms its
-// options in a modal.
+// options in a modal. A World of Warcraft model's export has a second tab that
+// picks and names its animations, and the converting writes run behind the
+// progress modal.
 // ============================================================================
 
 #include "export/archive_commit.h"
+#include "export/export_clips.h"
 #include "export/export_options.h"
 #include "ui/options_modal.h"
 #include "whiteout/flakes/types.h"
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -21,6 +25,9 @@
 namespace whiteout::flakes {
 
 struct UiContext;
+struct ExportOutcome;
+struct ExportHooks;
+using ExportRun = std::function<ExportOutcome(const ExportHooks& hooks)>;
 
 class ExportDialogs {
 public:
@@ -60,6 +67,27 @@ private:
     /// The held document to @p target as `.wem`; the edit buffer is then saved
     /// there (Save and Save As, not Export ▸ WEM).
     bool WriteWem(const std::filesystem::path& target);
+    // The Animations tab, for an export of a World of Warcraft model: which
+    // clips go, and under which names. Kept across openings while the model
+    // is the same one.
+    struct ClipChoices {
+        struct Row {
+            u32 clip = 0;     // the export's clip index, into `clips`
+            std::string name; // the user's; empty writes the export's own
+            ClipKind kind = ClipKind::Other;
+            bool physics = false; // the physics bake acts in it
+            bool keep = true;
+        };
+        std::vector<Row> rows;
+        ::whiteout::models::wem::Document clips; // ExportClipList::clips
+        ClipNaming naming = ClipNaming::Mdx;
+        std::vector<std::string> named;    // per clip: the export's own name, given the picks
+        std::vector<std::string> unpicked; // per clip: its name were every clip kept
+        std::string filter;
+        std::string source; // which model's clips the rows are
+        bool stale = true;  // the names to work out again
+        bool showTab = false; // `--ui-shot`: the tab opens selected
+    };
     /// The Export MDX modal's per-opening state: the target's text or binary
     /// form, and which generations the active model can be written as.
     struct MdxChoices;
@@ -116,6 +144,7 @@ private:
         bool bakePhysics = false;
         bool reduceKeys = false;
         f32 reducePercent = 0.1f;
+        ClipChoices animations;
     };
     // Export to M3: both rows live — the two games share the container and the
     // version field is the difference (v29 imports as StarCraft II, v30 as Heroes).
@@ -134,11 +163,13 @@ private:
         bool bakedKeys = false;
         bool reduceKeys = false;
         f32 reducePercent = 0.1f;
+        ClipChoices animations;
     };
     struct GltfChoices {
         bool textures = true;
         u32 bakeable = 0;
         bool bakePhysics = false;
+        ClipChoices animations;
     };
     // Export to OBJ (FBX_OBJ_DESIGN): no skeleton to write, so the pose rows
     // decide which shape the mesh is frozen in.
@@ -165,9 +196,25 @@ private:
         bool triangulate = false;
         u32 bakeable = 0;
         bool bakePhysics = false;
+        ClipChoices animations;
     };
     /// The physics rows' counts and saved choices, as each dialog opens.
     void PreparePhysicsChoices();
+    /// The Animations tab's rows for the model on screen, named by @p naming;
+    /// none for a model the tab is not for. The picks stay while the model does.
+    void PrepareClipChoices(ClipChoices& c, ClipNaming naming);
+    /// @p rows as the modal's Options tab beside an Animations tab, or alone
+    /// when @p c lists nothing.
+    void ClipTabs(ClipChoices& c, const std::function<void()>& rows);
+    void ClipRows(ClipChoices& c);
+    /// What the tab left out and renamed, as the export takes it.
+    static std::vector<ClipPick> ClipPicksOf(const ClipChoices& c);
+    /// The physics row's count: the picked clips it acts in, else @p bakeable.
+    static u32 BakeableOf(u32 bakeable, const ClipChoices& c);
+    /// @p run behind the progress modal, titled with @p titleKey and @p target's
+    /// name; its outcome logged as @p operation, then handed to @p after.
+    void RunExport(std::string operation, const char* titleKey, const std::filesystem::path& target, ExportRun run,
+                   std::function<void(const ExportOutcome& outcome, bool cancelled)> after = {});
     // Save M3: every option changes the file's own shape — the merge folds in
     // `.m3a` files the `.m3` never named, the conversion lowers a Heroes model
     // to what StarCraft II loads, the copy adds files beside it. All off, so the
@@ -210,6 +257,7 @@ private:
     M3SaveOptions M3SaveOptionsOf(const M3SaveChoices& o);
     /// The commit modal for @p archive, prepared for @p game.
     void OpenCommit(std::filesystem::path archive, CommitGame game);
+    void CommitRows(CommitChoices& o);
     void BuildCommit();
 
     UiContext& ctx_;

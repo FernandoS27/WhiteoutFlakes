@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Fernando Sahmkow
+
+#include "export_clips.h"
+
+#include "m3_export.h"
+
+#include <whiteout/models/cross/m2_wc3_sequences.h>
+#include <whiteout/models/wem/anim/track_read.h>
+
+#include <optional>
+
+namespace whiteout::flakes {
+
+namespace wem = ::whiteout::models::wem;
+namespace cross = ::whiteout::models::cross;
+
+ClipKind KindOfClip(const wem::Clip& clip) {
+    const wem::NativeBag::Entry* id = clip.native.find("animationId");
+    if (id == nullptr || id->value < 0 || id->value > 0xFFFF)
+        return ClipKind::Other;
+    const std::optional<cross::M2Wc3Sequence> named = cross::M2Wc3SequenceFor(static_cast<u16>(id->value));
+    if (!named)
+        return ClipKind::Other;
+    return named->name.starts_with("Cinematic") ? ClipKind::Cinematic : ClipKind::Basic;
+}
+
+bool ListsClip(const wem::Clip& clip) {
+    return !wem::IsGlobalLoop(clip);
+}
+
+wem::Document ClipsOf(const wem::Document& document) {
+    wem::Document out;
+    out.defaultProfile = document.defaultProfile;
+    out.clips.reserve(document.clips.size());
+    for (const wem::Clip& clip : document.clips) {
+        wem::Clip bare;
+        bare.name = clip.name;
+        bare.model = clip.model;
+        bare.duration = clip.duration;
+        bare.looping = clip.looping;
+        bare.flags = clip.flags;
+        bare.native = clip.native;
+        bare.readRule = clip.readRule;
+        out.clips.push_back(std::move(bare));
+    }
+    return out;
+}
+
+std::vector<std::string> ExportedClipNames(const wem::Document& clips, const std::vector<bool>& keep,
+                                           ClipNaming naming) {
+    wem::Document named;
+    named.defaultProfile = clips.defaultProfile;
+    std::vector<usize> from;
+    for (usize c = 0; c < clips.clips.size(); ++c) {
+        if (c < keep.size() && !keep[c])
+            continue;
+        named.clips.push_back(clips.clips[c]);
+        from.push_back(c);
+    }
+    wem::Diagnostics unread;
+    switch (naming) {
+    case ClipNaming::Mdx:
+        cross::CrossM2Sequences(named);
+        break;
+    case ClipNaming::M3:
+        RestateClipNamesForM3(named, unread);
+        break;
+    case ClipNaming::Own:
+        break;
+    }
+    std::vector<std::string> out(clips.clips.size());
+    for (usize k = 0; k < from.size(); ++k)
+        out[from[k]] = std::move(named.clips[k].name);
+    return out;
+}
+
+} // namespace whiteout::flakes

@@ -66,4 +66,10 @@ struct M3ExportReport : ConversionReport {
 /// @brief Convert @p request's model to StarCraft II and write it.
 M3ExportReport ExportModelAsM3(const M3ExportRequest& request);
 
+/// @brief Every clip of @p document named as the export names it, in place:
+///        Warcraft III's, Diablo III's and World of Warcraft's names restated
+///        in StarCraft II's vocabulary, by the passes `ExportModelAsM3` runs.
+void RestateClipNamesForM3(::whiteout::models::wem::Document& document,
+                           ::whiteout::models::wem::Diagnostics& diagnostics);
+
 } // namespace whiteout::flakes

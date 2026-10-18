@@ -6,6 +6,9 @@
 #include "io/wem/wem_export.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#include <whiteout/models/wem/anim/track_read.h>
+#include <whiteout/models/wem/physics/bake.h>
+
 #include <exception>
 #include <system_error>
 
@@ -44,8 +47,11 @@ std::string WriteModelFile(const std::filesystem::path& path,
     return {};
 }
 
-std::optional<::whiteout::models::wem::Document> ConvertThroughWem(
-    const ExportSubject& subject, const io::WemExportOptions& options, ConversionReport& report) {
+namespace {
+
+std::optional<::whiteout::models::wem::Document> ConvertHere(const ExportSubject& subject,
+                                                             const io::WemExportOptions& options,
+                                                             ConversionReport& report) {
     // Copied: the export edits its document (bakes, derives) and the held one
     // is the edit buffer or the tab's.
     if (subject.document != nullptr) {
@@ -65,6 +71,91 @@ std::optional<::whiteout::models::wem::Document> ConvertThroughWem(
     // Moved, not copied: the result is ours, and a document is every mesh and
     // track the model has.
     return std::move(exported.document);
+}
+
+} // namespace
+
+std::optional<::whiteout::models::wem::Document> ConvertThroughWem(
+    const ExportSubject& subject, const io::WemExportOptions& options, ConversionReport& report,
+    std::span<const ClipPick> clips, std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>>* runs) {
+    io::ProgressOr(subject.progress).Begin(io::ExportStage::Converting);
+    std::optional<::whiteout::models::wem::Document> document;
+    const auto convert = [&] { document = ConvertHere(subject, options, report); };
+    if (!subject.onHost) {
+        convert();
+    } else if (!subject.onHost(convert)) {
+        report.error = "the export was cancelled";
+        return std::nullopt;
+    }
+    if (document && !clips.empty())
+        PickExportClips(*document, clips, runs, report.diagnostics);
+    return document;
+}
+
+void PickExportClips(::whiteout::models::wem::Document& document, std::span<const ClipPick> clips,
+                     std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>>* runs,
+                     ::whiteout::models::wem::Diagnostics& diagnostics) {
+    namespace wem = ::whiteout::models::wem;
+    std::vector<bool> keep(document.clips.size(), true);
+    for (const ClipPick& pick : clips) {
+        if (pick.clip >= document.clips.size() || wem::IsGlobalLoop(document.clips[pick.clip]))
+            continue;
+        keep[pick.clip] = pick.keep;
+        if (pick.keep && !pick.name.empty())
+            document.clips[pick.clip].native.setText(io::kExportClipName, pick.name);
+    }
+    // Each clip's index once the ones left out are gone; theirs is none.
+    std::vector<u32> moved(document.clips.size(), wem::kInvalidIndex);
+    u32 kept = 0;
+    for (u32 c = 0; c < moved.size(); ++c)
+        if (keep[c])
+            moved[c] = kept++;
+    const usize dropped = moved.size() - kept;
+    if (dropped == 0)
+        return;
+    const auto gone = [&](u32 clip) { return clip < moved.size() && moved[clip] == wem::kInvalidIndex; };
+    const auto follow = [&](u32& clip) {
+        if (clip < moved.size())
+            clip = moved[clip];
+    };
+    for (wem::AnimSet& set : document.animSets) {
+        std::erase_if(set.byTag, [&](const wem::AnimTag& row) { return gone(row.clip); });
+        for (wem::AnimTag& row : set.byTag)
+            follow(row.clip);
+    }
+    // A test pose on a clip left out falls back to rest.
+    for (wem::Model& model : document.models)
+        for (wem::TestPose& pose : model.testPoses) {
+            if (gone(pose.clip))
+                pose.timeMs = 0.0f;
+            follow(pose.clip);
+        }
+    std::vector<wem::Clip> left;
+    left.reserve(kept);
+    for (u32 c = 0; c < moved.size(); ++c)
+        if (keep[c])
+            left.push_back(std::move(document.clips[c]));
+    document.clips = std::move(left);
+    if (runs != nullptr) {
+        std::vector<std::shared_ptr<const wem::BakeRun>> following;
+        for (const std::shared_ptr<const wem::BakeRun>& run : *runs) {
+            if (run == nullptr || run->clip >= moved.size() || gone(run->clip))
+                continue;
+            if (moved[run->clip] == run->clip) {
+                following.push_back(run);
+                continue;
+            }
+            auto renumbered = std::make_shared<wem::BakeRun>(*run);
+            follow(renumbered->clip);
+            for (wem::BakeRun::Piece& piece : renumbered->pieces)
+                follow(piece.clip);
+            following.push_back(std::move(renumbered));
+        }
+        *runs = std::move(following);
+    }
+    diagnostics.info(wem::DiagCode::Unspecified,
+                     std::to_string(dropped) + " clip(s) left out by the export's Animations tab",
+                     wem::ElementRef(wem::ElementKind::Document, 0));
 }
 
 } // namespace whiteout::flakes

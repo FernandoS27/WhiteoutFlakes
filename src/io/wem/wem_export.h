@@ -163,6 +163,18 @@ struct LodReport {
 using LodSimplifier = std::function<bool(const wem::Mesh& lod0, u32 targetTriangles,
                                          bool lockBorders, wem::Mesh& out, LodReport& report)>;
 
+/// The native text that carries an export's own name for a clip (the export
+/// dialog's Animations tab) past the renames the export makes on the way out:
+/// set before the export, taken by `ApplyExportClipNames` last.
+inline constexpr const char* kExportClipName = "exportName";
+
+/// Every clip carrying @ref kExportClipName takes it as its name, and the
+/// entry goes. Returns how many.
+u32 ApplyExportClipNames(wem::Document& document);
+
+/// Whether a clip of @p document carries @ref kExportClipName.
+bool CarriesExportClipNames(const wem::Document& document);
+
 struct MdxExportOptions {
     /// Which Warcraft III generation is written. The two are one file format at
     /// two versions and one document at two material sets, so this picks both.
@@ -227,6 +239,8 @@ struct MdxExportOptions {
     /// side (`wem::BakeForExport`).
     std::function<wem::BakeHooks()> bakeHooksFor;
     std::vector<std::shared_ptr<const wem::BakeRun>> bakeRuns;
+    /// What the staging says as it goes (`WemStagingOptions::progress`).
+    const ExportProgress* progress = nullptr;
 };
 
 /// The ladder one export wrote, or why it wrote none.
@@ -350,6 +364,8 @@ struct M3ExportOptions {
     /// Baked clips as their keys (`WemStagingOptions::bakedKeys`); off, from
     /// their source with live physics.
     bool bakedKeys = false;
+    /// What the staging says as it goes (`WemStagingOptions::progress`).
+    const ExportProgress* progress = nullptr;
 };
 
 struct M3ExportResult {

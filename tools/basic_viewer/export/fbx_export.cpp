@@ -6,6 +6,7 @@
 
 #include "texture_io.h"
 
+#include "io/wem/wem_import.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/fbx/fbx.h>
@@ -42,6 +43,7 @@ FbxExportReport ExportModelAsFbx(const FbxExportRequest& request) {
     staging.textures = options.textures;
     staging.bakePhysics = options.bakePhysics;
     staging.bakeRuns = options.bakeRuns;
+    staging.clips = options.clips;
     staging.teamColor = request.teamColor;
     staging.units = options.units;
     StagedInterchange staged = StageInterchangeExport(subject, staging, report);
@@ -63,8 +65,13 @@ FbxExportReport ExportModelAsFbx(const FbxExportRequest& request) {
     const std::filesystem::path folder = subject.outPath.parent_path();
     const std::string stem = io::PathToUtf8(subject.outPath.stem());
     const wem::FbxConverter converter;
+    const io::ExportProgress& progress = io::ProgressOr(subject.progress);
     bool imagesWritten = false;
     for (const std::optional<u32>& clip : passes) {
+        if (progress.Cancelled()) {
+            report.error = "the export was cancelled";
+            return report;
+        }
         wem::FbxWriteOptions write;
         write.axes = options.axes;
         write.version = options.version;
@@ -95,9 +102,11 @@ FbxExportReport ExportModelAsFbx(const FbxExportRequest& request) {
         } else if (options.textures && !imagesWritten) {
             // Every split file names the same images; they are written once.
             WriteInterchangeImages(staged, subject.provider, exported.images, folder, report.textures,
-                                   report.diagnostics);
+                                   report.diagnostics, subject.progress);
             imagesWritten = true;
         }
+        progress.Begin(io::ExportStage::Writing, static_cast<u32>(passes.size()));
+        progress.Step(static_cast<u32>(report.files.size()));
 
         const std::filesystem::path out =
             clip ? folder / io::FsPathFromUtf8(stem + "_" + FileSafe(staged.document->clips[*clip].name) + ".fbx")

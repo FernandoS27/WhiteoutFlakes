@@ -723,7 +723,11 @@ void ExportTextures(const M3ExportRequest& request, const fs::path& assetRoot,
     // document texture: a Reforged source's diffuse, normal and ORM are what
     // the bake turned into StarCraft II maps, and nothing reads them after.
     const std::unordered_set<std::string> named = M3TexturePathsNamed(model);
+    const io::ExportProgress& progress = io::ProgressOr(request.subject.progress);
+    progress.Begin(io::ExportStage::WritingTextures, static_cast<u32>(plans.size()));
+    u32 step = 0;
     for (const TexturePlan& plan : plans) {
+        progress.Step(step++);
         if (!named.contains(TexturePathKey(plan.outName))) {
             ++counters.unused;
             continue;
@@ -1034,10 +1038,17 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
 
     io::WemExportOptions wemOptions;
     wemOptions.documentName = subject.modelName;
-    std::optional<wem::Document> exported = ConvertThroughWem(subject, wemOptions, report);
+    std::optional<wem::Document> exported = ConvertThroughWem(subject, wemOptions, report, options.clips);
     if (!exported)
         return report;
     wem::Document& document = *exported;
+    const io::ExportProgress& progress = io::ProgressOr(subject.progress);
+    const auto cancelled = [&] {
+        if (!progress.Cancelled())
+            return false;
+        report.error = "the export was cancelled";
+        return true;
+    };
 
     // The game-convention pass: a Warcraft III document gets StarCraft II's
     // spellings — sequence names, the team conventions, and for Reforged the
@@ -1055,6 +1066,7 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     // the plan renames them.
     std::map<u32, BakedTexture> baked = std::move(restated.baked);
     if (options.textures) {
+        progress.Begin(io::ExportStage::BakingTextures);
         BakeMaskedFolds(document, subject.provider, baked, report.diagnostics);
         BakeD3AlphaChains(document, subject.provider, baked, report);
     }
@@ -1117,6 +1129,9 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     StagePhysics bakePhysics;
     const wem::StageHooks bakeHooks = bakePhysics.Hooks();
     m3Options.stageHooks = &bakeHooks;
+    m3Options.progress = subject.progress;
+    if (cancelled())
+        return report;
     io::M3ExportResult converted = io::ConvertWemToM3(document, m3Options);
     report.diagnostics.append(converted.diagnostics);
     if (!converted.ok()) {
@@ -1152,10 +1167,15 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     if (options.textures && options.war3ModTextures && warcraft)
         war3 = OpenWar3Mod(request, report);
 
+    if (cancelled())
+        return report;
     if (options.textures)
         ExportTextures(request, chain.assetRoot, plans, baked, war3.get(), *converted.model,
                        report);
+    if (cancelled())
+        return report;
 
+    progress.Begin(io::ExportStage::Writing);
     report.error = WriteModelFile(subject.outPath, [&](const std::string& path) {
         ::whiteout::m3::Writer writer;
         writer.write(path, *converted.model);
@@ -1168,6 +1188,13 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
 }
 
 } // namespace
+
+void RestateClipNamesForM3(wem::Document& document, wem::Diagnostics& diagnostics) {
+    if (wem::IsWc3(document.defaultProfile))
+        RenameSequencesForSc2(document, diagnostics);
+    RestateD3SequenceNames(document, diagnostics);
+    RestateM2SequenceNames(document, diagnostics);
+}
 
 M3ExportReport ExportModelAsM3(const M3ExportRequest& request) {
     M3ExportChain chain;

@@ -166,9 +166,11 @@ public:
     ///
     /// `replaceableId != 0` is skipped: those name a runtime team colour, glow
     /// or tileset that no file backs, in either game.
-    void ExportModelTextures(::whiteout::mdx::Model& model) {
+    void ExportModelTextures(::whiteout::mdx::Model& model, const io::ExportProgress& progress) {
         const std::vector<bool> used = MdxTexturesUsed(model);
+        progress.Begin(io::ExportStage::WritingTextures, static_cast<u32>(model.textures.size()));
         for (std::size_t i = 0; i < model.textures.size(); ++i) {
+            progress.Step(static_cast<u32>(i));
             ::whiteout::mdx::Texture& texture = model.textures[i];
             if (texture.replaceableId != 0)
                 continue;
@@ -455,10 +457,19 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     // downstream, the surface crossing included, is written against the
     // standard material the retarget produces.
     wemOptions.retargetHeroesToStarCraft2 = true;
-    std::optional<wem::Document> exported = ConvertThroughWem(subject, wemOptions, report);
+    // The editor's recordings follow their clips past the ones left out.
+    std::vector<std::shared_ptr<const wem::BakeRun>> bakeRuns = options.bakeRuns;
+    std::optional<wem::Document> exported = ConvertThroughWem(subject, wemOptions, report, options.clips, &bakeRuns);
     if (!exported)
         return report;
     wem::Document& document = *exported;
+    const io::ExportProgress& progress = io::ProgressOr(subject.progress);
+    const auto cancelled = [&] {
+        if (!progress.Cancelled())
+            return false;
+        report.error = "the export was cancelled";
+        return true;
+    };
 
     // World of Warcraft's masked env fold, its environment-mapped adds and its
     // two-sampler effect cards have no MDX pass spelling: each becomes a
@@ -482,6 +493,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     }
     std::map<u32, BakedTexture> wowBakes;
     if (options.textures) {
+        progress.Begin(io::ExportStage::BakingTextures);
         BakeMaskedFolds(document, subject.provider, wowBakes, report.diagnostics);
         BakeEnvAdds(document, subject.provider, wowBakes, report.diagnostics);
         BakeEffectCards(document, subject.provider, options, wowBakes, report.diagnostics);
@@ -521,6 +533,8 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
 
     // Both key by document index, and a bake only ever appends one.
     pbr.baked.merge(wowBakes);
+    if (cancelled())
+        return report;
 
     io::MdxExportOptions mdxOptions;
     mdxOptions.profile = options.profile;
@@ -598,13 +612,16 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     // (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6).
     mdxOptions.bakePhysics = options.bakePhysics;
     mdxOptions.bakeHooksFor = &StagePhysics::OwnBakeHooks;
-    mdxOptions.bakeRuns = options.bakeRuns;
+    mdxOptions.bakeRuns = std::move(bakeRuns);
+    mdxOptions.progress = subject.progress;
     io::MdxExportResult converted = io::ConvertWemToMdx(document, mdxOptions);
     report.diagnostics.append(converted.diagnostics);
     if (!converted.ok()) {
         report.error = converted.error;
         return report;
     }
+    if (cancelled())
+        return report;
     report.scale = converted.scale;
     report.lods = converted.lods.line;
     if (converted.keys)
@@ -612,7 +629,10 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
 
     ::whiteout::mdx::Model& model = *converted.model;
     if (options.textures)
-        textures.ExportModelTextures(model);
+        textures.ExportModelTextures(model, progress);
+    if (cancelled())
+        return report;
+    progress.Begin(io::ExportStage::Writing);
     // After the writes, which join `model.textures` to the document by index.
     // A table entry nothing reads is the same garbage whether or not its file
     // was written: StarCraft II's specular went into the baked ORM, and a

@@ -120,10 +120,12 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
     // The bake reads StarCraft II's standard material, which a Heroes-only
     // MADD has to be reversed into first, as Export to MDX does.
     wemOptions.retargetHeroesToStarCraft2 = bakeSurface;
-    staged.document = ConvertThroughWem(subject, wemOptions, report);
+    std::vector<std::shared_ptr<const wem::BakeRun>> bakeRuns = options.bakeRuns;
+    staged.document = ConvertThroughWem(subject, wemOptions, report, options.clips, &bakeRuns);
     if (!staged.document)
         return staged;
     wem::Document& document = *staged.document;
+    const io::ExportProgress& progress = io::ProgressOr(subject.progress);
     if (!subject.modelName.empty())
         document.name = subject.modelName;
     // The scale the geometry stands at is the one it was authored at; the
@@ -133,6 +135,7 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
     staged.authoredSc2 =
         document.carries(wem::ProfileId::Sc2) || document.carries(wem::ProfileId::Heroes);
     if (bakeSurface && staged.authoredSc2 && !document.carries(wem::ProfileId::Wc3Reforged)) {
+        progress.Begin(io::ExportStage::BakingTextures);
         // No interchange format has a team slot for a runtime to fill, so the
         // colour on screen is baked in: the palette entry the shading resolves
         // the swatch to, in linear light like the albedo it lerps.
@@ -178,8 +181,15 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
     if (const std::vector<u32> unbaked = wem::UnbakedPhysicsClips(document); !unbaked.empty()) {
         if (options.bakePhysics) {
             ::whiteout::models::cross::CrossM2Looping(document);
-            const u32 count = wem::BakeForExport(document, &StagePhysics::OwnBakeHooks, options.bakeRuns,
-                                                 report.diagnostics, &unbaked);
+            wem::BakeExportWatch watch;
+            io::WatchExportBake(progress, watch);
+            const u32 count = wem::BakeForExport(document, &StagePhysics::OwnBakeHooks, bakeRuns, report.diagnostics,
+                                                 &unbaked, 0, &watch);
+            if (progress.Cancelled()) {
+                report.error = "the export was cancelled";
+                staged.document.reset();
+                return staged;
+            }
             report.diagnostics.info(wem::DiagCode::AnimStageBaked, "physics baked in " + std::to_string(count) + " clip(s)");
         } else {
             report.diagnostics.info(wem::DiagCode::AnimStageNotBaked,
@@ -187,6 +197,7 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
                                         " clip(s): the export's Bake physics is off");
         }
     }
+    progress.Begin(io::ExportStage::Preparing);
     wem::BakeStages(document, wem::ProfileId::Generic, &bakeHooks, report.diagnostics);
     // No reader runs cloth: a cloth baked in full detail goes as bones made from
     // its drivers, and the cage is not drawn (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md
@@ -212,6 +223,8 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
         if (rescaled.ok)
             report.scale = factor;
     }
+    // The names the export's dialog gave; none of the passes above renames.
+    io::ApplyExportClipNames(document);
     return staged;
 }
 
@@ -251,8 +264,12 @@ EncodedTexture EncodeInterchangeImage(const StagedInterchange& staged,
 void WriteInterchangeImages(const StagedInterchange& staged, io::IContentProvider* provider,
                             std::span<const wem::InterchangeImage> images,
                             const std::filesystem::path& folder, TextureExportCounters& counters,
-                            wem::Diagnostics& diagnostics) {
+                            wem::Diagnostics& diagnostics, const io::ExportProgress* progress) {
+    const io::ExportProgress& said = io::ProgressOr(progress);
+    said.Begin(io::ExportStage::WritingTextures, static_cast<u32>(images.size()));
+    u32 step = 0;
     for (const wem::InterchangeImage& image : images) {
+        said.Step(step++);
         const EncodedTexture png = EncodeInterchangeImage(staged, provider, image);
         if (!png) {
             const std::string what = image.texture < staged.document->textures.size()

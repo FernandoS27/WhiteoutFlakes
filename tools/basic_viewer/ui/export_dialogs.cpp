@@ -12,6 +12,8 @@
 #include "export/mdx_save.h"
 #include "export/model_export_service.h"
 #include "features/game_features.h"
+#include "io/load_task.h"
+#include "io/wem/wem_import.h"
 #include "localization.h"
 #include "export/mdx_export.h"
 #include "settings_ini.h"
@@ -27,6 +29,8 @@
 #include <nfd.hpp>
 
 #include <algorithm>
+#include <array>
+#include <cfloat>
 #include <cstdio>
 #include <iterator>
 #include <whiteout/models/wem/physics/bake.h>
@@ -99,6 +103,54 @@ void UnitsRow(i32& units, const char* tip) {
 wem::LengthUnit UnitAt(i32 units) {
     return units >= 0 && units < static_cast<i32>(wem::kLengthUnits.size()) ? wem::kLengthUnits[static_cast<usize>(units)]
                                                                              : wem::LengthUnit::Centimetre;
+}
+
+constexpr usize kExportStages = static_cast<usize>(io::ExportStage::Writing) + 1;
+
+const char* StageKey(io::ExportStage stage) {
+    switch (stage) {
+    case io::ExportStage::Converting:
+        return "dialog.export.stage.converting";
+    case io::ExportStage::BakingTextures:
+        return "dialog.export.stage.bake_textures";
+    case io::ExportStage::BakingPhysics:
+        return "dialog.export.stage.bake_physics";
+    case io::ExportStage::ReducingKeys:
+        return "dialog.export.stage.reduce_keys";
+    case io::ExportStage::Preparing:
+        return "dialog.export.stage.preparing";
+    case io::ExportStage::WritingTextures:
+        return "dialog.export.stage.textures";
+    case io::ExportStage::Writing:
+        return "dialog.export.stage.writing";
+    }
+    return "dialog.export.stage.preparing";
+}
+
+const char* KindKey(ClipKind kind) {
+    switch (kind) {
+    case ClipKind::Basic:
+        return "dialog.export.clips.kind.basic";
+    case ClipKind::Cinematic:
+        return "dialog.export.clips.kind.cinematic";
+    case ClipKind::Other:
+        return "dialog.export.clips.kind.other";
+    }
+    return "dialog.export.clips.kind.other";
+}
+
+/// Whether @p text holds @p needle, either case (ASCII; the names are).
+bool HoldsFolded(const std::string& text, const std::string& needle) {
+    return needle.empty() || tools::ToLowerAscii(text).find(needle) != std::string::npos;
+}
+
+/// Which model @p clips are: its path and every clip's name, so a renamed or
+/// added clip starts the picks over.
+std::string ClipSource(const std::filesystem::path& model, const wem::Document& clips) {
+    std::string source = io::PathToUtf8(model);
+    for (const wem::Clip& clip : clips.clips)
+        source += '\n' + clip.name;
+    return source;
 }
 
 } // namespace
@@ -230,6 +282,7 @@ void ExportDialogs::ExportMdx() {
     ctx_.app.Edit().PrepareExport();
     PrepareMdxChoices(mdx_.Values(), LowerExtension(target) == ".mdl");
     PreparePhysicsChoices();
+    PrepareClipChoices(mdx_.Values().animations, ClipNaming::Mdx);
     mdx_.Open(std::move(target));
 }
 
@@ -251,6 +304,253 @@ void ExportDialogs::PreparePhysicsChoices() {
     fbx_.Values().bakePhysics = defaults.bakePhysics;
     m3_.Values().baked = baked;
     m3_.Values().bakedKeys = defaults.m3BakedKeys;
+}
+
+// ---- The Animations tab --------------------------------------------------------
+//
+// A World of Warcraft model can hold hundreds of animations, most of them
+// cinematic. The tab lists every clip the export would write, by the name the
+// model gives it and the one the export writes it under, which the user may
+// replace; the names come from the passes the export runs, given the clips
+// still picked, since a variant's number depends on the others kept.
+
+void ExportDialogs::PrepareClipChoices(ClipChoices& c, ClipNaming naming) {
+    std::optional<ExportClipList> list = ctx_.app.Exports().ExportClips();
+    if (!list) {
+        c = ClipChoices{};
+        return;
+    }
+    const std::string source = ClipSource(ctx_.app.Documents().ActiveState().modelPath, list->clips);
+    c.naming = naming;
+    c.stale = true;
+    c.showTab = false;
+    if (source == c.source) {
+        c.clips = std::move(list->clips);
+        return;
+    }
+    c.source = source;
+    c.filter.clear();
+    c.rows.clear();
+    for (u32 clip = 0; clip < list->clips.clips.size(); ++clip) {
+        const wem::Clip& each = list->clips.clips[clip];
+        if (!ListsClip(each))
+            continue;
+        ClipChoices::Row row;
+        row.clip = clip;
+        row.kind = KindOfClip(each);
+        row.physics = clip < list->physics.size() && list->physics[clip];
+        c.rows.push_back(std::move(row));
+    }
+    c.clips = std::move(list->clips);
+}
+
+std::vector<ClipPick> ExportDialogs::ClipPicksOf(const ClipChoices& c) {
+    std::vector<ClipPick> out;
+    for (const ClipChoices::Row& row : c.rows)
+        if (!row.keep || !row.name.empty())
+            out.push_back(ClipPick{row.clip, row.keep, row.name});
+    return out;
+}
+
+u32 ExportDialogs::BakeableOf(u32 bakeable, const ClipChoices& c) {
+    if (c.rows.empty())
+        return bakeable;
+    return static_cast<u32>(
+        std::count_if(c.rows.begin(), c.rows.end(), [](const ClipChoices::Row& row) { return row.keep && row.physics; }));
+}
+
+void ExportDialogs::ClipTabs(ClipChoices& c, const std::function<void()>& rows) {
+    if (c.rows.empty()) {
+        rows();
+        return;
+    }
+    if (!ImGui::BeginTabBar("##exporttabs"))
+        return;
+    if (ImGui::BeginTabItem(i18n::tr("dialog.export.tab.options"))) {
+        rows();
+        ImGui::EndTabItem();
+    }
+    const usize kept =
+        std::count_if(c.rows.begin(), c.rows.end(), [](const ClipChoices::Row& row) { return row.keep; });
+    char label[128];
+    std::snprintf(label, sizeof(label), i18n::tr("dialog.export.tab.clips"), static_cast<unsigned>(kept),
+                  static_cast<unsigned>(c.rows.size()));
+    const ImGuiTabItemFlags flags = c.showTab ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+    c.showTab = false;
+    if (ImGui::BeginTabItem((std::string(label) + "###clips").c_str(), nullptr, flags)) {
+        ClipRows(c);
+        ImGui::EndTabItem();
+    }
+    ImGui::EndTabBar();
+}
+
+void ExportDialogs::ClipRows(ClipChoices& c) {
+    if (c.stale) {
+        std::vector<bool> keep(c.clips.clips.size(), true);
+        for (const ClipChoices::Row& row : c.rows)
+            keep[row.clip] = row.keep;
+        c.named = ExportedClipNames(c.clips, keep, c.naming);
+        c.unpicked = ExportedClipNames(c.clips, {}, c.naming);
+        c.stale = false;
+    }
+    const auto pickAll = [&](const auto& keep) {
+        for (ClipChoices::Row& row : c.rows)
+            row.keep = keep(row);
+        c.stale = true;
+    };
+    if (ImGui::Button(i18n::tr("dialog.export.clips.all")))
+        pickAll([](const ClipChoices::Row&) { return true; });
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("dialog.export.clips.none")))
+        pickAll([](const ClipChoices::Row&) { return false; });
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("dialog.export.clips.basic")))
+        pickAll([](const ClipChoices::Row& row) { return row.kind == ClipKind::Basic; });
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", i18n::tr("dialog.export.clips.basic.tip"));
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("dialog.export.clips.no_cinematics")))
+        pickAll([](const ClipChoices::Row& row) { return row.kind != ClipKind::Cinematic; });
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", i18n::tr("dialog.export.clips.no_cinematics.tip"));
+
+    // The rows the search leaves, by either name or the kind.
+    const std::string needle = tools::ToLowerAscii(c.filter);
+    const auto exportedName = [&](const ClipChoices::Row& row) -> const std::string& {
+        return !row.name.empty() ? row.name : row.keep ? c.named[row.clip] : c.unpicked[row.clip];
+    };
+    std::vector<usize> shown;
+    for (usize r = 0; r < c.rows.size(); ++r) {
+        const ClipChoices::Row& row = c.rows[r];
+        if (HoldsFolded(c.clips.clips[row.clip].name, needle) || HoldsFolded(exportedName(row), needle) ||
+            HoldsFolded(i18n::tr(KindKey(row.kind)), needle))
+            shown.push_back(r);
+    }
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16.0f);
+    ImGui::InputTextWithHint("##clipsearch", i18n::tr("dialog.export.search"), &c.filter);
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("dialog.export.clips.check_shown"))) {
+        for (const usize r : shown)
+            c.rows[r].keep = true;
+        c.stale = true;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("dialog.export.clips.uncheck_shown"))) {
+        for (const usize r : shown)
+            c.rows[r].keep = false;
+        c.stale = true;
+    }
+    if (!needle.empty()) {
+        char line[64];
+        std::snprintf(line, sizeof(line), i18n::tr("dialog.export.clips.shown"), static_cast<unsigned>(shown.size()));
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", line);
+    }
+
+    const ImGuiTableFlags flags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV |
+                                  ImGuiTableFlags_BordersOuter | ImGuiTableFlags_SizingStretchProp;
+    const ImVec2 size(ImGui::GetFontSize() * 42.0f, ImGui::GetTextLineHeightWithSpacing() * 20.0f);
+    if (!ImGui::BeginTable("##clips", 5, flags, size))
+        return;
+    ImGui::TableSetupScrollFreeze(0, 1);
+    ImGui::TableSetupColumn("##keep", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight());
+    ImGui::TableSetupColumn(i18n::tr("dialog.export.clips.name"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
+    ImGui::TableSetupColumn(i18n::tr("dialog.export.clips.exported"), ImGuiTableColumnFlags_WidthStretch, 1.3f);
+    ImGui::TableSetupColumn(i18n::tr("dialog.export.clips.kind"), ImGuiTableColumnFlags_WidthFixed,
+                            ImGui::GetFontSize() * 5.0f);
+    ImGui::TableSetupColumn(i18n::tr("dialog.export.clips.length"), ImGuiTableColumnFlags_WidthFixed,
+                            ImGui::GetFontSize() * 3.5f);
+    ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
+    for (i32 column = 0; column < 5; ++column) {
+        ImGui::TableSetColumnIndex(column);
+        ImGui::TableHeader(ImGui::TableGetColumnName(column));
+        if (column == 2 && ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", i18n::tr("dialog.export.clips.exported.tip"));
+        if (column == 3 && ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", i18n::tr("dialog.export.clips.kind.tip"));
+    }
+    ImGuiListClipper clipper;
+    clipper.Begin(static_cast<int>(shown.size()));
+    while (clipper.Step()) {
+        for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
+            ClipChoices::Row& row = c.rows[shown[static_cast<usize>(i)]];
+            const wem::Clip& clip = c.clips.clips[row.clip];
+            ImGui::PushID(static_cast<int>(row.clip));
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            if (ImGui::Checkbox("##keep", &row.keep))
+                c.stale = true;
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(clip.name.c_str());
+            ImGui::TableNextColumn();
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::BeginDisabled(!row.keep);
+            ImGui::InputTextWithHint("##name", (row.keep ? c.named[row.clip] : c.unpicked[row.clip]).c_str(),
+                                     &row.name);
+            ImGui::EndDisabled();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(i18n::tr(KindKey(row.kind)));
+            ImGui::TableNextColumn();
+            ImGui::Text("%.2f", static_cast<double>(clip.duration));
+            ImGui::PopID();
+        }
+    }
+    ImGui::EndTable();
+}
+
+// ---- Running a write -----------------------------------------------------------
+//
+// A conversion that bakes physics or writes a hundred textures takes long
+// enough to look like a hang, so it runs on the task thread behind the progress
+// modal, each stage named and counted. The conversion's read of the model on
+// screen alone comes back to this thread (ExportHooks::onHost).
+
+void ExportDialogs::RunExport(std::string operation, const char* titleKey, const std::filesystem::path& target,
+                              ExportRun run, std::function<void(const ExportOutcome& outcome, bool cancelled)> after) {
+    struct Job {
+        ExportOutcome outcome;
+    };
+    auto job = std::make_shared<Job>();
+    // Read here: the task thread reads no catalog.
+    std::array<std::string, kExportStages> stages;
+    for (usize s = 0; s < kExportStages; ++s)
+        stages[s] = i18n::tr(StageKey(static_cast<io::ExportStage>(s)));
+    char title[512];
+    std::snprintf(title, sizeof(title), i18n::tr(titleKey), io::PathToUtf8(target.filename()).c_str());
+    std::shared_ptr<HostCalls> host = ctx_.app.Exports().Host();
+    ctx_.app.Tasks().Run(
+        title,
+        [job, run = std::move(run), stages, host](io::ProgressMonitor& monitor) {
+            // One call at a time, from whichever thread the stage runs on.
+            u32 total = 0;
+            io::ExportProgress progress;
+            progress.stage = [&](io::ExportStage stage, u32 count) {
+                total = count;
+                monitor.Begin(stages[static_cast<usize>(stage)], count);
+            };
+            progress.step = [&](u32 done) {
+                if (total != 0)
+                    monitor.SetProgress(static_cast<f64>(done), static_cast<f64>(total));
+            };
+            progress.cancelled = [&] { return monitor.Cancelled(); };
+            ExportHooks hooks;
+            hooks.progress = &progress;
+            hooks.onHost = [&](const std::function<void()>& work) {
+                return host->Call(work, [&] { return monitor.Cancelled(); });
+            };
+            job->outcome = run(hooks);
+            return io::TaskResult::Ok();
+        },
+        [job, operation = std::move(operation), after = std::move(after)](const io::TaskOutcome& done) {
+            // A stop asked once the file was written leaves it written.
+            const bool cancelled = done.cancelled && !job->outcome.ok;
+            if (cancelled)
+                std::fprintf(stderr, "[viewer] %s: cancelled\n", operation.c_str());
+            else
+                LogOutcome(operation, job->outcome);
+            if (after)
+                after(job->outcome, cancelled);
+        });
 }
 
 // A WEM model is offered both generations, preselected on the one on screen; a
@@ -292,6 +592,7 @@ void ExportDialogs::ExportM3() {
     ctx_.app.Edit().PrepareExport();
     PreparePhysicsChoices();
     PrepareM3Choices(m3_.Values());
+    PrepareClipChoices(m3_.Values().animations, ClipNaming::M3);
     m3_.Open(std::move(target));
 }
 
@@ -315,6 +616,7 @@ void ExportDialogs::ExportGltf() {
         return;
     ctx_.app.Edit().PrepareExport();
     PreparePhysicsChoices();
+    PrepareClipChoices(gltf_.Values().animations, ClipNaming::Own);
     gltf_.Open(std::move(target));
 }
 
@@ -341,6 +643,7 @@ void ExportDialogs::ExportFbx() {
         return;
     ctx_.app.Edit().PrepareExport();
     PreparePhysicsChoices();
+    PrepareClipChoices(fbx_.Values().animations, ClipNaming::Own);
     fbx_.Open(std::move(target));
 }
 
@@ -352,23 +655,37 @@ bool ExportDialogs::OpenForShot(std::string_view dialog) {
         return p;
     };
     PreparePhysicsChoices();
+    // `-clips`: the same modal on its Animations tab.
+    const bool clips = dialog.ends_with("-clips");
+    if (clips)
+        dialog.remove_suffix(std::string_view("-clips").size());
     if (dialog == "dialog-mdx" || dialog == "dialog-mdl") {
         const std::filesystem::path shot = withExtension(dialog == "dialog-mdl" ? ".mdl" : ".mdx");
         PrepareMdxChoices(mdx_.Values(), dialog == "dialog-mdl");
+        PrepareClipChoices(mdx_.Values().animations, ClipNaming::Mdx);
+        mdx_.Values().animations.showTab = clips;
         mdx_.Open(shot);
     }
     else if (dialog == "dialog-m3") {
         PrepareM3Choices(m3_.Values());
+        PrepareClipChoices(m3_.Values().animations, ClipNaming::M3);
+        m3_.Values().animations.showTab = clips;
         m3_.Open(withExtension(".m3"));
     }
-    else if (dialog == "dialog-gltf")
+    else if (dialog == "dialog-gltf") {
+        PrepareClipChoices(gltf_.Values().animations, ClipNaming::Own);
+        gltf_.Values().animations.showTab = clips;
         gltf_.Open(withExtension(".glb"));
+    }
     else if (dialog == "dialog-obj") {
         obj_.Values().current = ctx_.app.Exports().CurrentPose();
         obj_.Open(withExtension(".obj"));
     }
-    else if (dialog == "dialog-fbx")
+    else if (dialog == "dialog-fbx") {
+        PrepareClipChoices(fbx_.Values().animations, ClipNaming::Own);
+        fbx_.Values().animations.showTab = clips;
         fbx_.Open(withExtension(".fbx"));
+    }
     else if (dialog == "dialog-saveas" || dialog == "dialog-saveas-mdl") {
         saveAs_.Values().mdl = dialog == "dialog-saveas-mdl";
         saveAs_.Open(withExtension(saveAs_.Values().mdl ? ".mdl" : ".mdx"));
@@ -515,7 +832,7 @@ void ExportDialogs::MdxRows(MdxChoices& o, bool folderHints) {
     }
     ImGui::EndDisabled();
     ReduceKeysRow(o.reduceKeys, o.reducePercent);
-    BakePhysicsRow(o.bakeable, o.bakePhysics);
+    BakePhysicsRow(BakeableOf(o.bakeable, o.animations), o.bakePhysics);
 
     // The particle rows are World of Warcraft's emitters too.
     if (!o.wow)
@@ -572,6 +889,7 @@ MdxExportOptions ExportDialogs::MdxOptionsOf(const MdxChoices& o, bool rememberP
             options.bakeRuns = {ctx_.app.Edit().SharedSimulateRecording()};
         SaveExportPhysics({o.bakePhysics, LoadExportPhysics().m3BakedKeys});
     }
+    options.clips = ClipPicksOf(o.animations);
     // In Edit Mode the dialog's fields are the model's setting (C12),
     // journalled as one entry like the LODs section's.
     if (o.lodEditing)
@@ -667,6 +985,7 @@ M3ExportOptions ExportDialogs::M3OptionsOf(const M3Choices& o) {
         options.bakedKeys = o.bakedKeys;
         SaveExportPhysics({LoadExportPhysics().bakePhysics, o.bakedKeys});
     }
+    options.clips = ClipPicksOf(o.animations);
     return options;
 }
 
@@ -785,6 +1104,10 @@ void ExportDialogs::OpenCommit(std::filesystem::path archive, CommitGame game) {
         PrepareM3Choices(o.m3);
     }
     PreparePhysicsChoices();
+    if (game == CommitGame::Warcraft3)
+        PrepareClipChoices(o.mdx.animations, ClipNaming::Mdx);
+    else
+        PrepareClipChoices(o.m3.animations, ClipNaming::M3);
     o.mdx.bakeable = mdx_.Values().bakeable;
     o.mdx.bakePhysics = mdx_.Values().bakePhysics;
     o.m3.baked = m3_.Values().baked;
@@ -792,38 +1115,44 @@ void ExportDialogs::OpenCommit(std::filesystem::path archive, CommitGame game) {
     commit_.Open(std::move(archive));
 }
 
+void ExportDialogs::CommitRows(CommitChoices& o) {
+    ImGui::TextUnformatted(i18n::tr("dialog.commit.archive"));
+    ImGui::SameLine();
+    ImGui::TextUnformatted(io::PathToUtf8(commit_.Target().filename()).c_str());
+    ImGui::TextDisabled("%s", i18n::tr(ArchiveKindKey(o.kind)));
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 22.0f);
+    ImGui::InputText(i18n::tr("dialog.commit.model_path"), &o.modelPath);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", i18n::tr("dialog.commit.model_path.tip"));
+    ImGui::TextDisabled("%s", i18n::tr("dialog.commit.replace"));
+    if (const char* list = ImportListName(o.kind)) {
+        char line[256];
+        std::snprintf(line, sizeof(line), i18n::tr("dialog.commit.import_list"), list);
+        ImGui::TextDisabled("%s", line);
+    }
+    ImGui::Separator();
+    if (o.game == CommitGame::Warcraft3 && o.convert)
+        MdxRows(o.mdx, false);
+    else if (o.game == CommitGame::Warcraft3)
+        ImGui::Checkbox(i18n::tr("dialog.commit.files"), &o.files);
+    else if (o.convert)
+        M3Rows(o.m3, false);
+    else
+        M3SaveRows(o.m3Save, {}, false);
+    if (!o.error.empty()) {
+        ImGui::Separator();
+        ui::ErrorText(i18n::tr("dialog.commit.failed"), o.error.c_str());
+    }
+}
+
 void ExportDialogs::BuildCommit() {
     ModelExportService& exports = ctx_.app.Exports();
     commit_.Draw(
         "dialog.commit.title", "dialog.commit.confirm",
         [&](CommitChoices& o) {
-            ImGui::TextUnformatted(i18n::tr("dialog.commit.archive"));
-            ImGui::SameLine();
-            ImGui::TextUnformatted(io::PathToUtf8(commit_.Target().filename()).c_str());
-            ImGui::TextDisabled("%s", i18n::tr(ArchiveKindKey(o.kind)));
-            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 22.0f);
-            ImGui::InputText(i18n::tr("dialog.commit.model_path"), &o.modelPath);
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", i18n::tr("dialog.commit.model_path.tip"));
-            ImGui::TextDisabled("%s", i18n::tr("dialog.commit.replace"));
-            if (const char* list = ImportListName(o.kind)) {
-                char line[256];
-                std::snprintf(line, sizeof(line), i18n::tr("dialog.commit.import_list"), list);
-                ImGui::TextDisabled("%s", line);
-            }
-            ImGui::Separator();
-            if (o.game == CommitGame::Warcraft3 && o.convert)
-                MdxRows(o.mdx, false);
-            else if (o.game == CommitGame::Warcraft3)
-                ImGui::Checkbox(i18n::tr("dialog.commit.files"), &o.files);
-            else if (o.convert)
-                M3Rows(o.m3, false);
-            else
-                M3SaveRows(o.m3Save, {}, false);
-            if (!o.error.empty()) {
-                ImGui::Separator();
-                ui::ErrorText(i18n::tr("dialog.commit.failed"), o.error.c_str());
-            }
+            ClipChoices none;
+            ClipChoices& clips = !o.convert ? none : o.game == CommitGame::Warcraft3 ? o.mdx.animations : o.m3.animations;
+            ClipTabs(clips, [&] { CommitRows(o); });
         },
         [&](const std::filesystem::path& archive, const CommitChoices& o) {
             // Stays open on failure, saying why: a path to fix, an archive
@@ -838,11 +1167,24 @@ void ExportDialogs::BuildCommit() {
                 state.error = line;
                 return false;
             }
+            if (o.convert) {
+                // Behind the progress modal; one that fails opens this again,
+                // saying why.
+                ExportRun run = wc3 ? exports.PrepareCommitMdx(archive, path, MdxOptionsOf(o.mdx, false))
+                                    : exports.PrepareCommitM3(archive, path, M3OptionsOf(o.m3));
+                state.error.clear();
+                RunExport(wc3 ? "Commit MDX" : "Commit M3", "dialog.commit.progress", archive, std::move(run),
+                          [this, archive](const ExportOutcome& outcome, bool cancelled) {
+                              if (outcome.ok || cancelled)
+                                  return;
+                              commit_.Values().error = outcome.error;
+                              commit_.Open(archive);
+                          });
+                return true;
+            }
             const ExportOutcome outcome =
-                wc3 ? exports.CommitMdx(archive, path,
-                                        o.convert ? std::optional(MdxOptionsOf(o.mdx, false)) : std::nullopt, o.files)
-                    : exports.CommitM3(archive, path, o.convert ? std::optional(M3OptionsOf(o.m3)) : std::nullopt,
-                                       M3SaveOptionsOf(o.m3Save));
+                wc3 ? exports.CommitMdx(archive, path, std::nullopt, o.files)
+                    : exports.CommitM3(archive, path, std::nullopt, M3SaveOptionsOf(o.m3Save));
             LogOutcome(wc3 ? "Commit MDX" : "Commit M3", outcome);
             state.error = outcome.ok ? std::string{} : outcome.error;
             return outcome.ok;
@@ -896,15 +1238,16 @@ void ExportDialogs::Build() {
             return true;
         });
 
-    mdx_.Draw("dialog.mdx.title", "dialog.mdx.export", [&](MdxChoices& o) { MdxRows(o); },
+    mdx_.Draw("dialog.mdx.title", "dialog.mdx.export", [&](MdxChoices& o) { ClipTabs(o.animations, [&] { MdxRows(o); }); },
               [&](const std::filesystem::path& target, const MdxChoices& o) {
-                  LogOutcome("Export MDX", exports.ExportMdx(target, MdxOptionsOf(o, true)));
+                  RunExport("Export MDX", "dialog.export.progress", target,
+                            exports.PrepareMdx(target, MdxOptionsOf(o, true)));
                   return true;
               });
 
-    m3_.Draw("dialog.m3.title", "dialog.mdx.export", [&](M3Choices& o) { M3Rows(o); },
+    m3_.Draw("dialog.m3.title", "dialog.mdx.export", [&](M3Choices& o) { ClipTabs(o.animations, [&] { M3Rows(o); }); },
              [&](const std::filesystem::path& target, const M3Choices& o) {
-                 LogOutcome("Export M3", exports.ExportM3(target, M3OptionsOf(o)));
+                 RunExport("Export M3", "dialog.export.progress", target, exports.PrepareM3(target, M3OptionsOf(o)));
                  return true;
              });
 
@@ -913,7 +1256,7 @@ void ExportDialogs::Build() {
     const bool binary = LowerExtension(gltf_.Target()) != ".gltf";
     gltf_.Draw(
         "dialog.gltf.title", "dialog.mdx.export",
-        [&](GltfChoices& o) {
+        [&](GltfChoices& o) { ClipTabs(o.animations, [&] {
             ImGui::TextUnformatted(i18n::tr("dialog.gltf.prompt"));
             ImGui::TextDisabled("%s", i18n::tr(binary ? "dialog.gltf.glb" : "dialog.gltf.gltf"));
             ImGui::TextDisabled("%s", i18n::tr("dialog.gltf.units"));
@@ -923,8 +1266,8 @@ void ExportDialogs::Build() {
             ImGui::TextDisabled("%s: png", i18n::tr("dialog.mdx.convert_to"));
             ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.export_hint"));
             ImGui::EndDisabled();
-            BakePhysicsRow(o.bakeable, o.bakePhysics);
-        },
+            BakePhysicsRow(BakeableOf(o.bakeable, o.animations), o.bakePhysics);
+        }); },
         [&](const std::filesystem::path& target, const GltfChoices& o) {
             GltfExportOptions options;
             options.binary = binary;
@@ -935,7 +1278,8 @@ void ExportDialogs::Build() {
                     options.bakeRuns = {ctx_.app.Edit().SharedSimulateRecording()};
                 SaveExportPhysics({o.bakePhysics, LoadExportPhysics().m3BakedKeys});
             }
-            LogOutcome("Export glTF", exports.ExportGltf(target, options));
+            options.clips = ClipPicksOf(o.animations);
+            RunExport("Export glTF", "dialog.export.progress", target, exports.PrepareGltf(target, options));
             return true;
         });
 
@@ -988,13 +1332,13 @@ void ExportDialogs::Build() {
                     options.bakeRuns = {ctx_.app.Edit().SharedSimulateRecording()};
                 SaveExportPhysics({o.bakePhysics, LoadExportPhysics().m3BakedKeys});
             }
-            LogOutcome("Export OBJ", exports.ExportObj(target, options));
+            RunExport("Export OBJ", "dialog.export.progress", target, exports.PrepareObj(target, options));
             return true;
         });
 
     fbx_.Draw(
         "dialog.fbx.title", "dialog.mdx.export",
-        [&](FbxChoices& o) {
+        [&](FbxChoices& o) { ClipTabs(o.animations, [&] {
             ImGui::TextUnformatted(i18n::tr("dialog.fbx.prompt"));
             ImGui::TextDisabled("%s", i18n::tr("dialog.fbx.files"));
             ImGui::Separator();
@@ -1021,8 +1365,8 @@ void ExportDialogs::Build() {
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", i18n::tr("dialog.fbx.embed.tip"));
             ImGui::EndDisabled();
-            BakePhysicsRow(o.bakeable, o.bakePhysics);
-        },
+            BakePhysicsRow(BakeableOf(o.bakeable, o.animations), o.bakePhysics);
+        }); },
         [&](const std::filesystem::path& target, const FbxChoices& o) {
             FbxExportOptions options;
             options.textures = o.textures;
@@ -1040,7 +1384,8 @@ void ExportDialogs::Build() {
                     options.bakeRuns = {ctx_.app.Edit().SharedSimulateRecording()};
                 SaveExportPhysics({o.bakePhysics, LoadExportPhysics().m3BakedKeys});
             }
-            LogOutcome("Export FBX", exports.ExportFbx(target, options));
+            options.clips = ClipPicksOf(o.animations);
+            RunExport("Export FBX", "dialog.export.progress", target, exports.PrepareFbx(target, options));
             return true;
         });
 

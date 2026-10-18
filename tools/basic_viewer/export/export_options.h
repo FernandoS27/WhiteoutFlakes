@@ -4,7 +4,8 @@
 // What each model conversion is asked to do, filled the same way by its dialog
 // and by its command-line flags. Device-free, so the command-line parser's G0
 // test can hold them. Each has a `reflect()`, which `doc_save options` patches
-// through (MCP_NEXT_PLAN.md 3.5); the bake runs are the editor's, not options.
+// through (MCP_NEXT_PLAN.md 3.5); the bake runs are the editor's, not options,
+// and the clips are the dialog's Animations tab's.
 // ============================================================================
 
 #include <whiteout/models/wem/interchange.h>
@@ -14,6 +15,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace whiteout::models::wem {
 struct BakeRun;
@@ -49,6 +51,15 @@ enum class BakeQuality : unsigned char {
 enum class MdxParticles : unsigned char {
     Pre2,      ///< Warcraft III's own particle emitter, as before.
     PopcornFx, ///< A PopcornFX effect built with cornsyrup.exe (a CORN node).
+};
+
+/// One clip as the export dialog's Animations tab leaves it, by its index in
+/// the document the export converts: for a `.m2`, its sequence's.
+struct ClipPick {
+    u32 clip = 0;
+    bool keep = true;
+    /// The name it is written under, over the export's own; empty keeps that.
+    std::string name;
 };
 
 /// Through WEM into Warcraft III (`--export-mdx`).
@@ -94,6 +105,8 @@ struct MdxExportOptions {
     /// the editor's recordings where they still hold.
     bool bakePhysics = false;
     std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
+    /// The clips left out and renamed; one not listed goes as the export names it.
+    std::vector<ClipPick> clips;
 
     template <class V>
     void reflect(V& v) {
@@ -137,6 +150,8 @@ struct M3ExportOptions {
     /// Baked clips as their keys, their bodies off there (D6); off, from their
     /// source with the game's physics.
     bool bakedKeys = false;
+    /// As `MdxExportOptions::clips`.
+    std::vector<ClipPick> clips;
 
     template <class V>
     void reflect(V& v) {
@@ -161,6 +176,8 @@ struct GltfExportOptions {
     /// As `MdxExportOptions::bakePhysics`.
     bool bakePhysics = false;
     std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
+    /// As `MdxExportOptions::clips`.
+    std::vector<ClipPick> clips;
 
     template <class V>
     void reflect(V& v) {
@@ -235,6 +252,8 @@ struct FbxExportOptions {
     /// As `MdxExportOptions::bakePhysics`.
     bool bakePhysics = false;
     std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
+    /// As `MdxExportOptions::clips`.
+    std::vector<ClipPick> clips;
 
     template <class V>
     void reflect(V& v) {

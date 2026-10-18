@@ -38,6 +38,7 @@
 #include <string>
 
 namespace whiteout::models::wem {
+struct BakeExportWatch;
 struct BakeHooks;
 struct BakeRun;
 struct M3ExportMap; // converters.h
@@ -128,6 +129,47 @@ std::shared_ptr<WemDocument> ParseGltfFile(const std::filesystem::path& path);
 // Staging
 // ============================================================================
 
+/// What an export is doing, for a host's progress bar.
+enum class ExportStage : u8 {
+    Converting,      ///< The model on screen made a WEM document.
+    BakingTextures,  ///< Maps made out of the source's own: folds, effect cards, surfaces.
+    BakingPhysics,   ///< The clips' physics, clip by clip.
+    ReducingKeys,    ///< Keys reduced, clip by clip.
+    Preparing,       ///< The document staged for the format: derived, crossed, rescaled.
+    WritingTextures, ///< The texture files, one by one.
+    Writing,         ///< The model's own file.
+};
+
+/// Where an export says how far it got, and asks whether to stop. Any member
+/// may be empty; a stage that cannot count itself says 0.
+struct ExportProgress {
+    std::function<void(ExportStage stage, u32 total)> stage;
+    std::function<void(u32 done)> step;
+    std::function<bool()> cancelled;
+
+    void Begin(ExportStage at, u32 total = 0) const {
+        if (stage)
+            stage(at, total);
+    }
+    void Step(u32 done) const {
+        if (step)
+            step(done);
+    }
+    bool Cancelled() const {
+        return cancelled && cancelled();
+    }
+};
+
+/// @p progress, or one that says nothing.
+inline const ExportProgress& ProgressOr(const ExportProgress* progress) {
+    static const ExportProgress none;
+    return progress != nullptr ? *progress : none;
+}
+
+/// @p watch saying an export's bake through @p progress, its clips and then
+/// its reduction each a stage, and asking it whether to stop.
+void WatchExportBake(const ExportProgress& progress, wem::BakeExportWatch& watch);
+
 struct WemStagingOptions {
     /// @brief Multiply every length in the staged document by this.
     ///
@@ -177,6 +219,9 @@ struct WemStagingOptions {
     /// (EDIT_MODE_SOFTBODY_DESIGN.md §12): what every written file gets. Off
     /// for Game preview, which draws a soft body by the host's deform.
     bool expandSoft = true;
+    /// What the bake and the reduction say as they go; a stop asked fails the
+    /// staging after the bake. Null says nothing.
+    const ExportProgress* progress = nullptr;
 };
 
 /// @brief What staging had to do to make @p source convertible as a profile.

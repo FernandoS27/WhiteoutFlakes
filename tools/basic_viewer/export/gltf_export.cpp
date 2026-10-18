@@ -113,7 +113,10 @@ void ExportImages(const GltfExportRequest& request, const wem::Document& documen
     const fs::path targetDir = subject.outPath.parent_path();
     const std::vector<NormalPacking> packings = NormalPackings(asset, authoredXInAlpha);
     TextureExportCounters& counters = report.textures;
+    const io::ExportProgress& progress = io::ProgressOr(subject.progress);
+    progress.Begin(io::ExportStage::WritingTextures, static_cast<u32>(asset.images.size()));
     for (std::size_t imageIndex = 0; imageIndex < asset.images.size(); ++imageIndex) {
+        progress.Step(static_cast<u32>(imageIndex));
         gltf::Image& image = asset.images[imageIndex];
         const std::optional<u32> index = TextureBehindImage(document, image);
         if (!index) {
@@ -181,6 +184,7 @@ GltfExportReport ExportModelAsGltf(const GltfExportRequest& request) {
     staging.units = wem::LengthUnit::Metre; // glTF's own unit
     staging.bakePhysics = options.bakePhysics;
     staging.bakeRuns = options.bakeRuns;
+    staging.clips = options.clips;
     staging.teamColor = request.teamColor;
     StagedInterchange staged = StageInterchangeExport(subject, staging, report);
     if (!staged.document)
@@ -199,7 +203,12 @@ GltfExportReport ExportModelAsGltf(const GltfExportRequest& request) {
 
     if (options.textures)
         ExportImages(request, document, staged.baked.baked, staged.authoredSc2, asset, report);
+    if (io::ProgressOr(subject.progress).Cancelled()) {
+        report.error = "the export was cancelled";
+        return report;
+    }
 
+    io::ProgressOr(subject.progress).Begin(io::ExportStage::Writing);
     report.error = WriteAsset(asset, subject.outPath, options.binary);
     if (!report.error.empty())
         return report;

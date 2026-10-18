@@ -55,6 +55,8 @@ struct InterchangeStaging {
     bool textures = true;
     bool bakePhysics = false;
     std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
+    /// The clips left out and renamed (`MdxExportOptions::clips`).
+    std::vector<ClipPick> clips;
     /// The team colour a StarCraft II or Heroes surface is baked in, packed like
     /// `Actor::teamColor` (r | g<<8 | b<<16).
     u32 teamColor = 0x000000FFu;
@@ -94,6 +96,7 @@ EncodedTexture EncodeInterchangeImage(const StagedInterchange& staged,
 void WriteInterchangeImages(const StagedInterchange& staged, io::IContentProvider* provider,
                             std::span<const ::whiteout::models::wem::InterchangeImage> images,
                             const std::filesystem::path& folder, TextureExportCounters& counters,
-                            ::whiteout::models::wem::Diagnostics& diagnostics);
+                            ::whiteout::models::wem::Diagnostics& diagnostics,
+                            const io::ExportProgress* progress = nullptr);
 
 } // namespace whiteout::flakes

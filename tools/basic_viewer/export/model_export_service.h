@@ -23,8 +23,13 @@
 #include "export/export_options.h"
 #include "whiteout/flakes/types.h"
 
+#include <whiteout/models/wem/document.h>
+
+#include <condition_variable>
 #include <filesystem>
 #include <functional>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -110,6 +115,42 @@ struct ExportOutcome {
 /// failure or the summary. @p operation is "Export M3", "Save M3", ...
 void LogOutcome(std::string_view operation, const ExportOutcome& outcome);
 
+/// What an export run off the host thread is handed there (ExportDialogs):
+/// where it says how far it got, and how it reads the model on screen
+/// (`ExportSubject::progress`, `ExportSubject::onHost`).
+struct ExportHooks {
+    const io::ExportProgress* progress = nullptr;
+    std::function<bool(const std::function<void()>& work)> onHost;
+};
+
+/// An export with all it reads of the viewer taken: its write runs on the
+/// thread that calls it, with @p hooks.
+using ExportRun = std::function<ExportOutcome(const ExportHooks& hooks)>;
+
+/// Work an export's task hands the host thread, run there at the next Pump.
+class HostCalls {
+public:
+    /// Returns once @p work has run on the host thread: true. False when
+    /// @p stop said so first, and @p work never runs.
+    bool Call(const std::function<void()>& work, const std::function<bool()>& stop);
+    /// Host thread, once a frame.
+    void Pump();
+
+private:
+    struct Pending;
+    std::mutex mu_;
+    std::condition_variable ran_;
+    std::vector<std::shared_ptr<Pending>> queue_;
+};
+
+/// The clips an export dialog's Animations tab lists for the model on screen.
+struct ExportClipList {
+    /// The export's clips, by index, with no tracks (`ClipsOf`).
+    ::whiteout::models::wem::Document clips;
+    /// Per clip: the physics bake acts in it (`wem::UnbakedPhysicsClips`).
+    std::vector<bool> physics;
+};
+
 class ModelExportService {
 public:
     /// @p edit holds the conversion's optimize setting, which Export to WEM
@@ -134,6 +175,11 @@ public:
     /// parsed `.m2`, whose `.phys` runs in every clip. 0 for anything else.
     u32 PhysicsClips() const;
 
+    /// The clips of a World of Warcraft model on screen, as its export lists
+    /// them: the held document's, else a Preview's parsed `.m2` sequences in
+    /// the order its import makes them clips. Nothing for any other model.
+    std::optional<ExportClipList> ExportClips() const;
+
     /// The levels-of-detail setting an MDX export of the model on screen
     /// starts from: the held document's, else what the import will record from
     /// a Preview's parsed `.mdx` (its own ratios and that it had a ladder, by
@@ -151,6 +197,23 @@ public:
     ExportOutcome ExportGltf(const std::filesystem::path& outPath, const GltfExportOptions& options);
     ExportOutcome ExportObj(const std::filesystem::path& outPath, const ObjExportOptions& options);
     ExportOutcome ExportFbx(const std::filesystem::path& outPath, const FbxExportOptions& options);
+
+    /// The exports above, made on the host thread for a write run on another
+    /// (ExportDialogs' progress modal): `ExportMdx` is `PrepareMdx(...)({})`.
+    ExportRun PrepareMdx(const std::filesystem::path& outPath, const MdxExportOptions& options);
+    ExportRun PrepareM3(const std::filesystem::path& outPath, const M3ExportOptions& options);
+    ExportRun PrepareGltf(const std::filesystem::path& outPath, const GltfExportOptions& options);
+    ExportRun PrepareObj(const std::filesystem::path& outPath, const ObjExportOptions& options);
+    ExportRun PrepareFbx(const std::filesystem::path& outPath, const FbxExportOptions& options);
+    /// The commits that convert, made the same way.
+    ExportRun PrepareCommitMdx(const std::filesystem::path& archive, const std::string& modelPath,
+                               const MdxExportOptions& options);
+    ExportRun PrepareCommitM3(const std::filesystem::path& archive, const std::string& modelPath,
+                              const M3ExportOptions& options);
+    /// Where a prepared export's task hands the host thread its conversion.
+    const std::shared_ptr<HostCalls>& Host() const {
+        return host_;
+    }
 
     /// The clip and time on screen, for an export that bakes a pose: Edit
     /// Mode's playhead, or the playing sequence. Nothing when nothing plays.
@@ -184,17 +247,11 @@ private:
     ExportSubject SubjectFor(renderer::model::IModelSource& source,
                              const std::filesystem::path& outPath) const;
 
-    /// What both commits share: @p write puts the model at the path it is
-    /// handed, inside a staging folder, and everything the folder then holds
-    /// is committed. @p importFlag is what a new import list entry is flagged.
-    ExportOutcome CommitStaged(const std::filesystem::path& archive, CommitGame game,
-                               const std::string& modelPath, u8 importFlag,
-                               const std::function<ExportOutcome(const std::filesystem::path& modelFile)>& write);
-
     renderer::RenderService& service_;
     DocumentManager& documents_;
     PlaybackController& playback_;
     const EditService& edit_;
+    std::shared_ptr<HostCalls> host_ = std::make_shared<HostCalls>();
 };
 
 } // namespace whiteout::flakes

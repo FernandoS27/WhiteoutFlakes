@@ -6,6 +6,7 @@
 // WEM each foreign-format export starts with.
 // ============================================================================
 
+#include "export_options.h"
 #include "whiteout/flakes/model_source.h"
 #include "whiteout/flakes/types.h"
 
@@ -15,13 +16,17 @@
 
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
+#include <span>
 #include <string>
+#include <vector>
 
 namespace whiteout::flakes {
 
 namespace io {
 class IContentProvider;
+struct ExportProgress;
 struct WemExportOptions;
 }
 
@@ -45,6 +50,15 @@ struct ExportSubject {
     /// A `.m3` read out of a storage converts as that install's game, not as
     /// its version says (EDIT_MODE_SC2_PROFILE_PLAN.md P8).
     std::optional<::whiteout::models::wem::ProfileId> m3Profile;
+    /// Where the export says how far it got, and asks whether to stop. Null
+    /// says nothing.
+    const io::ExportProgress* progress = nullptr;
+    /// For an export run off the host thread (ExportDialogs): runs @p work,
+    /// the conversion's read of @ref source and @ref document, on the host
+    /// thread and returns once it has, false when it did not. The host goes on
+    /// filling a model in as it plays it (a `.m2`'s `.anim` files, Diablo
+    /// III's clips). Empty runs it in place.
+    std::function<bool(const std::function<void()>& work)> onHost;
 };
 
 /// What an export did with the textures of the model it wrote.
@@ -91,9 +105,21 @@ std::string WriteModelFile(const std::filesystem::path& path,
                            const std::function<void(const std::string& utf8Path)>& write);
 
 /// @p subject's model as a WEM document: a copy of the held one, or its source
-/// converted. Appends what the export cost to @p report and, on failure, fails
-/// it and returns nothing.
+/// converted, its clips as @p clips leave them (`PickExportClips`). Appends
+/// what the export cost to @p report and, on failure, fails it and returns
+/// nothing.
 std::optional<::whiteout::models::wem::Document> ConvertThroughWem(
-    const ExportSubject& subject, const io::WemExportOptions& options, ConversionReport& report);
+    const ExportSubject& subject, const io::WemExportOptions& options, ConversionReport& report,
+    std::span<const ClipPick> clips = {},
+    std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>>* runs = nullptr);
+
+/// @p document's clips as the export dialog's Animations tab leaves them,
+/// before anything bakes them: each left out removed, with the rows and test
+/// poses that name it as `edit::RemoveClip` remaps them, and each renamed
+/// carrying its name (`io::kExportClipName`). A global loop always stays.
+/// @p runs follow their clips; one of a clip left out goes.
+void PickExportClips(::whiteout::models::wem::Document& document, std::span<const ClipPick> clips,
+                     std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>>* runs,
+                     ::whiteout::models::wem::Diagnostics& diagnostics);
 
 } // namespace whiteout::flakes

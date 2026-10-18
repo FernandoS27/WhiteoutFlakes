@@ -2057,6 +2057,8 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/basic_viewer/export/mdx_export.cpp
     # "Export to M3": the same crossing pointed at StarCraft II.
     tools/basic_viewer/export/m3_export.cpp
+    # The clips an export dialog's Animations tab lists, named as each export names them.
+    tools/basic_viewer/export/export_clips.cpp
     # The host physics a pose stage's bake steps (WEM_ANIMATION_RUNTIME_DESIGN.md
     # §5.2), which the editor's preview borrows.
     tools/basic_viewer/export/pose_stage_physics.cpp

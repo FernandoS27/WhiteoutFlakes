@@ -833,6 +833,8 @@ MdxLodResult GenerateLodLadder(wem::Document& document, const wem::LodExport& se
 WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId profile,
                                   wem::Document& scratch, const WemStagingOptions& options,
                                   const wem::StageHooks* hooks) {
+    const ExportProgress& progress = ProgressOr(options.progress);
+    progress.Begin(ExportStage::Preparing);
     // The clips' physics (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6): a game with
     // none bakes the clips the physics acts in when asked; a game with
     // switches plays a baked clip from its source unless asked for its keys.
@@ -869,12 +871,20 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
             // A `.m2` clip runs once or loops as the game plays it, which the
             // table knows and the flag its import read does not.
             ::whiteout::models::cross::CrossM2Looping(baked);
+            wem::BakeExportWatch watch;
+            WatchExportBake(progress, watch);
             const u32 count =
                 options.bakeHooksFor
-                    ? wem::BakeForExport(baked, options.bakeHooksFor, options.bakeRuns, bakeReport, &unbaked)
+                    ? wem::BakeForExport(baked, options.bakeHooksFor, options.bakeRuns, bakeReport, &unbaked, 0, &watch)
                     : wem::BakeForExport(baked, *options.bakeHooks, options.bakeRuns, bakeReport, &unbaked);
+            if (progress.Cancelled()) {
+                WemStagingResult stopped;
+                stopped.error = "was not exported: the export was cancelled";
+                return stopped;
+            }
             bakeReport.info(wem::DiagCode::AnimStageBaked, "physics baked in " + std::to_string(count) + " clip(s)");
         }
+        progress.Begin(ExportStage::Preparing);
         // Unbaked on the copy: the rule then reads each clip's own switches.
         if (restores) {
             // No game runs a soft body, so its lumps' keys are taken before the
@@ -951,8 +961,17 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
             scratch = *staged.document;
             staged.document = &scratch;
         }
+        wem::KeyReduceOptions reduce = *options.reduceKeys;
+        // Called as each clip is done, so the count arrives with the first.
+        reduce.progress = [&progress](u32 done, u32 total) {
+            if (done == 1)
+                progress.Begin(ExportStage::ReducingKeys, total);
+            progress.Step(done);
+        };
+        reduce.cancelled = [&progress] { return progress.Cancelled(); };
         for (u32 m = 0; m < scratch.models.size(); ++m) {
-            wem::KeyReduceReport report = wem::ReduceKeys(scratch, m, *options.reduceKeys);
+            progress.Begin(ExportStage::ReducingKeys);
+            wem::KeyReduceReport report = wem::ReduceKeys(scratch, m, reduce);
             staged.diagnostics.append(report.diagnostics);
             if (m == 0)
                 staged.keys = std::move(report);
@@ -981,6 +1000,7 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     staging.bakeHooks = options.bakeHooks;
     staging.bakeHooksFor = options.bakeHooksFor;
     staging.bakeRuns = options.bakeRuns;
+    staging.progress = options.progress;
     if (options.rescale) {
         // The profile the GEOMETRY belongs to, which is not the one being
         // written: the derive below restates a material set and never touches a
@@ -1124,6 +1144,10 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
                                         version);
     }
 
+    // The names the export's dialog gave, over every rename above.
+    if (CarriesExportClipNames(*toWrite))
+        ApplyExportClipNames(writable());
+
     wem::MdxConverter converter;
     wem::Result<::whiteout::mdx::Model> converted =
         converter.toMdx(*toWrite, profile, version);
@@ -1165,6 +1189,7 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
     staging.skinProfile = options.skinProfile;
     staging.reduceKeys = options.reduceKeys;
     staging.bakedKeys = options.bakedKeys;
+    staging.progress = options.progress;
     if (options.rescale) {
         staging.rescale = wem::RescaleFactorBetween(document.defaultProfile, options.profile);
     }
@@ -1193,6 +1218,13 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
         result.diagnostics.append(result.emitters->diagnostics);
         toWrite = &scratch;
     }
+    // The names the export's dialog gave, over the host's renames.
+    if (CarriesExportClipNames(*toWrite)) {
+        if (toWrite != &scratch)
+            scratch = *toWrite;
+        ApplyExportClipNames(scratch);
+        toWrite = &scratch;
+    }
 
     wem::M3Converter converter;
     wem::M3ExportSettings settings;
@@ -1210,6 +1242,37 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
     if (options.keepStagedDocument)
         result.staged = *toWrite;
     return result;
+}
+
+void WatchExportBake(const ExportProgress& progress, wem::BakeExportWatch& watch) {
+    watch.progress = [&progress, reducing = false](bool nowReducing, u32 done, u32 total) mutable {
+        if (done == 0 || nowReducing != reducing)
+            progress.Begin(nowReducing ? ExportStage::ReducingKeys : ExportStage::BakingPhysics, total);
+        reducing = nowReducing;
+        progress.Step(done);
+    };
+    watch.cancelled = [&progress] { return progress.Cancelled(); };
+}
+
+u32 ApplyExportClipNames(wem::Document& document) {
+    u32 named = 0;
+    for (wem::Clip& clip : document.clips) {
+        const auto entry = std::find_if(clip.native.entries.begin(), clip.native.entries.end(),
+                                        [](const wem::NativeBag::Entry& e) { return e.name == kExportClipName; });
+        if (entry == clip.native.entries.end())
+            continue;
+        if (!entry->text.empty()) {
+            clip.name = entry->text;
+            ++named;
+        }
+        clip.native.entries.erase(entry);
+    }
+    return named;
+}
+
+bool CarriesExportClipNames(const wem::Document& document) {
+    return std::any_of(document.clips.begin(), document.clips.end(),
+                       [](const wem::Clip& clip) { return clip.native.find(kExportClipName) != nullptr; });
 }
 
 bool WriteWemDocument(const wem::Document& document, const std::filesystem::path& path,

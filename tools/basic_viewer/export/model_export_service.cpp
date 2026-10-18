@@ -8,6 +8,7 @@
 #include "edit/edit_scope.h"
 #include "edit/edit_session.h"
 #include "edit/profile_edits.h"
+#include "export/export_clips.h"
 #include "export/mdx_save.h"
 #include "export/gltf_export.h"
 #include "export/fbx_export.h"
@@ -36,6 +37,9 @@
 #endif
 
 #include <whiteout/models/wem/physics/bake.h>
+#if WDX_ENABLE_M2
+#include <whiteout/models/m2/animation_names.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -162,6 +166,157 @@ std::string ReplaceAll(std::string text, const std::string& from, const std::str
     return text;
 }
 
+/// A run that writes nothing and says why.
+ExportRun RefusedRun(std::string reason) {
+    return [reason = std::move(reason)](const ExportHooks&) { return Refused(reason); };
+}
+
+ExportRun FailedRun(std::string error) {
+    return [error = std::move(error)](const ExportHooks&) {
+        ExportOutcome outcome;
+        outcome.error = error;
+        return outcome;
+    };
+}
+
+/// Where a commit stages its files: a folder whose root stands for the
+/// archive's, made before the write so the write knows its path.
+struct CommitPlan {
+    std::shared_ptr<StagingFolder> staging;
+    std::filesystem::path modelFile;
+    std::string inArchive;
+    ArchiveKind kind = ArchiveKind::Mpq;
+    std::string error;
+};
+
+CommitPlan PlanCommit(const std::filesystem::path& archive, CommitGame game, const std::string& modelPath) {
+    CommitPlan plan;
+    const std::optional<ArchiveKind> kind = ArchiveKindOf(archive, game);
+    if (!kind) {
+        plan.error = "'" + io::PathToUtf8(archive.filename()) + "' is not an archive that game reads";
+        return plan;
+    }
+    plan.kind = *kind;
+    plan.inArchive = ArchivePath(modelPath);
+    const std::filesystem::path leaf = io::FsPathFromUtf8(plan.inArchive).filename();
+    if (plan.inArchive.empty() || leaf.empty()) {
+        plan.error = "'" + modelPath + "' is not a path inside an archive";
+        return plan;
+    }
+    plan.staging = std::make_shared<StagingFolder>();
+    if (!plan.staging->Ok()) {
+        plan.error = "could not make a staging folder under " + io::PathToUtf8(plan.staging->Path().parent_path());
+        return plan;
+    }
+    plan.modelFile = plan.staging->Path() / leaf;
+    return plan;
+}
+
+/// Everything @p plan's folder holds once @p outcome's write put the model in
+/// it, committed to @p archive. @p importFlag is what a new import list entry
+/// is flagged.
+ExportOutcome CommitStaged(const CommitPlan& plan, const std::filesystem::path& archive, u8 importFlag,
+                           ExportOutcome outcome) {
+    if (!outcome.ok)
+        return outcome;
+    CommitRequest request;
+    request.archive = archive;
+    request.kind = plan.kind;
+    request.files = CollectStagedFiles(plan.staging->Path(), plan.modelFile, plan.inArchive);
+    request.importFlag = importFlag;
+    const CommitReport report = CommitToArchive(request);
+
+    // The export's own lines name the staging folder, which is gone by now.
+    const std::string archiveName = io::PathToUtf8(archive);
+    for (std::string& line : outcome.summary)
+        line = ReplaceAll(std::move(line), io::PathToUtf8(plan.modelFile), archiveName + " > " + plan.inArchive);
+    if (!report.ok) {
+        outcome.ok = false;
+        outcome.error = report.error + " (" + archiveName + " is unchanged)";
+        return outcome;
+    }
+    outcome.summary.push_back(Format("Committed %zu file(s) to %s: %zu added, %zu replaced",
+                                     request.files.size(), archiveName.c_str(), report.added.size(),
+                                     report.replaced.size()));
+    for (const std::string& path : report.added)
+        outcome.summary.push_back("  added    " + path);
+    for (const std::string& path : report.replaced)
+        outcome.summary.push_back("  replaced " + path);
+    if (report.imported != 0)
+        outcome.summary.push_back(Format("%s: %zu import(s) listed%s", ImportListName(plan.kind), report.imported,
+                                         report.importListCreated ? " (the list was created)" : ""));
+    return outcome;
+}
+
+/// @p request written with @p hooks, said as the log says it.
+ExportOutcome FinishMdx(MdxExportRequest request, const ExportHooks& hooks) {
+    request.subject.progress = hooks.progress;
+    request.subject.onHost = hooks.onHost;
+    const MdxExportOptions& options = request.options;
+    const std::filesystem::path outPath = request.subject.outPath;
+    const MdxExportReport report = ExportModelAsMdx(request);
+    ExportOutcome outcome;
+    Describe(outcome, report.diagnostics, kConversionDiagnosticLines);
+    if (!report.ok) {
+        outcome.error = report.error;
+        return outcome;
+    }
+    outcome.ok = true;
+    outcome.summary.push_back(Format("Saved %s model, MDX v%u (from %s, %gx scale): %s",
+                                     wem::Profile(options.profile).displayName,
+                                     io::MdxVersionForWemProfile(options.profile), report.formatId.c_str(),
+                                     static_cast<double>(report.scale), io::PathToUtf8(outPath).c_str()));
+    if (options.textures)
+        outcome.summary.push_back(Format("Textures: %d exported, %d skipped, %d failed, %d unused, %d the game's own",
+                                         report.textures.exported, report.textures.skipped, report.textures.failed,
+                                         report.textures.unused, report.textures.inGame));
+    if (!report.lods.empty())
+        outcome.summary.push_back(Format("Levels of detail: %s", report.lods.c_str()));
+    if (!report.keys.empty())
+        outcome.summary.push_back(Format("Keys: %s", report.keys.c_str()));
+    return outcome;
+}
+
+ExportOutcome FinishM3(M3ExportRequest request, const ExportHooks& hooks) {
+    request.subject.progress = hooks.progress;
+    request.subject.onHost = hooks.onHost;
+    const M3ExportOptions& options = request.options;
+    const std::filesystem::path outPath = request.subject.outPath;
+    const M3ExportReport report = ExportModelAsM3(request);
+    ExportOutcome outcome;
+    Describe(outcome, report.diagnostics, kConversionDiagnosticLines);
+    if (!report.ok) {
+        outcome.error = report.error;
+        return outcome;
+    }
+    outcome.ok = true;
+    outcome.summary.push_back(Format("Saved StarCraft II model (%s, %gx scale): %s", report.formatId.c_str(),
+                                     static_cast<double>(report.scale), io::PathToUtf8(outPath).c_str()));
+    // The editor's rules, said whether they hold or not: a file that breaks
+    // one loads as nothing in the game's editor (EDIT_MODE_SC2_PROFILE_PLAN.md
+    // S3.6).
+    if (report.checks.empty())
+        outcome.summary.push_back("Check: every rule of the game's editor holds");
+    else
+        outcome.summary.push_back(Format("Check: %zu rule(s) of the game's editor broken", report.checks.size()));
+    for (const std::string& broken : report.checks)
+        outcome.notes.push_back("check " + broken);
+    if (report.particleRecords != 0 || report.ribbonRecords != 0 || report.cameraRecords != 0 ||
+        report.hitTests != 0)
+        outcome.summary.push_back(Format("Effects: %d PAR_ (%d model particles), %d RIB_, %d CAM_ aimed, "
+                                         "%d hit tests, %d spawned models written",
+                                         report.particleRecords, report.modelParticles, report.ribbonRecords,
+                                         report.cameraRecords, report.hitTests, report.spawnedModels));
+    if (options.textures)
+        outcome.summary.push_back(Format("Textures: %d exported, %d skipped, %d failed, %d unused, %d in War3 (Mod), "
+                                         "%d the game's own",
+                                         report.textures.exported, report.textures.skipped, report.textures.failed,
+                                         report.textures.unused, report.textures.inWar3Mod, report.textures.inGame));
+    if (!report.keys.empty())
+        outcome.summary.push_back(Format("Keys: %s", report.keys.c_str()));
+    return outcome;
+}
+
 // An `.m2` or a WMO: the World of Warcraft sources, which export alike.
 bool IsWowSource(const model::Actor* actor) {
 #if WDX_ENABLE_M2
@@ -248,6 +403,94 @@ u32 ModelExportService::PhysicsClips() const {
 #else
     return 0;
 #endif
+}
+
+std::optional<ExportClipList> ModelExportService::ExportClips() const {
+    if (const wem::Document* held = HeldDocument()) {
+        const bool wow = std::any_of(held->clips.begin(), held->clips.end(), [](const wem::Clip& clip) {
+            return clip.native.find("animationId") != nullptr;
+        });
+        if (!wow)
+            return std::nullopt;
+        ExportClipList list;
+        list.clips = ClipsOf(*held);
+        list.physics.assign(held->clips.size(), false);
+        for (const u32 clip : wem::UnbakedPhysicsClips(*held))
+            list.physics[clip] = true;
+        return list;
+    }
+#if WDX_ENABLE_M2
+    // From a Preview there is no document yet: the clips the import will make,
+    // a sequence each in `M2WithParentClips`' order, named and keyed as it
+    // makes them. The global loops after them are never listed.
+    const model::Actor* actor = playback_.FocusActor();
+    if (!IsM2Source(actor))
+        return std::nullopt;
+    const auto* m2 = dynamic_cast<const io::M2ModelAdapter*>(actor->animation.Source().get());
+    const ::whiteout::m2::Model& source = m2->SourceModel();
+    ExportClipList list;
+    list.clips.defaultProfile = wem::ProfileId::Wow;
+    const auto add = [&](const ::whiteout::m2::Sequence& sequence) {
+        wem::Clip clip;
+        clip.name = ::whiteout::m2::sequenceName(sequence.id, sequence.variationIndex);
+        clip.duration = static_cast<f32>(sequence.duration) / 1000.0f;
+        clip.looping = ::whiteout::m2::hasFlag(sequence.flags, ::whiteout::m2::SequenceFlag::Looping);
+        clip.readRule = wem::ReadRule::Wow;
+        clip.native.set("animationId", static_cast<i64>(sequence.id));
+        clip.native.set("variationIndex", static_cast<i64>(sequence.variationIndex));
+        list.clips.clips.push_back(std::move(clip));
+    };
+    for (const ::whiteout::m2::Sequence& sequence : source.sequences)
+        add(sequence);
+    if (source.parentSkeleton)
+        for (const u32 p : m2->ParentSequencesPlayed())
+            if (p < source.parentSkeleton->sequences.size())
+                add(source.parentSkeleton->sequences[p]);
+    list.physics.assign(list.clips.clips.size(), PhysicsClips() != 0);
+    return list;
+#else
+    return std::nullopt;
+#endif
+}
+
+struct HostCalls::Pending {
+    const std::function<void()>* work = nullptr;
+    bool running = false;
+    bool done = false;
+};
+
+bool HostCalls::Call(const std::function<void()>& work, const std::function<bool()>& stop) {
+    auto pending = std::make_shared<Pending>();
+    pending->work = &work;
+    std::unique_lock<std::mutex> lock(mu_);
+    queue_.push_back(pending);
+    while (!pending->done) {
+        // Taken back while it waits; once the host runs it, it runs to its end.
+        if (!pending->running && stop && stop()) {
+            std::erase(queue_, pending);
+            return false;
+        }
+        ran_.wait_for(lock, std::chrono::milliseconds(50));
+    }
+    return true;
+}
+
+void HostCalls::Pump() {
+    std::vector<std::shared_ptr<Pending>> taken;
+    {
+        const std::lock_guard<std::mutex> lock(mu_);
+        taken.swap(queue_);
+        for (const std::shared_ptr<Pending>& pending : taken)
+            pending->running = true;
+    }
+    if (taken.empty())
+        return;
+    for (const std::shared_ptr<Pending>& pending : taken) {
+        (*pending->work)();
+        const std::lock_guard<std::mutex> lock(mu_);
+        pending->done = true;
+    }
+    ran_.notify_all();
 }
 
 wem::LodExport ModelExportService::SourceLodExport() const {
@@ -417,10 +660,14 @@ ExportOutcome ModelExportService::ExportWem(const std::filesystem::path& outPath
 // own format; this converts a foreign one *into* Warcraft III, which is the
 // whole reason the interchange format exists. See mdx_export.h.
 ExportOutcome ModelExportService::ExportMdx(const std::filesystem::path& outPath, const MdxExportOptions& options) {
+    return PrepareMdx(outPath, options)({});
+}
+
+ExportRun ModelExportService::PrepareMdx(const std::filesystem::path& outPath, const MdxExportOptions& options) {
     model::Actor* actor = playback_.FocusActor();
     auto* source = actor ? dynamic_cast<renderer::model::IModelSource*>(actor->animation.Source().get()) : nullptr;
     if (!source)
-        return Refused("no model on screen");
+        return RefusedRun("no model on screen");
 
     MdxExportRequest request;
     request.subject = SubjectFor(*source, outPath);
@@ -428,28 +675,7 @@ ExportOutcome ModelExportService::ExportMdx(const std::filesystem::path& outPath
     // asked for — the one on screen was built for the view.
     request.subject.document = HeldDocument();
     request.options = options;
-
-    const MdxExportReport report = ExportModelAsMdx(request);
-    ExportOutcome outcome;
-    Describe(outcome, report.diagnostics, kConversionDiagnosticLines);
-    if (!report.ok) {
-        outcome.error = report.error;
-        return outcome;
-    }
-    outcome.ok = true;
-    outcome.summary.push_back(Format("Saved %s model, MDX v%u (from %s, %gx scale): %s",
-                                     wem::Profile(options.profile).displayName,
-                                     io::MdxVersionForWemProfile(options.profile), report.formatId.c_str(),
-                                     static_cast<double>(report.scale), io::PathToUtf8(outPath).c_str()));
-    if (options.textures)
-        outcome.summary.push_back(Format("Textures: %d exported, %d skipped, %d failed, %d unused, %d the game's own",
-                                         report.textures.exported, report.textures.skipped, report.textures.failed,
-                                         report.textures.unused, report.textures.inGame));
-    if (!report.lods.empty())
-        outcome.summary.push_back(Format("Levels of detail: %s", report.lods.c_str()));
-    if (!report.keys.empty())
-        outcome.summary.push_back(Format("Keys: %s", report.keys.c_str()));
-    return outcome;
+    return [request](const ExportHooks& hooks) { return FinishMdx(request, hooks); };
 }
 
 // ExportMdx's twin: a `.mdx`, a `.m2` or a Diablo III `.app` converted through
@@ -481,10 +707,14 @@ std::optional<std::vector<std::string>> ModelExportService::CheckM3(const M3Expo
 }
 
 ExportOutcome ModelExportService::ExportM3(const std::filesystem::path& outPath, const M3ExportOptions& options) {
+    return PrepareM3(outPath, options)({});
+}
+
+ExportRun ModelExportService::PrepareM3(const std::filesystem::path& outPath, const M3ExportOptions& options) {
     model::Actor* actor = playback_.FocusActor();
     auto* source = actor ? dynamic_cast<renderer::model::IModelSource*>(actor->animation.Source().get()) : nullptr;
     if (!source)
-        return Refused("no model on screen");
+        return RefusedRun("no model on screen");
 
     M3ExportRequest request;
     request.subject = SubjectFor(*source, outPath);
@@ -504,47 +734,18 @@ ExportOutcome ModelExportService::ExportM3(const std::filesystem::path& outPath,
         if (request.starCraft2Install.empty())
             request.starCraft2Install = provider.GamePath(ProductId::Sc2);
     }
-
-    const M3ExportReport report = ExportModelAsM3(request);
-    ExportOutcome outcome;
-    Describe(outcome, report.diagnostics, kConversionDiagnosticLines);
-    if (!report.ok) {
-        outcome.error = report.error;
-        return outcome;
-    }
-    outcome.ok = true;
-    outcome.summary.push_back(Format("Saved StarCraft II model (%s, %gx scale): %s", report.formatId.c_str(),
-                                     static_cast<double>(report.scale), io::PathToUtf8(outPath).c_str()));
-    // The editor's rules, said whether they hold or not: a file that breaks
-    // one loads as nothing in the game's editor (EDIT_MODE_SC2_PROFILE_PLAN.md
-    // S3.6).
-    if (report.checks.empty())
-        outcome.summary.push_back("Check: every rule of the game's editor holds");
-    else
-        outcome.summary.push_back(Format("Check: %zu rule(s) of the game's editor broken", report.checks.size()));
-    for (const std::string& broken : report.checks)
-        outcome.notes.push_back("check " + broken);
-    if (report.particleRecords != 0 || report.ribbonRecords != 0 || report.cameraRecords != 0 ||
-        report.hitTests != 0)
-        outcome.summary.push_back(Format("Effects: %d PAR_ (%d model particles), %d RIB_, %d CAM_ aimed, "
-                                         "%d hit tests, %d spawned models written",
-                                         report.particleRecords, report.modelParticles, report.ribbonRecords,
-                                         report.cameraRecords, report.hitTests, report.spawnedModels));
-    if (options.textures)
-        outcome.summary.push_back(Format("Textures: %d exported, %d skipped, %d failed, %d unused, %d in War3 (Mod), "
-                                         "%d the game's own",
-                                         report.textures.exported, report.textures.skipped, report.textures.failed,
-                                         report.textures.unused, report.textures.inWar3Mod, report.textures.inGame));
-    if (!report.keys.empty())
-        outcome.summary.push_back(Format("Keys: %s", report.keys.c_str()));
-    return outcome;
+    return [request](const ExportHooks& hooks) { return FinishM3(request, hooks); };
 }
 
 ExportOutcome ModelExportService::ExportGltf(const std::filesystem::path& outPath, const GltfExportOptions& options) {
+    return PrepareGltf(outPath, options)({});
+}
+
+ExportRun ModelExportService::PrepareGltf(const std::filesystem::path& outPath, const GltfExportOptions& options) {
     model::Actor* actor = playback_.FocusActor();
     auto* source = actor ? dynamic_cast<renderer::model::IModelSource*>(actor->animation.Source().get()) : nullptr;
     if (!source)
-        return Refused("no model on screen");
+        return RefusedRun("no model on screen");
 
     GltfExportRequest request;
     request.subject = SubjectFor(*source, outPath);
@@ -557,28 +758,36 @@ ExportOutcome ModelExportService::ExportGltf(const std::filesystem::path& outPat
     // through the classic overlay and embedded none of it.
     if (request.subject.provider != nullptr)
         request.subject.provider->SetArtTier(service_.EffectiveArtTier());
-
-    const GltfExportReport report = ExportModelAsGltf(request);
-    ExportOutcome outcome;
-    Describe(outcome, report.diagnostics, kConversionDiagnosticLines);
-    if (!report.ok) {
-        outcome.error = report.error;
+    return [request](const ExportHooks& hooks) mutable {
+        request.subject.progress = hooks.progress;
+        request.subject.onHost = hooks.onHost;
+        const GltfExportReport report = ExportModelAsGltf(request);
+        ExportOutcome outcome;
+        Describe(outcome, report.diagnostics, kConversionDiagnosticLines);
+        if (!report.ok) {
+            outcome.error = report.error;
+            return outcome;
+        }
+        outcome.ok = true;
+        outcome.summary.push_back(Format("Saved glTF (%s, %s profile, in m): %s", report.formatId.c_str(),
+                                         wem::Profile(report.profile).displayName,
+                                         io::PathToUtf8(request.subject.outPath).c_str()));
+        if (request.options.textures)
+            outcome.summary.push_back(Format("Textures: %d %s, %d failed", report.textures.exported,
+                                             request.options.binary ? "embedded" : "exported", report.textures.failed));
         return outcome;
-    }
-    outcome.ok = true;
-    outcome.summary.push_back(Format("Saved glTF (%s, %s profile, in m): %s", report.formatId.c_str(),
-                                     wem::Profile(report.profile).displayName, io::PathToUtf8(outPath).c_str()));
-    if (options.textures)
-        outcome.summary.push_back(Format("Textures: %d %s, %d failed", report.textures.exported,
-                                         options.binary ? "embedded" : "exported", report.textures.failed));
-    return outcome;
+    };
 }
 
 ExportOutcome ModelExportService::ExportObj(const std::filesystem::path& outPath, const ObjExportOptions& options) {
+    return PrepareObj(outPath, options)({});
+}
+
+ExportRun ModelExportService::PrepareObj(const std::filesystem::path& outPath, const ObjExportOptions& options) {
     model::Actor* actor = playback_.FocusActor();
     auto* source = actor ? dynamic_cast<renderer::model::IModelSource*>(actor->animation.Source().get()) : nullptr;
     if (!source)
-        return Refused("no model on screen");
+        return RefusedRun("no model on screen");
 
     ObjExportRequest request;
     request.subject = SubjectFor(*source, outPath);
@@ -588,29 +797,37 @@ ExportOutcome ModelExportService::ExportObj(const std::filesystem::path& outPath
     // Under the tier the scene draws, as Export glTF reads it.
     if (request.subject.provider != nullptr)
         request.subject.provider->SetArtTier(service_.EffectiveArtTier());
-
-    const ObjExportReport report = ExportModelAsObj(request);
-    ExportOutcome outcome;
-    Describe(outcome, report.diagnostics, kConversionDiagnosticLines);
-    if (!report.ok) {
-        outcome.error = report.error;
+    return [request](const ExportHooks& hooks) mutable {
+        request.subject.progress = hooks.progress;
+        request.subject.onHost = hooks.onHost;
+        const ObjExportReport report = ExportModelAsObj(request);
+        ExportOutcome outcome;
+        Describe(outcome, report.diagnostics, kConversionDiagnosticLines);
+        if (!report.ok) {
+            outcome.error = report.error;
+            return outcome;
+        }
+        outcome.ok = true;
+        outcome.summary.push_back(Format("Saved OBJ (%s, %s profile, in %s): %s", report.formatId.c_str(),
+                                         wem::Profile(report.profile).displayName,
+                                         wem::LengthUnitSymbol(request.options.units),
+                                         io::PathToUtf8(request.subject.outPath).c_str()));
+        if (request.options.textures)
+            outcome.summary.push_back(Format("Textures: %d exported, %d failed", report.textures.exported,
+                                             report.textures.failed));
         return outcome;
-    }
-    outcome.ok = true;
-    outcome.summary.push_back(Format("Saved OBJ (%s, %s profile, in %s): %s", report.formatId.c_str(),
-                                     wem::Profile(report.profile).displayName, wem::LengthUnitSymbol(options.units),
-                                     io::PathToUtf8(outPath).c_str()));
-    if (options.textures)
-        outcome.summary.push_back(Format("Textures: %d exported, %d failed", report.textures.exported,
-                                         report.textures.failed));
-    return outcome;
+    };
 }
 
 ExportOutcome ModelExportService::ExportFbx(const std::filesystem::path& outPath, const FbxExportOptions& options) {
+    return PrepareFbx(outPath, options)({});
+}
+
+ExportRun ModelExportService::PrepareFbx(const std::filesystem::path& outPath, const FbxExportOptions& options) {
     model::Actor* actor = playback_.FocusActor();
     auto* source = actor ? dynamic_cast<renderer::model::IModelSource*>(actor->animation.Source().get()) : nullptr;
     if (!source)
-        return Refused("no model on screen");
+        return RefusedRun("no model on screen");
 
     FbxExportRequest request;
     request.subject = SubjectFor(*source, outPath);
@@ -619,23 +836,28 @@ ExportOutcome ModelExportService::ExportFbx(const std::filesystem::path& outPath
     request.teamColor = actor->teamColor;
     if (request.subject.provider != nullptr)
         request.subject.provider->SetArtTier(service_.EffectiveArtTier());
-
-    const FbxExportReport report = ExportModelAsFbx(request);
-    ExportOutcome outcome;
-    Describe(outcome, report.diagnostics, kConversionDiagnosticLines);
-    if (!report.ok) {
-        outcome.error = report.error;
+    return [request](const ExportHooks& hooks) mutable {
+        request.subject.progress = hooks.progress;
+        request.subject.onHost = hooks.onHost;
+        const FbxExportReport report = ExportModelAsFbx(request);
+        ExportOutcome outcome;
+        Describe(outcome, report.diagnostics, kConversionDiagnosticLines);
+        if (!report.ok) {
+            outcome.error = report.error;
+            return outcome;
+        }
+        outcome.ok = true;
+        for (const std::filesystem::path& file : report.files)
+            outcome.summary.push_back(Format("Saved FBX (%s, %s profile, in %s): %s", report.formatId.c_str(),
+                                             wem::Profile(report.profile).displayName,
+                                             wem::LengthUnitSymbol(request.options.units),
+                                             io::PathToUtf8(file).c_str()));
+        if (request.options.textures)
+            outcome.summary.push_back(Format("Textures: %d %s, %d failed", report.textures.exported,
+                                             request.options.embedMedia ? "embedded" : "exported",
+                                             report.textures.failed));
         return outcome;
-    }
-    outcome.ok = true;
-    for (const std::filesystem::path& file : report.files)
-        outcome.summary.push_back(Format("Saved FBX (%s, %s profile, in %s): %s", report.formatId.c_str(),
-                                         wem::Profile(report.profile).displayName, wem::LengthUnitSymbol(options.units),
-                                         io::PathToUtf8(file).c_str()));
-    if (options.textures)
-        outcome.summary.push_back(Format("Textures: %d %s, %d failed", report.textures.exported,
-                                         options.embedMedia ? "embedded" : "exported", report.textures.failed));
-    return outcome;
+    };
 }
 
 std::optional<ExportPose> ModelExportService::CurrentPose() const {
@@ -713,89 +935,28 @@ bool ModelExportService::SaveEffect(const std::string& outPath) {
 // spawned models — is named from the root. The model's own place in the
 // archive is free, so it is moved to `modelPath` only as the files go in.
 
-ExportOutcome ModelExportService::CommitStaged(
-    const std::filesystem::path& archive, CommitGame game, const std::string& modelPath, u8 importFlag,
-    const std::function<ExportOutcome(const std::filesystem::path& modelFile)>& write) {
-    ExportOutcome outcome;
-    const std::optional<ArchiveKind> kind = ArchiveKindOf(archive, game);
-    if (!kind) {
-        outcome.error = "'" + io::PathToUtf8(archive.filename()) + "' is not an archive that game reads";
-        return outcome;
-    }
-    const std::string inArchive = ArchivePath(modelPath);
-    const std::filesystem::path leaf = io::FsPathFromUtf8(inArchive).filename();
-    if (inArchive.empty() || leaf.empty()) {
-        outcome.error = "'" + modelPath + "' is not a path inside an archive";
-        return outcome;
-    }
-    StagingFolder staging;
-    if (!staging.Ok()) {
-        outcome.error = "could not make a staging folder under " + io::PathToUtf8(staging.Path().parent_path());
-        return outcome;
-    }
-
-    const std::filesystem::path modelFile = staging.Path() / leaf;
-    outcome = write(modelFile);
-    if (!outcome.ok)
-        return outcome;
-
-    CommitRequest request;
-    request.archive = archive;
-    request.kind = *kind;
-    request.files = CollectStagedFiles(staging.Path(), modelFile, inArchive);
-    request.importFlag = importFlag;
-    const CommitReport report = CommitToArchive(request);
-
-    // The export's own lines name the staging folder, which is gone by now.
-    const std::string archiveName = io::PathToUtf8(archive);
-    for (std::string& line : outcome.summary)
-        line = ReplaceAll(std::move(line), io::PathToUtf8(modelFile), archiveName + " > " + inArchive);
-    if (!report.ok) {
-        outcome.ok = false;
-        outcome.error = report.error + " (" + archiveName + " is unchanged)";
-        return outcome;
-    }
-    outcome.summary.push_back(Format("Committed %zu file(s) to %s: %zu added, %zu replaced",
-                                     request.files.size(), archiveName.c_str(), report.added.size(),
-                                     report.replaced.size()));
-    for (const std::string& path : report.added)
-        outcome.summary.push_back("  added    " + path);
-    for (const std::string& path : report.replaced)
-        outcome.summary.push_back("  replaced " + path);
-    if (report.imported != 0)
-        outcome.summary.push_back(Format("%s: %zu import(s) listed%s", ImportListName(*kind), report.imported,
-                                         report.importListCreated ? " (the list was created)" : ""));
-    return outcome;
-}
-
 ExportOutcome ModelExportService::CommitMdx(const std::filesystem::path& archive, const std::string& modelPath,
                                             const std::optional<MdxExportOptions>& convert, bool files) {
-    if (convert) {
-        // The archive is the import folder: what is written beside the model
-        // lands in it, and the sources a build keeps are no import.
-        MdxExportOptions options = *convert;
-        options.keepEffectSources = false;
-        options.hiveMdl = false;
-        const u8 flag = options.profile == wem::ProfileId::Wc3Classic ? kImportFullPathClassic : kImportFullPathReforged;
-        return CommitStaged(archive, CommitGame::Warcraft3, modelPath, flag,
-                            [&](const std::filesystem::path& modelFile) { return ExportMdx(modelFile, options); });
-    }
+    if (convert)
+        return PrepareCommitMdx(archive, modelPath, *convert)({});
 
     const model::Actor* actor = playback_.FocusActor();
     const auto* mdx = actor ? dynamic_cast<const io::MdxModelAdapter*>(actor->animation.Source().get()) : nullptr;
     if (!mdx)
         return Refused("no Warcraft III model on screen");
+    const CommitPlan plan = PlanCommit(archive, CommitGame::Warcraft3, modelPath);
+    if (!plan.error.empty())
+        return FailedRun(plan.error)({});
     const whiteout::mdx::Model& parsed = mdx->SourceModel();
     const u8 flag = parsed.version >= 1000 ? kImportFullPathReforged : kImportFullPathClassic;
-    return CommitStaged(archive, CommitGame::Warcraft3, modelPath, flag, [&](const std::filesystem::path& modelFile) {
-        ExportOutcome written;
-        written.ok = SaveAsMdx(io::PathToUtf8(modelFile), false, files, std::string{});
-        if (!written.ok) {
-            written.error = "the model could not be written (the log says why)";
-            return written;
-        }
-        if (!files)
-            return written;
+    const std::filesystem::path& modelFile = plan.modelFile;
+    ExportOutcome written;
+    written.ok = SaveAsMdx(io::PathToUtf8(modelFile), false, files, std::string{});
+    if (!written.ok) {
+        written.error = "the model could not be written (the log says why)";
+        return written;
+    }
+    if (files) {
         // Save As writes the textures beside the model; a PopcornFX effect the
         // model names is a file of its own the archive has to hold as well,
         // unless it is the game's: that one stays in the game, as a texture does.
@@ -822,16 +983,46 @@ ExportOutcome ModelExportService::CommitMdx(const std::filesystem::path& archive
         }
         if (copied + missing != 0)
             written.summary.push_back(Format("PopcornFX effects: %d copied, %d missing", copied, missing));
-        return written;
-    });
+    }
+    return CommitStaged(plan, archive, flag, std::move(written));
 }
 
 ExportOutcome ModelExportService::CommitM3(const std::filesystem::path& archive, const std::string& modelPath,
                                            const std::optional<M3ExportOptions>& convert, const M3SaveOptions& save) {
-    return CommitStaged(archive, CommitGame::StarCraft2, modelPath, kImportFullPathReforged,
-                        [&](const std::filesystem::path& modelFile) {
-                            return convert ? ExportM3(modelFile, *convert) : SaveM3(modelFile, save);
-                        });
+    if (convert)
+        return PrepareCommitM3(archive, modelPath, *convert)({});
+    const CommitPlan plan = PlanCommit(archive, CommitGame::StarCraft2, modelPath);
+    if (!plan.error.empty())
+        return FailedRun(plan.error)({});
+    return CommitStaged(plan, archive, kImportFullPathReforged, SaveM3(plan.modelFile, save));
+}
+
+// The archive is the import folder: what is written beside the model lands in
+// it, and the sources a build keeps are no import.
+ExportRun ModelExportService::PrepareCommitMdx(const std::filesystem::path& archive, const std::string& modelPath,
+                                               const MdxExportOptions& convert) {
+    MdxExportOptions options = convert;
+    options.keepEffectSources = false;
+    options.hiveMdl = false;
+    const u8 flag = options.profile == wem::ProfileId::Wc3Classic ? kImportFullPathClassic : kImportFullPathReforged;
+    const CommitPlan plan = PlanCommit(archive, CommitGame::Warcraft3, modelPath);
+    if (!plan.error.empty())
+        return FailedRun(plan.error);
+    ExportRun write = PrepareMdx(plan.modelFile, options);
+    return [plan, write, archive, flag](const ExportHooks& hooks) {
+        return CommitStaged(plan, archive, flag, write(hooks));
+    };
+}
+
+ExportRun ModelExportService::PrepareCommitM3(const std::filesystem::path& archive, const std::string& modelPath,
+                                              const M3ExportOptions& convert) {
+    const CommitPlan plan = PlanCommit(archive, CommitGame::StarCraft2, modelPath);
+    if (!plan.error.empty())
+        return FailedRun(plan.error);
+    ExportRun write = PrepareM3(plan.modelFile, convert);
+    return [plan, write, archive](const ExportHooks& hooks) {
+        return CommitStaged(plan, archive, kImportFullPathReforged, write(hooks));
+    };
 }
 
 // ExportM3's mirror: that one derives a StarCraft II material set for a model

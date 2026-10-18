@@ -163,7 +163,8 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/rigging/tpose.h        3
 # 86: the Soft Body's seven sources: each steps or bakes a clip.
 # 87: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 88: X9's Pushed by, ui/effect_fields_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
-reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         88
+# 89: an export's Animations tab, whose picks renumber the editor's recordings, export/export_common.cpp.
+reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         89
 # 147: the Soft Body's seven sources, by physics/bake.h.
 # 148: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
 # 149: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).

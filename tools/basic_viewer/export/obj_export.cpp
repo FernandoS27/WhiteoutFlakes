@@ -6,6 +6,7 @@
 
 #include "texture_io.h"
 
+#include "io/wem/wem_import.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/obj/writer.h>
@@ -75,6 +76,7 @@ ObjExportReport ExportModelAsObj(const ObjExportRequest& request) {
     }
     const wem::ObjExport exported = converted.take();
 
+    io::ProgressOr(subject.progress).Begin(io::ExportStage::Writing);
     const std::string header = "Exported by WhiteoutFlakes+ from '" + staged.document->name + "'";
     const std::filesystem::path folder = subject.outPath.parent_path();
     const std::filesystem::path mtlPath = folder / io::FsPathFromUtf8(write.materialLibrary);
@@ -88,7 +90,7 @@ ObjExportReport ExportModelAsObj(const ObjExportRequest& request) {
     }
     if (options.textures)
         WriteInterchangeImages(staged, subject.provider, exported.images, folder, report.textures,
-                               report.diagnostics);
+                               report.diagnostics, subject.progress);
 
     report.ok = true;
     return report;

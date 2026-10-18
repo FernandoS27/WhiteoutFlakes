@@ -13,6 +13,9 @@
 #include "edit/physics_problems.h"
 #include "edit/physics_ragdoll.h"
 #include "edit/physics_simulate.h"
+#include "export/export_clips.h"
+#include "export/export_common.h"
+#include "export/mdx_export.h"
 #include "export/pose_stage_physics.h"
 #include "io/file_content_provider.h"
 #include "io/wem/wem_export.h"
@@ -20,6 +23,7 @@
 #include "physics_warrior.h"
 
 #include <whiteout/models/cross/m2_wc3_sequences.h>
+#include <whiteout/models/m2/animation_names.h>
 #include <whiteout/models/m3/writer.h>
 #include <whiteout/models/mdx/parser.h>
 #include <whiteout/models/mdx/writer.h>
@@ -36,6 +40,7 @@
 #include <whiteout/models/wem/rigging/detect.h>
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -1250,6 +1255,155 @@ TEST_CASE("a .m2 clip bakes as the game plays it, once or looping", "[physics][b
     // A clip with no animation id is no `.m2` clip.
     CHECK_FALSE(document.clips[kWalk].looping);
     CHECK(::whiteout::models::cross::CrossM2Looping(document) == 0u);
+}
+
+TEST_CASE("an export's bake says how far it got, and stops when asked", "[physics][bake][export]") {
+    Warrior warrior = MakeWarrior();
+    Document bare = warrior.document;
+    for (Clip& clip : bare.clips)
+        clip.physics.reset();
+    const std::vector<u32> clips = UnbakedPhysicsClips(bare);
+    REQUIRE(clips.size() > 2);
+    struct Said {
+        bool reducing;
+        u32 done;
+        u32 total;
+    };
+    std::vector<Said> said;
+    BakeExportWatch watch;
+    watch.progress = [&](bool reducing, u32 done, u32 total) { said.push_back({reducing, done, total}); };
+    Document all = bare;
+    Diagnostics out;
+    CHECK(BakeForExport(all, &flakes::StagePhysics::OwnBakeHooks, {}, out, &clips, 2, &watch) == clips.size());
+    // Every clip counted in turn, then the reduction, each up to its total.
+    u32 next = 0;
+    bool reducing = false;
+    for (const Said& s : said) {
+        if (s.reducing) {
+            reducing = true;
+            CHECK(s.done <= s.total);
+            continue;
+        }
+        CHECK_FALSE(reducing);
+        CHECK(s.total == clips.size());
+        CHECK(s.done == next++);
+    }
+    CHECK(next == clips.size() + 1);
+    if (reducing)
+        CHECK(said.back().done == said.back().total);
+
+    // Asked to stop once a clip is in, the rest keep their animation alone.
+    std::atomic<bool> stop{false};
+    BakeExportWatch halt;
+    halt.progress = [&](bool, u32 done, u32) {
+        if (done >= 1)
+            stop = true;
+    };
+    halt.cancelled = [&] { return stop.load(); };
+    Document part = bare;
+    const u32 baked = BakeForExport(part, &flakes::StagePhysics::OwnBakeHooks, {}, out, &clips, 1, &halt);
+    CHECK(baked >= 1);
+    CHECK(baked < clips.size());
+}
+
+namespace {
+
+/// The `AnimationData` id the client spells @p name.
+u16 AnimationIdNamed(std::string_view name) {
+    for (u32 id = 0; id < 0xFFFF; ++id)
+        if (::whiteout::m2::animationName(static_cast<u16>(id)) == name)
+            return static_cast<u16>(id);
+    return 0xFFFF;
+}
+
+} // namespace
+
+TEST_CASE("an export writes the clips its Animations tab keeps, under the names it gave", "[physics][bake][export]") {
+    Warrior warrior = MakeWarrior();
+    Document document = warrior.document;
+    for (Clip& clip : document.clips)
+        clip.physics.reset();
+    // A `.m2`'s clips: two Stands, a dance and Death. The decays are no `.m2` clip.
+    const u16 dance = AnimationIdNamed("EmoteDance");
+    REQUIRE(dance != 0xFFFF);
+    document.clips[kStand].native.set("animationId", i64{0});
+    document.clips[kWalk].native.set("animationId", i64{0});
+    document.clips[kWalk].native.set("variationIndex", i64{1});
+    document.clips[kAttack].native.set("animationId", i64{dance});
+    document.clips[kDeath].native.set("animationId", i64{1});
+    CHECK(flakes::KindOfClip(document.clips[kStand]) == flakes::ClipKind::Basic);
+    CHECK(flakes::KindOfClip(document.clips[kAttack]) == flakes::ClipKind::Cinematic);
+    CHECK(flakes::KindOfClip(document.clips[kDecayFlesh]) == flakes::ClipKind::Other);
+
+    // The tab's names: a variant is numbered among the clips kept.
+    const Document clips = flakes::ClipsOf(document);
+    const std::vector<std::string> all = flakes::ExportedClipNames(clips, {}, flakes::ClipNaming::Mdx);
+    CHECK(all[kStand] == "Stand");
+    CHECK(all[kWalk] == "Stand - 1");
+    CHECK(all[kAttack] == "Cinematic Dance");
+    CHECK(all[kDecayFlesh] == document.clips[kDecayFlesh].name);
+    std::vector<bool> keep(document.clips.size(), true);
+    keep[kStand] = false;
+    keep[kAttack] = false;
+    const std::vector<std::string> picked = flakes::ExportedClipNames(clips, keep, flakes::ClipNaming::Mdx);
+    CHECK(picked[kStand].empty());
+    CHECK(picked[kWalk] == "Stand");
+    // The `.m3` export restates a World of Warcraft model's alone.
+    CHECK(flakes::ExportedClipNames(clips, {}, flakes::ClipNaming::M3)[kWalk] == document.clips[kWalk].name);
+    Document wow = clips;
+    wow.defaultProfile = ProfileId::Wow;
+    const std::vector<std::string> m3 = flakes::ExportedClipNames(wow, {}, flakes::ClipNaming::M3);
+    CHECK(m3[kStand] == "Stand 01");
+    CHECK(m3[kWalk] == "Stand 02");
+    CHECK(flakes::ExportedClipNames(clips, {}, flakes::ClipNaming::Own)[kWalk] == document.clips[kWalk].name);
+
+    // What the picks leave: the clips left out gone, a recording following its
+    // clip, and one of a clip left out dropped.
+    const std::vector<flakes::ClipPick> picks = {{kStand, false, {}}, {kAttack, false, {}}, {kDeath, true, "Death Swim"}};
+    Document left = document;
+    std::vector<std::shared_ptr<const BakeRun>> runs;
+    auto onDeath = std::make_shared<BakeRun>();
+    onDeath->clip = kDeath;
+    runs.push_back(onDeath);
+    auto onDance = std::make_shared<BakeRun>();
+    onDance->clip = kAttack;
+    runs.push_back(onDance);
+    Diagnostics out;
+    flakes::PickExportClips(left, picks, &runs, out);
+    REQUIRE(left.clips.size() == document.clips.size() - 2);
+    REQUIRE(runs.size() == 1);
+    CHECK(runs[0]->clip == kDeath - 2);
+
+    // The file: the names the tab showed, and the one it was given over the table's.
+    const fs::path scratch = fs::temp_directory_path() / "physics_bake_clips";
+    fs::create_directories(scratch);
+    flakes::MdxExportRequest request;
+    request.subject.document = &document;
+    request.subject.outPath = scratch / "clips.mdx";
+    request.subject.modelName = "clips";
+    request.options.textures = false;
+    request.options.clips = picks;
+    std::vector<flakes::io::ExportStage> stages;
+    flakes::io::ExportProgress progress;
+    progress.stage = [&](flakes::io::ExportStage stage, u32) { stages.push_back(stage); };
+    request.subject.progress = &progress;
+    const flakes::MdxExportReport report = flakes::ExportModelAsMdx(request);
+    REQUIRE(report.ok);
+    const ::whiteout::mdx::Model written = ::whiteout::mdx::Parser().parse(request.subject.outPath.string());
+    std::vector<std::string> names;
+    for (const auto& sequence : written.sequences)
+        names.push_back(sequence.name);
+    CHECK(names == std::vector<std::string>{picked[kWalk], "Death Swim", picked[kDecayFlesh], picked[kDecayBone]});
+    REQUIRE_FALSE(stages.empty());
+    CHECK(stages.front() == flakes::io::ExportStage::Converting);
+    CHECK(stages.back() == flakes::io::ExportStage::Writing);
+
+    // StarCraft II's file takes the given name the same way.
+    flakes::io::M3ExportOptions m3Options;
+    const flakes::io::M3ExportResult m3File = flakes::io::ConvertWemToM3(left, m3Options);
+    REQUIRE(m3File.ok());
+    CHECK(std::any_of(m3File.model->sequences.begin(), m3File.model->sequences.end(),
+                      [](const auto& sequence) { return sequence.name == "Death Swim"; }));
 }
 
 TEST_CASE("S6 G-B6 the .m3 switches read as StarCraft II reads them are the rule's", "[physics][bake][export]") {
