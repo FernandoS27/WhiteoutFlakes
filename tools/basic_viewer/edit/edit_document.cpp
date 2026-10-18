@@ -1669,7 +1669,7 @@ void EditService::FeedClothDeforms(DocumentState& state, model::Actor& actor, co
         for (const wem::Cloth& cloth : owner.physics.cloths) {
             std::vector<u32> particles;
             std::vector<Matrix44f> frames;
-            if (!cloth.recipe || cloth.recipe->bakeInto != wem::ClothBakeInto::FullDetail ||
+            if (!wem::BakesFullDetail(cloth) ||
                 !wem::DriverParticlesAt(document, model, cloth, session.Timeline().clip, seconds, posed, particles,
                                         frames))
                 continue;

@@ -560,7 +560,7 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
         wem::Pose posed;
         posed.frame.assign(frames_.begin(), frames_.end());
         for (const wem::Cloth& cloth : model.physics.cloths) {
-            if (!cloth.recipe || cloth.recipe->bakeInto != wem::ClothBakeInto::FullDetail || Hidden(view, cloth.id))
+            if (!wem::BakesFullDetail(cloth) || Hidden(view, cloth.id))
                 continue;
             const wem::ClothDrivers drivers = wem::ClothDriversOf(model, cloth);
             std::vector<Matrix44f> placed;

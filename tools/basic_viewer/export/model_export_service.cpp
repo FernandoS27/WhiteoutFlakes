@@ -383,11 +383,29 @@ std::vector<u32> ModelExportService::SkinProfileTriangles() const {
 u32 ModelExportService::PhysicsClips() const {
     if (const wem::Document* held = HeldDocument())
         return static_cast<u32>(wem::UnbakedPhysicsClips(*held).size());
+    const model::Actor* actor = playback_.FocusActor();
+#if WDX_ENABLE_M3
+    // From a Preview there is no document yet, and an `.m3` switches its
+    // bodies and cloths clip by clip: the model converted as its export
+    // converts it, and read by the rule.
+    if (const io::M3ModelAdapter* m3 = M3SourceOf(actor)) {
+        if (m3->SourceModel().rigidBodies.empty() && m3->SourceModel().clothPhysics.empty())
+            return 0;
+        auto* source = dynamic_cast<renderer::model::IModelSource*>(actor->animation.Source().get());
+        io::WemExportOptions options;
+        if (const wem::ProfileId game = documents_.ActiveState().sourceGame; game != wem::ProfileId::Count)
+            options.m3Profile = game;
+        const io::WemExportResult converted =
+            io::ExportModelToWem(*source, service_.Scene().ActiveContentProvider(), options);
+        return converted.ok() && converted.document
+                   ? static_cast<u32>(wem::UnbakedPhysicsClips(*converted.document).size())
+                   : 0u;
+    }
+#endif
 #if WDX_ENABLE_M2
     // From a Preview there is no document yet: what the import will make of
     // the file (`m2_physics::Import`), a rig running from creation in every
     // clip once a dynamic body has a shape to fall with.
-    const model::Actor* actor = playback_.FocusActor();
     if (!IsM2Source(actor))
         return 0;
     const auto* m2 = dynamic_cast<const io::M2ModelAdapter*>(actor->animation.Source().get());
@@ -401,6 +419,7 @@ u32 ModelExportService::PhysicsClips() const {
     });
     return moves ? static_cast<u32>(source.sequences.size() + m2->ParentSequencesPlayed().size()) : 0u;
 #else
+    (void)actor;
     return 0;
 #endif
 }

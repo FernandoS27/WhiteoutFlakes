@@ -975,10 +975,10 @@ if(WDX_ENABLE_M3)
         target_link_libraries(sc2_cloth_test PRIVATE snowball)
         # StarCraft II's physics against the editor's over the installs: the
         # switch rule's parity and a paused stage's return
-        # (EDIT_MODE_SC2_PHYSICS_PLAN.md S8a, S8b). Hidden: `[.sc2-switch-parity]`,
-        # `[.sc2-stage-pause]`.
-        wdx_add_test(sc2_physics_census_test sc2_physics_census_test.cpp)
-        target_link_libraries(sc2_physics_census_test PRIVATE snowball)
+        # (EDIT_MODE_SC2_PHYSICS_PLAN.md S8a, S8b), and an export's bake against the
+        # game. Hidden: `[.sc2-switch-parity]`, `[.sc2-stage-pause]`, `[.sc2-export-bake]`.
+        wdx_add_edit_test(sc2_physics_census_test sc2_physics_census_test.cpp)
+        target_link_libraries(sc2_physics_census_test PRIVATE snowball WhiteoutFlakesConvert)
         # G-C3: the editor's cloth host against that stage (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §15).
         wdx_add_test(physics_cloth_sc2_test physics_cloth_sc2_test.cpp)
         target_link_libraries(physics_cloth_sc2_test PRIVATE snowball WhiteoutFlakesConvert)

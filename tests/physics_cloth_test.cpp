@@ -15,6 +15,7 @@
 #include <whiteout/models/wem/geometry/builder.h>
 #include <whiteout/models/wem/parser.h>
 #include <whiteout/models/wem/physics/cloth_bake.h>
+#include <whiteout/models/wem/physics/bake.h>
 #include <whiteout/models/wem/physics/cloth_cage.h>
 #include <whiteout/models/wem/physics/crossing.h>
 #include <whiteout/models/wem/physics/materials.h>
@@ -1514,6 +1515,86 @@ TEST_CASE("G-C6 a clip not baked goes out as authored", "[cloth][c7][g-c6]") {
             CHECK((exported[v].second - authored[v].second).length() < 1e-3f);
         }
     }
+}
+
+TEST_CASE("an imported cloth bakes in full detail at export, and unbaked keeps its faces' skin",
+          "[cloth][c7][export]") {
+    u32 clip = 0;
+    wem::Document document = WalkingCape(&clip);
+    // As a StarCraft II or Diablo III import has it: no recipe, no clip set up.
+    document.models[0].physics.cloths[0].recipe.reset();
+    document.clips[clip].physics.reset();
+    const wem::Cloth cloth = document.models[0].physics.cloths[0];
+    CHECK(wem::BakesFullDetail(cloth));
+    // The export bakes every clip it draws in, and none that keys it off.
+    CHECK(wem::UnbakedPhysicsClips(document) == std::vector<u32>{clip});
+    {
+        wem::Document off = document;
+        edit::PhysicsSelection picks;
+        picks.Set({edit::PhysicsPick::Kind::Cloth, cloth.id});
+        REQUIRE_FALSE(edit::SwitchPicks(off, 0, clip, picks, 0, edit::SwitchVerb::Off).empty());
+        // Keyed as the game's file keys it, not set up by the edit.
+        off.clips[clip].physics.reset();
+        CHECK(wem::UnbakedPhysicsClips(off).empty());
+    }
+    // No bake keyed it: an export leaves its faces to their own skin.
+    {
+        wem::Document out = document;
+        wem::Diagnostics diagnostics;
+        CHECK(wem::ExpandClothToBones(out, wem::ProfileId::Wc3Reforged, diagnostics) == 0u);
+    }
+
+    // What the recording draws at a few steps, by rest position.
+    StagePhysics physics;
+    const wem::BakeRun run = wem::SimulateClip(document, clip, physics.BakeHooks());
+    REQUIRE(run.complete);
+    ClothHost host;
+    REQUIRE(host.Build(document, 0));
+    const auto positions =
+        document.models[0].meshes[0].attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    const f32 size = run.clothSize.empty() || run.clothSize[0] <= 0.0f ? 50.0f : run.clothSize[0];
+    std::vector<std::pair<f32, std::vector<std::pair<Vector3f, Vector3f>>>> wanted;
+    for (const u32 i : {run.steps / 4, run.steps / 2, (3 * run.steps) / 4}) {
+        REQUIRE(host.Load(run, run.first + i));
+        const std::vector<ClothHost::Skinned> skinned = host.Skin(document, 0);
+        REQUIRE(skinned.size() == 1u);
+        std::vector<std::pair<Vector3f, Vector3f>> targets;
+        for (usize k = 0; k < skinned[0].vertices.size(); ++k)
+            targets.emplace_back(positions[skinned[0].vertices[k]], skinned[0].positions[k]);
+        wanted.emplace_back(static_cast<f32>(i) * run.dt, std::move(targets));
+    }
+
+    // Exported to Warcraft III with Bake physics on: a bone per driver, named
+    // after the faces it draws, that draws the recording.
+    StagePhysics stages;
+    const wem::StageHooks hooks = stages.Hooks();
+    io::MdxExportOptions options;
+    options.profile = wem::ProfileId::Wc3Reforged;
+    options.stageHooks = &hooks;
+    options.bakePhysics = true;
+    options.bakeHooksFor = &StagePhysics::OwnBakeHooks;
+    const io::MdxExportResult result = io::ConvertWemToMdx(document, options);
+    REQUIRE(result.ok());
+    const usize drivers = wem::ClothDriversOf(document.models[0], cloth).vertices.size();
+    REQUIRE(drivers > 0u);
+    const wem::Result<wem::Document> back = wem::MdxConverter().fromMdx(*result.model);
+    REQUIRE(back.ok());
+    const std::string& section = document.models[0].meshes[0].sections[cloth.bindings.front().section.section].name;
+    usize named = 0;
+    for (const wem::Node& node : back.value->models[0].nodes.nodes)
+        named += node.name.rfind(section.empty() ? "Cloth" : section, 0) == 0 ? 1u : 0u;
+    CHECK(named >= drivers);
+    for (const auto& [seconds, targets] : wanted) {
+        u32 matched = 0;
+        const f32 missed = Missed(SkinnedPoints(*back.value, "Walk", seconds), targets, &matched);
+        CHECK(matched >= targets.size());
+        CHECK(missed < size * 0.01f);
+    }
+    // FBX, glTF and OBJ stage the same bake for `Generic`.
+    wem::Document generic = document;
+    wem::Diagnostics ignored;
+    REQUIRE(wem::BakeForExport(generic, &StagePhysics::OwnBakeHooks, {}, ignored) == 1u);
+    CHECK(wem::ExpandClothToBones(generic, wem::ProfileId::Generic, ignored) == drivers);
 }
 
 namespace {

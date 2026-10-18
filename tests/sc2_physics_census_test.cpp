@@ -1,6 +1,6 @@
 // ============================================================================
 // StarCraft II's physics against the editor's, over the installs
-// (EDIT_MODE_SC2_PHYSICS_PLAN.md S8a, S8b). Hidden, by hand:
+// (EDIT_MODE_SC2_PHYSICS_PLAN.md S8a, S8b, export bake). Hidden, by hand:
 //
 //  - `[.sc2-switch-parity]`: for every shipped .m3 with a sampled
 //    `dynamicState` or an *Inherit* body, each of its own clips at 30 Hz: the
@@ -8,28 +8,39 @@
 //    publishes into `physicsBodyDynamic` on the original file.
 //  - `[.sc2-stage-pause]`: the stages a host pauses come back from their bones,
 //    and the cloth takes a host's wind, and nothing when it has none.
+//  - `[.sc2-export-bake]`: an export's bake (`wem::BakeForExport`) on each
+//    model with physics, against the game's stages: which bodies each moves
+//    off the animation, clip by clip, and which cloths it keys. With
+//    WDX_SC2_PHYSICS_MDX set, the whole export to Warcraft III too.
 //
 // WDX_SC2_PHYSICS_GAME is `sc2` (the default) or `heroes`; _LIMIT caps the
 // models read, _FILTER keeps paths containing it, _SHARD (`i/n`) reads every
 // n-th from the i-th.
 // ============================================================================
 
+#include "export/pose_stage_physics.h"
 #include "io/file_content_provider.h"
 #include "io/m3/m3_model_adapter.h"
+#include "io/wem/wem_export.h"
 #include "renderer/model/native_stages.h"
 #include "renderer/profiles/sc2_heroes/sc2_cloth.h"
+#include "renderer/profiles/sc2_heroes/sc2_model_catalog.h"
 #include "renderer/profiles/sc2_heroes/sc2_native_stage.h"
 #include "renderer/profiles/sc2_heroes/sc2_physics.h"
 #include "whiteout/flakes/pose_stage.h"
 
 #include <whiteout/models/m3/parser.h>
+#include <whiteout/models/wem/anim/animator.h>
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/physics/bake.h>
+#include <whiteout/models/wem/physics/cloth_bake.h>
 #include <whiteout/models/wem/physics/switches.h>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -385,4 +396,152 @@ TEST_CASE("a StarCraft II cape takes a host's wind, and nothing when it has none
     for (std::size_t k = 0; k < alone.size() && k < blown.size(); ++k)
         moved = std::max(moved, (Origin(blown[k]) - Origin(alone[k])).length());
     CHECK(moved > 1e-3f);
+}
+
+TEST_CASE("an export bakes a StarCraft II model's physics where the game moves it", "[.sc2-export-bake]") {
+    Storage storage;
+    REQUIRE(storage.Open());
+    const wem::ProfileId profile = storage.heroes ? wem::ProfileId::Heroes : wem::ProfileId::Sc2;
+    renderer::profiles::sc2_heroes::Sc2ModelCatalog catalog;
+    catalog.SetContentProvider(&storage.provider);
+    catalog.Prewarm();
+    // Per body and clip, whether the game's stage and the bake move it off its
+    // animation (by more than 1% of the skeleton's size), as the two disagree
+    // in the step but not in where things fall.
+    u32 figures = 0, clips = 0, bakedClips = 0, both = 0, gameOnly = 0, bakeOnly = 0, neither = 0;
+    u32 cloths = 0, clothsBaked = 0, clothClips = 0, mdxFailed = 0;
+    // WDX_SC2_PHYSICS_SHOW: the rows where the two disagree printed (0).
+    const u32 shown = Env("WDX_SC2_PHYSICS_SHOW").empty() ? 0u : std::atoi(Env("WDX_SC2_PHYSICS_SHOW").c_str());
+    u32 shownRows = 0;
+    for (const std::string& path : storage.paths) {
+        m3::Model original;
+        if (!storage.Read(path, original))
+            continue;
+        const bool rigid = std::any_of(original.rigidBodies.begin(), original.rigidBodies.end(), [](const m3::RigidBody& rb) {
+            return !rb.rigidBodyShape.empty() && !(rb.getVersion() >= 3 && rb.simulationType == 2);
+        });
+        if (!rigid && original.clothPhysics.empty())
+            continue;
+        io::M3ModelAdapter adapter(original);
+        io::WemExportOptions options;
+        options.m3Profile = profile;
+        // The animation files the game data names, as the viewer attaches them.
+        catalog.Apply(adapter, ContentRef::FromPath(path));
+        const auto began = std::chrono::steady_clock::now();
+        io::WemExportResult exported = io::ExportModelToWem(adapter, &storage.provider, options);
+        const f64 importMs = std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - began).count();
+        if (!exported.ok() || !exported.document || exported.document->models.empty())
+            continue;
+        const wem::Document& document = *exported.document;
+        ++figures;
+        const std::vector<u32> unbaked = wem::UnbakedPhysicsClips(document);
+        wem::Document baked = document;
+        wem::Diagnostics out;
+        const u32 count = wem::BakeForExport(baked, &StagePhysics::OwnBakeHooks, {}, out, &unbaked);
+        bakedClips += count;
+        const wem::Model& model = document.models[0];
+        cloths += static_cast<u32>(model.physics.cloths.size());
+        u32 driven = 0;
+        for (const wem::Cloth& cloth : baked.models[0].physics.cloths)
+            driven += wem::FindClothDriverChannel(baked.models[0], cloth.id, 0, wem::Channel::ClothDriverTranslation) !=
+                              wem::kInvalidIndex
+                          ? 1u
+                          : 0u;
+        clothsBaked += driven;
+        // WDX_SC2_PHYSICS_MDX: the whole export to Warcraft III with Bake
+        // physics on, as Export to MDX runs it on the converted model.
+        if (!Env("WDX_SC2_PHYSICS_MDX").empty()) {
+            StagePhysics stages;
+            const wem::StageHooks hooks = stages.Hooks();
+            io::MdxExportOptions mdx;
+            mdx.stageHooks = &hooks;
+            mdx.bakePhysics = true;
+            mdx.bakeHooksFor = &StagePhysics::OwnBakeHooks;
+            const io::MdxExportResult written = io::ConvertWemToMdx(document, mdx);
+            usize errors = 0, asBones = 0;
+            for (const wem::Diagnostic& d : written.diagnostics.all()) {
+                errors += d.severity == wem::Severity::Error ? 1u : 0u;
+                asBones += d.message.find("bones made from its drivers") != std::string::npos ? 1u : 0u;
+            }
+            std::printf("[export-bake] %s: .mdx %s%s, %zu bones, %zu cloths as bones, %zu errors\n", path.c_str(),
+                        written.ok() ? "written" : "FAILED: ", written.error.c_str(),
+                        written.ok() ? written.model->bones.size() : usize{0}, asBones, errors);
+            mdxFailed += written.ok() ? 0u : 1u;
+        }
+
+        f32 size = 0.0f;
+        const auto skeleton = adapter.GetSkeleton();
+        PoseStageContext ctx;
+        ctx.nodeParents = skeleton.nodeParents;
+        ctx.frameDtMs = 33;
+        const FrameState rest = adapter.Evaluate(PoseRequest());
+        for (std::size_t i = 0; i < original.bones.size(); ++i)
+            for (std::size_t j = i + 1; j < original.bones.size(); j += 7)
+                size = std::max(size, (Origin(rest.boneWorldMatrices[i]) - Origin(rest.boneWorldMatrices[j])).length());
+        const f32 moves = std::max(size * 0.01f, 1e-3f);
+
+        const wem::Animator before(document, 0), after(baked, 0);
+        const auto sequences = adapter.GetSequences();
+        u32 modelBoth = 0, modelGame = 0, modelBake = 0;
+        for (std::size_t s = 0; s < sequences.size(); ++s) {
+            const u32 clip = wem::FindClipNamed(document, 0, std::string(sequences[s].name.c_str()));
+            if (clip == wem::kInvalidIndex)
+                continue;
+            ++clips;
+            const bool inSet = std::find(unbaked.begin(), unbaked.end(), clip) != unbaked.end();
+            clothClips += inSet && !model.physics.cloths.empty() ? 1u : 0u;
+            std::unique_ptr<IPoseStage> stage = sc2::CreateSc2PhysicsStage(original);
+            const std::size_t bodies = std::min(original.rigidBodies.size(), model.physics.bodies.size());
+            std::vector<f32> game(bodies, 0.0f), bake(bodies, 0.0f);
+            const i32 span = std::max(1, sequences[s].endMs - sequences[s].startMs);
+            for (i32 t = 0; t <= span; t += 33) {
+                ClipRef at;
+                at.sequence = static_cast<i32>(s);
+                at.timeMs = t;
+                at.elapsedMs = t;
+                FrameState fs = adapter.Evaluate(PoseRequest::OneClip(at));
+                const FrameState animated = fs;
+                if (stage)
+                    stage->Run(fs, ctx);
+                wem::Mix mix;
+                mix.plays.push_back(wem::Play{clip, static_cast<f32>(t) / 1000.0f, 1.0f, false});
+                mix.globals = false;
+                wem::Pose from, to;
+                before.evaluate(mix, from);
+                after.evaluate(mix, to);
+                for (std::size_t b = 0; b < bodies; ++b) {
+                    const u32 bone = original.rigidBodies[b].parentBoneIndex;
+                    if (bone < fs.boneWorldMatrices.size())
+                        game[b] = std::max(game[b], (Origin(fs.boneWorldMatrices[bone]) -
+                                                     Origin(animated.boneWorldMatrices[bone])).length());
+                    const u32 node = model.physics.bodies[b].node;
+                    if (node < from.frame.size() && node < to.frame.size())
+                        bake[b] = std::max(bake[b], (Origin(to.frame[node]) - Origin(from.frame[node])).length());
+                }
+            }
+            for (std::size_t b = 0; b < bodies; ++b) {
+                const bool g = game[b] > moves, k = bake[b] > moves;
+                if (g != k && shownRows++ < shown)
+                    std::printf("[export-bake] %s %s body %zu: the game moves it %.4f, the bake %.4f (1%% is %.4f)\n",
+                                path.c_str(), sequences[s].name.c_str(), b, game[b], bake[b], moves);
+                both += g && k;
+                gameOnly += g && !k;
+                bakeOnly += k && !g;
+                neither += !g && !k;
+                modelBoth += g && k;
+                modelGame += g && !k;
+                modelBake += k && !g;
+            }
+        }
+        std::printf("[export-bake] %s (imported in %.0f ms): %zu clips, %zu in the bake set, %u baked; bodies moving "
+                    "in both %u, the game only %u, the bake only %u; %zu cloths, %u keyed\n",
+                    path.c_str(), importMs, document.clips.size(), unbaked.size(), count, modelBoth, modelGame,
+                    modelBake, model.physics.cloths.size(), driven);
+    }
+    std::printf("[export-bake] %s: %u models, %u clips, %u baked; body-clips moving in both %u, the game only %u, the "
+                "bake only %u, neither %u; %u cloths, %u keyed by the bake, %u clips with a cloth in the set\n",
+                storage.heroes ? "heroes" : "sc2", figures, clips, bakedClips, both, gameOnly, bakeOnly, neither, cloths,
+                clothsBaked, clothClips);
+    CHECK(figures > 0);
+    CHECK(mdxFailed == 0);
 }
