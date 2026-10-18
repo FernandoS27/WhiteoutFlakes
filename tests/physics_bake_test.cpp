@@ -5,6 +5,7 @@
 // G-B0: what the census figures export today, hashed, so the phases that change
 // the driver and the crossings are measured against it.
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "edit/node_edits.h"
@@ -18,6 +19,7 @@
 #include "io/wem/wem_import.h"
 #include "physics_warrior.h"
 
+#include <whiteout/models/cross/m2_wc3_sequences.h>
 #include <whiteout/models/m3/writer.h>
 #include <whiteout/models/mdx/parser.h>
 #include <whiteout/models/mdx/writer.h>
@@ -28,10 +30,13 @@
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/parser.h>
 #include <whiteout/models/wem/physics/bake.h>
+#include <whiteout/models/wem/physics/crossing.h>
+#include <whiteout/models/wem/retarget.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 #include <whiteout/models/wem/rigging/detect.h>
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -1131,6 +1136,122 @@ TEST_CASE("S6 G-B6 an MDX export bakes set-up clips only when asked and as the B
     CHECK(MdxHashWith(document, true, runs) == button);
 }
 
+TEST_CASE("an MDX export bakes every clip a rig running from creation moves in, set up or not",
+          "[physics][bake][export]") {
+    // A World of Warcraft model's rig: Always, its chains Dynamic, no clip set up.
+    Warrior warrior = MakeWarrior();
+    Document bare = warrior.document;
+    for (Clip& clip : bare.clips)
+        clip.physics.reset();
+    CHECK(UnbakedSetUpClips(bare).empty());
+    CHECK(UnbakedPhysicsClips(bare).size() == bare.clips.size());
+    // Followers alone move nothing, but where Death drops them.
+    Document still = bare;
+    for (PhysicsBody& body : still.models[0].physics.bodies)
+        body.motion = BodyMotion::Kinematic;
+    CHECK(UnbakedPhysicsClips(still) == std::vector<u32>{kDeath});
+    // A body with no shape follows its bone.
+    for (PhysicsBody& body : still.models[0].physics.bodies)
+        body.shapes.clear();
+    CHECK(UnbakedPhysicsClips(still).empty());
+
+    // Off: the animation alone. On: what baking every one of them by hand writes.
+    const u64 off = MdxHashWith(bare, false);
+    REQUIRE(off != 0);
+    Document baked = bare;
+    flakes::StagePhysics host;
+    const BakeHooks hooks = host.BakeHooks();
+    for (const u32 clip : BakeOrder(baked, UnbakedPhysicsClips(baked))) {
+        const BakeRun run = SimulateClip(baked, clip, hooks);
+        REQUIRE(run.complete);
+        REQUIRE(BakeClip(baked, run).ok);
+    }
+    const u64 button = MdxHashWith(baked, false);
+    CHECK(button != off);
+    CHECK(MdxHashWith(bare, true) == button);
+}
+
+// Where an export's bake spends its time on a big model: WDX_BAKE_TIMING_WEM
+// names a `.wem` (a World of Warcraft character has hundreds of clips).
+TEST_CASE("the export's bake, timed by its parts", "[.bake-timing]") {
+    const char* named = std::getenv("WDX_BAKE_TIMING_WEM");
+    if (named == nullptr)
+        SKIP("set WDX_BAKE_TIMING_WEM to a .wem");
+    std::optional<Document> read = Parser().parse(named);
+    REQUIRE(read);
+    Document document = std::move(*read);
+    ::whiteout::models::cross::CrossM2Looping(document);
+    const u32 limit = std::getenv("WDX_BAKE_TIMING_CLIPS") ? std::atoi(std::getenv("WDX_BAKE_TIMING_CLIPS")) : ~0u;
+    std::vector<u32> clips = BakeOrder(document, UnbakedPhysicsClips(document));
+    if (clips.size() > limit)
+        clips.resize(limit);
+    {
+        std::vector<f32> lengths;
+        f32 total = 0.0f;
+        for (const u32 clip : clips) {
+            lengths.push_back(document.clips[clip].duration);
+            total += document.clips[clip].duration;
+        }
+        std::sort(lengths.rbegin(), lengths.rend());
+        std::printf("[bake-timing] %.1f s of clips; the longest %.1f, %.1f, %.1f s\n", total,
+                    lengths.size() > 0 ? lengths[0] : 0.0f, lengths.size() > 1 ? lengths[1] : 0.0f,
+                    lengths.size() > 2 ? lengths[2] : 0.0f);
+    }
+    flakes::StagePhysics host;
+    const BakeHooks hooks = host.BakeHooks();
+    using Clock = std::chrono::steady_clock;
+    const auto since = [](Clock::time_point t) { return std::chrono::duration<f64>(Clock::now() - t).count(); };
+    f64 inputs = 0, simulate = 0, bake = 0, copy = 0;
+    u64 steps = 0;
+    auto t = Clock::now();
+    Document sources = document;
+    copy = since(t);
+    const bool exportOnly = std::getenv("WDX_BAKE_TIMING_EXPORT_ONLY") != nullptr;
+    for (const u32 clip : exportOnly ? std::vector<u32>{} : clips) {
+        t = Clock::now();
+        BakeInputs(document, clip);
+        inputs += since(t);
+        t = Clock::now();
+        const BakeRun run = SimulateClip(sources, clip, hooks);
+        simulate += since(t);
+        steps += run.recorded();
+        t = Clock::now();
+        const BakeReport report = BakeClip(document, run);
+        bake += since(t);
+        CHECK(report.ok);
+    }
+    std::printf("[bake-timing] %zu clips, %llu steps: copy %.2f s, inputs %.2f s, simulate %.2f s (%.1f us a step), "
+                "bake %.2f s\n",
+                clips.size(), static_cast<unsigned long long>(steps), copy, inputs, simulate,
+                steps ? simulate * 1e6 / static_cast<f64>(steps) : 0.0, bake);
+    // The export's own, on every thread.
+    std::optional<Document> again = Parser().parse(named);
+    REQUIRE(again);
+    ::whiteout::models::cross::CrossM2Looping(*again);
+    Diagnostics out;
+    t = Clock::now();
+    const u32 threads = std::getenv("WDX_BAKE_TIMING_THREADS") ? std::atoi(std::getenv("WDX_BAKE_TIMING_THREADS")) : 0u;
+    const u32 baked = BakeForExport(*again, &flakes::StagePhysics::OwnBakeHooks, {}, out, &clips, threads);
+    std::printf("[bake-timing] BakeForExport: %u clips in %.2f s\n", baked, since(t));
+}
+
+TEST_CASE("a .m2 clip bakes as the game plays it, once or looping", "[physics][bake][export]") {
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    // The import read 0x20, which says where the keys are, as the looping.
+    document.clips[kStand].native.set("animationId", i64{0});
+    document.clips[kStand].looping = false;
+    document.clips[kDeath].native.set("animationId", i64{1});
+    document.clips[kDeath].looping = true;
+    document.clips[kWalk].looping = false;
+    CHECK(::whiteout::models::cross::CrossM2Looping(document) == 2u);
+    CHECK(document.clips[kStand].looping);
+    CHECK_FALSE(document.clips[kDeath].looping);
+    // A clip with no animation id is no `.m2` clip.
+    CHECK_FALSE(document.clips[kWalk].looping);
+    CHECK(::whiteout::models::cross::CrossM2Looping(document) == 0u);
+}
+
 TEST_CASE("S6 G-B6 the .m3 switches read as StarCraft II reads them are the rule's", "[physics][bake][export]") {
     Warrior warrior = MakeWarrior();
     Document& document = warrior.document;
@@ -1156,6 +1277,140 @@ TEST_CASE("S6 G-B6 the .m3 switches read as StarCraft II reads them are the rule
         const SubTrack* track = channel != kInvalidIndex ? FindSubTrack(staged.clips[kWalk], channel) : nullptr;
         CHECK((track == nullptr || track->times.empty()));
     }
+}
+
+namespace {
+
+/// The force field nodes of @p model, by the Local channel each pushes on.
+std::map<u32, const Node*> FieldsByChannel(const Model& model) {
+    std::map<u32, const Node*> out;
+    for (const Node& node : model.nodes.nodes)
+        if (const ForceFieldPayload* field = std::get_if<ForceFieldPayload>(&node.payload))
+            out[field->channels] = &node;
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("a World of Warcraft rig goes to StarCraft II with its gravity scale and sprung twists said its way",
+          "[physics][bake][export]") {
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    PhysicsSet& physics = document.models[0].physics;
+    const auto bodyOn = [&](u32 node) { return const_cast<PhysicsBody*>(physics.firstBodyOn(node)); };
+    // The ponytail floats at half its weight and the cape falls at twice it.
+    for (const u32 node : warrior.ponytail)
+        bodyOn(node)->gravityScale = 0.5f;
+    for (const u32 node : warrior.cape)
+        bodyOn(node)->gravityScale = 2.0f;
+    // The ponytail's first joint springs its twist back, as a shoulder's motor
+    // does; the cape's first is a hinge with a motor.
+    const auto jointInto = [&](u32 node) -> PhysicsJoint& {
+        const u32 id = bodyOn(node)->id;
+        return *std::find_if(physics.joints.begin(), physics.joints.end(),
+                             [&](const PhysicsJoint& joint) { return joint.bodyB == id; });
+    };
+    PhysicsJoint& shoulder = jointInto(warrior.ponytail.front());
+    shoulder.motor = JointMotorMode::Position;
+    shoulder.angularSpring = JointSpring{1.0f, 0.7f};
+    shoulder.limitEnabled = true;
+    shoulder.lower = -0.35f;
+    shoulder.upper = 0.35f;
+    PhysicsJoint& hinge = jointInto(warrior.cape.front());
+    hinge.kind = JointKind::Revolute;
+    hinge.motor = JointMotorMode::Position;
+    hinge.angularSpring = JointSpring{1.0f, 0.7f};
+    CHECK(NeedsPhysicsFit(document, ProfileId::Sc2));
+
+    const Document staged = StagedForSc2(document, false);
+    const Model& model = staged.models[0];
+    const std::map<u32, const Node*> fields = FieldsByChannel(model);
+    // One field a body: the warrior's bodies take Local 1, and eleven are free.
+    CHECK(fields.size() == warrior.ponytail.size() + warrior.cape.size());
+    const f32 gravity = PhysicsHostFor(Game::StarCraft).gravity.length() /
+                        RescaleFactorBetween(document.defaultProfile, ProfileId::Sc2);
+    for (const auto& [channel, node] : fields) {
+        const ForceFieldPayload& field = std::get<ForceFieldPayload>(node->payload);
+        CHECK(node->parent == kInvalidNode);
+        CHECK(field.kind == ForceKind::Directional);
+        CHECK(field.unbounded);
+        CHECK(field.affectsBodies);
+        CHECK_FALSE(field.affectsParticles);
+        CHECK(std::popcount(channel) == 1);
+        CHECK((channel & 0x1u) == 0u);
+    }
+    for (const PhysicsBody& body : model.physics.bodies) {
+        CHECK(body.gravityScale == 1.0f);
+        const u32 own = body.forceChannels & 0xFFFEu;
+        const bool chain = std::find(warrior.ponytail.begin(), warrior.ponytail.end(), body.node) != warrior.ponytail.end() ||
+                           std::find(warrior.cape.begin(), warrior.cape.end(), body.node) != warrior.cape.end();
+        CHECK(std::popcount(own) == (chain ? 1 : 0));
+        if (!chain || fields.count(own) == 0)
+            continue;
+        // Pushed the rest of the way, from where its mass sits at rest.
+        const ForceFieldPayload& field = std::get<ForceFieldPayload>(fields.at(own)->payload);
+        const bool floats = std::find(warrior.ponytail.begin(), warrior.ponytail.end(), body.node) != warrior.ponytail.end();
+        CHECK(field.strength == Catch::Approx((floats ? 0.5f : -1.0f) * gravity));
+        const Matrix44f frame = ToMatrix(model.nodes.worldBind(body.node));
+        const Vector3f mid = (body.shapes.front().points[0] + body.shapes.front().points[1]) * 0.5f;
+        const Vector3f centre{mid.x * frame.data[0][0] + mid.y * frame.data[1][0] + mid.z * frame.data[2][0] + frame.data[3][0],
+                              mid.x * frame.data[0][1] + mid.y * frame.data[1][1] + mid.z * frame.data[2][1] + frame.data[3][1],
+                              mid.x * frame.data[0][2] + mid.y * frame.data[1][2] + mid.z * frame.data[2][2] + frame.data[3][2]};
+        const u32 at = static_cast<u32>(fields.at(own) - model.nodes.nodes.data());
+        CHECK((model.nodes.worldBind(at).translation - centre).length() < 1e-2f);
+    }
+    // The sprung twist is held; the hinge's motor is the export's to drop.
+    const auto stagedJoint = [&](u32 id) {
+        return *std::find_if(model.physics.joints.begin(), model.physics.joints.end(),
+                             [&](const PhysicsJoint& joint) { return joint.id == id; });
+    };
+    const PhysicsJoint heldTwist = stagedJoint(shoulder.id);
+    CHECK(heldTwist.limitEnabled);
+    CHECK(heldTwist.lower == -kHeldTwist);
+    CHECK(heldTwist.upper == kHeldTwist);
+    CHECK(heldTwist.motor == JointMotorMode::Off);
+    CHECK(heldTwist.angularSpring.hz == 0.0f);
+    CHECK(stagedJoint(hinge.id).motor == JointMotorMode::Position);
+
+    // Written, each field is a `FOR_` at the game's own gravity.
+    flakes::StagePhysics host;
+    const StageHooks hooks = host.Hooks();
+    flakes::io::M3ExportOptions options;
+    options.stageHooks = &hooks;
+    const flakes::io::M3ExportResult result = flakes::io::ConvertWemToM3(document, options);
+    REQUIRE(result.ok());
+    CHECK(result.model->forces.size() == fields.size());
+    for (const ::whiteout::m3::Force& force : result.model->forces) {
+        const f32 strength = force.strength.initValue;
+        CHECK((strength == Catch::Approx(0.5f * 8.8f) || strength == Catch::Approx(-8.8f)));
+    }
+}
+
+TEST_CASE("bodies past the free Local channels share a field with those that fall alike nearby",
+          "[physics][bake][export]") {
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    PhysicsSet& physics = document.models[0].physics;
+    // Every body of the warrior falls, at three weights.
+    u32 index = 0;
+    for (PhysicsBody& body : physics.bodies) {
+        body.motion = BodyMotion::Dynamic;
+        body.gravityScale = index++ % 3 == 0 ? 0.5f : 0.75f;
+    }
+    REQUIRE(physics.bodies.size() > 15);
+    Diagnostics out;
+    const u32 made = CarryGravityScale(document, ProfileId::Sc2, 9.8f, out);
+    CHECK(made == 15);
+    const std::map<u32, const Node*> fields = FieldsByChannel(document.models[0]);
+    CHECK(fields.size() == 15);
+    for (const PhysicsBody& body : physics.bodies) {
+        CHECK(body.gravityScale == 1.0f);
+        const u32 own = body.forceChannels & 0xFFFEu;
+        REQUIRE(std::popcount(own) == 1);
+        CHECK(fields.count(own) == 1);
+    }
+    // Nothing left to carry: the second call makes none.
+    CHECK(CarryGravityScale(document, ProfileId::Sc2, 9.8f, out) == 0);
 }
 
 TEST_CASE("S6 G-B6 a baked clip goes to StarCraft II from its source or as its keys", "[physics][bake][export]") {

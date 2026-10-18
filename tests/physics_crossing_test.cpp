@@ -12,10 +12,17 @@
 #include "io/file_content_provider.h"
 #include "io/m2/m2_model_adapter.h"
 #include "io/m3/m3_model_adapter.h"
+#include "io/wem/wem_export.h"
+#include "export/pose_stage_physics.h"
 
 #include "m3_client_chunk_table.h"
 
+#include <whiteout/models/cross/m2_wc3_sequences.h>
 #include <whiteout/models/m3/parser.h>
+#include <whiteout/models/wem/anim/animator.h>
+#include <whiteout/models/wem/anim/stages.h>
+#include <whiteout/models/wem/physics/bake.h>
+#include <whiteout/models/wem/physics/crossing.h>
 
 #include <algorithm>
 #include <cmath>
@@ -23,6 +30,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <string>
 #include <unordered_map>
@@ -203,29 +211,49 @@ std::shared_ptr<M3ModelAdapter> LoadWritten(const fs::path& path, std::vector<st
 } // namespace
 
 TEST_CASE("G-X World of Warcraft physics crosses to StarCraft II", "[phys][crossing][corpus]") {
+    // The loose corpus, else a sample of the install's rigs read from CASC:
+    // the loose one was deleted for the install (2026-09-29).
     const fs::path root = CorpusRoot() / "WoW";
-    if (!fs::is_directory(root))
-        SKIP("no WoW corpus under " + root.string());
+    const bool loose = fs::is_directory(root);
     TempDir temp;
     FileContentProvider provider;
     provider.SetGame(ProductId::Wow);
     std::vector<fs::path> files;
-    for (fs::recursive_directory_iterator it(root), end; it != end; ++it) {
-        if (it->is_regular_file() && it->path().extension() == ".m2")
-            files.push_back(it->path());
+    if (loose) {
+        for (fs::recursive_directory_iterator it(root), end; it != end; ++it) {
+            if (it->is_regular_file() && it->path().extension() == ".m2")
+                files.push_back(it->path());
+        }
+        std::sort(files.begin(), files.end());
+    } else {
+        provider.SetListfilePath((CorpusRoot() / "community-listfile.csv").string());
+        provider.SetTactKeyPath((CorpusRoot() / "tactkeys.txt").string());
+        if (!provider.HasCasc())
+            SKIP("no WoW corpus under " + root.string() + " and no World of Warcraft install");
+        // Shared and private worlds, sprung shoulders, gravity scaled down,
+        // up and below zero, and more scaled bodies than Local channels.
+        for (const char* path : {"creature/wingederedar/wingederedar.m2", "spells/horde_arenaflagr1.m2",
+                                 "creature/lorthemar/lorthemar.m2", "creature/zul/zul.m2",
+                                 "creature/kelpelemental/kelpelemental.m2", "creature/titanracorrupted/titanracorrupted.m2",
+                                 "creature/aqir/aqir.m2"})
+            files.emplace_back(path);
     }
-    std::sort(files.begin(), files.end());
     const std::size_t limit = SweepLimit();
     std::size_t crossed = 0, withBodies = 0, simulated = 0, moved = 0;
     for (const fs::path& path : files) {
         if (crossed >= limit)
             break;
-        if (!CarriesPhysics(path))
+        if (loose && !CarriesPhysics(path))
             continue;
         INFO("model " << path.string());
-        provider.SetBasePath(path.parent_path());
-        const std::vector<u8> bytes = ReadAll(path);
-        auto adapter = M2ModelAdapter::Load(ContentRef::FromPath(path.string()),
+        std::vector<u8> bytes;
+        if (loose) {
+            provider.SetBasePath(path.parent_path());
+            bytes = ReadAll(path);
+        } else if (const std::optional<std::vector<u8>> read = provider.ReadFile(path.generic_string())) {
+            bytes = *read;
+        }
+        auto adapter = M2ModelAdapter::Load(ContentRef::FromPath(loose ? path.string() : path.generic_string()),
                                             std::span<const u8>(bytes.data(), bytes.size()), &provider);
         if (!adapter || adapter->GetMeshes().empty() || !adapter->SourceModel().physics.has_value())
             continue;
@@ -243,6 +271,12 @@ TEST_CASE("G-X World of Warcraft physics crosses to StarCraft II", "[phys][cross
             FAIL_CHECK("G-V " << problem);
         const bool bodies = !written->SourceModel().rigidBodies.empty();
         withBodies += bodies ? 1 : 0;
+        // A body the game cannot scale the gravity of is pushed by a field.
+        const auto& source = *adapter->SourceModel().physics;
+        const bool scaled = std::any_of(source.bodies.begin(), source.bodies.end(), [](const auto& body) {
+            return body.type == ::whiteout::m2::PhysicsBodyType::Dynamic && body.shapeCount > 0 && body.gravityScale != 1.0f;
+        });
+        CHECK(scaled == !written->SourceModel().forces.empty());
         const Run run = Simulate(*written, 0, 600);
         CHECK(run.finite);
         simulated += run.stages ? 1 : 0;
@@ -331,4 +365,151 @@ TEST_CASE("G-X Diablo III physics crosses to StarCraft II", "[phys][crossing][co
         SKIP("no Diablo III actor with a collapse rig in the sample");
     CHECK(withBodies == crossed);
     CHECK(deathDynamic == withDeath);
+}
+
+// How near a World of Warcraft rig restated for StarCraft II moves to the rig
+// itself, both run by the editor's host on the same clips: what the M3 export's
+// restatement is chosen by. Hidden; WDX_FIDELITY_MODELS names `.m2` paths in the
+// World of Warcraft install, `;` between them.
+TEST_CASE("World of Warcraft physics restated for StarCraft II moves as it did", "[.wow-sc2-fidelity]") {
+    namespace wem = ::whiteout::models::wem;
+    const char* list = std::getenv("WDX_FIDELITY_MODELS");
+    if (list == nullptr)
+        SKIP("set WDX_FIDELITY_MODELS to .m2 paths in the World of Warcraft install");
+    FileContentProvider provider;
+    provider.SetGame(ProductId::Wow);
+    provider.SetListfilePath("C:/Projects/WhiteoutLib/Corpus/community-listfile.csv");
+    provider.SetTactKeyPath("C:/Projects/WhiteoutLib/Corpus/tactkeys.txt");
+    REQUIRE(provider.HasCasc());
+    std::vector<std::string> paths;
+    for (std::string rest = list; !rest.empty();) {
+        const std::size_t cut = rest.find(';');
+        paths.push_back(rest.substr(0, cut));
+        rest = cut == std::string::npos ? std::string() : rest.substr(cut + 1);
+    }
+    for (const std::string& path : paths) {
+        const std::optional<std::vector<u8>> bytes = provider.ReadFile(path);
+        if (!bytes || bytes->empty()) {
+            WARN("not in the install: " << path);
+            continue;
+        }
+        auto adapter = M2ModelAdapter::Load(ContentRef::FromPath(path), std::span<const u8>(bytes->data(), bytes->size()),
+                                            &provider);
+        REQUIRE(adapter);
+        io::WemExportResult exported = io::ExportModelToWem(*adapter, &provider, io::WemExportOptions{});
+        REQUIRE(exported.ok());
+        wem::Document original = std::move(*exported.document);
+        ::whiteout::models::cross::CrossM2Looping(original);
+        const wem::PhysicsSet& physics = original.models[0].physics;
+        const bool privateWorld = !physics.rigs.empty() && physics.rigs.front().wow &&
+                                  physics.rigs.front().wow->kind == wem::WowPhysicsKind::PrivateWorld;
+        std::vector<u32> moving;
+        for (const wem::PhysicsBody& body : physics.bodies)
+            if (body.motion == wem::BodyMotion::Dynamic && !body.shapes.empty())
+                moving.push_back(body.node);
+        // The variants, each with what the export does to one part of it. A
+        // shoulder's position motor springs its twist alone, toward rest, with
+        // no ceiling (Snowball's `MotorMode::Spring`); StarCraft II has limits
+        // and no spring. A twist let go, a joint welded in its place and a
+        // twist held were measured: held came nearest (2026-10-18).
+        const f32 gravity = wem::DefaultGravity(wem::GameOf(original.defaultProfile));
+        const auto motorsOff = [](wem::Document& d) {
+            for (wem::PhysicsJoint& joint : d.models[0].physics.joints)
+                joint.motor = wem::JointMotorMode::Off;
+        };
+        const auto gravityOne = [](wem::Document& d) {
+            for (wem::PhysicsBody& body : d.models[0].physics.bodies)
+                body.gravityScale = 1.0f;
+        };
+        const auto fields = [&](wem::Document& d) {
+            wem::Diagnostics ignored;
+            wem::CarryGravityScale(d, wem::ProfileId::Sc2, gravity, ignored);
+        };
+        const auto held = [](wem::Document& d) {
+            wem::Diagnostics ignored;
+            wem::HoldSprungTwists(d, wem::ProfileId::Sc2, ignored);
+        };
+        struct Variant {
+            const char* name;
+            std::function<void(wem::Document&)> apply;
+        };
+        const std::vector<Variant> variants = {
+            // What a nudge alone moves the figures by: the noise under the rest.
+            {"the rig, nudged (the noise)",
+             [](wem::Document& d) {
+                 for (wem::PhysicsBody& body : d.models[0].physics.bodies)
+                     for (wem::PhysicsShape& shape : body.shapes)
+                         shape.material.density *= 1.0001f;
+             }},
+            {"motors off, gravity scale 1 (the export before)", [&](wem::Document& d) { motorsOff(d); gravityOne(d); }},
+            {"motors off, gravity fields", [&](wem::Document& d) { motorsOff(d); fields(d); }},
+            {"twists held, gravity fields (the export now)", [&](wem::Document& d) { held(d); motorsOff(d); fields(d); }},
+        };
+        u32 scaled = 0, sprung = 0;
+        for (const wem::PhysicsBody& body : physics.bodies)
+            scaled += body.motion == wem::BodyMotion::Dynamic && body.gravityScale != 1.0f ? 1u : 0u;
+        for (const wem::PhysicsJoint& joint : physics.joints)
+            sprung += joint.kind == wem::JointKind::ConeTwist && joint.motor == wem::JointMotorMode::Position ? 1u : 0u;
+        std::printf("[fidelity] %s: %zu dynamic bodies, %u gravity-scaled, %u sprung shoulders%s\n", path.c_str(),
+                    moving.size(), scaled, sprung, privateWorld ? " (PHYT 4)" : "");
+        // A rig is chaotic: a nudge sends it elsewhere step by step, so it is
+        // judged by how it moves, not where: how far the bones hang from their
+        // animation, and how fast they swing.
+        struct Motion {
+            f64 hang = 0.0;  ///< Degrees from the animation, on average.
+            f64 swing = 0.0; ///< Degrees a second, on average.
+        };
+        const auto motionOf = [&](const wem::BakeRun& run) {
+            const wem::Animator animator(original, 0);
+            Motion out;
+            u64 count = 0;
+            for (u32 i = 0; i <= run.steps; ++i) {
+                wem::Mix mix;
+                mix.plays.push_back(wem::Play{run.clip, static_cast<f32>(i) * run.dt, 1.0f, false});
+                wem::Pose pose;
+                animator.sample(mix, pose, true);
+                for (std::size_t n = 0; n < run.nodes.size(); ++n) {
+                    if (std::find(moving.begin(), moving.end(), run.nodes[n]) == moving.end() ||
+                        run.nodes[n] >= pose.local.size())
+                        continue;
+                    const auto angle = [](const Quaternion& p, const Quaternion& q) {
+                        const f32 dot = std::min(1.0f, std::abs(p.x * q.x + p.y * q.y + p.z * q.z + p.w * q.w));
+                        return 2.0 * std::acos(dot) * 57.2957795;
+                    };
+                    const Quaternion& now = run.localsAt(run.first + i)[n].rotation;
+                    out.hang += angle(now, pose.local[run.nodes[n]].rotation);
+                    if (i > 0)
+                        out.swing += angle(now, run.localsAt(run.first + i - 1)[n].rotation) / run.dt;
+                    ++count;
+                }
+            }
+            if (count != 0) {
+                out.hang /= static_cast<f64>(count);
+                out.swing /= static_cast<f64>(count);
+            }
+            return out;
+        };
+        for (const char* wanted : {"Stand", "Walk", "Run"}) {
+            const u32 clip = wem::FindClipNamed(original, 0, wanted);
+            if (clip == wem::kInvalidIndex)
+                continue;
+            flakes::StagePhysics host;
+            const wem::BakeRun base = wem::SimulateClip(original, clip, host.BakeHooks());
+            REQUIRE(base.complete);
+            const Motion was = motionOf(base);
+            std::printf("[fidelity]   %-6s %-44s hang %6.2f deg, swing %7.1f deg/s\n", wanted, "the rig itself", was.hang,
+                        was.swing);
+            for (const Variant& variant : variants) {
+                wem::Document changed = original;
+                variant.apply(changed);
+                flakes::StagePhysics other;
+                const wem::BakeRun run = wem::SimulateClip(changed, clip, other.BakeHooks());
+                REQUIRE(run.complete);
+                const Motion now = motionOf(run);
+                std::printf("[fidelity]   %-6s %-44s hang %6.2f deg (%+5.0f%%), swing %7.1f deg/s (%+5.0f%%)\n", wanted,
+                            variant.name, now.hang, was.hang > 0 ? 100.0 * (now.hang / was.hang - 1.0) : 0.0, now.swing,
+                            was.swing > 0 ? 100.0 * (now.swing / was.swing - 1.0) : 0.0);
+            }
+        }
+    }
 }

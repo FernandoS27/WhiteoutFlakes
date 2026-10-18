@@ -220,9 +220,12 @@ struct MdxExportOptions {
     /// (`WemStagingOptions::reduceKeys`). Unset, every key is written.
     std::optional<wem::KeyReduceOptions> reduceKeys;
 
-    /// The set-up clips' physics baked at export (`WemStagingOptions::bakePhysics`).
+    /// The clips' physics baked at export (`WemStagingOptions::bakePhysics`).
     bool bakePhysics = false;
     const wem::BakeHooks* bakeHooks = nullptr;
+    /// Hooks of their own for each thread: set, the clips are run side by
+    /// side (`wem::BakeForExport`).
+    std::function<wem::BakeHooks()> bakeHooksFor;
     std::vector<std::shared_ptr<const wem::BakeRun>> bakeRuns;
 };
 

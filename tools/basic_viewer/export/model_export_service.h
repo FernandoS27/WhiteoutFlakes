@@ -129,6 +129,11 @@ public:
     /// (`io::KeepOneSet`), and the Export dialog names it.
     std::vector<u32> SkinProfileTriangles() const;
 
+    /// The clips an export to a game without physics can bake its physics into
+    /// (`wem::UnbakedPhysicsClips`): the held document's, else a Preview's
+    /// parsed `.m2`, whose `.phys` runs in every clip. 0 for anything else.
+    u32 PhysicsClips() const;
+
     /// The levels-of-detail setting an MDX export of the model on screen
     /// starts from: the held document's, else what the import will record from
     /// a Preview's parsed `.mdx` (its own ratios and that it had a ladder, by

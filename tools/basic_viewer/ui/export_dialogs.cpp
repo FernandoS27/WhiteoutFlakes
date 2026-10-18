@@ -71,8 +71,8 @@ std::optional<f32> ReduceKeysPercent(bool on, f32 percent) {
     return on ? std::optional<f32>(percent) : std::nullopt;
 }
 
-/// *Bake physics in N set-up clips* (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6):
-/// shown while the model has some.
+/// *Bake physics in N clips* (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6): shown
+/// while the physics acts in some.
 void BakePhysicsRow(u32 bakeable, bool& on) {
     if (bakeable == 0)
         return;
@@ -236,7 +236,7 @@ void ExportDialogs::ExportMdx() {
 void ExportDialogs::PreparePhysicsChoices() {
     const wem::Document* held = ctx_.app.Exports().HeldDocument();
     const ExportPhysicsDefaults defaults = LoadExportPhysics();
-    const u32 bakeable = held ? static_cast<u32>(wem::UnbakedSetUpClips(*held).size()) : 0u;
+    const u32 bakeable = ctx_.app.Exports().PhysicsClips();
     u32 baked = 0;
     if (held)
         for (const wem::Clip& clip : held->clips)

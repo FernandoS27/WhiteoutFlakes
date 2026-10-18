@@ -89,9 +89,9 @@ struct MdxExportOptions {
     /// further than this share of its height, in percent
     /// (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.2). Unset, every key is written.
     std::optional<f32> reduceKeysPercent;
-    /// The set-up clips' physics baked into the written copy
-    /// (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6), from the editor's recordings
-    /// where they still hold.
+    /// The physics of every clip it acts in baked into the written copy
+    /// (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6, `wem::UnbakedPhysicsClips`), from
+    /// the editor's recordings where they still hold.
     bool bakePhysics = false;
     std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
 

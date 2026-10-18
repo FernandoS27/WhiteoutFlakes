@@ -667,6 +667,18 @@ wem::BakeHooks StagePhysics::BakeHooks() {
     return hooks;
 }
 
+wem::BakeHooks StagePhysics::OwnBakeHooks() {
+    const std::shared_ptr<StagePhysics> host = std::make_shared<StagePhysics>();
+    wem::BakeHooks hooks;
+    hooks.reset = [host](const wem::Document&, u32 model, std::span<const u8> movable) { host->BakeReset(model, movable); };
+    hooks.step = [host](const wem::Document& document, u32 model, const wem::BakeStep& step, wem::Pose& pose) {
+        host->BakeStep(document, model, step, pose);
+    };
+    hooks.cloth = [host](const wem::Document& document, u32 model, const wem::BakeStep& step, const wem::Pose& pose,
+                         wem::BakeClothStep& out) { host->BakeCloth(document, model, step, pose, out); };
+    return hooks;
+}
+
 void StagePhysics::BakeCloth(const wem::Document& document, u32 model, const wem::BakeStep& step,
                              const wem::Pose& pose, wem::BakeClothStep& out) {
     if (model >= document.models.size() || document.models[model].physics.cloths.empty())
@@ -1051,6 +1063,12 @@ bool StagePhysics::StepRig(const wem::Document& document, u32 model, const wem::
             const sb::BodyId bodyB = built.bodies[static_cast<std::size_t>(b)];
             sb::JointDef def = JointOf(joint, bodyA, bodyB, built.scales[static_cast<std::size_t>(a)] * metres,
                                        built.scales[static_cast<std::size_t>(b)] * metres, metres);
+            // A World of Warcraft private world (PHYT 4) zeroes its joints'
+            // motor strength and friction (`PHYS_FORMAT.md` §4.6).
+            if (rig.wow && rig.wow->kind == wem::WowPhysicsKind::PrivateWorld) {
+                def.maxMotorTorque = 0.0f;
+                def.frictionTorque = 0.0f;
+            }
             const sb::Transform& xa = built.scene.Get(bodyA).transform;
             const sb::Transform& xb = built.scene.Get(bodyB).transform;
             const Vector3f anchor = vec(xa.position) + wem::Rotate(quat(xa.rotation), vec(def.localAnchorA));

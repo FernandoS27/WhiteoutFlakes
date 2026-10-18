@@ -120,6 +120,9 @@ public:
     /// where the run's first pose stands and switched every step. They hold
     /// this object, which must outlive them.
     wem::BakeHooks BakeHooks();
+    /// `BakeHooks` on a host of their own, which they keep: one for each
+    /// thread of an export's bake, which runs its clips side by side.
+    static wem::BakeHooks OwnBakeHooks();
 
     // The Physics workspace's preview (WEM_PHYSICS_DESIGN.md §9). An export
     // uses none of it.

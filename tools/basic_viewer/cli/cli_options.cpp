@@ -437,6 +437,13 @@ constexpr std::array kOptions = {
         "cut polygons into the triangles the model draws", ROW_FLAG(convert.fbx.triangulate)},
     Option{"--export-fbx-no-textures", "", "", Group::Conversion, "",
         "write the material references only", ROW_CLEAR(convert.fbx.textures)},
+    Option{"--export-bake-physics", "", "", Group::Conversion, "",
+        "MDX, glTF, OBJ and FBX: bake the physics into every clip it moves in, as the Physics workspace does",
+        [](CliOptions& o, Values, std::vector<std::string>&) {
+            o.convert.mdx.bakePhysics = o.convert.gltf.bakePhysics = o.convert.obj.bakePhysics =
+                o.convert.fbx.bakePhysics = true;
+            return Status{};
+        }},
     Option{"--commit-mdx", "", "s", Group::Conversion, "<map.w3x|.w3m|.w3n|.mpq>",
         "write it as Warcraft III into an existing map, campaign or MPQ, list it in war3map.imp, and exit",
         ROW_PATH(convert.commitMdxArchive)},

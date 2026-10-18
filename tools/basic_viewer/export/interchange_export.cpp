@@ -12,6 +12,7 @@
 #include "renderer/profiles/sc2_heroes/sc2_team_colors.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#include <whiteout/models/cross/m2_wc3_sequences.h>
 #include <whiteout/models/wem/anim/crossing.h>
 #include <whiteout/models/wem/physics/cloth_bake.h>
 #include <whiteout/models/wem/physics/crossing.h>
@@ -174,15 +175,16 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
     const wem::StageHooks bakeHooks = bakePhysics.Hooks();
     // The clips' physics first, as `PrepareWemExport` bakes it for `.mdx`
     // (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6).
-    if (const std::vector<u32> unbaked = wem::UnbakedSetUpClips(document); !unbaked.empty()) {
+    if (const std::vector<u32> unbaked = wem::UnbakedPhysicsClips(document); !unbaked.empty()) {
         if (options.bakePhysics) {
-            StagePhysics clipPhysics;
-            const u32 count = wem::BakeForExport(document, clipPhysics.BakeHooks(), options.bakeRuns, report.diagnostics);
+            ::whiteout::models::cross::CrossM2Looping(document);
+            const u32 count = wem::BakeForExport(document, &StagePhysics::OwnBakeHooks, options.bakeRuns,
+                                                 report.diagnostics, &unbaked);
             report.diagnostics.info(wem::DiagCode::AnimStageBaked, "physics baked in " + std::to_string(count) + " clip(s)");
         } else {
             report.diagnostics.info(wem::DiagCode::AnimStageNotBaked,
                                     "physics not baked in " + std::to_string(unbaked.size()) +
-                                        " set-up clip(s): the export's Bake physics is off");
+                                        " clip(s): the export's Bake physics is off");
         }
     }
     wem::BakeStages(document, wem::ProfileId::Generic, &bakeHooks, report.diagnostics);

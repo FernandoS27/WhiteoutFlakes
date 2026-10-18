@@ -834,15 +834,16 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
                                   wem::Document& scratch, const WemStagingOptions& options,
                                   const wem::StageHooks* hooks) {
     // The clips' physics (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6): a game with
-    // none bakes the set-up clips when asked; a game with switches plays a
-    // baked clip from its source unless asked for its keys.
+    // none bakes the clips the physics acts in when asked; a game with
+    // switches plays a baked clip from its source unless asked for its keys.
     const wem::PhysicsCaps& caps = wem::Profile(profile).physics;
     // A game that runs its own physics bakes none of it. No game runs a soft
     // body, so a clip one acts in is baked for any (soft design §12).
     const std::vector<u32> unbaked =
-        !caps.any() ? wem::UnbakedSetUpClips(document)
+        !caps.any() ? wem::UnbakedPhysicsClips(document)
                     : options.expandSoft ? wem::UnbakedSoftClips(document) : std::vector<u32>{};
-    const bool bakesPhysics = options.bakePhysics && !unbaked.empty() && options.bakeHooks != nullptr;
+    const bool bakesPhysics =
+        options.bakePhysics && !unbaked.empty() && (options.bakeHooks != nullptr || options.bakeHooksFor);
     const bool restores = caps.switches && !options.bakedKeys &&
                           (bakesPhysics ||
                            std::any_of(document.clips.begin(), document.clips.end(), [](const wem::Clip& clip) {
@@ -865,7 +866,13 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
         // First, so it sees what the Bake button sees; and before the sources
         // go back, so a soft body's lumps' keys are there to take.
         if (bakesPhysics) {
-            const u32 count = wem::BakeForExport(baked, *options.bakeHooks, options.bakeRuns, bakeReport, &unbaked);
+            // A `.m2` clip runs once or loops as the game plays it, which the
+            // table knows and the flag its import read does not.
+            ::whiteout::models::cross::CrossM2Looping(baked);
+            const u32 count =
+                options.bakeHooksFor
+                    ? wem::BakeForExport(baked, options.bakeHooksFor, options.bakeRuns, bakeReport, &unbaked)
+                    : wem::BakeForExport(baked, *options.bakeHooks, options.bakeRuns, bakeReport, &unbaked);
             bakeReport.info(wem::DiagCode::AnimStageBaked, "physics baked in " + std::to_string(count) + " clip(s)");
         }
         // Unbaked on the copy: the rule then reads each clip's own switches.
@@ -908,7 +915,7 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
     if (!unbaked.empty() && !bakesPhysics)
         bakeReport.info(wem::DiagCode::AnimStageNotBaked,
                         "physics not baked in " + std::to_string(unbaked.size()) +
-                            " set-up clip(s): the export's Bake physics is off");
+                            " clip(s): the export's Bake physics is off");
     if (restores)
         bakeReport.info(wem::DiagCode::AnimStageBaked,
                         "baked clips written from their source, with the game's physics");
@@ -972,6 +979,7 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     staging.reduceKeys = options.reduceKeys;
     staging.bakePhysics = options.bakePhysics;
     staging.bakeHooks = options.bakeHooks;
+    staging.bakeHooksFor = options.bakeHooksFor;
     staging.bakeRuns = options.bakeRuns;
     if (options.rescale) {
         // The profile the GEOMETRY belongs to, which is not the one being

@@ -111,7 +111,7 @@ private:
         bool lodLockBorders = false;
         bool lodSourceHad = false;
         bool lodEditing = false;
-        /// The set-up clips not baked, and whether the export bakes them.
+        /// The clips the physics acts in, not baked, and whether the export bakes them.
         u32 bakeable = 0;
         bool bakePhysics = false;
         bool reduceKeys = false;

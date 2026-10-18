@@ -35,6 +35,8 @@
 #include "export/m3_save.h"
 #endif
 
+#include <whiteout/models/wem/physics/bake.h>
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -221,6 +223,31 @@ std::vector<u32> ModelExportService::SkinProfileTriangles() const {
     }
 #endif
     return out;
+}
+
+u32 ModelExportService::PhysicsClips() const {
+    if (const wem::Document* held = HeldDocument())
+        return static_cast<u32>(wem::UnbakedPhysicsClips(*held).size());
+#if WDX_ENABLE_M2
+    // From a Preview there is no document yet: what the import will make of
+    // the file (`m2_physics::Import`), a rig running from creation in every
+    // clip once a dynamic body has a shape to fall with.
+    const model::Actor* actor = playback_.FocusActor();
+    if (!IsM2Source(actor))
+        return 0;
+    const auto* m2 = dynamic_cast<const io::M2ModelAdapter*>(actor->animation.Source().get());
+    const ::whiteout::m2::Model& source = m2->SourceModel();
+    if (!source.physics || source.physics->version > 6)
+        return 0;
+    const auto& bodies = source.physics->bodies;
+    const bool moves = std::any_of(bodies.begin(), bodies.end(), [&](const ::whiteout::m2::PhysicsBody& body) {
+        return body.type == ::whiteout::m2::PhysicsBodyType::Dynamic && body.shapeCount > 0 &&
+               body.boneIndex < source.bones.size();
+    });
+    return moves ? static_cast<u32>(source.sequences.size() + m2->ParentSequencesPlayed().size()) : 0u;
+#else
+    return 0;
+#endif
 }
 
 wem::LodExport ModelExportService::SourceLodExport() const {

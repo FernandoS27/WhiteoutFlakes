@@ -31,6 +31,7 @@
 #include <whiteout/models/wem/document.h>
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -156,13 +157,16 @@ struct WemStagingOptions {
     /// added included, and the source untouched. Unset, every key is written.
     std::optional<wem::KeyReduceOptions> reduceKeys;
 
-    /// For a target with no physics: the clips set up for the physics bake and
-    /// not baked are baked on the staged copy, first (EDIT_MODE_PHYSICS_BAKE_DESIGN.md
-    /// §8.6), through @ref bakeHooks, writing a run of @ref bakeRuns whose
-    /// inputs still hold rather than running it again. Off, they go out as
-    /// their animation alone.
+    /// For a target with no physics: the clips the physics acts in and not
+    /// baked (`UnbakedPhysicsClips`) are baked on the staged copy, first
+    /// (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6), through @ref bakeHooks,
+    /// writing a run of @ref bakeRuns whose inputs still hold rather than
+    /// running it again. Off, they go out as their animation alone.
     bool bakePhysics = false;
     const wem::BakeHooks* bakeHooks = nullptr;
+    /// Hooks of their own for each thread: set, the clips are run side by
+    /// side (`wem::BakeForExport`), and @ref bakeHooks is not needed.
+    std::function<wem::BakeHooks()> bakeHooksFor;
     std::vector<std::shared_ptr<const wem::BakeRun>> bakeRuns;
     /// For a target with switches (D6): a baked clip goes out as its keys, its
     /// bodies off there. Off, it goes out from its bake's source, with the

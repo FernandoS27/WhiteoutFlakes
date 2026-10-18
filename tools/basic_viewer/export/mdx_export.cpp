@@ -594,11 +594,10 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     StagePhysics bakePhysics;
     const wem::StageHooks bakeHooks = bakePhysics.Hooks();
     mdxOptions.stageHooks = &bakeHooks;
-    // The clips' physics bake, on a host of its own (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6).
-    StagePhysics clipPhysics;
-    const wem::BakeHooks clipHooks = clipPhysics.BakeHooks();
+    // The clips' physics bake, a host of its own on each thread
+    // (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6).
     mdxOptions.bakePhysics = options.bakePhysics;
-    mdxOptions.bakeHooks = &clipHooks;
+    mdxOptions.bakeHooksFor = &StagePhysics::OwnBakeHooks;
     mdxOptions.bakeRuns = options.bakeRuns;
     io::MdxExportResult converted = io::ConvertWemToMdx(document, mdxOptions);
     report.diagnostics.append(converted.diagnostics);
