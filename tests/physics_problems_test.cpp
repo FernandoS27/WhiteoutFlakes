@@ -169,3 +169,24 @@ TEST_CASE("a kind's rows fixed together clear every one of them", "[physics][pro
     for (u8 k = 0; k < static_cast<u8>(ProblemKind::Target); ++k)
         CHECK(edit::ProblemKindKey(static_cast<ProblemKind>(k)) != nullptr);
 }
+
+// ---- StarCraft II (EDIT_MODE_SC2_PHYSICS_PLAN.md S8d) ------------------------
+
+TEST_CASE("a StarCraft II body that switches itself is no loose dynamic body", "[physics][problems][sc2]") {
+    Ragdolled rig;
+    // Out of every ragdoll, as an .m3 import has its bodies.
+    rig.Get().physics.rigs.clear();
+    CHECK(Counts(rig.document)[ProblemKind::LooseDynamic] > 0);
+    rig.document.declare(ProfileId::Sc2);
+    rig.document.defaultProfile = ProfileId::Sc2;
+    CHECK(Counts(rig.document).count(ProblemKind::LooseDynamic) == 0);
+}
+
+TEST_CASE("a Heroes target asks each body for its StarCraft II material", "[physics][problems][sc2]") {
+    Ragdolled rig;
+    for (PhysicsBody& body : rig.Get().physics.bodies)
+        body.sc2.reset();
+    CHECK(Counts(rig.document).count(ProblemKind::NoSc2Material) == 0);
+    rig.document.declare(ProfileId::Heroes);
+    CHECK(Counts(rig.document)[ProblemKind::NoSc2Material] == rig.Get().physics.bodies.size());
+}

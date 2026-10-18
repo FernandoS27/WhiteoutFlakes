@@ -56,6 +56,10 @@ struct PhysicsTestRun {
     std::unique_ptr<ClothHost> cloth;
     bool clothBuilt = false;
     std::vector<u8> clothActive;
+    /// The air the cloths were blown by last step, and the blasts since the
+    /// pose feed last took them: what the actor's own cloth is handed.
+    ClothWorld clothWorld;
+    std::vector<ClothWorld::Blast> clothBlasts;
 
     /// Back to rest: the next step starts a new run.
     void Reset();

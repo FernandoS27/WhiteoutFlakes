@@ -2,8 +2,10 @@
 // §9, gate G-E): each verb one journal entry whose undo puts the document back
 // to the byte and whose redo gives the edit back, and what each verb makes.
 #include "edit/edit_session.h"
+#include "edit/edit_step.h"
 #include "edit/physics_edits.h"
 #include "edit/physics_ragdoll.h"
+#include "edit/pose_feed.h"
 
 #include <whiteout/models/wem/geometry/builder.h>
 #include <whiteout/models/wem/physics/crossing.h>
@@ -446,4 +448,53 @@ TEST_CASE("connect joins two bodies, and a kind turns the frame to what it moves
     CHECK(physics.joints[0].frameA.data[3][2] == Approx(40.0f).margin(1e-3));
     CHECK(physics.joints[0].cone > 0.5f);
     CHECK(NoPhysicsErrors(session.Document().models[0]));
+}
+
+// ---- StarCraft II (EDIT_MODE_SC2_PHYSICS_PLAN.md S8c, S8d) ------------------
+
+TEST_CASE("an .m3 pose feed sends a body's bone only while the actor's own physics waits", "[physics_edits][sc2]") {
+    wem::Document document = Figure();
+    REQUIRE_FALSE(edit::AddBodies(document, 0, std::vector<u32>{kSpine}, nullptr).empty());
+    const wem::NodeTree& tree = document.models[0].nodes;
+    edit::NodePose pose;
+    pose.frame.assign(tree.size(), Matrix44f::identity());
+    std::vector<i32> targets(tree.size());
+    for (u32 n = 0; n < tree.size(); ++n)
+        targets[n] = static_cast<i32>(n);
+    const auto feeds = [&](bool bodies, u32 node) {
+        const std::vector<NodeOverride> fed = edit::M3PoseOverrides(document, 0, pose, targets, bodies);
+        return std::any_of(fed.begin(), fed.end(), [&](const NodeOverride& o) { return o.node == static_cast<i32>(node); });
+    };
+    CHECK_FALSE(feeds(false, kSpine));
+    CHECK(feeds(true, kSpine));
+    CHECK(feeds(false, kHead));
+    CHECK(feeds(true, kHead));
+}
+
+TEST_CASE("a body's own edit draws nothing an .m3 actor shows but through its physics", "[physics_edits][sc2]") {
+    wem::Document document = Figure();
+    REQUIRE_FALSE(edit::AddBodies(document, 0, std::vector<u32>{kSpine, kHead}, nullptr).empty());
+    wem::PhysicsBody body = document.models[0].physics.bodies.front();
+    body.linearDamping += 0.5f;
+    const edit::EditStep damped(edit::SetBody(document, 0, body));
+    CHECK(edit::PhysicsDrawsNothing(damped));
+    // A cloth collider is drawn by the actor's own cloth.
+    const edit::EditStep collider(edit::AddColliders(document, 0, std::vector<u32>{kSpine}, nullptr));
+    CHECK_FALSE(edit::PhysicsDrawsNothing(collider));
+}
+
+TEST_CASE("a body made on a StarCraft document carries its material", "[physics_edits][sc2]") {
+    wem::Document document = Figure();
+    document.declare(wem::ProfileId::Sc2);
+    document.defaultProfile = wem::ProfileId::Sc2;
+    std::vector<u32> made;
+    REQUIRE_FALSE(edit::AddBodies(document, 0, std::vector<u32>{kSpine}, &made).empty());
+    const wem::PhysicsBody* body = document.models[0].physics.body(made.front());
+    REQUIRE(body != nullptr);
+    REQUIRE(body->sc2.has_value());
+    CHECK(body->sc2->physicsMaterial == 4);
+    // Warcraft III's are made as they always were.
+    wem::Document wc3 = Figure();
+    REQUIRE_FALSE(edit::AddBodies(wc3, 0, std::vector<u32>{kSpine}, &made).empty());
+    CHECK_FALSE(wc3.models[0].physics.bodies.front().sc2.has_value());
 }

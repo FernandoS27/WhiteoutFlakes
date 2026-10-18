@@ -34,7 +34,7 @@ void SetConeAngle(wem::ForceFieldPayload& field, f32 radians) {
     field.height = std::cos(std::clamp(radians, 0.0f, kPi));
 }
 
-wem::ForceFieldPayload NewForceField(wem::ForceKind kind, wem::ForceVolume volume, f32 strength) {
+wem::ForceFieldPayload NewForceField(wem::ForceKind kind, wem::ForceVolume volume, f32 strength, f32 size) {
     wem::ForceFieldPayload field;
     field.kind = kind;
     field.volume = volume;
@@ -42,9 +42,9 @@ wem::ForceFieldPayload NewForceField(wem::ForceKind kind, wem::ForceVolume volum
     field.falloff = kind == wem::ForceKind::Radial;
     field.channels = 0x1u;
     field.strength = strength;
-    field.width = 1.0f;
-    field.height = 1.0f;
-    field.length = 1.0f;
+    field.width = size;
+    field.height = size;
+    field.length = size;
     if (volume == wem::ForceVolume::Cone)
         SetConeAngle(field, kConeOpening);
     return field;

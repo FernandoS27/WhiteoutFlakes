@@ -165,6 +165,31 @@ void EditOneField(wem::Document& document, m3::Model& expected, std::map<std::st
             ++edited["ikjt"];
         }
     }
+    // The Physics workspace's (EDIT_MODE_SC2_PHYSICS_PLAN.md S8f): a body's
+    // friction, a joint's limit and a cloth's stiffness.
+    wem::PhysicsSet& physics = document.models[0].physics;
+    for (wem::PhysicsBody& body : physics.bodies) {
+        for (wem::PhysicsShape& shape : body.shapes)
+            shape.material.friction += 0.125f;
+        ++edited["phrb"];
+    }
+    for (wem::PhysicsJoint& joint : physics.joints) {
+        joint.upper += 0.125f;
+        ++edited["phyj"];
+    }
+    for (wem::Cloth& cloth : physics.cloths) {
+        cloth.stretchStiffness += 0.125f;
+        ++edited["phcl"];
+    }
+    for (m3::RigidBody& body : expected.rigidBodies)
+        body.friction += 0.125f;
+    for (m3::PhysicsJoint& joint : expected.physicsJoints)
+        joint.limitMax += 0.125f;
+    // A collider source, or a cage on no region, is no cloth of the import's.
+    const usize regions = expected.divisions.empty() ? 0 : expected.divisions[0].regions.size();
+    for (m3::ClothPhysics& cloth : expected.clothPhysics)
+        if (!cloth.simEnabled.empty() && cloth.cageRegion < regions)
+            cloth.stretchStiffness += 0.125f;
     for (m3::BillboardBehavior& billboard : expected.billboardBehaviors)
         billboard.cameraLookAt = billboard.cameraLookAt ? 0 : 1;
     for (m3::ShadowBox& box : expected.shadowBoxes)

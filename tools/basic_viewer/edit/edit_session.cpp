@@ -256,11 +256,14 @@ bool EditSession::Commit(EditStep edit) {
             change.prepared.reset();
     const bool presence = MovesPresence(edit);
     const bool unseen = DrawsNothing(edit);
+    const bool bodies = PhysicsDrawsNothing(edit);
     impl_->journal.Push(std::move(edit));
     ++revision_;
     SettleKept();
     if (!unseen)
         State<DrawnRevision>().at = revision_;
+    if (!unseen && !bodies)
+        State<BodiesRevision>().at = revision_;
     ++generation_;
     if (presence)
         FollowPresence();
@@ -1259,6 +1262,8 @@ bool EditSession::UndoOne() {
     SettleKept();
     if (!DrawsNothing(*entry))
         State<DrawnRevision>().at = revision_;
+    if (!DrawsNothing(*entry) && !PhysicsDrawsNothing(*entry))
+        State<BodiesRevision>().at = revision_;
     ++generation_;
     if (MovesPresence(*entry))
         FollowPresence();
@@ -1300,6 +1305,8 @@ bool EditSession::RedoOne() {
     SettleKept();
     if (!DrawsNothing(*entry))
         State<DrawnRevision>().at = revision_;
+    if (!DrawsNothing(*entry) && !PhysicsDrawsNothing(*entry))
+        State<BodiesRevision>().at = revision_;
     ++generation_;
     if (MovesPresence(*entry))
         FollowPresence();

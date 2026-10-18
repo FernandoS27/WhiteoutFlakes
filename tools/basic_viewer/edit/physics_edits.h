@@ -82,10 +82,20 @@ struct PhysicsEdit {
     PhysicsState after;
     /// Set by `FinishPhysics`, which compares; nothing else can.
     bool changed = false;
+    /// It changed bodies, joints, rigs and their switches alone: what an actor
+    /// shows only through its own rigid stage (`PhysicsDrawsNothing`).
+    bool bodiesOnly = false;
 
     bool empty() const {
         return !changed;
     }
+};
+
+/// The session's revision as the last step left it that was neither
+/// `DrawsNothing` nor `PhysicsDrawsNothing` (edit_step.h), in a session slot:
+/// an actor built at or past it is behind by such steps alone.
+struct BodiesRevision {
+    u32 at = 0;
 };
 
 /// @p model's physics as it stands; with @p pins every cage mesh's pins, with

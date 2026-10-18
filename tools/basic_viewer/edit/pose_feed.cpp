@@ -27,7 +27,7 @@ std::vector<NodeOverride> MdxPoseOverrides(const wem::Document& document, u32 mo
 }
 
 std::vector<NodeOverride> M3PoseOverrides(const wem::Document& document, u32 model,
-                                          const NodePose& pose, std::span<const i32> targets) {
+                                          const NodePose& pose, std::span<const i32> targets, bool bodies) {
     std::vector<NodeOverride> out;
     if (model >= document.models.size())
         return out;
@@ -35,7 +35,7 @@ std::vector<NodeOverride> M3PoseOverrides(const wem::Document& document, u32 mod
     const wem::NodeTree& tree = owner.nodes;
     std::vector<u8> claimed(tree.size(), 0);
     for (const wem::PhysicsBody& body : owner.physics.bodies)
-        if (body.node < claimed.size())
+        if (body.node < claimed.size() && !bodies)
             claimed[body.node] = 1;
     out.reserve(tree.size());
     for (u32 n = 0; n < tree.size() && n < targets.size() && n < pose.frame.size(); ++n) {

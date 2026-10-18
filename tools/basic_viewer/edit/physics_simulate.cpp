@@ -410,11 +410,10 @@ bool Keyable(const wem::Model& model, const SwitchRow& row) {
     if (row.kind == SwitchRow::Kind::Rig)
         return std::any_of(model.physics.rigs.begin(), model.physics.rigs.end(),
                            [&](const wem::PhysicsRig& rig) { return rig.id == row.record; });
+    // The switch rule reads no key of a Static or an Inherit body, whatever
+    // the rest of its State says.
     const wem::PhysicsBody* body = model.physics.body(row.record);
-    if (body == nullptr)
-        return false;
-    const BodyState state = BodyStateOf(*body);
-    return state != BodyState::Static && state != BodyState::Inherit;
+    return body != nullptr && body->motion != wem::BodyMotion::Static && !body->inheritDynamic;
 }
 
 std::vector<KeyedSpan> KeyedSpans(const wem::Document& document, u32 model, u32 clip, const SwitchRow& row,
@@ -438,7 +437,7 @@ std::vector<KeyedSpan> KeyedSpans(const wem::Document& document, u32 model, u32 
             target.kind = wem::TrackTarget::Kind::Physics;
             target.sub = row.record;
             target.channel = SwitchChannel(row);
-            on = wem::PhysicsSwitchRest(owner, target) >= 0.5f;
+            on = wem::PhysicsSwitchRest(owner, target, wem::GameOf(document.defaultProfile)) >= 0.5f;
         }
         return on ? std::vector<KeyedSpan>{KeyedSpan{0, end, end}} : std::vector<KeyedSpan>{};
     }

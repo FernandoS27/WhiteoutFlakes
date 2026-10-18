@@ -14,6 +14,7 @@
 #include <whiteout/models/wem/anim/animator.h>
 
 #include <span>
+#include <string>
 #include <utility>
 
 namespace whiteout::flakes::edit {
@@ -179,12 +180,54 @@ BodyState BodyStateOf(const wem::PhysicsBody& body);
 /// them. *Custom* writes nothing; *Ignore ragdoll start* is its own field.
 void SetBodyState(wem::PhysicsBody& body, BodyState state);
 
+/// Whether @p body of @p physics switches by its own track alone, as
+/// StarCraft II switches every body: one no rig holds, in a document of
+/// @p game StarCraft (`wem::SwitchReader`).
+bool SwitchesItself(const wem::PhysicsSet& physics, const wem::PhysicsBody& body, wem::Game game);
+/// @p body of @p physics as @p game reads it. A body that switches itself is
+/// read by its switch and never by its creation type
+/// (EDIT_MODE_SC2_PHYSICS_PLAN.md K2): Static, else Inherit, else Dynamic
+/// while it `simulates`, else Follows, and never *Custom*. Any other body
+/// reads §11.2's table.
+BodyState BodyStateOf(const wem::PhysicsSet& physics, const wem::PhysicsBody& body, wem::Game game);
+/// @p state written as @p game reads it. A body that switches itself has its
+/// switch and *Inherit* written, and its creation type only to and from
+/// Static, so a shipped body's `simulationType` survives a State round trip.
+void SetBodyState(const wem::PhysicsSet& physics, wem::PhysicsBody& body, BodyState state, wem::Game game);
+
+/// What the Physics workspace offers under @p profile (EDIT_MODE_SC2_PHYSICS_PLAN.md
+/// K7): what its format carries (`wem::PhysicsCaps`), or, for a profile with
+/// no physics of its own, whose exports bake it into keys, all the editor's
+/// host runs. What it lacks is absent, not greyed.
+struct PhysicsOffers {
+    u32 jointKinds = ~0u;
+    bool motors = true;
+    bool jointBreaking = true;
+    bool planeColliders = true;
+
+    bool Joint(wem::JointKind kind) const {
+        return (jointKinds & (1u << static_cast<u32>(kind))) != 0;
+    }
+};
+PhysicsOffers OffersFor(wem::ProfileId profile);
+/// Why @p edit cannot stand under @p profile: a joint kind, a motor, breaking
+/// or a plane collider it brings that the profile does not carry, said with
+/// the profile's name; empty when it can. What was there before stays.
+std::string OfferRefusal(wem::ProfileId profile, const PhysicsEdit& edit);
+
 /// StarCraft II preset @p id (`wem::Sc2PhysicsMaterials`) on @p body: its
 /// density, friction and restitution into every shape, its damping into the
 /// body, and the id into the `sc2` block, made with its retail defaults when
 /// the body has none. One chokepoint: every command that sets a material
 /// comes here.
 void ApplyPreset(wem::PhysicsBody& body, u32 id);
+
+/// Create's material, Flesh.
+inline constexpr u32 kFleshPreset = 4;
+/// A body just made on @p document, given its game's material: on a StarCraft
+/// document Create's, with the `sc2` block it exports by, so a body made by
+/// any verb is no Metal Heavy by default (EDIT_MODE_SC2_PHYSICS_PLAN.md K10).
+void MaterialForGame(const wem::Document& document, wem::PhysicsBody& body);
 
 // ---- The same, over a selection: one entry each ----------------------------
 

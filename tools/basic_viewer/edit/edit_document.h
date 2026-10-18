@@ -684,6 +684,9 @@ private:
     /// elsewhere, a clip baked in full detail through its drivers at the
     /// playhead (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §10.3), @p pose the nodes'.
     void FeedClothDeforms(DocumentState& state, renderer::model::Actor& actor, const edit::NodePose& pose);
+    /// The Test's air and blasts onto an `.m3` actor's own cloth, which its
+    /// mesh draws while the overlay draws the editor's.
+    void FeedNativeCloth(DocumentState& state, renderer::model::Actor& actor);
     /// The soft bodies' share, appended to the cloths': their geosets posed by
     /// the lumps (EDIT_MODE_SOFTBODY_DESIGN.md §10), at rest until a pass moves
     /// them. Fed while the Soft Body tool is up; otherwise a soft geoset is

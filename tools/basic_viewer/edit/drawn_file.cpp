@@ -356,9 +356,9 @@ std::vector<i32> DrawnFile::Targets(const renderer::model::Actor& actor) const {
 }
 
 std::vector<NodeOverride> DrawnFile::PoseOverrides(const wem::Document& document, u32 model, const NodePose& pose,
-                                                   std::span<const i32> targets) const {
+                                                   std::span<const i32> targets, bool bodies) const {
     if (arm_ == DrawnArm::M3)
-        return M3PoseOverrides(document, model, pose, targets);
+        return M3PoseOverrides(document, model, pose, targets, bodies);
     return MdxPoseOverrides(document, model, pose, targets);
 }
 

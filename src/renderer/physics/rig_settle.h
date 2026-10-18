@@ -14,6 +14,7 @@
 #include "snowball/scene.h"
 #include "snowball/shape.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <span>
 #include <utility>
@@ -85,6 +86,11 @@ public:
     /// that has been all dynamic for longer than the delay.
     void Apply(::snowball::Scene& scene, std::span<const ::snowball::BodyId> bodies,
                std::span<const u8> dynamic, f32 h);
+
+    /// Every group's clock back to zero, as when built.
+    void Reset() {
+        std::fill(time_.begin(), time_.end(), 0.0f);
+    }
 
 private:
     std::vector<std::size_t> group_;

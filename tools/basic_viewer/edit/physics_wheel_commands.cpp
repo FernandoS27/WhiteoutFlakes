@@ -530,6 +530,8 @@ PhysicsWheelRing BuildPhysicsSubmenu(PhysicsSubmenu submenu, const PhysicsWheelS
     case PhysicsSubmenu::Joint:
     case PhysicsSubmenu::Kind:
         for (const wem::JointKind kind : kCreateJointKinds) {
+            if (!state.offers.Joint(kind))
+                continue;
             const bool arm = submenu == PhysicsSubmenu::Joint;
             PhysicsWheelItem& item =
                 arm ? r.Add(JointKindIcon(kind), JointKindKey(kind),
@@ -604,6 +606,14 @@ PhysicsWheelRing BuildPhysicsSubmenu(PhysicsSubmenu submenu, const PhysicsWheelS
         for (u32 h = 0; h < 4; ++h) {
             PhysicsWheelItem& item = r.Add(ui::Icon::Drop, kKeys[h], PackPhysicsWheel(C::TestDrop, kHeights[h]));
             item.check = state.test.drop == static_cast<f32>(kHeights[h]) ? WheelCheck::On : WheelCheck::Off;
+            // The height in the document's units (a drop is stated in Warcraft III's).
+            if (h > 0) {
+                char height[32];
+                std::snprintf(height, sizeof height, "%g", static_cast<double>(kHeights[h] * state.unit));
+                char label[128];
+                std::snprintf(label, sizeof label, r.T(kKeys[h]), height);
+                item.label = label;
+            }
         }
         r.EndSectors();
         r.Toggle(ui::Icon::Tilt, "physics.test.random_tilt", PackPhysicsWheel(C::TestRandomTilt), state.test.randomTilt);

@@ -499,3 +499,61 @@ TEST_CASE("the gizmo's scale sizes a shape, never its frame", "[physics][tune]")
     for (const PhysicsShape* shape : {&sphere, &box, &cylinder, &hull})
         CHECK(SameReflected(shape->transform, Matrix44f::identity()));
 }
+
+// ---- StarCraft II (EDIT_MODE_SC2_PHYSICS_PLAN.md S8d) ------------------------
+
+TEST_CASE("a shipped StarCraft II body reads Dynamic and keeps its creation type", "[physics][tune][sc2]") {
+    using edit::BodyState;
+    PhysicsSet physics;
+    PhysicsBody& body = physics.bodies.emplace_back();
+    body.id = physics.allocateId();
+    // Created kinematic (`simulationType` 1), as nearly every shipped body is.
+    body.motion = BodyMotion::Kinematic;
+    body.simulates = true;
+    CHECK(edit::BodyStateOf(physics, body, Game::StarCraft) == BodyState::Dynamic);
+    CHECK(edit::BodyStateOf(physics, body, Game::Warcraft) == BodyState::Custom);
+    for (const BodyState state : {BodyState::Follows, BodyState::Inherit, BodyState::Dynamic}) {
+        edit::SetBodyState(physics, body, state, Game::StarCraft);
+        CHECK(edit::BodyStateOf(physics, body, Game::StarCraft) == state);
+        CHECK(body.motion == BodyMotion::Kinematic);
+    }
+    edit::SetBodyState(physics, body, BodyState::Static, Game::StarCraft);
+    CHECK(body.motion == BodyMotion::Static);
+    edit::SetBodyState(physics, body, BodyState::Dynamic, Game::StarCraft);
+    CHECK(body.motion == BodyMotion::Kinematic);
+    CHECK(body.simulates);
+    // A ragdoll's member keeps the editor's table.
+    physics.rigs.emplace_back().bodies.push_back(body.id);
+    CHECK_FALSE(edit::SwitchesItself(physics, body, Game::StarCraft));
+    edit::SetBodyState(physics, body, BodyState::Dynamic, Game::StarCraft);
+    CHECK(body.motion == BodyMotion::Dynamic);
+}
+
+TEST_CASE("StarCraft II is offered what its format carries, and refuses the rest", "[physics][tune][sc2]") {
+    const edit::PhysicsOffers sc2 = edit::OffersFor(ProfileId::Sc2);
+    CHECK(sc2.Joint(JointKind::ConeTwist));
+    CHECK(sc2.Joint(JointKind::Weld));
+    CHECK_FALSE(sc2.Joint(JointKind::Prismatic));
+    CHECK_FALSE(sc2.Joint(JointKind::Distance));
+    CHECK_FALSE(sc2.motors);
+    CHECK_FALSE(sc2.jointBreaking);
+    CHECK_FALSE(sc2.planeColliders);
+    CHECK(edit::OffersFor(ProfileId::Heroes).jointKinds == sc2.jointKinds);
+    const edit::PhysicsOffers wc3 = edit::OffersFor(ProfileId::Wc3Reforged);
+    CHECK(wc3.Joint(JointKind::Prismatic));
+    CHECK(wc3.motors);
+    CHECK(wc3.jointBreaking);
+    CHECK(wc3.planeColliders);
+    CHECK(edit::OffersFor(ProfileId::Wow).motors);
+    CHECK_FALSE(edit::OffersFor(ProfileId::Wow).jointBreaking);
+
+    Ragdolled rig;
+    const std::vector<u32> joints{rig.Get().physics.joints.front().id};
+    const edit::PhysicsEdit prismatic = edit::RetypeJoints(rig.document, 0, joints, JointKind::Prismatic);
+    REQUIRE_FALSE(prismatic.empty());
+    CHECK_FALSE(edit::OfferRefusal(ProfileId::Sc2, prismatic).empty());
+    CHECK(edit::OfferRefusal(ProfileId::Wc3Reforged, prismatic).empty());
+    // A joint that was Prismatic already is no edit's to refuse.
+    const edit::PhysicsEdit again = edit::RetypeJoints(rig.document, 0, joints, JointKind::Prismatic);
+    CHECK(edit::OfferRefusal(ProfileId::Sc2, again).empty());
+}

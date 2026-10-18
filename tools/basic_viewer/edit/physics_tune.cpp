@@ -1,5 +1,7 @@
 #include "edit/physics_tune.h"
 
+#include "edit/edit_units.h"
+
 #include <whiteout/models/wem/anim/animator.h>
 #include <whiteout/models/wem/physics/materials.h>
 #include <whiteout/models/wem/reflect_bytes.h>
@@ -515,6 +517,7 @@ PhysicsEdit FitToPoints(wem::Document& document, u32 model, std::span<const u32>
     PhysicsState before = CapturePhysics(document, model);
     wem::Model& owner = document.models[model];
     fit::FitParams params;
+    params.unit = EditSize(document, 1.0f);
     params.hullPoints = hullPoints;
     for (const u32 id : ids) {
         wem::PhysicsBody* body = owner.physics.body(id);
@@ -716,6 +719,41 @@ void SetBodyState(wem::PhysicsBody& body, BodyState state) {
     }
 }
 
+bool SwitchesItself(const wem::PhysicsSet& physics, const wem::PhysicsBody& body, wem::Game game) {
+    return game == wem::Game::StarCraft && std::none_of(physics.rigs.begin(), physics.rigs.end(), [&](const wem::PhysicsRig& rig) {
+               return std::find(rig.bodies.begin(), rig.bodies.end(), body.id) != rig.bodies.end();
+           });
+}
+
+BodyState BodyStateOf(const wem::PhysicsSet& physics, const wem::PhysicsBody& body, wem::Game game) {
+    if (!SwitchesItself(physics, body, game))
+        return BodyStateOf(body);
+    if (body.motion == wem::BodyMotion::Static)
+        return BodyState::Static;
+    if (body.inheritDynamic)
+        return BodyState::Inherit;
+    return body.simulates ? BodyState::Dynamic : BodyState::Follows;
+}
+
+void SetBodyState(const wem::PhysicsSet& physics, wem::PhysicsBody& body, BodyState state, wem::Game game) {
+    if (!SwitchesItself(physics, body, game)) {
+        SetBodyState(body, state);
+        return;
+    }
+    if (state == BodyState::Custom || state == BodyState::Count)
+        return;
+    if (state == BodyState::Static) {
+        SetBodyState(body, state);
+        return;
+    }
+    // Out of Static, as the game creates nearly every body: kinematic.
+    if (body.motion == wem::BodyMotion::Static)
+        body.motion = wem::BodyMotion::Kinematic;
+    body.inheritDynamic = state == BodyState::Inherit;
+    if (state != BodyState::Inherit)
+        body.simulates = state == BodyState::Dynamic;
+}
+
 namespace {
 
 /// Each body of @p ids changed by @p change, as one entry.
@@ -735,7 +773,12 @@ PhysicsEdit ChangeBodies(wem::Document& document, u32 model, std::span<const u32
 } // namespace
 
 PhysicsEdit SetBodiesState(wem::Document& document, u32 model, std::span<const u32> ids, BodyState state) {
-    return ChangeBodies(document, model, ids, [state](wem::PhysicsBody& body) { SetBodyState(body, state); });
+    if (model >= document.models.size())
+        return {};
+    const wem::Game game = wem::GameOf(document.defaultProfile);
+    const wem::PhysicsSet& physics = document.models[model].physics;
+    return ChangeBodies(document, model, ids,
+                        [&](wem::PhysicsBody& body) { SetBodyState(physics, body, state, game); });
 }
 
 PhysicsEdit SetBodiesMaterial(wem::Document& document, u32 model, std::span<const u32> ids, u32 preset) {
@@ -786,6 +829,50 @@ PhysicsEdit SetCollide(wem::Document& document, u32 model, std::span<const u32> 
             joints.back().collideConnected = collide;
         }
     return SetRecords(document, model, {}, joints);
+}
+
+PhysicsOffers OffersFor(wem::ProfileId profile) {
+    PhysicsOffers offers;
+    const wem::PhysicsCaps& caps = wem::Profile(profile).physics;
+    if (!caps.any())
+        return offers;
+    offers.jointKinds = caps.jointKinds;
+    offers.motors = caps.motors;
+    offers.jointBreaking = caps.jointBreaking;
+    // A cloth collider means nothing to a format with no cloth.
+    offers.planeColliders = caps.planeColliders || !caps.cloth;
+    return offers;
+}
+
+std::string OfferRefusal(wem::ProfileId profile, const PhysicsEdit& edit) {
+    const PhysicsOffers offers = OffersFor(profile);
+    const wem::PhysicsSet& was = edit.before.physics;
+    std::string what;
+    for (const wem::PhysicsJoint& joint : edit.after.physics.joints) {
+        const wem::PhysicsJoint* old = was.joint(joint.id);
+        if (!offers.Joint(joint.kind) && (old == nullptr || old->kind != joint.kind))
+            what = std::string("a ") + wem::ToString(joint.kind) + " joint";
+        else if (!offers.motors && joint.motor != wem::JointMotorMode::Off &&
+                 (old == nullptr || old->motor == wem::JointMotorMode::Off))
+            what = "a joint's motor";
+        else if (!offers.jointBreaking && (joint.breakForce != 0.0f || joint.breakTorque != 0.0f) &&
+                 (old == nullptr || (old->breakForce == 0.0f && old->breakTorque == 0.0f)))
+            what = "a joint's break force";
+        if (!what.empty())
+            break;
+    }
+    for (const wem::ClothCollider& collider : edit.after.physics.colliders) {
+        const wem::ClothCollider* old = was.collider(collider.id);
+        if (what.empty() && !offers.planeColliders && collider.kind == wem::ClothColliderKind::Plane &&
+            (old == nullptr || old->kind != wem::ClothColliderKind::Plane))
+            what = "a plane cloth collider";
+    }
+    return what.empty() ? what : std::string(wem::Profile(profile).displayName) + " cannot carry " + what + ".";
+}
+
+void MaterialForGame(const wem::Document& document, wem::PhysicsBody& body) {
+    if (wem::GameOf(document.defaultProfile) == wem::Game::StarCraft)
+        ApplyPreset(body, kFleshPreset);
 }
 
 void ApplyPreset(wem::PhysicsBody& body, u32 id) {

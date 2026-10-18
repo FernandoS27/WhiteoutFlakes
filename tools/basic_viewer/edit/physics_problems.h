@@ -161,6 +161,11 @@ struct PhysicsProblem {
 
 /// Every row for model @p model, errors first. @p recording, Simulate's run
 /// of a clip, adds what only a run tells: a fracture still moving at its end.
+/// Whether a target of @p profile reads a bake's rows (Not baked, Out of
+/// date): one whose format has no physics, so its export bakes it into keys.
+/// The panel and `physics_validate` both ask this.
+bool BakeRowsFor(wem::ProfileId profile);
+
 std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 model,
                                          const wem::BakeRun* recording = nullptr);
 /// The soft bodies' rows of model @p model as @p profile holds it, which is

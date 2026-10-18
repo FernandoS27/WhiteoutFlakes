@@ -14,6 +14,7 @@
 #include "edit/material_edits.h"
 #include "edit/node_edits.h"
 #include "edit/physics_edits.h"
+#include "edit/physics_tune.h"
 #include "edit/pose_stage_edits.h"
 
 #include <whiteout/models/wem/native/mdx_native.h>
@@ -494,6 +495,10 @@ std::optional<CommandResult> SetPhysics(EditSession& session, u32 id, const json
         return CommandResult::Fail(error);
     // An agent's edit is mirrored only when it asks (Phase 4's `symmetric`),
     // whatever the user left Symmetric at.
+    if (const std::string why = OfferRefusal(session.Profile(), edit); !edit.empty() && !why.empty()) {
+        WritePhysics(document, edit.before, model);
+        return CommandResult::Fail(why);
+    }
     PhysicsViewOptions& view = session.PhysicsView();
     const bool symmetric = view.symmetric;
     view.symmetric = false;

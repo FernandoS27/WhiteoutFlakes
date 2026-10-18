@@ -4,6 +4,7 @@
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/edit_units.h"
 #include "edit/physics_create.h"
 #include "edit/physics_ragdoll.h"
 #include "imgui_ribbon.h"
@@ -106,6 +107,8 @@ edit::PhysicsWheelState PhysicsWheel::State(const edit::EditSession& session, ed
     state.hasRagdoll = edit::ChosenRagdoll(model.physics, view.ragdoll) != 0;
     state.symmetric = view.symmetric;
     state.test = view.test;
+    state.offers = edit::OffersFor(session.Profile());
+    state.unit = edit::EditSize(document, 1.0f);
     for (u32 c = 0; c < document.clips.size(); ++c)
         if (document.clips[c].model == m)
             state.clips.emplace_back(c, document.clips[c].name);
@@ -116,7 +119,7 @@ edit::PhysicsWheelState PhysicsWheel::State(const edit::EditSession& session, ed
     state.selectable[static_cast<usize>(edit::PhysicsSelectVerb::WithProblems)] = !PhysicsProblemsOf(session, ctx_.app.Edit().SimulateRecording()).empty();
     if (const edit::PhysicsPick* primary = picks.Primary()) {
         if (const wem::PhysicsBody* body = primary->kind == Kind::Body ? model.physics.body(primary->id) : nullptr) {
-            state.state = edit::BodyStateOf(*body);
+            state.state = edit::BodyStateOf(model.physics, *body, wem::GameOf(document.defaultProfile));
             if (body->sc2)
                 state.material = body->sc2->physicsMaterial;
         }

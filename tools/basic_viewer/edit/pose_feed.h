@@ -34,8 +34,10 @@ std::vector<NodeOverride> MdxPoseOverrides(const wem::Document& document, u32 mo
 /// through its `IREF` and runs its own solvers after. Left to the actor: a node
 /// that turns toward the camera or rides one that does, as the `.mdx` sink
 /// leaves it, and a bone a physics body owns, which the actor's own physics
-/// stage claims.
+/// stage claims, unless @p bodies says that stage waits (the Physics
+/// workspace simulating them instead).
 std::vector<NodeOverride> M3PoseOverrides(const wem::Document& document, u32 model,
-                                          const NodePose& pose, std::span<const i32> targets);
+                                          const NodePose& pose, std::span<const i32> targets,
+                                          bool bodies = false);
 
 } // namespace whiteout::flakes::edit

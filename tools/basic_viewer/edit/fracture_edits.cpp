@@ -10,6 +10,7 @@
 
 #include <whiteout/models/m3/physics_cook.h>
 #include <whiteout/models/wem/anim/animator.h>
+#include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/geometry/fracture/cells.h>
 #include <whiteout/models/wem/geometry/fracture/seeds.h>
@@ -325,9 +326,7 @@ std::vector<Vector3f> ShapeCloud(const wem::PhysicsShape& shape, const Matrix44f
 } // namespace
 
 f32 PolytopeMargin(const wem::Document& document) {
-    // Metres per unit is 9.8 over the game's gravity, as the host scales.
-    const f32 gravity = OneG(document);
-    return gravity > 0.0f ? kMarginMetres * gravity / 9.8f : kMarginMetres;
+    return kMarginMetres * wem::UnitsPerMetre(wem::GameOf(document.defaultProfile));
 }
 
 u8 FreeLocalChannel(const wem::Model& model) {

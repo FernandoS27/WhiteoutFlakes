@@ -145,12 +145,17 @@ Vector3f Through(const Matrix44f& m, const Vector3f& p) {
                     p.x * m.data[0][2] + p.y * m.data[1][2] + p.z * m.data[2][2] + m.data[3][2]};
 }
 
-/// Metres per document unit: Earth's gravity over the document's game's.
-/// Snowball's slop and sleep tolerances are metres, and a Warcraft III
-/// figure is ninety units tall.
+/// Metres per document unit. Snowball's slop and sleep tolerances are
+/// metres, and a Warcraft III figure is ninety units tall.
 f32 MetresPerUnit(const wem::Document& document) {
-    const f32 gravity = wem::DefaultGravity(wem::GameOf(document.defaultProfile));
-    return gravity > 0.0f ? 9.8f / gravity : 1.0f;
+    return 1.0f / wem::UnitsPerMetre(wem::GameOf(document.defaultProfile));
+}
+
+/// @p wc3Size, a Warcraft III size, in @p document's units: as the editor's
+/// `EditSize` restates it, by the profile's scene scale.
+f32 DocumentSize(const wem::Document& document, f32 wc3Size) {
+    const f32 scale = wem::Profile(document.defaultProfile).sceneScale;
+    return scale > 0.0f ? wc3Size / scale : wc3Size;
 }
 
 /// @p frame as a body stands, in the scene's metres.
@@ -860,7 +865,7 @@ bool StagePhysics::Step(const wem::Document& document, u32 model, const wem::Pos
             // axis for the last one, a tenth of the chain's reach.
             Vector3f to = k + 1 < stage.driven.size() ? Origin(pose.frame[stage.driven[k + 1]]) : at;
             if ((to - at).length() < 1e-3f)
-                to = at + wem::Rotate(turn, Vector3f{1, 0, 0}) * 5.0f;
+                to = at + wem::Rotate(turn, Vector3f{1, 0, 0}) * DocumentSize(document, 5.0f);
             const f32 length = (to - at).length();
             sb::BodyDef def;
             def.type = sb::BodyType::Dynamic;
@@ -872,7 +877,7 @@ bool StagePhysics::Step(const wem::Document& document, u32 model, const wem::Pos
             rig.scene.SetTransform(body, Placed(frame, metres));
             const Vector3f end = wem::Rotate(Conjugate(turn), to - at) * metres;
             const sb::ShapeId shape = rig.shapes.Add(
-                sb::Capsule{sb::Vec4{0, 0, 0, 0}, ToVec4(end), std::max(length * 0.15f, 0.1f) * metres});
+                sb::Capsule{sb::Vec4{0, 0, 0, 0}, ToVec4(end), std::max(length * 0.15f, DocumentSize(document, 0.1f)) * metres});
             rig.scene.AddFixture(body, shape, 1.0f, 0.5f, 0.0f);
 
             // Hung from the one before at this bone's pivot.

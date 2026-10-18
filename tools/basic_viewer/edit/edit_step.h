@@ -102,6 +102,12 @@ bool RenumbersClips(const EditStep& edit);
 /// such a step, where any other waits for a rebuild (`DrawnRevision`).
 bool DrawsNothing(const EditStep& edit);
 
+/// Whether @p edit is a physics step that changed bodies, joints, rigs and
+/// their switches alone: drawn by nothing but the actor's own rigid stage, so
+/// while that waits (the Physics workspace on an `.m3`) no rebuild is owed
+/// for it until the workspace is left (`BodiesRevision`).
+bool PhysicsDrawsNothing(const EditStep& edit);
+
 /// What one step touched (MCP_NEXT_PLAN.md 7.2): what `history diff` reports
 /// for it. Indices are as the step left them.
 struct StepTouch {

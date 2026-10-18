@@ -9,14 +9,17 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "edit/edit_units.h"
 #include "edit/physics_edits.h"
 #include "edit/physics_fit.h"
+#include "edit/physics_problems.h"
 #include "edit/physics_ragdoll.h"
 #include "edit/physics_tune.h"
 #include "export/pose_stage_physics.h"
 #include "io/file_content_provider.h"
 #include "physics_humanoid.h"
 
+#include <whiteout/models/m3/parser.h>
 #include <whiteout/models/mdx/parser.h>
 #include <whiteout/models/wem/anim/animator.h>
 #include <whiteout/models/wem/anim/stages.h>
@@ -33,6 +36,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -401,13 +405,16 @@ TEST_CASE("the old ragdoll's light links are held by the host", "[physics][ragdo
 }
 
 TEST_CASE("ragdoll census over corpus figures", "[.ragdoll-census]") {
-    // RAGDOLL_LIST: one .mdx or .wem path a line.
+    // RAGDOLL_LIST: one .mdx or .wem path a line, or `sc2:` or `heroes:` and an
+    // .m3 in that install, entered as Edit Mode enters it
+    // (EDIT_MODE_SC2_PHYSICS_PLAN.md S8e).
     const char* list = std::getenv("RAGDOLL_LIST");
     REQUIRE(list != nullptr);
     std::ifstream in(list);
     std::string path;
-    u32 tried = 0, made = 0, held = 0, rested = 0, parity = 0;
+    u32 tried = 0, made = 0, held = 0, rested = 0, parity = 0, outside = 0;
     std::optional<flakes::io::FileContentProvider> provider;
+    std::map<std::string, flakes::io::FileContentProvider> starcraft;
     while (std::getline(in, path)) {
         if (path.empty())
             continue;
@@ -416,7 +423,29 @@ TEST_CASE("ragdoll census over corpus figures", "[.ragdoll-census]") {
         // The extracted war3.w3mod is gone: a Warcraft III path the disk no
         // longer has is read from the install, at the tier its folder names.
         const std::size_t mod = path.find("war3.w3mod/");
-        if (!std::filesystem::exists(path) && mod != std::string::npos) {
+        const std::size_t colon = path.find(':');
+        const std::string game = colon != std::string::npos ? path.substr(0, colon) : std::string();
+        if (game == "sc2" || game == "heroes") {
+            const bool opened = starcraft.count(game) != 0;
+            flakes::io::FileContentProvider& from = starcraft[game];
+            if (!opened) {
+                from.SetGame(flakes::ProductId::Sc2);
+                const std::string root = game == "heroes" ? from.HotsPath() : from.GamePath(flakes::ProductId::Sc2);
+                from.SetInstallPath(root);
+                from.SetHotsInstallPath(root);
+            }
+            const std::optional<std::vector<u8>> bytes = from.ReadFile(path.substr(colon + 1));
+            if (bytes && !bytes->empty()) {
+                m3::Parser parser;
+                const m3::Model source = parser.parse(std::span<const u8>(bytes->data(), bytes->size()));
+                M3ImportOptions layout;
+                layout.foldRecordBones = layout.splitByMaterial = true;
+                Result<Document> converted =
+                    M3Converter().fromM3(source, game == "heroes" ? ProfileId::Heroes : ProfileId::Sc2, layout);
+                if (converted.ok())
+                    read = std::move(*converted);
+            }
+        } else if (!std::filesystem::exists(path) && mod != std::string::npos) {
             std::string inside = path.substr(mod + 11);
             const bool hd = inside.rfind("_hd.w3mod/", 0) == 0;
             if (hd)
@@ -467,12 +496,15 @@ TEST_CASE("ragdoll census over corpus figures", "[.ragdoll-census]") {
             CHECK(same);
             parity += same ? 1 : 0;
         }
+        // An explicit bind states its rest in its bind frames, not its pivots.
         f32 low = 1e30f, high = -1e30f;
-        for (const Node& node : model.nodes.nodes) {
-            low = std::min(low, node.pivot.z);
-            high = std::max(high, node.pivot.z);
+        for (u32 n = 0; n < model.nodes.size(); ++n) {
+            const f32 z = model.nodes.rig == RigConvention::ExplicitBind ? model.nodes.worldBind(n).translation.z
+                                                                         : model.nodes.nodes[n].pivot.z;
+            low = std::min(low, z);
+            high = std::max(high, z);
         }
-        const f32 height = std::max(high - low, 1.0f);
+        const f32 height = std::max(high - low, flakes::edit::EditSize(document, 1.0f));
         // Where the figure's shapes start: under the grid is where the host
         // must lower its floor.
         f32 bottom = 1e30f;
@@ -509,10 +541,17 @@ TEST_CASE("ragdoll census over corpus figures", "[.ragdoll-census]") {
         }
         if (!rests)
             std::printf("    moving: %s\n", name(run.movingBody).c_str());
+        // A prop's weld, or any joint, whose pivot neither body holds.
+        for (const flakes::edit::PhysicsProblem& problem : flakes::edit::FindProblems(document, 0))
+            if (problem.kind == flakes::edit::ProblemKind::PivotOutside) {
+                ++outside;
+                std::printf("    pivot outside: %s\n", problem.subject.c_str());
+            }
         if (run.lowest < -0.02f * height)
             std::printf("    under the grid: %s\n", name(run.lowestBody).c_str());
     }
-    std::printf("tried %u, ragdolled %u, held %u, rested %u, as recorded %u\n", tried, made, held, rested, parity);
+    std::printf("tried %u, ragdolled %u, held %u, rested %u, as recorded %u, pivots outside %u\n", tried, made, held,
+                rested, parity, outside);
     // Runs are chaotic: one landing can stretch a wing's elbow 3% for a frame.
     CHECK(held * 20 >= made * 19);
     CHECK(rested * 20 >= made * 19);

@@ -1,5 +1,6 @@
 #include "edit/physics_problems.h"
 
+#include "edit/edit_units.h"
 #include "edit/physics_create.h"
 #include "edit/physics_fit.h"
 #include "edit/physics_simulate.h"
@@ -136,9 +137,9 @@ PhysicsEdit RemadeCloth(wem::Document& document, u32 model, const wem::Cloth& cl
     return FinishPhysics(document, model, std::move(before));
 }
 
-bool TargetsSc2(const wem::Document& document) {
-    return document.defaultProfile == wem::ProfileId::Sc2 ||
-           std::find(document.profiles.begin(), document.profiles.end(), wem::ProfileId::Sc2) != document.profiles.end();
+bool TargetsStarCraft(const wem::Document& document) {
+    return wem::IsStarCraft(document.defaultProfile) ||
+           std::any_of(document.profiles.begin(), document.profiles.end(), wem::IsStarCraft);
 }
 
 bool Targets(const wem::Document& document, wem::ProfileId profile) {
@@ -214,7 +215,7 @@ bool MovingAtEnd(const wem::Document& document, std::span<const wem::PhysicsBody
     const u32 end = std::min(run.first + run.steps, run.recorded() - 1);
     if (run.recorded() < 2 || end == 0)
         return false;
-    const f32 still = 0.05f * wem::DefaultGravity(wem::GameOf(document.defaultProfile)) / 9.8f;
+    const f32 still = 0.05f * wem::UnitsPerMetre(wem::GameOf(document.defaultProfile));
     const f32 dt = run.dt > 0.0f ? run.dt : 1.0f / 60.0f;
     const wem::Transform* before = run.localsAt(end - 1);
     const wem::Transform* last = run.localsAt(end);
@@ -233,12 +234,18 @@ bool MovingAtEnd(const wem::Document& document, std::span<const wem::PhysicsBody
 
 } // namespace
 
+bool BakeRowsFor(wem::ProfileId profile) {
+    return !wem::Profile(profile).physics.any();
+}
+
 std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 model, const wem::BakeRun* recording) {
     std::vector<PhysicsProblem> out;
     if (model >= document.models.size())
         return out;
     const wem::Model& owner = document.models[model];
     const wem::PhysicsSet& physics = owner.physics;
+    const wem::Game game = wem::GameOf(document.defaultProfile);
+    const f32 unit = EditSize(document, 1.0f);
     const auto add = [&](wem::Severity severity, ProblemKind kind, const char* key, std::string subject,
                          std::vector<PhysicsPick> picks, ProblemFix fix) {
         PhysicsProblem problem;
@@ -269,7 +276,7 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
         const std::string name = NameOf(owner, b->id);
         const std::vector<PhysicsPick> self{{Kind::Joint, joint.id}};
         const auto [degrees, units] = FramesDisagree(owner, joint);
-        if (degrees > 0.5f || units > 1e-2f)
+        if (degrees > 0.5f || units > 1e-2f * unit)
             add(wem::Severity::Warning, ProblemKind::FramesDisagree, "physics.problem.frames_disagree", name, self,
                 ProblemFix::Snap);
         const Vector3f pivot = Origin(JointFrame(owner, joint));
@@ -309,7 +316,7 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
     }
 
     // The bodies.
-    const bool sc2 = TargetsSc2(document);
+    const bool sc2 = TargetsStarCraft(document);
     for (const wem::PhysicsBody& body : physics.bodies) {
         const std::string name = NameOf(owner, body.id);
         const std::vector<PhysicsPick> self{{Kind::Body, body.id}};
@@ -404,8 +411,11 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
     const auto rigged = [&](u32 id) {
         return std::any_of(physics.rigs.begin(), physics.rigs.end(), [&](const wem::PhysicsRig& rig) { return holds(rig, id); });
     };
-    // A kinematic body not inheriting follows its animation, whatever its rest.
-    const auto following = [](const wem::PhysicsBody& body) {
+    // A kinematic body not inheriting follows its animation, whatever its rest;
+    // one that switches itself, while its switch is off.
+    const auto following = [&](const wem::PhysicsBody& body) {
+        if (SwitchesItself(physics, body, game))
+            return body.motion != wem::BodyMotion::Static && !body.inheritDynamic && !body.simulates;
         return body.motion == wem::BodyMotion::Kinematic && !body.inheritDynamic;
     };
     for (const wem::PhysicsRig& rig : physics.rigs) {
@@ -422,7 +432,7 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
     const wem::SwitchReader rest(document, model, wem::kInvalidIndex, wem::SwitchScope::Simulate);
     for (u32 b = 0; b < physics.bodies.size(); ++b) {
         const wem::PhysicsBody& body = physics.bodies[b];
-        if (BodyStateOf(body) == BodyState::Dynamic && !rigged(body.id))
+        if (BodyStateOf(body) == BodyState::Dynamic && !rigged(body.id) && !SwitchesItself(physics, body, game))
             add(wem::Severity::Warning, ProblemKind::LooseDynamic, "physics.problem.loose_dynamic",
                 NameOf(owner, body.id), {{Kind::Body, body.id}}, ProblemFix::None);
     }
@@ -500,8 +510,10 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
     // and no clip is asked to be. A record of a bake that carried none is not
     // out of date either: it holds what an Unbake hands back, of soft bodies
     // since made bones, and a bake again could only take their keys away.
-    const bool bakes = !physics.bodies.empty() || !physics.cloths.empty() || !physics.soft.empty();
-    const wem::Game game = wem::GameOf(document.defaultProfile);
+    const bool bakes = (!physics.bodies.empty() || !physics.cloths.empty() || !physics.soft.empty()) &&
+                       (BakeRowsFor(document.defaultProfile) ||
+                        std::any_of(document.profiles.begin(), document.profiles.end(),
+                                    [](wem::ProfileId p) { return BakeRowsFor(p); }));
     for (u32 c = 0; c < document.clips.size(); ++c) {
         const wem::Clip& clip = document.clips[c];
         if (clip.model != model || wem::IsGlobalLoop(clip))
@@ -539,7 +551,10 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
                 clipRow(wem::Severity::Info, ProblemKind::NotBaked, "physics.problem.not_baked", c, ProblemFix::Bake);
         } else {
             const bool carried = settings.baked->nodes != 0 || !settings.baked->clothIds.empty();
-            if ((bakes || carried) && !wem::BakeInDate(document, c))
+            const bool reads = BakeRowsFor(document.defaultProfile) ||
+                               std::any_of(document.profiles.begin(), document.profiles.end(),
+                                           [](wem::ProfileId p) { return BakeRowsFor(p); });
+            if ((bakes || (carried && reads)) && !wem::BakeInDate(document, c))
                 clipRow(wem::Severity::Warning, ProblemKind::OutOfDate, "physics.problem.out_of_date", c, ProblemFix::Rebake);
             if (wem::BakedKeysEdited(document, c))
                 clipRow(wem::Severity::Info, ProblemKind::BakedEdited, "physics.problem.baked_edited", c, ProblemFix::None);
@@ -690,8 +705,9 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
                 out.back().node = bone;
             }
         }
-        // StarCraft II's cloth is unaware of the ground (§9.3).
-        if (sc2 && cloth.recipe)
+        // StarCraft II's cloth is unaware of the ground (§9.3); on its own
+        // documents the editor's is too.
+        if (sc2 && cloth.recipe && game != wem::Game::StarCraft)
             clothRow(wem::Severity::Info, ProblemKind::ClothFloorSc2, "physics.problem.cloth_floor_sc2",
                      ProblemFix::None);
     }

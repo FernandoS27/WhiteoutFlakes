@@ -4,6 +4,7 @@
 #include "edit/physics_wire.h"
 
 #include <whiteout/models/wem/anim/animator.h>
+#include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/diagnostics.h>
 #include <whiteout/models/wem/physics/bake.h>
 #include <whiteout/models/wem/geometry/repair.h>
@@ -609,8 +610,8 @@ FractureReadout ReadFractureRun(const FractureDraft& draft, const wem::BakeRun& 
     if (run.clip >= draft.document.clips.size() || run.recorded() == 0)
         return out;
     out.clipEnd = draft.document.clips[run.clip].duration;
-    // The engine's sleep thresholds, in model units: a metre is a g over 9.8.
-    const f32 metre = OneG(draft.document) / 9.8f;
+    // The engine's sleep thresholds, in model units.
+    const f32 metre = wem::UnitsPerMetre(wem::GameOf(draft.document.defaultProfile));
     const f32 still = 0.05f * metre;
     constexpr f32 kStillTurn = 5.0f * 3.14159265f / 180.0f;
     const u32 count = static_cast<u32>(draft.result.pieces.size());

@@ -195,6 +195,9 @@ struct ClothHost::Impl {
     std::vector<sb::ClothSqt> bind, anim, animPrev, animStep;
     std::vector<u32> bones;
     bool created = false;
+    /// StarCraft II's cloth is unaware of the ground, so on its documents no
+    /// floor reaches the cloth either.
+    bool floorless = false;
 
     void Step(f32 dt, const std::vector<sb::ClothSqt>& pose, const sb::ClothWorldPlane* floor) {
         sb::ClothStepInput input;
@@ -274,10 +277,10 @@ bool ClothHost::Build(const wem::Document& document, u32 model) {
     const wem::Model& owner = document.models[model];
     const wem::NodeTree& tree = owner.nodes;
     const wem::Game game = wem::GameOf(document.defaultProfile);
-    // StarCraft II's metre is the cloth parameters' own; the game's gravity
-    // says how many of the document's units make one.
-    const f32 length = wem::DefaultGravity(game) / wem::DefaultGravity(wem::Game::StarCraft);
+    // StarCraft II's metre is the cloth parameters' own.
+    const f32 length = wem::UnitsPerMetre(game) / wem::UnitsPerMetre(wem::Game::StarCraft);
     Impl& impl = *impl_;
+    impl.floorless = game == wem::Game::StarCraft;
     impl.bind.resize(tree.size());
     for (u32 n = 0; n < tree.size(); ++n) {
         impl.bind[n] = SqtOf(BindFrame(tree, n));
@@ -461,10 +464,11 @@ void ClothHost::Step(std::span<const Matrix44f> frames, f32 dt, const ClothWorld
         }
     }
     sb::ClothWorldPlane plane;
-    if (world.floor) {
+    const bool floored = world.floor.has_value() && !impl.floorless;
+    if (floored) {
         plane.position = plane.prevPosition = sb::Vec4{0.0f, 0.0f, *world.floor, 0.0f};
     }
-    const sb::ClothWorldPlane* floor = world.floor ? &plane : nullptr;
+    const sb::ClothWorldPlane* floor = floored ? &plane : nullptr;
     const sb::Vec4 wind{world.wind.x, world.wind.y, world.wind.z, 0.0f};
     for (Impl::Piece& piece : impl.pieces) {
         if (!impl.created) {

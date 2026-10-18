@@ -22,6 +22,7 @@
 #include "edit/physics_edits.h"
 #include "edit/physics_forces.h"
 #include "edit/physics_ragdoll.h"
+#include "edit/physics_tune.h"
 #include "edit/physics_select.h"
 #include "edit/physics_tune.h"
 #include "imgui_wheel.h"
@@ -233,6 +234,10 @@ struct PhysicsWheelState {
     bool symmetric = false;
     /// Why each Pivot & axes operation cannot run on the primary joint.
     std::array<const char*, static_cast<usize>(JointFrameOp::Count)> reframe{};
+    /// What the session's profile carries (`OffersFor`), and one Warcraft III
+    /// unit in the document's (`EditSize`): what a drop height reads in.
+    PhysicsOffers offers;
+    f32 unit = 1.0f;
 };
 
 /// One sector or row, finished: labels and notes already looked up.

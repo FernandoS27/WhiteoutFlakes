@@ -53,6 +53,11 @@ bool DrawsNothing(const EditStep& edit) {
     return std::holds_alternative<PortraitCameraEdit>(edit.kind);
 }
 
+bool PhysicsDrawsNothing(const EditStep& edit) {
+    const auto* physics = std::get_if<PhysicsEdit>(&edit.kind);
+    return physics != nullptr && physics->bodiesOnly;
+}
+
 bool RenumbersNodes(const EditStep& edit) {
     return std::visit(Overloaded{
                           [](const NodeRestEdit&) { return false; },

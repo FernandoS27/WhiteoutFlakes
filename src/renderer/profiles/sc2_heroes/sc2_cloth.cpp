@@ -1,5 +1,6 @@
 #include "renderer/profiles/sc2_heroes/sc2_cloth.h"
 
+#include "renderer/profiles/sc2_heroes/sc2_native_stage.h"
 #include "renderer/profiles/sc2_heroes/sc2_physics.h"
 
 #include "whiteout/models/m3/structures.h"
@@ -202,7 +203,7 @@ sb::ClothParams ParamsOf(const w3::ClothPhysics& c) {
 
 // ---------------------------------------------------------------------------
 
-class Sc2ClothStage final : public IPoseStage {
+class Sc2ClothStage final : public IPoseStage, public INativeStage {
 public:
     Sc2ClothStage(const w3::Model& model, std::shared_ptr<const Sc2ClothBuild> build, i32 firstNode);
 
@@ -214,8 +215,22 @@ public:
         return false;
     }
 
+    model::NativeStage Kind() const override {
+        return model::NativeStage::Cloth;
+    }
+    /// Created again at the next run, and warmed up on that pose.
+    void Reseed() override {
+        cloths_.clear();
+        created_ = false;
+    }
+    void SetHostWorld(const model::HostClothWorld* world) override {
+        world_ = world != nullptr && world->set ? world : nullptr;
+    }
+
 private:
     void Create();
+    /// The host's air and kicks onto every live cloth, before this frame's step.
+    void Blow();
     void Step(f32 dt, const std::vector<sb::ClothSqt>& bones);
     void WriteFrames(FrameState& fs);
     void WriteSkinned(FrameState& fs, std::size_t piece);
@@ -258,6 +273,9 @@ private:
     std::vector<sb::ClothSqt> animPrev_;
     std::vector<sb::ClothSqt> animStep_;
     bool created_ = false;
+    const model::HostClothWorld* world_ = nullptr;
+    /// A host's wind was handed the solver, and is taken back once it has none.
+    bool blown_ = false;
 };
 
 Sc2ClothStage::Sc2ClothStage(const w3::Model& model, std::shared_ptr<const Sc2ClothBuild> build,
@@ -327,6 +345,23 @@ void Sc2ClothStage::Create() {
                        : 0u;
     }
     created_ = true;
+}
+
+void Sc2ClothStage::Blow() {
+    if (world_ == nullptr && !blown_)
+        return;
+    const Vector3f air = world_ != nullptr ? world_->wind : Vector3f{0.0f, 0.0f, 0.0f};
+    for (std::size_t i = 0; i < cloths_.size(); ++i) {
+        if (live_[i] == 0u)
+            continue;
+        cloths_[i].SetWind(build_->pieces[i].params.localWind, sb::Vec4{air.x, air.y, air.z, 0.0f});
+        if (world_ == nullptr)
+            continue;
+        for (const model::HostClothWorld::Blast& blast : world_->blasts)
+            cloths_[i].ApplyImpulse(sb::Vec4{blast.centre.x, blast.centre.y, blast.centre.z, 0.0f}, blast.radius,
+                                    blast.strength);
+    }
+    blown_ = world_ != nullptr;
 }
 
 void Sc2ClothStage::Step(f32 dt, const std::vector<sb::ClothSqt>& bones) {
@@ -435,6 +470,7 @@ void Sc2ClothStage::Run(FrameState& fs, const PoseStageContext& ctx) {
         return;
     }
 
+    Blow();
     // Real time, not animation time: a paused actor's cloth still settles. Same
     // rule as the WoW stage, and for the same reason.
     const f32 dt = (std::min)(static_cast<f32>(ctx.frameDtMs) * 0.001f, kMaxDt);

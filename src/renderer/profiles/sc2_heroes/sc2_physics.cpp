@@ -2,6 +2,7 @@
 
 #include "renderer/physics/ground_plane.h"
 #include "renderer/physics/rig_settle.h"
+#include "renderer/profiles/sc2_heroes/sc2_native_stage.h"
 #include "whiteout/models/m3/structures.h"
 
 #include "snowball/joint.h"
@@ -230,7 +231,7 @@ sb::Transform ShapeFrame(const Matrix44f& m) {
 
 // ---------------------------------------------------------------------------
 
-class Sc2PhysicsStage final : public IPoseStage {
+class Sc2PhysicsStage final : public IPoseStage, public INativeStage {
 public:
     /// @p model must outlive the stage. It does in the one place stages are made:
     /// `AnimationDriver::Bind` holds the source `shared_ptr` and the stage list together and
@@ -256,6 +257,13 @@ public:
     /// ground query nor the aim target and does not belong behind the solver toggle.
     bool NeedsHostInputs() const override {
         return false;
+    }
+
+    model::NativeStage Kind() const override {
+        return model::NativeStage::Rigid;
+    }
+    void Reseed() override {
+        reseed_ = true;
     }
 
 private:
@@ -290,6 +298,7 @@ private:
     void BuildJoints(const FrameState& fs);
     f32 HoldingTorque(sb::BodyId body, const sb::Transform& xf, const sb::Vec4& anchor) const;
     void Seed(const FrameState& fs);
+    void Reseat(const FrameState& fs);
     void UpdateDrivenState(FrameState& fs);
     void EnterDynamic(Link& l, const FrameState& fs);
     void EnterKinematic(Link& l);
@@ -320,6 +329,7 @@ private:
     std::vector<u8> dynamic_;
     renderer::physics::SettleRamp settle_;
     bool built_ = false;
+    bool reseed_ = false;
     f32 accumulator_ = 0.0f;
     int debugFrame_ = 0;
 };
@@ -1133,6 +1143,19 @@ void Sc2PhysicsStage::Seed(const FrameState& fs) {
     }
 }
 
+/// As `Build` leaves the scene: every body kinematic on its bone with nothing
+/// carried over, for `UpdateDrivenState` to switch.
+void Sc2PhysicsStage::Reseat(const FrameState& fs) {
+    for (Link& l : links_) {
+        if (l.dynamic) {
+            EnterKinematic(l);
+        }
+    }
+    Seed(fs);
+    accumulator_ = 0.0f;
+    settle_.Reset();
+}
+
 void Sc2PhysicsStage::DriveKinematic(const FrameState& fs, f32 invT) {
     for (Link& l : links_) {
         if (l.dynamic || static_cast<std::size_t>(l.bone) >= fs.boneWorldMatrices.size()) {
@@ -1268,10 +1291,15 @@ void Sc2PhysicsStage::Run(FrameState& fs, const PoseStageContext& ctx) {
     if (!built_) {
         Build(fs);
         built_ = true;
+        reseed_ = false;
         return;
     }
     if (links_.empty()) {
         return;
+    }
+    if (reseed_) {
+        reseed_ = false;
+        Reseat(fs);
     }
 
     // Real time, not animation time: a paused actor's ragdoll still settles.

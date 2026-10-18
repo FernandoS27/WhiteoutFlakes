@@ -120,7 +120,9 @@ f32 ConeAngle(const wem::ForceFieldPayload& field);
 void SetConeAngle(wem::ForceFieldPayload& field, f32 radians);
 
 /// The field @p kind and @p volume start as, pushing with @p strength on Local 1.
-wem::ForceFieldPayload NewForceField(wem::ForceKind kind, wem::ForceVolume volume, f32 strength);
+/// @p size is its width, height and length: a Warcraft III unit in the
+/// document's (`EditSize`).
+wem::ForceFieldPayload NewForceField(wem::ForceKind kind, wem::ForceVolume volume, f32 strength, f32 size = 1.0f);
 
 /// What a field of @p volume is drawn by (§25.3): a sphere, a hemisphere or a
 /// cone by its middle and reach, a cylinder and a box as the bodies' are.

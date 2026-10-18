@@ -74,9 +74,10 @@ struct PhysicsSteps {
 /// second point, a capsule from end to end as thick as the third point stands
 /// off it, a box over its base corners as high as the third point stands up,
 /// a cylinder round its centre as tall, a hull the box's eight corners. Empty
-/// when @p steps is short.
+/// when @p steps is short. No size is under a hundredth of @p unit, a Warcraft
+/// III unit in the document's (`EditSize`).
 std::optional<wem::PhysicsShape> ShapeFromSteps(const wem::NodeTree& tree, u32 bone, wem::PhysicsShapeKind kind,
-                                                const PhysicsSteps& steps);
+                                                const PhysicsSteps& steps, f32 unit = 1.0f);
 
 /// What Create ▸ Collider draws (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §7).
 enum class ColliderShape : u8 { Capsule, Sphere, Plane };
@@ -88,9 +89,9 @@ std::span<const PhysicsStep> StepsOf(ColliderShape shape);
 const char* ColliderShapeKey(ColliderShape shape);
 
 /// The cloth collider @p steps draw on @p bone (the model root when none), in
-/// its frame. Empty when @p steps is short.
+/// its frame. Empty when @p steps is short. @p unit as `ShapeFromSteps`'s.
 std::optional<wem::ClothCollider> ColliderFromSteps(const wem::NodeTree& tree, u32 bone, ColliderShape shape,
-                                                    const PhysicsSteps& steps);
+                                                    const PhysicsSteps& steps, f32 unit = 1.0f);
 
 /// Create ▸ Collider: @p collider added, and offered to every cloth as a new
 /// collider is. @p made receives its id.

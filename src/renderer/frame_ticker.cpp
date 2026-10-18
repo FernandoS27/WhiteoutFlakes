@@ -19,6 +19,7 @@
 #include "core/render_profile.h"
 #include "model/model_instance.h"
 #include "model/model_template.h"
+#include "profiles/sc2_heroes/sc2_native_stage.h"
 #include "render_service.h"
 #include "render_service_impl.h"
 #if WDX_ENABLE_M2
@@ -724,9 +725,21 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
                     others.push_back(p);
             sctx.pushers = others;
             actor.stageOverrides.clear();
+            // A host's pause: a paused stage is skipped, and one whose pause
+            // ends starts again from the bones.
+            const u8 resumed = static_cast<u8>(actor.nativeStagesHeld & ~actor.pausedNativeStages);
+            actor.nativeStagesHeld = actor.pausedNativeStages;
             for (auto& stage : actor.animation.PoseStages()) {
                 if (stage->NeedsHostInputs() && !ctx.poseStagesEnabled)
                     continue;
+                if (auto* native = dynamic_cast<profiles::sc2_heroes::INativeStage*>(stage.get())) {
+                    const u8 bit = static_cast<u8>(native->Kind());
+                    if ((actor.pausedNativeStages & bit) != 0)
+                        continue;
+                    if ((resumed & bit) != 0)
+                        native->Reseed();
+                    native->SetHostWorld(&actor.hostClothWorld);
+                }
 #if WDX_ENABLE_M2 && WDX_HAS_PHYSICS
                 if (auto* rig = dynamic_cast<profiles::wow::IWowRagdollStage*>(stage.get())) {
                     // What 12.1 reads off `CM2Model+24`: the model this one hangs off, the
@@ -761,6 +774,7 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
                         {claim.node, claim.transform, /*replace=*/!claim.offset,
                          claim.offset ? NodeOverride::Space::Offset : NodeOverride::Space::Local});
             }
+            actor.hostClothWorld.blasts.clear();
         } else if (!actor.stageOverrides.empty()) {
             // Stages turned off mid-run: drop the claims with them, or the
             // sampler keeps skipping bones nothing is driving any more.

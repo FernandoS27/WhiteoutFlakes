@@ -467,6 +467,17 @@ const char* FixKey(edit::ProblemFix fix) {
 }
 
 /// What each State means (§11.2).
+/// @p id's name: its preset's, or "Material {id}" for an id no preset has,
+/// which shipped bodies carry (the client's default for an upgraded body, 24).
+std::string MaterialName(u32 id) {
+    for (const wem::PhysicsMaterialPreset& preset : wem::Sc2PhysicsMaterials())
+        if (preset.id == id)
+            return T(edit::MaterialKey(id).c_str());
+    char text[128];
+    std::snprintf(text, sizeof text, T("physics.material.other"), id);
+    return text;
+}
+
 const char* StateTip(edit::BodyState state) {
     switch (state) {
     case edit::BodyState::Dynamic:
@@ -1370,7 +1381,10 @@ void PhysicsPanel::BuildClothForm(edit::EditSession& session) {
                                                       edit::ColliderShape::Plane};
     static constexpr ui::Icon kIcons[] = {ui::Icon::Capsule, ui::Icon::Sphere, ui::Icon::MakePlanar};
     const bool drawing = create.ArmedMode() == PhysicsCreateTool::Mode::Collider;
+    const bool planes = edit::OffersFor(session.Profile()).planeColliders;
     for (u32 i = 0; i < 3; ++i) {
+        if (kShapes[i] == edit::ColliderShape::Plane && !planes)
+            continue;
         if (i != 0)
             ImGui::SameLine();
         ImGui::PushID(200 + static_cast<i32>(i));
@@ -1505,9 +1519,15 @@ void PhysicsPanel::BuildBodyForm(edit::EditSession& session) {
     const auto kindKey = [](wem::JointKind kind) {
         return kind < wem::JointKind::Count ? edit::JointKindKey(kind) : "physics.create.by_role";
     };
+    const edit::PhysicsOffers offers = edit::OffersFor(session.Profile());
+    // A kind left from another profile's session is By role here.
+    if (view.jointKind < wem::JointKind::Count && !offers.Joint(view.jointKind))
+        view.jointKind = wem::JointKind::Count;
     if (ImGui::BeginCombo(Id("physics.create.kind").c_str(), T(kindKey(view.jointKind)))) {
         for (u32 k = 0; k <= static_cast<u32>(wem::JointKind::Count); ++k) {
             const auto kind = static_cast<wem::JointKind>(k);
+            if (kind < wem::JointKind::Count && !offers.Joint(kind))
+                continue;
             if (ImGui::Selectable(Id(kindKey(kind)).c_str(), view.jointKind == kind))
                 view.jointKind = kind;
         }
@@ -1587,9 +1607,13 @@ void PhysicsPanel::BuildJointForm(edit::EditSession& session) {
     const bool joinArmed = create.ArmedMode() == PhysicsCreateTool::Mode::Join;
 
     const f32 half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    const edit::PhysicsOffers offers = edit::OffersFor(session.Profile());
+    u32 drawn = 0;
     for (u32 i = 0; i < edit::kCreateJointKinds.size(); ++i) {
         const wem::JointKind kind = edit::kCreateJointKinds[i];
-        if (i % 2 != 0)
+        if (!offers.Joint(kind))
+            continue;
+        if (drawn++ % 2 != 0)
             ImGui::SameLine();
         ImGui::PushID(static_cast<i32>(i));
         const bool armed = joinArmed && view.jointKind == kind;
@@ -2090,8 +2114,9 @@ void PhysicsPanel::BuildBody(edit::EditSession& session, bool& editing) {
 
     // State (§11.2): one control, the four fields together.
     if (ImGui::CollapsingHeader(Id("physics.inspector.state").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
-        const edit::BodyState state = edit::BodyStateOf(body);
-        const bool mixed = differ([](const wem::PhysicsBody& b) { return edit::BodyStateOf(b); });
+        const wem::Game game = wem::GameOf(document.defaultProfile);
+        const edit::BodyState state = edit::BodyStateOf(physics, body, game);
+        const bool mixed = differ([&](const wem::PhysicsBody& b) { return edit::BodyStateOf(physics, b, game); });
         const f32 half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
         const edit::BodyState states[] = {edit::BodyState::Dynamic, edit::BodyState::Follows, edit::BodyState::Static,
                                           edit::BodyState::Inherit};
@@ -2107,6 +2132,8 @@ void PhysicsPanel::BuildBody(edit::EditSession& session, bool& editing) {
         }
         if (!mixed && state == edit::BodyState::Custom)
             Note("physics.state.custom.note");
+        if (edit::SwitchesItself(physics, body, game))
+            Note("physics.state.own_switch.note");
         bool exempt = body.exemptFromRagdoll;
         if (ImGui::Checkbox(Id("physics.body.exempt").c_str(), &exempt))
             changeAll([exempt](wem::PhysicsBody& each) { each.exemptFromRagdoll = exempt; });
@@ -2124,7 +2151,7 @@ void PhysicsPanel::BuildBody(edit::EditSession& session, bool& editing) {
         else if (preset)
             current = T(edit::MaterialKey(*preset).c_str());
         else if (body.sc2)
-            current = std::string(T(edit::MaterialKey(body.sc2->physicsMaterial).c_str())) + T("physics.material.customised");
+            current = MaterialName(body.sc2->physicsMaterial) + T("physics.material.customised");
         else
             current = T("physics.material.custom");
         if (ImGui::BeginCombo(Id("physics.create.material").c_str(), current.c_str())) {
@@ -2629,12 +2656,17 @@ void PhysicsPanel::BuildJoint(edit::EditSession& session, bool& editing) {
         }
     };
 
-    // Kind: the four StarCraft II keeps, and More for World of Warcraft's two.
+    // Kind: the four StarCraft II keeps, and More for World of Warcraft's two,
+    // of what the profile carries (K7).
+    const edit::PhysicsOffers offers = edit::OffersFor(session.Profile());
     const wem::JointKind main[] = {wem::JointKind::ConeTwist, wem::JointKind::Revolute, wem::JointKind::Spherical,
                                    wem::JointKind::Weld};
     const f32 third = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 2.0f) / 3.0f;
+    u32 drawn = 0;
     for (u32 k = 0; k < std::size(main); ++k) {
-        if (k % 3 != 0)
+        if (!offers.Joint(main[k]))
+            continue;
+        if (drawn++ % 3 != 0)
             ImGui::SameLine();
         ImGui::PushID(static_cast<i32>(k));
         if (LitButton(Id(JointKey(main[k])).c_str(), joint.kind == main[k], ImVec2(third, 0.0f)) &&
@@ -2642,13 +2674,17 @@ void PhysicsPanel::BuildJoint(edit::EditSession& session, bool& editing) {
             session.Commit(edit::RetypeJoints(document, m, ids, main[k]));
         ImGui::PopID();
     }
-    ImGui::SameLine();
     const bool more = joint.kind == wem::JointKind::Prismatic || joint.kind == wem::JointKind::Distance;
-    if (LitButton(Id("physics.inspector.more_kinds").c_str(), more, ImVec2(third, 0.0f)))
-        ImGui::OpenPopup("##morekinds");
+    if (offers.Joint(wem::JointKind::Prismatic) || offers.Joint(wem::JointKind::Distance)) {
+        if (drawn % 3 != 0)
+            ImGui::SameLine();
+        if (LitButton(Id("physics.inspector.more_kinds").c_str(), more, ImVec2(third, 0.0f)))
+            ImGui::OpenPopup("##morekinds");
+    }
     if (ImGui::BeginPopup("##morekinds")) {
         for (const wem::JointKind kind : {wem::JointKind::Prismatic, wem::JointKind::Distance})
-            if (ImGui::MenuItem(Id(JointKey(kind)).c_str(), nullptr, joint.kind == kind) && joint.kind != kind)
+            if (offers.Joint(kind) && ImGui::MenuItem(Id(JointKey(kind)).c_str(), nullptr, joint.kind == kind) &&
+                joint.kind != kind)
                 session.Commit(edit::RetypeJoints(document, m, ids, kind));
         ImGui::EndPopup();
     }
@@ -2894,7 +2930,7 @@ void PhysicsPanel::BuildJoint(edit::EditSession& session, bool& editing) {
             }
         }
         const bool turns = joint.kind == wem::JointKind::ConeTwist || joint.kind == wem::JointKind::Revolute;
-        if (turns || joint.kind == wem::JointKind::Prismatic) {
+        if (offers.motors && (turns || joint.kind == wem::JointKind::Prismatic)) {
             if (EnumCombo(Id("physics.joint.motor").c_str(), joint.motor, static_cast<u32>(wem::JointMotorMode::Count),
                           &MotorKey)) {
                 const wem::JointMotorMode now = joint.motor;
@@ -2921,7 +2957,7 @@ void PhysicsPanel::BuildJoint(edit::EditSession& session, bool& editing) {
             }
         }
     }
-    if (ImGui::CollapsingHeader(Id("physics.inspector.more").c_str())) {
+    if (offers.jointBreaking && ImGui::CollapsingHeader(Id("physics.inspector.more").c_str())) {
         ImGui::DragFloat(Id("physics.joint.break_force").c_str(), &joint.breakForce, 1.0f, 0.0f, 1.0e12f, "%.1f");
         if (settled()) {
             const f32 now = joint.breakForce;

@@ -1,6 +1,8 @@
 #include "edit/physics_edits.h"
 
+#include "edit/edit_units.h"
 #include "edit/physics_fit.h"
+#include "edit/physics_tune.h"
 
 #include <whiteout/models/wem/geometry/modelling.h>
 #include <whiteout/models/wem/geometry/select.h>
@@ -138,6 +140,36 @@ void KeepLayer(PhysicsState& state, const wem::Document& document, u32 model, u3
     state.layers.push_back(std::move(kept));
 }
 
+/// Whether @p a and @p b differ in bodies, joints, rigs and their switches
+/// alone: no cloth, collider, soft body, force field, stage or mesh.
+bool BodiesAlone(const PhysicsState& a, const PhysicsState& b) {
+    if (a.keepsMeshes || a.keepsPins || a.keepsClips || !a.layers.empty() || a.stages.size() != b.stages.size() ||
+        a.forces.size() != b.forces.size())
+        return false;
+    for (usize i = 0; i < a.stages.size(); ++i)
+        if (!wem::SameReflected(a.stages[i], b.stages[i]))
+            return false;
+    for (usize i = 0; i < a.forces.size(); ++i)
+        if (a.forces[i].node != b.forces[i].node || !wem::SameReflected(a.forces[i].field, b.forces[i].field))
+            return false;
+    if (!wem::SameReflected(a.physics.cloths, b.physics.cloths) ||
+        !wem::SameReflected(a.physics.colliders, b.physics.colliders) ||
+        !wem::SameReflected(a.physics.soft, b.physics.soft))
+        return false;
+    // A body's or a rig's switch is read by the rigid stage alone.
+    const auto drawn = [](const wem::AnimChannelTable& table) {
+        std::vector<wem::AnimChannel> out;
+        for (const wem::AnimChannel& channel : table.channels) {
+            const wem::Channel c = channel.target.channel;
+            if (channel.target.kind != wem::TrackTarget::Kind::Physics ||
+                (c != wem::Channel::PhysicsDynamic && c != wem::Channel::PhysicsRagdoll && c != wem::Channel::PhysicsBlend))
+                out.push_back(channel);
+        }
+        return out;
+    };
+    return wem::SameReflected(drawn(a.channels), drawn(b.channels));
+}
+
 PhysicsEdit FinishPhysics(wem::Document& document, u32 model, PhysicsState before) {
     // Whatever moved a shape moved the cloth collider following it (§7).
     if (model < document.models.size())
@@ -159,6 +191,7 @@ PhysicsEdit FinishPhysics(wem::Document& document, u32 model, PhysicsState befor
         edit.changed = !SameLayer(before.pins[i].layer, edit.after.pins[i].layer);
     for (usize i = 0; !edit.changed && i < before.layers.size() && i < edit.after.layers.size(); ++i)
         edit.changed = !SameLayer(before.layers[i].layer, edit.after.layers[i].layer);
+    edit.bodiesOnly = edit.changed && BodiesAlone(before, edit.after);
     edit.before = std::move(before);
     return edit;
 }
@@ -246,7 +279,10 @@ PhysicsEdit AddBodies(wem::Document& document, u32 model, std::span<const u32> n
     for (const u32 node : ParentsFirst(owner.nodes, wanted)) {
         owner.physics.bodies.push_back(NewBody(
             owner.physics, node,
-            CapsuleShape(owner.nodes, node, FitCapsule(PivotOf(owner.nodes, node), clouds[node], figure.Toward(node)))));
+            CapsuleShape(owner.nodes, node,
+                         FitCapsule(PivotOf(owner.nodes, node), clouds[node], figure.Toward(node), 0.75f, 1.0f,
+                                    EditSize(document, 1.0f)))));
+        MaterialForGame(document, owner.physics.bodies.back());
         const wem::PhysicsBody body = owner.physics.bodies.back();
         if (made)
             made->push_back(body.id);
@@ -275,7 +311,8 @@ PhysicsEdit FitShapes(wem::Document& document, u32 model, std::span<const u32> i
             body->shapes.empty() ? wem::PhysicsMaterial{} : body->shapes.front().material;
         wem::PhysicsShape shape = CapsuleShape(
             owner.nodes, body->node,
-            FitCapsule(PivotOf(owner.nodes, body->node), clouds[body->node], figure.Toward(body->node)));
+            FitCapsule(PivotOf(owner.nodes, body->node), clouds[body->node], figure.Toward(body->node), 0.75f, 1.0f,
+                       EditSize(document, 1.0f)));
         shape.material = material;
         body->shapes = {std::move(shape)};
         // Handed back to the fitter (R§8.7).
@@ -511,6 +548,7 @@ PhysicsEdit RigFromStage(wem::Document& document, u32 model, u32 stage, std::vec
             return existing->id;
         wem::PhysicsBody body = NewBody(owner.physics, node, CapsuleShape(tree, node, capsule));
         body.motion = motion;
+        MaterialForGame(document, body);
         owner.physics.bodies.push_back(body);
         if (made)
             made->push_back(body.id);
@@ -522,14 +560,17 @@ PhysicsEdit RigFromStage(wem::Document& document, u32 model, u32 stage, std::vec
         std::optional<Vector3f> toward;
         if (k + 1 < driven.size())
             toward = PivotOf(tree, driven[k + 1]);
-        chain.push_back(bodyOn(driven[k], FitCapsule(PivotOf(tree, driven[k]), clouds[driven[k]], toward),
+        chain.push_back(bodyOn(driven[k],
+                               FitCapsule(PivotOf(tree, driven[k]), clouds[driven[k]], toward, 0.75f, 1.0f,
+                                          EditSize(document, 1.0f)),
                                wem::BodyMotion::Dynamic));
     }
     rig.bodies = chain;
     // Hung from what the chain's parent does in the animation.
     std::vector<u32> hangs = chain;
     if (Live(tree, parent)) {
-        Capsule small = FitCapsule(PivotOf(tree, driven.front()), clouds[driven.front()], std::nullopt);
+        Capsule small = FitCapsule(PivotOf(tree, driven.front()), clouds[driven.front()], std::nullopt, 0.75f, 1.0f,
+                                   EditSize(document, 1.0f));
         small.radius *= 0.5f;
         small.a = small.b = PivotOf(tree, parent);
         hangs.insert(hangs.begin(), bodyOn(parent, small, wem::BodyMotion::Kinematic));
@@ -566,7 +607,9 @@ PhysicsEdit AddColliders(wem::Document& document, u32 model, std::span<const u32
         if (!Live(owner.nodes, node))
             continue;
         const wem::PhysicsShape shape =
-            CapsuleShape(owner.nodes, node, FitCapsule(PivotOf(owner.nodes, node), clouds[node], figure.Toward(node)));
+            CapsuleShape(owner.nodes, node,
+                         FitCapsule(PivotOf(owner.nodes, node), clouds[node], figure.Toward(node), 0.75f, 1.0f,
+                                    EditSize(document, 1.0f)));
         wem::ClothCollider collider;
         collider.id = owner.physics.allocateId();
         collider.node = node;

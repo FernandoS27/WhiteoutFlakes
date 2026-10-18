@@ -15,6 +15,7 @@
 #include "edit/commands/reflect_json.h"
 #include "edit/commands/selection_query.h"
 
+#include "edit/edit_units.h"
 #include "edit/node_edits.h"
 #include "edit/physics_cloth.h"
 #include "edit/physics_create.h"
@@ -325,6 +326,12 @@ CommandResult Run(CommandContext& context, const json::Value& json, const std::s
     const bool changed = !out.physics.empty() || !out.anim.empty() || !out.added.empty() || !out.removed.empty();
     if (!changed && !out.why.empty())
         return CommandResult::Fail(out.why);
+    // What the profile's format drops is not made (EDIT_MODE_SC2_PHYSICS_PLAN.md K7).
+    if (!out.physics.empty())
+        if (const std::string why = OfferRefusal(session.Profile(), out.physics); !why.empty()) {
+            WritePhysics(document, out.physics.before, model);
+            return CommandResult::Fail(why);
+        }
     PhysicsViewOptions& view = session.PhysicsView();
     const bool users = view.symmetric;
     view.symmetric = json.boolOf("symmetric", false);
@@ -1295,7 +1302,7 @@ CommandResult ForceAdd(CommandContext& context, const json::Value& json) {
     const f32 strength = args.Number("strength_g", 1.0f) * g;
     if (!args.Ok())
         return args.Failed();
-    wem::ForceFieldPayload field = NewForceField(kind, volume, strength);
+    wem::ForceFieldPayload field = NewForceField(kind, volume, strength, EditSize(session.Document(), 1.0f));
     std::string error;
     if (const json::Value* given = json.find("fields"); given && !given->isNull())
         if (!JsonPatch(field, *given, error))
@@ -1590,7 +1597,8 @@ CommandResult RunPhysicsTest(EditSession& session, const json::Value& json, u32 
     if (args.Has("clip"))
         test.clip = ClipArg(args, session);
     test.startTime = args.Number("start_ms", 0.0f) / 1000.0f;
-    test.drop = args.Number("drop", 0.0f);
+    // The call states it in the document's units; the Test, in Warcraft III's.
+    test.drop = args.Number("drop", 0.0f) / EditSize(session.Document(), 1.0f);
     test.tiltX = args.Number("tilt_x_deg", 0.0f);
     test.tiltY = args.Number("tilt_y_deg", 0.0f);
     test.floor = args.Bool("floor", true);
@@ -1801,7 +1809,8 @@ CommandResult PhysicsQuery(CommandContext& context, const json::Value& json) {
             json::Value item = JsonRead(body, &degrees);
             item.set("bone", handle(body.node));
             item.set("role", body.node < model.nodes.size() ? Str(wem::ToString(figure.Role(body.node))) : json::Value{});
-            item.set("state", Str(StateName(BodyStateOf(body))));
+            item.set("state",
+                     Str(StateName(BodyStateOf(physics, body, wem::GameOf(context.session.Document().defaultProfile)))));
             const std::optional<u32> preset = wem::MatchSc2Preset(body);
             item.set("material_preset",
                      preset && *preset < wem::Sc2PhysicsMaterials().size() ? Str(wem::Sc2PhysicsMaterials()[*preset].name)
@@ -2012,10 +2021,9 @@ CommandResult ValidatePhysics(CommandContext& context, const json::Value& json) 
     json::Value rows = json::Value::array();
     for (usize i = 0; i < problems.size(); ++i) {
         const PhysicsProblem& p = problems[i];
-        const bool wc3 = wem::IsWc3(target);
         const bool bake = p.kind == ProblemKind::NotBaked || p.kind == ProblemKind::OutOfDate;
-        // The target's own rows are the issues above; a bake's are Warcraft III's.
-        if (p.kind == ProblemKind::Target || (bake && !wc3))
+        // The target's own rows are the issues above; a bake's are a baking target's.
+        if (p.kind == ProblemKind::Target || (bake && !BakeRowsFor(target)))
             continue;
         errors += p.severity == wem::Severity::Error ? 1u : 0u;
         warnings += p.severity == wem::Severity::Warning ? 1u : 0u;

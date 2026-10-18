@@ -1,5 +1,6 @@
 #include "edit/physics_test.h"
 
+#include "edit/edit_units.h"
 #include "edit/physics_fit.h"
 #include "edit/physics_tune.h"
 
@@ -38,6 +39,8 @@ void PhysicsTestRun::Reset() {
     staged.clear();
     cloth.reset();
     clothBuilt = false;
+    clothWorld = {};
+    clothBlasts.clear();
     ++runs;
 }
 
@@ -84,7 +87,7 @@ bool PhysicsTestRun::Step(const wem::Document& document, u32 model, const Physic
     // tilted, once.
     if (!seeded) {
         const auto [tiltX, tiltY] = TestTilt(test, runs);
-        DropAndTilt(posed.frame, test.drop, tiltX, tiltY);
+        DropAndTilt(posed.frame, EditSize(document, test.drop), tiltX, tiltY);
         bounds = BoundsOf(owner, posed.frame);
         seeded = true;
     }
@@ -125,7 +128,9 @@ bool PhysicsTestRun::Step(const wem::Document& document, u32 model, const Physic
             cloth->Build(document, model);
             clothBuilt = true;
         }
-        cloth->Step(posed.frame, step, ClothWorldAt(test, OneG(document), time, step, bounds, blastAt));
+        clothWorld = ClothWorldAt(test, OneG(document), time, step, bounds, blastAt);
+        clothBlasts.insert(clothBlasts.end(), clothWorld.blasts.begin(), clothWorld.blasts.end());
+        cloth->Step(posed.frame, step, clothWorld);
         clothActive = ClothActiveAt(document, model, playing, at, wem::SwitchScope::Test, cloth->States());
     }
     pose.skin = std::move(posed.skinning);

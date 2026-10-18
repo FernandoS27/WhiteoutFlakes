@@ -1,5 +1,6 @@
 #include "ui/viewer_ui.h"
 #include "edit/drawn_file.h"
+#include "edit/edit_units.h"
 #include "edit/effect_edits.h"
 #include "edit/effect_mesh_source.h"
 #include "edit/effect_gizmo_math.h"
@@ -5127,7 +5128,8 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
         steps.points = {at + Vector3f{30, 0, 0}, at + Vector3f{30, 0, 40}};
         const std::optional<wem::ForceFieldPayload> field = edit::ForceFromSteps(
             model.nodes, bone,
-            edit::NewForceField(wem::ForceKind::Radial, wem::ForceVolume::Sphere, edit::OneG(session->Document())),
+            edit::NewForceField(wem::ForceKind::Radial, wem::ForceVolume::Sphere, edit::OneG(session->Document()),
+                                edit::EditSize(session->Document(), 1.0f)),
             steps);
         u32 node = wem::kInvalidNode;
         if (!field || !session->Commit(edit::AddForceField(session->Document(), session->ModelIndex(), bone, *field,

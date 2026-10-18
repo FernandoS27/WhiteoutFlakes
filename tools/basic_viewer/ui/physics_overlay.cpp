@@ -10,6 +10,7 @@
 #include "edit/node_edits.h"
 #include "edit/node_shapes.h"
 #include "edit/physics_forces.h"
+#include "edit/physics_tune.h"
 #include "edit/physics_wire.h"
 #include "edit/select_combine.h"
 #include "edit/timeline_state.h"
@@ -339,6 +340,13 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
     for (const edit::PhysicsPick& pick : picks.items)
         if (const wem::PhysicsRig* rig = pick.kind == Kind::Rig ? model.physics.rig(pick.id) : nullptr)
             rigged.insert(rigged.end(), rig->bodies.begin(), rig->bodies.end());
+    // A StarCraft II body no rig holds moves by its own switch: at rest, in
+    // the colour of what it gives it (EDIT_MODE_SC2_PHYSICS_PLAN.md U1).
+    const wem::Game game = wem::GameOf(session.Document().defaultProfile);
+    std::vector<wem::BodySwitch> own;
+    if (game == wem::Game::StarCraft)
+        wem::PhysicsSwitches(session.Document(), session.ModelIndex(), wem::kInvalidIndex, 0.0f,
+                             wem::SwitchScope::Clip, {}, own);
     for (const wem::PhysicsBody& body : model.physics.bodies) {
         if (Hidden(view, body.id))
             continue;
@@ -348,6 +356,8 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
                                                                : kStatic;
         if (edit::BodyStateOf(body) == edit::BodyState::Inherit)
             base = moving[index] != 0 ? kDynamic : kKinematic;
+        if (index < own.size() && base != kStatic && edit::SwitchesItself(model.physics, body, game))
+            base = own[index].active ? kDynamic : kKinematic;
         if (index < switched.size() && base != kStatic)
             base = switched[index].active ? kDynamic : kKinematic;
         const u32 rgba =

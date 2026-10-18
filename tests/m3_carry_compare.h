@@ -60,13 +60,16 @@ enum class Kind : u8 {
     Rib,   ///< Each `RIB_`, as `Par` is.
     Ribf,  ///< Each `RIB_`'s fallback force pair.
     For,   ///< Each `FOR_`.
+    Phrb,  ///< Each `PHRB` with its `PHSH` shapes, by bytes (EDIT_MODE_SC2_PHYSICS_PLAN.md S8f).
+    Phyj,  ///< Each `PHYJ`.
+    Phcl,  ///< Each `PHCL` with its colliders and proxies.
     Count,
 };
 
 constexpr std::array<const char*, static_cast<usize>(Kind::Count)> kKindNames = {
     "rig",  "skin", "seqs", "stc",  "ids",  "sts",  "evnt", "bbsc", "patu", "trgd", "ikjt", "ssgs",
     "shbx", "atvl", "proj", "att",  "cam",  "lite", "msec", "mat",  "cms",  "madd", "m3a",  "rules",
-    "par",  "parf", "parc", "rib",  "ribf", "for",
+    "par",  "parf", "parc", "rib",  "ribf", "for",  "phrb", "phyj", "phcl",
 };
 
 /// The kinds a phase has made its own: anything but `same` fails the case.
@@ -378,7 +381,7 @@ inline std::string Signature(const m3::Model& model, Kind kind, usize sequences,
                              const m3::Model* keyedIn = nullptr) {
     Sig sig;
     const std::set<u32> keyed =
-        kind >= Kind::Par && kind <= Kind::For ? KeyedIds(keyedIn ? *keyedIn : model) : std::set<u32>{};
+        kind >= Kind::Par && kind <= Kind::Phcl ? KeyedIds(keyedIn ? *keyedIn : model) : std::set<u32>{};
     sequences = std::min(sequences, model.sequences.size());
     switch (kind) {
     case Kind::Rig: {
@@ -668,6 +671,47 @@ inline std::string Signature(const m3::Model& model, Kind kind, usize sequences,
                 for (m3::Force& force : m.forces) {
                     force.forceVersion(-1);
                     Quiet(force, keyed);
+                }
+            }))
+            .str();
+    case Kind::Phrb:
+        if (model.rigidBodies.empty())
+            return {};
+        return sig
+            .Bytes(AloneBytes([&](m3::Model& m) {
+                m.rigidBodies = model.rigidBodies;
+                for (m3::RigidBody& body : m.rigidBodies) {
+                    body.forceVersion(-1);
+                    // An id no container keys binds nothing: the export writes 0.
+                    if (keyed.count(body.dynamicState.animId) == 0)
+                        body.dynamicState.animId = 0;
+                    QuietRef(body.dynamicState, keyed);
+                    for (m3::PhysicsShape& shape : body.rigidBodyShape)
+                        shape.forceVersion(-1);
+                }
+            }))
+            .str();
+    case Kind::Phyj:
+        if (model.physicsJoints.empty())
+            return {};
+        return sig
+            .Bytes(AloneBytes([&](m3::Model& m) {
+                m.physicsJoints = model.physicsJoints;
+                for (m3::PhysicsJoint& joint : m.physicsJoints)
+                    joint.forceVersion(-1);
+            }))
+            .str();
+    case Kind::Phcl:
+        if (model.clothPhysics.empty())
+            return {};
+        return sig
+            .Bytes(AloneBytes([&](m3::Model& m) {
+                m.clothPhysics = model.clothPhysics;
+                for (m3::ClothPhysics& cloth : m.clothPhysics) {
+                    cloth.forceVersion(-1);
+                    if (keyed.count(cloth.active.animId) == 0)
+                        cloth.active.animId = 0;
+                    QuietRef(cloth.active, keyed);
                 }
             }))
             .str();

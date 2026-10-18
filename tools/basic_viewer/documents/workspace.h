@@ -51,11 +51,14 @@ inline std::optional<Workspace> WorkspaceFromKey(std::string_view key) {
 }
 
 /// Whether a session editing @p profile is offered @p workspace
-/// (EDIT_MODE_SC2_PROFILE_PLAN.md P13). A workspace that writes Warcraft III
-/// records is not offered over a StarCraft II or Heroes document until that
-/// game's side of it is built: Physics (S8).
+/// (EDIT_MODE_SC2_PROFILE_PLAN.md P13), the one predicate every way in and the
+/// rail ask. A workspace that writes Warcraft III records waits here until
+/// another game's side of it is built; since Physics' StarCraft II and Heroes
+/// side was (EDIT_MODE_SC2_PHYSICS_PLAN.md S8f), none does.
 inline bool WorkspaceOffered(::whiteout::models::wem::ProfileId profile, Workspace workspace) {
-    return !::whiteout::models::wem::IsStarCraft(profile) || workspace != Workspace::Physics;
+    (void)profile;
+    (void)workspace;
+    return true;
 }
 
 } // namespace whiteout::flakes

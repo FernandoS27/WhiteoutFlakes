@@ -1,5 +1,6 @@
 #include "edit/physics_create.h"
 
+#include "edit/edit_units.h"
 #include "edit/physics_fit.h"
 
 #include <whiteout/models/wem/geometry/attributes.h>
@@ -238,7 +239,7 @@ std::span<const PhysicsStep> StepsOf(wem::PhysicsShapeKind kind) {
 }
 
 std::optional<wem::PhysicsShape> ShapeFromSteps(const wem::NodeTree& tree, u32 bone, wem::PhysicsShapeKind kind,
-                                                const PhysicsSteps& steps) {
+                                                const PhysicsSteps& steps, f32 unit) {
     const std::vector<Vector3f>& p = steps.points;
     if (StepsOf(kind).empty() || p.size() < StepsOf(kind).size())
         return std::nullopt;
@@ -250,12 +251,12 @@ std::optional<wem::PhysicsShape> ShapeFromSteps(const wem::NodeTree& tree, u32 b
     switch (kind) {
     case wem::PhysicsShapeKind::Sphere:
         shape.transform = FrameOfRows(p[0], {1, 0, 0}, {0, 1, 0}, {0, 0, 1}) * toNode;
-        shape.radius = std::max((p[1] - p[0]).length(), 0.01f);
+        shape.radius = std::max((p[1] - p[0]).length(), 0.01f * unit);
         return shape;
     case wem::PhysicsShapeKind::Capsule: {
         // As thick as the third point stands off the axis.
         const auto [onAxis, atPointer] = Closest(p[0], p[1], p[2], p[2]);
-        return CapsuleShape(tree, bone, Capsule{p[0], p[1], std::max((atPointer - onAxis).length(), 0.01f)});
+        return CapsuleShape(tree, bone, Capsule{p[0], p[1], std::max((atPointer - onAxis).length(), 0.01f * unit)});
     }
     case wem::PhysicsShapeKind::Box: {
         const auto [u, v] = PlaneAxes(n);
@@ -263,9 +264,9 @@ std::optional<wem::PhysicsShape> ShapeFromSteps(const wem::NodeTree& tree, u32 b
         const f32 height = (p[2] - p[1]).dot(n);
         const Vector3f middle = (p[0] + p[1]) * 0.5f + n * (height * 0.5f);
         shape.transform = FrameOfRows(middle, u, v, n) * toNode;
-        shape.halfExtents = Vector3f{std::max(std::abs(across.dot(u)) * 0.5f, 0.01f),
-                                     std::max(std::abs(across.dot(v)) * 0.5f, 0.01f),
-                                     std::max(std::abs(height) * 0.5f, 0.01f)};
+        shape.halfExtents = Vector3f{std::max(std::abs(across.dot(u)) * 0.5f, 0.01f * unit),
+                                     std::max(std::abs(across.dot(v)) * 0.5f, 0.01f * unit),
+                                     std::max(std::abs(height) * 0.5f, 0.01f * unit)};
         return shape;
     }
     case wem::PhysicsShapeKind::Cylinder: {
@@ -273,12 +274,12 @@ std::optional<wem::PhysicsShape> ShapeFromSteps(const wem::NodeTree& tree, u32 b
         const f32 height = (p[2] - p[1]).dot(n);
         const Vector3f middle = p[0] + n * (height * 0.5f);
         shape.transform = FrameAlong(middle, height < 0.0f ? n * -1.0f : n) * toNode;
-        shape.radius = std::max((out - n * out.dot(n)).length(), 0.01f);
-        shape.length = std::max(std::abs(height), 0.01f);
+        shape.radius = std::max((out - n * out.dot(n)).length(), 0.01f * unit);
+        shape.length = std::max(std::abs(height), 0.01f * unit);
         return shape;
     }
     case wem::PhysicsShapeKind::ConvexHull: {
-        const std::optional<wem::PhysicsShape> box = ShapeFromSteps(tree, bone, wem::PhysicsShapeKind::Box, steps);
+        const std::optional<wem::PhysicsShape> box = ShapeFromSteps(tree, bone, wem::PhysicsShapeKind::Box, steps, unit);
         shape.transform = box->transform;
         const Vector3f h = box->halfExtents;
         for (const f32 x : {-h.x, h.x})
@@ -317,7 +318,7 @@ const char* ColliderShapeKey(ColliderShape shape) {
 }
 
 std::optional<wem::ClothCollider> ColliderFromSteps(const wem::NodeTree& tree, u32 bone, ColliderShape shape,
-                                                    const PhysicsSteps& steps) {
+                                                    const PhysicsSteps& steps, f32 unit) {
     const std::vector<Vector3f>& p = steps.points;
     if (p.size() < StepsOf(shape).size())
         return std::nullopt;
@@ -333,7 +334,7 @@ std::optional<wem::ClothCollider> ColliderFromSteps(const wem::NodeTree& tree, u
     // Drawn as the body's shape is, and stated as `PHCC` states one.
     const std::optional<wem::PhysicsShape> drawn = ShapeFromSteps(
         tree, bone, shape == ColliderShape::Capsule ? wem::PhysicsShapeKind::Capsule : wem::PhysicsShapeKind::Sphere,
-        steps);
+        steps, unit);
     if (!drawn)
         return std::nullopt;
     wem::PhysicsBody body;
@@ -385,7 +386,8 @@ PhysicsEdit BodyFromSteps(wem::Document& document, u32 model, u32 bone, wem::Phy
                           std::vector<u32>* made) {
     if (model >= document.models.size() || !Live(document.models[model].nodes, bone))
         return {};
-    std::optional<wem::PhysicsShape> shape = ShapeFromSteps(document.models[model].nodes, bone, kind, steps);
+    std::optional<wem::PhysicsShape> shape =
+        ShapeFromSteps(document.models[model].nodes, bone, kind, steps, EditSize(document, 1.0f));
     if (!shape)
         return {};
     PhysicsState before = CapturePhysics(document, model);
@@ -452,6 +454,7 @@ PhysicsEdit BodyFromMesh(wem::Document& document, u32 model, u32 bone, wem::Phys
     wem::Model& owner = document.models[model];
     const Figure figure(owner);
     FitParams params;
+    params.unit = EditSize(document, 1.0f);
     params.hullPoints = form.hullPoints;
     PlaceShape(owner, figure, bone, FitShape(kind, owner.nodes, bone, vertices, figure.Toward(bone), params), form,
                separate, made);
@@ -477,6 +480,7 @@ PhysicsEdit AddBodiesAs(wem::Document& document, u32 model, std::span<const u32>
     const std::vector<std::vector<Vector3f>> clouds =
         CloudsOf(figure, OwnersOf(owner.nodes, Bodied(owner, wanted)).link);
     FitParams params;
+    params.unit = EditSize(document, 1.0f);
     params.hullPoints = form.hullPoints;
     // Parents first, so each finds the body above it already made.
     for (const u32 bone : ParentsFirst(owner.nodes, wanted))
@@ -505,6 +509,7 @@ PhysicsEdit AddMeshPoints(wem::Document& document, u32 model, u32 body, u32 shap
         points.push_back(Through(frame, p));
     points.insert(points.end(), vertices.begin(), vertices.end());
     FitParams params;
+    params.unit = EditSize(document, 1.0f);
     params.hullPoints = hullPoints;
     wem::PhysicsShape made = FitShape(old.kind, owner.nodes, found->node, points, std::nullopt, params);
     made.material = old.material;
@@ -524,6 +529,7 @@ PhysicsEdit AddShape(wem::Document& document, u32 model, u32 body, wem::PhysicsS
     const Figure figure(owner);
     const Cloud cloud = CloudOf(owner, figure, found->node);
     FitParams params;
+    params.unit = EditSize(document, 1.0f);
     params.hullPoints = hullPoints;
     wem::PhysicsShape shape = FitShape(kind, owner.nodes, found->node, cloud.points, cloud.toward, params);
     wem::PhysicsBody& target = *owner.physics.body(body);
@@ -754,13 +760,17 @@ PhysicsEdit MakeSetup(wem::Document& document, u32 model, std::span<const u32> b
         // A small sphere on the parent that follows the animation, as *Make
         // rig from stage* hangs a chain.
         const Cloud cloud = CloudOf(owner, figure, bone);
-        const Capsule fitted = FitCapsule(PivotOf(tree, bone), cloud.points, cloud.toward);
-        wem::PhysicsShape ball = FitShape(wem::PhysicsShapeKind::Sphere, tree, parent, {}, std::nullopt, {});
+        const f32 unit = EditSize(document, 1.0f);
+        const Capsule fitted = FitCapsule(PivotOf(tree, bone), cloud.points, cloud.toward, 0.75f, 1.0f, unit);
+        FitParams small;
+        small.unit = unit;
+        wem::PhysicsShape ball = FitShape(wem::PhysicsShapeKind::Sphere, tree, parent, {}, std::nullopt, small);
         ball.transform = FrameOfRows(PivotOf(tree, parent), {1, 0, 0}, {0, 1, 0}, {0, 0, 1}) *
                          wem::AffineInverse(NodeFrame(tree, parent));
-        ball.radius = std::max(fitted.radius * 0.5f, 0.01f);
+        ball.radius = std::max(fitted.radius * 0.5f, 0.01f * unit);
         wem::PhysicsBody body = NewBody(owner.physics, parent, std::move(ball));
         SetBodyState(body, BodyState::Follows);
+        MaterialForGame(document, body);
         owner.physics.bodies.push_back(body);
         if (made)
             made->push_back(body.id);

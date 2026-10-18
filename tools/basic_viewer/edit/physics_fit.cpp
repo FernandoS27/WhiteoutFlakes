@@ -3,6 +3,7 @@
 #include "edit/physics_forces.h"
 
 #include <whiteout/models/m3/physics_cook.h>
+#include <whiteout/models/wem/anim/rests.h>
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/fit.h>
 #include <whiteout/models/wem/geometry/hull.h>
@@ -169,13 +170,52 @@ int ChainRank(wem::RigRole parent, wem::RigRole child) {
     }
 }
 
+namespace {
+
+/// Per vertex of @p mesh, whether a face drawn at rest uses it; empty for all
+/// of them. A section an `.m3` gates on a node whose visibility rests off
+/// draws nothing until a clip shows it -- Jaina's swing trail, metres across,
+/// on a bone of its own -- so it is no part of the figure a fit reads.
+std::vector<u8> DrawnAtRest(const wem::Model& model, const wem::Mesh& mesh) {
+    std::vector<u8> gated(mesh.sections.size(), 0);
+    bool any = false;
+    for (u32 s = 0; s < mesh.sections.size(); ++s) {
+        const i64 gate = mesh.sections[s].native.value(wem::kSectionVisibilityNode, -1);
+        if (gate >= 0 && gate != wem::kSectionAlwaysDrawn && gate < static_cast<i64>(model.nodes.size()) &&
+            wem::VisibilityRest(model, static_cast<u32>(gate)) < 0.5f) {
+            gated[s] = 1;
+            any = true;
+        }
+    }
+    if (!any)
+        return {};
+    const geom::FaceSet& faces = mesh.faceSet();
+    const std::span<const u32> sections = mesh.faceSections();
+    std::vector<u8> drawn(faces.vertexCount, 0);
+    std::size_t corner = 0;
+    for (std::size_t f = 0; f < faces.faceValence.size(); ++f) {
+        const u32 valence = faces.faceValence[f];
+        if (f < sections.size() && (sections[f] >= gated.size() || gated[sections[f]] == 0))
+            for (u32 c = 0; c < valence && corner + c < faces.cornerVertex.size(); ++c)
+                if (const u32 v = faces.cornerVertex[corner + c]; v < drawn.size())
+                    drawn[v] = 1;
+        corner += valence;
+    }
+    return drawn;
+}
+
+} // namespace
+
 std::vector<SkinPoint> SkinPoints(const wem::Model& model) {
     std::vector<SkinPoint> out;
     for (const wem::Mesh& mesh : model.meshes) {
         const std::span<const Vector3f> positions =
             mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
         const u32 count = std::min<u32>(mesh.skin.vertexCount(), static_cast<u32>(positions.size()));
+        const std::vector<u8> drawn = DrawnAtRest(model, mesh);
         for (u32 v = 0; v < count; ++v) {
+            if (!drawn.empty() && (v >= drawn.size() || drawn[v] == 0))
+                continue;
             const std::span<const geom::Influence> influences = mesh.skin.forVertex(v);
             if (!influences.empty() && influences.front().bone < model.nodes.size())
                 out.push_back(SkinPoint{influences.front().bone, positions[v]});
@@ -294,7 +334,7 @@ std::vector<u8> Bodied(const wem::Model& model, std::span<const u32> more) {
 }
 
 Capsule FitCapsule(const Vector3f& origin, std::span<const Vector3f> cloud, std::optional<Vector3f> toward,
-                   f32 tightness, f32 thickness) {
+                   f32 tightness, f32 thickness, f32 unit) {
     Vector3f axis = toward ? *toward - origin : Vector3f{0, 0, 0};
     const f32 reach = axis.length();
     if (reach > 1e-4f) {
@@ -306,8 +346,8 @@ Capsule FitCapsule(const Vector3f& origin, std::span<const Vector3f> cloud, std:
             axis = axis * -1.0f;
     }
     if (cloud.empty()) {
-        const f32 length = reach > 1e-4f ? reach : 1.0f;
-        return Capsule{origin, origin + axis * length, std::max(length * 0.15f, 0.01f)};
+        const f32 length = reach > 1e-4f ? reach : unit;
+        return Capsule{origin, origin + axis * length, std::max(length * 0.15f, 0.01f * unit)};
     }
     // The axis through the skin's middle, square to the bone.
     Vector3f offset{0, 0, 0};
@@ -369,7 +409,7 @@ Capsule FitCapsule(const Vector3f& origin, std::span<const Vector3f> cloud, std:
         std::nth_element(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(at), values.end());
         return values[at];
     };
-    const f32 radius = std::max({shareOf(across) * thickness, 0.1f * (high - low), 0.01f});
+    const f32 radius = std::max({shareOf(across) * thickness, 0.1f * (high - low), 0.01f * unit});
     if (high - low <= 2.0f * radius) {
         const Vector3f mid = centre + axis * ((low + high) * 0.5f);
         return Capsule{mid, mid, radius};
@@ -511,7 +551,7 @@ wem::PhysicsShape FitShape(wem::PhysicsShapeKind kind, const wem::NodeTree& tree
                            std::span<const Vector3f> cloud, std::optional<Vector3f> toward, const FitParams& params) {
     const Vector3f origin = PivotOf(tree, node);
     const Matrix44f toNode = wem::AffineInverse(NodeFrame(tree, node));
-    const Capsule capsule = FitCapsule(origin, cloud, toward, params.tightness, params.thickness);
+    const Capsule capsule = FitCapsule(origin, cloud, toward, params.tightness, params.thickness, params.unit);
     const Vector3f middle = (capsule.a + capsule.b) * 0.5f;
     switch (kind) {
     case wem::PhysicsShapeKind::Sphere: {
@@ -527,14 +567,14 @@ wem::PhysicsShape FitShape(wem::PhysicsShapeKind kind, const wem::NodeTree& tree
         const std::size_t at = std::min(reach.size() - 1,
                                         static_cast<std::size_t>(static_cast<f64>(reach.size()) * params.tightness));
         std::nth_element(reach.begin(), reach.begin() + static_cast<std::ptrdiff_t>(at), reach.end());
-        shape.radius = std::max(reach[at] * params.thickness, 0.01f);
+        shape.radius = std::max(reach[at] * params.thickness, 0.01f * params.unit);
         return shape;
     }
     case wem::PhysicsShapeKind::Box: {
         const Vector3f axis = FitAxis(origin, cloud, toward);
         wem::PhysicsShape shape = Blank(kind);
         if (cloud.size() < 4) {
-            const f32 length = std::max((capsule.b - capsule.a).length(), 0.01f);
+            const f32 length = std::max((capsule.b - capsule.a).length(), 0.01f * params.unit);
             const Matrix44f frame = FrameAlong(middle, axis);
             shape.transform = frame * toNode;
             shape.halfExtents = Vector3f{capsule.radius, capsule.radius, length * 0.5f};

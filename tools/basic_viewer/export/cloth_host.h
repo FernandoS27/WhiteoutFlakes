@@ -38,7 +38,8 @@ namespace wem = ::whiteout::models::wem;
 
 /// What the world does to the cloths over one call.
 struct ClothWorld {
-    /// The floor's height, as the Test's grid; none lets the cloth fall through.
+    /// The floor's height, as the Test's grid; none lets the cloth fall
+    /// through. A StarCraft document's cloth meets none, as in the game.
     std::optional<f32> floor;
     /// The air's velocity, document units a second, which `windScale` weighs.
     Vector3f wind{0, 0, 0};

@@ -69,10 +69,12 @@ struct PhysicsListRow {
 /// @p model's rows in @p view, filtered by @p filter against @p selection
 /// and, for *Problems only*, @p problems. A heading with nothing left under it
 /// is dropped. @p tr looks up a catalog key.
+/// A body's State is read as @p game, the document's, reads it.
 std::vector<PhysicsListRow> BuildPhysicsRows(const wem::Model& model, PhysicsListView view,
                                              const PhysicsListFilter& filter, const PhysicsSelection& selection,
                                              const char* (*tr)(const char*),
-                                             std::span<const PhysicsPick> problems = {});
+                                             std::span<const PhysicsPick> problems = {},
+                                             wem::Game game = wem::Game::Warcraft);
 
 /// The words a joint's column shows (§6.3): its kind and its range in degrees.
 std::string JointWords(const wem::PhysicsJoint& joint, const char* (*tr)(const char*));

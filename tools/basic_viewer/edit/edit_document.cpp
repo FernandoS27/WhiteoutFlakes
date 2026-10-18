@@ -8,6 +8,7 @@
 #include "edit/drawn_file.h"
 #include "edit/edit_defaults.h"
 #include "edit/edit_document_impl.h"
+#include "edit/physics_edits.h"
 #include "edit/edit_units.h"
 #include "edit/rig_repose.h"
 #include "edit/effect_clock.h"
@@ -52,6 +53,7 @@
 #include "string_util.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#include <whiteout/models/wem/anim/m3_math.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/physics/cloth_bake.h>
 #include <whiteout/models/wem/rigging/detect.h>
@@ -133,6 +135,34 @@ bool RestsTheModel(Workspace workspace) {
 
 /// The Mesh workspace is up with an animation's pose chosen in its bar
 /// (mesh_pose.h): the model stands in that pose rather than at its bind.
+/// The Physics workspace on an `.m3` actor: the editor simulates the bodies,
+/// so the actor's own rigid stage waits and the pose feed hands the mesh
+/// their bones (EDIT_MODE_SC2_PHYSICS_PLAN.md U2). Its cloth runs on.
+bool HoldsNativeBodies(const DocumentState& state) {
+    return state.edit && state.mode == ViewerMode::Edit && state.workspace == Workspace::Physics &&
+           state.drawn->Arm() == edit::DrawnArm::M3;
+}
+
+bool NativeBodiesHeld(const model::Actor& actor) {
+    return (actor.pausedNativeStages & static_cast<u8>(model::NativeStage::Rigid)) != 0;
+}
+
+/// Behind by bodies, joints and rigs alone while the actor's rigid stage
+/// waits: the feed shows them, and the rebuild is owed to the way out (K5).
+bool BehindByBodies(DocumentState& state, const model::Actor* actor) {
+    if (!actor || !NativeBodiesHeld(*actor))
+        return false;
+    edit::EditSession& session = *state.edit;
+    return session.Stale() &&
+           session.Revision() - session.PendingEdits() >= session.State<edit::BodiesRevision>().at;
+}
+
+/// @p v of the document's space in an `.m3` actor's own, as the feed's frames.
+Vector3f M3Point(const Vector3f& v) {
+    const Matrix44f m = wem::M3FrameOf(Matrix44f::translation(v));
+    return Vector3f{m.data[3][0], m.data[3][1], m.data[3][2]};
+}
+
 bool MeshPosed(DocumentState& state) {
     return state.edit && state.mode == ViewerMode::Edit && state.workspace == Workspace::Mesh &&
            edit::PoseShown(*state.edit, state.edit->State<edit::MeshPose>());
@@ -765,6 +795,12 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
             impl_->preview.playing = false;
             ResetPhysicsPreview();
             ReleasePhysics();
+            // The actor's own physics again, from the bones; the rebuild a body
+            // edit owed is the one below.
+            if (actor) {
+                actor->pausedNativeStages = 0;
+                actor->hostClothWorld = {};
+            }
         }
         // The set the UV workspace was drawing goes back to 0: an authoring
         // set drawn in another workspace would be drawing the wrong thing
@@ -1560,7 +1596,8 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
         }
         return;
     }
-    actor.hostOverrides = state.drawn->PoseOverrides(document, model, *pose, state.drawn->Targets(actor));
+    actor.hostOverrides =
+        state.drawn->PoseOverrides(document, model, *pose, state.drawn->Targets(actor), NativeBodiesHeld(actor));
     FeedClothDeforms(state, actor, *pose);
     // Soft deforms only while something soft can show (soft plan P7): the
     // tool; a clip that holds a lump's baked track, in Animations and in
@@ -1583,6 +1620,22 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
             FeedSoftDeforms(state, actor, *pose, clip, seconds);
         }
     }
+}
+
+void EditService::FeedNativeCloth(DocumentState& state, model::Actor& actor) {
+    model::HostClothWorld& world = actor.hostClothWorld;
+    std::vector<ClothWorld::Blast>& blasts = impl_->preview.clothBlasts;
+    if (!HoldsNativeBodies(state) || !impl_->preview.playing || state.edit->PhysicsView().simulate) {
+        world = {};
+        blasts.clear();
+        return;
+    }
+    world.set = true;
+    world.wind = M3Point(impl_->preview.clothWorld.wind);
+    // Kept until the actor's cloth steps: the ticker drops them once applied.
+    for (const ClothWorld::Blast& blast : blasts)
+        world.blasts.push_back({M3Point(blast.centre), blast.radius, blast.strength});
+    blasts.clear();
 }
 
 void EditService::FeedClothDeforms(DocumentState& state, model::Actor& actor, const edit::NodePose& pose) {
@@ -2881,6 +2934,7 @@ void EditService::Tick(f32 dt) {
         // A host's own deforms -- the Test's cloths -- are what the view is for.
         actor->holdClothDeform =
             (RestsTheModel(state.workspace) || state.workspace == Workspace::Animations) && actor->hostDeforms.empty();
+        actor->pausedNativeStages = HoldsNativeBodies(state) ? static_cast<u8>(model::NativeStage::Rigid) : u8{0};
         // Anim Layers owns the actor's sequence and global clock while it is
         // up; left, the scene's clock has them back. First, so a workspace
         // that pins them itself below has the last word.
@@ -2918,6 +2972,7 @@ void EditService::Tick(f32 dt) {
             state.workshop->soft.pinned = true;
         }
         FeedPose(state, *actor);
+        FeedNativeCloth(state, *actor);
         ApplyStagePreview(state, *actor);
     }
     if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes && state.repose->open) {
@@ -2976,6 +3031,8 @@ void EditService::Tick(f32 dt) {
         state.sinceLastEdit = 0.0f;
         return;
     }
+    if (BehindByBodies(state, playback_.FocusActor()))
+        return;
     // A camera moved, and nothing the actor draws: it is handed the cameras at
     // once and plays on, where a rebuild would restart it.
     if (SyncCameras(state, playback_))

@@ -7,6 +7,7 @@
 #include "effects/d3_attachment_pool.h"
 #endif
 #include "model/model_template.h"
+#include "model/native_stages.h"
 #include "core/surface_vocabulary.h"
 #include "model/render_model.h"
 #include "render_target.h" // RenderMode
@@ -282,6 +283,16 @@ struct Actor {
     // geosetDeforms`): the editor's cloth hands the geosets its faces draw
     // here. The spans point at storage the host keeps until the next frame.
     std::vector<FrameState::GeosetDeform> hostDeforms;
+    // The model's own stages a host has paused, bits of `NativeStage`: the
+    // editor's Physics workspace simulates the bodies itself and feeds their
+    // bones as `hostOverrides`. A paused stage claims nothing, and resumes
+    // with its bodies on their bones, at rest.
+    u8 pausedNativeStages = 0;
+    // What `pausedNativeStages` was at the last run, so a cleared bit reseeds
+    // its stage. The ticker's.
+    u8 nativeStagesHeld = 0;
+    // A host's wind and blasts for the model's own cloth.
+    HostClothWorld hostClothWorld;
 
     // A host's colour and alpha for whole geosets, applied after the source's
     // (ApplyFrameState): the editor writes them while a colour drag is held, so

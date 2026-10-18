@@ -125,9 +125,10 @@ struct Capsule {
 /// @p tightness of it lies, so a pauldron or a plume does not blow it up; then
 /// @p thickness times that. A flat cloud -- a wing's membrane -- is as thick
 /// as its thin side, not as wide as it spreads. With no cloud, the bone's
-/// length at three twentieths of it thick.
+/// length at three twentieths of it thick. @p unit is a Warcraft III unit in
+/// the document's (`EditSize`): what its floors and fallback are stated in.
 Capsule FitCapsule(const Vector3f& origin, std::span<const Vector3f> cloud, std::optional<Vector3f> toward,
-                   f32 tightness = 0.75f, f32 thickness = 1.0f);
+                   f32 tightness = 0.75f, f32 thickness = 1.0f, f32 unit = 1.0f);
 /// @p capsule on @p node, stated by its ends in the node's frame.
 wem::PhysicsShape CapsuleShape(const wem::NodeTree& tree, u32 node, const Capsule& capsule);
 
@@ -136,6 +137,7 @@ struct FitParams {
     f32 tightness = 0.75f; ///< The share of the cloud a fit covers.
     f32 thickness = 1.0f;  ///< Scales every radius and cross-section.
     u32 hullPoints = 8;    ///< A hull's budget.
+    f32 unit = 1.0f;       ///< A Warcraft III unit in the document's (`EditSize`).
 };
 
 /// A @p kind shape over @p cloud on @p node (§8.8), in the node's frame, as

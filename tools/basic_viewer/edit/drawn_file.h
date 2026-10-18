@@ -109,8 +109,11 @@ public:
     std::vector<i32> Targets(const renderer::model::Actor& actor) const;
     /// The pose feed's overrides that pose the actor as @p pose: a `replace`
     /// per node of @p model, onto the hierarchy index @p targets gives it.
+    /// @p bodies: an `.m3` actor's own rigid stage waits, so the bones bodies
+    /// sit on are fed too (`M3PoseOverrides`).
     std::vector<NodeOverride> PoseOverrides(const ::whiteout::models::wem::Document& document, u32 model,
-                                            const NodePose& pose, std::span<const i32> targets) const;
+                                            const NodePose& pose, std::span<const i32> targets,
+                                            bool bodies = false) const;
 
     // ---- vertices: per part, the document vertex of each of its vertices ----
 

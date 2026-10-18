@@ -150,7 +150,8 @@ void PhysicsListWindow::Build() {
     filter.problemsOnly = problemsOnly_;
     problemPicks_ = edit::ProblemPicks(PhysicsProblemsOf(*session, ctx_.app.Edit().SimulateRecording()));
     const std::vector<Row> rows =
-        edit::BuildPhysicsRows(model, view.listView, filter, session->PhysicsPicks(), &i18n::tr, problemPicks_);
+        edit::BuildPhysicsRows(model, view.listView, filter, session->PhysicsPicks(), &i18n::tr, problemPicks_,
+                               wem::GameOf(session->Document().defaultProfile));
     // Enter in the search picks every row it kept.
     if (enter) {
         std::vector<edit::PhysicsPick> kept;

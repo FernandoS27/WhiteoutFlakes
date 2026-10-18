@@ -65,6 +65,7 @@ struct Builder {
     const wem::Model& model;
     const PhysicsListFilter& filter;
     const char* (*tr)(const char*);
+    wem::Game game;
     std::vector<Row> rows;
 
     Row LinkRow(const wem::PhysicsBody& body, const wem::PhysicsJoint* joint, u32 depth) const {
@@ -79,7 +80,7 @@ struct Builder {
         row.name = NodeName(model.nodes, body.node);
         if (filter.bodies) {
             row.shape = ShapeWords(body, tr);
-            row.state = tr(BodyStateKey(body));
+            row.state = tr(BodyStateKey(BodyStateOf(model.physics, body, game)));
             row.mass = fit::MassOf(model.nodes, body);
             row.weighed = true;
         }
@@ -168,7 +169,7 @@ struct Builder {
                 if (const wem::PhysicsBody* body = physics.firstBodyOn(node)) {
                     if (filter.bodies) {
                         row.shape = ShapeWords(*body, tr);
-                        row.state = tr(BodyStateKey(*body));
+                        row.state = tr(BodyStateKey(BodyStateOf(physics, *body, game)));
                         for (const wem::PhysicsBody& on : physics.bodies)
                             row.mass += on.node == node ? fit::MassOf(tree, on) : 0.0f;
                         row.weighed = true;
@@ -377,8 +378,9 @@ std::string MassWords(f32 mass) {
 
 std::vector<PhysicsListRow> BuildPhysicsRows(const wem::Model& model, PhysicsListView view,
                                              const PhysicsListFilter& filter, const PhysicsSelection& selection,
-                                             const char* (*tr)(const char*), std::span<const PhysicsPick> problems) {
-    Builder builder{model, filter, tr, {}};
+                                             const char* (*tr)(const char*), std::span<const PhysicsPick> problems,
+                                             wem::Game game) {
+    Builder builder{model, filter, tr, game, {}};
     switch (view) {
     case PhysicsListView::Bones:
         builder.Bones();

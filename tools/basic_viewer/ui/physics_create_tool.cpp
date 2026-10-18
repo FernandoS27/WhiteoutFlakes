@@ -1,6 +1,7 @@
 #include "ui/physics_create_tool.h"
 
 #include "edit/edit_session.h"
+#include "edit/edit_units.h"
 #include "edit/element_view.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
@@ -254,9 +255,10 @@ bool PhysicsCreateTool::RunBody(const Context& context) {
     const ImGuiIO& io = ImGui::GetIO();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     const std::span<const edit::PhysicsStep> steps = edit::StepsOf(kind_);
+    const f32 unit = edit::EditSize(document, 1.0f);
     const std::string kindWord = T(edit::ShapeKindKey(kind_));
     const auto ghost = [&](const edit::PhysicsSteps& drawn) {
-        if (const std::optional<wem::PhysicsShape> shape = edit::ShapeFromSteps(model.nodes, bone_, kind_, drawn))
+        if (const std::optional<wem::PhysicsShape> shape = edit::ShapeFromSteps(model.nodes, bone_, kind_, drawn, unit))
             ghosts_.push_back({*shape, bone_, false});
     };
     const auto made = [&](edit::PhysicsEdit edit, const std::vector<u32>& ids) {
@@ -276,7 +278,7 @@ bool PhysicsCreateTool::RunBody(const Context& context) {
             const Vector3f side = std::abs(steps_.normal.z) < 0.9f ? Vector3f{0, 0, 1} : Vector3f{1, 0, 0};
             drawn.points.push_back(kind_ == wem::PhysicsShapeKind::Capsule
                                        ? drawn.points[1] + cross(span, side).normalized() * (span.length() * 0.15f)
-                                       : drawn.points[1] + steps_.normal * (span.length() * 0.1f + 0.01f));
+                                       : drawn.points[1] + steps_.normal * (span.length() * 0.1f + 0.01f * unit));
         }
         return drawn;
     };
@@ -374,7 +376,8 @@ bool PhysicsCreateTool::RunForce(const Context& context) {
     const ImGuiIO& io = ImGui::GetIO();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     const std::span<const edit::PhysicsStep> steps = edit::StepsOf(forceVolume_);
-    const wem::ForceFieldPayload start = edit::NewForceField(forceKind_, forceVolume_, edit::OneG(document));
+    const f32 unit = edit::EditSize(document, 1.0f);
+    const wem::ForceFieldPayload start = edit::NewForceField(forceKind_, forceVolume_, edit::OneG(document), unit);
     const auto ghost = [&](const edit::PhysicsSteps& drawn) {
         if (const std::optional<wem::ForceFieldPayload> field = edit::ForceFromSteps(model.nodes, bone_, start, drawn))
             fieldGhost_ = FieldGhost{*field, bone_};
@@ -394,7 +397,7 @@ bool PhysicsCreateTool::RunForce(const Context& context) {
         drawn.points.push_back(pointer);
         if (drawn.points.size() >= 2 && drawn.points.size() < steps.size())
             drawn.points.push_back(drawn.points[1] +
-                                   steps_.normal * ((drawn.points[1] - drawn.points[0]).length() * 0.1f + 0.01f));
+                                   steps_.normal * ((drawn.points[1] - drawn.points[0]).length() * 0.1f + 0.01f * unit));
         return drawn;
     };
     const auto hintOf = [](edit::PhysicsStep step) {
@@ -475,6 +478,7 @@ bool PhysicsCreateTool::RunCollider(const Context& context) {
     const ImGuiIO& io = ImGui::GetIO();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     const std::span<const edit::PhysicsStep> steps = edit::StepsOf(collider_);
+    const f32 unit = edit::EditSize(document, 1.0f);
     const bool plane = collider_ == edit::ColliderShape::Plane;
     const wem::PhysicsShapeKind kind =
         collider_ == edit::ColliderShape::Sphere ? wem::PhysicsShapeKind::Sphere : wem::PhysicsShapeKind::Capsule;
@@ -482,11 +486,11 @@ bool PhysicsCreateTool::RunCollider(const Context& context) {
     // as the drag, facing where it faces.
     const auto ghost = [&](const edit::PhysicsSteps& drawn) {
         if (!plane) {
-            if (const std::optional<wem::PhysicsShape> shape = edit::ShapeFromSteps(model.nodes, bone_, kind, drawn))
+            if (const std::optional<wem::PhysicsShape> shape = edit::ShapeFromSteps(model.nodes, bone_, kind, drawn, unit))
                 ghosts_.push_back({*shape, bone_, false});
             return;
         }
-        const std::optional<wem::ClothCollider> made = edit::ColliderFromSteps(model.nodes, bone_, collider_, drawn);
+        const std::optional<wem::ClothCollider> made = edit::ColliderFromSteps(model.nodes, bone_, collider_, drawn, unit);
         if (!made)
             return;
         wem::PhysicsShape square;
@@ -497,7 +501,7 @@ bool PhysicsCreateTool::RunCollider(const Context& context) {
         ghosts_.push_back({square, bone_, false});
     };
     const auto finish = [&] {
-        const std::optional<wem::ClothCollider> made = edit::ColliderFromSteps(model.nodes, bone_, collider_, steps_);
+        const std::optional<wem::ClothCollider> made = edit::ColliderFromSteps(model.nodes, bone_, collider_, steps_, unit);
         pressing_ = dragging_ = false;
         steps_.points.clear();
         if (made) {
