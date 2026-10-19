@@ -177,6 +177,12 @@ public:
     /// else.
     u32 PhysicsClips() const;
 
+    /// The cloths an export to a game without cloth writes as bones, whose
+    /// *Cloth detail* the dialogs offer: the held document's baked in full
+    /// detail, else a Preview's `.m3` or Diablo III actor's. 0 for anything
+    /// else.
+    u32 ClothsAsBones() const;
+
     /// The clips of a World of Warcraft model on screen, as its export lists
     /// them: the held document's, else a Preview's parsed `.m2` sequences in
     /// the order its import makes them clips. Nothing for any other model.

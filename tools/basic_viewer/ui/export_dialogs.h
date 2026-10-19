@@ -142,8 +142,13 @@ private:
         /// The clips the physics acts in, not baked, and whether the export bakes them.
         u32 bakeable = 0;
         bool bakePhysics = false;
+        /// Cloths that become bones (`ModelExportService::ClothsAsBones`), and
+        /// the tier they become, into `wem::ClothDetail`.
+        u32 cloths = 0;
+        i32 clothDetail = 1;
         bool reduceKeys = false;
         f32 reducePercent = 0.1f;
+        i32 reduceBones = 0; // 0 off, else the tier + 1 (Low to Ultra)
         ClipChoices animations;
     };
     // Export to M3: both rows live — the two games share the container and the
@@ -163,12 +168,17 @@ private:
         bool bakedKeys = false;
         bool reduceKeys = false;
         f32 reducePercent = 0.1f;
+        i32 reduceBones = 0; // 0 off, else the tier + 1 (Low to Ultra)
         ClipChoices animations;
     };
     struct GltfChoices {
         bool textures = true;
         u32 bakeable = 0;
         bool bakePhysics = false;
+        /// Cloths that become bones (`ModelExportService::ClothsAsBones`), and
+        /// the tier they become, into `wem::ClothDetail`.
+        u32 cloths = 0;
+        i32 clothDetail = 1;
         ClipChoices animations;
     };
     // Export to OBJ (FBX_OBJ_DESIGN): no skeleton to write, so the pose rows
@@ -196,6 +206,10 @@ private:
         bool triangulate = false;
         u32 bakeable = 0;
         bool bakePhysics = false;
+        /// Cloths that become bones (`ModelExportService::ClothsAsBones`), and
+        /// the tier they become, into `wem::ClothDetail`.
+        u32 cloths = 0;
+        i32 clothDetail = 1;
         ClipChoices animations;
     };
     /// The physics rows' counts and saved choices, as each dialog opens.

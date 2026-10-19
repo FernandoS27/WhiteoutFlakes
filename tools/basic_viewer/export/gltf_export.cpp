@@ -183,6 +183,7 @@ GltfExportReport ExportModelAsGltf(const GltfExportRequest& request) {
     staging.textures = options.textures;
     staging.units = wem::LengthUnit::Metre; // glTF's own unit
     staging.bakePhysics = options.bakePhysics;
+    staging.clothDetail = options.clothDetail;
     staging.bakeRuns = options.bakeRuns;
     staging.clips = options.clips;
     staging.teamColor = request.teamColor;

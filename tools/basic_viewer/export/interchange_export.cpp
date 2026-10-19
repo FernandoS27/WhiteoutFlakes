@@ -203,7 +203,7 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
     // its drivers, and the cage is not drawn (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md
     // §10.6).
     if (wem::CarriesCloth(document)) {
-        wem::ExpandClothToBones(document, wem::ProfileId::Generic, report.diagnostics);
+        wem::ExpandClothToBones(document, wem::ProfileId::Generic, report.diagnostics, {options.clothDetail});
         wem::DropClothForProfile(document, wem::ProfileId::Generic, report.diagnostics);
     }
     // A soft body's lumps go as joints, a baked clip's lump tracks as their

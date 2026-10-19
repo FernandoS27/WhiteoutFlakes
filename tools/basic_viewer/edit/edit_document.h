@@ -43,6 +43,7 @@ struct WemMdxOptions; // io/wem/wem_profiles.h
 
 // What the service's functions pass on, and the header that defines each.
 namespace whiteout::flakes::edit {
+struct BoneReduceState;            // bone_reduce_tool.h
 struct DonorModel;                 // workshop_donor.h
 struct EditDefaults;               // edit_defaults.h
 class EditSession;                 // edit_session.h
@@ -336,6 +337,8 @@ public:
     /// document is open, as `Repose` gives.
     WorkshopState& Workshop();
     const WorkshopState& Workshop() const;
+    /// Its Reduce Bones state alone, for the panel that needs no more of it.
+    edit::BoneReduceState& BoneReduce();
     /// Read @p file as the donor and match its nodes to ours. False with the
     /// reason in the state's `status`; the donor held before is kept then.
     bool PickWorkshopDonor(const std::filesystem::path& file);
@@ -372,6 +375,11 @@ public:
     /// emitters' included, as one journal entry; the outcome in the state's
     /// `rescaleStatus`.
     bool RescaleScene(f32 factor);
+    /// Reduce Bones: the last finding's bones taken out and their vertices
+    /// weighted anew, as one journal entry (BONE_REDUCTION_RESEARCH.md §7.3).
+    /// Refused, the reason in the tool's status, when the finding is not for
+    /// the buffer as it stands.
+    bool ApplyBoneReduce();
     /// Scene Merger: @p file read, and the Merge Options window opened on it;
     /// with @p quick (Shift at the pick) merged at once on the window's
     /// defaults, under a group of its own that is then the selected one, as one

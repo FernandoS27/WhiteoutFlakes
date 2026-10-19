@@ -267,7 +267,8 @@
 // draft that is left, if the material came and went with the fracture),
 // edit-workshop-tools (the ribbon's Tool menu, by category, held open),
 // edit-workshop-stages (Pose Stages after Add IK from rig, the first stage's
-// form) and edit-workshop-reduce (Reduce Keys, its first reduction done),
+// form), edit-workshop-reduce (Reduce Keys, its first reduction done),
+// edit-workshop-reduce-bones (Reduce Bones, its first finding done),
 // edit-workshop-extents (the Extents tool on the second animation: the
 // model's, the animation's and the geosets' boxes around it),
 // edit-workshop-extents-recomputed (that after Recompute) and

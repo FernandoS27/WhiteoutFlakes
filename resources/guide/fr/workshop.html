@@ -152,6 +152,7 @@
 <a class="sec" href="workshop.html#scene-merge">Fusion de scène</a>
 <a class="sec" href="workshop.html#fracture">Fracture</a>
 <a class="sec" href="workshop.html#extents">Étendue</a>
+<a class="sec" href="workshop.html#reduce-bones">Réduire les os</a>
 <a class="sec" href="workshop.html#portrait">Créateur de portrait</a>
 </div>
 </div>
@@ -330,7 +331,7 @@
 <p class="standfirst">L'Atelier contient les outils qui travaillent sur le modèle entier, ou qui font venir quelque chose d'un autre modèle. Chacun est un petit espace de travail à lui seul : en choisir un change le groupe <span class="ui">Atelier</span> du ruban, le panneau et ce que montre la vue.</p>
 
 <figure class="shot">
-  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="L'Atelier : son menu d'outils ouvert sous le ruban, qui liste six outils sous Animation, quatre sous Scène et un sous Caméra, avec Remise à l'échelle de la scène coché, et le formulaire de cet outil dans le panneau à droite. Deux repères numérotés.">
+  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="L'Atelier : son menu d'outils ouvert sous le ruban, qui liste six outils sous Animation, cinq sous Scène et un sous Caméra, avec Remise à l'échelle de la scène coché, et le formulaire de cet outil dans le panneau à droite. Deux repères numérotés.">
   <figcaption>L'<span class="ui">Atelier</span>, avec son menu d'outils ouvert et l'outil <span class="ui">Remise à l&#x27;échelle de la scène</span> choisi.</figcaption>
 </figure>
 <ol class="legend">
@@ -340,7 +341,7 @@
 
 <h2 id="for">À quoi il sert</h2>
 <p>Les autres espaces de travail modifient chacun une partie d'un modèle, une chose à la fois. Un outil de l'Atelier est un travail entier : changer la taille du modèle, faire venir les animations d'un autre modèle, briser un mur en gravats. Il demande quelques choix, montre ce qui se passerait, et le fait en un seul appui.</p>
-<p>Il y en a onze, en trois groupes : <span class="ui">Animation</span>, <span class="ui">Scène</span> et <span class="ui">Caméra</span>.</p>
+<p>Il y en a douze, en trois groupes : <span class="ui">Animation</span>, <span class="ui">Scène</span> et <span class="ui">Caméra</span>.</p>
 
 <h2 id="tools">Les outils</h2>
 <div class="tw">
@@ -357,6 +358,7 @@
       <tr><td><a href="#scene-merge"><span class="ui">Fusion de scène</span></a></td><td>Intègre un autre modèle dans celui-ci sous un groupe que vous pouvez sélectionner, déplacer, faire pivoter et mettre à l&#x27;échelle. En choisir un ouvre les Options de fusion, où vous choisissez lesquels de ses éléments et animations viennent et comment, et ce qui s&#x27;affiche quand ; Maj le fusionne aussitôt avec les valeurs par défaut. Cliquez sur un groupe dans la vue pour le sélectionner.</td></tr>
       <tr><td><a href="#fracture"><span class="ui">Fracture</span></a></td><td>Brise les maillages choisis en morceaux, selon des plans que vous placez ou autour d'un centre. Chaque morceau reçoit un os à lui, que la physique déplace ou sur lequel vous posez des clés, et un souffle peut être joué sur le brouillon avant que quoi que ce soit n'entre dans le modèle.</td></tr>
       <tr><td><a href="#extents"><span class="ui">Étendue</span></a></td><td>Les boîtes qu&#x27;un modèle déclare autour de lui-même, de chaque animation et de chaque geoset : c&#x27;est par elles qu&#x27;un jeu l&#x27;écarte de l&#x27;affichage et le sélectionne. La vue les dessine autour du modèle pendant qu&#x27;il joue, à côté de ce que donne une nouvelle mesure. L&#x27;enregistrement et l&#x27;exportation les mesurent aussi ; ici, le modèle ne change qu&#x27;avec Recalculer.</td></tr>
+      <tr><td><a href="#reduce-bones"><span class="ui">Réduire les os</span></a></td><td>Retire les os dont le modèle peut se passer. Un os sans enfant part quand les os restants peuvent porter ses sommets dans les limites de la qualité, mesurée sur toutes les animations ; les os gardés gardent leur animation. Les os que le jeu trouve par leur nom, et ceux qu&#x27;utilise autre chose, restent. Le modèle ne change qu&#x27;avec Appliquer.</td></tr>
       <tr><td><a href="#portrait"><span class="ui">Créateur de portrait</span></a></td><td>Cadre le portrait de l&#x27;unité tel que la console du jeu l&#x27;affiche : la vue regarde à travers la caméra du portrait, l&#x27;extérieur du portrait est masqué et le modèle est éclairé par l&#x27;éclairage propre au portrait. Déplacer la vue déplace la caméra.</td></tr>
     </tbody>
   </table>
@@ -806,6 +808,34 @@
   <li>Appuyez sur <span class="ui">Recalculer l&#x27;étendue</span>. Quand les boîtes déclarées sont déjà exactes, le bouton est grisé.</li>
 </ol>
 <div class="note"><p><strong>Une seule animation peut étirer la boîte du modèle.</strong> La boîte du modèle réunit celles de toutes les animations : une mort qui projette le corps au loin la rend donc grande pour toutes. Décochez la case <span class="ui">Dans le modèle</span> de cette animation : elle garde sa propre boîte et reste hors de celle du modèle.</p></div>
+
+<h2 id="reduce-bones">Réduire les os</h2>
+<p><span class="ui">Réduire les os</span> retire les os dont le modèle peut se passer. Il ne regarde que les os sans enfants. Un tel os part quand les os restants peuvent porter ses sommets d'assez près, mesuré sur toutes les animations, et les poids de ses sommets passent alors à ces os. Les os gardés gardent leurs clés, et un parent peut partir une fois ses enfants partis. Moins d'os, c'est un fichier plus petit, avec moins de pistes.</p>
+<figure class="shot">
+  <img src="../img/workshop-reduce-bones.webp" width="1600" height="900" loading="lazy" alt="Réduire les os sur un héros : le panneau avec Qualité sur Moyenne, S'arrêter à décoché à côté de 32 os, la ligne « 27 os sur 159 peuvent partir : les sommets bougent de 0.007 en moyenne, 1.302 au plus. » et le bouton Appliquer.">
+  <figcaption>La qualité telle qu'elle vient, sur un héros : 27 de ses 159 os peuvent partir, et aucun sommet ne bouge de plus de 1,3 unité, moins d'un demi pour cent de sa hauteur.</figcaption>
+</figure>
+<p>L'outil se met à chercher dès qu'il s'ouvre, et de nouveau chaque fois qu'un réglage ou le modèle change. Le reste du programme reste utilisable pendant ce temps. Sa ligne dit alors combien d'os peuvent partir, et de combien les sommets bougent, en moyenne et au plus, dans les unités du modèle. La vue montre le modèle tel qu'il est : rien ne change avant <span class="ui">Appliquer</span>.</p>
+<p>Certains os restent toujours : un os que le jeu trouve par son nom, un os en panneau, un os qui porte une boîte d'ombre de StarCraft II, un os qu'utilise autre chose que ses propres poids et clés (une partie rigide, une étape de pose, un corps physique, un tissu, un événement), et un os qui porte un nœud qui reste, comme un point d'attache.</p>
+<h3>Les contrôles qui comptent le plus</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Contrôle</th><th>Ce qu'il fait</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Qualité</span></td><td>Jusqu&#x27;où un sommet peut s&#x27;écarter de sa place : Faible le laisse s&#x27;écarter le plus et retire le plus d&#x27;os. <span class="ui">Moyenne</span> laisse un sommet bouger d'un centième de la hauteur du modèle au plus ; <span class="ui">Faible</span>, du double ; <span class="ui">Élevée</span>, de la moitié ; <span class="ui">Ultra</span>, d'un cinquième.</td></tr>
+      <tr><td><span class="ui">S&#x27;arrêter à</span></td><td>S&#x27;arrête aussi quand il reste ce nombre d&#x27;os, quoi que permette la qualité.</td></tr>
+      <tr><td><span class="ui">Appliquer</span></td><td>Retire ces os et pondère leurs sommets sur les os restants, en une seule étape d&#x27;annulation.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Comment se déroule le travail</h3>
+<ol>
+  <li>Ouvrez l'outil. Il cherche aussitôt, avec la qualité <span class="ui">Moyenne</span>, et sa ligne dit combien d'os peuvent partir.</li>
+  <li>Choisissez une <span class="ui">Qualité</span> plus faible pour retirer plus d'os, ou plus élevée pour garder le mouvement plus fidèle. Pour garder au moins un certain nombre d'os, cochez <span class="ui">S&#x27;arrêter à</span> et tapez le nombre. Chaque changement relance la recherche.</li>
+  <li>Appuyez sur <span class="ui">Appliquer</span>. Les os partent, les poids de leurs sommets passent aux os restants, et la sélection est vidée, puisque les nœuds sont renumérotés. <span class="ui">Annuler</span> rétablit le tout en une seule étape.</li>
+  <li>Jouez les animations dans <a href="animations.html">Animations</a> pour vérifier que rien ne bouge comme il ne faut pas.</li>
+</ol>
+<div class="note"><p><strong>Une exportation peut faire de même.</strong> Le choix <span class="ui">Réduire les os</span> des boîtes de dialogue d'exportation en MDX et en M3 retire les os du seul fichier écrit, à la qualité choisie. Le modèle sur lequel vous travaillez garde tous ses os.</p></div>
 
 <h2 id="portrait">Créateur de portrait</h2>
 <p>Le portrait d'une unité de Warcraft III, le visage dans la console en bas de l'écran, est le modèle vu à travers sa première caméra. Le <span class="ui">Créateur de portrait</span> fait de la vue le viseur de cette caméra. Il dessine le cadre du portrait dans la forme même que lui donne le jeu, assombrit ce qui tombe en dehors, et éclaire le modèle comme le jeu éclaire un portrait. Déplacer la vue déplace la caméra.</p>

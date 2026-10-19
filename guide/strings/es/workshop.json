@@ -3,13 +3,13 @@
   "title": "Taller",
   "standfirst": "El Taller contiene las herramientas que trabajan sobre el modelo entero, o que traen algo de otro modelo. Cada una es un pequeño espacio de trabajo propio: elegir una cambia el grupo {{UI:ribbon.group.workshop}} de la cinta de opciones, el panel y lo que muestra la vista.",
 
-  "alt.shot": "El Taller: su menú de herramientas abierto bajo la cinta de opciones, con seis herramientas bajo Animación, cuatro bajo Escena y una bajo Cámara, con Reescalar escena marcada, y el formulario de esa herramienta en el panel de la derecha. Dos marcas numeradas.",
+  "alt.shot": "El Taller: su menú de herramientas abierto bajo la cinta de opciones, con seis herramientas bajo Animación, cinco bajo Escena y una bajo Cámara, con Reescalar escena marcada, y el formulario de esa herramienta en el panel de la derecha. Dos marcas numeradas.",
   "fig.shot": "El {{UI:ribbon.mode.workshop}}, con su menú de herramientas abierto y {{UI:workshop.tool.scene_rescale}} elegida.",
   "leg.tool": "<strong>El botón de herramienta</strong>, el primero del grupo {{UI:ribbon.group.workshop}}, con su menú abierto. Su descripción emergente: {{UIT:workshop.tool.tip}}. Todo lo demás que haya en el grupo pertenece a la herramienta elegida.",
   "leg.panel": "<strong>El panel {{UI:ribbon.mode.workshop}}.</strong> La misma elección en un cuadro bajo {{UI:workshop.tool}} y, después, el formulario de la herramienta.",
 
   "for.p1": "Los demás espacios de trabajo editan cada uno una parte de un modelo, una cosa cada vez. Una herramienta del Taller es un trabajo entero: cambiar el tamaño del modelo, traer las animaciones de otro modelo, romper un muro en escombros. Pide unas pocas decisiones, muestra lo que pasaría y lo hace de una sola pulsación.",
-  "for.p2": "Hay once, en tres grupos: {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} y {{UI:workshop.category.camera}}.",
+  "for.p2": "Hay doce, en tres grupos: {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} y {{UI:workshop.category.camera}}.",
 
   "h.tools": "Las herramientas",
   "th.tool": "Herramienta",
@@ -173,6 +173,18 @@
   "ex.w.3": "Fija cómo medir, bajo {{UI:extents.options}}: marca {{UI:extents.particles}} y {{UI:extents.ribbons}} para un modelo cuyos efectos llegan más allá de sus mallas, añade algo de {{UI:extents.padding}} y marca un suelo o un resplandor en la lista de geosets ignorados para dejarlo fuera.",
   "ex.w.4": "Pulsa {{UI:extents.recompute}}. Cuando las cajas declaradas ya son exactas, el botón está atenuado.",
   "ex.note": "<strong>Una sola animación puede estirar la caja del modelo.</strong> La caja del modelo es la de todas las animaciones juntas, así que una muerte que lanza el cuerpo lejos la hace grande para todas. Desmarca la casilla {{UI:extents.col.model}} de esa animación: conserva su propia caja y queda fuera de la del modelo.",
+
+  "rb.p1": "{{UI:workshop.tool.reduce_bones}} quita los huesos de los que el modelo puede prescindir. Solo mira los huesos sin hijos. Un hueso así se va cuando los huesos que quedan pueden llevar sus vértices lo bastante cerca, medido en todas las animaciones, y los pesos de sus vértices pasan entonces a esos huesos. Los huesos que se quedan conservan sus claves, y un padre puede irse cuando ya se han ido sus hijos. Menos huesos dan un archivo más pequeño, con menos pistas.",
+  "rb.alt": "Reducir huesos sobre un héroe: el panel con Calidad en Media, Parar en sin marcar junto a 32 huesos, la línea «Pueden irse 27 de 159 huesos: los vértices se mueven 0.007 de media y 1.302 como mucho.» y el botón Aplicar.",
+  "rb.fig": "La calidad tal como viene, sobre un héroe: pueden irse 27 de sus 159 huesos, y ningún vértice se mueve más de 1,3 unidades, menos de medio por ciento de su altura.",
+  "rb.p2": "La herramienta empieza a buscar en cuanto se abre, y de nuevo cada vez que cambia un ajuste o el modelo. Mientras tanto se puede seguir usando el resto del programa. Su línea dice entonces cuántos huesos pueden irse y cuánto se mueven los vértices, de media y como mucho, en unidades del modelo. La vista muestra el modelo tal como está: nada cambia hasta {{UI:bonereduce.apply}}.",
+  "rb.p3": "Algunos huesos se quedan siempre: un hueso que el juego encuentra por su nombre, un hueso con billboard, un hueso con una caja de sombra de StarCraft II, un hueso que usa algo aparte de sus propios pesos y claves (una parte rígida, una etapa de pose, un cuerpo de física, una tela, un evento) y un hueso del que cuelga un nodo que se queda, como un punto de anclaje.",
+  "rb.c.quality": "{{UI:bonereduce.quality.medium}} deja que un vértice se mueva como mucho una centésima de la altura del modelo; {{UI:bonereduce.quality.low}}, el doble; {{UI:bonereduce.quality.high}}, la mitad; {{UI:bonereduce.quality.ultra}}, una quinta parte.",
+  "rb.w.1": "Abre la herramienta. Busca al instante, con la calidad en {{UI:bonereduce.quality.medium}}, y su línea dice cuántos huesos pueden irse.",
+  "rb.w.2": "Elige una {{UI:bonereduce.quality}} más baja para quitar más huesos, o una más alta para que el movimiento quede más fiel. Para conservar al menos cierto número de huesos, marca {{UI:bonereduce.cap}} y escribe el número. Cada cambio hace que la herramienta vuelva a buscar.",
+  "rb.w.3": "Pulsa {{UI:bonereduce.apply}}. Los huesos se van, los pesos de sus vértices pasan a los huesos que quedan y la selección se vacía, porque los nodos se numeran de nuevo. {{UI:edit.undo}} lo devuelve todo en un solo paso.",
+  "rb.w.4": "Reproduce las animaciones en <a href=\"animations.html\">Animaciones</a> para comprobar que nada se mueve como no debe.",
+  "rb.note": "<strong>Una exportación puede hacer lo mismo.</strong> La opción {{UI:dialog.export.reduce_bones}} de los cuadros de exportación a MDX y M3 quita los huesos solo del archivo escrito, con la calidad elegida. El modelo con el que trabajas conserva todos sus huesos.",
 
   "pm.p1": "El retrato de una unidad de Warcraft III, la cara en la consola de la parte inferior de la pantalla, es el modelo visto a través de su primera cámara. El {{UI:workshop.tool.portrait}} convierte la vista en el visor de esa cámara. Dibuja el marco del retrato con la forma propia del juego, oscurece lo que queda fuera de él e ilumina el modelo como el juego ilumina un retrato. Mover la vista mueve la cámara.",
   "pm.alt": "El Creador de retratos: la cabeza y los hombros del héroe dentro de un marco brillante, el resto de la vista oscurecido, y bajo el marco la línea Retrato 0.08 por 0.0856, 144 por 154 px a 1080p. El panel tiene las secciones Cámara, Objetivo, Colocación, Pose y Estudio.",

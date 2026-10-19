@@ -152,6 +152,7 @@
 <a class="sec" href="workshop.html#scene-merge">Mesclar cena</a>
 <a class="sec" href="workshop.html#fracture">Fratura</a>
 <a class="sec" href="workshop.html#extents">Extensão</a>
+<a class="sec" href="workshop.html#reduce-bones">Reduzir ossos</a>
 <a class="sec" href="workshop.html#portrait">Criador de retratos</a>
 </div>
 </div>
@@ -330,7 +331,7 @@
 <p class="standfirst">A Oficina reúne as ferramentas que atuam sobre o modelo inteiro, ou que trazem algo de outro modelo. Cada uma é um pequeno espaço de trabalho próprio: escolher uma muda o grupo <span class="ui">Oficina</span> da faixa de opções, o painel e o que a vista mostra.</p>
 
 <figure class="shot">
-  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="A Oficina: o menu de ferramentas dela aberto abaixo da faixa de opções, listando seis ferramentas em Animação, quatro em Cena e uma em Câmera, com Redimensionar cena marcada, e o formulário dessa ferramenta no painel à direita. Duas marcas numeradas.">
+  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="A Oficina: o menu de ferramentas dela aberto abaixo da faixa de opções, listando seis ferramentas em Animação, cinco em Cena e uma em Câmera, com Redimensionar cena marcada, e o formulário dessa ferramenta no painel à direita. Duas marcas numeradas.">
   <figcaption>A <span class="ui">Oficina</span>, com o menu de ferramentas aberto e <span class="ui">Redimensionar cena</span> escolhida.</figcaption>
 </figure>
 <ol class="legend">
@@ -340,7 +341,7 @@
 
 <h2 id="for">Para que serve</h2>
 <p>Os outros espaços de trabalho editam, cada um, uma parte de um modelo, uma coisa de cada vez. Uma ferramenta da Oficina é um trabalho inteiro: mudar o tamanho do modelo, trazer as animações de outro modelo, quebrar uma parede em escombros. Ela pede algumas escolhas, mostra o que aconteceria e faz tudo com um único clique.</p>
-<p>São onze, em três grupos: <span class="ui">Animação</span>, <span class="ui">Cena</span> e <span class="ui">Câmera</span>.</p>
+<p>São doze, em três grupos: <span class="ui">Animação</span>, <span class="ui">Cena</span> e <span class="ui">Câmera</span>.</p>
 
 <h2 id="tools">As ferramentas</h2>
 <div class="tw">
@@ -357,6 +358,7 @@
       <tr><td><a href="#scene-merge"><span class="ui">Mesclar cena</span></a></td><td>Traz outro modelo para este sob um grupo que você pode selecionar, mover, girar e escalar. Escolher um abre as Opções de mesclagem, onde você escolhe quais partes e animações dele vêm e como, e o que aparece e quando; com Shift ele é mesclado na hora com os padrões. Clique em um grupo na vista para selecioná-lo.</td></tr>
       <tr><td><a href="#fracture"><span class="ui">Fratura</span></a></td><td>Quebra as malhas escolhidas em pedaços, ao longo de planos que você posiciona ou em volta de um centro. Cada pedaço ganha um osso próprio, que a física move ou que você anima com chaves, e uma explosão pode ser reproduzida no rascunho antes que qualquer coisa passe a fazer parte do modelo.</td></tr>
       <tr><td><a href="#extents"><span class="ui">Extensão</span></a></td><td>As caixas que um modelo declara ao redor de si, de cada animação e de cada geoset: é por elas que um jogo o descarta da tela e o seleciona. A vista as desenha ao redor do modelo enquanto ele é reproduzido, ao lado do que uma nova medição dá. Salvar e exportar também as medem; aqui o modelo só muda ao Recalcular.</td></tr>
+      <tr><td><a href="#reduce-bones"><span class="ui">Reduzir ossos</span></a></td><td>Tira os ossos de que o modelo pode abrir mão. Um osso sem filhos sai quando os ossos que ficam podem carregar seus vértices dentro da qualidade, medida em todas as animações; os ossos que ficam mantêm a animação. Os ossos que o jogo encontra pelo nome, e os que qualquer outra coisa usa, ficam. O modelo só muda ao Aplicar.</td></tr>
       <tr><td><a href="#portrait"><span class="ui">Criador de retratos</span></a></td><td>Enquadra o retrato da unidade como o console do jogo o mostra: a vista olha pela câmera do retrato, o que fica fora do retrato é escurecido e o modelo é iluminado pela iluminação própria do retrato. Mover a vista move a câmera.</td></tr>
     </tbody>
   </table>
@@ -806,6 +808,34 @@
   <li>Pressione <span class="ui">Recalcular extensão</span>. Quando as caixas declaradas já estão exatas, o botão fica em cinza.</li>
 </ol>
 <div class="note"><p><strong>Uma única animação pode esticar a caixa do modelo.</strong> A caixa do modelo é a de todas as animações juntas, então uma morte que arremessa o corpo para longe a deixa grande para todas elas. Desmarque <span class="ui">No modelo</span> nessa animação: ela mantém a própria caixa e fica fora da do modelo.</p></div>
+
+<h2 id="reduce-bones">Reduzir ossos</h2>
+<p><span class="ui">Reduzir ossos</span> tira os ossos de que o modelo pode abrir mão. Ela só olha os ossos sem filhos. Um osso assim sai quando os ossos que ficam conseguem levar os vértices dele de perto o bastante, medido em todas as animações, e os pesos desses vértices passam então para esses ossos. Os ossos mantidos ficam com as chaves deles, e um pai pode sair depois que os filhos dele saíram. Menos ossos dão um arquivo menor, com menos trilhas.</p>
+<figure class="shot">
+  <img src="../img/workshop-reduce-bones.webp" width="1600" height="900" loading="lazy" alt="Reduzir ossos em um herói: o painel com Qualidade em Média, Parar em desmarcado ao lado de 32 ossos, a linha “27 de 159 ossos podem sair: os vértices se movem 0.007 em média, 1.302 no máximo.” e o botão Aplicar.">
+  <figcaption>A qualidade como vem, em um herói: 27 dos 159 ossos dele podem sair, e nenhum vértice se move mais de 1,3 unidade, menos de meio por cento da altura dele.</figcaption>
+</figure>
+<p>A ferramenta começa a procurar assim que abre, e de novo sempre que um ajuste ou o modelo muda. Enquanto isso, o resto do programa pode ser usado. A linha dela então diz quantos ossos podem sair e quanto os vértices se movem, em média e no máximo, nas unidades do modelo. A vista mostra o modelo como ele está: nada muda até <span class="ui">Aplicar</span>.</p>
+<p>Alguns ossos sempre ficam: um osso que o jogo encontra pelo nome, um osso com billboard, um osso com uma caixa de sombra do StarCraft II, um osso que algo além dos próprios pesos e chaves usa (uma parte rígida, uma etapa de pose, um corpo de física, um tecido, um evento) e um osso que segura um nó que fica, como um ponto de encaixe.</p>
+<h3>Os controles mais importantes</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controle</th><th>O que faz</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Qualidade</span></td><td>Quanto um vértice pode se afastar de onde estava: Baixa deixa que se afaste mais e tira mais ossos. <span class="ui">Média</span> deixa um vértice se mover no máximo um centésimo da altura do modelo; <span class="ui">Baixa</span>, o dobro; <span class="ui">Alta</span>, a metade; <span class="ui">Ultra</span>, um quinto.</td></tr>
+      <tr><td><span class="ui">Parar em</span></td><td>Para também quando restarem tantos ossos, seja o que for que a qualidade permita.</td></tr>
+      <tr><td><span class="ui">Aplicar</span></td><td>Tira esses ossos e dá os pesos dos seus vértices aos ossos que ficam, em um só passo de desfazer.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Como se trabalha</h3>
+<ol>
+  <li>Abra a ferramenta. Ela procura na hora, com a qualidade em <span class="ui">Média</span>, e a linha dela diz quantos ossos podem sair.</li>
+  <li>Escolha uma <span class="ui">Qualidade</span> mais baixa para tirar mais ossos, ou uma mais alta para manter o movimento mais fiel. Para manter pelo menos certo número de ossos, marque <span class="ui">Parar em</span> e digite o número. Cada mudança faz a ferramenta procurar de novo.</li>
+  <li>Pressione <span class="ui">Aplicar</span>. Os ossos saem, os pesos dos vértices deles passam para os ossos que ficam, e a seleção é limpa, já que os nós são numerados de novo. <span class="ui">Desfazer</span> traz tudo de volta em um único passo.</li>
+  <li>Reproduza as animações em <a href="animations.html">Animações</a> para conferir que nada se move como não deveria.</li>
+</ol>
+<div class="note"><p><strong>Uma exportação pode fazer o mesmo.</strong> A opção <span class="ui">Reduzir ossos</span> das caixas de exportação para MDX e M3 tira os ossos só do arquivo gravado, na qualidade escolhida. O modelo em que você trabalha mantém todos os ossos.</p></div>
 
 <h2 id="portrait">Criador de retratos</h2>
 <p>O retrato de uma unidade do Warcraft III, o rosto no console na parte de baixo da tela, é o modelo visto pela primeira câmera dele. O <span class="ui">Criador de retratos</span> transforma a vista no visor dessa câmera. Ele desenha a moldura do retrato no formato do próprio jogo, escurece o que fica fora dela e ilumina o modelo como o jogo ilumina um retrato. Mover a vista move a câmera.</p>

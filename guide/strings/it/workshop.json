@@ -3,13 +3,13 @@
   "title": "Officina",
   "standfirst": "L'Officina contiene gli strumenti che lavorano sull'intero modello, o che vi portano qualcosa da un altro. Ognuno è una piccola area di lavoro a sé: sceglierne uno cambia il gruppo {{UI:ribbon.group.workshop}} della barra multifunzione, il pannello e ciò che la vista mostra.",
 
-  "alt.shot": "L'Officina: il suo menu degli strumenti aperto sotto la barra multifunzione, che elenca sei strumenti sotto Animazione, quattro sotto Scena e uno sotto Camera, con Riscala scena spuntato, e il modulo di quello strumento nel pannello a destra. Due segni numerati.",
+  "alt.shot": "L'Officina: il suo menu degli strumenti aperto sotto la barra multifunzione, che elenca sei strumenti sotto Animazione, cinque sotto Scena e uno sotto Camera, con Riscala scena spuntato, e il modulo di quello strumento nel pannello a destra. Due segni numerati.",
   "fig.shot": "L'{{UI:ribbon.mode.workshop}}, con il suo menu degli strumenti aperto e {{UI:workshop.tool.scene_rescale}} scelto.",
   "leg.tool": "<strong>Il pulsante dello strumento</strong>, il primo del gruppo {{UI:ribbon.group.workshop}}, con il suo menu aperto. Il suo suggerimento: «{{UIT:workshop.tool.tip}}». Tutto il resto del gruppo appartiene allo strumento scelto.",
   "leg.panel": "<strong>Il pannello {{UI:ribbon.mode.workshop}}.</strong> La stessa scelta in una casella sotto {{UI:workshop.tool}}, poi il modulo dello strumento.",
 
   "for.p1": "Le altre aree di lavoro modificano ciascuna una parte di un modello, una cosa alla volta. Uno strumento dell'Officina è un lavoro intero: cambiare le dimensioni del modello, portare qui le animazioni di un altro modello, rompere un muro in macerie. Chiede poche scelte, mostra che cosa accadrebbe e lo fa con una sola pressione.",
-  "for.p2": "Sono undici, in tre gruppi: {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} e {{UI:workshop.category.camera}}.",
+  "for.p2": "Sono dodici, in tre gruppi: {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} e {{UI:workshop.category.camera}}.",
 
   "h.tools": "Gli strumenti",
   "th.tool": "Strumento",
@@ -173,6 +173,18 @@
   "ex.w.3": "Imposta come misurare, sotto {{UI:extents.options}}: spunta {{UI:extents.particles}} e {{UI:extents.ribbons}} per un modello i cui effetti arrivano oltre le sue mesh, aggiungi un po' di {{UI:extents.padding}}, e spunta un pavimento o un bagliore nell'elenco dei geoset ignorati per lasciarlo fuori.",
   "ex.w.4": "Premi {{UI:extents.recompute}}. Quando i riquadri dichiarati sono già esatti, il pulsante è attenuato.",
   "ex.note": "<strong>Una sola animazione può allargare il riquadro del modello.</strong> Il riquadro del modello è quello di tutte le animazioni insieme, quindi una morte che scaglia il corpo lontano lo rende grande per tutte. Togli la spunta alla casella {{UI:extents.col.model}} di quell'animazione: mantiene il proprio riquadro e resta fuori da quello del modello.",
+
+  "rb.p1": "{{UI:workshop.tool.reduce_bones}} toglie le ossa di cui il modello può fare a meno. Guarda solo le ossa senza figli. Un osso così se ne va quando le ossa rimaste possono portare i suoi vertici abbastanza da vicino, misurato su ogni animazione, e i pesi dei suoi vertici passano allora a quelle ossa. Le ossa tenute mantengono le loro chiavi, e un genitore può andarsene una volta che i suoi figli se ne sono andati. Meno ossa fanno un file più piccolo, con meno tracce.",
+  "rb.alt": "Riduci ossa su un eroe: il pannello con Qualità su Media, Fermati a senza spunta accanto a 32 ossa, la riga «Possono andarsene 27 ossa su 159: i vertici si spostano di 0.007 in media, 1.302 al massimo.» e il pulsante Applica.",
+  "rb.fig": "La qualità così come viene, su un eroe: 27 delle sue 159 ossa possono andarsene, e nessun vertice si sposta più di 1,3 unità, meno di mezzo per cento della sua altezza.",
+  "rb.p2": "Lo strumento comincia a cercare appena si apre, e di nuovo ogni volta che cambia un'impostazione o il modello. Nel frattempo puoi usare il resto del programma. La sua riga dice poi quante ossa possono andarsene e quanto si spostano i vertici, in media e al massimo, nelle unità del modello. La vista mostra il modello così com'è: nulla cambia fino a {{UI:bonereduce.apply}}.",
+  "rb.p3": "Alcune ossa restano sempre: un osso che il gioco trova per nome, un osso billboard, un osso con un box d'ombra di StarCraft II, un osso che qualcosa usa oltre ai propri pesi e alle proprie chiavi (una parte rigida, una fase di posa, un corpo fisico, una stoffa, un evento), e un osso che regge un nodo che resta, come un punto di aggancio.",
+  "rb.c.quality": "{{UI:bonereduce.quality.medium}} lascia che un vertice si sposti al massimo di un centesimo dell'altezza del modello; {{UI:bonereduce.quality.low}} il doppio, {{UI:bonereduce.quality.high}} la metà, {{UI:bonereduce.quality.ultra}} un quinto.",
+  "rb.w.1": "Apri lo strumento. Cerca subito, con la qualità {{UI:bonereduce.quality.medium}}, e la sua riga dice quante ossa possono andarsene.",
+  "rb.w.2": "Scegli una {{UI:bonereduce.quality}} più bassa per togliere più ossa, o una più alta per tenere il movimento più fedele. Per tenere almeno un certo numero di ossa, spunta {{UI:bonereduce.cap}} e scrivi il numero. Ogni modifica fa ripartire la ricerca.",
+  "rb.w.3": "Premi {{UI:bonereduce.apply}}. Le ossa se ne vanno, i pesi dei loro vertici passano alle ossa rimaste e la selezione viene svuotata, perché i nodi vengono rinumerati. {{UI:edit.undo}} riporta tutto indietro in un solo passo.",
+  "rb.w.4": "Riproduci le animazioni in <a href=\"animations.html\">Animazioni</a> per controllare che nulla si muova come non dovrebbe.",
+  "rb.note": "<strong>Un'esportazione può fare lo stesso.</strong> La scelta {{UI:dialog.export.reduce_bones}} nelle finestre di esportazione in MDX e M3 toglie le ossa solo dal file scritto, alla qualità scelta. Il modello su cui lavori tiene tutte le sue ossa.",
 
   "pm.p1": "Il ritratto di un'unità di Warcraft III, il volto nella console in fondo allo schermo, è il modello visto attraverso la sua prima camera. Il {{UI:workshop.tool.portrait}} trasforma la vista nel mirino di quella camera. Disegna la cornice del ritratto nella forma propria del gioco, oscura ciò che ne resta fuori, e illumina il modello come il gioco illumina un ritratto. Muovere la vista muove la camera.",
   "pm.alt": "Il Creatore di ritratti: la testa e le spalle dell'eroe dentro una cornice luminosa, il resto della vista oscurato, e sotto la cornice la riga Ritratto 0.08 per 0.0856, 144 per 154 px a 1080p. Il pannello ha le sezioni Camera, Obiettivo, Posizionamento, Posa e Studio.",

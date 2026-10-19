@@ -152,6 +152,7 @@
 <a class="sec" href="workshop.html#scene-merge">Szene zusammenführen</a>
 <a class="sec" href="workshop.html#fracture">Zerbrechen</a>
 <a class="sec" href="workshop.html#extents">Ausdehnung</a>
+<a class="sec" href="workshop.html#reduce-bones">Knochen reduzieren</a>
 <a class="sec" href="workshop.html#portrait">Porträt gestalten</a>
 </div>
 </div>
@@ -330,7 +331,7 @@
 <p class="standfirst">Die Werkstatt enthält die Werkzeuge, die auf das ganze Modell wirken oder etwas aus einem anderen hereinholen. Jedes ist ein kleiner Arbeitsbereich für sich: Die Wahl eines Werkzeugs ändert die Gruppe <span class="ui">Werkstatt</span> des Menübands, das Panel und was die Ansicht zeigt.</p>
 
 <figure class="shot">
-  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="Die Werkstatt: ihr Werkzeugmenü ist unter dem Menüband geöffnet und listet sechs Werkzeuge unter Animation, vier unter Szene und eines unter Kamera auf, mit einem Häkchen bei Szene skalieren, und rechts im Panel das Formular dieses Werkzeugs. Zwei nummerierte Markierungen.">
+  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="Die Werkstatt: ihr Werkzeugmenü ist unter dem Menüband geöffnet und listet sechs Werkzeuge unter Animation, fünf unter Szene und eines unter Kamera auf, mit einem Häkchen bei Szene skalieren, und rechts im Panel das Formular dieses Werkzeugs. Zwei nummerierte Markierungen.">
   <figcaption>Die <span class="ui">Werkstatt</span>, mit geöffnetem Werkzeugmenü und dem gewählten Werkzeug <span class="ui">Szene skalieren</span>.</figcaption>
 </figure>
 <ol class="legend">
@@ -340,7 +341,7 @@
 
 <h2 id="for">Wofür er da ist</h2>
 <p>Die anderen Arbeitsbereiche bearbeiten je einen Teil eines Modells, eine Sache nach der anderen. Ein Werkstatt-Werkzeug ist eine ganze Aufgabe: die Größe des Modells ändern, die Animationen eines anderen Modells herüberholen, eine Wand in Trümmer brechen. Es fragt nach ein paar Entscheidungen, zeigt, was passieren würde, und erledigt es mit einem Druck.</p>
-<p>Es gibt elf, in drei Gruppen: <span class="ui">Animation</span>, <span class="ui">Szene</span> und <span class="ui">Kamera</span>.</p>
+<p>Es gibt zwölf, in drei Gruppen: <span class="ui">Animation</span>, <span class="ui">Szene</span> und <span class="ui">Kamera</span>.</p>
 
 <h2 id="tools">Die Werkzeuge</h2>
 <div class="tw">
@@ -357,6 +358,7 @@
       <tr><td><a href="#scene-merge"><span class="ui">Szene zusammenführen</span></a></td><td>Holt ein anderes Modell unter einer Gruppe in dieses, die du auswählen, verschieben, drehen und skalieren kannst. Die Wahl eines Modells öffnet die Zusammenführungsoptionen, in denen du festlegst, welche seiner Teile und Animationen wie übernommen werden und was wann sichtbar ist; mit Umschalt wird es sofort mit den Standardwerten zusammengeführt. Klicke im Ansichtsfenster auf eine Gruppe, um sie auszuwählen.</td></tr>
       <tr><td><a href="#fracture"><span class="ui">Zerbrechen</span></a></td><td>Zerbricht die gewählten Meshes in Stücke, entlang von Ebenen, die du setzt, oder um ein Zentrum herum. Jedes Stück bekommt einen eigenen Knochen, den die Physik bewegt oder den du keyst, und am Entwurf lässt sich eine Druckwelle abspielen, bevor irgendetwas davon Teil des Modells wird.</td></tr>
       <tr><td><a href="#extents"><span class="ui">Ausdehnung</span></a></td><td>Die Boxen, die ein Modell um sich selbst, um jede Animation und um jedes Geoset angibt: Nach ihnen blendet ein Spiel es aus und wählt es aus. Das Ansichtsfenster zeichnet sie um das Modell, während es abspielt, neben dem, was erneutes Messen ergibt. Speichern und Exportieren messen sie ebenfalls; hier ändert sich das Modell erst mit Neu berechnen.</td></tr>
+      <tr><td><a href="#reduce-bones"><span class="ui">Knochen reduzieren</span></a></td><td>Entfernt die Knochen, auf die das Modell verzichten kann. Ein Knochen ohne Kinder geht, wenn die übrigen Knochen seine Vertices innerhalb der Qualität tragen können, gemessen über jede Animation; die behaltenen Knochen behalten ihre Animation. Knochen, die das Spiel über ihren Namen findet, und Knochen, die etwas anderes verwendet, bleiben. Das Modell ändert sich erst mit Übernehmen.</td></tr>
       <tr><td><a href="#portrait"><span class="ui">Porträt gestalten</span></a></td><td>Gestaltet das Porträt der Einheit so, wie die Konsole des Spiels es zeigt: Das Ansichtsfenster blickt durch die Porträtkamera, alles außerhalb des Porträts wird abgedunkelt, und das Modell wird mit der eigenen Beleuchtung des Porträts beleuchtet. Wenn du die Ansicht bewegst, bewegst du die Kamera.</td></tr>
     </tbody>
   </table>
@@ -806,6 +808,34 @@
   <li>Drücke <span class="ui">Ausdehnung neu berechnen</span>. Wenn die angegebenen Boxen schon exakt sind, ist die Schaltfläche abgeblendet.</li>
 </ol>
 <div class="note"><p><strong>Eine einzige Animation kann die Box des Modells dehnen.</strong> Die Box des Modells ist die aller Animationen zusammen, also macht ein Tod, der den Körper weit wegschleudert, sie für alle groß. Entferne bei dieser Animation das Häkchen <span class="ui">Im Modell</span>: Sie behält ihre eigene Box und bleibt aus der des Modells heraus.</p></div>
+
+<h2 id="reduce-bones">Knochen reduzieren</h2>
+<p>Das Werkzeug <span class="ui">Knochen reduzieren</span> nimmt die Knochen weg, auf die das Modell verzichten kann. Es betrachtet nur Knochen ohne Kinder. Ein solcher Knochen geht, wenn die übrigen Knochen seine Vertices nah genug mitführen können, gemessen über jede Animation, und seine Vertices werden dann auf diese Knochen gewichtet. Die verbleibenden Knochen behalten ihre Keys, und ein Elternknochen kann gehen, sobald seine Kinder gegangen sind. Weniger Knochen ergeben eine kleinere Datei mit weniger Spuren.</p>
+<figure class="shot">
+  <img src="../img/workshop-reduce-bones.webp" width="1600" height="900" loading="lazy" alt="Knochen reduzieren an einem Helden: das Panel mit Qualität auf Mittel, Halten bei ohne Häkchen neben 32 Knochen, die Zeile „27 von 159 Knochen können gehen: die Vertices bewegen sich im Mittel 0.007, höchstens 1.302.“ und die Schaltfläche Übernehmen.">
+  <figcaption>Die Qualität, wie sie voreingestellt ist, an einem Helden: 27 seiner 159 Knochen können gehen, und kein Vertex bewegt sich weiter als 1,3 Einheiten, weniger als ein halbes Prozent seiner Höhe.</figcaption>
+</figure>
+<p>Das Werkzeug beginnt zu suchen, sobald es sich öffnet, und erneut, wann immer sich eine Einstellung oder das Modell ändert. Den Rest des Programms kannst du währenddessen weiter benutzen. Seine Zeile sagt dann, wie viele Knochen gehen können und wie weit sich die Vertices bewegen, im Mittel und höchstens, in den Einheiten des Modells. Die Ansicht zeigt das Modell, wie es ist: Nichts ändert sich vor <span class="ui">Übernehmen</span>.</p>
+<p>Manche Knochen bleiben immer: ein Knochen, den das Spiel über seinen Namen findet, ein Billboard-Knochen, ein Knochen mit einer Schattenbox von StarCraft II, ein Knochen, den außer seinen eigenen Gewichten und Keys noch etwas anderes nutzt (ein starrer Teil, eine Posenstufe, ein Physikkörper, ein Stoff, ein Ereignis), und ein Knochen, an dem ein Knoten hängt, der bleibt, etwa ein Anhängepunkt.</p>
+<h3>Die wichtigsten Bedienelemente</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Bedienelement</th><th>Was es tut</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Qualität</span></td><td>Wie weit ein Vertex von seiner Stelle abweichen darf: Niedrig lässt ihn am weitesten abweichen und entfernt die meisten Knochen. <span class="ui">Mittel</span> lässt einen Vertex sich höchstens um ein Hundertstel der Höhe des Modells bewegen; <span class="ui">Niedrig</span> doppelt so weit, <span class="ui">Hoch</span> halb so weit, <span class="ui">Ultra</span> ein Fünftel davon.</td></tr>
+      <tr><td><span class="ui">Halten bei</span></td><td>Hält auch an, sobald so viele Knochen übrig sind, was immer die Qualität erlaubt.</td></tr>
+      <tr><td><span class="ui">Übernehmen</span></td><td>Entfernt diese Knochen und gewichtet ihre Vertices auf die übrigen Knochen, als ein Rückgängig-Schritt.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>So läuft die Arbeit</h3>
+<ol>
+  <li>Öffne das Werkzeug. Es sucht sofort, mit der Qualität <span class="ui">Mittel</span>, und seine Zeile sagt, wie viele Knochen gehen können.</li>
+  <li>Wähle eine niedrigere <span class="ui">Qualität</span>, um mehr Knochen wegzunehmen, oder eine höhere, um die Bewegung genauer zu halten. Um mindestens eine bestimmte Zahl von Knochen zu behalten, hake <span class="ui">Halten bei</span> an und tippe die Zahl ein. Jede Änderung lässt das Werkzeug erneut suchen.</li>
+  <li>Drücke <span class="ui">Übernehmen</span>. Die Knochen gehen, ihre Vertices werden auf die übrigen Knochen gewichtet, und die Auswahl wird geleert, da die Knoten neu nummeriert werden. <span class="ui">Rückgängig</span> holt alles in einem Schritt zurück.</li>
+  <li>Spiele die Animationen in <a href="animations.html">Animationen</a> ab, um zu prüfen, dass sich nichts anders bewegt, als es soll.</li>
+</ol>
+<div class="note"><p><strong>Ein Export kann dasselbe.</strong> Die Wahl <span class="ui">Knochen reduzieren</span> in den Dialogen für den Export nach MDX und M3 nimmt die Knochen nur aus der geschriebenen Datei, in der gewählten Qualität. Das Modell, an dem du arbeitest, behält jeden Knochen.</p></div>
 
 <h2 id="portrait">Porträt gestalten</h2>
 <p>Das Porträt einer Warcraft-III-Einheit, das Gesicht in der Konsole am unteren Bildschirmrand, ist das Modell, durch seine erste Kamera gesehen. Das Werkzeug <span class="ui">Porträt gestalten</span> macht die Ansicht zum Sucher dieser Kamera. Es zeichnet den Rahmen des Porträts in der eigenen Form des Spiels, dunkelt ab, was außerhalb davon liegt, und beleuchtet das Modell so, wie das Spiel ein Porträt beleuchtet. Wenn du die Ansicht bewegst, bewegst du die Kamera.</p>

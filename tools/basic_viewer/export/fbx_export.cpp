@@ -42,6 +42,7 @@ FbxExportReport ExportModelAsFbx(const FbxExportRequest& request) {
     InterchangeStaging staging;
     staging.textures = options.textures;
     staging.bakePhysics = options.bakePhysics;
+    staging.clothDetail = options.clothDetail;
     staging.bakeRuns = options.bakeRuns;
     staging.clips = options.clips;
     staging.teamColor = request.teamColor;

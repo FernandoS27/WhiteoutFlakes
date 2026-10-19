@@ -1,6 +1,7 @@
 #include "edit/scene_edits.h"
 
 #include <whiteout/models/wem/anim/track_read.h>
+#include <whiteout/models/wem/skinning/reduce.h>
 
 #include <algorithm>
 #include <utility>
@@ -54,6 +55,20 @@ SceneImageEdit RescaleSceneEdit(wem::Document& document, u32 model, f32 factor, 
     edit.before = std::move(before);
     edit.after = std::make_shared<const wem::Document>(document);
     NoteAdded(edit);
+    return edit;
+}
+
+SceneImageEdit ReduceBonesEdit(wem::Document& document, u32 model, const wem::skinning::BoneReducePlan& plan) {
+    SceneImageEdit edit;
+    if (model >= document.models.size() || plan.dropped.empty())
+        return edit;
+    auto before = std::make_shared<const wem::Document>(document);
+    if (!wem::skinning::ApplyBoneReduction(document, model, plan))
+        return edit;
+    edit.model = model;
+    edit.renumbersNodes = true;
+    edit.before = std::move(before);
+    edit.after = std::make_shared<const wem::Document>(document);
     return edit;
 }
 

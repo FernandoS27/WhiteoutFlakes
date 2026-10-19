@@ -13,6 +13,7 @@
 #include "edit/anim_layers.h"
 #include "edit/edit_session.h"
 #include "edit/fracture_draft.h"
+#include "edit/bone_reduce_tool.h"
 #include "edit/key_reduce_tool.h"
 #include "edit/pose_feed.h"
 #include "imgui_gizmo.h"
@@ -93,6 +94,10 @@ u32 FirstPreview(const wem::Document& donor, u32 model) {
 }
 
 } // namespace
+
+edit::BoneReduceState& EditService::BoneReduce() {
+    return Workshop().bones;
+}
 
 WorkshopState& EditService::Workshop() {
     if (Document* doc = documents_.Active())
@@ -1271,6 +1276,36 @@ bool EditService::RescaleScene(f32 factor) {
     // The next press starts from the model as it now is.
     ws.rescaleFactor = 1.0f;
     std::printf("[viewer] Workshop: %s\n", ws.rescaleStatus.c_str());
+    TouchWorkshop();
+    return true;
+}
+
+bool EditService::ApplyBoneReduce() {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return false;
+    edit::EditSession& session = *doc->state.edit;
+    edit::BoneReduceState& bones = doc->state.workshop->bones;
+    session.Settle();
+    if (!edit::CurrentRun(bones.result, session.Serial(), session.Revision(), bones.serial)) {
+        bones.status = i18n::tr("bonereduce.refused.stale");
+        return false;
+    }
+    const wem::skinning::BoneReducePlan& plan = *bones.result.plan;
+    edit::SceneImageEdit step = edit::ReduceBonesEdit(session.Document(), session.ModelIndex(), plan);
+    if (step.empty()) {
+        bones.status = i18n::tr("bonereduce.none");
+        return false;
+    }
+    // Every node past the first dropped one moved down.
+    session.Selection().Clear();
+    session.MeshPicks().Clear();
+    session.Commit(std::move(step));
+    char line[256];
+    std::snprintf(line, sizeof(line), i18n::tr("bonereduce.applied"), static_cast<unsigned>(plan.dropped.size()),
+                  static_cast<unsigned>(plan.bonesAfter));
+    bones.status = line;
+    std::printf("[viewer] Workshop: %s\n", bones.status.c_str());
     TouchWorkshop();
     return true;
 }

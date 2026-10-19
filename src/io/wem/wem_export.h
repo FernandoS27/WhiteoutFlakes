@@ -232,6 +232,14 @@ struct MdxExportOptions {
     /// (`WemStagingOptions::reduceKeys`). Unset, every key is written.
     std::optional<wem::KeyReduceOptions> reduceKeys;
 
+    /// How many bones a cloth becomes, Warcraft III running none
+    /// (`wem::ExpandClothToBones`).
+    wem::ClothDetail clothDetail = wem::ClothDetail::Medium;
+    /// The written copy's bones reduced at this tier, 0 Low to 3 Ultra
+    /// (`wem::skinning::BoneReduceTier`), as the Workshop's Reduce Bones
+    /// does. Unset, every bone is written.
+    std::optional<u32> reduceBones;
+
     /// The clips' physics baked at export (`WemStagingOptions::bakePhysics`).
     bool bakePhysics = false;
     const wem::BakeHooks* bakeHooks = nullptr;
@@ -360,6 +368,8 @@ struct M3ExportOptions {
     /// Keys reduced within a tolerance in the written copy, as
     /// @ref MdxExportOptions::reduceKeys.
     std::optional<wem::KeyReduceOptions> reduceKeys;
+    /// @ref MdxExportOptions::reduceBones.
+    std::optional<u32> reduceBones;
 
     /// Baked clips as their keys (`WemStagingOptions::bakedKeys`); off, from
     /// their source with live physics.

@@ -35,22 +35,26 @@ forbid tools/basic_viewer/edit/edit_document.h  externals/WhiteoutLib/include/wh
 # 174: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
 # 175: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
 # 176: X9's Pushed by, ui/effect_fields_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
-reach tools/basic_viewer/edit/edit_session.h    176
+# 177: the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
+reach tools/basic_viewer/edit/edit_session.h    177
 reach tools/basic_viewer/edit/edit_step.h        26
 # 113: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 114: the game's name pickers read the tab's storage (ui/game_names_ui.cpp, EDIT_MODE_SC2_PROFILE_PLAN.md S6.0).
 # 115: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
-reach tools/basic_viewer/documents/document.h   115
+# 116: the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
+reach tools/basic_viewer/documents/document.h   116
 # 89: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 90: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
-reach tools/basic_viewer/edit/edit_document.h     90
+# 91: the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
+reach tools/basic_viewer/edit/edit_document.h     91
 # 104: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 105: the game's name pickers read the tab's storage (ui/game_names_ui.cpp, EDIT_MODE_SC2_PROFILE_PLAN.md S6.0).
 # 106: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
 # 107: the StarCraft half of the effect overlay, ui/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
 # 108: the StarCraft II trail on the Effects stage, ui/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
 # 109: the StarCraft II spline ribbon on the Effects stage, ui/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
-reach tools/basic_viewer/app/viewer_app.h        109
+# 110: the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
+reach tools/basic_viewer/app/viewer_app.h        110
 
 # ---- One edit kind each -------------------------------------------------------
 # 126: the Soft Body's sources: a span and a kick's marks are an AnimEdit.
@@ -206,4 +210,6 @@ reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               10
 
 # ---- The whole picture --------------------------------------------------------
 # Headers under tools/ that reach 100 viewer sources or more.
-wide 100 16
+# 18: ui/live_tint.h and ui/live_layer_uv.h, which every panel reaches through ui/ui_context.h,
+# reach 100 with the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
+wide 100 18

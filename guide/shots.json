@@ -211,5 +211,6 @@
   "workshop-merge-options": {"from": "workshop-merge-options-capture", "crop": {"window": "###mergeoptions"}},
   "workshop-fracture": {"panel": "edit-workshop-fracture-blast", "model": "$SAMPLES/SimpleHousePainted.wem", "height": 1100},
   "workshop-extents": {"panel": "edit-workshop-extents", "model": "$CORPUS/Conversions/kaelthas.mdx"},
+  "workshop-reduce-bones": {"panel": "edit-workshop-reduce-bones", "model": "$CORPUS/Conversions/kaelthas.mdx"},
   "workshop-portrait": {"panel": "edit-workshop-portrait-new", "model": "$CORPUS/Conversions/kaelthas.mdx"}
 }

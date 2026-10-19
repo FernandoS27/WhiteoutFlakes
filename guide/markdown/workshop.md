@@ -6,7 +6,7 @@ Edit Mode · Workspace
 
 The Workshop holds the tools that work on the whole model, or that bring something in from another one. Each is a small workspace of its own: picking one changes the ribbon's *Workshop* group, the panel, and what the view shows.
 
-![The Workshop: its tool menu open under the ribbon, listing six tools under Animation, four under Scene and one under Camera, with Scene Rescaler ticked, and that tool's form in the panel on the right. Two numbered marks.](../../resources/guide/img/ws-workshop.webp)
+![The Workshop: its tool menu open under the ribbon, listing six tools under Animation, five under Scene and one under Camera, with Scene Rescaler ticked, and that tool's form in the panel on the right. Two numbered marks.](../../resources/guide/img/ws-workshop.webp)
 
 The *Workshop*, with its tool menu open and the *Scene Rescaler* picked.
 
@@ -18,7 +18,7 @@ The *Workshop*, with its tool menu open and the *Scene Rescaler* picked.
 
 The other workspaces each edit one part of a model, one thing at a time. A Workshop tool is a whole job: change the model's size, bring another model's animations across, break a wall into rubble. It asks for a few choices, shows what would happen, and does it in one press.
 
-There are eleven, in three groups: *Animation*, *Scene* and *Camera*.
+There are twelve, in three groups: *Animation*, *Scene* and *Camera*.
 
 <a id="tools"></a>
 ## The tools
@@ -35,6 +35,7 @@ There are eleven, in three groups: *Animation*, *Scene* and *Camera*.
 | [*Scene Merger*](#scene-merge) | Brings another model into this one under a group you can select, move, turn and scale. Picking one opens Merge Options, where you choose which of its parts and animations come and how, and what shows when; Shift merges it at once on the defaults. Click a group in the viewport to select it. |
 | [*Fracture*](#fracture) | Breaks the picked meshes into pieces, along planes you place or around a centre. Each piece gets a bone of its own, which physics moves or you key, and a blast can be played on the draft before any of it is made part of the model. |
 | [*Extents*](#extents) | The boxes a model states around itself, each animation and each geoset: what a game culls and picks it by. The viewport draws them around the model as it plays, beside what measuring it again gives. Saving and exporting measure them too; here the model changes only on Recompute. |
+| [*Reduce Bones*](#reduce-bones) | Takes away the bones the model can do without. A bone with no children goes when the bones left can carry its vertices within the quality, measured over every animation; the bones kept keep their animation. Bones the game finds by name, and bones anything else uses, stay. The model changes only on Apply. |
 | [*Portrait Maker*](#portrait) | Frames the unit's portrait as the game's console shows it: the viewport looks through the portrait camera, what is outside the portrait is masked, and the model is lit by the portrait's own lighting. Moving the view moves the camera. |
 
 Most of them share one habit, which their own descriptions repeat: the view previews the result while the form is being filled in, and the model changes only when the tool's main button is pressed. That press is one step for *Undo*.
@@ -483,6 +484,36 @@ Saving and exporting measure the boxes again by themselves, so a model saved fro
 4. Press *Recompute Extents*. When the stated boxes are already exact, the button is dimmed.
 
 > **One animation can stretch the model's box.** The model's box is every animation's together, so a death that throws the body far makes it large for all of them. Untick that animation's *In model* box: it keeps its own box and is left out of the model's.
+
+<a id="reduce-bones"></a>
+## Reduce Bones
+
+*Reduce Bones* takes away the bones the model can do without. It looks only at bones with no children. Such a bone goes when the bones left can carry its vertices closely enough, measured over every animation, and its vertices are then weighted to those bones. The bones kept keep their keys, and a parent can go once its children have gone. Fewer bones make a smaller file, with fewer tracks.
+
+![Reduce Bones on a hero: the panel with Quality at Medium, Stop at unticked beside 32 bones, the line reading 27 of 159 bones can go: the vertices move 0.007 on average, 1.302 at most, and the Apply button.](../../resources/guide/img/workshop-reduce-bones.webp)
+
+The quality as it comes, on a hero: 27 of his 159 bones can go, and no vertex moves further than 1.3 units, under half a percent of his height.
+
+The tool starts looking as soon as it opens, and again whenever a setting or the model changes. The rest of the program can be used meanwhile. Its line then says how many bones can go, and how far the vertices move, on average and at most, in the model's units. The view shows the model as it is: nothing changes until *Apply*.
+
+Some bones always stay: a bone the game finds by name, a billboarded bone, a bone with a StarCraft II shadow box, a bone that something besides its own weights and keys uses (a rigid part, a pose stage, a physics body, a cloth, an event), and a bone that holds a node which stays, such as an attachment point.
+
+### The controls that matter most
+
+| Control | What it does |
+|---|---|
+| *Quality* | How far a vertex may end up from where it was: Low lets it stray furthest and takes the most bones away. *Medium* lets a vertex move a hundredth of the model's height at most; *Low* twice that, *High* half of it, *Ultra* a fifth. |
+| *Stop at* | Also stop once this many bones are left, whatever the quality allows. |
+| *Apply* | Takes those bones out and weights their vertices to the bones left, as one undo step. |
+
+### How the work goes
+
+1. Open the tool. It looks at once, at *Medium*, and its line says how many bones can go.
+2. Pick a lower *Quality* to take more bones away, or a higher one to keep the motion closer. To keep at least a number of bones, tick *Stop at* and type the number. Every change starts the tool looking again.
+3. Press *Apply*. The bones go, their vertices are weighted to the bones left, and the selection is cleared, since the nodes are numbered anew. *Undo* brings it all back in one step.
+4. Play the animations in [Animations](animations.md) to check that nothing moves as it should not.
+
+> **An export can do the same.** The *Reduce bones* choice in the MDX and M3 export dialogs takes the bones away from the written file alone, at the quality picked. The model you are working on keeps every bone.
 
 <a id="portrait"></a>
 ## Portrait Maker

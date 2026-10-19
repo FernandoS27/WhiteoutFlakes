@@ -1399,6 +1399,28 @@ TEST_CASE("G-C5 full detail goes out as bones that draw the recording", "[cloth]
         CHECK(Missed(played, targets, &matched) < size * 0.01f);
     }
 
+    // A tier fits fewer bones to the same faces (BONE_REDUCTION_RESEARCH.md
+    // §7.4): Low's two dozen, the worst point within a few hundredths.
+    {
+        REQUIRE(drivers.vertices.size() > 24);
+        wem::Document fewer = document;
+        wem::Diagnostics said;
+        wem::ClothBoneOptions low;
+        low.detail = wem::ClothDetail::Low;
+        const u32 made = wem::ExpandClothToBones(fewer, wem::ProfileId::Wc3Reforged, said, low);
+        CHECK(made > 0);
+        CHECK(made <= 24);
+        CHECK(fewer.models[0].nodes.size() == nodes + made);
+        wem::DropClothForProfile(fewer, wem::ProfileId::Wc3Reforged, said);
+        for (const auto& [seconds, targets] : wanted) {
+            u32 matched = 0;
+            const f32 missed = Missed(SkinnedPoints(fewer, "Walk", seconds), targets, &matched);
+            CHECK(matched >= targets.size());
+            CHECK(missed < size * 0.05f);
+            WARN("Low, " << made << " bones, at " << seconds << " s: missed " << missed << " of a cape " << size);
+        }
+    }
+
     // Expanded on a copy, as an export does: bones that draw it.
     wem::Document out = document;
     wem::Diagnostics diagnostics;
@@ -1564,8 +1586,8 @@ TEST_CASE("an imported cloth bakes in full detail at export, and unbaked keeps i
         wanted.emplace_back(static_cast<f32>(i) * run.dt, std::move(targets));
     }
 
-    // Exported to Warcraft III with Bake physics on: a bone per driver, named
-    // after the faces it draws, that draws the recording.
+    // Exported to Warcraft III with Bake physics on, in Full detail: a bone per
+    // driver, named after the faces it draws, that draws the recording.
     StagePhysics stages;
     const wem::StageHooks hooks = stages.Hooks();
     io::MdxExportOptions options;
@@ -1573,6 +1595,7 @@ TEST_CASE("an imported cloth bakes in full detail at export, and unbaked keeps i
     options.stageHooks = &hooks;
     options.bakePhysics = true;
     options.bakeHooksFor = &StagePhysics::OwnBakeHooks;
+    options.clothDetail = wem::ClothDetail::Full;
     const io::MdxExportResult result = io::ConvertWemToMdx(document, options);
     REQUIRE(result.ok());
     const usize drivers = wem::ClothDriversOf(document.models[0], cloth).vertices.size();

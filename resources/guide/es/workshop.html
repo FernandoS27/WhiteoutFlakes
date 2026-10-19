@@ -152,6 +152,7 @@
 <a class="sec" href="workshop.html#scene-merge">Fusionar escena</a>
 <a class="sec" href="workshop.html#fracture">Fractura</a>
 <a class="sec" href="workshop.html#extents">Extensión</a>
+<a class="sec" href="workshop.html#reduce-bones">Reducir huesos</a>
 <a class="sec" href="workshop.html#portrait">Creador de retratos</a>
 </div>
 </div>
@@ -330,7 +331,7 @@
 <p class="standfirst">El Taller contiene las herramientas que trabajan sobre el modelo entero, o que traen algo de otro modelo. Cada una es un pequeño espacio de trabajo propio: elegir una cambia el grupo <span class="ui">Taller</span> de la cinta de opciones, el panel y lo que muestra la vista.</p>
 
 <figure class="shot">
-  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="El Taller: su menú de herramientas abierto bajo la cinta de opciones, con seis herramientas bajo Animación, cuatro bajo Escena y una bajo Cámara, con Reescalar escena marcada, y el formulario de esa herramienta en el panel de la derecha. Dos marcas numeradas.">
+  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="El Taller: su menú de herramientas abierto bajo la cinta de opciones, con seis herramientas bajo Animación, cinco bajo Escena y una bajo Cámara, con Reescalar escena marcada, y el formulario de esa herramienta en el panel de la derecha. Dos marcas numeradas.">
   <figcaption>El <span class="ui">Taller</span>, con su menú de herramientas abierto y <span class="ui">Reescalar escena</span> elegida.</figcaption>
 </figure>
 <ol class="legend">
@@ -340,7 +341,7 @@
 
 <h2 id="for">Para qué sirve</h2>
 <p>Los demás espacios de trabajo editan cada uno una parte de un modelo, una cosa cada vez. Una herramienta del Taller es un trabajo entero: cambiar el tamaño del modelo, traer las animaciones de otro modelo, romper un muro en escombros. Pide unas pocas decisiones, muestra lo que pasaría y lo hace de una sola pulsación.</p>
-<p>Hay once, en tres grupos: <span class="ui">Animación</span>, <span class="ui">Escena</span> y <span class="ui">Cámara</span>.</p>
+<p>Hay doce, en tres grupos: <span class="ui">Animación</span>, <span class="ui">Escena</span> y <span class="ui">Cámara</span>.</p>
 
 <h2 id="tools">Las herramientas</h2>
 <div class="tw">
@@ -357,6 +358,7 @@
       <tr><td><a href="#scene-merge"><span class="ui">Fusionar escena</span></a></td><td>Trae otro modelo a este bajo un grupo que puedes seleccionar, mover, girar y escalar. Al elegir uno se abren las Opciones de fusión, donde eliges qué partes y animaciones suyas vienen y cómo, y qué se muestra y cuándo; con Mayús se fusiona al instante con los valores predeterminados. Haz clic en un grupo en la vista para seleccionarlo.</td></tr>
       <tr><td><a href="#fracture"><span class="ui">Fractura</span></a></td><td>Rompe las mallas elegidas en piezas, a lo largo de planos que colocas o alrededor de un centro. Cada pieza recibe un hueso propio, que mueve la física o al que tú pones claves, y sobre el borrador se puede reproducir una explosión antes de que nada de ello pase a formar parte del modelo.</td></tr>
       <tr><td><a href="#extents"><span class="ui">Extensión</span></a></td><td>Las cajas que un modelo declara a su alrededor, alrededor de cada animación y de cada geoset: con ellas un juego lo descarta de la vista y lo selecciona. La vista las dibuja alrededor del modelo mientras se reproduce, junto a lo que da medirlo de nuevo. Guardar y exportar también las miden; aquí el modelo solo cambia al Recalcular.</td></tr>
+      <tr><td><a href="#reduce-bones"><span class="ui">Reducir huesos</span></a></td><td>Quita los huesos de los que el modelo puede prescindir. Un hueso sin hijos se va cuando los huesos que quedan pueden llevar sus vértices dentro de la calidad, medida en todas las animaciones; los huesos que se quedan conservan su animación. Los huesos que el juego busca por nombre, y los que usa cualquier otra cosa, se quedan. El modelo solo cambia al Aplicar.</td></tr>
       <tr><td><a href="#portrait"><span class="ui">Creador de retratos</span></a></td><td>Encuadra el retrato de la unidad tal como lo muestra la consola del juego: la vista mira a través de la cámara del retrato, lo que queda fuera del retrato se oscurece y el modelo se ilumina con la iluminación propia del retrato. Mover la vista mueve la cámara.</td></tr>
     </tbody>
   </table>
@@ -806,6 +808,34 @@
   <li>Pulsa <span class="ui">Recalcular extensión</span>. Cuando las cajas declaradas ya son exactas, el botón está atenuado.</li>
 </ol>
 <div class="note"><p><strong>Una sola animación puede estirar la caja del modelo.</strong> La caja del modelo es la de todas las animaciones juntas, así que una muerte que lanza el cuerpo lejos la hace grande para todas. Desmarca la casilla <span class="ui">En el modelo</span> de esa animación: conserva su propia caja y queda fuera de la del modelo.</p></div>
+
+<h2 id="reduce-bones">Reducir huesos</h2>
+<p><span class="ui">Reducir huesos</span> quita los huesos de los que el modelo puede prescindir. Solo mira los huesos sin hijos. Un hueso así se va cuando los huesos que quedan pueden llevar sus vértices lo bastante cerca, medido en todas las animaciones, y los pesos de sus vértices pasan entonces a esos huesos. Los huesos que se quedan conservan sus claves, y un padre puede irse cuando ya se han ido sus hijos. Menos huesos dan un archivo más pequeño, con menos pistas.</p>
+<figure class="shot">
+  <img src="../img/workshop-reduce-bones.webp" width="1600" height="900" loading="lazy" alt="Reducir huesos sobre un héroe: el panel con Calidad en Media, Parar en sin marcar junto a 32 huesos, la línea «Pueden irse 27 de 159 huesos: los vértices se mueven 0.007 de media y 1.302 como mucho.» y el botón Aplicar.">
+  <figcaption>La calidad tal como viene, sobre un héroe: pueden irse 27 de sus 159 huesos, y ningún vértice se mueve más de 1,3 unidades, menos de medio por ciento de su altura.</figcaption>
+</figure>
+<p>La herramienta empieza a buscar en cuanto se abre, y de nuevo cada vez que cambia un ajuste o el modelo. Mientras tanto se puede seguir usando el resto del programa. Su línea dice entonces cuántos huesos pueden irse y cuánto se mueven los vértices, de media y como mucho, en unidades del modelo. La vista muestra el modelo tal como está: nada cambia hasta <span class="ui">Aplicar</span>.</p>
+<p>Algunos huesos se quedan siempre: un hueso que el juego encuentra por su nombre, un hueso con billboard, un hueso con una caja de sombra de StarCraft II, un hueso que usa algo aparte de sus propios pesos y claves (una parte rígida, una etapa de pose, un cuerpo de física, una tela, un evento) y un hueso del que cuelga un nodo que se queda, como un punto de anclaje.</p>
+<h3>Los controles más importantes</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>Qué hace</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Calidad</span></td><td>Cuánto puede alejarse un vértice de donde estaba: Baja le deja alejarse más y quita más huesos. <span class="ui">Media</span> deja que un vértice se mueva como mucho una centésima de la altura del modelo; <span class="ui">Baja</span>, el doble; <span class="ui">Alta</span>, la mitad; <span class="ui">Ultra</span>, una quinta parte.</td></tr>
+      <tr><td><span class="ui">Parar en</span></td><td>Para también cuando queden tantos huesos, permita lo que permita la calidad.</td></tr>
+      <tr><td><span class="ui">Aplicar</span></td><td>Quita esos huesos y pondera sus vértices con los huesos que quedan, como un solo paso de deshacer.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Cómo se trabaja</h3>
+<ol>
+  <li>Abre la herramienta. Busca al instante, con la calidad en <span class="ui">Media</span>, y su línea dice cuántos huesos pueden irse.</li>
+  <li>Elige una <span class="ui">Calidad</span> más baja para quitar más huesos, o una más alta para que el movimiento quede más fiel. Para conservar al menos cierto número de huesos, marca <span class="ui">Parar en</span> y escribe el número. Cada cambio hace que la herramienta vuelva a buscar.</li>
+  <li>Pulsa <span class="ui">Aplicar</span>. Los huesos se van, los pesos de sus vértices pasan a los huesos que quedan y la selección se vacía, porque los nodos se numeran de nuevo. <span class="ui">Deshacer</span> lo devuelve todo en un solo paso.</li>
+  <li>Reproduce las animaciones en <a href="animations.html">Animaciones</a> para comprobar que nada se mueve como no debe.</li>
+</ol>
+<div class="note"><p><strong>Una exportación puede hacer lo mismo.</strong> La opción <span class="ui">Reducir huesos</span> de los cuadros de exportación a MDX y M3 quita los huesos solo del archivo escrito, con la calidad elegida. El modelo con el que trabajas conserva todos sus huesos.</p></div>
 
 <h2 id="portrait">Creador de retratos</h2>
 <p>El retrato de una unidad de Warcraft III, la cara en la consola de la parte inferior de la pantalla, es el modelo visto a través de su primera cámara. El <span class="ui">Creador de retratos</span> convierte la vista en el visor de esa cámara. Dibuja el marco del retrato con la forma propia del juego, oscurece lo que queda fuera de él e ilumina el modelo como el juego ilumina un retrato. Mover la vista mueve la cámara.</p>

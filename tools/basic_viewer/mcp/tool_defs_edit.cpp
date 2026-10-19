@@ -813,7 +813,8 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
             ".fbx, .obj. Writes only inside allowed folders: the document's own, and those the user allowed. "
             "Returns the exporter's report; run validate {domains:[\"export:wc3\"]} first. options sets the "
             "format's export options as its dialog does: .mdx {profile, generateLods, reduceKeysPercent, "
-            "bakePhysics, particles, ...}, .fbx {axes, units, splitClips, frameRate, ...}, .obj, .gltf, .m3.";
+            "bakePhysics, clothDetail (0 Low, 1 Medium, 2 High, 3 Ultra, 4 a bone per particle), reduceBones (0 Low "
+            "to 3 Ultra; absent: every bone), particles, ...}, .fbx {axes, units, splitClips, frameRate, ...}, .obj, .gltf, .m3.";
         t.annotations = {false, true, false, false};
         t.mutates = true;
         t.requiresUserInteraction = true;

@@ -476,7 +476,9 @@ TEST_CASE("an export bakes a Diablo III actor's physics, and restates it for Sta
 
 // The viewer's `.mdx` export of each actor, its bake on, timed stage by stage:
 // what the export dialog's bar says, and how long each stage lasts.
-// WDX_D3_PHYSICS_REDUCE adds the dialog's Reduce keys at that percent.
+// WDX_D3_PHYSICS_REDUCE adds the dialog's Reduce keys at that percent;
+// WDX_D3_PHYSICS_CLOTH picks its Cloth detail (0 Low to 4 Full detail);
+// WDX_D3_PHYSICS_WEM writes the actor as a .wem beside it.
 TEST_CASE("how long a Diablo III actor's export to Warcraft III takes", "[.d3-export-time]") {
     Storage storage;
     REQUIRE(storage.Open());
@@ -491,6 +493,13 @@ TEST_CASE("how long a Diablo III actor's export to Warcraft III takes", "[.d3-ex
         if (!adapter || adapter->GetMeshes().empty() ||
             (!adapter->HasPhysicsRig() && adapter->GetClothOverlays().empty()))
             continue;
+        // WDX_D3_PHYSICS_WEM: the actor as Export to WEM writes it beside the
+        // .mdx, for the viewer to open.
+        if (!Env("WDX_D3_PHYSICS_WEM").empty()) {
+            const io::WemExportResult held = io::ExportModelToWem(*adapter, &storage.provider, io::WemExportOptions{});
+            CHECK((held.ok() && held.document &&
+                   io::WriteWemDocument(*held.document, temp / (fs::path(path).stem().string() + ".wem"))));
+        }
         static constexpr const char* kStages[] = {"converting",  "baking textures",  "baking physics", "reducing keys",
                                                   "preparing", "writing textures", "writing"};
         const auto began = std::chrono::steady_clock::now();
@@ -521,10 +530,15 @@ TEST_CASE("how long a Diablo III actor's export to Warcraft III takes", "[.d3-ex
         request.options.bakePhysics = true;
         if (const std::string percent = Env("WDX_D3_PHYSICS_REDUCE"); !percent.empty())
             request.options.reduceKeysPercent = static_cast<f32>(std::atof(percent.c_str()));
+        if (const std::string tier = Env("WDX_D3_PHYSICS_CLOTH"); !tier.empty())
+            request.options.clothDetail = static_cast<wem::ClothDetail>(std::atoi(tier.c_str()));
         const MdxExportReport report = ExportModelAsMdx(request);
         progress.stage(io::ExportStage::Writing, 0);
         std::printf("[d3-export-time] %s: %s in %.2f s\n", path.c_str(), report.ok ? "written" : report.error.c_str(),
                     now());
+        for (const wem::Diagnostic& d : report.diagnostics.all())
+            if (d.message.find("bones made from its drivers") != std::string::npos)
+                std::printf("[d3-export-time]   %s\n", d.message.c_str());
         CHECK(report.ok);
     }
 }

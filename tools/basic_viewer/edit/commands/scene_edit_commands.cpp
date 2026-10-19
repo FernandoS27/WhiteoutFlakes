@@ -8,6 +8,7 @@
 #include "edit/commands/reflect_json.h"
 #include "edit/commands/scene_jobs.h"
 
+#include "edit/bone_reduce_tool.h"
 #include "edit/extent_edits.h"
 #include "edit/extents_tool.h"
 #include "edit/fracture_edits.h"
@@ -259,6 +260,41 @@ CommandResult SceneFracture(CommandContext& context, const json::Value& json) {
         return CommandResult::Fail(error);
     SolveFracture(*prepared, [] { return false; });
     return FinishFractureCommand(context.session, *prepared);
+}
+
+CommandResult SceneReduceBones(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const i32 quality = args.Enum<i32>("quality", {{"low", 0}, {"medium", 1}, {"high", 2}, {"ultra", 3}}, 1);
+    const f32 keep = args.Number("keep", 0.0f);
+    if (!args.Ok())
+        return args.Failed();
+    if (!std::isfinite(keep) || keep < 0.0f)
+        return CommandResult::Fail("keep is a bone count to stop at: 0 or more.");
+    session.Settle();
+    const u32 model = session.ModelIndex();
+    const wem::skinning::BoneReducePlan plan = wem::skinning::PlanBoneReduction(
+        session.Document(), model, BoneReduceOptionsOf(quality, static_cast<u32>(keep)));
+    CommandResult out;
+    out.data.set("before", Num(plan.bonesBefore));
+    out.data.set("bones", Num(plan.bonesAfter));
+    out.data.set("removed", Num(plan.dropped.size()));
+    out.data.set("rms", Num(plan.rms));
+    out.data.set("worst", Num(plan.worst));
+    if (plan.dropped.empty()) {
+        out.text = "No bone can go within that quality; nothing changed.";
+        return out;
+    }
+    SceneImageEdit step = ReduceBonesEdit(session.Document(), model, plan);
+    session.Selection().Clear();
+    session.MeshPicks().Clear();
+    session.Commit(std::move(step));
+    char line[192];
+    std::snprintf(line, sizeof(line), "Took %u bones out, %u left: the vertices move %.4f on average, %.4f at most.",
+                  static_cast<unsigned>(plan.dropped.size()), static_cast<unsigned>(plan.bonesAfter),
+                  static_cast<double>(plan.rms), static_cast<double>(plan.worst));
+    out.text = line;
+    return out;
 }
 
 CommandResult SceneUnfracture(CommandContext& context, const json::Value& json) {
@@ -901,6 +937,14 @@ CommandResult FinishFractureCommand(EditSession& session, const FracturePrepared
 }
 
 void RegisterSceneEditCommands(CommandRegistry& r) {
+    r.Add("scene_reduce_bones",
+          "Take away the bones the model can do without: leaf bones whose vertices the bones left carry within the "
+          "quality over every clip, cheapest first. The bones kept keep their animation; bones the game finds by "
+          "name, or that anything else uses, stay.",
+          R"({"type":"object","properties":{"quality":{"type":"string","enum":["low","medium","high","ultra"],"default":"medium"},
+            "keep":{"type":"integer","minimum":0,"description":"Also stop with this many bones left; 0: the quality alone."}},
+            "additionalProperties":false})",
+          {.destructive = true}, SceneReduceBones);
     r.Add("scene_rescale", "Scale the whole scene by a factor: vertices, pivots, keys and effects alike.",
           R"({"type":"object","properties":{"factor":{"type":"number","minimum":0}},"required":["factor"],"additionalProperties":false})",
           {}, SceneRescale);

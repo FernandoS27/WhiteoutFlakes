@@ -3,13 +3,13 @@
   "title": "Atelier",
   "standfirst": "L'Atelier contient les outils qui travaillent sur le modèle entier, ou qui font venir quelque chose d'un autre modèle. Chacun est un petit espace de travail à lui seul : en choisir un change le groupe {{UI:ribbon.group.workshop}} du ruban, le panneau et ce que montre la vue.",
 
-  "alt.shot": "L'Atelier : son menu d'outils ouvert sous le ruban, qui liste six outils sous Animation, quatre sous Scène et un sous Caméra, avec Remise à l'échelle de la scène coché, et le formulaire de cet outil dans le panneau à droite. Deux repères numérotés.",
+  "alt.shot": "L'Atelier : son menu d'outils ouvert sous le ruban, qui liste six outils sous Animation, cinq sous Scène et un sous Caméra, avec Remise à l'échelle de la scène coché, et le formulaire de cet outil dans le panneau à droite. Deux repères numérotés.",
   "fig.shot": "L'{{UI:ribbon.mode.workshop}}, avec son menu d'outils ouvert et l'outil {{UI:workshop.tool.scene_rescale}} choisi.",
   "leg.tool": "<strong>Le bouton d'outil</strong>, le premier du groupe {{UI:ribbon.group.workshop}}, avec son menu ouvert. Son infobulle : « {{UIT:workshop.tool.tip}} ». Tout ce qu'il y a d'autre dans le groupe appartient à l'outil choisi.",
   "leg.panel": "<strong>Le panneau {{UI:ribbon.mode.workshop}}.</strong> Le même choix dans une liste déroulante sous {{UI:workshop.tool}}, puis le formulaire de l'outil.",
 
   "for.p1": "Les autres espaces de travail modifient chacun une partie d'un modèle, une chose à la fois. Un outil de l'Atelier est un travail entier : changer la taille du modèle, faire venir les animations d'un autre modèle, briser un mur en gravats. Il demande quelques choix, montre ce qui se passerait, et le fait en un seul appui.",
-  "for.p2": "Il y en a onze, en trois groupes : {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} et {{UI:workshop.category.camera}}.",
+  "for.p2": "Il y en a douze, en trois groupes : {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} et {{UI:workshop.category.camera}}.",
 
   "h.tools": "Les outils",
   "th.tool": "Outil",
@@ -173,6 +173,18 @@
   "ex.w.3": "Réglez la façon de mesurer, sous {{UI:extents.options}} : cochez {{UI:extents.particles}} et {{UI:extents.ribbons}} pour un modèle dont les effets dépassent ses maillages, ajoutez un peu de {{UI:extents.padding}}, et cochez un sol ou une lueur dans la liste des geosets ignorés pour l'exclure.",
   "ex.w.4": "Appuyez sur {{UI:extents.recompute}}. Quand les boîtes déclarées sont déjà exactes, le bouton est grisé.",
   "ex.note": "<strong>Une seule animation peut étirer la boîte du modèle.</strong> La boîte du modèle réunit celles de toutes les animations : une mort qui projette le corps au loin la rend donc grande pour toutes. Décochez la case {{UI:extents.col.model}} de cette animation : elle garde sa propre boîte et reste hors de celle du modèle.",
+
+  "rb.p1": "{{UI:workshop.tool.reduce_bones}} retire les os dont le modèle peut se passer. Il ne regarde que les os sans enfants. Un tel os part quand les os restants peuvent porter ses sommets d'assez près, mesuré sur toutes les animations, et les poids de ses sommets passent alors à ces os. Les os gardés gardent leurs clés, et un parent peut partir une fois ses enfants partis. Moins d'os, c'est un fichier plus petit, avec moins de pistes.",
+  "rb.alt": "Réduire les os sur un héros : le panneau avec Qualité sur Moyenne, S'arrêter à décoché à côté de 32 os, la ligne « 27 os sur 159 peuvent partir : les sommets bougent de 0.007 en moyenne, 1.302 au plus. » et le bouton Appliquer.",
+  "rb.fig": "La qualité telle qu'elle vient, sur un héros : 27 de ses 159 os peuvent partir, et aucun sommet ne bouge de plus de 1,3 unité, moins d'un demi pour cent de sa hauteur.",
+  "rb.p2": "L'outil se met à chercher dès qu'il s'ouvre, et de nouveau chaque fois qu'un réglage ou le modèle change. Le reste du programme reste utilisable pendant ce temps. Sa ligne dit alors combien d'os peuvent partir, et de combien les sommets bougent, en moyenne et au plus, dans les unités du modèle. La vue montre le modèle tel qu'il est : rien ne change avant {{UI:bonereduce.apply}}.",
+  "rb.p3": "Certains os restent toujours : un os que le jeu trouve par son nom, un os en panneau, un os qui porte une boîte d'ombre de StarCraft II, un os qu'utilise autre chose que ses propres poids et clés (une partie rigide, une étape de pose, un corps physique, un tissu, un événement), et un os qui porte un nœud qui reste, comme un point d'attache.",
+  "rb.c.quality": "{{UI:bonereduce.quality.medium}} laisse un sommet bouger d'un centième de la hauteur du modèle au plus ; {{UI:bonereduce.quality.low}}, du double ; {{UI:bonereduce.quality.high}}, de la moitié ; {{UI:bonereduce.quality.ultra}}, d'un cinquième.",
+  "rb.w.1": "Ouvrez l'outil. Il cherche aussitôt, avec la qualité {{UI:bonereduce.quality.medium}}, et sa ligne dit combien d'os peuvent partir.",
+  "rb.w.2": "Choisissez une {{UI:bonereduce.quality}} plus faible pour retirer plus d'os, ou plus élevée pour garder le mouvement plus fidèle. Pour garder au moins un certain nombre d'os, cochez {{UI:bonereduce.cap}} et tapez le nombre. Chaque changement relance la recherche.",
+  "rb.w.3": "Appuyez sur {{UI:bonereduce.apply}}. Les os partent, les poids de leurs sommets passent aux os restants, et la sélection est vidée, puisque les nœuds sont renumérotés. {{UI:edit.undo}} rétablit le tout en une seule étape.",
+  "rb.w.4": "Jouez les animations dans <a href=\"animations.html\">Animations</a> pour vérifier que rien ne bouge comme il ne faut pas.",
+  "rb.note": "<strong>Une exportation peut faire de même.</strong> Le choix {{UI:dialog.export.reduce_bones}} des boîtes de dialogue d'exportation en MDX et en M3 retire les os du seul fichier écrit, à la qualité choisie. Le modèle sur lequel vous travaillez garde tous ses os.",
 
   "pm.p1": "Le portrait d'une unité de Warcraft III, le visage dans la console en bas de l'écran, est le modèle vu à travers sa première caméra. Le {{UI:workshop.tool.portrait}} fait de la vue le viseur de cette caméra. Il dessine le cadre du portrait dans la forme même que lui donne le jeu, assombrit ce qui tombe en dehors, et éclaire le modèle comme le jeu éclaire un portrait. Déplacer la vue déplace la caméra.",
   "pm.alt": "Le Créateur de portrait : la tête et les épaules du héros dans un cadre clair, le reste de la vue assombri, et sous le cadre la ligne Portrait 0.08 sur 0.0856, 144 sur 154 px en 1080p. Le panneau contient les sections Caméra, Objectif, Placement, Pose et Studio.",

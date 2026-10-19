@@ -3,13 +3,13 @@
   "title": "Workshop",
   "standfirst": "The Workshop holds the tools that work on the whole model, or that bring something in from another one. Each is a small workspace of its own: picking one changes the ribbon's {{UI:ribbon.group.workshop}} group, the panel, and what the view shows.",
 
-  "alt.shot": "The Workshop: its tool menu open under the ribbon, listing six tools under Animation, four under Scene and one under Camera, with Scene Rescaler ticked, and that tool's form in the panel on the right. Two numbered marks.",
+  "alt.shot": "The Workshop: its tool menu open under the ribbon, listing six tools under Animation, five under Scene and one under Camera, with Scene Rescaler ticked, and that tool's form in the panel on the right. Two numbered marks.",
   "fig.shot": "The {{UI:ribbon.mode.workshop}}, with its tool menu open and the {{UI:workshop.tool.scene_rescale}} picked.",
   "leg.tool": "<strong>The tool button</strong>, first in the {{UI:ribbon.group.workshop}} group, with its menu open. Its tooltip: {{UIT:workshop.tool.tip}}. Whatever else is in the group belongs to the tool that is picked.",
   "leg.panel": "<strong>The {{UI:ribbon.mode.workshop}} panel.</strong> The same choice in a box under {{UI:workshop.tool}}, then the tool's form.",
 
   "for.p1": "The other workspaces each edit one part of a model, one thing at a time. A Workshop tool is a whole job: change the model's size, bring another model's animations across, break a wall into rubble. It asks for a few choices, shows what would happen, and does it in one press.",
-  "for.p2": "There are eleven, in three groups: {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} and {{UI:workshop.category.camera}}.",
+  "for.p2": "There are twelve, in three groups: {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} and {{UI:workshop.category.camera}}.",
 
   "h.tools": "The tools",
   "th.tool": "Tool",
@@ -173,6 +173,18 @@
   "ex.w.3": "Set how to measure, under {{UI:extents.options}}: tick {{UI:extents.particles}} and {{UI:extents.ribbons}} for a model whose effects reach past its meshes, add some {{UI:extents.padding}}, and tick a floor or a glow in the list of ignored geosets to leave it out.",
   "ex.w.4": "Press {{UI:extents.recompute}}. When the stated boxes are already exact, the button is dimmed.",
   "ex.note": "<strong>One animation can stretch the model's box.</strong> The model's box is every animation's together, so a death that throws the body far makes it large for all of them. Untick that animation's {{UI:extents.col.model}} box: it keeps its own box and is left out of the model's.",
+
+  "rb.p1": "{{UI:workshop.tool.reduce_bones}} takes away the bones the model can do without. It looks only at bones with no children. Such a bone goes when the bones left can carry its vertices closely enough, measured over every animation, and its vertices are then weighted to those bones. The bones kept keep their keys, and a parent can go once its children have gone. Fewer bones make a smaller file, with fewer tracks.",
+  "rb.alt": "Reduce Bones on a hero: the panel with Quality at Medium, Stop at unticked beside 32 bones, the line reading 27 of 159 bones can go: the vertices move 0.007 on average, 1.302 at most, and the Apply button.",
+  "rb.fig": "The quality as it comes, on a hero: 27 of his 159 bones can go, and no vertex moves further than 1.3 units, under half a percent of his height.",
+  "rb.p2": "The tool starts looking as soon as it opens, and again whenever a setting or the model changes. The rest of the program can be used meanwhile. Its line then says how many bones can go, and how far the vertices move, on average and at most, in the model's units. The view shows the model as it is: nothing changes until {{UI:bonereduce.apply}}.",
+  "rb.p3": "Some bones always stay: a bone the game finds by name, a billboarded bone, a bone with a StarCraft II shadow box, a bone that something besides its own weights and keys uses (a rigid part, a pose stage, a physics body, a cloth, an event), and a bone that holds a node which stays, such as an attachment point.",
+  "rb.c.quality": "{{UI:bonereduce.quality.medium}} lets a vertex move a hundredth of the model's height at most; {{UI:bonereduce.quality.low}} twice that, {{UI:bonereduce.quality.high}} half of it, {{UI:bonereduce.quality.ultra}} a fifth.",
+  "rb.w.1": "Open the tool. It looks at once, at {{UI:bonereduce.quality.medium}}, and its line says how many bones can go.",
+  "rb.w.2": "Pick a lower {{UI:bonereduce.quality}} to take more bones away, or a higher one to keep the motion closer. To keep at least a number of bones, tick {{UI:bonereduce.cap}} and type the number. Every change starts the tool looking again.",
+  "rb.w.3": "Press {{UI:bonereduce.apply}}. The bones go, their vertices are weighted to the bones left, and the selection is cleared, since the nodes are numbered anew. {{UI:edit.undo}} brings it all back in one step.",
+  "rb.w.4": "Play the animations in <a href=\"animations.html\">Animations</a> to check that nothing moves as it should not.",
+  "rb.note": "<strong>An export can do the same.</strong> The {{UI:dialog.export.reduce_bones}} choice in the MDX and M3 export dialogs takes the bones away from the written file alone, at the quality picked. The model you are working on keeps every bone.",
 
   "pm.p1": "The portrait of a Warcraft III unit, the face in the console at the bottom of the screen, is the model seen through its first camera. The {{UI:workshop.tool.portrait}} turns the view into that camera's viewfinder. It draws the portrait's frame in the game's own shape, darkens what falls outside it, and lights the model as the game lights a portrait. Moving the view moves the camera.",
   "pm.alt": "The Portrait Maker: the hero's head and shoulders inside a bright frame, the rest of the view darkened, and under the frame the line Portrait 0.08 by 0.0856, 144 by 154 px at 1080p. The panel has the sections Camera, Lens, Placement, Pose and Studio.",

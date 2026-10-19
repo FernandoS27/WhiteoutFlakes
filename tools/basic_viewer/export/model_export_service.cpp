@@ -383,6 +383,28 @@ std::vector<u32> ModelExportService::SkinProfileTriangles() const {
     return out;
 }
 
+u32 ModelExportService::ClothsAsBones() const {
+    if (const wem::Document* held = HeldDocument()) {
+        u32 count = 0;
+        for (const wem::Model& model : held->models)
+            for (const wem::Cloth& cloth : model.physics.cloths)
+                count += wem::BakesFullDetail(cloth) ? 1u : 0u;
+        return count;
+    }
+    [[maybe_unused]] const model::Actor* actor = playback_.FocusActor();
+#if WDX_ENABLE_M3
+    if (const io::M3ModelAdapter* m3 = M3SourceOf(actor))
+        return static_cast<u32>(m3->SourceModel().clothPhysics.size());
+#endif
+#if WDX_ENABLE_D3
+    if (auto* d3 = actor && actor->animation.HasSource()
+                       ? dynamic_cast<io::D3ModelAdapter*>(actor->animation.Source().get())
+                       : nullptr)
+        return static_cast<u32>(d3->GetClothOverlays().size());
+#endif
+    return 0;
+}
+
 u32 ModelExportService::PhysicsClips() const {
     if (const wem::Document* held = HeldDocument())
         return static_cast<u32>(wem::UnbakedPhysicsClips(*held).size());

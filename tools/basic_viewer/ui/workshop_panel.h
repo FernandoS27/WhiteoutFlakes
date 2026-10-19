@@ -18,6 +18,7 @@
 #include "ui/anim_layers_editor.h"
 #include "ui/extents_editor.h"
 #include "ui/fracture_editor.h"
+#include "ui/bone_reduce_editor.h"
 #include "ui/key_reduce_editor.h"
 #include "ui/portrait_editor.h"
 #include "ui/pose_stage_editor.h"
@@ -99,6 +100,7 @@ private:
     PoseStageEditor stages_;
     AnimLayersEditor layers_;
     KeyReduceEditor reduce_;
+    BoneReduceEditor bones_;
     SceneRescaleEditor rescale_;
     SceneMergeEditor merge_;
     PortraitEditor portrait_;

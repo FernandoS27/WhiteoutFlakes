@@ -55,6 +55,7 @@ struct InterchangeStaging {
     bool textures = true;
     bool bakePhysics = false;
     std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
+    ::whiteout::models::wem::ClothDetail clothDetail = ::whiteout::models::wem::ClothDetail::Medium;
     /// The clips left out and renamed (`MdxExportOptions::clips`).
     std::vector<ClipPick> clips;
     /// The team colour a StarCraft II or Heroes surface is baked in, packed like

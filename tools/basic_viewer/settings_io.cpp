@@ -291,6 +291,40 @@ void SaveExportPhysics(const ExportPhysicsDefaults& defaults) {
     ini.Save(file);
 }
 
+i32 LoadExportClothDetail() {
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    const std::string* detail = ini.Get("Export.ClothDetail");
+    if (detail == nullptr || detail->size() != 1 || (*detail)[0] < '0' || (*detail)[0] > '4')
+        return 1;
+    return (*detail)[0] - '0';
+}
+
+void SaveExportClothDetail(i32 detail) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    ini.Set("Export.ClothDetail", std::to_string(detail));
+    ini.Save(file);
+}
+
+i32 LoadExportReduceBones() {
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    const std::string* tier = ini.Get("Export.ReduceBones");
+    if (tier == nullptr || tier->size() != 1 || (*tier)[0] < '0' || (*tier)[0] > '4')
+        return 0;
+    return (*tier)[0] - '0';
+}
+
+void SaveExportReduceBones(i32 tier) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    ini.Set("Export.ReduceBones", std::to_string(tier));
+    ini.Save(file);
+}
+
 bool LoadTrackpadNavigation() {
     IniMap ini;
     ini.Load(SettingsIniPath());

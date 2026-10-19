@@ -4289,6 +4289,11 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
         app.Edit().Workshop().tool = WorkshopState::Tool::ReduceKeys;
         return true;
     }
+    // Reduce Bones the same way, its finding started by the panel.
+    if (panel == "edit-workshop-reduce-bones") {
+        app.Edit().Workshop().tool = WorkshopState::Tool::ReduceBones;
+        return true;
+    }
     if (panel.rfind("edit-workshop-soft", 0) == 0) {
         namespace wem = ::whiteout::models::wem;
         WorkshopState& ws = app.Edit().Workshop();

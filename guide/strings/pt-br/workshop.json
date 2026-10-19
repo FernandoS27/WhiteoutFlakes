@@ -3,13 +3,13 @@
   "title": "Oficina",
   "standfirst": "A Oficina reúne as ferramentas que atuam sobre o modelo inteiro, ou que trazem algo de outro modelo. Cada uma é um pequeno espaço de trabalho próprio: escolher uma muda o grupo {{UI:ribbon.group.workshop}} da faixa de opções, o painel e o que a vista mostra.",
 
-  "alt.shot": "A Oficina: o menu de ferramentas dela aberto abaixo da faixa de opções, listando seis ferramentas em Animação, quatro em Cena e uma em Câmera, com Redimensionar cena marcada, e o formulário dessa ferramenta no painel à direita. Duas marcas numeradas.",
+  "alt.shot": "A Oficina: o menu de ferramentas dela aberto abaixo da faixa de opções, listando seis ferramentas em Animação, cinco em Cena e uma em Câmera, com Redimensionar cena marcada, e o formulário dessa ferramenta no painel à direita. Duas marcas numeradas.",
   "fig.shot": "A {{UI:ribbon.mode.workshop}}, com o menu de ferramentas aberto e {{UI:workshop.tool.scene_rescale}} escolhida.",
   "leg.tool": "<strong>O botão de ferramenta</strong>, o primeiro do grupo {{UI:ribbon.group.workshop}}, com o menu aberto. A dica dele: {{UIT:workshop.tool.tip}}. Tudo o mais que há no grupo pertence à ferramenta escolhida.",
   "leg.panel": "<strong>O painel {{UI:ribbon.mode.workshop}}.</strong> A mesma escolha em uma caixa, em {{UI:workshop.tool}}, e depois o formulário da ferramenta.",
 
   "for.p1": "Os outros espaços de trabalho editam, cada um, uma parte de um modelo, uma coisa de cada vez. Uma ferramenta da Oficina é um trabalho inteiro: mudar o tamanho do modelo, trazer as animações de outro modelo, quebrar uma parede em escombros. Ela pede algumas escolhas, mostra o que aconteceria e faz tudo com um único clique.",
-  "for.p2": "São onze, em três grupos: {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} e {{UI:workshop.category.camera}}.",
+  "for.p2": "São doze, em três grupos: {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} e {{UI:workshop.category.camera}}.",
 
   "h.tools": "As ferramentas",
   "th.tool": "Ferramenta",
@@ -173,6 +173,18 @@
   "ex.w.3": "Defina como medir, em {{UI:extents.options}}: marque {{UI:extents.particles}} e {{UI:extents.ribbons}} para um modelo cujos efeitos vão além das malhas dele, adicione um pouco de {{UI:extents.padding}} e marque um chão ou um brilho na lista de geosets ignorados para deixá-lo de fora.",
   "ex.w.4": "Pressione {{UI:extents.recompute}}. Quando as caixas declaradas já estão exatas, o botão fica em cinza.",
   "ex.note": "<strong>Uma única animação pode esticar a caixa do modelo.</strong> A caixa do modelo é a de todas as animações juntas, então uma morte que arremessa o corpo para longe a deixa grande para todas elas. Desmarque {{UI:extents.col.model}} nessa animação: ela mantém a própria caixa e fica fora da do modelo.",
+
+  "rb.p1": "{{UI:workshop.tool.reduce_bones}} tira os ossos de que o modelo pode abrir mão. Ela só olha os ossos sem filhos. Um osso assim sai quando os ossos que ficam conseguem levar os vértices dele de perto o bastante, medido em todas as animações, e os pesos desses vértices passam então para esses ossos. Os ossos mantidos ficam com as chaves deles, e um pai pode sair depois que os filhos dele saíram. Menos ossos dão um arquivo menor, com menos trilhas.",
+  "rb.alt": "Reduzir ossos em um herói: o painel com Qualidade em Média, Parar em desmarcado ao lado de 32 ossos, a linha “27 de 159 ossos podem sair: os vértices se movem 0.007 em média, 1.302 no máximo.” e o botão Aplicar.",
+  "rb.fig": "A qualidade como vem, em um herói: 27 dos 159 ossos dele podem sair, e nenhum vértice se move mais de 1,3 unidade, menos de meio por cento da altura dele.",
+  "rb.p2": "A ferramenta começa a procurar assim que abre, e de novo sempre que um ajuste ou o modelo muda. Enquanto isso, o resto do programa pode ser usado. A linha dela então diz quantos ossos podem sair e quanto os vértices se movem, em média e no máximo, nas unidades do modelo. A vista mostra o modelo como ele está: nada muda até {{UI:bonereduce.apply}}.",
+  "rb.p3": "Alguns ossos sempre ficam: um osso que o jogo encontra pelo nome, um osso com billboard, um osso com uma caixa de sombra do StarCraft II, um osso que algo além dos próprios pesos e chaves usa (uma parte rígida, uma etapa de pose, um corpo de física, um tecido, um evento) e um osso que segura um nó que fica, como um ponto de encaixe.",
+  "rb.c.quality": "{{UI:bonereduce.quality.medium}} deixa um vértice se mover no máximo um centésimo da altura do modelo; {{UI:bonereduce.quality.low}}, o dobro; {{UI:bonereduce.quality.high}}, a metade; {{UI:bonereduce.quality.ultra}}, um quinto.",
+  "rb.w.1": "Abra a ferramenta. Ela procura na hora, com a qualidade em {{UI:bonereduce.quality.medium}}, e a linha dela diz quantos ossos podem sair.",
+  "rb.w.2": "Escolha uma {{UI:bonereduce.quality}} mais baixa para tirar mais ossos, ou uma mais alta para manter o movimento mais fiel. Para manter pelo menos certo número de ossos, marque {{UI:bonereduce.cap}} e digite o número. Cada mudança faz a ferramenta procurar de novo.",
+  "rb.w.3": "Pressione {{UI:bonereduce.apply}}. Os ossos saem, os pesos dos vértices deles passam para os ossos que ficam, e a seleção é limpa, já que os nós são numerados de novo. {{UI:edit.undo}} traz tudo de volta em um único passo.",
+  "rb.w.4": "Reproduza as animações em <a href=\"animations.html\">Animações</a> para conferir que nada se move como não deveria.",
+  "rb.note": "<strong>Uma exportação pode fazer o mesmo.</strong> A opção {{UI:dialog.export.reduce_bones}} das caixas de exportação para MDX e M3 tira os ossos só do arquivo gravado, na qualidade escolhida. O modelo em que você trabalha mantém todos os ossos.",
 
   "pm.p1": "O retrato de uma unidade do Warcraft III, o rosto no console na parte de baixo da tela, é o modelo visto pela primeira câmera dele. O {{UI:workshop.tool.portrait}} transforma a vista no visor dessa câmera. Ele desenha a moldura do retrato no formato do próprio jogo, escurece o que fica fora dela e ilumina o modelo como o jogo ilumina um retrato. Mover a vista move a câmera.",
   "pm.alt": "O Criador de retratos: a cabeça e os ombros do herói dentro de uma moldura clara, o resto da vista escurecido e, abaixo da moldura, a linha Retrato 0.08 por 0.0856, 144 por 154 px em 1080p. O painel tem as seções Câmera, Lente, Posicionamento, Pose e Estúdio.",

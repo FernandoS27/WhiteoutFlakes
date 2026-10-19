@@ -152,6 +152,7 @@
 <a class="sec" href="workshop.html#scene-merge">Scene Merger</a>
 <a class="sec" href="workshop.html#fracture">Fracture</a>
 <a class="sec" href="workshop.html#extents">Extents</a>
+<a class="sec" href="workshop.html#reduce-bones">Reduce Bones</a>
 <a class="sec" href="workshop.html#portrait">Portrait Maker</a>
 </div>
 </div>
@@ -330,7 +331,7 @@
 <p class="standfirst">The Workshop holds the tools that work on the whole model, or that bring something in from another one. Each is a small workspace of its own: picking one changes the ribbon's <span class="ui">Workshop</span> group, the panel, and what the view shows.</p>
 
 <figure class="shot">
-  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="The Workshop: its tool menu open under the ribbon, listing six tools under Animation, four under Scene and one under Camera, with Scene Rescaler ticked, and that tool's form in the panel on the right. Two numbered marks.">
+  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="The Workshop: its tool menu open under the ribbon, listing six tools under Animation, five under Scene and one under Camera, with Scene Rescaler ticked, and that tool's form in the panel on the right. Two numbered marks.">
   <figcaption>The <span class="ui">Workshop</span>, with its tool menu open and the <span class="ui">Scene Rescaler</span> picked.</figcaption>
 </figure>
 <ol class="legend">
@@ -340,7 +341,7 @@
 
 <h2 id="for">What it is for</h2>
 <p>The other workspaces each edit one part of a model, one thing at a time. A Workshop tool is a whole job: change the model's size, bring another model's animations across, break a wall into rubble. It asks for a few choices, shows what would happen, and does it in one press.</p>
-<p>There are eleven, in three groups: <span class="ui">Animation</span>, <span class="ui">Scene</span> and <span class="ui">Camera</span>.</p>
+<p>There are twelve, in three groups: <span class="ui">Animation</span>, <span class="ui">Scene</span> and <span class="ui">Camera</span>.</p>
 
 <h2 id="tools">The tools</h2>
 <div class="tw">
@@ -357,6 +358,7 @@
       <tr><td><a href="#scene-merge"><span class="ui">Scene Merger</span></a></td><td>Brings another model into this one under a group you can select, move, turn and scale. Picking one opens Merge Options, where you choose which of its parts and animations come and how, and what shows when; Shift merges it at once on the defaults. Click a group in the viewport to select it.</td></tr>
       <tr><td><a href="#fracture"><span class="ui">Fracture</span></a></td><td>Breaks the picked meshes into pieces, along planes you place or around a centre. Each piece gets a bone of its own, which physics moves or you key, and a blast can be played on the draft before any of it is made part of the model.</td></tr>
       <tr><td><a href="#extents"><span class="ui">Extents</span></a></td><td>The boxes a model states around itself, each animation and each geoset: what a game culls and picks it by. The viewport draws them around the model as it plays, beside what measuring it again gives. Saving and exporting measure them too; here the model changes only on Recompute.</td></tr>
+      <tr><td><a href="#reduce-bones"><span class="ui">Reduce Bones</span></a></td><td>Takes away the bones the model can do without. A bone with no children goes when the bones left can carry its vertices within the quality, measured over every animation; the bones kept keep their animation. Bones the game finds by name, and bones anything else uses, stay. The model changes only on Apply.</td></tr>
       <tr><td><a href="#portrait"><span class="ui">Portrait Maker</span></a></td><td>Frames the unit&#x27;s portrait as the game&#x27;s console shows it: the viewport looks through the portrait camera, what is outside the portrait is masked, and the model is lit by the portrait&#x27;s own lighting. Moving the view moves the camera.</td></tr>
     </tbody>
   </table>
@@ -806,6 +808,34 @@
   <li>Press <span class="ui">Recompute Extents</span>. When the stated boxes are already exact, the button is dimmed.</li>
 </ol>
 <div class="note"><p><strong>One animation can stretch the model's box.</strong> The model's box is every animation's together, so a death that throws the body far makes it large for all of them. Untick that animation's <span class="ui">In model</span> box: it keeps its own box and is left out of the model's.</p></div>
+
+<h2 id="reduce-bones">Reduce Bones</h2>
+<p><span class="ui">Reduce Bones</span> takes away the bones the model can do without. It looks only at bones with no children. Such a bone goes when the bones left can carry its vertices closely enough, measured over every animation, and its vertices are then weighted to those bones. The bones kept keep their keys, and a parent can go once its children have gone. Fewer bones make a smaller file, with fewer tracks.</p>
+<figure class="shot">
+  <img src="../img/workshop-reduce-bones.webp" width="1600" height="900" loading="lazy" alt="Reduce Bones on a hero: the panel with Quality at Medium, Stop at unticked beside 32 bones, the line reading 27 of 159 bones can go: the vertices move 0.007 on average, 1.302 at most, and the Apply button.">
+  <figcaption>The quality as it comes, on a hero: 27 of his 159 bones can go, and no vertex moves further than 1.3 units, under half a percent of his height.</figcaption>
+</figure>
+<p>The tool starts looking as soon as it opens, and again whenever a setting or the model changes. The rest of the program can be used meanwhile. Its line then says how many bones can go, and how far the vertices move, on average and at most, in the model's units. The view shows the model as it is: nothing changes until <span class="ui">Apply</span>.</p>
+<p>Some bones always stay: a bone the game finds by name, a billboarded bone, a bone with a StarCraft II shadow box, a bone that something besides its own weights and keys uses (a rigid part, a pose stage, a physics body, a cloth, an event), and a bone that holds a node which stays, such as an attachment point.</p>
+<h3>The controls that matter most</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Quality</span></td><td>How far a vertex may end up from where it was: Low lets it stray furthest and takes the most bones away. <span class="ui">Medium</span> lets a vertex move a hundredth of the model's height at most; <span class="ui">Low</span> twice that, <span class="ui">High</span> half of it, <span class="ui">Ultra</span> a fifth.</td></tr>
+      <tr><td><span class="ui">Stop at</span></td><td>Also stop once this many bones are left, whatever the quality allows.</td></tr>
+      <tr><td><span class="ui">Apply</span></td><td>Takes those bones out and weights their vertices to the bones left, as one undo step.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>How the work goes</h3>
+<ol>
+  <li>Open the tool. It looks at once, at <span class="ui">Medium</span>, and its line says how many bones can go.</li>
+  <li>Pick a lower <span class="ui">Quality</span> to take more bones away, or a higher one to keep the motion closer. To keep at least a number of bones, tick <span class="ui">Stop at</span> and type the number. Every change starts the tool looking again.</li>
+  <li>Press <span class="ui">Apply</span>. The bones go, their vertices are weighted to the bones left, and the selection is cleared, since the nodes are numbered anew. <span class="ui">Undo</span> brings it all back in one step.</li>
+  <li>Play the animations in <a href="animations.html">Animations</a> to check that nothing moves as it should not.</li>
+</ol>
+<div class="note"><p><strong>An export can do the same.</strong> The <span class="ui">Reduce bones</span> choice in the MDX and M3 export dialogs takes the bones away from the written file alone, at the quality picked. The model you are working on keeps every bone.</p></div>
 
 <h2 id="portrait">Portrait Maker</h2>
 <p>The portrait of a Warcraft III unit, the face in the console at the bottom of the screen, is the model seen through its first camera. The <span class="ui">Portrait Maker</span> turns the view into that camera's viewfinder. It draws the portrait's frame in the game's own shape, darkens what falls outside it, and lights the model as the game lights a portrait. Moving the view moves the camera.</p>

@@ -540,6 +540,8 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     mdxOptions.profile = options.profile;
     mdxOptions.skinProfile = options.skinProfile;
     mdxOptions.reduceKeys = ExportKeyReduction(options.reduceKeysPercent);
+    mdxOptions.clothDetail = options.clothDetail;
+    mdxOptions.reduceBones = options.reduceBones;
     // The ladder (EDIT_MODE_MODELLING_DESIGN.md §8.3): the dialog's setting,
     // else the flag over the model's own, else the model's own.
     mdxOptions.simplifyLod = MakeLodSimplifier();

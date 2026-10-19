@@ -39,10 +39,12 @@
 #include <whiteout/models/wem/physics/crossing.h>
 #include <whiteout/models/wem/physics/soft_bake.h>
 #include <whiteout/models/wem/retarget.h>
+#include <whiteout/models/wem/skinning/reduce.h>
 #include <whiteout/models/wem/writer.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <functional>
 #include <optional>
@@ -980,6 +982,22 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
     return staged;
 }
 
+/// Each model's bones of the written copy reduced at @p tier
+/// (BONE_REDUCTION_RESEARCH.md §7.3), and what went said in @p out.
+void ReduceExportBones(wem::Document& document, u32 tier, wem::Diagnostics& out) {
+    for (u32 m = 0; m < document.models.size(); ++m) {
+        const wem::skinning::BoneReducePlan plan =
+            wem::skinning::PlanBoneReduction(document, m, wem::skinning::BoneReduceTier(tier));
+        if (!wem::skinning::ApplyBoneReduction(document, m, plan))
+            continue;
+        char line[160];
+        std::snprintf(line, sizeof(line), "%u of %u bones taken out, the vertices %.3f off on average, %.3f at most",
+                      static_cast<unsigned>(plan.dropped.size()), static_cast<unsigned>(plan.bonesBefore),
+                      static_cast<double>(plan.rms), static_cast<double>(plan.worst));
+        out.info(wem::DiagCode::Unspecified, line);
+    }
+}
+
 MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOptions& options) {
     MdxExportResult result;
 
@@ -1121,10 +1139,19 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     // in full detail as bones made from its drivers. The viewport keeps the
     // cage, a hidden geoset the edit actor numbers one per section.
     if (wem::CarriesCloth(*toWrite)) {
-        // Past the export's key reduction, which would still be named.
+        // Past the export's key reduction, which would still be named. The
+        // bones are thinned by its ε themselves: it measures a bone by how far
+        // its vertices move, and a Diablo III cloth's sit on their bone, so it
+        // would take every turn their normals need.
         ProgressOr(options.progress).Begin(ExportStage::Preparing);
-        wem::ExpandClothToBones(writable(), profile, result.diagnostics);
+        wem::ExpandClothToBones(writable(), profile, result.diagnostics,
+                                {options.clothDetail, options.reduceKeys ? &*options.reduceKeys : nullptr});
         wem::DropClothForProfile(writable(), profile, result.diagnostics);
+    }
+    // After the cloth, whose made bones it may thin too.
+    if (options.reduceBones) {
+        ProgressOr(options.progress).Begin(ExportStage::Preparing);
+        ReduceExportBones(writable(), *options.reduceBones, result.diagnostics);
     }
     // What editing leaves behind, before the file is numbered: an event object
     // whose animations were deleted, and the tracks that moved only in them.
@@ -1225,6 +1252,13 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
         if (toWrite != &scratch)
             scratch = *toWrite;
         ApplyExportClipNames(scratch);
+        toWrite = &scratch;
+    }
+    if (options.reduceBones) {
+        if (toWrite != &scratch)
+            scratch = *toWrite;
+        ProgressOr(options.progress).Begin(ExportStage::Preparing);
+        ReduceExportBones(scratch, *options.reduceBones, result.diagnostics);
         toWrite = &scratch;
     }
 

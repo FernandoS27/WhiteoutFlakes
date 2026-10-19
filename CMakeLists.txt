@@ -2527,6 +2527,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/track_set_edits.cpp
     tools/basic_viewer/edit/workshop_donor.cpp
     tools/basic_viewer/edit/edit_workshop.cpp
+    tools/basic_viewer/edit/bone_reduce_tool.cpp
     tools/basic_viewer/edit/key_reduce_tool.cpp
     tools/basic_viewer/edit/portrait.cpp
     tools/basic_viewer/edit/scene_edits.cpp
@@ -2655,6 +2656,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/pose_stage_editor.cpp
     tools/basic_viewer/ui/track_set_editor.cpp
     tools/basic_viewer/ui/anim_layers_editor.cpp
+    tools/basic_viewer/ui/bone_reduce_editor.cpp
     tools/basic_viewer/ui/key_reduce_editor.cpp
     tools/basic_viewer/ui/scene_rescale_editor.cpp
     tools/basic_viewer/ui/extents_editor.cpp

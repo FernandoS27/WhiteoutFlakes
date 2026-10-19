@@ -152,6 +152,7 @@
 <a class="sec" href="workshop.html#scene-merge">场景合并</a>
 <a class="sec" href="workshop.html#fracture">破碎</a>
 <a class="sec" href="workshop.html#extents">范围</a>
+<a class="sec" href="workshop.html#reduce-bones">精简骨骼</a>
 <a class="sec" href="workshop.html#portrait">头像制作</a>
 </div>
 </div>
@@ -330,7 +331,7 @@
 <p class="standfirst">工坊里放着作用于整个模型的工具，或从另一个模型引入内容的工具。每个工具都是一个自成一体的小工作区：选中一个，功能区的<span class="ui">工坊</span>组、面板以及视图显示的内容都会随之改变。</p>
 
 <figure class="shot">
-  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="工坊：它的工具菜单在功能区下方打开，动画下列出六个工具，场景下四个，摄像机下一个，其中场景缩放被勾选，右侧面板里是这个工具的表单。两个带编号的标记。">
+  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="工坊：它的工具菜单在功能区下方打开，动画下列出六个工具，场景下五个，摄像机下一个，其中场景缩放被勾选，右侧面板里是这个工具的表单。两个带编号的标记。">
   <figcaption><span class="ui">工坊</span>，它的工具菜单已打开，选中的是<span class="ui">场景缩放</span>。</figcaption>
 </figure>
 <ol class="legend">
@@ -340,7 +341,7 @@
 
 <h2 id="for">它的用途</h2>
 <p>其他工作区各自编辑模型的一个部分，一次改一样东西。工坊的工具则是一整件活：改变模型的大小，把另一个模型的动画搬过来，把一堵墙打成碎石。它要你做几个选择，显示将会发生什么，然后按一下就全部做完。</p>
-<p>共有十一个，分为三组：<span class="ui">动画</span>、<span class="ui">场景</span>和<span class="ui">摄像机</span>。</p>
+<p>共有十二个，分为三组：<span class="ui">动画</span>、<span class="ui">场景</span>和<span class="ui">摄像机</span>。</p>
 
 <h2 id="tools">工具</h2>
 <div class="tw">
@@ -357,6 +358,7 @@
       <tr><td><a href="#scene-merge"><span class="ui">场景合并</span></a></td><td>将另一个模型并入此模型，置于一个可选择、移动、旋转和缩放的组下。选择模型后会打开合并选项，可在其中选择它的哪些部件和动画以何种方式并入，以及何时显示什么；按住 Shift 则立即以默认设置合并。在视口中单击一个组即可选中它。</td></tr>
       <tr><td><a href="#fracture"><span class="ui">破碎</span></a></td><td>把选中的网格打成碎块，沿你放置的平面切开，或围绕一个中心破碎。每个碎块得到一根自己的骨骼，由物理驱动，或由你设置关键帧；在把任何东西并入模型之前，还可以先在草稿上播放一次冲击。</td></tr>
       <tr><td><a href="#extents"><span class="ui">范围</span></a></td><td>模型为自身、每个动画和每个几何体声明的包围盒：游戏据此剔除和选取模型。视图会在模型播放时将它们绘制在模型周围，并与重新测量的结果并排显示。保存和导出也会测量它们；在这里，只有点击重新计算后模型才会改变。</td></tr>
+      <tr><td><a href="#reduce-bones"><span class="ui">精简骨骼</span></a></td><td>移除模型可以不需要的骨骼。当剩下的骨骼能在质量范围内带动一根无子级骨骼的顶点时（在所有动画中测量），这根骨骼就会被移除；保留的骨骼保持其动画。游戏按名称查找的骨骼，以及其他任何东西用到的骨骼，都会保留。只有点击应用后模型才会改变。</td></tr>
       <tr><td><a href="#portrait"><span class="ui">头像制作</span></a></td><td>按游戏控制台显示的方式为单位头像取景：视图通过头像摄像机观看，头像以外的区域被遮暗，模型使用头像自己的光照。移动视图即移动摄像机。</td></tr>
     </tbody>
   </table>
@@ -806,6 +808,34 @@
   <li>按<span class="ui">重新计算范围</span>。声明的包围盒已经准确无误时，这个按钮变灰。</li>
 </ol>
 <div class="note"><p><strong>一个动画就能把模型的包围盒撑大。</strong>模型的包围盒是所有动画的包围盒合在一起，所以一个把身体抛得很远的死亡动画，会让它对所有动画来说都变得很大。取消勾选这个动画的<span class="ui">计入模型</span>勾选框：它保留自己的包围盒，但不计入模型的包围盒。</p></div>
+
+<h2 id="reduce-bones">精简骨骼</h2>
+<p><span class="ui">精简骨骼</span>会移除模型可以不要的骨骼。它只看没有子级的骨骼。当剩下的骨骼能足够贴近地带动这样一根骨骼的顶点时（在所有动画中测量），这根骨骼就会被移除，它的顶点随之改由那些骨骼加权。保留的骨骼保留各自的关键帧；一根父骨骼在它的子级都被移除之后，也可以被移除。骨骼少了，文件更小，轨道也更少。</p>
+<figure class="shot">
+  <img src="../img/workshop-reduce-bones.webp" width="1600" height="900" loading="lazy" alt="在一个英雄身上使用精简骨骼：面板中质量为中，停止于未勾选、旁边是 32 根骨骼，一行写着“可以移除 27 根骨骼（共 159 根）：顶点平均移动 0.007，最多 1.302。”，以及应用按钮。">
+  <figcaption>默认质量下的一个英雄：他的 159 根骨骼中有 27 根可以移除，没有哪个顶点移动超过 1.3 个单位，不到他身高的百分之零点五。</figcaption>
+</figure>
+<p>工具一打开就开始查找，每当某项设置或模型改变，又会重新查找。在此期间，程序的其他部分照常可用。查找完后，它的那一行会说明有多少根骨骼可以移除，以及顶点平均和最多移动多远，以模型的单位计。视图显示的是模型现在的样子：在按<span class="ui">应用</span>之前，什么都不会改变。</p>
+<p>有些骨骼总会保留：游戏按名称查找的骨骼、公告板骨骼、带有 StarCraft II 阴影盒的骨骼、除了自身的权重和关键帧之外还被别的东西使用的骨骼（刚性部件、姿势阶段、物理刚体、布料、事件），以及挂着一个会保留的节点（例如挂点）的骨骼。</p>
+<h3>最重要的控件</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>控件</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">质量</span></td><td>顶点可以偏离原位多远：低允许偏离最远，移除的骨骼最多。 <span class="ui">中</span>允许顶点最多移动模型高度的百分之一；<span class="ui">低</span>是它的两倍，<span class="ui">高</span>是一半，<span class="ui">极高</span>是五分之一。</td></tr>
+      <tr><td><span class="ui">停止于</span></td><td>剩下这么多骨骼时也停止，无论质量允许多少。</td></tr>
+      <tr><td><span class="ui">应用</span></td><td>移除这些骨骼，并把它们的顶点权重交给剩下的骨骼，作为一步撤销。</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>工作流程</h3>
+<ol>
+  <li>打开工具。它立刻开始查找（质量为<span class="ui">中</span>），它的那一行会说明有多少根骨骼可以移除。</li>
+  <li>选择较低的<span class="ui">质量</span>可以移除更多骨骼，选择较高的则让动作保持得更准确。要至少保留一定数量的骨骼，勾选<span class="ui">停止于</span>并输入数量。每次改动都会让工具重新查找。</li>
+  <li>按<span class="ui">应用</span>。这些骨骼被移除，它们的顶点改由剩下的骨骼加权，选择也被清空，因为节点会重新编号。<span class="ui">撤销</span>一步就能全部恢复。</li>
+  <li>在<a href="animations.html">动画</a>里播放各个动画，检查没有什么动得不对。</li>
+</ol>
+<div class="note"><p><strong>导出也能做同样的事。</strong>导出到 MDX 和 M3 的对话框里有<span class="ui">精简骨骼</span>选项，它按所选质量只从写出的文件中移除骨骼。你正在编辑的模型保留全部骨骼。</p></div>
 
 <h2 id="portrait">头像制作</h2>
 <p>Warcraft III 单位的头像，也就是屏幕底部控制台里的那张脸，是通过模型的第一台摄像机看到的模型。<span class="ui">头像制作</span>把视图变成这台摄像机的取景器。它按游戏自己的形状绘制头像的边框，把落在边框之外的部分压暗，并像游戏照亮头像那样照亮模型。移动视图就是移动摄像机。</p>

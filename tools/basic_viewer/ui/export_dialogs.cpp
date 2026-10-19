@@ -71,6 +71,35 @@ void ReduceKeysRow(bool& on, f32& percent) {
     ImGui::EndDisabled();
 }
 
+/// The tier the row picked, remembered for the next export; the default
+/// where the model has no cloth to show it for.
+wem::ClothDetail ClothDetailOf(u32 cloths, i32 detail) {
+    if (cloths == 0)
+        return wem::ClothDetail::Medium;
+    detail = std::clamp(detail, 0, static_cast<i32>(wem::ClothDetail::Full));
+    SaveExportClothDetail(detail);
+    return static_cast<wem::ClothDetail>(detail);
+}
+
+/// *Reduce bones* (BONE_REDUCTION_RESEARCH.md §7.3): the written copy's bones
+/// as the Workshop's Reduce Bones takes them, off unless asked.
+void ReduceBonesRow(i32& tier) {
+    const char* tiers[] = {i18n::tr("dialog.export.reduce_bones.off"), i18n::tr("bonereduce.quality.low"),
+                           i18n::tr("bonereduce.quality.medium"), i18n::tr("bonereduce.quality.high"),
+                           i18n::tr("bonereduce.quality.ultra")};
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
+    ImGui::Combo(i18n::tr("dialog.export.reduce_bones"), &tier, tiers, IM_ARRAYSIZE(tiers));
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", i18n::tr("dialog.export.reduce_bones.tip"));
+}
+
+/// The tier the row picked, remembered for the next export.
+std::optional<u32> ReduceBonesTier(i32 tier) {
+    tier = std::clamp(tier, 0, 4);
+    SaveExportReduceBones(tier);
+    return tier > 0 ? std::optional<u32>(static_cast<u32>(tier - 1)) : std::nullopt;
+}
+
 std::optional<f32> ReduceKeysPercent(bool on, f32 percent) {
     return on ? std::optional<f32>(percent) : std::nullopt;
 }
@@ -86,6 +115,20 @@ void BakePhysicsRow(u32 bakeable, bool& on) {
     ImGui::Checkbox((std::string(label) + "###bakephysics").c_str(), &on);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", i18n::tr("dialog.export.bake_physics.tip"));
+}
+
+/// *Cloth detail* (BONE_REDUCTION_RESEARCH.md §7.4): shown while the model
+/// carries a cloth the file gets as bones.
+void ClothDetailRow(u32 cloths, i32& detail) {
+    if (cloths == 0)
+        return;
+    const char* tiers[] = {i18n::tr("dialog.export.cloth_detail.low"), i18n::tr("dialog.export.cloth_detail.medium"),
+                           i18n::tr("dialog.export.cloth_detail.high"), i18n::tr("dialog.export.cloth_detail.ultra"),
+                           i18n::tr("dialog.export.cloth_detail.full")};
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
+    ImGui::Combo(i18n::tr("dialog.export.cloth_detail"), &detail, tiers, IM_ARRAYSIZE(tiers));
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", i18n::tr("dialog.export.cloth_detail.tip"));
 }
 
 /// The unit the numbers are written in (FBX_OBJ_DESIGN §16), @p units indexing
@@ -304,6 +347,16 @@ void ExportDialogs::PreparePhysicsChoices() {
     fbx_.Values().bakePhysics = defaults.bakePhysics;
     m3_.Values().baked = baked;
     m3_.Values().bakedKeys = defaults.m3BakedKeys;
+    mdx_.Values().reduceBones = LoadExportReduceBones();
+    m3_.Values().reduceBones = mdx_.Values().reduceBones;
+    const u32 cloths = ctx_.app.Exports().ClothsAsBones();
+    const i32 detail = LoadExportClothDetail();
+    mdx_.Values().cloths = cloths;
+    mdx_.Values().clothDetail = detail;
+    gltf_.Values().cloths = cloths;
+    gltf_.Values().clothDetail = detail;
+    fbx_.Values().cloths = cloths;
+    fbx_.Values().clothDetail = detail;
 }
 
 // ---- The Animations tab --------------------------------------------------------
@@ -832,7 +885,9 @@ void ExportDialogs::MdxRows(MdxChoices& o, bool folderHints) {
     }
     ImGui::EndDisabled();
     ReduceKeysRow(o.reduceKeys, o.reducePercent);
+    ReduceBonesRow(o.reduceBones);
     BakePhysicsRow(BakeableOf(o.bakeable, o.animations), o.bakePhysics);
+    ClothDetailRow(o.cloths, o.clothDetail);
 
     // The particle rows are World of Warcraft's emitters too.
     if (!o.wow)
@@ -883,12 +938,14 @@ MdxExportOptions ExportDialogs::MdxOptionsOf(const MdxChoices& o, bool rememberP
     lods.sourceHadLevels = o.lodSourceHad;
     options.lods = lods;
     options.reduceKeysPercent = ReduceKeysPercent(o.reduceKeys, o.reducePercent);
+    options.reduceBones = ReduceBonesTier(o.reduceBones);
     if (o.bakeable > 0) {
         options.bakePhysics = o.bakePhysics;
         if (o.bakePhysics)
             options.bakeRuns = {ctx_.app.Edit().SharedSimulateRecording()};
         SaveExportPhysics({o.bakePhysics, LoadExportPhysics().m3BakedKeys});
     }
+    options.clothDetail = ClothDetailOf(o.cloths, o.clothDetail);
     options.clips = ClipPicksOf(o.animations);
     // In Edit Mode the dialog's fields are the model's setting (C12),
     // journalled as one entry like the LODs section's.
@@ -925,6 +982,7 @@ void ExportDialogs::M3Rows(M3Choices& o, bool folderHints) {
     ImGui::TextDisabled("%s", i18n::tr("dialog.m3.war3_mod_hint"));
     ImGui::EndDisabled();
     ReduceKeysRow(o.reduceKeys, o.reducePercent);
+    ReduceBonesRow(o.reduceBones);
     CheckRow(o);
     // D6: a baked clip plays its source's physics, or its keys.
     if (o.baked > 0) {
@@ -981,6 +1039,7 @@ M3ExportOptions ExportDialogs::M3OptionsOf(const M3Choices& o) {
     options.sharpenTeamKey = o.sharpenTeamKey;
     options.war3ModTextures = o.war3ModTextures && o.profile == 0;
     options.reduceKeysPercent = ReduceKeysPercent(o.reduceKeys, o.reducePercent);
+    options.reduceBones = ReduceBonesTier(o.reduceBones);
     if (o.baked > 0) {
         options.bakedKeys = o.bakedKeys;
         SaveExportPhysics({LoadExportPhysics().bakePhysics, o.bakedKeys});
@@ -1110,8 +1169,12 @@ void ExportDialogs::OpenCommit(std::filesystem::path archive, CommitGame game) {
         PrepareClipChoices(o.m3.animations, ClipNaming::M3);
     o.mdx.bakeable = mdx_.Values().bakeable;
     o.mdx.bakePhysics = mdx_.Values().bakePhysics;
+    o.mdx.cloths = mdx_.Values().cloths;
+    o.mdx.clothDetail = mdx_.Values().clothDetail;
     o.m3.baked = m3_.Values().baked;
     o.m3.bakedKeys = m3_.Values().bakedKeys;
+    o.mdx.reduceBones = mdx_.Values().reduceBones;
+    o.m3.reduceBones = m3_.Values().reduceBones;
     commit_.Open(std::move(archive));
 }
 
@@ -1267,6 +1330,7 @@ void ExportDialogs::Build() {
             ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.export_hint"));
             ImGui::EndDisabled();
             BakePhysicsRow(BakeableOf(o.bakeable, o.animations), o.bakePhysics);
+            ClothDetailRow(o.cloths, o.clothDetail);
         }); },
         [&](const std::filesystem::path& target, const GltfChoices& o) {
             GltfExportOptions options;
@@ -1278,6 +1342,7 @@ void ExportDialogs::Build() {
                     options.bakeRuns = {ctx_.app.Edit().SharedSimulateRecording()};
                 SaveExportPhysics({o.bakePhysics, LoadExportPhysics().m3BakedKeys});
             }
+            options.clothDetail = ClothDetailOf(o.cloths, o.clothDetail);
             options.clips = ClipPicksOf(o.animations);
             RunExport("Export glTF", "dialog.export.progress", target, exports.PrepareGltf(target, options));
             return true;
@@ -1366,6 +1431,7 @@ void ExportDialogs::Build() {
                 ImGui::SetTooltip("%s", i18n::tr("dialog.fbx.embed.tip"));
             ImGui::EndDisabled();
             BakePhysicsRow(BakeableOf(o.bakeable, o.animations), o.bakePhysics);
+            ClothDetailRow(o.cloths, o.clothDetail);
         }); },
         [&](const std::filesystem::path& target, const FbxChoices& o) {
             FbxExportOptions options;
@@ -1384,6 +1450,7 @@ void ExportDialogs::Build() {
                     options.bakeRuns = {ctx_.app.Edit().SharedSimulateRecording()};
                 SaveExportPhysics({o.bakePhysics, LoadExportPhysics().m3BakedKeys});
             }
+            options.clothDetail = ClothDetailOf(o.cloths, o.clothDetail);
             options.clips = ClipPicksOf(o.animations);
             RunExport("Export FBX", "dialog.export.progress", target, exports.PrepareFbx(target, options));
             return true;

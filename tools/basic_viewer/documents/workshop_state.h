@@ -9,6 +9,7 @@
 
 #include "edit/anim_layers.h"
 #include "edit/anim_transfer.h"
+#include "edit/bone_reduce_tool.h"
 #include "edit/drawn_file.h"
 #include "edit/extents_tool.h"
 #include "edit/fracture_settings.h"
@@ -50,7 +51,8 @@ struct WorkshopState {
         Portrait,
         Fracture,
         Extents,
-        SoftBody
+        SoftBody,
+        ReduceBones
     };
     Tool tool = Tool::AnimTransfer;
     /// The Track Sets tool's set being edited: an index into the model's.
@@ -106,6 +108,9 @@ struct WorkshopState {
 
     /// Reduce Keys (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1).
     edit::KeyReduceState reduce;
+
+    /// Reduce Bones (BONE_REDUCTION_RESEARCH.md §7.3).
+    edit::BoneReduceState bones;
 
     /// Extents (edit/extents_tool.h): what the viewport draws, and the last
     /// measure.
@@ -329,9 +334,10 @@ struct WorkshopState {
 
 /// Whether a session editing @p profile is offered @p tool
 /// (EDIT_MODE_SC2_PROFILE_PLAN.md P13), as `WorkspaceOffered` is for the
-/// workspaces. Under StarCraft II and Heroes: the animation tools; Fracture
-/// and Soft Body come with the Physics workspace (S8), the scene tools after,
-/// and the Portrait Maker never, since it makes Warcraft III's portrait.
+/// workspaces. Under StarCraft II and Heroes: the animation tools and Reduce
+/// Bones; Fracture and Soft Body come with the Physics workspace (S8), the
+/// other scene tools after, and the Portrait Maker never, since it makes
+/// Warcraft III's portrait.
 inline bool WorkshopToolOffered(::whiteout::models::wem::ProfileId profile, WorkshopState::Tool tool) {
     if (!::whiteout::models::wem::IsStarCraft(profile))
         return true;
@@ -341,6 +347,7 @@ inline bool WorkshopToolOffered(::whiteout::models::wem::ProfileId profile, Work
     case WorkshopState::Tool::PoseStages:
     case WorkshopState::Tool::AnimLayers:
     case WorkshopState::Tool::ReduceKeys:
+    case WorkshopState::Tool::ReduceBones:
         return true;
     default:
         return false;

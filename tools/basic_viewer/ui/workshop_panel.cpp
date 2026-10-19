@@ -107,6 +107,7 @@ constexpr WorkshopToolInfo kTools[] = {
     {WorkshopState::Tool::SceneMerge, "workshop.category.scene", "workshop.tool.scene_merge", ui::Icon::Merge},
     {WorkshopState::Tool::Fracture, "workshop.category.scene", "workshop.tool.fracture", ui::Icon::Fracture},
     {WorkshopState::Tool::Extents, "workshop.category.scene", "workshop.tool.extents", ui::Icon::Extents},
+    {WorkshopState::Tool::ReduceBones, "workshop.category.scene", "workshop.tool.reduce_bones", ui::Icon::RemoveBone},
     {WorkshopState::Tool::Portrait, "workshop.category.camera", "workshop.tool.portrait", ui::Icon::Person},
 };
 
@@ -155,7 +156,7 @@ void WorkshopPanel::BuildToolList(ViewerApp& app, bool menu) {
 }
 
 WorkshopPanel::WorkshopPanel(UiContext& ctx, SoftOverlay& soft)
-    : ctx_(ctx), trackSets_(ctx), stages_(ctx), layers_(ctx), reduce_(ctx), rescale_(ctx), merge_(ctx),
+    : ctx_(ctx), trackSets_(ctx), stages_(ctx), layers_(ctx), reduce_(ctx), bones_(ctx), rescale_(ctx), merge_(ctx),
       portrait_(ctx), fracture_(ctx), extents_(ctx), soft_(ctx, soft) {}
 
 bool WorkshopPanel::EraseSelected() {
@@ -212,6 +213,8 @@ void WorkshopPanel::Build() {
             extents_.Build(*session);
         } else if (ws.tool == WorkshopState::Tool::SoftBody) {
             soft_.Build(*session);
+        } else if (ws.tool == WorkshopState::Tool::ReduceBones) {
+            bones_.Build(*session);
         } else {
             // Said until there is a donor; after that the tree wants the room.
             if (!ws.donor)

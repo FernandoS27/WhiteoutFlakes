@@ -100,11 +100,18 @@ struct MdxExportOptions {
     /// further than this share of its height, in percent
     /// (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.2). Unset, every key is written.
     std::optional<f32> reduceKeysPercent;
+    /// The written copy's bones reduced at this tier, 0 Low to 3 Ultra, as the
+    /// Workshop's Reduce Bones does (BONE_REDUCTION_RESEARCH.md §7.3). Unset,
+    /// every bone is written.
+    std::optional<u32> reduceBones;
     /// The physics of every clip it acts in baked into the written copy
     /// (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6, `wem::UnbakedPhysicsClips`), from
     /// the editor's recordings where they still hold.
     bool bakePhysics = false;
     std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
+    /// How many bones a cloth becomes for a game that runs none
+    /// (`wem::ExpandClothToBones`): a tier's, Medium unless asked.
+    ::whiteout::models::wem::ClothDetail clothDetail = ::whiteout::models::wem::ClothDetail::Medium;
     /// The clips left out and renamed; one not listed goes as the export names it.
     std::vector<ClipPick> clips;
 
@@ -124,7 +131,9 @@ struct MdxExportOptions {
         v.optional("lods", lods);
         v.optional("generateLods", generateLods);
         v.optional("reduceKeysPercent", reduceKeysPercent);
+        v.optional("reduceBones", reduceBones);
         v.field("bakePhysics", bakePhysics);
+        v.field("clothDetail", clothDetail);
     }
 };
 
@@ -147,6 +156,8 @@ struct M3ExportOptions {
     /// further than this share of its height, in percent
     /// (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.2). Unset, every key is written.
     std::optional<f32> reduceKeysPercent;
+    /// As `MdxExportOptions::reduceBones`.
+    std::optional<u32> reduceBones;
     /// Baked clips as their keys, their bodies off there (D6); off, from their
     /// source with the game's physics.
     bool bakedKeys = false;
@@ -163,6 +174,7 @@ struct M3ExportOptions {
         v.field("effects", effects);
         v.field("standardRefs", standardRefs);
         v.optional("reduceKeysPercent", reduceKeysPercent);
+        v.optional("reduceBones", reduceBones);
         v.field("bakedKeys", bakedKeys);
     }
 };
@@ -175,6 +187,8 @@ struct GltfExportOptions {
     bool textures = true;
     /// As `MdxExportOptions::bakePhysics`.
     bool bakePhysics = false;
+    /// As `MdxExportOptions::clothDetail`.
+    ::whiteout::models::wem::ClothDetail clothDetail = ::whiteout::models::wem::ClothDetail::Medium;
     std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
     /// As `MdxExportOptions::clips`.
     std::vector<ClipPick> clips;
@@ -184,6 +198,7 @@ struct GltfExportOptions {
         v.field("binary", binary);
         v.field("textures", textures);
         v.field("bakePhysics", bakePhysics);
+        v.field("clothDetail", clothDetail);
     }
 };
 
@@ -251,6 +266,8 @@ struct FbxExportOptions {
     u32 version = 7400;
     /// As `MdxExportOptions::bakePhysics`.
     bool bakePhysics = false;
+    /// As `MdxExportOptions::clothDetail`.
+    ::whiteout::models::wem::ClothDetail clothDetail = ::whiteout::models::wem::ClothDetail::Medium;
     std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
     /// As `MdxExportOptions::clips`.
     std::vector<ClipPick> clips;
@@ -266,6 +283,7 @@ struct FbxExportOptions {
         v.field("triangulate", triangulate);
         v.field("version", version);
         v.field("bakePhysics", bakePhysics);
+        v.field("clothDetail", clothDetail);
     }
 };
 

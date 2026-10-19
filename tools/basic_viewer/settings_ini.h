@@ -131,6 +131,16 @@ struct ExportPhysicsDefaults {
 ExportPhysicsDefaults LoadExportPhysics();
 void SaveExportPhysics(const ExportPhysicsDefaults& defaults);
 
+// `[Export] ClothDetail=`: the export dialogs' *Cloth detail*, into
+// `wem::ClothDetail` (BONE_REDUCTION_RESEARCH.md §7.4); Medium unless set.
+i32 LoadExportClothDetail();
+void SaveExportClothDetail(i32 detail);
+
+// `[Export] ReduceBones=`: the export dialogs' *Reduce bones*, 0 off or the
+// tier + 1 (BONE_REDUCTION_RESEARCH.md §7.3); off unless set.
+i32 LoadExportReduceBones();
+void SaveExportReduceBones(i32 tier);
+
 // `[Input] TrackpadNavigation=`: two fingers on a Mac's trackpad orbit the view
 // instead of zooming it (app/orbit_camera_input.h). On unless set to 0; read
 // on a Mac alone.

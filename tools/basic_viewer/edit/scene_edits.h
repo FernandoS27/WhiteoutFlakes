@@ -23,6 +23,10 @@
 #include <utility>
 #include <vector>
 
+namespace whiteout::models::wem::skinning {
+struct BoneReducePlan;
+}
+
 namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
@@ -145,6 +149,11 @@ SceneImageEdit RescaleSceneEdit(wem::Document& document, u32 model, f32 factor,
 /// entry; empty when refused.
 SceneImageEdit MergeSceneEdit(wem::Document& document, u32 model, wem::Document donor, u32 from,
                               const wem::MergeOptions& options, wem::MergeResult* result = nullptr);
+
+/// @p plan applied (`wem::skinning::PlanBoneReduction`, the Reduce Bones
+/// tool): its vertices weighted anew, then its bones taken out with their
+/// channels, as one entry; empty when it drops none.
+SceneImageEdit ReduceBonesEdit(wem::Document& document, u32 model, const wem::skinning::BoneReducePlan& plan);
 
 /// The before of a placement of @p nodes (ascending) in @p model: the nodes,
 /// the meshes riding them, the channel table, and the clips it can write.

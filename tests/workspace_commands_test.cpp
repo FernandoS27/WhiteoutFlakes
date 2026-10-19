@@ -310,6 +310,8 @@ TEST_CASE("The scene: rescale, portrait, extents, merged and removed meshes, the
     CHECK_FALSE(Call(session, "scene_rescale", R"({"factor":1})").ok);
     UndoesWhole(session, "scene_portrait", "{}");
     AtMostOneStep(session, "model_extents", "{}");
+    CHECK_FALSE(Call(session, "scene_reduce_bones", R"({"quality":"best"})").ok);
+    UndoesWhole(session, "scene_reduce_bones", R"({"quality":"low","keep":8})");
 
     edit::EditSession boxes = Classic();
     const std::string a = Ok(boxes, "mesh_create", R"({"primitive":"box"})").data.stringOf("mesh");
