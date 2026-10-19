@@ -35,6 +35,9 @@
 #include "io/m3/m3_model_adapter.h"
 #include "export/m3_save.h"
 #endif
+#if WDX_ENABLE_D3
+#include "io/d3/d3_model_adapter.h"
+#endif
 
 #include <whiteout/models/wem/physics/bake.h>
 #if WDX_ENABLE_M2
@@ -384,22 +387,33 @@ u32 ModelExportService::PhysicsClips() const {
     if (const wem::Document* held = HeldDocument())
         return static_cast<u32>(wem::UnbakedPhysicsClips(*held).size());
     const model::Actor* actor = playback_.FocusActor();
-#if WDX_ENABLE_M3
     // From a Preview there is no document yet, and an `.m3` switches its
-    // bodies and cloths clip by clip: the model converted as its export
-    // converts it, and read by the rule.
-    if (const io::M3ModelAdapter* m3 = M3SourceOf(actor)) {
-        if (m3->SourceModel().rigidBodies.empty() && m3->SourceModel().clothPhysics.empty())
-            return 0;
-        auto* source = dynamic_cast<renderer::model::IModelSource*>(actor->animation.Source().get());
+    // bodies and cloths clip by clip, a Diablo III actor collapses where its
+    // animations say: the model converted as its export converts it, and read
+    // by the rule.
+#if WDX_ENABLE_M3 || WDX_ENABLE_D3
+    const auto converted = [&](renderer::model::IModelSource& source) {
         io::WemExportOptions options;
         if (const wem::ProfileId game = documents_.ActiveState().sourceGame; game != wem::ProfileId::Count)
             options.m3Profile = game;
-        const io::WemExportResult converted =
-            io::ExportModelToWem(*source, service_.Scene().ActiveContentProvider(), options);
-        return converted.ok() && converted.document
-                   ? static_cast<u32>(wem::UnbakedPhysicsClips(*converted.document).size())
-                   : 0u;
+        const io::WemExportResult result =
+            io::ExportModelToWem(source, service_.Scene().ActiveContentProvider(), options);
+        return result.ok() && result.document ? static_cast<u32>(wem::UnbakedPhysicsClips(*result.document).size())
+                                              : 0u;
+    };
+#endif
+#if WDX_ENABLE_M3
+    if (const io::M3ModelAdapter* m3 = M3SourceOf(actor)) {
+        if (m3->SourceModel().rigidBodies.empty() && m3->SourceModel().clothPhysics.empty())
+            return 0;
+        return converted(*dynamic_cast<renderer::model::IModelSource*>(actor->animation.Source().get()));
+    }
+#endif
+#if WDX_ENABLE_D3
+    if (auto* d3 = actor && actor->animation.HasSource()
+                       ? dynamic_cast<io::D3ModelAdapter*>(actor->animation.Source().get())
+                       : nullptr) {
+        return d3->HasPhysicsRig() || !d3->GetClothOverlays().empty() ? converted(*d3) : 0u;
     }
 #endif
 #if WDX_ENABLE_M2

@@ -1121,6 +1121,8 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     // in full detail as bones made from its drivers. The viewport keeps the
     // cage, a hidden geoset the edit actor numbers one per section.
     if (wem::CarriesCloth(*toWrite)) {
+        // Past the export's key reduction, which would still be named.
+        ProgressOr(options.progress).Begin(ExportStage::Preparing);
         wem::ExpandClothToBones(writable(), profile, result.diagnostics);
         wem::DropClothForProfile(writable(), profile, result.diagnostics);
     }

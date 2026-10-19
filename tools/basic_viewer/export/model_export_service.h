@@ -172,8 +172,9 @@ public:
 
     /// The clips an export to a game without physics can bake its physics into
     /// (`wem::UnbakedPhysicsClips`): the held document's, else a Preview's
-    /// parsed `.m2`, whose `.phys` runs in every clip, or a Preview's `.m3`
-    /// converted as its export converts it. 0 for anything else.
+    /// parsed `.m2`, whose `.phys` runs in every clip, or a Preview's `.m3` or
+    /// Diablo III actor converted as its export converts it. 0 for anything
+    /// else.
     u32 PhysicsClips() const;
 
     /// The clips of a World of Warcraft model on screen, as its export lists

@@ -27,6 +27,8 @@
 #include <whiteout/models/m3/engine_compat.h>
 #include <whiteout/models/m3/writer.h>
 #include <whiteout/models/mdx/parser.h>
+#include <whiteout/models/wem/anim/track_read.h>
+#include <whiteout/models/wem/physics/crossing.h>
 #include <whiteout/textures/texture.h>
 
 #include <algorithm>
@@ -369,6 +371,31 @@ void BakeD3AlphaChains(wem::Document& document, io::IContentProvider* provider,
 // Clips
 // ---------------------------------------------------------------------------
 
+/// A Diablo III death collapses where its animation fires the collapse, which
+/// the import keyed as the death rig's drop. Renamed Death, a clip that fires
+/// none would drop the rig at its start by the name (the switch rule's *On
+/// death*), so it is keyed not to.
+void KeepDeathRigsUp(wem::Document& document, wem::Clip& clip) {
+    if (clip.model >= document.models.size() || clip.containers.empty())
+        return;
+    wem::Model& model = document.models[clip.model];
+    for (const wem::PhysicsRig& rig : model.physics.rigs) {
+        if (rig.start != wem::RigStart::OnDeath)
+            continue;
+        const u32 channel = wem::PhysicsSwitchChannel(model, rig.id, wem::Channel::PhysicsRagdoll);
+        if (wem::FindSubTrack(clip, channel) != nullptr)
+            continue;
+        wem::SubTrack track;
+        track.channel = channel;
+        track.interp = wem::Interpolation::Step;
+        track.times.push_back(0.0f);
+        const f32 up = 0.0f;
+        const u8* bytes = reinterpret_cast<const u8*>(&up);
+        track.values.assign(bytes, bytes + sizeof(f32));
+        clip.containers.front().subTracks.push_back(std::move(track));
+    }
+}
+
 /// Rename Diablo III clips to the StarCraft II vocabulary.
 ///
 /// A D3 clip is named for its `.ani` — `barbarian_male_1HS_Attack_01` — and
@@ -402,6 +429,8 @@ void RestateD3SequenceNames(wem::Document& document, wem::Diagnostics& diagnosti
             }
             const int n = ++counts[row.target];
             clip.name = std::string(row.target) + (n < 10 ? " 0" : " ") + std::to_string(n);
+            if (std::string_view(row.target) == "Death")
+                KeepDeathRigsUp(document, clip);
             ++renamed;
             break;
         }

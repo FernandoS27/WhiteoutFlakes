@@ -1085,6 +1085,15 @@ if(WDX_ENABLE_D3)
         # source -- it links no Snowball at all, but it is the simulation the
         # option turns off.
         wdx_add_test(d3_cloth_test d3_cloth_test.cpp)
+        # Diablo III's physics exported over the install: the bake for a game
+        # with none, the restatement for StarCraft II (D3_PHYSICS_PLAN.md
+        # *Export bake*). Hidden: `[.d3-export-bake]`, `[.d3-cloth-parity]`,
+        # `[.d3-cloth-rest]`, `[.d3-cloth-seed]`, `[.d3-ragdoll-events]`.
+        if(WDX_ENABLE_M3)
+            wdx_add_edit_test(d3_physics_export_test d3_physics_export_test.cpp)
+            target_link_libraries(d3_physics_export_test PRIVATE snowball WhiteoutFlakesConvert)
+            target_include_directories(d3_physics_export_test PRIVATE ${CMAKE_SOURCE_DIR}/externals/WhiteoutLib/tests)
+        endif()
     endif()
 endif()
 # The settle helper the SC2 and D3 stages share, against a bare Snowball scene.
