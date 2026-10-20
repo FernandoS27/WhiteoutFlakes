@@ -44,6 +44,8 @@ struct VulkanDeviceState {
 
     // The device clamps depth for a pipeline with depthClip off.
     bool depthClamp = false;
+    // samplerAnisotropy is enabled, up to this many taps (0 = not supported).
+    f32 maxSamplerAnisotropy = 0.0f;
 
     u64 minUniformBufferAlign = 256;
 
@@ -113,7 +115,13 @@ inline constexpr u32 kSamplerSetIndex = 2;
 inline constexpr u32 kStageBindingShift = 16;
 inline constexpr u32 kCbBindingCount = 32;
 inline constexpr u32 kSrvBindingCount = 32;
-inline constexpr u32 kSamplerBindingCount = 32;
+// PS t16..t19 as TEXTURES (Diablo III's landscape programs read t16/t17): set 1
+// bindings 36..39, since the PS storage buffers below hold 32..35. Their
+// samplers have nothing to dodge, so PS s16..s19 run on to 32..35.
+inline constexpr u32 kPsHighSrvBase = 36;
+inline constexpr u32 kPsHighSrvCount = 4;
+inline constexpr u32 kSrvImageCount = kSrvBindingCount + kPsHighSrvCount;
+inline constexpr u32 kSamplerBindingCount = 32 + kPsHighSrvCount;
 
 // Structured-buffer SRVs share set 1 with the textures, past both stages'
 // texture ranges: PS t16..t19 at 32..35 (the WC3 3.0.0 cluster buffers are

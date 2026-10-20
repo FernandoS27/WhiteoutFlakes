@@ -663,6 +663,39 @@ public:
         d3DistortionDebugBuffer_.store(on);
     }
 
+    // ---- Texture filtering ----
+    // Taps for the samplers whose content asks for anisotropic filtering
+    // (a Diablo III stage's filter 4 or 6). 1 turns it off.
+    u32 TextureAnisotropy() const {
+        return textureAnisotropy_.load();
+    }
+    void SetTextureAnisotropy(u32 taps) {
+        textureAnisotropy_.store(taps < 1 ? 1 : (taps > 16 ? 16 : taps));
+    }
+
+    // ---- Bloom (Diablo III) ----
+    // The game's own alpha-masked bloom (render::post_process, D3 rule). On by
+    // default: it is part of the retail frame, and every glow pass writes the
+    // scene alpha for it. Separate from BloomEnabled, which is Reforged's.
+    bool D3BloomEnabled() const {
+        return d3BloomEnabled_.load();
+    }
+    void SetD3BloomEnabled(bool on) {
+        d3BloomEnabled_.store(on);
+    }
+
+    // ---- Retail programs (Diablo III) ----
+    // On by default: a pass draws through its reconstructed retail programs
+    // where the bundles carry them. Off draws every pass through
+    // D3StandardShading's own shader, the A/B a render gate needs to tell an
+    // input problem from a program one.
+    bool D3RetailProgramsEnabled() const {
+        return d3RetailPrograms_.load();
+    }
+    void SetD3RetailProgramsEnabled(bool on) {
+        d3RetailPrograms_.store(on);
+    }
+
     // ---- Multi-texture particles (WoW) ----
     // On by default, and for the same reason refraction is: 23 253 emitters
     // across 5 239 shipped `.m2` combine three textures, and off is not a
@@ -975,6 +1008,9 @@ private:
     std::atomic<bool> refractionDebugMask_{false};
     std::atomic<bool> d3DistortionEnabled_{true};
     std::atomic<bool> d3DistortionDebugBuffer_{false};
+    std::atomic<bool> d3BloomEnabled_{true};
+    std::atomic<bool> d3RetailPrograms_{true};
+    std::atomic<u32> textureAnisotropy_{16};
     std::atomic<bool> multiTexParticlesEnabled_{true};
     std::atomic<bool> dofEnabled_{false};
     std::atomic<u32> dofFocusDistance_{0};            // 0.0f — disables the pass

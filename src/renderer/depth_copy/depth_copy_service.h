@@ -22,7 +22,7 @@ struct DepthCopyConstants {
     Matrix44f invViewProj;    ///< transposed for upload
     f32 cameraPos[4] = {};    ///< .w = 1 with a ground plane
     f32 cameraForward[4] = {}; ///< .w = the ground's height
-    f32 viewport[4] = {};
+    f32 viewport[4] = {};      ///< .xy size; .z = 1 copies DEVICE depth, not linear
 };
 static_assert(sizeof(DepthCopyConstants) == 128, "DepthCopyConstants must match DepthCopyCB");
 

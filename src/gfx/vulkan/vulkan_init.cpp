@@ -405,6 +405,11 @@ bool CreateLogicalDevice(VulkanDeviceState& state) {
     // RasterizerDesc::depthClip off, where the device has it.
     coreFeatures.depthClamp = state.physicalDevice.getFeatures().depthClamp;
     state.depthClamp = coreFeatures.depthClamp == vk::True;
+    // SamplerDesc::maxAnisotropy, where the device has it.
+    coreFeatures.samplerAnisotropy = state.physicalDevice.getFeatures().samplerAnisotropy;
+    state.maxSamplerAnisotropy = coreFeatures.samplerAnisotropy == vk::True
+                                     ? state.physicalDevice.getProperties().limits.maxSamplerAnisotropy
+                                     : 0.0f;
 
     std::vector<const char*> deviceExts = {
         VK_KHR_SWAPCHAIN_EXTENSION_NAME,
@@ -520,9 +525,11 @@ bool CreatePipelineLayout(VulkanDeviceState& state) {
         return false;
     {
         std::vector<vk::DescriptorSetLayoutBinding> bindings;
-        bindings.reserve(kSrvBindingCount + kStorageBindingCount);
-        for (u32 i = 0; i < kSrvBindingCount; ++i)
-            bindings.push_back({.binding = i,
+        bindings.reserve(kSrvImageCount + kStorageBindingCount);
+        for (u32 i = 0; i < kSrvImageCount; ++i)
+            bindings.push_back({.binding = i < kSrvBindingCount
+                                               ? i
+                                               : kPsHighSrvBase + (i - kSrvBindingCount),
                                 .descriptorType = vk::DescriptorType::eSampledImage,
                                 .descriptorCount = 1,
                                 .stageFlags = bothStages});
@@ -617,7 +624,7 @@ bool CreatePerFrameContexts(VulkanDeviceState& state) {
     constexpr u32 kSetsPerDraw = 2;
     constexpr u32 kMaxDrawsPerFrame = 4096;
     constexpr u32 kMaxSetsPerFrame = kMaxDrawsPerFrame * kSetsPerDraw;
-    constexpr u32 kMaxSrvsPerFrame = kMaxDrawsPerFrame * kSrvBindingCount;
+    constexpr u32 kMaxSrvsPerFrame = kMaxDrawsPerFrame * kSrvImageCount;
     constexpr u32 kMaxSamplersPerFrame = kMaxDrawsPerFrame * kSamplerBindingCount;
     // Uniform + storage descriptors back the compute path (frame-capture
     // copy shader); a small pool is plenty — a handful of dispatches/frame.

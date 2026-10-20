@@ -120,6 +120,9 @@ private:
         /// `lighting` is: it changes the vertex shader *and* the declared input
         /// elements, so it has to select a PSO.
         bool skinned = false;
+        /// Leave the target's alpha alone: in a Diablo III frame it is the bloom
+        /// mask, and a stand-in surface must not glow.
+        bool keepAlpha = false;
 
         bool operator==(const PsoKey&) const = default;
     };
@@ -167,6 +170,7 @@ private:
     Matrix44f passProj_ = Matrix44f::identity();
     Vector3f passCameraPos_ = {0.0f, 0.0f, 0.0f};
     core::UnlitLightingModel passLighting_ = core::UnlitLightingModel::Flat;
+    bool passKeepAlpha_ = false;
 
     // Actors already warned about a missing NORMAL, so the message is once
     // per model rather than once per geoset per frame.

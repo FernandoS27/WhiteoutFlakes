@@ -39,7 +39,11 @@ struct RenderTarget {
     // writing through a PSO whose RTV format is not the view's.
     gfx::Format colorFormat = gfx::Format::Unknown;
 
+    // The offscreen scene. Float for every HDR profile; a profile that renders
+    // a gamma scene offscreen (IRenderProfile::OffscreenScene) gets it in its
+    // own format, and `hdrColorFormat` says which this one is.
     gfx::TextureHandle hdrColor = gfx::TextureHandle::Invalid;
+    gfx::Format hdrColorFormat = gfx::Format::Unknown;
     gfx::TextureHandle depth = gfx::TextureHandle::Invalid;
 
     // G-buffer auxiliary color attachments. The HD opaque scene pass binds

@@ -14,8 +14,33 @@
 #include "whiteout/flakes/types.h"
 
 #include <array>
+#include <vector>
 
 namespace whiteout::flakes::renderer::particle::d3 {
+
+/// The `.prt`'s own trigger messages (`ParticleSystem_FireTriggeredEvents`
+/// S:0x71000BD510); D3_RENDER_AUDIT re_round2 §1 has who fires each.
+inline constexpr i32 kPrtMsgSpawned = 3000;
+inline constexpr i32 kPrtMsgReleased = 3001;
+inline constexpr i32 kPrtMsgStopping = 3002;
+inline constexpr i32 kPrtMsgParticleBorn = 3500;
+inline constexpr i32 kPrtMsgParticleDied = 3501;
+
+/// One of those events, effect groups expanded at load: a system to spawn, or
+/// a stop of the ones an earlier spawn with the same key started.
+struct PrtEvent {
+    i32 message = 0;
+    /// 0 follows its owner, 25 stays where it spawned; 1, 7 and 26 stop.
+    i32 triggerType = 0;
+    u32 key = 0;
+    i32 snoParticle = -1;
+    f32 delay = 0.0f;  ///< seconds
+    f32 repeat = 0.0f; ///< seconds between re-fires while the owner lives; 0 fires once
+    /// The spawned system's mode-1 driver t when authored; otherwise the
+    /// owner's (0 for the system, a particle's step length for a particle).
+    bool driverOverride = false;
+    f32 driverT = 0.0f;
+};
 
 struct EmitterDesc {
     // ---- system ----
@@ -90,6 +115,26 @@ struct EmitterDesc {
     f32 actorScale = 1.0f;
     f32 actorScaleRandom = 0.0f;
 
+    /// The `.prt`'s own events this renderer serves — systems it spawns and
+    /// stops — and `nMaxInstances`, the most of this system a scene holds at
+    /// once when an event spawns it (0: no cap).
+    std::vector<PrtEvent> events;
+    i32 maxInstances = 0;
+
+    /// A type-9 system's bodies: its `snoPhysics` record as
+    /// `ParticleBodySolver_Step` (S:0x71001F9AF0) reads it, in `.prt` units.
+    /// See D3_RENDER_AUDIT/re_round2.md §9.
+    struct Body {
+        bool present = false;
+        u32 flags = 0;            ///< `dwFlags`: 0x2 never sleeps, 0x4 gravity, 0x100 clamp, 0x4000 random
+        f32 drag = 0.0f;          ///< `flUnread2C`, applied per step
+        f32 gravityOffset = 0.0f; ///< `accUnread30`, x3600, onto -43.2 on Z
+        f32 accelCap = 0.0f;      ///< `accUnread34`, x3600
+        f32 randomMin = 0.0f;     ///< `accUnread3C`, x3600, per axis
+        f32 randomRange = 0.0f;   ///< `accUnread40`
+    };
+    Body body;
+
     /// @brief Does an emission of this system produce a whole ACTOR rather than
     ///        a particle? Types 1, 3 and 4 with an actor — the
     ///        `(type - 3) < 2 || type == 1` branch of `ParticleSystem_EmitParticle`,
@@ -108,6 +153,20 @@ struct EmitterDesc {
 
     bool Has(PrtFlag f) const {
         return d3::Has(prtFlags, f);
+    }
+
+    /// @brief `billboardParams`: `Particle_PrepareSystemDrawRecord`'s flag word
+    ///        (W:0x77E552) as `Particle_DrawBatch` expands it (W:0x77C24B).
+    ///        .x shades by the facing normal (prtFlags bit 1); .y orients by the
+    ///        particle's own quaternion rather than the camera's (the spin
+    ///        capability, or a mode outside 0, 8 and 10); .z folds the quad
+    ///        onto its origin (prtFlags bit 7).
+    Vector4f BillboardParams() const {
+        const bool own = Cap(kCapSpin) || (renderMode != PrtRenderMode::CameraGated &&
+                                           renderMode != PrtRenderMode::UnorientedAlt &&
+                                           renderMode != PrtRenderMode::GroundAlt);
+        return {(prtFlags & 0x2u) != 0 ? 1.0f : 0.0f, own ? 1.0f : 0.0f,
+                (prtFlags & 0x80u) != 0 ? 1.0f : 0.0f, 0.0f};
     }
 
     const Path& Channel(i32 id) const {

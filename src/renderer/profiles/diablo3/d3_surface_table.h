@@ -39,7 +39,9 @@
 #include "core/surface_vocabulary.h"
 #include "whiteout/flakes/types.h"
 
+#include "io/d3/d3_program_key.h"
 #include "io/d3/d3_types.h"
+#include "renderer/profiles/diablo3/d3_light_rig.h"
 
 #include <whiteout/sno/d3/native/d3_native.h>
 
@@ -210,14 +212,18 @@ struct D3PassState {
     ///
     /// Non-zero on 28 passes, and the names say what for — `highlight_ztest`,
     /// `mesh_overlay`, and ten `particle_*_biased` variants that exist to stop
-    /// a sprite z-fighting the surface it sits on. Applied in the vertex
-    /// shader, as `z += bias * w`: D3D9's state is a float in depth units,
-    /// while every modern API takes an integer scaled by the depth format's
-    /// own quantum, and this build's format is not fixed. `sub_73D940` also
-    /// raises SLOPESCALEDEPTHBIAS to 1.5 when the bias is positive; that half
-    /// is not reproduced — 9 passes, 6 of them shadow cookies nothing here
-    /// draws.
+    /// a sprite z-fighting the surface it sits on. A retail program leaves it
+    /// to the rasteriser, with the 1.5 slope `sub_73D940` adds when it is
+    /// positive; the fallback shader applies it in its vertex stage, as
+    /// `z += bias * w`, and without the slope.
     f32 depthBias = 0.0f;
+
+    /// @brief `RenderParams::dwConstantColor`, a D3DCOLOR: what
+    ///        `Render_BindShaderPass` uploads as `Constant0`.
+    u32 constantColor = 0xFFFFFFFFu;
+    /// @brief TAG_VS_TIMER_PERIOD (0xA0004), seconds: the cycle `randFloat.zw`
+    ///        runs over.
+    f32 timerPeriod = 1.0f;
 
     /// @brief 0 solid, 1 wireframe, 2 solid with flat shading (`sub_73D6C0`
     ///        sets FILLMODE and SHADEMODE from the one field). One shipped
@@ -267,6 +273,9 @@ struct D3PassState {
     /// half of every cape. Set alongside `cull` rather than folded into it, so
     /// the field keeps saying what the asset says.
     bool twoSidedPair = false;
+    /// TAG_VS_FLIP_NORMAL_BACKFACE (0xA003D): the back pass of such a pair,
+    /// whose program negates the normal.
+    bool flipBackface = false;
     u8 alphaRef = 0;   ///< 0..255; 0 = no alpha test.
 
     /// @brief One bit per declared `EMaterialTextureType`. A type is always a
@@ -340,6 +349,18 @@ struct D3PassState {
     /// where the original multiplies washed Imperius's wings from fire to
     /// white smoke.
     bool glowLights = false;
+
+    /// @brief Is this an irradiance program (`ActorIrrad.fx`), whose light is
+    ///        `2 * irr(N) * ambient + diffuse`?
+    bool irradiance = false;
+
+    /// @brief How many lights of each type the pass's program takes.
+    D3LightCaps lightCaps;
+
+    /// @brief Is this a level's own program (Scene, Prop, Landscape, the water,
+    ///        puddle and fog families), lit by the scene lights rather than the
+    ///        actor ones? See D3LightRigs::Rig.
+    bool sceneLights = false;
 
     /// @brief Does this pass receive the scene's lights at all?
     ///
@@ -513,16 +534,85 @@ struct D3PassState {
     f32 alphaGain = 1.0f;
 };
 
+/// @brief One texture stage of a pass, bound the way
+///        `Render_ResolveMaterialTextureStages` binds it: the register is the
+///        stage's POSITION in the pass, the texture the material entry of the
+///        stage's TYPE, and a core asset where the material has none.
+struct D3StageBinding {
+    i32 type = 0; ///< `EMaterialTextureType`; 0 = an unused stage.
+    /// Index into the adapter's CollectD3Textures order, or -1: then @ref core
+    /// binds.
+    i32 textureId = -1;
+    ::whiteout::flakes::io::D3CoreTexture core = ::whiteout::flakes::io::D3CoreTexture::Black;
+    bool cube = false;     ///< Sampled as a cube (type 8).
+    u32 wrapBits = 0x3;    ///< D3StageWrapBits.
+    u32 filter = 3;        ///< `dwFilter`: 1 point, 3 linear, 4/6 anisotropic.
+    f32 lodBias = 0.0f;    ///< `flMipMapLodBias`, added to the global bias (0).
+    /// `matTex[stage]` at rest: the bound entry's transform. A mode-1 entry with
+    /// no authored matrix uploads ZEROS, as the engine does; a stage with no
+    /// entry uploads nothing, which here is the identity.
+    Matrix44f uvTransform = Matrix44f::identity();
+    i32 uvTransformId = -1; ///< Palette id when the entry animates.
+};
+
+/// @brief Which half of a fade a draw belongs to.
+///
+/// `ActorModel_EmitSubObjectDrawCalls` draws a sub-object's opaque-chain Shaders
+/// at full alpha and swaps to its translucent-chain Shaders below 1. Where the
+/// two chains resolve to one asset its passes draw either way.
+enum class D3FadeRole : u8 {
+    Always,
+    OpaqueOnly, ///< Hidden while the element alpha is below 1.
+    FadedOnly,  ///< Drawn only while the element alpha is below 1.
+};
+
+/// @brief The sub-object's own shader parameters (`SubObjectAppearance::
+///        arShaderParams`), which CBMain reads beside the pass's. Defaults are
+///        the engine's for an absent tag (W:0x14B1098).
+struct D3SurfaceTags {
+    f32 edgeAlpha = 1.0f;        ///< 0x30100: scales `edgealphaParams.x`.
+    f32 edgeGlow = 1.0f;         ///< 0x30101: `edgealphaParams.y`.
+    f32 normalMapScale = 1.0f;   ///< 0x30102.
+    f32 hitFlashExponent = 0.5f; ///< 0x30405: `hitFlashColorAdd.w`.
+    /// 0x30300..0x30303: the appearanceFX curve, its two parameters and its
+    /// period. Mode 0 leaves `appearanceFX` at (1, 0, 0, 0).
+    i32 fxMode = 0;
+    f32 fxA = 0.0f;
+    f32 fxB = 0.0f;
+    f32 fxPeriod = 0.0f;
+
+    /// @brief `appearanceFX` at @p seconds, for an actor born at 0
+    ///        (`sub_746D10`).
+    Vector4f AppearanceFx(f32 seconds) const;
+};
+
+/// @brief Read @p params, the variant's tag map.
+D3SurfaceTags D3SurfaceTagsOf(std::span<const d3n::TagMapEntry> params);
+
 struct D3Surface {
     bool valid = false; ///< Resolved to a material with at least one texture.
-    /// @brief Vanish below alpha 1 rather than drawing opaque.
-    ///
-    /// ActorModel_EmitSubObjectDrawCalls picks `rec[24]` (opaque) or `rec[28]`
-    /// (translucent) and **skips the sub-object entirely** when the chosen id
-    /// is -1. We cannot swap programs we do not have, so the surviving half of
-    /// that behaviour is this: a sub-object with no translucent variant
-    /// disappears when faded instead of popping to opaque.
-    bool noTranslucentVariant = false;
+
+    // ---- Which draw this is (D3SurfaceTable::Draws) ---------------------------
+    u32 geoset = 0;
+    /// Index of this pass in its `Shaders` asset.
+    u32 passIndex = 0;
+    i32 shadersSno = -1;
+    std::string shadersName;
+    /// The retail programs this pass compiles to (D3ProgramKeyFor), zero when
+    /// no pass resolved.
+    ::whiteout::flakes::io::D3ProgramKey program{};
+    /// `dwMaterialFlags & 0xFFF`, signed: the draw's priority inside its phase.
+    i16 priority = 0;
+    /// This sub-object also draws a depth prepass (D3ResolvePrepass).
+    bool prepassed = false;
+    /// This draw is a prepass or ghost z-pass laid down for the main pass whose
+    /// programs these are. Its depth has to come from the same vertex program
+    /// as that pass's, or the two z-fight.
+    bool depthFor = false;
+    ::whiteout::flakes::io::D3ProgramKey depthForProgram{};
+    D3FadeRole fade = D3FadeRole::Always;
+    /// The pass's stages in declaration order — what the retail programs bind.
+    std::vector<D3StageBinding> stages;
     /// Cull mode is a *pass* property in the original, and now comes from
     /// there: 713 of the corpus's 1,831 passes ask for no culling at all, and
     /// twelve more spell two-sided as a CW pass plus a CCW one.
@@ -552,10 +642,13 @@ struct D3Surface {
     /// The content this is actually for keeps its answer — Imperius's wings
     /// carry white on all 726 vertices, Malthael's on all 904.
     bool unlit = false;
-    /// The pass this sub-object binds, when its ShaderMap resolved.
+    /// The pass this draw binds, when its ShaderMap resolved.
     D3PassState pass;
+    D3SurfaceTags tags;
 
-    // MaterialColors, verbatim: a fixed-function material and nothing more.
+    /// MaterialColors, whole: what the light upload scales the rig with.
+    d3n::MaterialColors colors{};
+    // The same four, by WhiteoutLib's names, for the census and the tests.
     Vector4f diffuse = {1.0f, 1.0f, 1.0f, 1.0f};
     Vector4f specular = {0.0f, 0.0f, 0.0f, 1.0f};
     Vector4f emissive = {0.0f, 0.0f, 0.0f, 1.0f};
@@ -615,6 +708,13 @@ inline bool D3SurfaceDrawsToScene(const D3Surface& s) {
     return !s.pass.distortion;
 }
 
+/// @brief Every pass of every sub-object, and a per-sub-object summary.
+///
+/// The DRAWS are what the renderer submits: one entry per pass of the
+/// sub-object's Shaders (both fade halves where they differ), ordered by
+/// geoset, and a SurfaceKey's `surface` indexes them. `Surface(g)` is geoset
+/// g's summary — its opaque scene pass, with `distortion` naming its phase-3
+/// pass — which is what the material census and the tests read.
 class D3SurfaceTable final : public core::ISurfaceTable {
 public:
     static constexpr core::ProductId kProduct = core::ProductId::D3;
@@ -623,11 +723,11 @@ public:
         return kProduct;
     }
     usize Count() const override {
-        return surfaces_.size();
+        return draws_.size();
     }
 
-    /// @brief Surface @p index, or null when out of range — which a draw can
-    ///        legitimately hit for an actor mid-reload.
+    /// @brief Geoset @p index's summary, or null when out of range — which a
+    ///        draw can legitimately hit for an actor mid-reload.
     const D3Surface* Surface(u32 index) const {
         return index < surfaces_.size() ? &surfaces_[index] : nullptr;
     }
@@ -638,8 +738,30 @@ public:
         return surfaces_;
     }
 
+    /// @brief Draw @p index, or null when out of range.
+    const D3Surface* Draw(u32 index) const {
+        return index < draws_.size() ? &draws_[index] : nullptr;
+    }
+    std::vector<D3Surface>& Draws() {
+        return draws_;
+    }
+    const std::vector<D3Surface>& Draws() const {
+        return draws_;
+    }
+
+    /// @brief Where the hero light hangs, actor-local in game units: the
+    ///        appearance's `HP_light`, else @ref kD3HeroLightFallback.
+    const Vector3f& HeroLight() const {
+        return heroLight_;
+    }
+    void SetHeroLight(const Vector3f& p) {
+        heroLight_ = p;
+    }
+
 private:
     std::vector<D3Surface> surfaces_;
+    std::vector<D3Surface> draws_;
+    Vector3f heroLight_ = kD3HeroLightFallback;
 };
 
 /// @brief How many entries of each `EMaterialTextureType` a build saw.
@@ -708,9 +830,24 @@ D3PassState D3PassStateOf(const d3n::Shaders& shaders, u32 passIndex);
 
 /// @brief Which bucket a surface draws in.
 ///
-/// An alpha-blended material is transparent; an alpha-tested opaque one is
-/// AlphaKey. The per-frame `alpha < 1` half of §6.3 lives in
-/// D3StandardShading::Classify, which is the only thing that sees the actor.
+/// The phase decides: a pass of a phase the frame draws before Transparent (6)
+/// goes in the opaque list, 6 and 7 in the transparent one, in
+/// render_detail::D3Before's order. A pass with no RenderPass falls back to
+/// blend-and-no-depth-write meaning Transparent. The per-frame fade half lives
+/// in D3StandardShading::ClassifySurface, the only thing that sees the actor.
 core::SurfaceClass D3ClassifySurface(const D3Surface& surface);
+
+/// @brief The draw's rank in Diablo III's frame (render_detail::kD3PhaseOrder),
+///        or -1 for a phase a viewer never draws. Distortion (3) answers -1:
+///        its draws go to their own list.
+i32 D3DrawRank(const D3Surface& surface);
+
+/// @brief The draw's sort plane: its rank, then its material priority
+///        (render_detail::D3SortPlane).
+i32 D3DrawPlane(const D3Surface& surface);
+
+/// @brief The draw's `SurfaceKey::sortOrder`: render_detail::kD3SortPrepassed
+///        for a sub-object that also draws a depth prepass, else 0.
+i16 D3DrawSortOrder(const D3Surface& surface);
 
 } // namespace whiteout::flakes::renderer::profiles::diablo3

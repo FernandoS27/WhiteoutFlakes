@@ -2,7 +2,11 @@
 
 #include "renderer/animation/anim_math.h"
 
+#include "io/d3/d3_sno_cache.h"
+#include "whiteout/sno/d3/native/character.h"
+
 #include <algorithm>
+#include <bit>
 #include <cctype>
 #include <cmath>
 #include <unordered_set>
@@ -25,12 +29,6 @@ constexpr i32 kGroupParticle = 27;
 constexpr i32 kTriggerSpawn = 0;
 constexpr i32 kTriggerSpawnAttached = 25;
 constexpr i32 kTriggerPlayEffectGroup = 16;
-
-/// The one message a viewer can serve out of a `.prt`'s own event array.
-/// `ParticleSystem_Spawn` fires 3000 when the system exists, `_Release` 3001,
-/// `_RequestStop` 3002, `_EmitParticle` 3500 per particle and three sites 3501
-/// when one dies. Only 3000 happens without a running simulation.
-constexpr i32 kMsgParticleSpawned = 3000;
 
 /// Guards against an effect group naming itself, directly or round a cycle.
 /// Nothing in the corpus does, but the format permits it and one bad file
@@ -58,6 +56,13 @@ void FillFromEvent(const d3n::TriggerEvent& ev, ResolvedEffect& r) {
     r.tmDelayMin = ev.tConditions.tmDelayMin;
     r.tmDelayRange = ev.tConditions.tmDelayRange;
     r.tmDuration = ev.tmDuration;
+    r.triggerType = ev.eTriggerType;
+    r.key = static_cast<u32>(ev.dwUnknown34);
+    r.tmRepeat = ev.tConditions.tmDelayMinAlt;
+    r.actorTagScale = ev.dwUnknown160 != 0;
+    r.spawnScale = ev.flUnknown168;
+    r.driverOverride = ev.dwUnknown170 != 0;
+    r.driverT = r.driverOverride ? ev.flUnknown174 : 1.0f;
     r.color0 = ev.dwColor188;
     r.tmColor0 = ev.tmColor188Time;
     r.color1 = ev.dwColor190;
@@ -115,11 +120,8 @@ void SelectItems(const d3n::EffectGroup& grp, std::string_view lookName,
     }
 }
 
-void ExpandParticleSpawn(i32 sno, D3SnoCache& cache, std::string_view lookName, int depth,
-                         std::unordered_set<i32>& visited, std::vector<ResolvedEffect>& out);
-
 void Expand(const d3n::TriggerEvent& ev, D3SnoCache& cache, std::string_view lookName, int depth,
-            std::unordered_set<i32>& visited, i32 fromGroup, i32 weight,
+            std::unordered_set<i32>& visited, i32 fromGroup, i32 weight, i32 baseDelay,
             std::vector<ResolvedEffect>& out) {
     // 813 shipped items are authored to never fire. That is a decision, not a
     // die roll, so it is honoured here where the roll is not.
@@ -129,6 +131,18 @@ void Expand(const d3n::TriggerEvent& ev, D3SnoCache& cache, std::string_view loo
     const i32 group = ev.tPayload.eSnoGroup;
     const i32 handle = ev.tPayload.dwNameHandle;
     const i32 type = ev.eTriggerType;
+
+    // A stop names no payload, only the key of what it ends.
+    if (IsD3StopTrigger(type)) {
+        ResolvedEffect r;
+        FillFromEvent(ev, r);
+        r.kind = ResolvedEffect::Kind::Stop;
+        r.tmDelayMin += baseDelay;
+        r.fromEffectGroup = fromGroup;
+        r.weight = weight;
+        out.push_back(std::move(r));
+        return;
+    }
     if (handle == -1)
         return;
 
@@ -140,15 +154,12 @@ void Expand(const d3n::TriggerEvent& ev, D3SnoCache& cache, std::string_view loo
         r.kind = (group == kGroupActor) ? ResolvedEffect::Kind::Actor
                                         : ResolvedEffect::Kind::Particle;
         r.sno = handle;
+        // The group was itself played after its own delay, and its items wait
+        // theirs on top (`TriggerEvent_QueueOrPlay` S:0x71000C80F0 each time).
+        r.tmDelayMin += baseDelay;
         r.fromEffectGroup = fromGroup;
         r.weight = weight;
         out.push_back(std::move(r));
-        // A `.prt` is an authoring site of its own, not just a leaf: 773 of
-        // them carry a message-3000 event, which `ParticleSystem_Spawn`
-        // (0x71000AE0B0) fires the moment the system exists. Recurse so that
-        // playing one plays what it names.
-        if (group == kGroupParticle)
-            ExpandParticleSpawn(handle, cache, lookName, depth, visited, out);
         return;
     }
 
@@ -162,26 +173,11 @@ void Expand(const d3n::TriggerEvent& ev, D3SnoCache& cache, std::string_view loo
 
     std::vector<usize> picked;
     SelectItems(*grp, lookName, picked);
+    const i32 delay = baseDelay + ev.tConditions.tmDelayMin;
     for (usize i : picked) {
         const auto& item = grp->arEffectItems[i];
-        Expand(item.tEvent.tEvent, cache, lookName, depth + 1, visited, handle, item.nWeight, out);
-    }
-}
-
-void ExpandParticleSpawn(i32 sno, D3SnoCache& cache, std::string_view lookName, int depth,
-                         std::unordered_set<i32>& visited, std::vector<ResolvedEffect>& out) {
-    if (depth >= kMaxDepth || !visited.insert(sno).second)
-        return;
-    auto prt = cache.Particle(sno);
-    if (!prt)
-        return;
-    for (const auto& ev : prt->arTriggeredEvents) {
-        // The spawn key is `{3000, 0.0f, 0}`, so the sub-key must be 0 — it is,
-        // on all 2,038 shipped particle events, and so is the impulse window
-        // the other arm of `MsgTriggeredEvent_MatchesKey` tests.
-        if (ev.eMessageType != kMsgParticleSpawned || ev.tEvent.tConditions.nSubKey != 0)
-            continue;
-        Expand(ev.tEvent, cache, lookName, depth + 1, visited, -1, 100, out);
+        Expand(item.tEvent.tEvent, cache, lookName, depth + 1, visited, handle, item.nWeight,
+               delay, out);
     }
 }
 
@@ -248,10 +244,57 @@ D3Attach ResolveD3Attach(const d3n::Appearances& app, std::string_view hardpoint
     return a;
 }
 
+f32 D3ActorPayloadScale(const ResolvedEffect& fx, D3SnoCache& cache) {
+    f32 scale = fx.spawnScale;
+    if (fx.actorTagScale) {
+        scale = 1.0f;
+        if (const auto actor = cache.Actor(fx.sno)) {
+            constexpr u32 kTagActorScale = 65543;
+            if (const auto v = d3n::tagMapValue(actor->arTagMap, kTagActorScale))
+                scale = std::bit_cast<f32>(*v);
+        }
+    }
+    // Clamped below in the engine (`*off_71010E9E00`); a zero or negative one
+    // would hide the model outright.
+    return scale > 0.0f ? scale : 1.0f;
+}
+
+f32 D3ActorExpiryFade(i32 snoActor, D3SnoCache& cache) {
+    constexpr u32 kTagFadesOut = 0x14021, kTagFadeSeconds = 0x14180;
+    const auto actor = cache.Actor(snoActor);
+    if (!actor || !d3n::tagMapValue(actor->arTagMap, kTagFadesOut))
+        return 0.0f;
+    const auto v = d3n::tagMapValue(actor->arTagMap, kTagFadeSeconds);
+    const f32 s = v ? std::bit_cast<f32>(*v) : 0.0f;
+    return s > 0.0f ? s : 0.0f;
+}
+
+bool SplitD3WeaponAlias(std::string_view hardpoint, std::string_view& weapon,
+                        std::string_view& target) {
+    static constexpr std::string_view kWeapons[] = {"HP_leftWeapon", "HP_rightWeapon"};
+    static constexpr std::string_view kTargets[] = {"HP_physics1", "HP_physics2", "HP_physics3",
+                                                    "HP_physics4", "HP_uniqueFX"};
+    const usize colon = hardpoint.find(':');
+    if (colon == std::string_view::npos)
+        return false;
+    for (std::string_view w : kWeapons) {
+        if (!IEquals(hardpoint.substr(0, colon), w))
+            continue;
+        for (std::string_view t : kTargets) {
+            if (IEquals(hardpoint.substr(colon + 1), t)) {
+                weapon = w;
+                target = t;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 void ExpandD3TriggerEvent(const d3n::TriggerEvent& ev, D3SnoCache& cache,
                           std::string_view lookName, std::vector<ResolvedEffect>& out) {
     std::unordered_set<i32> visited;
-    Expand(ev, cache, lookName, 0, visited, -1, 100, out);
+    Expand(ev, cache, lookName, 0, visited, -1, 100, 0, out);
 }
 
 std::vector<ResolvedEffect> ResolveActorEffects(const d3n::Actor& actor, i32 msgId,
@@ -267,7 +310,7 @@ std::vector<ResolvedEffect> ResolveActorEffects(const d3n::Actor& actor, i32 msg
         if (ev.tEvent.tConditions.nSubKey != 0)
             continue;
         std::unordered_set<i32> visited;
-        Expand(ev.tEvent, cache, lookName, 0, visited, -1, 100, out);
+        Expand(ev.tEvent, cache, lookName, 0, visited, -1, 100, 0, out);
     }
     return out;
 }

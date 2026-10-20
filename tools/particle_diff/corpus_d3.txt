@@ -1,10 +1,9 @@
-# Diablo III `.app` corpus for the D3 render gate (render-diff.ps1 -D3).
+# Diablo III corpus for the D3 render gate (render-diff.ps1 -D3).
 #
-# Paths are relative to C:/Projects/WhiteoutLib/Corpus/D3. These are
-# appearances, not actors: an `.app` is the model and needs nothing else, which
-# is what lets this arm run against an extracted tree with no CASC install. The
-# `.acr` route — look picking and the AnimSet — needs the storage, and belongs
-# to a run against the install rather than to this list.
+# Storage paths, read from the Diablo III install's CASC (the extracted
+# Corpus/D3 tree is gone on purpose). Mostly appearances: an `.app` is the
+# model and needs nothing else. The `.acr` lines add the actor route -- look
+# picking, the AnimSet and the TriggerEvents that fire particles.
 #
 # Chosen for spread rather than for count, because a golden set whose entries
 # are byte-identical to each other proves nothing (the trap that made the first
@@ -19,19 +18,19 @@
 # Add to this list when a phase makes a claim these do not exercise; do not add
 # to it to make a number bigger.
 
-Appearances/Barbarian_Male.app
-Appearances/Wizard_Female.app
-Appearances/Demonhunter_Male.app
-Appearances/SkeletonKing.app
-Appearances/Skeleton.app
-Appearances/Cow_skeleton.app
+Base/Appearance/Barbarian_Male.app
+Base/Appearance/Wizard_Female.app
+Base/Appearance/Demonhunter_Male.app
+Base/Appearance/SkeletonKing.app
+Base/Appearance/Skeleton.app
+Base/Appearance/Cow_skeleton.app
 #
 # Added 2026-08-25: Diablo rendered as a pure white silhouette and no gate saw
 # it. His body material carries vEmissive 1.0, and `color += emissive` made one
 # material covering most of the screen 80.9% pure white on its own, whatever
 # its (dark red) texture said. Kept because it is the only corpus entry whose
 # materials push a lighting term past what the albedo can carry.
-Appearances/Diablo.app
+Base/Appearance/Diablo.app
 #
 # Added 2026-08-27, for the material work. Between them they are the only
 # entries whose materials carry more than one texture layer, a per-look
@@ -48,19 +47,15 @@ Appearances/Diablo.app
 #   x1_Malthael four wing layers, NONE of which is type 0 — so under the old
 #               field reading his wings bound no texture at all.
 #
-# NOTE (corrected 2026-08-28): this arm passes no `--draw-trace-game`, but the
-# viewer's FileContentProvider finds the installed games by itself, so the
-# ShaderMap -> Shaders -> RenderPass half (blend, cull, depth write, alpha
-# reference) DOES resolve here. The note that used to stand in this place said
-# the opposite. What settled it: `twoSidedPair` is read only inside
-# `if (st.resolved)`, and turning it on moved the psoKey of five of the ten
-# entries below (D3_MATERIAL_DESIGN.md 2.3). So a machine with no Diablo III
-# install records different baselines from one that has it -- which is the real
-# caveat, and a stronger reason to keep `d3_surface_table_test`'s `[install]`
-# cases than the one this note used to give.
-Appearances/Tyrael.app
-Appearances/Imperius.app
-Appearances/x1_Malthael.app
+# NOTE: the arm passes `--draw-trace-game d3` and reads everything, models
+# and ShaderMaps alike, from the install's CASC, so a machine with no
+# Diablo III install records nothing. Since 2026-10-19 most passes draw
+# through the reconstructed retail programs; `--draw-trace-no-d3-retail` on a
+# run is the A/B against the viewer's own shader, and each run's log says per
+# pass which one drew it (D3_MATERIAL_DESIGN.md 11).
+Base/Appearance/Tyrael.app
+Base/Appearance/Imperius.app
+Base/Appearance/x1_Malthael.app
 #
 # Added 2026-08-31, and they are `.acr` rather than `.app` for the reason the
 # header gives: an appearance carries no TriggerEvents, so the ten entries above
@@ -80,10 +75,10 @@ Appearances/x1_Malthael.app
 #   unique_05   three emitters, one of them emitter shape 6 (the model's own
 #               skinned surface) -- the only shape in this arm that reads
 #               geometry rather than a radius.
-Actor/x1_mightyWeapon_1H_norm_unique_09.acr
-Actor/x1_mightyWeapon_1H_norm_unique_10.acr
-Actor/x1_mightyWeapon_2H_norm_unique_11.acr
-Actor/mightyWeapon_1H_norm_unique_05.acr
+Base/Actor/x1_mightyWeapon_1H_norm_unique_09.acr
+Base/Actor/x1_mightyWeapon_1H_norm_unique_10.acr
+Base/Actor/x1_mightyWeapon_2H_norm_unique_11.acr
+Base/Actor/mightyWeapon_1H_norm_unique_05.acr
 #
 # Added 2026-09-01 for the `Legacy.fx` chain (D3_MATERIAL_DESIGN.md 7.6). The
 # ten entries above reach it on exactly two sub-objects -- Imperius's wing and
@@ -100,8 +95,8 @@ Actor/mightyWeapon_1H_norm_unique_05.acr
 #                                only corpus entry with TAG_VS_EDGEALPHA on
 #                                both spellings -- rim on `outer_mat`, inverse
 #                                rim on `inner_mat` and `innerShell_mat`.
-Appearances/x1_deathMaiden.app
-Appearances/x1_urzael_cannonball_model.app
+Base/Appearance/x1_deathMaiden.app
+Base/Appearance/x1_urzael_cannonball_model.app
 #
 # Added 2026-09-01 for the DISTORTION phase (D3_MATERIAL_DESIGN.md 7.9). None
 # of the entries above carries a phase-3 pass, so until these landed the whole
@@ -125,16 +120,16 @@ Appearances/x1_urzael_cannonball_model.app
 # bind `particle_distortion*`, five billboard shaders that are phase 3 and
 # `Billboard.fx::ps_legacy`, and in the scene they draw their offset field as a
 # hard cyan rectangle over the model.
-Appearances/Monk_Male_mysticAlly.app
-Appearances/Enchantress_arcaneOrb_aoe_blastWave.app
-Actor/Monk_male_mysticAlly_alabaster_v2.acr
+Base/Appearance/Monk_Male_mysticAlly.app
+Base/Appearance/Enchantress_arcaneOrb_aoe_blastWave.app
+Base/Actor/Monk_male_mysticAlly_alabaster_v2.acr
 # actor_isSlowed carries a `ps_distortion2tex` pass whose UVs SCROLL -- the
 # slowed debuff, and one of six such models in the corpus. It is here because
 # a frozen distortion field and a moving one are the same picture in any ONE
 # frame: its buffer was byte-identical between frame 5 and frame 60 until
 # D3ChainStageTypes learned the two-tex chain. 22 of the 55 shipped two-tex
 # stages animate and every one of them stood still.
-Appearances/actor_isSlowed.app
+Base/Appearance/actor_isSlowed.app
 
 # The dressed character, end to end: eight slots equipped by in-game item
 # name through the GameBalance registry, which is the whole dressing-room
@@ -142,16 +137,42 @@ Appearances/actor_isSlowed.app
 # sword/shield spawned as children on their hardpoints. The sheathed twin
 # moves the weapons to the sheath hardpoints WITHOUT respawning them; its
 # draw count must equal the drawn run's.
-Appearances/Barbarian_Male.app equip=torso:Unique_Chest_001,legs:Unique_Pants_001,feet:Unique_Boots_001,hands:Unique_Gloves_001,head:Unique_Helm_001,shoulders:Unique_Shoulder_001,righthand:Unique_Sword_1H_017,lefthand:Unique_Shield_011 tag=dressed
-Appearances/Barbarian_Male.app equip=torso:Unique_Chest_001,legs:Unique_Pants_001,feet:Unique_Boots_001,hands:Unique_Gloves_001,head:Unique_Helm_001,shoulders:Unique_Shoulder_001,righthand:Unique_Sword_1H_017,lefthand:Unique_Shield_011 sheathed=on tag=sheathed
+Base/Appearance/Barbarian_Male.app equip=torso:Unique_Chest_001,legs:Unique_Pants_001,feet:Unique_Boots_001,hands:Unique_Gloves_001,head:Unique_Helm_001,shoulders:Unique_Shoulder_001,righthand:Unique_Sword_1H_017,lefthand:Unique_Shield_011 tag=dressed
+Base/Appearance/Barbarian_Male.app equip=torso:Unique_Chest_001,legs:Unique_Pants_001,feet:Unique_Boots_001,hands:Unique_Gloves_001,head:Unique_Helm_001,shoulders:Unique_Shoulder_001,righthand:Unique_Sword_1H_017,lefthand:Unique_Shield_011 sheathed=on tag=sheathed
 
 # The dye swatches: four slots, four rows spread across the palette (2, 8,
 # 13, 22). Locks the whole dye term -- the type-54 mask slot, the ramp row
 # maths and the clamped palette sampling -- against the same dressed model.
-Appearances/Barbarian_Male.app equip=torso:Unique_Chest_001,legs:Unique_Pants_001,feet:Unique_Boots_001,hands:Unique_Gloves_001 dye=torso:2,legs:8,feet:13,hands:22 tag=dyed
+Base/Appearance/Barbarian_Male.app equip=torso:Unique_Chest_001,legs:Unique_Pants_001,feet:Unique_Boots_001,hands:Unique_Gloves_001 dye=torso:2,legs:8,feet:13,hands:22 tag=dyed
 
 # A whole armour SET of class-suffixed types (ChestArmor_Wizard and friends,
 # the game's per-class item encoding out of ItemTypeNames.stl). Locks the
 # suffixed-type resolution path -- registry crack, slot narrowing off the
 # BASE word, equip by stem -- that the generic-typed `dressed` line cannot.
-Appearances/Wizard_Female.app equip=torso:Unique_Chest_Set_06_x1,legs:Unique_Pants_Set_06_x1,hands:Unique_Gloves_Set_06_x1,head:Unique_Helm_Set_06_x1 tag=dressed_set
+Base/Appearance/Wizard_Female.app equip=torso:Unique_Chest_Set_06_x1,legs:Unique_Pants_Set_06_x1,hands:Unique_Gloves_Set_06_x1,head:Unique_Helm_Set_06_x1 tag=dressed_set
+
+# Added 2026-10-19, D3_RENDER_FIX_PLAN.md Phase 0: one self-labelling witness
+# per family the plan changes, so each fix has an entry that can move.
+#
+#   x1_Death_Orb_Full         edge glow (`x1_Death_Orb_Edge_Glow`)
+#   Player_Banner             the banner family (types 57/11/13/15 + core 155)
+#   Breakable_Crate_A_caOut   Prop.fx (`prop_opaque`)
+#   Spider_Elemental_Fire     sphere-map texgen (`actor_fakeGlass_alphaComp_skin`)
+#   Barbarian_enrage_glowBurst  Legacy code 23 (`edge_alpha_additive_unlit_hw`)
+#   x1_Abattoir_Patch_Bones_NOFX  foliage `_con`, a multi-pass Scene shader
+#   a1dun_leor_Blood_Pool_A   a ground decal
+#   trOut_Old_Tristram_E01_S01    Landscape.fx, five layers with side projection
+#   trOut_Highlands_Entrance_E08_S04  the lightmap on UV set 1, landscape + gloss
+#   trOut_FesteringWoods_Edge_E_01    Puddle
+#   trDun_Cath_Font           Reflection.fx water
+Base/Appearance/x1_Death_Orb_Full.app
+Base/Appearance/Player_Banner.app
+Base/Appearance/Breakable_Crate_A_caOut.app
+Base/Appearance/Spider_Elemental_Fire.app
+Base/Appearance/Barbarian_enrage_glowBurst.app
+Base/Appearance/x1_Abattoir_Patch_Bones_NOFX.app
+Base/Appearance/a1dun_leor_Blood_Pool_A.app
+Base/Appearance/trOut_Old_Tristram_E01_S01.app dist=900
+Base/Appearance/trOut_Highlands_Entrance_E08_S04.app dist=900
+Base/Appearance/trOut_FesteringWoods_Edge_E_01.app dist=900
+Base/Appearance/trDun_Cath_Font.app

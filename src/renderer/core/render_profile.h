@@ -203,6 +203,20 @@ public:
         return TonemapRule::Bls;
     }
 
+    /// @brief Whose bloom the Bloom slot runs. Reforged's by default.
+    virtual BloomRule Bloom() const {
+        return BloomRule::Reforged;
+    }
+
+    /// @brief Does the scene draw into the offscreen scene target, which the
+    ///        Tonemap slot then puts on the back buffer? Every float scene does;
+    ///        a gamma one does when the frame reads it back (Diablo III's bloom
+    ///        reads its alpha). Otherwise a gamma scene draws straight into the
+    ///        back buffer.
+    virtual bool OffscreenScene() const {
+        return SceneColorFormat() == gfx::Format::R11G11B10_FLOAT;
+    }
+
     /// @brief The shading models this profile can dispatch to. Binds a profile
     ///        to the registry: a build with a product disabled never lists its
     ///        models here, so nothing can name one.

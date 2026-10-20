@@ -150,8 +150,12 @@ struct D3Vertex {
     Vector2f uv1;
     Vector4f tangent; // .xyz tangent, .w bitangent sign
     u16 colors[4];    // see PackColorPair
+    /// The file's own binormal bytes. Every other packed field round-trips
+    /// through the floats above exactly; this one the tangent sign cannot carry,
+    /// and the retail programs read it (as Tangent 1).
+    u8 binormal[4];
 };
-static_assert(sizeof(D3Vertex) == 64, "DescribeD3Vertex offsets assume a 64-byte record");
+static_assert(sizeof(D3Vertex) == 68, "DescribeD3Vertex offsets assume a 68-byte record");
 
 Vector3f Cross(const Vector3f& a, const Vector3f& b) {
     return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
@@ -222,31 +226,37 @@ const d3n::SubObjectAppearance* D3VariantFor(const d3n::Appearances& app,
     return nullptr;
 }
 
-const d3n::UberMaterial* D3MaterialOf(const d3n::SubObjectAppearance& variant, D3SnoCache* cache,
-                                      std::shared_ptr<const d3n::Material>& keepAlive) {
-    // The embedded material is the per-look override and the SNO is the shared
-    // base, so embedded wins wherever both are present. "Present" is a
-    // populated texture list — an all-zero UberMaterial is what a variant with
-    // no override carries.
-    if (!variant.tMaterial.arTextures.empty())
-        return &variant.tMaterial;
-    if (cache && variant.snoMaterial.valid()) {
-        keepAlive = cache->Material(variant.snoMaterial.id);
-        if (keepAlive)
-            return &keepAlive->tMaterial;
+d3n::UberMaterial D3RuntimeMaterial(const d3n::SubObjectAppearance& variant, D3SnoCache* cache) {
+    if (!cache || !variant.snoMaterial.valid())
+        return variant.tMaterial;
+    const auto base = cache->Material(variant.snoMaterial.id);
+    if (!base)
+        return variant.tMaterial;
+    d3n::UberMaterial out = base->tMaterial;
+    for (const auto& e : variant.tMaterial.arTextures) {
+        const i32 type = D3TextureTypeOf(e);
+        if (!D3TypeOverlaysMaterial(type))
+            continue;
+        auto it = std::find_if(out.arTextures.begin(), out.arTextures.end(),
+                               [type](const auto& x) { return D3TextureTypeOf(x) == type; });
+        if (it != out.arTextures.end())
+            *it = e;
+        else
+            out.arTextures.push_back(e);
     }
-    return variant.tMaterial.arTextures.empty() ? nullptr : &variant.tMaterial;
+    return out;
 }
 
-// Which entries reach the canonical texture list: the ones a named slot binds,
-// plus the ones a `Legacy.fx` chain stage can. Collecting every own-texture
-// entry instead would acquire the model-wide 25..38 detail block — a dozen-odd
-// GPU textures per model that nothing samples.
+// Which entries reach the canonical texture list when no pass says: the ones a
+// named slot binds, plus the ones a `Legacy.fx` chain stage can. Collecting
+// every own-texture entry instead would acquire the model-wide 25..38 overlay
+// bank — a dozen-odd GPU textures per model that nothing samples at rest.
 //
 // The second half is a MEASUREMENT, not a guess: these are the content-stage
 // types of all 855 shipped `Legacy.fx` passes that also own their texture
-// (`Render_ResolveMaterialTextureStages`' default branch), with 0, 25, 40 and
-// 41 dropped because those stages read a core asset and never the entry.
+// (`Render_ResolveMaterialTextureStages`' default branch), with 0 and 25
+// dropped (0 binds nothing, 25 reads the overlay bank) and 40/41 left to the
+// passes that declare them.
 // Widening costs 24.2% more canonical textures over the whole 11,347-model
 // corpus — mean 5.6 to 7.0 per model, worst 33 to 49 — and is what a chain
 // needs to draw at all: `actor_seismicSlam_wave`'s two colour layers are types
@@ -277,52 +287,66 @@ bool D3SlotSamples(const d3n::MaterialTextureEntry& e) {
            (D3SlotOfType(type) != D3SlotKind::Count || D3LegacyChainType(type));
 }
 
-std::vector<D3TextureRef> CollectD3Textures(const d3n::Appearances& app, u32 lookIndex) {
-    std::vector<D3TextureRef> out;
-    auto add = [&out](i32 sno) {
-        if (sno <= 0)
-            return;
-        for (const auto& e : out) {
-            if (e.snoId == sno)
-                return;
-        }
-        out.push_back(D3TextureRef{sno, false});
-    };
+namespace {
 
+// Every stage type a pass of @p m declares, over both chains (a fade swaps to
+// the translucent one); 0 when neither resolves.
+u64 D3DeclaredStageTypes(const d3n::UberMaterial& m, D3SnoCache* cache) {
+    u64 bits = 0;
+    for (const bool translucent : {false, true}) {
+        if (const auto sh = D3ResolveShaders(m, cache, translucent)) {
+            for (const auto& pass : sh->arRenderPasses)
+                for (const auto& stage : pass.arTextureStages)
+                    bits |= D3TypeBit(stage.dwTextureType);
+        }
+    }
+    return bits;
+}
+
+// The passes say which entries are live wherever they resolve; the slot rule
+// stands in where they do not.
+void CollectMaterialTextures(const d3n::UberMaterial& m, D3SnoCache* cache,
+                             std::vector<D3TextureRef>& out) {
+    const u64 declared = D3DeclaredStageTypes(m, cache);
+    for (const auto& e : m.arTextures) {
+        const i32 type = D3TextureTypeOf(e);
+        const bool live = declared != 0
+                              ? D3TypeOwnsTexture(type) && (declared & D3TypeBit(type)) != 0
+                              : D3SlotSamples(e);
+        if (!live || e.snoTexture.id <= 0)
+            continue;
+        const D3TextureRef ref{e.snoTexture.id, D3TypeIsCube(type)};
+        if (std::none_of(out.begin(), out.end(), [&](const D3TextureRef& r) {
+                return r.snoId == ref.snoId && r.cube == ref.cube;
+            }))
+            out.push_back(ref);
+    }
+}
+
+} // namespace
+
+std::vector<D3TextureRef> CollectD3Textures(const d3n::Appearances& app, u32 lookIndex,
+                                            D3SnoCache* cache) {
+    std::vector<D3TextureRef> out;
     // Walks the *materials*, not the sub-objects, so the order is stable
-    // regardless of which sub-objects a later skip filter drops. Only the
-    // embedded material is reachable without a cache; a SNO-only variant
-    // contributes its textures when the surface table resolves it, which it
-    // does through this same function with a cache in hand.
+    // regardless of which sub-objects a later skip filter drops.
     for (const auto& mat : app.arMaterials) {
         const usize v = (lookIndex < mat.arVariants.size()) ? lookIndex : 0;
         if (mat.arVariants.empty())
             continue;
-        for (const auto& tex : mat.arVariants[v].tMaterial.arTextures) {
-            if (D3SlotSamples(tex))
-                add(tex.snoTexture.id);
-        }
+        CollectMaterialTextures(D3RuntimeMaterial(mat.arVariants[v], cache), cache, out);
     }
     return out;
 }
 
 std::vector<D3TextureRef> CollectD3Textures(const d3n::Appearances& app, u32 lookIndex,
                                             std::span<const D3SubObjectRef> emitted,
-                                            std::span<const u32> lookByGeoset) {
+                                            std::span<const u32> lookByGeoset, D3SnoCache* cache) {
     // The uniform pass first, unchanged and in the same order, so an undressed
     // model produces the identical list it always did — the canonical order is
     // an index space two other places hold ids into, and quietly permuting it
     // is how `.m3` broke twice.
-    std::vector<D3TextureRef> out = CollectD3Textures(app, lookIndex);
-    auto add = [&out](i32 sno) {
-        if (sno <= 0)
-            return;
-        for (const auto& e : out) {
-            if (e.snoId == sno)
-                return;
-        }
-        out.push_back(D3TextureRef{sno, false});
-    };
+    std::vector<D3TextureRef> out = CollectD3Textures(app, lookIndex, cache);
 
     // Then whatever the overrides reach that the uniform pass did not. Walking
     // sub-objects rather than materials is the point: one material serves a
@@ -340,10 +364,7 @@ std::vector<D3TextureRef> CollectD3Textures(const d3n::Appearances& app, u32 loo
         const d3n::SubObjectAppearance* variant = D3VariantFor(app, subs[r.index], look);
         if (!variant)
             continue;
-        for (const auto& tex : variant->tMaterial.arTextures) {
-            if (D3SlotSamples(tex))
-                add(tex.snoTexture.id);
-        }
+        CollectMaterialTextures(D3RuntimeMaterial(*variant, cache), cache, out);
     }
     return out;
 }
@@ -390,6 +411,8 @@ std::shared_ptr<D3ModelAdapter> D3ModelAdapter::FromActor(std::shared_ptr<const 
     const u32 look = PickWeightedLook(*actor, *app);
     auto self = std::make_shared<D3ModelAdapter>(std::move(app), look);
     self->cache_ = &cache;
+    // Again now the cache is in hand: a `.mat` merge needs it.
+    self->RefreshLookVisibility();
     self->actor_ = actor;
     // One `.phy` per ACTOR, not per body. An appearance opened on its own has
     // none and takes the registered defaults, which the corpus says are also
@@ -411,6 +434,7 @@ std::shared_ptr<D3ModelAdapter> D3ModelAdapter::LoadAppearance(const ContentRef&
     }
     auto self = std::make_shared<D3ModelAdapter>(std::move(app), 0);
     self->cache_ = &cache;
+    self->RefreshLookVisibility();
     return self;
 }
 
@@ -446,33 +470,18 @@ void D3ModelAdapter::PublishUvAnimation(const PoseRequest& req, FrameState& fs) 
     const i32 ms = (req.globalTimeMs >= 0) ? req.globalTimeMs : req.PrimaryClip().timeMs;
     const f32 seconds = static_cast<f32>(ms) * 0.001f;
 
-    const d3n::GeoSet* sets[2] = {&app_->tGeoSet0, &app_->tGeoSet1};
-    for (usize g = 0; g < emitted_.size(); ++g) {
-        const auto& subs = sets[emitted_[g].geoSet & 1]->arSubObjects;
-        if (emitted_[g].index >= subs.size())
-            continue;
-        const d3n::SubObjectAppearance* v =
-            D3VariantFor(*app_, subs[emitted_[g].index], LookForGeoset(g));
-        if (!v)
-            continue;
-        // The `Legacy.fx` chain's stage order, when this sub-object binds one.
-        // Its scrolling layers are keyed by POSITION and not by slot, because
-        // the types that scroll on a chain routinely have no slot at all —
-        // `actor_seismicSlam_wave` animates types 11 and 13, and D3SlotOfType
-        // maps neither. Empty for every other family, and then this costs two
-        // cache hits per geoset.
-        std::array<i32, kD3MaxChainStages> chainTypes{};
-        const u32 chainCount = D3ChainStageTypes(v->tMaterial, cache_, chainTypes);
-        // ... and again for the distortion pass, which is a second chain over
-        // the same material and routinely the only one that scrolls.
-        std::array<i32, kD3MaxChainStages> distTypes{};
-        const u32 distCount = D3ChainStageTypes(v->tMaterial, cache_, distTypes, true);
-
-        auto emit = [&](const D3UvXform& uv, i32 id) {
+    // One row per entry that moves, keyed by (geoset, type): whatever binds the
+    // entry — a slot, a chain stage, a retail stage — reads the same row.
+    for (usize g = 0; g < emitted_.size() && g < runtimeMaterials_.size(); ++g) {
+        for (const auto& e : runtimeMaterials_[g].arTextures) {
+            const auto uv = D3ReadUvXform(e);
+            if (!D3UvPublishes(uv))
+                continue;
+            const i32 type = D3TextureTypeOf(e);
             f32 a[6];
-            D3UvAffine(uv, seconds, a);
+            D3UvInstance::Seed(uv, D3UvInstanceSeed(app_->dwSnoId, g, type)).Affine(uv, seconds, a);
             FrameState::TexAnimMatrix m{};
-            m.textureAnimId = id;
+            m.textureAnimId = D3UvTransformIdForType(g, type);
             m.row0[0] = a[0];
             m.row0[1] = a[1];
             m.row0[3] = a[2];
@@ -480,38 +489,13 @@ void D3ModelAdapter::PublishUvAnimation(const PoseRequest& req, FrameState& fs) 
             m.row1[1] = a[4];
             m.row1[3] = a[5];
             fs.texAnimMatrices.push_back(m);
-        };
-
-        // The embedded material only. A SNO-only variant needs the cache the
-        // surface table holds, and this runs on the pose path where there is
-        // none — the same split D3MaterialOf already draws.
-        bool seen[kD3SlotCount] = {};
-        for (const auto& e : v->tMaterial.arTextures) {
-            const i32 type = D3TextureTypeOf(e);
-            const auto uv = D3ReadUvXform(e);
-            const bool scrolls = uv.mode == D3UvMode::ScaleRotateScroll && uv.animated;
-            const D3SlotKind kind = D3SlotOfType(type);
-            if (kind != D3SlotKind::Count && !seen[static_cast<u32>(kind)]) {
-                seen[static_cast<u32>(kind)] = true;
-                if (scrolls)
-                    emit(uv, D3UvTransformId(g, kind));
-            }
-            if (!scrolls)
-                continue;
-            for (u32 i = 0; i < chainCount; ++i) {
-                if (chainTypes[i] == type)
-                    emit(uv, D3UvTransformIdForStage(g, i));
-            }
-            for (u32 i = 0; i < distCount; ++i) {
-                if (distTypes[i] == type)
-                    emit(uv, D3UvTransformIdForDistortionStage(g, i));
-            }
         }
     }
 }
 
 void D3ModelAdapter::RefreshLookVisibility() {
     lookHidden_.assign(emitted_.size(), 0);
+    runtimeMaterials_.assign(emitted_.size(), {});
     if (!app_)
         return;
     const d3n::GeoSet* sets[2] = {&app_->tGeoSet0, &app_->tGeoSet1};
@@ -521,6 +505,8 @@ void D3ModelAdapter::RefreshLookVisibility() {
             continue;
         const d3n::SubObjectAppearance* v =
             D3VariantFor(*app_, subs[emitted_[g].index], LookForGeoset(g));
+        if (v)
+            runtimeMaterials_[g] = D3RuntimeMaterial(*v, cache_);
         // A sub-object whose name finds no material keeps drawing: an absent
         // rule is not a rule that says "hide", and the surface table already
         // reports the unmatched count.
@@ -591,6 +577,7 @@ std::vector<VertexAttribute> DescribeD3Vertex() {
         {VertexSemantic::TexCoord, 1, gfx::Format::R32G32_FLOAT, 32},
         {VertexSemantic::Tangent, 0, gfx::Format::R32G32B32A32_FLOAT, 40},
         {VertexSemantic::Color, 0, gfx::Format::R16G16B16A16_UNORM, 56},
+        {VertexSemantic::Tangent, 1, gfx::Format::R8G8B8A8_UINT, 64},
     };
 }
 
@@ -647,6 +634,7 @@ std::vector<MeshData> D3ModelAdapter::GetMeshes() {
             d.tangent = {tan.x, tan.y, tan.z, sign};
 
             PackColorPair(d3n::vertexColor(src), d3n::vertexAuxColor(src), d.colors);
+            std::memcpy(d.binormal, &src.dwBinormal, sizeof(d.binormal));
         }
 
         mesh.indices.reserve(sub->arIndices.size());
@@ -683,7 +671,7 @@ std::vector<TextureData> D3ModelAdapter::GetTextures() {
     std::vector<TextureData> out;
     if (!app_)
         return out;
-    const auto refs = CollectD3Textures(*app_, lookIndex_, emitted_, geosetLooks_);
+    const auto refs = CollectD3Textures(*app_, lookIndex_, emitted_, geosetLooks_, cache_);
     out.reserve(refs.size());
     for (usize i = 0; i < refs.size(); ++i) {
         TextureData td;

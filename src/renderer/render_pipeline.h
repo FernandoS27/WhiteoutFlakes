@@ -38,6 +38,9 @@ enum class GeosetBucket : u8;
 namespace shading {
 class IShadingModel;
 }
+namespace bls {
+class BlsShaderCache;
+}
 namespace profiles::wc3 {
 class Wc3DebugPrograms;
 }
@@ -53,6 +56,10 @@ class VertexLayoutCache;
 
 namespace particle {
 struct EmitterDrawList;
+}
+namespace render_detail {
+struct DrawItem;
+struct CollectedDrawLists;
 }
 namespace bls {
 struct FrameInputs;
@@ -203,6 +210,8 @@ public:
     /// @brief This frame's copy of the scene's depth for the soft fades, or
     ///        Invalid before it is made or when nothing asked for one.
     gfx::TextureHandle FrameSoftDepth() const;
+    /// @brief The `.bls` bundle cache, or null while there is no device.
+    bls::BlsShaderCache* ShaderCache();
 
     /// @brief The colour format a target must have to be the destination of
     ///        the frame this pipeline would render into it next.
@@ -430,6 +439,14 @@ private:
     /// render-target format apart.
     void DrawParticleEmitter(const particle::EmitterDrawList& dl, const bls::FrameInputs& frame,
                              bool distortionTarget = false);
+    /// Diablo III's phase 15 into the projected layer, the scene pass paused
+    /// around it (profiles/diablo3/d3_projected_layer.h). True when the layer
+    /// was drawn and has to be composited.
+    bool DrawD3ProjectedLayer(const std::vector<render_detail::DrawItem>& layerGeo,
+                              const render_detail::CollectedDrawLists& lists,
+                              const std::vector<particle::EmitterDrawList>& partDraws,
+                              const std::vector<u32>& layerParticles,
+                              const bls::FrameInputs& partFrame);
     void DrawMultiTexParticleEmitter(const particle::EmitterDrawList& dl);
     // Build every actor's ribbon strips into their per-actor VBs and surface one
     // RibbonDrawUnit per emitter (with a world sort origin); `outFrame` is the

@@ -729,7 +729,8 @@ SamplerHandle MetalDevice::CreateSampler(const SamplerDesc& desc) {
         sd.sAddressMode = ToMtlAddress(desc.addressU);
         sd.tAddressMode = ToMtlAddress(desc.addressV);
         sd.rAddressMode = ToMtlAddress(desc.addressW);
-        sd.maxAnisotropy = 1;
+        // Metal has no LOD bias.
+        sd.maxAnisotropy = desc.maxAnisotropy > 1 ? (desc.maxAnisotropy < 16 ? desc.maxAnisotropy : 16) : 1;
         sd.lodMinClamp = 0.0f;
         sd.lodMaxClamp = FLT_MAX;
         if (desc.comparison)

@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include <vector>
 
 namespace whiteout::flakes::renderer::render_detail {
@@ -81,6 +82,11 @@ struct DrawItem {
     // emits the overlay. Only Warcraft III's products ever see one.
     bool ghost = false;
 };
+
+/// @brief Diablo III's `SurfaceKey::sortOrder`: this draw's sub-object also
+///        draws the depth prepass, which its phase's comparator puts first
+///        (record flag 0x4000).
+inline constexpr i16 kD3SortPrepassed = 1;
 
 struct DrawLists {
     std::vector<DrawItem> opaque;
@@ -280,6 +286,86 @@ inline void M2RegroupAdditive(std::vector<TransparentDraw>& list) {
                          list.begin() + static_cast<std::ptrdiff_t>(end), particleFirst);
         i = end;
     }
+}
+
+// ---------------------------------------------------------------------------
+// Diablo III (D3_RENDER_AUDIT/pipeline.md P7)
+// ---------------------------------------------------------------------------
+
+// The render phases a model draws in, in the frame's order
+// (`RenderThread_RenderFrame` 0x58C260): Depth Prepass, Floors, Opaque, Sky,
+// Transparent Ground, Ground FX, Auras, Projected Additive, Reflection,
+// Transparent, Bloom. Distortion (3) has its own list; the engine and UI phases
+// (4, 8, 9, 10, 16, 17, 20, 23, 26) never draw in a viewer.
+inline constexpr i32 kD3PhaseOrder[] = {21, 12, 5, 0, 2, 14, 13, 15, 11, 6, 7};
+// The first rank the transparent queue draws, where particles join: phase 6.
+inline constexpr i32 kD3FirstTransparentRank = 9;
+
+inline i32 D3PhaseRank(i32 phase) {
+    for (i32 i = 0; i < static_cast<i32>(std::size(kD3PhaseOrder)); ++i)
+        if (kD3PhaseOrder[i] == phase)
+            return i;
+    return -1;
+}
+
+// A draw's plane: the phase's rank, then its material priority
+// (`dwMaterialFlags & 0xFFF`, signed). Rank-major, so the transparent queue's
+// "plane ascending, then far to near" is phase 6's own comparator.
+inline i32 D3SortPlane(i32 rank, i32 priority) {
+    return rank * 65536 + (priority + 32768);
+}
+inline i32 D3RankOfPlane(i32 plane) {
+    return plane >> 16;
+}
+inline i32 D3PriorityOfPlane(i32 plane) {
+    return (plane & 0xFFFF) - 32768;
+}
+
+// `sub_745AF0`'s per-phase stable sorts: 0/2/5/7/13/14 prepass first, then
+// priority, then far to near (`sub_746AC0`); 6 priority, then far to near
+// (`sub_749AE0`); 12 near to far (`sub_748A60`); 15 priority alone; the rest in
+// submission order, which the trailing (view, geoset, surface) term is.
+inline bool D3Before(const DrawItem& a, const DrawItem& b) {
+    const i32 ra = D3RankOfPlane(a.key.priorityPlane);
+    const i32 rb = D3RankOfPlane(b.key.priorityPlane);
+    if (ra != rb)
+        return ra < rb;
+    const i32 phase =
+        (ra >= 0 && ra < static_cast<i32>(std::size(kD3PhaseOrder))) ? kD3PhaseOrder[ra] : -1;
+    const i32 pa = D3PriorityOfPlane(a.key.priorityPlane);
+    const i32 pb = D3PriorityOfPlane(b.key.priorityPlane);
+    switch (phase) {
+    case 0:
+    case 2:
+    case 5:
+    case 7:
+    case 13:
+    case 14:
+        if (a.key.sortOrder != b.key.sortOrder)
+            return a.key.sortOrder == kD3SortPrepassed;
+        [[fallthrough]];
+    case 6:
+        if (pa != pb)
+            return pa < pb;
+        if (a.sqDist != b.sqDist)
+            return a.sqDist > b.sqDist;
+        break;
+    case 12:
+        if (a.sqDist != b.sqDist)
+            return a.sqDist < b.sqDist;
+        break;
+    case 15:
+        if (pa != pb)
+            return pa < pb;
+        break;
+    default:
+        break;
+    }
+    if (a.view != b.view)
+        return a.view < b.view;
+    if (a.geoIdx != b.geoIdx)
+        return a.geoIdx < b.geoIdx;
+    return a.key.surface < b.key.surface;
 }
 
 } // namespace whiteout::flakes::renderer::render_detail

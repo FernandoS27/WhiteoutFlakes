@@ -128,7 +128,7 @@ TEST_CASE("D3 `.tex` decodes through the shared dispatcher", "[d3][texture][inst
         if (!app)
             continue;
         ++appsRead;
-        for (const auto& t : flakes::io::CollectD3Textures(*app, 0)) {
+        for (const auto& t : flakes::io::CollectD3Textures(*app, 0, nullptr)) {
             if (std::find(ids.begin(), ids.end(), t.snoId) == ids.end())
                 ids.push_back(t.snoId);
             if (ids.size() >= 40)

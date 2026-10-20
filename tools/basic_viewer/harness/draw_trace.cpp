@@ -86,6 +86,7 @@ void ApplyRenderArms(renderer::RenderService& renderer, const cli::DrawTraceOpti
     // the `.anim` reads has to leave the frame byte-identical, so the claim only
     // means something checked against the file the eager run recorded.
     settings.SetM2LazyAnimations(o.lazyAnim);
+    settings.SetD3RetailProgramsEnabled(o.d3Retail);
     // The zone wind a bone-wind model sways to (RenderSettings::WowWindSettingsId).
     if (o.wowWindRow >= 0)
         settings.SetWowWindSettingsId(static_cast<u32>(o.wowWindRow));

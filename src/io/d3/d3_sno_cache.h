@@ -171,6 +171,9 @@ public:
     /// on the UberMaterial. See `D3PassStateFor`.
     std::shared_ptr<const d3n::ShaderMap> ShaderMap(i32 sno);
     std::shared_ptr<const d3n::Shaders> Shaders(i32 sno);
+    /// @brief `Base/Shaders/<name>.shd`, for the engine's own CoreAssets
+    ///        Shaders (`prepass`, `prepass_skin`), which no ShaderMap names.
+    std::shared_ptr<const d3n::Shaders> ShadersByName(std::string_view name);
     /// The `.gam` GameBalance table — the Items tables the dressing room's
     /// item registry parses. Five per 2.8 client, a few MB each.
     std::shared_ptr<const d3n::GameBalance> GameBalance(i32 sno);
@@ -303,25 +306,48 @@ private:
     Stats stats_;
 };
 
-/// @brief `ShaderMap_ResolveShaderOpaque`'s tag chain (0x71001B5420).
+/// @brief The PC client's ShaderMap tag chains (`sub_905830` opaque,
+///        `sub_905A60` translucent).
 ///
 /// A ShaderMap has no index: the runtime probes a fixed list and takes the
-/// first tag that resolves, so a map missing a tag silently falls through to a
-/// more generic program. The head of the chain is chosen by the global view
-/// mode and the tail is shared; we render one view mode, so only the tail plus
-/// its 0x30502 head is walked, and 0x30500 — the last-resort base shader — is
-/// what shipped content overwhelmingly carries. The MSAA band (0x30861) is
-/// skipped: we do not run the original's MSAA path, and taking its program
-/// would be claiming a pass we never bind.
-inline constexpr u32 kD3OpaqueTagChain[] = {0x30502u, 0x30850u, 0x30830u, 0x30600u, 0x30500u};
+/// first tag that resolves, so a map missing a tag falls through to a more
+/// generic program. On a D3D11 device with MSAA and reflections off the
+/// opaque chain is HIGH_PP (0x30850), HIGH (0x30600), base (0x30500); the
+/// translucent one puts its own three ahead of that. 0x30830 is the console
+/// band and 0x30502 the reflection pass's, neither of which the PC walks here.
+inline constexpr u32 kD3OpaqueTagChain[] = {0x30850u, 0x30600u, 0x30500u};
+inline constexpr u32 kD3TranslucentTagChain[] = {0x30860u, 0x30601u, 0x30501u, 0x30600u,
+                                                 0x30500u};
 
 /// @brief The `Shaders` asset @p material binds, or null.
+///
+/// @p translucent walks the chain a FADING sub-object swaps to
+/// (`ActorModel_EmitSubObjectDrawCalls` picks it when the element alpha is
+/// below 1); null there means the engine skips the sub-object while it fades.
 ///
 /// Here rather than beside the surface table because two layers need it and
 /// only one of them is a shading model: the model adapter has to know the
 /// pass's texture-stage ORDER to key a `Legacy.fx` chain's scrolling layers
 /// into the texture-animation palette, and that is the same walk.
 std::shared_ptr<const d3n::Shaders> D3ResolveShaders(const d3n::UberMaterial& material,
+                                                     D3SnoCache* cache, bool translucent = false);
+
+/// @brief The `Shaders` @p material's ShaderMap names under exactly @p tag, or
+///        null. The extra draws a sub-object makes beside its own go through
+///        this: PREPASS 0x30870 and GHOST_ZPASS 0x30800.
+std::shared_ptr<const d3n::Shaders> D3ResolveShadersTag(const d3n::UberMaterial& material,
+                                                        D3SnoCache* cache, u32 tag);
+
+inline constexpr u32 kD3TagPrepass = 0x30870u;
+inline constexpr u32 kD3TagGhostZPass = 0x30800u;
+
+/// @brief The depth prepass a sub-object drawing @p main takes, or null
+///        (`ActorModel_ResolvePrepassShaders` W:0x88BA30): its ShaderMap's
+///        PREPASS entry; else, for a one-pass @p main whose pass is phase 5 or
+///        12, untested, unblended, depth-writing and culling CW, the engine's
+///        own `prepass` (CoreAssets 183), `prepass_skin` (184) when @p skinned.
+std::shared_ptr<const d3n::Shaders> D3ResolvePrepass(const d3n::UberMaterial& material,
+                                                     const d3n::Shaders& main, bool skinned,
                                                      D3SnoCache* cache);
 
 /// @brief Which pass of @p shaders draws into the SCENE, and which into the

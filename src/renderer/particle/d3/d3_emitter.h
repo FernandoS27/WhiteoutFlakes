@@ -38,6 +38,10 @@ struct EmitterFrame {
     f32 sizeScale = 1.0f;     ///< ch 34, 1 when absent
     f32 effectScale = 1.0f;   ///< ch 35
     bool hasEffectScale = false;
+    /// The hi lanes of shape extents 0 and 1 this tick (`sys+0x150/0x154`),
+    /// the particle drivers' mode 3 and 6 divisors. 0 where the path is absent.
+    f32 driverExtent0 = 0.0f;
+    f32 driverExtent1 = 0.0f;
 };
 
 class Emitter final : public particle::ParticleEmitter {
@@ -101,7 +105,11 @@ public:
     /// emitter-local kinematic triple (§5.1). Identity makes triple B
     /// world-space, as the engine does for an unrotated emitter. See §30.4.
     void SetEmitterOrientation(const Quaternion& q) {
+        // A camera-relative system keeps the rotation it spawned with.
+        if (CameraRelative() && orientationSeeded_)
+            return;
         emitterQuat_ = q;
+        orientationSeeded_ = true;
     }
 
     /// The bound spawn target the seek model converges on. Without one the
@@ -148,8 +156,65 @@ public:
         return attachOffset_;
     }
 
+    /// @brief Trigger type 25 (`TriggerEvent_SpawnAttached`): placed at its
+    ///        hardpoint when it fires, then left in the world. The placement is
+    ///        held from the first one after each (re)start.
+    void SetDetached(bool detached) {
+        detached_ = detached;
+    }
+    bool HoldsPlacement() const {
+        return (detached_ || externallyPlaced_) && placed_;
+    }
+    /// @brief Placed by its owner's events rather than by a bone (a `.prt`
+    ///        event's system): held at @p m until the next call.
+    void PlaceAt(const Matrix44f& m);
+
+    /// @brief `dwPrtFlags` bit 18: stands in front of the camera, so the host
+    ///        places it there rather than on its bone.
+    bool CameraRelative() const {
+        return d3desc_->Has(PrtFlag::CameraRelative);
+    }
+    /// @brief The view, for the frustum tests (`View_ClassifySphere`
+    ///        S:0x710019E520), and the point the types-7/8 fade measures from:
+    ///        the local player in game, the view's focus here.
+    void SetView(const Matrix44f& viewProj, const Vector3f& focus) {
+        viewProj_ = viewProj;
+        focus_ = focus;
+        hasView_ = true;
+    }
+
+    /// @brief The spawn's mode-1 driver t (`TriggerEvent_Spawn`'s
+    ///        spawnDesc+92): an event's authored override, else 1 for an
+    ///        actor's event and what its owner hands a `.prt` event's payload.
+    void SetSpawnScalar(f32 t);
+
+    /// @brief `ParticleSystem_RequestStop` S:0x71000B03A0: 3002 fires; types
+    ///        4 to 8 release at once, a persistent system winds its channels
+    ///        down over `tmEmissionPeriod` and then releases, any other runs on.
+    void RequestStop();
+    /// @brief `ParticleSystem_Release` S:0x71000AB074: 3001 fires, what the
+    ///        system's own events started is wound down, and every particle and
+    ///        child actor goes.
+    void Release();
+    /// Released and empty: a system its owner may drop.
+    bool Finished() const;
+    void NotePlaced() {
+        placed_ = true;
+    }
+
+    /// @brief `tmDelayMin`, in seconds: a deferred event, whose system starts
+    ///        that long after each (re)start.
+    void SetStartDelay(f32 seconds) {
+        startDelay_ = seconds;
+        delayLeft_ = seconds;
+    }
+    /// Still waiting on that delay: a spawn queued, not yet made.
+    bool Pending() const {
+        return delayLeft_ > 0.0f;
+    }
+
     /// Seconds since the system was spawned, and whether `tmLifetime` has run
-    /// out. A finished system stops emitting but keeps its live particles.
+    /// out. A finished system is released, its particles with it.
     f32 SystemAge() const {
         return systemAge_;
     }
@@ -214,7 +279,8 @@ private:
                         const EmitterFrame& f) const;
     /// The material's atlas layer, per particle. See the definitions.
     void SeedUvStates(ParticleState& st) const;
-    void StepUvStates(ParticleState& st, f32 dt) const;
+    /// @returns whether the LAST present set's once-shot flip-book reached its end.
+    bool StepUvStates(ParticleState& st, f32 dt) const;
 
     void TickEmit(f32 dt, f32 emissionScaler, const EmitterFrame& f);
     EmitContext BuildEmitContext(const EvalCtx& ectx) const;
@@ -252,6 +318,70 @@ private:
     /// the engine's raycast-miss value), re-sampled only when XY moved (§30.4).
     void RefreshGroundNormal(ParticleState& st, const Vector3f& pos) const;
 
+    /// One `UpdateParticles` with its deaths: age (under bit 10), the step, the
+    /// kill radius (under bit 26). False means the particle died.
+    bool Advance(u32 idx, f32 dt, const EmitterFrame& f);
+    /// A particle's death: its 3501, then its slot back on the dead list.
+    void Retire(usize aliveIndex, u32 idx);
+    /// Every particle gone at once and no 3501: a release, a restart, bit 5.
+    void ClearParticles();
+    bool WindDownFinished() const;
+
+    // ---- weather (types 9 and 10; re_round2 §5, §9) ----
+    /// One type-9 birth: a seed, the shape about the origin, and channels
+    /// fixed at age 0 (`ParticleSystem_EmitWeatherParticle` W:0x77A010).
+    bool BirthWeatherParticle(f32 dt, EmitContext& ec, const EmitterFrame& f);
+    /// `ParticleSystem_StepWorldWrapParticle` S:0x71000B2B70: age, wrap the
+    /// body into the box, take its position. False at the end of its life.
+    bool StepWeather(u32 idx, f32 dt);
+    /// `ParticleBodySolver_Step` over every body, once a tick before births.
+    void StepBodies(f32 dt);
+    /// The cell corners a weather system draws at (`Particle_CollectVisibleCells`
+    /// S:0x71000B78B0): its box tiled about the emitter or the hero, at most
+    /// 64 cells the view can see. Empty when it draws nothing.
+    std::vector<Vector3f> WeatherCells() const;
+    bool BoxVisible(const Vector3f& lo, const Vector3f& hi) const;
+    /// The bounding sphere's radius: `flMaxDistance`, grown by what it holds.
+    f32 BoundRadius() const;
+    bool SphereVisible(const Vector3f& c, f32 r) const;
+
+    // ---- the `.prt`'s own events (D3_RENDER_AUDIT re_round2 §1, §2) ----
+
+    /// Who an event fired for: the system, one of its particles (the pool slot
+    /// and the generation it was alive in), or one of its child actors.
+    struct EventOwner {
+        enum Kind : u8 { System, Particle, Child };
+        Kind kind = System;
+        u32 slot = 0;
+        u32 gen = 0;
+    };
+    struct PendingEvent {
+        f32 due = 0.0f;
+        u32 event = 0;
+        EventOwner owner;
+    };
+    /// A type-0 system an event spawned: tracked for the stops and the release,
+    /// and placed on its owner every tick while the owner lives.
+    struct SubSystem {
+        u32 handle = 0;
+        u32 key = 0;
+        EventOwner owner;
+        bool following = true;
+    };
+    EventOwner ParticleOwner(u32 idx) const {
+        return {EventOwner::Particle, idx, gens_[idx]};
+    }
+    void FireEvents(i32 message, const EventOwner& owner);
+    void Execute(u32 event, const EventOwner& owner);
+    bool OwnerAlive(const EventOwner& o) const;
+    Matrix44f OwnerTransform(const EventOwner& o) const;
+    f32 OwnerStep(const EventOwner& o) const;
+    /// The queue's due events, then the followers' placements.
+    void TickEvents(f32 dt);
+    /// End the tracked systems carrying @p key (every one under @p anyKey);
+    /// a graceful stop keeps them tracked unless @p untrack.
+    void StopSubSystems(i32 stopType, bool anyKey, u32 key, bool untrack);
+
     std::shared_ptr<const EmitterDesc> d3desc_;
     std::vector<ParticleState> states_;
 
@@ -272,6 +402,10 @@ private:
 
     i32 attachBone_ = -1;
     Matrix44f attachOffset_ = Matrix44f::identity();
+    bool detached_ = false;
+    bool placed_ = false;
+    f32 startDelay_ = 0.0f;
+    f32 delayLeft_ = 0.0f;
     Quaternion emitterQuat_ = Quaternion::identity();
 
     // The emitter placement the live particles were last carried to. Separate
@@ -288,12 +422,58 @@ private:
     Vector2f windDir_{1, 0};
     f32 windStrength_ = 0.0f;
     f32 windPhase_ = 0.0f;
+    f32 gustClock_ = 0.0f;
+    bool gustSeeded_ = false;
+
+    std::vector<PendingEvent> pendingEvents_;
+    std::vector<SubSystem> subs_;
+    std::vector<ChildModelEvent> subEvents_;
+    std::vector<u32> gens_; ///< per pool slot, bumped at every death
+    f32 eventClock_ = 0.0f;
+    f32 spawnScalar_ = 1.0f;
+    bool spawnEventPending_ = false;
+    bool released_ = false;
+    bool windDown_ = false;
+    f32 windClock_ = 0.0f;
+    bool externallyPlaced_ = false;
+    bool orientationSeeded_ = false;
+
+    Matrix44f viewProj_ = Matrix44f::identity();
+    Vector3f focus_{0, 0, 0};
+    bool hasView_ = false;
+    f32 boundRadius_ = 0.0f;
+    bool offscreen_ = false;
+    bool spawnTested_ = false;
+    /// The type-9 bodies' solver has not fallen asleep (it never wakes).
+    bool bodiesAwake_ = true;
+    /// This tick's shape box, `.prt` units: the type-9 wrap and the cell size.
+    Vector3f weatherLo_{0, 0, 0};
+    Vector3f weatherHi_{0, 0, 0};
 
     // The child actors a type 1/3/4 system has spawned, slotted by birth
     // order, and the events not yet drained. Not pool indices: these are not
     // particles, and the engine keeps them in a list of its own for exactly
     // the same reason.
     ChildOutputChannel children_;
+
+    /// @brief A spawned actor's record, which the system keeps stepping: its
+    ///        size, opacity and facing are pushed to the actor every frame
+    ///        (`ParticleSystem_UpdateChildActors` W:0x780360).
+    struct ChildRecord {
+        ParticleState st;
+        Vector3f position{0, 0, 0};
+        Vector3f velocity{0, 0, 0};
+        Quaternion orientation = Quaternion::identity();
+        f32 actorScale = 1.0f;
+        f32 age = 0.0f;
+        Matrix44f transform = Matrix44f::identity();
+        f32 visibility = 1.0f;
+    };
+    /// Indexed by child slot.
+    std::vector<ChildRecord> childRecords_;
+    /// Did this tick's move carry the children (re-faces a mode-7 child)?
+    bool childrenCarried_ = false;
+    void StepChildren(f32 dt, const EmitterFrame& f);
 };
 
 /// The five random draws the shape sampler makes, exposed so the shape gate

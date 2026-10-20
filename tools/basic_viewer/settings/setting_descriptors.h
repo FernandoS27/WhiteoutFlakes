@@ -108,6 +108,8 @@ inline constexpr BoolSetting kD3LazyAnimations = {{}, "settings.general.d3_lazy_
                                                   "settings.general.d3_lazy_anim.tip",
                                                   &RenderSettings::D3LazyAnimations,
                                                   &RenderSettings::SetD3LazyAnimations};
+inline constexpr BoolSetting kD3Bloom = {"D3Bloom", "settings.general.d3_bloom", "settings.general.d3_bloom.tip",
+                                         &RenderSettings::D3BloomEnabled, &RenderSettings::SetD3BloomEnabled};
 
 // ---- Ambient occlusion ----
 inline constexpr BoolSetting kAoEnabled = {"AoEnabled", "settings.general.ao", nullptr, &RenderSettings::AoEnabled,

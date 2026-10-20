@@ -339,6 +339,16 @@ set(SHADER_ENTRIES
     # Distortion` orphan; see D3_MATERIAL_DESIGN.md.
     "d3_distortion_apply.slang|vsD3DistortionApply|vertex|kD3DistortionApplyVS"
     "d3_distortion_apply.slang|psD3DistortionApply|fragment|kD3DistortionApplyPS"
+    # Diablo III's alpha-masked bloom (PostProcessService::RunD3Bloom),
+    # transcribed from the shipped PostFX Bloom Shrink / Blur / SoftFocus.
+    "d3_postfx.slang|vsD3PostFx|vertex|kD3PostFxVS"
+    "d3_postfx.slang|psD3BloomShrink|fragment|kD3BloomShrinkPS"
+    "d3_postfx.slang|psD3BloomBlurH|fragment|kD3BloomBlurHPS"
+    "d3_postfx.slang|psD3BloomBlurV|fragment|kD3BloomBlurVPS"
+    "d3_postfx.slang|psD3SoftFocus|fragment|kD3SoftFocusPS"
+    # Diablo III's projected layer onto the ground (D3ProjectedLayer).
+    "d3_projected.slang|vsD3ProjectedLayer|vertex|kD3ProjectedLayerVS"
+    "d3_projected.slang|psD3ProjectedLayer|fragment|kD3ProjectedLayerPS"
     # WoW multi-texture particles (MultiTexParticleService). Three textures
     # through three UV sets, drawn in the transparent pass like any other
     # particle. Transcribed from the retail `particle_3colortex_3alphatex`
@@ -1094,6 +1104,19 @@ if(WDX_BUILD_WC3_SHADERS)
                         "${_bls_out_18}/mtlvs" "${_stage_dir}/metal/vs"
             )
         endif()
+        # The Diablo III engine-target bundles are not built here: they come
+        # from prebuilt/, where scripts/gen-d3-retail-slots.py writes them
+        # together with the slot table that indexes them.
+        if(NOT is_debug)
+            foreach(_d3_dir ps vs d3d12/ps d3d12/vs vulkan/ps vulkan/vs webgpu/ps webgpu/vs metal/ps metal/vs)
+                set(_d3_src "${CMAKE_CURRENT_SOURCE_DIR}/prebuilt/shaders/${_d3_dir}/d3")
+                if(EXISTS "${_d3_src}")
+                    list(APPEND _extra_stage_cmds
+                        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+                                "${_d3_src}" "${_stage_dir}/${_d3_dir}/d3")
+                endif()
+            endforeach()
+        endif()
         add_custom_command(
             OUTPUT  "${_stage}"
             COMMAND "${CMAKE_COMMAND}" -E copy_directory
@@ -1766,13 +1789,18 @@ if(WDX_ENABLE_D3)
         src/io/d3/d3_effect_resolver.cpp
         src/io/d3/d3_item_registry.cpp
         src/io/d3/d3_particle_adapter.cpp
+        src/io/d3/d3_program_key.cpp
         src/io/d3/d3_sno_cache.cpp
         src/renderer/effects/d3_attachment_pool.cpp
         src/renderer/profiles/diablo3/d3_character_appearance.cpp
         # Collision primitives as DATA — no solver, so it is not behind
         # WDX_ENABLE_PHYSICS. It is also the cheapest test of the shape decode.
         src/renderer/profiles/diablo3/d3_collision.cpp
+        src/renderer/profiles/diablo3/d3_core_textures.cpp
+        src/renderer/profiles/diablo3/d3_light_rig.cpp
         src/renderer/profiles/diablo3/d3_particle_shading.cpp
+        src/renderer/profiles/diablo3/d3_projected_layer.cpp
+        src/renderer/profiles/diablo3/d3_retail_programs.cpp
         src/renderer/profiles/diablo3/d3_standard_shading.cpp
         src/renderer/profiles/diablo3/d3_surface_table.cpp
     )

@@ -139,6 +139,11 @@ CollectedDrawLists BuildDrawLists(
     bool unlitOddGeosets = false, const shading::ShadingRegistry* registry = nullptr,
     const M2SortCamera* m2Sort = nullptr, DrawCull cull = DrawCull::None);
 
+// Diablo III's order over lists BuildDrawLists collected: every item's camera
+// distance, then D3Before on both colour lists. Distortion keeps submission
+// order, which is what the engine draws phase 3 in.
+void SortD3(CollectedDrawLists& lists, const Vector3f& cameraPos);
+
 // Bind a RenderableView to an actor's render state. Shared by BuildDrawLists
 // and by the shadow pass, which classifies casters with the same rule the
 // scene passes use but runs before the draw lists are collected.

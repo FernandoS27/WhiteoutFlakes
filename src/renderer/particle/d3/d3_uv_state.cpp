@@ -62,11 +62,14 @@ void Emitter::SeedUvStates(ParticleState& st) const {
 /// Mode 2 integrates the scroll and WRAPS it into [0,1], or CLAMPS it with
 /// `tAnim3.flAmount` set; the angle is clamped to 8x2pi and folded. Mode 3 steps
 /// its flip-book over `count - 0.0001`; a once-shot clamps and zeroes its rate.
-void Emitter::StepUvStates(ParticleState& st, f32 dt) const {
+bool Emitter::StepUvStates(ParticleState& st, f32 dt) const {
     const MaterialDesc& m = d3desc_->d3mat;
+    // `MatTex_TickUvState`'s status bit 0, of the last stage present.
+    bool ended = false;
     for (u32 s = 0; s < MaterialDesc::kMaxLayers; ++s) {
         if (m.setLayer[s] < 0)
             continue;
+        ended = false;
         const MaterialLayer& L = m.layers[static_cast<usize>(m.setLayer[s])];
         ParticleState::UvState& u = st.uv[s];
         if (L.uv.mode == ::whiteout::flakes::io::D3UvMode::Anim2D) {
@@ -85,6 +88,7 @@ void Emitter::StepUvStates(ParticleState& st, f32 dt) const {
             } else if (c > length) {
                 c = length;
                 u.cursorRate = 0.0f;
+                ended = true;
             }
             u.cursor = c;
         } else if (L.uv.mode == ::whiteout::flakes::io::D3UvMode::ScaleRotateScroll) {
@@ -100,6 +104,7 @@ void Emitter::StepUvStates(ParticleState& st, f32 dt) const {
             u.rot = ::whiteout::flakes::io::D3WrapAngle(u.rot + u.rotRate * dt);
         }
     }
+    return ended;
 }
 
 } // namespace whiteout::flakes::renderer::particle::d3

@@ -95,9 +95,14 @@ namespace whiteout::flakes::io {
 // twice on `.m3` before it was written down.
 // ---------------------------------------------------------------------------
 
-/// @brief Every texture the chosen look's materials reference, deduped by SNO
-///        id, first-seen order.
-std::vector<D3TextureRef> CollectD3Textures(const d3n::Appearances& app, u32 lookIndex);
+/// @brief Every texture the chosen look's runtime materials bind, deduped by
+///        (SNO id, cube), first-seen order.
+///
+/// With @p cache the materials are the merged ones (D3RuntimeMaterial) and an
+/// entry is live when a pass of either ShaderMap chain declares its type;
+/// without one, the embedded material and the slot rule stand in.
+std::vector<D3TextureRef> CollectD3Textures(const d3n::Appearances& app, u32 lookIndex,
+                                            D3SnoCache* cache);
 
 /// @brief The same list, widened by whatever the per-geoset look overrides
 ///        reach.
@@ -109,7 +114,7 @@ std::vector<D3TextureRef> CollectD3Textures(const d3n::Appearances& app, u32 loo
 /// table holds ids into, and permuting it silently rebinds every texture.
 std::vector<D3TextureRef> CollectD3Textures(const d3n::Appearances& app, u32 lookIndex,
                                             std::span<const D3SubObjectRef> emitted,
-                                            std::span<const u32> lookByGeoset);
+                                            std::span<const u32> lookByGeoset, D3SnoCache* cache);
 
 /// @brief The material serving @p sub under @p lookIndex, or null.
 ///
@@ -122,18 +127,20 @@ std::vector<D3TextureRef> CollectD3Textures(const d3n::Appearances& app, u32 loo
 const d3n::SubObjectAppearance* D3VariantFor(const d3n::Appearances& app, const d3n::SubObject& sub,
                                              u32 lookIndex);
 
-/// @brief Which UberMaterial a variant actually draws with.
+/// @brief The material a variant draws with, as the engine builds it.
 ///
-/// Where both are present the **embedded** one wins: it is the per-look
-/// override and the SNO is the shared base. @p cache resolves the SNO half and
-/// may be null, in which case only the embedded form is available.
-const d3n::UberMaterial* D3MaterialOf(const d3n::SubObjectAppearance& variant, D3SnoCache* cache,
-                                      std::shared_ptr<const d3n::Material>& keepAlive);
+/// `Appearance_CreateRuntimeInstance` (Switch 0x71001A5470): with no Material
+/// SNO it is the embedded copy; with one, it is the SNO's ShaderMap, colours and
+/// entries, and the embedded copy contributes only its entries of the types
+/// D3TypeOverlaysMaterial names. The embedded copy is mostly a placeholder
+/// where a SNO exists — `a3dun_keep_Walls_A_mstr` embeds [1, 2] against the
+/// Material's [1, 4, 5]. Without @p cache the embedded copy stands.
+d3n::UberMaterial D3RuntimeMaterial(const d3n::SubObjectAppearance& variant, D3SnoCache* cache);
 
 /// @brief The baked vertex record D3ModelAdapter::GetMeshes uploads.
 ///
-/// 64 bytes: position, normal, both UV sets, tangent + bitangent sign, and both
-/// vertex colours packed two-to-a-lane. Exposed so the geometry test can assert
+/// 68 bytes: position, normal, both UV sets, tangent + bitangent sign, both
+/// vertex colours packed two-to-a-lane, and the raw binormal bytes. Exposed so the geometry test can assert
 /// the offsets rather than infer them from a render.
 std::vector<renderer::model::VertexAttribute> DescribeD3Vertex();
 
@@ -333,6 +340,12 @@ public:
         return (g < geosetLooks_.size()) ? geosetLooks_[g] : lookIndex_;
     }
 
+    /// @brief Geoset @p g's runtime material under its current look
+    ///        (D3RuntimeMaterial); empty when its name found no material.
+    const d3n::UberMaterial* RuntimeMaterial(usize g) const {
+        return g < runtimeMaterials_.size() ? &runtimeMaterials_[g] : nullptr;
+    }
+
     const d3n::Appearances& SourceAppearance() const {
         return *app_;
     }
@@ -486,8 +499,13 @@ private:
     /// look change rather than per frame because it costs a name join per
     /// geoset; `Evaluate` publishes the union of the two.
     std::vector<u8> lookHidden_;
+    /// @brief Parallel to `emitted_`: each geoset's D3RuntimeMaterial under its
+    ///        look, rebuilt with @ref lookHidden_ — the pose path reads it every
+    ///        frame and must not redo the `.mat` merge there.
+    std::vector<d3n::UberMaterial> runtimeMaterials_;
 
-    /// @brief Recompute @ref lookHidden_ for the current look selection.
+    /// @brief Recompute @ref lookHidden_ and @ref runtimeMaterials_ for the
+    ///        current look selection.
     void RefreshLookVisibility();
 
     /// @brief Fill @p fs's texture-animation palette for the UV slots that

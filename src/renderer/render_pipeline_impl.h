@@ -28,6 +28,7 @@
 #endif
 #if WDX_ENABLE_D3
 #include "renderer/profiles/diablo3/d3_particle_shading.h"
+#include "renderer/profiles/diablo3/d3_projected_layer.h"
 #include "renderer/profiles/diablo3/d3_standard_shading.h"
 #endif
 
@@ -134,6 +135,21 @@ struct RenderPipeline::Impl {
     // draw-item pipeline. It owns its shaders for the same reason d3Shading_
     // does and is driven straight from DrawParticleEmitter.
     std::unique_ptr<profiles::diablo3::D3ParticleShading> d3Particles_;
+    // Render phase 15, and how this frame draws it: through the layer onto the
+    // grid, nowhere while the grid is hidden (it is the one receiver), or in
+    // place, which is every frame but a Diablo III one with effects shown.
+    std::unique_ptr<profiles::diablo3::D3ProjectedLayer> d3Projected_;
+    enum class D3Phase15 : u8 { Direct, Projected, Hidden };
+    D3Phase15 frameD3Phase15_ = D3Phase15::Direct;
+    profiles::diablo3::D3Projector frameD3Projector_;
+    // Set while the layer's pass draws, so a particle takes its size and no
+    // scene depth.
+    bool inD3Layer_ = false;
+    // The scene pass's attachments, for RenderTransparentScene to resume it
+    // after drawing the layer.
+    std::array<gfx::TextureHandle, 4> frameSceneColors_{};
+    u32 frameSceneColorCount_ = 0;
+    gfx::TextureHandle frameSceneDepth_ = gfx::TextureHandle::Invalid;
 #endif
 
     // The two WC3 frames, declared. ValidateProfile runs once when they are
@@ -179,6 +195,10 @@ struct RenderPipeline::Impl {
     // screen). linePSOHdr_ doesn't need this because the HDR scene target is
     // a fixed R11G11B10_FLOAT offscreen.
     gfx::Format linePsoSdFormat_ = gfx::Format::Unknown;
+    // Whether the gamma line pipelines were built with alpha writes off: a
+    // scene whose alpha is the bloom mask (BloomRule::D3) must not have the
+    // grid and the markers glow. Flipping it rebuilds all six.
+    bool lineSdAlphaMasked_ = false;
     // Same two pipelines with the depth test off, for markers that have to be
     // visible through the model they annotate — see CurrentOverlayLinePSO.
     gfx::PipelineHandle overlayLinePSOHdr_ = gfx::PipelineHandle::Invalid;

@@ -272,10 +272,9 @@ float4 psD3Particle(D3ParticleVSOut input) : SV_Target {
     if ((vcolBits & 8) != 0)
         alpha *= input.color.a;
 
-    // The colour is not saturated, for d3_standard.slang's reason: the
-    // original's colour half runs unclamped into a UNORM target and the ROP
-    // does the clamping, so doing it here would cost the HDR path its headroom.
-    float4 outColor = float4(rgb, saturate(alpha));
+    // Unclamped: the scene target is UNORM, as the original's is, and its ROP
+    // clamps both channels.
+    float4 outColor = float4(rgb, alpha);
     // The premultiplied family, which is not a blend-state variant but a
     // different PROGRAM: it multiplies the colour by the alpha and then writes
     // something else in the alpha channel, because the pass pairs
@@ -286,6 +285,9 @@ float4 psD3Particle(D3ParticleVSOut input) : SV_Target {
     // See D3PassState::pmaMode.
     let pma = (int)gPsCb.params2.x;
     if (pma != 0) {
+        // `MUL_SAT R0.w, tex.a, color.a`: the premultiplied programs clamp the
+        // coverage they multiply by and invert.
+        outColor.a = saturate(outColor.a);
         outColor.rgb *= outColor.a;
         if (pma == 1)
             outColor.a = 1.0 - outColor.a;

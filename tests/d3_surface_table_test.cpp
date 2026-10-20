@@ -42,6 +42,7 @@
 #include "io/file_content_provider.h"
 #include "renderer/profiles/diablo3/d3_standard_shading.h"
 #include "renderer/profiles/diablo3/d3_surface_table.h"
+#include "core/draw_list.h"
 
 #include <whiteout/sno/d3/native/d3_native.h>
 #include <whiteout/sno/core_toc.h>
@@ -107,6 +108,16 @@ std::vector<u8> ReadAll(const fs::path& p) {
     std::vector<u8> b(n);
     f.read(reinterpret_cast<char*>(b.data()), static_cast<std::streamsize>(n));
     return b;
+}
+
+// An `.app` from the loose corpus when it is there, else from the install the
+// provider opened: the corpus was retired for CASC.
+std::vector<u8> ReadAppearance(flakes::io::FileContentProvider& provider, const std::string& stem) {
+    std::vector<u8> bytes = ReadAll(CorpusRoot() / "Appearances" / (stem + ".app"));
+    if (bytes.empty())
+        if (auto b = provider.ReadFile("Base/Appearance/" + stem + ".app"))
+            bytes = std::move(*b);
+    return bytes;
 }
 
 const char* NameOfType(i32 t) {
@@ -348,7 +359,7 @@ TEST_CASE("D3: the canonical texture list and the table index into the same call
         // same call, so the two agree by construction. Checked by building both
         // and pinning the sizes and the ids against each other.
         const auto textures =
-            flakes::io::CollectD3Textures(adapter->SourceAppearance(), adapter->LookIndex());
+            flakes::io::CollectD3Textures(adapter->SourceAppearance(), adapter->LookIndex(), &cache);
         const auto emitted = adapter->GetTextures();
         REQUIRE(emitted.size() == textures.size());
         for (std::size_t t = 0; t < textures.size(); ++t) {
@@ -1047,10 +1058,9 @@ TEST_CASE("D3 install: render state comes from the ShaderMap's RenderPass",
 
     std::size_t resolved = 0;
     for (const auto& w : kWant) {
-        const auto path = CorpusRoot() / "Appearances" / (std::string(w.file) + ".app");
-        auto app = d3n::parseAppearances(ReadAll(path));
+        auto app = d3n::parseAppearances(ReadAppearance(provider, w.file));
         if (!app) {
-            WARN("missing " << path.string() << " -- SKIPPED, not passed.");
+            WARN("missing " << w.file << " -- SKIPPED, not passed.");
             continue;
         }
         const d3n::GeoSet* sets[2] = {&app->tGeoSet0, &app->tGeoSet1};
@@ -1118,10 +1128,9 @@ TEST_CASE("D3 install: the doodad that rendered black", "[d3][material][install]
     }
     flakes::io::D3SnoCache cache(&provider);
 
-    const auto path = CorpusRoot() / "Appearances" / "a1_Id_All_Book_Of_Cain.app";
-    auto app = d3n::parseAppearances(ReadAll(path));
+    auto app = d3n::parseAppearances(ReadAppearance(provider, "a1_Id_All_Book_Of_Cain"));
     if (!app) {
-        WARN("missing " << path.string() << " -- SKIPPED, not passed.");
+        WARN("missing a1_Id_All_Book_Of_Cain.app -- SKIPPED, not passed.");
         return;
     }
 
@@ -1408,8 +1417,7 @@ TEST_CASE("D3 install: the wings are unlit, blended and depth-write-off",
 
     std::size_t checked = 0;
     for (const auto& w : kWant) {
-        auto app = d3n::parseAppearances(
-            ReadAll(CorpusRoot() / "Appearances" / (std::string(w.file) + ".app")));
+        auto app = d3n::parseAppearances(ReadAppearance(provider, w.file));
         if (!app) {
             WARN("missing " << w.file << " -- SKIPPED, not passed.");
             continue;
@@ -1461,9 +1469,8 @@ TEST_CASE("D3 install: the wings are unlit, blended and depth-write-off",
             CHECK(st.alphaGain == w.alphaGain);
         }
 
-        // And the classification the sorted-transparent bucket is chosen by: a
-        // blended pass that does not write depth is the one that cannot be
-        // depth-resolved, so it is the one that gets sorted.
+        // And the bucket: the PHASE picks it — Transparent (6) and Bloom (7)
+        // after the solid geometry, every earlier phase before — not the blend.
         d3p::D3Surface surf;
         surf.valid = true;
         surf.pass = st;
@@ -1471,7 +1478,8 @@ TEST_CASE("D3 install: the wings are unlit, blended and depth-write-off",
         const auto sc = d3p::D3ClassifySurface(surf);
         CHECK(sc.visible);
         CHECK((sc.blend == whiteout::flakes::renderer::core::BlendClass::Transparent) ==
-              (w.blends && !w.depthWrite));
+              (whiteout::flakes::renderer::render_detail::D3PhaseRank(st.renderPhase) >=
+               whiteout::flakes::renderer::render_detail::kD3FirstTransparentRank));
     }
     CHECK(checked >= 3);
 }
@@ -2016,11 +2024,10 @@ TEST_CASE("D3 install: cloth resolves two-sided and a body does not",
 
     std::size_t resolved = 0;
     for (const auto& w : kWant) {
-        const auto path = CorpusRoot() / "Appearances" / (std::string(w.file) + ".app");
-        const auto bytes = ReadAll(path);
+        const auto bytes = ReadAppearance(provider, w.file);
         auto app = d3n::parseAppearances(bytes);
         if (!app) {
-            WARN("missing " << path.string() << " -- SKIPPED, not passed.");
+            WARN("missing " << w.file << " -- SKIPPED, not passed.");
             continue;
         }
         const d3n::GeoSet* sets[2] = {&app->tGeoSet0, &app->tGeoSet1};
@@ -2046,10 +2053,10 @@ TEST_CASE("D3 install: cloth resolves two-sided and a body does not",
         // The whole way through, not just the pass state: the flag the PSO key
         // reads is `D3Surface::twoSided`, and it is a different line of code.
         auto adapter = flakes::io::D3ModelAdapter::LoadAppearance(
-            ContentRef::FromPath(path.string()), bytes, cache);
+            ContentRef::FromPath(std::string(w.file) + ".app"), bytes, cache);
         REQUIRE(adapter != nullptr);
         const auto textures =
-            flakes::io::CollectD3Textures(adapter->SourceAppearance(), adapter->LookIndex());
+            flakes::io::CollectD3Textures(adapter->SourceAppearance(), adapter->LookIndex(), &cache);
         auto table = d3p::BuildD3SurfaceTable(adapter->SourceAppearance(), adapter->LookIndex(),
                                               textures, adapter->EmittedSubObjects(), &cache, {},
                                               nullptr);
@@ -2192,7 +2199,7 @@ TEST_CASE("D3 diag: which emitted sub-objects are two-sided", "[.diag][d3][insta
         if (!adapter)
             continue;
         const auto textures =
-            flakes::io::CollectD3Textures(adapter->SourceAppearance(), adapter->LookIndex());
+            flakes::io::CollectD3Textures(adapter->SourceAppearance(), adapter->LookIndex(), &cache);
         auto table = d3p::BuildD3SurfaceTable(adapter->SourceAppearance(), adapter->LookIndex(),
                                               textures, adapter->EmittedSubObjects(), &cache, {},
                                               nullptr);
@@ -3106,7 +3113,7 @@ TEST_CASE("D3 dump: surfaces of a named actor", "[.d3dump]") {
             continue;
         }
         const auto& app = adapter->SourceAppearance();
-        const auto textures = flakes::io::CollectD3Textures(app, adapter->LookIndex());
+        const auto textures = flakes::io::CollectD3Textures(app, adapter->LookIndex(), &cache);
         const auto emitted = adapter->EmittedSubObjects();
         auto table = d3p::BuildD3SurfaceTable(app, adapter->LookIndex(), textures, emitted, &cache,
                                               {}, nullptr);
@@ -3128,8 +3135,9 @@ TEST_CASE("D3 dump: surfaces of a named actor", "[.d3dump]") {
                         sub.arVertices.size(), sub.arIndices.size() / 3,
                         (g < hidden.size() && hidden[g]) ? "HIDDEN" : "");
             const auto* v = flakes::io::D3VariantFor(app, sub, adapter->LookIndex());
-            std::shared_ptr<const d3n::Material> keep;
-            const d3n::UberMaterial* mat = v ? flakes::io::D3MaterialOf(*v, &cache, keep) : nullptr;
+            const d3n::UberMaterial runtime =
+                v ? flakes::io::D3RuntimeMaterial(*v, &cache) : d3n::UberMaterial{};
+            const d3n::UberMaterial* mat = v ? &runtime : nullptr;
             if (!mat) {
                 std::printf("      NO MATERIAL (variant=%p)\n", static_cast<const void*>(v));
                 continue;
@@ -3612,19 +3620,19 @@ TEST_CASE("D3 install: the chain binds every stage it declares", "[d3][material]
 
     std::size_t checked = 0;
     for (const auto& w : kWant) {
-        const auto path = CorpusRoot() / "Appearances" / (std::string(w.file) + ".app");
-        const auto bytes = ReadAll(path);
+        const auto bytes = ReadAppearance(provider, w.file);
         auto app = d3n::parseAppearances(bytes);
         if (!app) {
-            WARN("missing " << path.string() << " -- SKIPPED, not passed.");
+            WARN("missing " << w.file << " -- SKIPPED, not passed.");
             continue;
         }
         auto adapter = flakes::io::D3ModelAdapter::LoadAppearance(
-            ContentRef::FromPath(path.string()), bytes, cache);
+            ContentRef::FromPath(std::string(w.file) + ".app"), bytes, cache);
         REQUIRE(adapter != nullptr);
         const auto textures =
             flakes::io::CollectD3Textures(adapter->SourceAppearance(), adapter->LookIndex(),
-                                          adapter->EmittedSubObjects(), adapter->GeosetLooks());
+                                          adapter->EmittedSubObjects(), adapter->GeosetLooks(),
+                                          &cache);
         auto table = d3p::BuildD3SurfaceTable(adapter->SourceAppearance(), adapter->LookIndex(),
                                               textures, adapter->EmittedSubObjects(), &cache, {},
                                               nullptr);
@@ -3707,7 +3715,8 @@ TEST_CASE("D3 install: the chain over the corpus", "[d3][material][install]") {
         ++models;
         const auto textures =
             flakes::io::CollectD3Textures(adapter->SourceAppearance(), adapter->LookIndex(),
-                                          adapter->EmittedSubObjects(), adapter->GeosetLooks());
+                                          adapter->EmittedSubObjects(), adapter->GeosetLooks(),
+                                          &cache);
         auto table = d3p::BuildD3SurfaceTable(adapter->SourceAppearance(), adapter->LookIndex(),
                                               textures, adapter->EmittedSubObjects(), &cache, {},
                                               nullptr);
@@ -3998,7 +4007,8 @@ TEST_CASE("D3 install: a distortion material builds both surfaces", "[d3][materi
         REQUIRE(adapter != nullptr);
         const auto textures =
             flakes::io::CollectD3Textures(adapter->SourceAppearance(), adapter->LookIndex(),
-                                          adapter->EmittedSubObjects(), adapter->GeosetLooks());
+                                          adapter->EmittedSubObjects(), adapter->GeosetLooks(),
+                                          &cache);
         auto table = d3p::BuildD3SurfaceTable(adapter->SourceAppearance(), adapter->LookIndex(),
                                               textures, adapter->EmittedSubObjects(), &cache, {},
                                               nullptr);
@@ -4117,7 +4127,8 @@ TEST_CASE("D3 install: the distortion phase over the corpus", "[d3][material][in
         ++models;
         const auto textures =
             flakes::io::CollectD3Textures(adapter->SourceAppearance(), adapter->LookIndex(),
-                                          adapter->EmittedSubObjects(), adapter->GeosetLooks());
+                                          adapter->EmittedSubObjects(), adapter->GeosetLooks(),
+                                          &cache);
         auto table = d3p::BuildD3SurfaceTable(adapter->SourceAppearance(), adapter->LookIndex(),
                                               textures, adapter->EmittedSubObjects(), &cache, {},
                                               nullptr);
@@ -4179,9 +4190,9 @@ TEST_CASE("D3 install: the distortion phase over the corpus", "[d3][material][in
                     // material.
                     const d3n::SubObjectAppearance* variant = flakes::io::D3VariantFor(
                         adapter->SourceAppearance(), sub, adapter->LookForGeoset(g));
-                    std::shared_ptr<const d3n::Material> keepAlive;
-                    const d3n::UberMaterial* mat =
-                        variant ? flakes::io::D3MaterialOf(*variant, &cache, keepAlive) : nullptr;
+                    const d3n::UberMaterial runtime =
+                        variant ? flakes::io::D3RuntimeMaterial(*variant, &cache) : d3n::UberMaterial{};
+                    const d3n::UberMaterial* mat = variant ? &runtime : nullptr;
                     if (mat) {
                         std::array<i32, d3p::kD3MaxChainStages> types{};
                         const u32 n = flakes::io::D3ChainStageTypes(*mat, &cache, types, true);

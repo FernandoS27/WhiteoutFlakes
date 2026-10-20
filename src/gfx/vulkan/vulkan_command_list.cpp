@@ -896,6 +896,21 @@ static u32 BindingForStage(ShaderStage stage, u32 slot) {
     return slot + (stage == ShaderStage::Pixel ? kStageBindingShift : 0);
 }
 
+// A texture's place in pendingSRVs_: its binding, but PS t16..t19 after the
+// rest, since their bindings start at kPsHighSrvBase.
+static u32 SrvIndexFor(ShaderStage stage, u32 slot) {
+    if (stage == ShaderStage::Pixel && slot >= kStageBindingShift)
+        return slot < kStageBindingShift + kPsHighSrvCount
+                   ? kSrvBindingCount + (slot - kStageBindingShift)
+                   : ~0u;
+    return BindingForStage(stage, slot);
+}
+static u32 SrvBindingOf(u32 index) {
+    return index < kSrvBindingCount ? index : kPsHighSrvBase + (index - kSrvBindingCount);
+}
+static_assert(kSrvImageCount == 36 && kSamplerBindingCount == 36 && kCbBindingCount == 32,
+              "resize VulkanCommandList's pending arrays");
+
 void VulkanCommandList::BindConstantBuffer(ShaderStage stage, u32 slot, BufferHandle handle) {
     const u32 binding = BindingForStage(stage, slot);
     if (binding >= pendingCBs_.size())
@@ -913,10 +928,10 @@ void VulkanCommandList::BindConstantBuffer(ShaderStage stage, u32 slot, BufferHa
 }
 
 void VulkanCommandList::BindShaderResource(ShaderStage stage, u32 slot, TextureHandle texture) {
-    const u32 binding = BindingForStage(stage, slot);
-    if (binding >= pendingSRVs_.size())
+    const u32 index = SrvIndexFor(stage, slot);
+    if (index >= pendingSRVs_.size())
         return;
-    auto& cur = pendingSRVs_[binding];
+    auto& cur = pendingSRVs_[index];
     if (cur.texture == texture && cur.mip == kAllMips)
         return; // identical → no-op
     cur = {texture};
@@ -925,10 +940,10 @@ void VulkanCommandList::BindShaderResource(ShaderStage stage, u32 slot, TextureH
 
 void VulkanCommandList::BindShaderResourceMip(ShaderStage stage, u32 slot, TextureHandle texture,
                                               u32 mip) {
-    const u32 binding = BindingForStage(stage, slot);
-    if (binding >= pendingSRVs_.size())
+    const u32 index = SrvIndexFor(stage, slot);
+    if (index >= pendingSRVs_.size())
         return;
-    auto& cur = pendingSRVs_[binding];
+    auto& cur = pendingSRVs_[index];
     if (cur.texture == texture && cur.mip == mip)
         return;
     cur = {texture, mip};
@@ -1034,9 +1049,10 @@ void VulkanCommandList::FlushDescriptors() {
 
         // ---- Set 1: SRVs ----
         {
-            std::array<vk::DescriptorImageInfo, kSrvBindingCount> infos{};
+            // Indexed by the write, which the storage buffers take first.
+            std::array<vk::DescriptorImageInfo, kSrvImageCount + kStorageBindingCount> infos{};
             std::array<vk::DescriptorBufferInfo, kStorageBindingCount> bufferInfos{};
-            std::array<vk::WriteDescriptorSet, kSrvBindingCount + kStorageBindingCount> writes{};
+            std::array<vk::WriteDescriptorSet, kSrvImageCount + kStorageBindingCount> writes{};
             u32 count = 0;
             VkDescriptorSet set = allocSet(*state.srvSetLayout);
             if (set != VK_NULL_HANDLE) {
@@ -1057,7 +1073,7 @@ void VulkanCommandList::FlushDescriptors() {
                         .pBufferInfo = &bufferInfos[i],
                     };
                 }
-                for (u32 i = 0; i < pendingSRVs_.size() && i < kSrvBindingCount; ++i) {
+                for (u32 i = 0; i < pendingSRVs_.size(); ++i) {
                     auto* texture = state.textures.Get(static_cast<u64>(pendingSRVs_[i].texture));
                     if (!texture)
                         continue;
@@ -1074,7 +1090,7 @@ void VulkanCommandList::FlushDescriptors() {
                     };
                     writes[count] = vk::WriteDescriptorSet{
                         .dstSet = vk::DescriptorSet(set),
-                        .dstBinding = i,
+                        .dstBinding = SrvBindingOf(i),
                         .descriptorCount = 1,
                         .descriptorType = vk::DescriptorType::eSampledImage,
                         .pImageInfo = &infos[count],

@@ -5,6 +5,7 @@
 #include "vulkan_handles.h"
 #include "vulkan_translate.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <utility>
@@ -327,6 +328,7 @@ PipelineHandle VulkanDevice::CreateComputePipeline(const ComputePipelineDesc& de
 
 SamplerHandle VulkanDevice::CreateSampler(const SamplerDesc& desc) {
     auto& state = *state_;
+    const f32 aniso = (std::min)(static_cast<f32>(desc.maxAnisotropy), state.maxSamplerAnisotropy);
     auto sR = state.device.createSampler({
         .magFilter = ToVkFilter(desc.magFilter),
         .minFilter = ToVkFilter(desc.minFilter),
@@ -335,6 +337,9 @@ SamplerHandle VulkanDevice::CreateSampler(const SamplerDesc& desc) {
         .addressModeU = ToVkAddressMode(desc.addressU),
         .addressModeV = ToVkAddressMode(desc.addressV),
         .addressModeW = ToVkAddressMode(desc.addressW),
+        .mipLodBias = desc.mipLodBias,
+        .anisotropyEnable = aniso > 1.0f ? vk::True : vk::False,
+        .maxAnisotropy = aniso > 1.0f ? aniso : 1.0f,
         .compareEnable = desc.comparison ? vk::True : vk::False,
         .compareOp = ToVkCompareOp(desc.comparisonFunc),
         .maxLod = VK_LOD_CLAMP_NONE,

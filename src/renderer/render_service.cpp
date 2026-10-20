@@ -1791,6 +1791,12 @@ ActorEvalContext RenderService::MakeActorEvalContext() {
     // The same accessor the geometry pass uses, so a screen-aligned bone
     // basis lands in the space the rasterizer actually draws in.
     ctx.view = scene->Camera().GetViewMatrix();
+    ctx.camTarget = scene->Camera().GetTarget();
+    {
+        const i32 w = Pipeline().Width(), h = Pipeline().Height();
+        ctx.viewProj = ctx.view * scene->Camera().ProjectionRH(
+                                      h > 0 ? static_cast<f32>(w) / static_cast<f32>(h) : 1.0f);
+    }
     ctx.sceneAnimationTimeMs = scene->GetAnimationTime();
     ctx.fireEvents = impl_->settings_.ShowEvents();
     ctx.poseStagesEnabled = impl_->settings_.PoseSolversEnabled();

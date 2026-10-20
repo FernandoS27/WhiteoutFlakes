@@ -306,7 +306,7 @@ TEST_CASE("d3 particle P0: the loop sub-range wraps normalised time", "[d3][part
     REQUIRE_THAT(wrapped, Catch::Matchers::WithinAbs(0.3f, 1e-3f));
 }
 
-TEST_CASE("d3 particle P0: the driver multiplies, and only for the modes a viewer can supply",
+TEST_CASE("d3 particle P0: the driver multiplies (InterpolationDriver_Evaluate 0x7100374760)",
           "[d3][particle][p0]") {
     pd3::Path p = ConstPath(4.0f);
 
@@ -323,10 +323,18 @@ TEST_CASE("d3 particle P0: the driver multiplies, and only for the modes a viewe
     c.driver.distNorm = 0.5f;
     REQUIRE_THAT(p.EvalScalar(1u, pd3::kChSize, c), Catch::Matchers::WithinAbs(2.0f, 1e-4f));
 
-    // Every other non-zero mode reaches gameplay state we do not have. The
-    // honest answer is "unmodulated", identical to mode 0 — not zero, which
-    // would silently blank the channel.
-    p.driver = {8, 0.0f, 1.0f};
+    // Unclamped: past its divisor the driver keeps going.
+    c.driver.distNorm = 1.5f;
+    REQUIRE_THAT(p.EvalScalar(1u, pd3::kChSize, c), Catch::Matchers::WithinAbs(6.0f, 1e-4f));
+
+    // Mode 1 reads the spawn's driver scalar, 1.0, and the actor modes find no
+    // actor and keep the same 1.0: both multiply by the high end.
+    for (i32 mode : {1, 4, 5, 8, 9, 12, 13}) {
+        p.driver = {mode, 0.0f, 0.5f};
+        REQUIRE_THAT(p.EvalScalar(1u, pd3::kChSize, c), Catch::Matchers::WithinAbs(2.0f, 1e-4f));
+    }
+    // The modes whose inputs are not traced leave the sample alone, as mode 0.
+    p.driver = {2, 0.0f, 0.5f};
     REQUIRE_THAT(p.EvalScalar(1u, pd3::kChSize, c), Catch::Matchers::WithinAbs(4.0f, 1e-4f));
 }
 
@@ -582,7 +590,7 @@ TEST_CASE("d3 particle P3: tmPreSimulate makes a system already running on its f
     CHECK(static_cast<i32>(e.Pool().AliveCount()) == 1);
 }
 
-TEST_CASE("d3 particle P3: tLifetimeRandom scales the SYSTEM lifetime, and only mode 10",
+TEST_CASE("d3 particle P3: tLifetimeRandom scales the SYSTEM lifetime (ParticleSystem_Spawn 0x71000AC670)",
           "[d3][particle][p3]") {
     // `ParticleSystem_Spawn` @0x71000AC670 evaluates the InterpolationScalar at
     // Particle+32 and multiplies the result into the one stored lifetime, so a
@@ -614,18 +622,22 @@ TEST_CASE("d3 particle P3: tLifetimeRandom scales the SYSTEM lifetime, and only 
     CHECK(ageToFinish(make(10, 0.5f, 1.5f)) == Catch::Approx(1.0f).margin(0.02f));
     CHECK(ageToFinish(make(10, 1.0f, 1.5f)) == Catch::Approx(1.25f).margin(0.02f));
     CHECK(ageToFinish(make(10, 0.5f, 0.5f)) == Catch::Approx(0.5f).margin(0.02f));
-    // The four other authored modes read actor and game state a viewer has
-    // none of, and behave as mode 0 rather than guessing at a value.
-    for (i32 mode : {1, 2, 4, 8})
-        CHECK(ageToFinish(make(mode, 0.0f, 0.5f)) == Catch::Approx(1.0f).margin(0.02f));
+    // Modes 1, 4 and 8 evaluate at t = 1 with no actor: x flMax.
+    for (i32 mode : {1, 4, 8})
+        CHECK(ageToFinish(make(mode, 0.0f, 0.5f)) == Catch::Approx(0.5f).margin(0.02f));
+    // Mode 2's input is not traced, and it leaves the lifetime alone.
+    CHECK(ageToFinish(make(2, 0.0f, 0.5f)) == Catch::Approx(1.0f).margin(0.02f));
 }
 
-TEST_CASE("d3 particle P2: a particle dies at its authored lifetime", "[d3][particle][p2]") {
+TEST_CASE("d3 particle P2: a particle dies at its authored lifetime under bit 10 (UpdateParticles 0x71000BDC9C)",
+          "[d3][particle][p2]") {
     // 30 frames is half a second. The lifetime channel is a TimePath in frames
     // and the conversion is x1/60 — a unit slip here would make every effect
     // in the game 60 times too long or too short.
+    auto d = MakeDesc(60.0f, 30.0f);
+    d->prtFlags |= static_cast<u32>(pd3::PrtFlag::ParticleUnwrapped);
     pd3::Emitter e;
-    e.SetD3Desc(MakeDesc(60.0f, 30.0f));
+    e.SetD3Desc(d);
     e.SetVisible(true);
     e.SetWorldPosition({0, 0, 0});
 
@@ -639,6 +651,84 @@ TEST_CASE("d3 particle P2: a particle dies at its authored lifetime", "[d3][part
     for (int i = 0; i < 60; ++i)
         e.Update(1.0f / 60.0f, 1.0f);
     REQUIRE(e.Pool().AliveCount() == 0);
+
+    // Without bit 10 nothing dies of age: the curves loop on a living particle.
+    pd3::Emitter immortal;
+    immortal.SetD3Desc(MakeDesc(60.0f, 30.0f));
+    immortal.SetVisible(true);
+    immortal.SetWorldPosition({0, 0, 0});
+    immortal.Update(1.0f / 60.0f, 1.0f);
+    const std::size_t born = immortal.Pool().AliveCount();
+    REQUIRE(born > 0);
+    immortal.SetVisible(false);
+    for (int i = 0; i < 60; ++i)
+        immortal.Update(1.0f / 60.0f, 1.0f);
+    REQUIRE(immortal.Pool().AliveCount() == born);
+}
+
+TEST_CASE("d3 particle P2: the kill radius needs bit 26 (UpdateParticles 0x71000BEB40)",
+          "[d3][particle][p2]") {
+    // Particles born 3 units out, against a radius of 1: retired with the
+    // bit, kept without it.
+    const auto run = [](bool killRadius) {
+        auto d = MakeDesc(60.0f, 600.0f);
+        d->shape = pd3::Shape::SphereShell;
+        d->shapeExtent0 = ConstPath(3.0f);
+        d->maxDistance = 1.0f;
+        if (killRadius)
+            d->prtFlags |= static_cast<u32>(pd3::PrtFlag::KillRadius);
+        pd3::Emitter e;
+        e.SetD3Desc(d);
+        e.SetVisible(true);
+        e.SetWorldPosition({0, 0, 0});
+        e.Update(1.0f / 60.0f, 1.0f);
+        e.SetVisible(false);
+        e.Update(1.0f / 60.0f, 1.0f);
+        return e.Pool().AliveCount();
+    };
+    // Most of a sphere shell of radius 3 lies outside a radius of 1 in XY.
+    CHECK(run(true) < run(false));
+}
+
+TEST_CASE("d3 particle P2: a system is released whole at its lifetime (ParticleSystem_ReleaseAllParticles 0x71000B0880)",
+          "[d3][particle][p2]") {
+    // Particles that would outlive their system go with it.
+    auto d = MakeDesc(1.0f, 600.0f);
+    d->lifetime = 0.5f;
+    d->prtFlags = 0;
+    pd3::Emitter e;
+    e.SetD3Desc(d);
+    e.SetVisible(true);
+    e.SetWorldPosition({0, 0, 0});
+    for (int i = 0; i < 20; ++i)
+        e.Update(1.0f / 60.0f, 1.0f);
+    REQUIRE(e.Pool().AliveCount() > 0);
+    for (int i = 0; i < 20; ++i)
+        e.Update(1.0f / 60.0f, 1.0f);
+    REQUIRE(e.EmissionFinished());
+    REQUIRE(e.Pool().AliveCount() == 0);
+}
+
+TEST_CASE("d3 particle P2: bit 31 puts a newborn first (EmitParticle 0x71000B1CCC)",
+          "[d3][particle][p2]") {
+    const auto newest = [](bool front) {
+        auto d = MakeDesc(1.0f, 600.0f);
+        if (front)
+            d->prtFlags |= static_cast<u32>(pd3::PrtFlag::NewbornFirst);
+        pd3::Emitter e;
+        e.SetD3Desc(d);
+        e.SetVisible(true);
+        e.SetWorldPosition({0, 0, 0});
+        for (int i = 0; i < 3; ++i)
+            e.Update(1.0f / 60.0f, 1.0f);
+        REQUIRE(e.Pool().AliveCount() == 3);
+        // The youngest has the smallest age.
+        const f32 a0 = e.Pool()[e.Pool().AliveAt(0)].age;
+        const f32 a2 = e.Pool()[e.Pool().AliveAt(2)].age;
+        return a0 < a2;
+    };
+    CHECK(newest(true));
+    CHECK_FALSE(newest(false));
 }
 
 // ---------------------------------------------------------------------------
@@ -683,10 +773,11 @@ TEST_CASE("d3 particle P3: the radial model pushes along a straight ray", "[d3][
     SpawnOne(e, d);
     const Vector3f start = Only(e).position;
     const f32 r0 = std::sqrt(start.x * start.x + start.y * start.y);
-    // Born on the unit ring, then advanced by the REMAINDER of the emitting
-    // frame — 60 u/s for 1/60 s — before anyone looks at it. A newborn that
-    // had not been stepped would read 1.0 here, which is the bug this pins.
-    REQUIRE_THAT(r0, Catch::Matchers::WithinAbs(2.0f, 1e-3f));
+    // Born on the unit ring, then stepped twice in its birth frame — as it is
+    // born and again in the walk (`ParticleSystem_UpdateSerial` 0x71000B1940)
+    // — at 60 u/s for 1/60 s each, before anyone looks at it. A newborn that
+    // had not been stepped would read 1.0 here.
+    REQUIRE_THAT(r0, Catch::Matchers::WithinAbs(3.0f, 1e-3f));
 
     const Vector3f dir{start.x / r0, start.y / r0, 0.0f};
     for (int i = 0; i < 60; ++i)
@@ -1834,8 +1925,9 @@ TEST_CASE("d3 particle P7: a child-actor system emits models and pools nothing",
     em.CollectOutputEvents(events);
 
     // One model, and NO particle: the engine's type-1 branch builds its record
-    // on the stack and never touches the pool.
-    REQUIRE(events.size() == 1);
+    // on the stack and never touches the pool. Its birth, then where it stands.
+    REQUIRE(events.size() == 2);
+    CHECK(events[1].kind == ChildModelEvent::Kind::Transform);
     CHECK(events[0].kind == ChildModelEvent::Kind::Birth);
     CHECK(events[0].owner == 7u);
     CHECK(events[0].emitterId == 3);
@@ -1860,12 +1952,13 @@ TEST_CASE("d3 particle P7: a child-actor system emits models and pools nothing",
     for (int i = 0; i < 30; ++i)
         em.Update(1.0f / 60.0f, 1.0f);
     em.CollectOutputEvents(events);
-    CHECK(events.empty());
+    // No second birth: the one child's frame is all that is reported.
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].kind == ChildModelEvent::Kind::Transform);
     CHECK(em.ChildCount() == 1);
 
-    // A re-trigger takes its children with it. The engine forgets them — a
-    // spawned ACD outlives the system — but a looping viewer would then stack
-    // one model per lap; see Emitter::Restart.
+    // A re-trigger takes its children with it, as a release does
+    // (`ParticleSystem_ReleaseAllParticles`); see Emitter::Restart.
     em.Restart();
     events.clear();
     em.CollectOutputEvents(events);
@@ -1877,7 +1970,7 @@ TEST_CASE("d3 particle P7: a child-actor system emits models and pools nothing",
     events.clear();
     em.Update(1.0f / 60.0f, 1.0f);
     em.CollectOutputEvents(events);
-    REQUIRE(events.size() == 1);
+    REQUIRE(events.size() == 2);
     CHECK(events[0].kind == ChildModelEvent::Kind::Birth);
     CHECK(events[0].childHandle == 101u);
 }
@@ -1902,6 +1995,40 @@ TEST_CASE("d3 particle P7: with no handle allocator a child system is inert",
         em.Update(1.0f / 60.0f, 1.0f);
     CHECK(em.ChildCount() == 0);
     CHECK(em.Pool().AliveCount() == 0);
+}
+
+TEST_CASE("d3 particle: a spawned actor's opacity and size ride every frame (ParticleSystem_UpdateChildActors 0x780360)",
+          "[d3][particle][p7]") {
+    using whiteout::flakes::renderer::particle::ChildModelEvent;
+    auto d = std::make_shared<pd3::EmitterDesc>();
+    d->systemType = pd3::SystemType::Ribbon;
+    d->snoActor = 4242;
+    d->emissionPeriod = 10.0f;
+    d->lifetime = 10.0f;
+    d->channels[pd3::kChTargetCount] = ConstPath(1.0f);
+    d->channels[pd3::kChParticleLife] = ConstPath(600.0f);
+    d->channels[pd3::kChBirthSize] = ConstPath(2.0f);
+    d->channels[pd3::kChScale] = ConstPath(0.5f); // ch5, the actor's opacity
+    d->DeriveCapabilities();
+
+    pd3::Emitter em;
+    em.SetD3Desc(d);
+    em.SetVisible(true);
+    u32 next = 1;
+    em.SetChildOwner(7, 3, [&next] { return next++; });
+    em.SetWorldPosition({0, 0, 0});
+    em.Update(1.0f / 60.0f, 1.0f);
+    std::vector<ChildModelEvent> events;
+    em.CollectOutputEvents(events);
+    events.clear();
+    em.Update(1.0f / 60.0f, 1.0f);
+    em.CollectOutputEvents(events);
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].kind == ChildModelEvent::Kind::Transform);
+    CHECK(events[0].visibility == Catch::Approx(0.5f));
+    // ch1 x ch28: no ch1, so the birth size of 2.
+    const auto& c = events[0].transform.data[0];
+    CHECK(std::sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]) == Catch::Approx(2.0f).margin(1e-4f));
 }
 
 TEST_CASE("d3 particle: a child actor honours BirthAtEmitter, as a particle does",
@@ -1933,7 +2060,8 @@ TEST_CASE("d3 particle: a child actor honours BirthAtEmitter, as a particle does
         em.CollectOutputEvents(events);
         std::vector<f32> xs;
         for (const ChildModelEvent& ev : events)
-            xs.push_back(ev.transform.data[3][0]);
+            if (ev.kind == ChildModelEvent::Kind::Birth)
+                xs.push_back(ev.transform.data[3][0]);
         return xs;
     };
     const std::vector<f32> pinned = spawnXs(true);
@@ -2214,6 +2342,8 @@ TEST_CASE("d3 particle: a child actor is sized by its actor's scale tags", "[d3]
         em.CollectOutputEvents(events);
         std::vector<f32> out;
         for (const ChildModelEvent& ev : events) {
+            if (ev.kind != ChildModelEvent::Kind::Birth)
+                continue;
             const auto& c = ev.transform.data[0];
             out.push_back(std::sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]));
         }
@@ -3585,4 +3715,267 @@ TEST_CASE("D3 install: a distortion particle declares phase 3 and nothing else",
     CHECK(withDistortion > 0);
     // The gate. Non-zero means an emitter is losing its distortion half.
     CHECK(mixed == 0);
+}
+
+// ---------------------------------------------------------------------------
+// P8 — the `.prt`'s own events, stops and newborn timing (re_round2)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+namespace wpart = ::whiteout::flakes::renderer::particle;
+
+std::vector<wpart::ChildModelEvent> Drain(pd3::Emitter& e) {
+    std::vector<wpart::ChildModelEvent> out;
+    e.CollectOutputEvents(out);
+    return out;
+}
+
+/// A system whose events report, as a host binds them.
+pd3::Emitter& Bound(pd3::Emitter& e, u32& next) {
+    e.SetChildOwner(7, 1, [&next] { return ++next; });
+    e.SetVisible(true);
+    e.SetWorldPosition({0, 0, 0});
+    return e;
+}
+
+pd3::PrtEvent Event(i32 message, i32 type, i32 sno, u32 key = 0, f32 delay = 0.0f) {
+    pd3::PrtEvent ev;
+    ev.message = message;
+    ev.triggerType = type;
+    ev.snoParticle = sno;
+    ev.key = key;
+    ev.delay = delay;
+    return ev;
+}
+
+} // namespace
+
+TEST_CASE("d3 particle P8: a newborn steps at age dt, then again in its birth frame "
+          "(ParticleSystem_UpdateSerial 0x71000B1940)",
+          "[d3][particle][p8]") {
+    pd3::Emitter e;
+    e.SetD3Desc(MakeDesc(1.0f, 600.0f));
+    e.SetVisible(true);
+    e.SetWorldPosition({0, 0, 0});
+    e.Update(1.0f / 60.0f, 1.0f);
+    REQUIRE(e.Pool().AliveCount() == 1);
+    CHECK(e.Pool()[e.Pool().AliveAt(0)].age == Catch::Approx(2.0f / 60.0f));
+}
+
+TEST_CASE("d3 particle P8: a one-frame particle under bit 10 dies in its birth step",
+          "[d3][particle][p8]") {
+    auto d = MakeDesc(1.0f, 1.0f);
+    d->prtFlags |= static_cast<u32>(pd3::PrtFlag::ParticleUnwrapped);
+    pd3::Emitter e;
+    e.SetD3Desc(d);
+    e.SetVisible(true);
+    e.SetWorldPosition({0, 0, 0});
+    for (int i = 0; i < 5; ++i) {
+        e.Update(1.0f / 60.0f, 1.0f);
+        CHECK(e.Pool().AliveCount() == 0);
+    }
+}
+
+TEST_CASE("d3 particle P8: 3500 and 3501 spawn systems at the particle "
+          "(ParticleSystem_FireTriggeredEvents 0x71000BD510)",
+          "[d3][particle][p8]") {
+    auto d = MakeDesc(1.0f, 4.0f);
+    d->prtFlags |= static_cast<u32>(pd3::PrtFlag::ParticleUnwrapped);
+    d->events.push_back(Event(pd3::kPrtMsgParticleBorn, 0, 50));
+    d->events.push_back(Event(pd3::kPrtMsgParticleDied, 25, 51));
+    // Delayed, a death's event finds its particle gone: it never spawns.
+    d->events.push_back(Event(pd3::kPrtMsgParticleDied, 0, 52, 0, 0.1f));
+    u32 next = 100;
+    pd3::Emitter e;
+    e.SetD3Desc(d);
+    Bound(e, next);
+
+    std::map<i32, i32> births;
+    std::set<u32> born50, followed;
+    for (int i = 0; i < 30; ++i) {
+        e.Update(1.0f / 60.0f, 1.0f);
+        for (const auto& ev : Drain(e)) {
+            if (ev.route != wpart::ChildModelEvent::Route::D3System)
+                continue;
+            if (ev.kind == wpart::ChildModelEvent::Kind::Birth) {
+                births[ev.snoParticle] += 1;
+                CHECK(ev.detached == (ev.snoParticle == 51));
+                if (ev.snoParticle == 50)
+                    born50.insert(ev.childHandle);
+            } else if (ev.kind == wpart::ChildModelEvent::Kind::Transform) {
+                followed.insert(ev.childHandle);
+            }
+        }
+    }
+    CHECK(births[50] > 0);
+    CHECK(births[51] > 0);
+    CHECK(births[52] == 0);
+    // A type-0 system follows its particle; a type-25 one is placed once.
+    for (u32 h : followed)
+        CHECK(born50.count(h) == 1);
+    CHECK_FALSE(followed.empty());
+}
+
+TEST_CASE("d3 particle P8: release fires 3001 and winds down what the events started "
+          "(ParticleSystem_Release 0x71000AB074)",
+          "[d3][particle][p8]") {
+    auto d = MakeDesc(1.0f, 600.0f);
+    d->lifetime = 0.25f;
+    d->events.push_back(Event(pd3::kPrtMsgSpawned, 0, 60));
+    d->events.push_back(Event(pd3::kPrtMsgReleased, 25, 61));
+    u32 next = 100;
+    pd3::Emitter e;
+    e.SetD3Desc(d);
+    Bound(e, next);
+
+    u32 child = 0;
+    bool released = false, stopped = false;
+    for (int i = 0; i < 30; ++i) {
+        e.Update(1.0f / 60.0f, 1.0f);
+        for (const auto& ev : Drain(e)) {
+            if (ev.route != wpart::ChildModelEvent::Route::D3System)
+                continue;
+            if (ev.kind == wpart::ChildModelEvent::Kind::Birth && ev.snoParticle == 60)
+                child = ev.childHandle;
+            if (ev.kind == wpart::ChildModelEvent::Kind::Birth && ev.snoParticle == 61)
+                released = true;
+            if (ev.kind == wpart::ChildModelEvent::Kind::Death && ev.childHandle == child)
+                stopped = ev.stopType == 26;
+        }
+    }
+    CHECK(child != 0);
+    CHECK(released);
+    CHECK(stopped);
+    CHECK(e.Finished());
+}
+
+TEST_CASE("d3 particle P8: a stop ends its own key (TrackedList_StopByKey 0x71003426B0)",
+          "[d3][particle][p8]") {
+    auto d = MakeDesc(1.0f, 600.0f);
+    d->events.push_back(Event(pd3::kPrtMsgSpawned, 0, 70, 5));
+    d->events.push_back(Event(pd3::kPrtMsgSpawned, 0, 71, 6));
+    d->events.push_back(Event(pd3::kPrtMsgStopping, 7, -1, 5));
+    u32 next = 100;
+    pd3::Emitter e;
+    e.SetD3Desc(d);
+    Bound(e, next);
+    e.Update(1.0f / 60.0f, 1.0f);
+    std::map<i32, u32> handle;
+    for (const auto& ev : Drain(e))
+        if (ev.kind == wpart::ChildModelEvent::Kind::Birth)
+            handle[ev.snoParticle] = ev.childHandle;
+    REQUIRE(handle.count(70) == 1);
+    REQUIRE(handle.count(71) == 1);
+
+    e.RequestStop();
+    std::map<u32, i32> stops;
+    for (const auto& ev : Drain(e))
+        if (ev.kind == wpart::ChildModelEvent::Kind::Death)
+            stops[ev.childHandle] = ev.stopType;
+    CHECK(stops.size() == 1);
+    CHECK(stops[handle[70]] == 7);
+}
+
+TEST_CASE("d3 particle P8: a stop winds a persistent system down over its period "
+          "(TickEmitter 0x71000AEB68)",
+          "[d3][particle][p8]") {
+    const auto finishedAfter = [](u32 flags, pd3::SystemType type, f32 seconds) {
+        auto d = MakeDesc(1.0f, 600.0f);
+        d->prtFlags |= flags;
+        d->systemType = type;
+        d->emissionPeriod = 0.5f;
+        pd3::Emitter e;
+        e.SetD3Desc(d);
+        e.SetVisible(true);
+        e.SetWorldPosition({0, 0, 0});
+        for (int i = 0; i < 6; ++i)
+            e.Update(1.0f / 60.0f, 1.0f);
+        e.RequestStop();
+        for (f32 t = 0.0f; t < seconds; t += 1.0f / 60.0f)
+            e.Update(1.0f / 60.0f, 1.0f);
+        return e.Finished();
+    };
+    const u32 persistent = static_cast<u32>(pd3::PrtFlag::Persistent);
+    CHECK_FALSE(finishedAfter(persistent, pd3::SystemType::Standard, 0.4f));
+    CHECK(finishedAfter(persistent, pd3::SystemType::Standard, 0.6f));
+    // Not persistent: a stop changes nothing.
+    CHECK_FALSE(finishedAfter(0, pd3::SystemType::Standard, 0.6f));
+    // Types 4 to 8 release at once.
+    CHECK(finishedAfter(0, pd3::SystemType::LightShaft, 0.0f));
+}
+
+TEST_CASE("d3 particle P8: a mode-1 driver reads the spawn's scalar (TriggerEvent_Spawn 0x7100340F60)",
+          "[d3][particle][p8]") {
+    pd3::DriverInputs in;
+    in.spawnScalar = 0.25f;
+    f32 mul = 0.0f;
+    REQUIRE(pd3::EvalDriver({1, 2.0f, 6.0f}, in, mul));
+    CHECK(mul == Catch::Approx(3.0f));
+    REQUIRE(pd3::EvalDriver({4, 2.0f, 6.0f}, in, mul));
+    CHECK(mul == Catch::Approx(6.0f));
+}
+
+TEST_CASE("d3 particle P8: off-screen, bit 5 lets everything go and no bit 3 refuses the spawn "
+          "(TickEmitter 0x71000AEC84, ParticleSystem_Spawn 0x71000AB754)",
+          "[d3][particle][p8]") {
+    // An identity view-projection sees x, y in [-1, 1] and z in [0, 1].
+    const Matrix44f view = Matrix44f::identity();
+    const auto run = [&](u32 flags, bool startVisible) {
+        auto d = MakeDesc(1.0f, 600.0f);
+        d->prtFlags |= flags;
+        pd3::Emitter e;
+        e.SetD3Desc(d);
+        e.SetVisible(true);
+        e.SetWorldPosition(startVisible ? Vector3f{0, 0, 0.5f} : Vector3f{100, 0, 0.5f});
+        e.SetView(view, {0, 0, 0});
+        for (int i = 0; i < 5; ++i)
+            e.Update(1.0f / 60.0f, 1.0f);
+        const std::size_t before = e.Pool().AliveCount();
+        e.SetWorldPosition({100, 0, 0.5f});
+        e.Update(1.0f / 60.0f, 1.0f);
+        return std::pair<std::size_t, std::size_t>{before, e.Pool().AliveCount()};
+    };
+    const u32 skipSpawn = static_cast<u32>(pd3::PrtFlag::SkipSpawnCull);
+    const u32 release = static_cast<u32>(pd3::PrtFlag::ReleaseOffscreen);
+    const auto [b0, a0] = run(skipSpawn | release, true);
+    CHECK(b0 > 0);
+    CHECK(a0 == 0);
+    // Without bit 5 they live on.
+    const auto [b1, a1] = run(skipSpawn, true);
+    CHECK(a1 > 0);
+    // Without bit 3, a spawn off-screen never starts.
+    const auto [b2, a2] = run(0, false);
+    CHECK(b2 == 0);
+}
+
+TEST_CASE("d3 particle P8: rain falls at its Physics record's terminal speed, wrapped in its box "
+          "(ParticleBodySolver_Step 0x71001F9AF0)",
+          "[d3][particle][p8]") {
+    auto d = MakeDesc(0.2f, 6000.0f);
+    d->systemType = pd3::SystemType::Weather;
+    d->shape = pd3::Shape::Box;
+    d->shapeExtent2.components = 3;
+    d->shapeExtent2.nodes.push_back({{0, 0, 0, 0}, {10, 10, 10, 0}, 0.0f});
+    // `Rain.phy`: gravity and drag against the (still) wind.
+    d->body.present = true;
+    d->body.flags = 0xC;
+    d->body.drag = 0.08f;
+    d->body.gravityOffset = -0.05f;
+    pd3::Emitter e;
+    e.SetD3Desc(d);
+    e.SetVisible(true);
+    e.SetWorldPosition({0, 0, 0});
+    for (int i = 0; i < 180; ++i)
+        e.Update(1.0f / 60.0f, 1.0f);
+    REQUIRE(e.Pool().AliveCount() > 0);
+    // The oldest has fallen for most of three seconds: |g| dt = drag v^2 / 60.
+    const u32 oldest = e.Pool().AliveAt(0);
+    const auto& st = e.States()[oldest];
+    CHECK(st.bodyVel.z == Catch::Approx(-52.8f).margin(0.5f));
+    for (std::size_t i = 0; i < e.Pool().AliveCount(); ++i) {
+        const Vector3f& pos = e.Pool()[e.Pool().AliveAt(i)].position;
+        CHECK(pos.z >= 0.0f);
+        CHECK(pos.z < 10.0f);
+    }
 }

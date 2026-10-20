@@ -683,6 +683,8 @@ constexpr std::array kOptions = {
         ROW_FLAG(drawTraceOptions.lazyAnim)},
     Option{"--draw-trace-wow-wind", "", "i", Group::Gates, "<row>", "WindSettings row for bone wind (0 = still)",
         ROW_INT(drawTraceOptions.wowWindRow)},
+    Option{"--draw-trace-no-d3-retail", "", "", Group::Gates, "", "draw Diablo III passes through the viewer's own shader",
+        ROW_CLEAR(drawTraceOptions.d3Retail)},
     Option{"--draw-trace-wow-light", "", "i", Group::Gates, "<row>", "Light row .m2s are lit by",
         ROW_INT(drawTraceOptions.wowLight)},
     Option{"--draw-trace-wow-time", "", "i", Group::Gates, "<minutes>", "the zone light's time of day",

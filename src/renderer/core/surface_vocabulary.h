@@ -320,17 +320,22 @@ class IRenderProfile;
 enum class UnlitLightingModel : u8 { Flat = 0, Lambert = 1, BlinnPhong = 2 };
 
 // Which client's comparators order the scene's draw lists, chosen by the
-// profile: Warcraft III's distance sort, or WoW 12.1's keyed one
-// (render_detail::M2Before).
-enum class DrawSortRule : u8 { Wc3 = 0, M2 = 1 };
+// profile: Warcraft III's distance sort, WoW 12.1's keyed one
+// (render_detail::M2Before), or Diablo III's phase order (render_detail::D3Before).
+enum class DrawSortRule : u8 { Wc3 = 0, M2 = 1, D3 = 2 };
 
 // Which client's shadow map the ShadowMap slot runs: Warcraft III's cascades
 // (shadow::ShadowPass), or WoW 12.1's (profiles/wow/wow_shadow).
 enum class ShadowRule : u8 { Wc3 = 0, Wow = 1, Sc2 = 2 };
 
-// Which tonemap the Tonemap slot runs: Reforged's (the BLS program), or
-// StarCraft II's operators at the light rig's constants (sc2_tonemap.slang).
-enum class TonemapRule : u8 { Bls = 0, Sc2 = 1 };
+// Which tonemap the Tonemap slot runs: Reforged's (the BLS program),
+// StarCraft II's operators at the light rig's constants (sc2_tonemap.slang), or
+// none at all — a gamma scene the slot only copies out (Diablo III).
+enum class TonemapRule : u8 { Bls = 0, Sc2 = 1, None = 2 };
+
+// Which bloom the Bloom slot runs: Reforged's threshold bloom on the float
+// scene, or Diablo III's alpha-masked one (d3_postfx.slang).
+enum class BloomRule : u8 { Reforged = 0, D3 = 1 };
 
 // What a shading model needs to know about the pass it is being asked to draw
 // into. Carries the slot because SC2 resolves a distinct compiled VS/PS *and*

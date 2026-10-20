@@ -178,6 +178,10 @@ gfx::TextureHandle RenderPipeline::FrameSoftDepth() const {
     return impl_->frameSoftDepth_;
 }
 
+bls::BlsShaderCache* RenderPipeline::ShaderCache() {
+    return impl_->blsShaderCache_.get();
+}
+
 core::DisplayCurve RenderPipeline::FrameDisplayCurve() {
     const f32 exposure = rs_.Settings().GetTonemapExposure();
     core::DisplayCurve c = core::DisplayCurve::Aces(exposure);
@@ -205,6 +209,9 @@ gfx::Format RenderPipeline::SceneTargetFormat() const {
     // already folds that flag into SceneColorFormat, so asking the profile is
     // an exact substitution for asking both. See RenderViewport.
     //
+    // An offscreen gamma scene (Diablo III) is in the profile's own format.
+    if (impl_->frameProfile_ && impl_->frameProfile_->OffscreenScene())
+        return impl_->frameProfile_->SceneColorFormat();
     // Before the first frame there is no latched profile, so fall back to what
     // this read before the latch existed.
     const bool sceneToHdr =
@@ -448,10 +455,17 @@ void RenderPipeline::DrawParticleEmitter(const particle::EmitterDrawList& dl,
         d3f.extraRtvCount = distortionTarget ? 0 : SceneExtraRtvFormats(d3f.extraRtvFormats);
         d3f.dsvFormat = impl_->depthStencilFormat_;
         d3f.vertexBuffer = impl_->particleServiceVB_;
+        if (impl_->inD3Layer_) {
+            d3f.width = d3f.height = profiles::diablo3::D3ProjectedLayer::kSize;
+        } else {
+            d3f.sceneDepth = impl_->frameSoftDepth_;
+        }
         if (impl_->d3Particles_->Draw(cmd, dl, d3f, rs_.Scene().Actors().Find(dl.model))) {
             if (debug::DrawTraceEnabled()) {
                 debug::TraceDraw d;
-                d.shadingModel = static_cast<u8>(debug::TraceShadingModel::D3Standard);
+                d.shadingModel = static_cast<u8>(impl_->d3Particles_->LastDrawRetail()
+                                                     ? debug::TraceShadingModel::D3Retail
+                                                     : debug::TraceShadingModel::D3Standard);
                 d.actor.rootActor = debug::TraceRootOrdinal(rs_.Scene().Actors().All(), dl.model);
                 d.actor.emitterId = dl.emitterId;
                 d.vertexCount = dl.vertexCount;
@@ -1770,6 +1784,7 @@ RenderTargetId RenderPipeline::CreateSwapChainTarget(void* nativeWindowHandle, i
     target.colorLinear = impl_->gfx_->GetSwapChainBackBufferLinear(target.swap);
     target.colorFormat = impl_->gfx_->GetSwapChainFormat(target.swap);
     target.hdrColor = impl_->gfx_->CreateColorTarget(w, h, kHdrSceneFormat);
+    target.hdrColorFormat = kHdrSceneFormat;
     target.depth = impl_->gfx_->CreateDepthTarget(w, h, impl_->depthStencilFormat_);
     // G-buffer slot 1 + slot 2 (HD MRT pass writes linear depth + world
     // normal alongside the HDR scene colour). Always created — SD mode
@@ -1831,6 +1846,7 @@ RenderTargetId RenderPipeline::CreateOffscreenTarget(i32 w, i32 h, gfx::Format c
     // Same auxiliary G-buffer / GTAO / bloom set every target carries (HD MRT
     // and post-process bind these; SD simply doesn't).
     target.hdrColor = impl_->gfx_->CreateColorTarget(w, h, kHdrSceneFormat);
+    target.hdrColorFormat = kHdrSceneFormat;
     target.depth = impl_->gfx_->CreateDepthTarget(w, h, impl_->depthStencilFormat_);
     target.linearDepth = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
     target.normalBuffer = impl_->gfx_->CreateColorTarget(w, h, kNormalBufferFormat);
@@ -1939,6 +1955,7 @@ void RenderPipeline::ResizePrimaryTarget(i32 w, i32 h) {
     }
 
     t.hdrColor = impl_->gfx_->CreateColorTarget(w, h, kHdrSceneFormat);
+    t.hdrColorFormat = kHdrSceneFormat;
     t.depth = impl_->gfx_->CreateDepthTarget(w, h, impl_->depthStencilFormat_);
     t.linearDepth = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
     t.normalBuffer = impl_->gfx_->CreateColorTarget(w, h, kNormalBufferFormat);
@@ -2133,6 +2150,8 @@ void RenderPipeline::CleanupGFX() {
             impl_->d3Shading_->ReleaseGpu();
         if (impl_->d3Particles_)
             impl_->d3Particles_->ReleaseGpu();
+        if (impl_->d3Projected_)
+            impl_->d3Projected_->ReleaseGpu();
 #endif
 
         // Tear down CornEffects FIRST — its emitters hold references
@@ -2339,6 +2358,15 @@ gfx::PipelineHandle RenderPipeline::LinePSO(bool depthTest, gfx::PipelineHandle 
         {"POSITION", 0, gfx::Format::R32G32B32_FLOAT, 0},
         {"COLOR", 0, gfx::Format::R32G32B32A32_FLOAT, 12},
     };
+    const bool maskAlpha =
+        impl_->frameProfile_ && impl_->frameProfile_->Bloom() == core::BloomRule::D3;
+    if (maskAlpha != impl_->lineSdAlphaMasked_) {
+        impl_->lineSdAlphaMasked_ = maskAlpha;
+        for (gfx::Format* f : {&impl_->linePsoSdFormat_, &impl_->overlayLinePsoSdFormat_,
+                               &impl_->behindLinePsoSdFormat_, &impl_->strokePsoSdFormat_,
+                               &impl_->overlayStrokePsoSdFormat_, &impl_->behindStrokePsoSdFormat_})
+            *f = gfx::Format::Unknown;
+    }
     auto build = [&](gfx::Format rtv, u32 extraCount) {
         gfx::GraphicsPipelineDesc desc{};
         desc.vs = impl_->lineVS_;
@@ -2353,6 +2381,7 @@ gfx::PipelineHandle RenderPipeline::LinePSO(bool depthTest, gfx::PipelineHandle 
         desc.rasterizer.frontCCW = true;
         desc.dsvFormat = impl_->depthStencilFormat_;
         desc.rtvFormat = rtv;
+        desc.blend.alphaWrite = !maskAlpha;
         for (u32 i = 0; i < extraCount; ++i)
             desc.extraRtvFormats[i] = extra[i];
         desc.extraRtvCount = extraCount;
@@ -2562,6 +2591,16 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     impl_->frameProfile_ = &profile;
     const bool useHdr = profile.LinearShading();
     const bool sceneToHdr = profile.SceneColorFormat() == kHdrSceneFormat;
+    // Offscreen is not HDR: a gamma scene the frame reads back (Diablo III's
+    // bloom reads its alpha) draws into the offscreen target in its own format
+    // and is copied out, never tonemapped.
+    const bool sceneOffscreen = profile.OffscreenScene();
+    if (sceneOffscreen && target.hdrColorFormat != profile.SceneColorFormat()) {
+        impl_->gfx_->Destroy(target.hdrColor);
+        target.hdrColor =
+            impl_->gfx_->CreateColorTarget(target.width, target.height, profile.SceneColorFormat());
+        target.hdrColorFormat = profile.SceneColorFormat();
+    }
 
     // The debug view is decided once per frame (core/debug_view.h). The target
     // half says whether a colour texture sampled linear — the asset policy
@@ -2633,7 +2672,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // _SRGB view (`color`), so substitute the UNORM view there. Capture and
     // offscreen targets are already UNORM (FrameCapture / kSdSceneFormat).
     gfx::TextureHandle sceneTarget;
-    if (sceneToHdr) {
+    if (sceneOffscreen) {
         sceneTarget = target.hdrColor;
     } else if (target.swap != gfx::SwapChainHandle::Invalid && finalColor == target.color) {
         sceneTarget = target.colorLinear;
@@ -2720,6 +2759,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     f32 clearColor[4] = {rB / 255.0f, gB / 255.0f, bB / 255.0f, 1.0f};
     if (sceneToHdr)
         core::HdrClearColorFor(FrameDisplayCurve(), clearColor);
+    else if (sceneOffscreen)
+        clearColor[3] = 0.0f; // the bloom mask: nothing glows until a pass says so
 
     // The one scene-block local that outlives the block: GTAO reads the same
     // view/projection the scene pass built. Declared out here so both lambdas
@@ -3291,6 +3332,27 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         render_detail::WriteCbPerFrame(impl_->gfx_.get(), impl_->cbPerFrame_, d);
     }
 
+#if WDX_ENABLE_D3
+    impl_->frameD3Phase15_ = RenderPipeline::Impl::D3Phase15::Direct;
+    if (impl_->d3Projected_ && dbg.effects &&
+        dynamic_cast<profiles::diablo3::Diablo3Profile*>(&profile) != nullptr) {
+        impl_->frameD3Phase15_ = RenderPipeline::Impl::D3Phase15::Hidden;
+        if (groundShown && (!useHdr || cmd->SupportsMrtLoad())) {
+            // The engine's projector follows the main camera's focus.
+            impl_->frameD3Projector_ =
+                profiles::diablo3::D3ProjectorAt(FrameCamera().GetTarget(), groundZ);
+            impl_->frameD3Phase15_ = RenderPipeline::Impl::D3Phase15::Projected;
+        }
+    }
+    {
+        gfx::Format extra[3];
+        impl_->frameSceneColors_ = {sceneTarget, target.linearDepth, target.normalBuffer,
+                                    target.gbufDiffuse};
+        impl_->frameSceneColorCount_ = useHdr ? 1 + SceneExtraRtvFormats(extra) : 1;
+        impl_->frameSceneDepth_ = target.depth;
+    }
+#endif
+
     if (rs_.Settings().ShowGrid()) {
         WDX_GPU_ZONE(cmd, "Grid");
         rs_.Debug().RenderGrid();
@@ -3338,6 +3400,13 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
                            rs_.CornEffects().WantsSceneDepth();
     bool sc2Soft = false;
     bool sc2Lights = false;
+    // Diablo III's soft particles read the scene's DEVICE depth (stage type 39)
+    // and invert it themselves through `cameraParams`.
+    bool d3Soft = false;
+#if WDX_ENABLE_D3
+    d3Soft = copyReady && dbg.effects && rs_.Settings().ShowParticles() &&
+             dynamic_cast<profiles::diablo3::Diablo3Profile*>(&profile) != nullptr;
+#endif
 #if WDX_ENABLE_M3
     if (impl_->m3Shading_)
         impl_->m3Shading_->ForgetVolumes();
@@ -3347,19 +3416,21 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         sc2Lights = dbg.deferredLights && !collectM3Lights().empty();
     }
 #endif
-    if ((cornBreak || sc2Soft || sc2Lights) && cmd->SupportsMrtLoad()) {
+    if ((cornBreak || sc2Soft || sc2Lights || d3Soft) && cmd->SupportsMrtLoad()) {
         cmd->EndRenderPass();
-        if (cornBreak || sc2Soft) {
-            // SC2's copy counts the grid as its ground, so an effect fades
-            // where it meets the floor it stands on.
-            const DepthCopyConstants c = MakeDepthCopyConstants(
+        if (cornBreak || sc2Soft || d3Soft) {
+            // SC2's and D3's copies count the grid as their ground, so an
+            // effect fades where it meets the floor it stands on.
+            DepthCopyConstants c = MakeDepthCopyConstants(
                 FrameCamera().GetViewMatrix(), FrameCamera().ProjectionRH(aspect),
-                FrameCamera().GetSource(), sc2Soft && rs_.Settings().ShowGrid(), groundZ,
-                target.width, target.height);
+                FrameCamera().GetSource(), (sc2Soft || d3Soft) && rs_.Settings().ShowGrid(),
+                groundZ, target.width, target.height);
+            if (d3Soft)
+                c.viewport[2] = 1.0f;
             if (impl_->depthCopy_->Run(cmd, target.depth, target.softDepth, c)) {
                 if (cornBreak)
                     impl_->frameCornDepth_ = target.softDepth;
-                if (sc2Soft)
+                if (sc2Soft || d3Soft)
                     impl_->frameSoftDepth_ = target.softDepth;
             }
         }
@@ -3421,7 +3492,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // refraction apply, and UI drawn here would be distorted by it. It gets
     // its own pass on the back buffer afterwards instead — the slot the
     // profile has always listed it in.
-    if (!sceneToHdr && impl_->frameDrawImGui_ &&
+    if (!sceneOffscreen && impl_->frameDrawImGui_ &&
         impl_->refractionMirrorDst_ == gfx::TextureHandle::Invalid &&
         impl_->distortionMirrorDst_ == gfx::TextureHandle::Invalid) {
         if (auto* im = rs_.ImGui()) {
@@ -3704,10 +3775,11 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             const gfx::TextureHandle buffer =
                 d->BeginBuffer(cmd, Width(), Height(), SceneTargetFormat());
             if (buffer != gfx::TextureHandle::Invalid) {
-                // Back-to-front, like the transparent scene: every one of the 48
-                // shipped distortion passes blends (SRCALPHA, INVSRCALPHA) into
-                // the buffer, so two overlapping ones do not commute.
-                std::sort(items.begin(), items.end(), render_detail::TransparentOrder);
+                // Back-to-front, like the transparent scene, except where the
+                // profile draws phase 3 in submission order as Diablo III does
+                // (`sub_745AF0` leaves it unsorted).
+                if (ActiveProfile().DrawSort() != core::DrawSortRule::D3)
+                    std::sort(items.begin(), items.end(), render_detail::TransparentOrder);
 
                 // Load, not clear, and the DEPTH is the scene's: a distortion
                 // pass is depth-tested against the finished scene and never
@@ -3780,6 +3852,14 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // last thing before ApplyTonemap in OnPaint). Service forwards
     // host-side `RenderSettings::Bloom*` knobs into its CB.
     auto runBloomPass = [&] {
+        if (profile.Bloom() == core::BloomRule::D3) {
+            if (auto* pp = rs_.GetPostProcessService()) {
+                WDX_CPU_ZONE("Bloom");
+                WDX_GPU_ZONE(cmd, "Bloom");
+                pp->RunD3Bloom(cmd, target);
+            }
+            return;
+        }
         if (auto* pp = rs_.GetPostProcessService()) {
             post_process::BloomParams bp = pp->Params();
             bp.enabled = rs_.Settings().BloomEnabled();
@@ -3798,6 +3878,16 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     auto runTonemapPass = [&] {
         WDX_CPU_ZONE("Tonemap");
         WDX_GPU_ZONE(cmd, "Tonemap");
+        if (profile.Tonemap() == core::TonemapRule::None) {
+            // A gamma scene goes out as written: a copy, through the back
+            // buffer's UNORM view so the bytes are not encoded a second time.
+            const gfx::TextureHandle dst =
+                (target.swap != gfx::SwapChainHandle::Invalid && finalColor == target.color)
+                    ? target.colorLinear
+                    : finalColor;
+            RunTonemapPass(target, dst, true);
+            return;
+        }
         RunTonemapPass(target, finalColor, !dbg.tonemap);
     };
 
@@ -3823,7 +3913,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             (impl_->refractionMirrorDst_ != gfx::TextureHandle::Invalid)
                 ? impl_->refractionMirrorFmt_
                 : impl_->distortionMirrorFmt_;
-        if (sceneToHdr || !impl_->frameDrawImGui_ || mirrorDst == gfx::TextureHandle::Invalid)
+        if (sceneOffscreen || !impl_->frameDrawImGui_ || mirrorDst == gfx::TextureHandle::Invalid)
             return;
         auto* im = rs_.ImGui();
         if (!im)
@@ -4037,11 +4127,13 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
     // offscreen target is likewise whatever the host asked for and not always
     // kSdSceneFormat: the PSO's RTV format has to be the view's, or the
     // linear->sRGB encode the tonemap leaves to the RTV never happens.
-    const gfx::Format dstFormat =
+    gfx::Format dstFormat =
         (target.swap != gfx::SwapChainHandle::Invalid)
             ? impl_->gfx_->GetSwapChainFormat(target.swap)
             : (target.colorFormat != gfx::Format::Unknown ? target.colorFormat
                                                          : kSdSceneFormat);
+    if (target.swap != gfx::SwapChainHandle::Invalid && dstColor == target.colorLinear)
+        dstFormat = StripSrgb(dstFormat);
     const gfx::PipelineHandle sc2Pso =
         copyOnly ? gfx::PipelineHandle::Invalid : Sc2TonemapPso(dstFormat);
     if (sc2Pso == gfx::PipelineHandle::Invalid &&
@@ -4282,6 +4374,7 @@ shading::IShadingModel& RenderPipeline::ActiveShadingModel() {
         impl_->d3Shading_ = std::make_unique<profiles::diablo3::D3StandardShading>(rs_);
         impl_->shadingModels_.Register(impl_->d3Shading_.get());
         impl_->d3Particles_ = std::make_unique<profiles::diablo3::D3ParticleShading>(rs_);
+        impl_->d3Projected_ = std::make_unique<profiles::diablo3::D3ProjectedLayer>(rs_);
 #endif
     }
     // This is RenderMode's whole remaining job: choosing between the two WC3
@@ -4403,15 +4496,11 @@ core::IRenderProfile& RenderPipeline::ProfileForMode(RenderMode mode) {
 #if WDX_ENABLE_D3
         auto d3 = std::make_unique<profiles::diablo3::Diablo3Profile>(rs_.Settings());
         d3->SetShadingModels({impl_->d3Shading_.get(), impl_->unlitShading_.get()});
-        // Bloom rides SceneHdrInSd in the profile itself — a gamma-LDR frame
-        // has no compositing pass to fold a bloom target back in — so the only
-        // predicate left is the service's existence.
         d3->SetPassPredicate(core::PassSlot::Distortion, [this] {
             return rs_.GetDistortionService() != nullptr && rs_.Settings().D3DistortionEnabled();
         });
         d3->SetPassPredicate(core::PassSlot::Bloom, [this] {
-            return rs_.GetPostProcessService() != nullptr && rs_.EffectiveSceneHdrInSd() &&
-                   rs_.Settings().BloomEnabled();
+            return rs_.GetPostProcessService() != nullptr && rs_.Settings().D3BloomEnabled();
         });
         const auto vd3 = core::ValidateProfile(*d3);
         if (!vd3.ok)
@@ -4451,6 +4540,21 @@ void RenderPipeline::RenderGeosets(GeosetBucket bucket) {
         rs_.Scene().Actors().All(), ComputeSelectedLod(), camPos, active,
         rs_.Settings().DebugUnlitOddGeosets(), &impl_->shadingModels_,
         M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera), render_detail::DrawCull::View);
+    if (ActiveProfile().DrawSort() == core::DrawSortRule::D3)
+        render_detail::SortD3(collected, camPos);
+#if WDX_ENABLE_D3
+    // Phase 15 is RenderTransparentScene's, into the layer (or nowhere).
+    if (impl_->frameD3Phase15_ != Impl::D3Phase15::Direct) {
+        const i32 rank = render_detail::D3PhaseRank(15);
+        for (auto* list : {&collected.lists.opaque, &collected.lists.transparent})
+            list->erase(std::remove_if(list->begin(), list->end(),
+                                       [&](const render_detail::DrawItem& it) {
+                                           return render_detail::D3RankOfPlane(
+                                                      it.key.priorityPlane) == rank;
+                                       }),
+                        list->end());
+    }
+#endif
     if (collected.lists.opaque.empty() && collected.lists.transparent.empty())
         return;
 
@@ -4811,7 +4915,26 @@ void RenderPipeline::RenderTransparentScene() {
                                             camPos, active,
                                             rs_.Settings().DebugUnlitOddGeosets(),
                                             &impl_->shadingModels_, m2Sort, render_detail::DrawCull::View);
+        if (ActiveProfile().DrawSort() == core::DrawSortRule::D3)
+            render_detail::SortD3(geo, camPos);
     }
+#if WDX_ENABLE_D3
+    // Phase 15 leaves both queues: into the layer, or nowhere (D3ProjectedLayer).
+    const bool phase15Apart = impl_->frameD3Phase15_ != Impl::D3Phase15::Direct;
+    const i32 rank15 = render_detail::D3PhaseRank(15);
+    std::vector<render_detail::DrawItem> layerGeo;
+    if (phase15Apart) {
+        for (auto* list : {&geo.lists.opaque, &geo.lists.transparent}) {
+            const auto apart = std::stable_partition(
+                list->begin(), list->end(), [&](const render_detail::DrawItem& it) {
+                    return render_detail::D3RankOfPlane(it.key.priorityPlane) != rank15;
+                });
+            layerGeo.insert(layerGeo.end(), apart, list->end());
+            list->erase(apart, list->end());
+        }
+    }
+    std::vector<u32> layerParticles;
+#endif
 
     // A debug view shows surfaces only: particles, ribbons and corn have no
     // material channels, and would paint over the ones being inspected.
@@ -5077,6 +5200,13 @@ void RenderPipeline::RenderTransparentScene() {
                 impl_->distortionParticles_.push_back(partDraws[i]);
                 continue;
             }
+#if WDX_ENABLE_D3
+            if (phase15Apart &&
+                render_detail::D3RankOfPlane(partDraws[i].priorityPlane) == rank15) {
+                layerParticles.push_back(i);
+                continue;
+            }
+#endif
             entries.push_back({sqDistTo(partDraws[i].worldOrigin), partDraws[i].priorityPlane,
                                render_detail::TransparentKind::Particle, i});
             if (m2Sort)
@@ -5098,7 +5228,13 @@ void RenderPipeline::RenderTransparentScene() {
         entries.push_back(
             {sqDistTo(origin), cornUnits[i].priorityPlane, render_detail::TransparentKind::Corn, i});
     }
-    if (entries.empty())
+    bool layerPending = false;
+#if WDX_ENABLE_D3
+    if (impl_->frameD3Phase15_ == Impl::D3Phase15::Projected &&
+        (!layerGeo.empty() || !layerParticles.empty()))
+        layerPending = DrawD3ProjectedLayer(layerGeo, geo, partDraws, layerParticles, partFrame);
+#endif
+    if (entries.empty() && !layerPending)
         return;
     if (m2Sort) {
         std::stable_sort(entries.begin(), entries.end(), render_detail::M2TransparentDrawOrder);
@@ -5112,8 +5248,27 @@ void RenderPipeline::RenderTransparentScene() {
     // trace records the queue position of every entry, from all five
     // producers, in submit order (G1).
     auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
+    // The layer goes onto the ground in phase 15's place: after every plane
+    // below its rank, before every one above.
+    auto composite = [&] {
+#if WDX_ENABLE_D3
+        WDX_GPU_ZONE(cmd, "ProjectedLayer");
+        const f32 aspect = (Height() > 0) ? (f32)Width() / (f32)Height() : 1.0f;
+        gfx::Format extra[3];
+        const u32 extraCount = SceneExtraRtvFormats(extra);
+        impl_->d3Projected_->Composite(
+            cmd, FrameCamera().GetViewMatrix() * FrameCamera().ProjectionRH(aspect),
+            impl_->frameD3Projector_, SceneTargetFormat(), extraCount, extra,
+            impl_->depthStencilFormat_);
+#endif
+        layerPending = false;
+    };
     for (u32 ei = 0; ei < entries.size(); ++ei) {
         const auto& e = entries[ei];
+#if WDX_ENABLE_D3
+        if (layerPending && render_detail::D3RankOfPlane(e.priorityPlane) > rank15)
+            composite();
+#endif
         if (debug::DrawTraceEnabled()) {
             traceCtx = {.pass = debug::TracePassSlot::TransparentScene,
                         .producer = static_cast<debug::TraceProducer>(e.kind),
@@ -5162,8 +5317,83 @@ void RenderPipeline::RenderTransparentScene() {
             break;
         }
     }
+    if (layerPending)
+        composite();
     pass.Finish(geoCtx);
     traceCtx = {};
 }
+
+#if WDX_ENABLE_D3
+bool RenderPipeline::DrawD3ProjectedLayer(const std::vector<render_detail::DrawItem>& layerGeo,
+                                          const render_detail::CollectedDrawLists& lists,
+                                          const std::vector<particle::EmitterDrawList>& partDraws,
+                                          const std::vector<u32>& layerParticles,
+                                          const bls::FrameInputs& partFrame) {
+    // `Render_DrawProjectedLayerPrepass` (W:0x7452D0): the scene pass pauses,
+    // the phase draws into the layer from the projector, and the pass resumes
+    // with everything it had.
+    auto* cmd = impl_->gfx_->GetImmediateContext();
+    cmd->EndRenderPass();
+    bool drawn = false;
+    if (impl_->d3Projected_->Begin(cmd, impl_->depthStencilFormat_)) {
+        WDX_GPU_ZONE(cmd, "ProjectedLayerDraws");
+        const auto& pj = impl_->frameD3Projector_;
+        constexpr u32 kSize = profiles::diablo3::D3ProjectedLayer::kSize;
+        core::PassContext ctx;
+        ctx.pass = core::PassSlot::TransparentScene;
+        ctx.cameraPos = pj.eye;
+        ctx.viewportWidth = kSize;
+        ctx.viewportHeight = kSize;
+        ctx.view = pj.view;
+        ctx.projection = pj.projection;
+        ctx.profile = &ActiveProfile();
+        ctx.debug = impl_->frameDebug_;
+        ctx.debugTarget = impl_->frameDebugTarget_;
+        SetShadowInputs(ctx);
+        bls::FrameInputs frame = partFrame;
+        frame.view = pj.view;
+        frame.projection = pj.projection;
+
+        // The phase sorts on priority alone (`sub_745AF0`), then submission
+        // order, a system after the surfaces of its priority.
+        struct Draw {
+            i32 priority;
+            bool particle;
+            u32 index;
+        };
+        std::vector<Draw> order;
+        order.reserve(layerGeo.size() + layerParticles.size());
+        for (u32 i = 0; i < layerGeo.size(); ++i)
+            order.push_back({render_detail::D3PriorityOfPlane(layerGeo[i].key.priorityPlane), false, i});
+        for (u32 i : layerParticles)
+            order.push_back({render_detail::D3PriorityOfPlane(partDraws[i].priorityPlane), true, i});
+        std::stable_sort(order.begin(), order.end(),
+                         [](const Draw& a, const Draw& b) { return a.priority < b.priority; });
+
+        auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
+        shading::SurfacePass pass(impl_->shadingModels_);
+        impl_->inD3Layer_ = true;
+        for (u32 k = 0; k < order.size(); ++k) {
+            traceCtx = {.pass = debug::TracePassSlot::ProjectedLayer,
+                        .producer = order[k].particle ? debug::TraceProducer::Particle
+                                                      : debug::TraceProducer::Geoset,
+                        .sortOrder = static_cast<i32>(k)};
+            if (order[k].particle)
+                DrawParticleEmitter(partDraws[order[k].index], frame);
+            else
+                pass.Submit(layerGeo[order[k].index], ctx, lists);
+        }
+        pass.Finish(ctx);
+        impl_->inD3Layer_ = false;
+        traceCtx = {};
+        impl_->d3Projected_->End(cmd);
+        drawn = true;
+    }
+    cmd->BeginRenderPassLoadMrt(impl_->frameSceneColors_.data(), impl_->frameSceneColorCount_,
+                                impl_->frameSceneDepth_, /*loadDepth=*/true);
+    cmd->SetViewport({0, 0, (f32)Width(), (f32)Height(), 0, 1});
+    return drawn;
+}
+#endif
 
 } // namespace whiteout::flakes::renderer

@@ -31,13 +31,11 @@
 //
 // **The fourth site is the `.prt` itself.** `ParticleSystem_FireTriggeredEvents`
 // (0x71000BD510) walks the Particle SNO's own `MsgTriggeredEvent` array — the
-// same 412-byte record — on six occasions, and only the first happens without a
-// running simulation: 3000 spawn, 3001 release, 3002 stop, 3003 the animation
-// shim, 3500 per particle emitted, 3501 per particle died. 1,388 files carry
-// 2,038 events between them. Two thirds of what a spawn names is sound (group
-// 40 SoundBank, group 5 AmbientSound) and falls through here like the others;
-// what is left is 319 Particle and 14 EffectGroup payloads over 219 files, and
-// every one of them rides the model origin. See D3_PARTICLE_AUDIT.md §11.1.
+// same 412-byte record — on six occasions: 3000 spawn, 3001 release, 3002 stop,
+// 3003 the animation shim, 3500 per particle emitted, 3501 per particle died.
+// 1,388 files carry 2,038 events between them. Those belong to the running
+// system, which fires them itself (`d3::PrtEvent`): this resolver expands
+// their effect groups and nothing else. See D3_RENDER_AUDIT re_round2 §1.
 //
 // **A payload is not always an effect.** 783 anim attachments (549 distinct)
 // and 594 actor events (251 distinct) name a group 1 **Actor**:
@@ -94,11 +92,25 @@ enum : i32 {
     kD3MsgActorEnded = 17,
 };
 
+/// `eTriggerType` 25, `TriggerEvent_SpawnAttached`: see ResolvedEffect::triggerType.
+inline constexpr i32 kD3TriggerSpawnAttached = 25;
+/// The three stops (`TriggerEvent_Execute` cases 1, 7, 0x1A): what an earlier
+/// type-0 spawn with the same ResolvedEffect::key started is detached and wound
+/// down, removed at once, or wound down where it stands.
+inline constexpr i32 kD3TriggerDetachAndStop = 1;
+inline constexpr i32 kD3TriggerStopNow = 7;
+inline constexpr i32 kD3TriggerStopGracefully = 26;
+inline bool IsD3StopTrigger(i32 type) {
+    return type == kD3TriggerDetachAndStop || type == kD3TriggerStopNow ||
+           type == kD3TriggerStopGracefully;
+}
+
 /// One thing an actor wants playing, flattened out of wherever it was authored.
 struct ResolvedEffect {
     /// What @ref sno names. The renderer builds a different object for each:
-    /// an emitter, or a whole child actor.
-    enum class Kind : u8 { Particle, Actor };
+    /// an emitter, or a whole child actor. A Stop names nothing: it ends what
+    /// carries its @ref key.
+    enum class Kind : u8 { Particle, Actor, Stop };
     Kind kind = Kind::Particle;
     /// The `.prt` or the `.acr`, by SNO id.
     i32 sno = -1;
@@ -115,10 +127,29 @@ struct ResolvedEffect {
     /// spread this resolver refuses to roll.
     i32 tmDelayMin = 0;
     i32 tmDelayRange = 0;
-    /// TriggerEvent::tmDuration, in ticks. 600 in 30,357 of 30,463 — a
-    /// registered default, not a measurement of anything, so it is carried and
-    /// not applied.
+    /// TriggerEvent::tmDuration, in ticks. 600 in 30,357 of 30,463. A detached
+    /// actor payload lives this long (`Actor_SpawnFromSno`'s last argument).
     i32 tmDuration = 0;
+    /// `eTriggerType`: 0 `TriggerEvent_SpawnTracked`, attached and following
+    /// its hardpoint; 25 `TriggerEvent_SpawnAttached`, placed at the hardpoint
+    /// as it fires and then left in the world (D3_RENDER_AUDIT particle_sim F3).
+    /// 1, 7 and 26 are the stops (Kind::Stop).
+    i32 triggerType = 0;
+    /// `dwUnknown34`, the stop key: a type-0 spawn carries it so a stop with
+    /// the same key finds it (`TrackedList_StopByKey` S:0x71003426B0).
+    u32 key = 0;
+    /// `tConditions.tmDelayMinAlt`, ticks: the event re-fires this often while
+    /// its owner lives. 0 fires once.
+    i32 tmRepeat = 0;
+    /// `dwUnknown160 != 0`: an Actor payload takes its own tag-65543 scale;
+    /// otherwise @ref spawnScale (`Actor_SpawnFromSno`'s flag 4).
+    bool actorTagScale = false;
+    /// `flUnknown168`, the scale an actor-owned play hands an Actor payload.
+    f32 spawnScale = 1.0f;
+    /// `dwUnknown170 ? flUnknown174 : 1.0`: the spawned system's mode-1 driver
+    /// t (`TriggerEvent_Spawn` S:0x7100340F60; re_items.md §5).
+    f32 driverT = 1.0f;
+    bool driverOverride = false;
 
     /// The event's colour pair and their times. Two ARGB words and two
     /// DT_TIMEs; how the engine ramps between them is not settled, so they are
@@ -181,5 +212,25 @@ struct D3Attach {
 /// adds the bone's own offset twice and throws a held weapon further than the
 /// model is tall.
 D3Attach ResolveD3Attach(const d3n::Appearances& app, std::string_view hardpoint);
+
+/// @brief The scale an Actor payload spawns at (`Actor_SpawnFromSno`): its
+///        own tag 65543 when the event says so, else the event's
+///        `flUnknown168`.
+f32 D3ActorPayloadScale(const ResolvedEffect& fx, D3SnoCache& cache);
+
+/// @brief How long a type-25 Actor payload fades once its `tmDuration` runs
+///        out: tag 0x14180 when the `.acr` carries tag 0x14021, else 0 — gone
+///        at once (`Actor_TickFadeAndLifetime` S:0x7100226AD0).
+f32 D3ActorExpiryFade(i32 snoActor, D3SnoCache& cache);
+
+/// @brief Split one of the ten names `TriggerEvent_Execute` retargets
+///        (S:0x7100211040): `HP_{left,right}Weapon:HP_{physics1-4,uniqueFX}`.
+///
+/// Such an event plays on the actor standing at @p weapon, at that actor's
+/// @p target; with no actor there, on the owner's origin. Whole names only, as
+/// the engine matches them by hash. False, and both views untouched, for any
+/// other name.
+bool SplitD3WeaponAlias(std::string_view hardpoint, std::string_view& weapon,
+                        std::string_view& target);
 
 } // namespace whiteout::flakes::io::d3

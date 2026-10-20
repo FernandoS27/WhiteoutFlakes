@@ -174,6 +174,8 @@ struct DrawTraceOptions {
     bool lazyAnim = false;
     /// The `WindSettings` row bone-wind models sway to; -1 keeps the setting's.
     i32 wowWindRow = -1;
+    /// Diablo III's retail programs (RenderSettings::D3RetailProgramsEnabled).
+    bool d3Retail = true;
     /// The `Light` row `.m2`s are lit by, and the time of day in minutes; -1
     /// keeps the settings'.
     i32 wowLight = -1;

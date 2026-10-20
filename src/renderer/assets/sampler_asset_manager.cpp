@@ -24,7 +24,8 @@ void SamplerAssetManager::ReleaseGpu() {
 }
 
 gfx::SamplerHandle SamplerAssetManager::Get(const gfx::SamplerDesc& desc) {
-    const DescKey key{desc.minFilter, desc.magFilter, desc.addressU, desc.addressV, desc.addressW};
+    const DescKey key{desc.minFilter, desc.magFilter, desc.addressU, desc.addressV, desc.addressW,
+                      desc.maxAnisotropy, desc.mipLodBias};
     if (auto it = cache_.find(key); it != cache_.end())
         return it->second;
     gfx::SamplerHandle h = gfx_.CreateSampler(desc);
@@ -32,7 +33,7 @@ gfx::SamplerHandle SamplerAssetManager::Get(const gfx::SamplerDesc& desc) {
     return h;
 }
 
-gfx::SamplerHandle SamplerAssetManager::WrapVariant(u32 wrapFlags) {
+gfx::SamplerHandle SamplerAssetManager::WrapVariant(u32 wrapFlags, u32 anisotropy) {
     using AM = gfx::AddressMode;
     const u32 bits = wrapFlags & kSamplerWrapBitsMask;
     gfx::SamplerDesc sd;
@@ -41,6 +42,23 @@ gfx::SamplerHandle SamplerAssetManager::WrapVariant(u32 wrapFlags) {
     sd.addressU = (bits & 0x1) ? AM::Wrap : AM::Clamp;
     sd.addressV = (bits & 0x2) ? AM::Wrap : AM::Clamp;
     sd.addressW = AM::Clamp;
+    sd.maxAnisotropy = anisotropy;
+    return Get(sd);
+}
+
+gfx::SamplerHandle SamplerAssetManager::D3Stage(u32 wrapFlags, u32 filter, f32 lodBias,
+                                                u32 anisotropy) {
+    using AM = gfx::AddressMode;
+    const u32 bits = wrapFlags & kSamplerWrapBitsMask;
+    gfx::SamplerDesc sd;
+    const bool point = filter == 1;
+    sd.minFilter = point ? gfx::Filter::Point : gfx::Filter::Linear;
+    sd.magFilter = point ? gfx::Filter::Point : gfx::Filter::Linear;
+    sd.addressU = (bits & 0x1) ? AM::Wrap : AM::Clamp;
+    sd.addressV = (bits & 0x2) ? AM::Wrap : AM::Clamp;
+    sd.addressW = AM::Clamp;
+    sd.maxAnisotropy = (filter == 4 || filter == 6) ? anisotropy : 1;
+    sd.mipLodBias = lodBias;
     return Get(sd);
 }
 

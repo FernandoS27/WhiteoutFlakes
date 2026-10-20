@@ -400,7 +400,29 @@ public:
     Actor* SpawnD3ParticleActor(Actor& owner, i32 snoActor, const Matrix44f& initialTm,
                                 u32 forceHandle);
 
-    Actor* SpawnD3ChildActor(Actor& parent, i32 snoActor, i32 bone, const Matrix44f& offset);
+    /// @p detached places the child at the hardpoint once and leaves it there
+    ///  (trigger type 25) instead of riding the bone.
+    Actor* SpawnD3ChildActor(Actor& parent, i32 snoActor, i32 bone, const Matrix44f& offset,
+                             bool detached = false, f32 scale = 1.0f);
+    /// io::d3::D3ActorExpiryFade for @p snoActor.
+    f32 D3ActorFadeSeconds(i32 snoActor);
+
+    /// @brief A system one of a Diablo III system's own events spawned
+    ///        (`particle::ChildModelEvent::Route::D3System`): an emitter under
+    ///        @p owner, held where the event put it. Refused at the child
+    ///        `.prt`'s `nMaxInstances` and at the world's live-system cap.
+    bool SpawnD3SubSystem(Actor& owner, i32 snoParticle, u32 handle, const Matrix44f& at,
+                          f32 driverT);
+    /// Where its owner is this tick, while it follows one.
+    void PlaceD3SubSystem(u32 handle, const Matrix44f& at);
+    /// A stop: 7 removes it now, 26 and 1 wind it down.
+    void StopD3SubSystem(u32 handle, i32 stopType);
+    /// Drop the systems that have finished, or whose actor is gone.
+    void ReapD3SubSystems();
+    /// @brief Build, and bind the textures of, every system @p desc's events can
+    ///        spawn under @p owner, ahead of the first: so a spawn reuses what
+    ///        is already resident instead of asking for assets mid-frame.
+    void WarmD3SubSystems(Actor& owner, const void* desc, i32 depth = 0);
 
     /// @brief Everything a Diablo III actor needs after its Actor exists: the
     ///        surface table, the effects its spawn message starts, and the
@@ -558,6 +580,16 @@ private:
         u32 child = 0;
     };
     std::unordered_map<u32, std::vector<D3EquipChild>> d3Equipment_;
+    /// The systems the `.prt` events spawned, by the handle their parent
+    /// minted, and the descs they were built from, per (actor, `.prt`).
+    struct D3SubSystem {
+        u32 owner = 0;
+        i32 emitterId = 0;
+        u8 output = 0; ///< particle::ParticleOutput
+        i32 sno = -1;
+    };
+    std::unordered_map<u32, D3SubSystem> d3SubSystems_;
+    std::unordered_map<u64, std::shared_ptr<const void>> d3SubDescs_;
     // (appearanceSno << 8) | lookIndex -> the adapter built for it. A look
     // index above 255 does not exist in shipped content; the census tops out
     // at eight. Weak: an entry decides whether two actors *share* a drawable,

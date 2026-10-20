@@ -18,11 +18,16 @@
 #include "core/surface_vocabulary.h"
 #include "core/vertex_layout.h"
 #include "gfx/gfx.h"
+#include "renderer/profiles/diablo3/d3_core_textures.h"
+#include "renderer/profiles/diablo3/d3_light_rig.h"
+#include "renderer/profiles/diablo3/d3_retail_programs.h"
 #include "renderer/profiles/diablo3/d3_surface_table.h"
 #include "shading/shading_model.h"
 #include "whiteout/flakes/types.h"
 
 #include <map>
+#include <set>
+#include <utility>
 
 namespace whiteout::flakes::renderer {
 class RenderService;
@@ -72,7 +77,7 @@ gfx::CompareOp D3CompareOp(u32 func);
 
 class D3StandardShading final : public shading::IShadingModel {
 public:
-    explicit D3StandardShading(RenderService& rs) : rs_(rs) {}
+    explicit D3StandardShading(RenderService& rs) : rs_(rs), core_(rs), retail_(rs) {}
     ~D3StandardShading() override;
 
     D3StandardShading(const D3StandardShading&) = delete;
@@ -122,51 +127,15 @@ private:
     /// and invalidates the whole D3 PSO. t15 is the last Float / 2D PS slot.
     /// Must match texDyeRamp's register in d3_standard.slang.
     static constexpr u32 kDyeRampRegister = 15;
+    /// The irradiance cube, a TextureCubeArray (texIrradianceCube).
+    static constexpr u32 kIrradianceRegister = 14;
 
-    /// @brief Slots in the generic light array.
-    ///
-    /// The original budgets 16 per type across five types and clamps there, but
-    /// nothing shipped comes close: over the corpus's 1,466 distinct vertex
-    /// programs **796 carry exactly one point-light block and none carries
-    /// two**, and the runtime's own uniform names give it away — `lightSpots[0]`
-    /// and `lightPointLinears[0]` keep their index while `lightDirectionals`,
-    /// `lightPoints` and `lightCylindricals` lose theirs, which is what an
-    /// array of one collapses to. So the forward budget is one point (a
-    /// directional demotes into it) plus one cylindrical; four leaves room for
-    /// a rig to add fill without another CB layout.
-    static constexpr u32 kLights = 4;
-
-    // Mirrors of d3_standard.slang's constant buffers, uploaded transposed.
-    //
-    // The light block is the original's, field for field:
-    // Render_UploadLightConstants writes a point light as five float4
-    // {pos, 1}, {k0,k1,k2, 1}, ambient, diffuse, specular — and a DIRECTIONAL
-    // that overflows its own array is re-homed into the point array with its
-    // direction negated and `.w` 0, attenuation (1, 0, 0). One evaluation
-    // covers both, which is why there is no separate directional array here.
+    // Mirrors of d3_standard.slang's constant buffers, uploaded transposed. The
+    // matrices are in the GAME's units (D3ToGameUnits), as the lights are.
     struct alignas(16) D3PassCb {
         Matrix44f view;
         Matrix44f projection;
         Vector4f cameraPosWS;
-        /// Constant 21. Not one authored value: the engine starts it from a
-        /// scene base and ADDS every directional light's own ambient onto it.
-        Vector4f colAmbient;
-        /// Constant 39, `.x`. A GLOBAL in the original, not a material field —
-        /// which agrees with `flShininess` being 0.0 on 99.4% of the corpus.
-        Vector4f specularPower;
-        Vector4f lightPos[kLights];
-        Vector4f lightAtten[kLights];
-        Vector4f lightAmbient[kLights];
-        Vector4f lightDiffuse[kLights];
-        Vector4f lightSpecular[kLights];
-        /// The cylindrical light: six float4 in the original, of which the
-        /// shipped programs read five. `cylRange` is {1/max(end-start, 0.001),
-        /// end} — the engine computes exactly that reciprocal.
-        Vector4f cylPos;
-        Vector4f cylAxis;
-        Vector4f cylRange;
-        Vector4f cylAmbient;
-        Vector4f cylDiffuse;
     };
     struct alignas(16) D3DrawCb {
         Matrix44f world;
@@ -187,15 +156,17 @@ private:
         /// D3DTA_TFACTOR. `(1, 1, 1, elementAlpha)` — see D3PassState's note on
         /// where the original gets it, which is the DRAW and not the pass.
         Vector4f factor;
-        Vector4f matDiffuse;
-        Vector4f matSpecular;
-        Vector4f matEmissive;
-        Vector4f matAmbient;
+        /// .x SpecularPower, .y the pass is an irradiance program, .z the normal
+        /// map is DXT5nm, .w the light's turn (D3LightRigs::LightTurn).
+        /// MaterialColors themselves ride CBLights.
+        Vector4f lightParams;
         Matrix44f slotUv[kSlotCount];
         u32 slotCtl[kSlotCount][4];
         /// A chain stage's own gain and clamp: `.x/.y` the MODULATE2X/4X gain
         /// per channel, `.z/.w` non-zero to saturate that channel HERE.
         Vector4f slotGain[kSlotCount];
+        /// The rig, scaled by this draw's MaterialColors.
+        D3CBLights lights;
     };
 
     struct PsoKey {
@@ -220,7 +191,8 @@ private:
         /// them.
         u32 depthFunc = 4;
         bool skinned = false;
-        bool twoSided = false;
+        /// D3DCULL: 1 none, 2 the back faces, 3 the front faces.
+        u32 cull = 2;
         /// The pass's two colour-write flags. See D3PassState::colorWrite.
         bool colorWrite = true;
         bool alphaWrite = true;
@@ -228,18 +200,30 @@ private:
         u32 fillMode = 0;
         /// The debug entry in place of the material's.
         bool debug = false;
+        /// The retail programs' slot-table indices, or ~0 for this shader's own.
+        u32 retailVs = ~0u;
+        u32 retailPs = ~0u;
+        /// D3DRS_DEPTHBIAS, which a retail program leaves to the rasteriser.
+        f32 depthBias = 0.0f;
 
         auto operator<=>(const PsoKey&) const = default;
     };
 
     gfx::PipelineHandle GetOrBuildPso(const PsoKey& key);
 
-    /// @brief The `dye_ramp` core texture, acquired once per storage through
-    ///        the asset manager (by file id where the storage answers one, by
-    ///        path for a plain tree). White until it lands, which degrades a
-    ///        dye toward "no recolour" rather than to black.
-    gfx::TextureHandle DyeRampTexture();
-    u32 rampSlot_ = 0; ///< AssetManager::kInvalidSlot until first asked.
+    /// @brief Draw @p surf through its retail programs. False when the bundles
+    ///        do not carry them for this backend, or the geoset cannot feed
+    ///        them; the caller then draws it with this shader.
+    bool DrawRetail(const render_detail::DrawItem& item, const core::PassContext& ctx,
+                    const model::GPUGeoset& geo, const D3Surface& surf, PsoKey key,
+                    f32 elementAlpha);
+    /// @brief Would a pass of @p program, on a geoset that is (not) @p skinned,
+    ///        run its retail programs? DrawRetail's own test, for a depth pass
+    ///        asking after its main pass.
+    bool RunsRetail(const io::D3ProgramKey& program, bool skinned);
+    /// @brief Under `--draw-trace`, say once per pass which programs it runs,
+    ///        or why it falls back.
+    void TraceRetail(const D3Surface& surf, const D3RetailPrograms::Pair& prog, D3RetailMiss miss);
 
     /// @brief Whether this geoset draws through the skinned entry.
     ///
@@ -250,9 +234,19 @@ private:
     bool ResolveSkinned(const render_detail::RenderableView& view,
                         const model::GPUGeoset& geo, gfx::BufferHandle& outPalette) const;
 
+    /// @brief A bone stream that puts every one of @p vertexCount vertices on
+    ///        palette slot 0, and a palette whose every slot is the identity.
+    ///        What a skinned retail program reads for a geoset that is already
+    ///        posed (cloth) or rigid. False when they could not be made.
+    bool EnsureUnitBones(i32 vertexCount);
+
     static const D3SurfaceTable* TableOf(const render_detail::RenderableView& view);
 
     RenderService& rs_;
+    D3CoreTextures core_;
+    D3LightRigs rigs_;
+    D3RetailPrograms retail_;
+    std::set<std::pair<i32, u32>> traced_; ///< (Shaders SNO, pass) TraceRetail reported.
     bool initTried_ = false;
     gfx::ShaderHandle vs_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle vsSkinned_ = gfx::ShaderHandle::Invalid;
@@ -265,11 +259,19 @@ private:
     gfx::BufferHandle debugCb_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle passCb_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle drawCb_ = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle unitBonesVb_ = gfx::BufferHandle::Invalid;
+    i32 unitBonesCount_ = 0;
+    gfx::BufferHandle identityPaletteCb_ = gfx::BufferHandle::Invalid;
     std::map<PsoKey, gfx::PipelineHandle> psos_;
 
-    // Captured in BeginPass, read by Draw.
+    // Captured in BeginPass, read by Draw. The view is the game-unit one.
     Matrix44f passView_ = Matrix44f::identity();
     Matrix44f passProj_ = Matrix44f::identity();
+    Matrix44f passViewGame_ = Matrix44f::identity();
+    Matrix44f passProjGame_ = Matrix44f::identity();
+    Vector3f passCameraGame_ = {0.0f, 0.0f, 0.0f};
+    f32 passTimeSeconds_ = 0.0f;
+    LightingMode passLighting_ = LightingMode::InGame;
     Vector3f passCameraPos_ = {0.0f, 0.0f, 0.0f};
     core::DebugFrame passDebug_;
     core::DebugTargetInfo passDebugTarget_;

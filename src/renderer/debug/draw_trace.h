@@ -51,6 +51,9 @@ enum class TracePassSlot : u8 {
     // World of Warcraft's M2 box decals, between the depth copy and the
     // transparent lists. Appended like the two above.
     Decals = 7,
+    // Diablo III's phase 15, drawn into the projected layer from its top-down
+    // camera before the layer goes onto the ground. Appended like the rest.
+    ProjectedLayer = 8,
 };
 
 // Which producer issued the draw. `SurfacePass` (P2) only ever sees Geoset;
@@ -80,6 +83,9 @@ enum class TraceShadingModel : u8 {
     M2Projected = 10,
     // A World of Warcraft world map object batch (12.1's `uber` program).
     WmoUber = 11,
+    // A Diablo III pass drawn through its reconstructed retail programs; the
+    // PSO key's permutes are their slot-table indices.
+    D3Retail = 12,
     None = 255,
 };
 

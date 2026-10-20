@@ -25,12 +25,18 @@
 
 #include "gfx/gfx.h"
 #include "renderer/particle/d3/d3_emitter_desc.h"
+#include "renderer/profiles/diablo3/d3_core_textures.h"
+#include "renderer/profiles/diablo3/d3_light_rig.h"
+#include "renderer/profiles/diablo3/d3_retail_programs.h"
 #include "renderer/particle/particle_service.h"
 #include "renderer/stream_vertex_buffer.h"
 #include "whiteout/flakes/types.h"
 
+#include <map>
 #include <memory>
+#include <set>
 #include <unordered_map>
+#include <utility>
 
 namespace whiteout::sno::d3::native {
 struct Particle;
@@ -95,6 +101,14 @@ struct D3ParticleFrameInputs {
     /// `BindPipeline` re-sets the root signature on D3D12 and discards
     /// everything bound before it.
     gfx::BufferHandle vertexBuffer = gfx::BufferHandle::Invalid;
+
+    /// The target's size when it is not the view's (the projected layer's); 0
+    /// is the view's.
+    u32 width = 0;
+    u32 height = 0;
+    /// The scene's device depth, which the soft fade's stage reads; Invalid
+    /// reads as nothing in front.
+    gfx::TextureHandle sceneDepth = gfx::TextureHandle::Invalid;
 };
 
 /// @brief The four stage binds, drawn.
@@ -105,7 +119,7 @@ struct D3ParticleFrameInputs {
 /// shared particle stream, handed over in the frame inputs.
 class D3ParticleShading {
 public:
-    explicit D3ParticleShading(RenderService& rs) : rs_(rs) {}
+    explicit D3ParticleShading(RenderService& rs) : rs_(rs), core_(rs), retail_(rs) {}
     ~D3ParticleShading() = default;
 
     D3ParticleShading(const D3ParticleShading&) = delete;
@@ -137,10 +151,25 @@ public:
     ///        which draws the diffuse layer alone.
     bool Draw(gfx::IGFXCommandList* cmd, const particle::EmitterDrawList& dl,
               const D3ParticleFrameInputs& frame, const model::Actor* owner);
+    /// @brief Did the last successful @ref Draw run the retail programs?
+    bool LastDrawRetail() const {
+        return lastRetail_;
+    }
 
 private:
     gfx::PipelineHandle GetOrBuildPso(const pd3::MaterialDesc& m,
                                       const D3ParticleFrameInputs& frame);
+    /// @brief The pass's blend, depth, cull and attachments, which both programs share.
+    static void FillPassState(gfx::GraphicsPipelineDesc& desc, const pd3::MaterialDesc& m,
+                              const D3ParticleFrameInputs& frame);
+    /// @brief The draw through the pass's retail programs (`particle_vs` and
+    ///        `combiner_ps`). False when they are not available for it.
+    bool DrawRetail(gfx::IGFXCommandList* cmd, const particle::EmitterDrawList& dl,
+                    const D3ParticleFrameInputs& frame, const model::Actor* owner,
+                    const pd3::MaterialDesc& m);
+    gfx::PipelineHandle GetOrBuildRetailPso(const pd3::MaterialDesc& m,
+                                            const D3ParticleFrameInputs& frame,
+                                            const D3RetailPrograms::Pair& prog);
 
     RenderService& rs_;
     bool initTried_ = false;
@@ -154,6 +183,16 @@ private:
     gfx::BufferHandle psCb_ = gfx::BufferHandle::Invalid;
 
     std::unordered_map<u64, gfx::PipelineHandle> psos_;
+
+    D3CoreTextures core_;
+    D3LightRigs rigs_;
+    D3RetailPrograms retail_;
+    /// Retail's own vertices, index-parallel with @ref vb_'s.
+    StreamVertexBuffer retailVb_;
+    bool retailReady_ = false;
+    bool lastRetail_ = false;
+    std::map<std::pair<u64, u64>, gfx::PipelineHandle> retailPsos_;
+    std::set<std::pair<u32, u32>> traced_; ///< (ps, vs) hashes reported under a trace.
 };
 
 } // namespace whiteout::flakes::renderer::profiles::diablo3

@@ -77,6 +77,20 @@ void InterleaveMultiTex(const MultiTexGeometry& geo, V* dst) {
     }
 }
 
+/// @brief Retail's own Diablo III particle vertex (`Particle_WriteQuadVertices`),
+///        56 bytes, which the reconstructed `vs_legacy` particle programs read
+///        element for element: the corner in the quad's own frame, the two
+///        colours, a packed uv per set, the packed orientation, and the centre.
+struct D3RetailParticleVertex {
+    Vector3f corner;
+    u8 color0[4];      ///< rgb, and the opacity byte
+    u8 color1[4];      ///< ch6 in every lane
+    u8 uv[4][4];       ///< per uv set: u then v, 8.8 fixed point over [-64, 64)
+    u8 orientation[4]; ///< the quaternion as `(q * 0.5 + 0.5) * 255.99`
+    Vector4f centre;   ///< .xyz the particle (with its sway on the far corners), .w its spin
+};
+static_assert(sizeof(D3RetailParticleVertex) == 56, "the retail particle vertex is 56 bytes");
+
 /// @brief What a Diablo III particle vertex carries that the shared one cannot:
 ///        four baked per-stage texcoords and a second colour (channel 6,
 ///        `arAlphaPath`, read only by the erosion tail).
@@ -88,6 +102,8 @@ struct D3VertexStream {
     std::vector<Vector4f> uv01; ///< uv set 0 in .xy, set 1 in .zw
     std::vector<Vector4f> uv23;
     std::vector<f32> color1; ///< ch6, the erosion tail's exponent scale
+    /// The same vertices in retail's own form, for the retail programs.
+    std::vector<D3RetailParticleVertex> retail;
 
     bool Empty() const {
         return uv01.empty();
@@ -96,14 +112,17 @@ struct D3VertexStream {
         uv01.clear();
         uv23.clear();
         color1.clear();
+        retail.clear();
     }
-    /// All three arrays to @p n entries — the one place they are levelled,
-    /// so no caller can level two and forget the third. A vertex no D3
-    /// emitter wrote samples its layers at the raw quad uv and erodes nothing.
+    /// Every array to @p n entries — the one place they are levelled, so no
+    /// caller can level some and forget the rest. A vertex no D3 emitter wrote
+    /// samples its layers at the raw quad uv, erodes nothing, and in retail
+    /// form is a zero-area corner.
     void LevelTo(usize n) {
         uv01.resize(n);
         uv23.resize(n);
         color1.resize(n, 1.0f);
+        retail.resize(n, D3RetailParticleVertex{});
     }
 };
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <vector>
 #include "renderer/particle/base/particle2.h"
 #include "whiteout/flakes/types.h"
@@ -39,6 +40,14 @@ public:
     void PushDead(u32 idx);
     void PushAlive(u32 idx) {
         alive_.push_back(idx);
+    }
+    void PushAliveFront(u32 idx) {
+        alive_.insert(alive_.begin(), idx);
+    }
+    /// Reorder the live list by @p less (the D3 type-6 depth sort).
+    template <class Less>
+    void SortAlive(Less less) {
+        std::sort(alive_.begin(), alive_.end(), less);
     }
 
     usize Capacity() const {

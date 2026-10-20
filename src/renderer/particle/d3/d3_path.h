@@ -66,8 +66,9 @@ struct Driver {
 /// other non-zero mode reaches gameplay state we do not have and resolves to
 /// "not applied", which is exactly what mode 0 does. See §12.4.
 struct DriverInputs {
-    f32 distNorm = 0.0f;   ///< |particlePos - sysPos| / flMaxDistance   (mode 3)
-    f32 heightNorm = 0.0f; ///< (particle.z - sys.z) / flCameraDistScale (mode 6)
+    f32 distNorm = 0.0f;   ///< |particlePos - sysPos| / shape extent 0's hi lane (mode 3)
+    f32 heightNorm = 0.0f; ///< (particle.z - sys.z) / shape extent 1's hi lane (mode 6)
+    f32 spawnScalar = 1.0f; ///< the spawn's driver scalar, sys+292 (mode 1)
 };
 
 /// @returns false when the driver does not apply, in which case the caller

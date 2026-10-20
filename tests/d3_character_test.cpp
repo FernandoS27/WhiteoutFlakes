@@ -230,10 +230,10 @@ TEST_CASE("D3 corpus: dressing hides the rest of the wardrobe", "[d3][character]
         // what keeps a spawn that never touches the wardrobe off a different
         // texture-id space from the one every existing gate recorded.
         const auto uniform = flakes::io::CollectD3Textures(adapter->SourceAppearance(),
-                                                           adapter->LookIndex());
+                                                           adapter->LookIndex(), &cache);
         const auto widened = flakes::io::CollectD3Textures(
             adapter->SourceAppearance(), adapter->LookIndex(), adapter->EmittedSubObjects(),
-            adapter->GeosetLooks());
+            adapter->GeosetLooks(), &cache);
         REQUIRE(uniform.size() == widened.size());
         for (std::size_t i = 0; i < uniform.size(); ++i)
             CHECK(uniform[i].snoId == widened[i].snoId);
@@ -307,10 +307,10 @@ TEST_CASE("D3 corpus: a slot look reaches only that slot's geosets", "[d3][chara
         // same order: the uniform prefix is what every texture id already
         // recorded points into.
         const auto uniform = flakes::io::CollectD3Textures(adapter->SourceAppearance(),
-                                                           adapter->LookIndex());
+                                                           adapter->LookIndex(), &cache);
         const auto wide = flakes::io::CollectD3Textures(
             adapter->SourceAppearance(), adapter->LookIndex(), adapter->EmittedSubObjects(),
-            perGeoset);
+            perGeoset, &cache);
         REQUIRE(wide.size() >= uniform.size());
         for (std::size_t i = 0; i < uniform.size(); ++i)
             CHECK(wide[i].snoId == uniform[i].snoId);

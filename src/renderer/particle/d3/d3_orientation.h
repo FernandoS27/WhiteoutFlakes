@@ -30,6 +30,41 @@ inline Vector3f FrameCross(const Vector3f& a, const Vector3f& b) {
     return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
 
+/// @brief `Quat_FromMat33` (W:0x54C890), D3DX's: the rotation taking X, Y and Z
+///        onto @p r0, @p r1 and @p r2. The camera's billboard quaternion and a
+///        particle's packed orientation are both built through it.
+inline Quaternion QuatFromBasisRows(const Vector3f& r0, const Vector3f& r1, const Vector3f& r2) {
+    const f32 a[9] = {r0.x, r0.y, r0.z, r1.x, r1.y, r1.z, r2.x, r2.y, r2.z};
+    f32 x, y, z;
+    f32 w = (a[0] + a[4]) + (a[8] + 1.0f);
+    if (w < 1.0f) {
+        if (a[0] < a[4] || a[0] < a[8]) {
+            if (a[4] < a[0] || a[4] < a[8]) {
+                z = ((a[8] - a[0]) - a[4]) + 1.0f;
+                x = a[6] + a[2];
+                y = a[7] + a[5];
+                w = a[1] - a[3];
+            } else {
+                y = ((a[4] - a[8]) - a[0]) + 1.0f;
+                z = a[7] + a[5];
+                x = a[3] + a[1];
+                w = a[6] - a[2];
+            }
+        } else {
+            x = ((a[0] - a[4]) - a[8]) + 1.0f;
+            y = a[3] + a[1];
+            z = a[6] + a[2];
+            w = a[5] - a[7];
+        }
+    } else {
+        x = a[5] - a[7];
+        y = a[6] - a[2];
+        z = a[1] - a[3];
+    }
+    const f32 inv = 1.0f / std::sqrt((w * w + z * z) + (x * x + y * y));
+    return {x * inv, y * inv, z * inv, w * inv};
+}
+
 /// z^2 + (x^2 + y^2) — the engine's summation order for a frame vector. The
 /// candidate-length test below uses the other one, and they are not the same float.
 inline f32 FrameLength(const Vector3f& v) {

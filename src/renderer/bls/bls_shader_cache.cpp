@@ -116,7 +116,10 @@ BlsShader* BlsShaderCache::Acquire(gfx::ShaderStage stage, const std::string& na
 
     for (usize i = 0; i < count; ++i) {
         PermuteView view = entry->container.Permute(i);
-        gfx::ShaderHandle h = device_->CreateShader(stage, view.dxbc.data(), view.dxbc.size());
+        // A null permutation (a slot the bundle does not carry) stays Invalid.
+        gfx::ShaderHandle h = view.dxbc.empty()
+                                  ? gfx::ShaderHandle::Invalid
+                                  : device_->CreateShader(stage, view.dxbc.data(), view.dxbc.size());
         entry->permuteHandles.push_back(h);
         entry->permuteHeaders.push_back(view.header);
     }

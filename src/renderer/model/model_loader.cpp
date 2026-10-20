@@ -47,6 +47,7 @@
 #include "io/d3/d3_model_adapter.h"
 #include "io/d3/d3_particle_adapter.h"
 #include "renderer/particle/d3/d3_emitter.h"
+#include "renderer/profiles/diablo3/d3_core_textures.h"
 #include "renderer/profiles/diablo3/d3_particle_shading.h"
 #include "renderer/profiles/diablo3/d3_surface_table.h"
 #endif
@@ -246,7 +247,7 @@ bool ModelLoader::RestyleD3Model(u32 actorHandle) {
     auto table = profiles::diablo3::BuildD3SurfaceTable(
         d3->SourceAppearance(), d3->LookIndex(),
         io::CollectD3Textures(d3->SourceAppearance(), d3->LookIndex(), d3->EmittedSubObjects(),
-                              d3->GeosetLooks()),
+                              d3->GeosetLooks(), &D3Cache()),
         d3->EmittedSubObjects(), &D3Cache(), d3->GeosetLooks());
     bool anyValid = false;
     for (const auto& sf : table->Surfaces())
@@ -366,20 +367,16 @@ void ModelLoader::SyncD3Equipment(u32 actorHandle) {
 }
 
 void ModelLoader::SetupD3Actor(Actor& actor, const std::shared_ptr<io::D3ModelAdapter>& d3) {
-    // Warm the `dye_ramp` core texture with the actor. D3StandardShading binds
-    // it on EVERY D3 draw (the dye term's palette) and would otherwise acquire
-    // it on the first one — a draw-time acquire is a mid-capture asset need the
-    // dtrace harness rightly aborts on. Same ref resolution as
-    // D3StandardShading::DyeRampTexture; the AssetManager dedupes by ref, so
-    // the shading model's later Acquire lands on this already-loaded slot.
-    {
-        ContentRef rampRef = ContentRef::FromPath("Textures/dye_ramp.tex");
-        if (auto* provider = rs_.Scene().ActiveContentProvider()) {
-            if (const u32 id = provider->FileIdForPath("Base/Textures/dye_ramp.tex"))
-                rampRef = ContentRef::FromFileId(id);
-        }
-        actor.assetSlots.push_back(
-            rs_.Assets().Acquire(AssetKind::Texture, assets::kSoleSubKind, rampRef));
+    // Warm the core textures with the actor (D3CoreTextures): the shading
+    // binds them where a material supplies nothing, and would otherwise acquire
+    // them on the first draw — a draw-time acquire is a mid-capture asset need
+    // the dtrace harness rightly aborts on. The AssetManager dedupes by ref, so
+    // the shading model's later Acquire lands on these already-loaded slots.
+    for (u32 k = 1; k < static_cast<u32>(io::D3CoreTexture::Count); ++k) {
+        const auto kind = static_cast<io::D3CoreTexture>(k);
+        actor.assetSlots.push_back(rs_.Assets().Acquire(
+            AssetKind::Texture, profiles::diablo3::D3CoreTextureSubKind(kind),
+            profiles::diablo3::D3CoreTextureRef(rs_.Scene().ActiveContentProvider(), kind)));
     }
 
     // Built off the parsed appearance, M2's and M3's precedent — per-look
@@ -389,7 +386,7 @@ void ModelLoader::SetupD3Actor(Actor& actor, const std::shared_ptr<io::D3ModelAd
     auto table = profiles::diablo3::BuildD3SurfaceTable(
         d3->SourceAppearance(), d3->LookIndex(),
         io::CollectD3Textures(d3->SourceAppearance(), d3->LookIndex(), d3->EmittedSubObjects(),
-                              d3->GeosetLooks()),
+                              d3->GeosetLooks(), &D3Cache()),
         d3->EmittedSubObjects(), &D3Cache(), d3->GeosetLooks());
     bool anyValid = false;
     for (const auto& s : table->Surfaces())
@@ -426,17 +423,41 @@ void ModelLoader::SetupD3Actor(Actor& actor, const std::shared_ptr<io::D3ModelAd
     std::shared_ptr<const particle::d3::EmitMesh> emitMesh;
     bool emitMeshTried = false;
 
-    auto addEmitter = [&](i32 snoParticle, i32 bone, const Matrix44f& offset) {
+    // What the load-time route starts that a stop can end, the stops it
+    // resolved, and its timed actors: handed to the attachment pool once bound.
+    struct TrackedEmitter {
+        u32 key;
+        i32 emitterId;
+        particle::ParticleOutput output;
+    };
+    std::vector<TrackedEmitter> trackedEmitters;
+    std::vector<std::pair<u32, u32>> trackedChildren; // key, handle
+    std::vector<const io::d3::ResolvedEffect*> loadStops;
+    std::vector<std::pair<u32, const io::d3::ResolvedEffect*>> timedChildren;
+    std::vector<io::d3::ResolvedEffect> actorFx;
+
+    auto addEmitter = [&](i32 snoParticle, i32 bone, const Matrix44f& offset,
+                          const io::d3::ResolvedEffect* fx) {
         auto prt = D3Cache().Particle(snoParticle);
         if (!prt)
             return;
         auto desc = io::d3::BuildD3EmitterDesc(*prt, snoParticle, &D3Cache());
         profiles::diablo3::D3ResolveParticleMaterial(*prt, &D3Cache(), desc->d3mat);
         profiles::diablo3::D3BindParticleTextures(actor, desc);
+        WarmD3SubSystems(actor, desc.get());
         const bool samplesSurface = desc->SamplesModelSurface();
         auto em = particle::EmitterFactory::CreateD3(
             std::move(desc), bone, offset, particle::MixSeed(actor.handle, (u32)emitterId),
             {actor.handle, emitterId, [this] { return rs_.Scene().AllocActorId(); }});
+        if (fx) {
+            if (auto* d3em = em->AsD3()) {
+                d3em->SetDetached(fx->triggerType == io::d3::kD3TriggerSpawnAttached);
+                d3em->SetStartDelay(static_cast<f32>(fx->tmDelayMin) / 60.0f);
+                d3em->SetSpawnScalar(fx->driverT);
+            }
+            if (fx->triggerType == 0)
+                trackedEmitters.push_back({fx->key, emitterId, em->DrawHeader().output});
+        }
         if (samplesSurface) {
             if (!emitMeshTried) {
                 emitMeshTried = true;
@@ -453,23 +474,47 @@ void ModelLoader::SetupD3Actor(Actor& actor, const std::shared_ptr<io::D3ModelAd
         std::string_view look;
         if (d3->LookIndex() < d3->Looks().size())
             look = d3->Looks()[d3->LookIndex()];
-        for (const auto& fx :
-             io::d3::ResolveActorEffects(*acr, io::d3::kD3MsgActorSpawned, D3Cache(), look)) {
+        actorFx = io::d3::ResolveActorEffects(*acr, io::d3::kD3MsgActorSpawned, D3Cache(), look);
+        for (const auto& fx : actorFx) {
+            if (fx.kind == io::d3::ResolvedEffect::Kind::Stop) {
+                loadStops.push_back(&fx);
+                continue;
+            }
             const auto at = io::d3::ResolveD3Attach(app, fx.hardpoint);
-            if (fx.kind == io::d3::ResolvedEffect::Kind::Actor)
-                SpawnD3ChildActor(actor, fx.sno, at.bone, at.offset);
-            else
-                addEmitter(fx.sno, at.bone, at.offset);
+            if (fx.kind == io::d3::ResolvedEffect::Kind::Actor) {
+                const bool detached = fx.triggerType == io::d3::kD3TriggerSpawnAttached;
+                Actor* c = SpawnD3ChildActor(actor, fx.sno, at.bone, at.offset, detached,
+                                             io::d3::D3ActorPayloadScale(fx, D3Cache()));
+                if (c && fx.triggerType == 0)
+                    trackedChildren.push_back({fx.key, c->handle});
+                if (c && detached && fx.tmDuration > 0)
+                    timedChildren.push_back({c->handle, &fx});
+            } else {
+                addEmitter(fx.sno, at.bone, at.offset, &fx);
+            }
         }
     }
 
     for (usize b = 0; b < app.arBones.size(); ++b)
         if (app.arBones[b].snoParticle.valid())
-            addEmitter(app.arBones[b].snoParticle.id, static_cast<i32>(b), Matrix44f::identity());
+            addEmitter(app.arBones[b].snoParticle.id, static_cast<i32>(b), Matrix44f::identity(),
+                       nullptr);
 
     // Past every id the load-time route just used, so the two never collide.
-    actor.d3Attachments.Bind(d3, &D3Cache(), emitterId,
-                             [this] { return rs_.Scene().AllocActorId(); });
+    actor.d3Attachments.Bind(
+        d3, &D3Cache(), emitterId, [this] { return rs_.Scene().AllocActorId(); },
+        [this](u32 h) { return rs_.Scene().Actors().Find(h); },
+        [this](Actor& a, const void* desc) { WarmD3SubSystems(a, desc); });
+    const i32 now = rs_.Scene().GetAnimationTime();
+    for (const auto& t : trackedEmitters)
+        actor.d3Attachments.Track(t.key, t.emitterId, t.output, 0);
+    for (const auto& [key, handle] : trackedChildren)
+        actor.d3Attachments.Track(key, -1, particle::ParticleOutput::Billboard, handle);
+    for (const auto* s : loadStops)
+        actor.d3Attachments.ScheduleStop(now + (s->tmDelayMin * 1000) / 60, s->triggerType, s->key);
+    for (const auto& [handle, fx] : timedChildren)
+        actor.d3Attachments.NoteTimedChild(handle, now, static_cast<f32>(fx->tmDuration) / 60.0f,
+                                           D3ActorFadeSeconds(fx->sno));
 }
 
 Actor* ModelLoader::SpawnD3ParticleActor(Actor& owner, i32 snoActor, const Matrix44f& initialTm,
@@ -493,8 +538,138 @@ Actor* ModelLoader::SpawnD3ParticleActor(Actor& owner, i32 snoActor, const Matri
     return child;
 }
 
+namespace {
+/// The engine's live-system cap (`ParticleSystem_Spawn` @0x71000AB680), here
+/// over the systems `.prt` events spawn — the ones that can multiply.
+constexpr usize kMaxD3EventSystems = 256;
+/// Their emitter ids, past any an actor's own routes hand out.
+constexpr i32 kD3SubSystemIdBase = 1 << 28;
+} // namespace
+
+bool ModelLoader::SpawnD3SubSystem(Actor& owner, i32 snoParticle, u32 handle,
+                                   const Matrix44f& at, f32 driverT) {
+    if (snoParticle < 0 || handle == 0 || d3SubSystems_.size() >= kMaxD3EventSystems)
+        return false;
+    // One desc per (actor, `.prt`): its textures are bound in the actor's own
+    // scope, and a per-particle event would otherwise parse the file per birth.
+    const u64 descKey = (static_cast<u64>(owner.handle) << 32) | static_cast<u32>(snoParticle);
+    std::shared_ptr<const particle::d3::EmitterDesc> desc;
+    if (auto it = d3SubDescs_.find(descKey); it != d3SubDescs_.end()) {
+        desc = std::static_pointer_cast<const particle::d3::EmitterDesc>(it->second);
+    } else {
+        auto prt = D3Cache().Particle(snoParticle);
+        if (!prt)
+            return false;
+        auto built = io::d3::BuildD3EmitterDesc(*prt, snoParticle, &D3Cache());
+        profiles::diablo3::D3ResolveParticleMaterial(*prt, &D3Cache(), built->d3mat);
+        profiles::diablo3::D3BindParticleTextures(owner, built);
+        desc = built;
+        d3SubDescs_.emplace(descKey, desc);
+    }
+    if (desc->maxInstances > 0) {
+        i32 live = 0;
+        for (const auto& [h, s] : d3SubSystems_)
+            live += s.sno == snoParticle ? 1 : 0;
+        if (live >= desc->maxInstances)
+            return false;
+    }
+    const i32 id = kD3SubSystemIdBase | static_cast<i32>(handle & 0x0FFFFFFFu);
+    auto em = particle::EmitterFactory::CreateD3(
+        desc, -1, Matrix44f::identity(), particle::MixSeed(owner.handle, static_cast<u32>(id)),
+        {owner.handle, id, [this] { return rs_.Scene().AllocActorId(); }});
+    em->SetSpawnScalar(driverT);
+    em->PlaceAt(at);
+    const auto output = em->DrawHeader().output;
+    rs_.Particles().AddEmitter(owner.handle, id, std::move(em));
+    d3SubSystems_[handle] = {owner.handle, id, static_cast<u8>(output), snoParticle};
+    return true;
+}
+
+void ModelLoader::WarmD3SubSystems(Actor& owner, const void* descPtr, i32 depth) {
+    // The events nest (a spawned system's own events), so bounded like the
+    // effect resolver's groups.
+    if (!descPtr || depth >= 8)
+        return;
+    const auto& desc = *static_cast<const particle::d3::EmitterDesc*>(descPtr);
+    for (const auto& ev : desc.events) {
+        if (ev.snoParticle < 0)
+            continue;
+        const u64 key = (static_cast<u64>(owner.handle) << 32) | static_cast<u32>(ev.snoParticle);
+        if (d3SubDescs_.count(key))
+            continue;
+        auto prt = D3Cache().Particle(ev.snoParticle);
+        if (!prt)
+            continue;
+        auto built = io::d3::BuildD3EmitterDesc(*prt, ev.snoParticle, &D3Cache());
+        profiles::diablo3::D3ResolveParticleMaterial(*prt, &D3Cache(), built->d3mat);
+        profiles::diablo3::D3BindParticleTextures(owner, built);
+        d3SubDescs_.emplace(key, std::shared_ptr<const particle::d3::EmitterDesc>(built));
+        WarmD3SubSystems(owner, built.get(), depth + 1);
+    }
+}
+
+void ModelLoader::PlaceD3SubSystem(u32 handle, const Matrix44f& at) {
+    const auto it = d3SubSystems_.find(handle);
+    if (it == d3SubSystems_.end())
+        return;
+    const auto& s = it->second;
+    auto* em = rs_.Particles().GetEmitter(s.owner, static_cast<particle::ParticleOutput>(s.output),
+                                          s.emitterId);
+    if (auto* d3 = em ? em->AsD3() : nullptr)
+        d3->PlaceAt(at);
+}
+
+void ModelLoader::StopD3SubSystem(u32 handle, i32 stopType) {
+    const auto it = d3SubSystems_.find(handle);
+    if (it == d3SubSystems_.end())
+        return;
+    const auto s = it->second;
+    const auto output = static_cast<particle::ParticleOutput>(s.output);
+    auto* em = rs_.Particles().GetEmitter(s.owner, output, s.emitterId);
+    auto* d3 = em ? em->AsD3() : nullptr;
+    if (!d3)
+        return;
+    if (stopType == io::d3::kD3TriggerStopNow) {
+        // `TrackedInstance_Release`: released now, and what it reports on the
+        // way out is harvested by the removal.
+        d3->Release();
+        rs_.Particles().RemoveEmitter(s.owner, output, s.emitterId);
+        d3SubSystems_.erase(it);
+        return;
+    }
+    d3->RequestStop();
+}
+
+void ModelLoader::ReapD3SubSystems() {
+    for (auto it = d3SubSystems_.begin(); it != d3SubSystems_.end();) {
+        const auto& s = it->second;
+        const auto output = static_cast<particle::ParticleOutput>(s.output);
+        auto* em = rs_.Scene().Actors().Find(s.owner)
+                       ? rs_.Particles().GetEmitter(s.owner, output, s.emitterId)
+                       : nullptr;
+        auto* d3 = em ? em->AsD3() : nullptr;
+        if (d3 && !d3->Finished()) {
+            ++it;
+            continue;
+        }
+        if (d3)
+            rs_.Particles().RemoveEmitter(s.owner, output, s.emitterId);
+        it = d3SubSystems_.erase(it);
+    }
+    for (auto it = d3SubDescs_.begin(); it != d3SubDescs_.end();) {
+        if (!rs_.Scene().Actors().Find(static_cast<u32>(it->first >> 32)))
+            it = d3SubDescs_.erase(it);
+        else
+            ++it;
+    }
+}
+
+f32 ModelLoader::D3ActorFadeSeconds(i32 snoActor) {
+    return io::d3::D3ActorExpiryFade(snoActor, D3Cache());
+}
+
 Actor* ModelLoader::SpawnD3ChildActor(Actor& parent, i32 snoActor, i32 bone,
-                                      const Matrix44f& offset) {
+                                      const Matrix44f& offset, bool detached, f32 scale) {
     if (parent.treeDepth >= kMaxD3AttachDepth)
         return nullptr;
     auto adapter =
@@ -510,7 +685,9 @@ Actor* ModelLoader::SpawnD3ChildActor(Actor& parent, i32 snoActor, i32 bone,
         return nullptr;
     child->ridesParentBone = true;
     child->attachParentBone = bone;
-    child->attachParentOffset = offset;
+    // The payload's own scale rides inside the hardpoint frame.
+    child->attachParentOffset =
+        scale != 1.0f ? Matrix44f::scaling({scale, scale, scale}) * offset : offset;
     child->shadingModel = core::ShadingModelId::Unlit;
     // Placed now, off the parent's live palette, rather than waiting for the
     // next evaluation pass: an anim attachment spawns *after* the walk that
@@ -518,6 +695,7 @@ Actor* ModelLoader::SpawnD3ChildActor(Actor& parent, i32 snoActor, i32 bone,
     // spend at the parent's origin.
     child->worldTransform =
         BoneRidingTransform(parent, parent.render.skinning.NodeMatrices(), *child);
+    child->ridesParentBone = !detached;
     // A spawned `.acr` is an actor like any other: its own materials, its own
     // spawn-message effects, its own keyframed attachments.
     SetupD3Actor(*child, adapter);
@@ -1672,28 +1850,36 @@ void BuildM3Surfaces(Actor& actor) {
 
 #if WDX_ENABLE_D3
 namespace {
-// One surface per emitted SubObject — D3SurfaceTable entry g IS geoset g's
-// resolved material, so like BuildM3Surfaces there is no grouping to do.
+// One surface per DRAW — every pass of every sub-object (D3SurfaceTable::Draws),
+// which the table emits grouped by geoset, so each geoset owns one run. The
+// key's plane is the pass's phase rank and material priority, which is what
+// the D3 profile's sort reads (render_detail::D3Before).
 void BuildD3Surfaces(Actor& actor) {
     const auto* table =
         static_cast<const profiles::diablo3::D3SurfaceTable*>(actor.render.surfaceTable.get());
     if (!table)
         return;
-    const auto& src = table->Surfaces();
+    const auto& draws = table->Draws();
     auto& surfaces = actor.render.surfaces;
     surfaces.clear();
-    surfaces.reserve(src.size());
-    for (u32 g = 0; g < src.size(); ++g) {
-        core::SurfaceKey key;
-        key.model = core::ShadingModelId::D3Standard;
-        key.surface = g;
-        key.blend = profiles::diablo3::D3ClassifySurface(src[g]).blend;
+    surfaces.reserve(draws.size());
+    for (u32 k = 0; k < draws.size();) {
+        const u32 geoset = draws[k].geoset;
         const u32 begin = static_cast<u32>(surfaces.size());
-        surfaces.push_back(key);
-        auto it = actor.render.stagedGeosets.find(static_cast<i32>(g));
+        u32 count = 0;
+        for (; k < draws.size() && draws[k].geoset == geoset; ++k, ++count) {
+            core::SurfaceKey key;
+            key.model = core::ShadingModelId::D3Standard;
+            key.surface = k;
+            key.blend = profiles::diablo3::D3ClassifySurface(draws[k]).blend;
+            key.priorityPlane = profiles::diablo3::D3DrawPlane(draws[k]);
+            key.sortOrder = profiles::diablo3::D3DrawSortOrder(draws[k]);
+            surfaces.push_back(key);
+        }
+        auto it = actor.render.stagedGeosets.find(static_cast<i32>(geoset));
         if (it != actor.render.stagedGeosets.end()) {
             it->second.surfaceBegin = begin;
-            it->second.surfaceCount = 1;
+            it->second.surfaceCount = count;
         }
     }
 }

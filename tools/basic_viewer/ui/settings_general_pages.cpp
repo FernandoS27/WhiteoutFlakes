@@ -319,6 +319,8 @@ void SettingsWindow::BuildD3Page() {
     RenderSettings& render = ctx_.app.Service().Settings();
     if (ui::SettingCheckbox(render, settings::kD3LazyAnimations))
         ctx_.MarkSettingsDirty();
+    if (ui::SettingCheckbox(render, settings::kD3Bloom))
+        ctx_.MarkSettingsDirty();
 }
 
 void SettingsWindow::BuildSc2Page() {

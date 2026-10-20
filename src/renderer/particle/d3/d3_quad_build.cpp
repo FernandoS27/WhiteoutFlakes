@@ -13,15 +13,15 @@ namespace whiteout::flakes::renderer::particle::d3 {
 namespace {
 
 /// @brief `ch5 * ch35` as the byte the draw is gated on
-///        (`Particle_PrepareDrawFrame` @0x71000BCC48): zero below 1e-6, and the
-///        quad is skipped; opaque at 0.999999; else `FCVTPS(s * 255)`, a ceil.
-///        An opacity, not an extent. See §28.2.
+///        (`Particle_PrepareDrawFrame` @0x71000BCC48); a zero byte skips the
+///        quad. An opacity, not an extent. See §28.2.
 u8 D3OpacityByte(f32 s) {
-    if (!(s >= kEpsilon))
+    // `FADD 2^23; AND 0x7FFFFF` (@0x71000BCE3C): round half to even, so below
+    // 1/510 the byte is 0 and the quad is skipped.
+    const f32 v = s * 255.0f;
+    if (!(v > 0.0f))
         return 0;
-    if (s >= kNearlyOne)
-        return 255;
-    return static_cast<u8>(std::ceil(s * 255.0f));
+    return static_cast<u8>(std::min(std::nearbyint(v), 255.0f));
 }
 
 /// One POSITIONAL uv set and the base RECTANGLE its coordinates are built over:
@@ -70,7 +70,7 @@ QuadSheet SheetFor(const MaterialDesc& m) {
 /// read out as a right/up pair (d3_orientation.h). A mode that writes nothing, or
 /// a degenerate frame, leaves the spun birth seat standing (G-D3P-11/12, §30.8).
 void QuadAxes(const EmitterDesc& d, const ParticleState& st, const Vector3f& fromSystem,
-              const Vector3f& camForward, Vector3f& right, Vector3f& up) {
+              const Vector3f& camForward, Vector3f& right, Vector3f& up, Quaternion& seat) {
     right = st.orientation.rotate_vector(kWorldX);
     up = st.orientation.rotate_vector(kWorldY);
     if (QuadFrame frame; BuildQuadFrame(d.renderMode,
@@ -80,6 +80,9 @@ void QuadAxes(const EmitterDesc& d, const ParticleState& st, const Vector3f& fro
         right = frame.right;
         up = frame.up;
     }
+    // The orientation the retail vertex packs, before the roll its program
+    // applies itself.
+    seat = QuatFromBasisRows(right, up, FrameCross(right, up));
 
     // Roll spins the quad in its own plane.
     if (st.rollAngle != 0.0f) {
@@ -132,6 +135,22 @@ void LayerAffines(const QuadSheet& sheet, const ParticleState& st,
     }
 }
 
+u8 UnitByte(f32 v) {
+    return static_cast<u8>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f));
+}
+
+/// A uv as the retail vertex's UBYTE4 pair: 8.8 fixed point of `(uv + 64) * 2`.
+void PackRetailUv(const Vector2f& uv, u8 (&out)[4]) {
+    const auto fixed = [](f32 v) {
+        return static_cast<u32>(std::clamp((v + 64.0f) * 512.0f, 0.0f, 65535.0f));
+    };
+    const u32 u = fixed(uv.x), v = fixed(uv.y);
+    out[0] = static_cast<u8>(u & 0xFF);
+    out[1] = static_cast<u8>(u >> 8);
+    out[2] = static_cast<u8>(v & 0xFF);
+    out[3] = static_cast<u8>(v >> 8);
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -163,12 +182,21 @@ i32 Emitter::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& ou
     static constexpr f32 kCorner[4][2] = {{-1, 1}, {-1, -1}, {1, 1}, {1, -1}};
     static constexpr f32 kUV[4][2] = {{0, 0}, {0, 1}, {1, 0}, {1, 1}};
 
+    // Weather draws its box once per visible cell, offset by the cell's corner
+    // (`ParticleRender_DrawSystem` S:0x71000B6120); everything else once.
+    std::vector<Vector3f> cells;
+    if (d.systemType == SystemType::Weather || d.systemType == SystemType::WorldAnchored)
+        cells = WeatherCells();
+    else
+        cells.push_back({0, 0, 0});
+
+    for (const Vector3f& cell : cells)
     for (usize i = 0; i < Pool().AliveCount(); ++i) {
         const u32 idx = Pool().AliveAt(i);
         const Particle2& p = Pool()[idx];
         const ParticleState& st = states_[idx];
 
-        const Vector3f pos = p.position;
+        const Vector3f pos{p.position.x + cell.x, p.position.y + cell.y, p.position.z + cell.z};
         // The sway offset BENDS the quad: only the two +v corners take it
         // (G-D3P-12, §21.3), so foliage leans from a base that stays put.
         Vector3f sway{0, 0, 0};
@@ -176,8 +204,9 @@ i32 Emitter::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& ou
             sway = {st.swayOffset.x * u, st.swayOffset.y * u, 0.0f};
 
         Vector3f right, up;
+        Quaternion seat;
         QuadAxes(d, st, {pos.x - sysPos.x, pos.y - sysPos.y, pos.z - sysPos.z}, camForward,
-                 right, up);
+                 right, up, seat);
 
         // Width is `particle+0xD4` alone (drawDesc+4 @0x71000BCD60, halved
         // @0x71000BC4C4); height is that half-width through the sheet aspect,
@@ -185,7 +214,20 @@ i32 Emitter::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& ou
         const f32 half = st.size * 0.5f * u;
         if (!(half > 0.0f))
             continue;
-        const u8 op = D3OpacityByte(st.opacity);
+        // Types 7 and 8 fade out between 80 and 85 units from the hero
+        // (`Particle_PrepareDrawFrame` @0x71000BCBB0); the view's focus stands
+        // in for the hero here.
+        f32 opacity = st.opacity;
+        if (d.systemType == SystemType::StaticClutter || d.systemType == SystemType::WindClutter) {
+            const f32 inv = 1.0f / u;
+            const f32 dx = (focus_.x - pos.x) * inv, dy = (focus_.y - pos.y) * inv,
+                      dz = (focus_.z - pos.z) * inv;
+            const f32 d2 = dx * dx + dy * dy + dz * dz;
+            const f32 fade = d2 > 7225.0f ? 0.0f
+                                          : (d2 <= 6400.0f ? 1.0f : 1.0f + (std::sqrt(d2) - 80.0f) / -5.0f);
+            opacity *= fade;
+        }
+        const u8 op = D3OpacityByte(opacity);
         if (op == 0)
             continue;
         const f32 halfV = half * sheet.atlasAspect * st.heightRatio;
@@ -198,6 +240,9 @@ i32 Emitter::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& ou
         // lane is overwritten @0x71000BCCAC, and ch6 rides COLOR1 (§29.5).
         Vector4f vcol = st.color;
         vcol.w = static_cast<f32>(op) * (1.0f / 255.0f);
+        // Bit 16 tints by the ground's colour, black with no scene.
+        if (d.Has(PrtFlag::GroundTint))
+            vcol = {0.0f, 0.0f, 0.0f, vcol.w};
 
         Vertex v[4];
         Vector2f tc[4][MaterialDesc::kMaxLayers];
@@ -228,6 +273,35 @@ i32 Emitter::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& ou
             }
             for (i32 c = 0; c < 6; ++c)
                 in.d3->color1.push_back(st.dissolve);
+
+            // Retail's vertex: the corner unrotated, its program orienting it
+            // (by this seat or the camera's), spinning it by the roll and
+            // folding it as the system asks.
+            const u8 qb[4] = {static_cast<u8>((seat.x * 0.5f + 0.5f) * 255.99f),
+                              static_cast<u8>((seat.y * 0.5f + 0.5f) * 255.99f),
+                              static_cast<u8>((seat.z * 0.5f + 0.5f) * 255.99f),
+                              static_cast<u8>((seat.w * 0.5f + 0.5f) * 255.99f)};
+            const u8 dissolve = UnitByte(st.dissolve);
+            particle::D3RetailParticleVertex rv[4];
+            for (i32 c = 0; c < 4; ++c) {
+                particle::D3RetailParticleVertex& r = rv[c];
+                r.corner = {kCorner[c][0] * half, kCorner[c][1] * halfV, 0.0f};
+                r.color0[0] = UnitByte(vcol.x);
+                r.color0[1] = UnitByte(vcol.y);
+                r.color0[2] = UnitByte(vcol.z);
+                r.color0[3] = op;
+                for (u8& b : r.color1)
+                    b = dissolve;
+                for (u32 s = 0; s < MaterialDesc::kMaxLayers; ++s)
+                    PackRetailUv(tc[c][s], r.uv[s]);
+                for (i32 k = 0; k < 4; ++k)
+                    r.orientation[k] = qb[k];
+                const bool far = kCorner[c][1] > 0.0f;
+                r.centre = {pos.x + (far ? sway.x : 0.0f), pos.y + (far ? sway.y : 0.0f),
+                            pos.z + (far ? sway.z : 0.0f), st.rollAngle};
+            }
+            for (const i32 c : kWind)
+                in.d3->retail.push_back(rv[c]);
         }
     }
 

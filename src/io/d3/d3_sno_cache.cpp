@@ -351,6 +351,13 @@ std::shared_ptr<const d3n::ShaderMap> D3SnoCache::ShaderMap(i32 sno) {
 std::shared_ptr<const d3n::Shaders> D3SnoCache::Shaders(i32 sno) {
     return Typed<d3n::Shaders>(sno, d3n::Group::Shaders);
 }
+
+std::shared_ptr<const d3n::Shaders> D3SnoCache::ShadersByName(std::string_view name) {
+    if (!provider_)
+        return nullptr;
+    const u32 id = provider_->FileIdForPath("Base/Shaders/" + std::string(name) + ".shd");
+    return id != 0 ? Shaders(static_cast<i32>(id)) : nullptr;
+}
 std::shared_ptr<const d3n::GameBalance> D3SnoCache::GameBalance(i32 sno) {
     return Typed<d3n::GameBalance>(sno, d3n::Group::GameBalance);
 }
@@ -488,27 +495,61 @@ d3n::Group D3SnoCache::GroupOf(i32 sno) {
 }
 
 std::shared_ptr<const d3n::Shaders> D3ResolveShaders(const d3n::UberMaterial& material,
-                                                     D3SnoCache* cache) {
+                                                     D3SnoCache* cache, bool translucent) {
     if (!cache || !material.snoShaderMap.valid())
         return nullptr;
     const auto map = cache->ShaderMap(material.snoShaderMap.id);
     if (!map)
         return nullptr;
-    for (const u32 tag : kD3OpaqueTagChain) {
+    const std::span<const u32> chain = translucent ? std::span<const u32>(kD3TranslucentTagChain)
+                                                   : std::span<const u32>(kD3OpaqueTagChain);
+    for (const u32 tag : chain) {
         for (const auto& e : map->arShaders) {
             if (e.dwTagId == tag && e.snoShader.valid())
                 return cache->Shaders(e.snoShader.id);
         }
     }
-    // Nothing on the chain. Shipped maps are small and single-tagged often
-    // enough that refusing here would drop real state, so the first valid entry
-    // stands in — a more generic program is exactly what the fall-through
-    // produces anyway.
+    // A fade with no program on its chain is the engine's skip.
+    if (translucent)
+        return nullptr;
+    // Nothing on the opaque chain. A viewer must not lose the mesh, so the
+    // first valid entry stands in — a more generic program is what the
+    // fall-through produces anyway.
     for (const auto& e : map->arShaders) {
         if (e.snoShader.valid())
             return cache->Shaders(e.snoShader.id);
     }
     return nullptr;
+}
+
+std::shared_ptr<const d3n::Shaders> D3ResolveShadersTag(const d3n::UberMaterial& material,
+                                                        D3SnoCache* cache, u32 tag) {
+    if (!cache || !material.snoShaderMap.valid())
+        return nullptr;
+    const auto map = cache->ShaderMap(material.snoShaderMap.id);
+    if (!map)
+        return nullptr;
+    for (const auto& e : map->arShaders)
+        if (e.dwTagId == tag && e.snoShader.valid())
+            return cache->Shaders(e.snoShader.id);
+    return nullptr;
+}
+
+std::shared_ptr<const d3n::Shaders> D3ResolvePrepass(const d3n::UberMaterial& material,
+                                                     const d3n::Shaders& main, bool skinned,
+                                                     D3SnoCache* cache) {
+    // PREPASS_ALPHAMASK (0x30890) only under the alpha-mask option, which a
+    // PC device without MSAA leaves off.
+    if (auto own = D3ResolveShadersTag(material, cache, kD3TagPrepass))
+        return own;
+    if (!cache || main.arRenderPasses.size() != 1)
+        return nullptr;
+    const auto& pass = main.arRenderPasses[0];
+    const auto& r = pass.tRenderParams;
+    if (r.dwAlphaTestEnable != 0 || r.dwAlphaBlendEnable != 0 || r.dwZWriteEnable != 1 ||
+        r.dwCullMode != 2 || (pass.dwUnknown00 != 5 && pass.dwUnknown00 != 12))
+        return nullptr;
+    return cache->ShadersByName(skinned ? "prepass_skin" : "prepass");
 }
 
 u32 D3ScenePassIndex(const d3n::Shaders& shaders) {

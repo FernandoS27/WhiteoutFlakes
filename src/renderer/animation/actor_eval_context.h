@@ -44,6 +44,11 @@ struct ActorEvalContext {
     ///        billboards are screen-aligned, so a camera position alone does
     ///        not describe them; see `PoseRequest::view`.
     Matrix44f view = Matrix44f::identity();
+    /// @brief The orbit camera's focus, and world-to-clip: Diablo III systems
+    ///        test the frustum and stand camera-relative systems in front of
+    ///        the camera at a fraction of the focus distance.
+    Vector3f camTarget = {0, 0, 0};
+    Matrix44f viewProj = Matrix44f::identity();
     i32 sceneAnimationTimeMs = 0;
     bool fireEvents = false;
 

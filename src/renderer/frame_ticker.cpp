@@ -435,22 +435,41 @@ void FrameTicker::DriveD3Attachments() {
         // ahead of the new sequence's spawns so a clip that re-enters and
         // re-fires the same attachment gets a fresh actor rather than racing
         // its own corpse.
+        // Load-time stops come due on the scene clock, and so do the type-25
+        // actors' lifetimes.
+        mi->d3Attachments.TickClock(*mi, clock, &rs_.Particles());
         for (u32 dead : mi->d3Attachments.TakeExpired())
             rs_.Loader().DestroyActor(dead);
 
         for (const auto& p : mi->d3Attachments.TakePending()) {
+            Actor* parent = p.parent ? rs_.Scene().Actors().Find(p.parent) : mi;
+            if (!parent)
+                continue;
             if (p.existing != 0) {
                 // Already spawned once by this attachment. The engine would
                 // make a second ACD; a looping viewer would then grow one per
                 // lap, so the standing child is replayed from its own frame
                 // zero instead — ApplyAttachmentStates' rule, for the reason
                 // it gives.
-                if (auto* child = rs_.Scene().Actors().Find(p.existing))
+                if (auto* child = rs_.Scene().Actors().Find(p.existing)) {
                     child->animation.SetBirthTimeMs(clock);
+                    child->parentVisibility = 1.0f;
+                    // A detached child fires again where the hardpoint is now.
+                    if (p.detached)
+                        child->worldTransform = model::BoneRidingTransform(
+                            *parent, parent->render.skinning.NodeMatrices(), *child);
+                    mi->d3Attachments.NoteTimedChild(
+                        p.existing, clock, p.lifeSeconds,
+                        p.lifeSeconds > 0.0f ? rs_.Loader().D3ActorFadeSeconds(p.snoActor) : 0.0f);
+                }
                 continue;
             }
-            Actor* child = rs_.Loader().SpawnD3ChildActor(*mi, p.snoActor, p.bone, p.offset);
+            Actor* child = rs_.Loader().SpawnD3ChildActor(*parent, p.snoActor, p.bone, p.offset,
+                                                          p.detached, p.scale);
             mi->d3Attachments.NoteChildSpawned(p.sequence, p.entry, child ? child->handle : 0);
+            if (child && p.lifeSeconds > 0.0f)
+                mi->d3Attachments.NoteTimedChild(child->handle, clock, p.lifeSeconds,
+                                                 rs_.Loader().D3ActorFadeSeconds(p.snoActor));
         }
     }
 }
@@ -1113,6 +1132,25 @@ void FrameTicker::DriveChildModels() {
 
     std::vector<u32> toRemove;
     for (const auto& ev : events) {
+#if WDX_ENABLE_D3
+        // A Diablo III system's own events spawn systems, not models.
+        if (ev.route == particle::ChildModelEvent::Route::D3System) {
+            switch (ev.kind) {
+            case particle::ChildModelEvent::Kind::Birth:
+                if (auto* owner = rs_.Scene().Actors().Find(ev.owner))
+                    rs_.Loader().SpawnD3SubSystem(*owner, ev.snoParticle, ev.childHandle,
+                                                  ev.transform, ev.driverT);
+                break;
+            case particle::ChildModelEvent::Kind::Transform:
+                rs_.Loader().PlaceD3SubSystem(ev.childHandle, ev.transform);
+                break;
+            case particle::ChildModelEvent::Kind::Death:
+                rs_.Loader().StopD3SubSystem(ev.childHandle, ev.stopType);
+                break;
+            }
+            continue;
+        }
+#endif
         switch (ev.kind) {
         case particle::ChildModelEvent::Kind::Birth: {
             auto* owner = rs_.Scene().Actors().Find(ev.owner);
@@ -1186,6 +1224,9 @@ void FrameTicker::DriveChildModels() {
     // owning actor went away mid-frame.
     for (u32 rh : toRemove)
         rs_.Loader().DestroyActor(rh);
+#if WDX_ENABLE_D3
+    rs_.Loader().ReapD3SubSystems();
+#endif
 
     rs_.Spn().Tick(rs_.Scene().GetAnimationTime());
 }

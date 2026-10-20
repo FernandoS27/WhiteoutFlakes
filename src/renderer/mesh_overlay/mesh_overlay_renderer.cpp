@@ -154,6 +154,7 @@ void MeshOverlayRenderer::CompositeFaces(gfx::IGFXCommandList* cmd, gfx::Texture
     key.extra2 = target.extra[2];
     key.extraCount = target.extraCount;
     key.dsv = target.dsv;
+    key.keepAlpha = target.keepAlpha;
     auto it = composites_.find(key);
     if (it == composites_.end()) {
         gfx::GraphicsPipelineDesc desc{};
@@ -177,6 +178,7 @@ void MeshOverlayRenderer::CompositeFaces(gfx::IGFXCommandList* cmd, gfx::Texture
         desc.extraRtvCount = target.extraCount;
         desc.extraColorWrite = false;
         desc.dsvFormat = target.dsv;
+        desc.blend.alphaWrite = !target.keepAlpha;
         it = composites_.emplace(key, gfxDev->CreateGraphicsPipeline(desc)).first;
     }
     if (it->second == gfx::PipelineHandle::Invalid)
@@ -270,6 +272,8 @@ gfx::PipelineHandle MeshOverlayRenderer::Pso(const PsoKey& key) {
     desc.extraRtvCount = key.extraCount;
     desc.extraColorWrite = false;
     desc.dsvFormat = key.dsv;
+    if (key.keepAlpha)
+        desc.blend.alphaWrite = false;
 
     const gfx::PipelineHandle pso = gfxDev->CreateGraphicsPipeline(desc);
     psos_.emplace(key, pso);
@@ -567,6 +571,7 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
         key.extra2 = target.extra[2];
         key.extraCount = target.extraCount;
         key.dsv = target.dsv;
+        key.keepAlpha = target.keepAlpha;
         const gfx::PipelineHandle pso = Pso(key);
         if (pso == gfx::PipelineHandle::Invalid)
             return;

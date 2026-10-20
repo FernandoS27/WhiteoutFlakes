@@ -273,13 +273,16 @@ bool BlsContainer::LoadV1_14(std::span<const u8> fileBytes, std::string* error) 
     std::memcpy(&h, fileBytes.data(), sizeof(BlsHeaderV14));
     platformTag_ = h.platformTag;
 
-    // We accept the three backends we actually emit + load: DX SM6 (DXIL)
-    // for d3d12, SPIR-V for Vulkan, and WGSL for WebGPU. GLSL is rejected.
-    const bool isDx6 = (h.platformTag == kPlatformTag_DX6);
+    // We accept the backends we actually emit + load: DX SM6 (DXIL) for d3d12,
+    // DX SM4/5 (DXBC) in the same inner layout for d3d11 — the d3_shaders
+    // engine target packs those — SPIR-V for Vulkan, and WGSL for WebGPU. GLSL
+    // is rejected.
+    const bool isDx6 = (h.platformTag == kPlatformTag_DX6) || (h.platformTag == kPlatformTag_DX5);
     const bool isSpirv = (h.platformTag == kPlatformTag_SPIRV);
     const bool isWgsl = (h.platformTag == kPlatformTag_WGSL);
     if (!isDx6 && !isSpirv && !isWgsl) {
-        SetError(error, "v1.14: unsupported platformTag (expected '06XD', 'RIPS' or 'LSGW')");
+        SetError(error,
+                 "v1.14: unsupported platformTag (expected '05XD', '06XD', 'RIPS' or 'LSGW')");
         return false;
     }
 

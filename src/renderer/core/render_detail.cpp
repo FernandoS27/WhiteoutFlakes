@@ -331,6 +331,22 @@ CollectedDrawLists BuildDrawLists(
     return out;
 }
 
+void SortD3(CollectedDrawLists& lists, const Vector3f& cameraPos) {
+    auto distance = [&](DrawItem& item) {
+        if (!item.view || !item.view->geosets || item.geoIdx < 0 ||
+            static_cast<usize>(item.geoIdx) >= item.view->geosets->size())
+            return;
+        const Vector3f wc =
+            GeosetCentroidWS(*item.view, (*item.view->geosets)[static_cast<usize>(item.geoIdx)]);
+        const Vector3f d = {wc.x - cameraPos.x, wc.y - cameraPos.y, wc.z - cameraPos.z};
+        item.sqDist = d.x * d.x + d.y * d.y + d.z * d.z;
+    };
+    for (auto& item : lists.lists.opaque)
+        distance(item);
+    std::stable_sort(lists.lists.opaque.begin(), lists.lists.opaque.end(), D3Before);
+    std::stable_sort(lists.lists.transparent.begin(), lists.lists.transparent.end(), D3Before);
+}
+
 gfx::BufferHandle PickSlot0Vb(const GPUGeoset& geo, i32 coordId) {
     // Slot 0 is always a complete interleaved vertex; coordId only chooses
     // which of the two copies (see core::StreamId). A deformed geoset has one,

@@ -1,11 +1,15 @@
 #include "renderer/profiles/diablo3/d3_surface_table.h"
 
+#include "core/draw_list.h"
+#include "io/d3/d3_effect_resolver.h"
 #include "io/d3/d3_model_adapter.h"
 #include "io/d3/d3_sno_cache.h"
 
 #include <whiteout/sno/d3/native/geometry.h>
 
 #include <algorithm>
+#include <bit>
+#include <cmath>
 #include <map>
 #include <vector>
 
@@ -16,11 +20,10 @@ namespace {
 using ::whiteout::flakes::io::D3SubObjectRef;
 using ::whiteout::flakes::io::D3TextureRef;
 
-// MaterialColors::dwMaterialFlags. The fallback for a sub-object whose
-// ShaderMap does not resolve; where it does, the RenderPass wins, because that
-// is the field the original reads. Never confirmed against the binary — no
-// consumer of dwMaterialFlags has been found — which is the other reason the
-// pass takes precedence.
+// MaterialColors::dwMaterialFlags, read as render flags ONLY for a sub-object
+// whose ShaderMap does not resolve. The engine reads the field's low twelve
+// bits as a draw priority (D3DrawPriority) and nothing else; these bits are a
+// viewer's guess for the 59 drawn sub-objects with no pass at all.
 enum : u32 {
     kMatFlagAlphaBlend = 0x1u,
     kMatFlagAlphaTest = 0x2u,
@@ -34,7 +37,7 @@ using ::whiteout::flakes::io::D3SlotOfType;
 using ::whiteout::flakes::io::D3TextureTypeOf;
 using ::whiteout::flakes::io::D3TypeBit;
 using ::whiteout::flakes::io::D3UvMode;
-using ::whiteout::flakes::io::D3UvTransformId;
+using ::whiteout::flakes::io::D3UvTransformIdForType;
 
 using ::whiteout::flakes::io::kD3OpaqueTagChain;
 
@@ -85,6 +88,9 @@ u32 D3PmaModeOf(const d3n::RenderPass& pass, u32 blendSrc, u32 blendDst) {
     return blendDst == 5u ? 1u : 3u;
 }
 
+/// TAG_VS_TIMER_PERIOD, the float period `randFloat.zw` cycles over.
+constexpr u32 kD3TagTimerPeriod = 0xA0004u;
+
 const d3n::ShaderTagMapEntry* FindTag(const d3n::RenderPass& pass, u32 id) {
     for (const auto& t : pass.arShaderParams) {
         if (t.dwTagId == id)
@@ -106,9 +112,9 @@ bool VertexColorAllBlack(const d3n::SubObject& sub) {
     return true;
 }
 
-i32 TextureIdOf(std::span<const D3TextureRef> textures, i32 sno) {
+i32 TextureIdOf(std::span<const D3TextureRef> textures, i32 sno, bool cube = false) {
     for (usize i = 0; i < textures.size(); ++i) {
-        if (textures[i].snoId == sno)
+        if (textures[i].snoId == sno && textures[i].cube == cube)
             return static_cast<i32>(i);
     }
     return -1;
@@ -140,9 +146,8 @@ bool UvMatrixOf(const d3n::MaterialTextureEntry& e, Matrix44f& out) {
 ///        named slot or in a `Legacy.fx` chain stage: the texture, its
 ///        addressing and its UV transform.
 ///
-/// @p uvTransformId is the palette entry an ANIMATED transform names, and it is
-/// the one thing the two callers disagree about — a slot is keyed by its kind
-/// and a stage by its position. See D3UvTransformIdForStage.
+/// @p uvTransformId is the palette entry the transform names when it moves
+/// (D3UvTransformIdForType: keyed by the entry, so every binder agrees).
 void FillSlotTexture(D3Slot& slot, const d3n::MaterialTextureEntry& entry, i32 type,
                      std::span<const D3TextureRef> textures, const D3PassState& pass,
                      i32 uvTransformId) {
@@ -165,7 +170,7 @@ void FillSlotTexture(D3Slot& slot, const d3n::MaterialTextureEntry& entry, i32 t
         UvMatrixOf(entry, slot.uvTransform);
     } else if (uv.mode == D3UvMode::ScaleRotateScroll) {
         slot.uvTransform = D3UvMatrix(uv, 0.0f);
-        if (uv.animated)
+        if (::whiteout::flakes::io::D3UvPublishes(uv))
             slot.uvTransformId = uvTransformId;
     }
     // Modes 3..6 drive the coordinates from an Anim2D frame table, the camera
@@ -264,7 +269,7 @@ bool D3IsTwoSidedPassPair(const d3n::Shaders& sh) {
 
 D3PassState D3PassStateFor(const d3n::SubObjectAppearance& variant,
                            ::whiteout::flakes::io::D3SnoCache* cache) {
-    return D3PassStateFor(variant.tMaterial, cache);
+    return D3PassStateFor(io::D3RuntimeMaterial(variant, cache), cache);
 }
 
 D3PassState D3PassStateFor(const d3n::UberMaterial& material,
@@ -299,12 +304,12 @@ D3PassState D3PassStateOf(const d3n::Shaders& shadersAsset, u32 passIndex) {
     st.distortionTwoTex = pass0.szPixelShaderEntry == "ps_distortion2tex";
     // RenderParams, whose every field was named off the Windows 2.8.x build's
     // `sub_5717F0` — it hands each one to a single D3D9 setter, so the map is a
-    // reading and not a guess. Four fields are decoded and deliberately not
+    // reading and not a guess. Three fields are decoded and deliberately not
     // applied, for the reasons D3_MATERIAL_AUDIT.md §2.1 gives: the stencil
     // block (`sub_5717F0` never calls the stencil setters at all),
-    // `dwAlphaToCoverage` (inert without MSAA, and this build has none),
-    // `dwFogEnable` (there is no fog here), and `dwConstantColor` (the float4
-    // the shader atlas names Constant0, which no shader here binds).
+    // `dwAlphaToCoverage` (inert without MSAA, and this build has none) and
+    // `dwFogEnable` (there is no fog here).
+    st.constantColor = static_cast<u32>(r.dwConstantColor);
     st.cull = static_cast<u32>(r.dwCullMode);
     st.twoSidedPair = D3IsTwoSidedPassPair(*shaders);
     st.depthWrite = r.dwZWriteEnable != 0;
@@ -441,13 +446,338 @@ D3PassState D3PassStateOf(const d3n::Shaders& shadersAsset, u32 passIndex) {
         // program computes. See D3PassState::edgeAlpha.
         if (t.dwTagId == kD3TagEdgeAlpha)
             st.edgeAlpha = t.dwValue;
+        if (t.dwTagId == kD3TagBackFacePass)
+            st.flipBackface = t.dwValue != 0;
+        if (t.dwTagId == kD3TagTimerPeriod)
+            st.timerPeriod = std::bit_cast<f32>(t.dwValue);
     }
+    st.lightCaps = D3LightCapsOf(pass0);
+    for (const char* fx : {"Scene.fx", "Prop.fx", "Landscape.fx", "Reflection.fx", "Puddle.fx",
+                           "InteractiveFog.fx"})
+        st.sceneLights = st.sceneLights || pass0.szEffectFile == fx;
+    st.irradiance = pass0.szEffectFile == "ActorIrrad.fx";
     st.vertexColorLights = pass0.szEffectFile == "Scene.fx" || pass0.szEffectFile == "Prop.fx";
     st.vertexAlpha = pass0.szEffectFile == "ActorIrrad.fx" ||
                      pass0.szVertexShaderEntry.find("vertalpha") != std::string::npos;
     st.glowLights = pass0.szEffectFile == "ActorIrrad.fx" || pass0.szEffectFile == "Scene.fx";
     return st;
 }
+
+D3SurfaceTags D3SurfaceTagsOf(std::span<const d3n::TagMapEntry> params) {
+    D3SurfaceTags tags;
+    for (const auto& t : params) {
+        const f32 f = std::bit_cast<f32>(t.dwValue);
+        switch (t.dwTagId) {
+        case 0x30100u: tags.edgeAlpha = f; break;
+        case 0x30101u: tags.edgeGlow = f; break;
+        case 0x30102u: tags.normalMapScale = f; break;
+        case 0x30405u: tags.hitFlashExponent = f; break;
+        case 0x30300u: tags.fxMode = static_cast<i32>(t.dwValue); break;
+        case 0x30301u: tags.fxA = f; break;
+        case 0x30302u: tags.fxB = f; break;
+        case 0x30303u: tags.fxPeriod = f; break;
+        default: break;
+        }
+    }
+    return tags;
+}
+
+Vector4f D3SurfaceTags::AppearanceFx(f32 seconds) const {
+    Vector4f out = {1.0f, 0.0f, 0.0f, 0.0f};
+    if (fxMode < 1 || fxMode > 7)
+        return out;
+    // A negative period runs from the actor's birth, which here is 0. A zero
+    // one is a divide the engine takes and a viewer does not.
+    const f32 period = std::fabs(fxPeriod);
+    f32 frac = 0.0f;
+    if (period > 0.0f) {
+        const f32 cycles = seconds * (1.0f / period);
+        frac = (seconds - static_cast<f32>(static_cast<i32>(cycles)) * period) * (1.0f / period);
+    }
+    constexpr f32 kTwoPi = 6.28318530718f;
+    switch (fxMode) {
+    case 1: out.x = (std::sin(frac * kTwoPi) + 1.0f) * 0.5f * fxA + fxB; break;
+    case 2: out.x = (fxB - fxA) * frac + fxA; break;
+    case 3: out.x = (1.0f - std::pow(frac, fxB)) * fxA; break;
+    case 4: out.x = std::pow(1.0f - frac, fxB) * fxA; break;
+    case 5: {
+        // A sine rise until `b`, then held at its value there and run down
+        // linearly — `s - (frac - b) * s`, which does not reach 0 at frac 1.
+        if (fxB > frac) {
+            out.x = (std::sin(frac * kTwoPi) + 1.0f) * 0.5f * fxA;
+        } else {
+            const f32 s = (std::sin(fxB * kTwoPi) + 1.0f) * 0.5f;
+            out.x = (s - (frac - fxB) * s) * fxA;
+        }
+        break;
+    }
+    case 6: {
+        // A fresh draw from the engine's generator per call; here a hash of
+        // the clock, so a frame (and a trace) is repeatable.
+        u32 h = std::bit_cast<u32>(seconds) * 0x9E3779B1u;
+        h ^= h >> 16;
+        h *= 0x85EBCA6Bu;
+        h ^= h >> 13;
+        out.x = static_cast<f32>(h) * 2.3283064365386963e-10f * (fxB - fxA) + fxA;
+        break;
+    }
+    case 7:
+        out.x = fxA;
+        out.y = fxB;
+        break;
+    default: break;
+    }
+    return out;
+}
+
+namespace {
+
+/// The half of a surface that is the same for every pass of it: the material's
+/// colours and flags, the fallback state they imply, and the rigid bit.
+void FillMaterial(D3Surface& s, const d3n::SubObject& sub, const d3n::UberMaterial& mat) {
+    s.rigid = sub.arVertexInfluences.empty();
+    const auto& colors = mat.tColors;
+    s.colors = colors;
+    s.diffuse = colors.vDiffuse;
+    s.specular = colors.vSpecular;
+    s.emissive = colors.vEmissive;
+    s.ambient = colors.vAmbient;
+    // Raw, with no invented default: 99.4% of shipped materials leave this at
+    // 0, which the engine reads as a SpecularPower of 1 (D3SpecularPower).
+    s.shininess = colors.flShininess;
+    s.materialFlags = static_cast<u32>(colors.dwMaterialFlags);
+    s.priority = io::D3DrawPriority(colors);
+    s.alphaBlend = (s.materialFlags & kMatFlagAlphaBlend) != 0;
+    s.twoSided = (s.materialFlags & kMatFlagTwoSided) != 0;
+    s.alphaTestThreshold = (s.materialFlags & kMatFlagAlphaTest) != 0 ? (1.0f / 255.0f) : 0.0f;
+}
+
+/// The pass @p p of @p sh applied to @p s: the render state the RenderPass
+/// carries, which overrides the material flags wherever it resolves.
+void ApplyPass(D3Surface& s, const d3n::SubObject& sub, const d3n::Shaders& sh, u32 p) {
+    s.pass = D3PassStateOf(sh, p);
+    s.passIndex = p;
+    s.shadersSno = sh.dwSnoId;
+    s.shadersName = sh.szName;
+    s.program = io::D3ProgramKeyFor(sh, p);
+    s.alphaBlend = s.pass.blendEnable;
+    s.twoSided = s.pass.cull == 1;
+    // Three fields, not one. `sub_5717F0` passes (0, 0) to the alpha-func
+    // setter when the enable is clear, so a pass carrying a reference with the
+    // test off tests nothing -- 194 shipped passes do exactly that.
+    s.alphaTestFunc = s.pass.alphaTestEnable ? s.pass.alphaFunc : 0u;
+    s.alphaTestThreshold =
+        s.pass.alphaTestEnable ? static_cast<f32>(s.pass.alphaRef) * (1.0f / 255.0f) : 0.0f;
+    // An unlit pass takes the vertex colour AS its light — but only where there
+    // is one to take. See D3Surface::unlit.
+    s.unlit = !s.pass.lit && !VertexColorAllBlack(sub);
+}
+
+/// The stages the retail programs bind, `Render_ResolveMaterialTextureStages`'
+/// rule: the register is the stage's position, the texture the entry of the
+/// stage's type where the material owns one, a core asset otherwise, and
+/// `matTex[stage]` the bound entry's transform.
+void FillStageBindings(D3Surface& t, const d3n::RenderPass& pass, const d3n::UberMaterial& mat,
+                       std::span<const D3TextureRef> textures, usize g) {
+    t.stages.clear();
+    t.stages.reserve(pass.arTextureStages.size());
+    for (const auto& st : pass.arTextureStages) {
+        D3StageBinding b;
+        b.type = st.dwTextureType;
+        b.wrapBits = io::D3StageWrapBits(st);
+        b.filter = static_cast<u32>(st.dwFilter);
+        b.lodBias = st.flMipMapLodBias;
+        b.cube = io::D3TypeIsCube(b.type);
+        b.core = io::D3CoreTextureForType(b.type);
+        if (b.type != 0 && io::D3TypeOwnsTexture(b.type)) {
+            for (const d3n::MaterialTextureEntry& e : mat.arTextures) {
+                if (D3TextureTypeOf(e) != b.type)
+                    continue;
+                b.textureId = TextureIdOf(textures, e.snoTexture.id, b.cube);
+                const auto uv = D3ReadUvXform(e);
+                if (uv.mode == D3UvMode::Matrix) {
+                    // An unauthored mode-1 block uploads as the zeros it is.
+                    if (!UvMatrixOf(e, b.uvTransform))
+                        b.uvTransform = Matrix44f{};
+                } else if (uv.mode == D3UvMode::ScaleRotateScroll) {
+                    b.uvTransform = D3UvMatrix(uv, 0.0f);
+                }
+                if (io::D3UvPublishes(uv))
+                    b.uvTransformId = io::D3UvTransformIdForType(g, b.type);
+                break;
+            }
+        }
+        // A pass whose stages bind the material is drawable by its retail
+        // programs even where no fallback slot takes those types (the banner's).
+        if (b.textureId >= 0)
+            t.valid = true;
+        t.stages.push_back(b);
+    }
+}
+
+/// The layer set of ONE pass for the fallback shading -- the named slots and,
+/// where the pass runs the fixed-function combiner, the chain.
+void FillLayers(D3Surface& t, const d3n::UberMaterial& mat, std::span<const D3TextureRef> textures,
+                usize g) {
+    for (const d3n::MaterialTextureEntry& entry : mat.arTextures) {
+        const i32 type = D3TextureTypeOf(entry);
+
+        // The pass decides which entries are LIVE: a material routinely carries
+        // types the bound program never asks for — Cain's book ships a lightmap
+        // its `actor2_opaque_glow_skin` pass does not declare — and binding one
+        // is a term the original never applies. Only where the pass resolved:
+        // without one there is no stage list to consult and every entry stands.
+        if (t.pass.resolved && t.pass.declaredTypes != 0 &&
+            (t.pass.declaredTypes & D3TypeBit(type)) == 0)
+            continue;
+
+        const D3SlotKind kind = D3SlotOfType(type);
+        if (kind == D3SlotKind::Count)
+            continue;
+        // The fallback samples no cube; the irradiance stays its documented
+        // default until the shader takes one.
+        if (kind == D3SlotKind::Irradiance)
+            continue;
+        // The glow map only where its family agrees on what to do with it --
+        // unless the pass states it per stage, which is the shipped answer and
+        // outranks the rule. Imperius's wings are exactly that case:
+        // `Legacy.fx`, and their type 6 MULTIPLIES the chain.
+        if (kind == D3SlotKind::Emissive && t.pass.resolved && !t.pass.stageArgs &&
+            !t.pass.glowLights)
+            continue;
+        // 12/14/19 are alpha masks only where they sit BESIDE a base map. A pass
+        // that declares one of them and no type 1 is a Legacy-family pass using
+        // its own numbering, where the same id is the base map. Measured: 147
+        // mask entries land in a pass that also declares type 1, 13 in one that
+        // does not.
+        if (D3SlotIsAlphaMask(kind) && t.pass.resolved && !t.pass.stageArgs &&
+            (t.pass.declaredTypes & D3TypeBit(1)) == 0)
+            continue;
+
+        D3Slot& slot = t.slots[static_cast<u32>(kind)];
+        if (slot.textureId >= 0)
+            continue; // a type never repeats inside a material, so this is a re-entry
+        FillSlotTexture(slot, entry, type, textures, t.pass, io::D3UvTransformIdForType(g, type));
+        // Which channels the surface takes from this sample. Stated only by a
+        // pass that carries the stage block; zero everywhere else, and the
+        // shader keeps the slot's family default.
+        if (t.pass.stageArgs) {
+            slot.channels = static_cast<u8>(
+                ((t.pass.colorTypes & D3TypeBit(type)) != 0 ? kD3ChannelRgb : 0) |
+                ((t.pass.alphaTypes & D3TypeBit(type)) != 0 ? kD3ChannelAlpha : 0));
+        }
+        if (slot.textureId >= 0)
+            t.valid = true;
+    }
+
+    // ---- and the other shape: the `Legacy.fx` chain ---------------------------
+    //
+    // Built ALONGSIDE the slots rather than instead of them, because the slots
+    // are what a fallback needs: a chain whose textures have not landed yet
+    // still has to draw something. The shading model picks between them on
+    // `chainCount`.
+    //
+    // Order is `combines`' order, which is the pass's declaration order with the
+    // scene-depth stage dropped — the same indexing the tag block uses, so stage
+    // i's ops and stage i's texture come from the same i.
+    //
+    // `ps_legacy` and not `Legacy.fx`: the family has 28 pixel entry points over
+    // its 855 corpus passes and only that one IS the combiner.
+    // `ps_legacy_Malthael_wings_flow` warps its coordinates by a pair of flow
+    // maps before it samples anything, and running his four wing layers as a
+    // plain chain thinned them to threads.
+    if (t.pass.resolved && t.pass.stageArgs && t.pass.effectFile == "Legacy.fx" &&
+        t.pass.pixelEntry == "ps_legacy") {
+        for (u32 i = 0; i < t.pass.combineCount && i < kD3MaxChainStages; ++i) {
+            const auto& cb = t.pass.combines[i];
+            D3Slot& stage = t.chain[i];
+            t.chainCount = i + 1;
+            stage.colorOp = cb.colorOp;
+            stage.alphaOp = cb.alphaOp;
+            stage.colorGain = cb.colorGain;
+            stage.alphaGain = cb.alphaGain;
+            stage.colorClamp = cb.colorClamp;
+            stage.alphaClamp = cb.alphaClamp;
+            // A type-0 hole binds nothing and its ops are clear, so it stays in
+            // the chain as a no-op rather than shifting every stage after it
+            // onto the wrong texture.
+            if (cb.type == 0)
+                continue;
+            for (const d3n::MaterialTextureEntry& entry : mat.arTextures) {
+                if (D3TextureTypeOf(entry) != cb.type)
+                    continue;
+                FillSlotTexture(stage, entry, cb.type, textures, t.pass,
+                                io::D3UvTransformIdForType(g, cb.type));
+                break;
+            }
+            if (stage.textureId >= 0)
+                t.valid = true;
+        }
+        // A chain that bound nothing is not a chain. Falls back to the slots.
+        bool any = false;
+        for (u32 i = 0; i < t.chainCount; ++i)
+            any = any || t.chain[i].textureId >= 0;
+        if (!any)
+            t.chainCount = 0;
+    }
+
+    // ---- and the third shape: `Distortion.fx::ps_distortion2tex` -------------
+    //
+    // Six instructions, no combine block read, and the block is there to ignore
+    // -- `prop_transparent_distortion_gloss_vertalpha` ships one. So the two
+    // stages are SYNTHESISED from the pass's own declaration order:
+    //
+    //     out.rgb = texLayer0(uv0).rgb + texLayer1(uv1).rgb - 0.5
+    //     out.a   = COLOR0.w
+    //
+    // Replace then add, with neither stage touching the alpha. The `- 0.5` is
+    // `D3PassState::distortionTwoTex` and lives in the shader.
+    if (t.pass.resolved && t.pass.distortionTwoTex) {
+        t.chainCount = 0;
+        for (u32 i = 0; i < t.pass.stageCount && i < kD3MaxChainStages; ++i) {
+            const i32 type = t.pass.stages[i].type;
+            D3Slot& stage = t.chain[i];
+            stage.colorOp = (i == 0) ? io::kD3StageReplace : io::kD3StageAdd;
+            stage.alphaOp = io::kD3StageSkip;
+            t.chainCount = i + 1;
+            if (type == 0)
+                continue;
+            for (const d3n::MaterialTextureEntry& entry : mat.arTextures) {
+                if (D3TextureTypeOf(entry) != type)
+                    continue;
+                FillSlotTexture(stage, entry, type, textures, t.pass,
+                                io::D3UvTransformIdForType(g, type));
+                break;
+            }
+            if (stage.textureId >= 0)
+                t.valid = true;
+        }
+        // The alpha is COLOR0.w and nothing else.
+        t.pass.alphaVcolFirst = true;
+        t.pass.alphaVcolLast = false;
+        t.pass.alphaFactorFirst = false;
+        t.pass.alphaFactorLast = false;
+        t.pass.alphaGain = 1.0f;
+    }
+}
+
+/// One draw: the material, the pass and both of its layer forms.
+D3Surface PassSurface(const d3n::SubObject& sub, const d3n::UberMaterial& mat,
+                      const D3SurfaceTags& tags, const d3n::Shaders* sh, u32 p,
+                      std::span<const D3TextureRef> textures, usize g) {
+    D3Surface s;
+    s.geoset = static_cast<u32>(g);
+    s.tags = tags;
+    FillMaterial(s, sub, mat);
+    if (sh) {
+        ApplyPass(s, sub, *sh, p);
+        FillStageBindings(s, sh->arRenderPasses[p], mat, textures, g);
+    }
+    FillLayers(s, mat, textures, g);
+    return s;
+}
+
+} // namespace
 
 std::unique_ptr<D3SurfaceTable>
 BuildD3SurfaceTable(const d3n::Appearances& app, u32 lookIndex,
@@ -456,7 +786,12 @@ BuildD3SurfaceTable(const d3n::Appearances& app, u32 lookIndex,
                     D3TypeCensus* census) {
     auto table = std::make_unique<D3SurfaceTable>();
     auto& surfaces = table->Surfaces();
+    auto& draws = table->Draws();
     surfaces.resize(emitted.size());
+    // A hardpoint is authored in model space, so its translation is where it
+    // sits at bind; every hero's `HP_light` is a root one anyway.
+    if (const i32 hp = io::d3::FindD3Hardpoint(app, "HP_light"); hp >= 0)
+        table->SetHeroLight(app.arHardpoints[static_cast<usize>(hp)].tTransform.vTranslation);
 
     std::map<i32, usize> typeCounts;
     usize unmatched = 0;
@@ -467,11 +802,11 @@ BuildD3SurfaceTable(const d3n::Appearances& app, u32 lookIndex,
         if (emitted[g].index >= set.arSubObjects.size())
             continue;
         const d3n::SubObject& sub = set.arSubObjects[emitted[g].index];
-        D3Surface& s = surfaces[g];
-        s.rigid = sub.arVertexInfluences.empty();
+        surfaces[g].geoset = static_cast<u32>(g);
+        surfaces[g].rigid = sub.arVertexInfluences.empty();
 
         const u32 look = (g < lookByGeoset.size()) ? lookByGeoset[g] : lookIndex;
-        const d3n::SubObjectAppearance* variant = ::whiteout::flakes::io::D3VariantFor(app, sub, look);
+        const d3n::SubObjectAppearance* variant = io::D3VariantFor(app, sub, look);
         if (!variant) {
             // A name that finds no material is content, not a bug: the surface
             // stays invalid and the actor keeps the unlit fallback for it.
@@ -479,266 +814,83 @@ BuildD3SurfaceTable(const d3n::Appearances& app, u32 lookIndex,
             continue;
         }
 
-        std::shared_ptr<const d3n::Material> keepAlive;
-        const d3n::UberMaterial* mat = ::whiteout::flakes::io::D3MaterialOf(*variant, cache, keepAlive);
-        if (!mat)
+        // The material the engine builds, once, for every consumer below — the
+        // pass state and the textures come from the same one.
+        const d3n::UberMaterial mat = io::D3RuntimeMaterial(*variant, cache);
+        const D3SurfaceTags tags = D3SurfaceTagsOf(variant->arShaderParams);
+        for (const d3n::MaterialTextureEntry& entry : mat.arTextures)
+            ++typeCounts[D3TextureTypeOf(entry)];
+        // Every entry, not the first twelve. The matTex0..11 ceiling bounds the
+        // engine's texture *matrices*, and a shipped material routinely carries
+        // more entries than that. Counted, not dropped.
+        if (mat.arTextures.size() > kD3MaxTextureStages)
+            pastCap += mat.arTextures.size() - kD3MaxTextureStages;
+
+        const auto opaque = io::D3ResolveShaders(mat, cache, false);
+        if (!opaque || opaque->arRenderPasses.empty()) {
+            // No pass: the material flags and the slot rule stand, one draw.
+            surfaces[g] = PassSurface(sub, mat, tags, nullptr, 0, textures, g);
+            draws.push_back(surfaces[g]);
             continue;
-
-        const auto shadersAsset = ::whiteout::flakes::io::D3ResolveShaders(*mat, cache);
-
-        const auto& colors = mat->tColors;
-        s.diffuse = colors.vDiffuse;
-        s.specular = colors.vSpecular;
-        s.emissive = colors.vEmissive;
-        s.ambient = colors.vAmbient;
-        // Raw, with no invented default: 99.4% of shipped materials leave this
-        // at 0, and substituting a plausible-looking 20 there fabricated a
-        // broad highlight on every surface. The shader clamps to 1 and only
-        // reads this at all once a specular map resolves.
-        s.shininess = colors.flShininess;
-        s.materialFlags = static_cast<u32>(colors.dwMaterialFlags);
-        s.alphaBlend = (s.materialFlags & kMatFlagAlphaBlend) != 0;
-        s.twoSided = (s.materialFlags & kMatFlagTwoSided) != 0;
-        s.alphaTestThreshold = (s.materialFlags & kMatFlagAlphaTest) != 0 ? (1.0f / 255.0f) : 0.0f;
-
-        // The RenderPass overrides all three where it resolves, because that is
-        // where the original reads them: `dwMaterialFlags` is 0 on Imperius's
-        // wing material and the wings are alpha-blended with depth writes off.
-        s.pass = D3PassStateFor(*variant, cache);
-        if (s.pass.resolved) {
-            s.alphaBlend = s.pass.blendEnable;
-            // Either spelling: a pass that asks for no culling, or a pair
-            // of passes that between them cover both windings.
-            s.twoSided = s.pass.cull == 1 || s.pass.twoSidedPair;
-            // Three fields, not one. `sub_5717F0` passes (0, 0) to the
-            // alpha-func setter when the enable is clear, so a pass carrying a
-            // reference with the test off tests nothing -- 194 shipped passes
-            // do exactly that, and reading the reference alone cuts holes in
-            // all of them.
-            s.alphaTestFunc = s.pass.alphaTestEnable ? s.pass.alphaFunc : 0u;
-            s.alphaTestThreshold =
-                s.pass.alphaTestEnable ? static_cast<f32>(s.pass.alphaRef) * (1.0f / 255.0f) : 0.0f;
-            // An unlit pass takes the vertex colour AS its light — but only
-            // where there is one to take. See D3Surface::unlit.
-            s.unlit = !s.pass.lit && !VertexColorAllBlack(sub);
         }
-        // No embedded translucent material means the original had no
-        // translucent Shaders id either, and skipped the sub-object outright
-        // when it faded. §6.3.
-        s.noTranslucentVariant = !s.alphaBlend;
 
-        // Every entry, not the first twelve. The matTex0..11 ceiling bounds
-        // the engine's texture *matrices*, and a shipped material routinely
-        // carries more entries than that (12,551 of 49,695 sampled entries sit
-        // past twelve) because most of them are the shared core-asset block
-        // this build does not consume. Counted, so the day the block is
-        // understood the number is already in front of whoever reads it.
-        if (mat->arTextures.size() > kD3MaxTextureStages)
-            pastCap += mat->arTextures.size() - kD3MaxTextureStages;
-
-        // The layer set of ONE pass -- the named slots and, where the pass runs
-        // the fixed-function combiner, the chain. Run a second time for the
-        // distortion pass, which shares this material and agrees with the scene
-        // pass about nothing else: `actor_mysticAlly` declares (1, 4) on one and
-        // (0, 10, 6, 12) on the other.
-        auto fillLayers = [&](D3Surface& t, bool distortionPass) {
-            for (const d3n::MaterialTextureEntry& entry : mat->arTextures) {
-                const i32 type = D3TextureTypeOf(entry);
-                if (!distortionPass)
-                    ++typeCounts[type];
-
-                // The pass decides which entries are LIVE. The adapter's canonical
-                // texture list does not know that — it is built without a cache and
-                // so without a pass — which makes the list a superset of what the
-                // slots below bind. That is the safe direction: a texture nothing
-                // samples costs an upload, a texture the list is missing has no id.
-                //
-                // A material routinely
-                // carries types the bound program never asks for — Cain's book
-                // ships a lightmap its `actor2_opaque_glow_skin` pass does not
-                // declare, and the whole 26..38 block is declared by none of the
-                // 2,208 passes measured — and binding one is a term the original
-                // never applies. Only where the pass resolved: without one there is
-                // no stage list to consult and every entry stands, as before.
-                if (t.pass.resolved && t.pass.declaredTypes != 0 &&
-                    (t.pass.declaredTypes & D3TypeBit(type)) == 0)
-                    continue;
-
-                const D3SlotKind kind = D3SlotOfType(type);
-                if (kind == D3SlotKind::Count)
-                    continue;
-                // The glow map only where its family agrees on what to do with it
-                // -- unless the pass states it per stage, which is the shipped
-                // answer and outranks the rule. Imperius's wings are exactly that
-                // case: `Legacy.fx`, and their type 6 MULTIPLIES the chain.
-                if (kind == D3SlotKind::Emissive && t.pass.resolved && !t.pass.stageArgs &&
-                    !t.pass.glowLights)
-                    continue;
-                // 12/14/19 are alpha masks only where they sit BESIDE a base map.
-                // A pass that declares one of them and no type 1 is a Legacy-family
-                // pass using its own numbering, where the same id is the base map —
-                // and multiplying a base map's alpha into the surface would fade it
-                // for no reason. Measured: 147 mask entries land in a pass that also
-                // declares type 1, 13 in one that does not.
-                if (D3SlotIsAlphaMask(kind) && t.pass.resolved && !t.pass.stageArgs &&
-                    (t.pass.declaredTypes & D3TypeBit(1)) == 0)
-                    continue;
-
-                D3Slot& slot = t.slots[static_cast<u32>(kind)];
-                if (slot.textureId >= 0)
-                    continue; // a type never repeats inside a material, so this is a re-entry
-                FillSlotTexture(slot, entry, type, textures, t.pass, D3UvTransformId(g, kind));
-                // Which channels the surface takes from this sample. Stated only by
-                // a pass that carries the stage block; zero everywhere else, and
-                // the shader keeps the slot's family default.
-                if (t.pass.stageArgs) {
-                    slot.channels = static_cast<u8>(
-                        ((t.pass.colorTypes & D3TypeBit(type)) != 0 ? kD3ChannelRgb : 0) |
-                        ((t.pass.alphaTypes & D3TypeBit(type)) != 0 ? kD3ChannelAlpha : 0));
-                }
-                if (slot.textureId >= 0)
-                    t.valid = true;
+        // Every pass of the Shaders draws, each as its own item (a two-sided
+        // cloth is two of them, CW then CCW). A fade swaps the whole asset for
+        // the translucent chain's; where that resolves to the same asset its
+        // passes simply keep drawing, and where it resolves to nothing the
+        // engine skips the sub-object while it fades.
+        const auto faded = io::D3ResolveShaders(mat, cache, true);
+        const bool sameFade = faded && faded->dwSnoId == opaque->dwSnoId;
+        const usize first = draws.size();
+        for (u32 p = 0; p < opaque->arRenderPasses.size(); ++p) {
+            D3Surface d = PassSurface(sub, mat, tags, opaque.get(), p, textures, g);
+            d.fade = sameFade ? D3FadeRole::Always : D3FadeRole::OpaqueOnly;
+            draws.push_back(std::move(d));
+        }
+        if (faded && !sameFade) {
+            for (u32 p = 0; p < faded->arRenderPasses.size(); ++p) {
+                D3Surface d = PassSurface(sub, mat, tags, faded.get(), p, textures, g);
+                d.fade = D3FadeRole::FadedOnly;
+                draws.push_back(std::move(d));
             }
+        }
 
-            // ---- and the other shape: the `Legacy.fx` chain -------------------
-            //
-            // Built ALONGSIDE the slots rather than instead of them, because the
-            // slots are what a fallback needs: a chain whose textures have not
-            // landed yet still has to draw something, and a `Legacy.fx` pass this
-            // build later decides it cannot run has somewhere to fall back to. The
-            // shading model picks between them on `chainCount`.
-            //
-            // Order is `combines`' order, which is the pass's declaration order
-            // with the scene-depth stage dropped — the same indexing the tag block
-            // uses, so stage i's ops and stage i's texture come from the same i.
-            //
-            // `ps_legacy` and not `Legacy.fx`: the family has 28 pixel entry points
-            // over its 855 corpus passes and only that one IS the combiner. 784 of
-            // the 855 name it; the other 71 are a program each —
-            // `ps_legacy_Malthael_wings_flow` warps its coordinates by a pair of
-            // flow maps (types 42 and 44) before it samples anything, and running
-            // his four wing layers as a plain chain thinned them to threads. The
-            // `.shd` says which program a pass runs, so this asks it.
-            if (t.pass.resolved && t.pass.stageArgs && t.pass.effectFile == "Legacy.fx" &&
-                t.pass.pixelEntry == "ps_legacy") {
-                for (u32 i = 0; i < t.pass.combineCount && i < kD3MaxChainStages; ++i) {
-                    const auto& cb = t.pass.combines[i];
-                    D3Slot& stage = t.chain[i];
-                    t.chainCount = i + 1;
-                    stage.colorOp = cb.colorOp;
-                    stage.alphaOp = cb.alphaOp;
-                    stage.colorGain = cb.colorGain;
-                    stage.alphaGain = cb.alphaGain;
-                    stage.colorClamp = cb.colorClamp;
-                    stage.alphaClamp = cb.alphaClamp;
-                    // A type-0 hole binds nothing and its ops are clear, so it
-                    // stays in the chain as a no-op rather than shifting every
-                    // stage after it onto the wrong texture.
-                    if (cb.type == 0)
-                        continue;
-                    for (const d3n::MaterialTextureEntry& entry : mat->arTextures) {
-                        if (D3TextureTypeOf(entry) != cb.type)
-                            continue;
-                        FillSlotTexture(stage, entry, cb.type, textures, t.pass,
-                                        distortionPass
-                                            ? ::whiteout::flakes::io::
-                                                  D3UvTransformIdForDistortionStage(g, i)
-                                            : ::whiteout::flakes::io::D3UvTransformIdForStage(g, i));
-                        break;
-                    }
-                    if (stage.textureId >= 0)
-                        t.valid = true;
-                }
-                // A chain that bound nothing is not a chain. Falls back to the
-                // slots, which is what every pre-chain build did.
-                bool any = false;
-                for (u32 i = 0; i < t.chainCount; ++i)
-                    any = any || t.chain[i].textureId >= 0;
-                if (!any)
-                    t.chainCount = 0;
-            }
-
-            // ---- and the third shape: `Distortion.fx::ps_distortion2tex` ----
-            //
-            // Six instructions, no combine block read, and the block is there to
-            // ignore -- `prop_transparent_distortion_gloss_vertalpha` ships one.
-            // So the two stages are SYNTHESISED from the pass's own declaration
-            // order, which is the only thing its program uses:
-            //
-            //     out.rgb = texLayer0(uv0).rgb + texLayer1(uv1).rgb - 0.5
-            //     out.a   = COLOR0.w
-            //
-            // Replace then add, with neither stage touching the alpha, so the
-            // edge term arrives alone. The `- 0.5` is `D3PassState::distortionTwoTex`
-            // and lives in the shader, because it is a bias on the whole chain and
-            // not a stage.
-            if (t.pass.resolved && t.pass.distortionTwoTex) {
-                t.chainCount = 0;
-                for (u32 i = 0; i < t.pass.stageCount && i < kD3MaxChainStages; ++i) {
-                    const i32 type = t.pass.stages[i].type;
-                    D3Slot& stage = t.chain[i];
-                    stage.colorOp = (i == 0) ? ::whiteout::flakes::io::kD3StageReplace
-                                             : ::whiteout::flakes::io::kD3StageAdd;
-                    stage.alphaOp = ::whiteout::flakes::io::kD3StageSkip;
-                    t.chainCount = i + 1;
-                    if (type == 0)
-                        continue;
-                    for (const d3n::MaterialTextureEntry& entry : mat->arTextures) {
-                        if (D3TextureTypeOf(entry) != type)
-                            continue;
-                        FillSlotTexture(stage, entry, type, textures, t.pass,
-                                        distortionPass
-                                            ? ::whiteout::flakes::io::
-                                                  D3UvTransformIdForDistortionStage(g, i)
-                                            : ::whiteout::flakes::io::D3UvTransformIdForStage(g, i));
-                        break;
-                    }
-                    if (stage.textureId >= 0)
-                        t.valid = true;
-                }
-                // The alpha is COLOR0.w and nothing else, whatever the block the
-                // program cannot read happens to say.
-                t.pass.alphaVcolFirst = true;
-                t.pass.alphaVcolLast = false;
-                t.pass.alphaFactorFirst = false;
-                t.pass.alphaFactorLast = false;
-                t.pass.alphaGain = 1.0f;
+        // The draws a sub-object makes beside its own (`ActorModel_DrawVisual`
+        // W:0x88AAE0): a depth prepass in phase 21 while fully opaque, and a
+        // ghost's z-pass. They write depth alone, so they draw with nothing
+        // bound.
+        const io::D3ProgramKey mainProgram = draws[first + io::D3ScenePassIndex(*opaque)].program;
+        const auto extra = [&](const std::shared_ptr<const d3n::Shaders>& sh, D3FadeRole role) {
+            if (!sh)
+                return;
+            for (u32 p = 0; p < sh->arRenderPasses.size(); ++p) {
+                D3Surface d = PassSurface(sub, mat, tags, sh.get(), p, textures, g);
+                d.valid = true;
+                d.fade = role;
+                d.depthFor = true;
+                d.depthForProgram = mainProgram;
+                draws.push_back(std::move(d));
             }
         };
-        fillLayers(s, false);
+        const usize mainEnd = draws.size();
+        if (const auto prepass =
+                io::D3ResolvePrepass(mat, *opaque, !sub.arVertexInfluences.empty(), cache)) {
+            for (usize k = first; k < mainEnd; ++k)
+                draws[k].prepassed = true;
+            extra(prepass, D3FadeRole::OpaqueOnly);
+        }
+        extra(io::D3ResolveShadersTag(mat, cache, io::kD3TagGhostZPass), D3FadeRole::Always);
 
-        // ---- and the distortion half ---------------------------------------
-        //
-        // A second surface over the same geometry and the same material, built
-        // from the phase-3 pass. It carries its own everything -- stages, chain,
-        // edge alpha, blend -- because the two passes share only the material.
-        //
-        // Where the asset's only pass IS phase 3 the two surfaces resolve to the
-        // same pass, and `D3SurfaceDrawsToScene` is what keeps the scene copy
-        // from being drawn: it is not a colour.
-        if (shadersAsset) {
-            const i32 di = ::whiteout::flakes::io::D3DistortionPassIndex(*shadersAsset);
-            if (di >= 0) {
-                auto d = std::make_shared<D3Surface>();
-                d->rigid = s.rigid;
-                d->diffuse = s.diffuse;
-                d->specular = s.specular;
-                d->emissive = s.emissive;
-                d->ambient = s.ambient;
-                d->shininess = s.shininess;
-                d->materialFlags = s.materialFlags;
-                d->pass = D3PassStateOf(*shadersAsset, static_cast<u32>(di));
-                d->alphaBlend = d->pass.blendEnable;
-                d->twoSided = d->pass.cull == 1 || d->pass.twoSidedPair;
-                d->alphaTestFunc = d->pass.alphaTestEnable ? d->pass.alphaFunc : 0u;
-                d->alphaTestThreshold =
-                    d->pass.alphaTestEnable ? static_cast<f32>(d->pass.alphaRef) * (1.0f / 255.0f)
-                                            : 0.0f;
-                d->unlit = !d->pass.lit && !VertexColorAllBlack(sub);
-                fillLayers(*d, true);
-                if (d->valid)
-                    s.distortion = std::move(d);
-            }
+        // The summary: the opaque scene pass, its two-sided pair folded back
+        // into one statement, and its phase-3 pass beside it.
+        D3Surface& s = surfaces[g];
+        s = draws[first + io::D3ScenePassIndex(*opaque)];
+        s.fade = D3FadeRole::Always;
+        s.twoSided = s.pass.cull == 1 || s.pass.twoSidedPair;
+        if (const i32 di = io::D3DistortionPassIndex(*opaque); di >= 0) {
+            const D3Surface& d = draws[first + static_cast<usize>(di)];
+            if (d.valid)
+                s.distortion = std::make_shared<D3Surface>(d);
         }
     }
 
@@ -752,32 +904,43 @@ BuildD3SurfaceTable(const d3n::Appearances& app, u32 lookIndex,
 
 core::SurfaceClass D3ClassifySurface(const D3Surface& surface) {
     core::SurfaceClass c;
-    // A surface whose every pass is the distortion phase has no colour to
-    // contribute: what it computes is a screen-space offset, and the scene is
-    // not where it goes. Its distortion half still draws — see
-    // D3Surface::distortion — so this hides a draw, not an effect.
+    // A phase-3 pass computes a screen-space offset, not a colour, and draws
+    // into the distortion buffer instead of the scene. A summary names its
+    // phase-3 pass through `distortion`; a draw IS one or is not.
     c.visible = surface.valid && D3SurfaceDrawsToScene(surface);
-    c.needsDistortion = surface.distortion != nullptr;
-    // DEPTH WRITE is the discriminator, not the blend enable.
-    //
-    // 1,412 of the corpus's 1,831 passes enable blending, character bodies
-    // included — a shipped body pass is blend (5, 6) *and* alpha test at 192
-    // *and* depth write, which is a solid draw whose blend only softens a hair
-    // card's edge. Bucketing on the blend enable alone would put every D3
-    // character into the sorted transparent list, where it would be ordered
-    // against its own cape.
-    //
-    // The pass that genuinely cannot be depth-resolved is the one that says so:
-    // depth write off. That is Imperius's wings and Malthael's four wing
-    // layers, and not one body.
-    const bool sorted = surface.alphaBlend && !surface.pass.depthWrite;
-    if (sorted)
+    c.needsDistortion = surface.distortion != nullptr || (surface.valid && surface.pass.distortion);
+    // The phase decides the list, not the blend: a shipped body pass is
+    // blend (5, 6) with an alpha test and depth write, and draws in phase 5 with
+    // the rest of the solid geometry, while 147 phase-6 passes blend AND write
+    // depth and still belong after it.
+    const i32 rank = D3DrawRank(surface);
+    if (rank < 0 && !surface.pass.distortion)
+        c.visible = false;
+    if (rank >= render_detail::kD3FirstTransparentRank)
         c.blend = core::BlendClass::Transparent;
     else if (surface.alphaTestThreshold > 0.0f)
         c.blend = core::BlendClass::AlphaKey;
     else
         c.blend = core::BlendClass::Opaque;
     return c;
+}
+
+i32 D3DrawRank(const D3Surface& surface) {
+    if (!surface.pass.resolved) {
+        // No RenderPass: blended geometry that cannot be depth-resolved is the
+        // transparent phase, everything else the opaque one.
+        const bool sorted = surface.alphaBlend && !surface.pass.depthWrite;
+        return render_detail::D3PhaseRank(sorted ? 6 : 5);
+    }
+    return render_detail::D3PhaseRank(surface.pass.renderPhase);
+}
+
+i32 D3DrawPlane(const D3Surface& surface) {
+    return render_detail::D3SortPlane(D3DrawRank(surface), surface.priority);
+}
+
+i16 D3DrawSortOrder(const D3Surface& surface) {
+    return surface.prepassed ? render_detail::kD3SortPrepassed : i16{0};
 }
 
 } // namespace whiteout::flakes::renderer::profiles::diablo3

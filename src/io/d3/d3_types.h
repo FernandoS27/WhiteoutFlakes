@@ -97,10 +97,9 @@ namespace d3n = ::whiteout::sno::d3::native;
 /// @brief One referenced texture, in canonical (first-seen, deduped) order.
 struct D3TextureRef {
     i32 snoId = -1;
-    /// @brief Wanted as a cubemap. Always false in v1: no slot the shading
-    ///        model consumes samples a cube, and D3 states cube-ness inside the
-    ///        `.tex` rather than on the material — so asking here would mean
-    ///        reading every texture once to learn something nothing uses.
+    /// @brief Wanted as a cubemap: the entry is a type-8 (irradiance) stage's.
+    ///        Part of the identity, because a slot holding a cube view cannot
+    ///        serve a 2D binding.
     bool cube = false;
 };
 
@@ -217,10 +216,14 @@ inline u32 D3StageWrapBits(const d3n::TextureStageParams& stage) {
 /// families that prefer the entry's own texture and only fall back to a core
 /// asset when it is unset (2 -> default_lightmap, 3/47..52 -> flat_NM, 8 ->
 /// irradiance). The types that IGNORE the entry are the engine render targets
-/// (7, 9, 39, 60, 61), the per-draw computed ones (20, 22, 23, 53), the fixed
-/// core assets (21, 24, 56, 59) and the three the pass skips outright (25, 40,
-/// 41). Type 0 is an unused stage — `Render_ApplyPassRenderState` skips a stage
-/// whose type id is 0.
+/// (7, 9, 39, 60, 61), the per-draw computed ones (20, 22, 23, 53) and the fixed
+/// core assets (21, 24, 56, 59). Type 0 is an unused stage —
+/// `Render_ApplyPassRenderState` skips a stage whose type id is 0.
+///
+/// 25, 40 and 41 are skipped by that pass and bound right after it by
+/// `sub_71001DE1B0`: 40 and 41 (the death looks' layers) from their OWN entries,
+/// 25 from the status-overlay bank 26..38 at the overlay's weight. An idle
+/// model's overlay weight is 0, so 25 is the one treated as unowned here.
 ///
 /// Lives here rather than in the surface table because the adapter's canonical
 /// texture list and the table's slot resolution have to agree on it *by
@@ -237,8 +240,6 @@ inline bool D3TypeOwnsTexture(i32 type) {
     case 24:
     case 25:
     case 39:
-    case 40:
-    case 41:
     case 53:
     case 56:
     case 59:
@@ -248,6 +249,132 @@ inline bool D3TypeOwnsTexture(i32 type) {
     default:
         return true;
     }
+}
+
+/// @brief `MaterialColors`, read for what the engine does with it.
+///
+/// The record is a D3DMATERIAL9 the engine never hands to a program:
+/// `Render_DrawRenderRecords` passes it to `Render_UploadLightConstants`
+/// (S:0x71001DE680 / W:0x56DA20), which scales the LIGHTS with it. WhiteoutLib's
+/// field names are D3DMATERIAL9's and are kept, like MaterialTextureEntry's;
+/// these say what each field does:
+///
+///     vDiffuse   ambient scale of every light that keeps its own slot
+///     vSpecular  diffuse scale of every light
+///     vEmissive  specular scale of every light
+///     vAmbient   the base `colAmbient` starts from
+///     flShininess  `SpecularPower`, 0 meaning 1
+///     dwMaterialFlags & 0xFFF  the draw's priority inside its phase, signed
+inline Vector4f D3AmbientScale(const d3n::MaterialColors& c) {
+    return c.vDiffuse;
+}
+inline Vector4f D3DiffuseScale(const d3n::MaterialColors& c) {
+    return c.vSpecular;
+}
+inline Vector4f D3SpecularScale(const d3n::MaterialColors& c) {
+    return c.vEmissive;
+}
+inline Vector4f D3AmbientBase(const d3n::MaterialColors& c) {
+    return c.vAmbient;
+}
+inline f32 D3SpecularPower(const d3n::MaterialColors& c) {
+    return c.flShininess != 0.0f ? c.flShininess : 1.0f;
+}
+inline i16 D3DrawPriority(const d3n::MaterialColors& c) {
+    const i32 v = c.dwMaterialFlags & 0xFFF;
+    return static_cast<i16>((v & 0x800) ? v - 0x1000 : v);
+}
+
+/// @brief Does an EMBEDDED entry of this type survive onto a Material SNO?
+///
+/// `Appearance_CreateRuntimeInstance` (Switch 0x71001A5470) builds a variant's
+/// runtime material from its Material SNO when it names one, and then copies
+/// over only the embedded entries in mask 0x4800000000C0004 -- the per-tile
+/// lightmap (2) and four per-instance layers -- each replacing the SNO's entry
+/// of its type or appended. See D3RuntimeMaterial.
+inline bool D3TypeOverlaysMaterial(i32 type) {
+    return type == 2 || type == 18 || type == 19 || type == 55 || type == 58;
+}
+
+/// @brief The core assets `Render_ResolveMaterialTextureStages` binds where a
+///        material supplies nothing, by their CoreTOC name in the Textures
+///        group (`Base/Textures/<name>.tex`).
+enum class D3CoreTexture : u8 {
+    None,            ///< A render target or a per-draw texture, not a file.
+    Black,           ///< CoreAssets 194: an all-zero DXT1, so OPAQUE black.
+    DefaultLightmap, ///< 152, type 2.
+    FlatNormal,      ///< 96, types 3 and 47..52.
+    Irradiance,      ///< 151, type 8 (a cube).
+    Vignette,        ///< 144, type 21.
+    ShadowMask,      ///< 150, type 24.
+    DyeRamp,         ///< 154, type 56.
+    BannerDyeMaster, ///< 155, type 59.
+    AxeBadData,      ///< What a death look's 40/41 stage shows with no entry.
+    PmaMask,         ///< 153, type 58: the projected layer's receiver mask.
+    /// Not a resolve default: the hero-select scene's cube, which the Glue rig
+    /// lights with (D3LightRigs).
+    CharacterSelectIrradiance,
+    Count
+};
+
+inline const char* D3CoreTextureName(D3CoreTexture t) {
+    switch (t) {
+    case D3CoreTexture::Black: return "black";
+    case D3CoreTexture::DefaultLightmap: return "default_lightmap";
+    case D3CoreTexture::FlatNormal: return "flat_NM";
+    case D3CoreTexture::Irradiance: return "irradiance";
+    case D3CoreTexture::Vignette: return "vignette";
+    case D3CoreTexture::ShadowMask: return "shadow_mask";
+    case D3CoreTexture::DyeRamp: return "dye_ramp";
+    case D3CoreTexture::BannerDyeMaster: return "Banner_Dye_Master";
+    case D3CoreTexture::AxeBadData: return "Axe Bad Data";
+    case D3CoreTexture::PmaMask: return "default_pma_mask";
+    case D3CoreTexture::CharacterSelectIrradiance: return "CharacterSelect_IrradianceMap";
+    default: return "";
+    }
+}
+
+/// @brief What a stage of @p type binds when the material has no texture for
+///        it — `Render_ResolveMaterialTextureStages`' named defaults, and
+///        CoreAssets 194 `black` for everything the flush finds unset.
+///
+/// The render-target types (7, 9, 39, 60, 61) answer None: the caller binds a
+/// target or, where it has none to offer, black, which is what the engine's
+/// own absent value is.
+inline D3CoreTexture D3CoreTextureForType(i32 type) {
+    switch (type) {
+    case 2: return D3CoreTexture::DefaultLightmap;
+    case 3:
+    case 47:
+    case 48:
+    case 49:
+    case 50:
+    case 51:
+    case 52: return D3CoreTexture::FlatNormal;
+    case 8: return D3CoreTexture::Irradiance;
+    case 21: return D3CoreTexture::Vignette;
+    case 24: return D3CoreTexture::ShadowMask;
+    case 56: return D3CoreTexture::DyeRamp;
+    case 59: return D3CoreTexture::BannerDyeMaster;
+    case 40:
+    case 41: return D3CoreTexture::AxeBadData;
+    case 7:
+    case 9:
+    case 39:
+    case 60:
+    case 61: return D3CoreTexture::None;
+    default: return D3CoreTexture::Black;
+    }
+}
+
+/// @brief Is a stage of this type sampled as a CUBE? The irradiance stage is,
+///        whatever the entry's `.tex` says, and no other stage type is.
+inline bool D3TypeIsCube(i32 type) {
+    return type == 8;
+}
+
+inline bool D3CoreTextureIsCube(D3CoreTexture t) {
+    return t == D3CoreTexture::Irradiance || t == D3CoreTexture::CharacterSelectIrradiance;
 }
 
 /// @brief The slots the shading model consumes, in shader order.
@@ -289,8 +416,7 @@ inline constexpr u32 kD3SlotCount = static_cast<u32>(D3SlotKind::Count);
 ///
 /// Six, because the combine tag block is six wide and the reconstructed
 /// `ps_legacy` samples `tex0..tex5`. Here rather than beside the shading model
-/// because @ref D3UvTransformIdForStage keys the texture-animation palette on
-/// it, and the adapter that fills that palette is on this side of the line.
+/// because the surface table and the adapter both size by it.
 inline constexpr u32 kD3MaxChainStages = 6;
 
 /// @brief Which slot binds an entry of this `EMaterialTextureType`.
@@ -433,6 +559,11 @@ inline constexpr u8 kD3StageReplace = 3;
 ///        fade. It is a render-target read, not one of the material's textures,
 ///        and the combine block does not count it as a stage.
 inline constexpr i32 kD3TextureTypeSceneDepth = 39;
+
+/// @brief The SSAO buffer (`ssaoSampler`), which a surface pass's SSAO variant
+///        reads. A viewer has no SSAO pass, and the buffer it would leave on an
+///        unoccluded scene is white.
+inline constexpr i32 kD3TextureTypeSsao = 61;
 
 /// @brief `RenderPass::dwUnknown00` is the pass's RENDER PHASE, and phase 3 is
 ///        the screen-space DISTORTION buffer.
@@ -1039,13 +1170,75 @@ inline void D3UvAffineAt(const D3UvXform& x, f32 u, f32 v, f32 rot, f32 (&a)[6])
 /// it the value grows until the float stops resolving the rate, which is a
 /// scroll that visibly stalls in a long session.
 ///
-/// The per-instance rate jitter is deliberately NOT applied here: a surface has
-/// one instance and drawing a random number for it would only decorrelate a
-/// golden.
+/// No per-instance terms; @ref D3UvInstance carries them.
 inline void D3UvAffine(const D3UvXform& x, f32 seconds, f32 (&a)[6]) {
     D3UvAffineAt(x, x.offset.x + x.scrollPerSec.x * seconds,
                  x.offset.y + x.scrollPerSec.y * seconds,
                  x.rotate + x.rotatePerSec * seconds, a);
+}
+
+/// @brief One mesh instance's UV state, `MatTex_InitUvState` @0x71000F7C60.
+///
+/// Geometry goes through the same initialiser as particles
+/// (`MatTex_InitUvStatesForMaterial`): a random starting phase where flags bits
+/// 0/1 ask for one, and rates of `flRate0 + flRate1 * U`. The draws come in the
+/// engine's order (phase U, phase V, then the U, V and rotation jitters, each
+/// only where its `flRate1` is set) off an MWC seeded per instance.
+struct D3UvInstance {
+    Vector2f phase = {0.0f, 0.0f};
+    Vector2f rate = {0.0f, 0.0f};
+    f32 rotRate = 0.0f;
+
+    static D3UvInstance Seed(const D3UvXform& x, u32 seed) {
+        // `Rand_MWC_Next`, seeded as `Rand_MWC_Seed` does (the high word 666).
+        u32 lo = seed, hi = 666u;
+        auto unit = [&] {
+            const u64 s = static_cast<u64>(hi) + 1791398085ull * static_cast<u64>(lo);
+            lo = static_cast<u32>(s);
+            hi = static_cast<u32>(s >> 32);
+            return static_cast<f32>(lo) * 2.3283064365386963e-10f;
+        };
+        D3UvInstance in;
+        in.phase.x = x.randomPhaseU ? unit() : x.offset.x;
+        in.phase.y = x.randomPhaseV ? unit() : x.offset.y;
+        in.rate = x.scrollPerSec;
+        if (x.scrollJitter.x != 0.0f)
+            in.rate.x += x.scrollJitter.x * unit();
+        if (x.scrollJitter.y != 0.0f)
+            in.rate.y += x.scrollJitter.y * unit();
+        in.rotRate = x.rotatePerSec;
+        if (x.rotateJitter != 0.0f)
+            in.rotRate += x.rotateJitter * unit();
+        return in;
+    }
+
+    void Affine(const D3UvXform& x, f32 seconds, f32 (&a)[6]) const {
+        D3UvAffineAt(x, phase.x + rate.x * seconds, phase.y + rate.y * seconds,
+                     x.rotate + rotRate * seconds, a);
+    }
+};
+
+/// @brief Does @p x carry a per-instance term at all? An entry with none is a
+///        pure function of the clock, and every instance shares it.
+inline bool D3UvHasInstanceTerms(const D3UvXform& x) {
+    return x.mode == D3UvMode::ScaleRotateScroll &&
+           (x.randomPhaseU || x.randomPhaseV || x.scrollJitter.x != 0.0f ||
+            x.scrollJitter.y != 0.0f || x.rotateJitter != 0.0f);
+}
+
+/// @brief Does a mesh entry get a texture-animation palette row? The adapter
+///        publishes exactly these and the surface table names exactly these,
+///        so the two must ask the same question.
+inline bool D3UvPublishes(const D3UvXform& x) {
+    return x.animated || D3UvHasInstanceTerms(x);
+}
+
+/// @brief The instance seed of a mesh entry: the appearance, the geoset and the
+///        entry's type. Fixed, as the look pick's is, so a reload and a golden
+///        draw the same phases.
+inline u32 D3UvInstanceSeed(i32 appearanceSno, usize g, i32 type) {
+    return static_cast<u32>(appearanceSno) * 2654435761u ^ static_cast<u32>(g) * 40503u ^
+           static_cast<u32>(type);
 }
 
 /// @brief @p x at @p seconds as the 4x4 the shader multiplies from the left.
@@ -1062,42 +1255,16 @@ inline Matrix44f D3UvMatrix(const D3UvXform& x, f32 seconds) {
     return m;
 }
 
-/// @brief Palette index for geoset @p g's slot @p slot.
+/// @brief Palette index for the material entry of @p type on geoset @p g.
 ///
-/// Dense rather than packed so the surface table and the adapter arrive at the
-/// same number without walking the same list in the same order — the id is a
-/// function of (geoset, slot) and of nothing else. Slots that never animate
-/// simply leave their entry at identity, which is what RenderModel fills the
-/// palette with.
-///
-/// Three bands per geoset, not two: a material with a distortion pass has TWO
-/// chains, and the same stage position in each is a different layer.
-/// `actor_mysticAlly` scrolls `causticDistortion` on its distortion pass alone.
-inline constexpr u32 kD3UvTransformStride = kD3SlotCount + 2 * kD3MaxChainStages;
-
-inline i32 D3UvTransformId(usize g, D3SlotKind slot) {
-    return static_cast<i32>(g * kD3UvTransformStride + static_cast<u32>(slot));
-}
-
-/// @brief The same, for stage @p stage of a `Legacy.fx` chain.
-///
-/// A chain stage cannot borrow the slot key: its type is a join key with no
-/// slot at all on the ids that matter — `actor_seismicSlam_wave` scrolls types
-/// 11 and 13, and neither is in @ref D3SlotOfType. So the palette gets a second
-/// band per geoset, and both sides index it by the stage's POSITION in the
-/// pass's declaration order, which is the one thing the adapter and the surface
-/// table can both compute.
-inline i32 D3UvTransformIdForStage(usize g, u32 stage) {
-    return static_cast<i32>(g * kD3UvTransformStride + kD3SlotCount + stage);
-}
-
-/// @brief The same again, for the DISTORTION pass's chain.
-///
-/// Its own band because a sub-object can bind both chains at once and the two
-/// disagree about what stage 0 is: `actor_mysticAlly` is (1, 4) on its scene
-/// pass and (0, 10, 6, 12) on its distortion pass, and only the second scrolls.
-inline i32 D3UvTransformIdForDistortionStage(usize g, u32 stage) {
-    return static_cast<i32>(g * kD3UvTransformStride + kD3SlotCount + kD3MaxChainStages + stage);
+/// Keyed by the ENTRY, as the engine keys its UV state (`uvStates + 72 *
+/// entryIndex`): a scrolling layer moves the same way whichever slot, chain
+/// stage or retail stage binds it, and a type never repeats inside one
+/// material, so (geoset, type) names the entry. Dense, so the surface table
+/// and the adapter arrive at the same number independently; an entry that never
+/// animates leaves its palette row at the identity RenderModel fills it with.
+inline i32 D3UvTransformIdForType(usize g, i32 type) {
+    return static_cast<i32>(g * static_cast<usize>(kD3TextureTypeCount) + static_cast<usize>(type));
 }
 
 /// @brief Where an emitted geoset's SubObject lives.

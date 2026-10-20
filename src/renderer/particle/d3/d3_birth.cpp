@@ -130,6 +130,8 @@ Vector3f Emitter::BirthVelocity(u32 seed, const EvalCtx& ectx) {
 
 bool Emitter::BirthParticle(f32 dt, EmitContext& ec, const EmitterFrame& f) {
     const EmitterDesc& d = *d3desc_;
+    if (d.systemType == SystemType::Weather)
+        return BirthWeatherParticle(dt, ec, f);
 
     if (Pool().DeadEmpty()) {
         const u32 want = static_cast<u32>(
@@ -186,17 +188,20 @@ bool Emitter::BirthParticle(f32 dt, EmitContext& ec, const EmitterFrame& f) {
         return false;
     }
 
-    Pool().PushAlive(idx);
+    const bool first = d.Has(PrtFlag::NewbornFirst);
+    if (first)
+        Pool().PushAliveFront(idx);
+    else
+        Pool().PushAlive(idx);
 
-    // Newborns are advanced by the REMAINDER of the frame, not a whole one, so
-    // a particle created mid-frame is not a frame behind. This is also what
-    // gives frame 0 fully evaluated channels instead of zeros. The step can
-    // kill it too, over no ground.
-    if (!StepParticle(idx, dt, f)) {
-        Pool().RemoveAliveAtOrdered(Pool().AliveCount() - 1);
-        Pool().PushDead(idx);
+    // The newborn's own step, at age dt, with every death the walk applies;
+    // the walk then steps it again this frame (re_round2 §3). One that dies
+    // here fires its 3501 and never its 3500.
+    if (!Advance(idx, dt, f)) {
+        Retire(first ? 0 : Pool().AliveCount() - 1, idx);
         return false;
     }
+    FireEvents(kPrtMsgParticleBorn, ParticleOwner(idx));
 
     // Foliage turns each newborn about world Z (@0x7100E5DAD0), and that
     // quaternion's w is its gust phase (see `StepWindSpring`).
@@ -237,8 +242,10 @@ void Emitter::TickEmit(f32 dt, f32 emissionScaler, const EmitterFrame& f) {
             const f32 perUnit = sys.EvalScalar(kChDistanceRate) * kFramesPerSecond;
             // The dt^2 is the engine's, and it is dimensionally odd: the term
             // is `speed * (rate*dt) * dt`, so a trail's density is frame-rate
-            // coupled by design. Reproduced as measured.
-            emitAccum_ += speed * (perUnit * dt) * dt * emissionScaler;
+            // coupled by design. Reproduced as measured. A rate at or below
+            // 1e-6 adds nothing, rather than taking away.
+            if (perUnit > kEpsilon)
+                emitAccum_ += speed * (perUnit * dt) * dt * emissionScaler;
         }
     }
 
@@ -323,7 +330,9 @@ bool Emitter::SpawnChildActor(f32 dt, EmitContext& ec, const EmitterFrame& f) {
         return false;
 
     // A new slot per birth: the children are never killed one at a time.
-    const u32 handle = children_.Birth(static_cast<u32>(children_.SlotCount()), [&](ChildModelEvent& ev) {
+    const u32 slot = static_cast<u32>(children_.SlotCount());
+    Quaternion facing = born;
+    const u32 handle = children_.Birth(slot, [&](ChildModelEvent& ev) {
         // The rotation half of `Actor_SpawnFromSno`'s transform: the gated arm
         // of the render-mode switch (§30.1). It reads only directions, so no
         // unit conversion belongs here.
@@ -349,7 +358,24 @@ bool Emitter::SpawnChildActor(f32 dt, EmitContext& ec, const EmitterFrame& f) {
         ev.snoActor = d.snoActor;
         ev.transform = renderer::animation::ComposePivotSRT(pos, orient, {size, size, size},
                                                             {0.0f, 0.0f, 0.0f});
+        facing = orient;
     });
+    if (handle != 0) {
+        // The record the system keeps stepping (StepChildren).
+        if (childRecords_.size() <= slot)
+            childRecords_.resize(static_cast<usize>(slot) + 1);
+        ChildRecord& r = childRecords_[slot];
+        r.st = st;
+        r.position = pos;
+        r.velocity = velocity;
+        r.orientation = facing;
+        r.actorScale = scale;
+        r.age = 0.0f;
+        r.transform = renderer::animation::ComposePivotSRT(pos, facing, {size, size, size},
+                                                           {0.0f, 0.0f, 0.0f});
+        r.visibility = 1.0f;
+        FireEvents(kPrtMsgParticleBorn, EventOwner{EventOwner::Child, slot, 0});
+    }
     return handle != 0;
 }
 

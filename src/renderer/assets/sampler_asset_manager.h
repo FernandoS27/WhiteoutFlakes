@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstring>
 #include <functional>
 #include <unordered_map>
 #include "gfx/gfx.h"
@@ -30,10 +31,15 @@ public:
 
     gfx::SamplerHandle Get(const gfx::SamplerDesc& desc);
 
-    gfx::SamplerHandle WrapVariant(u32 wrapFlags);
+    gfx::SamplerHandle WrapVariant(u32 wrapFlags, u32 anisotropy = 1);
     gfx::SamplerHandle WrapVariant(WrapMode mode) {
         return WrapVariant(static_cast<u32>(mode));
     }
+
+    /// @brief A Diablo III texture stage's sampler, as `Render_ApplyPassRenderState`
+    ///        sets it: filter 1 point, 4 or 6 anisotropic at @p anisotropy taps,
+    ///        anything else linear; the stage's address bits and LOD bias.
+    gfx::SamplerHandle D3Stage(u32 wrapFlags, u32 filter, f32 lodBias, u32 anisotropy);
 
     gfx::SamplerHandle LinearWrap();
 
@@ -59,6 +65,8 @@ private:
         gfx::AddressMode aU;
         gfx::AddressMode aV;
         gfx::AddressMode aW;
+        u32 anisotropy;
+        f32 lodBias;
         bool operator==(const DescKey&) const noexcept = default;
     };
     struct DescKeyHash {
@@ -70,6 +78,10 @@ private:
             h |= (u64)k.aU << 8;
             h |= (u64)k.aV << 16;
             h |= (u64)k.aW << 24;
+            h |= (u64)k.anisotropy << 32;
+            u32 bias = 0;
+            std::memcpy(&bias, &k.lodBias, sizeof(bias));
+            h ^= (u64)bias * 0x9E3779B97F4A7C15ull;
             return std::hash<u64>{}(h);
         }
     };

@@ -71,6 +71,10 @@ struct ChildModelEvent {
         ModelParticle,
         /// A Diablo III `.acr`, by SNO id.
         D3Actor,
+        /// A Diablo III `.prt` one of a system's own events spawned: an
+        /// emitter, not an actor. Placed by its Transform events while it
+        /// follows its owner, ended by a Death carrying @ref stopType.
+        D3System,
     };
     Route route = Route::Pe1Template;
     /// The two path routes: the model `pathIndex` picked. Empty when the
@@ -78,6 +82,14 @@ struct ChildModelEvent {
     std::string path;
     /// `Route::D3Actor` only.
     i32 snoActor = -1;
+    /// `Route::D3System` only: the `.prt`, whether it stays where it spawned
+    /// (trigger type 25), and its mode-1 driver t.
+    i32 snoParticle = -1;
+    bool detached = false;
+    f32 driverT = 1.0f;
+    /// A D3System child's Death: the stop that ends it — 7 at once, 26 wound
+    /// down, 1 detached and wound down.
+    i32 stopType = 0;
     Matrix44f transform = Matrix44f::identity();
     // Transform events only. Zero when the emitter wants the child hidden this
     // frame without ending its life — an M2 model particle blinked off by
@@ -158,6 +170,15 @@ public:
         handles_[slot] = 0;
         if (handle != 0)
             pending_.push_back(Event(ChildModelEvent::Kind::Death, handle));
+    }
+
+    /// A handle for a child that holds no slot (a Diablo III event's system),
+    /// and an event addressed from this channel's owner; 0 when unbound.
+    u32 Mint() const {
+        return alloc_ ? alloc_() : 0;
+    }
+    ChildModelEvent Addressed(ChildModelEvent::Kind kind, u32 handle) const {
+        return Event(kind, handle);
     }
 
     /// Ends every child, in slot order, and forgets the slots.

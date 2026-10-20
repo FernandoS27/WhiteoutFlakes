@@ -40,6 +40,9 @@ inline constexpr u32 kUvSeedSalt = 0x2D32u;
 /// `ParticleSystem_TickEmitter`'s hard ceiling on live particles, and the
 /// smallest pool it grows to.
 inline constexpr i32 kMaxLiveParticles = 4096;
+/// The sphere the spawn-time frustum test puts at the spawn point, in `.prt`
+/// units (`ParticleSystem_Spawn` @0x71000AB754, 0x42480000).
+inline constexpr f32 kSpawnCullRadius = 50.0f;
 inline constexpr usize kMinPoolGrowth = 64;
 /// Foliage emits once, to at most this many, and then only sways.
 inline constexpr i32 kMaxWindSpringPopulation = 256;
@@ -66,10 +69,25 @@ enum class PrtFlag : u32 {
     /// Bit 2: a newborn's Z is the ground's under it, and a birth over no
     /// ground is dropped (`Particle_InitLifeAndSize` @0x71000B6D08). 538 files.
     PlaceOnGround = 0x4u,
+    /// Bit 3: no spawn-time frustum test (`ParticleSystem_Spawn` @0x71000AB754).
+    /// Set on all but 66 files.
+    SkipSpawnCull = 0x8u,
+    /// Bit 4: keep emitting while the system is off-screen. 299 files.
+    EmitOffscreen = 0x10u,
+    /// Bit 5: while the system is off-screen every particle and child actor
+    /// goes, each tick (`TickEmitter` @0x71000AEC84). 21,025 files.
+    ReleaseOffscreen = 0x20u,
     /// Bit 8: birth AT the emitter (skipping the lerp and its draw), and carry
     /// the live particles when the emitter moves.
     BirthAtEmitter = 0x100u,
-    /// Bit 10: the PARTICLE channels are sampled unwrapped (time mode 0).
+    /// Bit 9: a once-shot flip-book reaching its end retires the particle
+    /// (`ParticleSystem_ForEachParticle` @0x71000BDA94).
+    FlipbookRetires = 0x200u,
+    /// Bit 11: pre-simulate by the owning actor's age instead of
+    /// `tmPreSimulate`. 338 files.
+    PresimOwnerAge = 0x800u,
+    /// Bit 10: the PARTICLE channels are sampled unwrapped (time mode 0), and
+    /// only then does a particle die of age (`UpdateParticles` @0x71000BDC9C).
     ParticleUnwrapped = 0x400u,
     /// Bit 12: a uniform random initial roll, and for a child actor a second
     /// uniform turn about world X.
@@ -80,8 +98,21 @@ enum class PrtFlag : u32 {
     FollowGround = 0x2000u,
     /// Bit 28: ENABLES the `kDistanceEmissionMaxSpeed` clamp.
     ClampDistanceEmission = 0x10000000u,
+    /// Bit 16: the colour takes the ground's colour under the particle at
+    /// spawn (`sub_71000D5050`), whose default with no scene is black. 27 files.
+    GroundTint = 0x10000u,
+    /// Bit 18: the system stands in front of the camera every tick, keeps its
+    /// spawn-time rotation and is never culled (`TickEmitter` @0x71000AEDF0).
+    /// Rain, snow, full-screen vignettes: 35 files.
+    CameraRelative = 0x40000u,
+    /// Bit 26: the `flMaxDistance` kill radius, tested on the moved position
+    /// (`UpdateParticles` @0x71000BEB40).
+    KillRadius = 0x04000000u,
     /// Bit 29: carry by translation only, never by rotation.
     CarryWithoutRotation = 0x20000000u,
+    /// Bit 31: a newborn goes to the FRONT of the live list, so it draws under
+    /// the older ones (`EmitParticle` @0x71000B1CCC).
+    NewbornFirst = 0x80000000u,
 };
 
 inline constexpr bool Has(u32 prtFlags, PrtFlag f) {

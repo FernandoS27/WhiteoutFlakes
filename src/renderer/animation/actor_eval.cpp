@@ -376,16 +376,38 @@ void ApplyD3ParticleFrames(Actor& mi, const FrameState& state,
         auto* d3 = e.AsD3();
         if (!d3)
             return;
-        const i32 bone = d3->AttachBone();
-        Matrix44f m = mi.ScaledWorldTransform();
-        if (bone >= 0 && bone < static_cast<i32>(state.boneWorldMatrices.size()))
-            m = state.boneWorldMatrices[bone] * m;
-        // The hardpoint's own frame, inside the bone. Identity unless the
-        // event named a hardpoint, so a bone-attached or origin-attached
-        // emitter costs nothing here.
-        m = d3->AttachOffset() * m;
-        d3->SetModelToWorld(m);
-        d3->SetWorldPosition(whiteout::transform_point({0, 0, 0}, m));
+        d3->SetView(ctx.viewProj, ctx.camTarget);
+        // A detached system (trigger type 25) keeps where it fired.
+        Matrix44f m = d3->ModelToWorld();
+        if (d3->CameraRelative()) {
+            // Bit 18 (`TickEmitter` S:0x71000AEDF0): camera + flCameraDistScale
+            // x the eye's distance from its focus, along the view, every tick;
+            // the attach transform is ignored and the rotation is the spawn's.
+            const Vector3f fwd{-ctx.view.data[0][2], -ctx.view.data[1][2], -ctx.view.data[2][2]};
+            const Vector3f off{ctx.camTarget.x - ctx.camPos.x, ctx.camTarget.y - ctx.camPos.y,
+                               ctx.camTarget.z - ctx.camPos.z};
+            const f32 s = d3->D3Desc().cameraDistScale *
+                          std::sqrt(off.x * off.x + off.y * off.y + off.z * off.z);
+            const Vector3f p{ctx.camPos.x + fwd.x * s, ctx.camPos.y + fwd.y * s,
+                             ctx.camPos.z + fwd.z * s};
+            m.data[3][0] = p.x;
+            m.data[3][1] = p.y;
+            m.data[3][2] = p.z;
+            d3->SetModelToWorld(m);
+            d3->SetWorldPosition(p);
+        } else if (!d3->HoldsPlacement()) {
+            const i32 bone = d3->AttachBone();
+            m = mi.ScaledWorldTransform();
+            if (bone >= 0 && bone < static_cast<i32>(state.boneWorldMatrices.size()))
+                m = state.boneWorldMatrices[bone] * m;
+            // The hardpoint's own frame, inside the bone. Identity unless the
+            // event named a hardpoint, so a bone-attached or origin-attached
+            // emitter costs nothing here.
+            m = d3->AttachOffset() * m;
+            d3->SetModelToWorld(m);
+            d3->SetWorldPosition(whiteout::transform_point({0, 0, 0}, m));
+            d3->NotePlaced();
+        }
         d3->SetVisible(true);
         // Renderer units per Diablo III unit. The matrix above already carries
         // it, so the emitter's POSITION arrives scaled while every size, extent

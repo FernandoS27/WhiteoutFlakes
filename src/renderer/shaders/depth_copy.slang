@@ -23,7 +23,7 @@ struct DepthCopyCB
     float4x4 invViewProj;
     float4 cameraPos;     // .xyz; .w = 1 when a ground plane is in the copy
     float4 cameraForward; // .xyz; .w = the ground's height
-    float4 viewport;      // .xy size in pixels
+    float4 viewport;      // .xy size in pixels; .z = 1 writes device depth
 }
 
 [[vk::binding(WF_PS_CB_OFFSET + 0, 0)]] ConstantBuffer<DepthCopyCB> gCopy : register(b0);
@@ -50,6 +50,7 @@ float psDepthCopy(DepthCopyVSOut input) : SV_Target
     let d = gDepth.Load(int3(int2(input.position.xy), 0));
     let p = gCopy.proj;
     float depth = abs((p.y - d * p.w) / (d * p.z - p.x));
+    bool grounded = false;
 
     if (gCopy.cameraPos.w > 0.5)
     {
@@ -64,9 +65,18 @@ float psDepthCopy(DepthCopyVSOut input) : SV_Target
         if (gCopy.cameraPos.z > ground && dir.z < 0.0)
         {
             let hit = o + dir * ((ground - o.z) / dir.z);
-            depth = min(depth, dot(hit - gCopy.cameraPos.xyz, gCopy.cameraForward.xyz));
+            let g = dot(hit - gCopy.cameraPos.xyz, gCopy.cameraForward.xyz);
+            if (g < depth)
+            {
+                depth = g;
+                grounded = true;
+            }
         }
     }
+    // Device depth, for programs that invert it themselves (Diablo III's soft
+    // particles): the buffer's own value, or the ground's projected back.
+    if (gCopy.viewport.z > 0.5)
+        return grounded ? (p.y - depth * p.x) / (p.w - depth * p.z) : d;
     return depth;
 }
 

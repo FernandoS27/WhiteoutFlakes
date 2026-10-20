@@ -141,6 +141,12 @@ struct SamplerDesc {
 
     bool comparison = false;
     CompareOp comparisonFunc = CompareOp::LessEqual;
+
+    // Above 1, anisotropic filtering with this many taps, where the device
+    // supports it (clamped to its limit); the min/mag filters still say linear.
+    u32 maxAnisotropy = 1;
+    // Added to the computed mip level, as D3D's MipLODBias.
+    f32 mipLodBias = 0.0f;
 };
 
 enum class ShaderHandle : u64;

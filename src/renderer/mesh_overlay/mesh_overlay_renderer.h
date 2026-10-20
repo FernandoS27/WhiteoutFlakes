@@ -38,6 +38,9 @@ struct OverlayTarget {
     gfx::Format extra[3] = {gfx::Format::Unknown, gfx::Format::Unknown, gfx::Format::Unknown};
     u32 extraCount = 0;
     gfx::Format dsv = gfx::Format::Unknown;
+    // The target's alpha is a channel the frame reads (Diablo III's bloom
+    // mask), so the overlay leaves it as the surface wrote it.
+    bool keepAlpha = false;
 };
 
 struct OverlayDraw {
@@ -116,6 +119,7 @@ private:
         gfx::Format extra1 = gfx::Format::Unknown;
         gfx::Format extra2 = gfx::Format::Unknown;
         u32 extraCount = 0;
+        bool keepAlpha = false;
         gfx::Format dsv = gfx::Format::Unknown;
         auto operator<=>(const PsoKey&) const = default;
     };

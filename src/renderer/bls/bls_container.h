@@ -19,12 +19,15 @@ inline constexpr u32 kMtlbMagic = 0x424C544Du;        // Apple Metal library bin
 // (MTLB at +0x2C → Metal, DXBC at +0x50 → DX SM5).
 //   'DXBC' (0x43425844) — DX SM5 (v1.8 outer)
 //   'MTLB' (0x424C544D) — Apple Metal Library Binary (v1.8 outer)
+//   '05XD' (0x44583530) — DX SM4/SM5 (DXBC; v1.14 §3.2 inner) — the d3_shaders
+//                          engine target's D3D11 bundles
 //   '06XD' (0x44583630) — DX SM6 (DXIL inside DXBC; v1.14 §3.2 inner)
 //   'RIPS' (0x53504952) — Vulkan SPIR-V (v1.14 §3.6 opaque-blob)
 //   'LSLG' (0x474C534C) — OpenGL GLSL (v1.14 §3.6 opaque-blob)
 //   'LSGW' (0x5747534C) — WebGPU WGSL (v1.14 §3.6 opaque-blob)
 inline constexpr u32 kPlatformTag_DXBC = kDxbcMagic;   // 'DXBC' — v1.8 DX SM5
 inline constexpr u32 kPlatformTag_MTL = kMtlbMagic;    // 'MTLB' — v1.8 Apple Metal
+inline constexpr u32 kPlatformTag_DX5 = 0x44583530u;   // '05XD'
 inline constexpr u32 kPlatformTag_DX6 = 0x44583630u;   // '06XD'
 inline constexpr u32 kPlatformTag_SPIRV = 0x53504952u; // 'RIPS'
 inline constexpr u32 kPlatformTag_WGSL = 0x5747534Cu;  // 'LSGW' — WebGPU WGSL source

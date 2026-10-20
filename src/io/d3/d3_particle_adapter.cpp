@@ -1,5 +1,7 @@
 #include "io/d3/d3_particle_adapter.h"
 
+#include "io/d3/d3_effect_resolver.h"
+
 #include "io/d3/d3_sno_cache.h"
 #include "io/d3/d3_types.h"
 
@@ -186,6 +188,51 @@ std::shared_ptr<pd3::EmitterDesc> BuildD3EmitterDesc(const d3n::Particle& prt, i
     d->swayGustAmount = prt.flSwayGustAmount;
     d->swayBaseAmount = prt.flSwayBaseAmount;
 
+    d->maxInstances = prt.nMaxInstances;
+    if (cache && prt.snoPhysics.valid()) {
+        if (const auto phy = cache->Physics(prt.snoPhysics.id)) {
+            d->body.present = true;
+            d->body.flags = static_cast<u32>(phy->dwFlags);
+            d->body.drag = phy->flUnread2C;
+            d->body.gravityOffset = phy->accUnread30;
+            d->body.accelCap = phy->accUnread34;
+            d->body.randomMin = phy->accUnread3C;
+            d->body.randomRange = phy->accUnread40;
+        }
+    }
+    // The `.prt`'s own events, effect groups expanded. Only a system to spawn
+    // and a stop are served: sounds, lights, shakes and explosions name
+    // nothing this renderer draws, and no shipped event on these messages
+    // spawns an actor (re_round2 §1).
+    if (cache) {
+        for (const auto& mte : prt.arTriggeredEvents) {
+            const i32 msg = mte.eMessageType;
+            const bool served = msg == pd3::kPrtMsgSpawned || msg == pd3::kPrtMsgReleased ||
+                                msg == pd3::kPrtMsgStopping || msg == pd3::kPrtMsgParticleBorn ||
+                                msg == pd3::kPrtMsgParticleDied;
+            // All 2,038 shipped events carry sub-key 0, which is what every one
+            // of these messages matches against (`MsgTriggeredEvent_MatchesKey`).
+            if (!served || mte.tEvent.tConditions.nSubKey != 0)
+                continue;
+            std::vector<ResolvedEffect> fx;
+            ExpandD3TriggerEvent(mte.tEvent, *cache, {}, fx);
+            for (const ResolvedEffect& f : fx) {
+                if (f.kind == ResolvedEffect::Kind::Actor)
+                    continue;
+                pd3::PrtEvent e;
+                e.message = msg;
+                e.triggerType = f.triggerType;
+                e.key = f.key;
+                e.snoParticle = f.kind == ResolvedEffect::Kind::Particle ? f.sno : -1;
+                e.delay = static_cast<f32>(f.tmDelayMin) * kFrameToSeconds;
+                e.repeat = static_cast<f32>(f.tmRepeat) * kFrameToSeconds;
+                e.driverOverride = f.driverOverride;
+                e.driverT = f.driverT;
+                d->events.push_back(e);
+            }
+        }
+    }
+
     d->snoActor = prt.snoActor.valid() ? prt.snoActor.id : -1;
     if (cache && d->SpawnsChildActors()) {
         if (const auto actor = cache->Actor(d->snoActor)) {
@@ -259,6 +306,7 @@ std::shared_ptr<pd3::EmitterDesc> BuildD3EmitterDesc(const d3n::Particle& prt, i
     d->material.unfogged = false;
 
     d->DeriveCapabilities();
+    d->d3mat.billboardParams = d->BillboardParams();
     return d;
 }
 

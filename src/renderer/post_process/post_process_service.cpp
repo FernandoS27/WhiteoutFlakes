@@ -4,6 +4,7 @@
 #include "renderer/bls/bls_shader_cache.h"
 #include "renderer/render_target.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <cmath>
@@ -120,6 +121,35 @@ void PostProcessService::Init(gfx::IGFXDevice& gfx, gfx::GfxApi api,
         blitPs_ = gfx_->CreateShader(gfx::ShaderStage::Pixel, blitPs, blitPsN);
     }
 
+    // Diablo III's bloom programs, independent of the BLS bundles above.
+    auto mk = [&](gfx::ShaderStage stage, const u8* dxbc, usize dxbcN, const u8* spv, usize spvN,
+                  const u8* wgsl, usize wgslN, const u8* mtl, usize mtlN) {
+        switch (api) {
+        case gfx::GfxApi::Vulkan:
+            return spvN > 1 ? gfx_->CreateShader(stage, spv, spvN) : gfx::ShaderHandle::Invalid;
+        case gfx::GfxApi::WebGPU:
+            return wgslN > 1 ? gfx_->CreateShader(stage, wgsl, wgslN) : gfx::ShaderHandle::Invalid;
+        case gfx::GfxApi::Metal:
+            return mtlN > 1 ? gfx_->CreateShader(stage, mtl, mtlN) : gfx::ShaderHandle::Invalid;
+        default:
+            return dxbcN > 1 ? gfx_->CreateShader(stage, dxbc, dxbcN) : gfx::ShaderHandle::Invalid;
+        }
+    };
+#define WDX_D3_POSTFX(name)                                                                        \
+    k##name, sizeof(k##name), k##name##Spv, sizeof(k##name##Spv), k##name##Wgsl,                   \
+        sizeof(k##name##Wgsl), k##name##Mtl, sizeof(k##name##Mtl)
+    d3Vs_ = mk(gfx::ShaderStage::Vertex, WDX_D3_POSTFX(D3PostFxVS));
+    d3ShrinkPs_ = mk(gfx::ShaderStage::Pixel, WDX_D3_POSTFX(D3BloomShrinkPS));
+    d3BlurHPs_ = mk(gfx::ShaderStage::Pixel, WDX_D3_POSTFX(D3BloomBlurHPS));
+    d3BlurVPs_ = mk(gfx::ShaderStage::Pixel, WDX_D3_POSTFX(D3BloomBlurVPS));
+    d3SoftFocusPs_ = mk(gfx::ShaderStage::Pixel, WDX_D3_POSTFX(D3SoftFocusPS));
+#undef WDX_D3_POSTFX
+    d3Cb_ = gfx_->CreateBuffer({
+        .size = sizeof(f32) * 4,
+        .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
+        .ringSlotsHint = 16,
+    });
+
     extractCb_ = gfx_->CreateBuffer({
         .size = sizeof(BloomExtractCb),
         .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
@@ -161,6 +191,27 @@ void PostProcessService::Init(gfx::IGFXDevice& gfx, gfx::GfxApi api,
 void PostProcessService::Shutdown() {
     if (!gfx_)
         return;
+    for (gfx::PipelineHandle* p :
+         {&d3ShrinkPso_, &d3BlurHPso_, &d3BlurVPso_, &d3SoftFocusPso_, &d3BlitPso_}) {
+        if (*p != gfx::PipelineHandle::Invalid)
+            gfx_->Destroy(*p);
+        *p = gfx::PipelineHandle::Invalid;
+    }
+    for (gfx::ShaderHandle* s : {&d3Vs_, &d3ShrinkPs_, &d3BlurHPs_, &d3BlurVPs_, &d3SoftFocusPs_}) {
+        if (*s != gfx::ShaderHandle::Invalid)
+            gfx_->Destroy(*s);
+        *s = gfx::ShaderHandle::Invalid;
+    }
+    for (gfx::TextureHandle* t : {&d3Half_[0], &d3Half_[1], &d3Full_}) {
+        if (*t != gfx::TextureHandle::Invalid)
+            gfx_->Destroy(*t);
+        *t = gfx::TextureHandle::Invalid;
+    }
+    if (d3Cb_ != gfx::BufferHandle::Invalid)
+        gfx_->Destroy(d3Cb_);
+    d3Cb_ = gfx::BufferHandle::Invalid;
+    d3SceneFmt_ = gfx::Format::Unknown;
+    d3W_ = d3H_ = 0;
     if (extractPso_ != gfx::PipelineHandle::Invalid)
         gfx_->Destroy(extractPso_);
     if (blurPso_ != gfx::PipelineHandle::Invalid)
@@ -426,6 +477,112 @@ void PostProcessService::RunBloom(gfx::IGFXCommandList* cmd, const RenderTarget&
     //   bloomScratchB → hdrColor — restores the composited result to
     //   hdrColor so the tonemap pass downstream reads its usual source.
     RunBlit(cmd, target.bloomScratchB, target.hdrColor, target.width, target.height);
+}
+
+void PostProcessService::EnsureD3(const RenderTarget& target) {
+    const gfx::Format sceneFmt = target.hdrColorFormat;
+    constexpr gfx::Format kHalfFmt = gfx::Format::R16G16B16A16_FLOAT;
+    if (sceneFmt != d3SceneFmt_) {
+        for (gfx::PipelineHandle* p :
+             {&d3ShrinkPso_, &d3BlurHPso_, &d3BlurVPso_, &d3SoftFocusPso_, &d3BlitPso_}) {
+            if (*p != gfx::PipelineHandle::Invalid)
+                gfx_->Destroy(*p);
+            *p = gfx::PipelineHandle::Invalid;
+        }
+        auto pso = [&](gfx::ShaderHandle vs, gfx::ShaderHandle ps, gfx::Format rtv) {
+            if (vs == gfx::ShaderHandle::Invalid || ps == gfx::ShaderHandle::Invalid)
+                return gfx::PipelineHandle::Invalid;
+            gfx::GraphicsPipelineDesc d;
+            d.vs = vs;
+            d.ps = ps;
+            d.topology = gfx::PrimitiveTopology::TriangleList;
+            d.blend.enable = false;
+            d.depthStencil.depthTest = false;
+            d.depthStencil.depthWrite = false;
+            d.rasterizer.cull = gfx::CullMode::None;
+            d.rtvFormat = rtv;
+            d.dsvFormat = gfx::Format::Unknown;
+            return gfx_->CreateGraphicsPipeline(d);
+        };
+        d3ShrinkPso_ = pso(d3Vs_, d3ShrinkPs_, kHalfFmt);
+        d3BlurHPso_ = pso(d3Vs_, d3BlurHPs_, kHalfFmt);
+        d3BlurVPso_ = pso(d3Vs_, d3BlurVPs_, kHalfFmt);
+        d3SoftFocusPso_ = pso(d3Vs_, d3SoftFocusPs_, sceneFmt);
+        d3BlitPso_ = pso(blitVs_, blitPs_, sceneFmt);
+        d3SceneFmt_ = sceneFmt;
+        // The full-size scratch is in the scene's format.
+        if (d3Full_ != gfx::TextureHandle::Invalid)
+            gfx_->Destroy(d3Full_);
+        d3Full_ = gfx::TextureHandle::Invalid;
+        d3W_ = d3H_ = 0;
+    }
+    if (target.width != d3W_ || target.height != d3H_) {
+        for (gfx::TextureHandle* t : {&d3Half_[0], &d3Half_[1], &d3Full_}) {
+            if (*t != gfx::TextureHandle::Invalid)
+                gfx_->Destroy(*t);
+        }
+        const i32 hw = (std::max)(1, target.width / 2);
+        const i32 hh = (std::max)(1, target.height / 2);
+        d3Half_[0] = gfx_->CreateColorTarget(hw, hh, kHalfFmt);
+        d3Half_[1] = gfx_->CreateColorTarget(hw, hh, kHalfFmt);
+        d3Full_ = gfx_->CreateColorTarget(target.width, target.height, sceneFmt);
+        d3W_ = target.width;
+        d3H_ = target.height;
+    }
+}
+
+void PostProcessService::RunD3Bloom(gfx::IGFXCommandList* cmd, const RenderTarget& target) {
+    if (!gfx_ || !cmd || target.hdrColor == gfx::TextureHandle::Invalid || target.width <= 0 ||
+        target.height <= 0)
+        return;
+    EnsureD3(target);
+    if (d3ShrinkPso_ == gfx::PipelineHandle::Invalid || d3BlurHPso_ == gfx::PipelineHandle::Invalid ||
+        d3BlurVPso_ == gfx::PipelineHandle::Invalid ||
+        d3SoftFocusPso_ == gfx::PipelineHandle::Invalid ||
+        d3BlitPso_ == gfx::PipelineHandle::Invalid || d3Half_[0] == gfx::TextureHandle::Invalid ||
+        d3Half_[1] == gfx::TextureHandle::Invalid || d3Full_ == gfx::TextureHandle::Invalid)
+        return;
+
+    const i32 hw = (std::max)(1, target.width / 2);
+    const i32 hh = (std::max)(1, target.height / 2);
+    const f32 clear[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    // `targetDimensions`: one texel of the half-size source.
+    if (void* m = gfx_->MapBuffer(d3Cb_)) {
+        const f32 cb[4] = {static_cast<f32>(hw), static_cast<f32>(hh), 1.0f / static_cast<f32>(hw),
+                           1.0f / static_cast<f32>(hh)};
+        std::memcpy(m, cb, sizeof(cb));
+        gfx_->UnmapBuffer(d3Cb_);
+    }
+    auto draw = [&](gfx::PipelineHandle pso, gfx::TextureHandle dst, i32 w, i32 h,
+                    gfx::TextureHandle t0, gfx::TextureHandle t1) {
+        cmd->BeginRenderPass(dst, gfx::TextureHandle::Invalid, clear, 1.0f, 0);
+        cmd->SetViewport({0, 0, static_cast<f32>(w), static_cast<f32>(h), 0, 1});
+        cmd->BindPipeline(pso);
+        cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, d3Cb_);
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, t0);
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, 1,
+                                t1 != gfx::TextureHandle::Invalid ? t1 : t0);
+        cmd->BindSampler(gfx::ShaderStage::Pixel, 0, linearSampler_);
+        cmd->BindSampler(gfx::ShaderStage::Pixel, 1, linearSampler_);
+        cmd->Draw(3, 0);
+        cmd->EndRenderPass();
+    };
+
+    draw(d3ShrinkPso_, d3Half_[0], hw, hh, target.hdrColor, gfx::TextureHandle::Invalid);
+    for (int i = 0; i < 3; ++i) {
+        draw(d3BlurHPso_, d3Half_[1], hw, hh, d3Half_[0], gfx::TextureHandle::Invalid);
+        draw(d3BlurVPso_, d3Half_[0], hw, hh, d3Half_[1], gfx::TextureHandle::Invalid);
+    }
+    draw(d3SoftFocusPso_, d3Full_, target.width, target.height, target.hdrColor, d3Half_[0]);
+
+    const f32 clearLoad[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    cmd->BeginRenderPass(target.hdrColor, gfx::TextureHandle::Invalid, clearLoad, 1.0f, 0);
+    cmd->SetViewport({0, 0, static_cast<f32>(target.width), static_cast<f32>(target.height), 0, 1});
+    cmd->BindPipeline(d3BlitPso_);
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, d3Full_);
+    cmd->BindSampler(gfx::ShaderStage::Pixel, 0, linearSampler_);
+    cmd->Draw(3, 0);
+    cmd->EndRenderPass();
 }
 
 } // namespace whiteout::flakes::renderer::post_process

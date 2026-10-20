@@ -171,8 +171,10 @@ std::vector<u8> EncodeGroup(i32 sno, i32 selectMode,
         const auto& ev = items[i].second;
         put(te + 0, ev.eTriggerType);
         put(te + 4, ev.tConditions.nChance);
+        put(te + 8, ev.tConditions.tmDelayMin);
         put(te + 44, ev.tPayload.eSnoGroup);
         put(te + 48, ev.tPayload.dwNameHandle);
+        put(te + 52, ev.dwUnknown34);
         std::memcpy(b.data() + te + 68, ev.tHardpoint0.szName.c_str(),
                     std::min<std::size_t>(63, ev.tHardpoint0.szName.size()));
     }
@@ -695,11 +697,21 @@ TEST_CASE("d3 effect: only a spawn type spawns", "[d3][effect]") {
     MapProvider prov;
     wio::D3SnoCache cache(&prov);
 
-    // Type 7 is "stop every tracked instance carrying this tag" — the payload
-    // names what to stop, not what to start. Reading the group alone would
-    // start it instead, which is the one way this resolver could turn a stop
-    // into a spawn.
-    for (i32 type : {7, 26, 4, 11, 16}) {
+    // Types 1, 7 and 26 stop what carries their key — whatever payload they
+    // name, they never start it. Reading the group alone would, which is the
+    // one way this resolver could turn a stop into a spawn.
+    for (i32 type : {1, 7, 26}) {
+        auto ev = ParticleEvent(90);
+        ev.eTriggerType = type;
+        ev.dwUnknown34 = 44;
+        std::vector<wd3::ResolvedEffect> out;
+        wd3::ExpandD3TriggerEvent(ev, cache, {}, out);
+        REQUIRE(out.size() == 1);
+        CHECK(out[0].kind == wd3::ResolvedEffect::Kind::Stop);
+        CHECK(out[0].triggerType == type);
+        CHECK(out[0].key == 44u);
+    }
+    for (i32 type : {4, 11, 16}) {
         auto ev = ParticleEvent(90);
         ev.eTriggerType = type;
         std::vector<wd3::ResolvedEffect> out;
@@ -872,4 +884,52 @@ TEST_CASE("d3 effect: a .prt is an authoring site of its own", "[d3][effect][cor
     CHECK(roots == 1388);
     CHECK(nested == 278);
     CHECK(nestedDistinct.size() == 186);
+}
+
+TEST_CASE("d3 effect: a group's delay adds to its items, and a stop keeps its key",
+          "[d3][effect]") {
+    // `TriggerEvent_QueueOrPlay` (S:0x71000C80F0) defers the group's play and
+    // then each item on its own: FistOfHeavens starts key 95 and stops it with
+    // a type-7 item 19 ticks later.
+    auto start = ParticleEvent(80);
+    start.dwUnknown34 = 95;
+    start.tConditions.tmDelayMin = 2;
+    d3n::TriggerEvent stop;
+    stop.eTriggerType = 7;
+    stop.tConditions.nChance = 255;
+    stop.tConditions.tmDelayMin = 19;
+    stop.dwUnknown34 = 95;
+    stop.tPayload.dwNameHandle = -1;
+
+    MapProvider prov;
+    prov.Add(910, EncodeGroup(910, 2, {{100, start}, {100, stop}}));
+    wio::D3SnoCache cache(&prov);
+
+    auto play = GroupEvent(910);
+    play.tConditions.tmDelayMin = 10;
+    std::vector<wd3::ResolvedEffect> out;
+    wd3::ExpandD3TriggerEvent(play, cache, {}, out);
+    REQUIRE(out.size() == 2);
+    CHECK(out[0].kind == wd3::ResolvedEffect::Kind::Particle);
+    CHECK(out[0].key == 95u);
+    CHECK(out[0].tmDelayMin == 12);
+    CHECK(out[1].kind == wd3::ResolvedEffect::Kind::Stop);
+    CHECK(out[1].triggerType == 7);
+    CHECK(out[1].key == 95u);
+    CHECK(out[1].tmDelayMin == 29);
+}
+
+TEST_CASE("d3 effect: the ten weapon aliases (TriggerEvent_Execute 0x7100211040)",
+          "[d3][effect]") {
+    std::string_view weapon, target;
+    REQUIRE(wd3::SplitD3WeaponAlias("HP_leftWeapon:HP_physics2", weapon, target));
+    CHECK(weapon == "HP_leftWeapon");
+    CHECK(target == "HP_physics2");
+    REQUIRE(wd3::SplitD3WeaponAlias("hp_rightweapon:hp_uniquefx", weapon, target));
+    CHECK(weapon == "HP_rightWeapon");
+    CHECK(target == "HP_uniqueFX");
+    // Whole names only: the engine matches them by hash.
+    CHECK_FALSE(wd3::SplitD3WeaponAlias("HP_leftWeapon:HP_physics5", weapon, target));
+    CHECK_FALSE(wd3::SplitD3WeaponAlias("HP_leftWeapon", weapon, target));
+    CHECK_FALSE(wd3::SplitD3WeaponAlias("HP_head:HP_physics1", weapon, target));
 }

@@ -78,12 +78,26 @@ bool EvalDriver(const Driver& d, const DriverInputs& in, f32& outMultiplier) {
     case 6:
         t = in.heightNorm;
         break;
+    case 1:
+        // The spawn's driver scalar: `TriggerEvent_Spawn` (@0x71003411B8) puts
+        // 1.0 there unless the event overrides it (re_items.md §5).
+        t = in.spawnScalar;
+        break;
+    case 4:
+    case 5:
+    case 8:
+    case 9:
+    case 12:
+    case 13:
+        // The actor modes find no actor and leave 1.0
+        // (`InterpolationDriver_Evaluate` @0x7100374760).
+        t = 1.0f;
+        break;
     default:
-        // Every other mode reads gameplay state a viewer lacks; behaving as
-        // mode 0 is the honest answer (6,209 of 798,941 paths, §12.4, §30.6).
+        // 2, 7, 10 and 11: inputs not traced, so the sample is left alone.
         return false;
     }
-    t = std::clamp(t, 0.0f, 1.0f);
+    // No clamp: `InterpolationScalar_Evaluate` is `lo + t * (hi - lo)` for any t.
     outMultiplier = d.lo + t * (d.hi - d.lo);
     return true;
 }

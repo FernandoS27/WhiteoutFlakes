@@ -403,6 +403,12 @@ TEST_CASE("D3 vertex record: the offsets the shader's input layout assumes", "[d
     // Both vertex colours in one element: a second COLOR would need semantic
     // index 1, which this toolchain cannot round-trip (Slang emits COLOR10).
     CHECK(col->format == flakes::gfx::Format::R16G16B16A16_UNORM);
+    // The file's binormal bytes, last: the one packed field the floats above
+    // cannot reproduce, which the retail programs read.
+    const auto* bin = find(VertexSemantic::Tangent, 1);
+    REQUIRE(bin);
+    CHECK(bin->format == flakes::gfx::Format::R8G8B8A8_UINT);
+    CHECK(bin->offset == 64);
 }
 
 TEST_CASE("D3 vertex decoders: the packing the geometry test cannot see", "[d3]") {

@@ -73,6 +73,11 @@ struct ParticleState {
 
     f32 rollAngle = 0.0f; ///< particle+204, wrapped into [0, 2pi]
 
+    /// A type-9 particle's solver body, in `.prt` units: where the step put it
+    /// and how fast it goes (`ParticleBodySolver_AddBody` S:0x71001F94E0).
+    Vector3f bodyPos{0, 0, 0};
+    Vector3f bodyVel{0, 0, 0};
+
     // Per-frame appearance, refreshed by the step and read by the builder.
     f32 size = 1.0f;   ///< particle+212, clamped to [1e-4, 999]
     /// particle+0xD0 — ch5 x ch35. An OPACITY, not a size: see @ref D3OpacityByte.

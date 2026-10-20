@@ -90,11 +90,12 @@ private:
     struct PendingSmp {
         SamplerHandle sampler{};
     };
-    // Sized to match kCbBindingCount / kSrvBindingCount /
-    // kSamplerBindingCount: VS in [0, kStageBindingShift), PS upper.
+    // Sized to match kCbBindingCount / kSrvImageCount /
+    // kSamplerBindingCount: VS in [0, kStageBindingShift), PS upper, and the
+    // SRVs' PS t16..t19 last (SrvBindingOf).
     std::array<PendingCb, 32> pendingCBs_{};
-    std::array<PendingSrv, 32> pendingSRVs_{};
-    std::array<PendingSmp, 32> pendingSamplers_{};
+    std::array<PendingSrv, 36> pendingSRVs_{};
+    std::array<PendingSmp, 36> pendingSamplers_{};
     // Indexed like kStorageBindings; offset captured at Bind like the CBs.
     std::array<PendingCb, 7> pendingStorage_{};
     bool cbSetDirty_ = false;

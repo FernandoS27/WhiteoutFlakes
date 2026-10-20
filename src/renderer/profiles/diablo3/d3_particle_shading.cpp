@@ -5,7 +5,10 @@
 #include "io/d3/d3_types.h"
 #include "renderer/assets/sampler_asset_manager.h"
 #include "renderer/assets/texture_asset_manager.h"
+#include "renderer/debug/draw_trace.h"
 #include "renderer/model/model_instance.h"
+#include "renderer/particle/d3/d3_orientation.h"
+#include "renderer/profiles/diablo3/diablo3_profile.h"
 #include "renderer/profiles/diablo3/d3_standard_shading.h"
 #include "renderer/profiles/diablo3/d3_surface_table.h"
 #include "renderer/render_pipeline.h"
@@ -14,7 +17,11 @@
 #include <whiteout/sno/d3/native/types.h>
 
 #include <algorithm>
+#include <bit>
+#include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <cstring>
 #include <span>
 #include <string>
 #include <string_view>
@@ -157,6 +164,7 @@ void D3ResolveParticleMaterial(const d3n::Particle& prt, ::whiteout::flakes::io:
 
     out.passResolved = true;
     out.distortion = pass.distortion;
+    out.renderPhase = pass.renderPhase;
     out.blendEnable = pass.blendEnable;
     out.blendSrc = pass.blendSrc;
     out.blendDst = pass.blendDst;
@@ -170,6 +178,24 @@ void D3ResolveParticleMaterial(const d3n::Particle& prt, ::whiteout::flakes::io:
     out.alphaTest = pass.alphaTestEnable ? static_cast<f32>(pass.alphaRef) / 255.0f : 0.0f;
     out.effectFile = pass.effectFile;
     out.pixelEntry = pass.pixelEntry;
+    out.constantColor = pass.constantColor;
+    out.lightCaps = {static_cast<u8>(pass.lightCaps.directional), static_cast<u8>(pass.lightCaps.point),
+                     static_cast<u8>(pass.lightCaps.spot), static_cast<u8>(pass.lightCaps.cylindrical),
+                     static_cast<u8>(pass.lightCaps.pointLinear)};
+    // The retail programs' half: the pass's program pair, and its stages in
+    // the order they take registers.
+    if (const auto shaders = io::D3ResolveShaders(prt.tMaterial, cache)) {
+        const u32 p = io::D3ScenePassIndex(*shaders);
+        out.retailProgram = io::D3ProgramKeyFor(*shaders, p);
+        out.retailStageCount = 0;
+        for (const auto& st : shaders->arRenderPasses[p].arTextureStages) {
+            if (out.retailStageCount >= out.retailStages.size())
+                break;
+            out.retailStages[out.retailStageCount++] = {st.dwTextureType, io::D3StageWrapBits(st),
+                                                        static_cast<u32>(st.dwFilter),
+                                                        st.flMipMapLodBias};
+        }
+    }
 
     // Which program the pass names, and where its flow maps sit. A flow shader
     // reads its LAST texcoord slots as distortion rather than as colour, and
@@ -465,6 +491,13 @@ void D3ParticleShading::ReleaseGpu() {
     }
     psos_.clear();
     vb_.Release(*gfxDev);
+    retailVb_.Release(*gfxDev);
+    for (auto& [k, pso] : retailPsos_)
+        if (pso != gfx::PipelineHandle::Invalid)
+            gfxDev->Destroy(pso);
+    retailPsos_.clear();
+    retail_.ReleaseGpu();
+    retailReady_ = false;
     for (gfx::BufferHandle* b : {&vsCb_, &psCb_}) {
         if (*b != gfx::BufferHandle::Invalid)
             gfxDev->Destroy(*b);
@@ -479,9 +512,17 @@ void D3ParticleShading::ReleaseGpu() {
 bool D3ParticleShading::BeginFrame(const std::vector<Vertex>& vertices,
                                    const particle::D3VertexStream& uv) {
     frameReady_ = false;
+    retailReady_ = false;
     auto* gfxDev = rs_.Pipeline().Gfx();
     if (!gfxDev || vertices.empty())
         return false;
+    if (uv.retail.size() == vertices.size()) {
+        retailReady_ = retailVb_.Upload<particle::D3RetailParticleVertex>(
+            *gfxDev, static_cast<i32>(vertices.size()), 4096,
+            [&](particle::D3RetailParticleVertex* dst) {
+                std::copy(uv.retail.begin(), uv.retail.end(), dst);
+            });
+    }
     // A length mismatch means an emitter reached the shared stream without its
     // texcoords; packing anyway would read whatever the last frame left there.
     if (uv.uv01.size() != vertices.size() || uv.uv23.size() != vertices.size() ||
@@ -539,6 +580,15 @@ gfx::PipelineHandle D3ParticleShading::GetOrBuildPso(const pd3::MaterialDesc& m,
     desc.ps = ps_;
     desc.inputLayout = std::span<const gfx::InputElement>(elements);
     desc.inputSlotStrides[0] = sizeof(D3ParticleVertex);
+    FillPassState(desc, m, frame);
+
+    const gfx::PipelineHandle pso = gfxDev->CreateGraphicsPipeline(desc);
+    psos_[key] = pso;
+    return pso;
+}
+
+void D3ParticleShading::FillPassState(gfx::GraphicsPipelineDesc& desc, const pd3::MaterialDesc& m,
+                                      const D3ParticleFrameInputs& frame) {
     desc.topology = gfx::PrimitiveTopology::TriangleList;
     desc.blend.enable = m.blendEnable;
     desc.blend.srcColor = D3BlendFactor(m.blendSrc, gfx::BlendFactor::SrcAlpha);
@@ -572,17 +622,21 @@ gfx::PipelineHandle D3ParticleShading::GetOrBuildPso(const pd3::MaterialDesc& m,
     // Writes SV_Target0 alone; the extra attachments are declared only to match
     // the host pass and must keep their cleared contents.
     desc.extraColorWrite = false;
-
-    const gfx::PipelineHandle pso = gfxDev->CreateGraphicsPipeline(desc);
-    psos_[key] = pso;
-    return pso;
 }
 
 bool D3ParticleShading::Draw(gfx::IGFXCommandList* cmd, const particle::EmitterDrawList& dl,
                              const D3ParticleFrameInputs& frame, const model::Actor* owner) {
-    if (!cmd || !IsAvailable() || !dl.material.d3)
+    lastRetail_ = false;
+    if (!cmd || !dl.material.d3)
         return false;
     const pd3::MaterialDesc& m = *dl.material.d3;
+    if (retailReady_ && rs_.Settings().D3RetailProgramsEnabled() &&
+        DrawRetail(cmd, dl, frame, owner, m)) {
+        lastRetail_ = true;
+        return true;
+    }
+    if (!IsAvailable())
+        return false;
     auto* gfxDev = rs_.Pipeline().Gfx();
     if (!gfxDev)
         return false;
@@ -664,6 +718,186 @@ bool D3ParticleShading::Draw(gfx::IGFXCommandList* cmd, const particle::EmitterD
         cmd->BindShaderResource(gfx::ShaderStage::Pixel, i,
                                 tex != gfx::TextureHandle::Invalid ? tex : defaults.White);
         cmd->BindSampler(gfx::ShaderStage::Pixel, i, rs_.Samplers().WrapVariant(wrap));
+    }
+
+    cmd->Draw(dl.vertexCount, dl.vertexOffset);
+    return true;
+}
+
+gfx::PipelineHandle D3ParticleShading::GetOrBuildRetailPso(const pd3::MaterialDesc& m,
+                                                           const D3ParticleFrameInputs& frame,
+                                                           const D3RetailPrograms::Pair& prog) {
+    const std::pair<u64, u64> key{PsoKeyOf(m, frame),
+                                  static_cast<u64>(prog.vsIndex) | (static_cast<u64>(prog.psIndex) << 16) |
+                                      (static_cast<u64>(std::bit_cast<u32>(m.depthBias)) << 32)};
+    if (auto it = retailPsos_.find(key); it != retailPsos_.end())
+        return it->second;
+    auto* gfxDev = rs_.Pipeline().Gfx();
+    if (!gfxDev)
+        return gfx::PipelineHandle::Invalid;
+
+    // Retail's vertex, element for element (the engine target's
+    // FlakesParticleStream): digit-free semantics, locations in this order.
+    using V = particle::D3RetailParticleVertex;
+    const gfx::InputElement elements[] = {
+        {"POSITION", 0, gfx::Format::R32G32B32_FLOAT, offsetof(V, corner), 0},
+        {"COLOR", 0, gfx::Format::R8G8B8A8_UNORM, offsetof(V, color0), 0},
+        {"COLORB", 0, gfx::Format::R8G8B8A8_UNORM, offsetof(V, color1), 0},
+        {"TEXCOORD", 0, gfx::Format::R8G8B8A8_UINT, offsetof(V, uv), 0},
+        {"TEXCOORDB", 0, gfx::Format::R8G8B8A8_UINT, offsetof(V, uv) + 4, 0},
+        {"TEXCOORDC", 0, gfx::Format::R8G8B8A8_UINT, offsetof(V, uv) + 8, 0},
+        {"TEXCOORDD", 0, gfx::Format::R8G8B8A8_UINT, offsetof(V, uv) + 12, 0},
+        {"TEXCOORDE", 0, gfx::Format::R8G8B8A8_UINT, offsetof(V, orientation), 0},
+        {"TEXCOORDF", 0, gfx::Format::R32G32B32A32_FLOAT, offsetof(V, centre), 0},
+    };
+    gfx::GraphicsPipelineDesc desc{};
+    desc.vs = retail_.Shader(prog.vsIndex);
+    desc.ps = retail_.Shader(prog.psIndex);
+    desc.inputLayout = std::span<const gfx::InputElement>(elements);
+    desc.inputSlotStrides[0] = sizeof(V);
+    FillPassState(desc, m, frame);
+    // The rasteriser's bias, as `RenderDev_SetDepthBias` (W:0x73D940) sets it.
+    if (m.depthBias != 0.0f) {
+        desc.rasterizer.depthBias = static_cast<i32>(std::lround(m.depthBias * 16777216.0f));
+        desc.rasterizer.slopeScaledDepthBias = m.depthBias > 0.0f ? 1.5f : 0.0f;
+    }
+    const gfx::PipelineHandle pso = gfxDev->CreateGraphicsPipeline(desc);
+    retailPsos_[key] = pso;
+    return pso;
+}
+
+bool D3ParticleShading::DrawRetail(gfx::IGFXCommandList* cmd, const particle::EmitterDrawList& dl,
+                                   const D3ParticleFrameInputs& frame, const model::Actor* owner,
+                                   const pd3::MaterialDesc& m) {
+    auto* gfxDev = rs_.Pipeline().Gfx();
+    if (!gfxDev || retailVb_.Handle() == gfx::BufferHandle::Invalid)
+        return false;
+    D3RetailPrograms::Pair prog;
+    D3RetailMiss miss = m.passResolved
+                            ? retail_.Find(m.retailProgram, prog, kD3RetailStreamParticle)
+                            : D3RetailMiss::NoPass;
+    gfx::PipelineHandle pso = gfx::PipelineHandle::Invalid;
+    if (miss == D3RetailMiss::None) {
+        pso = GetOrBuildRetailPso(m, frame, prog);
+        if (pso == gfx::PipelineHandle::Invalid)
+            miss = D3RetailMiss::Pso;
+    }
+    if (debug::DrawTraceEnabled() &&
+        traced_.insert({m.retailProgram.psHash, m.retailProgram.vsHash}).second) {
+        if (miss == D3RetailMiss::None)
+            std::fprintf(stderr, "[d3] particle %s ps %08x vs %08x: retail %s + %s\n",
+                         m.pixelEntry.c_str(), m.retailProgram.psHash, m.retailProgram.vsHash,
+                         D3RetailPrograms::SlotName(prog.vsIndex).c_str(),
+                         D3RetailPrograms::SlotName(prog.psIndex).c_str());
+        else
+            std::fprintf(stderr, "[d3] particle %s ps %08x vs %08x: fallback (%s)\n",
+                         m.pixelEntry.c_str(), m.retailProgram.psHash, m.retailProgram.vsHash,
+                         D3RetailMissName(miss));
+    }
+    if (miss != D3RetailMiss::None)
+        return false;
+
+    // The quads are world positions in renderer units; matWorld takes them to
+    // the game's, which the lights and the soft fade are written in.
+    constexpr f32 kScale = Diablo3Profile::kD3UnitsToRendererUnits;
+    const D3UnitMatrices game =
+        D3ToGameUnits(Matrix44f::identity(), frame.view, frame.projection, kScale);
+
+    const LightingMode lighting = rs_.Settings().GetLightingMode();
+    // The hero light at the owner's HP_light, as the opaque passes place it.
+    Vector3f hero = kD3HeroLightFallback;
+    if (owner) {
+        const auto* table = core::SurfaceTableCast<D3SurfaceTable>(owner->render.surfaceTable.get());
+        hero = whiteout::transform_point(
+            table ? table->HeroLight() : kD3HeroLightFallback,
+            D3ToGameUnits(owner->ScaledWorldTransform(), Matrix44f::identity(),
+                          Matrix44f::identity(), kScale)
+                .world);
+    }
+    const auto rig = rigs_.Rig(lighting, hero, rs_.Scene().ActiveContentProvider());
+    const D3LightCaps caps{m.lightCaps[0], m.lightCaps[1], m.lightCaps[2], m.lightCaps[3],
+                           m.lightCaps[4]};
+    D3CBLights lights;
+    D3UploadLights(lights, rig, D3ParticleLightScale(), caps, game.view);
+    if (void* p = gfxDev->MapBuffer(retail_.LightsCb())) {
+        std::memcpy(p, &lights, sizeof(lights));
+        gfxDev->UnmapBuffer(retail_.LightsCb());
+    }
+
+    const f32 w = static_cast<f32>(
+        frame.width ? frame.width : static_cast<u32>((std::max)(rs_.Pipeline().Width(), 1)));
+    const f32 h = static_cast<f32>(
+        frame.height ? frame.height : static_cast<u32>((std::max)(rs_.Pipeline().Height(), 1)));
+    if (auto* c = static_cast<D3CBMain*>(gfxDev->MapBuffer(retail_.MainCb()))) {
+        D3FillNeutralMain(*c);
+        // Transposed: the programs `dp4` each register against the vertex.
+        const Matrix44f worldView = game.world * game.view;
+        c->matWorld = game.world.transpose();
+        c->matView = game.view.transpose();
+        c->matWorldView = worldView.transpose();
+        c->matWorldViewProj = (worldView * game.projection).transpose();
+        c->matProjection = game.projection.transpose();
+        c->matWorldIrrad = (game.world * D3LightRigs::IrradianceTurn(lighting)).transpose();
+        // `Particle_DrawBatch` sets constant 32 itself (W:0x77C2B4).
+        c->wpPlayer = {0.0f, 1.0f, 0.0f, 1.0f};
+        c->Factor = D3UnpackConstantColor(m.constantColor);
+        c->billboardParams = m.billboardParams;
+        // `View_RebuildMatrices` (W:0x895755): the camera's right, up and back
+        // through `Quat_FromMat33`. The view's columns are those axes.
+        const Matrix44f& v = frame.view;
+        const Quaternion q = pd3::QuatFromBasisRows({v.data[0][0], v.data[1][0], v.data[2][0]},
+                                                    {v.data[0][1], v.data[1][1], v.data[2][1]},
+                                                    {v.data[0][2], v.data[1][2], v.data[2][2]});
+        c->qCameraBillboard = {q.x, q.y, q.z, q.w};
+        c->alphaTestRef = {m.alphaTest, m.alphaTest, m.alphaTest, m.alphaTest};
+        c->windowResolution = {1.0f / w, 1.0f / h, w, h};
+        c->targetDimensions = {w, h, 1.0f / w, 1.0f / h};
+        c->cameraParams = {-game.projection.data[3][2], -game.projection.data[2][2], 0.0f, 0.0f};
+        c->colLight = lights.lightPoints[0].colDiffuse;
+        gfxDev->UnmapBuffer(retail_.MainCb());
+    }
+
+    cmd->BindPipeline(pso);
+    cmd->BindVertexBuffer(0, retailVb_.Handle(), sizeof(particle::D3RetailParticleVertex));
+    for (const gfx::ShaderStage stage : {gfx::ShaderStage::Vertex, gfx::ShaderStage::Pixel}) {
+        cmd->BindConstantBuffer(stage, 0, retail_.MainCb());
+        cmd->BindConstantBuffer(stage, 2, retail_.LightsCb());
+    }
+
+    // Textures by the declared stage's position: the layer of its type, the
+    // scene depth for the soft fade's stage, black for a declared stage the
+    // material leaves empty (retail's opaque-black core asset).
+    const auto& defaults = rs_.Textures().GetDefaults();
+    const u32 aniso = rs_.Settings().TextureAnisotropy();
+    const gfx::TextureHandle depth = frame.sceneDepth;
+    for (u32 r = 0; r < 32; ++r) {
+        const pd3::MaterialDesc::RetailStage* st =
+            r < m.retailStageCount ? &m.retailStages[r] : nullptr;
+        if ((prog.ps->textures >> r) & 1u) {
+            gfx::TextureHandle tex = core_.Get(io::D3CoreTexture::Black);
+            if (st && st->type == io::kD3TextureTypeSceneDepth) {
+                // No copy this frame reads as nothing in front: far away.
+                tex = depth != gfx::TextureHandle::Invalid ? depth : defaults.White;
+            } else if (st) {
+                for (u32 i = 0; i < m.layerCount; ++i) {
+                    if (m.layers[i].rawType != st->type)
+                        continue;
+                    gfx::TextureHandle t = gfx::TextureHandle::Invalid;
+                    if (owner && owner->render.textures && m.layers[i].textureId >= 0)
+                        t = owner->render.textures->Get(m.layers[i].textureId);
+                    // Not resident yet: white, so the sprite is not cut out.
+                    tex = t != gfx::TextureHandle::Invalid ? t : defaults.White;
+                    break;
+                }
+            }
+            cmd->BindShaderResource(gfx::ShaderStage::Pixel, r, tex);
+        }
+        if ((prog.ps->samplers >> r) & 1u) {
+            const gfx::SamplerHandle s =
+                st ? rs_.Samplers().D3Stage(st->wrapBits, st->filter, st->lodBias, aniso)
+                   : rs_.Samplers().WrapVariant(0x3u);
+            cmd->BindSampler(gfx::ShaderStage::Pixel, r, s);
+        }
     }
 
     cmd->Draw(dl.vertexCount, dl.vertexOffset);

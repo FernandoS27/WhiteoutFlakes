@@ -133,9 +133,9 @@ param(
     # Aim target for turrets, model space, as three components.
     [double[]]$Aim,
 
-    # GATE G7 — the Diablo III arm. Same shape as -M3: its own corpus root and
-    # corpus file, and its own baselines (`d3`). The corpus is the extracted
-    # `.app` tree, not the install, so this needs no CASC.
+    # GATE G7 — the Diablo III arm: its own corpus file and baselines (`d3`,
+    # `d3hd`). Its lines are storage paths (`Base/Appearance/<name>.app`) read
+    # from the Diablo III install's CASC, as the -M2 arm reads WoW's.
     #
     # Its baselines are PROGRESSIVE, for -M3Anim's reason: every D3 phase
     # legitimately changes what D3 draws, so re-recording is the expected
@@ -331,10 +331,8 @@ if ($M3Particle) {
     }
 }
 if ($D3) {
-    $mode = 'd3'
-    if (-not $PSBoundParameters.ContainsKey('CorpusRoot')) {
-        $CorpusRoot = 'C:/Projects/WhiteoutLib/Corpus/D3'
-    }
+    # Keeps -Hd and -Unlit in the key: `d3` alone made the HD run overwrite the SD baselines.
+    $mode = 'd3' + ($mode -replace '^sd', '')
     if (-not $PSBoundParameters.ContainsKey('CorpusFile')) {
         $CorpusFile = "$PSScriptRoot/../tools/particle_diff/corpus_d3.txt"
     }
@@ -408,7 +406,8 @@ $entries = Get-Content $CorpusFile |
         }
         # The D3 corpus also carries scenario tokens (its paths have no
         # spaces): `equip=slot:Item[,slot:Item...]`, `dye=slot:N[,...]`,
-        # `sheathed=on`, and `tag=` to name the baseline so two scenarios of
+        # `sheathed=on`, `dist=` for the camera (a scene tile is far bigger
+        # than an actor), and `tag=` to name the baseline so two scenarios of
         # one model do not collide.
         if ($D3 -and ($line -match '\s')) {
             $tok = $line -split '\s+'
@@ -424,6 +423,7 @@ $entries = Get-Content $CorpusFile |
                     'dye'      { $e.D3Dyes = $v -split ',' | ForEach-Object { $_ -replace ':', '=' } }
                     'sheathed' { $e.D3Sheathed = ($v -eq 'on' -or $v -eq '1') }
                     'tag'      { $e.Tag = $v }
+                    'dist'     { $e.Camera['dist'] = $v }
                     default    { Write-Error "Unknown D3 scenario key '$k' in: $line"; exit 2 }
                 }
             }
@@ -464,7 +464,7 @@ foreach ($entry in $entries) {
     $rel = $entry.Path
     $storage = Get-M3Storage $rel
     # A storage path: a miss shows up as a failed spawn, not here.
-    $stored = $wow -or $storage
+    $stored = $wow -or $storage -or $D3
     $model = if ($stored) { $rel } else { Join-Path $CorpusRoot $rel }
     if (-not $stored -and -not (Test-Path $model)) {
         Write-Host "SKIP (missing): $rel" -ForegroundColor DarkYellow
@@ -550,7 +550,7 @@ foreach ($entry in $entries) {
     foreach ($eq in $entry.D3Equip) { $argv += @('--d3-equip', $eq) }
     foreach ($dy in $entry.D3Dyes) { $argv += @('--d3-dye', $dy) }
     if ($entry.D3Sheathed) { $argv += '--d3-sheathed' }
-    if ($entry.D3Equip.Count -gt 0) { $argv += @('--content-root', $CorpusRoot) }
+    if ($entry.D3Equip.Count -gt 0 -and $PSBoundParameters.ContainsKey('CorpusRoot')) { $argv += @('--content-root', $CorpusRoot) }
     if ($Solvers) {
         $argv += @('--draw-trace-solvers', '--draw-trace-ground', $GroundZ)
         if ($Aim -and $Aim.Count -eq 3) {
@@ -570,6 +570,7 @@ foreach ($entry in $entries) {
     if ($LazyAnim) { $argv += '--draw-trace-lazy-anim' }
     if ($wow) { $argv += @('--draw-trace-game', 'wow', '--listfile', $Listfile, '--tact-keys', $TactKeys) }
     if ($storage) { $argv += @('--draw-trace-game', $storage) }
+    if ($D3) { $argv += @('--draw-trace-game', 'd3') }
     if ($WowShadows -ge 0) { $argv += @('--draw-trace-wow-shadows', $WowShadows) }
     if ($WowSsao -ge 0) { $argv += @('--draw-trace-wow-ssao', $WowSsao) }
     if ($entry.Light) { $argv += @('--draw-trace-wow-light', $entry.Light) }

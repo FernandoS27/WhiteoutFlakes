@@ -13,11 +13,13 @@
 #include "renderer/distortion/distortion_service.h"
 #include "renderer/mesh_overlay/mesh_overlay_renderer.h"
 #include "renderer/model/render_model.h"
+#include "renderer/profiles/diablo3/diablo3_profile.h"
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
 
 #include "compiled_shaders.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -26,20 +28,6 @@ namespace whiteout::flakes::renderer::profiles::diablo3 {
 using model::GPUGeoset;
 
 namespace {
-
-Vector3f Cross(const Vector3f& a, const Vector3f& b) {
-    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
-}
-Vector3f Normalized(const Vector3f& v, const Vector3f& fallback) {
-    const f32 l2 = v.x * v.x + v.y * v.y + v.z * v.z;
-    if (l2 < 1e-12f)
-        return fallback;
-    const f32 inv = 1.0f / std::sqrt(l2);
-    return {v.x * inv, v.y * inv, v.z * inv};
-}
-f32 SrgbToLinear(f32 c) {
-    return (c <= 0.04045f) ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
-}
 
 using BF = gfx::BlendFactor;
 
@@ -96,9 +84,7 @@ gfx::CompareOp D3CompareOp(u32 func) {
     case 5:
         return gfx::CompareOp::Greater;
     case 6:
-        // D3DCMP_NOTEQUAL, which this gfx layer has no value for. One corpus
-        // pass asks for it and Always is the nearest of the seven.
-        return gfx::CompareOp::Always;
+        return gfx::CompareOp::NotEqual;
     case 7:
         return gfx::CompareOp::GreaterEqual;
     default:
@@ -168,8 +154,9 @@ void D3StandardShading::Init() {
     vsOverlaySkinned_ = mk(gfx::ShaderStage::Vertex, WDX_D3_BLOB(D3OverlaySkinnedVS));
 #undef WDX_D3_BLOB
 
-    // One map per draw -> the Vulkan CB ring needs room for a busy frame.
-    constexpr u32 kCbRingSlots = 4096;
+    // One map per draw -> the CB ring needs room for a busy frame. The draw CB
+    // carries the 6 KB light block, so this is ~15 MB of ring on D3D12.
+    constexpr u32 kCbRingSlots = 2048;
     drawCb_ = gfxDev->CreateBuffer({
         .size = sizeof(D3DrawCb),
         .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
@@ -185,12 +172,20 @@ void D3StandardShading::Init() {
         .size = sizeof(D3PassCb),
         .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
     });
+
 }
 
 void D3StandardShading::ReleaseGpu() {
+    retail_.ReleaseGpu();
     auto* gfxDev = rs_.Pipeline().Gfx();
     if (!gfxDev)
         return;
+    for (gfx::BufferHandle* b : {&unitBonesVb_, &identityPaletteCb_}) {
+        if (*b != gfx::BufferHandle::Invalid)
+            gfxDev->Destroy(*b);
+        *b = gfx::BufferHandle::Invalid;
+    }
+    unitBonesCount_ = 0;
     for (auto& [key, pso] : psos_) {
         if (pso != gfx::PipelineHandle::Invalid)
             gfxDev->Destroy(pso);
@@ -200,6 +195,7 @@ void D3StandardShading::ReleaseGpu() {
         gfxDev->Destroy(drawCb_);
     if (passCb_ != gfx::BufferHandle::Invalid)
         gfxDev->Destroy(passCb_);
+
     if (debugCb_ != gfx::BufferHandle::Invalid)
         gfxDev->Destroy(debugCb_);
     debugCb_ = gfx::BufferHandle::Invalid;
@@ -237,6 +233,7 @@ gfx::PipelineHandle D3StandardShading::GetOrBuildPso(const PsoKey& key) {
     // Order is load-bearing: Vulkan, WebGPU and Metal derive shader locations
     // from array position, so this array matches the VS input struct's field
     // order exactly.
+    const bool retail = key.retailVs != ~0u;
     const auto& layouts = rs_.Pipeline().VertexLayouts();
     const auto attrs = layouts.Attributes(key.layoutId);
     auto find = [&](core::VertexSemantic s, u8 idx) -> const core::VertexAttribute* {
@@ -266,6 +263,14 @@ gfx::PipelineHandle D3StandardShading::GetOrBuildPso(const PsoKey& key) {
     elements.push_back({"TEXCOORD", 0, gfx::Format::R32G32B32A32_FLOAT, uv0->offset, 0});
     elements.push_back({"TANGENT", 0, tan->format, tan->offset, 0});
     elements.push_back({"COLOR", 0, col->format, col->offset, 0});
+    if (retail) {
+        // The engine target's mesh stream: the record above plus the file's
+        // binormal bytes, which its vertex source re-encodes the retail bits from.
+        const auto* bin = find(core::VertexSemantic::Tangent, 1);
+        if (!bin)
+            return gfx::PipelineHandle::Invalid;
+        elements.push_back({"BINORMAL", 0, bin->format, bin->offset, 0});
+    }
     if (key.skinned) {
         // Slot 1 is the bone stream — a `BoneVertex`, the same 8-byte record
         // every skinned WC3 geoset uploads, so the two share PackBoneVertex and
@@ -277,8 +282,10 @@ gfx::PipelineHandle D3StandardShading::GetOrBuildPso(const PsoKey& key) {
     }
 
     gfx::GraphicsPipelineDesc desc{};
-    desc.vs = key.skinned ? vsSkinned_ : vs_;
-    desc.ps = key.debug ? psDebug_ : ps_;
+    desc.vs = retail ? retail_.Shader(key.retailVs) : (key.skinned ? vsSkinned_ : vs_);
+    desc.ps = retail ? retail_.Shader(key.retailPs) : (key.debug ? psDebug_ : ps_);
+    if (desc.vs == gfx::ShaderHandle::Invalid || desc.ps == gfx::ShaderHandle::Invalid)
+        return gfx::PipelineHandle::Invalid;
     desc.inputLayout = std::span<const gfx::InputElement>(elements);
     // The declared elements stop short of the record's end, so the true stride
     // has to be stated or the backends that bake it into the PSO walk the
@@ -308,11 +315,20 @@ gfx::PipelineHandle D3StandardShading::GetOrBuildPso(const PsoKey& key) {
     desc.depthStencil.depthTest = key.depthFunc != 8;
     desc.depthStencil.depthWrite = key.depthWrite;
     desc.depthStencil.depthCompare = D3CompareOp(key.depthFunc);
-    // Cull mode is a *pass* property in the original, and the surface now reads
-    // it from there: 713 of the corpus's 1,831 passes ask for none.
-    desc.rasterizer.cull = key.twoSided ? gfx::CullMode::None : gfx::CullMode::Back;
+    // Cull mode is a *pass* property in the original: 713 of the corpus's 1,831
+    // passes ask for none, and a two-sided cloth is a CW pass plus a CCW one.
+    desc.rasterizer.cull = key.cull == 1   ? gfx::CullMode::None
+                           : key.cull == 3 ? gfx::CullMode::Front
+                                           : gfx::CullMode::Back;
     desc.rasterizer.fill =
         key.fillMode == 1 ? gfx::FillMode::Wireframe : gfx::FillMode::Solid;
+    // `RenderDev_SetDepthBias` (W:0x73D940): the float in depth units, and a
+    // slope of 1.5 with it when it is positive. The fallback shader biases in
+    // its vertex stage instead.
+    if (key.depthBias != 0.0f) {
+        desc.rasterizer.depthBias = static_cast<i32>(std::lround(key.depthBias * 16777216.0f));
+        desc.rasterizer.slopeScaledDepthBias = key.depthBias > 0.0f ? 1.5f : 0.0f;
+    }
     desc.rasterizer.frontCCW = true;
     desc.rtvFormat = key.rtv;
     desc.dsvFormat = key.dsv;
@@ -349,6 +365,46 @@ bool D3StandardShading::ResolveSkinned(const render_detail::RenderableView& view
     return outPalette != gfx::BufferHandle::Invalid;
 }
 
+bool D3StandardShading::RunsRetail(const io::D3ProgramKey& program, bool skinned) {
+    if (!rs_.Settings().D3RetailProgramsEnabled())
+        return false;
+    D3RetailPrograms::Pair prog;
+    if (retail_.Find(program, prog) != D3RetailMiss::None)
+        return false;
+    // A rigid program over a skinned geoset is the one pairing that falls back.
+    return !(skinned && (prog.vs->flags & kD3RetailReadsBones) == 0);
+}
+
+bool D3StandardShading::EnsureUnitBones(i32 vertexCount) {
+    auto* gfxDev = rs_.Pipeline().Gfx();
+    if (!gfxDev || vertexCount <= 0)
+        return false;
+    if (identityPaletteCb_ == gfx::BufferHandle::Invalid) {
+        // 256 bones of three `dp4` rows, the engine palette's layout.
+        std::vector<Vector4f> rows(256 * 3);
+        for (usize b = 0; b < 256; ++b) {
+            rows[b * 3 + 0] = {1.0f, 0.0f, 0.0f, 0.0f};
+            rows[b * 3 + 1] = {0.0f, 1.0f, 0.0f, 0.0f};
+            rows[b * 3 + 2] = {0.0f, 0.0f, 1.0f, 0.0f};
+        }
+        identityPaletteCb_ = gfxDev->CreateBuffer(
+            {.size = rows.size() * sizeof(Vector4f), .usage = gfx::BufferUsage::Constant},
+            rows.data());
+    }
+    if (unitBonesCount_ < vertexCount) {
+        if (unitBonesVb_ != gfx::BufferHandle::Invalid)
+            gfxDev->Destroy(unitBonesVb_);
+        const i32 count = (std::max)(vertexCount, (std::max)(4096, unitBonesCount_ * 2));
+        const std::vector<BoneVertex> unit(static_cast<usize>(count), BoneVertex{{255, 0, 0, 0}, {0, 0, 0, 0}});
+        unitBonesVb_ = gfxDev->CreateBuffer(
+            {.size = unit.size() * sizeof(BoneVertex), .usage = gfx::BufferUsage::Vertex},
+            unit.data());
+        unitBonesCount_ = unitBonesVb_ != gfx::BufferHandle::Invalid ? count : 0;
+    }
+    return identityPaletteCb_ != gfx::BufferHandle::Invalid &&
+           unitBonesVb_ != gfx::BufferHandle::Invalid;
+}
+
 bool D3StandardShading::BeginPass(const core::PassContext& ctx,
                                   const render_detail::CollectedDrawLists& lists) {
     (void)lists; // the rig is pass-global; D3 has no per-model light records
@@ -361,131 +417,27 @@ bool D3StandardShading::BeginPass(const core::PassContext& ctx,
     passDebug_ = ctx.debug;
     passDebugTarget_ = ctx.debugTarget;
 
+    // The game's units, which the lights are written in (D3ToGameUnits); the
+    // world matrix per draw follows the same rule.
+    constexpr f32 kScale = Diablo3Profile::kD3UnitsToRendererUnits;
+    const D3UnitMatrices game =
+        D3ToGameUnits(Matrix44f::identity(), passView_, passProj_, kScale);
+    passViewGame_ = game.view;
+    passProjGame_ = game.projection;
+    passCameraGame_ = {passCameraPos_.x / kScale, passCameraPos_.y / kScale,
+                       passCameraPos_.z / kScale};
+    passTimeSeconds_ = static_cast<f32>(rs_.Scene().GetAnimationTime()) * 0.001f;
+    passLighting_ = rs_.Settings().GetLightingMode();
+
     auto* gfxDev = rs_.Pipeline().Gfx();
     if (auto* c = static_cast<D3PassCb*>(gfxDev->MapBuffer(passCb_))) {
-        c->view = passView_.transpose();
-        c->projection = passProj_.transpose();
-        c->cameraPosWS = {passCameraPos_.x, passCameraPos_.y, passCameraPos_.z, 0.0f};
-
-        // Authored in display space; de-gamma'd only when the profile shades
-        // linearly, which Diablo3Profile does not. Constants picked by eye are
-        // display-referred and stay that way unless something downstream
-        // reinterprets them.
-        const bool linear = ctx.profile && ctx.profile->LinearShading();
-        auto lin = [linear](f32 r, f32 g, f32 b) -> Vector4f {
-            if (!linear)
-                return {r, g, b, 0.0f};
-            return {SrgbToLinear(r), SrgbToLinear(g), SrgbToLinear(b), 0.0f};
-        };
-
-        // ---- The rig ---------------------------------------------------------
-        //
-        // A VIEWER rig, stated as one: a scene's brightness in Diablo III comes
-        // from the level's Light SNOs, and a model viewer has no level. What the
-        // RE settles is the SHAPE — `colAmbient` plus lights of five types, each
-        // carrying its own ambient as well as a diffuse — and the shape is what
-        // this fills in. The numbers are picked; the arithmetic consuming them
-        // is the original's. They sum past 1.0 on a camera-facing fragment by
-        // design — the Diablo3Profile renders into an HDR target and tonemaps
-        // (D3's frame buffer is HDR), so a bright albedo rolls off rather than
-        // clipping. A gamma-LDR scene target would blow every light material
-        // (skin, white cloth) to white; that is what the tonemap prevents.
-        // The magnitudes are tuned for the tonemapped result — scaled to ~0.56
-        // of a first cut that read hot post-tonemap — so a naked and a
-        // fully-plated model both sit in range.
-        //
-        // Two lights, which is the shipped budget: one directional (stored the
-        // way the engine stores a demoted one, `.w` 0 with attenuation (1,0,0))
-        // and one cylindrical, D3's hero light.
-        const Vector3f eye = passCameraPos_;
-        const auto& cam = rs_.Pipeline().FrameCamera();
-        const Vector3f at = cam.GetTarget();
-        const Vector3f fwd =
-            Normalized({at.x - eye.x, at.y - eye.y, at.z - eye.z}, {0.0f, 1.0f, 0.0f});
-        const Vector3f right = Normalized(Cross(fwd, {0.0f, 0.0f, 1.0f}), {1.0f, 0.0f, 0.0f});
-        const Vector3f up = Cross(right, fwd);
-
-        for (u32 i = 0; i < kLights; ++i) {
-            c->lightPos[i] = {0.0f, 0.0f, 1.0f, 0.0f};
-            c->lightAtten[i] = {1.0f, 0.0f, 0.0f, 0.0f}; // .w 0 = dead
-            c->lightAmbient[i] = {0.0f, 0.0f, 0.0f, 0.0f};
-            c->lightDiffuse[i] = {0.0f, 0.0f, 0.0f, 0.0f};
-            c->lightSpecular[i] = {0.0f, 0.0f, 0.0f, 0.0f};
-        }
-
-        // Slot 0: a three-quarter key placed relative to the camera —
-        // UnlitShading's rule and for its reason: the model is a thing being
-        // *inspected*, so the side facing the viewer has to be legible and a
-        // fixed world direction leaves it black from half the orbit.
-        // Deterministic: the gate poses the camera identically every run.
-        //
-        // Stored as a DIRECTION TOWARD THE LIGHT, because that is what the
-        // engine writes into the point array when a directional overflows —
-        // `Render_UploadLightConstants` negates it there — and the shader's
-        // `L = pos.xyz - P * pos.w` reads it back directly.
-        const Vector3f key = Normalized({-(fwd.x + 0.45f * right.x - 0.35f * up.x),
-                                         -(fwd.y + 0.45f * right.y - 0.35f * up.y),
-                                         -(fwd.z + 0.45f * right.z - 0.35f * up.z)},
-                                        {0.0f, -1.0f, 0.0f});
-        c->lightPos[0] = {key.x, key.y, key.z, 0.0f};
-        c->lightAtten[0] = {1.0f, 0.0f, 0.0f, 1.0f};
-        c->lightDiffuse[0] = lin(0.49f, 0.48f, 0.46f);
-        c->lightSpecular[0] = lin(0.31f, 0.31f, 0.31f);
-
-        // Slot 1 is the hero light's counterpart: a dim fill from behind and
-        // below, which is what the engine's *summed* `colAmbient` does for a
-        // real level and what a single constant cannot. Directional too.
-        const Vector3f fill = Normalized({-key.x - 0.2f * up.x, -key.y - 0.2f * up.y,
-                                          -key.z - 0.2f * up.z},
-                                         {0.0f, 1.0f, 0.0f});
-        c->lightPos[1] = {fill.x, fill.y, fill.z, 0.0f};
-        c->lightAtten[1] = {1.0f, 0.0f, 0.0f, 1.0f};
-        c->lightDiffuse[1] = lin(0.17f, 0.18f, 0.21f);
-
-        // The cylindrical light: a vertical tube standing on the model, lighting
-        // it from above and falling off linearly with distance from the axis.
-        // Sized off the camera's framing distance, which is the only measure of
-        // the model this seam has and which the viewer sets from its bounds.
-        const f32 span = (std::max)(cam.GetDistance(), 1.0f);
-        const f32 radius = span * 0.55f;
-        c->cylPos = {at.x, at.y, at.z + span * 0.9f, 1.0f};
-        c->cylAxis = {0.0f, 0.0f, 1.0f, 0.0f};
-        // {1 / (end - start), end} — the engine computes exactly this
-        // reciprocal, clamped, and the falloff is (end - perp) * that.
-        c->cylRange = {1.0f / (std::max)(radius - radius * 0.25f, 0.001f), radius, 0.0f, 0.0f};
-        c->cylAmbient = lin(0.11f, 0.11f, 0.13f);
-        c->cylDiffuse = lin(0.29f, 0.29f, 0.27f);
-
-        // The scene ambient. In the engine this is a sum, not a setting — a
-        // base plus every directional light's own ambient — so it is legitimate
-        // for it to be well above any single light's ambient.
-        c->colAmbient = lin(0.28f, 0.28f, 0.30f);
-        // The engine's `SpecularPower` is a GLOBAL (constant 39), which is what
-        // makes `flShininess` being 0.0 on 99.4% of shipped materials harmless.
-        // Its own default is 1.0 — a hemisphere-wide highlight — and the real
-        // value arrives per render record from data we do not read, so this is
-        // a viewer number: tight enough to read as a highlight rather than as a
-        // second diffuse term.
-        c->specularPower = {24.0f, 0.0f, 0.0f, 0.0f};
+        c->view = game.view.transpose();
+        c->projection = game.projection.transpose();
+        c->cameraPosWS = {passCameraPos_.x / kScale, passCameraPos_.y / kScale,
+                          passCameraPos_.z / kScale, 0.0f};
         gfxDev->UnmapBuffer(passCb_);
     }
     return true;
-}
-
-gfx::TextureHandle D3StandardShading::DyeRampTexture() {
-    if (rampSlot_ == assets::AssetManager::kInvalidSlot) {
-        // The core-asset registry resolves `dye_ramp` by NAME in the Textures
-        // group; a CASC storage answers the path with a file id (the SNO), a
-        // plain content tree serves the corpus snapshot's file directly.
-        ContentRef ref = ContentRef::FromPath("Textures/dye_ramp.tex");
-        if (auto* provider = rs_.Scene().ActiveContentProvider()) {
-            if (const u32 id = provider->FileIdForPath("Base/Textures/dye_ramp.tex"))
-                ref = ContentRef::FromFileId(id);
-        }
-        rampSlot_ = rs_.Assets().Acquire(assets::AssetKind::Texture, assets::kSoleSubKind, ref);
-    }
-    const gfx::TextureHandle tex = rs_.Assets().TextureOf(rampSlot_);
-    return tex != gfx::TextureHandle::Invalid ? tex : rs_.Textures().GetDefaults().White;
 }
 
 void D3StandardShading::Draw(const render_detail::DrawItem& item, const core::PassContext& ctx) {
@@ -497,20 +449,15 @@ void D3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
     const GPUGeoset& geo = geosets[static_cast<usize>(item.geoIdx)];
 
     const D3SurfaceTable* table = TableOf(*item.view);
-    const D3Surface* surf = table ? table->Surface(item.key.surface) : nullptr;
+    const D3Surface* surf = table ? table->Draw(item.key.surface) : nullptr;
     if (!surf || !surf->valid)
         return;
 
-    // The distortion pass draws the SAME geometry through the SAME programs —
-    // only the surface and the target change. `D3Surface::distortion` is the
-    // phase-3 pass resolved as a surface of its own, and from here down nothing
-    // knows the difference.
+    // A phase-3 pass draws into the distortion buffer and nowhere else; from
+    // here down nothing knows the difference but the target.
     const bool distortionPass = ctx.pass == core::PassSlot::Distortion;
-    if (distortionPass) {
-        surf = surf->distortion.get();
-        if (!surf || !surf->valid)
-            return;
-    }
+    if (distortionPass != surf->pass.distortion)
+        return;
 
     auto* gfxDev = rs_.Pipeline().Gfx();
     auto* cmd = gfxDev ? gfxDev->GetImmediateContext() : nullptr;
@@ -532,7 +479,10 @@ void D3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
     key.extra2 = extra[2];
     key.layoutId = geo.layoutId;
     key.stride = geo.baseStride;
-    key.blend = (surf->alphaBlend || elementAlpha < 1.0f) ? 1u : 0u;
+    // The pass's own blend: a fade swaps the Shaders asset (the table's
+    // FadedOnly draws) rather than the state. Only a sub-object with no pass at
+    // all is blended by its fade, having no translucent program to swap to.
+    key.blend = (surf->alphaBlend || (!surf->pass.resolved && elementAlpha < 1.0f)) ? 1u : 0u;
     key.blendSrc = surf->pass.resolved ? surf->pass.blendSrc : 5u;
     key.blendDst = surf->pass.resolved ? surf->pass.blendDst : 6u;
     // A pass that blends and still writes depth is real (436 of 1,412), so this
@@ -543,7 +493,7 @@ void D3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
     key.colorWrite = !surf->pass.resolved || surf->pass.colorWrite;
     key.alphaWrite = !surf->pass.resolved || surf->pass.alphaWrite;
     key.fillMode = surf->pass.resolved ? surf->pass.fillMode : 0u;
-    key.twoSided = surf->twoSided;
+    key.cull = surf->pass.resolved ? surf->pass.cull : (surf->twoSided ? 1u : 2u);
     gfx::BufferHandle paletteCb = gfx::BufferHandle::Invalid;
     key.skinned = ResolveSkinned(*item.view, geo, paletteCb);
     // A debug view swaps the pixel entry, and shows its channel even on a pass
@@ -554,12 +504,33 @@ void D3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         key.colorWrite = true;
         key.alphaWrite = true;
     }
-    const gfx::PipelineHandle pso = GetOrBuildPso(key);
-    if (pso == gfx::PipelineHandle::Invalid)
+    // The retail programs where the bundles carry them. Debug views stay on
+    // this shader, whose decomposition they cannot provide.
+    const bool retailDrawn = !key.debug && DrawRetail(item, ctx, geo, *surf, key, elementAlpha);
+    // A depth pass whose main pass draws retail, but which cannot itself, is
+    // left out: depth from this shader's vertex program would fight it.
+    if (!retailDrawn && surf->depthFor && !key.debug && RunsRetail(surf->depthForProgram, key.skinned))
+        return;
+    const gfx::PipelineHandle pso = retailDrawn ? gfx::PipelineHandle::Invalid : GetOrBuildPso(key);
+    if (!retailDrawn && pso == gfx::PipelineHandle::Invalid)
         return;
 
+    constexpr f32 kScale = Diablo3Profile::kD3UnitsToRendererUnits;
+    const Matrix44f worldGame =
+        D3ToGameUnits(item.view->worldTransform, Matrix44f::identity(), Matrix44f::identity(),
+                      kScale)
+            .world;
+
+    // The hero light rides the model, at its HP_light.
+    const Vector3f hero = whiteout::transform_point(table->HeroLight(), worldGame);
+    const auto rig = rigs_.Rig(passLighting_, hero, rs_.Scene().ActiveContentProvider(),
+                               surf->pass.sceneLights);
+
     if (auto* c = static_cast<D3DrawCb*>(gfxDev->MapBuffer(drawCb_))) {
-        c->world = item.view->worldTransform.transpose();
+        c->world = worldGame.transpose();
+        // The rig, scaled by this draw's MaterialColors, as
+        // Render_UploadLightConstants writes it.
+        D3UploadLights(c->lights, rig, surf->colors, surf->pass.lightCaps, passViewGame_);
         // .w: how the bound pass consumes the vertex colour and its light.
         // Bit 0 adds the attribute's RGB into the light sum at twice unit
         // weight, bit 1 takes its alpha, bit 2 says the pass is UNLIT and the
@@ -568,7 +539,10 @@ void D3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         // out a prop or blows out a character.
         const u32 vcMode = (surf->pass.vertexColorLights ? 0x1u : 0u) |
                            (surf->pass.vertexAlpha ? 0x2u : 0u) | (surf->unlit ? 0x4u : 0u);
-        c->params0 = {surf->alphaTestThreshold, surf->shininess, surf->twoSided ? 1.0f : 0.0f,
+        // .z: flip the normal on a back face — a cull-none pass, or the CCW half
+        // of a two-sided pair, which raises TAG_VS_FLIP_NORMAL_BACKFACE.
+        const bool flip = surf->twoSided || surf->pass.flipBackface;
+        c->params0 = {surf->alphaTestThreshold, surf->shininess, flip ? 1.0f : 0.0f,
                       static_cast<f32>(vcMode)};
         c->params1 = {surf->pass.colorGain, surf->pass.alphaGain,
                       static_cast<f32>(surf->pass.pmaMode),
@@ -601,13 +575,9 @@ void D3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         // is where the original puts it too: the chain has no material alpha to
         // ride on, and `vs_legacy` closes its edge term on `Factor.w`.
         c->factor = {1.0f, 1.0f, 1.0f, elementAlpha};
-        c->matDiffuse = surf->diffuse;
-        // The element alpha rides the material's own, which is what the
-        // fixed-function pipeline does with it and what makes a fade a fade.
-        c->matDiffuse.w *= elementAlpha;
-        c->matSpecular = surf->specular;
-        c->matEmissive = surf->emissive;
-        c->matAmbient = surf->ambient;
+        // D3's own normal maps are DXT5nm (texture format 43).
+        c->lightParams = {io::D3SpecularPower(surf->colors), surf->pass.irradiance ? 1.0f : 0.0f,
+                          1.0f, D3LightRigs::LightTurn(passLighting_)};
         for (u32 i = 0; i < kSlotCount; ++i) {
             // A chain surface puts its stages in the first six slots and leaves
             // the rest empty; the shader reads them through the same
@@ -642,7 +612,7 @@ void D3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
 
     // Not in a view that leaves the surfaces to the overlay: See-Through's face
     // pass draws into a target of its own (MeshOverlayRenderer::BeginFacePass).
-    if (passDebug_.drawSurfaces)
+    if (passDebug_.drawSurfaces && !retailDrawn)
         cmd->BindPipeline(pso);
     cmd->BindVertexBuffer(0, geo.Stream(core::StreamId::Base), geo.baseStride);
     if (key.skinned) {
@@ -682,9 +652,12 @@ void D3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         d.target.extra[2] = key.extra2;
         d.target.extraCount = key.extraRtvCount;
         d.target.dsv = key.dsv;
+        d.target.keepAlpha = true; // the scene's alpha is the bloom mask
         overlay.Emit(cmd, d);
     };
-    if (!passDebug_.drawSurfaces) {
+    // A retail draw is done; what is left is the overlay, which positions
+    // through this shader's constants bound above.
+    if (!passDebug_.drawSurfaces || retailDrawn) {
         emitOverlay();
         return;
     }
@@ -706,9 +679,24 @@ void D3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
             tex = defaults.White;
         cmd->BindShaderResource(gfx::ShaderStage::Pixel, u, tex);
     }
-    cmd->BindShaderResource(gfx::ShaderStage::Pixel, kDyeRampRegister, DyeRampTexture());
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, kDyeRampRegister,
+                            core_.Get(io::D3CoreTexture::DyeRamp));
+    // The irradiance cube: the pass's type-8 stage where the material has one,
+    // else the rig's core cube (`Render_ResolveMaterialTextureStages` case 8).
+    {
+        gfx::TextureHandle cube = gfx::TextureHandle::Invalid;
+        for (const D3StageBinding& b : surf->stages)
+            if (b.cube && b.textureId >= 0 && item.view->textures)
+                cube = item.view->textures->Get(b.textureId);
+        if (cube == gfx::TextureHandle::Invalid)
+            cube = core_.Get(D3LightRigs::IrradianceFor(passLighting_));
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, kIrradianceRegister, cube);
+    }
+    // Anisotropic: filter 4 is what most shipped stages ask for. The per-stage
+    // filter and bias are the retail programs' to honour.
+    const u32 aniso = rs_.Settings().TextureAnisotropy();
     for (u32 w = 0; w <= assets::kSamplerWrapBitsMask; ++w)
-        cmd->BindSampler(gfx::ShaderStage::Pixel, w, rs_.Samplers().WrapVariant(w));
+        cmd->BindSampler(gfx::ShaderStage::Pixel, w, rs_.Samplers().WrapVariant(w, aniso));
 
     // G1 hook, after the PSO resolved and the CB was written.
     if (debug::DrawTraceEnabled()) {
@@ -725,7 +713,7 @@ void D3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
                                                     : -1;
         d.psoKey = debug::TracePsoKey({
             .psPermute = static_cast<u32>(key.blend) | (key.skinned ? 0x200u : 0u) |
-                         (key.twoSided ? 0x400u : 0u),
+                         (key.cull == 1 ? 0x400u : 0u) | (key.cull == 3 ? 0x800u : 0u),
             .vertexLayout = key.layoutId,
             .extraRtvCount = key.extraRtvCount,
         });
@@ -740,6 +728,260 @@ void D3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
     emitOverlay();
 }
 
+bool D3StandardShading::DrawRetail(const render_detail::DrawItem& item,
+                                   const core::PassContext& ctx, const GPUGeoset& geo,
+                                   const D3Surface& surf, PsoKey key, f32 elementAlpha) {
+    auto* gfxDev = rs_.Pipeline().Gfx();
+    auto* cmd = gfxDev ? gfxDev->GetImmediateContext() : nullptr;
+    if (!cmd)
+        return false;
+
+    if (!rs_.Settings().D3RetailProgramsEnabled())
+        return false;
+    D3RetailPrograms::Pair prog;
+    D3RetailMiss miss = surf.pass.resolved ? retail_.Find(surf.program, prog) : D3RetailMiss::NoPass;
+    // The geoset has to feed what the program reads: a skinned program on a
+    // rigid or cloth-deformed geoset has no bone stream to read, so that pair
+    // stays on this shader.
+    gfx::BufferHandle paletteCb = gfx::BufferHandle::Invalid;
+    const bool skinned = ResolveSkinned(*item.view, geo, paletteCb);
+    const bool readsBones =
+        miss == D3RetailMiss::None && (prog.vs->flags & kD3RetailReadsBones) != 0;
+    // A skinned program over a geoset that is already posed (cloth) or rigid
+    // reads every vertex off an identity slot. The reverse — a rigid program
+    // over a skinned geoset — would draw the bind pose, so it stays here.
+    bool unitBones = false;
+    if (miss == D3RetailMiss::None && readsBones && !skinned) {
+        unitBones = EnsureUnitBones(geo.vertexCount);
+        if (unitBones)
+            paletteCb = identityPaletteCb_;
+        else
+            miss = D3RetailMiss::Bones;
+    } else if (miss == D3RetailMiss::None && readsBones != skinned) {
+        miss = D3RetailMiss::Bones;
+    }
+    // A prepass or ghost z-pass draws the depth its main pass then tests
+    // against, so it takes the same vertex program as that pass or none.
+    if (miss == D3RetailMiss::None && surf.depthFor && !RunsRetail(surf.depthForProgram, skinned))
+        miss = D3RetailMiss::MainPass;
+
+    gfx::PipelineHandle pso = gfx::PipelineHandle::Invalid;
+    if (miss == D3RetailMiss::None) {
+        key.retailVs = prog.vsIndex;
+        key.retailPs = prog.psIndex;
+        key.skinned = readsBones;
+        key.depthBias = surf.pass.depthBias;
+        // The program's own blend: a fade swaps Shaders rather than state.
+        key.blend = surf.alphaBlend ? 1u : 0u;
+        pso = GetOrBuildPso(key);
+        if (pso == gfx::PipelineHandle::Invalid)
+            miss = D3RetailMiss::Pso;
+    }
+    if (debug::DrawTraceEnabled())
+        TraceRetail(surf, prog, miss);
+    if (miss != D3RetailMiss::None)
+        return false;
+
+    constexpr f32 kScale = Diablo3Profile::kD3UnitsToRendererUnits;
+    const D3UnitMatrices game =
+        D3ToGameUnits(item.view->worldTransform, passView_, passProj_, kScale);
+    const D3SurfaceTable* table = TableOf(*item.view);
+    const Vector3f hero =
+        whiteout::transform_point(table ? table->HeroLight() : kD3HeroLightFallback, game.world);
+    const auto rig = rigs_.Rig(passLighting_, hero, rs_.Scene().ActiveContentProvider(),
+                               surf.pass.sceneLights);
+
+    D3CBLights lights;
+    D3UploadLights(lights, rig, surf.colors, surf.pass.lightCaps, passViewGame_);
+    if (void* m = gfxDev->MapBuffer(retail_.LightsCb())) {
+        std::memcpy(m, &lights, sizeof(lights));
+        gfxDev->UnmapBuffer(retail_.LightsCb());
+    }
+
+    if (auto* c = static_cast<D3CBMain*>(gfxDev->MapBuffer(retail_.MainCb()))) {
+        D3FillNeutralMain(*c);
+        // The programs `dp4` each register against the vertex, so a register
+        // is a COLUMN of this renderer's row-vector matrices: every matrix
+        // goes up transposed, as the engine's own uploads do.
+        const Matrix44f worldView = game.world * game.view;
+        c->matWorld = game.world.transpose();
+        c->matView = game.view.transpose();
+        c->matWorldView = worldView.transpose();
+        c->matWorldViewProj = (worldView * game.projection).transpose();
+        c->matProjection = game.projection.transpose();
+        c->matWorldIrrad = (game.world * D3LightRigs::IrradianceTurn(passLighting_)).transpose();
+        // matTex[stage]: the bound entry's transform, animated through the
+        // palette the adapter fills; a core or target stage keeps the identity.
+        for (usize i = 0; i < surf.stages.size() && i < 12; ++i) {
+            const D3StageBinding& b = surf.stages[i];
+            if (b.textureId < 0)
+                continue;
+            c->matTex[i] = b.uvTransform.transpose();
+            const auto* palette = item.view->texAnimPalette;
+            if (b.uvTransformId >= 0 && palette &&
+                static_cast<usize>(b.uvTransformId) < palette->size()) {
+                const auto& p = (*palette)[static_cast<usize>(b.uvTransformId)];
+                Matrix44f m = Matrix44f::identity();
+                m.data[0][0] = p.row0[0];
+                m.data[1][0] = p.row0[1];
+                m.data[3][0] = p.row0[3];
+                m.data[0][1] = p.row1[0];
+                m.data[1][1] = p.row1[1];
+                m.data[3][1] = p.row1[3];
+                c->matTex[i] = m.transpose();
+            }
+        }
+        const f32 w = static_cast<f32>((std::max)(ctx.viewportWidth, 1));
+        const f32 h = static_cast<f32>((std::max)(ctx.viewportHeight, 1));
+        c->windowResolution = {1.0f / w, 1.0f / h, w, h};
+        c->targetDimensions = {w, h, 1.0f / w, 1.0f / h};
+        c->wpViewPos = {passCameraGame_.x, passCameraGame_.y, passCameraGame_.z, 1.0f};
+        // The draw record's colour over the pass's (`Render_SetPassConstantColor`
+        // W:0x56ED50): white, its alpha byte the fade.
+        c->Factor = {1.0f, 1.0f, 1.0f, std::round(std::clamp(elementAlpha, 0.0f, 1.0f) * 255.0f) / 255.0f};
+        c->SpecularPower = {io::D3SpecularPower(surf.colors), 1.0f, 1.0f, 1.0f};
+        c->colLight = lights.lightPoints[0].colDiffuse;
+        // Soft particles turn the depth buffer back into view distance:
+        // d = -x / (z - y), which the projection's own terms solve.
+        c->cameraParams = {-game.projection.data[3][2], -game.projection.data[2][2], 0.0f, 0.0f};
+        c->alphaTestRef = surf.pass.alphaTestEnable
+                              ? Vector4f{surf.alphaTestThreshold, surf.alphaTestThreshold,
+                                         surf.alphaTestThreshold, surf.alphaTestThreshold}
+                              : Vector4f{0.0f, 0.0f, 0.0f, 0.0f};
+        const f32 edge = surf.tags.edgeAlpha;
+        c->appearanceFX = surf.tags.AppearanceFx(passTimeSeconds_);
+        c->edgealphaParams = {c->appearanceFX.x * edge, surf.tags.edgeGlow, c->appearanceFX.z,
+                              c->appearanceFX.w};
+        c->normalMapScale = {surf.tags.normalMapScale, surf.tags.normalMapScale,
+                             surf.tags.normalMapScale, surf.tags.normalMapScale};
+        c->hitFlashColorAdd.w = surf.tags.hitFlashExponent;
+        // randFloat: {phase, 2pi phase, frac(t / (period + phase)), 2pi that},
+        // the phase a per-actor draw that is 0 at rest.
+        const f32 period = surf.pass.timerPeriod > 0.0f ? surf.pass.timerPeriod : 1.0f;
+        const f32 cycle = passTimeSeconds_ / period - std::floor(passTimeSeconds_ / period);
+        c->randFloat = {0.0f, 0.0f, cycle, cycle * 6.28318530718f};
+        // The dye: `bUseDyeType` is `dye != 0`, the row only from 2.
+        const i32 dye = geo.dye;
+        const f32 row = dye >= 2 ? (static_cast<f32>(dye - 2) + 0.5f) / 21.0f : 0.0f;
+        c->tintRampUV = {row, row, row, row};
+        const f32 useDye = dye != 0 ? 1.0f : 0.0f;
+        c->bUseDyeType = {useDye, useDye, useDye, useDye};
+        gfxDev->UnmapBuffer(retail_.MainCb());
+    }
+
+    if (passDebug_.drawSurfaces) {
+        cmd->BindPipeline(pso);
+        cmd->BindVertexBuffer(0, geo.Stream(core::StreamId::Base), geo.baseStride);
+        if (readsBones)
+            cmd->BindVertexBuffer(1, unitBones ? unitBonesVb_ : geo.boneVb, sizeof(BoneVertex));
+        cmd->BindIndexBuffer(geo.ib, gfx::Format::R32_UINT);
+        for (const gfx::ShaderStage stage : {gfx::ShaderStage::Vertex, gfx::ShaderStage::Pixel}) {
+            cmd->BindConstantBuffer(stage, 0, retail_.MainCb());
+            if (paletteCb != gfx::BufferHandle::Invalid)
+                cmd->BindConstantBuffer(stage, 1, paletteCb);
+            cmd->BindConstantBuffer(stage, 2, retail_.LightsCb());
+        }
+
+        // Textures by the retail register, which is the stage's position:
+        // the entry of the stage's type, a core asset where the material has
+        // none, black where the engine binds a target this viewer lacks.
+        const auto& defaults = rs_.Textures().GetDefaults();
+        const u32 aniso = rs_.Settings().TextureAnisotropy();
+        for (u32 r = 0; r < 32; ++r) {
+            const bool declared = (prog.ps->textures >> r) & 1u;
+            const bool cube = (prog.ps->cubeTextures >> r) & 1u;
+            if (declared) {
+                gfx::TextureHandle tex = gfx::TextureHandle::Invalid;
+                if (r < surf.stages.size()) {
+                    const D3StageBinding& b = surf.stages[r];
+                    if (b.textureId >= 0 && item.view->textures && b.cube == cube)
+                        tex = item.view->textures->Get(b.textureId);
+                    if (tex == gfx::TextureHandle::Invalid) {
+                        if (b.type == io::kD3TextureTypeSceneDepth && !cube)
+                            tex = ctx.softDepth;
+                        else if (b.type == io::kD3TextureTypeSsao && !cube)
+                            tex = defaults.White;
+                        else if (b.core != io::D3CoreTexture::None &&
+                                 io::D3CoreTextureIsCube(b.core) == cube)
+                            tex = core_.Get(b.core == io::D3CoreTexture::Irradiance
+                                                ? D3LightRigs::IrradianceFor(passLighting_)
+                                                : b.core);
+                    }
+                }
+                if (tex == gfx::TextureHandle::Invalid)
+                    tex = cube ? defaults.BlackCube : core_.Get(io::D3CoreTexture::Black);
+                cmd->BindShaderResource(gfx::ShaderStage::Pixel, r, tex);
+            }
+            if ((prog.ps->samplers >> r) & 1u) {
+                gfx::SamplerHandle s = rs_.Samplers().WrapVariant(0x3u);
+                if (r < surf.stages.size()) {
+                    const D3StageBinding& b = surf.stages[r];
+                    s = rs_.Samplers().D3Stage(b.wrapBits, b.filter, b.lodBias, aniso);
+                }
+                cmd->BindSampler(gfx::ShaderStage::Pixel, r, s);
+            }
+        }
+
+        if (debug::DrawTraceEnabled()) {
+            debug::TraceDraw d;
+            d.shadingModel = static_cast<u8>(debug::TraceShadingModel::D3Retail);
+            d.blendClass = static_cast<u8>(item.key.blend);
+            d.streamMask = debug::kStreamBase;
+            d.surface = static_cast<i32>(item.key.surface);
+            d.matFlags = static_cast<i32>(surf.materialFlags);
+            d.filterMode = static_cast<i32>(key.blend);
+            for (u32 u = 0; u < surf.stages.size() && u < static_cast<u32>(debug::kTraceTexSlots); ++u)
+                d.texIds[u] = surf.stages[u].textureId;
+            d.psoKey = debug::TracePsoKey({
+                .vsPermute = prog.vsIndex,
+                .psPermute = prog.psIndex,
+                .vertexLayout = key.layoutId,
+                .extraRtvCount = key.extraRtvCount,
+            });
+            d.palettePath = readsBones ? 2 : 0;
+            d.paletteSlots = (readsBones && item.view->skinning)
+                                 ? item.view->skinning->GeosetPaletteSize(geo.geosetId)
+                                 : 0;
+            debug::RecordUnlitDraw(d, *item.view, geo, ctx);
+        }
+        cmd->DrawIndexed(geo.indexCount);
+    }
+    return true;
+}
+
+void D3StandardShading::TraceRetail(const D3Surface& surf, const D3RetailPrograms::Pair& prog,
+                                    D3RetailMiss miss) {
+    if (!traced_.insert({surf.shadersSno, surf.passIndex}).second)
+        return;
+    if (miss == D3RetailMiss::None) {
+        // The stages as bound: `type:texture` from the material, `type:c<core>`
+        // a core asset, `type:-` nothing (black).
+        std::string stages;
+        for (usize r = 0; r < 32; ++r) {
+            if (!((prog.ps->textures >> r) & 1u))
+                continue;
+            const D3StageBinding b = r < surf.stages.size() ? surf.stages[r] : D3StageBinding{
+                .core = io::D3CoreTexture::None};
+            char buf[32];
+            if (b.textureId >= 0)
+                std::snprintf(buf, sizeof(buf), " t%zu=%d:%d", r, b.type, b.textureId);
+            else if (b.core != io::D3CoreTexture::None)
+                std::snprintf(buf, sizeof(buf), " t%zu=%d:c%d", r, b.type, static_cast<i32>(b.core));
+            else
+                std::snprintf(buf, sizeof(buf), " t%zu=%d:-", r, b.type);
+            stages += buf;
+        }
+        std::fprintf(stderr, "[d3] pass %s#%u phase %d ps %08x vs %08x: retail %s + %s;%s\n",
+                     surf.shadersName.c_str(), surf.passIndex, surf.pass.renderPhase,
+                     surf.program.psHash, surf.program.vsHash,
+                     D3RetailPrograms::SlotName(prog.vsIndex).c_str(),
+                     D3RetailPrograms::SlotName(prog.psIndex).c_str(), stages.c_str());
+    } else
+        std::fprintf(stderr, "[d3] pass %s#%u phase %d ps %08x vs %08x: fallback (%s)\n",
+                     surf.shadersName.c_str(), surf.passIndex, surf.pass.renderPhase,
+                     surf.program.psHash, surf.program.vsHash, D3RetailMissName(miss));
+}
+
 core::SurfaceClass D3StandardShading::Classify(const render_detail::RenderableView& view,
                                                const GPUGeoset& geo) const {
     (void)view;
@@ -751,40 +993,29 @@ core::SurfaceClass D3StandardShading::Classify(const render_detail::RenderableVi
 core::SurfaceClass D3StandardShading::ClassifySurface(const render_detail::RenderableView& view,
                                                       const GPUGeoset& geo, u32 surface) const {
     const D3SurfaceTable* table = TableOf(view);
-    const D3Surface* s = table ? table->Surface(surface) : nullptr;
+    const D3Surface* s = table ? table->Draw(surface) : nullptr;
     if (!s)
         return {.visible = false};
 
     core::SurfaceClass c = D3ClassifySurface(*s);
 
-    // No early-out on `!c.visible`, and that is the whole reason this reads the
-    // way it does: the gates below are SUB-OBJECT level in the engine
-    // (`ActorModel_EmitSubObjectDrawCalls` skips the sub-object, not one pass
-    // of it), so they own the distortion half too — and a phase-3-only surface
-    // is never visible, which is exactly the surface whose only draw is that
-    // half.
-
-    // §6.3: the engine tests `alpha < 1.0` and swaps the whole shader —
-    // `rec[24]` opaque, `rec[28]` translucent — and **skips the sub-object
-    // entirely** when the translucent id is -1. We cannot swap programs we do
-    // not have, so the fade lands on the blend class instead; the half that
-    // does survive is the skip, which is what `noTranslucentVariant` carries.
+    // `ActorModel_EmitSubObjectDrawCalls` tests `alpha < 1.0` and draws the
+    // translucent chain's Shaders instead of the opaque one's, skipping the
+    // sub-object outright where that chain resolves nothing. The table carries
+    // both halves as draws; this picks the half the alpha asks for. A fully
+    // faded sub-object distorts nothing either: `Factor.w` is that same alpha.
     const f32 alpha = geo.geosetAlpha * view.parentVisibility;
-    if (alpha < 1.0f) {
-        if (s->noTranslucentVariant) {
-            c.visible = false;
-            c.needsDistortion = false;
-            return c;
-        }
-        if (c.visible)
-            c.blend = core::BlendClass::Transparent;
-    }
-    if (alpha <= 0.0f) {
-        // A fully faded sub-object distorts nothing either: `Factor.w` is that
-        // same alpha, and it multiplies the distortion pass's edge term.
+    const bool faded = alpha < 1.0f;
+    if (alpha <= 0.0f || (s->fade == D3FadeRole::OpaqueOnly && faded) ||
+        (s->fade == D3FadeRole::FadedOnly && !faded)) {
         c.visible = false;
         c.needsDistortion = false;
+        return c;
     }
+    // A sub-object with no pass has no translucent program to swap to, so its
+    // fade is a blend.
+    if (faded && !s->pass.resolved && c.visible)
+        c.blend = core::BlendClass::Transparent;
     return c;
 }
 

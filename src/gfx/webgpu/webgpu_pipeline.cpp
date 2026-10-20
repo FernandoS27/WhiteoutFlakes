@@ -962,7 +962,11 @@ SamplerHandle WebGPUDevice::CreateSampler(const SamplerDesc& desc) {
     sd.mipmapFilter = ToWgpuMipFilter(desc.minFilter);
     sd.lodMinClamp = 0.0f;
     sd.lodMaxClamp = 32.0f;
-    sd.maxAnisotropy = 1;
+    // WebGPU has no LOD bias. Anisotropy needs every filter linear.
+    sd.maxAnisotropy = (desc.maxAnisotropy > 1 && desc.minFilter == Filter::Linear &&
+                        desc.magFilter == Filter::Linear)
+                           ? static_cast<uint16_t>(desc.maxAnisotropy < 16 ? desc.maxAnisotropy : 16)
+                           : 1;
     if (desc.comparison)
         sd.compare = ToWgpuCompare(desc.comparisonFunc);
 

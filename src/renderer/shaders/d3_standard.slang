@@ -21,66 +21,19 @@
 // programs agree on, in one pass — the call M3_SIMPLE_MATERIAL_DESIGN made for
 // StarCraft II.
 //
-// The material semantics are fixed-function against `MaterialColors`, because
-// that is literally what the struct is: `{ diffuse, specular, emissive,
-// ambient, shininess, flags }`, four float4 and a float. Deliberately NOT
-// remapped to roughness/metalness: D3's material has no such parameters, and
-// inventing them would be inventing data.
+// `MaterialColors` is not a surface colour here or anywhere in the original:
+// it scales the LIGHTS, and the host has already applied it to the CBLights it
+// uploads (D3UploadLights). The material's colour is its textures.
 //
-// ---- The light model is the original's, transcribed --------------------------
+// ---- The light model is the original's, read from CBLights -------------------
 //
-// `Render_UploadLightConstants` resolves the bound pass to a variant holding
-// five clamped light counts and writes each scene light into its type's array:
-// 0 directional (3 float4), 1 point (5), 2 spot (6), 3 cylindrical (6),
-// 4 point-linear (4). `colAmbient` is separate and is a SUM — the engine starts
-// it from a scene base and adds every directional light's own ambient onto it.
-//
-// Two things make that reproducible in one loop:
-//
-//  * **A directional is a point with `w` = 0.** When the directional array is
-//    full the engine re-homes the light into the point array with its direction
-//    negated and attenuation (1, 0, 0) — `L = pos.xyz - P * pos.w` then reads a
-//    constant direction and the reciprocal is 1. The shipped vertex programs
-//    rely on this: they isolate the directional term for shadowing as
-//    `diffuse * (1 - pos.w)`, which only works because both live in one array.
-//
-//  * **Every shipped forward program has at most one point block.** Measured
-//    over the corpus's 1,466 distinct vertex programs: 796 have exactly one,
-//    670 have none, none has two. Plus one cylindrical on 470 of them. The
-//    16-per-type ceiling is a bound nothing reaches.
-//
-// Per light, from `scene_foliage_alphatest` and its `_spec` sibling, which
-// differ only by the specular term:
-//
-//     L      = lightPos.xyz - P * lightPos.w      ; w = 0 -> a direction
-//     atten  = 1 / (k0 + k1*d + k2*d*d)
-//     ambient += lightAmbient * atten             ; the per-light ambient is
-//     diffuse += lightDiffuse * max(N.L, 0) * atten   ; attenuated too
-//     spec    += lightSpecular * pow(max(dot(L, reflect(V, N)), 0), P) * atten
-//
-// and for the cylindrical light, whose axis the engine builds by pushing world
-// +Z through the view rotation:
-//
-//     Lc   = cylPos.xyz - P
-//     perp = sqrt(|Lc|^2 - dot(Lc, axis)^2)       ; distance from the axis
-//     f    = saturate((end - perp) * invRange)
-//     ambient += cylAmbient * f
-//     diffuse += cylDiffuse * max(dot(N, normalize(Lc)), 0) * f
-//
-// Three deliberate differences from the original, each for one reason:
-//
-//  1. **Per pixel, not per vertex.** The original evaluates all of the above in
-//     the VERTEX program and hands the pixel program two interpolants (the
-//     total light, halved so it survives the clamped colour register, and the
-//     ambient half unclamped in a texcoord). This shader is normal-mapped, so
-//     the light has to be evaluated where the normal is.
-//  2. **World space, not view space.** The engine transforms every light by the
-//     view matrix and works with the eye at the origin. The arithmetic above is
-//     invariant under that rigid transform; only the specular's view vector
-//     changes form, from `normalize(P)` to `normalize(P - eye)`.
-//  3. **Specular is PHONG, not Blinn.** `scene_foliage_alphatest_spec` builds
-//     `R = P - 2N(P.N)` and takes `dot(L, R)`. The exponent is the engine's
-//     `SpecularPower` constant, a global, not the material's `flShininess`.
+// The block is retail's own, written by the port of
+// `Render_UploadLightConstants`: the primary light in `lightPoints[0]` (a
+// demoted directional is a point with `w` 0), up to sixteen linear point
+// lights, and one cylinder, all in VIEW space and the game's units, with
+// `colAmbient` the material's ambient base. The arithmetic is the
+// reconstruction's (d3_shaders math/lights.slang), per pixel because this
+// shader is normal-mapped; specular is Phong on `reflect(P, N)`.
 //
 // An *engine* shader on the embedded slangc path, for m2_combiners' reason:
 // `bls::PsoRequest` needs a `const BlsProgram*`, and producing a new `.bls`
@@ -119,31 +72,27 @@ static const int kD3MaxChainStages = 6;
 // Split by update frequency, both bound to both stages (Vulkan and WebGPU build
 // one descriptor set from the shared layout — see m2_combiners.slang).
 
-// The engine's light budget is authored per RenderPass as tag-map entries that
-// Render_EnsureShaderVariant clamps to 16 each; nothing shipped uses more than
-// one point and one cylindrical. Four leaves a rig room to add fill.
-static const int kD3MaxLights = 4;
-
+// The world here is the GAME's units (D3ToGameUnits): the lights' radii and
+// attenuations are written for them.
 struct D3PassData
 {
     float4x4 view;
     float4x4 projection;
-    float4 cameraPosWS;    // .xyz eye in world space
-    float4 colAmbient;     // .rgb — the engine's constant 21, itself a sum
-    float4 specularPower;  // .x — constant 39, a GLOBAL and not flShininess
-    // One array for directional and point both, exactly as the engine stores
-    // them: `.w` 0 makes `lightPos.xyz` a direction and the attenuation (1,0,0)
-    // makes the reciprocal 1.
-    float4 lightPos[kD3MaxLights];      // .xyz, .w 1 = point / 0 = direction
-    float4 lightAtten[kD3MaxLights];    // k0, k1, k2 | .w 1 = slot live
-    float4 lightAmbient[kD3MaxLights];  // .rgb, attenuated with the diffuse
-    float4 lightDiffuse[kD3MaxLights];  // .rgb
-    float4 lightSpecular[kD3MaxLights]; // .rgb
-    float4 cylPos;     // .xyz, .w 1 = live
-    float4 cylAxis;    // .xyz, unit
-    float4 cylRange;   // .x = 1/(end - start), .y = end
-    float4 cylAmbient; // .rgb
-    float4 cylDiffuse; // .rgb
+    float4 cameraPosWS;    // .xyz eye, world space
+}
+
+// CBLights, retail's layout (d3_shaders types/cbuffers.slang), split into
+// float4 rows so every backend packs it as HLSL does.
+struct D3LightsData
+{
+    float4 colAmbient;
+    float4 directionals[16 * 3];     // wv, colDiffuse, colSpecular
+    float4 points[16 * 5];           // wp, atten, colAmbient, colDiffuse, colSpecular
+    float4 spots[16 * 6];            // wp, wv, radii, colAmbient, colDiffuse, colSpecular
+    float4 cylinders[16 * 6];        // the same six
+    float4 pointLinears[16 * 4];     // wp, colAmbient_radiiA, colDiffuse_radiiB, colSpecular
+    uint4 numLights;                 // .x point-linear count
+    float4 numLightsFloat;
 }
 
 struct D3DrawData
@@ -177,11 +126,11 @@ struct D3DrawData
     // pass's own dwConstantColor never reaches a shader. Here that is
     // (1, 1, 1, elementAlpha).
     float4 factor;
-    // MaterialColors, verbatim.
-    float4 matDiffuse;
-    float4 matSpecular;
-    float4 matEmissive;
-    float4 matAmbient;
+    // .x `SpecularPower` (flShininess, 0 meaning 1); .y non-zero: the pass is an
+    // irradiance program, whose light is `2 * irr(N) * ambient + diffuse`;
+    // .z non-zero: the normal map is DXT5nm, its X in .w and Y in .y; .w the
+    // light's turn about +Z, which the irradiance lookup undoes.
+    float4 lightParams;
     // Per-slot texture matrix — the engine's matTex0..matTex11, which is why
     // the host caps at twelve entries. Row-vector: uv' = (uv, 0, 1) . M.
     float4x4 slotUv[kD3SlotCount];
@@ -196,6 +145,9 @@ struct D3DrawData
     // accumulated, because a clamp in the middle of a chain is what separates
     // `cm2x_cm2x` from `cm4x`.
     float4 slotGain[kD3SlotCount];
+    // CBLights, scaled by this draw's MaterialColors — per draw for that
+    // reason, and in this buffer because every backend has a CB slot for it.
+    D3LightsData lights;
 }
 
 // `D3PassState::colorVcolFirst` and its seven neighbours, packed into
@@ -233,6 +185,7 @@ static const int WF_PS_BIND_OFFSET = 16;
 // The debug entry only (DEBUG_VIEW_DESIGN.md); stripped from the others.
 [[vk::binding(3, 0)]] ConstantBuffer<DebugViewData> debugView : register(b3);
 
+
 [[vk::binding(WF_PS_BIND_OFFSET + 0, 1)]] Texture2D texDiffuse : register(t0);
 [[vk::binding(WF_PS_BIND_OFFSET + 1, 1)]] Texture2D texNormal : register(t1);
 [[vk::binding(WF_PS_BIND_OFFSET + 2, 1)]] Texture2D texSpecular : register(t2);
@@ -257,6 +210,9 @@ static const int WF_PS_BIND_OFFSET = 16;
 // t15 is the one remaining Float / 2D PS slot (see webgpu_handles.h and
 // D3StandardShading::kDyeRampRegister, which must match this register).
 [[vk::binding(WF_PS_BIND_OFFSET + 15, 1)]] Texture2D texDyeRamp : register(t15);
+// The irradiance cube (type 8, else the rig's core cube), sampled at slice 0:
+// the engine creates every cube as a cube-array view.
+[[vk::binding(WF_PS_BIND_OFFSET + 14, 1)]] TextureCubeArray texIrradianceCube : register(t14);
 // One sampler PER WRAP VARIANT, not per slot: the D3D12 root signature budgets
 // four samplers per stage, and four is exactly how many distinct states exist.
 [[vk::binding(WF_PS_BIND_OFFSET + 0, 2)]] SamplerState sampWrap0 : register(s0);
@@ -465,7 +421,7 @@ float4 MaskWeight(uint channels, float4 s)
 // for a `Legacy.fx` chain it is COLOR0.rgb — `vs_legacy`'s `legacyLighting` is
 // this same ambient-plus-diffuse over the same rig, and the chain multiplies its
 // textures by the result.
-void D3LightSum(float3 worldPos, float3 N, float3 V, float4 vertexCol, uint vertexColorMode,
+void D3LightSum(float3 worldPos, float3 worldN, float4 vertexCol, uint vertexColorMode,
                 out float3 ambient, out float3 diffuseSum, out float3 specSum)
 {
     ambient = float3(0.0, 0.0, 0.0);
@@ -477,71 +433,68 @@ void D3LightSum(float3 worldPos, float3 N, float3 V, float4 vertexCol, uint vert
     // the corpus perfectly), and an unlit vertex program ends
     // `MOV result.color, vertex.attrib[3]` — the attribute verbatim, which the
     // pixel program then multiplies its texture chain by. Imperius's wings are
-    // this: `Legacy.fx`, unlit, vertex colour white on all 726 vertices. Lighting
-    // them with the scene's rig is what drew them as a dark sheet.
+    // this: `Legacy.fx`, unlit, vertex colour white on all 726 vertices.
     if ((vertexColorMode & 0x4u) != 0u)
     {
         ambient = vertexCol.rgb;
         return;
     }
 
-    // `colAmbient` lights the surface directly and `vAmbient` ADDS to it — it
-    // does not gate it. Measured over 200 corpus `.app` (1,764 materials):
-    // `vAmbient` is all-zero on 98.1% of them, so multiplying the two would
-    // erase the scene's ambient on essentially every D3 surface, which is what
-    // used to leave the unlit side black.
-    ambient = pass.colAmbient.rgb + draw.matAmbient.rgb;
+    // View space, the eye at the origin, the game's units.
+    let P = mul(float4(worldPos, 1.0), pass.view).xyz;
+    let N = normalize(mul(float4(worldN, 0.0), pass.view).xyz);
+    let R = normalize(reflect(P, N));
+    let specPower = draw.lightParams.x;
+
+    ambient = draw.lights.colAmbient.rgb;
 
     // The baked per-vertex light, for the families whose vertex program reads
     // it. `vs_scene` closes `MAD R0.xyz, vertex.attrib[3], 2, R0` /
     // `MUL result.color.xyz, R0, 0.5`, and the pixel program opens
-    // `MUL R2, fragment.color.primary, 2` — the halving is only there to survive
-    // the clamped colour register, so the attribute enters the light sum at
-    // TWICE unit weight, not once. Measured on 148 of the 167 Scene.fx vertex
-    // programs. Gated because the actor families leave the attribute at white
-    // and compute their light in the vertex shader.
+    // `MUL R2, fragment.color.primary, 2` — the attribute enters the light sum
+    // at TWICE unit weight. Gated because the actor families leave the
+    // attribute at white and compute their light in the vertex shader.
     if ((vertexColorMode & 0x1u) != 0u)
         ambient += vertexCol.rgb * 2.0;
 
-    // Phong, not Blinn: the shipped `_spec` programs reflect the eye-to-surface
-    // vector about the normal and dot it with L. In view space the eye is the
-    // origin, so their `R = P - 2N(P.N)` is this `reflect(-V, N)`.
-    let R = reflect(-V, N);
-    let specPower = max(pass.specularPower.x, 1.0);
-
-    [unroll]
-    for (int i = 0; i < kD3MaxLights; ++i)
+    // The primary light: a point, or a demoted directional (`w` 0).
     {
-        // `w` = 1 makes this a point light and `w` = 0 a directional whose
-        // `.xyz` is already the direction TOWARD the light — the engine negates
-        // it on the way in.
-        let lp = pass.lightPos[i];
-        let d = lp.xyz - worldPos * lp.w;
-        let dist = length(d);
-        let L = (dist > 1e-4) ? d / dist : float3(0.0, 0.0, 1.0);
-        let a = pass.lightAtten[i];
-        // `.w` is the live bit, so a dead slot attenuates to zero without the
-        // shader testing a count — the engine clears unused slots from a neutral
-        // template for the same reason.
-        let atten = a.w / max(a.x + a.y * dist + a.z * dist * dist, 1e-4);
-        ambient += pass.lightAmbient[i].rgb * atten;
-        let ndl = saturate(dot(N, L));
-        diffuseSum += pass.lightDiffuse[i].rgb * (ndl * atten);
-        specSum += pass.lightSpecular[i].rgb * (pow(saturate(dot(L, R)), specPower) * atten);
+        let wp = draw.lights.points[0];
+        let k = draw.lights.points[1];
+        let toLight = wp.xyz - P * wp.w;
+        let dist2 = max(dot(toLight, toLight), 1e-12);
+        let L = toLight * rsqrt(dist2);
+        let atten = 1.0 / (k.x + k.y * sqrt(dist2) + k.z * dist2);
+        ambient += draw.lights.points[2].rgb * atten;
+        diffuseSum += draw.lights.points[3].rgb * (max(dot(L, N), 0.0) * atten);
+        specSum += draw.lights.points[4].rgb * (pow(max(dot(L, R), 0.0), specPower) * atten);
     }
-
-    // The cylindrical light — D3's hero light, a vertical tube around a point
-    // with a linear radial falloff. Its ambient half is what keeps a character's
-    // shadow side off the floor of the frame.
+    // The linear point lights.
+    let linearCount = min(int(draw.lights.numLights.x), 16);
+    for (int k = 0; k < linearCount; ++k)
     {
-        let lc = pass.cylPos.xyz - worldPos;
-        let axial = dot(lc, pass.cylAxis.xyz);
-        let perp = sqrt(max(dot(lc, lc) - axial * axial, 0.0));
-        let f = saturate((pass.cylRange.y - perp) * pass.cylRange.x) * pass.cylPos.w;
-        ambient += pass.cylAmbient.rgb * f;
-        let lcLen = length(lc);
-        let L = (lcLen > 1e-4) ? lc / lcLen : float3(0.0, 0.0, 1.0);
-        diffuseSum += pass.cylDiffuse.rgb * (saturate(dot(N, L)) * f);
+        let wp = draw.lights.pointLinears[k * 4 + 0];
+        let a = draw.lights.pointLinears[k * 4 + 1];
+        let d = draw.lights.pointLinears[k * 4 + 2];
+        let toLight = wp.xyz - P;
+        let dist2 = max(dot(toLight, toLight), 1e-12);
+        let f = saturate((d.w - sqrt(dist2)) * a.w);
+        ambient += a.rgb * f;
+        diffuseSum += d.rgb * (max(dot(toLight * rsqrt(dist2), N), 0.0) * f);
+    }
+    // The cylinder: D3's hero light, a vertical tube falling off with the
+    // distance from its axis.
+    {
+        let wp = draw.lights.cylinders[0];
+        let axis = draw.lights.cylinders[1];
+        let radii = draw.lights.cylinders[2];
+        let toLight = wp.xyz - P;
+        let dist2 = max(dot(toLight, toLight), 1e-12);
+        let axial = dot(toLight, axis.xyz);
+        let perp = sqrt(max(dist2 - axial * axial, 0.0));
+        let f = saturate((radii.y - perp) * radii.x);
+        ambient += draw.lights.cylinders[3].rgb * f;
+        diffuseSum += draw.lights.cylinders[4].rgb * (max(dot(toLight * rsqrt(dist2), N), 0.0) * f);
     }
 }
 
@@ -594,7 +547,7 @@ float4 D3LegacyChainLit(PSInput input, bool frontFace, uint vertexColorMode, int
     // choice on `vertexColorMode`, and for a chain there is no albedo to
     // multiply the result into — the textures are the albedo.
     float3 ambient, diffuseSum, specSum;
-    D3LightSum(input.worldPos.xyz, N, V, input.vertexCol, vertexColorMode, ambient, diffuseSum,
+    D3LightSum(input.worldPos.xyz, N, input.vertexCol, vertexColorMode, ambient, diffuseSum,
                specSum);
     vcolLight = ambient + diffuseSum;
     let vcolRgb = (lightOverride < 0.0) ? vcolLight
@@ -763,7 +716,7 @@ float4 D3ShadeSlots(PSInput input, bool frontFace, uint vertexColorMode, out D3S
     // ways the pass decides between (see the lighting block below): `vs_scene`
     // adds it into the light sum, `vs_irrad_*` reads only its alpha, and an
     // unlit program uses it AS the light. None of them touches the albedo.
-    float4 albedo = draw.matDiffuse;
+    float4 albedo = float4(1.0, 1.0, 1.0, draw.factor.w);
     if (SlotOn(kD3SlotDiffuse))
         albedo *= SampleSlot(kD3SlotDiffuse, texDiffuse, input.uv01);
 
@@ -830,11 +783,20 @@ float4 D3ShadeSlots(PSInput input, bool frontFace, uint vertexColorMode, out D3S
     {
         let T = normalize(input.tangentWS.xyz - N * dot(N, input.tangentWS.xyz));
         let B = cross(N, T) * input.tangentWS.w;
-        let nm = SampleSlot(kD3SlotNormal, texNormal, input.uv01).xyz * 2.0 - 1.0;
+        let texel = SampleSlot(kD3SlotNormal, texNormal, input.uv01);
+        float3 nm;
+        if (draw.lightParams.z != 0.0)
+        {
+            // DXT5nm (format 43): X in alpha, Y in green.
+            nm.xy = texel.wy * 2.0 - 1.0;
+            nm.z = sqrt(saturate(1.0 - dot(nm.xy, nm.xy)));
+        }
+        else
+        {
+            nm = texel.xyz * 2.0 - 1.0;
+        }
         N = normalize(T * nm.x + B * nm.y + N * nm.z);
     }
-
-    let V = normalize(pass.cameraPosWS.xyz - input.worldPos.xyz);
 
     // Specular needs the MAP, not just the material colour. Measured over 200
     // corpus `.app` (1,764 materials): `vSpecular` is 1.0 on 99.0% of them and
@@ -849,35 +811,21 @@ float4 D3ShadeSlots(PSInput input, bool frontFace, uint vertexColorMode, out D3S
     // every surface in the game, which is a fabricated term, not a dim one.
     float3 specTint = float3(0.0, 0.0, 0.0);
     if (SlotOn(kD3SlotSpecular))
-        specTint = draw.matSpecular.rgb * SampleSlot(kD3SlotSpecular, texSpecular, input.uv01).rgb;
+        specTint = SampleSlot(kD3SlotSpecular, texSpecular, input.uv01).rgb;
 
     float3 ambient, diffuseSum, specSum;
-    D3LightSum(input.worldPos.xyz, N, V, input.vertexCol, vertexColorMode, ambient, diffuseSum,
+    D3LightSum(input.worldPos.xyz, N, input.vertexCol, vertexColorMode, ambient, diffuseSum,
                specSum);
 
-    // THE IRRADIANCE FAMILY'S AMBIENT CARRIES A FACTOR OF `2 * cube`, AND THIS
-    // TREATS THE PAIR AS UNITY. `actor2_opaque` and `actor2_alphatest` — the
-    // two commonest actor programs, and they agree instruction for instruction
-    // — compose as
-    //
-    //     light = irradCube(N) * (secondary * 2) + primary
-    //     color = light * albedo * c[4] * 2 + rim
-    //
-    // with the vertex program writing `secondary = ambient * 0.5` and
-    // `primary = direct * 0.5`. Multiplied out, the ambient half arrives at
-    // `2 * cube` and the direct half at `1`. The `2` is a literal in the
-    // program; the cube is a texture this slot cannot sample — type 8 is a CUBE
-    // read through `matWorldIrrad` and the slot is a Texture2D.
-    //
-    // So the factor is known and its companion is not, and the two choices for
-    // an unsampled multiplicand disagree by 2x: the mechanical neutral for an
-    // unbound multiply is 1, which doubles every character's ambient, while an
-    // irradiance map normalised so a flat white environment integrates to 0.5
-    // cancels the literal exactly. Taking the first would light every
-    // ActorIrrad surface at twice the ambient of the Scene.fx prop standing
-    // beside it, which is the one thing the pair certainly does not do — both
-    // families light the same world. So: unity, stated, and the place to revisit
-    // the day the cube is sampled for real.
+    // The irradiance programs pass the ambient through the cube:
+    // `light = 2 * irr(N) * ambient + diffuse` (`actor2_opaque`'s `pvdo`). The
+    // cube is the material's type 8 or the rig's core one, read along
+    // `matWorldIrrad`: the world normal turned back by the light's turn.
+    if (draw.lightParams.y != 0.0 && (vertexColorMode & 0x4u) == 0u) {
+        float c = cos(draw.lightParams.w), s = sin(draw.lightParams.w);
+        float3 irrN = float3(N.x * c + N.y * s, N.y * c - N.x * s, N.z);
+        ambient *= 2.0 * texIrradianceCube.SampleLevel(sampWrap0, float4(irrN, 0.0), 0.0).rgb;
+    }
 
     // The lightmap (type 2) multiplies the lit result — that is what a baked
     // lighting term is — and its unresolved default is `default_lightmap`,
@@ -886,20 +834,6 @@ float4 D3ShadeSlots(PSInput input, bool frontFace, uint vertexColorMode, out D3S
     if (SlotOn(kD3SlotLightmap))
         lightmap = SampleSlot(kD3SlotLightmap, texLightmap, input.uv01).rgb;
 
-    // Emissive SELF-ILLUMINATES THE SURFACE — it scales the albedo alongside
-    // the light terms rather than being added as raw light on top of them.
-    //
-    // Unlike `vSpecular`, this is real authored data and cannot be gated away:
-    // measured over 200 corpus `.app` (1,764 materials), `vEmissive` is zero on
-    // 65.0%, between 0 and 1 on 34.5%, and >= 1.0 on 0.5%, mean 0.151. But
-    // `color += emissive` makes any material at 1.0 a PURE WHITE pixel whatever
-    // its texture says, and that is what rendered Diablo as a white silhouette:
-    // his body material carries emissive 1.0, and one material covering most of
-    // the screen was 80.9% pure white on its own.
-    //
-    // Folding it into the lighting term keeps the surface's own colour — a
-    // fully-emissive Diablo reads as an unshaded Diablo rather than as a hole
-    // in the frame — and leaves the 65% that author zero completely unchanged.
     // The GLOW MAP (type 6) enters the LIGHT sum, so it is still bounded by the
     // albedo: `actor2_opaque_glow_skin` is `albedo * (light * 2 + glow * k)`.
     // `scene_opaque_glow` adds it a step later, outside the albedo — the two
@@ -916,7 +850,7 @@ float4 D3ShadeSlots(PSInput input, bool frontFace, uint vertexColorMode, out D3S
     // while the two Legacy programs disagreed; the stage block is what settles
     // it, and the wings were a dim smear without it.
     float3 glowMul = float3(1.0, 1.0, 1.0);
-    float3 emissive = draw.matEmissive.rgb;
+    float3 emissive = float3(0.0, 0.0, 0.0);
     if (SlotOn(kD3SlotEmissive))
     {
         let g = SampleSlot(kD3SlotEmissive, texEmissive, input.uv01).rgb;
@@ -943,8 +877,6 @@ float4 D3ShadeSlots(PSInput input, bool frontFace, uint vertexColorMode, out D3S
     // target, and clamping here would cost the HDR path its headroom.
     color *= draw.params1.x;
 
-    // matDiffuse.a once, not twice: the element/fade alpha rides on it host-side
-    // and it was being squared here.
     float4 outColor = float4(color, albedo.a);
     // The `_pma` programs — eleven surface shaders, `actor_transparent_*_pma`
     // through `x1_Crusader_Provoke_RingGeo` — premultiply and then write the
@@ -1012,10 +944,9 @@ float4 psD3StandardDebug(PSInput input, bool frontFace : SV_IsFrontFace) : SV_Ta
         vertexN = -vertexN;
     s.vertexNormalWS = vertexN;
     s.vertexColor = input.vertexCol.rgb;
-    float lights = pass.cylPos.w > 0.0 ? 1.0 : 0.0;
-    for (int i = 0; i < kD3MaxLights; ++i)
-        lights += pass.lightAtten[i].w > 0.0 ? 1.0 : 0.0;
-    s.lightCount = lights;
+    s.lightCount = float(draw.lights.numLights.x) +
+                   (draw.lights.cylinders[2].y > 0.0 ? 1.0 : 0.0) +
+                   (any(draw.lights.points[3].rgb != 0.0) || any(draw.lights.points[2].rgb != 0.0) ? 1.0 : 0.0);
     s.present = kDbgHasMip | kDbgHasVertexNormal | kDbgHasVertexColor | kDbgHasLightCount |
                 kDbgHasAlbedo | kDbgHasNormal | kDbgHasEmissive | kDbgHasLit;
 

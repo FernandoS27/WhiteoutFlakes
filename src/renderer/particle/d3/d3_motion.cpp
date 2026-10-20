@@ -218,7 +218,8 @@ void StepOrientation(const EmitterDesc& d, ParticleState& st, const ChannelSampl
 }
 
 /// Colour, dissolve, opacity, size and height ratio for this step.
-void StepAppearance(ParticleState& st, const ChannelSampler& ch, const EmitterFrame& f) {
+void StepAppearance(ParticleState& st, const ChannelSampler& ch, const EmitterFrame& f,
+                    bool clampSize) {
     if (ch.Has(kChColor)) {
         const Vector4f c = ch.EvalColor(kChColor);
         st.color = {c.x, c.y, c.z, c.w};
@@ -235,7 +236,10 @@ void StepAppearance(ParticleState& st, const ChannelSampler& ch, const EmitterFr
     // ch 34 sizes the quad, ch 35 attenuates the opacity.
     if (f.hasEffectScale)
         st.opacity *= f.effectScale;
-    st.size = std::clamp(sizeCh * st.baseSize * f.sizeScale, kMinParticleSize, kMaxParticleSize);
+    // Clamped for the child types alone (`sys+8 & 0x2000` after the ch1 write).
+    st.size = sizeCh * st.baseSize * f.sizeScale;
+    if (clampSize)
+        st.size = std::clamp(st.size, kMinParticleSize, kMaxParticleSize);
 
     // ch2 -> `particle+0xF0`, default 1.0 @0x71000BEF98. Only the quad's HEIGHT
     // reads it; a channel named for a size that scales one axis is why this sat
@@ -257,22 +261,29 @@ bool Emitter::StepParticle(u32 idx, f32 dt, const EmitterFrame& f) {
 
     // The four UV states run on the same tick as the motion, ahead of it, the
     // way ParticleSystem_ForEachParticle steps all four before it calls
-    // ParticleSystem_UpdateParticles on the survivor.
-    StepUvStates(st, dt);
+    // ParticleSystem_UpdateParticles on the survivor, which a finished
+    // flip-book under bit 9 is not.
+    if (StepUvStates(st, dt) && d.Has(PrtFlag::FlipbookRetires))
+        return false;
 
     // The motion models, in the engine's order. `disp` is in `.prt` units and
     // is converted once, below, which is the only place renderer units appear.
+    // Types 2 and 3 run none of them: their solver body places them
+    // (`UpdateParticles`, `(type & ~1) == 2`), and with no solver here they
+    // hold where they were born.
+    const bool solverPlaced =
+        d.systemType == SystemType::Swarm || d.systemType == SystemType::RibbonPhysics;
     Vector3f disp{0, 0, 0};
-    if (d.Cap(kCapOrbit)) {
+    if (!solverPlaced && d.Cap(kCapOrbit)) {
         const Vector3f w = OrbitStep(ch, p.position, st, f, dt, invDt);
         disp = {disp.x + w.x, disp.y + w.y, disp.z + w.z};
     }
-    if (d.Cap(kCapRadial)) {
+    if (!solverPlaced && d.Cap(kCapRadial)) {
         const Vector3f r = RadialStep(ch, p.position, st, f.sysPos, dt, invDt);
         disp = {disp.x + r.x, disp.y + r.y, disp.z + r.z};
     }
     // Kinematic triple A, WORLD space.
-    if (d.Cap(kCapTripleA)) {
+    if (!solverPlaced && d.Cap(kCapTripleA)) {
         const Vector3f step = TripleStep(ch, kChVelocityA, kChOffsetA, kChAccelA,
                                          st.prevOffsetA, st.accelVelA, dt, invDt);
         disp = {disp.x + step.x, disp.y + step.y, disp.z + step.z};
@@ -280,23 +291,15 @@ bool Emitter::StepParticle(u32 idx, f32 dt, const EmitterFrame& f) {
     // Kinematic triple B, EMITTER-LOCAL. The PER-FRAME delta is what gets
     // rotated and applied; the running total the engine also keeps is not what
     // drives motion.
-    if (d.Cap(kCapTripleB)) {
+    if (!solverPlaced && d.Cap(kCapTripleB)) {
         const Vector3f local = TripleStep(ch, kChVelocityB, kChOffsetB, kChAccelB,
                                           st.prevOffsetB, st.accelVelB, dt, invDt);
         const Vector3f world = st.birthEmitterQuat.rotate_vector(local);
         disp = {disp.x + world.x, disp.y + world.y, disp.z + world.z};
     }
-    if (d.Cap(kCapSeek) && hasSeekTarget_) {
+    if (!solverPlaced && d.Cap(kCapSeek) && hasSeekTarget_) {
         const Vector3f s = SeekStep(ch, p.position, st, seekTarget_, f, dt, invDt);
         disp = {disp.x + s.x, disp.y + s.y, disp.z + s.z};
-    }
-    // Types 2, 3 and 9 own a body in a shared world-collision solver we do not
-    // have. Drifting them along their birth velocity is not what the engine
-    // does — it is the honest degradation, and it keeps rain falling instead
-    // of hanging in the air.
-    if (OwnsSolverBody(d.systemType)) {
-        disp = {disp.x + p.velocity.x * dt, disp.y + p.velocity.y * dt,
-                disp.z + p.velocity.z * dt};
     }
 
     const f32 u = f.unit;
@@ -331,7 +334,7 @@ bool Emitter::StepParticle(u32 idx, f32 dt, const EmitterFrame& f) {
         RefreshGroundNormal(st, p.position);
 
     StepOrientation(d, st, ch, dt, invDt);
-    StepAppearance(st, ch, f);
+    StepAppearance(st, ch, f, EmitsActors(d.systemType));
     return true;
 }
 
@@ -343,10 +346,18 @@ void Emitter::StepWindSpring(f32 dt) {
     const EmitterDesc& d = *d3desc_;
     const WindSpringRig rig{d.swayFrequency, d.swayDamping, d.swayMaxOffset, d.swayGustAmount,
                             d.swayBaseAmount};
+    // The gust force is recomputed at 4 Hz and reused between
+    // (`sub_71000B1800`: sys+624 >= 0.25 s).
+    gustClock_ += dt;
+    const bool reuse = gustSeeded_ && gustClock_ < 0.25f;
+    if (!reuse) {
+        gustClock_ = 0.0f;
+        gustSeeded_ = true;
+    }
     for (usize i = 0; i < Pool().AliveCount(); ++i) {
         const u32 idx = Pool().AliveAt(i);
         d3::StepWindSpring(states_[idx], rig, {windDir_.x, windDir_.y}, windStrength_,
-                           windPhase_, dt);
+                           windPhase_, dt, reuse);
     }
 }
 

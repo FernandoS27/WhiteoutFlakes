@@ -8,6 +8,7 @@
 // its own UV transform. See D3_PARTICLE_DESIGN.md §8, §8.1 and §30.2.
 // ============================================================================
 
+#include "io/d3/d3_program_key.h"
 #include "io/d3/d3_types.h"
 #include "types.h"
 #include "whiteout/flakes/types.h"
@@ -96,6 +97,9 @@ struct MaterialDesc {
     ///        `RenderPass::dwUnknown00 == 3` (io/d3/d3_types.h). Only the target
     ///        changes, not the shading. Five shipped shaders; see §30.2.
     bool distortion = false;
+    /// `RenderPass::dwUnknown00`, the pass's render phase: 6 Transparent for
+    /// most systems, 15 for the ground-projected `_pma` family.
+    i32 renderPhase = 6;
 
     /// The ENGINE's blend enum, not D3DBLEND.
     enum EngineBlend : u32 { kBlendOne = 2, kBlendSrcAlpha = 5 };
@@ -169,6 +173,26 @@ struct MaterialDesc {
     ///        168 systems. See io/d3/d3_types.h::kD3StageAlphaErosion, and
     ///        §26 / §29.5 for what writes COLOR1.
     bool erosion = false;
+
+    // ---- the retail programs (D3ParticleShading's first choice) ----
+    /// The pass's two programs (io::D3ProgramKeyFor); zero with no pass.
+    ::whiteout::flakes::io::D3ProgramKey retailProgram{};
+    /// One declared stage of the pass. Its POSITION is the texture register.
+    struct RetailStage {
+        i32 type = 0;
+        u32 wrapBits = 0x3;
+        u32 filter = 3;
+        f32 lodBias = 0.0f;
+    };
+    std::array<RetailStage, 8> retailStages{};
+    u32 retailStageCount = 0;
+    /// `RenderParams::dwConstantColor`, which is a particle's `Factor`: nothing
+    /// overwrites it for a particle draw (D3_RENDER_AUDIT/constants.md C9).
+    u32 constantColor = 0xFFFFFFFFu;
+    /// The pass's light budget: directional, point, spot, cylindrical, point-linear.
+    std::array<u8, 5> lightCaps{{0, 1, 0, 1, 7}};
+    /// `billboardParams`, from the system (EmitterDesc::BillboardParams).
+    Vector4f billboardParams = {0.0f, 1.0f, 0.0f, 0.0f};
 
 
     /// @brief The diffuse, by TYPE rather than by position:

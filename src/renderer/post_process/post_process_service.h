@@ -93,7 +93,17 @@ public:
     // shader/PSO state isn't ready yet.
     void RunBloom(gfx::IGFXCommandList* cmd, const RenderTarget& target);
 
+    // Diablo III's bloom (d3_postfx.slang) on a gamma scene in `target.hdrColor`
+    // whose ALPHA is the bloom mask:
+    //   1. Shrink: scene -> half A          (c(1-L) + c^3 L, x alpha)
+    //   2. Blur x3: half A -> half B (H), half B -> half A (V)
+    //   3. SoftFocus: scene + 4.5 * half A -> full scratch, alpha 1
+    //   4. Blit: full scratch -> scene
+    // The half-size pair is RGBA16F (engine format 25) and owned here.
+    void RunD3Bloom(gfx::IGFXCommandList* cmd, const RenderTarget& target);
+
 private:
+    void EnsureD3(const RenderTarget& target);
     void EnsurePsos(gfx::Format hdrFmt);
     void PackBloomExtractCb();
     void PackBloomCombineCb();
@@ -138,6 +148,25 @@ private:
 
     BloomParams params_;
     bool shadersReady_ = false;
+
+    // Diablo III's bloom: its own programs, PSOs (for the scene's format) and
+    // targets, sized to the last scene it ran on.
+    gfx::ShaderHandle d3Vs_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle d3ShrinkPs_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle d3BlurHPs_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle d3BlurVPs_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle d3SoftFocusPs_ = gfx::ShaderHandle::Invalid;
+    gfx::PipelineHandle d3ShrinkPso_ = gfx::PipelineHandle::Invalid;
+    gfx::PipelineHandle d3BlurHPso_ = gfx::PipelineHandle::Invalid;
+    gfx::PipelineHandle d3BlurVPso_ = gfx::PipelineHandle::Invalid;
+    gfx::PipelineHandle d3SoftFocusPso_ = gfx::PipelineHandle::Invalid;
+    gfx::PipelineHandle d3BlitPso_ = gfx::PipelineHandle::Invalid;
+    gfx::BufferHandle d3Cb_ = gfx::BufferHandle::Invalid;
+    gfx::TextureHandle d3Half_[2] = {gfx::TextureHandle::Invalid, gfx::TextureHandle::Invalid};
+    gfx::TextureHandle d3Full_ = gfx::TextureHandle::Invalid;
+    gfx::Format d3SceneFmt_ = gfx::Format::Unknown;
+    i32 d3W_ = 0;
+    i32 d3H_ = 0;
 };
 
 } // namespace whiteout::flakes::renderer::post_process

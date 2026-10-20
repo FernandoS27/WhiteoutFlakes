@@ -209,6 +209,7 @@ gfx::PipelineHandle UnlitShading::GetOrBuildPso(const PsoKey& key) {
     desc.inputSlotStrides[0] = key.stride;
     desc.topology = gfx::PrimitiveTopology::TriangleList;
     desc.blend.enable = false;
+    desc.blend.alphaWrite = !key.keepAlpha;
     desc.rasterizer.cull = gfx::CullMode::None;
     desc.rasterizer.frontCCW = true;
     desc.rtvFormat = key.rtv;
@@ -293,6 +294,7 @@ bool UnlitShading::BeginPass(const core::PassContext& ctx,
     // the lit permutations failed to compile keeps a shader-build problem from
     // taking the whole model down — WC3's debug-unlit toggle still draws.
     passLighting_ = ctx.profile ? ctx.profile->UnlitLighting() : core::UnlitLightingModel::Flat;
+    passKeepAlpha_ = ctx.profile && ctx.profile->Bloom() == core::BloomRule::D3;
     if (vsLit_ == gfx::ShaderHandle::Invalid || psLambert_ == gfx::ShaderHandle::Invalid ||
         psBlinnPhong_ == gfx::ShaderHandle::Invalid)
         passLighting_ = core::UnlitLightingModel::Flat;
@@ -364,6 +366,7 @@ void UnlitShading::Draw(const render_detail::DrawItem& item, const core::PassCon
     PsoKey key;
     key.rtv = rs_.Pipeline().SceneTargetFormat();
     key.dsv = rs_.Pipeline().DepthStencilFormat();
+    key.keepAlpha = passKeepAlpha_;
     // An MRT scene pass binds a three-attachment G-buffer, and the PSO has to
     // declare the same attachment count or Vulkan and WebGPU reject the bind —
     // even though this shader writes SV_Target0 alone and the backend masks

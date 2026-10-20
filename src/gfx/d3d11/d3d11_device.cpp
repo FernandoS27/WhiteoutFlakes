@@ -645,10 +645,14 @@ SamplerHandle D3D11Device::CreateSampler(const SamplerDesc& desc) {
     D3D11_SAMPLER_DESC sd{};
     sd.Filter = desc.comparison ? ToD3D11FilterComparison(desc.minFilter, desc.magFilter)
                                 : ToD3D11Filter(desc.minFilter, desc.magFilter);
+    const u32 aniso = desc.maxAnisotropy < 16 ? desc.maxAnisotropy : 16;
+    if (aniso > 1 && !desc.comparison)
+        sd.Filter = D3D11_FILTER_ANISOTROPIC;
     sd.AddressU = ToD3D11(desc.addressU);
     sd.AddressV = ToD3D11(desc.addressV);
     sd.AddressW = ToD3D11(desc.addressW);
-    sd.MaxAnisotropy = 1;
+    sd.MaxAnisotropy = aniso > 1 ? aniso : 1;
+    sd.MipLODBias = desc.mipLodBias;
     sd.ComparisonFunc = desc.comparison ? ToD3D11(desc.comparisonFunc) : D3D11_COMPARISON_NEVER;
     sd.MaxLOD = D3D11_FLOAT32_MAX;
     if (desc.comparison) {

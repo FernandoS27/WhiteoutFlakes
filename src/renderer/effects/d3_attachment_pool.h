@@ -40,6 +40,7 @@
 
 #include <functional>
 #include <memory>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -69,14 +70,33 @@ public:
         /// Where the answer goes back — see @ref NoteChildSpawned.
         i32 sequence = -1;
         i32 entry = -1;
+        /// Trigger type 25: placed at the hardpoint once, then left in the world.
+        bool detached = false;
+        /// The actor to spawn under, when a weapon alias put the attachment on
+        /// a child; 0 is the actor whose pool this is. @ref bone and
+        /// @ref offset are then that actor's.
+        u32 parent = 0;
+        /// A type-25 payload's `tmDuration` in seconds (0 lives on), and the
+        /// scale it spawns at (`io::d3::D3ActorPayloadScale`).
+        f32 lifeSeconds = 0.0f;
+        f32 scale = 1.0f;
     };
 
     /// @brief Adopt the actor's D3 half.
     ///
     /// @p firstEmitterId is one past the last id the load-time route used, so
     /// the two never collide in the particle service's id space.
+    ///
+    /// @p findActor resolves the actor's children, which a weapon alias
+    /// (`io::d3::SplitD3WeaponAlias`) plays on; without it the alias falls back
+    /// to the actor's origin.
+    ///
+    /// @p warm readies what an emitter's own events can spawn, as each emitter
+    /// is built (`ModelLoader::WarmD3SubSystems`).
     void Bind(std::shared_ptr<io::D3ModelAdapter> adapter, io::D3SnoCache* cache,
-              i32 firstEmitterId, std::function<u32()> allocHandle = {});
+              i32 firstEmitterId, std::function<u32()> allocHandle = {},
+              std::function<model::Actor*(u32)> findActor = {},
+              std::function<void(model::Actor&, const void*)> warm = {});
 
     bool Empty() const {
         return adapter_ == nullptr;
@@ -118,6 +138,20 @@ public:
     /// @brief The child of (@p sequence, @p entry), or 0.
     u32 ChildHandle(i32 sequence, i32 entry) const;
 
+    /// @brief A type-0 spawn the load-time route made — an emitter
+    ///        (@p emitterId >= 0) or a child actor — tracked for the stops like
+    ///        the attachments' own.
+    void Track(u32 key, i32 emitterId, particle::ParticleOutput output, u32 child);
+    /// @brief A stop the load-time route resolved, due at scene time @p dueMs.
+    void ScheduleStop(i32 dueMs, i32 stopType, u32 key);
+    /// @brief A type-25 Actor payload that lives @p lifeSeconds from @p nowMs,
+    ///        then fades over @p fadeSeconds (0: gone at once). Again for the
+    ///        same handle restarts the clock.
+    void NoteTimedChild(u32 handle, i32 nowMs, f32 lifeSeconds, f32 fadeSeconds);
+    /// @brief The scene-clock half: due load-time stops, and the timed
+    ///        children's fades and ends. What has to go lands in TakeExpired.
+    void TickClock(model::Actor& actor, i32 nowMs, particle::ParticleService* particles);
+
 private:
     struct Entry {
         /// One element. Kept as a vector so the crossing arithmetic in
@@ -135,10 +169,41 @@ private:
         particle::ParticleOutput output = particle::ParticleOutput::Billboard;
         u32 childHandle = 0; ///< Actor payloads; 0 until the spawn lands.
         bool dead = false;   ///< Asked for and refused. Stop asking.
+        bool detached = false; ///< Trigger type 25 (ResolvedEffect::triggerType).
+        /// A weapon alias: the hardpoint the weapon stands at on this actor,
+        /// and the one on the weapon the effect plays at. Empty otherwise.
+        std::string weapon;
+        std::string target;
+        u32 host = 0; ///< The actor the emitter was registered under.
+        /// `eTriggerType`, and the stop key (ResolvedEffect::key). A stop item
+        /// has @ref stopType 1, 7 or 26 and no payload.
+        i32 triggerType = 0;
+        u32 key = 0;
+        i32 stopType = 0;
+        f32 driverT = 1.0f;
+        f32 lifeSeconds = 0.0f;
+        f32 childScale = 1.0f;
+        /// The authored key time, before the delay moved it to @ref times.
+        u32 keyTimeMs = 0;
+        /// A stop cancelled the delayed fire it was waiting on.
+        bool skipNext = false;
     };
 
+    /// @brief Where an entry plays: an actor, and a bone and frame of its.
+    struct Placement {
+        model::Actor* host = nullptr;
+        i32 bone = -1;
+        Matrix44f offset = Matrix44f::identity();
+    };
+
+    /// @brief The entry's own hardpoint on @p owner, or for a weapon alias the
+    ///        weapon's hardpoint on the child standing at it. Asked on every
+    ///        fire, because the wardrobe can swap the weapon between two.
+    Placement Place(model::Actor& owner, const Entry& e) const;
+
     /// @brief Sequence @p seq's entries, resolving the clip on first use.
-    std::vector<Entry>* Resolve(i32 seq);
+    ///        @p clipEndMs wraps a delayed fire time back into the clip.
+    std::vector<Entry>* Resolve(i32 seq, i32 clipEndMs);
 
     /// @brief Undo everything sequence @p seq's attachments produced.
     void ReleaseSequence(i32 seq, u32 owner, particle::ParticleService* particles);
@@ -153,6 +218,40 @@ private:
     i32 nextEmitterId_ = 0;
     /// Mints actor handles for the child-actor systems an attachment can carry.
     std::function<u32()> allocHandle_;
+    std::function<model::Actor*(u32)> findActor_;
+    std::function<void(model::Actor&, const void*)> warm_;
+
+    /// A stop of @p key: spawns still waiting on their delay are cancelled
+    /// (`TriggerHandler_CancelSpawnsByKey` S:0x71000C7B00), and every tracked
+    /// type-0 instance carrying it ends — 7 at once, 26 wound down, 1 left
+    /// where it stands and wound down; a child actor goes at once for all three.
+    void Stop(model::Actor& actor, i32 stopType, u32 key, i32 localMs, bool inClip,
+              particle::ParticleService* particles);
+    void StopEmitter(u32 host, particle::ParticleOutput output, i32 emitterId, i32 stopType,
+                     particle::ParticleService* particles);
+    void ForgetChild(u32 handle);
+
+    struct Tracked {
+        u32 key = 0;
+        i32 emitterId = -1;
+        particle::ParticleOutput output = particle::ParticleOutput::Billboard;
+        u32 child = 0;
+    };
+    std::vector<Tracked> tracked_;
+    struct ScheduledStop {
+        i32 dueMs = 0;
+        i32 stopType = 0;
+        u32 key = 0;
+    };
+    std::vector<ScheduledStop> stops_;
+    struct TimedChild {
+        u32 handle = 0;
+        i32 endMs = 0;
+        f32 fadeSeconds = 0.0f;
+    };
+    std::vector<TimedChild> timed_;
+    /// Ids for emitters registered under a weapon: past any its own pool takes.
+    i32 nextWeaponEmitterId_ = 1 << 24;
     i32 prevSeq_ = -1;
     i32 prevTimeMs_ = 0;
 };
