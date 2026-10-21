@@ -331,6 +331,16 @@ bool IsWowSource(const model::Actor* actor) {
 #endif
 }
 
+bool IsD3Source(const model::Actor* actor) {
+#if WDX_ENABLE_D3
+    return actor && actor->animation.HasSource() &&
+           dynamic_cast<const io::D3ModelAdapter*>(actor->animation.Source().get()) != nullptr;
+#else
+    (void)actor;
+    return false;
+#endif
+}
+
 } // namespace
 
 void LogOutcome(std::string_view operation, const ExportOutcome& outcome) {
@@ -608,6 +618,8 @@ ModelCapabilities ModelExportService::Capabilities() const {
     const wem::ProfileId current =
         state.edit ? state.edit->DrawnProfile() : edit::DrawnProfile(state.interchangeProfile);
     caps.exportMdxWow = caps.exportMdx && (held ? current == wem::ProfileId::Wow : IsWowSource(actor));
+    caps.exportMdxCards = caps.exportMdxWow ||
+                          (caps.exportMdx && (held ? current == wem::ProfileId::Diablo3 : IsD3Source(actor)));
 #if WDX_ENABLE_M3
     caps.exportM3 = caps.exportWem && actor && (held || !IsM3Source(actor));
 #else

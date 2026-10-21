@@ -438,12 +438,31 @@ constexpr std::array kOptions = {
         "cut polygons into the triangles the model draws", ROW_FLAG(convert.fbx.triangulate)},
     Option{"--export-fbx-no-textures", "", "", Group::Conversion, "",
         "write the material references only", ROW_CLEAR(convert.fbx.textures)},
+    Option{"--export-reduce-keys", "", "f", Group::Conversion, "<percent>",
+        "MDX and M3: reduce the written keys within this share of the model's height, as the dialog's Reduce keys",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            o.convert.mdx.reduceKeysPercent = o.convert.m3.reduceKeysPercent = Float(v[0]);
+            return Status{};
+        }},
     Option{"--export-bake-physics", "", "", Group::Conversion, "",
         "MDX, glTF, OBJ and FBX: bake the physics into every clip it moves in, as the Physics workspace does",
         [](CliOptions& o, Values, std::vector<std::string>&) {
             o.convert.mdx.bakePhysics = o.convert.gltf.bakePhysics = o.convert.obj.bakePhysics =
                 o.convert.fbx.bakePhysics = true;
             return Status{};
+        }},
+    Option{"--export-cloth-detail", "", "s", Group::Conversion, "<low|medium|high|ultra|full>",
+        "MDX, glTF and FBX: the bones a baked cloth goes out as (medium; full is one per particle)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            static constexpr const char* kTiers[] = {"low", "medium", "high", "ultra", "full"};
+            for (std::size_t i = 0; i < std::size(kTiers); ++i) {
+                if (v[0] == kTiers[i]) {
+                    o.convert.mdx.clothDetail = o.convert.gltf.clothDetail = o.convert.fbx.clothDetail =
+                        static_cast<wem::ClothDetail>(i);
+                    return Status{};
+                }
+            }
+            return Fail(1, "Unknown cloth detail: " + v[0] + " (low, medium, high, ultra or full)\n");
         }},
     Option{"--commit-mdx", "", "s", Group::Conversion, "<map.w3x|.w3m|.w3n|.mpq>",
         "write it as Warcraft III into an existing map, campaign or MPQ, list it in war3map.imp, and exit",

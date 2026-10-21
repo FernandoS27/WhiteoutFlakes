@@ -40,6 +40,12 @@ std::optional<Vector4f> MeanRgba(io::IContentProvider& provider,
 std::array<f32, 4> SampleBilinear(const ::whiteout::textures::Texture& image, Vector2f uv,
                                   bool wrapU, bool wrapV);
 
+/// A sphere map's directional mean, times @p gain: its central half-disk,
+/// which is what a lookup facing the viewer lands in (texture_bakes.cpp).
+/// @p byAlpha weights each texel by its alpha.
+std::array<f32, 3> CentreDiskMean(const ::whiteout::textures::Texture& env, f32 gain,
+                                  bool byAlpha = false);
+
 /// The file stem a bake of document texture @p index is named after.
 std::string BakeStem(const ::whiteout::models::wem::Document& document, u32 index);
 

@@ -5,6 +5,7 @@
 #include "pose_stage_physics.h"
 
 #include "color_math.h"
+#include "d3_surface_bake.h"
 #include "export_text.h"
 #include "export_texture_set.h"
 #include "texture_bakes.h"
@@ -1090,14 +1091,15 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     Wc3ToSc2Result restated =
         RestateWc3AsSc2(document, subject.provider, report.diagnostics, wc3);
 
-    // The masked-env folds and the Diablo III alpha-chain merges, baked into
-    // new maps while the source's own textures are still resolvable — before
-    // the plan renames them.
+    // The masked-env folds, the Diablo III alpha-chain merges and its lit
+    // glows, baked into new maps while the source's own textures are still
+    // resolvable — before the plan renames them.
     std::map<u32, BakedTexture> baked = std::move(restated.baked);
     if (options.textures) {
         progress.Begin(io::ExportStage::BakingTextures);
         BakeMaskedFolds(document, subject.provider, baked, report.diagnostics);
         BakeD3AlphaChains(document, subject.provider, baked, report);
+        BakeD3Glow(document, subject.provider, baked, report.diagnostics);
     }
 
     const u32 teamGlowMask = options.effects && options.textures

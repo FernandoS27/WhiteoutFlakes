@@ -16,6 +16,8 @@
 //  - `[.d3-cloth-seed]`: a cloth block's particles against the mesh vertices
 //    they name; `[.d3-ragdoll-events]`: where the collapse is fired from.
 //  - `[.d3-export-time]`: the viewer's `.mdx` export, timed stage by stage.
+//  - `[.d3-cloth-restate]`: a baked cloth drawn after the rig is restated for
+//    Warcraft III, and through its made bones at Medium and Full detail.
 //
 // WDX_TEST_D3_INSTALL names the install where it is not found; WDX_D3_PHYSICS_
 // LIMIT caps the actors read, _FILTER keeps paths containing it, _SHARD (`i/n`)
@@ -43,10 +45,12 @@
 #include <whiteout/models/wem/physics/cloth_bake.h>
 #include <whiteout/models/wem/physics/crossing.h>
 #include <whiteout/models/wem/physics/switches.h>
+#include <whiteout/models/wem/retarget.h>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -56,6 +60,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -479,6 +484,125 @@ TEST_CASE("an export bakes a Diablo III actor's physics, and restates it for Sta
 // WDX_D3_PHYSICS_REDUCE adds the dialog's Reduce keys at that percent;
 // WDX_D3_PHYSICS_CLOTH picks its Cloth detail (0 Low to 4 Full detail);
 // WDX_D3_PHYSICS_WEM writes the actor as a .wem beside it.
+// A baked cloth drawn three ways against the bake's own drawing: its drivers
+// once the rig is restated for Warcraft III (pivot-relative), and its made
+// bones at Medium and at Full detail. Each says the farthest and the RMS a
+// drawn vertex is off, over the clips' 30 Hz steps (WDX_D3_PHYSICS_CLIPS of
+// them an actor, 2 by default).
+TEST_CASE("a Diablo III cloth drawn after the rig is restated for Warcraft III", "[.d3-cloth-restate]") {
+    Storage storage;
+    REQUIRE(storage.Open());
+    io::D3SnoCache cache(&storage.provider);
+    const u32 perActor = Env("WDX_D3_PHYSICS_CLIPS").empty() ? 2u : std::atoi(Env("WDX_D3_PHYSICS_CLIPS").c_str());
+    u32 compared = 0;
+    for (const std::string& path : storage.actors) {
+        const std::optional<std::vector<u8>> bytes = storage.provider.ReadFile(path);
+        if (!bytes)
+            continue;
+        auto adapter = io::D3ModelAdapter::LoadActor(ContentRef::FromPath(path), *bytes, cache, /*lazyClips=*/true);
+        if (!adapter || adapter->GetMeshes().empty() || adapter->GetClothOverlays().empty())
+            continue;
+        io::WemExportResult exported = io::ExportModelToWem(*adapter, &storage.provider, io::WemExportOptions{});
+        if (!exported.ok() || !exported.document)
+            continue;
+        const u32 m = wem::D3Converter::FindAppearanceModel(*exported.document, adapter->AppearanceSno());
+        if (m >= exported.document->models.size() || exported.document->models[m].physics.cloths.empty())
+            continue;
+        const std::vector<u32> unbaked = wem::UnbakedPhysicsClips(*exported.document);
+        wem::Document baked = *exported.document;
+        wem::Diagnostics ignored;
+        wem::BakeForExport(baked, &StagePhysics::OwnBakeHooks, {}, ignored, &unbaked);
+        std::vector<u32> clips;
+        for (const u32 c : unbaked)
+            if (baked.clips[c].model == m && clips.size() < perActor)
+                clips.push_back(c);
+
+        // What each stage draws of cloth `k` in clip `c` at `t`, by vertex.
+        const auto drivers = [&](const wem::Document& document, std::size_t k, u32 c, f32 t) {
+            std::map<u32, Vector3f> out;
+            wem::Mix mix;
+            mix.plays.push_back(wem::Play{c, t, 1.0f, false});
+            mix.globals = false;
+            wem::Pose pose;
+            wem::Animator(document, m).evaluate(mix, pose);
+            const wem::Cloth& cloth = document.models[m].physics.cloths[k];
+            std::vector<u32> vertices;
+            std::vector<Matrix44f> frames;
+            if (!wem::DriverParticlesAt(document, m, cloth, c, t, pose, vertices, frames))
+                return out;
+            const wem::ClothDrawn drawn = wem::SkinClothDrawn(document.models[m], cloth, vertices, frames);
+            for (std::size_t i = 0; i < drawn.vertices.size(); ++i)
+                out[drawn.vertices[i]] = drawn.positions[i];
+            return out;
+        };
+        const auto skinned = [&](const wem::Document& document, u32 mesh, const std::map<u32, Vector3f>& at, u32 c,
+                                 f32 t) {
+            std::map<u32, Vector3f> out;
+            wem::Mix mix;
+            mix.plays.push_back(wem::Play{c, t, 1.0f, false});
+            mix.globals = false;
+            wem::Pose pose;
+            wem::Animator(document, m).evaluate(mix, pose);
+            const wem::Mesh& drawn = document.models[m].meshes[mesh];
+            const auto positions =
+                drawn.attributes.get<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+            for (const auto& [v, ignoredAt] : at) {
+                Vector3f sum{0, 0, 0};
+                f32 total = 0.0f;
+                if (v < drawn.skin.vertexCount() && v < positions.size())
+                    for (const wem::geom::Influence& influence : drawn.skin.forVertex(v))
+                        if (influence.bone < pose.skinning.size()) {
+                            sum = sum + transform_point(positions[v], pose.skinning[influence.bone]) * influence.weight;
+                            total += influence.weight;
+                        }
+                if (total > 0.0f)
+                    out[v] = sum / total;
+            }
+            return out;
+        };
+        const auto apart = [](const std::map<u32, Vector3f>& want, const std::map<u32, Vector3f>& got, f64& sum,
+                              u32& n, f32& worst) {
+            for (const auto& [v, at] : want)
+                if (const auto found = got.find(v); found != got.end()) {
+                    const f32 d = (found->second - at).length();
+                    sum += static_cast<f64>(d) * d;
+                    worst = std::max(worst, d);
+                    ++n;
+                }
+        };
+
+        wem::Document restated = baked;
+        wem::RetargetSkeleton(restated, wem::ProfileId::Wc3Reforged);
+        std::array<wem::Document, 2> made{restated, restated};
+        static constexpr wem::ClothDetail kTiers[2] = {wem::ClothDetail::Medium, wem::ClothDetail::Full};
+        for (u32 i = 0; i < 2; ++i)
+            wem::ExpandClothToBones(made[i], wem::ProfileId::Wc3Reforged, ignored, {kTiers[i]});
+        for (std::size_t k = 0; k < baked.models[m].physics.cloths.size(); ++k) {
+            const u32 mesh = baked.models[m].physics.cloths[k].cage.mesh;
+            f64 sums[3] = {};
+            u32 counts[3] = {};
+            f32 worst[3] = {};
+            for (const u32 c : clips) {
+                for (f32 t = 0.0f; t <= baked.clips[c].duration + 1e-4f; t += 1.0f / 30.0f) {
+                    const std::map<u32, Vector3f> truth = drivers(baked, k, c, t);
+                    apart(truth, drivers(restated, k, c, t), sums[0], counts[0], worst[0]);
+                    for (u32 i = 0; i < 2; ++i)
+                        apart(truth, skinned(made[i], mesh, truth, c, t), sums[1 + i], counts[1 + i], worst[1 + i]);
+                }
+            }
+            static constexpr const char* kStages[3] = {"restated", "Medium bones", "Full bones"};
+            for (u32 s = 0; s < 3; ++s)
+                std::printf("[d3-cloth-restate] %s cloth %zu %-12s %u points, %.3f RMS, %.3f at most\n", path.c_str(), k,
+                            kStages[s], counts[s], counts[s] ? std::sqrt(sums[s] / counts[s]) : 0.0, worst[s]);
+            // The restatement carries the drivers with their holder: what it
+            // draws is the bake's (a wing bone's rest is not its bind).
+            CHECK(worst[0] < 0.01f);
+            ++compared;
+        }
+    }
+    CHECK(compared > 0);
+}
+
 TEST_CASE("how long a Diablo III actor's export to Warcraft III takes", "[.d3-export-time]") {
     Storage storage;
     REQUIRE(storage.Open());

@@ -112,8 +112,6 @@ u32 AddBakedTexture(wem::Document& document, std::map<u32, BakedTexture>& baked,
     return index;
 }
 
-namespace {
-
 /// The directional mean an env sample is approximated by, times @p gain: the
 /// central half-disk, not the full area. A sphere map's lookup lands near the
 /// CENTRE for anything facing the viewer (reflect(view, n) ≈ view there), so
@@ -127,7 +125,7 @@ namespace {
 ///
 /// @p byAlpha weights each texel by its own alpha, for a stage that adds
 /// `t1·t1.a`.
-std::array<f32, 3> CentreDiskMean(const tx::Texture& env, f32 gain, bool byAlpha = false) {
+std::array<f32, 3> CentreDiskMean(const tx::Texture& env, f32 gain, bool byAlpha) {
     constexpr f32 kHalfDiskRadiusSquared = 0.25f;
     const std::span<const u8> px = env.mipData(0);
     const std::size_t w = env.width(), h = env.height();
@@ -151,6 +149,8 @@ std::array<f32, 3> CentreDiskMean(const tx::Texture& env, f32 gain, bool byAlpha
         k[c] = count > 0 ? gain * static_cast<f32>(sum[c] / static_cast<double>(count)) : gain;
     return k;
 }
+
+namespace {
 
 /// `t0 · lerp(k, 1, t0.a)` on the stored values, alpha kept.
 tx::Texture FoldEnvIntoBase(const tx::Texture& base, const std::array<f32, 3>& k) {
@@ -185,8 +185,7 @@ tx::Texture AddIntoBase(const tx::Texture& base, const std::array<f32, 3>& k) {
 }
 
 bool IsEnv(const wem::CombinerStage& stage) {
-    return stage.input.mapping == wem::UVMappingMode::EnvSphere ||
-           stage.input.mapping == wem::UVMappingMode::EnvCube;
+    return wem::IsEnvironmentMapping(stage.input.mapping);
 }
 
 /// The stage a chain's colour starts from: its first explicit-UV stage.

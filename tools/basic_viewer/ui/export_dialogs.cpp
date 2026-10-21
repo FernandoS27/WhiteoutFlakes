@@ -614,6 +614,7 @@ void ExportDialogs::PrepareMdxChoices(MdxChoices& o, bool mdl) {
     const ModelCapabilities caps = ctx_.app.Exports().Capabilities();
     o.classic = caps.exportMdxClassic;
     o.wow = caps.exportMdxWow;
+    o.cards = caps.exportMdxCards;
     const DocumentState& state = ctx_.app.Documents().ActiveState();
     const wem::ProfileId shown =
         state.edit ? state.edit->DrawnProfile() : edit::DrawnProfile(state.interchangeProfile);
@@ -860,7 +861,7 @@ void ExportDialogs::MdxRows(MdxChoices& o, bool folderHints) {
     ImGui::InputTextWithHint(i18n::tr("dialog.mdx.texture_prefix"), "war3mapImported\\",
                              &o.texturePrefix);
     ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.texture_prefix_hint"));
-    if (o.wow) {
+    if (o.cards) {
         // A bake is textures; with none written there is nothing to bake into.
         const char* cards[] = {i18n::tr("dialog.mdx.effect_cards_off"),
                                i18n::tr("dialog.mdx.effect_cards_still"),
@@ -919,8 +920,8 @@ MdxExportOptions ExportDialogs::MdxOptionsOf(const MdxChoices& o, bool rememberP
     options.texturePrefix = o.textures ? o.texturePrefix : std::string{};
     if (rememberPrefix)
         SaveMdxTexturePrefix(o.texturePrefix);
-    // The World of Warcraft rows not drawn are not applied either.
-    options.effectCards = o.wow ? static_cast<EffectCardBake>(o.effectCards) : EffectCardBake::Off;
+    // The rows not drawn are not applied either.
+    options.effectCards = o.cards ? static_cast<EffectCardBake>(o.effectCards) : EffectCardBake::Off;
     options.flipbookRate = static_cast<FlipbookRate>(o.flipbookRate);
     options.bakeQuality = static_cast<BakeQuality>(o.bakeQuality);
     options.hiveMdl = o.mdl && o.dialect == 1;

@@ -1,6 +1,7 @@
 #include "effect_card_bake.h"
 
 #include "card_atlas.h"
+#include "d3_surface_bake.h"
 #include "texture_bakes.h"
 
 #include "io/wem/wem_import.h"
@@ -15,6 +16,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <optional>
@@ -82,8 +84,10 @@ using Rgba = std::array<f32, 4>;
 /// The chain's register for one texel, stage samples in hand, unclamped: a
 /// `Mod2x` stage takes both colour and alpha past one. The vertex / batch
 /// colour stays out: it is a per-draw tint the target keeps (a geoset
-/// animation) and a bake would freeze.
-Rgba Evaluate(const std::vector<wem::CombinerStage>& stages, const std::vector<Rgba>& samples) {
+/// animation) and a bake would freeze. @p gains, where given, are each
+/// stage's modulate gains {colour, alpha} in place of the ops' own.
+Rgba Evaluate(const std::vector<wem::CombinerStage>& stages, const std::vector<Rgba>& samples,
+              const std::vector<std::array<f32, 2>>& gains) {
     using Op = wem::CombinerOp;
     f32 rgb[3] = {1, 1, 1};
     f32 alpha = 1.0f;
@@ -91,14 +95,21 @@ Rgba Evaluate(const std::vector<wem::CombinerStage>& stages, const std::vector<R
     for (std::size_t i = 0; i < stages.size(); ++i) {
         const Rgba& t = samples[i];
         const Op op = stages[i].rgb;
+        const f32 rgbGain = i < gains.size() ? gains[i][0] : op == Op::Mod2x ? 2.0f : 1.0f;
+        const f32 alphaGain = i < gains.size() ? gains[i][1] : stages[i].alpha == Op::Mod2x ? 2.0f : 1.0f;
         for (int c = 0; c < 3; ++c) {
+            // A Pass seeding the chain leaves the register white: Diablo III's
+            // wings take their colour from the stages after their shape.
+            if (op == Op::Pass) {
+                continue;
+            }
             if (i == 0 || op == Op::Opaque) {
                 rgb[c] = t[c];
                 continue;
             }
             switch (op) {
-            case Op::Mod: rgb[c] *= t[c]; break;
-            case Op::Mod2x: rgb[c] *= 2.0f * t[c]; break;
+            case Op::Mod:
+            case Op::Mod2x: rgb[c] *= rgbGain * t[c]; break;
             case Op::Add: rgb[c] += t[c]; break;
             case Op::AddAlpha: rgb[c] += t[c] * t[3]; break;
             case Op::Decal:
@@ -110,8 +121,8 @@ Rgba Evaluate(const std::vector<wem::CombinerStage>& stages, const std::vector<R
         }
         switch (stages[i].alpha) {
         case Op::Opaque: alpha = t[3]; break;
-        case Op::Mod: alpha = i == 0 ? t[3] : alpha * t[3]; break;
-        case Op::Mod2x: alpha = (i == 0 ? 1.0f : alpha) * 2.0f * t[3]; break;
+        case Op::Mod:
+        case Op::Mod2x: alpha = (i == 0 ? 1.0f : alpha) * alphaGain * t[3]; break;
         case Op::Add: alpha = i == 0 ? t[3] : alpha + t[3]; break;
         default: break; // Pass: the stage leaves alpha alone
         }
@@ -361,6 +372,9 @@ struct Chain {
     std::vector<wem::CombinerStage> stages;
     std::vector<std::optional<tx::Texture>> images;
     std::vector<Motion> motions;
+    /// The modulate gains the source states past its ops (`D3StageGains`);
+    /// empty where the ops say it all.
+    std::vector<std::array<f32, 2>> gains;
     /// The material adds colour times alpha (`SRC_ALPHA, ONE`), so what counts
     /// is that product, clamped once: clamping each on its own darkens every
     /// texel where one passes one and the other does not (colour 1.5 at alpha
@@ -410,7 +424,7 @@ struct Chain {
             samples[i] = SampleBilinear(*images[i], uv, input.wrapU != wem::WrapMode::Clamp,
                                         input.wrapV != wem::WrapMode::Clamp);
         }
-        return store(Evaluate(stages, samples));
+        return store(Evaluate(stages, samples, gains));
     }
 };
 
@@ -486,6 +500,10 @@ std::optional<Gathered> GatherCards(const wem::Model& model, u32 slot, u32 sets,
                     whyNot = "a mesh drawing it has no uv" + std::to_string(s);
                     return std::nullopt;
                 }
+            }
+            if (!mesh.hasConnectivity()) {
+                whyNot = "a mesh drawing it is not manifold";
+                return std::nullopt;
             }
             for (const u32 face : mesh.facesOfSection(section)) {
                 std::vector<u32> ring;
@@ -641,6 +659,66 @@ struct Probe {
         return std::sqrt(sum / static_cast<f64>(3 * 4 * std::max<std::size_t>(points.size(), 1)));
     }
 };
+
+/// Steady scrolls that come round only after longer than @p longest, or that
+/// do not all come round in @p period, go round instead on a whole number of
+/// the fastest axis's tile, as many as the error is least for up to
+/// @p longest, each axis rounded to whole tiles in it. Malthael's wings scroll
+/// 0.2 and 0.16 tiles a second one way and drift 0.05 and 0.08 the other, a
+/// picture that comes round after 100 s, which a flipbook could only blur: in
+/// 5 s both scroll one tile and the drifts, under half a tile, stand still.
+/// Returns the new loop, or 0 where the chain keeps its own: a keyed or
+/// turning motion, or rates that already fit.
+f32 RetimeScrolls(Chain& chain, f32 period, f32 longest) {
+    f32 fastest = 0.0f;
+    bool fits = period <= longest;
+    for (u32 i = 0; i < chain.stages.size(); ++i) {
+        const Motion& motion = chain.motions[i];
+        if (!chain.images[i]) {
+            continue;
+        }
+        if (motion.translate.period > 0.0f || motion.rotate.period > 0.0f ||
+            motion.scale.period > 0.0f || motion.perSequence || motion.turns) {
+            return 0.0f;
+        }
+        for (const f32 r : {motion.rate.x, motion.rate.y}) {
+            const f32 tiles = std::abs(r) * period;
+            fastest = std::max(fastest, std::abs(r));
+            fits = fits && std::abs(tiles - std::round(tiles)) < 1e-3f;
+        }
+    }
+    if (fastest <= 0.0f || fits) {
+        return 0.0f;
+    }
+    const auto rounded = [](f32 r, f32 loop) { return std::round(r * loop) / loop; };
+    const f32 tile = 1.0f / fastest;
+    f32 loop = tile;
+    f32 least = std::numeric_limits<f32>::max();
+    for (u32 k = 1; k == 1 || static_cast<f32>(k) * tile <= longest; ++k) {
+        const f32 candidate = static_cast<f32>(k) * tile;
+        f32 error = 0.0f;
+        for (u32 i = 0; i < chain.stages.size(); ++i) {
+            for (const f32 r : {chain.motions[i].rate.x, chain.motions[i].rate.y}) {
+                error = std::max(error, std::abs(r - rounded(r, candidate)));
+            }
+        }
+        if (error < least - 1e-6f) {
+            least = error;
+            loop = candidate;
+        }
+    }
+    for (u32 i = 0; i < chain.stages.size(); ++i) {
+        Motion& motion = chain.motions[i];
+        motion.rate = {rounded(motion.rate.x, loop), rounded(motion.rate.y, loop)};
+        motion.period = 0.0f;
+        for (const f32 r : {motion.rate.x, motion.rate.y}) {
+            if (r != 0.0f) {
+                motion.period = std::max(motion.period, 1.0f / std::abs(r));
+            }
+        }
+    }
+    return loop;
+}
 
 /// How many times the chain's picture repeats inside one @p period: the
 /// largest n for which the cards show the same colours period/n later, and
@@ -1092,22 +1170,19 @@ tx::Texture BakeSheet(const card_atlas::Layout& layout, const Chain& chain, f32 
     return sheet;
 }
 
-/// The one material bound to @p slot across every look of @p set, or nothing
-/// when looks disagree (a new unwrap would break the other look's UVs).
+/// The material @p slot draws in the `.mdx`: its default look's. An MDX has no
+/// look table and the derive keeps that look alone, so the new unwrap breaks
+/// no other look's UVs in the file (Diablo III binds a variant per look).
 std::optional<u32> SoleMaterial(const wem::ProfileMaterialSet& set, u32 slot) {
     if (slot >= set.slotBindings.size()) {
         return std::nullopt;
     }
-    std::set<u32> bound;
-    for (const u32 material : set.slotBindings[slot].byLook) {
-        if (material != kInvalidIndex) {
-            bound.insert(material);
-        }
-    }
-    if (bound.size() != 1 || *bound.begin() >= set.materials.size()) {
+    const std::vector<u32>& byLook = set.slotBindings[slot].byLook;
+    const u32 look = set.defaultLook < byLook.size() ? set.defaultLook : 0;
+    if (look >= byLook.size() || byLook[look] >= set.materials.size()) {
         return std::nullopt;
     }
-    return *bound.begin();
+    return byLook[look];
 }
 
 /// The power of two nearest @p frames, in ratio.
@@ -1173,11 +1248,19 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
 
             Chain chain;
             chain.stages = body->stages;
+            chain.gains = D3StageGains(set->materials[*materialIndex]);
             chain.premultiply = common.blend == wem::BlendMode::AdditiveAlpha;
             u32 sets = 1;
             for (const wem::CombinerStage& stage : chain.stages) {
                 if (stage.input.hasTexture()) {
                     sets = std::max(sets, stage.input.uvSet + 1);
+                }
+            }
+            // A model read from a file holds face sets alone, and the cards are
+            // found along the half-edges.
+            for (wem::Mesh& mesh : model.meshes) {
+                if (!mesh.hasConnectivity()) {
+                    (void)mesh.ensureConnectivity();
                 }
             }
             std::string whyNot;
@@ -1222,6 +1305,14 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
             if (unreadable) {
                 refuse("a texture did not decode");
                 continue;
+            }
+            // No slower than half the frame rate at the most frames.
+            const f32 retimed =
+                mode == EffectCardBake::Flipbook && !frozen
+                    ? RetimeScrolls(chain, period, 2.0f * static_cast<f32>(kMaxFrames) / kFramesPerSecond)
+                    : 0.0f;
+            if (retimed > 0.0f) {
+                period = retimed;
             }
 
             // One cycle of the picture, however many times the loop repeats it,
@@ -1412,6 +1503,9 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                 what += " x " + std::to_string(frames) + " frames over " + seconds + " s";
                 if (repeats > 1) {
                     what += ", played " + std::to_string(repeats) + " times a loop";
+                }
+                if (retimed > 0.0f) {
+                    what += ", its scrolls rounded to whole tiles a loop";
                 }
                 if (instants > 1) {
                     what += ", each the mean of " + std::to_string(instants) + " instants";

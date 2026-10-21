@@ -68,6 +68,10 @@ struct ModelCapabilities {
     /// The current profile is World of Warcraft's, so Export MDX offers its
     /// rows (skin profile, effect-card bake, PopcornFX particles).
     bool exportMdxWow = false;
+    /// Export MDX offers the effect-card bake: World of Warcraft's effect
+    /// planes and Diablo III's wing and flame chains are the sources whose
+    /// multiplied textures no MDX layer stack draws.
+    bool exportMdxCards = false;
     bool exportM3 = false;
     /// Commit (archive_commit.h): the `.mdx` Export ▸ MDX or Save As would
     /// write, published into a Warcraft III map, campaign or MPQ instead.

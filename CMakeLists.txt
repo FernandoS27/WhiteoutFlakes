@@ -2077,6 +2077,7 @@ add_library(WhiteoutFlakesConvert STATIC
     # A texture an agent brings in: checked for size, encoded for the profile.
     tools/basic_viewer/export/texture_import.cpp
     # The texture bakes more than one converter runs, and the effect-card unwrap.
+    tools/basic_viewer/export/d3_surface_bake.cpp
     tools/basic_viewer/export/texture_bakes.cpp
     tools/basic_viewer/export/card_atlas.cpp
     tools/basic_viewer/export/effect_card_bake.cpp

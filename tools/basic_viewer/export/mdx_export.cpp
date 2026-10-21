@@ -5,6 +5,7 @@
 #include "pose_stage_physics.h"
 
 #include "corn_effect_build.h"
+#include "d3_surface_bake.h"
 #include "effect_card_bake.h"
 #include "export_text.h"
 #include "lod_simplify.h"
@@ -499,10 +500,17 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         BakeEffectCards(document, subject.provider, options, wowBakes, report.diagnostics);
         BakeMultiTexParticles(document, subject.provider, options, wowBakes, report.diagnostics,
                               cornSyrup.has_value());
+        BakeD3Glow(document, subject.provider, wowBakes, report.diagnostics);
         if (cornSyrup) {
             BakeAlphaKeyParticles(document, subject.provider, wowBakes, report.diagnostics);
         }
     }
+
+    // A classic stack has no masked environment, so Diablo III's sheen folds
+    // into the glow -- or, with no textures to fold it into, goes.
+    if (options.profile == wem::ProfileId::Wc3Classic)
+        BakeD3StaticSheen(document, options.textures ? subject.provider : nullptr, wowBakes,
+                          report.diagnostics);
 
     // StarCraft II states a surface as specular + gloss and Reforged as
     // roughness + metalness, and no slot reference crosses that: the ORM has to
@@ -515,6 +523,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         if (options.textures) {
             pbr = BakeSc2AsReforgedPbr(document, subject.provider, kNormalRestatement,
                                        report.diagnostics);
+            BakeD3AsReforgedPbr(document, subject.provider, pbr.baked, report.diagnostics);
         } else if (document.carries(wem::ProfileId::Sc2) ||
                    document.carries(wem::ProfileId::Heroes)) {
             // The whole StarCraft II surface crossing is baked pixels — the ORM
