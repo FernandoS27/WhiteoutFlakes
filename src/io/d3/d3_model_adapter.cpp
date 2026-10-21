@@ -2,6 +2,7 @@
 
 #include "renderer/animation/anim_math.h"
 #include "renderer/profiles/diablo3/d3_collision.h"
+#include "renderer/profiles/diablo3/diablo3_profile.h"
 #if WDX_HAS_PHYSICS
 #include "renderer/profiles/diablo3/d3_cloth.h"
 #include "renderer/profiles/diablo3/d3_physics.h"
@@ -450,6 +451,11 @@ D3ModelAdapter::D3ModelAdapter(std::shared_ptr<const d3n::Appearances> app, u32 
     BuildEmittedSubObjects();
     RefreshLookVisibility();
     BuildSkeletonCache();
+    const char* uvBones[2] = {"uvAnim", "uvAnim2"};
+    for (usize b = 0; b < app_->arBones.size(); ++b)
+        for (int k = 0; k < 2; ++k)
+            if (uvAnimBones_[k] < 0 && EqualCi(app_->arBones[b].szName, uvBones[k]))
+                uvAnimBones_[k] = static_cast<i32>(b);
 }
 
 void D3ModelAdapter::SetLookIndex(u32 index) {
@@ -462,24 +468,51 @@ void D3ModelAdapter::SetLookIndex(u32 index) {
 void D3ModelAdapter::PublishUvAnimation(const PoseRequest& req, FrameState& fs) const {
     if (!app_)
         return;
-    // World-clocked, not clip-clocked. The original seeds each entry's phase
-    // from a global frame time (`sub_71000F6E70` reads g_GameContext's clock and
-    // subtracts a per-instance random offset), so a scroll keeps running while
-    // an animation is paused or looping — and a clip time that wraps would snap
-    // every scrolling layer back to its start once a second.
+    // World-clocked, not clip-clocked. The client keeps each entry's state per
+    // actor and ticks it on its own clock (`MatTex_InitUvState` @0x71000F7C60,
+    // ticked from the draw), re-made only on spawn, a look change or a re-show
+    // — never on an animation loop. A clip time that wraps would snap every
+    // scrolling layer back to its start once a lap.
     const i32 ms = (req.globalTimeMs >= 0) ? req.globalTimeMs : req.PrimaryClip().timeMs;
-    const f32 seconds = static_cast<f32>(ms) * 0.001f;
+    const f64 seconds = static_cast<f64>(ms) * 0.001;
 
     // One row per entry that moves, keyed by (geoset, type): whatever binds the
     // entry — a slot, a chain stage, a retail stage — reads the same row.
     for (usize g = 0; g < emitted_.size() && g < runtimeMaterials_.size(); ++g) {
-        for (const auto& e : runtimeMaterials_[g].arTextures) {
+        const auto& entries = runtimeMaterials_[g].arTextures;
+        for (usize k = 0; k < entries.size(); ++k) {
+            const auto& e = entries[k];
             const auto uv = D3ReadUvXform(e);
             if (!D3UvPublishes(uv))
                 continue;
             const i32 type = D3TextureTypeOf(e);
             f32 a[6];
-            D3UvInstance::Seed(uv, D3UvInstanceSeed(app_->dwSnoId, g, type)).Affine(uv, seconds, a);
+            const D3UvInstance in =
+                D3UvInstance::Seed(uv, D3UvInstanceSeed(app_->dwSnoId, g, type, req.instanceSeed));
+            if (uv.mode == D3UvMode::Anim2D) {
+                const D3TextureAtlas* atlas =
+                    g < uvFrames_.size() && k < uvFrames_[g].size() ? uvFrames_[g][k].get() : nullptr;
+                in.FlipAffine(uv, atlas ? std::span<const Vector4f>(atlas->frames)
+                                        : std::span<const Vector4f>(), seconds, a);
+            } else if (uv.mode == D3UvMode::Bone || uv.mode == D3UvMode::BoneAlt) {
+                // `MatTex_BuildUvMatrix4x4` case 5/6: the bone's model-space
+                // pose, its translation's x and y swapped and negated, applied
+                // to (u, v, 0, 1). No such bone, identity.
+                a[0] = 1.0f; a[1] = 0.0f; a[2] = 0.0f;
+                a[3] = 0.0f; a[4] = 1.0f; a[5] = 0.0f;
+                const i32 b = uvAnimBones_[uv.mode == D3UvMode::Bone ? 0 : 1];
+                if (b >= 0 && static_cast<usize>(b) < fs.boneWorldMatrices.size()) {
+                    const Matrix44f& m = fs.boneWorldMatrices[static_cast<usize>(b)];
+                    a[0] = m.data[0][0];
+                    a[1] = m.data[1][0];
+                    a[2] = -m.data[3][1];
+                    a[3] = m.data[0][1];
+                    a[4] = m.data[1][1];
+                    a[5] = -m.data[3][0];
+                }
+            } else {
+                in.Affine(uv, seconds, a);
+            }
             FrameState::TexAnimMatrix m{};
             m.textureAnimId = D3UvTransformIdForType(g, type);
             m.row0[0] = a[0];
@@ -496,6 +529,7 @@ void D3ModelAdapter::PublishUvAnimation(const PoseRequest& req, FrameState& fs) 
 void D3ModelAdapter::RefreshLookVisibility() {
     lookHidden_.assign(emitted_.size(), 0);
     runtimeMaterials_.assign(emitted_.size(), {});
+    uvFrames_.assign(emitted_.size(), {});
     if (!app_)
         return;
     const d3n::GeoSet* sets[2] = {&app_->tGeoSet0, &app_->tGeoSet1};
@@ -505,8 +539,15 @@ void D3ModelAdapter::RefreshLookVisibility() {
             continue;
         const d3n::SubObjectAppearance* v =
             D3VariantFor(*app_, subs[emitted_[g].index], LookForGeoset(g));
-        if (v)
+        if (v) {
             runtimeMaterials_[g] = D3RuntimeMaterial(*v, cache_);
+            const auto& entries = runtimeMaterials_[g].arTextures;
+            uvFrames_[g].assign(entries.size(), nullptr);
+            for (usize k = 0; cache_ && k < entries.size(); ++k)
+                if (D3UvModeOf(entries[k]) == static_cast<i32>(D3UvMode::Anim2D) &&
+                    entries[k].snoTexture.valid())
+                    uvFrames_[g][k] = cache_->TextureAtlas(entries[k].snoTexture.id);
+        }
         // A sub-object whose name finds no material keeps drawing: an absent
         // rule is not a rule that says "hide", and the surface table already
         // reports the unmatched count.
@@ -797,12 +838,24 @@ void D3ModelAdapter::BindAnimations(D3SnoCache& cache, std::shared_ptr<const d3n
     // The core tag map only. Without a gameplay ACD there is no weapon class,
     // so the 28 weapon-class maps are not resolved here; they are additional
     // named groups a host can select and they land with the UI half of the tag
-    // table.
-    clips_.reserve(animSet_->tCoreTagMap.size());
+    // table. A tag the set does not map falls through to its base set
+    // (`AnimSet_ResolveAnimByTag` @0x710060C5D0 recurses into +12), so the
+    // base's tags follow the set's own; 378 of 3,212 shipped sets name one.
+    std::vector<d3n::AnimSetTagMapEntry> entries;
+    std::unordered_set<i32> mapped;
+    std::shared_ptr<const d3n::AnimSet> set = animSet_;
+    for (i32 depth = 0; set && depth < 8; ++depth) {
+        for (const auto& entry : set->tCoreTagMap) {
+            if (entry.snoAnim.valid() && mapped.insert(entry.dwTagId).second)
+                entries.push_back(entry);
+        }
+        if (!set->snoBaseAnimSet.valid() || set->snoBaseAnimSet.id == set->dwSnoId)
+            break;
+        set = cache.AnimSet(set->snoBaseAnimSet.id);
+    }
+    clips_.reserve(entries.size());
     std::unordered_set<std::string> taken;
-    for (const auto& entry : animSet_->tCoreTagMap) {
-        if (!entry.snoAnim.valid())
-            continue;
+    for (const auto& entry : entries) {
         Clip c;
         c.tagId = entry.dwTagId;
         c.animSno = entry.snoAnim.id;
@@ -841,16 +894,18 @@ void D3ModelAdapter::BindAnimations(D3SnoCache& cache, std::shared_ptr<const d3n
 
     sequences_.reserve(clips_.size());
     for (const Clip& c : clips_) {
-        // A lazily-loaded clip has no duration until it lands. Reporting zero
-        // would make the playlist treat it as instantaneous, so an unresolved
-        // clip advertises a nominal one-second window and is corrected on the
-        // first EnsureClip.
+        // A lazily-loaded clip has no duration until it lands, and the table is
+        // read once, at bind. Reporting zero would make the playlist treat it as
+        // instantaneous, so an unresolved clip keeps a nominal one-second
+        // window for as long as it is bound.
         const f32 dur = (c.durationSec > 0.0f) ? c.durationSec : 1.0f;
         SequenceInfo s;
         s.name = c.name;
         s.startMs = 0;
         s.endMs = static_cast<i32>(dur * 1000.0f);
-        s.nonLooping = false;
+        s.nonLooping = !c.loops;
+        // Renderer units, as the table states it (the `.m2` adapter's x100).
+        s.moveSpeed = c.moveSpeed * renderer::profiles::diablo3::Diablo3Profile::kD3UnitsToRendererUnits;
         sequences_.push_back(std::move(s));
     }
 }
@@ -866,79 +921,208 @@ bool D3ModelAdapter::EnsureClip(const Clip& clip) const {
         clip.anim = nullptr;
         return false;
     }
-    if (clip.permutation >= clip.anim->arPermutations.size())
-        clip.permutation = 0;
-    const auto& perm = clip.anim->arPermutations[clip.permutation];
-
-    // fps = flFramesPerTick * 60; duration = (frames - 1) / fps
-    // (Anim_InitPlaybackState, 0x710033B9D0).
-    const f32 fps = perm.flFramesPerTick * 60.0f;
-    const_cast<Clip&>(clip).durationSec =
-        (fps > 0.0f && perm.dwFrameCount > 1)
-            ? static_cast<f32>(perm.dwFrameCount - 1) / fps
-            : 0.0f;
-    // The two blend fields are ticks at 1/60 s, clamped to the clip's duration.
-    const f32 durMs = clip.durationSec * 1000.0f;
-    auto ticksToMs = [durMs](i32 ticks) {
-        const f32 ms = static_cast<f32>((std::max)(0, ticks)) * (1000.0f / 60.0f);
-        return static_cast<i32>((durMs > 0.0f) ? (std::min)(ms, durMs) : ms);
-    };
-    const_cast<Clip&>(clip).blendInMs = ticksToMs(perm.nBlendTicksFromOtherAnim);
-    const_cast<Clip&>(clip).blendOutMs = ticksToMs(perm.nBlendTicksSamePermSwap);
-
-    // Bones bind BY NAME. arBoneNames are 4-byte hashes at runtime and 64-byte
-    // strings on disk, so the match is against BoneStructure.szName; -1 marks a
-    // bone this appearance does not have, and one with no curve is seeded from
-    // tTransform2.
-    clip.boneMap.assign(perm.arBoneNames.size(), -1);
-    for (usize b = 0; b < perm.arBoneNames.size(); ++b) {
-        for (usize n = 0; n < app_->arBones.size(); ++n) {
-            if (EqualCi(perm.arBoneNames[b].szBoneName, app_->arBones[n].szName)) {
-                clip.boneMap[b] = static_cast<i32>(n);
-                break;
-            }
-        }
-    }
-    // Keyframed attachments: `{flFrame, TriggerEvent}` at the permutation's
-    // own frame rate, which is the same fps the duration above came from. The
-    // engine plays them through TriggerEvent_Execute exactly as it plays an
-    // actor's message events; only the key differs. Sorted because file order
-    // is authoring order and the driver walks a time window.
-    clip.attachments.clear();
-    clip.attachments.reserve(perm.arAttachments.size());
-    for (const auto& att : perm.arAttachments) {
-        ClipAttachment ca;
-        ca.timeMs = (fps > 0.0f) ? static_cast<i32>(att.flFrame / fps * 1000.0f + 0.5f) : 0;
-        ca.event = &att.tEvent;
-        clip.attachments.push_back(ca);
-    }
-    std::stable_sort(clip.attachments.begin(), clip.attachments.end(),
-                     [](const ClipAttachment& a, const ClipAttachment& b) {
-                         return a.timeMs < b.timeMs;
-                     });
-
-    // Two ceilings from the binary: 512 bones for a native pose, 255 for a
-    // retargeted clip (the private remap table is 255 x i16). Reported rather
-    // than enforced — a model past either is data we have not seen.
+    // Loop mode 2 wraps, 0 plays once and holds the last frame
+    // (`sub_710041A420` copies Anim+16 into the play request).
+    clip.loops = clip.anim->dwFlags2 == 2;
     const bool retargeted =
         clip.anim->snoAppearance.valid() && clip.anim->snoAppearance.id != app_->dwSnoId;
-    const usize ceiling = retargeted ? 255u : 512u;
-    if (perm.arBoneNames.size() > ceiling) {
-        std::fprintf(stderr, "[d3] clip '%s': %zu bones exceeds the %s ceiling of %zu\n",
-                     clip.name.c_str(), perm.arBoneNames.size(),
-                     retargeted ? "retargeted" : "native", ceiling);
+
+    clip.variants.clear();
+    clip.variants.reserve(clip.anim->arPermutations.size());
+    for (const auto& perm : clip.anim->arPermutations) {
+        Variant v;
+        // fps = flFramesPerTick * 60; duration = (frames - 1) / fps
+        // (Anim_InitPlaybackState, 0x710033B9D0).
+        v.fps = perm.flFramesPerTick * 60.0f;
+        v.durationSec = (v.fps > 0.0f && perm.dwFrameCount > 1)
+                            ? static_cast<f32>(perm.dwFrameCount - 1) / v.fps
+                            : 0.0f;
+        v.weight = static_cast<u32>((std::max)(0, perm.dwSelectionWeight));
+        v.speed = perm.flSpeedScalar;
+        v.speedJitter = perm.flUnknown6C;
+        v.swapBlendSec = static_cast<f32>((std::max)(0, perm.nBlendTicksSamePermSwap)) / 60.0f;
+
+        // Bones bind BY NAME. arBoneNames are 4-byte hashes at runtime and
+        // 64-byte strings on disk, so the match is against BoneStructure.szName;
+        // -1 marks a bone this appearance does not have, and one with no curve is
+        // seeded from tTransform2.
+        v.boneMap.assign(perm.arBoneNames.size(), -1);
+        for (usize b = 0; b < perm.arBoneNames.size(); ++b) {
+            for (usize n = 0; n < app_->arBones.size(); ++n) {
+                if (EqualCi(perm.arBoneNames[b].szBoneName, app_->arBones[n].szName)) {
+                    v.boneMap[b] = static_cast<i32>(n);
+                    break;
+                }
+            }
+        }
+        // Keyframed attachments: `{flFrame, TriggerEvent}` at the permutation's
+        // own frame rate, which is the same fps the duration above came from.
+        // The engine plays them through TriggerEvent_Execute exactly as it plays
+        // an actor's message events; only the key differs. Sorted because file
+        // order is authoring order and the driver walks a time window.
+        v.attachments.reserve(perm.arAttachments.size());
+        for (const auto& att : perm.arAttachments) {
+            ClipAttachment ca;
+            ca.timeMs = (v.fps > 0.0f) ? static_cast<i32>(att.flFrame / v.fps * 1000.0f + 0.5f) : 0;
+            ca.event = &att.tEvent;
+            v.attachments.push_back(ca);
+        }
+        std::stable_sort(v.attachments.begin(), v.attachments.end(),
+                         [](const ClipAttachment& a, const ClipAttachment& b) {
+                             return a.timeMs < b.timeMs;
+                         });
+
+        // Two ceilings from the binary: 512 bones for a native pose, 255 for a
+        // retargeted clip (the private remap table is 255 x i16). Reported
+        // rather than enforced — a model past either is data we have not seen.
+        const usize ceiling = retargeted ? 255u : 512u;
+        if (perm.arBoneNames.size() > ceiling) {
+            std::fprintf(stderr, "[d3] clip '%s': %zu bones exceeds the %s ceiling of %zu\n",
+                         clip.name.c_str(), perm.arBoneNames.size(),
+                         retargeted ? "retargeted" : "native", ceiling);
+        }
+        clip.variants.push_back(std::move(v));
     }
+
+    // Permutation 0 stands for the clip in the sequence table.
+    const auto& first = clip.anim->arPermutations.front();
+    clip.durationSec = clip.variants.front().durationSec;
+    // A switch blends over the incoming clip's ticks at 1/60 s, clamped to it.
+    const f32 durMs = clip.durationSec * 1000.0f;
+    const f32 blendMs = static_cast<f32>((std::max)(0, first.nBlendTicksFromOtherAnim)) * (1000.0f / 60.0f);
+    clip.blendInMs = static_cast<i32>(durMs > 0.0f ? (std::min)(blendMs, durMs) : blendMs);
+    // What the client's gait blend thresholds read (`Anim_GetMovementVelocity`
+    // @0x710041A8E0): per tick, so x60.
+    clip.moveSpeed = first.vMovementVelocity.x * 60.0f;
     return true;
 }
 
 std::span<const D3ModelAdapter::ClipAttachment> D3ModelAdapter::ClipAttachments(
-    i32 sequence) const {
+    i32 sequence, u32 variant) const {
     if (sequence < 0 || static_cast<usize>(sequence) >= clips_.size())
         return {};
     const Clip& c = clips_[static_cast<usize>(sequence)];
-    if (!EnsureClip(c))
+    if (!EnsureClip(c) || c.variants.empty())
         return {};
-    return c.attachments;
+    return c.variants[variant < c.variants.size() ? variant : 0].attachments;
+}
+
+i32 D3ModelAdapter::SequenceForTag(i32 tagId) const {
+    for (usize i = 0; i < clips_.size(); ++i)
+        if (clips_[i].tagId == tagId)
+            return static_cast<i32>(i);
+    return -1;
+}
+
+namespace {
+
+// splitmix64's finaliser: a well-mixed word from any key.
+u64 Mix64(u64 x) {
+    x += 0x9E3779B97F4A7C15ull;
+    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
+    x = (x ^ (x >> 27)) * 0x94D049BB133111EBull;
+    return x ^ (x >> 31);
+}
+
+f32 UnitOf(u64 h) {
+    return static_cast<f32>(h >> 40) * (1.0f / 16777216.0f);
+}
+
+/// Frames into a variant at @p sec: wrapped past the last frame only when the
+/// play loops and is really past it, so a hold on the last frame shows the
+/// last frame and not the first.
+f32 FrameAt(f32 sec, f32 fps, f32 lastFrame, bool loops) {
+    f32 frame = (fps > 0.0f) ? sec * fps : 0.0f;
+    if (loops && lastFrame > 0.0f && frame > lastFrame + 1e-3f) {
+        frame = std::fmod(frame, lastFrame);
+        if (frame < 0.0f)
+            frame += lastFrame;
+    }
+    return std::clamp(frame, 0.0f, (std::max)(lastFrame, 0.0f));
+}
+
+} // namespace
+
+D3ModelAdapter::Cursor D3ModelAdapter::CursorOf(const ClipRef& ref, u32 seed, bool forceLoop) const {
+    Cursor cur;
+    if (ref.sequence < 0 || static_cast<usize>(ref.sequence) >= clips_.size())
+        return cur;
+    const Clip& c = clips_[static_cast<usize>(ref.sequence)];
+    if (!EnsureClip(c) || c.variants.empty())
+        return cur;
+    const bool loops = forceLoop || (ref.loop && c.loops);
+    const auto lastOf = [](const Variant& v) { return v.durationSec * v.fps; };
+
+    // One permutation at its authored speed of 1 — 13,924 of 15,235 clips: the
+    // host's window is the clip, and its time is the one a scrub sets.
+    const Variant& v0 = c.variants.front();
+    if (c.variants.size() == 1 && v0.speed == 1.0f && v0.speedJitter == 0.0f) {
+        cur.localSec = static_cast<f32>(ref.timeMs) * 0.001f;
+        cur.lengthSec = v0.durationSec;
+        cur.frame = FrameAt(cur.localSec, v0.fps, lastOf(v0), loops);
+        return cur;
+    }
+
+    // Otherwise a run of laps, each a weighted permutation pick at a drawn
+    // speed (`sub_710041A420`), made on play and again on every wrap.
+    const auto pick = [&](i32 lap, f32& speed) {
+        const u64 h = Mix64((static_cast<u64>(seed) << 32) ^ (static_cast<u64>(c.animSno) << 8) ^
+                            static_cast<u64>(lap) * 0x9E3779B97F4A7C15ull);
+        u32 sum = 0;
+        for (const Variant& v : c.variants)
+            sum += v.weight;
+        u32 variant = 0;
+        if (c.variants.size() > 1 && sum > 0) {
+            u32 roll = static_cast<u32>(h % sum);
+            for (; variant + 1 < c.variants.size() && roll >= c.variants[variant].weight; ++variant)
+                roll -= c.variants[variant].weight;
+        }
+        const Variant& v = c.variants[variant];
+        speed = v.speed;
+        if (v.speedJitter != 0.0f)
+            speed += v.speedJitter * UnitOf(Mix64(h));
+        if (!(speed >= 0.000001f))
+            speed = 0.001f;
+        return variant;
+    };
+
+    const f64 elapsed = static_cast<f64>((std::max)(ref.elapsedMs, 0)) * 0.001;
+    // Resumed from the last lap this actor's play was found in, so a play an
+    // hour long does not re-draw every lap each frame.
+    const u64 key = (static_cast<u64>(seed) << 32) | static_cast<u32>(ref.sequence);
+    LapMark mark;
+    if (auto it = lapMarks_.find(key); loops && it != lapMarks_.end() && it->second.startSec <= elapsed)
+        mark = it->second;
+    for (i32 lap = mark.lap;; ++lap) {
+        f32 speed = 1.0f;
+        const u32 variant = pick(lap, speed);
+        const Variant& v = c.variants[variant];
+        const f64 length = static_cast<f64>(v.durationSec) / speed;
+        if (!loops || length <= 0.0 || elapsed < mark.startSec + length || lap - mark.lap > 100000) {
+            f64 local = (elapsed - mark.startSec) * speed;
+            if (!loops || length <= 0.0)
+                local = (std::min)(local, static_cast<f64>(v.durationSec));
+            cur.variant = variant;
+            cur.lap = lap;
+            cur.localSec = static_cast<f32>(local);
+            cur.lengthSec = v.durationSec;
+            cur.frame = FrameAt(cur.localSec, v.fps, lastOf(v), false);
+            if (lap > 0 && v.swapBlendSec > 0.0f && local < v.swapBlendSec) {
+                f32 before = 1.0f;
+                const u32 previous = pick(lap - 1, before);
+                if (previous != variant) {
+                    cur.fromVariant = static_cast<i32>(previous);
+                    cur.weight = static_cast<f32>(local) / v.swapBlendSec;
+                }
+            }
+            mark.lap = lap;
+            if (lapMarks_.size() > 256)
+                lapMarks_.clear();
+            lapMarks_[key] = mark;
+            return cur;
+        }
+        mark.startSec += length;
+    }
 }
 
 std::vector<SequenceInfo> D3ModelAdapter::GetSequences() const {
@@ -956,18 +1140,80 @@ std::vector<SequenceInfo> D3ModelAdapter::GetSequences() const {
 TransitionPolicy D3ModelAdapter::DefaultTransition() const {
     TransitionPolicy p;
     p.crossFade = true;
-    // Per clip, not a constant — but DefaultTransition has no clip in hand, so
-    // this is the first resolved clip's ramp and falls back to M3's 150 ms.
-    for (const Clip& c : clips_) {
-        if (c.resolved && c.anim) {
-            p.blendInMs = (c.blendInMs > 0) ? c.blendInMs : 150;
-            p.blendOutMs = (c.blendOutMs > 0) ? c.blendOutMs : 150;
-            return p;
+    p.style = TransitionStyle::Snapshot;
+    // The incoming clip's own ticks; 0 on 5,857 shipped permutations, which is
+    // a cut. An unresolved (lazy) clip has none to state: the 8 ticks most
+    // permutations carry.
+    p.blendInMs = 133;
+    p.blendOutMs = 0;
+    p.sequenceBlendInMs.reserve(clips_.size());
+    for (const Clip& c : clips_)
+        p.sequenceBlendInMs.push_back(c.resolved && c.anim ? c.blendInMs : -1);
+    return p;
+}
+
+void D3ModelAdapter::SampleVariant(const Clip& clip, u32 variant, f32 frame,
+                                   std::vector<Vector3f>& t, std::vector<Quaternion>& r,
+                                   std::vector<f32>& s) const {
+    if (variant >= clip.variants.size() || variant >= clip.anim->arPermutations.size())
+        return;
+    const auto& perm = clip.anim->arPermutations[variant];
+    const auto& boneMap = clip.variants[variant].boneMap;
+    for (usize b = 0; b < boneMap.size(); ++b) {
+        const i32 node = boneMap[b];
+        if (node < 0 || static_cast<usize>(node) >= t.size())
+            continue;
+        usize i0 = 0, i1 = 0;
+        f32 f = 0.0f;
+        if (b < perm.arTranslationCurves.size()) {
+            const auto& keys = perm.arTranslationCurves[b].arKeys;
+            if (!keys.empty()) {
+                Bracket(keys, frame, i0, i1, f);
+                t[node] = Lerp3(keys[i0].vPosition, keys[i1].vPosition, f);
+            }
+        }
+        if (b < perm.arRotationCurves.size()) {
+            const auto& keys = perm.arRotationCurves[b].arKeys;
+            if (!keys.empty()) {
+                Bracket(keys, frame, i0, i1, f);
+                r[node] = Nlerp(DecodeQ16(keys[i0].tRotation), DecodeQ16(keys[i1].tRotation), f);
+            }
+        }
+        if (b < perm.arScaleCurves.size()) {
+            const auto& keys = perm.arScaleCurves[b].arKeys;
+            if (!keys.empty()) {
+                Bracket(keys, frame, i0, i1, f);
+                s[node] = keys[i0].flScale + (keys[i1].flScale - keys[i0].flScale) * f;
+            }
         }
     }
-    p.blendInMs = 150;
-    p.blendOutMs = 150;
-    return p;
+}
+
+void D3ModelAdapter::SampleClip(const Clip& clip, const Cursor& cursor, std::vector<Vector3f>& t,
+                                std::vector<Quaternion>& r, std::vector<f32>& s) const {
+    if (cursor.fromVariant < 0 || cursor.weight >= 1.0f) {
+        SampleVariant(clip, cursor.variant, cursor.frame, t, r, s);
+        return;
+    }
+    // A permutation swap on a wrap: the new one fades in over the last frame
+    // of the one before, held.
+    const Variant& from = clip.variants[static_cast<usize>(cursor.fromVariant)];
+    SampleVariant(clip, static_cast<u32>(cursor.fromVariant), from.durationSec * from.fps, t, r, s);
+    std::vector<Vector3f> t2(t.size());
+    std::vector<Quaternion> r2(t.size());
+    std::vector<f32> s2(t.size(), 1.0f);
+    for (usize i = 0; i < t.size() && i < localBindTrs_.size(); ++i) {
+        t2[i] = localBindTrs_[i].translation;
+        r2[i] = localBindTrs_[i].rotation;
+        s2[i] = localBindTrs_[i].scale;
+    }
+    SampleVariant(clip, cursor.variant, cursor.frame, t2, r2, s2);
+    const f32 w = std::clamp(cursor.weight, 0.0f, 1.0f);
+    for (usize i = 0; i < t.size(); ++i) {
+        t[i] = Lerp3(t[i], t2[i], w);
+        r[i] = Nlerp(r[i], r2[i], w);
+        s[i] = s[i] + (s2[i] - s[i]) * w;
+    }
 }
 
 FrameState D3ModelAdapter::Evaluate(const PoseRequest& req) const {
@@ -988,52 +1234,64 @@ FrameState D3ModelAdapter::Evaluate(const PoseRequest& req) const {
         s[i] = localBindTrs_[i].scale;
     }
 
-    const ClipRef clip = req.PrimaryClip();
-    const Clip* c = (clip.sequence >= 0 && static_cast<usize>(clip.sequence) < clips_.size())
-                        ? &clips_[static_cast<usize>(clip.sequence)]
-                        : nullptr;
-    if (c && EnsureClip(*c)) {
-        const auto& perm = c->anim->arPermutations[c->permutation];
-        const f32 fps = perm.flFramesPerTick * 60.0f;
-        const f32 lastFrame = static_cast<f32>((std::max)(1, perm.dwFrameCount) - 1);
-        f32 frame = (fps > 0.0f) ? (static_cast<f32>(clip.timeMs) * 0.001f) * fps : 0.0f;
-        if (clip.loop && lastFrame > 0.0f) {
-            frame = std::fmod(frame, lastFrame);
-            if (frame < 0.0f)
-                frame += lastFrame;
-        } else {
-            frame = std::clamp(frame, 0.0f, lastFrame);
-        }
+    const auto clipOf = [&](const ClipRef& ref) -> const Clip* {
+        if (ref.sequence < 0 || static_cast<usize>(ref.sequence) >= clips_.size())
+            return nullptr;
+        const Clip& c = clips_[static_cast<usize>(ref.sequence)];
+        return EnsureClip(c) && !c.variants.empty() ? &c : nullptr;
+    };
+    const auto publish = [&](const ClipRef& clip, const Cursor& cur) {
+        fs.sourceCursor.variant = static_cast<i32>(cur.variant);
+        fs.sourceCursor.sequence = clip.sequence;
+        fs.sourceCursor.lap = cur.lap;
+        fs.sourceCursor.localMs = static_cast<i32>(cur.localSec * 1000.0f);
+        fs.sourceCursor.lengthMs = static_cast<i32>(cur.lengthSec * 1000.0f);
+    };
 
-        const usize tracks = c->boneMap.size();
-        for (usize b = 0; b < tracks; ++b) {
-            const i32 node = c->boneMap[b];
-            if (node < 0 || static_cast<usize>(node) >= boneCount)
-                continue;
-            usize i0 = 0, i1 = 0;
-            f32 f = 0.0f;
-            if (b < perm.arTranslationCurves.size()) {
-                const auto& keys = perm.arTranslationCurves[b].arKeys;
-                if (!keys.empty()) {
-                    Bracket(keys, frame, i0, i1, f);
-                    t[node] = Lerp3(keys[i0].vPosition, keys[i1].vPosition, f);
-                }
-            }
-            if (b < perm.arRotationCurves.size()) {
-                const auto& keys = perm.arRotationCurves[b].arKeys;
-                if (!keys.empty()) {
-                    Bracket(keys, frame, i0, i1, f);
-                    r[node] = Nlerp(DecodeQ16(keys[i0].tRotation), DecodeQ16(keys[i1].tRotation), f);
-                }
-            }
-            if (b < perm.arScaleCurves.size()) {
-                const auto& keys = perm.arScaleCurves[b].arKeys;
-                if (!keys.empty()) {
-                    Bracket(keys, frame, i0, i1, f);
-                    s[node] = keys[i0].flScale + (keys[i1].flScale - keys[i0].flScale) * f;
-                }
+    // A switch still blending lists its plays newest first, and the first at
+    // full weight hides everything older: fold from it toward the newest, each
+    // over the pose so far by its weight (MdxHierarchy's fold; the outgoing
+    // play is frozen where the switch found it).
+    const std::span<const ClipRef> plays = req.clips;
+    usize base = 0;
+    if (plays.size() >= 2) {
+        base = plays.size() - 1;
+        for (usize k = 0; k < plays.size(); ++k) {
+            if (plays[k].weight >= 1.0f) {
+                base = k;
+                break;
             }
         }
+    }
+    const ClipRef first = plays.empty() ? req.PrimaryClip() : plays[base];
+    if (const Clip* c = clipOf(first)) {
+        const Cursor cur = CursorOf(first, req.instanceSeed, req.forceLoop);
+        SampleClip(*c, cur, t, r, s);
+        if (base == 0)
+            publish(first, cur);
+    }
+    for (usize k = base; k-- > 0;) {
+        const Clip* c = clipOf(plays[k]);
+        if (!c)
+            continue;
+        const Cursor cur = CursorOf(plays[k], req.instanceSeed, req.forceLoop);
+        std::vector<Vector3f> t2(boneCount);
+        std::vector<Quaternion> r2(boneCount);
+        std::vector<f32> s2(boneCount, 1.0f);
+        for (usize i = 0; i < boneCount; ++i) {
+            t2[i] = localBindTrs_[i].translation;
+            r2[i] = localBindTrs_[i].rotation;
+            s2[i] = localBindTrs_[i].scale;
+        }
+        SampleClip(*c, cur, t2, r2, s2);
+        const f32 w = std::clamp(plays[k].weight, 0.0f, 1.0f);
+        for (usize i = 0; i < boneCount; ++i) {
+            t[i] = Lerp3(t[i], t2[i], w);
+            r[i] = Nlerp(r[i], r2[i], w);
+            s[i] = s[i] + (s2[i] - s[i]) * w;
+        }
+        if (k == 0)
+            publish(plays[k], cur);
     }
 
     // Compose down the hierarchy. arBones is parent-before-child in every
@@ -1098,9 +1356,6 @@ void D3ModelAdapter::CreatePoseStages(renderer::animation::PoseStageList& out) c
     namespace d3p = renderer::profiles::diablo3;
     if (!app_)
         return;
-    // Made once and reused, so a rebind mid-collapse comes back collapsed.
-    if (!ragdoll_)
-        ragdoll_ = std::make_shared<d3p::D3PhysicsControl>();
     // Two thirds of every rig is a cooked polytope held as a payload reference,
     // so the file has to come back or most bodies would get no fixture and be
     // dropped. One read per stage build; see `ReadBytes`.
@@ -1116,7 +1371,10 @@ void D3ModelAdapter::CreatePoseStages(renderer::animation::PoseStageList& out) c
     // reports, so the host's button and the stage always agree.
     const auto mode = d3p::D3HasRagdollAnchor(*app_) ? d3p::D3RigMode::Ragdoll
                                                      : d3p::D3RigMode::BoneBodies;
-    if (auto stage = d3p::CreateD3PhysicsStage(*app_, bytes, phy.get(), ragdoll_, mode))
+    // A switch of the actor's own, as the cloth's output is: this adapter is
+    // every actor's of its appearance and look (ModelLoader::SetD3Ragdoll).
+    if (auto stage = d3p::CreateD3PhysicsStage(*app_, bytes, phy.get(),
+                                               std::make_shared<d3p::D3PhysicsControl>(), mode))
         out.push_back(std::move(stage));
 
     // Cloth goes **after** the rigid stage, which is the ordering `pose_stage.h`
@@ -1139,16 +1397,6 @@ void D3ModelAdapter::CreatePoseStages(renderer::animation::PoseStageList& out) c
     }
 #else
     (void)out;
-#endif
-}
-
-void D3ModelAdapter::SetRagdoll(bool on) {
-#if WDX_HAS_PHYSICS
-    if (!ragdoll_)
-        ragdoll_ = std::make_shared<renderer::profiles::diablo3::D3PhysicsControl>();
-    ragdoll_->simulating = on;
-#else
-    (void)on;
 #endif
 }
 
@@ -1209,14 +1457,6 @@ bool D3ModelAdapter::HasPhysicsRig() const {
     // collapse at the lod the client uses for one. The same disjunction the
     // adapter picks its mode with, so the button and the stage cannot disagree.
     return d3p::D3HasRagdollAnchor(*app_) || d3p::D3HasDynamicBody(*app_, d3p::kD3BoneBodyLod);
-}
-
-bool D3ModelAdapter::IsRagdoll() const {
-#if WDX_HAS_PHYSICS
-    return ragdoll_ && ragdoll_->simulating;
-#else
-    return false;
-#endif
 }
 
 } // namespace whiteout::flakes::io

@@ -159,6 +159,10 @@ struct ResolvedEffect {
     u32 color1 = 0;
     i32 tmColor1 = 0;
 
+    /// `+0x14C`, the animation tag an Actor payload plays; 0x11000, the idle,
+    /// in over 99.9% of events (ANI §8).
+    i32 animTag = 0x11000;
+
     /// The `.efg` this came through, or -1 for an event on the actor itself.
     i32 fromEffectGroup = -1;
     /// EffectItem::nWeight, 100 in 30,254 of 30,463.

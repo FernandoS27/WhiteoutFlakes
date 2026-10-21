@@ -552,8 +552,9 @@ void Actor::ApplyFrameState(const FrameState& state, i32 localTimeMs, const Acto
     if (ctx.fireEvents && !d3Attachments.Empty()) {
         i32 lo = 0, hi = 0x7FFFFFFF;
         SequenceWindowMs(*this, animation.ActiveSequenceIndex(), lo, hi);
+        const auto& sc = state.sourceCursor;
         d3Attachments.Tick(*this, animation.ActiveSequenceIndex(), localTimeMs, lo, hi,
-                           ctx.particles);
+                           {sc.variant, sc.lap, sc.localMs, sc.lengthMs}, ctx.particles);
     }
     if (ctx.particles)
         ApplyD3ParticleFrames(*this, state, *ctx.particles, ctx);
@@ -642,8 +643,14 @@ void Actor::Advance(f32 dtSec) {
     if (!animation.HasSource())
         return;
 
-    const i32 dtMs = (dtSec > 0.0f) ? (i32)(dtSec * playbackSpeed * 1000.0f + 0.5f) : 0;
-    cursor.actorTimeMs += dtMs;
+    // Whole milliseconds a step, the rest carried to the next: rounded alone, a
+    // 1/165 s frame ran the clock 1% slow and a 1/120 s one 4% fast.
+    if (dtSec > 0.0f) {
+        const f32 exact = dtSec * playbackSpeed * 1000.0f + cursor.carryMs;
+        const i32 dtMs = static_cast<i32>(std::floor(exact + 0.5f));
+        cursor.carryMs = exact - static_cast<f32>(dtMs);
+        cursor.actorTimeMs += dtMs;
+    }
     animation.Advance(cursor.actorTimeMs, ignoreNonLooping);
 }
 
@@ -667,6 +674,9 @@ void Actor::EvaluateAndApply(const ActorEvalContext& ctx) {
     PoseRequest req;
     req.clips = clips.empty() ? std::span<const ClipRef>(&fallback, 1) : clips;
     req.globalTimeMs = globalTime;
+    req.forceLoop = ignoreNonLooping;
+    if (ctx.scene)
+        req.instanceSeed = ActorInstanceSeed(*this, ctx.scene->Actors());
     req.world = ScaledWorldTransform();
     req.cameraPos = ctx.camPos;
     req.view = ctx.view;

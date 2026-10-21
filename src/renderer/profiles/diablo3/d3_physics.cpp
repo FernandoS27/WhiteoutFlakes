@@ -145,6 +145,18 @@ BoneFrame DecomposeBone(const Matrix44f& m) {
     return out;
 }
 
+/// @brief @p a toward @p b by @p t: positions lerped, rotations nlerped the
+///        short way.
+sb::Transform Blend(const sb::Transform& a, const sb::Transform& b, f32 t) {
+    sb::Transform out;
+    out.position = a.position + (b.position - a.position) * t;
+    const f32 dot = a.rotation.x * b.rotation.x + a.rotation.y * b.rotation.y +
+                    a.rotation.z * b.rotation.z + a.rotation.w * b.rotation.w;
+    const sb::Vec4 to = dot < 0.0f ? b.rotation * -1.0f : b.rotation;
+    out.rotation = sb::QuatNormalize(a.rotation + (to - a.rotation) * t);
+    return out;
+}
+
 /// @brief The exact inverse of @ref DecomposeBone: a simulated pose wearing the
 ///        animated scale.
 Matrix44f ToMatrix(const sb::Transform& xf, f32 scale) {
@@ -338,6 +350,10 @@ public:
         return false;
     }
 
+    D3PhysicsControl* Control() const {
+        return control_.get();
+    }
+
 private:
     struct Link {
         i32 bone = -1;
@@ -355,6 +371,8 @@ private:
         /// replayed into the write-back so a scaled model keeps its size.
         f32 scale = 1.0f;
         sb::Vec4 seedPos{};
+        /// The body before the last step, which the drawn pose blends from.
+        sb::Transform prev{};
     };
 
     void Build(const FrameState& fs);
@@ -411,6 +429,12 @@ private:
     std::vector<u8> dynamic_;
     renderer::physics::SettleRamp settle_;
     f32 accumulator_ = 0.0f;
+    /// How far the clock is past the last step, in steps: the drawn pose sits
+    /// that far from the previous step toward the last one.
+    f32 alpha_ = 1.0f;
+    /// A collapse's pose at the moment it began: the bones it has no body for
+    /// keep it, because the client stops the actor's animation then.
+    std::vector<Matrix44f> frozen_;
     int debugFrame_ = 0;
 };
 
@@ -822,7 +846,13 @@ void D3PhysicsStage::Seed(const FrameState& fs) {
         scene_.SetAngularVelocity(l.body, sb::Vec4{});
         l.scale = frame.scale;
         l.seedPos = frame.xf.position;
+        l.prev = frame.xf;
     }
+    alpha_ = 1.0f;
+    if (mode_ == D3RigMode::BoneBodies)
+        frozen_.assign(fs.boneWorldMatrices.begin(), fs.boneWorldMatrices.end());
+    else
+        frozen_.clear();
 }
 
 void D3PhysicsStage::RebuildClaims(const FrameState& fs) {
@@ -848,9 +878,10 @@ void D3PhysicsStage::WriteBack(FrameState& fs, const PoseStageContext& ctx) {
         const auto bone = static_cast<std::size_t>(l.bone);
         if (bone >= fs.boneWorldMatrices.size())
             continue;
-        fs.boneWorldMatrices[bone] = ToMatrix(scene_.Get(l.body).transform, l.scale);
+        fs.boneWorldMatrices[bone] = ToMatrix(Blend(l.prev, scene_.Get(l.body).transform, alpha_), l.scale);
         written_[bone] = 1;
     }
+    const std::vector<Matrix44f>& pose = frozen_.size() == animated_.size() ? frozen_ : animated_;
 
     // **A stage that writes a bone owns its descendants** (`pose_stage.h`), and
     // a D3 rig covers nowhere near every bone: the lod-1 character proxy is
@@ -868,7 +899,7 @@ void D3PhysicsStage::WriteBack(FrameState& fs, const PoseStageContext& ctx) {
         if (written_[i] || parent < 0 || !written_[static_cast<std::size_t>(parent)])
             continue;
         const auto p = static_cast<std::size_t>(parent);
-        const Matrix44f local = animated_[i] * Matrix44f::inverse(animated_[p]);
+        const Matrix44f local = pose[i] * Matrix44f::inverse(pose[p]);
         fs.boneWorldMatrices[i] = local * fs.boneWorldMatrices[p];
         // Marked written so this bone's own children follow it in the same
         // pass. D3 bones are stored parents-first — `Skeleton_ComposeWorldPose`
@@ -937,11 +968,18 @@ void D3PhysicsStage::Run(FrameState& fs, const PoseStageContext& ctx) {
         // the end of the frame, not by the end of the first sixtieth of it.
         DriveAnchors(fs, 1.0f / (static_cast<f32>(substeps) * kSubStep));
         for (i32 k = 0; k < substeps; ++k) {
+            if (k + 1 == substeps)
+                for (Link& l : links_)
+                    l.prev = scene_.Get(l.body).transform;
             settle_.Apply(scene_, bodies_, dynamic_, kSubStep);
             scene_.Step(kSubStep, kVelocityIterations, kPositionIterations);
             accumulator_ -= kSubStep;
         }
     }
+    // Drawn between the last two steps by what is left over, so the bodies move
+    // every frame at a rate that is no multiple of 60 rather than in a 3,3,3,2
+    // cadence against a skeleton that moves every frame.
+    alpha_ = std::clamp(accumulator_ / kSubStep, 0.0f, 1.0f);
 
     // Every frame, including one that stepped nothing: the bones must keep
     // showing the simulated pose, or the model snaps back to its animation on
@@ -1003,6 +1041,13 @@ CreateD3PhysicsStage(const d3n::Appearances& app, std::span<const ::whiteout::u8
         return nullptr;
     return std::make_unique<D3PhysicsStage>(app, appBytes, phy, std::move(control), mode,
                                             lodIndex);
+}
+
+D3PhysicsControl* D3PhysicsControlOf(const animation::PoseStageList& stages) {
+    for (const auto& stage : stages)
+        if (const auto* d3 = dynamic_cast<const D3PhysicsStage*>(stage.get()))
+            return d3->Control();
+    return nullptr;
 }
 
 bool D3MakeJointDef(const d3n::ConstraintParameters& c, sb::BodyId bodyA, sb::BodyId bodyB,

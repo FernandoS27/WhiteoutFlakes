@@ -148,14 +148,11 @@ void BuildMaterial(const d3n::Particle& prt, pd3::MaterialDesc& out) {
             L.uv = D3ReadUvXform(e);
             if (L.uv.mode == D3UvMode::Anim2D) {
                 // tAnim4/tAnim5 stop being an anim triple here and become the
-                // flip-book's params block — see MaterialLayer::atlasRate. The
-                // two frame indices are INTEGERS in the same words.
-                L.atlasRate = e.tAnim4.flRate1 * kD3TicksPerSecond;
-                L.atlasRateJitter = e.tAnim5.flAmount * kD3TicksPerSecond;
-                L.atlasFrameBase = std::bit_cast<i32>(e.tAnim5.flRate0);
-                L.atlasFrameRange = std::bit_cast<i32>(e.tAnim5.flRate1);
-                if (L.atlasFrameRange < 0)
-                    L.atlasFrameRange = 0;
+                // flip-book's params block — see D3UvXform::flipRate.
+                L.atlasRate = L.uv.flipRate;
+                L.atlasRateJitter = L.uv.flipRateJitter;
+                L.atlasFrameBase = L.uv.flipBase;
+                L.atlasFrameRange = L.uv.flipRange;
             }
             break; // A type never repeats inside one material — see d3_types.h.
         }

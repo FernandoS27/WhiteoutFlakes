@@ -855,11 +855,17 @@ bool D3StandardShading::DrawRetail(const render_detail::DrawItem& item,
         c->normalMapScale = {surf.tags.normalMapScale, surf.tags.normalMapScale,
                              surf.tags.normalMapScale, surf.tags.normalMapScale};
         c->hitFlashColorAdd.w = surf.tags.hitFlashExponent;
-        // randFloat: {phase, 2pi phase, frac(t / (period + phase)), 2pi that},
-        // the phase a per-actor draw that is 0 at rest.
+        // Time: {t, frac(t / P), 2pi that, 0}; randFloat: {r, 2pi r,
+        // frac(t / (P + r)), 2pi that}, P the pass's TAG_VS_TIMER_PERIOD and r
+        // the actor's own U[0,1), drawn at its creation (Switch actor+0x274,
+        // `Render_DrawRenderRecords` @0x71000F4778) — so instances run apart.
+        constexpr f32 kTwoPi = 6.28318530718f;
         const f32 period = surf.pass.timerPeriod > 0.0f ? surf.pass.timerPeriod : 1.0f;
-        const f32 cycle = passTimeSeconds_ / period - std::floor(passTimeSeconds_ / period);
-        c->randFloat = {0.0f, 0.0f, cycle, cycle * 6.28318530718f};
+        const f32 tick = passTimeSeconds_ / period - std::floor(passTimeSeconds_ / period);
+        c->Time = {passTimeSeconds_, tick, tick * kTwoPi, 0.0f};
+        const f32 rnd = static_cast<f32>(item.view->instanceSeed >> 8) * (1.0f / 16777216.0f);
+        const f32 cycle = passTimeSeconds_ / (period + rnd) - std::floor(passTimeSeconds_ / (period + rnd));
+        c->randFloat = {rnd, rnd * kTwoPi, cycle, cycle * kTwoPi};
         // The dye: `bUseDyeType` is `dye != 0`, the row only from 2.
         const i32 dye = geo.dye;
         const f32 row = dye >= 2 ? (static_cast<f32>(dye - 2) + 0.5f) / 21.0f : 0.0f;

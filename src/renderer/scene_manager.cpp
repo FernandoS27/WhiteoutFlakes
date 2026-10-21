@@ -6,15 +6,22 @@
 #include "renderer/profiles/wow/wow_physics.h"
 #endif
 
+#include <cmath>
+
 namespace whiteout::flakes::renderer {
 
 using namespace ::whiteout::flakes::renderer::model;
 
 void SceneManager::Update(f32 dtSec) {
     dtSec = EffectiveDt(dtSec);
-    const i32 dtMs = (dtSec > 0.0f) ? (i32)(dtSec * 1000.0f + 0.5f) : 0;
-    if (dtMs > 0)
-        animationTimeMs_.fetch_add(dtMs);
+    // As Actor::Advance does: whole milliseconds, the rest carried.
+    if (dtSec > 0.0f) {
+        const f32 exact = dtSec * 1000.0f + carryMs_;
+        const i32 dtMs = static_cast<i32>(std::floor(exact + 0.5f));
+        carryMs_ = exact - static_cast<f32>(dtMs);
+        if (dtMs > 0)
+            animationTimeMs_.fetch_add(dtMs);
+    }
 
     // Advance each Unit actor's own playback clock. External actors are driven
     // by the host (Max plugin scrubs the timeline), and PE1/SPN/Attachment

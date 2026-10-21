@@ -399,48 +399,34 @@ void KeepDeathRigsUp(wem::Document& document, wem::Clip& clip) {
 
 /// Rename Diablo III clips to the StarCraft II vocabulary.
 ///
-/// A D3 clip is named for its `.ani` — `barbarian_male_1HS_Attack_01` — and
-/// the StarCraft II editor binds behaviour to the LEADING token of a sequence
-/// name ('Stand 01', 'Attack 02'). The intent is a substring of the source
-/// name, so the rename is a substring table; a name no row matches keeps its
-/// own (it stays selectable, just not auto-bound), and variants number per
-/// target in encounter order.
+/// The StarCraft II editor binds behaviour to the LEADING token of a sequence
+/// name ('Stand 01', 'Attack 02'); a clip is renamed for the tag its actor
+/// plays it on (`io::D3ClipIntents`). One no such tag names keeps its own (it
+/// stays selectable, just not auto-bound), and variants number per target in
+/// encounter order.
 void RestateD3SequenceNames(wem::Document& document, wem::Diagnostics& diagnostics) {
     if (document.defaultProfile != wem::ProfileId::Diablo3) {
         return;
     }
-    struct Row {
-        const char* token;
-        const char* target;
-    };
-    // Ordered: the first matching row wins, so the specific intents sit above
-    // the generic ones ("townwalk" is a Walk by the "walk" row already).
-    static constexpr Row kRows[] = {
-        {"gethit", "Stand Hit"}, {"idle", "Stand"},  {"walk", "Walk"},
-        {"run", "Run"},          {"attack", "Attack"}, {"death", "Death"},
-        {"dead", "Death"},       {"spawn", "Birth"},
-    };
+    static constexpr const char* kTargets[] = {"", "Stand", "Walk", "Run", "Attack", "Stand Hit", "Death", "Birth"};
+    const std::vector<io::D3ClipIntent> intents = io::D3ClipIntents(document);
     std::map<std::string, int> counts;
     int renamed = 0;
-    for (wem::Clip& clip : document.clips) {
-        const std::string lower = export_text::Lower(clip.name);
-        for (const Row& row : kRows) {
-            if (lower.find(row.token) == std::string::npos) {
-                continue;
-            }
-            const int n = ++counts[row.target];
-            clip.name = std::string(row.target) + (n < 10 ? " 0" : " ") + std::to_string(n);
-            if (std::string_view(row.target) == "Death")
-                KeepDeathRigsUp(document, clip);
-            ++renamed;
-            break;
-        }
+    for (u32 c = 0; c < document.clips.size(); ++c) {
+        if (intents[c] == io::D3ClipIntent::None)
+            continue;
+        wem::Clip& clip = document.clips[c];
+        const std::string target = kTargets[static_cast<u32>(intents[c])];
+        const int n = ++counts[target];
+        clip.name = target + (n < 10 ? " 0" : " ") + std::to_string(n);
+        if (intents[c] == io::D3ClipIntent::Death)
+            KeepDeathRigsUp(document, clip);
+        ++renamed;
     }
     if (renamed != 0) {
         diagnostics.info(wem::DiagCode::LossyKindConversion,
                          std::to_string(renamed) +
-                             " clip(s) renamed to the StarCraft II vocabulary "
-                             "('..._Idle_01' -> 'Stand 01')",
+                             " clip(s) renamed to the StarCraft II vocabulary by the tag their actor plays them on",
                          wem::ElementRef(wem::ElementKind::Document, 0), wem::ProfileId::Sc2);
     }
 }
@@ -605,6 +591,11 @@ void SynthesizeUvRateClips(wem::Document& document) {
         clip.looping = true;
         clip.flags = wem::ClipFlags::AutoPlay | wem::ClipFlags::Persistent |
                      wem::ClipFlags::WorldClocked;
+        // Each track ends at its own period and loops there, which is
+        // StarCraft II's reading; under Warcraft III's every track would hold
+        // its last key until the longest period ended, and the restatement
+        // to M3 would write that hold in.
+        clip.readRule = wem::ReadRule::Sc2;
         wem::SubTrackContainer container;
         container.name = clip.name;
         container.concurrent = true;

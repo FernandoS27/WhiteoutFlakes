@@ -892,7 +892,8 @@ void D3ClothSolver::Step(f32 dt) {
 
 void D3ClothSolver::Advance(f32 frameDt) {
     // `dt <- 0.9*dt + 0.1*clamp(frameDt, 0.005, 1/60)`, seeded at 1/60. At 60
-    // Hz the clamp pins the input and the filter never leaves its fixed point.
+    // Hz or slower the clamp pins the input and the filter never leaves its
+    // fixed point.
     const f32 clamped = (std::min)((std::max)(frameDt, 0.005f), kFixedDt);
     smoothedDt_ = smoothedDt_ * 0.9f + clamped * 0.1f;
     Step(smoothedDt_);
@@ -1077,6 +1078,7 @@ private:
     std::shared_ptr<D3ClothOutput> output_;
     std::vector<Matrix44f> skin_;
     bool settled_ = false;
+    FrameState::SourceCursor lastCursor_;
 };
 
 void D3ClothStage::BuildSkinPalette(const FrameState& fs) {
@@ -1100,6 +1102,22 @@ void D3ClothStage::Run(FrameState& fs, const PoseStageContext& ctx) {
     if (pieces_.empty() || fs.boneWorldMatrices.empty())
         return;
     BuildSkinPalette(fs);
+
+    // A scrub or a rewind is the viewer's teleport: the clip's cursor went back,
+    // or ahead by far more than the frame, on the same sequence. The client's
+    // flag for one snaps the cloth to the skinned pose instead of dragging it
+    // across the jump; a switch of sequence blends, and does not.
+    const FrameState::SourceCursor& cur = fs.sourceCursor;
+    const FrameState::SourceCursor& was = lastCursor_;
+    if (settled_ && cur.variant >= 0 && was.variant >= 0 && cur.sequence == was.sequence) {
+        const i32 ahead = cur.lap == was.lap ? cur.localMs - was.localMs
+                          : cur.lap == was.lap + 1 ? cur.localMs + (was.lengthMs - was.localMs)
+                                                   : -1;
+        if (ahead < 0 || ahead > std::max(250, 8 * ctx.frameDtMs))
+            for (Piece& p : pieces_)
+                p.solver.RequestSnap();
+    }
+    lastCursor_ = cur;
 
     const f32 frameDt = static_cast<f32>(ctx.frameDtMs) * 0.001f;
     for (Piece& p : pieces_) {
@@ -1136,7 +1154,17 @@ void D3ClothStage::Run(FrameState& fs, const PoseStageContext& ctx) {
             // `BlendToSkinnedPose`, which is what carries the cloth along with
             // the body, only runs inside a step. Skipping the step froze the
             // free vertices in place while the pose kept moving.
-            p.solver.Advance(frameDt);
+            //
+            // A long frame is cut as the client's main loop cuts it
+            // (`sub_7100018B80`): a 1/60 s piece while two or more remain, then
+            // the rest, one step each — so at 30 FPS the cloth keeps time. The
+            // half millisecond is the frame clock's whole-ms rounding.
+            f32 remain = frameDt;
+            do {
+                const f32 piece = remain + 0.0005f >= 2.0f * kFixedDt ? kFixedDt : remain;
+                p.solver.Advance(piece);
+                remain -= piece;
+            } while (remain > 0.0005f);
         }
     }
     settled_ = true;

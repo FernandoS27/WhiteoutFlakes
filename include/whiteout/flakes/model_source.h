@@ -151,6 +151,13 @@ public:
         return {};
     }
 
+    /// @brief The sequence the model stands in when it opens, or -1 for the
+    ///        host's own pick. Diablo III names it by tag (0x11000, the idle);
+    ///        the other formats leave it to the host.
+    virtual i32 RestSequence() const {
+        return -1;
+    }
+
     /// @brief Append this model's post-sampling corrections, in run order.
     ///
     /// Called once per actor at load. Warcraft III, World of Warcraft, and any

@@ -290,12 +290,15 @@ TEST_CASE("d3 attachment: the pool fires at the frame and reuses on the loop",
     CHECK(afterFirstLap > 0);
 
     // A second lap re-fires the same attachments. The engine spawns a fresh
-    // system each time; this restarts the standing one, so the emitter count
-    // must not move — a viewer that grew one emitter per lap would be the bug
-    // this asserts against.
+    // system each time and the last one finishes what it has in the air, so
+    // each fire adds one and the one it supersedes winds down beside it —
+    // nothing here steps the particles, so none of those finishes, and the
+    // count is the two laps' and no more.
     for (i32 t = 0; t <= durMs; t += 16)
         pool.Tick(actor, f.sequence, t, 0, durMs, &particles);
-    CHECK(particles.EmitterCount() == afterFirstLap);
+    const i32 afterSecondLap = particles.EmitterCount();
+    CHECK(afterSecondLap > afterFirstLap);
+    CHECK(afterSecondLap <= 2 * afterFirstLap);
 
     // A different sequence uses its own entries and its own ids -- and takes
     // the old sequence's emitters with it on the way in. An attachment belongs
@@ -303,9 +306,11 @@ TEST_CASE("d3 attachment: the pool fires at the frame and reuses on the loop",
     // through a monster's clips accumulates every effect it has ever played.
     const i32 other = (f.sequence + 1) % static_cast<i32>(seqs.size());
     if (other != f.sequence) {
+        // The live ones go; the ones already winding down finish on their own.
+        const i32 windingDown = afterSecondLap - afterFirstLap;
         pool.Tick(actor, other, 0, 0, durMs, &particles);
         const i32 afterSwitch = particles.EmitterCount();
-        CHECK(afterSwitch <= afterFirstLap);
+        CHECK(afterSwitch - windingDown <= afterFirstLap);
         for (i32 t = 0; t <= durMs; t += 16)
             pool.Tick(actor, other, t, 0, durMs, &particles);
 
@@ -314,7 +319,7 @@ TEST_CASE("d3 attachment: the pool fires at the frame and reuses on the loop",
         pool.Tick(actor, f.sequence, 0, 0, durMs, &particles);
         for (i32 t = 0; t <= durMs; t += 16)
             pool.Tick(actor, f.sequence, t, 0, durMs, &particles);
-        CHECK(particles.EmitterCount() == afterFirstLap);
+        CHECK(particles.EmitterCount() == windingDown + afterFirstLap);
     }
 }
 

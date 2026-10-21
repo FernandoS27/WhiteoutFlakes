@@ -67,6 +67,8 @@ struct RenderableView {
     u8 actorDepth = 0;
     i32 spawnEmitterId = -1;
     i32 spawnSlotIndex = -1;
+    // `PoseRequest::instanceSeed`: per actor, stable across runs.
+    u32 instanceSeed = 0;
 };
 
 // The point WC3's RenderGeosetPrep feeds to GxuLightSelect: the geoset's local

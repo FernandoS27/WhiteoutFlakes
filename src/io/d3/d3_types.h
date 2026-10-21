@@ -147,14 +147,15 @@ enum class D3UvMode : i32 {
     /// uScale at 0x10, vScale at 0x24, then rotation and scroll from the
     /// per-frame animation state. 82.7% of shipped entries.
     ScaleRotateScroll = 2,
-    /// An `Anim2D` frame table picks the sub-rect. Not reproduced.
+    /// An `Anim2D` frame table picks the sub-rect (D3UvInstance::FlipAffine).
     Anim2D = 3,
     /// An ENVIRONMENT-MAP projection, recovered by G-D3P-16: the render
     /// system's 4x4 at +1672 with elements 12..14 zeroed, inverted, then its
     /// first three columns negated. Not reproduced — the shading path has no
     /// view matrix to hand — but no longer unknown.
     Screen = 4,
-    /// A bone transform drives the coordinates. Not reproduced.
+    /// The model-space pose of the bone named `uvAnim` (5) or `uvAnim2` (6)
+    /// drives the coordinates (D3ModelAdapter::PublishUvAnimation).
     Bone = 5,
     BoneAlt = 6,
 };
@@ -952,6 +953,12 @@ struct D3UvXform {
     /// base rectangle is the tile, so a flip-book anywhere else has to carry
     /// its own size.
     bool atlasScale = false;
+    /// @brief Mode 3's playback, `Anim2D_BindAndInit`'s params block: `tAnim4` /
+    ///        `tAnim5`, the two frame indices INTEGERS in their float words.
+    f32 flipRate = 0.0f;       ///< Frames per second; 0 = a still frame.
+    f32 flipRateJitter = 0.0f; ///< Added, times a uniform draw, per instance.
+    i32 flipBase = 0;
+    i32 flipRange = 0; ///< The first frame is `base + rand % (range + 1)`.
     /// @brief UV mode 1's authored 2x3, in @ref D3UvAffine's own output order.
     ///
     /// `MatTex_BuildUvAffine2x3` @0x71000F8FF0 case 1 copies six floats from the
@@ -1075,13 +1082,22 @@ inline D3UvXform D3ReadUvXform(const d3n::MaterialTextureEntry& e) {
         std::memcpy(&bits, &e.tAnim4.flAmount, sizeof(bits));
         x.atlasScale = bits != 0;
     }
-    // Mode 2 alone. It is the only case that reads the per-draw animation
-    // state at all — mode 1 copies a fixed matrix and the rest are driven by an
-    // Anim2D table, the camera or a bone — so rates on any other entry are dead
-    // data, and reporting them as animated would name a palette slot nothing
-    // ever fills.
-    x.animated = x.mode == D3UvMode::ScaleRotateScroll &&
-                 (x.scrollPerSec.x != 0.0f || x.scrollPerSec.y != 0.0f || x.rotatePerSec != 0.0f);
+    if (x.mode == D3UvMode::Anim2D) {
+        x.flipRate = e.tAnim4.flRate1 * kD3TicksPerSecond;
+        x.flipRateJitter = e.tAnim5.flAmount * kD3TicksPerSecond;
+        std::memcpy(&x.flipBase, &e.tAnim5.flRate0, sizeof(x.flipBase));
+        std::memcpy(&x.flipRange, &e.tAnim5.flRate1, sizeof(x.flipRange));
+        x.flipRange = std::max(x.flipRange, 0);
+    }
+    // Mode 2 is the only case that reads the per-draw animation state at all —
+    // mode 1 copies a fixed matrix and the rest are driven by an Anim2D table,
+    // the camera or a bone — so rates on any other entry are dead data, and
+    // reporting them as animated would name a palette slot nothing ever fills.
+    // A flip-book's frame and a bone's pose move the coordinates whatever the
+    // rates say.
+    x.animated = (x.mode == D3UvMode::ScaleRotateScroll &&
+                  (x.scrollPerSec.x != 0.0f || x.scrollPerSec.y != 0.0f || x.rotatePerSec != 0.0f)) ||
+                 x.mode == D3UvMode::Anim2D || x.mode == D3UvMode::Bone || x.mode == D3UvMode::BoneAlt;
     return x;
 }
 
@@ -1166,9 +1182,9 @@ inline void D3UvAffineAt(const D3UvXform& x, f32 u, f32 v, f32 rot, f32 (&a)[6])
 /// The state a particle keeps per particle, a mesh has one of per material, so
 /// the clock stands in for it: phase `flAmount + rate*t`, angle
 /// `flAmount + rotRate*t`. The engine folds its state every frame and this is a
-/// closed form, so the fold happens inside @ref D3UvAffineAt instead — without
-/// it the value grows until the float stops resolving the rate, which is a
-/// scroll that visibly stalls in a long session.
+/// closed form, so the fold happens inside @ref D3UvAffineAt instead. The
+/// product is f32 here, which stops resolving a frame's step within hours of
+/// clock; the mesh path goes through @ref D3UvInstance::Affine, in double.
 ///
 /// No per-instance terms; @ref D3UvInstance carries them.
 inline void D3UvAffine(const D3UvXform& x, f32 seconds, f32 (&a)[6]) {
@@ -1188,17 +1204,30 @@ struct D3UvInstance {
     Vector2f phase = {0.0f, 0.0f};
     Vector2f rate = {0.0f, 0.0f};
     f32 rotRate = 0.0f;
+    /// Mode 3: the flip-book's first frame, unclamped, and its rate.
+    i32 frame = 0;
+    f32 frameRate = 0.0f;
 
     static D3UvInstance Seed(const D3UvXform& x, u32 seed) {
         // `Rand_MWC_Next`, seeded as `Rand_MWC_Seed` does (the high word 666).
         u32 lo = seed, hi = 666u;
-        auto unit = [&] {
+        auto next = [&] {
             const u64 s = static_cast<u64>(hi) + 1791398085ull * static_cast<u64>(lo);
             lo = static_cast<u32>(s);
             hi = static_cast<u32>(s >> 32);
-            return static_cast<f32>(lo) * 2.3283064365386963e-10f;
+            return lo;
         };
+        auto unit = [&] { return static_cast<f32>(next()) * 2.3283064365386963e-10f; };
         D3UvInstance in;
+        if (x.mode == D3UvMode::Anim2D) {
+            // `MatTex_InitUvState` hands a mode-3 entry to `Anim2D_BindAndInit`
+            // and draws nothing else for it.
+            in.frame = x.flipBase + static_cast<i32>(next() % (static_cast<u32>(x.flipRange) + 1u));
+            in.frameRate = x.flipRate;
+            if (x.flipRateJitter != 0.0f)
+                in.frameRate += x.flipRateJitter * unit();
+            return in;
+        }
         in.phase.x = x.randomPhaseU ? unit() : x.offset.x;
         in.phase.y = x.randomPhaseV ? unit() : x.offset.y;
         in.rate = x.scrollPerSec;
@@ -1212,9 +1241,46 @@ struct D3UvInstance {
         return in;
     }
 
-    void Affine(const D3UvXform& x, f32 seconds, f32 (&a)[6]) const {
-        D3UvAffineAt(x, phase.x + rate.x * seconds, phase.y + rate.y * seconds,
-                     x.rotate + rotRate * seconds, a);
+    /// Folded in double before it narrows: in f32, `rate * seconds` stops
+    /// resolving a frame's step within hours. A clamped scroll is clamped, not
+    /// folded, so it keeps its raw value.
+    void Affine(const D3UvXform& x, f64 seconds, f32 (&a)[6]) const {
+        constexpr f64 kTwoPi = 6.28318530717958647692;
+        const auto fold = [&](f64 v) {
+            return static_cast<f32>(x.clampUv ? v : v - std::floor(v));
+        };
+        const f64 angle = static_cast<f64>(x.rotate) + static_cast<f64>(rotRate) * seconds;
+        D3UvAffineAt(x, fold(phase.x + static_cast<f64>(rate.x) * seconds),
+                     fold(phase.y + static_cast<f64>(rate.y) * seconds),
+                     static_cast<f32>(angle - kTwoPi * std::floor(angle / kTwoPi)), a);
+    }
+
+    /// Mode 3 at @p seconds over the texture's frame table (u0, v0, u1, v1):
+    /// the frame's origin, and frame 0's far corner as the scale where the entry
+    /// asks for it (`MatTex_BuildUvMatrix4x4` case 3). The cursor starts clamped
+    /// to the table and wraps over `count - 0.0001` (`Anim2D_AdvanceCursor`
+    /// @0x710033EE90); below zero it reads frame 0.
+    void FlipAffine(const D3UvXform& x, std::span<const Vector4f> frames, f64 seconds,
+                    f32 (&a)[6]) const {
+        a[0] = 1.0f; a[1] = 0.0f; a[2] = 0.0f;
+        a[3] = 0.0f; a[4] = 1.0f; a[5] = 0.0f;
+        if (frames.empty())
+            return;
+        const i32 count = static_cast<i32>(frames.size());
+        const f64 length = static_cast<f64>(count) - 0.0001;
+        f64 c = static_cast<f64>(std::clamp(frame, 0, count - 1));
+        if (std::fabs(frameRate) >= 1e-6f) {
+            c += static_cast<f64>(frameRate) * seconds;
+            if (c > length)
+                c -= length * std::ceil((c - length) / length);
+        }
+        const usize at = c < 0.0 ? 0u : static_cast<usize>(std::min(static_cast<i32>(c), count - 1));
+        if (x.atlasScale) {
+            a[0] = frames[0].z;
+            a[4] = frames[0].w;
+        }
+        a[2] = frames[at].x;
+        a[5] = frames[at].y;
     }
 };
 
@@ -1233,12 +1299,13 @@ inline bool D3UvPublishes(const D3UvXform& x) {
     return x.animated || D3UvHasInstanceTerms(x);
 }
 
-/// @brief The instance seed of a mesh entry: the appearance, the geoset and the
-///        entry's type. Fixed, as the look pick's is, so a reload and a golden
-///        draw the same phases.
-inline u32 D3UvInstanceSeed(i32 appearanceSno, usize g, i32 type) {
+/// @brief The instance seed of a mesh entry: the appearance, the geoset, the
+///        entry's type and the actor (`PoseRequest::instanceSeed`, 0 for none).
+///        The client draws these per actor; a stable actor seed keeps that and
+///        still has a reload and a golden draw the same phases.
+inline u32 D3UvInstanceSeed(i32 appearanceSno, usize g, i32 type, u32 actor = 0) {
     return static_cast<u32>(appearanceSno) * 2654435761u ^ static_cast<u32>(g) * 40503u ^
-           static_cast<u32>(type);
+           static_cast<u32>(type) ^ actor * 0x85EBCA6Bu;
 }
 
 /// @brief @p x at @p seconds as the 4x4 the shader multiplies from the left.

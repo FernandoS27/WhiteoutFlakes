@@ -3,6 +3,7 @@
 
 #include "export_clips.h"
 
+#include "io/wem/wem_export.h"
 #include "m3_export.h"
 
 #include <whiteout/models/cross/m2_wc3_sequences.h>
@@ -32,6 +33,8 @@ bool ListsClip(const wem::Clip& clip) {
 wem::Document ClipsOf(const wem::Document& document) {
     wem::Document out;
     out.defaultProfile = document.defaultProfile;
+    // A Diablo III clip is renamed by the tag its actor plays it on.
+    out.animSets = document.animSets;
     out.clips.reserve(document.clips.size());
     for (const wem::Clip& clip : document.clips) {
         wem::Clip bare;
@@ -52,16 +55,27 @@ std::vector<std::string> ExportedClipNames(const wem::Document& clips, const std
     wem::Document named;
     named.defaultProfile = clips.defaultProfile;
     std::vector<usize> from;
+    std::vector<u32> moved(clips.clips.size(), wem::kInvalidIndex);
     for (usize c = 0; c < clips.clips.size(); ++c) {
         if (c < keep.size() && !keep[c])
             continue;
+        moved[c] = static_cast<u32>(named.clips.size());
         named.clips.push_back(clips.clips[c]);
         from.push_back(c);
+    }
+    // The tags follow their clips, as `PickExportClips` moves them.
+    named.animSets = clips.animSets;
+    for (wem::AnimSet& set : named.animSets) {
+        std::erase_if(set.byTag,
+                      [&](const wem::AnimTag& row) { return row.clip >= moved.size() || moved[row.clip] == wem::kInvalidIndex; });
+        for (wem::AnimTag& row : set.byTag)
+            row.clip = moved[row.clip];
     }
     wem::Diagnostics unread;
     switch (naming) {
     case ClipNaming::Mdx:
         cross::CrossM2Sequences(named);
+        io::CrossD3SequenceNames(named, unread);
         break;
     case ClipNaming::M3:
         RestateClipNamesForM3(named, unread);

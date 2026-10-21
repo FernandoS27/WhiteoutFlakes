@@ -1018,6 +1018,18 @@ struct M2ParticleSort {
 struct FrameState {
     /// Bone palette uploaded to the skinning shader (one matrix per node).
     std::vector<Matrix44f> boneWorldMatrices;
+    /// @brief Where the primary clip really stands, when that is the source's
+    ///        to say: Diablo III plays a picked permutation per lap at a drawn
+    ///        speed, so neither its frame nor its length is the host's window.
+    ///        `variant` -1: the window is the whole truth.
+    struct SourceCursor {
+        i32 variant = -1;
+        i32 sequence = -1;
+        i32 lap = 0;
+        i32 localMs = 0;
+        i32 lengthMs = 0;
+    };
+    SourceCursor sourceCursor;
     /// When not empty, the palette the skinning shader gets instead, one entry
     /// per node, while `boneWorldMatrices` keeps the pose everything else reads.
     /// World of Warcraft's bone wind packs sway parameters into its non-root

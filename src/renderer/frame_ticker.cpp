@@ -452,7 +452,12 @@ void FrameTicker::DriveD3Attachments() {
                 // zero instead — ApplyAttachmentStates' rule, for the reason
                 // it gives.
                 if (auto* child = rs_.Scene().Actors().Find(p.existing)) {
-                    child->animation.SetBirthTimeMs(clock);
+                    // A child's clock is its top-level ancestor's, as at its
+                    // first spawn — not the scene's, which an in-tab reload
+                    // leaves running ahead of the new actor's.
+                    child->animation.SetBirthTimeMs(
+                        model::AncestorActorTimeMs(*parent, rs_.Scene().Actors()));
+                    child->d3Attachments.Rewind();
                     child->parentVisibility = 1.0f;
                     // A detached child fires again where the hardpoint is now.
                     if (p.detached)
@@ -465,7 +470,7 @@ void FrameTicker::DriveD3Attachments() {
                 continue;
             }
             Actor* child = rs_.Loader().SpawnD3ChildActor(*parent, p.snoActor, p.bone, p.offset,
-                                                          p.detached, p.scale);
+                                                          p.detached, p.scale, p.animTag);
             mi->d3Attachments.NoteChildSpawned(p.sequence, p.entry, child ? child->handle : 0);
             if (child && p.lifeSeconds > 0.0f)
                 mi->d3Attachments.NoteTimedChild(child->handle, clock, p.lifeSeconds,
@@ -860,10 +865,12 @@ ActorPose PoseRequestAt(const Actor& actor, i32 backMs, const ActorEvalContext& 
                 localTime = animation::WindowSequence(seq, localTime, actor.ignoreNonLooping).frameMs;
         }
         localTimeMs = localTime;
-        globalTimeMs = localTime;
         // Before the window folded it: an M3 track loops on its own
         // duration, so a child handed only the windowed time aliases every
-        // track shorter or longer than its sequence.
+        // track shorter or longer than its sequence. The global clock too: a
+        // global sequence or a D3 UV scroll restarted with each loop of the
+        // child's clip (D3's wing actors, a 0.67 s idle).
+        globalTimeMs = unwrappedTime;
         childElapsedMs = unwrappedTime;
     }
 
@@ -937,6 +944,9 @@ ActorPose PoseRequestAt(const Actor& actor, i32 backMs, const ActorEvalContext& 
     req.globalTimeMs = globalTimeMs;
     req.holdGlobalEnd = actor.role == ActorRole::Unit && actor.globalClockMs && actor.globalClockHoldsEnd &&
                         !actor.restPose;
+    req.forceLoop = actor.ignoreNonLooping;
+    if (ctx.scene)
+        req.instanceSeed = model::ActorInstanceSeed(actor, ctx.scene->Actors());
     req.world = actor.ScaledWorldTransform();
     req.cameraPos = ctx.camPos;
     req.view = ctx.view;

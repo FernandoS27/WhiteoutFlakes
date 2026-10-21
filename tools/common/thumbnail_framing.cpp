@@ -115,6 +115,9 @@ int PickStandSequenceIndex(renderer::model::Actor* hero) {
     const auto seqs = hero->animation.Sequences();
     if (seqs.empty())
         return -1;
+    if (const auto& source = hero->animation.Source())
+        if (const i32 rest = source->RestSequence(); rest >= 0 && rest < static_cast<i32>(seqs.size()))
+            return rest;
     for (int i = 0; i < static_cast<int>(seqs.size()); ++i)
         if (Lower(seqs[i].name).find("stand") != std::string::npos)
             return i;

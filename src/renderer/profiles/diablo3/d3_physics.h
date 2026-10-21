@@ -103,10 +103,15 @@ enum class D3RigMode {
 ///
 /// Arming seeds every body from that frame's pose and starts stepping.
 /// Disarming stops the stage claiming anything, which hands the bones straight
-/// back to the sampler.
+/// back to the sampler. One per actor, as the client's corpse is one actor:
+/// `D3Drawable` hands one adapter to every actor of an appearance and look.
 struct D3PhysicsControl {
     bool simulating = false;
 };
+
+/// @brief The collapse switch of the D3 rig among an actor's @p stages, or null
+///        when it has none.
+D3PhysicsControl* D3PhysicsControlOf(const animation::PoseStageList& stages);
 
 /// @brief Build the rigid-body stage for @p app, or nullptr if it has none.
 ///

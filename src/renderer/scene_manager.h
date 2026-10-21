@@ -207,6 +207,7 @@ public:
 
     void SetAnimationTime(i32 ms) {
         animationTimeMs_ = ms;
+        carryMs_ = 0.0f;
     }
     i32 GetAnimationTime() const {
         return animationTimeMs_.load();
@@ -380,6 +381,7 @@ private:
     std::vector<std::unique_ptr<::whiteout::flakes::renderer::Camera>> cameras_;
 
     std::atomic<i32> animationTimeMs_{0};
+    f32 carryMs_ = 0.0f; ///< Update's remainder below a whole millisecond.
     std::atomic<PlaybackState> playbackState_{PlaybackState::Playing};
     std::atomic<f32> timeScale_{1.0f};
 

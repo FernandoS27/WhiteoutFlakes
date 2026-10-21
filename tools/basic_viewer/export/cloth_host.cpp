@@ -195,8 +195,9 @@ struct ClothHost::Impl {
     std::vector<sb::ClothSqt> bind, anim, animPrev, animStep;
     std::vector<u32> bones;
     bool created = false;
-    /// StarCraft II's cloth is unaware of the ground, so on its documents no
-    /// floor reaches the cloth either.
+    /// StarCraft II's and Diablo III's cloth are unaware of the ground, so on
+    /// their documents no floor reaches the cloth either: Hope's robe hangs
+    /// through it, where a floor piled it up.
     bool floorless = false;
 
     void Step(f32 dt, const std::vector<sb::ClothSqt>& pose, const sb::ClothWorldPlane* floor) {
@@ -280,7 +281,7 @@ bool ClothHost::Build(const wem::Document& document, u32 model) {
     // StarCraft II's metre is the cloth parameters' own.
     const f32 length = wem::UnitsPerMetre(game) / wem::UnitsPerMetre(wem::Game::StarCraft);
     Impl& impl = *impl_;
-    impl.floorless = game == wem::Game::StarCraft;
+    impl.floorless = game == wem::Game::StarCraft || game == wem::Game::Diablo;
     impl.bind.resize(tree.size());
     for (u32 n = 0; n < tree.size(); ++n) {
         impl.bind[n] = SqtOf(BindFrame(tree, n));

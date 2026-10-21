@@ -74,10 +74,10 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace whiteout::flakes::renderer::profiles::diablo3 {
-struct D3PhysicsControl;
 struct D3ClothPiece;
 }
 
@@ -236,10 +236,15 @@ public:
     std::vector<renderer::model::SequenceInfo> GetSequences() const override;
     renderer::model::FrameState Evaluate(const PoseRequest& req) const override;
 
-    /// @brief Read per clip from nBlendTicksFromOtherAnim, not a constant —
-    ///        D3 is the second format after M3 to cross-fade and, unlike M3, it
-    ///        states the ramp.
+    /// @brief A switch blends over the incoming clip's nBlendTicksFromOtherAnim
+    ///        from the outgoing pose frozen where it stood
+    ///        (`Anim_InitPlaybackState` @0x710033B9D0): Warcraft III's snapshot.
     TransitionPolicy DefaultTransition() const override;
+
+    /// @brief The idle, tag 0x11000: what a character stands in.
+    i32 RestSequence() const override {
+        return SequenceForTag(0x11000);
+    }
 
     void CreatePoseStages(renderer::animation::PoseStageList& out) const override;
 
@@ -248,24 +253,15 @@ public:
     // D3 has no model-level "ragdoll now": the client builds the rig on a
     // gameplay event and stops the actor animating in the same call. So the
     // trigger belongs to whatever stands in for gameplay — the host, not the
-    // renderer (`feedback_renderer_scope`) — and these two are the handle it
-    // pulls. The switch is shared with the stage and survives a stage rebuild,
-    // so an actor re-bound mid-collapse comes back collapsed.
-    //
-    // Both are no-ops when physics is not compiled in, rather than absent: a
-    // host should not need an `#ifdef` to ask for something the build cannot
-    // give it.
-
-    /// @brief Collapse this actor's rigid-body rig, or release it.
-    void SetRagdoll(bool on);
-    bool IsRagdoll() const;
+    // renderer (`feedback_renderer_scope`) — and it is the actor's, not this
+    // adapter's: ModelLoader::SetD3Ragdoll.
 
     /// @brief Whether this appearance has a rig that could collapse at all.
     ///
     /// The same predicate that decides whether a stage is built, so a host
     /// button and the stage cannot disagree about whether there is anything to
     /// press. Pure data — no solver — so it answers honestly in a build with
-    /// physics off, where @ref SetRagdoll does nothing.
+    /// physics off, where the switch does nothing.
     bool HasPhysicsRig() const;
 
     // ---- looks ------------------------------------------------------------
@@ -402,12 +398,41 @@ public:
         const d3n::TriggerEvent* event = nullptr;
     };
 
-    /// @brief Sequence @p sequence's keyframed attachments, in ascending time.
+    /// @brief Sequence @p sequence's keyframed attachments in permutation
+    ///        @p variant, in ascending time.
     ///
     /// Resolves the clip if lazy loading has not already. Empty for a clip
     /// with no attachments (4,774 of the shipped anims), for one that does not
     /// resolve, and for a browsed `.app` with no AnimSet at all.
-    std::span<const ClipAttachment> ClipAttachments(i32 sequence) const;
+    std::span<const ClipAttachment> ClipAttachments(i32 sequence, u32 variant = 0) const;
+
+    /// @brief Where a play of a sequence stands: which permutation, which lap
+    ///        of it, and how far in.
+    ///
+    /// The client re-picks the permutation on every wrap, weighted by perm+100,
+    /// and draws each pick's speed as perm+104 + perm+108 * U (`sub_710041A420`),
+    /// so a looping play is a run of laps of different lengths. Walked from the
+    /// play's unwrapped elapsed time, off one actor's @p seed, which keeps it a
+    /// function of the request: the adapter is shared by every actor wearing
+    /// the appearance.
+    struct Cursor {
+        u32 variant = 0;
+        i32 lap = 0;
+        f32 frame = 0.0f;     ///< Into the permutation.
+        f32 localSec = 0.0f;  ///< Into the lap, at the permutation's rate.
+        f32 lengthSec = 0.0f; ///< The permutation's duration.
+        /// A lap that swapped permutation fades in over the new one's perm+96
+        /// ticks from the last frame of the one before
+        /// (`Anim_SampleClipPoseWithCrossfade` @0x7100339E40); -1 when not.
+        i32 fromVariant = -1;
+        f32 weight = 1.0f;
+    };
+    Cursor CursorOf(const ClipRef& clip, u32 seed, bool forceLoop) const;
+
+    /// @brief The sequence that plays animation tag @p tagId, or -1. A spawned
+    ///        actor plays its event's tag (`TriggerEvent` +0x14C), 0x11000 —
+    ///        the idle — on nearly all of them.
+    i32 SequenceForTag(i32 tagId) const;
 
 private:
     /// @brief The half `LoadActor` and `LoadActorBySno` share: resolve the
@@ -433,25 +458,45 @@ private:
         std::vector<renderer::profiles::diablo3::D3ClothPiece>& pieces,
         std::vector<std::shared_ptr<const d3n::Cloth>>& cloths) const;
 
-    /// @brief One playable clip: a tag, the Anim it names, and the permutation
-    ///        chosen for it.
+    /// @brief One permutation of a clip, resolved once the Anim lands.
+    struct Variant {
+        f32 fps = 0.0f;
+        f32 durationSec = 0.0f; ///< (frames - 1) / fps
+        u32 weight = 0;         ///< dwSelectionWeight, perm+100
+        f32 speed = 1.0f;       ///< flSpeedScalar, perm+104
+        f32 speedJitter = 0.0f; ///< flUnknown6C, perm+108
+        f32 swapBlendSec = 0.0f; ///< nBlendTicksSamePermSwap / 60
+        /// @brief Permutation bone -> our node; -1 for one this appearance lacks.
+        std::vector<i32> boneMap;
+        std::vector<ClipAttachment> attachments;
+    };
+
+    /// @brief One playable clip: a tag and the Anim it names.
     struct Clip {
         i32 tagId = 0;
         i32 animSno = -1;
         std::string name;
-        f32 durationSec = 0.0f;
-        i32 blendInMs = 0;
-        i32 blendOutMs = 0;
+        /// @brief Permutation 0's duration: the sequence's window.
+        mutable f32 durationSec = 0.0f;
+        /// @brief Permutation 0's nBlendTicksFromOtherAnim, clamped to the clip.
+        mutable i32 blendInMs = 0;
+        /// @brief The loop mode, `Anim::dwFlags2`: 2 loops, 0 plays once and
+        ///        holds (10,932 of 15,235 shipped clips; nothing else occurs).
+        mutable bool loops = true;
+        /// @brief `vMovementVelocity.x * 60`, D3 units a second.
+        mutable f32 moveSpeed = 0.0f;
         /// @brief Parsed clip. Null until first play when lazy loading is on.
         mutable std::shared_ptr<const d3n::Anim> anim;
-        /// @brief Which permutation plays. Re-picked on wrap under loop mode 2.
-        mutable u32 permutation = 0;
-        /// @brief Resolved once the Anim lands: permutation bone -> our node.
-        mutable std::vector<i32> boneMap;
-        /// @brief The permutation's keyframed attachments, times resolved.
-        mutable std::vector<ClipAttachment> attachments;
+        mutable std::vector<Variant> variants;
         mutable bool resolved = false;
     };
+
+    /// @brief Write @p clip's pose at @p cursor over @p t / @p r / @p s, which
+    ///        hold the bind (or an older clip) for bones it does not drive.
+    void SampleClip(const Clip& clip, const Cursor& cursor, std::vector<Vector3f>& t,
+                    std::vector<Quaternion>& r, std::vector<f32>& s) const;
+    void SampleVariant(const Clip& clip, u32 variant, f32 frame, std::vector<Vector3f>& t,
+                       std::vector<Quaternion>& r, std::vector<f32>& s) const;
 
     /// @brief Fetch @p clip's Anim if it is not already in hand, and bind its
     ///        bones by name. Const because sampling is const and lazy loading
@@ -472,15 +517,6 @@ private:
     ///        density class, one per actor — a `LoadAppearance` adapter has no
     ///        actor and so takes the registered defaults.
     i32 physicsSno_ = -1;
-    /// @brief The host's collapse switch, shared with every stage this adapter
-    ///        makes — and so, because `D3Drawable` files one adapter per
-    ///        (appearance, look), with every actor wearing it. Deliberate for a
-    ///        switch a host presses on the drawable; never do it for a stage's
-    ///        per-frame *output*. Incomplete type on purpose: a `shared_ptr`
-    ///        erases its deleter at construction, so nothing that holds or
-    ///        destroys one needs the physics headers — and neither does a
-    ///        build with physics off, where it simply stays null.
-    mutable std::shared_ptr<renderer::profiles::diablo3::D3PhysicsControl> ragdoll_;
     bool lazyClips_ = true;
 
     u32 lookIndex_ = 0;
@@ -503,6 +539,13 @@ private:
     ///        look, rebuilt with @ref lookHidden_ — the pose path reads it every
     ///        frame and must not redo the `.mat` merge there.
     std::vector<d3n::UberMaterial> runtimeMaterials_;
+    /// @brief Parallel to each runtime material's `arTextures`: a flip-book
+    ///        entry's frame table (UV mode 3), null for any other. Resolved
+    ///        with the materials, off the pose path's threads.
+    std::vector<std::vector<std::shared_ptr<const D3TextureAtlas>>> uvFrames_;
+    /// @brief The bones UV modes 5 and 6 follow, `uvAnim` and `uvAnim2`
+    ///        (`Anim_FindBoneIndexByName`), or -1.
+    i32 uvAnimBones_[2] = {-1, -1};
 
     /// @brief Recompute @ref lookHidden_ and @ref runtimeMaterials_ for the
     ///        current look selection.
@@ -528,6 +571,15 @@ private:
 
     std::vector<Clip> clips_;
     std::vector<renderer::model::SequenceInfo> sequences_;
+
+    /// @brief Where @ref CursorOf last found a play, per (seed, sequence): the
+    ///        lap and the elapsed second it began at. Mutable like the clips'
+    ///        lazy halves, and for the same single-threaded evaluation.
+    struct LapMark {
+        f64 startSec = 0.0;
+        i32 lap = 0;
+    };
+    mutable std::unordered_map<u64, LapMark> lapMarks_;
 };
 
 } // namespace whiteout::flakes::io

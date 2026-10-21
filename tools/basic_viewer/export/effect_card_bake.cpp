@@ -39,18 +39,18 @@ using wem::kInvalidIndex;
 /// `RateFactor`)...
 constexpr f32 kFramesPerSecond = 12.0f;
 constexpr u32 kMinFrames = 8;
-constexpr u32 kMaxFrames = 32;
+constexpr u32 kMaxFrames = 64;
 /// ...laid out in a grid no wider or taller than this...
 constexpr u32 kMaxSheetSide = 4096;
 /// ...and every frame of every effect of one model stays inside about this
-/// many texels (eleven megabytes of BC3 with mips), shared evenly between its
-/// effects, though never so thin that one gets less than the first nor so rich
-/// that it gets more than the second. TitanArgus' three effects asked for
-/// 13 MB at the source's texel density, and a soft smoke loses nothing at half
-/// of it.
-constexpr u64 kModelTexelBudget = 1u << 23;
+/// many texels (one 4096 sheet, 22 MB of BC3 with mips), shared evenly between
+/// its effects, though never so thin that one gets less than the first. A soft
+/// smoke loses nothing at half the source's texel density; a flipbook cut to
+/// fewer frames loses its motion: Hope's wings at a quarter of theirs stepped
+/// twice a second and read as slow.
+constexpr u64 kModelTexelBudget = 1u << 24;
 constexpr u64 kMinMaterialTexels = 1u << 20;
-constexpr u64 kMaxMaterialTexels = 1u << 22;
+constexpr u64 kMaxMaterialTexels = 1u << 24;
 /// A picture that moves less than this over half its cycle (RMS of the stored
 /// texels) bakes as a still...
 constexpr f64 kStillDifference = 0.004;
@@ -64,8 +64,9 @@ constexpr f64 kCoherentShare = 0.8;
 constexpr u32 kMaxInstants = 8;
 constexpr f64 kInstantDifference = 0.03;
 /// ...shrinking the resolution no further than this share of the source's
-/// texel density before it halves the frames instead.
-constexpr f32 kMinScale = 0.35f;
+/// texel density before it halves the frames instead: a soft glow keeps its
+/// look at a quarter, and its motion only in its frames.
+constexpr f32 kMinScale = 0.25f;
 /// How far a card's colour is grown past its rim for filtering.
 constexpr u32 kDilateTexels = 4;
 
@@ -286,7 +287,7 @@ bool AllEqual(const std::vector<std::array<f32, 4>>& values, const std::array<f3
 }
 
 Motion MotionOf(const wem::Document& document, u32 modelIndex, const wem::CommonMaterial& common,
-                wem::ProfileId profile, u32 slot, u32 ordinal) {
+                wem::ProfileId profile, u32 slot, u32 look, u32 ordinal) {
     Motion motion;
     const wem::Model& model = document.models[modelIndex];
     for (const wem::MaterialFeature& feature : common.features) {
@@ -309,7 +310,7 @@ Motion MotionOf(const wem::Document& document, u32 modelIndex, const wem::Common
             const wem::TrackTarget& target = channel.target;
             if (target.kind != wem::TrackTarget::Kind::MaterialFeature ||
                 target.material.profile != profile || target.material.slot != slot ||
-                target.sub != feature.id) {
+                target.material.look != look || target.sub != feature.id) {
                 continue;
             }
             Keys* keys = target.channel == wem::Channel::UvTranslate ? &motion.translate
@@ -977,15 +978,26 @@ u32 SheetColumns(const card_atlas::Layout& layout, u32 frames) {
     return best;
 }
 
+/// How many of @p frames frames of @p layout one sheet holds: all of them, or
+/// the most a power of two leaves in `kMaxSheetSide`; 0 when not one does.
+u32 SheetFrames(const card_atlas::Layout& layout, u32 frames) {
+    for (u32 n = frames; n >= 1; n /= 2) {
+        if (SheetColumns(layout, n) != 0) {
+            return n;
+        }
+    }
+    return 0;
+}
+
 /// The largest resolution scale (up to the source's density) at which the
 /// atlas of @p cards, @p frames times over, stays inside @p budget texels and
-/// one sheet.
+/// one sheet, or several where @p split.
 std::optional<card_atlas::Layout> Fit(const card_atlas::Cards& cards,
                                       card_atlas::Options options, u32 frames, u64 budget,
-                                      f32& scale, std::string& whyNot) {
+                                      bool split, f32& scale, std::string& whyNot) {
     const auto fits = [&](const std::optional<card_atlas::Layout>& layout) {
         return layout && static_cast<u64>(layout->width) * layout->height * frames <= budget &&
-               SheetColumns(*layout, frames) != 0;
+               (split ? SheetFrames(*layout, frames) : SheetColumns(*layout, frames)) != 0;
     };
     options.scale = 1.0f;
     std::optional<card_atlas::Layout> best = card_atlas::Build(cards, options, whyNot);
@@ -1101,15 +1113,15 @@ std::vector<f32> Halve(const std::vector<f32>& rgba, u32 width, u32 height, bool
     return out;
 }
 
-/// The frames of one material in a grid, frame k at column k % @p columns
-/// and row k / @p columns: each the chain averaged over its slice of one
-/// cycle at @p instants evenly spread instants. Straight colour averages
-/// weighted by alpha, so a texel fading out does not drag its colour along.
-/// With @p halve each frame is baked at the layout's size and shrunk to half
-/// its width and height (`Halve`).
+/// The @p count frames of one material from frame @p first of @p frames in a
+/// grid, the k-th at column k % @p columns and row k / @p columns: each the
+/// chain averaged over its slice of one cycle at @p instants evenly spread
+/// instants. Straight colour averages weighted by alpha, so a texel fading out
+/// does not drag its colour along. With @p halve each frame is baked at the
+/// layout's size and shrunk to half its width and height (`Halve`).
 tx::Texture BakeSheet(const card_atlas::Layout& layout, const Chain& chain, f32 cycle,
-                      u32 frames, u32 columns, u32 instants, bool halve) {
-    const u32 rows = frames / columns;
+                      u32 frames, u32 first, u32 count, u32 columns, u32 instants, bool halve) {
+    const u32 rows = count / columns;
     const u32 shrink = halve ? 2 : 1;
     const u32 cellW = layout.width / shrink;
     const u32 cellH = layout.height / shrink;
@@ -1118,7 +1130,7 @@ tx::Texture BakeSheet(const card_atlas::Layout& layout, const Chain& chain, f32 
     const std::span<u8> dst = sheet.mipData(0);
     const std::size_t texels = static_cast<std::size_t>(layout.width) * layout.height;
     std::vector<Rgba> samples;
-    for (u32 frame = 0; frame < frames; ++frame) {
+    for (u32 frame = first; frame < first + count; ++frame) {
         std::vector<f32> rgba(texels * 4, 0.0f);
         for (std::size_t at = 0; at < texels; ++at) {
             if (!layout.covered[at]) {
@@ -1154,8 +1166,8 @@ tx::Texture BakeSheet(const card_atlas::Layout& layout, const Chain& chain, f32 
         if (halve) {
             rgba = Halve(rgba, layout.width, layout.height, chain.premultiply);
         }
-        const u32 x0 = (frame % columns) * cellW;
-        const u32 y0 = (frame / columns) * cellH;
+        const u32 x0 = ((frame - first) % columns) * cellW;
+        const u32 y0 = ((frame - first) / columns) * cellH;
         for (u32 y = 0; y < cellH; ++y) {
             for (u32 x = 0; x < cellW; ++x) {
                 const std::size_t from = (static_cast<std::size_t>(y) * cellW + x) * 4;
@@ -1170,6 +1182,14 @@ tx::Texture BakeSheet(const card_atlas::Layout& layout, const Chain& chain, f32 
     return sheet;
 }
 
+/// The look the `.mdx` draws @p slot in: the default, the one the derive keeps
+/// along with the tracks that name it.
+u32 DrawnLook(const wem::ProfileMaterialSet& set, u32 slot) {
+    return slot < set.slotBindings.size() && set.defaultLook < set.slotBindings[slot].byLook.size()
+               ? set.defaultLook
+               : 0;
+}
+
 /// The material @p slot draws in the `.mdx`: its default look's. An MDX has no
 /// look table and the derive keeps that look alone, so the new unwrap breaks
 /// no other look's UVs in the file (Diablo III binds a variant per look).
@@ -1178,7 +1198,7 @@ std::optional<u32> SoleMaterial(const wem::ProfileMaterialSet& set, u32 slot) {
         return std::nullopt;
     }
     const std::vector<u32>& byLook = set.slotBindings[slot].byLook;
-    const u32 look = set.defaultLook < byLook.size() ? set.defaultLook : 0;
+    const u32 look = DrawnLook(set, slot);
     if (look >= byLook.size() || byLook[look] >= set.materials.size()) {
         return std::nullopt;
     }
@@ -1222,6 +1242,12 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
     };
     const u64 budget = std::clamp(rated(kModelTexelBudget) / std::max<u64>(effects, 1),
                                   rated(kMinMaterialTexels), rated(kMaxMaterialTexels));
+    // What a flipbook that would otherwise be a still may take: the model's
+    // budget less the least each other effect gets.
+    const u64 spare = std::max(budget, rated(kModelTexelBudget) -
+                                           std::min(rated(kModelTexelBudget),
+                                                    (std::max<u64>(effects, 1) - 1) *
+                                                        rated(kMinMaterialTexels)));
 
     for (u32 modelIndex = 0; modelIndex < document.models.size(); ++modelIndex) {
         wem::Model& model = document.models[modelIndex];
@@ -1234,6 +1260,7 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
             if (!materialIndex) {
                 continue;
             }
+            const u32 look = DrawnLook(*set, slot);
             const wem::CommonMaterial& common = set->materials[*materialIndex].Common();
             const wem::CombinersBody* body = common.combiners();
             if (body == nullptr || !NeedsBake(common, *body)) {
@@ -1282,7 +1309,7 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
             bool frozen = false;
             for (u32 i = 0; i < chain.stages.size(); ++i) {
                 const wem::TextureInput& input = chain.stages[i].input;
-                chain.motions[i] = MotionOf(document, modelIndex, common, profile, slot, i);
+                chain.motions[i] = MotionOf(document, modelIndex, common, profile, slot, look, i);
                 if (chain.motions[i].period > period) {
                     period = chain.motions[i].period;
                     loopClip = chain.motions[i].clip;
@@ -1351,19 +1378,31 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
 
             // Resolution first, down to a share of the source's density, then
             // halve the frames and try again; past the fewest a flipbook is
-            // worth, a sharp still beats a blurred loop.
+            // worth, again with the spare budget, and past that a sharp still
+            // beats a blurred loop. Frames past one sheet go on in more (the
+            // user's "texture sequence"), unless a card runs another's frames
+            // some rows ahead, which one grid has to hold.
             card_atlas::Options options;
             options.texelsPerSet = texels;
             std::optional<card_atlas::Layout> layout;
             f32 scale = 0.0f;
             bool crowded = false;
+            u64 room = budget;
+            const u32 wanted = frames;
+            const bool split = sharing.shared == 0;
             for (;;) {
-                layout = Fit(drawn, options, frames, budget, scale, whyNot);
+                layout = Fit(drawn, options, frames, room, split, scale, whyNot);
                 if ((layout && scale >= kMinScale) || frames == 1) {
                     break;
                 }
+                if (frames <= minFrames && room < spare) {
+                    room = spare;
+                    frames = wanted;
+                    continue;
+                }
                 crowded = frames <= minFrames;
                 frames = crowded ? 1 : frames / 2;
+                room = crowded ? budget : room;
             }
             if (!layout) {
                 refuse(whyNot);
@@ -1384,13 +1423,19 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                     }
                 }
             }
-            const u32 columns = std::max(SheetColumns(*layout, frames), 1u);
-            const u32 rows = frames / columns;
-            const tx::Texture sheet =
-                BakeSheet(*layout, chain, cycle, frames, columns, instants, halve);
-            const u32 texture = AddBakedTexture(
-                document, baked, stem + "_fx" + std::to_string(slot), sheet,
-                {tx::TextureKind::Diffuse, tx::TextureKind::TransparencyMask, true});
+            const u32 perSheet = std::max(split ? SheetFrames(*layout, frames) : frames, 1u);
+            const u32 columns = std::max(SheetColumns(*layout, perSheet), 1u);
+            const u32 rows = perSheet / columns;
+            std::vector<u32> sheets;
+            for (u32 first = 0; first < frames; first += perSheet) {
+                const tx::Texture sheet =
+                    BakeSheet(*layout, chain, cycle, frames, first, perSheet, columns, instants, halve);
+                const std::string suffix = first == 0 ? "" : "_" + std::to_string(first / perSheet);
+                sheets.push_back(AddBakedTexture(document, baked, stem + "_fx" + std::to_string(slot) + suffix,
+                                                 sheet,
+                                                 {tx::TextureKind::Diffuse, tx::TextureKind::TransparencyMask, true}));
+            }
+            const u32 texture = sheets.front();
 
             // The cards sample the sheet through uv0, a shared card its
             // original's cells some whole number of rows down: a row is a whole
@@ -1452,7 +1497,7 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                 wem::AnimChannel channel;
                 channel.id = model.animChannels.nextFreeId();
                 channel.target.kind = wem::TrackTarget::Kind::MaterialFeature;
-                channel.target.material = {profile, slot, 0};
+                channel.target.material = {profile, slot, look};
                 channel.target.sub = feature.id;
                 channel.target.channel = wem::Channel::UvTranslate;
                 channel.valueType = geom::AttrType::F32x3;
@@ -1478,12 +1523,35 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                 track.values.resize(keys * sizeof(Vector3f));
                 for (u32 k = 0; k < keys; ++k) {
                     track.times.push_back(period * static_cast<f32>(k) / static_cast<f32>(keys));
-                    const u32 frame = k % frames;
+                    const u32 frame = k % frames % perSheet;
                     const Vector3f value{static_cast<f32>(frame % columns) / static_cast<f32>(columns),
                                          static_cast<f32>(frame / columns) / static_cast<f32>(rows),
                                          0.0f};
                     std::memcpy(track.values.data() + k * sizeof(Vector3f), &value,
                                 sizeof(Vector3f));
+                }
+                // The sheet each frame is on, a KMTF on the layer, keyed with it.
+                if (sheets.size() > 1) {
+                    wem::AnimChannel flip;
+                    flip.id = model.animChannels.nextFreeId();
+                    flip.target.kind = wem::TrackTarget::Kind::MaterialLayer;
+                    flip.target.material = {profile, slot, look};
+                    flip.target.sub = 0;
+                    flip.target.channel = wem::Channel::TextureIndex;
+                    flip.valueType = geom::AttrType::U32;
+                    flip.initValue.resize(sizeof(u32));
+                    std::memcpy(flip.initValue.data(), &texture, sizeof(u32));
+                    model.animChannels.add(flip);
+                    wem::SubTrack paged;
+                    paged.channel = flip.id;
+                    paged.interp = wem::Interpolation::Step;
+                    paged.times = track.times;
+                    paged.values.resize(keys * sizeof(u32));
+                    for (u32 k = 0; k < keys; ++k) {
+                        const u32 sheet = sheets[k % frames / perSheet];
+                        std::memcpy(paged.values.data() + k * sizeof(u32), &sheet, sizeof(u32));
+                    }
+                    document.clips[loopClip].containers.front().subTracks.push_back(std::move(paged));
                 }
                 document.clips[loopClip].containers.front().subTracks.push_back(std::move(track));
             }
@@ -1501,6 +1569,9 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                 char seconds[32];
                 std::snprintf(seconds, sizeof(seconds), "%.2f", cycle);
                 what += " x " + std::to_string(frames) + " frames over " + seconds + " s";
+                if (sheets.size() > 1) {
+                    what += " in " + std::to_string(sheets.size()) + " textures";
+                }
                 if (repeats > 1) {
                     what += ", played " + std::to_string(repeats) + " times a loop";
                 }
@@ -1509,6 +1580,9 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                 }
                 if (instants > 1) {
                     what += ", each the mean of " + std::to_string(instants) + " instants";
+                }
+                if (room > budget) {
+                    what += ", in the budget the model's other effects leave";
                 }
             } else {
                 what += still     ? ", one still (its picture barely moves)"

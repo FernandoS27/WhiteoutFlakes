@@ -977,7 +977,11 @@ bool StagePhysics::StepRig(const wem::Document& document, u32 model, const wem::
         built.keepScale = switched;
         built.cores = rig.fracture.has_value();
         built.travel = run.travel;
-        built.floor = switched ? run.floor : wem::BakeFloor::Grid;
+        // Unswitched, a rig stands on what its game's runtime gives it: the
+        // grid for StarCraft II's and Diablo III's, none for a `.phys` rig.
+        built.floor = switched                                                     ? run.floor
+                      : wem::GameOf(document.defaultProfile) == wem::Game::Wow ? wem::BakeFloor::Off
+                                                                                   : wem::BakeFloor::Grid;
         built.floorHeight = run.floorHeight;
         built.follows = std::move(follows);
         std::vector<sb::BodyDef> defs;

@@ -529,7 +529,7 @@ void ApplyScenario(renderer::RenderService& renderer, Actors spawned,
         for (auto* a : spawned) {
             if (auto* d3 = dynamic_cast<io::D3ModelAdapter*>(a->animation.Source().get())) {
                 if (d3->HasPhysicsRig()) {
-                    d3->SetRagdoll(true);
+                    renderer.Loader().SetD3Ragdoll(a->handle, true);
                     ++armed;
                 }
             }

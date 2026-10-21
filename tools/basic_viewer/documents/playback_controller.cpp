@@ -148,8 +148,12 @@ void PlaybackController::RefreshSequences(DocumentState& state, model::Actor* he
         return;
     const i32 count = static_cast<i32>(state.sequences.size());
     const i32 current = hero->animation.ActiveSequenceIndex();
-    if (resetSelection || current < 0 || current >= count)
-        hero->animation.CutToSequenceIndex(0);
+    if (resetSelection || current < 0 || current >= count) {
+        // The one the model stands in, where the source names one.
+        const auto& source = hero->animation.Source();
+        const i32 rest = source ? source->RestSequence() : -1;
+        hero->animation.CutToSequenceIndex(rest >= 0 && rest < count ? rest : 0);
+    }
 }
 
 // ---- Layered plays --------------------------------------------------------------

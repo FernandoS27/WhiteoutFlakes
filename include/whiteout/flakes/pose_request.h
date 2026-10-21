@@ -230,6 +230,16 @@ struct PoseRequest {
     ///        frame; a running clock leaves it off. Warcraft III only.
     bool holdGlobalEnd = false;
 
+    /// @brief The host loops sequences the source calls non-looping
+    ///        (`Actor::ignoreNonLooping`): the window wraps although
+    ///        `ClipRef::loop` reads false. Diablo III only.
+    bool forceLoop = false;
+
+    /// @brief Stable per actor and across runs: what a source draws its
+    ///        per-instance choices from (Diablo III's permutations, speeds and
+    ///        UV phases, which the client draws per actor). 0 for none.
+    u32 instanceSeed = 0;
+
     /// @brief World-space root transform of the actor being evaluated.
     Matrix44f world = Matrix44f::identity();
 

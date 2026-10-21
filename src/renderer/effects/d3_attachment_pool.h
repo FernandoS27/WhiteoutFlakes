@@ -14,8 +14,10 @@
 //
 // Two things come out of it and they are not alike:
 //
-//   * **A particle.** One `d3::Emitter` per fired attachment, created on the
-//     first fire and `Restart()`ed on every one after. Created lazily and not
+//   * **A particle.** A fresh `d3::Emitter` per fire, as `TriggerEvent_Spawn`
+//     makes a fresh system: the one the last lap fired is asked to stop and
+//     finishes what it has in the air, rather than being restarted, which
+//     wiped every live particle at the loop point. Created lazily and not
 //     at bind: an emitter that exists is an emitter that emits, and the
 //     attachments of a sequence nobody plays should cost nothing. Creation
 //     happens inside the evaluation pass and `ApplyD3ParticleFrames` runs
@@ -44,6 +46,9 @@
 #include <unordered_map>
 #include <vector>
 
+namespace whiteout::flakes::io::d3 {
+struct ResolvedEffect;
+}
 namespace whiteout::flakes::io {
 class D3ModelAdapter;
 class D3SnoCache;
@@ -67,7 +72,8 @@ public:
         /// Non-zero when this attachment has already spawned its child once:
         /// the request is then a re-birth, not a second model.
         u32 existing = 0;
-        /// Where the answer goes back — see @ref NoteChildSpawned.
+        /// Where the answer goes back — see @ref NoteChildSpawned. The entry's
+        /// list, one per (sequence, permutation); handed back as it came.
         i32 sequence = -1;
         i32 entry = -1;
         /// Trigger type 25: placed at the hardpoint once, then left in the world.
@@ -80,6 +86,18 @@ public:
         /// scale it spawns at (`io::d3::D3ActorPayloadScale`).
         f32 lifeSeconds = 0.0f;
         f32 scale = 1.0f;
+        /// The animation tag the spawned actor plays (`TriggerEvent` +0x14C).
+        i32 animTag = 0;
+    };
+
+    /// @brief Where the play stands, as the source has it
+    ///        (`FrameState::SourceCursor`): the permutation, its lap, and the
+    ///        time into it. A variant of -1 leaves the host's window in charge.
+    struct Cursor {
+        i32 variant = -1;
+        i32 lap = 0;
+        i32 localMs = 0;
+        i32 lengthMs = 0;
     };
 
     /// @brief Adopt the actor's D3 half.
@@ -111,8 +129,22 @@ public:
     /// @p actor is mutable because an emitter firing here binds its `.prt`'s
     /// textures onto the actor's own texture scope — a `.prt` names textures
     /// the model does not.
+    ///
+    /// @p cursor, when it names a variant, is what crosses keys instead: each
+    /// lap of a looping clip may be a different permutation with its own keys.
     void Tick(model::Actor& actor, i32 activeSeq, i32 localTimeMs, i32 seqStartMs,
-              i32 seqEndMs, particle::ParticleService* particles);
+              i32 seqEndMs, const Cursor& cursor, particle::ParticleService* particles);
+    void Tick(model::Actor& actor, i32 activeSeq, i32 localTimeMs, i32 seqStartMs,
+              i32 seqEndMs, particle::ParticleService* particles) {
+        Tick(actor, activeSeq, localTimeMs, seqStartMs, seqEndMs, Cursor{}, particles);
+    }
+
+    /// @brief The actor's clip starts over from its first frame (a re-born
+    ///        child): nothing between the old cursor and the new one fires.
+    void Rewind() {
+        prevTimeMs_ = -1;
+        prevLap_ = 0;
+    }
 
     /// @brief Child spawns requested since the last drain.
     std::vector<PendingChild> TakePending();
@@ -148,8 +180,13 @@ public:
     ///        then fades over @p fadeSeconds (0: gone at once). Again for the
     ///        same handle restarts the clock.
     void NoteTimedChild(u32 handle, i32 nowMs, f32 lifeSeconds, f32 fadeSeconds);
-    /// @brief The scene-clock half: due load-time stops, and the timed
-    ///        children's fades and ends. What has to go lands in TakeExpired.
+    /// @brief A load-time effect that fires again every `tmRepeat` ticks while
+    ///        its actor lives (`tConditions.tmDelayMinAlt`), from @p nowMs. Its
+    ///        first fire, which the load made, is @p emitterId or @p child.
+    void NoteRepeat(const io::d3::ResolvedEffect& fx, i32 nowMs, i32 emitterId,
+                    particle::ParticleOutput output, u32 child);
+    /// @brief The scene-clock half: due load-time stops and repeats, and the
+    ///        timed children's fades and ends. What has to go lands in TakeExpired.
     void TickClock(model::Actor& actor, i32 nowMs, particle::ParticleService* particles);
 
 private:
@@ -187,7 +224,54 @@ private:
         u32 keyTimeMs = 0;
         /// A stop cancelled the delayed fire it was waiting on.
         bool skipNext = false;
+        i32 animTag = 0;
+        /// `nChance / 255`, rolled at each fire, and the delay's spread, drawn
+        /// again after each (ticks); `fires` counts the rolls.
+        f32 chance = 1.0f;
+        i32 delayMinTicks = 0;
+        i32 delayRangeTicks = 0;
+        u32 fires = 0;
+        /// A load-time repeat: every `repeatMs`, next at `dueMs` (scene clock).
+        i32 repeatMs = 0;
+        i32 dueMs = 0;
     };
+
+    /// @brief Where the load-time repeats are kept: a list no sequence owns.
+    static constexpr i32 kRepeatList = -256;
+
+    /// @brief @p f as an entry keyed at @p keyTimeMs, its hardpoint resolved.
+    Entry EntryOf(const io::d3::ResolvedEffect& f, i64 keyTimeMs, i32 clipEndMs) const;
+    /// @brief The fire itself, once the key is crossed and the roll won.
+    void FireEntry(model::Actor& actor, i32 key, usize index, Entry& e,
+                   particle::ParticleService* particles);
+    /// @brief The chance roll for @p e's next fire, which also draws its next
+    ///        delay inside the spread (into @p clipEndMs, the clip's).
+    bool Roll(const model::Actor& actor, usize index, Entry& e, i32 clipEndMs) const;
+
+    /// @brief One list per (sequence, permutation): each permutation keys its
+    ///        own attachments.
+    static i32 ListKey(i32 seq, u32 variant) {
+        return seq * 256 + static_cast<i32>(variant & 0xFFu);
+    }
+    static i32 SequenceOfList(i32 key) {
+        return key >= 0 ? key / 256 : -1;
+    }
+
+    /// @brief Fire list @p key's entries crossed going from @p prevMs to
+    ///        @p nowMs in the window [@p lo, @p hi].
+    void Fire(model::Actor& actor, i32 key, i32 prevMs, i32 nowMs, i32 lo, i32 hi,
+              particle::ParticleService* particles);
+
+    /// @brief An emitter a later fire superseded, left to finish what it has in
+    ///        the air; dropped from the service once it reports finished.
+    struct Retiring {
+        u32 host = 0;
+        particle::ParticleOutput output = particle::ParticleOutput::Billboard;
+        i32 emitterId = -1;
+        u32 key = 0;
+    };
+    std::vector<Retiring> retiring_;
+    void ReapRetiring(particle::ParticleService* particles);
 
     /// @brief Where an entry plays: an actor, and a bone and frame of its.
     struct Placement {
@@ -201,9 +285,9 @@ private:
     ///        fire, because the wardrobe can swap the weapon between two.
     Placement Place(model::Actor& owner, const Entry& e) const;
 
-    /// @brief Sequence @p seq's entries, resolving the clip on first use.
-    ///        @p clipEndMs wraps a delayed fire time back into the clip.
-    std::vector<Entry>* Resolve(i32 seq, i32 clipEndMs);
+    /// @brief List @p key's entries (@ref ListKey), resolving the clip on first
+    ///        use. @p clipEndMs wraps a delayed fire time back into the clip.
+    std::vector<Entry>* Resolve(i32 key, i32 clipEndMs);
 
     /// @brief Undo everything sequence @p seq's attachments produced.
     void ReleaseSequence(i32 seq, u32 owner, particle::ParticleService* particles);
@@ -254,6 +338,9 @@ private:
     i32 nextWeaponEmitterId_ = 1 << 24;
     i32 prevSeq_ = -1;
     i32 prevTimeMs_ = 0;
+    u32 prevVariant_ = 0;
+    i32 prevLap_ = 0;
+    i32 prevEndMs_ = 0;
 };
 
 } // namespace whiteout::flakes::renderer::effects

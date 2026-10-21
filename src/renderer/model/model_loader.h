@@ -374,6 +374,12 @@ public:
     /// adapter rather than a path — see D3CharacterAppearance's keying note.
     std::shared_ptr<io::D3ModelAdapter> D3AdapterOf(u32 actorHandle);
 
+    /// @brief Collapse @p actorHandle's Diablo III rig, or release it; this
+    ///        actor alone, though its adapter is every actor's of its look.
+    ///        Does nothing without a rig or with physics compiled out.
+    void SetD3Ragdoll(u32 actorHandle, bool on);
+    bool D3Ragdoll(u32 actorHandle) const;
+
     /// @brief Re-dress @p actorHandle in place after a wardrobe change.
     ///
     /// Returns false when the actor is gone or is not a D3 character, which is
@@ -401,9 +407,10 @@ public:
                                 u32 forceHandle);
 
     /// @p detached places the child at the hardpoint once and leaves it there
-    ///  (trigger type 25) instead of riding the bone.
+    ///  (trigger type 25) instead of riding the bone. It plays animation tag
+    ///  @p animTag, the event's, where its set maps one.
     Actor* SpawnD3ChildActor(Actor& parent, i32 snoActor, i32 bone, const Matrix44f& offset,
-                             bool detached = false, f32 scale = 1.0f);
+                             bool detached = false, f32 scale = 1.0f, i32 animTag = 0x11000);
     /// io::d3::D3ActorExpiryFade for @p snoActor.
     f32 D3ActorFadeSeconds(i32 snoActor);
 

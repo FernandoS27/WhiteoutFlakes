@@ -68,6 +68,7 @@ void FillFromEvent(const d3n::TriggerEvent& ev, ResolvedEffect& r) {
     r.color1 = ev.dwColor190;
     r.tmColor1 = ev.tmColor190Time;
     r.hardpoint = ev.tHardpoint0.szName;
+    r.animTag = ev.dwUnknown14C;
 }
 
 /// Which items of @p grp fire.

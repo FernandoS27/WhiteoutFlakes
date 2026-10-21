@@ -51,13 +51,15 @@
 // reproducible bit-for-bit across ISAs even though the rest of the binary — an
 // ARM64 build, `FRECPE`/`FRSQRTE` — is not (D3_PHYSICS_PLAN.md §10).
 //
-// **The timestep is not fixed, but it starts fixed and stays there.** The
-// per-frame job smooths it: `dt = 0.9*dt_prev + 0.1*clamp(frameDt, 0.005,
-// 1/60)`, seeded at exactly 1/60 by `ClothInstance_Init`. At 60 Hz or faster
-// the clamp pins the input and the filter is a fixed point, so the shipped
-// cadence *is* 1/60 — which is what `ClothInstance_Presettle` passes
-// explicitly. @ref D3ClothSolver::Advance runs that filter; @ref
-// D3ClothSolver::Step takes a dt directly, which is what the goldens use.
+// **The timestep is not fixed.** The per-frame job smooths it:
+// `dt = 0.9*dt_prev + 0.1*clamp(frameDt, 0.005, 1/60)`, seeded at exactly 1/60
+// by `ClothInstance_Init`. At 60 Hz or SLOWER the clamp pins the input and the
+// filter is a fixed point at 1/60 — which is what `ClothInstance_Presettle`
+// passes explicitly — and the client's main loop cuts a frame of two ticks or
+// more into 1/60 pieces, one step each. Faster than 60 Hz the frame's own dt
+// passes through (6 ms at 165 Hz), with the per-step damping applied per step,
+// in the client too. @ref D3ClothSolver::Advance runs that filter;
+// @ref D3ClothSolver::Step takes a dt directly, which is what the goldens use.
 //
 // ## Where the simulated vertices go (plan O5, answered)
 //
@@ -360,7 +362,7 @@ public:
     /// @brief Step once at the client's own smoothed timestep.
     ///
     /// `dt <- 0.9*dt + 0.1*clamp(frameDt, 0.005, 1/60)`, seeded at 1/60. At 60
-    /// Hz or better this is 1/60 exactly and the filter never leaves it.
+    /// Hz or slower this is 1/60 exactly and the filter never leaves it.
     void Advance(f32 frameDt);
 
     /// @brief `ClothInstance_UpdateDrivingBones`: skin the staples, average the

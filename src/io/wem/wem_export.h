@@ -322,6 +322,26 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
 MdxExportResult ConvertWemToMdx(const wem::Document& document,
                                 const MdxExportOptions& options = {});
 
+/// What a Diablo III clip does, by the tag its actor's core map plays it on.
+enum class D3ClipIntent : u8 { None, Stand, Walk, Run, Attack, StandHit, Death, Birth };
+
+/// @brief Each clip's intent, by @p document's root anim sets.
+///
+/// A clip a tag of `g_ActorAnimTagNames` names (`NEUTRAL` 0x11000, `WALK`
+/// 0x11070, ...) has that tag's intent, as do the permutations imported beside
+/// it; a non-looping clip whose name has the word `spawn` is a Birth. Every
+/// other clip has none, whatever its name says: Hope's `bound_idle_01` is a
+/// scripted tag's, not her stand.
+std::vector<D3ClipIntent> D3ClipIntents(const wem::Document& document);
+
+/// @brief Diablo III clips named as Warcraft III plays them.
+///
+/// Warcraft III picks a sequence by the leading words of its name (`Stand`,
+/// `Walk`, `Attack`). A clip with a `D3ClipIntent` is named for it, the second
+/// and later of one name spelt `Stand - 1`, as the `.m2` crossing spells them;
+/// every other clip keeps its own. Nothing for another game.
+void CrossD3SequenceNames(wem::Document& document, wem::Diagnostics& out);
+
 // ============================================================================
 // StarCraft II
 // ============================================================================

@@ -50,6 +50,9 @@
 #include "renderer/profiles/diablo3/d3_core_textures.h"
 #include "renderer/profiles/diablo3/d3_particle_shading.h"
 #include "renderer/profiles/diablo3/d3_surface_table.h"
+#if WDX_HAS_PHYSICS
+#include "renderer/profiles/diablo3/d3_physics.h"
+#endif
 #endif
 #if WDX_ENABLE_M2
 #include <whiteout/models/m2/types.h>
@@ -230,6 +233,28 @@ std::shared_ptr<io::D3ModelAdapter> ModelLoader::D3AdapterOf(u32 actorHandle) {
     if (!actor)
         return nullptr;
     return std::dynamic_pointer_cast<io::D3ModelAdapter>(actor->animation.Source());
+}
+
+void ModelLoader::SetD3Ragdoll(u32 actorHandle, bool on) {
+#if WDX_HAS_PHYSICS
+    if (Actor* actor = rs_.Scene().Actors().Find(actorHandle))
+        if (auto* control = profiles::diablo3::D3PhysicsControlOf(actor->animation.PoseStages()))
+            control->simulating = on;
+#else
+    (void)actorHandle;
+    (void)on;
+#endif
+}
+
+bool ModelLoader::D3Ragdoll(u32 actorHandle) const {
+#if WDX_HAS_PHYSICS
+    if (const Actor* actor = rs_.Scene().Actors().Find(actorHandle))
+        if (const auto* control = profiles::diablo3::D3PhysicsControlOf(actor->animation.PoseStages()))
+            return control->simulating;
+#else
+    (void)actorHandle;
+#endif
+    return false;
 }
 
 bool ModelLoader::RestyleD3Model(u32 actorHandle) {
@@ -435,9 +460,26 @@ void ModelLoader::SetupD3Actor(Actor& actor, const std::shared_ptr<io::D3ModelAd
     std::vector<const io::d3::ResolvedEffect*> loadStops;
     std::vector<std::pair<u32, const io::d3::ResolvedEffect*>> timedChildren;
     std::vector<io::d3::ResolvedEffect> actorFx;
+    struct Repeat {
+        const io::d3::ResolvedEffect* fx;
+        i32 emitterId;
+        particle::ParticleOutput output;
+        u32 child;
+    };
+    std::vector<Repeat> repeats;
+
+    // `TriggerConditions_RollDelay` S:0x710060CEA0 rolls the chance and draws
+    // the delay inside its spread at each play, the load's too; off the actor,
+    // as the attachment pool's rolls are.
+    auto roll = [&](usize k, const io::d3::ResolvedEffect& fx, i32& delayTicks) {
+        const u32 h = particle::MixSeed(actor.handle, 0xD3A00000u + static_cast<u32>(k));
+        const f32 spread = static_cast<f32>(particle::MixSeed(h, 0x9E3779B9u) >> 8) / 16777216.0f;
+        delayTicks = fx.tmDelayMin + static_cast<i32>(spread * static_cast<f32>(std::max(0, fx.tmDelayRange)));
+        return static_cast<f32>(h >> 8) / 16777216.0f < fx.chance;
+    };
 
     auto addEmitter = [&](i32 snoParticle, i32 bone, const Matrix44f& offset,
-                          const io::d3::ResolvedEffect* fx) {
+                          const io::d3::ResolvedEffect* fx, i32 delayTicks) {
         auto prt = D3Cache().Particle(snoParticle);
         if (!prt)
             return;
@@ -452,11 +494,13 @@ void ModelLoader::SetupD3Actor(Actor& actor, const std::shared_ptr<io::D3ModelAd
         if (fx) {
             if (auto* d3em = em->AsD3()) {
                 d3em->SetDetached(fx->triggerType == io::d3::kD3TriggerSpawnAttached);
-                d3em->SetStartDelay(static_cast<f32>(fx->tmDelayMin) / 60.0f);
+                d3em->SetStartDelay(static_cast<f32>(delayTicks) / 60.0f);
                 d3em->SetSpawnScalar(fx->driverT);
             }
             if (fx->triggerType == 0)
                 trackedEmitters.push_back({fx->key, emitterId, em->DrawHeader().output});
+            if (fx->tmRepeat > 0)
+                repeats.push_back({fx, emitterId, em->DrawHeader().output, 0});
         }
         if (samplesSurface) {
             if (!emitMeshTried) {
@@ -475,22 +519,32 @@ void ModelLoader::SetupD3Actor(Actor& actor, const std::shared_ptr<io::D3ModelAd
         if (d3->LookIndex() < d3->Looks().size())
             look = d3->Looks()[d3->LookIndex()];
         actorFx = io::d3::ResolveActorEffects(*acr, io::d3::kD3MsgActorSpawned, D3Cache(), look);
-        for (const auto& fx : actorFx) {
+        for (usize k = 0; k < actorFx.size(); ++k) {
+            const auto& fx = actorFx[k];
             if (fx.kind == io::d3::ResolvedEffect::Kind::Stop) {
                 loadStops.push_back(&fx);
+                continue;
+            }
+            i32 delayTicks = 0;
+            if (!roll(k, fx, delayTicks)) {
+                // Lost this play; a repeating one rolls again at each period.
+                if (fx.tmRepeat > 0)
+                    repeats.push_back({&fx, -1, particle::ParticleOutput::Billboard, 0});
                 continue;
             }
             const auto at = io::d3::ResolveD3Attach(app, fx.hardpoint);
             if (fx.kind == io::d3::ResolvedEffect::Kind::Actor) {
                 const bool detached = fx.triggerType == io::d3::kD3TriggerSpawnAttached;
                 Actor* c = SpawnD3ChildActor(actor, fx.sno, at.bone, at.offset, detached,
-                                             io::d3::D3ActorPayloadScale(fx, D3Cache()));
+                                             io::d3::D3ActorPayloadScale(fx, D3Cache()), fx.animTag);
                 if (c && fx.triggerType == 0)
                     trackedChildren.push_back({fx.key, c->handle});
                 if (c && detached && fx.tmDuration > 0)
                     timedChildren.push_back({c->handle, &fx});
+                if (fx.tmRepeat > 0)
+                    repeats.push_back({&fx, -1, particle::ParticleOutput::Billboard, c ? c->handle : 0u});
             } else {
-                addEmitter(fx.sno, at.bone, at.offset, &fx);
+                addEmitter(fx.sno, at.bone, at.offset, &fx, delayTicks);
             }
         }
     }
@@ -498,7 +552,7 @@ void ModelLoader::SetupD3Actor(Actor& actor, const std::shared_ptr<io::D3ModelAd
     for (usize b = 0; b < app.arBones.size(); ++b)
         if (app.arBones[b].snoParticle.valid())
             addEmitter(app.arBones[b].snoParticle.id, static_cast<i32>(b), Matrix44f::identity(),
-                       nullptr);
+                       nullptr, 0);
 
     // Past every id the load-time route just used, so the two never collide.
     actor.d3Attachments.Bind(
@@ -515,6 +569,8 @@ void ModelLoader::SetupD3Actor(Actor& actor, const std::shared_ptr<io::D3ModelAd
     for (const auto& [handle, fx] : timedChildren)
         actor.d3Attachments.NoteTimedChild(handle, now, static_cast<f32>(fx->tmDuration) / 60.0f,
                                            D3ActorFadeSeconds(fx->sno));
+    for (const Repeat& r : repeats)
+        actor.d3Attachments.NoteRepeat(*r.fx, now, r.emitterId, r.output, r.child);
 }
 
 Actor* ModelLoader::SpawnD3ParticleActor(Actor& owner, i32 snoActor, const Matrix44f& initialTm,
@@ -669,7 +725,8 @@ f32 ModelLoader::D3ActorFadeSeconds(i32 snoActor) {
 }
 
 Actor* ModelLoader::SpawnD3ChildActor(Actor& parent, i32 snoActor, i32 bone,
-                                      const Matrix44f& offset, bool detached, f32 scale) {
+                                      const Matrix44f& offset, bool detached, f32 scale,
+                                      i32 animTag) {
     if (parent.treeDepth >= kMaxD3AttachDepth)
         return nullptr;
     auto adapter =
@@ -696,6 +753,8 @@ Actor* ModelLoader::SpawnD3ChildActor(Actor& parent, i32 snoActor, i32 bone,
     child->worldTransform =
         BoneRidingTransform(parent, parent.render.skinning.NodeMatrices(), *child);
     child->ridesParentBone = !detached;
+    if (const i32 seq = adapter->SequenceForTag(animTag); seq >= 0)
+        child->animation.SetActiveSequenceIndex(seq);
     // A spawned `.acr` is an actor like any other: its own materials, its own
     // spawn-message effects, its own keyframed attachments.
     SetupD3Actor(*child, adapter);
@@ -2208,6 +2267,11 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
 #endif
 #if WDX_ENABLE_D3
     if (auto d3 = std::dynamic_pointer_cast<io::D3ModelAdapter>(source)) {
+        // The client makes an actor's UV states at its spawn
+        // (`MatTex_InitUvState`), so its scrolls and clamped reveals start
+        // there, not at the scene's start: the clock its surfaces read is
+        // its age.
+        actor.animation.SetBirthTimeMs(rs_.Scene().GetAnimationTime());
         SetupD3Actor(actor, d3);
         return;
     }

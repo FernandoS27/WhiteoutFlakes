@@ -488,13 +488,11 @@ public:
     }
 
     bool Ragdoll() const override {
-        const auto adapter = service_.Loader().D3AdapterOf(documents_.ActiveState().focusActor);
-        return adapter && adapter->IsRagdoll();
+        return service_.Loader().D3Ragdoll(documents_.ActiveState().focusActor);
     }
 
     void SetRagdoll(bool on) override {
-        if (auto adapter = service_.Loader().D3AdapterOf(documents_.ActiveState().focusActor))
-            adapter->SetRagdoll(on);
+        service_.Loader().SetD3Ragdoll(documents_.ActiveState().focusActor, on);
     }
 
 private:

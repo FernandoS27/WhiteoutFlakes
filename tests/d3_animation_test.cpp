@@ -492,3 +492,78 @@ TEST_CASE("D3 clips are named after the `.ani` CoreTOC names, not their tag id",
     // reach the host still colliding.
     CHECK(duplicate == 0);
 }
+
+// ============================================================================
+// Playback as the client plays it: the loop mode, the permutation pick per lap,
+// the idle tag a spawned actor plays, and a hold on the last frame.
+//
+// Hope (`Base\Actor\Hope.acr`) carries all of it: her talk is three
+// permutations weighted 30/15/55 with a 0.9 + 0.2 * U speed on the third, her
+// spawn plays once (`Anim::dwFlags2` 0), and her idle is tag 0x11000.
+// ============================================================================
+TEST_CASE("D3 clips play by their loop mode and pick a permutation per lap",
+          "[d3][animation][install]") {
+    using ::whiteout::flakes::ContentRef;
+    using ::whiteout::flakes::ProductId;
+
+    flakes::io::FileContentProvider provider;
+    if (const char* root = std::getenv("WDX_TEST_D3_INSTALL"); root && *root)
+        provider.SetInstallPath(root);
+    provider.SetGame(ProductId::D3);
+    if (provider.GamePath(ProductId::D3).empty()) {
+        WARN("No Diablo III install (set WDX_TEST_D3_INSTALL). SKIPPED, not passed.");
+        return;
+    }
+    const std::string ref = "Base\\Actor\\Hope.acr";
+    auto bytes = provider.ReadFile(ref);
+    if (!bytes) {
+        WARN("No Hope.acr in the install. SKIPPED, not passed.");
+        return;
+    }
+    flakes::io::D3SnoCache cache(&provider);
+    auto a = flakes::io::D3ModelAdapter::LoadActor(ContentRef::FromPath(ref), *bytes, cache,
+                                                   /*lazyClips=*/false);
+    REQUIRE(a);
+    const auto seqs = a->GetSequences();
+    const auto named = [&](const char* part) {
+        for (std::size_t i = 0; i < seqs.size(); ++i)
+            if (seqs[i].name.find(part) != std::string::npos)
+                return static_cast<i32>(i);
+        return -1;
+    };
+    const i32 talk = named("talk_01");
+    const i32 spawn = named("spawn_01");
+    const i32 idle = named("Hope_idle_01");
+    REQUIRE(talk >= 0);
+    REQUIRE(spawn >= 0);
+    REQUIRE(idle >= 0);
+    CHECK_FALSE(seqs[static_cast<std::size_t>(talk)].nonLooping);
+    CHECK(seqs[static_cast<std::size_t>(spawn)].nonLooping);
+    CHECK(a->SequenceForTag(0x11000) == idle);
+
+    // Twenty seconds of talk: more than one permutation plays, a lap at a
+    // time, and the same seed walks the same laps.
+    std::set<u32> variants;
+    i32 laps = 0;
+    for (i32 ms = 0; ms <= 20000; ms += 10) {
+        flakes::ClipRef c;
+        c.sequence = talk;
+        c.elapsedMs = ms;
+        c.timeMs = ms % seqs[static_cast<std::size_t>(talk)].endMs;
+        const auto cur = a->CursorOf(c, 777u, false);
+        variants.insert(cur.variant);
+        laps = cur.lap;
+        CHECK(cur.variant == a->CursorOf(c, 777u, false).variant);
+    }
+    CHECK(variants.size() >= 2);
+    CHECK(laps >= 5);
+
+    // A hold on the clip's last millisecond is its last frame, not its first.
+    flakes::ClipRef held;
+    held.sequence = spawn;
+    held.timeMs = seqs[static_cast<std::size_t>(spawn)].endMs;
+    held.elapsedMs = held.timeMs;
+    const auto end = a->CursorOf(held, 0u, /*forceLoop=*/true);
+    CHECK(end.localSec >= 0.99f * end.lengthSec);
+    CHECK(end.frame > 1.0f);
+}

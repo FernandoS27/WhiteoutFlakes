@@ -2,6 +2,7 @@
 #include "constants.h"
 #include "debug/draw_trace_hooks.h"
 #include "core/render_detail.h"
+#include "model/actor_manager.h"
 #include "shading/shading_model.h"
 #include "shading/shading_registry.h"
 #include "renderer/assets/sampler_asset_manager.h"
@@ -59,6 +60,7 @@ void FillRenderableView(RenderableView& view, model::Actor& mi, const ActorMap& 
     view.actorDepth = static_cast<u8>(mi.treeDepth);
     view.spawnEmitterId = mi.spawnEmitterId;
     view.spawnSlotIndex = mi.spawnSlotIndex;
+    view.instanceSeed = model::ActorInstanceSeed(mi, actors);
     // Ranking the root against every top-level actor is linear per actor, so
     // it only runs when something is going to read it.
     view.rootActor = debug::DrawTraceEnabled() ? debug::TraceRootOrdinal(actors, mi.handle) : 0;

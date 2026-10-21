@@ -350,6 +350,8 @@ struct Actor {
     f32 playbackSpeed = 1.0f;
     struct Cursor {
         i32 actorTimeMs = 0;
+        /// The frames' time the whole-ms steps have not taken yet.
+        f32 carryMs = 0.0f;
     };
     Cursor cursor;
 

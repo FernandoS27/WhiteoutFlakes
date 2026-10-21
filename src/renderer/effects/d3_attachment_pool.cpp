@@ -32,72 +32,99 @@ void D3AttachmentPool::Bind(std::shared_ptr<io::D3ModelAdapter> adapter, io::D3S
     tracked_.clear();
     stops_.clear();
     timed_.clear();
+    retiring_.clear();
     nextEmitterId_ = firstEmitterId;
     prevSeq_ = -1;
     prevTimeMs_ = 0;
+    prevVariant_ = 0;
+    prevLap_ = 0;
+    prevEndMs_ = 0;
 }
 
-std::vector<D3AttachmentPool::Entry>* D3AttachmentPool::Resolve(i32 seq, i32 clipEndMs) {
-    if (auto it = bySequence_.find(seq); it != bySequence_.end())
+std::vector<D3AttachmentPool::Entry>* D3AttachmentPool::Resolve(i32 key, i32 clipEndMs) {
+    if (auto it = bySequence_.find(key); it != bySequence_.end())
         return &it->second;
     if (!adapter_ || !cache_)
         return nullptr;
+    const i32 seq = SequenceOfList(key);
+    const u32 variant = static_cast<u32>(key - seq * 256);
 
     std::vector<Entry> entries;
-    const auto& app = adapter_->SourceAppearance();
     // Read now rather than cached at bind: a wardrobe change moves the look on
     // the adapter in place, and select mode 10 asks for the current one.
     std::string_view look;
     if (adapter_->LookIndex() < adapter_->Looks().size())
         look = adapter_->Looks()[adapter_->LookIndex()];
-    for (const auto& att : adapter_->ClipAttachments(seq)) {
+    for (const auto& att : adapter_->ClipAttachments(seq, variant)) {
         if (!att.event)
             continue;
         // One attachment can be several effects: a group 14 payload is a
         // library and select mode 2 — 4,888 of 6,426 files — plays all of it.
         std::vector<io::d3::ResolvedEffect> fx;
         io::d3::ExpandD3TriggerEvent(*att.event, *cache_, look, fx);
-        for (const auto& f : fx) {
-            Entry e;
-            // A delayed event fires `tmDelayMin` ticks after its key
-            // (`TriggerEvent_PlayOnActor` defers it), here into the next lap
-            // when that runs past the clip's end.
-            const i64 key = att.timeMs < 0 ? 0 : att.timeMs;
-            i64 t = key + (static_cast<i64>(f.tmDelayMin) * 1000) / 60;
-            if (clipEndMs > 0)
-                t %= clipEndMs;
-            e.times.push_back(static_cast<u32>(t));
-            e.keyTimeMs = static_cast<u32>(clipEndMs > 0 ? key % clipEndMs : key);
-            e.triggerType = f.triggerType;
-            e.key = f.key;
-            e.driverT = f.driverT;
-            if (f.kind == io::d3::ResolvedEffect::Kind::Stop) {
-                e.stopType = f.triggerType;
-                entries.push_back(std::move(e));
-                continue;
-            }
-            e.detached = f.triggerType == io::d3::kD3TriggerSpawnAttached;
-            std::string_view weapon, target;
-            if (io::d3::SplitD3WeaponAlias(f.hardpoint, weapon, target)) {
-                e.weapon.assign(weapon);
-                e.target.assign(target);
-            }
-            const auto attach = io::d3::ResolveD3Attach(app, f.hardpoint);
-            e.bone = attach.bone;
-            e.offset = attach.offset;
-            if (f.kind == io::d3::ResolvedEffect::Kind::Actor) {
-                e.snoActor = f.sno;
-                // `tmDuration` reaches a type-25 Actor payload alone.
-                if (e.detached && f.tmDuration > 0)
-                    e.lifeSeconds = static_cast<f32>(f.tmDuration) / 60.0f;
-                e.childScale = io::d3::D3ActorPayloadScale(f, *cache_);
-            } else {
-                e.snoParticle = f.sno;
-            }
-            entries.push_back(std::move(e));
-        }
+        for (const auto& f : fx)
+            entries.push_back(EntryOf(f, att.timeMs < 0 ? 0 : att.timeMs, clipEndMs));
     }
-    return &bySequence_.emplace(seq, std::move(entries)).first->second;
+    return &bySequence_.emplace(key, std::move(entries)).first->second;
+}
+
+D3AttachmentPool::Entry D3AttachmentPool::EntryOf(const io::d3::ResolvedEffect& f, i64 keyTimeMs,
+                                                 i32 clipEndMs) const {
+    Entry e;
+    // A delayed event fires `tmDelayMin` ticks after its key
+    // (`TriggerEvent_PlayOnActor` defers it), here into the next lap when that
+    // runs past the clip's end; a spread is drawn again after each fire (Roll).
+    i64 t = keyTimeMs + (static_cast<i64>(f.tmDelayMin) * 1000) / 60;
+    if (clipEndMs > 0)
+        t %= clipEndMs;
+    e.times.push_back(static_cast<u32>(t));
+    e.keyTimeMs = static_cast<u32>(clipEndMs > 0 ? keyTimeMs % clipEndMs : keyTimeMs);
+    e.triggerType = f.triggerType;
+    e.key = f.key;
+    e.driverT = f.driverT;
+    e.chance = f.chance;
+    e.delayMinTicks = f.tmDelayMin;
+    e.delayRangeTicks = std::max(0, f.tmDelayRange);
+    if (f.kind == io::d3::ResolvedEffect::Kind::Stop) {
+        e.stopType = f.triggerType;
+        return e;
+    }
+    e.detached = f.triggerType == io::d3::kD3TriggerSpawnAttached;
+    std::string_view weapon, target;
+    if (io::d3::SplitD3WeaponAlias(f.hardpoint, weapon, target)) {
+        e.weapon.assign(weapon);
+        e.target.assign(target);
+    }
+    const auto attach = io::d3::ResolveD3Attach(adapter_->SourceAppearance(), f.hardpoint);
+    e.bone = attach.bone;
+    e.offset = attach.offset;
+    if (f.kind == io::d3::ResolvedEffect::Kind::Actor) {
+        e.snoActor = f.sno;
+        e.animTag = f.animTag;
+        // `tmDuration` reaches a type-25 Actor payload alone.
+        if (e.detached && f.tmDuration > 0)
+            e.lifeSeconds = static_cast<f32>(f.tmDuration) / 60.0f;
+        e.childScale = io::d3::D3ActorPayloadScale(f, *cache_);
+    } else {
+        e.snoParticle = f.sno;
+    }
+    return e;
+}
+
+bool D3AttachmentPool::Roll(const Actor& actor, usize index, Entry& e, i32 clipEndMs) const {
+    // `TriggerConditions_RollDelay` S:0x710060CEA0 rolls the chance and draws
+    // the delay at each play. Off the actor and the fire's count, so a run plays
+    // the same twice.
+    const u32 h = particle::MixSeed(particle::MixSeed(actor.handle, static_cast<u32>(index)), e.fires++);
+    const f32 unit = static_cast<f32>(h >> 8) * (1.0f / 16777216.0f);
+    if (e.delayRangeTicks > 0 && clipEndMs > 0 && !e.times.empty()) {
+        const u32 h2 = particle::MixSeed(h, 0x9E3779B9u);
+        const f32 spread = static_cast<f32>(h2 >> 8) * (1.0f / 16777216.0f);
+        const i64 delay = static_cast<i64>(e.delayMinTicks) +
+                          static_cast<i64>(spread * static_cast<f32>(e.delayRangeTicks));
+        e.times[0] = static_cast<u32>((static_cast<i64>(e.keyTimeMs) + delay * 1000 / 60) % clipEndMs);
+    }
+    return unit < e.chance;
 }
 
 D3AttachmentPool::Placement D3AttachmentPool::Place(Actor& owner, const Entry& e) const {
@@ -125,9 +152,18 @@ D3AttachmentPool::Placement D3AttachmentPool::Place(Actor& owner, const Entry& e
 }
 
 void D3AttachmentPool::Tick(Actor& actor, i32 activeSeq, i32 localTimeMs, i32 seqStartMs,
-                            i32 seqEndMs, particle::ParticleService* particles) {
+                            i32 seqEndMs, const Cursor& cursor, particle::ParticleService* particles) {
     if (!adapter_)
         return;
+    ReapRetiring(particles);
+
+    // The source's own cursor where it has one: a lap of a looping clip may be
+    // another permutation, with its own keys and its own length.
+    const bool sourced = cursor.variant >= 0;
+    const u32 variant = sourced ? static_cast<u32>(cursor.variant) : 0u;
+    const i32 now = sourced ? cursor.localMs : localTimeMs;
+    const i32 lo = sourced ? 0 : seqStartMs;
+    const i32 hi = sourced ? cursor.lengthMs : seqEndMs;
 
     // A sequence switch rewinds the cursor to just before the window, so an
     // attachment sitting on the clip's very first millisecond still fires —
@@ -138,119 +174,171 @@ void D3AttachmentPool::Tick(Actor& actor, i32 activeSeq, i32 localTimeMs, i32 se
         if (prevSeq_ >= 0)
             ReleaseSequence(prevSeq_, actor.handle, particles);
         prevSeq_ = activeSeq;
-        prevTimeMs_ = seqStartMs - 1;
+        prevTimeMs_ = lo - 1;
+        prevVariant_ = variant;
+        prevLap_ = cursor.lap;
+        prevEndMs_ = hi;
     }
 
-    auto* list = Resolve(activeSeq, seqEndMs);
-    if (!list || list->empty()) {
-        prevTimeMs_ = localTimeMs;
-        return;
+    if (sourced && cursor.lap != prevLap_) {
+        // A lap ended: the rest of it on its own permutation's keys, then the
+        // new lap from its start.
+        Fire(actor, ListKey(activeSeq, prevVariant_), prevTimeMs_, prevEndMs_, 0, prevEndMs_,
+             particles);
+        prevTimeMs_ = lo - 1;
     }
+    Fire(actor, ListKey(activeSeq, variant), prevTimeMs_, now, lo, hi, particles);
+    prevTimeMs_ = now;
+    prevVariant_ = variant;
+    prevLap_ = cursor.lap;
+    prevEndMs_ = hi;
+}
+
+void D3AttachmentPool::Fire(Actor& actor, i32 key, i32 prevMs, i32 nowMs, i32 lo, i32 hi,
+                            particle::ParticleService* particles) {
+    auto* list = Resolve(key, hi);
+    if (!list || list->empty())
+        return;
 
     for (usize i = 0; i < list->size(); ++i) {
         Entry& e = (*list)[i];
         if (e.dead)
             continue;
-        if (CrossedKeyCount(e.times, prevTimeMs_, localTimeMs, seqStartMs, seqEndMs) == 0)
+        if (CrossedKeyCount(e.times, prevMs, nowMs, lo, hi) == 0)
             continue;
         if (e.skipNext) {
             e.skipNext = false;
             continue;
         }
         if (e.stopType != 0) {
-            Stop(actor, e.stopType, e.key, localTimeMs, true, particles);
+            Stop(actor, e.stopType, e.key, nowMs, true, particles);
             continue;
         }
+        if (Roll(actor, i, e, hi))
+            FireEntry(actor, key, i, e, particles);
+    }
+}
 
-        const Placement at = Place(actor, e);
-        const u32 host = at.host->handle;
+void D3AttachmentPool::FireEntry(Actor& actor, i32 key, usize i, Entry& e,
+                                 particle::ParticleService* particles) {
+    const Placement at = Place(actor, e);
+    const u32 host = at.host->handle;
 
-        if (e.snoParticle >= 0) {
-            if (!particles)
-                continue;
-            if (e.emitterId >= 0) {
-                auto* em = e.host == host ? particles->GetEmitter(host, e.output, e.emitterId)
-                                          : nullptr;
-                if (auto* d3 = em ? em->AsD3() : nullptr) {
-                    d3->Restart();
-                    continue;
+    if (e.snoParticle >= 0) {
+        if (!particles)
+            return;
+        if (e.emitterId >= 0) {
+            auto* em = particles->GetEmitter(e.host, e.output, e.emitterId);
+            if (auto* d3 = em ? em->AsD3() : nullptr) {
+                // The last fire's system winds down where it is, and this
+                // fire gets its own. A bounded tail: past it the oldest goes.
+                d3->RequestStop();
+                retiring_.push_back({e.host, e.output, e.emitterId, e.key});
+                constexpr usize kMaxRetiring = 64;
+                if (retiring_.size() > kMaxRetiring) {
+                    const Retiring old = retiring_.front();
+                    retiring_.erase(retiring_.begin());
+                    auto* oldEm = particles->GetEmitter(old.host, old.output, old.emitterId);
+                    if (auto* oldD3 = oldEm ? oldEm->AsD3() : nullptr)
+                        oldD3->Release();
+                    particles->RemoveEmitter(old.host, old.output, old.emitterId);
                 }
+            } else {
                 // Its weapon was swapped, or went and took the emitter along.
                 particles->RemoveEmitter(e.host, e.output, e.emitterId);
-                e.emitterId = -1;
             }
-            auto prt = cache_ ? cache_->Particle(e.snoParticle) : nullptr;
-            if (!prt) {
-                e.dead = true;
-                continue;
-            }
-            auto desc = io::d3::BuildD3EmitterDesc(*prt, e.snoParticle, cache_);
-            profiles::diablo3::D3ResolveParticleMaterial(*prt, cache_, desc->d3mat);
-            profiles::diablo3::D3BindParticleTextures(*at.host, desc);
-            if (warm_)
-                warm_(*at.host, desc.get());
-            e.emitterId = at.host == &actor ? nextEmitterId_++ : nextWeaponEmitterId_++;
-            e.host = host;
-            auto em = particle::EmitterFactory::CreateD3(
-                std::move(desc), at.bone, at.offset,
-                particle::MixSeed(host, static_cast<u32>(e.emitterId)),
-                {host, e.emitterId, allocHandle_});
-            if (auto* d3em = em->AsD3()) {
-                d3em->SetDetached(e.detached);
-                d3em->SetSpawnScalar(e.driverT);
-            }
-            e.output = em->DrawHeader().output;
-            particles->AddEmitter(host, e.emitterId, std::move(em));
-            continue; // Freshly built: already at age zero.
+            e.emitterId = -1;
         }
-
-        if (e.snoActor >= 0) {
-            PendingChild p;
-            p.snoActor = e.snoActor;
-            p.bone = at.bone;
-            p.offset = at.offset;
-            p.parent = at.host == &actor ? 0 : host;
-            p.lifeSeconds = e.lifeSeconds;
-            p.scale = e.childScale;
-            p.existing = e.childHandle;
-            p.sequence = activeSeq;
-            p.entry = static_cast<i32>(i);
-            p.detached = e.detached;
-            pending_.push_back(p);
+        auto prt = cache_ ? cache_->Particle(e.snoParticle) : nullptr;
+        if (!prt) {
+            e.dead = true;
+            return;
         }
+        auto desc = io::d3::BuildD3EmitterDesc(*prt, e.snoParticle, cache_);
+        profiles::diablo3::D3ResolveParticleMaterial(*prt, cache_, desc->d3mat);
+        profiles::diablo3::D3BindParticleTextures(*at.host, desc);
+        if (warm_)
+            warm_(*at.host, desc.get());
+        e.emitterId = at.host == &actor ? nextEmitterId_++ : nextWeaponEmitterId_++;
+        e.host = host;
+        auto em = particle::EmitterFactory::CreateD3(
+            std::move(desc), at.bone, at.offset,
+            particle::MixSeed(host, static_cast<u32>(e.emitterId)),
+            {host, e.emitterId, allocHandle_});
+        if (auto* d3em = em->AsD3()) {
+            d3em->SetDetached(e.detached);
+            d3em->SetSpawnScalar(e.driverT);
+        }
+        e.output = em->DrawHeader().output;
+        particles->AddEmitter(host, e.emitterId, std::move(em));
+        return; // Freshly built: already at age zero.
     }
 
-    prevTimeMs_ = localTimeMs;
+    if (e.snoActor >= 0) {
+        PendingChild p;
+        p.snoActor = e.snoActor;
+        p.bone = at.bone;
+        p.offset = at.offset;
+        p.parent = at.host == &actor ? 0 : host;
+        p.lifeSeconds = e.lifeSeconds;
+        p.scale = e.childScale;
+        p.existing = e.childHandle;
+        p.sequence = key;
+        p.entry = static_cast<i32>(i);
+        p.detached = e.detached;
+        p.animTag = e.animTag;
+        pending_.push_back(p);
+    }
+}
+
+void D3AttachmentPool::ReapRetiring(particle::ParticleService* particles) {
+    if (!particles) {
+        retiring_.clear();
+        return;
+    }
+    for (usize i = 0; i < retiring_.size();) {
+        const Retiring& r = retiring_[i];
+        auto* em = particles->GetEmitter(r.host, r.output, r.emitterId);
+        auto* d3 = em ? em->AsD3() : nullptr;
+        if (d3 && !d3->Finished()) {
+            ++i;
+            continue;
+        }
+        if (em)
+            particles->RemoveEmitter(r.host, r.output, r.emitterId);
+        retiring_.erase(retiring_.begin() + static_cast<std::ptrdiff_t>(i));
+    }
 }
 
 void D3AttachmentPool::ReleaseSequence(i32 seq, u32 owner,
                                        particle::ParticleService* particles) {
-    auto it = bySequence_.find(seq);
-    if (it == bySequence_.end())
-        return;
-
-    for (Entry& e : it->second) {
-        if (e.childHandle != 0) {
-            expired_.push_back(e.childHandle);
-            e.childHandle = 0;
-        }
-        if (e.emitterId < 0)
+    for (auto& [key, list] : bySequence_) {
+        if (SequenceOfList(key) != seq)
             continue;
-        if (particles) {
-            // Restart first, and only then remove: a `.prt` whose particles are
-            // whole models reports its children's deaths as events, and those
-            // have to be queued before the emitter carrying them is dropped.
-            const u32 host = e.host ? e.host : owner;
-            auto* em = particles->GetEmitter(host, e.output, e.emitterId);
-            if (auto* d3 = em ? em->AsD3() : nullptr)
-                d3->Restart();
-            particles->RemoveEmitter(host, e.output, e.emitterId);
+        for (Entry& e : list) {
+            if (e.childHandle != 0) {
+                expired_.push_back(e.childHandle);
+                e.childHandle = 0;
+            }
+            if (e.emitterId < 0)
+                continue;
+            if (particles) {
+                // Restart first, and only then remove: a `.prt` whose particles
+                // are whole models reports its children's deaths as events, and
+                // those have to be queued before the emitter carrying them is
+                // dropped.
+                const u32 host = e.host ? e.host : owner;
+                auto* em = particles->GetEmitter(host, e.output, e.emitterId);
+                if (auto* d3 = em ? em->AsD3() : nullptr)
+                    d3->Restart();
+                particles->RemoveEmitter(host, e.output, e.emitterId);
+            }
+            // Back to unbuilt. Firing again rebuilds the desc and rebinds the
+            // textures, which is what the first fire does anyway; `dead` is
+            // left alone, because an attachment that was asked for and refused
+            // stays refused.
+            e.emitterId = -1;
         }
-        // Back to unbuilt. Firing again rebuilds the desc and rebinds the
-        // textures, which is what the first fire does anyway; `dead` is left
-        // alone, because an attachment that was asked for and refused stays
-        // refused.
-        e.emitterId = -1;
     }
 }
 
@@ -284,13 +372,30 @@ bool InWindow(u32 t, u32 a, u32 b) {
 
 void D3AttachmentPool::Stop(Actor& actor, i32 stopType, u32 key, i32 localMs, bool inClip,
                             particle::ParticleService* particles) {
-    for (auto& [seq, list] : bySequence_) {
+    if (particles) {
+        for (usize i = 0; i < retiring_.size();) {
+            const Retiring& r = retiring_[i];
+            if (r.key != key) {
+                ++i;
+                continue;
+            }
+            // Already winding down; only an immediate stop changes anything.
+            if (stopType == io::d3::kD3TriggerStopNow) {
+                StopEmitter(r.host, r.output, r.emitterId, stopType, particles);
+                retiring_.erase(retiring_.begin() + static_cast<std::ptrdiff_t>(i));
+                continue;
+            }
+            ++i;
+        }
+    }
+    for (auto& [listKey, list] : bySequence_) {
         for (Entry& e : list) {
             if (e.triggerType != 0 || e.key != key || e.stopType != 0)
                 continue;
             // A delayed fire of this clip that has passed its key but not its
             // time is a spawn still queued: it never happens.
-            if (inClip && seq == prevSeq_ && !e.times.empty() && e.times[0] != e.keyTimeMs &&
+            if (inClip && SequenceOfList(listKey) == prevSeq_ && !e.times.empty() &&
+                e.times[0] != e.keyTimeMs &&
                 InWindow(static_cast<u32>(localMs < 0 ? 0 : localMs), e.keyTimeMs, e.times[0]))
                 e.skipNext = true;
             if (e.emitterId >= 0 && particles) {
@@ -373,7 +478,34 @@ void D3AttachmentPool::NoteTimedChild(u32 handle, i32 nowMs, f32 lifeSeconds, f3
     timed_.push_back({handle, nowMs + static_cast<i32>(lifeSeconds * 1000.0f), fadeSeconds});
 }
 
+void D3AttachmentPool::NoteRepeat(const io::d3::ResolvedEffect& fx, i32 nowMs, i32 emitterId,
+                                  particle::ParticleOutput output, u32 child) {
+    if (!adapter_ || !cache_ || fx.tmRepeat <= 0 || fx.kind == io::d3::ResolvedEffect::Kind::Stop)
+        return;
+    Entry e = EntryOf(fx, 0, 0);
+    e.repeatMs = fx.tmRepeat * 1000 / 60;
+    e.dueMs = nowMs + (fx.tmDelayMin * 1000) / 60 + e.repeatMs;
+    e.emitterId = emitterId;
+    e.output = output;
+    e.childHandle = child;
+    bySequence_[kRepeatList].push_back(std::move(e));
+}
+
 void D3AttachmentPool::TickClock(Actor& actor, i32 nowMs, particle::ParticleService* particles) {
+    // The load-time events that fire again while their actor lives, each on
+    // its own period; the last fire's system winds down as an attachment's does.
+    if (auto it = bySequence_.find(kRepeatList); it != bySequence_.end()) {
+        for (usize i = 0; i < it->second.size(); ++i) {
+            Entry& e = it->second[i];
+            if (e.dead || e.repeatMs <= 0 || nowMs < e.dueMs)
+                continue;
+            e.dueMs += e.repeatMs * ((nowMs - e.dueMs) / e.repeatMs + 1);
+            if (e.host == 0 && e.emitterId >= 0)
+                e.host = actor.handle;
+            if (Roll(actor, i, e, 0))
+                FireEntry(actor, kRepeatList, i, e, particles);
+        }
+    }
     for (usize i = 0; i < stops_.size();) {
         if (stops_[i].dueMs > nowMs) {
             ++i;
