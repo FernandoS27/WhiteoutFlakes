@@ -35,6 +35,13 @@ void BakeD3Glow(::whiteout::models::wem::Document& document, io::IContentProvide
                 std::map<u32, BakedTexture>& baked,
                 ::whiteout::models::wem::Diagnostics& diagnostics);
 
+/// For an actor only ever drawn with its X turned to the camera (a mode-0
+/// particle's): bake each one-colour additive glow's silhouette fade,
+/// `saturate(n.v)^2` (`TAG_VS_EDGEALPHA` 1 and 4), into a ramp its corners
+/// address by `n.x`, in place of the import's rim, which fades too late.
+void BakeD3FacingRim(::whiteout::models::wem::Document& document, io::IContentProvider* provider,
+                     std::map<u32, BakedTexture>& baked, ::whiteout::models::wem::Diagnostics& diagnostics);
+
 /// For a target with no masked environment (a classic `.mdx` stack): fold the
 /// gloss-weighted reflection into the emissive as `gloss * mean(env) * weight`,
 /// the camera-facing mean of the sphere map, and zero the environment's weight.

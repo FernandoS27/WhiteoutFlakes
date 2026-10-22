@@ -786,6 +786,16 @@ target_link_libraries(wow_cfx_library_test PRIVATE WhiteoutFlakesConvert)
 target_include_directories(wow_cfx_library_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
                            "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
+# The Diablo III crossing's writer, built with cornsyrup.exe and stepped in our
+# PopcornFX runtime (D3_CORN_EXPORT_DESIGN.md §11). Skips without cornsyrup.
+wdx_add_test(d3_corn_export_test d3_corn_export_test.cpp corn_sim.cpp)
+target_link_libraries(d3_corn_export_test PRIVATE WhiteoutFlakesConvert)
+target_include_directories(d3_corn_export_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
+                           "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
+# Its material bake against made textures (§7). Headless.
+wdx_add_test(d3_corn_sheet_test d3_corn_sheet_test.cpp)
+target_link_libraries(d3_corn_sheet_test PRIVATE WhiteoutFlakesConvert)
 # G3: WoW emitters through a Reforged MDX export with PopcornFX particles on,
 # the effects built beside the model. Skips without cornsyrup.
 wdx_add_test(m2_corn_export_test m2_corn_export_test.cpp corn_sim.cpp)

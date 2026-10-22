@@ -5,6 +5,7 @@
 #include "pose_stage_physics.h"
 
 #include "corn_effect_build.h"
+#include "d3_corn_build.h"
 #include "d3_surface_bake.h"
 #include "effect_card_bake.h"
 #include "export_text.h"
@@ -489,7 +490,10 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
                     return true;
         return false;
     };
-    if (options.particles == MdxParticles::PopcornFx && wem::IsWc3Hd(options.profile) && wowEmitters()) {
+    // A Diablo III model's effects are found in the staged document, from its
+    // attach points and clip events (D3_CORN_EXPORT_DESIGN.md §3).
+    const bool diablo = wem::GameOf(document.defaultProfile) == wem::Game::Diablo;
+    if (options.particles == MdxParticles::PopcornFx && wem::IsWc3Hd(options.profile) && (wowEmitters() || diablo)) {
         cornSyrup = FindCornSyrup(io::FsPathFromUtf8(options.cornSyrup));
     }
     std::map<u32, BakedTexture> wowBakes;
@@ -501,6 +505,8 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         BakeMultiTexParticles(document, subject.provider, options, wowBakes, report.diagnostics,
                               cornSyrup.has_value());
         BakeD3Glow(document, subject.provider, wowBakes, report.diagnostics);
+        if (options.childFacesCamera)
+            BakeD3FacingRim(document, subject.provider, wowBakes, report.diagnostics);
         if (cornSyrup) {
             BakeAlphaKeyParticles(document, subject.provider, wowBakes, report.diagnostics);
         }
@@ -579,6 +585,9 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
 
     TextureExporter textures(request, document.textures, pbr.baked,
                              AssetFolderFor(document.defaultProfile), report);
+    // The actors a Diablo III model's effects spawn, written after it.
+    constexpr u32 kMaxChildActorDepth = 2;
+    std::vector<D3ChildActor> childActors;
     // World of Warcraft emitters as PopcornFX effects (M2_CORN_EMITTER_DESIGN.md
     // §2), built beside the model; the conversion calls this only for a
     // Reforged file that has some.
@@ -587,8 +596,10 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
             const std::optional<CornSyrupTool>& tool = cornSyrup;
             if (!tool) {
                 diagnostics.warn(wem::DiagCode::LossyKindConversion,
-                                 "cornsyrup.exe was not found (Settings, or --cornsyrup); every "
-                                 "World of Warcraft particle is written as a PRE2");
+                                 diablo ? "cornsyrup.exe was not found (Settings, or --cornsyrup); no Diablo III "
+                                          "effect is written"
+                                        : "cornsyrup.exe was not found (Settings, or --cornsyrup); every "
+                                          "World of Warcraft particle is written as a PRE2");
                 return;
             }
             CornBuildContext context;
@@ -611,6 +622,19 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
                 };
             }
             CrossM2EmittersToCorn(staged, context, diagnostics);
+            if (diablo && subject.provider != nullptr) {
+                // The look the export draws: look-linked effect groups choose by it.
+                std::string look;
+                if (!document.models.empty()) {
+                    const wem::ProfileMaterialSet* set = document.models.front().setFor(wem::ProfileId::Diablo3);
+                    if (set != nullptr && set->defaultLook < set->looks.size())
+                        look = set->looks.looks[set->defaultLook].name;
+                }
+                CrossD3EffectsToCorn(staged, context, *subject.provider,
+                                     wem::RescaleFactorBetween(document.defaultProfile, options.profile), look,
+                                     options.childActorDepth < kMaxChildActorDepth ? &childActors : nullptr,
+                                     diagnostics);
+            }
         };
     }
 
@@ -669,6 +693,37 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     });
     if (!report.error.empty())
         return report;
+
+    // Each actor its effects spawn, beside it, an export of its own one level
+    // deeper; its attachment names it (D3_CORN_EXPORT_DESIGN.md §13).
+    if (!childActors.empty() && subject.provider != nullptr) {
+        ForEachD3ChildActor(
+            *subject.provider, childActors,
+            [&](const D3ChildActor& child, renderer::model::IModelSource& source) {
+                MdxExportRequest childRequest;
+                childRequest.subject.source = &source;
+                childRequest.subject.provider = subject.provider;
+                childRequest.subject.outPath = subject.outPath.parent_path() / io::FsPathFromUtf8(child.file);
+                childRequest.subject.modelName = io::PathToUtf8(io::FsPathFromUtf8(child.file).stem());
+                childRequest.subject.onHost = subject.onHost;
+                childRequest.options = options;
+                childRequest.options.childActorDepth = options.childActorDepth + 1;
+                childRequest.options.childFacesCamera = child.facesCamera;
+                childRequest.options.clips.clear();
+                childRequest.options.bakeRuns.clear();
+                childRequest.options.lods.reset();
+                const MdxExportReport written = ExportModelAsMdx(childRequest);
+                if (written.ok)
+                    report.diagnostics.info(wem::DiagCode::LossyKindConversion,
+                                            "the actor '" + child.name + "' its effects spawn is written as '" +
+                                                child.file + "'");
+                else
+                    report.diagnostics.warn(wem::DiagCode::LossyKindConversion,
+                                            "the actor '" + child.name + "' its effects spawn was not written: " +
+                                                written.error);
+            },
+            report.diagnostics);
+    }
 
     report.ok = true;
     return report;

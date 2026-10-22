@@ -518,7 +518,12 @@ void ModelLoader::SetupD3Actor(Actor& actor, const std::shared_ptr<io::D3ModelAd
         std::string_view look;
         if (d3->LookIndex() < d3->Looks().size())
             look = d3->Looks()[d3->LookIndex()];
-        actorFx = io::d3::ResolveActorEffects(*acr, io::d3::kD3MsgActorSpawned, D3Cache(), look);
+        actorFx = io::d3::ResolveActorEffects(*acr, io::d3::kD3MsgActorSpawned, D3Cache(), look, true);
+        // The load plays once, so a weighted group is drawn once, off the actor.
+        io::d3::KeepD3Choices(actorFx, [&](i32 choice) {
+            const u32 h = particle::MixSeed(actor.handle, 0xC401CE00u + static_cast<u32>(choice));
+            return static_cast<f32>(h >> 8) / 16777216.0f;
+        });
         for (usize k = 0; k < actorFx.size(); ++k) {
             const auto& fx = actorFx[k];
             if (fx.kind == io::d3::ResolvedEffect::Kind::Stop) {

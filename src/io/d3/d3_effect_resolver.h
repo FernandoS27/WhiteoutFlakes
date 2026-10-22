@@ -66,16 +66,17 @@
 // What this deliberately does NOT do is roll dice. `TriggerConditions_RollDelay`
 // (0x710060CEA0) is `chance == 0 ? drop : (rand() % 255 > chance ? drop
 // : delayMin + rand() % (delayRange + 1))`, and an EffectGroup's weighted modes
-// draw again. A viewer that re-rolled on every reload would show a different
-// model each time, so the random draws are replaced by their deterministic
-// representative — full chance is honoured, `nChance == 0` still drops (813
-// shipped items are authored off), and the roll itself is reported rather than
-// taken. See D3_PARTICLE_DESIGN.md §16.
+// draw again. The rolls are the player's, at each play and off a seed of its
+// own (`nChance == 0` still drops here: 813 shipped items are authored off);
+// a weighted group is reported as a choice to draw from when the caller asks.
+// See D3_PARTICLE_DESIGN.md §16.
 // ============================================================================
 
 #include "io/d3/d3_sno_cache.h"
 #include "whiteout/flakes/types.h"
 
+#include <functional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -121,10 +122,11 @@ struct ResolvedEffect {
     /// nothing played this.
     std::string hardpoint;
 
-    /// `nChance / 255`. 1.0 for 29,574 of 30,463 shipped items.
+    /// `nChance / 255`, times the groups' above it. 1.0 for 29,574 of 30,463
+    /// shipped items. The player rolls it at each play.
     f32 chance = 1.0f;
-    /// Ticks, from TriggerConditions. `delayMin` is taken; the range is the
-    /// spread this resolver refuses to roll.
+    /// Ticks, from TriggerConditions, the groups' above added: the delay is
+    /// drawn in `[min, min + range]` at each play.
     i32 tmDelayMin = 0;
     i32 tmDelayRange = 0;
     /// TriggerEvent::tmDuration, in ticks. 600 in 30,357 of 30,463. A detached
@@ -167,24 +169,45 @@ struct ResolvedEffect {
     i32 fromEffectGroup = -1;
     /// EffectItem::nWeight, 100 in 30,254 of 30,463.
     i32 weight = 100;
+
+    /// Select modes 0 and 1 play ONE item of their group, drawn by weight at
+    /// each play. Asked for choices, the expansion keeps every item, and an
+    /// item's effects share @ref choice (unique in the list), its place in the
+    /// group @ref choiceMember and its weight @ref choiceWeight. -1 otherwise.
+    i32 choice = -1;
+    i32 choiceMember = 0;
+    i32 choiceWeight = 100;
 };
 
 /// @brief Everything @p msgId starts on @p actor, effect groups expanded.
 ///
 /// @p lookName is the actor's Appearance look, used only by select mode 10
 /// (73 shipped groups); pass empty and mode 10 contributes nothing, which is
-/// what the engine does when the look-link does not match.
+/// what the engine does when the look-link does not match. @p choices keeps a
+/// weighted group's items to draw from (ResolvedEffect::choice); without it the
+/// first item of greatest weight stands in for the draw.
 std::vector<ResolvedEffect> ResolveActorEffects(const d3n::Actor& actor, i32 msgId,
                                                 D3SnoCache& cache,
-                                                std::string_view lookName = {});
+                                                std::string_view lookName = {},
+                                                bool choices = false);
 
 /// @brief Flatten one TriggerEvent, recursing through effect groups.
 ///
 /// Exposed because the anim route hands over exactly this: a
 /// `KeyframedAttachment` is `{frame, TriggerEvent}` and its payload obeys the
-/// same rules.
+/// same rules. A group's own chance and delay reach its items: the chances
+/// multiply, the delays add (their spreads too, as one).
 void ExpandD3TriggerEvent(const d3n::TriggerEvent& ev, D3SnoCache& cache,
-                          std::string_view lookName, std::vector<ResolvedEffect>& out);
+                          std::string_view lookName, std::vector<ResolvedEffect>& out,
+                          bool choices = false);
+
+/// @brief Which of @p weights a draw @p unit in [0, 1) lands on, each in
+///        proportion to its weight; the first when none weighs anything.
+usize PickD3Weighted(std::span<const i32> weights, f32 unit);
+
+/// @brief Every choice in @p fx decided: the effects of the members the draws
+///        `unitOf(choice)` do not land on are dropped.
+void KeepD3Choices(std::vector<ResolvedEffect>& fx, const std::function<f32(i32 choice)>& unitOf);
 
 /// @brief True when @p name is one of the four spellings that mean "no
 ///        hardpoint, use the model origin".

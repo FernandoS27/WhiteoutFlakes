@@ -2117,6 +2117,11 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/basic_viewer/export/m2_corn_lanes.cpp
     tools/basic_viewer/export/m2_corn_writer.cpp
     tools/basic_viewer/export/m2_corn_emitters.cpp
+    # Diablo III effects the same way (D3_CORN_EXPORT_DESIGN.md): the material
+    # bake, the writer and the host's half.
+    tools/basic_viewer/export/d3_corn_sheet.cpp
+    tools/basic_viewer/export/d3_corn_writer.cpp
+    tools/basic_viewer/export/d3_corn_build.cpp
     # The `.mdx` export's generated levels of detail: the simplifier the
     # ladder policy in `io::ConvertWemToMdx` is handed.
     tools/basic_viewer/export/lod_simplify.cpp
@@ -2138,24 +2143,35 @@ endif()
 # bundles it builds. Its own target, so only the converters rebuild when one
 # changes.
 set(WOW_CFX_LIBRARY root emitter birth motion look)
+# And the `d3` one the Diablo III effects import.
+set(D3_CFX_LIBRARY root path space frame)
 set(WOW_CFX_HEADERS)
-foreach(cfx IN LISTS WOW_CFX_LIBRARY)
-    set(cfx_src "${CMAKE_CURRENT_SOURCE_DIR}/tools/basic_viewer/export/cfxlib/wow/${cfx}.cfx")
-    set(cfx_h   "${EMBED_OUT_DIR}/wow_${cfx}_cfx.h")
-    add_custom_command(
-        OUTPUT  "${cfx_h}"
-        COMMAND "${CMAKE_COMMAND}"
-                "-DINPUT=${cfx_src}"
-                "-DOUTPUT=${cfx_h}"
-                "-DVAR_NAME=kWow_${cfx}_Cfx"
-                "-DNAMESPACE=whiteout::flakes::cfxlib"
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/resources/embed_binary.cmake"
-        DEPENDS "${cfx_src}"
-                "${CMAKE_CURRENT_SOURCE_DIR}/resources/embed_binary.cmake"
-        COMMENT "Embedding cfxlib/wow/${cfx}.cfx"
-        VERBATIM
-    )
-    list(APPEND WOW_CFX_HEADERS "${cfx_h}")
+foreach(lib IN ITEMS wow d3)
+    if(lib STREQUAL "wow")
+        set(cfx_files ${WOW_CFX_LIBRARY})
+        set(cfx_prefix Wow)
+    else()
+        set(cfx_files ${D3_CFX_LIBRARY})
+        set(cfx_prefix D3)
+    endif()
+    foreach(cfx IN LISTS cfx_files)
+        set(cfx_src "${CMAKE_CURRENT_SOURCE_DIR}/tools/basic_viewer/export/cfxlib/${lib}/${cfx}.cfx")
+        set(cfx_h   "${EMBED_OUT_DIR}/${lib}_${cfx}_cfx.h")
+        add_custom_command(
+            OUTPUT  "${cfx_h}"
+            COMMAND "${CMAKE_COMMAND}"
+                    "-DINPUT=${cfx_src}"
+                    "-DOUTPUT=${cfx_h}"
+                    "-DVAR_NAME=k${cfx_prefix}_${cfx}_Cfx"
+                    "-DNAMESPACE=whiteout::flakes::cfxlib"
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/resources/embed_binary.cmake"
+            DEPENDS "${cfx_src}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/resources/embed_binary.cmake"
+            COMMENT "Embedding cfxlib/${lib}/${cfx}.cfx"
+            VERBATIM
+        )
+        list(APPEND WOW_CFX_HEADERS "${cfx_h}")
+    endforeach()
 endforeach()
 add_custom_target(WhiteoutFlakesCfxLib DEPENDS ${WOW_CFX_HEADERS})
 add_dependencies(WhiteoutFlakesConvert WhiteoutFlakesCfxLib)

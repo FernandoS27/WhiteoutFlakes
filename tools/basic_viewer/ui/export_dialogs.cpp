@@ -615,6 +615,7 @@ void ExportDialogs::PrepareMdxChoices(MdxChoices& o, bool mdl) {
     o.classic = caps.exportMdxClassic;
     o.wow = caps.exportMdxWow;
     o.cards = caps.exportMdxCards;
+    o.d3 = caps.exportMdxD3;
     const DocumentState& state = ctx_.app.Documents().ActiveState();
     const wem::ProfileId shown =
         state.edit ? state.edit->DrawnProfile() : edit::DrawnProfile(state.interchangeProfile);
@@ -890,26 +891,31 @@ void ExportDialogs::MdxRows(MdxChoices& o, bool folderHints) {
     BakePhysicsRow(BakeableOf(o.bakeable, o.animations), o.bakePhysics);
     ClothDetailRow(o.cloths, o.clothDetail);
 
-    // The particle rows are World of Warcraft's emitters too.
-    if (!o.wow)
+    // The particle rows are World of Warcraft's emitters, and Diablo III's
+    // effects, which have no PRE2 of their own.
+    if (!o.wow && !o.d3)
         return;
     // PopcornFX is Reforged's (a CORN node) and built by cornsyrup.exe;
-    // without either the row shows PRE2 and says why.
+    // without either the row shows the other kind and says why.
     ImGui::Separator();
     const bool popcornOffered = o.profile == 1 && !o.cornSyrupFound.empty();
     i32 particles = popcornOffered ? o.particles : 0;
     ImGui::BeginDisabled(!popcornOffered);
-    const char* kinds[] = {i18n::tr("dialog.mdx.particles_pre2"),
+    const char* kinds[] = {i18n::tr(o.wow ? "dialog.mdx.particles_pre2" : "dialog.mdx.particles_none"),
                            i18n::tr("dialog.mdx.particles_popcorn")};
-    if (ImGui::Combo(i18n::tr("dialog.mdx.particles"), &particles, kinds, IM_ARRAYSIZE(kinds)))
+    if (ImGui::Combo(i18n::tr(o.wow ? "dialog.mdx.particles" : "dialog.mdx.particles_d3"), &particles, kinds,
+                     IM_ARRAYSIZE(kinds)))
         o.particles = particles;
     ImGui::BeginDisabled(particles == 0);
     ImGui::Checkbox(i18n::tr("dialog.mdx.keep_fx_sources"), &o.keepEffectSources);
     ImGui::EndDisabled();
     ImGui::EndDisabled();
-    ImGui::TextDisabled("%s", i18n::tr(o.profile == 0                ? "dialog.mdx.particles_classic"
-                                       : o.cornSyrupFound.empty() ? "dialog.mdx.particles_no_cornsyrup"
-                                                                  : "dialog.mdx.particles_hint"));
+    const char* hint = o.wow ? "dialog.mdx.particles_hint" : "dialog.mdx.particles_d3_hint";
+    if (o.profile == 0)
+        hint = o.wow ? "dialog.mdx.particles_classic" : "dialog.mdx.particles_d3_classic";
+    else if (o.cornSyrupFound.empty())
+        hint = "dialog.mdx.particles_no_cornsyrup";
+    ImGui::TextDisabled("%s", i18n::tr(hint));
 }
 
 MdxExportOptions ExportDialogs::MdxOptionsOf(const MdxChoices& o, bool rememberPrefix) {
@@ -925,7 +931,7 @@ MdxExportOptions ExportDialogs::MdxOptionsOf(const MdxChoices& o, bool rememberP
     options.flipbookRate = static_cast<FlipbookRate>(o.flipbookRate);
     options.bakeQuality = static_cast<BakeQuality>(o.bakeQuality);
     options.hiveMdl = o.mdl && o.dialect == 1;
-    const bool popcorn = o.wow && wem::IsWc3Hd(options.profile) &&
+    const bool popcorn = (o.wow || o.d3) && wem::IsWc3Hd(options.profile) &&
                          !o.cornSyrupFound.empty() && o.particles == 1;
     options.particles = popcorn ? MdxParticles::PopcornFx : MdxParticles::Pre2;
     options.keepEffectSources = popcorn && o.keepEffectSources;

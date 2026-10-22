@@ -34,12 +34,6 @@
 
 namespace whiteout::flakes {
 
-/// One file of the `wow` library, as a bundle imports it (`wow/look.cfx`).
-struct CfxLibraryFile {
-    std::string_view path;
-    std::string_view text;
-};
-
 /// The library every bundle imports (`cfxlib/wow/*.cfx`, embedded at build
 /// time): written beside the bundles so cornsyrup.exe needs nothing else.
 std::span<const CfxLibraryFile> WowCfxLibrary();

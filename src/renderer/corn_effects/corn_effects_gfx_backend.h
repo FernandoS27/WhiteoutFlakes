@@ -74,7 +74,9 @@ struct CornEffectsFrameInputs {
 // Slot acquirer hook — corn_fx invokes it once per layer during
 // prepare() to get a stable AssetManager slot for that layer's
 // diffuse texture. Returning 0 means "no slot, render white fallback".
-using TextureSlotAcquirer = std::function<std::uint32_t(std::string_view path)>;
+// @p linear names data the game loads without an sRGB view
+// (`pkMaterialCacheEntry::LoadTexture`'s last flag), whatever the file is called.
+using TextureSlotAcquirer = std::function<std::uint32_t(std::string_view path, bool linear)>;
 
 class CornEffectsGfxBackend final : public ::whiteout::cornflakes::IRenderBackend {
 public:

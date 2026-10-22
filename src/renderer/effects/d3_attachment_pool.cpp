@@ -11,6 +11,7 @@
 #include "renderer/particle/particle_service.h"
 #include "renderer/profiles/diablo3/d3_particle_shading.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace whiteout::flakes::renderer::effects {
@@ -33,6 +34,7 @@ void D3AttachmentPool::Bind(std::shared_ptr<io::D3ModelAdapter> adapter, io::D3S
     stops_.clear();
     timed_.clear();
     retiring_.clear();
+    choices_.clear();
     nextEmitterId_ = firstEmitterId;
     prevSeq_ = -1;
     prevTimeMs_ = 0;
@@ -61,9 +63,17 @@ std::vector<D3AttachmentPool::Entry>* D3AttachmentPool::Resolve(i32 key, i32 cli
         // One attachment can be several effects: a group 14 payload is a
         // library and select mode 2 — 4,888 of 6,426 files — plays all of it.
         std::vector<io::d3::ResolvedEffect> fx;
-        io::d3::ExpandD3TriggerEvent(*att.event, *cache_, look, fx);
-        for (const auto& f : fx)
-            entries.push_back(EntryOf(f, att.timeMs < 0 ? 0 : att.timeMs, clipEndMs));
+        io::d3::ExpandD3TriggerEvent(*att.event, *cache_, look, fx, true);
+        // Choice ids are the expansion's own; the list's are unique across it.
+        i32 choiceBase = 0;
+        for (const Entry& e : entries)
+            choiceBase = std::max(choiceBase, e.choice + 1);
+        for (const auto& f : fx) {
+            Entry e = EntryOf(f, att.timeMs < 0 ? 0 : att.timeMs, clipEndMs);
+            if (e.choice >= 0)
+                e.choice += choiceBase;
+            entries.push_back(std::move(e));
+        }
     }
     return &bySequence_.emplace(key, std::move(entries)).first->second;
 }
@@ -85,6 +95,9 @@ D3AttachmentPool::Entry D3AttachmentPool::EntryOf(const io::d3::ResolvedEffect& 
     e.chance = f.chance;
     e.delayMinTicks = f.tmDelayMin;
     e.delayRangeTicks = std::max(0, f.tmDelayRange);
+    e.choice = f.choice;
+    e.choiceMember = f.choiceMember;
+    e.choiceWeight = f.choiceWeight;
     if (f.kind == io::d3::ResolvedEffect::Kind::Stop) {
         e.stopType = f.triggerType;
         return e;
@@ -125,6 +138,23 @@ bool D3AttachmentPool::Roll(const Actor& actor, usize index, Entry& e, i32 clipE
         e.times[0] = static_cast<u32>((static_cast<i64>(e.keyTimeMs) + delay * 1000 / 60) % clipEndMs);
     }
     return unit < e.chance;
+}
+
+void D3AttachmentPool::DrawChoice(const Actor& actor, i32 list, const std::vector<Entry>& entries, i32 choice) {
+    std::vector<i32> members;
+    std::vector<i32> weights;
+    for (const Entry& e : entries) {
+        if (e.choice != choice || std::find(members.begin(), members.end(), e.choiceMember) != members.end())
+            continue;
+        members.push_back(e.choiceMember);
+        weights.push_back(e.choiceWeight);
+    }
+    if (members.empty())
+        return;
+    Choice& c = choices_[{list, choice}];
+    const u32 h = particle::MixSeed(particle::MixSeed(actor.handle, 0xC401CE00u + static_cast<u32>(choice)),
+                                    static_cast<u32>(list) * 7919u + c.draws++);
+    c.member = members[io::d3::PickD3Weighted(weights, static_cast<f32>(h >> 8) * (1.0f / 16777216.0f))];
 }
 
 D3AttachmentPool::Placement D3AttachmentPool::Place(Actor& owner, const Entry& e) const {
@@ -200,11 +230,26 @@ void D3AttachmentPool::Fire(Actor& actor, i32 key, i32 prevMs, i32 nowMs, i32 lo
     if (!list || list->empty())
         return;
 
+    // A weighted group plays one member each time its key comes round: drawn
+    // as the key passes, so the members still waiting on a delay keep it.
+    std::vector<i32> drawn;
+    for (const Entry& e : *list) {
+        if (e.choice < 0 || std::find(drawn.begin(), drawn.end(), e.choice) != drawn.end())
+            continue;
+        const std::vector<u32> at{e.keyTimeMs};
+        if (choices_[{key, e.choice}].member >= 0 && CrossedKeyCount(at, prevMs, nowMs, lo, hi) == 0)
+            continue;
+        drawn.push_back(e.choice);
+        DrawChoice(actor, key, *list, e.choice);
+    }
+
     for (usize i = 0; i < list->size(); ++i) {
         Entry& e = (*list)[i];
         if (e.dead)
             continue;
         if (CrossedKeyCount(e.times, prevMs, nowMs, lo, hi) == 0)
+            continue;
+        if (e.choice >= 0 && choices_[{key, e.choice}].member != e.choiceMember)
             continue;
         if (e.skipNext) {
             e.skipNext = false;

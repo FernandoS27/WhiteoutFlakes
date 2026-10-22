@@ -154,10 +154,12 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
             // the texture bytes and Apply runs, TextureOf returns the real
             // handle automatically. No per-frame retry needed.
             if (slotAcquire_ && !rr.diffuseTexturePath.empty()) {
-                st.diffuseSlot = slotAcquire_(rr.diffuseTexturePath);
+                st.diffuseSlot = slotAcquire_(rr.diffuseTexturePath, false);
             }
+            // The remap is a curve: `pkMaterialCacheEntry::Initialize` loads
+            // its slot 1 with no sRGB view, as it does the normal map.
             if (slotAcquire_ && rr.hasAlphaLut && st.cursor && !rr.alphaRemapMapPath.empty()) {
-                st.alphaLutSlot = slotAcquire_(rr.alphaRemapMapPath);
+                st.alphaLutSlot = slotAcquire_(rr.alphaRemapMapPath, true);
             }
             // The game lights a renderer whose `Lit` names a normal map, and
             // binds its specular map beside it (`pkMaterialCacheEntry::Initialize`
@@ -165,9 +167,9 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
             DrawExtras& x = st.extras;
             x.lit = rr.isLit && !rr.litNormalMapPath.empty() && !st.isRibbon;
             if (x.lit && slotAcquire_) {
-                x.normalSlot = slotAcquire_(rr.litNormalMapPath);
+                x.normalSlot = slotAcquire_(rr.litNormalMapPath, true);
                 if (!rr.litSpecularMapPath.empty())
-                    x.ormSlot = slotAcquire_(rr.litSpecularMapPath);
+                    x.ormSlot = slotAcquire_(rr.litSpecularMapPath, false);
             }
             x.soft = rr.hasSoftParticles && rr.softParticlesDistance > 0.0f;
             x.softnessDistance = rr.softParticlesDistance;

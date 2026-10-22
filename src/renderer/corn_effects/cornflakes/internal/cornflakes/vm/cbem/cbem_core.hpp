@@ -298,6 +298,17 @@ CF_CBEM_OP inline bool execVecSwizzle(const CBEMInstruction& ins, typename B::St
     });
 }
 
+// Local fix (WhiteoutFlakes, not upstream): a comparison writes a bool, so its
+// destination bank is integral whatever it compares; its operands say whether
+// it compares floats. Read off the destination, two negative floats compared
+// as their bits and came out reversed.
+inline bool mathOpIsIntegral(u8 op, u32 dstReg, u32 src0Reg, u32 src1Reg) noexcept {
+    const auto m = static_cast<MathOp>(op);
+    if (m >= MathOp::Lt && m <= MathOp::Ne)
+        return bankIsIntegral(decodeRegId(src0Reg).bank) && bankIsIntegral(decodeRegId(src1Reg).bank);
+    return bankIsIntegral(decodeRegId(dstReg).bank);
+}
+
 template <CbemBackend B>
 CF_CBEM_OP inline bool execMathOp(const CBEMInstruction& ins, typename B::State& s, typename B::Mask mask,
                        IssueBag& issues) {
@@ -307,7 +318,7 @@ CF_CBEM_OP inline bool execMathOp(const CBEMInstruction& ins, typename B::State&
     const u32 src1Reg = ins.operands[3];
     const auto d = decodeRegId(dstReg);
     const u8 components = componentCountForBank(d.bank);
-    const bool integerOp = bankIsIntegral(d.bank);
+    const bool integerOp = mathOpIsIntegral(op, dstReg, src0Reg, src1Reg);
 
     if constexpr (requires { B::vectorBinary(s, mask, dstReg, src0Reg, src1Reg, op, components,
                                              integerOp, issues); }) {
@@ -344,8 +355,8 @@ CF_CBEM_OP inline bool execBinaryArith(const CBEMInstruction& ins, typename B::S
     const u32 src1Reg = ins.operands[2];
     const auto d = decodeRegId(dstReg);
     const u8 components = componentCountForBank(d.bank);
-    const bool integerOp = bankIsIntegral(d.bank);
     const u8 subOp = static_cast<u8>(op);
+    const bool integerOp = mathOpIsIntegral(subOp, dstReg, src0Reg, src1Reg);
 
     if constexpr (requires { B::vectorBinary(s, mask, dstReg, src0Reg, src1Reg, subOp, components,
                                              integerOp, issues); }) {

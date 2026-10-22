@@ -41,9 +41,11 @@
 #include "whiteout/flakes/types.h"
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes::io::d3 {
@@ -234,6 +236,11 @@ private:
         /// A load-time repeat: every `repeatMs`, next at `dueMs` (scene clock).
         i32 repeatMs = 0;
         i32 dueMs = 0;
+        /// A weighted group's item (ResolvedEffect::choice, unique in the
+        /// list): it fires only on the plays its member is drawn.
+        i32 choice = -1;
+        i32 choiceMember = 0;
+        i32 choiceWeight = 100;
     };
 
     /// @brief Where the load-time repeats are kept: a list no sequence owns.
@@ -261,6 +268,16 @@ private:
     ///        @p nowMs in the window [@p lo, @p hi].
     void Fire(model::Actor& actor, i32 key, i32 prevMs, i32 nowMs, i32 lo, i32 hi,
               particle::ParticleService* particles);
+
+    /// @brief Each choice of a list, keyed `(list, choice)`: the member drawn
+    ///        when its key last passed, and how many draws it has had.
+    struct Choice {
+        i32 member = -1;
+        u32 draws = 0;
+    };
+    std::map<std::pair<i32, i32>, Choice> choices_;
+    /// @brief Draw @p list's @p choice again, off the actor and its count.
+    void DrawChoice(const model::Actor& actor, i32 list, const std::vector<Entry>& entries, i32 choice);
 
     /// @brief An emitter a later fire superseded, left to finish what it has in
     ///        the air; dropped from the service once it reports finished.

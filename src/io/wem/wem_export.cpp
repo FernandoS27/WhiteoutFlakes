@@ -1170,8 +1170,9 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
         return false;
     };
     // The host's crossing first (PopcornFX effects, Reforged only); what it
-    // leaves an M2 emitter goes on to PRE2.
-    if (options.crossParticles && version >= 1800 && carriesM2Emitters(*toWrite)) {
+    // leaves an M2 emitter goes on to PRE2. A Diablo III model's effects are
+    // nodes of nothing WEM holds, so only the host can find them.
+    if (options.crossParticles && version >= 1800 && (carriesM2Emitters(*toWrite) || diablo)) {
         options.crossParticles(writable(), result.diagnostics);
     }
     if (carriesM2Emitters(*toWrite)) {

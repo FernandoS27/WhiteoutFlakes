@@ -1,0 +1,72 @@
+// d3/path.cfx — how a Diablo III InterpolationPath is read
+// (D3_CORN_EXPORT_DESIGN.md §5.4, `renderer/particle/d3/d3_path.cpp`).
+//
+// The generated code samples each path as two curves, its start and end lanes,
+// and lerps them by the particle's own draw for the channel; these are the time
+// the curves are read at and the nine remaps a draw goes through. Every `rand`
+// is bound through a typed `let`, and every parameter carries a `p_` prefix.
+
+namespace d3 {
+
+    /// Time mode 1 inside a loop sub-range `[p_lo, p_hi]` of the path
+    /// (`InterpolationPath_Sample`): past the range's end the time folds back
+    /// into it a span at a time; a range of no length holds its start.
+    /// Normalised by @p p_period, which the caller keeps above zero.
+    fn wrap_loop(p_time: f32, p_period: f32, p_lo: f32, p_hi: f32) -> f32 {
+        let w_hit : f32 = p_period * p_hi;
+        let w_lot : f32 = p_period * p_lo;
+        let w_span : f32 = w_hit - w_lot;
+        let w_has : bool = w_span != 0.0;
+        let w_safe : f32 = select(w_has, w_span, 1.0);
+        let w_rel : f32 = p_time - w_lot;
+        let w_q : f32 = w_rel / w_safe;
+        let w_whole : f32 = w_q - frac(w_q);
+        let w_wrapped : f32 = w_lot + max(w_rel - w_safe * w_whole, 0.0);
+        let w_late : bool = p_time > w_hit;
+        let w_t : f32 = select(w_late, select(w_has, w_wrapped, w_lot), p_time);
+        w_t / p_period
+    }
+
+    // The remaps of a uniform draw (`InterpolationPath_DrawRandom`); 0 is the
+    // draw itself and is not called.
+
+    fn dist1(p_u: f32) -> f32 {
+        min(p_u * p_u, 1.0)
+    }
+
+    fn dist2(p_u: f32) -> f32 {
+        let w_c : f32 = p_u - 0.5;
+        let w_s : f32 = 2.0 * w_c * w_c;
+        saturate(select(w_c < 0.0, 0.5 - w_s, 0.5 + w_s))
+    }
+
+    fn dist3(p_u: f32) -> f32 {
+        saturate(1.0 - p_u * p_u)
+    }
+
+    fn dist4(p_u: f32) -> f32 {
+        let w_c : f32 = p_u - 0.5;
+        let w_s : f32 = 2.0 * w_c * w_c;
+        saturate(select(w_c < 0.0, w_s, 1.0 - w_s))
+    }
+
+    fn dist5(p_u: f32) -> f32 {
+        saturate(1.0 - sqrt(max(p_u, 0.0)))
+    }
+
+    fn dist6(p_u: f32) -> f32 {
+        let w_c : f32 = p_u - 0.5;
+        let w_h : f32 = 0.5 * sqrt(2.0 * abs(w_c));
+        saturate(select(w_c < 0.0, w_h, 1.0 - w_h))
+    }
+
+    fn dist7(p_u: f32) -> f32 {
+        saturate(sqrt(max(p_u, 0.0)))
+    }
+
+    fn dist8(p_u: f32) -> f32 {
+        let w_c : f32 = p_u - 0.5;
+        let w_h : f32 = 0.5 * sqrt(2.0 * abs(w_c));
+        saturate(select(w_c < 0.0, 0.5 - w_h, 0.5 + w_h))
+    }
+}

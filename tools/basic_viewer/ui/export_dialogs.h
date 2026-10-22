@@ -121,6 +121,7 @@ private:
         bool classic = false; // Classic is offered (ModelCapabilities::exportMdxClassic)
         bool wow = false;     // the World of Warcraft rows are offered (ModelCapabilities::exportMdxWow)
         bool cards = false;   // the effect-card rows are offered (ModelCapabilities::exportMdxCards)
+        bool d3 = false;      // the Diablo III effects row is offered (ModelCapabilities::exportMdxD3)
         bool mdl = false;     // the target is .mdl: offer the dialect
         i32 dialect = 0;     // 0 = Warcraft III, 1 = Hiveworkshop
         i32 particles = 0;    // MdxParticles: 0 PRE2, 1 PopcornFX (Reforged, with cornsyrup)

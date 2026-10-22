@@ -52,6 +52,12 @@ bool CfxReserved(std::string_view word);
 /// a namespace segment or a generated temp (`v12`).
 std::string CfxIdent(std::string_view prefix, std::string_view name);
 
+/// One file of a CFX library, as a bundle imports it (`wow/look.cfx`).
+struct CfxLibraryFile {
+    std::string_view path;
+    std::string_view text;
+};
+
 /// A curve's keys: `(time, values)`, 1–4 channels, in time order.
 struct CfxCurveKey {
     f32 time = 0.0f;

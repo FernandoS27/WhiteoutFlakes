@@ -114,6 +114,13 @@ struct MdxExportOptions {
     ::whiteout::models::wem::ClothDetail clothDetail = ::whiteout::models::wem::ClothDetail::Medium;
     /// The clips left out and renamed; one not listed goes as the export names it.
     std::vector<ClipPick> clips;
+    /// How deep in the actors a Diablo III model's effects spawn this export is
+    /// (D3_CORN_EXPORT_DESIGN.md §13): each is exported beside the model, and
+    /// one two deep spawns no more. Not a setting.
+    u32 childActorDepth = 0;
+    /// Such an actor is only ever drawn turned to face the camera, so its
+    /// silhouette fade can be baked (`BakeD3FacingRim`). Not a setting.
+    bool childFacesCamera = false;
 
     template <class V>
     void reflect(V& v) {

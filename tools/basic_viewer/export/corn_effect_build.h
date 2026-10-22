@@ -22,6 +22,7 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -64,10 +65,24 @@ struct CornBuildContext {
         resolveForeign;
 };
 
-/// Builds every bundle of @p plan with cornsyrup.exe, `min(8, cores / 2)` at a
-/// time, into `<outputDir>/<stem>_fx/<name>.pkb`, and writes the textures each
-/// names. Per bundle: its archive-relative path, or nothing when it did not
-/// build (a diagnostic says why).
+/// What a diagnostic says becomes of what did not build: of everything, and of
+/// one bundle's.
+struct CornFallback {
+    std::string all;
+    std::string one;
+};
+
+/// Builds every bundle of @p bundles with cornsyrup.exe, `min(8, cores / 2)` at
+/// a time, against @p library, into `<outputDir>/<stem>_fx/<name>.pkb`, and
+/// writes the textures each names. Per bundle: its archive-relative path, or
+/// nothing when it did not build (a diagnostic says why).
+std::vector<std::optional<std::string>> BuildCornBundles(std::span<const CfxBundle> bundles,
+                                                         std::span<const CfxLibraryFile> library,
+                                                         const CornBuildContext& context,
+                                                         const CornFallback& fallback,
+                                                         ::whiteout::models::wem::Diagnostics& diagnostics);
+
+/// `BuildCornBundles` of @p plan's bundles against the `wow` library.
 std::vector<std::optional<std::string>> BuildM2CornBundles(const M2CornPlan& plan,
                                                            const CornBuildContext& context,
                                                            ::whiteout::models::wem::Diagnostics& diagnostics);

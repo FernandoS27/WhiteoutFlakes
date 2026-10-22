@@ -4,13 +4,18 @@
 
 #include "io/d3/d3_types.h"
 
+#include <whiteout/models/wem/geometry/attributes.h>
+#include <whiteout/models/wem/geometry/mesh.h>
 #include <whiteout/models/wem/materials/native.h>
 #include <whiteout/models/wem/retarget.h>
 #include <whiteout/textures/texture.h>
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cmath>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <tuple>
@@ -115,6 +120,87 @@ tx::Texture FlatOrm() {
     return out;
 }
 
+/// `TAG_VS_EDGEALPHA`: 1 and 4 fade to nothing at the silhouette, 2 and 5 from it.
+constexpr u32 kTagEdgeAlpha = 0xA0005u;
+/// The sub-object's own scale on `edgealphaParams.x`, a float, 1 when absent.
+constexpr u32 kTagEdgeSharpness = 0x30100u;
+/// The ramp's texel centres span n.v from 0 to 1.
+constexpr u32 kRampWidth = 64;
+
+/// The power of a silhouette fade, `pow(n.v, 2 * edgealphaParams.x)`, or
+/// nothing for a material with none.
+std::optional<f32> SilhouettePower(const wem::native::D3Material& d3) {
+    if (d3.opaquePasses.empty())
+        return std::nullopt;
+    const auto& pass = d3.opaquePasses.front().shaderParams;
+    if (std::none_of(pass.begin(), pass.end(), [](const wem::native::D3ShaderTagValue& tag) {
+            return tag.tagId == kTagEdgeAlpha && (tag.value == 1 || tag.value == 4);
+        }))
+        return std::nullopt;
+    f32 sharpness = 1.0f;
+    for (const wem::native::D3TagValue& tag : d3.shaderParams)
+        if (tag.tagId == kTagEdgeSharpness)
+            sharpness = std::bit_cast<f32>(tag.value);
+    return 2.0f * sharpness;
+}
+
+/// The one textured input of a chain or a legacy body, or null.
+wem::TextureInput* SoleTexture(wem::CommonMaterial& common) {
+    wem::TextureInput* found = nullptr;
+    bool many = false;
+    const auto take = [&](wem::TextureInput& input) {
+        if (input.hasTexture()) {
+            many = many || found != nullptr;
+            found = &input;
+        }
+    };
+    if (wem::CombinersBody* chain = common.combiners())
+        for (wem::CombinerStage& stage : chain->stages)
+            take(stage.input);
+    else if (wem::LegacyDeferredBody* legacy = common.legacy())
+        for (auto& slot : legacy->slots)
+            take(slot.second);
+    return many ? nullptr : found;
+}
+
+/// The colour a texture holds everywhere, within block-compression noise.
+std::optional<std::array<u8, 4>> OneColour(const tx::Texture& image) {
+    const std::span<const u8> px = image.mipData(0);
+    if (px.size() < 4)
+        return std::nullopt;
+    std::array<u8, 4> lo{255, 255, 255, 255};
+    std::array<u8, 4> hi{0, 0, 0, 0};
+    for (std::size_t p = 0; p + 3 < px.size(); p += 4) {
+        for (std::size_t c = 0; c < 4; ++c) {
+            lo[c] = std::min(lo[c], px[p + c]);
+            hi[c] = std::max(hi[c], px[p + c]);
+        }
+    }
+    std::array<u8, 4> mid{};
+    for (std::size_t c = 0; c < 4; ++c) {
+        if (hi[c] - lo[c] > 4)
+            return std::nullopt;
+        mid[c] = static_cast<u8>((lo[c] + hi[c] + 1) / 2);
+    }
+    return mid;
+}
+
+/// @p colour faded by `n.v` to @p power along u: in the alpha, or in the
+/// colour where the pass adds without reading one.
+tx::Texture RimRamp(const std::array<u8, 4>& colour, bool inAlpha, f32 power) {
+    tx::Texture out = tx::Texture::create2D(tx::PixelFormat::RGBA8, kRampWidth, 4);
+    const std::span<u8> dst = out.mipData(0);
+    for (u32 x = 0; x < kRampWidth; ++x) {
+        const f32 fade = std::pow(static_cast<f32>(x) / static_cast<f32>(kRampWidth - 1), power);
+        std::array<u8, 4> texel = colour;
+        for (std::size_t c = inAlpha ? 3 : 0; c < (inAlpha ? 4u : 3u); ++c)
+            texel[c] = static_cast<u8>(std::lround(colour[c] * fade));
+        for (u32 y = 0; y < 4; ++y)
+            std::copy(texel.begin(), texel.end(), dst.begin() + (static_cast<std::ptrdiff_t>(y) * kRampWidth + x) * 4);
+    }
+    return out;
+}
+
 /// What `toMdx`'s `isPlainColour` will send through the classic program: a
 /// base colour and nothing else, an emissive bound to the same map at most.
 bool PlainColour(const wem::PbrDeferredBody& body) {
@@ -178,6 +264,166 @@ void BakeD3Glow(wem::Document& document, io::IContentProvider* provider,
                 wem::TextureInput input = *glow;
                 input.texture = index;
                 body->set(wem::LegacySlot::Emissive, input);
+            }
+        }
+    }
+}
+
+void BakeD3FacingRim(wem::Document& document, io::IContentProvider* provider,
+                     std::map<u32, BakedTexture>& baked, wem::Diagnostics& diagnostics) {
+    if (provider == nullptr)
+        return;
+    namespace geom = wem::geom;
+    // (one-colour texture, fade in the alpha, power) -> its ramp.
+    std::map<std::tuple<u32, bool, f32>, u32> made;
+    for (wem::Model& model : document.models) {
+        // The materials a slot draws, by (set, material): the look each set
+        // writes, the others being dropped.
+        const auto bound = [&](u32 slot) {
+            std::vector<std::pair<std::size_t, u32>> out;
+            for (std::size_t s = 0; s < model.profileSets.size(); ++s) {
+                const wem::ProfileMaterialSet& set = model.profileSets[s];
+                if (slot < set.slotBindings.size() && set.slotBindings[slot].bound(set.defaultLook))
+                    out.push_back({s, set.slotBindings[slot].byLook[set.defaultLook]});
+            }
+            return out;
+        };
+        std::set<std::pair<std::size_t, u32>> drawn;
+        for (const wem::Mesh& mesh : model.meshes)
+            for (const wem::MeshSection& section : mesh.sections)
+                for (const auto& key : bound(section.materialSlot))
+                    drawn.insert(key);
+
+        // What each drawn material that can bake would bake.
+        struct Rim {
+            u32 texture = 0;
+            std::array<u8, 4> colour{};
+            bool inAlpha = true;
+            f32 power = 2.0f;
+            u32 uvSet = 0;
+        };
+        std::map<std::pair<std::size_t, u32>, Rim> rims;
+        for (const auto& key : drawn) {
+            if (key.second >= model.profileSets[key.first].materials.size())
+                continue;
+            wem::Material& material = model.profileSets[key.first].materials[key.second];
+            const wem::native::D3Material* d3 = D3NativeOf(material);
+            const wem::CommonMaterial& common = material.Common();
+            const bool adds = common.blend == wem::BlendMode::Additive || common.blend == wem::BlendMode::AdditiveAlpha;
+            const std::optional<f32> power = d3 != nullptr ? SilhouettePower(*d3) : std::nullopt;
+            if (!adds || !power)
+                continue;
+            const wem::TextureInput* input = SoleTexture(material.InitCommon());
+            const std::optional<tx::Texture> image = input != nullptr && input->texture < document.textures.size()
+                                                         ? DecodeRgba8(*provider, document.textures[input->texture])
+                                                         : std::nullopt;
+            const std::optional<std::array<u8, 4>> colour = image ? OneColour(*image) : std::nullopt;
+            if (!colour) {
+                diagnostics.info(wem::DiagCode::FresnelFolded,
+                                 material.name + ": it is not one texture of one colour, so its silhouette fade "
+                                                 "stays the rim");
+                continue;
+            }
+            rims[key] = {input->texture, *colour, common.blend == wem::BlendMode::AdditiveAlpha, *power, input->uvSet};
+        }
+        if (rims.empty())
+            continue;
+
+        // The uvs are the mesh's, so a section turns only when every material
+        // its slot draws bakes the same way, and a material bakes only when
+        // every section drawing it turns.
+        std::set<std::pair<std::size_t, u32>> baking;
+        for (const auto& [key, rim] : rims)
+            baking.insert(key);
+        const auto turns = [&](u32 slot, u32& uvSet) {
+            const auto materials = bound(slot);
+            if (materials.empty())
+                return false;
+            uvSet = rims.count(materials.front()) != 0 ? rims.at(materials.front()).uvSet : 0;
+            return std::all_of(materials.begin(), materials.end(), [&](const auto& key) {
+                return baking.count(key) != 0 && rims.at(key).uvSet == uvSet;
+            });
+        };
+        for (bool settled = false; !settled;) {
+            settled = true;
+            for (const wem::Mesh& mesh : model.meshes) {
+                for (const wem::MeshSection& section : mesh.sections) {
+                    u32 uvSet = 0;
+                    if (turns(section.materialSlot, uvSet))
+                        continue;
+                    for (const auto& key : bound(section.materialSlot))
+                        settled = baking.erase(key) == 0 && settled;
+                }
+            }
+        }
+
+        for (const auto& key : baking) {
+            const Rim& rim = rims.at(key);
+            wem::Material& material = model.profileSets[key.first].materials[key.second];
+            wem::CommonMaterial& common = material.InitCommon();
+            const std::tuple<u32, bool, f32> ramp{rim.texture, rim.inAlpha, rim.power};
+            auto hit = made.find(ramp);
+            if (hit == made.end())
+                hit = made.emplace(ramp, AddBakedTexture(document, baked,
+                                                         BakeStem(document, rim.texture) + "_rim",
+                                                         RimRamp(rim.colour, rim.inAlpha, rim.power),
+                                                         {tx::TextureKind::Diffuse,
+                                                          tx::TextureKind::TransparencyMask, true}))
+                          .first;
+            wem::TextureInput* input = SoleTexture(common);
+            input->texture = hit->second;
+            input->wrapU = wem::WrapMode::Clamp;
+            input->wrapV = wem::WrapMode::Clamp;
+            input->uvTransform = wem::Matrix3x2f::identity();
+            // The import's rim and any scroll would both move the fade.
+            std::erase_if(common.features, [](const wem::MaterialFeature& f) {
+                return f.kind() == wem::FeatureKind::Fresnel || f.kind() == wem::FeatureKind::UvAnimation;
+            });
+            diagnostics.info(wem::DiagCode::FresnelFolded,
+                             material.name + ": its actor always faces the camera, so its silhouette fade "
+                                             "is baked");
+        }
+
+        // Each corner addresses the ramp at its normal's facing, the actor's X.
+        for (wem::Mesh& mesh : model.meshes) {
+            std::vector<std::optional<u32>> uvOf(mesh.sections.size());
+            std::set<u32> uvSets;
+            for (std::size_t i = 0; i < mesh.sections.size(); ++i) {
+                u32 uvSet = 0;
+                if (turns(mesh.sections[i].materialSlot, uvSet)) {
+                    uvOf[i] = uvSet;
+                    uvSets.insert(uvSet);
+                }
+            }
+            const bool perVertex = std::any_of(uvSets.begin(), uvSets.end(), [&](u32 set) {
+                return mesh.attributes.has(geom::names::uv(set), geom::Domain::Vertex);
+            });
+            if (uvSets.empty() || perVertex || !mesh.ensureConnectivity().ok())
+                continue;
+            const geom::FaceSet& faces = mesh.faceSet();
+            const geom::Topology& topology = std::as_const(mesh).topology();
+            const std::span<const Vector3f> normals =
+                std::as_const(mesh.attributes).get<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge);
+            const std::span<const u32> sectionOf = std::as_const(mesh).faceSections();
+            if (normals.size() != topology.halfedgeCount())
+                continue;
+            for (u32 set : uvSets)
+                mesh.attributes.create(geom::names::uv(set), geom::Domain::Halfedge, geom::AttrType::F32x2);
+            for (std::size_t f = 0; f < faces.faceCount(); ++f) {
+                const u32 section = f < sectionOf.size() ? sectionOf[f] : 0;
+                if (section >= uvOf.size() || !uvOf[section])
+                    continue;
+                const std::span<Vector2f> uv =
+                    mesh.attributes.get<Vector2f>(geom::names::uv(*uvOf[section]), geom::Domain::Halfedge);
+                geom::HalfedgeId h = topology.halfedge(geom::FaceId(static_cast<u32>(f)));
+                for (u32 k = 0; k < faces.faceValence[f] && h.index() < uv.size(); ++k) {
+                    const Vector3f n = normals[h.index()];
+                    const f32 length = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+                    const f32 facing = length > 1e-6f ? std::clamp(n.x / length, 0.0f, 1.0f) : 0.0f;
+                    const f32 w = static_cast<f32>(kRampWidth);
+                    uv[h.index()] = Vector2f{(facing * (w - 1.0f) + 0.5f) / w, 0.5f};
+                    h = topology.next(h);
+                }
             }
         }
     }

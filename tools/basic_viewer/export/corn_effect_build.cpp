@@ -187,6 +187,33 @@ fs::path TempTree() {
         t.setSrgb(false);
         return t;
     }
+    if (const f32 gain = D3AlphaLutGain(which); gain > 0.0f) {
+        // `min(1, pow(min(1, g·alpha), 10·ch6))` (`d3_particle.slang`): the
+        // chain's gain clamped as the ROP clamps it, then the tail. The cursor
+        // is channel 6 on rows `y / 255`, row 0 no tail at all, as the
+        // shader's `erode > 0` test leaves it. The alpha is the quad's whole,
+        // the writer's colour alpha folded in (D3_CORN_EXPORT_DESIGN.md §7).
+        // Texel x is alpha x/255, so a clear texel reads exactly 0 however
+        // steep the gain.
+        constexpr u32 kSize = 256;
+        tx::Texture t = tx::Texture::create2D(tx::PixelFormat::RGBA8, kSize, kSize, 1);
+        const std::span<u8> px = t.data();
+        for (u32 y = 0; y < kSize; ++y) {
+            const f32 exponent = 10.0f * static_cast<f32>(y) / 255.0f;
+            for (u32 x = 0; x < kSize; ++x) {
+                const f32 u = std::min(1.0f, gain * static_cast<f32>(x) / static_cast<f32>(kSize - 1));
+                const f32 a = y == 0 ? u : std::min(1.0f, std::pow(u, exponent));
+                const u8 value = static_cast<u8>(std::lround(a * 255.0f));
+                u8* p = px.data() + (static_cast<std::size_t>(y) * kSize + x) * 4;
+                p[0] = value;
+                p[1] = value;
+                p[2] = value;
+                p[3] = 255;
+            }
+        }
+        t.setSrgb(false);
+        return t;
+    }
     // An ORM of no occlusion, full roughness and no metal: Warcraft III's lit
     // particle reads roughness and metal from G and B.
     tx::Texture t = tx::Texture::create2D(tx::PixelFormat::RGBA8, 4, 4, 1);
@@ -206,40 +233,50 @@ fs::path TempTree() {
 std::vector<std::optional<std::string>> BuildM2CornBundles(const M2CornPlan& plan,
                                                            const CornBuildContext& context,
                                                            wem::Diagnostics& diagnostics) {
-    std::vector<std::optional<std::string>> effectPaths(plan.bundles.size());
-    if (plan.bundles.empty()) {
+    return BuildCornBundles(plan.bundles, WowCfxLibrary(), context,
+                            {"every World of Warcraft particle stays a PRE2", "its emitters stay PRE2"},
+                            diagnostics);
+}
+
+std::vector<std::optional<std::string>> BuildCornBundles(std::span<const CfxBundle> bundles,
+                                                         std::span<const CfxLibraryFile> library,
+                                                         const CornBuildContext& context,
+                                                         const CornFallback& fallback,
+                                                         wem::Diagnostics& diagnostics) {
+    std::vector<std::optional<std::string>> effectPaths(bundles.size());
+    if (bundles.empty()) {
         return effectPaths;
     }
 
     // Sources: the library once, each bundle beside it.
     const fs::path tree = TempTree();
     bool wrote = true;
-    for (const CfxLibraryFile& lib : WowCfxLibrary()) {
+    for (const CfxLibraryFile& lib : library) {
         wrote = WriteText(tree / "cfxlib" / fs::path(std::string(lib.path)), lib.text) && wrote;
     }
-    for (const CfxBundle& bundle : plan.bundles) {
+    for (const CfxBundle& bundle : bundles) {
         for (const auto& [file, text] : bundle.files) {
             wrote = WriteText(tree / (bundle.name + ".cfxb") / file, text) && wrote;
         }
     }
     if (!wrote) {
         diagnostics.warn(wem::DiagCode::Unspecified,
-                         "the PopcornFX effect sources could not be written to '" + PathToUtf8(tree) +
-                             "'; every World of Warcraft particle stays a PRE2");
+                         "the PopcornFX effect sources could not be written to '" + PathToUtf8(tree) + "'; " +
+                             fallback.all);
         std::error_code ec;
         fs::remove_all(tree, ec);
         return effectPaths;
     }
 
     // A few builds at a time; each worker writes only its own slots.
-    std::vector<ProcessResult> results(plan.bundles.size());
+    std::vector<ProcessResult> results(bundles.size());
     const u32 cores = std::max(1u, std::thread::hardware_concurrency());
-    const u32 workers = std::min<u32>({8u, std::max(1u, cores / 2u), static_cast<u32>(plan.bundles.size())});
+    const u32 workers = std::min<u32>({8u, std::max(1u, cores / 2u), static_cast<u32>(bundles.size())});
     std::vector<std::thread> threads;
     for (u32 w = 0; w < workers; ++w) {
         threads.emplace_back([&, w] {
-            for (std::size_t b = w; b < plan.bundles.size(); b += workers) {
-                const std::string name = plan.bundles[b].name;
+            for (std::size_t b = w; b < bundles.size(); b += workers) {
+                const std::string name = bundles[b].name;
                 results[b] = RunProcess(context.tool.exe, {"build", name + ".cfxb", name + ".pkb"}, tree,
                                         kBuildTimeoutMs);
             }
@@ -252,14 +289,14 @@ std::vector<std::optional<std::string>> BuildM2CornBundles(const M2CornPlan& pla
     // Built effects beside the model, archive-relative, with their textures.
     const std::string fxFolder = context.modelStem + "_fx";
     std::vector<CornGeneratedTexture> generated;
-    for (std::size_t b = 0; b < plan.bundles.size(); ++b) {
-        const CfxBundle& bundle = plan.bundles[b];
+    for (std::size_t b = 0; b < bundles.size(); ++b) {
+        const CfxBundle& bundle = bundles[b];
         const fs::path pkb = tree / (bundle.name + ".pkb");
         std::error_code ec;
         if (!results[b].Succeeded() || !fs::is_regular_file(pkb, ec)) {
             diagnostics.warn(wem::DiagCode::LossyKindConversion,
                              "the PopcornFX effect '" + bundle.name + "' did not build (" +
-                                 FirstError(results[b]) + "); its emitters stay PRE2 (cornsyrup: " +
+                                 FirstError(results[b]) + "); " + fallback.one + " (cornsyrup: " +
                                  context.tool.identity + ")");
             continue;
         }
@@ -267,8 +304,8 @@ std::vector<std::optional<std::string>> BuildM2CornBundles(const M2CornPlan& pla
         fs::create_directories(target.parent_path(), ec);
         fs::copy_file(pkb, target, fs::copy_options::overwrite_existing, ec);
         if (ec) {
-            diagnostics.warn(wem::DiagCode::Unspecified, "could not write '" + PathToUtf8(target) +
-                                                             "'; its emitters stay PRE2");
+            diagnostics.warn(wem::DiagCode::Unspecified, "could not write '" + PathToUtf8(target) + "'; " +
+                                                             fallback.one);
             continue;
         }
         for (const CornTextureNeed& need : bundle.textures) {

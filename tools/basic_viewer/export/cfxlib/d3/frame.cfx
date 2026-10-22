@@ -1,0 +1,177 @@
+// d3/frame.cfx — which way a Diablo III quad faces
+// (D3_CORN_EXPORT_DESIGN.md §6, `renderer/particle/d3/d3_orientation.h`).
+//
+// Quaternions are (x, y, z, w) in an f32x4. The frames are built as the engine
+// builds them — an axis crossed with world up and back — and come out as a
+// right/up pair; the generated code turns them into a plane-aligned quad
+// (Axis0 = up, Axis1 = right x up).
+
+namespace d3 {
+
+    /// @p p_v at unit length; @p p_fallback where it has none.
+    fn unit_or(p_v: f32x3, p_fallback: f32x3) -> f32x3 {
+        let w_l : f32 = sqrt(dot(p_v, p_v));
+        let w_lg : f32 = max(w_l, 0.000000000001);
+        select(w_l > 0.000001, p_v / w_lg.xxx, p_fallback)
+    }
+
+    /// The Hamilton product `p_a * p_b`.
+    fn qmul(p_a: f32x4, p_b: f32x4) -> f32x4 {
+        let w_ax : f32 = p_a.x;
+        let w_ay : f32 = p_a.y;
+        let w_az : f32 = p_a.z;
+        let w_aw : f32 = p_a.w;
+        let w_bx : f32 = p_b.x;
+        let w_by : f32 = p_b.y;
+        let w_bz : f32 = p_b.z;
+        let w_bw : f32 = p_b.w;
+        #f32x4(w_aw * w_bx + w_ax * w_bw + w_ay * w_bz - w_az * w_by,
+               w_aw * w_by - w_ax * w_bz + w_ay * w_bw + w_az * w_bx,
+               w_aw * w_bz + w_ax * w_by - w_ay * w_bx + w_az * w_bw,
+               w_aw * w_bw - w_ax * w_bx - w_ay * w_by - w_az * w_bz)
+    }
+
+    /// @p p_v turned by the unit quaternion @p p_q.
+    fn qrot(p_q: f32x4, p_v: f32x3) -> f32x3 {
+        let w_u : f32x3 = #f32x3(p_q.x, p_q.y, p_q.z);
+        let w_w : f32 = p_q.w;
+        let w_t : f32x3 = cross(w_u, p_v) * #f32x3(2.0, 2.0, 2.0);
+        p_v + w_t * w_w.xxx + cross(w_u, w_t)
+    }
+
+    /// A turn of @p p_angle radians about the unit @p p_axis.
+    fn qaxis(p_axis: f32x3, p_angle: f32) -> f32x4 {
+        let w_h : f32 = p_angle * 0.5;
+        let w_s : f32 = radians.sin(w_h);
+        #f32x4(p_axis.x * w_s, p_axis.y * w_s, p_axis.z * w_s, radians.cos(w_h))
+    }
+
+    /// The rotation taking the unit axes to @p p_x, @p p_y, @p p_z (Shepperd).
+    fn quat_from_axes(p_x: f32x3, p_y: f32x3, p_z: f32x3) -> f32x4 {
+        let w_xx : f32 = p_x.x;
+        let w_xy : f32 = p_x.y;
+        let w_xz : f32 = p_x.z;
+        let w_yx : f32 = p_y.x;
+        let w_yy : f32 = p_y.y;
+        let w_yz : f32 = p_y.z;
+        let w_zx : f32 = p_z.x;
+        let w_zy : f32 = p_z.y;
+        let w_zz : f32 = p_z.z;
+        let w_tw : f32 = 1.0 + w_xx + w_yy + w_zz;
+        let w_tx : f32 = 1.0 + w_xx - w_yy - w_zz;
+        let w_ty : f32 = 1.0 - w_xx + w_yy - w_zz;
+        let w_tz : f32 = 1.0 - w_xx - w_yy + w_zz;
+        let w_sw : f32 = sqrt(max(w_tw, 0.000000000001)) * 2.0;
+        let w_sx : f32 = sqrt(max(w_tx, 0.000000000001)) * 2.0;
+        let w_sy : f32 = sqrt(max(w_ty, 0.000000000001)) * 2.0;
+        let w_sz : f32 = sqrt(max(w_tz, 0.000000000001)) * 2.0;
+        let w_qw : f32x4 = #f32x4((w_yz - w_zy) / w_sw, (w_zx - w_xz) / w_sw, (w_xy - w_yx) / w_sw, 0.25 * w_sw);
+        let w_qx : f32x4 = #f32x4(0.25 * w_sx, (w_yx + w_xy) / w_sx, (w_zx + w_xz) / w_sx, (w_yz - w_zy) / w_sx);
+        let w_qy : f32x4 = #f32x4((w_yx + w_xy) / w_sy, 0.25 * w_sy, (w_zy + w_yz) / w_sy, (w_zx - w_xz) / w_sy);
+        let w_qz : f32x4 = #f32x4((w_zx + w_xz) / w_sz, (w_zy + w_yz) / w_sz, 0.25 * w_sz, (w_xy - w_yx) / w_sz);
+        let w_bw : bool = (w_tw >= w_tx) & (w_tw >= w_ty) & (w_tw >= w_tz);
+        let w_bx : bool = (w_tx >= w_ty) & (w_tx >= w_tz);
+        let w_by : bool = w_ty >= w_tz;
+        select(w_bw, w_qw, select(w_bx, w_qx, select(w_by, w_qy, w_qz)))
+    }
+
+    /// The shortest arc taking @p p_a onto @p p_b (`Math_OrientationFromAxes`):
+    /// the identity within 2.56 degrees, a half turn about X when opposite.
+    fn arc(p_a: f32x3, p_b: f32x3) -> f32x4 {
+        let w_a : f32x3 = unit_or(p_a, #f32x3(0.0, 0.0, 1.0));
+        let w_b : f32x3 = unit_or(p_b, #f32x3(0.0, 0.0, 1.0));
+        let w_d : f32 = dot(w_a, w_b);
+        let w_c : f32x3 = cross(w_a, w_b);
+        let w_r : f32 = sqrt(max((w_d + 1.0) * 2.0, 0.000000000001));
+        let w_q : f32x4 = #f32x4(w_c.x / w_r, w_c.y / w_r, w_c.z / w_r, w_r * 0.5);
+        select(w_d > 0.999, #f32x4(0.0, 0.0, 0.0, 1.0), select(w_d < -0.999, #f32x4(1.0, 0.0, 0.0, 0.0), w_q))
+    }
+
+    /// `SelectFrameAxis`: the candidate at unit length, else the fallback,
+    /// else world X.
+    fn pick_axis(p_candidate: f32x3, p_fallback: f32x3) -> f32x3 {
+        let w_c2 : f32 = dot(p_candidate, p_candidate);
+        let w_f2 : f32 = dot(p_fallback, p_fallback);
+        let w_cl : f32 = sqrt(max(w_c2, 0.000000000001));
+        let w_fb : f32x3 = select(w_f2 < 0.000001, #f32x3(1.0, 0.0, 0.0), p_fallback);
+        select(w_c2 >= 0.000001, p_candidate / w_cl.xxx, w_fb)
+    }
+
+    /// Whether @p p_n is not along world up, so the across and along frames
+    /// exist.
+    fn frames_ok(p_n: f32x3, p_about: f32x3) -> bool {
+        let w_c : f32x3 = cross(p_n, p_about);
+        sqrt(dot(w_c, w_c)) > 0.000001
+    }
+
+    /// Modes 3-6 (`FrameAcrossAxis`): the quad stands across @p p_n. Its right.
+    fn across_right(p_n: f32x3) -> f32x3 {
+        let w_c : f32x3 = unit_or(cross(p_n, #f32x3(0.0, 0.0, 1.0)), #f32x3(1.0, 0.0, 0.0));
+        w_c * #f32x3(-1.0, -1.0, -1.0)
+    }
+
+    /// Its up: `c x n`, at unit length where it has one.
+    fn across_up(p_n: f32x3) -> f32x3 {
+        let w_c : f32x3 = unit_or(cross(p_n, #f32x3(0.0, 0.0, 1.0)), #f32x3(1.0, 0.0, 0.0));
+        let w_d : f32x3 = cross(w_c, p_n);
+        unit_or(w_d, w_d)
+    }
+
+    /// Modes 2, 11, 12 (`FrameAlongAxis`): the quad stretches along @p p_n and
+    /// faces @p p_about. Its right; its up is @p p_n.
+    fn along_right(p_n: f32x3, p_about: f32x3, p_negate: f32) -> f32x3 {
+        let w_c : f32x3 = unit_or(cross(p_n, p_about), #f32x3(1.0, 0.0, 0.0));
+        w_c * #f32x3(p_negate, p_negate, p_negate)
+    }
+
+    /// Mode 13's right: across the camera, flat; its up is world Z.
+    fn vertical_right(p_forward: f32x3) -> f32x3 {
+        let w_fx : f32 = p_forward.x;
+        let w_fy : f32 = p_forward.y;
+        let w_l : f32 = sqrt(w_fx * w_fx + w_fy * w_fy);
+        let w_lg : f32 = max(w_l, 0.000000000001);
+        select(w_l > 0.000001, #f32x3(w_fy / w_lg, 0.0 - w_fx / w_lg, 0.0), #f32x3(1.0, 0.0, 0.0))
+    }
+
+    // An actor particle's turn (`BuildChildOrientation`): the columns of the
+    // gated arms, `c = unit(a x b)` then a cross back. @p p_fallback where
+    // the first cross collapses (the system's own turn).
+
+    /// Mode 0 (`OrientBillboard`): columns `(-f, c, -f x c)`, `c = f x up`.
+    fn child_facing(p_forward: f32x3, p_fallback: f32x4) -> f32x4 {
+        let w_u : f32x3 = p_forward * #f32x3(-1.0, -1.0, -1.0);
+        let w_c0 : f32x3 = cross(p_forward, #f32x3(0.0, 0.0, 1.0));
+        let w_ok : bool = sqrt(dot(w_c0, w_c0)) > 0.000001;
+        let w_c : f32x3 = unit_or(w_c0, #f32x3(0.0, 1.0, 0.0));
+        let w_d : f32x3 = cross(w_u, w_c);
+        select(w_ok, quat_from_axes(w_u, w_c, unit_or(w_d, w_d)), p_fallback)
+    }
+
+    /// Modes 2, 11, 12 and 13 (`GatedFrame`): columns `(n, c, n x c)`,
+    /// `c = up x n`.
+    fn child_gated(p_n: f32x3, p_fallback: f32x4) -> f32x4 {
+        let w_c0 : f32x3 = cross(#f32x3(0.0, 0.0, 1.0), p_n);
+        let w_ok : bool = sqrt(dot(w_c0, w_c0)) > 0.000001;
+        let w_c : f32x3 = unit_or(w_c0, #f32x3(0.0, 1.0, 0.0));
+        let w_d : f32x3 = cross(p_n, w_c);
+        select(w_ok, quat_from_axes(p_n, w_c, unit_or(w_d, w_d)), p_fallback)
+    }
+
+    /// Modes 3-6 (`GatedFrameAcross`): columns `(c x n, c, n)`, `c = up x n`.
+    fn child_across(p_n: f32x3, p_fallback: f32x4) -> f32x4 {
+        let w_c0 : f32x3 = cross(#f32x3(0.0, 0.0, 1.0), p_n);
+        let w_ok : bool = sqrt(dot(w_c0, w_c0)) > 0.000001;
+        let w_c : f32x3 = unit_or(w_c0, #f32x3(0.0, 1.0, 0.0));
+        let w_d : f32x3 = cross(w_c, p_n);
+        select(w_ok, quat_from_axes(unit_or(w_d, w_d), w_c, p_n), p_fallback)
+    }
+
+    /// The spinning seat (`SpinBirthSeat`): the across-axis frame of the
+    /// negated camera direction, as a quaternion.
+    fn spin_seat(p_forward: f32x3, p_axis: f32x3) -> f32x4 {
+        let w_n : f32x3 = pick_axis(p_forward * #f32x3(-1.0, -1.0, -1.0), p_axis);
+        let w_r : f32x3 = across_right(w_n);
+        let w_u : f32x3 = across_up(w_n);
+        quat_from_axes(w_r, w_u, w_n)
+    }
+}

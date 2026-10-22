@@ -40,10 +40,23 @@ enum class CornGeneratedTexture : unsigned char {
     /// `Lit.SpecularMap` for 12.1's lit particles: an ORM of full roughness
     /// and no metal, the diffuse-only surface the client lights.
     LitOrm,
+    /// AlphaRemap's maps for Diablo III's alpha (`ps_legacy`): the chain's
+    /// gain `g` and the clamp after it, then the dissolve tail,
+    /// `min(1, min(1, g·u)^(10·v))` over (alpha, channel 6), row 0 no tail.
+    /// One map per `g = 2^k`, `D3AlphaLut + k`.
+    D3AlphaLut,
+    D3AlphaLutLast = D3AlphaLut + 8,
 };
 
 /// The file name a generated texture is written under, in the effects' folder.
 const char* CornGeneratedName(CornGeneratedTexture texture);
+
+/// The Diablo III alpha map for a chain gain of @p gain (a power of two,
+/// clamped to the maps there are).
+CornGeneratedTexture D3AlphaLutFor(f32 gain);
+
+/// The gain @p texture applies, for a Diablo III alpha map; 0 for any other.
+f32 D3AlphaLutGain(CornGeneratedTexture texture);
 
 /// What the host made of the other models an emitter names, before planning
 /// (the writer reads no file).

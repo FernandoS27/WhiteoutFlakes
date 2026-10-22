@@ -71,37 +71,46 @@ void FillFromEvent(const d3n::TriggerEvent& ev, ResolvedEffect& r) {
     r.animTag = ev.dwUnknown14C;
 }
 
-/// Which items of @p grp fire.
+/// Which items of @p grp fire; true when they are a choice of one, by weight,
+/// that @p choices asked to keep whole.
 ///
 /// `EffectGroup_Play` (0x710008B230) switches on eSelectMode over sixteen
 /// cases, and ten of them read live actor state — the monster's quality, its
 /// equipped rune, a tag-map value. A viewer has none of that. Rather than
 /// invent an actor, each of those takes the branch the engine itself takes
 /// when its query comes back empty: item 0.
-void SelectItems(const d3n::EffectGroup& grp, std::string_view lookName,
+bool SelectItems(const d3n::EffectGroup& grp, std::string_view lookName, bool choices,
                  std::vector<usize>& out) {
     const usize n = grp.arEffectItems.size();
     if (n == 0)
-        return;
+        return false;
 
     switch (grp.eSelectMode) {
     case 2: // 4,888 of 6,426 files, and the constructor's default.
         out.resize(n);
         for (usize i = 0; i < n; ++i)
             out[i] = i;
-        return;
+        return false;
 
     case 0:
     case 1: {
-        // Weighted-random over nWeight (mode 1 repeats the draw). Deterministic
-        // stand-in: the first item of maximal weight, which is what a uniform
-        // 100/100/100 group — 30,254 of 30,463 items — makes every draw anyway.
+        // Weighted-random over nWeight (mode 1 repeats the draw), which the
+        // caller draws at each play when it keeps the choice.
+        if (choices && n >= 2) {
+            out.resize(n);
+            for (usize i = 0; i < n; ++i)
+                out[i] = i;
+            return true;
+        }
+        // The stand-in: the first item of maximal weight, which is what a
+        // uniform 100/100/100 group — 30,254 of 30,463 items — makes every
+        // draw anyway.
         usize best = 0;
         for (usize i = 1; i < n; ++i)
             if (grp.arEffectItems[i].nWeight > grp.arEffectItems[best].nWeight)
                 best = i;
         out.push_back(best);
-        return;
+        return false;
     }
 
     case 10:
@@ -111,18 +120,40 @@ void SelectItems(const d3n::EffectGroup& grp, std::string_view lookName,
             if (!grp.arEffectItems[i].szLookLink.empty() &&
                 IEquals(grp.arEffectItems[i].szLookLink, lookName))
                 out.push_back(i);
-        return;
+        return false;
 
     default:
         // 3, 5, 7, 9, 11, 12, 13, 14, 15, 16, 17 — quality, rune, tag map,
         // view mode. 1,449 files between them.
         out.push_back(0);
-        return;
+        return false;
     }
 }
 
-void Expand(const d3n::TriggerEvent& ev, D3SnoCache& cache, std::string_view lookName, int depth,
-            std::unordered_set<i32>& visited, i32 fromGroup, i32 weight, i32 baseDelay,
+/// What the groups above an item pass down to it.
+struct Outer {
+    i32 fromGroup = -1;
+    i32 weight = 100;
+    /// The group was itself played after its own delay, and its items wait
+    /// theirs on top (`TriggerEvent_QueueOrPlay` S:0x71000C80F0 each time); it
+    /// rolled its own chance first.
+    i32 delay = 0;
+    i32 range = 0;
+    f32 chance = 1.0f;
+    i32 choice = -1;
+    i32 member = 0;
+    i32 memberWeight = 100;
+};
+
+struct ExpandState {
+    D3SnoCache& cache;
+    std::string_view lookName;
+    bool choices = false;
+    i32 nextChoice = 0;
+    std::unordered_set<i32> visited;
+};
+
+void Expand(const d3n::TriggerEvent& ev, ExpandState& s, int depth, const Outer& outer,
             std::vector<ResolvedEffect>& out) {
     // 813 shipped items are authored to never fire. That is a decision, not a
     // die roll, so it is honoured here where the roll is not.
@@ -133,14 +164,24 @@ void Expand(const d3n::TriggerEvent& ev, D3SnoCache& cache, std::string_view loo
     const i32 handle = ev.tPayload.dwNameHandle;
     const i32 type = ev.eTriggerType;
 
+    const auto fill = [&](ResolvedEffect& r) {
+        FillFromEvent(ev, r);
+        r.tmDelayMin += outer.delay;
+        // Two spreads drawn one after the other, held as one of their sum.
+        r.tmDelayRange = std::max(0, r.tmDelayRange) + outer.range;
+        r.chance *= outer.chance;
+        r.fromEffectGroup = outer.fromGroup;
+        r.weight = outer.weight;
+        r.choice = outer.choice;
+        r.choiceMember = outer.member;
+        r.choiceWeight = outer.memberWeight;
+    };
+
     // A stop names no payload, only the key of what it ends.
     if (IsD3StopTrigger(type)) {
         ResolvedEffect r;
-        FillFromEvent(ev, r);
+        fill(r);
         r.kind = ResolvedEffect::Kind::Stop;
-        r.tmDelayMin += baseDelay;
-        r.fromEffectGroup = fromGroup;
-        r.weight = weight;
         out.push_back(std::move(r));
         return;
     }
@@ -151,35 +192,51 @@ void Expand(const d3n::TriggerEvent& ev, D3SnoCache& cache, std::string_view loo
         if (group != kGroupParticle && group != kGroupActor)
             return;
         ResolvedEffect r;
-        FillFromEvent(ev, r);
+        fill(r);
         r.kind = (group == kGroupActor) ? ResolvedEffect::Kind::Actor
                                         : ResolvedEffect::Kind::Particle;
         r.sno = handle;
-        // The group was itself played after its own delay, and its items wait
-        // theirs on top (`TriggerEvent_QueueOrPlay` S:0x71000C80F0 each time).
-        r.tmDelayMin += baseDelay;
-        r.fromEffectGroup = fromGroup;
-        r.weight = weight;
         out.push_back(std::move(r));
         return;
     }
 
     if (type != kTriggerPlayEffectGroup || group != kGroupEffectGroup || depth >= kMaxDepth ||
-        !visited.insert(handle).second)
+        !s.visited.insert(handle).second)
         return;
 
-    auto grp = cache.EffectGroup(handle);
+    auto grp = s.cache.EffectGroup(handle);
     if (!grp)
         return;
 
     std::vector<usize> picked;
-    SelectItems(*grp, lookName, picked);
-    const i32 delay = baseDelay + ev.tConditions.tmDelayMin;
+    // A choice inside a choice takes the stand-in: the outer draw already
+    // decided which of its members plays.
+    const bool choice = SelectItems(*grp, s.lookName, s.choices && outer.choice < 0, picked);
+    Outer inner = outer;
+    inner.fromGroup = handle;
+    inner.delay = outer.delay + ev.tConditions.tmDelayMin;
+    inner.range = outer.range + std::max(0, ev.tConditions.tmDelayRange);
+    inner.chance = outer.chance * static_cast<f32>(ev.tConditions.nChance & 0xFF) / 255.0f;
+    if (choice)
+        inner.choice = s.nextChoice++;
     for (usize i : picked) {
         const auto& item = grp->arEffectItems[i];
-        Expand(item.tEvent.tEvent, cache, lookName, depth + 1, visited, handle, item.nWeight,
-               delay, out);
+        inner.weight = item.nWeight;
+        if (choice) {
+            inner.member = static_cast<i32>(i);
+            inner.memberWeight = item.nWeight;
+        }
+        Expand(item.tEvent.tEvent, s, depth + 1, inner, out);
     }
+}
+
+/// The first choice id free in @p out, so a second expansion into the same
+/// list cannot reuse one.
+i32 FirstFreeChoice(const std::vector<ResolvedEffect>& out) {
+    i32 next = 0;
+    for (const ResolvedEffect& r : out)
+        next = std::max(next, r.choice + 1);
+    return next;
 }
 
 } // namespace
@@ -293,13 +350,15 @@ bool SplitD3WeaponAlias(std::string_view hardpoint, std::string_view& weapon,
 }
 
 void ExpandD3TriggerEvent(const d3n::TriggerEvent& ev, D3SnoCache& cache,
-                          std::string_view lookName, std::vector<ResolvedEffect>& out) {
-    std::unordered_set<i32> visited;
-    Expand(ev, cache, lookName, 0, visited, -1, 100, 0, out);
+                          std::string_view lookName, std::vector<ResolvedEffect>& out,
+                          bool choices) {
+    ExpandState state{cache, lookName, choices, FirstFreeChoice(out), {}};
+    Expand(ev, state, 0, Outer{}, out);
 }
 
 std::vector<ResolvedEffect> ResolveActorEffects(const d3n::Actor& actor, i32 msgId,
-                                                D3SnoCache& cache, std::string_view lookName) {
+                                                D3SnoCache& cache, std::string_view lookName,
+                                                bool choices) {
     std::vector<ResolvedEffect> out;
     for (const auto& ev : actor.arMsgTriggeredEvents) {
         if (ev.eMessageType != msgId)
@@ -310,10 +369,52 @@ std::vector<ResolvedEffect> ResolveActorEffects(const d3n::Actor& actor, i32 msg
         // caller, not for this one.
         if (ev.tEvent.tConditions.nSubKey != 0)
             continue;
-        std::unordered_set<i32> visited;
-        Expand(ev.tEvent, cache, lookName, 0, visited, -1, 100, 0, out);
+        ExpandD3TriggerEvent(ev.tEvent, cache, lookName, out, choices);
     }
     return out;
+}
+
+usize PickD3Weighted(std::span<const i32> weights, f32 unit) {
+    i64 total = 0;
+    for (const i32 w : weights)
+        total += std::max(0, w);
+    if (total <= 0 || weights.empty())
+        return 0;
+    const f64 at = std::clamp(static_cast<f64>(unit), 0.0, 1.0) * static_cast<f64>(total);
+    i64 sum = 0;
+    for (usize i = 0; i < weights.size(); ++i) {
+        sum += std::max(0, weights[i]);
+        if (at < static_cast<f64>(sum))
+            return i;
+    }
+    return weights.size() - 1;
+}
+
+void KeepD3Choices(std::vector<ResolvedEffect>& fx, const std::function<f32(i32 choice)>& unitOf) {
+    // Each choice's members in the order they first appear, and their weights.
+    std::vector<std::pair<i32, i32>> picked; // choice, member
+    for (const ResolvedEffect& r : fx) {
+        if (r.choice < 0 ||
+            std::any_of(picked.begin(), picked.end(), [&](const auto& p) { return p.first == r.choice; }))
+            continue;
+        std::vector<i32> members;
+        std::vector<i32> weights;
+        for (const ResolvedEffect& o : fx) {
+            if (o.choice != r.choice || std::find(members.begin(), members.end(), o.choiceMember) != members.end())
+                continue;
+            members.push_back(o.choiceMember);
+            weights.push_back(o.choiceWeight);
+        }
+        picked.emplace_back(r.choice, members[PickD3Weighted(weights, unitOf(r.choice))]);
+    }
+    std::erase_if(fx, [&](const ResolvedEffect& r) {
+        if (r.choice < 0)
+            return false;
+        for (const auto& [choice, member] : picked)
+            if (choice == r.choice)
+                return member != r.choiceMember;
+        return false;
+    });
 }
 
 } // namespace whiteout::flakes::io::d3

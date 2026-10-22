@@ -188,13 +188,35 @@ std::vector<CfxCurveKey> M2CornCellCurve(const cross::M2CellReader& reader) {
 }
 
 const char* CornGeneratedName(CornGeneratedTexture texture) {
+    static constexpr const char* kD3Alpha[] = {"d3_alpha.dds",     "d3_alpha_x2.dds",  "d3_alpha_x4.dds",
+                                               "d3_alpha_x8.dds",  "d3_alpha_x16.dds", "d3_alpha_x32.dds",
+                                               "d3_alpha_x64.dds", "d3_alpha_x128.dds", "d3_alpha_x256.dds"};
+    static_assert(std::size(kD3Alpha) == static_cast<usize>(CornGeneratedTexture::D3AlphaLutLast) -
+                                             static_cast<usize>(CornGeneratedTexture::D3AlphaLut) + 1);
+    if (texture >= CornGeneratedTexture::D3AlphaLut && texture <= CornGeneratedTexture::D3AlphaLutLast)
+        return kD3Alpha[static_cast<usize>(texture) - static_cast<usize>(CornGeneratedTexture::D3AlphaLut)];
     switch (texture) {
     case CornGeneratedTexture::CutoffLut:
         return "wow_alpha_cutoff.dds";
     case CornGeneratedTexture::LitOrm:
         return "wow_lit_orm.dds";
+    default:
+        break;
     }
     return "";
+}
+
+CornGeneratedTexture D3AlphaLutFor(f32 gain) {
+    const i32 k = std::clamp(static_cast<i32>(std::lround(std::log2(std::max(gain, 1.0f)))), 0,
+                             static_cast<i32>(CornGeneratedTexture::D3AlphaLutLast) -
+                                 static_cast<i32>(CornGeneratedTexture::D3AlphaLut));
+    return static_cast<CornGeneratedTexture>(static_cast<i32>(CornGeneratedTexture::D3AlphaLut) + k);
+}
+
+f32 D3AlphaLutGain(CornGeneratedTexture texture) {
+    if (texture < CornGeneratedTexture::D3AlphaLut || texture > CornGeneratedTexture::D3AlphaLutLast)
+        return 0.0f;
+    return std::exp2(static_cast<f32>(static_cast<i32>(texture) - static_cast<i32>(CornGeneratedTexture::D3AlphaLut)));
 }
 
 std::string M2CornRefusal(const wem::M2ParticleEmitterPayload& e) {

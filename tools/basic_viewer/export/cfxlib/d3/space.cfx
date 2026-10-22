@@ -1,0 +1,101 @@
+// d3/space.cfx — where a Diablo III particle is born and the frames it moves in
+// (D3_CORN_EXPORT_DESIGN.md §4, §5).
+//
+// The effect rides the hardpoint's node, and the game places an effect at
+// `R_z(+90°) · node`: a vector of the hardpoint's (the emitter's) frame,
+// (x, y, z), is the effect's (y, -x, z). The emitter's CURRENT transform is
+// read through `w2l` alone, as `wow.now_to_world` does (M2_CORN_EMITTER_DESIGN.md
+// §5), whichever transform the runtime gives `l2w` in a child layer.
+// Lengths here are in sim units unless a function says `.prt` units.
+
+namespace d3 {
+
+    /// A direction of the emitter's frame in the world, by the transform at
+    /// the particle's birth.
+    fn emitter_dir(p_v: f32x3) -> f32x3 {
+        let w_x : f32 = p_v.x;
+        let w_y : f32 = p_v.y;
+        let w_z : f32 = p_v.z;
+        let w_d : f32x3 = xform_l2w_d_masked(#f32x3(w_y, 0.0 - w_x, w_z), 18);
+        w_d
+    }
+
+    /// A direction of the emitter's frame in the world, by its current transform.
+    fn emitter_dir_now(p_v: f32x3) -> f32x3 {
+        let w_x : f32 = p_v.x;
+        let w_y : f32 = p_v.y;
+        let w_z : f32 = p_v.z;
+        let w_e : f32x3 = #f32x3(w_y, 0.0 - w_x, w_z);
+        let w_rx : f32x3 = xform_w2l_d_masked(#f32x3(1.0, 0.0, 0.0), 66);
+        let w_ry : f32x3 = xform_w2l_d_masked(#f32x3(0.0, 1.0, 0.0), 66);
+        let w_rz : f32x3 = xform_w2l_d_masked(#f32x3(0.0, 0.0, 1.0), 66);
+        #f32x3(dot(w_rx, w_e), dot(w_ry, w_e), dot(w_rz, w_e))
+    }
+
+    /// A world direction in the emitter's frame, by its current transform.
+    fn to_emitter_now(p_v: f32x3) -> f32x3 {
+        let w_e : f32x3 = xform_w2l_d_masked(p_v, 66);
+        let w_x : f32 = w_e.x;
+        let w_y : f32 = w_e.y;
+        let w_z : f32 = w_e.z;
+        #f32x3(0.0 - w_y, w_x, w_z)
+    }
+
+    /// The emitter's origin now, in the world.
+    fn origin_now() -> f32x3 {
+        let w_o : f32x3 = xform_w2l_f_masked(#f32x3(0.0, 0.0, 0.0), 67);
+        let w_rx : f32x3 = xform_w2l_d_masked(#f32x3(1.0, 0.0, 0.0), 66);
+        let w_ry : f32x3 = xform_w2l_d_masked(#f32x3(0.0, 1.0, 0.0), 66);
+        let w_rz : f32x3 = xform_w2l_d_masked(#f32x3(0.0, 0.0, 1.0), 66);
+        let w_q : f32x3 = w_o * #f32x3(-1.0, -1.0, -1.0);
+        #f32x3(dot(w_rx, w_q), dot(w_ry, w_q), dot(w_rz, w_q))
+    }
+
+    // --- The emitter shapes (`ParticleSystem_SampleEmitterShape`), in `.prt`
+    // units and the WORLD's axes: the engine adds them to the base unturned.
+
+    /// An area-uniform radius in the annulus from @p p_inner, @p p_thick wide;
+    /// none at all when the annulus has no width.
+    fn annulus(p_inner: f32, p_thick: f32) -> f32 {
+        let w_outer : f32 = p_inner + p_thick;
+        let w_safe : f32 = select(w_outer < 0.000001, 1.0, w_outer);
+        let w_f : f32 = p_inner / w_safe;
+        let w_f2 : f32 = w_f * w_f;
+        let w_rem : f32 = 1.0 - w_f2;
+        let w_u : f32 = rand(0.0, 1.0);
+        let w_t : f32 = select(w_rem != 0.0, w_f2 + w_rem * w_u, w_f2);
+        select(w_outer < 0.000001, 0.0, w_outer * sqrt(max(w_t, 0.0)))
+    }
+
+    /// Uniform on the sphere of @p p_r: an elevation through the arcsine of a
+    /// draw in [-1, 1], then the azimuth.
+    fn sphere(p_r: f32) -> f32x3 {
+        let w_u : f32 = rand(0.0, 1.0);
+        let w_el : f32 = radians.asin(w_u + w_u - 1.0);
+        let w_v : f32 = rand(0.0, 1.0);
+        let w_phi : f32 = w_v * 6.2831855;
+        let w_ce : f32 = radians.cos(w_el) * p_r;
+        #f32x3(radians.sin(w_phi) * w_ce, radians.cos(w_phi) * w_ce, radians.sin(w_el) * p_r)
+    }
+
+    /// The +Z half of the same: the elevation draw is in [0, 1].
+    fn hemisphere(p_r: f32) -> f32x3 {
+        let w_u : f32 = rand(0.0, 1.0);
+        let w_el : f32 = radians.asin(w_u);
+        let w_v : f32 = rand(0.0, 1.0);
+        let w_phi : f32 = w_v * 6.2831855;
+        let w_ce : f32 = radians.cos(w_el) * p_r;
+        #f32x3(radians.sin(w_phi) * w_ce, radians.cos(w_phi) * w_ce, radians.sin(w_el) * p_r)
+    }
+
+    /// On the circle of @p p_r in XY at azimuth @p p_phi.
+    fn circle(p_r: f32, p_phi: f32) -> f32x3 {
+        #f32x3(radians.cos(p_phi) * p_r, radians.sin(p_phi) * p_r, 0.0)
+    }
+
+    /// Uniform between @p p_lo and @p p_hi; no draw where they agree.
+    fn span(p_lo: f32, p_hi: f32) -> f32 {
+        let w_u : f32 = rand(0.0, 1.0);
+        select(p_hi - p_lo != 0.0, p_lo + (p_hi - p_lo) * w_u, p_lo)
+    }
+}

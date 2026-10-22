@@ -205,7 +205,8 @@ struct MdxExportOptions {
     std::function<std::optional<Vector4f>(const wem::TextureRef& texture)> textureMean;
 
     /// The World of Warcraft emitters' crossing before PRE2, run on the staged
-    /// document when the version is 1800 (M2_CORN_EMITTER_DESIGN.md §2). The
+    /// document when the version is 1800 (M2_CORN_EMITTER_DESIGN.md §2), and
+    /// on a Diablo III one's (D3_CORN_EXPORT_DESIGN.md §2). The
     /// `M2ParticleEmitter` nodes it leaves cross to PRE2 as before. Unset, all
     /// of them do.
     std::function<void(wem::Document& staged, wem::Diagnostics& diagnostics)> crossParticles;
