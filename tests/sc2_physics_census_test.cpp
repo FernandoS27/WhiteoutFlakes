@@ -166,6 +166,9 @@ TEST_CASE("the switch rule reads every shipped body as StarCraft II does", "[.sc
                         document.models[0].physics.bodies.size(), original.rigidBodies.size());
             continue;
         }
+        // The game's actor drops a death model whole, which its stage alone never does.
+        if (wem::IsDeathModel(document, 0))
+            continue;
         ++models;
         // The bodies the stage links: the first on each bone, StarCraft II's.
         const std::size_t boneCount = original.bones.size();

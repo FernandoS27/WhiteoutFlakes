@@ -323,7 +323,9 @@ WemStagingResult StageWemDocument(const wem::Document& source, wem::ProfileId pr
     // either step does, which is what makes the order a matter of reporting
     // rather than of correctness.
     if (options.rescale != 1.0f) {
-        const wem::RescaleResult rescale = wem::RescaleDocument(mutate(), options.rescale);
+        // A move speed in the units the target game states one in.
+        const f32 speed = options.rescale * wem::MoveSpeedUnitsBetween(source.defaultProfile, profile);
+        const wem::RescaleResult rescale = wem::RescaleDocument(mutate(), options.rescale, speed);
         result.diagnostics.append(rescale.diagnostics);
         if (!rescale.ok) {
             result.error = "could not be rescaled";
