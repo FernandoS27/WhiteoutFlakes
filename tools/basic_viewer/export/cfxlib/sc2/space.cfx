@@ -1,0 +1,80 @@
+// sc2/space.cfx — the emitter's frame (SC2_CORN_EXPORT_DESIGN.md §3.4).
+//
+// The game places an effect at `R_z(+90°) · node`, which is the basis change
+// from StarCraft II's model space to Warcraft III's: a vector of the emitter's
+// own frame IS the effect's, as World of Warcraft's is (`wow.birth_to_world`).
+// The node's scale arrives as `Game.Scale` (popcornScaling), so the transforms
+// below carry rotation and translation only. Lengths are in sim units, one
+// StarCraft II unit each.
+
+namespace sc2 {
+
+    /// A direction of the emitter's frame in the world, by its transform at the
+    /// particle's birth.
+    fn dir_birth(p_v: f32x3) -> f32x3 {
+        let w_d : f32x3 = xform_l2w_d_masked(p_v, 18);
+        w_d
+    }
+
+    /// The emitter's CURRENT frame, read through `w2l` alone (`w2l(v) = R^T (v
+    /// - t)`): the rows of `R` are `w2l` of the unit axes, which every layer's
+    /// transform agrees on (M2_CORN_EMITTER_DESIGN.md §15, P0.4).
+    fn dir_now(p_v: f32x3) -> f32x3 {
+        let w_rx : f32x3 = xform_w2l_d_masked(#f32x3(1.0, 0.0, 0.0), 66);
+        let w_ry : f32x3 = xform_w2l_d_masked(#f32x3(0.0, 1.0, 0.0), 66);
+        let w_rz : f32x3 = xform_w2l_d_masked(#f32x3(0.0, 0.0, 1.0), 66);
+        #f32x3(dot(w_rx, p_v), dot(w_ry, p_v), dot(w_rz, p_v))
+    }
+
+    /// A point of the emitter's current frame, in the world.
+    fn point_now(p_v: f32x3) -> f32x3 {
+        let w_o : f32x3 = xform_w2l_f_masked(#f32x3(0.0, 0.0, 0.0), 67);
+        let w_rx : f32x3 = xform_w2l_d_masked(#f32x3(1.0, 0.0, 0.0), 66);
+        let w_ry : f32x3 = xform_w2l_d_masked(#f32x3(0.0, 1.0, 0.0), 66);
+        let w_rz : f32x3 = xform_w2l_d_masked(#f32x3(0.0, 0.0, 1.0), 66);
+        let w_q : f32x3 = p_v - w_o;
+        #f32x3(dot(w_rx, w_q), dot(w_ry, w_q), dot(w_rz, w_q))
+    }
+
+    /// The emitter's origin now, in the world.
+    fn origin_now() -> f32x3 {
+        let w_o : f32x3 = xform_w2l_f_masked(#f32x3(0.0, 0.0, 0.0), 67);
+        let w_rx : f32x3 = xform_w2l_d_masked(#f32x3(1.0, 0.0, 0.0), 66);
+        let w_ry : f32x3 = xform_w2l_d_masked(#f32x3(0.0, 1.0, 0.0), 66);
+        let w_rz : f32x3 = xform_w2l_d_masked(#f32x3(0.0, 0.0, 1.0), 66);
+        let w_q : f32x3 = w_o * #f32x3(-1.0, -1.0, -1.0);
+        #f32x3(dot(w_rx, w_q), dot(w_ry, w_q), dot(w_rz, w_q))
+    }
+
+    /// @p p_v at unit length; @p p_fallback where it has none.
+    fn unit_or(p_v: f32x3, p_fallback: f32x3) -> f32x3 {
+        let w_l : f32 = sqrt(dot(p_v, p_v));
+        let w_lg : f32 = max(w_l, 0.000000000001);
+        select(w_l > 0.0, p_v / w_lg.xxx, p_fallback)
+    }
+
+    /// `vs::Normalize3`: no guard, as the shader has none; a zero vector is
+    /// the caller's to avoid.
+    fn norm3(p_v: f32x3) -> f32x3 {
+        let w_l : f32 = sqrt(max(dot(p_v, p_v), 0.000000000000000001));
+        p_v / w_l.xxx
+    }
+
+    /// The quad's frame for a facing type (`UnpackNormals`, types 2/3/8):
+    /// forward off the vector with the `1e-4` on y, right off world z.
+    fn face_forward(p_v: f32x3) -> f32x3 {
+        norm3(p_v + #f32x3(0.0, 0.0001, 0.0))
+    }
+
+    fn face_right(p_forward: f32x3) -> f32x3 {
+        norm3(cross(#f32x3(0.0, 0.0, 1.0), p_forward))
+    }
+
+    /// @p p_up turned by the shader's `MakeRotation(angle, forward)` as a row
+    /// vector, i.e. by `-angle` about forward: `up·cos + right·sin`.
+    fn turn_up(p_up: f32x3, p_right: f32x3, p_angle: f32) -> f32x3 {
+        let w_c : f32 = radians.cos(p_angle);
+        let w_s : f32 = radians.sin(p_angle);
+        p_up * w_c.xxx + p_right * w_s.xxx
+    }
+}

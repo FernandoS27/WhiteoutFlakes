@@ -1,0 +1,116 @@
+// sc2/ribbon.cfx — a StarCraft II ribbon's node: its launch, its frame and its
+// spline (SC2_RIBBON_CORN_EXPORT_DESIGN.md §5–§7), restated from the viewer's
+// oracle-replayed kernels: `YawPitchBasis`, `WriteHead` and `EmitGate`
+// (src/renderer/ribbon/ribbon_stages_sc2.cpp), `vs::BuildFrame` and
+// `vs::TwistAngle` (src/renderer/sc2/sc2_element_math.h), `SplinePointAt` and
+// `SplineUpSc2` (src/renderer/ribbon/ribbon_build.cpp).
+//
+// Angles in degrees where SC2 authors them so (yaw, pitch), radians for the
+// twist. Lengths in sim units.
+
+namespace sc2 {
+
+    /// `v·YawPitchBasis`: the emission basis (`Math_MatrixFromYawPitchRoll`,
+    /// roll 0) as the engine multiplies a row vector by it. @p p_a2 is the
+    /// pitch and @p p_a3 the yaw, or the other way round under `SwapYawPitch`,
+    /// which the writer decides.
+    fn rib_basis(p_v: f32x3, p_a2: f32, p_a3: f32) -> f32x3 {
+        let w_a : f32 = p_a2 * 0.017453292;
+        let w_b : f32 = p_a3 * 0.017453292;
+        let w_s2 : f32 = radians.sin(w_a);
+        let w_c2 : f32 = radians.cos(w_a);
+        let w_s3 : f32 = radians.sin(w_b);
+        let w_c3 : f32 = radians.cos(w_b);
+        let w_x : f32 = p_v.x;
+        let w_y : f32 = p_v.y;
+        let w_z : f32 = p_v.z;
+        #f32x3(w_x * w_c3 + w_z * w_s3,
+               w_x * w_s3 * w_s2 + w_y * w_c2 - w_z * w_s2 * w_c3,
+               w_y * w_s2 + w_z * w_c3 * w_c2 - w_x * w_s3 * w_c2)
+    }
+
+    /// The emission direction: the basis's row 2.
+    fn rib_dir(p_a2: f32, p_a3: f32) -> f32x3 {
+        let w_a : f32 = p_a2 * 0.017453292;
+        let w_b : f32 = p_a3 * 0.017453292;
+        let w_s2 : f32 = radians.sin(w_a);
+        let w_c2 : f32 = radians.cos(w_a);
+        let w_s3 : f32 = radians.sin(w_b);
+        let w_c3 : f32 = radians.cos(w_b);
+        #f32x3(w_s3, 0.0 - w_s2 * w_c3, w_c3 * w_c2)
+    }
+
+    /// `UpdateHeadSegment`'s stationary floor: a velocity under 1e-2 long is
+    /// replaced by the emission direction at 1e-4 (techniques 0, 2 and 3).
+    fn rib_floor(p_v: f32x3, p_dir: f32x3) -> f32x3 {
+        let w_sq : f32 = dot(p_v, p_v);
+        select(w_sq < 0.0001, p_dir * #f32x3(0.0001, 0.0001, 0.0001), p_v)
+    }
+
+    /// `v·MakeRotation(angle, axis)`, @p p_axis unit: Rodrigues as the shader's
+    /// row-vector matrix turns it.
+    fn rib_turn(p_v: f32x3, p_axis: f32x3, p_angle: f32) -> f32x3 {
+        let w_c : f32 = radians.cos(p_angle);
+        let w_s : f32 = radians.sin(p_angle);
+        let w_k : f32 = dot(p_v, p_axis) * (1.0 - w_c);
+        p_v * w_c.xxx + p_axis * w_k.xxx + cross(p_v, p_axis) * w_s.xxx
+    }
+
+    /// `vs::TwistAngle`: two-piece linear about the rotation mid time.
+    fn rib_twist(p_t: f32, p_r0: f32, p_r1: f32, p_r2: f32, p_mid: f32) -> f32 {
+        let w_lo : f32 = p_r0 + (p_r1 - p_r0) * p_t / p_mid;
+        let w_hi : f32 = p_r1 + (p_r2 - p_r1) * (p_t - p_mid) / (1.0 - p_mid);
+        select(p_t < p_mid, w_lo, w_hi)
+    }
+
+    /// A billboard's side (`BuildFrame`, type 0, either branch): the tangent
+    /// crossed with the camera's direction, which both branches reduce to.
+    fn rib_side_billboard(p_t: f32x3, p_c: f32x3) -> f32x3 {
+        unit_or(cross(p_t, p_c), #f32x3(0.0, 1.0, 0.0))
+    }
+
+    /// A planar strip's side on the flattened branch (technique 0, splines):
+    /// `normalize(cross(t, up))` turned by the twist about the tangent.
+    fn rib_side_flat(p_t: f32x3, p_up: f32x3, p_twist: f32) -> f32x3 {
+        let w_b : f32x3 = unit_or(cross(p_t, p_up), #f32x3(0.0, 1.0, 0.0));
+        rib_turn(w_b, p_t, p_twist)
+    }
+
+    /// A planar strip's side on the smooth branch (techniques 2, 3 and 4): the
+    /// up itself, turned by the twist about the tangent.
+    fn rib_side_smooth(p_t: f32x3, p_up: f32x3, p_twist: f32) -> f32x3 {
+        rib_turn(p_up, p_t, p_twist)
+    }
+
+    /// The cubic Bezier at @p p_t (`SplinePointAt`), the weights in the
+    /// binary's order.
+    fn rib_bezier(p_c0: f32x3, p_c1: f32x3, p_c2: f32x3, p_c3: f32x3, p_t: f32) -> f32x3 {
+        let w_u : f32 = 1.0 - p_t;
+        let w_0 : f32 = w_u * w_u * w_u;
+        let w_1 : f32 = 3.0 * p_t * w_u * w_u;
+        let w_2 : f32 = 3.0 * p_t * p_t * w_u;
+        let w_3 : f32 = p_t * p_t * p_t;
+        p_c0 * w_0.xxx + p_c1 * w_1.xxx + p_c2 * w_2.xxx + p_c3 * w_3.xxx
+    }
+
+    /// Its derivative: the direction SC2's finite difference of the samples
+    /// takes, up to their spacing.
+    fn rib_bezier_d(p_c0: f32x3, p_c1: f32x3, p_c2: f32x3, p_c3: f32x3, p_t: f32) -> f32x3 {
+        let w_u : f32 = 1.0 - p_t;
+        let w_a : f32 = 3.0 * w_u * w_u;
+        let w_b : f32 = 6.0 * w_u * p_t;
+        let w_c : f32 = 3.0 * p_t * p_t;
+        (p_c1 - p_c0) * w_a.xxx + (p_c2 - p_c1) * w_b.xxx + (p_c3 - p_c2) * w_c.xxx
+    }
+
+    /// The stabilised up of a spline with no noise (`SplineUpSc2`): the mean
+    /// plane normal of the control points, biased along x so that near-colinear
+    /// ones still resolve.
+    fn rib_spline_up(p_c0: f32x3, p_c1: f32x3, p_c2: f32x3, p_c3: f32x3) -> f32x3 {
+        let w_n0 : f32x3 = cross(p_c1 - p_c0, p_c3 - p_c0);
+        let w_n1 : f32x3 = cross(p_c2 - p_c3, p_c0 - p_c3);
+        let w_k : f32 = select(dot(w_n0, w_n1) < 0.0, -1.0, 1.0);
+        let w_n : f32x3 = w_n0 * w_k.xxx + w_n1;
+        unit_or(#f32x3(w_n.x + 1.0, w_n.y, w_n.z), #f32x3(0.0, 0.0, 1.0))
+    }
+}

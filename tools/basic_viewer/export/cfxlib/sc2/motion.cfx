@@ -1,0 +1,67 @@
+// sc2/motion.cfx — a StarCraft II particle's flight, in closed form from its
+// birth state and its age (SC2_CORN_EXPORT_DESIGN.md §5.3).
+//
+// The analytic path (`StepAnalytic`, `vs::CalculateDisplacementAndVelocity`)
+// solves `v' = a - k·v` with `k = max(drag, 0.01) / mass` and `a` the gravity
+// along z; the Euler path (`StepEuler`) steps the same equation with the RAW
+// drag and the vector gravity. Both reduce to
+//
+//     x = x0 + v0 · s1 + a · s2,   v = v0 · e + a · s1,
+//     e = exp(-k·t),  s1 = (1 - e) / k,  s2 = (t - s1) / k,
+//
+// which this file evaluates, with the series where `k·t` is too small for the
+// quotients. Gravity and wind come in as components (cornsyrup trap 5).
+
+namespace sc2 {
+
+    /// `(1 - e^(-k·t)) / k`, t itself as k goes to 0.
+    fn drift_s1(p_k: f32, p_t: f32) -> f32 {
+        let w_x : f32 = p_k * p_t;
+        let w_e : f32 = exp(0.0 - w_x);
+        let w_exact : f32 = (1.0 - w_e) / max(p_k, 0.000001);
+        let w_series : f32 = p_t * (1.0 - w_x * 0.5 + w_x * w_x * 0.16666667);
+        select(w_x < 0.001, w_series, w_exact)
+    }
+
+    /// `(t - s1) / k`, `t²/2` as k goes to 0.
+    fn drift_s2(p_k: f32, p_t: f32) -> f32 {
+        let w_x : f32 = p_k * p_t;
+        let w_e : f32 = exp(0.0 - w_x);
+        let w_ks : f32 = max(p_k, 0.000001);
+        let w_s1 : f32 = (1.0 - w_e) / w_ks;
+        let w_exact : f32 = (p_t - w_s1) / w_ks;
+        let w_series : f32 = p_t * p_t * (0.5 - w_x * 0.16666667 + w_x * w_x * 0.041666668);
+        select(w_x < 0.001, w_series, w_exact)
+    }
+
+    /// The displacement after @p p_t seconds.
+    fn drift(p_v0: f32x3, p_ax: f32, p_ay: f32, p_az: f32, p_k: f32, p_t: f32) -> f32x3 {
+        let w_s1 : f32 = drift_s1(p_k, p_t);
+        let w_s2 : f32 = drift_s2(p_k, p_t);
+        p_v0 * w_s1.xxx + #f32x3(p_ax * w_s2, p_ay * w_s2, p_az * w_s2)
+    }
+
+    /// The velocity after @p p_t seconds.
+    fn drift_vel(p_v0: f32x3, p_ax: f32, p_ay: f32, p_az: f32, p_k: f32, p_t: f32) -> f32x3 {
+        let w_e : f32 = exp(0.0 - p_k * p_t);
+        let w_s1 : f32 = drift_s1(p_k, p_t);
+        p_v0 * w_e.xxx + #f32x3(p_ax * w_s1, p_ay * w_s1, p_az * w_s1)
+    }
+
+    /// The analytic path's `k`: the drag floored at 0.01 over the mass.
+    fn drag_floored(p_drag: f32, p_invMass: f32) -> f32 {
+        max(p_drag, 0.01) * p_invMass
+    }
+
+    /// The tail clamp (`StepAnalytic`, `b_clampedTailLength`): while the particle
+    /// has moved less than its budget from where it was born, its tail is the
+    /// distance moved over its speed and size, never past the authored one.
+    fn tail_clamp(p_tail: f32, p_vel: f32x3, p_disp: f32x3, p_size: f32, p_fixed: f32) -> f32 {
+        let w_speed : f32 = sqrt(dot(p_vel, p_vel));
+        let w_budget : f32 = select(p_fixed > 0.5, p_tail * w_speed * p_size,
+                                    max(p_tail, p_tail * w_speed) * p_size);
+        let w_dist : f32 = sqrt(dot(p_disp, p_disp));
+        let w_short : f32 = min(w_dist / max(w_speed * p_size, 0.000000000001), p_tail);
+        select(w_dist < w_budget, w_short, p_tail)
+    }
+}

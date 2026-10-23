@@ -1,0 +1,126 @@
+// sc2/look.cfx — how a StarCraft II particle looks at a point of its life
+// (SC2_CORN_EXPORT_DESIGN.md §6), restated from the shader's own functions:
+// `vs::InterpolateValue` / `InterpolateValue3` (RibbonParticleCommon.fx) and
+// `FlipbookCell` (Particle.fx), in src/renderer/sc2/sc2_element_math.h and
+// src/renderer/particle/sc2/sc2_kernels_build.cpp.
+//
+// `t` is the particle's age over its life, saturated. The smoothing mode is the
+// writer's to pick: each has its own function, so no branch is left to run.
+
+namespace sc2 {
+
+    /// Mode 0, linear about the mid key.
+    fn keys_linear(p_t: f32, p_a: f32, p_b: f32, p_c: f32, p_mid: f32) -> f32 {
+        let w_lo : f32 = p_a + (p_b - p_a) * (p_t / p_mid);
+        let w_hi : f32 = p_b + (p_c - p_b) * ((p_t - p_mid) / (1.0 - p_mid));
+        select(p_t < p_mid, w_lo, w_hi)
+    }
+
+    fn keys_linear3(p_t: f32, p_a: f32x3, p_b: f32x3, p_c: f32x3, p_mid: f32) -> f32x3 {
+        let w_s : f32 = p_t / p_mid;
+        let w_u : f32 = (p_t - p_mid) / (1.0 - p_mid);
+        let w_lo : f32x3 = p_a + (p_b - p_a) * w_s.xxx;
+        let w_hi : f32x3 = p_b + (p_c - p_b) * w_u.xxx;
+        select(p_t < p_mid, w_lo, w_hi)
+    }
+
+    /// Mode 1, smoothstep about the mid key.
+    fn keys_smooth(p_t: f32, p_a: f32, p_b: f32, p_c: f32, p_mid: f32) -> f32 {
+        let w_s : f32 = p_t / p_mid;
+        let w_u : f32 = (p_t - p_mid) / (1.0 - p_mid);
+        let w_lo : f32 = (p_b - p_a) * (w_s * w_s) * (3.0 - 2.0 * w_s) + p_a;
+        let w_hi : f32 = (p_c - p_b) * (w_u * w_u) * (3.0 - 2.0 * w_u) + p_b;
+        select(p_t < p_mid, w_lo, w_hi)
+    }
+
+    fn keys_smooth3(p_t: f32, p_a: f32x3, p_b: f32x3, p_c: f32x3, p_mid: f32) -> f32x3 {
+        let w_s : f32 = p_t / p_mid;
+        let w_u : f32 = (p_t - p_mid) / (1.0 - p_mid);
+        let w_ss : f32 = w_s * w_s * (3.0 - 2.0 * w_s);
+        let w_uu : f32 = w_u * w_u * (3.0 - 2.0 * w_u);
+        let w_lo : f32x3 = p_a + (p_b - p_a) * w_ss.xxx;
+        let w_hi : f32x3 = p_b + (p_c - p_b) * w_uu.xxx;
+        select(p_t < p_mid, w_lo, w_hi)
+    }
+
+    /// The quadratic Bezier through the three keys.
+    fn bezier(p_a: f32, p_b: f32, p_c: f32, p_t: f32) -> f32 {
+        let w_i : f32 = 1.0 - p_t;
+        w_i * w_i * p_a + 2.0 * p_t * w_i * p_b + p_t * p_t * p_c
+    }
+
+    fn bezier3(p_a: f32x3, p_b: f32x3, p_c: f32x3, p_t: f32) -> f32x3 {
+        let w_i : f32 = 1.0 - p_t;
+        let w_ka : f32 = w_i * w_i;
+        let w_kb : f32 = 2.0 * p_t * w_i;
+        let w_kc : f32 = p_t * p_t;
+        p_a * w_ka.xxx + p_b * w_kb.xxx + p_c * w_kc.xxx
+    }
+
+    /// Mode 2.
+    fn keys_bezier(p_t: f32, p_a: f32, p_b: f32, p_c: f32, p_mid: f32) -> f32 {
+        bezier(p_a, p_b, p_c, p_t)
+    }
+
+    fn keys_bezier3(p_t: f32, p_a: f32x3, p_b: f32x3, p_c: f32x3, p_mid: f32) -> f32x3 {
+        bezier3(p_a, p_b, p_c, p_t)
+    }
+
+    /// Mode 3, linear with the mid key held for `hold` either side of it.
+    fn keys_hold(p_t: f32, p_a: f32, p_b: f32, p_c: f32, p_mid: f32, p_hold: f32) -> f32 {
+        let w_t0 : f32 = p_mid - p_hold;
+        let w_t1 : f32 = p_mid + p_hold;
+        let w_lo : f32 = p_a + (p_b - p_a) * (p_t / w_t0);
+        let w_hi : f32 = p_b + (p_c - p_b) * ((p_t - w_t1) / (1.0 - w_t1));
+        select(p_t < w_t0, w_lo, select(p_t < w_t1, p_b, w_hi))
+    }
+
+    fn keys_hold3(p_t: f32, p_a: f32x3, p_b: f32x3, p_c: f32x3, p_mid: f32, p_hold: f32) -> f32x3 {
+        let w_t0 : f32 = p_mid - p_hold;
+        let w_t1 : f32 = p_mid + p_hold;
+        let w_s : f32 = p_t / w_t0;
+        let w_u : f32 = (p_t - w_t1) / (1.0 - w_t1);
+        let w_lo : f32x3 = p_a + (p_b - p_a) * w_s.xxx;
+        let w_hi : f32x3 = p_b + (p_c - p_b) * w_u.xxx;
+        select(p_t < w_t0, w_lo, select(p_t < w_t1, p_b, w_hi))
+    }
+
+    /// Mode 4 on a scalar: a value substitution and a re-normalised age, the
+    /// clamp on the upper piece alone.
+    fn keys_bezhold(p_t: f32, p_a: f32, p_b: f32, p_c: f32, p_mid: f32, p_hold: f32) -> f32 {
+        let w_t0 : f32 = p_mid - p_hold;
+        let w_t1 : f32 = p_mid + p_hold;
+        let w_lo : f32 = bezier(p_a, p_b, p_b, p_t / w_t0);
+        let w_hi : f32 = bezier(p_b, p_b, p_c, saturate((p_t - w_t1) / (1.0 - w_t1)));
+        select(p_t < w_t0, w_lo, w_hi)
+    }
+
+    /// Mode 4 on a colour: a lerped control point and a flat plateau.
+    fn keys_bezhold3(p_t: f32, p_a: f32x3, p_b: f32x3, p_c: f32x3, p_mid: f32, p_hold: f32) -> f32x3 {
+        let w_t0 : f32 = p_mid - p_hold;
+        let w_t1 : f32 = p_mid + p_hold;
+        let w_h : f32 = p_hold;
+        let w_ca : f32x3 = p_a + (p_b - p_a) * w_h.xxx;
+        let w_cb : f32x3 = p_b + (p_c - p_b) * w_h.xxx;
+        let w_lo : f32x3 = bezier3(p_a, w_ca, p_b, p_t / w_t0);
+        let w_hi : f32x3 = bezier3(p_b, w_cb, p_c, (p_t - w_t1) / (1.0 - w_t1));
+        select(p_t < w_t0, w_lo, select(p_t < w_t1, p_b, w_hi))
+    }
+
+    /// The flip-book cell at @p p_t (`FlipbookCell`): the start run up to the
+    /// mid time, the end run after it, each rounded to the nearest frame, then
+    /// truncated.
+    fn flip_cell(p_t: f32, p_f0: f32, p_f1: f32, p_f2: f32, p_mid: f32) -> f32 {
+        let w_lo : f32 = p_f0 + floor((p_f1 - p_f0) * (p_t / max(p_mid, 0.000001)) + 0.5);
+        let w_hi : f32 = p_f1 + floor((p_f2 - p_f1) * ((p_t - p_mid) / max(1.0 - p_mid, 0.000001)) + 0.5);
+        let w_c : f32 = select(p_t <= p_mid, w_lo, w_hi);
+        w_c - frac(w_c)
+    }
+
+    /// A cell of a grid of @p p_cells, wrapped onto it as a texture that tiles
+    /// wraps it.
+    fn wrap_cell(p_cell: f32, p_cells: f32) -> f32 {
+        let w_q : f32 = floor(p_cell / p_cells);
+        p_cell - w_q * p_cells
+    }
+}

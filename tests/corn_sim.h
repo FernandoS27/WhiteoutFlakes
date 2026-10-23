@@ -86,12 +86,16 @@ public:
     std::vector<Lanes> Field(std::size_t layer, std::string_view name) const;
     /// Every live particle's life ratio, in pool order.
     std::vector<f32> LifeRatios(std::size_t layer) const;
+    /// Every live particle's `SelfID` and its kicker's (`ParentID`), in pool
+    /// order: what a Ribbon renderer strings its strips by.
+    std::vector<std::pair<u64, u64>> Ids(std::size_t layer) const;
 
     /// What a layer's renderers were built with, in their order.
     struct Renderer {
         u32 billboardingMode = 0; ///< 0 ScreenAligned, 2 AxisAligned, 5 PlaneAligned, ...
         bool rotateTexture = false;
         bool size2d = false;
+        bool ribbon = false;
     };
     std::vector<Renderer> Renderers(std::size_t layer) const;
     /// What the runtime reported while ticking (the first 16): an effect whose

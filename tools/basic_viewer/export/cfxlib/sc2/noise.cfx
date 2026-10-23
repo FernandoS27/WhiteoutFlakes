@@ -1,0 +1,120 @@
+// sc2/noise.cfx — StarCraft II's seed-0 noise table (`g_NoiseTable`), read the
+// way the engine reads it (SC2_RIBBON_CORN_EXPORT_DESIGN.md §9), restated from
+// `NoiseTable::Sample3D`, `Sample1D` and `ribbon::sc2::NoiseDisplacement`
+// (src/renderer/sc2/sc2_element.cpp, src/renderer/ribbon/ribbon_build.cpp).
+//
+// The table is a pure function of its seed, so the writer bakes it into three
+// curves keyed at the integers 0-255, which the layer names as samplers:
+// `w_snp` the permutation, `w_sng` the unit 3-D gradients, `w_sn1` the raw 1-D
+// ones. A permutation entry is read back rounded, so a curve's lerp at its own
+// key cannot slip an index.
+//
+// The +4096 bias, the truncation and the two spellings of the fade are the
+// engine's: in float32 they are not interchangeable.
+
+namespace sc2 {
+
+    fn noise_perm(p_i: i32) -> i32 {
+        needs {
+            "w_snp" : samplerCurve1C;
+        }
+        let w_k : f32 = (p_i & 255) as f32;
+        let w_v : f32 = w_snp.sample(w_k);
+        (w_v + 0.5) as i32
+    }
+
+    fn noise_grad(p_i: i32) -> f32x3 {
+        needs {
+            "w_sng" : samplerCurve3C;
+        }
+        let w_k : f32 = (p_i & 255) as f32;
+        w_sng.sample(w_k)
+    }
+
+    /// `Noise1D_Sample`: a wave of type 6.
+    fn noise_1d(p_phase: f32) -> f32 {
+        needs {
+            "w_sn1" : samplerCurve1C;
+        }
+        let w_t : f32 = p_phase + 4096.0;
+        let w_xi : i32 = w_t as i32;
+        let w_tf : f32 = w_t - (w_xi as f32);
+        let w_fade : f32 = -2.0 * w_tf + 3.0;
+        let w_p0 : i32 = noise_perm(w_xi);
+        let w_p1 : i32 = noise_perm(w_xi + 1);
+        let w_k0 : f32 = w_p0 as f32;
+        let w_k1 : f32 = w_p1 as f32;
+        let w_g0 : f32 = w_sn1.sample(w_k0);
+        let w_g1 : f32 = w_sn1.sample(w_k1);
+        let w_lo : f32 = w_tf * w_g0;
+        w_tf * w_tf * w_fade * ((w_tf - 1.0) * w_g1 - w_lo) + w_lo
+    }
+
+    /// `NoiseTable::Sample3D`: one value over the 3-D gradients.
+    fn noise_3d(p_x: f32, p_y: f32, p_z: f32) -> f32 {
+        let w_tx : f32 = p_x + 4096.0;
+        let w_xi : i32 = w_tx as i32;
+        let w_xf : f32 = w_tx - (w_xi as f32);
+        let w_xm : f32 = w_xf - 1.0;
+        let w_ty : f32 = p_y + 4096.0;
+        let w_yi : i32 = w_ty as i32;
+        let w_yf : f32 = w_ty - (w_yi as f32);
+        let w_ym : f32 = w_yf - 1.0;
+        let w_tz : f32 = p_z + 4096.0;
+        let w_zi : i32 = w_tz as i32;
+        let w_z0 : i32 = w_zi & 255;
+        let w_z1 : i32 = (w_zi + 1) & 255;
+        let w_zf : f32 = w_tz - (w_zi as f32);
+        let w_zm : f32 = w_zf - 1.0;
+
+        let w_a : i32 = noise_perm(w_xi);
+        let w_b : i32 = noise_perm(w_xi + 1);
+        let w_aa : i32 = noise_perm(w_yi + w_a);
+        let w_ba : i32 = noise_perm(w_yi + w_b);
+        let w_ab : i32 = noise_perm(w_a + w_yi + 1);
+        let w_bb : i32 = noise_perm(w_b + w_yi + 1);
+
+        let w_fx : f32 = (-2.0 * w_xf + 3.0) * (w_xf * w_xf);
+        let w_fy : f32 = (3.0 - (w_yf + w_yf)) * (w_yf * w_yf);
+        let w_fz : f32 = (3.0 - (w_zf + w_zf)) * (w_zf * w_zf);
+
+        let w_g000 : f32x3 = noise_grad(w_aa + w_z0);
+        let w_c000 : f32 = w_g000.z * w_zf + (w_g000.y * w_yf + w_g000.x * w_xf);
+        let w_g100 : f32x3 = noise_grad(w_ba + w_z0);
+        let w_lx00 : f32 = ((w_g100.z * w_zf + w_g100.y * w_yf) + (w_g100.x * w_xm - w_c000)) * w_fx + w_c000;
+        let w_g010 : f32x3 = noise_grad(w_ab + w_z0);
+        let w_c010 : f32 = w_g010.z * w_zf + (w_g010.y * w_ym + w_g010.x * w_xf);
+        let w_g110 : f32x3 = noise_grad(w_bb + w_z0);
+        let w_ly0 : f32 = ((w_c010 - w_lx00) + ((w_g110.z * w_zf + w_g110.y * w_ym) + (w_g110.x * w_xm - w_c010)) * w_fx) * w_fy + w_lx00;
+
+        let w_g001 : f32x3 = noise_grad(w_z1 + w_aa);
+        let w_c001 : f32 = w_g001.z * w_zm + (w_g001.y * w_yf + w_g001.x * w_xf);
+        let w_g101 : f32x3 = noise_grad(w_z1 + w_ba);
+        let w_lx01 : f32 = ((w_g101.z * w_zm + w_g101.y * w_yf) + (w_g101.x * w_xm - w_c001)) * w_fx + w_c001;
+        let w_g011 : f32x3 = noise_grad(w_z1 + w_ab);
+        let w_c011 : f32 = w_g011.z * w_zm + (w_g011.y * w_ym + w_g011.x * w_xf);
+        let w_g111 : f32x3 = noise_grad(w_z1 + w_bb);
+        let w_top : f32 = ((w_c011 - w_lx01) + ((w_g111.z * w_zm + w_g111.y * w_ym) + (w_g111.x * w_xm - w_c011)) * w_fx) * w_fy;
+        ((w_lx01 - w_ly0) + w_top) * w_fz + w_ly0
+    }
+
+    /// `NoiseMute`: the amplitude's fade near the head, or else, on a spline,
+    /// near its tip; an edge of 0 mutes nothing.
+    fn noise_mute(p_t: f32, p_edge: f32, p_spline: bool) -> f32 {
+        let w_near : f32 = p_t / max(p_edge, 0.000001);
+        let w_far : f32 = (1.0 - p_t) / max(p_edge, 0.000001);
+        let w_tip : bool = p_spline & (p_edge != 0.0) & (p_t > 1.0 - p_edge);
+        select(p_t < p_edge, w_near, select(w_tip, w_far, 1.0))
+    }
+
+    /// `NoiseDisplacement` at strip parameter @p p_t: three channels at z = 0,
+    /// 0.33 and 0.66, times the muted amplitude, in StarCraft II's axes.
+    fn noise_offset(p_t: f32, p_head: f32, p_amp: f32, p_freq: f32, p_coherence: f32, p_edge: f32,
+                    p_spline: bool) -> f32x3 {
+        let w_amp : f32 = p_amp * noise_mute(p_t, p_edge, p_spline);
+        let w_u : f32 = p_t * p_freq;
+        let w_w : f32 = p_coherence * p_head;
+        #f32x3(noise_3d(w_u, w_w, 0.0) * w_amp, noise_3d(w_u, w_w, 0.33) * w_amp,
+               noise_3d(w_u, w_w, 0.66) * w_amp)
+    }
+}

@@ -300,8 +300,9 @@ constexpr std::array kOptions = {
             return Status{};
         }},
     Option{"--export-mdx-particles", "", "s", Group::Conversion, "<kind>",
-        "WoW particle emitters and Diablo III effects in a Reforged export: pre2 (default; no D3 "
-        "effect is written) | popcorn (PopcornFX, needs cornsyrup.exe)",
+        "WoW particle emitters, Diablo III effects and StarCraft II particle systems in a Reforged "
+        "export: pre2 (default; no D3 effect or SC2 particle system is written) | popcorn (PopcornFX, "
+        "needs cornsyrup.exe)",
         [](CliOptions& o, Values v, std::vector<std::string>&) {
             if (v[0] == "pre2")
                 o.convert.mdx.particles = MdxParticles::Pre2;

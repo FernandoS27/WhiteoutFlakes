@@ -24,6 +24,7 @@
 // ============================================================================
 
 #include "cfx_text.h"
+#include "corn_lanes.h"
 
 #include "whiteout/flakes/types.h"
 
@@ -35,10 +36,6 @@
 #include <vector>
 
 namespace whiteout::flakes {
-
-/// The seven floats: KPPL, KPPE, KPPS, KPPC's three, KPPA.
-enum class CornLane : u8 { Lifespan, EmissionRate, Speed, ColorX, ColorY, ColorZ, Alpha, Count };
-inline constexpr std::size_t kCornLaneCount = static_cast<std::size_t>(CornLane::Count);
 
 /// The WoW tracks the effect reads: `M2ParticleProperty`'s, then `enabled`.
 enum class M2CornTrack : u8 {
@@ -107,12 +104,6 @@ M2CornLanePlan M2CornStaticLanes(const ::whiteout::models::wem::M2ParticleEmitte
 /// Run once the node is a `Wc3CornEmitter`.
 void ApplyM2CornLanes(::whiteout::models::wem::Document& staged, u32 model, u32 node,
                       const M2CornLanePlan& plan);
-
-/// The CFX expression that reads @p lane: `Wc3.Attributes.EmissionRateMultiplier`,
-/// `Wc3.Attributes.ColorMultiplier.x`, ...
-std::string CornLaneRead(CornLane lane);
-/// The `Game.*` attribute a lane is carried by.
-std::string CornLaneAttribute(CornLane lane);
 
 /// A clocked track's curve over the clock value, for the writer: sequence `s`'s
 /// keys at `2s + t/duration`, a step track as key pairs, a sequence with no

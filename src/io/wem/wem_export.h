@@ -206,9 +206,9 @@ struct MdxExportOptions {
 
     /// The World of Warcraft emitters' crossing before PRE2, run on the staged
     /// document when the version is 1800 (M2_CORN_EMITTER_DESIGN.md §2), and
-    /// on a Diablo III one's (D3_CORN_EXPORT_DESIGN.md §2). The
-    /// `M2ParticleEmitter` nodes it leaves cross to PRE2 as before. Unset, all
-    /// of them do.
+    /// on a Diablo III or StarCraft II one's (D3_CORN_EXPORT_DESIGN.md §2,
+    /// SC2_CORN_EXPORT_DESIGN.md §2). The `M2ParticleEmitter` nodes it leaves
+    /// cross to PRE2 as before. Unset, all of them do.
     std::function<void(wem::Document& staged, wem::Diagnostics& diagnostics)> crossParticles;
     /// @brief The levels-of-detail setting this export uses in place of the
     ///        model's own `Model::lodExport`.

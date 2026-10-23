@@ -195,7 +195,7 @@ std::vector<Effect::Renderer> Effect::Renderers(std::size_t layer) const {
     if (plan == nullptr || layer >= plan->layers.size())
         return out;
     for (const cf::LayerRenderer& r : plan->layers[layer].renderers)
-        out.push_back({r.billboardingMode, r.textureRotateTexture, r.hasEnableSize2D});
+        out.push_back({r.billboardingMode, r.textureRotateTexture, r.hasEnableSize2D, r.cls == cf::RendererClass::Ribbon});
     return out;
 }
 
@@ -205,6 +205,16 @@ std::vector<f32> Effect::LifeRatios(std::size_t layer) const {
         const cf::ParticleInspection particle = impl_->runtime->inspectParticle(layer, p);
         if (particle.valid && !particle.dead)
             out.push_back(particle.lifeRatio);
+    }
+    return out;
+}
+
+std::vector<std::pair<u64, u64>> Effect::Ids(std::size_t layer) const {
+    std::vector<std::pair<u64, u64>> out;
+    for (std::size_t p = 0; p < impl_->runtime->poolSize(layer); ++p) {
+        const cf::ParticleInspection particle = impl_->runtime->inspectParticle(layer, p);
+        if (particle.valid && !particle.dead)
+            out.emplace_back(particle.selfId, particle.parentSelfId);
     }
     return out;
 }

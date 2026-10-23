@@ -9,6 +9,9 @@
 
 #include "whiteout/flakes/util/texture_image_usage.h"
 
+#include <whiteout/models/wem/anim/rests.h>
+#include <whiteout/models/wem/anim/track_read.h>
+#include <whiteout/models/wem/materials/features.h>
 #include <whiteout/models/wem/materials/native.h>
 #include <whiteout/models/wem/retarget.h>
 
@@ -16,6 +19,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <optional>
 #include <span>
 #include <string>
@@ -434,6 +438,7 @@ private:
     tx::pbr::OrmRecipe OrmRecipeFrom(const tx::pbr::SpecularReflectance& reflectance) const;
     bool BakeOrmMap(const tx::pbr::OrmRecipe& recipe);
     void RewriteBaseColor(const tx::pbr::OrmRecipe& recipe);
+    void BakeConstantBase(tx::pbr::BaseColorRecipe base);
     void SumAdditiveEmissives();
     void CrossRimFresnel();
     void DropTeamEmissive();
@@ -679,7 +684,8 @@ bool MaterialBake::HasAnythingToBake() const {
     };
     const bool emissivePair = additiveEmissive(0) && additiveEmissive(1);
     const bool emissiveRim = rim(0) || rim(1);
-    return HasOrmSource() || hasCoverage_ || emissivePair || emissiveRim;
+    // No diffuse map: the base colour has to be made, or it is Reforged's white.
+    return HasOrmSource() || hasCoverage_ || emissivePair || emissiveRim || diffuseLayer_ == nullptr;
 }
 
 // --- what the surface reflects, as StarCraft II states it ----------------
@@ -882,21 +888,25 @@ bool MaterialBake::BakeOrmMap(const tx::pbr::OrmRecipe& recipe) {
 // that averages 26/255, because the engine was going to replace it — is what
 // makes Warcraft III's modulated tint come out near-black.
 void MaterialBake::RewriteBaseColor(const tx::pbr::OrmRecipe& recipe) {
-    if (diffuse_ == nullptr && hasCoverage_) {
-        out_.warn(wem::DiagCode::TextureUnresolved,
-                  "an alpha-reading material's diffuse could not be decoded; its "
-                  "coverage cannot be baked",
-                  where_, wem::ProfileId::Wc3Reforged);
-    }
-    if (diffuse_ == nullptr || diffuseLayer_ == nullptr) {
-        return;
-    }
     tx::pbr::BaseColorRecipe base;
     base.baseColor = recipe.baseColor;
     base.teamMask = recipe.teamMask;
     base.teamMaskAlt = recipe.teamMaskAlt;
     std::copy_n(recipe.teamColor, 3, base.teamColor);
     base.reflectance = recipe.reflectance;
+    if (diffuseLayer_ == nullptr) {
+        BakeConstantBase(std::move(base));
+        return;
+    }
+    if (diffuse_ == nullptr && hasCoverage_) {
+        out_.warn(wem::DiagCode::TextureUnresolved,
+                  "an alpha-reading material's diffuse could not be decoded; its "
+                  "coverage cannot be baked",
+                  where_, wem::ProfileId::Wc3Reforged);
+    }
+    if (diffuse_ == nullptr) {
+        return;
+    }
 
     const u32 diffuseIndex = cache_.IndexOf(diffuseLayer_->texturePath);
     // A composited decal moves the bake to a per-material texture for the same
@@ -949,6 +959,78 @@ void MaterialBake::RewriteBaseColor(const tx::pbr::OrmRecipe& recipe) {
                                   BakedTexture::Declared(std::move(*rewritten), tx::PixelFormat::BC1));
         }
     }
+}
+
+// --- no diffuse map: the base colour StarCraft II starts from ------------
+//
+// Its albedo is black unless the diffuse layer is a solid colour
+// (`m3_standard.slang`), and Reforged's unlit path ADDS the emissive to the
+// albedo. Left empty, the slot is Reforged's white, which drew every glow as a
+// white sheet; and with no diffuse there was nowhere to put the cutout either.
+void MaterialBake::BakeConstantBase(tx::pbr::BaseColorRecipe base) {
+    base.baseColor = {};
+    if (standard_.diffuseLayer.has_value() &&
+        hasFlag(standard_.diffuseLayer->flags, M3TextureLayerFlag::Color)) {
+        LayerTintInto(*standard_.diffuseLayer, 1.0f, base.baseColor.constant);
+    }
+    base.coverage1 = coverage_[0];
+    base.coverage2 = coverage_[1];
+    if (alphaKeyed_) {
+        base.coverageCutoff = static_cast<f32>(standard_.alphaTestThreshold) / 255.0f;
+    }
+    const auto pathOf = [](const std::optional<M3TextureLayer>& layer) {
+        return layer ? export_text::TrimFixedWidth(layer->texturePath) : std::string();
+    };
+    const bool masked = coverage_[0].texture != nullptr || coverage_[1].texture != nullptr;
+    // Without a mask there is no grid: the constant goes on a small one.
+    tx::Texture grid;
+    if (!masked) {
+        grid = tx::Texture::create2D(tx::PixelFormat::RGBA8, 4, 4, 1);
+        const std::span<u8> pixels = grid.mipData(0);
+        for (std::size_t i = 0; i + 3 < pixels.size(); i += 4) {
+            for (std::size_t c = 0; c < 3; ++c)
+                pixels[i + c] = static_cast<u8>(std::lround(std::clamp(base.baseColor.constant[c], 0.0f, 1.0f) * 255.0f));
+            pixels[i + 3] = 255;
+        }
+        base.baseColor.texture = &grid;
+    }
+    std::optional<tx::Texture> made = tx::pbr::BakeBaseColor(base);
+    if (!made) {
+        return;
+    }
+    // Named after what the surface shows, the cutout or the glow.
+    const std::string named = masked ? (coverage_[0].texture != nullptr ? pathOf(standard_.alphaLayer1)
+                                                                       : pathOf(standard_.alphaLayer2))
+                                     : !pathOf(standard_.emissiveLayer1).empty() ? pathOf(standard_.emissiveLayer1)
+                                                                                 : pathOf(standard_.emissiveLayer2);
+    std::string name = ComposedNameFor(named, index_, masked ? "_cut" : "_base");
+    const std::span<const u8> first = made->mipData(0);
+    std::array<std::string, 3> claim = {pathOf(standard_.alphaLayer1), pathOf(standard_.alphaLayer2),
+                                        "base " + std::to_string(first[0]) + " " + std::to_string(first[1]) + " " +
+                                            std::to_string(first[2]) + " " + std::to_string(first[3])};
+    const auto held = claims_.find(name);
+    if (held != claims_.end() && held->second != claim) {
+        name.insert(name.size() - kDdsExtension.size(), "_" + std::to_string(index_));
+    }
+    claims_.emplace(name, std::move(claim));
+    const u32 index = cache_.Intern(name);
+    // A slot the derive left empty takes the glow's coordinates, which the
+    // layer's other maps already follow.
+    if (body_->find(wem::PbrSlot::BaseColor) == nullptr) {
+        if (const wem::TextureInput* emissive = body_->find(wem::PbrSlot::Emissive)) {
+            wem::TextureInput placed;
+            placed.uvSet = emissive->uvSet;
+            placed.mapping = emissive->mapping;
+            placed.wrapU = emissive->wrapU;
+            placed.wrapV = emissive->wrapV;
+            placed.uvTransform = emissive->uvTransform;
+            body_->set(wem::PbrSlot::BaseColor, placed);
+        }
+    }
+    SetSlotTexture(wem::PbrSlot::BaseColor, index);
+    const bool opaque = !masked && first[3] == 255;
+    result_.baked.insert_or_assign(index, BakedTexture::Declared(std::move(*made), opaque ? tx::PixelFormat::BC1
+                                                                                         : tx::PixelFormat::BC3));
 }
 
 // --- two additive emissives are one map, summed --------------------------
@@ -1134,6 +1216,224 @@ Sc2PbrBakeResult BakeSc2AsReforgedPbr(wem::Document& document, io::IContentProvi
     }
 
     return result;
+}
+
+namespace {
+
+/// A scalar channel's value at @p t of @p clip: linear between keys, held past
+/// them, the channel's rest where the clip keys nothing (StarCraft II's read).
+f32 ScalarAt(const wem::Clip& clip, const wem::AnimChannel& channel, f32 t) {
+    f32 rest = 0.0f;
+    if (channel.initValue.size() >= sizeof(f32))
+        std::memcpy(&rest, channel.initValue.data(), sizeof(f32));
+    const wem::SubTrack* sub = wem::FindSubTrack(clip, channel.id);
+    if (sub == nullptr || sub->times.empty())
+        return rest;
+    const std::size_t stride = wem::ValuesPerKey(sub->interp) * sizeof(f32);
+    const auto key = [&](std::size_t k) {
+        f32 v = 0.0f;
+        if ((k + 1) * stride <= sub->values.size())
+            std::memcpy(&v, sub->values.data() + k * stride, sizeof(f32));
+        return v;
+    };
+    std::size_t after = 0;
+    while (after < sub->times.size() && sub->times[after] <= t)
+        ++after;
+    if (after == 0)
+        return key(0);
+    if (after >= sub->times.size() || sub->interp == wem::Interpolation::Step)
+        return key(after - 1);
+    const f32 span = sub->times[after] - sub->times[after - 1];
+    const f32 f = span > 0.0f ? (t - sub->times[after - 1]) / span : 0.0f;
+    return key(after - 1) + (key(after) - key(after - 1)) * f;
+}
+
+} // namespace
+
+void CrossSc2LayerFades(wem::Document& document, wem::Diagnostics& out) {
+    for (u32 mi = 0; mi < document.models.size(); ++mi) {
+        wem::Model& model = document.models[mi];
+        wem::ProfileId source = wem::ProfileId::Sc2;
+        const wem::ProfileMaterialSet* set = model.setFor(source);
+        if (set == nullptr) {
+            source = wem::ProfileId::Heroes;
+            set = model.setFor(source);
+        }
+        if (set == nullptr)
+            continue;
+        std::vector<wem::AnimChannel> made;
+        u32 nextId = model.animChannels.nextFreeId();
+        for (u32 slot = 0; slot < set->slotBindings.size(); ++slot) {
+            const u32 look = set->slotBindings[slot].bound(set->defaultLook) ? set->defaultLook : 0;
+            if (!set->slotBindings[slot].bound(look) || set->slotBindings[slot].byLook[look] >= set->materials.size())
+                continue;
+            const wem::Material& material = set->materials[set->slotBindings[slot].byLook[look]];
+            const nat::M3Standard* standard = StandardOf(material);
+            const wem::CompositeBody* body = material.Common().composite();
+            if (standard == nullptr || body == nullptr)
+                continue;
+            // Each driven multiplier, and what the export already holds of it:
+            // the diffuse's and the masks' rest are baked in (with the
+            // unauthored-zero guard), the emissive's is not.
+            struct Fade {
+                const wem::AnimChannel* channel;
+                bool coverage;
+                f32 baked;
+            };
+            std::vector<Fade> fades;
+            for (const wem::AnimChannel& channel : model.animChannels.channels) {
+                const wem::TrackTarget& target = channel.target;
+                if (target.kind != wem::TrackTarget::Kind::MaterialLayer || target.material.profile != source ||
+                    target.material.slot != slot || target.sub >= body->layers.size() ||
+                    (target.channel != wem::Channel::Weight && target.channel != wem::Channel::Alpha) ||
+                    !wem::KeyedAnywhere(document, mi, channel.id))
+                    continue;
+                const wem::SurfaceChannel surface = body->layers[target.sub].target;
+                const bool coverage = surface == wem::SurfaceChannel::Coverage;
+                // A colour layer's alpha is its team mask, not a fade.
+                if (target.channel == wem::Channel::Alpha && !coverage)
+                    continue;
+                if (!coverage && surface != wem::SurfaceChannel::Color && surface != wem::SurfaceChannel::Emissive)
+                    continue;
+                f32 rest = 0.0f;
+                if (channel.initValue.size() >= sizeof(f32))
+                    std::memcpy(&rest, channel.initValue.data(), sizeof(f32));
+                const f32 baked = surface == wem::SurfaceChannel::Emissive ? 1.0f : rest > 0.0f ? rest : 1.0f;
+                fades.push_back({&channel, coverage, baked});
+            }
+            if (fades.empty())
+                continue;
+            // Additive output is colour times coverage, so both ride the
+            // geoset's colour and its alpha stays the visibility's; under alpha
+            // blending the coverage is the alpha.
+            const bool additive = standard->blendMode == nat::M3BlendMode::Add ||
+                                  standard->blendMode == nat::M3BlendMode::AlphaAdd;
+            const bool coverageCounts = standard->blendMode == nat::M3BlendMode::AlphaAdd ||
+                                        standard->blendMode == nat::M3BlendMode::AlphaBlend;
+            const bool anyColour = std::any_of(fades.begin(), fades.end(), [](const Fade& f) { return !f.coverage; });
+            const bool anyCoverage = coverageCounts && std::any_of(fades.begin(), fades.end(),
+                                                                   [](const Fade& f) { return f.coverage; });
+            const bool colourTrack = anyColour || (additive && anyCoverage);
+            const bool alphaTrack = !additive && anyCoverage;
+            if (!colourTrack && !alphaTrack)
+                continue;
+
+            wem::AnimChannel colour;
+            colour.target.kind = wem::TrackTarget::Kind::MaterialLayer;
+            colour.target.material.profile = source;
+            colour.target.material.slot = slot;
+            colour.target.sub = wem::kWholeMaterial;
+            colour.target.channel = wem::Channel::Color;
+            colour.valueType = wem::geom::AttrType::F32x3;
+            wem::AnimChannel alpha = colour;
+            alpha.target.channel = wem::Channel::Alpha;
+            alpha.valueType = wem::geom::AttrType::F32;
+            if (colourTrack)
+                colour.id = nextId++;
+            if (alphaTrack)
+                alpha.id = nextId++;
+            for (wem::Clip& clip : document.clips) {
+                if (clip.model != mi)
+                    continue;
+                std::vector<f32> times = {0.0f, std::max(clip.duration, 0.0f)};
+                std::size_t container = 0;
+                bool placed = false;
+                for (const Fade& fade : fades) {
+                    for (std::size_t c = 0; c < clip.containers.size(); ++c)
+                        for (const wem::SubTrack& sub : clip.containers[c].subTracks)
+                            if (sub.channel == fade.channel->id) {
+                                times.insert(times.end(), sub.times.begin(), sub.times.end());
+                                if (!placed) {
+                                    container = c;
+                                    placed = true;
+                                }
+                            }
+                }
+                std::sort(times.begin(), times.end());
+                times.erase(std::unique(times.begin(), times.end()), times.end());
+                std::vector<f32> colours, alphas;
+                for (const f32 t : times) {
+                    f32 sum = 0.0f, cover = 1.0f;
+                    u32 sources = 0;
+                    for (const Fade& fade : fades) {
+                        const f32 ratio = std::max(ScalarAt(clip, *fade.channel, t), 0.0f) / fade.baked;
+                        if (fade.coverage) {
+                            cover *= ratio;
+                        } else {
+                            sum += ratio;
+                            ++sources;
+                        }
+                    }
+                    const f32 rgb = (sources != 0 ? sum / static_cast<f32>(sources) : 1.0f) *
+                                    (additive && coverageCounts ? cover : 1.0f);
+                    colours.insert(colours.end(), {rgb, rgb, rgb});
+                    alphas.push_back(cover);
+                }
+                if (clip.containers.empty())
+                    clip.containers.emplace_back();
+                const auto track = [&](u32 id, const std::vector<f32>& values) {
+                    wem::SubTrack sub;
+                    sub.channel = id;
+                    sub.interp = wem::Interpolation::Linear;
+                    sub.times = times;
+                    const auto* bytes = reinterpret_cast<const u8*>(values.data());
+                    sub.values.assign(bytes, bytes + values.size() * sizeof(f32));
+                    clip.containers[container].subTracks.push_back(std::move(sub));
+                };
+                if (colourTrack)
+                    track(colour.id, colours);
+                if (alphaTrack)
+                    track(alpha.id, alphas);
+            }
+            if (colourTrack)
+                made.push_back(colour);
+            if (alphaTrack)
+                made.push_back(alpha);
+        }
+        for (wem::AnimChannel& channel : made)
+            model.animChannels.add(std::move(channel));
+        if (!made.empty())
+            out.info(wem::DiagCode::LossyKindConversion,
+                     std::to_string(made.size()) + " StarCraft II layer fade(s) cross as geoset colour or alpha",
+                     wem::ElementRef(wem::ElementKind::Document, 0), wem::ProfileId::Wc3Reforged);
+    }
+}
+
+void LeaveOutSc2Displacement(wem::Document& document, wem::Diagnostics& out) {
+    // Every Warcraft III bit, and the source's, which a later derive copies.
+    wem::ProfileMask drop = wem::ProfileBit(wem::ProfileId::Sc2) | wem::ProfileBit(wem::ProfileId::Heroes);
+    for (u32 p = 0; p < static_cast<u32>(wem::ProfileId::Count); ++p)
+        if (wem::IsWc3(static_cast<wem::ProfileId>(p)))
+            drop |= wem::ProfileBit(static_cast<wem::ProfileId>(p));
+    for (u32 m = 0; m < document.models.size(); ++m) {
+        wem::Model& model = document.models[m];
+        const wem::ProfileMaterialSet* set = model.setFor(wem::ProfileId::Sc2);
+        if (set == nullptr)
+            set = model.setFor(wem::ProfileId::Heroes);
+        if (set == nullptr)
+            continue;
+        std::vector<u8> displaces(set->slotBindings.size(), 0);
+        for (std::size_t slot = 0; slot < set->slotBindings.size(); ++slot) {
+            const u32 look = set->slotBindings[slot].bound(set->defaultLook) ? set->defaultLook : 0;
+            if (!set->slotBindings[slot].bound(look) || set->slotBindings[slot].byLook[look] >= set->materials.size())
+                continue;
+            const auto* m3 = std::get_if<nat::M3Material>(&set->materials[set->slotBindings[slot].byLook[look]].Native());
+            displaces[slot] = m3 != nullptr && std::holds_alternative<nat::M3Displacement>(m3->body);
+        }
+        u32 left = 0;
+        for (wem::Mesh& mesh : model.meshes)
+            for (wem::MeshSection& section : mesh.sections)
+                if (section.materialSlot < displaces.size() && displaces[section.materialSlot] != 0 &&
+                    (section.profiles & drop) != 0) {
+                    section.profiles &= ~drop;
+                    ++left;
+                }
+        if (left != 0)
+            out.warn(wem::DiagCode::LossyKindConversion,
+                     std::to_string(left) + " section(s) drawn with a StarCraft II displacement material are left "
+                                            "out: Warcraft III cannot warp what is behind them",
+                     wem::ElementRef(wem::ElementKind::Document, 0), wem::ProfileId::Wc3Reforged);
+    }
 }
 
 } // namespace whiteout::flakes

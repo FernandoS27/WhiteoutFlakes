@@ -284,6 +284,19 @@ public:
     /// — into the shipped wrap copy, which is why this folds it.
     f32 Sample3D(f32 x, f32 y, f32 z) const;
 
+    /// The tables as the samplers index them, for an exporter that restates
+    /// the samplers (the ribbon crossing's noise curves).
+    u8 PermEntry(u32 i) const {
+        return Perm(static_cast<i32>(i));
+    }
+    f32 Grad1Entry(u32 i) const {
+        return grad1_[i & 0xFFu];
+    }
+    Vector3f Grad3Entry(u32 i) const {
+        const u32 k = 3 * (i & 0xFFu);
+        return {grad3_[k], grad3_[k + 1], grad3_[k + 2]};
+    }
+
 private:
     /// `perm[(u8)(seed + i)]` — the seed offset is part of the index, not a
     /// separate shuffle.

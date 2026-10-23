@@ -1,0 +1,214 @@
+// sc2/birth.cfx — where a StarCraft II particle is born, which way it flies and
+// the keys it carries (SC2_CORN_EXPORT_DESIGN.md §5.2), restated from the
+// viewer's oracle-replayed kernels: `SampleSpawnPosition`,
+// `SampleSpawnVelocity`, `SampleColor`, `SampleSize`, `SampleRotation` and
+// `SampleWave` (src/renderer/particle/sc2/sc2_kernels_spawn.cpp,
+// src/renderer/sc2/sc2_element.cpp).
+//
+// Every draw is `rand(0.0, 1.0)` mapped onto its range, as `Rng::RangeF` maps
+// one; the stream is PopcornFX's, not the game's. Lengths are in sim units.
+
+namespace sc2 {
+
+    // --- The overlay waves (`M3_SampleAnimValue`): `phase = freq · vt + shift`.
+
+    fn wave_sin(p_phase: f32, p_amp: f32) -> f32 {
+        radians.sin(p_phase) * p_amp
+    }
+
+    fn wave_cos(p_phase: f32, p_amp: f32) -> f32 {
+        radians.cos(p_phase) * p_amp
+    }
+
+    /// `amp · (2 · fmod(phase, 1) - 1)`; CFX's `frac` keeps the sign as fmod does.
+    fn wave_saw(p_phase: f32, p_amp: f32) -> f32 {
+        p_amp * (2.0 * frac(p_phase) - 1.0)
+    }
+
+    /// `±amp` about the half period, on the floor's fraction.
+    fn wave_square(p_phase: f32, p_amp: f32) -> f32 {
+        let w_f : f32 = p_phase - floor(p_phase);
+        select(w_f > 0.5, 0.0 - p_amp, p_amp)
+    }
+
+    /// `Rand_RangeF(-amp, amp)`: a draw of its own.
+    fn wave_rand(p_amp: f32) -> f32 {
+        let w_u : f32 = rand(0.0, 1.0);
+        (w_u * 2.0 - 1.0) * p_amp
+    }
+
+    // --- The shapes, in the emitter's frame.
+
+    /// `Rand(-h, h)` on each axis of the plane, `h` half the extent.
+    fn plane(p_ox: f32, p_oy: f32) -> f32x3 {
+        let w_u : f32 = rand(0.0, 1.0);
+        let w_v : f32 = rand(0.0, 1.0);
+        #f32x3((w_u - 0.5) * p_ox, (w_v - 0.5) * p_oy, 0.0)
+    }
+
+    /// A round shape's radius: uniform in r, so the volume is centre-biased.
+    fn radius_full(p_outer: f32) -> f32 {
+        let w_u : f32 = rand(0.0, 1.0);
+        w_u * p_outer
+    }
+
+    /// The cutout's radius: a range draw.
+    fn radius_shell(p_inner: f32, p_outer: f32) -> f32 {
+        let w_u : f32 = rand(0.0, 1.0);
+        p_inner + w_u * (p_outer - p_inner)
+    }
+
+    /// x takes the sine, y the cosine of the azimuth.
+    fn sphere(p_r: f32) -> f32x3 {
+        let w_u : f32 = rand(0.0, 1.0);
+        let w_w : f32 = w_u * 2.0 - 1.0;
+        let w_v : f32 = rand(0.0, 1.0);
+        let w_az : f32 = w_v * 6.2831855;
+        let w_ring : f32 = p_r * sqrt(max(1.0 - w_w * w_w, 0.0));
+        #f32x3(w_ring * radians.sin(w_az), w_ring * radians.cos(w_az), p_r * w_w)
+    }
+
+    fn box(p_ox: f32, p_oy: f32, p_oz: f32) -> f32x3 {
+        let w_u : f32 = rand(0.0, 1.0);
+        let w_v : f32 = rand(0.0, 1.0);
+        let w_w : f32 = rand(0.0, 1.0);
+        #f32x3((w_u - 0.5) * p_ox, (w_v - 0.5) * p_oy, (w_w - 0.5) * p_oz)
+    }
+
+    /// One axis of the cutout box: across the whole extent, or, on the slab
+    /// axis, a shell between the inner and outer half extents (`0 < v` on the
+    /// plus side, so a flat face lands on the minus one).
+    fn box_axis(p_o: f32, p_i: f32, p_on: bool) -> f32 {
+        let w_u : f32 = rand(0.0, 1.0);
+        let w_h : f32 = select(p_on, (p_o - p_i) * 0.5, p_o * 0.5);
+        let w_v : f32 = (w_u * 2.0 - 1.0) * w_h;
+        let w_half : f32 = p_i * 0.5;
+        select(p_on, select(w_v > 0.0, w_v + w_half, w_v - w_half), w_v)
+    }
+
+    /// The axis a cutout box's slab is on: drawn before the three axes.
+    fn box_pick() -> f32 {
+        let w_u : f32 = rand(0.0, 1.0);
+        min(floor(w_u * 3.0), 2.0)
+    }
+
+    /// The cylinder draws its height before its angle.
+    fn cylinder(p_r: f32, p_height: f32) -> f32x3 {
+        let w_u : f32 = rand(0.0, 1.0);
+        let w_z : f32 = p_height * (w_u - 0.5);
+        let w_v : f32 = rand(0.0, 1.0);
+        let w_th : f32 = w_v * 6.2831855;
+        #f32x3(p_r * radians.cos(w_th), p_r * radians.sin(w_th), w_z)
+    }
+
+    fn disc(p_r: f32) -> f32x3 {
+        let w_v : f32 = rand(0.0, 1.0);
+        let w_th : f32 = w_v * 6.2831855;
+        #f32x3(p_r * radians.cos(w_th), p_r * radians.sin(w_th), 0.0)
+    }
+
+    // --- The velocity's direction (`SampleSpawnVelocity`).
+
+    /// The cone: yaw and pitch in degrees, the two spreads in radians, each
+    /// with its wave already added. Yaw never touches x.
+    fn cone(p_yaw: f32, p_pitch: f32, p_horizontal: f32, p_vertical: f32) -> f32x3 {
+        let w_a : f32 = p_yaw * 0.017453292;
+        let w_b : f32 = p_pitch * 0.017453292;
+        let w_u : f32 = rand(0.0, 1.0);
+        let w_h : f32 = 3.1415927 - p_horizontal + w_u * (p_horizontal + p_horizontal);
+        let w_w : f32 = rand(0.0, 1.0);
+        let w_v : f32 = (w_w * 2.0 - 1.0) * p_vertical;
+        let w_cv : f32 = radians.cos(w_v);
+        let w_sv : f32 = radians.sin(w_v);
+        let w_chb : f32 = radians.cos(w_h - w_b);
+        let w_shb : f32 = radians.sin(w_h - w_b);
+        let w_sa : f32 = radians.sin(w_a);
+        let w_ca : f32 = radians.cos(w_a);
+        #f32x3(w_cv * w_shb, w_sa * w_cv * w_chb + w_ca * w_sv, w_sa * w_sv - w_ca * w_cv * w_chb)
+    }
+
+    /// Out through the spawn point; nothing at the centre.
+    fn radial(p_pos: f32x3) -> f32x3 {
+        let w_l : f32 = sqrt(dot(p_pos, p_pos));
+        let w_lg : f32 = max(w_l, 0.000000000001);
+        select(w_l > 0.0, p_pos / w_lg.xxx, p_pos - p_pos)
+    }
+
+    /// Along the emitter's z, up or down by the spawn point's side.
+    fn axis(p_pos: f32x3) -> f32x3 {
+        let w_z : f32 = p_pos.z;
+        #f32x3(0.0, 0.0, select(w_z >= 0.0, 1.0, -1.0))
+    }
+
+    /// Any direction: x the sine, y the cosine of the azimuth.
+    fn random_dir() -> f32x3 {
+        let w_u : f32 = rand(0.0, 1.0);
+        let w_w : f32 = w_u * 2.0 - 1.0;
+        let w_v : f32 = rand(0.0, 1.0);
+        let w_az : f32 = w_v * 6.2831855;
+        let w_ring : f32 = sqrt(max(1.0 - w_w * w_w, 0.0));
+        #f32x3(w_ring * radians.sin(w_az), w_ring * radians.cos(w_az), w_w)
+    }
+
+    /// `FlattenVelocityXY`: z dropped, xy rescaled to the whole magnitude.
+    fn flatten(p_v: f32x3) -> f32x3 {
+        let w_x : f32 = p_v.x;
+        let w_y : f32 = p_v.y;
+        let w_m : f32 = sqrt(dot(p_v, p_v));
+        let w_xy : f32 = sqrt(w_x * w_x + w_y * w_y);
+        let w_s : f32 = select(w_xy > 0.00001, w_m / max(w_xy, 0.00001), 1.0);
+        #f32x3(w_x * w_s, w_y * w_s, 0.0)
+    }
+
+    /// `Rand(lo, hi)`.
+    fn span(p_lo: f32, p_hi: f32) -> f32 {
+        let w_u : f32 = rand(0.0, 1.0);
+        p_lo + w_u * (p_hi - p_lo)
+    }
+
+    // --- The keys (`SampleColor`, `SampleSize`, `SampleRotation`).
+
+    /// A colour node toward its random endpoint, bytes in 0-255: ONE `t` in
+    /// [0, 256) per node, and `base + ((t · (random - base)) >> 8)`.
+    fn color_toward(p_base: f32x4, p_random: f32x4) -> f32x4 {
+        let w_u : f32 = rand(0.0, 1.0);
+        let w_t : f32 = min(floor(w_u * 256.0), 255.0);
+        let w_d : f32x4 = (p_random - p_base) * w_t.xxxx;
+        p_base + floor(w_d * #f32x4(0.00390625, 0.00390625, 0.00390625, 0.00390625))
+    }
+
+    /// The alpha wave added to the alpha byte as a float, clamped, truncated.
+    fn color_alpha(p_c: f32x4, p_overlay: f32) -> f32x4 {
+        let w_a : f32 = p_c.w + p_overlay;
+        #f32x4(p_c.x, p_c.y, p_c.z, floor(clamp(w_a, 0.0, 255.0)))
+    }
+
+    /// A key quantised as the element stores it: `(i32)(v · q) / q`.
+    fn quant(p_v: f32, p_q: f32) -> f32 {
+        let w_i : i32 = (p_v * p_q) as i32;
+        (w_i as f32) / p_q
+    }
+
+    /// The three size keys toward their random endpoints by ONE draw.
+    fn size_toward(p_keys: f32x3, p_random: f32x3) -> f32x3 {
+        let w_t : f32 = rand(0.0, 1.0);
+        p_keys + (p_random - p_keys) * w_t.xxx
+    }
+
+    /// Half extents, the wave halved too, quantised by 256.
+    fn size_half(p_keys: f32x3, p_overlay: f32) -> f32x3 {
+        let w_h : f32 = p_overlay * 0.5;
+        let w_x : f32 = p_keys.x * 0.5 + w_h;
+        let w_y : f32 = p_keys.y * 0.5 + w_h;
+        let w_z : f32 = p_keys.z * 0.5 + w_h;
+        #f32x3(quant(w_x, 256.0), quant(w_y, 256.0), quant(w_z, 256.0))
+    }
+
+    /// Three draws, each key toward its own endpoint.
+    fn rotation_toward(p_keys: f32x3, p_random: f32x3) -> f32x3 {
+        let w_a : f32 = rand(0.0, 1.0);
+        let w_b : f32 = rand(0.0, 1.0);
+        let w_c : f32 = rand(0.0, 1.0);
+        p_keys + (p_random - p_keys) * #f32x3(w_a, w_b, w_c)
+    }
+}

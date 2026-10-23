@@ -793,6 +793,13 @@ target_link_libraries(d3_corn_export_test PRIVATE WhiteoutFlakesConvert)
 target_include_directories(d3_corn_export_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
                            "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
+# The StarCraft II crossing's writer the same way, its library held to the
+# viewer's SC2 kernels (SC2_CORN_EXPORT_DESIGN.md §13). Skips without cornsyrup.
+wdx_add_test(sc2_corn_export_test sc2_corn_export_test.cpp corn_sim.cpp)
+target_link_libraries(sc2_corn_export_test PRIVATE WhiteoutFlakesConvert)
+target_include_directories(sc2_corn_export_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
+                           "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
 # Its material bake against made textures (§7). Headless.
 wdx_add_test(d3_corn_sheet_test d3_corn_sheet_test.cpp)
 target_link_libraries(d3_corn_sheet_test PRIVATE WhiteoutFlakesConvert)
@@ -822,9 +829,11 @@ target_include_directories(viewer_convert_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
 set(WDX_CONVERT_HEADERS
-    archive_commit.h baked_texture.h cfx_text.h color_math.h corn_effect_build.h export_common.h export_options.h
+    archive_commit.h baked_texture.h cfx_program.h cfx_text.h color_math.h corn_effect_build.h corn_lanes.h
+    export_common.h export_options.h
     export_text.h export_texture_set.h gltf_export.h interchange_export.h fbx_export.h obj_export.h lod_simplify.h m2_corn_emitters.h
-    m2_corn_lanes.h m2_corn_writer.h m3_export.h mdx_export.h process_run.h sc2_pbr_export.h
+    m2_corn_lanes.h m2_corn_writer.h m3_export.h mdx_export.h process_run.h sc2_corn_build.h sc2_corn_lanes.h
+    sc2_corn_reads.h sc2_corn_sheet.h sc2_corn_writer.h sc2_pbr_export.h sc2_ribbon_writer.h
     texture_codec.h texture_io.h wc3_attachment_names.h wc3_to_sc2_export.h)
 if(WDX_ENABLE_M3)
     list(APPEND WDX_CONVERT_HEADERS m3_save.h)

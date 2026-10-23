@@ -728,11 +728,15 @@ void DropM2Events(wem::Document& document, wem::Diagnostics& diagnostics) {
 }
 
 /// The tracks that only restate their rest (`wem::DropRestTracks`), which is
-/// what a track is left as once the clips it moved in are deleted.
+/// what a track is left as once the clips it moved in are deleted. A StarCraft
+/// II copy is judged by Warcraft III's rests, which play the file: by its own,
+/// a CORN lane's zero went where Reforged reads 1.
 void DropRestTracks(wem::Document& document, wem::Diagnostics& diagnostics) {
     wem::ExactKeyReport report;
+    const wem::Game storage = wem::GameOf(document.defaultProfile);
     for (u32 m = 0; m < document.models.size(); ++m) {
-        const wem::ExactKeyReport one = wem::DropRestTracks(document, m);
+        const wem::ExactKeyReport one = wem::DropRestTracks(
+            document, m, storage == wem::Game::StarCraft ? wem::Game::Warcraft : storage);
         report.subTracksDropped += one.subTracksDropped;
         report.keysRemoved += one.keysRemoved;
     }
@@ -1169,10 +1173,20 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
                 return true;
         return false;
     };
+    const auto carriesSc2Emitters = [](const wem::Document& doc) {
+        for (const wem::Model& model : doc.models)
+            for (const wem::Node& node : model.nodes.nodes)
+                if ((node.kind == wem::NodeKind::Sc2ParticleEmitter || node.kind == wem::NodeKind::Sc2RibbonEmitter) &&
+                    !node.removed)
+                    return true;
+        return false;
+    };
     // The host's crossing first (PopcornFX effects, Reforged only); what it
-    // leaves an M2 emitter goes on to PRE2. A Diablo III model's effects are
-    // nodes of nothing WEM holds, so only the host can find them.
-    if (options.crossParticles && version >= 1800 && (carriesM2Emitters(*toWrite) || diablo)) {
+    // leaves an M2 emitter goes on to PRE2, and a StarCraft II one stays a
+    // helper. A Diablo III model's effects are nodes of nothing WEM holds, so
+    // only the host can find them.
+    if (options.crossParticles && version >= 1800 &&
+        (carriesM2Emitters(*toWrite) || diablo || carriesSc2Emitters(*toWrite))) {
         options.crossParticles(writable(), result.diagnostics);
     }
     if (carriesM2Emitters(*toWrite)) {

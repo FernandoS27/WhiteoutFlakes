@@ -326,47 +326,6 @@ std::string M2CornVisibilityGuide(const wem::Document& staged, u32 model, u32 no
     return guide;
 }
 
-std::string CornLaneAttribute(CornLane lane) {
-    switch (lane) {
-    case CornLane::Lifespan:
-        return "Game.LifespanMultiplier";
-    case CornLane::EmissionRate:
-        return "Game.EmissionRateMultiplier";
-    case CornLane::Speed:
-        return "Game.SpeedMultiplier";
-    case CornLane::ColorX:
-    case CornLane::ColorY:
-    case CornLane::ColorZ:
-    case CornLane::Alpha:
-        return "Game.ColorMultiplier";
-    case CornLane::Count:
-        break;
-    }
-    return {};
-}
-
-std::string CornLaneRead(CornLane lane) {
-    switch (lane) {
-    case CornLane::Lifespan:
-        return "Wc3.Attributes.LifespanMultiplier";
-    case CornLane::EmissionRate:
-        return "Wc3.Attributes.EmissionRateMultiplier";
-    case CornLane::Speed:
-        return "Wc3.Attributes.SpeedMultiplier";
-    case CornLane::ColorX:
-        return "Wc3.Attributes.ColorMultiplier.x";
-    case CornLane::ColorY:
-        return "Wc3.Attributes.ColorMultiplier.y";
-    case CornLane::ColorZ:
-        return "Wc3.Attributes.ColorMultiplier.z";
-    case CornLane::Alpha:
-        return "Wc3.Attributes.ColorMultiplier.w";
-    case CornLane::Count:
-        break;
-    }
-    return "0.0";
-}
-
 M2CornLanePlan M2CornStaticLanes(const wem::M2ParticleEmitterPayload& payload) {
     M2CornLanePlan plan;
     for (std::size_t t = 0; t < kM2CornTrackCount; ++t) {
@@ -645,59 +604,6 @@ void AddTimes(const Source& s, const wem::SubTrack* sub, bool asStep, std::vecto
     }
 }
 
-wem::SubTrack MakeSubTrack(u32 channel, wem::Interpolation interp, const std::vector<f32>& times,
-                           const std::vector<std::vector<f32>>& values) {
-    wem::SubTrack sub;
-    sub.channel = channel;
-    sub.interp = interp;
-    sub.times = times;
-    for (const std::vector<f32>& v : values) {
-        const auto* bytes = reinterpret_cast<const u8*>(v.data());
-        sub.values.insert(sub.values.end(), bytes, bytes + v.size() * sizeof(f32));
-    }
-    return sub;
-}
-
-void RemoveChannel(wem::Document& doc, u32 model, u32 id) {
-    for (wem::Clip& clip : doc.clips) {
-        if (clip.model != model) {
-            continue;
-        }
-        for (wem::SubTrackContainer& container : clip.containers) {
-            std::erase_if(container.subTracks, [id](const wem::SubTrack& s) { return s.channel == id; });
-        }
-    }
-    std::erase_if(doc.models[model].animChannels.channels,
-                  [id](const wem::AnimChannel& c) { return c.id == id; });
-}
-
-wem::TrackTarget LaneTarget(u32 node, CornLane lane) {
-    wem::TrackTarget target;
-    target.kind = wem::TrackTarget::Kind::Node;
-    target.node = node;
-    switch (lane) {
-    case CornLane::Lifespan:
-        target.channel = wem::Channel::EmitterProperty;
-        target.sub = wem::EmitterPropertySub(static_cast<u32>(wem::Wc3CornProperty::Lifespan));
-        break;
-    case CornLane::EmissionRate:
-        target.channel = wem::Channel::EmitterProperty;
-        target.sub = wem::EmitterPropertySub(static_cast<u32>(wem::Wc3CornProperty::EmissionRate));
-        break;
-    case CornLane::Speed:
-        target.channel = wem::Channel::EmitterProperty;
-        target.sub = wem::EmitterPropertySub(static_cast<u32>(wem::Wc3CornProperty::Speed));
-        break;
-    case CornLane::Alpha:
-        target.channel = wem::Channel::Alpha;
-        break;
-    default:
-        target.channel = wem::Channel::Color;
-        break;
-    }
-    return target;
-}
-
 std::vector<f32> Unique(std::vector<f32> times) {
     std::sort(times.begin(), times.end());
     times.erase(std::unique(times.begin(), times.end()), times.end());
@@ -713,7 +619,7 @@ void WriteLane(wem::Document& doc, u32 model, u32 node, const std::vector<const 
     const bool vector = members.size() == 1 && members[0]->comps == 3;
     wem::AnimChannel channel;
     channel.id = m.animChannels.nextFreeId();
-    channel.target = LaneTarget(node, lanes[0]);
+    channel.target = CornLaneTarget(node, lanes[0]);
     channel.valueType = triple ? wem::geom::AttrType::F32x3 : wem::geom::AttrType::F32;
     const bool allStep = std::all_of(members.begin(), members.end(), [](const Source* s) { return s->step; });
     const wem::Interpolation interp = allStep ? wem::Interpolation::Step : wem::Interpolation::Linear;
@@ -749,7 +655,7 @@ void WriteLane(wem::Document& doc, u32 model, u32 node, const std::vector<const 
         if (clip.containers.empty()) {
             clip.containers.emplace_back();
         }
-        clip.containers[0].subTracks.push_back(MakeSubTrack(channel.id, interp, times, values));
+        clip.containers[0].subTracks.push_back(CornSubTrack(channel.id, interp, times, values));
     }
     m.animChannels.add(channel);
 }
@@ -843,7 +749,7 @@ void ApplyM2CornLanes(wem::Document& doc, u32 modelIndex, u32 nodeIndex, const M
         wem::Model& m = doc.models[modelIndex];
         wem::AnimChannel channel;
         channel.id = m.animChannels.nextFreeId();
-        channel.target = LaneTarget(nodeIndex, plan.clock.lane);
+        channel.target = CornLaneTarget(nodeIndex, plan.clock.lane);
         const bool colourLane = plan.clock.lane == CornLane::ColorX ||
                                 plan.clock.lane == CornLane::ColorY || plan.clock.lane == CornLane::ColorZ;
         channel.valueType = colourLane ? wem::geom::AttrType::F32x3 : wem::geom::AttrType::F32;
@@ -856,7 +762,7 @@ void ApplyM2CornLanes(wem::Document& doc, u32 modelIndex, u32 nodeIndex, const M
         };
         if (plan.clock.globalClip != kNone) {
             wem::Clip& clip = doc.clips[plan.clock.globalClip];
-            clip.containers[0].subTracks.push_back(MakeSubTrack(
+            clip.containers[0].subTracks.push_back(CornSubTrack(
                 channel.id, wem::Interpolation::Linear, {0.0f, clip.duration}, {key(0.0f), key(1.0f)}));
         } else {
             for (std::size_t s = 0; s < plan.clock.clips.size(); ++s) {
@@ -865,7 +771,7 @@ void ApplyM2CornLanes(wem::Document& doc, u32 modelIndex, u32 nodeIndex, const M
                     clip.containers.emplace_back();
                 }
                 const f32 at = 2.0f * static_cast<f32>(s);
-                clip.containers[0].subTracks.push_back(MakeSubTrack(
+                clip.containers[0].subTracks.push_back(CornSubTrack(
                     channel.id, wem::Interpolation::Linear, {0.0f, clip.duration}, {key(at), key(at + 1.0f)}));
             }
         }
@@ -874,7 +780,7 @@ void ApplyM2CornLanes(wem::Document& doc, u32 modelIndex, u32 nodeIndex, const M
 
     // Everything the node carried before is laned, baked or clocked now.
     for (const u32 id : drop) {
-        RemoveChannel(doc, modelIndex, id);
+        RemoveCornChannel(doc, modelIndex, id);
     }
 }
 

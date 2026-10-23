@@ -619,6 +619,9 @@ ModelCapabilities ModelExportService::Capabilities() const {
         state.edit ? state.edit->DrawnProfile() : edit::DrawnProfile(state.interchangeProfile);
     caps.exportMdxWow = caps.exportMdx && (held ? current == wem::ProfileId::Wow : IsWowSource(actor));
     caps.exportMdxD3 = caps.exportMdx && (held ? current == wem::ProfileId::Diablo3 : IsD3Source(actor));
+    caps.exportMdxSc2 =
+        caps.exportMdx && (held ? current == wem::ProfileId::Sc2 || current == wem::ProfileId::Heroes
+                                : IsM3Source(actor));
     caps.exportMdxCards = caps.exportMdxWow || caps.exportMdxD3;
 #if WDX_ENABLE_M3
     caps.exportM3 = caps.exportWem && actor && (held || !IsM3Source(actor));

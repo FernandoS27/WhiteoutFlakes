@@ -12,6 +12,7 @@
 #include "lod_simplify.h"
 #include "export_texture_set.h"
 #include "multitex_particle_bake.h"
+#include "sc2_corn_build.h"
 #include "sc2_pbr_export.h"
 #include "texture_bakes.h"
 #include "texture_codec.h"
@@ -491,10 +492,17 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         return false;
     };
     // A Diablo III model's effects are found in the staged document, from its
-    // attach points and clip events (D3_CORN_EXPORT_DESIGN.md §3).
+    // attach points and clip events (D3_CORN_EXPORT_DESIGN.md §3); a StarCraft
+    // II model's particle systems are its nodes (SC2_CORN_EXPORT_DESIGN.md §2).
     const bool diablo = wem::GameOf(document.defaultProfile) == wem::Game::Diablo;
-    if (options.particles == MdxParticles::PopcornFx && wem::IsWc3Hd(options.profile) && (wowEmitters() || diablo)) {
+    const bool starcraft = CarriesSc2Emitters(document);
+    if (options.particles == MdxParticles::PopcornFx && wem::IsWc3Hd(options.profile) &&
+        (wowEmitters() || diablo || starcraft)) {
         cornSyrup = FindCornSyrup(io::FsPathFromUtf8(options.cornSyrup));
+    } else if (options.particles == MdxParticles::PopcornFx && starcraft) {
+        report.diagnostics.warn(wem::DiagCode::LossyKindConversion,
+                                "Classic has no PopcornFX; every StarCraft II particle system and ribbon stays a "
+                                "helper");
     }
     std::map<u32, BakedTexture> wowBakes;
     if (options.textures) {
@@ -524,6 +532,8 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     // material has its slot filled by the time `toMdx` reads it and the baked
     // map is a document texture like any other. A model that is not StarCraft
     // II leaves this untouched.
+    // Before any derive, which carries what this adds to Warcraft III's set.
+    CrossSc2LayerFades(document, report.diagnostics);
     Sc2PbrBakeResult pbr;
     if (wem::IsWc3Hd(options.profile)) {
         if (options.textures) {
@@ -545,6 +555,8 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
                 "off the model keeps no roughness, metalness or team colour");
         }
     }
+
+    LeaveOutSc2Displacement(document, report.diagnostics);
 
     // Both key by document index, and a bake only ever appends one.
     pbr.baked.merge(wowBakes);
@@ -596,10 +608,12 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
             const std::optional<CornSyrupTool>& tool = cornSyrup;
             if (!tool) {
                 diagnostics.warn(wem::DiagCode::LossyKindConversion,
-                                 diablo ? "cornsyrup.exe was not found (Settings, or --cornsyrup); no Diablo III "
-                                          "effect is written"
-                                        : "cornsyrup.exe was not found (Settings, or --cornsyrup); every "
-                                          "World of Warcraft particle is written as a PRE2");
+                                 diablo      ? "cornsyrup.exe was not found (Settings, or --cornsyrup); no Diablo "
+                                               "III effect is written"
+                                 : starcraft ? "cornsyrup.exe was not found (Settings, or --cornsyrup); every "
+                                               "StarCraft II particle system and ribbon stays a helper"
+                                             : "cornsyrup.exe was not found (Settings, or --cornsyrup); every "
+                                               "World of Warcraft particle is written as a PRE2");
                 return;
             }
             CornBuildContext context;
@@ -635,6 +649,8 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
                                      options.childActorDepth < kMaxChildActorDepth ? &childActors : nullptr,
                                      diagnostics);
             }
+            if (starcraft)
+                CrossSc2EmittersToCorn(staged, document, context, subject.provider, diagnostics);
         };
     }
 

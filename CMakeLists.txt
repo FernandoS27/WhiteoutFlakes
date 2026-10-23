@@ -2114,6 +2114,7 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/basic_viewer/export/process_run.cpp
     tools/basic_viewer/export/corn_effect_build.cpp
     tools/basic_viewer/export/cfx_text.cpp
+    tools/basic_viewer/export/corn_lanes.cpp
     tools/basic_viewer/export/m2_corn_lanes.cpp
     tools/basic_viewer/export/m2_corn_writer.cpp
     tools/basic_viewer/export/m2_corn_emitters.cpp
@@ -2122,6 +2123,14 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/basic_viewer/export/d3_corn_sheet.cpp
     tools/basic_viewer/export/d3_corn_writer.cpp
     tools/basic_viewer/export/d3_corn_build.cpp
+    # And StarCraft II's particle systems and ribbons (SC2_CORN_EXPORT_DESIGN.md,
+    # SC2_RIBBON_CORN_EXPORT_DESIGN.md): the lanes, the material bake, the
+    # writers and the host's half.
+    tools/basic_viewer/export/sc2_corn_lanes.cpp
+    tools/basic_viewer/export/sc2_corn_sheet.cpp
+    tools/basic_viewer/export/sc2_corn_writer.cpp
+    tools/basic_viewer/export/sc2_ribbon_writer.cpp
+    tools/basic_viewer/export/sc2_corn_build.cpp
     # The `.mdx` export's generated levels of detail: the simplifier the
     # ladder policy in `io::ConvertWemToMdx` is handed.
     tools/basic_viewer/export/lod_simplify.cpp
@@ -2143,16 +2152,20 @@ endif()
 # bundles it builds. Its own target, so only the converters rebuild when one
 # changes.
 set(WOW_CFX_LIBRARY root emitter birth motion look)
-# And the `d3` one the Diablo III effects import.
+# And the `d3` one the Diablo III effects import, and StarCraft II's `sc2`.
 set(D3_CFX_LIBRARY root path space frame)
+set(SC2_CFX_LIBRARY root space emitter birth motion look ribbon noise)
 set(WOW_CFX_HEADERS)
-foreach(lib IN ITEMS wow d3)
+foreach(lib IN ITEMS wow d3 sc2)
     if(lib STREQUAL "wow")
         set(cfx_files ${WOW_CFX_LIBRARY})
         set(cfx_prefix Wow)
-    else()
+    elseif(lib STREQUAL "d3")
         set(cfx_files ${D3_CFX_LIBRARY})
         set(cfx_prefix D3)
+    else()
+        set(cfx_files ${SC2_CFX_LIBRARY})
+        set(cfx_prefix Sc2)
     endif()
     foreach(cfx IN LISTS cfx_files)
         set(cfx_src "${CMAKE_CURRENT_SOURCE_DIR}/tools/basic_viewer/export/cfxlib/${lib}/${cfx}.cfx")

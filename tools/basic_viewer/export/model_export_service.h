@@ -75,6 +75,9 @@ struct ModelCapabilities {
     /// The current profile is Diablo III's, so Export MDX offers its effects
     /// as PopcornFX (D3_CORN_EXPORT_DESIGN.md §8).
     bool exportMdxD3 = false;
+    /// The current profile is StarCraft II's or Heroes', so Export MDX offers
+    /// its particle systems as PopcornFX (SC2_CORN_EXPORT_DESIGN.md §9).
+    bool exportMdxSc2 = false;
     bool exportM3 = false;
     /// Commit (archive_commit.h): the `.mdx` Export ▸ MDX or Save As would
     /// write, published into a Warcraft III map, campaign or MPQ instead.

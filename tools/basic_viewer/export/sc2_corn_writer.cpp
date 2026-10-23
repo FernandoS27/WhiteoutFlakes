@@ -1,0 +1,1089 @@
+#include "sc2_corn_writer.h"
+
+#include "cfx_program.h"
+#include "m2_corn_writer.h"
+#include "sc2_corn_reads.h"
+
+#include "sc2_birth_cfx.h"
+#include "sc2_emitter_cfx.h"
+#include "sc2_look_cfx.h"
+#include "sc2_motion_cfx.h"
+#include "sc2_noise_cfx.h"
+#include "sc2_ribbon_cfx.h"
+#include "sc2_root_cfx.h"
+#include "sc2_space_cfx.h"
+
+#include "renderer/particle/base/emitter_desc.h"
+#include "renderer/particle/sc2/sc2_emitter_desc.h"
+#include "renderer/sc2/sc2_constants.h"
+
+#include <whiteout/models/m3/structures/base.h>
+#include <whiteout/models/wem/nodes/emitters.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <set>
+
+namespace whiteout::flakes {
+
+namespace {
+
+namespace psc2 = ::whiteout::flakes::renderer::particle::sc2;
+namespace wem = ::whiteout::models::wem;
+using cfx::AppendPayload;
+using cfx::Layer;
+using cfx::Lines;
+using cfx::Payload;
+using cfx::Program;
+using cfx::WriteLayer;
+using P = wem::Sc2ParticleProperty;
+using PF = ::whiteout::m3::ParticleFlag;
+using AF = ::whiteout::m3::ParticleAdditionalFlag;
+using RF = ::whiteout::m3::ParticleRotationFlag;
+using psc2::InstanceType;
+
+template <std::size_t N>
+std::string_view Text(const uint8_t (&bytes)[N]) {
+    return std::string_view(reinterpret_cast<const char*>(bytes), N);
+}
+
+std::string F(f32 v) {
+    return CfxFloat(v);
+}
+
+std::string V3(f32 x, f32 y, f32 z) {
+    return CfxVec3(x, y, z);
+}
+
+u32 Sub(P p, u32 element = 0) {
+    return wem::EmitterPropertySub(static_cast<u32>(p), element);
+}
+
+/// The nine wave groups' amplitude and frequency properties, in the runtime's
+/// order: group 0 is the record's `pitch*` and drives YAW (RE §11.5).
+struct WaveGroup {
+    P amplitude;
+    P frequency;
+};
+constexpr WaveGroup kWaves[9] = {
+    {P::PitchAmplitude, P::PitchFrequency},           {P::YawAmplitude, P::YawFrequency},
+    {P::SpeedAmplitude, P::SpeedFrequency},           {P::SizeAmplitude, P::SizeFrequency},
+    {P::AlphaAmplitude, P::AlphaFrequency},           {P::ColorAmplitude, P::ColorFrequency},
+    {P::RotationAmplitude, P::RotationFrequency},     {P::HorizontalAmplitude, P::HorizontalFrequency},
+    {P::VerticalAmplitude, P::VerticalFrequency},
+};
+namespace group = ::whiteout::flakes::renderer::sc2::OverlayGroup;
+namespace mid = ::whiteout::flakes::renderer::sc2::MidChannel;
+
+/// `InterpolateValue`'s function for @p mode, scalar or colour.
+std::string Keys(i32 mode, bool vector) {
+    static constexpr const char* kScalar[] = {"sc2.keys_linear", "sc2.keys_smooth", "sc2.keys_bezier",
+                                              "sc2.keys_hold", "sc2.keys_bezhold"};
+    static constexpr const char* kVector[] = {"sc2.keys_linear3", "sc2.keys_smooth3", "sc2.keys_bezier3",
+                                              "sc2.keys_hold3", "sc2.keys_bezhold3"};
+    return (vector ? kVector : kScalar)[std::clamp(mode, 0, 4)];
+}
+
+class Writer {
+public:
+    explicit Writer(const Sc2CornEmitter& e) : e_(e), d_(e.desc->sc2) {}
+
+    Sc2CornBundleText Write() {
+        WriteEmitter();
+        WritePart();
+        Sc2CornBundleText out;
+        out.files.emplace_back("effect.cfx", EffectText());
+        out.files.emplace_back("functions.cfx", FunctionsText());
+        out.files.emplace_back("samplers.cfx", samplers_.Text());
+        out.files.emplace_back("renderers.cfx", renderers_.Text());
+        out.files.emplace_back("code.cfx", CodeText());
+        out.notes = notes_;
+        out.generated = generated_;
+        out.team = Team() != Sc2CornTeam::None;
+        return out;
+    }
+
+private:
+    void Note(const std::string& note) {
+        if (std::find(notes_.begin(), notes_.end(), note) == notes_.end())
+            notes_.push_back(note);
+    }
+
+    bool Has(PF bit) const {
+        return d_.Has(bit);
+    }
+    bool Has(AF bit) const {
+        return d_.Has(bit);
+    }
+    bool Has(RF bit) const {
+        return d_.Has(bit);
+    }
+    InstanceType Type() const {
+        return psc2::InstanceTypeOf(d_.look.instanceType);
+    }
+
+    // --- reading a property ----------------------------------------------
+
+    std::string Comp(Layer& L, Program& p, u32 property, u32 c = 0) {
+        return reads_.Comp(L, p, property, c);
+    }
+
+    std::string Comp(Layer& L, Program& p, P property, u32 c = 0) {
+        return reads_.Comp(L, p, Sub(property), c);
+    }
+
+    std::string Vec3(Layer& L, Program& p, P property) {
+        return reads_.Vec3(L, p, Sub(property));
+    }
+
+    /// A colour key as the element keeps it: bytes, f32x4 (r, g, b, a).
+    std::string Bytes(Layer& L, Program& p, P property) {
+        const Sc2CornRead* read = e_.lanes.find(Sub(property));
+        if (read == nullptr || !read->animated) {
+            std::array<f32, 4> v{1, 1, 1, 1};
+            if (read != nullptr)
+                v = read->value;
+            const auto b = [](f32 x) { return F(static_cast<f32>(std::lround(std::clamp(x, 0.0f, 1.0f) * 255.0f))); };
+            return "#f32x4(" + b(v[0]) + ", " + b(v[1]) + ", " + b(v[2]) + ", " + b(v[3]) + ")";
+        }
+        std::string parts[4];
+        for (u32 c = 0; c < 4; ++c)
+            parts[c] = "floor(clamp(" + Comp(L, p, Sub(property), c) + ", 0.0, 1.0) * 255.0 + 0.5)";
+        return "#f32x4(" + parts[0] + ", " + parts[1] + ", " + parts[2] + ", " + parts[3] + ")";
+    }
+
+    // --- the waves --------------------------------------------------------
+
+    /// Group @p g's wave at the spawn, or empty for an unarmed one.
+    std::string Wave(Layer& L, Program& p, i32 g, const std::string& vt) {
+        const u32 type = d_.emit.overlayType[g];
+        if (type == 0)
+            return {};
+        const std::string amp = Comp(L, p, kWaves[g].amplitude);
+        if (type == 5) {
+            const std::string w = "w_wv" + std::to_string(g);
+            p.Let(w, "f32", "sc2.wave_rand(" + amp + ")");
+            return w;
+        }
+        if (type == 6 || type > 6) {
+            Note("its noise waves are not written (the noise table is P3)");
+            return {};
+        }
+        const std::string phase = "w_wp" + std::to_string(g);
+        p.Let(phase, "f32", Comp(L, p, kWaves[g].frequency) + " * " + vt + " + " + Comp(L, p, P::PhaseShift));
+        static constexpr const char* kFn[] = {"", "sc2.wave_sin", "sc2.wave_cos", "sc2.wave_saw", "sc2.wave_square"};
+        const std::string w = "w_wv" + std::to_string(g);
+        p.Let(w, "f32", std::string(kFn[type]) + "(" + phase + ", " + amp + ")");
+        return w;
+    }
+
+    static std::string Plus(const std::string& base, const std::string& wave) {
+        return wave.empty() ? base : "(" + base + " + " + wave + ")";
+    }
+
+    // --- the Emitter ------------------------------------------------------
+
+    void WriteEmitter() {
+        Layer& L = emit_;
+        L.properties = {"Events = [];"};
+        Program& in = L.init;
+        Program& ev = L.evolve;
+        const bool world = d_.emit.worldSpace;
+        const bool squirt = e_.lanes.find(Sub(P::SquirtAmount)) != nullptr &&
+                            e_.lanes.find(Sub(P::SquirtAmount))->animated;
+        const bool preRoll = e_.preRoll > 0.0f && Has(PF::SimulateInit);
+        inherit_ = world && Has(PF::InheritParentVelocity);
+
+        in.Line("self.invLife = 0.0;");
+        in.Store("w_eacc", "i32x2", "#i32x2(0, 0)");
+        in.Let("w_o0", "f32x3", "sc2.origin_now()");
+        in.Store("w_eprev", "f32x3", "w_o0");
+        in.Store("w_evt", "f32", "0.0");
+        if (squirt)
+            in.Store("w_esq", "f32", "-1.0");
+        if (preRoll)
+            in.Store("w_efirst", "f32", "1.0");
+        if (inherit_) {
+            in.Store("w_ev", "f32x3", "w_o0 - w_o0");
+            in.Store("w_evt8", "f32", "0.0");
+            in.Store("w_evd8", "f32x3", "w_o0 - w_o0");
+        }
+
+        ev.Let("w_running", "bool", "effect.isRunning()");
+        ev.Line("self.kill(lnot(w_running));");
+        ev.Let("w_dt", "f32", "scene.dt");
+        ev.Let("w_now", "f32x3", "sc2.origin_now()");
+        const std::string last = ev.Read("w_eprev", "f32x3");
+        ev.Let("w_vt", "f32", ev.Read("w_evt", "f32") + " + w_dt");
+        ev.Store("w_evt", "f32", "w_vt");
+
+        // The count (`ComputeEmitCount`): the rate over the frame and what the
+        // crossed squirt keys owe, never below zero.
+        ev.Let("w_rate", "f32", Comp(L, ev, P::EmissionRate));
+        std::string burst = "0.0";
+        if (squirt) {
+            ev.Let("w_sq", "f32", Comp(L, ev, P::SquirtAmount));
+            ev.Let("w_burst", "f32", "sc2.squirt_burst(w_sq, " + ev.Read("w_esq", "f32") + ")");
+            ev.Store("w_esq", "f32", "w_sq");
+            burst = "w_burst";
+        }
+        std::string amount = "sc2.emit_amount(w_rate, " + burst + ")";
+        std::string age = "0.0";
+        if (preRoll) {
+            // `SimulateInit` (§5.1): 33 ms blocks over the largest lifetime
+            // peak, each the rate's share and the squirt that started the play,
+            // laid out across the budget as pre-aged newborns.
+            const u32 blocks = static_cast<u32>(std::ceil(std::floor(e_.preRoll * 1000.0f) / 33.0f));
+            const f32 budget = static_cast<f32>(blocks) * 0.033f;
+            ev.Let("w_first", "bool", ev.Read("w_efirst", "f32") + " > 0.5");
+            ev.Let("w_pre", "f32", "select(w_first, max(w_rate * 0.033 + " + burst + ", 0.0) * " +
+                                       F(static_cast<f32>(blocks)) + ", 0.0)");
+            amount = "(" + amount + " + w_pre)";
+            ev.Let("w_pra", "f32", "select(w_first, " + F(budget) + ", 0.0)");
+            ev.Store("w_efirst", "f32", "0.0");
+            age = "w_pra";
+        }
+        ev.Let("w_amount", "f32", amount);
+        const std::string acc = ev.Read("w_eacc", "i32x2");
+        ev.Let("w_gen", "i32x3", "generate(" + acc + ", w_amount, 1.0, 0.0, 1.0)");
+
+        if (inherit_) {
+            // The emitter's travel over its last frames (`PushParentVelocity`'s
+            // ring of eight, here a running window of about as long).
+            const std::string vt8 = ev.Read("w_evt8", "f32");
+            const std::string vd8 = ev.Read("w_evd8", "f32x3");
+            ev.Let("w_t8", "f32", vt8 + " * 0.875 + w_dt");
+            ev.Let("w_d8", "f32x3", vd8 + " * #f32x3(0.875, 0.875, 0.875) + (w_now - " + last + ")");
+            ev.Store("w_evt8", "f32", "w_t8");
+            ev.Store("w_evd8", "f32x3", "w_d8");
+            ev.Let("w_pvel", "f32x3", "select(w_t8 > 0.000001, w_d8 / w_t8.xxx, w_d8 - w_d8)");
+            Note("its inherited velocity is the emitter's travel smoothed per frame, not per sub-step");
+        }
+
+        // What each newborn is handed: where on the frame's sweep it is born
+        // (`SpawnSweep`), its pre-age, the wave clock.
+        Payload birth;
+        std::vector<std::tuple<std::string, std::string, int>> elements;
+        birth.Add("w_po", "f32x3");
+        if (world)
+            elements.emplace_back(last, "w_now", 1);
+        else
+            elements.emplace_back("w_now", "w_now", 0);
+        birth.Add("w_pa", "f32");
+        elements.emplace_back(age, "0.0", age == "0.0" ? 0 : 1);
+        birth.Add("w_pvt", "f32");
+        elements.emplace_back("w_vt", "w_vt", 0);
+        if (inherit_) {
+            birth.Add("w_ppv", "f32x3");
+            elements.emplace_back("w_pvel", "w_pvel", 0);
+        }
+        const std::string key = AppendPayload(ev, "__e_P", 0, "w_gen", "p", elements);
+        ev.Line("__e_P.kick(" + key + ");");
+        ev.Store("w_eacc", "i32x2", "w_gen.xy");
+        ev.Store("w_eprev", "f32x3", "w_now");
+        L.events = "root;\n" + birth.Event("__e_P");
+        payload_ = birth;
+    }
+
+    // --- the Part ---------------------------------------------------------
+
+    /// The shape's sample (`SampleSpawnPosition`), in the emitter's frame.
+    std::string WriteShape(Layer& L, Program& in) {
+        const auto shape = static_cast<psc2::SpawnShape>(d_.emit.shape);
+        const bool cutout = Has(PF::EmitShapeCutout);
+        const auto radius = [&]() {
+            const std::string outer = Comp(L, in, P::OuterRadius);
+            in.Let("w_sr", "f32", cutout ? "sc2.radius_shell(" + Comp(L, in, P::InnerRadius) + ", " + outer + ")"
+                                         : "sc2.radius_full(" + outer + ")");
+            return std::string("w_sr");
+        };
+        switch (shape) {
+        case psc2::SpawnShape::Plane:
+            in.Let("w_so", "f32x3", Vec3(L, in, P::ShapeOuter));
+            in.Let("w_sl", "f32x3", "sc2.plane(w_so.x, w_so.y)");
+            return "w_sl";
+        case psc2::SpawnShape::Sphere:
+            in.Let("w_sl", "f32x3", "sc2.sphere(" + radius() + ")");
+            return "w_sl";
+        case psc2::SpawnShape::Box:
+            in.Let("w_so", "f32x3", Vec3(L, in, P::ShapeOuter));
+            if (cutout) {
+                in.Let("w_si", "f32x3", Vec3(L, in, P::ShapeInner));
+                in.Let("w_sk", "f32", "sc2.box_pick()");
+                in.Let("w_sl", "f32x3",
+                       "#f32x3(sc2.box_axis(w_so.x, w_si.x, w_sk < 0.5), sc2.box_axis(w_so.y, w_si.y, "
+                       "(w_sk > 0.5) & (w_sk < 1.5)), sc2.box_axis(w_so.z, w_si.z, w_sk > 1.5))");
+            } else {
+                in.Let("w_sl", "f32x3", "sc2.box(w_so.x, w_so.y, w_so.z)");
+            }
+            return "w_sl";
+        case psc2::SpawnShape::Cylinder:
+            in.Let("w_so", "f32x3", Vec3(L, in, P::ShapeOuter));
+            in.Let("w_sl", "f32x3", "sc2.cylinder(" + radius() + ", w_so.z)");
+            return "w_sl";
+        case psc2::SpawnShape::Disc:
+            in.Let("w_sl", "f32x3", "sc2.disc(" + radius() + ")");
+            return "w_sl";
+        case psc2::SpawnShape::Spline:
+            Note("its spline shape is not written: it emits from its bone (P2)");
+            return {};
+        case psc2::SpawnShape::Mesh:
+            Note("its mesh shape is not written: it emits from its bone (P2)");
+            return {};
+        default:
+            return {};
+        }
+    }
+
+    /// The velocity (`SampleSpawnVelocity`), in the emitter's frame.
+    void WriteVelocity(Layer& L, Program& in, const std::string& local, const std::string& vt) {
+        const std::string speedWave = Wave(L, in, group::Speed, vt);
+        const bool endpoint = Has(AF::EmitSpeedRandomize);
+        const std::string speed = endpoint ? "sc2.span(" + Comp(L, in, P::InitialSpeed) + ", " +
+                                                 Comp(L, in, P::InitialSpeedRandom) + ")"
+                                           : Plus(Comp(L, in, P::InitialSpeed), speedWave);
+        const std::string pos = local.empty() ? std::string("(w_o - w_o)") : local;
+        switch (static_cast<psc2::VelocityType>(d_.emit.velocityType)) {
+        case psc2::VelocityType::Cone: {
+            const std::string yaw = Plus(Comp(L, in, P::InitialYaw), Wave(L, in, group::Yaw, vt));
+            const std::string pitch = Plus(Comp(L, in, P::InitialPitch), Wave(L, in, group::Pitch, vt));
+            const std::string h = Plus(Comp(L, in, P::InitialHorizontal), Wave(L, in, group::Horizontal, vt));
+            const std::string v = Plus(Comp(L, in, P::InitialVertical), Wave(L, in, group::Vertical, vt));
+            in.Let("w_vd", "f32x3", "sc2.cone(" + yaw + ", " + pitch + ", " + h + ", " + v + ")");
+            break;
+        }
+        case psc2::VelocityType::Radial:
+            in.Let("w_vd", "f32x3", "sc2.radial(" + pos + ")");
+            break;
+        case psc2::VelocityType::Axis:
+            in.Let("w_vd", "f32x3", "sc2.axis(" + pos + ")");
+            break;
+        case psc2::VelocityType::Random:
+            in.Let("w_vd", "f32x3", "sc2.random_dir()");
+            break;
+        default:
+            // MeshNormal reads the Mesh shape's normal, zeroed for any other.
+            Note("its velocity along the mesh's normal is not written (P2)");
+            in.Let("w_vd", "f32x3", "w_o - w_o");
+            break;
+        }
+        in.Let("w_vs", "f32", speed);
+        in.Let("w_vl0", "f32x3", "w_vd * w_vs.xxx");
+        in.Let("w_vl", "f32x3", Has(RF::FlattenVelocityXY) ? std::string("sc2.flatten(w_vl0)") : "w_vl0");
+    }
+
+    /// The Bezier mid key's control point (`ConvertBezierKeys`): through-point
+    /// to control point at the SIZE mid time, for every channel.
+    std::string BezierMid(Program& in, const std::string& k0, const std::string& k1, const std::string& k2,
+                          const std::string& tag) {
+        const f32 t = d_.look.midTime[mid::Size];
+        const f32 inv = 1.0f - t;
+        in.Let("w_bz" + tag, "f32",
+               "(" + k1 + " - (" + F(t * t) + " * " + k2 + " + " + F(inv * inv) + " * " + k0 + ")) / " + F((inv + inv) * t));
+        return "w_bz" + tag;
+    }
+
+    /// The three keys of size, rotation and colour (`SampleSize`,
+    /// `SampleRotation`, `SampleColor`), stored for the evolve.
+    void WriteKeys(Layer& L, Program& in, const std::string& vt) {
+        constexpr i32 kBezier = renderer::sc2::SmoothingMode::Bezier;
+        // Colour: one t per node toward the random endpoint, the mid collapse
+        // with randomness on, the alpha wave on the byte.
+        const std::string alphaWave = Wave(L, in, group::Alpha, vt);
+        const P nodes[3] = {P::ColorStart, P::ColorMid, P::ColorEnd};
+        const P randoms[3] = {P::ColorStartRandom, P::ColorMidRandom, P::ColorEndRandom};
+        std::string c[3];
+        std::string cr[3];
+        for (int n = 0; n < 3; ++n) {
+            c[n] = "w_c" + std::to_string(n);
+            in.Let(c[n], "f32x4", Bytes(L, in, nodes[n]));
+            if (d_.emit.colorRandom) {
+                cr[n] = "w_cr" + std::to_string(n);
+                in.Let(cr[n], "f32x4", Bytes(L, in, randoms[n]));
+            }
+        }
+        if (d_.look.colorSmoothing == kBezier) {
+            ColourBezier(in, c, "");
+            if (d_.emit.colorRandom)
+                ColourBezier(in, cr, "r");
+        }
+        for (int n = 0; n < 3; ++n) {
+            if (d_.emit.colorRandom) {
+                in.Let(c[n] + "t", "f32x4", "sc2.color_toward(" + c[n] + ", " + cr[n] + ")");
+                c[n] += "t";
+            }
+        }
+        if (d_.emit.colorRandom) {
+            const f32 kCollapse = renderer::sc2::kMidTimeCollapse;
+            if (d_.look.midTime[mid::Color] > kCollapse) {
+                in.Let("w_c1m", "f32x4", "#f32x4(" + c[2] + ".x, " + c[2] + ".y, " + c[2] + ".z, " + c[1] + ".w)");
+                c[1] = "w_c1m";
+            }
+            if (d_.look.midTime[mid::Alpha] > kCollapse) {
+                in.Let("w_c1a", "f32x4", "#f32x4(" + c[1] + ".x, " + c[1] + ".y, " + c[1] + ".z, " + c[2] + ".w)");
+                c[1] = "w_c1a";
+            }
+        }
+        for (int n = 0; n < 3; ++n)
+            in.Store("w_qc" + std::to_string(n), "f32x4",
+                     alphaWave.empty() ? c[n] : "sc2.color_alpha(" + c[n] + ", " + alphaWave + ")");
+
+        // Size: one draw lerps all three keys, then halved with the wave.
+        const std::string sizeWave = Wave(L, in, group::Size, vt);
+        in.Let("w_sk0", "f32x3", Vec3(L, in, P::SizeAnimation));
+        std::string sizes = "w_sk0";
+        if (d_.look.sizeSmoothing == kBezier) {
+            const std::string m = BezierMid(in, sizes + ".x", sizes + ".y", sizes + ".z", "s");
+            in.Let("w_sk1", "f32x3", "#f32x3(" + sizes + ".x, " + m + ", " + sizes + ".z)");
+            sizes = "w_sk1";
+        }
+        if (d_.emit.sizeRandom) {
+            in.Let("w_skr", "f32x3", Vec3(L, in, P::SizeRandomAnimation));
+            std::string random = "w_skr";
+            if (d_.look.sizeSmoothing == kBezier) {
+                const std::string m = BezierMid(in, random + ".x", random + ".y", random + ".z", "sr");
+                in.Let("w_skr1", "f32x3", "#f32x3(" + random + ".x, " + m + ", " + random + ".z)");
+                random = "w_skr1";
+            }
+            in.Let("w_sk2", "f32x3", "sc2.size_toward(" + sizes + ", " + random + ")");
+            sizes = "w_sk2";
+        }
+        in.Store("w_qsz", "f32x3", "sc2.size_half(" + sizes + ", " + (sizeWave.empty() ? "0.0" : sizeWave) + ")");
+
+        // Rotation: radians, a draw per key, deltas under Relative.
+        const std::string rotWave = Wave(L, in, group::Rotation, vt);
+        in.Let("w_rk0", "f32x3", Vec3(L, in, P::RotationAnimation));
+        std::string rot = "w_rk0";
+        if (d_.look.rotationSmoothing == kBezier) {
+            const std::string m = BezierMid(in, rot + ".x", rot + ".y", rot + ".z", "r");
+            in.Let("w_rk1", "f32x3", "#f32x3(" + rot + ".x, " + m + ", " + rot + ".z)");
+            rot = "w_rk1";
+        }
+        if (d_.emit.rotationRandom) {
+            in.Let("w_rkr", "f32x3", Vec3(L, in, P::RotationRandomAnimation));
+            std::string random = "w_rkr";
+            if (d_.look.rotationSmoothing == kBezier) {
+                const std::string m = BezierMid(in, random + ".x", random + ".y", random + ".z", "rr");
+                in.Let("w_rkr1", "f32x3", "#f32x3(" + random + ".x, " + m + ", " + random + ".z)");
+                random = "w_rkr1";
+            }
+            in.Let("w_rk2", "f32x3", "sc2.rotation_toward(" + rot + ", " + random + ")");
+            rot = "w_rk2";
+        }
+        const std::string ov = rotWave.empty() ? "0.0" : rotWave;
+        in.Let("w_ra", "f32", rot + ".x + " + ov);
+        if (Has(RF::Relative)) {
+            in.Let("w_rb", "f32", rot + ".y + w_ra");
+            in.Let("w_rc", "f32", rot + ".z + w_rb");
+        } else {
+            in.Let("w_rb", "f32", rot + ".y + " + ov);
+            in.Let("w_rc", "f32", rot + ".z + " + ov);
+        }
+        std::string rb = "w_rb";
+        if (d_.emit.rotationRandom && d_.look.midTime[mid::Rotation] > renderer::sc2::kMidTimeCollapse)
+            rb = "w_rc";
+        in.Store("w_qrot", "f32x3",
+                 "#f32x3(sc2.quant(w_ra, 32.0), sc2.quant(" + rb + ", 32.0), sc2.quant(w_rc, 32.0))");
+    }
+
+    /// `ConvertColorNode3` on the three byte nodes: the mid's control point
+    /// per channel, floored at 0 and wrapped into its byte.
+    void ColourBezier(Program& in, std::string (&c)[3], const std::string& tag) {
+        const f32 t = d_.look.midTime[mid::Size];
+        const f32 inv = 1.0f - t;
+        const std::string name = "w_cb" + tag;
+        in.Let(name + "v", "f32x4",
+               "(" + c[1] + " - " + c[0] + " * " + Scale4(inv * inv) + " - " + c[2] + " * " + Scale4(t * t) + ") * " +
+                   Scale4(renderer::sc2::kInv255 / ((inv + inv) * t)));
+        in.Let(name + "c", "f32x4", "max(" + name + "v, #f32x4(0.0, 0.0, 0.0, 0.0) + " + name + "v - " + name + "v)");
+        in.Let(name + "i", "i32x4", "(" + name + "c * " + Scale4(255.0f) + " + " + Scale4(0.5f) + ") as i32x4");
+        in.Let(name, "f32x4", "(" + name + "i & #i32x4(255, 255, 255, 255)) as f32x4");
+        c[1] = name;
+    }
+
+    static std::string Scale4(f32 k) {
+        return "#f32x4(" + F(k) + ", " + F(k) + ", " + F(k) + ", " + F(k) + ")";
+    }
+
+    void WritePart() {
+        Layer& L = part_;
+        Program& in = L.init;
+        Program& ev = L.evolve;
+        const bool world = d_.emit.worldSpace;
+        const InstanceType type = Type();
+        const bool analytic = d_.motion.analytic;
+        L.attributes.insert("Game.Scale");
+
+        // --- init: the birth (`InitSpawned`) ---------------------------------
+        in.Let("w_o", "f32x3", "extractPayloadElementF3(0)");
+        in.Let("w_a0", "f32", "extractPayloadElementF1(1)");
+        in.Let("w_vt", "f32", "extractPayloadElementF1(2)");
+        in.Let("w_scale", "f32", "Wc3.Attributes.Scale");
+        const std::string local = WriteShape(L, in);
+        WriteVelocity(L, in, local, "w_vt");
+
+        // The life: the two keys as ENDPOINTS under LifespanRandomize.
+        const std::string life = Has(AF::LifespanRandomize)
+                                     ? "sc2.span(" + Comp(L, in, P::Lifetime) + ", " + Comp(L, in, P::LifetimeRandom) + ")"
+                                     : Comp(L, in, P::Lifetime);
+        in.Let("w_life", "f32", life);
+        in.Store("w_qlife", "f32", "w_life");
+        WriteKeys(L, in, "w_vt");
+
+        // Placed in the world at birth, through the emitter's frame and its
+        // scale; or kept in the emitter's frame, drawn through it.
+        if (world) {
+            in.Store("w_qp0", "f32x3",
+                     local.empty() ? std::string("w_o") : "w_o + sc2.dir_birth(" + local + ") * w_scale.xxx");
+            if (inherit_) {
+                // The normalised basis, plus the parent's velocity.
+                in.Let("w_ppv", "f32x3", "extractPayloadElementF3(3)");
+                in.Store("w_qv0", "f32x3",
+                         "sc2.dir_birth(w_vl) + w_ppv * (" + Comp(L, in, P::ParticleVelocity) + ").xxx");
+            } else {
+                in.Store("w_qv0", "f32x3", "sc2.dir_birth(w_vl) * w_scale.xxx");
+            }
+        } else {
+            in.Store("w_qp0", "f32x3", local.empty() ? std::string("w_o - w_o") : local);
+            in.Store("w_qv0", "f32x3", "w_vl");
+            if (Has(PF::InheritParentVelocity))
+                Note("its inherited velocity does nothing in local space, as in StarCraft II");
+        }
+
+        // The drag constant: floored at 0.01 on the analytic path, raw on the
+        // Euler one (§5.3).
+        const f32 drag = d_.motion.drag;
+        const std::string mass = Has(AF::MassRandomize) ? "sc2.span(" + F(d_.motion.mass) + ", " + F(d_.motion.massRandom) + ")"
+                                                        : F(d_.motion.mass);
+        in.Let("w_mass", "f32", mass);
+        in.Store("w_qk", "f32", analytic ? "sc2.drag_floored(" + F(drag) + ", rcp(w_mass))"
+                                         : F(drag) + " * rcp(w_mass)");
+        WriteMotionNotes();
+
+        // The flip-book's random start and the random-offset variant.
+        const bool randomStart = Has(PF::RandomFlipbookStart) && d_.look.flipbookColumns != 0 && d_.look.flipbookRows != 0;
+        if (randomStart && e_.sheet.frames > 1) {
+            const f32 cells = static_cast<f32>(d_.look.flipbookColumns) * static_cast<f32>(d_.look.flipbookRows);
+            in.Let("w_fu", "f32", "rand(0.0, 1.0)");
+            in.Store("w_qfs", "f32", "floor(w_fu * " + F(cells) + ")");
+        }
+        if (e_.sheet.variants > 1) {
+            in.Let("w_vu", "f32", "rand(0.0, 1.0)");
+            in.Store("w_qvar", "f32",
+                     "min(floor(w_vu * " + F(static_cast<f32>(e_.sheet.variants)) + "), " +
+                         F(static_cast<f32>(e_.sheet.variants - 1)) + ")");
+        }
+        // Type 7 in the world keeps its birth frame's rows.
+        if (type == InstanceType::EmitterOriented && world) {
+            in.Store("w_qex", "f32x3", "sc2.unit_or(sc2.dir_birth(#f32x3(1.0, 0.0, 0.0)), #f32x3(1.0, 0.0, 0.0))");
+            in.Store("w_qey", "f32x3", "sc2.unit_or(sc2.dir_birth(#f32x3(0.0, 1.0, 0.0)), #f32x3(0.0, 1.0, 0.0))");
+        }
+        in.Store("w_qage", "f32", "w_a0");
+        in.Line("self.invLife = rcp(max(w_life, 0.0001));");
+        in.Store("Enabled", "bool", "true");
+
+        // --- evolve: where it is now, then how it looks ----------------------
+        ev.Let("w_dt", "f32", "scene.dt");
+        ev.Let("w_age", "f32", ev.Read("w_qage", "f32") + " + w_dt");
+        ev.Store("w_qage", "f32", "w_age");
+        const std::string lf = ev.Read("w_qlife", "f32");
+        ev.Line("self.lifeRatio = select(" + lf + " > 0.0, saturate(w_age / max(" + lf + ", 0.0001)), 1.0);");
+        ev.Let("w_t", "f32", "saturate(w_age / max(" + lf + ", 0.0001))");
+        // The complement as its own comparison: `lnot` is a bitwise not.
+        ev.Let("w_live", "bool", "w_age < " + lf);
+        ev.Line("self.kill(w_age >= " + lf + ");");
+        ev.Let("w_scale", "f32", "Wc3.Attributes.Scale");
+
+        // The flight, in the particle's own space: gravity along its z.
+        const Vector3f g = d_.motion.gravity3;
+        const f32 gz = g.z;
+        const std::string ax = analytic ? "0.0" : F(g.x);
+        const std::string ay = analytic ? "0.0" : F(g.y);
+        const std::string az = F(gz);
+        const std::string p0 = ev.Read("w_qp0", "f32x3");
+        const std::string v0 = ev.Read("w_qv0", "f32x3");
+        const std::string k = ev.Read("w_qk", "f32");
+        const std::string args = v0 + ", " + ax + ", " + ay + ", " + az + ", " + k + ", w_age";
+        ev.Let("w_disp", "f32x3", "sc2.drift(" + args + ")");
+        ev.Let("w_vel", "f32x3", "sc2.drift_vel(" + args + ")");
+        ev.Let("w_p", "f32x3", p0 + " + w_disp");
+        ev.Let("w_pw", "f32x3", world ? std::string("w_p") : "sc2.point_now(w_p * w_scale.xxx)");
+        if (!analytic && d_.motion.killRadius > 0.0f) {
+            // The radius as authored, against the SQUARED distance (RE §17.7).
+            const std::string origin = world ? "sc2.origin_now()" : V3(0, 0, 0);
+            ev.Let("w_kr", "f32x3", "w_p - " + origin);
+            ev.Line("self.kill(dot(w_kr, w_kr) > " + F(d_.motion.killRadius) + ");");
+            ev.Let("w_inkr", "bool", "dot(w_kr, w_kr) <= " + F(d_.motion.killRadius));
+        }
+
+        WriteLook(L, ev);
+        WriteRenderer(L);
+    }
+
+    void WriteMotionNotes() {
+        if (d_.motion.analytic)
+            return;
+        const u32 flags = static_cast<u32>(d_.flags);
+        const u32 demote = flags & ~static_cast<u32>(PF::Sort);
+        const bool sortOnly = (demote & 0x10480002u) == 0 && d_.motion.forcesFallback == 0 &&
+                              d_.motion.windMultiplier < renderer::sc2::kGpuMotionGate &&
+                              d_.motion.killRadius < renderer::sc2::kGpuMotionGate &&
+                              d_.motion.noiseAmplitude < renderer::sc2::kGpuMotionGate &&
+                              !d_.Has(psc2::ParBit::CpuBounds) && Type() != InstanceType::TerrainOriented &&
+                              Type() != InstanceType::TerrainDirOriented;
+        if (sortOnly)
+            Note("its step-by-step motion is written in closed form (no step error)");
+        if (Has(PF::CollideTerrain) || Has(PF::CollideObjects))
+            Note("its collisions are not written (P2)");
+        if (d_.motion.forcesFallback != 0 || d_.motion.forces != 0)
+            Note("its force fields are not written (P3)");
+        if (d_.motion.noiseAmplitude >= renderer::sc2::kGpuMotionGate)
+            Note("its noise is not written (P3)");
+        if (Has(PF::SpawnTrailingParticles))
+            Note("its trail particles are not written (P2)");
+    }
+
+    /// Size, angle, colour and cell from the age (`Sc2ResolveElement`), and the
+    /// quad's frame per instance type (`ExpandQuad`).
+    void WriteLook(Layer& L, Program& ev) {
+        const InstanceType type = Type();
+        const std::string sz = ev.Read("w_qsz", "f32x3");
+        const auto keys = [&](i32 mode, i32 channel, const std::string& a, const std::string& b, const std::string& c,
+                              bool vector) {
+            const f32 m = d_.look.midTime[channel];
+            const f32 h = d_.look.midHold[channel];
+            if (mode < 0 || mode > 4)
+                return a;
+            std::string call = Keys(mode, vector) + "(w_t, " + a + ", " + b + ", " + c + ", " + F(m);
+            if (mode >= 3)
+                call += ", " + F(h);
+            return call + ")";
+        };
+        ev.Let("w_size", "f32", keys(d_.look.sizeSmoothing, mid::Size, sz + ".x", sz + ".y", sz + ".z", false));
+        const std::string rot = ev.Read("w_qrot", "f32x3");
+        ev.Let("w_ang", "f32", keys(d_.look.rotationSmoothing, mid::Rotation, rot + ".x", rot + ".y", rot + ".z", false));
+        const std::string c0 = ev.Read("w_qc0", "f32x4");
+        const std::string c1 = ev.Read("w_qc1", "f32x4");
+        const std::string c2 = ev.Read("w_qc2", "f32x4");
+        ev.Let("w_c0", "f32x3", "#f32x3(" + c0 + ".x, " + c0 + ".y, " + c0 + ".z)");
+        ev.Let("w_c1", "f32x3", "#f32x3(" + c1 + ".x, " + c1 + ".y, " + c1 + ".z)");
+        ev.Let("w_c2", "f32x3", "#f32x3(" + c2 + ".x, " + c2 + ".y, " + c2 + ".z)");
+        ev.Let("w_rgb", "f32x3",
+               keys(d_.look.colorSmoothing, mid::Color, "w_c0", "w_c1", "w_c2", true) + " * " +
+                   V3(renderer::sc2::kInv255, renderer::sc2::kInv255, renderer::sc2::kInv255));
+        ev.Let("w_alpha", "f32",
+               keys(d_.look.colorSmoothing, mid::Alpha, c0 + ".w", c1 + ".w", c2 + ".w", false) + " * " +
+                   F(renderer::sc2::kInv255));
+
+        // The colour: the material takes the particle's colour and alpha only
+        // where it says so; SC2 saturates the colour before it multiplies, and
+        // the sheet's gain rides it (§7.3), and the player's colour where it
+        // takes part (§7.6).
+        const Sc2CornSheet& s = e_.sheet;
+        const Sc2CornTeam team = Team();
+        const std::string vc = s.vertexColour ? std::string("saturate(w_rgb)") : V3(1, 1, 1);
+        const auto gained = [&](f32 gain) { return gain != 1.0f ? "(" + vc + " * " + V3(gain, gain, gain) + ")" : vc; };
+        if (team != Sc2CornTeam::None) {
+            L.attributes.insert("Game.TeamColor");
+            ev.Let("w_team", "f32x4", "Wc3.Attributes.TeamColor");
+            ev.Let("w_tc", "f32x3", "#f32x3(w_team.x, w_team.y, w_team.z)");
+        }
+        ev.Let("w_crgb", "f32x3", gained(s.gain) + (team == Sc2CornTeam::Whole ? " * w_tc" : ""));
+        ev.Let("w_ca", "f32", s.vertexAlpha ? std::string("saturate(w_alpha)") : std::string("1.0"));
+        ev.Store("Color", "f32x4", "#f32x4(w_crgb.x, w_crgb.y, w_crgb.z, w_ca)");
+        if (team == Sc2CornTeam::Added) {
+            ev.Let("w_trgb", "f32x3", gained(s.teamGain) + " * w_tc");
+            ev.Store("w_color1", "f32x4", "#f32x4(w_trgb.x, w_trgb.y, w_trgb.z, w_ca)");
+        }
+        if (s.alphaTest > 0.0f)
+            ev.Store("w_cursor", "f32", F(s.alphaTest));
+
+        // The cell: the flip-book's walk and random start, wrapped onto the
+        // grid, then the variant.
+        if (s.columns * s.rows > 1) {
+            std::string cell = "0.0";
+            if (s.frames > 1) {
+                const bool grid = d_.look.flipbookColumns != 0 && d_.look.flipbookRows != 0;
+                const f32 fmid = grid ? d_.look.flipbookMidTime : 1.0f;
+                ev.Let("w_fc0", "f32", "sc2.flip_cell(w_t, " + F(d_.look.flipbookStartInit) + ", " +
+                                           F(d_.look.flipbookStartStop) + ", " + F(d_.look.flipbookEndInit) + ", " +
+                                           F(fmid) + ")");
+                std::string f = "w_fc0";
+                if (Has(PF::RandomFlipbookStart) && grid) {
+                    ev.Let("w_fc1", "f32", f + " + " + ev.Read("w_qfs", "f32"));
+                    f = "w_fc1";
+                }
+                ev.Let("w_fc2", "f32", "sc2.wrap_cell(" + f + ", " + F(static_cast<f32>(s.gridCells)) + ")");
+                f = "w_fc2";
+                if (s.frameStep > 1) {
+                    ev.Let("w_fc3", "f32", "floor(" + f + " / " + F(static_cast<f32>(s.frameStep)) + ")");
+                    f = "w_fc3";
+                }
+                cell = f;
+            }
+            if (s.variants > 1)
+                cell = "(" + cell + " * " + F(static_cast<f32>(s.variants)) + " + " + ev.Read("w_qvar", "f32") + ")";
+            ev.Store("w_cell", "f32", cell);
+        }
+
+        // Hidden by its size once dead, outside its kill radius, or past the
+        // eleven types the shader has; Enabled stays constant.
+        std::string show = "w_live";
+        if (!d_.motion.analytic && d_.motion.killRadius > 0.0f)
+            show = "(w_live & w_inkr)";
+        ev.Let("w_show", "bool", show);
+        std::string position = "w_pw";
+        switch (type) {
+        case InstanceType::Billboard:
+        default:
+            if (static_cast<u32>(type) > static_cast<u32>(InstanceType::Trail))
+                Note("its instance type " + std::to_string(static_cast<u32>(type)) + " draws as a billboard");
+            ev.Let("w_hx", "f32", "select(w_show, w_size * w_scale, 0.0)");
+            ev.Store("w_size2", "f32x2", "#f32x2(w_hx, w_hx)");
+            ev.Store("Rotation", "f32", "w_ang");
+            mode_ = "ScreenAligned";
+            break;
+        case InstanceType::Tail:
+        case InstanceType::Trail: {
+            // Along the velocity, the width the size and the length the tail
+            // times it (`ExpandQuad`); the clamp shortens a young tail to the
+            // distance it has moved (`StepAnalytic`).
+            const f32 tail = d_.look.tailLength;
+            const bool fixed = Has(PF::FixTailLengthOnCreation);
+            std::string tl = F(tail);
+            if (Has(PF::ClampTailLength)) {
+                ev.Let("w_tl0", "f32", "sc2.tail_clamp(" + F(tail) + ", w_vel, w_disp, w_size, " +
+                                           F(fixed ? 1.0f : 0.0f) + ")");
+                tl = "w_tl0";
+            }
+            ev.Let("w_vm", "f32", "sqrt(dot(w_vel, w_vel))");
+            ev.Let("w_tl", "f32", fixed ? tl : "max(" + tl + ", w_vm * " + tl + ")");
+            const std::string dir = d_.emit.worldSpace ? std::string("w_vel") : "sc2.dir_now(w_vel)";
+            ev.Let("w_tdir", "f32x3", "sc2.unit_or(" + dir + ", #f32x3(0.0, 0.0, 1.0))");
+            ev.Let("w_th", "f32", "select(w_show, w_size * w_scale, 0.0)");
+            ev.Let("w_tlen", "f32", "w_th * w_tl");
+            ev.Store("w_ax0", "f32x3", "w_tdir * (w_tlen * 2.0).xxx");
+            ev.Store("w_size2", "f32x2", "#f32x2(w_th, w_th)");
+            if (type == InstanceType::Trail)
+                position = "w_pw - w_tdir * w_tlen.xxx";
+            mode_ = "AxisAligned";
+            break;
+        }
+        case InstanceType::Pinned: {
+            // From where it was born to where it is, its width the mean of the
+            // two ends' (SC2's trapezoid loses its taper, §6), no scale.
+            const std::string p0 = ev.Read("w_qp0", "f32x3");
+            const std::string origin = d_.emit.worldSpace ? p0 : "sc2.point_now(" + p0 + " * w_scale.xxx)";
+            ev.Let("w_pin", "f32x3", "w_pw - " + origin);
+            position = "(w_pw + " + origin + ") * #f32x3(0.5, 0.5, 0.5)";
+            ev.Store("w_ax0", "f32x3", "w_pin");
+            const f32 w = std::clamp(std::trunc(d_.look.instanceDistance * 256.0f) / 256.0f, 0.0f, 1.0f);
+            ev.Let("w_pwid", "f32", "select(w_show, w_size * " + F(0.5f * (1.0f + w)) + ", 0.0)");
+            ev.Store("w_size2", "f32x2", "#f32x2(w_pwid, w_pwid)");
+            if (w != 1.0f)
+                Note("its pinned quad's taper is drawn as its mean width");
+            mode_ = "AxisAligned";
+            break;
+        }
+        case InstanceType::SingleAxis: {
+            const Vector3f a = d_.look.instanceAngle;
+            ev.Let("w_th", "f32", "select(w_show, w_size * w_scale, 0.0)");
+            ev.Store("w_ax0", "f32x3", V3(a.x * 2.0f, a.y * 2.0f, a.z * 2.0f) + " * w_th.xxx");
+            ev.Store("w_size2", "f32x2", "#f32x2(w_th, w_th)");
+            Note("its single-axis quad keeps no turn about its normal and is mirrored across its axis");
+            mode_ = "AxisAligned";
+            break;
+        }
+        case InstanceType::FaceTravelDir:
+        case InstanceType::FaceWorldDir:
+        case InstanceType::PhysicsOriented:
+        case InstanceType::EmitterOriented: {
+            std::string right;
+            std::string forward;
+            if (type == InstanceType::EmitterOriented) {
+                // The emitter's own rows: now in local space, at birth in the
+                // world (`UnpackNormals`).
+                if (d_.emit.worldSpace) {
+                    right = ev.Read("w_qex", "f32x3");
+                    ev.Let("w_fy", "f32x3", ev.Read("w_qey", "f32x3"));
+                } else {
+                    ev.Let("w_fx0", "f32x3", "sc2.norm3(sc2.dir_now(#f32x3(1.0, 0.0, 0.0)))");
+                    right = "w_fx0";
+                    ev.Let("w_fy", "f32x3", "sc2.norm3(sc2.dir_now(#f32x3(0.0, 1.0, 0.0)))");
+                }
+                ev.Let("w_ff", "f32x3", "sc2.norm3(cross(" + right + ", w_fy))");
+                forward = "w_ff";
+                ev.Let("w_fu", "f32x3", "w_fy");
+            } else {
+                std::string v;
+                if (type == InstanceType::FaceTravelDir) {
+                    v = "w_vel";
+                } else if (type == InstanceType::FaceWorldDir) {
+                    v = V3(d_.look.instanceAngle.x, d_.look.instanceAngle.y, d_.look.instanceAngle.z);
+                } else {
+                    v = V3(0, 0, 0);
+                    Note("its physics-oriented quads face +Y until a collision turns them (P2)");
+                }
+                ev.Let("w_ff", "f32x3", "sc2.face_forward(" + v + ")");
+                forward = "w_ff";
+                ev.Let("w_fr", "f32x3", "sc2.face_right(w_ff)");
+                right = "w_fr";
+                ev.Let("w_fu", "f32x3", "sc2.norm3(cross(w_ff, w_fr))");
+            }
+            ev.Store("w_ax0", "f32x3", "sc2.turn_up(w_fu, " + right + ", w_ang)");
+            ev.Store("w_ax1", "f32x3", forward);
+            ev.Let("w_th", "f32", "select(w_show, w_size * w_scale, 0.0)");
+            ev.Store("w_size2", "f32x2", "#f32x2(w_th, w_th)");
+            mode_ = "PlaneAligned";
+            break;
+        }
+        case InstanceType::TerrainOriented:
+        case InstanceType::TerrainDirOriented: {
+            // On the ground's plane, which without a terrain is +Z (§6).
+            if (type == InstanceType::TerrainOriented) {
+                const Vector3f a = d_.look.instanceAngle;
+                const f32 l2 = a.x * a.x + a.y * a.y;
+                const Vector3f p = l2 < 0.01f ? Vector3f{1, 0, 0}
+                                              : Vector3f{a.x / std::sqrt(l2), a.y / std::sqrt(l2), 0.0f};
+                ev.Store("w_ax0", "f32x3", "sc2.turn_up(" + V3(p.x, p.y, 0) + ", " + V3(p.y, -p.x, 0) + ", w_ang)");
+                ev.Let("w_th", "f32", "select(w_show, w_size * w_scale, 0.0)");
+                ev.Store("w_size2", "f32x2", "#f32x2(w_th, w_th)");
+            } else {
+                // Stretched along the velocity's shadow by the tail length.
+                const f32 tl = std::trunc(d_.look.tailLength * 32.0f) / 32.0f;
+                ev.Let("w_gv", "f32x3", "#f32x3(w_vel.x, w_vel.y, 0.0)");
+                ev.Store("w_ax0", "f32x3", "sc2.unit_or(w_gv, #f32x3(1.0, 0.0, 0.0))");
+                ev.Let("w_vm", "f32", "sqrt(dot(w_vel, w_vel))");
+                ev.Let("w_th", "f32", "select(w_show, w_size * w_scale, 0.0)");
+                ev.Store("w_size2", "f32x2", "#f32x2(w_th, w_th * max(" + F(tl) + ", w_vm * " + F(tl) + "))");
+            }
+            ev.Store("w_ax1", "f32x3", "#f32x3(0.0, 0.0, 1.0)");
+            Note("its terrain quad lies on flat ground (P2 reads the terrain)");
+            mode_ = "PlaneAligned";
+            break;
+        }
+        }
+        ev.Store("Position", "f32x3", position);
+    }
+
+    /// How the team colour takes part: in none where the sheet was not written.
+    Sc2CornTeam Team() const {
+        const Sc2CornTeam team = e_.texturePath.empty() ? Sc2CornTeam::None : e_.sheet.team;
+        return team == Sc2CornTeam::Added && e_.teamTexturePath.empty() ? Sc2CornTeam::None : team;
+    }
+
+    void WriteRenderer(Layer& L) {
+        const Sc2CornSheet& s = e_.sheet;
+        if (d_.look.lit && e_.generatedFolder.empty())
+            Note("it is lit in StarCraft II; unlit here, the export writes no textures");
+        if (s.alphaTest > 0.0f && e_.generatedFolder.empty())
+            Note("its alpha test is not written: the export writes no textures");
+        if (Has(PF::Sort))
+            Note("its particles are not sorted among themselves (the game's sort mode is unmeasured)");
+        std::string list = "Renderers = [&w_r0";
+        WriteRenderer(L, "w_r0", e_.texturePath, s.transparentType, "Color", e_.drawOrder);
+        // The team sheet over the base, so its DrawOrder is the next.
+        if (Team() == Sc2CornTeam::Added) {
+            WriteRenderer(L, "w_r1", e_.teamTexturePath, s.teamType, "w_color1", e_.drawOrder + 1);
+            list += ", &w_r1";
+        }
+        L.properties.insert(L.properties.begin(), list + "];");
+        L.events = payload_.Root();
+    }
+
+    void WriteRenderer(Layer& L, const std::string& name, const std::string& texture, const std::string& blend,
+                       const std::string& colour, u32 drawOrder) {
+        const Sc2CornSheet& s = e_.sheet;
+        const bool atlas = s.columns * s.rows > 1;
+        const bool lit = d_.look.lit && !e_.generatedFolder.empty();
+        const bool cutoff = s.alphaTest > 0.0f && !e_.generatedFolder.empty();
+        renderers_.Open("renderer " + name + " : Billboard");
+        renderers_.Line("Transparent = true;");
+        renderers_.Line("Diffuse = true;");
+        renderers_.Line("EnableRendering = true;");
+        if (atlas)
+            renderers_.Line("Atlas = true;");
+        renderers_.Line("EnableSize2D = true;");
+        if (lit)
+            renderers_.Line("Lit = true;");
+        if (s.softness > 0.0f)
+            renderers_.Line("SoftParticles = true;");
+        if (cutoff)
+            renderers_.Line("AlphaRemap = true;");
+        renderers_.Line("BillboardingMode = " + mode_ + ";");
+        if (!blend.empty())
+            renderers_.Line("Transparent.Type = " + blend + ";");
+        if (!texture.empty())
+            renderers_.Line("Diffuse.DiffuseMap = \"" + texture + "\";");
+        if (atlas) {
+            renderers_.Line("Atlas.Source = 1;");
+            renderers_.Line("Atlas.SubDiv = (" + std::to_string(s.columns) + ", " + std::to_string(s.rows) + ");");
+        }
+        if (lit) {
+            Generated(CornGeneratedTexture::LitOrm);
+            renderers_.Line("Lit.NormalMap = \"Textures/normal.blp\";");
+            renderers_.Line("Lit.SpecularMap = \"" + e_.generatedFolder + "/" +
+                            CornGeneratedName(CornGeneratedTexture::LitOrm) + "\";");
+        }
+        if (s.softness > 0.0f)
+            renderers_.Line("SoftParticles.SoftnessDistance = " + F(s.softness) + ";");
+        if (cutoff) {
+            Generated(CornGeneratedTexture::CutoffLut);
+            renderers_.Line("AlphaRemap.AlphaMap = \"" + e_.generatedFolder + "/" +
+                            CornGeneratedName(CornGeneratedTexture::CutoffLut) + "\";");
+        }
+        if (drawOrder != 0)
+            renderers_.Line("DrawOrder = " + std::to_string(drawOrder) + ";");
+        renderers_.Close();
+
+        std::string bind = "bind " + name + " {\n";
+        bind += "    \"Position\" -> Position;\n";
+        bind += "    \"w_size2\" -> SizeScale2;\n";
+        bind += "    \"" + colour + "\" -> Color;\n";
+        if (mode_ == "ScreenAligned") {
+            bind += "    \"Rotation\" -> Rotation;\n";
+        } else {
+            bind += "    \"w_ax0\" -> Axis0;\n";
+            if (mode_ == "PlaneAligned")
+                bind += "    \"w_ax1\" -> Axis1;\n";
+        }
+        if (atlas)
+            bind += "    \"w_cell\" -> TextureID;\n";
+        if (cutoff)
+            bind += "    \"w_cursor\" -> Cursor;\n";
+        bind += "    \"Enabled\" -> Enabled;\n";
+        L.bind += bind + "}\n";
+    }
+
+    void Generated(CornGeneratedTexture texture) {
+        if (std::find(generated_.begin(), generated_.end(), texture) == generated_.end())
+            generated_.push_back(texture);
+    }
+
+    // --- the files ------------------------------------------------------------
+
+    std::string EffectText() const {
+        CfxWriter w;
+        w.Line("// Generated by WhiteoutFlakes from a StarCraft II particle system");
+        w.Line("// (SC2_CORN_EXPORT_DESIGN.md). Rebuild with: cornsyrup build <this>.cfxb <out>.pkb");
+        w.Open("header");
+        w.Line("format = \"cfx/1\";");
+        w.Line("cfx_version = 100;");
+        w.Line("family = Warcraft3;");
+        w.Line("LayerGraphCompileCache = &graph;");
+        w.Line("AttributeFlatList = &attrs;");
+        w.Close();
+        w.Open("attributes");
+        std::set<std::string> attributes = emit_.attributes;
+        attributes.insert(part_.attributes.begin(), part_.attributes.end());
+        const auto rest = [&](CornLane lane) { return e_.lanes.rest[static_cast<std::size_t>(lane)]; };
+        for (const std::string& a : attributes) {
+            std::string type = "f32";
+            std::string value;
+            if (a == "Game.ColorMultiplier") {
+                type = "f32x4";
+                value = "(" + F(rest(CornLane::ColorX)) + ", " + F(rest(CornLane::ColorY)) + ", " +
+                        F(rest(CornLane::ColorZ)) + ", " + F(rest(CornLane::Alpha)) + ")";
+            } else if (a == "Game.LifespanMultiplier") {
+                value = "(" + F(rest(CornLane::Lifespan)) + ", 0, 0, 0)";
+            } else if (a == "Game.EmissionRateMultiplier") {
+                value = "(" + F(rest(CornLane::EmissionRate)) + ", 0, 0, 0)";
+            } else if (a == "Game.SpeedMultiplier") {
+                value = "(" + F(rest(CornLane::Speed)) + ", 0, 0, 0)";
+            } else if (a == "Game.TeamColor") {
+                type = "f32x4";
+                value = kSc2CornTeamDefault;
+            } else {
+                value = "(1, 0, 0, 0)";
+            }
+            w.Open("\"" + a + "\" : " + type);
+            w.Line("default = " + value + ";");
+            w.Close();
+        }
+        w.Close();
+        w.Open("graph");
+        w.Line("coordsys = (1, 5, 3, 1);");
+        w.Line("spawn &w_root;");
+        w.Line("&w_root emits \"Signal\" -> &w_emit;");
+        w.Line("&w_emit emits \"__e_P\" -> &w_part;");
+        w.Line("entry;");
+        w.Line("entry \"Root\" fires &w_root.\"Signal\";");
+        w.Close();
+        return w.Text();
+    }
+
+    static std::string FunctionsText() {
+        return "// The `sc2` library, beside the bundle: cornsyrup.exe resolves it from here.\n"
+               "import \"../cfxlib/sc2/root.cfx\";\n"
+               "import \"../cfxlib/sc2/space.cfx\";\n"
+               "import \"../cfxlib/sc2/emitter.cfx\";\n"
+               "import \"../cfxlib/sc2/birth.cfx\";\n"
+               "import \"../cfxlib/sc2/motion.cfx\";\n"
+               "import \"../cfxlib/sc2/look.cfx\";\n";
+    }
+
+    std::string CodeText() const {
+        CfxWriter w;
+        w.Open("layer w_root extends sc2.Root");
+        w.Line("using { \"_sd_eventStream\" = w_sd0; }");
+        w.Close();
+        w.Blank();
+        WriteLayer(w, "w_emit", emit_);
+        w.Blank();
+        WriteLayer(w, "w_part", part_);
+        return w.Text();
+    }
+
+    const Sc2CornEmitter& e_;
+    const psc2::EmitterDesc& d_;
+    Layer emit_;
+    Layer part_;
+    Payload payload_;
+    bool inherit_ = false;
+    std::string mode_ = "ScreenAligned";
+    CfxWriter samplers_ = [] {
+        CfxWriter w;
+        w.Open("sampler w_sd0 : EventStream");
+        w.Line("Times = [0];");
+        w.Close();
+        return w;
+    }();
+    cfx::Sc2Reads reads_{e_.lanes, samplers_};
+    CfxWriter renderers_;
+    std::vector<std::string> notes_;
+    std::vector<CornGeneratedTexture> generated_;
+};
+
+} // namespace
+
+std::span<const CfxLibraryFile> Sc2CfxLibrary() {
+    static const std::array<CfxLibraryFile, 8> kFiles = {{
+        {"sc2/root.cfx", Text(cfxlib::kSc2_root_Cfx)},
+        {"sc2/space.cfx", Text(cfxlib::kSc2_space_Cfx)},
+        {"sc2/emitter.cfx", Text(cfxlib::kSc2_emitter_Cfx)},
+        {"sc2/birth.cfx", Text(cfxlib::kSc2_birth_Cfx)},
+        {"sc2/motion.cfx", Text(cfxlib::kSc2_motion_Cfx)},
+        {"sc2/look.cfx", Text(cfxlib::kSc2_look_Cfx)},
+        {"sc2/ribbon.cfx", Text(cfxlib::kSc2_ribbon_Cfx)},
+        {"sc2/noise.cfx", Text(cfxlib::kSc2_noise_Cfx)},
+    }};
+    return kFiles;
+}
+
+std::string Sc2CornRefusal(const Sc2CornEmitter& emitter) {
+    const psc2::EmitterDesc& d = emitter.desc->sc2;
+    if (!emitter.sheet.refusal.empty())
+        return emitter.sheet.refusal;
+    if (d.Has(PF::ModelParticles))
+        return "its particles are models (not written yet: P2)";
+    if (emitter.lanes.overflow)
+        return "more animated properties than lanes";
+    return {};
+}
+
+Sc2CornBundleText WriteSc2CornBundle(const Sc2CornEmitter& emitter) {
+    return Writer(emitter).Write();
+}
+
+} // namespace whiteout::flakes
