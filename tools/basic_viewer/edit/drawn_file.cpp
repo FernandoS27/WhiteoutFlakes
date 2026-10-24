@@ -398,6 +398,7 @@ void DrawnFile::MapSource(const wem::Document& document, u32 model, wem::Profile
         arm_ = DrawnArm::Mdx;
         wem::MdxExportMap map = wem::MdxExportMapOf(document, model, profile);
         parts_ = std::move(map.geosetsOfMesh);
+        partSections_ = std::move(map.sectionsOfMesh);
         nodes_ = std::move(map.nodeObjectId);
         return;
     }
@@ -415,6 +416,12 @@ void DrawnFile::MapSource(const wem::Document& document, u32 model, wem::Profile
     if (!m3_)
         m3_ = M3Map(document, profile);
     parts_ = M3Parts(document, model, *m3_, m3Regions_);
+    partSections_.assign(parts_.size(), {});
+    for (usize m = 0; m < parts_.size(); ++m)
+        for (const u32 part : parts_[m])
+            partSections_[m].push_back(part < m3Regions_.size() && m3Regions_[part] < m3_->regionSection.size()
+                                           ? m3_->regionSection[m3Regions_[part]]
+                                           : wem::kInvalidIndex);
     nodes_ = M3Handles(document, model, *m3_);
 }
 
@@ -493,6 +500,7 @@ wem::WrittenSkin DrawnFile::WrittenSkin(const wem::Document& document, u32 model
 
 void DrawnFile::Clear() {
     parts_.clear();
+    partSections_.clear();
     nodes_.clear();
     vertices_.clear();
     elements_.clear();

@@ -178,6 +178,22 @@ TEST_CASE("the front-most hit wins, and a back face is hit", "[mesh_pick]") {
     CHECK(bottom.mesh == 0u);
 }
 
+TEST_CASE("a section the picture leaves out lets the hit through to the one behind it", "[mesh_pick]") {
+    // Mesh 0 at z = 0, mesh 1 over it at z = 1, a section each.
+    const wem::Document document = MakeDocument({QuadAt(0, 0, 0), QuadAt(0, 0, 1)});
+    const wem::Model& model = document.models[0];
+    REQUIRE(model.meshes[1].sections.size() == 1u);
+    const Ray down = RenderRay({0.5f, 0.5f, 5.0f}, {0.5f, 0.5f, 0.0f});
+    const std::vector<std::vector<u8>> topOff = {{1}, {0}};
+    const edit::MeshHit hit =
+        edit::PickMesh(model, ToRender(), down.origin, down.direction, All(model), {}, topOff);
+    REQUIRE(hit.Hit());
+    CHECK(hit.mesh == 0u);
+    // A mesh with no entry is hit in every section.
+    const std::vector<std::vector<u8>> firstOnly = {{1}};
+    CHECK(edit::PickMesh(model, ToRender(), down.origin, down.direction, All(model), {}, firstOnly).mesh == 1u);
+}
+
 TEST_CASE("the bounds reject at the mesh's edges and not before them", "[mesh_pick]") {
     const wem::Document document = MakeDocument({QuadAt(0, 0, 0, 2.0f)});
     const wem::Model& model = document.models[0];

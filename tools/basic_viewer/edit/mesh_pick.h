@@ -46,9 +46,14 @@ struct MeshHit {
 /// @p posed, per mesh, is where the Mesh workspace's pose puts its vertices
 /// (mesh_pose.h): the picks then meet the posed picture. A mesh with no entry,
 /// or one of the wrong length, is taken at rest.
+///
+/// @p sections, per mesh, which of its sections a face can be hit in: a
+/// section the picture leaves out must not take the hit from one behind it. A
+/// mesh with no entry, or a section past its entry's end, is hit in all.
 MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, const Vector3f& origin,
                  const Vector3f& direction, std::span<const u8> pickable,
-                 std::span<const std::vector<Vector3f>> posed = {});
+                 std::span<const std::vector<Vector3f>> posed = {},
+                 std::span<const std::vector<u8>> sections = {});
 
 /// The marquee, crossing as 3ds Max's is: every pickable mesh with any part
 /// that @p documentToRender then @p viewProjection (row vectors) put inside

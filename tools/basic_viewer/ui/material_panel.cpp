@@ -4,12 +4,22 @@
 
 #include "app/storage_explorer_host.h"
 #include "app/viewer_app.h"
+#include "camera_project.h"
 #include "documents/document_manager.h"
+#include "documents/playback_controller.h"
+#include "edit/anim_sample.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/edit_space.h"
 #include "edit/element_edits.h"
 #include "edit/material_edits.h"
+#include "edit/mesh_pick.h"
 #include "localization.h"
+#include "renderer/core/mesh_overlay.h"
+#include "renderer/model/model_instance.h"
+#include "renderer/render_service.h"
+#include "renderer/scene_manager.h"
 #include "texture_thumbnail_cache.h"
 #include "ui/element_overlay.h"
 #include "ui/material_preview_pool.h"
@@ -19,6 +29,7 @@
 #include "ui/workspace_layout.h"
 
 #include <whiteout/models/wem/materials/ops.h>
+#include <whiteout/models/wem/skinning/deform.h>
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -133,14 +144,18 @@ void MaterialPanel::Build() {
         // Leaving the workspace ends whatever the panel was in the middle of,
         // a pick waiting on the Storage Explorer included (§5.5).
         renaming_ = false;
+        viewPress_ = false;
         deleteRequested_ = purgeRequested_ = renameRequested_ = false;
         setConfirm_ = {};
         CancelPick();
+        ClearHover();
         return;
     }
     edit::EditSession* session = app.Edit().Session();
-    if (!session)
+    if (!session) {
+        ClearHover();
         return;
+    }
     session->PruneMaterialPicks();
 
     EnsureCaches();
@@ -161,12 +176,193 @@ void MaterialPanel::Build() {
         CancelPick();
         notice_.clear();
     }
+    if (session->Nodes()) {
+        HoverInView(*session);
+        PickInView(*session);
+    } else {
+        ClearHover();
+    }
 
     // The Nodes inspector's frame: the two are never up together, and
     // `ui::InspectorWidth` is what keeps the view cube out of it.
     if (ui::BeginSidePanel(app, Workspace::Materials, T("ribbon.mode.materials")))
         BuildBody(*session);
     ImGui::End();
+}
+
+namespace {
+
+/// How often a still pointer over a playing model asks again what is under
+/// it, and so the fastest the hover can change there: a part swinging through
+/// the pointer must not flash the highlight on and off (photosensitivity).
+constexpr f64 kStillRecastSeconds = 0.25;
+
+u64 Fold(u64 hash, const void* data, usize size) {
+    for (usize i = 0; i < size; ++i)
+        hash = (hash ^ static_cast<const u8*>(data)[i]) * 0x100000001B3ull;
+    return hash;
+}
+
+} // namespace
+
+void MaterialPanel::ClearHover() {
+    hoverSlot_ = wem::kInvalidIndex;
+    litParts_.clear();
+    castSeconds_ = -1.0;
+    if (markedActor_ != 0)
+        ctx_.app.Service().SetGeosetMarks(markedActor_, {});
+    markedActor_ = 0;
+}
+
+void MaterialPanel::HoverInView(edit::EditSession& session) {
+    ImGuiIO& io = ImGui::GetIO();
+    const renderer::model::Actor* actor = ctx_.app.Playback().FocusActor();
+    if (!actor || io.WantCaptureMouse || io.KeyAlt || !ImGui::IsMousePosValid()) {
+        ClearHover();
+        return;
+    }
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    // Asked again at once when the pointer or the document moved. Whatever
+    // moves under a still pointer by itself -- the animation, the camera, the
+    // model's walk -- is caught up with only now and then.
+    u64 key = 0xCBF29CE484222325ull;
+    key = Fold(key, &io.MousePos, sizeof(io.MousePos));
+    for (const u64 part : {u64{session.Generation()}, session.Serial(), u64{state.rebuildSerial}})
+        key = Fold(key, &part, sizeof(part));
+    const f64 now = ImGui::GetTime();
+    if (key != castKey_ || castSeconds_ < 0.0 || now - castSeconds_ >= kStillRecastSeconds) {
+        castKey_ = key;
+        castSeconds_ = now;
+        CastHover(session, *actor);
+    }
+
+    renderer::RenderService& service = ctx_.app.Service();
+    if (markedActor_ != 0 && (markedActor_ != actor->handle || litParts_.empty())) {
+        service.SetGeosetMarks(markedActor_, {});
+        markedActor_ = 0;
+    }
+    if (litParts_.empty())
+        return;
+    // Every frame: a rebuild hands them a new actor.
+    std::vector<renderer::core::GeosetMark> marks;
+    for (const i32 part : litParts_)
+        marks.push_back({part, renderer::core::kMeshElementHovered});
+    service.SetGeosetMarks(actor->handle, marks);
+    markedActor_ = actor->handle;
+}
+
+void MaterialPanel::CastHover(edit::EditSession& session, const renderer::model::Actor& actor) {
+    hoverSlot_ = wem::kInvalidIndex;
+    litParts_.clear();
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    const wem::Document& document = session.Document();
+    const u32 modelIndex = session.ModelIndex();
+    const wem::Model& model = document.models[modelIndex];
+    const std::vector<std::vector<u32>>& parts = state.drawn->Parts();
+    const std::vector<std::vector<u32>>& partSections = state.drawn->PartSections();
+
+    // The model plays here (§2.2), so the cast meets it where it is drawn now,
+    // and a geoset its alpha hides at this time is neither hit nor lit.
+    edit::PoseTime when = ctx_.app.Edit().ActorTime(state, actor);
+    if (actor.restPose)
+        when = edit::PoseTime{.globals = false};
+    std::vector<std::vector<const wem::AnimChannel*>> alphas(model.meshes.size());
+    for (u32 m = 0; m < model.meshes.size(); ++m)
+        alphas[m].assign(model.meshes[m].sections.size(), nullptr);
+    for (const wem::AnimChannel& channel : model.animChannels.channels)
+        if (channel.target.kind == wem::TrackTarget::Kind::Section && channel.target.channel == wem::Channel::Alpha &&
+            channel.target.mesh < alphas.size() && channel.target.sub < alphas[channel.target.mesh].size())
+            alphas[channel.target.mesh][channel.target.sub] = &channel;
+    const auto listed = [](const std::vector<i32>& set, u32 geoset) {
+        return std::binary_search(set.begin(), set.end(), static_cast<i32>(geoset));
+    };
+    // A section is drawn through its parts: one with none is out of the
+    // profile, and one the view hides or freezes is left out.
+    std::vector<u8> pickable(model.meshes.size(), 0);
+    std::vector<std::vector<u8>> drawn(model.meshes.size());
+    for (u32 m = 0; m < model.meshes.size(); ++m) {
+        const std::vector<wem::MeshSection>& sections = model.meshes[m].sections;
+        drawn[m].assign(sections.size(), 0);
+        if (m >= parts.size() || m >= partSections.size())
+            continue;
+        for (usize k = 0; k < parts[m].size() && k < partSections[m].size(); ++k) {
+            const u32 s = partSections[m][k];
+            const u32 part = parts[m][k];
+            if (s < sections.size() && !listed(state.hiddenGeosets, part) && !listed(state.frozenGeosets, part) &&
+                edit::SectionDrawn(document, modelIndex, sections[s], alphas[m][s], when))
+                drawn[m][s] = 1;
+        }
+        for (const u8 on : drawn[m])
+            pickable[m] |= on;
+    }
+
+    // Posed again only when the time or the document moved: a paused model
+    // under a moving pointer is cast against the same positions.
+    u64 poseKey = 0xCBF29CE484222325ull;
+    for (const u64 part : {u64{when.clip}, u64{when.ms}, static_cast<u64>(static_cast<i64>(when.globalMs)),
+                           u64{actor.restPose}, u64{session.Generation()}, session.Serial()})
+        poseKey = Fold(poseKey, &part, sizeof(part));
+    poseKey = Fold(poseKey, pickable.data(), pickable.size());
+    if (actor.restPose) {
+        posed_.clear();
+    } else if (poseKey != posedKey_ || posed_.size() != model.meshes.size()) {
+        const std::vector<Matrix44f> skin = edit::PoseAt(document, modelIndex, when);
+        posed_.resize(model.meshes.size());
+        for (u32 m = 0; m < model.meshes.size(); ++m) {
+            if (pickable[m] != 0)
+                wem::skinning::DeformMeshInto(model.meshes[m], skin, posed_[m]);
+            else
+                posed_[m].clear();
+        }
+    }
+    posedKey_ = poseKey;
+
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const tools::CameraProjection camera =
+        tools::MakeCameraProjection(ctx_.app.Service().Scene().Camera(), vp->Pos, vp->Size);
+    const Matrix44f toRender = edit::DocumentToRender(actor.worldTransform, actor.worldScale, document.space);
+    Vector3f origin, direction;
+    tools::ScreenToRay(camera, ImGui::GetIO().MousePos, &origin, &direction);
+    const edit::MeshHit hit = edit::PickMesh(model, toRender, origin, direction, pickable, posed_, drawn);
+    if (!hit.Hit())
+        return;
+    const wem::Mesh& mesh = model.meshes[hit.mesh];
+    const std::span<const u32> sectionOf = mesh.faceSections();
+    const u32 section = hit.face < sectionOf.size() ? sectionOf[hit.face] : 0;
+    const u32 slot = section < mesh.sections.size() ? mesh.sections[section].materialSlot : wem::kInvalidIndex;
+    if (slot >= model.materialSlots.size())
+        return;
+    // A click selects the material, so every geoset wearing it lights.
+    hoverSlot_ = slot;
+    for (u32 m = 0; m < model.meshes.size() && m < parts.size() && m < partSections.size(); ++m)
+        for (usize k = 0; k < parts[m].size() && k < partSections[m].size(); ++k) {
+            const u32 s = partSections[m][k];
+            if (s < model.meshes[m].sections.size() && drawn[m][s] != 0 &&
+                model.meshes[m].sections[s].materialSlot == slot)
+                litParts_.push_back(static_cast<i32>(parts[m][k]));
+        }
+}
+
+void MaterialPanel::PickInView(edit::EditSession& session) {
+    ImGuiIO& io = ImGui::GetIO();
+    // A press on a window, or with Alt, is not the view's.
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        viewPress_ = !io.WantCaptureMouse && !io.KeyAlt;
+    if (!viewPress_ || !ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+        return;
+    viewPress_ = false;
+    // A press that wandered was the camera's pan. A click selects what the
+    // hover shows; a miss keeps the row, since one is always selected (§4).
+    constexpr f32 kSlop = ui::kMarqueeThreshold;
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    if (io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] > kSlop * kSlop ||
+        hoverSlot_ >= model.materialSlots.size())
+        return;
+    session.MaterialPicks().slot = hoverSlot_;
+    if (renaming_ && renameSlot_ != hoverSlot_)
+        renaming_ = false;
+    if (tab_ != Tab::Materials)
+        ShowTab(Tab::Materials);
 }
 
 void MaterialPanel::BuildBody(edit::EditSession& session) {

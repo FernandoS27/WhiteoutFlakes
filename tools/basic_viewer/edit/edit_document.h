@@ -258,6 +258,9 @@ public:
     /// loop's timeline — the animation the actor was left on; and the global
     /// clock the ticker reads, pinned or the scene's.
     edit::PoseTime PlayheadTime() const;
+    /// Where @p actor is in the animation it plays by itself: the document's
+    /// clip of its sequence, the time in it, and the global clock.
+    edit::PoseTime ActorTime(const DocumentState& state, const renderer::model::Actor& actor) const;
 
     /// Blend ± ms (EDIT_MODE_AUTO_IK_DESIGN.md §7): how far either side of the
     /// playhead a key drag fades. Viewer-wide and kept until the viewer closes,
@@ -706,9 +709,6 @@ private:
                          f32 seconds, bool recorded = false);
     /// Whether @p clip holds a soft lump's baked track: asked once an edit.
     bool SoftKeysIn(const edit::EditSession& session, u32 clip);
-    /// Where @p actor is in the animation it plays by itself: the document's
-    /// clip of its sequence, the time in it, and the global clock.
-    edit::PoseTime ActorTime(const DocumentState& state, const renderer::model::Actor& actor) const;
     /// The Soft Body tool's playhead: advanced while it plays, and the actor
     /// pinned to its clip and time, as the Skin strip pins it.
     void TickSoftTool(DocumentState& state, renderer::model::Actor& actor, f32 dt);

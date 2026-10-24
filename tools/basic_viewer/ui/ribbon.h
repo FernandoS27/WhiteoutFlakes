@@ -78,6 +78,8 @@ private:
     void BuildEditGroup();
     void BuildPlaybackGroup();
     void BuildSceneGroup();
+    /// The Scene group's rows: the animation the model plays.
+    void BuildSceneRows();
     void BuildLookGroup();
     void BuildWc3Look();
     void BuildToolsGroup();

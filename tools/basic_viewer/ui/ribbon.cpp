@@ -337,7 +337,7 @@ void Ribbon::Build() {
             effectRibbon_.Build();
         } else if (workspace == Workspace::Materials) {
             // The model keeps playing in this workspace (§2.2), so the
-            // transport stays.
+            // transport stays; the animation it plays is paired with Tools.
             BuildLibraryGroup();
             BuildPreviewGroup();
             BuildPlaybackGroup();
@@ -2765,32 +2765,34 @@ void Ribbon::BuildPlaybackGroup() {
 // The camera is chosen in the viewport menu (View), so a model with no
 // sequences has nothing to show here.
 void Ribbon::BuildSceneGroup() {
+    if (ctx_.app.Playback().SequenceNames().empty())
+        return;
+    ui::RibbonGroup(i18n::tr("ribbon.group.scene"), ui::Icon::Cube, [this] { BuildSceneRows(); });
+}
+
+void Ribbon::BuildSceneRows() {
     PlaybackController& playback = ctx_.app.Playback();
     const auto& seqs = playback.SequenceNames();
     if (seqs.empty())
         return;
     static constexpr std::array<const char*, 1> kRowKeys = {"toolbar.animation"};
-
-    ui::RibbonGroup(i18n::tr("ribbon.group.scene"), ui::Icon::Cube, [&] {
-        ui::BeginRibbonRows(1, RowLabelWidth(kRowKeys.data(), static_cast<i32>(kRowKeys.size())));
-        const i32 sel = playback.ActiveSequence();
-        ui::RibbonRow(i18n::tr("toolbar.animation"));
-        ImGui::SetNextItemWidth(ui::kSequenceComboWidth);
-        if (ImGui::BeginCombo("##animation",
-                              seqs[std::clamp(sel, 0, static_cast<i32>(seqs.size()) - 1)].c_str())) {
-            for (i32 i = 0; i < static_cast<i32>(seqs.size()); ++i) {
-                const bool isSel = (i == sel);
-                ImGui::PushID(i);
-                if (ImGui::Selectable(seqs[i].c_str(), isSel))
-                    playback.SelectSequence(i);
-                ImGui::PopID();
-                if (isSel)
-                    ImGui::SetItemDefaultFocus();
-            }
-            ImGui::EndCombo();
+    ui::BeginRibbonRows(1, RowLabelWidth(kRowKeys.data(), static_cast<i32>(kRowKeys.size())));
+    const i32 sel = playback.ActiveSequence();
+    ui::RibbonRow(i18n::tr("toolbar.animation"));
+    ImGui::SetNextItemWidth(ui::kSequenceComboWidth);
+    if (ImGui::BeginCombo("##animation", seqs[std::clamp(sel, 0, static_cast<i32>(seqs.size()) - 1)].c_str())) {
+        for (i32 i = 0; i < static_cast<i32>(seqs.size()); ++i) {
+            const bool isSel = (i == sel);
+            ImGui::PushID(i);
+            if (ImGui::Selectable(seqs[i].c_str(), isSel))
+                playback.SelectSequence(i);
+            ImGui::PopID();
+            if (isSel)
+                ImGui::SetItemDefaultFocus();
         }
-        ui::EndRibbonRows();
-    });
+        ImGui::EndCombo();
+    }
+    ui::EndRibbonRows();
 }
 
 void Ribbon::BuildLookGroup() {
@@ -3026,6 +3028,12 @@ void Ribbon::BuildToolsGroup() {
     if (ActiveWorkspace() == Workspace::Animations)
         ui::RibbonGroupPair(
             i18n::tr("ribbon.group.animation"), ui::Icon::Animation, [this] { BuildAnimationTools(); },
+            i18n::tr("ribbon.group.tools"), ui::Icon::Settings, tools);
+    // Materials plays the model (§2.2), and the animation it plays is chosen
+    // as Preview chooses it; paired the same way, so it folds nothing before it.
+    else if (ActiveWorkspace() == Workspace::Materials && !ctx_.app.Playback().SequenceNames().empty())
+        ui::RibbonGroupPair(
+            i18n::tr("ribbon.group.scene"), ui::Icon::Cube, [this] { BuildSceneRows(); },
             i18n::tr("ribbon.group.tools"), ui::Icon::Settings, tools);
     else
         ui::RibbonGroup(i18n::tr("ribbon.group.tools"), ui::Icon::Settings, tools);

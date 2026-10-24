@@ -84,8 +84,15 @@ public:
     const std::vector<std::vector<u32>>& Parts() const {
         return parts_;
     }
-    void SetParts(std::vector<std::vector<u32>> parts) {
+    /// Parallel to `Parts()`: the section of its mesh each part draws. A part
+    /// is not a section's index: a section the profile leaves out has none,
+    /// and a cut or composite section has several.
+    const std::vector<std::vector<u32>>& PartSections() const {
+        return partSections_;
+    }
+    void SetParts(std::vector<std::vector<u32>> parts, std::vector<std::vector<u32>> sections) {
         parts_ = std::move(parts);
+        partSections_ = std::move(sections);
     }
 
     // ---- nodes: per document node, the actor's handle for it (MDX: its objectId) ----
@@ -216,6 +223,7 @@ private:
     /// Per drawn part, the `REGN` it draws (`M3ModelAdapter::EmittedRegions`).
     std::vector<u32> m3Regions_;
     std::vector<std::vector<u32>> parts_;
+    std::vector<std::vector<u32>> partSections_;
     std::vector<u32> nodes_;
     u32 nodeNumbering_ = 0;
     std::vector<std::vector<u32>> vertices_;

@@ -117,7 +117,7 @@ wem::Extent MeshRestBox(const wem::Model& model, u32 mesh) {
 
 MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, const Vector3f& origin,
                  const Vector3f& direction, std::span<const u8> pickable,
-                 std::span<const std::vector<Vector3f>> posed) {
+                 std::span<const std::vector<Vector3f>> posed, std::span<const std::vector<u8>> sections) {
     MeshHit best;
     best.distance = std::numeric_limits<f32>::max();
     // Affine, so t along the document-space ray is t along the render-space one.
@@ -136,12 +136,18 @@ MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, con
             continue;
         const wem::geom::FaceSet& faces = mesh.faceSet();
         const std::vector<u32> slots = wem::geom::FaceSetSlots(mesh);
+        const std::span<const u8> hitIn = m < sections.size() ? std::span<const u8>(sections[m]) : std::span<const u8>();
+        const std::span<const u32> sectionOf = mesh.faceSections();
         std::vector<u32> cut;
         usize corner = 0;
         for (usize f = 0; f < faces.faceCount(); ++f) {
             const u32 valence = faces.faceValence[f];
             const std::span<const u32> loop(faces.cornerVertex.data() + corner, valence);
             corner += valence;
+            // With no section layer, every face is section 0's.
+            const u32 section = slots[f] < sectionOf.size() ? sectionOf[slots[f]] : 0;
+            if (section < hitIn.size() && hitIn[section] == 0)
+                continue;
             // The triangles the face is drawn as, so the pick lands where the
             // picture is: a fan hits a concave polygon's notch.
             cut.clear();

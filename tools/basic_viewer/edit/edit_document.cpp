@@ -3242,7 +3242,7 @@ bool EditService::LandActor(Document& doc, model::Actor* hero, const wem::Docume
     else
         state.workshop->previewDrawn.Clear();
     FollowMeshNumbering(state, session->MeshRemapSinceBuild(), built.Parts());
-    state.drawn->SetParts(built.Parts());
+    state.drawn->SetParts(built.Parts(), built.PartSections());
     state.drawn->AdoptArm(built);
     // A preview level draws the ladder's geosets, which this map does not number.
     state.geosetsWithoutMaterial =

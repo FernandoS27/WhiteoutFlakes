@@ -33,6 +33,9 @@ namespace whiteout::flakes::tools {
 class TextureThumbnailCache;
 enum class TextureChannel : std::uint8_t;
 }
+namespace whiteout::flakes::renderer::model {
+struct Actor;
+}
 
 namespace whiteout::flakes {
 
@@ -146,6 +149,14 @@ public:
     }
 
 private:
+    /// The view's half: the material of the geoset under the pointer, every
+    /// geoset wearing it lit, and a click selecting it. A drag stays the
+    /// camera's pan.
+    void HoverInView(edit::EditSession& session);
+    void CastHover(edit::EditSession& session, const renderer::model::Actor& actor);
+    void PickInView(edit::EditSession& session);
+    /// No hover, and the lit geosets taken off the actor they are on.
+    void ClearHover();
     void BuildBody(edit::EditSession& session);
     void BuildMaterialsTab(edit::EditSession& session);
     void BuildTexturesTab(edit::EditSession& session);
@@ -265,6 +276,19 @@ private:
     Tab tab_ = Tab::Materials;
     i32 shotTab_ = -1;
     i32 showTab_ = -1;
+    // ---- The view's hover ----
+    /// The left button went down on the view, not on a window.
+    bool viewPress_ = false;
+    /// The material under the pointer, which a click selects.
+    u32 hoverSlot_ = edit::wem::kInvalidIndex;
+    /// The geosets wearing it, as the actor numbers them.
+    std::vector<i32> litParts_;
+    u32 markedActor_ = 0;
+    u64 castKey_ = 0;
+    f64 castSeconds_ = -1.0;
+    /// Each mesh where the playing model has it, for the time `posedKey_` says.
+    std::vector<std::vector<Vector3f>> posed_;
+    u64 posedKey_ = 0;
 
     // ---- Re-bake ----
     u32 rebakeFrom_ = 0;
