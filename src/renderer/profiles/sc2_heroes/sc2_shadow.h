@@ -72,10 +72,16 @@ private:
     gfx::IGFXDevice* gfx_ = nullptr;
     gfx::ShaderHandle vs_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle ps_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle psBlur_ = gfx::ShaderHandle::Invalid;
     gfx::PipelineHandle pso_ = gfx::PipelineHandle::Invalid;
+    gfx::PipelineHandle psoBlur_ = gfx::PipelineHandle::Invalid;
     gfx::BufferHandle cb_ = gfx::BufferHandle::Invalid;
     gfx::TextureHandle shadowMap_ = gfx::TextureHandle::Invalid;
     gfx::TextureHandle fallbackDepth_ = gfx::TextureHandle::Invalid;
+    /// The unblurred mask, at the size of the last one drawn.
+    gfx::TextureHandle raw_ = gfx::TextureHandle::Invalid;
+    i32 rawWidth_ = 0;
+    i32 rawHeight_ = 0;
 };
 
 } // namespace whiteout::flakes::renderer::profiles::sc2_heroes

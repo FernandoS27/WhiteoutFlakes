@@ -1,9 +1,9 @@
 #pragma once
 
-// The light rig a StarCraft II / Heroes frame shades and tonemaps with: the
-// game's DefaultLight (LightingMode::InGame) or GlueBackground (Glue), read
-// from the install the last `.m3` came from (io/sc2/sc2_light_data.h), and
-// the transcribed core rigs when there is no install to read.
+// The light rig a StarCraft II / Heroes frame shades and tonemaps with: a
+// tileset light of the game (LightingMode::InGame) or GlueBackground (Glue),
+// read from the install the last `.m3` came from (io/sc2/sc2_light_data.h),
+// and the transcribed core rigs when there is no install to read.
 //
 // Colours are display-referred editor picks, used as written: the game shades
 // in gamma space. The multipliers apply after any de-gamma a linear profile
@@ -13,6 +13,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -20,6 +21,10 @@ namespace whiteout::flakes::io {
 class IContentProvider;
 struct Sc2LightInfo;
 } // namespace whiteout::flakes::io
+
+namespace whiteout::flakes::renderer {
+class RenderSettings;
+}
 
 namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 
@@ -61,34 +66,65 @@ struct Sc2LightRig {
 
 Sc2LightRig RigFromLightInfo(const io::Sc2LightInfo& info);
 
-/// The core rigs as transcribed from StarCraft II's lightdata.xml.
-const Sc2LightRig& FallbackRig(bool glue);
+/// The tileset light InGame shades with when the host names none. Heroes'
+/// heroesdata rewrites DefaultLight as a media rig (a key low from the side,
+/// specular x2.05), so Heroes takes King's Crest, which is what its core
+/// mod's DefaultLight was.
+std::string_view DefaultTileset(bool heroes);
 
-/// The two rigs of the install the last `.m3` was read from. Kept per install,
-/// as Sc2ModelCatalog keeps its index, so alternating providers reads each
-/// install's files once.
+/// The core rigs as transcribed from the game's lightdata.xml: DefaultTileset's
+/// and StarCraft II's GlueBackground, which Heroes' Glue falls back to as well.
+const Sc2LightRig& FallbackRig(bool glue, bool heroes = false);
+
+/// The rigs of the install the last `.m3` was read from, both games'. Kept per
+/// install, as Sc2ModelCatalog keeps its index, so alternating providers reads
+/// each install's files once.
 class Sc2LightRigs {
 public:
-    /// @p heroes picks Heroes' mods over StarCraft II's; an install that has
-    /// only the other game's answers with the other game's rigs.
+    /// @p heroes picks Heroes' rigs over StarCraft II's to light with; an
+    /// install that has only the other game's answers with the other game's.
     void SetContentProvider(io::IContentProvider* provider, bool heroes);
 
-    const Sc2LightRig& Rig(bool glue) const;
+    /// GlueBackground, or the tileset light @p tileset names; an id the
+    /// install lacks, or none, is DefaultTileset's.
+    const Sc2LightRig& Rig(bool glue, std::string_view tileset = {}) const;
+
+    /// The rig @p settings asks for: its LightingMode, and its tileset light
+    /// for this game.
+    const Sc2LightRig& Rig(const RenderSettings& settings) const;
+
+    /// Whether the rigs are Heroes': the game asked for, or the other when
+    /// the install has only that one.
+    bool Heroes() const noexcept;
+
+    /// A game's tileset lights in the install, sorted; empty when it has none
+    /// of that game's.
+    const std::vector<std::string>& Tilesets(bool heroes) const;
 
     /// Whether Rig answers from the game's data rather than FallbackRig.
     bool FromGame() const noexcept {
-        return current_ != nullptr;
+        return install_ != nullptr;
     }
 
 private:
     struct Set {
-        Sc2LightRig inGame;
         Sc2LightRig glue;
+        Sc2LightRig inGame; ///< DefaultTileset's
+        std::vector<std::string> ids;
+        std::vector<Sc2LightRig> tilesets; ///< by ids' index
     };
+    /// By game: [0] StarCraft II's, [1] Heroes'. Either may be absent.
+    struct Install {
+        std::shared_ptr<const Set> games[2];
+    };
+    static std::shared_ptr<const Set> ReadSet(io::IContentProvider& provider, bool heroes);
+    const Set* Served() const;
+
     io::IContentProvider* provider_ = nullptr;
+    bool heroes_ = false;
     std::string key_;
-    std::shared_ptr<const Set> current_;
-    std::vector<std::pair<std::string, std::shared_ptr<const Set>>> cache_;
+    std::shared_ptr<const Install> install_;
+    std::vector<std::pair<std::string, std::shared_ptr<const Install>>> cache_;
 };
 
 } // namespace whiteout::flakes::renderer::profiles::sc2_heroes

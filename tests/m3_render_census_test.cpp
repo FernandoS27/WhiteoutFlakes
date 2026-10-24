@@ -14,6 +14,7 @@
 #include "io/file_content_provider.h"
 #include "io/m3/m3_model_adapter.h"
 #include "io/sc2/sc2_light_data.h"
+#include "renderer/profiles/sc2_heroes/sc2_light_rig.h"
 #include "renderer/ribbon/ribbon_desc.h"
 
 #include <whiteout/models/m3/parser.h>
@@ -505,17 +506,21 @@ TEST_CASE("Render census: storage paths by file name", "[.m3-render-census-find]
     }
 }
 
-// The two rigs the viewer lights with, resolved from each install's GameData
-// (io/sc2/sc2_light_data.h), printed for the record.
+// The rigs the viewer lights with by default, resolved from each install's
+// GameData (io/sc2/sc2_light_data.h), printed for the record, and the count
+// of tileset lights the host can pick from.
 TEST_CASE("Render census: the light rigs", "[.m3-render-census-lights]") {
     for (const bool heroes : {false, true}) {
         Storage st;
         OpenGame(st, heroes);
         const io::Sc2LightCatalog catalog = io::ReadSc2LightCatalog(st.provider, heroes);
-        for (const char* id : {"DefaultLight", "GlueBackground"}) {
+        std::printf("[render-census-lights] %s tilesets=%zu\n", heroes ? "heroes" : "sc2",
+                    catalog.Tilesets().size());
+        const std::string tileset(renderer::profiles::sc2_heroes::DefaultTileset(heroes));
+        for (const std::string& id : {std::string("DefaultLight"), std::string("GlueBackground"), tileset}) {
             const auto info = catalog.Resolve(id);
             if (!info) {
-                std::printf("[render-census-lights] %s %s missing\n", heroes ? "heroes" : "sc2", id);
+                std::printf("[render-census-lights] %s %s missing\n", heroes ? "heroes" : "sc2", id.c_str());
                 continue;
             }
             const auto v = [](const Vector3f& c) {
@@ -526,7 +531,7 @@ TEST_CASE("Render census: the light rigs", "[.m3-render-census-lights]") {
             std::printf("[render-census-lights] %s %s op=%u exposure=%g white=%g bloom=%g correctGamma=%d "
                         "shadows=%d ambient=%s key=%sx%g dir=%s spec=%sx%g fill=%sx%g dir=%s back=%sx%g dir=%s "
                         "amb*=%g diff*=%g spec*=%g emis*=%g envMap='%s' envMul=%g\n",
-                        heroes ? "heroes" : "sc2", id, info->operatorHdr, info->Param("HDRExposure"),
+                        heroes ? "heroes" : "sc2", id.c_str(), info->operatorHdr, info->Param("HDRExposure"),
                         info->Param("HDRWhitePoint"), info->Param("HDRBloomThreshold"), info->correctGamma,
                         info->directionalLightShadows, v(info->ambientColor).c_str(), v(info->key.color).c_str(),
                         info->key.colorMultiplier, v(info->key.direction).c_str(),

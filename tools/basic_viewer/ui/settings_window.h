@@ -53,6 +53,7 @@ private:
     void BuildWowSsaoRow();
     void BuildWowLightRows();
     void BuildSc2Page();
+    void BuildSc2LightRow();
     void BuildD3Page();
     void BuildBackendChoice();
     void BuildDeviceChoice();

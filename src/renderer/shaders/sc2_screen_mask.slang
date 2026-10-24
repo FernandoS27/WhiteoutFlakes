@@ -9,7 +9,9 @@
 //
 // The engine's tap offsets and rotation texture are engine-set and unread;
 // here the 6 taps are a fixed ring rotated by a tiled pattern, at a radius the
-// rig's ShadowPenumbraSize sets.
+// rig's ShadowPenumbraSize sets. A second pass averages the shadow over that
+// pattern's 4x4 tile: the kernel spans many texels of a cascade fitted to one
+// model, and six taps alone leave its penumbrae a grid of dots.
 // ============================================================================
 
 #if defined(WGSL_TARGET) || defined(METAL_TARGET)
@@ -28,7 +30,8 @@ struct Sc2ScreenMaskCB
     // .xy 1/proj[0][0], 1/proj[1][1] of the prepass projection; .z shadows
     // on; .w AO on.
     float4 unproject;
-    // .x the kernel radius in shadow-map UV; .y the depth bias.
+    // .x the kernel radius in shadow-map UV; .y the depth bias; .z one
+    // shadow-map texel in UV.
     float4 kernel;
 }
 
@@ -38,6 +41,8 @@ struct Sc2ScreenMaskCB
 // A depth array, so WGSL types it texture_depth_2d_array as its compare needs.
 [[vk::binding(WF_PS_BIND_OFFSET + 2, 1)]] DepthTexture2DArray gShadow : register(t2);
 [[vk::binding(WF_PS_BIND_OFFSET + 0, 2)]] SamplerComparisonState gCompare : register(s0);
+// The first pass's mask, which the blur reads.
+[[vk::binding(WF_PS_BIND_OFFSET + 3, 1)]] Texture2D<float4> gRaw : register(t3);
 
 static const float kDepthSentinel = 1.0e4;
 // The kernel's ring; alternate taps sit at half radius so the six cover the disk.
@@ -95,6 +100,10 @@ float4 psSc2ScreenMask(VsOut input) : SV_Target
                 slope = float2(dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z) / det;
                 slope = clamp(slope, -4.0, 4.0);
             }
+            // The compare filters the four texels around each tap, whose
+            // centres stand up to a texel off it: the plane drops by the slope
+            // over that, or a surface turning from the light shadows itself.
+            let bias = cb.kernel.y + (abs(slope.x) + abs(slope.y)) * cb.kernel.z;
             let q = uint2(input.position.xy) & 3u;
             let a = (kRotation[q.y * 4u + q.x] + 0.5) * (6.2831853 / 16.0);
             let rot = float2(cos(a), sin(a));
@@ -105,11 +114,44 @@ float4 psSc2ScreenMask(VsOut input) : SV_Target
                 let r = ((i & 1) == 0) ? 1.0 : 0.5;
                 let k = kTaps[i] * r;
                 let o = float2(k.x * rot.x - k.y * rot.y, k.x * rot.y + k.y * rot.x) * cb.kernel.x;
-                let ref = sc.z - cb.kernel.y + dot(slope, o);
+                let ref = sc.z - bias + dot(slope, o);
                 sum += gShadow.SampleCmpLevelZero(gCompare, float3(uv + o, 0.0), ref);
             }
             shadow = sum / 6.0;
         }
     }
     return float4(shadow, ao, 1.0, 1.0);
+}
+
+// The shadow over the 4x4 tile around the pixel, so it takes all sixteen
+// rotations of the kernel. A neighbour on another surface, its depth off by
+// more than a few percent of this one's, is left out.
+[shader("fragment")]
+float4 psSc2ScreenMaskBlur(VsOut input) : SV_Target
+{
+    let pixel = int2(input.position.xy);
+    let centre = gRaw.Load(int3(pixel, 0));
+    let viewZ = gDepth.Load(int3(pixel, 0));
+    if (viewZ >= kDepthSentinel)
+        return centre;
+    uint w, h;
+    gDepth.GetDimensions(w, h);
+    let limit = int2(int(w), int(h)) - 1;
+    float sum = 0.0;
+    float weight = 0.0;
+    [unroll]
+    for (int y = -2; y < 2; ++y)
+    {
+        [unroll]
+        for (int x = -2; x < 2; ++x)
+        {
+            let at = int3(clamp(pixel + int2(x, y), int2(0, 0), limit), 0);
+            if (abs(gDepth.Load(at) - viewZ) <= 0.03 * viewZ)
+            {
+                sum += gRaw.Load(at).r;
+                weight += 1.0;
+            }
+        }
+    }
+    return float4(weight > 0.0 ? sum / weight : centre.r, centre.g, 1.0, 1.0);
 }

@@ -72,6 +72,10 @@ public:
 
     std::optional<Sc2LightInfo> Resolve(std::string_view id) const;
 
+    /// The ids the editor files under LightGroup:Tilesets, the lights a map
+    /// is lit by, sorted.
+    std::vector<std::string> Tilesets() const;
+
     bool Empty() const noexcept {
         return records_.empty();
     }
@@ -80,6 +84,7 @@ private:
     struct Record {
         std::string parent;
         bool isDefault = false;
+        bool tileset = false;
         /// Each definition's CLight-level body and its entry-0 elements (head
         /// tag + body), in the order they were read.
         std::vector<std::string> bodies;
@@ -93,8 +98,9 @@ private:
 };
 
 /// The base mods' lightdata.xml through @p provider, in load order: StarCraft
-/// II's core, liberty, swarm and void when @p heroes is false, Heroes' core
-/// and heroesdata when it is true. Empty when the install has neither.
+/// II's core, liberty, swarm and void when @p heroes is false, Heroes' core,
+/// heroesdata and the battleground mods when it is true. Empty when the
+/// install has neither.
 Sc2LightCatalog ReadSc2LightCatalog(IContentProvider& provider, bool heroes);
 
 } // namespace whiteout::flakes::io

@@ -899,10 +899,10 @@ void M3StandardShading::WritePassCb(M3PassCb& c, const Matrix44f& view, const Ma
         c.backLightDir = {0.0f, 0.0f, -1.0f, 0.0f};
         c.backLightDiffuse = {0.0f, 0.0f, 0.0f, 0.0f};
     } else {
-        // The game's rigs (sc2_light_rig.h): the game look for InGame, the
+        // The game's rigs (sc2_light_rig.h): a tileset's look for InGame, the
         // menu / portrait look for Glue. World-fixed directions, exactly as a
         // unit on a map is lit.
-        const Sc2LightRig& rig = rs_.Loader().Sc2LightRigs().Rig(mode == LightingMode::Glue);
+        const Sc2LightRig& rig = rs_.Loader().Sc2LightRigs().Rig(rs_.Settings());
         const f32 diffuse = rig.hdrDiffuseMul;
         c.keyLightDir = {rig.keyDir.x, rig.keyDir.y, rig.keyDir.z, 0.0f};
         c.keyLightDiffuse = lin(rig.keyColor.x, rig.keyColor.y, rig.keyColor.z, rig.keyMul * diffuse);

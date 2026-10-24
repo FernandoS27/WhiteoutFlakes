@@ -2,6 +2,8 @@
 
 #include "whiteout/flakes/content_provider.h"
 
+#include <algorithm>
+#include <cctype>
 #include <charconv>
 
 namespace whiteout::flakes::io {
@@ -281,6 +283,10 @@ void Sc2LightCatalog::Add(std::string_view xml) {
                 const i32 slot = index ? static_cast<i32>(ToF(*index)) : ordinal++;
                 if (slot == 0)
                     rec.entries.emplace_back(std::string(child->attrs), std::string(child->body));
+            } else if (child->name == "EditorCategories") {
+                const auto value = Attr(child->attrs, "value");
+                if (value && value->find("LightGroup:Tilesets") != kNpos)
+                    rec.tileset = true;
             } else {
                 // A CLight-level field (AmbientEnvironmentMap): the element
                 // itself, as a one-child body.
@@ -316,6 +322,19 @@ std::optional<Sc2LightInfo> Sc2LightCatalog::Resolve(std::string_view id) const 
     return info;
 }
 
+std::vector<std::string> Sc2LightCatalog::Tilesets() const {
+    std::vector<std::string> ids;
+    for (const auto& [id, rec] : records_)
+        if (rec.tileset)
+            ids.push_back(id);
+    const auto lower = [](char c) { return std::tolower(static_cast<unsigned char>(c)); };
+    std::sort(ids.begin(), ids.end(), [&](const std::string& a, const std::string& b) {
+        return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(),
+                                            [&](char x, char y) { return lower(x) < lower(y); });
+    });
+    return ids;
+}
+
 Sc2LightCatalog ReadSc2LightCatalog(IContentProvider& provider, bool heroes) {
     // The melee load order; the campaign and map mods relight their own
     // records and never the two the viewer reads.
@@ -328,9 +347,15 @@ Sc2LightCatalog ReadSc2LightCatalog(IContentProvider& provider, bool heroes) {
         "mods/swarmmulti.sc2mod/base.sc2data/gamedata/lightdata.xml",
         "mods/voidmulti.sc2mod/base.sc2data/gamedata/lightdata.xml",
     };
+    // The battleground mods only add records: their maps' own tileset lights.
     static constexpr const char* kHeroes[] = {
         "mods/core.stormmod/base.stormdata/gamedata/lightdata.xml",
         "mods/heroesdata.stormmod/base.stormdata/gamedata/lightdata.xml",
+        "mods/heroesmapmods/battlegroundmapmods/braxisholdoutdata.stormmod/base.stormdata/gamedata/lightdata.xml",
+        "mods/heroesmapmods/battlegroundmapmods/starcraft.stormmod/base.stormdata/gamedata/lightdata.xml",
+        "mods/heroesmapmods/battlegroundmapmods/tombofthespiderqueen.stormmod/base.stormdata/gamedata/lightdata.xml",
+        "mods/heroesmapmods/battlegroundmapmods/towersofdoom.stormmod/base.stormdata/gamedata/lightdata.xml",
+        "mods/heroesmapmods/battlegroundmapmods/warheadjunctiondata.stormmod/base.stormdata/gamedata/lightdata.xml",
     };
     Sc2LightCatalog catalog;
     auto read = [&](const char* path) {

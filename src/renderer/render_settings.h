@@ -771,6 +771,14 @@ public:
     void SetLightingMode(LightingMode m) {
         lightingMode_.store(static_cast<u8>(m));
     }
+    // The tileset light StarCraft II / Heroes shades with under InGame, per
+    // game: a CLight id of Sc2LightRigs::Tilesets. Empty is the game's default.
+    const std::string& Sc2TilesetLight(bool heroes) const {
+        return sc2TilesetLight_[heroes ? 1 : 0];
+    }
+    void SetSc2TilesetLight(bool heroes, std::string id) {
+        sc2TilesetLight_[heroes ? 1 : 0] = std::move(id);
+    }
 
     u32 BackgroundColorRaw() const {
         return backgroundColor_.load();
@@ -1022,6 +1030,7 @@ private:
 
     // Lighting + clear color.
     std::atomic<u8> lightingMode_{static_cast<u8>(LightingMode::InGame)};
+    std::string sc2TilesetLight_[2];
     std::atomic<u32> backgroundColor_{0x00453A35u};
     std::atomic<u32> meshSelectedColor_{kOverlayColorUnset};
     std::atomic<u32> meshHoveredColor_{kOverlayColorUnset};

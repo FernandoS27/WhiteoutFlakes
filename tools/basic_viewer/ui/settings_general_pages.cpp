@@ -22,6 +22,9 @@
 #if WDX_ENABLE_M2
 #include "renderer/profiles/wow/wow_shadow.h"
 #endif
+#if WDX_ENABLE_M3
+#include "renderer/profiles/sc2_heroes/sc2_light_rig.h"
+#endif
 #include "settings_ini.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
@@ -329,6 +332,48 @@ void SettingsWindow::BuildSc2Page() {
     RenderSettings& render = ctx_.app.Service().Settings();
     if (ui::SettingCheckbox(render, settings::kPhysicsSubstepping))
         ctx_.MarkSettingsDirty();
+    BuildSc2LightRow();
+}
+
+// The tileset light InGame shades with, each game's from the lights its
+// editor files under LightGroup:Tilesets, as the install the last model came
+// from has them.
+void SettingsWindow::BuildSc2LightRow() {
+#if WDX_ENABLE_M3
+    renderer::RenderService& svc = ctx_.app.Service();
+    RenderSettings& render = svc.Settings();
+    const auto& rigs = svc.Loader().Sc2LightRigs();
+    if (rigs.Tilesets(false).empty() && rigs.Tilesets(true).empty()) {
+        ImGui::TextDisabled("%s", i18n::tr("settings.general.sc2_light.unloaded"));
+        return;
+    }
+    for (const bool heroes : {false, true}) {
+        const auto& ids = rigs.Tilesets(heroes);
+        if (ids.empty())
+            continue;
+        const std::string& current = render.Sc2TilesetLight(heroes);
+        const std::string_view fallback = renderer::profiles::sc2_heroes::DefaultTileset(heroes);
+        char byDefault[160];
+        std::snprintf(byDefault, sizeof(byDefault), "%s (%.*s)", i18n::tr("settings.general.sc2_light_default"),
+                      static_cast<i32>(fallback.size()), fallback.data());
+        ImGui::SetNextItemWidth(ui::kSettingsWideFieldWidth);
+        const char* label = i18n::tr(heroes ? "settings.general.heroes_light" : "settings.general.sc2_light");
+        if (ImGui::BeginCombo(label, current.empty() ? byDefault : current.c_str())) {
+            if (ImGui::Selectable(byDefault, current.empty())) {
+                render.SetSc2TilesetLight(heroes, {});
+                ctx_.MarkSettingsDirty();
+            }
+            for (const std::string& id : ids) {
+                if (ImGui::Selectable(id.c_str(), id == current)) {
+                    render.SetSc2TilesetLight(heroes, id);
+                    ctx_.MarkSettingsDirty();
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SetItemTooltip("%s", i18n::tr("settings.general.sc2_light.tip"));
+    }
+#endif
 }
 
 // Warcraft III's, and only its: the day/night cycle is a rig the game ships, the

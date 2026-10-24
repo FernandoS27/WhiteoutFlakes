@@ -1,7 +1,10 @@
 #include "sc2_light_rig.h"
 
 #include "io/sc2/sc2_light_data.h"
+#include "renderer/render_settings.h"
 #include "sc2_model_catalog.h"
+
+#include <algorithm>
 
 namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 
@@ -53,6 +56,29 @@ const Sc2LightRig kGlueBackground = [] {
     return r;
 }();
 
+// Heroes' heroesdata StormKingsCrestALL over its core <SLightInfo>, which
+// gives the key its 0.8 and its colour's X and Y.
+const Sc2LightRig kKingsCrest = [] {
+    Sc2LightRig r;
+    r.ambient = {0.501961f, 0.352941f, 0.666667f};
+    r.keyDir = {0.647974f, -0.127480f, -0.750919f};
+    r.keyColor = {1.0f, 1.0f, 0.721569f};
+    r.keyMul = 0.8f;
+    r.keySpecColor = {0.956863f, 0.956863f, 1.0f};
+    r.keySpecMul = 1.25f;
+    r.fillDir = {-0.836095f, 0.266028f, -0.479764f};
+    r.fillColor = {0.423529f, 0.525490f, 0.266667f};
+    r.fillMul = 0.257f;
+    r.backDir = {0.634811f, -0.211543f, -0.743145f};
+    r.backColor = {1.0f, 1.0f, 0.721569f};
+    r.backMul = 0.2f;
+    r.tonemapOperator = 4;
+    r.exposure = 1.6f;
+    r.whitePoint = 1.85f;
+    r.bloomThreshold = 0.9f;
+    return r;
+}();
+
 } // namespace
 
 Sc2LightRig RigFromLightInfo(const io::Sc2LightInfo& info) {
@@ -89,57 +115,104 @@ Sc2LightRig RigFromLightInfo(const io::Sc2LightInfo& info) {
     return r;
 }
 
-const Sc2LightRig& FallbackRig(bool glue) {
-    return glue ? kGlueBackground : kDefaultLight;
+std::string_view DefaultTileset(bool heroes) {
+    return heroes ? "StormKingsCrestALL" : "DefaultLight";
+}
+
+const Sc2LightRig& FallbackRig(bool glue, bool heroes) {
+    if (glue)
+        return kGlueBackground;
+    return heroes ? kKingsCrest : kDefaultLight;
+}
+
+std::shared_ptr<const Sc2LightRigs::Set> Sc2LightRigs::ReadSet(io::IContentProvider& provider, bool heroes) {
+    const io::Sc2LightCatalog catalog = io::ReadSc2LightCatalog(provider, heroes);
+    if (catalog.Empty())
+        return nullptr;
+    auto set = std::make_shared<Set>();
+    auto inGame = catalog.Resolve(DefaultTileset(heroes));
+    if (!inGame)
+        inGame = catalog.Resolve("DefaultLight");
+    const auto glue = catalog.Resolve("GlueBackground");
+    set->inGame = inGame ? RigFromLightInfo(*inGame) : FallbackRig(false, heroes);
+    set->glue = glue ? RigFromLightInfo(*glue) : FallbackRig(true, heroes);
+    for (std::string& id : catalog.Tilesets()) {
+        if (const auto info = catalog.Resolve(id)) {
+            set->tilesets.push_back(RigFromLightInfo(*info));
+            set->ids.push_back(std::move(id));
+        }
+    }
+    return set;
 }
 
 void Sc2LightRigs::SetContentProvider(io::IContentProvider* provider, bool heroes) {
+    heroes_ = heroes;
     // The provider as well as the key: one that cannot name its install is
     // read once, and never shared through the cache.
-    const std::string install = Sc2InstallKey(provider);
-    const std::string key = install + (heroes ? "|heroes" : "|sc2");
+    const std::string key = Sc2InstallKey(provider);
     if (provider == provider_ && key == key_)
         return;
     provider_ = provider;
     key_ = key;
-    current_.reset();
+    install_.reset();
     if (!provider)
         return;
-    const bool cacheable = !install.empty();
-    for (const auto& [k, set] : cache_) {
+    const bool cacheable = !key.empty();
+    for (const auto& [k, install] : cache_) {
         if (cacheable && k == key_) {
-            current_ = set;
+            install_ = install;
             return;
         }
     }
-    // The other game's mods answer for an install that has only that game.
-    std::optional<io::Sc2LightInfo> inGame, glue;
-    for (const bool game : {heroes, !heroes}) {
-        const io::Sc2LightCatalog catalog = io::ReadSc2LightCatalog(*provider, game);
-        inGame = catalog.Resolve("DefaultLight");
-        glue = catalog.Resolve("GlueBackground");
-        if (inGame || glue)
-            break;
-    }
-    if (!inGame && !glue)
+    // Both games, whichever the model is: the host lists either's tilesets.
+    auto install = std::make_shared<Install>();
+    install->games[0] = ReadSet(*provider, false);
+    install->games[1] = ReadSet(*provider, true);
+    if (!install->games[0] && !install->games[1])
         return;
-    auto set = std::make_shared<Set>();
-    set->inGame = inGame ? RigFromLightInfo(*inGame) : FallbackRig(false);
-    set->glue = glue ? RigFromLightInfo(*glue) : FallbackRig(true);
-    current_ = set;
+    install_ = install;
     if (!cacheable)
         return;
     // Bounded as the catalog's is: a session reaches two installs.
     constexpr std::size_t kMaxCached = 4;
     if (cache_.size() >= kMaxCached)
         cache_.pop_back();
-    cache_.insert(cache_.begin(), {key_, current_});
+    cache_.insert(cache_.begin(), {key_, install_});
 }
 
-const Sc2LightRig& Sc2LightRigs::Rig(bool glue) const {
-    if (!current_)
-        return FallbackRig(glue);
-    return glue ? current_->glue : current_->inGame;
+// The other game's rigs answer for an install that has only that game.
+const Sc2LightRigs::Set* Sc2LightRigs::Served() const {
+    if (!install_)
+        return nullptr;
+    const Set* own = install_->games[heroes_ ? 1 : 0].get();
+    return own ? own : install_->games[heroes_ ? 0 : 1].get();
+}
+
+const Sc2LightRig& Sc2LightRigs::Rig(bool glue, std::string_view tileset) const {
+    const Set* set = Served();
+    if (!set)
+        return FallbackRig(glue, heroes_);
+    if (glue)
+        return set->glue;
+    const auto& ids = set->ids;
+    const auto it = tileset.empty() ? ids.end() : std::find(ids.begin(), ids.end(), tileset);
+    return it != ids.end() ? set->tilesets[static_cast<usize>(it - ids.begin())] : set->inGame;
+}
+
+const Sc2LightRig& Sc2LightRigs::Rig(const RenderSettings& settings) const {
+    return Rig(settings.GetLightingMode() == LightingMode::Glue, settings.Sc2TilesetLight(Heroes()));
+}
+
+bool Sc2LightRigs::Heroes() const noexcept {
+    if (!install_ || install_->games[heroes_ ? 1 : 0])
+        return heroes_;
+    return !heroes_;
+}
+
+const std::vector<std::string>& Sc2LightRigs::Tilesets(bool heroes) const {
+    static const std::vector<std::string> kNone;
+    const Set* set = install_ ? install_->games[heroes ? 1 : 0].get() : nullptr;
+    return set ? set->ids : kNone;
 }
 
 } // namespace whiteout::flakes::renderer::profiles::sc2_heroes

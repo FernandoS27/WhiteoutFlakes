@@ -513,6 +513,7 @@ set(SHADER_ENTRIES
     # StarCraft II's screen mask: the key's filtered shadow and the AO.
     "sc2_screen_mask.slang|vsSc2ScreenMask|vertex|kSc2ScreenMaskVS"
     "sc2_screen_mask.slang|psSc2ScreenMask|fragment|kSc2ScreenMaskPS"
+    "sc2_screen_mask.slang|psSc2ScreenMaskBlur|fragment|kSc2ScreenMaskBlurPS"
     # StarCraft II's lens flares: CPU-built sprites, after the transparents.
     "sc2_lens_flare.slang|vsSc2LensFlare|vertex|kSc2LensFlareVS"
     "sc2_lens_flare.slang|psSc2LensFlare|fragment|kSc2LensFlarePS"

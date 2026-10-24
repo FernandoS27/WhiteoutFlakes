@@ -131,6 +131,10 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
         if (ParseInt(*s, v) && v >= 0 && v <= 2)
             service.Settings().SetLightingMode(static_cast<LightingMode>(v));
     }
+    if (auto* s = ini.Get(KeyOf("Sc2TilesetLight")))
+        service.Settings().SetSc2TilesetLight(false, *s);
+    if (auto* s = ini.Get(KeyOf("HeroesTilesetLight")))
+        service.Settings().SetSc2TilesetLight(true, *s);
     // The key predates DebugView and keeps its name: the values are the same
     // integers, and one that is not a view turns the debug view off.
     if (auto* s = ini.Get(KeyOf("HdDebugMode")); s && view == ViewKeys::Renderer) {
@@ -319,6 +323,8 @@ void SaveSettingsIni(const RenderService& service, bool loopNonLoopingPolicy, bo
     settings::Save(service.Settings(), ini, settings::kPhysicsSubstepping);
     ini.Set(KeyOf("LightingMode"),
             ToString(static_cast<u32>(held.lighting.value_or(service.Settings().GetLightingMode()))));
+    ini.Set(KeyOf("Sc2TilesetLight"), service.Settings().Sc2TilesetLight(false));
+    ini.Set(KeyOf("HeroesTilesetLight"), service.Settings().Sc2TilesetLight(true));
     ini.Set(KeyOf("Tileset"), ToString(static_cast<u32>(io::GetCurrentTileset())));
     ini.Set(KeyOf("IblMode"), ToString(static_cast<u32>(held.ibl.value_or(service.Settings().GetIblMode()))));
     if (const auto* shadow = service.GetShadowService()) {

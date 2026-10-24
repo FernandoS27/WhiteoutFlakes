@@ -6,9 +6,13 @@
 #include "io/sc2/sc2_light_data.h"
 #include "renderer/core/tonemap_math.h"
 #include "renderer/profiles/sc2_heroes/sc2_light_rig.h"
+#include "renderer/render_settings.h"
+#include "whiteout/flakes/content_provider.h"
 
 #include <cmath>
+#include <map>
 #include <string>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -262,4 +266,157 @@ TEST_CASE("No install lights with the transcribed core rigs", "[sc2-tonemap][sc2
     CHECK(rigs.Rig(false).exposure == 1.6f);
     CHECK(rigs.Rig(false).tonemapOperator == 1);
     CHECK(rigs.Rig(true).keyMul == 1.799f);
+    // Heroes' is King's Crest: a key from high above, not DefaultLight's.
+    rigs.SetContentProvider(nullptr, true);
+    CHECK(rigs.Heroes());
+    CHECK(rigs.Rig(false).tonemapOperator == 4);
+    CHECK(rigs.Rig(false).keyDir.z == -0.750919f);
+    CHECK(rigs.Tilesets(true).empty());
+}
+
+namespace {
+
+// Heroes' layering in miniature: core's DefaultLight is a tileset light,
+// heroesdata rewrites it as a media rig and adds King's Crest; a UI light is
+// no tileset's.
+constexpr const char* kHeroesCore = R"(<?xml version="1.0" encoding="us-ascii"?>
+<Catalog>
+    <SLightInfo>
+        <Param index="HDRExposure" value="2.350000"/>
+    </SLightInfo>
+    <CLight default="1" id="default">
+        <ToDInfoArray/>
+    </CLight>
+    <CLight id="DefaultLight">
+        <ToDInfoArray>
+            <Param index="HDRExposure" value="1.600000"/>
+        </ToDInfoArray>
+        <EditorCategories value="LightGroup:Tilesets"/>
+    </CLight>
+    <CLight id="GlueBackground" parent="default">
+        <ToDInfoArray>
+            <Param index="HDRExposure" value="1.450000"/>
+        </ToDInfoArray>
+        <EditorCategories value="LightGroup:UI"/>
+    </CLight>
+</Catalog>
+)";
+
+constexpr const char* kHeroesData = R"(<?xml version="1.0" encoding="utf-8"?>
+<Catalog>
+  <CLight id="DefaultLight">
+    <ToDInfoArray index="0">
+      <Param index="HDRExposure" value="1.000000" />
+    </ToDInfoArray>
+  </CLight>
+  <CLight id="StormKingsCrestALL" parent="default">
+    <ToDInfoArray index="0" OperatorHDR="4">
+      <Param index="HDRExposure" value="1.700000" />
+    </ToDInfoArray>
+    <EditorCategories value="LightGroup:Tilesets" />
+  </CLight>
+  <CLight id="agria" parent="default">
+    <ToDInfoArray index="0">
+      <Param index="HDRExposure" value="1.800000" />
+    </ToDInfoArray>
+    <EditorCategories value="LightGroup:Tilesets" />
+  </CLight>
+</Catalog>
+)";
+
+class HeldFiles final : public wio::IContentProvider {
+public:
+    std::map<std::string, std::string> files;
+
+    wio::RequestId Request(const wio::ContentRef& ref, wio::CompletionCallback cb) override {
+        wio::RequestResult result;
+        if (const auto found = files.find(ref.path); found != files.end()) {
+            result.ok = true;
+            result.data.assign(found->second.begin(), found->second.end());
+        }
+        cb(std::move(result));
+        return ++last_;
+    }
+    using wio::IContentProvider::Request;
+    void Wait(wio::RequestId) override {}
+    void Cancel(wio::RequestId) override {}
+    void Pump() override {}
+
+private:
+    wio::RequestId last_ = wio::kInvalidRequestId;
+};
+
+} // namespace
+
+TEST_CASE("The tileset lights are the records the editor files under Tilesets", "[sc2-tonemap][sc2-lights]") {
+    wio::Sc2LightCatalog catalog;
+    catalog.Add(kHeroesCore);
+    catalog.Add(kHeroesData);
+    // A later definition that names no category keeps the record's.
+    CHECK(catalog.Tilesets() == std::vector<std::string>{"agria", "DefaultLight", "StormKingsCrestALL"});
+}
+
+TEST_CASE("Heroes lights with King's Crest until the host picks a tileset", "[sc2-tonemap][sc2-lights]") {
+    HeldFiles install;
+    install.files["mods/core.stormmod/base.stormdata/gamedata/lightdata.xml"] = kHeroesCore;
+    install.files["mods/heroesdata.stormmod/base.stormdata/gamedata/lightdata.xml"] = kHeroesData;
+    profiles::sc2_heroes::Sc2LightRigs rigs;
+    rigs.SetContentProvider(&install, true);
+    REQUIRE(rigs.FromGame());
+    CHECK(rigs.Heroes());
+    CHECK(rigs.Tilesets(true).size() == 3);
+    CHECK(rigs.Tilesets(false).empty());
+    CHECK(rigs.Rig(false).exposure == 1.7f);
+    CHECK(rigs.Rig(false).tonemapOperator == 4);
+    CHECK(rigs.Rig(false, "DefaultLight").exposure == 1.0f);
+    CHECK(rigs.Rig(false, "agria").exposure == 1.8f);
+    // Not a tileset light, and not in the install: the default.
+    CHECK(rigs.Rig(false, "GlueBackground").exposure == 1.7f);
+    CHECK(rigs.Rig(false, "Missing").exposure == 1.7f);
+    CHECK(rigs.Rig(true).exposure == 1.45f);
+
+    // Through the settings, which keep a pick per game.
+    RenderSettings settings;
+    settings.SetSc2TilesetLight(true, "agria");
+    settings.SetSc2TilesetLight(false, "DefaultLight");
+    CHECK(rigs.Rig(settings).exposure == 1.8f);
+    settings.SetLightingMode(LightingMode::Glue);
+    CHECK(rigs.Rig(settings).exposure == 1.45f);
+}
+
+TEST_CASE("An install with both games lists both, and lights with the model's", "[sc2-tonemap][sc2-lights]") {
+    HeldFiles install;
+    install.files["mods/core.sc2mod/base.sc2data/gamedata/lightdata.xml"] = kHeroesCore;
+    install.files["mods/core.stormmod/base.stormdata/gamedata/lightdata.xml"] = kHeroesCore;
+    install.files["mods/heroesdata.stormmod/base.stormdata/gamedata/lightdata.xml"] = kHeroesData;
+    profiles::sc2_heroes::Sc2LightRigs rigs;
+    rigs.SetContentProvider(&install, true);
+    CHECK(rigs.Tilesets(false) == std::vector<std::string>{"DefaultLight"});
+    CHECK(rigs.Tilesets(true).size() == 3);
+    RenderSettings settings;
+    settings.SetSc2TilesetLight(true, "agria");
+    CHECK(rigs.Rig(settings).exposure == 1.8f);
+    // The same install for a StarCraft II model: its own default.
+    rigs.SetContentProvider(&install, false);
+    CHECK_FALSE(rigs.Heroes());
+    CHECK(rigs.Rig(settings).exposure == 1.6f);
+}
+
+TEST_CASE("An install with only the other game's mods answers as that game", "[sc2-tonemap][sc2-lights]") {
+    HeldFiles install;
+    install.files["mods/core.sc2mod/base.sc2data/gamedata/lightdata.xml"] = kHeroesCore;
+    install.files["mods/liberty.sc2mod/base.sc2data/gamedata/lightdata.xml"] = kHeroesData;
+    profiles::sc2_heroes::Sc2LightRigs rigs;
+    rigs.SetContentProvider(&install, true);
+    REQUIRE(rigs.FromGame());
+    CHECK_FALSE(rigs.Heroes());
+    CHECK(rigs.Tilesets(false).size() == 3);
+    CHECK(rigs.Tilesets(true).empty());
+    // StarCraft II's default, DefaultLight, and its pick, not Heroes'.
+    CHECK(rigs.Rig(false).exposure == 1.0f);
+    RenderSettings settings;
+    settings.SetSc2TilesetLight(true, "agria");
+    CHECK(rigs.Rig(settings).exposure == 1.0f);
+    settings.SetSc2TilesetLight(false, "agria");
+    CHECK(rigs.Rig(settings).exposure == 1.8f);
 }

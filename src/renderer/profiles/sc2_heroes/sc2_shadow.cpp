@@ -70,6 +70,7 @@ void Sc2ScreenMaskService::Init(gfx::IGFXDevice& gfx, gfx::GfxApi api) {
         sizeof(k##name##Wgsl), k##name##Mtl, sizeof(k##name##Mtl)
     vs_ = mk(gfx::ShaderStage::Vertex, WDX_SC2_MASK_BLOB(Sc2ScreenMaskVS));
     ps_ = mk(gfx::ShaderStage::Pixel, WDX_SC2_MASK_BLOB(Sc2ScreenMaskPS));
+    psBlur_ = mk(gfx::ShaderStage::Pixel, WDX_SC2_MASK_BLOB(Sc2ScreenMaskBlurPS));
 #undef WDX_SC2_MASK_BLOB
     cb_ = gfx_->CreateBuffer({
         .size = sizeof(ScreenMaskConstants),
@@ -83,15 +84,18 @@ void Sc2ScreenMaskService::Init(gfx::IGFXDevice& gfx, gfx::GfxApi api) {
 void Sc2ScreenMaskService::Shutdown() {
     if (!gfx_)
         return;
-    if (pso_ != gfx::PipelineHandle::Invalid)
-        gfx_->Destroy(pso_);
-    pso_ = gfx::PipelineHandle::Invalid;
-    for (gfx::ShaderHandle* s : {&vs_, &ps_}) {
+    for (gfx::PipelineHandle* p : {&pso_, &psoBlur_}) {
+        if (*p != gfx::PipelineHandle::Invalid)
+            gfx_->Destroy(*p);
+        *p = gfx::PipelineHandle::Invalid;
+    }
+    for (gfx::ShaderHandle* s : {&vs_, &ps_, &psBlur_}) {
         if (*s != gfx::ShaderHandle::Invalid)
             gfx_->Destroy(*s);
         *s = gfx::ShaderHandle::Invalid;
     }
-    for (gfx::TextureHandle* t : {&shadowMap_, &fallbackDepth_}) {
+    rawWidth_ = rawHeight_ = 0;
+    for (gfx::TextureHandle* t : {&shadowMap_, &fallbackDepth_, &raw_}) {
         if (*t != gfx::TextureHandle::Invalid)
             gfx_->Destroy(*t);
         *t = gfx::TextureHandle::Invalid;
@@ -113,10 +117,10 @@ bool Sc2ScreenMaskService::Run(gfx::IGFXCommandList* cmd, const Sc2ScreenMaskVie
     if (!cmd || !gfx_ || vs_ == gfx::ShaderHandle::Invalid || ps_ == gfx::ShaderHandle::Invalid ||
         dst == gfx::TextureHandle::Invalid || view.linearDepth == gfx::TextureHandle::Invalid)
         return false;
-    if (pso_ == gfx::PipelineHandle::Invalid) {
+    const auto makePso = [&](gfx::ShaderHandle ps) {
         gfx::GraphicsPipelineDesc d{};
         d.vs = vs_;
-        d.ps = ps_;
+        d.ps = ps;
         d.topology = gfx::PrimitiveTopology::TriangleList;
         d.blend.enable = false;
         d.depthStencil.depthTest = false;
@@ -124,10 +128,26 @@ bool Sc2ScreenMaskService::Run(gfx::IGFXCommandList* cmd, const Sc2ScreenMaskVie
         d.rasterizer.cull = gfx::CullMode::None;
         d.rasterizer.frontCCW = true;
         d.rtvFormat = kFormat;
-        pso_ = gfx_->CreateGraphicsPipeline(d);
+        return gfx_->CreateGraphicsPipeline(d);
+    };
+    if (pso_ == gfx::PipelineHandle::Invalid) {
+        pso_ = makePso(ps_);
         if (pso_ == gfx::PipelineHandle::Invalid)
             return false;
     }
+    // The blur only has a shadow to smooth; without it the mask goes straight
+    // to dst, as it does when the blur cannot be made.
+    bool blur = view.shadows && psBlur_ != gfx::ShaderHandle::Invalid;
+    if (blur && psoBlur_ == gfx::PipelineHandle::Invalid)
+        psoBlur_ = makePso(psBlur_);
+    if (blur && (raw_ == gfx::TextureHandle::Invalid || rawWidth_ != view.width || rawHeight_ != view.height)) {
+        if (raw_ != gfx::TextureHandle::Invalid)
+            gfx_->Destroy(raw_);
+        raw_ = gfx_->CreateColorTarget(view.width, view.height, kFormat);
+        rawWidth_ = view.width;
+        rawHeight_ = view.height;
+    }
+    blur = blur && psoBlur_ != gfx::PipelineHandle::Invalid && raw_ != gfx::TextureHandle::Invalid;
 
     if (auto* c = static_cast<ScreenMaskConstants*>(gfx_->MapBuffer(cb_))) {
         *c = ScreenMaskConstants{};
@@ -138,28 +158,43 @@ bool Sc2ScreenMaskService::Run(gfx::IGFXCommandList* cmd, const Sc2ScreenMaskVie
         c->unproject[3] = view.ao ? 1.0f : 0.0f;
         c->kernel[0] = view.tapRadius;
         c->kernel[1] = view.depthBias;
+        c->kernel[2] = 1.0f / static_cast<f32>(kShadowResolution);
         gfx_->UnmapBuffer(cb_);
     }
 
     const f32 white[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-    cmd->BeginRenderPass(dst, gfx::TextureHandle::Invalid, white, 1.0f, 0);
-    cmd->SetViewport({0, 0, static_cast<f32>(view.width), static_cast<f32>(view.height), 0, 1});
-    cmd->BindPipeline(pso_);
-    cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 0, cb_);
-    cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, cb_);
+    const auto begin = [&](gfx::TextureHandle target, gfx::PipelineHandle pso) {
+        cmd->BeginRenderPass(target, gfx::TextureHandle::Invalid, white, 1.0f, 0);
+        cmd->SetViewport({0, 0, static_cast<f32>(view.width), static_cast<f32>(view.height), 0, 1});
+        cmd->BindPipeline(pso);
+        cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 0, cb_);
+        cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, cb_);
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, view.linearDepth);
+    };
+    const auto end = [&](u32 slots) {
+        for (u32 slot = 0; slot < slots; ++slot)
+            cmd->BindShaderResource(gfx::ShaderStage::Pixel, slot, gfx::TextureHandle::Invalid);
+        cmd->EndRenderPass();
+    };
     const auto orFallback = [](gfx::TextureHandle t, gfx::TextureHandle f) {
         return t != gfx::TextureHandle::Invalid ? t : f;
     };
-    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, view.linearDepth);
+
+    begin(blur ? raw_ : dst, pso_);
     cmd->BindShaderResource(gfx::ShaderStage::Pixel, 1,
                             orFallback(view.ambientOcclusion, view.fallback));
     cmd->BindShaderResource(gfx::ShaderStage::Pixel, 2,
                             orFallback(view.shadowMap, view.fallbackDepth));
     cmd->BindSampler(gfx::ShaderStage::Pixel, 0, view.compare);
     cmd->Draw(3, 0);
-    for (u32 slot = 0; slot < 3; ++slot)
-        cmd->BindShaderResource(gfx::ShaderStage::Pixel, slot, gfx::TextureHandle::Invalid);
-    cmd->EndRenderPass();
+    end(3);
+    if (!blur)
+        return true;
+
+    begin(dst, psoBlur_);
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 3, raw_);
+    cmd->Draw(3, 0);
+    end(4);
     return true;
 }
 
