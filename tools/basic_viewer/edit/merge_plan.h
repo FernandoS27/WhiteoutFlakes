@@ -316,6 +316,12 @@ enum class MergeWarningKind : u8 {
     ByName,      ///< An attachment or event merged into ours by name.
     Portrait,    ///< A camera becomes the model's portrait camera.
     Refused,     ///< The materials cannot be merged.
+    /// StarCraft II and Heroes (EDIT_MODE_SC2_SCENE_TOOLS_DESIGN.md §5.4):
+    EmittersAsHelpers, ///< Warcraft III emitters arrive as helpers; `amount` of them.
+    MaddConverted,     ///< Heroes materials become standard ones; `amount` of them.
+    PhysicsCarried,    ///< Its physics, game stages and track sets come too.
+    PhysicsLeft,       ///< Its physics and pose stages stay behind.
+    RigMismatch,       ///< The two rigs differ: refused.
 };
 
 struct MergeWarning {
@@ -356,6 +362,8 @@ struct MergeOutcome {
     u32 transferredKeys = 0;
     u32 visibilityKeys = 0;
     u32 removed = 0;
+    /// Heroes materials made standard on the way into a StarCraft II model.
+    u32 maddConverted = 0;
 };
 
 /// @p plan run on @p ours: every step of §10.3, the visibility last. With

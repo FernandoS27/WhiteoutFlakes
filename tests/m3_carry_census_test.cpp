@@ -21,7 +21,11 @@
 // write it, and the same field of the expected file (S7's census arm): only
 // that field may differ from the shipped one. WDX_M3_CARRY_EDITING=1 imports
 // laid out as Edit Mode enters (`wem::M3ImportOptions`): the claimed kinds must
-// still come back the same.
+// still come back the same. WDX_M3_CARRY_RESCALE=<factor> rescales each
+// imported document (`wem::RescaleDocument`), exports it, imports the export
+// and says, per record field, what each value was multiplied by
+// (EDIT_MODE_SC2_SCENE_TOOLS_DESIGN.md §6): the fields that move must be the
+// length table's, a length by the factor, a squared one by its square.
 // ============================================================================
 
 #include "io/file_content_provider.h"
@@ -35,6 +39,7 @@
 #include <whiteout/models/m3/writer.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/parser.h>
+#include <whiteout/models/wem/retarget.h>
 #include <whiteout/models/wem/writer.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -107,6 +112,152 @@ std::string OwnersOf(const std::vector<u8>& bytes, u32 id) {
         out += (out.empty() ? "" : ",") + tag + (count > 1 ? "x" + std::to_string(count) : "");
     return out.empty() ? "?" : out;
 }
+
+/// Every float a mirror or a payload holds, by field path, through its own
+/// `reflect`; list indices are kept, for pairing, and dropped for the tally.
+struct Flatten {
+    std::string prefix;
+    std::map<std::string, f64>& out;
+
+    template <class U>
+    Flatten& field(const char* name, U& value) {
+        visit(name, value);
+        return *this;
+    }
+    template <class U, class F>
+    Flatten& fieldOr(const char* name, U& value, F&&) {
+        visit(name, value);
+        return *this;
+    }
+    template <class U>
+    Flatten& optional(const char* name, std::optional<U>& value) {
+        if (value)
+            visit(name, *value);
+        return *this;
+    }
+    template <class U>
+    Flatten& inlineList(const char* name, std::vector<U>& values) {
+        for (usize i = 0; i < values.size(); ++i)
+            visit((std::string(name) + "[" + std::to_string(i) + "]").c_str(), values[i]);
+        return *this;
+    }
+    Flatten& since(u32) {
+        return *this;
+    }
+
+    template <class U>
+    void visit(const char* name, U& value) {
+        const std::string at = prefix + name;
+        if constexpr (std::is_same_v<U, f32>) {
+            out[at] = value;
+        } else if constexpr (std::is_same_v<U, Vector2f>) {
+            out[at + ".x"] = value.x;
+            out[at + ".y"] = value.y;
+        } else if constexpr (std::is_same_v<U, Vector3f>) {
+            out[at + ".x"] = value.x;
+            out[at + ".y"] = value.y;
+            out[at + ".z"] = value.z;
+        } else if constexpr (std::is_same_v<U, Matrix44f>) {
+            for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c)
+                    out[at + "." + std::to_string(r) + std::to_string(c)] = value.data[r][c];
+        } else if constexpr (requires(Flatten& f) { value.reflect(f); }) {
+            Flatten inner{at + ".", out};
+            value.reflect(inner);
+        }
+    }
+};
+
+/// The StarCraft II records of @p document as `record|field -> value`.
+std::map<std::string, f64> RecordFields(wem::Document& document) {
+    std::map<std::string, f64> out;
+    wem::Model& model = document.models[0];
+    const auto take = [&](const std::string& record, auto& value) {
+        Flatten flatten{record + "|", out};
+        flatten.visit("", value);
+    };
+    for (wem::Node& node : model.nodes.nodes) {
+        const std::string& name = node.name;
+        if (auto* light = std::get_if<wem::LightPayload>(&node.payload); light && light->sc2)
+            take("LITE:" + name, *light->sc2);
+        else if (auto* camera = std::get_if<wem::CameraPayload>(&node.payload); camera && camera->sc2)
+            take("CAM_:" + name, *camera->sc2);
+        else if (auto* projector = std::get_if<wem::ProjectorPayload>(&node.payload))
+            take("PROJ:" + name, projector->record);
+        else if (auto* hit = std::get_if<wem::CollisionPayload>(&node.payload); hit && hit->shape.sc2)
+            take("SSGS:" + name, *hit->shape.sc2);
+        else if (auto* attachment = std::get_if<wem::AttachmentPayload>(&node.payload))
+            for (usize v = 0; v < attachment->sc2Volumes.size(); ++v)
+                take("ATVL:" + name + "#" + std::to_string(v), attachment->sc2Volumes[v]);
+        else if (auto* particle = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload))
+            take("PAR_:" + name, *particle);
+        else if (auto* ribbon = std::get_if<wem::Sc2RibbonEmitterPayload>(&node.payload))
+            take("RIB_:" + name, *ribbon);
+        else if (auto* force = std::get_if<wem::ForceFieldPayload>(&node.payload))
+            take("FOR_:" + name, *force);
+        else if (auto* warp = std::get_if<wem::VertexWarpPayload>(&node.payload))
+            take("WRP_:" + name, *warp);
+        if (node.sc2ShadowBox)
+            take("SHBX:" + name, *node.sc2ShadowBox);
+    }
+    for (usize m = 0; m < model.meshes.size(); ++m)
+        for (usize b = 0; b < model.meshes[m].sc2Bounds.size(); ++b)
+            take("MSEC:" + std::to_string(m) + "#" + std::to_string(b), model.meshes[m].sc2Bounds[b]);
+    for (usize s = 0; s < model.poseStages.size(); ++s) {
+        if (model.poseStages[s].legIk)
+            take("IKJT:" + std::to_string(s), *model.poseStages[s].legIk);
+        if (model.poseStages[s].turret)
+            take("PATU:" + std::to_string(s), *model.poseStages[s].turret);
+    }
+    for (wem::ProfileMaterialSet& set : model.profileSets)
+        for (usize m = 0; m < set.materials.size(); ++m)
+            if (const auto* block = std::get_if<wem::native::M3Material>(&set.materials[m].Native())) {
+                wem::native::M3Material copy = *block;
+                std::visit([&](auto& body) { take("MAT:" + std::to_string(m), body); }, copy.body);
+            }
+    for (wem::Clip& clip : document.clips)
+        if (clip.model == 0 && !wem::IsGlobalLoop(clip)) {
+            f32 speed = wem::ClipMoveSpeed(clip);
+            take("SEQS:" + clip.name, speed);
+        }
+    return out;
+}
+
+/// What each field was multiplied by, over every record and file.
+struct RatioTally {
+    std::map<std::string, std::map<std::string, u32>> byField;
+
+    void Add(const std::map<std::string, f64>& was, const std::map<std::string, f64>& now, f64 factor) {
+        for (const auto& [key, a] : was) {
+            const auto found = now.find(key);
+            if (found == now.end())
+                continue;
+            const f64 b = found->second;
+            std::string field = key.substr(0, key.find(':')) + "." + key.substr(key.find('|') + 1);
+            // A list's elements are one field.
+            for (usize open = field.find('['); open != std::string::npos; open = field.find('[', open + 1)) {
+                const usize close = field.find(']', open);
+                if (close == std::string::npos)
+                    break;
+                field.erase(open + 1, close - open - 1);
+            }
+            ++byField[field][Ratio(a, b, factor)];
+        }
+    }
+
+    static std::string Ratio(f64 a, f64 b, f64 factor) {
+        const auto near = [](f64 x, f64 y) { return std::abs(x - y) <= 1e-4 * std::max({1.0, std::abs(x), std::abs(y)}); };
+        // Rounding noise beside a zero is a zero, whatever its ratio.
+        if (std::abs(a) < 1e-4 && std::abs(b) < 1e-4)
+            return "0";
+        if (near(b, a))
+            return "1";
+        for (const int power : {1, 2, -1, -2, 3})
+            if (near(b, a * std::pow(factor, power)))
+                return "k^" + std::to_string(power);
+        return "other";
+    }
+};
 
 std::vector<u32> AllIds(const m3::Model& model) {
     std::vector<u32> ids;
@@ -217,6 +368,9 @@ TEST_CASE("a shipped .m3 comes back out of WEM as it went in", "[.m3-carry]") {
     const std::string dump = Lower(Env("WDX_M3_CARRY_DUMP"));
     const bool reset = Env("WDX_M3_CARRY_RESET") == "1";
     const bool editOne = Env("WDX_M3_CARRY_EDIT") == "1";
+    const f32 rescaleBy = Env("WDX_M3_CARRY_RESCALE").empty() ? 0.0f
+                                                              : static_cast<f32>(std::atof(Env("WDX_M3_CARRY_RESCALE").c_str()));
+    RatioTally ratios;
     // EDIT_MODE_SC2_EFFECTS_PLAN.md X0 L6's dry run: every shipped system whose
     // stored local fallback is not its local mask over the model's own field
     // channels, and every one whose world fallback is not its world mask.
@@ -367,6 +521,33 @@ TEST_CASE("a shipped .m3 comes back out of WEM as it went in", "[.m3-carry]") {
         m3::Model expected = Expected(original, externals);
         if (editOne)
             EditOneField(document, expected, edited);
+
+        if (rescaleBy > 0.0f) {
+            wem::Document scaled = document;
+            if (!wem::RescaleDocument(scaled, rescaleBy).ok) {
+                ++failures["rescale"];
+                continue;
+            }
+            io::M3ExportOptions options;
+            options.profile = profile;
+            const io::M3ExportResult exported = io::ConvertWemToM3(scaled, options);
+            if (!exported.ok()) {
+                ++failures["rescale export: " + exported.error];
+                continue;
+            }
+            const std::vector<u8> written = m3::Writer().write(*exported.model);
+            m3::Parser backParser;
+            const m3::Model back = backParser.parse(std::span<const u8>(written.data(), written.size()));
+            wem::Result<wem::Document> again = converter.fromM3(back, profile, layout);
+            if (!again.ok()) {
+                ++failures["rescale reimport"];
+                continue;
+            }
+            wem::Document reread = again.take();
+            ratios.Add(RecordFields(document), RecordFields(reread), rescaleBy);
+            ++totals.files;
+            continue;
+        }
 
         // Saved, read back, and exported as Export writes it.
         const std::vector<u8> saved = wem::Writer().write(document);
@@ -752,6 +933,15 @@ TEST_CASE("a shipped .m3 comes back out of WEM as it went in", "[.m3-carry]") {
         std::printf("[carry]   declared: %s x%u\n", channel.c_str(), count);
     for (const auto& [kind, count] : edited)
         std::printf("[carry]   edited: %s x%u\n", kind.c_str(), count);
+    // Every field a value of moved in, with how each moved.
+    for (const auto& [field, counts] : ratios.byField) {
+        if (counts.size() == 1 && (counts.count("1") || counts.count("0")))
+            continue;
+        std::string line;
+        for (const auto& [ratio, count] : counts)
+            line += " " + ratio + "x" + std::to_string(count);
+        std::printf("[carry] rescale %-60s%s\n", field.c_str(), line.c_str());
+    }
     if (derive)
         std::printf("[carry] derive: %u systems, %u whose local fallback is not the derivation, %u whose world "
                     "fallback is not the world mask\n",

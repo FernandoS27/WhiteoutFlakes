@@ -245,7 +245,7 @@ void SceneMergeWindow::BuildAnimations(edit::EditSession& session, WorkshopState
                             }
                         ImGui::EndCombo();
                     }
-                    Tip("merge.anims.axis.tip");
+                    Tip(wem::IsStarCraft(plan.profile) ? "merge.anims.axis.tip.sc2" : "merge.anims.axis.tip");
                 }
             }
 

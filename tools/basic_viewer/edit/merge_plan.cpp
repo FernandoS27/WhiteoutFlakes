@@ -2,6 +2,7 @@
 
 #include "edit/anim_edits.h"
 #include "edit/anim_mirror.h"
+#include "edit/material_edits.h"
 
 #include <whiteout/models/wem/anim/crossing.h>
 #include <whiteout/models/wem/anim/detach.h>
@@ -31,7 +32,11 @@ bool IsAnimation(const wem::Clip& clip, u32 model) {
 }
 
 /// The kinds a merge can show and hide: what the export writes a visibility for.
-bool HasVisibility(wem::NodeKind kind) {
+/// Under StarCraft II a bone's and a helper's too: there a bone hides what it
+/// gates and everything under it.
+bool HasVisibility(wem::NodeKind kind, bool starcraft) {
+    if (starcraft && (kind == wem::NodeKind::Bone || kind == wem::NodeKind::Helper))
+        return true;
     switch (kind) {
     case wem::NodeKind::Light:
     case wem::NodeKind::Attachment:
@@ -52,6 +57,24 @@ bool HasVisibility(wem::NodeKind kind) {
 
 bool Rigged(wem::NodeKind kind) {
     return kind == wem::NodeKind::Bone || kind == wem::NodeKind::Helper;
+}
+
+/// The node a StarCraft II mesh's first section is drawn by, or `kInvalidNode`
+/// for one drawn always: what hides it in the game.
+u32 GateOf(const wem::Model& model, u32 mesh) {
+    if (mesh >= model.meshes.size() || model.meshes[mesh].sections.empty())
+        return wem::kInvalidNode;
+    const i64 gate = model.meshes[mesh].sections.front().native.value(wem::kSectionVisibilityNode,
+                                                                       wem::kSectionAlwaysDrawn);
+    return gate >= 0 && gate != wem::kSectionAlwaysDrawn && static_cast<u64>(gate) < model.nodes.size()
+               ? static_cast<u32>(gate)
+               : wem::kInvalidNode;
+}
+
+/// A Warcraft III emitter, which no StarCraft profile carries.
+bool Wc3Emitter(wem::NodeKind kind) {
+    return kind == wem::NodeKind::Wc3ParticleEmitter1 || kind == wem::NodeKind::Wc3ParticleEmitter2 ||
+           kind == wem::NodeKind::Wc3RibbonEmitter || kind == wem::NodeKind::Wc3CornEmitter;
 }
 
 /// The model's Stand: one named just that, or failing it the first whose name
@@ -406,6 +429,24 @@ VisibilityGrid ResolveVisibility(const wem::Document& ours, u32 model, const Don
         return grid;
     const wem::Model& our = ours.models[model];
     const bool hasDonor = donor.ok() && donor.model < donor.document->models.size();
+    // Under StarCraft II a gated mesh hides by its gate, whose row names it:
+    // two rows cannot drive one bone.
+    const bool starcraft = wem::IsStarCraft(plan.profile);
+    std::map<u32, std::string> oursGated;
+    std::map<u32, std::string> theirsGated;
+    const auto gated = [&](const wem::Model& owner, u32 m, std::map<u32, std::string>& names) {
+        const u32 gate = starcraft ? GateOf(owner, m) : wem::kInvalidNode;
+        if (gate == wem::kInvalidNode || !HasVisibility(owner.nodes.nodes[gate].kind, true) ||
+            owner.nodes.nodes[gate].removed)
+            return false;
+        std::string& listed = names[gate];
+        listed += listed.empty() ? owner.meshes[m].name : ", " + owner.meshes[m].name;
+        return true;
+    };
+    const auto named = [](const wem::Node& node, u32 n, const std::map<u32, std::string>& names) {
+        const auto found = names.find(n);
+        return found == names.end() ? node.name : node.name + " (" + found->second + ")";
+    };
 
     const auto addRow = [&](const wem::Document& document, u32 owner, VisKey key, std::string name,
                             wem::NodeKind kind) {
@@ -420,24 +461,26 @@ VisibilityGrid ResolveVisibility(const wem::Document& ours, u32 model, const Don
         grid.rows.push_back(std::move(row));
     };
     for (u32 m = 0; m < our.meshes.size(); ++m)
-        addRow(ours, model, VisKey{false, true, m}, our.meshes[m].name, wem::NodeKind::Helper);
+        if (!gated(our, m, oursGated))
+            addRow(ours, model, VisKey{false, true, m}, our.meshes[m].name, wem::NodeKind::Helper);
     for (u32 n = 0; n < our.nodes.size(); ++n) {
         const wem::Node& node = our.nodes.nodes[n];
-        if (!node.removed && HasVisibility(node.kind))
-            addRow(ours, model, VisKey{false, false, n}, node.name, node.kind);
+        if (!node.removed && HasVisibility(node.kind, starcraft))
+            addRow(ours, model, VisKey{false, false, n}, named(node, n, oursGated), node.kind);
     }
     if (hasDonor) {
         const wem::Model& their = donor.document->models[donor.model];
         for (u32 m = 0; m < their.meshes.size(); ++m)
-            if (m >= plan.meshes.size() || plan.meshes[m].bring)
+            if ((m >= plan.meshes.size() || plan.meshes[m].bring) && !gated(their, m, theirsGated))
                 addRow(*donor.document, donor.model, VisKey{true, true, m}, their.meshes[m].name,
                        wem::NodeKind::Helper);
         for (u32 n = 0; n < their.nodes.size(); ++n) {
             const wem::Node& node = their.nodes.nodes[n];
             const wem::MergeNodeAction action =
                 n < plan.nodes.size() ? plan.nodes[n].action : wem::MergeNodeAction::Add;
-            if (HasVisibility(node.kind) && action == wem::MergeNodeAction::Add)
-                addRow(*donor.document, donor.model, VisKey{true, false, n}, node.name, node.kind);
+            if (HasVisibility(node.kind, starcraft) && action == wem::MergeNodeAction::Add)
+                addRow(*donor.document, donor.model, VisKey{true, false, n}, named(node, n, theirsGated),
+                       node.kind);
         }
     }
 
@@ -609,18 +652,51 @@ MergeReview ReviewMergePlan(const wem::Document& ours, u32 model, const DonorMod
         }
     }
 
-    // The append's own refusal, asked before a merge rather than after: a
-    // native M3 or Diablo III material in a set the model's profiles keep.
+    // What a StarCraft model takes differently, found as the window opens.
+    const bool starcraft = wem::IsStarCraft(plan.profile);
+    if (starcraft) {
+        u32 emitters = 0;
+        for (u32 s = 0; s < their.nodes.size(); ++s)
+            emitters += !their.nodes.nodes[s].removed && Wc3Emitter(their.nodes.nodes[s].kind) &&
+                        (s >= plan.nodes.size() || plan.nodes[s].action == wem::MergeNodeAction::Add);
+        if (emitters != 0)
+            review.warnings.push_back(
+                {MergeWarningKind::EmittersAsHelpers, wem::kInvalidIndex, {}, static_cast<f32>(emitters)});
+        u32 madd = 0;
+        if (plan.profile == wem::ProfileId::Sc2)
+            for (const wem::ProfileMaterialSet& set : their.profileSets)
+                for (const wem::Material& material : set.materials)
+                    if (const auto* block = std::get_if<wem::native::M3Material>(&material.Native()))
+                        madd += block->holdsDataDriven();
+        if (madd != 0)
+            review.warnings.push_back({MergeWarningKind::MaddConverted, wem::kInvalidIndex, {}, static_cast<f32>(madd)});
+    }
+    if (!their.physics.empty() || !their.poseStages.empty()) {
+        const bool carried = starcraft && their.nodes.rig == wem::RigConvention::ExplicitBind &&
+                             wem::IsStarCraft(donor.document->defaultProfile);
+        review.warnings.push_back({carried ? MergeWarningKind::PhysicsCarried : MergeWarningKind::PhysicsLeft});
+    }
+
+    // The merge's own refusals, asked before a merge rather than after: two
+    // rigs of different conventions (the Workshop restates a donor, so only a
+    // damaged one), and a native Diablo III material in a set the model's
+    // profiles keep. An `.m3` block names its textures by path and merges.
+    if (their.nodes.rig != our.nodes.rig) {
+        review.refused = true;
+        review.warnings.push_back({MergeWarningKind::RigMismatch});
+    }
+    bool materials = false;
     const wem::ProfileMask declared = ours.declaredMask();
     for (const wem::ProfileMaterialSet& set : their.profileSets) {
         if (!wem::HasProfile(declared, set.profile))
             continue;
         for (const wem::Material& material : set.materials)
-            if (material.nativeKind() == wem::NativeKind::M3 || material.nativeKind() == wem::NativeKind::D3)
-                review.refused = true;
+            materials = materials || material.nativeKind() == wem::NativeKind::D3;
     }
-    if (review.refused)
+    if (materials) {
+        review.refused = true;
         review.warnings.push_back({MergeWarningKind::Refused});
+    }
     return review;
 }
 
@@ -698,6 +774,19 @@ MergeOutcome ApplyMergePlanTo(wem::Document& ours, u32 model, const DonorModel& 
 
     // 1. The donor's clips as each use wants them: mirrored, reversed, fitted.
     wem::Document prepared = *donor.document;
+    // A Heroes material is a MADD, of which StarCraft II ships none: each goes
+    // in as the standard material its restore draws (§9 Q3).
+    if (plan.profile == wem::ProfileId::Sc2)
+        for (const wem::ProfileMaterialSet& set : std::vector<wem::ProfileMaterialSet>(prepared.models[from].profileSets))
+            for (u32 m = 0; m < set.materials.size(); ++m) {
+                const auto* block = std::get_if<wem::native::M3Material>(&set.materials[m].Native());
+                if (!block || !block->holdsDataDriven())
+                    continue;
+                const MaddRestore restore = RestoreMadd(*block);
+                if (restore.state != MaddRestore::State::Refused &&
+                    ApplyM3MaterialBlock(prepared, from, set.profile, m, restore.standard))
+                    ++outcome.maddConverted;
+            }
     const wem::ReadRule rule = wem::RuleOf(wem::GameOf(ours.defaultProfile));
     std::vector<u32> useClip(plan.clips.size(), wem::kInvalidIndex);
     std::vector<u32> destination(plan.clips.size(), wem::kInvalidIndex);
@@ -873,6 +962,24 @@ MergeOutcome ApplyMergePlanTo(wem::Document& ours, u32 model, const DonorModel& 
                                                                         : wem::kInvalidIndex)
                                 : column.index;
         };
+        // Under StarCraft II a donor mesh that gates on the group's helper is
+        // keyed alone: its own gate, which `toM3` raises for a keyed section.
+        if (wem::IsStarCraft(plan.profile))
+            for (u32 r = 0; r < grid.rows.size(); ++r) {
+                const VisRow& row = grid.rows[r];
+                const u32 index = hostIndex(row.key);
+                if (row.disabled || !row.key.donor || !row.key.mesh || index >= host.meshes.size())
+                    continue;
+                bool keyed = false;
+                for (u32 c = 0; c < grid.columns.size(); ++c)
+                    keyed = keyed || grid.at(r, c).state != VisState::Own;
+                if (!keyed)
+                    continue;
+                for (wem::MeshSection& section : host.meshes[index].sections)
+                    if (section.native.value(wem::kSectionVisibilityNode, wem::kSectionAlwaysDrawn) ==
+                        static_cast<i64>(outcome.parts.group))
+                        section.native.set(wem::kSectionVisibilityNode, wem::kSectionAlwaysDrawn);
+            }
         // Hidden and Follow first: a key written makes a channel keyed
         // elsewhere, which is what a Shown cell then reads.
         for (const bool shown : {false, true})

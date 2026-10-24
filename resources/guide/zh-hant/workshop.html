@@ -628,6 +628,7 @@
   <li>勾選<span class="ui">預覽</span>，就能在檢視中看到模型新的大小。</li>
   <li>按<span class="ui">縮放</span>。係數為 1 時，這顆按鈕呈灰色。</li>
 </ol>
+<div class="note"><p><strong>StarCraft II 或 Heroes of the Storm 模型</strong>會連同遊戲在網格旁讀取的記錄一起變化：燈光的範圍、攝影機的裁切面、點擊偵測和陰影盒。視野、角度和顏色不是長度，保持不變。</p></div>
 
 <h2 id="scene-merge">場景合併</h2>
 <p><span class="ui">場景合併</span>把另一個模型帶進這個模型：把武器放到手上，讓騎手騎上坐騎，讓第二隻生物站在第一隻旁邊。它帶進來的東西都掛在一個輔助體節點底下，也就是一個<strong>群組</strong>，之後可以把它當成一個整體來選取、移動、旋轉和縮放。</p>
@@ -690,6 +691,7 @@
   <li>回到面板，群組已列出並選取。用操控器或<span class="ui">放置</span>底下的數字擺放它；<span class="ui">落到地面</span>讓它立在地面上。<span class="ui">重新開啟選項</span>會收回這次合併，並重新開啟視窗，每項選擇都維持原樣。</li>
 </ol>
 <div class="note"><p><strong>合併了，卻哪裡都看不到？</strong>帶來動畫的模型，會在它的動畫落腳的地方顯示，在這個模型其餘的動畫裡隱藏：這是<span class="ui">可見性</span>分頁一開始的規則。沒帶任何動畫的模型則處處顯示。規則或個別的儲存格，都在那個分頁裡修改。另外，<span class="ui">群組</span>清單只在模型保持開啟的期間保留：它不會存進檔案。模型重新開啟之後，<span class="ui">從所選節點建立群組</span>可以讓一個節點和它底下的一切再度成為群組。</p></div>
+<div class="note"><p><strong>併入 StarCraft II 或 Heroes of the Storm 模型。</strong>群組在其輔助體上旋轉和移動，縮放則透過重新表述其長度完成，因此模型中沒有骨骼被縮放。在 <span class="ui">可見性</span> 中，由骨骼顯示和隱藏的網格列在該骨骼之下，被隱藏的骨骼會隱藏其下的一切，與遊戲一致。Warcraft III 模型的發射器以輔助體併入。Heroes of the Storm 模型的材質在 StarCraft II 模型中變為標準材質。兩個 StarCraft 模型之間，物理、姿勢階段和軌道集也會一併併入。<span class="ui">摘要</span> 會在合併前列出這些。</p></div>
 
 <h2 id="fracture">破碎</h2>
 <p><span class="ui">破碎</span>把網格打碎成碎塊，並備妥讓它們飛起來所需的一切：每個碎塊一根骨骼，每根骨骼上一個剛體，一次推動它們的衝擊，以及讓這一切發生的動畫。你是在<strong>草稿</strong>上工作。檢視顯示碎塊並播放衝擊，在按<span class="ui">建立破碎</span>之前，模型不會被動到。</p>

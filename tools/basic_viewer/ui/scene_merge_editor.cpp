@@ -191,7 +191,7 @@ void SceneMergeEditor::BuildPlace(edit::EditSession& session, const edit::SceneG
     ViewerApp& app = ctx_.app;
     WorkshopState& ws = app.Edit().Workshop();
     const wem::Model& model = session.Document().models[session.ModelIndex()];
-    const Vector3f pivot = model.nodes.nodes[group.root].pivot;
+    const Vector3f pivot = edit::GroupOrigin(model.nodes, group.root);
 
     ImGui::SeparatorText(T("merge.place"));
     // A scope of their own: Rotate and Scale read as the Turn and Scale
@@ -209,7 +209,7 @@ void SceneMergeEditor::BuildPlace(edit::EditSession& session, const edit::SceneG
     tool(edit::TransformTool::Scale, "edit.scale", "merge.tool.scale.tip", hotkeys::Hotkey::Scale);
     ImGui::PopID();
 
-    // The helper's pivot is where the group stands; typing it moves the group.
+    // The helper's origin is where the group stands; typing it moves the group.
     if (!positionActive_) {
         position_[0] = pivot.x;
         position_[1] = pivot.y;

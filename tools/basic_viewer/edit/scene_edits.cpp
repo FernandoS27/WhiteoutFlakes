@@ -101,9 +101,20 @@ ScenePlaceEdit BeginPlacementCapture(const wem::Document& document, u32 model, c
     const wem::Model& before = document.models[model];
     for (const u32 n : nodes)
         edit.nodesBefore.emplace_back(n, before.nodes.nodes[n]);
-    const std::vector<u32> meshes = MeshesRiding(before, nodes);
+    std::vector<u32> meshes = MeshesRiding(before, nodes);
+    // An `.m3` section's bounds name their bone and take the group's scale.
+    for (u32 m = 0; m < before.meshes.size(); ++m)
+        for (const wem::native::M3MeshSection& bounds : before.meshes[m].sc2Bounds)
+            if (bounds.nodeIndex < member.size() && member[bounds.nodeIndex] != 0 &&
+                std::find(meshes.begin(), meshes.end(), m) == meshes.end())
+                meshes.push_back(m);
     for (const u32 m : meshes)
         edit.meshes.push_back({m, std::make_shared<const wem::Mesh>(before.meshes[m]), nullptr});
+    if (before.nodes.rig == wem::RigConvention::ExplicitBind) {
+        edit.records = true;
+        edit.stagesBefore = before.poseStages;
+        edit.physicsBefore = before.physics;
+    }
     edit.channelsBefore = before.animChannels;
     edit.clipCount = static_cast<u32>(document.clips.size());
     // The clips the placement can write: those keying the group, the frame
@@ -119,8 +130,12 @@ ScenePlaceEdit BeginPlacementCapture(const wem::Document& document, u32 model, c
         if (clip.model != model)
             continue;
         const bool loop = wem::IsGlobalLoop(clip);
+        // An `.m3` event's frame is its bone's, and takes the group's scale.
+        const bool events = edit.records && std::any_of(clip.events.begin(), clip.events.end(), [&](const auto& e) {
+                                return e.node < member.size() && member[e.node] != 0;
+                            });
         if ((animated && !loop) || (loop && clip.name == wem::kFrameLoopName) ||
-            KeysAny(clip, before.animChannels, member))
+            KeysAny(clip, before.animChannels, member) || events)
             touched.push_back(c);
     }
     for (const u32 c : touched)
@@ -135,6 +150,10 @@ void EndPlacementCapture(ScenePlaceEdit& edit, const wem::Document& document) {
     for (MeshGeometryEdit::Change& change : edit.meshes)
         change.after = std::make_shared<const wem::Mesh>(after.meshes[change.mesh]);
     edit.channelsAfter = after.animChannels;
+    if (edit.records) {
+        edit.stagesAfter = after.poseStages;
+        edit.physicsAfter = after.physics;
+    }
     for (const auto& [c, clip] : edit.clipsBefore)
         edit.clipsAfter.emplace_back(c, document.clips[c]);
     edit.appended.assign(document.clips.begin() + edit.clipCount, document.clips.end());
@@ -201,6 +220,15 @@ std::vector<u32> MeshesRiding(const wem::Model& model, const std::vector<u32>& n
             meshes.push_back(m);
     }
     return meshes;
+}
+
+Vector3f GroupOrigin(const wem::NodeTree& tree, u32 node) {
+    if (node >= tree.size())
+        return Vector3f{0, 0, 0};
+    if (tree.rig != wem::RigConvention::ExplicitBind)
+        return tree.nodes[node].pivot;
+    const Matrix44f bind = Matrix44f::inverse(tree.inverseBindMatrix(node));
+    return Vector3f{bind.data[3][0], bind.data[3][1], bind.data[3][2]};
 }
 
 wem::Placement PlacementAbout(const Vector3f& origin, const Vector3f& move, const Quaternion& turn, f32 scale) {

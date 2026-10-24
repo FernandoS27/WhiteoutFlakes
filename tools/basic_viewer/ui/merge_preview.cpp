@@ -75,13 +75,15 @@ bool MergePreview::Render(f32 dt) {
         // model, and the cell opens no storage of its own.
         scene.SetContentProvider(request_.provider);
         service_.SetActiveScene(scene_);
-        service_.EnsureWc3GameData();
+        if (wem::IsWc3(request_.profile))
+            service_.EnsureWc3GameData();
     }
     renderer::SceneManager& scene = service_.SceneAt(scene_);
     service_.SetActiveScene(scene_);
     if (request_.key != builtKey_ || actor_ == 0) {
         const renderer::SceneManager& owner = service_.SceneAt(request_.documentScene);
-        scene.SetRenderMode(wem::IsWc3Hd(request_.profile) ? RenderMode::HD : RenderMode::SD);
+        if (wem::IsWc3(request_.profile))
+            scene.SetRenderMode(wem::IsWc3Hd(request_.profile) ? RenderMode::HD : RenderMode::SD);
         scene.SetArtTier(owner.EffectiveArtTier());
         service_.Loader().RequestClearAll();
         actor_ = 0;

@@ -5,6 +5,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/mesh_pick.h"
+#include "edit/scene_edits.h"
 #include "localization.h"
 #include "ui/ui_context.h"
 
@@ -36,8 +37,8 @@ void Note(const char* key) {
     ImGui::PopStyleColor();
 }
 
-/// The model's rest size along X, Y and Z: its meshes' positions, or its
-/// pivots when it has no mesh.
+/// The model's rest size along X, Y and Z: its meshes' positions, or where its
+/// nodes stand when it has no mesh.
 Vector3f RestSize(const wem::Model& model) {
     Vector3f lo{std::numeric_limits<f32>::max(), std::numeric_limits<f32>::max(), std::numeric_limits<f32>::max()};
     Vector3f hi = lo * -1.0f;
@@ -53,8 +54,8 @@ Vector3f RestSize(const wem::Model& model) {
         }
     }
     if (!(lo.x <= hi.x))
-        for (const wem::Node& node : model.nodes.nodes)
-            grow(node.pivot);
+        for (u32 n = 0; n < model.nodes.size(); ++n)
+            grow(edit::GroupOrigin(model.nodes, n));
     return lo.x <= hi.x ? hi - lo : Vector3f{0, 0, 0};
 }
 
@@ -66,7 +67,8 @@ void SceneRescaleEditor::Build(edit::EditSession& session) {
     ViewerApp& app = ctx_.app;
     WorkshopState& ws = app.Edit().Workshop();
     const wem::Model& model = session.Document().models[session.ModelIndex()];
-    Note("rescale.intro");
+    // A StarCraft II model has no PopcornFX emitter; it has records that rescale.
+    Note(wem::IsStarCraft(session.DrawnProfile()) ? "rescale.intro.sc2" : "rescale.intro");
 
     const Vector3f size = RestSize(model);
     ImGui::SeparatorText(T("rescale.size"));
@@ -102,7 +104,7 @@ void SceneRescaleEditor::Build(edit::EditSession& session) {
     if (size.z > 0.0f) {
         f32 height = size.z * shown();
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
-        const bool typedHeight = ImGui::InputFloat(T("rescale.height"), &height, 0.0f, 0.0f, "%.2f");
+        const bool typedHeight = ImGui::InputFloat(T("rescale.height"), &height, 0.0f, 0.0f, "%.4g");
         if (ImGui::IsItemActivated())
             typedHeight_ = size.z * ws.rescaleFactor;
         if (typedHeight && valid(height))

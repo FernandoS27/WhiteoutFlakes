@@ -26,11 +26,13 @@
 #include "io/file_resolver.h"
 #include "localization.h"
 #include "renderer/model/model_instance.h"
+#include "renderer/model/model_loader.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/anim/m3_math.h>
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/physics/bake.h>
 #include <whiteout/models/wem/physics/soft_bake.h>
@@ -121,7 +123,9 @@ bool EditService::PickWorkshopDonorFromStorage(const std::string& archivePath,
                                                const std::shared_ptr<io::IContentProvider>& provider) {
     if (!provider)
         return false;
-    return AdoptWorkshopDonor(edit::LoadStorageDonor(archivePath, *provider, true, DonorRig(Session())), archivePath);
+    return AdoptWorkshopDonor(
+        edit::LoadStorageDonor(archivePath, *provider, true, DonorRig(Session()), &service_.Loader().Sc2Catalog()),
+        archivePath);
 }
 
 bool EditService::AdoptWorkshopDonor(edit::DonorModel donor, const std::string& from) {
@@ -1270,8 +1274,12 @@ bool EditService::RescaleScene(f32 factor) {
     }
     session.Commit(std::move(step));
     char line[256];
-    std::snprintf(line, sizeof(line), i18n::tr("rescale.done"), static_cast<double>(factor),
-                  result.rescale.verticesScaled, result.rescale.nodesScaled, result.framesScaled);
+    if (wem::IsStarCraft(session.DrawnProfile()))
+        std::snprintf(line, sizeof(line), i18n::tr("rescale.done.sc2"), static_cast<double>(factor),
+                      result.rescale.verticesScaled, result.rescale.nodesScaled);
+    else
+        std::snprintf(line, sizeof(line), i18n::tr("rescale.done"), static_cast<double>(factor),
+                      result.rescale.verticesScaled, result.rescale.nodesScaled, result.framesScaled);
     ws.rescaleStatus = line;
     // The next press starts from the model as it now is.
     ws.rescaleFactor = 1.0f;
@@ -1326,7 +1334,8 @@ bool EditService::MergeSceneModelFromStorage(const std::string& archivePath,
                                              const std::shared_ptr<io::IContentProvider>& provider, bool quick) {
     if (!provider)
         return false;
-    return MergeSceneDonor(edit::LoadStorageDonor(archivePath, *provider, /*needNodes=*/false, DonorRig(Session())),
+    return MergeSceneDonor(edit::LoadStorageDonor(archivePath, *provider, /*needNodes=*/false, DonorRig(Session()),
+                                                  &service_.Loader().Sc2Catalog()),
                            archivePath, quick);
 }
 
@@ -1580,10 +1589,15 @@ bool EditService::FeedSceneDrag(DocumentState& state, renderer::model::Actor& ac
     if (target < 0)
         return false;
     // The helper's own matrix replaced: its whole subtree, and every vertex on
-    // it, follows.
+    // it, follows. An `.mdx` actor takes the drag as the helper's skin matrix;
+    // an `.m3` one the bone's model-space frame in its own axes.
     NodeOverride held;
     held.node = target;
     held.m = *ws.mergeDrag;
+    if (state.drawn->Arm() == edit::DrawnArm::M3) {
+        const wem::NodeTree& tree = session.Document().models[session.ModelIndex()].nodes;
+        held.m = wem::M3FrameOf(Matrix44f::inverse(tree.inverseBindMatrix(group.root)) * *ws.mergeDrag);
+    }
     held.replace = true;
     actor.hostOverrides.assign(1, held);
     return true;

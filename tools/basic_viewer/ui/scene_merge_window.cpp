@@ -69,6 +69,21 @@ std::string Said(const edit::MergeWarning& warning) {
     case edit::MergeWarningKind::Refused:
         std::snprintf(line, sizeof(line), "%s", T("merge.warn.refused"));
         break;
+    case edit::MergeWarningKind::EmittersAsHelpers:
+        std::snprintf(line, sizeof(line), T("merge.warn.emitters_as_helpers"), static_cast<unsigned>(warning.amount));
+        break;
+    case edit::MergeWarningKind::MaddConverted:
+        std::snprintf(line, sizeof(line), T("merge.warn.madd_converted"), static_cast<unsigned>(warning.amount));
+        break;
+    case edit::MergeWarningKind::PhysicsCarried:
+        std::snprintf(line, sizeof(line), "%s", T("merge.warn.physics_carried"));
+        break;
+    case edit::MergeWarningKind::PhysicsLeft:
+        std::snprintf(line, sizeof(line), "%s", T("merge.warn.physics_left"));
+        break;
+    case edit::MergeWarningKind::RigMismatch:
+        std::snprintf(line, sizeof(line), "%s", T("merge.warn.rig"));
+        break;
     }
     return line;
 }
@@ -83,6 +98,10 @@ SceneMergeWindow::Tab TabOf(const edit::MergeWarning& warning) {
     case edit::MergeWarningKind::LoopDriven:
         return SceneMergeWindow::Tab::Visibility;
     case edit::MergeWarningKind::Refused:
+    case edit::MergeWarningKind::MaddConverted:
+    case edit::MergeWarningKind::PhysicsCarried:
+    case edit::MergeWarningKind::PhysicsLeft:
+    case edit::MergeWarningKind::RigMismatch:
         return SceneMergeWindow::Tab::Summary;
     default:
         return SceneMergeWindow::Tab::Objects;
@@ -404,8 +423,9 @@ void SceneMergeWindow::BuildSummary(edit::EditSession& session, WorkshopState& w
     for (u32 w = 0; w < r.warnings.size(); ++w) {
         const edit::MergeWarning& warning = r.warnings[w];
         ImGui::PushID(static_cast<int>(w));
-        ImGui::PushStyleColor(ImGuiCol_Text, warning.kind == edit::MergeWarningKind::Refused ? ui::ErrorInk()
-                                                                                             : ui::CautionInk());
+        const bool refusal = warning.kind == edit::MergeWarningKind::Refused ||
+                             warning.kind == edit::MergeWarningKind::RigMismatch;
+        ImGui::PushStyleColor(ImGuiCol_Text, refusal ? ui::ErrorInk() : ui::CautionInk());
         // A click takes the row's tab, the row selected.
         if (ImGui::Selectable(Said(warning).c_str())) {
             const Tab to = TabOf(warning);

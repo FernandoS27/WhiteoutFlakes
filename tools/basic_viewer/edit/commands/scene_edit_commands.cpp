@@ -74,11 +74,11 @@ CommandResult ScenePlace(CommandContext& context, const json::Value& json) {
     const SceneGroup group = FindGroup(model, name);
     if (group.root == wem::kInvalidNode)
         return CommandResult::Fail("group names no merged group: it is the helper a merge made, by name.");
-    const Vector3f pivot = model.nodes.nodes[group.root].pivot;
+    const Vector3f origin = GroupOrigin(model.nodes, group.root);
     session.Settle();
     wem::PlaceResult result;
     ScenePlaceEdit step = PlaceGroupEdit(session.Document(), session.ModelIndex(), group.root,
-                                         PlacementAbout(pivot, move, turn, scale), &result);
+                                         PlacementAbout(origin, move, turn, scale), &result);
     if (step.empty())
         return CommandResult::Fail("Nothing moved: give translate, rotate or scale.");
     session.Commit(std::move(step));
@@ -86,7 +86,7 @@ CommandResult ScenePlace(CommandContext& context, const json::Value& json) {
     out.data.set("nodes", Num(result.nodesPlaced));
     out.data.set("vertices", Num(result.verticesPlaced));
     out.data.set("keys", Num(result.keysRewritten));
-    out.text = "Placed the group about its helper's pivot: " + std::to_string(result.nodesPlaced) + " nodes, " +
+    out.text = "Placed the group about where its helper stands: " + std::to_string(result.nodesPlaced) + " nodes, " +
                std::to_string(result.verticesPlaced) + " vertices, " + std::to_string(result.keysRewritten) +
                " keys rewritten.";
     return out;
@@ -948,7 +948,7 @@ void RegisterSceneEditCommands(CommandRegistry& r) {
     r.Add("scene_rescale", "Scale the whole scene by a factor: vertices, pivots, keys and effects alike.",
           R"({"type":"object","properties":{"factor":{"type":"number","minimum":0}},"required":["factor"],"additionalProperties":false})",
           {}, SceneRescale);
-    r.Add("scene_place", "Move, turn or scale a merged group about its helper's pivot, its keys rewritten.",
+    r.Add("scene_place", "Move, turn or scale a merged group about where its helper stands, its keys rewritten.",
           R"({"type":"object","properties":{"group":{"type":"string","description":"The group helper's name."},
             "translate":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
             "rotate":{"description":"[x,y,z] degrees, Euler XYZ, or {\"quat\":[x,y,z,w]}."},

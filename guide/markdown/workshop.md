@@ -308,6 +308,8 @@ A factor of 2, previewed: the hero has outgrown the view. The panel reads the si
 2. Tick *Preview* to see the model at its new size in the view.
 3. Press *Rescale*. The button is dimmed while the factor is 1.
 
+> **A StarCraft II or Heroes of the Storm model** takes the records the game reads beside its meshes with it: its lights' ranges, its cameras' clip planes, its hit tests and its shadow box. A field of view, an angle or a colour is not a length and stays as it is.
+
 <a id="scene-merge"></a>
 ## Scene Merger
 
@@ -369,6 +371,8 @@ The top row says what the merge brings as a whole. The tabs under it go into det
 5. Back in the panel, the group is listed and selected. Place it with the gizmo or with the numbers under *Place*; *Drop to Ground* stands it on the ground. *Reopen Options* takes the merge back and opens the window again with every choice as it was.
 
 > **Merged, and nowhere to be seen?** A model that brings animations is shown where its animations land and hidden in the rest of this model's: that is the rule of the *Visibility* tab as it comes. A model that brings none is shown everywhere. Change the rule, or single cells, in that tab. And the *Groups* list is kept only while the model stays open: it is not saved in the file. After a model is opened again, *Group from Selected Node* makes a node and everything under it a group once more.
+
+> **Into a StarCraft II or Heroes of the Storm model.** A group is turned and moved on its helper, and scaled by restating its lengths, so no bone of the model is scaled. In *Visibility* a mesh that a bone shows and hides is listed under that bone, and a hidden bone hides everything under it, as in the game. A Warcraft III model's emitters arrive as helpers. A Heroes of the Storm model's materials become Standard materials in a StarCraft II model. Between two StarCraft models, the physics, the pose stages and the track sets come too. *Summary* says each of these before the merge.
 
 <a id="fracture"></a>
 ## Fracture

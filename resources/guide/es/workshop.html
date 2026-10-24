@@ -628,6 +628,7 @@
   <li>Marca <span class="ui">Vista previa</span> para ver en la vista el modelo con su nuevo tamaño.</li>
   <li>Pulsa <span class="ui">Reescalar</span>. El botón está atenuado mientras el factor sea 1.</li>
 </ol>
+<div class="note"><p><strong>Un modelo de StarCraft II o Heroes of the Storm</strong> se lleva consigo los registros que el juego lee junto a sus mallas: el alcance de sus luces, los planos de recorte de sus cámaras, sus pruebas de impacto y su caja de sombra. Un campo de visión, un ángulo o un color no es una longitud y se queda como está.</p></div>
 
 <h2 id="scene-merge">Fusionar escena</h2>
 <p><span class="ui">Fusionar escena</span> trae otro modelo a este: un arma a una mano, un jinete a una montura, una segunda criatura junto a la primera. Lo que trae cuelga de un solo nodo auxiliar, un <strong>grupo</strong>, que después se puede seleccionar, mover, girar y escalar como una sola cosa.</p>
@@ -690,6 +691,7 @@
   <li>De vuelta en el panel, el grupo aparece en la lista y está seleccionado. Colócalo con el gizmo o con los números que hay bajo <span class="ui">Colocar</span>; <span class="ui">Bajar al suelo</span> lo deja sobre el suelo. <span class="ui">Reabrir opciones</span> deshace la fusión y vuelve a abrir la ventana con cada elección como estaba.</li>
 </ol>
 <div class="note"><p><strong>¿Fusionado, y no se ve por ninguna parte?</strong> Un modelo que trae animaciones se muestra donde caen sus animaciones y se oculta en el resto de las de este modelo: esa es la regla de la pestaña <span class="ui">Visibilidad</span> tal como viene. Un modelo que no trae ninguna se muestra en todas partes. Cambia la regla, o celdas sueltas, en esa pestaña. Y la lista <span class="ui">Grupos</span> solo se conserva mientras el modelo sigue abierto: no se guarda en el archivo. Después de volver a abrir un modelo, <span class="ui">Grupo desde el nodo seleccionado</span> convierte de nuevo en grupo un nodo y todo lo que cuelga de él.</p></div>
+<div class="note"><p><strong>En un modelo de StarCraft II o Heroes of the Storm.</strong> Un grupo se gira y se mueve sobre su auxiliar, y se escala volviendo a expresar sus longitudes, así que ningún hueso del modelo queda escalado. En <span class="ui">Visibilidad</span>, una malla que un hueso muestra y oculta aparece bajo ese hueso, y un hueso oculto oculta todo lo que cuelga de él, como en el juego. Los emisores de un modelo de Warcraft III llegan como auxiliares. Los materiales de un modelo de Heroes of the Storm pasan a ser materiales Estándar en un modelo de StarCraft II. Entre dos modelos de StarCraft vienen también la física, las etapas de pose y los conjuntos de pistas. <span class="ui">Resumen</span> dice cada una de estas cosas antes de fusionar.</p></div>
 
 <h2 id="fracture">Fractura</h2>
 <p><span class="ui">Fractura</span> rompe mallas en piezas y prepara todo lo que las hace volar: un hueso para cada pieza, un cuerpo en cada hueso, una explosión que las empuje y una animación en la que ocurra. Trabajas sobre un <strong>borrador</strong>. La vista muestra las piezas y reproduce la explosión, y el modelo no se toca hasta <span class="ui">Crear fractura</span>.</p>

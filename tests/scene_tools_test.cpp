@@ -699,6 +699,294 @@ TEST_CASE("Scene Merger's merge undoes through the session to the byte", "[scene
     CHECK(Bytes(session.Document()) == merged);
 }
 
+// ---- Explicit rigs: StarCraft II and Heroes (EDIT_MODE_SC2_SCENE_TOOLS_DESIGN.md §6) ----
+
+namespace {
+
+/// @p document on an explicit rig, as the Workshop restates a donor for a
+/// StarCraft II model.
+wem::Document Explicit(wem::Document document) {
+    REQUIRE(wem::RetargetSkeleton(document, wem::ProfileId::Sc2).ok);
+    for (const wem::Model& model : document.models)
+        REQUIRE(model.nodes.rig == wem::RigConvention::ExplicitBind);
+    return document;
+}
+
+/// @p document as a StarCraft II model: an explicit rig, its one set StarCraft II's.
+wem::Document AsStarCraft(wem::Document document) {
+    document = Explicit(std::move(document));
+    REQUIRE(wem::DeriveProfile(document, document.defaultProfile, wem::ProfileId::Sc2).ok);
+    for (wem::Model& model : document.models) {
+        std::erase_if(model.profileSets,
+                      [](const wem::ProfileMaterialSet& set) { return set.profile != wem::ProfileId::Sc2; });
+        for (wem::Mesh& mesh : model.meshes)
+            for (wem::MeshSection& section : mesh.sections)
+                section.profiles = wem::ProfileBit(wem::ProfileId::Sc2);
+    }
+    document.profiles = {wem::ProfileId::Sc2};
+    document.defaultProfile = wem::ProfileId::Sc2;
+    return document;
+}
+
+wem::MergeResult MergeInto(wem::Document& ours, wem::Document donor, const std::string& name = "Sword") {
+    wem::MergeOptions options;
+    options.name = name;
+    options.profile = ours.defaultProfile;
+    return wem::MergeModel(ours, 0, std::move(donor), 0, options);
+}
+
+Matrix44f PlacementMatrix(const wem::Placement& placement) {
+    return wem::ToMatrix(wem::Transform{placement.translation, placement.rotation,
+                                        Vector3f{placement.scale, placement.scale, placement.scale}});
+}
+
+} // namespace
+
+TEST_CASE("Scene Merger places a group on an explicit rig exactly, adding no key", "[scene][sc2]") {
+    wem::Document document = Explicit(Import(Ours()));
+    const wem::MergeResult merged = MergeInto(document, Explicit(Import(Sword())));
+    REQUIRE(merged.ok);
+    // A bind with shear in it, which no TRS holds: the placement corrects the
+    // bind by a product, so it stays exact.
+    wem::Node& blade = document.models[0].nodes.nodes[NodeNamed(document.models[0], "Sword Blade")];
+    REQUIRE_FALSE(blade.poseMatrices.empty());
+    Matrix44f shear = Matrix44f::identity();
+    shear.data[1][0] = 0.2f;
+    blade.poseMatrices[0] = shear * blade.poseMatrices[0];
+
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 stand = ClipNamed(document, "Stand");
+    const std::vector<edit::PoseTime> times = {
+        {walk, 0, 0}, {walk, 400, 120}, {walk, 1000, 350}, {stand, 300, 610}, {stand, 1000, 0}};
+    std::vector<std::vector<Vector3f>> before;
+    for (const edit::PoseTime& when : times)
+        before.push_back(Skinned(document, when));
+    const usize channels = document.models[0].animChannels.channels.size();
+    usize keys = 0;
+    for (const wem::Clip& clip : document.clips)
+        for (const wem::SubTrackContainer& container : clip.containers)
+            for (const wem::SubTrack& track : container.subTracks)
+                keys += track.times.size();
+    const std::vector<u8> unplaced = Bytes(document);
+
+    const Quaternion turn = Quaternion::from_axis_angle(Vector3f{0, 0, 1}, kPi * 0.5f);
+    const wem::Placement placement = edit::PlacementAbout(
+        edit::GroupOrigin(document.models[0].nodes, merged.group), Vector3f{30, -10, 5}, turn, 2.0f);
+    wem::PlaceResult result;
+    const edit::ScenePlaceEdit edit = edit::PlaceGroupEdit(document, 0, merged.group, placement, &result);
+    REQUIRE_FALSE(edit.empty());
+    CHECK(result.nodesPlaced == merged.nodes + 1);
+    CHECK(result.approximated == 0);
+    CHECK(result.keysAdded == 0);
+    CHECK(result.framesTurned == 0);
+    CHECK(document.models[0].animChannels.channels.size() == channels);
+    usize keysAfter = 0;
+    for (const wem::Clip& clip : document.clips)
+        for (const wem::SubTrackContainer& container : clip.containers)
+            for (const wem::SubTrack& track : container.subTracks)
+                keysAfter += track.times.size();
+    CHECK(keysAfter == keys);
+    // No node carries the scale.
+    for (const wem::Node& node : document.models[0].nodes.nodes)
+        CHECK(Near(node.local.scale, Vector3f{1, 1, 1}, 1e-5f));
+
+    const u32 ours = static_cast<u32>(document.models[0].meshes.front().vertexCount());
+    for (usize t = 0; t < times.size(); ++t) {
+        const std::vector<Vector3f> after = Skinned(document, times[t]);
+        REQUIRE(after.size() == before[t].size());
+        for (u32 v = 0; v < after.size(); ++v) {
+            INFO("time " << t << " vertex " << v);
+            if (v < ours)
+                CHECK(after[v] == before[t][v]);
+            else
+                CHECK(Near(after[v], placement.point(before[t][v]), 2e-3f));
+        }
+    }
+    // The group's helper stands where the placement put it.
+    CHECK(Near(edit::GroupOrigin(document.models[0].nodes, merged.group),
+               placement.point(Vector3f{0, 0, 0}), 1e-4f));
+
+    const std::vector<u8> placed = Bytes(document);
+    edit::Undo(document, edit, 0);
+    CHECK(Bytes(document) == unplaced);
+    edit::Redo(document, edit, 0);
+    CHECK(Bytes(document) == placed);
+}
+
+TEST_CASE("Scene Merger places a group under a moving node of ours in that node's frame", "[scene][sc2]") {
+    wem::Document document = Explicit(Import(Ours()));
+    const u32 spine = NodeNamed(document.models[0], "Spine");
+    wem::MergeOptions options;
+    options.name = "Sword";
+    options.profile = document.defaultProfile;
+    options.groupParent = spine;
+    const wem::MergeResult merged = wem::MergeModel(document, 0, Explicit(Import(Sword())), 0, options);
+    REQUIRE(merged.ok);
+
+    const u32 walk = ClipNamed(document, "Walk");
+    const std::vector<edit::PoseTime> times = {{walk, 0, 0}, {walk, 500, 120}, {walk, 1000, 350}};
+    std::vector<std::vector<Vector3f>> before;
+    for (const edit::PoseTime& when : times)
+        before.push_back(Skinned(document, when));
+
+    const Quaternion turn = Quaternion::from_axis_angle(Vector3f{1, 0, 0}, 0.7f);
+    const wem::Placement placement = edit::PlacementAbout(
+        edit::GroupOrigin(document.models[0].nodes, merged.group), Vector3f{4, 2, -3}, turn, 0.5f);
+    wem::PlaceResult result;
+    REQUIRE_FALSE(edit::PlaceGroupEdit(document, 0, merged.group, placement, &result).empty());
+
+    // In the spine's frame at rest the group moved by the placement, and it
+    // rides the spine's motion from there: `F_p⁻¹ · Q · F_p` at every key.
+    const wem::NodeTree& tree = document.models[0].nodes;
+    const Matrix44f rest = Matrix44f::inverse(tree.inverseBindMatrix(spine));
+    const Matrix44f q = rest * PlacementMatrix(placement) * Matrix44f::inverse(rest);
+    const u32 ours = static_cast<u32>(document.models[0].meshes.front().vertexCount());
+    for (usize t = 0; t < times.size(); ++t) {
+        const std::vector<Matrix44f> skin = edit::PoseAt(document, 0, times[t]);
+        const Matrix44f frame = rest * skin[spine];
+        const Matrix44f moved = Matrix44f::inverse(frame) * q * frame;
+        const std::vector<Vector3f> after = Skinned(document, times[t]);
+        for (u32 v = ours; v < after.size(); ++v) {
+            INFO("time " << t << " vertex " << v);
+            CHECK(Near(after[v], transform_point(before[t][v], moved), 2e-3f));
+        }
+    }
+}
+
+TEST_CASE("Scene Merger on explicit rigs keeps our bone numbers and record order", "[scene][sc2]") {
+    wem::Document ours = Explicit(Import(Ours()));
+    std::vector<std::string> names;
+    for (const wem::Node& node : ours.models[0].nodes.nodes)
+        names.push_back(node.name);
+    ours.models[0].nodes.nodes[NodeNamed(ours.models[0], "Dust")].native.set(wem::kNodeM3Place, 0);
+
+    // A donor whose root is stored after its child, as a file need not order them.
+    wem::Document donor = Explicit(Import(Sword()));
+    wem::NodeTree& tree = donor.models[0].nodes;
+    wem::Node grip;
+    grip.name = "Grip";
+    grip.kind = wem::NodeKind::Helper;
+    grip.resetPayloadForKind();
+    grip.poseMatrices.assign(1, Matrix44f::identity());
+    grip.poses.assign(1, wem::Transform::identity());
+    const u32 hilt = NodeNamed(donor.models[0], "Hilt");
+    const u32 gripAt = tree.add(std::move(grip));
+    tree.nodes[hilt].parent = gripAt;
+    REQUIRE_FALSE(tree.parentsPrecedeChildren());
+    tree.nodes[NodeNamed(donor.models[0], "Spark")].native.set(wem::kNodeM3Place, 0);
+    tree.nodes[NodeNamed(donor.models[0], "Glow")].native.set(wem::kNodeM3Place, 1);
+
+    const wem::MergeResult merged = MergeInto(ours, std::move(donor));
+    REQUIRE(merged.ok);
+    const wem::Model& model = ours.models[0];
+    CHECK(model.nodes.parentsPrecedeChildren());
+    for (u32 n = 0; n < names.size(); ++n)
+        CHECK(model.nodes.nodes[n].name == names[n]);
+    CHECK(NodeNamed(model, "Sword Grip") < NodeNamed(model, "Sword Hilt"));
+    // Its records after ours, in its own order.
+    const i64 dust = model.nodes.nodes[NodeNamed(model, "Dust")].native.value(wem::kNodeM3Place, -1);
+    const i64 spark = model.nodes.nodes[NodeNamed(model, "Sword Spark")].native.value(wem::kNodeM3Place, -1);
+    const i64 glow = model.nodes.nodes[NodeNamed(model, "Sword Glow")].native.value(wem::kNodeM3Place, -1);
+    CHECK(spark > dust);
+    CHECK(glow == spark + 1);
+}
+
+TEST_CASE("Scene Merger into a StarCraft II model follows its meshes, gates and units", "[scene][sc2]") {
+    wem::Document ours = AsStarCraft(Import(Ours()));
+    const usize meshBase = ours.models[0].meshes.size();
+    // Our channel takes the id the donor's light range stream is named by.
+    constexpr u32 kRange = 0x6B72DE65u;
+    {
+        wem::AnimChannel own;
+        own.id = kRange;
+        own.target.kind = wem::TrackTarget::Kind::Node;
+        own.target.node = 0;
+        own.target.channel = wem::Channel::Visibility;
+        own.valueType = wem::geom::AttrType::F32;
+        ours.models[0].animChannels.add(own);
+    }
+
+    wem::Document donor = Explicit(Import(Sword()));
+    wem::Model& their = donor.models[0];
+    // A mesh-shaped StarCraft II emitter on the blade's mesh, and a shadow
+    // box whose length a native stream keys.
+    wem::Node& spark = their.nodes.nodes[NodeNamed(their, "Spark")];
+    spark.kind = wem::NodeKind::Sc2ParticleEmitter;
+    spark.resetPayloadForKind();
+    std::get<wem::Sc2ParticleEmitterPayload>(spark.payload).shapeSections = {wem::Sc2ShapeSection(0, 0)};
+    wem::native::M3ShadowBox box;
+    box.length.animId = kRange;
+    their.nodes.nodes[NodeNamed(their, "Blade")].sc2ShadowBox = box;
+    wem::AnimChannel stream;
+    stream.id = kRange;
+    stream.target.kind = wem::TrackTarget::Kind::Native;
+    stream.target.sub = 5;
+    stream.valueType = wem::geom::AttrType::F32;
+    stream.initValue.resize(sizeof(f32));
+    their.animChannels.add(stream);
+    // Its Attack walks at Warcraft III's 180.
+    const u32 attack = ClipNamed(donor, "Attack");
+    wem::SetClipMoveSpeed(donor.clips[attack], 180.0f);
+
+    wem::MergeOptions options;
+    options.name = "Sword";
+    options.profile = wem::ProfileId::Sc2;
+    options.clips.assign(donor.clips.size(), 0);
+    options.clips[attack] = 1;
+    options.nodes.assign(their.nodes.size(), wem::MergeNodeAction::Add);
+    const wem::MergeResult merged = wem::MergeModel(ours, 0, std::move(donor), 0, options);
+    REQUIRE(merged.ok);
+    const wem::Model& model = ours.models[0];
+
+    // The emitter points at the merged mesh, not at ours.
+    const auto& particle =
+        std::get<wem::Sc2ParticleEmitterPayload>(model.nodes.nodes[NodeNamed(model, "Sword Spark")].payload);
+    REQUIRE(particle.shapeSections.size() == 1);
+    CHECK(wem::Sc2ShapeSectionMesh(particle.shapeSections[0]) == meshBase);
+    // A section with no gate gates on the group's helper.
+    REQUIRE(model.meshes.size() == meshBase + 1);
+    CHECK(model.meshes.back().sections.front().native.value(wem::kSectionVisibilityNode, wem::kSectionAlwaysDrawn) ==
+          static_cast<i64>(merged.group));
+    // The stream whose id was ours is renamed, and its record with it.
+    const wem::Node& blade = model.nodes.nodes[NodeNamed(model, "Sword Blade")];
+    REQUIRE(blade.sc2ShadowBox.has_value());
+    const u32 renamed = blade.sc2ShadowBox->length.animId;
+    CHECK(renamed != kRange);
+    const wem::AnimChannel* moved = model.animChannels.find(renamed);
+    REQUIRE(moved != nullptr);
+    CHECK(moved->target.kind == wem::TrackTarget::Kind::Native);
+    // The speed is stated at Warcraft III's scale in both games.
+    REQUIRE(merged.clipOf[attack] < ours.clips.size());
+    CHECK(wem::ClipMoveSpeed(ours.clips[merged.clipOf[attack]]) == Approx(180.0f));
+}
+
+TEST_CASE("Scene Merger between StarCraft II models points a composite at our slots", "[scene][sc2]") {
+    wem::Document ours = AsStarCraft(Import(Ours()));
+    wem::Document donor = AsStarCraft(Import(Sword()));
+    // The sword's material made a composite of its own slot.
+    wem::ProfileMaterialSet& set = donor.models[0].profileSets.front();
+    REQUIRE_FALSE(set.materials.empty());
+    wem::native::M3Material block;
+    block.kind = wem::native::M3MaterialKind::Composite;
+    wem::native::M3Composite composite;
+    composite.sections.push_back(wem::native::M3CompositeSection{0, {}});
+    block.body = composite;
+    set.materials.front().SetNativeAuthoritative(block);
+
+    const wem::MergeResult merged = MergeInto(ours, std::move(donor));
+    REQUIRE(merged.ok);
+    const wem::Model& model = ours.models[0];
+    const u32 slot = model.meshes.back().sections.front().materialSlot;
+    const wem::ProfileMaterialSet* ourSet = model.setFor(wem::ProfileId::Sc2);
+    REQUIRE(ourSet != nullptr);
+    const u32 material = ourSet->slotBindings[slot].byLook[ourSet->defaultLook];
+    const auto* merged3 = std::get_if<wem::native::M3Material>(&ourSet->materials[material].Native());
+    REQUIRE(merged3 != nullptr);
+    const auto* sections = std::get_if<wem::native::M3Composite>(&merged3->body);
+    REQUIRE(sections != nullptr);
+    CHECK(sections->sections.front().materialIndex == slot);
+}
+
 // By hand, on real files (`[.scene-corpus]`): WDX_SCENE_HOST merged with
 // WDX_SCENE_DONOR, each read as the Workshop reads a model. Says what came
 // over -- every texture with what names it -- and holds the result to the

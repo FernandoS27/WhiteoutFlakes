@@ -1,5 +1,6 @@
 #include "edit/workshop_donor.h"
 
+#include "io/file_content_provider.h"
 #include "io/file_resolver.h"
 
 #include "io/mdx_model_adapter.h"
@@ -15,6 +16,7 @@
 #endif
 #if WDX_ENABLE_M3
 #include "io/m3/m3_model_adapter.h"
+#include "renderer/profiles/sc2_heroes/sc2_model_catalog.h"
 #endif
 #if WDX_ENABLE_D3
 #include "io/d3/d3_model_adapter.h"
@@ -88,7 +90,9 @@ DonorModel Finish(wem::Document document, std::string name, bool needNodes, wem:
 /// archive path), through the adapter its extension names. @p provider reads
 /// what the model names beside itself.
 DonorModel LoadDonorBytes(const std::string& path, std::span<const u8> data, io::IContentProvider* provider,
-                          bool needNodes, wem::RigConvention rig) {
+                          bool needNodes, wem::RigConvention rig,
+                          std::optional<wem::ProfileId> m3Profile = std::nullopt,
+                          renderer::profiles::sc2_heroes::Sc2ModelCatalog* catalog = nullptr) {
     const std::filesystem::path named = io::FsPathFromUtf8(path);
     const std::string name = io::PathToUtf8(named.stem());
     const std::string ext = LowerExtension(named);
@@ -117,7 +121,14 @@ DonorModel LoadDonorBytes(const std::string& path, std::span<const u8> data, io:
     }
 #if WDX_ENABLE_M3
     else if (ext == ".m3") {
-        source = io::M3ModelAdapter::Load(ref, data);
+        auto m3 = io::M3ModelAdapter::Load(ref, data);
+        // A hero's own `.m3` holds next to none of its animations: the game
+        // reads them off its catalog entry, and so does the donor.
+        if (m3 && catalog) {
+            catalog->SetContentProvider(provider);
+            catalog->Apply(*m3, ref);
+        }
+        source = std::move(m3);
     }
 #endif
 #if WDX_ENABLE_M2
@@ -145,6 +156,7 @@ DonorModel LoadDonorBytes(const std::string& path, std::span<const u8> data, io:
     options.documentName = name;
     // Laid out as the model it gives to is, so its nodes go by the same names.
     options.m3ForEditing = true;
+    options.m3Profile = m3Profile;
     io::WemExportResult exported = io::ExportModelToWem(*source, provider, options);
     if (!exported.ok())
         return Refused("workshop.donor.failed", exported.error);
@@ -181,11 +193,19 @@ DonorModel LoadDonorModel(const std::filesystem::path& file, io::IContentProvide
 }
 
 DonorModel LoadStorageDonor(const std::string& archivePath, io::IContentProvider& provider, bool needNodes,
-                            wem::RigConvention rig) {
+                            wem::RigConvention rig, renderer::profiles::sc2_heroes::Sc2ModelCatalog* catalog) {
     const std::optional<std::vector<u8>> bytes = provider.ReadFile(archivePath);
     if (!bytes)
         return Refused("workshop.donor.unreadable");
-    return LoadDonorBytes(archivePath, std::span<const u8>(bytes->data(), bytes->size()), &provider, needNodes, rig);
+    // Heroes and StarCraft II write one format at overlapping versions, so the
+    // install's root says which game it is; a loose file keeps the version rule.
+    std::optional<wem::ProfileId> game;
+    if (const auto* files = dynamic_cast<const io::FileContentProvider*>(&provider);
+        files != nullptr && files->Game() == ProductId::Sc2)
+        if (const std::string root = files->RootOf(archivePath); !root.empty())
+            game = files->IsHeroesRoot(root) ? wem::ProfileId::Heroes : wem::ProfileId::Sc2;
+    return LoadDonorBytes(archivePath, std::span<const u8>(bytes->data(), bytes->size()), &provider, needNodes, rig,
+                          game, catalog);
 }
 
 DonorModel DonorFromDocument(const wem::Document& document, std::string name, bool needNodes,

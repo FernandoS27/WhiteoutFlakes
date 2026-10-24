@@ -112,6 +112,7 @@
   "sr.w.1": "輸入{{UI:rescale.factor.value}}，或是模型應有的{{UI:rescale.height}}。設定其中一個，另一個也就跟著定了。",
   "sr.w.2": "勾選{{UI:rescale.preview}}，就能在檢視中看到模型新的大小。",
   "sr.w.3": "按{{UI:rescale.apply}}。係數為 1 時，這顆按鈕呈灰色。",
+  "sr.note.sc2": "<strong>StarCraft II 或 Heroes of the Storm 模型</strong>會連同遊戲在網格旁讀取的記錄一起變化：燈光的範圍、攝影機的裁切面、點擊偵測和陰影盒。視野、角度和顏色不是長度，保持不變。",
 
   "sm.p1": "{{UI:workshop.tool.scene_merge}}把另一個模型帶進這個模型：把武器放到手上，讓騎手騎上坐騎，讓第二隻生物站在第一隻旁邊。它帶進來的東西都掛在一個輔助體節點底下，也就是一個<strong>群組</strong>，之後可以把它當成一個整體來選取、移動、旋轉和縮放。",
   "sm.alt": "合併之後的「場景合併」：英雄，以及他旁邊一架畫成粉紅色的小型飛行器，上面有移動操控器。面板列出一個群組 raven，含 59 個節點和 4 個網格，「放置」底下是它的位置、旋轉和縮放。",
@@ -135,6 +136,7 @@
   "sm.w.4": "讀一讀{{UI:merge.options.tab.summary}}裡的警告，然後按{{UI:merge.options.merge}}。",
   "sm.w.5": "回到面板，群組已列出並選取。用操控器或{{UI:merge.place}}底下的數字擺放它；{{UI:merge.ground}}讓它立在地面上。{{UI:merge.reopen}}會收回這次合併，並重新開啟視窗，每項選擇都維持原樣。",
   "sm.note": "<strong>合併了，卻哪裡都看不到？</strong>帶來動畫的模型，會在它的動畫落腳的地方顯示，在這個模型其餘的動畫裡隱藏：這是{{UI:merge.options.tab.visibility}}分頁一開始的規則。沒帶任何動畫的模型則處處顯示。規則或個別的儲存格，都在那個分頁裡修改。另外，{{UI:merge.groups}}清單只在模型保持開啟的期間保留：它不會存進檔案。模型重新開啟之後，{{UI:merge.group.from_node}}可以讓一個節點和它底下的一切再度成為群組。",
+  "sm.note.sc2": "<strong>併入 StarCraft II 或 Heroes of the Storm 模型。</strong>群組在其輔助體上旋轉和移動，縮放則透過重新表述其長度完成，因此模型中沒有骨骼被縮放。在 {{UI:merge.options.tab.visibility}} 中，由骨骼顯示和隱藏的網格列在該骨骼之下，被隱藏的骨骼會隱藏其下的一切，與遊戲一致。Warcraft III 模型的發射器以輔助體併入。Heroes of the Storm 模型的材質在 StarCraft II 模型中變為標準材質。兩個 StarCraft 模型之間，物理、姿勢階段和軌道集也會一併併入。{{UI:merge.options.tab.summary}} 會在合併前列出這些。",
 
   "fr.p1": "{{UI:workshop.tool.fracture}}把網格打碎成碎塊，並備妥讓它們飛起來所需的一切：每個碎塊一根骨骼，每根骨骼上一個剛體，一次推動它們的衝擊，以及讓這一切發生的動畫。你是在<strong>草稿</strong>上工作。檢視顯示碎塊並播放衝擊，在按{{UI:fracture.create}}之前，模型不會被動到。",
   "fr.alt": "用在一棟小房子上的「破碎」：房子碎成十六塊，每塊是深淺不同的藍色，位於衝擊的球體之內，碎塊上的箭頭表示它們受到的推力。面板顯示「網格」、「破碎」、「固定」和「起始」幾個區塊。",

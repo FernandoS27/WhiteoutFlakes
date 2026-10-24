@@ -4739,9 +4739,10 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
         const edit::SceneGroup group = edit::FindGroup(session->Document().models[session->ModelIndex()], ws.group);
         if (group.root == ::whiteout::models::wem::kInvalidNode)
             return false;
-        const Vector3f pivot = session->Document().models[session->ModelIndex()].nodes.nodes[group.root].pivot;
+        const Vector3f origin = edit::GroupOrigin(session->Document().models[session->ModelIndex()].nodes, group.root);
         return app.Edit().PlaceSceneGroup(edit::PlacementAbout(
-            pivot, Vector3f{120, 0, 0}, Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 3.14159265f), 0.5f));
+            origin, Vector3f{edit::EditSize(session->Document(), 120.0f), 0, 0},
+            Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 3.14159265f), 0.5f));
     }
     if (panel == "edit-workshop-tracksets") {
         edit::EditSession* session = app.Edit().Session();

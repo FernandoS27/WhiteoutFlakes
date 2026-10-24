@@ -24,6 +24,10 @@ namespace whiteout::flakes::io {
 class IContentProvider;
 } // namespace whiteout::flakes::io
 
+namespace whiteout::flakes::renderer::profiles::sc2_heroes {
+class Sc2ModelCatalog;
+}
+
 namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
@@ -52,9 +56,12 @@ DonorModel LoadDonorModel(const std::filesystem::path& file, io::IContentProvide
 
 /// @p archivePath read out of the storage @p provider browses (the Storage
 /// Explorer's), and its siblings through the same storage. Pump thread only,
-/// as every provider read.
+/// as every provider read. An `.m3` is read as the game of the install it came
+/// out of, as a model entering the editor is (EDIT_MODE_SC2_PROFILE_PLAN.md P8),
+/// with the animation files @p catalog names for it attached first.
 DonorModel LoadStorageDonor(const std::string& archivePath, io::IContentProvider& provider,
-                            bool needNodes = true, wem::RigConvention rig = wem::RigConvention::PivotRelative);
+                            bool needNodes = true, wem::RigConvention rig = wem::RigConvention::PivotRelative,
+                            renderer::profiles::sc2_heroes::Sc2ModelCatalog* catalog = nullptr);
 
 /// A copy of @p document — an open tab's edit buffer, unsaved edits and all —
 /// read as a donor named @p name, exactly as a file of it would be.

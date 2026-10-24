@@ -114,7 +114,7 @@ void SceneMergeOverlay::Build() {
         const edit::SceneGroup& group = groups[selected];
         const edit::TransformOptions& opts = session->Gizmo();
         tools::GizmoFrame frame;
-        frame.origin = transform_point(model.nodes.nodes[group.root].pivot, toRender);
+        frame.origin = transform_point(edit::GroupOrigin(model.nodes, group.root), toRender);
         const bool invert = io.KeyCtrl;
         tools::GizmoOptions options;
         options.owner = tools::GizmoOwner::Workshop;
@@ -243,10 +243,10 @@ void SceneMergeOverlay::FrameGroup(ViewerApp& app) {
         grow(box.minimum);
         grow(box.maximum);
     }
-    // A group of nodes alone frames its pivots.
+    // A group of nodes alone frames where they stand.
     if (!(lo.x <= hi.x))
         for (const u32 n : group.nodes)
-            grow(model.nodes.nodes[n].pivot);
+            grow(edit::GroupOrigin(model.nodes, n));
     if (lo.x <= hi.x)
         ui::FrameWorldBounds(app, lo, hi);
 }

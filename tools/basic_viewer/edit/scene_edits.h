@@ -89,6 +89,13 @@ struct ScenePlaceEdit {
     /// The document's clip count before; every clip in `appended` came after it.
     u32 clipCount = 0;
     std::vector<wem::Clip> appended;
+    /// On an explicit rig a scale restates the game stages and the bodies
+    /// riding the group too: the model's, either side.
+    bool records = false;
+    std::vector<wem::PoseStage> stagesBefore;
+    std::vector<wem::PoseStage> stagesAfter;
+    wem::PhysicsSet physicsBefore;
+    wem::PhysicsSet physicsAfter;
 
     bool empty() const {
         return nodesBefore.empty();
@@ -106,6 +113,10 @@ inline void Undo(wem::Document& document, const ScenePlaceEdit& edit, u32) {
         if (change.mesh < model.meshes.size() && change.before)
             model.meshes[change.mesh] = *change.before;
     model.animChannels = edit.channelsBefore;
+    if (edit.records) {
+        model.poseStages = edit.stagesBefore;
+        model.physics = edit.physicsBefore;
+    }
     if (document.clips.size() > edit.clipCount)
         document.clips.resize(edit.clipCount);
     for (const auto& [index, clip] : edit.clipsBefore)
@@ -124,6 +135,10 @@ inline void Redo(wem::Document& document, const ScenePlaceEdit& edit, u32) {
         if (change.mesh < model.meshes.size() && change.after)
             model.meshes[change.mesh] = *change.after;
     model.animChannels = edit.channelsAfter;
+    if (edit.records) {
+        model.poseStages = edit.stagesAfter;
+        model.physics = edit.physicsAfter;
+    }
     for (const auto& [index, clip] : edit.clipsAfter)
         if (index < document.clips.size())
             document.clips[index] = clip;
@@ -197,6 +212,11 @@ private:
 
 /// The meshes with a vertex riding one of @p nodes (ascending).
 std::vector<u32> MeshesRiding(const wem::Model& model, const std::vector<u32>& nodes);
+
+/// Where @p node stands, the point a group rooted there turns and scales
+/// about: its pivot on a pivot rig, its bind's origin on an explicit one,
+/// whose pivots say nothing.
+Vector3f GroupOrigin(const wem::NodeTree& tree, u32 node);
 
 /// The placement that turns about and scales from @p origin, then moves:
 /// `p -> origin + move + turn(scale * (p - origin))`.
