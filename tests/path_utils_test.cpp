@@ -100,6 +100,51 @@ TEST_CASE("FileResolver falls back to the bare filename") {
     REQUIRE(r.ResolveTexture("war3mapImported\\Textures\\rock.blp") == tree.Root() / "rock.blp");
 }
 
+TEST_CASE("FileResolver reads a path from the folder it starts at") {
+    // `Assets/Textures/rock.blp` named by a model inside an `Assets` folder.
+    TempTree tree("wdx_test_resolver_anchor");
+    const fs::path texture = tree.Touch("Assets/Textures/rock.blp");
+
+    SECTION("beside the model") {
+        FileResolver r(tree.Root() / "Assets");
+        REQUIRE(r.ResolveTexture("Assets\\Textures\\rock.blp") == texture);
+    }
+    SECTION("further up, in any case") {
+        FileResolver r(tree.Root() / "Assets" / "Units" / "Footman");
+        REQUIRE(r.ResolveTexture("ASSETS\\Textures\\rock.blp") == texture);
+    }
+    SECTION("before a bare filename beside the model") {
+        tree.Touch("Assets/rock.blp");
+        FileResolver r(tree.Root() / "Assets");
+        REQUIRE(r.ResolveTexture("Assets\\Textures\\rock.blp") == texture);
+    }
+    SECTION("from the nearest such folder") {
+        const fs::path inner = tree.Touch("Assets/Mod/Assets/Textures/rock.blp");
+        FileResolver r(tree.Root() / "Assets" / "Mod" / "Assets" / "Units");
+        REQUIRE(r.ResolveTexture("Assets\\Textures\\rock.blp") == inner);
+    }
+    SECTION("and from no other folder") {
+        FileResolver r(tree.Root() / "Units");
+        REQUIRE(r.ResolveTexture("Assets\\Textures\\rock.blp").empty());
+    }
+}
+
+TEST_CASE("FileResolver finds the tail of a path beside the model") {
+    // `Assets/Textures/rock.dds` named by a model shared with a `Textures` folder.
+    TempTree tree("wdx_test_resolver_tail");
+    const fs::path texture = tree.Touch("Textures/rock.dds");
+
+    SECTION("in the folder the path names") {
+        FileResolver r(tree.Root());
+        REQUIRE(r.ResolveTexture("Assets\\Textures\\rock.dds") == texture);
+    }
+    SECTION("before a bare filename beside the model") {
+        tree.Touch("rock.dds");
+        FileResolver r(tree.Root());
+        REQUIRE(r.ResolveTexture("Assets\\Textures\\rock.dds") == texture);
+    }
+}
+
 TEST_CASE("FileResolver checks the system base path after the base path") {
     TempTree base("wdx_test_resolver_primary");
     TempTree sys("wdx_test_resolver_system");
