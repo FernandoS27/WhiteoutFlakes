@@ -869,13 +869,23 @@ void CrossSc2EmittersToCorn(wem::Document& staged, const wem::Document& source, 
             e.addTexturePath = writeSheet(bake.addPixels, label);
             e.teamTexturePath = writeSheet(bake.teamPixels, label);
             e.addTeamTexturePath = writeSheet(bake.addTeamPixels, label);
+            if (bake.far) {
+                Sc2RibbonWall& far = e.far.emplace();
+                far.sheet = std::move(bake.far->sheet);
+                far.add = std::move(bake.far->add);
+                far.texturePath = writeSheet(bake.far->pixels, label);
+                far.addTexturePath = writeSheet(bake.far->addPixels, label);
+                far.teamTexturePath = writeSheet(bake.far->teamPixels, label);
+                far.addTeamTexturePath = writeSheet(bake.far->addTeamPixels, label);
+            }
             ribbons.push_back({m, n, std::move(e), label});
         }
     }
 
     // The draw order (§8): each group of emitters that would share a draw
     // call, ranked by the material's priority, then by its first emitter. Each
-    // rank holds two orders, the second for what is added over the first.
+    // rank holds two orders, the second for what is added over the first, and
+    // two more below them where a tube's far wall draws.
     {
         using Key = std::tuple<i32, std::string, u8, bool>;
         std::map<Key, std::pair<i32, std::size_t>> groups;
@@ -883,23 +893,26 @@ void CrossSc2EmittersToCorn(wem::Document& staged, const wem::Document& source, 
             return Key{d.emitter.sheet.priority, d.emitter.texturePath, d.emitter.sheet.blend, d.emitter.desc->sc2.look.lit};
         };
         const auto ribbonKey = [](const DrawnRibbon& d) {
-            return Key{d.ribbon.sheet.look.priority, d.ribbon.texturePath, d.ribbon.sheet.look.blend, false};
+            return Key{d.ribbon.sheet.look.priority, d.ribbon.texturePath, d.ribbon.sheet.look.blend, d.ribbon.sheet.lit};
         };
         for (std::size_t i = 0; i < drawn.size(); ++i)
             groups.try_emplace(keyOf(drawn[i]), drawn[i].emitter.sheet.priority, i);
         for (std::size_t i = 0; i < ribbons.size(); ++i)
             groups.try_emplace(ribbonKey(ribbons[i]), ribbons[i].ribbon.sheet.look.priority, drawn.size() + i);
+        const bool walls =
+            std::any_of(ribbons.begin(), ribbons.end(), [](const DrawnRibbon& d) { return d.ribbon.far.has_value(); });
+        const u32 span = walls ? 2u + kSc2RibbonFarOrders : 2u;
         const auto orderOf = [&](const Key& key) {
             const auto mine = groups.find(key)->second;
             u32 order = 0;
             for (const auto& [other, place] : groups)
-                order += place < mine ? 2u : 0u;
+                order += place < mine ? span : 0u;
             return order;
         };
         for (Drawn& d : drawn)
             d.emitter.drawOrder = orderOf(keyOf(d));
         for (DrawnRibbon& d : ribbons)
-            d.ribbon.drawOrder = orderOf(ribbonKey(d));
+            d.ribbon.drawOrder = orderOf(ribbonKey(d)) + (d.ribbon.far ? kSc2RibbonFarOrders : 0u);
     }
 
     // The bundles, one per distinct text.

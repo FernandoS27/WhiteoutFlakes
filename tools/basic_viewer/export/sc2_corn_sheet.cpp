@@ -33,6 +33,7 @@ constexpr u32 kLayerRandomOffset = 0x2000;
 // MAT_ bits: additionalFlags, then flags.
 constexpr u32 kMatVertexColour = 0x4;
 constexpr u32 kMatVertexAlpha = 0x8;
+constexpr u32 kMatUnshaded = 0x10;
 constexpr u32 kMatDisableSoft = 0x40000;
 constexpr u32 kMatClampOutput = 0x40000000;
 constexpr u32 kClassDoodad = 2;
@@ -628,6 +629,41 @@ f32 RingAcross(f32 across, u32 edges) {
     }
 }
 
+/// The ring's U at @p across the strip on the far wall, the faces the near
+/// ones hide: m + 1..edges − m − 1, mirrored, skipping those seen edge on.
+f32 RingAcrossFar(f32 across, u32 edges) {
+    const f32 step = 2.0f * std::numbers::pi_v<f32> / static_cast<f32>(edges);
+    const i32 m = RingFront(edges);
+    const i32 last = static_cast<i32>(edges) - m - 1;
+    const f32 reach = std::sin((static_cast<f32>(m) + 0.5f) * step);
+    const f32 x = (2.0f * std::clamp(across, 0.0f, 1.0f) - 1.0f) * reach;
+    for (i32 j = m + 1;; ++j) {
+        const f32 a = std::sin((static_cast<f32>(j) - 0.5f) * step);
+        const f32 b = std::sin((static_cast<f32>(j) + 0.5f) * step);
+        if ((x >= b && a - b > 1e-6f) || j >= last)
+            return (static_cast<f32>(j) + std::clamp((a - x) / std::max(a - b, 1e-6f), 0.0f, 1.0f)) /
+                   static_cast<f32>(edges);
+    }
+}
+
+/// The wall of a tube a sheet shows; a flat strip has none. The near wall is
+/// square on to the face across from the ring's seam (U = 0, where vertex 0
+/// closes it), the side its texture is painted for: the hybrid nemesis's
+/// tubes are darkest at the seam, and a texture tiled once a face reads the
+/// same on any.
+struct Ring {
+    u32 edges = 0;
+    bool far = false;
+
+    f32 At(f32 across) const {
+        if (edges == 0)
+            return across;
+        const f32 u = (far ? RingAcrossFar(across, edges) : RingAcross(across, edges)) +
+                      static_cast<f32>(edges / 2) / static_cast<f32>(edges);
+        return u - std::floor(u);
+    }
+};
+
 /// One layer at a point of the strip.
 Rgba RibbonSample(const Layer& L, f32 along, f32 across) {
     if (!L.active || L.image == nullptr || L.image->width() == 0)
@@ -780,9 +816,9 @@ struct SheetPlan {
 };
 
 /// One sheet over one period, as the particle bake shades a cell; across a
-/// tube's ring of @p ring edges, its front (0 for a flat strip).
+/// tube, the wall @p ring names.
 Sc2RibbonSheetBake BakeRibbonSheet(const nat::M3Standard& m, const Layer (&L)[kSc2RibbonLayers],
-                                   const SheetPlan& plan, Sc2CornSheet look, f32 period, bool repeat, u32 ring) {
+                                   const SheetPlan& plan, Sc2CornSheet look, f32 period, bool repeat, Ring ring) {
     Sc2RibbonSheetBake out;
     Sc2RibbonSheet& sheet = out.sheet;
     sheet.look = std::move(look);
@@ -805,8 +841,8 @@ Sc2RibbonSheetBake BakeRibbonSheet(const nat::M3Standard& m, const Layer (&L)[kS
         alongTexels = std::max(alongTexels, (std::fabs(r.alongU) * w + std::fabs(r.alongV) * h) * period);
         acrossTexels = std::max(acrossTexels, std::fabs(r.acrossU) * w + std::fabs(r.acrossV) * h);
     }
-    if (ring != 0)
-        acrossTexels *= RingSpan(ring);
+    if (ring.edges != 0)
+        acrossTexels *= RingSpan(ring.edges);
     for (const Fold* f : plan.maskFold)
         if (f != nullptr)
             acrossTexels = std::max(acrossTexels, static_cast<f32>(kFoldAcross));
@@ -826,7 +862,7 @@ Sc2RibbonSheetBake BakeRibbonSheet(const nat::M3Standard& m, const Layer (&L)[kS
     const Vector3f noTeam{0.0f, 0.0f, 0.0f};
     for (u32 y = 0; y < height; ++y) {
         const f32 across = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(height);
-        const f32 onRing = ring != 0 ? RingAcross(across, ring) : across;
+        const f32 onRing = ring.At(across);
         for (u32 x = 0; x < width; ++x) {
             const f32 along = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(width) * period;
             TeamSplit c;
@@ -884,8 +920,11 @@ std::array<Sc2RibbonLayerScroll, kSc2RibbonLayers> Sc2RibbonLayerScrolls(const n
     return out;
 }
 
-Sc2RibbonSheetBake BakeSc2RibbonSheet(const nat::M3Standard& m, const std::array<bool, kSc2RibbonLayers>& scrolling,
-                                      u32 ring, const Sc2CornTextureFetch& fetch) {
+namespace {
+
+/// The sheets of one wall: the near one, or a tube's far one.
+Sc2RibbonSheetBake BakeWall(const nat::M3Standard& m, const std::array<bool, kSc2RibbonLayers>& scrolling, Ring ring,
+                            const Sc2CornTextureFetch& fetch) {
     Sc2RibbonSheetBake out;
     Sc2CornSheet look;
     if (!ReadLook(m, look)) {
@@ -903,8 +942,6 @@ Sc2RibbonSheetBake BakeSc2RibbonSheet(const nat::M3Standard& m, const std::array
     for (const Layer& l : L)
         if (l.active && l.mapping >= 2 && !ReadsStrip(l))
             look.notes.push_back("its environment-mapped layer reads nothing on a strip");
-    if (m.normalLayer && !CleanPath(m.normalLayer->texturePath).empty())
-        look.notes.push_back("its normal map is not written; the strip is drawn unlit");
 
     const auto active = [&](std::size_t k) { return L[k].active; };
     const auto slides = [&](std::size_t k) { return active(k) && scrolling[k]; };
@@ -931,7 +968,7 @@ Sc2RibbonSheetBake BakeSc2RibbonSheet(const nat::M3Standard& m, const std::array
 
     // A scroll moves the whole sheet: what holds still keeps only its across
     // half there and gives its along half to the strip's colour (§8.3).
-    const auto onRing = [&](f32 across) { return ring != 0 ? RingAcross(across, ring) : across; };
+    const auto onRing = [&](f32 across) { return ring.At(across); };
     const auto shade = [&](f32 along, f32 across, std::size_t k) {
         return Value(L[k], RibbonSample(L[k], along, onRing(across)), Vector3f{0.0f, 0.0f, 0.0f});
     };
@@ -1046,6 +1083,28 @@ Sc2RibbonSheetBake BakeSc2RibbonSheet(const nat::M3Standard& m, const std::array
     out = BakeRibbonSheet(m, L, plan, std::move(look), P, true, ring);
     out.sheet.scrolls = true;
     folds(out.sheet);
+    return out;
+}
+
+} // namespace
+
+Sc2RibbonSheetBake BakeSc2RibbonSheet(const nat::M3Standard& m, const std::array<bool, kSc2RibbonLayers>& scrolling,
+                                      u32 ring, const Sc2CornTextureFetch& fetch) {
+    Sc2RibbonSheetBake out = BakeWall(m, scrolling, Ring{ring, false}, fetch);
+    // The viewer lights a ribbon as its material says (`DrawRibbon`).
+    out.sheet.lit = (Bits(m.flags) & kMatUnshaded) == 0;
+    if (out.sheet.lit && m.normalLayer && !CleanPath(m.normalLayer->texturePath).empty())
+        out.sheet.look.notes.push_back("its normal map is not written; the strip is lit as if flat");
+    // A tube is drawn from every side (`DrawRibbon` culls nothing), so what is
+    // not opaque shows the far wall through the near one; additive, their sum.
+    if (ring != 0 && out.pixels && out.sheet.look.refusal.empty() && out.sheet.look.blend != 0) {
+        out.far = std::make_unique<Sc2RibbonSheetBake>(BakeWall(m, scrolling, Ring{ring, true}, fetch));
+        out.far->sheet.lit = out.sheet.lit;
+        out.far->sheet.look.notes.clear();
+        if (out.far->add)
+            out.far->add->look.notes.clear();
+        out.sheet.look.notes.push_back("its tube's far wall is drawn as a second strip behind the near one");
+    }
     return out;
 }
 

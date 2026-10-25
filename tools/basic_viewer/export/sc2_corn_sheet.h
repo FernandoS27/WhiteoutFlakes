@@ -24,6 +24,7 @@
 
 #include <array>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -153,6 +154,8 @@ struct Sc2RibbonSheet {
     bool repeat = false;
     /// It slides by the scroll lane.
     bool scrolls = false;
+    /// SC2 lights it (its material is not Unshaded): the strip goes out `Lit`.
+    bool lit = false;
     /// What the strip multiplies its colour and alpha by at `along = k / (n − 1)`:
     /// the along half of a still layer the sheet keeps only across (§8.3).
     /// Empty when none.
@@ -172,12 +175,16 @@ struct Sc2RibbonSheetBake {
     /// Each one's team sheet, for `Sc2CornTeam::Added`.
     std::optional<::whiteout::textures::Texture> teamPixels;
     std::optional<::whiteout::textures::Texture> addTeamPixels;
+    /// A see-through tube's far wall, which shows behind the near one: the same
+    /// sheets baked from the faces behind. Null for a flat strip or an opaque tube.
+    std::unique_ptr<Sc2RibbonSheetBake> far;
 };
 
 /// Bakes @p material for a ribbon whose layers marked in @p scrolling slide
 /// together along the strip and whose others hold still. A strip that stands
 /// for a tube whose ring has @p ring edges shows across it the faces a camera
-/// square on to one of them sees; 0 for a flat strip.
+/// square on to one of them sees, and a see-through tube's far wall beside
+/// them; 0 for a flat strip.
 Sc2RibbonSheetBake BakeSc2RibbonSheet(const ::whiteout::models::wem::native::M3Standard& material,
                                       const std::array<bool, kSc2RibbonLayers>& scrolling, u32 ring,
                                       const Sc2CornTextureFetch& fetch);

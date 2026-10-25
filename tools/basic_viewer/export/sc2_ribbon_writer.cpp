@@ -902,7 +902,8 @@ private:
             folds.emplace_back(&keys, "w_fold" + n);
             return "w_fold" + n;
         };
-        if (Team(0) != Sc2CornTeam::None || Team(1) != Sc2CornTeam::None) {
+        if (Team(0) != Sc2CornTeam::None || Team(1) != Sc2CornTeam::None || FarTeam(0) != Sc2CornTeam::None ||
+            FarTeam(1) != Sc2CornTeam::None) {
             L.attributes.insert("Game.TeamColor");
             ev.Let("w_team", "f32x4", "Wc3.Attributes.TeamColor");
             ev.Let("w_tc", "f32x3", "#f32x3(w_team.x, w_team.y, w_team.z)");
@@ -934,6 +935,11 @@ private:
         strip(r_.sheet, Team(0), "Color", "w_tcolor0", "w_m0");
         if (r_.add)
             strip(*r_.add, Team(1), "w_color1", "w_tcolor1", "w_m1");
+        if (r_.far) {
+            strip(r_.far->sheet, FarTeam(0), "w_fcolor0", "w_ftcolor0", "w_f0");
+            if (r_.far->add)
+                strip(*r_.far->add, FarTeam(1), "w_fcolor1", "w_ftcolor1", "w_f1");
+        }
 
         // U along the strip: V over the period, less the scroll.
         const Sc2CornRead* scroll = r_.lanes.find(Sc2CornMadeProperty(kSc2RibbonScrollMade));
@@ -947,6 +953,11 @@ private:
         u(r_.sheet, "w_u");
         if (r_.add)
             u(*r_.add, "w_u1");
+        if (r_.far) {
+            u(r_.far->sheet, "w_fu0");
+            if (r_.far->add)
+                u(*r_.far->add, "w_fu1");
+        }
         if (r_.sheet.look.alphaTest > 0.0f && !r_.generatedFolder.empty())
             ev.Store("w_cursor", "f32", F(r_.sheet.look.alphaTest));
     }
@@ -964,50 +975,92 @@ private:
 
     // --- the renderers ----------------------------------------------------
 
-    /// How the team colour takes part in the sheet (0) or the added one (1):
-    /// in none where its sheet was not written.
-    Sc2CornTeam Team(int which) const {
-        const Sc2RibbonSheet* sheet = which == 0 ? &r_.sheet : r_.add ? &*r_.add : nullptr;
-        const std::string& texture = which == 0 ? r_.texturePath : r_.addTexturePath;
-        const std::string& teamTexture = which == 0 ? r_.teamTexturePath : r_.addTeamTexturePath;
+    /// How the team colour takes part in @p sheet: in none where it was not written.
+    static Sc2CornTeam TeamOf(const Sc2RibbonSheet* sheet, const std::string& texture, const std::string& teamTexture) {
         if (sheet == nullptr || texture.empty())
             return Sc2CornTeam::None;
         const Sc2CornTeam team = sheet->look.team;
         return team == Sc2CornTeam::Added && teamTexture.empty() ? Sc2CornTeam::None : team;
     }
 
+    /// The near wall's sheet (0) or added one (1).
+    Sc2CornTeam Team(int which) const {
+        return which == 0 ? TeamOf(&r_.sheet, r_.texturePath, r_.teamTexturePath)
+                          : TeamOf(r_.add ? &*r_.add : nullptr, r_.addTexturePath, r_.addTeamTexturePath);
+    }
+
+    /// The far wall's, the same way.
+    Sc2CornTeam FarTeam(int which) const {
+        if (!r_.far)
+            return Sc2CornTeam::None;
+        const Sc2RibbonWall& w = *r_.far;
+        return which == 0 ? TeamOf(&w.sheet, w.texturePath, w.teamTexturePath)
+                          : TeamOf(w.add ? &*w.add : nullptr, w.addTexturePath, w.addTeamTexturePath);
+    }
+
     void WriteRenderers() {
         Layer& L = node_;
         // What is added over the base draws after it, at the next DrawOrder.
         const u32 over = r_.drawOrder + 1;
-        std::string list = "Renderers = [&w_r0";
+        std::string list = "&w_r0";
         WriteRenderer(r_.sheet, r_.texturePath, r_.sheet.look.transparentType, "w_r0", "Color", "w_u", true,
-                      r_.drawOrder);
+                      r_.sheet.lit, r_.drawOrder);
         if (Team(0) == Sc2CornTeam::Added) {
-            WriteRenderer(r_.sheet, r_.teamTexturePath, r_.sheet.look.teamType, "w_r2", "w_tcolor0", "w_u", true, over);
+            WriteRenderer(r_.sheet, r_.teamTexturePath, r_.sheet.look.teamType, "w_r2", "w_tcolor0", "w_u", true,
+                          r_.sheet.lit, over);
             list += ", &w_r2";
         }
         if (r_.add) {
             WriteRenderer(*r_.add, r_.addTexturePath, r_.add->look.transparentType, "w_r1", "w_color1", "w_u1", false,
-                          over);
+                          false, over);
             list += ", &w_r1";
             if (Team(1) == Sc2CornTeam::Added) {
                 WriteRenderer(*r_.add, r_.addTeamTexturePath, r_.add->look.teamType, "w_r3", "w_tcolor1", "w_u1", false,
-                              over);
+                              false, over);
                 list += ", &w_r3";
             }
         }
-        L.properties.insert(L.properties.begin(), list + "];");
+        // The far wall, the same strips, drawn before the near wall's: by
+        // DrawOrder in the game, by their place in the list in our runtime.
+        if (r_.far) {
+            const Sc2RibbonWall& w = *r_.far;
+            const u32 back = r_.drawOrder >= kSc2RibbonFarOrders ? r_.drawOrder - kSc2RibbonFarOrders : 0;
+            std::string far = "&w_r4";
+            WriteRenderer(w.sheet, w.texturePath, w.sheet.look.transparentType, "w_r4", "w_fcolor0", "w_fu0", true,
+                          w.sheet.lit, back);
+            if (FarTeam(0) == Sc2CornTeam::Added) {
+                WriteRenderer(w.sheet, w.teamTexturePath, w.sheet.look.teamType, "w_r6", "w_ftcolor0", "w_fu0", true,
+                              w.sheet.lit, back + 1);
+                far += ", &w_r6";
+            }
+            if (w.add) {
+                WriteRenderer(*w.add, w.addTexturePath, w.add->look.transparentType, "w_r5", "w_fcolor1", "w_fu1",
+                              false, false, back + 1);
+                far += ", &w_r5";
+                if (FarTeam(1) == Sc2CornTeam::Added) {
+                    WriteRenderer(*w.add, w.addTeamTexturePath, w.add->look.teamType, "w_r7", "w_ftcolor1", "w_fu1",
+                                  false, false, back + 1);
+                    far += ", &w_r7";
+                }
+            }
+            list = far + ", " + list;
+        }
+        L.properties.insert(L.properties.begin(), "Renderers = [" + list + "];");
         L.events = payload_.Root();
     }
 
     void WriteRenderer(const Sc2RibbonSheet& sheet, const std::string& texture, const std::string& blend,
                        const std::string& name, const std::string& colour, const std::string& u, bool first,
-                       u32 drawOrder) {
+                       bool lighted, u32 drawOrder) {
         const Sc2CornSheet& s = sheet.look;
         const bool cutoff = first && s.alphaTest > 0.0f && !r_.generatedFolder.empty();
         if (first && s.alphaTest > 0.0f && !cutoff)
             Note("its alpha test is not written: the export writes no textures");
+        // The game lights a renderer whose `Lit` names a normal map; the
+        // specular map is the diffuse-only ORM the particles take.
+        const bool lit = lighted && !r_.generatedFolder.empty();
+        if (lighted && !lit)
+            Note("it is lit in StarCraft II; unlit here, the export writes no textures");
         renderers_.Open("renderer " + name + " : Ribbon");
         renderers_.Line("Transparent = true;");
         renderers_.Line("Diffuse = true;");
@@ -1015,6 +1068,8 @@ private:
         renderers_.Line("CustomTextureU = true;");
         if (sheet.repeat)
             renderers_.Line("TextureRepeat = true;");
+        if (lit)
+            renderers_.Line("Lit = true;");
         if (s.softness > 0.0f)
             renderers_.Line("SoftParticles = true;");
         if (cutoff)
@@ -1024,6 +1079,12 @@ private:
             renderers_.Line("Transparent.Type = " + blend + ";");
         if (!texture.empty())
             renderers_.Line("Diffuse.DiffuseMap = \"" + texture + "\";");
+        if (lit) {
+            Generated(CornGeneratedTexture::LitOrm);
+            renderers_.Line("Lit.NormalMap = \"Textures/normal.blp\";");
+            renderers_.Line("Lit.SpecularMap = \"" + r_.generatedFolder + "/" +
+                            CornGeneratedName(CornGeneratedTexture::LitOrm) + "\";");
+        }
         if (s.softness > 0.0f)
             renderers_.Line("SoftParticles.SoftnessDistance = " + F(s.softness) + ";");
         if (cutoff) {

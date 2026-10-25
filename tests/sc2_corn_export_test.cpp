@@ -748,6 +748,101 @@ TEST_CASE("SC2 ribbon: its team sheet is drawn in the player's colour", "[corn][
     }
 }
 
+// A tube is drawn from every side (`DrawRibbon` culls nothing): a see-through
+// one shows its far wall behind the near one, an opaque one hides it. The
+// hybrid nemesis's lightning is a four-edged additive tube whose flame lies
+// away from the ring's seam, which a near wall on face 0 alone drew black.
+TEST_CASE("SC2 ribbon: a see-through tube bakes its far wall", "[corn][sc2corn][ribbon]") {
+    namespace nat = wem::native;
+    namespace tx = whiteout::textures;
+    // Black on the ring's first half, white on its second.
+    tx::Texture image = tx::Texture::create2D(tx::PixelFormat::RGBA8, 8, 8, 1);
+    const std::span<u8> px = image.data();
+    for (u32 y = 0; y < 8; ++y)
+        for (u32 x = 0; x < 8; ++x) {
+            u8* p = px.data() + (static_cast<std::size_t>(y) * 8 + x) * 4;
+            p[0] = p[1] = p[2] = x < 4 ? 0 : 255;
+            p[3] = 255;
+        }
+    const Sc2CornTextureFetch fetch = [&](const std::string&) { return &image; };
+    nat::M3Standard m;
+    nat::M3TextureLayer glow;
+    glow.texturePath = "ring.dds";
+    m.emissiveLayer1 = glow;
+    m.emissiveBlendMode1 = nat::M3LayerBlendOp::Add;
+    m.blendMode = nat::M3BlendMode::Add;
+    m.flags = nat::M3MaterialFlag::Unshaded;
+    const auto middle = [](const std::optional<tx::Texture>& t) {
+        const std::size_t at = (static_cast<std::size_t>(t->height() / 2) * t->width() + t->width() / 2) * 4;
+        return static_cast<int>(t->data()[at]);
+    };
+
+    const Sc2RibbonSheetBake tube = BakeSc2RibbonSheet(m, {}, 4, fetch);
+    REQUIRE(tube.pixels);
+    REQUIRE(tube.far);
+    REQUIRE(tube.far->pixels);
+    CHECK(!tube.sheet.lit);
+    // The near wall is face 2, across from the seam, on U 0.5-0.75; face 0
+    // behind it spans 0-0.25.
+    CHECK(middle(tube.pixels) > 247);
+    CHECK(middle(tube.far->pixels) < 8);
+
+    CHECK(!BakeSc2RibbonSheet(m, {}, 0, fetch).far);
+    m.blendMode = nat::M3BlendMode::Opaque;
+    m.flags = nat::M3MaterialFlag::None;
+    const Sc2RibbonSheetBake opaque = BakeSc2RibbonSheet(m, {}, 4, fetch);
+    CHECK(!opaque.far);
+    CHECK(opaque.sheet.lit);
+}
+
+// The far wall's strips draw first, each in its own sheet's gain; a lit
+// material's strip goes out `Lit`, as the game builds a ribbon's normals.
+TEST_CASE("SC2 ribbon: a far wall draws first, and a lit strip is lit", "[corn][sc2corn][ribbon]") {
+    using Catch::Matchers::WithinAbs;
+    SKIP_WITHOUT_CORNSYRUP();
+    const MadeRibbon made;
+    Sc2RibbonCorn ribbon = made.Ribbon();
+    ribbon.sheet.lit = true;
+    ribbon.generatedFolder = "fx";
+    ribbon.texturePath = "near.dds";
+    ribbon.drawOrder = kSc2RibbonFarOrders;
+    Sc2RibbonWall& far = ribbon.far.emplace();
+    far.sheet = ribbon.sheet;
+    far.sheet.look.gain = 2.0f;
+    far.texturePath = "far.dds";
+    const Sc2CornBundleText text = WriteSc2RibbonBundle(ribbon);
+    for (const auto& [file, body] : text.files) {
+        if (file == "code.cfx")
+            CHECK(body.find("Renderers = [&w_r4, &w_r0];") != std::string::npos);
+        if (file == "renderers.cfx") {
+            const std::size_t nearAt = body.find("renderer w_r0");
+            const std::size_t farAt = body.find("renderer w_r4");
+            REQUIRE(nearAt != std::string::npos);
+            REQUIRE(farAt != std::string::npos);
+            CHECK(body.find("DrawOrder = 2;", nearAt) < farAt);
+            CHECK(body.find("DrawOrder", farAt) == std::string::npos);
+        }
+    }
+    auto effect = BuildRibbon(ribbon, "far");
+    effect->Run(30, 1.0f / 60.0f);
+    RequireRibbonClean(*effect);
+    const auto renderers = effect->Renderers(kNode);
+    REQUIRE(renderers.size() == 2);
+    for (const auto& r : renderers) {
+        CHECK(r.ribbon);
+        CHECK(r.lit);
+    }
+    const auto colour = effect->Field(kNode, "Color");
+    const auto farColour = effect->Field(kNode, "w_fcolor0");
+    REQUIRE(!colour.empty());
+    REQUIRE(farColour.size() == colour.size());
+    for (std::size_t i = 0; i < colour.size(); ++i) {
+        for (int k = 0; k < 3; ++k)
+            CHECK_THAT(farColour[i][k], WithinAbs(colour[i][k] * 2.0f, 1e-5));
+        CHECK_THAT(farColour[i][3], WithinAbs(colour[i][3], 1e-6));
+    }
+}
+
 TEST_CASE("SC2 ribbon: its noise is StarCraft II's", "[corn][sc2corn][ribbon]") {
     SKIP_WITHOUT_CORNSYRUP();
     MadeRibbon made;
@@ -879,4 +974,52 @@ TEST_CASE("SC2 ribbon: a model's ribbons become PopcornFX strips", "[corn][sc2co
             CHECK(parent == ids.front().second);
     }
     CHECK(strips > 0);
+}
+
+// The hybrid nemesis, end to end: its tail blades glow at the rim from an
+// emissive of one colour and no map, which crossed as nothing; its lightning
+// is two additive tubes whose flame lies on the far faces; its three
+// tentacles are lit.
+TEST_CASE("SC2 export: the hybrid nemesis's rim glow, lightning and tentacles", "[sc2corn][ribbon][casc]") {
+    namespace mdx = whiteout::mdx;
+    using Catch::Matchers::WithinAbs;
+    SKIP_WITHOUT_CORNSYRUP();
+    StorageExport e;
+    if (const std::string skip = ExportFromStorage("hybrid_nemesis.m3", e); !skip.empty())
+        SKIP(skip);
+    u32 rims = 0;
+    for (const mdx::Material& material : e.out.materials)
+        for (const mdx::Layer& layer : material.layers) {
+            if (layer.fresnelOpacity <= 0.0f)
+                continue;
+            ++rims;
+            // (73, 216, 218) linear, at its peak.
+            CHECK(layer.fresnelColor.x < 0.2f);
+            CHECK(layer.fresnelColor.y > 0.9f);
+            CHECK_THAT(layer.fresnelOpacity, WithinAbs(0.9, 1e-4));
+        }
+    CHECK(rims == 1);
+    // The ramp's 0.1 floor times the material's 3, the glow facing the camera,
+    // is a map of its own.
+    CHECK(std::any_of(e.out.textures.begin(), e.out.textures.end(),
+                      [](const auto& t) { return t.fileName.find("_rim") != std::string::npos; }));
+    u32 walls = 0;
+    u32 lit = 0;
+    for (const mdx::CornEmitter& corn : e.out.cornEmitters) {
+        std::string file = corn.path;
+        for (char& c : file)
+            if (c == '\\')
+                c = '/';
+        std::string error;
+        auto effect = Effect::Load(e.dir / io::FsPathFromUtf8(file), error);
+        INFO(corn.node.name << " -> " << file << ": " << error);
+        REQUIRE(effect);
+        if (effect->LayerCount() != 3)
+            continue;
+        const auto renderers = effect->Renderers(kNode);
+        walls += renderers.size() == 2 ? 1 : 0;
+        lit += std::any_of(renderers.begin(), renderers.end(), [](const auto& r) { return r.lit; }) ? 1 : 0;
+    }
+    CHECK(walls == 2);
+    CHECK(lit == 3);
 }

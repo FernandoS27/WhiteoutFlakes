@@ -96,6 +96,7 @@ public:
         bool rotateTexture = false;
         bool size2d = false;
         bool ribbon = false;
+        bool lit = false;
     };
     std::vector<Renderer> Renderers(std::size_t layer) const;
     /// What the runtime reported while ticking (the first 16): an effect whose

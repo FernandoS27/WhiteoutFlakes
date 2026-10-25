@@ -195,7 +195,8 @@ std::vector<Effect::Renderer> Effect::Renderers(std::size_t layer) const {
     if (plan == nullptr || layer >= plan->layers.size())
         return out;
     for (const cf::LayerRenderer& r : plan->layers[layer].renderers)
-        out.push_back({r.billboardingMode, r.textureRotateTexture, r.hasEnableSize2D, r.cls == cf::RendererClass::Ribbon});
+        out.push_back({r.billboardingMode, r.textureRotateTexture, r.hasEnableSize2D, r.cls == cf::RendererClass::Ribbon,
+                       r.isLit});
     return out;
 }
 

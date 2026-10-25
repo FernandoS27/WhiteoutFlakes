@@ -291,9 +291,10 @@ tx::pbr::ColorInput ColorInputOf(const M3TextureLayer& layer, const tx::Texture*
     return input;
 }
 
-/// An alpha-mask layer is active with no texture when it is a solid colour
-/// (flag `Color`), which `LayerOf`'s path test misses — 3,466 shipped masks.
-const M3TextureLayer* MaskLayerOf(const std::optional<M3TextureLayer>& layer) {
+/// A layer is active with no texture when it is a solid colour (flag
+/// `Color`), which `LayerOf`'s path test misses — 3,466 shipped masks, and
+/// rim glows of one colour.
+const M3TextureLayer* ActiveLayerOf(const std::optional<M3TextureLayer>& layer) {
     if (!layer.has_value()) {
         return nullptr;
     }
@@ -441,6 +442,7 @@ private:
     void BakeConstantBase(tx::pbr::BaseColorRecipe base);
     void SumAdditiveEmissives();
     void CrossRimFresnel();
+    void BakeRimFloor(const M3TextureLayer& rim, f32 scale);
     void DropTeamEmissive();
 
     /// The texture slot @p slot of the derived material holds, repointed at @p texture.
@@ -622,8 +624,8 @@ void MaterialBake::ResolveCoverage() {
     if (!hasCoverage_) {
         return;
     }
-    const std::array<const M3TextureLayer*, 2> masks = {MaskLayerOf(standard_.alphaLayer1),
-                                                       MaskLayerOf(standard_.alphaLayer2)};
+    const std::array<const M3TextureLayer*, 2> masks = {ActiveLayerOf(standard_.alphaLayer1),
+                                                       ActiveLayerOf(standard_.alphaLayer2)};
     for (std::size_t i = 0; i < masks.size(); ++i) {
         if (masks[i] == nullptr) {
             continue;
@@ -679,8 +681,9 @@ bool MaterialBake::HasAnythingToBake() const {
         return LayerOf(*emissiveLayers_[slot]) != nullptr && IsAdditiveOp(emissiveOps_[slot]);
     };
     const auto rim = [&](std::size_t slot) {
-        return additiveEmissive(slot) &&
-               (*emissiveLayers_[slot])->fresnelMode == nat::M3FresnelMode::Standard;
+        const M3TextureLayer* layer = ActiveLayerOf(*emissiveLayers_[slot]);
+        return layer != nullptr && IsAdditiveOp(emissiveOps_[slot]) &&
+               layer->fresnelMode == nat::M3FresnelMode::Standard;
     };
     const bool emissivePair = additiveEmissive(0) && additiveEmissive(1);
     const bool emissiveRim = rim(0) || rim(1);
@@ -1074,6 +1077,10 @@ void MaterialBake::SumAdditiveEmissives() {
 // colour is the map's mean under its tint and gain, the opacity is the ramp's
 // ceiling. Inverted mode (centre glow) and fresnel on masks or diffuse have no
 // overlay to cross into.
+//
+// A rim of one colour (a `Color` layer, no map) has no map in the emissive
+// slot either, so the glow its ramp keeps facing the camera, `colour * min`,
+// goes there as a constant.
 void MaterialBake::CrossRimFresnel() {
     wem::CommonMaterial& derived = wc3Material_.MutableCommon();
     std::erase_if(derived.features, [](const wem::MaterialFeature& feature) {
@@ -1081,7 +1088,7 @@ void MaterialBake::CrossRimFresnel() {
     });
     const M3TextureLayer* rim = nullptr;
     for (std::size_t slot = 0; slot < emissiveLayers_.size(); ++slot) {
-        const M3TextureLayer* layer = LayerOf(*emissiveLayers_[slot]);
+        const M3TextureLayer* layer = ActiveLayerOf(*emissiveLayers_[slot]);
         if (layer == nullptr || layer->fresnelMode != nat::M3FresnelMode::Standard ||
             !IsAdditiveOp(emissiveOps_[slot])) {
             continue;
@@ -1097,12 +1104,27 @@ void MaterialBake::CrossRimFresnel() {
     }
     const f32 rimGain =
         standard_.hdrEmissiveMultiplier > 0.0f ? standard_.hdrEmissiveMultiplier : 1.0f;
-    const tx::Texture* map = cache_.Decode(rim->texturePath);
+    const bool solid = hasFlag(rim->flags, M3TextureLayerFlag::Color);
     f32 tint[3];
-    LayerTintInto(*rim, rimGain, tint);
     f32 mean[3] = {1.0f, 1.0f, 1.0f};
-    if (map != nullptr) {
-        MeanLinearRgb(*map, mean);
+    if (solid) {
+        // The colour is the layer's value, as a texel would be; the multiply
+        // and the gain scale it.
+        const auto c = rim->color.initValue;
+        const f32 multiply = rim->rgbMultiply.initValue > 0.0f ? rim->rgbMultiply.initValue : 1.0f;
+        const u8 rgb[3] = {c.r, c.g, c.b};
+        for (int i = 0; i < 3; ++i) {
+            mean[i] = color::SrgbToLinear(rgb[i] / 255.0f);
+            tint[i] = multiply * rimGain;
+        }
+        if (rim->fresnelMin > 0.0f) {
+            BakeRimFloor(*rim, multiply * rimGain * rim->fresnelMin);
+        }
+    } else {
+        LayerTintInto(*rim, rimGain, tint);
+        if (const tx::Texture* map = cache_.Decode(rim->texturePath)) {
+            MeanLinearRgb(*map, mean);
+        }
     }
     wem::FresnelFeature fresnel;
     // Capped to a unit maximum, hue kept. The native term ADDS `emissive *
@@ -1124,6 +1146,48 @@ void MaterialBake::CrossRimFresnel() {
     out_.info(wem::DiagCode::LossyKindConversion,
               "the emissive rim fresnel became the layer's fresnel overlay", where_,
               wem::ProfileId::Wc3Reforged);
+}
+
+// A one-colour rim's facing glow, `colour * scale` where the ramp bottoms out,
+// as a map. StarCraft II adds it in gamma, so the scale goes into the texels
+// and only a peak past 1 into the gain: scaled after the decode, 0.3 lit the
+// hybrid nemesis's tails four times too bright. A slot holding a map keeps it.
+void MaterialBake::BakeRimFloor(const M3TextureLayer& rim, f32 scale) {
+    if (const wem::TextureInput* emissive = body_->find(wem::PbrSlot::Emissive);
+        emissive != nullptr && emissive->hasTexture()) {
+        return;
+    }
+    const auto c = rim.color.initValue;
+    const f32 glow[3] = {c.r / 255.0f * scale, c.g / 255.0f * scale, c.b / 255.0f * scale};
+    const f32 gain = std::max({glow[0], glow[1], glow[2], 1.0f});
+    u8 texel[3];
+    for (int i = 0; i < 3; ++i) {
+        texel[i] = static_cast<u8>(std::lround(std::clamp(glow[i] / gain, 0.0f, 1.0f) * 255.0f));
+    }
+    tx::Texture grid = tx::Texture::create2D(tx::PixelFormat::RGBA8, 4, 4, 1);
+    const std::span<u8> pixels = grid.mipData(0);
+    for (std::size_t i = 0; i + 3 < pixels.size(); i += 4) {
+        pixels[i] = texel[0];
+        pixels[i + 1] = texel[1];
+        pixels[i + 2] = texel[2];
+        pixels[i + 3] = 255;
+    }
+    std::string name = ComposedNameFor(diffuseLayer_ != nullptr ? diffuseLayer_->texturePath : std::string(), index_,
+                                       "_rim");
+    std::array<std::string, 3> claim = {"rim " + std::to_string(texel[0]) + " " + std::to_string(texel[1]) + " " +
+                                            std::to_string(texel[2]),
+                                        "", ""};
+    const auto held = claims_.find(name);
+    if (held != claims_.end() && held->second != claim) {
+        name.insert(name.size() - kDdsExtension.size(), "_" + std::to_string(index_));
+    }
+    claims_.emplace(name, std::move(claim));
+    const u32 index = cache_.Intern(name);
+    SetSlotTexture(wem::PbrSlot::Emissive, index);
+    body_->emissiveFactor = {gain, gain, gain};
+    result_.baked.insert_or_assign(
+        index, BakedTexture(std::move(grid), tx::PixelFormat::BC1,
+                            {tx::TextureKind::Emissive, tx::TextureKind::TransparencyMask, true}));
 }
 
 // --- the team layer is not an emissive map -------------------------------

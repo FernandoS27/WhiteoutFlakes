@@ -226,6 +226,8 @@ private:
         // perm has nowhere to carry.
         bool customTextureU = false;
         bool correctDeformation = false;
+        // How far a lit ribbon's normals bend toward its edges (`NormalBend`).
+        f32 normalBend = 0.0f;
         bool isAtlas = false;
         u32 vsPerm = 0;
         u32 psPerm = 0;

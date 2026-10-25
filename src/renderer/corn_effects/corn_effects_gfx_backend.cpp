@@ -163,9 +163,9 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
             }
             // The game lights a renderer whose `Lit` names a normal map, and
             // binds its specular map beside it (`pkMaterialCacheEntry::Initialize`
-            // slots 2 and 3); ribbons here carry no normals.
+            // slots 2 and 3).
             DrawExtras& x = st.extras;
-            x.lit = rr.isLit && !rr.litNormalMapPath.empty() && !st.isRibbon;
+            x.lit = rr.isLit && !rr.litNormalMapPath.empty();
             if (x.lit && slotAcquire_) {
                 x.normalSlot = slotAcquire_(rr.litNormalMapPath, true);
                 if (!rr.litSpecularMapPath.empty())
@@ -180,6 +180,7 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
             st.rotate = rr.textureRotateTexture;
             st.customTextureU = rr.hasCustomTextureU;
             st.correctDeformation = rr.hasCorrectDeformation;
+            st.normalBend = rr.hasNormalBend ? rr.normalBendingFactor : 0.0f;
             // Atlas cross-fade needs a real grid AND the second frame's UV,
             // which only the billboard path emits (the ribbon helper folds the
             // atlas cell into its own scale/bias and stays on BasicUV).
@@ -871,11 +872,13 @@ void CornEffectsGfxBackend::SubmitRibbons(
         uvCfg.customTextureU = ls.customTextureU;
         uvCfg.atlasSubDivX = ls.atlasX;
         uvCfg.atlasSubDivY = ls.atlasY;
-        // correctDeformation / needsNormals stay off: both are carried
-        // per-vertex (uvFactors, normal+tangent) and the BasicUV perm has no
-        // attributes for them. Leaving them off keeps uvFactors all-ones,
-        // which is exactly the case where the shader's UV formula collapses
-        // to the affine bake below.
+        // correctDeformation stays off: its uvFactors are per vertex and the
+        // BasicUV perm has no attribute for them. Off, they are all ones,
+        // exactly where the shader's UV formula collapses to the affine bake
+        // below. A lit strip takes its normals, as the game's billboarder
+        // builds them (`SRibbonAxisBuilder_And_Normal`).
+        uvCfg.needsNormals = ls.extras.lit;
+        uvCfg.normalBendingFactor = ls.normalBend;
 
         const auto out = ::whiteout::cornflakes::buildRibbonGeometry(pkt, view, uvCfg, arena);
         if (out.vertices.empty())
@@ -901,6 +904,10 @@ void CornEffectsGfxBackend::SubmitRibbons(
             // popcornBlendPivot is lerp(pivot.xyz, position, pivot.www): the
             // instance's draw-time scale about its emitter, as for billboards.
             cv.pivot = instancePivot_;
+            if (ls.extras.lit) {
+                cv.normal = {rv.normal.x, rv.normal.y, rv.normal.z};
+                cv.tangent = {rv.tangent.x, rv.tangent.y, rv.tangent.z, rv.tangent.w};
+            }
             verts.push_back(cv);
         }
 
