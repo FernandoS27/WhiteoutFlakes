@@ -1,6 +1,7 @@
 #include "edit/model_create.h"
 
 #include "edit/anim_edits.h"
+#include "edit/edit_scope.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
 
@@ -26,6 +27,10 @@ std::span<const wem::ProfileId> NewModelProfiles() {
         wem::ProfileId::Wc3Classic,
         wem::ProfileId::Wc3Reforged,
         wem::ProfileId::Wc3Definitive,
+#if WDX_ENABLE_M3
+        wem::ProfileId::Sc2,
+        wem::ProfileId::Heroes,
+#endif
     };
     return kOffered;
 }
@@ -40,13 +45,20 @@ wem::Document NewModelDocument(const NewModelSpec& spec) {
 
     wem::Model model;
     model.name = name;
-    // The tree a Warcraft III import produces (`ImportNodes`): one bind-pose
-    // row, bound at it, and pivots relative. A new model is authored in this
-    // editor, whose gate is `RigConvention::PivotRelative` -- and saying so
-    // here is what makes an empty document one the editor can open.
-    model.nodes.poseSchema.push_back(wem::PoseSchema{});
+    // The tree an import of the profile's game produces, which is the rig the
+    // editor's gate names for it (`EditedRig`): Warcraft III's one bind-pose
+    // row with pivots relative, or `.m3`'s IREF, an inverse model-space
+    // matrix per bone, beside which `AddNode` seeds each new bone's value.
+    wem::PoseSchema schema;
+    if (EditedRig(spec.profile) == wem::RigConvention::ExplicitBind) {
+        schema.name = "iref";
+        schema.space = wem::PoseSpace::Model;
+        schema.inverse = true;
+        schema.storage = wem::PoseStorage::Matrix;
+    }
+    model.nodes.poseSchema.push_back(schema);
     model.nodes.authoritativePose = 0;
-    model.nodes.rig = wem::RigConvention::PivotRelative;
+    model.nodes.rig = EditedRig(spec.profile);
 
     // The profile's set, present and empty. Declaring a profile and carrying no
     // set for it is the hole the coverage rule reports; carrying an empty one
@@ -65,7 +77,7 @@ wem::Document NewModelDocument(const NewModelSpec& spec) {
     // binds every vertex to the model's first bone, and a geoset bound to none
     // has no matrix palette for the file to write and nothing for the game to
     // draw it with.
-    AddNode(made.nodes, BeginDraft(CreateTool::Bone, made.nodes, wem::kInvalidNode, {}).node);
+    AddNode(made.nodes, BeginDraft(CreateTool::Bone, made.nodes, wem::kInvalidNode, {}, spec.profile).node);
     // And the bind frame row entering Edit Mode gives a file's tree
     // (EDIT_MODE_BIND_ORIENTATION_PLAN.md BO2): a turn is a frame here too.
     wem::SeedBindFrames(made.nodes);

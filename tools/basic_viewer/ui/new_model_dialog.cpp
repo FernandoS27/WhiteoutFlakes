@@ -31,6 +31,10 @@ const char* NoteKey(wem::ProfileId profile) {
         return "dialog.new.note.wc3_reforged";
     case wem::ProfileId::Wc3Definitive:
         return "dialog.new.note.wc3_definitive";
+    case wem::ProfileId::Sc2:
+        return "dialog.new.note.sc2";
+    case wem::ProfileId::Heroes:
+        return "dialog.new.note.heroes";
     default:
         return "dialog.new.note.generic";
     }
@@ -117,7 +121,7 @@ void NewModelDialog::Build() {
     ImGui::TextUnformatted(i18n::tr("dialog.new.prompt"));
     ImGui::Spacing();
 
-    // The editable three, in the order edit/model_create.h lists them. None is
+    // The editable ones, in the order edit/model_create.h lists them. None is
     // ever disabled: a profile New offers is one the editor edits, which is the
     // whole of why it is on this list.
     const std::span<const wem::ProfileId> offered = edit::NewModelProfiles();

@@ -2500,18 +2500,23 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         newModelDialog_.Open();
         return true;
     }
-    if (panel == "edit-new" || panel == "edit-new-generic" || panel == "edit-new-mesh") {
+    if (panel == "edit-new" || panel == "edit-new-generic" || panel == "edit-new-sc2" || panel == "edit-new-mesh" ||
+        panel == "edit-new-sc2-mesh") {
         // Generic is the answer with a step the other two do not have: no
         // converter serves it, so the tab is SPAWNED through a derive into
-        // Reforged (`StageWemDocument`) as well as drawn through one.
+        // Reforged (`StageWemDocument`) as well as drawn through one. StarCraft
+        // II is the one drawn through the M3 arm, on an explicit-bind rig.
+        const bool starcraft = panel == "edit-new-sc2" || panel == "edit-new-sc2-mesh";
         if (!newModelDialog_.CreateForShot(panel == "edit-new-generic" ? wem::ProfileId::Generic
-                                                                      : wem::ProfileId::Wc3Classic))
+                                           : starcraft                 ? wem::ProfileId::Sc2
+                                                                       : wem::ProfileId::Wc3Classic))
             return false;
-        if (panel != "edit-new-mesh")
+        if (panel != "edit-new-mesh" && panel != "edit-new-sc2-mesh")
             return true;
         // And the first thing anyone does with one: make geometry in it. The
         // mesh binds to the root bone New put there, and wears no material —
-        // which is why an empty model needs a bone and needs no slot (§1.3).
+        // which is why an empty model needs a bone and needs no slot (§1.3);
+        // each game's converter draws it with a blank of its own.
         app.Edit().SetWorkspace(Workspace::Mesh);
         edit::EditSession* session = app.Edit().Session();
         if (!session)

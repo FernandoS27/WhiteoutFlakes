@@ -8,8 +8,8 @@
 // PROFILE it is authored in -- a document's materials, its `.mdx` generation
 // and the game its textures resolve against are all that one answer, and
 // nothing about an empty model implies it. So New asks, and the profiles it
-// offers are `edit::EditableProfile`'s three: a model made to be edited is
-// made in a profile the editor edits, or it opens read-only in its own tab.
+// offers are `edit::EditableProfile`'s: a model made to be edited is made in
+// a profile the editor edits, or it opens read-only in its own tab.
 //
 // What it makes is a SCAFFOLD, not a blank: a root bone, because the first
 // mesh created binds to the model's first one and a geoset bound to nothing
@@ -37,7 +37,9 @@ namespace wem = ::whiteout::models::wem;
 
 /// The profiles New offers, in the order the prompt lists them. Every one of
 /// them satisfies @ref EditableProfile, and every profile that satisfies it is
-/// here: New exists to reach the editor, so the two lists are one list.
+/// here: New exists to reach the editor, so the two lists are one list. Less
+/// StarCraft II and Heroes in a build with `.m3` compiled out, which has
+/// nothing to draw them with.
 std::span<const wem::ProfileId> NewModelProfiles();
 
 /// What New asks for.

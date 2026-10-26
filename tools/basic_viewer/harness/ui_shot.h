@@ -9,11 +9,13 @@
 // Panels: main, menu-file, edit-menu-file (the same, in Edit Mode, where Save
 // and Save As write the buffer), edit-entry (Edit Model's question: what the
 // conversion optimizes, the T-pose's nodes kept), new-model (File ▸ New's prompt: the name and
-// the three profiles a model can be authored in), edit-new (what answering it
+// the profiles a model can be authored in), edit-new (what answering it
 // leaves — a model made from nothing, on its own tab, already in Edit Mode),
 // edit-new-generic (the same answered Generic, which is the one spawned through
-// a derive), edit-new-mesh (and the first thing done with one: a box made in it,
-// bound to the root bone New put there and wearing no material),
+// a derive), edit-new-sc2 (answered StarCraft II: an explicit-bind rig drawn
+// through the M3 arm), edit-new-mesh (and the first thing done with one: a box made in it,
+// bound to the root bone New put there and wearing no material), edit-new-sc2-mesh
+// (the same box in a StarCraft II model, drawn with toM3's blank material),
 // edit-unsaved (a tab closed over an unsaved
 // edit: the Save / Don't Save / Cancel prompt), menu-tools, menu-language,
 // menu-preferences, menu-help, hotkeys (Preferences ▸ Hotkeys), hotkeys-conflict (the

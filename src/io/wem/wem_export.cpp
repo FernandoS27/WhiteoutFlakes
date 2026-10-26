@@ -32,6 +32,7 @@
 #include <whiteout/models/wem/anim/crossing.h>
 #include <whiteout/models/wem/anim/key_reduce.h>
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/game_minimum.h>
 #include <whiteout/models/wem/inline_models.h>
 #include <whiteout/models/wem/nodes/remove.h>
 #include <whiteout/models/wem/physics/bake.h>
@@ -1284,6 +1285,10 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
         wem::DropUnfiredEvents(writable(), result.diagnostics);
     if (!toWrite->clips.empty())
         DropRestTracks(writable(), result.diagnostics);
+    // A bone every vertex binds and an animation, which an authored model may
+    // not have yet; before the ladder, whose levels take their mesh's skin.
+    if (wem::NeedsGameMinimum(*toWrite, profile))
+        wem::AddGameMinimum(writable(), profile, result.diagnostics);
 
     // The ladder, on the staged copy and never on the document
     // (EDIT_MODE_MODELLING_DESIGN.md §8.3).
@@ -1394,6 +1399,14 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
             scratch = *toWrite;
         ProgressOr(options.progress).Begin(ExportStage::Preparing);
         ReduceExportBones(scratch, *options.reduceBones, result.diagnostics);
+        toWrite = &scratch;
+    }
+    // A bone every vertex binds and an animation, which an authored model may
+    // not have yet (ConvertWemToMdx).
+    if (wem::NeedsGameMinimum(*toWrite, options.profile)) {
+        if (toWrite != &scratch)
+            scratch = *toWrite;
+        wem::AddGameMinimum(scratch, options.profile, result.diagnostics);
         toWrite = &scratch;
     }
 

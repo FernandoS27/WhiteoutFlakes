@@ -457,7 +457,13 @@ ToolOutcome RunDocNew(ToolContext& context) {
     spec.profile = profileName == "wc3_reforged"     ? wem::ProfileId::Wc3Reforged
                    : profileName == "wc3_definitive" ? wem::ProfileId::Wc3Definitive
                    : profileName == "generic"        ? wem::ProfileId::Generic
+                   : profileName == "sc2"            ? wem::ProfileId::Sc2
+                   : profileName == "heroes"         ? wem::ProfileId::Heroes
                                                      : wem::ProfileId::Wc3Classic;
+    const std::span<const wem::ProfileId> offered = edit::NewModelProfiles();
+    if (std::find(offered.begin(), offered.end(), spec.profile) == offered.end())
+        return Done(ErrorResult("This build cannot make a " + profileName + " document: " +
+                                io::WemProfileUnsupportedReason(spec.profile) + "."));
     spec.name = context.args.stringOf("name");
     auto held = std::make_shared<io::WemDocument>();
     held->document = edit::NewModelDocument(spec);

@@ -774,13 +774,14 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
         t.description =
             "Opens a new, empty model in its own tab, in Edit Mode, and makes it the active document. profile: "
             "wc3_classic (default: an .mdx every Warcraft III build reads), wc3_reforged (HD materials), "
-            "wc3_definitive (the same, with Definitive Edition art), or generic. "
+            "wc3_definitive (the same, with Definitive Edition art), generic, sc2 (a StarCraft II .m3 on its own "
+            "explicit-bind rig) or heroes (the same as a Heroes of the Storm .m3). "
             "Add meshes with mesh_create and nodes with node_edit; doc_save writes it.";
         t.annotations = {false, false, false, false};
         t.mutates = true;
         if (SetSchema(t, R"({"type":"object","properties":{
             "name":{"type":"string","maxLength":79},
-            "profile":{"type":"string","enum":["wc3_classic","wc3_reforged","wc3_definitive","generic"],"default":"wc3_classic"}},
+            "profile":{"type":"string","enum":["wc3_classic","wc3_reforged","wc3_definitive","generic","sc2","heroes"],"default":"wc3_classic"}},
             "additionalProperties":false})",
                       errors))
             out.push_back(std::move(t));
