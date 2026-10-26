@@ -333,6 +333,9 @@ struct RenderPipeline::Impl {
     // The frame inputs those draws were prepared with — the same `partFrame`
     // the transparent queue used, since the geometry is the same geometry.
     bls::FrameInputs distortionParticleFrame_{};
+    // This frame's StarCraft II DIS_ strips, held back likewise, and their frame.
+    std::vector<RibbonDrawUnit> distortionRibbons_;
+    bls::FrameInputs distortionRibbonFrame_{};
     gfx::BufferHandle splatServiceVB_ = gfx::BufferHandle::Invalid;
     i32 splatServiceVBSize_ = 0;
 

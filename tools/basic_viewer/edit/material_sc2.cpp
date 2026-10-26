@@ -5,7 +5,12 @@
 
 #include <whiteout/models/wem/converters.h>
 
+#include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <initializer_list>
+#include <iterator>
+#include <type_traits>
 #include <variant>
 
 namespace whiteout::flakes::edit {
@@ -38,6 +43,70 @@ constexpr M3LayerSlot kM3Slots[] = {
     {"mat.m3.slot.blend_normal2", &native::M3Standard::normalBlend2Layer},
 };
 
+using Channels = native::M3ColorChannelSelect;
+using Mapping = native::M3UVMappingMode;
+
+// Each kind's slots as its form lists them. The Standard's are `kM3Slots`'.
+constexpr M3SlotInfo kStandardInfo[] = {
+    {"mat.m3.slot.diffuse", "mat.m3.slot.diffuse.tip", "diffuse"},
+    {"mat.m3.slot.decal", "mat.m3.slot.decal.tip", "decal"},
+    {"mat.m3.slot.specular", "mat.m3.slot.specular.tip", "specular"},
+    {"mat.m3.slot.gloss", "mat.m3.slot.gloss.tip", "gloss"},
+    {"mat.m3.slot.emissive1", "mat.m3.slot.emissive1.tip", "emissive"},
+    {"mat.m3.slot.emissive2", "mat.m3.slot.emissive2.tip", "emissive2"},
+    {"mat.m3.slot.environment", "mat.m3.slot.environment.tip", "environment"},
+    {"mat.m3.slot.environment_mask", "mat.m3.slot.environment_mask.tip", "environment_mask"},
+    {"mat.m3.slot.alpha1", "mat.m3.slot.alpha1.tip", "alpha_mask"},
+    {"mat.m3.slot.alpha2", "mat.m3.slot.alpha2.tip", "alpha_mask2"},
+    {"mat.m3.slot.normal", "mat.m3.slot.normal.tip", "normal"},
+    {"mat.m3.slot.height", "mat.m3.slot.height.tip", "height"},
+    {"mat.m3.slot.lightmap", "mat.m3.slot.lightmap.tip", "lightmap"},
+    {"mat.m3.slot.ao", "mat.m3.slot.ao.tip", "ao"},
+    {"mat.m3.slot.blend_mask1", "mat.m3.slot.blend_mask.tip", "normal_blend_mask"},
+    {"mat.m3.slot.blend_mask2", "mat.m3.slot.blend_mask.tip", "normal_blend_mask2"},
+    {"mat.m3.slot.blend_normal1", "mat.m3.slot.blend_normal.tip", "normal_blend"},
+    {"mat.m3.slot.blend_normal2", "mat.m3.slot.blend_normal.tip", "normal_blend2"},
+};
+static_assert(std::size(kStandardInfo) == std::size(kM3Slots));
+// A strength or mask map reads one channel; the Art Tools ask for one, and
+// shipped strength maps read alpha. A volume's colour is screen-mapped when it
+// is a bitmap.
+constexpr M3SlotInfo kDisplacementInfo[] = {
+    {"mat.m3.slot.dis_normal", "mat.m3.slot.dis_normal.tip", "normal"},
+    {"mat.m3.slot.dis_strength", "mat.m3.slot.dis_strength.tip", "strength", Channels::Alpha},
+};
+constexpr M3SlotInfo kTerrainInfo[] = {
+    {"mat.m3.slot.terrain_mask", "mat.m3.slot.terrain_mask.tip", "mask", Channels::Alpha},
+};
+constexpr M3SlotInfo kVolumeInfo[] = {
+    {"mat.m3.slot.volume_colour", "mat.m3.slot.volume_colour.tip", "colour", Channels::RGBA, Mapping::ScreenSpace},
+};
+constexpr M3SlotInfo kCreepInfo[] = {
+    {"mat.m3.slot.creep_mask", "mat.m3.slot.creep_mask.tip", "mask", Channels::Alpha},
+};
+constexpr M3SlotInfo kStbInfo[] = {
+    {"mat.m3.slot.diffuse", "mat.m3.slot.stb_diffuse.tip", "diffuse", Channels::RGB, Mapping::ExplicitUV0, true},
+    {"mat.m3.slot.normal", "mat.m3.slot.stb_normal.tip", "normal", Channels::RGB, Mapping::ExplicitUV0, true},
+    {"mat.m3.slot.specular", "mat.m3.slot.stb_specular.tip", "specular", Channels::RGB, Mapping::ExplicitUV0, true},
+};
+
+constexpr M3NewKind kNewKinds[] = {
+    {native::M3MaterialKind::Standard, "mat.m3.kind.standard", "mat.m3.kind.standard.tip", "mat.new.m3.standard",
+     "Material", true},
+    {native::M3MaterialKind::Displacement, "mat.m3.kind.displacement", "mat.m3.kind.displacement.tip",
+     "mat.new.m3.displacement", "Displacement"},
+    {native::M3MaterialKind::Composite, "mat.m3.kind.composite", "mat.m3.kind.composite.tip", "mat.new.m3.composite",
+     "Composite"},
+    {native::M3MaterialKind::Terrain, "mat.m3.kind.terrain", "mat.m3.kind.terrain.tip", "mat.new.m3.terrain",
+     "Terrain"},
+    {native::M3MaterialKind::Creep, "mat.m3.kind.creep", "mat.m3.kind.creep.tip", "mat.new.m3.creep", "Creep"},
+    {native::M3MaterialKind::Volume, "mat.m3.kind.volume", "mat.m3.kind.volume.tip", "mat.new.m3.volume", "Volume"},
+    {native::M3MaterialKind::VolumeNoise, "mat.m3.kind.volume_noise", "mat.m3.kind.volume_noise.tip",
+     "mat.new.m3.volume_noise", "Volume Noise"},
+    {native::M3MaterialKind::SplatTerrainBake, "mat.m3.kind.splat_bake", "mat.m3.kind.splat_bake.tip",
+     "mat.new.m3.splat_bake", "Splat Bake"},
+};
+
 /// A path as the game resolves it: no terminator, any case, either slash.
 std::string PathKey(const std::string& path) {
     std::string out = path.substr(0, path.find('\0'));
@@ -55,17 +124,39 @@ const native::M3Material* BlockAt(const wem::Document& document, u32 model, wem:
     return std::get_if<native::M3Material>(&set->materials[material].Native());
 }
 
-/// Every layer of @p standard that names @p was moved to @p now.
-bool FollowPath(native::M3Standard& standard, const std::string& was, const std::string& now) {
+/// Every layer of @p block that names @p was moved to @p now.
+bool FollowPath(native::M3Material& block, const std::string& was, const std::string& now) {
     bool moved = false;
-    for (const M3LayerSlot& slot : kM3Slots) {
-        std::optional<native::M3TextureLayer>& layer = standard.*slot.layer;
-        if (layer && PathKey(layer->texturePath) == was) {
-            layer->texturePath = now;
+    for (u32 slot = 0;; ++slot) {
+        std::optional<native::M3TextureLayer>* layer = M3LayerAt(block, slot);
+        if (!layer)
+            break;
+        if (*layer && PathKey((*layer)->texturePath) == was) {
+            (*layer)->texturePath = now;
             moved = true;
         }
     }
     return moved;
+}
+
+/// An animated value the Art Tools' parameter starts at @p value, unkeyed.
+template <class T>
+native::M3AnimRef<T> Rest(const T& value) {
+    native::M3AnimRef<T> ref;
+    ref.initValue = value;
+    ref.unused = -1;
+    return ref;
+}
+
+void NameM3(native::M3Material& block, const std::string& name) {
+    std::visit(
+        [&](auto& body) {
+            if constexpr (std::is_same_v<std::decay_t<decltype(body)>, native::M3DataDriven>)
+                body.materialName = name;
+            else
+                body.name = name;
+        },
+        block.body);
 }
 
 u32 AppendM3(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, const std::string& name,
@@ -100,8 +191,8 @@ bool NamesM3(const wem::Document& document, const wem::Material& material, u32 t
         return false;
     const std::string wanted = PathKey(document.textures[texture].path);
     native::M3Material probe = *block;
-    if (auto* standard = std::get_if<native::M3Standard>(&probe.body))
-        return FollowPath(*standard, wanted, wanted);
+    if (FollowPath(probe, wanted, wanted))
+        return true;
     if (const auto* madd = std::get_if<native::M3DataDriven>(&block->body))
         for (const std::string& path : madd->texturePaths)
             if (PathKey(path) == wanted)
@@ -117,9 +208,7 @@ void RetexturedM3(wem::Document& document, u32 model, wem::ProfileId profile, u3
     native::M3Material moved = *block;
     const std::string was = PathKey(before.path);
     const std::string& now = document.textures[texture].path;
-    bool changed = false;
-    if (auto* standard = std::get_if<native::M3Standard>(&moved.body))
-        changed = FollowPath(*standard, was, now);
+    bool changed = FollowPath(moved, was, now);
     if (auto* madd = std::get_if<native::M3DataDriven>(&moved.body)) {
         for (std::string& path : madd->texturePaths) {
             if (PathKey(path) == was) {
@@ -127,8 +216,14 @@ void RetexturedM3(wem::Document& document, u32 model, wem::ProfileId profile, u3
                 changed = true;
             }
         }
-        if (moved.restoredStandard)
-            changed = FollowPath(*moved.restoredStandard, was, now) || changed;
+        if (moved.restoredStandard) {
+            native::M3Material restored;
+            restored.body = *moved.restoredStandard;
+            if (FollowPath(restored, was, now)) {
+                moved.restoredStandard = std::get<native::M3Standard>(restored.body);
+                changed = true;
+            }
+        }
     }
     if (changed)
         ApplyM3MaterialBlock(document, model, profile, material, moved);
@@ -150,6 +245,218 @@ wem::native::M3TextureLayer FreshM3Layer(const wem::Document& document, u32 mode
                                          u32 texture) {
     const native::M3Material fresh = wem::M3Converter{}.defaultMaterialBlock(document, model, profile, texture);
     return *std::get<native::M3Standard>(fresh.body).diffuseLayer;
+}
+
+std::span<const M3SlotInfo> M3SlotsOf(const wem::native::M3Material& block) {
+    return std::visit(
+        [](const auto& body) -> std::span<const M3SlotInfo> {
+            using B = std::decay_t<decltype(body)>;
+            if constexpr (std::is_same_v<B, native::M3Standard>)
+                return kStandardInfo;
+            else if constexpr (std::is_same_v<B, native::M3Displacement>)
+                return kDisplacementInfo;
+            else if constexpr (std::is_same_v<B, native::M3Terrain>)
+                return kTerrainInfo;
+            else if constexpr (std::is_same_v<B, native::M3Volume> || std::is_same_v<B, native::M3VolumeNoise>)
+                return kVolumeInfo;
+            else if constexpr (std::is_same_v<B, native::M3Creep>)
+                return kCreepInfo;
+            else if constexpr (std::is_same_v<B, native::M3Stb>)
+                return kStbInfo;
+            else
+                return {};
+        },
+        block.body);
+}
+
+std::optional<wem::native::M3TextureLayer>* M3LayerAt(wem::native::M3Material& block, u32 slot) {
+    using Layer = std::optional<native::M3TextureLayer>;
+    const auto pick = [slot](std::initializer_list<Layer*> layers) -> Layer* {
+        return slot < layers.size() ? *(layers.begin() + slot) : nullptr;
+    };
+    return std::visit(
+        [&](auto& body) -> Layer* {
+            using B = std::decay_t<decltype(body)>;
+            if constexpr (std::is_same_v<B, native::M3Standard>)
+                return slot < std::size(kM3Slots) ? &(body.*kM3Slots[slot].layer) : nullptr;
+            else if constexpr (std::is_same_v<B, native::M3Displacement>)
+                return pick({&body.normalMap, &body.strengthMap});
+            else if constexpr (std::is_same_v<B, native::M3Terrain>)
+                return pick({&body.terrainMap});
+            else if constexpr (std::is_same_v<B, native::M3Volume> || std::is_same_v<B, native::M3VolumeNoise>)
+                return pick({&body.colorMap, &body.noiseMap1, &body.noiseMap2});
+            else if constexpr (std::is_same_v<B, native::M3Creep>)
+                return pick({&body.maskMap});
+            else if constexpr (std::is_same_v<B, native::M3Stb>)
+                return pick({&body.diffuseMap, &body.normalMap, &body.specularMap});
+            else if constexpr (std::is_same_v<B, native::M3Reflection>)
+                return pick({&body.reflectionMap, &body.displacementMap, &body.blurMap});
+            else if constexpr (std::is_same_v<B, native::M3LensFlare>)
+                return pick({&body.flareMap, &body.maskMap});
+            else
+                return nullptr;
+        },
+        block.body);
+}
+
+const std::optional<wem::native::M3TextureLayer>* M3LayerAt(const wem::native::M3Material& block, u32 slot) {
+    return M3LayerAt(const_cast<native::M3Material&>(block), slot);
+}
+
+std::span<const M3NewKind> M3NewKinds() {
+    return kNewKinds;
+}
+
+wem::native::M3Material NewM3Block(const wem::Document& document, u32 model, wem::ProfileId profile,
+                                   wem::native::M3MaterialKind kind, u32 texture, std::span<const u32> sections) {
+    native::M3Material block = wem::M3Converter{}.defaultMaterialBlock(document, model, profile, texture);
+    if (kind == native::M3MaterialKind::Standard)
+        return block;
+    // The model's version is kept; the other records have one layout the
+    // writer knows, so no record version is pinned.
+    block.kind = kind;
+    block.recordVersions.clear();
+    const auto over = [&](Channels channels) -> std::optional<native::M3TextureLayer> {
+        if (texture >= document.textures.size())
+            return std::nullopt;
+        native::M3TextureLayer layer = FreshM3Layer(document, model, profile, texture);
+        layer.colorType = channels;
+        return layer;
+    };
+    // The Art Tools' SC2 Color: a white layer with no texture.
+    const auto colour = [&] {
+        native::M3TextureLayer layer = FreshM3Layer(document, model, profile, kInvalidIndex);
+        layer.flags = static_cast<native::M3TextureLayerFlag>(static_cast<u32>(layer.flags) |
+                                                              static_cast<u32>(::whiteout::m3::TextureLayerFlag::Color));
+        layer.colorType = Channels::RGBA;
+        layer.color.initValue.r = layer.color.initValue.g = layer.color.initValue.b = layer.color.initValue.a = 255;
+        return layer;
+    };
+    // `CStar2VolumeNoisyMaterial::Star2_ExportMaterial`: both noise maps are
+    // the game's procedural 3D noise (texture 2), at the material's
+    // frequency and amplitude.
+    const auto noise = [&] {
+        native::M3TextureLayer layer = FreshM3Layer(document, model, profile, kInvalidIndex);
+        layer.flags = native::M3TextureLayerFlag{};
+        layer.pocTexture = 2;
+        layer.noiseFrequency = 0.5f;
+        layer.noiseAmplitude = 0.9f;
+        return layer;
+    };
+    // Volume shadows are off by default, which the exporter writes as 0x20.
+    constexpr u32 kNoShadowCast = 0x20u;
+    switch (kind) {
+    case native::M3MaterialKind::Displacement: {
+        native::M3Displacement dis;
+        dis.strength = Rest(1.0f);
+        dis.normalMap = over(Channels::RGB);
+        block.body = std::move(dis);
+        break;
+    }
+    case native::M3MaterialKind::Composite: {
+        native::M3Composite composite;
+        for (const u32 slot : sections) {
+            native::M3CompositeSection section;
+            section.materialIndex = slot;
+            section.mapMultiplier = Rest(1.0f);
+            composite.sections.push_back(section);
+        }
+        block.body = std::move(composite);
+        break;
+    }
+    case native::M3MaterialKind::Terrain:
+        block.body = native::M3Terrain{};
+        break;
+    case native::M3MaterialKind::Creep:
+        block.body = native::M3Creep{};
+        break;
+    case native::M3MaterialKind::Volume: {
+        native::M3Volume volume;
+        volume.density = Rest(1.0f);
+        volume.colorMap = colour();
+        volume.flags = kNoShadowCast;
+        block.body = std::move(volume);
+        break;
+    }
+    case native::M3MaterialKind::VolumeNoise: {
+        native::M3VolumeNoise volume;
+        // 1 draws after the transparencies, the Art Tools' default.
+        volume.drawTransparency = native::M3VolumeNoiseCameraMode::Inside;
+        volume.density = Rest(0.3f);
+        volume.nearPlane = Rest(0.0f);
+        volume.falloff = Rest(0.9f);
+        volume.colorMap = colour();
+        volume.noiseMap1 = noise();
+        volume.noiseMap2 = noise();
+        volume.scrollRate = Rest(Vector3f(0.0f, 0.0f, 0.08f));
+        volume.position = Rest(Vector3f(0.0f, 0.0f, 0.0f));
+        volume.scale = Rest(Vector3f(2.0f, 2.0f, 1.0f));
+        volume.rotation = Rest(Vector3f(0.0f, 0.0f, 0.0f));
+        volume.flags = static_cast<native::M3VolumeNoiseMaterialFlag>(kNoShadowCast);
+        block.body = std::move(volume);
+        break;
+    }
+    case native::M3MaterialKind::SplatTerrainBake: {
+        native::M3Stb stb;
+        stb.diffuseMap = over(Channels::RGB);
+        block.body = std::move(stb);
+        break;
+    }
+    default:
+        break;
+    }
+    return block;
+}
+
+MaterialAddEdit AddM3Material(wem::Document& document, u32 model, wem::native::M3MaterialKind kind, u32 texture,
+                              std::span<const u32> sections) {
+    if (kind == native::M3MaterialKind::Standard)
+        return AddMaterial(document, model, texture);
+    MaterialAddEdit edit;
+    const auto made = std::find_if(std::begin(kNewKinds), std::end(kNewKinds),
+                                   [&](const M3NewKind& k) { return k.kind == kind; });
+    if (made == std::end(kNewKinds) || model >= document.models.size())
+        return edit;
+    wem::Model& target = document.models[model];
+    const bool starcraft = std::any_of(target.profileSets.begin(), target.profileSets.end(),
+                                       [](const wem::ProfileMaterialSet& set) { return wem::IsStarCraft(set.profile); });
+    if (!starcraft)
+        return edit;
+    for (const u32 slot : sections)
+        if (slot >= target.materialSlots.size())
+            return edit;
+    const usize texturesBefore = document.textures.size();
+    edit.slot = static_cast<u32>(target.materialSlots.size());
+    edit.name = NewMaterialName(target, made->name);
+    target.materialSlots.push_back(edit.name);
+    for (wem::ProfileMaterialSet& set : target.profileSets)
+        set.resizeBindings(target.materialSlots.size());
+    for (usize s = 0; s < document.models[model].profileSets.size(); ++s) {
+        const wem::ProfileId profile = document.models[model].profileSets[s].profile;
+        if (!wem::IsStarCraft(profile))
+            continue;
+        native::M3Material block = NewM3Block(document, model, profile, kind, texture, sections);
+        NameM3(block, edit.name);
+        const u32 index = AppendMaterial(document.models[model].profileSets[s], edit.slot, edit.name, block);
+        ApplyM3MaterialBlock(document, model, profile, index, block);
+        edit.materials.push_back({profile, document.models[model].profileSets[s].materials[index]});
+    }
+    edit.textures.assign(document.textures.begin() + static_cast<std::ptrdiff_t>(texturesBefore),
+                         document.textures.end());
+    return edit;
+}
+
+bool M3SectionAllowed(const wem::Model& model, wem::ProfileId profile, u32 slot) {
+    const wem::ProfileMaterialSet* set = model.setFor(profile);
+    if (!set || slot >= set->slotBindings.size() || set->slotBindings[slot].byLook.empty())
+        return false;
+    const u32 bound = set->slotBindings[slot].byLook[0];
+    const auto* block =
+        bound < set->materials.size() ? std::get_if<native::M3Material>(&set->materials[bound].Native()) : nullptr;
+    return block && (std::holds_alternative<native::M3Standard>(block->body) ||
+                     std::holds_alternative<native::M3Displacement>(block->body) ||
+                     std::holds_alternative<native::M3Terrain>(block->body) ||
+                     std::holds_alternative<native::M3Creep>(block->body));
 }
 
 bool ApplyM3MaterialBlock(wem::Document& document, u32 model, wem::ProfileId profile, u32 material,
@@ -176,6 +483,162 @@ MaterialValueEdit SetM3MaterialBlock(wem::Document& document, u32 model, wem::Pr
     edit.textures.assign(document.textures.begin() + static_cast<std::ptrdiff_t>(texturesBefore),
                          document.textures.end());
     return edit;
+}
+
+namespace {
+
+using LayerFlag = ::whiteout::m3::TextureLayerFlag;
+
+// The fresnel bits: the two the Art Tools show, and the two the exporter
+// derives from the transform after the fact (FinalizeExportData).
+constexpr u32 kFresnelLocal = 0x10000u;
+constexpr u32 kFresnelNoMirror = 0x20000u;
+constexpr u32 kFresnelTransform = static_cast<u32>(LayerFlag::FresnelTransform);
+constexpr u32 kFresnelNormalize = static_cast<u32>(LayerFlag::FresnelNormalize);
+constexpr f32 kEpsilon = 1.1920929e-07f;
+constexpr f32 kDegrees = 57.2957795f;
+
+f32 Dot(const Vector3f& a, const Vector3f& b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+/// The term's curve at @p v, which the clamped form ramps between.
+f32 Curve(f32 v, f32 exponent, bool inverted) {
+    return inverted ? 1.0f - std::pow(1.0f - v, exponent) : std::pow(v, exponent);
+}
+
+} // namespace
+
+M3Fresnel ReadM3Fresnel(const wem::native::M3TextureLayer& layer, bool preferClamp) {
+    using Mode = M3Fresnel::Mode;
+    M3Fresnel out;
+    const u32 flags = static_cast<u32>(layer.flags);
+    const bool inverted = layer.fresnelMode == native::M3FresnelMode::Inverted;
+    const bool constant = layer.fresnelMode != native::M3FresnelMode::None &&
+                          Dot(layer.fresnelMask, layer.fresnelMask) < kEpsilon &&
+                          Dot(layer.fresnelTranslation, layer.fresnelTranslation) > kEpsilon;
+    switch (layer.fresnelMode) {
+    case native::M3FresnelMode::None:
+        out.mode = Mode::None;
+        break;
+    case native::M3FresnelMode::Inverted:
+        out.mode = constant ? Mode::ConstantInverted : Mode::Inverted;
+        break;
+    default:
+        out.mode = constant ? Mode::ConstantStandard : Mode::Standard;
+        break;
+    }
+    out.exponent = layer.fresnelExponent;
+    out.noMirror = (flags & kFresnelNoMirror) != 0;
+    out.localSpace = (flags & kFresnelLocal) != 0;
+
+    // The file's pair is the shader's bias and scale. Spanned, min is the bias
+    // and max their sum; a pair whose span leaves 0..1 but whose clamped
+    // reading lands inside it was authored with Clamp position. Only (0, 1)
+    // and (1, -1) read both ways, alike.
+    const f32 bias = layer.fresnelMin;
+    const f32 scale = layer.fresnelMax;
+    out.min = bias;
+    out.max = bias + scale;
+    const auto inside = [](f32 v) { return v >= -1e-4f && v <= 1.0f + 1e-4f; };
+    const bool spanned = inside(out.min) && inside(out.max);
+    if ((!spanned || preferClamp) && std::fabs(scale) > kEpsilon && out.exponent > 0.0f) {
+        const f32 x = -bias / scale;
+        const f32 y = x + 1.0f / scale;
+        if (inside(x) && inside(y)) {
+            const auto uncurve = [&](f32 v) {
+                return Curve(std::clamp(v, 0.0f, 1.0f), 1.0f / out.exponent, inverted);
+            };
+            out.clampPosition = true;
+            out.min = uncurve(x);
+            out.max = uncurve(y);
+        }
+    }
+
+    if (constant) {
+        // The direction the exporter turned (0, 0, -1) to: yaw about X, then
+        // pitch about Y. The mask is unused by a constant mode.
+        const f32 length = std::sqrt(Dot(layer.fresnelTranslation, layer.fresnelTranslation));
+        const Vector3f n = layer.fresnelTranslation * (1.0f / length);
+        out.rotation = Vector2f(std::atan2(-n.y, -n.z) * kDegrees, std::asin(std::clamp(n.x, -1.0f, 1.0f)) * kDegrees);
+    } else {
+        out.rotation = Vector2f(layer.fresnelRotation.x * kDegrees, layer.fresnelRotation.y * kDegrees);
+        out.mask = Vector3f(1.0f - layer.fresnelMask.x, 1.0f - layer.fresnelMask.y, 1.0f - layer.fresnelMask.z);
+    }
+    return out;
+}
+
+void WriteM3Fresnel(const M3Fresnel& fresnel, wem::native::M3TextureLayer& layer) {
+    using Mode = M3Fresnel::Mode;
+    const bool inverted = fresnel.mode == Mode::Inverted || fresnel.mode == Mode::ConstantInverted;
+    const bool constant = fresnel.mode == Mode::ConstantStandard || fresnel.mode == Mode::ConstantInverted;
+    layer.fresnelMode = fresnel.mode == Mode::None ? native::M3FresnelMode::None
+                        : inverted                 ? native::M3FresnelMode::Inverted
+                                                   : native::M3FresnelMode::Standard;
+    layer.fresnelExponent = fresnel.exponent;
+    if (fresnel.clampPosition) {
+        const f32 x = Curve(fresnel.min, fresnel.exponent, inverted);
+        f32 span = Curve(fresnel.max, fresnel.exponent, inverted) - x;
+        // The exporter divides by the span unguarded.
+        if (std::fabs(span) < kEpsilon)
+            span = span < 0.0f ? -kEpsilon : kEpsilon;
+        layer.fresnelMin = -x / span;
+        layer.fresnelMax = 1.0f / span;
+    } else {
+        layer.fresnelMin = fresnel.min;
+        layer.fresnelMax = fresnel.max - fresnel.min;
+    }
+
+    const f32 yaw = fresnel.rotation.x / kDegrees;
+    const f32 pitch = fresnel.rotation.y / kDegrees;
+    if (constant) {
+        layer.fresnelTranslation = Vector3f(std::sin(pitch), -std::sin(yaw) * std::cos(pitch),
+                                            -std::cos(yaw) * std::cos(pitch));
+        layer.fresnelMask = Vector3f(0.0f, 0.0f, 0.0f);
+        layer.fresnelRotation = Vector2f(0.0f, 0.0f);
+    } else {
+        layer.fresnelTranslation = Vector3f(0.0f, 0.0f, 0.0f);
+        layer.fresnelMask = Vector3f(1.0f - fresnel.mask.x, 1.0f - fresnel.mask.y, 1.0f - fresnel.mask.z);
+        layer.fresnelRotation = Vector2f(yaw, pitch);
+    }
+
+    u32 flags = static_cast<u32>(layer.flags) &
+                ~(kFresnelLocal | kFresnelNoMirror | kFresnelTransform | kFresnelNormalize);
+    flags |= (fresnel.localSpace ? kFresnelLocal : 0u) | (fresnel.noMirror ? kFresnelNoMirror : 0u);
+    const Vector3f& t = layer.fresnelTranslation;
+    const Vector3f& m = layer.fresnelMask;
+    const bool moved = Dot(t, t) > kEpsilon;
+    const bool scaled = std::fabs(m.x - 1.0f) > kEpsilon || std::fabs(m.y - 1.0f) > kEpsilon ||
+                        std::fabs(m.z - 1.0f) > kEpsilon;
+    const bool turned = std::fabs(layer.fresnelRotation.x) > kEpsilon || std::fabs(layer.fresnelRotation.y) > kEpsilon;
+    if (moved || scaled || turned) {
+        flags |= kFresnelTransform;
+        if (std::fabs(Dot(m, m)) >= kEpsilon) {
+            if (moved || scaled)
+                flags |= kFresnelNormalize;
+        } else if (moved) {
+            layer.fresnelTranslation = t * (1.0f / std::sqrt(Dot(t, t)));
+        }
+    }
+    layer.flags = static_cast<native::M3TextureLayerFlag>(flags);
+}
+
+void SetM3NormalBlend(wem::native::M3Standard& standard, u32 masks) {
+    using MaterialFlag = ::whiteout::m3::MaterialFlag;
+    constexpr u32 kFirst = static_cast<u32>(MaterialFlag::NormalBlend);
+    constexpr u32 kSecond = static_cast<u32>(MaterialFlag::NormalBlend2);
+    masks = std::min(masks, 2u);
+    u32 flags = static_cast<u32>(standard.flags) & ~(kFirst | kSecond);
+    flags |= (masks >= 1 ? kFirst : 0u) | (masks >= 2 ? kSecond : 0u);
+    standard.flags = static_cast<native::M3MaterialFlag>(flags);
+    const usize was = standard.normalBlendFactors.size();
+    standard.normalBlendFactors.resize(masks * 4u);
+    for (usize i = was; i < standard.normalBlendFactors.size(); ++i) {
+        native::M3AnimRef<f32>& factor = standard.normalBlendFactors[i];
+        factor = {};
+        factor.unused = -1;
+        factor.initValue = i % 4u == 0 ? 1.0f : 0.0f;
+    }
 }
 
 MaddRestore RestoreMadd(const wem::native::M3Material& block) {

@@ -92,6 +92,10 @@ public:
         bool canNew = false;
         /// The tooltip of a disabled New; null when it is enabled.
         const char* newRefusalKey = nullptr;
+        /// New is a menu of the StarCraft material kinds (`edit::M3NewKinds`).
+        bool kinds = false;
+        /// A texture is selected for New to make a material over.
+        bool texture = false;
         bool canCopy = false;
         bool canDelete = false;
         bool canRename = false;
@@ -102,6 +106,9 @@ public:
     /// New material over the selected texture (§4.1). The Textures tab's New is
     /// a popup of sources the ribbon draws, ending in @ref AddTextureFrom.
     void NewMaterial();
+    /// New ▸ <kind> on a StarCraft model: over the selected texture, and a
+    /// Composite drawing the selected material where it can.
+    void NewM3Material(edit::wem::native::M3MaterialKind kind);
     /// Append @p texture unless the document has it already, in which case the
     /// existing entry is selected and the panel says so (§5.1).
     void AddTextureFrom(const edit::wem::TextureRef& texture);
@@ -185,7 +192,13 @@ private:
     void BuildM3MaterialForm(edit::EditSession& session, u32 slot, u32 material,
                              const edit::wem::native::M3Material& block);
     void BuildM3StandardForm(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
+    /// Every kind's header but the Standard's and the Composite's, then its layers.
+    void BuildM3KindForm(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
+    /// A material's layer slots as rows, and the picked one's Fill or Clear and form.
+    void BuildM3LayerList(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
     void BuildM3LayerForm(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
+    /// The layer form's Fresnel rollup, as the Art Tools' SC2 Bitmap shows it.
+    void BuildM3FresnelForm(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
     void BuildM3CompositeForm(edit::EditSession& session, u32 slot, u32 material,
                               const edit::wem::native::M3Material& block);
     void BuildMaddView(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
@@ -334,8 +347,12 @@ private:
     std::string nameBuffer_;
     bool gestureActive_ = false;
     edit::MaterialCapture gestureCapture_;
-    /// The `MAT_` slot the StarCraft layer form shows.
+    /// The layer slot the StarCraft layer form shows (`edit::M3LayerAt`).
     u32 m3Slot_ = 0;
+    /// Clamp position as last ticked, for the layer (material << 8 | slot) it
+    /// was ticked on: the one fresnel pair the file holds alike either way.
+    bool fresnelClamp_ = false;
+    u32 fresnelClampAt_ = ~0u;
     /// A MADD's restore, kept for the material and revision it was made at:
     /// the restore reads a shader graph, so not once a frame.
     edit::MaddRestore maddRestore_;

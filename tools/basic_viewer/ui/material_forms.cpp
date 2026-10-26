@@ -592,7 +592,6 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
             changed |= BitCheckbox(kBackFacesShadows, word);
         if (hd) {
             changed |= BitCheckbox(kAmbientOcclusion, word);
-            ImGui::SetItemTooltip("%s", T(kAmbientOcclusion.tip));
         } else {
             const Bit sphere{kSphereEnvMap, "mat.bit.sphere_env"};
             changed |= BitCheckbox(sphere, word);

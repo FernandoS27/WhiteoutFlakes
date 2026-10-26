@@ -1422,6 +1422,9 @@ struct FrameState {
     /// @brief Every `VOL_` record's density this frame, in record order.
     std::vector<f32> volumeDensities;
 
+    /// @brief Every `DIS_` record's strength this frame, in record order.
+    std::vector<f32> displaceStrengths;
+
     /// @brief One `LFLR` lens flare this frame: a visible region whose
     ///        material is a lens flare, at the region's centre. The renderer
     ///        lays the record's sprites out from where it projects.

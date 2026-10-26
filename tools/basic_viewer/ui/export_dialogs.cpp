@@ -347,6 +347,8 @@ void ExportDialogs::PreparePhysicsChoices() {
     fbx_.Values().bakePhysics = defaults.bakePhysics;
     m3_.Values().baked = baked;
     m3_.Values().bakedKeys = defaults.m3BakedKeys;
+    m3_.Values().softClips = ctx_.app.Exports().SoftClips();
+    m3_.Values().bakeSoft = defaults.bakePhysics;
     mdx_.Values().reduceBones = LoadExportReduceBones();
     m3_.Values().reduceBones = mdx_.Values().reduceBones;
     const u32 cloths = ctx_.app.Exports().ClothsAsBones();
@@ -1009,6 +1011,15 @@ void ExportDialogs::M3Rows(M3Choices& o, bool folderHints) {
         o.bakedKeys = keys == 1;
         ImGui::TextDisabled("%s", i18n::tr(o.bakedKeys ? "dialog.m3.baked.keys.tip" : "dialog.m3.baked.live.tip"));
     }
+    // The game runs no soft body: its clips go out baked, or without it.
+    if (o.softClips > 0) {
+        ImGui::Separator();
+        char label[128];
+        std::snprintf(label, sizeof(label), i18n::tr("dialog.m3.bake_soft"), static_cast<unsigned>(o.softClips));
+        ImGui::Checkbox((std::string(label) + "###bakesoft").c_str(), &o.bakeSoft);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", i18n::tr("dialog.m3.bake_soft.tip"));
+    }
 }
 
 // The *Check* row (EDIT_MODE_SC2_PROFILE_PLAN.md S3.6): the export run up to
@@ -1055,6 +1066,12 @@ M3ExportOptions ExportDialogs::M3OptionsOf(const M3Choices& o) {
     if (o.baked > 0) {
         options.bakedKeys = o.bakedKeys;
         SaveExportPhysics({LoadExportPhysics().bakePhysics, o.bakedKeys});
+    }
+    if (o.softClips > 0) {
+        options.bakePhysics = o.bakeSoft;
+        if (o.bakeSoft)
+            options.bakeRuns = {ctx_.app.Edit().SharedSimulateRecording()};
+        SaveExportPhysics({o.bakeSoft, LoadExportPhysics().m3BakedKeys});
     }
     options.clips = ClipPicksOf(o.animations);
     return options;

@@ -511,3 +511,26 @@ TEST_CASE("A track the file states as stepped holds its key", "[m3chan]") {
     CHECK(alphaAt(0, 0x2) == Approx(0.5f));  // the `.m3a`-driven spelling
     CHECK(alphaAt(0x10, 0x16) == Approx(1.0f)); // the step flag itself
 }
+
+// Every shipped DIS_ keys its strength, and a third of them rest at 0: drawn at
+// the rest, they bent nothing.
+TEST_CASE("A DIS_ strength is sampled per frame", "[m3chan]") {
+    constexpr u32 kStrengthId = 11;
+    m3fix::ModelBuilder mb;
+    mb.StaticBone("root", -1);
+    m3fix::StcBuilder s("Stand_full");
+    s.Float(kStrengthId, m3fix::Block<f32>({0, 1000}, {0.0f, 8.0f}));
+    mb.Sequence("Stand", 0, 1000, {mb.AddStc(s.Build())});
+    m3::Model model = mb.Build();
+    m3::DisplacementMaterial keyed;
+    keyed.strength = m3fix::Ref<f32>(kStrengthId, 0.0f);
+    m3::DisplacementMaterial still;
+    still.strength = m3fix::ConstRef(2.5f);
+    model.displacementMaterials = {keyed, still};
+
+    M3ModelAdapter a(std::move(model));
+    const auto fs = EvalAt(a, {Clip(0, 500)});
+    REQUIRE(fs.displaceStrengths.size() == 2);
+    CHECK(fs.displaceStrengths[0] == Approx(4.0f));
+    CHECK(fs.displaceStrengths[1] == Approx(2.5f));
+}

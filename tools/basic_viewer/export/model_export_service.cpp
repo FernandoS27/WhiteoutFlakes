@@ -415,6 +415,11 @@ u32 ModelExportService::ClothsAsBones() const {
     return 0;
 }
 
+u32 ModelExportService::SoftClips() const {
+    const wem::Document* held = HeldDocument();
+    return held ? static_cast<u32>(wem::UnbakedSoftClips(*held).size()) : 0u;
+}
+
 u32 ModelExportService::PhysicsClips() const {
     if (const wem::Document* held = HeldDocument())
         return static_cast<u32>(wem::UnbakedPhysicsClips(*held).size());

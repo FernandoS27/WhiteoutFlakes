@@ -137,10 +137,17 @@ bool RestsTheModel(Workspace workspace) {
 /// (mesh_pose.h): the model stands in that pose rather than at its bind.
 /// The Physics workspace on an `.m3` actor: the editor simulates the bodies,
 /// so the actor's own rigid stage waits and the pose feed hands the mesh
-/// their bones (EDIT_MODE_SC2_PHYSICS_PLAN.md U2). Its cloth runs on.
+/// their bones (EDIT_MODE_SC2_PHYSICS_PLAN.md U2). Its cloth runs on. So do
+/// the Fracture's preview, whose pieces are the editor's bodies, and the Soft
+/// Body tool, whose deform reads the document's pose.
 bool HoldsNativeBodies(const DocumentState& state) {
-    return state.edit && state.mode == ViewerMode::Edit && state.workspace == Workspace::Physics &&
-           state.drawn->Arm() == edit::DrawnArm::M3;
+    if (!state.edit || state.mode != ViewerMode::Edit || state.drawn->Arm() != edit::DrawnArm::M3)
+        return false;
+    if (state.workspace == Workspace::Physics)
+        return true;
+    return state.workspace == Workspace::Workshop &&
+           ((state.workshop->tool == WorkshopState::Tool::Fracture && state.workshop->builtPreview != 0) ||
+            state.workshop->tool == WorkshopState::Tool::SoftBody);
 }
 
 bool NativeBodiesHeld(const model::Actor& actor) {
@@ -150,7 +157,7 @@ bool NativeBodiesHeld(const model::Actor& actor) {
 /// Behind by bodies, joints and rigs alone while the actor's rigid stage
 /// waits: the feed shows them, and the rebuild is owed to the way out (K5).
 bool BehindByBodies(DocumentState& state, const model::Actor* actor) {
-    if (!actor || !NativeBodiesHeld(*actor))
+    if (!actor || !NativeBodiesHeld(*actor) || state.workspace != Workspace::Physics)
         return false;
     edit::EditSession& session = *state.edit;
     return session.Stale() &&

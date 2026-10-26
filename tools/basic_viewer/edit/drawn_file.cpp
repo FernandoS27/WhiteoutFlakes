@@ -293,9 +293,17 @@ DrawnFile::~DrawnFile() = default;
 
 bool DrawnFile::Live(LiveKind kind) const {
     // An `.mdx` actor takes every live write the editor has; an `.m3` one its
-    // geometry (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.2), and the rest shows
-    // through the rebuild (EDIT_MODE_SC2_PROFILE_PLAN.md S3.5).
-    return arm_ == DrawnArm::Mdx || kind == LiveKind::Geometry;
+    // geometry (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.2) and the soft bodies'
+    // deforms, and the rest shows through the rebuild
+    // (EDIT_MODE_SC2_PROFILE_PLAN.md S3.5).
+    return arm_ == DrawnArm::Mdx || kind == LiveKind::Geometry || kind == LiveKind::SoftDeforms;
+}
+
+void DrawnFile::ToDrawnBasis(std::span<Vector3f> vectors) const {
+    if (arm_ != DrawnArm::M3)
+        return;
+    for (Vector3f& v : vectors)
+        v = wem::M3VertexBasis(v);
 }
 
 bool DrawnFile::WriteGeometry(renderer::RenderService& service, u32 actor, u32 part, const wem::Mesh& mesh,

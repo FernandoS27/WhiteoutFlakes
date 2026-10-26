@@ -335,9 +335,9 @@ struct WorkshopState {
 /// Whether a session editing @p profile is offered @p tool
 /// (EDIT_MODE_SC2_PROFILE_PLAN.md P13), as `WorkspaceOffered` is for the
 /// workspaces. Under StarCraft II and Heroes: the animation tools, Reduce
-/// Bones and the Scene Rescaler and Merger (EDIT_MODE_SC2_SCENE_TOOLS_DESIGN.md);
-/// Fracture and Soft Body come with the Physics workspace (S8), and the
-/// Portrait Maker never, since it makes Warcraft III's portrait.
+/// Bones, the Scene Rescaler and Merger (EDIT_MODE_SC2_SCENE_TOOLS_DESIGN.md),
+/// Fracture and Soft Body (S8.5); the Portrait Maker never, since it makes
+/// Warcraft III's portrait.
 inline bool WorkshopToolOffered(::whiteout::models::wem::ProfileId profile, WorkshopState::Tool tool) {
     if (!::whiteout::models::wem::IsStarCraft(profile))
         return true;
@@ -350,6 +350,8 @@ inline bool WorkshopToolOffered(::whiteout::models::wem::ProfileId profile, Work
     case WorkshopState::Tool::ReduceBones:
     case WorkshopState::Tool::SceneRescale:
     case WorkshopState::Tool::SceneMerge:
+    case WorkshopState::Tool::Fracture:
+    case WorkshopState::Tool::SoftBody:
         return true;
     default:
         return false;

@@ -228,11 +228,27 @@ void WriteLayerConstants(DrawCb& c, const M3Surface& surf,
 }
 
 // CDisplacementMaterial_ApplyForDraw (0x1028B89F8): p_vStrength2D is the DIS_
-// strength x the fade x 0.1 over the viewport's size in pixels.
-Vector4f DisplaceParams(const M3Surface& surf, f32 fade, i32 width, i32 height) {
-    return {surf.displaceStrength * fade * 0.1f, width > 0 ? 1.0f / static_cast<f32>(width) : 0.0f,
-            height > 0 ? 1.0f / static_cast<f32>(height) : 0.0f,
+// strength x the fade x 0.1 over the camera's +596/+600, the view's width and
+// height at unit depth (2 tan(fov/2), `0x1027F5ED0`), so the pull is strength x
+// 0.1 game units at the surface's depth. Orthographic, they are the view's
+// width and height in game units (`0x1027F5750`).
+Vector4f DisplaceParams(f32 strength, f32 fade, const Matrix44f& proj, f32 worldScale) {
+    const f32 units = proj.data[3][3] != 0.0f ? worldScale : 1.0f;
+    return {strength * fade * 0.1f, 0.5f * proj.data[0][0] * units, 0.5f * proj.data[1][1] * units,
             1.0f / M3StandardShading::kDistortionGain};
+}
+
+// The frame's strength of the DIS_ @p surf draws: every shipped one is keyed.
+f32 DisplaceStrength(const M3Surface& surf, const model::RenderModel* render) {
+    const auto at = static_cast<usize>(surf.displaceIndex);
+    if (render && surf.displaceIndex >= 0 && at < render->displaceStrengths.size())
+        return render->displaceStrengths[at];
+    return surf.displaceStrength;
+}
+
+// The format the frame's distortion buffer has.
+gfx::Format DistortionFormat(const distortion::DistortionService* ds) {
+    return ds ? ds->BufferFormat() : distortion::DistortionService::kBufferFormat;
 }
 
 // Every pool register, every draw — which of them survive into the compiled PS
@@ -816,6 +832,9 @@ bool M3StandardShading::ResolveSkinned(const render_detail::RenderableView& view
                                        const GPUGeoset& geo) const {
     if (geo.bonePaletteCb == gfx::BufferHandle::Invalid)
         return false;
+    // A host deform's positions are posed already (the editor's soft bodies).
+    if (geo.deformActive)
+        return false;
     if (geo.layoutId == core::VertexLayoutCache::kWc3Interleaved)
         return false;
     const auto& layouts = rs_.Pipeline().VertexLayouts();
@@ -983,7 +1002,7 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         key.extraRtvCount = 0;
         key.pass = 2;
     } else if (displace) {
-        key.rtv = distortion::DistortionService::kBufferFormat;
+        key.rtv = DistortionFormat(rs_.GetDistortionService());
         extra[0] = extra[1] = extra[2] = gfx::Format::Unknown;
         key.extraRtvCount = 0;
         key.pass = 3;
@@ -1052,8 +1071,10 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         }
         WriteLayerConstants(*c, *surf, item.view->textures, item.view->texAnimPalette,
                             item.view->layerMapAlphaPalette, item.view->layerColorPalette);
-        c->modelTint = {item.view->materialTint.x, item.view->materialTint.y,
-                        item.view->materialTint.z, 1.0f};
+        // The geoset's colour: white from a file, a host's tint in the editor
+        // (a fracture's pieces, a frozen mesh's dimming).
+        c->modelTint = {item.view->materialTint.x * geo.geosetColor.x, item.view->materialTint.y * geo.geosetColor.y,
+                        item.view->materialTint.z * geo.geosetColor.z, 1.0f};
         const f32 worldScale = ctx.profile ? ctx.profile->WorldScale() : 1.0f;
         const bool soft = surf->depthBlend && ctx.softDepth != gfx::TextureHandle::Invalid;
         c->worldParams = {worldScale > 0.0f ? 1.0f / worldScale : 1.0f,
@@ -1061,7 +1082,8 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         if (displace) {
             // worldParams.y: the depth fix (the copy is bound).
             c->worldParams.y = ctx.softDepth != gfx::TextureHandle::Invalid ? 1.0f : 0.0f;
-            c->displaceParams = DisplaceParams(*surf, modelAlpha, ctx.viewportWidth, ctx.viewportHeight);
+            c->displaceParams =
+                DisplaceParams(DisplaceStrength(*surf, item.view->model), modelAlpha, ctx.projection, worldScale);
         }
         if (volume)
             c->displaceParams = {item.view->model ? VolumeDensity(*surf, *item.view->model) : surf->volumeDensity,
@@ -1271,7 +1293,7 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
     // calls planar ribbons dual-sided.
     key.twoSided = true;
     if (distortion) {
-        key.rtv = distortion::DistortionService::kBufferFormat;
+        key.rtv = DistortionFormat(rs_.GetDistortionService());
         key.extra0 = key.extra1 = key.extra2 = gfx::Format::Unknown;
         key.extraRtvCount = 0;
         key.displace = true;
@@ -1330,8 +1352,8 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
                           soft ? surf->depthBlendFalloff * worldScale : 0.0f, 0.0f, 0.0f};
         if (distortion) {
             c->worldParams.y = sceneDepth != gfx::TextureHandle::Invalid ? 1.0f : 0.0f;
-            c->displaceParams = DisplaceParams(*surf, modelAlpha, rs_.Pipeline().Width(),
-                                               rs_.Pipeline().Height());
+            c->displaceParams =
+                DisplaceParams(DisplaceStrength(*surf, &actor.render), modelAlpha, frame.projection, worldScale);
         }
         gfxDev->UnmapBuffer(drawCb_);
     }

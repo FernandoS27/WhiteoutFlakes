@@ -678,6 +678,7 @@ struct RenderModel {
     std::vector<FrameState::ProjectorState> activeProjectors;
     std::vector<f32> compositeWeights;
     std::vector<f32> volumeDensities;
+    std::vector<f32> displaceStrengths;
     std::vector<FrameState::LensFlareState> activeLensFlares;
 
     MeshOverlayActorState overlay;

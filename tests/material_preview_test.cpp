@@ -7,6 +7,7 @@
 // adapter reads it: the material, the textures (a replaceable keeping its id),
 // the clips, the sample's geometry.
 
+#include "edit/material_edits.h"
 #include "edit/material_preview.h"
 
 #include <whiteout/models/mdx/structures.h>
@@ -317,4 +318,44 @@ TEST_CASE("the sample carries the model's widest UV set count", "[material_previ
     const auto preview = edit::BuildMaterialPreviewDocument(source, 0, wem::ProfileId::Wc3Classic, 1, {});
     REQUIRE(preview.has_value());
     CHECK(UvSets(preview->models[0].meshes[0]) == 2u);
+}
+
+TEST_CASE("a StarCraft composite's preview draws the materials its sections name", "[material_preview]") {
+    ::whiteout::m3::Model model;
+    model.name = "sc2";
+    ::whiteout::m3::StandardMaterial standard;
+    standard.name = "painted";
+    standard.flags = ::whiteout::m3::MaterialFlag::GeometryVisible;
+    ::whiteout::m3::TextureLayer diffuse;
+    diffuse.texturePath = "diffuse.dds";
+    diffuse.mapAlpha.initValue = 1.0f;
+    diffuse.rgbMultiply.initValue = 1.0f;
+    standard.diffuseLayer = diffuse;
+    model.standardMaterials.push_back(standard);
+    ::whiteout::m3::MaterialMap entry;
+    entry.materialType = ::whiteout::m3::MaterialType::Standard;
+    model.materialMaps.push_back(entry);
+    wem::Result<wem::Document> converted = wem::M3Converter{}.fromM3(model, wem::ProfileId::Sc2);
+    REQUIRE(converted.ok());
+    wem::Document source = std::move(*converted.value);
+    const u32 sections[] = {0u};
+    const edit::MaterialAddEdit made =
+        edit::AddM3Material(source, 0, wem::native::M3MaterialKind::Composite, wem::kInvalidIndex, sections);
+    REQUIRE_FALSE(made.empty());
+
+    const auto preview = edit::BuildMaterialPreviewDocument(source, 0, wem::ProfileId::Sc2, made.slot, {});
+    REQUIRE(preview.has_value());
+    const wem::Model& target = preview->models[0];
+    // The composite at 0, the material its section draws after it, then the
+    // backdrop's two.
+    REQUIRE(target.materialSlots.size() == 4u);
+    CHECK(target.materialSlots[0] == source.models[0].materialSlots[made.slot]);
+    CHECK(target.materialSlots[1] == source.models[0].materialSlots[0]);
+    const wem::Material* composite = wem::Resolve(target, 0, wem::ProfileId::Sc2);
+    REQUIRE(composite != nullptr);
+    const auto& block = std::get<wem::native::M3Material>(composite->Native());
+    CHECK(std::get<wem::native::M3Composite>(block.body).sections.at(0).materialIndex == 1u);
+    const wem::Material* drawn = wem::Resolve(target, 1, wem::ProfileId::Sc2);
+    REQUIRE(drawn != nullptr);
+    CHECK(wem::SameReflected(*drawn, *wem::Resolve(source.models[0], 0, wem::ProfileId::Sc2)));
 }

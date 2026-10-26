@@ -467,8 +467,10 @@ void D3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
     const f32 elementAlpha = geo.geosetAlpha * item.view->parentVisibility;
 
     PsoKey key;
-    key.rtv = distortionPass ? distortion::DistortionService::kBufferFormat
-                             : rs_.Pipeline().SceneTargetFormat();
+    const auto* ds = rs_.GetDistortionService();
+    key.rtv = !distortionPass ? rs_.Pipeline().SceneTargetFormat()
+              : ds            ? ds->BufferFormat()
+                              : distortion::DistortionService::kBufferFormat;
     key.dsv = rs_.Pipeline().DepthStencilFormat();
     gfx::Format extra[3] = {gfx::Format::Unknown, gfx::Format::Unknown, gfx::Format::Unknown};
     // One target. The distortion buffer is a side buffer, not the scene, and a

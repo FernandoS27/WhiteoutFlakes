@@ -55,9 +55,10 @@ u32 LayerWrapFlags(const TextureLayer& layer) {
 
 /// psmateriallayer.fx CalcFresnelTerm's constants, straight off the LAYR.
 ///
-/// `fresnelMin`/`fresnelMax` are the term's output range, so they reach the
-/// shader as the bias/scale pair `saturate(f * scale + bias)` wants — see
-/// M3Layer::fresnelExponentBiasScale.
+/// `fresnelMin`/`fresnelMax` ARE the bias/scale pair `saturate(f * scale +
+/// bias)` wants: the engine uploads LAYR +420..+428 verbatim
+/// (`Material_UploadLayerFresnelTransform`), and Star2Exporter writes max - min
+/// into the second (`ExportFresnelMinMax`) — see M3Layer::fresnelExponentBiasScale.
 ///
 /// The transform is the mask and translation only. Retail also composes two
 /// rotations (`fresnelRotation`, a yaw/pitch pair) about axes it takes from the
@@ -72,8 +73,7 @@ void ResolveFresnel(const TextureLayer& layer, M3Layer& out) {
     out.fresnelMode = static_cast<u8>(layer.fresnelMode);
     if (out.fresnelMode == 0)
         return;
-    out.fresnelExponentBiasScale = {layer.fresnelExponent, layer.fresnelMin,
-                                    layer.fresnelMax - layer.fresnelMin};
+    out.fresnelExponentBiasScale = {layer.fresnelExponent, layer.fresnelMin, layer.fresnelMax};
     const u32 f = static_cast<u32>(layer.flags);
     out.fresnelSaturate = (f & kLayerFresnelSaturate) != 0;
     if ((f & static_cast<u32>(TextureLayerFlag::FresnelTransform)) == 0)
@@ -121,6 +121,7 @@ void ResolveDisplacementMaterial(const Model& model, u32 matmIndex,
     s.kind = M3SurfaceKind::Displacement;
     s.blendMode = BlendMode::AlphaBlend;
     s.priority = static_cast<i32>(dis.priority);
+    s.displaceIndex = static_cast<i32>(map.materialIndex);
     s.displaceStrength = dis.strength.initValue;
     const auto take = [&](const std::optional<TextureLayer>& src, u32 slot) {
         if (!src || !io::M3LayerActive(*src))

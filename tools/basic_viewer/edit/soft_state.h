@@ -26,6 +26,8 @@ struct SoftState {
     /// chosen points change, until the user sets one.
     SoftMakeOptions form;
     bool detailByHand = false;
+    /// The form's profile defaults given (`SoftCopiesEveryBone`), once.
+    bool formSeeded = false;
 
     /// *Paint softness* (§5.2): Skin's four ways, a radius in pixels. A body
     /// starts soft all over, so the brush starts by taking softness away.

@@ -53,8 +53,8 @@ enum class NameProblem : u8 { None, Empty, Taken };
 /// the name is the join key `slotIndex` and `addSlot` look up).
 NameProblem CheckMaterialName(const wem::Model& model, u32 slot, const std::string& name);
 
-/// "Material <n>", the first n no slot has.
-std::string NewMaterialName(const wem::Model& model);
+/// "<base> <n>", the first n no slot has.
+std::string NewMaterialName(const wem::Model& model, const char* base = "Material");
 
 /// "<name> copy", then "<name> copy 2", ...
 std::string CopyMaterialName(const wem::Model& model, const std::string& name);
@@ -538,6 +538,59 @@ std::span<const M3LayerSlot> M3LayerSlots();
 wem::native::M3TextureLayer FreshM3Layer(const wem::Document& document, u32 model, wem::ProfileId profile,
                                          u32 texture);
 
+/// A layer slot of any StarCraft material kind, as its form lists it: the
+/// Art Tools' name for it, what it does, the name `material_m3_layer` gives
+/// it, and how a layer Fill makes there reads its texture.
+struct M3SlotInfo {
+    const char* key;
+    const char* tip;
+    const char* command;
+    wem::native::M3ColorChannelSelect channels = wem::native::M3ColorChannelSelect::RGB;
+    wem::native::M3UVMappingMode mapping = wem::native::M3UVMappingMode::ExplicitUV0;
+    /// The game reads the path alone (Splat terrain bake).
+    bool pathOnly = false;
+};
+/// The slots @p block's form shows, in its record's order: a slot's place is
+/// its number for @ref M3LayerAt. A Volume's noise maps, which the Art Tools
+/// do not show, are past them.
+std::span<const M3SlotInfo> M3SlotsOf(const wem::native::M3Material& block);
+/// Layer slot @p slot of @p block, of whatever kind; null past its last.
+std::optional<wem::native::M3TextureLayer>* M3LayerAt(wem::native::M3Material& block, u32 slot);
+const std::optional<wem::native::M3TextureLayer>* M3LayerAt(const wem::native::M3Material& block, u32 slot);
+
+/// The kinds New makes on a StarCraft II or Heroes model (the Art Tools'
+/// material types), in the order its menu lists them.
+struct M3NewKind {
+    wem::native::M3MaterialKind kind;
+    const char* key;
+    /// What the kind is for, and what New makes of it.
+    const char* tip;
+    const char* made;
+    /// The material Name it starts as, "<name> <n>".
+    const char* name;
+    /// Made over the selected texture, and refused without one.
+    bool needsTexture = false;
+};
+std::span<const M3NewKind> M3NewKinds();
+
+/// @p kind as the Art Tools make a new one (their parameter defaults), for
+/// @p profile's set of @p model. @p texture, a document texture or
+/// `kInvalidIndex`, is a Displacement's normal map or a Splat terrain bake's
+/// diffuse; @p sections are the slots a Composite draws, at full opacity.
+wem::native::M3Material NewM3Block(const wem::Document& document, u32 model, wem::ProfileId profile,
+                                   wem::native::M3MaterialKind kind, u32 texture, std::span<const u32> sections = {});
+
+/// New ▸ <kind> on a StarCraft model: a slot named for the kind, bound in each
+/// StarCraft II and Heroes set the document carries to `NewM3Block`. A
+/// Standard is `AddMaterial`'s, in every game's set; another kind has no
+/// Warcraft III form, so those sets leave the slot unbound (Add to <profile>
+/// binds it). Empty for a Standard without a texture.
+MaterialAddEdit AddM3Material(wem::Document& document, u32 model, wem::native::M3MaterialKind kind, u32 texture,
+                              std::span<const u32> sections = {});
+/// Whether a Composite can draw slot @p slot in @p profile: one the profile
+/// binds to a Standard, Displacement, Terrain or Creep, as the Art Tools allow.
+bool M3SectionAllowed(const wem::Model& model, wem::ProfileId profile, u32 slot);
+
 /// A StarCraft material's block written and its common view re-derived
 /// (`M3Converter::setMaterialBlock`), with no journal entry: a held gesture.
 bool ApplyM3MaterialBlock(wem::Document& document, u32 model, wem::ProfileId profile, u32 material,
@@ -546,6 +599,34 @@ bool ApplyM3MaterialBlock(wem::Document& document, u32 model, wem::ProfileId pro
 /// Empty when the library refuses the block or nothing changed.
 MaterialValueEdit SetM3MaterialBlock(wem::Document& document, u32 model, wem::ProfileId profile, u32 material,
                                      const wem::native::M3Material& block, std::string* why = nullptr);
+
+/// A layer's fresnel as the Art Tools' SC2 Bitmap shows it. The file holds what
+/// Star2Exporter derives from it (`ExportFresnelMinMax`,
+/// `ExportFresnelRotationAndMask`): the mode folded to standard or inverted,
+/// min and max as the shader's bias and scale, a constant mode as a fixed
+/// direction, the mask as one minus itself, and the transform bits.
+struct M3Fresnel {
+    enum class Mode : u8 { None, Standard, Inverted, ConstantStandard, ConstantInverted };
+    Mode mode = Mode::None;
+    f32 exponent = 1.0f;
+    f32 min = 0.0f;
+    f32 max = 1.0f;
+    /// Fades in from 0 to 1 between min and max rather than spanning them.
+    /// The file keeps no such bit: it is read back from bias and scale, and
+    /// @p preferClamp settles the one pair both readings give alike.
+    bool clampPosition = false;
+    bool noMirror = false;  ///< LAYR 0x20000: one side of the mesh only.
+    bool localSpace = false; ///< LAYR 0x10000: turns with the model.
+    Vector2f rotation{0.0f, 0.0f};    ///< Yaw and pitch, in degrees.
+    Vector3f mask{0.0f, 0.0f, 0.0f}; ///< Per axis, 1 holds the term still.
+};
+M3Fresnel ReadM3Fresnel(const wem::native::M3TextureLayer& layer, bool preferClamp = false);
+void WriteM3Fresnel(const M3Fresnel& fresnel, wem::native::M3TextureLayer& layer);
+
+/// The normal blending (`MAT_` v19+) of @p standard switched to @p masks of its
+/// two masks (0, 1 or 2): its two bits, and the four factors per mask the game
+/// requires with them. A mask newly on weighs its red channel.
+void SetM3NormalBlend(wem::native::M3Standard& standard, u32 masks);
 
 /// What restoring a MADD makes of it, as the view restores it: the record's
 /// own standard (exact), a likeness inferred from its shader graph, or none.

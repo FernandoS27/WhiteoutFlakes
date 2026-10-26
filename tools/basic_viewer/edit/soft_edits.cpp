@@ -17,6 +17,7 @@
 #include <whiteout/models/wem/physics/soft_drip.h>
 #include <whiteout/models/wem/physics/soft_modes.h>
 #include <whiteout/models/wem/physics/soft_run.h>
+#include <whiteout/models/wem/profile.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 #include <whiteout/models/wem/rigging/detect.h>
 
@@ -645,6 +646,10 @@ std::vector<wem::SoftMeshPoints> SoftRegionOfBody(const wem::Model& model, u32 b
             out.push_back(std::move(part));
     }
     return out;
+}
+
+bool SoftCopiesEveryBone(wem::ProfileId profile) {
+    return wem::Profile(profile).physics.switches;
 }
 
 PhysicsEdit MakeSoft(wem::Document& document, u32 model, wem::ProfileId profile,

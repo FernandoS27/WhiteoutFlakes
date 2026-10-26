@@ -858,7 +858,10 @@ MaterialPanel::LibraryState MaterialPanel::Library() const {
     const wem::Model& model = document.models[session->ModelIndex()];
     const edit::MaterialSelection& picks = session->MaterialPicks();
     if (tab_ == Tab::Materials) {
-        state.canNew = picks.texture < document.textures.size();
+        // A StarCraft model's New is a menu of kinds, some needing no texture.
+        state.texture = picks.texture < document.textures.size();
+        state.kinds = wem::IsStarCraft(session->Profile());
+        state.canNew = state.texture || state.kinds;
         state.newRefusalKey = state.canNew ? nullptr : "mat.new.no_texture";
         const bool row = picks.slot < model.materialSlots.size();
         state.canCopy = state.canDelete = state.canRename = row;

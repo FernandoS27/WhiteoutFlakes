@@ -455,7 +455,8 @@ private:
     ///        own CPU-writable vertex buffer, and mark it unskinned.
     void UploadGeosetDeforms();
     void PrepareRibbons(std::vector<RibbonDrawUnit>& out, bls::FrameInputs& outFrame);
-    void DrawRibbonStrip(const RibbonDrawUnit& u, const bls::FrameInputs& frame);
+    void DrawRibbonStrip(const RibbonDrawUnit& u, const bls::FrameInputs& frame,
+                         bool distortionTarget = false);
     // `.m3` projectors, cut by the grid's plane into each actor's splat VB.
     void PrepareSplats(std::vector<SplatDrawUnit>& out, bls::FrameInputs& outFrame, f32 groundZ);
     void DrawSplat(const SplatDrawUnit& u, const bls::FrameInputs& frame);

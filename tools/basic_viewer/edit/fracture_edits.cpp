@@ -16,6 +16,7 @@
 #include <whiteout/models/wem/geometry/fracture/seeds.h>
 #include <whiteout/models/wem/geometry/hull.h>
 #include <whiteout/models/wem/meshes/remove.h>
+#include <whiteout/models/wem/native/m3_material.h>
 #include <whiteout/models/wem/physics/bake.h>
 #include <whiteout/models/wem/physics/cloth_cage.h>
 #include <whiteout/models/wem/physics/crossing.h>
@@ -384,7 +385,9 @@ RagdollCut CutRagdoll(wem::Document& document, u32 model, const fr::FractureResu
     out.carried.resize(broken.made.size());
 
     // The model's own bodies that can move, by node: members of a rig that is
-    // no fracture's and not *Never*.
+    // no fracture's and not *Never*, or bodies that switch themselves, as
+    // StarCraft II's do with no rig at all.
+    const wem::Game game = wem::GameOf(document.defaultProfile);
     std::vector<std::vector<u32>> on(tree.size());
     bool any = false;
     for (u32 b = 0; b < owner.physics.bodies.size(); ++b) {
@@ -398,7 +401,7 @@ RagdollCut CutRagdoll(wem::Document& document, u32 model, const fr::FractureResu
                 piece = piece || rig.fracture.has_value();
                 runs = runs || rig.start != wem::RigStart::Never;
             }
-        if (runs && !piece) {
+        if ((runs || SwitchesItself(owner.physics, body, game)) && !piece) {
             on[body.node].push_back(b);
             any = true;
         }
@@ -1038,7 +1041,11 @@ void FractureKeys(wem::Document& document, u32 model, u32 clip, u32 rig, u32 fie
         return;
     const u32 end = wem::ClipMs(document.clips[clip]);
     const u32 at = FractureStartMs(document, clip, physics);
-    const bool staggered = physics.release != FractureRelease::AllAtOnce;
+    // A game that switches each body itself (StarCraft II) reads no rig's
+    // drop where its own file is drawn: there every piece is keyed on its own,
+    // all at the start (a release *All at once* has every time 0).
+    const bool staggered =
+        physics.release != FractureRelease::AllAtOnce || wem::Profile(document.defaultProfile).physics.switches;
     u32 lastRelease = at;
     if (!staggered) {
         // The rig drops at the start and stays down to the clip's end.
@@ -1152,22 +1159,46 @@ void FractureSwap(wem::Document& document, u32 model, const fr::FractureResult& 
     if (!physics.wholeBefore || model >= document.models.size() || clip >= document.clips.size())
         return;
     wem::Model& owner = document.models[model];
-    const auto gated = [](const wem::Mesh& mesh) {
-        return std::any_of(mesh.sections.begin(), mesh.sections.end(),
-                           [](const wem::MeshSection& section) { return GateOf(section) != wem::kInvalidNode; });
+    // The one gate every section of @p mesh is drawn behind: none, a node, or
+    // `kMixed`.
+    constexpr u32 kMixed = wem::kInvalidNode - 1;
+    const auto gateOf = [](const wem::Mesh& mesh) {
+        u32 found = mesh.sections.empty() ? wem::kInvalidNode : GateOf(mesh.sections.front());
+        for (const wem::MeshSection& section : mesh.sections)
+            if (GateOf(section) != found)
+                return kMixed;
+        return found;
     };
+    // StarCraft hides a bone's subtree with it, so the pair hangs under the
+    // gate the targets already have and a target its model hides stays hidden
+    // (an `.m3` gates nearly every batch). Warcraft III has one gate a geoset:
+    // a gated target is left as it is.
+    u32 under = wem::kInvalidNode;
+    if (wem::GameOf(document.defaultProfile) == wem::Game::StarCraft) {
+        std::map<u32, u32> shared;
+        for (u32 t = 0; t < broken.sources.size() && t * 2 < broken.made.size(); ++t)
+            if (broken.made[t * 2] < owner.meshes.size())
+                if (const u32 at = gateOf(owner.meshes[broken.made[t * 2]]); at != kMixed)
+                    ++shared[at];
+        u32 most = 0;
+        for (const auto& [at, count] : shared)
+            if (count > most && (at == wem::kInvalidNode || at < owner.nodes.size())) {
+                most = count;
+                under = at;
+            }
+    }
     std::vector<u32> targets;
     for (u32 t = 0; t < broken.sources.size() && t * 2 < broken.made.size(); ++t) {
         const u32 whole = broken.sources[t];
         const u32 outside = broken.made[t * 2];
-        if (whole < owner.meshes.size() && outside < owner.meshes.size() && !gated(owner.meshes[outside]))
+        if (whole < owner.meshes.size() && outside < owner.meshes.size() && gateOf(owner.meshes[outside]) == under)
             targets.push_back(t);
     }
     if (targets.empty())
         return;
 
-    // A gate: a helper at the root whose visibility rests at @p rest, which is
-    // what every clip that does not key it plays.
+    // A gate: a helper whose visibility rests at @p rest, which is what every
+    // clip that does not key it plays.
     const auto gate = [&](const char* suffix, f32 rest, u32& channel) {
         wem::Node node;
         const std::string name = physics.name + suffix;
@@ -1175,7 +1206,7 @@ void FractureSwap(wem::Document& document, u32 model, const fr::FractureResult& 
                                        [&](const wem::Node& each) { return each.name == name; });
         node.name = taken ? UniqueNodeName(owner.nodes, name) : name;
         node.kind = wem::NodeKind::Helper;
-        node.parent = wem::kInvalidNode;
+        node.parent = under;
         const u32 index = AddNode(owner.nodes, std::move(node)).node;
         wem::AnimChannel visible;
         visible.id = owner.animChannels.nextFreeId();
@@ -1366,6 +1397,29 @@ u32 MakeFillingMaterial(wem::Document& document, u32 model, const FractureSettin
     return made.slot;
 }
 
+u32 AddPlainPieceMaterial(wem::Document& document, u32 model, wem::ProfileId profile) {
+    // The particle default is the Art Tools' SC2 Color layer, white: drawn lit,
+    // opaque and shadowed here.
+    const MaterialAddEdit added = AddMaterial(document, model, wem::kInvalidIndex, MaterialUse::Particles);
+    const wem::ProfileMaterialSet* set = added.empty() ? nullptr : document.models[model].setFor(profile);
+    if (!set || added.slot >= set->slotBindings.size() || set->slotBindings[added.slot].byLook.empty())
+        return wem::kInvalidIndex;
+    const u32 material = set->slotBindings[added.slot].byLook[0];
+    const auto* found = std::get_if<wem::native::M3Material>(&set->materials[material].Native());
+    if (!found || !std::holds_alternative<wem::native::M3Standard>(found->body))
+        return wem::kInvalidIndex;
+    wem::native::M3Material block = *found;
+    auto& standard = std::get<wem::native::M3Standard>(block.body);
+    using MaterialFlag = wem::native::M3MaterialFlag;
+    standard.blendMode = wem::native::M3BlendMode::Opaque;
+    standard.flags = static_cast<wem::native::M3MaterialFlag>(
+        static_cast<u32>(standard.flags) &
+        ~(static_cast<u32>(MaterialFlag::Unshaded) | static_cast<u32>(MaterialFlag::NoShadowsCast) |
+          static_cast<u32>(MaterialFlag::NoShadowsReceive)));
+    ApplyM3MaterialBlock(document, model, profile, material, block);
+    return added.slot;
+}
+
 bool DropFillingMaterial(wem::Document& document, u32 model, u32 slot) {
     if (model >= document.models.size() || slot >= document.models[model].materialSlots.size())
         return false;
@@ -1458,11 +1512,15 @@ bool Unfracture(wem::Document& document, u32 model, u32 rig, bool keepFilling) {
     if (!gates.empty()) {
         std::vector<u32> meshes = recipe.made;
         meshes.insert(meshes.end(), recipe.sources.begin(), recipe.sources.end());
+        // A pair hung under a gate the meshes had (StarCraft) gives it back.
         for (const u32 mesh : meshes)
             if (mesh < owner.meshes.size())
                 for (wem::MeshSection& section : owner.meshes[mesh].sections)
-                    if (std::find(gates.begin(), gates.end(), GateOf(section)) != gates.end())
+                    if (const u32 was = GateOf(section); std::find(gates.begin(), gates.end(), was) != gates.end()) {
                         ClearGate(section);
+                        if (const u32 parent = owner.nodes.nodes[was].parent; parent < owner.nodes.size())
+                            section.native.set(wem::kSectionVisibilityNode, static_cast<i64>(parent));
+                    }
         std::vector<u32> channels;
         for (const wem::AnimChannel& channel : owner.animChannels.channels)
             if (channel.target.kind == wem::TrackTarget::Kind::Node &&

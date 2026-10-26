@@ -1119,12 +1119,13 @@ float4 psM3DisplaceOffset(PSInput input, bool isFront : SV_IsFrontFace) : SV_Tar
     if ((flags & 512u) != 0u)
         strength *= saturate(input.vColor.a);
 
-    // The view depth in game units, as the game divides by it; the strength
-    // is in pixels (p_vStrength2D, p_vViewportScale taken as 1).
+    // The view depth in game units, as the game divides by it; .yz is the
+    // projection's (p_vStrength2D without the strength, p_vViewportScale 1).
+    // The game adds the view normal's up to V as it is, so a normal facing up
+    // pulls from below.
     let depth = max(abs(input.worldPos.w) * draw.worldParams.x, 1e-3);
     let vN = mul(float4(n, 0.0), pass.view).xyz;
-    float2 offset = float2(vN.x, -vN.y) * draw.displaceParams.yz *
-                    (draw.displaceParams.x * strength / depth);
+    float2 offset = vN.xy * draw.displaceParams.yz * (draw.displaceParams.x * strength / depth);
 
     if (draw.worldParams.y > 0.5)
     {
@@ -1136,7 +1137,8 @@ float4 psM3DisplaceOffset(PSInput input, bool isFront : SV_IsFrontFace) : SV_Tar
         if (scene < dot(input.worldPos.xyz, pass.depthAxis.xyz) + pass.depthAxis.w)
             offset = float2(0.0, 0.0);
     }
-    return float4(saturate(offset * draw.displaceParams.w * 0.5 + 0.5), 0.5, 1.0);
+    // Unclamped: the buffer is half float on a StarCraft frame.
+    return float4(offset * draw.displaceParams.w * 0.5 + 0.5, 0.5, 1.0);
 }
 
 // A VOL_ (psvolume.fx VolumeUniform). The thickness passes: every face adds

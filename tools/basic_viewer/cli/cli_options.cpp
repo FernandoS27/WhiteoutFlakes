@@ -446,10 +446,11 @@ constexpr std::array kOptions = {
             return Status{};
         }},
     Option{"--export-bake-physics", "", "", Group::Conversion, "",
-        "MDX, glTF, OBJ and FBX: bake the physics into every clip it moves in, as the Physics workspace does",
+        "MDX, glTF, OBJ and FBX: bake the physics into every clip it moves in, as the Physics workspace does; M3: "
+        "the soft bodies' clips",
         [](CliOptions& o, Values, std::vector<std::string>&) {
             o.convert.mdx.bakePhysics = o.convert.gltf.bakePhysics = o.convert.obj.bakePhysics =
-                o.convert.fbx.bakePhysics = true;
+                o.convert.fbx.bakePhysics = o.convert.m3.bakePhysics = true;
             return Status{};
         }},
     Option{"--export-cloth-detail", "", "s", Group::Conversion, "<low|medium|high|ultra|full>",

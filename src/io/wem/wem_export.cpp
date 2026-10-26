@@ -1342,6 +1342,9 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
     staging.skinProfile = options.skinProfile;
     staging.reduceKeys = options.reduceKeys;
     staging.bakedKeys = options.bakedKeys;
+    staging.bakePhysics = options.bakePhysics;
+    staging.bakeHooksFor = options.bakeHooksFor;
+    staging.bakeRuns = options.bakeRuns;
     staging.progress = options.progress;
     if (options.rescale) {
         staging.rescale = wem::RescaleFactorBetween(document.defaultProfile, options.profile);

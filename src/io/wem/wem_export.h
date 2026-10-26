@@ -395,6 +395,11 @@ struct M3ExportOptions {
     /// Baked clips as their keys (`WemStagingOptions::bakedKeys`); off, from
     /// their source with live physics.
     bool bakedKeys = false;
+    /// The soft bodies' clips baked at export (`WemStagingOptions::bakePhysics`):
+    /// the game runs its own bodies and cloth, but no soft body.
+    bool bakePhysics = false;
+    std::function<wem::BakeHooks()> bakeHooksFor;
+    std::vector<std::shared_ptr<const wem::BakeRun>> bakeRuns;
     /// What the staging says as it goes (`WemStagingOptions::progress`).
     const ExportProgress* progress = nullptr;
 };

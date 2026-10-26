@@ -2551,16 +2551,37 @@ void Ribbon::BuildLibraryGroup() {
                              i18n::tr(textures ? "tex.new" : "mat.new"), library.canNew);
         const ui::PopupAnchor newAnchor = ui::ItemPopupAnchor();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip("%s", i18n::tr(library.newRefusalKey
-                                                 ? library.newRefusalKey
-                                                 : (textures ? "tex.new.tip" : "mat.new.tip")));
+            ImGui::SetTooltip("%s", i18n::tr(library.newRefusalKey ? library.newRefusalKey
+                                             : textures            ? "tex.new.tip"
+                                             : library.kinds       ? "mat.new.m3.tip"
+                                                                   : "mat.new.tip"));
         if (pressedNew) {
             // A texture comes from somewhere, so its New is the three places
-            // it can come from (§5.1); a material's is one click.
+            // it can come from (§5.1); a material's is one click, but for a
+            // StarCraft model, whose New picks one of the Art Tools' kinds.
             if (textures)
                 ImGui::OpenPopup("##texturenew");
+            else if (library.kinds)
+                ImGui::OpenPopup("##materialnew");
             else
                 materialPanel_.NewMaterial();
+        }
+        if (ShotHolds("##materialnew"))
+            ImGui::OpenPopup("##materialnew", ImGuiPopupFlags_NoReopen);
+        ui::SetNextPopupUnder(newAnchor);
+        if (ImGui::BeginPopup("##materialnew")) {
+            for (const edit::M3NewKind& kind : edit::M3NewKinds()) {
+                const bool refused = kind.needsTexture && !library.texture;
+                if (ImGui::MenuItem(i18n::tr(kind.key), nullptr, false, !refused))
+                    materialPanel_.NewM3Material(kind.kind);
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                    if (refused)
+                        ImGui::SetTooltip("%s", i18n::tr("mat.new.no_texture"));
+                    else
+                        ImGui::SetTooltip("%s\n\n%s", i18n::tr(kind.tip), i18n::tr(kind.made));
+                }
+            }
+            ImGui::EndPopup();
         }
         if (ShotHolds("##texturenew"))
             ImGui::OpenPopup("##texturenew", ImGuiPopupFlags_NoReopen);

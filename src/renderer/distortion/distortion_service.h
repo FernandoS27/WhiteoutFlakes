@@ -55,6 +55,11 @@ struct DistortionParams {
     /// belongs to) so this service stays free of the D3 headers.
     f32 strength = 0.03f;
 
+    /// Hold the offsets in half floats (@ref DistortionService::kWideBufferFormat).
+    /// For StarCraft II's `DIS_`, whose game samples the scene at the pulled UV
+    /// itself: its pulls run past any range eight bits could hold finely.
+    bool wideBuffer = false;
+
     /// Show the distortion buffer instead of the bent scene. The engine has no
     /// such view; this is ours, and it exists because an empty buffer and a
     /// buffer full of zero offsets are the same picture through the resolve.
@@ -113,6 +118,14 @@ public:
     /// takes a central DIFFERENCE, which quantises to nothing at 8 bits; this
     /// one reads the value itself.
     static constexpr gfx::Format kBufferFormat = gfx::Format::R8G8B8A8_UNORM;
+    /// The same encoding, unclamped and fine, for @ref DistortionParams::wideBuffer.
+    static constexpr gfx::Format kWideBufferFormat = gfx::Format::R16G16B16A16_FLOAT;
+
+    /// @brief The format the frame's buffer has, which every draw into it
+    ///        builds its pipeline for.
+    gfx::Format BufferFormat() const {
+        return params_.wideBuffer ? kWideBufferFormat : kBufferFormat;
+    }
 
     /// @brief Claim the scene for this frame; returns the texture it must be
     ///        drawn into instead of the caller's own target, or Invalid.
@@ -176,6 +189,7 @@ private:
     i32 targetW_ = 0;
     i32 targetH_ = 0;
     gfx::Format targetSceneFmt_ = gfx::Format::Unknown;
+    gfx::Format targetBufferFmt_ = gfx::Format::Unknown;
 
     gfx::SamplerHandle clampSampler_ = gfx::SamplerHandle::Invalid;
 

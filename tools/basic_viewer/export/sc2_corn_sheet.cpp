@@ -146,7 +146,8 @@ Layer Resolve(const std::optional<nat::M3TextureLayer>& src, Slot slot, const na
         f32 f = std::pow(0.0001f, src->fresnelExponent);
         if (fresnel == 2)
             f = 1.0f - f;
-        L.fresnel = std::clamp(f * (src->fresnelMax - src->fresnelMin) + src->fresnelMin, 0.0f, 1.0f);
+        // The pair is the term's bias and scale.
+        L.fresnel = std::clamp(f * src->fresnelMax + src->fresnelMin, 0.0f, 1.0f);
         notes.push_back("its fresnel layer is baked at a facing view");
         (void)kLayerFresnelSaturate;
     }

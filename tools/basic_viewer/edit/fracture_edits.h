@@ -277,6 +277,12 @@ u32 MakeFillingMaterial(wem::Document& document, u32 model, const FractureSettin
 /// after it renumbered. False when it stays.
 bool DropFillingMaterial(wem::Document& document, u32 model, u32 slot);
 
+/// A plain material of StarCraft's, lit, opaque and white, added to
+/// @p document for *Colours* to draw the pieces in: an `.m3` batch draws
+/// nothing without a material, so the tint colours this one. Its slot, or
+/// `kInvalidIndex`.
+u32 AddPlainPieceMaterial(wem::Document& document, u32 model, wem::ProfileId profile);
+
 /// The clips a bake of fracture clip @p clip runs (§11.4): it, and the Decay
 /// clips set up to come from it, in `BakeOrder`.
 std::vector<u32> FractureBakeClips(const wem::Document& document, u32 model, u32 clip);

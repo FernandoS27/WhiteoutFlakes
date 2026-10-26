@@ -186,6 +186,10 @@ public:
     /// Diablo III actor converted as its export converts it. 0 for anything
     /// else.
     u32 PhysicsClips() const;
+    /// The clips an export to a game with physics of its own still bakes, a
+    /// soft body moving in them (`wem::UnbakedSoftClips`): the held
+    /// document's. A Preview has no soft body.
+    u32 SoftClips() const;
 
     /// The cloths an export to a game without cloth writes as bones, whose
     /// *Cloth detail* the dialogs offer: the held document's baked in full

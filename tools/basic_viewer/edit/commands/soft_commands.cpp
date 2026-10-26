@@ -500,7 +500,7 @@ CommandResult SoftMake(CommandContext& context, const json::Value& json) {
     options.name = args.String("name");
     options.blend = args.Number("blend", options.blend);
     options.detail = static_cast<u32>(std::max(args.Number("detail", 0.0f), 0.0f));
-    options.copyAll = args.Bool("copy_all", false);
+    options.copyAll = args.Bool("copy_all", SoftCopiesEveryBone(session.Profile()));
     options.chainsAsTheyAre = args.Bool("chains_as_they_are", false);
     if (!args.Ok())
         return args.Failed();
@@ -1792,7 +1792,7 @@ void RegisterSoftCommands(CommandRegistry& r) {
             "model":{"type":"boolean","description":"Every point of the model."},
             "blend":{"type":"number","minimum":0,"maximum":0.5,"default":0.15},
             "detail":{"type":"integer","minimum":0,"maximum":96,"default":0},
-            "copy_all":{"type":"boolean","default":false,"description":"Copy every bone, so no key of the animation ever changes."},
+            "copy_all":{"type":"boolean","description":"Copy every bone, so no key of the animation ever changes. Default: on for StarCraft II and Heroes, whose export plays a clip's physics from its source, off elsewhere."},
             "chains_as_they_are":{"type":"boolean","default":false,"description":"Use bones with bones below them as they are: they only turn."},
             "inside_materials":{"description":"Material handles the body keeps clear of: a skeleton inside a slime."},
             "inside_meshes":{"description":"Mesh handles the body keeps clear of."},

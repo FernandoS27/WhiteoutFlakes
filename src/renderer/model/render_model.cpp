@@ -26,8 +26,10 @@ void RenderModel::ApplyGeosetStates(const FrameState& state) {
     for (i32 i = 0; i < (i32)state.geosetHidden.size() && i < (i32)gpuGeosets.size(); i++)
         gpuGeosets[i].hidden = state.geosetHidden[i] != 0;
 
-    for (i32 i = 0; i < (i32)state.geosetColors.size() && i < (i32)gpuGeosets.size(); i++)
-        gpuGeosets[i].geosetColor = state.geosetColors[i];
+    // A geoset the state colours nothing (an `.m3` has no geoset colour) is
+    // white again each frame: the host's scales below multiply this value.
+    for (i32 i = 0; i < (i32)gpuGeosets.size(); i++)
+        gpuGeosets[i].geosetColor = i < (i32)state.geosetColors.size() ? state.geosetColors[i] : Vector3f{1, 1, 1};
 
     for (i32 i = 0; i < (i32)state.geosetDyes.size() && i < (i32)gpuGeosets.size(); i++)
         gpuGeosets[i].dye = state.geosetDyes[i];
@@ -231,6 +233,7 @@ void RenderModel::ApplyLayerStates(const FrameState& state) {
     activeProjectors = state.projectors;
     compositeWeights = state.compositeWeights;
     volumeDensities = state.volumeDensities;
+    displaceStrengths = state.displaceStrengths;
     activeLensFlares = state.lensFlares;
 }
 

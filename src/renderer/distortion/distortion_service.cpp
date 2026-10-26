@@ -118,7 +118,7 @@ void DistortionService::Shutdown() {
 
     applyPso_ = blitPso_ = presentPso_ = gfx::PipelineHandle::Invalid;
     psoSceneFmt_ = psoOutputFmt_ = gfx::Format::Unknown;
-    targetSceneFmt_ = gfx::Format::Unknown;
+    targetSceneFmt_ = targetBufferFmt_ = gfx::Format::Unknown;
     redirected_ = false;
     written_ = false;
     targetW_ = targetH_ = 0;
@@ -129,23 +129,26 @@ void DistortionService::Shutdown() {
 bool DistortionService::EnsureTargets(i32 w, i32 h, gfx::Format sceneFormat) {
     if (!gfx_ || w <= 0 || h <= 0)
         return false;
-    if (buffer_ != gfx::TextureHandle::Invalid && targetW_ == w && targetH_ == h &&
-        targetSceneFmt_ == sceneFormat)
-        return true;
-
-    if (buffer_ != gfx::TextureHandle::Invalid)
-        gfx_->Destroy(buffer_);
-    if (sceneCopy_ != gfx::TextureHandle::Invalid)
-        gfx_->Destroy(sceneCopy_);
-
-    buffer_ = gfx_->CreateColorTarget(w, h, kBufferFormat);
-    // Matched to whatever the frame's scene colour actually is: SD writes gamma
-    // bytes to a UNORM target and HD writes an HDR float one, and the copy has
-    // to round-trip either without re-encoding.
-    sceneCopy_ = gfx_->CreateColorTarget(w, h, sceneFormat);
+    const bool sized = targetW_ == w && targetH_ == h;
+    // The buffer alone when only its format moved: a redirected scene may
+    // already be in the copy.
+    if (buffer_ == gfx::TextureHandle::Invalid || !sized || targetBufferFmt_ != BufferFormat()) {
+        if (buffer_ != gfx::TextureHandle::Invalid)
+            gfx_->Destroy(buffer_);
+        buffer_ = gfx_->CreateColorTarget(w, h, BufferFormat());
+        targetBufferFmt_ = BufferFormat();
+    }
+    if (sceneCopy_ == gfx::TextureHandle::Invalid || !sized || targetSceneFmt_ != sceneFormat) {
+        if (sceneCopy_ != gfx::TextureHandle::Invalid)
+            gfx_->Destroy(sceneCopy_);
+        // Matched to whatever the frame's scene colour actually is: SD writes gamma
+        // bytes to a UNORM target and HD writes an HDR float one, and the copy has
+        // to round-trip either without re-encoding.
+        sceneCopy_ = gfx_->CreateColorTarget(w, h, sceneFormat);
+        targetSceneFmt_ = sceneFormat;
+    }
     targetW_ = w;
     targetH_ = h;
-    targetSceneFmt_ = sceneFormat;
     return buffer_ != gfx::TextureHandle::Invalid && sceneCopy_ != gfx::TextureHandle::Invalid;
 }
 

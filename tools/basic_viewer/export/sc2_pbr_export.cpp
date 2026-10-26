@@ -1093,8 +1093,8 @@ void MaterialBake::CrossRimFresnel() {
             !IsAdditiveOp(emissiveOps_[slot])) {
             continue;
         }
-        if (layer->fresnelMin > layer->fresnelMax) {
-            continue; // a deliberately inverted ramp — facing-bright
+        if (layer->fresnelMax < 0.0f) {
+            continue; // a negative scale: an inverted ramp, facing-bright
         }
         rim = layer;
         break;
@@ -1136,8 +1136,9 @@ void MaterialBake::CrossRimFresnel() {
     const f32 peak = std::max({rimColor[0], rimColor[1], rimColor[2], 1.0f});
     fresnel.color = Vector3f{rimColor[0] / peak, rimColor[1] / peak, rimColor[2] / peak};
     fresnel.exponent = rim->fresnelExponent > 0.0f ? rim->fresnelExponent : 1.0f;
+    // The layer's pair is the term's bias and scale.
     fresnel.outMin = rim->fresnelMin;
-    fresnel.outMax = rim->fresnelMax > 0.0f ? rim->fresnelMax : 1.0f;
+    fresnel.outMax = rim->fresnelMax > 0.0f ? rim->fresnelMin + rim->fresnelMax : 1.0f;
     wem::MaterialFeature feature;
     feature.id = wem::NextFeatureId(derived.features);
     feature.layer = wem::kWholeMaterial;

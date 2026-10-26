@@ -2479,6 +2479,15 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         ribbon_.HoldPopupOpen("##file");
         return true;
     }
+    // New on a StarCraft model's Materials: the menu of the Art Tools' kinds.
+    if (panel == "edit-materials-new") {
+        if (!app.Edit().Enter())
+            return false;
+        app.Edit().SetWorkspace(Workspace::Materials);
+        materialPanel_.SelectTabForShot(0);
+        ribbon_.HoldPopupOpen("##materialnew");
+        return true;
+    }
     // Edit Model's question: how the conversion optimizes, asked as it runs.
     if (panel == "edit-entry") {
         ribbon_.HoldPopupOpen("##editmodel");
@@ -3274,6 +3283,62 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         if (model.meshes.empty() || model.meshes[0].sections.empty())
             return panel == "edit-materials";
         session->MaterialPicks().slot = model.meshes[0].sections[0].materialSlot;
+        // An `.m3` layer shot: WDX_MAT_SLOT names the material slot, and
+        // WDX_M3_SLOT the `MAT_` layer slot (0-17) its form opens on. The
+        // plain panel reads them too, for a form shown from its top.
+        if ((layerShot || panel == "edit-materials") && wem::IsStarCraft(session->Profile())) {
+            if (const char* at = std::getenv("WDX_MAT_SLOT"))
+                session->MaterialPicks().slot = static_cast<u32>(std::atoi(at));
+            if (const char* at = std::getenv("WDX_M3_SLOT"))
+                materialPanel_.SelectLayerForShot(static_cast<u32>(std::clamp(std::atoi(at), 0, 17)));
+            // WDX_M3_NEW: a material of that kind (displacement, composite,
+            // volume_noise, ...) made through New first, over texture 0 and,
+            // for a composite, drawing the WDX_MAT_SLOT material; its form is
+            // the one shown.
+            if (const char* made = std::getenv("WDX_M3_NEW")) {
+                session->MaterialPicks().texture = session->Document().textures.empty() ? wem::kInvalidIndex : 0u;
+                const auto& kinds = edit::M3NewKinds();
+                const auto kind = std::find_if(kinds.begin(), kinds.end(), [&](const edit::M3NewKind& k) {
+                    return std::string_view(k.key).substr(std::string_view("mat.m3.kind.").size()) == made;
+                });
+                if (kind == kinds.end())
+                    return false;
+                const u32 before = static_cast<u32>(model.materialSlots.size());
+                materialPanel_.NewM3Material(kind->kind);
+                if (session->Document().models[session->ModelIndex()].materialSlots.size() == before)
+                    return false;
+            }
+            // WDX_M3_FRESNEL: that layer given a clamped, masked fresnel
+            // first, through the form's own write.
+            if (std::getenv("WDX_M3_FRESNEL") != nullptr) {
+                const u32 slot = session->MaterialPicks().slot;
+                const wem::ProfileMaterialSet* set = model.setFor(session->Profile());
+                if (!set || slot >= set->slotBindings.size() || set->slotBindings[slot].byLook.empty())
+                    return false;
+                const u32 material = set->slotBindings[slot].byLook[0];
+                const auto* found = std::get_if<wem::native::M3Material>(&set->materials[material].Native());
+                if (!found || !std::holds_alternative<wem::native::M3Standard>(found->body))
+                    return false;
+                wem::native::M3Material block = *found;
+                const char* at = std::getenv("WDX_M3_SLOT");
+                const u32 layerSlot = at ? static_cast<u32>(std::clamp(std::atoi(at), 0, 17)) : 0u;
+                auto& layer = std::get<wem::native::M3Standard>(block.body).*edit::M3LayerSlots()[layerSlot].layer;
+                if (!layer)
+                    return false;
+                edit::M3Fresnel fresnel;
+                fresnel.mode = edit::M3Fresnel::Mode::Standard;
+                fresnel.exponent = 2.0f;
+                fresnel.min = 0.2f;
+                fresnel.max = 0.8f;
+                fresnel.clampPosition = true;
+                fresnel.noMirror = true;
+                fresnel.mask = Vector3f(0.0f, 0.0f, 0.5f);
+                edit::WriteM3Fresnel(fresnel, *layer);
+                if (!session->Commit(edit::SetM3MaterialBlock(session->Document(), session->ModelIndex(),
+                                                              session->Profile(), material, block)))
+                    return false;
+            }
+        }
         if (panel == "edit-materials-delete")
             materialPanel_.RequestDelete();
         if (panel == "edit-materials-options") {

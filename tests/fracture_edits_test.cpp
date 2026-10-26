@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Fernando Sahmkow
 
-// The Workshop's Fracture on a document (EDIT_MODE_FRACTURE_DESIGN.md §9,
-// §17): G-F4, a wall broken by `BreakModel`, its physics built, and its clip
+// The Workshop's Fracture on a document (EDIT_MODE_FRACTURE_DESIGN.md Â§9,
+// Â§17): G-F4, a wall broken by `BreakModel`, its physics built, and its clip
 // recorded on the host's own physics. And the next round's start and filling
-// (EDIT_MODE_FRACTURE_NEXT_DESIGN.md §7): G-R4, G-R5.
+// (EDIT_MODE_FRACTURE_NEXT_DESIGN.md Â§7): G-R4, G-R5.
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -18,6 +18,7 @@
 #include "io/wem/wem_export.h"
 #include "io/wem/wem_import.h"
 
+#include <whiteout/models/m3/engine_compat.h>
 #include <whiteout/models/m3/structures.h>
 #include <whiteout/models/mdx/writer.h>
 #include <whiteout/models/wem/anim/animator.h>
@@ -98,7 +99,7 @@ struct Broken {
     edit::FracturePhysics physics;
 };
 
-/// How a `Break` starts (NEXT §4.2).
+/// How a `Break` starts (NEXT Â§4.2).
 struct Start {
     edit::FracturePush push = edit::FracturePush::Blast;
     edit::FractureRelease release = edit::FractureRelease::AllAtOnce;
@@ -401,7 +402,7 @@ TEST_CASE("G-F5 Remove takes the sections a break added, and their tracks", "[fr
 
 // A skinned figure cannot be followed by rigid pieces: until the start, and
 // in every other clip, the model draws the whole mesh, and the pieces take
-// its place at the start (NEXT §11).
+// its place at the start (NEXT Â§11).
 TEST_CASE("G-R6 the whole mesh draws until the start, and the pieces from it", "[fracture][g-r6]") {
     // A float track's keys, as whole milliseconds and values.
     const auto keysOf = [](const Document& document, u32 clip, u32 channel) {
@@ -1684,4 +1685,121 @@ TEST_CASE("A fracture's rig, field and keys", "[fracture]") {
     bool fieldKeyed = false;
     CHECK_FALSE(edit::KeyedFieldSpans(broken.document, 0, broken.made.clip, broken.made.field, &fieldKeyed).empty());
     CHECK(fieldKeyed);
+}
+
+TEST_CASE("S8.5 a whole mesh behind its pieces is no draw of an .m3", "[fracture][sc2]") {
+    // Before the start: Pieces. The whole mesh is kept for Remove, drawn in
+    // no profile, and an `.m3` must not draw it over the pieces.
+    const Broken broken = Break(12, true);
+    REQUIRE_FALSE(broken.result.sources.empty());
+    flakes::StagePhysics stage;
+    const StageHooks stageHooks = stage.Hooks();
+    const auto batches = [&](const Document& document) {
+        flakes::io::M3ExportOptions options;
+        options.stageHooks = &stageHooks;
+        const flakes::io::M3ExportResult exported = flakes::io::ConvertWemToM3(document, options);
+        REQUIRE(exported.ok());
+        std::size_t count = 0;
+        for (const auto& division : exported.model->divisions)
+            count += division.batches.size();
+        return count;
+    };
+    Document drawn = broken.document;
+    Mesh& whole = drawn.models[0].meshes[broken.result.sources[0]];
+    for (MeshSection& section : whole.sections)
+        section.profiles = kAllProfiles;
+    CHECK(batches(drawn) == batches(broken.document) + whole.sections.size());
+}
+
+TEST_CASE("S8.5 under StarCraft II all at once keys each piece itself", "[fracture][sc2]") {
+    // The game switches each body by its own track: the view of its own file
+    // reads no rig's drop.
+    Document document = Wall();
+    document.defaultProfile = ProfileId::Sc2;
+    document.profiles = {ProfileId::Sc2};
+    fr::FractureSpec spec;
+    spec.targets.push_back({0, 12});
+    spec.seed = 3;
+    const fr::FractureResult result = fr::BreakModel(document, 0, spec);
+    REQUIRE(result.ok());
+    edit::FracturePhysics physics;
+    physics.name = "Wall";
+    physics.centre = Vector3f(0.0f, -kDepth, 0.3f * kHeight);
+    physics.radius = 1.5f * kWidth;
+    physics.strength = 10.0f;
+    const edit::FracturePhysicsMade made = edit::BuildFracturePhysics(document, 0, spec, result, physics);
+    const PhysicsRig* rig = document.models[0].physics.rig(made.rig);
+    REQUIRE(rig != nullptr);
+    bool dropped = false;
+    edit::SwitchRow row;
+    row.kind = edit::SwitchRow::Kind::Rig;
+    row.record = rig->id;
+    edit::KeyedSpans(document, 0, made.clip, row, &dropped);
+    CHECK_FALSE(dropped);
+    REQUIRE(made.bodies.size() == result.pieces.size());
+    for (const u32 body : made.bodies) {
+        bool own = false;
+        const std::vector<edit::KeyedSpan> spans = edit::KeyedSpans(document, 0, made.clip, BodyRow(body), &own);
+        REQUIRE(own);
+        REQUIRE_FALSE(spans.empty());
+        CHECK(spans.front().startMs == edit::kFractureFirstMs);
+    }
+    // And the file keeps the game editor's rules (S8's gate). Not shared-id:
+    // its byte scan reads a small id (this wall's channels count from 1) in a
+    // bone's visibility rest and parent index, where a shipped id never lands.
+    flakes::StagePhysics stage;
+    const StageHooks stageHooks = stage.Hooks();
+    flakes::io::M3ExportOptions options;
+    options.stageHooks = &stageHooks;
+    const flakes::io::M3ExportResult exported = flakes::io::ConvertWemToM3(document, options);
+    REQUIRE(exported.ok());
+    CHECK(exported.model->rigidBodies.size() == made.bodies.size());
+    for (const ::whiteout::m3::EditorRuleFailure& failure :
+         ::whiteout::m3::CheckEditorRules(*exported.model, ::whiteout::m3::Engine::StarCraft2)) {
+        CAPTURE(failure.rule, failure.message);
+        CHECK(failure.rule == "shared-id");
+    }
+}
+
+TEST_CASE("S8.5 under StarCraft II the swap hangs under the gate the meshes had", "[fracture][sc2]") {
+    // An `.m3` gates its batches on bones, and a bone's visibility hides the
+    // ones below it: the pair goes under the wall's own gate, and Remove puts
+    // that gate back.
+    Document document = Wall();
+    document.defaultProfile = ProfileId::Sc2;
+    document.profiles = {ProfileId::Sc2};
+    Node vis;
+    vis.name = "Vis_Wall";
+    vis.kind = NodeKind::Helper;
+    vis.resetPayloadForKind();
+    const u32 gate = document.models[0].nodes.add(vis);
+    document.models[0].meshes[0].sections[0].native.set(kSectionVisibilityNode, static_cast<i64>(gate));
+    fr::FractureSpec spec;
+    spec.targets.push_back({0, 8});
+    spec.seed = 3;
+    spec.keepWhole = true;
+    const fr::FractureResult result = fr::BreakModel(document, 0, spec);
+    REQUIRE(result.ok());
+    edit::FracturePhysics physics;
+    physics.name = "Wall";
+    physics.centre = Vector3f(0.0f, -kDepth, 0.3f * kHeight);
+    physics.radius = 1.5f * kWidth;
+    physics.strength = 10.0f;
+    physics.before = edit::FractureBefore::Whole;
+    physics.wholeBefore = true;
+    const edit::FracturePhysicsMade made = edit::BuildFracturePhysics(document, 0, spec, result, physics);
+    const Model& model = document.models[0];
+    REQUIRE(made.wholeGate < model.nodes.size());
+    REQUIRE(made.piecesGate < model.nodes.size());
+    CHECK(model.nodes.nodes[made.wholeGate].parent == gate);
+    CHECK(model.nodes.nodes[made.piecesGate].parent == gate);
+    for (const MeshSection& section : model.meshes[result.sources[0]].sections)
+        CHECK(section.native.value(kSectionVisibilityNode, -1) == static_cast<i64>(made.wholeGate));
+    for (const MeshSection& section : model.meshes[result.made[0]].sections)
+        CHECK(section.native.value(kSectionVisibilityNode, -1) == static_cast<i64>(made.piecesGate));
+
+    Document back = document;
+    REQUIRE(edit::Unfracture(back, 0, RigIndex(back, made.rig)));
+    REQUIRE_FALSE(back.models[0].meshes.empty());
+    CHECK(back.models[0].meshes[0].sections[0].native.value(kSectionVisibilityNode, -1) == static_cast<i64>(gate));
 }

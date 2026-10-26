@@ -70,6 +70,7 @@
 #include "shadow/shadow_pass.h"
 #include "whiteout/flakes/util/team_glow_data.h"
 
+#include <whiteout/models/m3/vertex_encoding.h>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -449,8 +450,10 @@ void RenderPipeline::DrawParticleEmitter(const particle::EmitterDrawList& dl,
         // One target and its own format when this is the distortion buffer: a
         // G-buffer sidecar bound beside it would be written with an offset
         // vector.
-        d3f.rtvFormat = distortionTarget ? distortion::DistortionService::kBufferFormat
-                                         : SceneTargetFormat();
+        const auto* ds = rs_.GetDistortionService();
+        d3f.rtvFormat = !distortionTarget ? SceneTargetFormat()
+                        : ds              ? ds->BufferFormat()
+                                          : distortion::DistortionService::kBufferFormat;
         d3f.extraRtvCount = distortionTarget ? 0 : SceneExtraRtvFormats(d3f.extraRtvFormats);
         d3f.dsvFormat = impl_->depthStencilFormat_;
         d3f.vertexBuffer = impl_->particleServiceVB_;
@@ -645,6 +648,18 @@ particle::FilterMode SplatBlendModeToFilter(i32 blendMode) {
 }
 
 using profiles::wc3::ComputeSunDirWS;
+
+#if WDX_ENABLE_M3
+// A DIS_ strip draws only into the distortion buffer, as a DIS_ emitter does.
+bool DisplacementStrip(const RibbonDrawUnit& u) {
+    if (u.m3Surface < 0 || !u.actor)
+        return false;
+    const auto* table =
+        core::SurfaceTableCast<profiles::sc2_heroes::M3SurfaceTable>(u.actor->render.surfaceTable.get());
+    const auto* surf = table ? table->Surface(static_cast<u32>(u.m3Surface)) : nullptr;
+    return surf && surf->kind == profiles::sc2_heroes::M3SurfaceKind::Displacement;
+}
+#endif
 } // namespace
 
 bool RenderPipeline::RenderSplatsBls() {
@@ -802,6 +817,9 @@ void RenderPipeline::UploadGeosetDeforms() {
             // never as one whose UVs have been overwritten with positions.
             i32 posOff = -1;
             i32 nrmOff = -1;
+            // An `.m3` record packs its normal in four bytes, the fourth the
+            // tangent's handedness (EDIT_MODE_SC2_PROFILE_PLAN.md S8.5).
+            i32 m3NrmOff = -1;
             // WC3's interleaved `Vertex` is no interned layout: its offsets are
             // the struct's.
             if (geo->layoutId == core::VertexLayoutCache::kWc3Interleaved) {
@@ -809,6 +827,9 @@ void RenderPipeline::UploadGeosetDeforms() {
                 nrmOff = static_cast<i32>(offsetof(Vertex, normal));
             }
             for (const auto& a : VertexLayouts().Attributes(geo->layoutId)) {
+                if (a.semantic == core::VertexSemantic::Normal && a.semanticIndex == 0 &&
+                    a.encoding == model::VertexEncoding::M3Unit)
+                    m3NrmOff = static_cast<i32>(a.offset);
                 if (a.format != gfx::Format::R32G32B32_FLOAT || a.semanticIndex != 0)
                     continue;
                 if (a.semantic == core::VertexSemantic::Position)
@@ -825,6 +846,10 @@ void RenderPipeline::UploadGeosetDeforms() {
                 if (nrmOff >= 0 && static_cast<std::size_t>(nrmOff) + sizeof(Vector3f) <= stride &&
                     i < d.normals.size())
                     std::memcpy(rec + nrmOff, &d.normals[i], sizeof(Vector3f));
+                else if (m3NrmOff >= 0 && static_cast<std::size_t>(m3NrmOff) + 4 <= stride && i < d.normals.size()) {
+                    u8* at = rec + m3NrmOff;
+                    ::whiteout::m3::EncodeNormal(at, d.normals[i], at[3] == 0 ? -1.0f : 1.0f);
+                }
             }
 
             if (geo->deformVb == gfx::BufferHandle::Invalid) {
@@ -1005,7 +1030,8 @@ void RenderPipeline::DrawSplat(const SplatDrawUnit& u, const bls::FrameInputs& f
 #endif
 }
 
-void RenderPipeline::DrawRibbonStrip(const RibbonDrawUnit& u, const bls::FrameInputs& frame) {
+void RenderPipeline::DrawRibbonStrip(const RibbonDrawUnit& u, const bls::FrameInputs& frame,
+                                     bool distortionTarget) {
     if (u.count <= 0 || !u.actor)
         return;
 #if WDX_ENABLE_M3
@@ -1016,11 +1042,14 @@ void RenderPipeline::DrawRibbonStrip(const RibbonDrawUnit& u, const bls::FrameIn
             impl_->m3Shading_->DrawWorldVertices(
                 *u.actor, u.m3Surface,
                 u.sc2Stream ? u.actor->render.ribbonSc2VB : gfx::BufferHandle::Invalid, u.offset,
-                u.count, frame, profiles::sc2_heroes::M3WorldVertexKind::Ribbon);
+                u.count, frame, profiles::sc2_heroes::M3WorldVertexKind::Ribbon, -1, false,
+                distortionTarget);
         }
         return;
     }
 #endif
+    if (distortionTarget)
+        return;
     auto* cmd = impl_->gfx_->GetImmediateContext();
     cmd->BindVertexBuffer(0, u.actor->render.ribbonVB, sizeof(Vertex));
 
@@ -2723,12 +2752,20 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // reached both keeps the refraction claim rather than stacking them.
     impl_->distortionMirrorDst_ = gfx::TextureHandle::Invalid;
     impl_->distortionMirrorFmt_ = gfx::Format::Unknown;
+    // A DIS_ pulls further than D3's 0.03 reaches, and finer than eight bits
+    // hold: the buffer's gain and format, set before the redirect claims it.
+#if WDX_ENABLE_M3
+    const bool m3Distortion = profile.Tonemap() == core::TonemapRule::Sc2;
+#else
+    const bool m3Distortion = false;
+#endif
     if (auto* dsvc = rs_.GetDistortionService();
         dsvc && dbg.distortion && impl_->refractionMirrorDst_ == gfx::TextureHandle::Invalid &&
         (sceneTarget == target.colorLinear || sceneTarget == target.color)) {
         distortion::DistortionParams dp = dsvc->Params();
         dp.enabled = rs_.Settings().D3DistortionEnabled();
         dp.debugShowBuffer = rs_.Settings().D3DistortionDebugBuffer();
+        dp.wideBuffer = m3Distortion;
         dsvc->SetParams(dp);
         const bool profileDistorts =
             std::any_of(profile.Passes().begin(), profile.Passes().end(),
@@ -3742,13 +3779,13 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         distortion::DistortionParams dp = d->Params();
         dp.enabled = rs_.Settings().D3DistortionEnabled();
         dp.debugShowBuffer = rs_.Settings().D3DistortionDebugBuffer();
-        // The resolve reads the offsets at the gain they were written at: a
-        // DIS_ pulls further than D3's 0.03 reaches.
+        // The resolve reads the offsets at the gain they were written at.
         dp.strength = distortion::DistortionParams{}.strength;
 #if WDX_ENABLE_M3
-        if (profile.Tonemap() == core::TonemapRule::Sc2)
+        if (m3Distortion)
             dp.strength = profiles::sc2_heroes::M3StandardShading::kDistortionGain;
 #endif
+        dp.wideBuffer = m3Distortion;
         d->SetParams(dp);
         // A redirected frame runs even with the effect switched off between the
         // redirect and here: the scene is in the service's texture and this
@@ -3758,7 +3795,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             return;
         auto& items = impl_->transparentLists_.lists.distortion;
         auto& emitters = impl_->distortionParticles_;
-        if (items.empty() && emitters.empty() && !redirected)
+        auto& strips = impl_->distortionRibbons_;
+        if (items.empty() && emitters.empty() && strips.empty() && !redirected)
             return;
 
         WDX_CPU_ZONE("Distortion");
@@ -3770,7 +3808,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             return v.x * v.x + v.y * v.y + v.z * v.z;
         };
 
-        if (d->IsEnabled() && (!items.empty() || !emitters.empty())) {
+        if (d->IsEnabled() && (!items.empty() || !emitters.empty() || !strips.empty())) {
             const gfx::TextureHandle buffer =
                 d->BeginBuffer(cmd, Width(), Height(), SceneTargetFormat());
             if (buffer != gfx::TextureHandle::Invalid) {
@@ -3829,6 +3867,17 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
                                 .sortOrder = (i32)i};
                     DrawParticleEmitter(emitters[i], impl_->distortionParticleFrame_,
                                         /*distortionTarget=*/true);
+                }
+                std::sort(strips.begin(), strips.end(),
+                          [&](const RibbonDrawUnit& a, const RibbonDrawUnit& b) {
+                              return sqDistToCamera(a.origin) > sqDistToCamera(b.origin);
+                          });
+                for (u32 i = 0; i < strips.size(); ++i) {
+                    traceCtx = {.pass = debug::TracePassSlot::Distortion,
+                                .producer = debug::TraceProducer::Ribbon,
+                                .sortOrder = (i32)i};
+                    DrawRibbonStrip(strips[i], impl_->distortionRibbonFrame_,
+                                    /*distortionTarget=*/true);
                 }
 
                 traceCtx = {};
@@ -5211,7 +5260,15 @@ void RenderPipeline::RenderTransparentScene() {
             if (m2Sort)
                 entries.back().m2 = m2ParticleKey(partDraws[i]);
         }
+    impl_->distortionRibbons_.clear();
+    impl_->distortionRibbonFrame_ = ribbonFrame;
     for (u32 i = 0; i < ribbonUnits.size(); ++i) {
+#if WDX_ENABLE_M3
+        if (DisplacementStrip(ribbonUnits[i])) {
+            impl_->distortionRibbons_.push_back(ribbonUnits[i]);
+            continue;
+        }
+#endif
         entries.push_back({sqDistTo(ribbonUnits[i].origin), ribbonUnits[i].priorityPlane,
                            render_detail::TransparentKind::Ribbon, i});
         if (m2Sort)

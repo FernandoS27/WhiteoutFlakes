@@ -15,11 +15,13 @@
 #include "edit/scene_edits.h"
 #include "edit/soft_edits.h"
 #include "edit/soft_preview.h"
+#include "export/pose_stage_physics.h"
 #include "io/wem/wem_export.h"
 #include "io/wem/wem_import.h"
 
 #include "soft_figure.h"
 
+#include <whiteout/models/m3/engine_compat.h>
 #include <whiteout/models/wem/geometry/builder.h>
 #include <whiteout/models/wem/physics/bake.h>
 #include <whiteout/models/wem/physics/references.h>
@@ -3874,4 +3876,37 @@ TEST_CASE("soft a region changed under a bake sends the clip back to its source"
     CHECK(edit::SoftBakeStateOf(session.Document(), 0, 0) == edit::SoftBakeState::Unbaked);
     REQUIRE(session.Undo());
     CHECK(wem::ReflectBytes(session.Document()) == baked);
+}
+
+TEST_CASE("soft an .m3 export bakes the clips a soft body moves in, as asked", "[soft][edits][sc2]") {
+    // StarCraft II runs its own bodies and cloth but no soft body: the export
+    // bakes the soft clips when asked, and keeps the game editor's rules.
+    edit::EditSession session{Figure(), wem::ProfileId::Wc3Reforged};
+    u32 made = 0, effect = 0;
+    REQUIRE(session.Commit(edit::MakeSoft(session.Document(), 0, wem::ProfileId::Wc3Reforged,
+                                          Upper(session.Document().models[0]), {}, &made)));
+    REQUIRE(session.Commit(edit::AddSoftEffect(session.Document(), 0, made, wem::SoftEffectKind::Jiggle, &effect)));
+    REQUIRE_FALSE(wem::UnbakedSoftClips(session.Document()).empty());
+    StagePhysics stage;
+    const wem::StageHooks stageHooks = stage.Hooks();
+    const auto exported = [&](bool bake) {
+        io::M3ExportOptions options;
+        options.stageHooks = &stageHooks;
+        options.bakePhysics = bake;
+        options.bakeHooksFor = &StagePhysics::OwnBakeHooks;
+        return io::ConvertWemToM3(session.Document(), options);
+    };
+    const io::M3ExportResult still = exported(false);
+    REQUIRE(still.ok());
+    CHECK(still.diagnostics.countOf(wem::DiagCode::AnimStageBaked) == 0);
+    const io::M3ExportResult baked = exported(true);
+    REQUIRE(baked.ok());
+    CHECK(baked.diagnostics.countOf(wem::DiagCode::AnimStageBaked) > 0);
+    // Not shared-id: its byte scan reads this figure's small ids in bones'
+    // visibility rests and parent indices, where a shipped id never lands.
+    for (const ::whiteout::m3::EditorRuleFailure& failure :
+         ::whiteout::m3::CheckEditorRules(*baked.model, ::whiteout::m3::Engine::StarCraft2)) {
+        CAPTURE(failure.rule, failure.message);
+        CHECK(failure.rule == "shared-id");
+    }
 }

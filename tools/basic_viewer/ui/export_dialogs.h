@@ -169,6 +169,9 @@ private:
         /// The baked clips, and whether they go out as their keys (D6).
         u32 baked = 0;
         bool bakedKeys = false;
+        /// The clips a soft body moves in, and whether the export bakes them.
+        u32 softClips = 0;
+        bool bakeSoft = false;
         bool reduceKeys = false;
         f32 reducePercent = 0.1f;
         i32 reduceBones = 0; // 0 off, else the tier + 1 (Low to Ultra)

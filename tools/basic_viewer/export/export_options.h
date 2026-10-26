@@ -168,6 +168,10 @@ struct M3ExportOptions {
     /// Baked clips as their keys, their bodies off there (D6); off, from their
     /// source with the game's physics.
     bool bakedKeys = false;
+    /// The clips a soft body moves in baked into the written copy, as
+    /// `MdxExportOptions::bakePhysics`: the game runs no soft body.
+    bool bakePhysics = false;
+    std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
     /// As `MdxExportOptions::clips`.
     std::vector<ClipPick> clips;
 
@@ -183,6 +187,7 @@ struct M3ExportOptions {
         v.optional("reduceKeysPercent", reduceKeysPercent);
         v.optional("reduceBones", reduceBones);
         v.field("bakedKeys", bakedKeys);
+        v.field("bakePhysics", bakePhysics);
     }
 };
 

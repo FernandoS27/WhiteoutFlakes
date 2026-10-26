@@ -433,12 +433,18 @@ void EditService::StageWorkshopPreview(DocumentState& state, wem::Document& stag
         const edit::FractureDraft& draft = *ws.fracture.draft;
         staged = draft.display;
         edit::StageDrawnSet(staged, state.edit->Profile());
-        // *Colours*: the pieces drawn plain, so the tint is their colour.
-        if (ws.fracture.show == 0 && draft.model < staged.models.size())
+        // *Colours*: the pieces drawn plain, so the tint is their colour. An
+        // `.m3` batch draws nothing without a material: there they wear one
+        // plain material of the copy's own.
+        if (ws.fracture.show == 0 && draft.model < staged.models.size()) {
+            const wem::ProfileId drawn = state.edit->DrawnProfile();
+            const u32 plain = wem::IsStarCraft(drawn) ? edit::AddPlainPieceMaterial(staged, draft.model, drawn)
+                                                      : wem::kInvalidIndex;
             for (u32 m = 0; m < draft.pieceOfMesh.size() && m < staged.models[draft.model].meshes.size(); ++m)
                 if (draft.pieceOfMesh[m] != ~0u)
                     for (wem::MeshSection& section : staged.models[draft.model].meshes[m].sections)
-                        section.materialSlot = wem::kInvalidIndex;
+                        section.materialSlot = plain;
+        }
         return;
     }
     if (ws.tool == WorkshopState::Tool::ReduceKeys) {
@@ -737,7 +743,9 @@ void EditService::FinishFracture(DocumentState& state, const edit::FractureDraft
     std::snprintf(line, sizeof(line), i18n::tr(update ? "fracture.status.updated" : "fracture.status.created"),
                   draft.result.pieces.size());
     fr.outcome = line;
-    if (!fr.bake && draft.made.clip < draft.document.clips.size()) {
+    // Said where the game has no physics of its own: StarCraft runs the clip.
+    if (!fr.bake && draft.made.clip < draft.document.clips.size() &&
+        wem::GameOf(draft.document.defaultProfile) != wem::Game::StarCraft) {
         std::snprintf(line, sizeof(line), i18n::tr("fracture.status.unbaked"),
                       draft.document.clips[draft.made.clip].name.c_str());
         fr.outcome += "\n";
@@ -1042,7 +1050,7 @@ std::span<const wem::Transform> StepSoftTool(DocumentState& state, std::span<con
 
 void EditService::FeedSoftDeforms(DocumentState& state, renderer::model::Actor& actor, const edit::NodePose& pose,
                                   u32 baked, f32 seconds, bool recorded) {
-    if (!state.drawn->Live(edit::LiveKind::Deforms))
+    if (!state.drawn->Live(edit::LiveKind::SoftDeforms))
         return;
     Impl::SoftPreview& soft = impl_->soft;
     edit::EditSession& session = *state.edit;
@@ -1066,6 +1074,7 @@ void EditService::FeedSoftDeforms(DocumentState& state, renderer::model::Actor& 
     // The deformer and the geosets the soft points draw as, once per build of
     // the actor: the lanes as a file for the drawn profile holds them.
     const std::vector<std::vector<u32>>& parts = state.drawn->Parts();
+    const std::vector<std::vector<u32>>& partSections = state.drawn->PartSections();
     const u64 key = edited ^ (static_cast<u64>(parts.size()) << 48) ^ (static_cast<u64>(actor.handle) << 20);
     if (soft.builtFor != key || !soft.deformer) {
         soft.builtFor = key;
@@ -1073,11 +1082,14 @@ void EditService::FeedSoftDeforms(DocumentState& state, renderer::model::Actor& 
         soft.maps.clear();
         const std::vector<wem::DrawnElements> drawn = state.drawn->ElementsOf(document, model, session.DrawnProfile());
         const std::vector<std::vector<u8>> sections = wem::SoftSections(owner);
+        // Every part of a soft section: an `.m3` region split at its bone
+        // budget, or a composite's further pass, draws it too.
         for (u32 m = 0; m < owner.meshes.size() && m < parts.size(); ++m)
-            for (u32 s = 0; s < owner.meshes[m].sections.size() && s < parts[m].size(); ++s) {
-                const u32 geoset = parts[m][s];
+            for (u32 k = 0; k < parts[m].size(); ++k) {
+                const u32 s = m < partSections.size() && k < partSections[m].size() ? partSections[m][k] : k;
+                const u32 geoset = parts[m][k];
                 // A cloth's faces are the cloth's to move; a point of them is never soft.
-                if (sections[m][s] == 0 || geoset >= drawn.size() ||
+                if (s >= owner.meshes[m].sections.size() || sections[m][s] == 0 || geoset >= drawn.size() ||
                     wem::hasFlag(owner.meshes[m].sections[s].flags, wem::SectionFlags::ClothInfluenced))
                     continue;
                 soft.maps.push_back({m, static_cast<i32>(geoset), drawn[geoset].vertices, drawn[geoset].halfedges});
@@ -1154,6 +1166,8 @@ void EditService::FeedSoftDeforms(DocumentState& state, renderer::model::Actor& 
                                   map.corners[v].value() < normals.size();
             out.normals.push_back(cornered ? normals[map.corners[v].value()] : Vector3f{0, 0, 1});
         }
+        state.drawn->ToDrawnBasis(out.positions);
+        state.drawn->ToDrawnBasis(out.normals);
         actor.hostDeforms.push_back({map.geoset, out.positions, out.normals});
     }
 }
@@ -1228,7 +1242,10 @@ bool EditService::FeedFracture(DocumentState& state, renderer::model::Actor& act
         rest.globals = false;
         pose = edit::PoseNodes(display, draft.model, rest, deltas);
     }
-    actor.hostOverrides = ws.previewDrawn.PoseOverrides(display, draft.model, pose, ws.previewDrawn.Targets(actor));
+    // An `.m3` actor's rigid stage waits here, so the pieces' bones are fed too.
+    const bool held = (actor.pausedNativeStages & static_cast<u8>(renderer::model::NativeStage::Rigid)) != 0;
+    actor.hostOverrides =
+        ws.previewDrawn.PoseOverrides(display, draft.model, pose, ws.previewDrawn.Targets(actor), held);
     actor.hostDeforms.clear();
     // The tints (§7.2): a piece's shade, brighter while hovered. With *Start*
     // open and a staggered release, a dynamic piece's says when it lets go.

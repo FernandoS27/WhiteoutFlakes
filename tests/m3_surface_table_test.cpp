@@ -953,6 +953,7 @@ TEST_CASE("m3_surface_table: a DIS_ draws only into the distortion buffer") {
     CHECK(s->valid);
     CHECK(s->kind == M3SurfaceKind::Displacement);
     CHECK(s->displaceStrength == 0.25f);
+    CHECK(s->displaceIndex == 0);
     CHECK(s->priority == 3);
     const auto& n = s->layers[kM3LayerNormal];
     const auto& mask = s->layers[static_cast<u32>(io::M3LayerSlot::AlphaMask)];
@@ -1523,8 +1524,8 @@ TEST_CASE("m3_surface_table: fresnel constants come off the layer") {
     m3::Model model;
     m3::StandardMaterial mat;
     mat.diffuseLayer = TexLayer("diff.dds");
-    // The shipped Golden Adept's reflection: standard mode, and a min/max
-    // that is an OUTPUT range — the shader wants it as (bias, scale).
+    // The shipped Golden Adept's reflection: standard mode, and the pair the
+    // engine uploads verbatim as the term's (bias, scale).
     mat.diffuseLayer->fresnelMode = m3::FresnelMode::Standard;
     mat.diffuseLayer->fresnelExponent = 1.5f;
     mat.diffuseLayer->fresnelMin = 0.6f;
@@ -1556,7 +1557,7 @@ TEST_CASE("m3_surface_table: fresnel constants come off the layer") {
     CHECK(diffuse.fresnelMode == 1);
     CHECK(diffuse.fresnelExponentBiasScale.x == 1.5f);
     CHECK(diffuse.fresnelExponentBiasScale.y == 0.6f);
-    CHECK_THAT(diffuse.fresnelExponentBiasScale.z, Catch::Matchers::WithinAbs(2.8, 1e-6));
+    CHECK(diffuse.fresnelExponentBiasScale.z == 3.4f);
     // No transform flag: the mask and translation stay inert whatever the
     // record put in them.
     CHECK(diffuse.fresnelFlags == 0);

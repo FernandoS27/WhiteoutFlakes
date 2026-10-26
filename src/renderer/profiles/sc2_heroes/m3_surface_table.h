@@ -136,10 +136,10 @@ struct M3Layer {
     /// facing ratio instead of taking its absolute value.
     bool fresnelSaturate = false;
     /// `p_v<L>FresnelExponentBiasScale` — psmateriallayer.fx applies
-    /// `saturate(f * scale + bias)` after the pow, so the record's
-    /// `fresnelMin`/`fresnelMax` are the output range: bias = min,
-    /// scale = max - min. 797 layers author min > max, which is a negative
-    /// scale and an intentionally inverted ramp.
+    /// `saturate(f * scale + bias)` after the pow, and the record's
+    /// `fresnelMin`/`fresnelMax` are that bias and scale as uploaded. The Art
+    /// Tools' Min and Max are bias and bias + scale (or, with Clamp position,
+    /// the points the exporter solved them from).
     Vector3f fresnelExponentBiasScale = {1.0f, 0.0f, 1.0f};
     /// `p_m<L>FresnelTransform` reduced to what shipped content puts in it:
     /// the view direction is scaled per axis by the mask and offset by the
@@ -186,8 +186,10 @@ struct M3Surface {
     bool depthBlend = false;
     f32 depthBlendFalloff = 0.0f;
     M3SurfaceKind kind = M3SurfaceKind::Standard;
-    /// A DIS_'s strength (its rest); its normal map rides the Normal slot and
-    /// its strength map the AlphaMask slot.
+    /// A DIS_: its record (`FrameState::displaceStrengths` holds the frame's
+    /// strength) and the rest strength; its normal map rides the Normal slot
+    /// and its strength map the AlphaMask slot.
+    i32 displaceIndex = -1;
     f32 displaceStrength = 0.0f;
     /// A VOL_: its record (`FrameState::volumeDensities` holds the frame's
     /// density), the rest density and the exponential falloff. Its colour

@@ -1152,6 +1152,10 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     StagePhysics bakePhysics;
     const wem::StageHooks bakeHooks = bakePhysics.Hooks();
     m3Options.stageHooks = &bakeHooks;
+    // The soft bodies' clips, a host of its own on each thread, as `.mdx`'s.
+    m3Options.bakePhysics = options.bakePhysics;
+    m3Options.bakeHooksFor = &StagePhysics::OwnBakeHooks;
+    m3Options.bakeRuns = options.bakeRuns;
     m3Options.progress = subject.progress;
     if (cancelled())
         return report;

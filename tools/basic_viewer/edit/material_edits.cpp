@@ -413,9 +413,9 @@ NameProblem CheckMaterialName(const wem::Model& model, u32 slot, const std::stri
     return NameProblem::None;
 }
 
-std::string NewMaterialName(const wem::Model& model) {
+std::string NewMaterialName(const wem::Model& model, const char* base) {
     for (u32 n = 1;; ++n) {
-        const std::string name = "Material " + std::to_string(n);
+        const std::string name = std::string(base) + " " + std::to_string(n);
         if (model.slotIndex(name) == kInvalidIndex)
             return name;
     }

@@ -113,6 +113,12 @@ const char* RefusalKey(fr::Refusal refusal) {
 }
 
 /// A texture's name in a list: its file, without the folders.
+/// A length's decimals by the size it is of: a StarCraft II unit is a
+/// hundredth of a Warcraft III model's.
+const char* LengthFormat(f32 size) {
+    return size < 10.0f ? "%.3f" : size < 100.0f ? "%.2f" : "%.1f";
+}
+
 std::string TextureLabel(const wem::TextureRef& texture) {
     const std::size_t slash = texture.path.find_last_of("/\\");
     return slash == std::string::npos ? texture.path : texture.path.substr(slash + 1);
@@ -230,10 +236,15 @@ void FractureEditor::BuildCommit(bool keepsWhole) {
     const std::string clip = ready && f.draft->made.clip < f.draft->document.clips.size()
                                  ? f.draft->document.clips[f.draft->made.clip].name
                                  : std::string("Death");
-    char label[256];
-    std::snprintf(label, sizeof(label), T("fracture.bake"), clip.c_str());
-    ImGui::Checkbox((std::string(label) + "###fracture.bake").c_str(), &f.bake);
-    Tip("fracture.bake.tip");
+    // A game that runs its own physics plays the clip from its source: a
+    // bake would only be put back by the export.
+    const edit::EditSession* session = app.Edit().Session();
+    if (!session || wem::GameOf(session->Document().defaultProfile) != wem::Game::StarCraft) {
+        char label[256];
+        std::snprintf(label, sizeof(label), T("fracture.bake"), clip.c_str());
+        ImGui::Checkbox((std::string(label) + "###fracture.bake").c_str(), &f.bake);
+        Tip("fracture.bake.tip");
+    }
     if (f.madeRig == ~0u) {
         ImGui::BeginDisabled(!ready);
         if (ImGui::Button(Id("fracture.create").c_str()))
@@ -481,8 +492,13 @@ void FractureEditor::BuildBreak(edit::EditSession& session) {
     if (editing_.openParts != 0) {
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
-        if (ImGui::DragFloat(Id("fracture.thickness").c_str(), &editing_.thickness, 0.05f, 0.0f, 1e4f,
-                             editing_.thickness <= 0.0f ? T("fracture.thickness.auto") : "%.2f"))
+        Vector3f low{0, 0, 0};
+        Vector3f high{0, 0, 0};
+        const f32 size = edit::TargetBox(session.Document(), session.ModelIndex(), editing_, low, high)
+                             ? std::max((high - low).length(), 1e-3f)
+                             : 100.0f;
+        if (ImGui::DragFloat(Id("fracture.thickness").c_str(), &editing_.thickness, size * 5e-4f, 0.0f, 1e4f,
+                             editing_.thickness <= 0.0f ? T("fracture.thickness.auto") : LengthFormat(size)))
             dirty_ = true;
         Tip("fracture.thickness.tip");
     }
@@ -545,7 +561,7 @@ void FractureEditor::BuildPlanes(edit::EditSession& session) {
                 ImGui::TableNextColumn();
                 f32 whole = half * 2.0f;
                 ImGui::SetNextItemWidth(-FLT_MIN);
-                if (ImGui::DragFloat(id, &whole, size * 0.005f, size * 1e-4f, size * 100.0f, "%.1f",
+                if (ImGui::DragFloat(id, &whole, size * 0.005f, size * 1e-4f, size * 100.0f, LengthFormat(size),
                                      ImGuiSliderFlags_AlwaysClamp)) {
                     half = std::max(whole * 0.5f, size * 5e-5f);
                     dirty_ = true;
@@ -698,8 +714,10 @@ void FractureEditor::BuildFilling(edit::EditSession& session) {
             dirty_ = true;
         }
         Tip("fracture.filling.new.copy.tip");
-        // Over a texture: Warcraft III's sets alone make a material that way.
-        if (wem::GameOf(document.defaultProfile) == wem::Game::Warcraft && ImGui::BeginMenu(over.c_str())) {
+        // Over a texture: Warcraft III's and StarCraft's sets make a material that
+        // way (`MaterialGame::append`).
+        const wem::Game game = wem::GameOf(document.defaultProfile);
+        if ((game == wem::Game::Warcraft || game == wem::Game::StarCraft) && ImGui::BeginMenu(over.c_str())) {
             for (u32 t = 0; t < document.textures.size(); ++t) {
                 if (document.textures[t].path.empty())
                     continue;
@@ -1017,8 +1035,8 @@ void FractureEditor::BuildStart(edit::EditSession& session) {
         const bool placed = edit::BlastOf(document, owner, editing_, f.draft.get(), centre, radius);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
         ImGui::BeginDisabled(!placed);
-        if (ImGui::DragFloat(Id("fracture.blast.radius").c_str(), &radius, std::max(radius * 0.005f, 0.01f), 0.001f,
-                             1e6f, "%.1f", ImGuiSliderFlags_AlwaysClamp)) {
+        if (ImGui::DragFloat(Id("fracture.blast.radius").c_str(), &radius, std::max(radius * 0.005f, 1e-4f), 0.001f,
+                             1e6f, LengthFormat(radius), ImGuiSliderFlags_AlwaysClamp)) {
             editing_.blastSet = true;
             editing_.blastCentre = centre;
             editing_.blastRadius = radius;

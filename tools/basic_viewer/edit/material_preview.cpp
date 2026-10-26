@@ -483,8 +483,38 @@ std::optional<wem::Document> BuildMaterialPreviewDocument(const wem::Document& s
     // A copy, not a re-derive: the preview shows the document, not a second
     // reading of it.
     set.materials.push_back(*material);
+    // The model's slot -> the preview's, for the slot and what it draws.
+    std::vector<std::pair<u32, u32>> slots = {{slot, 0u}};
+    // A StarCraft composite draws other materials of the model by slot: they
+    // come too, after it, and its sections name them there.
+    if (const auto* block = std::get_if<wem::native::M3Material>(&material->Native())) {
+        if (std::holds_alternative<wem::native::M3Composite>(block->body)) {
+            wem::native::M3Material moved = *block;
+            for (wem::native::M3CompositeSection& section :
+                 std::get<wem::native::M3Composite>(moved.body).sections) {
+                const wem::Material* drawn = section.materialIndex != slot && section.materialIndex < from.materialSlots.size()
+                                                 ? wem::Resolve(from, section.materialIndex, profile)
+                                                 : nullptr;
+                if (!drawn)
+                    continue;
+                const auto known = std::find_if(slots.begin(), slots.end(),
+                                                [&](const auto& pair) { return pair.first == section.materialIndex; });
+                if (known != slots.end()) {
+                    section.materialIndex = known->second;
+                    continue;
+                }
+                const u32 at = static_cast<u32>(target.materialSlots.size());
+                target.materialSlots.push_back(from.materialSlots[section.materialIndex]);
+                set.materials.push_back(*drawn);
+                slots.emplace_back(section.materialIndex, at);
+                section.materialIndex = at;
+            }
+            set.materials[0].SetNativeInSync(std::move(moved));
+        }
+    }
     set.resizeBindings(target.materialSlots.size());
-    set.slotBindings[0].byLook.assign(set.looks.size(), 0);
+    for (u32 s = 0; s < set.materials.size(); ++s)
+        set.slotBindings[s].byLook.assign(set.looks.size(), s);
     target.profileSets.push_back(std::move(set));
     if (options.backdrop == PreviewBackdrop::Checker) {
         u32 version = 800;
@@ -495,16 +525,18 @@ std::optional<wem::Document> BuildMaterialPreviewDocument(const wem::Document& s
         AppendCheckerBackdrop(preview, target, profile, version, radius * 6.0f, 0);
     }
 
-    // The channels on the slot, retargeted to slot 0. Nothing else in this
-    // document has a channel for an id to collide with.
+    // The channels on the slots, retargeted to the preview's. Nothing else in
+    // this document has a channel for an id to collide with.
     std::vector<u32> kept;
     for (const wem::AnimChannel& channel : from.animChannels.channels) {
         const wem::TrackTarget& t = channel.target;
-        if (!wem::IsMaterialTarget(t.kind) || t.material.profile != profile ||
-            t.material.slot != slot || t.material.look != 0)
+        const auto to = std::find_if(slots.begin(), slots.end(),
+                                     [&](const auto& pair) { return pair.first == t.material.slot; });
+        if (!wem::IsMaterialTarget(t.kind) || t.material.profile != profile || to == slots.end() ||
+            t.material.look != 0)
             continue;
         wem::AnimChannel copy = channel;
-        copy.target.material.slot = 0;
+        copy.target.material.slot = to->second;
         target.animChannels.add(copy);
         kept.push_back(channel.id);
     }

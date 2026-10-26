@@ -98,8 +98,8 @@ public:
                            M3WorldVertexKind kind, i32 emitterId = -1,
                            bool forceUnshaded = false, bool distortion = false);
 
-    /// The distortion buffer's offset range a DIS_ writes into, in viewport
-    /// UV; the resolve reads it back at this gain.
+    /// The gain a DIS_ writes its offset at, in viewport UV, into the frame's
+    /// wide buffer; the resolve reads it back at this gain.
     static constexpr f32 kDistortionGain = 0.05f;
 
     /// Whether any SC2 actor in the scene has a surface that blends against

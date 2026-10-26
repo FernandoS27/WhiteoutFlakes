@@ -2364,6 +2364,9 @@ renderer::model::FrameState M3ModelAdapter::Evaluate(const PoseRequest& req) con
     fs.volumeDensities.clear();
     for (const auto& volume : model_.volumeMaterials)
         fs.volumeDensities.push_back(SampleRef(volume.density, layers));
+    fs.displaceStrengths.clear();
+    for (const auto& displacement : model_.displacementMaterials)
+        fs.displaceStrengths.push_back(SampleRef(displacement.strength, layers));
     EvaluateMaterialUvTransforms(layers, fs);
     EvaluateMaterialMapAlphas(layers, fs);
     EvaluateMaterialLayerColors(layers, fs);

@@ -19,7 +19,10 @@ struct Bit {
 
 inline bool BitCheckbox(const Bit& bit, u32& word) {
     bool on = (word & bit.mask) != 0;
-    if (!ImGui::Checkbox(i18n::tr(bit.key), &on))
+    const bool pressed = ImGui::Checkbox(i18n::tr(bit.key), &on);
+    if (bit.tip)
+        ImGui::SetItemTooltip("%s", i18n::tr(bit.tip));
+    if (!pressed)
         return false;
     word = on ? (word | bit.mask) : (word & ~bit.mask);
     return true;

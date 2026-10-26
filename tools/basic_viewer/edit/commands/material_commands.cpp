@@ -11,6 +11,9 @@
 
 #include <algorithm>
 #include <iterator>
+#include <span>
+#include <type_traits>
+#include <variant>
 
 namespace whiteout::flakes::edit::commands {
 
@@ -148,21 +151,49 @@ CommandResult TextureAdd(CommandContext& context, const json::Value& json) {
     return result;
 }
 
+/// The StarCraft kinds `material_add` makes, as its `kind` names them.
+constexpr std::pair<std::string_view, native::M3MaterialKind> kM3Kinds[] = {
+    {"standard", native::M3MaterialKind::Standard},
+    {"displacement", native::M3MaterialKind::Displacement},
+    {"composite", native::M3MaterialKind::Composite},
+    {"terrain", native::M3MaterialKind::Terrain},
+    {"creep", native::M3MaterialKind::Creep},
+    {"volume", native::M3MaterialKind::Volume},
+    {"volume_noise", native::M3MaterialKind::VolumeNoise},
+    {"splat_terrain_bake", native::M3MaterialKind::SplatTerrainBake},
+};
+
 CommandResult MaterialAdd(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
     Args args(json, session);
-    const u32 texture = args.Handle(HandleKind::Texture, "texture");
+    const std::optional<u32> texture = args.OptionalHandle(HandleKind::Texture, "texture");
+    const native::M3MaterialKind kind =
+        args.Enum("kind", std::span<const std::pair<std::string_view, native::M3MaterialKind>>(kM3Kinds),
+                  native::M3MaterialKind::Standard);
+    const std::vector<u32> sections =
+        args.Has("sections") ? args.Handles(HandleKind::Material, "sections") : std::vector<u32>{};
     if (!args.Ok())
-        return CommandResult::Fail(args.Error() + " texture_add adds one first.");
-    MaterialAddEdit add = AddMaterial(session.Document(), session.ModelIndex(), texture);
+        return CommandResult::Fail(args.Error() + " texture_add adds a texture first.");
+    const bool standard = kind == native::M3MaterialKind::Standard;
+    if (standard && !texture)
+        return CommandResult::Fail("A standard material is made over a texture: name one (texture_add adds one first).");
+    MaterialAddEdit add =
+        standard ? AddMaterial(session.Document(), session.ModelIndex(), *texture)
+                 : AddM3Material(session.Document(), session.ModelIndex(), kind, texture.value_or(wem::kInvalidIndex),
+                                 sections);
     if (add.empty())
-        return CommandResult::Fail("The material could not be made over that texture.");
+        return CommandResult::Fail(standard ? "The material could not be made over that texture."
+                                            : "Refused: that kind is a StarCraft II or Heroes material, and the model "
+                                              "carries neither profile.");
     const u32 slot = add.slot;
     session.Commit(std::move(add));
     CommandResult result;
     result.data = MaterialSummary(session, slot);
-    result.text = "Added material '" + session.Handles().HandleOf(HandleKind::Material, slot) + "' over '" +
-                  session.Handles().HandleOf(HandleKind::Texture, texture) + "'.";
+    result.text = "Added material '" + session.Handles().HandleOf(HandleKind::Material, slot) + "'";
+    if (texture)
+        result.text += " over '" + session.Handles().HandleOf(HandleKind::Texture, *texture) + "'";
+    result.text += standard ? "." : ", in the StarCraft II and Heroes profiles the model carries; material_m3 sets "
+                                    "its fields and material_m3_layer its maps.";
     return result;
 }
 
@@ -386,6 +417,106 @@ void M3Flag(const Args& args, std::string_view key, u32 bit, native::M3Standard&
     standard.flags = static_cast<native::M3MaterialFlag>(args.Bool(key, false) ? word | bit : word & ~bit);
 }
 
+/// `material_m3`'s fields on a kind other than Standard, each where the kind
+/// has it. False, with the reason, for a field the kind lacks.
+bool SetM3KindFields(Args& args, native::M3Material& block) {
+    // The fields every kind but Standard takes, by the kinds that have each.
+    static constexpr std::string_view kKeys[] = {
+        "priority",   "strength",      "density",         "blend",           "falloff_type",
+        "alpha_test", "cast_shadows",  "near_plane",      "falloff",         "noise_frequency",
+        "noise_amplitude", "draw_before_transparency", "noise_translation", "noise_rotation", "noise_scale",
+        "noise_scroll", "creep_on_low"};
+    std::vector<std::string_view> taken;
+    const auto take = [&](std::string_view key) {
+        taken.push_back(key);
+        return args.Has(key);
+    };
+    constexpr u32 kNoShadowCast = 0x20u;
+    const auto shadows = [&](u32 word) {
+        return take("cast_shadows") ? (args.Bool("cast_shadows", false) ? word & ~kNoShadowCast : word | kNoShadowCast)
+                                    : word;
+    };
+    const auto falloffType = [&](native::M3VolumeFalloffType was) {
+        return take("falloff_type") ? args.Enum("falloff_type",
+                                                {{"linear", native::M3VolumeFalloffType::Linear},
+                                                 {"exponential", native::M3VolumeFalloffType::Exponential}},
+                                                was)
+                                    : was;
+    };
+    const auto vec3 = [&](std::string_view key, native::M3AnimRef<Vector3f>& ref, f32 scale) {
+        if (!take(key))
+            return;
+        if (const std::optional<Vector3f> v = args.Vec3(key))
+            ref.initValue = *v * scale;
+    };
+    std::visit(
+        [&](auto& body) {
+            using B = std::decay_t<decltype(body)>;
+            if constexpr (std::is_same_v<B, native::M3Displacement> || std::is_same_v<B, native::M3Composite>) {
+                if (take("priority"))
+                    body.priority = static_cast<u32>(std::max(args.Number("priority", 0.0f), 0.0f));
+            }
+            if constexpr (std::is_same_v<B, native::M3Displacement>) {
+                if (take("strength"))
+                    body.strength.initValue = args.Number("strength", body.strength.initValue);
+            }
+            if constexpr (std::is_same_v<B, native::M3Volume> || std::is_same_v<B, native::M3VolumeNoise>) {
+                if (take("density"))
+                    body.density.initValue = std::max(args.Number("density", body.density.initValue), 0.0f);
+                if (take("alpha_test"))
+                    body.alphaThreshold = static_cast<u32>(std::clamp(args.Number("alpha_test", 0.0f), 0.0f, 255.0f));
+                if constexpr (std::is_same_v<B, native::M3Volume>)
+                    body.flags = shadows(body.flags);
+                else
+                    body.flags = static_cast<native::M3VolumeNoiseMaterialFlag>(shadows(static_cast<u32>(body.flags)));
+            }
+            if constexpr (std::is_same_v<B, native::M3Volume>) {
+                if (take("blend"))
+                    body.blendMode = args.Enum<u32>("blend", {{"blend", 0u}, {"add", 1u}, {"mod", 2u}}, body.blendMode);
+                body.falloffType = falloffType(body.falloffType);
+            }
+            if constexpr (std::is_same_v<B, native::M3VolumeNoise>) {
+                if (take("near_plane"))
+                    body.nearPlane.initValue = std::max(args.Number("near_plane", 0.0f), 0.0f);
+                if (take("falloff"))
+                    body.falloff.initValue = std::max(args.Number("falloff", 0.0f), 0.0f);
+                if (take("draw_before_transparency"))
+                    body.drawTransparency = args.Bool("draw_before_transparency", false)
+                                                ? native::M3VolumeNoiseCameraMode::Outside
+                                                : native::M3VolumeNoiseCameraMode::Inside;
+                // Both noise maps read the one frequency and amplitude.
+                for (std::optional<native::M3TextureLayer>* noise : {&body.noiseMap1, &body.noiseMap2}) {
+                    if (!*noise)
+                        continue;
+                    if (args.Has("noise_frequency"))
+                        (*noise)->noiseFrequency = std::clamp(args.Number("noise_frequency", 0.5f), 0.0f, 1.0f);
+                    if (args.Has("noise_amplitude"))
+                        (*noise)->noiseAmplitude = std::clamp(args.Number("noise_amplitude", 0.9f), 0.0f, 1.0f);
+                }
+                take("noise_frequency");
+                take("noise_amplitude");
+                vec3("noise_translation", body.position, 1.0f);
+                vec3("noise_rotation", body.rotation, 3.14159265358979f / 180.0f);
+                vec3("noise_scale", body.scale, 1.0f);
+                vec3("noise_scroll", body.scrollRate, 1.0f);
+            }
+            if constexpr (std::is_same_v<B, native::M3Creep>) {
+                if (take("creep_on_low"))
+                    body.creepLow = args.Bool("creep_on_low", false) ? 1u : 0u;
+            }
+        },
+        block.body);
+    for (const std::string_view key : kKeys)
+        if (args.Has(key) && std::find(taken.begin(), taken.end(), key) == taken.end())
+            args.Fail(std::string(key) + " is not a field of a " + native::ToString(block.kind) + " material.");
+    for (const std::string_view key : {"class", "specular", "two_sided", "unshaded", "unfogged", "no_shadows_cast",
+                                       "geometry_visible"})
+        if (args.Has(key))
+            args.Fail(std::string(key) + " is a Standard material's field, not a " + native::ToString(block.kind) +
+                      " material's.");
+    return args.Ok();
+}
+
 CommandResult MaterialM3(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
     Args args(json, session);
@@ -398,9 +529,24 @@ CommandResult MaterialM3(CommandContext& context, const json::Value& json) {
         return CommandResult::Fail(error);
     native::M3Material block = found->second;
     auto* standard = std::get_if<native::M3Standard>(&block.body);
-    if (!standard)
-        return CommandResult::Fail("Only a Standard material's fields are set here; a MADD converts first "
+    if (std::holds_alternative<native::M3DataDriven>(block.body))
+        return CommandResult::Fail("A MADD's fields are its shader graph's; it converts to Standard first "
                                    "(material_convert_madd).");
+    if (!standard) {
+        if (!SetM3KindFields(args, block))
+            return args.Failed();
+        std::string why;
+        return MaterialDone(session, slot,
+                            SetM3MaterialBlock(session.Document(), session.ModelIndex(), session.Profile(),
+                                               found->first, block, &why),
+                            why, "Material set.");
+    }
+    for (const std::string_view key : {"strength", "density", "falloff_type", "cast_shadows", "near_plane", "falloff",
+                                       "noise_frequency", "noise_amplitude", "draw_before_transparency",
+                                       "noise_translation", "noise_rotation", "noise_scale", "noise_scroll",
+                                       "creep_on_low"})
+        if (args.Has(key))
+            return CommandResult::Fail(std::string(key) + " is not a field of a Standard material.");
     if (args.Has("blend"))
         standard->blendMode = args.Enum("blend",
                                         {{"opaque", native::M3BlendMode::Opaque},
@@ -443,13 +589,7 @@ CommandResult MaterialM3Layer(CommandContext& context, const json::Value& json) 
     Args args(json, session);
     const u32 slot = args.Handle(HandleKind::Material, "material");
     const std::optional<u32> texture = args.OptionalHandle(HandleKind::Texture, "texture");
-    const u32 layerSlot = args.Enum<u32>(
-        "slot",
-        {{"diffuse", 0}, {"decal", 1}, {"specular", 2}, {"gloss", 3}, {"emissive", 4}, {"emissive2", 5},
-         {"environment", 6}, {"environment_mask", 7}, {"alpha_mask", 8}, {"alpha_mask2", 9}, {"normal", 10},
-         {"height", 11}, {"lightmap", 12}, {"ao", 13}, {"normal_blend_mask", 14}, {"normal_blend_mask2", 15},
-         {"normal_blend", 16}, {"normal_blend2", 17}},
-        0u);
+    const std::string slotName = args.String("slot", "diffuse");
     if (!args.Ok())
         return args.Failed();
     std::string error;
@@ -457,20 +597,34 @@ CommandResult MaterialM3Layer(CommandContext& context, const json::Value& json) 
     if (!found)
         return CommandResult::Fail(error);
     native::M3Material block = found->second;
-    auto* standard = std::get_if<native::M3Standard>(&block.body);
-    if (!standard)
-        return CommandResult::Fail("Only a Standard material has layer slots.");
+    // Each kind names its own slots (a Displacement's normal and strength, a
+    // Volume's colour, ...).
+    const std::span<const M3SlotInfo> slots = M3SlotsOf(block);
+    u32 layerSlot = 0;
+    while (layerSlot < slots.size() && slotName != slots[layerSlot].command)
+        ++layerSlot;
+    if (layerSlot == slots.size()) {
+        std::string names;
+        for (const M3SlotInfo& info : slots)
+            names += (names.empty() ? "" : ", ") + std::string(info.command);
+        return CommandResult::Fail(names.empty() ? std::string("That kind of material has no layer slots.")
+                                                 : "slot '" + slotName + "' is not one of this " +
+                                                       native::ToString(block.kind) + " material's: " + names + ".");
+    }
     const wem::Document& document = session.Document();
-    std::optional<native::M3TextureLayer>& layer = (*standard).*(M3LayerSlots()[layerSlot].layer);
+    std::optional<native::M3TextureLayer>& layer = *M3LayerAt(block, layerSlot);
     if (args.Bool("clear", false)) {
         layer.reset();
     } else {
         if (!layer) {
-            // Filled as the form fills a slot: a layer as the export makes one.
+            // Filled as the form fills a slot: a layer as the export makes
+            // one, reading what the slot reads.
             const u32 over = texture.value_or(0u);
             if (over >= document.textures.size())
                 return CommandResult::Fail("The slot is empty and the document has no texture to fill it over.");
             layer = FreshM3Layer(document, session.ModelIndex(), session.Profile(), over);
+            layer->colorType = slots[layerSlot].channels;
+            layer->uvMapping = slots[layerSlot].mapping;
         } else if (texture) {
             layer->texturePath = document.textures[*texture].path;
         }
@@ -815,9 +969,14 @@ void RegisterMaterialCommands(CommandRegistry& r) {
             "required":["path"],"additionalProperties":false})",
           {false, false, true, false}, TextureAdd);
     r.Add("material_add", "Add a material over a texture, in every Warcraft III, StarCraft II or Heroes profile "
-                          "the document carries.",
-          R"({"type":"object","properties":{"texture":{"type":"string"}},
-            "required":["texture"],"additionalProperties":false})",
+                          "the document carries; on a StarCraft II or Heroes model, kind makes one of the Art "
+                          "Tools' other material types, in those profiles alone.",
+          R"({"type":"object","properties":{"texture":{"type":"string",
+              "description":"Required for a standard material (its diffuse); a displacement's normal map or a splat terrain bake's diffuse."},
+            "kind":{"type":"string","enum":["standard","displacement","composite","terrain","creep","volume","volume_noise",
+              "splat_terrain_bake"],"default":"standard"},
+            "sections":{"description":"A composite's materials, a handle or a list: each drawn at full opacity, in order."}},
+            "additionalProperties":false})",
           {}, MaterialAdd);
     r.Add("material_assign", "Make meshes wear a material, every section of each; with profile, in that profile "
                              "alone, by a material of their own where the profiles differ.",
@@ -925,24 +1084,43 @@ void RegisterMaterialCommands(CommandRegistry& r) {
               R"(,"profile":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic","sc2","heroes"]}},"required":["material","profile"],"additionalProperties":false})",
           {}, MaterialAddToProfile);
     // StarCraft II and Heroes (EDIT_MODE_SC2_PROFILE_PLAN.md S4.12).
-    r.Add("material_m3", "Set a StarCraft II or Heroes Standard material's blend, class, priority, specular, alpha "
-                         "test and flags.",
+    r.Add("material_m3", "Set a StarCraft II or Heroes material's fields: a Standard's blend, class, priority, "
+                         "specular, alpha test and flags; a Displacement's priority and strength; a Composite's "
+                         "priority; a Volume's blend (blend, add or mod), falloff type, density, alpha test and "
+                         "shadows; a Volume Noise's density, near plane, falloff, alpha test, shadows, draw order and "
+                         "noise; a Creep's creep_on_low.",
           R"({"type":"object","properties":{)" + material +
               R"(,"blend":{"type":"string","enum":["opaque","blend","add","blend_add","mod","mod_2x"]},
               "class":{"type":"string","enum":["unit","building","doodad","fx"]},
               "priority":{"type":"integer"},"specular":{"type":"number","minimum":0},
               "alpha_test":{"type":"integer","minimum":0,"maximum":255},
               "two_sided":{"type":"boolean"},"unshaded":{"type":"boolean"},"unfogged":{"type":"boolean"},
-              "no_shadows_cast":{"type":"boolean"},"geometry_visible":{"type":"boolean"}},
+              "no_shadows_cast":{"type":"boolean"},"geometry_visible":{"type":"boolean"},
+              "strength":{"type":"number","description":"Displacement: how far it distorts; negative reverses it."},
+              "density":{"type":"number","minimum":0},
+              "falloff_type":{"type":"string","enum":["linear","exponential"]},
+              "cast_shadows":{"type":"boolean"},
+              "near_plane":{"type":"number","minimum":0},"falloff":{"type":"number","minimum":0},
+              "noise_frequency":{"type":"number","minimum":0,"maximum":1},
+              "noise_amplitude":{"type":"number","minimum":0,"maximum":1},
+              "draw_before_transparency":{"type":"boolean"},
+              "noise_translation":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
+              "noise_rotation":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3,
+                "description":"Degrees."},
+              "noise_scale":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
+              "noise_scroll":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
+              "creep_on_low":{"type":"boolean"}},
               "required":["material"],"additionalProperties":false})",
           {.idempotent = true}, MaterialM3);
-    r.Add("material_m3_layer", "Fill, set or clear one of a StarCraft II or Heroes Standard material's eighteen "
-                               "layer slots: its texture, alpha, RGB multiply and add, and UV offset, tiling and "
-                               "angle (degrees).",
+    r.Add("material_m3_layer", "Fill, set or clear one of a StarCraft II or Heroes material's layer slots (a "
+                               "Standard's eighteen; a Displacement's normal and strength; a Terrain's or Creep's "
+                               "mask; a Volume's colour; a Splat terrain bake's diffuse, normal and specular): its "
+                               "texture, alpha, RGB multiply and add, and UV offset, tiling and angle (degrees).",
           R"({"type":"object","properties":{)" + material +
               R"(,"slot":{"type":"string","enum":["diffuse","decal","specular","gloss","emissive","emissive2",
                 "environment","environment_mask","alpha_mask","alpha_mask2","normal","height","lightmap","ao",
-                "normal_blend_mask","normal_blend_mask2","normal_blend","normal_blend2"],"default":"diffuse"},
+                "normal_blend_mask","normal_blend_mask2","normal_blend","normal_blend2","strength","mask","colour"],
+                "default":"diffuse"},
               "texture":{"type":"string"},"clear":{"type":"boolean","default":false},
               "alpha":{"type":"number","minimum":0,"maximum":1},"rgb_multiply":{"type":"number"},
               "rgb_add":{"type":"number"},"offset_u":{"type":"number"},"offset_v":{"type":"number"},

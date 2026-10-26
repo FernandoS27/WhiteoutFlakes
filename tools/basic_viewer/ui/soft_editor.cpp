@@ -575,6 +575,10 @@ void SoftEditor::BuildChoosing(edit::EditSession& session) {
     ViewerApp& app = ctx_.app;
     WorkshopState::Soft& soft = app.Edit().Workshop().soft;
     edit::SoftState& st = session.State<edit::SoftState>();
+    if (!st.formSeeded) {
+        st.form.copyAll = edit::SoftCopiesEveryBone(session.Profile());
+        st.formSeeded = true;
+    }
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     Note(T("soft.intro"));
 

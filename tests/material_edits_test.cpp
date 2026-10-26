@@ -17,6 +17,8 @@
 #include "edit/material_edits.h"
 #include "edit/material_preview.h"
 
+#include <whiteout/models/m3/parser.h>
+#include <whiteout/models/m3/writer.h>
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/materials/ops.h>
@@ -26,6 +28,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
+#include <span>
 #include <string>
 #include <utility>
 #include <variant>
@@ -1225,4 +1229,221 @@ TEST_CASE("a texture's new path is followed by every SC2 layer that named it", "
     CHECK(document.textures.size() == 2u);
     edit::Undo(document, made, 0);
     CHECK(StandardOf(document, 0).diffuseLayer->texturePath == "diffuse.dds");
+}
+
+TEST_CASE("an SC2 fresnel reads back as the Art Tools wrote it", "[material_edits][sc2]") {
+    using Mode = edit::M3Fresnel::Mode;
+    const auto roundTrip = [](const edit::M3Fresnel& in) {
+        wem::native::M3TextureLayer layer;
+        edit::WriteM3Fresnel(in, layer);
+        return std::pair{layer, edit::ReadM3Fresnel(layer, in.clampPosition)};
+    };
+
+    SECTION("spanned: min is the bias, max - min the scale") {
+        edit::M3Fresnel in;
+        in.mode = Mode::Standard;
+        in.exponent = 2.0f;
+        in.min = 0.2f;
+        in.max = 0.8f;
+        const auto [layer, out] = roundTrip(in);
+        CHECK(layer.fresnelMode == wem::native::M3FresnelMode::Standard);
+        CHECK(layer.fresnelMin == Catch::Approx(0.2f));
+        CHECK(layer.fresnelMax == Catch::Approx(0.6f));
+        CHECK(out.mode == Mode::Standard);
+        CHECK_FALSE(out.clampPosition);
+        CHECK(out.min == Catch::Approx(0.2f));
+        CHECK(out.max == Catch::Approx(0.8f));
+        // Nothing turned or masked: the transform stays off.
+        CHECK((static_cast<u32>(layer.flags) & 0xC000u) == 0u);
+    }
+    SECTION("clamped: solved through the curve, and found again from the pair alone") {
+        edit::M3Fresnel in;
+        in.mode = Mode::Inverted;
+        in.exponent = 3.0f;
+        in.min = 0.25f;
+        in.max = 0.75f;
+        in.clampPosition = true;
+        const auto [layer, out] = roundTrip(in);
+        const f32 x = 1.0f - std::pow(0.75f, 3.0f);
+        const f32 y = 1.0f - std::pow(0.25f, 3.0f);
+        CHECK(layer.fresnelMin == Catch::Approx(x / (x - y)));
+        CHECK(layer.fresnelMax == Catch::Approx(1.0f / (y - x)));
+        const edit::M3Fresnel unhinted = edit::ReadM3Fresnel(layer);
+        CHECK(unhinted.clampPosition);
+        CHECK(unhinted.min == Catch::Approx(0.25f).margin(1e-4));
+        CHECK(unhinted.max == Catch::Approx(0.75f).margin(1e-4));
+        CHECK(out.mode == Mode::Inverted);
+    }
+    SECTION("a constant mode is a direction, and its rotation comes back") {
+        edit::M3Fresnel in;
+        in.mode = Mode::ConstantStandard;
+        in.rotation = Vector2f(30.0f, -20.0f);
+        in.mask = Vector3f(0.5f, 0.5f, 0.5f);
+        const auto [layer, out] = roundTrip(in);
+        CHECK(layer.fresnelMode == wem::native::M3FresnelMode::Standard);
+        CHECK(layer.fresnelMask.x == 0.0f);
+        CHECK(layer.fresnelRotation.x == 0.0f);
+        // Moved, the mask zero: transformed, the direction normalised, not renormalised.
+        CHECK((static_cast<u32>(layer.flags) & 0x4000u) != 0u);
+        CHECK((static_cast<u32>(layer.flags) & 0x8000u) == 0u);
+        CHECK(out.mode == Mode::ConstantStandard);
+        CHECK(out.rotation.x == Catch::Approx(30.0f).margin(1e-3));
+        CHECK(out.rotation.y == Catch::Approx(-20.0f).margin(1e-3));
+    }
+    SECTION("a masked view: one minus the mask, transformed and renormalised; the two bits ride") {
+        edit::M3Fresnel in;
+        in.mode = Mode::Standard;
+        in.mask = Vector3f(0.0f, 0.0f, 1.0f);
+        in.rotation = Vector2f(10.0f, 0.0f);
+        in.noMirror = true;
+        in.localSpace = true;
+        const auto [layer, out] = roundTrip(in);
+        CHECK(layer.fresnelMask.z == 0.0f);
+        CHECK(layer.fresnelMask.x == 1.0f);
+        const u32 flags = static_cast<u32>(layer.flags);
+        CHECK((flags & 0x4000u) != 0u);
+        CHECK((flags & 0x8000u) != 0u);
+        CHECK((flags & 0x30000u) == 0x30000u);
+        CHECK(out.noMirror);
+        CHECK(out.localSpace);
+        CHECK(out.mask.z == Catch::Approx(1.0f));
+        CHECK(out.rotation.x == Catch::Approx(10.0f));
+    }
+}
+
+TEST_CASE("SC2 normal blending is switched with its factors", "[material_edits][sc2]") {
+    wem::native::M3Standard standard;
+    edit::SetM3NormalBlend(standard, 2);
+    CHECK((static_cast<u32>(standard.flags) & 0x08000004u) == 0x08000004u);
+    REQUIRE(standard.normalBlendFactors.size() == 8u);
+    CHECK(standard.normalBlendFactors[0].initValue == 1.0f);
+    CHECK(standard.normalBlendFactors[1].initValue == 0.0f);
+    CHECK(standard.normalBlendFactors[4].initValue == 1.0f);
+    standard.normalBlendFactors[1].initValue = 0.5f;
+    edit::SetM3NormalBlend(standard, 1);
+    CHECK((static_cast<u32>(standard.flags) & 0x08000004u) == 0x4u);
+    REQUIRE(standard.normalBlendFactors.size() == 4u);
+    CHECK(standard.normalBlendFactors[1].initValue == 0.5f);
+    edit::SetM3NormalBlend(standard, 0);
+    CHECK((static_cast<u32>(standard.flags) & 0x08000004u) == 0u);
+    CHECK(standard.normalBlendFactors.empty());
+}
+
+namespace {
+
+const wem::native::M3Material& BlockOf(const wem::Document& document, u32 material) {
+    return std::get<wem::native::M3Material>(document.models[0].setFor(wem::ProfileId::Sc2)->materials[material].Native());
+}
+
+} // namespace
+
+TEST_CASE("New on an SC2 model makes each Art Tools kind as they do, in the StarCraft sets alone",
+          "[material_edits][sc2]") {
+    using Kind = wem::native::M3MaterialKind;
+    wem::Document document = ConvertM3();
+
+    // A displacement over the selected texture: its normal map, strength 1,
+    // the strength map left for the user.
+    const edit::MaterialAddEdit displacement = edit::AddM3Material(document, 0, Kind::Displacement, 1);
+    REQUIRE_FALSE(displacement.empty());
+    CHECK(document.models[0].materialSlots[displacement.slot] == "Displacement 1");
+    {
+        const wem::native::M3Material& block = BlockOf(document, 1);
+        CHECK(block.kind == Kind::Displacement);
+        const auto& dis = std::get<wem::native::M3Displacement>(block.body);
+        CHECK(dis.name == "Displacement 1");
+        CHECK(dis.strength.initValue == 1.0f);
+        REQUIRE(dis.normalMap.has_value());
+        CHECK(dis.normalMap->texturePath == document.textures[1].path);
+        CHECK_FALSE(dis.strengthMap.has_value());
+        CHECK(edit::M3SlotsOf(block).size() == 2u);
+        CHECK(edit::M3SectionAllowed(document.models[0], wem::ProfileId::Sc2, displacement.slot));
+    }
+
+    // A composite drawing the first material; a volume noise as the exporter
+    // writes its defaults (`CStar2VolumeNoisyMaterial::Star2_ExportMaterial`).
+    const u32 sections[] = {0u};
+    const edit::MaterialAddEdit composite =
+        edit::AddM3Material(document, 0, Kind::Composite, wem::kInvalidIndex, sections);
+    REQUIRE_FALSE(composite.empty());
+    {
+        const auto& c = std::get<wem::native::M3Composite>(BlockOf(document, 2).body);
+        REQUIRE(c.sections.size() == 1u);
+        CHECK(c.sections[0].materialIndex == 0u);
+        CHECK(c.sections[0].mapMultiplier.initValue == 1.0f);
+        // A composite never draws another.
+        CHECK_FALSE(edit::M3SectionAllowed(document.models[0], wem::ProfileId::Sc2, composite.slot));
+    }
+    const edit::MaterialAddEdit noise = edit::AddM3Material(document, 0, Kind::VolumeNoise, wem::kInvalidIndex);
+    REQUIRE_FALSE(noise.empty());
+    {
+        const wem::native::M3Material& block = BlockOf(document, 3);
+        const auto& v = std::get<wem::native::M3VolumeNoise>(block.body);
+        CHECK(v.density.initValue == Catch::Approx(0.3f));
+        CHECK(v.falloff.initValue == Catch::Approx(0.9f));
+        CHECK(v.scale.initValue.x == 2.0f);
+        CHECK(v.scale.initValue.z == 1.0f);
+        CHECK(v.scrollRate.initValue.z == Catch::Approx(0.08f));
+        CHECK(v.drawTransparency == wem::native::M3VolumeNoiseCameraMode::Inside);
+        CHECK(static_cast<u32>(v.flags) == 0x20u);
+        REQUIRE(v.colorMap.has_value());
+        CHECK((static_cast<u32>(v.colorMap->flags) & static_cast<u32>(::whiteout::m3::TextureLayerFlag::Color)) != 0);
+        for (const auto* map : {&v.noiseMap1, &v.noiseMap2}) {
+            REQUIRE(map->has_value());
+            CHECK((*map)->pocTexture == 2u);
+            CHECK((*map)->noiseFrequency == Catch::Approx(0.5f));
+            CHECK((*map)->noiseAmplitude == Catch::Approx(0.9f));
+        }
+        // The form shows the colour; the two noise maps are past it.
+        CHECK(edit::M3SlotsOf(block).size() == 1u);
+        CHECK(edit::M3LayerAt(block, 2) != nullptr);
+        CHECK(edit::M3LayerAt(block, 3) == nullptr);
+    }
+    for (const Kind kind : {Kind::Terrain, Kind::Creep, Kind::Volume, Kind::SplatTerrainBake})
+        REQUIRE_FALSE(edit::AddM3Material(document, 0, kind, wem::kInvalidIndex).empty());
+    CHECK(document.models[0].materialSlots.size() == 8u);
+    CHECK(std::get<wem::native::M3Volume>(BlockOf(document, 6).body).flags == 0x20u);
+    // A standard needs its texture; the kinds the Art Tools do not make are refused.
+    CHECK(edit::AddM3Material(document, 0, Kind::Standard, wem::kInvalidIndex).empty());
+    CHECK(edit::AddM3Material(document, 0, Kind::Reflection, wem::kInvalidIndex).empty());
+    CHECK(document.models[0].materialSlots.size() == 8u);
+}
+
+TEST_CASE("an SC2 kind's New undoes exactly, and a Warcraft III model has no StarCraft kinds",
+          "[material_edits][sc2]") {
+    wem::Document document = ConvertM3();
+    const wem::Document was = document;
+    const edit::MaterialAddEdit made = edit::AddM3Material(document, 0, wem::native::M3MaterialKind::Displacement, 0);
+    REQUIRE_FALSE(made.empty());
+    edit::Undo(document, made, 0);
+    CHECK(wem::ReflectBytes(document) == wem::ReflectBytes(was));
+    edit::Redo(document, made, 0);
+    CHECK(std::holds_alternative<wem::native::M3Displacement>(BlockOf(document, 1).body));
+
+    wem::Document warcraft = Convert();
+    const wem::Document before = warcraft;
+    CHECK(edit::AddM3Material(warcraft, 0, wem::native::M3MaterialKind::Displacement, 0).empty());
+    CHECK(wem::ReflectBytes(warcraft) == wem::ReflectBytes(before));
+}
+
+TEST_CASE("an SC2 kind's layers follow a texture's path, and are written whole", "[material_edits][sc2]") {
+    wem::Document document = ConvertM3();
+    REQUIRE_FALSE(edit::AddM3Material(document, 0, wem::native::M3MaterialKind::Displacement, 1).empty());
+    wem::TextureRef renamed = document.textures[1];
+    renamed.path = "spec_2.dds";
+    REQUIRE_FALSE(edit::SetTexture(document, 1, renamed).empty());
+    CHECK(std::get<wem::native::M3Displacement>(BlockOf(document, 1).body).normalMap->texturePath == "spec_2.dds");
+
+    // The strength map the block leaves empty is written as an empty layer,
+    // as Star2Exporter writes every slot: the file names no null one.
+    wem::Result<::whiteout::m3::Model> exported = wem::M3Converter{}.toM3(document, wem::ProfileId::Sc2);
+    REQUIRE(exported.ok());
+    const std::vector<u8> written = ::whiteout::m3::Writer().write(*exported.value);
+    ::whiteout::m3::Parser parser;
+    const ::whiteout::m3::Model back = parser.parse(std::span<const u8>(written.data(), written.size()));
+    REQUIRE(back.displacementMaterials.size() == 1u);
+    CHECK(back.displacementMaterials[0].normalMap.has_value());
+    REQUIRE(back.displacementMaterials[0].strengthMap.has_value());
+    CHECK(back.displacementMaterials[0].strengthMap->texturePath.empty());
+    CHECK(back.displacementMaterials[0].strength.initValue == 1.0f);
 }

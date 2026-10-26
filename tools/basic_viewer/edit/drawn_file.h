@@ -63,7 +63,9 @@ enum class DrawnArm : u8 { Mdx, M3 };
 
 /// What an edit writes onto the actor without a rebuild (the plan's V7). Where
 /// the arm takes none, the write is skipped and the rebuild shows the edit.
-enum class LiveKind : u8 { Cameras, LayerUv, Tint, Geometry, Skin, Deforms };
+/// `Deforms` is the host cloth's, which an `.m3` actor leaves to the game's own
+/// cloth stage; `SoftDeforms` the soft bodies', which no game runs.
+enum class LiveKind : u8 { Cameras, LayerUv, Tint, Geometry, Skin, Deforms, SoftDeforms };
 
 class DrawnFile {
 public:
@@ -136,6 +138,9 @@ public:
     const std::vector<::whiteout::models::wem::DrawnElements>& Elements() const {
         return elements_;
     }
+    /// Document-space points or directions, in place, in the basis the arm's
+    /// records hold: an `.m3`'s is StarCraft II's.
+    void ToDrawnBasis(std::span<Vector3f> vectors) const;
     /// Part @p part of @p actor rewritten in place from @p mesh through its
     /// elements, in the arm's own basis and vertex records
     /// (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.2). @p secondSet is the set an

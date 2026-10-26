@@ -224,8 +224,10 @@ std::vector<PhysicsProblem> FindSoftProblems(const wem::Document& document, u32 
                 spread >= over ? spread - over : 0);
         }
         // A geoset's palette, and a classic geoset's groups. Its Fix is the
-        // split, where the region in a section of its own would be under.
-        if (const SoftCrowding crowd = CrowdingOf(owner, body, wem::SoftWeights::Bytes); crowd.slots > 256)
+        // split, where the region in a section of its own would be under. An
+        // `.m3` region is split at its bone budget by the export itself.
+        if (const SoftCrowding crowd = CrowdingOf(owner, body, wem::SoftWeights::Bytes);
+            crowd.slots > 256 && !wem::IsStarCraft(profile))
             add(wem::Severity::Error, ProblemKind::SoftPalette, "physics.problem.soft_palette", body.name,
                 crowd.splitSlots <= 256 ? ProblemFix::SoftSplit : ProblemFix::None);
         if (classic) {
@@ -306,9 +308,14 @@ std::vector<PhysicsProblem> FindSoftProblems(const wem::Document& document, u32 
             if (unbaked > 0)
                 add(wem::Severity::Warning, ProblemKind::SoftUnbaked, "physics.problem.soft_unbaked", numbered(unbaked));
             // Bones a bake keys in place: said before it does.
-            if (const usize bones = SoftBonesKeyedInPlace(document, model, body.id).size(); bones > 0)
-                add(wem::Severity::Info, ProblemKind::SoftKeysChanged, "physics.problem.soft_keys_changed",
+            // A game that plays a clip's physics from its source puts their
+            // keys back on export, and the motion with them.
+            if (const usize bones = SoftBonesKeyedInPlace(document, model, body.id).size(); bones > 0) {
+                const bool lost = SoftCopiesEveryBone(profile);
+                add(lost ? wem::Severity::Warning : wem::Severity::Info, ProblemKind::SoftKeysChanged,
+                    lost ? "physics.problem.soft_keys_lost" : "physics.problem.soft_keys_changed",
                     numbered(static_cast<u32>(bones)), ProblemFix::SoftCopyAll);
+            }
             // A baked clip in which a point of the body is over a fifth of the
             // effects' largest move from where they ask it (§6.6), where more
             // *Detail* brings the lumps nearer. It does not always: a point on

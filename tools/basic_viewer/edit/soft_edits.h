@@ -40,6 +40,11 @@ struct StageEdit;      // pose_stage_edits.h
 /// after it: a name in the model, as a bone's is, not a word of the interface.
 inline constexpr const char* kSoftDefaultName = "Soft";
 
+/// Whether Make copies every bone unless told not to: a game whose clips play
+/// their physics from its source (StarCraft II, Heroes) puts back the keys of
+/// a bone a body uses as it is, so its motion would be lost there.
+bool SoftCopiesEveryBone(wem::ProfileId profile);
+
 /// What Make is asked for (§4.2's Region and Lumps).
 struct SoftMakeOptions {
     std::string name; ///< Empty: `kSoftDefaultName`, then numbered.

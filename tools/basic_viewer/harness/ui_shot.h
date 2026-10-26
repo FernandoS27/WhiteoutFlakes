@@ -94,7 +94,13 @@
 // several files; WDX_PICK_FILTER fills its search box),
 // edit-materials-textures-many (New over a run of files picked at once),
 // edit-materials-library, edit-materials-options, edit-materials-layer,
-// edit-materials-layer-crystal, edit-materials-layer-sd-on-hd,
+// edit-materials-layer-crystal, edit-materials-layer-sd-on-hd (on an `.m3`,
+// edit-materials-layer takes WDX_MAT_SLOT for the material slot and WDX_M3_SLOT
+// for the `MAT_` layer slot, 0-17, its form opens on; WDX_M3_FRESNEL gives
+// that layer a clamped, masked fresnel first; WDX_M3_NEW=<kind> makes one of
+// the Art Tools' kinds through New and shows its form; edit-materials on an
+// `.m3` reads the same, the form from its top),
+// edit-materials-new (a StarCraft model's New menu of kinds),
 // edit-materials-texset-slot (the texture set of an HD layer's slot past its
 // colour map),
 // edit-materials-texset-loop and edit-materials-texset-keyed (a layer's texture
