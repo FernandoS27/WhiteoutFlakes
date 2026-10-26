@@ -5,7 +5,7 @@
 // retail permutation machine: nine of StandardMaterial's eighteen layers
 // (diffuse, decal, specular, both emissives, normal, both alpha masks, gloss,
 // the environment map and its mask), each through its own animated UV
-// transform and fresnel term,
+// transform and fresnel term and the height layer's parallax offset,
 // the retail lighting model (lighting.fx: shadowed Blinn key light + ambient +
 // two diffuse-only fills, spec gated by sign(N.L)), the retail team-colour paths
 // (psmateriallayer.fx: diffuse-alpha mask lerp + the TeamColor*Add combine
@@ -72,6 +72,9 @@ struct M3PassData
     // Not worldPos.w — the world-vertex pass's view is right-handed and a
     // geoset's left-handed.
     float4 depthAxis;
+    // The grid as the floor an effect's soft fade meets (the copy leaves it
+    // out): .x its height, .y 1 when this pass counts it.
+    float4 ground;
 }
 
 // Layer slots, in M3Surface order. Absent layers branch off on ctl.z and
@@ -164,7 +167,8 @@ struct M3DrawData
     float4 layerFresnelMask[kM3LayerCount];
     float4 layerFresnelTrans[kM3LayerCount];
     // .x = SC2 units per renderer unit (1 / the profile's WorldScale), for the
-    // planar-world UV mappings, which tile in game units.
+    // planar-world UV mappings, which tile in game units; .y the soft falloff;
+    // .z HeightMapScale, the parallax march's reach (0 off).
     float4 worldParams;
     // p_vNormalBlendingFactors and ...2: each normal-blend mask's channels,
     // dotted into the blend factor.
@@ -473,11 +477,15 @@ float2 M3LayerSourceUV(uint slot, PSInput input)
     }
 }
 
+// psparallax.fx OffsetUVEmitter: the parallax offset every UV emitter takes
+// before its transform. Set once, at the top of ShadeM3.
+static float2 gParallax = float2(0.0, 0.0);
+
 // The layer's UV, through its own UV transform — pscommon.fx GetUVEmitter,
 // which is where a scrolling texture actually scrolls.
 float2 M3LayerUV(uint slot, PSInput input)
 {
-    let p = float3(M3LayerSourceUV(slot, input), 1.0);
+    let p = float3(M3LayerSourceUV(slot, input) + gParallax, 1.0);
     return float2(dot(p, draw.layerUvRow0[slot].xyz), dot(p, draw.layerUvRow1[slot].xyz));
 }
 
@@ -562,6 +570,97 @@ float3 M3DecodeNormalMap(uint slot, PSInput input, float3 n, uint flags)
     return normalize(t * nxy.x + b * nxy.y + n * nz);
 }
 
+// M3SampleWrap and M3SampleReg at explicit gradients, for a sample in a loop.
+float4 M3SampleWrapGrad(Texture2D t, uint wrap, float2 uv, float2 dx, float2 dy)
+{
+    switch (wrap)
+    {
+    case 1u: return t.SampleGrad(sampWrap1, uv, dx, dy);
+    case 2u: return t.SampleGrad(sampWrap2, uv, dx, dy);
+    case 3u: return t.SampleGrad(sampWrap3, uv, dx, dy);
+    default: return t.SampleGrad(sampWrap0, uv, dx, dy);
+    }
+}
+
+float4 M3SampleRegGrad(uint reg, uint wrap, float2 uv, float2 dx, float2 dy)
+{
+    switch (reg)
+    {
+    case 1u: return M3SampleWrapGrad(texPool1, wrap, uv, dx, dy);
+    case 2u: return M3SampleWrapGrad(texPool2, wrap, uv, dx, dy);
+    case 3u: return M3SampleWrapGrad(texPool3, wrap, uv, dx, dy);
+    case 4u: return M3SampleWrapGrad(texPool4, wrap, uv, dx, dy);
+    case 5u: return M3SampleWrapGrad(texPool5, wrap, uv, dx, dy);
+    case 6u: return M3SampleWrapGrad(texPool6, wrap, uv, dx, dy);
+    case 7u: return M3SampleWrapGrad(texPool7, wrap, uv, dx, dy);
+    case 8u: return M3SampleWrapGrad(texPool8, wrap, uv, dx, dy);
+    case 9u: return M3SampleWrapGrad(texPool9, wrap, uv, dx, dy);
+    case 10u: return M3SampleWrapGrad(texPool10, wrap, uv, dx, dy);
+    case 11u: return M3SampleWrapGrad(texPool11, wrap, uv, dx, dy);
+    case 12u: return M3SampleWrapGrad(texPool12, wrap, uv, dx, dy);
+    default: return M3SampleWrapGrad(texPool0, wrap, uv, dx, dy);
+    }
+}
+
+// psparallax.fx ApplyParallax, the arm retail keys take (b_iUsePOMNew,
+// ComputeParallaxOffsetNew): the eye in the normal map's tangent frame
+// (model.fx EmitParallaxVector), marched down the height layer's channel from
+// height 1 in 12 linear steps, then 4 binary ones. The height is read raw,
+// through the normal layer's UV and its own transform (psmainshading.fx:136),
+// at the start's gradients as the old arm reads it: unrolled, the 13-register
+// switch compiled seventeen times over.
+float2 M3ParallaxOffset(PSInput input)
+{
+    let scale = draw.worldParams.z;
+    let ctl = draw.layerCtl[kM3LayerHeight];
+    if (scale <= 0.0 || ctl.z != 1u)
+        return float2(0.0, 0.0);
+    let n = normalize(input.normalWS);
+    let t = normalize(input.tangentWS.xyz);
+    let b = cross(n, t) * input.tangentWS.w;
+    let toEye = normalize(pass.cameraPosWS.xyz - input.worldPos.xyz);
+    float3 ray = float3(dot(t, toEye), dot(b, toEye), dot(n, toEye));
+    ray /= -ray.z;
+    ray.xy *= scale;
+
+    let source = draw.layerCtl[kM3LayerNormal].z == 1u ? kM3LayerNormal : kM3LayerHeight;
+    let s = float3(M3LayerSourceUV(source, input), 1.0);
+    let uv = float2(dot(s, draw.layerUvRow0[kM3LayerHeight].xyz), dot(s, draw.layerUvRow1[kM3LayerHeight].xyz));
+    let reg = (ctl.x >> 8) & 0xFu;
+    let wrap = (ctl.x >> 4) & 0x3u;
+    let dx = ddx(uv);
+    let dy = ddy(uv);
+    float3 p = float3(uv, 1.0);
+    ray /= 12.0;
+    [loop]
+    for (int i = 0; i <= 12; ++i)
+    {
+        if (p.z > SelectChannels(M3SampleRegGrad(reg, wrap, p.xy, dx, dy), ctl.y).a)
+            p += ray;
+    }
+    [loop]
+    for (int j = 0; j < 4; ++j)
+    {
+        ray *= 0.5;
+        if (p.z > SelectChannels(M3SampleRegGrad(reg, wrap, p.xy, dx, dy), ctl.y).a)
+            p += 2.0 * ray;
+        p -= ray;
+    }
+    return p.xy - uv;
+}
+
+// The grid's depth along this pixel's ray, seen from above only, as the depth
+// copy lays it (depth_copy.slang); far where the ray never meets it.
+float M3GroundDepth(float3 worldPos)
+{
+    let eye = pass.cameraPosWS.xyz;
+    let dir = worldPos - eye;
+    if (eye.z <= pass.ground.x || dir.z >= 0.0)
+        return 3.0e38;
+    let hit = eye + dir * ((pass.ground.x - eye.z) / dir.z);
+    return dot(hit, pass.depthAxis.xyz) + pass.depthAxis.w;
+}
+
 // psmateriallayer.fx CalcFresnelTerm. `V` is EyeToVertexFresnel, which
 // model_vs.fx emits as normalize(worldPos - eyePos) — the negation of the
 // view vector this shader already carries.
@@ -641,6 +740,8 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
     let flags = uint(draw.params0.w);
     let twoSided = (flags & 2u) != 0u;
     let toEye = normalize(pass.cameraPosWS.xyz - input.worldPos.xyz);
+    // Before any layer is read, the normal map's included (psmainshading.fx:136).
+    gParallax = M3ParallaxOffset(input);
 
     // Shading normal, FIRST: every layer's fresnel term reads it, and retail
     // decodes it once at the top of mainShading for exactly that reason
@@ -731,7 +832,9 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
     let falloff = draw.worldParams.y;
     if (falloff > 0.0)
     {
-        let scene = texSceneDepth.Load(int3(int2(input.position.xy), 0)).r;
+        float scene = texSceneDepth.Load(int3(int2(input.position.xy), 0)).r;
+        if (pass.ground.y > 0.5)
+            scene = min(scene, M3GroundDepth(input.worldPos.xyz));
         let d = max(0.0, scene - (dot(input.worldPos.xyz, pass.depthAxis.xyz) + pass.depthAxis.w));
         if (d < falloff)
             fade *= d / falloff;
@@ -1147,7 +1250,9 @@ float4 psM3DisplaceOffset(PSInput input, bool isFront : SV_IsFrontFace) : SV_Tar
 [shader("pixel")]
 float4 psM3VolumeThickness(PSInput input, bool isFront : SV_IsFrontFace) : SV_Target0
 {
-    let scene = texSceneDepth.Load(int3(int2(input.position.xy), 0)).r;
+    float scene = texSceneDepth.Load(int3(int2(input.position.xy), 0)).r;
+    if (pass.ground.y > 0.5)
+        scene = min(scene, M3GroundDepth(input.worldPos.xyz));
     let d = min(dot(input.worldPos.xyz, pass.depthAxis.xyz) + pass.depthAxis.w, scene) *
             draw.worldParams.x;
     return float4(isFront ? -d : d, 0.0, 0.0, 0.0);

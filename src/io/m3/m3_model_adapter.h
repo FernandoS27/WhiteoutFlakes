@@ -134,8 +134,7 @@ enum class M3LayerSlot : ::whiteout::u32 {
     NormalBlendMask2,
     NormalBlendNormal,
     NormalBlendNormal2,
-    /// Parallax. Resolved and collected, not shaded (SC2_RENDER_PLAN.md
-    /// Phase 11).
+    /// Parallax: the height the POM march reads, by MAT_ parallaxHeight.
     Height,
     Count,
 };

@@ -3455,12 +3455,14 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     if ((cornBreak || sc2Soft || sc2Lights || d3Soft) && cmd->SupportsMrtLoad()) {
         cmd->EndRenderPass();
         if (cornBreak || sc2Soft || d3Soft) {
-            // SC2's and D3's copies count the grid as their ground, so an
-            // effect fades where it meets the floor it stands on.
+            // D3's copy counts the grid as its ground, so a particle fades
+            // where it meets the floor it stands on. SC2's leaves it out: its
+            // effects meet the grid in the shader, and a model's own plane laid
+            // at the grid would fade against itself.
             DepthCopyConstants c = MakeDepthCopyConstants(
                 FrameCamera().GetViewMatrix(), FrameCamera().ProjectionRH(aspect),
-                FrameCamera().GetSource(), (sc2Soft || d3Soft) && rs_.Settings().ShowGrid(),
-                groundZ, target.width, target.height);
+                FrameCamera().GetSource(), d3Soft && rs_.Settings().ShowGrid(), groundZ,
+                target.width, target.height);
             if (d3Soft)
                 c.viewport[2] = 1.0f;
             if (impl_->depthCopy_->Run(cmd, target.depth, target.softDepth, c)) {
@@ -4946,6 +4948,7 @@ void RenderPipeline::RenderTransparentScene() {
     render_detail::CollectedDrawLists& geo = impl_->transparentLists_;
     core::PassContext geoCtx;
     geoCtx.pass = core::PassSlot::TransparentScene;
+    geoCtx.profile = &ActiveProfile();
     geoCtx.cameraPos = camPos;
     geoCtx.viewportWidth = Width();
     geoCtx.viewportHeight = Height();

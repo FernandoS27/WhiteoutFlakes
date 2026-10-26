@@ -15,6 +15,7 @@
 #include "renderer/model/model_instance.h"
 #include "renderer/model/model_loader.h"
 #include "renderer/model/render_model.h"
+#include "renderer/physics/ground_plane.h"
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
 #include "renderer/sc2/sc2_world_vertex.h"
@@ -249,6 +250,16 @@ f32 DisplaceStrength(const M3Surface& surf, const model::RenderModel* render) {
 // The format the frame's distortion buffer has.
 gfx::Format DistortionFormat(const distortion::DistortionService* ds) {
     return ds ? ds->BufferFormat() : distortion::DistortionService::kBufferFormat;
+}
+
+// M3PassData::ground. The scene's copy leaves the grid out, or a model's own
+// plane laid at it (a lava or water doodad) would fade against itself; what
+// @p counted meets it in the shader, while it shows and the camera is above.
+Vector4f SoftGround(RenderService& rs, bool counted) {
+    const f32 groundZ = physics::kGroundZ * rs.Pipeline().ActiveProfile().WorldScale();
+    const bool shown =
+        counted && rs.Settings().ShowGrid() && rs.Pipeline().FrameCamera().GetSource().z > groundZ;
+    return {groundZ, shown ? 1.0f : 0.0f, 0.0f, 0.0f};
 }
 
 // Every pool register, every draw — which of them survive into the compiled PS
@@ -511,6 +522,8 @@ void M3StandardShading::RenderVolumeThickness(gfx::IGFXCommandList* cmd, gfx::Te
                 if (auto* c = static_cast<M3PassCb*>(gfxDev->MapBuffer(passCb_))) {
                     WritePassCb(*c, view, proj, cameraPos,
                                 core::ShadesLinearLight(rs_.Pipeline().ActiveProfile()));
+                    // Fog the grid cuts, as the terrain would.
+                    c->ground = SoftGround(rs_, true);
                     gfxDev->UnmapBuffer(passCb_);
                 }
                 passWritten = true;
@@ -1078,7 +1091,7 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         const f32 worldScale = ctx.profile ? ctx.profile->WorldScale() : 1.0f;
         const bool soft = surf->depthBlend && ctx.softDepth != gfx::TextureHandle::Invalid;
         c->worldParams = {worldScale > 0.0f ? 1.0f / worldScale : 1.0f,
-                          soft ? surf->depthBlendFalloff * worldScale : 0.0f, 0.0f, 0.0f};
+                          soft ? surf->depthBlendFalloff * worldScale : 0.0f, surf->parallaxHeight, 0.0f};
         if (displace) {
             // worldParams.y: the depth fix (the copy is bound).
             c->worldParams.y = ctx.softDepth != gfx::TextureHandle::Invalid ? 1.0f : 0.0f;
@@ -1309,6 +1322,9 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
     if (auto* c = static_cast<M3PassCb*>(gfxDev->MapBuffer(worldPassCb_))) {
         WritePassCb(*c, frame.view, frame.projection, rs_.Pipeline().FrameCamera().GetSource(),
                     core::ShadesLinearLight(rs_.Pipeline().ActiveProfile()));
+        // A ribbon or a particle meets the grid as it would the terrain; a
+        // splat is laid on it.
+        c->ground = SoftGround(rs_, kind != M3WorldVertexKind::Splat);
         gfxDev->UnmapBuffer(worldPassCb_);
     }
 

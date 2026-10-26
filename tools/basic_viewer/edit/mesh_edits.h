@@ -190,11 +190,15 @@ MeshMergeEdit MergeMeshes(wem::Document& document, u32 model, const IndexSelecti
 /// How many animations of @p model key a `Section` channel of @p mesh.
 i32 AnimationsKeyingMesh(const wem::Document& document, u32 model, u32 mesh);
 
-/// The geoset ids, through @p geosetsOfMesh, that `toMdx` draws with no
+/// The geoset ids, through @p geosetsOfMesh, that the drawn file draws with no
 /// material: a section with none or one out of range, and a geoset past its
-/// mesh's sections. What the editor's no-material colour is laid on.
+/// mesh's sections. @p sectionsOfMesh (`DrawnFile::PartSections`) names the
+/// section each geoset draws, since an `.m3` composite's further passes draw
+/// one section again; a geoset it does not reach is its index. What the
+/// editor's no-material colour is laid on.
 std::vector<u32> GeosetsWithoutMaterial(const wem::Model& model,
-                                        const std::vector<std::vector<u32>>& geosetsOfMesh);
+                                        const std::vector<std::vector<u32>>& geosetsOfMesh,
+                                        const std::vector<std::vector<u32>>& sectionsOfMesh);
 
 // ---- Delete and Duplicate (§7.5) ---------------------------------------------
 

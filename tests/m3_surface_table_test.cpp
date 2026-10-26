@@ -1106,6 +1106,30 @@ TEST_CASE("m3_surface_table: the soft rule is the binary's") {
     CHECK(softOf(1, 0, m3::BlendMode::AlphaBlend, 0.0f) == std::pair{false, 0.0f});
 }
 
+TEST_CASE("m3_surface_table: a geoset's textured height layer marches by parallaxHeight") {
+    // psparallax.fx ApplyParallax: off at a zero scale (:91), and off on a
+    // particle, whose VS emits no parallax vector (particle.fx:618).
+    m3::Model model;
+    m3::StandardMaterial mat;
+    mat.diffuseLayer = TexLayer("rock.dds");
+    mat.heightLayer = TexLayer("rock.dds");
+    mat.parallaxHeight.initValue = 0.055f;
+    model.standardMaterials = {mat};
+    model.materialMaps = {Matm(m3::MaterialType::Standard, 0)};
+    model.divisions = {Division(0)};
+    model.particleEmitters = {m3::ParticleEmitter{}};
+    {
+        const auto table = BuildM3SurfaceTable(model, kOneRegion, kMatm0);
+        CHECK(table->Surface(0)->parallaxHeight == 0.055f);
+        CHECK(table->Surface(static_cast<u32>(table->ParticleSurfaces(0).first))->parallaxHeight == 0.0f);
+    }
+    model.standardMaterials[0].parallaxHeight.initValue = 0.0f;
+    CHECK(BuildM3SurfaceTable(model, kOneRegion, kMatm0)->Surface(0)->parallaxHeight == 0.0f);
+    model.standardMaterials[0].parallaxHeight.initValue = 0.1f;
+    model.standardMaterials[0].heightLayer.reset();
+    CHECK(BuildM3SurfaceTable(model, kOneRegion, kMatm0)->Surface(0)->parallaxHeight == 0.0f);
+}
+
 TEST_CASE("m3_surface_table: a transparent DepthPrepass surface asks for a depth twin") {
     M3Surface s;
     s.valid = true;

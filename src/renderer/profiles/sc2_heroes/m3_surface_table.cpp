@@ -406,6 +406,13 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
         s.normalBlendFactors[0] = {at(0), at(1), at(2), at(3)};
         s.normalBlendFactors[1] = {at(4), at(5), at(6), at(7)};
     }
+
+    // psparallax.fx ApplyParallax marches a geoset's height layer, and only
+    // above a zero scale (:91); a particle's VS emits no parallax vector
+    // (particle.fx:618).
+    if (producer == M3Producer::Geoset && s.layers[static_cast<u32>(M3LayerSlot::Height)].mode == 1 &&
+        mat->parallaxHeight.initValue > 0.0f)
+        s.parallaxHeight = mat->parallaxHeight.initValue;
 }
 
 ::whiteout::m3::MaterialType TypeOf(const Model& model, u32 matm) {

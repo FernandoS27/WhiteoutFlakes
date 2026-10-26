@@ -3254,7 +3254,8 @@ bool EditService::LandActor(Document& doc, model::Actor* hero, const wem::Docume
     // A preview level draws the ladder's geosets, which this map does not number.
     state.geosetsWithoutMaterial =
         state.lodPreview == 0
-            ? edit::GeosetsWithoutMaterial(session->Document().models[session->ModelIndex()], built.Parts())
+            ? edit::GeosetsWithoutMaterial(session->Document().models[session->ModelIndex()], built.Parts(),
+                                           built.PartSections())
             : std::vector<u32>{};
     state.unseenAtStand = state.lodPreview == 0 ? edit::GeosetsUnseenAtStand(session->Document(),
                                                                                session->ModelIndex(), built.Parts())

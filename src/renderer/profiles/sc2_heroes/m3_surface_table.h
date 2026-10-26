@@ -241,6 +241,9 @@ struct M3Surface {
     /// emissive accumulation (psmaterial.fx:270 `cEmissive *
     /// p_fEmissiveMultiplier`), so the TeamColor*Add contributions scale too.
     f32 emissiveMultiplier = 1.0f;
+    /// HeightMapScale (MAT_ parallaxHeight): how far the parallax march
+    /// reaches into a textured height layer. 0 is off, as for every emitter row.
+    f32 parallaxHeight = 0.0f;
     M3Layer layers[kM3LayerCount];
 };
 

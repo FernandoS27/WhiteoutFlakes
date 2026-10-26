@@ -177,6 +177,8 @@ private:
         // The depth copy's axis (DepthCopyViewAxis): a world point's copy depth
         // is dot(p, xyz) + w, whichever handedness the pass's view has.
         Vector4f depthAxis;
+        // The grid as an effect's floor: .x its height, .y 1 when counted.
+        Vector4f ground;
     };
     struct alignas(16) M3DrawCb {
         Matrix44f world;
@@ -203,7 +205,8 @@ private:
         Vector4f layerFresnelMask[kLayerCount];
         Vector4f layerFresnelTrans[kLayerCount];
         Vector4f worldParams; // .x SC2 units per renderer unit (planar-world UVs),
-                              // .y the soft falloff in renderer units (0 off)
+                              // .y the soft falloff in renderer units (0 off),
+                              // .z HeightMapScale (0 off)
         Vector4f normalBlend[2]; // p_vNormalBlendingFactors, ...2
         Vector4f modelTint;      // .rgb an SC2 model particle's pose tint
         // A DIS_: .x p_vStrength2D's numerator (strength x fade x 0.1), .yz the
