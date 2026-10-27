@@ -441,6 +441,35 @@ TEST_CASE("A flipbook-mapped layer never takes a UV transform", "[m3chan]") {
     CHECK(fs.texAnimMatrices[0].textureAnimId == M3UvTransformId(0, M3LayerSlot::Emissive2));
 }
 
+// sub_1028AC3C0: a mesh layer's flipbook cell, row-major from the UV origin,
+// in place of its offset/angle/tiling (which the game then never applies).
+TEST_CASE("A LAYR flipbook picks its frame's cell instead of the UV transform", "[m3chan]") {
+    m3fix::ModelBuilder mb;
+    mb.StaticBone("root", -1);
+    m3::Model model = mb.Build();
+
+    m3::TextureLayer sheet;
+    sheet.texturePath = "sheet.dds";
+    sheet.flipbookRows = 2;
+    sheet.flipbookColumns = 4;
+    sheet.currentFrame.initValue = 6;
+    sheet.uvTiling.initValue = {3.0f, 3.0f};
+    m3::StandardMaterial mat;
+    mat.diffuseLayer = sheet;
+    model.standardMaterials = {mat};
+
+    M3ModelAdapter a(std::move(model));
+    const auto fs = EvalAt(a, {});
+    REQUIRE(fs.texAnimMatrices.size() == 1);
+    const auto& m = fs.texAnimMatrices[0];
+    CHECK(m.textureAnimId == M3UvTransformId(0, M3LayerSlot::Diffuse));
+    CHECK(m.row0[0] == Approx(0.25f));
+    CHECK(m.row0[1] == 0.0f);
+    CHECK(m.row0[3] == Approx(0.5f)); // column 6 % 4 = 2
+    CHECK(m.row1[1] == Approx(0.5f));
+    CHECK(m.row1[3] == Approx(0.5f)); // row 6 / 4 = 1
+}
+
 // rgbMultiply, rgbAdd and the LAYR colour are the per-draw half of a layer's
 // constants (0x1028AD120): a layer any of them is driven on reports all three.
 TEST_CASE("A driven layer colour is sampled, a still one is not", "[m3chan]") {

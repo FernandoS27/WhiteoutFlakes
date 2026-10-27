@@ -98,6 +98,15 @@ public:
                            M3WorldVertexKind kind, i32 emitterId = -1,
                            bool forceUnshaded = false, bool distortion = false);
 
+    /// @brief @p actor's projector splat (its surface @p surfaceIndex) laid on
+    ///        @p receiver's geoset @p geoIdx, whose material accepts splats:
+    ///        the geoset drawn again with the splat's material, UV 0 and 1
+    ///        projected through the box (model.fx b_splatTextureProjectorEnabled)
+    ///        by @p toBox, renderer space to its unit cube, and clipped to it.
+    ///        At @p alpha, depth-tested against the geoset's own depth.
+    void DrawSplatOnGeoset(model::Actor& actor, i32 surfaceIndex, model::Actor& receiver, i32 geoIdx,
+                           const Matrix44f& toBox, f32 alpha, const bls::FrameInputs& frame);
+
     /// The gain a DIS_ writes its offset at, in viewport UV, into the frame's
     /// wide buffer; the resolve reads it back at this gain.
     static constexpr f32 kDistortionGain = 0.05f;
@@ -129,6 +138,21 @@ public:
         volumeSlots_.clear();
     }
 
+    /// @brief Which map a ShadowMap pass is drawing (the Ultra preset's
+    ///        transparent shadows, 4.8 `sub_10297DDF0`): the main one, the
+    ///        coloured casters' depth, or their colour over white, which the
+    ///        main map depth-tests.
+    enum class ShadowStage : u8 { Main, TransparentDepth, TransparentColor };
+    void SetShadowStage(ShadowStage stage) {
+        shadowStage_ = stage;
+    }
+    /// @brief Whether @p surf at @p modelAlpha casts into @p stage. The main
+    ///        map takes what lays depth, and a blended surface with MAT_
+    ///        0x4000 as solid, unless NoShadowsCast. The transparent maps take
+    ///        every other blended surface but the additive ones, NoShadowsCast
+    ///        or not (the loader's 0x200, `0x102a6c8ec`).
+    static bool CastsShadow(const M3Surface& surf, f32 modelAlpha, ShadowStage stage);
+
     core::SurfaceClass Classify(const render_detail::RenderableView& view,
                                 const model::GPUGeoset& geo) const override;
     core::SurfaceClass ClassifySurface(const render_detail::RenderableView& view,
@@ -159,6 +183,9 @@ private:
     static constexpr u32 kSceneDepthRegister = 15;
     /// The screen mask (D2): .r the key's shadow, .g the AO.
     static constexpr u32 kScreenMaskRegister = 12;
+    /// The local lights a transparent surface takes forward: the game's
+    /// single pass carries 3 points and 7 spots (lighting.fx:17-18).
+    static constexpr u32 kForwardLights = 10;
 
     // Mirrors of m3_standard.slang's constant buffers, uploaded transposed.
     struct alignas(16) M3PassCb {
@@ -179,6 +206,18 @@ private:
         Vector4f depthAxis;
         // The grid as an effect's floor: .x its height, .y 1 when counted.
         Vector4f ground;
+        // The key cascade, for a transparent surface that samples it itself
+        // (RenderPipeline::FrameKeyShadow): world to its clip space; .x the
+        // kernel radius in shadow-map UV, .y the depth bias, .z one texel.
+        Matrix44f worldToShadow;
+        Vector4f shadowKernel;
+        // Forward local lights (lighting.fx PIXEL_SINGLEPASS), world space,
+        // the deferred pass's packing; .x of localCount the count.
+        Vector4f localCount;
+        Vector4f localPos[kForwardLights];      // .w attenuation end
+        Vector4f localColor[kForwardLights];    // .w attenuation start
+        Vector4f localSpecular[kForwardLights]; // .w the cone's cos hot
+        Vector4f localSpot[kForwardLights];     // .xyz direction, .w cos fall
     };
     struct alignas(16) M3DrawCb {
         Matrix44f world;
@@ -186,7 +225,8 @@ private:
         Vector4f uvTransform; // .x mul (SNORM-folded), .y add, .z emis mult
         Vector4f teamDiffuse;
         Vector4f teamEmissive;
-        Vector4f layerTint[kLayerCount];
+        Vector4f layerTint[kLayerCount];  // rgbMultiply, all four channels
+        Vector4f layerColor[kLayerCount]; // a solid layer's constant colour
         Vector4f layerAdd[kLayerCount]; // .x = rgbAdd, .z = mapAlpha, .w =
                                         // postScale (an HLSL cbuffer array
                                         // strides by 16 whatever the element)
@@ -198,12 +238,13 @@ private:
         // sharing a template scroll independently.
         Vector4f layerUvRow0[kLayerCount];
         Vector4f layerUvRow1[kLayerCount];
-        // CalcFresnelTerm — .xyz p_v<L>FresnelExponentBiasScale + .w the mode,
-        // then the transform's mask and translation with their two flag bits
-        // in .w. See M3Layer's fresnel fields.
+        // CalcFresnelTerm — .xyz p_v<L>FresnelExponentBiasScale + .w the mode
+        // (| 4 saturate, 8 transform, 16 normalise), then p_m<L>FresnelTransform's
+        // three rows, .xyz the 3x3 and .w the translation.
         Vector4f layerFresnel[kLayerCount];
-        Vector4f layerFresnelMask[kLayerCount];
-        Vector4f layerFresnelTrans[kLayerCount];
+        Vector4f layerFresnelRow0[kLayerCount];
+        Vector4f layerFresnelRow1[kLayerCount];
+        Vector4f layerFresnelRow2[kLayerCount];
         Vector4f worldParams; // .x SC2 units per renderer unit (planar-world UVs),
                               // .y the soft falloff in renderer units (0 off),
                               // .z HeightMapScale (0 off)
@@ -212,6 +253,10 @@ private:
         // A DIS_: .x p_vStrength2D's numerator (strength x fade x 0.1), .yz the
         // viewport's reciprocal size, .w the buffer's encode gain reciprocal.
         Vector4f displaceParams;
+        // A splat laid on a geoset (params0.w bit 65536): renderer space to the
+        // projector's unit box, and its U axis in world space.
+        Matrix44f splatBox;
+        Vector4f splatU;
     };
 
     struct PsoKey {
@@ -237,7 +282,7 @@ private:
         bool depthOnly = false;
         /// 0 the scene pass; 1 the prepass (linear depth and normal, D7);
         /// 2 a shadow caster (depth only); 3 a DIS_ into the distortion buffer;
-        /// 4 a VOL_'s thickness; 5 its fog.
+        /// 4 a VOL_'s thickness; 5 its fog; 6 a transparent shadow's colour.
         u8 pass = 0;
 
         auto operator<=>(const PsoKey&) const = default;
@@ -259,6 +304,10 @@ private:
     /// lights and comes out black.
     void WritePassCb(M3PassCb& c, const Matrix44f& view, const Matrix44f& proj,
                      const Vector3f& camPos, bool linearShading);
+    /// The frame's `.m3` local lights into @p c, for the transparents that
+    /// take them forward (TransparentLocalLights); the opaques take the same
+    /// lights from the deferred pass.
+    void WriteLocalLights(M3PassCb& c);
 
     /// The world-vertex PSO — its own vertex layout (sc2::M3WorldVertex),
     /// forward entry only, blend from the surface. No skinned/MRT variants,
@@ -347,6 +396,7 @@ private:
     core::PassSlot passSlot_ = core::PassSlot::OpaqueColor;
     core::DebugFrame passDebug_;
     core::DebugTargetInfo passDebugTarget_;
+    ShadowStage shadowStage_ = ShadowStage::Main;
 };
 
 } // namespace whiteout::flakes::renderer::profiles::sc2_heroes

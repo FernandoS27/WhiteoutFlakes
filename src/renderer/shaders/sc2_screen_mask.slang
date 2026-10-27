@@ -1,11 +1,12 @@
 // ============================================================================
 // WhiteoutFlakes Renderer — StarCraft II's screen mask (SC2_RENDER_PLAN.md D7)
 //
-// One full-screen pass over the prepass, ahead of the scene pass: .r the key
-// light's shadow, filtered as psshadow.fx ShadowIntensity filters it (a
+// One full-screen pass over the prepass, ahead of the scene pass: .rba the key
+// light's shadow colour, filtered as psshadow.fx ShadowIntensity filters it (a
 // rotated kernel of 6 taps, the depth reference slid along the receiver's
-// plane), and .g the AO. The M3 material reads it at t12. Either half is 1
-// when its source is off.
+// plane) and tinted where a transparent caster stands between (its depth and
+// colour maps, b_useTransparentShadows), and .g the AO. The M3 material reads
+// it at t12. Either half is 1 when its source is off.
 //
 // The engine's tap offsets and rotation texture are engine-set and unread;
 // here the 6 taps are a fixed ring rotated by a tiled pattern, at a radius the
@@ -31,7 +32,7 @@ struct Sc2ScreenMaskCB
     // on; .w AO on.
     float4 unproject;
     // .x the kernel radius in shadow-map UV; .y the depth bias; .z one
-    // shadow-map texel in UV.
+    // shadow-map texel in UV; .w 1 when the transparent casters' maps are on.
     float4 kernel;
 }
 
@@ -43,6 +44,10 @@ struct Sc2ScreenMaskCB
 [[vk::binding(WF_PS_BIND_OFFSET + 0, 2)]] SamplerComparisonState gCompare : register(s0);
 // The first pass's mask, which the blur reads.
 [[vk::binding(WF_PS_BIND_OFFSET + 3, 1)]] Texture2D<float4> gRaw : register(t3);
+// The transparent casters' depth (the same cascade, compared as the main one)
+// and their colour over a white clear.
+[[vk::binding(WF_PS_BIND_OFFSET + 4, 1)]] DepthTexture2DArray gTransparentDepth : register(t4);
+[[vk::binding(WF_PS_BIND_OFFSET + 5, 1)]] Texture2D<float4> gTransparentColor : register(t5);
 
 static const float kDepthSentinel = 1.0e4;
 // The kernel's ring; alternate taps sit at half radius so the six cover the disk.
@@ -76,7 +81,7 @@ float4 psSc2ScreenMask(VsOut input) : SV_Target
     let pixel = int3(int2(input.position.xy), 0);
     let viewZ = gDepth.Load(pixel);
     let ao = cb.unproject.w > 0.5 ? gAo.Load(pixel) : 1.0;
-    float shadow = 1.0;
+    float3 shadow = float3(1.0, 1.0, 1.0);
     if (cb.unproject.z > 0.5 && viewZ < kDepthSentinel)
     {
         let ndc = float2(input.uv.x * 2.0 - 1.0, 1.0 - input.uv.y * 2.0);
@@ -118,9 +123,18 @@ float4 psSc2ScreenMask(VsOut input) : SV_Target
                 sum += gShadow.SampleCmpLevelZero(gCompare, float3(uv + o, 0.0), ref);
             }
             shadow = sum / 6.0;
+            // psshadow.fx:115-118: behind a transparent caster, the shadow
+            // takes its colour.
+            if (cb.kernel.w > 0.5 &&
+                gTransparentDepth.SampleCmpLevelZero(gCompare, float3(uv, 0.0), sc.z - bias) < 1.0)
+            {
+                uint w, h;
+                gTransparentColor.GetDimensions(w, h);
+                shadow *= gTransparentColor.Load(int3(int2(uv * float2(w, h)), 0)).rgb;
+            }
         }
     }
-    return float4(shadow, ao, 1.0, 1.0);
+    return float4(shadow.r, ao, shadow.g, shadow.b);
 }
 
 // The shadow over the 4x4 tile around the pixel, so it takes all sixteen
@@ -137,7 +151,7 @@ float4 psSc2ScreenMaskBlur(VsOut input) : SV_Target
     uint w, h;
     gDepth.GetDimensions(w, h);
     let limit = int2(int(w), int(h)) - 1;
-    float sum = 0.0;
+    float3 sum = float3(0.0, 0.0, 0.0);
     float weight = 0.0;
     [unroll]
     for (int y = -2; y < 2; ++y)
@@ -148,10 +162,12 @@ float4 psSc2ScreenMaskBlur(VsOut input) : SV_Target
             let at = int3(clamp(pixel + int2(x, y), int2(0, 0), limit), 0);
             if (abs(gDepth.Load(at) - viewZ) <= 0.03 * viewZ)
             {
-                sum += gRaw.Load(at).r;
+                sum += gRaw.Load(at).rba;
                 weight += 1.0;
             }
         }
     }
-    return float4(weight > 0.0 ? sum / weight : centre.r, centre.g, 1.0, 1.0);
+    // The shadow's colour rides .rba around the AO.
+    let shadow = weight > 0.0 ? sum / weight : centre.rba;
+    return float4(shadow.x, centre.g, shadow.y, shadow.z);
 }

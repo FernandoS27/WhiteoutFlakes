@@ -179,6 +179,19 @@ gfx::TextureHandle RenderPipeline::FrameSoftDepth() const {
     return impl_->frameSoftDepth_;
 }
 
+RenderPipeline::KeyShadowCascade RenderPipeline::FrameKeyShadow() const {
+    KeyShadowCascade c;
+#if WDX_ENABLE_M3
+    if (impl_->frameSc2ShadowOn_ && impl_->sc2ScreenMask_) {
+        const auto& f = impl_->frameSc2Shadow_;
+        c.map = impl_->sc2ScreenMask_->ShadowMap();
+        c.worldToShadow = f.view * f.proj;
+        c.halfExtent = f.halfExtent;
+    }
+#endif
+    return c;
+}
+
 bls::BlsShaderCache* RenderPipeline::ShaderCache() {
     return impl_->blsShaderCache_.get();
 }
@@ -949,6 +962,59 @@ void RenderPipeline::PrepareRibbons(std::vector<RibbonDrawUnit>& out, bls::Frame
     }
 }
 
+#if WDX_ENABLE_M3
+namespace {
+// A projector's splat on the models in its box whose opaque surfaces accept
+// splats (MAT_ 0x200000), the way the game's box lands on what drew before it
+// (bucket 2): one unit per accepting geoset and splat row, in actor order.
+void PrepareModelSplats(const model::ActorManager& actors, std::span<const u32> handles, model::Actor& owner,
+                        const profiles::sc2_heroes::M3SurfaceTable& table, const model::FrameState::ProjectorState& p,
+                        const renderer::sc2::Sc2SplatBox& box, i32 plane, std::vector<SplatDrawUnit>& out) {
+    using profiles::sc2_heroes::M3SurfaceTable;
+    const auto range = table.ProjectorSurfaces(static_cast<usize>(p.projector));
+    const Matrix44f toBox = renderer::sc2::Sc2SplatToBox(box);
+    const Vector3f centre = transform_point((box.boxMin + box.boxMax) * 0.5f, box.transform);
+    for (u32 h : handles) {
+        model::Actor* r = actors.Find(h);
+        if (!r || r->parentVisibility <= 0.02f || !r->bounds.valid)
+            continue;
+        const auto* rt = core::SurfaceTableCast<M3SurfaceTable>(r->render.surfaceTable.get());
+        if (!rt || !renderer::sc2::Sc2SplatTouches(toBox, r->bounds.min, r->bounds.max, r->ScaledWorldTransform()))
+            continue;
+        const auto& keys = r->render.surfaces;
+        const auto& geosets = r->render.gpuGeosets;
+        for (usize g = 0; g < geosets.size(); ++g) {
+            const auto& geo = geosets[g];
+            if (geo.Hidden() || geo.geosetAlpha <= 0.0f || geo.surfaceCount == 0 || geo.surfaceBegin >= keys.size())
+                continue;
+            const auto* s = rt->Surface(keys[geo.surfaceBegin].surface);
+            const f32 alpha = geo.geosetAlpha * r->parentVisibility;
+            if (!s || !s->valid ||
+                (s->materialFlags & static_cast<u32>(::whiteout::m3::MaterialFlag::AcceptSplats)) == 0 ||
+                profiles::sc2_heroes::M3EffectiveBlend(*s, alpha) != static_cast<u8>(::whiteout::m3::BlendMode::Opaque))
+                continue;
+            for (i32 k = 0; k < range.count; ++k) {
+                const auto* surf = table.Surface(static_cast<u32>(range.first + k));
+                if (!surf || !surf->valid || surf->kind != profiles::sc2_heroes::M3SurfaceKind::Standard)
+                    continue;
+                SplatDrawUnit u;
+                u.actor = &owner;
+                u.m3Surface = range.first + k;
+                u.origin = centre;
+                u.projector = p.projector;
+                u.priorityPlane = plane;
+                u.receiver = r;
+                u.receiverGeoset = static_cast<i32>(g);
+                u.toBox = toBox;
+                u.alpha = p.alpha;
+                out.push_back(u);
+            }
+        }
+    }
+}
+} // namespace
+#endif
+
 void RenderPipeline::PrepareSplats(std::vector<SplatDrawUnit>& out, bls::FrameInputs& outFrame, f32 groundZ) {
 #if WDX_ENABLE_M3
     if (!impl_->m3Shading_)
@@ -987,6 +1053,10 @@ void RenderPipeline::PrepareSplats(std::vector<SplatDrawUnit>& out, bls::FrameIn
             if (range.count <= 0)
                 continue;
             const renderer::sc2::Sc2SplatBox box{p.transform, p.boxMin, p.boxMax, p.alpha, p.attenuation};
+            const i32 plane = kSplatPlane + (p.terrainBake ? 0 : 64) - static_cast<i32>(std::min(p.layer, 63u));
+            // A terrain bake only ever reaches the terrain.
+            if (!p.terrainBake)
+                PrepareModelSplats(rs_.Scene().Actors(), handles, *mi, *table, p, box, plane, out);
             const i32 offset = static_cast<i32>(verts.size());
             Vector3f centroid;
             const u32 n = renderer::sc2::BuildSc2Splat(box, groundZ, lift, verts, &centroid);
@@ -1004,11 +1074,11 @@ void RenderPipeline::PrepareSplats(std::vector<SplatDrawUnit>& out, bls::FrameIn
                 u.count = static_cast<i32>(n);
                 u.origin = centroid;
                 u.projector = p.projector;
-                u.priorityPlane = kSplatPlane + (p.terrainBake ? 0 : 64) - static_cast<i32>(std::min(p.layer, 63u));
+                u.priorityPlane = plane;
                 out.push_back(u);
             }
         }
-        if (out.size() > first)
+        if (!verts.empty() && out.size() > first)
             UploadGrowing(*impl_->gfx_, mi->render.splatSc2VB, mi->render.splatSc2VBSize, verts.data(),
                           static_cast<i32>(verts.size()), sizeof(renderer::sc2::M3WorldVertex), 64, 16 * 1024);
     }
@@ -1021,6 +1091,11 @@ void RenderPipeline::PrepareSplats(std::vector<SplatDrawUnit>& out, bls::FrameIn
 
 void RenderPipeline::DrawSplat(const SplatDrawUnit& u, const bls::FrameInputs& frame) {
 #if WDX_ENABLE_M3
+    if (u.receiver && u.actor && impl_->m3Shading_) {
+        impl_->m3Shading_->DrawSplatOnGeoset(*u.actor, u.m3Surface, *u.receiver, u.receiverGeoset, u.toBox,
+                                             u.alpha, frame);
+        return;
+    }
     if (u.count > 0 && u.actor && impl_->m3Shading_)
         impl_->m3Shading_->DrawWorldVertices(*u.actor, u.m3Surface, u.actor->render.splatSc2VB, u.offset, u.count,
                                              frame, profiles::sc2_heroes::M3WorldVertexKind::Splat, u.projector);
@@ -2925,12 +3000,10 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             radius = std::max(1.0f, std::sqrt(e.x * e.x + e.y * e.y + e.z * e.z));
         }
         const auto frame = profiles::sc2_heroes::Sc2KeyShadowFrame(center, radius, rig.keyDir);
-        if (!cmd->BeginDepthSlicePass(map, 0, 1.0f, 0))
+        bool drawn = false;
+        impl_->frameSc2TransparentShadow_ = RenderSc2ShadowCasters(frame.view, frame.proj, map, drawn);
+        if (!drawn)
             return;
-        const f32 res = static_cast<f32>(profiles::sc2_heroes::Sc2ScreenMaskService::kShadowResolution);
-        cmd->SetViewport({0.0f, 0.0f, res, res, 0.0f, 1.0f});
-        RenderSc2ShadowCasters(frame.view, frame.proj);
-        cmd->EndRenderPass();
         impl_->frameSc2Shadow_ = frame;
         impl_->frameSc2ShadowOn_ = true;
     };
@@ -2955,6 +3028,10 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             v.tapRadius = rig.shadowPenumbraSize * profile.WorldScale() / (2.0f * f.halfExtent);
             v.depthBias = 0.02f * profile.WorldScale() / (4.0f * f.halfExtent);
             v.shadowMap = mask->ShadowMap();
+            if (impl_->frameSc2TransparentShadow_) {
+                v.transparentDepth = mask->TransparentShadowDepth();
+                v.transparentColor = mask->TransparentShadowColor();
+            }
         }
         v.width = target.width;
         v.height = target.height;
@@ -4000,6 +4077,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
 #if WDX_ENABLE_M3
     impl_->frameSc2Prepass_ = false;
     impl_->frameSc2ShadowOn_ = false;
+    impl_->frameSc2TransparentShadow_ = false;
     impl_->frameSc2Ao_ = false;
 #endif
     for (const auto& entry : profile.Passes()) {
@@ -4776,45 +4854,107 @@ void RenderPipeline::RenderSc2Prepass() {
 #endif
 }
 
-void RenderPipeline::RenderSc2ShadowCasters(const Matrix44f& view, const Matrix44f& proj) {
+bool RenderPipeline::RenderSc2ShadowCasters(const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map,
+                                            bool& drawn) {
+    drawn = false;
 #if WDX_ENABLE_M3
+    auto* cmd = impl_->gfx_ ? impl_->gfx_->GetImmediateContext() : nullptr;
+    if (!cmd || !cmd->BeginDepthSlicePass(map, 0, 1.0f, 0))
+        return false;
+    drawn = true;
+    const f32 res = static_cast<f32>(profiles::sc2_heroes::Sc2ScreenMaskService::kShadowResolution);
+    const gfx::Viewport viewport{0.0f, 0.0f, res, res, 0.0f, 1.0f};
+    cmd->SetViewport(viewport);
     shading::IShadingModel& active = ActiveShadingModel();
-    if (!active.IsAvailable() || rs_.Scene().Actors().All().empty())
-        return;
-    const Vector3f camPos = FrameCamera().GetSource();
+    auto* m3 = impl_->m3Shading_.get();
+    if (!m3 || !active.IsAvailable() || rs_.Scene().Actors().All().empty()) {
+        cmd->EndRenderPass();
+        return false;
+    }
+    using Stage = profiles::sc2_heroes::M3StandardShading::ShadowStage;
+    const Matrix44f invView = Matrix44f::inverse(view);
+    const Vector3f eye = {invView.data[3][0], invView.data[3][1], invView.data[3][2]};
     render_detail::M2SortCamera m2Camera;
     // Not culled to the view: a caster off screen still throws its shadow on.
+    // Sorted from the light, as the colour pass blends back to front.
     auto collected = render_detail::BuildDrawLists(
-        rs_.Scene().Actors().All(), ComputeSelectedLod(), camPos, active,
-        rs_.Settings().DebugUnlitOddGeosets(), &impl_->shadingModels_,
-        M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera), render_detail::DrawCull::None);
+        rs_.Scene().Actors().All(), ComputeSelectedLod(), eye, active, rs_.Settings().DebugUnlitOddGeosets(),
+        &impl_->shadingModels_, M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera),
+        render_detail::DrawCull::None);
 
-    const Matrix44f invView = Matrix44f::inverse(view);
     core::PassContext ctx;
     ctx.pass = core::PassSlot::ShadowMap;
     ctx.viewportWidth = profiles::sc2_heroes::Sc2ScreenMaskService::kShadowResolution;
     ctx.viewportHeight = profiles::sc2_heroes::Sc2ScreenMaskService::kShadowResolution;
-    ctx.cameraPos = {invView.data[3][0], invView.data[3][1], invView.data[3][2]};
+    ctx.cameraPos = eye;
     ctx.view = view;
     ctx.projection = proj;
     ctx.profile = &ActiveProfile();
 
     auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
+    const auto submit = [&](const std::vector<render_detail::DrawItem>& items) {
+        shading::SurfacePass pass(impl_->shadingModels_);
+        for (usize i = 0; i < items.size(); ++i) {
+            if (items[i].key.model != core::ShadingModelId::M3Standard)
+                continue;
+            traceCtx.sortOrder = static_cast<i32>(i);
+            pass.Submit(items[i], ctx, collected);
+        }
+        pass.Finish(ctx);
+    };
     traceCtx = {};
     traceCtx.pass = debug::TracePassSlot::ShadowMap;
-    shading::SurfacePass pass(impl_->shadingModels_);
-    for (usize i = 0; i < collected.lists.opaque.size(); ++i) {
-        const auto& item = collected.lists.opaque[i];
-        if (item.key.model != core::ShadingModelId::M3Standard)
-            continue;
-        traceCtx.sortOrder = static_cast<i32>(i);
-        pass.Submit(item, ctx, collected);
+    // The main map: what lays depth, and the blended surfaces that cast solid.
+    m3->SetShadowStage(Stage::Main);
+    submit(collected.lists.opaque);
+    submit(collected.lists.transparent);
+    cmd->EndRenderPass();
+
+    // The transparent maps, only while something casts into them.
+    const auto colored = [&](const render_detail::DrawItem& item) {
+        if (item.key.model != core::ShadingModelId::M3Standard || !item.view || !item.view->geosets ||
+            item.geoIdx < 0 || static_cast<usize>(item.geoIdx) >= item.view->geosets->size())
+            return false;
+        const auto* table = core::SurfaceTableCast<profiles::sc2_heroes::M3SurfaceTable>(item.view->surfaceTable);
+        const auto* surf = table ? table->Surface(item.key.surface) : nullptr;
+        if (!surf || !surf->valid)
+            return false;
+        const f32 alpha =
+            (*item.view->geosets)[static_cast<usize>(item.geoIdx)].geosetAlpha * item.view->parentVisibility;
+        return profiles::sc2_heroes::M3StandardShading::CastsShadow(*surf, alpha, Stage::TransparentDepth);
+    };
+    auto* mask = impl_->sc2ScreenMask_.get();
+    const bool any =
+        mask && std::any_of(collected.lists.transparent.begin(), collected.lists.transparent.end(), colored);
+    const gfx::TextureHandle depth = any ? mask->TransparentShadowDepth() : gfx::TextureHandle::Invalid;
+    const gfx::TextureHandle color = any ? mask->TransparentShadowColor() : gfx::TextureHandle::Invalid;
+    bool transparent = false;
+    if (depth != gfx::TextureHandle::Invalid && color != gfx::TextureHandle::Invalid &&
+        cmd->BeginDepthSlicePass(depth, 0, 1.0f, 0)) {
+        cmd->SetViewport(viewport);
+        m3->SetShadowStage(Stage::TransparentDepth);
+        submit(collected.lists.transparent);
+        cmd->EndRenderPass();
+        // Their colour over white, lit from the light and unshadowed, behind
+        // nothing the main map holds.
+        const f32 white[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+        cmd->BeginRenderPass(color, gfx::TextureHandle::Invalid, white, 1.0f, 0);
+        cmd->EndRenderPass();
+        cmd->BeginRenderPassLoad(color, map, 1.0f, 0, true);
+        cmd->SetViewport(viewport);
+        m3->SetShadowStage(Stage::TransparentColor);
+        submit(collected.lists.transparent);
+        cmd->EndRenderPass();
+        transparent = true;
     }
-    pass.Finish(ctx);
+    m3->SetShadowStage(Stage::Main);
     traceCtx = {};
+    return transparent;
 #else
     (void)view;
     (void)proj;
+    (void)map;
+    return false;
 #endif
 }
 

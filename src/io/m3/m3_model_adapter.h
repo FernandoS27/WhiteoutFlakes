@@ -172,8 +172,9 @@ std::string M3TextureKey(const std::string& cleanPath, bool cube, bool linear);
 ///        key and misses CASC silently. Every path leaves through this.
 std::string M3CleanPath(const std::string& raw);
 
-/// @brief Whether @p layer samples a texture (a path, and not the solid-colour
-///        flag 0x400) / contributes at all (texture or solid colour).
+/// @brief Whether @p layer samples a texture (a path, and neither the
+///        solid-colour flag 0x400 nor the video flag 0x200) / contributes at
+///        all (texture or solid colour).
 bool M3LayerHasTexture(const ::whiteout::m3::TextureLayer& layer);
 bool M3LayerActive(const ::whiteout::m3::TextureLayer& layer);
 

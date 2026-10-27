@@ -298,6 +298,7 @@ struct RenderPipeline::Impl {
     profiles::sc2_heroes::Sc2ShadowFrame frameSc2Shadow_;
     bool frameSc2Prepass_ = false;
     bool frameSc2ShadowOn_ = false;
+    bool frameSc2TransparentShadow_ = false;
     bool frameSc2Ao_ = false;
 #endif
     // This frame's WoW AO: Invalid until the ASSAO pass writes it.

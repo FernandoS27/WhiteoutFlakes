@@ -24,6 +24,7 @@ using io::M3LayerSlot;
 
 /// LAYR flag bits WhiteoutLib's enum does not name.
 constexpr u32 kLayerFresnelSaturate = 0x20000u;
+constexpr u32 kLayerFresnelLocal = 0x10000u;
 constexpr u32 kLayerUvRandomOffset = 0x2000u;
 
 static_assert(kM3LayerCount == static_cast<u32>(M3LayerSlot::Count));
@@ -32,19 +33,23 @@ static_assert(kM3LayerEnvironment == static_cast<u32>(M3LayerSlot::Environment))
 static_assert(kM3LayerSpecular == static_cast<u32>(M3LayerSlot::Specular));
 static_assert(kM3RegisterPoolSize == sizeof(kM3RegisterPool));
 
-/// Bind-pose tint. Two unauthored-sentinel guards, both of which otherwise
-/// paint models black: an all-zero ColorBGRA and a zero rgbMultiply are what
-/// an exporter writes for a field nobody touched, not "multiply by nothing".
-Vector4f LayerTint(const TextureLayer& layer, bool solid) {
+/// Bind-pose multiply and colour (M3Layer::tint, M3Layer::color). Retail
+/// multiplies all four channels, so a mask layer's multiply IS its weight
+/// (Blizzard's own Warcraft III conversions fade a ghost with
+/// `alphaLayer1.rgbMultiply = 0.66`); the colour reaches only a solid layer's
+/// ConstantColor (0x1028AD120). Two unauthored-sentinel guards, both of which
+/// otherwise paint models black: an all-zero ColorBGRA and a zero rgbMultiply
+/// are what an exporter writes for a field nobody touched, not "multiply by
+/// nothing".
+void LayerTint(const TextureLayer& layer, M3Layer& out) {
     const auto c = layer.color.initValue;
-    f32 r = c.r / 255.0f, g = c.g / 255.0f, b = c.b / 255.0f, a = c.a / 255.0f;
-    if (c.r == 0 && c.g == 0 && c.b == 0 && c.a == 0) {
-        r = g = b = a = 1.0f;
-    }
+    out.color = {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f};
+    if (c.r == 0 && c.g == 0 && c.b == 0 && c.a == 0)
+        out.color = {1.0f, 1.0f, 1.0f, 1.0f};
     f32 mul = layer.rgbMultiply.initValue;
     if (mul <= 0.0f)
         mul = 1.0f;
-    return M3LayerTint(solid, {r, g, b, a}, mul);
+    out.tint = {mul, mul, mul, mul};
 }
 
 u32 LayerWrapFlags(const TextureLayer& layer) {
@@ -60,11 +65,9 @@ u32 LayerWrapFlags(const TextureLayer& layer) {
 /// (`Material_UploadLayerFresnelTransform`), and Star2Exporter writes max - min
 /// into the second (`ExportFresnelMinMax`) — see M3Layer::fresnelExponentBiasScale.
 ///
-/// The transform is the mask and translation only. Retail also composes two
-/// rotations (`fresnelRotation`, a yaw/pitch pair) about axes it takes from the
-/// frame — 457 of the corpus's 26463 fresnel layers author one, against 1205
-/// that mask and 1182 that translate, so the two cheap halves cover the flag
-/// and the rotation is left out rather than guessed at.
+/// The transform's parts: mask, translation and the two rotations, which turn
+/// about the camera's axes and so are composed per draw. LAYR 0x10000 takes
+/// it into the model's frame.
 ///
 /// `b_i<Layer>FresnelSaturate` is LAYR 0x20000 (the layer key builder,
 /// 0x102B5B8E0): `1 - saturate(-dot(N,V))` rather than `1 - abs(dot(N,V))`.
@@ -81,8 +84,11 @@ void ResolveFresnel(const TextureLayer& layer, M3Layer& out) {
     out.fresnelFlags = 0x1u;
     if ((f & static_cast<u32>(TextureLayerFlag::FresnelNormalize)) != 0)
         out.fresnelFlags |= 0x2u;
+    if ((f & kLayerFresnelLocal) != 0)
+        out.fresnelFlags |= 0x4u;
     out.fresnelMask = layer.fresnelMask;
     out.fresnelTranslation = layer.fresnelTranslation;
+    out.fresnelRotation = layer.fresnelRotation;
 }
 
 /// Resolve one MATM entry into @p s — the shared half of the geoset loop and
@@ -135,7 +141,7 @@ void ResolveDisplacementMaterial(const Model& model, u32 matmIndex,
         }
         out.channels = static_cast<u8>(slot == kM3LayerNormal ? src->colorType : ColorChannelSelect::Alpha);
         out.wrapFlags = LayerWrapFlags(*src);
-        out.tint = LayerTint(*src, out.mode == 2);
+        LayerTint(*src, out);
     };
     take(dis.normalMap, kM3LayerNormal);
     take(dis.strengthMap, static_cast<u32>(M3LayerSlot::AlphaMask));
@@ -213,7 +219,7 @@ void ResolveVolumeMaterial(const Model& model, u32 matmIndex, M3Surface& s) {
         M3Layer& out = s.layers[static_cast<u32>(M3LayerSlot::Diffuse)];
         out.mode = 2;
         out.channels = static_cast<u8>(ColorChannelSelect::RGBA);
-        out.tint = LayerTint(*vol.colorMap, true);
+        LayerTint(*vol.colorMap, out);
         out.add = vol.colorMap->rgbAdd.initValue;
     }
 }
@@ -264,9 +270,9 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
     // specular by a polynomial fit of the relative highlight area, so high
     // exponents keep their energy and broad ones dim. The engine sets the
     // axis to !(flags & SimulateRoughness) (CMaterial_ApplyForDraw,
-    // 0x1028bc1a0) and no shipped corpus material carries the flag, so
-    // retail effectively always dims — the 2-5x hdrSpecularMultiplier
-    // values are authored against it.
+    // 0x1028bc1a0); 1.7% of StarCraft II's materials and 8.6% of Heroes'
+    // carry the flag, so almost everything dims — the 2-5x
+    // hdrSpecularMultiplier values are authored against it.
     //
     // Retail feeds it the SPECULARITY, which a gloss layer varies per
     // pixel (psmainshading.fx:154 -> MaterialSpecularity). Constant
@@ -374,7 +380,7 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
         default:
             break;
         }
-        out.tint = LayerTint(*layer, out.mode == 2);
+        LayerTint(*layer, out);
         out.postScale = extraMul;
         // A Color-flag alpha mask is a fade carrier — the layer the WC3
         // and WoW conversions (and Blizzard's own) animate. Its REST is the
@@ -388,14 +394,27 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
             out.mapAlpha = std::clamp(layer->mapAlpha.initValue, 0.0f, 1.0f);
         }
         out.add = layer->rgbAdd.initValue;
-        out.invert =
-            (static_cast<u32>(layer->flags) & static_cast<u32>(TextureLayerFlag::ColorInvert))
-                ? u8{1}
-                : u8{0};
-        out.clampColor =
-            (static_cast<u32>(layer->flags) & static_cast<u32>(TextureLayerFlag::ColorClamp))
-                ? u8{1}
-                : u8{0};
+        const u32 lf = static_cast<u32>(layer->flags);
+        out.invert = (lf & static_cast<u32>(TextureLayerFlag::ColorInvert)) ? u8{1} : u8{0};
+        out.clampColor = (lf & static_cast<u32>(TextureLayerFlag::ColorClamp)) != 0 &&
+                                 (lf & (static_cast<u32>(TextureLayerFlag::ColorAdd) |
+                                        static_cast<u32>(TextureLayerFlag::ColorMultiply))) != 0
+                             ? u8{1}
+                             : u8{0};
+    }
+
+    // b_iNormalBlending is MAT_ flag 0x4 and its second mask 0x08000000
+    // (psmainshading.fx:140, psmaterial.fx:606), from v19: below it the bit
+    // meant something else and the game's loader clears it. Off, the four
+    // layers are never read.
+    using ::whiteout::m3::MaterialFlag;
+    const bool normalBlend =
+        mat->getVersion() >= 19 && (s.materialFlags & static_cast<u32>(MaterialFlag::NormalBlend)) != 0;
+    const bool normalBlend2 = normalBlend && (s.materialFlags & static_cast<u32>(MaterialFlag::NormalBlend2)) != 0;
+    for (const M3LayerSlot slot : {M3LayerSlot::NormalBlendMask, M3LayerSlot::NormalBlendMask2,
+                                   M3LayerSlot::NormalBlendNormal, M3LayerSlot::NormalBlendNormal2}) {
+        if (!normalBlend || (slot == M3LayerSlot::NormalBlendMask2 && !normalBlend2))
+            s.layers[static_cast<u32>(slot)].mode = 0;
     }
 
     AssignRegisters(s);
@@ -648,8 +667,10 @@ M3UvSource M3UvSourceFor(UVMappingMode mapping, bool randomOffset, M3Producer pr
     case U::PlanarWorldX:
     case U::PlanarWorldY:
     case U::PlanarWorldZ:
-        // Geosets keep UV set 0: their world tiling is the map's.
-        return producer == M3Producer::Geoset ? S::Uv01Xy : planar(mapping, S::PlanarWorldX);
+        // The world position in game units for every producer: p_vTerrainTiling
+        // keeps its registered (1, 1, 0, 0), which nothing in the game writes
+        // (Material_BuildFamily_Fog, 0x102b5d9a0).
+        return planar(mapping, S::PlanarWorldX);
     default:
         break;
     }
@@ -662,6 +683,12 @@ M3UvSource M3UvSourceFor(UVMappingMode mapping, bool randomOffset, M3Producer pr
             return S::Uv23Xy;
         case U::ExplicitUV3:
             return S::Uv23Zw;
+        case U::TriPlanarLocal:
+            return S::TriPlanarLocal;
+        case U::TriPlanarWorld:
+            return S::TriPlanarWorld;
+        case U::TriPlanarWorldLocalZ:
+            return S::TriPlanarWorldLocalZ;
         default:
             return S::Uv01Xy;
         }
@@ -713,17 +740,6 @@ core::SurfaceClass M3ClassifySurface(const M3Surface& surface, f32 modelAlpha) {
             (surface.materialFlags & static_cast<u32>(::whiteout::m3::MaterialFlag::DepthPrepass)) != 0;
     }
     return c;
-}
-
-Vector4f M3LayerTint(bool solid, const Vector4f& color, f32 multiply) {
-    // Retail multiplies all four channels (`cResult * multiply`,
-    // ComputeLayerColorInternal), so a mask layer's multiply IS its weight --
-    // Blizzard's own Warcraft III conversions fade a ghost with exactly that
-    // (`alphaLayer1.rgbMultiply = 0.66`). The LAYR colour reaches only a solid
-    // layer's ConstantColor (0x1028AD120).
-    if (!solid)
-        return {multiply, multiply, multiply, multiply};
-    return {color.x * multiply, color.y * multiply, color.z * multiply, color.w * multiply};
 }
 
 } // namespace whiteout::flakes::renderer::profiles::sc2_heroes

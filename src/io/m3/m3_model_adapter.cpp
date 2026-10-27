@@ -155,6 +155,10 @@ Vector2f MixTrack(const Vector2f& a, const Vector2f& b, f32 t) {
 f32 MixTrack(f32 a, f32 b, f32 t) {
     return a + (b - a) * t;
 }
+// A flipbook frame: the lerp truncated back to its integer.
+::whiteout::u16 MixTrack(::whiteout::u16 a, ::whiteout::u16 b, f32 t) {
+    return static_cast<::whiteout::u16>(static_cast<f32>(a) + (static_cast<f32>(b) - static_cast<f32>(a)) * t);
+}
 // Colours lerp per channel in float and round back to the byte — the raw
 // componentwise blend, no colour-space cleverness.
 ::whiteout::m3::ColorBGRA MixColor(const ::whiteout::m3::ColorBGRA& a,
@@ -188,6 +192,9 @@ Vector2f MixLayers(const Vector2f& a, const Vector2f& b, f32 t) {
 }
 f32 MixLayers(f32 a, f32 b, f32 t) {
     return a + (b - a) * t;
+}
+::whiteout::u16 MixLayers(::whiteout::u16 a, ::whiteout::u16 b, f32 t) {
+    return MixTrack(a, b, t);
 }
 ::whiteout::m3::ColorBGRA MixLayers(const ::whiteout::m3::ColorBGRA& a,
                                     const ::whiteout::m3::ColorBGRA& b, f32 t) {
@@ -730,7 +737,11 @@ std::string M3CleanPath(const std::string& raw) {
 }
 
 bool M3LayerHasTexture(const ::whiteout::m3::TextureLayer& layer) {
-    if ((static_cast<u32>(layer.flags) & static_cast<u32>(::whiteout::m3::TextureLayerFlag::Color)) != 0)
+    using ::whiteout::m3::TextureLayerFlag;
+    // A Video layer's path is a movie the game decodes into a dynamic texture
+    // (the story-mode screens); there is no image to load, so the layer is off.
+    if ((static_cast<u32>(layer.flags) &
+         (static_cast<u32>(TextureLayerFlag::Color) | static_cast<u32>(TextureLayerFlag::Video))) != 0)
         return false;
     return !M3CleanPath(layer.texturePath).empty();
 }
@@ -2409,6 +2420,53 @@ void M3ModelAdapter::EvaluateMaterialUvTransforms(std::span<const M3Layer> layer
             // and a rotated or tiled cell would sample its neighbours.
             if (!layer || layer->uvMapping == ::whiteout::m3::UVMappingMode::ParticleFlipbook)
                 continue;
+            // A triplanar layer's slot carries p_vTriPlanarOffset and ...Scale
+            // instead, verbatim and animated (sub_1028BF6B0/7B0). Always
+            // emitted: the palette fills a gap with the UV identity, which is
+            // not their nulls (0 and 1). Its UV transform would collapse the
+            // projection in GetUVEmitter; shipped layers leave it identity.
+            if (layer->uvMapping >= ::whiteout::m3::UVMappingMode::TriPlanarLocal) {
+                // Before LAYR v23 the record has neither (-1 is a layer built in
+                // memory, which states both).
+                const bool authored = layer->getVersion() < 0 || layer->getVersion() >= 23;
+                const Vector3f o = authored ? SampleRef(layer->triplanarOffset, layers) : Vector3f{0.0f, 0.0f, 0.0f};
+                const Vector3f s = authored ? SampleRef(layer->triplanarScale, layers) : Vector3f{1.0f, 1.0f, 1.0f};
+                renderer::model::FrameState::TexAnimMatrix out{};
+                out.textureAnimId = M3UvTransformId(static_cast<u32>(m), static_cast<M3LayerSlot>(slot));
+                out.row0[0] = o.x;
+                out.row0[1] = o.y;
+                out.row0[2] = o.z;
+                out.row1[0] = s.x;
+                out.row1[1] = s.y;
+                out.row1[2] = s.z;
+                fs.texAnimMatrices.push_back(out);
+                continue;
+            }
+            // A LAYR flipbook (sub_1028ABC80 type 3, sub_1028AC3C0): the frame's
+            // cell, row-major from the UV origin, scales and shifts the UV, and
+            // REPLACES the offset/angle/tiling transform. The frame is not
+            // wrapped; only its column is. Without columns the layer gets no
+            // transform at all; without rows the game divides by zero, and
+            // here that layer is left untransformed too.
+            const bool frameDriven = tables_.RowOf(layer->currentFrame.animId) >= 0;
+            if (frameDriven || layer->currentFrame.initValue != layer->currentFrame.nullValue ||
+                (layer->flipbookRows != 0 && layer->flipbookColumns != 0)) {
+                const u32 rows = layer->flipbookRows & 0xFFu;
+                const u32 cols = layer->flipbookColumns & 0xFFu;
+                if (cols == 0 || rows == 0)
+                    continue;
+                const u32 frame = SampleRef(layer->currentFrame, layers);
+                renderer::model::FrameState::TexAnimMatrix out{};
+                out.textureAnimId = M3UvTransformId(static_cast<u32>(m), static_cast<M3LayerSlot>(slot));
+                const f32 su = 1.0f / static_cast<f32>(cols);
+                const f32 sv = 1.0f / static_cast<f32>(rows);
+                out.row0[0] = su;
+                out.row0[3] = static_cast<f32>(frame % cols) * su;
+                out.row1[1] = sv;
+                out.row1[3] = static_cast<f32>(frame / cols) * sv;
+                fs.texAnimMatrices.push_back(out);
+                continue;
+            }
             // A driven track, or a bind pose that is not the identity. Every
             // shipped AnimRef carries a non-zero animId whether or not anything
             // drives it, so "is it animated" has to ask the tables — reading

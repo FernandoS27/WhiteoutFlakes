@@ -3,7 +3,7 @@
 // StarCraft II's key-light shadow and screen mask (SC2_RENDER_PLAN.md D7): one
 // cascade along the rig's key direction around what the camera looks at, and
 // the full-screen pass that filters it (psshadow.fx ShadowIntensity) together
-// with the AO into the (shadow, AO) mask the M3 material reads at t12.
+// with the AO into the (shadow colour, AO) mask the M3 material reads at t12.
 
 #include "gfx/gfx.h"
 #include "whiteout/flakes/types.h"
@@ -39,6 +39,10 @@ struct Sc2ScreenMaskView {
     gfx::TextureHandle linearDepth = gfx::TextureHandle::Invalid;
     gfx::TextureHandle ambientOcclusion = gfx::TextureHandle::Invalid;
     gfx::TextureHandle shadowMap = gfx::TextureHandle::Invalid;
+    /// The transparent casters' depth and colour (b_useTransparentShadows),
+    /// Invalid when none cast this frame.
+    gfx::TextureHandle transparentDepth = gfx::TextureHandle::Invalid;
+    gfx::TextureHandle transparentColor = gfx::TextureHandle::Invalid;
     /// Bound where a source is off: a white colour texture and a depth one.
     gfx::TextureHandle fallback = gfx::TextureHandle::Invalid;
     gfx::TextureHandle fallbackDepth = gfx::TextureHandle::Invalid;
@@ -59,6 +63,12 @@ public:
 
     /// The cascade's depth target, made on first use.
     gfx::TextureHandle ShadowMap();
+    /// The transparent casters' maps beside it, at its size (the Ultra
+    /// preset's "Transparent shadow map" and its colour target, cleared white
+    /// where nothing casts): made on first use.
+    gfx::TextureHandle TransparentShadowDepth();
+    gfx::TextureHandle TransparentShadowColor();
+    static constexpr gfx::Format kTransparentColorFormat = gfx::Format::R8G8B8A8_UNORM;
     /// A 1x1 depth texture for when the cascade is off.
     gfx::TextureHandle FallbackDepth() const {
         return fallbackDepth_;
@@ -77,6 +87,8 @@ private:
     gfx::PipelineHandle psoBlur_ = gfx::PipelineHandle::Invalid;
     gfx::BufferHandle cb_ = gfx::BufferHandle::Invalid;
     gfx::TextureHandle shadowMap_ = gfx::TextureHandle::Invalid;
+    gfx::TextureHandle transparentDepth_ = gfx::TextureHandle::Invalid;
+    gfx::TextureHandle transparentColor_ = gfx::TextureHandle::Invalid;
     gfx::TextureHandle fallbackDepth_ = gfx::TextureHandle::Invalid;
     /// The unblurred mask, at the size of the last one drawn.
     gfx::TextureHandle raw_ = gfx::TextureHandle::Invalid;

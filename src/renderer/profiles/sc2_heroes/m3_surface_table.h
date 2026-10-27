@@ -64,6 +64,12 @@ enum class M3UvSource : u8 {
                       ///< world vertex's: its world position in game units)
     PlanarWorldX = 9, ///< PlanarWorldX/Y/Z: 9-11, from the world position
     Zero = 12,        ///< envio and triplanar mappings on a particle
+    /// A geoset's triplanar mappings (16-18): three planar samples blended by
+    /// the normal, from the bind-pose position, the world one, or the world
+    /// one with the bind-pose height.
+    TriPlanarLocal = 13,
+    TriPlanarWorld = 14,
+    TriPlanarWorldLocalZ = 15,
 };
 
 /// The draws a surface row serves: a row's layers take their UV sources from
@@ -71,8 +77,8 @@ enum class M3UvSource : u8 {
 enum class M3Producer : u8 { Geoset, Particle, Ribbon };
 
 /// @brief The UV source of a layer with @p mapping, drawn by @p producer.
-///        Geosets: the four UV sets, planar local, screen; planar world stays
-///        on UV set 0 (a viewer has no map tiling). Particles: the flipbook
+///        Geosets: the four UV sets, planar local and world, screen,
+///        triplanar. Particles: the flipbook
 ///        cell or the plain corner UV, the random offset, screen, and planar
 ///        mappings off the particle's world position (`particle.fx:170`), each
 ///        at its own rate.
@@ -106,9 +112,12 @@ struct M3Layer {
     /// always does.
     u8 teamColorMode = 0;
     u32 wrapFlags = 0x3;
-    /// Bind-pose M3LayerTint: colour x rgbMultiply on a solid layer, the
-    /// multiply alone on a textured one; .w = alpha.
+    /// Bind-pose rgbMultiply, on all four channels (`cResult * multiply`).
     Vector4f tint = {1.0f, 1.0f, 1.0f, 1.0f};
+    /// A solid layer's p_cConstantColor, the LAYR colour: it IS the layer's
+    /// sample (psmateriallayercolor.fx:14), so the channel select, the invert
+    /// and the multiply all act on it. Unread on a textured layer.
+    Vector4f color = {1.0f, 1.0f, 1.0f, 1.0f};
     /// rgbAdd — the `+ add` half of psmateriallayer.fx's
     /// `cResult.rgba = cResult.rgba * multiply + add`, applied to rgb AND
     /// alpha.
@@ -120,9 +129,9 @@ struct M3Layer {
     /// (see M3Surface::emissiveMultiplier — retail scales the additive
     /// emissive sum, team-colour adds included).
     f32 postScale = 1.0f;
-    /// ColorInvert (0x10) / ColorClamp (0x20) — `1 - c` before the multiply,
-    /// `saturate` after it. Clamp is what decides whether a layer whose
-    /// multiply-add lifts it past 1 stays past 1.
+    /// ColorInvert (0x10) / b_iClamp — `1 - c` before the multiply, `saturate`
+    /// after it. The clamp is ColorClamp (0x20) with ColorAdd or ColorMultiply
+    /// (0xC0) beside it (`0x102B5B8E0`); 0x20 alone does not clamp.
     u8 invert = 0;
     u8 clampColor = 0;
     /// `FresnelMode`: 0 off, 1 standard (edge glow), 2 inverted (centre glow).
@@ -130,7 +139,8 @@ struct M3Layer {
     /// and 12427 mode 2, and they sit mostly on emissive1 (11196) and the
     /// alpha masks (5513) — this is how a hero's rim light is authored.
     u8 fresnelMode = 0;
-    /// bit 0 = `TextureLayerFlag::FresnelTransform`, bit 1 = `FresnelNormalize`.
+    /// bit 0 = `TextureLayerFlag::FresnelTransform`, bit 1 = `FresnelNormalize`,
+    /// bit 2 = LAYR 0x10000, the transform taken into the model's frame.
     u8 fresnelFlags = 0;
     /// `b_i<Layer>FresnelSaturate` (LAYR 0x20000): the term saturates the
     /// facing ratio instead of taking its absolute value.
@@ -141,12 +151,13 @@ struct M3Layer {
     /// Tools' Min and Max are bias and bias + scale (or, with Clamp position,
     /// the points the exporter solved them from).
     Vector3f fresnelExponentBiasScale = {1.0f, 0.0f, 1.0f};
-    /// `p_m<L>FresnelTransform` reduced to what shipped content puts in it:
-    /// the view direction is scaled per axis by the mask and offset by the
-    /// translation before the dot. The rotation half is not built — see
-    /// `ResolveFresnel`.
+    /// `p_m<L>FresnelTransform`'s parts (0x1028AD620): the eye vector turned
+    /// about the camera's up by `fresnelRotation.x` and its right by `.y`
+    /// (radians), scaled per axis by the mask, offset by the translation. The
+    /// matrix itself needs the camera, so the draw builds it.
     Vector3f fresnelMask = {1.0f, 1.0f, 1.0f};
     Vector3f fresnelTranslation = {0.0f, 0.0f, 0.0f};
+    Vector2f fresnelRotation = {0.0f, 0.0f};
     /// `FrameState::texAnimMatrices` id for this layer's `p_m<L>UVTransform`
     /// (io::M3UvTransformId). Stamped on every resolved layer; the palette
     /// carries an entry only for the layers whose transform actually moves,
@@ -372,10 +383,6 @@ f32 M3AlphaRef(const M3Surface& surface, f32 modelAlpha);
 ///        transparent. Invalid surfaces are invisible to this model — the
 ///        loader keeps them on Unlit instead.
 core::SurfaceClass M3ClassifySurface(const M3Surface& surface, f32 modelAlpha = 1.0f);
-
-/// A layer's tint from its colour and rgbMultiply: the colour on a solid
-/// layer only, the multiply on all four channels.
-Vector4f M3LayerTint(bool solid, const Vector4f& color, f32 multiply);
 
 /// @brief Does an SC2 `PAR_` drawn with @p surface walk its flipbook cells?
 ///

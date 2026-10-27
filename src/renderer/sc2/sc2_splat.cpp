@@ -88,4 +88,29 @@ u32 BuildSc2Splat(const Sc2SplatBox& box, f32 groundZ, f32 lift, std::vector<M3W
     return static_cast<u32>(out.size() - before);
 }
 
+Matrix44f Sc2SplatToBox(const Sc2SplatBox& box) {
+    const Vector3f lo = box.boxMin, hi = box.boxMax;
+    if (!(hi.x > lo.x) || !(hi.y > lo.y) || !(hi.z > lo.z))
+        return Matrix44f::identity();
+    Matrix44f unit = Matrix44f::identity();
+    unit.data[0][0] = 1.0f / (hi.x - lo.x);
+    unit.data[1][1] = -1.0f / (hi.y - lo.y);
+    unit.data[2][2] = 1.0f / (hi.z - lo.z);
+    unit.data[3][0] = -lo.x / (hi.x - lo.x);
+    unit.data[3][1] = hi.y / (hi.y - lo.y);
+    unit.data[3][2] = -lo.z / (hi.z - lo.z);
+    return Matrix44f::inverse(box.transform) * unit;
+}
+
+bool Sc2SplatTouches(const Matrix44f& toBox, const Vector3f& lo, const Vector3f& hi, const Matrix44f& world) {
+    const Matrix44f m = world * toBox;
+    Vector3f mn{1e30f, 1e30f, 1e30f}, mx{-1e30f, -1e30f, -1e30f};
+    for (u32 i = 0; i < 8; ++i) {
+        const Vector3f c = transform_point({(i & 1) ? hi.x : lo.x, (i & 2) ? hi.y : lo.y, (i & 4) ? hi.z : lo.z}, m);
+        mn = {std::min(mn.x, c.x), std::min(mn.y, c.y), std::min(mn.z, c.z)};
+        mx = {std::max(mx.x, c.x), std::max(mx.y, c.y), std::max(mx.z, c.z)};
+    }
+    return mx.x >= 0.0f && mn.x <= 1.0f && mx.y >= 0.0f && mn.y <= 1.0f && mx.z >= 0.0f && mn.z <= 1.0f;
+}
+
 } // namespace whiteout::flakes::renderer::sc2

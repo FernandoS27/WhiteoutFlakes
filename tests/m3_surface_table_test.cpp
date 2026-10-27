@@ -379,9 +379,10 @@ TEST_CASE("m3_surface_table: solid-colour layers and the unauthored sentinels") 
     const auto& emissive = s->layers[3];
     CHECK(emissive.mode == 2);
     CHECK(emissive.textureId == -1);
-    CHECK_THAT(emissive.tint.x, Catch::Matchers::WithinAbs(1.0f, 1e-5f));         // r
-    CHECK_THAT(emissive.tint.y, Catch::Matchers::WithinAbs(128.0f / 255.0f, 1e-5f)); // g
-    CHECK_THAT(emissive.tint.z, Catch::Matchers::WithinAbs(0.0f, 1e-5f));         // b
+    CHECK_THAT(emissive.color.x, Catch::Matchers::WithinAbs(1.0f, 1e-5f));         // r
+    CHECK_THAT(emissive.color.y, Catch::Matchers::WithinAbs(128.0f / 255.0f, 1e-5f)); // g
+    CHECK_THAT(emissive.color.z, Catch::Matchers::WithinAbs(0.0f, 1e-5f));         // b
+    CHECK_THAT(emissive.tint.y, Catch::Matchers::WithinAbs(1.0f, 1e-5f));
 
     const auto& diffuse = s->layers[0];
     CHECK(diffuse.mode == 1);
@@ -570,8 +571,9 @@ TEST_CASE("m3_surface_table: a VOL_ resolves as fog with its colour layer") {
     CHECK(s->volumeExponential);
     CHECK(s->volumeDensity == 0.5f);
     CHECK(s->layers[0].mode == 2);
-    CHECK(s->layers[0].tint.x == 2.0f);
-    CHECK(s->layers[0].tint.y == 0.0f);
+    CHECK(s->layers[0].tint.y == 2.0f);
+    CHECK(s->layers[0].color.x == 1.0f);
+    CHECK(s->layers[0].color.y == 0.0f);
     CHECK(table->AnyVolume());
     // Blend 2 needs b_iVolumeMod, which nothing sets.
     CHECK_FALSE(BuildM3SurfaceTable(build(2), kOneRegion, kMatm0)->Surface(0)->valid);
@@ -1041,6 +1043,10 @@ TEST_CASE("m3_surface_table: a layer past the register pool is off") {
                     &mat.alphaLayer2, &mat.environmentMaskLayer, &mat.ambientOcclusionLayer,
                     &mat.lightMapLayer, &mat.normalBlend1MaskLayer, &mat.normalBlend2MaskLayer})
         *l = TexLayer("t.dds");
+    // The normal-blend masks read only under their flags.
+    mat.setVersion(20);
+    mat.flags = static_cast<m3::MaterialFlag>(static_cast<u32>(m3::MaterialFlag::NormalBlend) |
+                                              static_cast<u32>(m3::MaterialFlag::NormalBlend2));
     model.standardMaterials = {mat};
     model.materialMaps = {Matm(m3::MaterialType::Standard, 0)};
     model.divisions = {Division(0)};
@@ -1146,22 +1152,10 @@ TEST_CASE("m3_surface_table: a transparent DepthPrepass surface asks for a depth
     CHECK_FALSE(M3ClassifySurface(s).needsDepthTwin);
 }
 
-TEST_CASE("m3_surface_table: the LAYR colour reaches only a solid layer") {
-    // 0x1028AD120: the colour is ConstantColor; a textured layer's tint is its
-    // multiply on all four channels.
-    const Vector4f colour = {1.0f, 0.5f, 0.0f, 0.8f};
-    const Vector4f textured = M3LayerTint(false, colour, 0.5f);
-    CHECK(textured.x == 0.5f);
-    CHECK(textured.y == 0.5f);
-    CHECK(textured.z == 0.5f);
-    CHECK(textured.w == 0.5f);
-    const Vector4f solid = M3LayerTint(true, colour, 2.0f);
-    CHECK(solid.x == 2.0f);
-    CHECK(solid.y == 1.0f);
-    CHECK(solid.z == 0.0f);
-    CHECK_THAT(solid.w, Catch::Matchers::WithinAbs(1.6f, 1e-6f));
-
-    // Through the table: a tinted textured diffuse draws untinted.
+TEST_CASE("m3_surface_table: the LAYR colour reaches only a solid layer, as its sample") {
+    // 0x1028AD120: the colour is ConstantColor, which psmateriallayercolor.fx
+    // returns as the layer's sample; the tint is the multiply on all four
+    // channels, solid or textured.
     m3::Model model;
     m3::StandardMaterial mat;
     mat.hdrEmissiveMultiplier = 1.0f;
@@ -1169,6 +1163,11 @@ TEST_CASE("m3_surface_table: the LAYR colour reaches only a solid layer") {
     mat.diffuseLayer = TexLayer("d.dds");
     mat.diffuseLayer->color.initValue = {0, 0, 255, 255}; // BGRA red
     mat.diffuseLayer->rgbMultiply.initValue = 0.75f;
+    m3::TextureLayer solid;
+    solid.flags = m3::TextureLayerFlag::Color;
+    solid.color.initValue = {0, 128, 255, 204}; // BGRA: r 1, g 0.5, b 0, a 0.8
+    solid.rgbMultiply.initValue = 2.0f;
+    mat.emissiveLayer1 = solid;
     model.standardMaterials = {mat};
     model.materialMaps = {Matm(m3::MaterialType::Standard, 0)};
     model.divisions = {Division(0)};
@@ -1177,6 +1176,64 @@ TEST_CASE("m3_surface_table: the LAYR colour reaches only a solid layer") {
     CHECK(diffuse.tint.x == 0.75f);
     CHECK(diffuse.tint.y == 0.75f);
     CHECK(diffuse.tint.z == 0.75f);
+    CHECK(diffuse.tint.w == 0.75f);
+    const auto& emissive = table->Surface(0)->layers[3];
+    CHECK(emissive.mode == 2);
+    CHECK(emissive.tint.x == 2.0f);
+    CHECK(emissive.tint.w == 2.0f);
+    CHECK(emissive.color.x == 1.0f);
+    CHECK_THAT(emissive.color.y, Catch::Matchers::WithinAbs(128.0f / 255.0f, 1e-6f));
+    CHECK(emissive.color.z == 0.0f);
+    CHECK_THAT(emissive.color.w, Catch::Matchers::WithinAbs(0.8f, 1e-6f));
+}
+
+TEST_CASE("m3_surface_table: a video layer is off") {
+    // The path names a movie the game decodes into a dynamic texture; there is
+    // no image to load.
+    m3::Model model;
+    m3::StandardMaterial mat;
+    mat.diffuseLayer = TexLayer("Assets/Textures/screen.ogv");
+    mat.diffuseLayer->flags = m3::TextureLayerFlag::Video;
+    model.standardMaterials = {mat};
+    model.materialMaps = {Matm(m3::MaterialType::Standard, 0)};
+    model.divisions = {Division(0)};
+    const auto table = BuildM3SurfaceTable(model, kOneRegion, kMatm0);
+    CHECK(table->Surface(0)->layers[0].mode == 0);
+    CHECK(wio::CollectM3Textures(model).empty());
+}
+
+TEST_CASE("m3_surface_table: normal blending follows the material flags") {
+    // b_iNormalBlending = MAT_ 0x4 from v19, its second mask 0x08000000.
+    const auto build = [](u32 flags, u32 version) {
+        m3::Model model;
+        m3::StandardMaterial mat;
+        mat.setVersion(version);
+        mat.flags = static_cast<m3::MaterialFlag>(flags);
+        mat.normalBlend1MaskLayer = TexLayer("m1.dds");
+        mat.normalBlend2MaskLayer = TexLayer("m2.dds");
+        mat.normalBlend1Layer = TexLayer("n1.dds");
+        mat.normalBlend2Layer = TexLayer("n2.dds");
+        model.standardMaterials = {mat};
+        model.materialMaps = {Matm(m3::MaterialType::Standard, 0)};
+        model.divisions = {Division(0)};
+        return BuildM3SurfaceTable(model, kOneRegion, kMatm0);
+    };
+    const auto mode = [](const auto& table, wio::M3LayerSlot slot) {
+        return table->Surface(0)->layers[static_cast<u32>(slot)].mode;
+    };
+    using Slot = wio::M3LayerSlot;
+    const auto off = build(0, 20);
+    CHECK(mode(off, Slot::NormalBlendMask) == 0);
+    CHECK(mode(off, Slot::NormalBlendNormal2) == 0);
+    const auto one = build(0x4, 20);
+    CHECK(mode(one, Slot::NormalBlendMask) == 1);
+    CHECK(mode(one, Slot::NormalBlendMask2) == 0);
+    CHECK(mode(one, Slot::NormalBlendNormal) == 1);
+    CHECK(mode(one, Slot::NormalBlendNormal2) == 1);
+    const auto two = build(0x4 | 0x08000000, 20);
+    CHECK(mode(two, Slot::NormalBlendMask2) == 1);
+    // Below v19 the bit meant something else.
+    CHECK(mode(build(0x4, 18), Slot::NormalBlendMask) == 0);
 }
 
 TEST_CASE("m3_surface_table: a fading or vertex-alpha surface promotes its blend") {
@@ -1368,9 +1425,13 @@ TEST_CASE("m3_surface_table: the material's multiplier waits for the layer's cla
     mat.environmentLayer = TexLayer("reflect.dds", m3::UVMappingMode::ReflectCubicEnvio);
     mat.environmentLayer->rgbMultiply.initValue = 1.5f;
     mat.environmentLayer->rgbAdd.initValue = 0.4f;
+    // b_iClamp is ColorClamp beside ColorAdd or ColorMultiply (0x102B5B8E0).
     mat.environmentLayer->flags = static_cast<m3::TextureLayerFlag>(
         static_cast<u32>(m3::TextureLayerFlag::ColorClamp) |
+        static_cast<u32>(m3::TextureLayerFlag::ColorMultiply) |
         static_cast<u32>(m3::TextureLayerFlag::ColorInvert));
+    mat.specularLayer = TexLayer("spec.dds");
+    mat.specularLayer->flags = m3::TextureLayerFlag::ColorClamp;
     mat.setVersion(20);
     mat.hdrEnvironmentConstant = 2.0f;
     model.standardMaterials = {mat};
@@ -1385,6 +1446,7 @@ TEST_CASE("m3_surface_table: the material's multiplier waits for the layer's cla
     CHECK_THAT(env.postScale, Catch::Matchers::WithinAbs(2.0f, 1e-6f));
     CHECK(env.invert == 1);
     CHECK(env.clampColor == 1);
+    CHECK(table->Surface(0)->layers[static_cast<u32>(wio::M3LayerSlot::Specular)].clampColor == 0);
 }
 
 TEST_CASE("m3_surface_table: the data slots sample linear views") {
@@ -1568,6 +1630,13 @@ TEST_CASE("m3_surface_table: fresnel constants come off the layer") {
     mat.specularLayer->fresnelMask = {0.5f, 0.5f, 0.5f};
     mat.specularLayer->flags = m3::TextureLayerFlag::FresnelTransform |
                                m3::TextureLayerFlag::FresnelNormalize;
+    // The rotation (radians, about the camera's axes, composed per draw) and
+    // LAYR 0x10000, the model's frame.
+    mat.emissiveLayer2 = TexLayer("rim.dds");
+    mat.emissiveLayer2->fresnelMode = m3::FresnelMode::Standard;
+    mat.emissiveLayer2->fresnelRotation = {0.5f, -0.25f};
+    mat.emissiveLayer2->flags =
+        static_cast<m3::TextureLayerFlag>(static_cast<u32>(m3::TextureLayerFlag::FresnelTransform) | 0x10000u);
 
     model.standardMaterials = {mat};
     model.materialMaps = {Matm(m3::MaterialType::Standard, 0)};
@@ -1595,6 +1664,11 @@ TEST_CASE("m3_surface_table: fresnel constants come off the layer") {
     const M3Layer& specular = s->layers[2];
     CHECK(specular.fresnelFlags == 0x3);
     CHECK(specular.fresnelMask.x == 0.5f);
+
+    const M3Layer& rim = s->layers[4];
+    CHECK(rim.fresnelFlags == 0x5);
+    CHECK(rim.fresnelRotation.x == 0.5f);
+    CHECK(rim.fresnelRotation.y == -0.25f);
 
     // A layer with no fresnel leaves the neutral term, so the shader's one
     // compare per layer is all a non-fresnel material ever costs.
@@ -1749,8 +1823,13 @@ TEST_CASE("m3_surface_table: each layer's UV source follows its mapping and its 
     CHECK(geo(U::PlanarLocalX) == S::PlanarLocalX);
     CHECK(static_cast<u8>(geo(U::PlanarLocalY)) == 7);
     CHECK(static_cast<u8>(geo(U::PlanarLocalZ)) == 8);
-    CHECK(geo(U::PlanarWorldZ) == S::Uv01Xy); // a viewer has no map tiling
+    // p_vTerrainTiling is never written: the world position, as a particle's.
+    CHECK(geo(U::PlanarWorldX) == S::PlanarWorldX);
+    CHECK(static_cast<u8>(geo(U::PlanarWorldZ)) == 11);
     CHECK(geo(U::ScreenSpace) == S::Screen);
+    CHECK(geo(U::TriPlanarLocal) == S::TriPlanarLocal);
+    CHECK(geo(U::TriPlanarWorld) == S::TriPlanarWorld);
+    CHECK(geo(U::TriPlanarWorldLocalZ) == S::TriPlanarWorldLocalZ);
 
     const auto par = [](U m, bool rnd) { return M3UvSourceFor(m, rnd, M3Producer::Particle); };
     CHECK(par(U::ParticleFlipbook, false) == S::Uv01Xy);
@@ -1840,6 +1919,25 @@ TEST_CASE("m3_surface_table: a projector's splat is its box cut by the ground") 
     verts.clear();
     REQUIRE(s2::BuildSc2Splat(box, 0.0f, 0.0f, verts) == 6);
     CHECK_THAT(verts[0].color.w, Catch::Matchers::WithinAbs(0.4f, 1e-5f));
+}
+
+TEST_CASE("m3_surface_table: a splat laid on a model maps through its unit box") {
+    // The same UV the ground's cut carries, with z bottom to top, so a model's
+    // surface inside the box reads [0, 1] on all three.
+    namespace s2 = renderer::sc2;
+    s2::Sc2SplatBox box;
+    box.transform = Matrix44f::translation({3.0f, 4.0f, 0.0f});
+    box.boxMin = {-1.0f, -2.0f, -0.5f};
+    box.boxMax = {1.0f, 2.0f, 0.5f};
+    const Matrix44f toBox = s2::Sc2SplatToBox(box);
+    const Vector3f p = transform_point({2.5f, 5.0f, 0.25f}, toBox);
+    CHECK_THAT(p.x, Catch::Matchers::WithinAbs(0.25f, 1e-5f));
+    CHECK_THAT(p.y, Catch::Matchers::WithinAbs(0.25f, 1e-5f));
+    CHECK_THAT(p.z, Catch::Matchers::WithinAbs(0.75f, 1e-5f));
+    // A model's bounds touch it, or do not.
+    const Matrix44f at = Matrix44f::translation({3.0f, 4.0f, 0.0f});
+    CHECK(s2::Sc2SplatTouches(toBox, {-0.5f, -0.5f, 0.0f}, {0.5f, 0.5f, 1.0f}, at));
+    CHECK_FALSE(s2::Sc2SplatTouches(toBox, {-0.5f, -0.5f, 2.0f}, {0.5f, 0.5f, 3.0f}, at));
 }
 
 TEST_CASE("m3_surface_table: a projector draws its terrain bake as a lit, blended surface") {

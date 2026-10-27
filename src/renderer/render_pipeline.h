@@ -98,6 +98,13 @@ struct SplatDrawUnit {
     Vector3f origin = {0, 0, 0};
     i32 priorityPlane = 0;
     i32 projector = 0;
+    /// A splat laid on a model rather than the ground: the geoset that
+    /// accepts it (MAT_ AcceptSplats), renderer space to the box's unit cube,
+    /// and the splat's alpha. Null for the ground's cut.
+    model::Actor* receiver = nullptr;
+    i32 receiverGeoset = -1;
+    Matrix44f toBox = Matrix44f::identity();
+    f32 alpha = 1.0f;
 };
 
 class RenderPipeline {
@@ -210,6 +217,16 @@ public:
     /// @brief This frame's copy of the scene's depth for the soft fades, or
     ///        Invalid before it is made or when nothing asked for one.
     gfx::TextureHandle FrameSoftDepth() const;
+    /// @brief This frame's StarCraft II key-light cascade, for a surface that
+    ///        samples it itself rather than through the screen mask: its depth
+    ///        map (Invalid when none was drawn), world space to its clip space
+    ///        (row vectors, depth 0..1), and its orthographic half extent.
+    struct KeyShadowCascade {
+        gfx::TextureHandle map = gfx::TextureHandle::Invalid;
+        Matrix44f worldToShadow = Matrix44f::identity();
+        f32 halfExtent = 0.0f;
+    };
+    KeyShadowCascade FrameKeyShadow() const;
     /// @brief The `.bls` bundle cache, or null while there is no device.
     bls::BlsShaderCache* ShaderCache();
 
@@ -420,8 +437,12 @@ private:
     // StarCraft II's prepass (D7): the M3 opaque surfaces' linear depth and
     // normal, through the left-handed camera GTAO reads.
     void RenderSc2Prepass();
-    // The key light's casters into its cascade.
-    void RenderSc2ShadowCasters(const Matrix44f& view, const Matrix44f& proj);
+    // The key light's casters into its cascade @p map, then the transparent
+    // casters into their depth and colour maps (the Ultra preset's transparent
+    // shadows). Returns whether the transparent maps were drawn; @p drawn
+    // whether the main map was (false when the backend cannot begin a pass).
+    bool RenderSc2ShadowCasters(const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map,
+                                bool& drawn);
     // World of Warcraft's shadow map: every layer cleared, the casters drawn into
     // the view cascades.
     void RenderWowShadowMap();

@@ -19,9 +19,14 @@ cmake --build build --config Release --target WhiteoutFlakesStandalone
 ```
 
 - Target name: `WhiteoutFlakesStandalone` → **`WhiteoutFlakes.exe`**.
+- The app is shown as **WhiteoutFlakes+**: the window title (`ui::kWindowTitle`),
+  About, the catalogs, the guide, the bundle and desktop names. Targets, the
+  exe, the `.app`, the settings folders, the repository and the library keep
+  `WhiteoutFlakes`.
 - Output dir is pinned to **`build/standalone/`** (no per-config subdir — set via
-  `RUNTIME_OUTPUT_DIRECTORY_*`). Runtime assets (`shaders/`, `lang/`, `fonts/`)
-  are staged next to the exe by a POST_BUILD step.
+  `RUNTIME_OUTPUT_DIRECTORY_*`). Runtime assets (`shaders/`, `lang/`, `fonts/`,
+  `guide/`, `samples/`, `templates/`) are staged next to the exe by a
+  POST_BUILD step.
 - Static gfx lib: `WhiteoutFlakesGfx`; engine/adapter lib: `WhiteoutFlakesLib`;
   the editor's device-free layer: `WhiteoutFlakesEditCore` (every source under
   `tools/basic_viewer/edit/` but the few `CMakeLists.txt` names). The viewer
@@ -129,6 +134,10 @@ CI-equivalent viewer build flags (used by the workflows):
 - Per-OS reusable workflows in `.github/workflows/`: `windows.yml`,
   `macos-dmg.yml`, `linux-appimage.yml`. `release.yml` calls all three and
   publishes a GitHub Release (on a `v*` tag, or a manual `nightly` prerelease).
+- **The viewer's version is `WDX_VIEWER_VERSION`** in `CMakeLists.txt`: Help ▸
+  About and the macOS bundle read it. About adds the commit (`3.0.0-gabc1234`)
+  until a tag at or past the number is in reach, so the commit tagged
+  `v<number>` reads the bare number. Bump it with each release.
 - The LunarG **Vulkan SDK is a build dependency on every OS**: it provides
   `slangc`, which compiles the small engine shaders (line/blit/gtao/…) to
   DXBC + SPIR-V at build time — this is *separate* from the prebuilt WC3 model

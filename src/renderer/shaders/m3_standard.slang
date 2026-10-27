@@ -51,6 +51,9 @@
 // reads it.
 import debug_view;
 
+// lighting.fx's single pass: 3 points and 7 spots, here one list.
+static const int kM3ForwardLights = 10;
+
 struct M3PassData
 {
     float4x4 view;
@@ -75,6 +78,19 @@ struct M3PassData
     // The grid as the floor an effect's soft fade meets (the copy leaves it
     // out): .x its height, .y 1 when this pass counts it.
     float4 ground;
+    // The key cascade, for a transparent surface that samples it itself
+    // (params0.w bit 16384, the map at t12): world to its clip space; .x the
+    // kernel radius in shadow-map UV, .y the depth bias, .z one texel.
+    float4x4 worldToShadow;
+    float4 shadowKernel;
+    // Forward local lights, world space, packed as m3_deferred_light.slang's;
+    // .x of localCount the count. What a transparent surface with
+    // TransparentLocalLights takes (params0.w bit 8192).
+    float4 localCount;
+    float4 localPos[kM3ForwardLights];      // .w attenuation end
+    float4 localColor[kM3ForwardLights];    // .rgb diffuse; .w attenuation start
+    float4 localSpecular[kM3ForwardLights]; // .rgb specular; .w cos hot
+    float4 localSpot[kM3ForwardLights];     // .xyz direction; .w cos fall, < -1 omni
 }
 
 // Layer slots, in M3Surface order. Absent layers branch off on ctl.z and
@@ -118,7 +134,13 @@ struct M3DrawData
     //              64 = b_iModAlpha (blend 6/7), 128 = b_useBlendAdd (blend 7),
     //             256 = b_useVertexColors, 512 = b_useVertexAlpha
     //                   (MAT_ additionalFlags 0x4 / 0x8),
-    //            1024 = the vertices carry a colour at all (geosets only).
+    //            1024 = the vertices carry a colour at all (geosets only),
+    //            2048 = a world vertex's explicit frame,
+    //            4096 = the surface receives the key light's shadow,
+    //            8192 = the forward local lights reach it,
+    //           16384 = t12 holds the key cascade, not the screen mask,
+    //           32768 = those lights are per pixel and carry specular,
+    //           65536 = a projector's splat laid on this geoset.
     float4 params0;
     // `.m3` UVs are i16/2048 declared R16G16B16A16_SNORM, so the sampled value
     // is raw/32767 and the true coordinate is sample * (32767 * uvMultiply) +
@@ -133,8 +155,10 @@ struct M3DrawData
     // and p_cEmissiveTeamColor. .rgb only.
     float4 teamDiffuse;
     float4 teamEmissive;
-    // .rgb = layer colour tint x rgbMultiply, .a = layer alpha.
+    // rgbMultiply on all four channels.
     float4 layerTint[kM3LayerCount];
+    // A solid layer's p_cConstantColor, which is its sample.
+    float4 layerColor[kM3LayerCount];
     // .x = rgbAdd, the additive half of psmateriallayer.fx's
     // `cResult.rgba = cResult.rgba * multiply + add`. Its own array because an
     // HLSL cbuffer array strides by 16 bytes whatever the element type, so
@@ -145,9 +169,9 @@ struct M3DrawData
     // .w = the material's multiplier on the finished layer rgb: hdrSpecular x
     // the energy dim on the specular slot, the env constant on the env one.
     float4 layerAdd[kM3LayerCount];
-    // .x = the UV source (M3UvSource: 0..12, see M3LayerSourceUV) in the low
+    // .x = the UV source (M3UvSource: 0..15, see M3LayerSourceUV) in the low
     //      nibble, sampler wrap variant (0..3, the layer's UVWrapX/Y bits) in
-    //      bits 4-5, ColorInvert in bit 6 and ColorClamp in bit 7;
+    //      bits 4-5, ColorInvert in bit 6 and b_iClamp in bit 7;
     // .y ColorChannelSelect; .z mode (0 off, 1 texture, 2 solid colour —
     // TextureLayerFlag 0x400); .w = LayerBlendOp for the decal and emissive
     // slots, TEAMCOLOR_DIFFUSE mode (1) for the diffuse slot.
@@ -161,11 +185,13 @@ struct M3DrawData
     // CalcFresnelTerm's constants (psmateriallayer.fx).
     //   layerFresnel      .xyz p_v<L>FresnelExponentBiasScale, .w FresnelMode
     //                     (0 off, 1 standard, 2 inverted) | 4 FresnelSaturate
-    //   layerFresnelMask  .xyz the transform's per-axis mask, .w != 0 = apply
-    //   layerFresnelTrans .xyz its translation, .w != 0 = re-normalise after
+    //                     | 8 the transform applies | 16 re-normalise after it
+    //   layerFresnelRow*  p_m<L>FresnelTransform's rows: .xyz the 3x3, .w the
+    //                     translation (built per draw, against the camera)
     float4 layerFresnel[kM3LayerCount];
-    float4 layerFresnelMask[kM3LayerCount];
-    float4 layerFresnelTrans[kM3LayerCount];
+    float4 layerFresnelRow0[kM3LayerCount];
+    float4 layerFresnelRow1[kM3LayerCount];
+    float4 layerFresnelRow2[kM3LayerCount];
     // .x = SC2 units per renderer unit (1 / the profile's WorldScale), for the
     // planar-world UV mappings, which tile in game units; .y the soft falloff;
     // .z HeightMapScale, the parallax march's reach (0 off).
@@ -179,6 +205,10 @@ struct M3DrawData
     // viewport's reciprocal size in pixels, .w the buffer's encode gain
     // reciprocal.
     float4 displaceParams;
+    // A splat laid on a geoset (params0.w bit 65536): world space to the
+    // projector's unit cube, and its U axis in world space.
+    float4x4 splatBox;
+    float4 splatU;
 }
 
 struct M3BoneData
@@ -227,8 +257,9 @@ static const int WF_PS_BIND_OFFSET = 16;
 [[vk::binding(WF_PS_BIND_OFFSET + 13, 1)]] TextureCubeArray<float4> texEnv : register(t13);
 // The scene's depth copy, the soft fade's (D2: t15, read by Load).
 [[vk::binding(WF_PS_BIND_OFFSET + 15, 1)]] Texture2D<float4> texSceneDepth : register(t15);
-// The screen mask (D2: t12, read by Load): .r the key light's shadow, .g the
-// AO, both 1 where nothing darkens. White on a transparent draw.
+// The screen mask (D2: t12, read by Load): .rba the key light's shadow colour,
+// .g the AO, all 1 where nothing darkens. A transparent draw binds the key
+// cascade here instead (params0.w bit 16384), or white.
 [[vk::binding(WF_PS_BIND_OFFSET + 12, 1)]] Texture2D<float4> texScreenMask : register(t12);
 // One sampler PER WRAP VARIANT, not per layer: the D3D12 root signature (and
 // its siblings) budget four samplers per stage, and four is also exactly how
@@ -287,13 +318,16 @@ struct PSInput
     float4 vColor    : COLOR0;
     // .xy the particle's random UV offset (zero on a geoset), .zw the screen
     // position as GenUV computes it, per vertex; and a world vertex's explicit
-    // binormal, read under params0.w bit 2048.
+    // binormal, read under params0.w bit 2048 (a splat's box position under
+    // 65536).
     float4 uvExtra    : TEXCOORD4;
     float4 binormalWS : TEXCOORD5;
     // A geoset's UV sets 2/3 and its bind-pose position (the planar-local
-    // mappings tile it, in game units).
-    float4 uv23       : TEXCOORD6;
-    float3 localPos   : TEXCOORD7;
+    // mappings tile it, in game units), and its bind-pose normal (the
+    // triplanar-local mapping's).
+    float4 uv23        : TEXCOORD6;
+    float3 localPos    : TEXCOORD7;
+    float3 localNormal : TEXCOORD8;
 }
 
 // vsuvmapping.fx GenUV's screen-space arm: projected and divided per vertex.
@@ -343,12 +377,6 @@ void M3SkinBasis(float3 position, float3 normal, float3 tangent, float4 boneWeig
     }
 }
 
-void M3Skin(VSInput input, out float3 pos, out float3 nrm, out float3 tan)
-{
-    M3SkinBasis(input.position, M3DecodeBasis(input.normal.xyz), M3DecodeBasis(input.tangent.xyz),
-                input.boneWeights, input.boneIndices, pos, nrm, tan);
-}
-
 float4 M3ClipPosition(float3 pos, out float4 worldPos, out float4 viewPos)
 {
     worldPos = mul(float4(pos, 1.0), draw.world);
@@ -356,8 +384,46 @@ float4 M3ClipPosition(float3 pos, out float4 worldPos, out float4 viewPos)
     return mul(viewPos, pass.projection);
 }
 
+// common.fx ComputeTriPlanarBlendingWeights.
+float3 M3TriPlanarWeights(float3 n)
+{
+    let w = pow(saturate((abs(n) - 0.2) * 7.0), 3.0);
+    return w / dot(w, float3(1.0, 1.0, 1.0));
+}
+
+// model.fx ComputeTriPlanarTangentSpace: the planes' tangents weighted
+// together, the handedness from the weighted binormal. The game's yz plane
+// takes Z as its xz plane does, so the two share a term.
+float4 M3TriPlanarTangent(float3 n)
+{
+    let w = M3TriPlanarWeights(n);
+    let tz = cross(float3(0.0, 1.0, 0.0), n);
+    let txy = cross(float3(0.0, 0.0, 1.0), n);
+    let t = normalize(tz * w.z + txy * (w.y + w.x));
+    let b = normalize(cross(tz, n) * w.z + cross(txy, n) * (w.y + w.x));
+    return float4(t, dot(b, cross(n, t)) >= 0.0 ? 1.0 : -1.0);
+}
+
+// The normal layer's triplanar mapping, which replaces the vertex's tangent
+// frame (b_iUse*TriPlanarTangentSpace): 13 local, 14/15 world.
+uint M3NormalTriPlanar()
+{
+    let ctl = draw.layerCtl[kM3LayerNormal];
+    return ctl.z == 1u ? (ctl.x & 0xFu) : 0u;
+}
+
+// The local frame, before skinning, as the game builds it.
+void M3LocalTriPlanarFrame(float3 n, inout float3 t, inout float handedness)
+{
+    if (M3NormalTriPlanar() != 13u)
+        return;
+    let frame = M3TriPlanarTangent(n);
+    t = frame.xyz;
+    handedness = frame.w;
+}
+
 PSInput M3Vertex(float3 pos, float3 nrm, float3 tan, float tanSign, float4 rawUvs, float4 rawUv23,
-                 float4 rawColor, float3 localPos)
+                 float4 rawColor, float3 localPos, float3 localNormal)
 {
     PSInput o;
     float4 worldPos, viewPos;
@@ -370,30 +436,52 @@ PSInput M3Vertex(float3 pos, float3 nrm, float3 tan, float tanSign, float4 rawUv
     // The negation this used to carry was compensating for the SNORM misread.
     o.normalWS = normalize(mul(float4(nrm, 0.0), draw.world).xyz);
     o.tangentWS = float4(normalize(mul(float4(tan, 0.0), draw.world).xyz), tanSign);
+    // The world frame, after skinning.
+    let tri = M3NormalTriPlanar();
+    if (tri == 14u || tri == 15u)
+        o.tangentWS = M3TriPlanarTangent(o.normalWS);
     o.uv01 = rawUvs * draw.uvTransform.x + draw.uvTransform.y;
     o.uv23 = rawUv23 * draw.uvTransform.x + draw.uvTransform.y;
     o.localPos = localPos;
+    o.localNormal = localNormal;
     o.vColor = ((uint(draw.params0.w) & 1024u) != 0u) ? rawColor.zyxw : float4(1.0, 1.0, 1.0, 1.0);
     o.uvExtra = float4(0.0, 0.0, M3ScreenUV(o.position));
     o.binormalWS = float4(0.0, 0.0, 0.0, 0.0);
+    // A splat laid on this geoset (model.fx b_splatTextureProjectorEnabled):
+    // UV 0 and 1 through the projector's box, the tangent its U axis on the
+    // surface; the box position rides binormalWS for the pixel's clip.
+    if ((uint(draw.params0.w) & 65536u) != 0u)
+    {
+        let box = mul(float4(worldPos.xyz, 1.0), draw.splatBox).xyz;
+        o.uv01 = float4(box.xy, box.xy);
+        o.binormalWS = float4(box, 0.0);
+        let t = cross(cross(o.normalWS, draw.splatU.xyz), o.normalWS);
+        if (dot(t, t) > 1e-8)
+            o.tangentWS = float4(normalize(t), -1.0);
+    }
     return o;
 }
 
 [shader("vertex")]
 PSInput vsM3Standard(VSInputRigid input)
 {
-    return M3Vertex(input.position, M3DecodeBasis(input.normal.xyz),
-                    M3DecodeBasis(input.tangent.xyz), M3Handedness(input.normal), input.uvs,
-                    input.uv23, input.color, input.position);
+    let n = M3DecodeBasis(input.normal.xyz);
+    float3 t = M3DecodeBasis(input.tangent.xyz);
+    float handedness = M3Handedness(input.normal);
+    M3LocalTriPlanarFrame(n, t, handedness);
+    return M3Vertex(input.position, n, t, handedness, input.uvs, input.uv23, input.color, input.position, n);
 }
 
 [shader("vertex")]
 PSInput vsM3StandardSkinned(VSInput input)
 {
+    let n = M3DecodeBasis(input.normal.xyz);
+    float3 t = M3DecodeBasis(input.tangent.xyz);
+    float handedness = M3Handedness(input.normal);
+    M3LocalTriPlanarFrame(n, t, handedness);
     float3 pos, nrm, tan;
-    M3Skin(input, pos, nrm, tan);
-    return M3Vertex(pos, nrm, tan, M3Handedness(input.normal), input.uvs, input.uv23, input.color,
-                    input.position);
+    M3SkinBasis(input.position, n, t, input.boneWeights, input.boneIndices, pos, nrm, tan);
+    return M3Vertex(pos, nrm, tan, handedness, input.uvs, input.uv23, input.color, input.position, n);
 }
 
 // ---- Pixel side ------------------------------------------------------------
@@ -413,9 +501,12 @@ float4 SelectChannels(float4 t, uint sel)
     }
 }
 
-// One layer's contribution: channel select, solid-colour override, team
-// colour, tint. Callers branch on ctl.z != 0 themselves so an absent layer
-// costs nothing.
+// One layer's contribution: channel select, team colour, tint. Callers branch
+// on ctl.z != 0 themselves so an absent layer costs nothing.
+//
+// A solid layer's constant colour IS its sample (psmateriallayercolor.fx:14),
+// so everything below acts on it: an RGB select forces its alpha to 1, an
+// invert inverts it.
 //
 // The team-colour lerp is psmateriallayer.fx:213-215 verbatim: gated on
 // ChannelSelect != RGB, keyed on the RAW sampled alpha (pre-select, pre-tint),
@@ -424,15 +515,14 @@ float4 SelectChannels(float4 t, uint sel)
 float4 M3LayerValue(uint slot, float4 texel, float3 n, float3 toEye)
 {
     let ctl = draw.layerCtl[slot];
-    float4 v = SelectChannels(texel, ctl.y);
-    if (ctl.z == 2u)
-        v = float4(1.0, 1.0, 1.0, 1.0);
+    let sample = (ctl.z == 2u) ? draw.layerColor[slot] : texel;
+    float4 v = SelectChannels(sample, ctl.y);
     // psmateriallayer.fx: `cResult.a *= p_vMultiplyAddAlphaTrans.z` right after
     // the channel select, so the ops below and the alpha masks all read it.
     v.a *= draw.layerAdd[slot].z;
     if (ctl.w == 1u && ctl.y != 0u)
     {
-        let mask = saturate(pow(max(texel.a, 0.0), pass.teamParams.x));
+        let mask = saturate(pow(max(sample.a, 0.0), pass.teamParams.x));
         v = float4(lerp(draw.teamDiffuse.rgb, v.rgb, mask), 1.0);
     }
     // psmateriallayer.fx ComputeLayerColorInternal, its last four steps:
@@ -523,10 +613,73 @@ float4 M3SampleReg(uint reg, uint wrap, float2 uv)
     }
 }
 
+// One sample, or a triplanar layer's three blended (M3TriPlanarUVs), through
+// ONE register switch in a loop: inlined at every call site, three more
+// switches made the debug entries' fxc compile take minutes.
 float4 M3SampleLayer(uint slot, PSInput input)
 {
     let ctl = draw.layerCtl[slot].x;
-    return M3SampleReg((ctl >> 8) & 0xFu, (ctl >> 4) & 0x3u, M3LayerUV(slot, input));
+    let reg = (ctl >> 8) & 0xFu;
+    let wrap = (ctl >> 4) & 0x3u;
+    float2 uv[3];
+    float3 weight = float3(1.0, 0.0, 0.0);
+    float2 dx = float2(0.0, 0.0);
+    float2 dy = float2(0.0, 0.0);
+    uint planes = 1u;
+    if ((ctl & 0xFu) >= 13u)
+    {
+        M3TriPlanarUVs(slot, input, reg, uv[0], uv[1], uv[2], weight);
+        planes = 3u;
+    }
+    else
+    {
+        uv[0] = M3LayerUV(slot, input);
+        uv[1] = uv[0];
+        uv[2] = uv[0];
+        dx = ddx(uv[0]);
+        dy = ddy(uv[0]);
+    }
+    float4 texel = float4(0.0, 0.0, 0.0, 0.0);
+    [loop]
+    for (uint k = 0u; k < planes; ++k)
+        texel += M3SampleRegGrad(reg, wrap, uv[k], dx, dy) * weight[k];
+    return texel;
+}
+
+// psuvmapping.fx TriplanarAtlas: a two-cell atlas, the Z plane's image on the
+// left and the X and Y planes' on the right, each frac'd into its cell.
+void M3TriPlanarAtlas(float4 p, float3 n, float3 s, out float2 uvZ, out float2 uvY, out float2 uvX)
+{
+    var uvCalc = frac(s.xy);
+    var uvReverse = frac(-s.xyzy);
+    uvCalc = uvCalc * p.x + p.w;
+    uvReverse = uvReverse * p.xyyx + p.wzzw;
+    uvZ = float2(n.z >= 0.0 ? uvCalc.x : uvReverse.x, uvReverse.y);
+    uvY = float2((n.y >= 0.0 ? uvReverse.x : uvCalc.x) + 0.5, uvReverse.z);
+    uvX = float2((n.x >= 0.0 ? uvCalc.y : uvReverse.w) + 0.5, uvReverse.z);
+}
+
+// psmateriallayercolor.fx SampleLayer's triplanar arm (a geoset's mappings
+// 16-18): vsuvmapping.fx's (position + offset) x scale, in game units,
+// through the atlas the texture's size sets (CMaterial_BindStandardLayers
+// 0x1028ba180, a half-texel inset per cell). The Z, Y and X planes' UVs and
+// the normal's weights for them, which the caller samples at mip 0 (psutils.fx
+// SampleTriPlanarTexture's -20 bias). The layer's UV rows carry its offset and
+// scale.
+void M3TriPlanarUVs(uint slot, PSInput input, uint reg, out float2 uvZ, out float2 uvY, out float2 uvX,
+                    out float3 weight)
+{
+    let source = draw.layerCtl[slot].x & 0xFu;
+    let worldPos = input.worldPos.xyz * draw.worldParams.x;
+    let pos = source == 13u ? input.localPos
+              : source == 14u ? worldPos
+                              : float3(worldPos.xy, input.localPos.z);
+    let s = (pos + draw.layerUvRow0[slot].xyz) * draw.layerUvRow1[slot].xyz;
+    let n = normalize(source == 13u ? input.localNormal : input.normalWS);
+    weight = M3TriPlanarWeights(n).zyx;
+    let size = float2(M3RegDimensions(reg));
+    let atlas = float4(0.5 - 1.0 / size.x, 1.0 - 1.0 / size.y, 0.5 / size.y, 0.5 / size.x);
+    M3TriPlanarAtlas(atlas, n, s, uvZ, uvY, uvX);
 }
 
 uint2 M3RegDimensions(uint reg)
@@ -661,6 +814,100 @@ float M3GroundDepth(float3 worldPos)
     return dot(hit, pass.depthAxis.xyz) + pass.depthAxis.w;
 }
 
+// psshadow.fx ShadowIntensity at this pixel's own position, for a transparent
+// surface: the screen mask is the opaques', so it reads the cascade bound at
+// t12 instead. The mask pass's kernel (sc2_screen_mask.slang) without its
+// blur, as the game's own soft shadow has none; each tap a 2x2 compare by
+// Load, there being no comparison sampler to spare.
+static const float2 kM3ShadowTaps[6] = {
+    float2(1.0, 0.0),  float2(0.5, 0.866),  float2(-0.5, 0.866),
+    float2(-1.0, 0.0), float2(-0.5, -0.866), float2(0.5, -0.866),
+};
+static const float kM3ShadowRotation[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+
+float M3ShadowTap(float2 uv, float ref, int2 size)
+{
+    let t = uv * float2(size) - 0.5;
+    let i = int2(floor(t));
+    let f = t - float2(i);
+    float s[4];
+    [unroll]
+    for (int k = 0; k < 4; ++k)
+    {
+        let at = clamp(i + int2(k & 1, k >> 1), int2(0, 0), size - 1);
+        s[k] = (ref <= texScreenMask.Load(int3(at, 0)).r) ? 1.0 : 0.0;
+    }
+    return lerp(lerp(s[0], s[1], f.x), lerp(s[2], s[3], f.x), f.y);
+}
+
+float M3KeyShadow(float3 worldPos, float2 pixel)
+{
+    let clip = mul(float4(worldPos, 1.0), pass.worldToShadow);
+    let sc = clip.xyz / clip.w;
+    let uv = float2(sc.x * 0.5 + 0.5, 0.5 - sc.y * 0.5);
+    // b_iBiasAdjustment: each tap compares against the receiver's plane. The
+    // derivatives first, while every lane of the quad is still here.
+    let d = float3(uv, sc.z);
+    let dx = ddx(d);
+    let dy = ddy(d);
+    if (any(uv <= 0.0) || any(uv >= 1.0) || sc.z >= 1.0)
+        return 1.0;
+    uint w, h;
+    texScreenMask.GetDimensions(w, h);
+    float2 slope = float2(0.0, 0.0);
+    let det = dx.x * dy.y - dx.y * dy.x;
+    if (abs(det) > 1e-12)
+        slope = clamp(float2(dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z) / det, -4.0, 4.0);
+    let bias = pass.shadowKernel.y + (abs(slope.x) + abs(slope.y)) * pass.shadowKernel.z;
+    let q = uint2(pixel) & 3u;
+    let a = (kM3ShadowRotation[q.y * 4u + q.x] + 0.5) * (6.2831853 / 16.0);
+    let rot = float2(cos(a), sin(a));
+    float sum = 0.0;
+    [unroll]
+    for (int i = 0; i < 6; ++i)
+    {
+        let k = kM3ShadowTaps[i] * (((i & 1) == 0) ? 1.0 : 0.5);
+        let o = float2(k.x * rot.x - k.y * rot.y, k.x * rot.y + k.y * rot.x) * pass.shadowKernel.x;
+        sum += M3ShadowTap(uv + o, sc.z - bias + dot(slope, o), int2(int(w), int(h)));
+    }
+    return sum / 6.0;
+}
+
+// lighting.fx's single-passed point and spot lights (lighttypes.fx), what a
+// transparent surface with TransparentLocalLights takes: the deferred pass's
+// curve (m3_deferred_light.slang), its diffuse and the light's own specular
+// colour added to the totals the material multiplies.
+void M3AddLocalLights(float3 worldPos, float3 n, float3 toEye, float specPower,
+                      inout float3 lightDiffuse, inout float3 lightSpecular)
+{
+    let count = int(pass.localCount.x);
+    for (int i = 0; i < kM3ForwardLights; ++i)
+    {
+        if (i >= count)
+            break;
+        let toLight = pass.localPos[i].xyz - worldPos;
+        let d = length(toLight);
+        let attenEnd = pass.localPos[i].w;
+        let attenStart = pass.localColor[i].w;
+        let window = saturate((attenEnd - d) / max(attenEnd - attenStart, 1e-4));
+        float atten = window * window;
+        let cosFall = pass.localSpot[i].w;
+        if (cosFall >= -1.0)
+        {
+            let cosHot = pass.localSpecular[i].w;
+            let cosTheta = saturate(dot(-toLight / max(d, 1e-4), pass.localSpot[i].xyz));
+            let cone = saturate((cosTheta - cosFall) / max(cosHot - cosFall, 1e-4));
+            atten *= cone * cone;
+        }
+        let l = toLight / max(d, 1e-4);
+        let ndl = saturate(dot(n, l));
+        if (atten <= 0.0 || ndl <= 0.0)
+            continue;
+        lightDiffuse += pass.localColor[i].rgb * ndl * atten;
+        lightSpecular += pass.localSpecular[i].rgb * pow(saturate(dot(n, normalize(l + toEye))), specPower) * atten;
+    }
+}
+
 // psmateriallayer.fx CalcFresnelTerm. `V` is EyeToVertexFresnel, which
 // model_vs.fx emits as normalize(worldPos - eyePos) — the negation of the
 // view vector this shader already carries.
@@ -670,16 +917,15 @@ float M3GroundDepth(float3 worldPos)
 float M3FresnelTerm(uint slot, float3 n, float3 toEye)
 {
     let p = draw.layerFresnel[slot];
-    let mask = draw.layerFresnelMask[slot];
-    let trans = draw.layerFresnelTrans[slot];
     let mode = uint(p.w);
     float3 v = -toEye;
-    if (mask.w != 0.0)
+    if ((mode & 8u) != 0u)
     {
-        // p_m<L>FresnelTransform reduced to its diagonal and translation
-        // column, which is all shipped content puts in it.
-        v = v * mask.xyz + trans.xyz;
-        if (trans.w != 0.0)
+        let r0 = draw.layerFresnelRow0[slot];
+        let r1 = draw.layerFresnelRow1[slot];
+        let r2 = draw.layerFresnelRow2[slot];
+        v = float3(dot(r0.xyz, v) + r0.w, dot(r1.xyz, v) + r1.w, dot(r2.xyz, v) + r2.w);
+        if ((mode & 16u) != 0u)
             v = normalize(v);
     }
     float f = ((mode & 4u) != 0u) ? 1.0 - saturate(-dot(n, v)) : 1.0 - abs(dot(n, v));
@@ -738,6 +984,9 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
 {
     M3Shaded o;
     let flags = uint(draw.params0.w);
+    // A splat laid on a geoset paints only inside its box.
+    if ((flags & 65536u) != 0u && any(abs(input.binormalWS.xyz - 0.5) > 0.5))
+        discard;
     let twoSided = (flags & 2u) != 0u;
     let toEye = normalize(pass.cameraPosWS.xyz - input.worldPos.xyz);
     // Before any layer is read, the normal map's included (psmainshading.fx:136).
@@ -922,17 +1171,27 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
         // transparent geoset, a ribbon, a particle) binds the 1x1 white
         // default, so the read is clamped into it: unclamped it lands out of
         // bounds, reads 0, and takes every light with it.
-        uint maskW, maskH;
-        texScreenMask.GetDimensions(maskW, maskH);
-        let maskAt = min(int2(input.position.xy), int2(int(maskW), int(maskH)) - 1);
-        let mask = texScreenMask.Load(int3(maskAt, 0));
+        // A transparent surface that has the cascade at t12 instead (bit
+        // 16384) samples the shadow at its own position, with no AO.
+        let cascade = (flags & 16384u) != 0u;
+        float4 mask = float4(1.0, 1.0, 1.0, 1.0);
+        if (!cascade)
+        {
+            uint maskW, maskH;
+            texScreenMask.GetDimensions(maskW, maskH);
+            let maskAt = min(int2(input.position.xy), int2(int(maskW), int(maskH)) - 1);
+            mask = texScreenMask.Load(int3(maskAt, 0));
+        }
         // psmaterial.fx DecodeAOValue: the AO layer's alpha times the dynamic AO.
         float ao = mask.g;
         if (draw.layerCtl[kM3LayerAmbientOcclusion].z != 0u)
             ao *= M3LayerValue(kM3LayerAmbientOcclusion,
                                M3SampleLayer(kM3LayerAmbientOcclusion, input), n, toEye)
                       .a;
-        let shadow = ((flags & 4096u) != 0u) ? mask.r : 1.0;
+        // The mask's shadow is a colour (.rba), a transparent caster's tint in it.
+        float3 shadow = float3(1.0, 1.0, 1.0);
+        if ((flags & 4096u) != 0u)
+            shadow = cascade ? M3KeyShadow(input.worldPos.xyz, input.position.xy).xxx : mask.rba;
 
         // Key light — lightingmodels.fx : BlinnShading with the sign(N.L)
         // gate: the highlight dies exactly where the light does, without the
@@ -964,6 +1223,15 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
             if (dblLambert)
                 nl = 2.0 * nl - 1.0;
             lightDiffuse += pass.backLightDiffuse.rgb * saturate(nl) * ao;
+        }
+        // The forward local lights; specular only per pixel (bit 32768,
+        // PixelForwardLighting), as the vertex arm has none.
+        if ((flags & 8192u) != 0u)
+        {
+            float3 localSpecular = float3(0.0, 0.0, 0.0);
+            M3AddLocalLights(input.worldPos.xyz, n, toEye, specPower, lightDiffuse, localSpecular);
+            if ((flags & 32768u) != 0u)
+                lightSpecular += localSpecular;
         }
 
         // Colour by lightmap (psmaterial.fx:220): twice its colour is the
@@ -1050,16 +1318,41 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
         // fit the shared binding layout at all.
         let envReflect = (uint(draw.params0.w) & 8u) != 0u;
         let dir = envReflect ? reflect(-toEye, n) : n;
-        // b_iBlurEnvironmentMap (psmainshading.fx:368): under SimulateRoughness
-        // the cube is read `(1 - glossiness) * range` levels down, the gloss
-        // layer's alpha being the glossiness -- a rough texel reflects a blur,
-        // a glossy one the mirror at mip 0.
+        // b_iBlurEnvironmentMap (psmaterial.fx:290-313): under SimulateRoughness
+        // the cube is read `(1 - glossiness) * range` levels below a base mip
+        // of the game's own, the gloss layer's alpha being the glossiness -- a
+        // rough texel reflects a blur, a glossy one the mirror. The base comes
+        // from the normal layer's UV scaled to the cube's size (or the view
+        // vector's, without one), not from the bent normal, whose derivatives
+        // shimmer.
         let envBlur = (uint(draw.params0.w) & 16u) != 0u;
         let envCoord = float4(dir, 0.0);
-        let envTexel = envBlur
-            ? texEnv.SampleLevel(sampWrap0, envCoord,
-                                 (1.0 - gloss) * draw.layerAdd[kM3LayerEnvironment].y)
-            : texEnv.Sample(sampWrap0, envCoord);
+        float4 envTexel;
+        if (envBlur)
+        {
+            uint envW, envH, envN;
+            texEnv.GetDimensions(envW, envH, envN);
+            let size = float2(envW, envH);
+            float3 dX, dY;
+            if (ctlNormal.z == 1u)
+            {
+                let uv = M3LayerUV(kM3LayerNormal, input);
+                dX = float3(ddx(uv) * size.x, 0.0);
+                dY = float3(ddy(uv) * size.y, 0.0);
+            }
+            else
+            {
+                dX = ddx(toEye * 0.25 * size.x);
+                dY = ddy(toEye * 0.25 * size.y);
+            }
+            let base = max(0.0, 0.5 * log2(max(dot(dX, dX), dot(dY, dY))));
+            envTexel = texEnv.SampleLevel(sampWrap0, envCoord,
+                                          base + (1.0 - gloss) * draw.layerAdd[kM3LayerEnvironment].y);
+        }
+        else
+        {
+            envTexel = texEnv.Sample(sampWrap0, envCoord);
+        }
         let env = M3LayerValue(kM3LayerEnvironment, envTexel, n, toEye);
 
         // The mask defaults to the env layer's own alpha and the mask layer
@@ -1393,6 +1686,7 @@ PSInput vsM3World(M3WorldVSInput input)
     // Particle.fx hands GenUV the world corner as the local position, in game
     // units, so planar local tiles it at 0.09375.
     o.localPos = worldPos.xyz * draw.worldParams.x;
+    o.localNormal = input.normal;
     o.uvExtra = float4(input.tangent.w, input.binormal.w, M3ScreenUV(o.position));
     o.vColor = input.color;
     return o;

@@ -95,7 +95,7 @@ void Sc2ScreenMaskService::Shutdown() {
         *s = gfx::ShaderHandle::Invalid;
     }
     rawWidth_ = rawHeight_ = 0;
-    for (gfx::TextureHandle* t : {&shadowMap_, &fallbackDepth_, &raw_}) {
+    for (gfx::TextureHandle* t : {&shadowMap_, &transparentDepth_, &transparentColor_, &fallbackDepth_, &raw_}) {
         if (*t != gfx::TextureHandle::Invalid)
             gfx_->Destroy(*t);
         *t = gfx::TextureHandle::Invalid;
@@ -110,6 +110,18 @@ gfx::TextureHandle Sc2ScreenMaskService::ShadowMap() {
     if (shadowMap_ == gfx::TextureHandle::Invalid && gfx_)
         shadowMap_ = MakeDepth(*gfx_, kShadowResolution);
     return shadowMap_;
+}
+
+gfx::TextureHandle Sc2ScreenMaskService::TransparentShadowDepth() {
+    if (transparentDepth_ == gfx::TextureHandle::Invalid && gfx_)
+        transparentDepth_ = MakeDepth(*gfx_, kShadowResolution);
+    return transparentDepth_;
+}
+
+gfx::TextureHandle Sc2ScreenMaskService::TransparentShadowColor() {
+    if (transparentColor_ == gfx::TextureHandle::Invalid && gfx_)
+        transparentColor_ = gfx_->CreateColorTarget(kShadowResolution, kShadowResolution, kTransparentColorFormat);
+    return transparentColor_;
 }
 
 bool Sc2ScreenMaskService::Run(gfx::IGFXCommandList* cmd, const Sc2ScreenMaskView& view,
@@ -159,6 +171,10 @@ bool Sc2ScreenMaskService::Run(gfx::IGFXCommandList* cmd, const Sc2ScreenMaskVie
         c->kernel[0] = view.tapRadius;
         c->kernel[1] = view.depthBias;
         c->kernel[2] = 1.0f / static_cast<f32>(kShadowResolution);
+        c->kernel[3] = view.shadows && view.transparentDepth != gfx::TextureHandle::Invalid &&
+                               view.transparentColor != gfx::TextureHandle::Invalid
+                           ? 1.0f
+                           : 0.0f;
         gfx_->UnmapBuffer(cb_);
     }
 
@@ -185,9 +201,13 @@ bool Sc2ScreenMaskService::Run(gfx::IGFXCommandList* cmd, const Sc2ScreenMaskVie
                             orFallback(view.ambientOcclusion, view.fallback));
     cmd->BindShaderResource(gfx::ShaderStage::Pixel, 2,
                             orFallback(view.shadowMap, view.fallbackDepth));
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 4,
+                            orFallback(view.transparentDepth, view.fallbackDepth));
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 5,
+                            orFallback(view.transparentColor, view.fallback));
     cmd->BindSampler(gfx::ShaderStage::Pixel, 0, view.compare);
     cmd->Draw(3, 0);
-    end(3);
+    end(6);
     if (!blur)
         return true;
 

@@ -37,4 +37,15 @@ struct Sc2SplatBox {
 u32 BuildSc2Splat(const Sc2SplatBox& box, f32 groundZ, f32 lift, std::vector<M3WorldVertex>& out,
                   Vector3f* centroid = nullptr);
 
+/// @brief Renderer space to the box's unit cube (row vectors): x and y come
+///        out as the splat's UV, the same (x + 0.5, -y + 0.5) the ground's cut
+///        carries, and z runs bottom to top; inside is [0, 1] on all three.
+///        Identity for a degenerate box.
+Matrix44f Sc2SplatToBox(const Sc2SplatBox& box);
+
+/// @brief Whether the box @p toBox maps into reaches the axis-aligned box
+///        [@p lo, @p hi] placed by @p world (an actor's bounds): the test a
+///        splat makes before it lays itself on a model.
+bool Sc2SplatTouches(const Matrix44f& toBox, const Vector3f& lo, const Vector3f& hi, const Matrix44f& world);
+
 } // namespace whiteout::flakes::renderer::sc2
