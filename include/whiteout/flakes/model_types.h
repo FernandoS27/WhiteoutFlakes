@@ -1425,6 +1425,17 @@ struct FrameState {
     /// @brief Every `DIS_` record's strength this frame, in record order.
     std::vector<f32> displaceStrengths;
 
+    /// @brief Every `REF_` record's animated values this frame, in record
+    ///        order (4.8 `sub_1028CCDC0` samples the same five).
+    struct ReflectionState {
+        f32 strength = 1.0f;     ///< reflectionStrength
+        f32 displacement = 0.0f; ///< displacementStrength
+        f32 offset = 0.0f;       ///< reflectionOffset, game units
+        f32 blurAngle = 0.0f;    ///< Degrees
+        f32 blurDistance = 0.0f; ///< Tap spacing, texels
+    };
+    std::vector<ReflectionState> reflections;
+
     /// @brief One `LFLR` lens flare this frame: a visible region whose
     ///        material is a lens flare, at the region's centre. The renderer
     ///        lays the record's sprites out from where it projects.

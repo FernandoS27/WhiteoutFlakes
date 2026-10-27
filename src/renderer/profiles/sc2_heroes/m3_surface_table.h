@@ -174,7 +174,7 @@ struct M3Layer {
 
 /// What a surface draws as: the standard material, a DIS_ (heat haze), which
 /// draws only into the distortion buffer, or a VOL_ (fog inside the mesh).
-enum class M3SurfaceKind : u8 { Standard = 0, Displacement = 1, Volume = 2 };
+enum class M3SurfaceKind : u8 { Standard = 0, Displacement = 1, Volume = 2, Reflection = 3 };
 
 struct M3Surface {
     bool valid = false; ///< Resolved to a standard material.
@@ -208,6 +208,12 @@ struct M3Surface {
     i32 volumeIndex = -1;
     f32 volumeDensity = 0.0f;
     bool volumeExponential = false;
+    /// A REF_: its record (`FrameState::reflections` holds the frame's values)
+    /// and its switches (0x1 normal map, 0x2 strength map, 0x4 transparent
+    /// pass, 0x8 blur, 0x10 blur mask). Its normal map rides the Normal slot,
+    /// its strength map the AlphaMask slot and its blur mask AlphaMask2.
+    i32 reflectionIndex = -1;
+    u32 reflectionFlags = 0;
     /// p_vNormalBlendingFactors and ...2 (MAT_ v19+): each mask's channels
     /// dotted into the blend factor.
     Vector4f normalBlendFactors[2] = {{0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}};
@@ -344,6 +350,13 @@ public:
     bool AnyVolume() const {
         for (const M3Surface& s : surfaces_)
             if (s.valid && s.kind == M3SurfaceKind::Volume)
+                return true;
+        return false;
+    }
+    /// @brief Whether any surface is a REF_, which needs a mirror rendered.
+    bool AnyReflection() const {
+        for (const M3Surface& s : surfaces_)
+            if (s.valid && s.kind == M3SurfaceKind::Reflection)
                 return true;
         return false;
     }

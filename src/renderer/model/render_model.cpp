@@ -234,6 +234,7 @@ void RenderModel::ApplyLayerStates(const FrameState& state) {
     compositeWeights = state.compositeWeights;
     volumeDensities = state.volumeDensities;
     displaceStrengths = state.displaceStrengths;
+    reflections = state.reflections;
     activeLensFlares = state.lensFlares;
 }
 

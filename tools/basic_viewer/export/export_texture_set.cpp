@@ -80,9 +80,9 @@ void ForEachTexturePath(ModelT& model, Visit&& visit) {
         layer(m.specularMap);
     }
     for (auto& m : model.reflectionMaterials) {
-        layer(m.reflectionMap);
-        layer(m.displacementMap);
-        layer(m.blurMap);
+        layer(m.normalMap);
+        layer(m.strengthMap);
+        layer(m.blurMask);
     }
     for (auto& m : model.lensFlareMaterials) {
         layer(m.flareMap);

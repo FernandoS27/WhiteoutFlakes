@@ -89,6 +89,18 @@ constexpr M3SlotInfo kStbInfo[] = {
     {"mat.m3.slot.normal", "mat.m3.slot.stb_normal.tip", "normal", Channels::RGB, Mapping::ExplicitUV0, true},
     {"mat.m3.slot.specular", "mat.m3.slot.stb_specular.tip", "specular", Channels::RGB, Mapping::ExplicitUV0, true},
 };
+// The exporter names a Reflection's three Normal, Strength and BlurMask
+// (`InitReflectionMaterialTracks`). The shader reads both masks' alpha
+// (psreflection.fx).
+constexpr M3SlotInfo kReflectionInfo[] = {
+    {"mat.m3.slot.ref_normal", "mat.m3.slot.ref_normal.tip", "normal"},
+    {"mat.m3.slot.ref_strength", "mat.m3.slot.ref_strength.tip", "strength", Channels::Alpha},
+    {"mat.m3.slot.ref_blur_mask", "mat.m3.slot.ref_blur_mask.tip", "blur_mask", Channels::Alpha},
+};
+constexpr M3SlotInfo kLensFlareInfo[] = {
+    {"mat.m3.slot.flare_atlas", "mat.m3.slot.flare_atlas.tip", "atlas", Channels::RGBA},
+    {"mat.m3.slot.flare_dirty_lens", "mat.m3.slot.flare_dirty_lens.tip", "dirty_lens", Channels::RGBA},
+};
 
 constexpr M3NewKind kNewKinds[] = {
     {native::M3MaterialKind::Standard, "mat.m3.kind.standard", "mat.m3.kind.standard.tip", "mat.new.m3.standard",
@@ -105,6 +117,10 @@ constexpr M3NewKind kNewKinds[] = {
      "mat.new.m3.volume_noise", "Volume Noise"},
     {native::M3MaterialKind::SplatTerrainBake, "mat.m3.kind.splat_bake", "mat.m3.kind.splat_bake.tip",
      "mat.new.m3.splat_bake", "Splat Bake"},
+    {native::M3MaterialKind::Reflection, "mat.m3.kind.reflection", "mat.m3.kind.reflection.tip",
+     "mat.new.m3.reflection", "Reflection"},
+    {native::M3MaterialKind::LensFlare, "mat.m3.kind.lens_flare", "mat.m3.kind.lens_flare.tip",
+     "mat.new.m3.lens_flare", "Lens Flare"},
 };
 
 /// A path as the game resolves it: no terminator, any case, either slash.
@@ -263,6 +279,10 @@ std::span<const M3SlotInfo> M3SlotsOf(const wem::native::M3Material& block) {
                 return kCreepInfo;
             else if constexpr (std::is_same_v<B, native::M3Stb>)
                 return kStbInfo;
+            else if constexpr (std::is_same_v<B, native::M3Reflection>)
+                return kReflectionInfo;
+            else if constexpr (std::is_same_v<B, native::M3LensFlare>)
+                return kLensFlareInfo;
             else
                 return {};
         },
@@ -290,7 +310,7 @@ std::optional<wem::native::M3TextureLayer>* M3LayerAt(wem::native::M3Material& b
             else if constexpr (std::is_same_v<B, native::M3Stb>)
                 return pick({&body.diffuseMap, &body.normalMap, &body.specularMap});
             else if constexpr (std::is_same_v<B, native::M3Reflection>)
-                return pick({&body.reflectionMap, &body.displacementMap, &body.blurMap});
+                return pick({&body.normalMap, &body.strengthMap, &body.blurMask});
             else if constexpr (std::is_same_v<B, native::M3LensFlare>)
                 return pick({&body.flareMap, &body.maskMap});
             else
@@ -402,10 +422,78 @@ wem::native::M3Material NewM3Block(const wem::Document& document, u32 model, wem
         block.body = std::move(stb);
         break;
     }
+    case native::M3MaterialKind::Reflection: {
+        // Full strength, and displacement, the strength map and blur off.
+        native::M3Reflection reflection;
+        reflection.reflectionStrength = Rest(1.0f);
+        reflection.displacementStrength = Rest(1.0f);
+        reflection.reflectionOffset = Rest(0.0f);
+        // The angle's spinner starts at 0.1, which it shows for the 0 default.
+        reflection.blurAngle = Rest(0.1f);
+        reflection.blurDistanceMax = Rest(2.0f);
+        // A Heroes v3 record names the MADD it became; a new one names none.
+        reflection.unknown2 = 0xFFFFFFFFu;
+        block.body = std::move(reflection);
+        break;
+    }
+    case native::M3MaterialKind::LensFlare: {
+        native::M3LensFlare flare;
+        flare.flareMap = over(Channels::RGBA);
+        flare.columns = 1;
+        flare.rows = 1;
+        // The colour, intensity and size are a track the exporter writes at one
+        // when nothing keys it.
+        flare.hdrScale = Rest(1.0f);
+        flare.color = Rest(native::M3ColorBGRA{255, 255, 255, 255});
+        flare.color.nullValue = flare.color.initValue;
+        flare.intensity = Rest(1.0f);
+        flare.intensity.nullValue = 1.0f;
+        flare.size = Rest(1.0f);
+        flare.size.nullValue = 1.0f;
+        // The Art Tools start every sprite off, which draws nothing: one is on.
+        flare.subFlares.push_back(NewM3FlareSprite());
+        block.body = std::move(flare);
+        break;
+    }
     default:
         break;
     }
     return block;
+}
+
+native::M3SubFlare NewM3FlareSprite() {
+    native::M3SubFlare sprite;
+    sprite.position = 1.0f;
+    sprite.sizeXY = Vector2f(100.0f, 100.0f);
+    sprite.scaleXY = Vector2f(100.0f, 100.0f);
+    sprite.fadeOut = M3FlareFadeRate(Vector2f(0.0f, 1.0f));
+    sprite.colorAlpha = native::M3ColorBGRA{255, 255, 255, 255};
+    return sprite;
+}
+
+Vector2f M3FlareFade(const Vector2f& startRate) {
+    return Vector2f(startRate.x, startRate.y > 0.0f ? startRate.x + 1.0f / startRate.y : startRate.x);
+}
+
+Vector2f M3FlareFadeRate(const Vector2f& startEnd) {
+    const f32 span = startEnd.y - startEnd.x;
+    return Vector2f(startEnd.x, span > 0.0f ? 1.0f / span : 0.0f);
+}
+
+Vector2f M3FlareOffset(const Vector2f& vector) {
+    const f32 distance = std::sqrt(vector.x * vector.x + vector.y * vector.y);
+    if (distance <= 0.0f)
+        return Vector2f(0.0f, 0.0f);
+    f32 angle = std::atan2(vector.y, vector.x) * 57.2957795f;
+    if (angle < 0.0f)
+        angle += 360.0f;
+    return Vector2f(angle, distance);
+}
+
+Vector2f M3FlareOffsetVector(const Vector2f& angleDistance) {
+    // The exporter's own constant, degrees to radians.
+    const f32 radians = angleDistance.x * 0.0055555557f * 3.14159265358979f;
+    return Vector2f(std::cos(radians) * angleDistance.y, std::sin(radians) * angleDistance.y);
 }
 
 MaterialAddEdit AddM3Material(wem::Document& document, u32 model, wem::native::M3MaterialKind kind, u32 texture,
@@ -456,7 +544,8 @@ bool M3SectionAllowed(const wem::Model& model, wem::ProfileId profile, u32 slot)
     return block && (std::holds_alternative<native::M3Standard>(block->body) ||
                      std::holds_alternative<native::M3Displacement>(block->body) ||
                      std::holds_alternative<native::M3Terrain>(block->body) ||
-                     std::holds_alternative<native::M3Creep>(block->body));
+                     std::holds_alternative<native::M3Creep>(block->body) ||
+                     std::holds_alternative<native::M3Reflection>(block->body));
 }
 
 bool ApplyM3MaterialBlock(wem::Document& document, u32 model, wem::ProfileId profile, u32 material,

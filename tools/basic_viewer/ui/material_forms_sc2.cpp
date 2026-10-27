@@ -2,9 +2,9 @@
 // (EDIT_MODE_SC2_PROFILE_PLAN.md S4.6-S4.9): a Standard material's header and
 // its eighteen `MAT_` layers, a Composite's sections, the Art Tools' other
 // kinds (Displacement, Terrain, Creep, Volume, Volume Noise, Splat terrain
-// bake) and their layers, a MADD as its restore draws it, and the two kinds the
-// Art Tools do not make kept as the file holds them. Each writes the native
-// block (`edit::SetM3MaterialBlock`), as the Warcraft III forms do.
+// bake, Reflection, Lens flare and its sprites) and their layers, and a MADD as
+// its restore draws it. Each writes the native block
+// (`edit::SetM3MaterialBlock`), as the Warcraft III forms do.
 
 #include "ui/material_panel.h"
 #include "ui/material_form_widgets.h"
@@ -147,6 +147,15 @@ constexpr f32 kLayerThumb = 20.0f;
 constexpr u16 kNoFrame = 0xFFFFu;
 /// A volume's flag the exporter sets while Cast Shadows is off.
 constexpr u32 kNoShadowCast = 0x20u;
+/// A Reflection's switches, as `CStar2ReflectionMaterial::Star2_ExportMaterial`
+/// writes them (the record's names for the first two are its layers').
+constexpr Bit kReflectionBits[] = {
+    {0x2, "mat.m3.ref.enable_strength_map", "mat.m3.ref.enable_strength_map.tip"},
+    {0x1, "mat.m3.ref.enable_displacement", "mat.m3.ref.enable_displacement.tip"},
+    {0x8, "mat.m3.ref.enable_blur", "mat.m3.ref.enable_blur.tip"},
+    {0x10, "mat.m3.ref.enable_blur_mask", "mat.m3.ref.enable_blur_mask.tip"},
+    {0x4, "mat.m3.ref.transparent_pass", "mat.m3.ref.transparent_pass.tip"},
+};
 
 /// A combo over an enum's values, named by @p keys in value order and each
 /// explained by @p tips where given; the combo itself by @p tip. A value past
@@ -201,9 +210,9 @@ KindName KindOf(const native::M3Material& block) {
             else if constexpr (std::is_same_v<B, native::M3Stb>)
                 return {"mat.m3.kind.splat_bake", "mat.m3.kind.splat_bake.tip"};
             else if constexpr (std::is_same_v<B, native::M3Reflection>)
-                return {"mat.m3.kind.reflection", nullptr};
+                return {"mat.m3.kind.reflection", "mat.m3.kind.reflection.tip"};
             else if constexpr (std::is_same_v<B, native::M3LensFlare>)
-                return {"mat.m3.kind.lens_flare", nullptr};
+                return {"mat.m3.kind.lens_flare", "mat.m3.kind.lens_flare.tip"};
             else
                 return {"mat.m3.kind.madd", nullptr};
         },
@@ -626,8 +635,252 @@ void MaterialPanel::BuildM3KindForm(edit::EditSession& session, u32 material, co
         Note("mat.m3.note.terrain");
     } else if (std::holds_alternative<native::M3Stb>(block.body)) {
         Note("mat.m3.note.splat_bake");
+    } else if (const auto* was = std::get_if<native::M3Reflection>(&block.body)) {
+        const auto body = [&]() -> native::M3Reflection& { return std::get<native::M3Reflection>(edited.body); };
+        const u32 flags = static_cast<u32>(was->flags);
+        const auto bit = [&](const Bit& b) {
+            u32 word = flags;
+            if (BitCheckbox(b, word)) {
+                body().flags = static_cast<native::M3ReflectionMaterialFlag>(word);
+                DiscreteWrite(session, material, edited);
+            }
+            reset();
+        };
+        animated("mat.m3.ref.strength", "mat.m3.ref.strength.tip", body().reflectionStrength,
+                 Keyed(was->reflectionStrength), 0.01f, -1000.0f, 1000.0f);
+        animated("mat.m3.ref.offset", "mat.m3.ref.offset.tip", body().reflectionOffset, Keyed(was->reflectionOffset),
+                 0.01f, -1000.0f, 1000.0f);
+        bit(kReflectionBits[0]);
+        bit(kReflectionBits[1]);
+        ImGui::Indent();
+        ImGui::BeginDisabled((flags & kReflectionBits[1].mask) == 0);
+        animated("mat.m3.ref.displacement_strength", "mat.m3.ref.displacement_strength.tip",
+                 body().displacementStrength, Keyed(was->displacementStrength), 0.01f, -1000.0f, 1000.0f);
+        ImGui::EndDisabled();
+        ImGui::Unindent();
+        bit(kReflectionBits[2]);
+        ImGui::Indent();
+        ImGui::BeginDisabled((flags & kReflectionBits[2].mask) == 0);
+        animated("mat.m3.ref.blur_angle", "mat.m3.ref.blur_angle.tip", body().blurAngle, Keyed(was->blurAngle), 0.05f,
+                 0.1f, 89.99f);
+        animated("mat.m3.ref.blur_distance", "mat.m3.ref.blur_distance.tip", body().blurDistanceMax,
+                 Keyed(was->blurDistanceMax), 0.01f, 0.0f, 10.0f);
+        bit(kReflectionBits[3]);
+        ImGui::EndDisabled();
+        ImGui::Unindent();
+        bit(kReflectionBits[4]);
+        Note("mat.m3.note.reflection");
+    } else if (const auto* was = std::get_if<native::M3LensFlare>(&block.body)) {
+        const auto body = [&]() -> native::M3LensFlare& { return std::get<native::M3LensFlare>(edited.body); };
+        // The atlas's grid, a cell per frame; the Art Tools allow 1 to 8 each way.
+        const auto frames = [&](const char* key, const char* tip, u32& value) {
+            int at = static_cast<int>(value);
+            const bool changed = ImGui::DragInt(T(key), &at, 0.05f, 1, 8);
+            value = static_cast<u32>(std::clamp(at, 1, 8));
+            ContinuousWrite(session, material, changed, edited);
+            ImGui::SetItemTooltip("%s", T(tip));
+            reset();
+        };
+        frames("mat.m3.flare.frames_x", "mat.m3.flare.frames_x.tip", body().columns);
+        frames("mat.m3.flare.frames_y", "mat.m3.flare.frames_y.tip", body().rows);
+        {
+            const bool changed = ImGui::DragFloat(T("mat.m3.flare.distance_fade"), &body().distanceFade, 1.0f, 0.0f,
+                                                  100000.0f, "%.2f");
+            ContinuousWrite(session, material, changed, edited);
+            ImGui::SetItemTooltip("%s", T("mat.m3.flare.distance_fade.tip"));
+            reset();
+        }
+        animated("mat.m3.flare.hdr_scale", "mat.m3.flare.hdr_scale.tip", body().hdrScale, Keyed(was->hdrScale),
+                 0.01f, 0.0f, 100.0f);
+        // Dirty Lens: the mask slot holds a texture. Off, the exporter keeps
+        // the slot's layer and leaves its texture out.
+        {
+            const wem::Document& document = session.Document();
+            const bool dirty = was->maskMap && !was->maskMap->texturePath.empty();
+            bool on = dirty;
+            ImGui::BeginDisabled(!dirty && document.textures.empty());
+            if (ImGui::Checkbox(T("mat.m3.flare.dirty_lens"), &on)) {
+                if (on) {
+                    const u32 selected = session.MaterialPicks().texture;
+                    body().maskMap = edit::FreshM3Layer(document, session.ModelIndex(), session.Profile(),
+                                                        selected < document.textures.size() ? selected : 0u);
+                    body().maskMap->colorType = native::M3ColorChannelSelect::RGBA;
+                    m3Slot_ = 1;
+                } else {
+                    body().maskMap.reset();
+                }
+                DiscreteWrite(session, material, edited);
+            }
+            ImGui::EndDisabled();
+            ImGui::SetItemTooltip("%s", T(!dirty && document.textures.empty() ? "mat.new.no_texture"
+                                                                              : "mat.m3.flare.dirty_lens.tip"));
+            reset();
+        }
+        const bool tracksOpen = ImGui::TreeNode(T("mat.m3.flare.section.tracks"));
+        ImGui::SetItemTooltip("%s", T("mat.m3.flare.section.tracks.tip"));
+        if (tracksOpen) {
+            animated("mat.m3.flare.intensity", "mat.m3.flare.intensity.tip", body().intensity, Keyed(was->intensity),
+                     0.01f, 0.0f, 100.0f);
+            {
+                f32 rgba[4];
+                ToRgba(was->color.initValue, rgba);
+                const bool changed = ImGui::ColorEdit4(T("mat.m3.flare.colour_tint"), rgba);
+                body().color.initValue = FromRgba(rgba);
+                ContinuousWrite(session, material, changed, edited);
+                ImGui::SetItemTooltip("%s", T("mat.m3.flare.colour_tint.tip"));
+                KeyedBadge(Keyed(was->color));
+                reset();
+            }
+            animated("mat.m3.flare.size_scale", "mat.m3.flare.size_scale.tip", body().size, Keyed(was->size), 0.01f,
+                     0.0f, 100.0f);
+            {
+                // The Art Tools write it empty; 89 shipped flares with no
+                // sprites name one instead.
+                char name[128];
+                std::snprintf(name, sizeof(name), "%s", was->libName.c_str());
+                if (ImGui::InputText(T("mat.m3.flare.library"), name, sizeof(name),
+                                     ImGuiInputTextFlags_EnterReturnsTrue)) {
+                    body().libName = name;
+                    DiscreteWrite(session, material, edited);
+                }
+                ImGui::SetItemTooltip("%s", T("mat.m3.flare.library.tip"));
+                reset();
+            }
+            ImGui::TreePop();
+        }
+        BuildM3FlareSprites(session, material, block);
+        Note("mat.m3.note.lens_flare");
     }
     BuildM3LayerList(session, material, block);
+}
+
+void MaterialPanel::BuildM3FlareSprites(edit::EditSession& session, u32 material, const native::M3Material& block) {
+    const native::M3LensFlare& flare = std::get<native::M3LensFlare>(block.body);
+    native::M3Material edited = block;
+    const auto reset = [&] { edited = block; };
+    const u32 count = static_cast<u32>(flare.subFlares.size());
+    ImGui::SeparatorText(T("mat.m3.flare.sprites"));
+    ImGui::SetItemTooltip("%s", T("mat.m3.flare.sprites.tip"));
+    // The rollup's eight groups. The file holds the enabled sprites alone, so
+    // the next group past them is the one that switches on.
+    for (u32 k = 0; k < std::max(count, edit::kM3FlareSprites); ++k) {
+        ImGui::PushID(static_cast<int>(k));
+        const bool enabled = k < count;
+        auto& sprites = std::get<native::M3LensFlare>(edited.body).subFlares;
+        bool on = enabled;
+        ImGui::BeginDisabled(k > count);
+        if (ImGui::Checkbox("##on", &on)) {
+            if (on)
+                sprites.push_back(edit::NewM3FlareSprite());
+            else
+                sprites.erase(sprites.begin() + k);
+            DiscreteWrite(session, material, edited);
+        }
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("%s", T("mat.m3.flare.sprite.enable.tip"));
+        reset();
+        ImGui::SameLine();
+        char title[64];
+        std::snprintf(title, sizeof(title), T("mat.m3.flare.sprite"), static_cast<int>(k + 1));
+        if (!enabled) {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("%s", title);
+            ImGui::PopID();
+            continue;
+        }
+        if (!ImGui::TreeNodeEx("##sprite", ImGuiTreeNodeFlags_DefaultOpen, "%s", title)) {
+            ImGui::PopID();
+            continue;
+        }
+        const native::M3SubFlare& was = flare.subFlares[k];
+        const auto sprite = [&]() -> native::M3SubFlare& {
+            return std::get<native::M3LensFlare>(edited.body).subFlares[k];
+        };
+        // Each field writes its own words alone, so one read back from a
+        // derived pair (a fade, the offset) leaves the others as they were.
+        {
+            int frame = static_cast<int>(was.index);
+            const bool changed = ImGui::DragInt(T("mat.m3.flare.frame"), &frame, 0.1f, 0, 128);
+            sprite().index = static_cast<u32>(std::clamp(frame, 0, 128));
+            ContinuousWrite(session, material, changed, edited);
+            ImGui::SetItemTooltip("%s", T("mat.m3.flare.frame.tip"));
+            reset();
+        }
+        {
+            const bool changed =
+                ImGui::DragFloat(T("mat.m3.flare.position"), &sprite().position, 0.01f, -5.0f, 5.0f, "%.3f");
+            ContinuousWrite(session, material, changed, edited);
+            ImGui::SetItemTooltip("%s", T("mat.m3.flare.position.tip"));
+            reset();
+        }
+        {
+            f32 rgba[4];
+            ToRgba(was.colorAlpha, rgba);
+            const bool changed = ImGui::ColorEdit3(T("mat.m3.flare.colour"), rgba);
+            sprite().colorAlpha = FromRgba(rgba);
+            ContinuousWrite(session, material, changed, edited);
+            ImGui::SetItemTooltip("%s", T("mat.m3.flare.colour.tip"));
+            reset();
+        }
+        {
+            f32 alpha = was.colorAlpha.a / 255.0f;
+            const bool changed = ImGui::DragFloat(T("mat.field.alpha"), &alpha, 0.005f, 0.0f, 1.0f, "%.3f");
+            sprite().colorAlpha.a = static_cast<u8>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f + 0.5f);
+            ContinuousWrite(session, material, changed, edited);
+            ImGui::SetItemTooltip("%s", T("mat.m3.flare.alpha.tip"));
+            reset();
+        }
+        const auto pair = [&](const char* key, const char* tip, Vector2f native::M3SubFlare::*field) {
+            f32 v[2] = {(was.*field).x, (was.*field).y};
+            const bool changed = ImGui::DragFloat2(T(key), v, 0.5f, 0.0f, 4000.0f, "%.1f");
+            sprite().*field = Vector2f(v[0], v[1]);
+            ContinuousWrite(session, material, changed, edited);
+            ImGui::SetItemTooltip("%s", T(tip));
+            reset();
+        };
+        pair("mat.m3.flare.size", "mat.m3.flare.size.tip", &native::M3SubFlare::sizeXY);
+        pair("mat.m3.flare.scale", "mat.m3.flare.scale.tip", &native::M3SubFlare::scaleXY);
+        {
+            bool facing = was.faceCenter != 0;
+            if (ImGui::Checkbox(T("mat.m3.flare.face_center"), &facing)) {
+                sprite().faceCenter = facing ? 1u : 0u;
+                DiscreteWrite(session, material, edited);
+            }
+            ImGui::SetItemTooltip("%s", T("mat.m3.flare.face_center.tip"));
+            reset();
+        }
+        const auto fade = [&](const char* key, const char* tip, Vector2f native::M3SubFlare::*field) {
+            const Vector2f shown = edit::M3FlareFade(was.*field);
+            f32 v[2] = {shown.x, shown.y};
+            const bool changed = ImGui::DragFloat2(T(key), v, 0.005f, 0.0f, 1.0f, "%.3f");
+            if (changed)
+                sprite().*field = edit::M3FlareFadeRate(Vector2f(v[0], v[1]));
+            ContinuousWrite(session, material, changed, edited);
+            ImGui::SetItemTooltip("%s", T(tip));
+            reset();
+        };
+        fade("mat.m3.flare.fade_in", "mat.m3.flare.fade_in.tip", &native::M3SubFlare::fadeIn);
+        fade("mat.m3.flare.fade_out", "mat.m3.flare.fade_out.tip", &native::M3SubFlare::fadeOut);
+        {
+            const Vector2f shown = edit::M3FlareOffset(was.offset);
+            f32 angle = shown.x;
+            bool changed = ImGui::DragFloat(T("mat.m3.flare.offset_angle"), &angle, 0.5f, 0.0f, 360.0f, "%.1f");
+            ImGui::SetItemTooltip("%s", T("mat.m3.flare.offset_angle.tip"));
+            if (changed)
+                sprite().offset = edit::M3FlareOffsetVector(Vector2f(angle, shown.y));
+            ContinuousWrite(session, material, changed, edited);
+            reset();
+            f32 distance = shown.y;
+            changed = ImGui::DragFloat(T("mat.m3.flare.offset_distance"), &distance, 0.01f, 0.0f, 10.0f, "%.3f");
+            ImGui::SetItemTooltip("%s", T("mat.m3.flare.offset_distance.tip"));
+            if (changed)
+                sprite().offset = edit::M3FlareOffsetVector(Vector2f(shown.x, distance));
+            ContinuousWrite(session, material, changed, edited);
+            reset();
+        }
+        ImGui::TreePop();
+        ImGui::PopID();
+    }
 }
 
 void MaterialPanel::BuildM3LayerList(edit::EditSession& session, u32 material, const native::M3Material& block) {
@@ -1007,9 +1260,9 @@ void MaterialPanel::BuildM3CompositeForm(edit::EditSession& session, u32 slot, u
         ContinuousWrite(session, material, changed, edited);
         ImGui::SetItemTooltip("%s", T("mat.m3.composite.priority.tip"));
     }
-    // A section draws another material of the model, of a kind the Art Tools
-    // let a composite hold: Standard, Displacement, Terrain or Creep. Never
-    // this composite or another.
+    // A section draws another material of the model, of a kind a composite
+    // holds: Standard, Displacement, Terrain, Creep or Reflection. Never this
+    // composite or another.
     const auto layerAt = [&](u32 at) { return edit::M3SectionAllowed(model, session.Profile(), at); };
     ImGui::SeparatorText(T("mat.m3.composite.sections"));
     ImGui::SetItemTooltip("%s", T("mat.m3.composite.sections.tip"));

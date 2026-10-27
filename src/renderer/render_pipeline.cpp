@@ -2600,6 +2600,12 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     impl_->multiTexGeo_.Clear();
     if (target.hdrColor == gfx::TextureHandle::Invalid)
         return;
+    // StarCraft II's REF_ mirrors are viewports of their own, rendered before
+    // this one draws the surfaces that read them. A mirror's own view renders
+    // none, and keeps to the scene: no host overlays, no post, no capture.
+    const bool mirror = impl_->mirrorPass_;
+    if (!mirror)
+        RenderSc2Mirrors(vp, target.width, target.height);
 
     // Publish the scene + target + camera being rendered so the pass pipeline,
     // effect services (rs_.Particles()/CornEffects()/Spn()), Width()/Height()/
@@ -2727,8 +2733,9 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         if (marksWanted && weightsWanted)
             break;
     }
-    impl_->frameDebug_ = core::ResolveDebugFrame(rs_.Settings().GetDebugView(), marksWanted, weightsWanted,
-                                                 impl_->frameEdgedFaces_, impl_->frameVertexDots_);
+    impl_->frameDebug_ = core::ResolveDebugFrame(rs_.Settings().GetDebugView(), marksWanted && !mirror,
+                                                 weightsWanted && !mirror, impl_->frameEdgedFaces_,
+                                                 impl_->frameVertexDots_);
     const core::DebugFrame& dbg = impl_->frameDebug_;
     {
         const gfx::Format outFmt = (target.swap != gfx::SwapChainHandle::Invalid)
@@ -2769,7 +2776,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     }
     impl_->capture_.SetSrgbEncode(!sdGamma);
 
-    const gfx::TextureHandle finalColor = impl_->capture_.BeginFrame(target);
+    const gfx::TextureHandle finalColor = mirror ? target.color : impl_->capture_.BeginFrame(target);
     // SD is gamma-space: it writes gamma values that must NOT be re-encoded, so
     // it renders through a plain UNORM view. The swap chain exposes that as
     // `colorLinear`; the only non-capture swap-chain frame still points at the
@@ -2873,6 +2880,11 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         core::HdrClearColorFor(FrameDisplayCurve(), clearColor);
     else if (sceneOffscreen)
         clearColor[3] = 0.0f; // the bloom mask: nothing glows until a pass says so
+    // A mirror has no sky: it clears to black (`sub_1028CCFD0`).
+    if (mirror) {
+        clearColor[0] = clearColor[1] = clearColor[2] = 0.0f;
+        clearColor[3] = 1.0f;
+    }
 
     // The one scene-block local that outlives the block: GTAO reads the same
     // view/projection the scene pass built. Declared out here so both lambdas
@@ -3052,7 +3064,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     const f32 frameAspect =
         target.height > 0 ? static_cast<f32>(target.width) / static_cast<f32>(target.height) : 1.0f;
     const f32 groundZ = physics::kGroundZ * profile.WorldScale();
-    const bool groundShown = rs_.Settings().ShowGrid() && FrameCamera().GetSource().z > groundZ;
+    const bool groundShown = !mirror && rs_.Settings().ShowGrid() && FrameCamera().GetSource().z > groundZ;
 
     // 12.1's prepass, ahead of the opaque lists: the opaque models lay the depth,
     // their class marks and the normal target (t13), cleared to face the camera,
@@ -3466,7 +3478,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     }
 #endif
 
-    if (rs_.Settings().ShowGrid()) {
+    if (rs_.Settings().ShowGrid() && !mirror) {
         WDX_GPU_ZONE(cmd, "Grid");
         rs_.Debug().RenderGrid();
     }
@@ -3526,7 +3538,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     if (useHdr && dynamic_cast<profiles::sc2_heroes::Sc2HeroesProfile*>(&profile)) {
         sc2Soft = copyReady && dbg.effects && impl_->m3Shading_ &&
                   impl_->m3Shading_->SceneWantsSoftDepth();
-        sc2Lights = dbg.deferredLights && !collectM3Lights().empty();
+        // The game's Reflection pass leaves the local lights out.
+        sc2Lights = !mirror && dbg.deferredLights && !collectM3Lights().empty();
     }
 #endif
     if ((cornBreak || sc2Soft || sc2Lights || d3Soft) && cmd->SupportsMrtLoad()) {
@@ -3579,23 +3592,25 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     }
 #if WDX_ENABLE_M3
     // StarCraft II's lens flares, over everything the scene drew.
-    if (impl_->m3Shading_ && dbg.effects)
+    if (impl_->m3Shading_ && dbg.effects && !mirror)
         impl_->m3Shading_->DrawLensFlares(cmd, FrameCamera().GetViewMatrix(),
                                           FrameCamera().ProjectionRH(aspect), FrameCamera().GetSource(),
                                           target.width, target.height, impl_->frameSoftDepth_);
 #endif
-    if (rs_.Settings().ShowCollisions())
-        rs_.Debug().RenderCollisions();
-    if (rs_.Settings().ShowAnyPhysicsBodies())
-        rs_.Debug().RenderPhysicsBodies();
-    if (rs_.Settings().ShowPhysicsCloth())
-        rs_.Debug().RenderClothOverlay();
-    if (rs_.Settings().ShowLights())
-        rs_.Debug().RenderLightMarkers();
-    // The host's own lines, last of the scene overlays and gated by nothing but
-    // whether it put any there: no setting to forget to turn on, and an empty
-    // overlay is an empty draw list (scene_overlay.h).
-    rs_.Debug().RenderSceneOverlay();
+    if (!mirror) {
+        if (rs_.Settings().ShowCollisions())
+            rs_.Debug().RenderCollisions();
+        if (rs_.Settings().ShowAnyPhysicsBodies())
+            rs_.Debug().RenderPhysicsBodies();
+        if (rs_.Settings().ShowPhysicsCloth())
+            rs_.Debug().RenderClothOverlay();
+        if (rs_.Settings().ShowLights())
+            rs_.Debug().RenderLightMarkers();
+        // The host's own lines, last of the scene overlays and gated by nothing
+        // but whether it put any there: no setting to forget to turn on, and an
+        // empty overlay is an empty draw list (scene_overlay.h).
+        rs_.Debug().RenderSceneOverlay();
+    }
 
     // SD path lands the scene directly on the swap chain backbuffer, so
     // ImGui draws stay inside this render pass. In HD mode the equivalent
@@ -4080,8 +4095,25 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     impl_->frameSc2TransparentShadow_ = false;
     impl_->frameSc2Ao_ = false;
 #endif
+    // A mirror's view is the scene and what lays it: the game's Reflection pass
+    // keeps no local lights, distortion or fog, and its view no post.
+    const auto mirrorKeeps = [](core::PassSlot slot) {
+        switch (slot) {
+        case core::PassSlot::Normals:
+        case core::PassSlot::DepthCopy:
+        case core::PassSlot::LightBuffer:
+        case core::PassSlot::ShadowMask:
+        case core::PassSlot::ShadowMap:
+        case core::PassSlot::OpaqueColor:
+        case core::PassSlot::GBuffer:
+        case core::PassSlot::TransparentScene:
+            return true;
+        default:
+            return false;
+        }
+    };
     for (const auto& entry : profile.Passes()) {
-        if (!entry.Enabled())
+        if (!entry.Enabled() || (mirror && !mirrorKeeps(entry.slot)))
             continue;
         switch (entry.slot) {
         case core::PassSlot::Normals:
@@ -4170,10 +4202,13 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // onto the swap chain. No-op unless capture redirected this frame.
     {
         WDX_CPU_ZONE("FrameCapture");
-        impl_->capture_.EndFrame(target);
+        if (!mirror)
+            impl_->capture_.EndFrame(target);
     }
 
-    ++frameCounter;
+    // A mirror's view is part of the frame it is rendered for.
+    if (!mirror)
+        ++frameCounter;
     if (impl_->blsPsoBuilder_) {
         const u64 builderBuildsAtFrameEnd = impl_->blsPsoBuilder_->Stats().runtimeCacheBuilds;
         const u64 delta = builderBuildsAtFrameEnd - builderBuildsAtFrameStart;
@@ -4816,6 +4851,77 @@ void RenderPipeline::RenderPrepass() {
     pass.Finish(ctx);
 }
 
+void RenderPipeline::RenderSc2Mirrors(const Viewport& vp, i32 width, i32 height) {
+#if WDX_ENABLE_M3
+    auto* m3 = impl_->m3Shading_.get();
+    if (!m3 || width <= 0 || height <= 0)
+        return;
+    // The scene the viewport draws, whose actors ask for mirrors; RenderViewport
+    // makes it active again for each view.
+    rs_.SetActiveScene(vp.scene);
+    // The game renders one per reflective draw; a few cover every shipped scene.
+    constexpr usize kMaxMirrors = 4;
+    std::vector<profiles::sc2_heroes::M3StandardShading::Mirror> mirrors = m3->CollectMirrors(kMaxMirrors);
+    if (mirrors.empty()) {
+        m3->SetMirrors({});
+        return;
+    }
+    const Camera camera = vp.camera ? *vp.camera : rs_.Scene().Camera();
+    const f32 aspect = static_cast<f32>(width) / static_cast<f32>(height);
+    const f32 worldScale = LoadTimeProfile().WorldScale();
+    constexpr i32 kSize = static_cast<i32>(renderer::sc2::kSc2MirrorSize);
+    // Draws on one plane with one blur see the same image: one render serves them.
+    const auto same = [](const profiles::sc2_heroes::M3StandardShading::Mirror& a,
+                         const profiles::sc2_heroes::M3StandardShading::Mirror& b) {
+        const auto near = [](f32 x, f32 y) { return std::abs(x - y) <= 1e-4f * std::max(1.0f, std::abs(x)); };
+        return near(a.plane.normal.x, b.plane.normal.x) && near(a.plane.normal.y, b.plane.normal.y) &&
+               near(a.plane.normal.z, b.plane.normal.z) && near(a.plane.d, b.plane.d) &&
+               a.blurAngle == b.blurAngle && a.blurDistance == b.blurDistance;
+    };
+    usize rendered = 0;
+    for (usize i = 0; i < mirrors.size(); ++i) {
+        const auto twin = std::find_if(mirrors.begin(), mirrors.begin() + static_cast<std::ptrdiff_t>(i),
+                                       [&](const auto& m) { return same(m, mirrors[i]); });
+        if (twin != mirrors.begin() + static_cast<std::ptrdiff_t>(i)) {
+            mirrors[i].image = twin->image;
+            mirrors[i].blurred = twin->blurred;
+            continue;
+        }
+        const usize slot = rendered++;
+        if (slot == impl_->sc2MirrorTargets_.size())
+            impl_->sc2MirrorTargets_.push_back(CreateOffscreenTarget(kSize, kSize, kSdSceneFormat));
+        const RenderTargetId id = impl_->sc2MirrorTargets_[slot];
+        // The whole screen squeezed into the square, at the screen's aspect,
+        // so a point on the plane lands at the same UV in both.
+        Camera seen = camera;
+        seen.SetMirror(renderer::sc2::BuildSc2Mirror(camera, aspect, mirrors[i].plane, 0.001f * worldScale));
+        Viewport mirrorVp;
+        mirrorVp.scene = vp.scene;
+        mirrorVp.target = id;
+        mirrorVp.camera = &seen;
+        mirrorVp.drawImGui = false;
+        impl_->mirrorPass_ = true;
+        m3->SetMirrorPass(true, camera.GetSource(), camera.GetTarget());
+        RenderViewport(mirrorVp);
+        m3->SetMirrorPass(false);
+        impl_->mirrorPass_ = false;
+        const auto it = impl_->targets_.find(id);
+        if (it == impl_->targets_.end())
+            continue;
+        mirrors[i].image = it->second.hdrColor;
+        if (mirrors[i].blurAngle != 0.0f)
+            m3->BlurMirror(impl_->gfx_->GetImmediateContext(), mirrors[i], slot, it->second.linearDepth,
+                           static_cast<u32>(kSize), static_cast<u32>(kSize), static_cast<u32>(height),
+                           seen.ViewLH(), seen.ProjectionLH(aspect));
+    }
+    m3->SetMirrors(std::move(mirrors));
+#else
+    (void)vp;
+    (void)width;
+    (void)height;
+#endif
+}
+
 void RenderPipeline::RenderSc2Prepass() {
 #if WDX_ENABLE_M3
     shading::IShadingModel& active = ActiveShadingModel();
@@ -5284,15 +5390,15 @@ void RenderPipeline::RenderTransparentScene() {
     std::vector<SplatDrawUnit> splatUnits;
     bls::FrameInputs splatFrame;
     if (const f32 groundZ = physics::kGroundZ * ActiveProfile().WorldScale();
-        rs_.Settings().ShowGrid() && FrameCamera().GetSource().z > groundZ)
+        !impl_->mirrorPass_ && rs_.Settings().ShowGrid() && FrameCamera().GetSource().z > groundZ)
         PrepareSplats(splatUnits, splatFrame, groundZ);
 
     // --- Corn (PopcornFX): tick + consolidate into the shared buffers ---
     // Taken whether or not effects draw: a frame with them off drops its step,
     // and never hands a later frame a backlog.
-    const f32 cornDt = rs_.CornEffects().TakePendingDt();
+    const f32 cornDt = impl_->mirrorPass_ ? 0.0f : rs_.CornEffects().TakePendingDt();
     std::vector<corn_effects::CornDrawUnit> cornUnits;
-    if (drawEffects && rs_.Settings().ShowParticles()) {
+    if (drawEffects && rs_.Settings().ShowParticles() && !impl_->mirrorPass_) {
         const f32 aspect = (Height() > 0) ? (f32)Width() / (f32)Height() : 1.0f;
         corn_effects::CornEffectsFrameInputs fi;
         fi.cmd = cmd;

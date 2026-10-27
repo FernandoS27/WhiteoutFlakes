@@ -161,6 +161,8 @@ constexpr std::pair<std::string_view, native::M3MaterialKind> kM3Kinds[] = {
     {"volume", native::M3MaterialKind::Volume},
     {"volume_noise", native::M3MaterialKind::VolumeNoise},
     {"splat_terrain_bake", native::M3MaterialKind::SplatTerrainBake},
+    {"reflection", native::M3MaterialKind::Reflection},
+    {"lens_flare", native::M3MaterialKind::LensFlare},
 };
 
 CommandResult MaterialAdd(CommandContext& context, const json::Value& json) {
@@ -425,7 +427,10 @@ bool SetM3KindFields(Args& args, native::M3Material& block) {
         "priority",   "strength",      "density",         "blend",           "falloff_type",
         "alpha_test", "cast_shadows",  "near_plane",      "falloff",         "noise_frequency",
         "noise_amplitude", "draw_before_transparency", "noise_translation", "noise_rotation", "noise_scale",
-        "noise_scroll", "creep_on_low"};
+        "noise_scroll", "creep_on_low", "reflection_strength", "reflection_offset", "displacement_strength",
+        "blur_angle", "blur_distance", "displacement", "strength_map", "blur", "blur_mask", "transparent_pass",
+        "frames_x", "frames_y", "distance_fade", "hdr_scale", "intensity", "colour_tint", "size_scale", "library",
+        "sprites"};
     std::vector<std::string_view> taken;
     const auto take = [&](std::string_view key) {
         taken.push_back(key);
@@ -504,6 +509,79 @@ bool SetM3KindFields(Args& args, native::M3Material& block) {
                 if (take("creep_on_low"))
                     body.creepLow = args.Bool("creep_on_low", false) ? 1u : 0u;
             }
+            if constexpr (std::is_same_v<B, native::M3Reflection>) {
+                const auto animated = [&](std::string_view key, native::M3AnimRef<f32>& ref, f32 low, f32 high) {
+                    if (take(key))
+                        ref.initValue = std::clamp(args.Number(key, ref.initValue), low, high);
+                };
+                animated("reflection_strength", body.reflectionStrength, -1000.0f, 1000.0f);
+                animated("reflection_offset", body.reflectionOffset, -1000.0f, 1000.0f);
+                animated("displacement_strength", body.displacementStrength, -1000.0f, 1000.0f);
+                animated("blur_angle", body.blurAngle, 0.1f, 89.99f);
+                animated("blur_distance", body.blurDistanceMax, 0.0f, 10.0f);
+                // The switches as the exporter writes them; the record names
+                // the first two for its layers, the normal and strength maps.
+                u32 word = static_cast<u32>(body.flags);
+                for (const auto& [key, bit] : {std::pair<std::string_view, u32>{"displacement", 0x1u},
+                                               {"strength_map", 0x2u},
+                                               {"transparent_pass", 0x4u},
+                                               {"blur", 0x8u},
+                                               {"blur_mask", 0x10u}})
+                    if (take(key))
+                        word = args.Bool(key, false) ? word | bit : word & ~bit;
+                body.flags = static_cast<native::M3ReflectionMaterialFlag>(word);
+            }
+            if constexpr (std::is_same_v<B, native::M3LensFlare>) {
+                if (take("frames_x"))
+                    body.columns = static_cast<u32>(std::clamp(args.Number("frames_x", 1.0f), 1.0f, 8.0f));
+                if (take("frames_y"))
+                    body.rows = static_cast<u32>(std::clamp(args.Number("frames_y", 1.0f), 1.0f, 8.0f));
+                if (take("distance_fade"))
+                    body.distanceFade = std::clamp(args.Number("distance_fade", 0.0f), 0.0f, 100000.0f);
+                if (take("hdr_scale"))
+                    body.hdrScale.initValue = std::clamp(args.Number("hdr_scale", 1.0f), 0.0f, 100.0f);
+                if (take("intensity"))
+                    body.intensity.initValue = std::max(args.Number("intensity", 1.0f), 0.0f);
+                if (take("size_scale"))
+                    body.size.initValue = std::max(args.Number("size_scale", 1.0f), 0.0f);
+                if (take("library"))
+                    body.libName = args.String("library");
+                const auto byte = [](f32 v) { return static_cast<u8>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+                const auto channel = [&](const json::Value& v, std::size_t i) {
+                    return byte(v.size() > i ? v.at(i).asF32(1.0f) : 1.0f);
+                };
+                if (take("colour_tint")) {
+                    const json::Value& c = *args.Raw("colour_tint");
+                    body.color.initValue =
+                        native::M3ColorBGRA{channel(c, 2), channel(c, 1), channel(c, 0), channel(c, 3)};
+                }
+                if (take("sprites")) {
+                    // The whole list, each sprite from the rollup's defaults.
+                    const json::Value& list = *args.Raw("sprites");
+                    body.subFlares.clear();
+                    for (std::size_t i = 0; i < list.size() && i < kM3FlareSprites; ++i) {
+                        const json::Value& e = list.at(i);
+                        native::M3SubFlare sprite = NewM3FlareSprite();
+                        const auto pair = [&](std::string_view key, const Vector2f& was) {
+                            const json::Value& v = e.arrayOf(key);
+                            return v.size() >= 2 ? Vector2f(v.at(0).asF32(), v.at(1).asF32()) : was;
+                        };
+                        sprite.index = std::min(e.u32Of("frame", sprite.index), 128u);
+                        sprite.position = std::clamp(e.f32Of("position", sprite.position), -5.0f, 5.0f);
+                        sprite.sizeXY = pair("size", sprite.sizeXY);
+                        sprite.scaleXY = pair("scale", sprite.scaleXY);
+                        sprite.faceCenter = e.boolOf("face_center", false) ? 1u : 0u;
+                        sprite.fadeIn = M3FlareFadeRate(pair("fade_in", M3FlareFade(sprite.fadeIn)));
+                        sprite.fadeOut = M3FlareFadeRate(pair("fade_out", M3FlareFade(sprite.fadeOut)));
+                        sprite.offset = M3FlareOffsetVector(
+                            Vector2f(e.f32Of("offset_angle", 0.0f), e.f32Of("offset_distance", 0.0f)));
+                        const json::Value& c = e.arrayOf("colour");
+                        sprite.colorAlpha = native::M3ColorBGRA{channel(c, 2), channel(c, 1), channel(c, 0),
+                                                                byte(e.f32Of("alpha", 1.0f))};
+                        body.subFlares.push_back(sprite);
+                    }
+                }
+            }
         },
         block.body);
     for (const std::string_view key : kKeys)
@@ -541,10 +619,13 @@ CommandResult MaterialM3(CommandContext& context, const json::Value& json) {
                                                found->first, block, &why),
                             why, "Material set.");
     }
-    for (const std::string_view key : {"strength", "density", "falloff_type", "cast_shadows", "near_plane", "falloff",
-                                       "noise_frequency", "noise_amplitude", "draw_before_transparency",
-                                       "noise_translation", "noise_rotation", "noise_scale", "noise_scroll",
-                                       "creep_on_low"})
+    for (const std::string_view key :
+         {"strength", "density", "falloff_type", "cast_shadows", "near_plane", "falloff", "noise_frequency",
+          "noise_amplitude", "draw_before_transparency", "noise_translation", "noise_rotation", "noise_scale",
+          "noise_scroll", "creep_on_low", "reflection_strength", "reflection_offset", "displacement_strength",
+          "blur_angle", "blur_distance", "displacement", "strength_map", "blur", "blur_mask", "transparent_pass",
+          "frames_x", "frames_y", "distance_fade", "hdr_scale", "intensity", "colour_tint", "size_scale", "library",
+          "sprites"})
         if (args.Has(key))
             return CommandResult::Fail(std::string(key) + " is not a field of a Standard material.");
     if (args.Has("blend"))
@@ -972,9 +1053,9 @@ void RegisterMaterialCommands(CommandRegistry& r) {
                           "the document carries; on a StarCraft II or Heroes model, kind makes one of the Art "
                           "Tools' other material types, in those profiles alone.",
           R"({"type":"object","properties":{"texture":{"type":"string",
-              "description":"Required for a standard material (its diffuse); a displacement's normal map or a splat terrain bake's diffuse."},
+              "description":"Required for a standard material (its diffuse); a displacement's normal map, a splat terrain bake's diffuse or a lens flare's atlas."},
             "kind":{"type":"string","enum":["standard","displacement","composite","terrain","creep","volume","volume_noise",
-              "splat_terrain_bake"],"default":"standard"},
+              "splat_terrain_bake","reflection","lens_flare"],"default":"standard"},
             "sections":{"description":"A composite's materials, a handle or a list: each drawn at full opacity, in order."}},
             "additionalProperties":false})",
           {}, MaterialAdd);
@@ -1088,7 +1169,8 @@ void RegisterMaterialCommands(CommandRegistry& r) {
                          "specular, alpha test and flags; a Displacement's priority and strength; a Composite's "
                          "priority; a Volume's blend (blend, add or mod), falloff type, density, alpha test and "
                          "shadows; a Volume Noise's density, near plane, falloff, alpha test, shadows, draw order and "
-                         "noise; a Creep's creep_on_low.",
+                         "noise; a Creep's creep_on_low; a Reflection's strengths, offset, blur and switches; a Lens "
+                         "flare's atlas grid, fade, tracks and sprites.",
           R"({"type":"object","properties":{)" + material +
               R"(,"blend":{"type":"string","enum":["opaque","blend","add","blend_add","mod","mod_2x"]},
               "class":{"type":"string","enum":["unit","building","doodad","fx"]},
@@ -1109,17 +1191,48 @@ void RegisterMaterialCommands(CommandRegistry& r) {
                 "description":"Degrees."},
               "noise_scale":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
               "noise_scroll":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
-              "creep_on_low":{"type":"boolean"}},
+              "creep_on_low":{"type":"boolean"},
+              "reflection_strength":{"type":"number"},"reflection_offset":{"type":"number",
+                "description":"Reflection: moves the mirror plane along its normal."},
+              "displacement_strength":{"type":"number","description":"Reflection: how far the normal map bends it."},
+              "blur_angle":{"type":"number","minimum":0.1,"maximum":89.99},
+              "blur_distance":{"type":"number","minimum":0,"maximum":10},
+              "displacement":{"type":"boolean","description":"Reflection: the normal map bends it."},
+              "strength_map":{"type":"boolean","description":"Reflection: the strength map's alpha scales it."},
+              "blur":{"type":"boolean"},"blur_mask":{"type":"boolean"},"transparent_pass":{"type":"boolean"},
+              "frames_x":{"type":"integer","minimum":1,"maximum":8},"frames_y":{"type":"integer","minimum":1,"maximum":8},
+              "distance_fade":{"type":"number","minimum":0},"hdr_scale":{"type":"number","minimum":0},
+              "intensity":{"type":"number","minimum":0},"size_scale":{"type":"number","minimum":0},
+              "colour_tint":{"type":"array","items":{"type":"number","minimum":0,"maximum":1},"minItems":3,"maxItems":4},
+              "library":{"type":"string"},
+              "sprites":{"type":"array","maxItems":8,
+                "description":"Lens flare: every sprite, replacing them; a field left out takes the Art Tools' default.",
+                "items":{"type":"object","properties":{
+                  "frame":{"type":"integer","minimum":0,"maximum":128},
+                  "position":{"type":"number","minimum":-5,"maximum":5,
+                    "description":"1 on the light, 0 the screen centre, -1 opposite."},
+                  "colour":{"type":"array","items":{"type":"number","minimum":0,"maximum":1},"minItems":3,"maxItems":3},
+                  "alpha":{"type":"number","minimum":0,"maximum":1},
+                  "size":{"type":"array","items":{"type":"number","minimum":0},"minItems":2,"maxItems":2},
+                  "scale":{"type":"array","items":{"type":"number","minimum":0},"minItems":2,"maxItems":2},
+                  "face_center":{"type":"boolean"},
+                  "fade_in":{"type":"array","items":{"type":"number","minimum":0,"maximum":1},"minItems":2,"maxItems":2},
+                  "fade_out":{"type":"array","items":{"type":"number","minimum":0,"maximum":1},"minItems":2,"maxItems":2},
+                  "offset_angle":{"type":"number","minimum":0,"maximum":360},
+                  "offset_distance":{"type":"number","minimum":0,"maximum":10}},
+                  "additionalProperties":false}}},
               "required":["material"],"additionalProperties":false})",
           {.idempotent = true}, MaterialM3);
     r.Add("material_m3_layer", "Fill, set or clear one of a StarCraft II or Heroes material's layer slots (a "
                                "Standard's eighteen; a Displacement's normal and strength; a Terrain's or Creep's "
-                               "mask; a Volume's colour; a Splat terrain bake's diffuse, normal and specular): its "
+                               "mask; a Volume's colour; a Splat terrain bake's diffuse, normal and specular; a "
+                               "Reflection's normal, strength and blur_mask; a Lens flare's atlas and dirty_lens): its "
                                "texture, alpha, RGB multiply and add, and UV offset, tiling and angle (degrees).",
           R"({"type":"object","properties":{)" + material +
               R"(,"slot":{"type":"string","enum":["diffuse","decal","specular","gloss","emissive","emissive2",
                 "environment","environment_mask","alpha_mask","alpha_mask2","normal","height","lightmap","ao",
-                "normal_blend_mask","normal_blend_mask2","normal_blend","normal_blend2","strength","mask","colour"],
+                "normal_blend_mask","normal_blend_mask2","normal_blend","normal_blend2","strength","mask","colour",
+                "blur_mask","atlas","dirty_lens"],
                 "default":"diffuse"},
               "texture":{"type":"string"},"clear":{"type":"boolean","default":false},
               "alpha":{"type":"number","minimum":0,"maximum":1},"rgb_multiply":{"type":"number"},

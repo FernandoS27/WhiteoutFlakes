@@ -16,11 +16,14 @@
 
 #include "physics_humanoid.h"
 
+#include <whiteout/models/wem/native/m3_material.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
+#include <variant>
 
 using namespace whiteout;
 using namespace whiteout::flakes;
@@ -195,6 +198,60 @@ TEST_CASE("The layer stack, shaders, copies and textures, each one step", "[mcp]
     const commands::CommandResult set =
         Ok(session, "material_layer", m + R"(,"texture":")" + texture + R"("})");
     CHECK(set.data.arrayOf("layers").at(0).stringOf("texture") == texture);
+}
+
+TEST_CASE("A StarCraft Reflection and Lens flare made and set, sprites and all, each one step", "[mcp][workspaces]") {
+    edit::NewModelSpec spec;
+    spec.profile = wem::ProfileId::Sc2;
+    edit::EditSession session(edit::NewModelDocument(spec), spec.profile);
+    const auto block = [&](auto tag) -> const decltype(tag)* {
+        for (const wem::Material& material : session.Document().models[0].setFor(wem::ProfileId::Sc2)->materials)
+            if (const auto* m3 = std::get_if<wem::native::M3Material>(&material.Native()))
+                if (const auto* body = std::get_if<decltype(tag)>(&m3->body))
+                    return body;
+        return nullptr;
+    };
+
+    const std::string reflection =
+        UndoesWhole(session, "material_add", R"({"kind":"reflection"})").data.stringOf("handle");
+    UndoesWhole(session, "material_m3",
+                R"({"material":")" + reflection +
+                    R"(","reflection_strength":0.5,"blur":true,"blur_angle":12,"strength_map":true})");
+    const wem::native::M3Reflection* ref = block(wem::native::M3Reflection{});
+    REQUIRE(ref != nullptr);
+    CHECK(ref->reflectionStrength.initValue == Catch::Approx(0.5f));
+    CHECK(ref->blurAngle.initValue == Catch::Approx(12.0f));
+    // Strength map 0x2 and blur 0x8, as the exporter writes them.
+    CHECK(static_cast<u32>(ref->flags) == 0xAu);
+    const std::string mask =
+        Ok(session, "texture_add", R"({"path":"Assets\\Textures\\mask.dds"})").data.stringOf("handle");
+    UndoesWhole(session, "material_m3_layer",
+                R"({"material":")" + reflection + R"(","slot":"blur_mask","texture":")" + mask + R"("})");
+    ref = block(wem::native::M3Reflection{});
+    REQUIRE(ref->blurMask.has_value());
+    CHECK(ref->blurMask->colorType == wem::native::M3ColorChannelSelect::Alpha);
+    // A lens flare's field is not a reflection's.
+    CHECK_FALSE(Call(session, "material_m3", R"({"material":")" + reflection + R"(","frames_x":2})").ok);
+
+    const std::string flare =
+        UndoesWhole(session, "material_add", R"({"kind":"lens_flare"})").data.stringOf("handle");
+    UndoesWhole(session, "material_m3",
+                R"({"material":")" + flare + R"(","frames_x":4,"frames_y":2,"hdr_scale":2,"sprites":[)" +
+                    R"({"frame":3,"position":-0.5,"fade_in":[0.1,0.6],"offset_angle":90,"offset_distance":2},{}]})");
+    const wem::native::M3LensFlare* lens = block(wem::native::M3LensFlare{});
+    REQUIRE(lens != nullptr);
+    CHECK(lens->columns == 4u);
+    CHECK(lens->rows == 2u);
+    CHECK(lens->hdrScale.initValue == Catch::Approx(2.0f));
+    REQUIRE(lens->subFlares.size() == 2u);
+    CHECK(lens->subFlares[0].index == 3u);
+    CHECK(lens->subFlares[0].position == Catch::Approx(-0.5f));
+    CHECK(lens->subFlares[0].fadeIn.y == Catch::Approx(2.0f));
+    CHECK(lens->subFlares[0].offset.y == Catch::Approx(2.0f));
+    // A sprite given nothing is the rollup's default.
+    CHECK(lens->subFlares[1].sizeXY.x == 100.0f);
+    CHECK(lens->subFlares[1].fadeOut.y == 1.0f);
+    CHECK_FALSE(Call(session, "material_m3", R"({"material":")" + flare + R"(","blur":true})").ok);
 }
 
 TEST_CASE("A layer's texture set looped, numbered, replaced, cleared and keyed, each one step", "[mcp][workspaces]") {

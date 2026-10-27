@@ -17,6 +17,7 @@
 #include "core/surface_vocabulary.h"
 #include "core/vertex_layout.h"
 #include "gfx/gfx.h"
+#include "renderer/sc2/sc2_mirror.h"
 #include "shading/shading_model.h"
 #include "whiteout/flakes/types.h"
 
@@ -138,6 +139,48 @@ public:
         volumeSlots_.clear();
     }
 
+    /// @brief One planar mirror a REF_ draws (sc2/sc2_mirror.h): which actor's
+    ///        record, its plane, and what the frame made of it, the image
+    ///        (the mirror view's scene colour) and its blur where the record
+    ///        blurs.
+    struct Mirror {
+        const model::RenderModel* model = nullptr;
+        i32 record = -1;
+        Matrix44f world = Matrix44f::identity(); ///< The actor's, whose XY plane mirrors
+        f32 offset = 0.0f;                       ///< reflectionOffset, renderer units
+        f32 blurAngle = 0.0f;                    ///< Degrees; 0 no blur
+        f32 blurDistance = 0.0f;                 ///< Tap spacing, texels
+        sc2::Sc2MirrorPlane plane;
+        gfx::TextureHandle image = gfx::TextureHandle::Invalid;
+        gfx::TextureHandle blurred = gfx::TextureHandle::Invalid;
+    };
+    /// @brief The mirrors the visible REF_ geosets of the scene need this
+    ///        frame, one per actor and record, as the game renders one per
+    ///        reflective draw (4.8 `sub_102970F90`), at most @p limit.
+    std::vector<Mirror> CollectMirrors(usize limit) const;
+    /// @brief The frame's mirrors, which the REF_ draws read; empty draws none.
+    void SetMirrors(std::vector<Mirror> mirrors) {
+        mirrors_ = std::move(mirrors);
+    }
+    /// @brief While the frame renders a mirror's view, which draws no REF_,
+    ///        and is lit from the camera @p eye and @p target it mirrors.
+    void SetMirrorPass(bool on, const Vector3f& eye = {}, const Vector3f& target = {}) {
+        mirrorPass_ = on;
+        mirrorEye_ = eye;
+        mirrorTarget_ = target;
+    }
+    bool InMirrorPass() const {
+        return mirrorPass_;
+    }
+    /// @brief The game's depth-scaled Gaussian over @p mirror's image
+    ///        (`sub_10282E590`, GaussianBlur with b_iDepthScaledBlur): across
+    ///        the mirror's width in its own texels, then down in @p screenHeight's,
+    ///        each tap pushed as far as the reflected point stands off the plane.
+    ///        @p linearDepth is the mirror view's, @p viewLH / @p projLH its
+    ///        matrices. Fills `mirror.blurred`; @p slot picks its targets.
+    void BlurMirror(gfx::IGFXCommandList* cmd, Mirror& mirror, usize slot, gfx::TextureHandle linearDepth,
+                    u32 width, u32 height, u32 screenHeight, const Matrix44f& viewLH, const Matrix44f& projLH);
+
     /// @brief Which map a ShadowMap pass is drawing (the Ultra preset's
     ///        transparent shadows, 4.8 `sub_10297DDF0`): the main one, the
     ///        coloured casters' depth, or their colour over white, which the
@@ -257,6 +300,11 @@ private:
         // projector's unit box, and its U axis in world space.
         Matrix44f splatBox;
         Vector4f splatU;
+        // A REF_: the plane's normal and its switches; the strength and the
+        // distortion's two scales; the target's size and its reciprocal.
+        Vector4f reflectNormal;
+        Vector4f reflectParams;
+        Vector4f reflectScreen;
     };
 
     struct PsoKey {
@@ -282,7 +330,8 @@ private:
         bool depthOnly = false;
         /// 0 the scene pass; 1 the prepass (linear depth and normal, D7);
         /// 2 a shadow caster (depth only); 3 a DIS_ into the distortion buffer;
-        /// 4 a VOL_'s thickness; 5 its fog; 6 a transparent shadow's colour.
+        /// 4 a VOL_'s thickness; 5 its fog; 6 a transparent shadow's colour;
+        /// 7 a REF_.
         u8 pass = 0;
 
         auto operator<=>(const PsoKey&) const = default;
@@ -348,6 +397,24 @@ private:
     gfx::ShaderHandle psDisplace_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle psVolumeThickness_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle psVolumeFog_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle psReflection_ = gfx::ShaderHandle::Invalid;
+    // The mirrors' blur (shaders/sc2_reflection_blur.slang): its stages, CB and
+    // pipeline, and per mirror slot an intermediate and the blurred image.
+    gfx::ShaderHandle vsMirrorBlur_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle psMirrorBlur_ = gfx::ShaderHandle::Invalid;
+    gfx::BufferHandle mirrorBlurCb_ = gfx::BufferHandle::Invalid;
+    gfx::PipelineHandle mirrorBlurPso_ = gfx::PipelineHandle::Invalid;
+    struct MirrorBlurTargets {
+        gfx::TextureHandle across = gfx::TextureHandle::Invalid;
+        gfx::TextureHandle blurred = gfx::TextureHandle::Invalid;
+        u32 width = 0;
+        u32 height = 0;
+    };
+    std::vector<MirrorBlurTargets> mirrorBlurTargets_;
+    std::vector<Mirror> mirrors_;
+    bool mirrorPass_ = false;
+    Vector3f mirrorEye_{0.0f, 0.0f, 0.0f};
+    Vector3f mirrorTarget_{0.0f, 0.0f, 0.0f};
     // Lens flares (shaders/sc2_lens_flare.slang): their own stages, CB, vertex
     // buffer and pipeline, which follows the scene pass's formats.
     gfx::ShaderHandle vsFlare_ = gfx::ShaderHandle::Invalid;

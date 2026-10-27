@@ -1403,10 +1403,99 @@ TEST_CASE("New on an SC2 model makes each Art Tools kind as they do, in the Star
         REQUIRE_FALSE(edit::AddM3Material(document, 0, kind, wem::kInvalidIndex).empty());
     CHECK(document.models[0].materialSlots.size() == 8u);
     CHECK(std::get<wem::native::M3Volume>(BlockOf(document, 6).body).flags == 0x20u);
-    // A standard needs its texture; the kinds the Art Tools do not make are refused.
+    // A standard needs its texture; a MADD is not a kind the Art Tools make.
     CHECK(edit::AddM3Material(document, 0, Kind::Standard, wem::kInvalidIndex).empty());
-    CHECK(edit::AddM3Material(document, 0, Kind::Reflection, wem::kInvalidIndex).empty());
+    CHECK(edit::AddM3Material(document, 0, Kind::DataDriven, wem::kInvalidIndex).empty());
     CHECK(document.models[0].materialSlots.size() == 8u);
+}
+
+TEST_CASE("New makes a Reflection and a Lens flare as the Art Tools do, and both write every layer",
+          "[material_edits][sc2]") {
+    using Kind = wem::native::M3MaterialKind;
+    wem::Document document = ConvertM3();
+
+    // `CStar2ReflectionMaterial`: full strength, blur at its spinner's floor,
+    // every switch off, and no MADD named for a Heroes v3 record.
+    REQUIRE_FALSE(edit::AddM3Material(document, 0, Kind::Reflection, wem::kInvalidIndex).empty());
+    {
+        const wem::native::M3Material& block = BlockOf(document, 1);
+        const auto& ref = std::get<wem::native::M3Reflection>(block.body);
+        CHECK(ref.reflectionStrength.initValue == 1.0f);
+        CHECK(ref.displacementStrength.initValue == 1.0f);
+        CHECK(ref.reflectionOffset.initValue == 0.0f);
+        CHECK(ref.blurAngle.initValue == Catch::Approx(0.1f));
+        CHECK(ref.blurDistanceMax.initValue == 2.0f);
+        CHECK(static_cast<u32>(ref.flags) == 0u);
+        CHECK(ref.unknown2 == 0xFFFFFFFFu);
+        const auto slots = edit::M3SlotsOf(block);
+        REQUIRE(slots.size() == 3u);
+        CHECK(std::string(slots[0].command) == "normal");
+        CHECK(std::string(slots[1].command) == "strength");
+        CHECK(std::string(slots[2].command) == "blur_mask");
+    }
+
+    // A lens flare over texture 1, its atlas, with one sprite at the rollup's
+    // defaults where the Art Tools start with none.
+    REQUIRE_FALSE(edit::AddM3Material(document, 0, Kind::LensFlare, 1).empty());
+    {
+        const auto& flare = std::get<wem::native::M3LensFlare>(BlockOf(document, 2).body);
+        REQUIRE(flare.flareMap.has_value());
+        CHECK(flare.flareMap->texturePath == document.textures[1].path);
+        CHECK_FALSE(flare.maskMap.has_value());
+        CHECK(flare.columns == 1u);
+        CHECK(flare.rows == 1u);
+        CHECK(flare.hdrScale.initValue == 1.0f);
+        CHECK(flare.intensity.nullValue == 1.0f);
+        CHECK(flare.size.initValue == 1.0f);
+        CHECK(flare.color.initValue.r == 255);
+        REQUIRE(flare.subFlares.size() == 1u);
+        const wem::native::M3SubFlare& sprite = flare.subFlares[0];
+        CHECK(sprite.position == 1.0f);
+        CHECK(sprite.sizeXY.x == 100.0f);
+        CHECK(sprite.scaleXY.y == 100.0f);
+        CHECK(sprite.fadeIn.y == 0.0f);
+        CHECK(sprite.fadeOut.x == 0.0f);
+        CHECK(sprite.fadeOut.y == 1.0f);
+        CHECK(sprite.colorAlpha.a == 255);
+    }
+
+    // Star2Exporter gives every slot a layer, and every shipped LFLR holds
+    // both: the empty ones are written, not left null.
+    wem::Result<::whiteout::m3::Model> exported = wem::M3Converter{}.toM3(document, wem::ProfileId::Sc2);
+    REQUIRE(exported.ok());
+    const std::vector<u8> written = ::whiteout::m3::Writer().write(*exported.value);
+    ::whiteout::m3::Parser parser;
+    const ::whiteout::m3::Model back = parser.parse(std::span<const u8>(written.data(), written.size()));
+    REQUIRE(back.reflectionMaterials.size() == 1u);
+    for (const auto* layer : {&back.reflectionMaterials[0].normalMap, &back.reflectionMaterials[0].strengthMap,
+                              &back.reflectionMaterials[0].blurMask}) {
+        REQUIRE(layer->has_value());
+        CHECK((*layer)->texturePath.empty());
+    }
+    REQUIRE(back.lensFlareMaterials.size() == 1u);
+    REQUIRE(back.lensFlareMaterials[0].maskMap.has_value());
+    CHECK(back.lensFlareMaterials[0].maskMap->texturePath.empty());
+    CHECK(back.lensFlareMaterials[0].subFlares.size() == 1u);
+}
+
+TEST_CASE("a lens flare sprite's fades and offset read back as the Art Tools show them", "[material_edits][sc2]") {
+    // A fade is its start and one over its span; no span never fades.
+    const Vector2f rate = edit::M3FlareFadeRate(Vector2f(0.2f, 0.7f));
+    CHECK(rate.x == Catch::Approx(0.2f));
+    CHECK(rate.y == Catch::Approx(2.0f));
+    const Vector2f back = edit::M3FlareFade(rate);
+    CHECK(back.y == Catch::Approx(0.7f));
+    CHECK(edit::M3FlareFadeRate(Vector2f(0.5f, 0.4f)).y == 0.0f);
+    CHECK(edit::M3FlareFade(Vector2f(0.5f, 0.0f)).y == 0.5f);
+
+    // The offset is the vector its angle and distance make, angles 0 to 360.
+    const Vector2f up = edit::M3FlareOffsetVector(Vector2f(90.0f, 2.0f));
+    CHECK(up.x == Catch::Approx(0.0f).margin(1e-5));
+    CHECK(up.y == Catch::Approx(2.0f));
+    const Vector2f down = edit::M3FlareOffset(Vector2f(0.0f, -1.5f));
+    CHECK(down.x == Catch::Approx(270.0f));
+    CHECK(down.y == Catch::Approx(1.5f));
+    CHECK(edit::M3FlareOffset(Vector2f(0.0f, 0.0f)).y == 0.0f);
 }
 
 TEST_CASE("an SC2 kind's New undoes exactly, and a Warcraft III model has no StarCraft kinds",

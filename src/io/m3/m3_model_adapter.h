@@ -196,9 +196,9 @@ const ::whiteout::m3::CompositeMaterial*
 M3CompositeForMaterial(const ::whiteout::m3::Model& model, ::whiteout::u32 matmIndex);
 
 /// @brief Whether a geoset drawing `MATM` @p matmIndex draws anything here: a
-///        standard, displacement or volume material. A composite's other sections
-///        (terrain, creep, reflection) emit no geoset, which is why the surface
-///        table asks this too when it walks a composite.
+///        standard, displacement, volume or reflection material. A composite's
+///        other sections (terrain, creep) emit no geoset, which is why the
+///        surface table asks this too when it walks a composite.
 bool M3MaterialDraws(const ::whiteout::m3::Model& model, ::whiteout::u32 matmIndex);
 
 /// @brief The first slot composite @p compositeIndex's sections take in

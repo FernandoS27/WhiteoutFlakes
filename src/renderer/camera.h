@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include "types.h"
 #include "whiteout/flakes/types.h"
 #include "whiteout/flakes/util/coordinate_system.h"
@@ -129,6 +130,8 @@ public:
         return distance_;
     }
     Vector3f GetTarget() const {
+        if (mirror_)
+            return mirror_->target;
         return (mode_ == Mode::Direct) ? directTarget_ : target_;
     }
     /// Where the view is drawn from. Orthographic, that is further back than
@@ -136,6 +139,8 @@ public:
     /// is the view's scale and nothing else, and an eye that came in with a
     /// zoom would put its near plane through the subject.
     Vector3f GetSource() const {
+        if (mirror_)
+            return mirror_->eye;
         if (mode_ == Mode::Direct)
             return directPosition_;
         return OrbitEye(IsOrthographic() ? distance_ + 2.0f * subjectRadius_ : distance_);
@@ -281,6 +286,22 @@ public:
     Mode GetMode() const {
         return mode_;
     }
+
+    /// A planar mirror's view of this camera (StarCraft II's REF_,
+    /// sc2/sc2_mirror.h): every view and projection query answers with these,
+    /// whatever aspect it asks at, and the eye and target are reflected. The
+    /// rest (lens, clip, mode) stays the camera's own.
+    struct Mirror {
+        CameraMatrices views;
+        Vector3f eye{0.0f, 0.0f, 0.0f};
+        Vector3f target{0.0f, 0.0f, 0.0f};
+    };
+    void SetMirror(const Mirror& mirror) {
+        mirror_ = mirror;
+    }
+    bool IsMirror() const {
+        return mirror_.has_value();
+    }
     void SetOrbitalMode() {
         mode_ = Mode::Orbital;
         // A model camera's roll and lens leave with its pose.
@@ -295,6 +316,8 @@ public:
     }
 
     Matrix44f ViewLH() const {
+        if (mirror_)
+            return mirror_->views.viewLH;
         Matrix44f view = Matrix44f::look_at_lh_sgcompat(GetSource(), GetTarget(), ViewUp());
         if (localYaw_ != 0.0f || localPitch_ != 0.0f || localRoll_ != 0.0f) {
             view = view * LocalEulerMatrix();
@@ -304,10 +327,14 @@ public:
 
     // The same view as `ViewLH` with z mirrored: the same up, so the roll too.
     Matrix44f ViewRH() const {
+        if (mirror_)
+            return mirror_->views.viewRH;
         return Matrix44f::look_at_rh(GetSource(), GetTarget(), ViewUp());
     }
 
     Matrix44f ProjectionLH(f32 aspect) const {
+        if (mirror_)
+            return mirror_->views.projLH;
         if (IsOrthographic())
             return Orthographic(aspect, 1.0f);
         if (fovVertical_ > 0.0f)
@@ -321,6 +348,8 @@ public:
         return fovVertical_ > 0.0f ? fovVertical_ : 2.0f * std::atan(std::tan(0.5f * fovDiagonal_ * invDiag));
     }
     Matrix44f ProjectionRH(f32 aspect) const {
+        if (mirror_)
+            return mirror_->views.projRH;
         if (IsOrthographic())
             return Orthographic(aspect, -1.0f);
         return Matrix44f::perspective_fov_rh(VerticalFovAt(aspect), aspect, zNear_, zFar_);
@@ -476,6 +505,7 @@ private:
     f32 zFar_ = kDefaultFarZ;
 
     bool hasDepthOfField_ = false;
+    std::optional<Mirror> mirror_;
     f32 dofFocusDistance_ = 0.0f;
     f32 dofFocusScale_ = 0.0f;
 };

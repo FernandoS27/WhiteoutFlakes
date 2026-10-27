@@ -575,8 +575,9 @@ std::span<const M3NewKind> M3NewKinds();
 
 /// @p kind as the Art Tools make a new one (their parameter defaults), for
 /// @p profile's set of @p model. @p texture, a document texture or
-/// `kInvalidIndex`, is a Displacement's normal map or a Splat terrain bake's
-/// diffuse; @p sections are the slots a Composite draws, at full opacity.
+/// `kInvalidIndex`, is a Displacement's normal map, a Splat terrain bake's
+/// diffuse or a Lens flare's atlas; @p sections are the slots a Composite
+/// draws, at full opacity.
 wem::native::M3Material NewM3Block(const wem::Document& document, u32 model, wem::ProfileId profile,
                                    wem::native::M3MaterialKind kind, u32 texture, std::span<const u32> sections = {});
 
@@ -588,7 +589,8 @@ wem::native::M3Material NewM3Block(const wem::Document& document, u32 model, wem
 MaterialAddEdit AddM3Material(wem::Document& document, u32 model, wem::native::M3MaterialKind kind, u32 texture,
                               std::span<const u32> sections = {});
 /// Whether a Composite can draw slot @p slot in @p profile: one the profile
-/// binds to a Standard, Displacement, Terrain or Creep, as the Art Tools allow.
+/// binds to a Standard, Displacement, Terrain, Creep or Reflection (every
+/// shipped StarCraft II REF_ is a composite's later section).
 bool M3SectionAllowed(const wem::Model& model, wem::ProfileId profile, u32 slot);
 
 /// A StarCraft material's block written and its common view re-derived
@@ -622,6 +624,20 @@ struct M3Fresnel {
 };
 M3Fresnel ReadM3Fresnel(const wem::native::M3TextureLayer& layer, bool preferClamp = false);
 void WriteM3Fresnel(const M3Fresnel& fresnel, wem::native::M3TextureLayer& layer);
+
+/// A lens flare's sprites (`LFSB`) as the Art Tools' Lens Flare rollup shows
+/// them. It has eight; the file holds the enabled ones alone, in order.
+constexpr u32 kM3FlareSprites = 8;
+/// A sprite as a new rollup starts it (`Star2LensFlareMaterialParamBlock`).
+wem::native::M3SubFlare NewM3FlareSprite();
+/// A fade's start and end, which the file holds as its start and a rate of one
+/// over the span, 0 when the span is not positive (`Star2_ExportMaterial`).
+Vector2f M3FlareFade(const Vector2f& startRate);
+Vector2f M3FlareFadeRate(const Vector2f& startEnd);
+/// The offset's angle (degrees, 0 to 360) and distance, which the file holds
+/// as the vector they make.
+Vector2f M3FlareOffset(const Vector2f& vector);
+Vector2f M3FlareOffsetVector(const Vector2f& angleDistance);
 
 /// The normal blending (`MAT_` v19+) of @p standard switched to @p masks of its
 /// two masks (0, 1 or 2): its two bits, and the four factors per mask the game

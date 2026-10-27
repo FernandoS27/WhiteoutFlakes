@@ -12,6 +12,7 @@
 #include "io/m3/m3_model_adapter.h"
 #include "renderer/profiles/sc2_heroes/m3_surface_table.h"
 #include "renderer/sc2/sc2_lens_flare.h"
+#include "renderer/sc2/sc2_mirror.h"
 #include "renderer/sc2/sc2_splat.h"
 
 #include <cstring>
@@ -1973,4 +1974,107 @@ TEST_CASE("m3_surface_table: a projector draws its terrain bake as a lit, blende
     CHECK(mask.channels == static_cast<u8>(m3::ColorChannelSelect::Alpha));
     CHECK(s->layers[static_cast<u32>(wio::M3LayerSlot::Normal)].textureId >= 0);
     CHECK(s->layers[static_cast<u32>(wio::M3LayerSlot::Specular)].textureId >= 0);
+}
+
+TEST_CASE("m3_surface_table: a REF_ section adds its mirror after the opaques, its maps as it switches them") {
+    // Every shipped SC2 REF_ is a later section of a floor's composite. Its
+    // first layer is the normal map (0x1), its second the strength map (0x2),
+    // its third the blur mask (0x10 under 0x8): `sub_102B39490`.
+    m3::Model model;
+    m3::StandardMaterial floor;
+    floor.diffuseLayer = TexLayer("floor.dds");
+    model.standardMaterials = {floor};
+    m3::ReflectionMaterial ref;
+    ref.normalMap = TexLayer("ripple_normal.dds");
+    ref.strengthMap = TexLayer("ref_strength.dds");
+    ref.blurMask = TexLayer("ref_blur.dds");
+    ref.flags = static_cast<m3::ReflectionMaterialFlag>(0x2u | 0x8u);
+    model.reflectionMaterials = {ref};
+    model.materialMaps = {Matm(m3::MaterialType::Standard, 0), Matm(m3::MaterialType::Reflection, 0),
+                          Matm(m3::MaterialType::Composite, 0)};
+    m3::CompositeMaterial comp;
+    comp.priority = 4;
+    for (u32 m : {0u, 1u}) {
+        m3::CompositeSection s;
+        s.materialIndex = m;
+        comp.sections.push_back(s);
+    }
+    model.compositeMaterials = {comp};
+    model.divisions = {Division(2)};
+
+    CHECK(wio::M3MaterialDraws(model, 1));
+    constexpr std::size_t kRegions[] = {0, 0};
+    constexpr u32 kMaterials[] = {0, 1};
+    const auto table = BuildM3SurfaceTable(model, kRegions, kMaterials);
+    REQUIRE(table->Count() == 2);
+    CHECK(table->AnyReflection());
+    const M3Surface* s = table->Surface(1);
+    REQUIRE(s != nullptr);
+    CHECK(s->kind == M3SurfaceKind::Reflection);
+    CHECK(s->blendMode == m3::BlendMode::Add);
+    CHECK(s->reflectionIndex == 0);
+    // Its own list, after the opaques, whatever the composite says.
+    CHECK(s->opaqueBucket);
+    CHECK(s->compositeLead == -1);
+    CHECK(s->priority == 0);
+    const auto texs = wio::CollectM3Textures(model);
+    const auto& strength = s->layers[static_cast<u32>(wio::M3LayerSlot::AlphaMask)];
+    REQUIRE(strength.textureId >= 0);
+    CHECK(texs[static_cast<usize>(strength.textureId)].path == "ref_strength.dds");
+    CHECK(strength.channels == static_cast<u8>(m3::ColorChannelSelect::Alpha));
+    // The normal map is off without 0x1, the mask without 0x10.
+    CHECK(s->layers[static_cast<u32>(wio::M3LayerSlot::Normal)].mode == 0);
+    CHECK(s->layers[static_cast<u32>(wio::M3LayerSlot::AlphaMask2)].mode == 0);
+}
+
+TEST_CASE("m3_surface_table: a REF_ mirror sees the scene through the actor's plane") {
+    namespace s2 = renderer::sc2;
+    // The actor's local XY plane, slid up its local Z by the offset.
+    const s2::Sc2MirrorPlane plane = s2::Sc2MirrorPlaneOf(Matrix44f::translation({0.0f, 0.0f, 2.0f}), 1.0f);
+    CHECK_THAT(plane.normal.z, Catch::Matchers::WithinAbs(1.0f, 1e-6f));
+    CHECK_THAT(plane.d, Catch::Matchers::WithinAbs(-3.0f, 1e-6f));
+
+    renderer::Camera camera;
+    camera.SetDirectPose({40.0f, -60.0f, 30.0f}, {0.0f, 0.0f, 5.0f});
+    const f32 aspect = 16.0f / 9.0f;
+    const renderer::Camera::Mirror mirror = s2::BuildSc2Mirror(camera, aspect, plane, 0.001f);
+    CHECK_THAT(mirror.eye.z, Catch::Matchers::WithinAbs(-24.0f, 1e-4f));
+
+    // A point above the plane lands, in the mirror's image, where its
+    // reflection lands in the camera's, turned left to right; its depth is
+    // its distance off the plane over its view depth.
+    const Vector3f p{3.0f, 2.0f, 7.0f};
+    const Vector3f q{3.0f, 2.0f, -1.0f};
+    const auto clip = [](const Vector3f& v, const Matrix44f& view, const Matrix44f& proj) {
+        const Matrix44f m = view * proj;
+        Vector4f c;
+        c.x = v.x * m.data[0][0] + v.y * m.data[1][0] + v.z * m.data[2][0] + m.data[3][0];
+        c.y = v.x * m.data[0][1] + v.y * m.data[1][1] + v.z * m.data[2][1] + m.data[3][1];
+        c.z = v.x * m.data[0][2] + v.y * m.data[1][2] + v.z * m.data[2][2] + m.data[3][2];
+        c.w = v.x * m.data[0][3] + v.y * m.data[1][3] + v.z * m.data[2][3] + m.data[3][3];
+        return c;
+    };
+    for (const bool rh : {false, true}) {
+        const Vector4f seen = rh ? clip(p, mirror.views.viewRH, mirror.views.projRH)
+                                 : clip(p, mirror.views.viewLH, mirror.views.projLH);
+        const Vector4f real = rh ? clip(q, camera.ViewRH(), camera.ProjectionRH(aspect))
+                                 : clip(q, camera.ViewLH(), camera.ProjectionLH(aspect));
+        CHECK_THAT(seen.x / seen.w, Catch::Matchers::WithinAbs(-real.x / real.w, 1e-4f));
+        CHECK_THAT(seen.y / seen.w, Catch::Matchers::WithinAbs(real.y / real.w, 1e-4f));
+        CHECK_THAT(seen.z, Catch::Matchers::WithinAbs(4.0f + 0.001f, 1e-3f));
+        // Below the plane is clipped by the near plane.
+        const Vector4f under = rh ? clip({3.0f, 2.0f, 1.0f}, mirror.views.viewRH, mirror.views.projRH)
+                                  : clip({3.0f, 2.0f, 1.0f}, mirror.views.viewLH, mirror.views.projLH);
+        CHECK(under.z < 0.0f);
+    }
+
+    // The blur's 17 taps sum to one, paired symmetrically.
+    const s2::Sc2MirrorBlurKernel kernel = s2::Sc2MirrorBlur(2.0f);
+    f32 sum = kernel.centre;
+    for (f32 w : kernel.weights)
+        sum += w;
+    CHECK_THAT(sum, Catch::Matchers::WithinAbs(1.0f, 1e-5f));
+    CHECK_THAT(kernel.offsets[0], Catch::Matchers::WithinAbs(-kernel.offsets[7], 1e-5f));
+    CHECK(kernel.offsets[3] < 0.0f);
+    CHECK(kernel.offsets[3] > -4.0f);
 }

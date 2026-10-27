@@ -329,6 +329,16 @@ Vector4f DisplaceParams(f32 strength, f32 fade, const Matrix44f& proj, f32 world
             1.0f / M3StandardShading::kDistortionGain};
 }
 
+// sc2_reflection_blur.slang's constants.
+struct alignas(16) MirrorBlurCb {
+    Vector4f axis;      // .xy a tap step in UV, .z tan(angle) x the axis's scale, .w the clip epsilon
+    Vector4f plane;     // the mirror plane in the mirror view's LH space
+    Vector4f unproject; // .xy 1/proj[0][0], 1/proj[1][1]
+    Vector4f offsets[2];
+    Vector4f weights[2];
+    Vector4f centre;
+};
+
 // The frame's strength of the DIS_ @p surf draws: every shipped one is keyed.
 f32 DisplaceStrength(const M3Surface& surf, const model::RenderModel* render) {
     const auto at = static_cast<usize>(surf.displaceIndex);
@@ -424,6 +434,9 @@ void M3StandardShading::Init() {
     psDisplace_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3DisplaceOffsetPS));
     psVolumeThickness_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3VolumeThicknessPS));
     psVolumeFog_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3VolumeFogPS));
+    psReflection_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3ReflectionPS));
+    vsMirrorBlur_ = mk(gfx::ShaderStage::Vertex, WDX_M3_BLOB(Sc2ReflectionBlurVS));
+    psMirrorBlur_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(Sc2ReflectionBlurPS));
     vsFlare_ = mk(gfx::ShaderStage::Vertex, WDX_M3_BLOB(Sc2LensFlareVS));
     psFlare_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(Sc2LensFlarePS));
     vsWorld_ = mk(gfx::ShaderStage::Vertex, WDX_M3_BLOB(M3WorldVS));
@@ -460,6 +473,12 @@ void M3StandardShading::Init() {
         .size = 2 * sizeof(Vector4f),
         .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
         .ringSlotsHint = kCbRingSlots,
+    });
+    // Two blur passes per mirror, a few mirrors a frame.
+    mirrorBlurCb_ = gfxDev->CreateBuffer({
+        .size = sizeof(MirrorBlurCb),
+        .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
+        .ringSlotsHint = 64,
     });
 }
 
@@ -511,6 +530,21 @@ void M3StandardShading::ReleaseGpu() {
     volumeTargets_.clear();
     volumeSlots_.clear();
     volumeWidth_ = volumeHeight_ = 0;
+    psReflection_ = gfx::ShaderHandle::Invalid;
+    vsMirrorBlur_ = gfx::ShaderHandle::Invalid;
+    psMirrorBlur_ = gfx::ShaderHandle::Invalid;
+    if (mirrorBlurPso_ != gfx::PipelineHandle::Invalid)
+        gfxDev->Destroy(mirrorBlurPso_);
+    mirrorBlurPso_ = gfx::PipelineHandle::Invalid;
+    if (mirrorBlurCb_ != gfx::BufferHandle::Invalid)
+        gfxDev->Destroy(mirrorBlurCb_);
+    mirrorBlurCb_ = gfx::BufferHandle::Invalid;
+    for (const MirrorBlurTargets& t : mirrorBlurTargets_)
+        for (gfx::TextureHandle h : {t.across, t.blurred})
+            if (h != gfx::TextureHandle::Invalid)
+                gfxDev->Destroy(h);
+    mirrorBlurTargets_.clear();
+    mirrors_.clear();
     drawCb_ = gfx::BufferHandle::Invalid;
     passCb_ = gfx::BufferHandle::Invalid;
     worldPassCb_ = gfx::BufferHandle::Invalid;
@@ -622,7 +656,7 @@ void M3StandardShading::RenderVolumeThickness(gfx::IGFXCommandList* cmd, gfx::Te
                     WritePassCb(*c, view, proj, cameraPos,
                                 core::ShadesLinearLight(rs_.Pipeline().ActiveProfile()));
                     // Fog the grid cuts, as the terrain would.
-                    c->ground = SoftGround(rs_, true);
+                    c->ground = SoftGround(rs_, !mirrorPass_);
                     gfxDev->UnmapBuffer(passCb_);
                 }
                 passWritten = true;
@@ -657,6 +691,138 @@ void M3StandardShading::RenderVolumeThickness(gfx::IGFXCommandList* cmd, gfx::Te
             volumeSlots_.push_back({&actor->render, static_cast<i32>(g)});
         }
     }
+}
+
+std::vector<M3StandardShading::Mirror> M3StandardShading::CollectMirrors(usize limit) const {
+    std::vector<Mirror> out;
+    const auto& actors = rs_.Scene().Actors().All();
+    const f32 worldScale = rs_.Pipeline().LoadTimeProfile().WorldScale();
+    for (const auto& [handle, actor] : actors) {
+        const auto* table =
+            actor ? core::SurfaceTableCast<M3SurfaceTable>(actor->render.surfaceTable.get()) : nullptr;
+        if (!table || !table->AnyReflection() || actor->viewCulled || actor->parentVisibility <= 0.0f)
+            continue;
+        render_detail::RenderableView rv;
+        render_detail::FillRenderableView(rv, *actor, actors);
+        const auto& geosets = actor->render.gpuGeosets;
+        const auto& keys = actor->render.surfaces;
+        for (usize g = 0; g < geosets.size(); ++g) {
+            const GPUGeoset& geo = geosets[g];
+            if (geo.Hidden() || geo.ib == gfx::BufferHandle::Invalid || geo.indexCount == 0 ||
+                geo.geosetAlpha <= 0.0f)
+                continue;
+            const u32 surface = geo.surfaceCount > 0 && geo.surfaceBegin < keys.size()
+                                    ? keys[geo.surfaceBegin].surface
+                                    : static_cast<u32>(g);
+            const M3Surface* surf = table->Surface(surface);
+            if (!surf || !surf->valid || surf->kind != M3SurfaceKind::Reflection)
+                continue;
+            const auto same = [&](const Mirror& m) {
+                return m.model == &actor->render && m.record == surf->reflectionIndex;
+            };
+            if (std::any_of(out.begin(), out.end(), same))
+                continue;
+            if (out.size() >= limit)
+                return out;
+            model::FrameState::ReflectionState values;
+            if (static_cast<usize>(surf->reflectionIndex) < actor->render.reflections.size())
+                values = actor->render.reflections[static_cast<usize>(surf->reflectionIndex)];
+            Mirror m;
+            m.model = &actor->render;
+            m.record = surf->reflectionIndex;
+            m.world = rv.worldTransform;
+            m.offset = values.offset * worldScale;
+            // Without 0x8 the angle is 0 and nothing blurs (`sub_1028CE4A0`).
+            if ((surf->reflectionFlags & 0x8u) != 0 && values.blurAngle != 0.0f) {
+                m.blurAngle = values.blurAngle;
+                m.blurDistance = values.blurDistance;
+            }
+            m.plane = sc2::Sc2MirrorPlaneOf(m.world, m.offset);
+            out.push_back(m);
+        }
+    }
+    return out;
+}
+
+void M3StandardShading::BlurMirror(gfx::IGFXCommandList* cmd, Mirror& mirror, usize slot,
+                                   gfx::TextureHandle linearDepth, u32 width, u32 height, u32 screenHeight,
+                                   const Matrix44f& viewLH, const Matrix44f& projLH) {
+    mirror.blurred = gfx::TextureHandle::Invalid;
+    Init();
+    auto* gfxDev = rs_.Pipeline().Gfx();
+    if (!cmd || !gfxDev || vsMirrorBlur_ == gfx::ShaderHandle::Invalid ||
+        psMirrorBlur_ == gfx::ShaderHandle::Invalid || mirrorBlurCb_ == gfx::BufferHandle::Invalid ||
+        mirror.image == gfx::TextureHandle::Invalid || linearDepth == gfx::TextureHandle::Invalid || width == 0 ||
+        height == 0 || screenHeight == 0)
+        return;
+    constexpr gfx::Format kFormat = RenderPipeline::kHdrSceneFormat;
+    if (mirrorBlurPso_ == gfx::PipelineHandle::Invalid) {
+        gfx::GraphicsPipelineDesc d;
+        d.vs = vsMirrorBlur_;
+        d.ps = psMirrorBlur_;
+        d.topology = gfx::PrimitiveTopology::TriangleList;
+        d.blend.enable = false;
+        d.depthStencil.depthTest = false;
+        d.depthStencil.depthWrite = false;
+        d.rasterizer.cull = gfx::CullMode::None;
+        d.rasterizer.frontCCW = true;
+        d.rtvFormat = kFormat;
+        mirrorBlurPso_ = gfxDev->CreateGraphicsPipeline(d);
+        if (mirrorBlurPso_ == gfx::PipelineHandle::Invalid)
+            return;
+    }
+    if (slot >= mirrorBlurTargets_.size())
+        mirrorBlurTargets_.resize(slot + 1);
+    MirrorBlurTargets& t = mirrorBlurTargets_[slot];
+    if (t.width != width || t.height != height) {
+        for (gfx::TextureHandle h : {t.across, t.blurred})
+            if (h != gfx::TextureHandle::Invalid)
+                gfxDev->Destroy(h);
+        t.across = gfxDev->CreateColorTarget(static_cast<i32>(width), static_cast<i32>(height), kFormat);
+        t.blurred = gfxDev->CreateColorTarget(static_cast<i32>(width), static_cast<i32>(height), kFormat);
+        t.width = width;
+        t.height = height;
+    }
+    if (t.across == gfx::TextureHandle::Invalid || t.blurred == gfx::TextureHandle::Invalid)
+        return;
+
+    // Across in the mirror's own texels, then down in the screen's: each pass
+    // steps by its own source's size, and the game's scratch between them is
+    // screen-sized (`sub_102827450`). The scales are the projection's per axis.
+    const sc2::Sc2MirrorBlurKernel kernel = sc2::Sc2MirrorBlur(mirror.blurDistance);
+    const f32 tanAngle = std::tan(mirror.blurAngle * (3.14f / 180.0f));
+    const Vector4f plane = sc2::Sc2MirrorPlaneInView(viewLH, mirror.plane);
+    const f32 epsilon = 0.001f * rs_.Pipeline().LoadTimeProfile().WorldScale();
+    const auto pass = [&](gfx::TextureHandle source, gfx::TextureHandle dest, bool across) {
+        if (auto* c = static_cast<MirrorBlurCb*>(gfxDev->MapBuffer(mirrorBlurCb_))) {
+            *c = MirrorBlurCb{};
+            const f32 scale = std::abs(across ? projLH.data[0][0] : projLH.data[1][1]);
+            c->axis = {across ? 1.0f / static_cast<f32>(width) : 0.0f,
+                       across ? 0.0f : 1.0f / static_cast<f32>(screenHeight), tanAngle * scale, epsilon};
+            c->plane = plane;
+            c->unproject = {projLH.data[0][0] != 0.0f ? 1.0f / projLH.data[0][0] : 1.0f,
+                            projLH.data[1][1] != 0.0f ? 1.0f / projLH.data[1][1] : 1.0f, 0.0f, 0.0f};
+            for (int k = 0; k < 8; ++k) {
+                (&c->offsets[k / 4].x)[k % 4] = kernel.offsets[k];
+                (&c->weights[k / 4].x)[k % 4] = kernel.weights[k];
+            }
+            c->centre = {kernel.centre, 0.0f, 0.0f, 0.0f};
+            gfxDev->UnmapBuffer(mirrorBlurCb_);
+        }
+        constexpr f32 kClear[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+        cmd->BeginRenderPass(dest, gfx::TextureHandle::Invalid, kClear, 1.0f, 0);
+        cmd->SetViewport({0, 0, static_cast<f32>(width), static_cast<f32>(height), 0, 1});
+        cmd->BindPipeline(mirrorBlurPso_);
+        cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, mirrorBlurCb_);
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, source);
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, 1, linearDepth);
+        cmd->BindSampler(gfx::ShaderStage::Pixel, 0, rs_.Samplers().WrapVariant(0u));
+        cmd->Draw(3, 0);
+        cmd->EndRenderPass();
+    };
+    pass(mirror.image, t.across, true);
+    pass(t.across, t.blurred, false);
+    mirror.blurred = t.blurred;
 }
 
 void M3StandardShading::DrawLensFlares(gfx::IGFXCommandList* cmd, const Matrix44f& view,
@@ -905,6 +1071,11 @@ gfx::PipelineHandle M3StandardShading::GetOrBuildPso(const PsoKey& key) {
         // RGB only, tested against the main map and never writing it.
         desc.blend.alphaWrite = false;
         desc.depthStencil.depthWrite = false;
+    } else if (key.pass == 7) {
+        // A REF_ over what the floor drew: ONE/ONE, depth tested, never
+        // written (CReflectionMaterial_ApplyForDraw's state 2 and LEQUAL).
+        desc.ps = psReflection_;
+        desc.depthStencil.depthWrite = false;
     } else if (key.pass == 4 || key.pass == 5) {
         // A VOL_: its signed depths summed into the thickness target, then the
         // fog; neither tests depth (the scene's rides the thickness instead).
@@ -1014,8 +1185,9 @@ void M3StandardShading::WritePassCb(M3PassCb& c, const Matrix44f& view, const Ma
         // same reason: a model being inspected must not go black from half the
         // orbit. Deterministic — the gate poses the camera identically every
         // run. Fills off.
-        const Vector3f eye = camPos;
-        const Vector3f at = rs_.Pipeline().FrameCamera().GetTarget();
+        // A mirror's view is lit as the scene it reflects is.
+        const Vector3f eye = mirrorPass_ ? mirrorEye_ : camPos;
+        const Vector3f at = mirrorPass_ ? mirrorTarget_ : rs_.Pipeline().FrameCamera().GetTarget();
         const Vector3f fwd =
             Normalized({at.x - eye.x, at.y - eye.y, at.z - eye.z}, {0.0f, 1.0f, 0.0f});
         const Vector3f right = Normalized(Cross(fwd, {0.0f, 0.0f, 1.0f}), {1.0f, 0.0f, 0.0f});
@@ -1159,6 +1331,21 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         if (thickness == gfx::TextureHandle::Invalid)
             return;
     }
+    // A REF_ draws in the scene's colour passes alone, over the mirror the
+    // frame rendered for it, and never in a mirror's own view (the game's
+    // reflection view leaves list 13 out).
+    const bool reflection = surf->kind == M3SurfaceKind::Reflection;
+    const Mirror* mirror = nullptr;
+    if (reflection) {
+        if (mirrorPass_ || (ctx.pass != core::PassSlot::OpaqueColor && ctx.pass != core::PassSlot::GBuffer &&
+                            ctx.pass != core::PassSlot::TransparentScene))
+            return;
+        for (const Mirror& m : mirrors_)
+            if (m.model == item.view->model && m.record == surf->reflectionIndex)
+                mirror = &m;
+        if (!mirror || mirror->image == gfx::TextureHandle::Invalid)
+            return;
+    }
 
     PsoKey key;
     key.rtv = rs_.Pipeline().SceneTargetFormat();
@@ -1190,6 +1377,8 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         key.pass = 3;
     } else if (volume) {
         key.pass = 5;
+    } else if (reflection) {
+        key.pass = 7;
     }
     key.extra0 = extra[0];
     key.extra1 = extra[1];
@@ -1197,6 +1386,9 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
     key.layoutId = geo.layoutId;
     key.stride = geo.baseStride;
     key.blend = M3EffectiveBlend(*surf, modelAlpha);
+    // A REF_ adds whatever its alpha: the alpha factors scale its distortion.
+    if (reflection)
+        key.blend = static_cast<u8>(BlendMode::Add);
     key.skinned = ResolveSkinned(*item.view, geo);
     // The transparent depth map is drawn with no culling (pass A).
     key.twoSided = surf->twoSided || (caster && shadowStage_ == ShadowStage::TransparentDepth);
@@ -1282,6 +1474,26 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         if (volume)
             c->displaceParams = {item.view->model ? VolumeDensity(*surf, *item.view->model) : surf->volumeDensity,
                                  surf->volumeExponential ? 1.0f : 0.0f, 0.0f, 0.0f};
+        if (reflection) {
+            model::FrameState::ReflectionState values;
+            if (item.view->model && static_cast<usize>(surf->reflectionIndex) < item.view->model->reflections.size())
+                values = item.view->model->reflections[static_cast<usize>(surf->reflectionIndex)];
+            // The normal map and strength map as the record switches them; the
+            // blur, and its mask, where the frame blurred this mirror.
+            u32 switches = surf->reflectionFlags & 0x3u;
+            if (mirror->blurred != gfx::TextureHandle::Invalid)
+                switches |= 0x8u | (surf->reflectionFlags & 0x10u);
+            const Vector3f& n = mirror->plane.normal;
+            c->reflectNormal = {n.x, n.y, n.z, static_cast<f32>(switches)};
+            // p_fDistortionStrength: the strength x the alpha factors x 0.1,
+            // over the view's 2tan(fov/2) per axis, the second negated
+            // (CReflectionMaterial_ApplyForDraw). The strength is not faded.
+            const Vector4f scales = DisplaceParams(values.displacement, modelAlpha, ctx.projection, worldScale);
+            c->reflectParams = {values.strength, scales.x * scales.y, -scales.x * scales.z, 0.0f};
+            const f32 w = static_cast<f32>(std::max(rs_.Pipeline().Width(), 1));
+            const f32 h = static_cast<f32>(std::max(rs_.Pipeline().Height(), 1));
+            c->reflectScreen = {w, h, 1.0f / w, 1.0f / h};
+        }
         gfxDev->UnmapBuffer(drawCb_);
     }
 
@@ -1318,10 +1530,14 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
     const bool masked = key.pass == 0 && M3BlendWritesDepth(key.blend) &&
                         ctx.shadowMask != gfx::TextureHandle::Invalid;
     cmd->BindShaderResource(gfx::ShaderStage::Pixel, kScreenMaskRegister,
-                            volume     ? thickness
-                            : masked   ? ctx.shadowMask
-                            : ownShadow ? cascade.map
-                                        : rs_.Textures().GetDefaults().White);
+                            volume       ? thickness
+                            : reflection ? mirror->image
+                            : masked     ? ctx.shadowMask
+                            : ownShadow  ? cascade.map
+                                         : rs_.Textures().GetDefaults().White);
+    // A REF_'s blurred mirror rides the depth copy's register, which it never reads.
+    if (reflection && mirror->blurred != gfx::TextureHandle::Invalid)
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, kSceneDepthRegister, mirror->blurred);
     if (passDebug_.drawSurfaces)
         DrawSurface(item, ctx, *surf, geo, key);
     if (!key.depthOnly && key.pass == 0)
@@ -1509,7 +1725,7 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
                     core::ShadesLinearLight(rs_.Pipeline().ActiveProfile()));
         // A ribbon or a particle meets the grid as it would the terrain; a
         // splat is laid on it.
-        c->ground = SoftGround(rs_, kind != M3WorldVertexKind::Splat);
+        c->ground = SoftGround(rs_, kind != M3WorldVertexKind::Splat && !mirrorPass_);
         gfxDev->UnmapBuffer(worldPassCb_);
     }
 

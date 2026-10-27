@@ -194,6 +194,8 @@ private:
     void BuildM3StandardForm(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
     /// Every kind's header but the Standard's and the Composite's, then its layers.
     void BuildM3KindForm(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
+    /// A Lens flare's eight sprite rollups, as the Art Tools show them.
+    void BuildM3FlareSprites(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
     /// A material's layer slots as rows, and the picked one's Fill or Clear and form.
     void BuildM3LayerList(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
     void BuildM3LayerForm(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);

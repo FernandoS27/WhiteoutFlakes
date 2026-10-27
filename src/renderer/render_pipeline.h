@@ -443,6 +443,11 @@ private:
     // whether the main map was (false when the backend cannot begin a pass).
     bool RenderSc2ShadowCasters(const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map,
                                 bool& drawn);
+    // StarCraft II's REF_ mirrors for @p vp, whose target is @p width x
+    // @p height: each visible reflective actor's scene seen through its plane,
+    // rendered as a viewport of its own ahead of @p vp's (sc2/sc2_mirror.h),
+    // then blurred where the record blurs, and handed to the M3 shading.
+    void RenderSc2Mirrors(const Viewport& vp, i32 width, i32 height);
     // World of Warcraft's shadow map: every layer cleared, the casters drawn into
     // the view cascades.
     void RenderWowShadowMap();

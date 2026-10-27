@@ -95,7 +95,7 @@ auto m3LayersOf(M3& material) {
     } else if (auto* b = std::get_if<wem::native::M3Stb>(&material.body)) {
         takeAll(b->diffuseMap, b->normalMap, b->specularMap);
     } else if (auto* b = std::get_if<wem::native::M3Reflection>(&material.body)) {
-        takeAll(b->reflectionMap, b->displacementMap, b->blurMap);
+        takeAll(b->normalMap, b->strengthMap, b->blurMask);
     } else if (auto* b = std::get_if<wem::native::M3LensFlare>(&material.body)) {
         takeAll(b->flareMap, b->maskMap);
     }

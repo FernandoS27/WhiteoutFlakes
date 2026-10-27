@@ -493,6 +493,11 @@ set(SHADER_ENTRIES
     # A VOL_: its thickness, then its fog.
     "m3_standard.slang|psM3VolumeThickness|fragment|kM3VolumeThicknessPS"
     "m3_standard.slang|psM3VolumeFog|fragment|kM3VolumeFogPS"
+    # A REF_: the mirror its frame rendered, added over the floor; and that
+    # mirror's depth-scaled blur, one axis a pass.
+    "m3_standard.slang|psM3Reflection|fragment|kM3ReflectionPS"
+    "sc2_reflection_blur.slang|vsSc2ReflectionBlur|vertex|kSc2ReflectionBlurVS"
+    "sc2_reflection_blur.slang|psSc2ReflectionBlur|fragment|kSc2ReflectionBlurPS"
     # D3 standard material (Diablo III actors). One PS: the frame is gamma-LDR
     # with no G-buffer, so there is no MRT twin to split off.
     "d3_standard.slang|vsD3Standard|vertex|kD3StandardVS"
@@ -1601,6 +1606,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/sc2/sc2_rng.cpp
     src/renderer/sc2/sc2_splat.cpp
     src/renderer/sc2/sc2_lens_flare.cpp
+    src/renderer/sc2/sc2_mirror.cpp
     src/renderer/effects/spn_spawner.cpp
     src/renderer/corn_effects/corn_effects_emitter.cpp
     src/renderer/corn_effects/corn_effects_gfx_backend.cpp

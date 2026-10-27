@@ -300,7 +300,12 @@ struct RenderPipeline::Impl {
     bool frameSc2ShadowOn_ = false;
     bool frameSc2TransparentShadow_ = false;
     bool frameSc2Ao_ = false;
+    // The REF_ mirrors' targets, one per mirror a frame renders, kept.
+    std::vector<RenderTargetId> sc2MirrorTargets_;
 #endif
+    // A REF_ mirror's view is being rendered (RenderSc2Mirrors): its own frame,
+    // which renders no mirrors, no post and nothing of the host's.
+    bool mirrorPass_ = false;
     // This frame's WoW AO: Invalid until the ASSAO pass writes it.
     gfx::TextureHandle frameWowAo_ = gfx::TextureHandle::Invalid;
     // This frame's cascade rows (12.1's cb9), once its shadow map exists, and a

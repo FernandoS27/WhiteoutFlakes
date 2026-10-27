@@ -209,6 +209,14 @@ struct M3DrawData
     // projector's unit cube, and its U axis in world space.
     float4x4 splatBox;
     float4 splatU;
+    // A REF_ (psreflection.fx): .xyz p_fReflectionNormal, the mirror plane's
+    // normal; .w its switches (1 the normal map bends it, 2 the strength map
+    // scales it, 8 the blurred mirror is bound, 16 the blur mask picks it).
+    float4 reflectNormal;
+    // .x p_fReflectionStrengthMultiplier, .yz p_fDistortionStrength (per
+    // view right and forward); .zw of reflectScreen the target's reciprocal size.
+    float4 reflectParams;
+    float4 reflectScreen;
 }
 
 struct M3BoneData
@@ -1535,6 +1543,46 @@ float4 psM3DisplaceOffset(PSInput input, bool isFront : SV_IsFrontFace) : SV_Tar
     }
     // Unclamped: the buffer is half float on a StarCraft frame.
     return float4(offset * draw.displaceParams.w * 0.5 + 0.5, 0.5, 1.0);
+}
+
+// A REF_ (psreflection.fx Reflection, its pass 0): the mirror the frame
+// rendered for it (t12, drawn turned left to right; its blur at t15), read at
+// the pixel's own screen UV, which the normal map's tilt off the plane bends
+// along the view's right and forward, times the strength and the strength
+// map's alpha. Added ONE/ONE; unlit and unfogged. The blur mask, which the
+// game lays into the mirror's alpha from the same surface, picks the blurred
+// mirror here at the same pixel.
+[shader("pixel")]
+float4 psM3Reflection(PSInput input, bool isFront : SV_IsFrontFace) : SV_Target0
+{
+    let flags = uint(draw.params0.w);
+    let switches = uint(draw.reflectNormal.w);
+    let nGeom = normalize(input.normalWS);
+    let toEye = normalize(pass.cameraPosWS.xyz - input.worldPos.xyz);
+    float2 uv = input.position.xy * draw.reflectScreen.zw;
+    if ((switches & 1u) != 0u && draw.layerCtl[kM3LayerNormal].z != 0u)
+    {
+        float3 n = M3DecodeNormalMap(kM3LayerNormal, input, nGeom, flags);
+        let plane = draw.reflectNormal.xyz;
+        n -= dot(n, plane) * plane;
+        // The game's view space has y forward; this one has it along -z.
+        let v = mul(float4(n, 0.0), pass.view).xyz;
+        uv += float2(v.x, -v.z) * draw.reflectParams.yz;
+    }
+    float strength = draw.reflectParams.x;
+    if ((switches & 2u) != 0u && draw.layerCtl[kM3LayerAlphaMask].z != 0u)
+        strength *= M3LayerValue(kM3LayerAlphaMask, M3SampleLayer(kM3LayerAlphaMask, input), nGeom, toEye).a;
+    // Wrapped, as the game samples it (its preset 9).
+    let at = float2(1.0 - uv.x, uv.y);
+    float3 c = texScreenMask.SampleLevel(sampWrap3, at, 0.0).rgb;
+    if ((switches & 8u) != 0u)
+    {
+        float mask = 1.0;
+        if ((switches & 16u) != 0u && draw.layerCtl[kM3LayerAlphaMask2].z != 0u)
+            mask = M3LayerValue(kM3LayerAlphaMask2, M3SampleLayer(kM3LayerAlphaMask2, input), nGeom, toEye).a;
+        c = lerp(c, texSceneDepth.SampleLevel(sampWrap3, at, 0.0).rgb, saturate(mask));
+    }
+    return float4(c * strength, strength);
 }
 
 // A VOL_ (psvolume.fx VolumeUniform). The thickness passes: every face adds

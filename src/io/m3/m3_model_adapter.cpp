@@ -851,6 +851,8 @@ bool M3MaterialDraws(const ::whiteout::m3::Model& model, ::whiteout::u32 matmInd
     const auto& map = model.materialMaps[matmIndex];
     if (map.materialType == ::whiteout::m3::MaterialType::Volume)
         return map.materialIndex < model.volumeMaterials.size();
+    if (map.materialType == ::whiteout::m3::MaterialType::Reflection)
+        return map.materialIndex < model.reflectionMaterials.size();
     return map.materialType == ::whiteout::m3::MaterialType::Displacement &&
            map.materialIndex < model.displacementMaterials.size();
 }
@@ -967,6 +969,29 @@ std::vector<M3TextureRef> CollectM3Textures(const ::whiteout::m3::Model& model) 
             ref.wrapFlags = ((f & static_cast<u32>(TextureLayerFlag::UVWrapX)) ? 0x1u : 0u) |
                             ((f & static_cast<u32>(TextureLayerFlag::UVWrapY)) ? 0x2u : 0u);
             ref.linear = linear;
+            out.push_back(std::move(ref));
+        }
+    }
+    // A REF_'s normal map, strength map and blur mask, keyed as the Normal,
+    // AlphaMask and AlphaMask2 slots it is drawn through: data, linear views.
+    for (const auto& reflection : model.reflectionMaterials) {
+        for (const auto* layer : {reflection.normalMap ? &*reflection.normalMap : nullptr,
+                                  reflection.strengthMap ? &*reflection.strengthMap : nullptr,
+                                  reflection.blurMask ? &*reflection.blurMask : nullptr}) {
+            if (!layer || !M3LayerHasTexture(*layer))
+                continue;
+            const std::string path = M3CleanPath(layer->texturePath);
+            std::string key = M3TextureKey(path, false, true);
+            if (seen.contains(key))
+                continue;
+            seen.emplace(std::move(key), out.size());
+            using ::whiteout::m3::TextureLayerFlag;
+            const u32 f = static_cast<u32>(layer->flags);
+            M3TextureRef ref;
+            ref.path = path;
+            ref.wrapFlags = ((f & static_cast<u32>(TextureLayerFlag::UVWrapX)) ? 0x1u : 0u) |
+                            ((f & static_cast<u32>(TextureLayerFlag::UVWrapY)) ? 0x2u : 0u);
+            ref.linear = true;
             out.push_back(std::move(ref));
         }
     }
@@ -2378,6 +2403,12 @@ renderer::model::FrameState M3ModelAdapter::Evaluate(const PoseRequest& req) con
     fs.displaceStrengths.clear();
     for (const auto& displacement : model_.displacementMaterials)
         fs.displaceStrengths.push_back(SampleRef(displacement.strength, layers));
+    fs.reflections.clear();
+    for (const auto& reflection : model_.reflectionMaterials)
+        fs.reflections.push_back({SampleRef(reflection.reflectionStrength, layers),
+                                  SampleRef(reflection.displacementStrength, layers),
+                                  SampleRef(reflection.reflectionOffset, layers), SampleRef(reflection.blurAngle, layers),
+                                  SampleRef(reflection.blurDistanceMax, layers)});
     EvaluateMaterialUvTransforms(layers, fs);
     EvaluateMaterialMapAlphas(layers, fs);
     EvaluateMaterialLayerColors(layers, fs);
@@ -2782,7 +2813,7 @@ void M3ModelAdapter::EvaluateLensFlares(std::span<const M3Layer> layers, const M
         st.record = src.record;
         st.position = transform_point(src.centre, skin);
         st.intensity = SampleRef(flare.intensity, layers);
-        st.hdr = SampleRef(flare.hdr, layers);
+        st.hdr = SampleRef(flare.hdrScale, layers);
         st.size = SampleRef(flare.size, layers);
         const auto c = SampleRef(flare.color, layers);
         st.color = {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f};

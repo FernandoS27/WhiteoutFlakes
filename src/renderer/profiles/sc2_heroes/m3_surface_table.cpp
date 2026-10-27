@@ -224,6 +224,59 @@ void ResolveVolumeMaterial(const Model& model, u32 matmIndex, M3Surface& s) {
     }
 }
 
+// A REF_ (CReflectionMaterial, 4.8 0x1028CECB0): the mirror the frame renders
+// for it, added ONE/ONE after the opaques (display list 13), or with the
+// transparents under 0x4, and neither lit nor fogged. Its first layer is the
+// normal map that bends the mirror (0x1), its second the strength map (0x2),
+// its third the blur mask (0x10 under 0x8), as `sub_102B39490` reads them;
+// both masks are read for their alpha.
+void ResolveReflectionMaterial(const Model& model, u32 matmIndex,
+                               const std::unordered_map<std::string, i32>& textureIndex, M3Surface& s) {
+    if (matmIndex >= model.materialMaps.size())
+        return;
+    const auto& map = model.materialMaps[matmIndex];
+    if (map.materialType != ::whiteout::m3::MaterialType::Reflection ||
+        map.materialIndex >= model.reflectionMaterials.size())
+        return;
+    const auto& ref = model.reflectionMaterials[map.materialIndex];
+    s = M3Surface{};
+    s.valid = true;
+    s.kind = M3SurfaceKind::Reflection;
+    s.blendMode = BlendMode::Add;
+    s.reflectionIndex = static_cast<i32>(map.materialIndex);
+    s.reflectionFlags = static_cast<u32>(ref.flags);
+    // List 13 is drawn after the opaque lists; a composite holding it does not
+    // move it (the enlist never reads the composite's bucket or priority).
+    s.opaqueBucket = (s.reflectionFlags & 0x4u) == 0;
+    // Each read as a MAT_ layer in the same slot is: its mapping, and a mask's
+    // alpha unless the author picked a channel.
+    const auto take = [&](const std::optional<TextureLayer>& src, M3LayerSlot slot) {
+        if (!src || !io::M3LayerActive(*src))
+            return;
+        M3Layer& out = s.layers[static_cast<u32>(slot)];
+        out.mode = io::M3LayerHasTexture(*src) ? u8{1} : u8{2};
+        if (out.mode == 1) {
+            const auto key = io::M3TextureKey(io::M3CleanPath(src->texturePath), false, io::M3SlotIsLinear(slot));
+            if (const auto it = textureIndex.find(key); it != textureIndex.end())
+                out.textureId = it->second;
+        }
+        out.uvMapping = static_cast<u8>(src->uvMapping);
+        out.uvSource = static_cast<u8>(M3UvSourceFor(src->uvMapping, false, M3Producer::Geoset));
+        out.channels = static_cast<u8>(slot != M3LayerSlot::Normal && src->colorType == ColorChannelSelect::RGB
+                                           ? ColorChannelSelect::Alpha
+                                           : src->colorType);
+        out.wrapFlags = LayerWrapFlags(*src);
+        LayerTint(*src, out);
+    };
+    if ((s.reflectionFlags & 0x1u) != 0)
+        take(ref.normalMap, M3LayerSlot::Normal);
+    if ((s.reflectionFlags & 0x2u) != 0)
+        take(ref.strengthMap, M3LayerSlot::AlphaMask);
+    if ((s.reflectionFlags & 0x18u) == 0x18u)
+        take(ref.blurMask, M3LayerSlot::AlphaMask2);
+    AssignRegisters(s);
+}
+
 void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
                             const std::unordered_map<std::string, i32>& textureIndex,
                             M3Producer producer, M3Surface& s) {
@@ -525,9 +578,16 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
                 ResolveDisplacementMaterial(model, emittedMaterials[g], textureIndex, s);
             if (!s.valid)
                 ResolveVolumeMaterial(model, emittedMaterials[g], s);
-            if (const auto* composite = io::M3CompositeForMaterial(model, batchMaterial(emittedRegions[g])))
+            if (!s.valid)
+                ResolveReflectionMaterial(model, emittedMaterials[g], textureIndex, s);
+            if (const auto* composite = io::M3CompositeForMaterial(model, batchMaterial(emittedRegions[g]))) {
+                const M3Surface own = s;
                 PlaceCompositeSection(model, *composite, emittedMaterials[g], sectionCursor,
                                       static_cast<i32>(runStart), s);
+                // A REF_ keeps its own place whatever section it is.
+                if (s.kind == M3SurfaceKind::Reflection)
+                    s = own;
+            }
         }
     }
 
