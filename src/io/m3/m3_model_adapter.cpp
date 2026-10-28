@@ -853,6 +853,8 @@ bool M3MaterialDraws(const ::whiteout::m3::Model& model, ::whiteout::u32 matmInd
         return map.materialIndex < model.volumeMaterials.size();
     if (map.materialType == ::whiteout::m3::MaterialType::Reflection)
         return map.materialIndex < model.reflectionMaterials.size();
+    if (map.materialType == ::whiteout::m3::MaterialType::Terrain)
+        return map.materialIndex < model.terrainMaterials.size();
     return map.materialType == ::whiteout::m3::MaterialType::Displacement &&
            map.materialIndex < model.displacementMaterials.size();
 }
@@ -1010,6 +1012,44 @@ std::vector<M3TextureRef> CollectM3Textures(const ::whiteout::m3::Model& model) 
             ref.path = path;
             out.push_back(std::move(ref));
         }
+    }
+    // A TER_'s mask, keyed as the AlphaMask slot it is drawn through.
+    for (const auto& terrain : model.terrainMaterials) {
+        const auto& layer = terrain.terrainMap;
+        if (!layer || !M3LayerHasTexture(*layer))
+            continue;
+        const std::string path = M3CleanPath(layer->texturePath);
+        std::string key = M3TextureKey(path, false, true);
+        if (seen.contains(key))
+            continue;
+        seen.emplace(std::move(key), out.size());
+        using ::whiteout::m3::TextureLayerFlag;
+        const u32 f = static_cast<u32>(layer->flags);
+        M3TextureRef ref;
+        ref.path = path;
+        ref.wrapFlags = ((f & static_cast<u32>(TextureLayerFlag::UVWrapX)) ? 0x1u : 0u) |
+                        ((f & static_cast<u32>(TextureLayerFlag::UVWrapY)) ? 0x2u : 0u);
+        ref.linear = true;
+        out.push_back(std::move(ref));
+    }
+    return out;
+}
+
+std::vector<M3TextureRef> CollectM3RenderTextures(const ::whiteout::m3::Model& model) {
+    std::vector<M3TextureRef> out = CollectM3Textures(model);
+    const bool terrain =
+        std::any_of(model.materialMaps.begin(), model.materialMaps.end(), [&](const auto& map) {
+            return map.materialType == ::whiteout::m3::MaterialType::Terrain &&
+                   map.materialIndex < model.terrainMaterials.size();
+        });
+    if (!terrain)
+        return out;
+    for (const bool linear : {false, true}) {
+        M3TextureRef ref;
+        ref.path = linear ? kM3TerrainStandInNormal : kM3TerrainStandInDiffuse;
+        ref.wrapFlags = 0x3u;
+        ref.linear = linear;
+        out.push_back(std::move(ref));
     }
     return out;
 }
@@ -1502,7 +1542,7 @@ M3DataDrivenResult M3RestoreDataDrivenMaterials(::whiteout::m3::Model& model) {
 }
 
 std::vector<renderer::model::TextureData> M3ModelAdapter::GetTextures() {
-    const std::vector<M3TextureRef> refs = CollectM3Textures(model_);
+    const std::vector<M3TextureRef> refs = CollectM3RenderTextures(model_);
     std::vector<renderer::model::TextureData> out;
     out.reserve(refs.size());
     for (std::size_t i = 0; i < refs.size(); ++i) {

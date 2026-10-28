@@ -196,8 +196,8 @@ const ::whiteout::m3::CompositeMaterial*
 M3CompositeForMaterial(const ::whiteout::m3::Model& model, ::whiteout::u32 matmIndex);
 
 /// @brief Whether a geoset drawing `MATM` @p matmIndex draws anything here: a
-///        standard, displacement, volume or reflection material. A composite's
-///        other sections (terrain, creep) emit no geoset, which is why the
+///        standard, displacement, volume, reflection or terrain material. A
+///        composite's other sections (creep) emit no geoset, which is why the
 ///        surface table asks this too when it walks a composite.
 bool M3MaterialDraws(const ::whiteout::m3::Model& model, ::whiteout::u32 matmIndex);
 
@@ -210,6 +210,17 @@ bool M3MaterialDraws(const ::whiteout::m3::Model& model, ::whiteout::u32 matmInd
 ///        supported slots, deduped case-insensitively (and by cube-ness),
 ///        first-seen order.
 std::vector<M3TextureRef> CollectM3Textures(const ::whiteout::m3::Model& model);
+
+/// The ground a `TER_` draws over in the viewer, which has no map to take the
+/// terrain's colours from: Agria's dirt (TerrainTexData `AgriaDirt`, the first
+/// tileset's first texture) and its DXT5nm normal map.
+inline constexpr const char* kM3TerrainStandInDiffuse = "Assets\\Textures\\Agria_Dirt.dds";
+inline constexpr const char* kM3TerrainStandInNormal = "Assets\\Textures\\Agria_DirtNormal.dds";
+
+/// @brief CollectM3Textures, then the terrain stand-in's two maps when a `TER_`
+///        draws: the order GetTextures hands the renderer and the surface
+///        table's ids index. A save copies only the model's own.
+std::vector<M3TextureRef> CollectM3RenderTextures(const ::whiteout::m3::Model& model);
 
 /// @brief `FrameState::texAnimMatrices` id for one standard material's layer
 ///        UV transform.

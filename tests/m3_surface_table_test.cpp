@@ -2027,6 +2027,56 @@ TEST_CASE("m3_surface_table: a REF_ section adds its mirror after the opaques, i
     CHECK(s->layers[static_cast<u32>(wio::M3LayerSlot::AlphaMask2)].mode == 0);
 }
 
+TEST_CASE("m3_surface_table: a TER_ draws the stand-in dirt over world XY under its mask") {
+    m3::Model model;
+    m3::TerrainMaterial ter;
+    ter.terrainMap = TexLayer("patch_mask.dds");
+    model.terrainMaterials = {ter};
+    model.materialMaps = {Matm(m3::MaterialType::Terrain, 0)};
+    model.divisions = {Division(1)};
+
+    CHECK(wio::M3MaterialDraws(model, 0));
+    // The model's own textures are the mask alone, which a save copies; the
+    // renderer's list adds the dirt and its normal map.
+    const auto own = wio::CollectM3Textures(model);
+    REQUIRE(own.size() == 1);
+    CHECK(own[0].linear);
+    const auto texs = wio::CollectM3RenderTextures(model);
+    REQUIRE(texs.size() == 3);
+    CHECK(texs[1].path == wio::kM3TerrainStandInDiffuse);
+    CHECK_FALSE(texs[1].linear);
+    CHECK(texs[2].path == wio::kM3TerrainStandInNormal);
+    CHECK(texs[2].linear);
+
+    constexpr std::size_t kRegions[] = {0};
+    constexpr u32 kMaterials[] = {0};
+    const auto table = BuildM3SurfaceTable(model, kRegions, kMaterials);
+    REQUIRE(table->Count() == 1);
+    const M3Surface* s = table->Surface(0);
+    REQUIRE(s != nullptr);
+    CHECK(s->valid);
+    CHECK(s->kind == M3SurfaceKind::Standard);
+    CHECK(s->terrainStandIn);
+    CHECK(s->opaqueBucket);
+    CHECK(s->blendMode == m3::BlendMode::AlphaBlend);
+    const auto& diffuse = s->layers[static_cast<u32>(wio::M3LayerSlot::Diffuse)];
+    CHECK(diffuse.textureId == 1);
+    CHECK(diffuse.uvSource == static_cast<u8>(M3UvSource::PlanarWorldX) + 2);
+    CHECK(diffuse.uvScale < 1.0f);
+    CHECK(diffuse.channels == static_cast<u8>(m3::ColorChannelSelect::RGB));
+    CHECK(s->layers[static_cast<u32>(wio::M3LayerSlot::Normal)].textureId == 2);
+    const auto& mask = s->layers[static_cast<u32>(wio::M3LayerSlot::AlphaMask)];
+    CHECK(mask.textureId == 0);
+    CHECK(mask.channels == static_cast<u8>(m3::ColorChannelSelect::Alpha));
+    CHECK(mask.uvScale == 1.0f);
+
+    // No mask: the dirt covers the mesh, opaque.
+    model.terrainMaterials[0].terrainMap.reset();
+    const auto bare = BuildM3SurfaceTable(model, kRegions, kMaterials);
+    CHECK(bare->Surface(0)->blendMode == m3::BlendMode::Opaque);
+    CHECK(bare->Surface(0)->layers[static_cast<u32>(wio::M3LayerSlot::AlphaMask)].mode == 0);
+}
+
 TEST_CASE("m3_surface_table: a REF_ mirror sees the scene through the actor's plane") {
     namespace s2 = renderer::sc2;
     // The actor's local XY plane, slid up its local Z by the offset.

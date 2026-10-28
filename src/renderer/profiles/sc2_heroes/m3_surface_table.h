@@ -163,6 +163,9 @@ struct M3Layer {
     /// carries an entry only for the layers whose transform actually moves,
     /// and a miss is the identity.
     i32 uvTransformId = -1;
+    /// What that identity scales the UV by: the `TER_` stand-in's dirt tiles
+    /// over world XY at its own rate.
+    f32 uvScale = 1.0f;
     /// The `mapAlpha` a frame with no sample for this layer draws with —
     /// retail's `cResult.a *= p_vMultiplyAddAlphaTrans.z` right after the
     /// channel select. The rest is read on a solid-colour alpha mask only (a
@@ -224,8 +227,7 @@ struct M3Surface {
     /// enlists the whole stack in that section's bucket (`0x1028B5E30`), so
     /// while the first draws opaque at full alpha this one draws in the opaque
     /// list right after it, keeping its own blend. `compositeLead` is the
-    /// geoset the first section draws as, or -1 when it draws nothing here (a
-    /// `TER_`).
+    /// geoset the first section draws as, or -1 when it draws nothing here.
     bool opaqueBucket = false;
     i32 compositeLead = -1;
     /// An emitter row drawn for a composite section: its slot in
@@ -261,6 +263,10 @@ struct M3Surface {
     /// HeightMapScale (MAT_ parallaxHeight): how far the parallax march
     /// reaches into a textured height layer. 0 is off, as for every emitter row.
     f32 parallaxHeight = 0.0f;
+    /// A `TER_`, drawn over the stand-in ground (io::kM3TerrainStandInDiffuse).
+    /// Its diffuse is the dirt's mean colour while that texture is unresolved,
+    /// which it stays where no StarCraft II install serves it.
+    bool terrainStandIn = false;
     M3Layer layers[kM3LayerCount];
 };
 

@@ -277,6 +277,65 @@ void ResolveReflectionMaterial(const Model& model, u32 matmIndex,
     AssignRegisters(s);
 }
 
+/// Game units one tile of the terrain stand-in covers. The game's own tiling
+/// is the map's, so this is a pick: Agria's pebbles at about their size on a
+/// map.
+constexpr f32 kTerrainStandInTile = 4.0f;
+/// Agria_Dirt.dds's mean colour, what the stand-in draws until it lands.
+constexpr Vector4f kTerrainStandInColor = {108.0f / 255.0f, 80.0f / 255.0f, 58.0f / 255.0f, 1.0f};
+
+// A TER_ (psterraindoodad.fx ShadeTerrain_TerrainBase): the map's terrain
+// diffuse and normal at the surface's world position, lit, at the alpha of its
+// mask layer. The viewer has no map, so Agria's dirt stands in over world XY,
+// still under the model as the map's ground would be. It enlists in the opaque
+// bucket, as a composite's first section shows.
+void ResolveTerrainMaterial(const Model& model, u32 matmIndex,
+                            const std::unordered_map<std::string, i32>& textureIndex, M3Surface& s) {
+    if (matmIndex >= model.materialMaps.size())
+        return;
+    const auto& map = model.materialMaps[matmIndex];
+    if (map.materialType != ::whiteout::m3::MaterialType::Terrain ||
+        map.materialIndex >= model.terrainMaterials.size())
+        return;
+    const auto& ter = model.terrainMaterials[map.materialIndex];
+    s = M3Surface{};
+    s.valid = true;
+    s.terrainStandIn = true;
+    s.opaqueBucket = true;
+    const auto ground = [&](M3LayerSlot slot, const char* path) {
+        M3Layer& out = s.layers[static_cast<u32>(slot)];
+        out.mode = 1;
+        const auto key = io::M3TextureKey(path, false, io::M3SlotIsLinear(slot));
+        if (const auto it = textureIndex.find(key); it != textureIndex.end())
+            out.textureId = it->second;
+        out.uvSource = static_cast<u8>(M3UvSourceFor(UVMappingMode::PlanarWorldZ, false, M3Producer::Geoset));
+        out.uvScale = 1.0f / kTerrainStandInTile;
+        // The terrain texture's alpha is its specular, not coverage.
+        out.channels = static_cast<u8>(ColorChannelSelect::RGB);
+    };
+    ground(M3LayerSlot::Diffuse, io::kM3TerrainStandInDiffuse);
+    ground(M3LayerSlot::Normal, io::kM3TerrainStandInNormal);
+    s.layers[static_cast<u32>(M3LayerSlot::Diffuse)].color = kTerrainStandInColor;
+    if (ter.terrainMap && io::M3LayerActive(*ter.terrainMap)) {
+        const TextureLayer& src = *ter.terrainMap;
+        M3Layer& out = s.layers[static_cast<u32>(M3LayerSlot::AlphaMask)];
+        out.mode = io::M3LayerHasTexture(src) ? u8{1} : u8{2};
+        if (out.mode == 1) {
+            const auto key = io::M3TextureKey(io::M3CleanPath(src.texturePath), false, true);
+            if (const auto it = textureIndex.find(key); it != textureIndex.end())
+                out.textureId = it->second;
+        }
+        out.uvMapping = static_cast<u8>(src.uvMapping);
+        out.uvSource = static_cast<u8>(M3UvSourceFor(src.uvMapping, false, M3Producer::Geoset));
+        out.channels = static_cast<u8>(src.colorType == ColorChannelSelect::RGB ? ColorChannelSelect::Alpha
+                                                                                : src.colorType);
+        out.wrapFlags = LayerWrapFlags(src);
+        LayerTint(src, out);
+        s.blendMode = BlendMode::AlphaBlend;
+    }
+    AssignRegisters(s);
+}
+
 void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
                             const std::unordered_map<std::string, i32>& textureIndex,
                             M3Producer producer, M3Surface& s) {
@@ -530,7 +589,7 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
     const auto& div = model.divisions[0];
 
     // The adapter's canonical texture order, keyed the way it dedupes.
-    const std::vector<io::M3TextureRef> textures = io::CollectM3Textures(model);
+    const std::vector<io::M3TextureRef> textures = io::CollectM3RenderTextures(model);
     std::unordered_map<std::string, i32> textureIndex;
     textureIndex.reserve(textures.size());
     for (std::size_t i = 0; i < textures.size(); ++i)
@@ -580,6 +639,8 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
                 ResolveVolumeMaterial(model, emittedMaterials[g], s);
             if (!s.valid)
                 ResolveReflectionMaterial(model, emittedMaterials[g], textureIndex, s);
+            if (!s.valid)
+                ResolveTerrainMaterial(model, emittedMaterials[g], textureIndex, s);
             if (const auto* composite = io::M3CompositeForMaterial(model, batchMaterial(emittedRegions[g]))) {
                 const M3Surface own = s;
                 PlaceCompositeSection(model, *composite, emittedMaterials[g], sectionCursor,

@@ -242,12 +242,13 @@ void WriteLayerConstants(DrawCb& c, const M3Surface& surf,
         // white texel through the DXT5nm decode is a garbage normal — so a
         // normal layer whose texture has not resolved (still loading, or a
         // corpus with no assets beside it) switches off instead. Flips on by
-        // itself the frame the texture lands.
-        if (i == kM3LayerNormal && mode == 1) {
+        // itself the frame the texture lands. The terrain stand-in's dirt
+        // reads as its colour instead of white.
+        if (mode == 1 && (i == kM3LayerNormal || (i == 0 && surf.terrainStandIn))) {
             const bool resolved = l.textureId >= 0 && textures &&
                                   textures->Get(l.textureId) != gfx::TextureHandle::Invalid;
             if (!resolved)
-                mode = 0;
+                mode = i == kM3LayerNormal ? 0u : 2u;
         }
         // A driven colour, multiply or add replaces the rest this frame.
         Vector4f tint = l.tint;
@@ -290,8 +291,8 @@ void WriteLayerConstants(DrawCb& c, const M3Surface& surf,
         // A triplanar layer's pair is its offset and scale (.xyz each), which
         // the adapter always emits; a palette that has none means 0 and 1.
         const bool triplanar = l.uvSource >= static_cast<u8>(M3UvSource::TriPlanarLocal);
-        c.layerUvRow0[i] = triplanar ? Vector4f{0.0f, 0.0f, 0.0f, 0.0f} : Vector4f{1.0f, 0.0f, 0.0f, 0.0f};
-        c.layerUvRow1[i] = triplanar ? Vector4f{1.0f, 1.0f, 1.0f, 0.0f} : Vector4f{0.0f, 1.0f, 0.0f, 0.0f};
+        c.layerUvRow0[i] = triplanar ? Vector4f{0.0f, 0.0f, 0.0f, 0.0f} : Vector4f{l.uvScale, 0.0f, 0.0f, 0.0f};
+        c.layerUvRow1[i] = triplanar ? Vector4f{1.0f, 1.0f, 1.0f, 0.0f} : Vector4f{0.0f, l.uvScale, 0.0f, 0.0f};
         if (l.uvTransformId >= 0 && texAnim && static_cast<usize>(l.uvTransformId) < texAnim->size()) {
             const auto& e = (*texAnim)[static_cast<usize>(l.uvTransformId)];
             if (triplanar) {
