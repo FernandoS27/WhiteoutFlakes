@@ -399,6 +399,12 @@ i32 SettingsView::HdDebugMode() const {
 void SettingsView::SetHdDebugMode(i32 m) {
     Svc(impl_).Settings().SetHdDebugMode(m);
 }
+bool SettingsView::GetAoEnabled() const {
+    return Svc(impl_).Settings().AoEnabled();
+}
+void SettingsView::SetAoEnabled(bool on) {
+    Svc(impl_).Settings().SetAoEnabled(on);
+}
 u32 SettingsView::AoQuality() const {
     return Svc(impl_).Settings().AoQuality();
 }

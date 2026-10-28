@@ -2071,6 +2071,22 @@ impl SettingsView {
         }
     }
 
+    /// HD-only GTAO master switch. SD ignores it.
+    pub fn ao_enabled(&self) -> bool {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesSettingsView_AoEnabled(self.raw.as_ptr()) != 0 }
+    }
+
+    pub fn set_ao_enabled(&mut self, arg: bool) {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            ffi::whiteout_flakes_FlakesSettingsView_SetAoEnabled(
+                self.raw.as_ptr(),
+                if arg { 1 } else { 0 },
+            );
+        }
+    }
+
     /// GTAO quality preset (0 = Low, 1 = Medium, 2 = High).
     pub fn ao_quality(&self) -> u32 {
         // SAFETY: handle is live for the duration of the call.
@@ -4212,6 +4228,13 @@ pub mod ffi {
             self_: *mut whiteout_FlakesSettingsView,
         ) -> i32;
         pub fn whiteout_flakes_FlakesSettingsView_SetHdDebugMode(
+            self_: *mut whiteout_FlakesSettingsView,
+            arg: i32,
+        );
+        pub fn whiteout_flakes_FlakesSettingsView_AoEnabled(
+            self_: *mut whiteout_FlakesSettingsView,
+        ) -> i32;
+        pub fn whiteout_flakes_FlakesSettingsView_SetAoEnabled(
             self_: *mut whiteout_FlakesSettingsView,
             arg: i32,
         );

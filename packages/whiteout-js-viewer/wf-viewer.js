@@ -37,6 +37,41 @@ const REQUESTED_FEATURES = [
     'rg11b10ufloat-renderable',   // R11G11B10F scene target
 ];
 
+// WebGPU names a GPU's vendor and family only ("amd rdna-2"); WebGL's
+// renderer string names the part, and Chrome runs both on the same GPU.
+// Empty when WebGL won't say.
+function webglRendererName() {
+    try {
+        const gl = document.createElement('canvas').getContext('webgl');
+        if (!gl) return '';
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : '';
+        const lose = gl.getExtension('WEBGL_lose_context');
+        if (lose) lose.loseContext();
+        // "ANGLE (AMD, AMD Radeon(TM) 610M (0x0000164E) Direct3D11 ...)" -> the part.
+        return name.replace(/^ANGLE \([^,]*, /, '').replace(/ \(0x[0-9a-f]+\).*$| Direct3D.*$/i, '');
+    } catch (_) {
+        return '';
+    }
+}
+
+// Whether the adapter is an integrated GPU: a software adapter, a phone,
+// tablet or Apple SoC, Intel's (bar the Arc A/B cards) or an AMD APU. The
+// part name only counts when it is the same vendor's, as Firefox can put
+// WebGL and WebGPU on different GPUs.
+function isIntegratedGpu(info, name) {
+    const vendor = String((info && info.vendor) || '').toLowerCase();
+    if (info && info.isFallbackAdapter) return true;
+    if (['microsoft', 'google', 'apple', 'qualcomm', 'arm', 'imagination', 'samsung', 'broadcom']
+            .includes(vendor)) return true;
+    if (vendor === 'intel') return !/Arc\(TM\)(?: Pro)? [AB]\d{2,3}\b/i.test(name);
+    if (vendor === 'amd') {
+        return /Radeon/i.test(name) && /\d{3}M\b|Graphics/i.test(name) &&
+               !/\bRX \d|\bPro\b/i.test(name);
+    }
+    return false;
+}
+
 // Re-export so host pages keep `import { WhiteoutViewer, TEAM_COLORS }`.
 export { TEAM_COLORS, TEAM_COLOR_NAMES, Instance, Model, Scene,
          EFFECT_EXTENSIONS, isEffectPath, MODEL_EXTENSIONS, isModelPath };
@@ -117,6 +152,11 @@ export class WhiteoutViewer {
         // the very first load fetches HD deps.
         this._forceHd = options.forceHd === true;
         this.hdMode = this._forceHd;
+        // The game of the model being read, 'wc3' or 'sc2': Hive's mirror
+        // looks a path up in that game's files. Set by each load() from the
+        // model's extension, never from the path, which a custom model can
+        // shape any way.
+        this.game = 'wc3';
         // Hive's CASC mirror. URL policy lives in hive-resolve.js — see
         // there for why there are two routes and when each one applies.
         //
@@ -134,8 +174,8 @@ export class WhiteoutViewer {
         // and HiveApp's solver. Before 0.9 `cascUrl` was the documented
         // override point, and the pump reading it is what kept that working.
         this.cascUrl = (path, withContext = true) =>
-            cascContentsUrl(path, { hd: this.hdMode, withContext });
-        this.cascDirectUrl = (path) => directUrl(path, this.hdMode);
+            cascContentsUrl(path, { hd: this.hdMode, withContext, game: this.game });
+        this.cascDirectUrl = (path) => directUrl(path, this.hdMode, this.game);
         this.cascCandidates = (path, { withContext = true, direct = true } = {}) => {
             const out = [];
             if (direct) {
@@ -145,11 +185,12 @@ export class WhiteoutViewer {
             out.push(this.cascUrl(requestName(path), withContext));
             return out;
         };
-        // Firefox wgpu/naga emits slow fragment code for HD PBR; full
-        // DPR tips into fragment-bound at zoom-in. Cap at 1 there; opt
-        // back in via `viewer.backingPixelRatio = devicePixelRatio`.
-        this.backingPixelRatio =
-            (navigator.userAgent.indexOf('Firefox/') >= 0) ? 1 : (window.devicePixelRatio || 1);
+        // Capped at 1 on an integrated GPU once init() has met the adapter;
+        // assign after init() to opt back in.
+        this.backingPixelRatio = window.devicePixelRatio || 1;
+        // Set by init(): the GPU's name, and whether it is integrated.
+        this.adapterInfo = '';
+        this.integratedGpu = false;
 
         // Day-night cycle. `_todHours` mirrors the engine's DncService TOD
         // (engine default 11.5). When `_dayNightAnimate` is on, the render
@@ -199,7 +240,16 @@ export class WhiteoutViewer {
         // Prefer discrete GPU on hybrid systems; browser may ignore on battery.
         const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
         if (!adapter) throw new Error('navigator.gpu.requestAdapter returned null.');
-        trace('adapter ok; features=' + Array.from(adapter.features).join(','));
+        // Chrome on Windows ignores powerPreference and takes the GPU the OS
+        // gives the browser, often the integrated one; say which it was.
+        const info = adapter.info || {};
+        const part = info.description || webglRendererName();
+        this.adapterInfo = part || [info.vendor, info.architecture].filter(Boolean).join(' ');
+        this.integratedGpu = isIntegratedGpu(info, part);
+        if (this.integratedGpu) this.backingPixelRatio = Math.min(this.backingPixelRatio, 1);
+        trace('adapter ok (' + (this.adapterInfo || 'unknown GPU') +
+              (this.integratedGpu ? ', integrated' : '') +
+              '); features=' + Array.from(adapter.features).join(','));
 
         const requiredFeatures = REQUESTED_FEATURES.filter((f) => adapter.features.has(f));
         trace('requestDevice features=[' + requiredFeatures.join(',') + ']…');
@@ -288,17 +338,15 @@ export class WhiteoutViewer {
         trace('wf_init ok');
 
         this._module._wf_set_background(this._handle, 24, 56, 96); // moody blue
-        // Shadows on by default everywhere except Firefox — wgpu/naga's
-        // HD shadow sample is expensive there and makes zoom-in
-        // fragment-bound. Both sides go through setShadowsEnabled.
-        if (navigator.userAgent.indexOf('Firefox/') >= 0) {
-            this._module._wf_set_shadows_enabled(this._handle, 0);
-        } else {
-            this._module._wf_set_shadows_enabled(this._handle, 1);
-        }
+        this._module._wf_set_shadows_enabled(this._handle, 1);
         // Bloom on by default (the engine ships it off). HD-only, and the
         // extract/combine bundles it needs are in the prefetch set.
-        this._module._wf_set_bloom_enabled(this._handle, 1);
+        // An integrated GPU goes without bloom and AO: on a Radeon 610M they
+        // are ~3-4 and ~2 ms of a ~10 ms HD frame at 1340x852, both full
+        // resolution. Their setters turn them back on.
+        const full = this.integratedGpu ? 0 : 1;
+        this._module._wf_set_bloom_enabled(this._handle, full);
+        if (this._module._wf_set_ao_enabled) this._module._wf_set_ao_enabled(this._handle, full);
         // Initial render mode honours the constructor's `hdMode` option;
         // load() can still flip it per actor PreferredRenderMode.
         this._module._wf_set_render_mode(this._handle, this.hdMode ? 1 : 0);
@@ -387,13 +435,17 @@ export class WhiteoutViewer {
     setShowGrid(on) {
         if (this._handle) this._module._wf_set_show_grid(this._handle, on ? 1 : 0);
     }
-    // Default off on Firefox (3-cascade sample is expensive on wgpu/naga).
     setShadowsEnabled(on) {
         if (this._handle) this._module._wf_set_shadows_enabled(this._handle, on ? 1 : 0);
     }
-    // HD-only bloom. On by default (see _initRenderer).
+    // HD-only bloom. On by default but on an integrated GPU (see _initRenderer).
     setBloomEnabled(on) {
         if (this._handle) this._module._wf_set_bloom_enabled(this._handle, on ? 1 : 0);
+    }
+    // HD-only ambient occlusion (GTAO). Defaults as bloom does.
+    setAoEnabled(on) {
+        if (this._handle && this._module._wf_set_ao_enabled)
+            this._module._wf_set_ao_enabled(this._handle, on ? 1 : 0);
     }
 
     // Surface debug view, a DEBUG_VIEWS value.
@@ -615,6 +667,7 @@ export class WhiteoutViewer {
         // and pins the viewer for good. Reforged Graphics stays pinned:
         // `_forceHd` IS the baseline when it's on.
         this.setHdMode(this._forceHd);
+        this.game = /\.m3$/i.test(String(src).split(/[?#]/)[0]) ? 'sc2' : 'wc3';
 
         // Push the bytes under a stable key so SpawnUnit's provider lookup
         // hits. An `.m3` rides the same route: the loader sniffs the magic
@@ -698,6 +751,7 @@ export class WhiteoutViewer {
         // through the HD pipeline regardless of the previous model's mode —
         // same rule as basic_viewer's LoadEffectIntoActiveScene.
         this.setHdMode(true);
+        this.game = 'wc3';
 
         const rel = String(src).replaceAll('\\', '/');
         // Textures the effect names resolve against its own directory.

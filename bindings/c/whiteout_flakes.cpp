@@ -795,6 +795,14 @@ void whiteout_flakes_FlakesSettingsView_SetHdDebugMode(whiteout_FlakesSettingsVi
     reinterpret_cast<whiteout::flakes::SettingsView*>(self)->SetHdDebugMode(arg);
 }
 
+int32_t whiteout_flakes_FlakesSettingsView_AoEnabled(const whiteout_FlakesSettingsView* self) {
+    return reinterpret_cast<const whiteout::flakes::SettingsView*>(self)->GetAoEnabled();
+}
+
+void whiteout_flakes_FlakesSettingsView_SetAoEnabled(whiteout_FlakesSettingsView* self, int32_t arg) {
+    reinterpret_cast<whiteout::flakes::SettingsView*>(self)->SetAoEnabled(arg);
+}
+
 uint32_t whiteout_flakes_FlakesSettingsView_AoQuality(const whiteout_FlakesSettingsView* self) {
     return reinterpret_cast<const whiteout::flakes::SettingsView*>(self)->AoQuality();
 }

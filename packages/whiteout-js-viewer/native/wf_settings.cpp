@@ -59,6 +59,12 @@ void wf_set_bloom_enabled(WfRenderer* h, int on) {
     h->renderer.Settings().SetBloomEnabled(on != 0);
 }
 
+// HD-only GTAO. wf_init leaves it on at the Low preset.
+void wf_set_ao_enabled(WfRenderer* h, int on) {
+    if (!h) return;
+    h->renderer.Settings().SetAoEnabled(on != 0);
+}
+
 // The debug view before it had a name: the same integers as
 // wf_set_debug_view, kept for hosts built against it.
 void wf_set_hd_debug_mode(WfRenderer* h, int mode) {

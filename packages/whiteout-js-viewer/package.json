@@ -1,6 +1,6 @@
 {
   "name": "whiteout-js-viewer",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "WhiteoutFlakes WebGPU model viewer — JS API plus a Hive-style UI shell, wired to the wf-core Emscripten/wasm runtime.",
   "type": "module",
   "main": "./index.js",
@@ -20,6 +20,7 @@
     "wf-core.js",
     "wf-core.wasm",
     "shaders/webgpu/**/*.bls",
+    "!shaders/webgpu/*/d3",
     "README.md"
   ],
   "scripts": {

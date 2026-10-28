@@ -95,9 +95,14 @@ array of candidates, tried in order until one answers.
 
 **Viewer** — `init` · `load` · `loadModel` · `setPathSolver` · `setBackground` ·
 `setHdMode` / `setForceHd` · `setLightingMode` · `setShowGrid` ·
-`setShadowsEnabled` · `setBloomEnabled` · `setDebugView` · `setTimeOfDay` ·
-`setDayNightAnimate` · `setIblMode` · `resetCamera` · `zoomBy` · `zoomScale` ·
-`clearSplats` · `retryUnloadedAssets` · `getFps` · `toBlob` · `dispose`
+`setShadowsEnabled` · `setBloomEnabled` · `setAoEnabled` · `setDebugView` ·
+`setTimeOfDay` · `setDayNightAnimate` · `setIblMode` · `resetCamera` · `zoomBy` ·
+`zoomScale` · `clearSplats` · `retryUnloadedAssets` · `getFps` · `toBlob` ·
+`dispose`
+
+On an integrated GPU (`viewer.integratedGpu`, named by `viewer.adapterInfo`)
+`init()` turns bloom and ambient occlusion off and caps `backingPixelRatio` at
+1; the setters, or assigning `backingPixelRatio` after `init()`, undo it.
 
 **Instance** — `setLocation` · `move` · `setRotation` · `setScale` ·
 `setUniformScale` · `setTransformation` · `resetTransformation` ·
@@ -135,10 +140,12 @@ viewer.cascDirectUrl = () => null;   // skip the static-file fast path
 ```
 
 Wrap the original rather than rebuilding the URL: it carries the SD/HD
-`context` that keeps a classic model from being handed Reforged textures.
+`context` that keeps a classic model from being handed Reforged textures, and
+the `game=sc2` that an `.m3`'s files are only found under.
 
 The same rules are exported for a `pathSolver` of your own:
-`hiveCandidates(path, { hd })` returns the ordered URL list, and `directUrl`,
+`hiveCandidates(path, { hd, game })` returns the ordered URL list (`game` is
+`'wc3'` or `'sc2'`, the game of the model being read), and `directUrl`,
 `cascContentsUrl`, `mirrorName`, `requestName` and `normalizePath` are its
 parts.
 

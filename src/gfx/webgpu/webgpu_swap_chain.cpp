@@ -135,7 +135,14 @@ void ConfigureSurface(WebGPUDeviceState& state, SwapChainEntry& sc, u32 width, u
     // typically only advertise linear formats).
     wgpu::TextureFormat surfaceFmt =
         caps.formatCount > 0 ? caps.formats[0] : wgpu::TextureFormat::BGRA8Unorm;
+#if defined(__EMSCRIPTEN__)
+    // formats[0] is the browser's preferred canvas format. Any other one
+    // costs a conversion at present, and Firefox on Windows presents a
+    // non-BGRA8 canvas through a GPU-to-CPU readback every frame.
+    bool found = true;
+#else
     bool found = false;
+#endif
     for (usize i = 0; i < caps.formatCount && !found; ++i) {
         if (caps.formats[i] == requestedSrgb) {
             surfaceFmt = caps.formats[i];

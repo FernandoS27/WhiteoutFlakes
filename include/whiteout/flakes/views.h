@@ -336,6 +336,11 @@ public:
     i32 HdDebugMode() const;
     void SetHdDebugMode(i32);
 
+    /// @brief HD-only GTAO master switch. SD ignores it.
+    /// @bind rename=AoEnabled
+    bool GetAoEnabled() const;
+    void SetAoEnabled(bool);
+
     /// @brief GTAO quality preset (0 = Low, 1 = Medium, 2 = High).
     u32 AoQuality() const;
     void SetAoQuality(u32);

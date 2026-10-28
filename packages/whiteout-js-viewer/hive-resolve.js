@@ -6,10 +6,11 @@
 // Two routes reach the same bytes:
 //
 //   /casc-contents/?path=<p>&context=sd|hd — authoritative. A 303 whose
-//     Location points into /assets/wc3/. It carries `private, no-cache,
-//     max-age=0`, so the hop is uncacheable by the server's own
-//     instruction and every asset on every cold load pays it. It handles
-//     what a client cannot compute: basename relocation (an SD MDX's TEXS
+//     Location points into /assets/wc3/, or into /assets/sc2/ given
+//     `&game=sc2` (without it a StarCraft II path 404s). It carries
+//     `private, no-cache, max-age=0`, so the hop is uncacheable by the
+//     server's own instruction and every asset on every cold load pays
+//     it. It handles what a client cannot compute: basename relocation (an SD MDX's TEXS
 //     chunk stores bare basenames, so the renderer prefixes a guessed
 //     directory and is often wrong — Textures/Clouds8x8.blp really lives
 //     at ReplaceableTextures/Weather/), locale layers and aliases.
@@ -122,16 +123,15 @@ function splitLayers(name) {
 /// — a mod-pinned key, or a path naming a layer this base does not serve.
 /// Returning null is never a failure: the caller falls through to
 /// /casc-contents/, which resolves everything.
-export function directUrl(p, hd) {
+///
+/// `game` is the game of the model being read, 'wc3' or 'sc2'.
+export function directUrl(p, hd, game = 'wc3') {
+    // StarCraft II content lives under /assets/sc2/mods/<mod>/base.sc2assets/,
+    // and which mod holds a file (liberty, swarm, void, core…) is decided
+    // server-side, so there is no URL to compute.
+    if (game === 'sc2') return null;
     const name = mirrorName(p);
     if (hasMountPrefix(name)) return null;
-    // StarCraft II / Heroes content. The mirror carries it too, but under
-    // /assets/sc2/mods/<mod>/base.sc2assets/, and which mod holds a given
-    // file (liberty, swarm, void, core…) is decided server-side — so there
-    // is no URL to compute, and guessing the WC3 tree cost every .m3 asset
-    // a guaranteed 404. Warcraft III's mod has no `assets/` root, so at
-    // worst a WC3 path shaped like this loses the fast path, never the file.
-    if (name.startsWith('assets/')) return null;
     const { layers, rest } = splitLayers(name);
     for (const layer of layers) {
         // The base is always rooted at war3.w3mod, and the HD base adds
@@ -147,25 +147,25 @@ export function directUrl(p, hd) {
 
 /// The authoritative /casc-contents/ URL. `withContext` false omits the
 /// mod-stack selector entirely, for mode-agnostic engine content (the IBL
-/// probes) that exists in one layer only.
-export function cascContentsUrl(p, { hd = false, withContext = true } = {}) {
-    const url = CASC_CONTENTS + encodePath(requestName(p));
+/// probes) that exists in one layer only. `game` as for directUrl.
+export function cascContentsUrl(p, { hd = false, withContext = true, game = 'wc3' } = {}) {
+    const url = CASC_CONTENTS + encodePath(requestName(p)) + (game === 'sc2' ? '&game=sc2' : '');
     if (!withContext) return url;
     return url + (hd ? '&context=hd' : '&context=sd');
 }
 
 /// The ordered candidate list for one provider-relative path: computable
 /// fast path first, authoritative backstop second. Pure — no fetching, no
-/// viewer state beyond the mode flag.
+/// viewer state beyond the mode flag and the game.
 ///
 /// `direct: false` drops the fast path, for content the caller knows is
 /// only reachable through the backstop.
-export function hiveCandidates(p, { hd = false, withContext = true, direct = true } = {}) {
+export function hiveCandidates(p, { hd = false, withContext = true, direct = true, game = 'wc3' } = {}) {
     const out = [];
     if (direct) {
-        const d = directUrl(p, hd);
+        const d = directUrl(p, hd, game);
         if (d) out.push(d);
     }
-    out.push(cascContentsUrl(p, { hd, withContext }));
+    out.push(cascContentsUrl(p, { hd, withContext, game }));
     return out;
 }

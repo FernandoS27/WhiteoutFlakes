@@ -493,6 +493,9 @@ void whiteout_flakes_FlakesSettingsView_SetDebugView(whiteout_FlakesSettingsView
 /* Deprecated integer form of @ref GetDebugView; 0–9 keep their old meaning. Unknown values turn the view off. */
 int32_t whiteout_flakes_FlakesSettingsView_HdDebugMode(const whiteout_FlakesSettingsView* self);
 void whiteout_flakes_FlakesSettingsView_SetHdDebugMode(whiteout_FlakesSettingsView* self, int32_t arg);
+/* HD-only GTAO master switch. SD ignores it. */
+int32_t whiteout_flakes_FlakesSettingsView_AoEnabled(const whiteout_FlakesSettingsView* self);
+void whiteout_flakes_FlakesSettingsView_SetAoEnabled(whiteout_FlakesSettingsView* self, int32_t arg);
 /* GTAO quality preset (0 = Low, 1 = Medium, 2 = High). */
 uint32_t whiteout_flakes_FlakesSettingsView_AoQuality(const whiteout_FlakesSettingsView* self);
 void whiteout_flakes_FlakesSettingsView_SetAoQuality(whiteout_FlakesSettingsView* self, uint32_t arg);

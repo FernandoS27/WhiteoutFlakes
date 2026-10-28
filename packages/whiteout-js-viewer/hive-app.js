@@ -288,6 +288,10 @@ export class HiveApp {
                 if (!this.viewer) return;
                 const fps = this.viewer.getFps();
                 this.fpsReadout.textContent = fps > 0 ? fps.toFixed(0) : '—';
+                if (this.viewer.adapterInfo) {
+                    this.fpsReadout.title = 'GPU: ' + this.viewer.adapterInfo +
+                        (this.viewer.integratedGpu ? ' (integrated: bloom and AO off)' : '');
+                }
             }, 500);
         }
     }
