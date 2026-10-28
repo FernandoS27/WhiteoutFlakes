@@ -180,6 +180,7 @@ gfx::PipelineHandle Wc3DebugPrograms::SdNormalPso(const bls::PsoRequest& req, bo
     desc.topology = gfx::PrimitiveTopology::TriangleList;
     desc.blend = bls::BlendFor(req.material.alpha);
     desc.blend.colorWrite = req.material.ColorWriteEnabled();
+    desc.blend.alphaWrite = desc.blend.colorWrite;
     desc.depthStencil = bls::DepthFor(req.material);
     desc.rasterizer.cull = req.material.CullEnabled() ? gfx::CullMode::Back : gfx::CullMode::None;
     desc.rasterizer.frontCCW = true;

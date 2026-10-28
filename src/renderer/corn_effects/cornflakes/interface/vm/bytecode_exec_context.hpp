@@ -268,7 +268,9 @@ struct BytecodeExecContext {
 inline constexpr std::size_t kBytecodeExecContextPoolBytes =
     2U * sizeof(std::vector<f32>) + sizeof(std::vector<std::array<f32, 3>>);
 // Local fix: + 8 x 16 x 40 for PendingPayloadElement::floatLerps (6552 upstream).
-static_assert(sizeof(BytecodeExecContext) - kBytecodeExecContextPoolBytes == 11672,
+// The census is of the 64-bit layout; wasm32's 4-byte pointers make it 11532.
+static_assert(sizeof(void*) != 8 ||
+                  sizeof(BytecodeExecContext) - kBytecodeExecContextPoolBytes == 11672,
               "BytecodeExecContext size changed -- update the M-3 field census above, "
               "resetPerScopeRun(), and the arithmetic in SIMT_MIGRATION_PLAN.md §0 and §5/B4");
 

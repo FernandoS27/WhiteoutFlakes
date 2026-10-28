@@ -513,7 +513,10 @@ gfx::PipelineHandle BlsPsoBuilder::GetOrBuild(const PsoRequest& request) {
     desc.inputLayout = LayoutFor(request.layout, device_->GetApi());
     desc.topology = request.topology;
     desc.blend = BlendFor(request.material.alpha);
+    // The depth-only twin's DEPTH_PREPASS pixel stage has no outputs, and
+    // WebGPU rejects a pipeline that leaves the alpha written then.
     desc.blend.colorWrite = request.material.ColorWriteEnabled();
+    desc.blend.alphaWrite = desc.blend.colorWrite;
     desc.depthStencil = DepthFor(request.material);
     desc.rasterizer = RasterFor(request.material, request.wireframe, request.lhClipSpace);
     desc.rtvFormat = request.rtvFormat;

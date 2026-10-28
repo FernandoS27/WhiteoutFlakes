@@ -81,23 +81,24 @@ float4 psSc2ScreenMask(VsOut input) : SV_Target
     let pixel = int3(int2(input.position.xy), 0);
     let viewZ = gDepth.Load(pixel);
     let ao = cb.unproject.w > 0.5 ? gAo.Load(pixel) : 1.0;
+    let ndc = float2(input.uv.x * 2.0 - 1.0, 1.0 - input.uv.y * 2.0);
+    let viewPos = float3(ndc * cb.unproject.xy * viewZ, viewZ);
+    let clip = mul(float4(viewPos, 1.0), cb.viewToShadow);
+    let sc = clip.xyz / clip.w;
+    let uv = float2(sc.x * 0.5 + 0.5, 0.5 - sc.y * 0.5);
+    // b_iBiasAdjustment: the depth's slope across the receiver's plane in
+    // shadow-map UV, so each tap compares against the plane at its own offset.
+    // Taken before any branch on the depth: WGSL allows ddx/ddy only in
+    // uniform control flow.
+    let d = float3(uv, sc.z);
+    let dx = ddx(d);
+    let dy = ddy(d);
     float3 shadow = float3(1.0, 1.0, 1.0);
     if (cb.unproject.z > 0.5 && viewZ < kDepthSentinel)
     {
-        let ndc = float2(input.uv.x * 2.0 - 1.0, 1.0 - input.uv.y * 2.0);
-        let viewPos = float3(ndc * cb.unproject.xy * viewZ, viewZ);
-        let clip = mul(float4(viewPos, 1.0), cb.viewToShadow);
-        let sc = clip.xyz / clip.w;
-        let uv = float2(sc.x * 0.5 + 0.5, 0.5 - sc.y * 0.5);
         if (all(uv > 0.0) && all(uv < 1.0) && sc.z < 1.0)
         {
-            // b_iBiasAdjustment: the depth's slope across the receiver's plane
-            // in shadow-map UV, so each tap compares against the plane at its
-            // own offset. Held to a sane range where neighbours are different
-            // surfaces.
-            let d = float3(uv, sc.z);
-            let dx = ddx(d);
-            let dy = ddy(d);
+            // Held to a sane range where neighbours are different surfaces.
             float2 slope = float2(0.0, 0.0);
             let det = dx.x * dy.y - dx.y * dy.x;
             if (abs(det) > 1e-12)
