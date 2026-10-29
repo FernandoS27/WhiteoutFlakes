@@ -206,6 +206,15 @@ if(NOT WFS_ENABLE_CASC)
     list(FILTER _wlib_src EXCLUDE REGEX "/sno/")
 endif()
 
+# Diablo IV .tex has two implementations, as upstream's WHITEOUT_TEXTURES_D4
+# picks: the reader needs the SNO tables kept above, and the stand-in reads
+# every D4 .tex as a failure.
+if(WFS_ENABLE_CASC)
+    list(FILTER _wlib_src EXCLUDE REGEX "d4_parser_none\\.cpp$")
+else()
+    list(FILTER _wlib_src EXCLUDE REGEX "d4_parser\\.cpp$")
+endif()
+
 # sno/sno_defs.cpp is orphaned upstream — WhiteoutLib's CMakeLists builds
 # sno/d3/sno_defs.cpp and sno/d4/sno_defs.cpp but not this one, and it does
 # not compile on its own (references an undeclared D4SnoTypeRegistry). A

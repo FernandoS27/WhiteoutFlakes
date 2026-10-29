@@ -14,6 +14,7 @@
 
 #include <whiteout/models/cross/m2_wc3_sequences.h>
 #include <whiteout/models/wem/anim/crossing.h>
+#include <whiteout/models/wem/anim/stage_bake.h>
 #include <whiteout/models/wem/physics/cloth_bake.h>
 #include <whiteout/models/wem/physics/crossing.h>
 #include <whiteout/models/wem/physics/soft_bake.h>

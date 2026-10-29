@@ -141,6 +141,8 @@ $excludePatterns = @(
     'mpq_file_system\.cpp$'
     'deflate_zlibng\.cpp$'
     '/sno/'
+    'd4_parser_none\.cpp$'
+    'd4_parser\.cpp$'
 )
 
 # $prefix puts every path into the space vendor-cmake's exclusion regexes are
@@ -148,11 +150,11 @@ $excludePatterns = @(
 # the other — which is what lets one list serve both. Without it the
 # flakes-side patterns matched nothing at all, and the exclusions they stand
 # for were reported as drift.
-function Test-Drift($tree, $cmakeFile, $label, $prefix) {
+function Test-Drift($tree, $cmakeFiles, $label, $prefix) {
     $root = (Resolve-Path $tree).Path
     $paths = Get-ChildItem -Recurse -Filter *.cpp $tree |
         ForEach-Object { $prefix + '/' + $_.FullName.Substring($root.Length + 1).Replace('\', '/') }
-    $text = Get-Content $cmakeFile -Raw
+    $text = ($cmakeFiles | ForEach-Object { Get-Content $_ -Raw }) -join "`n"
 
     $drift = $paths | Where-Object {
         $path = $_
@@ -178,9 +180,12 @@ function Test-Drift($tree, $cmakeFile, $label, $prefix) {
 }
 
 Test-Drift (Join-Path $repoRoot "src") (Join-Path $repoRoot "CMakeLists.txt") "flakes src/" "/src"
-Test-Drift (Join-Path $repoRoot "externals/WhiteoutLib/src") `
-           (Join-Path $repoRoot "externals/WhiteoutLib/CMakeLists.txt") "whiteoutlib src/" `
-           "/whiteoutlib/src"
+# WhiteoutLib lists each module's sources in cmake/modules/, and the storage
+# libraries' in its root CMakeLists.txt.
+$wlibCmake = @(Join-Path $repoRoot "externals/WhiteoutLib/CMakeLists.txt") +
+    @(Get-ChildItem (Join-Path $repoRoot "externals/WhiteoutLib/cmake/modules") -Filter *.cmake |
+      ForEach-Object { $_.FullName })
+Test-Drift (Join-Path $repoRoot "externals/WhiteoutLib/src") $wlibCmake "whiteoutlib src/" "/whiteoutlib/src"
 
 if ($Check) {
     $missing = @()

@@ -12,6 +12,7 @@
 #include "export/pose_stage_physics.h"
 
 #include <whiteout/models/wem/anim/animator.h>
+#include <whiteout/models/wem/anim/stage_bake.h>
 #include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/physics/crossing.h>
 #include <whiteout/models/wem/physics/switches.h>

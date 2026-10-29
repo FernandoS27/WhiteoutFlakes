@@ -17,6 +17,7 @@
 #endif
 
 #include <whiteout/models/gltf/parser.h>
+#include <whiteout/models/wem/anim/stage_bake.h>
 #include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/meshes/remove.h>

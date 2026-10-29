@@ -10,6 +10,7 @@
 #include "export/pose_stage_physics.h"
 #include "io/wem/wem_export.h"
 
+#include <whiteout/models/wem/anim/stage_bake.h>
 #include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/geometry/builder.h>

@@ -75,7 +75,10 @@ function(wdx_parallel_compile)
     endif()
     foreach(target IN LISTS ARGN)
         if(TARGET ${target})
-            target_compile_options(${target} PRIVATE /MP)
+            get_target_property(_type ${target} TYPE)
+            if(NOT _type STREQUAL "INTERFACE_LIBRARY")
+                target_compile_options(${target} PRIVATE /MP)
+            endif()
         endif()
     endforeach()
 endfunction()
@@ -102,6 +105,9 @@ endif()
 # CASC/MPQ it costs the web build nothing to keep on. World of Warcraft's
 # replaceable textures are read out of these; see WowReplaceableTextures.
 set(WHITEOUT_ENABLE_DATABASE ON CACHE BOOL "Enable WoW client database support" FORCE)
+# WhiteoutLib leaves its authoring module off; Edit Mode's modelling, rigging,
+# skinning, UV and physics tools are built on it.
+set(WHITEOUT_WEM_EDIT ON CACHE BOOL "Build whiteout_wem_edit" FORCE)
 
 # Skip adding the bundled WhiteoutLib if the parent project has already
 # provided the `whiteout_lib` target (e.g. the WhiteoutDex monorepo pins
@@ -3382,8 +3388,10 @@ endif()
 endif()  # NOT EMSCRIPTEN — standalone viewer block
 
 # The targets with enough files for one compiler to be the bottleneck.
+# whiteout_lib is an interface over WhiteoutLib's modules; they compile.
 wdx_parallel_compile(
-    whiteout_lib whiteout_casc whiteout_mpq
+    whiteout_core whiteout_textures whiteout_models whiteout_wem whiteout_wem_convert whiteout_wem_edit
+    whiteout_casc whiteout_mpq
     WhiteoutFlakesGfx WhiteoutFlakesLib WhiteoutFlakesConvert WhiteoutFlakesEditCore
     WhiteoutFlakesExplorerLib WhiteoutFlakesExplorer WhiteoutFlakesStandalone)
 

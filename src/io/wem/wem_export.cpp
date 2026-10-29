@@ -31,6 +31,7 @@
 #include <whiteout/models/cross/m2_wc3_sequences.h>
 #include <whiteout/models/wem/anim/crossing.h>
 #include <whiteout/models/wem/anim/key_reduce.h>
+#include <whiteout/models/wem/anim/stage_bake.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/game_minimum.h>
 #include <whiteout/models/wem/inline_models.h>
