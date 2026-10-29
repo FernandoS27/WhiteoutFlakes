@@ -207,6 +207,11 @@ bool AimsAlongX(const wem::Node& node);
 /// a Rotate of a leaf. What @ref OrientRefusal rules on.
 bool TurnsOwnFrame(const wem::NodeTree& tree, u32 node, TurnMode mode);
 
+/// Whether Nodes scales rests under @p profile: StarCraft II and Heroes keep a
+/// bone's scale in its bind (`IREF`), unevenly as often as not, and size their
+/// hit tests and bodies by it. A pivot rig's rest holds none.
+bool ScalesRests(wem::ProfileId profile, const wem::NodeTree& tree);
+
 /// Whether a turn of @p node's own frame may be made under @p profile, and the
 /// note an allowed one carries (EDIT_MODE_BIND_ORIENTATION_PLAN.md BO4):
 ///  - a billboarded node is turned to the camera by the game: refused;

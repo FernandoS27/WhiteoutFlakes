@@ -605,7 +605,8 @@ std::optional<Matrix44f> PhysicsOverlay::GizmoFrameOf(const edit::EditSession& s
         const u32 shape = session.PhysicsPicks().shape;
         if (body == nullptr || shape >= body->shapes.size())
             return std::nullopt;
-        if (body->shapes[shape].kind == wem::PhysicsShapeKind::Capsule) {
+        // A capsule stated by its ends has no frame of its own to stand on.
+        if (body->shapes[shape].kind == wem::PhysicsShapeKind::Capsule && body->shapes[shape].points.size() == 2) {
             const auto [a, b] = Ends(body->shapes[shape], frameOf(body->node));
             return FrameAlong((a + b) * 0.5f, b - a);
         }
@@ -711,7 +712,7 @@ bool PhysicsOverlay::RunGizmo(edit::EditSession& session, bool blocked) {
             wem::PhysicsShape& shape = body->shapes[active];
             const Matrix44f node = frameOf(body->node);
             const Matrix44f back = Matrix44f::inverse(node);
-            if (shape.kind == wem::PhysicsShapeKind::Capsule) {
+            if (shape.kind == wem::PhysicsShapeKind::Capsule && shape.points.size() == 2) {
                 auto [a, b] = Ends(shape, node);
                 if (scaling) {
                     const Vector3f mid = (a + b) * 0.5f;
@@ -724,9 +725,12 @@ bool PhysicsOverlay::RunGizmo(edit::EditSession& session, bool blocked) {
                 }
                 shape.points = {transform_point(a, back), transform_point(b, back)};
                 shape.transform = Matrix44f::identity();
+            } else if (scaling && wem::GameOf(session.Profile()) == wem::Game::StarCraft) {
+                // StarCraft II reads its shapes' rows as their scale.
+                edit::ScaleShapeRows(shape, result.scale);
             } else if (scaling) {
-                // A size, never a scaled frame: the games read a shape's
-                // transform as a placement.
+                // A size, never a scaled frame: the other games read a
+                // shape's transform as a placement.
                 edit::ScaleShape(shape, result.scale);
             } else {
                 shape.transform = shape.transform * node * delta * back;
@@ -927,7 +931,9 @@ bool PhysicsOverlay::RunShapes(edit::EditSession& session, bool blocked) {
         const wem::PhysicsShape& shape = body->shapes[active];
         const Matrix44f node = frames_[body->node];
         const Matrix44f frame = shape.transform * node;
-        const f32 scale = ScaleOf(node);
+        // On the shape as it is drawn (`wire::Shape`).
+        const f32 round = RoundShapeScale(shape, Vector3f{Row(node, 0).length(), Row(node, 1).length(),
+                                                          Row(node, 2).length()});
         const Vector3f forward = transform_normal(camera_.forward, Matrix44f::inverse(toRender_)).normalized();
         const auto across = [&](const Vector3f& axis) {
             Vector3f side = cross(axis, forward);
@@ -936,12 +942,13 @@ bool PhysicsOverlay::RunShapes(edit::EditSession& session, bool blocked) {
             return side.length() > 1e-6f ? side.normalized() : Vector3f{1, 0, 0};
         };
         using Part = ShapeHandle::Part;
-        const auto add = [&](Part part, const Vector3f& at, const Vector3f& along, u32 face = 0) {
+        const auto add = [&](Part part, const Vector3f& at, const Vector3f& along, u32 face, f32 reach) {
             ShapeHandle handle;
             handle.part = part;
             handle.face = face;
             handle.at = at;
             handle.along = along;
+            handle.reach = reach;
             if (tools::WorldToScreen(camera_, transform_point(at, toRender_), &handle.screen))
                 shapeHandles_.push_back(handle);
         };
@@ -950,24 +957,29 @@ bool PhysicsOverlay::RunShapes(edit::EditSession& session, bool blocked) {
             const auto [a, b] = Ends(shape, node);
             Vector3f u = b - a;
             u = u.length() > 1e-5f ? u.normalized() : Row(frame, 2).normalized();
-            add(Part::EndA, a, u * -1.0f);
-            add(Part::EndB, b, u);
+            add(Part::EndA, a, u * -1.0f, 0, Row(frame, 2).length());
+            add(Part::EndB, b, u, 0, Row(frame, 2).length());
             const Vector3f side = across(u);
-            add(Part::Radius, (a + b) * 0.5f + side * (shape.radius * scale), side);
+            add(Part::Radius, (a + b) * 0.5f + side * (shape.radius * round), side, 0, round);
             break;
         }
         case wem::PhysicsShapeKind::Sphere: {
             const Vector3f side = across(Row(frame, 2).normalized());
-            add(Part::Radius, Origin(frame) + side * (shape.radius * scale), side);
+            add(Part::Radius, Origin(frame) + side * (shape.radius * round), side, 0, round);
             break;
         }
         case wem::PhysicsShapeKind::Cylinder: {
             const Vector3f z = Row(frame, 2).normalized();
             const f32 half = shape.length * 0.5f * Row(frame, 2).length();
-            add(Part::EndA, Origin(frame) - z * half, z * -1.0f);
-            add(Part::EndB, Origin(frame) + z * half, z);
-            const Vector3f side = across(z);
-            add(Part::Radius, Origin(frame) + side * (shape.radius * scale), side);
+            add(Part::EndA, Origin(frame) - z * half, z * -1.0f, 0, Row(frame, 2).length());
+            add(Part::EndB, Origin(frame) + z * half, z, 0, Row(frame, 2).length());
+            // On its ring the way that faces the view, the ring being an
+            // ellipse wherever the shape's first two rows differ.
+            const Vector3f local = transform_normal(across(z), Matrix44f::inverse(frame));
+            const f32 flat = std::hypot(local.x, local.y);
+            const Vector3f rim = flat > 1e-6f ? Row(frame, 0) * (local.x / flat) + Row(frame, 1) * (local.y / flat)
+                                              : Row(frame, 0);
+            add(Part::Radius, Origin(frame) + rim * shape.radius, rim.normalized(), 0, rim.length());
             break;
         }
         case wem::PhysicsShapeKind::Box:
@@ -976,14 +988,14 @@ bool PhysicsOverlay::RunShapes(edit::EditSession& session, bool blocked) {
                 const f32 reach = (axis == 0 ? shape.halfExtents.x : axis == 1 ? shape.halfExtents.y : shape.halfExtents.z) *
                                   row.length();
                 const Vector3f unit = row.normalized();
-                add(Part::Face, Origin(frame) - unit * reach, unit * -1.0f, axis * 2);
-                add(Part::Face, Origin(frame) + unit * reach, unit, axis * 2 + 1);
+                add(Part::Face, Origin(frame) - unit * reach, unit * -1.0f, axis * 2, row.length());
+                add(Part::Face, Origin(frame) + unit * reach, unit, axis * 2 + 1, row.length());
             }
             break;
         case wem::PhysicsShapeKind::ConvexHull:
             // Every point, dragged across the view (§24.2).
             for (u32 p = 0; p < shape.points.size(); ++p)
-                add(Part::Point, transform_point(shape.points[p], frame), forward, p);
+                add(Part::Point, transform_point(shape.points[p], frame), forward, p, 1.0f);
             break;
         default:
             break;
@@ -1053,14 +1065,17 @@ bool PhysicsOverlay::RunShapes(edit::EditSession& session, bool blocked) {
     wem::PhysicsBody* body = document.models[m].physics.body(shapeBody_);
     if (body == nullptr || shapeIndex_ >= body->shapes.size() || body->node >= frames_.size())
         return true;
-    // How far the pointer has taken the handle its own way, in the node's units.
+    // How far the pointer has taken the handle its own way, model space, and
+    // so in the units of the size it drags.
     const Matrix44f node = frames_[body->node];
-    const f32 moved = AlongLine(RayAt(mouse), shapeHandle_.at, shapeHandle_.along) / std::max(ScaleOf(node), 1e-6f);
+    const f32 distance = AlongLine(RayAt(mouse), shapeHandle_.at, shapeHandle_.along);
+    const f32 moved = distance / std::max(shapeHandle_.reach, 1e-6f);
     const bool both = ImGui::GetIO().KeyCtrl;
     wem::PhysicsShape shape = shapeStart_;
     const auto shift = [&](int row, f32 amount) {
-        // The shape's own axis, in the node's frame.
-        const Vector3f axis = Row(shape.transform, row).normalized();
+        // Along the shape's own axis, @p amount of its own units: the row
+        // carries what a unit of them is in the node's frame.
+        const Vector3f axis = Row(shape.transform, row);
         shape.transform.data[3][0] += axis.x * amount;
         shape.transform.data[3][1] += axis.y * amount;
         shape.transform.data[3][2] += axis.z * amount;
@@ -1075,7 +1090,7 @@ bool PhysicsOverlay::RunShapes(edit::EditSession& session, bool blocked) {
         const bool b = shapeHandle_.part == Part::EndB;
         if (shape.kind == wem::PhysicsShapeKind::Capsule && shape.points.size() == 2) {
             const Matrix44f back = Matrix44f::inverse(shape.transform * node);
-            shape.points[b ? 1 : 0] = transform_point(shapeHandle_.at + shapeHandle_.along * (moved * ScaleOf(node)), back);
+            shape.points[b ? 1 : 0] = transform_point(shapeHandle_.at + shapeHandle_.along * distance, back);
         } else {
             shape.length = std::max(shapeStart_.length + moved, 0.01f);
             shift(2, (b ? 0.5f : -0.5f) * (shape.length - shapeStart_.length));

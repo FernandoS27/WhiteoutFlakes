@@ -2593,6 +2593,22 @@ void PhysicsPanel::BuildShape(edit::EditSession& session, bool& editing) {
         }
         if (settled())
             commit();
+        // StarCraft II squashes a shape by its own rows, each kind as the game
+        // reads them (`RoundShapeScale`); a hull's are not read but its longest.
+        if (wem::GameOf(session.Profile()) == wem::Game::StarCraft && shape.kind != wem::PhysicsShapeKind::ConvexHull &&
+            shape.kind != wem::PhysicsShapeKind::TriangleMesh) {
+            Vector3f scale = place.scale;
+            if (ImGui::DragFloat3(Id("edit.panel.scale").c_str(), &scale.x, 0.01f, 0.0f, 0.0f, "%.3f")) {
+                // A row of no length would lose the shape's turn with it.
+                const auto kept = [](f32 typed, f32 was) { return std::abs(typed) > 1e-3f ? typed : was; };
+                wem::Transform sized = wem::FromMatrix(shape.transform);
+                sized.scale = Vector3f{kept(scale.x, sized.scale.x), kept(scale.y, sized.scale.y),
+                                       kept(scale.z, sized.scale.z)};
+                shape.transform = wem::ToMatrix(sized);
+            }
+            if (settled())
+                commit();
+        }
     }
     // Blizzard's colliders are bodies' capsules marked so (§7).
     if (wem::CollidesCloth(shape)) {

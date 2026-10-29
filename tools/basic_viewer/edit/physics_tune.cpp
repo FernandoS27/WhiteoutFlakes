@@ -423,29 +423,35 @@ PhysicsEdit SetJointFrame(wem::Document& document, u32 model, u32 joint, const M
     return SetJoint(document, model, placed);
 }
 
+namespace {
+
+/// The factor of @p of furthest from 1: the axis a drag moved most.
+f32 MostOf(std::initializer_list<f32> of) {
+    f32 best = 1.0f;
+    for (const f32 s : of)
+        if (std::abs(s - 1.0f) > std::abs(best - 1.0f))
+            best = s;
+    return std::max(best, 1e-3f);
+}
+
+} // namespace
+
 void ScaleShape(wem::PhysicsShape& shape, const Vector3f& scale) {
-    const auto most = [](std::initializer_list<f32> of) {
-        f32 best = 1.0f;
-        for (const f32 s : of)
-            if (std::abs(s - 1.0f) > std::abs(best - 1.0f))
-                best = s;
-        return std::max(best, 1e-3f);
-    };
     const Vector3f s{std::max(scale.x, 1e-3f), std::max(scale.y, 1e-3f), std::max(scale.z, 1e-3f)};
     switch (shape.kind) {
     case wem::PhysicsShapeKind::Sphere:
-        shape.radius *= most({s.x, s.y, s.z});
+        shape.radius *= MostOf({s.x, s.y, s.z});
         break;
     case wem::PhysicsShapeKind::Capsule:
         // Stated by a length along z, when it has no ends.
-        shape.radius *= most({s.x, s.y});
+        shape.radius *= MostOf({s.x, s.y});
         shape.length *= s.z;
         break;
     case wem::PhysicsShapeKind::Box:
         shape.halfExtents = Vector3f{shape.halfExtents.x * s.x, shape.halfExtents.y * s.y, shape.halfExtents.z * s.z};
         break;
     case wem::PhysicsShapeKind::Cylinder:
-        shape.radius *= most({s.x, s.y});
+        shape.radius *= MostOf({s.x, s.y});
         shape.length *= s.z;
         break;
     default:
@@ -455,6 +461,34 @@ void ScaleShape(wem::PhysicsShape& shape, const Vector3f& scale) {
             v = Vector3f{v.x * s.x, v.y * s.y, v.z * s.z};
         break;
     }
+}
+
+void ScaleShapeRows(wem::PhysicsShape& shape, const Vector3f& scale) {
+    Vector3f s{std::max(scale.x, 1e-3f), std::max(scale.y, 1e-3f), std::max(scale.z, 1e-3f)};
+    switch (shape.kind) {
+    case wem::PhysicsShapeKind::Sphere: {
+        const f32 most = MostOf({s.x, s.y, s.z});
+        s = Vector3f{most, most, most};
+        break;
+    }
+    case wem::PhysicsShapeKind::Capsule:
+        if (shape.points.size() == 2) {
+            ScaleShape(shape, scale);
+            return;
+        }
+        s.x = s.y = MostOf({s.x, s.y});
+        break;
+    case wem::PhysicsShapeKind::Box:
+    case wem::PhysicsShapeKind::Cylinder:
+        break;
+    default:
+        ScaleShape(shape, scale);
+        return;
+    }
+    const f32 rows[3] = {s.x, s.y, s.z};
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+            shape.transform.data[r][c] *= rows[r];
 }
 
 PhysicsEdit ScaleShapes(wem::Document& document, u32 model, std::span<const u32> ids, f32 factor) {

@@ -221,6 +221,9 @@ private:
         u32 face = 0; ///< A box's: its axis, twice, and 1 for the + side; a hull's point.
         Vector3f at{0, 0, 0};
         Vector3f along{0, 0, 1};
+        /// Model units the handle travels per unit of the size it drags: the
+        /// node's scale and the shape's own row, as the shape is drawn.
+        f32 reach = 1.0f;
         ImVec2 screen{0, 0};
     };
     std::vector<ShapeHandle> shapeHandles_;

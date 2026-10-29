@@ -922,11 +922,12 @@ bool NodeOverlay::RunGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     const edit::TransformOptions& opts = session.Gizmo();
     const NodePoint& anchor = points_[byNode_[primary]];
     const bool rotating = opts.tool == edit::TransformTool::Rotate;
+    const bool scaling = opts.tool == edit::TransformTool::Scale && edit::ScalesRests(session.Profile(), tree);
     // A camera picked by its target alone: the gizmo stands on that point,
-    // which has no frame of its own and nothing to turn.
+    // which has no frame of its own and nothing to turn or size.
     const TargetHandle* aim =
         PickedPart(session) == edit::CameraPart::Target ? TargetOf(primary) : nullptr;
-    if (aim ? rotating || !aim->onScreen : !anchor.onScreen)
+    if (aim ? rotating || scaling || !aim->onScreen : !anchor.onScreen)
         return false;
 
     // A turn of a node's own frame — a leaf's Rotate, or any Orient, which is
@@ -958,7 +959,10 @@ bool NodeOverlay::RunGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
 
     tools::GizmoFrame frame;
     frame.origin = aim ? aim->world : anchor.world;
-    switch (aim && opts.space != edit::TransformSpace::View ? edit::TransformSpace::World : opts.space) {
+    // A scale is along the node's own axes whatever the space: along any
+    // others it is a shear, which a rest cannot hold.
+    const edit::TransformSpace space = scaling ? edit::TransformSpace::Local : opts.space;
+    switch (aim && space != edit::TransformSpace::View ? edit::TransformSpace::World : space) {
     case edit::TransformSpace::Local:
         for (i32 a = 0; a < 3; ++a)
             frame.axis[a] = AxisOf(anchor.frame, a);
@@ -990,13 +994,17 @@ bool NodeOverlay::RunGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     const bool invert = ImGui::GetIO().KeyCtrl;
     tools::GizmoOptions options;
     options.owner = tools::GizmoOwner::Nodes;
-    options.mode = rotating ? tools::GizmoMode::Rotate : tools::GizmoMode::Move;
+    options.mode = rotating  ? tools::GizmoMode::Rotate
+                   : scaling ? tools::GizmoMode::Scale
+                             : tools::GizmoMode::Move;
     options.pixelRadius = ui::kGizmoRadius;
     options.dpiScale = ImGuiDpiScale();
     if (opts.snapTranslate != invert)
         options.translateSnap = std::max(opts.translateStep, 0.001f);
     if (opts.snapRotate != invert)
         options.rotateSnapRad = std::max(opts.rotateStepDeg, 0.1f) * kPi / 180.0f;
+    if (opts.snapScale != invert)
+        options.scaleSnap = std::max(opts.scaleStepPct, 0.1f) / 100.0f;
     options.inputEnabled = !blocked && (drag_ == Drag::None || drag_ == Drag::Gizmo);
 
     const tools::GizmoResult result = tools::DrawGizmo(dl, camera_, frame, options);
@@ -1018,7 +1026,7 @@ bool NodeOverlay::RunGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     }
     if (drag_ == Drag::Gizmo) {
         moved_ = moved_ || result.changed;
-        ApplyDrag(tree, result.delta);
+        ApplyDrag(tree, result.delta, result.scale);
         if (result.ended) {
             EndDrag(tree, session);
             drag_ = Drag::None;
@@ -1172,12 +1180,15 @@ void NodeOverlay::BeginDrag(const wem::NodeTree& tree, const edit::EditSession& 
     if (session.Gizmo().tool == edit::TransformTool::Rotate && tree.rig == wem::RigConvention::PivotRelative)
         dragTurn_ = Rigging(session) ? edit::TurnMode::Orient : edit::TurnMode::Rotate;
 
+    dragScale_ = session.Gizmo().tool == edit::TransformTool::Scale && edit::ScalesRests(session.Profile(), tree);
     dragWorld_.clear();
     dragParentInv_.clear();
+    dragLocal_.clear();
     for (const u32 node : dragRoots_) {
         dragWorld_.push_back(wem::ToMatrix(tree.worldBind(node)));
         dragParentInv_.push_back(
             Matrix44f::inverse(wem::ToMatrix(edit::EffectiveParentBind(tree, node))));
+        dragLocal_.push_back(tree.nodes[node].local);
     }
     dragTouched_ = edit::NodesTouchedBy(tree, dragRoots_);
     for (const u32 node : dragTargets_)
@@ -1186,13 +1197,35 @@ void NodeOverlay::BeginDrag(const wem::NodeTree& tree, const edit::EditSession& 
     dragBefore_ = edit::CaptureNodeRests(tree, dragTouched_);
 }
 
-void NodeOverlay::ApplyDrag(wem::NodeTree& tree, const Matrix44f& delta) {
+void NodeOverlay::ApplyDrag(wem::NodeTree& tree, const Matrix44f& delta, const Vector3f& factors) {
     if (dragRoots_.empty() && dragTargets_.empty())
         return;
     // The drag is a world-space delta in RENDER space; bring it back into the
     // document's before asking what it implies there.
     const Matrix44f inDocument = docToRender_ * delta * renderToDoc_;
-    if (dragTurn_) {
+    if (dragScale_) {
+        // Each root along its own axes, from the press; one that may only
+        // scale evenly takes the axis that moved most on all three.
+        std::vector<wem::Transform> locals = dragLocal_;
+        std::vector<Matrix44f> targets;
+        for (usize i = 0; i < dragRoots_.size(); ++i) {
+            Vector3f by = factors;
+            if (tree.nodes[dragRoots_[i]].uniformScaleOnly) {
+                f32 most = 1.0f;
+                for (const f32 f : {factors.x, factors.y, factors.z})
+                    if (std::abs(f - 1.0f) > std::abs(most - 1.0f))
+                        most = f;
+                by = Vector3f{most, most, most};
+            }
+            locals[i].scale = Vector3f{locals[i].scale.x * by.x, locals[i].scale.y * by.y, locals[i].scale.z * by.z};
+            targets.push_back(Matrix44f::scaling(by) * dragWorld_[i]);
+        }
+        // Rigging keeps the children where they stand (RIGGING §1).
+        if (!rigMove_.empty())
+            edit::ApplyRigMove(tree, rigMove_, targets);
+        else
+            edit::SetNodeLocals(tree, dragRoots_, locals);
+    } else if (dragTurn_) {
         // From the press each frame: a frame turned by the frame before's turn
         // would pile the turns up.
         edit::RestoreNodeRest(tree, dragBefore_);
@@ -1206,8 +1239,9 @@ void NodeOverlay::ApplyDrag(wem::NodeTree& tree, const Matrix44f& delta) {
             locals.push_back(wem::FromMatrix(dragWorld_[i] * inDocument * dragParentInv_[i]));
         edit::SetNodeLocals(tree, dragRoots_, locals);
     }
-    // A target is a model-space point, and follows the drag as one.
-    for (usize i = 0; i < dragTargets_.size(); ++i)
+    // A target is a model-space point, and follows the drag as one; a scale
+    // sizes the rest and leaves it.
+    for (usize i = 0; !dragScale_ && i < dragTargets_.size(); ++i)
         if (auto* camera = std::get_if<wem::CameraPayload>(&tree.nodes[dragTargets_[i]].payload))
             camera->target = whiteout::transform_point(dragTargetAt_[i], inDocument);
     if (edit::EditSession* session = ctx_.app.Edit().Session())
@@ -1235,6 +1269,8 @@ void NodeOverlay::CancelDrag() {
     dragRoots_.clear();
     dragWorld_.clear();
     dragParentInv_.clear();
+    dragScale_ = false;
+    dragLocal_.clear();
     dragBefore_.clear();
     dragTouched_.clear();
     dragTargets_.clear();
@@ -2213,7 +2249,7 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
                     camera_.up * tools::SnapDelta(d.dot(camera_.up), step);
             }
             if (!animating_) {
-                ApplyDrag(tree, Matrix44f::translation(d));
+                ApplyDrag(tree, Matrix44f::translation(d), Vector3f{1, 1, 1});
             } else if (d != lastScreenDelta_) {
                 lastScreenDelta_ = d;
                 ApplyKeyDrag(session, Matrix44f::translation(d), Vector3f{1, 1, 1});

@@ -873,7 +873,9 @@ void ViewerUI::HandleShortcuts() {
             tools.tool = edit::TransformTool::Move;
         else if (Pressed(Hotkey::Rotate))
             tools.tool = edit::TransformTool::Rotate;
-        else if (animations && Pressed(Hotkey::Scale))
+        else if ((animations || (nodes && !reposing && session->Nodes() &&
+                                 edit::ScalesRests(session->Profile(), *session->Nodes()))) &&
+                 Pressed(Hotkey::Scale))
             tools.tool = edit::TransformTool::Scale;
         else if ((animations || reposing) && Pressed(Hotkey::AutoIk))
             autoIk = !autoIk;
@@ -3176,8 +3178,10 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                     break;
                 }
             }
-            // The inspector on the node WDX_NODE names, for a form of its own.
-            if (const char* named = std::getenv("WDX_NODE"); named && panel == "edit-nodes-inspect")
+            // The inspector on the node WDX_NODE names, for a form of its own,
+            // or the gizmo on it.
+            if (const char* named = std::getenv("WDX_NODE");
+                named && (panel == "edit-nodes-inspect" || panel == "edit-nodes-gizmo-drag"))
                 for (u32 i = 0; i < tree.size(); ++i)
                     if (tree.nodes[i].name.c_str() == std::string_view(named))
                         pick = i;
@@ -3194,6 +3198,9 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             tools.tool = edit::TransformTool::Move;
             tools.snapTranslate = true;
             tools.translateStep = 5.0f;
+            // WDX_GIZMO_TOOL=scale drags a StarCraft rest's Scale instead.
+            if (const char* tool = std::getenv("WDX_GIZMO_TOOL"); tool && std::string_view(tool) == "scale")
+                tools.tool = edit::TransformTool::Scale;
         }
         // A type picked, so the tab shows its category, the lit button and
         // what the view is waiting for. The harness has no pointer, so the

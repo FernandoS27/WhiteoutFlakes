@@ -730,11 +730,14 @@ void RibbonSpan(const Pen& pen, const Pen& symbol, const Matrix44f& frame, f32 a
 /// record (EDIT_MODE_SC2_PROFILE_PLAN.md S7.2): framed by its own transform
 /// under the bone it rides, half sizes for a box, and a capsule or cylinder
 /// upright, @p y long between its ends' centres, round its origin, which is
-/// how every shipped one stands on the ground.
+/// how every shipped one stands on the ground. The bone's scale stretches it,
+/// unevenly where the bone's bind is, as it does in the game.
 void Sc2Volume(const Pen& pen, wem::native::M3HitTestShapeType type, f32 x, f32 y, f32 z, const Matrix44f& transform,
                const Matrix44f& frame, f32 unit) {
     const Matrix44f space = wem::WemFrameOf(transform) * frame;
-    const f32 radius = std::max(x, unit * 0.1f);
+    // @p unit is a render length and the sizes are the record's: the floor is
+    // taken back through the frame, or it outgrows every shape on a scaled bone.
+    const f32 radius = std::max(x, unit * 0.1f / std::max(FrameScale(space), 1e-6f));
     switch (type) {
     case wem::native::M3HitTestShapeType::Sphere:
         WireSphere(pen, space, Vector3f{0, 0, 0}, radius);
@@ -818,18 +821,20 @@ void ProjectorShape(const Pen& pen, const wem::native::M3Projector& record, cons
     offset.data[3][1] = record.offset.initValue.y;
     offset.data[3][2] = record.offset.initValue.z;
     const Matrix44f space = wem::WemFrameOf(offset) * frame;
+    // In the record's units, as `Sc2Volume`'s floor.
+    const f32 least = unit * 0.1f / std::max(FrameScale(space), 1e-6f);
     if (record.projectionType == wem::native::M3ProjectionType::Orthographic) {
         const auto extent = [](const wem::native::M3AnimRef<f32>& a, const wem::native::M3AnimRef<f32>& b) {
             return std::max(std::fabs(a.initValue), std::fabs(b.initValue));
         };
-        const f32 x = std::max(extent(record.boxOffsetXLeft, record.boxOffsetXRight), unit * 0.1f);
-        const f32 y = std::max(extent(record.boxOffsetYFront, record.boxOffsetYBack), unit * 0.1f);
+        const f32 x = std::max(extent(record.boxOffsetXLeft, record.boxOffsetXRight), least);
+        const f32 y = std::max(extent(record.boxOffsetYFront, record.boxOffsetYBack), least);
         WireBox(pen, space, Vector3f{-y, -x, -std::fabs(record.boxOffsetZBottom.initValue)},
                 Vector3f{y, x, std::fabs(record.boxOffsetZTop.initValue)});
         return;
     }
     const f32 nearZ = std::max(record.near.initValue, 0.0f);
-    const f32 farZ = std::max(record.far.initValue, nearZ + unit * 0.1f);
+    const f32 farZ = std::max(record.far.initValue, nearZ + least);
     const f32 half = std::tan(std::clamp(record.fieldOfView.initValue, 0.01f, 3.0f) * 0.5f);
     const f32 aspect = record.aspectRatio.initValue > 0.0f ? record.aspectRatio.initValue : 1.0f;
     const auto ring = [&](f32 depth) {

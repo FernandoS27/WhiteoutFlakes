@@ -400,6 +400,36 @@ TEST_CASE("a collision cylinder runs between its two end centres, around the piv
     }
 }
 
+TEST_CASE("a StarCraft II hit test is its record's size, stretched by its bone's scale") {
+    // Half the shipped hit tests ride a bone whose bind scales them unevenly,
+    // and the frame also carries the render's own scale: a floor taken in
+    // render units but spent in the record's drew every small one ten times
+    // its size (storm_hero_azmodan_base, a 0.2 sphere on a 1.3 x 2.3 x 4.7 bone).
+    wem::NodeTree tree = BuildTree();
+    auto& shape = std::get<wem::CollisionPayload>(tree.nodes[3].payload).shape;
+    shape.hitTest = wem::Sc2HitTest::Fuzzy;
+    shape.sc2.emplace();
+    shape.sc2->shapeType = wem::native::M3HitTestShapeType::Sphere;
+    shape.sc2->transform = Matrix44f::identity();
+    shape.sc2->sizeX = 0.2f;
+
+    std::vector<edit::NodeShapeFrame> frames = Only(tree, {3}, 20.0f);
+    frames[3].frame = Matrix44f::scaling(Vector3f{200, 100, 400}) * Matrix44f::translation(Vector3f{0, 0, 10});
+    edit::NodeSelection selection;
+    edit::NodeViewOptions view;
+    renderer::SceneOverlay overlay;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay);
+    const std::vector<Vector3f> points = Points(overlay);
+    REQUIRE_FALSE(points.empty());
+    Vector3f reach{0, 0, 0};
+    for (const Vector3f& p : points)
+        reach = Vector3f{std::max(reach.x, std::abs(p.x)), std::max(reach.y, std::abs(p.y)),
+                         std::max(reach.z, std::abs(p.z - 10.0f))};
+    CHECK(reach.x == Catch::Approx(40.0f).margin(0.5f));
+    CHECK(reach.y == Catch::Approx(20.0f).margin(0.5f));
+    CHECK(reach.z == Catch::Approx(80.0f).margin(0.5f));
+}
+
 TEST_CASE("a collision box with no size yet is still something to click") {
     // A freshly created collider is a zero box; twelve lines on one point would
     // be nothing at all on screen.

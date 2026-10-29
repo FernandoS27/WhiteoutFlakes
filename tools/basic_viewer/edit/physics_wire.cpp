@@ -74,24 +74,28 @@ void Capsule(const Sink& sink, const Vector3f& a, const Vector3f& b, f32 radius,
 }
 
 void Shape(const Sink& sink, const wem::PhysicsShape& shape, const Matrix44f& node, u32 rgba) {
+    // As the host builds it (`AddShape`): what is drawn is what simulates.
     const Matrix44f frame = shape.transform * node;
+    const Vector3f nodeScale{Row(node, 0).length(), Row(node, 1).length(), Row(node, 2).length()};
     switch (shape.kind) {
     case wem::PhysicsShapeKind::Capsule: {
         const auto [a, b] = wem::CapsuleEnds(shape);
-        Capsule(sink, transform_point(a, node), transform_point(b, node), shape.radius * ScaleOf(node), rgba);
+        Capsule(sink, transform_point(a, node), transform_point(b, node),
+                shape.radius * RoundShapeScale(shape, nodeScale), rgba);
         break;
     }
     case wem::PhysicsShapeKind::Sphere:
-        Capsule(sink, Origin(frame), Origin(frame), shape.radius * ScaleOf(frame), rgba);
+        Capsule(sink, Origin(frame), Origin(frame), shape.radius * RoundShapeScale(shape, nodeScale), rgba);
         break;
     case wem::PhysicsShapeKind::Cylinder: {
+        // Its rings through the whole frame: a row longer than the other
+        // squashes its section, as the prism it simulates as is.
         const Vector3f z = Row(frame, 2) * (shape.length * 0.5f);
-        const Vector3f u = Row(frame, 0).normalized(), v = Row(frame, 1).normalized();
-        const f32 radius = shape.radius * ScaleOf(frame);
-        Circle(sink, Origin(frame) + z, u, v, radius, rgba);
-        Circle(sink, Origin(frame) - z, u, v, radius, rgba);
+        const Vector3f u = Row(frame, 0), v = Row(frame, 1);
+        Circle(sink, Origin(frame) + z, u, v, shape.radius, rgba);
+        Circle(sink, Origin(frame) - z, u, v, shape.radius, rgba);
         for (const Vector3f& side : {u, v, u * -1.0f, v * -1.0f})
-            sink(Origin(frame) - z + side * radius, Origin(frame) + z + side * radius, rgba);
+            sink(Origin(frame) - z + side * shape.radius, Origin(frame) + z + side * shape.radius, rgba);
         break;
     }
     case wem::PhysicsShapeKind::Box: {

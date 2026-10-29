@@ -42,6 +42,7 @@
 #include <whiteout/models/wem/nodes/fields.h>
 #include <whiteout/models/wem/physics/bake.h>
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <optional>
@@ -59,6 +60,20 @@ namespace wem = ::whiteout::models::wem;
 /// above it does and stays with the animation when there is none, as
 /// StarCraft II resolves it. The driver and the editor's colours both read it.
 std::vector<u8> BodyMoves(const wem::PhysicsSet& physics, const wem::NodeTree& tree);
+
+/// How far a sphere's or a capsule's radius reaches per unit of it, on a node
+/// whose frame's rows are @p nodeScale long: neither can be squashed, so the
+/// node gives its least row, as StarCraft II collapses a bone, and the shape's
+/// own matrix its first row for a capsule and its longest for a sphere, which
+/// is what the game reads. The build and every picture of a shape share it.
+/// Inline, so the editor's picking reads it without this library.
+inline f32 RoundShapeScale(const wem::PhysicsShape& shape, const Vector3f& nodeScale) {
+    const auto row = [&](int r) {
+        return Vector3f{shape.transform.data[r][0], shape.transform.data[r][1], shape.transform.data[r][2]}.length();
+    };
+    const f32 own = shape.kind == wem::PhysicsShapeKind::Capsule ? row(0) : (std::max)({row(0), row(1), row(2)});
+    return (std::min)({nodeScale.x, nodeScale.y, nodeScale.z}) * own;
+}
 
 /// A test's seed pose (EDIT_MODE_PHYSICS_REDESIGN.md §14): every frame of
 /// @p frames turned about X by @p tiltX and then about Y by @p tiltY (radians),

@@ -6,6 +6,7 @@
 #include "edit/physics_create.h"
 #include "edit/physics_ragdoll.h"
 #include "edit/physics_tune.h"
+#include "export/pose_stage_physics.h"
 #include "physics_humanoid.h"
 
 #include <catch2/catch_approx.hpp>
@@ -498,6 +499,52 @@ TEST_CASE("the gizmo's scale sizes a shape, never its frame", "[physics][tune]")
     CHECK(hull.points[1].z == Catch::Approx(6.0f));
     for (const PhysicsShape* shape : {&sphere, &box, &cylinder, &hull})
         CHECK(SameReflected(shape->transform, Matrix44f::identity()));
+}
+
+TEST_CASE("StarCraft II's scale goes into a shape's rows, read as the game reads them", "[physics][tune][sc2]") {
+    const auto rows = [](const PhysicsShape& shape) {
+        const auto length = [&](int r) {
+            return Vector3f{shape.transform.data[r][0], shape.transform.data[r][1], shape.transform.data[r][2]}.length();
+        };
+        return Vector3f{length(0), length(1), length(2)};
+    };
+    const Vector3f s{2.0f, 1.0f, 3.0f};
+    PhysicsShape box;
+    box.kind = PhysicsShapeKind::Box;
+    box.halfExtents = {1, 1, 1};
+    edit::ScaleShapeRows(box, s);
+    CHECK(rows(box).x == Catch::Approx(2.0f));
+    CHECK(rows(box).y == Catch::Approx(1.0f));
+    CHECK(rows(box).z == Catch::Approx(3.0f));
+    CHECK(box.halfExtents.x == Catch::Approx(1.0f));
+    // Round, so evenly by the axis that moved most.
+    PhysicsShape sphere;
+    sphere.kind = PhysicsShapeKind::Sphere;
+    sphere.radius = 1.0f;
+    edit::ScaleShapeRows(sphere, s);
+    CHECK(rows(sphere).y == Catch::Approx(3.0f));
+    // A capsule's radius is its first row alone, so the second goes with it.
+    PhysicsShape capsule;
+    capsule.kind = PhysicsShapeKind::Capsule;
+    capsule.radius = 1.0f;
+    capsule.length = 2.0f;
+    edit::ScaleShapeRows(capsule, s);
+    CHECK(rows(capsule).x == Catch::Approx(2.0f));
+    CHECK(rows(capsule).y == Catch::Approx(2.0f));
+    CHECK(rows(capsule).z == Catch::Approx(3.0f));
+    // A hull's rows are read only for their longest: its points take the scale.
+    PhysicsShape hull;
+    hull.kind = PhysicsShapeKind::ConvexHull;
+    hull.points = {Vector3f{1, 1, 1}};
+    edit::ScaleShapeRows(hull, s);
+    CHECK(hull.points[0].z == Catch::Approx(3.0f));
+    CHECK(SameReflected(hull.transform, Matrix44f::identity()));
+
+    // On a bone scaled 1 x 2 x 4, neither round shape can be squashed: the
+    // bone gives its least, the capsule its first row, the sphere its longest.
+    const Vector3f bone{1.0f, 2.0f, 4.0f};
+    CHECK(flakes::RoundShapeScale(capsule, bone) == Catch::Approx(2.0f));
+    CHECK(flakes::RoundShapeScale(sphere, bone) == Catch::Approx(3.0f));
 }
 
 // ---- StarCraft II (EDIT_MODE_SC2_PHYSICS_PLAN.md S8d) ------------------------

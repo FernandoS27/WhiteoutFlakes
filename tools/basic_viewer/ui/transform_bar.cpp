@@ -123,9 +123,10 @@ void TransformBar::Build() {
         ImGui::TextUnformatted(T(tool == edit::TransformTool::Rotate  ? "edit.rotate"
                                  : tool == edit::TransformTool::Scale ? "edit.scale"
                                                                       : "edit.move"));
-        // Nodes' rotation is absolute; Mesh's rotation and scale are offsets.
-        const char* tip = tool == edit::TransformTool::Move ? "transform_bar.move.tip"
-                          : nodes                           ? "transform_bar.rotate.tip"
+        // Nodes' rotation and scale are absolute; Mesh's are offsets.
+        const char* tip = tool == edit::TransformTool::Move     ? "transform_bar.move.tip"
+                          : nodes && tool == edit::TransformTool::Scale ? "transform_bar.scale.tip"
+                          : nodes                               ? "transform_bar.rotate.tip"
                           : tool == edit::TransformTool::Rotate ? "transform_bar.rotate_offset.tip"
                                                                 : "transform_bar.scale_offset.tip";
         const char* format = tool == edit::TransformTool::Move     ? "%.3f"
@@ -232,8 +233,22 @@ bool TransformBar::ReadNodes(const edit::EditSession& session, f32 out[3], const
     const wem::NodeTree& tree = *session.Nodes();
     const std::vector<u32>& selected = session.Selection().Nodes();
     const edit::TransformTool tool = session.Gizmo().tool;
-    if (selected.empty() || tool == edit::TransformTool::Scale)
+    if (selected.empty())
         return false;
+    // The rests' own scale, in percent, where the profile keeps one.
+    if (tool == edit::TransformTool::Scale) {
+        if (!edit::ScalesRests(session.Profile(), tree))
+            return false;
+        const std::vector<u32> roots = edit::DragRoots(tree, selected);
+        Vector3f sum{0, 0, 0};
+        for (const u32 node : roots)
+            sum = sum + tree.nodes[node].local.scale;
+        const Vector3f mean = sum * (100.0f / static_cast<f32>(std::max<usize>(roots.size(), 1)));
+        out[0] = mean.x;
+        out[1] = mean.y;
+        out[2] = mean.z;
+        return true;
+    }
     // The gizmo's rule (the user's Q4): a turn of a node's own frame answers
     // to the profile, and what it means is said beside the tip.
     if (tool == edit::TransformTool::Rotate && tree.rig == wem::RigConvention::PivotRelative) {
@@ -270,6 +285,29 @@ bool TransformBar::ReadNodes(const edit::EditSession& session, f32 out[3], const
 
 void TransformBar::WriteNodes(edit::EditSession& session, u32 axis, f32 from, f32 to) {
     wem::NodeTree& tree = *session.Nodes();
+    if (session.Gizmo().tool == edit::TransformTool::Scale) {
+        // Each root's by the ratio, which is the typed value outright for one
+        // node. None of nothing: a rest scaled to zero loses its turn.
+        if (std::abs(from) < 1e-6f || std::abs(to) < 1e-3f)
+            return;
+        const std::vector<u32> roots = edit::DragRoots(tree, session.Selection().Nodes());
+        std::vector<edit::NodeRestState> before = edit::CaptureNodeRests(tree, edit::NodesTouchedBy(tree, roots));
+        std::vector<wem::Transform> locals;
+        locals.reserve(roots.size());
+        for (const u32 node : roots) {
+            wem::Transform local = tree.nodes[node].local;
+            const f32 by = to / from;
+            const bool even = tree.nodes[node].uniformScaleOnly;
+            local.scale = Vector3f{local.scale.x * (even || axis == 0 ? by : 1.0f),
+                                   local.scale.y * (even || axis == 1 ? by : 1.0f),
+                                   local.scale.z * (even || axis == 2 ? by : 1.0f)};
+            locals.push_back(local);
+        }
+        edit::SetNodeLocals(tree, roots, locals);
+        session.MarkWritten();
+        session.Commit(edit::MakeRestEdit(std::move(before), tree));
+        return;
+    }
     const bool rotating = session.Gizmo().tool == edit::TransformTool::Rotate;
     if (rotating && tree.rig == wem::RigConvention::PivotRelative) {
         // Each root's frame to the angles typed, about its own pivot: an

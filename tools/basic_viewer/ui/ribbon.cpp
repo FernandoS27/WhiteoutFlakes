@@ -25,6 +25,7 @@
 #include "edit/soft_edits.h"
 #include "edit/mesh_edits.h"
 #include "edit/node_commands.h"
+#include "edit/node_edits.h"
 #include "edit/profile_edits.h"
 #include "edit/select_combine.h"
 #include "edit/tvanim.h"
@@ -2416,11 +2417,15 @@ void Ribbon::BuildHierarchyGroup() {
 
 void Ribbon::BuildTransformGroup() {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    // Scale belongs to Animations and Physics: Nodes has no rest scale to
-    // write (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3), and a shape has a size. Out
-    // here, because a folded group runs its body only while its drop-down is open.
+    // Scale belongs to Animations and Physics, where a shape has a size, and
+    // to Nodes under StarCraft alone: a Warcraft III rest has no scale to write
+    // (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3), a StarCraft bind does, and Reposing
+    // poses with Move and Rotate. Out here, because a folded group runs its
+    // body only while its drop-down is open.
     const bool animating = ActiveWorkspace() == Workspace::Animations;
-    const bool scales = animating || ActiveWorkspace() == Workspace::Physics;
+    const bool scalesRests = ActiveWorkspace() == Workspace::Nodes && session && session->Nodes() &&
+                             !ctx_.app.Edit().ReposeOpen() && edit::ScalesRests(session->Profile(), *session->Nodes());
+    const bool scales = animating || ActiveWorkspace() == Workspace::Physics || scalesRests;
     if (session && !scales && session->Gizmo().tool == edit::TransformTool::Scale)
         session->Gizmo().tool = edit::TransformTool::Move;
     ui::RibbonGroup(i18n::tr("ribbon.group.transform"), ui::Icon::Move, [&] {

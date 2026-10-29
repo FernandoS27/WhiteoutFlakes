@@ -109,6 +109,14 @@ PhysicsEdit ClearOverlaps(wem::Document& document, u32 model, std::span<const u3
 /// radius from x and y and its length from z; a hull or a mesh its points.
 /// A capsule stated by its ends is the caller's, as its ends are in the node.
 void ScaleShape(wem::PhysicsShape& shape, const Vector3f& scale);
+/// StarCraft II's Scale: @p scale into @p shape's own matrix rows, the Art
+/// Tools' squashed collider, each kind as the game reads it
+/// (`RoundShapeScale`): a box and a cylinder by every row; a sphere by the
+/// axis that moved most on all three, being round; a capsule's first two rows
+/// together, the first its radius, and its third its length. A hull, a mesh
+/// and a capsule stated by its ends size as `ScaleShape` does: the game reads
+/// only a hull's longest row.
+void ScaleShapeRows(wem::PhysicsShape& shape, const Vector3f& scale);
 PhysicsEdit ScaleShapes(wem::Document& document, u32 model, std::span<const u32> ids, f32 factor);
 /// *Fit ▸ To bone length*: a capsule from each body's bone to its child's
 /// pivot, a sixth as thick as it is long, for a bone that moves no skin. A

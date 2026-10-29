@@ -224,15 +224,15 @@ sb::Polytope PolytopeOf(std::vector<sb::Vec4> points) {
 }
 
 /// @p shape in its body's frame, which is its node's with @p scale taken out:
-/// the points carry the scale, and a sphere or capsule the smallest of it.
-/// A triangle mesh makes none, as in the StarCraft II stage.
+/// the points carry the scale, and a sphere's or capsule's radius
+/// `RoundShapeScale` of it. A triangle mesh makes none, as in the StarCraft II
+/// stage.
 sb::ShapeId AddShape(sb::ShapeStore& shapes, const wem::PhysicsShape& shape, const Vector3f& scale) {
     const auto place = [&](const Vector3f& p) {
         const Vector3f n = Through(shape.transform, p);
         return sb::Vec4{n.x * scale.x, n.y * scale.y, n.z * scale.z, 0.0f};
     };
-    const Vector3f rows = RowLengths(shape.transform);
-    const f32 uniform = (std::min)({scale.x, scale.y, scale.z}) * (std::max)({rows.x, rows.y, rows.z});
+    const f32 uniform = RoundShapeScale(shape, scale);
     std::vector<sb::Vec4> points;
     switch (shape.kind) {
     case wem::PhysicsShapeKind::Box:

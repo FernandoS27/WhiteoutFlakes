@@ -553,6 +553,10 @@ bool TurnsOwnFrame(const NodeTree& tree, u32 node, TurnMode mode) {
     return node < tree.size() && (mode == TurnMode::Orient || tree.children(node).empty());
 }
 
+bool ScalesRests(wem::ProfileId profile, const NodeTree& tree) {
+    return wem::GameOf(profile) == wem::Game::StarCraft && tree.rig == wem::RigConvention::ExplicitBind;
+}
+
 OrientVerdict OrientRefusal(const wem::Document& document, wem::ProfileId profile, const NodeTree& tree, u32 node) {
     OrientVerdict verdict;
     if (node >= tree.size())

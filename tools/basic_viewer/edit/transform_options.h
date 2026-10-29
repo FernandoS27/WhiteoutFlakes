@@ -11,8 +11,9 @@ namespace whiteout::flakes::edit {
 /// `View` is the screen's right and up and the way to the eye, as Blender's.
 /// Last, because the value is what the settings ini holds.
 enum class TransformSpace : u8 { Local, Parent, World, View };
-/// Scale exists in the Animations workspace only: Nodes has no rest scale to
-/// write (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3).
+/// Scale exists in Animations and Physics, and in Nodes under StarCraft alone
+/// (`ScalesRests`): a Warcraft III rest has no scale to write
+/// (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3).
 /// `Chain` is the Animations workspace's alone (EDIT_MODE_READABILITY_DESIGN.md
 /// §10.6): no gizmo, and dragging a bone's marker turns the two bones above it
 /// so it reaches the pointer.

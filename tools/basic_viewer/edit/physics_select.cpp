@@ -3,6 +3,7 @@
 #include "edit/physics_fit.h"
 #include "edit/physics_forces.h"
 #include "edit/select_combine.h"
+#include "export/pose_stage_physics.h"
 
 #include <whiteout/models/m3/physics_cook.h>
 #include <whiteout/models/wem/geometry/attributes.h>
@@ -195,12 +196,14 @@ f32 RayTriangle(const Vector3f& o, const Vector3f& d, const Vector3f& a, const V
 /// Where @p ray first meets @p shape on a node at @p node, or `kNone`.
 f32 RayShape(const PhysicsRay& ray, const wem::PhysicsShape& shape, const Matrix44f& node) {
     const Matrix44f frame = shape.transform * node;
+    const Vector3f nodeScale{RowOf(node, 0).length(), RowOf(node, 1).length(), RowOf(node, 2).length()};
     switch (shape.kind) {
     case wem::PhysicsShapeKind::Sphere:
-        return RaySphere(ray, OriginOf(frame), shape.radius * MeanScale(frame));
+        return RaySphere(ray, OriginOf(frame), shape.radius * RoundShapeScale(shape, nodeScale));
     case wem::PhysicsShapeKind::Capsule: {
         const auto [a, b] = wem::CapsuleEnds(shape);
-        return RayCapsule(ray, transform_point(a, node), transform_point(b, node), shape.radius * MeanScale(node));
+        return RayCapsule(ray, transform_point(a, node), transform_point(b, node),
+                          shape.radius * RoundShapeScale(shape, nodeScale));
     }
     case wem::PhysicsShapeKind::Box:
         return RayBox(ray, Matrix44f::inverse(frame), shape.halfExtents);

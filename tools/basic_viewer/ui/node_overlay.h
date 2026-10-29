@@ -229,7 +229,9 @@ private:
     void FrameNodes(const std::vector<u32>& nodes);
 
     void BeginDrag(const edit::wem::NodeTree& tree, const edit::EditSession& session);
-    void ApplyDrag(edit::wem::NodeTree& tree, const Matrix44f& delta);
+    /// One frame of the drag: its total @p delta (render space), or under Scale
+    /// @p factors along each root's own axes.
+    void ApplyDrag(edit::wem::NodeTree& tree, const Matrix44f& delta, const Vector3f& factors);
     void EndDrag(edit::wem::NodeTree& tree, edit::EditSession& session);
     void CancelDrag();
 
@@ -556,6 +558,10 @@ private:
     std::vector<u32> dragRoots_;
     std::vector<Matrix44f> dragWorld_;     ///< Each root's world bind at the press.
     std::vector<Matrix44f> dragParentInv_; ///< Its effective parent, inverted.
+    /// A Scale of the rests (`edit::ScalesRests`): each root's local at the
+    /// press, its scale multiplied by the drag's.
+    bool dragScale_ = false;
+    std::vector<edit::wem::Transform> dragLocal_;
     /// Everything the edit touches, captured before the first write so the whole
     /// drag undoes as one step.
     std::vector<edit::NodeRestState> dragBefore_;

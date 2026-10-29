@@ -64,7 +64,8 @@ constexpr Command kCommands[] = {
     // The Workshop's Scene Merger places a group with them.
     {H::Move, "move", G::Transform, kEditing | kWorkshop, {K(ImGuiKey_W)}},
     {H::Rotate, "rotate", G::Transform, kEditing | kWorkshop, {K(ImGuiKey_E)}},
-    {H::Scale, "scale", G::Transform, kAnimations | kMesh | kUv | kPhysics | kWorkshop, {K(ImGuiKey_R)}},
+    // In Nodes under StarCraft alone (`edit::ScalesRests`), which the handler asks.
+    {H::Scale, "scale", G::Transform, kNodes | kAnimations | kMesh | kUv | kPhysics | kWorkshop, {K(ImGuiKey_R)}},
     // Bone Edit, 3ds Max's name for the same move (EDIT_MODE_RIGGING_DESIGN.md §1).
     {H::Rigging, "rigging", G::Transform, kNodes, {K(ImGuiKey_B)}},
 
