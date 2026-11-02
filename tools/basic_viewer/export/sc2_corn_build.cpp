@@ -9,6 +9,7 @@
 #include "texture_codec.h"
 #include "texture_io.h"
 
+#include "io/wem/wem_export.h"
 #include "renderer/particle/base/emitter_desc.h"
 #include "renderer/particle/particle_adapters.h"
 #include "renderer/ribbon/ribbon_desc.h"
@@ -18,10 +19,13 @@
 #include <whiteout/models/m3/structures/base.h>
 #include <whiteout/models/wem/anim/channel.h>
 #include <whiteout/models/wem/anim/clip.h>
+#include <whiteout/models/wem/anim/crossing.h>
 #include <whiteout/models/wem/anim/pose.h>
+#include <whiteout/models/wem/anim/rests.h>
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/native/m3_material.h>
 #include <whiteout/models/wem/nodes/emitters.h>
+#include <whiteout/models/wem/retarget.h>
 
 #include <algorithm>
 #include <bit>
@@ -571,11 +575,28 @@ struct Planned {
 
 } // namespace
 
+namespace {
+
+bool IsSystem(const wem::Node& node) {
+    return (node.kind == wem::NodeKind::Sc2ParticleEmitter || node.kind == wem::NodeKind::Sc2RibbonEmitter) &&
+           !node.removed;
+}
+
+/// @p model's systems, in node order.
+std::vector<u32> SystemsOf(const wem::Model& model) {
+    std::vector<u32> out;
+    for (u32 n = 0; n < model.nodes.size(); ++n)
+        if (IsSystem(model.nodes.nodes[n]))
+            out.push_back(n);
+    return out;
+}
+
+} // namespace
+
 bool CarriesSc2Emitters(const wem::Document& document) {
     for (const wem::Model& model : document.models)
         for (const wem::Node& node : model.nodes.nodes)
-            if ((node.kind == wem::NodeKind::Sc2ParticleEmitter || node.kind == wem::NodeKind::Sc2RibbonEmitter) &&
-                !node.removed)
+            if (IsSystem(node))
                 return true;
     return false;
 }
@@ -998,6 +1019,9 @@ void CrossSc2EmittersToCorn(wem::Document& staged, const wem::Document& source, 
             corn.replaceableId = 1;
         node.kind = wem::NodeKind::Wc3CornEmitter;
         node.payload = corn;
+        // Warcraft III HD's, even where a set added from StarCraft II left the
+        // system out (profile_edits.h).
+        node.profiles |= wem::ProfileBit(wem::ProfileId::Wc3Reforged) | wem::ProfileBit(wem::ProfileId::Wc3Definitive);
         ApplySc2CornLanes(staged, p.model, p.node, p.lanes);
         ++placed;
     }
@@ -1009,6 +1033,128 @@ void CrossSc2EmittersToCorn(wem::Document& staged, const wem::Document& source, 
                          std::to_string(built) +
                          " PopcornFX effect(s); " + std::to_string(refused) + " refused (cornsyrup: " +
                          context.tool.identity + ")");
+}
+
+bool IsSc2CornTwin(const wem::NodeTree& nodes, u32 n) {
+    if (n >= nodes.size())
+        return false;
+    const wem::Node& node = nodes.nodes[n];
+    return node.kind == wem::NodeKind::Wc3CornEmitter && !node.removed && node.parent < nodes.size() &&
+           IsSystem(nodes.nodes[node.parent]);
+}
+
+u32 AddSc2CornTwins(wem::Document& document, wem::ProfileId profile, const CornBuildContext& context,
+                    io::IContentProvider* provider, wem::Diagnostics& diagnostics) {
+    const wem::ProfileMask bit = wem::ProfileBit(profile);
+    // A twin a deleted set left is out of this one until its system builds again.
+    for (wem::Model& model : document.models)
+        for (u32 n = 0; n < model.nodes.size(); ++n)
+            if (IsSc2CornTwin(model.nodes, n))
+                model.nodes.nodes[n].profiles &= ~bit;
+    if (!CarriesSc2Emitters(document))
+        return 0;
+
+    // Staged as the `.mdx` export stages it, so the effects and their lanes are
+    // the ones it builds: Warcraft III's lengths, rig and read rule.
+    io::WemStagingOptions staging;
+    staging.rescale = wem::RescaleFactorBetween(document.defaultProfile, profile);
+    wem::Document staged;
+    const io::WemStagingResult prepared = io::PrepareWemExport(document, profile, staged, staging);
+    if (!prepared.ok()) {
+        diagnostics.warn(wem::DiagCode::LossyKindConversion,
+                         "no StarCraft II particle system was built: this model " + prepared.error);
+        return 0;
+    }
+    if (prepared.document != &staged)
+        staged = *prepared.document;
+    // The systems either side, in order: the retarget's helpers fall between
+    // them, never among them.
+    std::vector<std::vector<u32>> mine, theirs;
+    for (u32 m = 0; m < document.models.size() && m < staged.models.size(); ++m) {
+        mine.push_back(SystemsOf(document.models[m]));
+        theirs.push_back(SystemsOf(staged.models[m]));
+    }
+    CrossSc2EmittersToCorn(staged, document, context, provider, diagnostics);
+
+    const std::vector<u32> clipMap = MapClips(document, staged);
+    u32 made = 0;
+    for (u32 m = 0; m < mine.size(); ++m) {
+        const wem::Model& from = staged.models[m];
+        const wem::CrossingTolerance tolerance = wem::TolerancesOf(from);
+        for (std::size_t k = 0; k < mine[m].size() && k < theirs[m].size(); ++k) {
+            const u32 system = mine[m][k];
+            const wem::Node& built = from.nodes.nodes[theirs[m][k]];
+            wem::Model& model = document.models[m];
+            if (built.kind != wem::NodeKind::Wc3CornEmitter || built.name != model.nodes.nodes[system].name)
+                continue;
+            u32 twin = kNone;
+            for (u32 n = 0; n < model.nodes.size() && twin == kNone; ++n)
+                if (model.nodes.nodes[n].parent == system && IsSc2CornTwin(model.nodes, n))
+                    twin = n;
+            if (twin == kNone) {
+                const wem::Node& owner = model.nodes.nodes[system];
+                wem::Node node;
+                node.name = owner.name + "_PopcornFX";
+                node.kind = wem::NodeKind::Wc3CornEmitter;
+                node.parent = system;
+                node.pivot = owner.pivot;
+                node.poses.assign(model.nodes.poseSchema.size(), node.local);
+                // An identity child binds where its parent does.
+                node.poseMatrices = owner.poseMatrices;
+                twin = model.nodes.add(std::move(node));
+            } else {
+                std::vector<u32> old;
+                for (const wem::AnimChannel& channel : model.animChannels.channels)
+                    if (channel.target.kind == wem::TrackTarget::Kind::Node && channel.target.node == twin)
+                        old.push_back(channel.id);
+                for (const u32 id : old)
+                    RemoveCornChannel(document, m, id);
+            }
+            model.nodes.nodes[twin].payload = built.payload;
+            model.nodes.nodes[twin].profiles = bit;
+
+            // The lanes, each restated for the rule its clip here reads by.
+            for (const wem::AnimChannel& lane : from.animChannels.channels) {
+                if (lane.target.kind != wem::TrackTarget::Kind::Node || lane.target.node != theirs[m][k] ||
+                    lane.target.channel == wem::Channel::Translation ||
+                    lane.target.channel == wem::Channel::Rotation || lane.target.channel == wem::Channel::Scale)
+                    continue;
+                wem::AnimChannel channel = lane;
+                channel.id = model.animChannels.nextFreeId();
+                channel.target.node = twin;
+                const std::vector<u8> rest = wem::RestValue(staged, m, lane);
+                for (u32 c = 0; c < document.clips.size(); ++c) {
+                    if (clipMap[c] == kNone || document.clips[c].model != m)
+                        continue;
+                    const wem::Clip& clip = staged.clips[clipMap[c]];
+                    wem::Clip& into = document.clips[c];
+                    for (const wem::SubTrackContainer& container : clip.containers)
+                        for (const wem::SubTrack& track : container.subTracks) {
+                            if (track.channel != lane.id)
+                                continue;
+                            wem::SubTrack keyed = clip.readRule == into.readRule
+                                                      ? track
+                                                      : wem::RestateTrack(clip, track, lane.valueType, lane.target,
+                                                                          into.readRule, tolerance, rest);
+                            keyed.channel = channel.id;
+                            if (into.containers.empty())
+                                into.containers.emplace_back();
+                            into.containers[0].subTracks.push_back(std::move(keyed));
+                        }
+                }
+                model.animChannels.add(channel);
+            }
+            ++made;
+        }
+    }
+    return made;
+}
+
+void SetAsideSc2CornTwins(wem::Document& document) {
+    for (wem::Model& model : document.models)
+        for (u32 n = 0; n < model.nodes.size(); ++n)
+            if (IsSc2CornTwin(model.nodes, n))
+                model.nodes.nodes[n].profiles = 0;
 }
 
 } // namespace whiteout::flakes

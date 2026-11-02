@@ -1315,7 +1315,7 @@ f32 ScalarAt(const wem::Clip& clip, const wem::AnimChannel& channel, f32 t) {
 
 } // namespace
 
-void CrossSc2LayerFades(wem::Document& document, wem::Diagnostics& out) {
+void CrossSc2LayerFades(wem::Document& document, wem::Diagnostics& out, wem::ProfileId into) {
     for (u32 mi = 0; mi < document.models.size(); ++mi) {
         wem::Model& model = document.models[mi];
         wem::ProfileId source = wem::ProfileId::Sc2;
@@ -1385,7 +1385,7 @@ void CrossSc2LayerFades(wem::Document& document, wem::Diagnostics& out) {
 
             wem::AnimChannel colour;
             colour.target.kind = wem::TrackTarget::Kind::MaterialLayer;
-            colour.target.material.profile = source;
+            colour.target.material.profile = into != wem::ProfileId::Count ? into : source;
             colour.target.material.slot = slot;
             colour.target.sub = wem::kWholeMaterial;
             colour.target.channel = wem::Channel::Color;
@@ -1464,12 +1464,14 @@ void CrossSc2LayerFades(wem::Document& document, wem::Diagnostics& out) {
     }
 }
 
-void LeaveOutSc2Displacement(wem::Document& document, wem::Diagnostics& out) {
+void LeaveOutSc2Displacement(wem::Document& document, wem::Diagnostics& out, wem::ProfileId only) {
     // Every Warcraft III bit, and the source's, which a later derive copies.
     wem::ProfileMask drop = wem::ProfileBit(wem::ProfileId::Sc2) | wem::ProfileBit(wem::ProfileId::Heroes);
     for (u32 p = 0; p < static_cast<u32>(wem::ProfileId::Count); ++p)
         if (wem::IsWc3(static_cast<wem::ProfileId>(p)))
             drop |= wem::ProfileBit(static_cast<wem::ProfileId>(p));
+    if (only != wem::ProfileId::Count)
+        drop = wem::ProfileBit(only);
     for (u32 m = 0; m < document.models.size(); ++m) {
         wem::Model& model = document.models[m];
         const wem::ProfileMaterialSet* set = model.setFor(wem::ProfileId::Sc2);

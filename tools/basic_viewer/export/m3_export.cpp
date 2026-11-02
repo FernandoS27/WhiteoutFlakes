@@ -28,6 +28,7 @@
 #include <whiteout/models/m3/engine_compat.h>
 #include <whiteout/models/m3/writer.h>
 #include <whiteout/models/mdx/parser.h>
+#include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/physics/crossing.h>
 #include <whiteout/textures/texture.h>
@@ -1064,6 +1065,21 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         return report;
     wem::Document& document = *exported;
     const io::ExportProgress& progress = io::ProgressOr(subject.progress);
+    // Authored as Warcraft III, whichever game is the main profile now: its
+    // emitters, cameras and hit tests cross, and its conventions are restated.
+    const bool warcraft = wem::IsWc3(document.assetSource());
+    // Cameras and hit tests read a parsed `.mdx` (`CrossEffects`): the drawn
+    // one, or, for a document drawn as an `.m3`, the one it writes.
+    std::optional<::whiteout::mdx::Model> written;
+    const ::whiteout::mdx::Model* source = nullptr;
+    if (warcraft && options.effects) {
+        if (const auto* mdx = dynamic_cast<const io::MdxModelAdapter*>(subject.source)) {
+            source = &mdx->SourceModel();
+        } else if (auto made = wem::MdxConverter{}.toMdx(document, document.assetSource()); made.ok()) {
+            written = std::move(*made);
+            source = &*written;
+        }
+    }
     const auto cancelled = [&] {
         if (!progress.Cancelled())
             return false;
@@ -1079,6 +1095,7 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     wc3.tileset = request.tileset;
     wc3.sharpenTeamKey = options.sharpenTeamKey;
     wc3.standardRefs = options.standardRefs;
+    wc3.restateMaterials = !document.carries(wem::ProfileId::Sc2) && !document.carries(wem::ProfileId::Heroes);
     Wc3ToSc2Result restated =
         RestateWc3AsSc2(document, subject.provider, report.diagnostics, wc3);
 
@@ -1113,19 +1130,11 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         plans = PlanTextures(document, io::PathToUtf8(subject.outPath.stem()),
                              GameTextures(subject.provider, options.profile), report.textures);
 
-    const bool warcraft = wem::IsWc3(document.defaultProfile);
-
     // Unconditional: it also puts emitter nodes back under their parents, which
     // their bones need whether or not anything rides them.
     if (warcraft)
         ::whiteout::models::cross::PrepareWc3Effects(document, report.diagnostics,
                                                      options.effects);
-    // Cameras and hit tests still read the parsed `.mdx` (`CrossEffects`).
-    const ::whiteout::mdx::Model* source = nullptr;
-    if (warcraft && options.effects) {
-        if (const auto* mdx = dynamic_cast<const io::MdxModelAdapter*>(subject.source))
-            source = &mdx->SourceModel();
-    }
 
     io::M3ExportOptions m3Options;
     m3Options.profile = options.profile;
@@ -1176,6 +1185,13 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
 
     StateTargetVolume(restated, converted, *converted.model);
 
+    // A native block names its textures by path, which the plan's repoint of
+    // the document does not reach: a StarCraft set *Add* made holds one per
+    // material.
+    for (const TexturePlan& plan : plans)
+        if (plan.sourceKey[0] != '#')
+            RenameM3TexturePath(*converted.model, plan.sourceKey, plan.outName);
+
     if (source != nullptr && converted.staged)
         CrossEffects(*source, converted, report);
 
@@ -1217,7 +1233,7 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
 } // namespace
 
 void RestateClipNamesForM3(wem::Document& document, wem::Diagnostics& diagnostics) {
-    if (wem::IsWc3(document.defaultProfile))
+    if (wem::IsWc3(document.assetSource()))
         RenameSequencesForSc2(document, diagnostics);
     RestateD3SequenceNames(document, diagnostics);
     RestateM2SequenceNames(document, diagnostics);

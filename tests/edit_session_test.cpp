@@ -204,13 +204,13 @@ TEST_CASE("a Warcraft III document is editable, and says why when it is not", "[
         CHECK(edit::EditRefusalFor(document, wem::ProfileId::Diablo3) == edit::EditRefusal::Profile);
     }
 
-    SECTION("shown as StarCraft II, its pivots would be retargeted") {
-        // In scope, but not carried, and once carried still a Warcraft III rig:
-        // S9 converts one, until then it is refused with its reason.
+    SECTION("shown as StarCraft II, its pivots are kept") {
+        // In scope, but not carried; once carried, a Warcraft III rig is edited
+        // under StarCraft II as it is (design D2): the view restates it exactly.
         CHECK(edit::EditRefusalFor(document, wem::ProfileId::Sc2) == edit::EditRefusal::Derived);
         wem::Document both = document;
         REQUIRE(wem::DeriveProfile(both, both.defaultProfile, wem::ProfileId::Sc2).ok);
-        CHECK(edit::EditRefusalFor(both, wem::ProfileId::Sc2) == edit::EditRefusal::Retargeted);
+        CHECK(edit::EditRefusalFor(both, wem::ProfileId::Sc2) == edit::EditRefusal::None);
     }
 
     SECTION("a StarCraft II document on its own explicit binds") {

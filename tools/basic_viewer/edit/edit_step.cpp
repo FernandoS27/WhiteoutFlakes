@@ -86,7 +86,8 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const SkinEdit&) { return false; },
                           [](const SkinSetupEdit&) { return false; },
                           [](const NewPartEdit&) { return false; },
-                          [](const ProfileEdit&) { return false; },
+                          // A move to Warcraft III may restate the rig with helpers.
+                          [](const ProfileEdit& profile) { return profile.renumbersNodes; },
                           [](const RigEdit&) { return false; },
                           [](const DisplayEdit&) { return false; },
                           [](const LodExportEdit&) { return false; },

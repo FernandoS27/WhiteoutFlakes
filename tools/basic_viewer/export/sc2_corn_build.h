@@ -33,4 +33,23 @@ void CrossSc2EmittersToCorn(::whiteout::models::wem::Document& staged,
 /// Whether @p document holds a StarCraft II particle system.
 bool CarriesSc2Emitters(const ::whiteout::models::wem::Document& document);
 
+/// Whether node @p n of @p nodes is a StarCraft II system's PopcornFX twin
+/// (`AddSc2CornTwins`): a CORN node right under the system.
+bool IsSc2CornTwin(const ::whiteout::models::wem::NodeTree& nodes, u32 n);
+
+/// @p profile, a Warcraft III HD set just added to a StarCraft II document,
+/// given what an `.mdx` export makes of its particle systems and ribbons. Each
+/// one the export writes as a CORN node gets a twin: a child at identity that
+/// @p profile alone holds, its effect built under @p context's folder and its
+/// lanes keyed in the document's own clips. The systems stay StarCraft's, and
+/// under @p profile each stands as the helper its twin hangs off; a system
+/// with a twin already keeps that node. Returns how many have one.
+u32 AddSc2CornTwins(::whiteout::models::wem::Document& document, ::whiteout::models::wem::ProfileId profile,
+                    const CornBuildContext& context, io::IContentProvider* provider,
+                    ::whiteout::models::wem::Diagnostics& diagnostics);
+
+/// Every twin out of every set: what an export that crosses the systems
+/// itself writes in their place.
+void SetAsideSc2CornTwins(::whiteout::models::wem::Document& document);
+
 } // namespace whiteout::flakes

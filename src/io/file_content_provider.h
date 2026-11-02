@@ -136,6 +136,12 @@ public:
     ProductId Game() const;
     void SetGame(ProductId game);
 
+    // The game a path the active one misses is read from next, `Neutral` for
+    // none, and `SetGame` clears it. A model drawn as one game but authored in
+    // another reads its own maps from the active game and the drawn game's
+    // stock maps, replaceables and light rig from this one.
+    void SetFallbackGame(ProductId game);
+
     // Auto-detected install root for @p game, from the ctor's game-finder scan.
     // Empty when that product was not found. Read-only; never reflects user
     // overrides. `Heroes` is reached through @ref HotsPath, not here — it

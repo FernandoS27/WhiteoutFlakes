@@ -5,12 +5,17 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/profile_edits.h"
+#include "export/corn_effect_build.h"
+#include "export/sc2_corn_build.h"
 #include "io/wem/wem_profiles.h"
 #include "localization.h"
+#include "settings_ini.h"
+#include "ui/hotkeys.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 #include "ui/workspace_layout.h"
+#include "whiteout/flakes/util/path_utf8.h"
 
 #include <imgui.h>
 
@@ -82,6 +87,83 @@ void ProfilePanel::Build() {
         Note("profiles.panel.independent");
     }
     ImGui::End();
+    BuildCrossPopup(*session);
+}
+
+void ProfilePanel::RequestAdd(wem::ProfileId profile, wem::ProfileId from) {
+    // Asked wherever the crossing bakes; Classic made from StarCraft does not.
+    const bool toWc3 = wem::IsWc3Hd(profile) && wem::IsStarCraft(from);
+    if (!toWc3 && !(wem::IsStarCraft(profile) && wem::IsWc3(from))) {
+        ctx_.app.Edit().AddProfile(profile, from);
+        return;
+    }
+    crossRequested_ = true;
+    crossProfile_ = profile;
+    crossFrom_ = from;
+    // Looked for once per asking, not per frame: looking runs the program.
+    crossCornSyrup_ = toWc3 && FindCornSyrup(io::FsPathFromUtf8(LoadCornSyrupPath())).has_value();
+}
+
+void ProfilePanel::BuildCrossPopup(edit::EditSession& session) {
+    if (crossRequested_) {
+        ImGui::OpenPopup("##profile.cross");
+        crossRequested_ = false;
+    }
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (!ImGui::BeginPopupModal("##profile.cross", nullptr,
+                                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
+        return;
+    ViewerApp& app = ctx_.app;
+    char title[256];
+    std::snprintf(title, sizeof(title), T("profiles.cross.title"), T(edit::ProfileNameKey(crossProfile_)),
+                  T(edit::ProfileNameKey(crossFrom_)));
+    ImGui::TextUnformatted(title);
+    ImGui::Separator();
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0f);
+    // StarCraft made from Warcraft III bakes maps alone: no particles to build.
+    const bool toWc3 = wem::IsWc3(crossProfile_);
+    Note(toWc3 ? "profiles.cross.prompt" : "profiles.cross.prompt_sc2");
+    ImGui::Spacing();
+    // Both write beside the model, so neither is offered without a folder.
+    const bool beside = app.Edit().WritesBeside();
+    bool textures = beside && crossTextures_;
+    ImGui::BeginDisabled(!beside);
+    if (ImGui::Checkbox(T("profiles.cross.textures"), &textures))
+        crossTextures_ = textures;
+    ImGui::EndDisabled();
+    Note(toWc3 ? "profiles.cross.textures_hint" : "profiles.cross.textures_hint_sc2");
+    bool particles = false;
+    if (toWc3) {
+        ImGui::Spacing();
+        const bool systems = CarriesSc2Emitters(session.Document());
+        const bool offered = beside && systems && crossCornSyrup_;
+        particles = offered && crossParticles_;
+        ImGui::BeginDisabled(!offered);
+        if (ImGui::Checkbox(T("profiles.cross.particles"), &particles))
+            crossParticles_ = particles;
+        ImGui::EndDisabled();
+        Note(!systems           ? "profiles.cross.no_systems"
+             : !crossCornSyrup_ ? "dialog.mdx.particles_no_cornsyrup"
+                                : "dialog.mdx.particles_sc2_hint");
+    }
+    if (!beside)
+        Note("profiles.cross.no_folder");
+    ImGui::PopTextWrapPos();
+    ImGui::Separator();
+    const bool confirm = ImGui::Button(T("profiles.add"), ImVec2(ui::kDialogButtonWidth, 0.0f)) ||
+                         hotkeys::Pressed(hotkeys::Hotkey::Apply);
+    ImGui::SameLine();
+    const bool cancel =
+        ImGui::Button(T("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f)) || hotkeys::Pressed(hotkeys::Hotkey::Cancel);
+    if (confirm) {
+        edit::CrossingChoices choices;
+        choices.textures = textures;
+        choices.particles = particles;
+        app.Edit().AddProfile(crossProfile_, crossFrom_, &choices);
+    }
+    if (confirm || cancel)
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
 }
 
 void ProfilePanel::BuildList(edit::EditSession& session) {
@@ -186,8 +268,12 @@ void ProfilePanel::BuildDetails(edit::EditSession& session) {
         }
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", T("profiles.derive_from.tip"));
+        if (wem::IsStarCraft(profile) && wem::IsWc3(from))
+            Note("profiles.detail.crosses");
+        else if (wem::IsWc3(profile) && wem::IsStarCraft(from))
+            Note("profiles.detail.crosses_wc3");
         if (CommandButton("profiles.add", "profiles.add.tip", edit::CanAddProfile(document, profile, from)))
-            app.Edit().AddProfile(profile, from);
+            RequestAdd(profile, from);
         // Reforged and Definitive hold the same materials, so one is made of
         // the other by name alone, and so do StarCraft II and Heroes: offered
         // where there is one to rename. On its own line: the label names a
@@ -202,6 +288,14 @@ void ProfilePanel::BuildDetails(edit::EditSession& session) {
                                                                     : "profiles.convert.tip"));
         }
         return;
+    }
+    // What Make Active will do, said before it is pressed: across games it is
+    // a conversion, or the undo of the one that left this profile.
+    if (wem::GameOf(profile) != wem::GameOf(document.defaultProfile) && profile != wem::ProfileId::Generic) {
+        const bool back = edit::CursorBeforeMove(session, profile) != edit::kNoMove;
+        Note(back ? "profiles.detail.moves_back" : "profiles.detail.moves");
+        if (!back && edit::MoveRestatesRig(document, profile))
+            Note("profiles.detail.restates");
     }
     if (CommandButton("profiles.activate", "profiles.activate.tip",
                       edit::CanActivateProfile(document, profile, session.Profile())))

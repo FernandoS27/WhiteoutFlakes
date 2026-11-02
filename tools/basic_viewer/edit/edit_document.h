@@ -44,6 +44,7 @@ struct WemMdxOptions; // io/wem/wem_profiles.h
 // What the service's functions pass on, and the header that defines each.
 namespace whiteout::flakes::edit {
 struct BoneReduceState;            // bone_reduce_tool.h
+struct CrossingChoices;            // profile_edits.h
 struct DonorModel;                 // workshop_donor.h
 struct EditDefaults;               // edit_defaults.h
 class EditSession;                 // edit_session.h
@@ -517,8 +518,14 @@ public:
     /// Add @p profile's material set, derived from @p from's; Delete one; and
     /// make one the profile the session edits and draws. Each commits one
     /// journal entry and says what came of it in @ref Status. Make Active
-    /// rebuilds at once: the picture is another file from that moment.
-    bool AddProfile(::whiteout::models::wem::ProfileId profile, ::whiteout::models::wem::ProfileId from);
+    /// rebuilds at once: the picture is another file from that moment. A set
+    /// added from the other game's writes what @p choices says, all of it
+    /// when null.
+    bool AddProfile(::whiteout::models::wem::ProfileId profile, ::whiteout::models::wem::ProfileId from,
+                    const edit::CrossingChoices* choices = nullptr);
+    /// Whether a set added from the other game's has a folder to write its
+    /// maps and effects in: the model's, or the `.wem`'s it saves to.
+    bool WritesBeside() const;
     bool RemoveProfile(::whiteout::models::wem::ProfileId profile);
     bool ActivateProfile(::whiteout::models::wem::ProfileId profile);
     /// Convert: the Reforged set becomes @p profile, Definitive, or the other

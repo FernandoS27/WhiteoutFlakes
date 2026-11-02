@@ -116,6 +116,8 @@ struct FileContentProvider::Impl {
     // ProductId: SetGame writes it under the exclusive lock while a worker may
     // be reading it to pick a slot.
     std::atomic<ProductId> active{ProductId::Wc3};
+    // Where a path the active game misses is read next (`SetFallbackGame`).
+    std::atomic<ProductId> fallback{ProductId::Neutral};
 
     std::string hotsInstallPath; // active Heroes root, for the Sc2 product
 
@@ -217,11 +219,16 @@ struct FileContentProvider::Impl {
     //        task. Borrowed for the duration of the call only — it lives on
     //        the task body's stack, which is why it is a parameter and not a
     //        member the host installs once.
-    void EnsureStorage(bool demanded = false, ProgressMonitor* progress = nullptr) {
+    // @param game The slot to realise; `Neutral` is the active one.
+    void EnsureStorage(bool demanded = false, ProgressMonitor* progress = nullptr,
+                       ProductId game = ProductId::Neutral) {
+        const auto slot = [&]() -> GameSlot& {
+            return game == ProductId::Neutral ? Slot() : games[static_cast<usize>(game)];
+        };
         // Lock-free fast path. Failed and Cancelled are terminal for a read —
         // returning here is what stops every subsequent miss re-attempting a
         // multi-second open that already answered.
-        switch (Slot().state.load(std::memory_order_acquire)) {
+        switch (slot().state.load(std::memory_order_acquire)) {
         case StorageState::Open:
         case StorageState::Failed:
             return;
@@ -234,7 +241,7 @@ struct FileContentProvider::Impl {
         }
 
         std::unique_lock sg(storageMu);
-        GameSlot& s = Slot();
+        GameSlot& s = slot();
         // Re-checked under the lock: another thread may have finished the open
         // while this one was queued on the mutex.
         switch (s.state.load(std::memory_order_relaxed)) {
@@ -309,6 +316,12 @@ struct FileContentProvider::Impl {
                     EnsureStorage();
                     std::shared_lock sg(storageMu);
                     ReadStorage(req->ref.path, result);
+                }
+                const ProductId other = fallback.load(std::memory_order_acquire);
+                if (!result.ok && other != ProductId::Neutral && other != active.load(std::memory_order_acquire)) {
+                    EnsureStorage(false, nullptr, other);
+                    std::shared_lock sg(storageMu);
+                    ReadStorage(req->ref.path, result, &games[static_cast<usize>(other)]);
                 }
             }
 
@@ -389,9 +402,10 @@ struct FileContentProvider::Impl {
         }
     }
 
-    // The archive half, run only when ReadDisk missed.
-    void ReadStorage(const std::string& path, RequestResult& out) const {
-        const auto& storage = Slot().storage;
+    // The archive half, run only when ReadDisk missed: the active game's, or
+    // @p slot's.
+    void ReadStorage(const std::string& path, RequestResult& out, const GameSlot* slot = nullptr) const {
+        const auto& storage = (slot ? *slot : Slot()).storage;
         if (!storage)
             return;
         SourceRead hit;
@@ -798,8 +812,16 @@ ProductId FileContentProvider::Game() const {
     return impl_->active;
 }
 
+void FileContentProvider::SetFallbackGame(ProductId game) {
+    std::unique_lock sg(impl_->storageMu);
+    if (game != ProductId::Neutral)
+        impl_->Configure(game);
+    impl_->fallback = game;
+}
+
 void FileContentProvider::SetGame(ProductId game) {
     std::unique_lock sg(impl_->storageMu);
+    impl_->fallback = ProductId::Neutral;
     if (impl_->active == game)
         return;
     // Nothing is invalidated and nothing is opened. Each product's install

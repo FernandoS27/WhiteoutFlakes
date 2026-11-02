@@ -32,7 +32,10 @@
 #include "edit/tpose_edits.h"
 #include "edit/wheel_commands.h"
 #include "edit/physics_tune.h"
+#include "export/corn_effect_build.h"
 #include "export/pose_stage_physics.h"
+#include "export/sc2_corn_build.h"
+#include "export/wc3_to_sc2_export.h"
 #include "edit/profile_edits.h"
 #include "edit/workshop_donor.h"
 #include "export/lod_simplify.h"
@@ -251,6 +254,18 @@ DocumentState* StateOf(DocumentManager& documents, const edit::EditSession* sess
         if (Document* doc = documents.At(i); doc && doc->state.edit.get() == session)
             return &doc->state;
     return nullptr;
+}
+
+/// The file the session writes beside: the `.wem` it saves to, else the file
+/// it was opened from, while its folder is there; empty for neither.
+std::filesystem::path BesideFile(const edit::EditSession& session, const DocumentState& state) {
+    std::error_code error;
+    if (!session.SavePath().empty() && std::filesystem::is_directory(session.SavePath().parent_path(), error))
+        return session.SavePath();
+    const std::filesystem::path& model = state.modelPath;
+    if (!model.empty() && model.is_absolute() && std::filesystem::is_directory(model.parent_path(), error))
+        return model;
+    return {};
 }
 
 /// Whether the actor on screen stays through a step that takes mesh @p mesh
@@ -670,6 +685,59 @@ bool EditService::Enter() {
         const DocumentState* owner = StateOf(*documents, session);
         return owner && KeepsActor(*owner, mesh, from, to);
     });
+    // A set added from the other game's is made as that game's export makes
+    // it, its baked maps and effects written beside the model.
+    state.edit->State<edit::ProfileHooks>().crossing = [documents = &documents_, session = state.edit.get()](
+                                                          wem::Document& document, wem::ProfileId profile,
+                                                          const edit::CrossingChoices& choices,
+                                                          wem::Diagnostics& report) {
+        Document* doc = nullptr;
+        for (i32 i = 0; i < documents->Count() && !doc; ++i)
+            if (Document* at = documents->At(i); at && at->state.edit.get() == session)
+                doc = at;
+        if (!doc)
+            return false;
+        const std::filesystem::path beside = BesideFile(*session, doc->state);
+        if (wem::IsWc3(profile)) {
+            const Wc3SetCrossing crossed = CrossMaterialsToWc3(document, profile, doc->provider.get(),
+                                                               beside.parent_path(), report, choices.textures);
+            if (!crossed.ok) {
+                report.warn(wem::DiagCode::Unspecified, crossed.error);
+                return false;
+            }
+            std::printf("[viewer] %d baked map(s) written\n", crossed.written);
+            if (!choices.particles || !wem::IsWc3Hd(profile) || !CarriesSc2Emitters(document))
+                return true;
+            const std::optional<CornSyrupTool> tool = FindCornSyrup(io::FsPathFromUtf8(LoadCornSyrupPath()));
+            if (beside.empty() || !tool) {
+                report.warn(wem::DiagCode::LossyKindConversion,
+                            beside.empty() ? "the PopcornFX effects have no folder to go in"
+                                           : "cornsyrup.exe was not found (Settings, or --cornsyrup); no StarCraft "
+                                             "II particle system or ribbon was built");
+                return true;
+            }
+            CornBuildContext context;
+            context.tool = *tool;
+            context.outputDir = beside.parent_path();
+            context.modelStem = io::PathToUtf8(beside.stem());
+            // The sheets are baked beside the effects; a set's own maps are
+            // the textures choice's.
+            context.writeTexture = [](u32) { return true; };
+            std::printf("[viewer] %u PopcornFX twin(s) made\n",
+                        AddSc2CornTwins(document, profile, context, doc->provider.get(), report));
+            return true;
+        }
+        Wc3ToSc2Options options;
+        options.bake = choices.textures;
+        const Sc2SetCrossing crossed =
+            CrossMaterialsToSc2(document, profile, doc->provider.get(), beside.parent_path(), report, options);
+        if (!crossed.ok)
+            report.warn(wem::DiagCode::Unspecified, crossed.error);
+        else
+            std::printf("[viewer] %d material(s) restated, %d block(s), %d baked map(s) written\n", crossed.restated,
+                        crossed.blocks, crossed.written);
+        return crossed.ok;
+    };
     // The rig the model's actor fits, before any edit moves a bone under it.
     edit::NoteFaceFxRig(*state.edit);
     // A `.wem` on disk is what the buffer is a copy of, so Save writes back to
@@ -2768,7 +2836,12 @@ void EditService::SyncIfStale() {
 
 // ---- The Profiles workspace ------------------------------------------------------
 
-bool EditService::AddProfile(wem::ProfileId profile, wem::ProfileId from) {
+bool EditService::WritesBeside() const {
+    const Document* doc = documents_.Active();
+    return doc && doc->state.edit && !BesideFile(*doc->state.edit, doc->state).empty();
+}
+
+bool EditService::AddProfile(wem::ProfileId profile, wem::ProfileId from, const edit::CrossingChoices* choices) {
     edit::EditSession* session = Session();
     if (!session)
         return false;
@@ -2779,8 +2852,9 @@ bool EditService::AddProfile(wem::ProfileId profile, wem::ProfileId from) {
         return false;
     }
     wem::Diagnostics report;
-    edit::ProfileEdit add =
-        edit::AddProfile(session->Document(), profile, from, session->Profile(), &report);
+    edit::ProfileEdit add = edit::AddProfile(session->Document(), profile, from, session->Profile(), &report,
+                                             &session->State<edit::ProfileHooks>().crossing,
+                                             choices ? *choices : edit::CrossingChoices{});
     if (add.empty()) {
         std::snprintf(line, sizeof(line), i18n::tr("profiles.status.add_failed"),
                       i18n::tr(edit::ProfileNameKey(profile)), i18n::tr(edit::ProfileNameKey(from)));
@@ -2836,9 +2910,17 @@ bool EditService::ActivateProfile(wem::ProfileId profile) {
         return false;
     }
     session->Settle();
-    // A move to another game converts the clips, and says what it did.
     wem::Diagnostics report;
-    session->Commit(edit::ActivateProfile(session->Document(), profile, session->Profile(), &report));
+    // Straight back across games is the undo of the move, exact where a
+    // conversion back is not (WEM_ANIMATION_RUNTIME_DESIGN.md §3.7).
+    if (const usize back = edit::CursorBeforeMove(*session, profile); back != edit::kNoMove) {
+        while (session->JournalCursor() > back && session->Undo()) {
+        }
+    } else {
+        // A move to another game converts the clips and the units, and says
+        // what it did.
+        session->Commit(edit::ActivateProfile(session->Document(), profile, session->Profile(), &report));
+    }
     // Another profile is another file in another render mode: rebuilt now,
     // rather than a quarter-second behind the button.
     RebuildActor(*doc);

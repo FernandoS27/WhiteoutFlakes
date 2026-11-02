@@ -8,6 +8,7 @@
 // and keys its fresnel. So the two sets differ, each animates, and one section
 // is drawn by Reforged only.
 
+#include "edit/edit_scope.h"
 #include "edit/edit_session.h"
 #include "edit/profile_edits.h"
 
@@ -15,11 +16,13 @@
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/native/m3_material.h>
 #include <whiteout/models/wem/reflect_bytes.h>
+#include <whiteout/models/wem/retarget.h>
 #include <whiteout/models/wem/validate.h>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <unordered_set>
 #include <variant>
@@ -599,6 +602,105 @@ TEST_CASE("Moving the main profile to another game converts every clip in one en
     CHECK(wem::SameReflected(f.Doc(), original));
     REQUIRE(f.session.Redo());
     CHECK(wem::SameReflected(f.Doc(), converted));
+}
+
+TEST_CASE("Moving to another game restates the units, keeps the textures' game, and goes back by undo",
+          "[profile_edits][convert]") {
+    Fixture f;
+    f.Doc().declare(wem::ProfileId::Sc2);
+    f.Model().nodes.nodes.front().local.translation = Vector3f{10.0f, 0.0f, 0.0f};
+    const wem::Document original = f.Doc();
+    const wem::ProfileId main = original.defaultProfile;
+    const wem::ProfileId edited = f.session.Profile();
+    REQUIRE(original.assetProfile == wem::ProfileId::Count);
+
+    REQUIRE(f.session.Commit(edit::MakeMainProfile(f.Doc(), wem::ProfileId::Sc2, f.session.Profile())));
+    // StarCraft II's unit is a hundred of Warcraft III's.
+    CHECK(std::abs(f.Model().nodes.nodes.front().local.translation.x - 0.1f) < 1e-6f);
+    CHECK(f.Doc().assetProfile == main);
+    CHECK(f.Doc().assetSource() == main);
+    // Nothing edited since, so making the old profile active again is the
+    // move's undo, and it gives the document back to the byte.
+    CHECK(edit::CursorBeforeMove(f.session, edited) == f.session.JournalCursor() - 1);
+    CHECK(edit::CursorBeforeMove(f.session, kDefinitive) == edit::kNoMove);
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+    CHECK(edit::CursorBeforeMove(f.session, edited) == edit::kNoMove);
+}
+
+TEST_CASE("A StarCraft II set added from Warcraft III is edited through the blocks it exports as",
+          "[profile_edits][sc2]") {
+    Fixture f;
+    const wem::Document original = f.Doc();
+    REQUIRE(f.Add(wem::ProfileId::Sc2, kReforged));
+    const wem::ProfileMaterialSet* set = f.Model().setFor(wem::ProfileId::Sc2);
+    REQUIRE(set != nullptr);
+    CHECK(std::any_of(set->materials.begin(), set->materials.end(),
+                      [](const wem::Material& material) { return material.nativeKind() == wem::NativeKind::M3; }));
+    // The Warcraft III set is the one it was.
+    CHECK(wem::ReflectBytes(*f.Model().setFor(kReforged)) == wem::ReflectBytes(*original.models.front().setFor(kReforged)));
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+}
+
+TEST_CASE("A StarCraft II rig moved to Warcraft III is restated with pivots, and goes back by undo",
+          "[profile_edits][convert]") {
+    // A StarCraft II document: an explicit-bind rig, StarCraft II its main
+    // profile, and a Reforged set carried beside it.
+    wem::Document document = Convert();
+    edit::AddProfile(document, wem::ProfileId::Sc2, kReforged, kReforged);
+    document.models.front().nodes.nodes.front().local.translation = Vector3f{10.0f, 0.0f, 0.0f};
+    REQUIRE(wem::RetargetSkeleton(document, wem::ProfileId::Sc2).ok);
+    REQUIRE(document.models.front().nodes.rig == wem::RigConvention::ExplicitBind);
+    document.defaultProfile = wem::ProfileId::Sc2;
+    edit::EditSession session{std::move(document), wem::ProfileId::Sc2};
+    const wem::Document original = session.Document();
+    const usize nodes = original.models.front().nodes.size();
+
+    // Refused as it stands, and offered as the move that restates it.
+    CHECK(edit::EditRefusalFor(original, kReforged) == edit::EditRefusal::Retargeted);
+    CHECK(edit::MoveRestatesRig(original, kReforged));
+    CHECK_FALSE(edit::MoveRestatesRig(original, wem::ProfileId::Heroes));
+    CHECK(edit::CanActivateProfile(original, kReforged, wem::ProfileId::Sc2) == edit::ProfileRefusal::None);
+
+    edit::ProfileEdit move = edit::ActivateProfile(session.Document(), kReforged, session.Profile());
+    REQUIRE(move.restatesRig);
+    const bool renumbers = move.renumbersNodes;
+    CHECK(renumbers == (session.Document().models.front().nodes.size() != nodes));
+    const u32 numbering = session.Numbering();
+    REQUIRE(session.Commit(std::move(move)));
+    CHECK((session.Numbering() != numbering) == renumbers);
+    CHECK(session.Profile() == kReforged);
+    CHECK(session.Document().models.front().nodes.rig == wem::RigConvention::PivotRelative);
+    CHECK(edit::EditRefusalFor(session.Document(), kReforged) == edit::EditRefusal::None);
+    CHECK(ExportsAs(session.Document(), kReforged));
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), original));
+}
+
+TEST_CASE("A Warcraft III set added from StarCraft II is crossed with what the dialog chose", "[profile_edits][sc2]") {
+    wem::Document document = Convert();
+    edit::AddProfile(document, wem::ProfileId::Sc2, kReforged, kReforged);
+    edit::RemoveProfile(document, kReforged, wem::ProfileId::Sc2);
+    REQUIRE_FALSE(document.carries(kReforged));
+    std::vector<std::pair<wem::ProfileId, edit::CrossingChoices>> asked;
+    const edit::MaterialCrossing crossing = [&](wem::Document&, wem::ProfileId profile,
+                                                const edit::CrossingChoices& choices, wem::Diagnostics&) {
+        asked.emplace_back(profile, choices);
+        return false;
+    };
+    edit::CrossingChoices choices;
+    choices.particles = false;
+    REQUIRE_FALSE(edit::AddProfile(document, kReforged, wem::ProfileId::Sc2, wem::ProfileId::Sc2, nullptr,
+                                   &crossing, choices)
+                      .empty());
+    REQUIRE(asked.size() == 1);
+    CHECK(asked.front().first == kReforged);
+    CHECK(asked.front().second.textures);
+    CHECK_FALSE(asked.front().second.particles);
+    // Within a game nothing is crossed, and nothing asked.
+    REQUIRE_FALSE(edit::AddProfile(document, kDefinitive, kReforged, wem::ProfileId::Sc2, nullptr, &crossing).empty());
+    CHECK(asked.size() == 1);
 }
 
 TEST_CASE("A move within Warcraft III converts nothing", "[profile_edits][convert]") {

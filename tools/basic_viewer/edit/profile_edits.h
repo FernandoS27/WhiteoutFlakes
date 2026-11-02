@@ -22,12 +22,16 @@
 #include <whiteout/models/wem/profile.h>
 
 #include <array>
+#include <functional>
+#include <memory>
 #include <utility>
 #include <vector>
 
 namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
+
+class EditSession;
 
 /// The profiles the workspace offers, in the order its list shows them: the
 /// Warcraft III profiles the editor edits, the two HD ones together, then
@@ -134,11 +138,21 @@ struct ProfileEdit {
     wem::ProfileId activeAfter = wem::ProfileId::Generic;
     ProfileAxisState before, after;
     /// Whether the main profile moved to another game, which converts every
-    /// clip of another rule (WEM_ANIMATION_RUNTIME_DESIGN.md §3.7): the clips
-    /// are then kept whole on both sides, and put back before the axis state,
-    /// whose material tracks go back by their places in them.
+    /// clip of another rule (WEM_ANIMATION_RUNTIME_DESIGN.md §3.7) and states
+    /// every length in the new game's units.
     bool converts = false;
-    std::vector<wem::Clip> clipsBefore, clipsAfter;
+    /// The factor that move restated every length by; 1 for any other step.
+    f32 rescale = 1.0f;
+    /// Whether that move restated an explicit-bind rig with pivots, and
+    /// whether the restatement inserted helpers, which moves node numbers.
+    bool restatesRig = false;
+    bool renumbersNodes = false;
+    /// The whole document either side of a step that crosses games: a move
+    /// of the main profile, or a set added from the other game's. A rescale
+    /// run backwards would not come back byte-identical in float32
+    /// (`SceneImageEdit`'s reason), and a crossing writes textures and
+    /// channels the axis state does not hold. Null for every other step.
+    std::shared_ptr<const wem::Document> imageBefore, imageAfter;
 
     bool empty() const {
         return op == ProfileOp::None;
@@ -147,12 +161,41 @@ struct ProfileEdit {
 
 // ---- The commands -------------------------------------------------------------------
 
+/// What a set added from the other game's writes beside the model, as the
+/// export's dialog asks it: the baked maps, and into Warcraft III HD the
+/// particle systems built as PopcornFX.
+struct CrossingChoices {
+    bool textures = true;
+    bool particles = true;
+};
+
+/// What makes one game's set out of the other's beyond the derive: the
+/// export's own material crossing, which the host owns, since it bakes maps
+/// and writes them beside the model (`CrossMaterialsToSc2`,
+/// `CrossMaterialsToWc3`), and into Warcraft III HD its PopcornFX
+/// (`AddSc2CornTwins`). False when it made nothing: a StarCraft set then
+/// takes the blocks its derived materials export as, and a Warcraft III one
+/// stays as derived, crossed by its export.
+using MaterialCrossing =
+    std::function<bool(wem::Document&, wem::ProfileId, const CrossingChoices&, wem::Diagnostics&)>;
+
 /// Add: @p profile's set derived from @p from's in every model, drawn by every
 /// section @p from draws, and declared. @p report receives what the derive
 /// cost: it is always lossy, and a derive with forty notes is still a success.
-/// Empty when refused.
+/// A set added from the other game's holds none of that game's own node kinds
+/// (`wem::CarriesNodeKind`): a Warcraft III emitter is not a StarCraft II node
+/// until an export crosses it. A set added from the other game's goes through
+/// @p crossing with @p choices; a StarCraft one is then edited through its
+/// `.m3` blocks. Empty when refused.
 ProfileEdit AddProfile(wem::Document& document, wem::ProfileId profile, wem::ProfileId from,
-                       wem::ProfileId active, wem::Diagnostics* report = nullptr);
+                       wem::ProfileId active, wem::Diagnostics* report = nullptr,
+                       const MaterialCrossing* crossing = nullptr, const CrossingChoices& choices = {});
+
+/// The host's half of the commands, in the session's slot (`EditSession::State`)
+/// so the workspace and the command registry run the same one.
+struct ProfileHooks {
+    MaterialCrossing crossing;
+};
 
 /// Delete: @p profile's set gone from every model, with its bit on every
 /// section and every channel that animated it, and the profile undeclared. The
@@ -175,14 +218,31 @@ ProfileEdit ConvertProfile(wem::Document& document, wem::ProfileId profile, wem:
                            wem::Diagnostics* report = nullptr);
 
 /// Make Active without the workspace's refusals: @p profile becomes the main
-/// profile, and when that moves the document to another game every clip of
-/// another rule converts (`wem::ConvertClips`) in the same entry. What Make
-/// Active does once it has said yes, and what StarCraft II editing will offer.
+/// profile, and when that moves the document to another game, in the same
+/// entry, an explicit-bind rig is restated with pivots where @p profile edits
+/// those (`wem::RetargetSkeleton`, as an export stages it), every clip of
+/// another rule converts (`wem::ConvertClips`) and every length is restated in
+/// the new game's units (`wem::RescaleDocument`). The textures stay where they
+/// were read from (`Document::assetProfile`). Empty when the rig would not
+/// restate.
 ProfileEdit MakeMainProfile(wem::Document& document, wem::ProfileId profile, wem::ProfileId active,
                             wem::Diagnostics* report = nullptr);
 
+/// Whether making @p profile the main profile restates @p document's rig: a
+/// move to another game, one that edits pivots, of an explicit-bind rig. The
+/// other way keeps the pivots, which StarCraft II edits as they are (D2).
+bool MoveRestatesRig(const wem::Document& document, wem::ProfileId profile);
+
 void Undo(wem::Document& document, const ProfileEdit& edit, u32 model);
 void Redo(wem::Document& document, const ProfileEdit& edit, u32 model);
+
+/// The journal cursor before the Make Active that moved the document from
+/// @p profile to another game, when that is the last step applied (selections
+/// aside): making @p profile active again is then its undo, which gives every
+/// clip and length back exactly where a conversion back would not (§3.7).
+/// `kNoMove` otherwise.
+inline constexpr usize kNoMove = ~usize{0};
+usize CursorBeforeMove(const EditSession& session, wem::ProfileId profile);
 
 // ---- The view ---------------------------------------------------------------------
 

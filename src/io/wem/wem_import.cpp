@@ -363,15 +363,14 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
     result.profile = profile;
     result.product = ProductForWemProfile(profile);
     result.hd = WemProfileIsHd(profile);
-    // The profile the GEOMETRY and the texture keys belong to, which is not
+    // The profiles the GEOMETRY and the texture keys belong to, which are not
     // necessarily the one being opened: the derive below restates a material
-    // set and never touches a vertex or a key. `defaultProfile` rather than
-    // the derive source, because a document that carries both sets still has
-    // its geometry in the units of the game it came from — every importer
-    // stamps this and nothing else answers the question.
-    const wem::ProfileId authored = parsed.document.defaultProfile;
-    result.assetProduct = ProductForWemProfile(authored);
-    result.worldScale = wem::Profile(authored).sceneScale;
+    // set and never touches a vertex or a key. The geometry is in the main
+    // profile's units, which a move to another game restates; the texture keys
+    // name the storage of the game the document was authored in, which no move
+    // changes (`Document::assetSource`).
+    result.assetProduct = ProductForWemProfile(parsed.document.assetSource());
+    result.worldScale = wem::Profile(parsed.document.defaultProfile).sceneScale;
 
     // An open leaves the geometry in the units it was authored in and stamps
     // `worldScale` above; only a WRITTEN file has to be rescaled, which is what

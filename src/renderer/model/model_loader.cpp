@@ -2630,6 +2630,12 @@ wem::ProfileId ModelLoader::SettleWemProfile(const io::WemDocument& document, we
                              document.name.c_str(), ProductName(product), ProductName(was));
             }
         }
+        // A shared provider still reading the last spawn's asset game finds
+        // this game's own data too: the light rig below is read before this
+        // document's spawn settles the provider (`SpawnWemSource`).
+        if (auto* files = dynamic_cast<io::FileContentProvider*>(rs_.Scene().ActiveContentProvider());
+            files && files->Game() != product)
+            files->SetFallbackGame(product);
         // The same commitment AddModelByPath makes, for the same reason: a
         // Warcraft III `.wem` is Warcraft III content, and the day/night rig
         // and the environment probes are realised by nothing but a spawn. A
@@ -2691,8 +2697,12 @@ Actor* ModelLoader::SpawnWemSource(const io::WemDocument& document, const io::We
     // right one several frames later. The next model added resets it, which is
     // the same one-game-per-scene rule every other path already follows.
     if (built.assetProduct != ProductId::Neutral && built.assetProduct != rs_.Scene().Product()) {
-        if (auto* files = dynamic_cast<io::FileContentProvider*>(provider))
+        if (auto* files = dynamic_cast<io::FileContentProvider*>(provider)) {
             files->SetGame(built.assetProduct);
+            // What the drawn game itself supplies -- its stock maps, its
+            // replaceables, its light rig -- is still read from it.
+            files->SetFallbackGame(rs_.Scene().Product());
+        }
     }
 
     Actor* actor = SpawnUnitFromSource(built.source, initialTm, respawn_.handle);

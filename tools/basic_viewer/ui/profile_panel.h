@@ -34,14 +34,27 @@ public:
     void Select(::whiteout::models::wem::ProfileId profile) {
         selected_ = profile;
     }
+    /// Add @p profile derived from @p from. Where the crossing bakes it first
+    /// asks, as the export's dialog does: into Warcraft III HD from StarCraft,
+    /// whether to bake the maps and build the particles as PopcornFX; into
+    /// StarCraft from Warcraft III, whether to bake the maps.
+    void RequestAdd(::whiteout::models::wem::ProfileId profile, ::whiteout::models::wem::ProfileId from);
 
 private:
     void BuildList(edit::EditSession& session);
     void BuildDetails(edit::EditSession& session);
+    void BuildCrossPopup(edit::EditSession& session);
 
     UiContext& ctx_;
     ::whiteout::models::wem::ProfileId selected_ = ::whiteout::models::wem::ProfileId::Count;
     ::whiteout::models::wem::ProfileId from_ = ::whiteout::models::wem::ProfileId::Count;
+    // The Add the popup asks about, and its answers so far.
+    bool crossRequested_ = false;
+    ::whiteout::models::wem::ProfileId crossProfile_ = ::whiteout::models::wem::ProfileId::Count;
+    ::whiteout::models::wem::ProfileId crossFrom_ = ::whiteout::models::wem::ProfileId::Count;
+    bool crossCornSyrup_ = false;
+    bool crossTextures_ = true;
+    bool crossParticles_ = true;
 };
 
 } // namespace whiteout::flakes

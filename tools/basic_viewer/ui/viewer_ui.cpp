@@ -5358,6 +5358,12 @@ bool ViewerUI::OpenProfilesForShot(std::string_view panel) {
         ribbon_.HoldPopupOpen("##profileadd");
         return true;
     }
+    if (panel == "edit-profiles-cross") {
+        const wem::ProfileId profile = wem::IsWc3(active) ? wem::ProfileId::Sc2 : wem::ProfileId::Wc3Reforged;
+        profilePanel_.Select(profile);
+        profilePanel_.RequestAdd(profile, active);
+        return true;
+    }
     if (panel == "edit-profiles-generic") {
         profilePanel_.Select(wem::ProfileId::Generic);
         return app.Edit().AddProfile(wem::ProfileId::Generic, active);

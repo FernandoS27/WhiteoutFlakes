@@ -191,6 +191,8 @@
 // profile made active, derived first where the model lacks it),
 // edit-profiles-deleted (the inactive Warcraft III profile deleted),
 // edit-profiles-definitive (the HD set converted to the other HD profile),
+// edit-profiles-cross (the Add across games asking what to write: Reforged's
+// from StarCraft, StarCraft II's from Warcraft III),
 // edit-uv (the UV workspace as it opens: the window, the panel), edit-uv-window
 // (the window framed on the biggest island, selected), edit-uv-layout (that,
 // with every card of the panel unfolded), edit-uv-seams (the Cut

@@ -81,8 +81,12 @@ EditRefusal EditRefusalFor(const wem::Document& document, wem::ProfileId profile
         return EditRefusal::NoModel;
     if (!document.carries(profile))
         return EditRefusal::Derived;
-    // A Warcraft III rig shown as StarCraft II is retargeted; S9 converts it.
-    if (document.models.front().nodes.rig != EditedRig(profile))
+    // A Warcraft III rig keeps its pivots under StarCraft II (design D2): the
+    // view restates it exactly and adds no node. The other way may add
+    // `_stretch` helpers the drawn file cannot number, so the move to Warcraft
+    // III restates the document itself (`MoveRestatesRig`).
+    const wem::RigConvention rig = document.models.front().nodes.rig;
+    if (rig != EditedRig(profile) && !(wem::IsStarCraft(profile) && rig == wem::RigConvention::PivotRelative))
         return EditRefusal::Retargeted;
     return EditRefusal::None;
 }

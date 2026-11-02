@@ -104,14 +104,19 @@ Sc2PbrBakeResult BakeSc2AsReforgedPbr(::whiteout::models::wem::Document& documen
 /// @brief Carry the fades of StarCraft II's layer multipliers, which no MDX
 ///        layer track holds, as the geoset colour (and, under alpha blending,
 ///        alpha) of the slot. Run before the Warcraft III set is derived: the
-///        derive copies the tracks across.
+///        derive copies the tracks across. Or after, with @p into the derived
+///        set's profile, which the tracks are then made for.
 void CrossSc2LayerFades(::whiteout::models::wem::Document& document,
-                        ::whiteout::models::wem::Diagnostics& out);
+                        ::whiteout::models::wem::Diagnostics& out,
+                        ::whiteout::models::wem::ProfileId into = ::whiteout::models::wem::ProfileId::Count);
 
 /// @brief Leave out of a Warcraft III file every section a StarCraft II
 ///        displacement material draws: it warps what is behind it, and drawn
-///        as anything else its normal map shows as an opaque colour.
+///        as anything else its normal map shows as an opaque colour. Out of
+///        @p only's set alone when given, else out of every Warcraft III set
+///        and the source's, which a later derive copies.
 void LeaveOutSc2Displacement(::whiteout::models::wem::Document& document,
-                             ::whiteout::models::wem::Diagnostics& out);
+                             ::whiteout::models::wem::Diagnostics& out,
+                             ::whiteout::models::wem::ProfileId only = ::whiteout::models::wem::ProfileId::Count);
 
 } // namespace whiteout::flakes

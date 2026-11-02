@@ -1026,8 +1026,16 @@ void EditSession::FollowMeshes(const EditStep& step, bool forward) {
 }
 
 void EditSession::FollowProfile(const EditStep& step, bool forward) {
-    if (const auto* profile = std::get_if<ProfileEdit>(&step.kind))
-        profile_ = forward ? profile->activeAfter : profile->activeBefore;
+    const auto* profile = std::get_if<ProfileEdit>(&step.kind);
+    if (!profile)
+        return;
+    profile_ = forward ? profile->activeAfter : profile->activeBefore;
+    // A move to another game restated every length; the size a shape is made
+    // at is one of the document's.
+    if (profile->rescale != 1.0f) {
+        Vector3f& size = ElementToolState().primitiveSize;
+        size = size * (forward ? profile->rescale : 1.0f / profile->rescale);
+    }
 }
 
 void EditSession::FollowPresence() {

@@ -67,12 +67,16 @@ CommandResult ProfileAdd(CommandContext& context, const json::Value& json) {
     Args args(json, session);
     const wem::ProfileId profile = ProfileArg(args, "profile");
     const wem::ProfileId from = args.Has("from") ? ProfileArg(args, "from") : session.Profile();
+    CrossingChoices choices;
+    choices.textures = args.Bool("textures", true);
+    choices.particles = args.Bool("particles", true);
     if (!args.Ok())
         return args.Failed();
     if (const ProfileRefusal refusal = CanAddProfile(session.Document(), profile, from); refusal != ProfileRefusal::None)
         return Refusal(refusal);
     wem::Diagnostics report;
-    ProfileEdit edit = AddProfile(session.Document(), profile, from, session.Profile(), &report);
+    ProfileEdit edit = AddProfile(session.Document(), profile, from, session.Profile(), &report,
+                                  &session.State<ProfileHooks>().crossing, choices);
     if (edit.empty())
         return CommandResult::Fail("The profile could not be derived from " + std::string(wem::ToString(from)) + ".");
     return ProfileDone(session, std::move(edit), report,
@@ -102,10 +106,26 @@ CommandResult ProfileActivate(CommandContext& context, const json::Value& json) 
     if (const ProfileRefusal refusal = CanActivateProfile(session.Document(), profile, session.Profile());
         refusal != ProfileRefusal::None)
         return Refusal(refusal);
+    const std::string now = "Editing " + std::string(wem::ToString(profile)) +
+                            " now; it is the main profile, the one the file opens as.";
+    // Straight back across games is the undo of the move, exact where a
+    // conversion back is not.
+    if (const usize back = CursorBeforeMove(session, profile); back != kNoMove) {
+        while (session.JournalCursor() > back && session.Undo()) {
+        }
+        CommandResult result;
+        result.data = ProfilesNow(session);
+        result.text = now + " The move here was undone, so nothing converted.";
+        return result;
+    }
     wem::Diagnostics report;
-    return ProfileDone(session, ActivateProfile(session.Document(), profile, session.Profile(), &report), report,
-                       "Editing " + std::string(wem::ToString(profile)) + " now; it is the main profile, the one the "
-                       "file opens as.");
+    ProfileEdit edit = ActivateProfile(session.Document(), profile, session.Profile(), &report);
+    const bool moved = edit.converts;
+    const bool restated = edit.restatesRig;
+    return ProfileDone(session, std::move(edit), report,
+                       now + (moved ? " Every clip was converted and every length restated in its game's units."
+                                    : "") +
+                           (restated ? " The skeleton was restated with pivots." : ""));
 }
 
 CommandResult ProfileConvert(CommandContext& context, const json::Value& json) {
@@ -313,16 +333,26 @@ CommandResult ReposeTurn(CommandContext& context, const json::Value& json) {
 void RegisterProfileCommands(CommandRegistry& r) {
     const std::string profile =
         R"("profile":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic","generic","sc2","heroes"]})";
-    r.Add("profile_add", "Add a profile to the document, derived from another it carries (the edited one by default).",
+    r.Add("profile_add",
+          "Add a profile to the document, derived from another it carries (the edited one by default). StarCraft II "
+          "or Heroes added from a Warcraft III profile is made as a StarCraft II export makes it, its baked maps "
+          "written beside the model (`textures` false bakes none), and each material gets the .m3 block "
+          "material_m3 edits. A Warcraft III "
+          "profile added from StarCraft II or Heroes is made as an .mdx export makes it the same way: into Reforged "
+          "or Definitive, `textures` bakes its maps and `particles` builds each particle system and ribbon as a "
+          "PopcornFX effect with cornsyrup.exe, a CORN child of the system that profile alone holds (both default "
+          "true).",
           R"({"type":"object","properties":{)" + profile +
-              R"(,"from":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic","generic","sc2","heroes"]}},"required":["profile"],"additionalProperties":false})",
+              R"(,"from":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic","generic","sc2","heroes"]},"textures":{"type":"boolean"},"particles":{"type":"boolean"}},"required":["profile"],"additionalProperties":false})",
           {}, ProfileAdd);
     r.Add("profile_remove", "Remove a profile, its materials and their keys; not the one being edited.",
           R"({"type":"object","properties":{)" + profile + R"(},"required":["profile"],"additionalProperties":false})",
           {.destructive = true}, ProfileRemove);
     r.Add("profile_activate",
-          "Edit another profile the document carries; it becomes the main one, the profile the file opens as (its "
-          "clips convert when the game changes).",
+          "Edit another profile the document carries; it becomes the main one, the profile the file opens as. When "
+          "the game changes, every clip converts to its rules and every length to its units, and a StarCraft "
+          "skeleton moving to Warcraft III is restated with pivots (a bone that shears gains a `_stretch` helper); "
+          "straight back with nothing edited between undoes the move instead.",
           R"({"type":"object","properties":{)" + profile + R"(},"required":["profile"],"additionalProperties":false})",
           {.idempotent = true}, ProfileActivate);
     r.Add("profile_convert",

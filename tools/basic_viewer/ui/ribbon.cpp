@@ -810,7 +810,7 @@ void Ribbon::BuildProfilesGroup() {
                 if (ImGui::MenuItem(i18n::tr(edit::ProfileNameKey(profile)), nullptr, false,
                                     refusal == edit::ProfileRefusal::None)) {
                     profilePanel_.Select(profile);
-                    ctx_.app.Edit().AddProfile(profile, from);
+                    profilePanel_.RequestAdd(profile, from);
                 }
                 why(refusal, "profiles.add.tip");
             }

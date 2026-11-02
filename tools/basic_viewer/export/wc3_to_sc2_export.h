@@ -45,8 +45,10 @@
 #include <whiteout/models/wem/document.h>
 #include <whiteout/textures/texture.h>
 
+#include <filesystem>
 #include <map>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -77,6 +79,13 @@ struct Wc3ToSc2Options {
     /// and the `Vol_Target` targeting volume (WC3_TO_SC2_COMPLETION_PLAN.md
     /// C3.2-C3.3).
     bool standardRefs = true;
+    /// Rebuild the StarCraft II set from the Reforged one (the inverse bake).
+    /// Off for a document that carries a StarCraft set of its own: *Add* made
+    /// it as this pass would, and what it holds since is the user's.
+    bool restateMaterials = true;
+    /// Off, nothing is baked: no Reforged material is rebuilt, and the team
+    /// plate and glow keep their replaceable. An *Add* with its textures off.
+    bool bake = true;
 };
 
 /// What the pass produced beyond the document edits.
@@ -97,7 +106,8 @@ struct Wc3ToSc2Result {
 };
 
 /// @brief Restate a Warcraft III document's conventions for a StarCraft II
-///        export, in place. A no-op for a document that is not Warcraft III.
+///        export, in place. A no-op for a document not authored as Warcraft III
+///        (`Document::assetSource`).
 Wc3ToSc2Result RestateWc3AsSc2(::whiteout::models::wem::Document& document,
                                io::IContentProvider* provider,
                                ::whiteout::models::wem::Diagnostics& diagnostics,
@@ -110,6 +120,53 @@ Wc3ToSc2Result RestateWc3AsSc2(::whiteout::models::wem::Document& document,
 ///        once its clips carry Warcraft III's names. Returns how many changed.
 int RenameSequencesForSc2(::whiteout::models::wem::Document& document,
                           ::whiteout::models::wem::Diagnostics& diagnostics);
+
+/// What `CrossMaterialsToSc2` made.
+struct Sc2SetCrossing {
+    bool ok = false;
+    /// Why nothing was made; empty when `ok`.
+    std::string error;
+    int restated = 0; ///< Reforged materials the inverse bake rebuilt.
+    int blocks = 0;   ///< Materials given the `.m3` block the export writes.
+    int written = 0;  ///< Baked maps written beside the model.
+};
+
+/// @brief @p profile's set of @p document, derived from a Warcraft III one,
+///        made what a StarCraft II export of the document makes it: the
+///        replaceables resolved and the Reforged materials rebuilt on a copy
+///        (`RestateWc3AsSc2`'s material half), every material given its `.m3`
+///        block (`M3Converter::adoptNativeBlocks`), and the set grafted back
+///        with the channels that animate it. Nothing else of the document moves.
+///
+/// The baked maps are written under @p folder, at the paths the set names them
+/// by. With no folder and something baked, nothing is made; without
+/// `options.bake`, nothing is baked.
+Sc2SetCrossing CrossMaterialsToSc2(::whiteout::models::wem::Document& document,
+                                   ::whiteout::models::wem::ProfileId profile, io::IContentProvider* provider,
+                                   const std::filesystem::path& folder,
+                                   ::whiteout::models::wem::Diagnostics& diagnostics,
+                                   const Wc3ToSc2Options& options = {});
+
+/// What `CrossMaterialsToWc3` made.
+struct Wc3SetCrossing {
+    bool ok = false;
+    std::string error; ///< Why nothing was made; empty when `ok`.
+    int written = 0;   ///< Baked maps written beside the model.
+};
+
+/// @brief The other way: @p profile's set, just derived from a StarCraft II or
+///        Heroes one, made what an `.mdx` export of the document makes it. The
+///        layer fades become the slot's colour (`CrossSc2LayerFades`), the
+///        displacement sections leave the set (`LeaveOutSc2Displacement`), and
+///        an HD set's maps are baked as Reforged's (`BakeSc2AsReforgedPbr`)
+///        and written under @p folder. Nothing of the StarCraft set moves.
+///
+/// An HD set with no folder for its maps is left as derived. Without
+/// @p textures nothing is baked, as an export with its textures off.
+Wc3SetCrossing CrossMaterialsToWc3(::whiteout::models::wem::Document& document,
+                                   ::whiteout::models::wem::ProfileId profile, io::IContentProvider* provider,
+                                   const std::filesystem::path& folder,
+                                   ::whiteout::models::wem::Diagnostics& diagnostics, bool textures = true);
 
 /// Warcraft III's hero glow ramp in white, RGBA8 at the size the renderer
 /// synthesizes it. Nothing when the ramp would not decode.

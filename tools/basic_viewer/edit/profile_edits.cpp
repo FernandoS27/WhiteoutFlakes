@@ -1,8 +1,10 @@
 #include "edit/profile_edits.h"
 
+#include "edit/edit_journal.h"
 #include "edit/edit_scope.h"
 
 #include <whiteout/models/wem/anim/crossing.h>
+#include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/materials/ops.h>
 #include <whiteout/models/wem/native/m3_material.h>
 #include <whiteout/models/wem/retarget.h>
@@ -14,6 +16,11 @@
 namespace whiteout::flakes::edit {
 
 namespace {
+
+/// Two games, neither of them the neutral set every reader takes.
+bool CrossesGames(wem::ProfileId from, wem::ProfileId to) {
+    return from != wem::ProfileId::Generic && to != wem::ProfileId::Generic && wem::GameOf(from) != wem::GameOf(to);
+}
 
 bool IsMaterialChannel(const wem::AnimChannelTable& table, u32 id) {
     const wem::AnimChannel* channel = table.find(id);
@@ -135,6 +142,13 @@ bool DeriveSet(wem::Document& document, wem::ProfileId profile, wem::ProfileId f
             for (wem::MeshSection& section : mesh.sections)
                 if ((section.profiles & source) != 0)
                     section.profiles |= wem::ProfileBit(profile);
+    // Across games a node of the source game's own kinds stays out of the new
+    // set: each game's emitters apart, and the export crosses the other's.
+    if (CrossesGames(from, profile))
+        for (wem::Model& model : document.models)
+            for (wem::Node& node : model.nodes.nodes)
+                if (!wem::CarriesNodeKind(profile, node.kind))
+                    node.profiles &= ~wem::ProfileBit(profile);
     return true;
 }
 
@@ -203,7 +217,54 @@ void ConvertToGame(wem::Document& document, wem::Game from, wem::Game to, wem::D
         report->append(diagnostics);
 }
 
+/// @p profile made the main profile of a document whose main profile is of
+/// another game: the rig restated where the new game edits pivots, the clips
+/// converted, every length restated in its units, and the textures left naming
+/// the storage they were read from. The factor and the rig go in @p edit.
+/// False when the rig would not restate, the document then half-written.
+bool MoveToGame(wem::Document& document, wem::ProfileId profile, ProfileEdit& edit, wem::Diagnostics* report) {
+    const wem::ProfileId from = document.defaultProfile;
+    // First, as an export stages it: the retarget samples the clips under the
+    // rule they were keyed for.
+    if (MoveRestatesRig(document, profile)) {
+        const wem::SkeletonRetargetResult rig = wem::RetargetSkeleton(document, DrawnProfile(profile));
+        if (report)
+            report->append(rig.diagnostics);
+        if (!rig.ok)
+            return false;
+        // A model with no nodes has nothing to restate but still names a rig.
+        for (wem::Model& model : document.models)
+            model.nodes.rig = wem::RigConvention::PivotRelative;
+        edit.restatesRig = true;
+        edit.renumbersNodes = rig.nodesInserted > 0;
+    }
+    ConvertToGame(document, wem::GameOf(from), wem::GameOf(profile), report);
+    const f32 factor = wem::RescaleFactorBetween(from, profile);
+    if (factor != 1.0f) {
+        // A move speed in the units the new game states one in, as an export's.
+        const wem::RescaleResult rescaled =
+            wem::RescaleDocument(document, factor, factor * wem::MoveSpeedUnitsBetween(from, profile));
+        if (report)
+            report->append(rescaled.diagnostics);
+    }
+    if (document.assetProfile == wem::ProfileId::Count)
+        document.assetProfile = from;
+    document.defaultProfile = profile;
+    ReportLayering(document, report);
+    edit.rescale = factor;
+    return true;
+}
+
 } // namespace
+
+bool MoveRestatesRig(const wem::Document& document, wem::ProfileId profile) {
+    if (wem::GameOf(document.defaultProfile) == wem::GameOf(profile) ||
+        EditedRig(profile) != wem::RigConvention::PivotRelative)
+        return false;
+    return std::any_of(document.models.begin(), document.models.end(), [](const wem::Model& model) {
+        return model.nodes.rig != wem::RigConvention::PivotRelative;
+    });
+}
 
 bool WorkspaceProfile(wem::ProfileId profile) {
     return std::find(kWorkspaceProfiles.begin(), kWorkspaceProfiles.end(), profile) !=
@@ -282,8 +343,10 @@ ProfileRefusal CanActivateProfile(const wem::Document& document, wem::ProfileId 
     if (profile == active)
         return ProfileRefusal::AlreadyActive;
     // §1.1's predicate itself, so the Edit button and this one cannot disagree
-    // about what the editor can draw.
-    if (EditRefusalFor(document, profile) != EditRefusal::None)
+    // about what the editor can draw. A rig the move restates is drawn as the
+    // pivots it becomes.
+    const EditRefusal refusal = EditRefusalFor(document, profile);
+    if (refusal != EditRefusal::None && !(refusal == EditRefusal::Retargeted && MoveRestatesRig(document, profile)))
         return ProfileRefusal::NotEditable;
     return ProfileRefusal::None;
 }
@@ -332,19 +395,34 @@ std::vector<ProfileRow> ProfileRows(const wem::Document& document, u32 model, we
 }
 
 ProfileEdit AddProfile(wem::Document& document, wem::ProfileId profile, wem::ProfileId from,
-                       wem::ProfileId active, wem::Diagnostics* report) {
+                       wem::ProfileId active, wem::Diagnostics* report, const MaterialCrossing* crossing,
+                       const CrossingChoices& choices) {
     if (CanAddProfile(document, profile, from) != ProfileRefusal::None)
         return {};
     ProfileEdit edit;
+    const bool crosses = CrossesGames(from, profile);
+    if (crosses)
+        edit.imageBefore = std::make_shared<const wem::Document>(document);
     edit.before = Capture(document);
     if (!DeriveSet(document, profile, from, report)) {
         Restore(document, edit.before);
         return {};
     }
+    if (crosses) {
+        wem::Diagnostics crossed;
+        const bool made = crossing && *crossing && (*crossing)(document, profile, choices, crossed);
+        if (!made && wem::IsStarCraft(profile))
+            for (u32 m = 0; m < document.models.size(); ++m)
+                wem::M3Converter{}.adoptNativeBlocks(document, m, profile, crossed);
+        if (report)
+            report->append(crossed);
+    }
     edit.op = ProfileOp::Add;
     edit.profile = profile;
     edit.activeBefore = edit.activeAfter = active;
     edit.after = Capture(document);
+    if (crosses)
+        edit.imageAfter = std::make_shared<const wem::Document>(document);
     return edit;
 }
 
@@ -354,19 +432,19 @@ ProfileEdit RemoveProfile(wem::Document& document, wem::ProfileId profile, wem::
         return {};
     ProfileEdit edit;
     edit.before = Capture(document);
-    const wem::Game game = wem::GameOf(document.defaultProfile);
-    if (document.defaultProfile == profile && wem::GameOf(active) != game) {
+    if (document.defaultProfile == profile && wem::GameOf(active) != wem::GameOf(profile)) {
         edit.converts = true;
-        edit.clipsBefore = document.clips;
-        ConvertToGame(document, game, wem::GameOf(active), report);
+        edit.imageBefore = std::make_shared<const wem::Document>(document);
+        if (!MoveToGame(document, active, edit, report)) {
+            document = *edit.imageBefore;
+            return {};
+        }
     }
     RemoveSet(document, profile, report);
     if (document.defaultProfile == profile)
         document.defaultProfile = active;
-    if (edit.converts) {
-        edit.clipsAfter = document.clips;
-        ReportLayering(document, report);
-    }
+    if (edit.converts)
+        edit.imageAfter = std::make_shared<const wem::Document>(document);
     edit.op = ProfileOp::Remove;
     edit.profile = profile;
     edit.activeBefore = edit.activeAfter = active;
@@ -417,13 +495,12 @@ ProfileEdit MakeMainProfile(wem::Document& document, wem::ProfileId profile, wem
         return edit;
     }
     edit.converts = true;
-    edit.before = Capture(document);
-    edit.clipsBefore = document.clips;
-    ConvertToGame(document, from, to, report);
-    document.defaultProfile = profile;
-    ReportLayering(document, report);
-    edit.after = Capture(document);
-    edit.clipsAfter = document.clips;
+    edit.imageBefore = std::make_shared<const wem::Document>(document);
+    if (!MoveToGame(document, profile, edit, report)) {
+        document = *edit.imageBefore;
+        return {};
+    }
+    edit.imageAfter = std::make_shared<const wem::Document>(document);
     return edit;
 }
 
@@ -458,15 +535,32 @@ bool StageDrawnSet(wem::Document& document, wem::ProfileId active, wem::Diagnost
 }
 
 void Undo(wem::Document& document, const ProfileEdit& edit, u32) {
-    if (edit.converts)
-        document.clips = edit.clipsBefore;
-    Restore(document, edit.before);
+    if (edit.imageBefore)
+        document = *edit.imageBefore;
+    else
+        Restore(document, edit.before);
 }
 
 void Redo(wem::Document& document, const ProfileEdit& edit, u32) {
-    if (edit.converts)
-        document.clips = edit.clipsAfter;
-    Restore(document, edit.after);
+    if (edit.imageAfter)
+        document = *edit.imageAfter;
+    else
+        Restore(document, edit.after);
+}
+
+usize CursorBeforeMove(const EditSession& session, wem::ProfileId profile) {
+    const EditJournal& journal = session.Journal();
+    for (usize at = journal.Cursor(); at > 0; --at) {
+        const JournalEntry* entry = journal.At(at - 1);
+        if (entry && std::holds_alternative<SelectionStep>(*entry))
+            continue;
+        const auto* step = entry ? std::get_if<EditStep>(entry) : nullptr;
+        const auto* move = step ? std::get_if<ProfileEdit>(&step->kind) : nullptr;
+        return move && move->op == ProfileOp::Activate && move->converts && move->activeBefore == profile
+                   ? at - 1
+                   : kNoMove;
+    }
+    return kNoMove;
 }
 
 } // namespace whiteout::flakes::edit

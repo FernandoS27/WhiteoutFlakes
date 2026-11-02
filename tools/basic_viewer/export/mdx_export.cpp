@@ -495,6 +495,10 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     // attach points and clip events (D3_CORN_EXPORT_DESIGN.md §3); a StarCraft
     // II model's particle systems are its nodes (SC2_CORN_EXPORT_DESIGN.md §2).
     const bool diablo = wem::GameOf(document.defaultProfile) == wem::Game::Diablo;
+    // The PopcornFX a Warcraft III set added in the editor holds is what this
+    // export builds, so it builds its own beside the file it writes, as it
+    // re-bakes that set's maps.
+    SetAsideSc2CornTwins(document);
     const bool starcraft = CarriesSc2Emitters(document);
     if (options.particles == MdxParticles::PopcornFx && wem::IsWc3Hd(options.profile) &&
         (wowEmitters() || diablo || starcraft)) {
@@ -532,10 +536,14 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     // material has its slot filled by the time `toMdx` reads it and the baked
     // map is a document texture like any other. A model that is not StarCraft
     // II leaves this untouched.
+    // A document authored as Warcraft III writes the sets it carries: its
+    // StarCraft one was made from them, not the other way.
+    const bool fromStarCraft = !wem::IsWc3(document.assetSource());
     // Before any derive, which carries what this adds to Warcraft III's set.
-    CrossSc2LayerFades(document, report.diagnostics);
+    if (fromStarCraft)
+        CrossSc2LayerFades(document, report.diagnostics);
     Sc2PbrBakeResult pbr;
-    if (wem::IsWc3Hd(options.profile)) {
+    if (wem::IsWc3Hd(options.profile) && fromStarCraft) {
         if (options.textures) {
             pbr = BakeSc2AsReforgedPbr(document, subject.provider, kNormalRestatement,
                                        report.diagnostics);
@@ -556,7 +564,8 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         }
     }
 
-    LeaveOutSc2Displacement(document, report.diagnostics);
+    if (fromStarCraft)
+        LeaveOutSc2Displacement(document, report.diagnostics);
 
     // Both key by document index, and a bake only ever appends one.
     pbr.baked.merge(wowBakes);
@@ -596,7 +605,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     }
 
     TextureExporter textures(request, document.textures, pbr.baked,
-                             AssetFolderFor(document.defaultProfile), report);
+                             AssetFolderFor(document.assetSource()), report);
     // The actors a Diablo III model's effects spawn, written after it.
     constexpr u32 kMaxChildActorDepth = 2;
     std::vector<D3ChildActor> childActors;

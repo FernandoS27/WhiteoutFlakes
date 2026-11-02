@@ -4,13 +4,17 @@
 #include "wc3_to_sc2_export.h"
 
 #include "color_math.h"
+#include "sc2_pbr_export.h"
+#include "texture_codec.h"
 #include "texture_io.h"
 #include "wc3_attachment_names.h"
 
 #include "renderer/bls/bls_mat_params.h"
 #include "renderer/ibl/env_probe.h"
+#include "whiteout/flakes/util/path_utf8.h"
 #include "whiteout/flakes/util/team_glow_data.h"
 
+#include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/physics/switches.h>
 #include <whiteout/models/wem/retarget.h>
 #include <whiteout/textures/environment_map.h>
@@ -796,6 +800,10 @@ void ResolveReplaceables(wem::Document& document, io::IContentProvider* provider
         if (ref.replaceableId == 0 || !ref.path.empty()) {
             continue;
         }
+        const bool team = ref.replaceableId == kReplaceableTeamGlow || ref.replaceableId == kReplaceableTeamColor;
+        if (team && !options.bake) {
+            continue; // both are bakes
+        }
         std::string path;
         if (ref.replaceableId == kReplaceableTeamGlow) {
             path = kStockTeamGlowPath;
@@ -926,7 +934,7 @@ void RestateClassicTextures(wem::Document& document, io::IContentProvider* provi
         return texture != nullptr ? AlphaClassOf(*texture, path, out) : AlphaClass::Unknown;
     };
 
-    if (options.sharpenTeamKey) {
+    if (options.sharpenTeamKey && options.bake) {
         SharpenKeyedPasses(document, cache, classOf, result);
     }
 
@@ -1123,7 +1131,7 @@ int RenameSequencesForSc2(wem::Document& document, wem::Diagnostics& diagnostics
 Wc3ToSc2Result RestateWc3AsSc2(wem::Document& document, io::IContentProvider* provider,
                                wem::Diagnostics& diagnostics, const Wc3ToSc2Options& options) {
     Wc3ToSc2Result result;
-    if (!wem::IsWc3(document.defaultProfile)) {
+    if (!wem::IsWc3(document.assetSource())) {
         return result;
     }
 
@@ -1134,8 +1142,175 @@ Wc3ToSc2Result RestateWc3AsSc2(wem::Document& document, io::IContentProvider* pr
     }
 
     RestateClassicTextures(document, provider, options, result, diagnostics);
-    RestateReforgedMaterials(document, provider, result, diagnostics);
+    if (options.restateMaterials) {
+        RestateReforgedMaterials(document, provider, result, diagnostics);
+    }
     return result;
+}
+
+namespace {
+
+/// Each of @p baked written under @p folder at its document texture's path,
+/// made `.dds` first: a bake is written as a DDS whatever the texture it
+/// stands for was called (the tileset probe stands for a `.blp` replaceable).
+/// How many were written.
+int WriteBakedBeside(wem::Document& document, const std::map<u32, BakedTexture>& baked,
+                     const std::filesystem::path& folder, wem::Diagnostics& diagnostics) {
+    int written = 0;
+    for (const auto& [index, map] : baked) {
+        if (index >= document.textures.size()) {
+            continue;
+        }
+        wem::TextureRef& ref = document.textures[index];
+        const std::size_t dot = ref.path.find_last_of('.');
+        const std::size_t slash = ref.path.find_last_of("/\\");
+        const std::string stem =
+            dot != std::string::npos && (slash == std::string::npos || dot > slash) ? ref.path.substr(0, dot) : ref.path;
+        if (ref.path != stem + ".dds") {
+            ref.path = stem + ".dds";
+            ref.key = wem::TexturePath{ref.path};
+        }
+        const EncodedTexture made = EncodeBaked(map);
+        if (!made || !WriteFileCreatingDirs(folder / io::FsPathFromUtf8(ref.path), made.bytes)) {
+            diagnostics.warn(wem::DiagCode::Unspecified, "the baked map '" + ref.path + "' was not written");
+            continue;
+        }
+        ++written;
+    }
+    return written;
+}
+
+} // namespace
+
+Sc2SetCrossing CrossMaterialsToSc2(wem::Document& document, wem::ProfileId profile, io::IContentProvider* provider,
+                                   const std::filesystem::path& folder, wem::Diagnostics& diagnostics,
+                                   const Wc3ToSc2Options& options) {
+    Sc2SetCrossing crossing;
+    if (!wem::IsStarCraft(profile) || !document.carries(profile) || document.models.empty()) {
+        crossing.error = "the document carries no StarCraft set to cross";
+        return crossing;
+    }
+    // The bake reads and writes StarCraft II's set; Heroes' is the same set
+    // under its other name.
+    const bool heroes = profile == wem::ProfileId::Heroes;
+    if (heroes && document.carries(wem::ProfileId::Sc2)) {
+        crossing.error = "the document carries StarCraft II beside Heroes";
+        return crossing;
+    }
+    wem::Document scratch = document;
+    if (heroes) {
+        wem::RenameProfile(scratch, wem::ProfileId::Heroes, wem::ProfileId::Sc2);
+    }
+    Wc3ToSc2Result result;
+    RestateClassicTextures(scratch, provider, options, result, diagnostics);
+    if (options.bake) {
+        RestateReforgedMaterials(scratch, provider, result, diagnostics);
+    } else {
+        diagnostics.warn(wem::DiagCode::LossyKindConversion,
+                         "with the textures off nothing is baked: the set keeps the source's maps, with no specular "
+                         "or gloss rebuilt from Reforged and no team plate or glow");
+    }
+    if (heroes) {
+        wem::RenameProfile(scratch, wem::ProfileId::Sc2, wem::ProfileId::Heroes);
+    }
+    if (!result.baked.empty() && folder.empty()) {
+        crossing.error = "the baked maps have no folder to go in";
+        return crossing;
+    }
+    // Before the blocks are made, which name each map by its path.
+    crossing.written = WriteBakedBeside(scratch, result.baked, folder, diagnostics);
+    for (u32 m = 0; m < scratch.models.size(); ++m) {
+        crossing.blocks += static_cast<int>(wem::M3Converter{}.adoptNativeBlocks(
+            scratch, m, profile, diagnostics,
+            result.textureAlphaClasses.empty() ? nullptr : &result.textureAlphaClasses));
+    }
+
+    // The graft. A texture the copy appended keeps its number; one it resolved
+    // in place (a replaceable given its tileset or stock path) is the Warcraft
+    // III set's too, so the StarCraft set's common view takes a copy of it.
+    const u32 kept = static_cast<u32>(document.textures.size());
+    for (u32 t = kept; t < scratch.textures.size(); ++t) {
+        document.textures.push_back(scratch.textures[t]);
+    }
+    std::map<u32, u32> resolved;
+    for (u32 t = 0; t < kept && t < scratch.textures.size(); ++t) {
+        if (scratch.textures[t].path != document.textures[t].path) {
+            resolved.emplace(t, static_cast<u32>(document.textures.size()));
+            wem::TextureRef copy = scratch.textures[t];
+            copy.replaceableId = 0;
+            document.textures.push_back(std::move(copy));
+        }
+    }
+    for (u32 m = 0; m < document.models.size() && m < scratch.models.size(); ++m) {
+        wem::ProfileMaterialSet* into = document.models[m].setFor(profile);
+        wem::ProfileMaterialSet* made = scratch.models[m].setFor(profile);
+        if (into == nullptr || made == nullptr) {
+            continue;
+        }
+        for (wem::Material& material : made->materials) {
+            if (material.nativeKind() == wem::NativeKind::M3 || resolved.empty()) {
+                continue; // a block names its textures by path
+            }
+            wem::CommonMaterial& common = material.MutableCommon();
+            for (u32 ordinal = 0; ordinal < common.ordinalCount(); ++ordinal) {
+                wem::TextureInput* input = common.inputAt(ordinal);
+                if (input != nullptr) {
+                    if (const auto found = resolved.find(input->texture); found != resolved.end()) {
+                        input->texture = found->second;
+                    }
+                }
+            }
+        }
+        *into = std::move(*made);
+        document.models[m].animChannels = std::move(scratch.models[m].animChannels);
+    }
+    crossing.restated = result.materialsRestated;
+    crossing.ok = true;
+    return crossing;
+}
+
+Wc3SetCrossing CrossMaterialsToWc3(wem::Document& document, wem::ProfileId profile, io::IContentProvider* provider,
+                                   const std::filesystem::path& folder, wem::Diagnostics& diagnostics,
+                                   bool textures) {
+    Wc3SetCrossing crossing;
+    if (!wem::IsWc3(profile) || !document.carries(profile) ||
+        !(document.carries(wem::ProfileId::Sc2) || document.carries(wem::ProfileId::Heroes))) {
+        crossing.error = "the document carries no Warcraft III set to cross from a StarCraft one";
+        return crossing;
+    }
+    // The bake fills Reforged's set; Definitive's is the same set under its
+    // other name.
+    const bool hd = wem::IsWc3Hd(profile);
+    const bool definitive = profile == wem::ProfileId::Wc3Definitive;
+    if (definitive && document.carries(wem::ProfileId::Wc3Reforged)) {
+        crossing.error = "the document carries Reforged beside Definitive";
+        return crossing;
+    }
+    if (hd && textures && folder.empty()) {
+        crossing.error = "the baked maps have no folder to go in";
+        return crossing;
+    }
+    // In the export's order, each pass on the new set alone.
+    CrossSc2LayerFades(document, diagnostics, profile);
+    if (hd && !textures) {
+        diagnostics.warn(wem::DiagCode::LossyKindConversion,
+                         "the StarCraft II surface conversion needs to write textures; with them turned off the "
+                         "set keeps no roughness, metalness or team colour");
+    } else if (hd) {
+        if (definitive) {
+            wem::RenameProfile(document, wem::ProfileId::Wc3Definitive, wem::ProfileId::Wc3Reforged);
+        }
+        // The `.mdx` export's restatement of a StarCraft II normal map.
+        constexpr tx::pbr::NormalRestatement kNormal{/*swapXY=*/false, /*invertY=*/false};
+        const Sc2PbrBakeResult pbr = BakeSc2AsReforgedPbr(document, provider, kNormal, diagnostics);
+        if (definitive) {
+            wem::RenameProfile(document, wem::ProfileId::Wc3Reforged, wem::ProfileId::Wc3Definitive);
+        }
+        crossing.written = WriteBakedBeside(document, pbr.baked, folder, diagnostics);
+    }
+    LeaveOutSc2Displacement(document, diagnostics, profile);
+    crossing.ok = true;
+    return crossing;
 }
 
 } // namespace whiteout::flakes
