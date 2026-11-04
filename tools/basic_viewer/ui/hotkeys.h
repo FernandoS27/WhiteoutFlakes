@@ -243,6 +243,10 @@ enum class Hotkey : u16 {
     // X8), appended likewise.
     EffectsTool5,
     EffectsTool6,
+    // The bars the mouse's side buttons open (ui/switch_bar.h), appended
+    // likewise.
+    SwitchTool,
+    SwitchLevel,
     Count,
 };
 
@@ -315,6 +319,10 @@ struct Command {
 std::span<const Command> Commands();
 const Command& Info(Hotkey hotkey);
 std::optional<Hotkey> Find(std::string_view name);
+/// The command's name in the active language.
+std::string Name(Hotkey hotkey);
+/// The catalog key of a heading's name.
+const char* GroupKey(Group group);
 
 std::span<const Binding> Bindings(Hotkey hotkey);
 void SetBindings(Hotkey hotkey, std::vector<Binding> bindings);
@@ -340,6 +348,9 @@ ImGuiKeyChord BindingModsHeld();
 /// Run @p hotkey as its key would have: Pressed answers true for it through
 /// the next frame. For a command raised from outside ImGui (the Mac's menu bar).
 void Trigger(Hotkey hotkey);
+/// Hold @p hotkey down as its key would be, until let go: Down answers true
+/// for it meanwhile. For a mouse's side button (ui/mouse_setup.h).
+void Hold(Hotkey hotkey, bool held);
 /// That frame is over; once a frame, after the UI.
 void EndFrame();
 

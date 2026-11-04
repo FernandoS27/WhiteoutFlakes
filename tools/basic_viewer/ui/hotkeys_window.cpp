@@ -24,15 +24,6 @@ using hotkeys::Hotkey;
 
 constexpr ImVec4 kWarn{0.95f, 0.6f, 0.35f, 1.0f};
 
-constexpr const char* kGroupKeys[] = {
-    "hotkey.group.general",   "hotkey.group.transform", "hotkey.group.view",
-    "hotkey.group.selection", "hotkey.group.levels",    "hotkey.group.animation",
-    "hotkey.group.mesh",      "hotkey.group.uv",        "hotkey.group.skin",
-    "hotkey.group.physics",   "hotkey.group.effects",   "hotkey.group.workshop",
-    "hotkey.group.normals",
-};
-static_assert(std::size(kGroupKeys) == static_cast<usize>(hotkeys::Group::Count));
-
 struct Place {
     u16 bit;
     const char* key;
@@ -48,7 +39,7 @@ constexpr Place kPlaces[] = {
 };
 
 std::string CommandName(Hotkey hotkey) {
-    return i18n::tr((std::string("hotkey.") + hotkeys::Info(hotkey).name).c_str());
+    return hotkeys::Name(hotkey);
 }
 
 std::string Where(u16 scope) {
@@ -197,11 +188,12 @@ void HotkeysWindow::Build() {
         }
         if (rows.empty())
             continue;
-        if (!ImGui::CollapsingHeader(i18n::tr(kGroupKeys[g]), ImGuiTreeNodeFlags_DefaultOpen))
+        const char* group = hotkeys::GroupKey(static_cast<hotkeys::Group>(g));
+        if (!ImGui::CollapsingHeader(i18n::tr(group), ImGuiTreeNodeFlags_DefaultOpen))
             continue;
         constexpr ImGuiTableFlags kFlags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH |
                                            ImGuiTableFlags_SizingStretchProp;
-        if (ImGui::BeginTable(kGroupKeys[g], 3, kFlags)) {
+        if (ImGui::BeginTable(group, 3, kFlags)) {
             ImGui::TableSetupColumn(i18n::tr("hotkeys.column.command"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
             ImGui::TableSetupColumn(i18n::tr("hotkeys.column.keys"), ImGuiTableColumnFlags_WidthStretch, 1.3f);
             ImGui::TableSetupColumn(i18n::tr("hotkeys.column.where"), ImGuiTableColumnFlags_WidthStretch, 0.8f);

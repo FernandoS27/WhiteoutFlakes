@@ -3,6 +3,7 @@
 #include "imgui_palette.h"
 
 #include "imgui_timeline.h"
+#include "imgui_zoom_wheel.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -454,7 +455,7 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
     // Zoom and pan: the wheel zooms time about the pointer, with Ctrl the values
     // (CURVE §10); the middle button pans.
     if (result.hovered && io.MouseWheel != 0.0f) {
-        const f64 factor = std::pow(0.85, static_cast<f64>(io.MouseWheel));
+        const f64 factor = std::pow(0.85, static_cast<f64>(ui::ZoomWheel()));
         if (io.KeyCtrl)
             curves::ZoomValue(view, curves::YToValue(view, mouse.y), factor);
         else

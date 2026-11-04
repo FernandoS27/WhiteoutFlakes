@@ -190,11 +190,6 @@ void SaveColorThemeKey(const std::string& key);
 bool LoadLightInterface();
 void SaveLightInterface(bool light);
 
-// `[Input] LeftHanded=`: Preferences ▸ Interface, the mouse held in the left
-// hand (`SetLeftHandedMouse`, app/platform_window.h). Off unless set to 1.
-bool LoadLeftHandedMouse();
-void SaveLeftHandedMouse(bool on);
-
 // `[Mcp] Enabled= Port= Allowed= Roots=`: Preferences ▸ General ▸ MCP server
 // (MCP_SERVER_PLAN.md M0.7). `Allowed` lists the clients the user chose to
 // always allow, and `Roots` the folders saves may write into, `|`-separated.

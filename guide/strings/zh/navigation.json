@@ -114,8 +114,11 @@
   "h.trackpad": "在 Mac 的触控板上",
   "trackpad.p1": "触控板没有可以按住的键，所以在 Mac 上，双指滑动是环绕，按住 <kbd>Shift</kbd> 双指滑动是平移，按住 <kbd>Cmd</kbd> 双指滑动是朝指针处缩放。捏合也能缩放。设置里的{{UI:settings.general.trackpad_navigation}}可以关掉这一功能，这时双指滑动就像鼠标滚轮一样缩放。",
 
-  "h.hand": "左手使用",
-  "hand.p1": "{{UI:menu.preferences}} ▸ {{UI:menu.preferences.interface}}里可以在{{UI:interface.mouse.right}}和{{UI:interface.mouse.left}}之间选择。选左手时，鼠标的两个键在程序的所有地方互换：右键用来单击和拖动，左键用来环绕。本指南的其余部分都按右手握鼠标的情形来称呼按键。",
+  "h.hand": "设置鼠标",
+  "hand.p1": "{{UI:menu.preferences}} ▸ {{UI:menu.preferences.mouse}}里有三种设置：{{UI:mouse.right}}、{{UI:mouse.left}}和{{UI:mouse.custom}}。选左手时，两个键在面板和视图中都互换：右键用来点击和选择，左键用来打开菜单和环绕。{{UI:mouse.custom}}把两者分开：在{{UI:mouse.panels}}下为{{UI:mouse.panels.click}}、{{UI:mouse.panels.menu}}和{{UI:mouse.panels.pan}}各选一个键，在{{UI:mouse.view}}下为{{UI:mouse.view.select}}、{{UI:mouse.view.orbit}}和{{UI:mouse.view.pan}}各选一个键。这样可以只互换视图的按键，面板保留自己的按键。两边各有自己的{{UI:mouse.zoom}}方向；在{{UI:mouse.side}}下，后退键和前进键可以运行任何命令，就像按它的快捷键一样。本指南的其余部分都按右手握鼠标的情形来称呼按键。",
+
+  "h.switch": "切换工具与层级",
+  "switch.p1": "鼠标的前进键会在视图中间显示一排方块，里面是工作区的工具：在{{UI:ribbon.mode.nodes}}、{{UI:ribbon.mode.animations}}、{{UI:ribbon.mode.mesh}}和{{UI:ribbon.mode.physics}}中是{{UI:edit.move}}、{{UI:edit.rotate}}和{{UI:edit.scale}}，在{{UI:ribbon.mode.skin}}、{{UI:ribbon.mode.uv}}和{{UI:ribbon.mode.normals}}中是各自的工具。后退键以同样的方式显示层级：在{{UI:ribbon.mode.mesh}}中从{{UI:edit.mesh.level.mesh}}到{{UI:edit.mesh.level.polygon}}，在其他工作区中是单击所选的对象。{{UI:ribbon.mode.nodes}}和{{UI:ribbon.mode.animations}}没有层级，这里改为操控器的{{UI:edit.space}}：{{UI:edit.space.local}}、{{UI:edit.space.parent}}、{{UI:edit.space.world}}或{{UI:edit.space.view}}。按住按键时，滚轮或指针会沿着这一排移动，松开时选用亮起的方块。如果按下后立刻松开，这一排会留着等你单击，再按一次则选用下一个方块。这两个是命令{{UI:hotkey.switch_tool}}和{{UI:hotkey.switch_level}}：{{UI:mouse.side}}可以把别的命令放到这两个键上，{{UI:menu.preferences.hotkeys}}可以给它们指定按键。",
 
   "next": "接下来：编辑模式"
 }

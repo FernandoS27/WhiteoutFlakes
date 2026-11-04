@@ -26,6 +26,7 @@
 #include "edit/timeline_state.h"
 #include "export/texture_io.h"
 #include "imgui_palette.h"
+#include "imgui_zoom_wheel.h"
 #include "localization.h"
 #include "renderer/model/model_instance.h"
 #include "texture_thumbnail_cache.h"
@@ -1677,7 +1678,7 @@ void MaterialPanel::BuildPreviewPane(edit::EditSession& session, u32 slot) {
     if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Right, 0.0f))
         pool_->Orbit(io.MouseDelta.x, io.MouseDelta.y);
     if (ImGui::IsItemHovered() && io.MouseWheel != 0.0f)
-        pool_->Zoom(io.MouseWheel);
+        pool_->Zoom(ui::ZoomWheel());
     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
         pool_->ResetCamera();
 

@@ -10,6 +10,7 @@
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
 #include "settings_ini.h"
+#include "ui/mouse_setup.h"
 #include "ui/ui_metrics.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
@@ -66,8 +67,6 @@ void SetCocoaWindowChrome(void* nsWindow, float r, float g, float b, bool dark);
 namespace whiteout::flakes {
 
 namespace {
-
-bool s_leftHandedMouse = false;
 
 #if defined(_WIN32)
 // Per-monitor V2 awareness before any HWND exists. Without it Windows
@@ -304,7 +303,7 @@ void PlatformWindow::InitImGui(std::optional<f32> dpiScale) {
     // GLFW handles input only; the engine adapter draws.
     ImGui_ImplGlfw_InitForOther(window_, true);
     // Over Dear ImGui's own callback, which hands a press on to the camera's:
-    // a left-hand mouse trades its buttons before either reads one.
+    // the mouse's setup routes a button before either reads one.
     imguiMouseButton_ = glfwSetMouseButtonCallback(window_, &PlatformWindow::HandedMouseButtonCallback);
     imguiInitialised_ = true;
 }
@@ -438,25 +437,17 @@ void PlatformWindow::WindowRefreshCallback(GLFWwindow* w) {
         self->RedrawFromCallback();
 }
 
-void SetLeftHandedMouse(bool on) {
-    s_leftHandedMouse = on;
-}
-
-bool LeftHandedMouse() {
-    return s_leftHandedMouse;
-}
-
 void PlatformWindow::HandedMouseButtonCallback(GLFWwindow* w, int button, int action, int mods) {
     auto* self = static_cast<PlatformWindow*>(glfwGetWindowUserPointer(w));
     if (!self || !self->imguiMouseButton_)
         return;
-    if (s_leftHandedMouse) {
-        if (button == GLFW_MOUSE_BUTTON_LEFT)
-            button = GLFW_MOUSE_BUTTON_RIGHT;
-        else if (button == GLFW_MOUSE_BUTTON_RIGHT)
-            button = GLFW_MOUSE_BUTTON_LEFT;
-    }
-    self->imguiMouseButton_(w, button, action, mods);
+    // Where Dear ImGui wants the mouse (a panel, a menu, any popup) a press
+    // reads the panels' buttons, and elsewhere the viewport's: the line the
+    // camera already stands down at, with the same frame of lag.
+    const bool panels = ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureMouse;
+    button = mouse::Route(button, action == GLFW_PRESS, panels ? mouse::Area::Panels : mouse::Area::View);
+    if (button >= 0)
+        self->imguiMouseButton_(w, button, action, mods);
 }
 
 void PlatformWindow::PostMouseButton(bool right, bool down) {

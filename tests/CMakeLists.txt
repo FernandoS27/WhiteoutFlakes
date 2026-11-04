@@ -583,6 +583,11 @@ wdx_add_edit_test(tool_caddy_test tool_caddy_test.cpp
 wdx_add_test(hotkeys_test hotkeys_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/hotkeys.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/localization.cpp")
+# The mouse's setup: where each button's press and release go, and its ini.
+wdx_add_test(mouse_setup_test mouse_setup_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/mouse_setup.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/hotkeys.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/localization.cpp")
 # What each tool asks for, step by step: the click order the node editor set
 # (EDIT_MODE_MODELLING_UX_DESIGN.md §2).
 wdx_add_edit_test(mesh_steps_test mesh_steps_test.cpp)
@@ -669,7 +674,7 @@ foreach(_edit_test edit_session_test viewport_profile_test node_edit_test node_c
                    timeline_math_test anim_live_mesh_test mix_test anim_layers_test pose_stage_edits_test physics_edits_test physics_select_test physics_fit_test physics_list_test physics_create_test physics_forces_test physics_wheel_test physics_tune_test physics_problems_test physics_cloth_test extent_edits_test anim_track_test
                    mesh_edits_test mesh_pick_test skin_pick_test skin_view_test
                    skin_edits_test skin_pose_test skin_organic_test element_pick_test
-                   element_selection_test element_edits_test live_geometry_test tool_fields_test tool_caddy_test hotkeys_test
+                   element_selection_test element_edits_test live_geometry_test tool_fields_test tool_caddy_test hotkeys_test mouse_setup_test
                    mesh_steps_test mesh_primitive_test model_create_test
                    uv_sets_test uv_transfer_test uv_edits_test uv_tools_test uv_workflow_test uv_pick_test
                    uv_gizmo_test)

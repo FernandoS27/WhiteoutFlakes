@@ -2,6 +2,7 @@
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
+#include "imgui_zoom_wheel.h"
 #include "texture_thumbnail_cache.h"
 #include "ui/ui_context.h"
 
@@ -30,7 +31,7 @@ void UvCanvas::Navigate(bool hovered, bool active) {
     const ImGuiIO& io = ImGui::GetIO();
     if (hovered && io.MouseWheel != 0.0f) {
         const Vector2f at = ToUv(io.MousePos);
-        zoom = std::clamp(zoom * std::pow(1.2f, io.MouseWheel), 8.0f, 200000.0f);
+        zoom = std::clamp(zoom * std::pow(1.2f, ZoomWheel()), 8.0f, 200000.0f);
         pan = Vector2f{at.x - (io.MousePos.x - origin.x) / zoom, at.y - (io.MousePos.y - origin.y) / zoom};
     }
     if (active && ImGui::IsMouseDragging(ImGuiMouseButton_Middle)) {

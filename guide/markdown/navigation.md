@@ -151,8 +151,13 @@ While the view looks through a model's camera, the mouse does not move it and th
 A trackpad has no buttons to hold, so on a Mac two fingers orbit, two fingers with <kbd>Shift</kbd> pan, and two fingers with <kbd>Cmd</kbd> zoom toward the pointer. A pinch zooms as well. *Trackpad navigation* in the settings turns this off, and two fingers then zoom as a mouse wheel does.
 
 <a id="hand"></a>
-## For the left hand
+## Setting up the mouse
 
-*Preferences* ▸ *Interface* has a choice between *Right hand* and *Left hand*. With the left hand, the mouse's two buttons trade places everywhere in the program: the right one clicks and drags, and the left one orbits. The rest of this guide names the buttons as a right hand holds them.
+*Preferences* ▸ *Mouse* has three setups: *Right hand*, *Left hand* and *Custom*. With the left hand, the two buttons trade places on the panels and in the viewport alike: the right one clicks and selects, and the left one opens menus and orbits. *Custom* sets the two apart. Under *Panels and menus*, a button is picked for *Click*, *Open a menu* and *Pan*; under *Viewport*, one for *Select*, *Orbit* and *Pan*. So the viewport's buttons can be traded while the panels keep theirs. Each has its own *Zoom*, and under *Side buttons* the back and forward buttons can run any command, as its key would. The rest of this guide names the buttons as a right hand holds them.
+
+<a id="switch"></a>
+## Switching tools and levels
+
+The mouse's forward button brings up a row of squares in the middle of the view, with the workspace's tools: *Move*, *Rotate* and *Scale* in *Nodes*, *Animations*, *Mesh* and *Physics*, and each one's own in *Skin*, *UV* and *Normals*. The back button brings up the levels the same way: in *Mesh*, *Mesh* to *Polygon*, and elsewhere what a click picks. *Nodes* and *Animations*, which have no levels, put the gizmo's *Space* there instead: *Local*, *Parent*, *World* or *View*. While the button is held, the wheel or the pointer moves along the row, and letting go takes the square that is lit. Pressed and let go at once, the row stays up for a click, and a second press takes the next square. The two are the commands *Switch tool* and *Switch level or space*: *Side buttons* can put others on the two buttons, and *Hotkeys* can give them keys.
 
 [Next: Edit Mode](edit-mode.md)

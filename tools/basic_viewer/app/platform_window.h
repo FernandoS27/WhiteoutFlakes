@@ -29,13 +29,6 @@ namespace whiteout::flakes {
 
 enum class InterfaceTheme : unsigned char; // imgui_theme.h
 
-/// A mouse held in the left hand (Preferences ▸ Interface): its left and right
-/// buttons trade places before Dear ImGui or the camera reads either, so the
-/// button under the index finger is the one that selects. The user's, not a
-/// window's.
-void SetLeftHandedMouse(bool on);
-bool LeftHandedMouse();
-
 struct WindowEvents {
     /// Paint one frame from inside a GLFW callback. Re-entrant calls are dropped.
     std::function<void()> redraw;
@@ -121,8 +114,9 @@ private:
     static void FramebufferSizeCallback(GLFWwindow* w, int width, int height);
     static void WindowRefreshCallback(GLFWwindow* w);
     static void MouseButtonCallback(GLFWwindow* w, int button, int action, int mods);
-    /// The one GLFW calls: it hands on to Dear ImGui's, which hands on to the
-    /// one above.
+    /// The one GLFW calls: it routes the button onto the panels' or the
+    /// viewport's own (Preferences ▸ Mouse, ui/mouse_setup.h) and hands it on to Dear ImGui's,
+    /// which hands on to the one above.
     static void HandedMouseButtonCallback(GLFWwindow* w, int button, int action, int mods);
     static void CursorPosCallback(GLFWwindow* w, double x, double y);
     static void ScrollCallback(GLFWwindow* w, double xoff, double yoff);

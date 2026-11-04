@@ -20,6 +20,7 @@
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "ui/ui_context.h"
+#include "ui/mouse_setup.h"
 #include "ui/ui_layout.h"
 
 #include <algorithm>
@@ -369,10 +370,11 @@ void PortraitOverlay::Navigate(edit::EditSession& session, WorkshopState& ws, u3
                 }
             }
         } else if (wheel && lens) {
+            const f32 notches = mouse::ViewZoomReversed() ? -io.MouseWheel : io.MouseWheel;
             if (io.KeyShift)
-                lens->fov = std::clamp(lens->fov * std::pow(kZoomPerNotch, io.MouseWheel), kMinFov, kMaxFov);
+                lens->fov = std::clamp(lens->fov * std::pow(kZoomPerNotch, notches), kMinFov, kMaxFov);
             else
-                moved = edit::DollyAim(seen, std::pow(kDollyPerNotch, io.MouseWheel),
+                moved = edit::DollyAim(seen, std::pow(kDollyPerNotch, notches),
                                        std::max(lens->nearClip * RenderScale(toRender) * 2.0f, 1e-3f));
             wheelIdle_ = 0.0f;
         }

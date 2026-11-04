@@ -114,8 +114,11 @@
   "h.trackpad": "Mac의 트랙패드에서",
   "trackpad.p1": "트랙패드에는 누르고 있을 버튼이 없으므로, Mac에서는 두 손가락으로 궤도 회전하고, <kbd>Shift</kbd>와 함께 두 손가락으로 화면을 이동하며, <kbd>Cmd</kbd>와 함께 두 손가락으로 포인터 쪽으로 확대/축소합니다. 핀치로도 확대/축소합니다. 설정의 {{UI:settings.general.trackpad_navigation}}을 끄면 이 동작이 꺼지고, 두 손가락은 마우스 휠처럼 확대/축소합니다.",
 
-  "h.hand": "왼손으로 쓸 때",
-  "hand.p1": "{{UI:menu.preferences}} ▸ {{UI:menu.preferences.interface}}에는 {{UI:interface.mouse.right}}과 {{UI:interface.mouse.left}} 가운데 하나를 고르는 선택이 있습니다. 왼손을 고르면 프로그램 어디서나 마우스의 두 버튼이 자리를 바꿉니다. 오른쪽 버튼이 클릭하고 드래그하며, 왼쪽 버튼이 궤도 회전합니다. 이 가이드의 나머지 부분은 오른손으로 잡았을 때를 기준으로 버튼을 부릅니다.",
+  "h.hand": "마우스 설정",
+  "hand.p1": "{{UI:menu.preferences}} ▸ {{UI:menu.preferences.mouse}}에는 {{UI:mouse.right}}, {{UI:mouse.left}}, {{UI:mouse.custom}} 세 가지 설정이 있습니다. 왼손을 고르면 패널과 뷰포트 모두에서 두 버튼이 자리를 바꿉니다. 오른쪽 버튼이 클릭하고 선택하며, 왼쪽 버튼이 메뉴를 열고 궤도 회전합니다. {{UI:mouse.custom}}에서는 둘을 따로 정합니다. {{UI:mouse.panels}}에서는 {{UI:mouse.panels.click}}, {{UI:mouse.panels.menu}}, {{UI:mouse.panels.pan}}에 각각 버튼을 고르고, {{UI:mouse.view}}에서는 {{UI:mouse.view.select}}, {{UI:mouse.view.orbit}}, {{UI:mouse.view.pan}}에 각각 버튼을 고릅니다. 그래서 패널의 버튼은 그대로 두고 뷰포트의 버튼만 바꿀 수 있습니다. 양쪽 모두 자신만의 {{UI:mouse.zoom}} 방향이 있으며, {{UI:mouse.side}}에서는 뒤로 버튼과 앞으로 버튼이 키처럼 어떤 명령이든 실행할 수 있습니다. 이 가이드의 나머지 부분은 오른손으로 잡았을 때를 기준으로 버튼을 부릅니다.",
+
+  "h.switch": "도구와 수준 전환",
+  "switch.p1": "마우스의 앞으로 버튼을 누르면 뷰 가운데에 작업 공간의 도구가 사각형 한 줄로 나타납니다. {{UI:ribbon.mode.nodes}}, {{UI:ribbon.mode.animations}}, {{UI:ribbon.mode.mesh}}, {{UI:ribbon.mode.physics}} 작업 공간에서는 {{UI:edit.move}}, {{UI:edit.rotate}}, {{UI:edit.scale}} 도구가, {{UI:ribbon.mode.skin}}, {{UI:ribbon.mode.uv}}, {{UI:ribbon.mode.normals}} 작업 공간에서는 각자의 도구가 나옵니다. 뒤로 버튼은 같은 방식으로 수준을 보여 줍니다. {{UI:ribbon.mode.mesh}} 작업 공간에서는 {{UI:edit.mesh.level.mesh}}부터 {{UI:edit.mesh.level.polygon}}까지, 다른 곳에서는 클릭으로 고르는 대상입니다. {{UI:ribbon.mode.nodes}}, {{UI:ribbon.mode.animations}} 작업 공간에는 수준이 없어서 대신 기즈모의 {{UI:edit.space}}({{UI:edit.space.local}}, {{UI:edit.space.parent}}, {{UI:edit.space.world}}, {{UI:edit.space.view}})가 나옵니다. 버튼을 누르고 있는 동안 휠이나 포인터로 줄을 따라 움직이고, 놓으면 밝게 표시된 사각형을 고릅니다. 눌렀다가 바로 놓으면 줄이 열린 채로 클릭을 기다리고, 한 번 더 누르면 다음 사각형을 고릅니다. 둘은 {{UI:hotkey.switch_tool}} 명령과 {{UI:hotkey.switch_level}} 명령이므로, {{UI:mouse.side}}에서 두 버튼에 다른 명령을 둘 수 있고 {{UI:menu.preferences.hotkeys}}에서 키를 줄 수 있습니다.",
 
   "next": "다음: 편집 모드"
 }

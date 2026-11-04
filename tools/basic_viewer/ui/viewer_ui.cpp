@@ -73,6 +73,7 @@
 #include "ui/curve_window.h"
 #include "ui/help_guide.h"
 #include "ui/hotkeys.h"
+#include "ui/mouse_setup.h"
 #include "ui/tab_bar.h"
 #include "ui/theme_ink.h"
 #include "ui/ui_layout.h"
@@ -172,7 +173,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       keyProperties_(ctx_),
       curveEditor_(ctx_, keyProperties_),
       menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_, animationManager_, curveEditor_,
-               hotkeys_, interfaceWindow_, themesWindow_, aboutWindow_),
+               hotkeys_, mouseWindow_, interfaceWindow_, themesWindow_, aboutWindow_),
       meshOverlay_(ctx_),
       elementOverlay_(ctx_),
       uvOverlay_(ctx_, elementOverlay_, meshOverlay_), uvWindow_(ctx_, uvOverlay_),
@@ -198,6 +199,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       nodeWheel_(ctx_, nodeOverlay_, nodeList_, animationTimeline_),
       skinWheel_(ctx_, skinOverlay_),
       meshWheel_(ctx_, elementOverlay_, meshOverlay_, meshPanel_),
+      switchBar_(ctx_, normalsOverlay_),
       createKey_(ctx_, nodeOverlay_),
       materialPanel_(ctx_, curveEditor_, elementOverlay_),
       animationPanel_(ctx_, keyProperties_, curveEditor_),
@@ -238,6 +240,9 @@ void ViewerUI::BuildFrame() {
         openDialog_.Open(openQueue_.front());
         openQueue_.erase(openQueue_.begin());
     }
+    // Before the shortcuts, which run the square a side button's bar takes
+    // this frame (ui/switch_bar.h).
+    switchBar_.Build();
     // Before the ribbon, so a key and the button beside it cannot disagree
     // about the journal within one frame.
     HandleShortcuts();
@@ -271,6 +276,7 @@ void ViewerUI::BuildFrame() {
         BuildViewCube();
     settings_.Build();
     hotkeys_.Build();
+    mouseWindow_.Build();
     interfaceWindow_.Build();
     themesWindow_.Build();
     aboutWindow_.Build();
@@ -2568,6 +2574,21 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         interfaceWindow_.AskResetForShot();
         return true;
     }
+    // Preferences > Mouse, and `-custom` on a setup of the user's own: the
+    // panels as a right hand has them, the viewport's select and orbit traded
+    // and its zoom reversed, and the side buttons on Undo and Redo.
+    if (panel == "mouse" || panel == "mouse-custom") {
+        if (panel == "mouse-custom") {
+            mouse::Map custom = mouse::Preset(mouse::Hand::Right);
+            mouse::Assign(custom, mouse::Area::View, mouse::Part::Click, mouse::Button::Right);
+            custom.areas[static_cast<usize>(mouse::Area::View)].reverseZoom = true;
+            custom.side = {hotkeys::Hotkey::Undo, hotkeys::Hotkey::Redo};
+            mouse::SetCustom(custom);
+            mouse::SetHand(mouse::Hand::Custom);
+        }
+        mouseWindow_.Open();
+        return true;
+    }
     // Preferences > Themes, in whichever `--ui-shot-theme` names.
     if (panel == "themes") {
         themesWindow_.Open();
@@ -2682,7 +2703,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel.rfind("edit-nodes-shape", 0) == 0 ||
         panel == "edit-nodes-collision" || panel == "edit-nodes-list" ||
         panel == "edit-nodes-create" || panel == "edit-nodes-camera" ||
-        panel == "edit-nodes-wheel" || panel == "edit-nodes-wheel-empty" ||
+        panel == "edit-nodes-wheel" || panel == "edit-nodes-wheel-empty" || panel == "edit-nodes-switch-space" ||
         panel == "edit-nodes-wheel-copy" || panel == "edit-nodes-wheel-show" ||
         panel == "edit-nodes-wheel-show-selected" ||
         panel == "edit-nodes-wheel-onnode" || panel == "edit-nodes-frozen" ||
@@ -2963,6 +2984,15 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                 return true;
             }
             return false;
+        }
+        // Back's bar where there are no levels: the gizmo's spaces, over a
+        // selected node.
+        if (panel == "edit-nodes-switch-space") {
+            if (session->Nodes()->empty())
+                return false;
+            session->Selection().Set(0);
+            switchBar_.HoldOpenForShot(true);
+            return true;
         }
         // The node wheel (EDIT_MODE_WHEEL_PLAN.md §2): both rings, and the Copy
         // and Show submenus over their dimmed parent. The harness has no
@@ -3481,6 +3511,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-mesh-step-pick" ||
         panel == "edit-mesh-hold" ||
         panel == "edit-mesh-step-aim" ||
+        panel == "edit-mesh-switch-tools" || panel == "edit-mesh-switch-levels" ||
         panel == "edit-mesh-wheel" || panel == "edit-mesh-wheel-edge" ||
         panel == "edit-mesh-wheel-level" ||
         panel == "edit-mesh-wheel-select" || panel == "edit-mesh-wheel-planar" || panel == "edit-mesh-wheel-view" ||
@@ -5601,6 +5632,15 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         if (pose.rest)
             return false;
         pose.ms = edit::ClipMs(document.clips[pose.clip]) / 2;
+        return true;
+    }
+    // The side buttons' bars (ui/switch_bar.h) over the Polygon level's loop:
+    // Forward's tools and Back's levels.
+    if (panel == "edit-mesh-switch-tools" || panel == "edit-mesh-switch-levels") {
+        session->SetLevel(edit::MeshLevel::Polygon);
+        picks.Clear();
+        elementOverlay_.SelectLoopForShot();
+        switchBar_.HoldOpenForShot(panel == "edit-mesh-switch-levels");
         return true;
     }
     if (panel == "edit-mesh-wheel-edge") {

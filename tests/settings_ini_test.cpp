@@ -425,23 +425,16 @@ TEST_CASE("The view cube's switch persists beside the editor's options", "[setti
     CHECK_FALSE(whiteout::flakes::LoadShowViewCube());
 }
 
-TEST_CASE("The interface's theme and the mouse's hand persist and start dark and right", "[settings]") {
+TEST_CASE("The interface's theme persists and starts dark", "[settings]") {
     ScopedIni ini("test_interface_theme.ini");
     CHECK_FALSE(whiteout::flakes::LoadLightInterface());
-    CHECK_FALSE(whiteout::flakes::LoadLeftHandedMouse());
     whiteout::flakes::SaveLightInterface(true);
-    whiteout::flakes::SaveLeftHandedMouse(true);
     CHECK(whiteout::flakes::LoadLightInterface());
-    CHECK(whiteout::flakes::LoadLeftHandedMouse());
-    // Each is its own key: one put back leaves the other.
+    // And the colour theme's key beside it is not its to touch.
+    whiteout::flakes::SaveColorThemeKey("ember");
     whiteout::flakes::SaveLightInterface(false);
     CHECK_FALSE(whiteout::flakes::LoadLightInterface());
-    CHECK(whiteout::flakes::LoadLeftHandedMouse());
-    // And the colour theme's key beside them is not theirs to touch.
-    whiteout::flakes::SaveColorThemeKey("ember");
-    whiteout::flakes::SaveLeftHandedMouse(false);
     CHECK(whiteout::flakes::LoadColorThemeKey() == "ember");
-    CHECK_FALSE(whiteout::flakes::LoadLeftHandedMouse());
 }
 
 TEST_CASE("The editor's layout comes back as it was arranged", "[settings]") {

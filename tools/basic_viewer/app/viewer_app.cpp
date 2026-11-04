@@ -26,6 +26,7 @@
 #include "mcp/mcp_host.h"
 #endif
 #include "storage_explorer.h"
+#include "ui/mouse_setup.h"
 #include "ui/ui_metrics.h"
 #include "ui/viewer_ui.h"
 
@@ -161,9 +162,9 @@ bool ViewerApp::Open(i32 width, i32 height, gfx::GfxApi api, bool visible) {
     if (!impl_->window.Open(width, height, api, visible, dpiScaleOverride_, std::move(events)))
         return false;
     // What Preferences keeps beside the layout: the interface's colours, and
-    // which hand holds the mouse.
+    // what the mouse's buttons do.
     impl_->window.SetInterfaceTheme(LoadLightInterface() ? InterfaceTheme::Light : InterfaceTheme::Dark);
-    SetLeftHandedMouse(LoadLeftHandedMouse());
+    mouse::Load(SettingsIniPath());
     return true;
 }
 

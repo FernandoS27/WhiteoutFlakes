@@ -2627,6 +2627,11 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The command keys, and Preferences ▸ Hotkeys that rebinds them.
     tools/basic_viewer/ui/hotkeys.cpp
     tools/basic_viewer/ui/hotkeys_window.cpp
+    # Preferences ▸ Mouse: what each button does, and the window it is picked in.
+    tools/basic_viewer/ui/mouse_setup.cpp
+    tools/basic_viewer/ui/mouse_window.cpp
+    # The tool bar and the level bar the mouse's side buttons open.
+    tools/basic_viewer/ui/switch_bar.cpp
     # Preferences ▸ Interface: the layout, put back as it started.
     tools/basic_viewer/ui/interface_window.cpp
     # Preferences ▸ Themes: the colour themes, and the window they are picked in.

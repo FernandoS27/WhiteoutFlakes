@@ -1,6 +1,7 @@
 #include "imgui_clip_bars.h"
 
 #include "imgui_palette.h"
+#include "imgui_zoom_wheel.h"
 
 #include <algorithm>
 #include <cmath>
@@ -386,7 +387,7 @@ ClipBarsResult ClipBars(const char* id, const ClipBarsInput& in, ClipBarsState& 
         if (io.KeyShift)
             clipbars::Pan(view, io.MouseWheel * 40.0f);
         else
-            clipbars::Zoom(view, XToMs(view, mouse.x), std::pow(0.85, static_cast<f64>(io.MouseWheel)));
+            clipbars::Zoom(view, XToMs(view, mouse.x), std::pow(0.85, static_cast<f64>(ui::ZoomWheel())));
     }
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Middle))
         state.drag = ClipBarsState::Drag::Pan;

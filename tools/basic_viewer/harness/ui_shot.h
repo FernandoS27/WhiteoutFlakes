@@ -19,8 +19,11 @@
 // edit-unsaved (a tab closed over an unsaved
 // edit: the Save / Don't Save / Cancel prompt), menu-tools, menu-language,
 // menu-preferences, menu-help, hotkeys (Preferences ▸ Hotkeys), hotkeys-conflict (the
-// same with Hide moved onto Cycle Depth's key, in memory only), interface
-// (Preferences ▸ Interface), interface-reset (its Reset Interface question), themes (Preferences ▸ Themes),
+// same with Hide moved onto Cycle Depth's key, in memory only), mouse
+// (Preferences ▸ Mouse), mouse-custom (the same on a Custom table, in memory
+// only), edit-mesh-switch-tools and edit-mesh-switch-levels (the bars the side
+// buttons open, over the Polygon level), edit-nodes-switch-space (Back's bar in
+// Nodes: the gizmo's spaces), interface (Preferences ▸ Interface), interface-reset (its Reset Interface question), themes (Preferences ▸ Themes),
 // about (Help ▸ About), tab-menu (the active tab's right-click menu),
 // viewport-view, viewport-shading and viewport-show (the viewport bar's three
 // plates, each with its menu open), viewport-debug (Shading's Debug View

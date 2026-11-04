@@ -25,6 +25,7 @@
 #include "ui/export_dialogs.h"
 #include "ui/hotkeys_window.h"
 #include "ui/interface_window.h"
+#include "ui/mouse_window.h"
 #include "ui/themes_window.h"
 #include "ui/material_panel.h"
 #include "ui/menu_bar.h"
@@ -54,6 +55,7 @@
 #include "ui/node_overlay.h"
 #include "ui/create_key_dialog.h"
 #include "ui/mesh_wheel.h"
+#include "ui/switch_bar.h"
 #include "ui/node_wheel.h"
 #include "ui/skin_wheel.h"
 #include "ui/node_panel.h"
@@ -251,6 +253,8 @@ private:
     SettingsWindow settings_;
     /// Preferences ▸ Hotkeys.
     HotkeysWindow hotkeys_;
+    /// Preferences ▸ Mouse.
+    MouseWindow mouseWindow_;
     InterfaceWindow interfaceWindow_{ctx_};
     /// Preferences ▸ Themes.
     ThemesWindow themesWindow_{ctx_};
@@ -336,6 +340,9 @@ private:
     /// element overlay, whose own claims on the button -- cancelling a preview,
     /// ending or committing a click mode -- come first.
     MeshWheel meshWheel_;
+    /// The tool bar and the level bar, the mouse's side buttons'. Before the
+    /// shortcuts, which run what it takes.
+    SwitchBar switchBar_;
     CreateKeyDialog createKey_;
     /// The Materials workspace's right-edge panel, in the inspector's frame.
     MaterialPanel materialPanel_;

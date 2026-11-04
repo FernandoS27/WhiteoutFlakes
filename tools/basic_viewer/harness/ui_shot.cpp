@@ -11,6 +11,7 @@
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/color_theme.h"
+#include "ui/mouse_setup.h"
 #include "ui/ui_layout.h"
 
 #include "gfx/gfx.h"
@@ -149,7 +150,7 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     // In the default theme, or the one asked for: never the settings'.
     ui::SetColorTheme(ui::ColorThemeFromKey(options.theme).value_or(ui::ColorTheme::Aurora));
     app.Window().SetInterfaceTheme(options.interfaceTheme == "light" ? InterfaceTheme::Light : InterfaceTheme::Dark);
-    SetLeftHandedMouse(options.hand == "left");
+    mouse::SetHand(options.hand == "left" ? mouse::Hand::Left : mouse::Hand::Right);
     // Before the panel opens, so the first frame is already in its words.
     if (!options.language.empty())
         i18n::Localizer::instance().setLanguage(i18n::languageFromCode(options.language));

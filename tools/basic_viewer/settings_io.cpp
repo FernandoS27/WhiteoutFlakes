@@ -447,21 +447,6 @@ void SaveLightInterface(bool light) {
     ini.Save(file);
 }
 
-bool LoadLeftHandedMouse() {
-    IniMap ini;
-    ini.Load(SettingsIniPath());
-    const std::string* on = ini.Get("Input.LeftHanded");
-    return on != nullptr && *on == "1";
-}
-
-void SaveLeftHandedMouse(bool on) {
-    const fs::path file = SettingsIniPath();
-    IniMap ini;
-    ini.Load(file);
-    ini.Set("Input.LeftHanded", on ? "1" : "0");
-    ini.Save(file);
-}
-
 namespace {
 
 std::vector<std::string> SplitBars(const std::string& text) {

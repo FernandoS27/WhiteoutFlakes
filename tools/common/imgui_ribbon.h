@@ -284,6 +284,11 @@ enum class Icon {
     MulticopyKeys, ///< A key's outline, and two keys copied from it in a row.
     // The Nodes workspace's Rigging, after the rest so no value moves.
     Rigging, ///< A joint lifted off its place, the bone below it left where it was.
+    // The gizmo's spaces, for the side button's bar (Local, Parent, World, View), likewise.
+    SpaceLocal,  ///< A block turned off level, two arrows along its own sides.
+    SpaceParent, ///< A node, upright arrows off it, and the one under it faint.
+    SpaceWorld,  ///< A globe: its rim, the equator and a meridian.
+    SpaceView,   ///< A screen on its stand, arrows along its right and up.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

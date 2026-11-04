@@ -15,6 +15,7 @@ class ExportDialogs;
 class ExportWindow;
 class HotkeysWindow;
 class InterfaceWindow;
+class MouseWindow;
 class ThemesWindow;
 class OpenDialog;
 class SettingsWindow;
@@ -24,7 +25,8 @@ class MenuBar {
 public:
     MenuBar(UiContext& ctx, OpenDialog& openDialog, ExportDialogs& exportDialogs, ExportWindow& exportWindow,
             SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor,
-            HotkeysWindow& hotkeys, InterfaceWindow& interfaceWindow, ThemesWindow& themes, AboutWindow& about);
+            HotkeysWindow& hotkeys, MouseWindow& mouse, InterfaceWindow& interfaceWindow, ThemesWindow& themes,
+            AboutWindow& about);
 
     /// Inside the ribbon's menu row.
     void BuildStrip();
@@ -55,6 +57,7 @@ private:
     AnimationManager& animationManager_;
     CurveEditor& curveEditor_;
     HotkeysWindow& hotkeys_;
+    MouseWindow& mouse_;
     InterfaceWindow& interfaceWindow_;
     ThemesWindow& themes_;
     AboutWindow& about_;

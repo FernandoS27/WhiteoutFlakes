@@ -191,6 +191,13 @@ $shots = @(
     @{ panel = "edit-layout-maximized";      args = @() },
     @{ panel = "edit-layout-rail";           args = @() },
     @{ panel = "edit-uv-window-minimized";   args = @() },
+    # Preferences ▸ Mouse, on a hand and on Custom.
+    @{ panel = "mouse";                      args = @() },
+    @{ panel = "mouse-custom";               args = @() },
+    # The bars the side buttons open: Forward's tools, Back's levels, and Back's spaces in Nodes.
+    @{ panel = "edit-mesh-switch-tools";     args = @() },
+    @{ panel = "edit-mesh-switch-levels";    args = @() },
+    @{ panel = "edit-nodes-switch-space";    args = @() },
     # Preferences ▸ Interface and its reset question; Help ▸ About; a tab's menu.
     @{ panel = "interface";                  args = @() },
     @{ panel = "interface-reset";            args = @() },

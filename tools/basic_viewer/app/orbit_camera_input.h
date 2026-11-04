@@ -27,6 +27,9 @@
 // is an editor nobody can orbit. Pan is on both of the others, so the button
 // that is free in Edit Mode does the thing the left one stopped doing.
 //
+// The buttons named here are the program's: Preferences ▸ Mouse decides which
+// of the mouse's buttons reaches each (ui/mouse_setup.h).
+//
 // ImGui's GLFW backend already routes the same events into ImGui, so anything
 // ImGui wants (a click in a panel, the ViewCube's invisible button) never
 // reaches the camera. A live camera preset locks it.
@@ -98,6 +101,8 @@ public:
 private:
     renderer::Camera& ViewCam();
     bool Locked() const;
+    /// Toward the pointer by @p notches of the wheel's.
+    void Zoom(f64 notches);
 
     renderer::RenderService& service_;
     const PlaybackController& playback_;

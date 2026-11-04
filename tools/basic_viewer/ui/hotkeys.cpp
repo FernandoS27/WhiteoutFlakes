@@ -294,6 +294,10 @@ constexpr Command kCommands[] = {
     // After the other four: a StarCraft II ribbon's tools take six.
     {H::EffectsTool5, "effects_tool_5", G::Effects, kEffects, {K(ImGuiKey_5)}},
     {H::EffectsTool6, "effects_tool_6", G::Effects, kEffects, {K(ImGuiKey_6)}},
+
+    // The mouse's Forward and Back buttons run them; a key is the user's to give.
+    {H::SwitchTool, "switch_tool", G::Transform, kEditing | kWorkshop | kNormals, {}},
+    {H::SwitchLevel, "switch_level", G::Levels, kEditing | kWorkshop | kNormals, {}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);
@@ -329,6 +333,7 @@ constexpr MacDefaults kMacDefaults[] = {
 struct State {
     std::array<std::vector<Binding>, kCount> bindings;
     std::array<bool, kCount> triggered{};
+    std::array<bool, kCount> held{};
     bool capturing = false;
     bool flying = false;
     bool flew = false;
@@ -524,6 +529,22 @@ std::optional<Hotkey> Find(std::string_view name) {
     return std::nullopt;
 }
 
+std::string Name(Hotkey hotkey) {
+    return i18n::tr((std::string("hotkey.") + Info(hotkey).name).c_str());
+}
+
+const char* GroupKey(Group group) {
+    static constexpr const char* kGroupKeys[] = {
+        "hotkey.group.general",   "hotkey.group.transform", "hotkey.group.view",
+        "hotkey.group.selection", "hotkey.group.levels",    "hotkey.group.animation",
+        "hotkey.group.mesh",      "hotkey.group.uv",        "hotkey.group.skin",
+        "hotkey.group.physics",   "hotkey.group.effects",   "hotkey.group.workshop",
+        "hotkey.group.normals",
+    };
+    static_assert(std::size(kGroupKeys) == static_cast<usize>(Group::Count));
+    return kGroupKeys[static_cast<usize>(group)];
+}
+
 std::span<const Binding> Bindings(Hotkey hotkey) {
     // Count is "no command": a tooltip for a tool without a key asks for it.
     if (hotkey >= Hotkey::Count)
@@ -569,6 +590,8 @@ bool Pressed(Hotkey hotkey, bool repeat) {
 bool Down(Hotkey hotkey) {
     if (Live().capturing || (Live().flying && Info(hotkey).scope != kFly))
         return false;
+    if (Live().held[static_cast<usize>(hotkey)])
+        return true;
     for (const Binding& b : Bindings(hotkey))
         if (Matches(Info(hotkey), b, false, true))
             return true;
@@ -596,6 +619,11 @@ ImGuiKeyChord BindingModsHeld() {
 void Trigger(Hotkey hotkey) {
     if (hotkey < Hotkey::Count)
         Live().triggered[static_cast<usize>(hotkey)] = true;
+}
+
+void Hold(Hotkey hotkey, bool held) {
+    if (hotkey < Hotkey::Count)
+        Live().held[static_cast<usize>(hotkey)] = held;
 }
 
 void EndFrame() {

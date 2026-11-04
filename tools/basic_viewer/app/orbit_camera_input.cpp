@@ -8,6 +8,7 @@
 #include "renderer/scene_manager.h"
 #include "thumbnail_framing.h"
 #include "ui/hotkeys.h"
+#include "ui/mouse_setup.h"
 #include "ui/ui_metrics.h"
 
 #include <imgui.h>
@@ -153,6 +154,11 @@ void OrbitCameraInput::Update(f32 dt) {
 }
 
 void OrbitCameraInput::OnScroll(f64 yoffset) {
+    // Preferences ▸ Mouse may reverse the wheel; a pinch is not a wheel.
+    Zoom(mouse::ViewZoomReversed() ? -yoffset : yoffset);
+}
+
+void OrbitCameraInput::Zoom(f64 notches) {
     if (Locked() || ImGuiWantsMouse() || editorScroll_ || !ImGui::GetCurrentContext())
         return;
     auto& cam = ViewCam();
@@ -165,7 +171,7 @@ void OrbitCameraInput::OnScroll(f64 yoffset) {
     Vector3f rayOrigin;
     Vector3f rayDir;
     tools::ScreenToRay(projection, pointer, &rayOrigin, &rayDir);
-    const f32 step = tuning::kScrollZoomShare * static_cast<f32>(yoffset) * StepDistance(cam);
+    const f32 step = tuning::kScrollZoomShare * static_cast<f32>(notches) * StepDistance(cam);
     tools::ZoomAlongRay(cam, rayOrigin, rayDir, projection.forward, step);
 }
 
@@ -202,7 +208,7 @@ bool OrbitCameraInput::OnTrackpadScroll(f64 xoffset, f64 yoffset) {
 
 void OrbitCameraInput::OnMagnify(f64 amount) {
     // In wheel notches: one zooms by kScrollZoomShare of the distance.
-    OnScroll(amount / tuning::kScrollZoomShare);
+    Zoom(amount / tuning::kScrollZoomShare);
 }
 
 } // namespace whiteout::flakes

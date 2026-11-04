@@ -8,6 +8,7 @@
 #include "imgui_ribbon.h"
 #include "imgui_theme.h"
 #include "imgui_window_chrome.h"
+#include "imgui_zoom_wheel.h"
 #include "localization.h"
 #include "renderer/render_service.h"
 #include "ui/hotkeys.h"
@@ -589,7 +590,7 @@ void SceneMergeWindow::BuildPreview(edit::EditSession& session, WorkshopState& w
     if (ImGui::IsItemHovered()) {
         const ImGuiIO& io = ImGui::GetIO();
         if (io.MouseWheel != 0.0f)
-            preview_.Zoom(io.MouseWheel);
+            preview_.Zoom(ui::ZoomWheel());
         if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
             preview_.Reframe();
     }
