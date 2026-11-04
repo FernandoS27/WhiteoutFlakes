@@ -14,6 +14,10 @@
 // name and the families to list, a match shown with the nodes it hangs from.
 // It lists what the drawn profile holds; a node outside its mask is listed only
 // on request, greyed and out of reach, with a way to bring it back in.
+//
+// A camera aimed at a target lists that target under it as a row of its own,
+// as 3ds Max lists Camera01.Target: picked without the camera it selects the
+// camera by its target (`edit::CameraPart`), and with it, both.
 // ============================================================================
 
 #include "edit/edit_session.h"
@@ -25,11 +29,12 @@
 
 namespace whiteout::flakes {
 
+class NodeOverlay;
 struct UiContext;
 
 class NodeListWindow {
 public:
-    explicit NodeListWindow(UiContext& ctx);
+    NodeListWindow(UiContext& ctx, NodeOverlay& overlay);
 
     bool IsOpen() const {
         return open_;
@@ -55,6 +60,8 @@ public:
 
 private:
     void BuildRow(const edit::wem::NodeTree& tree, u32 node);
+    /// The row of @p camera's target, under the camera's.
+    void BuildTargetRow(const edit::wem::NodeTree& tree, u32 camera);
     /// The eye and the padlock at the end of a row, for a node the view hides
     /// or freezes (EDIT_MODE_WHEEL_PLAN.md §3). Clicking one clears that state
     /// for that node, which is the only per-node way back — the wheel's Unhide
@@ -65,10 +72,14 @@ private:
     void BuildOutside(const edit::wem::NodeTree& tree, u32 node);
 
     UiContext& ctx_;
+    /// What the picked part of a camera is told to, so the view keeps it.
+    NodeOverlay& overlay_;
     bool open_ = false;
     const edit::EditSession* session_ = nullptr;
     /// The session's `Numbering()` the picks are in.
     u32 numbering_ = 0;
+    /// Rows, not nodes: a node's index, or a camera's target's (`TargetRow`
+    /// in the .cpp), so a click, a Shift run and Pick Shown take both alike.
     edit::NodeSelection picks_;
     /// Where the next Shift+click runs from.
     u32 anchor_ = edit::wem::kInvalidNode;
@@ -91,6 +102,10 @@ private:
     /// filter's text is in it.
     std::vector<std::string> plays_;
     std::vector<u8> alsoNamed_;
+    /// Per node, its target's row name where it is a camera that lists one,
+    /// and whether the filter's text found that row and not the camera's.
+    std::vector<std::string> targetNames_;
+    std::vector<u8> targetOnly_;
     /// Open every branch a match hangs under, once, after the filter moved.
     bool openMatches_ = false;
     bool focusFilter_ = false;

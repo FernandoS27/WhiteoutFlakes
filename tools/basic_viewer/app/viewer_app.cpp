@@ -419,7 +419,7 @@ void ViewerApp::Tick(f32 dt) {
     // glfwPollEvents before the ImGui frame that decides (§7.1).
     impl_->cameraInput.SetEditorCapture(impl_->ui->EditorWantsMouse());
     impl_->cameraInput.SetEditorScroll(impl_->ui->EditorWantsScroll());
-    impl_->cameraInput.SetViewCamera(impl_->ui->Effects().ViewCamera());
+    impl_->cameraInput.SetViewCamera(impl_->ui->SteeredCamera());
     impl_->cameraInput.Update(dt);
 
     // After the frame, whose viewport menu may have changed the set.

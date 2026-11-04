@@ -26,6 +26,7 @@ constexpr ViewRowInfo kInfo[] = {
     {M::View, "viewport.view.perspective", 1, false, 0, false, 0},
     {M::View, "viewport.view.orthographic", 1, false, 0, false, 0},
     {M::View, "viewport.view.camera", 0, false, 0, false, 1},
+    {M::View, "viewport.view.auto_camera", 1, false, 0, false, 3},
     {M::View, "menu.view.viewcube", 1, false, 0, false, 2},
 
     // The surface, one of a few: the four, or the workspace's own.
@@ -129,9 +130,10 @@ constexpr ViewRow kMaterials[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::DebugViews
 // it is drawn on. Its camera is its own, and perspective.
 constexpr ViewRow kEffects[] = {R::Perspective, R::ViewCube,    R::Backdrop, R::Grid,
                                 R::Lenses,      R::FlightLines, R::Sweep,    R::GizmoShapes};
-constexpr ViewRow kAnimations[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Grid,      R::Particles, R::Ribbons,
-                                   R::Events,     R::Geosets,       R::NodeKinds, R::Names,     R::Depth,
-                                   WDX_EMPHASIS_ROWS};
+// A model camera keyed by moving the view through it, under the cameras.
+constexpr ViewRow kAnimations[] = {R::Perspective, R::Orthographic, R::Cameras,   R::AutoCamera, R::ViewCube,
+                                   WDX_SURFACE_ROWS, R::Grid,         R::Particles, R::Ribbons,    R::Events,
+                                   R::Geosets,     R::NodeKinds,    R::Names,     R::Depth,      WDX_EMPHASIS_ROWS};
 constexpr ViewRow kWorkshop[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Grid,   R::Particles,
                                  R::Ribbons,    R::Events,        R::Geosets};
 

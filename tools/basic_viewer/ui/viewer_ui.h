@@ -46,6 +46,7 @@
 #include "ui/physics_timeline.h"
 #include "ui/physics_wheel.h"
 #include "ui/portrait_overlay.h"
+#include "ui/auto_camera.h"
 #include "ui/extents_overlay.h"
 #include "ui/game_stage_preview_overlay.h"
 #include "ui/fracture_overlay.h"
@@ -122,6 +123,13 @@ public:
     /// The Effects workspace's stage, which the main view shows while it is up.
     EffectStage& Effects() {
         return effectStage_;
+    }
+    /// What the mouse steers in place of the document's camera: the stage's,
+    /// or Auto Animate Camera's stand-in for the model camera. Null for neither.
+    renderer::Camera* SteeredCamera() {
+        if (renderer::Camera* stage = effectStage_.ViewCamera())
+            return stage;
+        return autoCamera_.Steered();
     }
 
     /// The window's close button: true when nothing is unsaved and the viewer
@@ -320,6 +328,8 @@ private:
     SoftOverlay softOverlay_;
     /// The label in the 3D view's corner and every display option behind it.
     ViewportMenu viewportMenu_;
+    /// Animations' Auto Animate Camera: the model camera navigated and keyed.
+    AutoCamera autoCamera_;
     /// The Nodes workspace: the viewport overlay, which the frame builds last
     /// of all — it hit-tests against what every panel has already claimed —
     /// and the right-edge inspector, whose Create tab arms the overlay's clicks.

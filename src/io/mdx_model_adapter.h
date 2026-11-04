@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <whiteout/models/mdx/types.h>
 #include "file_resolver.h"
@@ -100,5 +101,11 @@ private:
     i32 MapPE2FilterMode(whiteout::u32 mdxMode) const;
     i32 MapShadingFlags(whiteout::mdx::Layer::ShadingFlag sf) const;
 };
+
+/// The roll the view turns by for the camera named @p name, looking from @p pos
+/// to @p target in the adapter's space, when its roll track reads @p roll: a
+/// `CAM_` camera's as it is, a plain one's restated about its line of sight, as
+/// `GetCameraPresets` poses them.
+f32 CameraViewRoll(std::string_view name, const Vector3f& pos, const Vector3f& target, f32 roll);
 
 } // namespace whiteout::flakes::io

@@ -67,6 +67,13 @@ struct NodeShapeFrame {
     /// (`wem::NodePresence::Placement`): it is drawn as the helper its file
     /// writes, and no bone body runs to or from it.
     bool placement = false;
+    /// A camera aimed at a target, where the pose puts that target, in the
+    /// frame's space: its Target keys move it apart from the camera. Unset
+    /// carries the rest target with `frame` (`CameraTargetOf`).
+    std::optional<Vector3f> target;
+    /// A camera's roll about its line of sight, radians, as the view looking
+    /// through it rolls (`renderer::Camera::SetDirectPose`).
+    f32 roll = 0.0f;
 };
 
 /// The inks a node is drawn in, packed as `IM_COL32` packs one (0xAABBGGRR):

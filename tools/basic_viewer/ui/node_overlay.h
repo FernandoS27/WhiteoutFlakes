@@ -171,11 +171,16 @@ public:
     /// Why @p tool cannot key the selection's drag roots now, or empty — the
     /// gizmo's wording, which `Pose ▸`'s Set Key repeats rather than words again.
     std::string KeyRefusalText(const edit::EditSession& session, edit::KeyTool tool) const;
+    /// The same for a drag, which keys a camera picked by its target on its
+    /// Target track, in place of its Position or beside it.
+    std::string KeyDragRefusal(const edit::EditSession& session, edit::KeyTool tool) const;
     /// Why @p node's @p kind cannot be keyed now, or empty — the one place the
     /// refusal is worded: the gizmo's roots, a trail dot (§10.3), Create Key.
     std::string KeyRefusalFor(const edit::EditSession& session, u32 node, u8 kind) const;
     /// The same in @p clip, for a key that goes to another clip than the timeline's.
     std::string KeyRefusalFor(const edit::EditSession& session, u32 clip, u32 node, u8 kind) const;
+    /// Why @p node's Target cannot be keyed at the playhead; empty when it can.
+    std::string TargetRefusalFor(const edit::EditSession& session, u32 node) const;
 
 private:
     /// One node, projected. Built fresh each frame: the tree is small and a
@@ -198,6 +203,10 @@ private:
         bool placement = false;
         /// From `emphasisDraw_` — the one with hover folded in.
         edit::NodeEmphasis emphasis = edit::NodeEmphasis::Near;
+        /// A camera in Animations: where its Target keys put its target, in
+        /// render space, and the roll its Roll keys give the view through it.
+        std::optional<Vector3f> target;
+        f32 roll = 0.0f;
     };
 
     void Project(const edit::wem::NodeTree& tree, const renderer::model::Actor& actor);
@@ -244,8 +253,8 @@ private:
         bool onScreen = false;
     };
     /// Every target the frame draws, of the cameras the drawn profile aims at
-    /// one. None outside the Nodes workspace's rest: Animations keys a target
-    /// on its own track, and an armed repose poses bones.
+    /// one: in Animations where the playhead's keys put it, and a drag of it
+    /// keys its own track. None while a repose is armed, which poses bones.
     void CollectTargets(const edit::wem::NodeTree& tree, const edit::EditSession& session);
     const TargetHandle* TargetOf(u32 node) const;
     /// The part the selection's cameras are picked by; `Body` where it holds
@@ -419,6 +428,14 @@ private:
     };
     PoseKey poseKey_;
     edit::NodePose pose_;
+    /// The cameras' targets and rolls at the same moment, in document space,
+    /// which no node frame holds (KTTR, KCRL).
+    struct CameraAt {
+        u32 node = 0;
+        Vector3f target{0, 0, 0};
+        f32 roll = 0.0f;
+    };
+    std::vector<CameraAt> camerasAt_;
     /// The previewed pose itself, so the MARKERS stand in it too and the gizmo
     /// is where the mesh is: the pending repose armed, the constrained rest
     /// otherwise; unset where neither moves a node.
@@ -570,7 +587,8 @@ private:
     /// press every frame (`TurnRests`), so no turn piles on another.
     std::optional<edit::TurnMode> dragTurn_;
     /// The cameras whose TARGET the drag moves, and each one's at the press, in
-    /// the document's space.
+    /// the document's space: its rest in Nodes, its posed place in Animations,
+    /// where the drag keys it.
     std::vector<u32> dragTargets_;
     std::vector<Vector3f> dragTargetAt_;
 

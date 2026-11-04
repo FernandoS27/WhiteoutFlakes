@@ -125,7 +125,8 @@ TEST_CASE("the rows a user can reach are the design's count, per workspace", "[v
     // StarCraft II profile the bind pose in Nodes; since the user's ask of
     // 2026-10-15 Backfaces wherever a level's cage is drawn; since
     // EDIT_MODE_SC2_EFFECTS_PLAN.md X7 StarCraft II's five lenses in Effects,
-    // and since its X9 the Forces lens.
+    // and since its X9 the Forces lens; since the user's ask of 2026-11-04
+    // Auto Animate Camera in Animations.
     const auto rows = [](Workspace workspace) { return edit::RowCount(workspace, DebugViewFamily::Pbr); };
     CHECK(rows(Workspace::Preview) == 37);
     CHECK(rows(Workspace::Nodes) == 25);
@@ -136,7 +137,7 @@ TEST_CASE("the rows a user can reach are the design's count, per workspace", "[v
     CHECK(rows(Workspace::Physics) == 16);
     CHECK(rows(Workspace::Materials) == 28);
     CHECK(rows(Workspace::Effects) == 26);
-    CHECK(rows(Workspace::Animations) == 27);
+    CHECK(rows(Workspace::Animations) == 28);
     CHECK(rows(Workspace::Profiles) == 28);
     CHECK(rows(Workspace::Workshop) == 15);
     // A legacy model's Debug View is one row shorter (§5.4).
@@ -165,6 +166,21 @@ TEST_CASE("the free camera's lens is one for every workspace that draws the mode
     edit::ViewportStates loaded;
     edit::LoadViewport(file, loaded);
     CHECK(loaded.orthographic);
+}
+
+TEST_CASE("Auto Animate Camera is the Animations workspace's alone and is never saved", "[viewport]") {
+    for (const Workspace workspace : kEvery) {
+        INFO(WorkspaceKey(workspace));
+        CHECK(edit::Offers(workspace, edit::ViewRow::AutoCamera) == (workspace == Workspace::Animations));
+    }
+    edit::ViewportStates states;
+    CHECK(!states.autoCamera);
+    states.autoCamera = true;
+    ini::IniMap file;
+    edit::SaveViewport(file, states);
+    edit::ViewportStates loaded;
+    edit::LoadViewport(file, loaded);
+    CHECK(!loaded.autoCamera);
 }
 
 TEST_CASE("the four surfaces are offered wherever the model is drawn, and Vertices wherever Edges are",

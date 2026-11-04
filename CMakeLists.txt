@@ -2608,6 +2608,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/anim_curves.cpp
     tools/basic_viewer/edit/anim_sample.cpp
     tools/basic_viewer/edit/anim_channels.cpp
+    # Animations' Auto Animate Camera: a move of the view keyed onto the camera.
+    tools/basic_viewer/edit/camera_animate.cpp
     # Recompute Extents, which every export of the buffer runs first, and the
     # Workshop tool that shows them.
     tools/basic_viewer/edit/extent_edits.cpp
@@ -2642,6 +2644,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # Help ▸ Guide: the staged guide's page for what the window shows.
     tools/basic_viewer/ui/help_guide.cpp
     tools/basic_viewer/ui/viewport_menu.cpp
+    tools/basic_viewer/ui/auto_camera.cpp
     tools/basic_viewer/ui/ribbon.cpp
     tools/basic_viewer/ui/d3_equip_popup.cpp
     tools/basic_viewer/ui/tab_bar.cpp

@@ -6,6 +6,7 @@
 #include "edit/event_objects.h"
 #include "edit/node_commands.h"
 #include "edit/node_shapes.h"
+#include "edit/node_view.h"
 #include "edit/profile_edits.h"
 #include "edit/profile_mask.h"
 #include "imgui_ribbon.h"
@@ -13,6 +14,7 @@
 #include "localization.h"
 #include "ui/node_filter_bar.h"
 #include "ui/node_glyphs.h"
+#include "ui/node_overlay.h"
 #include "ui/select_glyphs.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
@@ -22,6 +24,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <string>
+#include <variant>
 
 namespace whiteout::flakes {
 
@@ -35,9 +38,54 @@ wem::ProfileMask ViewBits(const edit::EditSession& session) {
     return edit::ProfileMaskBits(session.Document(), session.Profile()) | wem::ProfileBit(session.DrawnProfile());
 }
 
+/// A camera's target as a row: the camera's index with a bit no node index
+/// reaches, so the rows and the picks keep the one type a click runs over.
+constexpr u32 kTargetRow = 1u << 30;
+
+u32 TargetRow(u32 camera) {
+    return camera | kTargetRow;
+}
+
+bool IsTargetRow(u32 row) {
+    return row != wem::kInvalidNode && (row & kTargetRow) != 0;
+}
+
+/// The node a row is of: itself, or the camera whose target it is.
+u32 RowNode(u32 row) {
+    return IsTargetRow(row) ? row & ~kTargetRow : row;
+}
+
+/// Whether @p node is a camera the drawn profile aims at a target it lists.
+bool ListsTarget(const edit::EditSession& session, const wem::NodeTree& tree, u32 node) {
+    return node < tree.size() && tree.nodes[node].kind == wem::NodeKind::Camera &&
+           std::holds_alternative<wem::CameraPayload>(tree.nodes[node].payload) &&
+           edit::CameraConventionOf(session.DrawnProfile()).aimsAtTarget;
+}
+
+/// The session's selection as rows: a camera picked by its target is its
+/// target's row, and picked by both, both rows.
+edit::NodeSelection RowsOf(const edit::EditSession& session) {
+    const wem::NodeTree& tree = *session.Nodes();
+    const edit::NodeSelection& selection = session.Selection();
+    const edit::CameraPart part = session.View().cameraPart;
+    const auto rowOf = [&](u32 node) {
+        return part == edit::CameraPart::Target && ListsTarget(session, tree, node) ? TargetRow(node) : node;
+    };
+    edit::NodeSelection rows;
+    for (const u32 node : selection.Nodes()) {
+        rows.Add(rowOf(node));
+        if (part == edit::CameraPart::Both && ListsTarget(session, tree, node))
+            rows.Add(TargetRow(node));
+    }
+    // The primary last, so it is the primary again.
+    if (const u32 primary = selection.Primary(); primary != wem::kInvalidNode)
+        rows.Add(rowOf(primary));
+    return rows;
+}
+
 } // namespace
 
-NodeListWindow::NodeListWindow(UiContext& ctx) : ctx_(ctx) {}
+NodeListWindow::NodeListWindow(UiContext& ctx, NodeOverlay& overlay) : ctx_(ctx), overlay_(overlay) {}
 
 void NodeListWindow::Open() {
     const edit::EditSession* session = ctx_.app.Edit().Session();
@@ -46,7 +94,7 @@ void NodeListWindow::Open() {
     open_ = true;
     session_ = session;
     numbering_ = session->Numbering();
-    picks_ = session->Selection();
+    picks_ = RowsOf(*session);
     anchor_ = picks_.Primary();
     revealPrimary_ = true;
     focusFilter_ = true;
@@ -72,11 +120,14 @@ void NodeListWindow::Build() {
     // the scene's selection, which the session renumbered with the nodes.
     if (session->Numbering() != numbering_) {
         numbering_ = session->Numbering();
-        picks_ = session->Selection();
+        picks_ = RowsOf(*session);
         anchor_ = picks_.Primary();
     }
-    // Undoing a Create drops the last node without renumbering the rest.
-    picks_.Prune(tree->size());
+    // Undoing a Create drops the last node without renumbering the rest, and
+    // a target goes with a camera that no longer aims at one.
+    for (const u32 row : std::vector<u32>(picks_.Nodes()))
+        if (RowNode(row) >= tree->size() || (IsTargetRow(row) && !ListsTarget(*session, *tree, RowNode(row))))
+            picks_.Remove(row);
 
     // What the drawn profile holds: a node outside it is no pick, and listed
     // only on request; one standing in for nodes under it is its helper.
@@ -86,6 +137,8 @@ void NodeListWindow::Build() {
     // An event is found by what it plays as well as by its name.
     plays_.assign(count, {});
     alsoNamed_.assign(count, 0);
+    targetNames_.assign(count, {});
+    targetOnly_.assign(count, 0);
     u32 outside = 0;
     for (u32 n = 0; n < count; ++n) {
         const wem::NodePresence presence = session->PresenceOf(n);
@@ -95,11 +148,21 @@ void NodeListWindow::Build() {
             alsoNamed_[n] = !filter_.text.empty() && !plays_[n].empty() &&
                             edit::FindName(plays_[n], filter_.text) != std::string_view::npos;
         }
+        // A camera is found by its target's name too, which then lists it.
+        if (presence != wem::NodePresence::Absent && ListsTarget(*session, *tree, n)) {
+            const std::string_view own = edit::RowName(tree->nodes[n]);
+            targetNames_[n] = std::string(own) + "." + i18n::tr("edit.panel.target");
+            targetOnly_[n] = !filter_.text.empty() &&
+                             edit::FindName(targetNames_[n], filter_.text) != std::string_view::npos &&
+                             edit::FindName(own, filter_.text) == std::string_view::npos;
+            alsoNamed_[n] = alsoNamed_[n] || targetOnly_[n];
+        }
         if (presence != wem::NodePresence::Absent)
             continue;
         ++outside;
         listed_[n] = showOutside_ ? 1 : 0;
         picks_.Remove(n);
+        picks_.Remove(TargetRow(n));
     }
     const edit::NodeFilterInput input{listed_, kinds_, alsoNamed_};
 
@@ -119,10 +182,11 @@ void NodeListWindow::Build() {
     filtered_ = edit::FilterNodeTree(*tree, filter_, input);
 
     // What the filter found, picked at once: every match the view holds.
+    // A camera the filter found by its target's name alone is that target.
     std::vector<u32> matches;
     for (u32 n = 0; n < count; ++n)
         if (filtered_[n] == edit::FilterRow::Match && session->PresenceOf(n) != wem::NodePresence::Absent)
-            matches.push_back(n);
+            matches.push_back(targetOnly_[n] ? TargetRow(n) : n);
     // The selection's own glyphs (select_glyphs.h), in the list's words.
     if (ui::SelectButton(ui::SelectVerb::All, {.label = i18n::tr("edit.list.pick_shown"),
                                                .tipKey = "edit.list.pick_shown.tip",
@@ -192,11 +256,25 @@ void NodeListWindow::Build() {
     ImGui::Spacing();
     if (ImGui::Button(i18n::tr("edit.list.select"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
         edit::NodeSelection& selection = session->Selection();
-        selection.SetAll(picks_.Nodes());
+        // One part for the whole selection, as the view keeps it: a target
+        // picked without its camera picks the cameras by their targets, and
+        // one picked with it, by both.
+        std::vector<u32> nodes;
+        bool alone = false;
+        bool with = false;
+        for (const u32 row : picks_.Nodes()) {
+            nodes.push_back(RowNode(row));
+            if (IsTargetRow(row))
+                (picks_.Contains(RowNode(row)) ? with : alone) = true;
+        }
+        selection.SetAll(nodes);
         // The row clicked last is where the gizmo lands, as a click in the
         // viewport would have put it.
         if (picks_.Primary() != wem::kInvalidNode)
-            selection.Add(picks_.Primary());
+            selection.Add(RowNode(picks_.Primary()));
+        overlay_.PickCameraPart(*session, with    ? edit::CameraPart::Both
+                                          : alone ? edit::CameraPart::Target
+                                                  : edit::CameraPart::Body);
         open_ = false;
     }
     if (ImGui::IsItemHovered())
@@ -212,7 +290,9 @@ void NodeListWindow::BuildRow(const wem::NodeTree& tree, u32 node) {
         return;
     const wem::Node& self = tree.nodes[node];
     const wem::NodeRange children = tree.children(node);
-    const bool branch = std::any_of(children.begin(), children.end(), [&](u32 child) {
+    // A camera's target is listed under it, as a child is.
+    const bool aimed = node < targetNames_.size() && !targetNames_[node].empty();
+    const bool branch = aimed || std::any_of(children.begin(), children.end(), [&](u32 child) {
         return child < filtered_.size() && filtered_[child] != edit::FilterRow::Hidden;
     });
     edit::EditSession* session = ctx_.app.Edit().Session();
@@ -233,7 +313,7 @@ void NodeListWindow::BuildRow(const wem::NodeTree& tree, u32 node) {
         ImGui::SetNextItemOpen(true);
     if (revealPrimary_ && branch && node != picks_.Primary()) {
         const wem::NodeRange under = tree.subtree(node);
-        if (std::find(under.begin(), under.end(), picks_.Primary()) != under.end())
+        if (std::find(under.begin(), under.end(), RowNode(picks_.Primary())) != under.end())
             ImGui::SetNextItemOpen(true);
     }
     // No label of its own: the row is the icon and the name drawn after it, and
@@ -270,10 +350,36 @@ void NodeListWindow::BuildRow(const wem::NodeTree& tree, u32 node) {
     ImGui::PopID();
 
     if (open && branch) {
+        if (aimed)
+            BuildTargetRow(tree, node);
         for (const u32 child : children)
             BuildRow(tree, child);
         ImGui::TreePop();
     }
+}
+
+void NodeListWindow::BuildTargetRow(const wem::NodeTree& tree, u32 camera) {
+    const u32 row = TargetRow(camera);
+    ImGuiTreeNodeFlags flags =
+        ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAvailWidth;
+    if (picks_.Contains(row))
+        flags |= ImGuiTreeNodeFlags_Selected;
+    ImGui::PushID(static_cast<int>(row));
+    ImGui::TreeNodeEx("##target", flags);
+    if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
+        clicked_ = row;
+    if (revealPrimary_ && row == picks_.Primary())
+        ImGui::SetScrollHereY(0.3f);
+    rows_.push_back(row);
+    ImGui::SameLine();
+    // In the camera's ink, as the box the view draws it as; dim where the
+    // filter's text is not in it, as a row listed for another's sake is.
+    const std::string& name = targetNames_[camera];
+    const bool found = filter_.text.empty() || edit::FindName(name, filter_.text) != std::string_view::npos;
+    ui::PartRowLabel(ui::Icon::Cube,
+                     edit::NodeStateColorRgba(tree.nodes[camera], edit::NodeEmphasis::Near, false, false, false, false),
+                     name, filter_.text, !found);
+    ImGui::PopID();
 }
 
 // A node outside the drawn profile: no pick, a tooltip that says why, and a

@@ -32,6 +32,7 @@ enum class ViewRow : u8 {
     Perspective,
     Orthographic, ///< The free camera again, with no vanishing point.
     Cameras,      ///< The model's own, listed in place.
+    AutoCamera,   ///< Animations': navigating the model camera keys it.
     ViewCube,
     // ---- Shading: drawn how. The four surfaces, then a workspace's own.
     Shaded,
@@ -179,6 +180,9 @@ struct ViewportStates {
     /// The free camera is orthographic. One for every workspace, as the
     /// camera it is drawn through is.
     bool orthographic = false;
+    /// Auto Animate Camera. Never saved: a view that writes keys when it is
+    /// moved is turned on in the session that means it.
+    bool autoCamera = false;
 
     ViewportState& Of(Workspace workspace) {
         return of[static_cast<u32>(workspace)];

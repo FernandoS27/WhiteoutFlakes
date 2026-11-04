@@ -1,0 +1,186 @@
+// ============================================================================
+// Auto Animate Camera's keys (edit/camera_animate.h).
+//
+// A move of the view through a Warcraft III camera is a key drag on its
+// Position and Target at the playhead: an orbit keys the Position alone, a pan
+// both, each frame is written over the press's base, the first key away from
+// 0 holds the press's pose at 0, and one entry undoes the whole move. A drag
+// of the target alone keys its Target track and nothing else.
+//
+// Device-free.
+// ============================================================================
+
+#include "edit/anim_edits.h"
+#include "edit/camera_animate.h"
+
+#include <whiteout/models/mdx/structures.h>
+#include <whiteout/models/wem/converters.h>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+namespace wem = ::whiteout::models::wem;
+using Catch::Approx;
+
+namespace {
+
+/// A bone, a Stand and a camera looking at the model from in front of it.
+wem::Document Scene() {
+    mdx::Model model;
+    model.version = 800;
+    model.modelName = "camera_fixture";
+    mdx::Sequence stand;
+    stand.name = "Stand";
+    stand.intervalStart = 0;
+    stand.intervalEnd = 1000;
+    model.sequences.push_back(stand);
+    mdx::Bone root;
+    root.node.name = "root";
+    root.node.objectId = 0;
+    root.node.parentId = mdx::Node::NO_PARENT;
+    root.node.type = mdx::Node::NodeType::Bone;
+    model.bones.push_back(std::move(root));
+    model.pivotPoints = {{0, 0, 0}};
+    mdx::Camera camera;
+    camera.name = "Camera01";
+    camera.position = {300, 0, 100};
+    camera.targetPosition = {0, 0, 60};
+    camera.fieldOfView = 0.7854f;
+    camera.nearClippingPlane = 8.0f;
+    camera.farClippingPlane = 1000.0f;
+    model.cameras.push_back(camera);
+    wem::MdxConverter converter;
+    wem::Result<wem::Document> document = converter.fromMdx(model);
+    REQUIRE(document.ok());
+    return std::move(*document);
+}
+
+u32 CameraOf(const wem::Document& document) {
+    const wem::NodeTree& tree = document.models[0].nodes;
+    for (u32 i = 0; i < tree.size(); ++i)
+        if (tree.nodes[i].kind == wem::NodeKind::Camera)
+            return i;
+    FAIL("the fixture has no camera");
+    return wem::kInvalidNode;
+}
+
+u32 StandOf(const wem::Document& document) {
+    for (u32 c = 0; c < document.clips.size(); ++c)
+        if (document.clips[c].name == "Stand")
+            return c;
+    FAIL("the fixture has no Stand");
+    return wem::kInvalidIndex;
+}
+
+const wem::AnimChannel* TargetChannel(const wem::Document& document, u32 camera) {
+    wem::TrackTarget target;
+    target.kind = wem::TrackTarget::Kind::Node;
+    target.node = camera;
+    target.channel = wem::Channel::Target;
+    return edit::FindChannel(document.models[0], target);
+}
+
+void CheckNear(const Vector3f& a, const Vector3f& b) {
+    CHECK(a.x == Approx(b.x).margin(1e-3));
+    CHECK(a.y == Approx(b.y).margin(1e-3));
+    CHECK(a.z == Approx(b.z).margin(1e-3));
+}
+
+} // namespace
+
+TEST_CASE("an orbit keys the camera's Position alone at the playhead as one entry", "[camera_animate]") {
+    wem::Document document = Scene();
+    const u32 camera = CameraOf(document);
+    const u32 stand = StandOf(document);
+    const edit::PoseTime when{stand, 500, 0};
+    const edit::CameraPose rest = edit::CameraPoseAt(document, 0, camera, when);
+    REQUIRE(edit::CanKeyCameraPose(document, 0, stand, camera).ok());
+
+    edit::CameraGesture gesture = edit::BeginCameraGesture(document, 0, stand, camera, 500, when);
+    REQUIRE(gesture.open());
+    edit::CameraPose to = gesture.from;
+    to.eye = to.eye + Vector3f{0, 80, 20};
+    edit::TrackCameraGesture(document, 0, gesture, to);
+    // Each frame of the move is written over the press's base, not the last.
+    to.eye = to.eye + Vector3f{0, 20, 0};
+    edit::TrackCameraGesture(document, 0, gesture, to);
+    const edit::AnimEdit edit = edit::EndCameraGesture(document, 0, gesture);
+    REQUIRE(!edit.empty());
+
+    const edit::CameraPose now = edit::CameraPoseAt(document, 0, camera, when);
+    CheckNear(now.eye, to.eye);
+    CheckNear(now.target, rest.target);
+    CHECK(TargetChannel(document, camera) == nullptr);
+    // The first key away from 0 brings one at 0, where the camera stood.
+    CheckNear(edit::CameraPoseAt(document, 0, camera, edit::PoseTime{stand, 0, 0}).eye, rest.eye);
+
+    edit::Undo(document, edit, 0);
+    CheckNear(edit::CameraPoseAt(document, 0, camera, when).eye, rest.eye);
+}
+
+TEST_CASE("a pan keys the Target with the Position, and a cancelled move leaves nothing", "[camera_animate]") {
+    wem::Document document = Scene();
+    const u32 camera = CameraOf(document);
+    const u32 stand = StandOf(document);
+    const edit::PoseTime when{stand, 250, 0};
+    const edit::CameraPose rest = edit::CameraPoseAt(document, 0, camera, when);
+
+    edit::CameraGesture gesture = edit::BeginCameraGesture(document, 0, stand, camera, 250, when);
+    REQUIRE(gesture.open());
+    edit::CameraPose to = gesture.from;
+    const Vector3f slide{0, -50, 30};
+    to.eye = to.eye + slide;
+    to.target = to.target + slide;
+    edit::TrackCameraGesture(document, 0, gesture, to);
+    REQUIRE(!edit::EndCameraGesture(document, 0, gesture).empty());
+    CheckNear(edit::CameraPoseAt(document, 0, camera, when).eye, rest.eye + slide);
+    CheckNear(edit::CameraPoseAt(document, 0, camera, when).target, rest.target + slide);
+    CHECK(TargetChannel(document, camera) != nullptr);
+
+    wem::Document fresh = Scene();
+    edit::CameraGesture cancelled = edit::BeginCameraGesture(fresh, 0, stand, camera, 250, when);
+    REQUIRE(cancelled.open());
+    edit::TrackCameraGesture(fresh, 0, cancelled, to);
+    edit::CancelCameraGesture(fresh, 0, cancelled);
+    CheckNear(edit::CameraPoseAt(fresh, 0, camera, when).eye, rest.eye);
+    CHECK(TargetChannel(fresh, camera) == nullptr);
+}
+
+TEST_CASE("a target dragged alone keys its Target and leaves the camera where it is", "[camera_animate]") {
+    wem::Document document = Scene();
+    const u32 camera = CameraOf(document);
+    const u32 stand = StandOf(document);
+    const edit::PoseTime when{stand, 400, 0};
+    const edit::CameraPose rest = edit::CameraPoseAt(document, 0, camera, when);
+    REQUIRE(edit::CanKeyCameraTarget(document, 0, stand, camera).ok());
+    CHECK(edit::CanKeyCameraTarget(document, 0, wem::kInvalidIndex, camera).refusal == edit::KeyRefusal::NoAnimation);
+
+    const edit::KeyDrag drag = edit::BeginKeyDrag(document, 0, stand);
+    const Vector3f aim = rest.target + Vector3f{0, 40, -10};
+    edit::WriteCameraTargetKey(document, 0, stand, camera, 400, aim, rest.target);
+    const edit::AnimEdit edit = edit::DiffClips(document, 0, drag.before);
+    REQUIRE(!edit.empty());
+
+    const edit::CameraPose now = edit::CameraPoseAt(document, 0, camera, when);
+    CheckNear(now.target, aim);
+    CheckNear(now.eye, rest.eye);
+    // The first key away from 0 brings one at 0, where the target stood.
+    CheckNear(edit::CameraPoseAt(document, 0, camera, edit::PoseTime{stand, 0, 0}).target, rest.target);
+
+    edit::Undo(document, edit, 0);
+    CheckNear(edit::CameraPoseAt(document, 0, camera, when).target, rest.target);
+}
+
+TEST_CASE("a camera with no animation to key in opens no move", "[camera_animate]") {
+    wem::Document document = Scene();
+    const u32 camera = CameraOf(document);
+    wem::Channel refused = wem::Channel::Count;
+    const edit::KeyGate gate = edit::CanKeyCameraPose(document, 0, wem::kInvalidIndex, camera, &refused);
+    CHECK(gate.refusal == edit::KeyRefusal::NoAnimation);
+    CHECK(refused == wem::Channel::Translation);
+    CHECK(!edit::BeginCameraGesture(document, 0, wem::kInvalidIndex, camera, 0, edit::PoseTime{}).open());
+}

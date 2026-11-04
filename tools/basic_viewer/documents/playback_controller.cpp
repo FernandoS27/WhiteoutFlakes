@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <iterator>
 #include <string_view>
+#include <utility>
 
 namespace whiteout::flakes {
 
@@ -488,6 +489,8 @@ std::optional<PlaybackController::CameraSample> PlaybackController::SampleCamera
 }
 
 void PlaybackController::UpdateCameraPresetAnimator() {
+    // The frame's own step takes the hold; a recording's steps after it are not held.
+    const bool held = std::exchange(cameraPoseHeld_, false);
     const DocumentState& state = State();
     const auto& active = state.camera.active;
     if (!active || *active < 0 || *active >= static_cast<i32>(state.camera.presets.size()))
@@ -503,7 +506,7 @@ void PlaybackController::UpdateCameraPresetAnimator() {
     if (!lens.visible)
         return;
     Camera& cam = service_.Scene().Camera();
-    if (preset.animator) {
+    if (preset.animator && !held) {
         Vector3f pos;
         Vector3f tgt;
         f32 roll = 0.0f;

@@ -40,8 +40,12 @@ inline void swizTangent(Vector4f& t) {
     t = {t.y, -t.x, t.z, t.w};
 }
 
+bool IsShotName(std::string_view name) {
+    return name.find("CAM_") != std::string_view::npos;
+}
+
 bool IsShotCamera(const whiteout::mdx::Camera& camera) {
-    return camera.name.find("CAM_") != std::string::npos;
+    return IsShotName(camera.name);
 }
 
 // A `CCineCamera` states its field of view across a 16:9 frame and holds the
@@ -1567,6 +1571,10 @@ bool MdxModelAdapter::PlaceCamera(usize index, const whiteout::mdx::Camera& valu
         swizPos(camera.targetPosition);
     }
     return true;
+}
+
+f32 CameraViewRoll(std::string_view name, const Vector3f& pos, const Vector3f& target, f32 roll) {
+    return IsShotName(name) ? roll : PlainCameraRoll(pos, target, roll);
 }
 
 } // namespace whiteout::flakes::io

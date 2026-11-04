@@ -880,12 +880,13 @@ Vector3f PlacedTarget(const wem::CameraPayload& camera, const Matrix44f& bind, c
 }
 
 CameraBasis CameraBasisOf(const wem::CameraPayload& camera, const Matrix44f& bind,
-                          const Matrix44f& frame, const CameraConvention& convention) {
+                          const NodeShapeFrame& here, const CameraConvention& convention) {
+    const Matrix44f& frame = here.frame;
     CameraBasis b;
     b.eye = OriginOf(frame);
     Vector3f upHint{0, 0, 1};
     if (convention.aimsAtTarget) {
-        b.target = PlacedTarget(camera, bind, frame);
+        b.target = here.target ? *here.target : PlacedTarget(camera, bind, frame);
         const Vector3f toTarget = b.target - b.eye;
         b.hasTarget = toTarget.length_squared() > 1e-10f;
         b.forward = b.hasTarget ? toTarget.normalized() : AxisOf(frame, 0);
@@ -899,6 +900,13 @@ CameraBasis CameraBasisOf(const wem::CameraPayload& camera, const Matrix44f& bin
         b.right = ::whiteout::cross(b.forward, Vector3f{1, 0, 0});
     b.right = b.right.normalized();
     b.up = ::whiteout::cross(b.right, b.forward).normalized();
+    // The up turned away from the right, as `renderer::Camera` rolls its view.
+    if (here.roll != 0.0f) {
+        const f32 c = std::cos(here.roll), s = std::sin(here.roll);
+        const Vector3f right = b.right;
+        b.right = right * c + b.up * s;
+        b.up = b.up * c - right * s;
+    }
     return b;
 }
 
@@ -1454,8 +1462,7 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
         case wem::NodeKind::Camera:
             if (const auto* camera = std::get_if<wem::CameraPayload>(&node.payload)) {
                 const CameraBasis basis =
-                    CameraBasisOf(*camera, wem::ToMatrix(tree.worldBind(i)), here.frame,
-                                  cameras.convention);
+                    CameraBasisOf(*camera, wem::ToMatrix(tree.worldBind(i)), here, cameras.convention);
                 // About three marker units long, so a camera reads as one at a
                 // glance and its lens still shows around the gizmo's centre.
                 const f32 s = unit * 1.8f;

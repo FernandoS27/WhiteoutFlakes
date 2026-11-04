@@ -91,8 +91,9 @@ public:
         editorScroll_ = on;
     }
 
-    /// The camera the view shows when it is not the active scene's — the
-    /// Effects stage's (EDIT_MODE_EFFECTS_DESIGN.md §3.2) — or null. Published
+    /// The camera steered in place of the active scene's — the Effects
+    /// stage's (EDIT_MODE_EFFECTS_DESIGN.md §3.2), or Auto Animate Camera's
+    /// stand-in for the model camera (ui/auto_camera.h) — or null. Published
     /// per frame; a model camera preset locks only the document's camera.
     void SetViewCamera(renderer::Camera* camera) {
         viewCamera_ = camera;

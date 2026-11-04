@@ -517,6 +517,8 @@ wdx_add_edit_test(merge_plan_test merge_plan_test.cpp)
 # The Workshop's Portrait Maker: the client's portrait projection, the camera
 # it looks through, and a camera replaced or swapped first, undone to the byte.
 wdx_add_edit_test(portrait_test portrait_test.cpp)
+# Animations' Auto Animate Camera: a move of the view keyed onto the camera.
+wdx_add_edit_test(camera_animate_test camera_animate_test.cpp)
 # Profile masks on nodes and meshes: what each profile writes, the export
 # map, the derive, the journal entry and the selections; the node trees'
 # filter; the PopcornFX and particle emitter 1 gizmos.
@@ -670,7 +672,7 @@ foreach(_edit_test edit_session_test viewport_profile_test node_edit_test node_c
                    node_link_test node_pick_test node_shapes_test node_emphasis_test bone_display_test
                    gizmo_math_test gizmo_handle_test
                    edit_space_test material_edits_test texture_sets_test material_preview_test profile_edits_test
-                   anim_sample_test anim_mdx_roundtrip_test anim_clip_test anim_key_test anim_transfer_test track_set_edits_test scene_tools_test merge_plan_test portrait_test profile_mask_test effect_stage_test effect_gizmo_test sc2_effect_fields_test
+                   anim_sample_test anim_mdx_roundtrip_test anim_clip_test anim_key_test anim_transfer_test track_set_edits_test scene_tools_test merge_plan_test portrait_test camera_animate_test profile_mask_test effect_stage_test effect_gizmo_test sc2_effect_fields_test
                    timeline_math_test anim_live_mesh_test mix_test anim_layers_test pose_stage_edits_test physics_edits_test physics_select_test physics_fit_test physics_list_test physics_create_test physics_forces_test physics_wheel_test physics_tune_test physics_problems_test physics_cloth_test extent_edits_test anim_track_test
                    mesh_edits_test mesh_pick_test skin_pick_test skin_view_test
                    skin_edits_test skin_pose_test skin_organic_test element_pick_test

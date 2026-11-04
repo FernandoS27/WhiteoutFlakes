@@ -193,9 +193,10 @@ ViewerUI::ViewerUI(ViewerApp& app)
       stagePreviewOverlay_(ctx_),
       softOverlay_(ctx_, elementOverlay_),
       viewportMenu_(ctx_, meshOverlay_, skinOverlay_),
+      autoCamera_(ctx_, exportWindow_),
       nodeOverlay_(ctx_),
       nodeInspector_(ctx_, nodeOverlay_, curveEditor_),
-      nodeList_(ctx_),
+      nodeList_(ctx_, nodeOverlay_),
       nodeWheel_(ctx_, nodeOverlay_, nodeList_, animationTimeline_),
       skinWheel_(ctx_, skinOverlay_),
       meshWheel_(ctx_, elementOverlay_, meshOverlay_, meshPanel_),
@@ -274,6 +275,9 @@ void ViewerUI::BuildFrame() {
     // camera's: a click would move a view nobody is looking through.
     if (viewportMenu_.ShowViewCube() && !app.Playback().ActiveCameraPreset() && !portraitOverlay_.Driving())
         BuildViewCube();
+    // After the timeline and the bar, which move the playhead and pick the
+    // camera, and before every overlay that reads the view it poses.
+    autoCamera_.Build();
     settings_.Build();
     hotkeys_.Build();
     mouseWindow_.Build();

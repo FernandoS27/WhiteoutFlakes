@@ -102,6 +102,12 @@ public:
     void RefreshCameraPresets(renderer::model::Actor* hero);
     /// Keep an animated preset tracking the sequence.
     void UpdateCameraPresetAnimator();
+    /// A host poses the camera the view looks through this frame (Animations'
+    /// Auto Animate Camera, from the document): the animator's next step keeps
+    /// to its lens, and takes the hold away.
+    void SetCameraPoseHeld(bool held) {
+        cameraPoseHeld_ = held;
+    }
     /// The model camera named @p name, in render space: where it rests, and
     /// where its animation has it now. Empty when the drawn model lists none
     /// by that name (a camera made since the last rebuild).
@@ -156,6 +162,7 @@ private:
     renderer::RenderService& service_;
     DocumentManager& documents_;
     bool loopNonLooping_ = true;
+    bool cameraPoseHeld_ = false;
 };
 
 } // namespace whiteout::flakes

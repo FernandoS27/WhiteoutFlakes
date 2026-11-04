@@ -6,6 +6,7 @@
 #include "documents/playback_controller.h"
 #include "documents/repose_state.h"
 #include "documents/workshop_state.h"
+#include "edit/camera_animate.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/commands/command_registry.h"
@@ -41,6 +42,7 @@
 #include "whiteout/flakes/util/coordinate_system.h"
 
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/profile.h>
 
 #include <algorithm>
 #include <cmath>
@@ -258,6 +260,28 @@ const char* ChannelWordKey(u8 kind) {
     }
 }
 
+/// Why @p gate refuses a key, the channel named by @p wordKey; empty when it
+/// does not.
+std::string GateRefusal(const wem::Document& document, const edit::KeyGate& gate, const char* wordKey) {
+    char line[320];
+    switch (gate.refusal) {
+    case edit::KeyRefusal::None:
+        return {};
+    case edit::KeyRefusal::NoAnimation:
+        return i18n::tr("timeline.refused.no_animation");
+    case edit::KeyRefusal::Camera:
+        return i18n::tr("timeline.refused.camera");
+    case edit::KeyRefusal::OnGlobalLoop:
+        std::snprintf(line, sizeof(line), i18n::tr("timeline.refused.global"), i18n::tr(wordKey),
+                      document.clips[gate.loop].name.c_str());
+        return line;
+    case edit::KeyRefusal::OnAnimations:
+        std::snprintf(line, sizeof(line), i18n::tr("timeline.refused.sequence"), i18n::tr(wordKey));
+        return line;
+    }
+    return {};
+}
+
 } // namespace
 
 NodeOverlay::NodeOverlay(UiContext& ctx) : ctx_(ctx) {}
@@ -350,6 +374,20 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
         point.emphasis = emphasisDraw_[i];
         byNode_[i] = static_cast<u32>(points_.size());
         points_.push_back(point);
+    }
+    // A camera stands where its node frame does and looks where its Target
+    // keys put the target, which its frame does not carry.
+    if (animating_) {
+        const bool wc3 = wem::IsWc3(session->DrawnProfile());
+        for (const CameraAt& at : camerasAt_) {
+            if (at.node >= byNode_.size() || byNode_[at.node] == kNoNode)
+                continue;
+            NodePoint& point = points_[byNode_[at.node]];
+            point.target = ::whiteout::transform_point(at.target, toRender);
+            // Warcraft III's rule for how the view rolls (`io::CameraViewRoll`).
+            if (wc3)
+                point.roll = io::CameraViewRoll(tree.nodes[at.node].name, point.world, *point.target, at.roll);
+        }
     }
 
     // The picker's view of the same points. A second pass, because a node's
@@ -538,6 +576,15 @@ const edit::NodePose& NodeOverlay::PoseAtPlayhead(const edit::EditSession& sessi
     const PoseKey key{&session, session.Generation(), when.clip, when.ms, when.globalMs, when.holdLoopEnds, true};
     if (!(key == poseKey_)) {
         pose_ = edit::PoseNodes(session.Document(), session.ModelIndex(), when);
+        camerasAt_.clear();
+        const wem::NodeTree* tree = session.Nodes();
+        if (tree && edit::CameraConventionOf(session.DrawnProfile()).aimsAtTarget)
+            for (u32 n = 0; n < tree->size(); ++n)
+                if (tree->nodes[n].kind == wem::NodeKind::Camera && !tree->nodes[n].removed) {
+                    const edit::CameraPose at =
+                        edit::CameraPoseAt(session.Document(), session.ModelIndex(), n, when);
+                    camerasAt_.push_back({n, at.target, at.roll});
+                }
         poseKey_ = key;
     }
     return pose_;
@@ -738,6 +785,8 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
         frame.pixel = tools::WorldSizeForPixels(camera_, point.world, 1.0f);
         if (point.node < tints.size())
             frame.tint = tints[point.node];
+        frame.target = point.target;
+        frame.roll = point.roll;
         shapeFrames_.push_back(frame);
     }
     bodyEdges_.clear();
@@ -823,7 +872,7 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
 
 void NodeOverlay::CollectTargets(const wem::NodeTree& tree, const edit::EditSession& session) {
     targets_.clear();
-    if (animating_ || skinning_ || Reposing(session) || ReposeComparing())
+    if (skinning_ || Reposing(session) || ReposeComparing())
         return;
     // The session's own view, as every pick reads: never the wheel's preview.
     const edit::NodeViewOptions& view = session.View();
@@ -836,7 +885,8 @@ void NodeOverlay::CollectTargets(const wem::NodeTree& tree, const edit::EditSess
         if (view.detail == edit::NodeDetail::Focused && point.node < emphasisPick_.size() &&
             emphasisPick_[point.node] == edit::NodeEmphasis::Rest)
             continue;
-        const std::optional<Vector3f> at = edit::CameraTargetOf(tree, point.node, point.frame, convention);
+        const std::optional<Vector3f> at =
+            point.target ? point.target : edit::CameraTargetOf(tree, point.node, point.frame, convention);
         if (!at)
             continue;
         TargetHandle handle;
@@ -1297,23 +1347,30 @@ std::string NodeOverlay::KeyRefusalFor(const edit::EditSession& session, u32 nod
 
 std::string NodeOverlay::KeyRefusalFor(const edit::EditSession& session, u32 clip, u32 node, u8 kind) const {
     const wem::Document& document = session.Document();
-    const edit::KeyGate gate = edit::CanKey(document, session.ModelIndex(), clip, node, kind);
-    char line[320];
-    switch (gate.refusal) {
-    case edit::KeyRefusal::None:
+    return GateRefusal(document, edit::CanKey(document, session.ModelIndex(), clip, node, kind), ChannelWordKey(kind));
+}
+
+std::string NodeOverlay::TargetRefusalFor(const edit::EditSession& session, u32 node) const {
+    const wem::Document& document = session.Document();
+    return GateRefusal(document,
+                       edit::CanKeyCameraTarget(document, session.ModelIndex(), session.Timeline().clip, node),
+                       "track.target");
+}
+
+std::string NodeOverlay::KeyDragRefusal(const edit::EditSession& session, edit::KeyTool tool) const {
+    const wem::NodeTree* tree = session.Nodes();
+    if (!tree)
         return {};
-    case edit::KeyRefusal::NoAnimation:
-        return i18n::tr("timeline.refused.no_animation");
-    case edit::KeyRefusal::Camera:
-        return i18n::tr("timeline.refused.camera");
-    case edit::KeyRefusal::OnGlobalLoop:
-        std::snprintf(line, sizeof(line), i18n::tr("timeline.refused.global"),
-                      i18n::tr(ChannelWordKey(kind)), document.clips[gate.loop].name.c_str());
-        return line;
-    case edit::KeyRefusal::OnAnimations:
-        std::snprintf(line, sizeof(line), i18n::tr("timeline.refused.sequence"),
-                      i18n::tr(ChannelWordKey(kind)));
-        return line;
+    const edit::CameraPart part = PickedPart(session);
+    const u8 kind = edit::KindOf(tool);
+    for (const u32 node : DragRootsOf(*tree, session.Selection())) {
+        const bool aimed = part != edit::CameraPart::Body && TargetOf(node);
+        if (!aimed || part == edit::CameraPart::Both)
+            if (std::string why = KeyRefusalFor(session, node, kind); !why.empty())
+                return why;
+        if (aimed && tool == edit::KeyTool::Move)
+            if (std::string why = TargetRefusalFor(session, node); !why.empty())
+                return why;
     }
     return {};
 }
@@ -1347,7 +1404,7 @@ void NodeOverlay::EndTrailDrag(edit::EditSession& session) {
 bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSession& session,
                               bool blocked) {
     const u32 primary = session.Selection().Primary();
-    if (primary >= tree.size() || !points_[byNode_[primary]].onScreen)
+    if (primary >= tree.size())
         return false;
     // Nothing edits while the animation plays: the gizmo is hidden (§4.5).
     if (ctx_.app.Edit().TimelinePlaying())
@@ -1355,6 +1412,13 @@ bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSes
     const edit::TransformOptions& opts = session.Gizmo();
     const edit::KeyTool tool = KeyToolOf(opts.tool);
     const NodePoint& anchor = points_[byNode_[primary]];
+    // A camera picked by its target alone: the gizmo stands where the keys put
+    // that point, which has nothing to turn or size, and keys its Target.
+    const TargetHandle* aim =
+        PickedPart(session) == edit::CameraPart::Target ? TargetOf(primary) : nullptr;
+    if (aim ? tool != edit::KeyTool::Move || !aim->onScreen : !anchor.onScreen)
+        return false;
+    const ImVec2 at = aim ? aim->screen : anchor.screen;
     // With Auto IK live the gizmo stays, so Space, its handles and snapping
     // apply to IK drags, and its delta becomes the goal (the plan's A3). What
     // the press would do is decided here, and its refusal dims the gizmo the
@@ -1363,22 +1427,24 @@ bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSes
     std::optional<edit::AutoIkDrag> ik;
     std::string refusal;
     if (!keyDragging_) {
-        if (AutoIkLive(session)) {
+        if (AutoIkLive(session) && !aim) {
             ik = KeyableAutoIk(session, selected, primary, ctx_.app.Edit().PlayheadTime(), &refusal);
             if (ik && ik->action == edit::AutoIkAction::Fk) {
                 ik.reset();
-                refusal = KeyRefusalText(session, tool);
+                refusal = KeyDragRefusal(session, tool);
             }
         } else {
-            refusal = KeyRefusalText(session, tool);
+            refusal = KeyDragRefusal(session, tool);
         }
     }
 
-    // Scale is along the node's own axes whatever Space says (§5.2).
+    // Scale is along the node's own axes whatever Space says (§5.2), and a
+    // target, which has no axes, moves along the world's or the view's.
     tools::GizmoFrame frame;
-    frame.origin = anchor.world;
-    const edit::TransformSpace space =
-        tool == edit::KeyTool::Scale ? edit::TransformSpace::Local : opts.space;
+    frame.origin = aim ? aim->world : anchor.world;
+    edit::TransformSpace space = tool == edit::KeyTool::Scale ? edit::TransformSpace::Local : opts.space;
+    if (aim && space != edit::TransformSpace::View)
+        space = edit::TransformSpace::World;
     if (space == edit::TransformSpace::Local) {
         for (i32 a = 0; a < 3; ++a)
             frame.axis[a] = AxisOf(anchor.frame, a);
@@ -1413,11 +1479,11 @@ bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSes
     if (!refusal.empty()) {
         // Refused before the drag rather than after: the gizmo is dimmed, does
         // not grab, and says why (§5.7).
-        const ImVec2 at(anchor.screen.x + 14.0f, anchor.screen.y + 14.0f);
+        const ImVec2 plate(at.x + 14.0f, at.y + 14.0f);
         const ImVec2 size = ImGui::CalcTextSize(refusal.c_str());
-        dl->AddRectFilled(ImVec2(at.x - 4.0f, at.y - 2.0f), ImVec2(at.x + size.x + 4.0f, at.y + size.y + 2.0f),
-                          kHintPlate, 3.0f);
-        dl->AddText(at, kRefused, refusal.c_str());
+        dl->AddRectFilled(ImVec2(plate.x - 4.0f, plate.y - 2.0f),
+                          ImVec2(plate.x + size.x + 4.0f, plate.y + size.y + 2.0f), kHintPlate, 3.0f);
+        dl->AddText(plate, kRefused, refusal.c_str());
         return result.hovered;
     }
     if (result.began) {
@@ -1465,6 +1531,19 @@ void NodeOverlay::BeginKeyDrag(edit::EditSession& session, edit::KeyTool tool) {
     // The pose on the press: what the drag's total delta is measured from.
     const edit::NodePose pose = edit::PoseNodes(document, model, ctx_.app.Edit().PlayheadTime());
     const u8 kind = edit::KindOf(tool);
+    // What a selected camera is picked by is what of it is keyed: its Target
+    // in place of its Position, or with it. A move alone carries a target.
+    dragTargets_.clear();
+    dragTargetAt_.clear();
+    if (const edit::CameraPart part = PickedPart(session); part != edit::CameraPart::Body && tool == edit::KeyTool::Move)
+        for (const u32 node : session.Selection().Nodes()) {
+            if (!TargetOf(node))
+                continue;
+            dragTargets_.push_back(node);
+            dragTargetAt_.push_back(edit::CameraPoseAt(document, model, node, ctx_.app.Edit().PlayheadTime()).target);
+            if (part == edit::CameraPart::Target)
+                std::erase(dragRoots_, node);
+        }
     keyFrames_.clear();
     keyBefore_.clear();
     keyBlend_.clear();
@@ -1502,6 +1581,11 @@ void NodeOverlay::ApplyKeyDrag(edit::EditSession& session, const Matrix44f& delt
             edit::WriteBlendKeys(document, model, keyDrag_.clip, dragRoots_[i], keyTool_, keyBlend_[i], ms,
                                  keyBlendMs_, inDocument, factors);
     }
+    // A target is a point, and follows the drag as one.
+    for (usize i = 0; i < dragTargets_.size(); ++i)
+        edit::WriteCameraTargetKey(document, model, keyDrag_.clip, dragTargets_[i], ms,
+                                   ::whiteout::transform_point(dragTargetAt_[i], inDocument), dragTargetAt_[i],
+                                   session.Timeline().container);
     session.MarkWritten();
 }
 
@@ -1522,6 +1606,8 @@ void NodeOverlay::EndKeyDrag(edit::EditSession& session) {
     keyBefore_.clear();
     keyBlend_.clear();
     dragRoots_.clear();
+    dragTargets_.clear();
+    dragTargetAt_.clear();
     moved_ = false;
 }
 
@@ -1773,6 +1859,8 @@ void NodeOverlay::CancelKeyDrag(edit::EditSession& session) {
     keyBefore_.clear();
     keyBlend_.clear();
     dragRoots_.clear();
+    dragTargets_.clear();
+    dragTargetAt_.clear();
     moved_ = false;
     trailNode_ = kNoNode;
     trailDelta_ = Vector3f{0, 0, 0};
@@ -2013,8 +2101,14 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
         }
     }
     targetHover_ = aimed ? aimed->node : kNoNode;
+    // In Animations a target's drag keys its track: the plate says why it
+    // would not, in the gizmo's words.
+    const std::string targetRefusal =
+        aimed && animating_ && session.Gizmo().tool == edit::TransformTool::Move ? TargetRefusalFor(session, aimed->node)
+                                                                                : std::string();
     if (aimed) {
-        ui::DrawPointerHint(dl, NameOrKind(tree.nodes[aimed->node]), ui::PointerWaiting(), i18n::tr("edit.panel.target"));
+        ui::DrawPointerHint(dl, NameOrKind(tree.nodes[aimed->node]), ui::PointerWaiting(),
+                            targetRefusal.empty() ? i18n::tr("edit.panel.target") : targetRefusal.c_str());
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         hovered_ = kNoNode;
     } else if (trailHover_ >= 0) {
@@ -2081,9 +2175,15 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
         pressRemove_ = false;
         PressTarget(session, aimed->node, pressAdditive_);
         // The marker drag, on the target: Move's screen handle without the aim.
-        if (session.Gizmo().tool == edit::TransformTool::Move) {
+        // In Animations it keys, where everything it takes can be keyed.
+        const bool keys = animating_ && !ctx_.app.Edit().TimelinePlaying() &&
+                          KeyDragRefusal(session, edit::KeyTool::Move).empty();
+        if (session.Gizmo().tool == edit::TransformTool::Move && (!animating_ || keys)) {
             drag_ = Drag::Screen;
-            BeginDrag(tree, session);
+            if (animating_)
+                BeginKeyDrag(session, edit::KeyTool::Move);
+            else
+                BeginDrag(tree, session);
             lastScreenDelta_ = Vector3f{0, 0, 0};
             grabOrigin_ = aimed->world;
             Vector3f rayO, rayD;
@@ -2204,9 +2304,10 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             // would have no handle to say about what.
             const bool moving =
                 session.Gizmo().tool == edit::TransformTool::Move && !selection.Empty();
-            // In Animations it writes translation keys, when they can be written.
+            // In Animations it writes translation keys, when they can be written,
+            // and a camera's Target ones where it is picked by its target too.
             const bool keys = animating_ && !ctx_.app.Edit().TimelinePlaying() &&
-                              KeyRefusalText(session, edit::KeyTool::Move).empty();
+                              KeyDragRefusal(session, edit::KeyTool::Move).empty();
             if (moving && (!animating_ || keys)) {
                 drag_ = Drag::Screen;
                 if (animating_)

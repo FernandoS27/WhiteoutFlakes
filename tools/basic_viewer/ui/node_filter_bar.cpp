@@ -2,6 +2,7 @@
 
 #include "edit/node_shapes.h"
 #include "imgui_palette.h"
+#include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/node_glyphs.h"
 
@@ -18,6 +19,32 @@ namespace {
 ImU32 Faded(ImU32 c, f32 scale) {
     const ImU32 a = static_cast<ImU32>(((c >> IM_COL32_A_SHIFT) & 0xFF) * scale);
     return (c & ~(0xFFu << IM_COL32_A_SHIFT)) | (a << IM_COL32_A_SHIFT);
+}
+
+/// A row's label, its icon drawn by @p icon (draw list, centre, size, ink).
+template <class DrawRowIcon>
+void RowLabel(const DrawRowIcon& icon, ImU32 ink, std::string_view name, std::string_view found, bool dim) {
+    // A kind's ink is picked for the view; a row is on the panel.
+    ink = ChromeInk(ink);
+    const f32 side = ImGui::GetTextLineHeight();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(side, side));
+    icon(dl, ImVec2(at.x + side * 0.5f, at.y + side * 0.5f), side, dim ? Faded(ink, 0.45f) : ink);
+    ImGui::SameLine();
+    const ImVec2 text = ImGui::GetCursorScreenPos();
+    // What the search found, under the letters that found it.
+    if (const usize hit = edit::FindName(name, found); !found.empty() && hit != std::string_view::npos) {
+        const f32 x0 = ImGui::CalcTextSize(name.data(), name.data() + hit).x;
+        const f32 x1 = ImGui::CalcTextSize(name.data(), name.data() + hit + found.size()).x;
+        dl->AddRectFilled(ImVec2(text.x + x0 - 1.0f, text.y), ImVec2(text.x + x1 + 1.0f, text.y + side),
+                          ImGui::GetColorU32(ImGuiCol_TextSelectedBg), 2.0f);
+    }
+    if (dim)
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextUnformatted(name.data(), name.data() + name.size());
+    if (dim)
+        ImGui::PopStyleColor();
 }
 
 } // namespace
@@ -106,27 +133,16 @@ bool NodeFamilyChips(const char* id, u32& families, std::span<const u32> counts)
 }
 
 void NodeRowLabel(wem::NodeKind kind, ImU32 ink, std::string_view name, std::string_view found, bool dim) {
-    // A kind's ink is picked for the view; a row is on the panel.
-    ink = ChromeInk(ink);
-    const f32 side = ImGui::GetTextLineHeight();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    ImGui::Dummy(ImVec2(side, side));
-    DrawNodeIcon(dl, kind, ImVec2(at.x + side * 0.5f, at.y + side * 0.5f), side, dim ? Faded(ink, 0.45f) : ink);
-    ImGui::SameLine();
-    const ImVec2 text = ImGui::GetCursorScreenPos();
-    // What the search found, under the letters that found it.
-    if (const usize hit = edit::FindName(name, found); !found.empty() && hit != std::string_view::npos) {
-        const f32 x0 = ImGui::CalcTextSize(name.data(), name.data() + hit).x;
-        const f32 x1 = ImGui::CalcTextSize(name.data(), name.data() + hit + found.size()).x;
-        dl->AddRectFilled(ImVec2(text.x + x0 - 1.0f, text.y), ImVec2(text.x + x1 + 1.0f, text.y + side),
-                          ImGui::GetColorU32(ImGuiCol_TextSelectedBg), 2.0f);
-    }
-    if (dim)
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextUnformatted(name.data(), name.data() + name.size());
-    if (dim)
-        ImGui::PopStyleColor();
+    RowLabel([kind](ImDrawList* dl, ImVec2 centre, f32 side, ImU32 col) { DrawNodeIcon(dl, kind, centre, side, col); },
+             ink, name, found, dim);
+}
+
+void PartRowLabel(Icon icon, ImU32 ink, std::string_view name, std::string_view found, bool dim) {
+    // A ribbon glyph inks the middle 60 % of its box: grown to a kind's size.
+    const auto draw = [icon](ImDrawList* dl, ImVec2 centre, f32 side, ImU32 col) {
+        DrawIcon(dl, icon, centre, side * 1.6f, col);
+    };
+    RowLabel(draw, ink, name, found, dim);
 }
 
 } // namespace whiteout::flakes::ui

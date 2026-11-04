@@ -23,6 +23,7 @@
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
 #include "settings_ini.h"
+#include "ui/auto_camera.h"
 #include "ui/mesh_overlay.h"
 #include "ui/portrait_overlay.h"
 #include "ui/skin_overlay.h"
@@ -212,6 +213,9 @@ std::string ViewportMenu::ViewText() {
         if (portrait < tree.size())
             text = tree.nodes[portrait].name;
     }
+    // A view that keys its camera when moved says so beside the camera.
+    if (AutoCamera::On(app))
+        text += std::string(" \xC2\xB7 ") + T("viewport.view.auto_camera.plate");
     return text;
 }
 
@@ -389,7 +393,7 @@ void ViewportMenu::BuildMenu(ViewMenu menu, const Frame& frame) {
             continue;
         // A row the document cannot answer is absent, as one the workspace
         // has no use for is.
-        if (row == ViewRow::Cameras && playback.CameraPresets().empty())
+        if ((row == ViewRow::Cameras || row == ViewRow::AutoCamera) && playback.CameraPresets().empty())
             continue;
         // Offered where there IS a classic file to show: a document that
         // carries the profile.
@@ -486,6 +490,16 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
     case ViewRow::Cameras:
         BuildCameras();
         break;
+    case ViewRow::AutoCamera: {
+        // Greyed while the view is the free camera's: it has no keys to set.
+        // The tick stays, for the next camera looked through.
+        const char* blocked = AutoCamera::Blocked(app);
+        bool& on = app.Views().autoCamera;
+        if (ImGui::MenuItem(label, nullptr, on, blocked == nullptr))
+            on = !on;
+        ItemTip(blocked ? blocked : "viewport.view.auto_camera.tip");
+        break;
+    }
     case ViewRow::ViewCube:
         // The viewer's own widget rather than a render setting, so saved apart.
         if (ImGui::MenuItem(label, nullptr, &showViewCube_))
