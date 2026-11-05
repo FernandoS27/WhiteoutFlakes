@@ -199,6 +199,7 @@ CommandResult NodeCamera(CommandContext& context, const json::Value& json) {
     const f32 fovDegrees = args.Number("fov_deg", 0.0f);
     const f32 nearClip = args.Number("near", 0.0f);
     const f32 farClip = args.Number("far", 0.0f);
+    const f32 aspect = args.Number("aspect", 16.0f / 9.0f);
     const std::string name = args.String("name");
     if (!args.Ok() || NameTooLong(name, args))
         return args.Failed();
@@ -216,7 +217,8 @@ CommandResult NodeCamera(CommandContext& context, const json::Value& json) {
         return CommandResult::Fail(std::string("A camera is not a node ") + wem::ToString(session.DrawnProfile()) +
                                    " can hold.");
     constexpr f32 kRadians = 3.14159265358979f / 180.0f;
-    NodeAddEdit add = AddNode(*tree, CameraAt(*tree, name, *eye, *target, fovDegrees * kRadians, nearClip, farClip));
+    NodeAddEdit add = AddNode(*tree, CameraAt(*tree, name, *eye, *target, fovDegrees * kRadians, nearClip, farClip,
+                                              session.DrawnProfile(), aspect));
     if (add.empty())
         return CommandResult::Fail("The camera could not be added.");
     const u32 index = add.node;
@@ -946,7 +948,9 @@ void RegisterNodeCommands(CommandRegistry& r) {
             "fov_deg":{"type":"number","minimum":0,"maximum":179,
                        "description":"Diagonal field of view; 0 or omitted keeps Create's."},
             "near":{"type":"number","minimum":0,"description":"Near clip; 0 or omitted keeps Create's."},
-            "far":{"type":"number","minimum":0,"description":"Far clip; 0 or omitted keeps Create's."}},
+            "far":{"type":"number","minimum":0,"description":"Far clip; 0 or omitted keeps Create's."},
+            "aspect":{"type":"number","minimum":0.1,
+                      "description":"The view's width over its height, at which a camera that keeps a vertical angle (StarCraft II's) takes the diagonal one; omitted, 16:9."}},
             "required":["eye","target"],"additionalProperties":false})",
           {}, NodeCamera);
     r.Add("node_rename", "Rename a node. The old handle keeps resolving for this session.",

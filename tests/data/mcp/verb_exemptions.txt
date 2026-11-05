@@ -6,6 +6,7 @@
 # Gesture helpers: the half of a drag a press and a release journal.
 EndTrailDrag: the trail drag's release; track_edit move and keys_move are the one-step forms.
 EndReposeGesture: the repose gizmo's release; repose turn is the one-step form.
+EndCameraGesture: Auto Animate Camera's release, a navigation of the view; key_set on the camera's tracks is the one-step form.
 BodyFromSteps: the body tool's click-by-click placement; physics_body add stated is the one-step form.
 SetNodePropsInPlace: a field's live edit while it is dragged; record_set node is the one-step form.
 

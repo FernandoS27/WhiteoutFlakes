@@ -114,15 +114,9 @@ CommandResult ScenePortrait(CommandContext& context, const json::Value& json) {
     if (!camera && cameras.empty()) {
         // The model's first camera, framed on its head as the Portrait Maker
         // frames a new one.
-        wem::Node node = BeginDraft(CreateTool::Camera, tree, wem::kInvalidNode, {}).node;
-        auto* payload = std::get_if<wem::CameraPayload>(&node.payload);
-        if (!payload)
+        wem::Node node = NewPortraitCamera(document.models[model], document.space, session.DrawnProfile());
+        if (!std::holds_alternative<wem::CameraPayload>(node.payload))
             return CommandResult::Fail("No camera could be made.");
-        const PortraitShot shot = DefaultPortraitShot(document.models[model], document.space, payload->fov);
-        node = Aimed(std::move(node), shot.aim);
-        payload = std::get_if<wem::CameraPayload>(&node.payload);
-        payload->nearClip = shot.nearClip;
-        payload->farClip = shot.farClip;
         name = node.name;
         NodeAddEdit add = AddNode(tree, std::move(node));
         if (add.empty())
@@ -135,15 +129,9 @@ CommandResult ScenePortrait(CommandContext& context, const json::Value& json) {
         wem::Document after = document;
         u32 node = camera.value_or(wem::kInvalidNode);
         if (!camera) {
-            wem::Node made = BeginDraft(CreateTool::Camera, after.models[model].nodes, wem::kInvalidNode, {}).node;
-            auto* payload = std::get_if<wem::CameraPayload>(&made.payload);
-            if (!payload)
+            wem::Node made = NewPortraitCamera(after.models[model], after.space, session.DrawnProfile());
+            if (!std::holds_alternative<wem::CameraPayload>(made.payload))
                 return CommandResult::Fail("No camera could be made.");
-            const PortraitShot shot = DefaultPortraitShot(after.models[model], after.space, payload->fov);
-            made = Aimed(std::move(made), shot.aim);
-            payload = std::get_if<wem::CameraPayload>(&made.payload);
-            payload->nearClip = shot.nearClip;
-            payload->farClip = shot.farClip;
             name = made.name;
             const NodeAddEdit add = AddNode(after.models[model].nodes, std::move(made));
             if (add.empty())

@@ -225,8 +225,24 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
     case wem::NodeKind::Camera: {
         constexpr const char* kDof = "edit.section.depth_of_field";
         rows.push_back(Row(NodeTarget(node, Channel::Visibility), Type::F32, "track.visibility", kVisibility));
-        if (starcraft) // CAM_ holds no AnimRef for them.
+        // StarCraft II's lens: every `CAM_` ref the game samples a frame.
+        if (starcraft) {
+            constexpr const char* kLens = "animpanel.section.lens";
+            rows.push_back(Row(NodeTarget(node, Channel::FieldOfView), Type::F32, "edit.panel.fov", kLens));
+            rows.push_back(Row(NodeTarget(node, Channel::NearClip), Type::F32, "edit.panel.near_clip", kLens));
+            rows.push_back(Row(NodeTarget(node, Channel::FarClip), Type::F32, "edit.panel.far_clip", kLens));
+            rows.push_back(Row(NodeTarget(node, Channel::ShadowClip), Type::F32, "edit.panel.shadow_clip", kLens));
+            rows.push_back(Row(NodeTarget(node, Channel::FocalDepth), Type::F32, "edit.panel.focus_distance", kDof));
+            rows.push_back(Row(NodeTarget(node, Channel::FalloffStart), Type::F32, "edit.panel.falloff_start", kDof));
+            rows.push_back(Row(NodeTarget(node, Channel::FalloffEnd), Type::F32, "edit.panel.falloff_end", kDof));
+            rows.push_back(
+                Row(NodeTarget(node, Channel::FalloffStartNear), Type::F32, "edit.panel.near_falloff_start", kDof));
+            rows.push_back(Row(NodeTarget(node, Channel::FalloffEndNear), Type::F32, "edit.panel.near_falloff_end", kDof));
+            rows.push_back(Row(NodeTarget(node, Channel::DepthOfField), Type::F32, "edit.panel.dof_amount", kDof));
+            rows.push_back(Row(NodeTarget(node, Channel::BokehFStop), Type::F32, "edit.panel.bokeh_f_stop", kDof));
+            rows.push_back(Row(NodeTarget(node, Channel::BokehMaxCoC), Type::F32, "edit.panel.bokeh_max_coc", kDof));
             break;
+        }
         rows.push_back(Row(NodeTarget(node, Channel::FocusDistance), Type::F32, "edit.panel.focus_distance", kDof));
         rows.push_back(Row(NodeTarget(node, Channel::FocalLength), Type::F32, "edit.panel.focal_length", kDof));
         rows.push_back(Row(NodeTarget(node, Channel::FStop), Type::F32, "edit.panel.f_stop", kDof));

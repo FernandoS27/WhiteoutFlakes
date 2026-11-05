@@ -1,9 +1,9 @@
 #pragma once
 
 // ============================================================================
-// The Workshop's Portrait Maker, device-free: the frame Warcraft III shows a
-// unit's portrait in, how the game projects the model's camera into it, and
-// the camera edits the tool makes.
+// The Workshop's Portrait Maker, device-free: the frame each game shows a
+// unit's portrait in, how it projects the model's camera into it, and the
+// camera edits the tool makes.
 //
 // Measured in the 3.0 client:
 //  * `CGameUI` sizes the console portrait from `s_PortraitButtonPlacements`:
@@ -17,10 +17,23 @@
 //    Stand, and `PortraitEnvironmentMap`; `PrimaryAnimProp` plays "Portrait",
 //    or "Stand" when the model has none.
 //
+// Measured in the StarCraft II 4.8 client and its data:
+//  * The console's `PortraitPanel` is 152 x 232 layout pixels
+//    (core ConsolePanel.SC2Layout); Heroes' hero portrait is its template's
+//    246 x 216 inset by 25 and 15 (PortraitPanel.StormLayout).
+//  * The portrait looks through the model camera a trigger names
+//    (`PortraitSetCamera`), else the model's first `CAM_`, else the
+//    "CameraPortrait" camera data entry. That camera is its bone's: the view
+//    runs down the bone's -Z, +Y up, as its keys pose it, and its angle is
+//    vertical or across the frame as `useVerticalFOV` says (`CModelCamera`).
+//  * It lights through the light named as the model's data is
+//    (`<Lighting value="##id##"/>`).
+//
 // The camera step's undo and redo are inline, as `SceneImageEdit`'s are, so
 // every target that links the journal need not link the tool.
 // ============================================================================
 
+#include "edit/edit_scope.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>
@@ -44,6 +57,31 @@ inline constexpr f32 kPortraitAspect = kPortraitWidth / kPortraitHeight;
 /// @p fov.
 f32 PortraitVerticalFov(f32 fov);
 
+/// A game's portrait frame, in that game's own measure: Warcraft III's UI
+/// units, StarCraft's layout pixels.
+struct PortraitFrame {
+    f32 width = kPortraitWidth;
+    f32 height = kPortraitHeight;
+    /// Warcraft III's projection scales the stored angle by the frame's shape
+    /// (`PortraitVerticalFov`); StarCraft's takes it as its `CAM_` measures it.
+    bool scalesAngle = true;
+
+    f32 Aspect() const {
+        return width / height;
+    }
+};
+
+PortraitFrame PortraitFrameOf(wem::ProfileId profile);
+
+/// The vertical angle @p profile's portrait shows through @p camera storing
+/// @p fov, and the stored angle that shows @p vertical.
+f32 FrameVerticalFov(wem::ProfileId profile, const wem::CameraPayload& camera, f32 fov);
+f32 FrameStoredFov(wem::ProfileId profile, const wem::CameraPayload& camera, f32 vertical);
+
+/// `FocalLengthOf` and `FovOfFocalLength` across @p profile's frame.
+f32 FrameFocalLength(wem::ProfileId profile, const wem::CameraPayload& camera, f32 fov);
+f32 FrameFovOfFocalLength(wem::ProfileId profile, const wem::CameraPayload& camera, f32 millimetres);
+
 /// The vertical field of view a view needs so that a frame centred on it,
 /// @p share of its height, shows @p frameVerticalFov.
 f32 ViewVerticalFov(f32 frameVerticalFov, f32 share);
@@ -57,15 +95,19 @@ f32 CameraFovForFrame(f32 viewVerticalFov, f32 share);
 f32 FocalLengthOf(f32 fov);
 f32 FovOfFocalLength(f32 millimetres);
 
-/// The cameras in the order the `.mdx` export writes them; the portrait looks
-/// through the first. Given a @p profile, only the ones its mask holds: the
-/// ones its file has.
+/// The cameras in the order @p profile's export writes them, the portrait
+/// looking through the first: node order for the `.mdx`, the order the file
+/// had them in for the `.m3`, a new one after (`kNodeM3Place`). Given a
+/// @p profile, only the ones its mask holds: the ones its file has.
 std::vector<u32> CameraNodes(const wem::NodeTree& tree, wem::ProfileId profile = wem::ProfileId::Count);
 
 /// Where a camera stands and what it looks at, in document space.
 struct CameraAim {
     Vector3f eye{0, 0, 0};
     Vector3f target{0, 0, 0};
+    /// Aimed by its node: how the view turns about its line of sight, as
+    /// `renderer::Camera` rolls.
+    f32 roll = 0.0f;
 };
 
 CameraAim AimOf(const wem::Node& camera);
@@ -74,8 +116,20 @@ CameraAim AimOf(const wem::Node& camera);
 /// translation as its position, so the pivot follows the local.
 wem::Node Aimed(wem::Node camera, const CameraAim& aim);
 
-/// Whether @p node's place, aim or roll is keyed: a move of it then moves
-/// every key with it.
+/// The same, as @p profile's game aims a camera. StarCraft's looks down its
+/// node, so its target is the point on that line nearest @p subject, and it
+/// is aimed by turning the node, its roll kept.
+CameraAim AimOf(const wem::Node& camera, wem::ProfileId profile, const Vector3f& subject);
+wem::Node Aimed(wem::Node camera, const CameraAim& aim, wem::ProfileId profile);
+
+/// @p shown, the tool's copy of @p node, standing where the model stands it at
+/// rest: as it is for a camera the tool may place, a root, and at its bind in
+/// the model for one that hangs from a node, which the tool only looks through.
+wem::Node InModel(const wem::NodeTree& tree, u32 node, const wem::Node& shown);
+
+/// Whether @p node's place, aim, turn or roll is keyed. On Warcraft III's a
+/// move of it then moves every key with it; StarCraft's keys are where it
+/// stands while a clip plays, whatever its rest.
 bool CameraAnimated(const wem::Model& model, u32 node);
 
 /// Whether the tool may replace @p node whole: a live camera that is a root
@@ -139,11 +193,17 @@ std::filesystem::path PortraitSiblingOf(const std::filesystem::path& model);
 
 /// The sequence `PrimaryAnimProp` plays: "Portrait" if the model has one,
 /// else "Stand", matched by the name's words as the game's tokens are; -1
-/// when it has neither.
-i32 PortraitSequenceOf(std::span<const std::string> names);
+/// when it has neither. StarCraft's portrait stands: "Stand", else a
+/// "Portrait Stand", else any stand.
+i32 PortraitSequenceOf(std::span<const std::string> names, wem::ProfileId profile = wem::ProfileId::Count);
 
 /// The one `SDStartTalking` plays, "Portrait Talk"; -1 when there is none.
-i32 PortraitTalkSequenceOf(std::span<const std::string> names);
+/// StarCraft's talking portrait plays "Talk", or a "Portrait Talk".
+i32 PortraitTalkSequenceOf(std::span<const std::string> names, wem::ProfileId profile = wem::ProfileId::Count);
+
+/// What a portrait looks at: the head's middle where its vertices say, else
+/// the head (`SubjectOf`).
+Vector3f PortraitLookPoint(const wem::Model& model);
 
 /// The way a model faces in @p space: +X for Warcraft III, -Y for StarCraft II.
 Vector3f FrontOf(wem::CoordSpace space);
@@ -174,7 +234,16 @@ struct PortraitShot {
     f32 farClip = 0.0f;
 };
 
-PortraitShot DefaultPortraitShot(const wem::Model& model, wem::CoordSpace space, f32 fov);
+/// @p vertical, when above 0, is the angle the frame shows, where Warcraft
+/// III's is `PortraitVerticalFov(fov)`; @p unit is a model unit's length in
+/// Warcraft III's, which the clips scale by.
+PortraitShot DefaultPortraitShot(const wem::Model& model, wem::CoordSpace space, f32 fov, f32 vertical = 0.0f,
+                                 f32 unit = 1.0f);
+
+/// The name StarCraft II and Heroes give their portrait cameras most:
+/// "CameraPortrait" (533 of 1,117 shipped portraits) and "Portrait_Camera".
+const char* PortraitCameraName(wem::ProfileId profile);
+
 
 // ---- The viewfinder's moves, in render space ------------------------------------
 

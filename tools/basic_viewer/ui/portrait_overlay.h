@@ -36,7 +36,8 @@ struct WorkshopState;
 
 namespace edit {
 class EditSession;
-}
+struct PortraitFrame; // portrait.h
+} // namespace edit
 
 class PortraitOverlay {
 public:
@@ -86,12 +87,16 @@ private:
         /// The frame's share of the view's height.
         f32 share = 1.0f;
     };
-    Frame FrameRect() const;
-    void Begin(u32 scene);
+    /// The game's frame, @p aspect wide for its height, as large as the view
+    /// has room for.
+    Frame FrameRect(f32 aspect) const;
+    void Begin(u32 scene, ::whiteout::models::wem::ProfileId profile);
     void End();
-    void HoldLighting(bool wanted);
+    /// Warcraft III's portrait rig and environment map, or StarCraft's
+    /// portrait and menu rig (`LightingMode::Glue`).
+    void HoldLighting(bool wanted, bool warcraft);
     void Navigate(edit::EditSession& session, WorkshopState& ws, u32 camera);
-    void Draw(const Frame& frame, bool hasCamera, const char* warning) const;
+    void Draw(const Frame& frame, const edit::PortraitFrame& game, bool hasCamera, const char* warning) const;
 
     UiContext& ctx_;
     bool wantsMouse_ = false;
@@ -112,6 +117,8 @@ private:
         std::string dncHeld;
         LightingMode lighting = LightingMode::InGame;
         IblMode ibl = IblMode::DayNight;
+        /// The mode the tool lit in.
+        LightingMode litMode = LightingMode::InGame;
     };
     std::optional<Hold> held_;
 

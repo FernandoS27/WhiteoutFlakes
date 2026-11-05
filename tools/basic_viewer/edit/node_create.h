@@ -25,6 +25,10 @@
 #include <span>
 #include <string>
 
+namespace whiteout::models::wem {
+struct Model; // model.h
+}
+
 namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
@@ -193,9 +197,24 @@ struct ViewCamera {
 
 /// A camera node in document space: a root at @p eye, looking at @p target.
 /// @p fov is diagonal, in radians; a lens or a clip plane of 0 keeps what
-/// Create gives a camera. Named @p name, or as Create names one.
+/// Create gives a camera. Named @p name, or as Create names one. Under a
+/// @p profile that aims a camera by its node (StarCraft II's), the node is
+/// turned to look there, and the angle kept vertical at @p aspect, a view's
+/// width over its height.
 wem::Node CameraAt(const wem::NodeTree& tree, std::string name, const Vector3f& eye, const Vector3f& target,
-                   f32 fov, f32 nearClip, f32 farClip);
+                   f32 fov, f32 nearClip, f32 farClip, wem::ProfileId profile = wem::ProfileId::Count,
+                   f32 aspect = 16.0f / 9.0f);
+
+/// A camera for @p model's portrait (edit/portrait.h), not yet added:
+/// Create's for @p profile, named as that game's own portrait cameras where
+/// the name is free, sat on the subject as `DefaultPortraitShot` sits one and
+/// aimed as the game aims.
+wem::Node NewPortraitCamera(const wem::Model& model, wem::CoordSpace space, wem::ProfileId profile);
+
+/// A new StarCraft II camera's `CAM_`, as the game's own rest (2,745 of
+/// StarCraft II's and 527 of Heroes'): a vertical angle, shadows drawn to 20,
+/// no depth of field, the bokeh at f/1 and 27.
+wem::native::M3Camera Sc2CameraRecord();
 
 /// @p view as a camera node, taken into the document through @p renderToDoc: a
 /// root at the eye, looking at the view's target, seeing what the view sees.

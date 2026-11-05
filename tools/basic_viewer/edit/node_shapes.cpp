@@ -947,14 +947,11 @@ void CameraBody(const Pen& pen, const CameraBasis& b, f32 s) {
 /// What the camera sees, out to its target — the rectangle there is what it
 /// frames at that depth — or, with no target, out to a length in camera units.
 /// Drawn with a pen that keeps no copy: the frustum is never a hit area.
-void CameraFrustum(const Pen& pen, const CameraBasis& b, const wem::CameraPayload& camera,
+void CameraFrustum(const Pen& pen, const CameraBasis& b, const wem::CameraPayload& camera, f32 posedFov,
                    const CameraShapeContext& context, f32 s) {
     const f32 aspect = std::max(context.aspect, 0.01f);
-    // The viewer's projections, both of them: a diagonal angle is scaled to
-    // the vertical one, not its tangent (`perspective_diag_sgcompat`).
-    const f32 fov = std::clamp(camera.fov, 0.01f, kPi - 0.01f);
-    const f32 vertical =
-        context.convention.diagonalFov ? fov / std::sqrt(aspect * aspect + 1.0f) : fov;
+    const f32 fov = std::clamp(posedFov > 0.0f ? posedFov : camera.fov, 0.01f, kPi - 0.01f);
+    const f32 vertical = VerticalFovOf(context.convention, camera, fov, aspect);
     const f32 halfHigh = std::tan(0.5f * vertical);
     const f32 halfSide = halfHigh * aspect;
 
@@ -1480,7 +1477,7 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
                     sight.color = ToColor(Dim(ink, 0.6f));
                     sight.ghost = ghostOf(Dim(ink, 0.6f));
                     sight.halfWidth = sight.halfWidthPx = 0.0f;
-                    CameraFrustum(sight, basis, *camera, cameras, s);
+                    CameraFrustum(sight, basis, *camera, here.fov, cameras, s);
                     if (aims)
                         CameraTarget(partPen(pen, selected && view.cameraPart != CameraPart::Body,
                                              cameras.hoveredTarget == i),

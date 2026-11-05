@@ -930,8 +930,9 @@ bool HasRectangle(const std::vector<Vector3f>& points, const Vector3f& centre, c
 
 TEST_CASE("each format aims its cameras its own way") {
     // Warcraft III and WoW aim at a target and measure the angle across the
-    // diagonal; an M3 camera bone looks down its -Z, a glTF camera down WEM's
-    // -X, and both of those measure it vertically.
+    // diagonal; an M3 camera bone looks down its -Z with the file's +Y up
+    // (WEM's -X, through the import's quarter turn), a glTF camera down WEM's
+    // -X, and both of those measure it vertically, M3's where its record says.
     for (const wem::ProfileId id : {wem::ProfileId::Wc3Classic, wem::ProfileId::Wc3Reforged,
                                     wem::ProfileId::Wow}) {
         const edit::CameraConvention c = edit::CameraConventionOf(id);
@@ -942,8 +943,9 @@ TEST_CASE("each format aims its cameras its own way") {
         const edit::CameraConvention c = edit::CameraConventionOf(id);
         CHECK_FALSE(c.aimsAtTarget);
         CHECK_FALSE(c.diagonalFov);
+        CHECK(c.fovByRecord);
         CHECK(c.forward.z == -1.0f);
-        CHECK(c.up.y == 1.0f);
+        CHECK(c.up.x == -1.0f);
     }
     const edit::CameraConvention gltf = edit::CameraConventionOf(wem::ProfileId::Generic);
     CHECK_FALSE(gltf.aimsAtTarget);
@@ -1017,27 +1019,39 @@ TEST_CASE("an M3 or glTF camera looks down its node's own axis") {
     const f32 depth = unit * 1.8f * 4.0f;
     const f32 halfHigh = std::tan(0.5f);
 
-    SECTION("M3: -Z, with +Y up") {
-        // A camera bone turned so its -Z is the world's +Y and its +Y the
-        // world's +Z: the frustum follows the bone, not the world.
+    SECTION("M3: -Z, with the file's +Y up, WEM's -X") {
+        // A camera bone turned so its -Z is the world's +Y and its -X (the
+        // file's +Y, through the import's quarter turn) the world's +Z: the
+        // frustum follows the bone, not the world.
         wem::NodeTree tree = BuildTree();
         std::vector<edit::NodeShapeFrame> frames =
             WithCamera(tree, Vector3f{0, 0, 10}, Matrix44f::identity(), unit);
         Matrix44f turned = Matrix44f::identity();
-        turned.data[1][1] = 0.0f;
-        turned.data[1][2] = 1.0f;
-        turned.data[2][1] = -1.0f;
-        turned.data[2][2] = 0.0f;
+        const Vector3f rows[3] = {{0, 0, -1}, {1, 0, 0}, {0, -1, 0}};
+        for (i32 r = 0; r < 3; ++r)
+            for (i32 c = 0; c < 3; ++c)
+                turned.data[r][c] = rows[r].data[c];
         frames[5].frame = turned * Matrix44f::translation(Vector3f{0, 0, 10});
-        std::get<wem::CameraPayload>(tree.nodes[5].payload).fov = 1.0f;
+        auto& camera = std::get<wem::CameraPayload>(tree.nodes[5].payload);
+        camera.fov = 1.0f;
         context.convention = edit::CameraConventionOf(wem::ProfileId::Sc2);
 
+        // Vertical where the record says so.
+        camera.sc2 = wem::native::M3Camera{};
+        camera.sc2->useVerticalFOV = 1;
         renderer::SceneOverlay overlay;
         edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay, nullptr,
                               context);
         CHECK(HasRectangle(Points(overlay), Vector3f{0, depth, 10},
                            Vector3f{halfHigh * 1.5f * depth, 0, 0},
                            Vector3f{0, 0, halfHigh * depth}));
+        // Across the frame where it does not, as the game reads it.
+        camera.sc2->useVerticalFOV = 0;
+        renderer::SceneOverlay across;
+        edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, across, nullptr,
+                              context);
+        CHECK(HasRectangle(Points(across), Vector3f{0, depth, 10}, Vector3f{halfHigh * depth, 0, 0},
+                           Vector3f{0, 0, halfHigh / 1.5f * depth}));
     }
     SECTION("glTF: WEM's -X, with +Z up") {
         wem::NodeTree tree = BuildTree();

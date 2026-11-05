@@ -376,13 +376,18 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
         points_.push_back(point);
     }
     // A camera stands where its node frame does and looks where its Target
-    // keys put the target, which its frame does not carry.
+    // keys put the target, which its frame does not carry; one aimed by its
+    // node looks down that frame, through the lens its keys give it.
     if (animating_) {
         const bool wc3 = wem::IsWc3(session->DrawnProfile());
+        const bool aims = edit::CameraConventionOf(session->DrawnProfile()).aimsAtTarget;
         for (const CameraAt& at : camerasAt_) {
             if (at.node >= byNode_.size() || byNode_[at.node] == kNoNode)
                 continue;
             NodePoint& point = points_[byNode_[at.node]];
+            point.fov = at.fov;
+            if (!aims)
+                continue;
             point.target = ::whiteout::transform_point(at.target, toRender);
             // Warcraft III's rule for how the view rolls (`io::CameraViewRoll`).
             if (wc3)
@@ -577,13 +582,12 @@ const edit::NodePose& NodeOverlay::PoseAtPlayhead(const edit::EditSession& sessi
     if (!(key == poseKey_)) {
         pose_ = edit::PoseNodes(session.Document(), session.ModelIndex(), when);
         camerasAt_.clear();
-        const wem::NodeTree* tree = session.Nodes();
-        if (tree && edit::CameraConventionOf(session.DrawnProfile()).aimsAtTarget)
+        if (const wem::NodeTree* tree = session.Nodes())
             for (u32 n = 0; n < tree->size(); ++n)
                 if (tree->nodes[n].kind == wem::NodeKind::Camera && !tree->nodes[n].removed) {
                     const edit::CameraPose at =
-                        edit::CameraPoseAt(session.Document(), session.ModelIndex(), n, when);
-                    camerasAt_.push_back({n, at.target, at.roll});
+                        edit::CameraPoseAt(session.Document(), session.ModelIndex(), n, when, &pose_);
+                    camerasAt_.push_back({n, at.target, at.roll, at.fov});
                 }
         poseKey_ = key;
     }
@@ -787,6 +791,7 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
             frame.tint = tints[point.node];
         frame.target = point.target;
         frame.roll = point.roll;
+        frame.fov = point.fov;
         shapeFrames_.push_back(frame);
     }
     bodyEdges_.clear();
@@ -2621,6 +2626,7 @@ void NodeOverlay::CreateCameraFromView() {
     args.set("fov_deg", json::Value::number(fov * 180.0 / 3.14159265358979));
     args.set("near", json::Value::number(camera.GetNearZ() * scale));
     args.set("far", json::Value::number(camera.GetFarZ() * scale));
+    args.set("aspect", json::Value::number(viewport->Size.y > 1.0f ? viewport->Size.x / viewport->Size.y : 1.0f));
     const usize before = tree->size();
     edit::commands::CommandContext context{*session};
     if (!command->run(context, args).ok || tree->size() <= before)

@@ -34,6 +34,7 @@
 #include <whiteout/models/wem/profile.h>
 
 namespace whiteout::models::wem {
+struct CameraPayload;
 struct Document;
 }
 namespace whiteout::flakes::renderer::model {
@@ -114,16 +115,24 @@ EditRefusal EditRefusalForLoaded(const DocumentState& state, const renderer::mod
 
 /// Which way a camera node looks and how its field of view is measured, which
 /// the formats disagree on. MDX and M2 aim at the payload's `target` and give a
-/// diagonal angle; an M3 camera bone looks down its own -Z with +Y up, and a
-/// glTF camera down -Z of glTF space, which the import's permutation makes
-/// WEM's -X with +Z up. Both of those give a vertical angle.
+/// diagonal angle; an M3 camera bone looks down its own -Z with the file's +Y
+/// up, which the import's quarter turn about Z makes WEM's -X, and a glTF
+/// camera down -Z of glTF space, which the import's permutation makes WEM's
+/// -X with +Z up. glTF's angle is vertical; M3's is vertical where its
+/// `CAM_` says so and horizontal across the frame where it does not, or where
+/// the camera has no record (SC2 4.8 `CModelCamera`).
 struct CameraConvention {
     bool aimsAtTarget = true;
     bool diagonalFov = true;
+    bool fovByRecord = false; ///< `CAM_.useVerticalFOV` says which way the angle runs.
     Vector3f forward{0, 0, -1}; ///< The node axis it looks down, with no target.
     Vector3f up{0, 1, 0};
 };
 
 CameraConvention CameraConventionOf(wem::ProfileId profile);
+
+/// The vertical angle a frame @p aspect wide for its height shows through
+/// @p camera at @p fov, as @p convention measures the angle.
+f32 VerticalFovOf(const CameraConvention& convention, const wem::CameraPayload& camera, f32 fov, f32 aspect);
 
 } // namespace whiteout::flakes::edit

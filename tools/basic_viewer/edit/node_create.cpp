@@ -2,6 +2,7 @@
 
 #include "camera_project.h"
 #include "edit/node_edits.h"
+#include "edit/portrait.h"
 #include "edit/sc2_units.h"
 
 #include <algorithm>
@@ -173,6 +174,12 @@ void SeedPayload(CreateTool tool, wem::NodePayload& payload, wem::ProfileId prof
         camera.fov = kPi / 4.0f; // radians, as MDX stores it
         camera.nearClip = 8.0f;
         camera.farClip = 1000.0f;
+        // In the file's unit, clipped as most of the game's own cameras are.
+        if (wem::IsStarCraft(profile)) {
+            camera.nearClip = 0.1f;
+            camera.farClip = 20.0f;
+            camera.sc2 = Sc2CameraRecord();
+        }
         break;
     }
     case CreateTool::Box:
@@ -605,11 +612,22 @@ bool AdvanceDraft(NodeDraft& draft, const CreateRay& ray) {
 }
 
 wem::Node CameraAt(const wem::NodeTree& tree, std::string name, const Vector3f& eye, const Vector3f& target,
-                   f32 fov, f32 nearClip, f32 farClip) {
-    wem::Node node = BeginDraft(CreateTool::Camera, tree, wem::kInvalidNode, std::move(name)).node;
-    node.local.translation = eye; // a root, so its local is where it stands
+                   f32 fov, f32 nearClip, f32 farClip, wem::ProfileId profile, f32 aspect) {
+    const bool aims = profile == wem::ProfileId::Count || CameraConventionOf(profile).aimsAtTarget;
+    wem::Node node = BeginDraft(CreateTool::Camera, tree, wem::kInvalidNode, std::move(name),
+                                profile == wem::ProfileId::Count ? wem::ProfileId::Generic : profile)
+                         .node;
+    if (aims) {
+        node.local.translation = eye; // a root, so its local is where it stands
+        std::get<wem::CameraPayload>(node.payload).target = target;
+    } else {
+        node = Aimed(std::move(node), CameraAim{eye, target}, profile);
+        // The view's diagonal angle, which it scales and not its tangent, as
+        // the vertical one the record keeps.
+        if (fov > 0.0f)
+            fov /= std::sqrt(std::max(aspect, 0.01f) * std::max(aspect, 0.01f) + 1.0f);
+    }
     auto& camera = std::get<wem::CameraPayload>(node.payload);
-    camera.target = target;
     if (fov > 0.0f)
         camera.fov = fov;
     if (nearClip > 0.0f)
@@ -617,6 +635,44 @@ wem::Node CameraAt(const wem::NodeTree& tree, std::string name, const Vector3f& 
     if (farClip > 0.0f)
         camera.farClip = farClip;
     return node;
+}
+
+wem::Node NewPortraitCamera(const wem::Model& model, wem::CoordSpace space, wem::ProfileId profile) {
+    const bool starcraft = wem::IsStarCraft(profile);
+    std::string name;
+    if (starcraft && !NodeNameTaken(model.nodes, PortraitCameraName(profile)))
+        name = PortraitCameraName(profile);
+    wem::Node node = BeginDraft(CreateTool::Camera, model.nodes, wem::kInvalidNode, std::move(name), profile).node;
+    auto* payload = std::get_if<wem::CameraPayload>(&node.payload);
+    if (!payload)
+        return node;
+    const PortraitShot shot =
+        DefaultPortraitShot(model, space, payload->fov,
+                            starcraft ? FrameVerticalFov(profile, *payload, payload->fov) : 0.0f,
+                            starcraft ? kArtToolsUnit : 1.0f);
+    node = Aimed(std::move(node), shot.aim, profile);
+    payload = std::get_if<wem::CameraPayload>(&node.payload);
+    payload->nearClip = shot.nearClip;
+    payload->farClip = shot.farClip;
+    return node;
+}
+
+wem::native::M3Camera Sc2CameraRecord() {
+    wem::native::M3Camera record;
+    record.sourceVersion = 5;
+    record.useVerticalFOV = 1;
+    for (wem::native::M3AnimRef<f32>* ref :
+         {&record.fieldOfView, &record.farClip, &record.nearClip, &record.shadowClipDistance, &record.focusDistance,
+          &record.farFocusRange, &record.nearFocusRange, &record.nearFalloffStart, &record.nearFalloffEnd,
+          &record.dofAmount, &record.bokehFStop, &record.bokehMaxCoCDiameter})
+        ref->unused = -1;
+    record.shadowClipDistance.initValue = 20.0f;
+    record.focusDistance.initValue = 0.05f;
+    record.farFocusRange.initValue = 0.01f;
+    record.nearFocusRange.initValue = 0.02f;
+    record.bokehFStop.initValue = 1.0f;
+    record.bokehMaxCoCDiameter.initValue = 27.0f;
+    return record;
 }
 
 wem::Node CameraFromView(const wem::NodeTree& tree, const ViewCamera& view,

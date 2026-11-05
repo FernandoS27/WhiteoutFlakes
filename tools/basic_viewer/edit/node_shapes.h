@@ -74,6 +74,8 @@ struct NodeShapeFrame {
     /// A camera's roll about its line of sight, radians, as the view looking
     /// through it rolls (`renderer::Camera::SetDirectPose`).
     f32 roll = 0.0f;
+    /// A camera's field of view where its keys put it; 0 is the payload's.
+    f32 fov = 0.0f;
 };
 
 /// The inks a node is drawn in, packed as `IM_COL32` packs one (0xAABBGGRR):

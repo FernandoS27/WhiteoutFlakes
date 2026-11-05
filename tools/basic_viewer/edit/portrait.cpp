@@ -42,9 +42,36 @@ bool SameCamera(const wem::Node& a, const wem::Node& b) {
     if (!pa || !pb)
         return false;
     const auto same = [](const Vector3f& x, const Vector3f& y) { return x.x == y.x && x.y == y.y && x.z == y.z; };
+    const Quaternion& qa = a.local.rotation;
+    const Quaternion& qb = b.local.rotation;
     return a.name == b.name && same(a.local.translation, b.local.translation) && same(a.pivot, b.pivot) &&
-           same(pa->target, pb->target) && pa->fov == pb->fov && pa->nearClip == pb->nearClip &&
-           pa->farClip == pb->farClip;
+           qa.x == qb.x && qa.y == qb.y && qa.z == qb.z && qa.w == qb.w && same(pa->target, pb->target) &&
+           pa->fov == pb->fov && pa->nearClip == pb->nearClip && pa->farClip == pb->farClip;
+}
+
+i64 PlaceOf(const wem::NodeTree& tree, u32 node) {
+    return tree.nodes[node].native.value(wem::kNodeM3Place, (i64{1} << 32) + node);
+}
+
+/// The axes `renderer::Camera` squares a view down @p forward to: right across
+/// it and level, up square to both.
+void LevelAxes(const Vector3f& forward, Vector3f& right, Vector3f& up) {
+    right = ::whiteout::cross(forward, Vector3f{0, 0, 1});
+    if (right.length_squared() < 1e-6f)
+        right = ::whiteout::cross(forward, Vector3f{1, 0, 0});
+    right = right.normalized();
+    up = ::whiteout::cross(right, forward).normalized();
+}
+
+/// The rows a frame looking down @p forward with @p up stands on, as a
+/// rotation of row vectors: forward, up, and the third square to both.
+Matrix44f RowsOf(const Vector3f& forward, const Vector3f& up) {
+    const Vector3f rows[3] = {forward, up, ::whiteout::cross(forward, up)};
+    Matrix44f m = Matrix44f::identity();
+    for (i32 r = 0; r < 3; ++r)
+        for (i32 c = 0; c < 3; ++c)
+            m.data[r][c] = rows[r].data[c];
+    return m;
 }
 
 } // namespace
@@ -74,6 +101,49 @@ f32 FovOfFocalLength(f32 millimetres) {
     return 2.0f * std::atan(kHalfFrameDiagonal / (millimetres * Stretch())) * Stretch();
 }
 
+PortraitFrame PortraitFrameOf(wem::ProfileId profile) {
+    PortraitFrame frame;
+    if (profile == wem::ProfileId::Sc2) {
+        frame = {152.0f, 232.0f, false};
+    } else if (profile == wem::ProfileId::Heroes) {
+        frame = {196.0f, 186.0f, false};
+    }
+    return frame;
+}
+
+f32 FrameVerticalFov(wem::ProfileId profile, const wem::CameraPayload& camera, f32 fov) {
+    const PortraitFrame frame = PortraitFrameOf(profile);
+    if (frame.scalesAngle)
+        return PortraitVerticalFov(fov);
+    return VerticalFovOf(CameraConventionOf(profile), camera, fov, frame.Aspect());
+}
+
+f32 FrameStoredFov(wem::ProfileId profile, const wem::CameraPayload& camera, f32 vertical) {
+    const PortraitFrame frame = PortraitFrameOf(profile);
+    if (frame.scalesAngle)
+        return vertical * Stretch();
+    const CameraConvention convention = CameraConventionOf(profile);
+    // Measured across the frame where the record does not say vertical.
+    if (VerticalFovOf(convention, camera, 1.0f, 2.0f) != 1.0f)
+        return 2.0f * std::atan(std::tan(0.5f * vertical) * frame.Aspect());
+    return vertical;
+}
+
+f32 FrameFocalLength(wem::ProfileId profile, const wem::CameraPayload& camera, f32 fov) {
+    const PortraitFrame frame = PortraitFrameOf(profile);
+    const f32 diagonal = std::sqrt(1.0f + frame.Aspect() * frame.Aspect());
+    const f32 halfDiagonal = std::tan(0.5f * FrameVerticalFov(profile, camera, fov)) * diagonal;
+    return halfDiagonal > 0.0f ? kHalfFrameDiagonal / halfDiagonal : 0.0f;
+}
+
+f32 FrameFovOfFocalLength(wem::ProfileId profile, const wem::CameraPayload& camera, f32 millimetres) {
+    if (!(millimetres > 0.0f))
+        return 0.0f;
+    const PortraitFrame frame = PortraitFrameOf(profile);
+    const f32 diagonal = std::sqrt(1.0f + frame.Aspect() * frame.Aspect());
+    return FrameStoredFov(profile, camera, 2.0f * std::atan(kHalfFrameDiagonal / (millimetres * diagonal)));
+}
+
 std::vector<u32> CameraNodes(const wem::NodeTree& tree, wem::ProfileId profile) {
     std::vector<u32> cameras;
     for (u32 i = 0; i < tree.size(); ++i) {
@@ -82,6 +152,9 @@ std::vector<u32> CameraNodes(const wem::NodeTree& tree, wem::ProfileId profile) 
             (profile == wem::ProfileId::Count || wem::HasProfile(node.profiles, profile)))
             cameras.push_back(i);
     }
+    if (wem::IsStarCraft(profile))
+        std::stable_sort(cameras.begin(), cameras.end(),
+                         [&](u32 a, u32 b) { return PlaceOf(tree, a) < PlaceOf(tree, b); });
     return cameras;
 }
 
@@ -101,12 +174,59 @@ wem::Node Aimed(wem::Node camera, const CameraAim& aim) {
     return camera;
 }
 
+CameraAim AimOf(const wem::Node& camera, wem::ProfileId profile, const Vector3f& subject) {
+    const CameraConvention convention = CameraConventionOf(profile);
+    if (convention.aimsAtTarget)
+        return AimOf(camera);
+    // A root, so its local is where it stands and how it is turned.
+    const Matrix44f frame = wem::ToMatrix(camera.local);
+    CameraAim aim;
+    aim.eye = camera.local.translation;
+    Vector3f forward = ::whiteout::transform_normal(convention.forward, frame);
+    forward = forward.length_squared() > 1e-12f ? forward.normalized() : Vector3f{1, 0, 0};
+    Vector3f right, level;
+    LevelAxes(forward, right, level);
+    const Vector3f up = ::whiteout::transform_normal(convention.up, frame);
+    aim.roll = std::atan2(-up.dot(right), up.dot(level));
+    const f32 along = (subject - aim.eye).dot(forward);
+    aim.target = aim.eye + forward * (along > 1e-3f ? along : std::max((subject - aim.eye).length(), 1e-3f));
+    return aim;
+}
+
+wem::Node Aimed(wem::Node camera, const CameraAim& aim, wem::ProfileId profile) {
+    const CameraConvention convention = CameraConventionOf(profile);
+    if (convention.aimsAtTarget)
+        return Aimed(std::move(camera), aim);
+    camera.local.translation = aim.eye;
+    camera.pivot = aim.eye;
+    const Vector3f toward = aim.target - aim.eye;
+    if (toward.length_squared() < 1e-12f)
+        return camera;
+    // Turned so that its own axes run where the view does, its roll kept.
+    const Vector3f forward = toward.normalized();
+    Vector3f right, level;
+    LevelAxes(forward, right, level);
+    const Vector3f up = level * std::cos(aim.roll) - right * std::sin(aim.roll);
+    const Matrix44f turn = RowsOf(convention.forward, convention.up).transpose() * RowsOf(forward, up);
+    camera.local.rotation = wem::FromMatrix(turn).rotation.normalized();
+    return camera;
+}
+
+wem::Node InModel(const wem::NodeTree& tree, u32 node, const wem::Node& shown) {
+    if (node >= tree.size() || PlaceableCamera(tree, node))
+        return shown;
+    wem::Node placed = shown;
+    placed.local = tree.worldBind(node);
+    placed.parent = wem::kInvalidNode;
+    return placed;
+}
+
 bool CameraAnimated(const wem::Model& model, u32 node) {
     for (const wem::AnimChannel& channel : model.animChannels.channels) {
         const wem::TrackTarget& target = channel.target;
         if (target.kind == wem::TrackTarget::Kind::Node && target.node == node &&
             (target.channel == wem::Channel::Translation || target.channel == wem::Channel::Target ||
-             target.channel == wem::Channel::Roll))
+             target.channel == wem::Channel::Rotation || target.channel == wem::Channel::Roll))
             return true;
     }
     return false;
@@ -151,6 +271,13 @@ bool MakePortraitCamera(wem::Document& document, u32 model, u32 node, wem::Profi
         !PlaceableCamera(tree, cameras.front()))
         return false;
     const u32 first = cameras.front();
+    // An `.m3` writes its records in their places' order: the two trade those.
+    if (wem::IsStarCraft(profile)) {
+        const i64 was = PlaceOf(tree, first);
+        tree.nodes[first].native.set(wem::kNodeM3Place, PlaceOf(tree, node));
+        tree.nodes[node].native.set(wem::kNodeM3Place, was);
+        return true;
+    }
     std::swap(tree.nodes[first], tree.nodes[node]);
     tree.invalidateHierarchy();
 
@@ -231,7 +358,17 @@ bool Has(const std::vector<std::string>& words, std::string_view word) {
 
 } // namespace
 
-i32 PortraitSequenceOf(std::span<const std::string> names) {
+i32 PortraitSequenceOf(std::span<const std::string> names, wem::ProfileId profile) {
+    if (wem::IsStarCraft(profile))
+        return Best(names, [](const std::vector<std::string>& words) -> i32 {
+            if (words.empty() || Has(words, "talk"))
+                return 0;
+            if (words.front() == "stand")
+                return words.size() == 1 ? 4 : 2;
+            if (words.front() == "portrait" && Has(words, "stand"))
+                return words.size() == 2 ? 3 : 1;
+            return 0;
+        });
     return Best(names, [](const std::vector<std::string>& words) -> i32 {
         if (words.empty())
             return 0;
@@ -243,7 +380,15 @@ i32 PortraitSequenceOf(std::span<const std::string> names) {
     });
 }
 
-i32 PortraitTalkSequenceOf(std::span<const std::string> names) {
+i32 PortraitTalkSequenceOf(std::span<const std::string> names, wem::ProfileId profile) {
+    if (wem::IsStarCraft(profile))
+        return Best(names, [](const std::vector<std::string>& words) -> i32 {
+            if (words.empty() || !Has(words, "talk"))
+                return 0;
+            if (words.front() == "talk")
+                return words.size() == 1 ? 3 : 2;
+            return words.front() == "portrait" ? 1 : 0;
+        });
     return Best(names, [](const std::vector<std::string>& words) -> i32 {
         return !words.empty() && words.front() == "portrait" && Has(words, "talk") ? 1 : 0;
     });
@@ -328,9 +473,18 @@ PortraitSubject SubjectOf(const wem::Model& model) {
     return subject;
 }
 
-PortraitShot DefaultPortraitShot(const wem::Model& model, wem::CoordSpace space, f32 fov) {
+Vector3f PortraitLookPoint(const wem::Model& model) {
     const PortraitSubject subject = SubjectOf(model);
-    const f32 height = subject.height > 0.0f ? subject.height : 100.0f;
+    return subject.headHeight > 0.0f ? subject.headCentre : subject.head;
+}
+
+const char* PortraitCameraName(wem::ProfileId profile) {
+    return profile == wem::ProfileId::Heroes ? "Portrait_Camera" : "CameraPortrait";
+}
+
+PortraitShot DefaultPortraitShot(const wem::Model& model, wem::CoordSpace space, f32 fov, f32 vertical, f32 unit) {
+    const PortraitSubject subject = SubjectOf(model);
+    const f32 height = subject.height > 0.0f ? subject.height : 100.0f * unit;
     Vector3f target = subject.head;
     f32 half = 0.0f;
     if (subject.headHeight > 0.0f) {
@@ -347,7 +501,7 @@ PortraitShot DefaultPortraitShot(const wem::Model& model, wem::CoordSpace space,
         const f32 above = subject.height > 0.0f ? subject.top - target.z : 0.0f;
         half = std::max(0.15f * height, 1.5f * above);
     }
-    const f32 distance = half / std::tan(0.5f * PortraitVerticalFov(fov));
+    const f32 distance = half / std::tan(0.5f * (vertical > 0.0f ? vertical : PortraitVerticalFov(fov)));
 
     PortraitShot shot;
     shot.aim.target = target;
@@ -355,8 +509,8 @@ PortraitShot DefaultPortraitShot(const wem::Model& model, wem::CoordSpace space,
     shot.fov = fov;
     // The game's own new camera clips at 8 and 1000; a small model or a far
     // shot widens them.
-    shot.nearClip = std::min(8.0f, std::max(distance * 0.05f, 0.01f));
-    shot.farClip = std::max(1000.0f, 4.0f * (distance + height));
+    shot.nearClip = std::min(8.0f * unit, std::max(distance * 0.05f, 0.01f * unit));
+    shot.farClip = std::max(1000.0f * unit, 4.0f * (distance + height));
     return shot;
 }
 

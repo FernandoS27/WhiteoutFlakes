@@ -12,7 +12,9 @@
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/document.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace whiteout::flakes::edit {
 
@@ -148,8 +150,9 @@ CameraConvention CameraConventionOf(wem::ProfileId profile) {
     case wem::ProfileId::Heroes:
         convention.aimsAtTarget = false;
         convention.diagonalFov = false;
+        convention.fovByRecord = true;
         convention.forward = Vector3f{0, 0, -1};
-        convention.up = Vector3f{0, 1, 0};
+        convention.up = Vector3f{-1, 0, 0};
         break;
     case wem::ProfileId::Generic:
         convention.aimsAtTarget = false;
@@ -163,6 +166,17 @@ CameraConvention CameraConventionOf(wem::ProfileId profile) {
         break;
     }
     return convention;
+}
+
+f32 VerticalFovOf(const CameraConvention& convention, const wem::CameraPayload& camera, f32 fov, f32 aspect) {
+    aspect = std::max(aspect, 0.01f);
+    // The viewer's diagonal projection scales the angle, not its tangent
+    // (`perspective_diag_sgcompat`).
+    if (convention.diagonalFov)
+        return fov / std::sqrt(aspect * aspect + 1.0f);
+    if (convention.fovByRecord && !(camera.sc2 && camera.sc2->useVerticalFOV != 0))
+        return 2.0f * std::atan(std::tan(0.5f * fov) / aspect);
+    return fov;
 }
 
 } // namespace whiteout::flakes::edit

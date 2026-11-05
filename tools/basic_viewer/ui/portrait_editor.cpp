@@ -103,8 +103,8 @@ void PortraitEditor::Build(edit::EditSession& session) {
         BuildLens(session, camera);
         BuildPlace(session, camera);
     }
-    BuildPose();
-    BuildStudio();
+    BuildPose(session.DrawnProfile());
+    BuildStudio(session.DrawnProfile());
 }
 
 void PortraitEditor::BuildCamera(edit::EditSession& session, u32 camera) {
@@ -220,6 +220,8 @@ void PortraitEditor::BuildLens(edit::EditSession& session, u32 camera) {
     const wem::Node node = Shown(ws, tree, camera);
     wem::CameraPayload lens = LensOf(node);
     const bool placeable = edit::PlaceableCamera(tree, camera);
+    const wem::ProfileId profile = session.DrawnProfile();
+    const bool starcraft = wem::IsStarCraft(profile);
 
     ImGui::SeparatorText(T("portrait.lens"));
     ImGui::BeginDisabled(!placeable);
@@ -228,10 +230,10 @@ void PortraitEditor::BuildLens(edit::EditSession& session, u32 camera) {
     if (ImGui::SliderFloat(T("portrait.fov"), &degrees, 5.0f, 150.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp))
         lens.fov = degrees * kDegrees;
     Live(app, camera, WithLens(node, lens));
-    Tip("portrait.fov.tip");
+    Tip(starcraft ? "portrait.fov.tip_sc2" : "portrait.fov.tip");
 
     char focal[96];
-    std::snprintf(focal, sizeof(focal), T("portrait.focal"), edit::FocalLengthOf(lens.fov));
+    std::snprintf(focal, sizeof(focal), T("portrait.focal"), edit::FrameFocalLength(profile, lens, lens.fov));
     ImGui::TextDisabled("%s", focal);
     for (const i32 mm : kLenses) {
         char text[16];
@@ -240,7 +242,7 @@ void PortraitEditor::BuildLens(edit::EditSession& session, u32 camera) {
             ImGui::SameLine();
         if (ImGui::SmallButton(text)) {
             wem::CameraPayload zoomed = lens;
-            zoomed.fov = edit::FovOfFocalLength(static_cast<f32>(mm));
+            zoomed.fov = edit::FrameFovOfFocalLength(profile, lens, static_cast<f32>(mm));
             PortraitOverlay::CommitCamera(app, camera, WithLens(node, zoomed));
         }
         Tip("portrait.lens.preset.tip");
@@ -272,8 +274,11 @@ void PortraitEditor::BuildPlace(edit::EditSession& session, u32 camera) {
     const wem::Model& model = document.models[session.ModelIndex()];
     const wem::NodeTree& tree = model.nodes;
     const wem::Node node = Shown(ws, tree, camera);
-    const edit::CameraAim aim = edit::AimOf(node);
+    const wem::ProfileId profile = session.DrawnProfile();
+    const edit::CameraAim aim = edit::AimOf(edit::InModel(tree, camera, node), profile, edit::PortraitLookPoint(model));
     const bool placeable = edit::PlaceableCamera(tree, camera);
+    // Each edit here aims the camera as its game does.
+    const auto aimed = [&](const edit::CameraAim& moved) { return edit::Aimed(node, moved, profile); };
 
     ImGui::SeparatorText(T("portrait.place"));
     ImGui::BeginDisabled(!placeable);
@@ -288,7 +293,7 @@ void PortraitEditor::BuildPlace(edit::EditSession& session, u32 camera) {
     if (ImGui::IsItemDeactivatedAfterEdit()) {
         edit::CameraAim moved = aim;
         moved.eye = Vector3f{eye_[0], eye_[1], eye_[2]};
-        PortraitOverlay::CommitCamera(app, camera, edit::Aimed(node, moved));
+        PortraitOverlay::CommitCamera(app, camera, aimed(moved));
     }
     Tip("portrait.eye.tip");
     if (!targetActive_) {
@@ -302,7 +307,7 @@ void PortraitEditor::BuildPlace(edit::EditSession& session, u32 camera) {
     if (ImGui::IsItemDeactivatedAfterEdit()) {
         edit::CameraAim moved = aim;
         moved.target = Vector3f{target_[0], target_[1], target_[2]};
-        PortraitOverlay::CommitCamera(app, camera, edit::Aimed(node, moved));
+        PortraitOverlay::CommitCamera(app, camera, aimed(moved));
     }
     Tip("portrait.target.tip");
 
@@ -315,7 +320,7 @@ void PortraitEditor::BuildPlace(edit::EditSession& session, u32 camera) {
     if (ImGui::Button(T("portrait.face_front"))) {
         edit::CameraAim front = aim;
         front.eye = front.target + edit::FrontOf(document.space) * (front.eye - front.target).length();
-        PortraitOverlay::CommitCamera(app, camera, edit::Aimed(node, front));
+        PortraitOverlay::CommitCamera(app, camera, aimed(front));
     }
     Tip("portrait.face_front.tip");
     ImGui::SameLine();
@@ -327,7 +332,7 @@ void PortraitEditor::BuildPlace(edit::EditSession& session, u32 camera) {
         const f32 across = flat.length();
         flat = across > 1e-6f ? flat * (1.0f / across) : edit::FrontOf(document.space);
         level.eye = level.target + flat * d;
-        PortraitOverlay::CommitCamera(app, camera, edit::Aimed(node, level));
+        PortraitOverlay::CommitCamera(app, camera, aimed(level));
     }
     Tip("portrait.level.tip");
     ImGui::SameLine();
@@ -337,11 +342,11 @@ void PortraitEditor::BuildPlace(edit::EditSession& session, u32 camera) {
     ImGui::EndDisabled();
 
     if (edit::CameraAnimated(model, camera))
-        Note("portrait.animated");
+        Note(wem::IsStarCraft(profile) ? "portrait.animated_sc2" : "portrait.animated");
     Note("portrait.navigate");
 }
 
-void PortraitEditor::BuildPose() {
+void PortraitEditor::BuildPose(wem::ProfileId profile) {
     ViewerApp& app = ctx_.app;
     PlaybackController& playback = app.Playback();
     const std::vector<std::string>& names = playback.SequenceNames();
@@ -363,19 +368,20 @@ void PortraitEditor::BuildPose() {
     }
     Tip("portrait.sequence.tip");
 
-    const i32 pick = edit::PortraitSequenceOf(names);
+    const bool starcraft = wem::IsStarCraft(profile);
+    const i32 pick = edit::PortraitSequenceOf(names, profile);
     ImGui::BeginDisabled(pick < 0 || pick == active);
     if (ImGui::Button(T("portrait.pose.game")))
         playback.SelectSequence(pick);
     ImGui::EndDisabled();
-    Tip("portrait.pose.game.tip");
+    Tip(starcraft ? "portrait.pose.game.tip_sc2" : "portrait.pose.game.tip");
     ImGui::SameLine();
-    const i32 talk = edit::PortraitTalkSequenceOf(names);
+    const i32 talk = edit::PortraitTalkSequenceOf(names, profile);
     ImGui::BeginDisabled(talk < 0 || talk == active);
     if (ImGui::Button(T("portrait.pose.talk")))
         playback.SelectSequence(talk);
     ImGui::EndDisabled();
-    Tip("portrait.pose.talk.tip");
+    Tip(starcraft ? "portrait.pose.talk.tip_sc2" : "portrait.pose.talk.tip");
     ImGui::SameLine();
     const bool paused = playback.IsPaused();
     if (ImGui::Button(T(paused ? "portrait.pose.play" : "portrait.pose.pause"))) {
@@ -385,11 +391,11 @@ void PortraitEditor::BuildPose() {
     KeyTip(paused ? "portrait.pose.play" : "portrait.pose.pause", hotkeys::Hotkey::PlayPause);
 }
 
-void PortraitEditor::BuildStudio() {
+void PortraitEditor::BuildStudio(wem::ProfileId profile) {
     WorkshopState& ws = ctx_.app.Edit().Workshop();
     ImGui::SeparatorText(T("portrait.studio"));
     ImGui::Checkbox(T("portrait.lighting"), &ws.portraitLighting);
-    Tip("portrait.lighting.tip");
+    Tip(wem::IsStarCraft(profile) ? "portrait.lighting.tip_sc2" : "portrait.lighting.tip");
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.62f);
     ImGui::SliderFloat(T("portrait.mask"), &ws.portraitMask, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
     Tip("portrait.mask.tip");

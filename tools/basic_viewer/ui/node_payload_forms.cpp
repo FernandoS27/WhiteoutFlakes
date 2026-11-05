@@ -24,6 +24,7 @@
 #include "edit/effect_gizmo_math.h"
 #include "edit/event_objects.h"
 #include "edit/facefx_edit.h"
+#include "edit/node_create.h"
 #include "edit/node_shapes.h"
 #include "edit/sc2_effect_fields.h"
 #include "export/texture_io.h"
@@ -1837,7 +1838,20 @@ void LightForm(Fields& f, wem::LightPayload& light, bool warcraft, bool starcraf
     }
 }
 
-void CameraForm(Fields& f, wem::CameraPayload& camera, bool warcraft, bool aimsAtTarget) {
+void CameraForm(Fields& f, wem::CameraPayload& camera, bool warcraft, bool aimsAtTarget, bool starcraft) {
+    // StarCraft II's angle in degrees, vertical or across the frame as its
+    // record says, and its clips in the file's unit (SC2 4.8 `CModelCamera`).
+    if (starcraft) {
+        f.Angle("edit.panel.fov", camera.fov);
+        if (camera.sc2) {
+            f.CheckU32("edit.panel.vertical_fov", camera.sc2->useVerticalFOV);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", T("edit.panel.vertical_fov.tip"));
+        }
+        f.Positive("edit.panel.near_clip", camera.nearClip, 0.01f);
+        f.Positive("edit.panel.far_clip", camera.farClip, 0.05f);
+        return;
+    }
     f.Float("edit.panel.fov", camera.fov, 0.5f);
     f.Positive("edit.panel.near_clip", camera.nearClip, 0.5f);
     f.Positive("edit.panel.far_clip", camera.farClip, 0.5f);
@@ -2019,26 +2033,30 @@ void Sc2LightFields(Fields& f, wem::LightPayload& light) {
     f.End();
 }
 
-/// A camera's game fields (`CAM_`): its depth of field and its clips.
+/// A camera's game fields (`CAM_`): its shadow clip and its depth of field,
+/// at rest; the Animations workspace keys each of them.
 void Sc2CameraFields(Fields& f, wem::CameraPayload& camera) {
     if (!f.Begin("edit.section.game_camera", camera.sc2.has_value()))
         return;
     if (!camera.sc2) {
         if (ImGui::Button(T("edit.panel.game_fields_add")))
-            f.Commit("add", [](wem::Node& n) { std::get<wem::CameraPayload>(n.payload).sc2 = wem::native::M3Camera{}; });
+            f.Commit("add", [](wem::Node& n) { std::get<wem::CameraPayload>(n.payload).sc2 = edit::Sc2CameraRecord(); });
         f.End();
         return;
     }
     wem::native::M3Camera& record = *camera.sc2;
-    f.CheckU32("edit.panel.vertical_fov", record.useVerticalFOV);
     f.Rest("edit.panel.shadow_clip", record.shadowClipDistance, 0.05f);
     f.UInt("edit.panel.dof_type", record.dofType, 0, 3);
-    f.Rest("edit.panel.focus_distance", record.focusDistance, 0.05f);
-    f.Rest("edit.panel.far_focus", record.farFocusRange, 0.05f);
-    f.Rest("edit.panel.near_focus", record.nearFocusRange, 0.05f);
-    f.Rest("edit.panel.near_falloff_start", record.nearFalloffStart, 0.05f);
-    f.Rest("edit.panel.near_falloff_end", record.nearFalloffEnd, 0.05f);
+    f.Rest("edit.panel.focus_distance", record.focusDistance, 0.01f);
+    f.Rest("edit.panel.falloff_start", record.farFocusRange, 0.01f);
+    f.Rest("edit.panel.falloff_end", record.nearFocusRange, 0.01f);
+    f.Rest("edit.panel.near_falloff_start", record.nearFalloffStart, 0.01f);
+    f.Rest("edit.panel.near_falloff_end", record.nearFalloffEnd, 0.01f);
     f.Rest("edit.panel.dof_amount", record.dofAmount);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+        ImGui::SetTooltip("%s", T("edit.panel.dof_amount.tip"));
+    f.Rest("edit.panel.bokeh_f_stop", record.bokehFStop, 0.05f);
+    f.Rest("edit.panel.bokeh_max_coc", record.bokehMaxCoCDiameter, 0.1f);
     f.End();
 }
 
@@ -2589,7 +2607,7 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
         break;
     case wem::NodeKind::Camera:
         CameraForm(f, std::get<wem::CameraPayload>(self.payload), warcraft,
-                   edit::CameraConventionOf(session.DrawnProfile()).aimsAtTarget);
+                   edit::CameraConventionOf(session.DrawnProfile()).aimsAtTarget, starcraft);
         if (starcraft)
             Sc2CameraFields(f, std::get<wem::CameraPayload>(self.payload));
         break;

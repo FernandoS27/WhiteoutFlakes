@@ -8,6 +8,10 @@
 // portrait camera is the first the export writes, and a new camera sits as the
 // game's own portraits do: level with the head, straight ahead of it.
 //
+// StarCraft II's and Heroes' portraits are their consoles' frames, the angle
+// as the camera's `CAM_` measures it, the cameras in the file's order, and a
+// camera aimed by turning its node.
+//
 // Device-free.
 // ============================================================================
 
@@ -359,4 +363,95 @@ TEST_CASE("a _Portrait model beside the file is the one the game shows", "[portr
     CHECK(edit::PortraitSiblingOf(dir / "Knight_Portrait.mdx").empty());
     CHECK(edit::PortraitSiblingOf({}).empty());
     std::filesystem::remove_all(dir, error);
+}
+
+TEST_CASE("StarCraft's portrait is its console's frame, through the angle its camera stores", "[portrait][sc2]") {
+    const edit::PortraitFrame sc2 = edit::PortraitFrameOf(wem::ProfileId::Sc2);
+    CHECK(sc2.width == 152.0f);
+    CHECK(sc2.height == 232.0f);
+    CHECK_FALSE(sc2.scalesAngle);
+    CHECK(edit::PortraitFrameOf(wem::ProfileId::Heroes).Aspect() == Approx(196.0 / 186.0));
+    CHECK(edit::PortraitFrameOf(wem::ProfileId::Wc3Reforged).Aspect() == Approx(edit::kPortraitAspect));
+
+    wem::CameraPayload vertical;
+    vertical.sc2 = wem::native::M3Camera{};
+    vertical.sc2->useVerticalFOV = 1;
+    // A camera that says vertical shows its angle top to bottom; one that does
+    // not, or has no record, across the frame.
+    CHECK(edit::FrameVerticalFov(wem::ProfileId::Sc2, vertical, 0.6f) == Approx(0.6f));
+    const wem::CameraPayload across;
+    const f32 shown = edit::FrameVerticalFov(wem::ProfileId::Sc2, across, 0.6f);
+    CHECK(std::tan(0.5f * shown) * sc2.Aspect() == Approx(std::tan(0.3f)));
+    for (const wem::ProfileId profile : {wem::ProfileId::Sc2, wem::ProfileId::Heroes, wem::ProfileId::Wc3Reforged})
+        for (const wem::CameraPayload* camera : std::vector<const wem::CameraPayload*>{&vertical, &across}) {
+            const f32 v = edit::FrameVerticalFov(profile, *camera, 0.7f);
+            CHECK(edit::FrameStoredFov(profile, *camera, v) == Approx(0.7f));
+            CHECK(edit::FrameFocalLength(profile, *camera, edit::FrameFovOfFocalLength(profile, *camera, 50.0f)) ==
+                  Approx(50.0f));
+        }
+    // Warcraft III's measures are the 3.0 client's, as before.
+    CHECK(edit::FrameVerticalFov(wem::ProfileId::Wc3Reforged, across, 0.7f) == Approx(edit::PortraitVerticalFov(0.7f)));
+    CHECK(edit::FrameFocalLength(wem::ProfileId::Wc3Reforged, across, 0.7f) == Approx(edit::FocalLengthOf(0.7f)));
+}
+
+TEST_CASE("StarCraft's portrait stands and talks", "[portrait][sc2]") {
+    const std::vector<std::string> names = {"Portrait Stand", "Stand 01", "Talk 01", "Stand", "Talk", "GLstand"};
+    CHECK(edit::PortraitSequenceOf(names, wem::ProfileId::Sc2) == 3);
+    CHECK(edit::PortraitTalkSequenceOf(names, wem::ProfileId::Sc2) == 4);
+    const std::vector<std::string> heroes = {"Portrait Stand", "Portrait Talk", "Spell"};
+    CHECK(edit::PortraitSequenceOf(heroes, wem::ProfileId::Heroes) == 0);
+    CHECK(edit::PortraitTalkSequenceOf(heroes, wem::ProfileId::Heroes) == 1);
+    CHECK(edit::PortraitCameraName(wem::ProfileId::Sc2) == std::string("CameraPortrait"));
+    CHECK(edit::PortraitCameraName(wem::ProfileId::Heroes) == std::string("Portrait_Camera"));
+}
+
+TEST_CASE("a StarCraft camera is aimed by turning its node, its roll kept", "[portrait][sc2]") {
+    wem::Document document = Import(Subject());
+    const u32 camera = edit::CameraNodes(document.models[0].nodes).front();
+    wem::Node node = document.models[0].nodes.nodes[camera];
+    node.local.rotation = (Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 0.7f) *
+                           Quaternion::from_axis_angle(Vector3f{1, 0, 0}, 1.4f) *
+                           Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 0.2f))
+                              .normalized();
+    const Vector3f subject{0, 0, 100};
+    const edit::CameraAim aim = edit::AimOf(node, wem::ProfileId::Sc2, subject);
+    // Read back, it is the same camera.
+    const edit::CameraAim again =
+        edit::AimOf(edit::Aimed(node, aim, wem::ProfileId::Sc2), wem::ProfileId::Sc2, subject);
+    CHECK(again.roll == Approx(aim.roll).margin(1e-4));
+    const Vector3f look = (aim.target - aim.eye).normalized();
+    const Vector3f lookAgain = (again.target - again.eye).normalized();
+    CHECK(look.dot(lookAgain) == Approx(1.0f).margin(1e-5));
+
+    // Moved and turned, it stands and looks there, rolled as it was.
+    edit::CameraAim moved = aim;
+    moved.eye = aim.eye + Vector3f{40, -20, 15};
+    moved.target = subject;
+    const wem::Node placed = edit::Aimed(node, moved, wem::ProfileId::Sc2);
+    const edit::CameraAim read = edit::AimOf(placed, wem::ProfileId::Sc2, subject);
+    CHECK(read.eye.x == Approx(moved.eye.x));
+    CHECK(read.eye.z == Approx(moved.eye.z));
+    CHECK((read.target - read.eye).normalized().dot((moved.target - moved.eye).normalized()) ==
+          Approx(1.0f).margin(1e-5));
+    CHECK(read.roll == Approx(aim.roll).margin(1e-4));
+    CHECK(placed.local.translation.y == Approx(moved.eye.y));
+}
+
+TEST_CASE("StarCraft's portrait camera is the first in the file's order, and trades places", "[portrait][sc2]") {
+    wem::Document document = Import(Subject());
+    wem::NodeTree& tree = document.models[0].nodes;
+    const std::vector<u32> cameras = edit::CameraNodes(tree);
+    REQUIRE(cameras.size() == 2);
+    for (const u32 c : cameras)
+        tree.nodes[c].profiles |= wem::ProfileBit(wem::ProfileId::Sc2);
+    // The file had Side first.
+    tree.nodes[cameras[0]].native.set(wem::kNodeM3Place, 7);
+    tree.nodes[cameras[1]].native.set(wem::kNodeM3Place, 3);
+    REQUIRE(edit::CameraNodes(tree, wem::ProfileId::Sc2) == std::vector<u32>{cameras[1], cameras[0]});
+
+    // Make Portrait Camera trades their places in the file, and the nodes stay.
+    const std::string front = tree.nodes[cameras[0]].name;
+    REQUIRE(edit::MakePortraitCamera(document, 0, cameras[0], wem::ProfileId::Sc2));
+    CHECK(edit::CameraNodes(tree, wem::ProfileId::Sc2) == std::vector<u32>{cameras[0], cameras[1]});
+    CHECK(tree.nodes[cameras[0]].name == front);
 }

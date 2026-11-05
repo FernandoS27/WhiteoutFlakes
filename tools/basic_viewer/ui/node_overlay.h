@@ -207,6 +207,8 @@ private:
         /// render space, and the roll its Roll keys give the view through it.
         std::optional<Vector3f> target;
         f32 roll = 0.0f;
+        /// Its field of view where its keys put it; 0 is the payload's.
+        f32 fov = 0.0f;
     };
 
     void Project(const edit::wem::NodeTree& tree, const renderer::model::Actor& actor);
@@ -434,6 +436,7 @@ private:
         u32 node = 0;
         Vector3f target{0, 0, 0};
         f32 roll = 0.0f;
+        f32 fov = 0.0f;
     };
     std::vector<CameraAt> camerasAt_;
     /// The previewed pose itself, so the MARKERS stand in it too and the gizmo

@@ -7,6 +7,7 @@
 #include "documents/playback_controller.h"
 #include "edit/camera_animate.h"
 #include "edit/edit_document.h"
+#include "edit/edit_scope.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
 #include "edit/portrait.h"
@@ -29,6 +30,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <optional>
+#include <variant>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -72,7 +74,9 @@ u32 CameraNodeOf(const ViewerApp& app, const edit::EditSession& session) {
 
 /// What the gizmo says for the same refusal, of the track @p channel.
 std::string RefusalText(const wem::Document& document, const edit::KeyGate& gate, wem::Channel channel) {
-    const char* word = i18n::tr(channel == wem::Channel::Target ? "track.target" : "timeline.channel.translation");
+    const char* word = i18n::tr(channel == wem::Channel::Target     ? "track.target"
+                                : channel == wem::Channel::Rotation ? "timeline.channel.rotation"
+                                                                    : "timeline.channel.translation");
     char line[320];
     switch (gate.refusal) {
     case edit::KeyRefusal::None:
@@ -109,10 +113,10 @@ const char* AutoCamera::Blocked(const ViewerApp& app) {
     const std::optional<i32> active = playback.ActiveCameraPreset();
     if (!active || *active < 0 || *active >= static_cast<i32>(playback.CameraPresets().size()))
         return "viewport.view.auto_camera.free";
-    // A camera that looks down its own node is keyed as that node is, and the
-    // drawn model plays none of it.
+    // The games' cameras: Warcraft III's aimed at a target, StarCraft's down
+    // their own node, which a move keys as a gizmo keys a bone.
     const edit::EditSession* session = app.Edit().Session();
-    if (!session || !wem::IsWc3(session->DrawnProfile()))
+    if (!session || !(wem::IsWc3(session->DrawnProfile()) || wem::IsStarCraft(session->DrawnProfile())))
         return "viewport.view.auto_camera.blocked";
     return nullptr;
 }
@@ -142,6 +146,7 @@ void AutoCamera::Build() {
     if (node == wem::kInvalidNode) {
         Settle();
         placed_ = false;
+        Follow();
         return;
     }
     const edit::TimelineState& timeline = session->Timeline();
@@ -156,6 +161,8 @@ void AutoCamera::Build() {
     const edit::KeyGate gate = edit::CanKeyCameraPose(session->Document(), model, timeline.clip, node, &refused);
     const Matrix44f toRender =
         edit::DocumentToRender(actor->worldTransform, actor->worldScale, session->Document().space);
+    const edit::CameraConvention convention = edit::CameraConventionOf(session->DrawnProfile());
+    const bool aims = convention.aimsAtTarget;
 
     // What the mouse moved the stand-in by since it was put down.
     bool moved = false;
@@ -168,12 +175,16 @@ void AutoCamera::Build() {
             Open(*session, node, when);
         if ((eyeMoved || targetMoved) && move_) {
             // What it did not move stays exactly where the document has it, so
-            // an orbit keys the Position alone.
+            // an orbit keys the Position alone. One aimed by its node has no
+            // target to keep: it takes the stand-in's whole pose, whose pivot
+            // is read off the camera anew each frame.
             const Matrix44f toDocument = Matrix44f::inverse(toRender);
-            if (eyeMoved)
+            if (eyeMoved || !aims)
                 move_->to.eye = ::whiteout::transform_point(eye, toDocument);
-            if (targetMoved)
+            if (targetMoved || !aims)
                 move_->to.target = ::whiteout::transform_point(target, toDocument);
+            if (!aims)
+                move_->to = edit::Relooked(move_->to, move_->to.eye, move_->to.target);
             edit::TrackCameraGesture(session->Document(), model, move_->gesture, move_->to);
             session->MarkWritten();
             moved = true;
@@ -189,13 +200,10 @@ void AutoCamera::Build() {
     }
 
     // The view as the document has the camera now, keys just written and all.
-    const edit::CameraPose pose = edit::CameraPoseAt(session->Document(), model, node, when);
-    const Vector3f eye = ::whiteout::transform_point(pose.eye, toRender);
-    const Vector3f target = ::whiteout::transform_point(pose.target, toRender);
-    const std::string& name = session->Document().models[model].nodes.nodes[node].name;
+    PoseView(*session, node, when, toRender);
     renderer::Camera& view = app.Service().Scene().Camera();
-    view.SetDirectPose(eye, target, io::CameraViewRoll(name, eye, target, pose.roll));
-    playback.SetCameraPoseHeld(true);
+    const Vector3f eye = view.GetSource();
+    const Vector3f target = view.GetTarget();
 
     if (!gate.ok()) {
         refusal_ = RefusalText(session->Document(), gate, refused);
@@ -218,6 +226,47 @@ void AutoCamera::Build() {
     placedNode_ = node;
     placed_ = true;
     steering_ = true;
+}
+
+void AutoCamera::PoseView(const edit::EditSession& session, u32 node, const edit::PoseTime& when,
+                          const Matrix44f& toRender) {
+    ViewerApp& app = ctx_.app;
+    const u32 model = session.ModelIndex();
+    const edit::CameraConvention convention = edit::CameraConventionOf(session.DrawnProfile());
+    const edit::CameraPose pose = edit::CameraPoseAt(session.Document(), model, node, when);
+    const Vector3f eye = ::whiteout::transform_point(pose.eye, toRender);
+    const Vector3f target = ::whiteout::transform_point(pose.target, toRender);
+    const wem::Node& camera = session.Document().models[model].nodes.nodes[node];
+    renderer::Camera& view = app.Service().Scene().Camera();
+    if (convention.aimsAtTarget) {
+        view.SetDirectPose(eye, target, io::CameraViewRoll(camera.name, eye, target, pose.roll));
+    } else {
+        view.SetDirectPose(eye, target, pose.roll);
+        // Through its own lens, keyed and measured as the game measures it,
+        // across the view's frame.
+        const auto* lens = std::get_if<wem::CameraPayload>(&camera.payload);
+        const ui::Rect frame = ui::ViewportRect(app);
+        const f32 high = frame.max.y - frame.min.y;
+        if (lens && pose.fov > 0.0f && high > 0.0f)
+            view.SetFovVertical(edit::VerticalFovOf(convention, *lens, pose.fov, (frame.max.x - frame.min.x) / high));
+    }
+    app.Playback().SetCameraPoseHeld(true);
+}
+
+void AutoCamera::Follow() {
+    ViewerApp& app = ctx_.app;
+    const edit::EditSession* session = app.Edit().Session();
+    const model::Actor* actor = app.Playback().FocusActor();
+    // Where the timeline poses the model; elsewhere it stands at rest, as the
+    // drawn camera does.
+    if (!session || !actor || app.Edit().ActiveWorkspace() != Workspace::Animations ||
+        edit::CameraConventionOf(session->DrawnProfile()).aimsAtTarget)
+        return;
+    const u32 node = CameraNodeOf(app, *session);
+    if (node == wem::kInvalidNode)
+        return;
+    PoseView(*session, node, app.Edit().PlayheadTime(),
+             edit::DocumentToRender(actor->worldTransform, actor->worldScale, session->Document().space));
 }
 
 void AutoCamera::Open(edit::EditSession& session, u32 node, const edit::PoseTime& when) {

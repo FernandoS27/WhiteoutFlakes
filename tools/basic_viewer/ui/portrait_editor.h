@@ -15,6 +15,10 @@
 #include <filesystem>
 #include <string>
 
+namespace whiteout::models::wem {
+enum class ProfileId : u32; // profile.h
+}
+
 namespace whiteout::flakes {
 
 struct UiContext;
@@ -33,8 +37,8 @@ private:
     void BuildCamera(edit::EditSession& session, u32 camera);
     void BuildLens(edit::EditSession& session, u32 camera);
     void BuildPlace(edit::EditSession& session, u32 camera);
-    void BuildPose();
-    void BuildStudio();
+    void BuildPose(::whiteout::models::wem::ProfileId profile);
+    void BuildStudio(::whiteout::models::wem::ProfileId profile);
 
     UiContext& ctx_;
     std::string name_;

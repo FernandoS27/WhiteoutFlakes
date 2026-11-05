@@ -103,7 +103,8 @@ reach tools/basic_viewer/edit/node_edits.h          91
 # 64: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 65: X9's Pushed by, ui/effect_fields_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
 reach tools/basic_viewer/edit/physics_edits.h       65
-reach tools/basic_viewer/edit/portrait.h            30
+# 31: Create's StarCraft II camera, aimed by turning its node, edit/node_create.cpp.
+reach tools/basic_viewer/edit/portrait.h            31
 # 33: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 reach tools/basic_viewer/edit/pose_stage_edits.h    33
 reach tools/basic_viewer/edit/profile_edits.h       37

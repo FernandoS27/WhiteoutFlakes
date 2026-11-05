@@ -11,6 +11,8 @@
 // what it moved is the move. The view is posed from the document's keys, so
 // it shows each one as it is written, not when a rebuild brings it to the
 // drawn model. While the timeline plays, the model's own animation poses it.
+// A StarCraft II camera is posed from the document whenever Animations looks
+// through it, on or off: the drawn model's camera is its rest alone.
 // ============================================================================
 
 #include "renderer/camera.h"
@@ -59,6 +61,10 @@ private:
     /// (`HostGesture`): an undo cancels it, anything that settles journals it.
     struct Move;
 
+    /// The view through @p node as the document has it at @p when, lens and all.
+    void PoseView(const edit::EditSession& session, u32 node, const edit::PoseTime& when, const Matrix44f& toRender);
+    /// The view through a camera aimed by its node, followed while nothing keys it.
+    void Follow();
     void Open(edit::EditSession& session, u32 node, const edit::PoseTime& when);
     /// Journal the open move in the tab that holds it.
     void Settle();
