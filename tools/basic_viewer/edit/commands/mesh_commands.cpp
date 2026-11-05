@@ -10,6 +10,7 @@
 #include "edit/element_edits.h"
 #include "edit/material_edits.h"
 #include "edit/mesh_edits.h"
+#include "edit/node_clipboard.h"
 #include "edit/skin_edits.h"
 
 #include <whiteout/models/wem/geometry/ops.h>
@@ -989,6 +990,140 @@ CommandResult MeshCreate(CommandContext& context, const json::Value& json) {
     return result;
 }
 
+// ---- The clipboard (edit/node_clipboard.h) ---------------------------------------
+
+/// The named meshes, or the faces `where` picks in them, onto the clipboard
+/// Paste reads, in this document or another: Copy in Mesh.
+CommandResult MeshClip(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::vector<u32> meshes = MeshesArg(args, session);
+    if (!args.Ok())
+        return args.Failed();
+    bool copied = false;
+    if (const json::Value* where = args.Raw("where"); where && !where->isNull()) {
+        ToolOptionsScope options(session);
+        Offer offer(context, meshes);
+        std::string error;
+        const std::optional<usize> chosen = SelectWhere(session, offer, MeshLevel::Polygon, *where, error);
+        if (!chosen)
+            return CommandResult::Fail(error);
+        if (*chosen == 0)
+            return CommandResult::Fail("where matched no faces; nothing was copied.");
+        copied = CopyToClipboard(offer.Scope(), MeshLevel::Polygon);
+    } else {
+        const wem::Model& model = session.Document().models[session.ModelIndex()];
+        std::vector<CopiedMesh> taken;
+        for (const u32 m : meshes)
+            taken.push_back({m, model.meshes[m]});
+        NodeClipboard clip =
+            CopyMeshesToClipboard(session.Document(), session.ModelIndex(), std::move(taken), session.Serial());
+        if ((copied = !clip.empty()))
+            SharedNodeClipboard() = std::move(clip);
+    }
+    if (!copied)
+        return CommandResult::Fail("Nothing was copied: those meshes have no faces.");
+    const NodeClipboard& clip = SharedNodeClipboard();
+    const wem::Model& kept = clip.document.models.front();
+    u32 faces = 0;
+    for (const wem::Mesh& mesh : kept.meshes)
+        faces += mesh.faceCount();
+    json::Value bones = json::Value::array();
+    for (const u32 n : MeshBones(clip))
+        bones.push(Str(kept.nodes.nodes[n].name));
+    CommandResult result;
+    result.text = "Copied " + std::to_string(kept.meshes.size()) + " mesh(es), " + std::to_string(faces) +
+                  " face(s), to the clipboard, skinned to " + std::to_string(bones.size()) + " bone(s) (" +
+                  std::to_string(kept.nodes.size()) + " node(s) with those above them), with " +
+                  std::to_string(kept.materialSlots.size()) + " material(s) and " +
+                  std::to_string(clip.document.textures.size()) +
+                  " texture(s). mesh_paste puts them in this document or another one.";
+    result.data.set("meshes", Num(kept.meshes.size()));
+    result.data.set("faces", Num(faces));
+    result.data.set("bones", std::move(bones));
+    result.data.set("materials", Num(kept.materialSlots.size()));
+    result.data.set("textures", Num(clip.document.textures.size()));
+    return result;
+}
+
+/// The clipboard's meshes into this document's model: Paste in Mesh, the
+/// question answered by `materials`, `bones` and `assign`.
+CommandResult MeshPaste(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const NodeClipboard& clip = SharedNodeClipboard();
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    PasteOptions options;
+    options.materials =
+        args.Enum("materials", {{"copy", PasteMaterials::Copy}, {"link", PasteMaterials::Link}}, PasteMaterials::Copy);
+    options.bones = args.Enum(
+        "bones", {{"new_bone", PasteBones::NewBone}, {"copy", PasteBones::Copy}, {"assign", PasteBones::Assign}},
+        DefaultBones(clip, document, model));
+    if (!args.Ok())
+        return args.Failed();
+    if (!clip.HasMeshes())
+        return CommandResult::Fail("The clipboard holds no meshes: mesh_clip puts some there first (node_paste "
+                                   "pastes nodes).");
+    if (options.bones == PasteBones::Assign) {
+        options.assigned = GuessBones(clip, document, model);
+        const wem::NodeTree& theirs = clip.document.models.front().nodes;
+        const std::vector<u32> rows = MeshBones(clip);
+        if (const json::Value* assign = args.Raw("assign"); assign && assign->isArray()) {
+            for (usize i = 0; i < assign->size(); ++i) {
+                Args row(assign->at(i), session);
+                const std::string from = row.String("from");
+                const u32 to = row.Handle(HandleKind::Node, "to");
+                if (!row.Ok())
+                    return CommandResult::Fail("assign[" + std::to_string(i) + "]: " + row.Error());
+                const auto named = std::find_if(rows.begin(), rows.end(),
+                                                [&](u32 n) { return theirs.nodes[n].name == from; });
+                if (named == rows.end())
+                    return CommandResult::Fail("assign[" + std::to_string(i) + "]: '" + from +
+                                               "' is not a bone the clipboard's meshes are skinned to; mesh_clip "
+                                               "lists them.");
+                if (session.Nodes()->nodes[to].kind != wem::NodeKind::Bone)
+                    return CommandResult::Fail("assign[" + std::to_string(i) + "]: '" +
+                                               session.Nodes()->nodes[to].name + "' is not a bone.");
+                options.assigned[*named] = to;
+            }
+        }
+        for (const u32 n : rows)
+            if (n >= options.assigned.size() || options.assigned[n] == wem::kInvalidNode)
+                return CommandResult::Fail("bones: assign needs a bone of this model, and it has none; use "
+                                           "new_bone or copy.");
+    }
+    const PasteOutcome outcome = Paste(session, clip, options);
+    if (!outcome.ok) {
+        const std::string why = outcome.refusal ? outcome.refusal : "";
+        if (why == "node.paste.refused.rig")
+            return CommandResult::Fail("Not pasted: the clipboard's model and this one store their bones another way "
+                                       "(Warcraft III's pivots, StarCraft II's binds); paste with bones: new_bone "
+                                       "or assign.");
+        if (why == "node.paste.refused.materials")
+            return CommandResult::Fail("Not pasted: their materials cannot be copied into this document; paste with "
+                                       "materials: link.");
+        return CommandResult::Fail("Nothing was pasted.");
+    }
+    CommandResult result;
+    result.text = "Pasted " + std::to_string(outcome.meshes.size()) + " mesh(es)";
+    if (!outcome.made.empty())
+        result.text += options.bones == PasteBones::NewBone
+                           ? ", each on a new bone"
+                           : " and " + std::to_string(outcome.made.size()) + " copied node(s) they ride";
+    result.text += ", with " + std::to_string(outcome.slots) + " new material(s) and " +
+                   std::to_string(outcome.textures) + " new texture(s).";
+    if (outcome.keysLeft != 0)
+        result.text += " " + std::to_string(outcome.keysLeft) +
+                       " sub-track(s) or event(s) stayed behind: this model has no animation of that name.";
+    if (outcome.unlinked != 0)
+        result.text += " " + std::to_string(outcome.unlinked) +
+                       " material link(s) found nothing of that name here and draw with none.";
+    result.data.set("made", HandleList(session, HandleKind::Mesh, outcome.meshes));
+    result.data.set("nodes", HandleList(session, HandleKind::Node, outcome.made));
+    return result;
+}
+
 } // namespace
 
 void RegisterMeshCommands(CommandRegistry& r) {
@@ -1048,6 +1183,26 @@ void RegisterMeshCommands(CommandRegistry& r) {
             "bone":{"type":"string","description":"Bind the mesh whole to this node; the first bone when absent."}},
             "additionalProperties":false})",
           {}, MeshCreate);
+    r.Add("mesh_clip", "Copy meshes to the clipboard, or the faces where picks in them, with the bones they are "
+                       "skinned to (and every node above), their animation and the materials and textures they "
+                       "use, for mesh_paste in this document or another one.",
+          R"({"type":"object","properties":{
+            "mesh":{"description":"A mesh handle or a list; every mesh when absent."},
+            "where":{"type":"object","description":"Copies only the faces it picks, as select's where does."}},
+            "additionalProperties":false})",
+          {true, false, true, false}, MeshClip);
+    r.Add("mesh_paste", "Paste the clipboard's meshes into this document's model, as Paste in Mesh does; each is a "
+                        "new mesh. Back in their own model they keep their bones. From another one, bones: new_bone "
+                        "gives each a bone of its own at its middle, copy copies the bones they are skinned to "
+                        "(keys and all, those above too), assign puts them on this model's (by name, else the "
+                        "nearest; assign [{from, to}] overrides). materials: copy brings the materials and textures "
+                        "they use, link names this model's of the same name. One undo step.",
+          R"({"type":"object","properties":{
+            "materials":{"type":"string","enum":["copy","link"],"default":"copy"},
+            "bones":{"type":"string","enum":["new_bone","copy","assign"],"description":"Default: assign when every bone has one of its name here, else copy."},
+            "assign":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string","description":"A bone the clipboard's meshes are skinned to, by name."},"to":{"type":"string","description":"A bone of this model."}},"required":["from","to"]}}},
+            "additionalProperties":false})",
+          {}, MeshPaste);
 }
 
 } // namespace whiteout::flakes::edit::commands

@@ -51,6 +51,10 @@ enum Command : u32 {
     kLink,
     kUnlink,
     kDelete,
+    /// Copy ▸'s Copy to Clipboard and Paste (edit/node_clipboard.h), and
+    /// Paste in the empty ring.
+    kCopyToClipboard,
+    kPaste,
     /// One past the last: what a test walks to, so a command added later is
     /// asked the question too.
     kCommandCount,

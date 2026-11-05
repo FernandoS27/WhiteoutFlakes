@@ -117,6 +117,10 @@ TEST_CASE("A five-bone chain built and posed by commands, each call one Undo", "
     UndoesWhole(session, "node_rename", R"({"node":"B4","name":"Tip"})");
     UndoesWhole(session, "transform_nodes", R"({"nodes":["B0"],"translate":[0,0,5]})");
     UndoesWhole(session, "node_mirror", R"({"nodes":"B1","axis":"x"})");
+    // Onto the clipboard and back into the same model: the paste, keys and
+    // all, is one Undo inside the call's own group.
+    REQUIRE(Call(session, "node_clip", R"({"nodes":["B1","B2"]})").ok);
+    UndoesWhole(session, "node_paste", R"({})");
     UndoesWhole(session, "bone_display", R"({"nodes":"B1","shape":"box","width":1.5,"fins":["side"]})");
     UndoesWhole(session, "node_add", R"({"kind":"helper","name":"H0","parent":"B2","position":[0,0,22]})");
     UndoesWhole(session, "helper_display",

@@ -529,3 +529,58 @@ TEST_CASE("transform moves the selected faces about their centre", "[mcp][mesh]"
     REQUIRE(session.Undo());
     CHECK(Bytes(session) == before);
 }
+
+TEST_CASE("mesh_clip takes the faces where picks; mesh_paste brings them in, one Undo", "[mcp][mesh][clipboard]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "node_add", R"({"kind":"bone","name":"Root"})");
+    Ok(session, "node_add", R"({"kind":"bone","name":"Arm","parent":"Root","position":[0,0,20]})");
+    Ok(session, "mesh_create", R"({"primitive":"box","size":10,"segments":2,"name":"Box","bone":"Arm"})");
+    const u32 arm = session.Handles().Resolve(edit::HandleKind::Node, "Arm").index;
+    const u32 boxFaces = MeshNamed(session, "Box").faceCount();
+    const commands::CommandResult clip =
+        Ok(session, "mesh_clip", std::string(R"({"mesh":"Box","where":)") + kTop + "}");
+    const u32 top = static_cast<u32>(clip.data.numberOf("faces"));
+    CHECK(top > 0);
+    CHECK(top < boxFaces);
+
+    // Back home: a mesh of the top alone, on the same bone, no node added.
+    const std::vector<u8> before = Bytes(session);
+    const usize nodes = session.Nodes()->size();
+    Ok(session, "mesh_paste", "{}");
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    REQUIRE(model.meshes.size() == 2);
+    const wem::Mesh& pasted = model.meshes.back();
+    CHECK(pasted.faceCount() == top);
+    CHECK(session.Nodes()->size() == nodes);
+    for (u32 v = 0; v < pasted.vertexCount(); ++v) {
+        REQUIRE(pasted.skin.forVertex(v).size() == 1u);
+        CHECK(pasted.skin.forVertex(v)[0].bone == arm);
+    }
+    REQUIRE(session.Undo());
+    CHECK(Bytes(session) == before);
+
+    // Into another model, each way of skinning it, each one Undo.
+    struct Case {
+        const char* bones;
+        usize nodes;     ///< The other model's after: its first bone and Arm, plus.
+        const char* on;  ///< The bone the faces ride; the last one made when none.
+    };
+    for (const Case& c : {Case{"new_bone", 3, nullptr}, Case{"copy", 4, "Arm01"}, Case{"assign", 2, "Arm"}}) {
+        INFO(c.bones);
+        edit::EditSession other = NewSession();
+        Ok(other, "node_add", R"({"kind":"bone","name":"Arm","position":[5,0,0]})");
+        const std::vector<u8> was = Bytes(other);
+        const commands::CommandResult r = Ok(other, "mesh_paste", std::string(R"({"bones":")") + c.bones + "\"}");
+        const wem::Model& m = other.Document().models[other.ModelIndex()];
+        REQUIRE(m.meshes.size() == 1);
+        CHECK(m.meshes.front().faceCount() == top);
+        CHECK(other.Nodes()->size() == c.nodes);
+        const u32 on = c.on ? other.Handles().Resolve(edit::HandleKind::Node, c.on).index : other.Nodes()->size() - 1;
+        for (u32 v = 0; v < m.meshes.front().vertexCount(); ++v) {
+            REQUIRE(m.meshes.front().skin.forVertex(v).size() == 1u);
+            CHECK(m.meshes.front().skin.forVertex(v)[0].bone == on);
+        }
+        REQUIRE(other.Undo());
+        CHECK(Bytes(other) == was);
+    }
+}

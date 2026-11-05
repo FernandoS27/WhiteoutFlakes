@@ -298,6 +298,12 @@ constexpr Command kCommands[] = {
     // The mouse's Forward and Back buttons run them; a key is the user's to give.
     {H::SwitchTool, "switch_tool", G::Transform, kEditing | kWorkshop | kNormals, {}},
     {H::SwitchLevel, "switch_level", G::Levels, kEditing | kWorkshop | kNormals, {}},
+
+    // The system's keys; Skin's weights have them in Skin alone.
+    {H::CopyNodes, "copy_nodes", G::General, kNodes, {K(kCtrl | ImGuiKey_C)}},
+    {H::PasteNodes, "paste_nodes", G::General, kNodes, {K(kCtrl | ImGuiKey_V)}},
+    {H::CopyMeshes, "copy_meshes", G::General, kMesh, {K(kCtrl | ImGuiKey_C)}},
+    {H::PasteMeshes, "paste_meshes", G::General, kMesh, {K(kCtrl | ImGuiKey_V)}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

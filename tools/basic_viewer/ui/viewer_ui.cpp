@@ -202,6 +202,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       meshWheel_(ctx_, elementOverlay_, meshOverlay_, meshPanel_),
       switchBar_(ctx_, normalsOverlay_),
       createKey_(ctx_, nodeOverlay_),
+      nodePaste_(ctx_, elementOverlay_),
       materialPanel_(ctx_, curveEditor_, elementOverlay_),
       animationPanel_(ctx_, keyProperties_, curveEditor_),
       animationTimeline_(ctx_, animationManager_, keyProperties_), layerStrip_(ctx_), softStrip_(ctx_), physicsTimeline_(ctx_),
@@ -368,6 +369,17 @@ void ViewerUI::BuildFrame() {
         ctx_.multicopyKeysRequested = false;
     }
     createKey_.Build();
+    // Copy and Paste in Nodes and Mesh, asked for by their keys or the wheel
+    // this frame.
+    if (ctx_.clipCopyRequested) {
+        ctx_.clipCopyRequested = false;
+        nodePaste_.Copy();
+    }
+    if (ctx_.clipPasteRequested) {
+        ctx_.clipPasteRequested = false;
+        nodePaste_.Request();
+    }
+    nodePaste_.Build();
     // After the node overlay, which clears the scene overlay whatever the
     // workspace: the mesh overlay writes renderer marks, not scene lines.
     // Its one argument is what the element overlay was holding when this frame
@@ -1121,6 +1133,15 @@ void ViewerUI::HandleShortcuts() {
     // wheel sector is the thing it is for.
     wem::NodeTree* nodeTree = (nodes || animations) ? session->Nodes() : nullptr;
     if (nodeTree) {
+        // Copy and Paste, into this model or another (edit/node_clipboard.h).
+        if (nodes && !asking && Pressed(Hotkey::CopyNodes)) {
+            ctx_.clipCopyRequested = true;
+            return;
+        }
+        if (nodes && !asking && Pressed(Hotkey::PasteNodes)) {
+            ctx_.clipPasteRequested = true;
+            return;
+        }
         if (Pressed(Hotkey::Hide)) {
             edit::HideSelected(session->View(), session->Selection());
             return;
@@ -1199,6 +1220,16 @@ void ViewerUI::HandleShortcuts() {
     // click modes, the tools' own keys, then the view and the levels.
     const bool meshes = editing && state.workspace == Workspace::Mesh;
     const bool atLevel = meshes && session->Level() != edit::MeshLevel::Mesh;
+    // Copy and Paste, into this model or another (edit/node_clipboard.h):
+    // meshes at the Mesh level, polygons at the Polygon level.
+    if (meshes && !asking && Pressed(Hotkey::CopyMeshes)) {
+        ctx_.clipCopyRequested = true;
+        return;
+    }
+    if (meshes && !asking && Pressed(Hotkey::PasteMeshes)) {
+        ctx_.clipPasteRequested = true;
+        return;
+    }
     // Move, Rotate and Scale pick the gizmo, which moves whole meshes at the
     // Mesh level (UX §7.5).
     if (meshes) {

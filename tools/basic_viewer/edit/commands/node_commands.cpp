@@ -7,6 +7,7 @@
 
 #include "edit/create_commit.h"
 #include "edit/effect_edits.h"
+#include "edit/node_clipboard.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
 #include "edit/pose_stage_edits.h"
@@ -435,6 +436,68 @@ CommandResult NodeCopy(CommandContext& context, const json::Value& json) {
                   "copy has the original's parent. Rename them.";
     json::Value list = json::Value::array();
     for (const u32 n : made)
+        list.push(NodeSummary(session, n));
+    result.data.set("made", std::move(list));
+    return result;
+}
+
+/// The named nodes onto the clipboard Paste reads, in this document or another.
+CommandResult NodeClip(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::vector<u32> nodes = args.Handles(HandleKind::Node, "nodes");
+    if (!args.Ok())
+        return args.Failed();
+    if (!CopyToClipboard(session, nodes))
+        return CommandResult::Fail("Nothing was copied: none of those nodes is there. scene_query {kind: nodes} "
+                                   "lists what is.");
+    const NodeClipboard& clip = SharedNodeClipboard();
+    const wem::Model& kept = clip.document.models.front();
+    CommandResult result;
+    result.text = "Copied " + std::to_string(kept.nodes.size()) + " node(s) to the clipboard, with their animation, " +
+                  std::to_string(kept.materialSlots.size()) + " material(s) and " +
+                  std::to_string(clip.document.textures.size()) +
+                  " texture(s) they use. node_paste puts them in this document or another one.";
+    result.data.set("nodes", Num(kept.nodes.size()));
+    result.data.set("materials", Num(kept.materialSlots.size()));
+    result.data.set("textures", Num(clip.document.textures.size()));
+    return result;
+}
+
+/// The clipboard into this document's model: Paste in Nodes, the question
+/// answered by `materials`.
+CommandResult NodePaste(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const PasteMaterials materials =
+        args.Enum("materials", {{"copy", PasteMaterials::Copy}, {"link", PasteMaterials::Link}}, PasteMaterials::Copy);
+    if (!args.Ok())
+        return args.Failed();
+    const PasteOutcome outcome = PasteNodes(session, SharedNodeClipboard(), materials);
+    if (!outcome.ok) {
+        const std::string why = outcome.refusal ? outcome.refusal : "";
+        if (why == "node.paste.refused.rig")
+            return CommandResult::Fail("Not pasted: the clipboard's model and this one store their bones another way "
+                                       "(Warcraft III's pivots, StarCraft II's binds).");
+        if (why == "node.paste.refused.materials")
+            return CommandResult::Fail("Not pasted: their materials cannot be copied into this document; paste with "
+                                       "materials: link.");
+        return CommandResult::Fail("Nothing to paste: node_clip puts nodes on the clipboard first.");
+    }
+    CommandResult result;
+    result.text = "Pasted " + std::to_string(outcome.made.size()) + " node(s), with " +
+                  std::to_string(outcome.slots) + " new material(s), " + std::to_string(outcome.textures) +
+                  " new texture(s) and " + std::to_string(outcome.loops) + " new global loop(s).";
+    if (outcome.keysLeft != 0)
+        result.text += " " + std::to_string(outcome.keysLeft) +
+                       " sub-track(s) or event(s) stayed behind: this model has no animation of that name.";
+    if (outcome.unlinked != 0)
+        result.text += " " + std::to_string(outcome.unlinked) +
+                       " material or texture link(s) found nothing of that name here and are unset.";
+    if (outcome.demoted != 0)
+        result.text += " " + std::to_string(outcome.demoted) + " node(s) of a kind this game has none of are helpers.";
+    json::Value list = json::Value::array();
+    for (const u32 n : outcome.made)
         list.push(NodeSummary(session, n));
     result.data.set("made", std::move(list));
     return result;
@@ -994,6 +1057,20 @@ void RegisterNodeCommands(CommandRegistry& r) {
           R"({"type":"object","properties":{"nodes":{"description":"A node handle or a list."}},
             "required":["nodes"],"additionalProperties":false})",
           {}, NodeCopy);
+    r.Add("node_clip", "Copy nodes to the clipboard, with their animation and the materials and textures they use, "
+                       "for node_paste in this document or another one. Only the named ones, not their children.",
+          R"({"type":"object","properties":{"nodes":{"description":"A node handle or a list."}},
+            "required":["nodes"],"additionalProperties":false})",
+          {true, false, true, false}, NodeClip);
+    r.Add("node_paste", "Paste the clipboard's nodes into this document's model, as Paste in Nodes does. A copied "
+                        "root hangs from the node of its parent's name here, else from the root, where it stood; its "
+                        "keys land in the animation of the same name. From another document, materials: copy brings "
+                        "the materials and textures they use (one of the same file here is shared), link names this "
+                        "model's of the same name. One undo step.",
+          R"({"type":"object","properties":{
+            "materials":{"type":"string","enum":["copy","link"],"default":"copy"}},
+            "additionalProperties":false})",
+          {}, NodePaste);
 }
 
 } // namespace whiteout::flakes::edit::commands

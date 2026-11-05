@@ -55,6 +55,7 @@
 #include "ui/scene_merge_window.h"
 #include "ui/node_overlay.h"
 #include "ui/create_key_dialog.h"
+#include "ui/node_paste_dialog.h"
 #include "ui/mesh_wheel.h"
 #include "ui/switch_bar.h"
 #include "ui/node_wheel.h"
@@ -354,6 +355,8 @@ private:
     /// shortcuts, which run what it takes.
     SwitchBar switchBar_;
     CreateKeyDialog createKey_;
+    /// Paste in Nodes, and what it asks first about another model's materials.
+    NodePasteDialog nodePaste_;
     /// The Materials workspace's right-edge panel, in the inspector's frame.
     MaterialPanel materialPanel_;
     /// The Animations workspace: its right-edge panel and the timeline under

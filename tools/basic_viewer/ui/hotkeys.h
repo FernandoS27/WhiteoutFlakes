@@ -247,6 +247,13 @@ enum class Hotkey : u16 {
     // likewise.
     SwitchTool,
     SwitchLevel,
+    // Nodes' Copy and Paste, which reach another model too
+    // (edit/node_clipboard.h), appended likewise.
+    CopyNodes,
+    PasteNodes,
+    // Mesh's, meshes or polygons likewise.
+    CopyMeshes,
+    PasteMeshes,
     Count,
 };
 

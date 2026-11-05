@@ -2440,6 +2440,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # (EDIT_MODE_SC2_PROFILE_PLAN.md S3.7).
     tools/basic_viewer/edit/edit_units.cpp
     tools/basic_viewer/edit/node_edits.cpp
+    # Copy and Paste in Nodes, into this model or another.
+    tools/basic_viewer/edit/node_clipboard.cpp
     tools/basic_viewer/edit/corn_guide.cpp
     tools/basic_viewer/edit/node_commands.cpp
     tools/basic_viewer/edit/wheel_commands.cpp
@@ -2697,6 +2699,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The node wheel (EDIT_MODE_WHEEL_PLAN.md): the quick right click, its two
     # rings, and the commands they run.
     tools/basic_viewer/ui/node_wheel.cpp
+    # Paste in Nodes: what it asks about another model's materials first.
+    tools/basic_viewer/ui/node_paste_dialog.cpp
     # The Mesh wheel: the same click over the Mesh workspace, holding the level's
     # own tools (EDIT_MODE_MODELLING_DESIGN.md §5.7).
     tools/basic_viewer/ui/mesh_wheel.cpp

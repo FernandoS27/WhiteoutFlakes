@@ -53,6 +53,11 @@ struct UiContext {
     bool createKeyRequested = false;
     /// The same window wanted open as Multicopy Keys, by the timeline or its menu.
     bool multicopyKeysRequested = false;
+    /// Copy and Paste in Nodes and in Mesh, by their keys or the wheel:
+    /// ViewerUI copies and pastes, asking first when what comes from another
+    /// model brings materials or bones, and says what it did.
+    bool clipCopyRequested = false;
+    bool clipPasteRequested = false;
     /// The MCP indicator was clicked: ViewerUI opens the MCP log.
     bool mcpLogRequested = false;
     /// While Create Key is up, the pose it would paste. The node overlay draws

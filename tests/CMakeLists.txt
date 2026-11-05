@@ -208,6 +208,12 @@ wdx_add_edit_test(node_commands_test node_commands_test.cpp)
 # to byte-identical reflection. G-W6 — the copies' animation, held to the host
 # sampler, and the corpus arm, whose missing corpus FAILS as A1's does.
 wdx_add_edit_test(node_copy_test node_copy_test.cpp)
+# Copy and Paste between two models: the emitters' texture and material named by
+# file in the target's export, the slot and texture shared on a second paste,
+# Don't Copy linking by name, a paste back home, and every undo whole; a mesh
+# with its bones copied, swapped for the target's, or on a new one (Create's).
+wdx_add_edit_test(node_clipboard_test node_clipboard_test.cpp
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_create.cpp")
 # G-W3 — the ring's geometry: which sector a pointer is in. Header-only apart
 # from ImGui, and it needs no ImGui context.
 wdx_add_test(wheel_geometry_test wheel_geometry_test.cpp
@@ -668,7 +674,7 @@ wdx_add_edit_test(uv_pick_test uv_pick_test.cpp)
 wdx_add_test(uv_gizmo_test uv_gizmo_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/uv_gizmo.cpp")
 foreach(_edit_test edit_session_test viewport_profile_test node_edit_test node_create_test node_remove_test
-                   node_commands_test node_copy_test facefx_archive_test
+                   node_commands_test node_copy_test node_clipboard_test facefx_archive_test
                    node_link_test node_pick_test node_shapes_test node_emphasis_test bone_display_test
                    gizmo_math_test gizmo_handle_test
                    edit_space_test material_edits_test texture_sets_test material_preview_test profile_edits_test

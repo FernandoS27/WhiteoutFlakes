@@ -171,6 +171,8 @@ bool ApplyViewCommand(const wem::NodeTree& tree, Menu menu, u32 id, NodeViewOpti
     case kLink:
     case kUnlink:
     case kDelete:
+    case kCopyToClipboard:
+    case kPaste:
     case kCommandCount:
         return false;
     }

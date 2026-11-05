@@ -254,7 +254,11 @@ constexpr const char* kShippedDefaults =
     "effects_tool_5=5\n"
     "effects_tool_6=6\n"
     "switch_tool=\n"
-    "switch_level=\n";
+    "switch_level=\n"
+    "copy_nodes=Ctrl+C\n"
+    "paste_nodes=Ctrl+V\n"
+    "copy_meshes=Ctrl+C\n"
+    "paste_meshes=Ctrl+V\n";
 
 // The keys every platform but the Mac ships, as the ini spells them: a default
 // that moves is seen here, whichever table it was meant for.

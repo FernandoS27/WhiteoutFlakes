@@ -5,6 +5,7 @@
 #include "documents/repose_state.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/node_clipboard.h"
 #include "edit/node_create.h"
 #include "edit/node_emphasis.h"
 #include "edit/rig_edits.h"
@@ -201,6 +202,12 @@ void NodeWheel::BuildRing(Ring ring, std::vector<Command>& out, i32& sectors) co
                    kFrameAll});
     out.push_back({Opens(ui::Icon::Cube, "edit.wheel.show", true), Submenu::Show, 0});
     sectors = static_cast<i32>(out.size());
+    // A row: the eight directions are learnt, and a paste wants nothing selected.
+    if (structural) {
+        const bool copied = !edit::SharedNodeClipboard().empty();
+        out.push_back({Sector(ui::Icon::Paste, "edit.wheel.paste", copied, copied ? nullptr : T("edit.wheel.paste.none")),
+                       Submenu::None, kPaste});
+    }
 }
 
 void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& sectors) {
@@ -220,6 +227,13 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
                        Submenu::None, kCopyMirrorX});
         out.push_back({WheelItem{ui::Icon::Copy, T("edit.wheel.copy.mirror_z"), true, false},
                        Submenu::None, kCopyMirrorZ});
+        // The clipboard's, for a paste here or in another model.
+        out.push_back({WheelItem{ui::Icon::Copy, T("edit.wheel.copy.clipboard"), true, false,
+                                 T("edit.wheel.copy.clipboard.note")},
+                       Submenu::None, kCopyToClipboard});
+        out.push_back({WheelItem{ui::Icon::Paste, T("edit.wheel.paste"), !edit::SharedNodeClipboard().empty(), false,
+                                 edit::SharedNodeClipboard().empty() ? T("edit.wheel.paste.none") : nullptr},
+                       Submenu::None, kPaste});
         sectors = static_cast<i32>(out.size());
         return;
     }
@@ -518,6 +532,12 @@ void NodeWheel::Run(Submenu from, u32 id) {
         return;
     case kCopyMirrorZ:
         session->CopySelected(edit::MirrorAxis::Z);
+        return;
+    case kCopyToClipboard:
+        ctx_.clipCopyRequested = true;
+        return;
+    case kPaste:
+        ctx_.clipPasteRequested = true;
         return;
     case kSelectList:
         list_.Open();
