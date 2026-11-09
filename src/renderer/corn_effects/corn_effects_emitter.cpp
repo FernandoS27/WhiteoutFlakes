@@ -11,10 +11,12 @@
 #include <cornflakes/interface/render/pool_extractor.hpp>
 #include <cornflakes/interface/render/render_packet.hpp>
 #include <cornflakes/interface/sim/effect_runtime.hpp>
+#include <cornflakes/interface/sim/state_digest.hpp>
 
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -337,12 +339,11 @@ namespace {
 
 } // namespace
 
-bool CornEffectsEmitter::TrySpawn() {
-    // Pull the latest parsed model from the slot. Returns null until
-    // the host's pump fetches + parses + commits the .pkb bytes, at
-    // which point the slot's generation bumps and we see the model.
-    // No retry storm — Acquire was a one-time op in the constructor;
-    // here we just observe the slot.
+// Pull the latest parsed model from the slot. Null until the host's pump
+// fetches + parses + commits the .pkb bytes, at which point the slot's
+// generation bumps and we see the model. No retry storm — Acquire was a
+// one-time op in the constructor; here we just observe the slot.
+const ::whiteout::cornflakes::EffectAssetModel* CornEffectsEmitter::PollAssetModel() {
     if (assetSlot_ != 0) {
         const u32 g = assets_.GenerationOf(assetSlot_);
         if (g != lastAssetGen_) {
@@ -350,7 +351,11 @@ bool CornEffectsEmitter::TrySpawn() {
             lastAssetGen_ = g;
         }
     }
-    if (!assetModel_)
+    return assetModel_;
+}
+
+bool CornEffectsEmitter::TrySpawn() {
+    if (!PollAssetModel())
         return false;
     if (live_.runtime)
         return true;
@@ -377,6 +382,7 @@ bool CornEffectsEmitter::TrySpawn() {
                          (unsigned)iss.category, iss.code, (unsigned)iss.severity,
                          (int)iss.message.size(), iss.message.data());
         }
+        RecordIssues(issues, 0.0f);
         return false;
     }
 
@@ -471,12 +477,16 @@ bool CornEffectsEmitter::TrySpawn() {
         }
     }
 
+    // The bind's issues and the backend prepare's, together.
+    RecordIssues(issues, 0.0f);
+
     live_.bindArena = std::move(bindArena);
     live_.runtime = std::move(rt);
     live_.backend = std::move(backend);
     live_.rngSeed = rngSeed;
     live_.effectAge = 0.0f;
     live_.forceVisible = false;
+    spawned_ = true;
     return true;
 }
 
@@ -538,6 +548,9 @@ void CornEffectsEmitter::PushAttributes(::whiteout::cornflakes::EffectRuntime& r
                                                     s * weatherPosition_.z, 0});
     rt.setAttribute("__a_Weather.Size", ArrF4{s * weatherSize_.x, s * weatherSize_.y, 0, 0});
     rt.setAttribute("__a_Weather.EmissionRate", ArrF4{weatherEmissionRate_, 0, 0, 0});
+
+    for (const auto& [name, value] : attributeOverrides_)
+        rt.setAttribute(name, value);
 }
 
 // The host's restart (a rewind): the dying go, the live instance replays from
@@ -551,6 +564,13 @@ void CornEffectsEmitter::ResetRuntime() {
     live_.runtime->reset();
     live_.effectAge = 0.0f;
     live_.emptyTicks = 0;
+}
+
+void CornEffectsEmitter::Restart() {
+    dying_.clear();
+    live_ = RuntimeBundle{};
+    simFlags_ &= ~(SimFlag_KilledByEffect | SimFlag_HostStopped);
+    spawned_ = false;
 }
 
 void CornEffectsEmitter::RetireLive(bool drawn) {
@@ -606,6 +626,7 @@ void CornEffectsEmitter::TickBundle(RuntimeBundle& bundle, bool running, f32 dt,
     bundle.runtime->setSpawnerEnabled(running);
     PushAttributes(*bundle.runtime);
     bundle.runtime->tick(inputs, issues);
+    RecordIssues(issues, bundle.effectAge);
     if (running)
         bundle.effectAge += dt;
 
@@ -708,6 +729,293 @@ i32 CornEffectsEmitter::TotalAlive() const {
     for (const RuntimeBundle& b : dying_)
         count(b);
     return n;
+}
+
+// ---- The probe (EffectView) ----
+
+namespace {
+
+constexpr std::size_t kMaxIssues = 256;
+constexpr std::string_view kAttributePrefix = "__a_";
+
+std::string_view WithoutAttributePrefix(std::string_view name) {
+    if (name.starts_with(kAttributePrefix))
+        name.remove_prefix(kAttributePrefix.size());
+    return name;
+}
+
+// The attribute some layer declares as @p name, in the runtime's own spelling.
+const ::whiteout::cornflakes::AttributeDefault* FindDeclaredAttribute(
+    const ::whiteout::cornflakes::EffectRuntime& rt, std::string_view name) {
+    if (const auto* plan = rt.plan())
+        for (const auto& layer : plan->layers)
+            for (const auto& attr : layer.attributeDefaults)
+                if (WithoutAttributePrefix(attr.name) == name)
+                    return &attr;
+    return nullptr;
+}
+
+void AppendJsonString(std::string& out, std::string_view s) {
+    out += '"';
+    for (const char c : s) {
+        if (c == '"' || c == '\\') {
+            out += '\\';
+            out += c;
+        } else if (static_cast<unsigned char>(c) < 0x20) {
+            char esc[8];
+            std::snprintf(esc, sizeof(esc), "\\u%04x", static_cast<unsigned>(c));
+            out += esc;
+        } else {
+            out += c;
+        }
+    }
+    out += '"';
+}
+
+// JSON has no NaN or infinity.
+void AppendJsonNumber(std::string& out, f32 v) {
+    if (!std::isfinite(v)) {
+        out += "null";
+        return;
+    }
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%.9g", static_cast<double>(v));
+    out += buf;
+}
+
+// An integer or bool register keeps its bits in the float lanes.
+bool IsIntegerBank(u8 b) {
+    namespace bank = ::whiteout::cornflakes::bank;
+    return b == bank::kBool || b == bank::kBool3 || b == bank::kInt || b == bank::kInt2 ||
+           b == bank::kInt2Alt || b == bank::kInt3 || b == bank::kInt4;
+}
+
+} // namespace
+
+const ::whiteout::cornflakes::EffectRuntime* CornEffectsEmitter::NewestRuntime() const {
+    if (live_.runtime)
+        return live_.runtime.get();
+    for (auto it = dying_.rbegin(); it != dying_.rend(); ++it)
+        if (it->runtime)
+            return it->runtime.get();
+    return nullptr;
+}
+
+std::size_t CornEffectsEmitter::LayerCount() const {
+    const auto* rt = NewestRuntime();
+    return rt ? rt->layerCount() : 0;
+}
+
+std::string_view CornEffectsEmitter::LayerName(std::size_t layer) const {
+    const auto* rt = NewestRuntime();
+    const auto* plan = rt ? rt->plan() : nullptr;
+    return plan && layer < plan->layers.size() ? plan->layers[layer].name : std::string_view{};
+}
+
+u32 CornEffectsEmitter::AliveCount(std::size_t layer) const {
+    std::size_t n = 0;
+    if (live_.runtime)
+        n += live_.runtime->aliveCount(layer);
+    for (const RuntimeBundle& b : dying_)
+        if (b.runtime)
+            n += b.runtime->aliveCount(layer);
+    return static_cast<u32>(n);
+}
+
+u64 CornEffectsEmitter::SpawnedTotal(std::size_t layer) const {
+    u64 n = 0;
+    if (live_.runtime)
+        n += live_.runtime->spawnedTotal(layer);
+    for (const RuntimeBundle& b : dying_)
+        if (b.runtime)
+            n += b.runtime->spawnedTotal(layer);
+    return n;
+}
+
+u32 CornEffectsEmitter::LivePoolSize(std::size_t layer) const {
+    return live_.runtime ? static_cast<u32>(live_.runtime->poolSize(layer)) : 0;
+}
+
+// In sim units, both sources. As ComputeWorldParticleBounds: the draw-time
+// scale about the emitter, then corn space to game units.
+bool CornEffectsEmitter::LayerBounds(std::size_t layer, Vector3f& outMin, Vector3f& outMax) const {
+    namespace cf = ::whiteout::cornflakes;
+    const f32 s = gameToCornEffectsScale_;
+    const f32 pivot[3] = {position_.x * s, position_.y * s, position_.z * s};
+    f32 lo[3] = {1e30f, 1e30f, 1e30f};
+    f32 hi[3] = {-1e30f, -1e30f, -1e30f};
+    bool have = false;
+    const auto add = [&](const RuntimeBundle& b, f32 quadScale) {
+        if (!b.runtime)
+            return;
+        const cf::EffectRuntime& rt = *b.runtime;
+        f32 mn[3] = {1e30f, 1e30f, 1e30f};
+        f32 mx[3] = {-1e30f, -1e30f, -1e30f};
+        bool found = rt.positionSpread(layer, mn, mx) != 0;
+        // positionSpread finds the field by the baker's names (`__Position`,
+        // `Position_`); cornsyrup keeps its source's. A layer that draws says
+        // which field it draws at: its packets carry that field.
+        if (!found && rt.aliveCount(layer) != 0 && layer < rt.layerCount()) {
+            const u32 id = rt.plan()->layers[layer].id.value;
+            for (const auto& pkt : rt.lastPackets()) {
+                if (pkt.layer.value != id)
+                    continue;
+                const auto bytes = pkt.slots[static_cast<std::size_t>(cf::RenderSlot::Position)];
+                const std::size_t n = std::min<std::size_t>(pkt.particleCount, bytes.size() / sizeof(cf::Float3));
+                const auto* pos = reinterpret_cast<const cf::Float3*>(bytes.data());
+                for (std::size_t p = 0; p < n; ++p) {
+                    const f32 at[3] = {pos[p].x, pos[p].y, pos[p].z};
+                    for (int c = 0; c < 3; ++c) {
+                        mn[c] = std::min(mn[c], at[c]);
+                        mx[c] = std::max(mx[c], at[c]);
+                    }
+                    found = true;
+                }
+            }
+        }
+        if (!found)
+            return;
+        const f32 w = std::max(quadScale, 0.0f);
+        for (int c = 0; c < 3; ++c) {
+            lo[c] = std::min(lo[c], pivot[c] + (mn[c] - pivot[c]) * w);
+            hi[c] = std::max(hi[c], pivot[c] + (mx[c] - pivot[c]) * w);
+        }
+        have = true;
+    };
+    add(live_, GetQuadScale());
+    for (const RuntimeBundle& b : dying_)
+        add(b, hostScale_);
+    if (!have)
+        return false;
+    const f32 toGame = s > 0.0f ? (1.0f / s) : 1.0f;
+    outMin = {lo[0] * toGame, lo[1] * toGame, lo[2] * toGame};
+    outMax = {hi[0] * toGame, hi[1] * toGame, hi[2] * toGame};
+    return true;
+}
+
+std::vector<std::string> CornEffectsEmitter::DeclaredAttributes() const {
+    std::vector<std::string> out;
+    const auto* rt = NewestRuntime();
+    const auto* plan = rt ? rt->plan() : nullptr;
+    if (!plan)
+        return out;
+    for (const auto& layer : plan->layers)
+        for (const auto& attr : layer.attributeDefaults) {
+            const std::string_view name = WithoutAttributePrefix(attr.name);
+            if (std::find(out.begin(), out.end(), name) == out.end())
+                out.emplace_back(name);
+        }
+    return out;
+}
+
+bool CornEffectsEmitter::SetAttributeOverride(std::string_view name, const std::array<f32, 4>& value) {
+    const auto* rt = NewestRuntime();
+    const auto* attr = rt ? FindDeclaredAttribute(*rt, name) : nullptr;
+    if (!attr)
+        return false;
+    for (auto& [key, held] : attributeOverrides_)
+        if (key == attr->name) {
+            held = value;
+            return true;
+        }
+    attributeOverrides_.emplace_back(std::string(attr->name), value);
+    return true;
+}
+
+// The runtime keeps the last value it was sent, and PushAttributes resends only
+// the attributes the game sends; any other goes back to its default here.
+void CornEffectsEmitter::ClearAttributeOverrides() {
+    const auto restore = [&](RuntimeBundle& b) {
+        if (!b.runtime)
+            return;
+        for (const auto& [key, held] : attributeOverrides_)
+            if (const auto* attr = FindDeclaredAttribute(*b.runtime, WithoutAttributePrefix(key)))
+                b.runtime->setAttribute(key, attr->defaultValue);
+    };
+    restore(live_);
+    for (RuntimeBundle& b : dying_)
+        restore(b);
+    attributeOverrides_.clear();
+}
+
+// Deduplicated on what the issue says, not on when: an invalid effect retries
+// its spawn every Update, and one bad layer reports on every tick.
+void CornEffectsEmitter::RecordIssues(const ::whiteout::cornflakes::IssueBag& bag, f32 effectAge) {
+    for (const auto& issue : bag.view()) {
+        const auto same = std::find_if(issues_.begin(), issues_.end(), [&](const IssueRecord& r) {
+            return r.category == issue.category && r.code == issue.code && r.message == issue.message;
+        });
+        if (same != issues_.end()) {
+            ++same->repeats;
+            continue;
+        }
+        if (issues_.size() >= kMaxIssues)
+            continue;
+        issues_.push_back(
+            {issue.severity, issue.category, issue.code, std::string(issue.message), 1, effectAge});
+    }
+}
+
+u64 CornEffectsEmitter::DigestCombined() const {
+    const auto* rt = NewestRuntime();
+    return rt ? ::whiteout::cornflakes::digestEffect(*rt).combined : 0;
+}
+
+u64 CornEffectsEmitter::DigestLayer(std::size_t layer) const {
+    const auto* rt = NewestRuntime();
+    if (!rt)
+        return 0;
+    const auto digest = ::whiteout::cornflakes::digestEffect(*rt);
+    if (layer >= digest.layers.size())
+        return 0;
+    ::whiteout::cornflakes::DigestHasher h;
+    h.mixU64(digest.layers[layer].particles);
+    h.mixU64(digest.layers[layer].spawnQueue);
+    return h.value();
+}
+
+std::string CornEffectsEmitter::InspectParticle(std::size_t layer, std::size_t slot) const {
+    const auto* rt = NewestRuntime();
+    const auto* plan = rt ? rt->plan() : nullptr;
+    if (!plan || layer >= plan->layers.size())
+        return "{}";
+    const auto p = rt->inspectParticle(layer, slot);
+    if (!p.valid)
+        return "{}";
+
+    std::string out = "{\"layer\":" + std::to_string(layer) + ",\"slot\":" + std::to_string(slot) +
+                      ",\"dead\":" + (p.dead ? "true" : "false") + ",\"lifeRatio\":";
+    AppendJsonNumber(out, p.lifeRatio);
+    out += ",\"selfId\":" + std::to_string(p.selfId) + ",\"fields\":{";
+    // Each external once, under the name the layer's programs bind it by.
+    std::vector<u16> seen;
+    for (const auto& scope : ::whiteout::cornflakes::layerScopeExternals(plan->layers[layer]))
+        for (const auto& binding : scope) {
+            const u16 at = ::whiteout::cornflakes::resolveExternalSlot(binding);
+            if (at >= p.externals.size() || std::find(seen.begin(), seen.end(), at) != seen.end())
+                continue;
+            if (!seen.empty())
+                out += ',';
+            seen.push_back(at);
+            AppendJsonString(out, binding.name);
+            out += ":[";
+            const auto v = p.externals[at];
+            const u8 n = v.componentCount > 0 ? std::min<u8>(v.componentCount, 4) : 4;
+            for (u8 c = 0; c < n; ++c) {
+                if (c > 0)
+                    out += ',';
+                if (IsIntegerBank(v.typeBank)) {
+                    i32 bits = 0;
+                    std::memcpy(&bits, &v.lanes[c], sizeof(bits));
+                    out += std::to_string(bits);
+                } else {
+                    AppendJsonNumber(out, v.lanes[c]);
+                }
+            }
+            out += ']';
+        }
+    out += "}}";
+    return out;
 }
 
 } // namespace whiteout::flakes::renderer::corn_effects

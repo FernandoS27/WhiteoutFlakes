@@ -5,10 +5,14 @@
 #include "renderer/types.h"
 #include "whiteout/flakes/types.h"
 
+#include <cornflakes/interface/diagnostics/issue.hpp>
+
 #include <array>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace whiteout::cornflakes {
@@ -38,9 +42,22 @@ enum SimFlag : u32 {
     SimFlag_Paused = 0x00000040u,
     SimFlag_SystemDead = 0x00001000u,
     SimFlag_KilledByEffect = 0x00002000u,
+    // Ours, not the game's: a host's stop (EffectView::Stop), which retires
+    // the live instance as the guide's switch-off does, until a restart.
+    SimFlag_HostStopped = 0x00010000u,
 };
 
 inline constexpr std::size_t kDefaultRenderPoolSize = 256;
+
+/// Every file an effect names: what its renderers draw with (the textures and
+/// the models of its Mesh renderers), then what its samplers read.
+struct EffectAssetPaths {
+    std::vector<std::string> textures;
+    std::vector<std::string> models;
+    std::vector<std::string> samplerTextures;
+    std::vector<std::string> samplerMeshes;
+    std::vector<std::string> vectorFields;
+};
 
 class CornEffectsEmitter {
 public:
@@ -160,6 +177,71 @@ public:
         vectorFieldProvider_ = vectorField;
     }
 
+    // ---- What a host's probe reads and drives (EffectView) ----
+
+    // Stop emitting as the guide's switch-off does: the next Update retires
+    // the live instance to live out, and nothing spawns until Restart.
+    void Stop() {
+        simFlags_ |= SimFlag_HostStopped;
+    }
+    // Drop every instance and forget a stop or a natural end: the next Update
+    // spawns anew, under the current seed (ResetRuntime keeps the old one).
+    void Restart();
+    bool IsRunning() const {
+        return live_.runtime != nullptr && ShouldBeSpawning();
+    }
+    bool IsFinished() const {
+        return spawned_ && !live_.runtime && dying_.empty();
+    }
+    f32 LiveEffectAge() const {
+        return live_.runtime ? live_.effectAge : 0.0f;
+    }
+    // The live instance, else the newest dying one. They share one asset
+    // model, so either names the layers.
+    const ::whiteout::cornflakes::EffectRuntime* NewestRuntime() const;
+    std::size_t LayerCount() const;
+    std::string_view LayerName(std::size_t layer) const;
+    // Live and dying instances together.
+    u32 AliveCount(std::size_t layer) const;
+    u64 SpawnedTotal(std::size_t layer) const;
+    // The live instance's pool capacity; 0 without one.
+    u32 LivePoolSize(std::size_t layer) const;
+    // The layer's particle positions in game units, live and dying together,
+    // each instance scaled about the emitter as it is drawn. False when the
+    // layer has nothing alive.
+    bool LayerBounds(std::size_t layer, Vector3f& outMin, Vector3f& outMax) const;
+
+    // Held over what PushAttributes sends, so a host's value outlives the tick.
+    // @p name is spelled as the effect declares it, without the `__a_` prefix;
+    // false when no layer declares it.
+    bool SetAttributeOverride(std::string_view name, const std::array<f32, 4>& value);
+    void ClearAttributeOverrides();
+    // Every attribute the layers declare, without the `__a_` prefix, in order.
+    std::vector<std::string> DeclaredAttributes() const;
+
+    // A runtime issue, copied out of the bag that reported it: the spawn's and
+    // every tick's bags are locals, and the message is a view into them.
+    struct IssueRecord {
+        ::whiteout::cornflakes::Severity severity = ::whiteout::cornflakes::Severity::Info;
+        ::whiteout::cornflakes::Category category = ::whiteout::cornflakes::Category::Core;
+        u32 code = 0;
+        std::string message;
+        u32 repeats = 0;
+        f32 firstAge = 0.0f;
+    };
+    const std::vector<IssueRecord>& Issues() const {
+        return issues_;
+    }
+    void ClearIssues() {
+        issues_.clear();
+    }
+
+    // cornflakes' state digest of NewestRuntime(); 0 with none.
+    u64 DigestCombined() const;
+    u64 DigestLayer(std::size_t layer) const;
+    // See EffectView::InspectParticle.
+    std::string InspectParticle(std::size_t layer, std::size_t slot) const;
+
 private:
     // One PopcornFX instance: its runtime, its draw batch, and what it was
     // spawned with. The game keeps one live and a list of dying ones per node.
@@ -181,6 +263,8 @@ private:
         bool forceVisible = false;
     };
 
+    // The slot's parsed model once the host has fetched it; null until then.
+    const ::whiteout::cornflakes::EffectAssetModel* PollAssetModel();
     bool TrySpawn();
     void ParseAnimVisibilityGuide();
     void PushAttributes(::whiteout::cornflakes::EffectRuntime& rt);
@@ -188,9 +272,10 @@ private:
     // Stop emitting and join the dying list (`InternalUpdate`'s 0x1040 path).
     void RetireLive(bool drawn);
     void TickBundle(RuntimeBundle& bundle, bool running, f32 dt, f32 quadScale, bool drawn);
+    void RecordIssues(const ::whiteout::cornflakes::IssueBag& bag, f32 effectAge);
 
     bool ShouldBeSpawning() const {
-        return (simFlags_ & (SimFlag_Paused | SimFlag_SystemDead)) == 0;
+        return (simFlags_ & (SimFlag_Paused | SimFlag_SystemDead | SimFlag_HostStopped)) == 0;
     }
     f32 GetCornFxScale() const {
         return cornEffectsScaling_ ? hostScale_ : 1.0f;
@@ -243,6 +328,15 @@ private:
 
     RuntimeBundle live_;
     std::vector<RuntimeBundle> dying_;
+    // An instance has spawned since construction or the last Restart.
+    bool spawned_ = false;
+
+    // A host's attributes, by their `__a_` name, sent after PushAttributes'.
+    std::vector<std::pair<std::string, std::array<f32, 4>>> attributeOverrides_;
+    std::vector<IssueRecord> issues_;
+    // The asset model's paths, read once per model (CornEffectsService::AssetReport).
+    const ::whiteout::cornflakes::EffectAssetModel* assetPathsModel_ = nullptr;
+    EffectAssetPaths assetPaths_;
 
     ::whiteout::cornflakes::IArena* frameArena_ = nullptr;
     ::whiteout::cornflakes::IMeshResourceProvider* meshProvider_ = nullptr;

@@ -157,6 +157,40 @@ typedef enum {
 } whiteout_flakes_Kind;
 
 typedef enum {
+    whiteout_flakes_EffectIssueSeverity_Info,
+    whiteout_flakes_EffectIssueSeverity_Warning,
+    whiteout_flakes_EffectIssueSeverity_Error,
+    whiteout_flakes_EffectIssueSeverity_Fatal,
+} whiteout_flakes_EffectIssueSeverity;
+
+typedef enum {
+    whiteout_flakes_EffectIssueCategory_Asset,
+    whiteout_flakes_EffectIssueCategory_Binding,
+    whiteout_flakes_EffectIssueCategory_Schema,
+    whiteout_flakes_EffectIssueCategory_Vm,
+    whiteout_flakes_EffectIssueCategory_Sampler,
+    whiteout_flakes_EffectIssueCategory_Sim,
+    whiteout_flakes_EffectIssueCategory_Events,
+    whiteout_flakes_EffectIssueCategory_Render,
+    whiteout_flakes_EffectIssueCategory_Scheduler,
+    whiteout_flakes_EffectIssueCategory_Service,
+    whiteout_flakes_EffectIssueCategory_Diagnostics,
+    whiteout_flakes_EffectIssueCategory_Core,
+} whiteout_flakes_EffectIssueCategory;
+
+typedef enum {
+    whiteout_flakes_EffectAssetKind_Texture,
+    whiteout_flakes_EffectAssetKind_Model,
+    whiteout_flakes_EffectAssetKind_VectorField,
+} whiteout_flakes_EffectAssetKind;
+
+typedef enum {
+    whiteout_flakes_EffectAssetState_Unknown,
+    whiteout_flakes_EffectAssetState_Resolved,
+    whiteout_flakes_EffectAssetState_Missing,
+} whiteout_flakes_EffectAssetState;
+
+typedef enum {
     whiteout_flakes_StorageKind_Casc,
     whiteout_flakes_StorageKind_Mpq,
     whiteout_flakes_StorageKind_Folder,
@@ -189,6 +223,8 @@ typedef struct whiteout_FlakesSplatView whiteout_FlakesSplatView;
 typedef struct whiteout_FlakesReplaceablesView whiteout_FlakesReplaceablesView;
 typedef struct whiteout_FlakesPlaybackView whiteout_FlakesPlaybackView;
 typedef struct whiteout_FlakesActorView whiteout_FlakesActorView;
+typedef struct whiteout_FlakesEffectBounds whiteout_FlakesEffectBounds;
+typedef struct whiteout_FlakesEffectView whiteout_FlakesEffectView;
 typedef struct whiteout_FlakesRenderer whiteout_FlakesRenderer;
 typedef struct whiteout_FlakesStorageBrowser whiteout_FlakesStorageBrowser;
 
@@ -716,6 +752,102 @@ whiteout_CString whiteout_flakes_FlakesActorView_ChildModelPaths_at(const whiteo
  * _count/_at pair above, which re-runs the query per index. */
 struct whiteout_StringList* whiteout_flakes_FlakesActorView_ChildModelPaths(const whiteout_FlakesActorView* self);
 
+/* ── FlakesEffectBounds ─────────────────────────────────────────────── */
+
+/* An axis-aligned box in world (game) units. */
+whiteout_FlakesEffectBounds* whiteout_flakes_FlakesEffectBounds_new(void);
+void whiteout_flakes_FlakesEffectBounds_delete(whiteout_FlakesEffectBounds* self);
+
+/* False when there was nothing to bound. */
+int32_t whiteout_flakes_FlakesEffectBounds_get_valid(const whiteout_FlakesEffectBounds* self);
+void whiteout_flakes_FlakesEffectBounds_set_valid(whiteout_FlakesEffectBounds* self, int32_t value);
+float whiteout_flakes_FlakesEffectBounds_get_minX(const whiteout_FlakesEffectBounds* self);
+void whiteout_flakes_FlakesEffectBounds_set_minX(whiteout_FlakesEffectBounds* self, float value);
+float whiteout_flakes_FlakesEffectBounds_get_minY(const whiteout_FlakesEffectBounds* self);
+void whiteout_flakes_FlakesEffectBounds_set_minY(whiteout_FlakesEffectBounds* self, float value);
+float whiteout_flakes_FlakesEffectBounds_get_minZ(const whiteout_FlakesEffectBounds* self);
+void whiteout_flakes_FlakesEffectBounds_set_minZ(whiteout_FlakesEffectBounds* self, float value);
+float whiteout_flakes_FlakesEffectBounds_get_maxX(const whiteout_FlakesEffectBounds* self);
+void whiteout_flakes_FlakesEffectBounds_set_maxX(whiteout_FlakesEffectBounds* self, float value);
+float whiteout_flakes_FlakesEffectBounds_get_maxY(const whiteout_FlakesEffectBounds* self);
+void whiteout_flakes_FlakesEffectBounds_set_maxY(whiteout_FlakesEffectBounds* self, float value);
+float whiteout_flakes_FlakesEffectBounds_get_maxZ(const whiteout_FlakesEffectBounds* self);
+void whiteout_flakes_FlakesEffectBounds_set_maxZ(whiteout_FlakesEffectBounds* self, float value);
+
+/* ── FlakesEffectView ─────────────────────────────────────────────── */
+
+/* Value-typed view onto one corn emitter: what it has alive, what the runtime complained about, and the controls a probe drives it with. */
+/*  */
+/* Constructed by `Renderer::Effect(actor, emitterId)`. Cheap to copy; under the hood it is `{ RendererImpl*, ActorHandle, emitterId }`, like @ref ActorView. It reads the **active** scene's corn service, so a host running several scenes publishes the effect's scene first. */
+/*  */
+/* An effect is more than its live instance. Stopped, paused or switched off by its guide, the live instance retires to a dying list and simulates what it already emitted until that is gone. Counts and bounds add the live and the dying instances together, so the tail shows in them. */
+/*  */
+/* The controls only set state; the next simulated frame acts on it. */
+void whiteout_flakes_FlakesEffectView_delete(whiteout_FlakesEffectView* self);
+
+/* `true` if the actor still has this emitter. */
+int32_t whiteout_flakes_FlakesEffectView_IsValid(const whiteout_FlakesEffectView* self);
+/* The actor this view was constructed with. */
+uint32_t whiteout_flakes_FlakesEffectView_Actor(const whiteout_FlakesEffectView* self);
+/* The emitter this view was constructed with; `0` is the sole emitter `LoaderView::SpawnEffect` stages. */
+int32_t whiteout_flakes_FlakesEffectView_EmitterId(const whiteout_FlakesEffectView* self);
+/* @name Counting A layer is indexed as the effect's plan orders them. Every count reads `0` before the effect first spawns. @{ */
+uint32_t whiteout_flakes_FlakesEffectView_LayerCount(const whiteout_FlakesEffectView* self);
+/* The layer's name as the effect spells it. Empty for a baked `.pkb`, which keeps no layer names: there a layer is known by its index alone. */
+whiteout_CString whiteout_flakes_FlakesEffectView_LayerName(const whiteout_FlakesEffectView* self, uint32_t layer);
+/* Particles alive in the layer, live and dying instances together. */
+uint32_t whiteout_flakes_FlakesEffectView_AliveCount(const whiteout_FlakesEffectView* self, uint32_t layer);
+/* Particles the layer has spawned, summed over the instances that exist now: it starts from zero when a new instance spawns, and a dying instance's share leaves the sum when that instance is freed. */
+uint64_t whiteout_flakes_FlakesEffectView_SpawnedTotal(const whiteout_FlakesEffectView* self, uint32_t layer);
+/* The live instance's pool capacity for the layer; `0` with no live instance. */
+uint32_t whiteout_flakes_FlakesEffectView_PoolSize(const whiteout_FlakesEffectView* self, uint32_t layer);
+/* Where the layer's particles are, in game units: their positions only, live and dying instances together. Invalid for a layer with nothing alive, and for one that neither draws nor names its position field as PopcornFX's baker does (`…__Position`). */
+struct whiteout_FlakesEffectBounds* whiteout_flakes_FlakesEffectView_LayerBounds(const whiteout_FlakesEffectView* self, uint32_t layer);
+/* The live instance's drawn particles, padded by each one's size, in game units. What `ActorView::EffectBounds` returns. */
+struct whiteout_FlakesEffectBounds* whiteout_flakes_FlakesEffectView_Bounds(const whiteout_FlakesEffectView* self);
+/* Seconds the live instance has emitted for; `0` with no live instance. Use it to line samples up with the effect's start. */
+float whiteout_flakes_FlakesEffectView_EffectAge(const whiteout_FlakesEffectView* self);
+/* A live instance exists and is still emitting. */
+int32_t whiteout_flakes_FlakesEffectView_IsRunning(const whiteout_FlakesEffectView* self);
+/* The effect spawned, and since then every instance it had has ended: it ran out on its own, or was stopped and lived out. Stays `true` until a @ref Restart. */
+int32_t whiteout_flakes_FlakesEffectView_IsFinished(const whiteout_FlakesEffectView* self);
+/* @name Driving @{ @brief The seed every instance spawns with from now on, so a restart replays the same effect. Takes effect at the next spawn. */
+void whiteout_flakes_FlakesEffectView_SetFixedSeed(whiteout_FlakesEffectView* self, uint32_t seed);
+/* Go back to a fresh seed per instance. */
+void whiteout_flakes_FlakesEffectView_ClearFixedSeed(whiteout_FlakesEffectView* self);
+/* Drop the live and dying instances, and forget a stop or a natural end, so the next frame spawns the effect anew. Unlike `PlaybackView::ResyncEffects`, the new instance takes the current seed. */
+void whiteout_flakes_FlakesEffectView_Restart(whiteout_FlakesEffectView* self);
+/* Stop emitting, as the game stops an effect: what already exists lives out, and nothing spawns again until a @ref Restart. */
+void whiteout_flakes_FlakesEffectView_Stop(whiteout_FlakesEffectView* self);
+/* Hold an attribute at a value over everything the host would send it. @param name The attribute as the effect spells it, `Game.Scale`. @return `false` if the effect declares no such attribute. An effect's attributes are known once it has spawned, so set them then and @ref Restart to run from the first frame with them. */
+int32_t whiteout_flakes_FlakesEffectView_SetAttribute(whiteout_FlakesEffectView* self, const char* name, float x, float y, float z, float w);
+/* Drop every attribute held by @ref SetAttribute. */
+void whiteout_flakes_FlakesEffectView_ClearAttributes(whiteout_FlakesEffectView* self);
+/* The attributes the effect declares, as @ref SetAttribute takes them. */
+uint32_t whiteout_flakes_FlakesEffectView_AttributeCount(const whiteout_FlakesEffectView* self);
+whiteout_CString whiteout_flakes_FlakesEffectView_AttributeName(const whiteout_FlakesEffectView* self, uint32_t i);
+/* @name Issues What the runtime reported while spawning and simulating the effect. An issue that recurs is kept once, with how often it came back and the effect age it first came at; the log keeps the first 256 distinct ones. @{ */
+uint32_t whiteout_flakes_FlakesEffectView_IssueCount(const whiteout_FlakesEffectView* self);
+int32_t whiteout_flakes_FlakesEffectView_IssueSeverity(const whiteout_FlakesEffectView* self, uint32_t i);
+int32_t whiteout_flakes_FlakesEffectView_IssueCategory(const whiteout_FlakesEffectView* self, uint32_t i);
+uint32_t whiteout_flakes_FlakesEffectView_IssueCode(const whiteout_FlakesEffectView* self, uint32_t i);
+whiteout_CString whiteout_flakes_FlakesEffectView_IssueMessage(const whiteout_FlakesEffectView* self, uint32_t i);
+/* How many times the issue was reported; `1` for once. */
+uint32_t whiteout_flakes_FlakesEffectView_IssueRepeats(const whiteout_FlakesEffectView* self, uint32_t i);
+float whiteout_flakes_FlakesEffectView_IssueFirstAge(const whiteout_FlakesEffectView* self, uint32_t i);
+void whiteout_flakes_FlakesEffectView_ClearIssues(whiteout_FlakesEffectView* self);
+/* @name Assets Every file the effect names: its renderers' textures and models, which are what the draw reads, then its samplers' images, meshes and vector fields. Empty until the effect has loaded. @{ */
+uint32_t whiteout_flakes_FlakesEffectView_AssetCount(const whiteout_FlakesEffectView* self);
+whiteout_CString whiteout_flakes_FlakesEffectView_AssetPath(const whiteout_FlakesEffectView* self, uint32_t i);
+int32_t whiteout_flakes_FlakesEffectView_AssetKind(const whiteout_FlakesEffectView* self, uint32_t i);
+int32_t whiteout_flakes_FlakesEffectView_AssetState(const whiteout_FlakesEffectView* self, uint32_t i);
+/* @name State @{ @brief A hash of every particle's state, for "did this change make the effect behave differently". Reads the live instance, else the newest dying one; `0` with neither. */
+uint64_t whiteout_flakes_FlakesEffectView_DigestCombined(const whiteout_FlakesEffectView* self);
+/* The same for one layer. */
+uint64_t whiteout_flakes_FlakesEffectView_DigestLayer(const whiteout_FlakesEffectView* self, uint32_t layer);
+/* One particle as a JSON object: `layer`, `slot`, `dead`, `lifeRatio`, `selfId`, and `fields`, each named field's components (the layer's externals: `Position`, `Color`, the attributes…). Reads the live instance, else the newest dying one; `{}` for a slot past that instance's pool. */
+whiteout_CString whiteout_flakes_FlakesEffectView_InspectParticle(const whiteout_FlakesEffectView* self, uint32_t layer, uint32_t slot);
+
 /* ── FlakesRenderer ─────────────────────────────────────────────── */
 
 /* Top-level WhiteoutFlakes renderer. */
@@ -744,6 +876,8 @@ struct whiteout_FlakesAssetsView* whiteout_flakes_FlakesRenderer_Assets(whiteout
 struct whiteout_FlakesPlaybackView* whiteout_flakes_FlakesRenderer_Playback(whiteout_FlakesRenderer* self);
 /* Per-actor view. Returns an invalid view (`IsValid() == false`) for unknown handles. */
 struct whiteout_FlakesActorView* whiteout_flakes_FlakesRenderer_Actor(whiteout_FlakesRenderer* self, uint32_t h);
+/* View onto corn emitter @p emitterId of @p actor: its per-layer counts, issues and assets, and the seed, attributes and stop a probe drives it with. Returns an invalid view (`IsValid() == false`) when the actor has no such emitter. */
+struct whiteout_FlakesEffectView* whiteout_flakes_FlakesRenderer_Effect(whiteout_FlakesRenderer* self, uint32_t actor, int32_t emitterId);
 /* Per-frame entry point. */
 /*  */
 /* Drives animation, attachment-graph propagation, particle / PE1 / ribbon / corn-effects simulation, splat decay, DNC advancement. Hosts that drive their own actor evaluation (e.g. the Max plugin, which receives time scrubs from the host timeline) can skip `Tick` and call @ref ActorView::EvaluateAndApply manually. @param dt Elapsed time since the last tick, in seconds. */

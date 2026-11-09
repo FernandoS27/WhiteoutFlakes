@@ -294,6 +294,9 @@ foreach ($c in $shaderCrates) {
         if (-not (Test-Path $from)) { throw "missing shader dir: prebuilt/shaders/$d" }
         Copy-Item $from (Join-Path $dest $d) -Recurse -Force
     }
+    # The Diablo III bundles load only from profiles/diablo3/, which the
+    # vendored build drops, and they alone put d3d12 and vulkan over the cap.
+    Get-ChildItem -Recurse -Directory $dest -Filter d3 | Remove-Item -Recurse -Force
     # Hand the chunked bundles over to their chunk crates. Moved, not copied:
     # the merged root the sys crate builds takes every chunk, so a bundle in
     # two crates ships twice, and the pack crate is the one that has to come

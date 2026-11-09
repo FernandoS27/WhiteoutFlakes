@@ -69,6 +69,14 @@ std::span<const std::byte> CornEffectsMeshProvider::readMesh(std::string_view pa
     return {slot.data(), slot.size()};
 }
 
+EffectAssetState CornEffectsMeshProvider::Lookup(std::string_view path) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto it = cache_.find(NormalizeKey(path));
+    if (it == cache_.end())
+        return EffectAssetState::Unknown;
+    return it->second.empty() ? EffectAssetState::Missing : EffectAssetState::Resolved;
+}
+
 // ------------------------------------------------------------------ texture
 
 void CornEffectsTextureProvider::SetContentProvider(io::IContentProvider* content) {
@@ -153,6 +161,14 @@ void CornEffectsTextureProvider::SetContentProvider(io::IContentProvider* conten
     img.height = decoded->height();
     img.srgb = decoded->isSrgb();
     return emit(img);
+}
+
+EffectAssetState CornEffectsTextureProvider::Lookup(std::string_view path) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto it = cache_.find(NormalizeKey(path));
+    if (it == cache_.end())
+        return EffectAssetState::Unknown;
+    return it->second.texels.empty() ? EffectAssetState::Missing : EffectAssetState::Resolved;
 }
 
 } // namespace whiteout::flakes::renderer::corn_effects

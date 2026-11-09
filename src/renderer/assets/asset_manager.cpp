@@ -226,6 +226,25 @@ bool AssetManager::IsTextureCached(std::string_view path) const {
     return false;
 }
 
+AssetManager::FetchState AssetManager::FetchStateOf(AssetKind kind, std::string_view path) const {
+    if (path.empty()) return FetchState::Unrequested;
+    const ContentRef norm = ContentRef::FromPath(Normalize(path));
+    std::lock_guard<std::mutex> lk(mu_);
+    const auto it = refToSlot_.find(norm);
+    if (it == refToSlot_.end()) return FetchState::Unrequested;
+    FetchState state = FetchState::Unrequested;
+    for (SlotId id : it->second) {
+        const auto slotIt = slots_.find(id);
+        if (slotIt == slots_.end() || slotIt->second.kind != kind) continue;
+        if (slotIt->second.loaded) return FetchState::Loaded;
+        if (slotIt->second.missing)
+            state = FetchState::Missing;
+        else if (state == FetchState::Unrequested)
+            state = FetchState::Pending;
+    }
+    return state;
+}
+
 u32 AssetManager::GenerationOf(SlotId slot) const {
     std::lock_guard<std::mutex> lk(mu_);
     auto it = slots_.find(slot);
@@ -293,9 +312,25 @@ std::size_t AssetManager::RetryUnloaded() {
         // this frame) is harmless — DrainNeeds just re-fetches, and a re-Apply
         // of the same ref is idempotent.
         needs_.push_back(Need{s.kind, s.subKind, s.ref, s.acquireTier});
+        s.missing = false;
         ++n;
     }
     return n;
+}
+
+void AssetManager::MarkMissing(AssetKind kind, AssetSubKind subKind, const ContentRef& ref,
+                               Wc3ArtTier tier) {
+    const ContentRef norm = NormalizeRef(ref);
+    std::lock_guard<std::mutex> lk(mu_);
+    const auto it = refToSlot_.find(norm);
+    if (it == refToSlot_.end()) return;
+    for (SlotId id : it->second) {
+        const auto slotIt = slots_.find(id);
+        if (slotIt == slots_.end()) continue;
+        Slot& s = slotIt->second;
+        if (s.kind == kind && s.subKind == subKind && s.acquireTier == tier && !s.loaded)
+            s.missing = true;
+    }
 }
 
 std::size_t AssetManager::PendingNeedsCount() const {

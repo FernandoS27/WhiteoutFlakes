@@ -67,10 +67,10 @@ point each one somewhere else or ignore CASC entirely.
 | Game | Materials | Animations | Physics | Effects |
 | --- | --- | --- | --- | --- |
 | Warcraft III — classic + Reforged | Complete | Complete | N/A | Complete |
-| World of Warcraft | Complete | Complete | Complete | Projections missing |
-| StarCraft II | WIP | WIP | Complete | MISSING |
-| Heroes of the Storm | WIP | WIP | Complete | MISSING |
-| Diablo III | WIP | Complete | Complete | WIP |
+| World of Warcraft | Complete | Complete | Complete | Complete |
+| StarCraft II | Complete | Complete | Complete | Complete |
+| Heroes of the Storm | Complete | Complete | Complete | Complete |
+| Diablo III | Complete | Complete | Complete | Complete |
 
 ### Planned Support
 
@@ -99,7 +99,7 @@ Slang toolchain.
 
 ## Hosts
 
-- **[`tools/basic_viewer/`](tools/basic_viewer/) — `WhiteoutFlakes`** standalone
+- **[`tools/basic_viewer/`](tools/basic_viewer/) — WhiteoutFlakes+ (`WhiteoutFlakes`)** standalone
   GLFW + Dear ImGui viewer with a per-game settings panel, file picker, and
   cubeb-backed 3D audio. Cross-platform. Its [guide](GUIDE.md) explains the
   interface a part at a time; in the viewer it is Help ▸ Guide (F1).

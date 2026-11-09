@@ -1494,7 +1494,7 @@ dependencies = [
 
 [[package]]
 name = "whiteoutflakes"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "raw-window-handle",
  "whiteoutflakes-sys",
@@ -1543,7 +1543,7 @@ version = "0.3.0"
 
 [[package]]
 name = "whiteoutflakes-sys"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "cmake",
  "whiteoutflakes-shaders-d3d11",
@@ -1556,9 +1556,9 @@ dependencies = [
 
 [[package]]
 name = "whiteoutlib"
-version = "0.2.1"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b569b9b20a99ba5a3183e70defea6f265a8694e84574589505ee1da82e4d989"
+checksum = "100081863e9c08d8501cecb51a15e6e1a5b3dbdf0a1a9c66aeceb8541d8b1ae9"
 dependencies = [
  "cmake",
 ]

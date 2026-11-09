@@ -482,6 +482,128 @@ impl TryFrom<i32> for AssetsViewKind {
     }
 }
 
+/// How bad a corn runtime issue is. Mirrors `cornflakes::Severity`.
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum EffectIssueSeverity {
+    Info = 0,
+    Warning = 1,
+    Error = 2,
+    Fatal = 3,
+}
+
+impl TryFrom<i32> for EffectIssueSeverity {
+    type Error = crate::Error;
+    fn try_from(v: i32) -> Result<Self, crate::Error> {
+        match v {
+            0 => Ok(EffectIssueSeverity::Info),
+            1 => Ok(EffectIssueSeverity::Warning),
+            2 => Ok(EffectIssueSeverity::Error),
+            3 => Ok(EffectIssueSeverity::Fatal),
+            other => Err(crate::Error::UnknownEnum {
+                name: "EffectIssueSeverity",
+                value: other,
+            }),
+        }
+    }
+}
+
+/// Which part of the corn runtime raised an issue. Mirrors `cornflakes::Category`.
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum EffectIssueCategory {
+    Asset = 0,
+    Binding = 1,
+    Schema = 2,
+    Vm = 3,
+    Sampler = 4,
+    Sim = 5,
+    Events = 6,
+    Render = 7,
+    Scheduler = 8,
+    Service = 9,
+    Diagnostics = 10,
+    Core = 11,
+}
+
+impl TryFrom<i32> for EffectIssueCategory {
+    type Error = crate::Error;
+    fn try_from(v: i32) -> Result<Self, crate::Error> {
+        match v {
+            0 => Ok(EffectIssueCategory::Asset),
+            1 => Ok(EffectIssueCategory::Binding),
+            2 => Ok(EffectIssueCategory::Schema),
+            3 => Ok(EffectIssueCategory::Vm),
+            4 => Ok(EffectIssueCategory::Sampler),
+            5 => Ok(EffectIssueCategory::Sim),
+            6 => Ok(EffectIssueCategory::Events),
+            7 => Ok(EffectIssueCategory::Render),
+            8 => Ok(EffectIssueCategory::Scheduler),
+            9 => Ok(EffectIssueCategory::Service),
+            10 => Ok(EffectIssueCategory::Diagnostics),
+            11 => Ok(EffectIssueCategory::Core),
+            other => Err(crate::Error::UnknownEnum {
+                name: "EffectIssueCategory",
+                value: other,
+            }),
+        }
+    }
+}
+
+/// What a file an effect names is.
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum EffectAssetKind {
+    /// A renderer's map, or a texture sampler's image.
+    Texture = 0,
+    /// A Mesh renderer's model, or a shape sampler's `.pkmm`.
+    Model = 1,
+    /// A turbulence sampler's `.pkvf`.
+    VectorField = 2,
+}
+
+impl TryFrom<i32> for EffectAssetKind {
+    type Error = crate::Error;
+    fn try_from(v: i32) -> Result<Self, crate::Error> {
+        match v {
+            0 => Ok(EffectAssetKind::Texture),
+            1 => Ok(EffectAssetKind::Model),
+            2 => Ok(EffectAssetKind::VectorField),
+            other => Err(crate::Error::UnknownEnum {
+                name: "EffectAssetKind",
+                value: other,
+            }),
+        }
+    }
+}
+
+/// Whether a file an effect names was found.
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum EffectAssetState {
+    /// Not read yet. Files are read as the effect first needs them, so ask after it has run a few frames.
+    Unknown = 0,
+    /// Not read yet. Files are read as the effect first needs them, so ask after it has run a few frames.
+    Resolved = 1,
+    /// Not found, or found and not readable.
+    Missing = 2,
+}
+
+impl TryFrom<i32> for EffectAssetState {
+    type Error = crate::Error;
+    fn try_from(v: i32) -> Result<Self, crate::Error> {
+        match v {
+            0 => Ok(EffectAssetState::Unknown),
+            1 => Ok(EffectAssetState::Resolved),
+            2 => Ok(EffectAssetState::Missing),
+            other => Err(crate::Error::UnknownEnum {
+                name: "EffectAssetState",
+                value: other,
+            }),
+        }
+    }
+}
+
 /// Where a @ref StorageBrowser reads its entries from.
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -3082,6 +3204,462 @@ impl ActorView {
     }
 }
 
+/// An axis-aligned box in world (game) units.
+pub struct EffectBounds {
+    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_FlakesEffectBounds>,
+}
+
+impl Drop for EffectBounds {
+    fn drop(&mut self) {
+        // SAFETY: `raw` came from a native constructor and Drop runs once.
+        unsafe { ffi::whiteout_flakes_FlakesEffectBounds_delete(self.raw.as_ptr()) }
+    }
+}
+
+impl EffectBounds {
+    /// # Safety
+    /// `raw` must be a live handle this value takes ownership of.
+    #[allow(dead_code)] // used by whichever methods return this type
+    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_FlakesEffectBounds) -> Option<Self> {
+        core::ptr::NonNull::new(raw).map(|raw| EffectBounds { raw })
+    }
+}
+
+// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
+// is deliberately NOT implemented — the C++ types make no documented
+// guarantee about concurrent use, and claiming one we haven't verified
+// would be unsound. See `@bind thread_safe` in the plan.
+unsafe impl Send for EffectBounds {}
+
+impl core::fmt::Debug for EffectBounds {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("EffectBounds").finish_non_exhaustive()
+    }
+}
+
+impl EffectBounds {
+    /// # Panics
+    /// Panics if the native allocation fails.
+    pub fn new() -> Self {
+        // SAFETY: the native constructor returns a live handle; a null here
+        // means the library is unusable.
+        unsafe {
+            let raw = ffi::whiteout_flakes_FlakesEffectBounds_new();
+            Self::from_raw(raw).expect("native EffectBounds allocation failed")
+        }
+    }
+
+    /// False when there was nothing to bound.
+    pub fn valid(&self) -> bool {
+        // SAFETY: plain scalar read through a live handle.
+        unsafe { ffi::whiteout_flakes_FlakesEffectBounds_get_valid(self.raw.as_ptr()) != 0 }
+    }
+
+    pub fn set_valid(&mut self, value: bool) {
+        // SAFETY: plain scalar write through a live handle.
+        unsafe {
+            ffi::whiteout_flakes_FlakesEffectBounds_set_valid(
+                self.raw.as_ptr(),
+                if value { 1 } else { 0 },
+            )
+        }
+    }
+
+    pub fn min_x(&self) -> f32 {
+        // SAFETY: plain scalar read through a live handle.
+        unsafe { ffi::whiteout_flakes_FlakesEffectBounds_get_minX(self.raw.as_ptr()) }
+    }
+
+    pub fn set_min_x(&mut self, value: f32) {
+        // SAFETY: plain scalar write through a live handle.
+        unsafe { ffi::whiteout_flakes_FlakesEffectBounds_set_minX(self.raw.as_ptr(), value) }
+    }
+
+    pub fn min_y(&self) -> f32 {
+        // SAFETY: plain scalar read through a live handle.
+        unsafe { ffi::whiteout_flakes_FlakesEffectBounds_get_minY(self.raw.as_ptr()) }
+    }
+
+    pub fn set_min_y(&mut self, value: f32) {
+        // SAFETY: plain scalar write through a live handle.
+        unsafe { ffi::whiteout_flakes_FlakesEffectBounds_set_minY(self.raw.as_ptr(), value) }
+    }
+
+    pub fn min_z(&self) -> f32 {
+        // SAFETY: plain scalar read through a live handle.
+        unsafe { ffi::whiteout_flakes_FlakesEffectBounds_get_minZ(self.raw.as_ptr()) }
+    }
+
+    pub fn set_min_z(&mut self, value: f32) {
+        // SAFETY: plain scalar write through a live handle.
+        unsafe { ffi::whiteout_flakes_FlakesEffectBounds_set_minZ(self.raw.as_ptr(), value) }
+    }
+
+    pub fn max_x(&self) -> f32 {
+        // SAFETY: plain scalar read through a live handle.
+        unsafe { ffi::whiteout_flakes_FlakesEffectBounds_get_maxX(self.raw.as_ptr()) }
+    }
+
+    pub fn set_max_x(&mut self, value: f32) {
+        // SAFETY: plain scalar write through a live handle.
+        unsafe { ffi::whiteout_flakes_FlakesEffectBounds_set_maxX(self.raw.as_ptr(), value) }
+    }
+
+    pub fn max_y(&self) -> f32 {
+        // SAFETY: plain scalar read through a live handle.
+        unsafe { ffi::whiteout_flakes_FlakesEffectBounds_get_maxY(self.raw.as_ptr()) }
+    }
+
+    pub fn set_max_y(&mut self, value: f32) {
+        // SAFETY: plain scalar write through a live handle.
+        unsafe { ffi::whiteout_flakes_FlakesEffectBounds_set_maxY(self.raw.as_ptr(), value) }
+    }
+
+    pub fn max_z(&self) -> f32 {
+        // SAFETY: plain scalar read through a live handle.
+        unsafe { ffi::whiteout_flakes_FlakesEffectBounds_get_maxZ(self.raw.as_ptr()) }
+    }
+
+    pub fn set_max_z(&mut self, value: f32) {
+        // SAFETY: plain scalar write through a live handle.
+        unsafe { ffi::whiteout_flakes_FlakesEffectBounds_set_maxZ(self.raw.as_ptr(), value) }
+    }
+}
+
+impl Default for EffectBounds {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Value-typed view onto one corn emitter: what it has alive, what the runtime complained about, and the controls a probe drives it with.
+///
+/// Constructed by `Renderer::Effect(actor, emitterId)`. Cheap to copy; under the hood it is `{ RendererImpl*, ActorHandle, emitterId }`, like @ref ActorView. It reads the **active** scene's corn service, so a host running several scenes publishes the effect's scene first.
+///
+/// An effect is more than its live instance. Stopped, paused or switched off by its guide, the live instance retires to a dying list and simulates what it already emitted until that is gone. Counts and bounds add the live and the dying instances together, so the tail shows in them.
+///
+/// The controls only set state; the next simulated frame acts on it.
+pub struct EffectView {
+    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_FlakesEffectView>,
+}
+
+impl Drop for EffectView {
+    fn drop(&mut self) {
+        // SAFETY: `raw` came from a native constructor and Drop runs once.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_delete(self.raw.as_ptr()) }
+    }
+}
+
+impl EffectView {
+    /// # Safety
+    /// `raw` must be a live handle this value takes ownership of.
+    #[allow(dead_code)] // used by whichever methods return this type
+    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_FlakesEffectView) -> Option<Self> {
+        core::ptr::NonNull::new(raw).map(|raw| EffectView { raw })
+    }
+}
+
+// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
+// is deliberately NOT implemented — the C++ types make no documented
+// guarantee about concurrent use, and claiming one we haven't verified
+// would be unsound. See `@bind thread_safe` in the plan.
+unsafe impl Send for EffectView {}
+
+impl core::fmt::Debug for EffectView {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("EffectView").finish_non_exhaustive()
+    }
+}
+
+impl EffectView {
+    /// `true` if the actor still has this emitter.
+    pub fn is_valid(&self) -> bool {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_IsValid(self.raw.as_ptr()) != 0 }
+    }
+
+    /// The actor this view was constructed with.
+    pub fn actor(&self) -> u32 {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_Actor(self.raw.as_ptr()) }
+    }
+
+    /// The emitter this view was constructed with; `0` is the sole emitter `LoaderView::SpawnEffect` stages.
+    pub fn emitter_id(&self) -> i32 {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_EmitterId(self.raw.as_ptr()) }
+    }
+
+    /// @name Counting A layer is indexed as the effect's plan orders them. Every count reads `0` before the effect first spawns. @{
+    pub fn layer_count(&self) -> u32 {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_LayerCount(self.raw.as_ptr()) }
+    }
+
+    /// The layer's name as the effect spells it. Empty for a baked `.pkb`, which keeps no layer names: there a layer is known by its index alone.
+    pub fn layer_name(&self, layer: u32) -> String {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            crate::support::take_string(ffi::whiteout_flakes_FlakesEffectView_LayerName(
+                self.raw.as_ptr(),
+                layer,
+            ))
+        }
+    }
+
+    /// Particles alive in the layer, live and dying instances together.
+    pub fn alive_count(&self, layer: u32) -> u32 {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_AliveCount(self.raw.as_ptr(), layer) }
+    }
+
+    /// Particles the layer has spawned, summed over the instances that exist now: it starts from zero when a new instance spawns, and a dying instance's share leaves the sum when that instance is freed.
+    pub fn spawned_total(&self, layer: u32) -> u64 {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_SpawnedTotal(self.raw.as_ptr(), layer) }
+    }
+
+    /// The live instance's pool capacity for the layer; `0` with no live instance.
+    pub fn pool_size(&self, layer: u32) -> u32 {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_PoolSize(self.raw.as_ptr(), layer) }
+    }
+
+    /// Where the layer's particles are, in game units: their positions only, live and dying instances together. Invalid for a layer with nothing alive, and for one that neither draws nor names its position field as PopcornFX's baker does (`…__Position`).
+    pub fn layer_bounds(&self, layer: u32) -> Option<EffectBounds> {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            EffectBounds::from_raw(ffi::whiteout_flakes_FlakesEffectView_LayerBounds(
+                self.raw.as_ptr(),
+                layer,
+            ))
+        }
+    }
+
+    /// The live instance's drawn particles, padded by each one's size, in game units. What `ActorView::EffectBounds` returns.
+    pub fn bounds(&self) -> Option<EffectBounds> {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            EffectBounds::from_raw(ffi::whiteout_flakes_FlakesEffectView_Bounds(
+                self.raw.as_ptr(),
+            ))
+        }
+    }
+
+    /// Seconds the live instance has emitted for; `0` with no live instance. Use it to line samples up with the effect's start.
+    pub fn effect_age(&self) -> f32 {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_EffectAge(self.raw.as_ptr()) }
+    }
+
+    /// A live instance exists and is still emitting.
+    pub fn is_running(&self) -> bool {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_IsRunning(self.raw.as_ptr()) != 0 }
+    }
+
+    /// The effect spawned, and since then every instance it had has ended: it ran out on its own, or was stopped and lived out. Stays `true` until a @ref Restart.
+    pub fn is_finished(&self) -> bool {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_IsFinished(self.raw.as_ptr()) != 0 }
+    }
+
+    /// @name Driving @{ @brief The seed every instance spawns with from now on, so a restart replays the same effect. Takes effect at the next spawn.
+    pub fn set_fixed_seed(&mut self, seed: u32) {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            ffi::whiteout_flakes_FlakesEffectView_SetFixedSeed(self.raw.as_ptr(), seed);
+        }
+    }
+
+    /// Go back to a fresh seed per instance.
+    pub fn clear_fixed_seed(&mut self) {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            ffi::whiteout_flakes_FlakesEffectView_ClearFixedSeed(self.raw.as_ptr());
+        }
+    }
+
+    /// Drop the live and dying instances, and forget a stop or a natural end, so the next frame spawns the effect anew. Unlike `PlaybackView::ResyncEffects`, the new instance takes the current seed.
+    pub fn restart(&mut self) {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            ffi::whiteout_flakes_FlakesEffectView_Restart(self.raw.as_ptr());
+        }
+    }
+
+    /// Stop emitting, as the game stops an effect: what already exists lives out, and nothing spawns again until a @ref Restart.
+    pub fn stop(&mut self) {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            ffi::whiteout_flakes_FlakesEffectView_Stop(self.raw.as_ptr());
+        }
+    }
+
+    /// Hold an attribute at a value over everything the host would send it. @param name The attribute as the effect spells it, `Game.Scale`. @return `false` if the effect declares no such attribute. An effect's attributes are known once it has spawned, so set them then and @ref Restart to run from the first frame with them.
+    pub fn set_attribute(&mut self, name: &str, x: f32, y: f32, z: f32, w: f32) -> bool {
+        let name_cstr = std::ffi::CString::new(name).unwrap_or_default();
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            ffi::whiteout_flakes_FlakesEffectView_SetAttribute(
+                self.raw.as_ptr(),
+                name_cstr.as_ptr(),
+                x,
+                y,
+                z,
+                w,
+            ) != 0
+        }
+    }
+
+    /// Drop every attribute held by @ref SetAttribute.
+    pub fn clear_attributes(&mut self) {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            ffi::whiteout_flakes_FlakesEffectView_ClearAttributes(self.raw.as_ptr());
+        }
+    }
+
+    /// The attributes the effect declares, as @ref SetAttribute takes them.
+    pub fn attribute_count(&self) -> u32 {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_AttributeCount(self.raw.as_ptr()) }
+    }
+
+    pub fn attribute_name(&self, i: u32) -> String {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            crate::support::take_string(ffi::whiteout_flakes_FlakesEffectView_AttributeName(
+                self.raw.as_ptr(),
+                i,
+            ))
+        }
+    }
+
+    /// @name Issues What the runtime reported while spawning and simulating the effect. An issue that recurs is kept once, with how often it came back and the effect age it first came at; the log keeps the first 256 distinct ones. @{
+    pub fn issue_count(&self) -> u32 {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_IssueCount(self.raw.as_ptr()) }
+    }
+
+    pub fn issue_severity(&self, i: u32) -> EffectIssueSeverity {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            EffectIssueSeverity::try_from(ffi::whiteout_flakes_FlakesEffectView_IssueSeverity(
+                self.raw.as_ptr(),
+                i,
+            ))
+            .expect("unknown enum discriminant from the native library (ABI version skew)")
+        }
+    }
+
+    pub fn issue_category(&self, i: u32) -> EffectIssueCategory {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            EffectIssueCategory::try_from(ffi::whiteout_flakes_FlakesEffectView_IssueCategory(
+                self.raw.as_ptr(),
+                i,
+            ))
+            .expect("unknown enum discriminant from the native library (ABI version skew)")
+        }
+    }
+
+    pub fn issue_code(&self, i: u32) -> u32 {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_IssueCode(self.raw.as_ptr(), i) }
+    }
+
+    pub fn issue_message(&self, i: u32) -> String {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            crate::support::take_string(ffi::whiteout_flakes_FlakesEffectView_IssueMessage(
+                self.raw.as_ptr(),
+                i,
+            ))
+        }
+    }
+
+    /// How many times the issue was reported; `1` for once.
+    pub fn issue_repeats(&self, i: u32) -> u32 {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_IssueRepeats(self.raw.as_ptr(), i) }
+    }
+
+    pub fn issue_first_age(&self, i: u32) -> f32 {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_IssueFirstAge(self.raw.as_ptr(), i) }
+    }
+
+    pub fn clear_issues(&mut self) {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            ffi::whiteout_flakes_FlakesEffectView_ClearIssues(self.raw.as_ptr());
+        }
+    }
+
+    /// @name Assets Every file the effect names: its renderers' textures and models, which are what the draw reads, then its samplers' images, meshes and vector fields. Empty until the effect has loaded. @{
+    pub fn asset_count(&self) -> u32 {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_AssetCount(self.raw.as_ptr()) }
+    }
+
+    pub fn asset_path(&self, i: u32) -> String {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            crate::support::take_string(ffi::whiteout_flakes_FlakesEffectView_AssetPath(
+                self.raw.as_ptr(),
+                i,
+            ))
+        }
+    }
+
+    pub fn asset_kind(&self, i: u32) -> EffectAssetKind {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            EffectAssetKind::try_from(ffi::whiteout_flakes_FlakesEffectView_AssetKind(
+                self.raw.as_ptr(),
+                i,
+            ))
+            .expect("unknown enum discriminant from the native library (ABI version skew)")
+        }
+    }
+
+    pub fn asset_state(&self, i: u32) -> EffectAssetState {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            EffectAssetState::try_from(ffi::whiteout_flakes_FlakesEffectView_AssetState(
+                self.raw.as_ptr(),
+                i,
+            ))
+            .expect("unknown enum discriminant from the native library (ABI version skew)")
+        }
+    }
+
+    /// @name State @{ @brief A hash of every particle's state, for "did this change make the effect behave differently". Reads the live instance, else the newest dying one; `0` with neither.
+    pub fn digest_combined(&self) -> u64 {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_DigestCombined(self.raw.as_ptr()) }
+    }
+
+    /// The same for one layer.
+    pub fn digest_layer(&self, layer: u32) -> u64 {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesEffectView_DigestLayer(self.raw.as_ptr(), layer) }
+    }
+
+    /// One particle as a JSON object: `layer`, `slot`, `dead`, `lifeRatio`, `selfId`, and `fields`, each named field's components (the layer's externals: `Position`, `Color`, the attributes…). Reads the live instance, else the newest dying one; `{}` for a slot past that instance's pool.
+    pub fn inspect_particle(&self, layer: u32, slot: u32) -> String {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            crate::support::take_string(ffi::whiteout_flakes_FlakesEffectView_InspectParticle(
+                self.raw.as_ptr(),
+                layer,
+                slot,
+            ))
+        }
+    }
+}
+
 /// Top-level WhiteoutFlakes renderer.
 ///
 /// Construct one per process / per host. Holds every internal subsystem behind a stable PIMPL pointer; copies are disallowed.
@@ -3247,6 +3825,18 @@ impl Renderer {
             ActorView::from_raw(ffi::whiteout_flakes_FlakesRenderer_Actor(
                 self.raw.as_ptr(),
                 h,
+            ))
+        }
+    }
+
+    /// View onto corn emitter @p emitterId of @p actor: its per-layer counts, issues and assets, and the seed, attributes and stop a probe drives it with. Returns an invalid view (`IsValid() == false`) when the actor has no such emitter.
+    pub fn effect(&mut self, actor: u32, emitter_id: i32) -> Option<EffectView> {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            EffectView::from_raw(ffi::whiteout_flakes_FlakesRenderer_Effect(
+                self.raw.as_ptr(),
+                actor,
+                emitter_id,
             ))
         }
     }
@@ -3669,6 +4259,14 @@ pub mod ffi {
     }
     #[repr(C)]
     pub struct whiteout_FlakesActorView {
+        _private: [u8; 0],
+    }
+    #[repr(C)]
+    pub struct whiteout_FlakesEffectBounds {
+        _private: [u8; 0],
+    }
+    #[repr(C)]
+    pub struct whiteout_FlakesEffectView {
         _private: [u8; 0],
     }
     #[repr(C)]
@@ -4526,6 +5124,185 @@ pub mod ffi {
         pub fn whiteout_flakes_FlakesActorView_ChildModelPaths(
             self_: *mut whiteout_FlakesActorView,
         ) -> *mut whiteout_StringList;
+        // EffectBounds
+        pub fn whiteout_flakes_FlakesEffectBounds_new() -> *mut whiteout_FlakesEffectBounds;
+        pub fn whiteout_flakes_FlakesEffectBounds_delete(self_: *mut whiteout_FlakesEffectBounds);
+        pub fn whiteout_flakes_FlakesEffectBounds_get_valid(
+            self_: *mut whiteout_FlakesEffectBounds,
+        ) -> i32;
+        pub fn whiteout_flakes_FlakesEffectBounds_set_valid(
+            self_: *mut whiteout_FlakesEffectBounds,
+            value: i32,
+        );
+        pub fn whiteout_flakes_FlakesEffectBounds_get_minX(
+            self_: *mut whiteout_FlakesEffectBounds,
+        ) -> f32;
+        pub fn whiteout_flakes_FlakesEffectBounds_set_minX(
+            self_: *mut whiteout_FlakesEffectBounds,
+            value: f32,
+        );
+        pub fn whiteout_flakes_FlakesEffectBounds_get_minY(
+            self_: *mut whiteout_FlakesEffectBounds,
+        ) -> f32;
+        pub fn whiteout_flakes_FlakesEffectBounds_set_minY(
+            self_: *mut whiteout_FlakesEffectBounds,
+            value: f32,
+        );
+        pub fn whiteout_flakes_FlakesEffectBounds_get_minZ(
+            self_: *mut whiteout_FlakesEffectBounds,
+        ) -> f32;
+        pub fn whiteout_flakes_FlakesEffectBounds_set_minZ(
+            self_: *mut whiteout_FlakesEffectBounds,
+            value: f32,
+        );
+        pub fn whiteout_flakes_FlakesEffectBounds_get_maxX(
+            self_: *mut whiteout_FlakesEffectBounds,
+        ) -> f32;
+        pub fn whiteout_flakes_FlakesEffectBounds_set_maxX(
+            self_: *mut whiteout_FlakesEffectBounds,
+            value: f32,
+        );
+        pub fn whiteout_flakes_FlakesEffectBounds_get_maxY(
+            self_: *mut whiteout_FlakesEffectBounds,
+        ) -> f32;
+        pub fn whiteout_flakes_FlakesEffectBounds_set_maxY(
+            self_: *mut whiteout_FlakesEffectBounds,
+            value: f32,
+        );
+        pub fn whiteout_flakes_FlakesEffectBounds_get_maxZ(
+            self_: *mut whiteout_FlakesEffectBounds,
+        ) -> f32;
+        pub fn whiteout_flakes_FlakesEffectBounds_set_maxZ(
+            self_: *mut whiteout_FlakesEffectBounds,
+            value: f32,
+        );
+        // EffectView
+        pub fn whiteout_flakes_FlakesEffectView_delete(self_: *mut whiteout_FlakesEffectView);
+        pub fn whiteout_flakes_FlakesEffectView_IsValid(
+            self_: *mut whiteout_FlakesEffectView,
+        ) -> i32;
+        pub fn whiteout_flakes_FlakesEffectView_Actor(self_: *mut whiteout_FlakesEffectView)
+            -> u32;
+        pub fn whiteout_flakes_FlakesEffectView_EmitterId(
+            self_: *mut whiteout_FlakesEffectView,
+        ) -> i32;
+        pub fn whiteout_flakes_FlakesEffectView_LayerCount(
+            self_: *mut whiteout_FlakesEffectView,
+        ) -> u32;
+        pub fn whiteout_flakes_FlakesEffectView_LayerName(
+            self_: *mut whiteout_FlakesEffectView,
+            layer: u32,
+        ) -> RawCString;
+        pub fn whiteout_flakes_FlakesEffectView_AliveCount(
+            self_: *mut whiteout_FlakesEffectView,
+            layer: u32,
+        ) -> u32;
+        pub fn whiteout_flakes_FlakesEffectView_SpawnedTotal(
+            self_: *mut whiteout_FlakesEffectView,
+            layer: u32,
+        ) -> u64;
+        pub fn whiteout_flakes_FlakesEffectView_PoolSize(
+            self_: *mut whiteout_FlakesEffectView,
+            layer: u32,
+        ) -> u32;
+        pub fn whiteout_flakes_FlakesEffectView_LayerBounds(
+            self_: *mut whiteout_FlakesEffectView,
+            layer: u32,
+        ) -> *mut whiteout_FlakesEffectBounds;
+        pub fn whiteout_flakes_FlakesEffectView_Bounds(
+            self_: *mut whiteout_FlakesEffectView,
+        ) -> *mut whiteout_FlakesEffectBounds;
+        pub fn whiteout_flakes_FlakesEffectView_EffectAge(
+            self_: *mut whiteout_FlakesEffectView,
+        ) -> f32;
+        pub fn whiteout_flakes_FlakesEffectView_IsRunning(
+            self_: *mut whiteout_FlakesEffectView,
+        ) -> i32;
+        pub fn whiteout_flakes_FlakesEffectView_IsFinished(
+            self_: *mut whiteout_FlakesEffectView,
+        ) -> i32;
+        pub fn whiteout_flakes_FlakesEffectView_SetFixedSeed(
+            self_: *mut whiteout_FlakesEffectView,
+            seed: u32,
+        );
+        pub fn whiteout_flakes_FlakesEffectView_ClearFixedSeed(
+            self_: *mut whiteout_FlakesEffectView,
+        );
+        pub fn whiteout_flakes_FlakesEffectView_Restart(self_: *mut whiteout_FlakesEffectView);
+        pub fn whiteout_flakes_FlakesEffectView_Stop(self_: *mut whiteout_FlakesEffectView);
+        pub fn whiteout_flakes_FlakesEffectView_SetAttribute(
+            self_: *mut whiteout_FlakesEffectView,
+            name: *const core::ffi::c_char,
+            x: f32,
+            y: f32,
+            z: f32,
+            w: f32,
+        ) -> i32;
+        pub fn whiteout_flakes_FlakesEffectView_ClearAttributes(
+            self_: *mut whiteout_FlakesEffectView,
+        );
+        pub fn whiteout_flakes_FlakesEffectView_AttributeCount(
+            self_: *mut whiteout_FlakesEffectView,
+        ) -> u32;
+        pub fn whiteout_flakes_FlakesEffectView_AttributeName(
+            self_: *mut whiteout_FlakesEffectView,
+            i: u32,
+        ) -> RawCString;
+        pub fn whiteout_flakes_FlakesEffectView_IssueCount(
+            self_: *mut whiteout_FlakesEffectView,
+        ) -> u32;
+        pub fn whiteout_flakes_FlakesEffectView_IssueSeverity(
+            self_: *mut whiteout_FlakesEffectView,
+            i: u32,
+        ) -> i32;
+        pub fn whiteout_flakes_FlakesEffectView_IssueCategory(
+            self_: *mut whiteout_FlakesEffectView,
+            i: u32,
+        ) -> i32;
+        pub fn whiteout_flakes_FlakesEffectView_IssueCode(
+            self_: *mut whiteout_FlakesEffectView,
+            i: u32,
+        ) -> u32;
+        pub fn whiteout_flakes_FlakesEffectView_IssueMessage(
+            self_: *mut whiteout_FlakesEffectView,
+            i: u32,
+        ) -> RawCString;
+        pub fn whiteout_flakes_FlakesEffectView_IssueRepeats(
+            self_: *mut whiteout_FlakesEffectView,
+            i: u32,
+        ) -> u32;
+        pub fn whiteout_flakes_FlakesEffectView_IssueFirstAge(
+            self_: *mut whiteout_FlakesEffectView,
+            i: u32,
+        ) -> f32;
+        pub fn whiteout_flakes_FlakesEffectView_ClearIssues(self_: *mut whiteout_FlakesEffectView);
+        pub fn whiteout_flakes_FlakesEffectView_AssetCount(
+            self_: *mut whiteout_FlakesEffectView,
+        ) -> u32;
+        pub fn whiteout_flakes_FlakesEffectView_AssetPath(
+            self_: *mut whiteout_FlakesEffectView,
+            i: u32,
+        ) -> RawCString;
+        pub fn whiteout_flakes_FlakesEffectView_AssetKind(
+            self_: *mut whiteout_FlakesEffectView,
+            i: u32,
+        ) -> i32;
+        pub fn whiteout_flakes_FlakesEffectView_AssetState(
+            self_: *mut whiteout_FlakesEffectView,
+            i: u32,
+        ) -> i32;
+        pub fn whiteout_flakes_FlakesEffectView_DigestCombined(
+            self_: *mut whiteout_FlakesEffectView,
+        ) -> u64;
+        pub fn whiteout_flakes_FlakesEffectView_DigestLayer(
+            self_: *mut whiteout_FlakesEffectView,
+            layer: u32,
+        ) -> u64;
+        pub fn whiteout_flakes_FlakesEffectView_InspectParticle(
+            self_: *mut whiteout_FlakesEffectView,
+            layer: u32,
+            slot: u32,
+        ) -> RawCString;
         // Renderer
         pub fn whiteout_flakes_FlakesRenderer_new() -> *mut whiteout_FlakesRenderer;
         pub fn whiteout_flakes_FlakesRenderer_delete(self_: *mut whiteout_FlakesRenderer);
@@ -4573,6 +5350,11 @@ pub mod ffi {
             self_: *mut whiteout_FlakesRenderer,
             h: u32,
         ) -> *mut whiteout_FlakesActorView;
+        pub fn whiteout_flakes_FlakesRenderer_Effect(
+            self_: *mut whiteout_FlakesRenderer,
+            actor: u32,
+            emitter_id: i32,
+        ) -> *mut whiteout_FlakesEffectView;
         pub fn whiteout_flakes_FlakesRenderer_Tick(self_: *mut whiteout_FlakesRenderer, dt: f32);
         // StorageBrowser
         pub fn whiteout_flakes_FlakesStorageBrowser_new() -> *mut whiteout_FlakesStorageBrowser;

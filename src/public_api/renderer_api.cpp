@@ -106,6 +106,10 @@ ActorView Renderer::Actor(ActorHandle h) {
     return ActorView(impl_.get(), h);
 }
 
+EffectView Renderer::Effect(ActorHandle actor, i32 emitterId) {
+    return EffectView(impl_.get(), actor, emitterId);
+}
+
 void Renderer::SwapSoundEmitter(std::unique_ptr<ISoundEmitter> e) {
     impl_->service_.SwapSoundEmitter(std::move(e));
 }
@@ -930,6 +934,223 @@ f32 PlaybackView::GetTimeScale() const {
 }
 void PlaybackView::SetTimeScale(f32 s) {
     Scn(impl_).SetTimeScale(s);
+}
+
+// ============================================================================
+// EffectView
+// ============================================================================
+
+// The public issue enums are numeric casts of cornflakes' own, as ProductId is
+// of the renderer's.
+#define WDX_ASSERT_ISSUE_ENUM(pub, internal, name)                                                  \
+    static_assert(static_cast<u8>(pub::name) == static_cast<u8>(::whiteout::cornflakes::internal::name), \
+                  #pub "::" #name " has drifted from cornflakes::" #internal "::" #name)
+WDX_ASSERT_ISSUE_ENUM(EffectIssueSeverity, Severity, Info);
+WDX_ASSERT_ISSUE_ENUM(EffectIssueSeverity, Severity, Warning);
+WDX_ASSERT_ISSUE_ENUM(EffectIssueSeverity, Severity, Error);
+WDX_ASSERT_ISSUE_ENUM(EffectIssueSeverity, Severity, Fatal);
+WDX_ASSERT_ISSUE_ENUM(EffectIssueCategory, Category, Asset);
+WDX_ASSERT_ISSUE_ENUM(EffectIssueCategory, Category, Binding);
+WDX_ASSERT_ISSUE_ENUM(EffectIssueCategory, Category, Schema);
+WDX_ASSERT_ISSUE_ENUM(EffectIssueCategory, Category, Vm);
+WDX_ASSERT_ISSUE_ENUM(EffectIssueCategory, Category, Sampler);
+WDX_ASSERT_ISSUE_ENUM(EffectIssueCategory, Category, Sim);
+WDX_ASSERT_ISSUE_ENUM(EffectIssueCategory, Category, Events);
+WDX_ASSERT_ISSUE_ENUM(EffectIssueCategory, Category, Render);
+WDX_ASSERT_ISSUE_ENUM(EffectIssueCategory, Category, Scheduler);
+WDX_ASSERT_ISSUE_ENUM(EffectIssueCategory, Category, Service);
+WDX_ASSERT_ISSUE_ENUM(EffectIssueCategory, Category, Diagnostics);
+WDX_ASSERT_ISSUE_ENUM(EffectIssueCategory, Category, Core);
+#undef WDX_ASSERT_ISSUE_ENUM
+
+namespace {
+
+using renderer::corn_effects::CornEffectsEmitter;
+
+// One emitter read under the corn service's lock; @p fallback when it is gone.
+// Reads the ACTIVE scene's service, as ActorView::EffectBounds does.
+template <class T, class F>
+T ReadEmitter(detail::RendererImpl* impl, ActorHandle actor, i32 emitterId, T fallback, F&& read) {
+    T out = std::move(fallback);
+    Svc(impl).CornEffects().WithEmitter(actor, emitterId,
+                                        [&](const CornEffectsEmitter& e) { out = read(e); });
+    return out;
+}
+
+template <class F>
+void DriveEmitter(detail::RendererImpl* impl, ActorHandle actor, i32 emitterId, F&& drive) {
+    Svc(impl).CornEffects().WithEmitter(actor, emitterId, std::forward<F>(drive));
+}
+
+EffectBounds ToEffectBounds(bool valid, const Vector3f& lo, const Vector3f& hi) {
+    EffectBounds b;
+    if (!valid)
+        return b;
+    b.valid = true;
+    b.minX = lo.x;
+    b.minY = lo.y;
+    b.minZ = lo.z;
+    b.maxX = hi.x;
+    b.maxY = hi.y;
+    b.maxZ = hi.z;
+    return b;
+}
+
+} // namespace
+
+bool EffectView::IsValid() const {
+    return Svc(impl_).CornEffects().GetEmitter(actor_, emitterId_) != nullptr;
+}
+
+u32 EffectView::LayerCount() const {
+    return ReadEmitter<u32>(impl_, actor_, emitterId_, 0,
+                            [](const CornEffectsEmitter& e) { return static_cast<u32>(e.LayerCount()); });
+}
+std::string EffectView::LayerName(u32 layer) const {
+    return ReadEmitter<std::string>(impl_, actor_, emitterId_, {},
+                                    [layer](const CornEffectsEmitter& e) { return std::string(e.LayerName(layer)); });
+}
+u32 EffectView::AliveCount(u32 layer) const {
+    return ReadEmitter<u32>(impl_, actor_, emitterId_, 0,
+                            [layer](const CornEffectsEmitter& e) { return e.AliveCount(layer); });
+}
+u64 EffectView::SpawnedTotal(u32 layer) const {
+    return ReadEmitter<u64>(impl_, actor_, emitterId_, 0,
+                            [layer](const CornEffectsEmitter& e) { return e.SpawnedTotal(layer); });
+}
+u32 EffectView::PoolSize(u32 layer) const {
+    return ReadEmitter<u32>(impl_, actor_, emitterId_, 0,
+                            [layer](const CornEffectsEmitter& e) { return e.LivePoolSize(layer); });
+}
+EffectBounds EffectView::LayerBounds(u32 layer) const {
+    Vector3f lo{}, hi{};
+    const bool valid = ReadEmitter<bool>(impl_, actor_, emitterId_, false,
+                                         [&](const CornEffectsEmitter& e) { return e.LayerBounds(layer, lo, hi); });
+    return ToEffectBounds(valid, lo, hi);
+}
+EffectBounds EffectView::Bounds() const {
+    Vector3f lo{}, hi{};
+    const bool valid = Svc(impl_).ComputeEffectWorldBounds(actor_, emitterId_, lo, hi);
+    return ToEffectBounds(valid, lo, hi);
+}
+f32 EffectView::EffectAge() const {
+    return ReadEmitter<f32>(impl_, actor_, emitterId_, 0.0f,
+                            [](const CornEffectsEmitter& e) { return e.LiveEffectAge(); });
+}
+bool EffectView::IsRunning() const {
+    return ReadEmitter<bool>(impl_, actor_, emitterId_, false,
+                             [](const CornEffectsEmitter& e) { return e.IsRunning(); });
+}
+bool EffectView::IsFinished() const {
+    return ReadEmitter<bool>(impl_, actor_, emitterId_, false,
+                             [](const CornEffectsEmitter& e) { return e.IsFinished(); });
+}
+
+void EffectView::SetFixedSeed(u32 seed) {
+    DriveEmitter(impl_, actor_, emitterId_, [seed](CornEffectsEmitter& e) { e.SetFixedSeed(seed); });
+}
+void EffectView::ClearFixedSeed() {
+    DriveEmitter(impl_, actor_, emitterId_, [](CornEffectsEmitter& e) { e.SetFixedSeed(std::nullopt); });
+}
+void EffectView::Restart() {
+    DriveEmitter(impl_, actor_, emitterId_, [](CornEffectsEmitter& e) { e.Restart(); });
+}
+void EffectView::Stop() {
+    DriveEmitter(impl_, actor_, emitterId_, [](CornEffectsEmitter& e) { e.Stop(); });
+}
+bool EffectView::SetAttribute(const std::string& name, f32 x, f32 y, f32 z, f32 w) {
+    bool set = false;
+    DriveEmitter(impl_, actor_, emitterId_,
+                 [&](CornEffectsEmitter& e) { set = e.SetAttributeOverride(name, {x, y, z, w}); });
+    return set;
+}
+void EffectView::ClearAttributes() {
+    DriveEmitter(impl_, actor_, emitterId_, [](CornEffectsEmitter& e) { e.ClearAttributeOverrides(); });
+}
+u32 EffectView::AttributeCount() const {
+    return ReadEmitter<u32>(impl_, actor_, emitterId_, 0, [](const CornEffectsEmitter& e) {
+        return static_cast<u32>(e.DeclaredAttributes().size());
+    });
+}
+std::string EffectView::AttributeName(u32 i) const {
+    return ReadEmitter<std::string>(impl_, actor_, emitterId_, {}, [i](const CornEffectsEmitter& e) {
+        auto names = e.DeclaredAttributes();
+        return i < names.size() ? std::move(names[i]) : std::string{};
+    });
+}
+
+namespace {
+
+// One logged issue, or @p fallback past the log's end.
+template <class T, class F>
+T ReadIssue(detail::RendererImpl* impl, ActorHandle actor, i32 emitterId, u32 i, T fallback, F&& field) {
+    return ReadEmitter<T>(impl, actor, emitterId, fallback, [&](const CornEffectsEmitter& e) {
+        const auto& issues = e.Issues();
+        return i < issues.size() ? static_cast<T>(field(issues[i])) : fallback;
+    });
+}
+
+using IssueRecord = CornEffectsEmitter::IssueRecord;
+
+} // namespace
+
+u32 EffectView::IssueCount() const {
+    return ReadEmitter<u32>(impl_, actor_, emitterId_, 0,
+                            [](const CornEffectsEmitter& e) { return static_cast<u32>(e.Issues().size()); });
+}
+EffectIssueSeverity EffectView::IssueSeverity(u32 i) const {
+    return ReadIssue(impl_, actor_, emitterId_, i, EffectIssueSeverity::Info,
+                     [](const IssueRecord& r) { return static_cast<EffectIssueSeverity>(r.severity); });
+}
+EffectIssueCategory EffectView::IssueCategory(u32 i) const {
+    return ReadIssue(impl_, actor_, emitterId_, i, EffectIssueCategory::Core,
+                     [](const IssueRecord& r) { return static_cast<EffectIssueCategory>(r.category); });
+}
+u32 EffectView::IssueCode(u32 i) const {
+    return ReadIssue(impl_, actor_, emitterId_, i, u32{0}, [](const IssueRecord& r) { return r.code; });
+}
+std::string EffectView::IssueMessage(u32 i) const {
+    return ReadIssue(impl_, actor_, emitterId_, i, std::string{},
+                     [](const IssueRecord& r) { return r.message; });
+}
+u32 EffectView::IssueRepeats(u32 i) const {
+    return ReadIssue(impl_, actor_, emitterId_, i, u32{0}, [](const IssueRecord& r) { return r.repeats; });
+}
+f32 EffectView::IssueFirstAge(u32 i) const {
+    return ReadIssue(impl_, actor_, emitterId_, i, 0.0f, [](const IssueRecord& r) { return r.firstAge; });
+}
+void EffectView::ClearIssues() {
+    DriveEmitter(impl_, actor_, emitterId_, [](CornEffectsEmitter& e) { e.ClearIssues(); });
+}
+
+u32 EffectView::AssetCount() const {
+    return static_cast<u32>(Svc(impl_).CornEffects().AssetReport(actor_, emitterId_).size());
+}
+std::string EffectView::AssetPath(u32 i) const {
+    auto report = Svc(impl_).CornEffects().AssetReport(actor_, emitterId_);
+    return i < report.size() ? std::move(report[i].path) : std::string{};
+}
+EffectAssetKind EffectView::AssetKind(u32 i) const {
+    const auto report = Svc(impl_).CornEffects().AssetReport(actor_, emitterId_);
+    return i < report.size() ? report[i].kind : EffectAssetKind::Texture;
+}
+EffectAssetState EffectView::AssetState(u32 i) const {
+    const auto report = Svc(impl_).CornEffects().AssetReport(actor_, emitterId_);
+    return i < report.size() ? report[i].state : EffectAssetState::Unknown;
+}
+
+u64 EffectView::DigestCombined() const {
+    return ReadEmitter<u64>(impl_, actor_, emitterId_, 0,
+                            [](const CornEffectsEmitter& e) { return e.DigestCombined(); });
+}
+u64 EffectView::DigestLayer(u32 layer) const {
+    return ReadEmitter<u64>(impl_, actor_, emitterId_, 0,
+                            [layer](const CornEffectsEmitter& e) { return e.DigestLayer(layer); });
+}
+std::string EffectView::InspectParticle(u32 layer, u32 slot) const {
+    return ReadEmitter<std::string>(impl_, actor_, emitterId_, "{}", [&](const CornEffectsEmitter& e) {
+        return e.InspectParticle(layer, slot);
+    });
 }
 
 } // namespace whiteout::flakes

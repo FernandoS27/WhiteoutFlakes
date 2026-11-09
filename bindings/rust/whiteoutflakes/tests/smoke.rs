@@ -124,6 +124,21 @@ fn unknown_actor_handle_is_invalid() {
 }
 
 #[test]
+fn unknown_effect_is_invalid() {
+    // tests/effect_probe.rs drives a real one; it needs a device.
+    let mut r = Renderer::new();
+    let effect = r.effect(9999, 0).unwrap();
+    assert!(!effect.is_valid());
+    assert_eq!(effect.actor(), 9999);
+    assert_eq!(effect.layer_count(), 0);
+    assert!(!effect.bounds().unwrap().valid());
+    assert!(!effect.is_finished());
+    assert_eq!(effect.issue_count(), 0);
+    assert_eq!(effect.asset_count(), 0);
+    assert_eq!(effect.inspect_particle(0, 0), "{}");
+}
+
+#[test]
 fn scene_clock_is_settable() {
     let mut r = Renderer::new();
     let mut scene = r.scene().unwrap();

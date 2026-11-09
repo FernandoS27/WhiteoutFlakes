@@ -14,7 +14,7 @@ compiler and CMake and nothing else.
 
 ```toml
 [dependencies]
-whiteoutflakes = "0.4"
+whiteoutflakes = "0.5"
 ```
 
 That builds the C++ renderer from source through CMake — a C++20
@@ -30,13 +30,13 @@ compiler and about three minutes, no submodules, no vcpkg, no SDKs.
 | `webgpu` | | WebGPU backend; Windows-only here, and needs `WHITEOUTFLAKES_DAWN_DIR` |
 
 ```toml
-whiteoutflakes = { version = "0.4", features = ["d3d12"] }
+whiteoutflakes = { version = "0.5", features = ["d3d12"] }
 ```
 
 On macOS the default `d3d11` is dead weight; swap it for `metal`:
 
 ```toml
-whiteoutflakes = { version = "0.4", default-features = false, features = ["metal", "casc", "bundled-whiteoutlib"] }
+whiteoutflakes = { version = "0.5", default-features = false, features = ["metal", "casc", "bundled-whiteoutlib"] }
 ```
 
 Each backend brings its own prebuilt shader pack as a separate crate — the
@@ -70,9 +70,9 @@ defined in both archives, with the linker silently picking one. Switch
 this crate to the copy `whiteoutlib` already built:
 
 ```toml
-whiteoutflakes = { version = "0.4", default-features = false,
+whiteoutflakes = { version = "0.5", default-features = false,
                    features = ["d3d11", "casc", "system-whiteoutlib"] }
-whiteoutlib    = { version = "0.2", features = ["casc"] }
+whiteoutlib    = { version = "0.3", features = ["casc"] }
 ```
 
 Both must agree on `casc` — the renderer compiles against headers gated on
@@ -208,6 +208,16 @@ crate's runtime helpers are named `whiteout_flakes_Bytes_free` /
 function that allocated it.
 
 ## Breaking changes
+
+### 0.5.0 — none
+
+Additive only. `Renderer::effect(actor, emitter_id)` returns an
+`EffectView` onto one corn emitter: per-layer alive and spawned counts and
+bounds (live and dying instances together, so a stopped effect's tail
+shows), whether it is running or has finished, the runtime's issues, the
+files it names and whether each resolved, a state digest and one particle
+as JSON; and a fixed seed, `restart`, `stop` and held attributes to drive
+it with.
 
 ### 0.4.0 — `AssetsViewKind` renamed and renumbered
 

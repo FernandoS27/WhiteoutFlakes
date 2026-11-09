@@ -17,6 +17,7 @@
 #include "actor_view.h"
 #include "content_provider.h"
 #include "display.h"
+#include "effect_view.h"
 #include "enums.h"
 #include "frame_state.h"
 #include "model_data.h"
@@ -74,6 +75,12 @@ public:
     /// @brief Per-actor view. Returns an invalid view
     ///        (`IsValid() == false`) for unknown handles.
     ActorView Actor(ActorHandle h);
+
+    /// @brief View onto corn emitter @p emitterId of @p actor: its per-layer
+    ///        counts, issues and assets, and the seed, attributes and stop a
+    ///        probe drives it with. Returns an invalid view
+    ///        (`IsValid() == false`) when the actor has no such emitter.
+    EffectView Effect(ActorHandle actor, i32 emitterId);
 
     /// @brief Replace the sound emitter.
     ///

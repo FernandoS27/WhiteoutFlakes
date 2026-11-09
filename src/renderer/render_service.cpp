@@ -2185,34 +2185,33 @@ void RenderService::PumpAssetsViaProvider() {
             provider->SetArtTier(need.tier);
         std::vector<u8> bytes;
         std::string ext;
+        bool read = false;
         if (ref.IsFileId()) {
             // A fileDataID resolves in the root manifest or not at all —
             // none of the fallbacks below mean anything for one. There is
             // no mod prefix to strip and no extension to swap, because
             // there is no name.
             auto data = provider->ReadFile(ref, &ext);
-            if (!data || data->empty())
-                return;
-            bytes = std::move(*data);
+            read = data && !data->empty();
+            if (read)
+                bytes = std::move(*data);
         } else if (kind == assets::AssetKind::Texture) {
-            if (!readWithModPrefixFallback(ref.path, bytes, ext))
-                return;
+            read = readWithModPrefixFallback(ref.path, bytes, ext);
         } else if (kind == assets::AssetKind::Effect) {
-            if (!readParticleWithAltExt(ref.path, bytes, ext))
-                return;
+            read = readParticleWithAltExt(ref.path, bytes, ext);
         } else if (kind == assets::AssetKind::Model) {
             // MDX child reads ride the same content-provider path the
             // top-level SpawnUnit uses — alt-extension synonyms (.mdx
             // ↔ .mdl) are already handled inside FileContentProvider.
-            if (!readWithModPrefixFallback(ref.path, bytes, ext))
-                return;
+            read = readWithModPrefixFallback(ref.path, bytes, ext);
         } else {
             return;
         }
-        impl_->assets_->ApplyPreparedFor(
-            kind, subKind, ref, need.tier,
-            std::span<const u8>(bytes.data(), bytes.size()),
-            ext);
+        // A miss is remembered, so a host can tell "not found" from "not
+        // asked for yet" (EffectView::AssetState).
+        if (!read || !impl_->assets_->ApplyPreparedFor(kind, subKind, ref, need.tier,
+                                                        std::span<const u8>(bytes.data(), bytes.size()), ext))
+            impl_->assets_->MarkMissing(kind, subKind, ref, need.tier);
     });
     // Re-impose the active scene's tier after serving mixed-tier needs, so
     // reads outside the pump see the state SetActiveScene armed.

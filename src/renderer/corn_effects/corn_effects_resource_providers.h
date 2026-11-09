@@ -23,6 +23,7 @@
 // does for a missing descriptor.
 // ============================================================================
 
+#include "whiteout/flakes/effect_view.h"
 #include "whiteout/flakes/types.h"
 
 #include <cornflakes/interface/asset/mesh_provider.hpp>
@@ -59,6 +60,10 @@ public:
         return readMesh(path);
     }
 
+    /// @brief What the cache holds for @p path: a hit, the cached miss, or
+    ///        nothing yet (Unknown), since it fills only as runtimes bind.
+    EffectAssetState Lookup(std::string_view path) const;
+
 private:
     mutable std::mutex mutex_;
     io::IContentProvider* content_ = nullptr;
@@ -84,6 +89,9 @@ public:
     void SetContentProvider(io::IContentProvider* content);
 
     ::whiteout::cornflakes::TextureImageDesc readTexture(std::string_view path) override;
+
+    /// @brief As CornEffectsMeshProvider::Lookup.
+    EffectAssetState Lookup(std::string_view path) const;
 
 private:
     struct Image {

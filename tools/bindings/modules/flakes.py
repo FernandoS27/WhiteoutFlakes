@@ -36,6 +36,7 @@ CONFIG = ModuleConfig(
         'include/whiteout/flakes/util/replaceable_paths.h',
         'include/whiteout/flakes/views.h',
         'include/whiteout/flakes/actor_view.h',
+        'include/whiteout/flakes/effect_view.h',
         'include/whiteout/flakes/renderer.h',
         'include/whiteout/flakes/storage_browser.h',
     ],

@@ -72,8 +72,11 @@ mpq = ["whiteoutlib?/mpq"]
 #
 # Features are additive, so enabling both is legal; `system-whiteoutlib`
 # wins, since the whole point is that the vendored copy stops being built.
+#
+# The renderer's WEM import bakes stages and soft bodies, which live in
+# WhiteoutLib's edit module, so it has to be built over there too.
 bundled-whiteoutlib = []
-system-whiteoutlib  = ["dep:whiteoutlib"]
+system-whiteoutlib  = ["dep:whiteoutlib", "whiteoutlib/wem-edit"]
 
 [dependencies]
 # A regular dependency, not a build-dependency: `DEP_WHITEOUT_NATIVE_*`
@@ -90,7 +93,7 @@ system-whiteoutlib  = ["dep:whiteoutlib"]
 #
 #   [patch.crates-io]
 #   whiteoutlib = { path = "../../externals/WhiteoutLib/bindings/rust/whiteout" }
-whiteoutlib = { version = "0.2.1", optional = true }
+whiteoutlib = { version = "0.3.0", optional = true }
 
 [build-dependencies]
 cmake = "0.1"

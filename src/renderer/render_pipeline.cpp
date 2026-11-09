@@ -919,6 +919,11 @@ void RenderPipeline::PrepareRibbons(std::vector<RibbonDrawUnit>& out, bls::Frame
     std::vector<Vertex> verts;
     std::vector<renderer::sc2::M3WorldVertex> sc2Verts;
     std::vector<ribbon::RibbonDrawList> drawLists;
+#if WDX_ENABLE_M3
+    const bool m3Strips = impl_->m3Shading_ != nullptr;
+#else
+    const bool m3Strips = false;
+#endif
     for (u32 h : ribbonActors) {
         auto* mi = rs_.Scene().Actors().Find(h);
         if (!mi || !rs_.Ribbons().HasEmittersForModel(h) || mi->parentVisibility <= 0.02f || mi->viewCulled)
@@ -928,8 +933,7 @@ void RenderPipeline::PrepareRibbons(std::vector<RibbonDrawUnit>& out, bls::Frame
         drawLists.clear();
         // SC2 strips go to their own stream, the M3 material's vertex, when
         // that material can draw them.
-        rs_.Ribbons().BuildGeometry(h, buildCtx, verts, drawLists,
-                                    impl_->m3Shading_ ? &sc2Verts : nullptr);
+        rs_.Ribbons().BuildGeometry(h, buildCtx, verts, drawLists, m3Strips ? &sc2Verts : nullptr);
         const i32 vertCount = (i32)verts.size();
         if (vertCount <= 0 && sc2Verts.empty())
             continue;

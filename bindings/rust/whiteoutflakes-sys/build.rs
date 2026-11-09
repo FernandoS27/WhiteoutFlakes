@@ -296,9 +296,11 @@ fn build_from_source(vendor: &Path) {
             );
         }
 
-        // WhiteoutLib ships two archives: `whiteout_native_static` for the C
-        // ABI and `whiteout_lib` for the C++ behind it. This crate's objects
-        // reference the C++ directly, so it has to ask for both.
+        // WhiteoutLib ships `whiteout_native_static` for the C ABI and an
+        // archive per module for the C++ behind it, which whiteoutlib >= 0.3
+        // names in `DEP_WHITEOUT_NATIVE_STATIC_LIBS` (before its module split
+        // that was the one `whiteout_lib`). This crate's objects reference
+        // the C++ directly, so it has to ask for all of them.
         //
         // whiteoutlib's build script names them too, but that is not enough
         // to rely on. A build script's `-l` rides on its crate's rlib and
@@ -315,13 +317,19 @@ fn build_from_source(vendor: &Path) {
         // come first. MSVC does not care, so getting this wrong would
         // survive local testing here and fail on Linux.
         println!("cargo:rustc-link-lib=static=whiteout_native_static");
-        if cfg!(feature = "casc") {
-            println!("cargo:rustc-link-lib=static=whiteout_casc");
+        if let Ok(libs) = env::var("DEP_WHITEOUT_NATIVE_STATIC_LIBS") {
+            for lib in libs.split(',').filter(|l| !l.is_empty()) {
+                println!("cargo:rustc-link-lib=static={lib}");
+            }
+        } else {
+            if cfg!(feature = "casc") {
+                println!("cargo:rustc-link-lib=static=whiteout_casc");
+            }
+            if cfg!(feature = "mpq") {
+                println!("cargo:rustc-link-lib=static=whiteout_mpq");
+            }
+            println!("cargo:rustc-link-lib=static=whiteout_lib");
         }
-        if cfg!(feature = "mpq") {
-            println!("cargo:rustc-link-lib=static=whiteout_mpq");
-        }
-        println!("cargo:rustc-link-lib=static=whiteout_lib");
         if let Ok(dir) = env::var("DEP_WHITEOUT_NATIVE_LIB_DIR") {
             println!("cargo:rustc-link-search=native={dir}");
         }

@@ -19,6 +19,7 @@
 #include <whiteout/flakes/util/replaceable_paths.h>
 #include <whiteout/flakes/views.h>
 #include <whiteout/flakes/actor_view.h>
+#include <whiteout/flakes/effect_view.h>
 #include <whiteout/flakes/renderer.h>
 #include <whiteout/flakes/storage_browser.h>
 
@@ -1251,6 +1252,232 @@ struct whiteout_StringList* whiteout_flakes_FlakesActorView_ChildModelPaths(cons
 }
 } // extern "C"
 
+// ── FlakesEffectBounds ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_FlakesEffectBounds* whiteout_flakes_FlakesEffectBounds_new(void) {
+    return reinterpret_cast<whiteout_FlakesEffectBounds*>(new whiteout::flakes::EffectBounds());
+}
+
+void whiteout_flakes_FlakesEffectBounds_delete(whiteout_FlakesEffectBounds* self) {
+    delete reinterpret_cast<whiteout::flakes::EffectBounds*>(self);
+}
+
+int32_t whiteout_flakes_FlakesEffectBounds_get_valid(const whiteout_FlakesEffectBounds* self) {
+    return reinterpret_cast<const whiteout::flakes::EffectBounds*>(self)->valid;
+}
+
+void whiteout_flakes_FlakesEffectBounds_set_valid(whiteout_FlakesEffectBounds* self, int32_t value) {
+    reinterpret_cast<whiteout::flakes::EffectBounds*>(self)->valid = value;
+}
+
+float whiteout_flakes_FlakesEffectBounds_get_minX(const whiteout_FlakesEffectBounds* self) {
+    return reinterpret_cast<const whiteout::flakes::EffectBounds*>(self)->minX;
+}
+
+void whiteout_flakes_FlakesEffectBounds_set_minX(whiteout_FlakesEffectBounds* self, float value) {
+    reinterpret_cast<whiteout::flakes::EffectBounds*>(self)->minX = value;
+}
+
+float whiteout_flakes_FlakesEffectBounds_get_minY(const whiteout_FlakesEffectBounds* self) {
+    return reinterpret_cast<const whiteout::flakes::EffectBounds*>(self)->minY;
+}
+
+void whiteout_flakes_FlakesEffectBounds_set_minY(whiteout_FlakesEffectBounds* self, float value) {
+    reinterpret_cast<whiteout::flakes::EffectBounds*>(self)->minY = value;
+}
+
+float whiteout_flakes_FlakesEffectBounds_get_minZ(const whiteout_FlakesEffectBounds* self) {
+    return reinterpret_cast<const whiteout::flakes::EffectBounds*>(self)->minZ;
+}
+
+void whiteout_flakes_FlakesEffectBounds_set_minZ(whiteout_FlakesEffectBounds* self, float value) {
+    reinterpret_cast<whiteout::flakes::EffectBounds*>(self)->minZ = value;
+}
+
+float whiteout_flakes_FlakesEffectBounds_get_maxX(const whiteout_FlakesEffectBounds* self) {
+    return reinterpret_cast<const whiteout::flakes::EffectBounds*>(self)->maxX;
+}
+
+void whiteout_flakes_FlakesEffectBounds_set_maxX(whiteout_FlakesEffectBounds* self, float value) {
+    reinterpret_cast<whiteout::flakes::EffectBounds*>(self)->maxX = value;
+}
+
+float whiteout_flakes_FlakesEffectBounds_get_maxY(const whiteout_FlakesEffectBounds* self) {
+    return reinterpret_cast<const whiteout::flakes::EffectBounds*>(self)->maxY;
+}
+
+void whiteout_flakes_FlakesEffectBounds_set_maxY(whiteout_FlakesEffectBounds* self, float value) {
+    reinterpret_cast<whiteout::flakes::EffectBounds*>(self)->maxY = value;
+}
+
+float whiteout_flakes_FlakesEffectBounds_get_maxZ(const whiteout_FlakesEffectBounds* self) {
+    return reinterpret_cast<const whiteout::flakes::EffectBounds*>(self)->maxZ;
+}
+
+void whiteout_flakes_FlakesEffectBounds_set_maxZ(whiteout_FlakesEffectBounds* self, float value) {
+    reinterpret_cast<whiteout::flakes::EffectBounds*>(self)->maxZ = value;
+}
+
+} // extern "C"
+
+// ── FlakesEffectView ─────────────────────────────────────────────────
+
+extern "C" {
+
+void whiteout_flakes_FlakesEffectView_delete(whiteout_FlakesEffectView* self) {
+    delete reinterpret_cast<whiteout::flakes::EffectView*>(self);
+}
+
+int32_t whiteout_flakes_FlakesEffectView_IsValid(const whiteout_FlakesEffectView* self) {
+    return reinterpret_cast<const whiteout::flakes::EffectView*>(self)->IsValid();
+}
+
+uint32_t whiteout_flakes_FlakesEffectView_Actor(const whiteout_FlakesEffectView* self) {
+    return reinterpret_cast<const whiteout::flakes::EffectView*>(self)->Actor();
+}
+
+int32_t whiteout_flakes_FlakesEffectView_EmitterId(const whiteout_FlakesEffectView* self) {
+    return reinterpret_cast<const whiteout::flakes::EffectView*>(self)->EmitterId();
+}
+
+uint32_t whiteout_flakes_FlakesEffectView_LayerCount(const whiteout_FlakesEffectView* self) {
+    return reinterpret_cast<const whiteout::flakes::EffectView*>(self)->LayerCount();
+}
+
+whiteout_CString whiteout_flakes_FlakesEffectView_LayerName(const whiteout_FlakesEffectView* self, uint32_t layer) {
+    return wrapCString(reinterpret_cast<const whiteout::flakes::EffectView*>(self)->LayerName(layer));
+}
+
+uint32_t whiteout_flakes_FlakesEffectView_AliveCount(const whiteout_FlakesEffectView* self, uint32_t layer) {
+    return reinterpret_cast<const whiteout::flakes::EffectView*>(self)->AliveCount(layer);
+}
+
+uint64_t whiteout_flakes_FlakesEffectView_SpawnedTotal(const whiteout_FlakesEffectView* self, uint32_t layer) {
+    return reinterpret_cast<const whiteout::flakes::EffectView*>(self)->SpawnedTotal(layer);
+}
+
+uint32_t whiteout_flakes_FlakesEffectView_PoolSize(const whiteout_FlakesEffectView* self, uint32_t layer) {
+    return reinterpret_cast<const whiteout::flakes::EffectView*>(self)->PoolSize(layer);
+}
+
+struct whiteout_FlakesEffectBounds* whiteout_flakes_FlakesEffectView_LayerBounds(const whiteout_FlakesEffectView* self, uint32_t layer) {
+    return reinterpret_cast<struct whiteout_FlakesEffectBounds*>(
+        new whiteout::flakes::EffectBounds(reinterpret_cast<const whiteout::flakes::EffectView*>(self)->LayerBounds(layer)));
+}
+
+struct whiteout_FlakesEffectBounds* whiteout_flakes_FlakesEffectView_Bounds(const whiteout_FlakesEffectView* self) {
+    return reinterpret_cast<struct whiteout_FlakesEffectBounds*>(
+        new whiteout::flakes::EffectBounds(reinterpret_cast<const whiteout::flakes::EffectView*>(self)->Bounds()));
+}
+
+float whiteout_flakes_FlakesEffectView_EffectAge(const whiteout_FlakesEffectView* self) {
+    return reinterpret_cast<const whiteout::flakes::EffectView*>(self)->EffectAge();
+}
+
+int32_t whiteout_flakes_FlakesEffectView_IsRunning(const whiteout_FlakesEffectView* self) {
+    return reinterpret_cast<const whiteout::flakes::EffectView*>(self)->IsRunning();
+}
+
+int32_t whiteout_flakes_FlakesEffectView_IsFinished(const whiteout_FlakesEffectView* self) {
+    return reinterpret_cast<const whiteout::flakes::EffectView*>(self)->IsFinished();
+}
+
+void whiteout_flakes_FlakesEffectView_SetFixedSeed(whiteout_FlakesEffectView* self, uint32_t seed) {
+    reinterpret_cast<whiteout::flakes::EffectView*>(self)->SetFixedSeed(seed);
+}
+
+void whiteout_flakes_FlakesEffectView_ClearFixedSeed(whiteout_FlakesEffectView* self) {
+    reinterpret_cast<whiteout::flakes::EffectView*>(self)->ClearFixedSeed();
+}
+
+void whiteout_flakes_FlakesEffectView_Restart(whiteout_FlakesEffectView* self) {
+    reinterpret_cast<whiteout::flakes::EffectView*>(self)->Restart();
+}
+
+void whiteout_flakes_FlakesEffectView_Stop(whiteout_FlakesEffectView* self) {
+    reinterpret_cast<whiteout::flakes::EffectView*>(self)->Stop();
+}
+
+int32_t whiteout_flakes_FlakesEffectView_SetAttribute(whiteout_FlakesEffectView* self, const char* name, float x, float y, float z, float w) {
+    return reinterpret_cast<whiteout::flakes::EffectView*>(self)->SetAttribute(std::string(name ? name : ""), x, y, z, w);
+}
+
+void whiteout_flakes_FlakesEffectView_ClearAttributes(whiteout_FlakesEffectView* self) {
+    reinterpret_cast<whiteout::flakes::EffectView*>(self)->ClearAttributes();
+}
+
+uint32_t whiteout_flakes_FlakesEffectView_AttributeCount(const whiteout_FlakesEffectView* self) {
+    return reinterpret_cast<const whiteout::flakes::EffectView*>(self)->AttributeCount();
+}
+
+whiteout_CString whiteout_flakes_FlakesEffectView_AttributeName(const whiteout_FlakesEffectView* self, uint32_t i) {
+    return wrapCString(reinterpret_cast<const whiteout::flakes::EffectView*>(self)->AttributeName(i));
+}
+
+uint32_t whiteout_flakes_FlakesEffectView_IssueCount(const whiteout_FlakesEffectView* self) {
+    return reinterpret_cast<const whiteout::flakes::EffectView*>(self)->IssueCount();
+}
+
+int32_t whiteout_flakes_FlakesEffectView_IssueSeverity(const whiteout_FlakesEffectView* self, uint32_t i) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::flakes::EffectView*>(self)->IssueSeverity(i));
+}
+
+int32_t whiteout_flakes_FlakesEffectView_IssueCategory(const whiteout_FlakesEffectView* self, uint32_t i) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::flakes::EffectView*>(self)->IssueCategory(i));
+}
+
+uint32_t whiteout_flakes_FlakesEffectView_IssueCode(const whiteout_FlakesEffectView* self, uint32_t i) {
+    return reinterpret_cast<const whiteout::flakes::EffectView*>(self)->IssueCode(i);
+}
+
+whiteout_CString whiteout_flakes_FlakesEffectView_IssueMessage(const whiteout_FlakesEffectView* self, uint32_t i) {
+    return wrapCString(reinterpret_cast<const whiteout::flakes::EffectView*>(self)->IssueMessage(i));
+}
+
+uint32_t whiteout_flakes_FlakesEffectView_IssueRepeats(const whiteout_FlakesEffectView* self, uint32_t i) {
+    return reinterpret_cast<const whiteout::flakes::EffectView*>(self)->IssueRepeats(i);
+}
+
+float whiteout_flakes_FlakesEffectView_IssueFirstAge(const whiteout_FlakesEffectView* self, uint32_t i) {
+    return reinterpret_cast<const whiteout::flakes::EffectView*>(self)->IssueFirstAge(i);
+}
+
+void whiteout_flakes_FlakesEffectView_ClearIssues(whiteout_FlakesEffectView* self) {
+    reinterpret_cast<whiteout::flakes::EffectView*>(self)->ClearIssues();
+}
+
+uint32_t whiteout_flakes_FlakesEffectView_AssetCount(const whiteout_FlakesEffectView* self) {
+    return reinterpret_cast<const whiteout::flakes::EffectView*>(self)->AssetCount();
+}
+
+whiteout_CString whiteout_flakes_FlakesEffectView_AssetPath(const whiteout_FlakesEffectView* self, uint32_t i) {
+    return wrapCString(reinterpret_cast<const whiteout::flakes::EffectView*>(self)->AssetPath(i));
+}
+
+int32_t whiteout_flakes_FlakesEffectView_AssetKind(const whiteout_FlakesEffectView* self, uint32_t i) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::flakes::EffectView*>(self)->AssetKind(i));
+}
+
+int32_t whiteout_flakes_FlakesEffectView_AssetState(const whiteout_FlakesEffectView* self, uint32_t i) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::flakes::EffectView*>(self)->AssetState(i));
+}
+
+uint64_t whiteout_flakes_FlakesEffectView_DigestCombined(const whiteout_FlakesEffectView* self) {
+    return reinterpret_cast<const whiteout::flakes::EffectView*>(self)->DigestCombined();
+}
+
+uint64_t whiteout_flakes_FlakesEffectView_DigestLayer(const whiteout_FlakesEffectView* self, uint32_t layer) {
+    return reinterpret_cast<const whiteout::flakes::EffectView*>(self)->DigestLayer(layer);
+}
+
+whiteout_CString whiteout_flakes_FlakesEffectView_InspectParticle(const whiteout_FlakesEffectView* self, uint32_t layer, uint32_t slot) {
+    return wrapCString(reinterpret_cast<const whiteout::flakes::EffectView*>(self)->InspectParticle(layer, slot));
+}
+
+} // extern "C"
+
 // ── FlakesRenderer ─────────────────────────────────────────────────
 
 extern "C" {
@@ -1330,6 +1557,11 @@ struct whiteout_FlakesPlaybackView* whiteout_flakes_FlakesRenderer_Playback(whit
 struct whiteout_FlakesActorView* whiteout_flakes_FlakesRenderer_Actor(whiteout_FlakesRenderer* self, uint32_t h) {
     return reinterpret_cast<struct whiteout_FlakesActorView*>(
         new whiteout::flakes::ActorView(reinterpret_cast<whiteout::flakes::Renderer*>(self)->Actor(h)));
+}
+
+struct whiteout_FlakesEffectView* whiteout_flakes_FlakesRenderer_Effect(whiteout_FlakesRenderer* self, uint32_t actor, int32_t emitterId) {
+    return reinterpret_cast<struct whiteout_FlakesEffectView*>(
+        new whiteout::flakes::EffectView(reinterpret_cast<whiteout::flakes::Renderer*>(self)->Effect(actor, emitterId)));
 }
 
 void whiteout_flakes_FlakesRenderer_Tick(whiteout_FlakesRenderer* self, float dt) {

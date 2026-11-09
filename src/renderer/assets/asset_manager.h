@@ -200,6 +200,13 @@ public:
     ///        deals in paths and nothing else.
     bool IsTextureCached(std::string_view path) const;
 
+    /// @brief Where a path stands, over every slot of @p kind that serves it
+    ///        (any sub-kind, colour space or tier): loaded by any, else missing
+    ///        for any (see MarkMissing), else waiting on the host, else never
+    ///        acquired.
+    enum class FetchState : u8 { Unrequested, Pending, Loaded, Missing };
+    FetchState FetchStateOf(AssetKind kind, std::string_view path) const;
+
     /// @brief Monotonic counter bumped each time a slot's payload swaps.
     ///        Consumers cache the last-seen generation to detect changes
     ///        without comparing handles.
@@ -253,6 +260,12 @@ public:
     ///        textures that couldn't be found under the old paths get another
     ///        chance without an app restart. Returns the count re-queued.
     std::size_t RetryUnloaded();
+
+    /// @brief The host could not fetch @p ref, or could not decode it, for
+    ///        the slots of (@p kind, @p subKind, @p tier): they keep the
+    ///        placeholder, and FetchStateOf reports them missing until a
+    ///        RetryUnloaded re-queues them.
+    void MarkMissing(AssetKind kind, AssetSubKind subKind, const ContentRef& ref, Wc3ArtTier tier);
 
     /// @brief Number of refs currently queued in the needs list.
     std::size_t PendingNeedsCount() const;
@@ -343,6 +356,8 @@ private:
         u32       refCount  = 0;
         u32       generation = 0;
         bool      loaded    = false;
+        // The host's fetch or decode failed (MarkMissing).
+        bool      missing   = false;
         // Render-mode colour-space captured when the slot was first Acquired
         // (i.e. the acquiring model's mode). The texture is decoded under THIS,
         // not the global mode live at decode time — decode is async and the

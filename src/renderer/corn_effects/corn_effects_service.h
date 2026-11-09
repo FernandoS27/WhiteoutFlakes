@@ -5,6 +5,7 @@
 #include "renderer/corn_effects/corn_effects_resource_providers.h"
 #include "renderer/particle/output/particle_output.h"
 #include "renderer/types.h"
+#include "whiteout/flakes/effect_view.h"
 #include "whiteout/flakes/types.h"
 
 #include <cornflakes/interface/core/arena.hpp>
@@ -167,13 +168,33 @@ public:
     static std::vector<std::string> ExtractDiffuseTexturePaths(
         const ::whiteout::cornflakes::EffectAssetModel& model);
 
-    /// Every file an effect's renderers name: the textures (diffuse, the lit
-    /// maps, the AlphaRemap map) and the models of its Mesh renderers.
-    struct EffectAssetPaths {
-        std::vector<std::string> textures;
-        std::vector<std::string> models;
-    };
+    /// Every file an effect names: its renderers' textures (diffuse, the lit
+    /// maps, the AlphaRemap map) and Mesh renderer models, then its samplers'
+    /// images, meshes and vector fields.
     static EffectAssetPaths ExtractAssetPaths(const ::whiteout::cornflakes::EffectAssetModel& model);
+
+    /// @brief Run @p f on one emitter under the service lock, for a host that
+    ///        reads or drives it (EffectView). False when there is none.
+    template <class F>
+    bool WithEmitter(ActorId model, i32 emitterId, F&& f) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto it = emitters_.find({model, emitterId});
+        if (it == emitters_.end())
+            return false;
+        f(*it->second);
+        return true;
+    }
+
+    /// One file an emitter's effect names, and whether it was found where it
+    /// is read: a renderer's file by the AssetManager the draw takes it from,
+    /// a sampler's by the provider the simulation binds it through.
+    struct AssetStatus {
+        std::string path;
+        EffectAssetKind kind = EffectAssetKind::Texture;
+        EffectAssetState state = EffectAssetState::Unknown;
+    };
+    /// Empty when the emitter is missing or its effect has not loaded.
+    std::vector<AssetStatus> AssetReport(ActorId model, i32 emitterId);
 
     /// Whether a live effect fades against the scene's depth (`SoftParticles`),
     /// which a frame that keeps no copy of it then makes one for.

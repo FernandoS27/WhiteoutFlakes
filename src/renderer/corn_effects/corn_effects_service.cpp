@@ -719,15 +719,18 @@ void CornEffectsService::ReleaseGpuResources() {
     }
 }
 
-CornEffectsService::EffectAssetPaths CornEffectsService::ExtractAssetPaths(
+EffectAssetPaths CornEffectsService::ExtractAssetPaths(
     const ::whiteout::cornflakes::EffectAssetModel& model) {
+    namespace cf = ::whiteout::cornflakes;
     EffectAssetPaths out;
-    ::whiteout::cornflakes::ExpandingArena bindArena(std::size_t{1U} << 16);
-    ::whiteout::cornflakes::IssueBag issues;
-    ::whiteout::cornflakes::EffectBinder binder;
-    auto plan = binder.bind(model, ::whiteout::cornflakes::EffectId{0}, bindArena, issues);
+    cf::ExpandingArena bindArena(std::size_t{1U} << 16);
+    cf::IssueBag issues;
+    cf::EffectBinder binder;
+    auto plan = binder.bind(model, cf::EffectId{0}, bindArena, issues);
     if (!plan.has_value() || issues.hasFatal())
         return out;
+    // One list per place a file is read from. A path the renderers draw keeps
+    // that entry alone: what the draw got is what shows.
     std::unordered_set<std::string> seen;
     const auto add = [&](std::vector<std::string>& to, std::string_view path) {
         if (!path.empty() && seen.insert(std::string(path)).second)
@@ -742,6 +745,62 @@ CornEffectsService::EffectAssetPaths CornEffectsService::ExtractAssetPaths(
             add(out.models, rr.meshPath);
         }
     }
+    for (const auto& lp : plan->layers) {
+        for (const auto& sampler : lp.samplers) {
+            if (sampler.kind == cf::SamplerKind::Texture)
+                add(out.samplerTextures, sampler.texture.textureResource);
+            else if (sampler.kind == cf::SamplerKind::Shape && sampler.shape.type == cf::ShapeType::Mesh)
+                add(out.samplerMeshes, sampler.shape.meshResource);
+            else if (sampler.kind == cf::SamplerKind::Turbulence &&
+                     sampler.turbulence.dataSource == cf::TurbulenceDataSource::External)
+                add(out.vectorFields, sampler.turbulence.vectorField.resource);
+        }
+    }
+    return out;
+}
+
+std::vector<CornEffectsService::AssetStatus> CornEffectsService::AssetReport(ActorId model, i32 emitterId) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<AssetStatus> out;
+    const auto it = emitters_.find({model, emitterId});
+    if (it == emitters_.end())
+        return out;
+    CornEffectsEmitter& em = *it->second;
+    const auto* asset = em.PollAssetModel();
+    if (!asset)
+        return out;
+    // The bind behind the paths is the costly part, and a host asks once per
+    // entry: read them once per model.
+    if (em.assetPathsModel_ != asset) {
+        em.assetPaths_ = ExtractAssetPaths(*asset);
+        em.assetPathsModel_ = asset;
+    }
+    const EffectAssetPaths& paths = em.assetPaths_;
+
+    const auto drawn = [&](assets::AssetKind kind) {
+        return [&em, kind](const std::string& path) {
+            switch (em.assets_.FetchStateOf(kind, path)) {
+            case assets::AssetManager::FetchState::Loaded:
+                return EffectAssetState::Resolved;
+            case assets::AssetManager::FetchState::Missing:
+                return EffectAssetState::Missing;
+            default:
+                return EffectAssetState::Unknown;
+            }
+        };
+    };
+    const auto add = [&](const std::vector<std::string>& from, EffectAssetKind kind, auto&& stateOf) {
+        for (const std::string& path : from)
+            out.push_back({path, kind, stateOf(path)});
+    };
+    add(paths.textures, EffectAssetKind::Texture, drawn(assets::AssetKind::Texture));
+    add(paths.models, EffectAssetKind::Model, drawn(assets::AssetKind::Model));
+    add(paths.samplerTextures, EffectAssetKind::Texture,
+        [this](const std::string& path) { return textureProvider_.Lookup(path); });
+    add(paths.samplerMeshes, EffectAssetKind::Model,
+        [this](const std::string& path) { return meshProvider_.Lookup(path); });
+    add(paths.vectorFields, EffectAssetKind::VectorField,
+        [this](const std::string& path) { return meshProvider_.Lookup(path); });
     return out;
 }
 
