@@ -1,0 +1,61 @@
+name: Metal shaders
+
+# The engine shaders' Metal libraries, which only Xcode compiles. A
+# whiteoutflakes-sys release merges them in on Windows:
+#   gh run download <run> -n metal-shaders -D <dir>
+#   scripts\vendor-rust.ps1 -ShaderDirs <dir>
+# Manual-only: Actions tab → "Run workflow", or `gh workflow run metal-shaders.yml`.
+on:
+  workflow_dispatch:
+
+jobs:
+  metal:
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      # Only slangc is needed: the SDK's core component, at the viewer jobs' pin.
+      - name: Install slangc
+        env:
+          VULKAN_SDK_VERSION: "1.4.341.0"
+        run: |
+          set -e
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o sdk.zip "https://sdk.lunarg.com/sdk/download/${VULKAN_SDK_VERSION}/mac/vulkansdk-macos-${VULKAN_SDK_VERSION}.zip"
+          unzip -q sdk.zip
+          APP="$(ls -d *.app | head -1)"
+          "$APP/Contents/MacOS/$(ls "$APP/Contents/MacOS" | head -1)" \
+            --root "$HOME/VulkanSDK" --accept-licenses --default-answer --confirm-command \
+            install com.lunarg.vulkan.core copy_only=1
+          echo "$HOME/VulkanSDK/macOS/bin" >> "$GITHUB_PATH"
+
+      # Xcode 26 ships the Metal compiler as a separate component. Only the
+      # .metallib outputs are built: the shader target would go on to pack every
+      # API's blobs into compiled_shaders.h, a slow serial CMake script this job
+      # has no use for, and only Ninja can be asked for single outputs.
+      - name: Compile
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: |
+          xcrun -f metal > /dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+          brew install ninja
+          cmake -S . -B build -G Ninja \
+            -DWDX_BUILD_WC3_SHADERS=OFF \
+            -DWDX_USE_PREBUILT_SHADERS=ON \
+            -DWDX_BUILD_WC3_DEBUG_SHADERS=OFF \
+            -DWDX_ENABLE_TRACY=OFF \
+            -DWDX_BUILD_MAX_PLUGIN=OFF \
+            -DWDX_ENABLE_METAL=ON
+          ninja -C build $(ninja -C build -t targets all | sed -n 's/^\(shaders\/[^:]*\.metallib\):.*/\1/p')
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: metal-shaders
+          path: build/shaders/*.metallib
+          if-no-files-found: error
+          retention-days: 7

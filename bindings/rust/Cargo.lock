@@ -1543,7 +1543,7 @@ version = "0.3.0"
 
 [[package]]
 name = "whiteoutflakes-sys"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "cmake",
  "whiteoutflakes-shaders-d3d11",

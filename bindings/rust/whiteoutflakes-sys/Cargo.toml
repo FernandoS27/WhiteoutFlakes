@@ -10,7 +10,8 @@ build       = "build.rs"
 # so `whiteoutflakes` can read this build script's DEP_WHITEOUTFLAKES_*
 # metadata (that mechanism only works through a `links` crate).
 links       = "whiteoutflakes"
-version.workspace      = true
+# Ahead of the workspace: 0.5.1 is 0.5.0 with the Metal shaders it lacked.
+version                = "0.5.1"
 edition.workspace      = true
 rust-version.workspace = true
 license.workspace      = true
