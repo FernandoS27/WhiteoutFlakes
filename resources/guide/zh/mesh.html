@@ -375,6 +375,7 @@
       <tr><td><span class="ui">转为四边形</span></td><td>将成对的三角形合并为四边形，保留文件原有的三角形</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">重新拓扑</span></td><td>将网格重建为贴合其形状的整洁四边形，并保留 UV、蒙皮和硬边。在后台运行。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">合并</span></td><td>将选中的网格合并到主网格：成为一个网格，使用主网格的材质、颜色和标志</td><td></td></tr>
+      <tr><td><span class="ui">布尔</span></td><td>并集、交集或差集网格:选区的主网格是目标,其余选中的网格(或之后拾取的)是运算对象</td><td></td></tr>
     </tbody>
   </table>
 </div>
@@ -389,6 +390,7 @@
   <li><strong><span class="ui">坐标系</span>。</strong>对网格来说，这四种的含义是：世界:模型的轴 · 局部:选择自身的轴(平均法线与最长边) · 父级:选择所绑定的骨骼 · 视图:屏幕的轴。</li>
   <li><strong>绘制什么。</strong>面板里网格的眼睛只是在视图中隐藏它。<a href="navigation.html#menu-modes">视图栏</a>第三块标牌上的<span class="ui">几何体</span>逐个几何体地列出同样的勾选项，另有<span class="ui">全部显示</span>和<span class="ui">全部隐藏</span>。它下面的<span class="ui">隐藏的网格</span>为模型自身在静止时隐藏的每个网格绘制一个虚影。</li>
   <li><strong><span class="ui">生成细节层次</span></strong>，位于<span class="ui">网格</span>层级的 <span class="ui">LOD</span> 组。.mdx 导出会在所有 LOD 0 几何体之后写入由 LOD 0 生成的 LOD 1-3。关闭时只写入 LOD 0，游戏在任何设置下都绘制它。打开它之后，视图栏第二块标牌上的<span class="ui">细节层次</span>可以选其中一个层次来查看，面板里的<span class="ui">预览级别</span>也是同一个选择：按导出时写入的样子显示所选级别；期间元素级别不可用。</li>
+  <li><strong><span class="ui">布尔</span></strong>,位于 <span class="ui">网格</span> 层级的 <span class="ui">布尔</span> 组。选区的主网格是目标;其余选中的网格,或之后点击的网格,是运算对象,结果重新计算时可用变换控件移动它们。不围住任何空间的网格(例如披风或旗帜)只会被修剪,不会长出壁面;用来切割的网格必须是封闭的。用 <span class="ui">创建</span> 新建的盒子没有材质,所以它的面会并入目标。</li>
 </ul>
 
 <h2 id="work">工作流程</h2>

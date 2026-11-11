@@ -25,6 +25,7 @@
 #include "edit/mesh_primitive.h"
 #include "edit/mesh_steps.h"
 #include "edit/retopo_edits.h"
+#include "ui/boolean_tool.h"
 #include "ui/drag_select.h"
 #include "ui/hotkeys.h"
 #include "ui/tool_caddy.h"
@@ -82,7 +83,7 @@ public:
     /// button alone while it is true -- a mesh picked from under a gizmo handle
     /// is a selection nobody asked for.
     bool Grabbed() const {
-        return Placing() || gizmoHot_;
+        return Placing() || gizmoHot_ || boolean_.IsOpen();
     }
     /// The wheel is this level's this frame (UX §7.3): Connect's and Loop Cut's
     /// open previews read it as their segment count, so the camera's zoom
@@ -351,6 +352,16 @@ public:
     bool MirrorArmed() const {
         return armed_ == edit::ToolId::Mirror;
     }
+    /// Boolean (Mesh level, EDIT_MODE_BOOLEAN_DESIGN.md §5): the selection's
+    /// primary the target, the rest the operands, or the operands picked next;
+    /// @p op is set first. Pressed again with the same operation, it applies.
+    void Boolean(u32 op);
+    bool BooleanOpen() const {
+        return boolean_.IsOpen();
+    }
+    /// Enter and Esc while it is up.
+    void ApplyBoolean();
+    void CancelBoolean();
     /// All, None and Invert over the lattice's points while one is open. False,
     /// with nothing done, when none is.
     bool LatticeSelect(edit::ElementCommand command);
@@ -773,6 +784,8 @@ private:
     /// The tool's own controls, at the tool (UX §3). It follows the open
     /// gesture: nothing opens or closes it by hand.
     ToolCaddy caddy_;
+    /// Boolean's own hand: its picks, gizmo, worker and caddy.
+    BooleanTool boolean_;
     /// A press with parameters, armed rather than run (UX §3, §5): its caddy
     /// is up, its plane is on screen, and Apply is what runs it.
     edit::ToolId armed_ = edit::ToolId::None;

@@ -375,6 +375,7 @@
       <tr><td><span class="ui">사각형으로</span></td><td>삼각형 쌍을 사각형으로 합칩니다. 파일의 삼각형은 유지됩니다</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">리토폴로지</span></td><td>메시를 형태를 따르는 깔끔한 사각형으로 다시 만들고 UV, 스킨, 하드 엣지를 옮겨 줍니다. 백그라운드에서 실행됩니다.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">병합</span></td><td>선택한 메시를 기본 메시로 병합합니다: 기본 메시의 머티리얼, 색상, 플래그를 가진 메시 하나가 됩니다</td><td></td></tr>
+      <tr><td><span class="ui">불리언</span></td><td>메시 합집합·교집합·차집합: 선택의 기본 메시가 대상이고, 나머지 선택 메시(또는 다음에 고르는 메시)가 피연산자입니다</td><td></td></tr>
     </tbody>
   </table>
 </div>
@@ -389,6 +390,7 @@
   <li><strong><span class="ui">좌표계</span>.</strong> 메시에서 네 가지의 뜻은 다음과 같습니다. 월드: 모델의 축 · 로컬: 선택 자체의 축(평균 법선과 가장 긴 모서리) · 부모: 선택이 바인딩된 본 · 뷰: 화면의 축.</li>
   <li><strong>무엇이 그려지는지.</strong> 패널에 있는 메시의 눈은 뷰에서만 메시를 숨깁니다. <a href="navigation.html#menu-modes">뷰 바</a>의 세 번째 플레이트에 있는 <span class="ui">지오셋</span>에는 같은 체크가 지오셋별로 있고, <span class="ui">모두 표시</span>와 <span class="ui">모두 숨기기</span>도 있습니다. 그 아래의 <span class="ui">숨겨진 메시</span>는 모델 자신이 정지 상태에서 숨기는 메시마다 고스트를 그립니다.</li>
   <li><strong><span class="ui">세부 수준 생성</span></strong>은 <span class="ui">메시</span> 수준의 <span class="ui">LOD</span> 그룹에 있습니다. .mdx 내보내기는 LOD 0에서 만든 LOD 1-3을 모든 LOD 0 지오셋 뒤에 씁니다. 끄면 LOD 0만 쓰며, 게임은 모든 설정에서 그것을 그립니다. 켜져 있으면 뷰 바 두 번째 플레이트의 <span class="ui">LOD</span>에서 그 수준 가운데 하나를 골라 볼 수 있고, 패널의 <span class="ui">미리보기 수준</span>도 같은 선택입니다. 선택한 수준을 내보내기가 기록할 모습 그대로 표시합니다. 그동안 요소 수준은 꺼집니다.</li>
+  <li><strong><span class="ui">불리언</span></strong>: <span class="ui">메시</span> 레벨의 <span class="ui">불리언</span> 그룹에 있습니다. 선택의 기본 메시가 대상이고, 나머지 선택 메시나 다음에 클릭한 메시가 피연산자입니다. 결과를 다시 계산하는 동안 기즈모로 피연산자를 옮길 수 있습니다. 망토나 깃발처럼 아무것도 감싸지 않는 메시는 다듬어지기만 하고 벽이 생기지 않습니다. 자르는 메시는 닫혀 있어야 합니다. <span class="ui">만들기</span>로 만든 새 상자는 재질이 없으므로 그 면이 대상에 합쳐집니다.</li>
 </ul>
 
 <h2 id="work">작업 순서</h2>

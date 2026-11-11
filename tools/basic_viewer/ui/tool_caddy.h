@@ -21,6 +21,7 @@
 
 #include <imgui.h>
 
+#include <functional>
 #include <span>
 #include <vector>
 
@@ -102,8 +103,11 @@ public:
     /// One frame. @p refusalKey is §5.6's sentence, or null; @p note is the
     /// counts line ("812 of 1204 triangles join"), or null. Nothing is drawn
     /// while it is closed, and nothing returned.
+    ///
+    /// @p rows, when given, draws the caller's own rows after the fields: Boolean's
+    /// mesh lists, which are the gesture's and not a setting.
     Outcome Build(edit::MeshLevel level, edit::ElementTools& tools, const AmountRange& amount,
-                  const char* refusalKey, const char* note);
+                  const char* refusalKey, const char* note, const std::function<void()>& rows = {});
 
 private:
     edit::ToolId tool_ = edit::ToolId::None;

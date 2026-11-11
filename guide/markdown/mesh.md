@@ -53,6 +53,7 @@ Most of these put up a preview and wait for <kbd>Enter</kbd>: see [tools that sh
 | *To Quads* | Join pairs of triangles into quads, keeping the triangles the file had | <kbd>Q</kbd> |
 | *Retopologize* | Rebuild the meshes as clean quads that follow their shape, carrying UVs, skin and hard edges across. Runs in the background. | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> |
 | *Merge* | Merge the selected meshes into the primary: one mesh, wearing the primary's material, colour and flags |  |
+| *Boolean* | Union, intersect or subtract meshes: the selection's primary is the target, the other selected meshes (or the ones picked next) the operands |  |
 
 <a id="setup"></a>
 ## Setting it up
@@ -65,6 +66,7 @@ Most of these put up a preview and wait for <kbd>Enter</kbd>: see [tools that sh
 - ***Space*.** For a mesh the four mean: World: the model's axes · Local: the selection's own, its mean normal and longest edge · Parent: the bone the selection is bound to · View: the screen's.
 - **What is drawn.** A mesh's eye in the panel hides it from the view only. *Geosets*, on the third plate of the [view bar](navigation.md#menu-modes), has the same ticks geoset by geoset, with *Show All* and *Hide All*. *Hidden Meshes*, under it, draws a ghost of each mesh the model itself hides at rest.
 - ***Generate levels of detail***, in the *LODs* group at *Mesh* level. The .mdx export writes LOD 1-3, made from LOD 0, after every LOD 0 geoset. Off, it writes LOD 0 alone, which the game draws at every setting. With it on, *LOD* on the view bar's second plate picks one of those levels to look at, and *Preview level* in the panel is the same pick: Show the chosen level as the export will write it; the element levels are off meanwhile.
+- ***Boolean***, in the *Boolean* group at *Mesh* level. The selection's primary mesh is the target; the other selected meshes, or the ones you click next, are the operands, and the gizmo moves them while the result is worked out again. A mesh that closes round nothing, such as a cape or a banner, is trimmed and gets no walls; a mesh that cuts has to be closed. A new box from *Create* has no material, so its faces join the target's.
 
 <a id="work"></a>
 ## How the work goes

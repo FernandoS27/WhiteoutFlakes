@@ -8,6 +8,7 @@
 #include "edit/commands/reflect_json.h"
 #include "edit/commands/scene_jobs.h"
 
+#include "edit/boolean_edits.h"
 #include "edit/bone_reduce_tool.h"
 #include "edit/extent_edits.h"
 #include "edit/extents_tool.h"
@@ -162,6 +163,73 @@ CommandResult ModelExtents(CommandContext& context, const json::Value&) {
     out.text = session.Commit(std::move(edit))
                    ? "Recomputed the model's and every clip's extents from what they show."
                    : "The extents are current.";
+    return out;
+}
+
+/// Mesh ▸ Boolean as one step (EDIT_MODE_BOOLEAN_DESIGN.md §5.9): worked out,
+/// shown and applied at once, at rest, as the tool's Apply would.
+CommandResult MeshBoolean(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::vector<u32> targets = args.Handles(HandleKind::Mesh, "targets");
+    const std::vector<u32> operands = args.Handles(HandleKind::Mesh, "operands");
+    const std::string op = args.String("operation", "subtract");
+    const std::string faces = args.String("operand_faces", "auto");
+    BooleanSetup setup;
+    setup.closeCut = args.Bool("close_cut", true);
+    setup.keepOperands = args.Bool("keep_operands", false);
+    if (!args.Ok())
+        return args.Failed();
+    if (targets.empty() || operands.empty())
+        return CommandResult::Fail("Name the meshes to cut (targets) and the meshes to cut with (operands).");
+    for (const u32 t : targets)
+        if (std::find(operands.begin(), operands.end(), t) != operands.end())
+            return CommandResult::Fail("A mesh cannot be its own operand.");
+    setup.targets = targets;
+    setup.operands = operands;
+    setup.op = op == "union"       ? wem::geom::BooleanOp::Union
+               : op == "intersect" ? wem::geom::BooleanOp::Intersect
+                                   : wem::geom::BooleanOp::Subtract;
+    setup.faces = faces == "join" ? BooleanFaces::Join : (faces == "own" ? BooleanFaces::Own : BooleanFaces::Auto);
+    setup.creaseAngle = session.ElementToolState().creaseAngle * 0.01745329252f;
+    const std::string into = session.Handles().HandleOf(HandleKind::Mesh, targets.front());
+    const BooleanRun run = RunBoolean(session, setup);
+    if (run.block == BooleanBlock::Vertices) {
+        char text[256];
+        std::snprintf(text, sizeof(text), i18n::English("edit.mesh.tool.boolean.vertices_count"),
+                      static_cast<int>(run.blockCount));
+        return CommandResult::Fail(std::string("Refused: ") + i18n::English("edit.mesh.refused.boolean_vertices") +
+                                   " " + text);
+    }
+    if (run.block != BooleanBlock::None)
+        return CommandResult::Fail("A mesh named is not in the model.");
+    if (!run.result.ok()) {
+        BooleanGesture shown;
+        shown.shown = run.result;
+        shown.shownSerial = shown.serial;
+        const char* key = BooleanRefusalKey(shown);
+        return CommandResult::Fail(std::string("Refused: ") + (key ? i18n::English(key) : "the boolean was refused."));
+    }
+    // The operands that went: used up, or left with no faces of their own.
+    std::vector<u32> gone;
+    for (std::size_t i = 0; i < operands.size(); ++i) {
+        const std::size_t k = targets.size() + i;
+        if (!setup.keepOperands && k < run.result.meshes.size() &&
+            (run.result.consumed[k] != 0 || run.result.meshes[k].faceSet().faceCount() == 0))
+            gone.push_back(operands[i]);
+    }
+    std::vector<u32> results;
+    for (const u32 t : targets)
+        results.push_back(t - static_cast<u32>(std::count_if(gone.begin(), gone.end(), [&](u32 g) { return g < t; })));
+    CommandResult out;
+    out.text = "Applied the " + op + " to '" + into + "': " + std::to_string(run.result.cutFaces) + " face(s) cut, " +
+               std::to_string(run.result.patches) + " piece(s) read." +
+               (gone.empty() ? std::string() : " " + std::to_string(gone.size()) +
+                                                    " operand(s) used up; mesh handles after them have moved.") +
+               (run.result.nearOpening ? " The cut may be left open near an opening of the target." : std::string());
+    out.data.set("made", HandleList(session, HandleKind::Mesh, results));
+    out.data.set("cut_faces", Num(static_cast<f64>(run.result.cutFaces)));
+    out.data.set("met", json::Value::boolean(run.result.met));
     return out;
 }
 
@@ -949,6 +1017,18 @@ void RegisterSceneEditCommands(CommandRegistry& r) {
           ScenePortrait);
     r.Add("model_extents", "Recompute the model's and every clip's extents (bounds) from what they show.",
           R"({"type":"object","properties":{},"additionalProperties":false})", {.idempotent = true}, ModelExtents);
+    r.Add("mesh_boolean",
+          "Union, intersect or subtract meshes (Mesh > Boolean): the targets cut by the operands, as the tool's "
+          "Apply; operands used up unless kept.",
+          R"({"type":"object","properties":{
+            "operation":{"type":"string","enum":["union","intersect","subtract"],"description":"The operation; subtract by default."},
+            "targets":{"description":"Mesh handles to cut, or a union's first: the result keeps the first's name."},
+            "operands":{"description":"Mesh handles to cut with. Subtract and intersect need closed ones."},
+            "operand_faces":{"type":"string","enum":["auto","join","own"],"description":"Where the operands' faces go: auto by material, join the target, own mesh."},
+            "close_cut":{"type":"boolean","description":"Subtract, intersect: keep the walls of the cut (default true)."},
+            "keep_operands":{"type":"boolean","description":"Leave the operands as they were (default false)."}},
+            "required":["targets","operands"],"additionalProperties":false})",
+          {.destructive = true}, MeshBoolean);
     r.Add("mesh_merge", "Merge meshes into the first named: one mesh, its sections kept.",
           R"({"type":"object","properties":{"meshes":{"description":"Mesh handles; the first takes the others in."}},
             "required":["meshes"],"additionalProperties":false})",

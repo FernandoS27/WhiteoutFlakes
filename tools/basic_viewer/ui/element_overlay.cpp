@@ -77,6 +77,7 @@ bool PlacesInSpace(edit::ToolId tool) {
     case edit::ToolId::Slice:
     case edit::ToolId::ControlGizmo:
     case edit::ToolId::Mirror:
+    case edit::ToolId::Boolean:
         return true;
     default:
         return false;
@@ -235,7 +236,7 @@ bool RightClicked(bool blocked) {
 
 } // namespace
 
-ElementOverlay::ElementOverlay(UiContext& ctx) : ctx_(ctx) {}
+ElementOverlay::ElementOverlay(UiContext& ctx) : ctx_(ctx), boolean_(ctx) {}
 
 edit::ElementViews& ElementOverlay::Views(edit::EditSession& session) {
     edit::ElementViews* views = session.ElementCache().Get<edit::ElementViews>();
@@ -243,6 +244,8 @@ edit::ElementViews& ElementOverlay::Views(edit::EditSession& session) {
 }
 
 void ElementOverlay::StandDown() {
+    // Boolean settles as any open gesture does when its level goes.
+    boolean_.StandDown(ctx_.app.Edit().Session());
     // A drag cut short by a workspace or tab change: the session settles the
     // gesture, and the gizmo lets go of its grab.
     if (moving_)
@@ -312,6 +315,9 @@ void ElementOverlay::Build() {
         StandDown();
         return;
     }
+    // Boolean is the Mesh level's alone.
+    if (boolean_.IsOpen())
+        boolean_.StandDown(session);
     // The map for the actor on screen, made on entering a level (§4.2).
     app.Edit().EnsureGeosetElements();
 
@@ -675,7 +681,12 @@ void ElementOverlay::BuildMeshLevel(edit::EditSession& session, bool wheelBlocke
     const bool blocked = io.WantCaptureMouse || io.KeyAlt || wheelBlocked;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     bool taken = false;
-    if (LatticeAlive(session)) {
+    if (boolean_.IsOpen()) {
+        // Boolean picks its operands and moves them itself, and never the
+        // selection: the Mesh overlay lets the button alone while it is up.
+        taken = boolean_.Build(session, camera_, PickableAt(session), blocked);
+        gizmoHot_ = boolean_.IsOpen();
+    } else if (LatticeAlive(session)) {
         // The lattice's points are what a click picks up here while it is
         // open, so the Mesh overlay leaves the button alone.
         taken = RunLattice(dl, session, blocked);
@@ -2615,6 +2626,10 @@ void ElementOverlay::StartToolById(edit::ToolId tool) {
         break;
     case edit::ToolId::Mirror:
         Mirror();
+        break;
+    case edit::ToolId::Boolean:
+        if (edit::EditSession* session = ctx_.app.Edit().Session())
+            Boolean(session->ElementToolState().booleanOp);
         break;
     case edit::ToolId::Cap:
         Cap();
@@ -4839,6 +4854,44 @@ void ElementOverlay::ControlGizmo() {
         return;
     }
     StartTool(edit::ToolId::ControlGizmo);
+}
+
+void ElementOverlay::Boolean(u32 op) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    edit::ElementTools& tools = session->ElementToolState();
+    // The button of the operation already up applies it, as a plane tool's
+    // does; another operation's switches it (the tool reads the setting).
+    if (boolean_.IsOpen()) {
+        if (tools.booleanOp == op)
+            boolean_.Apply(*session);
+        else
+            tools.booleanOp = op;
+        return;
+    }
+    tools.booleanOp = op;
+    refusal_ = nullptr;
+    session->Settle();
+    StopSteps();
+    Disarm();
+    // Made at rest (D5): a pose shows none of what it would cut.
+    if (PlacesInSpace(edit::ToolId::Boolean) && SyncedPose(*session)) {
+        Show({.viewer = edit::ViewerRefusal::Posed});
+        return;
+    }
+    if (const char* refused = boolean_.Start(*session))
+        refusal_ = refused;
+}
+
+void ElementOverlay::ApplyBoolean() {
+    if (edit::EditSession* session = ctx_.app.Edit().Session())
+        boolean_.Apply(*session);
+}
+
+void ElementOverlay::CancelBoolean() {
+    if (edit::EditSession* session = ctx_.app.Edit().Session())
+        boolean_.Cancel(*session);
 }
 
 void ElementOverlay::Mirror() {

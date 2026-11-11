@@ -375,6 +375,7 @@
       <tr><td><span class="ui">In quadrilateri</span></td><td>Unisci coppie di triangoli in quadrilateri, mantenendo i triangoli del file</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">Ritopologizza</span></td><td>Ricostruisce le mesh come quadrilateri puliti che ne seguono la forma, mantenendo UV, skin e spigoli netti. Viene eseguito in background.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Maiusc</kbd>+<kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">Unisci</span></td><td>Unisce le mesh selezionate nella primaria: una sola mesh, con il materiale, il colore e i flag della primaria</td><td></td></tr>
+      <tr><td><span class="ui">Booleana</span></td><td>Unisci, interseca o sottrai mesh: la principale della selezione è il bersaglio, le altre mesh selezionate (o quelle scelte dopo) gli operandi</td><td></td></tr>
     </tbody>
   </table>
 </div>
@@ -389,6 +390,7 @@
   <li><strong><span class="ui">Spazio</span>.</strong> Per una mesh i quattro significano: Mondo: gli assi del modello · Locale: quelli della selezione, la sua normale media e il lato più lungo · Genitore: l&#x27;osso a cui la selezione è legata · Vista: quelli dello schermo.</li>
   <li><strong>Che cosa viene disegnato.</strong> L'occhio di una mesh nel pannello la nasconde soltanto dalla vista. <span class="ui">Geoset</span>, sulla terza targhetta della <a href="navigation.html#menu-modes">barra della vista</a>, ha le stesse spunte geoset per geoset, con <span class="ui">Mostra tutti</span> e <span class="ui">Nascondi tutti</span>. <span class="ui">Mesh nascoste</span>, lì sotto, disegna un fantasma di ogni mesh che il modello stesso nasconde a riposo.</li>
   <li><strong><span class="ui">Genera livelli di dettaglio</span></strong>, nel gruppo <span class="ui">LOD</span> al livello <span class="ui">Mesh</span>. L&#x27;esportazione .mdx scrive i LOD 1-3, ricavati dal LOD 0, dopo ogni geoset di LOD 0. Disattivata, scrive solo il LOD 0, che il gioco disegna con ogni impostazione. Con l'opzione attiva, <span class="ui">LOD</span> sulla seconda targhetta della barra della vista sceglie uno di quei livelli da guardare, e <span class="ui">Livello di anteprima</span> nel pannello è la stessa scelta: «Mostra il livello scelto come lo scriverà l&#x27;esportazione; nel frattempo i livelli degli elementi sono disattivati».</li>
+  <li><strong><span class="ui">Booleana</span></strong>, nel gruppo <span class="ui">Booleana</span> al livello <span class="ui">Mesh</span>. La mesh principale della selezione è il bersaglio; le altre mesh selezionate, o quelle che clicchi dopo, sono gli operandi, e il gizmo le sposta mentre il risultato viene ricalcolato. Una mesh che non racchiude nulla, come un mantello o uno stendardo, viene rifilata e non riceve pareti; una mesh che taglia deve essere chiusa. Una nuova scatola da <span class="ui">Crea</span> non ha materiale, quindi le sue facce si uniscono al bersaglio.</li>
 </ul>
 
 <h2 id="work">Come procede il lavoro</h2>

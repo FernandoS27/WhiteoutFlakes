@@ -30,6 +30,7 @@
   "s.space": "<strong>{{UI:edit.space}}。</strong>メッシュでは、4 つの意味は次のとおりです：{{UIT:edit.space.mesh.tip}}。",
   "s.hidden": "<strong>何を描くか。</strong>パネルにあるメッシュの目のアイコンは、メッシュをビューから隠すだけです。<a href=\"navigation.html#menu-modes\">ビューバー</a>の 3 つ目のプレートにある{{UI:viewport.geosets}}には、同じチェックがジオセットごとに並び、{{UI:viewport.geosets.show_all}}と{{UI:viewport.geosets.hide_all}}もあります。その下の{{UI:viewport.show.hidden_meshes}}は、モデル自身が静止時に非表示にしている各メッシュのゴーストを描きます。",
   "s.lods": "<strong>{{UI:edit.mesh.lods.generate}}</strong>。{{UI:edit.mesh.level.mesh}}レベルの {{UI:ribbon.group.lods}} グループにあります。{{UIT:edit.mesh.lods.generate.tip}}。オンのときは、ビューバーの 2 つ目のプレートにある {{UI:menu.debug.lod}} で、それらのレベルの 1 つを選んで見ることができます。パネルの{{UI:edit.mesh.lods.preview}}も、同じ選択です：{{UIT:edit.mesh.lods.preview.tip}}。",
+  "s.boolean": "<strong>{{UI:edit.mesh.tool.boolean}}</strong>:{{UI:edit.mesh.level.mesh}} レベルの {{UI:ribbon.group.boolean}} グループにあります。選択のプライマリメッシュがターゲットで、ほかの選択メッシュ、または次にクリックしたメッシュがオペランドです。結果を計算し直している間もギズモでオペランドを動かせます。マントや旗のように何も囲んでいないメッシュはトリムされるだけで壁はできません。切る側のメッシュは閉じている必要があります。{{UI:edit.mesh.tool.primitive}} で作った新しいボックスはマテリアルを持たないので、その面はターゲットに入ります。",
 
   "w.1": "レベルを選びます：{{KEY:level_1}} から {{KEY:level_4}}。",
   "w.2": "選択します。クリック、追加は <kbd>Shift</kbd>、ループはダブルクリックです。{{KEY:select_linked}} は選択につながっているものをすべて選び、{{KEY:select_grow}} は選択をリング 1 つ分広げます。",

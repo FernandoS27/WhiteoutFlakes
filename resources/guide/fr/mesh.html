@@ -375,6 +375,7 @@
       <tr><td><span class="ui">En quadrilatères</span></td><td>Réunir des paires de triangles en quadrilatères, en gardant les triangles du fichier</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">Retopologiser</span></td><td>Reconstruit les maillages en quadrilatères propres qui suivent leur forme, en conservant UV, skin et arêtes vives. S&#x27;exécute en arrière-plan.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">Fusionner</span></td><td>Fusionne les maillages sélectionnés dans le principal : un seul maillage, avec le matériau, la couleur et les indicateurs du principal</td><td></td></tr>
+      <tr><td><span class="ui">Booléen</span></td><td>Unir, intersecter ou soustraire des maillages : le principal de la sélection est la cible, les autres maillages sélectionnés (ou ceux choisis ensuite) les opérandes</td><td></td></tr>
     </tbody>
   </table>
 </div>
@@ -389,6 +390,7 @@
   <li><strong><span class="ui">Repère</span>.</strong> Pour un maillage, les quatre signifient ceci. Monde : les axes du modèle · Local : ceux de la sélection, sa normale moyenne et son arête la plus longue · Parent : l&#x27;os auquel la sélection est liée · Vue : ceux de l&#x27;écran.</li>
   <li><strong>Ce qui est dessiné.</strong> L'œil d'un maillage dans le panneau ne le masque que dans la vue. <span class="ui">Geosets</span>, sur la troisième plaque de la <a href="navigation.html#menu-modes">barre de vue</a>, a les mêmes coches geoset par geoset, avec <span class="ui">Tout afficher</span> et <span class="ui">Tout masquer</span>. <span class="ui">Maillages masqués</span>, en dessous, dessine un fantôme de chaque maillage que le modèle lui-même masque au repos.</li>
   <li><strong><span class="ui">Générer les niveaux de détail</span></strong>, dans le groupe <span class="ui">LOD</span> au niveau <span class="ui">Maillage</span>. L&#x27;export .mdx écrit les LOD 1-3, faits à partir du LOD 0, après chaque geoset de LOD 0. Désactivé, il écrit le LOD 0 seul, que le jeu dessine à tous les réglages. Quand il est activé, <span class="ui">LOD</span>, sur la deuxième plaque de la barre de vue, choisit l'un de ces niveaux à regarder, et <span class="ui">Niveau d&#x27;aperçu</span>, dans le panneau, est le même choix : Affiche le niveau choisi tel que l&#x27;export l&#x27;écrira ; les niveaux d&#x27;éléments sont désactivés pendant ce temps.</li>
+  <li><strong><span class="ui">Booléen</span></strong>, dans le groupe <span class="ui">Booléen</span> au niveau <span class="ui">Maillage</span>. Le maillage principal de la sélection est la cible ; les autres maillages sélectionnés, ou ceux sur lesquels vous cliquez ensuite, sont les opérandes, et le gizmo les déplace pendant que le résultat est recalculé. Un maillage qui n'enferme rien, comme une cape ou une bannière, est rogné et ne reçoit pas de parois ; un maillage qui coupe doit être fermé. Une nouvelle boîte de <span class="ui">Créer</span> n'a pas de matériau, ses faces rejoignent donc la cible.</li>
 </ul>
 
 <h2 id="work">Comment se déroule le travail</h2>

@@ -30,6 +30,7 @@
   "s.space": "<strong>{{UI:edit.space}}。</strong>对网格来说，这四种的含义是：{{UIT:edit.space.mesh.tip}}。",
   "s.hidden": "<strong>绘制什么。</strong>面板里网格的眼睛只是在视图中隐藏它。<a href=\"navigation.html#menu-modes\">视图栏</a>第三块标牌上的{{UI:viewport.geosets}}逐个几何体地列出同样的勾选项，另有{{UI:viewport.geosets.show_all}}和{{UI:viewport.geosets.hide_all}}。它下面的{{UI:viewport.show.hidden_meshes}}为模型自身在静止时隐藏的每个网格绘制一个虚影。",
   "s.lods": "<strong>{{UI:edit.mesh.lods.generate}}</strong>，位于{{UI:edit.mesh.level.mesh}}层级的 {{UI:ribbon.group.lods}} 组。{{UIT:edit.mesh.lods.generate.tip}}。打开它之后，视图栏第二块标牌上的{{UI:menu.debug.lod}}可以选其中一个层次来查看，面板里的{{UI:edit.mesh.lods.preview}}也是同一个选择：{{UIT:edit.mesh.lods.preview.tip}}。",
+  "s.boolean": "<strong>{{UI:edit.mesh.tool.boolean}}</strong>,位于 {{UI:edit.mesh.level.mesh}} 层级的 {{UI:ribbon.group.boolean}} 组。选区的主网格是目标;其余选中的网格,或之后点击的网格,是运算对象,结果重新计算时可用变换控件移动它们。不围住任何空间的网格(例如披风或旗帜)只会被修剪,不会长出壁面;用来切割的网格必须是封闭的。用 {{UI:edit.mesh.tool.primitive}} 新建的盒子没有材质,所以它的面会并入目标。",
 
   "w.1": "选择层级：{{KEY:level_1}} 到 {{KEY:level_4}}。",
   "w.2": "选择。单击；按住 <kbd>Shift</kbd> 添加；双击选一个环。{{KEY:select_linked}} 选取与所选内容相连的一切，{{KEY:select_grow}} 把选择扩大一圈。",

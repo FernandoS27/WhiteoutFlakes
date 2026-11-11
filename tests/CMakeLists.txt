@@ -321,6 +321,8 @@ wdx_add_edit_test(sc2_effect_fields_test sc2_effect_fields_test.cpp)
 # model on the record found by geosetId, and merge: its result, its refusals
 # at one past each limit, and its undo to byte-identical reflection.
 wdx_add_edit_test(mesh_edits_test mesh_edits_test.cpp)
+# Mesh > Boolean: one step, kept operands, refusals, the material rule.
+wdx_add_edit_test(boolean_edits_test boolean_edits_test.cpp)
 # G16 — the pick: a CPU cast against the document's rest positions through
 # DocumentToRender, on a document in StarCraft II space at half scale.
 wdx_add_edit_test(mesh_pick_test mesh_pick_test.cpp)

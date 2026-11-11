@@ -109,6 +109,7 @@ u8 LevelsOf(ToolId tool) {
     case ToolId::ControlGizmo:
         return static_cast<u8>(kMesh | kPolygon);
     case ToolId::Mirror:
+    case ToolId::Boolean:
         return kMesh;
     case ToolId::None:
     case ToolId::Count:
@@ -204,6 +205,10 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level, PrimitiveKind sh
     // Its plane is up at once, at the pivot, for the gizmo to move and turn;
     // Apply or Enter mirrors, as Slice cuts.
     case ToolId::Mirror:
+        return {};
+    // The operands are its own pick, which never touches the selection, so
+    // no step of the draft asks for them (EDIT_MODE_BOOLEAN_DESIGN.md §5.2).
+    case ToolId::Boolean:
         return {};
     case ToolId::Detach:
     case ToolId::Delete:
@@ -465,7 +470,8 @@ std::span<const ToolId> ToolsOffered(MeshLevel level) {
     // the level's tools in the same sequence.
     static constexpr ToolId kMesh[] = {ToolId::ToQuads,     ToolId::ToPolygons,   ToolId::Retriangulate,
                                        ToolId::Triangulate, ToolId::Slice,        ToolId::Symmetrize,
-                                       ToolId::Primitive,   ToolId::ControlGizmo, ToolId::Mirror};
+                                       ToolId::Primitive,   ToolId::ControlGizmo, ToolId::Mirror,
+                                       ToolId::Boolean};
     static constexpr ToolId kVertex[] = {ToolId::Weld,    ToolId::TargetWeld,    ToolId::Connect,
                                          ToolId::Cut,     ToolId::Collapse,      ToolId::Remove,
                                          ToolId::Delete,  ToolId::CreatePolygon, ToolId::Chamfer,

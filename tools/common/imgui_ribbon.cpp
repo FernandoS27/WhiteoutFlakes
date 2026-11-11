@@ -2551,6 +2551,34 @@ void DrawModellingGlyph(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
         Arrow(dl, ImVec2(tip.x - r * 0.12f, tip.y - r * 0.08f), tip, th, head * 0.7f, col);
         break;
     }
+    // ---- Boolean: two rings, A on the left and B on the right ----
+    case Icon::BooleanUnion:
+    case Icon::BooleanIntersect:
+    case Icon::BooleanSubtract: {
+        const f32 R = r * 0.62f;
+        const ImVec2 a(c.x - r * 0.32f, c.y);
+        const ImVec2 b(c.x + r * 0.32f, c.y);
+        // Where the rings cross, as an angle on each: cos = 0.32 / 0.62.
+        const f32 t = std::acos(0.32f / 0.62f);
+        constexpr f32 kPi = 3.14159265f;
+        if (icon == Icon::BooleanUnion) {
+            dl->AddCircleFilled(a, R, Fade(col, 0.85f), 24);
+            dl->AddCircleFilled(b, R, Fade(col, 0.85f), 24);
+        } else if (icon == Icon::BooleanIntersect) {
+            dl->PathArcTo(a, R, -t, t, 12);
+            dl->PathArcTo(b, R, kPi - t, kPi + t, 12);
+            dl->PathFillConvex(col);
+        } else {
+            // A from the lower crossing round its far side to the upper, then
+            // B's near side back down: A with B bitten out.
+            dl->PathArcTo(a, R, t, 2.0f * kPi - t, 24);
+            dl->PathArcTo(b, R, kPi + t, kPi - t, 12);
+            dl->PathFillConcave(col);
+        }
+        dl->AddCircle(a, R, Fade(col, 0.7f), 24, th);
+        dl->AddCircle(b, R, Fade(col, 0.7f), 24, th);
+        break;
+    }
     // ---- Physics ----
     case Icon::Capsule: {
         const ImVec2 a(c.x - r * 0.55f, c.y + r * 0.55f);
@@ -3235,6 +3263,9 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::MakePlanar:
     case Icon::Lattice:
     case Icon::Mirror:
+    case Icon::BooleanUnion:
+    case Icon::BooleanIntersect:
+    case Icon::BooleanSubtract:
     case Icon::Capsule:
     case Icon::Cloth:
     case Icon::Pin:
@@ -3317,8 +3348,9 @@ constexpr const char* kIconNames[] = {
     "CopyKey", "MulticopyKeys",
     "Rigging",
     "SpaceLocal", "SpaceParent", "SpaceWorld", "SpaceView",
+    "BooleanUnion", "BooleanIntersect", "BooleanSubtract",
 };
-static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::SpaceView) + 1,
+static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::BooleanSubtract) + 1,
               "every Icon needs its name in kIconNames");
 
 } // namespace

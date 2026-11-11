@@ -297,7 +297,7 @@ constexpr RouterOp kSkinOps[] = {
 };
 constexpr RouterOp kSceneOps[] = {
     {"rescale", "scene_rescale"},   {"place", "scene_place"},       {"portrait", "scene_portrait"},
-    {"extents", "model_extents"},   {"mesh_merge", "mesh_merge"},   {"mesh_remove", "mesh_remove"},
+    {"extents", "model_extents"},   {"mesh_merge", "mesh_merge"},   {"mesh_remove", "mesh_remove"},   {"mesh_boolean", "mesh_boolean"},
     {"merge", "scene_merge"},       {"retopo", "mesh_retopo"},     {"fracture", "scene_fracture"},
     {"unfracture", "scene_unfracture"},
 };
@@ -417,6 +417,8 @@ constexpr Router kWorkspaceRouters[] = {
      "- place {group, translate?, rotate?, scale?}: a merged group moved about its helper; rescale {factor}.\n"
      "- portrait {camera?}: the portrait camera, made on the head when none is named; extents: the bounds again.\n"
      "- mesh_merge {meshes}: into the first; mesh_remove {meshes}.\n"
+     "- mesh_boolean {operation: union|intersect|subtract, targets, operands, operand_faces: auto|join|own, close_cut?, "
+     "keep_operands?}: the targets cut by the operands at rest, as Mesh > Boolean applies it.\n"
      "- retopo {mesh?, quads?, method: field|layout, ...}: quads over the shape, as a job; job_status reports it.\n"
      "- fracture {meshes, pieces?, pins?, method: fracture|slices, planes?, cut_skeleton?, cut_ragdoll?, push: "
      "blast|implode|none, release: all|bottom_up|top_down|outward, over?, before: auto|whole|pieces, filling?, "

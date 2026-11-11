@@ -289,6 +289,10 @@ enum class Icon {
     SpaceParent, ///< A node, upright arrows off it, and the one under it faint.
     SpaceWorld,  ///< A globe: its rim, the equator and a meridian.
     SpaceView,   ///< A screen on its stand, arrows along its right and up.
+    // Mesh ▸ Boolean's operations, likewise: two rings, the part kept solid.
+    BooleanUnion,     ///< Both rings solid.
+    BooleanIntersect, ///< The lens where they overlap.
+    BooleanSubtract,  ///< The first ring with the second bitten out of it.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

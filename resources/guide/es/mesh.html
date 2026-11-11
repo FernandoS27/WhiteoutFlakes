@@ -375,6 +375,7 @@
       <tr><td><span class="ui">A cuadriláteros</span></td><td>Unir pares de triángulos en cuadriláteros, conservando los triángulos del archivo</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">Retopologizar</span></td><td>Reconstruye las mallas como cuadriláteros limpios que siguen su forma, conservando UV, piel y aristas duras. Se ejecuta en segundo plano.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Mayús</kbd>+<kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">Fusionar</span></td><td>Fusiona las mallas seleccionadas en la principal: una malla, con el material, el color y los indicadores de la principal</td><td></td></tr>
+      <tr><td><span class="ui">Booleana</span></td><td>Une, interseca o resta mallas: la principal de la selección es el objetivo, las demás mallas seleccionadas (o las que elijas después) los operandos</td><td></td></tr>
     </tbody>
   </table>
 </div>
@@ -389,6 +390,7 @@
   <li><strong><span class="ui">Espacio</span>.</strong> Para una malla, los cuatro significan: Mundo: los ejes del modelo · Local: los de la selección, su normal media y su arista más larga · Padre: el hueso al que está ligada la selección · Vista: los de la pantalla.</li>
   <li><strong>Qué se dibuja.</strong> El ojo de una malla en el panel solo la oculta de la vista. <span class="ui">Geosets</span>, en la tercera placa de la <a href="navigation.html#menu-modes">barra de la vista</a>, tiene las mismas casillas geoset por geoset, con <span class="ui">Mostrar todos</span> y <span class="ui">Ocultar todos</span>. <span class="ui">Mallas ocultas</span>, debajo, dibuja un fantasma de cada malla que el propio modelo oculta en reposo.</li>
   <li><strong><span class="ui">Generar niveles de detalle</span></strong>, en el grupo <span class="ui">LOD</span> del nivel <span class="ui">Malla</span>. La exportación .mdx escribe LOD 1-3, hechos a partir de LOD 0, tras cada geoset de LOD 0. Desactivado, escribe solo LOD 0, que el juego dibuja con cualquier ajuste. Con esto activado, <span class="ui">LOD</span>, en la segunda placa de la barra de la vista, elige uno de esos niveles para mirarlo, y <span class="ui">Nivel de vista previa</span>, en el panel, es la misma elección: Muestra el nivel elegido tal como lo escribirá la exportación; los niveles de elementos quedan desactivados mientras tanto.</li>
+  <li><strong><span class="ui">Booleana</span></strong>, en el grupo <span class="ui">Booleana</span> del nivel <span class="ui">Malla</span>. La malla principal de la selección es el objetivo; las demás mallas seleccionadas, o las que pulses después, son los operandos, y el gizmo las mueve mientras el resultado se vuelve a calcular. Una malla que no encierra nada, como una capa o un estandarte, se recorta y no recibe paredes; una malla que corta tiene que estar cerrada. Una caja nueva de <span class="ui">Crear</span> no tiene material, así que sus caras se unen a las del objetivo.</li>
 </ul>
 
 <h2 id="work">Cómo se trabaja</h2>

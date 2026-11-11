@@ -214,6 +214,14 @@ struct ElementTools {
     u32 mirrorPivot = 0;
     bool mirrorCopy = false;
     bool mirrorBones = false;
+    /// Boolean (EDIT_MODE_BOOLEAN_DESIGN.md §5.3): 0 Union, 1 Intersect, 2
+    /// Subtract; where the operands' faces go (0 by their material, 1 into the
+    /// target, 2 a mesh of their own); whether the cut is closed; whether the
+    /// operands are kept as they were.
+    u32 booleanOp = 2;
+    u32 booleanFaces = 0;
+    bool booleanCloseCut = true;
+    bool booleanKeepOperands = false;
 };
 
 /// Runs @p command on @p selection at @p level over @p view (with its

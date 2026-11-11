@@ -55,6 +55,9 @@ enum class ToolId : u8 {
     ControlGizmo,
     /// The selected meshes reflected in a plane, in place or as copies.
     Mirror,
+    /// Union, Intersect or Subtract of the selected meshes with operands
+    /// (EDIT_MODE_BOOLEAN_DESIGN.md).
+    Boolean,
     // ---- No fields of their own: steps and a name, and never a caddy. ----
     Cut,
     TargetWeld,
@@ -123,6 +126,10 @@ enum class ToolParam : u8 {
     MirrorCopy,
     /// The mirrored skin bound to the other side's bones (Left and Right).
     MirrorBones,
+    BooleanOp,
+    BooleanFaces,
+    BooleanCloseCut,
+    BooleanKeepOperands,
     Count,
 };
 

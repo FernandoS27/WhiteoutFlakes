@@ -375,6 +375,7 @@
       <tr><td><span class="ui">Para quadriláteros</span></td><td>Unir pares de triângulos em quadriláteros, mantendo os triângulos do arquivo</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">Retopologizar</span></td><td>Reconstrói as malhas como quadriláteros limpos que seguem sua forma, mantendo UVs, pele e arestas duras. Executa em segundo plano.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">Mesclar</span></td><td>Mescla as malhas selecionadas na principal: uma só malha, com o material, a cor e os sinalizadores da principal</td><td></td></tr>
+      <tr><td><span class="ui">Booleana</span></td><td>Une, intersecta ou subtrai malhas: a principal da seleção é o alvo, as outras malhas selecionadas (ou as escolhidas em seguida) os operandos</td><td></td></tr>
     </tbody>
   </table>
 </div>
@@ -389,6 +390,7 @@
   <li><strong><span class="ui">Espaço</span>.</strong> Para uma malha, os quatro significam: Mundo: os eixos do modelo · Local: os da seleção, sua normal média e sua aresta mais longa · Pai: o osso ao qual a seleção está vinculada · Vista: os da tela.</li>
   <li><strong>O que é desenhado.</strong> O olho de uma malha no painel a oculta só na vista. <span class="ui">Geosets</span>, na terceira placa da <a href="navigation.html#menu-modes">barra da vista</a>, tem as mesmas marcas, geoset por geoset, com <span class="ui">Mostrar todos</span> e <span class="ui">Ocultar todos</span>. <span class="ui">Malhas ocultas</span>, logo abaixo, desenha um fantasma de cada malha que o próprio modelo oculta em repouso.</li>
   <li><strong><span class="ui">Gerar níveis de detalhe</span></strong>, no grupo <span class="ui">LODs</span>, no nível <span class="ui">Malha</span>. A exportação .mdx grava os LOD 1-3, feitos a partir do LOD 0, depois de cada geoset de LOD 0. Desligada, grava só o LOD 0, que o jogo desenha em qualquer configuração. Com a opção ligada, <span class="ui">LOD</span>, na segunda placa da barra da vista, escolhe um desses níveis para ser visto, e <span class="ui">Nível de pré-visualização</span>, no painel, é a mesma escolha: Mostra o nível escolhido como a exportação o gravará; os níveis de elementos ficam desativados enquanto isso.</li>
+  <li><strong><span class="ui">Booleana</span></strong>, no grupo <span class="ui">Booleana</span> do nível <span class="ui">Malha</span>. A malha principal da seleção é o alvo; as outras malhas selecionadas, ou as que você clicar em seguida, são os operandos, e o gizmo as move enquanto o resultado é recalculado. Uma malha que não envolve nada, como uma capa ou um estandarte, é aparada e não ganha paredes; uma malha que corta tem de ser fechada. Uma caixa nova de <span class="ui">Criar</span> não tem material, então as faces dela se juntam ao alvo.</li>
 </ul>
 
 <h2 id="work">Como se trabalha</h2>

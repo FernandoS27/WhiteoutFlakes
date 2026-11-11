@@ -1141,6 +1141,27 @@ void Ribbon::BuildMeshLevelExtras() {
             elementOverlay_.Symmetrize();
         ui::EndRibbonRows();
     });
+    // Boolean (EDIT_MODE_BOOLEAN_DESIGN.md §5.1): one tool, its operation set
+    // by the button; the lit one is up, and pressing it again applies.
+    static constexpr LevelCommand kBoolean[] = {
+        {"##mesh.boolean.union", ui::Icon::BooleanUnion, "edit.mesh.tool.boolean.union",
+         "edit.mesh.tool.boolean.union.tip"},
+        {"##mesh.boolean.intersect", ui::Icon::BooleanIntersect, "edit.mesh.tool.boolean.intersect",
+         "edit.mesh.tool.boolean.intersect.tip"},
+        {"##mesh.boolean.subtract", ui::Icon::BooleanSubtract, "edit.mesh.tool.boolean.subtract",
+         "edit.mesh.tool.boolean.subtract.tip"},
+    };
+    ui::RibbonGroup(i18n::tr("ribbon.group.boolean"), ui::Icon::BooleanSubtract, [&] {
+        const edit::EditSession* current = ctx_.app.Edit().Session();
+        const bool live = current != nullptr && !ctx_.app.Edit().LodPreviewing();
+        const bool open = elementOverlay_.BooleanOpen();
+        const u32 op = current ? current->ElementToolState().booleanOp : 2;
+        ui::BeginRibbonRows(1, 0.0f);
+        for (u32 i = 0; i < 3; ++i)
+            if (Live(i == 0, kBoolean[i], live, open && op == i) == ui::RibbonPress::Main)
+                elementOverlay_.Boolean(i);
+        ui::EndRibbonRows();
+    });
     // The Topology group (§5.5, MV3): over the selected meshes, or every
     // offered one when none is; its parameters are the panel's Topology
     // section.

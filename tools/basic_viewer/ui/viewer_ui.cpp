@@ -1276,6 +1276,17 @@ void ViewerUI::HandleShortcuts() {
         return;
     }
     if (meshes && !atLevel) {
+        // Boolean's Apply and Cancel, as its caddy's (EDIT_MODE_BOOLEAN_DESIGN.md §5.2).
+        if (elementOverlay_.BooleanOpen()) {
+            if (Pressed(Hotkey::Apply)) {
+                elementOverlay_.ApplyBoolean();
+                return;
+            }
+            if (Pressed(Hotkey::Cancel)) {
+                elementOverlay_.CancelBoolean();
+                return;
+            }
+        }
         // Cancel puts down a shape being stepped out or cancels a move (UX
         // §7.6), because what is in the hand is what the key is nearest to.
         if (elementOverlay_.Grabbed() && Pressed(Hotkey::Cancel) && elementOverlay_.Escape())

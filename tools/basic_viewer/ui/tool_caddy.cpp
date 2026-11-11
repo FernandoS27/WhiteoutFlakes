@@ -55,6 +55,10 @@ u32 ReadChoice(edit::ToolParam param, const edit::ElementTools& tools) {
         return std::min<u32>(tools.mirrorAxis, 2);
     case edit::ToolParam::MirrorPivot:
         return std::min<u32>(tools.mirrorPivot, 1);
+    case edit::ToolParam::BooleanOp:
+        return std::min<u32>(tools.booleanOp, 2);
+    case edit::ToolParam::BooleanFaces:
+        return std::min<u32>(tools.booleanFaces, 2);
     default:
         return 0;
     }
@@ -97,6 +101,12 @@ void WriteChoice(edit::ToolParam param, edit::ElementTools& tools, u32 value) {
         break;
     case edit::ToolParam::MirrorPivot:
         tools.mirrorPivot = value;
+        break;
+    case edit::ToolParam::BooleanOp:
+        tools.booleanOp = value;
+        break;
+    case edit::ToolParam::BooleanFaces:
+        tools.booleanFaces = value;
         break;
     default:
         break;
@@ -169,6 +179,10 @@ bool ReadBool(edit::ToolParam param, const edit::ElementTools& tools) {
         return tools.planarEachPart;
     case edit::ToolParam::ChamferOpen:
         return tools.chamferOpen;
+    case edit::ToolParam::BooleanCloseCut:
+        return tools.booleanCloseCut;
+    case edit::ToolParam::BooleanKeepOperands:
+        return tools.booleanKeepOperands;
     default:
         return false;
     }
@@ -202,6 +216,12 @@ void WriteBool(edit::ToolParam param, edit::ElementTools& tools, bool value) {
         break;
     case edit::ToolParam::ChamferOpen:
         tools.chamferOpen = value;
+        break;
+    case edit::ToolParam::BooleanCloseCut:
+        tools.booleanCloseCut = value;
+        break;
+    case edit::ToolParam::BooleanKeepOperands:
+        tools.booleanKeepOperands = value;
         break;
     default:
         break;
@@ -439,7 +459,8 @@ void ToolCaddy::Open(std::span<const edit::ToolField> fields, const char* titleK
 }
 
 ToolCaddy::Outcome ToolCaddy::Build(edit::MeshLevel level, edit::ElementTools& tools,
-                                    const AmountRange& amount, const char* refusalKey, const char* note) {
+                                    const AmountRange& amount, const char* refusalKey, const char* note,
+                                    const std::function<void()>& rows) {
     Outcome outcome;
     if (!IsOpen())
         return outcome;
@@ -486,6 +507,8 @@ ToolCaddy::Outcome ToolCaddy::Build(edit::MeshLevel level, edit::ElementTools& t
         ImGui::PushItemWidth(ImGui::GetFontSize() * 7.0f);
         outcome.edit = BuildToolFields(fields, tools, amount);
         ImGui::PopItemWidth();
+        if (rows)
+            rows();
         // §5.6's sentence, and the counts line, where the tool is rather than
         // across the screen.
         if (refusalKey)

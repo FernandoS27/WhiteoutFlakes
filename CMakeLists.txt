@@ -2494,6 +2494,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/material_edits.cpp
     tools/basic_viewer/edit/material_sc2.cpp
     tools/basic_viewer/edit/texture_sets.cpp
+    tools/basic_viewer/edit/boolean_edits.cpp
     tools/basic_viewer/edit/mesh_edits.cpp
     tools/basic_viewer/edit/drag_region.cpp
     tools/basic_viewer/edit/mesh_pick.cpp
@@ -2709,6 +2710,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/wheel_popup.cpp
     # The caddy: a tool's controls at the tool, and the rows the Mesh panel
     # draws with them (EDIT_MODE_MODELLING_UX_DESIGN.md §3).
+    tools/basic_viewer/ui/boolean_tool.cpp
     tools/basic_viewer/ui/tool_caddy.cpp
     # The Animations workspace: the timeline under the view, its (empty)
     # right-edge panel, and Sequences.

@@ -30,6 +30,7 @@
   "s.space": "<strong>{{UI:edit.space}}.</strong> 메시에서 네 가지의 뜻은 다음과 같습니다. {{UIT:edit.space.mesh.tip}}.",
   "s.hidden": "<strong>무엇이 그려지는지.</strong> 패널에 있는 메시의 눈은 뷰에서만 메시를 숨깁니다. <a href=\"navigation.html#menu-modes\">뷰 바</a>의 세 번째 플레이트에 있는 {{UI:viewport.geosets}}에는 같은 체크가 지오셋별로 있고, {{UI:viewport.geosets.show_all}}와 {{UI:viewport.geosets.hide_all}}도 있습니다. 그 아래의 {{UI:viewport.show.hidden_meshes}}는 모델 자신이 정지 상태에서 숨기는 메시마다 고스트를 그립니다.",
   "s.lods": "<strong>{{UI:edit.mesh.lods.generate}}</strong>은 {{UI:edit.mesh.level.mesh}} 수준의 {{UI:ribbon.group.lods}} 그룹에 있습니다. {{UIT:edit.mesh.lods.generate.tip}}. 켜져 있으면 뷰 바 두 번째 플레이트의 {{UI:menu.debug.lod}}에서 그 수준 가운데 하나를 골라 볼 수 있고, 패널의 {{UI:edit.mesh.lods.preview}}도 같은 선택입니다. {{UIT:edit.mesh.lods.preview.tip}}.",
+  "s.boolean": "<strong>{{UI:edit.mesh.tool.boolean}}</strong>: {{UI:edit.mesh.level.mesh}} 레벨의 {{UI:ribbon.group.boolean}} 그룹에 있습니다. 선택의 기본 메시가 대상이고, 나머지 선택 메시나 다음에 클릭한 메시가 피연산자입니다. 결과를 다시 계산하는 동안 기즈모로 피연산자를 옮길 수 있습니다. 망토나 깃발처럼 아무것도 감싸지 않는 메시는 다듬어지기만 하고 벽이 생기지 않습니다. 자르는 메시는 닫혀 있어야 합니다. {{UI:edit.mesh.tool.primitive}}로 만든 새 상자는 재질이 없으므로 그 면이 대상에 합쳐집니다.",
 
   "w.1": "수준을 고릅니다: {{KEY:level_1}}부터 {{KEY:level_4}}까지.",
   "w.2": "선택합니다. 클릭, 추가하려면 <kbd>Shift</kbd>, 루프는 더블 클릭입니다. {{KEY:select_linked}} 키는 선택에 이어진 모든 것을 선택하고, {{KEY:select_grow}} 키는 선택을 링 하나만큼 넓힙니다.",

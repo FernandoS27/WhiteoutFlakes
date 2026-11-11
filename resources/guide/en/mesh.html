@@ -375,6 +375,7 @@
       <tr><td><span class="ui">To Quads</span></td><td>Join pairs of triangles into quads, keeping the triangles the file had</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">Retopologize</span></td><td>Rebuild the meshes as clean quads that follow their shape, carrying UVs, skin and hard edges across. Runs in the background.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">Merge</span></td><td>Merge the selected meshes into the primary: one mesh, wearing the primary&#x27;s material, colour and flags</td><td></td></tr>
+      <tr><td><span class="ui">Boolean</span></td><td>Union, intersect or subtract meshes: the selection&#x27;s primary is the target, the other selected meshes (or the ones picked next) the operands</td><td></td></tr>
     </tbody>
   </table>
 </div>
@@ -389,6 +390,7 @@
   <li><strong><span class="ui">Space</span>.</strong> For a mesh the four mean: World: the model&#x27;s axes · Local: the selection&#x27;s own, its mean normal and longest edge · Parent: the bone the selection is bound to · View: the screen&#x27;s.</li>
   <li><strong>What is drawn.</strong> A mesh's eye in the panel hides it from the view only. <span class="ui">Geosets</span>, on the third plate of the <a href="navigation.html#menu-modes">view bar</a>, has the same ticks geoset by geoset, with <span class="ui">Show All</span> and <span class="ui">Hide All</span>. <span class="ui">Hidden Meshes</span>, under it, draws a ghost of each mesh the model itself hides at rest.</li>
   <li><strong><span class="ui">Generate levels of detail</span></strong>, in the <span class="ui">LODs</span> group at <span class="ui">Mesh</span> level. The .mdx export writes LOD 1-3, made from LOD 0, after every LOD 0 geoset. Off, it writes LOD 0 alone, which the game draws at every setting. With it on, <span class="ui">LOD</span> on the view bar's second plate picks one of those levels to look at, and <span class="ui">Preview level</span> in the panel is the same pick: Show the chosen level as the export will write it; the element levels are off meanwhile.</li>
+  <li><strong><span class="ui">Boolean</span></strong>, in the <span class="ui">Boolean</span> group at <span class="ui">Mesh</span> level. The selection's primary mesh is the target; the other selected meshes, or the ones you click next, are the operands, and the gizmo moves them while the result is worked out again. A mesh that closes round nothing, such as a cape or a banner, is trimmed and gets no walls; a mesh that cuts has to be closed. A new box from <span class="ui">Create</span> has no material, so its faces join the target's.</li>
 </ul>
 
 <h2 id="work">How the work goes</h2>

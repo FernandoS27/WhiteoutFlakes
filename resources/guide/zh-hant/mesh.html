@@ -375,6 +375,7 @@
       <tr><td><span class="ui">轉為四邊形</span></td><td>將成對的三角形合併為四邊形，保留檔案原有的三角形</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">重新拓撲</span></td><td>將網格重建為貼合其形狀的整潔四邊形，並保留 UV、蒙皮和硬邊。在背景執行。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">合併</span></td><td>將選取的網格合併到主要網格：成為一個網格，使用主要網格的材質、顏色和旗標</td><td></td></tr>
+      <tr><td><span class="ui">布林</span></td><td>聯集、交集或差集網格:選取的主網格是目標,其餘選取的網格(或之後拾取的)是運算對象</td><td></td></tr>
     </tbody>
   </table>
 </div>
@@ -389,6 +390,7 @@
   <li><strong><span class="ui">座標系</span>。</strong>對網格來說，四個選項的意思是：世界:模型的軸 · 本地:選取範圍自身的軸(平均法線與最長邊) · 父階層:選取範圍所綁定的骨骼 · 檢視:螢幕的軸。</li>
   <li><strong>繪製什麼。</strong>面板裡網格的眼睛只是把它從檢視中隱藏。<a href="navigation.html#menu-modes">檢視列</a>第三塊標牌上的<span class="ui">幾何體</span>，有逐個幾何體對應的同一批勾選項，另有<span class="ui">全部顯示</span>和<span class="ui">全部隱藏</span>。它下方的<span class="ui">隱藏的網格</span>，會把模型自己在靜止時隱藏的每個網格畫成幽靈。</li>
   <li><strong><span class="ui">產生細節層次</span></strong>，位於<span class="ui">網格</span>層級的 <span class="ui">LOD</span> 群組。.mdx 匯出會在所有 LOD 0 幾何體之後寫入由 LOD 0 產生的 LOD 1-3。關閉時只寫入 LOD 0，遊戲在任何設定下都會繪製它。開啟後，檢視列第二塊標牌上的<span class="ui">細節層次</span>可以挑其中一個層次來看，面板裡的<span class="ui">預覽等級</span>是同一個選擇：按匯出時寫入的樣子顯示所選等級；期間元素等級無法使用。</li>
+  <li><strong><span class="ui">布林</span></strong>,位於 <span class="ui">網格</span> 層級的 <span class="ui">布林</span> 群組。選取的主網格是目標;其餘選取的網格,或之後點選的網格,是運算對象,結果重新計算時可用變換控制項移動它們。不圍住任何空間的網格(例如披風或旗幟)只會被修剪,不會長出壁面;用來切割的網格必須是封閉的。用 <span class="ui">建立</span> 新建的盒子沒有材質,所以它的面會併入目標。</li>
 </ul>
 
 <h2 id="work">工作流程</h2>

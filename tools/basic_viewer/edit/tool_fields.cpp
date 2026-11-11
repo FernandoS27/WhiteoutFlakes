@@ -35,6 +35,12 @@ constexpr const char* kPrimitiveWays[] = {"edit.mesh.tool.primitive.new_mesh",
 /// Where Mirror's plane starts, as `ElementTools::mirrorPivot`.
 constexpr const char* kMirrorPivots[] = {"edit.mesh.tool.mirror.pivot.selection",
                                          "edit.mesh.tool.mirror.pivot.origin"};
+/// Boolean's operations and where an operand's faces go, as `booleanOp` and
+/// `booleanFaces` (EDIT_MODE_BOOLEAN_DESIGN.md §5.3).
+constexpr const char* kBooleanOps[] = {"edit.mesh.tool.boolean.union", "edit.mesh.tool.boolean.intersect",
+                                       "edit.mesh.tool.boolean.subtract"};
+constexpr const char* kBooleanFaces[] = {"edit.mesh.tool.boolean.faces.auto", "edit.mesh.tool.boolean.faces.join",
+                                         "edit.mesh.tool.boolean.faces.own"};
 
 ToolField Amount(const char* label) {
     return {.param = ToolParam::Amount, .kind = FieldKind::Amount, .label = label};
@@ -229,6 +235,20 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
                 Bool(ToolParam::MirrorCopy, "edit.mesh.tool.mirror.copy", "edit.mesh.tool.mirror.copy.tip", false),
                 Bool(ToolParam::MirrorBones, "edit.mesh.tool.mirror.bones", "edit.mesh.tool.mirror.bones.tip",
                      false)};
+    case ToolId::Boolean: {
+        // Every row re-plans: the preview is the result, worked out again.
+        ToolField faces = Choice(ToolParam::BooleanFaces, "edit.mesh.tool.boolean.faces", kBooleanFaces, true);
+        faces.tip = "edit.mesh.tool.boolean.faces.tip";
+        std::vector<ToolField> fields = {Choice(ToolParam::BooleanOp, "edit.mesh.tool.boolean.op", kBooleanOps, true),
+                                         faces};
+        // A union has no inside to close.
+        if (tools.booleanOp != 0)
+            fields.push_back(Bool(ToolParam::BooleanCloseCut, "edit.mesh.tool.boolean.close_cut",
+                                  "edit.mesh.tool.boolean.close_cut.tip", true));
+        fields.push_back(Bool(ToolParam::BooleanKeepOperands, "edit.mesh.tool.boolean.keep",
+                              "edit.mesh.tool.boolean.keep.tip", true));
+        return fields;
+    }
     // Nothing to set: a press, or a tool whose whole answer is where it was
     // clicked. These have steps and a name and never a caddy (§3).
     case ToolId::Cut:
@@ -321,6 +341,8 @@ const char* ToolNameKey(ToolId tool) {
         return "edit.mesh.tool.lattice";
     case ToolId::Mirror:
         return "edit.mesh.tool.mirror";
+    case ToolId::Boolean:
+        return "edit.mesh.tool.boolean";
     case ToolId::Cut:
         return "edit.mesh.tool.cut";
     case ToolId::TargetWeld:
@@ -400,6 +422,8 @@ const char* ToolTipKey(ToolId tool, MeshLevel level) {
         return level == MeshLevel::Mesh ? "edit.mesh.tool.lattice.tip" : "edit.mesh.tool.lattice.polygon.tip";
     case ToolId::Mirror:
         return "edit.mesh.tool.mirror.tip";
+    case ToolId::Boolean:
+        return "edit.mesh.tool.boolean.tip";
     case ToolId::Cut:
         return "edit.mesh.tool.cut.tip";
     case ToolId::Turn:

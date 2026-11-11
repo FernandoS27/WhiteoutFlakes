@@ -375,6 +375,7 @@
       <tr><td><span class="ui">In Vierecke</span></td><td>Dreieckspaare zu Vierecken verbinden und die Dreiecke der Datei behalten</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">Retopologisieren</span></td><td>Die Meshes als saubere Vierecke neu aufbauen, die ihrer Form folgen; UVs, Skin und harte Kanten werden übernommen. Läuft im Hintergrund.</td><td class="keys"><kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">Zusammenführen</span></td><td>Die ausgewählten Meshes in das primäre zusammenführen: ein Mesh mit Material, Farbe und Flags des primären</td><td></td></tr>
+      <tr><td><span class="ui">Boolesch</span></td><td>Meshes vereinigen, schneiden oder abziehen: das primäre der Auswahl ist das Ziel, die übrigen ausgewählten Meshes (oder die danach gewählten) die Operanden</td><td></td></tr>
     </tbody>
   </table>
 </div>
@@ -389,6 +390,7 @@
   <li><strong><span class="ui">Raum</span>.</strong> Für ein Mesh bedeuten die vier: Welt: die Achsen des Modells · Lokal: die der Auswahl, ihre mittlere Normale und längste Kante · Übergeordnet: der Knochen, an den die Auswahl gebunden ist · Ansicht: die des Bildschirms.</li>
   <li><strong>Was gezeichnet wird.</strong> Das Auge eines Meshes im Panel blendet es nur in der Ansicht aus. <span class="ui">Geosets</span>, auf der dritten Plakette der <a href="navigation.html#menu-modes">Ansichtsleiste</a>, hat dieselben Häkchen Geoset für Geoset, mit <span class="ui">Alle einblenden</span> und <span class="ui">Alle ausblenden</span>. <span class="ui">Ausgeblendete Meshes</span>, darunter, zeichnet einen Geist jedes Meshes, das das Modell selbst in Ruhe ausblendet.</li>
   <li><strong><span class="ui">Detailstufen erzeugen</span></strong>, in der Gruppe <span class="ui">LODs</span> auf der Ebene <span class="ui">Mesh</span>. Der .mdx-Export schreibt LOD 1-3, aus LOD 0 erzeugt, nach jedem LOD-0-Geoset. Aus, schreibt er nur LOD 0, das das Spiel bei jeder Einstellung zeichnet. Ist es an, wählt <span class="ui">LOD</span> auf der zweiten Plakette der Ansichtsleiste eine dieser Stufen zum Ansehen, und <span class="ui">Vorschaustufe</span> im Panel ist dieselbe Wahl: Die gewählte Stufe so zeigen, wie der Export sie schreibt; die Elementebenen sind solange aus.</li>
+  <li><strong><span class="ui">Boolesch</span></strong>, in der Gruppe <span class="ui">Boolesch</span> auf der Ebene <span class="ui">Mesh</span>. Das primäre Mesh der Auswahl ist das Ziel; die übrigen ausgewählten Meshes, oder die, die du danach anklickst, sind die Operanden, und der Gizmo verschiebt sie, während das Ergebnis neu berechnet wird. Ein Mesh, das nichts umschließt, etwa ein Umhang oder ein Banner, wird beschnitten und bekommt keine Wände; ein Mesh, das schneidet, muss geschlossen sein. Eine neue Box aus <span class="ui">Erstellen</span> hat kein Material, also gehen ihre Flächen ins Ziel.</li>
 </ul>
 
 <h2 id="work">So läuft die Arbeit</h2>

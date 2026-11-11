@@ -30,6 +30,7 @@
   "s.space": "<strong>{{UI:edit.space}}。</strong>對網格來說，四個選項的意思是：{{UIT:edit.space.mesh.tip}}。",
   "s.hidden": "<strong>繪製什麼。</strong>面板裡網格的眼睛只是把它從檢視中隱藏。<a href=\"navigation.html#menu-modes\">檢視列</a>第三塊標牌上的{{UI:viewport.geosets}}，有逐個幾何體對應的同一批勾選項，另有{{UI:viewport.geosets.show_all}}和{{UI:viewport.geosets.hide_all}}。它下方的{{UI:viewport.show.hidden_meshes}}，會把模型自己在靜止時隱藏的每個網格畫成幽靈。",
   "s.lods": "<strong>{{UI:edit.mesh.lods.generate}}</strong>，位於{{UI:edit.mesh.level.mesh}}層級的 {{UI:ribbon.group.lods}} 群組。{{UIT:edit.mesh.lods.generate.tip}}。開啟後，檢視列第二塊標牌上的{{UI:menu.debug.lod}}可以挑其中一個層次來看，面板裡的{{UI:edit.mesh.lods.preview}}是同一個選擇：{{UIT:edit.mesh.lods.preview.tip}}。",
+  "s.boolean": "<strong>{{UI:edit.mesh.tool.boolean}}</strong>,位於 {{UI:edit.mesh.level.mesh}} 層級的 {{UI:ribbon.group.boolean}} 群組。選取的主網格是目標;其餘選取的網格,或之後點選的網格,是運算對象,結果重新計算時可用變換控制項移動它們。不圍住任何空間的網格(例如披風或旗幟)只會被修剪,不會長出壁面;用來切割的網格必須是封閉的。用 {{UI:edit.mesh.tool.primitive}} 新建的盒子沒有材質,所以它的面會併入目標。",
 
   "w.1": "選擇層級：{{KEY:level_1}} 到 {{KEY:level_4}}。",
   "w.2": "選取。按一下，按住 <kbd>Shift</kbd> 加選，按兩下選取一個環。{{KEY:select_linked}} 取得與選取範圍相連的一切，{{KEY:select_grow}} 讓它向外擴展一圈。",
