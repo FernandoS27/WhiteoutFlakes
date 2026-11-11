@@ -116,9 +116,24 @@ public:
     /// instead means a model that arrives first simply shows its default look;
     /// re-applying it afterwards is what ModelLoader::RestyleWowModel is for.
     ///
-    /// Safe on any thread, provided the host keeps pumping the provider (see
-    /// io/load_task.h). Returns whether the tables ended up loaded.
+    /// Loads into this object, so it runs on the thread that spawns models; a
+    /// task thread reads through @ref Read instead. Returns whether the tables
+    /// ended up loaded.
     bool Prewarm(io::ProgressMonitor* progress = nullptr);
+
+    /// Prewarm split for a task thread, as Sc2ModelCatalog::Prepared: @ref Read
+    /// fills tables of its own on any thread that keeps the provider pumped,
+    /// and @ref Adopt (host thread) takes them only if this still reads the
+    /// same provider and a spawn has not loaded its own meanwhile.
+    struct Prepared {
+        io::IContentProvider* provider = nullptr;
+        io::wow::ChrCustomizationTable tables;
+    };
+    Prepared Prepare() const {
+        return {provider_, {}};
+    }
+    static bool Read(Prepared& prepared, io::ProgressMonitor* progress = nullptr);
+    void Adopt(Prepared&& prepared);
 
     void Clear() {
         tables_.Clear();

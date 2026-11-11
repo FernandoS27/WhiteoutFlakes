@@ -315,6 +315,32 @@ bool Sc2ModelCatalog::Prewarm(io::ProgressMonitor* progress) {
     return Build(progress);
 }
 
+void Sc2ModelCatalog::Read(Prepared& prepared, io::ProgressMonitor* progress) {
+    if (prepared.provider)
+        prepared.index = std::make_shared<const Index>(ReadIndex(*prepared.provider, progress));
+}
+
+void Sc2ModelCatalog::Adopt(Prepared&& prepared) {
+    if (!prepared.index)
+        return;
+    Remember(prepared.installKey, prepared.index);
+    if (loaded_ || provider_ != prepared.provider || installKey_ != prepared.installKey)
+        return;
+    byModel_ = *prepared.index;
+    loaded_ = true;
+}
+
+void Sc2ModelCatalog::Remember(const std::string& installKey, std::shared_ptr<const Index> index) {
+    // Remembered under the install, so the other provider over the same one
+    // adopts it instead of reading 5,477 files again.
+    if (installKey.empty() || index->empty())
+        return;
+    std::erase_if(cache_, [&](const auto& entry) { return entry.first == installKey; });
+    cache_.insert(cache_.begin(), {installKey, std::move(index)});
+    if (cache_.size() > kMaxCachedIndexes)
+        cache_.resize(kMaxCachedIndexes);
+}
+
 bool Sc2ModelCatalog::Build(io::ProgressMonitor* progress) {
     if (loaded_)
         return !byModel_.empty();
@@ -323,6 +349,15 @@ bool Sc2ModelCatalog::Build(io::ProgressMonitor* progress) {
     // Set before the work, not after: a storage with no catalog in it must not
     // re-walk its whole listing on every model that misses.
     loaded_ = true;
+    byModel_ = ReadIndex(*provider_, progress);
+    if (!byModel_.empty())
+        Remember(installKey_, std::make_shared<const Index>(byModel_));
+    return !byModel_.empty();
+}
+
+Sc2ModelCatalog::Index Sc2ModelCatalog::ReadIndex(io::IContentProvider& provider,
+                                                  io::ProgressMonitor* progress) {
+    Index index;
 
     // Indeterminate until the listing says how many files there are — the walk
     // itself is the slow half on a cold storage.
@@ -334,7 +369,7 @@ bool Sc2ModelCatalog::Build(io::ProgressMonitor* progress) {
     // ~5,700 of them. That is why Prewarm exists and why it runs on a task.
     const auto t0 = std::chrono::steady_clock::now();
     std::vector<std::string> catalogs;
-    for (std::string& p : provider_->ListFiles({}, /*recursive*/ true)) {
+    for (std::string& p : provider.ListFiles({}, /*recursive*/ true)) {
         // ListFiles answers lowercased with `/` separators, so both tests are
         // plain. `.sc2data` and `.stormdata` differ; `/gamedata/` does not.
         if (p.size() > 4 && p.compare(p.size() - 4, 4, ".xml") == 0 &&
@@ -342,7 +377,7 @@ bool Sc2ModelCatalog::Build(io::ProgressMonitor* progress) {
             catalogs.push_back(std::move(p));
     }
     if (catalogs.empty())
-        return false; // no GameData here — a Warcraft III root, or a loose folder
+        return index; // no GameData here — a Warcraft III root, or a loose folder
     // Read order is the override order for an id declared twice, so it has to be
     // stable across runs — ListFiles answers from a std::set, but the filter
     // above does not promise to keep that.
@@ -368,11 +403,8 @@ bool Sc2ModelCatalog::Build(io::ProgressMonitor* progress) {
     constexpr usize kWindow = 256;
     struct Slot {
         io::RequestId id = io::kInvalidRequestId;
-        // Shared, not a reference into `window`: Pump erases a request from
-        // `alive` just BEFORE running its callback, so a Wait on a non-pump
-        // thread can return while the callback is still to come. A late one
-        // then writes somewhere, and it must not be a vector this loop has
-        // moved on from.
+        // Shared, not a reference into `window`, so the callback's target
+        // stays put whatever happens to `window` while a read is in flight.
         std::shared_ptr<std::vector<u8>> bytes;
     };
     std::vector<Slot> window;
@@ -385,7 +417,7 @@ bool Sc2ModelCatalog::Build(io::ProgressMonitor* progress) {
             Slot slot;
             slot.bytes = std::make_shared<std::vector<u8>>();
             auto sink = slot.bytes;
-            slot.id = provider_->Request(ContentRef::FromPath(catalogs[i]),
+            slot.id = provider.Request(ContentRef::FromPath(catalogs[i]),
                                          [sink = std::move(sink)](io::RequestResult&& r) {
                                              if (r.ok)
                                                  *sink = std::move(r.data);
@@ -394,7 +426,7 @@ bool Sc2ModelCatalog::Build(io::ProgressMonitor* progress) {
         }
         for (Slot& slot : window) {
             if (slot.id != io::kInvalidRequestId)
-                provider_->Wait(slot.id);
+                provider.Wait(slot.id);
             if (progress)
                 progress->Worked(1);
             if (slot.bytes->empty())
@@ -448,14 +480,14 @@ bool Sc2ModelCatalog::Build(io::ProgressMonitor* progress) {
         // Several catalog entries name one model — a skin and its portrait
         // addition, say — so this unions, and a file already listed is not
         // listed twice.
-        auto& slot = byModel_[std::string(tail.empty() ? std::string_view(norm) : tail)];
+        auto& slot = index[std::string(tail.empty() ? std::string_view(norm) : tail)];
         for (std::string& f : files) {
             if (std::find(slot.begin(), slot.end(), f) == slot.end())
                 slot.push_back(std::move(f));
         }
     }
 
-    for (const auto& [key, anims] : byModel_) {
+    for (const auto& [key, anims] : index) {
         const std::string name(BaseName(key));
         const auto it = byName.find(name);
         if (it == byName.end())
@@ -467,28 +499,19 @@ bool Sc2ModelCatalog::Build(io::ProgressMonitor* progress) {
     // out of a flat extraction — where there is no `assets/` prefix to key on —
     // still finds its animations.
     for (const auto& [name, anims] : byName) {
-        if (ambiguous.count(name) != 0 || byModel_.count(name) != 0)
+        if (ambiguous.count(name) != 0 || index.count(name) != 0)
             continue;
-        byModel_.emplace(name, *anims);
-    }
-
-    // Remembered under the install, so the other provider over the same one
-    // adopts it instead of reading 5,477 files again.
-    if (!installKey_.empty() && !byModel_.empty()) {
-        cache_.insert(cache_.begin(),
-                      {installKey_, std::make_shared<const Index>(byModel_)});
-        if (cache_.size() > kMaxCachedIndexes)
-            cache_.resize(kMaxCachedIndexes);
+        index.emplace(name, *anims);
     }
 
     const auto t2 = std::chrono::steady_clock::now();
     using Ms = std::chrono::milliseconds;
     std::printf("[sc2] model catalog: %zu of %zu GameData files read, %zu models with "
                 "external animations (list %lldms, read+parse %lldms)\n",
-                read, catalogs.size(), byModel_.size(),
+                read, catalogs.size(), index.size(),
                 static_cast<long long>(std::chrono::duration_cast<Ms>(t1 - t0).count()),
                 static_cast<long long>(std::chrono::duration_cast<Ms>(t2 - t1).count()));
-    return !byModel_.empty();
+    return index;
 }
 
 const std::vector<std::string>& Sc2ModelCatalog::AnimationsFor(const ContentRef& modelRef) const {

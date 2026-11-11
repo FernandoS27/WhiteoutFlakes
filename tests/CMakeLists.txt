@@ -78,6 +78,8 @@ wdx_add_test(view_frustum_test view_frustum_test.cpp)
 # The orbit camera's fly and look moves (the viewer's right-button fly).
 wdx_add_test(camera_fly_test camera_fly_test.cpp)
 wdx_add_test(content_ref_test   content_ref_test.cpp)
+# gfx handle generations: a stale handle never resolves, even past the wrap.
+wdx_add_test(slot_map_test      slot_map_test.cpp)
 # WEM save/load: the profile table, the option list, and the identity gate
 # reaching an adapter. Every fixture is built in memory, so it needs no install
 # and no GPU. See WEM_INTEGRATION_DESIGN.md §6.
@@ -105,6 +107,8 @@ wdx_add_test(event_emitter_pool_test event_emitter_pool_test.cpp)
 # Per-product storage routing. Policy assertions run everywhere; the parts
 # that need a real WoW / SC2 / Heroes install skip without one.
 wdx_add_test(content_provider_games_test content_provider_games_test.cpp)
+# A Wait off the Pump thread returns only once the read's callback has run.
+wdx_add_test(content_provider_wait_test content_provider_wait_test.cpp)
 wdx_add_test(progress_test progress_test.cpp)
 # The layer under it: path spelling, each game's archive rules, and what the
 # builder assembles. Opens no storage, so it needs no install at all.

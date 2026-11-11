@@ -540,6 +540,7 @@ bool VulkanDevice::ReadbackTexture(TextureHandle h, i32 width, i32 height,
     cmdBuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &restore});
     (void)cmdBuf.end();
     tex->currentLayout = original;
+    SyncProxyLayout(state, *tex);
 
     auto fenceR = state.device.createFence({});
     if (fenceR.result != vk::Result::eSuccess) {
@@ -549,8 +550,9 @@ bool VulkanDevice::ReadbackTexture(TextureHandle h, i32 width, i32 height,
     vk::raii::Fence fence = std::move(fenceR.value);
     vk::CommandBufferSubmitInfo cbInfo{.commandBuffer = *cmdBuf};
     vk::SubmitInfo2 submit{.commandBufferInfoCount = 1, .pCommandBufferInfos = &cbInfo};
-    (void)state.queue.submit2(submit, *fence);
-    (void)state.device.waitForFences({*fence}, VK_TRUE, UINT64_MAX);
+    ReportDeviceLost(state, state.queue.submit2(submit, *fence), "readback submit");
+    ReportDeviceLost(state, state.device.waitForFences({*fence}, VK_TRUE, UINT64_MAX),
+                     "readback fence");
 
     vmaInvalidateAllocation(state.allocator, dstAlloc, 0, totalBytes);
     const auto* mapped = static_cast<const u8*>(dstInfo.pMappedData);

@@ -534,7 +534,7 @@ private:
         auto& items = service_.Loader().D3Items();
         auto* provider = service_.Scene().ActiveContentProvider();
         build_ = Build::Building;
-        tasks_.Run(
+        const io::TaskId task = tasks_.Run(
             std::string(kRegistryTaskTitle),
             [&items, provider](io::ProgressMonitor& m) {
                 items.EnsureBuilt(provider, &m);
@@ -547,6 +547,9 @@ private:
             /*cancellable=*/false,
             // NOT modal: the popup draws the progress where the user is looking.
             /*modal=*/false);
+        // A document from the Storage Explorer is that provider's only owner.
+        if (const Document* doc = documents_.Active(); doc && doc->provider.get() == provider)
+            tasks_.Hold(task, doc->provider);
     }
 
     renderer::RenderService& service_;

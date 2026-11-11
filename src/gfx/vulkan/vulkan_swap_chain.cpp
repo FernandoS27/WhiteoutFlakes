@@ -37,6 +37,43 @@ vk::raii::ImageView MakeBackbufferView(const vk::raii::Device& device, VkImage i
     return std::move(r.value);
 }
 
+// Both proxies of a swap chain point at nothing: no image is acquired, so a
+// pass that names one is skipped rather than drawn into an image the frame
+// does not own.
+void ClearProxies(VulkanDeviceState& state, SwapChainEntry& sc) {
+    for (TextureHandle h : {sc.proxySrgb, sc.proxyLinear}) {
+        if (auto* proxy = state.textures.Get(static_cast<u64>(h))) {
+            proxy->image = VK_NULL_HANDLE;
+            proxy->view = VK_NULL_HANDLE;
+            proxy->currentLayout = vk::ImageLayout::eUndefined;
+        }
+    }
+}
+
+// What a graphics submit waits on: every acquire no submit has waited on yet
+// (so a mid-frame flush keeps the acquire paired with its image's use), and
+// the transfer timeline, which orders uploads before the draws reading them
+// whether or not transfers run on a queue of their own.
+void CollectSubmitWaits(VulkanDeviceState& state, std::vector<vk::SemaphoreSubmitInfo>& waits) {
+    state.swapchains.ForEach([&](SwapChainEntry& sc) {
+        if (sc.pendingAcquireSem == VK_NULL_HANDLE)
+            return;
+        waits.push_back(vk::SemaphoreSubmitInfo{
+            .semaphore = vk::Semaphore(sc.pendingAcquireSem),
+            .stageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+        });
+        sc.pendingAcquireSem = VK_NULL_HANDLE;
+    });
+    if (state.transferLastSignaled > 0) {
+        waits.push_back(vk::SemaphoreSubmitInfo{
+            .semaphore = *state.transferTimelineSem,
+            .value = state.transferLastSignaled,
+            .stageMask = vk::PipelineStageFlagBits2::eVertexInput |
+                         vk::PipelineStageFlagBits2::eAllGraphics,
+        });
+    }
+}
+
 bool CreateSwapchainObjects(VulkanDeviceState& state, SwapChainEntry& sc, i32 width, i32 height,
                             Format colorFormat) {
     auto capsR = state.physicalDevice.getSurfaceCapabilitiesKHR(*sc.surface);
@@ -171,9 +208,9 @@ bool CreateSwapchainObjects(VulkanDeviceState& state, SwapChainEntry& sc, i32 wi
 // surface's `currentExtent` is authoritative, so `width`/`height` are only the
 // fallback for platforms that let the application choose.
 //
-// Callers must be at a point where nothing is recorded and nothing is in
-// flight: this waits the device idle and destroys the semaphores a queued
-// present could still be waiting on.
+// Callers submit what is recorded first (a recording naming the old views
+// would be submitted after they are gone); this waits the device idle and
+// destroys the semaphores a queued present could still be waiting on.
 bool RebuildSwapchain(VulkanDeviceState& state, SwapChainEntry& sc, i32 width, i32 height) {
     // A window with no client area — minimised, or collapsed to nothing by a
     // splitter — reports a zero extent, and a swap chain cannot be created at
@@ -186,6 +223,8 @@ bool RebuildSwapchain(VulkanDeviceState& state, SwapChainEntry& sc, i32 width, i
     }
     state.device.waitIdle();
     sc.acquiredThisFrame = false;
+    sc.pendingAcquireSem = VK_NULL_HANDLE;
+    sc.renderDoneSem = VK_NULL_HANDLE;
     sc.viewsSrgb.clear();
     sc.viewsLinear.clear();
     sc.images.clear();
@@ -194,24 +233,17 @@ bool RebuildSwapchain(VulkanDeviceState& state, SwapChainEntry& sc, i32 width, i
                                            sc.formatSrgb == vk::Format::eR8G8B8A8Srgb
                                                ? Format::R8G8B8A8_UNORM_SRGB
                                                : Format::B8G8R8A8_UNORM);
+    // The proxy textures are what the renderer holds. Their old images are
+    // gone; the next acquire points them at a new one, at the new size —
+    // BeginRenderPass takes its render area from the attachment's own size.
+    ClearProxies(state, sc);
     if (!ok)
         return false;
-    // The proxy textures are what the renderer holds; repoint them at the new
-    // images, and at the new size — BeginRenderPass takes its render area from
-    // the attachment's own dimensions.
-    if (auto* proxy = state.textures.Get(static_cast<u64>(sc.proxySrgb))) {
-        proxy->image = sc.images[0];
-        proxy->view = *sc.viewsSrgb[0];
-        proxy->currentLayout = vk::ImageLayout::eUndefined;
-        proxy->width = static_cast<i32>(sc.extent.width);
-        proxy->height = static_cast<i32>(sc.extent.height);
-    }
-    if (auto* proxy = state.textures.Get(static_cast<u64>(sc.proxyLinear))) {
-        proxy->image = sc.images[0];
-        proxy->view = *sc.viewsLinear[0];
-        proxy->currentLayout = vk::ImageLayout::eUndefined;
-        proxy->width = static_cast<i32>(sc.extent.width);
-        proxy->height = static_cast<i32>(sc.extent.height);
+    for (TextureHandle h : {sc.proxySrgb, sc.proxyLinear}) {
+        if (auto* proxy = state.textures.Get(static_cast<u64>(h))) {
+            proxy->width = static_cast<i32>(sc.extent.width);
+            proxy->height = static_cast<i32>(sc.extent.height);
+        }
     }
     sc.outOfDate = false;
     return true;
@@ -307,17 +339,19 @@ SwapChainHandle VulkanDevice::CreateSwapChain(void* nativeWindowHandle, i32 widt
 
 void VulkanDevice::ResizeSwapChain(SwapChainHandle handle, i32 width, i32 height) {
     auto& state = *state_;
-    auto* sc = state.swapchains.Get(static_cast<u64>(handle));
-    if (!sc)
+    if (!state.swapchains.Get(static_cast<u64>(handle)))
         return;
+    SubmitFrame(); // what is recorded may name the old views
+    auto* sc = state.swapchains.Get(static_cast<u64>(handle));
     (void)RebuildSwapchain(state, *sc, width, height);
 }
 
 void VulkanDevice::DestroySwapChain(SwapChainHandle handle) {
     auto& state = *state_;
-    auto* sc = state.swapchains.Get(static_cast<u64>(handle));
-    if (!sc)
+    if (!state.swapchains.Get(static_cast<u64>(handle)))
         return;
+    SubmitFrame(); // what is recorded may name its views
+    auto* sc = state.swapchains.Get(static_cast<u64>(handle));
     state.device.waitIdle();
     state.textures.Remove(static_cast<u64>(sc->proxySrgb));
     state.textures.Remove(static_cast<u64>(sc->proxyLinear));
@@ -352,14 +386,27 @@ Format VulkanDevice::GetSwapChainFormat(SwapChainHandle handle) const {
     }
 }
 
-u32 AcquireSwapChainImageIfNeeded(VulkanDeviceState& state, SwapChainEntry& sc,
-                                  FrameContext& frame) {
+void SyncProxyLayout(VulkanDeviceState& state, const TextureEntry& texture) {
+    if (texture.swapChainProxy == SwapChainHandle::Invalid)
+        return;
+    auto* sc = state.swapchains.Get(static_cast<u64>(texture.swapChainProxy));
+    if (!sc)
+        return;
+    for (TextureHandle h : {sc->proxySrgb, sc->proxyLinear}) {
+        auto* proxy = state.textures.Get(static_cast<u64>(h));
+        if (proxy && proxy != &texture)
+            proxy->currentLayout = texture.currentLayout;
+    }
+}
+
+u32 AcquireSwapChainImageIfNeeded(VulkanDeviceState& state, SwapChainEntry& sc) {
     if (sc.acquiredThisFrame)
         return sc.imageIndex;
     // A rebuild that failed (a window with no client area, typically) leaves
     // no swap chain to acquire from at all.
     if (!*sc.swapchain) {
         sc.outOfDate = true;
+        ClearProxies(state, sc);
         return UINT32_MAX;
     }
 
@@ -393,18 +440,22 @@ u32 AcquireSwapChainImageIfNeeded(VulkanDeviceState& state, SwapChainEntry& sc,
         // attachments are already sized to the old extent, so the frame is
         // simply left unpresented and the rebuild happens in `Present`.
         sc.outOfDate = true;
-        if (acq == vk::Result::eErrorOutOfDateKHR)
+        if (acq == vk::Result::eErrorOutOfDateKHR) {
+            ClearProxies(state, sc);
             return UINT32_MAX;
+        }
     } else if (acq != vk::Result::eSuccess) {
+        ReportDeviceLost(state, acq, "acquire");
         std::fprintf(stderr, "[vk] acquireNextImage failed (%s)\n", vk::to_string(acq).c_str());
+        ClearProxies(state, sc);
         return UINT32_MAX;
     }
     std::swap(sc.spareAcquireSem, sc.imageAcquireSems[idx]);
 
     sc.imageIndex = idx;
     sc.acquiredThisFrame = true;
-    frame.acquireWaitSem = *sc.imageAcquireSems[idx];
-    frame.renderDoneSem = *sc.imageRenderDoneSems[idx];
+    sc.pendingAcquireSem = *sc.imageAcquireSems[idx];
+    sc.renderDoneSem = *sc.imageRenderDoneSems[idx];
 
     if (auto* proxy = state.textures.Get(static_cast<u64>(sc.proxySrgb))) {
         proxy->image = sc.images[idx];
@@ -436,21 +487,12 @@ void VulkanDevice::SubmitFrame() {
     (void)frame.commandBuffer.end();
     frame.recording = false;
 
-    // No acquire semaphore to wait on (no swap chain). Still wait the
-    // async-transfer timeline so draws see uploaded data, and signal the
-    // render timeline (deferred-delete tracking) + the in-flight fence (so the
-    // next EnsureRecording on this frame slot waits for this submit).
-    std::array<vk::SemaphoreSubmitInfo, 1> waitInfos{};
-    u32 waitCount = 0;
-    if (state.hasAsyncTransfer && state.transferLastSignaled > 0) {
-        waitInfos[0] = vk::SemaphoreSubmitInfo{
-            .semaphore = *state.transferTimelineSem,
-            .value = state.transferLastSignaled,
-            .stageMask = vk::PipelineStageFlagBits2::eVertexInput |
-                         vk::PipelineStageFlagBits2::eAllGraphics,
-        };
-        waitCount = 1;
-    }
+    // Waits on any acquire not yet waited on, and on the transfer timeline;
+    // signals the render timeline (deferred-delete tracking) + the in-flight
+    // fence (so the next EnsureRecording on this frame slot waits for this
+    // submit). No binary semaphore: only Present's submit signals one.
+    std::vector<vk::SemaphoreSubmitInfo> waitInfos;
+    CollectSubmitWaits(state, waitInfos);
     std::array<vk::SemaphoreSubmitInfo, 1> signalInfos{
         vk::SemaphoreSubmitInfo{
             .semaphore = *state.timelineSem,
@@ -460,7 +502,7 @@ void VulkanDevice::SubmitFrame() {
     };
     vk::CommandBufferSubmitInfo cbInfo{.commandBuffer = *frame.commandBuffer};
     vk::SubmitInfo2 submit{
-        .waitSemaphoreInfoCount = waitCount,
+        .waitSemaphoreInfoCount = static_cast<u32>(waitInfos.size()),
         .pWaitSemaphoreInfos = waitInfos.data(),
         .commandBufferInfoCount = 1,
         .pCommandBufferInfos = &cbInfo,
@@ -471,7 +513,7 @@ void VulkanDevice::SubmitFrame() {
 #if defined(TRACY_ENABLE)
         ZoneScopedN("vkQueueSubmit2(headless)");
 #endif
-        (void)state.queue.submit2(submit, *frame.inFlightFence);
+        ReportDeviceLost(state, state.queue.submit2(submit, *frame.inFlightFence), "submit");
     }
     state.nextSubmitValue++;
     state.frameIndex = (state.frameIndex + 1) % kFramesInFlight;
@@ -494,16 +536,21 @@ void VulkanDevice::Present(SwapChainHandle handle) {
         return;
     }
 
+    // Always a submit of its own: it alone signals the image's render-done
+    // semaphore, after the barrier to PRESENT_SRC. A flush earlier in the
+    // frame (a readback) may have left nothing recorded, so open a recording.
     auto& frame = state.frames[state.frameIndex];
-
-    if (frame.recording) {
-        // Transition the rendered image to PRESENT_SRC.
+    EnsureRecording(state, frame);
+    {
+        auto* proxy = state.textures.Get(static_cast<u64>(sc->proxySrgb));
+        const vk::ImageLayout oldLayout =
+            proxy ? proxy->currentLayout : vk::ImageLayout::eColorAttachmentOptimal;
         vk::ImageMemoryBarrier2 barrier{
             .srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
             .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
             .dstStageMask = vk::PipelineStageFlagBits2::eBottomOfPipe,
             .dstAccessMask = {},
-            .oldLayout = vk::ImageLayout::eColorAttachmentOptimal,
+            .oldLayout = oldLayout,
             .newLayout = vk::ImageLayout::ePresentSrcKHR,
             .image = sc->images[sc->imageIndex],
             .subresourceRange =
@@ -515,63 +562,52 @@ void VulkanDevice::Present(SwapChainHandle handle) {
         };
         vk::DependencyInfo dep{.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier};
         frame.commandBuffer.pipelineBarrier2(dep);
-#if defined(TRACY_ENABLE)
-        // Must be in an open, non-render-pass CB — barrier above keeps us there.
-        if (state.tracyCtx) {
-            TracyVkCollect(state.tracyCtx, static_cast<VkCommandBuffer>(*frame.commandBuffer));
+        if (proxy) {
+            proxy->currentLayout = vk::ImageLayout::ePresentSrcKHR;
+            SyncProxyLayout(state, *proxy);
         }
-#endif
-        (void)frame.commandBuffer.end();
-        frame.recording = false;
-
-        // Wait on the acquire semaphore + (when applicable) the latest
-        // transfer-timeline signal so draws see uploaded data.
-        std::array<vk::SemaphoreSubmitInfo, 2> waitInfos{};
-        waitInfos[0] = vk::SemaphoreSubmitInfo{
-            .semaphore = vk::Semaphore(frame.acquireWaitSem),
-            .stageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-        };
-        u32 waitCount = 1;
-        if (state.hasAsyncTransfer && state.transferLastSignaled > 0) {
-            waitInfos[1] = vk::SemaphoreSubmitInfo{
-                .semaphore = *state.transferTimelineSem,
-                .value = state.transferLastSignaled,
-                .stageMask = vk::PipelineStageFlagBits2::eVertexInput |
-                             vk::PipelineStageFlagBits2::eAllGraphics,
-            };
-            waitCount = 2;
-        }
-        // renderDoneSem for present + timelineSem for deferred-delete.
-        std::array<vk::SemaphoreSubmitInfo, 2> signalInfos{
-            vk::SemaphoreSubmitInfo{
-                .semaphore = vk::Semaphore(frame.renderDoneSem),
-                .stageMask = vk::PipelineStageFlagBits2::eAllCommands,
-            },
-            vk::SemaphoreSubmitInfo{
-                .semaphore = *state.timelineSem,
-                .value = state.nextSubmitValue,
-                .stageMask = vk::PipelineStageFlagBits2::eAllCommands,
-            },
-        };
-        vk::CommandBufferSubmitInfo cbInfo{.commandBuffer = *frame.commandBuffer};
-        vk::SubmitInfo2 submit{
-            .waitSemaphoreInfoCount = waitCount,
-            .pWaitSemaphoreInfos = waitInfos.data(),
-            .commandBufferInfoCount = 1,
-            .pCommandBufferInfos = &cbInfo,
-            .signalSemaphoreInfoCount = static_cast<u32>(signalInfos.size()),
-            .pSignalSemaphoreInfos = signalInfos.data(),
-        };
-        {
-#if defined(TRACY_ENABLE)
-            ZoneScopedN("vkQueueSubmit2");
-#endif
-            (void)state.queue.submit2(submit, *frame.inFlightFence);
-        }
-        state.nextSubmitValue++;
     }
+#if defined(TRACY_ENABLE)
+    // Must be in an open, non-render-pass CB — barrier above keeps us there.
+    if (state.tracyCtx) {
+        TracyVkCollect(state.tracyCtx, static_cast<VkCommandBuffer>(*frame.commandBuffer));
+    }
+#endif
+    (void)frame.commandBuffer.end();
+    frame.recording = false;
 
-    const VkSemaphore waitSem = frame.renderDoneSem;
+    std::vector<vk::SemaphoreSubmitInfo> waitInfos;
+    CollectSubmitWaits(state, waitInfos);
+    // renderDoneSem for present + timelineSem for deferred-delete.
+    std::array<vk::SemaphoreSubmitInfo, 2> signalInfos{
+        vk::SemaphoreSubmitInfo{
+            .semaphore = vk::Semaphore(sc->renderDoneSem),
+            .stageMask = vk::PipelineStageFlagBits2::eAllCommands,
+        },
+        vk::SemaphoreSubmitInfo{
+            .semaphore = *state.timelineSem,
+            .value = state.nextSubmitValue,
+            .stageMask = vk::PipelineStageFlagBits2::eAllCommands,
+        },
+    };
+    vk::CommandBufferSubmitInfo cbInfo{.commandBuffer = *frame.commandBuffer};
+    vk::SubmitInfo2 submit{
+        .waitSemaphoreInfoCount = static_cast<u32>(waitInfos.size()),
+        .pWaitSemaphoreInfos = waitInfos.data(),
+        .commandBufferInfoCount = 1,
+        .pCommandBufferInfos = &cbInfo,
+        .signalSemaphoreInfoCount = static_cast<u32>(signalInfos.size()),
+        .pSignalSemaphoreInfos = signalInfos.data(),
+    };
+    {
+#if defined(TRACY_ENABLE)
+        ZoneScopedN("vkQueueSubmit2");
+#endif
+        ReportDeviceLost(state, state.queue.submit2(submit, *frame.inFlightFence), "submit");
+    }
+    state.nextSubmitValue++;
+
+    const VkSemaphore waitSem = sc->renderDoneSem;
     const VkSwapchainKHR swap = *sc->swapchain;
     const u32 idx = sc->imageIndex;
     vk::PresentInfoKHR pi{
@@ -595,12 +631,15 @@ void VulkanDevice::Present(SwapChainHandle handle) {
     }
 
     sc->acquiredThisFrame = false;
+    sc->renderDoneSem = VK_NULL_HANDLE;
     state.frameIndex = (state.frameIndex + 1) % kFramesInFlight;
 
-    if (pres == vk::Result::eErrorOutOfDateKHR || pres == vk::Result::eSuboptimalKHR)
+    if (pres == vk::Result::eErrorOutOfDateKHR || pres == vk::Result::eSuboptimalKHR) {
         sc->outOfDate = true;
-    else if (pres != vk::Result::eSuccess)
+    } else if (pres != vk::Result::eSuccess) {
+        ReportDeviceLost(state, pres, "present");
         std::fprintf(stderr, "[vk] queuePresent failed (%s)\n", vk::to_string(pres).c_str());
+    }
 
     // End of frame is the one point where nothing is recorded and the rebuild
     // can wait the device idle without stranding work, so an out-of-date

@@ -153,7 +153,8 @@ public:
     /// carries; the splat and event-data hand-over runs only when it changed.
     void ActivateDocument(i32 index);
     /// Destroy document @p index. When it was active a neighbour takes over;
-    /// closing the last tab leaves the viewer empty.
+    /// closing the last tab leaves the viewer empty. Queued and applied by Tick
+    /// between frames: the UI frame that asks has already drawn from its scene.
     void CloseDocument(i32 index);
 
     /// Which scene the main view shows (EDIT_MODE_EFFECTS_DESIGN.md §3.2): the
@@ -164,6 +165,8 @@ public:
     renderer::SceneId ViewScene() const;
 
 private:
+    /// What CloseDocument queued, before the edit tick.
+    void CloseQueuedDocuments();
     // Tick's stages after the UI frame.
     void UpdateEngine();
     void RenderViewport();

@@ -99,11 +99,15 @@ void DepthCopyService::Init(gfx::IGFXDevice& gfx, gfx::GfxApi api) {
 void DepthCopyService::Shutdown() {
     if (!gfx_)
         return;
-    for (gfx::PipelineHandle* p : {&pso_, &markPso_}) {
-        if (*p != gfx::PipelineHandle::Invalid)
-            gfx_->Destroy(*p);
-        *p = gfx::PipelineHandle::Invalid;
-    }
+    if (pso_ != gfx::PipelineHandle::Invalid)
+        gfx_->Destroy(pso_);
+    pso_ = gfx::PipelineHandle::Invalid;
+    for (const MarkPso& m : markPsos_)
+        gfx_->Destroy(m.pso);
+    markPsos_.clear();
+    for (const NormalPso& n : normalPsos_)
+        gfx_->Destroy(n.pso);
+    normalPsos_.clear();
     for (gfx::ShaderHandle* s : {&vs_, &ps_, &markVs_, &markPs_}) {
         if (*s != gfx::ShaderHandle::Invalid)
             gfx_->Destroy(*s);
@@ -161,9 +165,11 @@ void DepthCopyService::MarkGround(gfx::IGFXCommandList* cmd, const Matrix44f& vi
     if (!cmd || !gfx_ || markVs_ == gfx::ShaderHandle::Invalid ||
         markPs_ == gfx::ShaderHandle::Invalid)
         return;
-    if (markPso_ == gfx::PipelineHandle::Invalid || !(markTarget_ == target)) {
-        if (markPso_ != gfx::PipelineHandle::Invalid)
-            gfx_->Destroy(markPso_);
+    gfx::PipelineHandle markPso = gfx::PipelineHandle::Invalid;
+    for (const MarkPso& m : markPsos_)
+        if (m.target == target)
+            markPso = m.pso;
+    if (markPso == gfx::PipelineHandle::Invalid) {
         gfx::GraphicsPipelineDesc d{};
         d.vs = markVs_;
         d.ps = markPs_;
@@ -185,10 +191,10 @@ void DepthCopyService::MarkGround(gfx::IGFXCommandList* cmd, const Matrix44f& vi
         for (u32 i = 0; i < 3; ++i)
             d.extraRtvFormats[i] = target.extra[i];
         d.dsvFormat = target.dsv;
-        markPso_ = gfx_->CreateGraphicsPipeline(d);
-        markTarget_ = target;
-        if (markPso_ == gfx::PipelineHandle::Invalid)
+        markPso = gfx_->CreateGraphicsPipeline(d);
+        if (markPso == gfx::PipelineHandle::Invalid)
             return;
+        markPsos_.push_back({target, markPso});
     }
     if (auto* c = static_cast<GroundMarkConstants*>(gfx_->MapBuffer(markCb_))) {
         *c = GroundMarkConstants{};
@@ -197,7 +203,7 @@ void DepthCopyService::MarkGround(gfx::IGFXCommandList* cmd, const Matrix44f& vi
         c->plane[1] = kGroundMarkExtent;
         gfx_->UnmapBuffer(markCb_);
     }
-    cmd->BindPipeline(markPso_);
+    cmd->BindPipeline(markPso);
     cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 1, markCb_);
     cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 1, markCb_);
     cmd->SetStencilRef(kGroundStencilMark);
@@ -210,9 +216,11 @@ void DepthCopyService::GroundNormal(gfx::IGFXCommandList* cmd, const Matrix44f& 
     if (!cmd || !gfx_ || markVs_ == gfx::ShaderHandle::Invalid ||
         markPs_ == gfx::ShaderHandle::Invalid)
         return;
-    if (normalPso_ == gfx::PipelineHandle::Invalid || normalRtv_ != rtv || normalDsv_ != dsv) {
-        if (normalPso_ != gfx::PipelineHandle::Invalid)
-            gfx_->Destroy(normalPso_);
+    gfx::PipelineHandle normalPso = gfx::PipelineHandle::Invalid;
+    for (const NormalPso& n : normalPsos_)
+        if (n.rtv == rtv && n.dsv == dsv)
+            normalPso = n.pso;
+    if (normalPso == gfx::PipelineHandle::Invalid) {
         gfx::GraphicsPipelineDesc d{};
         d.vs = markVs_;
         d.ps = markPs_;
@@ -224,11 +232,10 @@ void DepthCopyService::GroundNormal(gfx::IGFXCommandList* cmd, const Matrix44f& 
         d.rasterizer.cull = gfx::CullMode::None;
         d.rtvFormat = rtv;
         d.dsvFormat = dsv;
-        normalPso_ = gfx_->CreateGraphicsPipeline(d);
-        normalRtv_ = rtv;
-        normalDsv_ = dsv;
-        if (normalPso_ == gfx::PipelineHandle::Invalid)
+        normalPso = gfx_->CreateGraphicsPipeline(d);
+        if (normalPso == gfx::PipelineHandle::Invalid)
             return;
+        normalPsos_.push_back({rtv, dsv, normalPso});
     }
     if (auto* c = static_cast<GroundMarkConstants*>(gfx_->MapBuffer(markCb_))) {
         c->viewProj = viewProj.transpose();
@@ -240,7 +247,7 @@ void DepthCopyService::GroundNormal(gfx::IGFXCommandList* cmd, const Matrix44f& 
         c->color[3] = packed.w;
         gfx_->UnmapBuffer(markCb_);
     }
-    cmd->BindPipeline(normalPso_);
+    cmd->BindPipeline(normalPso);
     cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 1, markCb_);
     cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 1, markCb_);
     cmd->Draw(6, 0);

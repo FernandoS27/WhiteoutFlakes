@@ -83,7 +83,10 @@ private:
     bool lastWasCompute_ = false;
     bool haveAnyPipeline_ = false;
 
-    bool descriptorHeapsBound_ = false;
+    // The heaps last given to SetDescriptorHeaps; either ring can move to a
+    // fresh heap mid-list.
+    ID3D12DescriptorHeap* boundCbvSrvUavHeap_ = nullptr;
+    ID3D12DescriptorHeap* boundSamplerHeap_ = nullptr;
 
     TextureHandle currentColorRt_{};
     TextureHandle currentDepthRt_{};

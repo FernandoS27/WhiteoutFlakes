@@ -11,7 +11,8 @@ D3D12CommandList::D3D12CommandList(D3D12Device& device) : device_(device) {
 }
 
 void D3D12CommandList::OnFrameBegin() {
-    descriptorHeapsBound_ = false;
+    boundCbvSrvUavHeap_ = nullptr;
+    boundSamplerHeap_ = nullptr;
     haveAnyPipeline_ = false;
     lastWasCompute_ = false;
     inRenderPass_ = false;
@@ -39,22 +40,21 @@ void D3D12CommandList::OnFrameBegin() {
 }
 
 void D3D12CommandList::EnsureDescriptorHeapsBound() {
-    if (descriptorHeapsBound_)
-        return;
     ID3D12DescriptorHeap* heaps[] = {
         device_.CbvSrvUavRing().Heap(),
         device_.SamplerRing().Heap(),
     };
+    if (heaps[0] == boundCbvSrvUavHeap_ && heaps[1] == boundSamplerHeap_)
+        return;
     device_.GetCmdList()->SetDescriptorHeaps(2, heaps);
-    descriptorHeapsBound_ = true;
+    boundCbvSrvUavHeap_ = heaps[0];
+    boundSamplerHeap_ = heaps[1];
 }
 
 DescriptorHeapRing::Slice D3D12CommandList::AllocateDescriptors(u32 count) {
     auto slice = device_.CbvSrvUavRing().Allocate(count);
     if (slice.cpu.ptr || !device_.ReplaceCbvSrvUavHeap())
         return slice;
-    descriptorHeapsBound_ = false;
-    EnsureDescriptorHeapsBound();
     return device_.CbvSrvUavRing().Allocate(count);
 }
 
@@ -93,6 +93,8 @@ void D3D12CommandList::TransitionTexture(TextureEntry& e, D3D12_RESOURCE_STATES 
     b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
     device_.GetCmdList()->ResourceBarrier(1, &b);
     e.currentState = newState;
+    if (auto* twin = device_.GetTexture(static_cast<TextureHandle>(e.stateTwin)))
+        twin->currentState = newState;
 }
 
 void D3D12CommandList::BeginRenderPass(TextureHandle color, TextureHandle depth,
@@ -373,8 +375,12 @@ void D3D12CommandList::SetStencilRef(u32 ref) {
 
 void D3D12CommandList::BindPipeline(PipelineHandle h) {
     auto* pso = device_.GetPipeline(h);
-    if (!pso || !pso->pso)
+    if (!pso || !pso->pso) {
+        // Draws skip until a live pipeline is bound, rather than run the
+        // previous one with this draw's bindings.
+        haveAnyPipeline_ = false;
         return;
+    }
 
     auto* cmd = device_.GetCmdList();
     EnsureDescriptorHeapsBound();
@@ -595,26 +601,27 @@ void D3D12CommandList::ApplyGraphicsBindings() {
             cmd->SetGraphicsRootConstantBufferView(static_cast<UINT>(GraphicsRP::CBV_PS_0) + i, va);
     }
 
-    {
-        const u32 stride = device_.CbvSrvUavRing().Stride();
-        auto vs = AllocateDescriptors(2 * kSrvsPerStage);
-        DescriptorHeapRing::Slice ps{{vs.cpu.ptr + static_cast<SIZE_T>(kSrvsPerStage) * stride},
-                                     {vs.gpu.ptr + static_cast<UINT64>(kSrvsPerStage) * stride}};
-        CopyDescriptorsOrNull(dev, vs.cpu, stride, srvVs_.data(), kSrvsPerStage, device_.GetNullSrv(),
-                              D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-        CopyDescriptorsOrNull(dev, ps.cpu, stride, srvPs_.data(), kSrvsPerStage, device_.GetNullSrv(),
-                              D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-        cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::SRV_TABLE_VS), vs.gpu);
-        cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::SRV_TABLE_PS), ps.gpu);
-    }
+    // Either allocation can move its ring to a fresh heap, and binding a heap
+    // drops the tables already set, so both come before the heaps and tables.
+    const u32 stride = device_.CbvSrvUavRing().Stride();
+    auto vs = AllocateDescriptors(2 * kSrvsPerStage);
+    DescriptorHeapRing::Slice ps{{vs.cpu.ptr + static_cast<SIZE_T>(kSrvsPerStage) * stride},
+                                 {vs.gpu.ptr + static_cast<UINT64>(kSrvsPerStage) * stride}};
+    CopyDescriptorsOrNull(dev, vs.cpu, stride, srvVs_.data(), kSrvsPerStage, device_.GetNullSrv(),
+                          D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    CopyDescriptorsOrNull(dev, ps.cpu, stride, srvPs_.data(), kSrvsPerStage, device_.GetNullSrv(),
+                          D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 
-    {
-        std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kSamplersPerStage> table;
-        for (u32 i = 0; i < kSamplersPerStage; ++i)
-            table[i] = samplerPs_[i].ptr ? samplerPs_[i] : device_.GetDefaultSamplerPs(i);
-        cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::SAMPLER_TABLE_PS),
-                                            device_.SamplerTable(table.data(), kSamplersPerStage));
-    }
+    std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kSamplersPerStage> table;
+    for (u32 i = 0; i < kSamplersPerStage; ++i)
+        table[i] = samplerPs_[i].ptr ? samplerPs_[i] : device_.GetDefaultSamplerPs(i);
+    const D3D12_GPU_DESCRIPTOR_HANDLE samplers =
+        device_.SamplerTable(table.data(), kSamplersPerStage);
+
+    EnsureDescriptorHeapsBound();
+    cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::SRV_TABLE_VS), vs.gpu);
+    cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::SRV_TABLE_PS), ps.gpu);
+    cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::SAMPLER_TABLE_PS), samplers);
 }
 
 void D3D12CommandList::ApplyComputeBindings() {
@@ -627,26 +634,26 @@ void D3D12CommandList::ApplyComputeBindings() {
             cmd->SetComputeRootConstantBufferView(static_cast<UINT>(ComputeRP::CBV_0) + i, va);
     }
 
-    {
-        const u32 stride = device_.CbvSrvUavRing().Stride();
-        auto srv = AllocateDescriptors(kSrvsPerStage + kUavsForCompute);
-        DescriptorHeapRing::Slice uav{{srv.cpu.ptr + static_cast<SIZE_T>(kSrvsPerStage) * stride},
-                                      {srv.gpu.ptr + static_cast<UINT64>(kSrvsPerStage) * stride}};
-        CopyDescriptorsOrNull(dev, srv.cpu, stride, srvCs_.data(), kSrvsPerStage, device_.GetNullSrv(),
-                              D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-        CopyDescriptorsOrNull(dev, uav.cpu, stride, uavCs_.data(), kUavsForCompute, device_.GetNullUav(),
-                              D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-        cmd->SetComputeRootDescriptorTable(static_cast<UINT>(ComputeRP::SRV_TABLE), srv.gpu);
-        cmd->SetComputeRootDescriptorTable(static_cast<UINT>(ComputeRP::UAV_TABLE), uav.gpu);
-    }
+    // As ApplyGraphicsBindings: allocations, then heaps, then tables.
+    const u32 stride = device_.CbvSrvUavRing().Stride();
+    auto srv = AllocateDescriptors(kSrvsPerStage + kUavsForCompute);
+    DescriptorHeapRing::Slice uav{{srv.cpu.ptr + static_cast<SIZE_T>(kSrvsPerStage) * stride},
+                                  {srv.gpu.ptr + static_cast<UINT64>(kSrvsPerStage) * stride}};
+    CopyDescriptorsOrNull(dev, srv.cpu, stride, srvCs_.data(), kSrvsPerStage, device_.GetNullSrv(),
+                          D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    CopyDescriptorsOrNull(dev, uav.cpu, stride, uavCs_.data(), kUavsForCompute, device_.GetNullUav(),
+                          D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 
-    {
-        std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kSamplersForCompute> table;
-        for (u32 i = 0; i < kSamplersForCompute; ++i)
-            table[i] = samplerCs_[i].ptr ? samplerCs_[i] : device_.GetNullSampler();
-        cmd->SetComputeRootDescriptorTable(static_cast<UINT>(ComputeRP::SAMPLER_TABLE),
-                                           device_.SamplerTable(table.data(), kSamplersForCompute));
-    }
+    std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kSamplersForCompute> table;
+    for (u32 i = 0; i < kSamplersForCompute; ++i)
+        table[i] = samplerCs_[i].ptr ? samplerCs_[i] : device_.GetNullSampler();
+    const D3D12_GPU_DESCRIPTOR_HANDLE samplers =
+        device_.SamplerTable(table.data(), kSamplersForCompute);
+
+    EnsureDescriptorHeapsBound();
+    cmd->SetComputeRootDescriptorTable(static_cast<UINT>(ComputeRP::SRV_TABLE), srv.gpu);
+    cmd->SetComputeRootDescriptorTable(static_cast<UINT>(ComputeRP::UAV_TABLE), uav.gpu);
+    cmd->SetComputeRootDescriptorTable(static_cast<UINT>(ComputeRP::SAMPLER_TABLE), samplers);
 }
 
 void D3D12CommandList::ClearDepth(TextureHandle depth, f32 clearDepth, u8 clearStencil) {

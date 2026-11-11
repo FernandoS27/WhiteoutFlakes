@@ -70,9 +70,22 @@ public:
     void Dispatch(u32 gx, u32 gy, u32 gz) override;
 
 private:
-    void FlushDescriptors();
+    // False when the frame's descriptor sets could not be allocated at all.
+    bool FlushDescriptors();
+    // Each Begin*Pass: a new command buffer starts with nothing bound.
+    void OnPassBegin(bool startingNewFrame);
+    // A draw whose pipeline or vertex buffers did not resolve, or whose pass has
+    // no image to draw into, is skipped rather than run on an older binding.
+    bool DrawBlocked() const {
+        return pipelineDead_ || deadVertexSlots_ != 0 || passBlocked_;
+    }
 
     VulkanDevice& device_;
+
+    bool pipelineDead_ = false;
+    bool indexDead_ = false;
+    u32 deadVertexSlots_ = 0; // bit per slot, without nullDescriptor
+    bool passBlocked_ = false;
 
     // CapturedOffset locks in the buffer's ring slot at Bind time so
     // intervening MapBuffer rotations don't move the data this draw

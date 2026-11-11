@@ -2,6 +2,7 @@
 #include "d3d12_device.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <numeric>
 #include <string>
@@ -23,18 +24,6 @@ namespace {
 u64 RingAlignment(const BufferDesc& desc) {
     const u64 base = hasFlag(desc.usage, BufferUsage::Constant) ? 256 : 16;
     return desc.elementStride > 0 ? std::lcm<u64>(base, desc.elementStride) : base;
-}
-
-// The next slot of a buffer's own upload ring (C33). It rotates as Vulkan's
-// slots do: a write lands past the ones the frames in flight are reading.
-UploadRing::Allocation NextSlot(BufferEntry& e) {
-    e.slot = e.slots > 1 ? (e.slot + 1) % e.slots : 0;
-    UploadRing::Allocation out{};
-    out.offset = e.slotStride * e.slot;
-    out.cpu = e.slotBase + out.offset;
-    out.gpu = e.slotBaseVA + out.offset;
-    out.resource = e.resource;
-    return out;
 }
 
 // Same UTF-16 → UTF-8 conversion as in d3d11_device.cpp. Duplicated
@@ -200,6 +189,20 @@ bool D3D12Device::CreateDeviceAndQueue() {
             debug->EnableDebugLayer();
             debug->Release();
             factoryFlags = DXGI_CREATE_FACTORY_DEBUG;
+        }
+    }
+
+    // DRED: what a removal reports. The page-fault report is always on; the
+    // breadcrumbs cost a little per command list, so only with validation.
+    {
+        ID3D12DeviceRemovedExtendedDataSettings* dred = nullptr;
+        if (SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&dred)))) {
+            dred->SetPageFaultEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+            if (enableValidation_)
+                dred->SetAutoBreadcrumbsEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+            dred->Release();
+            if (enableValidation_)
+                std::fprintf(stderr, "[d3d12] DRED on: page faults, breadcrumbs\n");
         }
     }
 
@@ -547,10 +550,11 @@ D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::SamplerTable(const D3D12_CPU_DESCRIPTOR
 
     const u32 capacity = static_cast<u32>(samplerRing_.Heap()->GetDesc().NumDescriptors);
     if (samplerTableHead_ + count > capacity) {
-        // Only reachable after ~128 distinct sets; reusing the heap can race a
-        // frame still in flight, so say so rather than fail silently.
-        std::fprintf(stderr, "[d3d12] sampler table cache full (%zu sets), recycling\n",
-                     samplerTables_.size());
+        // Only reachable after ~128 distinct sets. The tables already recorded
+        // keep reading the old heap; the command list binds the new one.
+        if (!ReplaceSamplerHeap())
+            std::fprintf(stderr, "[d3d12] sampler table cache full (%zu sets), recycling\n",
+                         samplerTables_.size());
         samplerTables_.clear();
         samplerTableHead_ = 0;
     }
@@ -579,13 +583,92 @@ bool D3D12Device::OpenCommandList() {
 }
 
 void D3D12Device::WaitForFence(u64 value) {
-    if (fence_->GetCompletedValue() < value) {
+    u64 completed = fence_->GetCompletedValue();
+    if (completed < value) {
         fence_->SetEventOnCompletion(value, fenceEvent_);
-        DWORD result = WaitForSingleObject(fenceEvent_, 5000);
-        if (result == WAIT_TIMEOUT) {
-            OutputDebugStringA("[D3D12] WaitForFence timeout — possible GPU hang\n");
+        // Giving up would reset an allocator the GPU still runs, which turns a
+        // slow frame into a removal. A hang is removed by Windows within a few
+        // seconds, and the fence then completes, so keep waiting.
+        if (WaitForSingleObject(fenceEvent_, 5000) == WAIT_TIMEOUT) {
+            if (!fenceTimeoutReported_) {
+                fenceTimeoutReported_ = true;
+                std::fprintf(stderr,
+                             "[d3d12] fence %llu still pending after 5 s (completed %llu, "
+                             "removed reason 0x%08X)\n",
+                             static_cast<unsigned long long>(value),
+                             static_cast<unsigned long long>(fence_->GetCompletedValue()),
+                             static_cast<unsigned>(device_->GetDeviceRemovedReason()));
+            }
+            WaitForSingleObject(fenceEvent_, INFINITE);
+        }
+        completed = fence_->GetCompletedValue();
+    }
+    // A removed device completes every fence with UINT64_MAX.
+    if (completed == UINT64_MAX)
+        ReportDeviceRemoved("fence");
+    else
+        completedFence_ = std::max(completedFence_, completed);
+}
+
+namespace {
+
+const char* DredAllocationTypeName(D3D12_DRED_ALLOCATION_TYPE t) {
+    switch (t) {
+    case D3D12_DRED_ALLOCATION_TYPE_COMMAND_ALLOCATOR:
+        return "command allocator";
+    case D3D12_DRED_ALLOCATION_TYPE_PIPELINE_STATE:
+        return "pipeline state";
+    case D3D12_DRED_ALLOCATION_TYPE_COMMAND_LIST:
+        return "command list";
+    case D3D12_DRED_ALLOCATION_TYPE_DESCRIPTOR_HEAP:
+        return "descriptor heap";
+    case D3D12_DRED_ALLOCATION_TYPE_HEAP:
+        return "heap";
+    case D3D12_DRED_ALLOCATION_TYPE_RESOURCE:
+        return "resource";
+    default:
+        return "other";
+    }
+}
+
+void PrintDredAllocations(const char* label, const D3D12_DRED_ALLOCATION_NODE* node) {
+    for (u32 shown = 0; node && shown < 16; node = node->pNext, ++shown)
+        std::fprintf(stderr, "[d3d12]   %s: %s%s%s\n", label,
+                     DredAllocationTypeName(node->AllocationType), node->ObjectNameA ? " " : "",
+                     node->ObjectNameA ? node->ObjectNameA : "");
+}
+
+} // namespace
+
+void D3D12Device::ReportDeviceRemoved(const char* where) {
+    if (removalReported_ || !device_)
+        return;
+    removalReported_ = true;
+    std::fprintf(stderr, "[d3d12] device removed (seen at %s), reason 0x%08X\n", where,
+                 static_cast<unsigned>(device_->GetDeviceRemovedReason()));
+
+    ID3D12DeviceRemovedExtendedData* dred = nullptr;
+    if (FAILED(device_->QueryInterface(IID_PPV_ARGS(&dred))))
+        return;
+    D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT crumbs{};
+    if (SUCCEEDED(dred->GetAutoBreadcrumbsOutput(&crumbs))) {
+        for (const auto* n = crumbs.pHeadAutoBreadcrumbNode; n; n = n->pNext) {
+            const UINT done = n->pLastBreadcrumbValue ? *n->pLastBreadcrumbValue : 0;
+            if (done >= n->BreadcrumbCount)
+                continue; // this list finished
+            std::fprintf(stderr, "[d3d12]   a list stopped after %u of %u ops; next op %d\n",
+                         done, n->BreadcrumbCount,
+                         n->pCommandHistory ? static_cast<int>(n->pCommandHistory[done]) : -1);
         }
     }
+    D3D12_DRED_PAGE_FAULT_OUTPUT fault{};
+    if (SUCCEEDED(dred->GetPageFaultAllocationOutput(&fault)) && fault.PageFaultVA) {
+        std::fprintf(stderr, "[d3d12]   page fault at 0x%llx\n",
+                     static_cast<unsigned long long>(fault.PageFaultVA));
+        PrintDredAllocations("live there", fault.pHeadExistingAllocationNode);
+        PrintDredAllocations("freed there", fault.pHeadRecentFreedAllocationNode);
+    }
+    dred->Release();
 }
 
 void D3D12Device::DeferredRelease(IUnknown* obj) {
@@ -650,6 +733,57 @@ UploadRing::Allocation D3D12Device::Stage(u64 size, u64 alignment) {
     return {p, overflow_.gpu, resource, 0};
 }
 
+bool D3D12Device::ReplaceSamplerHeap() {
+    D3D12_DESCRIPTOR_HEAP_DESC hd = samplerRing_.Heap()->GetDesc();
+    ID3D12DescriptorHeap* heap = nullptr;
+    if (FAILED(device_->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&heap))))
+        return false;
+    DeferredRelease(samplerRing_.Heap());
+    samplerRing_.Adopt(heap);
+    return true;
+}
+
+UploadRing::Allocation D3D12Device::NextSlot(BufferEntry& e) {
+    const u32 next = e.slots > 1 ? (e.slot + 1) % e.slots : 0;
+    if (e.slotFences.size() != e.slots)
+        e.slotFences.assign(e.slots, 0);
+    const u64 submission = fenceValue_ + 1;
+    u64& tag = e.slotFences[next];
+    if (tag == submission) {
+        // Written more often than it has slots within one submission: nothing
+        // to wait for, and an earlier draw of this frame reads the new bytes.
+        if (!e.ringLogged) {
+            e.ringLogged = true;
+            std::fprintf(stderr,
+                         "[d3d12] buffer (%llu B, usage 0x%x) written more than its %u ring "
+                         "slots in one frame; raise its ringSlotsHint\n",
+                         static_cast<unsigned long long>(e.desc.size),
+                         static_cast<unsigned>(e.desc.usage), e.slots);
+        }
+    } else if (tag > completedFence_) {
+        completedFence_ = std::max(completedFence_, fence_->GetCompletedValue());
+        if (tag > completedFence_) {
+            if (!e.ringLogged) {
+                e.ringLogged = true;
+                std::fprintf(stderr,
+                             "[d3d12] buffer (%llu B, usage 0x%x) waits for the GPU on its %u "
+                             "ring slots; raise its ringSlotsHint\n",
+                             static_cast<unsigned long long>(e.desc.size),
+                             static_cast<unsigned>(e.desc.usage), e.slots);
+            }
+            WaitForFence(tag); // signalled already: a tag never passes fenceValue_ + 1
+        }
+    }
+    tag = submission;
+    e.slot = next;
+    UploadRing::Allocation out{};
+    out.offset = e.slotStride * e.slot;
+    out.cpu = e.slotBase + out.offset;
+    out.gpu = e.slotBaseVA + out.offset;
+    out.resource = e.resource;
+    return out;
+}
+
 bool D3D12Device::ReplaceCbvSrvUavHeap() {
     // The tables already recorded keep reading the old heap until the GPU has
     // run them.
@@ -676,6 +810,8 @@ void D3D12Device::FlushGpu() {
     // The GPU has run everything: both rings are free again, whether or not
     // a frame ended (a headless run never ends one).
     u64 completed = fence_->GetCompletedValue();
+    if (completed != UINT64_MAX)
+        completedFence_ = std::max(completedFence_, completed);
     uploadRing_.ReclaimAll();
     cbvSrvUavRing_.ReclaimAll();
     samplerRing_.Retire(completed);
@@ -762,6 +898,10 @@ BufferHandle D3D12Device::CreateBuffer(const BufferDesc& desc, const void* initi
     if (initial && !cpuWritable && !cpuReadable && desc.size > 0) {
 
         auto alloc = Stage(desc.size);
+        if (!alloc.cpu) {
+            SafeRelease(entry.resource);
+            return BufferHandle::Invalid;
+        }
         std::memcpy(alloc.cpu, initial, desc.size);
 
         D3D12_RESOURCE_BARRIER b{};
@@ -862,6 +1002,8 @@ void D3D12Device::UpdateBuffer(BufferHandle h, const void* data, usize size) {
         auto alloc = e->slots > 0 && size <= e->slotStride
                          ? NextSlot(*e)
                          : Stage(size, RingAlignment(e->desc));
+        if (!alloc.cpu)
+            return;
         std::memcpy(alloc.cpu, data, size);
         e->cpuWritableVA = alloc.gpu;
         e->cpuWritablePtr = alloc.cpu;
@@ -879,6 +1021,8 @@ void D3D12Device::UpdateBuffer(BufferHandle h, const void* data, usize size) {
     } else {
 
         auto alloc = Stage(size);
+        if (!alloc.cpu)
+            return;
         std::memcpy(alloc.cpu, data, size);
 
         D3D12_RESOURCE_BARRIER b{};
@@ -918,6 +1062,8 @@ void* D3D12Device::MapBuffer(BufferHandle h) {
 
     auto alloc =
         e->slots > 0 ? NextSlot(*e) : Stage(e->desc.size, RingAlignment(e->desc));
+    if (!alloc.cpu)
+        return nullptr;
     e->cpuWritableVA = alloc.gpu;
     e->cpuWritablePtr = alloc.cpu;
 
@@ -1010,6 +1156,10 @@ TextureHandle D3D12Device::CreateTexture(const TextureDesc& desc, const void* in
                                        rowSizeBytes.data(), &totalBytes);
 
         auto alloc = Stage(totalBytes, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT);
+        if (!alloc.cpu) {
+            SafeRelease(entry.resource);
+            return TextureHandle::Invalid;
+        }
 
         const u8* src = static_cast<const u8*>(initialPixels);
         u8* base = static_cast<u8*>(alloc.cpu);
@@ -1382,8 +1532,11 @@ void D3D12Device::Destroy(PipelineHandle h) {
     if (h == PipelineHandle::Invalid)
         return;
     auto* e = pipelines_.Get(static_cast<u64>(h));
-    if (e)
-        e->Release();
+    if (e) {
+        // The frames in flight, and the list being recorded, may still run it.
+        DeferredRelease(e->pso);
+        e->pso = nullptr;
+    }
     pipelines_.Remove(static_cast<u64>(h));
 }
 
@@ -1498,6 +1651,9 @@ SwapChainHandle D3D12Device::CreateSwapChain(void* nativeWindowHandle, i32 width
         proxyLinear.desc.format = Format::R8G8B8A8_UNORM;
 
     entry.proxyTexHandleLinear = textures_.Insert(std::move(proxyLinear));
+    // One back buffer under two views: a transition through either moves both.
+    textures_.Get(entry.proxyTexHandle)->stateTwin = entry.proxyTexHandleLinear;
+    textures_.Get(entry.proxyTexHandleLinear)->stateTwin = entry.proxyTexHandle;
 
     D3D12_RENDER_TARGET_VIEW_DESC rtvDesc{};
     rtvDesc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
@@ -1622,6 +1778,8 @@ void D3D12Device::Present(SwapChainHandle h) {
         b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
         cmdList_->ResourceBarrier(1, &b);
         proxy->currentState = D3D12_RESOURCE_STATE_PRESENT;
+        if (auto* twin = textures_.Get(proxy->stateTwin))
+            twin->currentState = D3D12_RESOURCE_STATE_PRESENT;
     }
 
     cmdList_->Close();
@@ -1631,11 +1789,14 @@ void D3D12Device::Present(SwapChainHandle h) {
 
     HRESULT hrPresent = sc->swapChain->Present(1, 0);
     if (FAILED(hrPresent)) {
-        HRESULT removed = device_->GetDeviceRemovedReason();
-        char msg[256]{};
-        _snprintf_s(msg, sizeof(msg), "[D3D12] Present failed 0x%08X, deviceRemovedReason=0x%08X\n",
-                    hrPresent, removed);
-        OutputDebugStringA(msg);
+        // A Release build has no debugger output; stderr reaches the Log Console.
+        if (hrPresent == DXGI_ERROR_DEVICE_REMOVED || hrPresent == DXGI_ERROR_DEVICE_RESET) {
+            ReportDeviceRemoved("Present");
+        } else if (!presentFailReported_) {
+            presentFailReported_ = true;
+            std::fprintf(stderr, "[d3d12] Present failed 0x%08X\n",
+                         static_cast<unsigned>(hrPresent));
+        }
     }
 
     ++fenceValue_;

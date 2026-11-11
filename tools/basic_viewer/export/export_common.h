@@ -53,6 +53,10 @@ struct ExportSubject {
     /// Where the export says how far it got, and asks whether to stop. Null
     /// says nothing.
     const io::ExportProgress* progress = nullptr;
+    /// What owns @ref source, when the host has it shared: an export runs off
+    /// the host thread, and an edit rebuild or an agent's call may replace the
+    /// actor meanwhile. The export then writes the model as it was.
+    std::shared_ptr<const void> sourceOwner;
     /// For an export run off the host thread (ExportDialogs): runs @p work,
     /// the conversion's read of @ref source and @ref document, on the host
     /// thread and returns once it has, false when it did not. The host goes on

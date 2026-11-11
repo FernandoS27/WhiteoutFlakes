@@ -96,9 +96,15 @@ public:
             return;
         s.data = Payload{};
         s.alive = false;
+        // A slot at the last generation is retired rather than wrapped, so a
+        // handle from 65,536 reuses ago can never match a live entry again.
+        if (s.generation == kLastGeneration)
+            return;
         s.generation++;
         freeList_.push_back(idx);
     }
+
+    static constexpr u16 kLastGeneration = 0xFFFF;
 
     template <typename Fn>
     void ForEach(Fn&& fn) {

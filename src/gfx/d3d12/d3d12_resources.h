@@ -109,6 +109,10 @@ struct BufferEntry {
     u32 slot = 0;
     u8* slotBase = nullptr;
     D3D12_GPU_VIRTUAL_ADDRESS slotBaseVA = 0;
+    // The fence value of the submission that last wrote each slot, so a write
+    // never lands on one the GPU has yet to read; and whether that was logged.
+    std::vector<u64> slotFences;
+    bool ringLogged = false;
 
     D3D12_CPU_DESCRIPTOR_HANDLE srvCpu{0};
     D3D12_CPU_DESCRIPTOR_HANDLE uavCpu{0};
@@ -134,6 +138,9 @@ struct TextureEntry {
     D3D12_RESOURCE_STATES currentState = D3D12_RESOURCE_STATE_COMMON;
     TextureDesc desc{};
     bool ownsResource = true;
+    // The other view of the same resource (a back buffer's sRGB and UNORM
+    // proxies), whose state moves with this one's; 0 = none.
+    u64 stateTwin = 0;
 
     D3D12_CPU_DESCRIPTOR_HANDLE srvCpu{0};
     D3D12_CPU_DESCRIPTOR_HANDLE rtvCpu{0};
@@ -300,11 +307,14 @@ private:
     u64 currentFrameFence_ = 0;
 };
 
+// CPU-only descriptors, in pages of `capacity`: a full page chains another,
+// since a descriptor is copied out by value and pages never need to be adjacent.
 class CpuDescriptorPool {
 public:
     bool Init(ID3D12Device* device, D3D12_DESCRIPTOR_HEAP_TYPE type, u32 capacity);
     void Release();
 
+    /// ptr 0 when no page can be made.
     D3D12_CPU_DESCRIPTOR_HANDLE Allocate();
     void Free(D3D12_CPU_DESCRIPTOR_HANDLE h);
     u32 Stride() const {
@@ -312,13 +322,19 @@ public:
     }
 
 private:
-    ID3D12DescriptorHeap* heap_ = nullptr;
+    struct Page {
+        ID3D12DescriptorHeap* heap = nullptr;
+        SIZE_T cpuBase = 0;
+        u32 head = 0;
+    };
+    bool AddPage();
+
+    ID3D12Device* device_ = nullptr;
+    D3D12_DESCRIPTOR_HEAP_TYPE type_{};
     u32 stride_ = 0;
     u32 capacity_ = 0;
-    u32 head_ = 0;
-    std::vector<u32> freeList_;
-
-    D3D12_CPU_DESCRIPTOR_HANDLE cpuBase_{0};
+    std::vector<Page> pages_;
+    std::vector<SIZE_T> freeList_;
 };
 
 // `a` need not be a power of two: a structured buffer's ring slot aligns to a

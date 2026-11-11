@@ -67,6 +67,7 @@ struct FrameInputs;
 namespace model {
 struct Actor;
 }
+struct SdLinePsoCache;
 
 // One ribbon emitter's strip, surfaced for the unified transparent queue. Holds
 // the owning actor (for its per-actor ribbon VB + textures) and the resolved
@@ -397,8 +398,7 @@ private:
     // Shared body of the three CurrentXLinePSO getters, and of the three
     // stroke ones, which differ only in @p topology.
     gfx::PipelineHandle LinePSO(bool depthTest, gfx::PipelineHandle hdrPso,
-                                gfx::PipelineHandle& gbufPso, gfx::PipelineHandle& sdPso,
-                                gfx::Format& sdFormat,
+                                gfx::PipelineHandle& gbufPso, SdLinePsoCache& sdPsos,
                                 gfx::CompareOp compare = gfx::CompareOp::LessEqual,
                                 bool depthWrite = true,
                                 gfx::PrimitiveTopology topology =

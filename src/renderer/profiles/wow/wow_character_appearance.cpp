@@ -110,6 +110,15 @@ bool WowCharacterAppearance::Prewarm(io::ProgressMonitor* progress) {
     return provider_ && tables_.Load(*provider_, progress);
 }
 
+bool WowCharacterAppearance::Read(Prepared& prepared, io::ProgressMonitor* progress) {
+    return prepared.provider && prepared.tables.Load(*prepared.provider, progress);
+}
+
+void WowCharacterAppearance::Adopt(Prepared&& prepared) {
+    if (provider_ == prepared.provider && !tables_.Loaded() && prepared.tables.Loaded())
+        tables_ = std::move(prepared.tables);
+}
+
 bool WowCharacterAppearance::Apply(io::M2ModelAdapter& adapter, const ContentRef& modelRef,
                                    std::vector<SkinnedModel>* outSkinned) {
     if (outSkinned)

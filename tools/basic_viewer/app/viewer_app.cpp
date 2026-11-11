@@ -50,6 +50,7 @@
 #include <functional>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -88,6 +89,8 @@ struct ViewerApp::Impl {
     StorageExplorerHost explorer;
     edit::ViewportStates viewport;
     std::unique_ptr<ViewerUI> ui;
+    // Tabs CloseDocument queued, by scene: indices shift as each one closes.
+    std::vector<SceneId> closing;
 
     // The title bar's frame counter.
     f64 fpsAccum = 0.0;
@@ -319,8 +322,22 @@ void ViewerApp::ActivateDocument(i32 index) {
 }
 
 void ViewerApp::CloseDocument(i32 index) {
-    if (impl_->documents.Close(index))
-        impl_->loader.ApplyRenderMode(service_.EffectiveRenderMode(service_.SceneAt(impl_->documents.ActiveScene())));
+    const Document* doc = impl_->documents.At(index);
+    if (doc && std::find(impl_->closing.begin(), impl_->closing.end(), doc->scene) == impl_->closing.end())
+        impl_->closing.push_back(doc->scene);
+}
+
+void ViewerApp::CloseQueuedDocuments() {
+    for (const SceneId scene : std::exchange(impl_->closing, {})) {
+        DocumentManager& documents = impl_->documents;
+        for (i32 i = 0; i < documents.Count(); ++i) {
+            if (documents.At(i)->scene != scene)
+                continue;
+            if (documents.Close(i))
+                impl_->loader.ApplyRenderMode(service_.EffectiveRenderMode(service_.SceneAt(documents.ActiveScene())));
+            break;
+        }
+    }
 }
 
 // ---- Frame -----------------------------------------------------------------------
@@ -351,6 +368,9 @@ void ViewerApp::Tick(f32 dt) {
     // so callbacks land before the rest of the tick reads what they produced.
     if (auto* cp = service_.Scene().ActiveContentProvider())
         cp->Pump();
+    // And whichever a running task reads through, though its tab is closed or
+    // not the active one.
+    impl_->tasks.PumpHeld();
 
     // Task completions, on the same thread and for the same reason. After the
     // provider's pump: a task body blocked in ReadFile is woken by that, and
@@ -398,7 +418,8 @@ void ViewerApp::Tick(f32 dt) {
 #endif
     // Outside the ImGui frame, deliberately: a rebuild from the edit buffer
     // destroys and respawns the actor, and the frame build must not see that
-    // happen under it (§10).
+    // happen under it (§10). A tab close destroys a whole scene, the same way.
+    CloseQueuedDocuments();
     impl_->edit.Tick(dt);
 
     if (auto* dnc = service_.GetDncService())

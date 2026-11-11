@@ -50,6 +50,8 @@ void TransitionImageLayout(vk::raii::CommandBuffer& cb, VkImage image, vk::Image
     cb.pipelineBarrier2(dep);
 }
 
+} // namespace
+
 void EnsureRecording(VulkanDeviceState& state, FrameContext& frame) {
     if (frame.recording)
         return;
@@ -57,12 +59,16 @@ void EnsureRecording(VulkanDeviceState& state, FrameContext& frame) {
 #if defined(TRACY_ENABLE)
         ZoneScopedN("vkWaitForFences");
 #endif
-        (void)state.device.waitForFences(*frame.inFlightFence, vk::True, UINT64_MAX);
+        ReportDeviceLost(state, state.device.waitForFences(*frame.inFlightFence, vk::True, UINT64_MAX),
+                         "frame fence");
     }
     state.device.resetFences(*frame.inFlightFence);
     DrainPendingDeletes(state);
     DrainPendingTransferDeletes(state);
     frame.descriptorPool.reset(vk::DescriptorPoolResetFlags{});
+    for (auto& pool : frame.overflowPools)
+        pool.reset(vk::DescriptorPoolResetFlags{});
+    frame.overflowInUse = 0;
     frame.commandBuffer.reset({});
     (void)frame.commandBuffer.begin({
         .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit,
@@ -110,10 +116,60 @@ void EnsureRecording(VulkanDeviceState& state, FrameContext& frame) {
     }
 }
 
-} // namespace
+bool AllocateFrameSets(VulkanDeviceState& state, FrameContext& frame,
+                       const VkDescriptorSetLayout* layouts, u32 count, VkDescriptorSet* out) {
+    // Raw vkAllocateDescriptorSets bypasses raii's free-on-destroy, which is
+    // illegal on these reset-only pools. A failed call allocates none of them.
+    for (u32 attempt = 0; attempt < 2; ++attempt) {
+        const VkDescriptorPool pool =
+            frame.overflowInUse == 0 ? static_cast<VkDescriptorPool>(*frame.descriptorPool)
+                                     : static_cast<VkDescriptorPool>(
+                                           *frame.overflowPools[frame.overflowInUse - 1]);
+        const VkDescriptorSetAllocateInfo ai{
+            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+            .descriptorPool = pool,
+            .descriptorSetCount = count,
+            .pSetLayouts = layouts,
+        };
+        const VkResult r = vkAllocateDescriptorSets(*state.device, &ai, out);
+        if (r == VK_SUCCESS)
+            return true;
+        if (r != VK_ERROR_OUT_OF_POOL_MEMORY && r != VK_ERROR_FRAGMENTED_POOL)
+            break;
+        // This frame has more draws than the pool was sized for: carry on in
+        // the next one, made the first time a frame gets this far.
+        if (frame.overflowInUse == frame.overflowPools.size()) {
+            vk::raii::DescriptorPool next = nullptr;
+            if (!CreateFrameDescriptorPool(state, next))
+                break;
+            frame.overflowPools.push_back(std::move(next));
+        }
+        ++frame.overflowInUse;
+    }
+    static bool logged = false;
+    if (!logged) {
+        logged = true;
+        std::fprintf(stderr, "[vk] descriptor set allocation failed; draws skipped\n");
+    }
+    return false;
+}
 
 VulkanCommandList::VulkanCommandList(VulkanDevice& device) : device_(device) {}
 VulkanCommandList::~VulkanCommandList() = default;
+
+void VulkanCommandList::OnPassBegin(bool startingNewFrame) {
+    passBlocked_ = false;
+    deadVertexSlots_ = 0;
+    indexDead_ = false;
+    if (!startingNewFrame)
+        return;
+    // EnsureRecording reset the command buffer and descriptor pools, so every
+    // set bound last frame is gone: the first FlushDescriptors rebuilds them.
+    cbSetDirty_ = true;
+    srvSetDirty_ = true;
+    samplerSetDirty_ = true;
+    pipelineDead_ = false;
+}
 
 void VulkanCommandList::BeginRenderPass(TextureHandle color, TextureHandle depth,
                                         const f32 clearColor[4], f32 clearDepth, u8 clearStencil) {
@@ -136,16 +192,9 @@ void VulkanCommandList::BeginRenderPass(const TextureHandle* colors, u32 colorCo
     auto& state = device_.State();
     auto& frame = state.frames[state.frameIndex];
 
-    // EnsureRecording resets the command buffer and descriptor pool,
-    // so every set we bound last frame is gone from the GPU side.
-    // Force-dirty so the first FlushDescriptors this frame rebuilds.
     const bool startingNewFrame = !frame.recording;
     EnsureRecording(state, frame);
-    if (startingNewFrame) {
-        cbSetDirty_ = true;
-        srvSetDirty_ = true;
-        samplerSetDirty_ = true;
-    }
+    OnPassBegin(startingNewFrame);
 
     auto* depthTex = state.textures.Get(static_cast<u64>(depth));
 
@@ -156,8 +205,17 @@ void VulkanCommandList::BeginRenderPass(const TextureHandle* colors, u32 colorCo
         auto* tex = state.textures.Get(static_cast<u64>(colors[i]));
         if (tex && tex->swapChainProxy != SwapChainHandle::Invalid) {
             if (auto* sc = state.swapchains.Get(static_cast<u64>(tex->swapChainProxy))) {
-                AcquireSwapChainImageIfNeeded(state, *sc, frame);
+                AcquireSwapChainImageIfNeeded(state, *sc);
             }
+        }
+    }
+    // A back buffer with no image this frame (an out-of-date surface): no
+    // pass, and its draws are skipped until the next one begins.
+    for (u32 i = 0; i < colorCount; ++i) {
+        auto* tex = state.textures.Get(static_cast<u64>(colors[i]));
+        if (tex && (!tex->image || !tex->view)) {
+            passBlocked_ = true;
+            return;
         }
     }
 
@@ -180,8 +238,11 @@ void VulkanCommandList::BeginRenderPass(const TextureHandle* colors, u32 colorCo
         auto* tex = state.textures.Get(static_cast<u64>(colors[i]));
         if (!tex)
             continue;
+        const bool backBuffer = tex->swapChainProxy != SwapChainHandle::Invalid;
         attachBarriers[barrierCount++] = vk::ImageMemoryBarrier2{
-            .srcStageMask = vk::PipelineStageFlagBits2::eTopOfPipe,
+            // A back buffer's acquire is waited at colour output: start there.
+            .srcStageMask = backBuffer ? vk::PipelineStageFlagBits2::eColorAttachmentOutput
+                                       : vk::PipelineStageFlagBits2::eTopOfPipe,
             .srcAccessMask = {},
             .dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
             .dstAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
@@ -198,6 +259,7 @@ void VulkanCommandList::BeginRenderPass(const TextureHandle* colors, u32 colorCo
                 },
         };
         tex->currentLayout = vk::ImageLayout::eColorAttachmentOptimal;
+        SyncProxyLayout(state, *tex);
 
         vk::ClearColorValue cc{};
         std::memcpy(cc.float32.data(), clearColors[i], sizeof(f32) * 4);
@@ -308,10 +370,21 @@ void VulkanCommandList::BeginRenderPassLoadMrt(const TextureHandle* colors, u32 
     auto& frame = state.frames[state.frameIndex];
     const bool startingNewFrame = !frame.recording;
     EnsureRecording(state, frame);
-    if (startingNewFrame) {
-        cbSetDirty_ = true;
-        srvSetDirty_ = true;
-        samplerSetDirty_ = true;
+    OnPassBegin(startingNewFrame);
+
+    for (u32 i = 0; i < colorCount; ++i) {
+        auto* tex = state.textures.Get(static_cast<u64>(colors[i]));
+        if (!tex)
+            continue;
+        if (tex->swapChainProxy != SwapChainHandle::Invalid) {
+            if (auto* sc = state.swapchains.Get(static_cast<u64>(tex->swapChainProxy)))
+                AcquireSwapChainImageIfNeeded(state, *sc);
+        }
+        // As BeginRenderPass: a back buffer with no image this frame.
+        if (!tex->image || !tex->view) {
+            passBlocked_ = true;
+            return;
+        }
     }
 
     auto* depthTex = state.textures.Get(static_cast<u64>(depth));
@@ -329,10 +402,6 @@ void VulkanCommandList::BeginRenderPassLoadMrt(const TextureHandle* colors, u32 
         auto* tex = state.textures.Get(static_cast<u64>(colors[i]));
         if (!tex)
             continue;
-        if (tex->swapChainProxy != SwapChainHandle::Invalid) {
-            if (auto* sc = state.swapchains.Get(static_cast<u64>(tex->swapChainProxy)))
-                AcquireSwapChainImageIfNeeded(state, *sc, frame);
-        }
         attachBarriers[barrierCount++] = vk::ImageMemoryBarrier2{
             .srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput |
                             vk::PipelineStageFlagBits2::eFragmentShader,
@@ -353,6 +422,7 @@ void VulkanCommandList::BeginRenderPassLoadMrt(const TextureHandle* colors, u32 
                 },
         };
         tex->currentLayout = vk::ImageLayout::eColorAttachmentOptimal;
+        SyncProxyLayout(state, *tex);
         colorAttaches[boundColorCount++] = vk::RenderingAttachmentInfo{
             .imageView = vk::ImageView(tex->view),
             .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
@@ -471,11 +541,7 @@ bool VulkanCommandList::BeginColorSubresourcePass(const TextureHandle* colors, u
     auto& frame = state.frames[state.frameIndex];
     const bool startingNewFrame = !frame.recording;
     EnsureRecording(state, frame);
-    if (startingNewFrame) {
-        cbSetDirty_ = true;
-        srvSetDirty_ = true;
-        samplerSetDirty_ = true;
-    }
+    OnPassBegin(startingNewFrame);
 
     // Outside a subresource pass every subresource of these images is in the
     // shader-read layout, so currentLayout stays true for the whole image; the
@@ -570,19 +636,19 @@ void VulkanCommandList::BeginRenderPassLoad(TextureHandle color, TextureHandle d
 
     const bool startingNewFrame = !frame.recording;
     EnsureRecording(state, frame);
-    if (startingNewFrame) {
-        cbSetDirty_ = true;
-        srvSetDirty_ = true;
-        samplerSetDirty_ = true;
-    }
+    OnPassBegin(startingNewFrame);
 
     auto* colorTex = state.textures.Get(static_cast<u64>(color));
     auto* depthTex = state.textures.Get(static_cast<u64>(depth));
 
     if (colorTex && colorTex->swapChainProxy != SwapChainHandle::Invalid) {
         if (auto* sc = state.swapchains.Get(static_cast<u64>(colorTex->swapChainProxy))) {
-            AcquireSwapChainImageIfNeeded(state, *sc, frame);
+            AcquireSwapChainImageIfNeeded(state, *sc);
         }
+    }
+    if (colorTex && (!colorTex->image || !colorTex->view)) {
+        passBlocked_ = true;
+        return;
     }
 
     activeColorAttachment_ = colorTex ? color : TextureHandle::Invalid;
@@ -601,8 +667,12 @@ void VulkanCommandList::BeginRenderPassLoad(TextureHandle color, TextureHandle d
         // is used right after a sampling pass — we have to re-acquire
         // write access here.
         attachBarriers[barrierCount++] = vk::ImageMemoryBarrier2{
-            .srcStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
-            .srcAccessMask = vk::AccessFlagBits2::eShaderRead,
+            // Sampled since, or drawn into by the pass before (and for a back
+            // buffer, the acquire waited at colour output).
+            .srcStageMask = vk::PipelineStageFlagBits2::eFragmentShader |
+                            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+            .srcAccessMask =
+                vk::AccessFlagBits2::eShaderRead | vk::AccessFlagBits2::eColorAttachmentWrite,
             .dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
             .dstAccessMask = vk::AccessFlagBits2::eColorAttachmentRead |
                              vk::AccessFlagBits2::eColorAttachmentWrite,
@@ -619,6 +689,7 @@ void VulkanCommandList::BeginRenderPassLoad(TextureHandle color, TextureHandle d
                 },
         };
         colorTex->currentLayout = vk::ImageLayout::eColorAttachmentOptimal;
+        SyncProxyLayout(state, *colorTex);
 
         colorAttach = vk::RenderingAttachmentInfo{
             .imageView = vk::ImageView(colorTex->view),
@@ -710,6 +781,14 @@ void VulkanCommandList::EndRenderPass() {
     auto& frame = state.frames[state.frameIndex];
     if (!frame.recording)
         return;
+    if (passBlocked_) {
+        // Begin never opened one.
+        activeColorAttachment_ = TextureHandle::Invalid;
+        activeColorAttachmentCount_ = 0;
+        activeDepthAttachment_ = TextureHandle::Invalid;
+        activeColorFormat_ = static_cast<u32>(vk::Format::eUndefined);
+        return;
+    }
     frame.commandBuffer.endRendering();
 
     // A subresource pass's targets: only their (mip, layer) left ShaderReadOnly.
@@ -845,6 +924,7 @@ void VulkanCommandList::BindPipeline(PipelineHandle h) {
     if (!frame.recording)
         return;
     auto* pipeline = state.pipelines.Get(static_cast<u64>(h));
+    pipelineDead_ = pipeline == nullptr;
     if (!pipeline)
         return;
     // Pre-Draw catch for VUID-vkCmdDraw-08910 so the format mismatch
@@ -870,8 +950,17 @@ void VulkanCommandList::BindVertexBuffer(u32 slot, BufferHandle h, u32 /*stride*
     if (!frame.recording)
         return;
     auto* buffer = state.buffers.Get(static_cast<u64>(h));
-    if (!buffer)
+    if (!buffer) {
+        // As D3D12's empty view: a null buffer reads zero. Without
+        // nullDescriptor the slot would keep an older buffer, so draws skip.
+        if (state.nullDescriptor)
+            frame.commandBuffer.bindVertexBuffers(slot, vk::Buffer{}, vk::DeviceSize{0});
+        else if (slot < 32)
+            deadVertexSlots_ |= 1u << slot;
         return;
+    }
+    if (slot < 32)
+        deadVertexSlots_ &= ~(1u << slot);
     const vk::Buffer buf = vk::Buffer(buffer->buffer);
     // Ring offset matters for CpuWritable buffers (ribbons, particles).
     const vk::DeviceSize off = offset + buffer->currentOffset();
@@ -884,6 +973,7 @@ void VulkanCommandList::BindIndexBuffer(BufferHandle h, Format format) {
     if (!frame.recording)
         return;
     auto* buffer = state.buffers.Get(static_cast<u64>(h));
+    indexDead_ = buffer == nullptr; // an indexed draw would read an older one
     if (!buffer)
         return;
     const vk::IndexType type =
@@ -985,12 +1075,29 @@ void VulkanCommandList::BindSampler(ShaderStage stage, u32 slot, SamplerHandle s
     samplerSetDirty_ = true;
 }
 
-void VulkanCommandList::FlushDescriptors() {
+bool VulkanCommandList::FlushDescriptors() {
     if (!cbSetDirty_ && !srvSetDirty_ && !samplerSetDirty_)
-        return;
+        return true;
 
     auto& state = device_.State();
     auto& frame = state.frames[state.frameIndex];
+
+    // Every binding is written, live or not. A set from a recycled pool, or a
+    // push binding not pushed, holds whatever an earlier draw left there,
+    // often a view of something freed since. With nullDescriptor the rest are
+    // null and read zero; without it the stand-ins made at init are.
+    const auto* nullTex =
+        state.nullDescriptor ? nullptr : state.textures.Get(static_cast<u64>(state.nullTexture));
+    const auto* nullBuf =
+        state.nullDescriptor ? nullptr : state.buffers.Get(static_cast<u64>(state.nullBuffer));
+    const bool fillImages = state.nullDescriptor || nullTex;
+    const bool fillBuffers = state.nullDescriptor || nullBuf;
+    const vk::ImageView nullView = nullTex ? vk::ImageView(nullTex->view) : vk::ImageView{};
+    const vk::DescriptorBufferInfo nullBufferInfo =
+        nullBuf ? vk::DescriptorBufferInfo{.buffer = vk::Buffer(nullBuf->buffer),
+                                           .offset = nullBuf->baseOffset,
+                                           .range = nullBuf->desc.size}
+                : vk::DescriptorBufferInfo{.buffer = vk::Buffer{}, .offset = 0, .range = VK_WHOLE_SIZE};
 
     // CBs use push descriptors (rewritten every Bind by ring rotation).
     // SRVs + samplers are pool-allocated (Vulkan caps push sets to one
@@ -1002,14 +1109,17 @@ void VulkanCommandList::FlushDescriptors() {
         std::array<vk::WriteDescriptorSet, kCbBindingCount> writes{};
         u32 count = 0;
         for (u32 i = 0; i < pendingCBs_.size() && i < kCbBindingCount; ++i) {
-            auto* buffer = state.buffers.Get(static_cast<u64>(pendingCBs_[i].buffer));
-            if (!buffer)
+            if (auto* buffer = state.buffers.Get(static_cast<u64>(pendingCBs_[i].buffer))) {
+                infos[count] = vk::DescriptorBufferInfo{
+                    .buffer = vk::Buffer(buffer->buffer),
+                    .offset = pendingCBs_[i].offset,
+                    .range = buffer->slotCount > 1 ? buffer->desc.size : VK_WHOLE_SIZE,
+                };
+            } else if (fillBuffers) {
+                infos[count] = nullBufferInfo;
+            } else {
                 continue;
-            infos[count] = vk::DescriptorBufferInfo{
-                .buffer = vk::Buffer(buffer->buffer),
-                .offset = pendingCBs_[i].offset,
-                .range = buffer->slotCount > 1 ? buffer->desc.size : VK_WHOLE_SIZE,
-            };
+            }
             writes[count] = vk::WriteDescriptorSet{
                 // dstSet is ignored by vkCmdPushDescriptorSetKHR.
                 .dstBinding = i,
@@ -1027,130 +1137,102 @@ void VulkanCommandList::FlushDescriptors() {
         cbSetDirty_ = false;
     }
 
-    // SRV + sampler are bound as a contiguous pair. Raw
-    // vkAllocateDescriptorSets bypasses raii's free-on-destroy, which
-    // is illegal on our reset-only pool.
+    // SRV + sampler are bound as a contiguous pair, allocated in one call so
+    // neither is ever bound without the other.
     if (srvSetDirty_ || samplerSetDirty_) {
-        auto allocSet = [&](VkDescriptorSetLayout layout) -> VkDescriptorSet {
-            VkDescriptorSetAllocateInfo ai{
-                .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-                .descriptorPool = *frame.descriptorPool,
-                .descriptorSetCount = 1,
-                .pSetLayouts = &layout,
+        const std::array<VkDescriptorSetLayout, 2> layouts = {*state.srvSetLayout,
+                                                              *state.samplerSetLayout};
+        std::array<VkDescriptorSet, 2> sets{VK_NULL_HANDLE, VK_NULL_HANDLE};
+        if (!AllocateFrameSets(state, frame, layouts.data(), 2, sets.data()))
+            return false; // still dirty: the next draw tries again
+
+        constexpr u32 kWrites = kStorageBindingCount + kSrvImageCount + kSamplerBindingCount;
+        std::array<vk::DescriptorImageInfo, kSrvImageCount + kSamplerBindingCount> imageInfos{};
+        std::array<vk::DescriptorBufferInfo, kStorageBindingCount> bufferInfos{};
+        std::array<vk::WriteDescriptorSet, kWrites> writes{};
+        u32 count = 0;
+        u32 imageCount = 0;
+
+        // ---- Set 1: storage buffers, then SRVs ----
+        for (u32 i = 0; i < kStorageBindingCount; ++i) {
+            if (auto* buffer = state.buffers.Get(static_cast<u64>(pendingStorage_[i].buffer))) {
+                bufferInfos[i] = vk::DescriptorBufferInfo{
+                    .buffer = vk::Buffer(buffer->buffer),
+                    .offset = pendingStorage_[i].offset,
+                    .range = buffer->desc.size,
+                };
+            } else if (fillBuffers) {
+                bufferInfos[i] = nullBufferInfo;
+            } else {
+                continue;
+            }
+            writes[count++] = vk::WriteDescriptorSet{
+                .dstSet = vk::DescriptorSet(sets[0]),
+                .dstBinding = kStorageBindings[i],
+                .descriptorCount = 1,
+                .descriptorType = vk::DescriptorType::eStorageBuffer,
+                .pBufferInfo = &bufferInfos[i],
             };
-            VkDescriptorSet set = VK_NULL_HANDLE;
-            if (vkAllocateDescriptorSets(*state.device, &ai, &set) != VK_SUCCESS) {
-                return VK_NULL_HANDLE;
+        }
+        for (u32 i = 0; i < pendingSRVs_.size(); ++i) {
+            vk::ImageView view{};
+            if (auto* texture = state.textures.Get(static_cast<u64>(pendingSRVs_[i].texture))) {
+                view = *texture->depthOnlyView ? *texture->depthOnlyView
+                                               : vk::ImageView(texture->view);
+                if (pendingSRVs_[i].mip != kAllMips)
+                    view = vk::ImageView(MipView(state, *texture, pendingSRVs_[i].mip));
             }
-            return set;
-        };
-
-        std::array<VkDescriptorSet, 2> setsToBind{VK_NULL_HANDLE, VK_NULL_HANDLE};
-
-        // ---- Set 1: SRVs ----
-        {
-            // Indexed by the write, which the storage buffers take first.
-            std::array<vk::DescriptorImageInfo, kSrvImageCount + kStorageBindingCount> infos{};
-            std::array<vk::DescriptorBufferInfo, kStorageBindingCount> bufferInfos{};
-            std::array<vk::WriteDescriptorSet, kSrvImageCount + kStorageBindingCount> writes{};
-            u32 count = 0;
-            VkDescriptorSet set = allocSet(*state.srvSetLayout);
-            if (set != VK_NULL_HANDLE) {
-                for (u32 i = 0; i < kStorageBindingCount; ++i) {
-                    auto* buffer = state.buffers.Get(static_cast<u64>(pendingStorage_[i].buffer));
-                    if (!buffer)
-                        continue;
-                    bufferInfos[i] = vk::DescriptorBufferInfo{
-                        .buffer = vk::Buffer(buffer->buffer),
-                        .offset = pendingStorage_[i].offset,
-                        .range = buffer->desc.size,
-                    };
-                    writes[count++] = vk::WriteDescriptorSet{
-                        .dstSet = vk::DescriptorSet(set),
-                        .dstBinding = kStorageBindings[i],
-                        .descriptorCount = 1,
-                        .descriptorType = vk::DescriptorType::eStorageBuffer,
-                        .pBufferInfo = &bufferInfos[i],
-                    };
-                }
-                for (u32 i = 0; i < pendingSRVs_.size(); ++i) {
-                    auto* texture = state.textures.Get(static_cast<u64>(pendingSRVs_[i].texture));
-                    if (!texture)
-                        continue;
-                    vk::ImageView view = *texture->depthOnlyView ? *texture->depthOnlyView
-                                                                 : vk::ImageView(texture->view);
-                    if (pendingSRVs_[i].mip != kAllMips) {
-                        view = vk::ImageView(MipView(state, *texture, pendingSRVs_[i].mip));
-                        if (!view)
-                            continue;
-                    }
-                    infos[count] = vk::DescriptorImageInfo{
-                        .imageView = view,
-                        .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
-                    };
-                    writes[count] = vk::WriteDescriptorSet{
-                        .dstSet = vk::DescriptorSet(set),
-                        .dstBinding = SrvBindingOf(i),
-                        .descriptorCount = 1,
-                        .descriptorType = vk::DescriptorType::eSampledImage,
-                        .pImageInfo = &infos[count],
-                    };
-                    ++count;
-                }
-                if (count > 0) {
-                    state.device.updateDescriptorSets(
-                        vk::ArrayProxy<const vk::WriteDescriptorSet>{count, writes.data()},
-                        nullptr);
-                }
-                setsToBind[0] = set;
+            if (!view) {
+                if (!fillImages)
+                    continue;
+                view = nullView;
             }
+            imageInfos[imageCount] = vk::DescriptorImageInfo{
+                .imageView = view,
+                .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
+            };
+            writes[count++] = vk::WriteDescriptorSet{
+                .dstSet = vk::DescriptorSet(sets[0]),
+                .dstBinding = SrvBindingOf(i),
+                .descriptorCount = 1,
+                .descriptorType = vk::DescriptorType::eSampledImage,
+                .pImageInfo = &imageInfos[imageCount++],
+            };
         }
 
-        // ---- Set 2: Samplers ----
-        {
-            std::array<vk::DescriptorImageInfo, kSamplerBindingCount> infos{};
-            std::array<vk::WriteDescriptorSet, kSamplerBindingCount> writes{};
-            u32 count = 0;
-            VkDescriptorSet set = allocSet(*state.samplerSetLayout);
-            if (set != VK_NULL_HANDLE) {
-                for (u32 i = 0; i < pendingSamplers_.size() && i < kSamplerBindingCount; ++i) {
-                    auto* sm = state.samplers.Get(static_cast<u64>(pendingSamplers_[i].sampler));
-                    if (!sm)
-                        continue;
-                    infos[count] = vk::DescriptorImageInfo{
-                        .sampler = *sm->sampler,
-                    };
-                    writes[count] = vk::WriteDescriptorSet{
-                        .dstSet = vk::DescriptorSet(set),
-                        .dstBinding = i,
-                        .descriptorCount = 1,
-                        .descriptorType = vk::DescriptorType::eSampler,
-                        .pImageInfo = &infos[count],
-                    };
-                    ++count;
-                }
-                if (count > 0) {
-                    state.device.updateDescriptorSets(
-                        vk::ArrayProxy<const vk::WriteDescriptorSet>{count, writes.data()},
-                        nullptr);
-                }
-                setsToBind[1] = set;
-            }
+        // ---- Set 2: samplers, never null: an unbound slot reads the default
+        // D3D12 gives it (a comparison sampler where a shader compares) ----
+        for (u32 i = 0; i < pendingSamplers_.size() && i < kSamplerBindingCount; ++i) {
+            auto* sm = state.samplers.Get(static_cast<u64>(pendingSamplers_[i].sampler));
+            if (!sm && i < state.defaultSamplers.size())
+                sm = state.samplers.Get(static_cast<u64>(state.defaultSamplers[i]));
+            if (!sm)
+                continue;
+            imageInfos[imageCount] = vk::DescriptorImageInfo{.sampler = *sm->sampler};
+            writes[count++] = vk::WriteDescriptorSet{
+                .dstSet = vk::DescriptorSet(sets[1]),
+                .dstBinding = i,
+                .descriptorCount = 1,
+                .descriptorType = vk::DescriptorType::eSampler,
+                .pImageInfo = &imageInfos[imageCount++],
+            };
         }
 
-        if (setsToBind[0] || setsToBind[1]) {
-            frame.commandBuffer.bindDescriptorSets(
-                vk::PipelineBindPoint::eGraphics, *state.pipelineLayout,
-                /*firstSet*/ kSrvSetIndex,
-                vk::ArrayProxy<const vk::DescriptorSet>{
-                    static_cast<u32>(setsToBind.size()),
-                    reinterpret_cast<const vk::DescriptorSet*>(setsToBind.data())},
-                /*dynamicOffsets*/ nullptr);
+        if (count > 0) {
+            state.device.updateDescriptorSets(
+                vk::ArrayProxy<const vk::WriteDescriptorSet>{count, writes.data()}, nullptr);
         }
+        frame.commandBuffer.bindDescriptorSets(
+            vk::PipelineBindPoint::eGraphics, *state.pipelineLayout,
+            /*firstSet*/ kSrvSetIndex,
+            vk::ArrayProxy<const vk::DescriptorSet>{
+                static_cast<u32>(sets.size()), reinterpret_cast<const vk::DescriptorSet*>(sets.data())},
+            /*dynamicOffsets*/ nullptr);
 
         srvSetDirty_ = false;
         samplerSetDirty_ = false;
     }
+    return true;
 }
 
 void VulkanCommandList::ClearDepth(TextureHandle depth, f32 clearDepth, u8 clearStencil) {
@@ -1222,18 +1304,16 @@ void VulkanCommandList::CopyBuffer(BufferHandle dst, BufferHandle src) {
 void VulkanCommandList::Draw(u32 vertexCount, u32 firstVertex) {
     auto& state = device_.State();
     auto& frame = state.frames[state.frameIndex];
-    if (!frame.recording)
+    if (!frame.recording || DrawBlocked() || !FlushDescriptors())
         return;
-    FlushDescriptors();
     frame.commandBuffer.draw(vertexCount, /*instances*/ 1, firstVertex, /*firstInstance*/ 0);
 }
 
 void VulkanCommandList::DrawIndexed(u32 indexCount, u32 firstIndex, i32 baseVertex) {
     auto& state = device_.State();
     auto& frame = state.frames[state.frameIndex];
-    if (!frame.recording)
+    if (!frame.recording || DrawBlocked() || indexDead_ || !FlushDescriptors())
         return;
-    FlushDescriptors();
     frame.commandBuffer.drawIndexed(indexCount, /*instances*/ 1, firstIndex, baseVertex,
                                     /*firstInstance*/ 0);
 }
@@ -1242,16 +1322,15 @@ void VulkanCommandList::DrawIndexedInstanced(u32 indexCount, u32 instanceCount, 
                                              i32 baseVertex, u32 firstInstance) {
     auto& state = device_.State();
     auto& frame = state.frames[state.frameIndex];
-    if (!frame.recording)
+    if (!frame.recording || DrawBlocked() || indexDead_ || !FlushDescriptors())
         return;
-    FlushDescriptors();
     frame.commandBuffer.drawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
 }
 
 void VulkanCommandList::Dispatch(u32 gx, u32 gy, u32 gz) {
     auto& state = device_.State();
     auto& frame = state.frames[state.frameIndex];
-    if (!frame.recording)
+    if (!frame.recording || pipelineDead_)
         return;
 
     // Compute uses a dedicated single-set layout (uniform buffer / sampled
@@ -1275,18 +1354,10 @@ void VulkanCommandList::Dispatch(u32 gx, u32 gy, u32 gz) {
         srvTex->currentLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
     }
 
-    VkDescriptorSetLayout rawLayout = *state.computeSetLayout;
-    VkDescriptorSetAllocateInfo ai{
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-        .descriptorPool = *frame.descriptorPool,
-        .descriptorSetCount = 1,
-        .pSetLayouts = &rawLayout,
-    };
+    const VkDescriptorSetLayout rawLayout = *state.computeSetLayout;
     VkDescriptorSet set = VK_NULL_HANDLE;
-    if (vkAllocateDescriptorSets(*state.device, &ai, &set) != VK_SUCCESS) {
-        std::fprintf(stderr, "[vk] Dispatch: compute descriptor alloc failed\n");
+    if (!AllocateFrameSets(state, frame, &rawLayout, 1, &set))
         return;
-    }
 
     vk::DescriptorBufferInfo cbInfo{
         .buffer = vk::Buffer(cbBuf->buffer),

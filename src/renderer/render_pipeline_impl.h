@@ -51,6 +51,19 @@ namespace whiteout::flakes::renderer {
 
 class Camera;
 
+// The gamma (SD) twins of a line pipeline, one per (RTV format, alpha masked).
+// Built lazily against the format the pass really has (Metal / WebGPU swap
+// chains are BGRA8), and kept: viewports of two profiles share a frame, and a
+// cache of one would rebuild it at every switch.
+struct SdLinePsoCache {
+    struct Entry {
+        gfx::Format format = gfx::Format::Unknown;
+        bool maskAlpha = false;
+        gfx::PipelineHandle pso = gfx::PipelineHandle::Invalid;
+    };
+    std::vector<Entry> entries;
+};
+
 struct RenderPipeline::Impl {
     // ---- GFX device + targets ----
     std::unique_ptr<gfx::IGFXDevice> gfx_;
@@ -186,45 +199,33 @@ struct RenderPipeline::Impl {
     // that linePSOHdr_'s two extras do not cover. Built on first use, since no
     // other profile declares the slot — see LinePSO.
     gfx::PipelineHandle linePSOGbuf_ = gfx::PipelineHandle::Invalid;
-    gfx::PipelineHandle linePSOSd_ = gfx::PipelineHandle::Invalid;
-    // RTV format the SD line PSO was built against. Tracked so CurrentLinePSO
-    // can rebuild it when the swap-chain format isn't the hardcoded RGBA8_SRGB
-    // (macOS Metal / WebGPU-Dawn surfaces only expose BGRA8 — without the
-    // rebuild, SetPipeline mismatches the renderpass on every debug draw and
-    // invalidates the whole CommandBuffer, leaving the user with a magenta
-    // screen). linePSOHdr_ doesn't need this because the HDR scene target is
-    // a fixed R11G11B10_FLOAT offscreen.
-    gfx::Format linePsoSdFormat_ = gfx::Format::Unknown;
-    // Whether the gamma line pipelines were built with alpha writes off: a
-    // scene whose alpha is the bloom mask (BloomRule::D3) must not have the
-    // grid and the markers glow. Flipping it rebuilds all six.
-    bool lineSdAlphaMasked_ = false;
+    // Keyed by the RTV format (macOS Metal / WebGPU-Dawn surfaces only expose
+    // BGRA8, and a pipeline that disagrees with its pass invalidates the whole
+    // command buffer) and by whether alpha writes are off: a scene whose alpha
+    // is the bloom mask (BloomRule::D3) must not have the grid and the markers
+    // glow. linePSOHdr_ needs neither: the HDR scene target is a fixed format.
+    SdLinePsoCache linePSOSd_;
     // Same two pipelines with the depth test off, for markers that have to be
     // visible through the model they annotate — see CurrentOverlayLinePSO.
     gfx::PipelineHandle overlayLinePSOHdr_ = gfx::PipelineHandle::Invalid;
     gfx::PipelineHandle overlayLinePSOGbuf_ = gfx::PipelineHandle::Invalid;
-    gfx::PipelineHandle overlayLinePSOSd_ = gfx::PipelineHandle::Invalid;
-    gfx::Format overlayLinePsoSdFormat_ = gfx::Format::Unknown;
+    SdLinePsoCache overlayLinePSOSd_;
     // The inverted-depth twin of the pair above (`CurrentBehindLinePSO`).
     gfx::PipelineHandle behindLinePSOHdr_ = gfx::PipelineHandle::Invalid;
     gfx::PipelineHandle behindLinePSOGbuf_ = gfx::PipelineHandle::Invalid;
-    gfx::PipelineHandle behindLinePSOSd_ = gfx::PipelineHandle::Invalid;
-    gfx::Format behindLinePsoSdFormat_ = gfx::Format::Unknown;
+    SdLinePsoCache behindLinePSOSd_;
     // The three again with TriangleList, for `SceneOverlay::AddStroke`: a line
     // with a width, which the hardware line cannot have
     // (EDIT_MODE_READABILITY_DESIGN.md §7). Same shaders, same depth states.
     gfx::PipelineHandle strokePSOHdr_ = gfx::PipelineHandle::Invalid;
     gfx::PipelineHandle strokePSOGbuf_ = gfx::PipelineHandle::Invalid;
-    gfx::PipelineHandle strokePSOSd_ = gfx::PipelineHandle::Invalid;
-    gfx::Format strokePsoSdFormat_ = gfx::Format::Unknown;
+    SdLinePsoCache strokePSOSd_;
     gfx::PipelineHandle overlayStrokePSOHdr_ = gfx::PipelineHandle::Invalid;
     gfx::PipelineHandle overlayStrokePSOGbuf_ = gfx::PipelineHandle::Invalid;
-    gfx::PipelineHandle overlayStrokePSOSd_ = gfx::PipelineHandle::Invalid;
-    gfx::Format overlayStrokePsoSdFormat_ = gfx::Format::Unknown;
+    SdLinePsoCache overlayStrokePSOSd_;
     gfx::PipelineHandle behindStrokePSOHdr_ = gfx::PipelineHandle::Invalid;
     gfx::PipelineHandle behindStrokePSOGbuf_ = gfx::PipelineHandle::Invalid;
-    gfx::PipelineHandle behindStrokePSOSd_ = gfx::PipelineHandle::Invalid;
-    gfx::Format behindStrokePsoSdFormat_ = gfx::Format::Unknown;
+    SdLinePsoCache behindStrokePSOSd_;
     // One tonemap PSO per destination RTV format. Kept per format rather than
     // rebuilt on change because a host that renders thumbnails alternates
     // formats WITHIN a frame — an offscreen cell then the sRGB swap chain —

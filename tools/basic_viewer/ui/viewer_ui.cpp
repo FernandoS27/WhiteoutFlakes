@@ -1951,20 +1951,28 @@ void ViewerUI::BuildUnsavedModal() {
         } else if (!closeQueue_.empty()) {
             // The tabs without edits go at once; the first with edits asks,
             // and the rest wait for its answer.
+            bool closed = false;
             while (!closeQueue_.empty()) {
                 const renderer::SceneId scene = closeQueue_.front();
-                closeQueue_.erase(closeQueue_.begin());
                 i32 tab = -1;
                 for (i32 i = 0; i < app.Documents().Count() && tab < 0; ++i)
                     if (app.Documents().At(i)->scene == scene)
                         tab = i;
-                if (tab < 0)
-                    continue;
-                if (app.Edit().Unsaved(tab)) {
-                    AskUnsaved(Closing::Tab, tab);
+                if (tab >= 0 && app.Edit().Unsaved(tab)) {
+                    // Asked next frame once the closes above have landed
+                    // (ViewerApp applies them between frames), so the index
+                    // the prompt keeps still names this tab.
+                    if (!closed) {
+                        closeQueue_.erase(closeQueue_.begin());
+                        AskUnsaved(Closing::Tab, tab);
+                    }
                     break;
                 }
-                app.CloseDocument(tab);
+                closeQueue_.erase(closeQueue_.begin());
+                if (tab >= 0) {
+                    app.CloseDocument(tab);
+                    closed = true;
+                }
             }
         } else if (ctx_.quitRequested) {
             closing_ = Closing::Viewer;

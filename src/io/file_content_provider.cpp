@@ -535,12 +535,21 @@ void FileContentProvider::Pump() {
         bool fire = true;
         {
             std::lock_guard lk(impl_->reqMu);
-            if (impl_->cancelled.erase(c.id))
+            if (impl_->cancelled.erase(c.id)) {
                 fire = false;
-            impl_->alive.erase(c.id);
+                impl_->alive.erase(c.id);
+            }
         }
-        if (fire && c.cb)
+        if (!fire)
+            continue;
+        if (c.cb)
             c.cb(std::move(c.result));
+        // The id leaves `alive` only once its callback has returned: a Wait on
+        // another thread reads what the callback wrote as soon as it sees the
+        // id gone. A Cancel during the callback is too late to matter.
+        std::lock_guard lk(impl_->reqMu);
+        impl_->alive.erase(c.id);
+        impl_->cancelled.erase(c.id);
     }
     impl_->doneCv.notify_all();
 }

@@ -44,6 +44,14 @@ struct VulkanDeviceState {
 
     // The device clamps depth for a pipeline with depthClip off.
     bool depthClamp = false;
+    // VK_EXT_robustness2 nullDescriptor: a binding with nothing live behind it
+    // is written null and reads zero. Without it, nullTexture / nullBuffer
+    // stand in. Samplers are never null: defaultSamplers, per binding.
+    bool nullDescriptor = false;
+    TextureHandle nullTexture = TextureHandle::Invalid;
+    BufferHandle nullBuffer = BufferHandle::Invalid;
+    std::vector<SamplerHandle> defaultSamplers;
+    bool deviceLostReported = false;
     // samplerAnisotropy is enabled, up to this many taps (0 = not supported).
     f32 maxSamplerAnisotropy = 0.0f;
 
@@ -85,6 +93,8 @@ struct VulkanDeviceState {
     // entries with the pending value.
     vk::raii::Semaphore timelineSem = nullptr;
     u64 nextSubmitValue = 1;
+    // A recent counter value of timelineSem, refreshed when too old.
+    u64 completedSubmitValue = 0;
     std::deque<PendingDelete> pendingDeletes;
 
     SlotMap<BufferEntry> buffers;
@@ -141,6 +151,21 @@ inline constexpr u32 StorageBindingFor(ShaderStage stage, u32 slot) {
 void DrainPendingDeletes(VulkanDeviceState& state);
 void DrainPendingTransferDeletes(VulkanDeviceState& state);
 
+// Logs VK_ERROR_DEVICE_LOST once, with where it was seen.
+void ReportDeviceLost(VulkanDeviceState& state, vk::Result result, const char* where);
+
+// Opens the frame's command buffer if it is not recording: waits for the
+// slot's fence, drains the deletes, resets its descriptor pools.
+void EnsureRecording(VulkanDeviceState& state, FrameContext& frame);
+// The descriptor pool the frame allocates from, a fresh one of the same size
+// once it is full. False only when no pool can be made.
+bool CreateFrameDescriptorPool(VulkanDeviceState& state, vk::raii::DescriptorPool& out);
+bool AllocateFrameSets(VulkanDeviceState& state, FrameContext& frame,
+                       const VkDescriptorSetLayout* layouts, u32 count, VkDescriptorSet* out);
+
+// A swap-chain proxy's layout moves its partner's with it: one image, two views.
+void SyncProxyLayout(VulkanDeviceState& state, const TextureEntry& texture);
+
 void LoadPipelineCache(VulkanDeviceState& state);
 void SavePipelineCache(VulkanDeviceState& state);
 
@@ -155,8 +180,7 @@ VkImageView SubresourceView(VulkanDeviceState& state, TextureEntry& texture, u32
 VkImageView MipView(VulkanDeviceState& state, TextureEntry& texture, u32 mip);
 
 // Acquires the next image (if not already this frame) and re-points
-// the proxy texture entries.
-u32 AcquireSwapChainImageIfNeeded(VulkanDeviceState& state, SwapChainEntry& sc,
-                                  FrameContext& frame);
+// the proxy texture entries; nulls them when there is no image to draw into.
+u32 AcquireSwapChainImageIfNeeded(VulkanDeviceState& state, SwapChainEntry& sc);
 
 } // namespace whiteout::flakes::gfx::vulkan

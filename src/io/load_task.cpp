@@ -1,5 +1,8 @@
 #include "io/load_task.h"
 
+#include "whiteout/flakes/content_provider.h"
+
+#include <algorithm>
 #include <atomic>
 #include <condition_variable>
 #include <deque>
@@ -38,6 +41,9 @@ struct LoadTaskRunner::Impl {
     std::deque<std::pair<TaskOutcome, OnDone>> completed;
 
     std::thread worker;
+
+    // Host thread only (Hold, PumpHeld, Pump), so no lock.
+    std::vector<std::pair<TaskId, std::shared_ptr<IContentProvider>>> held;
 
     void Loop() {
         while (true) {
@@ -164,7 +170,19 @@ void LoadTaskRunner::Pump() {
     for (auto& [outcome, cb] : ready) {
         if (cb)
             cb(outcome);
+        const TaskId done = outcome.id;
+        std::erase_if(impl_->held, [done](const auto& entry) { return entry.first == done; });
     }
+}
+
+void LoadTaskRunner::Hold(TaskId id, std::shared_ptr<IContentProvider> provider) {
+    if (id != kInvalidTaskId && provider)
+        impl_->held.emplace_back(id, std::move(provider));
+}
+
+void LoadTaskRunner::PumpHeld() {
+    for (const auto& [id, provider] : impl_->held)
+        provider->Pump();
 }
 
 } // namespace whiteout::flakes::io

@@ -7,10 +7,62 @@
 #include "vulkan_translate.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <utility>
 
 namespace whiteout::flakes::gfx::vulkan {
+
+namespace {
+
+// The next slot of a CpuWritable buffer's ring, past any the GPU has yet to
+// read. A slot is tagged with the submit that wrote it: the hint assumes a
+// write a frame, and a buffer written by several views in one frame, or
+// before the frame's lazy fence wait, can come round to a slot in flight.
+void RotateSlot(VulkanDeviceState& state, BufferEntry& buffer) {
+    const u32 next = (buffer.currentSlot + 1) % buffer.slotCount;
+    if (buffer.slotSubmits.size() != buffer.slotCount)
+        buffer.slotSubmits.assign(buffer.slotCount, 0);
+    const u64 submission = state.nextSubmitValue;
+    u64& tag = buffer.slotSubmits[next];
+    if (tag == submission) {
+        // More writes than slots in one submit: nothing to wait for (the
+        // submit is still being recorded), and an earlier draw reads these bytes.
+        if (!buffer.ringLogged) {
+            buffer.ringLogged = true;
+            std::fprintf(stderr,
+                         "[vk] buffer (%llu B, usage 0x%x) written more than its %u ring slots "
+                         "in one submit; raise its ringSlotsHint\n",
+                         static_cast<unsigned long long>(buffer.desc.size),
+                         static_cast<unsigned>(buffer.desc.usage), buffer.slotCount);
+        }
+    } else if (tag > state.completedSubmitValue) {
+        if (auto v = state.timelineSem.getCounterValue(); v.result == vk::Result::eSuccess)
+            state.completedSubmitValue = std::max(state.completedSubmitValue, v.value);
+        if (tag > state.completedSubmitValue) {
+            if (!buffer.ringLogged) {
+                buffer.ringLogged = true;
+                std::fprintf(stderr,
+                             "[vk] buffer (%llu B, usage 0x%x) waits for the GPU on its %u ring "
+                             "slots; raise its ringSlotsHint\n",
+                             static_cast<unsigned long long>(buffer.desc.size),
+                             static_cast<unsigned>(buffer.desc.usage), buffer.slotCount);
+            }
+            // Submitted already: a tag below nextSubmitValue always is.
+            const vk::Semaphore sem = *state.timelineSem;
+            ReportDeviceLost(state,
+                             state.device.waitSemaphores(
+                                 {.semaphoreCount = 1, .pSemaphores = &sem, .pValues = &tag},
+                                 UINT64_MAX),
+                             "ring slot wait");
+            state.completedSubmitValue = std::max(state.completedSubmitValue, tag);
+        }
+    }
+    tag = submission;
+    buffer.currentSlot = next;
+}
+
+} // namespace
 
 BufferHandle VulkanDevice::CreateBuffer(const BufferDesc& desc, const void* initial) {
     auto& state = *state_;
@@ -55,6 +107,15 @@ BufferHandle VulkanDevice::CreateBuffer(const BufferDesc& desc, const void* init
     bci.size = totalSize;
     bci.usage = ToVkBufferUsage(desc.usage);
     bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    // A device-local buffer is filled on the transfer queue: CONCURRENT, as
+    // sampled textures are, rather than an ownership transfer.
+    const u32 sharedFamilies[2] = {state.queueFamily, state.transferQueueFamily};
+    if (state.hasAsyncTransfer && !hasFlag(desc.usage, BufferUsage::CpuWritable) &&
+        !hasFlag(desc.usage, BufferUsage::CpuReadable)) {
+        bci.sharingMode = VK_SHARING_MODE_CONCURRENT;
+        bci.queueFamilyIndexCount = 2;
+        bci.pQueueFamilyIndices = sharedFamilies;
+    }
 
     VmaAllocationCreateInfo aci{};
     if (hasFlag(desc.usage, BufferUsage::CpuWritable)) {
@@ -144,9 +205,8 @@ void VulkanDevice::UpdateBuffer(BufferHandle h, const void* data, usize size) {
         return;
     if (buffer->mapped) {
         // Rotate to a fresh ring slot so the next Bind* captures this write.
-        if (buffer->slotCount > 1) {
-            buffer->currentSlot = (buffer->currentSlot + 1) % buffer->slotCount;
-        }
+        if (buffer->slotCount > 1)
+            RotateSlot(state, *buffer);
         const u64 off = buffer->currentOffset();
         std::memcpy(static_cast<u8*>(buffer->mapped) + off, data, size);
         VmaAllocation alloc = buffer->allocation ? buffer->allocation : state.sharedCbAllocation;
@@ -173,9 +233,8 @@ void* VulkanDevice::MapBuffer(BufferHandle h) {
             vmaInvalidateAllocation(state.allocator, buffer->allocation, 0, buffer->desc.size);
             return buffer->mapped;
         }
-        if (buffer->slotCount > 1) {
-            buffer->currentSlot = (buffer->currentSlot + 1) % buffer->slotCount;
-        }
+        if (buffer->slotCount > 1)
+            RotateSlot(state, *buffer);
         return static_cast<u8*>(buffer->mapped) + buffer->currentOffset();
     }
     void* mapped = nullptr;

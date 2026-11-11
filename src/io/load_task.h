@@ -38,6 +38,8 @@
 
 namespace whiteout::flakes::io {
 
+class IContentProvider;
+
 using TaskId = u64;
 inline constexpr TaskId kInvalidTaskId = 0;
 
@@ -102,6 +104,17 @@ public:
     /// Host thread. Fires the OnDone of anything that finished since the last
     /// call. Never call this from inside a task body.
     void Pump();
+
+    /// Host thread. Keep @p provider alive until task @p id has delivered its
+    /// OnDone, and pump it from @ref PumpHeld meanwhile. For a body that reads
+    /// through a document's provider: closing or leaving that tab must neither
+    /// free the provider under the body nor stop the pumping its reads wait on.
+    /// The body itself captures the raw pointer, so the last reference is
+    /// always dropped here, on the host thread.
+    void Hold(TaskId id, std::shared_ptr<IContentProvider> provider);
+
+    /// Host thread, before @ref Pump: pump every provider a task holds.
+    void PumpHeld();
 
     /// Cancel, drain and join. Called by the destructor; safe to call twice.
     void Shutdown();

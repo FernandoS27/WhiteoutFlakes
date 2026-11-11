@@ -6,6 +6,8 @@
 #include "vulkan_device_state.h"
 #include "vulkan_handles.h"
 
+#include <cstdio>
+
 #if defined(TRACY_ENABLE)
 #include <tracy/TracyVulkan.hpp>
 #endif
@@ -92,7 +94,14 @@ IGFXCommandList* VulkanDevice::GetImmediateContext() {
 
 void VulkanDevice::WaitIdle() {
     if (*state_->device)
-        state_->device.waitIdle();
+        ReportDeviceLost(*state_, state_->device.waitIdle(), "wait idle");
+}
+
+void ReportDeviceLost(VulkanDeviceState& state, vk::Result result, const char* where) {
+    if (result != vk::Result::eErrorDeviceLost || state.deviceLostReported)
+        return;
+    state.deviceLostReported = true;
+    std::fprintf(stderr, "[vk] VK_ERROR_DEVICE_LOST (seen at %s)\n", where);
 }
 
 } // namespace whiteout::flakes::gfx::vulkan

@@ -422,6 +422,7 @@ bool CornEffectsService::EnsureSharedBuffers(u32 totalVerts, u32 totalIndices) {
     // and grow no further. 256k verts × 64 B × kFramesInFlight ≈
     // 50 MiB worst case.
     constexpr u32 kMaxSharedVbCap = 256 * 1024;
+    constexpr u32 kSharedRingSlots = 4;
     constexpr u32 kMaxSharedIbCap = 384 * 1024;
     if (totalVerts > sharedVbCap_ || sharedVb_ == gfx::BufferHandle::Invalid) {
         device->Destroy(sharedVb_);
@@ -431,6 +432,9 @@ bool CornEffectsService::EnsureSharedBuffers(u32 totalVerts, u32 totalIndices) {
         gfx::BufferDesc bd;
         bd.size = sizeof(CornEffectsVertex) * sharedVbCap_;
         bd.usage = gfx::BufferUsage::Vertex | gfx::BufferUsage::CpuWritable;
+        // One write a frame, past the frames in flight. Unnamed, Vulkan gives a
+        // vertex stream 256 slots: about 4 GiB at the cap.
+        bd.ringSlotsHint = kSharedRingSlots;
         sharedVb_ = device->CreateBuffer(bd);
     }
     if (totalIndices > sharedIbCap_ || sharedIb_ == gfx::BufferHandle::Invalid) {
@@ -441,6 +445,7 @@ bool CornEffectsService::EnsureSharedBuffers(u32 totalVerts, u32 totalIndices) {
         gfx::BufferDesc bd;
         bd.size = sizeof(u32) * sharedIbCap_;
         bd.usage = gfx::BufferUsage::Index | gfx::BufferUsage::CpuWritable;
+        bd.ringSlotsHint = kSharedRingSlots;
         sharedIb_ = device->CreateBuffer(bd);
     }
     return sharedVb_ != gfx::BufferHandle::Invalid && sharedIb_ != gfx::BufferHandle::Invalid &&

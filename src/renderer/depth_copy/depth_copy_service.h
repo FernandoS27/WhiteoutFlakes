@@ -14,6 +14,8 @@
 #include "renderer/types.h"
 #include "whiteout/flakes/types.h"
 
+#include <vector>
+
 namespace whiteout::flakes::renderer {
 
 /// @brief What the copy pass's constant buffer holds; see depth_copy.slang.
@@ -88,12 +90,20 @@ private:
 
     gfx::ShaderHandle markVs_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle markPs_ = gfx::ShaderHandle::Invalid;
-    gfx::PipelineHandle markPso_ = gfx::PipelineHandle::Invalid;
-    DepthCopySceneTarget markTarget_;
     gfx::BufferHandle markCb_ = gfx::BufferHandle::Invalid;
-    gfx::PipelineHandle normalPso_ = gfx::PipelineHandle::Invalid;
-    gfx::Format normalRtv_ = gfx::Format::Unknown;
-    gfx::Format normalDsv_ = gfx::Format::Unknown;
+    // One pipeline per scene target drawn into: two views in one frame can
+    // differ, and a cache of one would rebuild at every switch.
+    struct MarkPso {
+        DepthCopySceneTarget target;
+        gfx::PipelineHandle pso = gfx::PipelineHandle::Invalid;
+    };
+    std::vector<MarkPso> markPsos_;
+    struct NormalPso {
+        gfx::Format rtv = gfx::Format::Unknown;
+        gfx::Format dsv = gfx::Format::Unknown;
+        gfx::PipelineHandle pso = gfx::PipelineHandle::Invalid;
+    };
+    std::vector<NormalPso> normalPsos_;
 };
 
 } // namespace whiteout::flakes::renderer

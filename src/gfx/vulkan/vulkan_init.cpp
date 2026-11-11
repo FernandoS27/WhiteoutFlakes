@@ -419,20 +419,38 @@ bool CreateLogicalDevice(VulkanDeviceState& state) {
     // Vulkan spec: VK_KHR_portability_subset MUST be enabled when supported
     // by the physical device. MoltenVK reports it; native Vulkan drivers
     // don't, so the probe handles both.
+    const char* robustness2Ext = nullptr;
     {
         auto [extR, exts] = state.physicalDevice.enumerateDeviceExtensionProperties();
         if (extR == vk::Result::eSuccess) {
             for (const auto& e : exts) {
-                if (std::strcmp(e.extensionName, "VK_KHR_portability_subset") == 0) {
+                if (std::strcmp(e.extensionName, "VK_KHR_portability_subset") == 0)
                     deviceExts.push_back("VK_KHR_portability_subset");
-                    break;
-                }
+                if (std::strcmp(e.extensionName, VK_EXT_ROBUSTNESS_2_EXTENSION_NAME) == 0)
+                    robustness2Ext = VK_EXT_ROBUSTNESS_2_EXTENSION_NAME;
+                else if (!robustness2Ext && std::strcmp(e.extensionName, "VK_KHR_robustness2") == 0)
+                    robustness2Ext = "VK_KHR_robustness2";
             }
+        }
+    }
+    // nullDescriptor: FlushDescriptors writes every binding, null where nothing
+    // live is bound, so no draw reads what an earlier set left behind.
+    void* featureChain = &vk13;
+    vk::PhysicalDeviceRobustness2FeaturesEXT robustness2{};
+    if (robustness2Ext) {
+        const auto supported = state.physicalDevice.getFeatures2<
+            vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceRobustness2FeaturesEXT>();
+        if (supported.get<vk::PhysicalDeviceRobustness2FeaturesEXT>().nullDescriptor) {
+            robustness2.pNext = &vk13;
+            robustness2.nullDescriptor = vk::True;
+            featureChain = &robustness2;
+            deviceExts.push_back(robustness2Ext);
+            state.nullDescriptor = true;
         }
     }
 
     auto r = state.physicalDevice.createDevice({
-        .pNext = &vk13,
+        .pNext = featureChain,
         .queueCreateInfoCount = qciCount,
         .pQueueCreateInfos = qcis.data(),
         .enabledExtensionCount = static_cast<u32>(deviceExts.size()),
@@ -620,25 +638,6 @@ bool CreateTransferQueueObjects(VulkanDeviceState& state) {
 }
 
 bool CreatePerFrameContexts(VulkanDeviceState& state) {
-    // SRV + sampler pool sized for worst-case BLS frames; reset per frame.
-    constexpr u32 kSetsPerDraw = 2;
-    constexpr u32 kMaxDrawsPerFrame = 4096;
-    constexpr u32 kMaxSetsPerFrame = kMaxDrawsPerFrame * kSetsPerDraw;
-    constexpr u32 kMaxSrvsPerFrame = kMaxDrawsPerFrame * kSrvImageCount;
-    constexpr u32 kMaxSamplersPerFrame = kMaxDrawsPerFrame * kSamplerBindingCount;
-    // Uniform + storage descriptors back the compute path (frame-capture
-    // copy shader); a small pool is plenty — a handful of dispatches/frame.
-    constexpr u32 kComputeDescriptorsPerFrame = 256;
-    const std::array<vk::DescriptorPoolSize, 4> poolSizes = {
-        vk::DescriptorPoolSize{vk::DescriptorType::eSampledImage,
-                               kMaxSrvsPerFrame + kComputeDescriptorsPerFrame},
-        vk::DescriptorPoolSize{vk::DescriptorType::eSampler, kMaxSamplersPerFrame},
-        vk::DescriptorPoolSize{vk::DescriptorType::eUniformBuffer, kComputeDescriptorsPerFrame},
-        vk::DescriptorPoolSize{vk::DescriptorType::eStorageBuffer,
-                               kMaxDrawsPerFrame * kStorageBindingCount +
-                                   kComputeDescriptorsPerFrame},
-    };
-
     for (u32 i = 0; i < kFramesInFlight; ++i) {
         auto& frame = state.frames[i];
 
@@ -671,17 +670,8 @@ bool CreatePerFrameContexts(VulkanDeviceState& state) {
         }
         frame.inFlightFence = std::move(fenceR.value);
 
-        auto poolR2 = state.device.createDescriptorPool({
-            .maxSets = kMaxSetsPerFrame,
-            .poolSizeCount = static_cast<u32>(poolSizes.size()),
-            .pPoolSizes = poolSizes.data(),
-        });
-        if (poolR2.result != vk::Result::eSuccess) {
-            std::fprintf(stderr, "[vk] createDescriptorPool failed (frame %u): %s\n", i,
-                         vk::to_string(poolR2.result).c_str());
+        if (!CreateFrameDescriptorPool(state, frame.descriptorPool))
             return false;
-        }
-        frame.descriptorPool = std::move(poolR2.value);
     }
     return true;
 }
@@ -710,6 +700,40 @@ void InitTracyContext(VulkanDeviceState& state) {
 #endif
 
 } // namespace
+
+bool CreateFrameDescriptorPool(VulkanDeviceState& state, vk::raii::DescriptorPool& out) {
+    // SRV + sampler sets sized for worst-case BLS frames; reset per frame. A
+    // frame past it chains another pool of the same size (AllocateFrameSets).
+    constexpr u32 kSetsPerDraw = 2;
+    constexpr u32 kMaxDrawsPerFrame = 4096;
+    constexpr u32 kMaxSetsPerFrame = kMaxDrawsPerFrame * kSetsPerDraw;
+    constexpr u32 kMaxSrvsPerFrame = kMaxDrawsPerFrame * kSrvImageCount;
+    constexpr u32 kMaxSamplersPerFrame = kMaxDrawsPerFrame * kSamplerBindingCount;
+    // Uniform + storage descriptors back the compute path (frame-capture
+    // copy shader); a small pool is plenty — a handful of dispatches/frame.
+    constexpr u32 kComputeDescriptorsPerFrame = 256;
+    const std::array<vk::DescriptorPoolSize, 4> poolSizes = {
+        vk::DescriptorPoolSize{vk::DescriptorType::eSampledImage,
+                               kMaxSrvsPerFrame + kComputeDescriptorsPerFrame},
+        vk::DescriptorPoolSize{vk::DescriptorType::eSampler, kMaxSamplersPerFrame},
+        vk::DescriptorPoolSize{vk::DescriptorType::eUniformBuffer, kComputeDescriptorsPerFrame},
+        vk::DescriptorPoolSize{vk::DescriptorType::eStorageBuffer,
+                               kMaxDrawsPerFrame * kStorageBindingCount +
+                                   kComputeDescriptorsPerFrame},
+    };
+    auto r = state.device.createDescriptorPool({
+        .maxSets = kMaxSetsPerFrame,
+        .poolSizeCount = static_cast<u32>(poolSizes.size()),
+        .pPoolSizes = poolSizes.data(),
+    });
+    if (r.result != vk::Result::eSuccess) {
+        std::fprintf(stderr, "[vk] createDescriptorPool failed: %s\n",
+                     vk::to_string(r.result).c_str());
+        return false;
+    }
+    out = std::move(r.value);
+    return true;
+}
 
 bool VulkanDevice::Init(bool enableValidation) {
     auto& state = *state_;
@@ -741,6 +765,46 @@ bool VulkanDevice::Init(bool enableValidation) {
         return false;
     if (!CreatePerFrameContexts(state))
         return false;
+
+    // What a binding with nothing live behind it reads (FlushDescriptors).
+    // Samplers are never null: each slot gets the default D3D12 gives it, so a
+    // slot a shader compares through gets a comparison sampler.
+    {
+        auto makeSampler = [&](Filter filter, AddressMode mode, bool comparison) {
+            SamplerDesc d{};
+            d.minFilter = d.magFilter = filter;
+            d.addressU = d.addressV = d.addressW = mode;
+            d.comparison = comparison;
+            return CreateSampler(d);
+        };
+        const SamplerHandle point = makeSampler(Filter::Point, AddressMode::Clamp, false);
+        const SamplerHandle wrap = makeSampler(Filter::Linear, AddressMode::Wrap, false);
+        const SamplerHandle clamp = makeSampler(Filter::Linear, AddressMode::Clamp, false);
+        const SamplerHandle shadow = makeSampler(Filter::Linear, AddressMode::Clamp, true);
+        state.defaultSamplers.assign(kSamplerBindingCount, point);
+        state.defaultSamplers[kStageBindingShift + 4] = wrap;
+        state.defaultSamplers[kStageBindingShift + 9] = shadow;
+        state.defaultSamplers[kStageBindingShift + 10] = shadow;
+        for (u32 s = 11; s < 16; ++s)
+            state.defaultSamplers[kStageBindingShift + s] = clamp;
+    }
+    if (!state.nullDescriptor) {
+        TextureDesc td{};
+        td.width = td.height = 1;
+        td.format = Format::R8G8B8A8_UNORM;
+        td.usage = TextureUsage::ShaderResource;
+        const u32 black = 0;
+        state.nullTexture = CreateTexture(td, &black);
+        const u64 range = std::min<u64>(
+            64ull << 10, state.physicalDevice.getProperties().limits.maxUniformBufferRange);
+        const std::vector<u8> zeros(range, 0);
+        BufferDesc bd{};
+        bd.size = range;
+        bd.usage = BufferUsage::Constant | BufferUsage::ShaderResource;
+        state.nullBuffer = CreateBuffer(bd, zeros.data());
+        std::fprintf(stderr, "[vk] no nullDescriptor: unbound bindings read 1x1 and zeroed "
+                             "stand-ins\n");
+    }
 
     const auto props = state.physicalDevice.getProperties();
     std::printf("[vk] device='%s' api=%u.%u.%u queueFamily=%u\n", deviceName_.c_str(),

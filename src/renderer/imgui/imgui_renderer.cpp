@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <vector>
 
 namespace whiteout::flakes::renderer::dear_imgui {
@@ -67,6 +68,14 @@ struct ImGuiRenderer::Impl {
     // beside `pso` from the embedded imgui_convert entries; Invalid when they
     // didn't ship, which falls every draw back to the retail passthrough.
     gfx::PipelineHandle psoConvert = gfx::PipelineHandle::Invalid;
+    // Every pair built, by RTV format: the SD view draws into the UNORM back
+    // buffer and HD into the sRGB one, so a frame can need both. `pso` and
+    // `psoConvert` are the current format's; the map owns them.
+    struct PsoPair {
+        gfx::PipelineHandle pso = gfx::PipelineHandle::Invalid;
+        gfx::PipelineHandle psoConvert = gfx::PipelineHandle::Invalid;
+    };
+    std::map<gfx::Format, PsoPair> psoByFormat;
     gfx::ShaderHandle convVs = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle convToLinearPs = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle convToDisplayPs = gfx::ShaderHandle::Invalid;
@@ -271,10 +280,12 @@ ImGuiRenderer::ImGuiRenderer(gfx::IGFXDevice& device, bls::BlsShaderCache& shade
 ImGuiRenderer::~ImGuiRenderer() {
     if (!impl_ || !impl_->device)
         return;
-    if (impl_->pso != gfx::PipelineHandle::Invalid)
-        impl_->device->Destroy(impl_->pso);
-    if (impl_->psoConvert != gfx::PipelineHandle::Invalid)
-        impl_->device->Destroy(impl_->psoConvert);
+    for (const auto& [format, pair] : impl_->psoByFormat) {
+        if (pair.pso != gfx::PipelineHandle::Invalid)
+            impl_->device->Destroy(pair.pso);
+        if (pair.psoConvert != gfx::PipelineHandle::Invalid)
+            impl_->device->Destroy(pair.psoConvert);
+    }
     if (impl_->convVs != gfx::ShaderHandle::Invalid)
         impl_->device->Destroy(impl_->convVs);
     if (impl_->convToLinearPs != gfx::ShaderHandle::Invalid)
@@ -312,16 +323,20 @@ void ImGuiRenderer::SetRtvFormat(gfx::Format rtvFormat) {
         return;
     if (impl_->pso != gfx::PipelineHandle::Invalid && impl_->rtvFormat == rtvFormat)
         return;
+    const bool srgbTarget = (rtvFormat == gfx::Format::R8G8B8A8_UNORM_SRGB ||
+                             rtvFormat == gfx::Format::B8G8R8A8_UNORM_SRGB);
+    if (auto it = impl_->psoByFormat.find(rtvFormat); it != impl_->psoByFormat.end()) {
+        impl_->pso = it->second.pso;
+        impl_->psoConvert = it->second.psoConvert;
+        impl_->rtvIsSrgb = srgbTarget;
+        impl_->rtvFormat = rtvFormat;
+        return;
+    }
     if (!impl_->vs || impl_->vs->permuteHandles.empty() || !impl_->ps ||
         impl_->ps->permuteHandles.empty())
         return;
-
-    if (impl_->pso != gfx::PipelineHandle::Invalid)
-        impl_->device->Destroy(impl_->pso);
-    if (impl_->psoConvert != gfx::PipelineHandle::Invalid) {
-        impl_->device->Destroy(impl_->psoConvert);
-        impl_->psoConvert = gfx::PipelineHandle::Invalid;
-    }
+    impl_->pso = gfx::PipelineHandle::Invalid;
+    impl_->psoConvert = gfx::PipelineHandle::Invalid;
 
     // PS permute 0 = HAS_SRGB_DECODE on, permute 1 = passthrough. Pick by the
     // target view: an _SRGB RTV re-encodes linear→sRGB on store, so we decode
@@ -330,8 +345,6 @@ void ImGuiRenderer::SetRtvFormat(gfx::Format rtvFormat) {
     // gamma-space — the SD classic path writes gamma values straight out — so
     // decoding there would darken the UI with no re-encode to compensate; pass
     // the colours through unchanged instead.
-    const bool srgbTarget = (rtvFormat == gfx::Format::R8G8B8A8_UNORM_SRGB ||
-                             rtvFormat == gfx::Format::B8G8R8A8_UNORM_SRGB);
     u32 psPerm = srgbTarget ? 0u : 1u;
     if (psPerm >= impl_->ps->permuteHandles.size())
         psPerm = 0u; // single-permute build — fall back to whatever shipped
@@ -396,6 +409,7 @@ void ImGuiRenderer::SetRtvFormat(gfx::Format rtvFormat) {
         }
     }
 
+    impl_->psoByFormat[rtvFormat] = {impl_->pso, impl_->psoConvert};
     impl_->rtvIsSrgb = srgbTarget;
     impl_->rtvFormat = rtvFormat;
 }

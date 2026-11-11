@@ -34,6 +34,11 @@ struct BufferEntry {
     u64 currentOffset() const {
         return baseOffset + slotStride * currentSlot;
     }
+    // The graphics-timeline value of the submit that last wrote each slot
+    // (filled at the first rotation), so a write never lands on a slot the
+    // GPU has yet to read; and whether that was logged.
+    std::vector<u64> slotSubmits;
+    bool ringLogged = false;
 };
 
 // Swap-chain proxy mode: the renderer caches one handle at swap-chain
@@ -100,10 +105,10 @@ struct FrameContext {
     // set is allowed per pipeline layout, taken by the CB set).
     // Pool reset at frame start frees every set in one shot.
     vk::raii::DescriptorPool descriptorPool = nullptr;
-    // Aliased to the per-image semaphores in SwapChainEntry by
-    // AcquireSwapChainImageIfNeeded.
-    VkSemaphore acquireWaitSem = VK_NULL_HANDLE;
-    VkSemaphore renderDoneSem = VK_NULL_HANDLE;
+    // Pools of the same size a frame moves on to once the first is full,
+    // reset with it; `overflowInUse` counts the ones this frame has reached.
+    std::vector<vk::raii::DescriptorPool> overflowPools;
+    u32 overflowInUse = 0;
     bool recording = false;
 };
 
@@ -129,6 +134,11 @@ struct SwapChainEntry {
 
     u32 imageIndex = 0;
     bool acquiredThisFrame = false;
+    // The acquired image's semaphores: the acquire one until a submit has
+    // waited on it (any submit, so a mid-frame flush keeps the pair), and the
+    // one Present's submit signals.
+    VkSemaphore pendingAcquireSem = VK_NULL_HANDLE;
+    VkSemaphore renderDoneSem = VK_NULL_HANDLE;
     // Set when acquire or present reported the surface no longer matches
     // the swap chain — a window resize, a DPI change, a monitor swap.
     // Rebuilt at the next safe point (end of frame, in Present), never

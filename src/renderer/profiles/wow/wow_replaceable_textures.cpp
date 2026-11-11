@@ -246,9 +246,11 @@ const std::vector<SkinVariation>& WowReplaceableTextures::Variations(
     return it == byModel_.end() ? kNone : it->second;
 }
 
-bool WowReplaceableTextures::Prewarm(io::ProgressMonitor* progress) {
-    if (!provider_)
-        return false;
+namespace {
+
+bool LoadSkinTables(io::IContentProvider& provider, io::wow::CreatureSkinTable& table,
+                    io::wow::ParticleColorTable& particleColors, io::wow::ItemAppearanceTable& items,
+                    io::ProgressMonitor* progress) {
     // Both families, because which one a model needs is not known until one
     // arrives, and the point of a prewarm is that nothing waits when it does.
     // Weighted by size: CreatureDisplayInfo and its model table are the larger
@@ -259,18 +261,40 @@ bool WowReplaceableTextures::Prewarm(io::ProgressMonitor* progress) {
     bool ok = false;
     {
         io::ProgressMonitor step = m.Split(2);
-        ok = table_.Load(*provider_, &step);
+        ok = table.Load(provider, &step);
         // 80 KB against the display table's 2.4 MB, so it rides along inside
         // the creature step's budget rather than earning one of its own.
-        particleColors_.Load(*provider_, &step);
+        particleColors.Load(provider, &step);
     }
     if (m.Cancelled())
         return false;
     {
         io::ProgressMonitor step = m.Split(1);
-        ok = items_.Load(*provider_, &step) || ok;
+        ok = items.Load(provider, &step) || ok;
     }
     return ok;
+}
+
+} // namespace
+
+bool WowReplaceableTextures::Prewarm(io::ProgressMonitor* progress) {
+    return provider_ && LoadSkinTables(*provider_, table_, particleColors_, items_, progress);
+}
+
+bool WowReplaceableTextures::Read(Prepared& prepared, io::ProgressMonitor* progress) {
+    return prepared.provider && LoadSkinTables(*prepared.provider, prepared.table,
+                                               prepared.particleColors, prepared.items, progress);
+}
+
+void WowReplaceableTextures::Adopt(Prepared&& prepared) {
+    if (provider_ != prepared.provider)
+        return;
+    if (!table_.Loaded() && prepared.table.Loaded())
+        table_ = std::move(prepared.table);
+    if (!items_.Loaded() && prepared.items.Loaded())
+        items_ = std::move(prepared.items);
+    if (!particleColors_.Loaded() && prepared.particleColors.Loaded())
+        particleColors_ = std::move(prepared.particleColors);
 }
 
 std::vector<SkinVariation> WowReplaceableTextures::FindVariations(const ContentRef& modelRef,

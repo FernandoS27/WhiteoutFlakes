@@ -92,9 +92,36 @@ public:
     /// A model that arrives first simply shows its own animations, which is
     /// what it did before this class existed.
     ///
-    /// Safe on any thread, provided the host keeps pumping the provider (see
-    /// io/load_task.h). Returns whether an index ended up built.
+    /// Builds into this catalog, so it runs on the thread that spawns models; a
+    /// task thread reads through @ref Read instead. Returns whether an index
+    /// ended up built.
     bool Prewarm(io::ProgressMonitor* progress = nullptr);
+
+    /// Keyed on the `assets/...` tail of the model path, lowercased with `/`
+    /// separators. The catalog names models mod-relative and a browsed file
+    /// arrives as a full storage path, and this is the form both reduce to.
+    /// Plus one entry per unambiguous basename, for a flat extraction with no
+    /// mod path to key on.
+    using Index = std::unordered_map<std::string, std::vector<std::string>>;
+
+    /// @brief Prewarm split for a task thread, so the read never writes the
+    ///        index a spawn on the host thread is reading.
+    ///
+    /// @ref Prepare and @ref Adopt run on the host thread, @ref Read on any
+    /// thread that keeps the provider pumped (see io/load_task.h). Adopt takes
+    /// the index only if this catalog still reads the same install and has not
+    /// built its own meanwhile; a spawn that came first built it on the spot,
+    /// and the late read is dropped (it is still cached for its install).
+    struct Prepared {
+        io::IContentProvider* provider = nullptr;
+        std::string installKey;
+        std::shared_ptr<const Index> index;
+    };
+    Prepared Prepare() const {
+        return {provider_, installKey_, nullptr};
+    }
+    static void Read(Prepared& prepared, io::ProgressMonitor* progress = nullptr);
+    void Adopt(Prepared&& prepared);
 
     /// @brief Attach every `.m3a` the catalog names for @p modelRef.
     ///
@@ -135,13 +162,9 @@ private:
     /// Build @ref byModel_ from the provider's GameData. Idempotent; does
     /// nothing once @ref loaded_ is set.
     bool Build(io::ProgressMonitor* progress);
-
-    /// Keyed on the `assets/...` tail of the model path, lowercased with `/`
-    /// separators. The catalog names models mod-relative and a browsed file
-    /// arrives as a full storage path, and this is the form both reduce to.
-    /// Plus one entry per unambiguous basename, for a flat extraction with no
-    /// mod path to key on.
-    using Index = std::unordered_map<std::string, std::vector<std::string>>;
+    /// The index @p provider's GameData spells. Touches no catalog.
+    static Index ReadIndex(io::IContentProvider& provider, io::ProgressMonitor* progress);
+    void Remember(const std::string& installKey, std::shared_ptr<const Index> index);
 
     io::IContentProvider* provider_ = nullptr;
     /// Which install @ref byModel_ was built for — the provider's install

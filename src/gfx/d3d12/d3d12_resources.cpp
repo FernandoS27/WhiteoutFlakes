@@ -1,5 +1,7 @@
 #include "d3d12_resources.h"
 
+#include <cstdio>
+
 namespace whiteout::flakes::gfx::d3d12 {
 
 bool UploadRing::Init(ID3D12Device* device, u64 sizeBytes) {
@@ -245,52 +247,66 @@ DescriptorHeapRing::Slice DescriptorHeapRing::Allocate(u32 count) {
 }
 
 bool CpuDescriptorPool::Init(ID3D12Device* device, D3D12_DESCRIPTOR_HEAP_TYPE type, u32 capacity) {
+    device_ = device;
+    type_ = type;
+    capacity_ = capacity;
+    stride_ = device->GetDescriptorHandleIncrementSize(type);
+    return AddPage();
+}
+
+bool CpuDescriptorPool::AddPage() {
     D3D12_DESCRIPTOR_HEAP_DESC hd{};
-    hd.Type = type;
-    hd.NumDescriptors = capacity;
+    hd.Type = type_;
+    hd.NumDescriptors = capacity_;
     hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
 
-    HRESULT hr = device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&heap_));
-    if (FAILED(hr))
+    Page page{};
+    if (FAILED(device_->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&page.heap))))
         return false;
-
-    stride_ = device->GetDescriptorHandleIncrementSize(type);
-    capacity_ = capacity;
-    head_ = 0;
-    cpuBase_ = heap_->GetCPUDescriptorHandleForHeapStart();
+    page.cpuBase = page.heap->GetCPUDescriptorHandleForHeapStart().ptr;
+    pages_.push_back(page);
     return true;
 }
 
 void CpuDescriptorPool::Release() {
-    SafeRelease(heap_);
+    for (Page& page : pages_)
+        SafeRelease(page.heap);
+    pages_.clear();
+    freeList_.clear();
+    device_ = nullptr;
     stride_ = 0;
     capacity_ = 0;
-    head_ = 0;
-    cpuBase_ = {0};
-    freeList_.clear();
 }
 
 D3D12_CPU_DESCRIPTOR_HANDLE CpuDescriptorPool::Allocate() {
-    u32 idx;
+    D3D12_CPU_DESCRIPTOR_HANDLE out{0};
     if (!freeList_.empty()) {
-        idx = freeList_.back();
+        out.ptr = freeList_.back();
         freeList_.pop_back();
-    } else {
-        assert(head_ < capacity_ && "CpuDescriptorPool exhausted");
-        idx = head_++;
+        return out;
     }
-    D3D12_CPU_DESCRIPTOR_HANDLE out{};
-    out.ptr = cpuBase_.ptr + static_cast<SIZE_T>(idx) * stride_;
+    if (pages_.empty() || pages_.back().head >= capacity_) {
+        if (!device_ || !AddPage()) {
+            std::fprintf(stderr, "[d3d12] CPU descriptor pool (type %d) cannot grow\n",
+                         static_cast<int>(type_));
+            return out;
+        }
+    }
+    Page& page = pages_.back();
+    out.ptr = page.cpuBase + static_cast<SIZE_T>(page.head++) * stride_;
     return out;
 }
 
 void CpuDescriptorPool::Free(D3D12_CPU_DESCRIPTOR_HANDLE h) {
-    if (!h.ptr || !cpuBase_.ptr)
+    if (!h.ptr)
         return;
-    SIZE_T delta = h.ptr - cpuBase_.ptr;
-    u32 idx = static_cast<u32>(delta / stride_);
-    if (idx < head_)
-        freeList_.push_back(idx);
+    for (const Page& page : pages_) {
+        if (h.ptr >= page.cpuBase &&
+            h.ptr < page.cpuBase + static_cast<SIZE_T>(page.head) * stride_) {
+            freeList_.push_back(h.ptr);
+            return;
+        }
+    }
 }
 
 } // namespace whiteout::flakes::gfx::d3d12

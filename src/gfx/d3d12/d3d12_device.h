@@ -154,6 +154,13 @@ private:
 
     void FlushGpu();
     void WaitForFence(u64 value);
+    // Logs, once, why the device was removed, with what DRED recorded.
+    void ReportDeviceRemoved(const char* where);
+    // A fresh sampler heap once SamplerTable has filled this one.
+    bool ReplaceSamplerHeap();
+    // The next slot of a buffer's own upload ring (C33), past any the GPU has
+    // yet to read.
+    UploadRing::Allocation NextSlot(BufferEntry& e);
 
     void RefreshProxyTexture(SwapChainEntry& sc);
 
@@ -166,6 +173,7 @@ private:
     ID3D12Fence* fence_ = nullptr;
     HANDLE fenceEvent_ = nullptr;
     u64 fenceValue_ = 0;
+    u64 completedFence_ = 0; // a recent GetCompletedValue, refreshed when too old
     u64 frameFenceValues_[kFramesInFlight]{};
     u32 frameIndex_ = 0;
     bool cmdListOpen_ = false;
@@ -227,6 +235,9 @@ private:
     std::unique_ptr<D3D12CommandList> immediateCtx_;
     std::string deviceName_;
     bool enableValidation_ = false;
+    bool removalReported_ = false;
+    bool fenceTimeoutReported_ = false;
+    bool presentFailReported_ = false;
 };
 
 } // namespace whiteout::flakes::gfx::d3d12

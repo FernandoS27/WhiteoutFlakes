@@ -265,23 +265,43 @@ void StorageSession::PreloadForDocumentAsync(std::function<void()> then) {
     io::FileContentProvider& provider = Provider();
 
     // Resolved on the host thread, not in the body: both are lazily constructed,
-    // and the task thread must not be what constructs them.
-    renderer::profiles::wow::WowReplaceableTextures* skins = nullptr;
-    renderer::profiles::wow::WowCharacterAppearance* chars = nullptr;
+    // and the task thread must not be what constructs them. The body reads into
+    // tables of its own and `adopt` hands them over on this thread, where a
+    // spawn may be reading the live ones meanwhile.
+    std::function<void(io::ProgressMonitor&)> read;
+    std::function<void()> adopt;
 #if WDX_ENABLE_M2
     if (provider.Game() == ProductId::Wow && !wowTablesPrewarmed_) {
-        skins = &service_.Loader().WowReplaceables();
-        chars = &service_.Loader().WowCharacters();
-        skins->SetContentProvider(&provider);
-        chars->SetContentProvider(&provider);
+        using Skins = renderer::profiles::wow::WowReplaceableTextures;
+        using Chars = renderer::profiles::wow::WowCharacterAppearance;
+        auto& liveSkins = service_.Loader().WowReplaceables();
+        auto& liveChars = service_.Loader().WowCharacters();
+        liveSkins.SetContentProvider(&provider);
+        liveChars.SetContentProvider(&provider);
+        auto skins = std::make_shared<Skins::Prepared>(liveSkins.Prepare());
+        auto chars = std::make_shared<Chars::Prepared>(liveChars.Prepare());
+        read = [skins, chars](io::ProgressMonitor& m) {
+            {
+                io::ProgressMonitor step = m.Split(kPreloadCharacterTablesWeight);
+                Chars::Read(*chars, &step);
+            }
+            if (!m.Cancelled()) {
+                io::ProgressMonitor step = m.Split(kPreloadSkinTablesWeight);
+                Skins::Read(*skins, &step);
+            }
+        };
+        adopt = [this, skins, chars] {
+            service_.Loader().WowCharacters().Adopt(std::move(*chars));
+            service_.Loader().WowReplaceables().Adopt(std::move(*skins));
+        };
     }
 #endif
 
     io::FileContentProvider* p = &provider;
-    const bool tables = chars != nullptr;
+    const bool tables = read != nullptr;
     tasks_.Run(
         std::string("Opening ") + GameDisplayName(provider.Game()),
-        [p, skins, chars, tables](io::ProgressMonitor& m) {
+        [p, read, tables](io::ProgressMonitor& m) {
             m.Begin("Preparing", tables ? kPreloadStorageWeight + kPreloadCharacterTablesWeight +
                                               kPreloadSkinTablesWeight
                                         : kPreloadStorageWeight);
@@ -303,25 +323,19 @@ void StorageSession::PreloadForDocumentAsync(std::function<void()> then) {
             if (m.Cancelled())
                 return io::TaskResult::Fail("Cancelled");
 
-            if (chars) {
-                {
-                    io::ProgressMonitor step = m.Split(kPreloadCharacterTablesWeight);
-                    chars->Prewarm(&step);
-                }
-                if (!m.Cancelled()) {
-                    io::ProgressMonitor step = m.Split(kPreloadSkinTablesWeight);
-                    skins->Prewarm(&step);
-                }
-            }
+            if (read)
+                read(m);
             // Always Ok. A storage that would not open and an install that cannot
             // serve the databases are normal states; the document opens either
             // way and reports its own miss.
             return io::TaskResult::Ok();
         },
-        [this, tables, then = std::move(then)](const io::TaskOutcome& out) {
+        [this, tables, adopt, then = std::move(then)](const io::TaskOutcome& out) {
             // Tried, whether or not it worked — see wowTablesPrewarmed_.
-            if (tables && !out.cancelled)
+            if (tables && !out.cancelled) {
                 wowTablesPrewarmed_ = true;
+                adopt();
+            }
             service_.RetryUnloadedAssets();
             if (then)
                 then();
@@ -345,26 +359,35 @@ void StorageSession::PrewarmWowTablesAsync() {
 
     replaceables.SetContentProvider(&provider);
     characters.SetContentProvider(&provider);
+    // Read into tables of the task's own and handed over by the completion, on
+    // this thread: a spawn here reads the live ones meanwhile.
+    using Skins = renderer::profiles::wow::WowReplaceableTextures;
+    using Chars = renderer::profiles::wow::WowCharacterAppearance;
+    auto skins = std::make_shared<Skins::Prepared>(replaceables.Prepare());
+    auto chars = std::make_shared<Chars::Prepared>(characters.Prepare());
     tasks_.Run(
         "Reading client databases",
-        [&replaceables, &characters](io::ProgressMonitor& m) {
+        [skins, chars](io::ProgressMonitor& m) {
             m.Begin("Client databases", kPrewarmCharacterTablesWeight + kPrewarmSkinTablesWeight);
             {
                 io::ProgressMonitor step = m.Split(kPrewarmCharacterTablesWeight);
-                characters.Prewarm(&step);
+                Chars::Read(*chars, &step);
             }
             if (m.Cancelled())
                 return io::TaskResult::Fail("Cancelled");
             io::ProgressMonitor step = m.Split(kPrewarmSkinTablesWeight);
-            replaceables.Prewarm(&step);
+            Skins::Read(*skins, &step);
             // Always Ok: an install that cannot serve these tables (no listfile,
             // no keys, a classic client) is normal, and an error box would stand
             // in front of a user who asked for nothing.
             return io::TaskResult::Ok();
         },
-        [this](const io::TaskOutcome& out) {
-            if (!out.cancelled)
+        [this, skins, chars](const io::TaskOutcome& out) {
+            if (!out.cancelled) {
                 wowTablesPrewarmed_ = true;
+                service_.Loader().WowCharacters().Adopt(std::move(*chars));
+                service_.Loader().WowReplaceables().Adopt(std::move(*skins));
+            }
             // Re-apply to what is already loaded: the restyle runs exactly the
             // passes the tables feed.
             if (out.ok && onWowTablesReady_)
@@ -390,16 +413,22 @@ void StorageSession::PrewarmSc2CatalogAsync() {
         return;
 
     catalog.SetContentProvider(&provider);
+    // Read apart from the live catalog and adopted on this thread, where spawns
+    // read it and build it themselves when they come first.
+    using Catalog = renderer::profiles::sc2_heroes::Sc2ModelCatalog;
+    auto prepared = std::make_shared<Catalog::Prepared>(catalog.Prepare());
     tasks_.Run(
         "Reading the model catalog",
-        [&catalog](io::ProgressMonitor& m) {
-            catalog.Prewarm(&m);
+        [prepared](io::ProgressMonitor& m) {
+            Catalog::Read(*prepared, &m);
             // Always Ok: an install with no GameData in it is a normal state.
             return io::TaskResult::Ok();
         },
-        [this](const io::TaskOutcome& out) {
-            if (!out.cancelled)
+        [this, prepared](const io::TaskOutcome& out) {
+            if (!out.cancelled) {
                 sc2CatalogPrewarmed_ = true;
+                service_.Loader().Sc2Catalog().Adopt(std::move(*prepared));
+            }
         },
         /*cancellable=*/true,
         // NOT modal, and nothing to re-apply: a model that loaded first built the

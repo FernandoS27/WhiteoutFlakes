@@ -597,6 +597,11 @@ ExportSubject ModelExportService::SubjectFor(renderer::model::IModelSource& sour
                           io::PathToUtf8(documents_.ActiveState().modelPath.stem())};
     if (const wem::ProfileId game = documents_.ActiveState().sourceGame; game != wem::ProfileId::Count)
         subject.m3Profile = game;
+    if (const model::Actor* actor = playback_.FocusActor()) {
+        const auto& owner = actor->animation.Source();
+        if (owner && dynamic_cast<renderer::model::IModelSource*>(owner.get()) == &source)
+            subject.sourceOwner = owner;
+    }
     return subject;
 }
 

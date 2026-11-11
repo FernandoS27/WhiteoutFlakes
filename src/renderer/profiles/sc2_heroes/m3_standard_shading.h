@@ -416,14 +416,13 @@ private:
     Vector3f mirrorEye_{0.0f, 0.0f, 0.0f};
     Vector3f mirrorTarget_{0.0f, 0.0f, 0.0f};
     // Lens flares (shaders/sc2_lens_flare.slang): their own stages, CB, vertex
-    // buffer and pipeline, which follows the scene pass's formats.
+    // buffer and pipelines, one per scene-pass format set it has drawn into.
     gfx::ShaderHandle vsFlare_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle psFlare_ = gfx::ShaderHandle::Invalid;
     gfx::BufferHandle flareCb_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle flareVb_ = gfx::BufferHandle::Invalid;
     u32 flareVbCapacity_ = 0;
-    gfx::PipelineHandle flarePso_ = gfx::PipelineHandle::Invalid;
-    PsoKey flarePsoKey_;
+    std::map<PsoKey, gfx::PipelineHandle> flarePsos_;
     // The mesh overlay's vertex stages (shaders/m3_overlay.slang).
     gfx::ShaderHandle vsOverlay_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle vsOverlaySkinned_ = gfx::ShaderHandle::Invalid;

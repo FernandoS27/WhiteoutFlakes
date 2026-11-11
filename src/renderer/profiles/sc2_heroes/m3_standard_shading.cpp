@@ -515,9 +515,9 @@ void M3StandardShading::ReleaseGpu() {
     psVolumeFog_ = gfx::ShaderHandle::Invalid;
     vsFlare_ = gfx::ShaderHandle::Invalid;
     psFlare_ = gfx::ShaderHandle::Invalid;
-    if (flarePso_ != gfx::PipelineHandle::Invalid)
-        gfxDev->Destroy(flarePso_);
-    flarePso_ = gfx::PipelineHandle::Invalid;
+    for (const auto& [key, pso] : flarePsos_)
+        gfxDev->Destroy(pso);
+    flarePsos_.clear();
     if (flareCb_ != gfx::BufferHandle::Invalid)
         gfxDev->Destroy(flareCb_);
     flareCb_ = gfx::BufferHandle::Invalid;
@@ -917,9 +917,8 @@ void M3StandardShading::DrawLensFlares(gfx::IGFXCommandList* cmd, const Matrix44
     key.extra0 = extra[0];
     key.extra1 = extra[1];
     key.extra2 = extra[2];
-    if (flarePso_ == gfx::PipelineHandle::Invalid || !(key == flarePsoKey_)) {
-        if (flarePso_ != gfx::PipelineHandle::Invalid)
-            gfxDev->Destroy(flarePso_);
+    gfx::PipelineHandle& flarePso = flarePsos_[key];
+    if (flarePso == gfx::PipelineHandle::Invalid) {
         const gfx::InputElement elements[] = {
             {"POSITION", 0, gfx::Format::R32G32_FLOAT, offsetof(sc2::Sc2FlareVertex, x), 0},
             {"TEXCOORD", 0, gfx::Format::R32G32_FLOAT, offsetof(sc2::Sc2FlareVertex, u), 0},
@@ -942,14 +941,13 @@ void M3StandardShading::DrawLensFlares(gfx::IGFXCommandList* cmd, const Matrix44
         desc.extraRtvFormats[2] = key.extra2;
         desc.extraRtvCount = key.extraRtvCount;
         desc.extraColorWrite = false;
-        flarePso_ = gfxDev->CreateGraphicsPipeline(desc);
-        flarePsoKey_ = key;
+        flarePso = gfxDev->CreateGraphicsPipeline(desc);
     }
-    if (flarePso_ == gfx::PipelineHandle::Invalid)
+    if (flarePso == gfx::PipelineHandle::Invalid)
         return;
 
     const auto& defaults = rs_.Textures().GetDefaults();
-    cmd->BindPipeline(flarePso_);
+    cmd->BindPipeline(flarePso);
     cmd->BindVertexBuffer(0, flareVb_, stride);
     cmd->BindSampler(gfx::ShaderStage::Pixel, 0, rs_.Samplers().WrapVariant(0));
     cmd->BindShaderResource(gfx::ShaderStage::Pixel, 2,
