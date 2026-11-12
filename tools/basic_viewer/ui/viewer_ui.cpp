@@ -753,6 +753,13 @@ void ViewerUI::HandleShortcuts() {
                           state.workspace == Workspace::Nodes && !io.WantTextInput && !repose.gesturing &&
                           hotkeys::Down(Hotkey::ReposeCompare);
     }
+    // Cancel is the one key a Mesh drag in flight answers: it puts the drag
+    // back, the button still down (XFM-2).
+    if (!io.WantTextInput && ImGui::IsMouseDown(ImGuiMouseButton_Left) && state.mode == ViewerMode::Edit &&
+        state.workspace == Workspace::Mesh && elementOverlay_.Moving() && Pressed(Hotkey::Cancel)) {
+        elementOverlay_.Escape();
+        return;
+    }
     // A text field owns every key while it has focus, and a drag in flight is
     // writing the very tree an undo would rewrite under it. Alt is the orbit
     // camera's.

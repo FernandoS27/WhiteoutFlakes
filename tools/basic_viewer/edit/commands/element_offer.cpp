@@ -4,6 +4,7 @@
 #include "localization.h"
 
 #include <algorithm>
+#include <cstdio>
 
 namespace whiteout::flakes::edit::commands {
 
@@ -40,6 +41,16 @@ const char* LevelName(MeshLevel level) {
 std::string RefusalText(const ToolRefusal& refusal) {
     const char* key = RefusalKey(refusal);
     return key ? i18n::English(key) : "The tool refused.";
+}
+
+std::string RunText(const ToolRefusal& ran) {
+    if (ran.kept > 0 && ran.keptKey) {
+        char line[384];
+        std::snprintf(line, sizeof(line), i18n::English("edit.mesh.kept"), static_cast<int>(ran.kept),
+                      i18n::English(ran.keptKey));
+        return line;
+    }
+    return ran.unchanged ? i18n::English("edit.mesh.unchanged") : "";
 }
 
 std::vector<u32> MeshesArg(Args& args, const EditSession& session, std::string_view key) {

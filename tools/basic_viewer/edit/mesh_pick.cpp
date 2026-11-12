@@ -197,8 +197,18 @@ std::vector<u32> PickMeshesInPolygon(const wem::Model& model, const Matrix44f& d
             continue;
         const wem::Mesh& mesh = model.meshes[m];
         const std::span<const Vector3f> positions = SeenPositions(model, m, posed);
+        // A section no profile draws is nothing on screen to catch (MSH-2):
+        // with one, only the drawn faces' points count.
+        const std::span<const u32> sectionOf = mesh.faceSections();
+        const auto drawn = [&](usize f) {
+            const u32 s = f < sectionOf.size() ? sectionOf[f] : 0u;
+            return s >= mesh.sections.size() || mesh.sections[s].profiles != wem::kNoProfiles;
+        };
+        const bool everyDrawn = std::all_of(mesh.sections.begin(), mesh.sections.end(), [](const wem::MeshSection& s) {
+            return s.profiles != wem::kNoProfiles;
+        });
         bool in = false;
-        for (const Vector3f& p : positions) {
+        for (const Vector3f& p : everyDrawn ? positions : std::span<const Vector3f>()) {
             Vector2f ndc;
             if (FrontPoint(ToClipPoint(toClip, p), ndc) && area.Contains(ndc)) {
                 in = true;
@@ -212,6 +222,16 @@ std::vector<u32> PickMeshesInPolygon(const wem::Model& model, const Matrix44f& d
         for (usize f = 0; f < faces.faceCount() && !in; ++f) {
             const std::span<const u32> loop(faces.cornerVertex.data() + corner, faces.faceValence[f]);
             corner += loop.size();
+            if (!drawn(f))
+                continue;
+            if (!everyDrawn)
+                for (const u32 v : loop) {
+                    Vector2f ndc;
+                    if (v < positions.size() && FrontPoint(ToClipPoint(toClip, positions[v]), ndc) && area.Contains(ndc))
+                        in = true;
+                }
+            if (in)
+                break;
             clip.clear();
             for (const u32 v : loop)
                 if (v < positions.size())

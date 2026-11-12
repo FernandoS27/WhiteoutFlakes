@@ -8,6 +8,7 @@
 #include <whiteout/models/wem/geometry/prepare.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace whiteout::flakes::edit {
 
@@ -75,10 +76,14 @@ wem::Mesh MovedMesh(const wem::Mesh& mesh, const Matrix44f& move) {
     wem::Mesh out = mesh;
     for (Vector3f& p : out.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
         p = ::whiteout::transform_point(p, move);
+    // A normal goes through the inverse transpose, which keeps it square to its
+    // face under a scale that is not uniform (BOO-10); a tangent lies in the
+    // face, and goes through the move itself.
+    const Matrix44f square = Matrix44f::inverse(move).transpose();
     for (Vector3f& n : out.attributes.get<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge)) {
-        const Vector3f turned = ::whiteout::transform_normal(n, move);
+        const Vector3f turned = ::whiteout::transform_normal(n, square);
         const f32 length = turned.length();
-        n = length > 1e-12f ? turned * (1.0f / length) : n;
+        n = length > 1e-12f && std::isfinite(length) ? turned * (1.0f / length) : n;
     }
     for (Vector4f& t : out.attributes.get<Vector4f>(geom::names::kTangent, geom::Domain::Halfedge)) {
         const Vector3f turned = ::whiteout::transform_normal(Vector3f{t.x, t.y, t.z}, move);
@@ -249,10 +254,19 @@ bool ApplyBoolean(EditSession& session, BooleanGesture& gesture) {
     std::vector<u32> remove;
     for (std::size_t k = 0; k < order.size(); ++k) {
         const Slot& slot = order[k];
-        if (!slot.operand || slot.captured >= gesture.captured.size())
+        if (slot.captured >= gesture.captured.size())
             continue;
         const u32 m = gesture.captured[slot.captured].mesh;
         wem::Mesh& mesh = meshes[m];
+        if (!slot.operand) {
+            // A target a Union joined into the first is left with no face: it
+            // goes, as a used-up operand does (BOO-3). So does the first when
+            // the kernel says its faces went elsewhere -- an Intersect whose
+            // result is the operand's own mesh: no mesh here is kept faceless.
+            if (result.consumed[k] || (k != 0 && FaceCount(mesh) == 0))
+                remove.push_back(m);
+            continue;
+        }
         if (gesture.setup.keepOperands) {
             // Kept where it was moved to; walls of its own become a mesh beside it.
             if (own && !result.consumed[k] && FaceCount(mesh) != 0)
@@ -284,7 +298,15 @@ bool ApplyBoolean(EditSession& session, BooleanGesture& gesture) {
             meshes.push_back(std::move(wall));
             added.changes.push_back({at, nullptr, std::make_shared<const wem::Mesh>(meshes.back())});
         }
-        session.Commit(std::move(added));
+        const std::vector<MeshGeometryEdit::Change> made = added.changes;
+        if (session.Commit(std::move(added))) {
+            // Made, so selected beside the targets, which stay primary (BOO-11).
+            const u32 primary = session.MeshPicks().Primary();
+            for (const MeshGeometryEdit::Change& change : made)
+                session.MeshPicks().Add(change.mesh);
+            if (primary != wem::kInvalidIndex)
+                session.MeshPicks().Add(primary);
+        }
     }
     if (!remove.empty()) {
         std::sort(remove.begin(), remove.end());

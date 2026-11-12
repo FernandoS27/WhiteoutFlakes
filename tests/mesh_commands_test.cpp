@@ -195,7 +195,8 @@ TEST_CASE("An extrude grows the box by its walls and selects the new top", "[mcp
 
 TEST_CASE("Loop on a cut 12-sided cylinder selects its 12 edges", "[mcp][mesh]") {
     edit::EditSession session = NewSession();
-    Ok(session, "mesh_create", R"({"primitive":"cylinder","size":[10,10,10],"sides":12,"name":"Can"})");
+    // [radius, radius, height] (PRM-6): 20 tall, z -10 to 10.
+    Ok(session, "mesh_create", R"({"primitive":"cylinder","size":[10,10,20],"sides":12,"name":"Can"})");
     CHECK(MeshNamed(session, "Can").faceCount() == 14);
     Ok(session, "mesh_loop_cut", R"({"mesh":"Can","near":[10,0,0]})");
     CHECK(MeshNamed(session, "Can").faceCount() == 26);

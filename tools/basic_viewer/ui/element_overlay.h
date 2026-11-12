@@ -33,7 +33,9 @@
 
 #include <imgui.h>
 
+#include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -84,6 +86,10 @@ public:
     /// is a selection nobody asked for.
     bool Grabbed() const {
         return Placing() || gizmoHot_ || boolean_.IsOpen();
+    }
+    /// A gizmo drag of elements is in flight: what Cancel puts back mid-drag.
+    bool Moving() const {
+        return moving_;
     }
     /// The wheel is this level's this frame (UX §7.3): Connect's and Loop Cut's
     /// open previews read it as their segment count, so the camera's zoom
@@ -475,7 +481,8 @@ public:
     /// Esc at a level: a click mode ends, a drag or a preview is cancelled.
     /// False when there was nothing to end.
     bool Escape();
-    /// The last command's refusal sentence (a catalog key), until the next one.
+    /// The last command's refusal sentence (a catalog key), or the line it left
+    /// when it ran (already in words), until the next one.
     const char* Refusal() const {
         return refusal_;
     }
@@ -521,6 +528,22 @@ private:
         const edit::PreparedMesh* view = nullptr;
     };
     void StandDown();
+    /// Where a tool is taken up: the document, its mode, workspace and level.
+    struct ToolPlace {
+        const void* document = nullptr;
+        const void* session = nullptr;
+        u8 mode = 0;
+        u8 workspace = 0;
+        u8 level = 0;
+        bool operator==(const ToolPlace&) const = default;
+    };
+    ToolPlace PlaceNow(const edit::EditSession* session) const;
+    /// @p mode taken up, or put down when it is the one in hand.
+    void ArmClickMode(ClickMode mode);
+    /// The tool in hand down, whatever shape it has -- armed, stepping or a
+    /// click mode -- so that two are never in hand (DRF-2). An open preview is
+    /// the session's, settled by whatever starts the next.
+    void PutDownTool();
     /// The Mesh level's narrow path: Create and the transform gizmo, and
     /// nothing else. A shape is MADE rather than changed and a mesh is moved
     /// whole, so neither picks anything -- which is what the rest of this
@@ -553,6 +576,11 @@ private:
     bool BeginDraftTool(edit::EditSession& session, edit::ToolId tool, edit::MeshLevel level);
     /// A tool whose only step was its target: run it, now that it has one.
     void RunFinishedTool(edit::EditSession& session, edit::ToolId tool);
+    /// A press (Collapse, Delete, Cap, Hard...) taken up as a tool: what was
+    /// armed goes down, and nothing selected asks for the target (DRF-5).
+    void PressTool(edit::ToolId tool);
+    /// The press itself, over the current selection.
+    void RunPress(edit::EditSession& session, edit::ToolId tool);
     /// Close the step the pointer just answered and open whatever comes next --
     /// another pick, a gesture with a handle, or the end of the tool.
     void CloseStep(edit::EditSession& session);
@@ -577,6 +605,9 @@ private:
     /// Whether the selection can answer a tool's first step. At the Mesh level
     /// the offered meshes always can, which is what a whole-mesh press runs on.
     bool HaveTarget(const edit::EditSession& session) const;
+    /// What a second pick would add to: border loops at the Border level, else
+    /// elements, over the offered meshes.
+    u32 TargetsHeld(edit::EditSession& session, edit::MeshLevel level);
     /// The level the hover was PICKED at, which is not always the session's:
     /// Edit Triangulation picks corners at the Polygon level and a loop cut
     /// rings an edge. Publishing a corner through the Polygon level lit the
@@ -587,6 +618,11 @@ private:
     /// §7.7's "a mode you are in and cannot tell you are in is a trap".
     void DrawStepHint(ImDrawList* dl) const;
     void UpdateViews(edit::EditSession& session, const std::vector<u8>& offered);
+    /// An open preview applied before a selection key reads the views, and
+    /// @p then held until they are of what it left (SEL-2). False, with
+    /// nothing held, when no preview was open.
+    bool SettleForSelection(edit::EditSession& session, std::function<void()> then);
+    std::function<void()> afterSettle_;
     void UpdateDrawn(edit::EditSession& session);
     void Interact(edit::EditSession& session, bool blocked);
     /// The gizmo over the selection (§5.3); whether it has the pointer.
@@ -794,6 +830,9 @@ private:
     /// The draft is waiting for a pick of its own, so it -- and not `armed_`,
     /// `clickMode_` or an open gesture -- is what the overlay is running.
     bool stepping_ = false;
+    /// Where the tool in hand was taken up. It is put down when that moves
+    /// (DRF-1, DRF-3): its steps, plane and picks were chosen there.
+    ToolPlace place_;
     /// The plane it acts on, in document space, with the normal as the third
     /// axis -- which is where `DrawPlane` and the gizmo both expect it.
     edit::SelectionFrame armedPlane_;
@@ -887,6 +926,11 @@ private:
     Matrix44f docToRender_ = Matrix44f::identity();
     Matrix44f renderToDoc_ = Matrix44f::identity();
     const char* refusal_ = nullptr;
+    /// Esc cancelled a gizmo drag whose button is still down (XFM-2).
+    bool cancelHeld_ = false;
+    /// A run's own line when it was not refused (Q2's count), already in
+    /// words; `refusal_` points at it then, and `T` hands back what is no key.
+    std::string said_;
     std::vector<u8> offeredBefore_;
     void FinishRetopo(const edit::RetopoJob& job, u64 owner, u32 generation, bool ok, bool cancelled);
     bool retopoRunning_ = false;

@@ -181,6 +181,8 @@ struct ElementTools {
     f32 planarStrength = 100.0f;
     /// Chamfer at the Vertex level (§3.9): a hole where each vertex was.
     bool chamferOpen = false;
+    /// Chamfer at the Edge level: the strips across each edge (CHF-7).
+    u32 chamferSegments = 1;
     /// What Create builds (§3.16): how big, how round and how finely cut, and
     /// whether it becomes a mesh or a shell in the selected one.
     ///

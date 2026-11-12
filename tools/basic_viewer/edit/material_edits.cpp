@@ -499,10 +499,28 @@ u32 ColourMapOf(const wem::Material& material) {
 }
 
 u32 FindTexture(const wem::Document& document, const wem::TextureRef& texture) {
+    // An id is what resolves (`TextureRef`): two ids are the same texture only
+    // when they are the same id, whatever their paths say -- often both empty
+    // (CLP-2). A path key is matched by its path, as a file names it.
+    const auto sameId = [](const wem::TextureKey& a, const wem::TextureKey& b) {
+        if (a.index() != b.index())
+            return false;
+        if (const auto* x = std::get_if<wem::TextureFileDataId>(&a))
+            return x->value == std::get<wem::TextureFileDataId>(b).value;
+        if (const auto* x = std::get_if<wem::TextureSnoId>(&a))
+            return x->group == std::get<wem::TextureSnoId>(b).group && x->id == std::get<wem::TextureSnoId>(b).id;
+        return true;
+    };
+    const bool byId = std::holds_alternative<wem::TextureFileDataId>(texture.key) ||
+                      std::holds_alternative<wem::TextureSnoId>(texture.key);
     const std::string wanted = NormalisedPath(texture.path);
     for (u32 i = 0; i < document.textures.size(); ++i) {
         const wem::TextureRef& entry = document.textures[i];
-        if (entry.replaceableId == texture.replaceableId && NormalisedPath(entry.path) == wanted)
+        if (entry.replaceableId != texture.replaceableId)
+            continue;
+        const bool idEntry = std::holds_alternative<wem::TextureFileDataId>(entry.key) ||
+                             std::holds_alternative<wem::TextureSnoId>(entry.key);
+        if (byId || idEntry ? sameId(entry.key, texture.key) : NormalisedPath(entry.path) == wanted)
             return i;
     }
     return kInvalidIndex;

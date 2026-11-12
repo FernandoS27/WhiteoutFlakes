@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <optional>
 #include <set>
+#include <tuple>
 #include <variant>
 
 namespace whiteout::flakes::edit {
@@ -96,6 +97,7 @@ MeshProps CaptureMeshProps(const wem::Mesh& mesh) {
     MeshProps props;
     props.lodLevel = mesh.lodLevel;
     props.name = mesh.name;
+    props.meshName = mesh.name;
     if (mesh.sections.empty())
         return props;
     const wem::MeshSection& section = mesh.sections.front();
@@ -106,19 +108,48 @@ MeshProps CaptureMeshProps(const wem::Mesh& mesh) {
     return props;
 }
 
-void ApplyMeshProps(wem::Mesh& mesh, const MeshProps& props) {
+void WriteMeshFields(wem::Mesh& mesh, const MeshProps& was, MeshProps props, bool alphaWritten) {
+    if (alphaWritten && props.tint.hidden == was.tint.hidden)
+        props.tint.hidden = props.tint.alpha <= 0.0f;
     mesh.lodLevel = props.lodLevel;
-    mesh.name = props.name;
-    if (mesh.sections.empty())
-        return;
-    wem::MeshSection& section = mesh.sections.front();
-    // Only what moved: a field written back unchanged would re-order the bag.
-    if (Converter().geosetTint(section) != props.tint)
-        Converter().setGeosetTint(section, props.tint);
-    if (Converter().geosetFlags(section) != props.flags)
-        Converter().setGeosetFlags(section, props.flags);
-    section.selectionGroup = props.selectionGroup;
-    section.name = props.name;
+    // A rename is the form's; any other write leaves both names alone, which
+    // an `.m3` mesh keeps apart (MSH-7).
+    if (props.name != was.name) {
+        mesh.name = props.name;
+        if (!mesh.sections.empty())
+            mesh.sections.front().name = props.name;
+    } else if (props.meshName != was.meshName) {
+        mesh.name = props.meshName;
+    }
+    // Every section takes what moved and keeps the rest of its own (MSH-6);
+    // a bit of a flag word is a field. Only what moved is written: a field
+    // written back unchanged would re-order the bag.
+    const u32 selectionBits = props.flags.selection ^ was.flags.selection;
+    const u32 animationBits = props.flags.animation ^ was.flags.animation;
+    for (wem::MeshSection& section : mesh.sections) {
+        const wem::GeosetTint had = Converter().geosetTint(section);
+        wem::GeosetTint tint = had;
+        if (props.tint.color != was.tint.color)
+            tint.color = props.tint.color;
+        if (alphaWritten || props.tint.alpha != was.tint.alpha)
+            tint.alpha = props.tint.alpha;
+        if (props.tint.hidden != was.tint.hidden)
+            tint.hidden = props.tint.hidden;
+        if (tint != had)
+            Converter().setGeosetTint(section, tint);
+        const wem::GeosetFlags held = Converter().geosetFlags(section);
+        wem::GeosetFlags flags = held;
+        flags.selection = (flags.selection & ~selectionBits) | (props.flags.selection & selectionBits);
+        flags.animation = (flags.animation & ~animationBits) | (props.flags.animation & animationBits);
+        if (flags != held)
+            Converter().setGeosetFlags(section, flags);
+        if (props.selectionGroup != was.selectionGroup)
+            section.selectionGroup = props.selectionGroup;
+    }
+}
+
+void ApplyMeshProps(wem::Mesh& mesh, const MeshProps& props) {
+    WriteMeshFields(mesh, CaptureMeshProps(mesh), props, false);
 }
 
 std::vector<MeshPropsEdit::Change> CaptureMeshPropsOf(const wem::Model& model,
@@ -130,6 +161,7 @@ std::vector<MeshPropsEdit::Change> CaptureMeshPropsOf(const wem::Model& model,
         MeshPropsEdit::Change change;
         change.mesh = m;
         change.before = CaptureMeshProps(model.meshes[m]);
+        change.sectionsBefore = model.meshes[m].sections;
         out.push_back(std::move(change));
     }
     return out;
@@ -142,26 +174,44 @@ MeshPropsEdit MakeMeshPropsEdit(const wem::Model& model,
         if (change.mesh >= model.meshes.size())
             continue;
         change.after = CaptureMeshProps(model.meshes[change.mesh]);
-        if (change.after != change.before)
+        change.sectionsAfter = model.meshes[change.mesh].sections;
+        bool moved = change.after != change.before || change.sectionsAfter.size() != change.sectionsBefore.size();
+        for (usize s = 0; s < change.sectionsAfter.size() && !moved; ++s)
+            moved = !wem::SameReflected(change.sectionsAfter[s], change.sectionsBefore[s]);
+        if (moved)
             edit.changes.push_back(std::move(change));
     }
     return edit;
 }
 
-void Undo(wem::Document& document, const MeshPropsEdit& edit, u32 model) {
-    if (model >= document.models.size())
+namespace {
+
+/// One side of a props entry: the mesh's own fields, and its sections whole.
+void PutProps(wem::Document& document, u32 model, const MeshPropsEdit::Change& change, bool after) {
+    if (model >= document.models.size() || change.mesh >= document.models[model].meshes.size())
         return;
+    wem::Mesh& mesh = document.models[model].meshes[change.mesh];
+    const MeshProps& props = after ? change.after : change.before;
+    const std::vector<wem::MeshSection>& sections = after ? change.sectionsAfter : change.sectionsBefore;
+    if (sections.size() != mesh.sections.size()) {
+        ApplyMeshProps(mesh, props);
+        return;
+    }
+    mesh.sections = sections;
+    mesh.name = props.meshName;
+    mesh.lodLevel = props.lodLevel;
+}
+
+} // namespace
+
+void Undo(wem::Document& document, const MeshPropsEdit& edit, u32 model) {
     for (const MeshPropsEdit::Change& change : edit.changes)
-        if (change.mesh < document.models[model].meshes.size())
-            ApplyMeshProps(document.models[model].meshes[change.mesh], change.before);
+        PutProps(document, model, change, false);
 }
 
 void Redo(wem::Document& document, const MeshPropsEdit& edit, u32 model) {
-    if (model >= document.models.size())
-        return;
     for (const MeshPropsEdit::Change& change : edit.changes)
-        if (change.mesh < document.models[model].meshes.size())
-            ApplyMeshProps(document.models[model].meshes[change.mesh], change.after);
+        PutProps(document, model, change, true);
 }
 
 // ---- The mesh axis ---------------------------------------------------------------
@@ -172,16 +222,20 @@ MeshAxisState CaptureMeshAxis(const wem::Model& model) {
     for (u32 i = 0; i < channels.size(); ++i) {
         if (channels[i].target.kind == wem::TrackTarget::Kind::Section)
             state.sections.push_back({i, channels[i].target.mesh, channels[i].target.sub});
-        if (channels[i].target.kind == wem::TrackTarget::Kind::Physics && wem::IsSoftChannel(channels[i].target.channel))
-            state.softChannels.push_back({i, channels[i].target.sub});
+        if (channels[i].target.kind == wem::TrackTarget::Kind::Physics)
+            state.physicsChannels.push_back({i, channels[i].target.sub});
     }
-    state.soft = model.physics.soft;
+    state.physics = model.physics;
+    for (const wem::PoseStage& stage : model.poseStages)
+        state.stageCloths.push_back(stage.cloth);
     for (u32 n = 0; n < model.nodes.size(); ++n) {
         const wem::NodePayload& payload = model.nodes.nodes[n].payload;
         if (const auto* bone = std::get_if<wem::BonePayload>(&payload))
             state.gates.push_back({n, bone->gateMesh});
         if (const auto* emitter = std::get_if<wem::Sc2ParticleEmitterPayload>(&payload))
             state.shapes.push_back({n, emitter->shapeSections});
+        if (const wem::NativeBag::Entry* raw = model.nodes.nodes[n].native.find("geosetId"))
+            state.rawGeosets.push_back({n, raw->value});
     }
     return state;
 }
@@ -194,10 +248,15 @@ void RestoreMeshAxis(wem::Model& model, const MeshAxisState& state) {
             channels[s.channel].target.sub = s.sub;
         }
     }
-    for (const MeshAxisState::SoftChannel& s : state.softChannels)
+    for (const MeshAxisState::PhysicsChannel& s : state.physicsChannels)
         if (s.channel < channels.size() && channels[s.channel].target.kind == wem::TrackTarget::Kind::Physics)
             channels[s.channel].target.sub = s.sub;
-    model.physics.soft = state.soft;
+    model.physics = state.physics;
+    for (usize i = 0; i < state.stageCloths.size() && i < model.poseStages.size(); ++i)
+        model.poseStages[i].cloth = state.stageCloths[i];
+    for (const MeshAxisState::RawGeoset& raw : state.rawGeosets)
+        if (raw.node < model.nodes.size())
+            model.nodes.nodes[raw.node].native.set("geosetId", raw.value);
     for (const MeshAxisState::Gate& g : state.gates)
         if (g.node < model.nodes.size())
             if (auto* bone = std::get_if<wem::BonePayload>(&model.nodes.nodes[g.node].payload))
@@ -307,6 +366,10 @@ MergeCheck CanMerge(const wem::Document& document, u32 model, const IndexSelecti
         check.refusal = MergeRefusal::Other;
         return check;
     }
+    // A game that writes no `.mdx` (version 0) is not held to its limits: a
+    // StarCraft II mesh has no 256 bone groups to run out of (X18).
+    if (targetVersion == 0)
+        return check;
     const wem::Mesh& merged = trial.meshes[result.merged];
     u32 written = 0;
     const wem::Diagnostics said =
@@ -427,8 +490,11 @@ std::vector<MergeDifference> MergeDifferences(const wem::Document& document, u32
             add(MergeDifference::Kind::Hidden);
         if (props.flags != primary.flags || props.selectionGroup != primary.selectionGroup)
             add(MergeDifference::Kind::Flags);
-        if (KeysDiffer(document, model, i, keep))
-            add(MergeDifference::Kind::Keyed)->count = AnimationsKeyingMesh(document, model, i);
+        // Either way round: the absorbed mesh's keys lost, or the primary's
+        // coming to play on a mesh that had other keys or none (MRG-4).
+        if (KeysDiffer(document, model, i, keep) || KeysDiffer(document, model, keep, i))
+            add(MergeDifference::Kind::Keyed)->count =
+                std::max(AnimationsKeyingMesh(document, model, i), AnimationsKeyingMesh(document, model, keep));
         i32 links = 0;
         for (const wem::Node& node : m.nodes.nodes)
             if (const auto* bone = std::get_if<wem::BonePayload>(&node.payload))
@@ -532,7 +598,17 @@ void Undo(wem::Document& document, const MeshRemoveEdit& edit, u32 model) {
         std::vector<wem::AnimChannel>& table = m.animChannels.channels;
         table.insert(table.begin() + std::min<usize>(channel.at, table.size()), channel.channel);
     }
-    for (const MeshRemoveEdit::Track& track : edit.tracks) {
+    // Each sub-track at the place it held, ascending, whatever channel it drove:
+    // taken channel by channel they would go back in the channels' order, which
+    // need not be the file's (MDL-2).
+    std::vector<const MeshRemoveEdit::Track*> order;
+    for (const MeshRemoveEdit::Track& track : edit.tracks)
+        order.push_back(&track);
+    std::sort(order.begin(), order.end(), [](const MeshRemoveEdit::Track* a, const MeshRemoveEdit::Track* b) {
+        return std::tie(a->clip, a->container, a->at) < std::tie(b->clip, b->container, b->at);
+    });
+    for (const MeshRemoveEdit::Track* held : order) {
+        const MeshRemoveEdit::Track& track = *held;
         if (track.clip >= document.clips.size())
             continue;
         wem::Clip& clip = document.clips[track.clip];

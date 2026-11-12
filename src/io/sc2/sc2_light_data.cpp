@@ -4,7 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
-#include <charconv>
+#include <cstdlib>
 
 namespace whiteout::flakes::io {
 
@@ -115,12 +115,13 @@ std::optional<std::string_view> Attr(std::string_view attrs, std::string_view na
     return out;
 }
 
+// strtof, not from_chars: floating-point from_chars needs macOS 26's libc++.
 f32 ToF(std::string_view v) {
     while (!v.empty() && v.front() == ' ')
         v.remove_prefix(1);
-    f32 f = 0.0f;
-    std::from_chars(v.data(), v.data() + v.size(), f);
-    return f;
+    if (v.empty())
+        return 0.0f;
+    return std::strtof(std::string(v).c_str(), nullptr);
 }
 
 // A field's value as written: the whole list (`value=` or an attribute), or

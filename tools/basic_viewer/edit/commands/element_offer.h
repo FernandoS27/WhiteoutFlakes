@@ -25,6 +25,9 @@ const char* LevelName(MeshLevel level);
 
 /// The sentence the editor shows, in English whatever the user's language.
 std::string RefusalText(const ToolRefusal& refusal);
+/// A run's own line, not refused: the parts it left (Q2) or that nothing
+/// changed (X11), in English; empty when it has none.
+std::string RunText(const ToolRefusal& ran);
 
 /// The meshes @p key names, one handle or a list; every mesh with a face when
 /// it is absent.

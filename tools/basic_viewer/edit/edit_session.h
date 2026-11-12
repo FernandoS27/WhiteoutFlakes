@@ -644,6 +644,12 @@ private:
     /// through a merge, and the merged meshes selected again on its undo. Also
     /// composes the step into @ref MeshRemapSinceBuild.
     void FollowMeshes(const EditStep& step, bool forward);
+    /// The mesh list renumbered from @p was through @p through (old index ->
+    /// new, `kInvalidIndex` for one that went) into @p count meshes: the
+    /// element and UV selections, the per-mesh counters and the prepared views
+    /// follow their meshes instead of being dropped. @p changed (a new index)
+    /// is a mesh the step also rewrote, which starts over.
+    void FollowMeshList(const std::vector<u32>& through, u32 count, u32 was, u32 changed);
     /// The session's profile after a Profiles step went forward or back. Held
     /// by the step rather than set beside it, so no undo can leave the session
     /// on a profile the document no longer carries.

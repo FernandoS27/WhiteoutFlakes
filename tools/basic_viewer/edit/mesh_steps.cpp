@@ -163,8 +163,11 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level, PrimitiveKind sh
     // the gizmo to move and turn; Apply or Enter runs it. Make Planar asks for
     // what it flattens first, when nothing is selected.
     case ToolId::Slice:
-    case ToolId::Symmetrize:
         return {};
+    // Symmetrize mirrors whole meshes, the ones the selection is in: below the
+    // Mesh level it asks for one when nothing is selected (SYM-7).
+    case ToolId::Symmetrize:
+        return whole ? std::span<const MeshStep>{} : std::span<const MeshStep>(kTargetOnly);
     case ToolId::MakePlanar:
         return kTargetOnly;
 

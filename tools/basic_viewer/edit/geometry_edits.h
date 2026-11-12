@@ -19,6 +19,7 @@
 #include <whiteout/models/wem/geometry/modelling.h>
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -49,6 +50,19 @@ struct MeshGeometryEdit {
     std::vector<wem::SoftBody> softBefore;
     std::vector<wem::SoftBody> softAfter;
     bool movesSoft = false;
+    /// The `Section` channels an added mesh took from the mesh it came from,
+    /// with the sub-tracks that key them (X17): appended with it, and erased by
+    /// its undo.
+    struct AddedChannel {
+        wem::AnimChannel channel;
+        struct Track {
+            u32 clip = 0;
+            u32 container = 0;
+            wem::SubTrack track;
+        };
+        std::vector<Track> tracks;
+    };
+    std::vector<AddedChannel> addedChannels;
 
     bool empty() const {
         return changes.empty();
@@ -66,6 +80,22 @@ void FollowSoftPlaces(wem::Document& document, u32 model, MeshGeometryEdit& edit
 
 /// The meshes @p edit reshapes, ascending.
 std::vector<u32> MeshesOf(const MeshGeometryEdit& edit);
+
+/// Where a mesh's selection stands, by its vertices' places: what a selection
+/// is carried by through a renumbering whose plan does not choose it (cause 11).
+struct SelectionPlaces {
+    std::vector<Vector3f> vertices;
+    std::vector<std::pair<Vector3f, Vector3f>> edges;
+    std::vector<std::pair<Vector3f, Vector3f>> borders;
+    std::vector<std::vector<Vector3f>> polygons;
+};
+/// @p selection's places in @p mesh; nothing without connectivity.
+SelectionPlaces PlacesOf(const ElementSelection& selection, const wem::Mesh& mesh);
+/// @p selection found again in @p mesh by @p places: a vertex as every vertex
+/// at its place, an edge as the edge between its ends' places (a border still
+/// one), a polygon as the face over all its corners' places. What has no such
+/// element there -- a split face, an edge a weld took -- is dropped.
+void SelectAt(ElementSelection& selection, const SelectionPlaces& places, wem::Mesh& mesh);
 
 /// Which command opened a gesture: what a second press of it re-plans.
 enum class LiveTool : u8 { Move, ToQuads, Extrude, ExtrudeBorder, Inset, Hinge, Chamfer, Connect, Cut, LoopCut, Lattice };
@@ -97,6 +127,17 @@ struct LiveGesture {
     /// Whether a renumbering plan's output selection is the level's afterwards
     /// (§4.3). A plan that renumbers nothing (a move's) keeps the selection.
     bool planSelects = true;
+    /// Parallel to `captured` when the tool asks for it: where each mesh's
+    /// selection stood before its plan renumbered it. Apply finds it there
+    /// again (`SelectAt`) instead of selecting the plan's output.
+    std::vector<SelectionPlaces> places;
+};
+
+/// What the last `ApplyLive` came to, in `EditSession::State`: what its finish
+/// refused -- a Chamfer at 0 changes nothing (Q3) -- and whether it journalled.
+struct LiveApplied {
+    wem::geom::ModelRefusal refused = wem::geom::ModelRefusal::None;
+    bool journalled = false;
 };
 
 } // namespace whiteout::flakes::edit

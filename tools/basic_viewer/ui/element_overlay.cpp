@@ -35,6 +35,7 @@
 #include "ui/widgets.h"
 
 #include <whiteout/models/wem/geometry/modelling.h>
+#include <whiteout/models/wem/geometry/select.h>
 
 #include <algorithm>
 #include <chrono>
@@ -176,6 +177,10 @@ bool StepsDriven(edit::ToolId tool) {
     case edit::ToolId::ToPolygons:
     case edit::ToolId::Detach:
     case edit::ToolId::Bridge:
+    // A right click on their preview goes back to the pick before it, as
+    // their hints say (DRF-4): Hinge's edge, Connect's edges.
+    case edit::ToolId::Hinge:
+    case edit::ToolId::Connect:
         return true;
     default:
         return false;
@@ -231,7 +236,11 @@ bool RayMeetsPlane(const tools::CameraProjection& camera, ImVec2 px, const Matri
 /// is answered on the RELEASE: acting on the press is what made looking round
 /// an open Extrude throw the gesture away.
 bool RightClicked(bool blocked) {
-    return !blocked && WheelPopup::QuickRightClick();
+    if (blocked || !WheelPopup::QuickRightClick())
+        return false;
+    // Acted on here, so the Mesh wheel does not open for it too (DRF-4).
+    WheelPopup::TakeRightClick();
+    return true;
 }
 
 } // namespace
@@ -286,6 +295,14 @@ void ElementOverlay::Build() {
     const DocumentState& state = app.Documents().ActiveState();
     edit::EditSession* session = app.Edit().Session();
     model::Actor* actor = app.Playback().FocusActor();
+    // A tool taken up at one level of one tab's workspace goes down when any of
+    // them moves, before anything below can run it where its steps, plane and
+    // picks mean something else (DRF-1, DRF-3) -- or the UV workspace's early
+    // way out carries it there and back.
+    if (const ToolPlace here = PlaceNow(session); !(here == place_)) {
+        PutDownTool();
+        place_ = here;
+    }
     // The UV workspace drives this overlay's views and publishing itself
     // (`UvScope`, `PublishUv`): standing down here would take its flags off
     // the actor every frame.
@@ -329,6 +346,13 @@ void ElementOverlay::Build() {
     offeredBefore_ = offered_;
     UpdateViews(*session, offered_);
     UpdateDrawn(*session);
+    // A selection key that applied a preview runs once the views are of what
+    // the preview left (SEL-2).
+    if (afterSettle_ && !preparing_ && !session->HasLive()) {
+        const std::function<void()> run = std::move(afterSettle_);
+        afterSettle_ = nullptr;
+        run();
+    }
     // Applied, cancelled or settled from anywhere: the lattice goes with it.
     if (latticeOpen_ && !LatticeAlive(*session))
         CloseLattice();
@@ -1259,12 +1283,25 @@ void ElementOverlay::Publish(edit::EditSession& session) {
     service.SetMeshHover(handle, hoverGeoset, KindOf(hoverLevel), hoverIds, outline);
 }
 
+bool ElementOverlay::SettleForSelection(edit::EditSession& session, std::function<void()> then) {
+    // A selection key under an open preview would read the mid-gesture mesh
+    // (SEL-2): the preview is applied first, as any other start applies it,
+    // and the key runs when the views are of what it left.
+    if (!session.HasLive())
+        return false;
+    session.Settle();
+    afterSettle_ = std::move(then);
+    return true;
+}
+
 void ElementOverlay::Run(edit::ElementCommand command) {
     // While a lattice is open its points are the selection the keys work on.
     if (LatticeSelect(command))
         return;
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session || session->Level() == edit::MeshLevel::Mesh)
+        return;
+    if (SettleForSelection(*session, [this, command] { Run(command); }))
         return;
     const edit::MeshLevel level = session->Level();
     edit::ElementViews& views = Views(*session);
@@ -1287,6 +1324,8 @@ void ElementOverlay::Run(edit::ElementCommand command) {
 void ElementOverlay::Convert(edit::MeshLevel to, bool enclosed) {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session || session->Level() == edit::MeshLevel::Mesh || to == edit::MeshLevel::Mesh)
+        return;
+    if (SettleForSelection(*session, [this, to, enclosed] { Convert(to, enclosed); }))
         return;
     const edit::MeshLevel from = session->Level();
     edit::ElementViews& views = Views(*session);
@@ -1466,6 +1505,15 @@ edit::ElementScope ElementOverlay::Scope(edit::EditSession& session) {
 
 bool ElementOverlay::Show(const edit::ToolRefusal& refusal) {
     refusal_ = edit::RefusalKey(refusal);
+    if (!refusal_ && refusal.kept > 0 && refusal.keptKey) {
+        char line[384];
+        std::snprintf(line, sizeof(line), i18n::tr("edit.mesh.kept"), static_cast<int>(refusal.kept),
+                      i18n::tr(refusal.keptKey));
+        said_ = line;
+        refusal_ = said_.c_str();
+    } else if (!refusal_ && refusal.unchanged) {
+        refusal_ = "edit.mesh.unchanged";
+    }
     if (refusal_)
         std::printf("[viewer] Mesh: %s\n", i18n::tr(refusal_));
     return refusal.Refused();
@@ -1607,7 +1655,12 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
         options.rotateSnapRad = std::max(opts.rotateStepDeg, 0.1f) * 3.14159265358979f / 180.0f;
     if (opts.snapScale != invert)
         options.scaleSnap = std::max(opts.scaleStepPct, 0.1f) / 100.0f;
-    options.inputEnabled = !blocked || moving_;
+    // A drag cancelled under a held button stays cancelled until the button
+    // is let go: the gizmo would otherwise start it again from the same press,
+    // the whole way out (XFM-2).
+    if (cancelHeld_ && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+        cancelHeld_ = false;
+    options.inputEnabled = (!blocked || moving_) && !cancelHeld_;
     const tools::GizmoResult result = tools::DrawGizmo(dl, camera_, g, options);
 
     if (result.began && !moving_) {
@@ -2251,8 +2304,9 @@ void ElementOverlay::RunPreview(ImDrawList* dl, edit::EditSession& session, bool
             stepping_ = true;
         return;
     }
-    // A click without a drag applies the preview and is consumed: it selects
-    // nothing, since Apply renumbers what its hit was taken against.
+    // A press in the view is the preview's: a drag sets the amount, and a
+    // click without one is consumed and changes nothing -- it selects nothing,
+    // and Apply (the caddy, Enter) is what commits (DRF-6).
     if (!blocked && !onHandle && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         previewPress_ = true;
     // A drag sets the amount instead, upwards for more, a pixel at a time at
@@ -2337,13 +2391,46 @@ tools::GizmoFrame RenderFrame(const edit::SelectionFrame& plane, const Matrix44f
 
 } // namespace
 
+u32 ElementOverlay::TargetsHeld(edit::EditSession& session, edit::MeshLevel level) {
+    // Border loops at the Border level, else elements: what a second pick adds.
+    if (level != edit::MeshLevel::Border)
+        return static_cast<u32>(session.ElementPicks().CountAt(level).first);
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    u32 loops = 0;
+    for (u32 m = 0; m < offered_.size(); ++m) {
+        const edit::ElementSelection* picks = session.ElementPicks().Find(m);
+        const edit::PreparedMesh* view = offered_[m] && picks ? Views(session).Of(m) : nullptr;
+        if (!view)
+            continue;
+        const wem::Mesh& seen = view->View(model, m);
+        if (!seen.hasConnectivity())
+            continue;
+        std::vector<u8> taken(seen.topology().edgeCount(), 0);
+        for (const u32 e : picks->borders.Items()) {
+            if (e >= taken.size() || taken[e])
+                continue;
+            ++loops;
+            for (const u32 other : wem::geom::BorderLoop(seen, view->points, wem::geom::EdgeId(e)).edges)
+                if (other < taken.size())
+                    taken[other] = 1;
+        }
+    }
+    return loops;
+}
+
 bool ElementOverlay::HaveTarget(const edit::EditSession& session) const {
     const edit::MeshLevel level = session.Level();
     // A whole-mesh tool runs over every offered mesh, so its first step is
     // always answered; there is nothing to point at up there anyway.
     if (level == edit::MeshLevel::Mesh)
         return true;
-    return session.ElementPicks().CountAt(level).first > 0;
+    // Only what a tool can run on: a hidden or frozen mesh's picks are no
+    // target, and the tool asks for one rather than refusing (SEL-3).
+    const edit::ElementSelections& picks = session.ElementPicks();
+    for (u32 m = 0; m < picks.meshes.size() && m < offered_.size(); ++m)
+        if (offered_[m] && !picks.meshes[m].At(level).Empty())
+            return true;
+    return false;
 }
 
 edit::MeshLevel ElementOverlay::HoverLevel(edit::MeshLevel level) const {
@@ -2667,6 +2754,27 @@ void ElementOverlay::StopSteps() {
     hovered_ = {};
 }
 
+ElementOverlay::ToolPlace ElementOverlay::PlaceNow(const edit::EditSession* session) const {
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    ToolPlace place;
+    place.document = ctx_.app.Documents().Active();
+    place.session = session;
+    place.mode = static_cast<u8>(state.mode);
+    place.workspace = static_cast<u8>(state.workspace);
+    place.level = session ? static_cast<u8>(session->Level()) : u8{0};
+    return place;
+}
+
+void ElementOverlay::PutDownTool() {
+    afterSettle_ = nullptr; // a key held for one place's views
+    StopSteps();
+    Disarm();
+    clickMode_ = ClickMode::None;
+    clickElement_ = ~0u;
+    cutting_ = false;
+    cutFrom_ = {};
+}
+
 void ElementOverlay::StartTool(edit::ToolId tool) {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
@@ -2674,6 +2782,15 @@ void ElementOverlay::StartTool(edit::ToolId tool) {
     // Starting a tool is a start like any other, so it settles what was open.
     session->Settle();
     refusal_ = nullptr;
+    // And it is the one tool in hand (DRF-2): another one's plane, steps or
+    // clicks go down first. The armed tool pressed again is its Apply, which
+    // `ArmTool` runs.
+    if (armed_ != tool)
+        Disarm();
+    if (draft_.tool != tool)
+        StopSteps();
+    clickMode_ = ClickMode::None;
+    place_ = PlaceNow(session);
     const edit::MeshLevel level = session->Level();
     if (!edit::RunsAt(tool, level)) {
         StopSteps();
@@ -2712,8 +2829,8 @@ void ElementOverlay::StartTool(edit::ToolId tool) {
     // Slice stays the press it has always been (`ArmTool`).
     if (PlaneTool(tool)) {
         // Make Planar asks for what it flattens when nothing is selected, and
-        // its plane goes up over that once it is picked (`FinishDraft`); the
-        // other two have no step at all.
+        // Symmetrize for a mesh to mirror (SYM-7); the plane goes up once it
+        // is picked (`FinishDraft`). Slice has no step at all.
         if (level != edit::MeshLevel::Mesh && armed_ != tool) {
             draft_ = edit::BeginDraft(tool, level, HaveTarget(*session));
             if (!edit::Done(draft_)) {
@@ -2726,10 +2843,12 @@ void ElementOverlay::StartTool(edit::ToolId tool) {
         return;
     }
     draft_ = edit::BeginDraft(tool, level, HaveTarget(*session));
-    // Bridge joins TWO loops, so a selection that already holds both answers
-    // its second step as well -- which is how it has always been pressed.
+    // Bridge joins TWO loops (or two polygons), so a selection that already
+    // holds both answers its second step as well -- which is how it has always
+    // been pressed. One loop of many edges is one, and asks for the second
+    // (BRG-1).
     if (!edit::Done(draft_) && edit::StepAt(draft_) == edit::MeshStep::Second &&
-        session->ElementPicks().CountAt(level).first >= 2)
+        TargetsHeld(*session, level) >= 2)
         edit::Advance(draft_);
     // With nothing selected the tool asks for what it works on rather than
     // refusing with "Select something first" (UX §1.2).
@@ -2786,11 +2905,8 @@ bool ElementOverlay::BeginDraftTool(edit::EditSession& session, edit::ToolId too
     // the selection (`PickAnswersTool`), in the mesh that pick landed in.
     case edit::ToolId::Hinge:
         return Show(edit::BeginHinge(Scope(session), level, draft_.mesh, draft_.second));
-    case edit::ToolId::Chamfer: {
-        wem::geom::ChamferParams params;
-        params.open = level == edit::MeshLevel::Vertex && tools.chamferOpen;
-        return Show(edit::BeginChamfer(Scope(session), level, params));
-    }
+    case edit::ToolId::Chamfer:
+        return Show(edit::BeginChamfer(Scope(session), level, edit::ChamferParamsOf(tools, level)));
     // These wear a ring, a row of ticks or a caddy rather than a gesture, and
     // the armed path is what draws them. The target step is what they were
     // missing, not a new way of running.
@@ -2817,6 +2933,18 @@ void ElementOverlay::RunFinishedTool(edit::EditSession& session, edit::ToolId to
         break;
     case edit::ToolId::ControlGizmo:
         BeginControlGizmo(session);
+        break;
+    case edit::ToolId::Collapse:
+    case edit::ToolId::Remove:
+    case edit::ToolId::Delete:
+    case edit::ToolId::Cap:
+    case edit::ToolId::Flip:
+    case edit::ToolId::Duplicate:
+    case edit::ToolId::CreatePolygon:
+    case edit::ToolId::Hard:
+    case edit::ToolId::Soft:
+        refusal_ = nullptr;
+        RunPress(session, tool);
         break;
     default:
         break;
@@ -2937,10 +3065,11 @@ void ElementOverlay::WritePrimitive(edit::EditSession& session) {
 void ElementOverlay::FinishDraft(edit::EditSession& session) {
     // Make Planar's one step is what it flattens: answered, its plane goes up
     // over that for the gizmo and the caddy, and Apply is what flattens.
-    if (draft_.tool == edit::ToolId::MakePlanar) {
+    if (draft_.tool == edit::ToolId::MakePlanar || draft_.tool == edit::ToolId::Symmetrize) {
+        const edit::ToolId tool = draft_.tool;
         StopSteps();
         armed_ = edit::ToolId::None; // so ArmTool places rather than applying
-        ArmTool(edit::ToolId::MakePlanar);
+        ArmTool(tool);
         return;
     }
     // Create's steps wrote the place and the size that `ApplyArmed` builds
@@ -3089,6 +3218,10 @@ void ElementOverlay::ArmTool(edit::ToolId tool) {
         ApplyArmed();
         return;
     }
+    // One tool in hand (DRF-2): the plane of the one armed before goes down.
+    if (armed_ != edit::ToolId::None)
+        Disarm();
+    place_ = PlaceNow(session);
     armed_ = tool;
     const edit::ElementTools& tools = session->ElementToolState();
     const edit::MeshLevel level = session->Level();
@@ -3936,13 +4069,9 @@ void ElementOverlay::ReplanLive() {
     case edit::LiveTool::Inset:
         Show(edit::BeginInset(Scope(*session), open->level, edit::InsetTypeOf(tools)));
         break;
-    // Open, a vertex's hole, is the one of its fields that is built.
-    case edit::LiveTool::Chamfer: {
-        wem::geom::ChamferParams params;
-        params.open = open->level == edit::MeshLevel::Vertex && tools.chamferOpen;
-        Show(edit::BeginChamfer(Scope(*session), open->level, params));
+    case edit::LiveTool::Chamfer:
+        Show(edit::BeginChamfer(Scope(*session), open->level, edit::ChamferParamsOf(tools, open->level)));
         break;
-    }
     case edit::LiveTool::Connect:
         Connect();
         break;
@@ -3969,22 +4098,26 @@ void ElementOverlay::ReplanLive() {
     }
 }
 
-void ElementOverlay::ArmTargetWeld() {
+void ElementOverlay::ArmClickMode(ClickMode mode) {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    session->Settle();
-    clickMode_ = clickMode_ == ClickMode::TargetWeld ? ClickMode::None : ClickMode::TargetWeld;
-    clickElement_ = ~0u;
+    if (session)
+        session->Settle();
+    // A second press puts it down; either way it is the one tool in hand
+    // (DRF-2), so whatever else was armed or stepping goes down with it.
+    const ClickMode next = clickMode_ == mode ? ClickMode::None : mode;
+    PutDownTool();
+    clickMode_ = next;
+    place_ = PlaceNow(session);
     refusal_ = nullptr;
 }
 
+void ElementOverlay::ArmTargetWeld() {
+    if (ctx_.app.Edit().Session())
+        ArmClickMode(ClickMode::TargetWeld);
+}
+
 void ElementOverlay::ArmTurn() {
-    if (edit::EditSession* session = ctx_.app.Edit().Session())
-        session->Settle();
-    clickMode_ = clickMode_ == ClickMode::Turn ? ClickMode::None : ClickMode::Turn;
-    clickElement_ = ~0u;
-    refusal_ = nullptr;
+    ArmClickMode(ClickMode::Turn);
 }
 
 f32 ElementOverlay::EdgeParameterAt(edit::EditSession& session, const edit::ElementPick& pick, ImVec2 at) {
@@ -4111,19 +4244,11 @@ void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool
 }
 
 void ElementOverlay::ArmInsertVertex() {
-    if (edit::EditSession* session = ctx_.app.Edit().Session())
-        session->Settle();
-    clickMode_ = clickMode_ == ClickMode::InsertVertex ? ClickMode::None : ClickMode::InsertVertex;
-    clickElement_ = ~0u;
-    refusal_ = nullptr;
+    ArmClickMode(ClickMode::InsertVertex);
 }
 
 void ElementOverlay::ArmLoopCut() {
-    if (edit::EditSession* session = ctx_.app.Edit().Session())
-        session->Settle();
-    clickMode_ = clickMode_ == ClickMode::LoopCut ? ClickMode::None : ClickMode::LoopCut;
-    clickElement_ = ~0u;
-    refusal_ = nullptr;
+    ArmClickMode(ClickMode::LoopCut);
 }
 
 void ElementOverlay::ArmCut() {
@@ -4135,19 +4260,11 @@ void ElementOverlay::ArmCut() {
             return;
         }
     }
-    clickMode_ = clickMode_ == ClickMode::Cut ? ClickMode::None : ClickMode::Cut;
-    clickElement_ = ~0u;
-    cutting_ = false;
-    cutFrom_ = {};
-    refusal_ = nullptr;
+    ArmClickMode(ClickMode::Cut);
 }
 
 void ElementOverlay::ArmEditTriangulation() {
-    if (edit::EditSession* session = ctx_.app.Edit().Session())
-        session->Settle();
-    clickMode_ = clickMode_ == ClickMode::EditTriangulation ? ClickMode::None : ClickMode::EditTriangulation;
-    clickElement_ = ~0u;
-    refusal_ = nullptr;
+    ArmClickMode(ClickMode::EditTriangulation);
 }
 
 void ElementOverlay::ToPolygons() {
@@ -4267,51 +4384,78 @@ void ElementOverlay::WeldNow() {
 }
 
 void ElementOverlay::Collapse() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    refusal_ = nullptr;
-    Show(edit::RunCollapse(Scope(*session), session->Level()));
+    PressTool(edit::ToolId::Collapse);
 }
 
 void ElementOverlay::Remove() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    refusal_ = nullptr;
-    Show(edit::RunRemove(Scope(*session), session->Level()));
+    PressTool(edit::ToolId::Remove);
 }
 
 void ElementOverlay::Delete() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    refusal_ = nullptr;
-    Show(edit::RunDelete(Scope(*session), session->Level()));
+    PressTool(edit::ToolId::Delete);
 }
 
 void ElementOverlay::Cap() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    refusal_ = nullptr;
-    Show(edit::RunCap(Scope(*session), session->Level()));
+    PressTool(edit::ToolId::Cap);
 }
 
 void ElementOverlay::Flip() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    refusal_ = nullptr;
-    Show(edit::RunFlip(Scope(*session), session->Level()));
+    PressTool(edit::ToolId::Flip);
 }
 
 void ElementOverlay::Sharpen(bool hard) {
+    PressTool(hard ? edit::ToolId::Hard : edit::ToolId::Soft);
+}
+
+void ElementOverlay::PressTool(edit::ToolId tool) {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
         return;
-    refusal_ = nullptr;
-    Show(edit::RunSharpen(Scope(*session), session->Level(), hard));
+    // One tool in hand (DRF-5): a press is a start like any other, so whatever
+    // was armed goes down; and with nothing selected it asks for its target,
+    // then runs (`RunFinishedTool`), rather than refusing in another tool's
+    // caddy. At a level it has no use at, the press says why itself.
+    if (!edit::RunsAt(tool, session->Level())) {
+        PutDownTool();
+        refusal_ = nullptr;
+        RunPress(*session, tool);
+        return;
+    }
+    StartTool(tool);
+}
+
+void ElementOverlay::RunPress(edit::EditSession& session, edit::ToolId tool) {
+    const edit::ElementScope scope = Scope(session);
+    const edit::MeshLevel level = session.Level();
+    switch (tool) {
+    case edit::ToolId::Collapse:
+        Show(edit::RunCollapse(scope, level));
+        break;
+    case edit::ToolId::Remove:
+        Show(edit::RunRemove(scope, level));
+        break;
+    case edit::ToolId::Delete:
+        Show(edit::RunDelete(scope, level));
+        break;
+    case edit::ToolId::Cap:
+        Show(edit::RunCap(scope, level));
+        break;
+    case edit::ToolId::Flip:
+        Show(edit::RunFlip(scope, level));
+        break;
+    case edit::ToolId::Duplicate:
+        Show(edit::RunDuplicate(scope, level));
+        break;
+    case edit::ToolId::CreatePolygon:
+        Show(edit::RunCreatePolygon(scope, level));
+        break;
+    case edit::ToolId::Hard:
+    case edit::ToolId::Soft:
+        Show(edit::RunSharpen(scope, level, tool == edit::ToolId::Hard));
+        break;
+    default:
+        break;
+    }
 }
 
 void ElementOverlay::Extrude() {
@@ -4366,19 +4510,11 @@ void ElementOverlay::Detach(edit::DetachTo to) {
 }
 
 void ElementOverlay::Duplicate() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    refusal_ = nullptr;
-    Show(edit::RunDuplicate(Scope(*session), session->Level()));
+    PressTool(edit::ToolId::Duplicate);
 }
 
 void ElementOverlay::CreatePolygon() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    refusal_ = nullptr;
-    Show(edit::RunCreatePolygon(Scope(*session), session->Level()));
+    PressTool(edit::ToolId::CreatePolygon);
 }
 
 void ElementOverlay::Bridge() {
@@ -4635,14 +4771,22 @@ edit::JoinCount ElementOverlay::JoinCounts() {
 }
 
 void ElementOverlay::ApplyGesture() {
-    if (edit::EditSession* session = ctx_.app.Edit().Session())
-        session->ApplyLive();
-    refusal_ = nullptr;
+    // What the tool left (Q2) is still so once applied; a refusal is not.
+    if (refusal_ != said_.c_str())
+        refusal_ = nullptr;
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || !session->ApplyLive())
+        return;
+    // A finish that refused put the mesh back: a Chamfer at 0 says so (Q3).
+    if (const edit::ToolRefusal applied = edit::AppliedOutcome(*session); applied.Refused())
+        Show(applied);
 }
 
 void ElementOverlay::CancelGesture() {
     if (edit::EditSession* session = ctx_.app.Edit().Session())
         session->CancelLive();
+    if (moving_ && gizmoDrag_ && ImGui::IsMouseDown(ImGuiMouseButton_Left))
+        cancelHeld_ = true;
     amountDragging_ = false;
     if (moving_)
         tools::ResetGizmo(tools::GizmoOwner::Elements);

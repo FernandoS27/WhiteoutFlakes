@@ -50,6 +50,10 @@ public:
     /// `ui::kMarqueeThreshold` over the press: every wheel's trigger. A right
     /// DRAG is the orbit camera's and must not cost a menu.
     static bool QuickRightClick();
+    /// This frame's right click was acted on already -- a preview it cancelled,
+    /// a step it took back: `QuickRightClick` is false for the rest of the
+    /// frame, so no wheel opens for the same click (DRF-4).
+    static void TakeRightClick();
 
     /// Open the first ring at @p centre, with no second ring. @p harness is the
     /// `--ui-shot` hold, which asks every frame: the popup is then opened

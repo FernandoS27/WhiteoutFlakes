@@ -132,9 +132,8 @@ i32 ReadInt(edit::ToolParam param, const edit::ElementTools& tools) {
         return static_cast<i32>(tools.primitiveSides);
     case edit::ToolParam::PrimitiveSegments:
         return static_cast<i32>(tools.primitiveSegments);
-    // §3.9's unbuilt field: it shows the count the kernel always cuts.
     case edit::ToolParam::ChamferSegments:
-        return 1;
+        return static_cast<i32>(tools.chamferSegments);
     default:
         return 0;
     }
@@ -153,6 +152,9 @@ void WriteInt(edit::ToolParam param, edit::ElementTools& tools, i32 value) {
         break;
     case edit::ToolParam::PrimitiveSegments:
         tools.primitiveSegments = static_cast<u32>(std::max(1, value));
+        break;
+    case edit::ToolParam::ChamferSegments:
+        tools.chamferSegments = static_cast<u32>(std::clamp(value, 1, 8));
         break;
     default:
         break;

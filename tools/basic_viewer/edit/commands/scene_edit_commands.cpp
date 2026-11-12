@@ -193,6 +193,7 @@ CommandResult MeshBoolean(CommandContext& context, const json::Value& json) {
     setup.faces = faces == "join" ? BooleanFaces::Join : (faces == "own" ? BooleanFaces::Own : BooleanFaces::Auto);
     setup.creaseAngle = session.ElementToolState().creaseAngle * 0.01745329252f;
     const std::string into = session.Handles().HandleOf(HandleKind::Mesh, targets.front());
+    const u32 countBefore = static_cast<u32>(session.Document().models[session.ModelIndex()].meshes.size());
     const BooleanRun run = RunBoolean(session, setup);
     if (run.block == BooleanBlock::Vertices) {
         char text[256];
@@ -210,17 +211,28 @@ CommandResult MeshBoolean(CommandContext& context, const json::Value& json) {
         const char* key = BooleanRefusalKey(shown);
         return CommandResult::Fail(std::string("Refused: ") + (key ? i18n::English(key) : "the boolean was refused."));
     }
-    // The operands that went: used up, or left with no faces of their own.
+    // The meshes that went: operands used up or left with no faces of their
+    // own, and a target a Union joined into the first.
+    const auto usedUp = [&](std::size_t k) {
+        return k < run.result.meshes.size() &&
+               (run.result.consumed[k] != 0 || run.result.meshes[k].faceSet().faceCount() == 0);
+    };
     std::vector<u32> gone;
-    for (std::size_t i = 0; i < operands.size(); ++i) {
-        const std::size_t k = targets.size() + i;
-        if (!setup.keepOperands && k < run.result.meshes.size() &&
-            (run.result.consumed[k] != 0 || run.result.meshes[k].faceSet().faceCount() == 0))
+    for (std::size_t i = 1; i < targets.size(); ++i)
+        if (usedUp(i))
+            gone.push_back(targets[i]);
+    for (std::size_t i = 0; i < operands.size(); ++i)
+        if (!setup.keepOperands && usedUp(targets.size() + i))
             gone.push_back(operands[i]);
-    }
     std::vector<u32> results;
     for (const u32 t : targets)
-        results.push_back(t - static_cast<u32>(std::count_if(gone.begin(), gone.end(), [&](u32 g) { return g < t; })));
+        if (std::find(gone.begin(), gone.end(), t) == gone.end())
+            results.push_back(t -
+                              static_cast<u32>(std::count_if(gone.begin(), gone.end(), [&](u32 g) { return g < t; })));
+    // And the walls kept operands' own faces made a mesh of, last in the list.
+    const u32 countAfter = static_cast<u32>(session.Document().models[session.ModelIndex()].meshes.size());
+    for (u32 m = countBefore - static_cast<u32>(gone.size()); m < countAfter; ++m)
+        results.push_back(m);
     CommandResult out;
     out.text = "Applied the " + op + " to '" + into + "': " + std::to_string(run.result.cutFaces) + " face(s) cut, " +
                std::to_string(run.result.patches) + " piece(s) read." +
@@ -281,15 +293,27 @@ CommandResult MeshRemove(CommandContext& context, const json::Value& json) {
         keyed += AnimationsKeyingMesh(document, session.ModelIndex(), mesh);
     json::Value removed = HandleList(session, HandleKind::Mesh, meshes);
     session.Settle();
+    // The physics a removal takes with its meshes, said rather than found
+    // missing later (MDL-1).
+    const wem::PhysicsSet& physics = document.models[session.ModelIndex()].physics;
+    const usize cloths = physics.cloths.size();
+    const usize soft = physics.soft.size();
     MeshRemoveEdit edit = RemoveMeshes(document, session.ModelIndex(), meshes);
     if (edit.empty())
         return CommandResult::Fail("No mesh was removed.");
     session.Commit(std::move(edit));
+    const wem::PhysicsSet& left = session.Document().models[session.ModelIndex()].physics;
+    const usize clothsGone = cloths - std::min(cloths, left.cloths.size());
+    const usize softGone = soft - std::min(soft, left.soft.size());
     CommandResult out;
     out.text = "Removed " + std::to_string(meshes.size()) + " mesh(es)" +
                (keyed ? ", and the keys " + std::to_string(keyed) + " animation(s) had on them." : std::string(".")) +
+               (clothsGone ? " " + std::to_string(clothsGone) + " cloth(s) on them went too." : std::string()) +
+               (softGone ? " " + std::to_string(softGone) + " soft body(ies) on them went too." : std::string()) +
                " Mesh handles after them have moved: read scene_query again.";
     out.data.set("removed", std::move(removed));
+    out.data.set("cloths_removed", Num(static_cast<f64>(clothsGone)));
+    out.data.set("soft_bodies_removed", Num(static_cast<f64>(softGone)));
     return out;
 }
 
@@ -1032,7 +1056,7 @@ void RegisterSceneEditCommands(CommandRegistry& r) {
     r.Add("mesh_merge", "Merge meshes into the first named: one mesh, its sections kept.",
           R"({"type":"object","properties":{"meshes":{"description":"Mesh handles; the first takes the others in."}},
             "required":["meshes"],"additionalProperties":false})",
-          {}, MeshMerge);
+          {.destructive = true}, MeshMerge);
     r.Add("mesh_remove", "Remove meshes and the keys animations had on them.",
           R"({"type":"object","properties":{"meshes":{"description":"A mesh handle or a list."}},
             "required":["meshes"],"additionalProperties":false})",

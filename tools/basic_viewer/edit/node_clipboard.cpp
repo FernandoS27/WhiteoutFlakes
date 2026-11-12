@@ -25,6 +25,8 @@
 #include <map>
 #include <numeric>
 #include <optional>
+#include <span>
+#include <string_view>
 #include <utility>
 #include <variant>
 
@@ -231,6 +233,15 @@ wem::ProfileId DeriveSource(const wem::Document& donor, wem::ProfileId to) {
     return model.profileSets.empty() ? wem::ProfileId::Count : model.profileSets.front().profile;
 }
 
+/// Whether @p name is the one an importer gives a slot from its place alone
+/// (`material_<n>`, `fromMdx` and `fromM3`).
+bool PositionalSlotName(const std::string& name) {
+    constexpr std::string_view kStem = "material_";
+    if (name.size() <= kStem.size() || name.compare(0, kStem.size(), kStem) != 0)
+        return false;
+    return std::all_of(name.begin() + kStem.size(), name.end(), [](char c) { return c >= '0' && c <= '9'; });
+}
+
 /// The material @p set binds at @p slot by default, or none.
 u32 BoundAt(const wem::ProfileMaterialSet& set, u32 slot) {
     return slot < set.slotBindings.size() && set.slotBindings[slot].bound(set.defaultLook)
@@ -269,6 +280,37 @@ u32 SameSlot(const wem::Model& ours, const wem::Model& donor, u32 slot) {
         if (s != named && SameMaterials(ours, s, donor, slot))
             return s;
     return kNone;
+}
+
+/// @p mesh without the sections no face of it draws, its faces renumbered to
+/// those left: old section -> new (`kNone` for one dropped), or empty when it
+/// dropped none. A section is never dropped from a mesh with no faces.
+std::vector<u32> DropFacelessSections(wem::Mesh& mesh) {
+    std::vector<u32> faces(mesh.sections.size(), 0);
+    for (const u32 s : std::as_const(mesh).faceSections())
+        if (s < faces.size())
+            ++faces[s];
+    if (std::find(faces.begin(), faces.end(), 0u) == faces.end() ||
+        std::count(faces.begin(), faces.end(), 0u) == static_cast<std::ptrdiff_t>(faces.size()))
+        return {};
+    std::vector<u32> remap(faces.size(), kNone);
+    std::vector<wem::MeshSection> sections;
+    std::vector<wem::native::M3MeshSection> bounds;
+    const bool parallel = mesh.sc2Bounds.size() == mesh.sections.size();
+    for (u32 s = 0; s < faces.size(); ++s) {
+        if (faces[s] == 0)
+            continue;
+        remap[s] = static_cast<u32>(sections.size());
+        sections.push_back(std::move(mesh.sections[s]));
+        if (parallel)
+            bounds.push_back(mesh.sc2Bounds[s]);
+    }
+    for (u32& s : mesh.faceSections())
+        s = s < remap.size() && remap[s] != kNone ? remap[s] : 0u;
+    mesh.sections = std::move(sections);
+    if (parallel)
+        mesh.sc2Bounds = std::move(bounds);
+    return remap;
 }
 
 /// @p nodes and @p meshes of @p model as the clipboard holds them: what both
@@ -342,8 +384,10 @@ NodeClipboard Copy(const wem::Document& document, u32 model, const std::vector<u
         });
         kept.nodes.add(std::move(node));
     }
-    // The meshes, naming those nodes by their place here.
+    // The meshes, naming those nodes by their place here, without a section
+    // none of the copied faces draws (CLP-12).
     std::vector<u32> meshOf(source.meshes.size(), kNone);
+    std::vector<std::vector<u32>> sectionsOf;
     for (CopiedMesh& taken : meshes) {
         taken.mesh.invalidateConnectivity(); // the face set, as a file holds it
         wem::ForEachMeshNodeReference(taken.mesh, kNone, [&](wem::NodeReference, u32& node, u32, u32) {
@@ -351,9 +395,17 @@ NodeClipboard Copy(const wem::Document& document, u32 model, const std::vector<u
         });
         if (taken.source < meshOf.size())
             meshOf[taken.source] = static_cast<u32>(kept.meshes.size());
+        sectionsOf.push_back(DropFacelessSections(taken.mesh));
         clip.sourceMeshes.push_back(taken.source);
         kept.meshes.push_back(std::move(taken.mesh));
     }
+    // The raw `geosetId` an MDX bone keeps names a mesh: in a mesh copy, the
+    // clipboard's, or none when it was not copied (CLP-4).
+    for (wem::Node& node : kept.meshes.empty() ? std::span<wem::Node>() : std::span<wem::Node>(kept.nodes.nodes))
+        if (const wem::NativeBag::Entry* raw = node.native.find("geosetId"); raw && raw->value >= 0) {
+            const u32 at = raw->value < static_cast<i64>(meshOf.size()) ? meshOf[static_cast<usize>(raw->value)] : kNone;
+            node.native.set("geosetId", at == kNone ? static_cast<i64>(0xFFFFFFFFu) : static_cast<i64>(at));
+        }
 
     // The slots their payloads and drawn sections name, every look's
     // material in every set.
@@ -420,11 +472,25 @@ NodeClipboard Copy(const wem::Document& document, u32 model, const std::vector<u
             if (channel.target.mesh >= meshOf.size() || meshOf[channel.target.mesh] == kNone)
                 continue;
             copy.target.mesh = meshOf[channel.target.mesh];
+            if (const std::vector<u32>& sections = sectionsOf[copy.target.mesh]; !sections.empty()) {
+                if (channel.target.sub >= sections.size() || sections[channel.target.sub] == kNone)
+                    continue;
+                copy.target.sub = sections[channel.target.sub];
+            }
         } else if (wem::IsMaterialTarget(channel.target.kind)) {
             const u32 slot = channel.target.material.slot;
             if (slot >= slotOf.size() || slotOf[slot] == kNone)
                 continue;
             copy.target.material.slot = slotOf[slot];
+        } else if (channel.target.kind == wem::TrackTarget::Kind::Native) {
+            // An `.m3` mesh's own stream, its animated bounds, which the mesh
+            // names by id and the export writes back whole (CLP-3).
+            const bool named = channel.id != 0 && std::any_of(kept.meshes.begin(), kept.meshes.end(), [&](const wem::Mesh& mesh) {
+                return std::any_of(mesh.sc2Bounds.begin(), mesh.sc2Bounds.end(),
+                                   [&](const auto& bounds) { return bounds.bounds.animId == channel.id; });
+            });
+            if (!named)
+                continue;
         } else {
             continue;
         }
@@ -688,7 +754,13 @@ PasteBones DefaultBones(const NodeClipboard& clip, const wem::Document& document
     const bool all = !named.empty() && std::all_of(named.begin(), named.end(), [&](u32 n) {
         return BoneNamed(tree, bones, theirs.nodes[n].name) != wem::kInvalidNode;
     });
-    return all ? PasteBones::Assign : PasteBones::Copy;
+    if (all)
+        return PasteBones::Assign;
+    // Bones another rig stores their way cannot be copied in (the paste
+    // refuses): the nearest of ours, else a bone of its own (CLP-5).
+    if (!named.empty() && theirs.rig != tree.rig)
+        return bones.empty() ? PasteBones::NewBone : PasteBones::Assign;
+    return PasteBones::Copy;
 }
 
 PasteReview ReviewPaste(const NodeClipboard& clip, const wem::Document& document, u32 model) {
@@ -796,6 +868,15 @@ PasteOutcome Paste(EditSession& session, const NodeClipboard& clip, const PasteO
         newTextures.assign(folded.textures.begin() + baseTextures, folded.textures.end());
         donor = std::move(folded);
     }
+    // A copied bone's raw `geosetId` names a clipboard mesh: the one it becomes
+    // here, the meshes going in after ours in their order (CLP-4).
+    if (meshCopy && bringNodes) {
+        const i64 base = static_cast<i64>(document.models[model].meshes.size());
+        const i64 count = static_cast<i64>(donor.models.front().meshes.size());
+        for (wem::Node& node : donor.models.front().nodes.nodes)
+            if (const wem::NativeBag::Entry* raw = node.native.find("geosetId"); raw && raw->value >= 0 && raw->value < count)
+                node.native.set("geosetId", base + raw->value);
+    }
     const wem::Model& kept = donor.models.front();
     wem::Model& ours = document.models[model];
 
@@ -807,9 +888,12 @@ PasteOutcome Paste(EditSession& session, const NodeClipboard& clip, const PasteO
     if (!bring) {
         for (u32 s = 0; s < slotOf.size(); ++s) {
             const u32 back = home && s < clip.sourceSlots.size() ? clip.sourceSlots[s] : kNone;
-            slotOf[s] = back < ours.materialSlots.size() && ours.materialSlots[back] == kept.materialSlots[s]
-                            ? back
-                            : ours.slotIndex(kept.materialSlots[s]);
+            // A name an importer made from the slot's place ("material_1")
+            // names a place, not a material: another model's slot 1 is another
+            // material, and a link to it would draw the wrong one (CLP-1).
+            slotOf[s] = back < ours.materialSlots.size() && ours.materialSlots[back] == kept.materialSlots[s] ? back
+                        : PositionalSlotName(kept.materialSlots[s])                                            ? kNone
+                                                                       : ours.slotIndex(kept.materialSlots[s]);
         }
         textureOf.resize(donor.textures.size(), kNone);
         for (u32 t = 0; t < textureOf.size(); ++t) {
@@ -1155,13 +1239,37 @@ PasteOutcome Paste(EditSession& session, const NodeClipboard& clip, const PasteO
                 nodeOf[i] = to < first && !tree.nodes[to].removed ? to : wem::kInvalidNode;
             }
         }
+        // A bone that is no longer here -- deleted since the copy -- hands its
+        // vertices to the nearest node above it that is: dropped, they would
+        // weigh nothing (CLP-8). The copy holds every node above its bones.
+        for (u32 i = 0; i < nodeOf.size(); ++i) {
+            if (nodeOf[i] != wem::kInvalidNode || bringNodes)
+                continue;
+            u32 up = kept.nodes.nodes[i].parent;
+            for (u32 guard = 0; up < nodeOf.size() && nodeOf[up] == wem::kInvalidNode && guard < nodeOf.size(); ++guard)
+                up = kept.nodes.nodes[up].parent;
+            if (up < nodeOf.size())
+                nodeOf[i] = nodeOf[up];
+        }
         const bool newBones = !home && options.bones == PasteBones::NewBone;
+        // The `.m3` streams the meshes name, under ids ours has never declared,
+        // so each pasted mesh names its own (CLP-3).
+        std::map<u32, u32> nativeIdOf;
+        {
+            u32 next = ours.animChannels.nextFreeId();
+            for (const wem::AnimChannel& channel : kept.animChannels.channels)
+                if (channel.target.kind == wem::TrackTarget::Kind::Native)
+                    nativeIdOf[channel.id] = next++;
+        }
         MeshGeometryEdit add;
         add.level = MeshLevel::Mesh;
         add.selectionBefore = session.ElementPicks();
         add.selectionAfter = add.selectionBefore;
         for (const wem::Mesh& from : kept.meshes) {
             wem::Mesh mesh = from;
+            for (auto& bounds : mesh.sc2Bounds)
+                if (const auto id = nativeIdOf.find(bounds.bounds.animId); id != nativeIdOf.end())
+                    bounds.bounds.animId = id->second;
             if (newBones) {
                 // A bone at its middle, and every vertex on it alone.
                 const std::string stem = mesh.name.empty() ? std::string("Bone") : "Bone_" + mesh.name;
@@ -1215,6 +1323,14 @@ PasteOutcome Paste(EditSession& session, const NodeClipboard& clip, const PasteO
                 landing.push_back(clipOf[c]);
         const AnimCapture capture = CaptureClips(document, model, landing);
         std::map<u32, u32> sectionIdOf;
+        for (const wem::AnimChannel& channel : kept.animChannels.channels) {
+            if (channel.target.kind != wem::TrackTarget::Kind::Native)
+                continue;
+            wem::AnimChannel made = channel;
+            made.id = nativeIdOf[channel.id];
+            sectionIdOf[channel.id] = made.id;
+            ours.animChannels.add(std::move(made));
+        }
         u32 nextId = ours.animChannels.nextFreeId();
         for (const wem::AnimChannel& channel : kept.animChannels.channels) {
             if (channel.target.kind != wem::TrackTarget::Kind::Section || channel.target.mesh >= outcome.meshes.size())

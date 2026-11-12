@@ -6,8 +6,9 @@
 // views (§4.2) and the session's open gesture (§5.4).
 //
 // Every command settles an open gesture first (another tool's start applies
-// it), writes a mesh's view into the document on its first edit, and refuses
-// the whole command, with nothing written, when any mesh refuses.
+// it) and writes a mesh's view into the document on its first edit. A mesh
+// whose plan refuses is left as it was and counted while the rest go on, one
+// undo step (Q2); only when every mesh refuses is the command refused.
 //
 // Device-free.
 // ============================================================================
@@ -59,12 +60,28 @@ enum class ViewerRefusal : u8 {
     NoPlane,
     /// Make Planar with every point already on its plane.
     AlreadyFlat,
+    /// Hard or Soft on edges already so (HS-1).
+    AlreadyHard,
+    AlreadySoft,
+    /// Inset of regions that close round, with no border to start from (INS-5).
+    InsetClosed,
+    /// Bridge at the Border level joins exactly two loops, as at the Polygon
+    /// level two polygons.
+    NeedsTwoLoops,
 };
 
-/// Why a command did not run, one sentence each (§5.6).
+/// Why a command did not run, one sentence each (§5.6); or, not refused, what
+/// the result line says of a run: the parts it left (Q2) or that it changed
+/// nothing (X11).
 struct ToolRefusal {
     wem::geom::ModelRefusal model = wem::geom::ModelRefusal::None;
     ViewerRefusal viewer = ViewerRefusal::None;
+    /// Parts left as they were while the rest were done -- a mesh whose plan
+    /// refused counts one -- and the catalog key of why the first was.
+    u32 kept = 0;
+    const char* keptKey = nullptr;
+    /// It ran and journalled nothing.
+    bool unchanged = false;
 
     bool Refused() const {
         return model != wem::geom::ModelRefusal::None || viewer != ViewerRefusal::None;
@@ -74,6 +91,10 @@ struct ToolRefusal {
 /// `edit.mesh.refused.<snake_case of the value>`; null when nothing refused.
 const char* RefusalKey(wem::geom::ModelRefusal refusal);
 const char* RefusalKey(const ToolRefusal& refusal);
+
+/// What the session's last Apply came to, as a run's result: its finish's
+/// refusal (a Chamfer at 0, Q3), else whether it journalled anything.
+ToolRefusal AppliedOutcome(EditSession& session);
 
 /// What a command acts on: the session, its views and the offered meshes; and
 /// the pose the views are seen in (mesh_pose.h), which a move maps back from.
@@ -326,6 +347,8 @@ ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, wem::geom::In
 /// strip per selected edge, @p params' segments and profile making it a bevel;
 /// at the Vertex level each selected vertex cut off, with `open` a hole.
 ToolRefusal BeginChamfer(const ElementScope& scope, MeshLevel level, const wem::geom::ChamferParams& params = {});
+/// The caddy's Chamfer at @p level: Open at a vertex, Segments at an edge.
+wem::geom::ChamferParams ChamferParamsOf(const ElementTools& tools, MeshLevel level);
 
 // ---- Adding topology by hand (§3.14, §5.4) --------------------------------------
 
@@ -458,17 +481,20 @@ ToolRefusal RunMakePlanar(const ElementScope& scope, MeshLevel level, PlanarRun 
 /// A primitive placed at @p at: one entry, which adds it.
 ///
 /// `NewMesh` appends a mesh wearing the selected mesh's material. `Shell` merges
-/// the shape into the selected mesh instead (§3.16's Polygon-level form): its
-/// section is folded into the host's, so the mesh still draws in one go, and
-/// every vertex of it takes the influences of the host's point nearest @p at, so
-/// the shell follows the model rather than standing still while it moves.
+/// the shape into the selected mesh instead (§3.16's Polygon-level form): it
+/// wears the section of the first selected polygon, or the host's first, and
+/// is folded into it, so the mesh still draws in one go and the host's other
+/// sections keep their faces (PRM-1). With @p material it wears that slot, in
+/// the host's section of that slot or a section of its own (PRM-5). Every
+/// vertex of it takes the influences of the host's point nearest @p at, so the
+/// shell follows the model rather than standing still while it moves.
 ToolRefusal RunPrimitive(const ElementScope& scope, PrimitiveKind kind,
                          const wem::geom::PrimitiveParams& params, const Vector3f& at,
-                         PrimitiveTo to = PrimitiveTo::NewMesh);
+                         PrimitiveTo to = PrimitiveTo::NewMesh, u32 material = wem::kInvalidIndex);
 /// A shape built elsewhere (a lathe), born finished as a primitive is, placed
 /// and added as `RunPrimitive` adds one. An empty @p made is refused.
 ToolRefusal RunMadeMesh(const ElementScope& scope, wem::Mesh made, const Vector3f& at,
-                        PrimitiveTo to = PrimitiveTo::NewMesh);
+                        PrimitiveTo to = PrimitiveTo::NewMesh, u32 material = wem::kInvalidIndex);
 
 /// Subdivide (MCP_SERVER_PLAN.md M2.4) at the Mesh level, or over the selected
 /// polygons: one press.

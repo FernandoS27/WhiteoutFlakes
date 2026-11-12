@@ -243,10 +243,14 @@ TEST_CASE("The plane tools put their plane up for the gizmo") {
     // Each plane is up at once where the caddy's choices put it, and the gizmo
     // moves and turns it: no step asks the pointer where it goes.
     for (const MeshLevel level : {MeshLevel::Mesh, MeshLevel::Polygon}) {
-        CHECK(Shape(ToolId::Symmetrize, level).empty());
         CHECK(Shape(ToolId::Slice, level).empty());
         CHECK(edit::Done(edit::BeginDraft(ToolId::Symmetrize, level, true)));
     }
+    // Symmetrize mirrors the meshes the selection is in, and below the Mesh
+    // level asks for one when nothing is selected (SYM-7).
+    CHECK(Shape(ToolId::Symmetrize, MeshLevel::Mesh).empty());
+    CHECK(Shape(ToolId::Symmetrize, MeshLevel::Polygon) == std::vector{MeshStep::Target});
+    CHECK_FALSE(edit::Done(edit::BeginDraft(ToolId::Symmetrize, MeshLevel::Polygon, false)));
     // Make Planar flattens what is selected, and asks for it when nothing is,
     // at every level that has a surface to flatten.
     for (const MeshLevel level : {MeshLevel::Vertex, MeshLevel::Edge, MeshLevel::Polygon}) {

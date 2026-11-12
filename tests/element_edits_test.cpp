@@ -439,12 +439,13 @@ TEST_CASE("Snap lands the primary exactly and Weld on Snap closes the crack in o
 TEST_CASE("Target Weld collapses along an edge and closes a crack by its border edges",
           "[elements][edits]") {
     Bench bench;
-    // One vertex across the crack would pinch it: the kernel says to weld the
-    // border edges instead, and nothing is written.
+    // One vertex across the crack: two border points join (the mesh audit's
+    // Q14), but this one would leave a vertex with two fans, which Q6 refuses
+    // with its own sentence; nothing is written. Welding the border edges works.
     const u32 from = bench.PointAt(1, 1.1f, 0), onto = bench.PointAt(1, 1.0f, 0);
     const edit::ToolRefusal refused = edit::RunTargetWeld(bench.Scope(), MeshLevel::Vertex, 1, from, onto);
-    CHECK(refused.model == geom::ModelRefusal::CrackNeedsWeld);
-    CHECK(std::string(edit::RefusalKey(refused)) == "edit.mesh.refused.crack_needs_weld");
+    CHECK(refused.model == geom::ModelRefusal::WouldPinch);
+    CHECK(std::string(edit::RefusalKey(refused)) == "edit.mesh.refused.would_pinch");
     CHECK(bench.session.JournalSize() == 0);
     CHECK_FALSE(geom::IsModelled(bench.Mesh(1))); // nothing written
     // So at the Border level: the right quad's left edge onto the left quad's
@@ -1617,20 +1618,25 @@ TEST_CASE("Insert Vertex and Divide are one entry each", "[elements][edits]") {
 
 TEST_CASE("Connect at the Edge level previews its slide", "[elements][edits]") {
     Bench bench;
-    // Two opposite edges of one quad of the grid.
-    const u32 first = bench.EdgeAt(0, {1, 1, 0}, {2, 1, 0});
-    const u32 second = bench.EdgeAt(0, {1, 2, 0}, {2, 2, 0});
+    // Two edges of one triangle of the grid (the import keeps each cell as two
+    // triangles): Connect joins edges a face holds two of, and refuses when
+    // none does, as Max adds nothing then (audit CON-5).
+    const u32 first = bench.EdgeAt(0, {0, 1, 0}, {1, 1, 0});
+    const u32 second = bench.EdgeAt(0, {1, 1, 0}, {1, 2, 0});
     REQUIRE(first != wem::kInvalidIndex);
     REQUIRE(second != wem::kInvalidIndex);
     bench.session.ElementPicksToChange().Of(0).edges.SetAll({std::min(first, second), std::max(first, second)});
     wem::geom::ConnectParams params;
-    REQUIRE_FALSE(edit::RunConnect(bench.Scope(), MeshLevel::Edge, params).Refused());
+    const auto connected = edit::RunConnect(bench.Scope(), MeshLevel::Edge, params);
+    INFO(wem::geom::ToString(connected.model));
+    REQUIRE_FALSE(connected.Refused());
     bench.Refresh();
     CHECK(bench.session.HasLive());
     CHECK(bench.session.JournalSize() == 0);
     const auto [low, high] = edit::LiveAmountRange(bench.session);
-    CHECK(low == -1.0f);
-    CHECK(high == 1.0f);
+    // A step either way, a hundredth short of the neighbour (audit CON-2, X4).
+    CHECK(low == Catch::Approx(-0.99f).margin(1e-4));
+    CHECK(high == Catch::Approx(0.99f).margin(1e-4));
     CHECK(edit::SetLiveAmount(bench.session, 0.5f) == 0.5f);
     REQUIRE(bench.session.ApplyLive());
     CHECK(bench.session.JournalSize() == 1);
@@ -1912,10 +1918,13 @@ TEST_CASE("Every primitive kind builds, and sides and segments are what cut it",
     CHECK(build(edit::PrimitiveKind::Box, 10.0f, 16, 1) == build(edit::PrimitiveKind::Box, 10.0f, 6, 1));
     CHECK(build(edit::PrimitiveKind::Plane, 10.0f, 16, 1) == build(edit::PrimitiveKind::Plane, 10.0f, 6, 1));
 
-    // Segments cut a plane's grid and a sphere's bands, and nothing else.
+    // Segments cut a plane's grid and a sphere's bands, and nothing else. A
+    // sphere has at least half its sides in bands, so 12 sides start at 6.
     CHECK(build(edit::PrimitiveKind::Plane, 10.0f, 12, 4).first ==
           16u * build(edit::PrimitiveKind::Plane, 10.0f, 12, 1).first);
-    CHECK(build(edit::PrimitiveKind::Sphere, 10.0f, 12, 4).first >
+    CHECK(build(edit::PrimitiveKind::Sphere, 10.0f, 12, 8).first >
+          build(edit::PrimitiveKind::Sphere, 10.0f, 12, 1).first);
+    CHECK(build(edit::PrimitiveKind::Sphere, 10.0f, 12, 4).first >=
           build(edit::PrimitiveKind::Sphere, 10.0f, 12, 1).first);
     CHECK(build(edit::PrimitiveKind::Box, 10.0f, 12, 4) == build(edit::PrimitiveKind::Box, 10.0f, 12, 1));
     CHECK(build(edit::PrimitiveKind::Cylinder, 10.0f, 12, 4) ==

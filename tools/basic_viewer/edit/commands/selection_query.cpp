@@ -634,6 +634,18 @@ std::vector<u32> QueryElements(const EditSession& session, const PreparedMesh& v
     std::vector<u8> mask = Evaluate(where, count, leaf, error, 0);
     for (u32 i = 0; i < count; ++i)
         mask[i] &= space.eligible[i];
+    // The Border level selects whole loops, as its click does (MCP-1).
+    if (level == MeshLevel::Border && error.empty()) {
+        std::vector<u8> whole(count, 0);
+        for (u32 i = 0; i < count; ++i)
+            if (mask[i] && !whole[i] && space.mesh.hasConnectivity()) {
+                whole[i] = 1;
+                for (const u32 e : geom::BorderLoop(space.mesh, view.points, geom::EdgeId(i)).edges)
+                    if (e < whole.size())
+                        whole[e] = 1;
+            }
+        mask = std::move(whole);
+    }
     return error.empty() ? Indices(mask) : std::vector<u32>{};
 }
 

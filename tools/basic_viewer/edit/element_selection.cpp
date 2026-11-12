@@ -109,6 +109,30 @@ std::vector<u32> OverEdges(const std::vector<u32>& edges, Walk walk, bool faces)
     return out;
 }
 
+/// The border loops @p edges reach: every loop with a border edge among them,
+/// whole, sorted. With @p within, only the loops all of whose edges are among
+/// them.
+std::vector<u32> BorderLoopsOf(const wem::Mesh& view, const skinning::PointTable& points,
+                               const std::vector<u32>& edges, bool within) {
+    const geom::Topology& topology = view.topology();
+    std::vector<u32> sorted = edges;
+    std::sort(sorted.begin(), sorted.end());
+    std::vector<u32> out;
+    for (const u32 e : sorted) {
+        if (e >= topology.edgeCount() || topology.isDeleted(geom::EdgeId(e)) || !topology.isBoundary(geom::EdgeId(e)) ||
+            std::binary_search(out.begin(), out.end(), e))
+            continue;
+        const std::vector<u32> loop = geom::BorderLoop(view, points, geom::EdgeId(e)).edges;
+        if (within && !std::all_of(loop.begin(), loop.end(),
+                                   [&](u32 x) { return std::binary_search(sorted.begin(), sorted.end(), x); }))
+            continue;
+        out.insert(out.end(), loop.begin(), loop.end());
+        std::sort(out.begin(), out.end());
+        out.erase(std::unique(out.begin(), out.end()), out.end());
+    }
+    return out;
+}
+
 } // namespace
 
 bool RunElementCommand(ElementSelection& selection, MeshLevel level, ElementCommand command,
@@ -187,6 +211,20 @@ bool RunElementCommand(ElementSelection& selection, MeshLevel level, ElementComm
             set.edges, [&](geom::EdgeId e) { return geom::EdgeRing(view, points, e, diagonals); }, false);
         break;
     }
+    // The Border level's element is a whole loop (SEL-1): Grow and Linked walk
+    // the edges and keep the loops they reach, never an inner edge; Shrink keeps
+    // a loop that was whole, which has no end to give up.
+    if (level == MeshLevel::Border && (command == ElementCommand::Grow || command == ElementCommand::Linked))
+        result = BorderLoopsOf(view, points, result, false);
+    if (level == MeshLevel::Border && command == ElementCommand::Shrink) {
+        std::vector<u32> whole = BorderLoopsOf(view, points, set.edges, true);
+        for (const u32 e : result)
+            if (view.topology().isBoundary(geom::EdgeId(e)))
+                whole.push_back(e);
+        std::sort(whole.begin(), whole.end());
+        whole.erase(std::unique(whole.begin(), whole.end()), whole.end());
+        result = std::move(whole);
+    }
     if (level == MeshLevel::Vertex)
         result = WholePoints(points, result);
     return Replace(selection, level, result);
@@ -200,6 +238,14 @@ bool ConvertElementSelection(ElementSelection& selection, MeshLevel from, MeshLe
         geom::Convert(view, points, ToSet(selection, from), WalkerLevel(from), WalkerLevel(to),
                       enclosed ? geom::ConvertRule::Enclosed : geom::ConvertRule::Touching);
     std::vector<u32> result = ListOf(converted, to);
+    // Enclosed takes a loop only when it encloses each of its edges, which it
+    // does when it encloses both their ends: one corner point encloses none
+    // (SEL-7).
+    if (to == MeshLevel::Border && enclosed && from != MeshLevel::Edge) {
+        const geom::ElementSet edges = geom::Convert(view, points, ToSet(selection, from), WalkerLevel(from),
+                                                     geom::ElementLevel::Edge, geom::ConvertRule::Enclosed);
+        result = BorderLoopsOf(view, points, edges.edges, true);
+    }
     if (to == MeshLevel::Vertex)
         result = WholePoints(points, result);
     return Replace(selection, to, result);

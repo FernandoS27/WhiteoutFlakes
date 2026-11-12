@@ -797,14 +797,16 @@ TEST_CASE("a merge of an every-level mesh with a LOD 0 one is refused", "[mesh_e
     CHECK(edit::CanMerge(f.Doc(), 0, pair, f.profile, f.version).refusal == edit::MergeRefusal::None);
 }
 
-TEST_CASE("a merge past 65,536 written vertices is refused, and one at it is not",
+// The game builds no geoset past 65,535 vertices (`kMaxGeosetVertices`). The
+// count is what the export writes, cut pieces' shared vertices included.
+TEST_CASE("a merge past 65,535 written vertices is refused, and one at it is not",
           "[mesh_edits][merge]") {
     const auto one = [](u32) { return 0u; };
-    const edit::MergeCheck at = CheckTwo(TwoStrips(800, 1, Strip(32768, 0, one), Strip(32768, 4, one)));
+    const edit::MergeCheck at = CheckTwo(TwoStrips(800, 1, Strip(32768, 0, one), Strip(32767, 4, one)));
     CHECK(at.refusal == edit::MergeRefusal::None);
-    const edit::MergeCheck past = CheckTwo(TwoStrips(800, 1, Strip(32768, 0, one), Strip(32769, 4, one)));
+    const edit::MergeCheck past = CheckTwo(TwoStrips(800, 1, Strip(32768, 0, one), Strip(32768, 4, one)));
     CHECK(past.refusal == edit::MergeRefusal::Vertices);
-    CHECK(past.count == 65537);
+    CHECK(past.count > 65535);
 }
 
 TEST_CASE("a classic merge past 256 bone groups is refused, and one at it is not",

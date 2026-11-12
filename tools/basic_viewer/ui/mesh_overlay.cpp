@@ -282,7 +282,7 @@ void MeshOverlay::Publish(bool shown, bool atMeshLevel) {
 
 void MeshOverlay::HideSelected() {
     DocumentState& state = ctx_.app.Documents().ActiveState();
-    const edit::EditSession* session = ctx_.app.Edit().Session();
+    edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
         return;
     for (const u32 m : session->MeshPicks().Items())
@@ -291,6 +291,10 @@ void MeshOverlay::HideSelected() {
     std::sort(state.hiddenGeosets.begin(), state.hiddenGeosets.end());
     state.hiddenGeosets.erase(std::unique(state.hiddenGeosets.begin(), state.hiddenGeosets.end()),
                               state.hiddenGeosets.end());
+    // What is hidden is out of the selection, as in Max and Blender, and as
+    // Freeze leaves it: Delete, Merge and a material never reach a mesh that
+    // cannot be seen (MSH-1). One view step takes both back.
+    session->MeshPicks().Clear();
 }
 
 void MeshOverlay::IsolateSelected() {

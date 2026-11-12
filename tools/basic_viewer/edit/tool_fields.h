@@ -91,7 +91,7 @@ enum class ToolParam : u8 {
     CleanVertices,
     ConnectSegments,
     DivideSegments,
-    ChamferSegments, ///< Not built (§3.9): described, and drawn disabled.
+    ChamferSegments, ///< Strips across an edge (CHF-7).
     ChamferOpen,     ///< Built at the Vertex level, drawn disabled at the Edge level.
     SliceAxis,
     SliceMode,

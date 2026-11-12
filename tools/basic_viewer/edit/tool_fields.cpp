@@ -95,15 +95,15 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
             return {Amount("edit.mesh.tool.chamfer.amount"),
                     Bool(ToolParam::ChamferOpen, "edit.mesh.tool.chamfer.open", "edit.mesh.tool.chamfer.open.tip",
                          true)};
-        // At an edge Segments and Open are §3.9's unbuilt two, described so the
-        // caddy and the panel both say the tool has them and neither has them yet.
+        // At an edge Segments cuts the strip across (CHF-7); Open is §3.9's
+        // unbuilt one, described so the caddy and the panel both say so.
         return {Amount("edit.mesh.tool.chamfer.amount"),
                 {.param = ToolParam::ChamferSegments,
                  .kind = FieldKind::Int,
                  .label = "edit.mesh.tool.chamfer.segments",
                  .low = 1.0f,
                  .high = 8.0f,
-                 .built = false},
+                 .replans = true},
                 {.param = ToolParam::ChamferOpen,
                  .kind = FieldKind::Bool,
                  .label = "edit.mesh.tool.chamfer.open",

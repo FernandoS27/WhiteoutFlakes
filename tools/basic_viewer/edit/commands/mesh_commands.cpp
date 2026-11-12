@@ -15,7 +15,9 @@
 
 #include <whiteout/models/wem/geometry/ops.h>
 
+#include <algorithm>
 #include <array>
+#include <cfloat>
 #include <cmath>
 #include <functional>
 #include <utility>
@@ -53,9 +55,10 @@ struct OpRun {
 using OpBody = std::function<ToolRefusal(Args& args, Offer& offer, MeshLevel level, OpRun& run)>;
 
 /// @p where made the selection at @p level in the offered meshes, as one
-/// selection step. The count it selected, or an error.
+/// selection step -- or, not @p journal, as a read-only verb's scratch that
+/// it puts back. The count it selected, or an error.
 std::optional<usize> SelectWhere(EditSession& session, Offer& offer, MeshLevel level, const json::Value& where,
-                                 std::string& error) {
+                                 std::string& error, bool journal = true) {
     std::vector<std::pair<u32, std::vector<u32>>> found;
     usize count = 0;
     for (const u32 m : offer.Meshes()) {
@@ -67,12 +70,16 @@ std::optional<usize> SelectWhere(EditSession& session, Offer& offer, MeshLevel l
             return std::nullopt;
         count += found.back().second.size();
     }
-    session.SetSelectionAsStep([&] {
+    const auto select = [&] {
         ElementSelections& picks = session.ElementPicksToChange();
         picks.ClearAt(level);
         for (const auto& [m, ids] : found)
             picks.Of(m).At(level).SetAll(ids);
-    });
+    };
+    if (journal)
+        session.SetSelectionAsStep(select);
+    else
+        select();
     return count;
 }
 
@@ -124,13 +131,18 @@ CommandResult RunOp(CommandContext& context, const json::Value& json, std::strin
                                    "; select with select {target:\"" + LevelName(level) + "\"} or pass where.)");
     }
     std::optional<f32> landed;
+    ToolRefusal ran = refused;
     if (session.HasLive()) {
         if (run.amount)
             landed = SetLiveAmount(session, *run.amount);
         session.ApplyLive();
+        const ToolRefusal applied = AppliedOutcome(session);
+        if (applied.Refused())
+            return CommandResult::Fail(RefusalText(applied) + " (" + std::string(name) + ")");
+        ran.unchanged = applied.unchanged;
     }
-    if (level != MeshLevel::Mesh)
-        session.SetLevel(level);
+    // The user's level is the user's: the op's output is selected at its own
+    // level, which the reply names (MCP-3).
     CommandResult result;
     json::Value rows = json::Value::array();
     std::string counts;
@@ -161,6 +173,12 @@ CommandResult RunOp(CommandContext& context, const json::Value& json, std::strin
     }
     if (!made.empty())
         result.text += " New mesh(es): " + std::to_string(made.size()) + ".";
+    if (ran.kept > 0)
+        result.data.set("kept", Num(ran.kept));
+    if (ran.unchanged)
+        result.data.set("changed", Num(0));
+    if (const std::string said = RunText(ran); !said.empty())
+        result.text += " " + said;
     if (level != MeshLevel::Mesh)
         result.text += " " + std::to_string(selected) + " " + LevelName(level) + " selected now.";
     return result;
@@ -180,6 +198,29 @@ u32 AxisIndex(Args& args, std::string_view key, u32 fallback, bool fit) {
 
 Vector3f AxisVector(u32 axis) {
     return axis == 0 ? Vector3f{1, 0, 0} : axis == 1 ? Vector3f{0, 1, 0} : Vector3f{0, 0, 1};
+}
+
+/// Axis "fit" (X19): the plane fitted to what the op acts on -- every point of
+/// the offered meshes at the meshes level, the selection's below -- through
+/// its centre, as Make Planar's Best fit. Not `any` when the points fit none.
+SelectionFrame FittedPlane(Offer& offer, MeshLevel level) {
+    PlanarRule rule;
+    rule.facing = 3;
+    if (level != MeshLevel::Mesh)
+        return PlanarStart(offer.Scope(), level, rule);
+    std::vector<Vector3f> points;
+    for (const u32 m : offer.Meshes())
+        if (const PreparedMesh* view = offer.View(m))
+            points.insert(points.end(), view->cast.positions.begin(), view->cast.positions.end());
+    SelectionFrame plane;
+    PlanarPlaneOf(points, Vector3f{0, 0, 0}, rule, plane);
+    return plane;
+}
+
+/// The axis a plane leans on most: what picks the bones that mirror.
+u32 NearestAxis(const Vector3f& normal) {
+    const Vector3f size{std::abs(normal.x), std::abs(normal.y), std::abs(normal.z)};
+    return size.x >= size.y && size.x >= size.z ? 0u : size.y >= size.z ? 1u : 2u;
 }
 
 /// A required, non-zero amount.
@@ -336,8 +377,15 @@ ToolRefusal OpDivide(Args& args, Offer& offer, MeshLevel level, OpRun&) {
 ToolRefusal OpSlice(Args& args, Offer& offer, MeshLevel level, OpRun&) {
     wem::geom::SliceParams params;
     params.origin = args.Vec3("origin").value_or(Vector3f{0, 0, 0});
-    const u32 axis = AxisIndex(args, "axis", 2, false);
+    const u32 axis = AxisIndex(args, "axis", 2, true);
     params.normal = args.Vec3("normal").value_or(AxisVector(axis));
+    if (axis == 3 && args.Ok()) {
+        const SelectionFrame fit = FittedPlane(offer, level);
+        if (!fit.any)
+            return {.viewer = ViewerRefusal::NoPlane};
+        params.origin = args.Vec3("origin").value_or(fit.origin);
+        params.normal = args.Vec3("normal").value_or(fit.axis[2]);
+    }
     params.mode = args.Enum("mode",
                             {{"cut", wem::geom::SliceMode::Cut},
                              {"split", wem::geom::SliceMode::Split},
@@ -364,7 +412,222 @@ ToolRefusal OpDetach(Args& args, Offer& offer, MeshLevel level, OpRun&) {
 }
 
 ToolRefusal OpDuplicate(Args&, Offer& offer, MeshLevel level, OpRun&) {
+    // At the meshes level Duplicate copies the selected meshes: these (MCP-4).
+    if (level == MeshLevel::Mesh) {
+        EditSession& session = offer.Scope().session;
+        session.SetSelectionAsStep([&] { session.MeshPicks().SetAll(offer.Meshes()); });
+    }
     return RunDuplicate(offer.Scope(), level);
+}
+
+// ---- The click tools, each at a point (MCP-4) -------------------------------------
+
+/// The offered mesh (or @p only) and the point of its view nearest @p at.
+std::pair<u32, u32> NearestPoint(Offer& offer, const Vector3f& at, u32 only = wem::kInvalidIndex) {
+    std::pair<u32, u32> best{wem::kInvalidIndex, wem::kInvalidIndex};
+    f32 closest = 0.0f;
+    for (const u32 m : offer.Meshes()) {
+        const PreparedMesh* view = only != wem::kInvalidIndex && m != only ? nullptr : offer.View(m);
+        if (!view)
+            continue;
+        for (u32 v = 0; v < view->cast.positions.size(); ++v) {
+            const f32 span = (view->cast.positions[v] - at).length();
+            const u32 p = view->points.pointOfVertex(v);
+            if (p != wem::kInvalidIndex && (best.first == wem::kInvalidIndex || span < closest)) {
+                best = {m, p};
+                closest = span;
+            }
+        }
+    }
+    return best;
+}
+
+/// The offered mesh and its edge nearest @p at, and how far along it @p at
+/// stands from the edge's first end.
+std::pair<u32, u32> NearestEdge(Offer& offer, const Vector3f& at, bool borders, f32* along = nullptr) {
+    std::pair<u32, u32> best{wem::kInvalidIndex, wem::kInvalidIndex};
+    f32 closest = 0.0f;
+    for (const u32 m : offer.Meshes()) {
+        const PreparedMesh* view = offer.View(m);
+        f32 distance = 0.0f;
+        const u32 e = view ? NearestEdgeOf(*view, at, borders, &distance) : wem::kInvalidIndex;
+        if (e != wem::kInvalidIndex && (best.first == wem::kInvalidIndex || distance < closest)) {
+            best = {m, e};
+            closest = distance;
+        }
+    }
+    if (along && best.first != wem::kInvalidIndex) {
+        const ElementCast& cast = offer.View(best.first)->cast;
+        const Vector3f p = cast.positions[cast.edgeVertex[best.second * 2]];
+        const Vector3f d = cast.positions[cast.edgeVertex[best.second * 2 + 1]] - p;
+        *along = d.length_squared() > 0.0f ? std::clamp((at - p).dot(d) / d.length_squared(), 0.0f, 1.0f) : 0.5f;
+    }
+    return best;
+}
+
+std::optional<Vector3f> PointArg(Args& args, std::string_view key, std::string_view what) {
+    const std::optional<Vector3f> at = args.Vec3(key);
+    if (!at)
+        args.Fail(std::string(key) + " is required: " + std::string(what) + ".");
+    return at;
+}
+
+ToolRefusal OpInsertVertex(Args& args, Offer& offer, MeshLevel, OpRun&) {
+    const std::optional<Vector3f> near = PointArg(args, "near", "a point on the edge to split, [x,y,z]");
+    if (!args.Ok())
+        return {};
+    f32 along = 0.5f;
+    const auto [mesh, edge] = NearestEdge(offer, *near, false, &along);
+    if (mesh == wem::kInvalidIndex)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    // Where the point is, unless t says otherwise.
+    const f32 t = args.Has("t") ? std::clamp(args.Number("t", 0.5f), 0.0f, 1.0f) : along;
+    return RunInsertVertex(offer.Scope(), mesh, edge, t);
+}
+
+ToolRefusal OpTurn(Args& args, Offer& offer, MeshLevel, OpRun&) {
+    const std::optional<Vector3f> near = PointArg(args, "near", "a point on the diagonal to turn, [x,y,z]");
+    if (!args.Ok())
+        return {};
+    u32 mesh = wem::kInvalidIndex;
+    u32 diagonal = wem::kInvalidIndex;
+    f32 closest = 0.0f;
+    for (const u32 m : offer.Meshes()) {
+        const PreparedMesh* view = offer.View(m);
+        if (!view)
+            continue;
+        const ElementCast& cast = view->cast;
+        for (u32 d = 0; d * 2 + 1 < cast.diagonalVertex.size(); ++d) {
+            const Vector3f p = cast.positions[cast.diagonalVertex[d * 2]];
+            const Vector3f q = cast.positions[cast.diagonalVertex[d * 2 + 1]] - p;
+            const f32 t = q.length_squared() > 0.0f ? std::clamp((*near - p).dot(q) / q.length_squared(), 0.0f, 1.0f)
+                                                   : 0.0f;
+            const f32 span = (p + q * t - *near).length();
+            if (mesh == wem::kInvalidIndex || span < closest) {
+                mesh = m;
+                diagonal = d;
+                closest = span;
+            }
+        }
+    }
+    if (mesh == wem::kInvalidIndex)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return RunTurn(offer.Scope(), mesh, diagonal);
+}
+
+ToolRefusal OpEditTriangulation(Args& args, Offer& offer, MeshLevel, OpRun&) {
+    const std::optional<Vector3f> from = PointArg(args, "from", "one corner of the new diagonal, [x,y,z]");
+    const std::optional<Vector3f> to = PointArg(args, "to", "the other corner, on the same polygon, [x,y,z]");
+    if (!args.Ok())
+        return {};
+    const auto [mesh, a] = NearestPoint(offer, *from);
+    if (mesh == wem::kInvalidIndex)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return RunEditTriangulation(offer.Scope(), mesh, a, NearestPoint(offer, *to, mesh).second);
+}
+
+ToolRefusal OpTargetWeld(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    const std::optional<Vector3f> from = PointArg(args, "from", "the vertex (or border edge) that moves, [x,y,z]");
+    const std::optional<Vector3f> onto = PointArg(args, "onto", "the vertex (or border edge) it lands on, [x,y,z]");
+    if (!args.Ok())
+        return {};
+    if (level == MeshLevel::Border) {
+        const auto [mesh, source] = NearestEdge(offer, *from, true);
+        const auto [other, target] = NearestEdge(offer, *onto, true);
+        if (mesh == wem::kInvalidIndex)
+            return {.model = wem::geom::ModelRefusal::EmptySelection};
+        if (other != mesh)
+            return {.model = wem::geom::ModelRefusal::DifferentMeshes};
+        return RunTargetWeld(offer.Scope(), level, mesh, source, target);
+    }
+    const auto [mesh, source] = NearestPoint(offer, *from);
+    if (mesh == wem::kInvalidIndex)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return RunTargetWeld(offer.Scope(), level, mesh, source, NearestPoint(offer, *onto, mesh).second);
+}
+
+/// A Cut's end at @p at in @p view: the vertex there, else a point along the
+/// edge there, else a point inside the face nearest it.
+wem::geom::CutPoint CutPointAt(const PreparedMesh& view, const Vector3f& at, f32 near) {
+    const ElementCast& cast = view.cast;
+    wem::geom::CutPoint point;
+    for (u32 v = 0; v < cast.positions.size(); ++v)
+        if ((cast.positions[v] - at).length() <= near) {
+            point.vertex = v;
+            return point;
+        }
+    f32 distance = 0.0f;
+    const u32 e = NearestEdgeOf(view, at, false, &distance);
+    if (e != wem::kInvalidIndex && distance <= near) {
+        const Vector3f p = cast.positions[cast.edgeVertex[e * 2]];
+        const Vector3f d = cast.positions[cast.edgeVertex[e * 2 + 1]] - p;
+        point.edge = e;
+        point.t = d.length_squared() > 0.0f ? std::clamp((at - p).dot(d) / d.length_squared(), 0.0f, 1.0f) : 0.5f;
+        return point;
+    }
+    // Inside a face: the one whose drawn triangle stands nearest.
+    f32 closest = 0.0f;
+    for (u32 t = 0; t < cast.triangleFace.size(); ++t) {
+        const Vector3f centre = (cast.positions[cast.triangleVertex[t * 3]] +
+                                 cast.positions[cast.triangleVertex[t * 3 + 1]] +
+                                 cast.positions[cast.triangleVertex[t * 3 + 2]]) *
+                                (1.0f / 3.0f);
+        const f32 span = (centre - at).length();
+        if (point.face == wem::geom::kInvalidId || span < closest) {
+            point.face = cast.triangleFace[t];
+            closest = span;
+        }
+    }
+    point.at = at;
+    return point;
+}
+
+ToolRefusal OpCut(Args& args, Offer& offer, MeshLevel, OpRun&) {
+    const std::optional<Vector3f> from = PointArg(args, "from", "where the cut starts, on the surface, [x,y,z]");
+    const std::optional<Vector3f> to = PointArg(args, "to", "where it ends, [x,y,z]");
+    const std::optional<Vector3f> normal = args.Vec3("normal");
+    if (!args.Ok())
+        return {};
+    const u32 mesh = NearestPoint(offer, *from).first;
+    const PreparedMesh* view = mesh == wem::kInvalidIndex ? nullptr : offer.View(mesh);
+    if (!view)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    const ElementCast& cast = view->cast;
+    // Within a thousandth of the mesh's size a point is on a vertex or an edge.
+    Vector3f low{FLT_MAX, FLT_MAX, FLT_MAX};
+    Vector3f high{-FLT_MAX, -FLT_MAX, -FLT_MAX};
+    for (const Vector3f& p : cast.positions) {
+        low = Vector3f{std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+        high = Vector3f{std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+    }
+    const f32 near = std::max((high - low).length() * 1e-3f, 1e-6f);
+    const wem::geom::CutPoint start = CutPointAt(*view, *from, near);
+    const wem::geom::CutPoint end = CutPointAt(*view, *to, near);
+    // The cut's plane holds the segment and the surface's normal under its
+    // start, as a view looking straight down at it would.
+    Vector3f plane = normal.value_or(Vector3f{0, 0, 0});
+    if (!(plane.length() > 1e-12f)) {
+        Vector3f facing{0, 0, 0};
+        f32 closest = FLT_MAX;
+        for (u32 t = 0; t < cast.triangleFace.size(); ++t) {
+            const Vector3f a = cast.positions[cast.triangleVertex[t * 3]];
+            const Vector3f b = cast.positions[cast.triangleVertex[t * 3 + 1]];
+            const Vector3f c = cast.positions[cast.triangleVertex[t * 3 + 2]];
+            const f32 span = ((a + b + c) * (1.0f / 3.0f) - *from).length();
+            if (span < closest) {
+                closest = span;
+                facing = ::whiteout::cross(b - a, c - a);
+            }
+        }
+        plane = ::whiteout::cross(*to - *from, facing);
+    }
+    if (!(plane.length() > 1e-12f)) {
+        args.Fail("the cut has no plane: from and to are one point, or the surface has no area there.");
+        return {};
+    }
+    if (const ToolRefusal opened = BeginCut(offer.Scope(), mesh); opened.Refused())
+        return opened;
+    return RunCutSegment(offer.Scope(), mesh, start, end, plane.normalized());
 }
 
 ToolRefusal OpPolygon(Args&, Offer& offer, MeshLevel level, OpRun&) {
@@ -377,12 +640,24 @@ ToolRefusal OpBridge(Args&, Offer& offer, MeshLevel level, OpRun&) {
 
 ToolRefusal OpSymmetrize(Args& args, Offer& offer, MeshLevel level, OpRun&) {
     // Y by default: a WC3 model's left and right.
-    const u32 axis = AxisIndex(args, "axis", 1, false);
+    u32 axis = AxisIndex(args, "axis", 1, true);
     const bool fromPositive = args.Bool("from_positive", true);
-    const Vector3f origin = args.Vec3("origin").value_or(Vector3f{0, 0, 0});
-    const std::optional<Vector3f> normal = args.Vec3("normal");
+    Vector3f origin = args.Vec3("origin").value_or(Vector3f{0, 0, 0});
+    std::optional<Vector3f> normal = args.Vec3("normal");
     if (!args.Ok())
         return {};
+    EditSession& session = offer.Scope().session;
+    // At the meshes level Symmetrize acts on the selected meshes: these.
+    if (level == MeshLevel::Mesh)
+        session.SetSelectionAsStep([&] { session.MeshPicks().SetAll(offer.Meshes()); });
+    if (axis == 3) {
+        const SelectionFrame fit = FittedPlane(offer, level);
+        if (!fit.any)
+            return {.viewer = ViewerRefusal::NoPlane};
+        origin = args.Vec3("origin").value_or(fit.origin);
+        normal = normal.value_or(fit.axis[2]);
+        axis = NearestAxis(*normal);
+    }
     // A plane turned off the axis is the gizmo's; the axis still picks the bones.
     return RunSymmetrize(offer.Scope(), level, axis, fromPositive, origin,
                          normal                ? normal->normalized()
@@ -391,16 +666,25 @@ ToolRefusal OpSymmetrize(Args& args, Offer& offer, MeshLevel level, OpRun&) {
 }
 
 ToolRefusal OpMirror(Args& args, Offer& offer, MeshLevel, OpRun&) {
-    const u32 axis = AxisIndex(args, "axis", 1, false);
-    const Vector3f origin = args.Vec3("origin").value_or(Vector3f{0, 0, 0});
+    u32 axis = AxisIndex(args, "axis", 1, true);
+    Vector3f origin = args.Vec3("origin").value_or(Vector3f{0, 0, 0});
     const bool copy = args.Bool("copy", false);
     const bool bones = args.Bool("bones", false);
     if (!args.Ok())
         return {};
+    Vector3f normal = AxisVector(axis);
+    if (axis == 3) {
+        const SelectionFrame fit = FittedPlane(offer, MeshLevel::Mesh);
+        if (!fit.any)
+            return {.viewer = ViewerRefusal::NoPlane};
+        origin = args.Vec3("origin").value_or(fit.origin);
+        normal = fit.axis[2];
+        axis = NearestAxis(normal);
+    }
     // Mirror reflects the selected meshes: these, for this call.
     EditSession& session = offer.Scope().session;
     session.SetSelectionAsStep([&] { session.MeshPicks().SetAll(offer.Meshes()); });
-    return RunMirror(offer.Scope(), origin, AxisVector(axis), axis, copy, bones);
+    return RunMirror(offer.Scope(), origin, normal, axis, copy, bones);
 }
 
 ToolRefusal OpPlanar(Args& args, Offer& offer, MeshLevel level, OpRun&) {
@@ -481,12 +765,14 @@ ToolRefusal OpToQuads(Args& args, Offer& offer, MeshLevel level, OpRun&) {
     wem::geom::JoinTrianglesParams params;
     params.faceAngle = args.Number("face_angle_deg", 40.0f) * kDegrees;
     params.shapeAngle = args.Number("shape_angle_deg", 40.0f) * kDegrees;
+    params.delimitFlagged = args.Bool("flagged", true); // the panel's Delimit row (JP-2)
     return BeginToQuads(offer.Scope(), level, params);
 }
 
 ToolRefusal OpToPolygons(Args& args, Offer& offer, MeshLevel level, OpRun&) {
     wem::geom::LimitedDissolveParams params;
     params.angle = args.Number("angle_deg", 5.0f) * kDegrees;
+    params.delimitFlagged = args.Bool("flagged", true);
     return RunToPolygons(offer.Scope(), level, params);
 }
 
@@ -587,12 +873,27 @@ const OpEntry kOps[] = {
     {"mesh_detach", "Detach the selected faces to a new mesh, a copy, or a separate element in place.",
      MeshLevel::Polygon, kFaces, R"("to":{"type":"string","enum":["new_mesh","clone","element"],"default":"new_mesh"})",
      OpDetach, kWrites},
-    {"mesh_duplicate", "Copy the selected faces in place as a shell of their own.", MeshLevel::Polygon, kFaces, "",
-     OpDuplicate, kWrites},
+    {"mesh_duplicate", "Copy the selected faces in place as a shell of their own; at meshes, copy the meshes whole.",
+     MeshLevel::Polygon, kFaces | kMeshes, "", OpDuplicate, kWrites},
     {"mesh_polygon", "Make one face over the selected border vertices, in border order.", MeshLevel::Vertex,
      kVertices | kBorders, "", OpPolygon, kWrites},
     {"mesh_bridge", "Bridge two selected border loops (or two faces) with a band of quads.", MeshLevel::Border,
      kBorders | kFaces, "", OpBridge, kWrites},
+    {"mesh_insert_vertex", "Insert a vertex on the edge nearest a point: where the point is, or at t from the "
+                           "edge's first end.",
+     MeshLevel::Edge, kEdges, R"("near":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"t":{"type":"number","minimum":0,"maximum":1})", OpInsertVertex,
+     kWrites},
+    {"mesh_cut", "Cut the surface from one point to another, through the faces between: a vertex or an edge where a "
+                 "point lies on one, else the face under it; normal is the cut's plane, else square to the surface.",
+     MeshLevel::Vertex, kVertices | kEdges | kFaces,
+     R"("from":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"to":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"normal":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3})", OpCut, kWrites},
+    {"mesh_target_weld", "Weld the vertex nearest from onto the one nearest onto; at borders, the border edge onto "
+                         "the other.",
+     MeshLevel::Vertex, kVertices | kBorders, R"("from":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"onto":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3})", OpTargetWeld, kRemoves},
+    {"mesh_turn", "Turn the drawn diagonal nearest a point to the polygon's other corners.", MeshLevel::Polygon,
+     kFaces | kEdges | kVertices, R"("near":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3})", OpTurn, kWrites},
+    {"mesh_edit_triangulation", "Draw a polygon's diagonal between the corners nearest from and to.",
+     MeshLevel::Polygon, kFaces | kEdges | kVertices, R"("from":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"to":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3})", OpEditTriangulation, kWrites},
     {"mesh_symmetrize", "Make one side the mirror of the other across an axis plane (y: left and right).",
      MeshLevel::Mesh, kMeshes | kVertices | kEdges | kFaces,
      R"("axis":{"type":"string","enum":["x","y","z","fit"],"default":"y"},"from_positive":{"type":"boolean","default":true},"origin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"normal":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3})",
@@ -612,13 +913,15 @@ const OpEntry kOps[] = {
     {"mesh_retriangulate", "Re-cut each polygon's triangles for the best shape; no face count changes.",
      MeshLevel::Mesh, kMeshes | kFaces, "", OpRetriangulate, kWrites},
     {"mesh_to_quads", "Join triangle pairs into quads where the shape allows.", MeshLevel::Mesh, kMeshes | kFaces,
-     R"("face_angle_deg":{"type":"number","minimum":0,"maximum":180,"default":40},"shape_angle_deg":{"type":"number","minimum":0,"maximum":180,"default":40})",
+     R"("face_angle_deg":{"type":"number","minimum":0,"maximum":180,"default":40},"shape_angle_deg":{"type":"number","minimum":0,"maximum":180,"default":40},"flagged":{"type":"boolean","default":true,"description":"Never join across a seam or a sharp edge."})",
      OpToQuads, kWrites},
     {"mesh_to_polygons", "Dissolve the edges between nearly flat faces into larger polygons.", MeshLevel::Mesh,
-     kMeshes | kFaces, R"("angle_deg":{"type":"number","minimum":0,"maximum":180,"default":5})", OpToPolygons,
+     kMeshes | kFaces,
+     R"("angle_deg":{"type":"number","minimum":0,"maximum":180,"default":5},"flagged":{"type":"boolean","default":true,"description":"Never dissolve a seam or a sharp edge."})",
+     OpToPolygons,
      kWrites},
     {"mesh_subdivide", "Subdivide the meshes (or the selected faces): one quad per corner; Catmull-Clark rounds, "
-                       "linear keeps the shape. Sharp edges hold with creases.",
+                       "linear keeps the shape. Creased edges hold.",
      MeshLevel::Mesh, kMeshes | kFaces,
      R"("levels":{"type":"integer","minimum":1,"maximum":4,"default":1},"scheme":{"type":"string","enum":["catmull_clark","linear"],"default":"catmull_clark"},"creases":{"type":"boolean","default":true})",
      OpSubdivide, kWrites},
@@ -794,6 +1097,62 @@ void RenameMesh(EditSession& session, u32 mesh, const std::string& name) {
         session.Commit(std::move(edit));
 }
 
+/// The Mesh level's form as a verb (MSH-10): each field given written to every
+/// mesh named, as the form writes it, in one entry.
+CommandResult MeshEdit(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::vector<u32> meshes = MeshesArg(args, session);
+    const std::string name = args.String("name");
+    const std::optional<Vector3f> colour = args.Vec3("colour");
+    const bool alpha = args.Has("alpha");
+    const f32 alphaValue = args.Number("alpha", 1.0f);
+    const bool group = args.Has("selection_group");
+    const f32 groupValue = args.Number("selection_group", 0.0f);
+    if (!args.Ok())
+        return args.Failed();
+    if (meshes.empty())
+        return CommandResult::Fail("no mesh named; mesh is a handle or a list.");
+    if (args.Has("name") && name.empty())
+        return CommandResult::Fail("name is empty; a mesh needs one.");
+    if (alpha && !(alphaValue >= 0.0f && alphaValue <= 1.0f))
+        return CommandResult::Fail("alpha is 0 (hidden) to 1.");
+    if (group && !(groupValue >= 0.0f && groupValue <= 65535.0f))
+        return CommandResult::Fail("selection_group is 0 to 65535.");
+    const auto bit = [](u32 word, u32 mask, bool on) { return on ? (word | mask) : (word & ~mask); };
+    wem::Model& model = session.Document().models[session.ModelIndex()];
+    std::vector<MeshPropsEdit::Change> captured = CaptureMeshPropsOf(model, meshes);
+    WriteMeshProps(model, meshes, [&](MeshProps& p) {
+        if (!name.empty())
+            p.name = name;
+        if (colour)
+            p.tint.color = *colour;
+        if (alpha)
+            p.tint.alpha = alphaValue;
+        if (args.Has("hidden"))
+            p.tint.hidden = args.Bool("hidden", false);
+        if (args.Has("unselectable"))
+            p.flags.selection =
+                bit(p.flags.selection, wem::GeosetFlags::kUnselectable, args.Bool("unselectable", false));
+        if (args.Has("drop_shadow"))
+            p.flags.animation = bit(p.flags.animation, wem::GeosetFlags::kDropShadow, args.Bool("drop_shadow", false));
+        if (group)
+            p.selectionGroup = static_cast<u16>(groupValue);
+    });
+    MeshPropsEdit edit = MakeMeshPropsEdit(model, std::move(captured));
+    CommandResult out;
+    const usize changed = edit.changes.size();
+    if (edit.empty()) {
+        out.text = "Nothing changed: the meshes already had those values.";
+    } else {
+        session.Commit(std::move(edit));
+        out.text = "Set " + std::to_string(changed) + " mesh(es).";
+    }
+    out.data.set("meshes", HandleList(session, HandleKind::Mesh, meshes));
+    out.data.set("changed", Num(static_cast<f64>(changed)));
+    return out;
+}
+
 std::optional<std::vector<Vector3f>> Triples(Args& args, const json::Value* list, std::string_view key) {
     std::vector<Vector3f> out;
     if (!list || list->isNull())
@@ -856,6 +1215,10 @@ CommandResult MeshCreate(CommandContext& context, const json::Value& json) {
     const std::optional<u32> bone = args.OptionalHandle(HandleKind::Node, "bone");
     if (!args.Ok())
         return args.Failed();
+    // Skin weighs bones alone: a helper or an attachment carries no vertex (CRM-2).
+    if (const wem::NodeTree* nodes = session.Nodes();
+        bone && nodes && (*bone >= nodes->nodes.size() || nodes->nodes[*bone].kind != wem::NodeKind::Bone))
+        return CommandResult::Fail("bone names a node that is not a bone; a mesh binds to bones. Nothing was made.");
     if (primitive.empty() == !args.Has("positions"))
         return CommandResult::Fail("Give primitive (box, plane, cylinder, cone, sphere, lathe) or positions and "
                                    "faces, not both.");
@@ -884,7 +1247,8 @@ CommandResult MeshCreate(CommandContext& context, const json::Value& json) {
         const u32 before = static_cast<u32>(model.meshes.size());
         Offer offer(context, into ? std::vector<u32>{*into} : std::vector<u32>{});
         const ToolRefusal refused =
-            RunMadeMesh(offer.Scope(), std::move(shape), at, into ? PrimitiveTo::Shell : PrimitiveTo::NewMesh);
+            RunMadeMesh(offer.Scope(), std::move(shape), at, into ? PrimitiveTo::Shell : PrimitiveTo::NewMesh,
+                        into && material ? *material : wem::kInvalidIndex);
         if (refused.Refused())
             return CommandResult::Fail(RefusalText(refused));
         made = into ? *into : before;
@@ -901,10 +1265,22 @@ CommandResult MeshCreate(CommandContext& context, const json::Value& json) {
                                              PrimitiveKind::Box);
         wem::geom::PrimitiveParams params;
         params.size = Vector3f{10.0f, 10.0f, 10.0f};
-        if (const json::Value* size = args.Raw("size"); size && size->isNumber())
+        const bool round = kind != PrimitiveKind::Box && kind != PrimitiveKind::Plane;
+        if (const json::Value* size = args.Raw("size"); size && size->isNumber()) {
             params.size = Vector3f{size->asF32(), size->asF32(), size->asF32()};
-        else if (const std::optional<Vector3f> given = args.Vec3("size"))
+        } else if (const std::optional<Vector3f> given = args.Vec3("size")) {
             params.size = *given;
+            // The schema's [radius, radius, height]; the kernel takes half the
+            // height, as a box's half-extent (PRM-6).
+            if (round)
+                params.size.z *= 0.5f;
+        }
+        // Every extent the shape is measured by is above 0 (PRM-7): the kernel
+        // takes a magnitude, and a box of -5 is not what was asked for.
+        const bool sized = params.size.x > 0.0f && (kind == PrimitiveKind::Plane || params.size.z > 0.0f) &&
+                           (round || params.size.y > 0.0f);
+        if (!sized)
+            return CommandResult::Fail("size must be above 0 in every extent the shape has. Nothing was made.");
         params.sides = static_cast<u32>(std::clamp(args.Number("sides", 12.0f), 3.0f, 256.0f));
         params.segments = static_cast<u32>(std::clamp(args.Number("segments", 1.0f), 1.0f, 256.0f));
         const Vector3f at = args.Vec3("at").value_or(Vector3f{0, 0, 0});
@@ -914,7 +1290,8 @@ CommandResult MeshCreate(CommandContext& context, const json::Value& json) {
         const u32 before = static_cast<u32>(model.meshes.size());
         Offer offer(context, into ? std::vector<u32>{*into} : std::vector<u32>{});
         const ToolRefusal refused =
-            RunPrimitive(offer.Scope(), kind, params, at, into ? PrimitiveTo::Shell : PrimitiveTo::NewMesh);
+            RunPrimitive(offer.Scope(), kind, params, at, into ? PrimitiveTo::Shell : PrimitiveTo::NewMesh,
+                         into && material ? *material : wem::kInvalidIndex);
         if (refused.Refused())
             return CommandResult::Fail(RefusalText(refused));
         made = into ? *into : before;
@@ -968,7 +1345,9 @@ CommandResult MeshCreate(CommandContext& context, const json::Value& json) {
         if (SkinEdit edit = MakeSkinEdit(model, std::move(capture)); !edit.empty())
             session.Commit(std::move(edit));
     }
-    if (material && !primitive.empty() && made < model.meshes.size()) {
+    // A shell wore its material as it went in; the host's own faces keep theirs
+    // (PRM-5). A mesh of its own wears it whole.
+    if (material && fresh && !primitive.empty() && made < model.meshes.size()) {
         std::vector<SectionRef> sections;
         for (u32 s = 0; s < model.meshes[made].sections.size(); ++s)
             sections.push_back({made, s});
@@ -1004,13 +1383,19 @@ CommandResult MeshClip(CommandContext& context, const json::Value& json) {
     if (const json::Value* where = args.Raw("where"); where && !where->isNull()) {
         ToolOptionsScope options(session);
         Offer offer(context, meshes);
+        // A read-only verb: the faces are picked to be copied and the picks put
+        // back, with nothing journalled (CLP-11).
+        const ElementSelections held = session.ElementPicks();
         std::string error;
-        const std::optional<usize> chosen = SelectWhere(session, offer, MeshLevel::Polygon, *where, error);
+        const std::optional<usize> chosen =
+            SelectWhere(session, offer, MeshLevel::Polygon, *where, error, /*journal=*/false);
+        if (chosen && *chosen != 0)
+            copied = CopyToClipboard(offer.Scope(), MeshLevel::Polygon);
+        session.ElementPicksToChange() = held;
         if (!chosen)
             return CommandResult::Fail(error);
         if (*chosen == 0)
             return CommandResult::Fail("where matched no faces; nothing was copied.");
-        copied = CopyToClipboard(offer.Scope(), MeshLevel::Polygon);
     } else {
         const wem::Model& model = session.Document().models[session.ModelIndex()];
         std::vector<CopiedMesh> taken;
@@ -1168,7 +1553,7 @@ void RegisterMeshCommands(CommandRegistry& r) {
             "angle_deg":{"type":"number","minimum":1,"maximum":360,"default":360,"description":"Lathe: the sweep; under 360 leaves it open."},
             "caps":{"type":"boolean","default":true,"description":"Lathe: close a full turn's ends that stop off the axis."},
             "axis":{"type":"string","enum":["x","y","z"],"default":"z","description":"Lathe: the axis it turns about."},
-            "size":{"description":"Box and plane: half-extents [x, y, z] or one number. Cylinder, cone, sphere: [radius, radius, height]."},
+            "size":{"description":"Above 0. Box and plane: half-extents [x, y, z] or one number. Cylinder, cone, sphere: [radius, radius, height], or one number for the radius (as tall as it is wide)."},
             "sides":{"type":"integer","minimum":3,"maximum":256,"default":12},
             "segments":{"type":"integer","minimum":1,"maximum":256,"default":1},
             "at":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
@@ -1180,9 +1565,22 @@ void RegisterMeshCommands(CommandRegistry& r) {
             "crease_angle_deg":{"type":"number","minimum":0,"maximum":180,"default":60},
             "name":{"type":"string"},
             "material":{"type":"string","description":"A material handle."},
-            "bone":{"type":"string","description":"Bind the mesh whole to this node; the first bone when absent."}},
+            "bone":{"type":"string","description":"Bind the mesh whole to this bone; the first bone when absent."}},
             "additionalProperties":false})",
           {}, MeshCreate);
+    r.Add("mesh_edit", "Set meshes' fields as the Mesh level's form does: name, colour, alpha (0 hides), hidden, "
+                       "unselectable, drop shadow and selection group, on every section. One undo step.",
+          R"({"type":"object","properties":{
+            "mesh":{"description":"A mesh handle or a list."},
+            "name":{"type":"string"},
+            "colour":{"type":"array","items":{"type":"number","minimum":0,"maximum":1},"minItems":3,"maxItems":3,"description":"The static colour, red first."},
+            "alpha":{"type":"number","minimum":0,"maximum":1,"description":"The opacity; 0 hides the mesh, as the file does."},
+            "hidden":{"type":"boolean"},
+            "unselectable":{"type":"boolean","description":"The game's click skips it."},
+            "drop_shadow":{"type":"boolean"},
+            "selection_group":{"type":"integer","minimum":0,"maximum":65535}},
+            "required":["mesh"],"additionalProperties":false})",
+          {.idempotent = true}, MeshEdit);
     r.Add("mesh_clip", "Copy meshes to the clipboard, or the faces where picks in them, with the bones they are "
                        "skinned to (and every node above), their animation and the materials and textures they "
                        "use, for mesh_paste in this document or another one.",
@@ -1199,7 +1597,7 @@ void RegisterMeshCommands(CommandRegistry& r) {
                         "they use, link names this model's of the same name. One undo step.",
           R"({"type":"object","properties":{
             "materials":{"type":"string","enum":["copy","link"],"default":"copy"},
-            "bones":{"type":"string","enum":["new_bone","copy","assign"],"description":"Default: assign when every bone has one of its name here, else copy."},
+            "bones":{"type":"string","enum":["new_bone","copy","assign"],"description":"Default: assign when every bone has one of its name here or the rigs differ, else copy."},
             "assign":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string","description":"A bone the clipboard's meshes are skinned to, by name."},"to":{"type":"string","description":"A bone of this model."}},"required":["from","to"]}}},
             "additionalProperties":false})",
           {}, MeshPaste);

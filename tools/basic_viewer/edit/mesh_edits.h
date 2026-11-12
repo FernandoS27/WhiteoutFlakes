@@ -19,6 +19,7 @@
 #include <whiteout/models/wem/document.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -34,9 +35,11 @@ struct MeshProps {
     wem::GeosetTint tint;
     wem::GeosetFlags flags;
     u16 selectionGroup = 0;
-    /// The section's name and the mesh's, which `fromMdx` sets alike and the
-    /// form writes alike.
+    /// The first section's name, which the form shows and a rename writes to
+    /// the mesh as well: `fromMdx` sets the two alike.
     std::string name;
+    /// The mesh's own, which an `.m3` mesh keeps apart from its section's.
+    std::string meshName;
     /// 0, or `wem::kAllLods`: a document holds no other level (EDIT_MODE_MODELLING_DESIGN.md §8).
     u32 lodLevel = 0;
 
@@ -46,8 +49,12 @@ struct MeshProps {
 /// @p mesh's fields, read off its first section. A mesh with none reads the
 /// defaults, which is what `toMdx` writes for it.
 MeshProps CaptureMeshProps(const wem::Mesh& mesh);
-/// Write @p props onto @p mesh (its first section, and the mesh's own name and
-/// level of detail), in the import's representation.
+/// What the form wrote, @p was to @p props: each field that moved, on every
+/// section (a rename on the first and the mesh), the rest left as each section
+/// has it. @p alphaWritten: the form wrote the alpha, moved or not, which shows
+/// a hidden geoset or hides one at 0 -- the file's alpha 0 IS its hiding.
+void WriteMeshFields(wem::Mesh& mesh, const MeshProps& was, MeshProps props, bool alphaWritten);
+/// Write @p props onto @p mesh, as the form would from what it holds now.
 void ApplyMeshProps(wem::Mesh& mesh, const MeshProps& props);
 
 /// One gesture of the form, across every mesh it wrote.
@@ -56,6 +63,10 @@ struct MeshPropsEdit {
         u32 mesh = wem::kInvalidIndex;
         MeshProps before;
         MeshProps after;
+        /// Every section whole, which the form writes all of: put back as they
+        /// were, each keeps what it had of its own.
+        std::vector<wem::MeshSection> sectionsBefore;
+        std::vector<wem::MeshSection> sectionsAfter;
     };
     std::vector<Change> changes;
 
@@ -78,9 +89,15 @@ void WriteMeshProps(wem::Model& model, const std::vector<u32>& meshes, Change ch
     for (const u32 m : meshes) {
         if (m >= model.meshes.size())
             continue;
-        MeshProps props = CaptureMeshProps(model.meshes[m]);
+        const MeshProps was = CaptureMeshProps(model.meshes[m]);
+        MeshProps props = was;
         change(props);
-        ApplyMeshProps(model.meshes[m], props);
+        // Whether the change writes the alpha at all, to the value it had or
+        // not: run again over an alpha no form writes (MSH-8).
+        MeshProps probe = was;
+        probe.tint.alpha = -1.0f;
+        change(probe);
+        WriteMeshFields(model.meshes[m], was, std::move(props), probe.tint.alpha >= 0.0f);
     }
 }
 
@@ -105,18 +122,28 @@ struct MeshAxisState {
         u32 node = 0;
         std::vector<u32> sections;
     };
-    /// A soft channel's body, as its `sub` holds it: a removal that takes a
-    /// body's last mesh takes the body, and clears the subs that named it.
-    struct SoftChannel {
+    /// A physics channel's record, as its `sub` holds it: a removal or merge
+    /// that takes a cloth's cage or a body's last mesh takes the record, and
+    /// clears the subs that named it.
+    struct PhysicsChannel {
         u32 channel = 0; ///< Index in the channel table.
         u32 sub = 0;
+    };
+    /// The raw `geosetId` an MDX bone keeps (`fromMdx`), which names a mesh.
+    struct RawGeoset {
+        u32 node = 0;
+        i64 value = 0;
     };
     std::vector<Section> sections;
     std::vector<Gate> gates;
     std::vector<Shape> shapes;
-    /// The soft bodies, which name meshes, parts of them and places on them.
-    std::vector<wem::SoftBody> soft;
-    std::vector<SoftChannel> softChannels;
+    /// The physics, which names meshes and sections of them: the cloths and
+    /// their cages, the fracture rigs' sources and pieces, the soft bodies.
+    wem::PhysicsSet physics;
+    std::vector<PhysicsChannel> physicsChannels;
+    /// The cloth each pose stage previews.
+    std::vector<u32> stageCloths;
+    std::vector<RawGeoset> rawGeosets;
 };
 MeshAxisState CaptureMeshAxis(const wem::Model& model);
 void RestoreMeshAxis(wem::Model& model, const MeshAxisState& state);
@@ -149,7 +176,7 @@ enum class MergeRefusal : u8 {
     Lod,      ///< One every-level mesh and one LOD 0 mesh.
     Sections, ///< A mesh of more than one section.
     Gate,     ///< Sections shown and hidden by different nodes.
-    Vertices, ///< More than 65,536 vertices in the geoset `toMdx` would write.
+    Vertices, ///< More than 65,535 vertices in the geoset `toMdx` would write.
     Groups,   ///< More than 256 bone sets, where the groups are the skin (v800).
     Palette,  ///< More than 256 bones in one palette.
     Other,    ///< WEM refused for a reason with no key of its own.
@@ -232,6 +259,12 @@ struct MeshRemoveEdit {
     std::vector<Track> tracks;
     MeshAxisState axisBefore;
     MeshAxisState axisAfter;
+    /// The tab's geoset view as the removal found it, which the session takes
+    /// at the commit: its undo hides, freezes and sees through the meshes it
+    /// gives back as they were (MDL-3).
+    std::vector<i32> hiddenBefore;
+    std::vector<i32> frozenBefore;
+    std::vector<i32> seeThroughBefore;
 
     bool empty() const {
         return meshes.empty();
