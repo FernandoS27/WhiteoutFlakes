@@ -35,7 +35,7 @@ class WowPhysicsWorld;
 //
 // Viewer-unique behavior — focus actor tracking, sequence-name caches, camera
 // presets and preset activation, walk-drift, sequence pickers — does NOT live
-// here. Hosts (basic_viewer, max_plugin) own those concerns and drive the
+// here. Hosts (editor, max_plugin) own those concerns and drive the
 // renderer through Loader().SpawnUnit / Actor field mutators / Camera().
 class SceneManager {
 public:

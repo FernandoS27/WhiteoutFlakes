@@ -58,7 +58,7 @@ function(wdx_add_test TARGET)
 endfunction()
 
 # A test that drives the editor: it links the edit layer (WhiteoutFlakesEditCore,
-# every device-free source under tools/basic_viewer/edit/) rather than naming
+# every device-free source under tools/editor/edit/) rather than naming
 # those sources, so each is compiled once for the whole suite. A viewer source
 # outside that library is still named here, by the test that needs it.
 function(wdx_add_edit_test TARGET)
@@ -131,10 +131,10 @@ wdx_add_test(wc3_art_tier_test wc3_art_tier_test.cpp)
 # (settings_ini.cpp) is deliberately NOT here: that one links RenderService,
 # which would drag a gfx backend into a device-free test.
 wdx_add_edit_test(settings_ini_test settings_ini_test.cpp
-                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/settings_io.cpp"
-                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/storage_explorer_ini.cpp")
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/settings_io.cpp"
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/storage_explorer_ini.cpp")
 target_include_directories(settings_ini_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/model_explorer"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
@@ -144,11 +144,11 @@ target_include_directories(settings_ini_test PRIVATE
 # TUs link nothing, so this is a G0 test with no device and no corpus.
 # settings_io.cpp comes along for SettingsIniPath(), which export_ini.cpp uses.
 wdx_add_test(export_recipe_test export_recipe_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/capture/export_recipe.cpp"
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/capture/export_ini.cpp"
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/settings_io.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/capture/export_recipe.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/capture/export_ini.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/settings_io.cpp")
 target_include_directories(export_recipe_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
 # The 11 UI catalogs against AGENTS.md's i18n rules: one key set, UTF-8 with
 # no BOM, and per key the printf conversions and ImGui ids English has.
@@ -171,22 +171,22 @@ target_compile_definitions(viewport_profile_test PRIVATE
     WDX_LANG_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/lang")
 # A PopcornFX emitter's animation-visibility guide, as the Nodes form edits it.
 wdx_add_edit_test(corn_guide_test corn_guide_test.cpp)
-target_include_directories(corn_guide_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer")
+target_include_directories(corn_guide_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/editor")
 # What a Warcraft III event object plays: the game tables' rows found by what is
 # typed, and a pick written without taking the node's own name.
 wdx_add_edit_test(event_objects_test event_objects_test.cpp)
-target_include_directories(event_objects_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer")
+target_include_directories(event_objects_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/editor")
 # G1 — the edit kernel: the pose delta and the pivot re-derive. The important one.
 wdx_add_edit_test(node_edit_test node_edit_test.cpp)
 # G8 — creation and the property edits, and the journal stepping through three
 # kinds of entry in both directions; and Create's types, their working defaults
 # and what each click measures (§11.9).
 wdx_add_edit_test(node_create_test node_create_test.cpp
-                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_create.cpp")
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/node_create.cpp")
 # File ▸ New: that a model made from nothing is one §1.1's predicate OPENS —
 # in every profile the prompt offers, and nowhere else (EDIT_MODE_DESIGN.md §1.3).
 wdx_add_edit_test(model_create_test model_create_test.cpp
-                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_create.cpp")
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/node_create.cpp")
 # G9 — removal: the one edit that renumbers the tree, and every referencer
 # (skin, sections, channels, clip events) that has to follow it.
 wdx_add_edit_test(node_remove_test node_remove_test.cpp)
@@ -217,7 +217,7 @@ wdx_add_edit_test(node_copy_test node_copy_test.cpp)
 # Don't Copy linking by name, a paste back home, and every undo whole; a mesh
 # with its bones copied, swapped for the target's, or on a new one (Create's).
 wdx_add_edit_test(node_clipboard_test node_clipboard_test.cpp
-                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_create.cpp")
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/node_create.cpp")
 # G-W3 — the ring's geometry: which sector a pointer is in. Header-only apart
 # from ImGui, and it needs no ImGui context.
 wdx_add_test(wheel_geometry_test wheel_geometry_test.cpp
@@ -226,13 +226,13 @@ wdx_add_test(wheel_geometry_test wheel_geometry_test.cpp
 target_include_directories(wheel_geometry_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
 # G3 — §7's picking rules, over points somebody else projected.
 wdx_add_test(node_pick_test node_pick_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_pick.cpp"
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/drag_region.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/node_pick.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/drag_region.cpp")
 # G7 — §5.2's node bodies: the world-space geometry the scene is handed, which
 # is what the depth buffer then hides half of.
 # And the picker over them, which reads ImGui's types and so is not in the core.
 wdx_add_edit_test(node_shapes_test node_shapes_test.cpp
-                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_pick.cpp")
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/node_pick.cpp")
 wdx_add_edit_test(bone_display_test bone_display_test.cpp)
 # G11 — the Materials workspace (EDIT_MODE_MATERIALS_DESIGN.md §14): make, copy,
 # name and delete materials and textures, each undone to byte-identical
@@ -242,7 +242,7 @@ wdx_add_edit_test(bone_display_test bone_display_test.cpp)
 wdx_add_edit_test(game_names_test game_names_test.cpp)
 target_compile_definitions(game_names_test PRIVATE WDX_SOURCE_DIR="${WhiteoutFlakes_SOURCE_DIR}")
 wdx_add_edit_test(material_edits_test material_edits_test.cpp
-                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_create.cpp")
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/node_create.cpp")
 # The TVAnim Editor's device-free half (EDIT_MODE_TVANIM_PLAN.md §7): the solve
 # against the matrix the renderer composes, the gesture's one entry, Remove and
 # Convert to Keys as one undo step each, a material with no block, and a track
@@ -296,7 +296,7 @@ target_link_libraries(physics_problems_test PRIVATE WhiteoutFlakesConvert)
 # G-W — the Physics wheel's rings, and the Select and View verbs the keys share
 # with it (EDIT_MODE_PHYSICS_REDESIGN.md §9).
 wdx_add_edit_test(physics_wheel_test physics_wheel_test.cpp
-                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_wheel_commands.cpp")
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/physics_wheel_commands.cpp")
 # G-C and G-E — the Create tab's verbs (EDIT_MODE_PHYSICS_REDESIGN.md §7), each
 # one entry that undoes to the byte.
 wdx_add_edit_test(physics_create_test physics_create_test.cpp)
@@ -312,7 +312,7 @@ wdx_add_edit_test(material_preview_test material_preview_test.cpp)
 # G1 and the clock: the stage document and the helpers the stage, the panel
 # and the keyed drags share, device-free.
 wdx_add_edit_test(effect_stage_test effect_stage_test.cpp
-                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_create.cpp")
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/node_create.cpp")
 # G5 — the gizmos' math against the particle runtime itself: the area's axes,
 # the cone's latitude, the line emitter's fan, the flight path and the squares;
 # G9 — the Paths lens's back-projected birth against the sim.
@@ -343,37 +343,37 @@ wdx_add_edit_test(skin_edits_test skin_edits_test.cpp)
 # gesture, and how a gesture over several meshes replaces once.
 wdx_add_edit_test(skin_select_test skin_select_test.cpp)
 target_include_directories(skin_select_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
 # G-U2 - asking before destroying: which commands ask, and only when they would
 # rewrite weights on points nobody pointed at.
 wdx_add_edit_test(skin_ask_test skin_ask_test.cpp)
 target_include_directories(skin_ask_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
 # G-U4 - the bone palette as a tree: its order, the path rows, Used, the filter,
 # the folds, and where the arrow keys walk.
 wdx_add_edit_test(skin_bone_tree_test skin_bone_tree_test.cpp)
 target_include_directories(skin_bone_tree_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
 # G-U5 - the Skin wheel's rings: the eight sectors of each in order, what
 # refuses and stays up, Bones Here's order, and that every id can be run.
 wdx_add_edit_test(skin_wheel_test skin_wheel_test.cpp
-                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_wheel_commands.cpp")
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/skin_wheel_commands.cpp")
 target_include_directories(skin_wheel_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
 # The Mesh wheel's rings: the eight sectors of each level in order, the
 # directions every ring shares, what refuses with nothing selected, and the plane
 # and axis arguments no other control reaches.
 wdx_add_edit_test(mesh_wheel_test mesh_wheel_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_wheel_commands.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/mesh_wheel_commands.cpp")
 target_include_directories(mesh_wheel_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
 # SK4, the organic tools - a dab is the command it applies, Connected stops at
@@ -407,7 +407,7 @@ wdx_add_test(tpose_test tpose_test.cpp)
 # reflection on the whole document.
 wdx_add_edit_test(tpose_edits_test tpose_edits_test.cpp)
 target_include_directories(tpose_edits_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src"
                            "${WhiteoutFlakes_SOURCE_DIR}/externals/WhiteoutLib/src")
@@ -415,7 +415,7 @@ target_include_directories(tpose_edits_test PRIVATE
 # pose, the press that empties it, the gestures, take the change, a clip frame.
 wdx_add_edit_test(repose_edits_test repose_edits_test.cpp)
 target_include_directories(repose_edits_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src"
                            "${WhiteoutFlakes_SOURCE_DIR}/externals/WhiteoutLib/src")
@@ -424,7 +424,7 @@ target_include_directories(repose_edits_test PRIVATE
 # influences. Reads the install and skips without one.
 wdx_add_edit_test(repose_mesh_test repose_mesh_test.cpp)
 target_include_directories(repose_mesh_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src"
                            "${WhiteoutFlakes_SOURCE_DIR}/externals/WhiteoutLib/src")
@@ -435,19 +435,19 @@ wdx_add_test(rebind_test rebind_test.cpp)
 # `MdxHierarchy` before and after, a millisecond at a time.
 wdx_add_test(tpose_render_test tpose_render_test.cpp)
 target_include_directories(tpose_render_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
 # BO3 — a carrier's bind turn written as keys, read back by `MdxHierarchy`
 # a millisecond at a time (EDIT_MODE_BIND_ORIENTATION_PLAN.md).
 wdx_add_test(bind_orientation_test bind_orientation_test.cpp)
 target_include_directories(bind_orientation_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
 wdx_add_edit_test(tpose_record_test tpose_record_test.cpp)
 target_include_directories(tpose_record_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src"
                            "${WhiteoutFlakes_SOURCE_DIR}/externals/WhiteoutLib/src")
@@ -457,7 +457,7 @@ target_include_directories(tpose_record_test PRIVATE
 # the shared CASC storage and skips without one.
 wdx_add_edit_test(tpose_canon_test tpose_canon_test.cpp)
 target_include_directories(tpose_canon_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
 # EDIT_MODE_AUTO_IK_PLAN.md A2 — the rig record in WEM: its round trip, an older
@@ -469,7 +469,7 @@ target_include_directories(rig_record_test PRIVATE
 wdx_add_test(rig_detect_test rig_detect_test.cpp)
 wdx_add_edit_test(rig_corpus_test rig_corpus_test.cpp)
 target_include_directories(rig_corpus_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
 wdx_add_test(gizmo_math_test gizmo_math_test.cpp
@@ -576,8 +576,8 @@ wdx_add_edit_test(extent_edits_test extent_edits_test.cpp)
 # The commands themselves are in the edit layer; these are the two sources
 # beside it that they call.
 set(WDX_COMMAND_SOURCES
-    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_create.cpp"
-    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/localization.cpp")
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/node_create.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp")
 # G-S6 runs `clip_sc2` through the registry, which reaches every command.
 target_sources(sc2_entry_test PRIVATE ${WDX_COMMAND_SOURCES})
 target_link_libraries(sc2_entry_test PRIVATE WhiteoutFlakesConvert)
@@ -589,19 +589,19 @@ wdx_add_edit_test(tool_fields_test tool_fields_test.cpp)
 # ImGui context: the release frame names the field it deactivated, so the
 # amount it carries has to be the one on screen (UX §3).
 wdx_add_edit_test(tool_caddy_test tool_caddy_test.cpp
-                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/tool_caddy.cpp"
-                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/hotkeys.cpp"
-                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/localization.cpp"
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/tool_caddy.cpp"
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/hotkeys.cpp"
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp"
                   "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_ribbon.cpp")
 # The command keys: the table, its text in the ini, and where two collide.
 wdx_add_test(hotkeys_test hotkeys_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/hotkeys.cpp"
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/localization.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/hotkeys.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp")
 # The mouse's setup: where each button's press and release go, and its ini.
 wdx_add_test(mouse_setup_test mouse_setup_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/mouse_setup.cpp"
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/hotkeys.cpp"
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/localization.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/mouse_setup.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/hotkeys.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp")
 # What each tool asks for, step by step: the click order the node editor set
 # (EDIT_MODE_MODELLING_UX_DESIGN.md §2).
 wdx_add_edit_test(mesh_steps_test mesh_steps_test.cpp)
@@ -641,25 +641,25 @@ target_include_directories(uv_workflow_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR
 # U8: the UV wheel's rings -- the fixed directions, what each level lacks,
 # what refuses with nothing selected (EDIT_MODE_UV_PLAN.md §13.5).
 wdx_add_edit_test(uv_wheel_test uv_wheel_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_wheel_commands.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/uv_wheel_commands.cpp")
 target_include_directories(uv_wheel_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
 # The Normals wheel's rings (EDIT_MODE_NORMALS_DESIGN.md §12): one ring whatever
 # is selected, and each entry dim exactly where its command would refuse.
 wdx_add_edit_test(normals_wheel_test normals_wheel_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/normals_wheel_commands.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/normals_wheel_commands.cpp")
 target_include_directories(normals_wheel_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
 # The colour themes (Preferences > Themes): each one's colours stay apart for
 # the eye it is for, under a simulation of that eye.
 wdx_add_test(color_theme_test color_theme_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/color_theme.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/color_theme.cpp")
 target_include_directories(color_theme_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
 # The interface's two themes, which a colour theme goes with either of: the
@@ -678,7 +678,7 @@ wdx_add_edit_test(uv_pick_test uv_pick_test.cpp)
 # The UV window's gizmo without ImGui: which handle a point is on, and what a
 # drag from each one means (EDIT_MODE_UV_DESIGN.md §7.1).
 wdx_add_test(uv_gizmo_test uv_gizmo_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/uv_gizmo.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/uv_gizmo.cpp")
 foreach(_edit_test edit_session_test viewport_profile_test node_edit_test node_create_test node_remove_test
                    node_commands_test node_copy_test node_clipboard_test facefx_archive_test
                    node_link_test node_pick_test node_shapes_test node_emphasis_test bone_display_test
@@ -693,7 +693,7 @@ foreach(_edit_test edit_session_test viewport_profile_test node_edit_test node_c
                    uv_sets_test uv_transfer_test uv_edits_test uv_tools_test uv_workflow_test uv_pick_test
                    uv_gizmo_test)
     target_include_directories(${_edit_test} PRIVATE
-                               "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                               "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                                "${WhiteoutFlakes_SOURCE_DIR}/src")
 endforeach()
@@ -703,32 +703,32 @@ endforeach()
 # (tests/data/viewer_cli_characterisation.txt), the run-mode precedence and
 # the generated help.
 wdx_add_test(viewer_cli_options_test viewer_cli_options_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/cli/cli_options.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/cli/cli_options.cpp")
 target_include_directories(viewer_cli_options_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
 target_compile_definitions(viewer_cli_options_test PRIVATE
     WDX_VIEWER_CLI_CHARACTERISATION="${CMAKE_CURRENT_SOURCE_DIR}/data/viewer_cli_characterisation.txt")
 # The viewer's scalar setting descriptors against the [Display] keys and value
 # spellings the hand-written ini code wrote (tests/data/viewer_settings_display.ini).
 wdx_add_test(viewer_setting_descriptors_test viewer_setting_descriptors_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/settings/setting_descriptors.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/settings/setting_descriptors.cpp")
 target_include_directories(viewer_setting_descriptors_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer")
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor")
 target_compile_definitions(viewer_setting_descriptors_test PRIVATE
     WDX_VIEWER_SETTINGS_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/data/viewer_settings_display.ini")
 # Diablo III outfit presets: the d3_outfits.ini round trip, and the visual
 # slot names the command line shares with the equip popup.
 wdx_add_test(d3_outfit_presets_test d3_outfit_presets_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/features/d3_outfit_presets.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d3_outfit_presets.cpp")
 target_include_directories(d3_outfit_presets_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer")
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor")
 # The viewer's model-format table: extensions, kinds, games and the Open
 # dialog filters this build's WDX_ENABLE_* configuration produces.
 wdx_add_test(model_formats_test model_formats_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/documents/model_formats.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/documents/model_formats.cpp")
 target_include_directories(model_formats_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
 # Which textures the M3 and MDX exports write: the paths a written model reads,
 # the MDX table pruning, and the same-picture test that lets a Warcraft III
@@ -842,10 +842,10 @@ target_link_libraries(wc3_attachment_names_test PRIVATE WhiteoutFlakesConvert)
 # viewer HOLDS takes no service at all — and the version it writes at is what
 # separates a Warcraft III file from the model the renderer was handed.
 wdx_add_test(viewer_convert_test viewer_convert_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/export/mdx_save.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/export/mdx_save.cpp")
 target_link_libraries(viewer_convert_test PRIVATE WhiteoutFlakesConvert)
 target_include_directories(viewer_convert_test PRIVATE
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
 set(WDX_CONVERT_HEADERS
     archive_commit.h baked_texture.h cfx_program.h cfx_text.h color_math.h corn_effect_build.h corn_lanes.h
@@ -896,7 +896,7 @@ if(WDX_ENABLE_M2)
     wdx_add_test(wmo_export_test wmo_export_test.cpp)
     target_link_libraries(wmo_export_test PRIVATE WhiteoutFlakesConvert)
     target_include_directories(wmo_export_test PRIVATE
-                               "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                               "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
     wdx_add_test(wmo_lights_test wmo_lights_test.cpp)
     wdx_add_test(wmo_liquid_test wmo_liquid_test.cpp)
@@ -1251,66 +1251,66 @@ target_link_libraries(texture_import_test PRIVATE WhiteoutFlakesConvert)
 # files directly, as the edit gates compile theirs.
 if(WDX_ENABLE_MCP)
     set(WDX_MCP_CORE_SOURCES
-        "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/json_rpc.cpp"
-        "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/mcp_server.cpp"
-        "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/schema_check.cpp")
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/json_rpc.cpp"
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/mcp_server.cpp"
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/schema_check.cpp")
     # The curated tools' metadata, which holds no app code; M1's routers read
     # the command registry, which needs the edit layer.
     set(WDX_MCP_TOOL_DEF_SOURCES
-        "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/tool_defs.cpp"
-        "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/tool_defs_edit.cpp"
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/tool_defs.cpp"
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/tool_defs_edit.cpp"
         ${WDX_COMMAND_SOURCES})
     wdx_add_test(mcp_protocol_test mcp_protocol_test.cpp ${WDX_MCP_CORE_SOURCES})
     # Phase 3: any record as JSON and back, and record_get / record_set.
     wdx_add_edit_test(reflect_json_test reflect_json_test.cpp)
     wdx_add_edit_test(record_commands_test record_commands_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
-                      "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+                      "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/command_batch.cpp")
     # Phase 4: the Physics workspace's verbs as commands, each one undo step.
     wdx_add_edit_test(physics_commands_test physics_commands_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
-                      "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+                      "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/command_batch.cpp")
     # Workshop > Soft Body as commands (EDIT_MODE_SOFTBODY_DESIGN.md §17), each one undo step.
     wdx_add_edit_test(soft_commands_test soft_commands_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
-                      "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+                      "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/command_batch.cpp")
     wdx_add_edit_test(mcp_schema_test mcp_schema_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES})
     # Phase 5: the other workspaces' verbs as commands, each one undo step, and
     # every edit verb reachable or exempt with a reason.
     wdx_add_edit_test(track_commands_test track_commands_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
-                      "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+                      "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/command_batch.cpp")
     wdx_add_edit_test(workspace_commands_test workspace_commands_test.cpp ${WDX_MCP_CORE_SOURCES}
-                      ${WDX_MCP_TOOL_DEF_SOURCES} "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+                      ${WDX_MCP_TOOL_DEF_SOURCES} "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/command_batch.cpp")
     wdx_add_test(command_coverage_test command_coverage_test.cpp)
     # Phase 7: the journal read, what each step touched, and a scoped restore.
     wdx_add_edit_test(journal_summary_test journal_summary_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
-                      "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+                      "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/command_batch.cpp")
     wdx_add_edit_test(checkpoint_restore_test checkpoint_restore_test.cpp ${WDX_MCP_CORE_SOURCES}
-                      ${WDX_MCP_TOOL_DEF_SOURCES} "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+                      ${WDX_MCP_TOOL_DEF_SOURCES} "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/command_batch.cpp")
     target_compile_definitions(command_coverage_test PRIVATE WDX_SOURCE_DIR="${WhiteoutFlakes_SOURCE_DIR}")
     # Phase 6: script_run's runtime (MCP_SERVER_PLAN.md N8): the sandbox, the
     # limits, the undo step, the conversions, and no destructor jumped over.
     if(TARGET wdx_lua)
         wdx_add_edit_test(lua_script_test lua_script_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
-                          "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp"
-                          "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/lua_runner.cpp")
+                          "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/command_batch.cpp"
+                          "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/lua_runner.cpp")
         target_link_libraries(lua_script_test PRIVATE wdx_lua WhiteoutFlakesConvert)
         target_compile_definitions(lua_script_test PRIVATE
             WDX_MCP_LUA_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/mcp/lua")
         target_include_directories(lua_script_test PRIVATE
-                                   "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                                   "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                                    "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                                    "${WhiteoutFlakes_SOURCE_DIR}/src")
     endif()
     # G-M1: the registry's calls, each one Undo, and edit_batch, headless.
     wdx_add_edit_test(command_registry_test command_registry_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
-                      "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+                      "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/command_batch.cpp")
     # G-M2: selection by query, every mesh_op one Undo, refusals in English,
     # stale ids refused, and meshes from arrays, headless.
     wdx_add_edit_test(mesh_commands_test mesh_commands_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
-                      "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+                      "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/command_batch.cpp")
     # The Mesh workspace audit (EDIT_MODE_MESH_AUDIT_PLAN.md): the edit layer's
     # suspects, one test each, a confirmed one [!shouldfail] until its fix.
     foreach(_audit_test mesh_audit_edit_test mesh_audit_document_test)
         wdx_add_edit_test(${_audit_test} ${_audit_test}.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
-                          "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+                          "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/command_batch.cpp")
         target_compile_definitions(${_audit_test} PRIVATE
             WDX_LANG_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/lang")
     endforeach()
@@ -1318,33 +1318,33 @@ if(WDX_ENABLE_MCP)
     # level's Hard and Soft, Auto smooth, the first write in the entry, a border
     # between two meshes, the normals set by hand, tangents and Check.
     wdx_add_edit_test(normal_edits_test normal_edits_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
-                      "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp"
+                      "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/command_batch.cpp"
                       # The wheel's rule for what is dim, held against the commands.
-                      "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/normals_wheel_commands.cpp")
+                      "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/normals_wheel_commands.cpp")
     target_compile_definitions(normal_edits_test PRIVATE
         WDX_LANG_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/lang")
     # The Effects workspace's commands (EDIT_MODE_EFFECTS_PLAN.md §1.1 item 15).
     wdx_add_edit_test(effect_commands_test effect_commands_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
-                      "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+                      "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/command_batch.cpp")
     # G6: a drag is one entry and Esc puts it back; a keyed one moves the
     # whole track, detaches no clip, and undoes byte for byte.
     wdx_add_edit_test(effect_edits_test effect_edits_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES})
     # G-M3: rig templates read back as meant, IK and the T-pose from them.
     wdx_add_edit_test(rig_template_test rig_template_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
-                      "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+                      "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/command_batch.cpp")
     # G-M3: heat through the job's steps, injected skin problems found.
     wdx_add_edit_test(skin_commands_test skin_commands_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
-                      "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+                      "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/command_batch.cpp")
     # G-M4: pose_key, ik_reach and the cycle helpers.
     wdx_add_edit_test(pose_tools_test pose_tools_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
-                      "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+                      "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/command_batch.cpp")
     target_compile_definitions(mesh_commands_test PRIVATE
         WDX_LANG_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/lang")
     target_compile_definitions(mcp_schema_test PRIVATE
         WDX_MCP_INSTRUCTIONS="${WhiteoutFlakes_SOURCE_DIR}/resources/mcp/instructions.md"
-        WDX_MCP_HOST_SOURCE="${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/mcp_host.cpp")
+        WDX_MCP_HOST_SOURCE="${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/mcp_host.cpp")
     wdx_add_test(mcp_guard_test mcp_guard_test.cpp ${WDX_MCP_CORE_SOURCES}
-                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/http_guard.cpp")
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/http_guard.cpp")
     # The commands reach Quick unwrap's charts through the converters, as
     # uv_edits_test does.
     foreach(_mcp_test mcp_schema_test command_registry_test mesh_commands_test normal_edits_test rig_template_test mesh_audit_edit_test mesh_audit_document_test
@@ -1360,7 +1360,7 @@ if(WDX_ENABLE_MCP)
                       reflect_json_test record_commands_test physics_commands_test track_commands_test
                       workspace_commands_test journal_summary_test checkpoint_restore_test soft_commands_test)
         target_include_directories(${_mcp_test} PRIVATE
-                                   "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                                   "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                                    "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                                    "${WhiteoutFlakes_SOURCE_DIR}/src")
     endforeach()

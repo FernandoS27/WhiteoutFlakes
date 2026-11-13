@@ -5,7 +5,7 @@ import { composeTRS, identityMat } from './wf-math.js';
 
 // Warcraft III corn-effect containers. A `.pkb` is one baked particle effect,
 // not a model — no geometry, no animation list — so it spawns through
-// wf_spawn_effect instead of wf_spawn_unit. Mirrors basic_viewer's
+// wf_spawn_effect instead of wf_spawn_unit. Mirrors the editor's
 // ViewerApp::IsEffectPath. Lives here rather than in wf-viewer.js because
 // Model needs it and wf-viewer already imports this.
 //

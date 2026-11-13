@@ -35,7 +35,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUBMODULE = 'externals/WhiteoutLib'
 # What the viewer target's include path resolves a project header against.
 INCLUDE_DIRS = [
-    'tools/basic_viewer', 'tools/common', 'tools/model_explorer', 'include', 'src', 'src/renderer',
+    'tools/editor', 'tools/common', 'tools/model_explorer', 'include', 'src', 'src/renderer',
     'src/io', 'src/renderer/corn_effects', SUBMODULE + '/include', 'externals/imgui',
     'externals/imgui/misc/cpp',
 ]
@@ -161,7 +161,7 @@ def cmd_replay(graph, args):
     count = int(args[0]) if args and args[0].isdigit() else 60
     total = len(graph.sources)
     commits = [line.split(' ', 1) for line in git(
-        'log', '-%d' % count, '--format=%h %s', '--', 'tools/basic_viewer', 'include', 'src',
+        'log', '-%d' % count, '--format=%h %s', '--', 'tools/editor', 'include', 'src',
         SUBMODULE).splitlines()]
     rebuilt = []
     print('%-9s %9s %6s  %-46s %s' % ('commit', 'rebuilt', 'files', 'widest changed header', 'subject'))
@@ -171,7 +171,7 @@ def cmd_replay(graph, args):
         headers = sorted(((graph.fan[f], f) for f in files if graph.fan[f]), reverse=True)
         widest = '-'
         if headers:
-            name = headers[0][1].replace('tools/basic_viewer/', '').replace(SUBMODULE + '/include/whiteout/', 'lib:')
+            name = headers[0][1].replace('tools/editor/', '').replace(SUBMODULE + '/include/whiteout/', 'lib:')
             widest = '%s (%d)' % (name, headers[0][0])
         rebuilt.append(len(hit))
         print('%-9s %4d %3d%% %6d  %-46s %s' % (sha, len(hit), 100 * len(hit) // total, len(files),

@@ -99,7 +99,7 @@ Slang toolchain.
 
 ## Hosts
 
-- **[`tools/basic_viewer/`](tools/basic_viewer/) — WhiteoutFlakes+ (`WhiteoutFlakes`)** standalone
+- **[`tools/editor/`](tools/editor/) — WhiteoutFlakes+ (`WhiteoutFlakes`)** standalone
   GLFW + Dear ImGui viewer with a per-game settings panel, file picker, and
   cubeb-backed 3D audio. Cross-platform. Its [guide](GUIDE.md) explains the
   interface a part at a time; in the viewer it is Help ▸ Guide (F1).
@@ -156,7 +156,9 @@ Workspaces, each with its own ribbon, panel and viewport tools:
   the levels below one: **Vertex, Edge, Border and Polygon**. At those levels a
   triangle soup goes back to quads and polygons, and Extrude, Inset, Chamfer,
   Collapse, Cut, Slice, Bridge, Symmetrize and the rest work on the selection,
-  previewed live before they are applied.
+  previewed live before they are applied. Boolean unions, intersects or
+  subtracts whole meshes, open ones (a cape, a banner) included, with the
+  operands movable while the result is worked out again.
 - **Skin** — weights: paint, envelopes, heat and geodesic generation, mirror,
   transfer, the classic quantizer, and the problem views.
 - **Materials** — layers, textures and their previews.
@@ -299,7 +301,7 @@ src/
     profiles/   One directory per game: wc3/, wow/, sc2_heroes/, diablo3/.
   public_api/   Stable C++ ABI used by external hosts (ActorView, etc.).
 
-tools/          Hosts — basic_viewer/, model_explorer/, max_plugin/,
+tools/          Hosts — editor/, model_explorer/, max_plugin/,
                 web_viewer/, and common/ host utilities.
 tests/          Catch2 unit tests for the headless engine.
 externals/      Submodules: WhiteoutLib (formats, CASC/MPQ, client DBs),

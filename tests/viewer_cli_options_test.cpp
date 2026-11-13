@@ -1,5 +1,5 @@
 // ============================================================================
-// The viewer's command-line parser (tools/basic_viewer/cli/cli_options.h),
+// The viewer's command-line parser (tools/editor/cli/cli_options.h),
 // replayed against what the pre-table parser did with the same argv.
 //
 // tests/data/viewer_cli_characterisation.txt was recorded by

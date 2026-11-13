@@ -158,7 +158,7 @@ struct LodReport {
 
 /// @p lod0 simplified to about @p targetTriangles into @p out: the one step of
 /// the ladder that needs meshoptimizer, injected so this library stays
-/// dependency-free (`tools/basic_viewer/export/lod_simplify.h` makes it). False
+/// dependency-free (`tools/editor/export/lod_simplify.h` makes it). False
 /// when it cannot be, with the reason in @p report.
 using LodSimplifier = std::function<bool(const wem::Mesh& lod0, u32 targetTriangles,
                                          bool lockBorders, wem::Mesh& out, LodReport& report)>;

@@ -888,7 +888,7 @@ public:
     }
 
     // ---- Default GFX backend ----
-    // The host (basic_viewer) reads this when no `--backend` argument
+    // The host (editor) reads this when no `--backend` argument
     // was given on the command line. RenderSettings stores it so the
     // existing INI save/load + Settings-window infrastructure can be
     // reused; the renderer itself never inspects it (its backend is

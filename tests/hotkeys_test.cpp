@@ -1,5 +1,5 @@
 // ============================================================================
-// The hotkeys registry (tools/basic_viewer/ui/hotkeys.h): the table the
+// The hotkeys registry (tools/editor/ui/hotkeys.h): the table the
 // viewer's keys and tooltips both read, and the `[Hotkeys]` lines a rebinding
 // in Preferences ▸ Hotkeys writes.
 //

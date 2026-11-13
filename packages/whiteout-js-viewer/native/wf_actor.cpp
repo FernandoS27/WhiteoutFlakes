@@ -48,7 +48,7 @@ uint32_t wf_spawn_unit(WfRenderer* h, const char* mdxPath) {
 }
 
 // A `.pkb` / `.pkfx` is one particle effect, not a model: no meshes, no
-// skeleton, one always-on emitter. Mirrors basic_viewer's LoadEffect.
+// skeleton, one always-on emitter. Mirrors the editor's LoadEffect.
 uint32_t wf_spawn_effect(WfRenderer* h, const char* pkbPath) {
     if (!h || !pkbPath) return 0;
     return h->renderer.Loader().SpawnEffect(std::string(pkbPath));

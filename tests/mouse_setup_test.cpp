@@ -1,5 +1,5 @@
 // ============================================================================
-// The mouse's setup (tools/basic_viewer/ui/mouse_setup.h): what each button
+// The mouse's setup (tools/editor/ui/mouse_setup.h): what each button
 // reaches the program as on the panels and in the viewport, and the `[Input]`
 // lines Preferences ▸ Mouse writes.
 //

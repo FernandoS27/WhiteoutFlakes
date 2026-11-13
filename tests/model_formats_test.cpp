@@ -1,5 +1,5 @@
 // ============================================================================
-// The viewer's model-format table (tools/basic_viewer/documents/model_formats.h):
+// The viewer's model-format table (tools/editor/documents/model_formats.h):
 // what each extension is, which game it follows, and the Open dialog filters it
 // produces for this build's WDX_ENABLE_* configuration.
 // ============================================================================

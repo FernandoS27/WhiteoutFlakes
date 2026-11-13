@@ -1,5 +1,5 @@
 # ============================================================================
-# WhiteoutFlakes — standalone renderer + basic_viewer tool.
+# WhiteoutFlakes — standalone renderer + editor tool.
 # ============================================================================
 
 cmake_minimum_required(VERSION 3.20)
@@ -1246,7 +1246,7 @@ if(WDX_ENABLE_IMGUI)
 
     # ImGui's GLFW platform backend is a separate translation unit so the
     # engine library (which links imgui core) doesn't drag in GLFW. Only
-    # the basic_viewer compiles it via add_library below.
+    # the editor compiles it via add_library below.
 endif()
 
 # ---- Static library: GFX Service (backend-agnostic abstraction) ----
@@ -2036,7 +2036,7 @@ add_subdirectory(externals/cubeb EXCLUDE_FROM_ALL)
 # ---- Embeddable storage/model explorer library ----
 # The model explorer factored into a reusable library: a CASC browser, a
 # multi-scene thumbnail pool, and the StorageExplorer panel that hosts drive.
-# It owns NO window / gfx device / ImGui context — a host (basic_viewer, the
+# It owns NO window / gfx device / ImGui context — a host (editor, the
 # standalone explorer shell, …) supplies all three and a shared RenderService.
 # See STORAGE_EXPLORER_DESIGN.md.
 add_library(WhiteoutFlakesExplorerLib STATIC
@@ -2047,7 +2047,7 @@ add_library(WhiteoutFlakesExplorerLib STATIC
     tools/model_explorer/texture_thumbnail_cache.cpp
     tools/model_explorer/storage_explorer.cpp
     # Camera framing for a loaded model / standalone effect — used by the
-    # thumbnail pool AND the basic_viewer, so it lives in this shared lib (each
+    # thumbnail pool AND the editor, so it lives in this shared lib (each
     # consumer links the lib instead of compiling its own copy).
     tools/common/thumbnail_framing.cpp
     # The load-progress modal. Here rather than in each executable because both
@@ -2084,80 +2084,80 @@ endif()
 add_library(WhiteoutFlakesConvert STATIC
     # What every converter shares: the subject and report core, the WEM hop,
     # texture reads and writes, and the texture containers.
-    tools/basic_viewer/export/export_common.cpp
-    tools/basic_viewer/export/texture_io.cpp
-    tools/basic_viewer/export/texture_codec.cpp
+    tools/editor/export/export_common.cpp
+    tools/editor/export/texture_io.cpp
+    tools/editor/export/texture_codec.cpp
     # A texture an agent brings in: checked for size, encoded for the profile.
-    tools/basic_viewer/export/texture_import.cpp
+    tools/editor/export/texture_import.cpp
     # The texture bakes more than one converter runs, and the effect-card unwrap.
-    tools/basic_viewer/export/d3_surface_bake.cpp
-    tools/basic_viewer/export/texture_bakes.cpp
-    tools/basic_viewer/export/card_atlas.cpp
-    tools/basic_viewer/export/effect_card_bake.cpp
-    tools/basic_viewer/export/multitex_particle_bake.cpp
+    tools/editor/export/d3_surface_bake.cpp
+    tools/editor/export/texture_bakes.cpp
+    tools/editor/export/card_atlas.cpp
+    tools/editor/export/effect_card_bake.cpp
+    tools/editor/export/multitex_particle_bake.cpp
     # "Export to MDX": a foreign model converted THROUGH WEM into Warcraft III.
-    tools/basic_viewer/export/mdx_export.cpp
+    tools/editor/export/mdx_export.cpp
     # "Export to M3": the same crossing pointed at StarCraft II.
-    tools/basic_viewer/export/m3_export.cpp
+    tools/editor/export/m3_export.cpp
     # The clips an export dialog's Animations tab lists, named as each export names them.
-    tools/basic_viewer/export/export_clips.cpp
+    tools/editor/export/export_clips.cpp
     # The host physics a pose stage's bake steps (WEM_ANIMATION_RUNTIME_DESIGN.md
     # §5.2), which the editor's preview borrows.
-    tools/basic_viewer/export/pose_stage_physics.cpp
+    tools/editor/export/pose_stage_physics.cpp
     # The cloths beside them (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §9).
-    tools/basic_viewer/export/cloth_host.cpp
+    tools/editor/export/cloth_host.cpp
     # Which textures those write: what the written model reads, less War3 (Mod)'s.
-    tools/basic_viewer/export/export_texture_set.cpp
+    tools/editor/export/export_texture_set.cpp
     # Commit: what an export wrote, published into a map, a mod or an MPQ.
-    tools/basic_viewer/export/archive_commit.cpp
+    tools/editor/export/archive_commit.cpp
     # "Export to glTF": the crossing pointed out of the Blizzard family.
-    tools/basic_viewer/export/gltf_export.cpp
+    tools/editor/export/gltf_export.cpp
     # The shared staging and texture half of glTF, FBX and OBJ (FBX_OBJ_DESIGN §6).
-    tools/basic_viewer/export/interchange_export.cpp
-    tools/basic_viewer/export/fbx_export.cpp
-    tools/basic_viewer/export/obj_export.cpp
+    tools/editor/export/interchange_export.cpp
+    tools/editor/export/fbx_export.cpp
+    tools/editor/export/obj_export.cpp
     # The Warcraft III -> StarCraft II game conventions that ride that export.
-    tools/basic_viewer/export/wc3_to_sc2_export.cpp
-    tools/basic_viewer/export/wc3_attachment_names.cpp
+    tools/editor/export/wc3_to_sc2_export.cpp
+    tools/editor/export/wc3_attachment_names.cpp
     # The one crossing a slot rename cannot make: StarCraft II's
     # specular/gloss baked into a Reforged occlusion/roughness/metalness map.
-    tools/basic_viewer/export/sc2_pbr_export.cpp
+    tools/editor/export/sc2_pbr_export.cpp
     # WoW particle emitters as PopcornFX effects (M2_CORN_EMITTER_DESIGN.md):
     # running cornsyrup.exe, and building the effects the crossing plans.
-    tools/basic_viewer/export/process_run.cpp
-    tools/basic_viewer/export/corn_effect_build.cpp
-    tools/basic_viewer/export/cfx_text.cpp
-    tools/basic_viewer/export/corn_lanes.cpp
-    tools/basic_viewer/export/m2_corn_lanes.cpp
-    tools/basic_viewer/export/m2_corn_writer.cpp
-    tools/basic_viewer/export/m2_corn_emitters.cpp
+    tools/editor/export/process_run.cpp
+    tools/editor/export/corn_effect_build.cpp
+    tools/editor/export/cfx_text.cpp
+    tools/editor/export/corn_lanes.cpp
+    tools/editor/export/m2_corn_lanes.cpp
+    tools/editor/export/m2_corn_writer.cpp
+    tools/editor/export/m2_corn_emitters.cpp
     # Diablo III effects the same way (D3_CORN_EXPORT_DESIGN.md): the material
     # bake, the writer and the host's half.
-    tools/basic_viewer/export/d3_corn_sheet.cpp
-    tools/basic_viewer/export/d3_corn_writer.cpp
-    tools/basic_viewer/export/d3_corn_build.cpp
+    tools/editor/export/d3_corn_sheet.cpp
+    tools/editor/export/d3_corn_writer.cpp
+    tools/editor/export/d3_corn_build.cpp
     # And StarCraft II's particle systems and ribbons (SC2_CORN_EXPORT_DESIGN.md,
     # SC2_RIBBON_CORN_EXPORT_DESIGN.md): the lanes, the material bake, the
     # writers and the host's half.
-    tools/basic_viewer/export/sc2_corn_lanes.cpp
-    tools/basic_viewer/export/sc2_corn_sheet.cpp
-    tools/basic_viewer/export/sc2_corn_writer.cpp
-    tools/basic_viewer/export/sc2_ribbon_writer.cpp
-    tools/basic_viewer/export/sc2_corn_build.cpp
+    tools/editor/export/sc2_corn_lanes.cpp
+    tools/editor/export/sc2_corn_sheet.cpp
+    tools/editor/export/sc2_corn_writer.cpp
+    tools/editor/export/sc2_ribbon_writer.cpp
+    tools/editor/export/sc2_corn_build.cpp
     # The `.mdx` export's generated levels of detail: the simplifier the
     # ladder policy in `io::ConvertWemToMdx` is handed.
-    tools/basic_viewer/export/lod_simplify.cpp
+    tools/editor/export/lod_simplify.cpp
     # Charting a mesh into pieces that flatten: the one step of the UV
     # workspace the geometry kernel has no answer for.
-    tools/basic_viewer/export/uv_charts.cpp
+    tools/editor/export/uv_charts.cpp
     # The retopology's exact quantizer: the one step of `Retopologize` that
     # calls libSatsuma.
-    tools/basic_viewer/export/retopo_quantize.cpp
+    tools/editor/export/retopo_quantize.cpp
 )
 # "Save As" for a model that IS `.m3`: written back through m3::Writer with no
 # WEM hop. Needs the `.m3` adapter, so it ships only where that adapter does.
 if(WDX_ENABLE_M3)
-    target_sources(WhiteoutFlakesConvert PRIVATE tools/basic_viewer/export/m3_save.cpp)
+    target_sources(WhiteoutFlakesConvert PRIVATE tools/editor/export/m3_save.cpp)
 endif()
 # The `wow` CFX library the WoW particle crossing's effects import
 # (M2_CORN_EMITTER_DESIGN.md §2): real files, so they open in Mill and build
@@ -2181,7 +2181,7 @@ foreach(lib IN ITEMS wow d3 sc2)
         set(cfx_prefix Sc2)
     endif()
     foreach(cfx IN LISTS cfx_files)
-        set(cfx_src "${CMAKE_CURRENT_SOURCE_DIR}/tools/basic_viewer/export/cfxlib/${lib}/${cfx}.cfx")
+        set(cfx_src "${CMAKE_CURRENT_SOURCE_DIR}/tools/editor/export/cfxlib/${lib}/${cfx}.cfx")
         set(cfx_h   "${EMBED_OUT_DIR}/${lib}_${cfx}_cfx.h")
         add_custom_command(
             OUTPUT  "${cfx_h}"
@@ -2207,8 +2207,8 @@ set_target_properties(WhiteoutFlakesConvert PROPERTIES
     CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 # Consumers spell the folder: `#include "export/m3_export.h"`.
 target_include_directories(WhiteoutFlakesConvert
-    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tools/basic_viewer/export"
-    INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/tools/basic_viewer")
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tools/editor/export"
+    INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/tools/editor")
 target_link_libraries(WhiteoutFlakesConvert PUBLIC WhiteoutFlakesLib)
 # A ragdoll stage bakes through Snowball when the physics build has it.
 if(TARGET snowball)
@@ -2394,429 +2394,429 @@ endif()
 
 set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The entry point: parse, settle the platform, dispatch on the run mode.
-    tools/basic_viewer/main.cpp
-    tools/basic_viewer/platform/platform_paths.cpp
+    tools/editor/main.cpp
+    tools/editor/platform/platform_paths.cpp
     # A model the shell opens while this exe's viewer is up goes to that viewer.
-    tools/basic_viewer/platform/viewer_instance.cpp
+    tools/editor/platform/viewer_instance.cpp
     # The command line as a table of options, and the work each mode runs on the app.
-    tools/basic_viewer/cli/cli_options.cpp
-    tools/basic_viewer/cli/cli_commands.cpp
+    tools/editor/cli/cli_options.cpp
+    tools/editor/cli/cli_commands.cpp
     # The gate harnesses render-diff.ps1, particle-diff.ps1 and friends drive:
     # device + offscreen target, no window, no ViewerApp.
-    tools/basic_viewer/harness/harness_common.cpp
-    tools/basic_viewer/harness/smoke_test.cpp
-    tools/basic_viewer/harness/multiscene_test.cpp
-    tools/basic_viewer/harness/childmodel_check.cpp
-    tools/basic_viewer/harness/live_skin_check.cpp
-    tools/basic_viewer/harness/live_geometry_check.cpp
-    tools/basic_viewer/harness/particle_diff.cpp
-    tools/basic_viewer/harness/draw_trace.cpp
-    tools/basic_viewer/harness/draw_trace_scenario.cpp
+    tools/editor/harness/harness_common.cpp
+    tools/editor/harness/smoke_test.cpp
+    tools/editor/harness/multiscene_test.cpp
+    tools/editor/harness/childmodel_check.cpp
+    tools/editor/harness/live_skin_check.cpp
+    tools/editor/harness/live_geometry_check.cpp
+    tools/editor/harness/particle_diff.cpp
+    tools/editor/harness/draw_trace.cpp
+    tools/editor/harness/draw_trace_scenario.cpp
     # The app: the composition root and frame loop, the window and camera input,
     # and the embedded Storage Explorer.
-    tools/basic_viewer/app/viewer_app.cpp
-    tools/basic_viewer/app/platform_window.cpp
-    tools/basic_viewer/app/orbit_camera_input.cpp
-    tools/basic_viewer/app/storage_explorer_host.cpp
+    tools/editor/app/viewer_app.cpp
+    tools/editor/app/platform_window.cpp
+    tools/editor/app/orbit_camera_input.cpp
+    tools/editor/app/storage_explorer_host.cpp
     # Open documents (tabs), how they load, and playback of the active one.
-    tools/basic_viewer/documents/document.cpp
-    tools/basic_viewer/documents/document_manager.cpp
-    tools/basic_viewer/documents/document_loader.cpp
-    tools/basic_viewer/documents/playback_controller.cpp
+    tools/editor/documents/document.cpp
+    tools/editor/documents/document_manager.cpp
+    tools/editor/documents/document_loader.cpp
+    tools/editor/documents/playback_controller.cpp
     # The game storages and the settings profile.
-    tools/basic_viewer/session/storage_session.cpp
+    tools/editor/session/storage_session.cpp
     # Per-game features on a loaded model. Each implementation is listed under
     # its format's flag below; game_features.cpp makes the absent ones null.
-    tools/basic_viewer/features/game_features.cpp
+    tools/editor/features/game_features.cpp
     # The conversion front door: what the active document can be written as,
     # the writes, and Save As for a model that stays in its own format.
-    tools/basic_viewer/export/model_export_service.cpp
-    tools/basic_viewer/export/mdx_save.cpp
+    tools/editor/export/model_export_service.cpp
+    tools/editor/export/mdx_save.cpp
     # Edit Mode (EDIT_MODE_DESIGN.md): the scope gate, the edit buffer and its
     # journal, the one edit they make, and when the actor catches up with them.
     # The first three are device-free, which is where the gates aim.
-    tools/basic_viewer/edit/edit_scope.cpp
+    tools/editor/edit/edit_scope.cpp
     # Sizes stated in Warcraft III units, in the document's own
     # (EDIT_MODE_SC2_PROFILE_PLAN.md S3.7).
-    tools/basic_viewer/edit/edit_units.cpp
-    tools/basic_viewer/edit/node_edits.cpp
+    tools/editor/edit/edit_units.cpp
+    tools/editor/edit/node_edits.cpp
     # Copy and Paste in Nodes, into this model or another.
-    tools/basic_viewer/edit/node_clipboard.cpp
-    tools/basic_viewer/edit/corn_guide.cpp
-    tools/basic_viewer/edit/node_commands.cpp
-    tools/basic_viewer/edit/wheel_commands.cpp
-    tools/basic_viewer/edit/anim_trail.cpp
-    tools/basic_viewer/edit/auto_ik.cpp
-    tools/basic_viewer/edit/anim_pose.cpp
-    tools/basic_viewer/edit/node_create.cpp
+    tools/editor/edit/node_clipboard.cpp
+    tools/editor/edit/corn_guide.cpp
+    tools/editor/edit/node_commands.cpp
+    tools/editor/edit/wheel_commands.cpp
+    tools/editor/edit/anim_trail.cpp
+    tools/editor/edit/auto_ik.cpp
+    tools/editor/edit/anim_pose.cpp
+    tools/editor/edit/node_create.cpp
     # File ▸ New: what a model made from nothing holds (EDIT_MODE_DESIGN.md §1.3).
-    tools/basic_viewer/edit/model_create.cpp
-    tools/basic_viewer/edit/node_emphasis.cpp
-    tools/basic_viewer/edit/node_pick.cpp
-    tools/basic_viewer/edit/node_shapes.cpp
-    tools/basic_viewer/edit/node_filter.cpp
-    tools/basic_viewer/edit/event_objects.cpp
-    tools/basic_viewer/edit/edit_session.cpp
-    tools/basic_viewer/edit/edit_journal.cpp
-    tools/basic_viewer/edit/skin_state.cpp
-    tools/basic_viewer/edit/edit_step.cpp
-    tools/basic_viewer/edit/handle_table.cpp
-    tools/basic_viewer/edit/commands/anim_commands.cpp
-    tools/basic_viewer/edit/commands/check_commands.cpp
-    tools/basic_viewer/edit/commands/normals_commands.cpp
-    tools/basic_viewer/edit/commands/tvanim_commands.cpp
-    tools/basic_viewer/edit/commands/command_args.cpp
-    tools/basic_viewer/edit/commands/command_registry.cpp
-    tools/basic_viewer/edit/commands/element_offer.cpp
-    tools/basic_viewer/edit/commands/material_commands.cpp
-    tools/basic_viewer/edit/commands/mesh_commands.cpp
-    tools/basic_viewer/edit/commands/pose_commands.cpp
-    tools/basic_viewer/edit/commands/rig_commands.cpp
-    tools/basic_viewer/edit/commands/skin_commands.cpp
-    tools/basic_viewer/edit/commands/node_commands.cpp
-    tools/basic_viewer/edit/commands/selection_commands.cpp
-    tools/basic_viewer/edit/commands/selection_query.cpp
-    tools/basic_viewer/edit/commands/uv_commands.cpp
-    tools/basic_viewer/edit/commands/effect_commands.cpp
-    tools/basic_viewer/edit/commands/physics_commands.cpp
-    tools/basic_viewer/edit/commands/record_commands.cpp
-    tools/basic_viewer/edit/commands/reflect_json.cpp
-    tools/basic_viewer/edit/commands/scene_commands.cpp
-    tools/basic_viewer/edit/commands/pose_stage_commands.cpp
-    tools/basic_viewer/edit/commands/profile_commands.cpp
-    tools/basic_viewer/edit/commands/scene_edit_commands.cpp
-    tools/basic_viewer/edit/commands/soft_commands.cpp
-    tools/basic_viewer/edit/rig_edits.cpp
-    tools/basic_viewer/edit/bone_display.cpp
-    tools/basic_viewer/edit/tpose_edits.cpp
-    tools/basic_viewer/edit/repose_edits.cpp
-    tools/basic_viewer/edit/geometry_edits.cpp
-    tools/basic_viewer/edit/material_edits.cpp
-    tools/basic_viewer/edit/material_sc2.cpp
-    tools/basic_viewer/edit/texture_sets.cpp
-    tools/basic_viewer/edit/boolean_edits.cpp
-    tools/basic_viewer/edit/mesh_edits.cpp
-    tools/basic_viewer/edit/drag_region.cpp
-    tools/basic_viewer/edit/mesh_pick.cpp
+    tools/editor/edit/model_create.cpp
+    tools/editor/edit/node_emphasis.cpp
+    tools/editor/edit/node_pick.cpp
+    tools/editor/edit/node_shapes.cpp
+    tools/editor/edit/node_filter.cpp
+    tools/editor/edit/event_objects.cpp
+    tools/editor/edit/edit_session.cpp
+    tools/editor/edit/edit_journal.cpp
+    tools/editor/edit/skin_state.cpp
+    tools/editor/edit/edit_step.cpp
+    tools/editor/edit/handle_table.cpp
+    tools/editor/edit/commands/anim_commands.cpp
+    tools/editor/edit/commands/check_commands.cpp
+    tools/editor/edit/commands/normals_commands.cpp
+    tools/editor/edit/commands/tvanim_commands.cpp
+    tools/editor/edit/commands/command_args.cpp
+    tools/editor/edit/commands/command_registry.cpp
+    tools/editor/edit/commands/element_offer.cpp
+    tools/editor/edit/commands/material_commands.cpp
+    tools/editor/edit/commands/mesh_commands.cpp
+    tools/editor/edit/commands/pose_commands.cpp
+    tools/editor/edit/commands/rig_commands.cpp
+    tools/editor/edit/commands/skin_commands.cpp
+    tools/editor/edit/commands/node_commands.cpp
+    tools/editor/edit/commands/selection_commands.cpp
+    tools/editor/edit/commands/selection_query.cpp
+    tools/editor/edit/commands/uv_commands.cpp
+    tools/editor/edit/commands/effect_commands.cpp
+    tools/editor/edit/commands/physics_commands.cpp
+    tools/editor/edit/commands/record_commands.cpp
+    tools/editor/edit/commands/reflect_json.cpp
+    tools/editor/edit/commands/scene_commands.cpp
+    tools/editor/edit/commands/pose_stage_commands.cpp
+    tools/editor/edit/commands/profile_commands.cpp
+    tools/editor/edit/commands/scene_edit_commands.cpp
+    tools/editor/edit/commands/soft_commands.cpp
+    tools/editor/edit/rig_edits.cpp
+    tools/editor/edit/bone_display.cpp
+    tools/editor/edit/tpose_edits.cpp
+    tools/editor/edit/repose_edits.cpp
+    tools/editor/edit/geometry_edits.cpp
+    tools/editor/edit/material_edits.cpp
+    tools/editor/edit/material_sc2.cpp
+    tools/editor/edit/texture_sets.cpp
+    tools/editor/edit/boolean_edits.cpp
+    tools/editor/edit/mesh_edits.cpp
+    tools/editor/edit/drag_region.cpp
+    tools/editor/edit/mesh_pick.cpp
     # The Mesh workspace's element levels (EDIT_MODE_MODELLING_DESIGN.md §4):
     # the prepared views, their pick and their selections.
-    tools/basic_viewer/edit/element_edits.cpp
-    tools/basic_viewer/edit/element_pick.cpp
-    tools/basic_viewer/edit/element_selection.cpp
-    tools/basic_viewer/edit/element_refresh.cpp
-    tools/basic_viewer/edit/element_view.cpp
-    tools/basic_viewer/edit/mesh_stats.cpp
-    tools/basic_viewer/edit/rig_templates.cpp
-    tools/basic_viewer/edit/pose_sheet.cpp
-    tools/basic_viewer/edit/anim_cycle.cpp
-    tools/basic_viewer/edit/material_preview.cpp
+    tools/editor/edit/element_edits.cpp
+    tools/editor/edit/element_pick.cpp
+    tools/editor/edit/element_selection.cpp
+    tools/editor/edit/element_refresh.cpp
+    tools/editor/edit/element_view.cpp
+    tools/editor/edit/mesh_stats.cpp
+    tools/editor/edit/rig_templates.cpp
+    tools/editor/edit/pose_sheet.cpp
+    tools/editor/edit/anim_cycle.cpp
+    tools/editor/edit/material_preview.cpp
     # The Effects workspace (EDIT_MODE_EFFECTS_DESIGN.md): its stage document
     # and its clock.
-    tools/basic_viewer/edit/effect_stage_doc.cpp
-    tools/basic_viewer/edit/effect_clock.cpp
-    tools/basic_viewer/edit/effect_edits.cpp
-    tools/basic_viewer/edit/create_commit.cpp
+    tools/editor/edit/effect_stage_doc.cpp
+    tools/editor/edit/effect_clock.cpp
+    tools/editor/edit/effect_edits.cpp
+    tools/editor/edit/create_commit.cpp
     # The names StarCraft II and Heroes compile into their executables
     # (EDIT_MODE_SC2_PROFILE_PLAN.md S6.0), served from edit/names/*.inc.
-    tools/basic_viewer/edit/game_names.cpp
-    tools/basic_viewer/edit/effect_field_edit.cpp
-    tools/basic_viewer/edit/effect_gizmo_math.cpp
-    tools/basic_viewer/edit/effect_mesh_source.cpp
-    tools/basic_viewer/edit/effect_spawn_preview.cpp
-    tools/basic_viewer/edit/effect_look.cpp
-    tools/basic_viewer/edit/effect_life.cpp
-    tools/basic_viewer/edit/effect_inspect.cpp
-    tools/basic_viewer/edit/ribbon_forecast_view.cpp
+    tools/editor/edit/game_names.cpp
+    tools/editor/edit/effect_field_edit.cpp
+    tools/editor/edit/effect_gizmo_math.cpp
+    tools/editor/edit/effect_mesh_source.cpp
+    tools/editor/edit/effect_spawn_preview.cpp
+    tools/editor/edit/effect_look.cpp
+    tools/editor/edit/effect_life.cpp
+    tools/editor/edit/effect_inspect.cpp
+    tools/editor/edit/ribbon_forecast_view.cpp
     # StarCraft II effects' form rules (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
-    tools/basic_viewer/edit/sc2_effect_fields.cpp
+    tools/editor/edit/sc2_effect_fields.cpp
     # Retopologize (EDIT_MODE_RETOPOLOGY_DESIGN.md §3): the job a task runs.
-    tools/basic_viewer/edit/retopo_edits.cpp
+    tools/editor/edit/retopo_edits.cpp
     # The Skin workspace (EDIT_MODE_SKIN_DESIGN.md): the posed cast over the
     # point table, what the panel and the Problems view show, and the journal
     # entries the commands make.
-    tools/basic_viewer/edit/skin_edits.cpp
-    tools/basic_viewer/edit/uv_edit.cpp
-    tools/basic_viewer/edit/uv_sets.cpp
-    tools/basic_viewer/edit/normal_edits.cpp
-    tools/basic_viewer/edit/normals_wheel_commands.cpp
-    tools/basic_viewer/edit/uv_edits.cpp
-    tools/basic_viewer/edit/uv_projector.cpp
-    tools/basic_viewer/edit/uv_pick.cpp
-    tools/basic_viewer/edit/uv_wheel_commands.cpp
-    tools/basic_viewer/edit/uv_transfer.cpp
-    tools/basic_viewer/edit/skin_pick.cpp
-    tools/basic_viewer/edit/skin_motion.cpp
-    tools/basic_viewer/edit/skin_brush.cpp
-    tools/basic_viewer/edit/anim_layers.cpp
-    tools/basic_viewer/edit/anim_mirror.cpp
-    tools/basic_viewer/edit/anim_mix.cpp
-    tools/basic_viewer/edit/pose_feed.cpp
-    tools/basic_viewer/edit/skin_pose.cpp
+    tools/editor/edit/skin_edits.cpp
+    tools/editor/edit/uv_edit.cpp
+    tools/editor/edit/uv_sets.cpp
+    tools/editor/edit/normal_edits.cpp
+    tools/editor/edit/normals_wheel_commands.cpp
+    tools/editor/edit/uv_edits.cpp
+    tools/editor/edit/uv_projector.cpp
+    tools/editor/edit/uv_pick.cpp
+    tools/editor/edit/uv_wheel_commands.cpp
+    tools/editor/edit/uv_transfer.cpp
+    tools/editor/edit/skin_pick.cpp
+    tools/editor/edit/skin_motion.cpp
+    tools/editor/edit/skin_brush.cpp
+    tools/editor/edit/anim_layers.cpp
+    tools/editor/edit/anim_mirror.cpp
+    tools/editor/edit/anim_mix.cpp
+    tools/editor/edit/pose_feed.cpp
+    tools/editor/edit/skin_pose.cpp
     # The drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), with its .mdx arm.
-    tools/basic_viewer/edit/drawn_file.cpp
-    tools/basic_viewer/edit/pose_stage_edits.cpp
-    tools/basic_viewer/edit/physics_edits.cpp
-    tools/basic_viewer/edit/physics_cloth.cpp
-    tools/basic_viewer/edit/physics_fit.cpp
-    tools/basic_viewer/edit/physics_select.cpp
-    tools/basic_viewer/edit/physics_tune.cpp
-    tools/basic_viewer/edit/physics_list.cpp
-    tools/basic_viewer/edit/physics_create.cpp
-    tools/basic_viewer/edit/physics_forces.cpp
+    tools/editor/edit/drawn_file.cpp
+    tools/editor/edit/pose_stage_edits.cpp
+    tools/editor/edit/physics_edits.cpp
+    tools/editor/edit/physics_cloth.cpp
+    tools/editor/edit/physics_fit.cpp
+    tools/editor/edit/physics_select.cpp
+    tools/editor/edit/physics_tune.cpp
+    tools/editor/edit/physics_list.cpp
+    tools/editor/edit/physics_create.cpp
+    tools/editor/edit/physics_forces.cpp
     # Workshop ▸ Fracture (EDIT_MODE_FRACTURE_DESIGN.md).
-    tools/basic_viewer/edit/fracture_edits.cpp
-    tools/basic_viewer/edit/soft_edits.cpp
-    tools/basic_viewer/edit/soft_problems.cpp
-    tools/basic_viewer/edit/soft_preview.cpp
-    tools/basic_viewer/edit/fracture_draft.cpp
-    tools/basic_viewer/edit/physics_ragdoll.cpp
-    tools/basic_viewer/edit/physics_problems.cpp
+    tools/editor/edit/fracture_edits.cpp
+    tools/editor/edit/soft_edits.cpp
+    tools/editor/edit/soft_problems.cpp
+    tools/editor/edit/soft_preview.cpp
+    tools/editor/edit/fracture_draft.cpp
+    tools/editor/edit/physics_ragdoll.cpp
+    tools/editor/edit/physics_problems.cpp
     # Physics ▸ Simulate: the clip's switches and its recording (EDIT_MODE_PHYSICS_BAKE_DESIGN.md).
-    tools/basic_viewer/edit/physics_simulate.cpp
-    tools/basic_viewer/edit/physics_test.cpp
-    tools/basic_viewer/edit/physics_wire.cpp
-    tools/basic_viewer/edit/physics_wheel_commands.cpp
-    tools/basic_viewer/edit/skin_view.cpp
+    tools/editor/edit/physics_simulate.cpp
+    tools/editor/edit/physics_test.cpp
+    tools/editor/edit/physics_wire.cpp
+    tools/editor/edit/physics_wheel_commands.cpp
+    tools/editor/edit/skin_view.cpp
     # The bone palette as rows, and where the arrow keys walk
     # (EDIT_MODE_SKIN_UX_DESIGN.md §6).
-    tools/basic_viewer/edit/skin_bone_tree.cpp
+    tools/editor/edit/skin_bone_tree.cpp
     # The Skin wheel's rings, device-free (EDIT_MODE_SKIN_UX_DESIGN.md §4).
-    tools/basic_viewer/edit/skin_wheel_commands.cpp
+    tools/editor/edit/skin_wheel_commands.cpp
     # The Mesh wheel's, one ring per level (EDIT_MODE_MODELLING_DESIGN.md §5.7).
-    tools/basic_viewer/edit/mesh_wheel_commands.cpp
+    tools/editor/edit/mesh_wheel_commands.cpp
     # What each tool's controls ARE, device-free: one description, drawn by the
     # caddy and by the panel alike (EDIT_MODE_MODELLING_UX_DESIGN.md §3, §8).
-    tools/basic_viewer/edit/tool_fields.cpp
+    tools/editor/edit/tool_fields.cpp
     # What each tool ASKS FOR, step by step, the way Create asks for a node.
-    tools/basic_viewer/edit/mesh_steps.cpp
+    tools/editor/edit/mesh_steps.cpp
     # And what each of Create's steps MEASURES: a shape placed, sized and raised.
-    tools/basic_viewer/edit/mesh_primitive.cpp
+    tools/editor/edit/mesh_primitive.cpp
     # The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md): a model's
     # clips and the keys in them.
-    tools/basic_viewer/edit/anim_edits.cpp
-    tools/basic_viewer/edit/tvanim.cpp
-    tools/basic_viewer/edit/tvanim_sc2.cpp
-    tools/basic_viewer/edit/tvanim_wc3.cpp
-    tools/basic_viewer/edit/anim_transfer.cpp
-    tools/basic_viewer/edit/track_set_edits.cpp
-    tools/basic_viewer/edit/workshop_donor.cpp
-    tools/basic_viewer/edit/edit_workshop.cpp
-    tools/basic_viewer/edit/bone_reduce_tool.cpp
-    tools/basic_viewer/edit/key_reduce_tool.cpp
-    tools/basic_viewer/edit/portrait.cpp
-    tools/basic_viewer/edit/scene_edits.cpp
-    tools/basic_viewer/edit/merge_plan.cpp
-    tools/basic_viewer/edit/checkpoint_restore.cpp
-    tools/basic_viewer/edit/pose_metrics.cpp
-    tools/basic_viewer/edit/anim_curves.cpp
-    tools/basic_viewer/edit/anim_sample.cpp
-    tools/basic_viewer/edit/anim_channels.cpp
+    tools/editor/edit/anim_edits.cpp
+    tools/editor/edit/tvanim.cpp
+    tools/editor/edit/tvanim_sc2.cpp
+    tools/editor/edit/tvanim_wc3.cpp
+    tools/editor/edit/anim_transfer.cpp
+    tools/editor/edit/track_set_edits.cpp
+    tools/editor/edit/workshop_donor.cpp
+    tools/editor/edit/edit_workshop.cpp
+    tools/editor/edit/bone_reduce_tool.cpp
+    tools/editor/edit/key_reduce_tool.cpp
+    tools/editor/edit/portrait.cpp
+    tools/editor/edit/scene_edits.cpp
+    tools/editor/edit/merge_plan.cpp
+    tools/editor/edit/checkpoint_restore.cpp
+    tools/editor/edit/pose_metrics.cpp
+    tools/editor/edit/anim_curves.cpp
+    tools/editor/edit/anim_sample.cpp
+    tools/editor/edit/anim_channels.cpp
     # Animations' Auto Animate Camera: a move of the view keyed onto the camera.
-    tools/basic_viewer/edit/camera_animate.cpp
+    tools/editor/edit/camera_animate.cpp
     # Recompute Extents, which every export of the buffer runs first, and the
     # Workshop tool that shows them.
-    tools/basic_viewer/edit/extent_edits.cpp
-    tools/basic_viewer/edit/extents_tool.cpp
+    tools/editor/edit/extent_edits.cpp
+    tools/editor/edit/extents_tool.cpp
     # The FaceFX actor against the edited model, and regenerated to fit it.
-    tools/basic_viewer/edit/facefx_edit.cpp
+    tools/editor/edit/facefx_edit.cpp
     # The Profiles workspace: add, delete and activate a profile's material set.
-    tools/basic_viewer/edit/profile_edits.cpp
-    tools/basic_viewer/edit/profile_mask.cpp
-    tools/basic_viewer/edit/edit_document.cpp
+    tools/editor/edit/profile_edits.cpp
+    tools/editor/edit/profile_mask.cpp
+    tools/editor/edit/edit_document.cpp
     # The options a new tab opens with, kept in the ini's [Edit] section.
-    tools/basic_viewer/edit/edit_defaults.cpp
-    tools/basic_viewer/edit/viewport_profile.cpp
+    tools/editor/edit/edit_defaults.cpp
+    tools/editor/edit/viewport_profile.cpp
     # The UI: the frame and its panels, and the widgets they share.
-    tools/basic_viewer/ui/viewer_ui.cpp
-    tools/basic_viewer/ui/menu_bar.cpp
+    tools/editor/ui/viewer_ui.cpp
+    tools/editor/ui/menu_bar.cpp
     # The command keys, and Preferences ▸ Hotkeys that rebinds them.
-    tools/basic_viewer/ui/hotkeys.cpp
-    tools/basic_viewer/ui/hotkeys_window.cpp
+    tools/editor/ui/hotkeys.cpp
+    tools/editor/ui/hotkeys_window.cpp
     # Preferences ▸ Mouse: what each button does, and the window it is picked in.
-    tools/basic_viewer/ui/mouse_setup.cpp
-    tools/basic_viewer/ui/mouse_window.cpp
+    tools/editor/ui/mouse_setup.cpp
+    tools/editor/ui/mouse_window.cpp
     # The tool bar and the level bar the mouse's side buttons open.
-    tools/basic_viewer/ui/switch_bar.cpp
+    tools/editor/ui/switch_bar.cpp
     # Preferences ▸ Interface: the layout, put back as it started.
-    tools/basic_viewer/ui/interface_window.cpp
+    tools/editor/ui/interface_window.cpp
     # Preferences ▸ Themes: the colour themes, and the window they are picked in.
-    tools/basic_viewer/ui/color_theme.cpp
-    tools/basic_viewer/ui/themes_window.cpp
+    tools/editor/ui/color_theme.cpp
+    tools/editor/ui/themes_window.cpp
     # Help ▸ About: the version, the licence and the third-party components.
-    tools/basic_viewer/ui/about_window.cpp
+    tools/editor/ui/about_window.cpp
     # Help ▸ Guide: the staged guide's page for what the window shows.
-    tools/basic_viewer/ui/help_guide.cpp
-    tools/basic_viewer/ui/viewport_menu.cpp
-    tools/basic_viewer/ui/auto_camera.cpp
-    tools/basic_viewer/ui/ribbon.cpp
-    tools/basic_viewer/ui/d3_equip_popup.cpp
-    tools/basic_viewer/ui/tab_bar.cpp
-    tools/basic_viewer/ui/animation_window.cpp
-    tools/basic_viewer/ui/settings_window.cpp
-    tools/basic_viewer/ui/settings_general_pages.cpp
-    tools/basic_viewer/ui/settings_io_page.cpp
-    tools/basic_viewer/ui/export_dialogs.cpp
-    tools/basic_viewer/ui/open_dialog.cpp
-    tools/basic_viewer/ui/new_model_dialog.cpp
-    tools/basic_viewer/ui/widgets.cpp
-    tools/basic_viewer/ui/setting_rows.cpp
+    tools/editor/ui/help_guide.cpp
+    tools/editor/ui/viewport_menu.cpp
+    tools/editor/ui/auto_camera.cpp
+    tools/editor/ui/ribbon.cpp
+    tools/editor/ui/d3_equip_popup.cpp
+    tools/editor/ui/tab_bar.cpp
+    tools/editor/ui/animation_window.cpp
+    tools/editor/ui/settings_window.cpp
+    tools/editor/ui/settings_general_pages.cpp
+    tools/editor/ui/settings_io_page.cpp
+    tools/editor/ui/export_dialogs.cpp
+    tools/editor/ui/open_dialog.cpp
+    tools/editor/ui/new_model_dialog.cpp
+    tools/editor/ui/widgets.cpp
+    tools/editor/ui/setting_rows.cpp
     # Where the chrome is, and therefore where the 3D view is.
-    tools/basic_viewer/ui/ui_layout.cpp
+    tools/editor/ui/ui_layout.cpp
     # How the user arranged it: the panels' widths, which float, the rail's order.
-    tools/basic_viewer/ui/workspace_layout.cpp
+    tools/editor/ui/workspace_layout.cpp
     # The Nodes workspace: the markers and picking over the viewport, Create's
     # clicks in it, the right-edge inspector, and Select from List.
-    tools/basic_viewer/ui/node_overlay.cpp
-    tools/basic_viewer/ui/node_create_tool.cpp
-    tools/basic_viewer/ui/node_panel.cpp
-    tools/basic_viewer/ui/node_payload_forms.cpp
-    tools/basic_viewer/ui/node_constraints.cpp
-    tools/basic_viewer/ui/material_panel.cpp
-    tools/basic_viewer/ui/material_forms.cpp
-    tools/basic_viewer/ui/material_forms_sc2.cpp
-    tools/basic_viewer/ui/texture_view.cpp
+    tools/editor/ui/node_overlay.cpp
+    tools/editor/ui/node_create_tool.cpp
+    tools/editor/ui/node_panel.cpp
+    tools/editor/ui/node_payload_forms.cpp
+    tools/editor/ui/node_constraints.cpp
+    tools/editor/ui/material_panel.cpp
+    tools/editor/ui/material_forms.cpp
+    tools/editor/ui/material_forms_sc2.cpp
+    tools/editor/ui/texture_view.cpp
     # The Effects workspace (EDIT_MODE_EFFECTS_DESIGN.md): the stage, its panel,
     # its ribbon groups and its playback strip.
-    tools/basic_viewer/ui/effect_stage.cpp
-    tools/basic_viewer/ui/effect_overlay.cpp
-    tools/basic_viewer/ui/effect_overlay_sc2.cpp
-    tools/basic_viewer/ui/effect_overlay_ribbon_sc2.cpp
-    tools/basic_viewer/ui/effect_overlay_spline_sc2.cpp
-    tools/basic_viewer/ui/effect_overlay_mesh_sc2.cpp
-    tools/basic_viewer/ui/effect_overlay_look_sc2.cpp
-    tools/basic_viewer/ui/effect_wave_popover.cpp
-    tools/basic_viewer/ui/game_names_ui.cpp
-    tools/basic_viewer/ui/effect_aids.cpp
-    tools/basic_viewer/ui/effect_life_panel.cpp
-    tools/basic_viewer/ui/effect_fields_panel.cpp
-    tools/basic_viewer/ui/effect_lenses.cpp
-    tools/basic_viewer/ui/effect_panel.cpp
-    tools/basic_viewer/ui/effect_ribbon.cpp
-    tools/basic_viewer/ui/effect_strip.cpp
-    tools/basic_viewer/ui/material_preview_pool.cpp
-    tools/basic_viewer/ui/node_glyphs.cpp
-    tools/basic_viewer/ui/node_list_window.cpp
-    tools/basic_viewer/ui/node_filter_bar.cpp
+    tools/editor/ui/effect_stage.cpp
+    tools/editor/ui/effect_overlay.cpp
+    tools/editor/ui/effect_overlay_sc2.cpp
+    tools/editor/ui/effect_overlay_ribbon_sc2.cpp
+    tools/editor/ui/effect_overlay_spline_sc2.cpp
+    tools/editor/ui/effect_overlay_mesh_sc2.cpp
+    tools/editor/ui/effect_overlay_look_sc2.cpp
+    tools/editor/ui/effect_wave_popover.cpp
+    tools/editor/ui/game_names_ui.cpp
+    tools/editor/ui/effect_aids.cpp
+    tools/editor/ui/effect_life_panel.cpp
+    tools/editor/ui/effect_fields_panel.cpp
+    tools/editor/ui/effect_lenses.cpp
+    tools/editor/ui/effect_panel.cpp
+    tools/editor/ui/effect_ribbon.cpp
+    tools/editor/ui/effect_strip.cpp
+    tools/editor/ui/material_preview_pool.cpp
+    tools/editor/ui/node_glyphs.cpp
+    tools/editor/ui/node_list_window.cpp
+    tools/editor/ui/node_filter_bar.cpp
     # The node wheel (EDIT_MODE_WHEEL_PLAN.md): the quick right click, its two
     # rings, and the commands they run.
-    tools/basic_viewer/ui/node_wheel.cpp
+    tools/editor/ui/node_wheel.cpp
     # Paste in Nodes: what it asks about another model's materials first.
-    tools/basic_viewer/ui/node_paste_dialog.cpp
+    tools/editor/ui/node_paste_dialog.cpp
     # The Mesh wheel: the same click over the Mesh workspace, holding the level's
     # own tools (EDIT_MODE_MODELLING_DESIGN.md §5.7).
-    tools/basic_viewer/ui/mesh_wheel.cpp
+    tools/editor/ui/mesh_wheel.cpp
     # The popup both wheels open in: the quick right click, the clamp, the
     # second ring, Esc and the dismissing clicks (EDIT_MODE_SKIN_UX_DESIGN.md §4.5).
-    tools/basic_viewer/ui/wheel_popup.cpp
+    tools/editor/ui/wheel_popup.cpp
     # The caddy: a tool's controls at the tool, and the rows the Mesh panel
     # draws with them (EDIT_MODE_MODELLING_UX_DESIGN.md §3).
-    tools/basic_viewer/ui/boolean_tool.cpp
-    tools/basic_viewer/ui/tool_caddy.cpp
+    tools/editor/ui/boolean_tool.cpp
+    tools/editor/ui/tool_caddy.cpp
     # The Animations workspace: the timeline under the view, its (empty)
     # right-edge panel, and Sequences.
-    tools/basic_viewer/ui/animation_timeline.cpp
-    tools/basic_viewer/ui/key_properties.cpp
-    tools/basic_viewer/ui/track_controls.cpp
-    tools/basic_viewer/ui/curve_editor.cpp
-    tools/basic_viewer/ui/curve_tree.cpp
-    tools/basic_viewer/ui/curve_window.cpp
-    tools/basic_viewer/ui/animation_panel.cpp
-    tools/basic_viewer/ui/animation_manager.cpp
+    tools/editor/ui/animation_timeline.cpp
+    tools/editor/ui/key_properties.cpp
+    tools/editor/ui/track_controls.cpp
+    tools/editor/ui/curve_editor.cpp
+    tools/editor/ui/curve_tree.cpp
+    tools/editor/ui/curve_window.cpp
+    tools/editor/ui/animation_panel.cpp
+    tools/editor/ui/animation_manager.cpp
     # The Mesh workspace: picking and the view's hidden set, its right-edge
     # panel, and the tint a colour drag shows before it rebuilds.
-    tools/basic_viewer/ui/mesh_overlay.cpp
+    tools/editor/ui/mesh_overlay.cpp
     # ... and its element levels' view half.
-    tools/basic_viewer/ui/drag_select.cpp
-    tools/basic_viewer/ui/select_glyphs.cpp
-    tools/basic_viewer/ui/element_overlay.cpp
-    tools/basic_viewer/ui/mesh_panel.cpp
-    tools/basic_viewer/ui/skin_panel.cpp
-    tools/basic_viewer/ui/skin_overlay.cpp
-    tools/basic_viewer/ui/bone_picker.cpp
-    tools/basic_viewer/ui/skin_wheel.cpp
-    tools/basic_viewer/ui/pose_strip.cpp
-    tools/basic_viewer/ui/transform_bar.cpp
-    tools/basic_viewer/ui/profile_panel.cpp
-    tools/basic_viewer/ui/workshop_panel.cpp
-    tools/basic_viewer/ui/pose_stage_editor.cpp
-    tools/basic_viewer/ui/track_set_editor.cpp
-    tools/basic_viewer/ui/anim_layers_editor.cpp
-    tools/basic_viewer/ui/bone_reduce_editor.cpp
-    tools/basic_viewer/ui/key_reduce_editor.cpp
-    tools/basic_viewer/ui/scene_rescale_editor.cpp
-    tools/basic_viewer/ui/extents_editor.cpp
-    tools/basic_viewer/ui/extents_overlay.cpp
-    tools/basic_viewer/ui/game_stage_preview_overlay.cpp
-    tools/basic_viewer/ui/portrait_editor.cpp
-    tools/basic_viewer/ui/portrait_overlay.cpp
-    tools/basic_viewer/ui/fracture_editor.cpp
-    tools/basic_viewer/ui/fracture_overlay.cpp
-    tools/basic_viewer/ui/soft_editor.cpp
-    tools/basic_viewer/ui/soft_overlay.cpp
-    tools/basic_viewer/ui/soft_strip.cpp
-    tools/basic_viewer/ui/scene_merge_editor.cpp
-    tools/basic_viewer/ui/scene_merge_overlay.cpp
+    tools/editor/ui/drag_select.cpp
+    tools/editor/ui/select_glyphs.cpp
+    tools/editor/ui/element_overlay.cpp
+    tools/editor/ui/mesh_panel.cpp
+    tools/editor/ui/skin_panel.cpp
+    tools/editor/ui/skin_overlay.cpp
+    tools/editor/ui/bone_picker.cpp
+    tools/editor/ui/skin_wheel.cpp
+    tools/editor/ui/pose_strip.cpp
+    tools/editor/ui/transform_bar.cpp
+    tools/editor/ui/profile_panel.cpp
+    tools/editor/ui/workshop_panel.cpp
+    tools/editor/ui/pose_stage_editor.cpp
+    tools/editor/ui/track_set_editor.cpp
+    tools/editor/ui/anim_layers_editor.cpp
+    tools/editor/ui/bone_reduce_editor.cpp
+    tools/editor/ui/key_reduce_editor.cpp
+    tools/editor/ui/scene_rescale_editor.cpp
+    tools/editor/ui/extents_editor.cpp
+    tools/editor/ui/extents_overlay.cpp
+    tools/editor/ui/game_stage_preview_overlay.cpp
+    tools/editor/ui/portrait_editor.cpp
+    tools/editor/ui/portrait_overlay.cpp
+    tools/editor/ui/fracture_editor.cpp
+    tools/editor/ui/fracture_overlay.cpp
+    tools/editor/ui/soft_editor.cpp
+    tools/editor/ui/soft_overlay.cpp
+    tools/editor/ui/soft_strip.cpp
+    tools/editor/ui/scene_merge_editor.cpp
+    tools/editor/ui/scene_merge_overlay.cpp
     # The Merge Options window (EDIT_MODE_SCENE_MERGER_DESIGN.md): its shell,
     # its three tabs, what they share, and its preview cell.
-    tools/basic_viewer/ui/scene_merge_window.cpp
-    tools/basic_viewer/ui/merge_objects_tab.cpp
-    tools/basic_viewer/ui/merge_animations_tab.cpp
-    tools/basic_viewer/ui/merge_visibility_tab.cpp
-    tools/basic_viewer/ui/merge_window_common.cpp
-    tools/basic_viewer/ui/merge_preview.cpp
-    tools/basic_viewer/ui/layer_strip.cpp
+    tools/editor/ui/scene_merge_window.cpp
+    tools/editor/ui/merge_objects_tab.cpp
+    tools/editor/ui/merge_animations_tab.cpp
+    tools/editor/ui/merge_visibility_tab.cpp
+    tools/editor/ui/merge_window_common.cpp
+    tools/editor/ui/merge_preview.cpp
+    tools/editor/ui/layer_strip.cpp
     # The UV workspace: its 3D view, its window, its panel and its wheel.
-    tools/basic_viewer/ui/normals_overlay.cpp
-    tools/basic_viewer/ui/normals_panel.cpp
-    tools/basic_viewer/ui/normals_ribbon.cpp
-    tools/basic_viewer/ui/normals_wheel.cpp
-    tools/basic_viewer/ui/uv_overlay.cpp
-    tools/basic_viewer/ui/uv_projector_tool.cpp
-    tools/basic_viewer/ui/uv_window.cpp
-    tools/basic_viewer/ui/uv_canvas.cpp
+    tools/editor/ui/normals_overlay.cpp
+    tools/editor/ui/normals_panel.cpp
+    tools/editor/ui/normals_ribbon.cpp
+    tools/editor/ui/normals_wheel.cpp
+    tools/editor/ui/uv_overlay.cpp
+    tools/editor/ui/uv_projector_tool.cpp
+    tools/editor/ui/uv_window.cpp
+    tools/editor/ui/uv_canvas.cpp
     # The Animations workspace's TVAnim Editor, and the view following its drags.
-    tools/basic_viewer/ui/tvanim_window.cpp
-    tools/basic_viewer/ui/live_layer_uv.cpp
-    tools/basic_viewer/ui/uv_gizmo.cpp
-    tools/basic_viewer/ui/uv_gizmo_draw.cpp
-    tools/basic_viewer/ui/uv_panel.cpp
-    tools/basic_viewer/ui/uv_wheel.cpp
-    tools/basic_viewer/ui/uv_ribbon.cpp
-    tools/basic_viewer/ui/physics_cloth_tool.cpp
-    tools/basic_viewer/ui/physics_create_tool.cpp
-    tools/basic_viewer/ui/physics_list_window.cpp
-    tools/basic_viewer/ui/physics_overlay.cpp
-    tools/basic_viewer/ui/physics_panel.cpp
-    tools/basic_viewer/ui/physics_ribbon.cpp
-    tools/basic_viewer/ui/physics_timeline.cpp
-    tools/basic_viewer/ui/physics_wheel.cpp
-    tools/basic_viewer/ui/live_tint.cpp
+    tools/editor/ui/tvanim_window.cpp
+    tools/editor/ui/live_layer_uv.cpp
+    tools/editor/ui/uv_gizmo.cpp
+    tools/editor/ui/uv_gizmo_draw.cpp
+    tools/editor/ui/uv_panel.cpp
+    tools/editor/ui/uv_wheel.cpp
+    tools/editor/ui/uv_ribbon.cpp
+    tools/editor/ui/physics_cloth_tool.cpp
+    tools/editor/ui/physics_create_tool.cpp
+    tools/editor/ui/physics_list_window.cpp
+    tools/editor/ui/physics_overlay.cpp
+    tools/editor/ui/physics_panel.cpp
+    tools/editor/ui/physics_ribbon.cpp
+    tools/editor/ui/physics_timeline.cpp
+    tools/editor/ui/physics_wheel.cpp
+    tools/editor/ui/live_tint.cpp
     # The scalar settings as descriptors: ini key, read rule, page row, reset.
-    tools/basic_viewer/settings/setting_descriptors.cpp
+    tools/editor/settings/setting_descriptors.cpp
     # The animation exporter: the device-free recipe/schedule and its ini, the
     # output sinks, the capture loop, and the dialog.
-    tools/basic_viewer/capture/export_recipe.cpp
-    tools/basic_viewer/capture/export_ini.cpp
-    tools/basic_viewer/capture/capture_sinks.cpp
-    tools/basic_viewer/capture/export_runner.cpp
-    tools/basic_viewer/capture/export_window.cpp
-    tools/basic_viewer/capture/capture_controller.cpp
-    tools/basic_viewer/settings_ini.cpp
-    tools/basic_viewer/settings_io.cpp
-    tools/basic_viewer/storage_explorer_ini.cpp
-    tools/basic_viewer/localization.cpp
+    tools/editor/capture/export_recipe.cpp
+    tools/editor/capture/export_ini.cpp
+    tools/editor/capture/capture_sinks.cpp
+    tools/editor/capture/export_runner.cpp
+    tools/editor/capture/export_window.cpp
+    tools/editor/capture/capture_controller.cpp
+    tools/editor/settings_ini.cpp
+    tools/editor/settings_io.cpp
+    tools/editor/storage_explorer_ini.cpp
+    tools/editor/localization.cpp
     # `--ui-shot`: the UI captured to a PNG with no visible window.
-    tools/basic_viewer/harness/ui_shot.cpp
+    tools/editor/harness/ui_shot.cpp
     # `--bench`: one clip's frame cost, timed in a hidden window.
-    tools/basic_viewer/harness/frame_bench.cpp
+    tools/editor/harness/frame_bench.cpp
     # `--material-preview-check`: the Materials preview rendered and checked (G14).
-    tools/basic_viewer/harness/material_preview_check.cpp
-    tools/basic_viewer/harness/effect_stage_check.cpp
+    tools/editor/harness/material_preview_check.cpp
+    tools/editor/harness/effect_stage_check.cpp
     # Every extension the viewer opens and what it is: the dialogs, the loader
     # and the game follow read this one table.
-    tools/basic_viewer/documents/model_formats.cpp
-    tools/basic_viewer/ui/file_dialogs.cpp
-    tools/basic_viewer/ui/create_key_dialog.cpp
+    tools/editor/documents/model_formats.cpp
+    tools/editor/ui/file_dialogs.cpp
+    tools/editor/ui/create_key_dialog.cpp
     # Shared host utilities live in tools/common (used by the Max plugin too).
     tools/common/cubeb_sound_emitter.cpp
     tools/common/audio_decode.cpp
@@ -2845,15 +2845,15 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     externals/imgui/misc/cpp/imgui_stdlib.cpp
 )
 if(WDX_ENABLE_M3)
-    list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES tools/basic_viewer/features/sc2_animation_files.cpp)
+    list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES tools/editor/features/sc2_animation_files.cpp)
 endif()
 if(WDX_ENABLE_M2)
-    list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES tools/basic_viewer/features/wow_appearance.cpp)
+    list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES tools/editor/features/wow_appearance.cpp)
 endif()
 if(WDX_ENABLE_D3)
     list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES
-        tools/basic_viewer/features/d3_wardrobe.cpp
-        tools/basic_viewer/features/d3_outfit_presets.cpp)
+        tools/editor/features/d3_wardrobe.cpp
+        tools/editor/features/d3_outfit_presets.cpp)
 endif()
 # The editor's MCP server (MCP_SERVER_PLAN.md): cpp-httplib is fetched further
 # down and linked into the viewer alone.
@@ -2861,39 +2861,39 @@ option(WDX_ENABLE_MCP "MCP server in the editor (viewer only; fetches cpp-httpli
 option(WDX_ENABLE_LUA "Lua 5.4 for the MCP server's script_run (viewer only; fetches lua)" ON)
 if(WDX_ENABLE_MCP)
     list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES
-        tools/basic_viewer/mcp/agent_render.cpp
-    tools/basic_viewer/mcp/agent_scene.cpp
-        tools/basic_viewer/mcp/base64.cpp
-        tools/basic_viewer/mcp/command_batch.cpp
-        tools/basic_viewer/mcp/http_guard.cpp
-        tools/basic_viewer/mcp/http_transport.cpp
-        tools/basic_viewer/mcp/json_rpc.cpp
-        tools/basic_viewer/mcp/mcp_host.cpp
-        tools/basic_viewer/mcp/mcp_queue.cpp
-        tools/basic_viewer/mcp/mcp_server.cpp
-        tools/basic_viewer/mcp/mcp_token.cpp
-        tools/basic_viewer/mcp/schema_check.cpp
-        tools/basic_viewer/mcp/stdio_fds.cpp
-        tools/basic_viewer/mcp/stdio_transport.cpp
-        tools/basic_viewer/mcp/tool_defs.cpp
-        tools/basic_viewer/mcp/tool_defs_edit.cpp
-        tools/basic_viewer/mcp/tools_assets.cpp
-        tools/basic_viewer/mcp/tools_edit.cpp
-        tools/basic_viewer/mcp/tools_read.cpp
-        tools/basic_viewer/mcp/uv_layout.cpp
-        tools/basic_viewer/ui/mcp_approval.cpp
-        tools/basic_viewer/ui/mcp_log_window.cpp)
+        tools/editor/mcp/agent_render.cpp
+    tools/editor/mcp/agent_scene.cpp
+        tools/editor/mcp/base64.cpp
+        tools/editor/mcp/command_batch.cpp
+        tools/editor/mcp/http_guard.cpp
+        tools/editor/mcp/http_transport.cpp
+        tools/editor/mcp/json_rpc.cpp
+        tools/editor/mcp/mcp_host.cpp
+        tools/editor/mcp/mcp_queue.cpp
+        tools/editor/mcp/mcp_server.cpp
+        tools/editor/mcp/mcp_token.cpp
+        tools/editor/mcp/schema_check.cpp
+        tools/editor/mcp/stdio_fds.cpp
+        tools/editor/mcp/stdio_transport.cpp
+        tools/editor/mcp/tool_defs.cpp
+        tools/editor/mcp/tool_defs_edit.cpp
+        tools/editor/mcp/tools_assets.cpp
+        tools/editor/mcp/tools_edit.cpp
+        tools/editor/mcp/tools_read.cpp
+        tools/editor/mcp/uv_layout.cpp
+        tools/editor/ui/mcp_approval.cpp
+        tools/editor/ui/mcp_log_window.cpp)
     if(WDX_ENABLE_LUA)
         list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES
-            tools/basic_viewer/mcp/lua_runner.cpp
-            tools/basic_viewer/mcp/tools_script.cpp)
+            tools/editor/mcp/lua_runner.cpp
+            tools/editor/mcp/tools_script.cpp)
     endif()
 endif()
 # Win32 .rc — embeds resources/flakes_icon.ico as IDI_WHITEOUT_ICON so the
 # viewer can hand it to the GLFW HWND via WM_SETICON. On Linux we instead
 # load the same icon via glfwSetWindowIcon at runtime (see PlatformWindow::Open).
 if(WIN32)
-    list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES tools/basic_viewer/resource.rc)
+    list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES tools/editor/resource.rc)
 endif()
 # macOS: ObjC++ shim that creates the CAMetalLayer + Vulkan surface in
 # the order MoltenVK expects (wantsLayer=YES before setLayer:). Replaces
@@ -2903,9 +2903,9 @@ endif()
 # DwmSetWindowAttribute path in app/platform_window.cpp.
 if(APPLE)
     list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES
-        tools/basic_viewer/vulkan_surface_macos.mm
-        tools/basic_viewer/cocoa_window_macos.mm
-        tools/basic_viewer/app/mac_app.mm
+        tools/editor/vulkan_surface_macos.mm
+        tools/editor/cocoa_window_macos.mm
+        tools/editor/app/mac_app.mm
     )
 endif()
 # ---- The edit layer, compiled once (COMPILE_TIME_PLAN.md P3) ----
@@ -2915,19 +2915,19 @@ endif()
 # copy. Its commands register by an explicit call (command_registry.h), so a
 # static library drops none; a registration by static initialiser would be.
 set(WHITEOUTFLAKES_EDIT_CORE_SOURCES ${WHITEOUTFLAKES_VIEWER_SOURCES})
-list(FILTER WHITEOUTFLAKES_EDIT_CORE_SOURCES INCLUDE REGEX "^tools/basic_viewer/edit/")
+list(FILTER WHITEOUTFLAKES_EDIT_CORE_SOURCES INCLUDE REGEX "^tools/editor/edit/")
 list(REMOVE_ITEM WHITEOUTFLAKES_EDIT_CORE_SOURCES
     # The service that drives the device.
-    tools/basic_viewer/edit/edit_document.cpp
-    tools/basic_viewer/edit/edit_workshop.cpp
+    tools/editor/edit/edit_document.cpp
+    tools/editor/edit/edit_workshop.cpp
     # These read ImGui's types.
-    tools/basic_viewer/edit/node_pick.cpp
-    tools/basic_viewer/edit/node_create.cpp
-    tools/basic_viewer/edit/mesh_wheel_commands.cpp
-    tools/basic_viewer/edit/normals_wheel_commands.cpp
-    tools/basic_viewer/edit/physics_wheel_commands.cpp
-    tools/basic_viewer/edit/skin_wheel_commands.cpp
-    tools/basic_viewer/edit/uv_wheel_commands.cpp)
+    tools/editor/edit/node_pick.cpp
+    tools/editor/edit/node_create.cpp
+    tools/editor/edit/mesh_wheel_commands.cpp
+    tools/editor/edit/normals_wheel_commands.cpp
+    tools/editor/edit/physics_wheel_commands.cpp
+    tools/editor/edit/skin_wheel_commands.cpp
+    tools/editor/edit/uv_wheel_commands.cpp)
 list(REMOVE_ITEM WHITEOUTFLAKES_VIEWER_SOURCES ${WHITEOUTFLAKES_EDIT_CORE_SOURCES})
 add_library(WhiteoutFlakesEditCore STATIC ${WHITEOUTFLAKES_EDIT_CORE_SOURCES})
 set_target_properties(WhiteoutFlakesEditCore PROPERTIES
@@ -2935,7 +2935,7 @@ set_target_properties(WhiteoutFlakesEditCore PROPERTIES
     CXX_STANDARD_REQUIRED ON
 )
 target_include_directories(WhiteoutFlakesEditCore
-    PUBLIC  "${CMAKE_CURRENT_SOURCE_DIR}/tools/basic_viewer"
+    PUBLIC  "${CMAKE_CURRENT_SOURCE_DIR}/tools/editor"
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tools/common")
 target_link_libraries(WhiteoutFlakesEditCore PUBLIC WhiteoutFlakesLib)
 if(MSVC)
@@ -2967,7 +2967,7 @@ if(MSVC)
 endif()
 
 target_include_directories(WhiteoutFlakesStandalone PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/tools/basic_viewer"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/editor"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/common"
     "${CMAKE_CURRENT_SOURCE_DIR}/externals/dr_libs"
     "${CMAKE_CURRENT_SOURCE_DIR}/externals/stb_vorbis"
@@ -3282,7 +3282,7 @@ if(WDX_ENABLE_MCP)
         # Errors as setjmp/longjmp whatever the compiler, and a pinned string
         # seed, so one script takes one path.
         target_compile_definitions(wdx_lua PUBLIC LUA_USE_LONGJMP)
-        set(WDX_LUA_CONF "${CMAKE_CURRENT_SOURCE_DIR}/tools/basic_viewer/mcp/wf_luaconf.h")
+        set(WDX_LUA_CONF "${CMAKE_CURRENT_SOURCE_DIR}/tools/editor/mcp/wf_luaconf.h")
         if(MSVC)
             target_compile_options(wdx_lua PRIVATE /W0 "/FI${WDX_LUA_CONF}")
         else()
@@ -3311,8 +3311,8 @@ set(WHITEOUTFLAKES_EXPLORER_SOURCES
 )
 if(APPLE)
     list(APPEND WHITEOUTFLAKES_EXPLORER_SOURCES
-        tools/basic_viewer/vulkan_surface_macos.mm
-        tools/basic_viewer/cocoa_window_macos.mm
+        tools/editor/vulkan_surface_macos.mm
+        tools/editor/cocoa_window_macos.mm
     )
 endif()
 add_executable(WhiteoutFlakesExplorer ${WHITEOUTFLAKES_EXPLORER_SOURCES})

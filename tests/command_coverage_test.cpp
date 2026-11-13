@@ -1,6 +1,6 @@
 // ============================================================================
 // Every edit verb reachable (MCP_NEXT_PLAN.md 5.10): each free function in
-// tools/basic_viewer/edit/*.h that returns an *Edit is named by a command
+// tools/editor/edit/*.h that returns an *Edit is named by a command
 // (edit/commands/*.cpp) or the MCP layer (mcp/*.cpp), or is listed in
 // tests/data/mcp/verb_exemptions.txt with a reason. A new verb with neither
 // fails here, and so does an exemption that has gone stale.
@@ -70,7 +70,7 @@ bool Names(const std::string& text, const std::string& name) {
 } // namespace
 
 TEST_CASE("Every edit verb is a command's, or exempt with a reason", "[mcp][coverage]") {
-    const fs::path tools = fs::path(WDX_SOURCE_DIR) / "tools" / "basic_viewer";
+    const fs::path tools = fs::path(WDX_SOURCE_DIR) / "tools" / "editor";
     const std::map<std::string, std::string> verbs = Verbs(tools / "edit");
     REQUIRE(verbs.size() > 150);
     const std::string callers = Callers(tools);

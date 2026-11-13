@@ -1,5 +1,5 @@
 // ============================================================================
-// Diablo III outfit presets (tools/basic_viewer/features/d3_outfit_presets.h):
+// Diablo III outfit presets (tools/editor/features/d3_outfit_presets.h):
 // the `d3_outfits.ini` round trip, the section-name sanitising, and what an
 // absent preset reads as — the load path unequips every slot a preset leaves
 // out, so "absent" has to stay distinguishable from "empty".

@@ -17,8 +17,8 @@ Reads   guide/guide.json                   the chapters, in order, and the langu
         guide/clips.json                   a tutorial's stills and clips, as parts of recordings
         guide/guide.css
         resources/lang/<lang>.ini          the interface's own words
-        tools/basic_viewer/ui/hotkeys.*    its command keys
-        tools/basic_viewer/documents/document.h    the workspaces' keys (`coverage`)
+        tools/editor/ui/hotkeys.*    its command keys
+        tools/editor/documents/document.h    the workspaces' keys (`coverage`)
 
 Writes  resources/guide/<lang>/<chapter>.html, resources/guide/guide.css,
         resources/guide/img/*.webp (`shots`, `clips`), GUIDE.md and guide/markdown/*.md
@@ -55,7 +55,7 @@ OUT = ROOT / "resources" / "guide"
 IMG = OUT / "img"
 MARKDOWN = GUIDE / "markdown"
 CATALOGS = ROOT / "resources" / "lang"
-HOTKEYS = ROOT / "tools" / "basic_viewer" / "ui"
+HOTKEYS = ROOT / "tools" / "editor" / "ui"
 
 QUALITY = 82  # as the Mill guide's: a fifth of the PNG, and 11 px text still reads
 
@@ -212,7 +212,7 @@ def load_hotkeys() -> dict[str, dict]:
 
 def load_workspaces() -> list[str]:
     """`WorkspaceKey`'s names. Help > Guide opens `<key>.html` from a workspace (ui/help_guide.cpp)."""
-    text = (ROOT / "tools" / "basic_viewer" / "documents" / "workspace.h").read_text(encoding="utf-8")
+    text = (ROOT / "tools" / "editor" / "documents" / "workspace.h").read_text(encoding="utf-8")
     table = re.search(r"kKeys\[kWorkspaceCount\]\s*=\s*\{(.*?)\};", text, re.S)
     keys = re.findall(r'"(\w+)"', table.group(1)) if table else []
     if not keys:

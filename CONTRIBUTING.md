@@ -91,7 +91,7 @@ review:
 
 - **The renderer stays host-agnostic.** UI and host policy — file dialogs,
   camera presets, sequence dropdowns, focus handling — belong in
-  `tools/basic_viewer/` or `tools/max_plugin/`, never in `RenderService` or
+  `tools/editor/` or `tools/max_plugin/`, never in `RenderService` or
   `SceneManager`. The engine exposes state; hosts decide what to do with it.
 - **A game is a new profile, not a branch through an existing one.** Resist
   `if (game == …)` inside shared code.

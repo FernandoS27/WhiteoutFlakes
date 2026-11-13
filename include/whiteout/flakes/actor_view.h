@@ -78,7 +78,7 @@ public:
     /// effect has actually spawned. Which means the answer is not available
     /// at spawn: emission takes a few frames to develop, and some effects
     /// start on a delay. Returns `false` until then, so hosts retry over a
-    /// bounded window (see basic_viewer's deferred effect framing).
+    /// bounded window (see the editor's deferred effect framing).
     ///
     /// @param emitterId Which corn emitter on the actor; `0` is the sole
     ///        emitter a `CornEffectSource` stages.

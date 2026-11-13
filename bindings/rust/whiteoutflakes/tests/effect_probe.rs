@@ -51,7 +51,7 @@ fn built_effect() -> Option<PathBuf> {
         .get_or_init(|| {
             let root = repo_root();
             let bundle = root.join("tests/data/m2_corn/plane_world");
-            let library = root.join("tools/basic_viewer/export/cfxlib/wow");
+            let library = root.join("tools/editor/export/cfxlib/wow");
             if !bundle.is_dir() || !library.is_dir() {
                 eprintln!("skipped: the repository's test bundle is not here");
                 return None;

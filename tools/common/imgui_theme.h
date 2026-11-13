@@ -1,6 +1,6 @@
 #pragma once
 
-// Shared ImGui style for the WhiteoutFlakes hosts (basic_viewer + Max plugin).
+// Shared ImGui style for the WhiteoutFlakes hosts (editor + Max plugin).
 // Mirrors the "Dark Ruda" theme (Raikiri / ImThemes) used by WhiteoutTex so
 // the three companion tools render with the same look.
 

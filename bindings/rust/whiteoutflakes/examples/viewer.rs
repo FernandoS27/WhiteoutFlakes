@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Fernando Sahmkow
 //
 // A minimal model viewer: winit for the window, WhiteoutFlakes for
-// everything inside it. Roughly what tools/basic_viewer does, minus the
+// everything inside it. Roughly what tools/editor does, minus the
 // ImGui chrome — the renderer skips its ImGui pass when no context
 // exists, so a Rust host gets the scene and nothing else.
 //

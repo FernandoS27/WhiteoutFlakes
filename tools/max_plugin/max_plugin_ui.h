@@ -3,7 +3,7 @@
 // ============================================================================
 // MaxPluginUI — every ImGui widget for the Max plugin's preview window.
 //
-// Counterpart to basic_viewer's ViewerUI, minus the bits that don't fit
+// Counterpart to the editor's ViewerUI, minus the bits that don't fit
 // the Max workflow (File > Open MDX, Exit, Loop-NonLooping policy — Max owns
 // the model + the timeline). Owns no engine state; reads / mutates
 // RenderService and RenderWindow's host snapshot accessors.

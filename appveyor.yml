@@ -3,9 +3,9 @@
 # at the bottom plug in the platform-specific install + build steps.
 #
 # Targets:
-#   windows : MSVC + Vulkan SDK   → basic_viewer (WhiteoutFlakes.exe)
-#   linux   : GCC 15 + Vulkan SDK → basic_viewer
-#   macos   : AppleClang + Metal  → basic_viewer (universal .app bundle)
+#   windows : MSVC + Vulkan SDK   → editor (WhiteoutFlakes.exe)
+#   linux   : GCC 15 + Vulkan SDK → editor
+#   macos   : AppleClang + Metal  → editor (universal .app bundle)
 #   wasm    : Emscripten 4.0.10+  → web_viewer  (wf-core.{js,wasm} + JS)
 #
 # Mirrors what the .github/workflows/*.yml jobs do, minus the AppImage /

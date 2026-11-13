@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Fernando Sahmkow
 //
-// The pose stages' host physics (tools/basic_viewer/export/pose_stage_physics):
+// The pose stages' host physics (tools/editor/export/pose_stage_physics):
 // a Ragdoll stage that names a rig builds that rig's bodies and joints, and
 // bakes for a game without physics (WEM_PHYSICS_DESIGN.md §7).
 

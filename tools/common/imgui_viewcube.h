@@ -3,7 +3,7 @@
 // ============================================================================
 // ImGui view-cube widget — an orientation gizmo drawn entirely with ImDrawList.
 //
-// Host code (basic_viewer, max_plugin) calls DrawViewCube() once per frame
+// Host code (editor, max_plugin) calls DrawViewCube() once per frame
 // between ImGui::NewFrame() and ImGui::Render(). It reflects the camera's
 // yaw/pitch, snaps the camera to an axis view when a face is clicked, and
 // resets it via the Home button. The renderer knows nothing about it.

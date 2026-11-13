@@ -531,7 +531,7 @@ void MaxPluginUI::BuildSettingsWindow() {
     }
 
     // ---- IO tab ----
-    // Mirrors basic_viewer's IO tab. Only diverges in the folder picker
+    // Mirrors the editor's IO tab. Only diverges in the folder picker
     // (IFileDialog here vs NFD in the standalone) and in that live edits
     // only touch SceneManager's provider — MaxSceneAdapter's local provider
     // is seeded at NdxStart from the same ini keys and picks new state up on

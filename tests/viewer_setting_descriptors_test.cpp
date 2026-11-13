@@ -1,6 +1,6 @@
 // ============================================================================
 // The viewer's scalar setting descriptors
-// (tools/basic_viewer/settings/setting_descriptors.h) against the `[Display]`
+// (tools/editor/settings/setting_descriptors.h) against the `[Display]`
 // keys and value spellings WhiteoutFlakes.ini has always used.
 //
 // tests/data/viewer_settings_display.ini holds every descriptor-driven key under

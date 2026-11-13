@@ -49,7 +49,7 @@ target_compile_definitions(MaxSDK INTERFACE
 
 # ---- Plugin DLL ------------------------------------------------------------
 
-set(BASIC_VIEWER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../basic_viewer")
+set(EDITOR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../editor")
 set(TOOLS_COMMON_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../common")
 
 add_library(WhiteoutFlakesMaxPlugin SHARED
@@ -71,8 +71,8 @@ add_library(WhiteoutFlakesMaxPlugin SHARED
 
     # INI loader is still shared with the standalone viewer; the cubeb sound
     # emitter and the ImGui theme are shared host utilities under tools/common.
-    "${BASIC_VIEWER_DIR}/settings_ini.cpp"
-    "${BASIC_VIEWER_DIR}/settings_io.cpp"
+    "${EDITOR_DIR}/settings_ini.cpp"
+    "${EDITOR_DIR}/settings_io.cpp"
     "${TOOLS_COMMON_DIR}/cubeb_sound_emitter.cpp"
     "${TOOLS_COMMON_DIR}/audio_decode.cpp"
     "${TOOLS_COMMON_DIR}/imgui_theme.cpp"
@@ -90,7 +90,7 @@ set_target_properties(WhiteoutFlakesMaxPlugin PROPERTIES
 
 target_include_directories(WhiteoutFlakesMaxPlugin PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
-    "${BASIC_VIEWER_DIR}"
+    "${EDITOR_DIR}"
     "${TOOLS_COMMON_DIR}"
     "${PROJECT_SOURCE_DIR}/externals/dr_libs"
     "${PROJECT_SOURCE_DIR}/externals/stb_vorbis"

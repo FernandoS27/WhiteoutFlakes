@@ -137,7 +137,7 @@ export class WhiteoutViewer {
         this._raf = 0;
         this._lastTime = 0;
         // HD/SD is auto-detected per model from its MDX material layers
-        // (see `_reconcileRenderMode`), mirroring basic_viewer's
+        // (see `_reconcileRenderMode`), mirroring the editor's
         // `ViewerApp::LoadModel`: any layer on a non-SD shader means HD.
         // `options.hdMode` is ignored — we always bootstrap in SD and let
         // the first load() flip to HD via setHdMode when the model needs
@@ -749,7 +749,7 @@ export class WhiteoutViewer {
         }
         // Corn effects are Reforged-only content, so one always renders
         // through the HD pipeline regardless of the previous model's mode —
-        // same rule as basic_viewer's LoadEffectIntoActiveScene.
+        // same rule as the editor's LoadEffectIntoActiveScene.
         this.setHdMode(true);
         this.game = 'wc3';
 
@@ -806,7 +806,7 @@ export class WhiteoutViewer {
     }
 
     // Adopt the actor's own HD/SD preference — the JS analogue of
-    // basic_viewer's ViewerApp::LoadModel HD-probe. WASM reports HD when
+    // the editor's ViewerApp::LoadModel HD-probe. WASM reports HD when
     // any material layer carries a non-zero BLS shaderId (the same test
     // viewer_app.cpp runs on Layer::ShaderType). Running an HD pipeline on
     // SD data mis-blends multi-layer materials, and fetching deps from the

@@ -127,7 +127,7 @@ public:
     const model::ModelLoader& Loader() const;
 
     // Build the per-frame context an Actor needs to call EvaluateAndApply.
-    // The application (Max plugin / basic_viewer) hands this to one or more
+    // The application (Max plugin / editor) hands this to one or more
     // actors; multiple actors can be evaluated independently.
     animation::ActorEvalContext MakeActorEvalContext();
 

@@ -217,7 +217,7 @@ TEST_CASE("the games' compiled name tables are the ones the editor serves", "[.g
         {"Heroes of the Storm", "HeroesOfTheStorm_x64.exe", "heroes_names.inc", wem::ProfileId::Heroes,
          {314, 19, 321, 26, 87}},
     };
-    const std::filesystem::path names = std::filesystem::path(WDX_SOURCE_DIR) / "tools/basic_viewer/edit/names";
+    const std::filesystem::path names = std::filesystem::path(WDX_SOURCE_DIR) / "tools/editor/edit/names";
     for (const Game& game : games) {
         INFO(game.label);
         io::FileContentProvider provider;
