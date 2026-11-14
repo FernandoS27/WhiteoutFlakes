@@ -480,10 +480,8 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     // rewritten chains. A three-texture particle has no PRE2 spelling either,
     // and becomes a sheet of its own the same way.
     // World of Warcraft particles become PopcornFX effects only in a Reforged
-    // file and with cornsyrup.exe to build them; the multi-texture bake makes
-    // variant sheets for those alone. A model with no WoW emitter never runs
-    // the tool.
-    std::optional<CornSyrupTool> cornSyrup;
+    // file; the multi-texture bake makes variant sheets for those alone.
+    bool corn = false;
     const auto wowEmitters = [&] {
         for (const wem::Model& model : document.models)
             for (const wem::Node& node : model.nodes.nodes)
@@ -502,7 +500,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     const bool starcraft = CarriesSc2Emitters(document);
     if (options.particles == MdxParticles::PopcornFx && wem::IsWc3Hd(options.profile) &&
         (wowEmitters() || diablo || starcraft)) {
-        cornSyrup = FindCornSyrup(io::FsPathFromUtf8(options.cornSyrup));
+        corn = true;
     } else if (options.particles == MdxParticles::PopcornFx && starcraft) {
         report.diagnostics.warn(wem::DiagCode::LossyKindConversion,
                                 "Classic has no PopcornFX; every StarCraft II particle system and ribbon stays a "
@@ -514,12 +512,11 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         BakeMaskedFolds(document, subject.provider, wowBakes, report.diagnostics);
         BakeEnvAdds(document, subject.provider, wowBakes, report.diagnostics);
         BakeEffectCards(document, subject.provider, options, wowBakes, report.diagnostics);
-        BakeMultiTexParticles(document, subject.provider, options, wowBakes, report.diagnostics,
-                              cornSyrup.has_value());
+        BakeMultiTexParticles(document, subject.provider, options, wowBakes, report.diagnostics, corn);
         BakeD3Glow(document, subject.provider, wowBakes, report.diagnostics);
         if (options.childFacesCamera)
             BakeD3FacingRim(document, subject.provider, wowBakes, report.diagnostics);
-        if (cornSyrup) {
+        if (corn) {
             BakeAlphaKeyParticles(document, subject.provider, wowBakes, report.diagnostics);
         }
     }
@@ -614,19 +611,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     // Reforged file that has some.
     if (options.particles == MdxParticles::PopcornFx) {
         mdxOptions.crossParticles = [&](wem::Document& staged, wem::Diagnostics& diagnostics) {
-            const std::optional<CornSyrupTool>& tool = cornSyrup;
-            if (!tool) {
-                diagnostics.warn(wem::DiagCode::LossyKindConversion,
-                                 diablo      ? "cornsyrup.exe was not found (Settings, or --cornsyrup); no Diablo "
-                                               "III effect is written"
-                                 : starcraft ? "cornsyrup.exe was not found (Settings, or --cornsyrup); every "
-                                               "StarCraft II particle system and ribbon stays a helper"
-                                             : "cornsyrup.exe was not found (Settings, or --cornsyrup); every "
-                                               "World of Warcraft particle is written as a PRE2");
-                return;
-            }
             CornBuildContext context;
-            context.tool = *tool;
             context.outputDir = subject.outPath.parent_path();
             context.modelStem = io::PathToUtf8(subject.outPath.stem());
             context.keepSources = options.keepEffectSources;

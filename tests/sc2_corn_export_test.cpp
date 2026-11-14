@@ -1,7 +1,7 @@
 // The StarCraft II crossing's writer against our PopcornFX runtime
 // (SC2_CORN_EXPORT_DESIGN.md §13, G1): a hand-made `PAR_` written as a bundle,
-// built with cornsyrup.exe and stepped in corn_sim, its particles read back and
-// held to the viewer's own kernels. Skips without cornsyrup.
+// built with CornSyrup and stepped in corn_sim, its particles read back and
+// held to the viewer's own kernels.
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -98,16 +98,13 @@ struct Made {
 };
 
 std::unique_ptr<Effect> Build(const Sc2CornEmitter& emitter, const std::string& name) {
-    const auto tool = TestCornSyrup();
-    if (!tool)
-        return nullptr;
     const Sc2CornBundleText text = WriteSc2CornBundle(emitter);
     std::vector<BundleFile> files;
     for (const CfxLibraryFile& lib : Sc2CfxLibrary())
         files.emplace_back("cfxlib/" + std::string(lib.path), std::string(lib.text));
     for (const auto& [file, body] : text.files)
         files.emplace_back(name + ".cfxb/" + file, body);
-    const Built built = BuildBundle(*tool, files, name + ".cfxb");
+    const Built built = BuildBundle(files, name + ".cfxb");
     INFO(built.log);
     REQUIRE(built.ok);
     std::string error;
@@ -130,14 +127,9 @@ void RequireClean(const Effect& effect) {
     REQUIRE(effect.LayerCount() == 3);
 }
 
-#define SKIP_WITHOUT_CORNSYRUP()                                                                   \
-    if (!TestCornSyrup())                                                                          \
-    SKIP("no cornsyrup.exe (set WDX_TEST_CORNSYRUP)")
-
 } // namespace
 
 TEST_CASE("SC2 CORN: a rate keeps rate times life alive", "[corn][sc2corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     const Made made;
     auto effect = Build(made.Emitter(), "rate");
     effect->Run(120, 1.0f / 60.0f);
@@ -149,7 +141,6 @@ TEST_CASE("SC2 CORN: a rate keeps rate times life alive", "[corn][sc2corn]") {
 }
 
 TEST_CASE("SC2 CORN: the closed form matches the shader's", "[corn][sc2corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     Made made;
     made.config.drag = 0.5f;
     made.config.mass = 0.25f;
@@ -237,7 +228,6 @@ TEST_CASE("SC2 CORN: a team diffuse splits into a sheet and a team sheet", "[cor
 // player's colour itself (§7.6).
 TEST_CASE("SC2 CORN: a team sheet is drawn in the player's colour", "[corn][sc2corn]") {
     using Catch::Matchers::WithinAbs;
-    SKIP_WITHOUT_CORNSYRUP();
     const Made made;
     const Lanes player{0.0f, 0.25f, 1.0f, 1.0f};
     for (const Sc2CornTeam mode : {Sc2CornTeam::Added, Sc2CornTeam::Whole}) {
@@ -343,7 +333,6 @@ std::string ExportFromStorage(const std::string& leaf, StorageExport& e) {
     request.options.textures = true;
     request.options.particles = MdxParticles::PopcornFx;
     request.options.keepEffectSources = true;
-    request.options.cornSyrup = io::PathToUtf8(*TestCornSyrup());
     e.report = ExportModelAsMdx(request);
     INFO(e.report.error);
     REQUIRE(e.report.ok);
@@ -357,11 +346,9 @@ std::string ExportFromStorage(const std::string& leaf, StorageExport& e) {
 // export with PopcornFX particles on, end to end: its particle systems become
 // CORN nodes naming effects built beside it, and each effect loads and runs.
 // WDX_TEST_SC2_CORN_MODEL picks the model by its file name (SCV.m3 by
-// default); WDX_TEST_SC2_CORN_KEEP keeps the folder. Skips without the install
-// or cornsyrup.
+// default); WDX_TEST_SC2_CORN_KEEP keeps the folder. Skips without the install.
 TEST_CASE("SC2 CORN: a model's particle systems become PopcornFX nodes", "[corn][sc2corn][casc]") {
     namespace mdx = whiteout::mdx;
-    SKIP_WITHOUT_CORNSYRUP();
     const char* chosen = std::getenv("WDX_TEST_SC2_CORN_MODEL");
     StorageExport e;
     if (const std::string skip = ExportFromStorage(chosen != nullptr ? chosen : "SCV.m3", e); !skip.empty())
@@ -454,7 +441,6 @@ TEST_CASE("SC2 CORN: a model's particle systems become PopcornFX nodes", "[corn]
 // fade rides the geoset's colour. zealotdeath.m3 went out as white sheets and a
 // rainbow ring around a dying zealot.
 TEST_CASE("SC2 export: an effect model's glows, warps and fades", "[sc2corn][casc]") {
-    SKIP_WITHOUT_CORNSYRUP();
     StorageExport e;
     if (const std::string skip = ExportFromStorage("zealotdeath.m3", e); !skip.empty())
         SKIP(skip);
@@ -539,9 +525,6 @@ struct MadeRibbon {
 };
 
 std::unique_ptr<Effect> BuildRibbon(const Sc2RibbonCorn& ribbon, const std::string& name) {
-    const auto tool = TestCornSyrup();
-    if (!tool)
-        return nullptr;
     const Sc2CornBundleText text = WriteSc2RibbonBundle(ribbon);
     std::vector<BundleFile> files;
     for (const CfxLibraryFile& lib : Sc2CfxLibrary())
@@ -552,7 +535,7 @@ std::unique_ptr<Effect> BuildRibbon(const Sc2RibbonCorn& ribbon, const std::stri
         if (file == "code.cfx")
             code = body;
     }
-    const Built built = BuildBundle(*tool, files, name + ".cfxb");
+    const Built built = BuildBundle(files, name + ".cfxb");
     INFO(built.log);
     INFO(code);
     REQUIRE(built.ok);
@@ -597,7 +580,6 @@ Vector3f Bezier(const Vector3f (&c)[4], f32 t) {
 } // namespace
 
 TEST_CASE("SC2 ribbon: a trail is one strip, its head at the emitter", "[corn][sc2corn][ribbon]") {
-    SKIP_WITHOUT_CORNSYRUP();
     const MadeRibbon made;
     auto effect = BuildRibbon(made.Ribbon(), "trail");
     for (u32 f = 0; f < 120; ++f) {
@@ -630,7 +612,6 @@ TEST_CASE("SC2 ribbon: a trail is one strip, its head at the emitter", "[corn][s
 }
 
 TEST_CASE("SC2 ribbon: a length-mode trail is cut at its length", "[corn][sc2corn][ribbon]") {
-    SKIP_WITHOUT_CORNSYRUP();
     MadeRibbon made;
     made.config.cullMethod = 1;
     made.config.divisions = 10.0f;
@@ -657,7 +638,6 @@ TEST_CASE("SC2 ribbon: a length-mode trail is cut at its length", "[corn][sc2cor
 // emitter, its end held at the cut frame after frame (a segment that went
 // whole would pull it a segment short).
 TEST_CASE("SC2 ribbon: a still length-mode trail hangs its length", "[corn][sc2corn][ribbon]") {
-    SKIP_WITHOUT_CORNSYRUP();
     for (const bool legacy : {true, false}) {
         INFO((legacy ? "technique 4" : "the closed form"));
         MadeRibbon made;
@@ -696,7 +676,6 @@ TEST_CASE("SC2 ribbon: a still length-mode trail hangs its length", "[corn][sc2c
 }
 
 TEST_CASE("SC2 ribbon: a spline's samples sit on its Bezier", "[corn][sc2corn][ribbon]") {
-    SKIP_WITHOUT_CORNSYRUP();
     MadeRibbon made;
     made.MakeSpline();
     auto effect = BuildRibbon(made.Ribbon(), "spline");
@@ -724,7 +703,6 @@ TEST_CASE("SC2 ribbon: a spline's samples sit on its Bezier", "[corn][sc2corn][r
 // the strip's colour times the player's, at its own gain (§7.6).
 TEST_CASE("SC2 ribbon: its team sheet is drawn in the player's colour", "[corn][sc2corn][ribbon]") {
     using Catch::Matchers::WithinAbs;
-    SKIP_WITHOUT_CORNSYRUP();
     const MadeRibbon made;
     Sc2RibbonCorn ribbon = made.Ribbon();
     ribbon.sheet.look.team = Sc2CornTeam::Added;
@@ -799,7 +777,6 @@ TEST_CASE("SC2 ribbon: a see-through tube bakes its far wall", "[corn][sc2corn][
 // material's strip goes out `Lit`, as the game builds a ribbon's normals.
 TEST_CASE("SC2 ribbon: a far wall draws first, and a lit strip is lit", "[corn][sc2corn][ribbon]") {
     using Catch::Matchers::WithinAbs;
-    SKIP_WITHOUT_CORNSYRUP();
     const MadeRibbon made;
     Sc2RibbonCorn ribbon = made.Ribbon();
     ribbon.sheet.lit = true;
@@ -844,7 +821,6 @@ TEST_CASE("SC2 ribbon: a far wall draws first, and a lit strip is lit", "[corn][
 }
 
 TEST_CASE("SC2 ribbon: its noise is StarCraft II's", "[corn][sc2corn][ribbon]") {
-    SKIP_WITHOUT_CORNSYRUP();
     MadeRibbon made;
     made.MakeSpline();
     made.config.noiseAmplitude = 0.25f;
@@ -876,7 +852,6 @@ TEST_CASE("SC2 ribbon: its noise is StarCraft II's", "[corn][sc2corn][ribbon]") 
 }
 
 TEST_CASE("SC2 ribbon: its gate hides the strip, and a resume joins it unseen", "[corn][sc2corn][ribbon]") {
-    SKIP_WITHOUT_CORNSYRUP();
     MadeRibbon made;
     Sc2CornRead& gate = made.lanes.reads[RSub(RR::Active)];
     gate.animated = true;
@@ -921,10 +896,9 @@ TEST_CASE("SC2 ribbon: its gate hides the strip, and a resume joins it unseen", 
 // G3 (SC2_RIBBON_CORN_EXPORT_DESIGN.md §13): a model's ribbons through a
 // Reforged MDX export, end to end: each becomes a CORN node whose effect strings
 // one strip and runs clean. WDX_TEST_SC2_RIBBON_MODEL picks the model by file
-// name (AiurOvermindTentacle.m3 by default). Skips without the install or cornsyrup.
+// name (AiurOvermindTentacle.m3 by default). Skips without the install.
 TEST_CASE("SC2 ribbon: a model's ribbons become PopcornFX strips", "[corn][sc2corn][ribbon][casc]") {
     namespace mdx = whiteout::mdx;
-    SKIP_WITHOUT_CORNSYRUP();
     const char* chosen = std::getenv("WDX_TEST_SC2_RIBBON_MODEL");
     StorageExport e;
     if (const std::string skip = ExportFromStorage(chosen != nullptr ? chosen : "AiurOvermindTentacle.m3", e); !skip.empty())
@@ -983,7 +957,6 @@ TEST_CASE("SC2 ribbon: a model's ribbons become PopcornFX strips", "[corn][sc2co
 TEST_CASE("SC2 export: the hybrid nemesis's rim glow, lightning and tentacles", "[sc2corn][ribbon][casc]") {
     namespace mdx = whiteout::mdx;
     using Catch::Matchers::WithinAbs;
-    SKIP_WITHOUT_CORNSYRUP();
     StorageExport e;
     if (const std::string skip = ExportFromStorage("hybrid_nemesis.m3", e); !skip.empty())
         SKIP(skip);

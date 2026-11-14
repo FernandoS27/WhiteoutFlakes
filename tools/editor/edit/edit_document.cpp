@@ -708,16 +708,11 @@ bool EditService::Enter() {
             std::printf("[viewer] %d baked map(s) written\n", crossed.written);
             if (!choices.particles || !wem::IsWc3Hd(profile) || !CarriesSc2Emitters(document))
                 return true;
-            const std::optional<CornSyrupTool> tool = FindCornSyrup(io::FsPathFromUtf8(LoadCornSyrupPath()));
-            if (beside.empty() || !tool) {
-                report.warn(wem::DiagCode::LossyKindConversion,
-                            beside.empty() ? "the PopcornFX effects have no folder to go in"
-                                           : "cornsyrup.exe was not found (Settings, or --cornsyrup); no StarCraft "
-                                             "II particle system or ribbon was built");
+            if (beside.empty()) {
+                report.warn(wem::DiagCode::LossyKindConversion, "the PopcornFX effects have no folder to go in");
                 return true;
             }
             CornBuildContext context;
-            context.tool = *tool;
             context.outputDir = beside.parent_path();
             context.modelStem = io::PathToUtf8(beside.stem());
             // The sheets are baked beside the effects; a set's own maps are

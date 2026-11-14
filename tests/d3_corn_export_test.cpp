@@ -1,7 +1,6 @@
 // The Diablo III crossing's writer against our PopcornFX runtime
 // (D3_CORN_EXPORT_DESIGN.md §11): a hand-made `.prt` description written as a
-// bundle, built with cornsyrup.exe and stepped in corn_sim. Skips without
-// cornsyrup.
+// bundle, built with CornSyrup and stepped in corn_sim.
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -71,16 +70,13 @@ D3CornEffect EffectOf(std::shared_ptr<pd3::EmitterDesc> desc, bool laned = false
 }
 
 std::unique_ptr<Effect> Build(const D3CornEffect& effect, const std::string& name) {
-    const auto tool = TestCornSyrup();
-    if (!tool)
-        return nullptr;
     const D3CornBundleText text = WriteD3CornBundle(effect);
     std::vector<BundleFile> files;
     for (const CfxLibraryFile& lib : D3CfxLibrary())
         files.emplace_back("cfxlib/" + std::string(lib.path), std::string(lib.text));
     for (const auto& [file, body] : text.files)
         files.emplace_back(name + ".cfxb/" + file, body);
-    const Built built = BuildBundle(*tool, files, name + ".cfxb");
+    const Built built = BuildBundle(files, name + ".cfxb");
     INFO(built.log);
     REQUIRE(built.ok);
     std::string error;
@@ -113,17 +109,12 @@ void Ramp(Effect& effect, f32 from, f32 to, u32 frames) {
     }
 }
 
-#define SKIP_WITHOUT_CORNSYRUP()                                                                   \
-    if (!TestCornSyrup())                                                                          \
-    SKIP("no cornsyrup.exe (set WDX_TEST_CORNSYRUP)")
-
 constexpr u32 kPersistent = static_cast<u32>(pd3::PrtFlag::Persistent);
 constexpr u32 kDies = static_cast<u32>(pd3::PrtFlag::ParticleUnwrapped);
 
 } // namespace
 
 TEST_CASE("D3 CORN: a rate keeps rate times life alive", "[corn][d3corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     // 0.5 a frame is 30 a second; half a second of life holds 15.
     auto effect = Build(EffectOf(System(kPersistent | kDies, 0.5f, 30.0f)), "rate");
     effect->Run(120, 1.0f / 60.0f);
@@ -135,7 +126,6 @@ TEST_CASE("D3 CORN: a rate keeps rate times life alive", "[corn][d3corn]") {
 }
 
 TEST_CASE("D3 CORN: a target count keeps its population", "[corn][d3corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     auto effect = Build(EffectOf(System(kPersistent | kDies, 0.0f, 20.0f, 6.0f)), "target");
     effect->Run(150, 1.0f / 60.0f);
     RequireClean(*effect);
@@ -146,7 +136,6 @@ TEST_CASE("D3 CORN: a target count keeps its population", "[corn][d3corn]") {
 
 TEST_CASE("D3 CORN: a system without bit 0 releases at its lifetime, its particles with it",
           "[corn][d3corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     // Particles that would live two seconds, in a system of half a second.
     auto effect = Build(EffectOf(System(kDies, 0.5f, 120.0f)), "release");
     effect->Run(20, 1.0f / 60.0f);
@@ -158,7 +147,6 @@ TEST_CASE("D3 CORN: a system without bit 0 releases at its lifetime, its particl
 }
 
 TEST_CASE("D3 CORN: a clip's effect fires on its lane and ends at -1", "[corn][d3corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     auto effect = Build(EffectOf(System(kPersistent | kDies, 0.5f, 30.0f), true), "lane");
     effect->SetAttribute("Game.EmissionRateMultiplier", {0.0f, 0.0f, 0.0f, 0.0f});
     effect->Run(10, 1.0f / 60.0f);
@@ -182,7 +170,6 @@ TEST_CASE("D3 CORN: a clip's effect fires on its lane and ends at -1", "[corn][d
 // The lap's re-fire is `RequestStop` on the last lap's system
 // (`d3_attachment_pool.cpp`): only a persistent one winds down.
 TEST_CASE("D3 CORN: a lap's re-fire lets a system without bit 0 run on", "[corn][d3corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     auto desc = System(kDies, 0.5f, 30.0f);
     desc->lifetime = 2.0f;
     auto effect = Build(EffectOf(desc, true), "run_on");
@@ -195,7 +182,6 @@ TEST_CASE("D3 CORN: a lap's re-fire lets a system without bit 0 run on", "[corn]
 }
 
 TEST_CASE("D3 CORN: a lap's re-fire winds a persistent system down, then releases it", "[corn][d3corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     auto desc = System(kPersistent | kDies, 0.5f, 120.0f);
     desc->emissionPeriod = 0.25f;
     auto effect = Build(EffectOf(desc, true), "wind_down");
@@ -212,7 +198,6 @@ TEST_CASE("D3 CORN: a lap's re-fire winds a persistent system down, then release
 }
 
 TEST_CASE("D3 CORN: a launch plays as its chance says", "[corn][d3corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     D3CornEffect never = EffectOf(System(kPersistent | kDies, 0.5f, 30.0f));
     never.launches[0].chance = 0.0f;
     auto effect = Build(never, "chance");
@@ -222,7 +207,6 @@ TEST_CASE("D3 CORN: a launch plays as its chance says", "[corn][d3corn]") {
 }
 
 TEST_CASE("D3 CORN: a weighted group plays one member per fire", "[corn][d3corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     D3CornEffect effect = EffectOf(System(kPersistent | kDies, 0.5f, 30.0f));
     effect.launches.push_back(effect.launches[0]);
     effect.launches[0].choice = 0;
@@ -240,7 +224,6 @@ TEST_CASE("D3 CORN: a weighted group plays one member per fire", "[corn][d3corn]
 }
 
 TEST_CASE("D3 CORN: a mode-1 driver reads the event's t", "[corn][d3corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     auto desc = System(kPersistent | kDies, 0.5f, 30.0f);
     desc->channels[pd3::kChEmissionRate].driver = {1, 0.0f, 1.0f};
     D3CornEffect off = EffectOf(desc);
@@ -273,7 +256,6 @@ constexpr std::size_t kChildSystems = 4;
 constexpr std::size_t kChildParticles = 5;
 
 TEST_CASE("D3 CORN: a system's 3000 starts its child once", "[corn][d3corn][events]") {
-    SKIP_WITHOUT_CORNSYRUP();
     auto effect = Build(WithChild(EffectOf(System(kPersistent | kDies, 0.1f, 120.0f)),
                                   System(kPersistent | kDies, 0.1f, 120.0f), pd3::kPrtMsgSpawned),
                         "ev3000");
@@ -284,7 +266,6 @@ TEST_CASE("D3 CORN: a system's 3000 starts its child once", "[corn][d3corn][even
 }
 
 TEST_CASE("D3 CORN: each particle's 3500 starts a child of its own", "[corn][d3corn][events]") {
-    SKIP_WITHOUT_CORNSYRUP();
     // Parents that live two seconds, six a second; children that last.
     auto effect = Build(WithChild(EffectOf(System(kPersistent | kDies, 0.1f, 120.0f)),
                                   System(kPersistent | kDies, 0.0f, 120.0f), pd3::kPrtMsgParticleBorn, true),
@@ -298,7 +279,6 @@ TEST_CASE("D3 CORN: each particle's 3500 starts a child of its own", "[corn][d3c
 }
 
 TEST_CASE("D3 CORN: a particle's 3501 starts its child as it dies", "[corn][d3corn][events]") {
-    SKIP_WITHOUT_CORNSYRUP();
     // Parents that live a sixth of a second; children that last.
     auto effect = Build(WithChild(EffectOf(System(kPersistent | kDies, 0.1f, 10.0f)),
                                   System(kPersistent | kDies, 0.0f, 120.0f), pd3::kPrtMsgParticleDied),
@@ -311,7 +291,6 @@ TEST_CASE("D3 CORN: a particle's 3501 starts its child as it dies", "[corn][d3co
 }
 
 TEST_CASE("D3 CORN: a graceful stop on the lane releases a persistent system", "[corn][d3corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     auto effect = Build(EffectOf(System(kPersistent | kDies, 0.5f, 120.0f), true), "stop");
     Ramp(*effect, 1.0f, 1.5f, 20);
     RequireClean(*effect);
@@ -324,7 +303,6 @@ TEST_CASE("D3 CORN: a graceful stop on the lane releases a persistent system", "
 }
 
 TEST_CASE("D3 CORN: a stop cancels a spawn still waiting on its delay", "[corn][d3corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     D3CornEffect delayed = EffectOf(System(kPersistent | kDies, 0.5f, 30.0f), true);
     delayed.launches[0].delay = 0.5f;
     auto effect = Build(delayed, "cancel");
@@ -336,7 +314,6 @@ TEST_CASE("D3 CORN: a stop cancels a spawn still waiting on its delay", "[corn][
 }
 
 TEST_CASE("D3 CORN: a dissolve draws through its erosion map", "[corn][d3corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     D3CornEffect effect = EffectOf(System(kPersistent | kDies, 0.5f, 30.0f));
     effect.systems[0].sheet.erosion = true;
     effect.generatedFolder = "fx";
@@ -354,7 +331,6 @@ TEST_CASE("D3 CORN: a dissolve draws through its erosion map", "[corn][d3corn]")
 }
 
 TEST_CASE("D3 CORN: an alpha gain is clamped by its map, not the vertex colour", "[corn][d3corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     D3CornEffect effect = EffectOf(System(kPersistent | kDies, 0.5f, 30.0f));
     effect.systems[0].sheet.alphaMapGain = 4.0f;
     effect.generatedFolder = "fx";
@@ -374,7 +350,6 @@ TEST_CASE("D3 CORN: an alpha gain is clamped by its map, not the vertex colour",
 }
 
 TEST_CASE("D3 CORN: an actor system draws its actor's model and keeps it until release", "[corn][d3corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     // Two actors at once, a particle life of a sixth of a second the actors
     // outlive (`Emitter::Release` alone takes them).
     auto desc = System(kPersistent | kDies, 0.0f, 10.0f, 2.0f);
@@ -398,7 +373,6 @@ TEST_CASE("D3 CORN: an actor system draws its actor's model and keeps it until r
 }
 
 TEST_CASE("D3 CORN: a surface's bone takes its share and is born in its box", "[corn][d3corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     auto desc = System(kPersistent | kDies, 0.5f, 30.0f, 4.0f);
     desc->shape = pd3::Shape::MeshRandom;
     D3CornEffect effect = EffectOf(desc);
@@ -427,11 +401,10 @@ TEST_CASE("D3 CORN: a surface's bone takes its share and is born in its box", "[
 // effect is where Warcraft III puts the attachment, and the attachment is as
 // far from its bone as their bind pivots are. A frame parked in the keys put
 // both at twice the hardpoint's offset. WDX_TEST_D3_CORN_ACTOR picks the
-// actor; skips without the install or cornsyrup.
+// actor; skips without the install.
 TEST_CASE("D3 CORN: an exported actor's effects ride their hardpoints", "[corn][d3corn][casc]") {
     namespace fs = std::filesystem;
     namespace mdx = whiteout::mdx;
-    SKIP_WITHOUT_CORNSYRUP();
     const char* chosen = std::getenv("WDX_TEST_D3_CORN_ACTOR");
     const std::string path = chosen != nullptr ? chosen : "Base/Actor/FallenShaman_A.acr";
     io::FileContentProvider provider;
@@ -454,7 +427,6 @@ TEST_CASE("D3 CORN: an exported actor's effects ride their hardpoints", "[corn][
     request.options.profile = whiteout::models::wem::ProfileId::Wc3Reforged;
     request.options.textures = false;
     request.options.particles = MdxParticles::PopcornFx;
-    request.options.cornSyrup = io::PathToUtf8(*TestCornSyrup());
     const MdxExportReport report = ExportModelAsMdx(request);
     REQUIRE(report.ok);
 
@@ -507,7 +479,6 @@ TEST_CASE("D3 CORN: an exported actor's effects ride their hardpoints", "[corn][
 TEST_CASE("D3 CORN: an actor an effect spawns is a model its attachment names", "[corn][d3corn][casc]") {
     namespace fs = std::filesystem;
     namespace mdx = whiteout::mdx;
-    SKIP_WITHOUT_CORNSYRUP();
     const std::string path = "Base/Actor/caOut_Healthwell.acr";
     io::FileContentProvider provider;
     provider.SetGame(ProductId::D3);
@@ -529,7 +500,6 @@ TEST_CASE("D3 CORN: an actor an effect spawns is a model its attachment names", 
     request.options.profile = whiteout::models::wem::ProfileId::Wc3Reforged;
     request.options.textures = false;
     request.options.particles = MdxParticles::PopcornFx;
-    request.options.cornSyrup = io::PathToUtf8(*TestCornSyrup());
     const MdxExportReport report = ExportModelAsMdx(request);
     REQUIRE(report.ok);
 

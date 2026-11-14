@@ -7,7 +7,6 @@
 #include "edit/edit_scope.h"
 #include "documents/model_formats.h"
 #include "edit/mesh_edits.h"
-#include "export/corn_effect_build.h"
 #include "export/lod_simplify.h"
 #include "export/mdx_save.h"
 #include "export/model_export_service.h"
@@ -623,10 +622,6 @@ void ExportDialogs::PrepareMdxChoices(MdxChoices& o, bool mdl) {
     const wem::ProfileId shown =
         state.edit ? state.edit->DrawnProfile() : edit::DrawnProfile(state.interchangeProfile);
     o.profile = o.held && shown == wem::ProfileId::Wc3Classic ? 0 : 1;
-    // Looked for once per opening, not per frame: looking runs the program.
-    o.cornSyrup = LoadCornSyrupPath();
-    const std::optional<CornSyrupTool> tool = FindCornSyrup(io::FsPathFromUtf8(o.cornSyrup));
-    o.cornSyrupFound = tool ? tool->identity : std::string{};
     o.texturePrefix = LoadMdxTexturePrefix();
     o.profileTriangles = ctx_.app.Exports().SkinProfileTriangles();
     o.skinProfile = 0;
@@ -898,10 +893,10 @@ void ExportDialogs::MdxRows(MdxChoices& o, bool folderHints) {
     // effects and StarCraft II's particle systems, which have no PRE2 of their own.
     if (!o.wow && !o.d3 && !o.sc2)
         return;
-    // PopcornFX is Reforged's (a CORN node) and built by cornsyrup.exe;
-    // without either the row shows the other kind and says why.
+    // PopcornFX is Reforged's (a CORN node); Classic's row shows the other
+    // kind and says why.
     ImGui::Separator();
-    const bool popcornOffered = o.profile == 1 && !o.cornSyrupFound.empty();
+    const bool popcornOffered = o.profile == 1;
     i32 particles = popcornOffered ? o.particles : 0;
     ImGui::BeginDisabled(!popcornOffered);
     const char* kinds[] = {i18n::tr(o.wow ? "dialog.mdx.particles_pre2" : "dialog.mdx.particles_none"),
@@ -920,8 +915,6 @@ void ExportDialogs::MdxRows(MdxChoices& o, bool folderHints) {
         hint = o.wow  ? "dialog.mdx.particles_classic"
                : o.d3 ? "dialog.mdx.particles_d3_classic"
                       : "dialog.mdx.particles_sc2_classic";
-    else if (o.cornSyrupFound.empty())
-        hint = "dialog.mdx.particles_no_cornsyrup";
     ImGui::TextDisabled("%s", i18n::tr(hint));
 }
 
@@ -938,11 +931,9 @@ MdxExportOptions ExportDialogs::MdxOptionsOf(const MdxChoices& o, bool rememberP
     options.flipbookRate = static_cast<FlipbookRate>(o.flipbookRate);
     options.bakeQuality = static_cast<BakeQuality>(o.bakeQuality);
     options.hiveMdl = o.mdl && o.dialect == 1;
-    const bool popcorn = (o.wow || o.d3 || o.sc2) && wem::IsWc3Hd(options.profile) &&
-                         !o.cornSyrupFound.empty() && o.particles == 1;
+    const bool popcorn = (o.wow || o.d3 || o.sc2) && wem::IsWc3Hd(options.profile) && o.particles == 1;
     options.particles = popcorn ? MdxParticles::PopcornFx : MdxParticles::Pre2;
     options.keepEffectSources = popcorn && o.keepEffectSources;
-    options.cornSyrup = o.cornSyrup;
     options.skinProfile = o.wow ? static_cast<u32>(std::max(o.skinProfile, 0)) : 0u;
     wem::LodExport lods;
     lods.generate = o.lodGenerate;

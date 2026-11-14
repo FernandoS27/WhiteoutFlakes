@@ -57,8 +57,6 @@ private:
     void BuildD3Page();
     void BuildBackendChoice();
     void BuildDeviceChoice();
-    /// The programs an export runs: cornsyrup.exe, for PopcornFX particles.
-    void BuildToolsSection();
     /// What a conversion to WEM does to the document it makes
     /// (EDIT_MODE_OPTIMIZE_DESIGN.md §1).
     void BuildOptimizeSection();
@@ -90,12 +88,6 @@ private:
     /// the default backend changes.
     std::vector<std::string> devices_;
     i32 devicesBackend_ = -1;
-
-    /// `[Tools] CornSyrup=`, and what looking for it found: asked again only
-    /// when the path is committed, because looking runs the program.
-    std::string cornSyrup_;
-    std::string cornSyrupFound_; // its identity; empty when not found
-    bool cornSyrupSeeded_ = false;
 
     // IO edit buffers: the whole of one profile's settings. The page's state,
     // not a mirror of the provider — the provider holds only the ACTIVE profile,

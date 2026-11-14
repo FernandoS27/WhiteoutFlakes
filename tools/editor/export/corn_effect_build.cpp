@@ -1,16 +1,14 @@
 #include "corn_effect_build.h"
 
-#include "process_run.h"
 #include "texture_codec.h"
 
 #include "whiteout/flakes/util/path_utf8.h"
 
+#include <cornsyrup.h>
+
 #include <algorithm>
 #include <atomic>
-#include <chrono>
 #include <cmath>
-#include <cstdlib>
-#include <format>
 #include <fstream>
 #include <system_error>
 #include <thread>
@@ -28,79 +26,35 @@
 
 namespace whiteout::flakes {
 
-namespace {
-
 namespace fs = std::filesystem;
 
-/// How long `help` may take before a candidate is given up on.
-constexpr u32 kHelpTimeoutMs = 10000;
-
-std::optional<CornSyrupTool> Validate(const fs::path& exe) {
-    std::error_code ec;
-    if (exe.empty() || !fs::is_regular_file(exe, ec)) {
-        return std::nullopt;
-    }
-    const ProcessResult help = RunProcess(exe, {"help"}, {}, kHelpTimeoutMs);
-    if (!help.Started() || help.timedOut) {
-        return std::nullopt;
-    }
-    const std::string& text = help.out.empty() ? help.err : help.out;
-    if (text.find("build") == std::string::npos ||
-        text.find("<effect.cfxb>") == std::string::npos) {
-        return std::nullopt;
-    }
-    CornSyrupTool tool;
-    tool.exe = exe;
-    tool.identity = PathToUtf8(exe);
-    const auto size = fs::file_size(exe, ec);
-    if (!ec) {
-        tool.identity += ", " + std::to_string(size) + " bytes";
-    }
-    const auto written = fs::last_write_time(exe, ec);
-    if (!ec) {
-        // libc++ has no clock_cast; MSVC's file_clock has no to_sys.
-#ifdef _LIBCPP_VERSION
-        const auto sys = std::chrono::file_clock::to_sys(written);
-#else
-        const auto sys = std::chrono::clock_cast<std::chrono::system_clock>(written);
-#endif
-        const auto utc = std::chrono::floor<std::chrono::minutes>(sys);
-        tool.identity += std::format(", modified {:%Y-%m-%d %H:%M} UTC", utc);
-    }
-    return tool;
+std::string CornSyrupName() {
+    return std::string("cornsyrup ") + cornsyrup_version();
 }
 
-std::optional<fs::path> OnPath() {
+std::string BuildCfxBundle(const fs::path& bundle, const fs::path& pkb) {
+    // Windows paths go as UTF-16, so a folder under a non-ASCII user name reads.
 #ifdef _WIN32
-    wchar_t found[MAX_PATH + 1] = {};
-    const DWORD n = SearchPathW(nullptr, L"cornsyrup.exe", nullptr, MAX_PATH, found, nullptr);
-    if (n == 0 || n > MAX_PATH) {
-        return std::nullopt;
-    }
-    return fs::path(found);
+    const CsStatus status = cornsyrup_build_w(bundle.c_str(), pkb.c_str(), nullptr);
 #else
-    return std::nullopt;
+    const CsStatus status = cornsyrup_build_with(bundle.c_str(), pkb.c_str(), nullptr);
 #endif
-}
-
-} // namespace
-
-std::optional<CornSyrupTool> FindCornSyrup(const fs::path& configured) {
-    if (auto tool = Validate(configured)) {
-        return tool;
+    if (status == CS_OK) {
+        return {};
     }
-    if (const std::optional<fs::path> path = OnPath()) {
-        return Validate(*path);
+    // The calling thread's reason, its first line: a report is one line a bundle.
+    std::string reason(cornsyrup_last_error(nullptr, 0) + 1, '\0');
+    reason.resize(cornsyrup_last_error(reason.data(), reason.size()));
+    reason.resize(std::min(reason.find('\n'), reason.size()));
+    while (!reason.empty() && (reason.back() == '\r' || reason.back() == ' ')) {
+        reason.pop_back();
     }
-    return std::nullopt;
+    return reason.empty() ? "status " + std::to_string(static_cast<int>(status)) : reason;
 }
 
 namespace {
 
 namespace wem = ::whiteout::models::wem;
-
-/// How long one `cornsyrup build` may take (they take about 40 ms).
-constexpr u32 kBuildTimeoutMs = 30000;
 
 bool WriteText(const fs::path& file, std::string_view text) {
     std::error_code ec;
@@ -111,37 +65,6 @@ bool WriteText(const fs::path& file, std::string_view text) {
     }
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
     return static_cast<bool>(out);
-}
-
-/// cornsyrup's first `ERROR:` line, else its first line with anything on it.
-std::string FirstError(const ProcessResult& r) {
-    if (!r.Started()) {
-        return r.startError;
-    }
-    if (r.timedOut) {
-        return "timed out";
-    }
-    const std::string text = r.err + "\n" + r.out;
-    std::string first;
-    std::size_t at = 0;
-    while (at < text.size()) {
-        std::size_t end = text.find('\n', at);
-        if (end == std::string::npos) {
-            end = text.size();
-        }
-        std::string line = text.substr(at, end - at);
-        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) {
-            line.pop_back();
-        }
-        if (line.find("ERROR:") != std::string::npos || line.find("error:") != std::string::npos) {
-            return line;
-        }
-        if (first.empty() && !line.empty()) {
-            first = line;
-        }
-        at = end + 1;
-    }
-    return first.empty() ? "exit code " + std::to_string(r.exitCode) : first;
 }
 
 /// A fresh folder of our own under the temp directory.
@@ -269,16 +192,15 @@ std::vector<std::optional<std::string>> BuildCornBundles(std::span<const CfxBund
     }
 
     // A few builds at a time; each worker writes only its own slots.
-    std::vector<ProcessResult> results(bundles.size());
+    std::vector<std::string> failures(bundles.size());
     const u32 cores = std::max(1u, std::thread::hardware_concurrency());
     const u32 workers = std::min<u32>({8u, std::max(1u, cores / 2u), static_cast<u32>(bundles.size())});
     std::vector<std::thread> threads;
     for (u32 w = 0; w < workers; ++w) {
         threads.emplace_back([&, w] {
             for (std::size_t b = w; b < bundles.size(); b += workers) {
-                const std::string name = bundles[b].name;
-                results[b] = RunProcess(context.tool.exe, {"build", name + ".cfxb", name + ".pkb"}, tree,
-                                        kBuildTimeoutMs);
+                const std::string& name = bundles[b].name;
+                failures[b] = BuildCfxBundle(tree / (name + ".cfxb"), tree / (name + ".pkb"));
             }
         });
     }
@@ -293,11 +215,11 @@ std::vector<std::optional<std::string>> BuildCornBundles(std::span<const CfxBund
         const CfxBundle& bundle = bundles[b];
         const fs::path pkb = tree / (bundle.name + ".pkb");
         std::error_code ec;
-        if (!results[b].Succeeded() || !fs::is_regular_file(pkb, ec)) {
+        if (!failures[b].empty() || !fs::is_regular_file(pkb, ec)) {
             diagnostics.warn(wem::DiagCode::LossyKindConversion,
                              "the PopcornFX effect '" + bundle.name + "' did not build (" +
-                                 FirstError(results[b]) + "); " + fallback.one + " (cornsyrup: " +
-                                 context.tool.identity + ")");
+                                 (failures[b].empty() ? std::string("no .pkb written") : failures[b]) + "); " +
+                                 fallback.one + " (" + CornSyrupName() + ")");
             continue;
         }
         const fs::path target = context.outputDir / fxFolder / (bundle.name + ".pkb");
@@ -398,7 +320,7 @@ void CrossM2EmittersToCorn(wem::Document& staged, const CornBuildContext& contex
                      std::to_string(nodes) + " World of Warcraft particle emitter(s) became " +
                          std::to_string(built) + " PopcornFX effect(s); " +
                          std::to_string(plan.refused + (plan.nodes.size() - nodes)) +
-                         " stay PRE2 (cornsyrup: " + context.tool.identity + ")");
+                         " stay PRE2 (" + CornSyrupName() + ")");
 }
 
 } // namespace whiteout::flakes

@@ -340,7 +340,7 @@ void RegisterProfileCommands(CommandRegistry& r) {
           "material_m3 edits. A Warcraft III "
           "profile added from StarCraft II or Heroes is made as an .mdx export makes it the same way: into Reforged "
           "or Definitive, `textures` bakes its maps and `particles` builds each particle system and ribbon as a "
-          "PopcornFX effect with cornsyrup.exe, a CORN child of the system that profile alone holds (both default "
+          "PopcornFX effect with CornSyrup, a CORN child of the system that profile alone holds (both default "
           "true).",
           R"({"type":"object","properties":{)" + profile +
               R"(,"from":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic","generic","sc2","heroes"]},"textures":{"type":"boolean"},"particles":{"type":"boolean"}},"required":["profile"],"additionalProperties":false})",

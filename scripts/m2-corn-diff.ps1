@@ -47,8 +47,6 @@ param(
     # Defaults below, from the script's folder: Windows PowerShell leaves
     # $PSScriptRoot empty in a param default under -File.
     [string]$Exe = '',
-    # cornsyrup.exe; empty lets the viewer find it (Settings, then PATH).
-    [string]$CornSyrup = '',
     [string]$CorpusRoot = 'C:/Projects/WhiteoutLib/Corpus/WoW',
     [string]$CorpusFile = '',
     [string]$OutDir = '',
@@ -225,7 +223,6 @@ foreach ($entry in $entries) {
             continue
         }
         $argv = @($model, '--export-mdx', $mdx, '--export-mdx-particles', $kind)
-        if ($CornSyrup) { $argv += @('--cornsyrup', $CornSyrup) }
         $log = & $Exe @argv 2>&1 | Out-String
         if (-not (Test-Path $mdx)) {
             Write-Host "SKIP (the $kind export failed): $rel" -ForegroundColor DarkYellow

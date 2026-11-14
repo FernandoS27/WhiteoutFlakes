@@ -1,9 +1,9 @@
 // G3 (M2_CORN_EMITTER_PLAN.md P1f): World of Warcraft emitters through a
 // Reforged MDX export with PopcornFX particles on, end to end — the effects
-// built with cornsyrup.exe beside the model, the model naming them, and what
+// built with CornSyrup beside the model, the model naming them, and what
 // could not be built left a PRE2.
 //
-// Skips without cornsyrup; every file lands in a temporary folder.
+// Every file lands in a temporary folder.
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -12,7 +12,6 @@
 #include "export/corn_effect_build.h"
 #include "export/m2_corn_emitters.h"
 #include "export/mdx_export.h"
-#include "export/process_run.h"
 
 #include "whiteout/flakes/util/path_utf8.h"
 
@@ -22,9 +21,13 @@
 #include <whiteout/models/wem/anim/clip.h>
 #include <whiteout/models/wem/document.h>
 
+#include <cornsyrup.h>
+
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -139,8 +142,7 @@ struct Fixture {
     }
 };
 
-MdxExportReport Export(const Fixture& fixture, const fs::path& out, const std::string& cornSyrup,
-                       bool keepSources = false) {
+MdxExportReport Export(const Fixture& fixture, const fs::path& out, bool keepSources = false) {
     MdxExportRequest request;
     request.subject.outPath = out;
     request.subject.modelName = "g3";
@@ -149,8 +151,17 @@ MdxExportReport Export(const Fixture& fixture, const fs::path& out, const std::s
     request.options.textures = false;
     request.options.particles = MdxParticles::PopcornFx;
     request.options.keepEffectSources = keepSources;
-    request.options.cornSyrup = cornSyrup;
     return ExportModelAsMdx(request);
+}
+
+/// Whether CornSyrup's decompile reads @p pkb back into a bundle.
+bool DecompilesBack(const fs::path& pkb) {
+    std::ifstream in(pkb, std::ios::binary);
+    const std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    CsBundle* bundle = nullptr;
+    const bool ok = cornsyrup_decompile_mem(bytes.data(), bytes.size(), nullptr, &bundle) == CS_OK;
+    cornsyrup_bundle_free(bundle);
+    return ok;
 }
 
 mdx::Model ReadBack(const fs::path& path) {
@@ -181,13 +192,10 @@ std::string Messages(const wem::Diagnostics& diagnostics) {
 } // namespace
 
 TEST_CASE("a Reforged export builds the emitters it can and leaves the rest PRE2", "[corn][g3]") {
-    const std::optional<fs::path> cornSyrup = corn_sim::TestCornSyrup();
-    if (!cornSyrup)
-        SKIP("cornsyrup.exe not found");
     const Fixture fixture;
     const TempDir temp;
     const fs::path out = temp.path / "g3.mdx";
-    const MdxExportReport report = Export(fixture, out, io::PathToUtf8(*cornSyrup));
+    const MdxExportReport report = Export(fixture, out);
     INFO(Messages(report.diagnostics));
     REQUIRE(report.ok);
 
@@ -202,13 +210,7 @@ TEST_CASE("a Reforged export builds the emitters it can and leaves the rest PRE2
         CHECK(corn.path.rfind("g3_fx\\", 0) == 0);
         const fs::path pkb = Archive(temp.path, corn.path);
         REQUIRE(fs::is_regular_file(pkb));
-        const ProcessResult decompiled =
-            RunProcess(*cornSyrup, {"decompile", io::PathToUtf8(pkb), io::PathToUtf8(temp.path / "back.cfxb")},
-                       {}, 30000);
-        INFO(decompiled.out << decompiled.err);
-        CHECK(decompiled.Succeeded());
-        std::error_code ec;
-        fs::remove_all(temp.path / "back.cfxb", ec);
+        CHECK(DecompilesBack(pkb));
         std::string error;
         CHECK(corn_sim::Effect::Load(pkb, error) != nullptr);
     }
@@ -256,50 +258,20 @@ TEST_CASE("a Reforged export builds the emitters it can and leaves the rest PRE2
 }
 
 TEST_CASE("kept effect sources rebuild with cornsyrup alone", "[corn][g3]") {
-    const std::optional<fs::path> cornSyrup = corn_sim::TestCornSyrup();
-    if (!cornSyrup)
-        SKIP("cornsyrup.exe not found");
     const Fixture fixture;
     const TempDir temp;
-    const MdxExportReport report =
-        Export(fixture, temp.path / "g3.mdx", io::PathToUtf8(*cornSyrup), /*keepSources=*/true);
+    const MdxExportReport report = Export(fixture, temp.path / "g3.mdx", /*keepSources=*/true);
     INFO(Messages(report.diagnostics));
     REQUIRE(report.ok);
     const fs::path src = temp.path / "g3_fx" / "src";
     CHECK(fs::is_regular_file(src / "cfxlib" / "wow" / "root.cfx"));
     REQUIRE(fs::is_regular_file(src / "flame.cfxb" / "effect.cfx"));
-    const ProcessResult rebuilt = RunProcess(*cornSyrup, {"build", "flame.cfxb", "again.pkb"}, src, 30000);
-    INFO(rebuilt.out << rebuilt.err);
-    CHECK(rebuilt.Succeeded());
+    // The folder alone: its imports resolve beside the bundle, as cornsyrup.exe's do.
+    CHECK(BuildCfxBundle(src / "flame.cfxb", src / "again.pkb").empty());
     CHECK(fs::is_regular_file(src / "again.pkb"));
 }
 
-TEST_CASE("without cornsyrup the export is all PRE2 and says why once", "[corn][g3]") {
-    // The fallback on PATH would find one.
-    if (FindCornSyrup({}))
-        SKIP("cornsyrup.exe is on PATH");
-    const Fixture fixture;
-    const TempDir temp;
-    const fs::path out = temp.path / "g3.mdx";
-    const MdxExportReport report = Export(fixture, out, io::PathToUtf8(temp.path / "no_cornsyrup.exe"));
-    INFO(Messages(report.diagnostics));
-    REQUIRE(report.ok);
-    const mdx::Model model = ReadBack(out);
-    CHECK(model.cornEmitters.empty());
-    CHECK(model.particleEmitters2.size() == 3u);
-    u32 why = 0;
-    for (const wem::Diagnostic& d : report.diagnostics.all())
-        why += d.message.find("cornsyrup.exe was not found") != std::string::npos ? 1 : 0;
-    CHECK(why == 1u);
-    CHECK_FALSE(fs::exists(temp.path / "g3_fx"));
-}
-
 TEST_CASE("a bundle that does not build sends only its own emitters to PRE2", "[corn][g3]") {
-    const std::optional<fs::path> cornSyrup = corn_sim::TestCornSyrup();
-    if (!cornSyrup)
-        SKIP("cornsyrup.exe not found");
-    const std::optional<CornSyrupTool> tool = FindCornSyrup(*cornSyrup);
-    REQUIRE(tool);
     Fixture fixture;
     M2CornPlan plan = PlanM2CornEmitters(fixture.document, {});
     REQUIRE(plan.bundles.size() == 2u);
@@ -318,7 +290,6 @@ TEST_CASE("a bundle that does not build sends only its own emitters to PRE2", "[
 
     const TempDir temp;
     CornBuildContext context;
-    context.tool = *tool;
     context.outputDir = temp.path;
     context.modelStem = "g3";
     wem::Diagnostics diagnostics;
@@ -334,7 +305,7 @@ TEST_CASE("a bundle that does not build sends only its own emitters to PRE2", "[
     for (const wem::Diagnostic& d : diagnostics.all())
         named = named || (d.message.find("'flame' did not build (") != std::string::npos &&
                           d.message.find("unknown function 'wow.no_such_fn'") != std::string::npos &&
-                          d.message.find("(cornsyrup: ") != std::string::npos);
+                          d.message.find("(" + CornSyrupName() + ")") != std::string::npos);
     CHECK(named);
 
     ApplyM2CornEmitters(fixture.document, plan, paths);

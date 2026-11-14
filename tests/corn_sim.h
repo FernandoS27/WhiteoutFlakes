@@ -3,11 +3,9 @@
 // A PopcornFX effect built from CFX text and stepped headless in our runtime:
 // the harness under G1 (the `wow` CFX library's contract) and the P0 probes of
 // M2_CORN_EMITTER_PLAN.md. A bundle is written to a temp folder, built with
-// cornsyrup.exe, and the `.pkb` loaded into `cornflakes::EffectRuntime`, which
+// CornSyrup, and the `.pkb` loaded into `cornflakes::EffectRuntime`, which
 // is ticked at a fixed dt with a fixed emitter transform; particles are then
 // read back field by field, by name.
-//
-// Without cornsyrup a case skips; it never fails for that.
 
 #include "whiteout/flakes/types.h"
 
@@ -22,10 +20,6 @@
 
 namespace whiteout::flakes::corn_sim {
 
-/// cornsyrup.exe for tests: `WDX_TEST_CORNSYRUP`, else the usual install;
-/// nothing when that is not a working cornsyrup.
-std::optional<std::filesystem::path> TestCornSyrup();
-
 /// One file of a bundle or of the library beside it, relative to the build
 /// folder: `probe.cfxb/code.cfx`, `cfxlib/wow/motion.cfx`.
 using BundleFile = std::pair<std::string, std::string>;
@@ -33,14 +27,13 @@ using BundleFile = std::pair<std::string, std::string>;
 struct Built {
     bool ok = false;
     std::filesystem::path pkb;
-    /// cornsyrup's output when it failed.
+    /// Why it failed, as CornSyrup says.
     std::string log;
 };
 
 /// Writes @p files under a fresh temp folder and builds `<bundle>` (a folder
 /// among them) into a `.pkb` beside it.
-Built BuildBundle(const std::filesystem::path& cornsyrup, const std::vector<BundleFile>& files,
-                  const std::string& bundle);
+Built BuildBundle(const std::vector<BundleFile>& files, const std::string& bundle);
 
 /// A particle's field: its four lanes as floats (an int field's bits come back
 /// through `AsInt`).

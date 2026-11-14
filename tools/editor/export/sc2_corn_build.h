@@ -4,7 +4,7 @@
 // StarCraft II particle systems in a Reforged export, the host's half
 // (SC2_CORN_EXPORT_DESIGN.md §2–§4): every `Sc2ParticleEmitter` of the staged
 // document read through the viewer's own desc, its material baked, its lanes
-// planned, the effects built with cornsyrup.exe and the nodes turned into
+// planned, the effects built with CornSyrup and the nodes turned into
 // `CORN` nodes in place. A node refused, or whose build fails, stays the helper
 // an `.mdx` export writes it as.
 // ============================================================================

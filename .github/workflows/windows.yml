@@ -132,6 +132,9 @@ jobs:
           Copy-Item "$rt/samples"   "$stage/samples"   -Recurse
           Copy-Item "$rt/templates" "$stage/templates" -Recurse
 
+          # The MCP server's instructions, manual and Lua prelude (WDX_ENABLE_MCP).
+          Copy-Item "$rt/mcp" "$stage/mcp" -Recurse
+
           # PSO-trace seed (committed): the viewer copies pso_trace.bin from the
           # exe dir on first run to pre-warm the pipeline cache. Optional — the
           # app rebuilds PSOs if it's absent.
@@ -139,6 +142,11 @@ jobs:
 
           # WebGPU/Dawn runtime, if a build produced it (WDX_ENABLE_WEBGPU).
           if (Test-Path "$rt/webgpu_dawn.dll") { Copy-Item "$rt/webgpu_dawn.dll" $stage/ }
+
+          # CornSyrup, which the exe loads at start, and the cfxlib it builds
+          # PopcornFX effects with; both staged beside the exe by POST_BUILD.
+          Copy-Item "$rt/cornsyrup.dll" $stage/
+          Copy-Item "$rt/cfxlib" "$stage/cfxlib" -Recurse
 
           # Bundled docs: the licence, its AI notice and the third-party notices
           # go out with every package (CMakeLists' WDX_LICENSE_FILES for the

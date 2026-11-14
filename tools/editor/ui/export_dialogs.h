@@ -125,10 +125,8 @@ private:
         bool sc2 = false;     // the StarCraft II particles row is offered (ModelCapabilities::exportMdxSc2)
         bool mdl = false;     // the target is .mdl: offer the dialect
         i32 dialect = 0;     // 0 = Warcraft III, 1 = Hiveworkshop
-        i32 particles = 0;    // MdxParticles: 0 PRE2, 1 PopcornFX (Reforged, with cornsyrup)
+        i32 particles = 0;    // MdxParticles: 0 PRE2, 1 PopcornFX (Reforged)
         bool keepEffectSources = false;
-        std::string cornSyrup;      // Settings' `[Tools] CornSyrup=`, as the export reads it
-        std::string cornSyrupFound; // what that finds, looked up once per opening; empty: none
         // A World of Warcraft model's skin profiles, which can be material
         // variations rather than levels of detail: one is written, and the
         // combo shows from two (ModelExportService::SkinProfileTriangles).

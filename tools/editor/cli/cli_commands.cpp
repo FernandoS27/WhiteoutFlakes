@@ -199,13 +199,8 @@ bool Convert(ViewerApp& app, const ConvertOptions& c, RunMode mode) {
     switch (mode) {
     case RunMode::ExportWem:
         return logged("Export WEM", exports.ExportWem(c.wemPath));
-    case RunMode::ExportMdx: {
-        // `--cornsyrup`, else the Settings path; PATH after both.
-        MdxExportOptions mdx = c.mdx;
-        if (mdx.cornSyrup.empty())
-            mdx.cornSyrup = LoadCornSyrupPath();
-        return logged("Export MDX", exports.ExportMdx(c.mdxPath, mdx));
-    }
+    case RunMode::ExportMdx:
+        return logged("Export MDX", exports.ExportMdx(c.mdxPath, c.mdx));
     case RunMode::ExportM3:
         return logged("Export M3", exports.ExportM3(c.m3Path, c.m3));
     case RunMode::ExportGltf: {
@@ -239,8 +234,6 @@ bool Convert(ViewerApp& app, const ConvertOptions& c, RunMode mode) {
             c.commitPath.empty() ? CommitModelPath(archive, kind, game, stem, c.mdx.texturePrefix) : c.commitPath;
         if (wc3) {
             MdxExportOptions mdx = c.mdx;
-            if (mdx.cornSyrup.empty())
-                mdx.cornSyrup = LoadCornSyrupPath();
             if (mdx.texturePrefix.empty())
                 mdx.texturePrefix = ArchiveFolder(ArchivePath(path));
             return logged("Commit MDX", exports.CommitMdx(archive, path, caps.exportMdx ? std::optional(mdx) : std::nullopt,

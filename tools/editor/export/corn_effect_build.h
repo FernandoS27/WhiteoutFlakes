@@ -2,13 +2,9 @@
 
 // ============================================================================
 // Building the CORN effects a Reforged export writes (M2_CORN_EMITTER_DESIGN.md
-// §2, §10): finding cornsyrup.exe, running `cornsyrup build` on the bundles
-// the WoW emitter crossing plans, and writing the `.pkb` files and their
-// textures beside the model.
-//
-// cornsyrup.exe is the only CornSyrup tool used. It is found at the path the
-// Settings page or `--cornsyrup` gives, else on PATH, and a candidate counts
-// only when its `help` names `build <effect.cfxb>`.
+// §2, §10): building the bundles the WoW emitter crossing plans with the
+// CornSyrup library, and writing the `.pkb` files and their textures beside
+// the model.
 // ============================================================================
 
 #include "m2_corn_emitters.h"
@@ -28,23 +24,16 @@
 
 namespace whiteout::flakes {
 
-struct CornSyrupTool {
-    std::filesystem::path exe;
-    /// For diagnostics: the path, size and modification time. cornsyrup has no
-    /// version command, and it changes under us, so a build's report names
-    /// which one it ran.
-    std::string identity;
-};
+/// `cornsyrup <version>`: which CornSyrup a build's report says it ran.
+std::string CornSyrupName();
 
-/// cornsyrup.exe at @p configured (empty: none), else on PATH; nothing when
-/// neither runs and names `build <effect.cfxb>` in its `help`. Runs the tool
-/// once per candidate (about 30 ms), so a caller that asks every frame keeps
-/// the answer itself.
-std::optional<CornSyrupTool> FindCornSyrup(const std::filesystem::path& configured);
+/// Builds the bundle folder @p bundle into @p pkb; empty when it built,
+/// otherwise why not. Its imports resolve as cornsyrup.exe's do, from the
+/// bundle's folder and then the `cfxlib` shipped beside the library.
+std::string BuildCfxBundle(const std::filesystem::path& bundle, const std::filesystem::path& pkb);
 
 /// What building a model's effects needs from the export around it.
 struct CornBuildContext {
-    CornSyrupTool tool;
     /// The export's folder, the archive root every path is relative to.
     std::filesystem::path outputDir;
     /// The model's file name without its extension: the effects go to
@@ -72,7 +61,7 @@ struct CornFallback {
     std::string one;
 };
 
-/// Builds every bundle of @p bundles with cornsyrup.exe, `min(8, cores / 2)` at
+/// Builds every bundle of @p bundles with CornSyrup, `min(8, cores / 2)` at
 /// a time, against @p library, into `<outputDir>/<stem>_fx/<name>.pkb`, and
 /// writes the textures each names. Per bundle: its archive-relative path, or
 /// nothing when it did not build (a diagnostic says why).

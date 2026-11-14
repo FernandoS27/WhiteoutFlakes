@@ -50,7 +50,7 @@ enum class BakeQuality : unsigned char {
 /// (M2_CORN_EMITTER_DESIGN.md). Classic is always `Pre2`.
 enum class MdxParticles : unsigned char {
     Pre2,      ///< Warcraft III's own particle emitter, as before.
-    PopcornFx, ///< A PopcornFX effect built with cornsyrup.exe (a CORN node).
+    PopcornFx, ///< A PopcornFX effect built with CornSyrup (a CORN node).
 };
 
 /// One clip as the export dialog's Animations tab leaves it, by its index in
@@ -83,9 +83,6 @@ struct MdxExportOptions {
     /// Keep the generated effect sources (`<model>_fx/src/`), which rebuild
     /// with cornsyrup.exe alone.
     bool keepEffectSources = false;
-    /// cornsyrup.exe as Settings or `--cornsyrup` name it (UTF-8); empty:
-    /// looked for on PATH.
-    std::string cornSyrup;
     /// The World of Warcraft skin profile written: Warcraft III draws every
     /// geoset it is given, so one profile crosses (`io::KeepOneSet`).
     u32 skinProfile = 0;
@@ -133,7 +130,6 @@ struct MdxExportOptions {
         v.field("hiveMdl", hiveMdl);
         v.field("particles", particles);
         v.field("keepEffectSources", keepEffectSources);
-        v.field("cornSyrup", cornSyrup);
         v.field("skinProfile", skinProfile);
         v.optional("lods", lods);
         v.optional("generateLods", generateLods);

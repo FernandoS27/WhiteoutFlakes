@@ -110,12 +110,6 @@ void SaveIoPathOverrides(ProductId game, const IoPathOverrides& overrides);
 ProductId LoadIoProduct();
 void SaveIoProduct(ProductId game);
 
-// `[Tools] CornSyrup=`: the cornsyrup.exe a Reforged export builds World of
-// Warcraft particles into PopcornFX effects with (M2_CORN_EMITTER_DESIGN.md).
-// Empty means "look on PATH". `--cornsyrup` overrides it for one run.
-std::string LoadCornSyrupPath();
-void SaveCornSyrupPath(const std::string& path);
-
 // `[Export] MdxTexturePrefix=`: the folder the Export to MDX dialog last put in
 // front of every custom texture path (`war3mapImported\`). The command line reads
 // only `--export-mdx-texture-prefix`.

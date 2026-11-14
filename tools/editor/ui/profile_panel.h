@@ -52,7 +52,6 @@ private:
     bool crossRequested_ = false;
     ::whiteout::models::wem::ProfileId crossProfile_ = ::whiteout::models::wem::ProfileId::Count;
     ::whiteout::models::wem::ProfileId crossFrom_ = ::whiteout::models::wem::ProfileId::Count;
-    bool crossCornSyrup_ = false;
     bool crossTextures_ = true;
     bool crossParticles_ = true;
 };

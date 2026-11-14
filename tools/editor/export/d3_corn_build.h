@@ -5,7 +5,7 @@
 // (D3_CORN_EXPORT_DESIGN.md §2–§4): the sites the staged document holds —
 // message-1000 attach points, bone emitters, clip events — resolved through a
 // `D3SnoCache` over the export's provider, every system's material baked, the
-// effects built with cornsyrup.exe and placed as `CORN` nodes on their
+// effects built with CornSyrup and placed as `CORN` nodes on their
 // hardpoints, a clip's effect fired by its node's KPPE lane.
 // ============================================================================
 

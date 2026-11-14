@@ -2123,8 +2123,7 @@ add_library(WhiteoutFlakesConvert STATIC
     # specular/gloss baked into a Reforged occlusion/roughness/metalness map.
     tools/editor/export/sc2_pbr_export.cpp
     # WoW particle emitters as PopcornFX effects (M2_CORN_EMITTER_DESIGN.md):
-    # running cornsyrup.exe, and building the effects the crossing plans.
-    tools/editor/export/process_run.cpp
+    # building the effects the crossing plans, with the CornSyrup library.
     tools/editor/export/corn_effect_build.cpp
     tools/editor/export/cfx_text.cpp
     tools/editor/export/corn_lanes.cpp
@@ -2202,6 +2201,37 @@ endforeach()
 add_custom_target(WhiteoutFlakesCfxLib DEPENDS ${WOW_CFX_HEADERS})
 add_dependencies(WhiteoutFlakesConvert WhiteoutFlakesCfxLib)
 target_include_directories(WhiteoutFlakesConvert PRIVATE "${EMBED_OUT_DIR}")
+# CornSyrup builds those effects: its C library, prebuilt per platform in the
+# CornsyrupLib submodule, and its `cfxlib`, which every build reads from beside
+# the library or the exe. Only corn_effect_build.cpp calls it, so it links to
+# WhiteoutFlakesConvert alone; a program that links that library ships both
+# (the viewer's staging below, the tests'). The package refuses a universal
+# macOS build, one build per architecture, so that build names one slice to
+# pass the check and links the two lipo'd into one.
+set(WDX_CORNSYRUP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/externals/CornsyrupLib")
+set(_wdx_cornsyrup_universal FALSE)
+if(APPLE AND CMAKE_OSX_ARCHITECTURES MATCHES ";")
+    set(_wdx_cornsyrup_universal TRUE)
+    set(CORNSYRUP_PLATFORM macos-arm64)
+endif()
+add_subdirectory("${WDX_CORNSYRUP_DIR}" cornsyrup)
+unset(CORNSYRUP_PLATFORM)
+if(_wdx_cornsyrup_universal)
+    set(cornsyrup_LIBRARY "${CMAKE_CURRENT_BINARY_DIR}/cornsyrup/libcornsyrup.dylib")
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/cornsyrup")
+    execute_process(
+        COMMAND lipo -create
+            "${WDX_CORNSYRUP_DIR}/lib/macos-arm64/libcornsyrup.dylib"
+            "${WDX_CORNSYRUP_DIR}/lib/macos-x86_64/libcornsyrup.dylib"
+            -output "${cornsyrup_LIBRARY}"
+        RESULT_VARIABLE _wdx_cornsyrup_lipo)
+    if(NOT _wdx_cornsyrup_lipo EQUAL 0)
+        message(FATAL_ERROR "lipo could not make a universal libcornsyrup.dylib")
+    endif()
+    set_target_properties(cornsyrup::cornsyrup PROPERTIES IMPORTED_LOCATION "${cornsyrup_LIBRARY}")
+endif()
+target_link_libraries(WhiteoutFlakesConvert PRIVATE cornsyrup::cornsyrup)
+message(STATUS "WhiteoutFlakesConvert: PopcornFX effects built with CornSyrup ${cornsyrup_VERSION}")
 
 set_target_properties(WhiteoutFlakesConvert PROPERTIES
     CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
@@ -3236,6 +3266,20 @@ add_custom_command(TARGET WhiteoutFlakesStandalone POST_BUILD
         "${WDX_ASSET_STAGE_DIR}/templates"
     VERBATIM)
 
+# CornSyrup's library beside the exe, and its `cfxlib` where the library looks
+# for it: beside the exe, or in a bundle's Contents/Resources (code alone in
+# Contents/MacOS), both of which the bundle's install copies as they are.
+if(APPLE)
+    add_custom_command(TARGET WhiteoutFlakesStandalone POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${cornsyrup_LIBRARY}"
+            "$<TARGET_FILE_DIR:WhiteoutFlakesStandalone>/libcornsyrup.dylib"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${cornsyrup_CFXLIB_DIR}"
+            "$<TARGET_BUNDLE_CONTENT_DIR:WhiteoutFlakesStandalone>/Resources/cfxlib"
+        VERBATIM)
+else()
+    cornsyrup_copy_runtime(WhiteoutFlakesStandalone)
+endif()
+
 # ---- MCP server (viewer only) ----
 # cpp-httplib is header-only: SOURCE_SUBDIR=no-such-dir keeps its own CMake,
 # and with it the OpenSSL / zlib / brotli probes, from ever running (the same
@@ -3496,10 +3540,17 @@ if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
             DESTINATION ${CMAKE_INSTALL_BINDIR}/fonts)
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/guide/"
             DESTINATION ${CMAKE_INSTALL_BINDIR}/guide)
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/samples/"
+            DESTINATION ${CMAKE_INSTALL_BINDIR}/samples)
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/templates/"
+            DESTINATION ${CMAKE_INSTALL_BINDIR}/templates)
     if(WDX_ENABLE_MCP)
         install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/mcp/"
                 DESTINATION ${CMAKE_INSTALL_BINDIR}/mcp)
     endif()
+    # CornSyrup's library and its cfxlib, beside the binary, whose rpath is
+    # $ORIGIN (cornsyrup_copy_runtime).
+    cornsyrup_install_runtime(DESTINATION ${CMAKE_INSTALL_BINDIR})
 
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/packaging/linux/WhiteoutFlakes.desktop"
             DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
@@ -3726,6 +3777,9 @@ if(APPLE)
                     execute_process(COMMAND codesign --force --sign -
                         \"\${CMAKE_INSTALL_PREFIX}/WhiteoutFlakes.app/Contents/MacOS/libwebgpu_dawn.dylib\")
                 endif()
+                # CornSyrup's, lipo'd from two slices built apart, likewise.
+                execute_process(COMMAND codesign --force --sign -
+                    \"\${CMAKE_INSTALL_PREFIX}/WhiteoutFlakes.app/Contents/MacOS/libcornsyrup.dylib\")
                 execute_process(COMMAND codesign --force --sign -
                     \"\${CMAKE_INSTALL_PREFIX}/WhiteoutFlakes.app/Contents/MacOS/WhiteoutFlakes\")
                 execute_process(COMMAND codesign --force --sign -

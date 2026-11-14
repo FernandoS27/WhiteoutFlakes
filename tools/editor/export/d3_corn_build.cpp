@@ -895,7 +895,7 @@ void CrossD3EffectsToCorn(wem::Document& staged, const CornBuildContext& context
     diagnostics.info(wem::DiagCode::LossyKindConversion,
                      std::to_string(sites.size()) + " Diablo III effect site(s): " + std::to_string(placed) +
                          " PopcornFX node(s) over " + std::to_string(built) + " effect(s); " +
-                         std::to_string(refused) + " system(s) not written (cornsyrup: " + context.tool.identity + ")");
+                         std::to_string(refused) + " system(s) not written (" + CornSyrupName() + ")");
 }
 
 void ForEachD3ChildActor(io::IContentProvider& provider, const std::vector<D3ChildActor>& children,

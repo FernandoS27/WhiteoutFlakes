@@ -77,8 +77,11 @@ jobs:
             extra="--prerelease"
           fi
 
+          # --target: a fresh nightly tag goes on the commit these builds came
+          # from, not wherever the default branch has moved since.
           gh release create "${TAG}" ${files} \
             --repo "${REPO}" \
+            --target "${{ github.sha }}" \
             --title "${TAG}" \
             --generate-notes \
             ${extra}

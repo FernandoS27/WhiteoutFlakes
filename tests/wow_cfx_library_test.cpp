@@ -1,12 +1,10 @@
 // G1 (M2_CORN_EMITTER_DESIGN.md §11): the `wow` CFX library's contract, each
-// function built into a micro-effect with cornsyrup.exe and stepped headless in
+// function built into a micro-effect with CornSyrup and stepped headless in
 // our PopcornFX runtime, its particles compared against the renderer's C++.
 //
 // The `[.p0]` cases are the plan's P0 probes (M2_CORN_EMITTER_PLAN.md): what
 // cornsyrup and the runtime do with the forms the library is written in. They
 // are kept so they can be run again when cornsyrup changes.
-//
-// Without cornsyrup every case skips.
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -160,10 +158,7 @@ std::string ParticleLayer(const std::string& life, const std::string& needs,
 }
 
 std::unique_ptr<Effect> BuildAndLoad(const std::vector<BundleFile>& files, const std::string& name) {
-    const auto tool = TestCornSyrup();
-    if (!tool)
-        return nullptr;
-    const Built built = BuildBundle(*tool, files, name + ".cfxb");
+    const Built built = BuildBundle(files, name + ".cfxb");
     INFO(built.log);
     REQUIRE(built.ok);
     std::string error;
@@ -189,10 +184,6 @@ std::optional<std::size_t> ParticlesOf(const Effect& effect) {
     CHECK(effect.Issues().empty());
     return effect.LayerCount() == 3 ? std::optional<std::size_t>(2) : std::nullopt;
 }
-
-#define SKIP_WITHOUT_CORNSYRUP()                                                                 \
-    if (!TestCornSyrup())                                                                          \
-    SKIP("no cornsyrup.exe (set WDX_TEST_CORNSYRUP)")
 
 u32 Bits(f32 v) {
     u32 b = 0;
@@ -315,7 +306,6 @@ u32 CountMismatches(Effect& effect, const std::vector<f32>& values, std::string&
 } // namespace
 
 TEST_CASE("P0.1: every float the writer spells comes back bit-exact", "[.p0][corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     const std::vector<f32> values = HardFloats();
     for (const auto& [label, format] :
          {std::pair{"shortest", &Shortest}, std::pair{"nine digits", &NineDigits}}) {
@@ -330,7 +320,6 @@ TEST_CASE("P0.1: every float the writer spells comes back bit-exact", "[.p0][cor
 }
 
 TEST_CASE("P0.2: the immortal emitter idiom lives until the effect stops", "[.p0][corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     for (const std::string invLife : {"0.0", "inf"}) {
         auto effect = BuildAndLoad(Bundle("immortal", kRateAttribute,
                                           EmitterLayer(invLife, "#i32x2(0, 0)") +
@@ -362,7 +351,6 @@ TEST_CASE("P0.2: the immortal emitter idiom lives until the effect stops", "[.p0
 }
 
 TEST_CASE("P0.3: what generate does with a negative amount", "[.p0][corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     auto effect = BuildAndLoad(Bundle("negative", kRateAttribute,
                                       EmitterLayer("0.0", "#i32x2(0, 0)") +
                                           ParticleLayer("0.01", "", "", "")),
@@ -421,7 +409,6 @@ TEST_CASE("P0.3: what generate does with a negative amount", "[.p0][corn]") {
 }
 
 TEST_CASE("P0.4: which transform xform_l2w reads in a child layer", "[.p0][corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     const std::string needs = "\"w_born\" : f32x3; \"w_now\" : f32x3; \"w_back\" : f32x3; ";
     const std::string init =
         "        let born : f32x3 = xform_l2w_f_masked(#f32x3(0.0, 0.0, 0.0), 17);\n"
@@ -464,7 +451,6 @@ TEST_CASE("P0.4: which transform xform_l2w reads in a child layer", "[.p0][corn]
 }
 
 TEST_CASE("P0.1b: which vector forms the runtime can decode", "[.p0][corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     const std::pair<const char*, const char*> forms[] = {
         {"literal zero vector times a broadcast",
          "        let w_z : f32x3 = #f32x3(0.0, 0.0, 0.0) * w_dt.xxx;\n"},
@@ -494,7 +480,6 @@ TEST_CASE("P0.1b: which vector forms the runtime can decode", "[.p0][corn]") {
 }
 
 TEST_CASE("P0.12: which view queries cornsyrup compiles, and what they read", "[.p0][corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     // The screen axes a tail and a head offset need: the guide documents only
     // `view.distance` and `view.resolution`, the corpus reads `view.position`,
     // and our runtime also dispatches `view.direction` and `view.axis*`.
@@ -503,7 +488,6 @@ TEST_CASE("P0.12: which view queries cornsyrup compiles, and what they read", "[
         "view.axisForward(0)", "view.axisLeft(0)",  "view.axisBackward(0)", "view.axisDown(0)",
         "view.axisUp()",       "view.direction()",
     };
-    const auto tool = TestCornSyrup();
     for (const char* form : forms) {
         const std::string needs = "\"w_out\" : f32x3; ";
         const std::string evolve = std::string("        let w_v : f32x3 = ") + form + ";\n        w_out = w_v;\n";
@@ -511,7 +495,7 @@ TEST_CASE("P0.12: which view queries cornsyrup compiles, and what they read", "[
                                   EmitterLayer("0.0", "#i32x2(0, 0)") +
                                       ParticleLayer("1.0", needs, "        w_out = #f32x3(9.0, 9.0, 9.0);\n",
                                                     evolve));
-        const Built built = BuildBundle(*tool, files, "view.cfxb");
+        const Built built = BuildBundle(files, "view.cfxb");
         if (!built.ok) {
             const std::size_t at = built.log.find("rror");
             std::printf("P0.12 %-22s: cornsyrup refuses: %s\n", form,
@@ -542,7 +526,6 @@ TEST_CASE("P0.12: which view queries cornsyrup compiles, and what they read", "[
 }
 
 TEST_CASE("P0.14: a vector built of scaled lanes", "[.p0][corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     // A model particle's scale, (2s, s, 1.5s), read back (0 on its third lane
     // in our runtime, 2026-10-02): which spellings of it survive.
     const std::pair<const char*, const char*> forms[] = {
@@ -577,7 +560,6 @@ TEST_CASE("P0.14: a vector built of scaled lanes", "[.p0][corn]") {
 }
 
 TEST_CASE("P0.13: what a child layer's init and evolve read of an attribute", "[.p0][corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     const std::string needs = "\"w_born\" : f32; \"w_now\" : f32; ";
     const std::string init = "        let w_a : f32 = Wc3.Attributes.EmissionRateMultiplier;\n"
                              "        w_born = w_a;\n";
@@ -598,7 +580,6 @@ TEST_CASE("P0.13: what a child layer's init and evolve read of an attribute", "[
 }
 
 TEST_CASE("P0.11: what a child reads of its parent's lerped payload", "[.p0][corn]") {
-    SKIP_WITHOUT_CORNSYRUP();
     // The generated Emitter's payload: its origin lerped over the frame, a
     // constant beside it. The child reads both, and its own l2w(0).
     const std::string emitter =
@@ -821,7 +802,6 @@ void CheckMoments(const Moments& got, const Moments& want, f64 meanTol, f64 varR
 } // namespace
 
 TEST_CASE("G1: a plane emitter spawns over its rectangle and cone as the renderer does", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = G1Emitter();
     e.width = 60.0f;  // 0.6 yards
     e.length = 40.0f; // 0.4
@@ -859,7 +839,6 @@ TEST_CASE("G1: a plane emitter spawns over its rectangle and cone as the rendere
 }
 
 TEST_CASE("G1: a sphere emitter spawns on its shell as the renderer does", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = G1Emitter();
     e.emitterType = 2;
     e.width = 10.0f;  // min radius 0.1
@@ -882,7 +861,6 @@ TEST_CASE("G1: a sphere emitter spawns on its shell as the renderer does", "[cor
 }
 
 TEST_CASE("G1: a spline emitter spawns along its polyline as the renderer does", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = G1Emitter();
     e.emitterType = 3;
     e.splinePoints = {{0.0f, 0.0f, 0.0f}, {100.0f, 0.0f, 0.0f}, {100.0f, 100.0f, 50.0f}, {0.0f, 150.0f, 50.0f}};
@@ -918,7 +896,6 @@ TEST_CASE("G1: a spline emitter spawns along its polyline as the renderer does",
 }
 
 TEST_CASE("G1: a particle steps as the renderer's MoveParticleWow does", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = G1Emitter();
     e.speed = 300.0f;                    // 3 up
     e.gravity = {0.0f, 0.0f, -150.0f};   // 1.5 down
@@ -961,7 +938,6 @@ TEST_CASE("G1: a particle steps as the renderer's MoveParticleWow does", "[corn]
 }
 
 TEST_CASE("G1: the life clock is age over life", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = G1Emitter();
     e.lifespan = 0.8f;
     e.lifespanVariation = 0.3f;
@@ -983,7 +959,6 @@ TEST_CASE("G1: the life clock is age over life", "[corn][g1]") {
 }
 
 TEST_CASE("G1: cells are the reader's, exactly, on both paths", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     for (const bool simple : {true, false}) {
         wem::M2ParticleEmitterPayload e = G1Emitter();
         e.rows = 4;
@@ -1019,7 +994,6 @@ TEST_CASE("G1: cells are the reader's, exactly, on both paths", "[corn][g1]") {
 }
 
 TEST_CASE("G1: a spinning particle turns at its rate from its base", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = G1Emitter();
     e.spin = 2.0f;
     e.baseSpin = 1.0f;
@@ -1035,7 +1009,6 @@ TEST_CASE("G1: a spinning particle turns at its rate from its base", "[corn][g1]
 }
 
 TEST_CASE("G1: an emitter settles at its rate times its life", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = G1Emitter();
     e.emissionRate = 40.0f;
     e.lifespan = 1.5f;
@@ -1048,7 +1021,6 @@ TEST_CASE("G1: an emitter settles at its rate times its life", "[corn][g1]") {
 }
 
 TEST_CASE("G1: a rate keyed to zero with a variation walks, it does not stream", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     // The client never clamps the draw: `max(key, 0) + frand * variation`
     // drains the accumulator as often as it fills it, and spawns only when the
     // walk reaches 1. Clamped at 0, the same emitter would stream at a
@@ -1065,7 +1037,6 @@ TEST_CASE("G1: a rate keyed to zero with a variation walks, it does not stream",
 }
 
 TEST_CASE("G1: a model-space particle is drawn through the emitter's current transform", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = G1Emitter();
     e.flags = static_cast<u32>(PF::WorldSpace);
     e.width = 100.0f;
@@ -1099,7 +1070,6 @@ TEST_CASE("G1: a model-space particle is drawn through the emitter's current tra
 // ---------------------------------------------------------------------------
 
 TEST_CASE("G1: the rate fades with the view's distance unless the emitter ignores it", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = G1Emitter();
     e.emissionRate = 40.0f;
     e.lifespan = 1.5f;
@@ -1128,7 +1098,6 @@ TEST_CASE("G1: the rate fades with the view's distance unless the emitter ignore
 }
 
 TEST_CASE("G1: zSource aims each particle from its point on the axis", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = G1Emitter();
     e.width = 60.0f;
     e.length = 40.0f;
@@ -1161,7 +1130,6 @@ TEST_CASE("G1: zSource aims each particle from its point on the axis", "[corn][g
 }
 
 TEST_CASE("G1: an imploding sphere kills a particle once it passes the centre", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = G1Emitter();
     e.emitterType = 2;
     e.width = 50.0f; // a shell of half a yard
@@ -1202,7 +1170,6 @@ TEST_CASE("G1: an imploding sphere kills a particle once it passes the centre", 
 }
 
 TEST_CASE("G1: a squirting emitter bursts on its rate's rising edge and never streams", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = G1Emitter();
     e.flags = static_cast<u32>(PF::Squirt);
     e.emissionRate = 0.0f;
@@ -1226,7 +1193,6 @@ TEST_CASE("G1: a squirting emitter bursts on its rate's rising edge and never st
 }
 
 TEST_CASE("G1: a twinkling particle reads the renderer's table at its seed and age", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = G1Emitter();
     e.twinklePercent = 0.5f;
     e.twinkleScale = {0.5f, 1.5f};
@@ -1266,7 +1232,6 @@ TEST_CASE("G1: a twinkling particle reads the renderer's table at its seed and a
 }
 
 TEST_CASE("G1: a following particle takes its share of the emitter's travel", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = G1Emitter();
     e.flags = static_cast<u32>(PF::FollowPosition);
     e.emissionRate = 30.0f;
@@ -1305,7 +1270,6 @@ TEST_CASE("G1: a following particle takes its share of the emitter's travel", "[
 }
 
 TEST_CASE("G1: a particle inherits the emitter's sampled travel", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = G1Emitter();
     e.flags = static_cast<u32>(PF::InheritVelocity);
     e.inheritVelocityScale = 1.0f;
@@ -1340,7 +1304,6 @@ TEST_CASE("G1: a particle inherits the emitter's sampled travel", "[corn][g1]") 
 }
 
 TEST_CASE("G1: a tight pool thins the population as the renderer's does", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     // The netherdrake's spheres: 6 a second for a second is a pool of
     // `(int)(6 * 1.15 * 1)` = 6, and spawns come before deaths, so a slot
     // frees a frame late and every so often a spawn finds none.
@@ -1561,7 +1524,6 @@ std::shared_ptr<rp::EmitterDesc> DrawDesc(const wem::M2ParticleEmitterPayload& e
 } // namespace
 
 TEST_CASE("G1: a tail runs back along the velocity as the renderer's strip does", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     // Fast particles draw their tails; slow ones, under a thirty-sixth of a
     // yard on the camera's plane, the stub.
     for (const f32 speed : {200.0f, 0.5f}) {
@@ -1623,7 +1585,6 @@ TEST_CASE("G1: a tail runs back along the velocity as the renderer's strip does"
 }
 
 TEST_CASE("G1: a velocity-oriented head lies along its velocity as the renderer's does", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     // Moving, it lies along the velocity; standing, under the client's
     // floor, it is the plain quad.
     for (const f32 speed : {200.0f, 0.0f}) {
@@ -1680,7 +1641,6 @@ TEST_CASE("G1: a velocity-oriented head lies along its velocity as the renderer'
 }
 
 TEST_CASE("G1: an XY quad lies flat in the world and spins about +Z", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = DrawEmitter(static_cast<u32>(PF::XYQuad));
     e.scales = {{20.0f, 8.0f}};
     e.spin = 1.5f;
@@ -1717,7 +1677,6 @@ TEST_CASE("G1: an XY quad lies flat in the world and spins about +Z", "[corn][g1
 }
 
 TEST_CASE("G1: OffsetHeadBySpin moves the head along its spun up axis", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = DrawEmitter(static_cast<u32>(PF::OffsetHeadBySpin));
     e.scales = {{20.0f, 8.0f}};
     e.spin = 2.5f;
@@ -1785,7 +1744,6 @@ f32 CameraFade(f32 z) {
 } // namespace
 
 TEST_CASE("G1: a particle fades in toward the camera as 12.1's camera fade does", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = G1Emitter();
     e.flags = static_cast<u32>(PF::LodIgnoreDistance);
     e.emissionRate = 30.0f;
@@ -1809,7 +1767,6 @@ TEST_CASE("G1: a particle fades in toward the camera as 12.1's camera fade does"
 }
 
 TEST_CASE("G1: a moving emitter's newborns of one frame spread along its path", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     // Two a frame from an emitter walking a yard a frame: the game lerps the
     // origin payload per newborn, so no two share a birth point — but those of
     // the emitter's first frame, which has not moved since it was made.
@@ -1840,7 +1797,6 @@ TEST_CASE("G1: a moving emitter's newborns of one frame spread along its path", 
 }
 
 TEST_CASE("G1: an XY quad of a model-space emitter lies in the emitter's XY plane", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     // 12.1's plane is particle space's XY (`RenderParticlesPrep`): turned a
     // quarter about X, the emitter's Z is the world's -Y.
     wem::M2ParticleEmitterPayload e =
@@ -1863,7 +1819,6 @@ TEST_CASE("G1: an XY quad of a model-space emitter lies in the emitter's XY plan
 }
 
 TEST_CASE("G1: an XY quad with VelocityOrient turns its X toward the velocity's XY", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     // `IBuildVertices_Unlit_A` with runtime 0x200000: X along -v.xy, shortened
     // by |v.xy| / |v|, so up is (-b, a) / |v.xy| in the world's plane, unspun.
     wem::M2ParticleEmitterPayload e =
@@ -1891,7 +1846,6 @@ TEST_CASE("G1: an XY quad with VelocityOrient turns its X toward the velocity's 
 }
 
 TEST_CASE("G1: an alpha cutoff's cursor is the cutoff times the drawn alpha", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     wem::M2ParticleEmitterPayload e = G1Emitter();
     e.flags = static_cast<u32>(PF::LodIgnoreDistance);
     e.emissionRate = 30.0f;
@@ -1909,7 +1863,6 @@ TEST_CASE("G1: an alpha cutoff's cursor is the cutoff times the drawn alpha", "[
 }
 
 TEST_CASE("G1: every particle drives its trail emitter from where it is", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     // Parents fly straight up; a trail emits 60 a second from each, born on it
     // (M2_TRAIL_EMITTER_DESIGN.md D1) and standing still.
     wem::M2ParticleEmitterPayload parent = G1Emitter();
@@ -1947,7 +1900,6 @@ TEST_CASE("G1: every particle drives its trail emitter from where it is", "[corn
 }
 
 TEST_CASE("G1: a model particle tumbles at its drawn rate and takes the scale curve", "[corn][g1]") {
-    SKIP_WITHOUT_CORNSYRUP();
     // A tumble box of exactly (0, 0, pi) about Z, read as `range * (1 + u)` on
     // Y and Z (`CreateParticle(CModelParticle&)`): min on Z is the whole draw.
     wem::M2ParticleEmitterPayload e = G1Emitter();

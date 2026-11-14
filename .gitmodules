@@ -23,3 +23,6 @@
 [submodule "externals/cubeb"]
 	path = externals/cubeb
 	url = https://github.com/mozilla/cubeb
+[submodule "externals/CornsyrupLib"]
+	path = externals/CornsyrupLib
+	url = https://github.com/FernandoS27/CornsyrupLib.git

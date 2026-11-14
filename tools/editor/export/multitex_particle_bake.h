@@ -138,7 +138,7 @@ void BakeAlphaKeyParticles(::whiteout::models::wem::Document& document, io::ICon
 /// `effectCards`, `flipbookRate` and `bakeQuality` ask. Runs before the MDX
 /// conversion; nothing without a provider or with the mode `Off`, and a
 /// particle it refuses keeps its three maps for the crossing's mean fold. With
-/// @p forCorn (the export writes PopcornFX effects and has cornsyrup) each
+/// @p forCorn (the export writes PopcornFX effects) each
 /// sheet holds variants, and its nodes say so.
 void BakeMultiTexParticles(::whiteout::models::wem::Document& document,
                            io::IContentProvider* provider, const MdxExportOptions& options,

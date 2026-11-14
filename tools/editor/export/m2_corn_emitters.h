@@ -6,7 +6,7 @@
 //
 // Two pure passes around the host's builds: plan every `M2ParticleEmitter` of a
 // staged Reforged document into a CFX bundle (`PlanM2CornEmitters`), let the
-// host build them with cornsyrup.exe (`corn_effect_build`), then turn each
+// host build them with CornSyrup (`corn_effect_build`), then turn each
 // built one into a `Wc3CornEmitter` node naming its `.pkb`, its animated
 // tracks moved onto the node's KPP lanes (`ApplyM2CornEmitters`). An emitter
 // the plan refuses, or whose build fails, is left an `M2ParticleEmitter`, and

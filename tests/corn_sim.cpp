@@ -1,7 +1,6 @@
 #include "corn_sim.h"
 
 #include "export/corn_effect_build.h"
-#include "export/process_run.h"
 
 #include <cornflakes/interface/asset/pkb_reader.hpp>
 #include <cornflakes/interface/binding/layer_program.hpp>
@@ -19,18 +18,7 @@ namespace whiteout::flakes::corn_sim {
 namespace fs = std::filesystem;
 namespace cf = ::whiteout::cornflakes;
 
-std::optional<fs::path> TestCornSyrup() {
-    fs::path path("C:/Tools/CornSyrup Mill/cornsyrup.exe");
-    if (const char* v = std::getenv("WDX_TEST_CORNSYRUP"); v && *v)
-        path = fs::path(v);
-    const auto tool = FindCornSyrup(path);
-    if (!tool)
-        return std::nullopt;
-    return tool->exe;
-}
-
-Built BuildBundle(const fs::path& cornsyrup, const std::vector<BundleFile>& files,
-                  const std::string& bundle) {
+Built BuildBundle(const std::vector<BundleFile>& files, const std::string& bundle) {
     static std::atomic<u32> counter{0};
     Built built;
     std::error_code ec;
@@ -44,10 +32,8 @@ Built BuildBundle(const fs::path& cornsyrup, const std::vector<BundleFile>& file
         out.write(text.data(), static_cast<std::streamsize>(text.size()));
     }
     built.pkb = dir / (fs::path(bundle).stem().string() + ".pkb");
-    const ProcessResult r =
-        RunProcess(cornsyrup, {"build", bundle, built.pkb.filename().string()}, dir, 60000);
-    built.log = r.startError + r.out + r.err;
-    built.ok = r.Succeeded() && fs::is_regular_file(built.pkb, ec);
+    built.log = BuildCfxBundle(dir / bundle, built.pkb);
+    built.ok = built.log.empty() && fs::is_regular_file(built.pkb, ec);
     return built;
 }
 

@@ -1031,8 +1031,8 @@ void CrossSc2EmittersToCorn(wem::Document& staged, const wem::Document& source, 
     diagnostics.info(wem::DiagCode::LossyKindConversion,
                      std::to_string(placed) + " StarCraft II particle system(s) and ribbon(s) became " +
                          std::to_string(built) +
-                         " PopcornFX effect(s); " + std::to_string(refused) + " refused (cornsyrup: " +
-                         context.tool.identity + ")");
+                         " PopcornFX effect(s); " + std::to_string(refused) + " refused (" + CornSyrupName() +
+                         ")");
 }
 
 bool IsSc2CornTwin(const wem::NodeTree& nodes, u32 n) {

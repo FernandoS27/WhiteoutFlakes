@@ -152,30 +152,6 @@ TEST_CASE("The editor's no-material colour persists, and is never white when uns
     CHECK(saved.z == 0.75f);
 }
 
-TEST_CASE("cornsyrup's path lives in [Tools] and leaves the IO sections alone", "[settings]") {
-    ScopedIni ini("test_tools_cornsyrup.ini");
-    // Unset is empty: PATH is looked at instead.
-    CHECK(whiteout::flakes::LoadCornSyrupPath().empty());
-    SaveIoPathOverrides(ProductId::Wow, Sample("wow"));
-    whiteout::flakes::SaveCornSyrupPath("C:/Tools/CornSyrup Mill/cornsyrup.exe");
-    CHECK(whiteout::flakes::LoadCornSyrupPath() == "C:/Tools/CornSyrup Mill/cornsyrup.exe");
-    CHECK(LoadIoPathOverrides(ProductId::Wow).installPath == "D:/games/wow");
-
-    std::ifstream f(ini.path);
-    REQUIRE(f);
-    std::string line, section;
-    bool found = false;
-    while (std::getline(f, line)) {
-        if (!line.empty() && line.front() == '[')
-            section = line;
-        if (line.rfind("CornSyrup=", 0) == 0) {
-            CHECK(section == "[Tools]");
-            found = true;
-        }
-    }
-    CHECK(found);
-}
-
 // ============================================================================
 // Where the Storage Explorer was left.
 //

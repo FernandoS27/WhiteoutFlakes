@@ -301,8 +301,7 @@ constexpr std::array kOptions = {
         }},
     Option{"--export-mdx-particles", "", "s", Group::Conversion, "<kind>",
         "WoW particle emitters, Diablo III effects and StarCraft II particle systems in a Reforged "
-        "export: pre2 (default; no D3 effect or SC2 particle system is written) | popcorn (PopcornFX, "
-        "needs cornsyrup.exe)",
+        "export: pre2 (default; no D3 effect or SC2 particle system is written) | popcorn (PopcornFX)",
         [](CliOptions& o, Values v, std::vector<std::string>&) {
             if (v[0] == "pre2")
                 o.convert.mdx.particles = MdxParticles::Pre2;
@@ -314,9 +313,6 @@ constexpr std::array kOptions = {
         }},
     Option{"--export-mdx-keep-fx-sources", "", "", Group::Conversion, "",
         "keep the PopcornFX effect sources beside the export", ROW_FLAG(convert.mdx.keepEffectSources)},
-    Option{"--cornsyrup", "", "s", Group::Conversion, "<cornsyrup.exe>",
-        "the cornsyrup.exe PopcornFX particles are built with (else Settings, then PATH)",
-        ROW_STRING(convert.mdx.cornSyrup)},
     Option{"--export-mdx-skin-profile", "", "i", Group::Conversion, "<n>",
         "the World of Warcraft skin profile written (0); Warcraft III draws every geoset it is given",
         [](CliOptions& o, Values v, std::vector<std::string>&) {

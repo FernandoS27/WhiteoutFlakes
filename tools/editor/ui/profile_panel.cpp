@@ -5,17 +5,14 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/profile_edits.h"
-#include "export/corn_effect_build.h"
 #include "export/sc2_corn_build.h"
 #include "io/wem/wem_profiles.h"
 #include "localization.h"
-#include "settings_ini.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 #include "ui/workspace_layout.h"
-#include "whiteout/flakes/util/path_utf8.h"
 
 #include <imgui.h>
 
@@ -100,8 +97,6 @@ void ProfilePanel::RequestAdd(wem::ProfileId profile, wem::ProfileId from) {
     crossRequested_ = true;
     crossProfile_ = profile;
     crossFrom_ = from;
-    // Looked for once per asking, not per frame: looking runs the program.
-    crossCornSyrup_ = toWc3 && FindCornSyrup(io::FsPathFromUtf8(LoadCornSyrupPath())).has_value();
 }
 
 void ProfilePanel::BuildCrossPopup(edit::EditSession& session) {
@@ -136,15 +131,13 @@ void ProfilePanel::BuildCrossPopup(edit::EditSession& session) {
     if (toWc3) {
         ImGui::Spacing();
         const bool systems = CarriesSc2Emitters(session.Document());
-        const bool offered = beside && systems && crossCornSyrup_;
+        const bool offered = beside && systems;
         particles = offered && crossParticles_;
         ImGui::BeginDisabled(!offered);
         if (ImGui::Checkbox(T("profiles.cross.particles"), &particles))
             crossParticles_ = particles;
         ImGui::EndDisabled();
-        Note(!systems           ? "profiles.cross.no_systems"
-             : !crossCornSyrup_ ? "dialog.mdx.particles_no_cornsyrup"
-                                : "dialog.mdx.particles_sc2_hint");
+        Note(systems ? "dialog.mdx.particles_sc2_hint" : "profiles.cross.no_systems");
     }
     if (!beside)
         Note("profiles.cross.no_folder");

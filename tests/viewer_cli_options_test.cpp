@@ -436,22 +436,19 @@ TEST_CASE("The MDX export takes a flipbook rate and a bake quality", "[viewer][c
     }
 }
 
-TEST_CASE("The MDX export takes the particle kind, the sources and cornsyrup", "[viewer][cli]") {
+TEST_CASE("The MDX export takes the particle kind and the sources", "[viewer][cli]") {
     const MdxExportOptions plain =
         Parse(std::vector<std::string>{"m.m2", "--export-mdx", "o.mdx"}).options.convert.mdx;
     // PRE2 until the CORN path has been checked in the game.
     CHECK(plain.particles == MdxParticles::Pre2);
     CHECK_FALSE(plain.keepEffectSources);
-    CHECK(plain.cornSyrup.empty());
 
     const MdxExportOptions set =
         Parse(std::vector<std::string>{"m.m2", "--export-mdx", "o.mdx", "--export-mdx-particles",
-                                       "popcorn", "--export-mdx-keep-fx-sources", "--cornsyrup",
-                                       "C:/Tools/CornSyrup Mill/cornsyrup.exe"})
+                                       "popcorn", "--export-mdx-keep-fx-sources"})
             .options.convert.mdx;
     CHECK(set.particles == MdxParticles::PopcornFx);
     CHECK(set.keepEffectSources);
-    CHECK(set.cornSyrup == "C:/Tools/CornSyrup Mill/cornsyrup.exe");
     CHECK(Parse(std::vector<std::string>{"m.m2", "--export-mdx-particles", "pre2"})
               .options.convert.mdx.particles == MdxParticles::Pre2);
 
