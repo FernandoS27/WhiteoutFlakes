@@ -58,6 +58,10 @@ struct M3ExportReport : ConversionReport {
     int hitTests = 0;        ///< Fuzzy hit tests written for collision shapes.
     int modelParticles = 0;  ///< Of the `PAR_`, model particles from spawning emitters.
     int spawnedModels = 0;   ///< `.m3` written for the models they spawn, theirs included.
+    /// The PopcornFX effects crossed (`convertCornEffects`): `PAR_` written,
+    /// and a line per effect saying how much of it crosses.
+    int cornRecords = 0;
+    std::vector<std::string> cornEffects;
     /// The game editor's rules the written model breaks (`m3::CheckEditorRules`),
     /// each "rule: what is wrong and what fixes it". Empty when all hold.
     std::vector<std::string> checks;

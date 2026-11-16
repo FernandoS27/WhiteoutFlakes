@@ -378,6 +378,16 @@ struct M3ExportOptions {
     /// records. Its `lengthScale` is the staging's own rescale.
     std::optional<::whiteout::models::cross::Wc3EmitterOptions> warcraftEmitters;
 
+    /// Warcraft III's PopcornFX nodes as fitted StarCraft II records
+    /// (WC3_CORN_TO_SC2_PLAN.md P0.7): called on the staged document, where
+    /// every length is StarCraft II's, before @ref warcraftEmitters crosses the
+    /// rest; what it returns is placed by `cross::PlaceSc2Records`. A `CORN`
+    /// node it leaves out stays one, and the crossing reports it dropped. It
+    /// may change the staged clips: what an effect does once plays once.
+    std::function<std::vector<::whiteout::models::cross::Sc2CornCrossing>(wem::Document& staged,
+                                                                          wem::Diagnostics& out)>
+        crossCorn;
+
     /// Hand back the document `toM3` was given -- derived, restated and
     /// rescaled -- beside the model, for a crossing that joins records to it
     /// through @ref M3ExportResult::map. A copy, so only when asked.

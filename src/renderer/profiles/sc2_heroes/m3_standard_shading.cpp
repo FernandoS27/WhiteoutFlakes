@@ -107,10 +107,6 @@ constexpr gfx::BlendDesc kM3BlendTable[] = {
      .dstAlpha = BF::InvSrcAlpha},
 };
 
-gfx::BlendDesc M3BlendDesc(u8 mode) {
-    return mode < std::size(kM3BlendTable) ? kM3BlendTable[mode] : kM3BlendTable[0];
-}
-
 bool M3BlendWritesDepth(u8 mode) {
     return static_cast<BlendMode>(mode) == BlendMode::Opaque;
 }
@@ -391,6 +387,10 @@ void BindLayerTextures(gfx::IGFXCommandList* cmd, const M3Surface& surf,
 }
 
 } // namespace
+
+gfx::BlendDesc M3BlendDesc(u8 mode) {
+    return mode < std::size(kM3BlendTable) ? kM3BlendTable[mode] : kM3BlendTable[0];
+}
 
 M3StandardShading::~M3StandardShading() {
     // Empty on purpose: every handle belongs to a device RenderPipeline

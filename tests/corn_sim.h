@@ -63,6 +63,9 @@ public:
     void SetSpawnerEnabled(bool enabled) {
         spawnerEnabled_ = enabled;
     }
+    /// B2: a newborn lives its share of its birth frame (on, as the viewer
+    /// runs) or the whole frame (cornflakes upstream).
+    void SetNewbornShare(bool share);
     void Tick(f32 dt);
     void Run(u32 frames, f32 dt) {
         for (u32 f = 0; f < frames; ++f)
@@ -77,6 +80,11 @@ public:
     /// Every live particle's field @p name, in pool order; empty when the
     /// layer has no such field.
     std::vector<Lanes> Field(std::size_t layer, std::string_view name) const;
+    /// Every name a layer's programs address (fields, intrinsics, attributes).
+    std::vector<std::string> FieldNames(std::size_t layer) const;
+    /// The layer's `Fields[]` in their order, as the binder names them (a
+    /// shipped effect's are hashed: `n28__Position`, `internal_411b4b74`).
+    std::vector<std::string> StorageFieldNames(std::size_t layer) const;
     /// Every live particle's life ratio, in pool order.
     std::vector<f32> LifeRatios(std::size_t layer) const;
     /// Every live particle's `SelfID` and its kicker's (`ParentID`), in pool
@@ -90,6 +98,7 @@ public:
         bool size2d = false;
         bool ribbon = false;
         bool lit = false;
+        std::string diffuse;
     };
     std::vector<Renderer> Renderers(std::size_t layer) const;
     /// What the runtime reported while ticking (the first 16): an effect whose

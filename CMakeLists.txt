@@ -1615,6 +1615,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/sc2/sc2_mirror.cpp
     src/renderer/effects/spn_spawner.cpp
     src/renderer/corn_effects/corn_effects_emitter.cpp
+    src/renderer/corn_effects/corn_render_inputs.cpp
     src/renderer/corn_effects/corn_effects_gfx_backend.cpp
     src/renderer/corn_effects/corn_effects_resource_providers.cpp
     src/renderer/corn_effects/corn_effects_service.cpp
@@ -2075,6 +2076,32 @@ if(WDX_BUILD_WC3_SHADERS OR WDX_USE_PREBUILT_SHADERS)
     add_dependencies(WhiteoutFlakesExplorerLib Wc3Shaders)
 endif()
 
+# ---- Effect recorders ----
+# What an effect drew, frame by frame, recorded from cornflakes and from the
+# StarCraft II runtime, and two recordings compared: the checks of the CORN →
+# StarCraft II crossing (WC3_CORN_TO_SC2_PLAN.md §4). The converters and the
+# tests link it; the Max plugin, the web viewer and the bindings never do.
+add_library(WhiteoutFlakesRecord STATIC
+    src/renderer/effect_record/recording.cpp
+    src/renderer/effect_record/compare.cpp
+    src/renderer/effect_record/corn_record.cpp
+)
+set_target_properties(WhiteoutFlakesRecord PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_include_directories(WhiteoutFlakesRecord PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/corn_effects"
+    "${CORNFLAKES_MODULE_DIR}/internal"
+)
+# The recorder includes cornflakes' headers, so it carries its determinism flags.
+target_compile_definitions(WhiteoutFlakesRecord PRIVATE CORNFLAKES_DETERMINISM_FLAGS_APPLIED=1)
+target_link_libraries(WhiteoutFlakesRecord PUBLIC WhiteoutFlakesLib)
+# The StarCraft II recorder reads `.m3`, so it ships only where that adapter does.
+if(WDX_ENABLE_M3)
+    target_sources(WhiteoutFlakesRecord PRIVATE src/renderer/effect_record/sc2_record.cpp)
+endif()
+if(MSVC)
+    target_compile_options(WhiteoutFlakesRecord PRIVATE /W3 /EHsc /fp:precise /fp:except- /wd4100 /wd4244 /wd4267)
+endif()
+
 # ---- Model conversion library ----
 # The "Export to ..." converters and the texture work they share: device-free,
 # so tests link it, and the viewer reaches it only through
@@ -2143,6 +2170,12 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/sc2_corn_writer.cpp
     tools/editor/export/sc2_ribbon_writer.cpp
     tools/editor/export/sc2_corn_build.cpp
+    # Warcraft III PopcornFX effects as StarCraft II particles
+    # (WC3_CORN_TO_SC2_PLAN.md): the effect as CornSyrup Lib resolves it, and
+    # its programs run as value graphs to read what each drawn stream is.
+    tools/editor/export/corn_read.cpp
+    tools/editor/export/corn_dag.cpp
+    tools/editor/export/corn_fit.cpp
     # The `.mdx` export's generated levels of detail: the simplifier the
     # ladder policy in `io::ConvertWemToMdx` is handed.
     tools/editor/export/lod_simplify.cpp

@@ -158,6 +158,10 @@ struct LayerProgram {
 
     std::span<const AttributeDefault> attributeDefaults;
 
+    // Local fix (B1): a particle that dies evolves once more, so its death
+    // events fire.
+    bool needsEvolveOnDeath = false;
+
     std::span<const EventExternalBinding> eventExternals;
 
     std::span<const KickedEventPayloadDecl> kickedEventDecls;

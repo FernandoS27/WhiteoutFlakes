@@ -153,6 +153,9 @@ struct M3ExportOptions {
     bool war3ModTextures = false;
     /// Particle and ribbon emitters.
     bool effects = true;
+    /// Warcraft III's PopcornFX effects (`CORN`) as `PAR_` records fitted to
+    /// each effect (WC3_CORN_TO_SC2_PLAN.md); off, they are dropped.
+    bool convertCornEffects = false;
     /// Ref_Origin / Ref_Overhead / Ref_Center / Ref_Target / Vol_Target.
     bool standardRefs = true;
     /// Keys reduced in the written copy only, nothing the model draws moving
@@ -179,6 +182,7 @@ struct M3ExportOptions {
         v.field("sharpenTeamKey", sharpenTeamKey);
         v.field("war3ModTextures", war3ModTextures);
         v.field("effects", effects);
+        v.field("convertCornEffects", convertCornEffects);
         v.field("standardRefs", standardRefs);
         v.optional("reduceKeysPercent", reduceKeysPercent);
         v.optional("reduceBones", reduceBones);

@@ -705,9 +705,9 @@ void RibbonEmitter::Sc2Nodes(std::vector<Sc2Node>& nodes, Sc2Cut& cut, bool true
 
 i32 RibbonEmitter::BuildStripSc2(const RibbonBuildContext& ctx,
                                  std::vector<M3WorldVertex>& out) const {
-    if (state_.visibility <= 0.0f)
-        return 0;
-
+    // A hidden bone stops a normal ribbon emitting (nodeActive) but its live
+    // trail still draws: CRibbon_Draw (4.8 0x102958BC0) clears only the
+    // emitting flag. A spline draws nothing hidden (BuildStripSplineSc2).
     const auto& s = desc_.sc2;
     const SimTechnique tech = s.simTechnique;
 

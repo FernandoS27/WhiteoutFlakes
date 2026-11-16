@@ -847,7 +847,9 @@ TEST_CASE("G1: a sphere emitter spawns on its shell as the renderer does", "[cor
     e.verticalRange = 1.2f;
     e.horizontalRange = 3.1416f;
     auto effect = BuildEmitter(e);
-    effect->Run(12, 1.0f / 30.0f);
+    // The emitter itself is a newborn and lives only its share of its first
+    // frame (CORN_SC2_BUGS_HANDOFF.md B2), so 14 frames hold what 12 did.
+    effect->Run(14, 1.0f / 30.0f);
     const auto p = effect->Field(*ParticlesOf(*effect), "w_pos");
     REQUIRE(p.size() > 1000u);
     rp::SpawnParams params;
@@ -880,9 +882,11 @@ TEST_CASE("G1: a spline emitter spawns along its polyline as the renderer does",
     {
         e.speed = 200.0f;
         auto effect = BuildEmitter(e);
-        effect->Run(6, 1.0f / 30.0f);
+        // Enough draws that the mean's standard error sits well inside the
+        // tolerance (about 0.025 here); six frames gave about 0.06.
+        effect->Run(30, 1.0f / 30.0f);
         const auto v = effect->Field(*ParticlesOf(*effect), "w_vel");
-        REQUIRE(v.size() > 300u);
+        REQUIRE(v.size() > 2000u);
         CheckMoments(Of(Xyz(v)), refVel, 0.05, 0.1, "velocity");
     }
     {

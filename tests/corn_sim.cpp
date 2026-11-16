@@ -7,6 +7,7 @@
 #include <cornflakes/interface/core/arena.hpp>
 #include <cornflakes/interface/sim/effect_runtime.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
@@ -141,6 +142,10 @@ void Effect::Tick(f32 dt) {
         im.age += dt;
 }
 
+void Effect::SetNewbornShare(bool share) {
+    impl_->runtime->setNewbornFrameShare(share);
+}
+
 std::size_t Effect::LayerCount() const {
     return impl_->runtime->layerCount();
 }
@@ -175,6 +180,28 @@ std::vector<Lanes> Effect::Field(std::size_t layer, std::string_view name) const
     return out;
 }
 
+std::vector<std::string> Effect::FieldNames(std::size_t layer) const {
+    std::vector<std::string> out;
+    const cf::EffectExecutionPlan* plan = impl_->runtime->plan();
+    if (plan == nullptr || layer >= plan->layers.size())
+        return out;
+    for (const auto& scope : cf::layerScopeExternals(plan->layers[layer]))
+        for (const cf::ExternalBinding& b : scope)
+            if (std::find(out.begin(), out.end(), b.name) == out.end())
+                out.emplace_back(b.name);
+    return out;
+}
+
+std::vector<std::string> Effect::StorageFieldNames(std::size_t layer) const {
+    std::vector<std::string> out;
+    const cf::EffectExecutionPlan* plan = impl_->runtime->plan();
+    if (plan == nullptr || layer >= plan->layers.size())
+        return out;
+    for (const std::string_view n : plan->layers[layer].renderFieldNames)
+        out.emplace_back(n);
+    return out;
+}
+
 std::vector<Effect::Renderer> Effect::Renderers(std::size_t layer) const {
     std::vector<Renderer> out;
     const cf::EffectExecutionPlan* plan = impl_->runtime->plan();
@@ -182,7 +209,7 @@ std::vector<Effect::Renderer> Effect::Renderers(std::size_t layer) const {
         return out;
     for (const cf::LayerRenderer& r : plan->layers[layer].renderers)
         out.push_back({r.billboardingMode, r.textureRotateTexture, r.hasEnableSize2D, r.cls == cf::RendererClass::Ribbon,
-                       r.isLit});
+                       r.isLit, std::string(r.diffuseTexturePath)});
     return out;
 }
 

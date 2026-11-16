@@ -4,6 +4,8 @@
 #include "m3_export.h"
 #include "pose_stage_physics.h"
 
+#include "corn_fit.h"
+
 #include "color_math.h"
 #include "d3_surface_bake.h"
 #include "export_text.h"
@@ -1123,12 +1125,46 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     RestateM2AttachmentNames(document, report.diagnostics);
     SynthesizeUvRateClips(document);
 
+    // A converted PopcornFX effect draws its renderers' textures: in the
+    // document before the plan names them, so they are written beside it.
+    const bool convertCorn = warcraft && options.effects && options.convertCornEffects &&
+                             subject.provider != nullptr;
+    const corn_fit::ReadFn readGame = [provider = subject.provider](const std::string& path) {
+        return provider->ReadFile(path);
+    };
+    std::map<std::string, std::size_t> cornTextures;
+    if (convertCorn)
+        for (const std::string& path : corn_fit::CornTextures(document, readGame)) {
+            // A renderer may bake its mod into the path (`_hd.w3mod/...`); the
+            // storage names the file without it, as the viewer reads it.
+            std::string readable = path;
+            const std::string lower = export_text::Lower(path);
+            if (const std::size_t mod = lower.find(".w3mod/"); lower.rfind('_', 0) == 0 &&
+                                                                mod != std::string::npos)
+                readable = path.substr(mod + 7);
+            std::size_t at = document.textures.size();
+            for (std::size_t i = 0; i < document.textures.size(); ++i)
+                if (document.textures[i].path == readable)
+                    at = i;
+            if (at == document.textures.size()) {
+                wem::TextureRef ref;
+                ref.path = readable;
+                ref.key = wem::TexturePath{readable};
+                document.textures.push_back(std::move(ref));
+            }
+            cornTextures.emplace(path, at);
+        }
+
     // The repoint precedes the conversion (see PlanTextures); the writes can
     // wait until the model exists, so a conversion failure costs no files.
     std::vector<TexturePlan> plans;
     if (options.textures)
         plans = PlanTextures(document, io::PathToUtf8(subject.outPath.stem()),
                              GameTextures(subject.provider, options.profile), report.textures);
+    std::map<std::string, std::string> cornTextureNames;
+    std::vector<corn_fit::CornNodeFate> cornFates;
+    for (const auto& [path, index] : cornTextures)
+        cornTextureNames.emplace(path, document.textures[index].path);
 
     // Unconditional: it also puts emitter nodes back under their parents, which
     // their bones need whether or not anything rides them.
@@ -1154,6 +1190,20 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         if (!request.checkOnly)
             emitters.spawnedModels = ExportSpawnedModels(document, request, chain, depth, report);
         m3Options.warcraftEmitters = std::move(emitters);
+        // The PopcornFX effects, each fitted to records; left alone, their
+        // nodes are dropped.
+        if (convertCorn)
+            m3Options.crossCorn = [&readGame, &cornTextureNames,
+                                   &cornFates](wem::Document& staged, wem::Diagnostics& out) {
+                cornFates.clear();
+                return corn_fit::CrossCorn(
+                    staged, readGame, out,
+                    [&](const std::string& path) {
+                        const auto it = cornTextureNames.find(path);
+                        return it != cornTextureNames.end() ? it->second : path;
+                    },
+                    &cornFates);
+            };
     }
     m3Options.keepStagedDocument = source != nullptr;
     // A ragdoll stage bakes through the host's physics, run afresh for the
@@ -1181,6 +1231,32 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         report.particleRecords = static_cast<int>(converted.emitters->particleRecords);
         report.ribbonRecords = static_cast<int>(converted.emitters->ribbonRecords);
         report.modelParticles = static_cast<int>(converted.emitters->modelParticleRecords);
+    }
+    // The PopcornFX effects by effect, its nodes together: how much crosses,
+    // and the first reason the rest does not.
+    {
+        std::vector<std::pair<std::string, std::vector<const corn_fit::CornNodeFate*>>> byEffect;
+        for (const corn_fit::CornNodeFate& f : cornFates) {
+            report.cornRecords += static_cast<int>(f.records);
+            auto it = std::find_if(byEffect.begin(), byEffect.end(),
+                                   [&](const auto& e) { return e.first == f.effect; });
+            if (it == byEffect.end())
+                it = byEffect.insert(byEffect.end(), {f.effect, {}});
+            it->second.push_back(&f);
+        }
+        for (const auto& [effect, nodes] : byEffect) {
+            const corn_fit::CornNodeFate& f = *nodes.front();
+            std::string line = f.node;
+            if (nodes.size() > 1)
+                line += " and " + std::to_string(nodes.size() - 1) + " more";
+            line += " (" + std::filesystem::path(effect).filename().string() + "): ";
+            if (f.drawn == 0)
+                line += f.stop.empty() ? "draws nothing" : f.stop;
+            else
+                line += std::to_string(f.crossed) + " of " + std::to_string(f.drawn) +
+                        " drawn layers cross" + (f.stop.empty() ? "" : "; " + f.stop);
+            report.cornEffects.push_back(std::move(line));
+        }
     }
 
     StateTargetVolume(restated, converted, *converted.model);

@@ -118,8 +118,13 @@ Wc3ToSc2Result RestateWc3AsSc2(::whiteout::models::wem::Document& document,
 ///        numbered from 01, least rare first, and a lone one bare. What a
 ///        Warcraft III model takes on its way out, and a World of Warcraft one
 ///        once its clips carry Warcraft III's names. Returns how many changed.
+///        A renamed clip keeps its name in its native bag (`kWc3ClipName`).
 int RenameSequencesForSc2(::whiteout::models::wem::Document& document,
                           ::whiteout::models::wem::Diagnostics& diagnostics);
+
+/// A renamed clip's Warcraft III name, its native text: what a PopcornFX
+/// node's guide matches.
+inline constexpr const char* kWc3ClipName = "wc3Name";
 
 /// What `CrossMaterialsToSc2` made.
 struct Sc2SetCrossing {

@@ -164,6 +164,8 @@ private:
         bool exactPasses = false;
         bool sharpenTeamKey = false;
         bool war3ModTextures = false;
+        /// Warcraft III's PopcornFX effects fitted to particles; off, dropped.
+        bool convertCornEffects = false;
         /// The baked clips, and whether they go out as their keys (D6).
         u32 baked = 0;
         bool bakedKeys = false;

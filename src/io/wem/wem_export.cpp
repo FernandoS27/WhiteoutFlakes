@@ -1376,6 +1376,14 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
             scratch = *staged.document;
         ::whiteout::models::cross::Wc3EmitterOptions emitters = *options.warcraftEmitters;
         emitters.lengthScale = staged.rescaled;
+        // PopcornFX nodes first: a node placed here is no `CORN` node when the
+        // crossing below counts what it drops.
+        if (options.crossCorn) {
+            const auto crossings = options.crossCorn(scratch, result.diagnostics);
+            if (!crossings.empty())
+                result.diagnostics.append(
+                    ::whiteout::models::cross::PlaceSc2Records(scratch, crossings, emitters).diagnostics);
+        }
         result.emitters = ::whiteout::models::cross::CrossWc3Emitters(scratch, emitters);
         result.diagnostics.append(result.emitters->diagnostics);
         toWrite = &scratch;

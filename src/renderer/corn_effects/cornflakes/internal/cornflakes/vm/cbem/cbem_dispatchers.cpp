@@ -2,6 +2,7 @@
 
 #include <cornflakes/core/determinism.hpp>
 #include <cornflakes/diagnostics/issue_codes.hpp>
+#include <cornflakes/interface/sim/scene_query.hpp>
 #include <cornflakes/sampler/mesh.hpp>
 #include <cornflakes/sampler/shape_geometry.hpp>
 #include <cornflakes/sampler/texture.hpp>
@@ -441,10 +442,26 @@ bool dispatchEventStreamGenerate(const CBEMInstruction& ins, BytecodeExecContext
     ctx.lastGenerateCount = count;
     ctx.lastGenerateValid = true;
 
-    if (const auto* entry = allocGeneratorCache(ctx, key, count)) {
-        for (u32 i = 0; i < count; ++i) {
-            ctx.generatorCursors[entry->childBase + i] = 1.0F;
-            ctx.generatorTimes[entry->childBase + i] = ctx.timeWindowEnd;
+    // Local fix (B2): each event at its place in [prevAge, currentAge), and its
+    // time lerp(arg 4, arg 3, place), as the game's EventStream FetchEvents.
+    if (const auto* entry = allocGeneratorCache(ctx, key, count); entry != nullptr && count > 0U) {
+        RegisterValue timeAtEnd;
+        RegisterValue timeAtStart;
+        if (!readFnArg(ins, 3, ctx, timeAtEnd, issues) || !readFnArg(ins, 4, ctx, timeAtStart, issues)) {
+            return false;
+        }
+        u32 k = 0;
+        for (const f32 t : stream.times) {
+            if (k >= count) {
+                break;
+            }
+            if (!(t >= prevAge && t < currentAge)) {
+                continue;
+            }
+            const f32 place = std::min((t - prevAge) / (currentAge - prevAge), 1.0F);
+            ctx.generatorCursors[entry->childBase + k] = place;
+            ctx.generatorTimes[entry->childBase + k] = pkLerp(timeAtStart.lanes[0], timeAtEnd.lanes[0], place);
+            ++k;
         }
     }
     return true;
@@ -750,6 +767,10 @@ bool dispatchKick(const CBEMInstruction& ins, BytecodeExecContext& ctx, Register
             if (gen != nullptr && i < gen->count) {
                 ev.subFrameFraction = ctx.generatorCursors[gen->childBase + i];
                 ev.lerpedTime = ctx.generatorTimes[gen->childBase + i];
+            } else {
+                // Local fix (B2): no generator to place it (the game kicks
+                // none), so born at the window's start.
+                ev.lerpedTime = ctx.timeWindowStart;
             }
             ctx.spawnQueue->events.push_back(ev);
         }
@@ -1787,8 +1808,11 @@ bool dispatchSceneOrientation(const CBEMInstruction& ins, BytecodeExecContext& c
     return true;
 }
 
-bool dispatchSceneIntersect(const CBEMInstruction&, BytecodeExecContext&, RegisterValue& out,
-                            IssueBag&) noexcept {
+// Local fix (B3): (origin, dir, length, enabled, filter) -> (normal.xyz, t),
+// asked of the host's scene; t is infinite on a miss, and with no scene, or
+// with `enabled` false, every ray misses.
+bool dispatchSceneIntersect(const CBEMInstruction& ins, BytecodeExecContext& ctx, RegisterValue& out,
+                            IssueBag& issues) noexcept {
     out = RegisterValue{};
     out.componentCount = 4;
     out.typeBank = bank::kFloat4;
@@ -1796,6 +1820,37 @@ bool dispatchSceneIntersect(const CBEMInstruction&, BytecodeExecContext&, Regist
     out.lanes[1] = 0.0F;
     out.lanes[2] = 0.0F;
     out.lanes[3] = std::numeric_limits<f32>::infinity();
+    if (ctx.sceneQuery == nullptr || ins.operands[3] < 4U) {
+        return true;
+    }
+    RegisterValue origin;
+    RegisterValue dir;
+    RegisterValue length;
+    RegisterValue enabled;
+    if (!readFnArg(ins, 0, ctx, origin, issues) || !readFnArg(ins, 1, ctx, dir, issues) ||
+        !readFnArg(ins, 2, ctx, length, issues) || !readFnArg(ins, 3, ctx, enabled, issues)) {
+        return false;
+    }
+    if (laneAsI32(enabled, 0) == 0 && enabled.lanes[0] == 0.0F) {
+        return true;
+    }
+    u32 filter = 0U;
+    if (ins.operands[3] >= 5U) {
+        RegisterValue f;
+        if (readFnArg(ins, 4, ctx, f, issues)) {
+            filter = static_cast<u32>(laneAsI32(f, 0));
+        }
+    }
+    std::array<f32, 3> normal{};
+    f32 t = 0.0F;
+    if (ctx.sceneQuery->intersect({origin.lanes[0], origin.lanes[1], origin.lanes[2]},
+                                  {dir.lanes[0], dir.lanes[1], dir.lanes[2]}, length.lanes[0], filter, normal,
+                                  t)) {
+        out.lanes[0] = normal[0];
+        out.lanes[1] = normal[1];
+        out.lanes[2] = normal[2];
+        out.lanes[3] = t;
+    }
     return true;
 }
 

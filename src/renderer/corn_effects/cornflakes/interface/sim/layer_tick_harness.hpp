@@ -143,7 +143,14 @@ public:
     }
 
     void noteFrameStartDeadState() noexcept {
-        wasDeadAtFrameStart_ = isDead();
+        wasDeadAtFrameStart_ = isDead() && !evolveOnceMore_;
+        evolveOnceMore_ = false;
+    }
+
+    // Local fix (B1): a particle `self.kill` ends on a layer that needs an
+    // evolve on death gets that evolve next frame, at life ratio 1.
+    void setEvolveOnDeath(bool on) noexcept {
+        evolveOnDeath_ = on;
     }
     bool wasDeadAtFrameStart() const noexcept {
         return wasDeadAtFrameStart_;
@@ -158,6 +165,19 @@ public:
 
     void setCameras(std::span<const SceneCamera> cameras) noexcept {
         cameras_ = cameras;
+    }
+
+    void setSceneQuery(const ISceneQuery* query) noexcept {
+        sceneQuery_ = query;
+    }
+
+    // Local fix (B2): the time a newborn lives in its spawn frame, from its
+    // birth to the frame's end; negative once it has had its first frame.
+    void setNewbornDt(f32 dt) noexcept {
+        newbornDt_ = dt;
+    }
+    f32 newbornDt() const noexcept {
+        return newbornDt_;
     }
 
     void setSimLod(f32 level) noexcept {
@@ -333,6 +353,10 @@ private:
     f32 timeWindowStart_ = 0.0F;
     Mat4x3 sceneL2W_ = Mat4x3::identity();
     std::span<const SceneCamera> cameras_;
+    const ISceneQuery* sceneQuery_ = nullptr;
+    f32 newbornDt_ = -1.0F;
+    bool evolveOnDeath_ = false;
+    bool evolveOnceMore_ = false;
     f32 simLod_ = 0.0F;
     f32 simLodDistanceMin_ = 5.0F;
     f32 simLodDistanceMax_ = 200.0F;

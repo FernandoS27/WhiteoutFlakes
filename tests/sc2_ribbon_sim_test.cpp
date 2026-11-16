@@ -327,6 +327,47 @@ TEST_CASE("sc2 spline builds a 32-sample strip spanning its control hull",
     CHECK(vTail == Catch::Approx(0.0f).margin(1e-4f));
 }
 
+// CORN_SC2_BUGS_HANDOFF.md B5: CRibbon_Draw (4.8 0x102958BC0) clears a
+// hidden ribbon's emitting flag and still draws its trail; a spline draws
+// nothing hidden.
+TEST_CASE("sc2 a hidden bone keeps a normal ribbon's trail and hides a spline",
+          "[ribbon][sc2_ribbon]") {
+    RibbonEmitter e;
+    e.SetDesc(Sc2TimeDesc(10.0f));
+    f32 x = 0.0f;
+    for (int i = 0; i < 60; ++i) {
+        x += 0.05f;
+        e.SetState(Sc2FrameAt(x, 1.0f));
+        e.Update(1.0f / 60.0f);
+    }
+    const std::size_t filled = e.Edges().size();
+    REQUIRE(filled >= 2);
+    // Hide the bone for a few frames: nothing new, the trail still drawn.
+    for (int i = 0; i < 6; ++i) {
+        x += 0.05f;
+        RibbonState st = Sc2FrameAt(x, 1.0f);
+        st.visibility = 0.0f;
+        e.SetState(st);
+        e.Update(1.0f / 60.0f);
+    }
+    CHECK(e.Edges().size() <= filled);
+    RibbonBuildContext ctx;
+    ctx.cameraDir = {0.0f, -1.0f, 0.0f};
+    std::vector<renderer::Vertex> verts;
+    std::vector<RibbonDrawList> draws;
+    CHECK(e.BuildStage(ctx, verts, draws) > 0);
+
+    RibbonEmitter spline;
+    spline.SetDesc(Sc2SplineDesc());
+    RibbonState st = Sc2SplineFrame();
+    st.visibility = 0.0f;
+    spline.SetState(st);
+    spline.Update(1.0f / 60.0f);
+    std::vector<renderer::Vertex> sverts;
+    std::vector<RibbonDrawList> sdraws;
+    CHECK(spline.BuildStage(ctx, sverts, sdraws) == 0);
+}
+
 TEST_CASE("sc2 star cross-section has 2x the ring vertices of a cylinder",
           "[ribbon][sc2_ribbon]") {
     // BuildCrossSection type 3: a star ring holds 2·edges points (one inner + one

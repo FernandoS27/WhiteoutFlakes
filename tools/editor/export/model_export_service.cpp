@@ -306,10 +306,18 @@ ExportOutcome FinishM3(M3ExportRequest request, const ExportHooks& hooks) {
         outcome.notes.push_back("check " + broken);
     if (report.particleRecords != 0 || report.ribbonRecords != 0 || report.cameraRecords != 0 ||
         report.hitTests != 0)
-        outcome.summary.push_back(Format("Effects: %d PAR_ (%d model particles), %d RIB_, %d CAM_ aimed, "
+        outcome.summary.push_back(Format("Effects: %d PAR_ from emitters (%d model particles), %d RIB_, %d CAM_ aimed, "
                                          "%d hit tests, %d spawned models written",
                                          report.particleRecords, report.modelParticles, report.ribbonRecords,
                                          report.cameraRecords, report.hitTests, report.spawnedModels));
+    // The PopcornFX effects: what each crosses, before the hundreds of
+    // diagnostics that hold their ledgers.
+    if (!report.cornEffects.empty()) {
+        outcome.summary.push_back(Format("PopcornFX: %d PAR_ from %zu effect(s)", report.cornRecords,
+                                         report.cornEffects.size()));
+        for (const std::string& line : report.cornEffects)
+            outcome.summary.push_back("  " + line);
+    }
     if (options.textures)
         outcome.summary.push_back(Format("Textures: %d exported, %d skipped, %d failed, %d unused, %d in War3 (Mod), "
                                          "%d the game's own",

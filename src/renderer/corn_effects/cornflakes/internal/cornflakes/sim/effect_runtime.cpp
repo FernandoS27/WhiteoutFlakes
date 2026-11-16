@@ -475,6 +475,7 @@ void EffectRuntime::initializeOnFirstTick(const EffectFrameInputs& inputs, Issue
         for (std::size_t p = 0; p < pools_[i].size(); ++p) {
             pools_[i].particle(p).setSceneL2W(inputs.emitterL2W);
             pools_[i].particle(p).setCameras(cameras());
+            pools_[i].particle(p).setSceneQuery(sceneQuery_);
             pools_[i].particle(p).setSimLod(layerLodFor(i));
             pools_[i].particle(p).setSimLodDistances(lodConfig_.minDist, lodConfig_.maxDist);
             pools_[i].particle(p).setEffectAge(inputs.effectAge);
@@ -559,10 +560,17 @@ void EffectRuntime::drainPendingSpawns(std::size_t i, const EffectFrameInputs& i
         particle.setSpawnFloatSlots(ev.floatSlots);
         particle.setSceneL2W(inputs.emitterL2W);
         particle.setCameras(cameras());
+        particle.setSceneQuery(sceneQuery_);
         particle.setSimLod(layerLodFor(i));
         particle.setSimLodDistances(lodConfig_.minDist, lodConfig_.maxDist);
         particle.setEffectAge(inputs.effectAge);
-        particle.setTimeWindowEnd(ev.lerpedTime);
+        // Local fix (B2): the time window is the game's, the time left to the
+        // frame's end at its start and at its end (`effect.age` is the age less
+        // the end). A spawn sits at one moment, the event's lerped time.
+        const f32 left = ev.lerpedTime > 0.0F ? std::min(ev.lerpedTime, inputs.dt) : 0.0F;
+        particle.setTimeWindowStart(left);
+        particle.setTimeWindowEnd(left);
+        particle.setNewbornDt(newbornFrameShare_ ? left : -1.0F);
         particle.setEffectIsRunning(inputs.effectIsRunning);
 
         if (ev.hasSpawnPosition) {
@@ -594,19 +602,28 @@ void EffectRuntime::prepareParticlesForTick(std::size_t i, const EffectFrameInpu
         auto& particle = pools_[i].particle(p);
         particle.setSceneL2W(inputs.emitterL2W);
         particle.setCameras(cameras());
+        particle.setSceneQuery(sceneQuery_);
         particle.setSimLod(layerLodFor(i));
         particle.setSimLodDistances(lodConfig_.minDist, lodConfig_.maxDist);
         particle.setEffectAge(inputs.effectAge);
         particle.setEffectIsRunning(inputs.effectIsRunning);
         particle.setSpawnQueue(&spawnQueues_[i]);
         particle.setSpatialHashes(spatialReadHashes(i), spatialWriteHashes(i));
+        particle.setEvolveOnDeath(evolveOnDeath_ && plan_->layers[i].needsEvolveOnDeath);
         particle.noteFrameStartDeadState();
+
+        // Local fix (B2): an evolve's window runs from its step down to the
+        // frame's end; a newborn's step is what is left of its spawn frame.
+        const f32 newborn = particle.newbornDt();
+        const f32 step = newborn >= 0.0F ? newborn : inputs.dt;
+        particle.setTimeWindowStart(step);
+        particle.setTimeWindowEnd(0.0F);
 
         if (invLifeSlot != kSlotUnbound) {
             const auto exts = particle.externals();
             if (invLifeSlot < exts.size()) {
                 const f32 invLife = exts[invLifeSlot].lanes[0];
-                particle.advanceLifeRatio(inputs.dt * invLife);
+                particle.advanceLifeRatio(step * invLife);
             }
         }
         if (lifeRatioSlot != kSlotUnbound) {
@@ -776,6 +793,30 @@ void EffectRuntime::injectSceneDt(std::size_t i, f32 dt) {
     injectSceneScalar(i, "scene.dt", dt);
 }
 
+// Local fix (B2): a newborn's `scene.dt` is what is left of its spawn frame, once.
+void EffectRuntime::injectNewbornDt(std::size_t i) {
+    const auto& layer = plan_->layers[i];
+    const ExternalBinding* hits[] = {
+        findBindingByName(layer.physicsProgram.externals, "scene.dt"),
+        findBindingByName(layer.timeFixedProgram.externals, "scene.dt"),
+        findBindingByName(layer.timeVaryingProgram.externals, "scene.dt"),
+    };
+    for (std::size_t p = 0; p < pools_[i].size(); ++p) {
+        auto& particle = pools_[i].particle(p);
+        const f32 newborn = particle.newbornDt();
+        if (newborn < 0.0F) {
+            continue;
+        }
+        particle.setNewbornDt(-1.0F);
+        auto exts = particle.externals();
+        for (const ExternalBinding* hit : hits) {
+            if (hit != nullptr && hit->canonicalSlot < exts.size()) {
+                exts.set(hit->canonicalSlot, RegisterValue::scalar(newborn));
+            }
+        }
+    }
+}
+
 void EffectRuntime::applyAttributeOverrides(std::size_t i) {
     if (attributeOverrides_.empty()) {
         return;
@@ -874,6 +915,7 @@ bool EffectRuntime::tick(const EffectFrameInputs& inputs, IssueBag& issues) {
 
         prepareParticlesForTick(i, inputs);
         injectSceneDt(i, inputs.dt);
+        injectNewbornDt(i);
         injectSceneScalar(i, "scene.time", sceneTime_);
         applyAttributeOverrides(i);
 

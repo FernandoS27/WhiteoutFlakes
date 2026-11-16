@@ -38,6 +38,8 @@
 #include "gfx/gfx.h"
 
 #include <array>
+#include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -66,13 +68,21 @@ constexpr f32 kInstanceSpacing = 120.0f;
 void ApplyRenderArms(renderer::RenderService& renderer, const cli::DrawTraceOptions& o) {
     auto& settings = renderer.Settings();
     settings.SetRenderMode(o.hd ? renderer::RenderMode::HD : renderer::RenderMode::SD);
-    if (o.noParticles) {
+    if (o.noParticles || o.noGrid) {
         DisplayFlags flags = settings.GetDisplayFlags();
-        flags.showParticles = false;
-        flags.showRibbons = false;
+        if (o.noParticles) {
+            flags.showParticles = false;
+            flags.showRibbons = false;
+        }
+        if (o.noGrid)
+            flags.showGrid = false;
         settings.SetDisplayFlags(flags);
     }
-    settings.SetBackgroundColor(0, 0, 0);
+    i32 r = 0, g = 0, b = 0;
+    if (!o.background.empty() && std::sscanf(o.background.c_str(), "%d,%d,%d", &r, &g, &b) != 3)
+        std::cerr << "[dtrace] --draw-trace-background: not r,g,b: " << o.background << std::endl;
+    settings.SetBackgroundColor(static_cast<u8>(std::clamp(r, 0, 255)), static_cast<u8>(std::clamp(g, 0, 255)),
+                                static_cast<u8>(std::clamp(b, 0, 255)));
     // LOD 0 unless asked: a generated ladder is checked by drawing its levels.
     settings.SetLodOverride(o.lodOverride);
     settings.SetLightingMode(renderer::LightingMode::InGame);
@@ -266,6 +276,55 @@ struct GoldenMean {
     }
 };
 
+// G4's frames: the readback at 1/8 size, averaged in linear light and written
+// sRGB-encoded. An HD frame reads back linear, an SD one encoded.
+class FrameWriter {
+public:
+    static constexpr i32 kScale = 8;
+
+    bool Open(const std::string& path) {
+        out_.open(path, std::ios::binary);
+        return static_cast<bool>(out_);
+    }
+    bool Add(renderer::RenderPipeline& pipe, renderer::RenderTargetId tid, bool linear) {
+        std::vector<u8> rgba;
+        i32 w = 0, h = 0;
+        if (!pipe.ReadbackTarget(tid, rgba, w, h) || w % kScale != 0 || h % kScale != 0)
+            return false;
+        const auto decode = [](u8 v) {
+            const f64 c = v / 255.0;
+            return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+        };
+        const auto encode = [](f64 c) {
+            c = std::clamp(c, 0.0, 1.0);
+            const f64 e = c <= 0.0031308 ? c * 12.92 : 1.055 * std::pow(c, 1.0 / 2.4) - 0.055;
+            return static_cast<u8>(std::lround(e * 255.0));
+        };
+        const i32 ow = w / kScale, oh = h / kScale;
+        std::vector<u8> small(static_cast<usize>(ow * oh * 4));
+        for (i32 y = 0; y < oh; ++y)
+            for (i32 x = 0; x < ow; ++x) {
+                f64 sum[4] = {};
+                for (i32 dy = 0; dy < kScale; ++dy)
+                    for (i32 dx = 0; dx < kScale; ++dx) {
+                        const u8* p = &rgba[static_cast<usize>(((y * kScale + dy) * w + x * kScale + dx) * 4)];
+                        for (i32 c = 0; c < 3; ++c)
+                            sum[c] += linear ? p[c] / 255.0 : decode(p[c]);
+                        sum[3] += p[3] / 255.0;
+                    }
+                u8* q = &small[static_cast<usize>((y * ow + x) * 4)];
+                for (i32 c = 0; c < 3; ++c)
+                    q[c] = encode(sum[c] / (kScale * kScale));
+                q[3] = static_cast<u8>(std::lround(sum[3] / (kScale * kScale) * 255.0));
+            }
+        out_.write(reinterpret_cast<const char*>(small.data()), static_cast<std::streamsize>(small.size()));
+        return static_cast<bool>(out_);
+    }
+
+private:
+    std::ofstream out_;
+};
+
 // G2: the raw readback, written or compared byte for byte. @p mean, when it
 // holds frames, stands in for the last frame's.
 bool RecordOrCheckGolden(renderer::RenderPipeline& pipe, renderer::RenderTargetId tid,
@@ -319,8 +378,8 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
         std::cerr << "[dtrace] --draw-trace needs a model path" << std::endl;
         return exit_code::kUsage;
     }
-    if (o.recordPath.empty() && o.checkPath.empty() && !anim.list && !anim.particleList &&
-        !anim.ribbonList) {
+    if (o.recordPath.empty() && o.checkPath.empty() && o.framesOut.empty() && !anim.list &&
+        !anim.particleList && !anim.ribbonList) {
         std::cerr << "[dtrace] pass --draw-trace-record <file> or --draw-trace-check <file>" << std::endl;
         return exit_code::kUsage;
     }
@@ -439,6 +498,20 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
         return exit_code::kUsage;
     if (o.edgeMarkStride > 0)
         draw_trace::MarkUvEdges(renderer, spawned, o.edgeMarkStride);
+    if (!o.team.empty()) {
+        i32 r = 0, g = 0, b = 0;
+        if (std::sscanf(o.team.c_str(), "%d,%d,%d", &r, &g, &b) != 3)
+            std::cerr << "[dtrace] --draw-trace-team: not r,g,b: " << o.team << std::endl;
+        for (auto* a : spawned)
+            a->SetTeamColor(static_cast<u8>(std::clamp(r, 0, 255)),
+                            static_cast<u8>(std::clamp(g, 0, 255)),
+                            static_cast<u8>(std::clamp(b, 0, 255)));
+    }
+    // One draw of a random effect: every emitter seeded from the run's seed and
+    // its own id, and every PopcornFX effect made again under its seed.
+    if (o.particleSeed > 0)
+        for (auto* a : spawned)
+            renderer.SeedEffects(a->handle, static_cast<u32>(o.particleSeed));
 
     // G5's scenario. After the settle, not at spawn: the animation source arrives
     // with the template, so a sequence table asked for earlier is empty.
@@ -463,6 +536,11 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
     rec.Clear();
     rec.Begin();
     GoldenMean goldenMean;
+    FrameWriter frameWriter;
+    if (!o.framesOut.empty() && !frameWriter.Open(o.framesOut)) {
+        std::cerr << "[dtrace] --draw-trace-frames-out: cannot write " << o.framesOut << std::endl;
+        return exit_code::kTraceIo;
+    }
     const i32 meanFrom = o.goldenPath.empty() || o.goldenMeanFrames <= 0
                              ? ctx.frames
                              : std::max(0, ctx.frames - o.goldenMeanFrames);
@@ -502,6 +580,10 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
         rec.BeginFrame(i);
         pipe.RenderViewport(vp);
         pipe.Present(tid);
+        if (!o.framesOut.empty() && !frameWriter.Add(pipe, tid, o.hd || o.sdHdr)) {
+            std::cerr << "[dtrace] frames: ReadbackTarget unavailable on this backend" << std::endl;
+            return exit_code::kDevice;
+        }
         if (i >= meanFrom && !goldenMean.Add(pipe, tid)) {
             std::cerr << "[dtrace] golden: ReadbackTarget unavailable on this backend" << std::endl;
             return exit_code::kDevice;

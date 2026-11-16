@@ -120,6 +120,8 @@ struct DrawTraceOptions {
     /// Draw no particles or ribbons: the frame a particle comparison measures
     /// the particles over.
     bool noParticles = false;
+    /// Draw no grid or axes: the effects alone (G4).
+    bool noGrid = false;
     bool hd = false;
     /// Route SD through the HDR scene target + tonemap, as the interactive viewer
     /// does for D3. Off by default so the recorded baselines keep their meaning.
@@ -199,6 +201,17 @@ struct DrawTraceOptions {
     f32 cameraTargetZ = 50.0f;
     f32 cameraFar = 0.0f; ///< 0 keeps the camera's default
     i32 perturbSeed = 0;
+    /// Every particle emitter's seed, and every PopcornFX effect's fixed seed,
+    /// from this (0 keeps theirs): one draw of a random effect (G4).
+    i32 particleSeed = 0;
+    /// The background, `r,g,b` in 0..255; black unless set.
+    std::string background;
+    /// Every instance's team colour, `r,g,b` in 0..255; the actor's red unless
+    /// set (G4 compares a team effect on a colour both games share).
+    std::string team;
+    /// Every captured frame's readback, at 1/8 size and sRGB-encoded, one
+    /// after another (64 × 64 RGBA8 each): what G4 compares.
+    std::string framesOut;
     i32 instances = 3;
     /// `wc3 | wow | sc2 | d3`, as typed; validated when the run starts. Empty
     /// is the corpus arm: nothing resolves beyond the file it was handed.

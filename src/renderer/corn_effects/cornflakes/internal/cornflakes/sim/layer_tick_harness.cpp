@@ -175,6 +175,7 @@ void LayerTickHarness::bindContext(const VMProgramDescriptor& scope, const Layer
     ctx.effectIsRunning = effectIsRunning_;
     ctx.sceneL2W = sceneL2W_;
     ctx.cameras = cameras_;
+    ctx.sceneQuery = sceneQuery_;
     ctx.simLod = simLod_;
     ctx.simLodDistanceMin = simLodDistanceMin_;
     ctx.simLodDistanceMax = simLodDistanceMax_;
@@ -203,6 +204,10 @@ void LayerTickHarness::bindContext(const VMProgramDescriptor& scope, const Layer
 
 void LayerTickHarness::finishScope(const BytecodeExecContext& ctx) {
     if (ctx.selfKillRequested) {
+        // A kill in the extra evolve itself does not ask for another.
+        if (evolveOnDeath_ && !isDead()) {
+            evolveOnceMore_ = true;
+        }
         markDead();
     }
 }

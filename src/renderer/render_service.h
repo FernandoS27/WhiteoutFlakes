@@ -445,6 +445,10 @@ public:
     // Draw the geosets the source hides — an alpha at or under the draw
     // threshold — as ghosts rather than skipping them (§4.3). Warcraft III's.
     void SetGhostHiddenGeosets(u32 actor, bool ghost);
+    /// Seed every particle emitter and PopcornFX effect of @p actor from
+    /// @p seed and its own id, and start them again: one draw of a random
+    /// effect, the same on every run.
+    void SeedEffects(u32 actor, u32 seed);
 
     // ---- Weights on screen (EDIT_MODE_SKIN_DESIGN.md §4, §11.6) ----
 

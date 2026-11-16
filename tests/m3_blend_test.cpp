@@ -18,6 +18,7 @@
 
 #include "io/m3/m3_model_adapter.h"
 #include "m3_anim_builders.h"
+#include "renderer/profiles/sc2_heroes/m3_standard_shading.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -483,4 +484,25 @@ TEST_CASE("Global loops are recognised", "[m3blend]") {
         REQUIRE_FALSE(seqs[2].alwaysPlays); // concurrent, but not GL-named
         REQUIRE(seqs[2].concurrent);
     }
+}
+
+// CORN_SC2_BUGS_HANDOFF.md B7: blend modes 6 and 7 draw transparent. The game's
+// material-to-state map is {0,1,2,3,5,6,5,4} (0x103C2AEA0): 6 takes Mod's
+// state (the shader fades the colour), 7 is premultiplied ONE / INVSRCALPHA.
+TEST_CASE("M3 blend modes 6 and 7 are Mod with alpha and premultiplied alpha", "[m3blend]") {
+    using renderer::profiles::sc2_heroes::M3BlendDesc;
+    using BF = gfx::BlendFactor;
+    const gfx::BlendDesc mod = M3BlendDesc(4);
+    const gfx::BlendDesc modAlpha = M3BlendDesc(6);
+    CHECK(modAlpha.enable);
+    CHECK(modAlpha.srcColor == mod.srcColor);
+    CHECK(modAlpha.dstColor == mod.dstColor);
+    const gfx::BlendDesc pre = M3BlendDesc(7);
+    CHECK(pre.enable);
+    CHECK(pre.srcColor == BF::One);
+    CHECK(pre.dstColor == BF::InvSrcAlpha);
+    CHECK(pre.srcAlpha == BF::One);
+    CHECK(pre.dstAlpha == BF::InvSrcAlpha);
+    // Past the table: opaque.
+    CHECK_FALSE(M3BlendDesc(8).enable);
 }

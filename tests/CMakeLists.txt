@@ -822,6 +822,30 @@ target_link_libraries(sc2_corn_export_test PRIVATE WhiteoutFlakesConvert)
 target_include_directories(sc2_corn_export_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
                            "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
+# Warcraft III effects as StarCraft II particles (WC3_CORN_TO_SC2_PLAN.md):
+# the reader (G0, G1).
+wdx_add_test(corn_sc2_read_test corn_sc2_read_test.cpp corn_sim.cpp)
+target_link_libraries(corn_sc2_read_test PRIVATE WhiteoutFlakesConvert WhiteoutFlakesRecord)
+target_include_directories(corn_sc2_read_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
+                           "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
+# Its recorder: what an effect drew, frame by frame (P0.3).
+wdx_add_test(corn_record_test corn_record_test.cpp corn_sim.cpp)
+target_link_libraries(corn_record_test PRIVATE WhiteoutFlakesConvert WhiteoutFlakesRecord)
+target_include_directories(corn_record_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
+                           "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
+# And the StarCraft II recorder the crossing is checked with (P0.6).
+if(WDX_ENABLE_M3)
+    wdx_add_test(sc2_record_test sc2_record_test.cpp)
+    target_link_libraries(sc2_record_test PRIVATE WhiteoutFlakesRecord)
+    # The crossing end to end: the walking skeleton through G3 (P0.7).
+    wdx_add_test(corn_sc2_export_test corn_sc2_export_test.cpp corn_sim.cpp)
+    target_link_libraries(corn_sc2_export_test PRIVATE WhiteoutFlakesConvert WhiteoutFlakesRecord)
+    target_include_directories(corn_sc2_export_test PRIVATE
+                               "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
+                               "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
+endif()
 # Its material bake against made textures (§7). Headless.
 wdx_add_test(d3_corn_sheet_test d3_corn_sheet_test.cpp)
 target_link_libraries(d3_corn_sheet_test PRIVATE WhiteoutFlakesConvert)

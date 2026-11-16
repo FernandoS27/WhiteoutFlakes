@@ -11,6 +11,7 @@
 #include <cornflakes/interface/core/arena.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -110,6 +111,9 @@ public:
     void Clear();
 
     CornEffectsEmitter* GetEmitter(ActorId model, i32 emitterId);
+    /// Visit one model's emitters, under the service lock: the trace harness
+    /// seeds and restarts them.
+    void ForModelEmitters(ActorId model, const std::function<void(i32, CornEffectsEmitter&)>& fn);
 
     // World-space (game-unit) AABB of an emitter's live particle cloud, padded
     // by per-particle billboard size. Returns false when the emitter is missing

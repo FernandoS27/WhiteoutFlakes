@@ -344,6 +344,14 @@ void CornEffectsService::SimulateInternal(f32 dt) {
     }
 }
 
+void CornEffectsService::ForModelEmitters(ActorId model,
+                                          const std::function<void(i32, CornEffectsEmitter&)>& fn) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (auto& [k, e] : emitters_)
+        if (k.model == model && e)
+            fn(k.id, *e);
+}
+
 void CornEffectsService::ResetRuntimes() {
     std::lock_guard<std::mutex> lock(mutex_);
     for (auto& [k, e] : emitters_)

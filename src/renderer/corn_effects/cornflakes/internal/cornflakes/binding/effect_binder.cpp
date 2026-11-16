@@ -172,6 +172,7 @@ void populateLayerPrograms(const EffectAssetModel& model, const AssetObject& lay
     loadSamplers(model, layerCache, lp, arena, res);
     loadSpatialLayers(model, layerCache, lp, arena);
     loadAttributeDefaults(model, layerCache, lp, arena);
+    lp.needsEvolveOnDeath = fieldBool(layerCache, "NeedsEvolveOnDeath").value_or(false);
     loadEventPayloadDecls(model, layerCache, lp, arena);
 }
 

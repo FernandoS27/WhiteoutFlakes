@@ -982,6 +982,7 @@ void ExportDialogs::M3Rows(M3Choices& o, bool folderHints) {
     ImGui::Separator();
     ImGui::Checkbox(i18n::tr("dialog.m3.exact_passes"), &o.exactPasses);
     ImGui::Checkbox(i18n::tr("dialog.m3.sharpen_team_key"), &o.sharpenTeamKey);
+    ImGui::Checkbox(i18n::tr("dialog.m3.corn_effects"), &o.convertCornEffects);
     ImGui::BeginDisabled(!o.textures || o.profile != 0);
     ImGui::Checkbox(i18n::tr("dialog.m3.war3_mod_textures"), &o.war3ModTextures);
     ImGui::TextDisabled("%s", i18n::tr("dialog.m3.war3_mod_hint"));
@@ -1051,6 +1052,7 @@ M3ExportOptions ExportDialogs::M3OptionsOf(const M3Choices& o) {
     options.textures = o.textures;
     options.exactPasses = o.exactPasses;
     options.sharpenTeamKey = o.sharpenTeamKey;
+    options.convertCornEffects = o.convertCornEffects;
     options.war3ModTextures = o.war3ModTextures && o.profile == 0;
     options.reduceKeysPercent = ReduceKeysPercent(o.reduceKeys, o.reducePercent);
     options.reduceBones = ReduceBonesTier(o.reduceBones);

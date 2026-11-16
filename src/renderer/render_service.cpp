@@ -1693,6 +1693,19 @@ void RenderService::SetGhostHiddenGeosets(u32 actor, bool ghost) {
         a->render.ghostHidden = ghost;
 }
 
+void RenderService::SeedEffects(u32 actor, u32 seed) {
+    Particles().ForModelEmitters(actor, [&](const particle::EmitterKey& key, particle::ParticleEmitter& em) {
+        if (auto* e2 = em.AsEmitter2()) {
+            e2->SetSeed(seed * 7919u + static_cast<u32>(key.id));
+            e2->ResetParticles();
+        }
+    });
+    CornEffects().ForModelEmitters(actor, [&](i32 id, corn_effects::CornEffectsEmitter& em) {
+        em.SetFixedSeed(seed * 7919u + static_cast<u32>(id));
+        em.Restart();
+    });
+}
+
 SpnSpawner& RenderService::Spn() {
     return *impl_->activeServices_->spn;
 }

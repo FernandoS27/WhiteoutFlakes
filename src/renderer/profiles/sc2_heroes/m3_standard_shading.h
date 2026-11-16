@@ -51,6 +51,11 @@ class M3SurfaceTable;
 /// context; this is the marker inside the PSO key hash.
 enum class M3WorldVertexKind : u8 { Ribbon, Particle, Splat };
 
+/// The blend state an `m3::BlendMode` draws with (M3_SIMPLE_MATERIAL_DESIGN.md §3).
+/// Modes 6 and 7 are the game's Mod-with-alpha and premultiplied alpha; the
+/// shader does the rest of each.
+gfx::BlendDesc M3BlendDesc(u8 mode);
+
 class M3StandardShading final : public shading::IShadingModel {
 public:
     explicit M3StandardShading(RenderService& rs) : rs_(rs) {}

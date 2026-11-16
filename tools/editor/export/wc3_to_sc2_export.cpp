@@ -1016,8 +1016,12 @@ int RenumberSequences(wem::Document& document) {
                 const std::string digits = std::to_string(k + 1);
                 name += digits.size() < 2 ? " 0" + digits : " " + digits;
             }
-            if (document.clips[group[k]].name != name) {
-                document.clips[group[k]].name = std::move(name);
+            wem::Clip& clip = document.clips[group[k]];
+            if (clip.name != name) {
+                if (clip.native.text(kWc3ClipName).empty()) {
+                    clip.native.setText(kWc3ClipName, clip.name);
+                }
+                clip.name = std::move(name);
                 ++renamed;
             }
         }

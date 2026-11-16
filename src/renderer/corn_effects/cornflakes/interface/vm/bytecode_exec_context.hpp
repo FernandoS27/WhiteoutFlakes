@@ -19,6 +19,8 @@
 
 namespace whiteout::cornflakes {
 
+class ISceneQuery;
+
 struct Mat4x3 {
     f32 m[3][4]{
         {1.0F, 0.0F, 0.0F, 0.0F},
@@ -90,6 +92,8 @@ struct BytecodeExecContext {
 
     f32 timeWindowStart = 0.0F;
     Mat4x3 sceneL2W = Mat4x3::identity();
+    // Local fix (B3): what `scene.intersect` asks; null misses.
+    const ISceneQuery* sceneQuery = nullptr;
 
     std::array<f32, 3> spawnTranslate{0.0F, 0.0F, 0.0F};
     std::array<f32, 4> spawnQuat{0.0F, 0.0F, 0.0F, 1.0F};
@@ -267,10 +271,11 @@ struct BytecodeExecContext {
 
 inline constexpr std::size_t kBytecodeExecContextPoolBytes =
     2U * sizeof(std::vector<f32>) + sizeof(std::vector<std::array<f32, 3>>);
-// Local fix: + 8 x 16 x 40 for PendingPayloadElement::floatLerps (6552 upstream).
-// The census is of the 64-bit layout; wasm32's 4-byte pointers make it 11532.
+// Local fix: + 8 x 16 x 40 for PendingPayloadElement::floatLerps (6552 upstream),
+// and + 8 for the B3 sceneQuery pointer. The census is of the 64-bit layout;
+// wasm32's 4-byte pointers make it 11536.
 static_assert(sizeof(void*) != 8 ||
-                  sizeof(BytecodeExecContext) - kBytecodeExecContextPoolBytes == 11672,
+                  sizeof(BytecodeExecContext) - kBytecodeExecContextPoolBytes == 11680,
               "BytecodeExecContext size changed -- update the M-3 field census above, "
               "resetPerScopeRun(), and the arithmetic in SIMT_MIGRATION_PLAN.md §0 and §5/B4");
 
