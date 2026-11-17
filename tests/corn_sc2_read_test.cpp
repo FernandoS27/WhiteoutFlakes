@@ -16,6 +16,7 @@
 #include "export/corn_read.h"
 
 #include "io/file_content_provider.h"
+#include "renderer/corn_effects/corn_guide.h"
 #include "renderer/effect_record/compare.h"
 
 #include <whiteout/models/mdx/parser.h>
@@ -1081,6 +1082,131 @@ TEST_CASE("corn_dag: a step's bounce off the ground reads as its program states"
     }
 }
 
+TEST_CASE("corn_dag: a position no velocity moves is read off its path", "[cornsc2][dag][casc]") {
+    Wc3Storage& storage = Storage();
+    if (!storage.skip.empty())
+        SKIP(storage.skip);
+    const auto readings = [&](const std::string& leaf, Wc3ArtTier tier) {
+        std::vector<std::pair<std::string, corn_dag::MotionReading>> out;
+        storage.provider.SetArtTier(tier);
+        const auto m = storage.Read(leaf);
+        storage.provider.SetArtTier(Wc3ArtTier::Definitive);
+        corn_dag::ClassifyOptions o;
+        o.calm = true;
+        o.seeds = 16;
+        o.corners = 4;
+        for (const cr::Layer* l : DrawnLayers(*m))
+            out.emplace_back(l->name, corn_dag::Classify(*m, *l, o).motion);
+        return out;
+    };
+
+    SECTION(
+        "the headhunter's whisps: a shape offset a constant steps up, no velocity and no gravity") {
+        // sPosition is the shape's draw, stepped by (0, 0, 0.5)·dt; the drawn
+        // position reads it. It was taken for a velocity under a gravity.
+        bool found = false;
+        for (const auto& [name, mo] :
+             readings("abilities/spells/orc/trollberserk/headhunterweaponsleft.pkb",
+                      Wc3ArtTier::Reforged)) {
+            if (name != "FBWhispBW8x8")
+                continue;
+            found = true;
+            INFO(mo.why);
+            REQUIRE(mo.classified);
+            CHECK(mo.pathRead);
+            CHECK(mo.velocity.empty());
+            CHECK(mo.pathError < 1e-3);
+            CHECK(mo.drag == 0.0);
+            CHECK(std::abs(mo.gravity[0]) + std::abs(mo.gravity[1]) + std::abs(mo.gravity[2]) <
+                  1e-6);
+            REQUIRE_FALSE(mo.birthVelocities.empty());
+            for (const auto& v : mo.birthVelocities) {
+                CHECK(std::abs(v[0]) + std::abs(v[1]) < 1e-6);
+                CHECK(std::abs(v[2] - 0.5) < 1e-6);
+            }
+        }
+        CHECK(found);
+    }
+}
+
+TEST_CASE("corn_dag: an axial quad's centre against the point its velocity moves",
+          "[cornsc2][dag][casc]") {
+    Wc3Storage& storage = Storage();
+    if (!storage.skip.empty())
+        SKIP(storage.skip);
+    const auto reading = [&](const std::string& leaf, Wc3ArtTier tier, const std::string& layer) {
+        storage.provider.SetArtTier(tier);
+        const auto m = storage.Read(leaf);
+        storage.provider.SetArtTier(Wc3ArtTier::Definitive);
+        // As the fit reads it, corners and all.
+        corn_dag::ClassifyOptions o;
+        o.calm = o.persist = o.emitterAtRest = true;
+        for (const cr::Layer* l : DrawnLayers(*m))
+            if (l->name == layer)
+                return std::optional(corn_dag::Classify(*m, *l, o));
+        return std::optional<corn_dag::LayerReading>();
+    };
+    const auto ahead = [](const corn_dag::LayerReading& r, const std::string& field) {
+        for (const corn_dag::StreamReading& s : r.streams)
+            if (s.field == field)
+                return s.ahead;
+        return 0.0;
+    };
+
+    SECTION("the Ascended Light's rays start at their emitter: read at that point") {
+        // pPosition is sPosition + 0.468·pAxis, pAxis = −(21 + 9·life)·r·sVelocity:
+        // the quad trails the point sVelocity moves by about half its length.
+        const auto r = reading("sharedfx/ascendedlight/ascendedlightdim.pkb", Wc3ArtTier::Classic,
+                               "LightconeV");
+        REQUIRE(r);
+        const corn_dag::MotionReading& mo = r->motion;
+        INFO(mo.why);
+        REQUIRE(mo.classified);
+        CHECK(mo.velocity == "sVelocity");
+        CHECK(mo.anchorAxis == "pAxis");
+        CHECK(std::abs(mo.anchor - 0.468) < 1e-6);
+        CHECK(std::abs(ahead(*r, "pAxis") + 0.468) < 1e-6);
+        // The point sVelocity moves starts at the emitter, the push toward the
+        // camera dropped.
+        CHECK(mo.birthPosition.form == corn_dag::Form::Constant);
+        for (const auto& p : mo.birthPoints)
+            CHECK(std::abs(p[0]) + std::abs(p[1]) + std::abs(p[2]) < 1e-6);
+    }
+
+    SECTION("the priest's spheroids stand a quarter of their length off the point: no Trail") {
+        // A spheroid's caps reach a size past each end of its axis, so a
+        // Trail would not draw it from its point; the drawn position stays,
+        // and each flare launches along its place from the emitter.
+        const auto r = reading("units/human/priest/priestattack.pkb", Wc3ArtTier::Definitive,
+                               "FlareSimple01BW");
+        REQUIRE(r);
+        const corn_dag::MotionReading& mo = r->motion;
+        INFO(mo.why);
+        REQUIRE(mo.classified);
+        CHECK(mo.anchorAxis.empty());
+        CHECK(std::abs(ahead(*r, "pAxis") + 0.286) < 1e-6);
+        CHECK(std::abs(ahead(*r, "pAxis2") + 0.26) < 1e-6);
+        REQUIRE(mo.birthPoints.size() == mo.birthVelocities.size());
+        f64 farthest = 0.0;
+        for (const auto& p : mo.birthPoints)
+            farthest = std::max(farthest, std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]));
+        INFO("frames " << static_cast<int>(mo.positionFrame) << " "
+                       << static_cast<int>(mo.velocityFrame));
+        CHECK(farthest > 0.01);
+        for (std::size_t i = 0; i < mo.birthPoints.size(); ++i) {
+            const auto& p = mo.birthPoints[i];
+            const auto& v = mo.birthVelocities[i];
+            const std::array<f64, 3> c{p[1] * v[2] - p[2] * v[1], p[2] * v[0] - p[0] * v[2],
+                                       p[0] * v[1] - p[1] * v[0]};
+            const f64 pp = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+            const f64 vv = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+            INFO(i << ": (" << p[0] << " " << p[1] << " " << p[2] << ") (" << v[0] << " " << v[1]
+                   << " " << v[2] << ")");
+            CHECK(std::sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]) <= 1e-6 * (pp * vv + 1e-9));
+        }
+    }
+}
+
 // P0.2: the five carriers run in cornflakes, and every stateless drawn stream
 // of every drawn layer recomputed by the evaluator from each particle's own
 // fields. A stream is stateless when its evolve store reads no field evolve
@@ -2082,7 +2208,11 @@ std::string ExprOf(const cr::Program& p, i32 id, int depth = 0) {
     const cr::DagNode* n = p.Node(id);
     if (n == nullptr)
         return "?";
-    if (depth > 12)
+    // WDX_TEST_CORN_FIT_DEPTH: how deep an expression prints (12).
+    static const int deepest = std::getenv("WDX_TEST_CORN_FIT_DEPTH") != nullptr
+                                   ? std::atoi(std::getenv("WDX_TEST_CORN_FIT_DEPTH"))
+                                   : 12;
+    if (depth > deepest)
         return "...";
     const auto args = [&](std::size_t from = 0) {
         std::string s;
@@ -2165,6 +2295,9 @@ TEST_CASE("corn_fit: what the fit carries across the corpus", "[.corn-fit-census
     struct Fate {
         u32 drawn = 0, crossed = 0;
         std::set<std::string> stops;
+        /// How long what is born once the effect stops shows past the stop
+        /// (D§7.3); infinite for an endless rate, negative for none.
+        f64 stopEnd = -1.0;
     };
     std::vector<Fate> fates(effects.size());
     // WDX_TEST_CORN_FIT_SHOW=<text>: the first ledger lines holding it, with
@@ -2185,6 +2318,12 @@ TEST_CASE("corn_fit: what the fit carries across the corpus", "[.corn-fit-census
         f32 lo = 1e9f, hi = -1e9f;
     };
     std::map<u32, Bounces> bounces;
+    // Crossed layers whose records fade on their own material as the effect
+    // stops (P2.3, D§14.4), and their effects.
+    u64 fadedLayers = 0, fadedEffects = 0;
+    // Crossed layers laid as trails by distance (P2.4, D§7.4), their effects,
+    // and those thinned to their sprite's gap.
+    u64 trailLayers = 0, trailEffects = 0, trailsThinned = 0;
     std::vector<std::thread> pool;
     const unsigned threads = std::max(1u, std::min(12u, std::thread::hardware_concurrency()));
     for (unsigned t = 0; t < threads; ++t)
@@ -2210,6 +2349,8 @@ TEST_CASE("corn_fit: what the fit carries across the corpus", "[.corn-fit-census
                                             ? read.model->layers[parent].name.c_str()
                                             : "the root");
                         }
+                        for (const cr::Sampler& sm : l.samplers)
+                            std::printf("  sampler %s: %s\n", sm.name.c_str(), sm.cls.c_str());
                         std::printf("  init\n");
                         if (l.init)
                             PrintProgram(*l.init);
@@ -2269,6 +2410,54 @@ TEST_CASE("corn_fit: what the fit carries across the corpus", "[.corn-fit-census
                     }
                 fates[i].drawn = static_cast<u32>(d);
                 fates[i].crossed = static_cast<u32>(fit.layers.size());
+                u64 fading = 0;
+                for (const corn_fit::LayerFit& lf : fit.layers)
+                    fading += std::any_of(lf.fades.begin(), lf.fades.end(),
+                                          [](const corn_fit::Fade& f) {
+                                              return !f.colour.empty() || !f.coverage.empty();
+                                          })
+                                  ? 1
+                                  : 0;
+                fadedLayers += fading;
+                fadedEffects += fading > 0 ? 1 : 0;
+                u64 trails = 0;
+                for (const corn_fit::LedgerLine& l : fit.ledger)
+                    if (std::any_of(
+                            fit.layers.begin(), fit.layers.end(),
+                            [&](const corn_fit::LayerFit& lf) { return lf.layer == l.layer; })) {
+                        trails += l.what.rfind("spawn timing: a trail by distance, a birth every",
+                                               0) == 0;
+                        trailsThinned += l.what.find("as few as leave no gap") != std::string::npos;
+                    }
+                trailLayers += trails;
+                trailEffects += trails > 0 ? 1 : 0;
+                const auto stopEnd = [&](const corn_fit::Births& b, const auto& spec) {
+                    const corn_fit::Births::Stopped& s = b.stopped;
+                    if (s == corn_fit::Births::Stopped{})
+                        return;
+                    f64 end = 0.0;
+                    for (const auto& [at, n] : s.squirts)
+                        end = std::max(end, at);
+                    if (s.rate > 0.0f)
+                        end = std::max(end, s.lasts > 0.0 ? s.delay + s.lasts
+                                                          : std::numeric_limits<f64>::infinity());
+                    end += std::max(spec.record.lifetime.initValue,
+                                    spec.record.lifetimeRandom.initValue);
+                    fates[i].stopEnd = std::max(fates[i].stopEnd, end);
+                };
+                for (const corn_fit::LayerFit& lf : fit.layers) {
+                    // A fade on stop shows until it settles (P2.3).
+                    for (const corn_fit::Fade& fd : lf.fades)
+                        for (const auto* keys : {&fd.colour, &fd.coverage})
+                            if (!keys->empty())
+                                fates[i].stopEnd = std::max(fates[i].stopEnd, keys->back().first);
+                    for (std::size_t k = 0; k < lf.births.size() && k < lf.particles.size(); ++k)
+                        stopEnd(lf.births[k], lf.particles[k]);
+                    for (const corn_fit::LayerFit::Ride& ride : lf.riding)
+                        for (std::size_t k = 0; k < ride.births.size() && k < lf.particles.size();
+                             ++k)
+                            stopEnd(ride.births[k], lf.particles[k]);
+                }
                 for (const corn_fit::LedgerLine& l : fit.ledger) {
                     if (programs != nullptr)
                         std::printf("[corn-fit] %s | %s | %s\n", paths[i].c_str(), l.layer.c_str(),
@@ -2322,6 +2511,12 @@ TEST_CASE("corn_fit: what the fit carries across the corpus", "[.corn-fit-census
     for (std::size_t i = 0; i < sorted.size() && i < 60; ++i)
         std::printf("[corn-fit]   loses %6llu  %s\n", (unsigned long long)sorted[i].first,
                     sorted[i].second.c_str());
+    std::printf("[corn-fit]   fade on stop: %llu layers in %llu effects, on their own material\n",
+                (unsigned long long)fadedLayers, (unsigned long long)fadedEffects);
+    std::printf("[corn-fit]   trails by distance: %llu layers in %llu effects, %llu thinned to "
+                "their sprite's gap\n",
+                (unsigned long long)trailLayers, (unsigned long long)trailEffects,
+                (unsigned long long)trailsThinned);
     for (const auto& [hit, b] : bounces)
         std::printf("[corn-fit]   bounces %6llu  %s, bounce %.3f..%.3f\n",
                     (unsigned long long)b.layers,
@@ -2339,6 +2534,25 @@ TEST_CASE("corn_fit: what the fit carries across the corpus", "[.corn-fit-census
     std::map<std::size_t, u64> effectHosts;
     std::map<std::string, std::optional<std::size_t>> resolved;
     std::set<std::size_t> seenHosts;
+    // P2.2's question (D§7.3, M5): where a node whose effect births once it
+    // stops has that played. Its nodes, hosts and a few of them, by kind.
+    struct StopKind {
+        u64 nodes = 0;
+        std::set<std::string> hosts;
+        std::vector<std::string> examples;
+    };
+    std::map<std::string, StopKind> stopKinds;
+    const auto clipIs = [](const std::string& name, std::string_view kind) {
+        std::size_t i = 0;
+        while (i < name.size() && std::isspace(static_cast<unsigned char>(name[i])))
+            ++i;
+        if (name.size() - i < kind.size())
+            return false;
+        for (std::size_t k = 0; k < kind.size(); ++k)
+            if (std::tolower(static_cast<unsigned char>(name[i + k])) != kind[k])
+                return false;
+        return true;
+    };
     // WDX_TEST_CORN_FIT_HOSTS_OUT=<file>: a line per host, each node's effect
     // with its drawn and crossed layers and its stops.
     std::FILE* hostsOut = nullptr;
@@ -2379,6 +2593,65 @@ TEST_CASE("corn_fit: what the fit carries across the corpus", "[.corn-fit-census
                 if (*effect >= effects.size() || fates[*effect].drawn == 0)
                     continue;
                 const Fate& f = fates[*effect];
+                if (f.stopEnd >= 0.0) {
+                    const auto guide = whiteout::flakes::renderer::corn_effects::CornGuide::Parse(
+                        c.animVisibilityGuide);
+                    bool deathOff = false, death = false;
+                    for (const whiteout::mdx::Sequence& s : model.sequences)
+                        if (clipIs(s.name, "death")) {
+                            death = true;
+                            deathOff = deathOff || !guide.Allows(s.name);
+                        }
+                    std::string kind, clips;
+                    if (model.sequences.empty()) {
+                        kind = "no clips";
+                    } else if (guide.defaultOn) {
+                        f64 longest = -1.0;
+                        for (const whiteout::mdx::Sequence& s : model.sequences) {
+                            if (guide.Allows(s.name) || (deathOff && clipIs(s.name, "decay")))
+                                continue;
+                            const f64 seconds =
+                                (static_cast<f64>(s.intervalEnd) - s.intervalStart) / 1000.0;
+                            longest = std::max(longest, seconds);
+                            char buf[96];
+                            std::snprintf(buf, sizeof buf, "%s%s %.2f s", clips.empty() ? "" : ", ",
+                                          s.name.c_str(), seconds);
+                            clips += buf;
+                        }
+                        kind = longest < 0.0 ? (death ? "default on, nothing stops it, Death on"
+                                                      : "default on, nothing stops it, no Death")
+                               : std::isinf(f.stopEnd) ? "default on, stopped, an endless rate"
+                               : longest < f.stopEnd
+                                   ? "default on, every clip that stops it shorter"
+                                   : "default on, a clip that stops it long enough";
+                    } else {
+                        bool loops = false, once = false;
+                        for (const whiteout::mdx::Sequence& s : model.sequences)
+                            if (guide.Allows(s.name)) {
+                                const bool nonLooping =
+                                    (static_cast<u32>(s.flags) &
+                                     static_cast<u32>(whiteout::mdx::Sequence::Flag::NonLooping)) !=
+                                    0;
+                                (nonLooping ? once : loops) = true;
+                                clips += (clips.empty() ? "" : ", ") + s.name +
+                                         (nonLooping ? " (once)" : " (loops)");
+                            }
+                        kind = loops && once ? "default off, on in looping and one-shot clips"
+                               : loops       ? "default off, on in looping clips"
+                               : once        ? "default off, on in one-shot clips"
+                                             : "default off, on in none";
+                    }
+                    StopKind& k = stopKinds[kind];
+                    ++k.nodes;
+                    k.hosts.insert(std::string(label) + ":" + path);
+                    if (k.examples.size() < 6) {
+                        char buf[64];
+                        std::snprintf(buf, sizeof buf, " | content %.2f s | ", f.stopEnd);
+                        k.examples.push_back(std::string(label) + ":" + path + " | " +
+                                             paths[*effect] + buf + c.animVisibilityGuide + " | " +
+                                             clips);
+                    }
+                }
                 any = true;
                 ++nodes;
                 nodesWhole += f.crossed >= f.drawn ? 1 : 0;
@@ -2432,6 +2705,12 @@ TEST_CASE("corn_fit: what the fit carries across the corpus", "[.corn-fit-census
     for (const auto& [folder, n] : byFolder)
         std::printf("[corn-fit]   hosts in %-24s %5llu, whole %5llu\n", folder.c_str(),
                     (unsigned long long)n.first, (unsigned long long)n.second);
+    for (const auto& [kind, k] : stopKinds) {
+        std::printf("[corn-fit]   stop content: %-46s nodes %5llu, hosts %5llu\n", kind.c_str(),
+                    (unsigned long long)k.nodes, (unsigned long long)k.hosts.size());
+        for (const std::string& e : k.examples)
+            std::printf("[corn-fit]     %s\n", e.c_str());
+    }
     sorted.clear();
     for (const auto& [k, v] : hostStops)
         sorted.emplace_back(v, k);
@@ -2452,4 +2731,199 @@ TEST_CASE("corn_fit: what the fit carries across the corpus", "[.corn-fit-census
                     paths[placedMost[i].second].c_str(),
                     f.stops.empty() ? "" : f.stops.begin()->c_str());
     }
+}
+
+// D§12.4, the bake: an immortal layer of at most eight particles becomes quads
+// on bones keyed on a global loop. How many there are, what their loops come
+// to, and what their particles spawn as they live and as they die.
+// WDX_TEST_CORN_BAKE_SHOW=1 lists each.
+TEST_CASE("corn_fit: the immortal layers a bake takes", "[.corn-bake-census]") {
+    Wc3Storage& storage = Storage();
+    if (!storage.skip.empty())
+        SKIP(storage.skip);
+    std::vector<std::vector<u8>> effects;
+    std::vector<std::string> paths;
+    {
+        std::set<std::vector<u8>> seen;
+        for (const auto tier :
+             {Wc3ArtTier::Classic, Wc3ArtTier::Reforged, Wc3ArtTier::Definitive}) {
+            storage.provider.SetArtTier(tier);
+            for (const std::string& path : storage.pkbs) {
+                std::optional<std::vector<u8>> bytes = storage.provider.ReadFile(path);
+                if (bytes && !bytes->empty() && seen.insert(*bytes).second) {
+                    effects.push_back(std::move(*bytes));
+                    paths.push_back(path);
+                }
+            }
+        }
+        storage.provider.SetArtTier(Wc3ArtTier::Definitive);
+    }
+    const bool show = std::getenv("WDX_TEST_CORN_BAKE_SHOW") != nullptr;
+    std::mutex mutex;
+    std::atomic<std::size_t> next{0};
+    std::map<std::string, u64> tally;
+    std::set<std::size_t> effectsTaken;
+    std::vector<std::thread> pool;
+    const unsigned threads = std::max(1u, std::min(12u, std::thread::hardware_concurrency()));
+    for (unsigned t = 0; t < threads; ++t)
+        pool.emplace_back([&] {
+            for (std::size_t i = next++; i < effects.size(); i = next++) {
+                const cr::ReadResult read = cr::ReadEffect(effects[i]);
+                if (!read.model)
+                    continue;
+                const cr::EffectModel& model = *read.model;
+                for (std::size_t li = 0; li < model.layers.size(); ++li) {
+                    const cr::Layer& layer = model.layers[li];
+                    if (!layer.Drawn())
+                        continue;
+                    std::vector<std::string> fields, angles;
+                    std::string modes;
+                    bool others = false;
+                    for (const cr::Renderer& r : layer.renderers) {
+                        if (!r.enabled)
+                            continue;
+                        if (r.cls != cr::RendererClass::Billboard) {
+                            others = true;
+                            continue;
+                        }
+                        modes += std::to_string(r.billboardMode);
+                        for (const cr::RendererInput& in : r.inputs) {
+                            if (in.field.empty() ||
+                                std::find(fields.begin(), fields.end(), in.field) != fields.end())
+                                continue;
+                            fields.push_back(in.field);
+                            if (in.semantic == 6 && in.additional.empty())
+                                angles.push_back(in.field);
+                        }
+                    }
+                    corn_dag::ClassifyOptions few;
+                    few.seeds = 8;
+                    few.corners = 2;
+                    few.fields = {fields.empty() ? std::string() : fields.front()};
+                    const corn_dag::LayerReading reading = corn_dag::Classify(model, layer, few);
+                    if (!reading.lifetime.classified || !reading.lifetime.infinite)
+                        continue;
+                    const corn_fit::SpawnReading spawn = corn_fit::ReadSpawn(model, layer);
+                    const u32 kept = spawn.stops > 0.0
+                                         ? spawn.started
+                                         : (spawn.burst > 0 ? spawn.burst : spawn.started);
+                    std::string fate;
+                    corn_dag::BakeReading bake;
+                    if (!spawn.steady)
+                        fate = "spawn: " + spawn.why;
+                    else if (spawn.rate > 0.0 && spawn.stops <= 0.0)
+                        fate = "more born at a steady rate";
+                    else if (kept == 0)
+                        fate = "none born";
+                    else if (kept > 8)
+                        fate = "more than eight";
+                    else if (others || modes.empty())
+                        fate = "not billboards alone";
+                    else {
+                        bake = corn_dag::ReadBake(model, layer, kept, fields, angles, spawn.delay);
+                        if (!bake.why.empty())
+                            fate = "unread: " + bake.why;
+                    }
+                    // Its children, by how their event is kicked.
+                    std::string children;
+                    u32 trails = 0, distance = 0, deaths = 0, idle = 0;
+                    for (const cr::Layer& child : model.layers)
+                        for (const i32 e : child.parentEvents) {
+                            if (e < 0 || static_cast<std::size_t>(e) >= model.eventSlots.size() ||
+                                model.eventSlots[e].parentLayer != static_cast<i32>(li))
+                                continue;
+                            std::string name = model.eventSlots[e].name;
+                            if (name.rfind("__e_", 0) == 0)
+                                name = name.substr(4);
+                            f64 life = 0.0, moving = 0.0, death = 0.0;
+                            for (const auto& p : bake.particles) {
+                                if (const auto it = p.kicks.find(name); it != p.kicks.end())
+                                    life += it->second;
+                                if (const auto it = p.movingKicks.find(name);
+                                    it != p.movingKicks.end())
+                                    moving += it->second;
+                                if (const auto it = p.deathKicks.find(name);
+                                    it != p.deathKicks.end())
+                                    death += it->second;
+                            }
+                            const char* how = life > 0     ? "trail"
+                                              : moving > 0 ? "distance"
+                                              : death > 0  ? "death"
+                                                           : "idle";
+                            (life > 0     ? trails
+                             : moving > 0 ? distance
+                             : death > 0  ? deaths
+                                          : idle) += 1;
+                            children += std::string(" ") + child.name +
+                                        (child.Drawn() ? "" : "(undrawn)") + "/" + how;
+                        }
+                    std::string loops;
+                    bool intro = false, killed = false;
+                    for (const auto& p : bake.particles) {
+                        for (std::size_t f = 0; f < p.loops.size() && &p == &bake.particles.front();
+                             ++f) {
+                            char one[160];
+                            const auto& v = p.values[f].front();
+                            if (bake.widths[f] >= 3)
+                                std::snprintf(one, sizeof(one), " %s=%.2f@(%.3g %.3g %.3g)",
+                                              bake.fields[f].c_str(), p.loops[f] * bake.step, v[0],
+                                              v[1], v[2]);
+                            else
+                                std::snprintf(one, sizeof(one), " %s=%.2f", bake.fields[f].c_str(),
+                                              p.loops[f] * bake.step);
+                            loops += one;
+                        }
+                        intro = intro || p.intro;
+                        killed = killed || p.killedOnStop;
+                    }
+                    if (!bake.particles.empty())
+                        for (const auto& [event, elements] : bake.particles.front().hands) {
+                            const auto at = bake.particles.front().handsAt.find(event);
+                            loops +=
+                                " | " + event + " hands " +
+                                (at != bake.particles.front().handsAt.end() ? at->second : "?") +
+                                " of";
+                            for (const auto& [element, value] : elements)
+                                loops += " " + element;
+                        }
+                    std::lock_guard lock(mutex);
+                    const bool taken = fate.empty();
+                    const std::size_t colon = fate.find(':');
+                    ++tally[taken ? "taken" : "left: " + fate.substr(0, colon)];
+                    if (taken) {
+                        effectsTaken.insert(i);
+                        ++tally["taken, " + std::to_string(kept) + " particle(s)"];
+                        ++tally["taken, modes " + modes];
+                        bool still = true;
+                        for (const auto& p : bake.particles)
+                            for (const u32 l : p.loops)
+                                still = still && l == 0;
+                        ++tally[still ? "taken, still" : "taken, looping"];
+                        if (intro)
+                            ++tally["taken, an intro"];
+                        if (killed)
+                            ++tally["taken, killed on stop"];
+                        if (trails > 0)
+                            ++tally["taken, with trail children"];
+                        if (distance > 0)
+                            ++tally["taken, with trail children by distance"];
+                        if (deaths > 0)
+                            ++tally["taken, with death children"];
+                        if (idle > 0)
+                            ++tally["taken, with children never kicked"];
+                    }
+                    if (show)
+                        std::printf("[corn-bake] %s | %s | %u | modes %s | %s |%s |%s%s%s\n",
+                                    paths[i].c_str(), layer.name.c_str(), kept, modes.c_str(),
+                                    taken ? "taken" : fate.c_str(), loops.c_str(), children.c_str(),
+                                    intro ? " | intro" : "", killed ? " | killed on stop" : "");
+                }
+            }
+        });
+    for (std::thread& t : pool)
+        t.join();
+    std::printf("[corn-bake] effects %zu, effects with a layer taken %zu\n", effects.size(),
+                effectsTaken.size());
+    for (const auto& [what, n] : tally)
+        std::printf("[corn-bake]   %6llu  %s\n", static_cast<unsigned long long>(n), what.c_str());
 }

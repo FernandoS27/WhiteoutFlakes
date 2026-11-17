@@ -490,6 +490,97 @@ std::vector<corn_sim::BundleFile> TimelineBundle() {
     };
 }
 
+// The timeline's event at 0 kicks two spawners that kick one Spark each on
+// their first step: Empty's carry starts at 0, Part's at 0.75 (an i32x2 of its
+// bits; the shipped spawners' 0.99999994 passes through f32 in the compiler
+// and comes out 1.0).
+std::vector<corn_sim::BundleFile> SpawnerBundle() {
+    const std::string dir = "spawner.cfxb/";
+    const std::string effect = "header {\n"
+                               "    format = \"cfx/1\";\n"
+                               "    cfx_version = 100;\n"
+                               "    family = Warcraft3;\n"
+                               "    LayerGraphCompileCache = &graph;\n"
+                               "    AttributeFlatList = &attrs;\n"
+                               "}\n"
+                               "attributes {\n"
+                               "}\n"
+                               "graph {\n"
+                               "    coordsys = (1, 5, 3, 1);\n"
+                               "    spawn &RootLayer;\n"
+                               "    &RootLayer emits \"Signal\" -> [&Empty, &Part];\n"
+                               "    &Empty emits \"__e_Child\" -> &SparkEmpty;\n"
+                               "    &Part emits \"__e_Child\" -> &SparkPart;\n"
+                               "    entry;\n"
+                               "    entry \"Root\" fires &RootLayer.\"Signal\";\n"
+                               "}\n";
+    std::string renderers;
+    for (const char* r : {"E", "P"})
+        renderers += std::string("renderer ") + r +
+                     " : Billboard {\n"
+                     "    Transparent = true;\n"
+                     "    Diffuse = true;\n"
+                     "    EnableRendering = true;\n"
+                     "    BillboardingMode = ScreenAligned;\n"
+                     "    Diffuse.DiffuseMap = \"Textures/" +
+                     r + ".tif\";\n}\n";
+    const auto spawner = [](const std::string& name, const std::string& carry) {
+        return "layer " + name +
+               " {\n"
+               "    properties {\n"
+               "        Events = [];\n"
+               "        metaData;\n"
+               "    }\n"
+               "    root;\n"
+               "    event __e_Child;\n"
+               "    init {\n"
+               "        needs { \"EventAccum\" : i32x2; \"Done\" : i32; }\n"
+               "        self.invLife = 0.0;\n"
+               "        EventAccum = #i32x2(" +
+               carry +
+               ", 0);\n"
+               "        Done = 0;\n"
+               "    }\n"
+               "    evolve {\n"
+               "        needs { \"EventAccum\" : i32x2; \"Done\" : i32; }\n"
+               "        let prev : i32x2 = EventAccum;\n"
+               "        let n : f32 = select(Done == 0, 1.0, 0.0);\n"
+               "        let gen : i32x3 = generate(prev, n, 1.0, 0.0, 1.0);\n"
+               "        let key : i32 = __e_Child.initPayload(0, gen);\n"
+               "        __e_Child.kick(key);\n"
+               "        EventAccum = gen.xy;\n"
+               "        Done = 1;\n"
+               "    }\n"
+               "}\n";
+    };
+    const auto spark = [](const std::string& name, const std::string& renderer) {
+        return "layer " + name + " {\n    properties {\n        Renderers = [&" + renderer +
+               "];\n    }\n    root auto;\n    init {\n"
+               "        needs { \"Position\" : f32x3; \"Enabled\" : bool; \"Size\" : f32; }\n"
+               "        self.invLife = 0.5;\n"
+               "        Position = #f32x3(0.0, 0.0, 1.0);\n"
+               "        Enabled = true;\n"
+               "        Size = 0.2;\n"
+               "    }\n    evolve {\n        needs { \"Position\" : f32x3; }\n"
+               "        Position = Position;\n    }\n    bind " +
+               renderer +
+               " {\n        \"Position\" -> Position;\n        \"Enabled\" -> Enabled;\n"
+               "        \"Size\" -> SizeScale;\n    }\n}\n";
+    };
+    const std::string code = "layer RootLayer extends RootLayerTemplate {\n"
+                             "    using { \"_sd_eventStream\" = sd0; }\n"
+                             "}\n" +
+                             spawner("Empty", "0") + spawner("Part", "1061158912") +
+                             spark("SparkEmpty", "E") + spark("SparkPart", "P");
+    return {
+        {dir + "effect.cfx", effect},
+        {dir + "functions.cfx", "import \"stdlib/templates.cfx\";\n"},
+        {dir + "samplers.cfx", "sampler sd0 : EventStream {\n    Times = [0];\n}\n"},
+        {dir + "renderers.cfx", renderers},
+        {dir + "code.cfx", code},
+    };
+}
+
 /// Each frame's z of the one particle of the layer drawing @p diffuse.
 std::vector<f32> HeightTrack(const er::Recording& r, const std::string& diffuse) {
     std::vector<f32> z;
@@ -619,6 +710,31 @@ TEST_CASE("corn_record: B2, a timeline child lives from its event to the frame's
     std::sort(shares.begin(), shares.end());
     CHECK_THAT(shares[0], Catch::Matchers::WithinAbs(0.5, 1e-3));
     CHECK_THAT(shares[1], Catch::Matchers::WithinAbs(1.0, 1e-3));
+}
+
+TEST_CASE("corn_record: B2, a spawner's child lives from its place in the spawner's window", "[cornsc2][record][parity]") {
+    // The game's generate places a child one step past the carry inside its
+    // spawner's window (the whole frame here): an empty carry at the window's
+    // end, none of the frame left; a carry of 0.75 a quarter in, 0.75 left.
+    const corn_sim::Built built = corn_sim::BuildBundle(SpawnerBundle(), "spawner.cfxb");
+    INFO(built.log);
+    REQUIRE(built.ok);
+    const std::vector<u8> pkb = ReadAll(built.pkb);
+    er::CornRecordOptions o;
+    o.frames = 10;
+    std::string error;
+    const std::optional<er::Recording> r = er::RecordCorn(pkb, o, error);
+    INFO(error);
+    REQUIRE(r);
+    const auto share = [&](const std::string& diffuse) {
+        const auto layer = LayerDrawing(*r, diffuse);
+        REQUIRE(layer);
+        const std::vector<er::Particle> seen = er::FirstSeen(*r, *layer);
+        REQUIRE(seen.size() == 1);
+        return seen[0].lifeRatio * seen[0].life / o.dt;
+    };
+    CHECK_THAT(share("Textures/E.tif"), Catch::Matchers::WithinAbs(0.0, 1e-3));
+    CHECK_THAT(share("Textures/P.tif"), Catch::Matchers::WithinAbs(0.75, 1e-3));
 }
 
 TEST_CASE("corn_record: B1, an arrow's impact sparks fire when its head is killed", "[cornsc2][record][parity][casc]") {

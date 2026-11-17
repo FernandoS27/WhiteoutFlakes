@@ -6,12 +6,15 @@
 // each `PAR_` driven as the actor layer drives it (frame state, squirt
 // crossings, active sequence) and every live particle taken as the build
 // resolves it. The same `Recording` as the cornflakes recorder writes, one
-// layer per `PAR_`, in SC2 units (one sim unit), rotation in degrees.
+// layer per `PAR_`, in SC2 units (one sim unit), rotation in degrees. A
+// particle the crossing baked into a quad on bones (a `Bake_` material, D§12.4)
+// follows, a layer each: one particle that never dies, as its quad is drawn.
 // ============================================================================
 
 #include "renderer/effect_record/corn_record.h"
 #include "renderer/effect_record/recording.h"
 
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -26,6 +29,10 @@ struct Sc2RecordOptions {
     EmitterPath path;
     /// The sequence played, from its start; it loops unless it is non-looping.
     i32 sequence = 0;
+    /// From @p thenAt seconds on, the sequence @p then plays from its start
+    /// instead: a clip change, what was born living out (−1: none).
+    i32 then = -1;
+    f32 thenAt = std::numeric_limits<f32>::infinity();
     /// The player's colour a team op shows: player one's, as the cornflakes
     /// recorder's `Game.TeamColor` shows. That one is linear and StarCraft II
     /// shades in gamma, so its 0.0118 is sRGB-encoded here.

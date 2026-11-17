@@ -40,6 +40,7 @@
 #include <cmath>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -93,6 +94,57 @@ struct M3ExportChain {
 };
 
 M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chain, int depth);
+
+/// A PopcornFX renderer's texture as `corn_fit::RippleSpacing` reads it: its
+/// light in 33 rings from the centre to the edge, an added sprite's colour
+/// times alpha, a blended one's alpha, one that never reads alpha its colour.
+/// Each texture read once, from any thread.
+corn_fit::SpriteProfile CornSpriteProfile(io::IContentProvider& provider) {
+    struct Memo {
+        std::mutex mutex;
+        std::map<std::pair<std::string, corn_read::Blend>, std::optional<std::vector<f64>>> read;
+    };
+    return [&provider, memo = std::make_shared<Memo>()](
+               const std::string& path, corn_read::Blend blend) -> std::optional<std::vector<f64>> {
+        std::lock_guard lock(memo->mutex);
+        if (const auto it = memo->read.find({path, blend}); it != memo->read.end())
+            return it->second;
+        std::optional<std::vector<f64>>& out = memo->read[{path, blend}];
+        // As the export names it: without the mod a renderer bakes in.
+        std::string readable = path;
+        const std::string lower = export_text::Lower(path);
+        if (const std::size_t mod = lower.find(".w3mod/");
+            lower.rfind('_', 0) == 0 && mod != std::string::npos)
+            readable = path.substr(mod + 7);
+        TextureDecode decoded = ReadDecodedTexture(provider, ContentRefForKey(readable));
+        if (!decoded.texture || decoded.texture->width() == 0 || decoded.texture->height() == 0)
+            return out;
+        decoded.texture->format(tx::PixelFormat::RGBA8);
+        const u32 w = decoded.texture->width(), h = decoded.texture->height();
+        const std::span<const u8> px = decoded.texture->mipData(0);
+        constexpr int kRings = 32;
+        std::vector<f64> sum(kRings + 1, 0.0), count(kRings + 1, 0.0);
+        for (u32 y = 0; y < h; ++y)
+            for (u32 x = 0; x < w; ++x) {
+                const f64 dx = (x + 0.5) / w - 0.5, dy = (y + 0.5) / h - 0.5;
+                const int ring =
+                    static_cast<int>(std::lround(std::sqrt(dx * dx + dy * dy) * 2.0 * kRings));
+                if (ring > kRings)
+                    continue;
+                const u8* t = px.data() + (static_cast<std::size_t>(y) * w + x) * 4;
+                const f64 rgb = (t[0] + t[1] + t[2]) / (3.0 * 255.0), a = t[3] / 255.0;
+                sum[ring] += blend == corn_read::Blend::Add          ? rgb * a
+                             : blend == corn_read::Blend::NoAlphaAdd ? rgb
+                                                                     : a;
+                count[ring] += 1.0;
+            }
+        std::vector<f64> profile;
+        for (int r = 0; r <= kRings; ++r)
+            profile.push_back(count[r] > 0.0 ? sum[r] / count[r] : 0.0);
+        out = std::move(profile);
+        return out;
+    };
+}
 
 // ---------------------------------------------------------------------------
 // Diablo III alpha chains
@@ -1192,9 +1244,13 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         m3Options.warcraftEmitters = std::move(emitters);
         // The PopcornFX effects, each fitted to records; left alone, their
         // nodes are dropped.
+        // A trail laid by distance is fitted to the speeds the game flies the
+        // model at, its gaps judged on its sprite's own light (D§7.4).
         if (convertCorn)
-            m3Options.crossCorn = [&readGame, &cornTextureNames,
-                                   &cornFates](wem::Document& staged, wem::Diagnostics& out) {
+            m3Options.crossCorn = [&readGame, &cornTextureNames, &cornFates,
+                                   trail = corn_fit::TrailSpeedOf(readGame, subject.modelName),
+                                   sprite = CornSpriteProfile(*subject.provider)](
+                                      wem::Document& staged, wem::Diagnostics& out) {
                 cornFates.clear();
                 return corn_fit::CrossCorn(
                     staged, readGame, out,
@@ -1202,7 +1258,7 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
                         const auto it = cornTextureNames.find(path);
                         return it != cornTextureNames.end() ? it->second : path;
                     },
-                    &cornFates);
+                    &cornFates, trail, sprite);
             };
     }
     m3Options.keepStagedDocument = source != nullptr;

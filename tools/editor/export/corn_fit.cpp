@@ -9,9 +9,12 @@
 #include <atomic>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <map>
 #include <numbers>
+#include <numeric>
 #include <span>
 #include <thread>
 #include <tuple>
@@ -576,7 +579,7 @@ struct VelocityPlan {
 VelocityPlan FitVelocity(const corn_dag::MotionReading& motion, const ShapePlan& shape, f64 seen) {
     VelocityPlan out;
     out.law = "a cone";
-    if (motion.velocity.empty())
+    if (motion.velocity.empty() && !motion.pathRead)
         return out;
     const corn_dag::StreamReading& birth = motion.birthVelocity;
     if (birth.form == Form::Unclassified && birth.why != "a birth draw of rank above one") {
@@ -715,9 +718,8 @@ VelocityPlan FitVelocity(const corn_dag::MotionReading& motion, const ShapePlan&
             hi = std::max(hi, dot);
         }
         if (along && !signedSpeeds.empty()) {
-            radial.lo = lo;
-            radial.hi = hi;
-            radial.ks = KsUniform(signedSpeeds, lo, hi);
+            std::tie(radial.lo, radial.hi) = W2Uniform(signedSpeeds, lo, hi);
+            radial.ks = KsUniform(signedSpeeds, radial.lo, radial.hi);
         }
     }
 
@@ -740,10 +742,11 @@ VelocityPlan FitVelocity(const corn_dag::MotionReading& motion, const ShapePlan&
             random.ks = 2.0;
     }
 
-    out = cone;
-    for (const VelocityPlan* candidate : {&radial, &random})
-        if (candidate->ks < out.ks)
-            out = *candidate;
+    // Radial keeps each velocity on its birth's place, which neither other
+    // law can: it wins a tie (its speeds the others' mirrored, to a rounding).
+    out = random.ks < cone.ks ? random : cone;
+    if (radial.ks <= out.ks + 1e-9)
+        out = radial;
     if (out.type != 1) {
         out.lo = sLo;
         out.hi = sHi;
@@ -788,17 +791,10 @@ u8 Byte(f64 v) {
     return static_cast<u8>(std::lround(std::clamp(v, 0.0, 1.0) * 255.0));
 }
 
-/// A billboard renderer's axis @p which (0 or 1), as cornflakes binds it
-/// (`buildRenderInputMapFromAsset`).
+/// A billboard renderer's axis @p which (0 or 1).
 const corn_dag::StreamReading* AxisStream(const corn_read::Renderer& r,
                                           const corn_dag::LayerReading& reading, u32 which) {
-    std::string field = InputField(r, which == 0 ? 4 : 5);
-    for (const char* name : which == 0 ? std::array<const char*, 2>{"Axis0", "Axis"}
-                                       : std::array<const char*, 2>{"Axis1", "NormalAxis"})
-        if (field.empty())
-            field = InputField(r, 0, name);
-    if (field.empty() && which == 0)
-        field = InputField(r, 8);
+    const std::string field = corn_dag::AxisField(r, which);
     return field.empty() ? nullptr : StreamOf(reading, field);
 }
 
@@ -932,6 +928,25 @@ void Orient(const corn_read::Renderer& r, const corn_dag::LayerReading& reading,
                        p.sizeAnimation.initValue.x != p.sizeAnimation.initValue.y;
     const bool axial = mode >= 2 && mode <= 4 && axis != nullptr && key > 0.0;
     const f64 caps = mode == 2 ? 0.0 : key;
+    // Along the velocity: centred on the particle (Tail), or behind it where
+    // the motion is read at the point the quad trails (Trail, which draws
+    // from its particle back along v). What stands off it is a loss.
+    const auto tail = [&] {
+        const bool anchored = !reading.motion.anchorAxis.empty();
+        const bool trails = anchored && axis->ahead < -0.25;
+        p.instanceType = trails ? m3::ParticleInstanceType::Trail : m3::ParticleInstanceType::Tail;
+        const f64 off = trails ? axis->ahead + 0.5 : axis->ahead;
+        if (std::abs(off) <= 0.02 || (!anchored && axis->alongLength != 0.0))
+            return;
+        char line[192];
+        std::snprintf(line, sizeof(line),
+                      anchored ? "billboard: a Trail off the source's quad: %.2f of its length "
+                                 "along its axis"
+                               : "billboard: a quad off the point the velocity moves: %.2f of its "
+                                 "length along its axis, its offset at birth kept",
+                      off);
+        ledger(line);
+    };
     // A fixed axis in the world (a constant reads no emitter): SingleAxis,
     // whose half height is |instanceAngle| half sizes. It spins its quad by
     // the angle, the source's axial quads never do.
@@ -956,7 +971,7 @@ void Orient(const corn_read::Renderer& r, const corn_dag::LayerReading& reading,
     // Along the velocity at a length of the size (·|v|): exact, the size
     // being half the key.
     if (axial && !axis->alongBy.empty() && axis->alongBy == InputField(r, 1)) {
-        p.instanceType = m3::ParticleInstanceType::Tail;
+        tail();
         const f64 c = 0.5 * std::abs(axis->alongScale);
         if (!axis->alongBySpeed) {
             p.flags |= m3::ParticleFlag::FixTailLengthOnCreation;
@@ -970,7 +985,7 @@ void Orient(const corn_read::Renderer& r, const corn_dag::LayerReading& reading,
         return;
     }
     if (axial && (axis->alongScale != 0.0 || axis->alongLength != 0.0) && axis->alongBy.empty()) {
-        p.instanceType = m3::ParticleInstanceType::Tail;
+        tail();
         if (axis->alongLength != 0.0) {
             p.flags |= m3::ParticleFlag::FixTailLengthOnCreation;
             p.tailLength = static_cast<f32>((std::abs(axis->alongLength) + caps) / key);
@@ -1030,11 +1045,13 @@ void Orient(const corn_read::Renderer& r, const corn_dag::LayerReading& reading,
             sum += source * source;
         });
         if (den > 0.0 && sum > 0.0) {
-            const f64 tail = num / den;
+            const f64 length = num / den;
             f64 miss = 0.0;
-            each([&](f64 source, f64 unit) { miss += (tail * unit - source) * (tail * unit - source); });
-            p.instanceType = m3::ParticleInstanceType::Tail;
-            p.tailLength = static_cast<f32>(tail);
+            each([&](f64 source, f64 unit) {
+                miss += (length * unit - source) * (length * unit - source);
+            });
+            tail();
+            p.tailLength = static_cast<f32>(length);
             ledger("billboard: a tail whose length follows a curve of its own: one tail, RMS " +
                    std::to_string(std::sqrt(miss / sum)) + " of the length");
             return;
@@ -1076,15 +1093,78 @@ std::optional<Lanes> ValueAt(const corn_dag::StreamReading& s, f64 x, bool high)
     }
 }
 
+constexpr std::array<f32, 4> kTeamWhite{1.0f, 1.0f, 1.0f, 1.0f};
+constexpr std::array<f32, 4> kPlayerTwo{0.0f, 66.0f / 255.0f, 1.0f, 1.0f};
+/// The team each lane alone: a colour read with each is its colour per unit
+/// of team lane by lane, where white is no player's colour (a saturation
+/// pushed up reads white as red).
+constexpr std::array<std::array<f32, 4>, 3> kTeamLanes{
+    {{1.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f, 1.0f}}};
+
+/// How far `c` times the team misses a colour as players one and two show it
+/// (P1.2), sample by sample: within 2% of `c`'s peak it is the team's times
+/// `c`; nearer each player's reading than the other player's is, the team's
+/// times `c` still shows each player's colour better than one player's does.
+struct TeamMiss {
+    f64 peak = 1e-6, off = 0.0, apart = 0.0;
+    void Add(const Lanes& c, const Lanes& one, const Lanes& two,
+             const std::array<f32, 4>& oneTeam) {
+        for (std::size_t k = 0; k < 4; ++k) {
+            const f64 a = k < 3 ? oneTeam[k] : 1.0, b = k < 3 ? kPlayerTwo[k] : 1.0;
+            peak = std::max(peak, std::abs(c[k]));
+            off = std::max({off, std::abs(one[k] - c[k] * a), std::abs(two[k] - c[k] * b)});
+            apart = std::max(apart, std::abs(one[k] - two[k]));
+        }
+    }
+    bool Exact() const {
+        return off <= 0.02 * peak;
+    }
+    bool Near() const {
+        return off < apart;
+    }
+    /// The miss over the peak; 0 within 2% of it.
+    f64 Lost() const {
+        return Exact() ? 0.0 : off / peak;
+    }
+};
+
+/// @p r with lanes 1 and 2 of @p g and @p b: a colour read lane by lane, each
+/// with the team that lane alone. None when their forms differ.
+std::optional<corn_dag::StreamReading> MergeLanes(corn_dag::StreamReading r,
+                                                  const corn_dag::StreamReading& g,
+                                                  const corn_dag::StreamReading& b) {
+    const bool lifeTimes = r.form == Form::LifeTimesRandom;
+    if (r.form != Form::Constant && r.form != Form::AffineRandom && r.form != Form::LifeCurve &&
+        !lifeTimes)
+        return std::nullopt;
+    for (const corn_dag::StreamReading* o : {&g, &b})
+        if (o->form != r.form ||
+            (lifeTimes && (std::abs(o->lo[0] - r.lo[0]) > 1e-6 * std::abs(r.hi[0]) + 1e-12 ||
+                           std::abs(o->hi[0] - r.hi[0]) > 1e-6 * std::abs(r.hi[0]) + 1e-12)))
+            return std::nullopt;
+    for (const auto& [o, k] : {std::pair{&g, 1}, std::pair{&b, 2}}) {
+        if (!lifeTimes) {
+            r.lo[k] = o->lo[k];
+            r.hi[k] = o->hi[k];
+        }
+        for (std::size_t i = 0; i < r.table.size() && i < r.at.size(); ++i)
+            r.table[i][k] = o->At(r.at[i])[k];
+    }
+    return r;
+}
+
 /// The team's colour (P1.2). @p played is the colour read with player one's;
 /// read again with the team white and with player two's blue, it is the
 /// team's times one colour of its own when each reading is that colour (the
-/// white one) times its team, within 2% of the peak, alpha alike. Then the
-/// white reading crosses, and the material's team layer shows each player's
-/// colour. `reads` is false when the team never reaches the colour.
+/// white one) times its team, within 2% of the peak, alpha alike. Otherwise
+/// that colour is read lane by lane (`kTeamLanes`), and whichever misses less
+/// crosses when it is near (`TeamMiss`): `off` says by how much. Then the
+/// material's team layer shows each player's colour. `reads` is false when
+/// the team never reaches the colour.
 struct TeamReading {
     bool reads = false;
     std::optional<corn_dag::StreamReading> times;
+    f64 off = 0.0;
 };
 TeamReading TeamTimes(const corn_read::EffectModel& model,
                                                  const corn_read::Layer& layer,
@@ -1117,14 +1197,12 @@ TeamReading TeamTimes(const corn_read::EffectModel& model,
                 return std::move(s);
         return std::nullopt;
     };
-    constexpr std::array<f32, 4> kWhite{1.0f, 1.0f, 1.0f, 1.0f};
-    constexpr std::array<f32, 4> kBlue{0.0f, 66.0f / 255.0f, 1.0f, 1.0f};
-    std::optional<corn_dag::StreamReading> white = readAs(kWhite, options);
+    std::optional<corn_dag::StreamReading> white = readAs(kTeamWhite, options);
     // Blue only checks the factor: fewer draws (the export-time budget).
     corn_dag::ClassifyOptions few = options;
     few.seeds = std::min<u32>(options.seeds, 32);
     few.corners = std::min<u32>(options.corners, 16);
-    const std::optional<corn_dag::StreamReading> blue = readAs(kBlue, few);
+    const std::optional<corn_dag::StreamReading> blue = readAs(kPlayerTwo, few);
     if (!white || !blue)
         return out;
     // The team reaches the colour when white and blue read apart.
@@ -1136,33 +1214,55 @@ TeamReading TeamTimes(const corn_read::EffectModel& model,
                 out.reads = out.reads || std::abs((*w)[k] - (*b)[k]) > 1e-6;
         }
     out.reads = out.reads || white->form != blue->form;
-    if (!out.reads || white->form != played.form || blue->form != played.form)
+    if (!out.reads || blue->form != played.form)
         return out;
-    f64 peak = 1e-6;
-    for (u32 i = 0; i <= 20; ++i)
-        for (const bool high : {false, true})
-            if (const auto w = ValueAt(*white, i / 20.0, high))
-                for (std::size_t k = 0; k < 4; ++k)
-                    peak = std::max(peak, std::abs((*w)[k]));
-    for (u32 i = 0; i <= 20; ++i)
-        for (const bool high : {false, true}) {
-            const auto w = ValueAt(*white, i / 20.0, high);
-            if (!w)
-                return out;
-            for (const auto& [reading, team] :
-                 {std::pair{&played, playedTeam}, std::pair{&*blue, kBlue}}) {
-                const auto v = ValueAt(*reading, i / 20.0, high);
-                if (!v)
-                    return out;
-                for (std::size_t k = 0; k < 4; ++k) {
-                    const f64 want = (*w)[k] * (k < 3 ? team[k] : 1.0);
-                    if (std::abs((*v)[k] - want) > 0.02 * peak)
-                        return out;
-                }
+    const auto miss = [&](const corn_dag::StreamReading& c) -> std::optional<TeamMiss> {
+        if (c.form != played.form)
+            return std::nullopt;
+        TeamMiss m;
+        for (u32 i = 0; i <= 20; ++i)
+            for (const bool high : {false, true}) {
+                const auto w = ValueAt(c, i / 20.0, high);
+                const auto one = ValueAt(played, i / 20.0, high);
+                const auto two = ValueAt(*blue, i / 20.0, high);
+                if (!w || !one || !two)
+                    return std::nullopt;
+                m.Add(*w, *one, *two, playedTeam);
             }
+        return m;
+    };
+    std::optional<TeamMiss> best = miss(*white);
+    std::optional<corn_dag::StreamReading> chosen = std::move(white);
+    if (!best || !best->Exact()) {
+        std::array<std::optional<corn_dag::StreamReading>, 3> lanes;
+        for (std::size_t k = 0; k < 3; ++k)
+            lanes[k] = readAs(kTeamLanes[k], options);
+        std::optional<corn_dag::StreamReading> merged;
+        if (lanes[0] && lanes[1] && lanes[2])
+            merged = MergeLanes(*lanes[0], *lanes[1], *lanes[2]);
+        if (const std::optional<TeamMiss> m = merged ? miss(*merged) : std::nullopt;
+            m && (!best || m->off / m->peak < best->off / best->peak)) {
+            best = m;
+            chosen = std::move(merged);
         }
-    out.times = std::move(white);
+    }
+    if (best && (best->Exact() || best->Near())) {
+        out.times = std::move(chosen);
+        out.off = best->Lost();
+    }
     return out;
+}
+
+/// The ledger's line for a colour the team's layer shows, @p off its miss.
+std::string TeamLine(f64 off) {
+    if (off <= 0.0)
+        return "colour: the team's, through the material's team layer (P1.2)";
+    char line[160];
+    std::snprintf(line, sizeof(line),
+                  "colour: the team's times a colour of its own: off by %.2f of its peak, the "
+                  "team read other than as a factor (P1.2)",
+                  off);
+    return line;
 }
 
 /// @p t held from its last key to @p clipEnd, at its last value (a rate) or
@@ -1243,6 +1343,13 @@ void KeyBirths(cross::Sc2ParticleSpec& spec, const Births& births,
                 scale(at, births.first ? births.rateReads : births.squirtsRead) > 0.0f)
                 StepKey(squirt, at, n);
         }
+        // What is born once the effect stops, from the start of a clip that
+        // stops it (D§7.3).
+        const bool stopping = !play.on && play.stops;
+        if (stopping)
+            for (const auto& [at, n] : births.stopped.squirts)
+                if (n > 0 && at <= play.seconds + 1e-6)
+                    StepKey(squirt, at, n);
         if (!squirt.times.empty())
             squirts.emplace_back(c, squirt.times.size() == 1 && squirt.times[0] == 0.0f
                                         ? squirt
@@ -1252,7 +1359,14 @@ void KeyBirths(cross::Sc2ParticleSpec& spec, const Births& births,
         // effect starts; where it runs on, on unless it has died; times the
         // multiplier.
         std::vector<std::pair<f64, f32>> base;
-        if (!play.on) {
+        if (stopping && births.stopped.rate > 0.0f) {
+            const Births::Stopped& s = births.stopped;
+            if (s.delay > 0.0)
+                base.emplace_back(0.0, 0.0f);
+            base.emplace_back(s.delay, s.rate);
+            if (s.lasts > 0.0)
+                base.emplace_back(s.delay + s.lasts, 0.0f);
+        } else if (!play.on) {
             base = {{0.0, 0.0f}};
         } else if (play.starts) {
             if (births.delay > 0.0)
@@ -1279,7 +1393,7 @@ void KeyBirths(cross::Sc2ParticleSpec& spec, const Births& births,
             for (const auto& [at, v] : base)
                 if (at <= t + 1e-9)
                     b = v;
-            const f32 v = b * scale(t, births.rateReads);
+            const f32 v = b * (stopping ? 1.0f : scale(t, births.rateReads));
             if (rate.times.empty() || v != last)
                 StepKey(rate, t, v);
             last = v;
@@ -1291,12 +1405,51 @@ void KeyBirths(cross::Sc2ParticleSpec& spec, const Births& births,
         spec.keys.push_back(std::move(squirts));
         p.squirtAmount.animId = static_cast<u32>(spec.keys.size());
     }
-    if (rateKeyed && births.rate > 0.0f) {
+    if (rateKeyed && (births.rate > 0.0f || births.stopped.rate > 0.0f)) {
         spec.keys.push_back(std::move(rates));
         p.emissionRate.animId = static_cast<u32>(spec.keys.size());
     }
 }
 
+void KeyFade(cross::Sc2ParticleSpec& spec, const Fade& fade, const std::vector<ClipPlay>& clips,
+             bool defaultOn) {
+    const auto keyed = [&](const std::vector<std::pair<f64, f32>>& keys, cross::Sc2Keyed& out) {
+        out.clear();
+        if (keys.empty())
+            return;
+        for (u32 c = 0; c < clips.size(); ++c) {
+            const ClipPlay& play = clips[c];
+            if (play.on || play.global)
+                continue;
+            const bool held = defaultOn && !play.stops;
+            const f32 end = play.seconds;
+            wem::SubTrack t;
+            t.interp = wem::Interpolation::Linear;
+            const auto put = [&t](f64 at, f32 v) {
+                t.times.push_back(static_cast<f32>(at));
+                const auto* raw = reinterpret_cast<const u8*>(&v);
+                t.values.insert(t.values.end(), raw, raw + sizeof v);
+            };
+            if (held || end <= 0.0f) {
+                put(0.0, held ? keys.back().second : keys.front().second);
+            } else {
+                for (std::size_t k = 0; k < keys.size(); ++k) {
+                    if (keys[k].first <= end + 1e-6) {
+                        put(keys[k].first, keys[k].second);
+                        continue;
+                    }
+                    const auto& [t0, v0] = keys[k - 1];
+                    const auto& [t1, v1] = keys[k];
+                    put(end, static_cast<f32>(v0 + (v1 - v0) * (end - t0) / (t1 - t0)));
+                    break;
+                }
+            }
+            out.emplace_back(c, HeldToEnd(std::move(t), end, false));
+        }
+    };
+    keyed(fade.colour, spec.colourKeys);
+    keyed(fade.coverage, spec.coverageKeys);
+}
 
 Lanes Keys3::At(f64 x) const {
     Lanes v{};
@@ -1475,24 +1628,42 @@ struct SpawnerKicks {
     std::vector<u32> frames; ///< One per step, from its birth.
     bool dies = false;
     std::string why;
-    /// The share of its first frame the first spawn lives (`KickShares`).
+    /// The share of its first frame the first spawn lives (`KickTimes`).
     f64 share = 1.0;
 };
+
+/// @p layer's programs read the running index its spawner's kick hands it
+/// (`corn_dag::Scene::spawnIndex`).
+bool ReadsSpawnIndex(const corn_read::Layer& layer) {
+    for (const auto* program : {&layer.init, &layer.evolve})
+        if (*program)
+            for (const corn_read::DagNode& n : (*program)->nodes)
+                if (n.op == corn_read::NodeOp::Call &&
+                    n.name.rfind("extractPayloadElementI", 0) == 0)
+                    return true;
+    return false;
+}
 
 /// One instance of @p spawner born on frame @p born (30 Hz from the effect's
 /// start), stepped as the runtime steps it up to frame @p last: its clock is
 /// its `self.invLife`, advanced before each step, or its step's store to
 /// `self.lifeRatio`; it steps once more on the frame it reaches 1, then dies.
 /// Its first step is @p share of a frame, its clock's and its `scene.dt`
-/// (the runtime's newborn share, B2).
+/// (the runtime's newborn share, B2). From frame @p stop on the effect is
+/// stopped: not running, its age held. The emitter flies along x at
+/// @p speed sim units a second from the effect's start. Its own spawner's
+/// kick hands it @p index (`Scene::spawnIndex`).
+constexpr u32 kNeverStops = ~0u;
 SpawnerKicks StepSpawner(const corn_read::EffectModel& model, const corn_read::Layer& spawner,
-                         const corn_read::EventSlot& slot, u32 born, u32 last,
-                         u64 seed = 0x5EEDull, f64 share = 1.0) {
+                         const corn_read::EventSlot& slot, u32 born, u32 last, u64 seed = 0x5EEDull,
+                         f64 share = 1.0, u32 stop = kNeverStops, f64 speed = 0.0,
+                         std::optional<f64> index = std::nullopt) {
     SpawnerKicks out;
     // The evaluator names a kicked event as the program does (`__e_` first).
     const auto named = [](const std::string& event, const std::string& name) {
         return event == name || event == "__e_" + name;
     };
+    const f64 dt = 1.0 / 30.0;
     bool kicked = false;
     const auto ours = [&](const corn_dag::Evaluator& e) {
         u32 n = 0;
@@ -1503,21 +1674,26 @@ SpawnerKicks StepSpawner(const corn_read::EffectModel& model, const corn_read::L
                 known = known || named(event, s.name);
             if (named(event, slot.name) || (!known && e.Kicked().size() == 1)) {
                 n += count;
-                if (const auto it = e.KickShares().find(event);
-                    !kicked && count > 0 && it != e.KickShares().end()) {
-                    out.share = it->second;
+                if (const auto it = e.KickTimes().find(event);
+                    !kicked && count > 0 && it != e.KickTimes().end()) {
+                    out.share = it->second / dt;
                     kicked = true;
                 }
             }
         }
         return n;
     };
-    const f64 dt = 1.0 / 30.0;
     corn_dag::Fields fields;
     fields["self.lifeRatio"] = corn_dag::Value{};
     corn_dag::Rng rng(seed);
     corn_dag::Scene scene;
-    scene.time = scene.effectAge = born * dt;
+    scene.time = born * dt;
+    scene.effectAge = std::min(born, stop) * dt;
+    scene.running = born < stop;
+    scene.emitter.t = {speed * scene.time, 0.0, 0.0};
+    scene.spawnIndex = index;
+    // Born with the time its kick left it: what a kick at its birth hands on.
+    scene.dt = dt * share;
     // Without its collision and turbulence, as its particles' motion is read
     // (`corn_dag::Calmed`, ledgered).
     scene.calm = true;
@@ -1544,7 +1720,9 @@ SpawnerKicks StepSpawner(const corn_read::EffectModel& model, const corn_read::L
         const f32 step = static_cast<f32>(dt) * (f == born ? static_cast<f32>(share) : 1.0f);
         scene.dt = step;
         scene.time = (f + 1) * dt;
-        scene.effectAge = scene.time;
+        scene.effectAge = (std::min(f, stop) + 1) * dt;
+        scene.running = f < stop;
+        scene.emitter.t = {speed * scene.time, 0.0, 0.0};
         lifeRatio += step * static_cast<f32>(invLife);
         if (!(lifeRatio < 1.0f))
             lifeRatio = 1.0f;
@@ -1571,10 +1749,10 @@ SpawnerKicks StepSpawner(const corn_read::EffectModel& model, const corn_read::L
 /// A spawn kicked to a layer the runtime steps before its spawner's is born
 /// the frame after. Empty, with @p why, when a spawner on the way cannot be
 /// read. @p share, where given, is the share of its first frame the first
-/// instance lives (`StepSpawner`).
+/// instance lives (`StepSpawner`). The effect stops on frame @p stop.
 std::vector<f64> ExpectedBirths(const corn_read::EffectModel& model, const corn_read::Layer& layer,
-                                u32 frames, std::string& why, u32 depth = 0,
-                                f64* share = nullptr) {
+                                u32 frames, std::string& why, u32 depth = 0, f64* share = nullptr,
+                                u32 stop = kNeverStops) {
     std::vector<f64> out(frames, 0.0);
     bool wasHanded = false;
     const auto handed = [&](f64 s) {
@@ -1587,8 +1765,8 @@ std::vector<f64> ExpectedBirths(const corn_read::EffectModel& model, const corn_
         handed(1.0);
         return out;
     }
-    if (depth > 4) {
-        why = "spawned through more than four spawners";
+    if (depth > corn_dag::kMostSpawners) {
+        why = "spawned through more than " + std::to_string(corn_dag::kMostSpawners) + " spawners";
         return {};
     }
     // Each event that spawns it, summed.
@@ -1607,23 +1785,42 @@ std::vector<f64> ExpectedBirths(const corn_read::EffectModel& model, const corn_
         const corn_read::Layer& parent = model.layers[static_cast<std::size_t>(slot.parentLayer)];
         f64 parentShare = 1.0;
         const std::vector<f64> parents =
-            ExpectedBirths(model, parent, frames, why, depth + 1, &parentShare);
+            ExpectedBirths(model, parent, frames, why, depth + 1, &parentShare, stop);
         if (parents.empty())
             return {};
         const u32 late = &layer < &parent ? 1u : 0u;
         u32 held = 0;
         for (const f64 n : parents)
             held += n > 0.0 ? 1 : 0;
+        // Past a few birth frames, each instance kicks as the first one does,
+        // shifted to its own birth; with a stop, each meets it at its own age,
+        // so each is stepped, on a seed of its own.
+        const bool shares = held > 8 && stop >= frames;
+        const u32 seeds = held > 8 && !shares ? 1u : 8u;
+        // A spawner that reads the running index its own spawner's kick
+        // hands it (every Nth birth, D§7.1) is read over the first 120,
+        // which every N the corpus uses divides; one stepped per birth frame,
+        // over those born on it.
+        constexpr u32 kIndices = 120;
+        const bool indexed = ReadsSpawnIndex(parent);
+        f64 before = 0.0; // the instances born on earlier frames
         // An instance's kicks over the seeds, per step from its birth.
         struct Mean {
             f64 atBirth = 0.0;
             std::vector<f64> frames;
         };
-        constexpr u32 kSeeds = 8;
         const auto meanKicks = [&](u32 b, u32 last, Mean& m) {
-            for (u32 s = 0; s < kSeeds; ++s) {
+            u32 runs = seeds;
+            if (indexed)
+                runs = seeds == 1 ? std::clamp<u32>(static_cast<u32>(std::ceil(parents[b])), 1, 8)
+                                  : kIndices;
+            for (u32 s = 0; s < runs; ++s) {
+                std::optional<f64> index;
+                if (indexed)
+                    index = seeds == 1 ? std::floor(before) + s : static_cast<f64>(s);
                 const SpawnerKicks k =
-                    StepSpawner(model, parent, slot, b, last, 0x5EEDull + s, parentShare);
+                    StepSpawner(model, parent, slot, b, last, 0x5EEDull + s + (seeds == 1 ? b : 0u),
+                                parentShare, stop, 0.0, index);
                 if (!k.why.empty()) {
                     why = k.why;
                     return false;
@@ -1631,29 +1828,27 @@ std::vector<f64> ExpectedBirths(const corn_read::EffectModel& model, const corn_
                 if (k.atBirth > 0 || std::any_of(k.frames.begin(), k.frames.end(),
                                                  [](u32 n) { return n > 0; }))
                     handed(k.share);
-                m.atBirth += k.atBirth / static_cast<f64>(kSeeds);
+                m.atBirth += k.atBirth / static_cast<f64>(runs);
                 m.frames.resize(std::max(m.frames.size(), k.frames.size()), 0.0);
                 for (std::size_t f = 0; f < k.frames.size(); ++f)
-                    m.frames[f] += k.frames[f] / static_cast<f64>(kSeeds);
+                    m.frames[f] += k.frames[f] / static_cast<f64>(runs);
             }
             return true;
         };
-        // Past a few birth frames, each instance kicks as the first one does,
-        // shifted to its own birth.
         Mean shared;
         bool haveShared = false;
-        for (u32 b = 0; b < frames; ++b) {
+        for (u32 b = 0; b < frames; before += parents[b], ++b) {
             if (!(parents[b] > 0.0))
                 continue;
             Mean own;
-            if (held > 8 && !haveShared) {
+            if (shares && !haveShared) {
                 if (!meanKicks(b, frames + b, shared))
                     return {};
                 haveShared = true;
-            } else if (held <= 8 && !meanKicks(b, frames, own)) {
+            } else if (!shares && !meanKicks(b, frames, own)) {
                 return {};
             }
-            const Mean& k = held > 8 ? shared : own;
+            const Mean& k = shares ? shared : own;
             if (b + late < frames)
                 out[b + late] += parents[b] * k.atBirth;
             for (std::size_t f = 0; f < k.frames.size() && b + f + late < frames; ++f)
@@ -1666,10 +1861,11 @@ std::vector<f64> ExpectedBirths(const corn_read::EffectModel& model, const corn_
 /// `ExpectedBirths` in whole instances, the remainder carried to the next
 /// frame.
 std::vector<u32> BirthFrames(const corn_read::EffectModel& model, const corn_read::Layer& layer,
-                             u32 frames, std::string& why, f64* share = nullptr) {
+                             u32 frames, std::string& why, f64* share = nullptr,
+                             u32 stop = kNeverStops) {
     std::vector<u32> out;
     f64 owed = 0.0;
-    for (const f64 x : ExpectedBirths(model, layer, frames, why, 0, share)) {
+    for (const f64 x : ExpectedBirths(model, layer, frames, why, 0, share, stop)) {
         owed += x;
         const u32 n = static_cast<u32>(std::floor(owed + 1e-9));
         owed -= n;
@@ -1692,7 +1888,8 @@ std::vector<std::pair<f64, u32>> Bursts(const std::vector<u32>& births, f64 from
 }
 
 /// A layer born of more than one spawner instance, or more than one event:
-/// its births over the effect's first six seconds as bursts (P2.5).
+/// its births over the effect's first six seconds as bursts, a window of
+/// births that ends, or a rate on to the end (P2.5).
 SpawnReading BurstsOf(const corn_read::EffectModel& model, const corn_read::Layer& layer,
                       const std::string& what) {
     SpawnReading out;
@@ -1721,31 +1918,71 @@ SpawnReading BurstsOf(const corn_read::EffectModel& model, const corn_read::Laye
             out.squirts.clear();
     }
     if (out.squirts.empty()) {
-        // Births over time: their rate past the first second, steady within
-        // one a second (or a tenth), else their mean (P1.16).
-        u64 total = 0;
-        std::vector<u64> perSecond;
-        for (std::size_t f = 30; f < births.size(); ++f) {
-            total += births[f];
-            if ((f - 30) % 30 == 0)
-                perSecond.push_back(0);
-            perSecond.back() += births[f];
-        }
-        out.rate = static_cast<f64>(total) / (static_cast<f64>(births.size() - 30) / 30.0);
-        bool steady = out.rate > 0.0;
-        for (const u64 n : perSecond)
-            steady = steady && std::abs(static_cast<f64>(n) - out.rate) <=
-                                   std::max(1.0, 0.1 * out.rate) + 1e-9;
-        if (!(out.rate > 0.0)) {
-            out.why = what + ", and its births stop within the first second";
+        constexpr f64 dt = 1.0 / 30.0;
+        std::size_t firstF = births.size(), lastF = 0;
+        u64 all = 0;
+        for (std::size_t f = 0; f < births.size(); ++f)
+            if (births[f] != 0) {
+                all += births[f];
+                firstF = std::min(firstF, f);
+                lastF = f;
+            }
+        if (all == 0) {
+            // Born only as something stops or dies (D§7.3).
+            out.unborn = true;
+            out.why = what + ", and none of them kicks it while the effect runs";
             return out;
         }
+        char line[220];
+        if (births.size() - lastF > 30) {
+            // Births that end a second before the reading does: their mean
+            // rate over the span they bound, keyed to start and stop then, as
+            // one spawner's that dies (P2.5). Their spawners first emit two
+            // frames into their step (B4).
+            const f64 span = static_cast<f64>(lastF + 1 - firstF) * dt;
+            out.rate = static_cast<f64>(all) / span;
+            out.lead = 2.0 * dt;
+            out.delay = static_cast<f64>(firstF) * dt + out.lead;
+            out.stops = span;
+            out.started = static_cast<u32>(all);
+            out.steady = true;
+            std::snprintf(line, sizeof(line),
+                          "%s: their births run %.2f s from %.2f s: their mean rate, %.2f a "
+                          "second, keyed to start and stop then in each clip (P2.5)",
+                          what.c_str(), span, out.delay, out.rate);
+            out.approximate = line;
+            return out;
+        }
+        // Births on to the reading's end: their rate past the first second,
+        // or from the first that come later (then keyed from there), steady
+        // within one a second (or a tenth), else their mean (P1.16).
+        const std::size_t from = std::max<std::size_t>(30, firstF);
+        if (firstF >= 30) {
+            out.lead = 2.0 * dt;
+            out.delay = static_cast<f64>(firstF) * dt + out.lead;
+        }
+        u64 total = 0;
+        for (std::size_t f = from; f < births.size(); ++f)
+            total += births[f];
+        out.rate = static_cast<f64>(total) / (static_cast<f64>(births.size() - from) * dt);
+        bool steady = true;
+        for (std::size_t s = from; s + 30 <= births.size(); s += 30) {
+            u64 n = 0;
+            for (std::size_t f = s; f < s + 30; ++f)
+                n += births[f];
+            steady = steady && std::abs(static_cast<f64>(n) - out.rate) <=
+                                   std::max(1.0, 0.1 * out.rate) + 1e-9;
+        }
         out.steady = true;
-        char line[160];
         std::snprintf(line, sizeof(line), "%s: %s, %.2f a second", what.c_str(),
                       steady ? "a steady rate" : "births not at a steady rate, their mean",
                       out.rate);
         out.approximate = line;
+        if (out.delay > 0.0) {
+            char at[48];
+            std::snprintf(at, sizeof(at), ", from %.2f s", out.delay);
+            out.approximate += at;
+        }
         return out;
     }
     out.steady = true;
@@ -1773,7 +2010,7 @@ SpawnReading BurstsOf(const corn_read::EffectModel& model, const corn_read::Laye
 /// still host's.
 bool BirthsFollowEmitter(const corn_read::EffectModel& model, const corn_read::Layer& layer,
                          u32 depth = 0) {
-    if (depth > 4)
+    if (depth > corn_dag::kMostSpawners)
         return false;
     for (const i32 e : layer.parentEvents) {
         if (e < 0 || static_cast<std::size_t>(e) >= model.eventSlots.size())
@@ -1798,7 +2035,7 @@ bool BirthsFollowEmitter(const corn_read::EffectModel& model, const corn_read::L
 /// (`corn_dag::Calmed`): its births are read without it.
 std::string SpawnersCalmed(const corn_read::EffectModel& model, const corn_read::Layer& layer,
                            u32 depth = 0) {
-    if (depth > 4)
+    if (depth > corn_dag::kMostSpawners)
         return {};
     for (const i32 e : layer.parentEvents) {
         if (e < 0 || static_cast<std::size_t>(e) >= model.eventSlots.size())
@@ -1815,7 +2052,14 @@ std::string SpawnersCalmed(const corn_read::EffectModel& model, const corn_read:
     return {};
 }
 
-SpawnReading ReadSpawn(const corn_read::EffectModel& model, const corn_read::Layer& layer) {
+// What a spawner that kicks nothing is read as, standing and flying (a trail
+// by distance is read both ways, D§7.4).
+constexpr const char* kSpawnsNothingStill =
+    "its spawner spawns nothing while its emitter stands still";
+constexpr const char* kSpawnsNothingFlying = "its spawner spawns nothing as its emitter flies";
+
+SpawnReading ReadSpawn(const corn_read::EffectModel& model, const corn_read::Layer& layer,
+                       f64 speed) {
     SpawnReading out;
     if (layer.parentEvents.size() != 1)
         return BurstsOf(model, layer,
@@ -1833,9 +2077,6 @@ SpawnReading ReadSpawn(const corn_read::EffectModel& model, const corn_read::Lay
     const corn_read::Layer& spawner = model.layers[static_cast<std::size_t>(slot.parentLayer)];
     constexpr u32 kFrames = 180;
     const f64 dt = 1.0 / 30.0;
-    // A spawner that births per distance its emitter moves (P2.4).
-    constexpr const char* kStill =
-        "its spawner spawns nothing while its emitter stands still (a trail, P2.4)";
     // When the spawner is born: once, at the start or when its own spawner
     // kicks it (a delayed squirt, P2.5); more often is P2.5's.
     std::string bornWhy;
@@ -1855,6 +2096,7 @@ SpawnReading ReadSpawn(const corn_read::EffectModel& model, const corn_read::Lay
         unread = "its spawner's birth is not read (" + bornWhy + ")";
     else if (instances == 0)
         unread = "its spawner is not born in six seconds on a still emitter";
+    out.unborn = !born.empty() && instances == 0;
     if (!unread.empty()) {
         instances = 1;
         first = 0;
@@ -1868,8 +2110,8 @@ SpawnReading ReadSpawn(const corn_read::EffectModel& model, const corn_read::Lay
     // The spawner from its birth, frame by frame, a second past the window:
     // one that lives six seconds from a frame it is handed none of still
     // dies in it.
-    const SpawnerKicks kicks =
-        StepSpawner(model, spawner, slot, first, first + kFrames + 30, 0x5EEDull, share);
+    const SpawnerKicks kicks = StepSpawner(model, spawner, slot, first, first + kFrames + 30,
+                                           0x5EEDull, share, kNeverStops, speed);
     if (!kicks.why.empty()) {
         out.why = kicks.why;
         return out;
@@ -1890,7 +2132,7 @@ SpawnReading ReadSpawn(const corn_read::EffectModel& model, const corn_read::Lay
     for (const u32 b : births)
         all += b;
     if (all == 0) {
-        out.why = kStill;
+        out.why = speed == 0.0 ? kSpawnsNothingStill : kSpawnsNothingFlying;
         return out;
     }
     // Births that end (its first @p end steps): a burst when they come within
@@ -1913,9 +2155,9 @@ SpawnReading ReadSpawn(const corn_read::EffectModel& model, const corn_read::Lay
             constexpr u32 kDraws = 8;
             u64 drawn = 0;
             for (u32 d = 0; d < kDraws; ++d) {
-                const SpawnerKicks k = StepSpawner(model, spawner, slot, first,
-                                                   first + static_cast<u32>(end), 0x5EEDull + 1 + d,
-                                                   share);
+                const SpawnerKicks k =
+                    StepSpawner(model, spawner, slot, first, first + static_cast<u32>(end),
+                                0x5EEDull + 1 + d, share, kNeverStops, speed);
                 drawn += k.atBirth;
                 for (const u32 n : k.frames)
                     drawn += n;
@@ -1935,9 +2177,9 @@ SpawnReading ReadSpawn(const corn_read::EffectModel& model, const corn_read::Lay
         constexpr u32 kDraws = 8;
         std::vector<f64> mean(std::min(end, births.size()), 0.0);
         for (u32 d = 0; d < kDraws && !mean.empty(); ++d) {
-            const SpawnerKicks k = StepSpawner(model, spawner, slot, first,
-                                               first + static_cast<u32>(end), 0x5EEDull + 1 + d,
-                                               share);
+            const SpawnerKicks k =
+                StepSpawner(model, spawner, slot, first, first + static_cast<u32>(end),
+                            0x5EEDull + 1 + d, share, kNeverStops, speed);
             mean[0] += k.atBirth / static_cast<f64>(kDraws);
             for (std::size_t f = 0; f < mean.size() && f < k.frames.size(); ++f)
                 mean[f] += k.frames[f] / static_cast<f64>(kDraws);
@@ -1951,8 +2193,11 @@ SpawnReading ReadSpawn(const corn_read::EffectModel& model, const corn_read::Lay
             owed -= series.back();
             drawn += series.back();
         }
-        // The runtime's spawner first emits two frames in (B4's 2 dt).
-        if (std::vector<std::pair<f64, u32>> keys = Bursts(series, out.delay + 2.0 * dt);
+        // The runtime's spawner first emits two frames in (B4's 2 dt). A
+        // trail flown is a rate over its span however few its frames.
+        if (std::vector<std::pair<f64, u32>> keys = speed > 0.0
+                                                        ? std::vector<std::pair<f64, u32>>{}
+                                                        : Bursts(series, out.delay + 2.0 * dt);
             !keys.empty()) {
             out.squirts = std::move(keys);
             out.burst = static_cast<u32>(drawn);
@@ -2043,6 +2288,98 @@ SpawnReading ReadSpawn(const corn_read::EffectModel& model, const corn_read::Lay
     return out;
 }
 
+std::optional<f64> RippleSpacing(const std::vector<f64>& profile) {
+    if (profile.size() < 2)
+        return std::nullopt;
+    if (!(*std::max_element(profile.begin(), profile.end()) > 0.0))
+        return std::nullopt;
+    // The light r widths from the centre: linear between the samples, none
+    // past the quad's edge at ½.
+    const f64 last = static_cast<f64>(profile.size() - 1);
+    const auto light = [&](f64 r) {
+        const f64 x = r * 2.0 * last;
+        if (x >= last)
+            return x > last ? 0.0 : profile.back();
+        const std::size_t i = static_cast<std::size_t>(x);
+        return profile[i] + (profile[i + 1] - profile[i]) * (x - static_cast<f64>(i));
+    };
+    // Along a row spaced s apart, over one spacing: its swing over its peak.
+    const auto ripple = [&](f64 s) {
+        constexpr int kAlong = 48;
+        const int reach = static_cast<int>(std::ceil(0.5 / s)) + 1;
+        f64 lo = std::numeric_limits<f64>::infinity(), hi = 0.0;
+        for (int j = 0; j < kAlong; ++j) {
+            const f64 x = s * j / kAlong;
+            f64 sum = 0.0;
+            for (int k = -reach; k <= reach; ++k)
+                sum += light(std::abs(x - k * s));
+            lo = std::min(lo, sum);
+            hi = std::max(hi, sum);
+        }
+        return hi > 0.0 ? (hi - lo) / hi : 1.0;
+    };
+    // The widest below which every spacing keeps within Rule A.
+    constexpr f64 kStep = 0.01;
+    f64 widest = kStep;
+    for (int i = 1; i <= 200 && ripple(i * kStep) <= 0.1; ++i)
+        widest = i * kStep;
+    return widest;
+}
+
+namespace {
+
+/// `RippleSpacing` of a soft round sprite: light falling off as a normal
+/// curve a sixth of the width wide, near none at the quad's edge.
+f64 SoftSpacing() {
+    static const f64 spacing = [] {
+        std::vector<f64> profile;
+        for (int i = 0; i <= 32; ++i) {
+            const f64 r = i / 64.0, sigma = 1.0 / 6.0;
+            profile.push_back(std::exp(-r * r / (2.0 * sigma * sigma)));
+        }
+        return RippleSpacing(profile).value_or(0.25);
+    }();
+    return spacing;
+}
+
+} // namespace
+
+Births::Stopped ReadStop(const corn_read::EffectModel& model, const corn_read::Layer& layer,
+                         std::string& why) {
+    // The reader steps `effect.age` to its frame's end, and the runtime the
+    // viewer plays is handed it at the frame's start: what the root's
+    // timeline kicks comes a frame sooner here, so the runtime's stop on
+    // frame S is the reader's on S − 1.
+    constexpr u32 kStop = 59, kAfter = 150;
+    Births::Stopped out;
+    std::vector<u32> births = BirthFrames(model, layer, kStop + kAfter, why, nullptr, kStop);
+    if (births.size() <= kStop)
+        return out;
+    births.erase(births.begin(), births.begin() + kStop);
+    // A frame's births shown on that frame of the clip that stops it: keyed
+    // half a frame into it, which the clip's first crossing takes (it starts
+    // a frame behind its playhead).
+    out.squirts = Bursts(births, 0.5 / 30.0);
+    if (!out.squirts.empty())
+        return out;
+    u64 total = 0;
+    std::size_t first = births.size(), last = 0;
+    for (std::size_t f = 0; f < births.size(); ++f)
+        if (births[f] != 0) {
+            total += births[f];
+            first = std::min(first, f);
+            last = f;
+        }
+    if (total == 0)
+        return out;
+    // Births to the reading's last second run on to the clip's end.
+    const f64 span = static_cast<f64>(last + 1 - first) / 30.0;
+    out.rate = static_cast<f32>(static_cast<f64>(total) / span);
+    out.delay = (0.5 + static_cast<f64>(first)) / 30.0;
+    out.lasts = births.size() - last <= 30 ? 0.0 : span;
+    return out;
+}
+
 std::vector<AttributeWrite> GameAttributes() {
     // A 5 × 5 patch of 128-unit tiles is 6.4 simulation units on a side.
     return {
@@ -2058,6 +2395,593 @@ std::vector<AttributeWrite> GameAttributes() {
         {"Weather.EmissionRate", {1, 0, 0, 0}},
     };
 }
+
+namespace {
+
+// ---------------------------------------------------------------------------
+// The bake (D§12.4): an immortal layer of few particles as quads on bones,
+// keyed over a global loop, its children riding each particle.
+// ---------------------------------------------------------------------------
+
+/// The most particles a layer may keep to be baked.
+constexpr u32 kBakeMost = 8;
+
+/// The fields one billboard renderer draws a particle with.
+struct DrawnFields {
+    std::string position, size, color, rotation, cell, axis0, axis1;
+};
+
+DrawnFields DrawnBy(const corn_read::Renderer& r) {
+    DrawnFields f;
+    f.position = InputField(r, 0);
+    f.size = InputField(r, 1);
+    f.color = InputField(r, 0, "Color");
+    f.rotation = InputField(r, 6);
+    f.cell = InputField(r, 0, "TextureID");
+    f.axis0 = corn_dag::AxisField(r, 0);
+    f.axis1 = corn_dag::AxisField(r, 1);
+    return f;
+}
+
+/// The longest loop a baked stream may key, in frames: two minutes.
+constexpr u64 kBakeLongest = 3600;
+
+/// The frames a stream drawn from @p fields of particle @p i repeats every:
+/// their loops' least common multiple (0: every one still).
+u64 LoopOf(const corn_dag::BakeReading& reading, std::size_t i,
+           std::initializer_list<const std::string*> fields) {
+    u64 loop = 0;
+    for (const std::string* name : fields)
+        for (std::size_t f = 0; f < reading.fields.size(); ++f)
+            if (!name->empty() && reading.fields[f] == *name) {
+                const u64 own = reading.particles[i].loops[f];
+                if (own != 0)
+                    loop = loop == 0 ? own : std::lcm(loop, own);
+            }
+    return loop;
+}
+
+/// What the bake reads of a layer it takes.
+struct BakePlan {
+    u32 kept = 0;
+    corn_dag::BakeReading reading;
+    /// The reading with each colour field the team's times one of its own
+    /// (P1.2) as that colour, which the material's team layer takes.
+    std::optional<corn_dag::BakeReading> team;
+    /// Per field: the team's times its colour, and that colour's miss over
+    /// its peak (`TeamMiss`, 0 within 2%); none where it is not the team's.
+    std::vector<std::optional<f64>> teamFields;
+    /// A colour field reads the team other than as a factor.
+    bool teamOther = false;
+    /// Its spawner is born this late (seconds), which the loop loses.
+    f64 late = 0.0;
+};
+
+/// The bake of @p layer, when it takes it: every renderer a billboard facing
+/// the camera or a plane, at most `kBakeMost` particles born once that never
+/// die, and every field drawn repeating on a loop. What its particles kick
+/// as they fly is read at @p speed sim units a second.
+std::optional<BakePlan> PlanBake(const corn_read::EffectModel& model, const corn_read::Layer& layer,
+                                 const std::array<f32, 4>& playedTeam, f64 speed) {
+    std::vector<std::string> fields, angles;
+    bool drawn = false;
+    for (const corn_read::Renderer& r : layer.renderers) {
+        if (!r.enabled)
+            continue;
+        if (r.cls != corn_read::RendererClass::Billboard ||
+            (r.billboardMode != 0 && r.billboardMode != 1 && r.billboardMode != 5))
+            return std::nullopt;
+        drawn = true;
+        const DrawnFields f = DrawnBy(r);
+        if (r.billboardMode == 5 && (f.axis0.empty() || f.axis1.empty()))
+            return std::nullopt;
+        for (const std::string* s :
+             {&f.position, &f.size, &f.color, &f.rotation, &f.cell, &f.axis0, &f.axis1})
+            if (!s->empty() && std::find(fields.begin(), fields.end(), *s) == fields.end())
+                fields.push_back(*s);
+        if (!f.rotation.empty())
+            angles.push_back(f.rotation);
+    }
+    if (!drawn || !corn_dag::Immortal(model, layer))
+        return std::nullopt;
+    const SpawnReading spawn = ReadSpawn(model, layer);
+    const u32 kept =
+        spawn.stops > 0.0 ? spawn.started : (spawn.burst > 0 ? spawn.burst : spawn.started);
+    if (!spawn.steady || (spawn.rate > 0.0 && spawn.stops <= 0.0) || kept == 0 || kept > kBakeMost)
+        return std::nullopt;
+    BakePlan plan;
+    plan.kept = kept;
+    // Born when its spawner first hands it out: a squirt's time carries the
+    // two frames a kick from a step shows late (B4).
+    plan.late = spawn.squirts.empty() ? spawn.delay : spawn.squirts.front().first;
+    plan.reading = corn_dag::ReadBake(model, layer, kept, fields, angles, plan.late, speed);
+    if (!plan.reading.why.empty())
+        return std::nullopt;
+    // A stream two fields draw loops on both their loops.
+    for (const corn_read::Renderer& r : layer.renderers) {
+        if (!r.enabled)
+            continue;
+        const DrawnFields f = DrawnBy(r);
+        for (std::size_t i = 0; i < plan.reading.particles.size(); ++i)
+            for (const u64 loop : {LoopOf(plan.reading, i, {&f.size, &f.axis1}),
+                                   LoopOf(plan.reading, i, {&f.axis0, &f.axis1})})
+                if (loop > kBakeLongest)
+                    return std::nullopt;
+    }
+    // The team's colour, field by field (P1.2): read white and blue, a colour
+    // is the team's times its own where each reading is the white one times
+    // its team; otherwise read lane by lane, as `TeamTimes`.
+    bool declared = false;
+    for (const corn_read::Attribute& a : model.attributes)
+        declared = declared || a.name == "Game.TeamColor";
+    if (declared) {
+        const std::size_t index = static_cast<std::size_t>(&layer - model.layers.data());
+        const auto readAs = [&](const std::array<f32, 4>& team) {
+            corn_read::EffectModel m = model;
+            for (corn_read::Attribute& a : m.attributes)
+                if (a.name == "Game.TeamColor")
+                    a.value = team;
+            return corn_dag::ReadBake(m, m.layers[index], kept, fields, angles, plan.late, speed);
+        };
+        // Read as the played one is: its particles, and each field's values.
+        const auto shaped = [&](const corn_dag::BakeReading& r) {
+            if (!r.why.empty() || r.particles.size() != plan.reading.particles.size())
+                return false;
+            for (std::size_t i = 0; i < r.particles.size(); ++i)
+                for (std::size_t f = 0; f < fields.size(); ++f)
+                    if (r.particles[i].values[f].size() !=
+                        plan.reading.particles[i].values[f].size())
+                        return false;
+            return true;
+        };
+        const corn_dag::BakeReading white = readAs(kTeamWhite);
+        const corn_dag::BakeReading blue = readAs(kPlayerTwo);
+        std::optional<corn_dag::BakeReading> lanes;
+        bool readLanes = false;
+        // A field the team reaches that no renderer colours keeps any from it.
+        bool other = false;
+        std::vector<std::optional<f64>> taken(fields.size());
+        corn_dag::BakeReading team = plan.reading;
+        const bool readable = shaped(white) && shaped(blue);
+        for (std::size_t f = 0; f < fields.size() && readable && !other; ++f) {
+            bool colour = false, reads = false;
+            for (const corn_read::Renderer& r : layer.renderers)
+                colour = colour || (r.enabled && DrawnBy(r).color == fields[f]);
+            for (std::size_t i = 0; i < blue.particles.size(); ++i) {
+                const auto& w = white.particles[i].values[f];
+                const auto& b = blue.particles[i].values[f];
+                for (std::size_t k = 0; k < w.size(); ++k)
+                    for (std::size_t l = 0; l < 4; ++l)
+                        reads = reads || std::abs(w[k][l] - b[k][l]) > 1e-6;
+            }
+            if (!reads)
+                continue;
+            if (!colour) {
+                other = true;
+                break;
+            }
+            const auto miss = [&](const corn_dag::BakeReading& c) {
+                TeamMiss m;
+                for (std::size_t i = 0; i < c.particles.size(); ++i) {
+                    const auto& w = c.particles[i].values[f];
+                    for (std::size_t k = 0; k < w.size(); ++k)
+                        m.Add(w[k], plan.reading.particles[i].values[f][k],
+                              blue.particles[i].values[f][k], playedTeam);
+                }
+                return m;
+            };
+            TeamMiss best = miss(white);
+            const corn_dag::BakeReading* chosen = &white;
+            if (!best.Exact()) {
+                if (!readLanes) {
+                    readLanes = true;
+                    std::array<corn_dag::BakeReading, 3> by;
+                    bool all = true;
+                    for (std::size_t k = 0; k < 3 && all; ++k) {
+                        by[k] = readAs(kTeamLanes[k]);
+                        all = shaped(by[k]);
+                    }
+                    if (all) {
+                        lanes = std::move(by[0]);
+                        for (std::size_t i = 0; i < lanes->particles.size(); ++i)
+                            for (std::size_t g = 0; g < fields.size(); ++g)
+                                for (std::size_t k = 0; k < lanes->particles[i].values[g].size();
+                                     ++k)
+                                    for (std::size_t l = 1; l < 3; ++l)
+                                        lanes->particles[i].values[g][k][l] =
+                                            by[l].particles[i].values[g][k][l];
+                    }
+                }
+                if (lanes)
+                    if (const TeamMiss m = miss(*lanes); m.off / m.peak < best.off / best.peak) {
+                        best = m;
+                        chosen = &*lanes;
+                    }
+            }
+            if (!best.Exact() && !best.Near()) {
+                plan.teamOther = true;
+                continue;
+            }
+            taken[f] = best.Lost();
+            for (std::size_t i = 0; i < team.particles.size(); ++i) {
+                team.particles[i].values[f] = chosen->particles[i].values[f];
+                team.particles[i].loops[f] = chosen->particles[i].loops[f];
+            }
+        }
+        if (other) {
+            plan.teamOther = true;
+        } else if (std::any_of(taken.begin(), taken.end(),
+                               [](const std::optional<f64>& t) { return t.has_value(); })) {
+            plan.team = std::move(team);
+            plan.teamFields = std::move(taken);
+        }
+    }
+    return plan;
+}
+
+/// The sprites of a layer @p plan takes, one per particle and renderer.
+LayerFit BakeSprites(const corn_read::Layer& layer,
+                     const std::vector<const corn_read::Renderer*>& billboards,
+                     const BakePlan& plan, const std::function<void(std::string)>& ledger) {
+    LayerFit fit;
+    fit.layer = layer.name;
+    const corn_dag::BakeReading& reading = plan.team ? *plan.team : plan.reading;
+    const auto column = [&](const std::string& field) -> i32 {
+        for (std::size_t f = 0; f < reading.fields.size(); ++f)
+            if (!field.empty() && reading.fields[f] == field)
+                return static_cast<i32>(f);
+        return -1;
+    };
+    // In the effect's frame, which the sprite's frame bone is: the reading
+    // as it is (a record's offset turns because its reading is turned back,
+    // `TurnedBack`, which a bake's is not).
+    const auto framed = [](f64 x, f64 y, f64 z) {
+        return Vector3f{static_cast<f32>(x), static_cast<f32>(y), static_cast<f32>(z)};
+    };
+    using V = std::array<f64, 3>;
+    const auto cross3 = [](const V& a, const V& b) {
+        return V{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+    };
+    const auto length = [](const V& a) {
+        return std::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+    };
+    const auto unit = [&](const V& a) {
+        const f64 l = length(a);
+        return l > 1e-12 ? V{a[0] / l, a[1] / l, a[2] / l} : V{0.0, 0.0, 0.0};
+    };
+    // The rotation whose columns are @p x, @p y and @p z.
+    const auto fromAxes = [](const Vector3f& x, const Vector3f& y, const Vector3f& z) {
+        const f32 m00 = x.x, m10 = x.y, m20 = x.z, m01 = y.x, m11 = y.y, m21 = y.z, m02 = z.x,
+                  m12 = z.y, m22 = z.z;
+        const f32 trace = m00 + m11 + m22;
+        Quaternion q{0.0f, 0.0f, 0.0f, 1.0f};
+        if (trace > 0.0f) {
+            const f32 s = 0.5f / std::sqrt(trace + 1.0f);
+            q = {(m21 - m12) * s, (m02 - m20) * s, (m10 - m01) * s, 0.25f / s};
+        } else if (m00 > m11 && m00 > m22) {
+            const f32 s = 2.0f * std::sqrt(1.0f + m00 - m11 - m22);
+            q = {0.25f * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s};
+        } else if (m11 > m22) {
+            const f32 s = 2.0f * std::sqrt(1.0f + m11 - m00 - m22);
+            q = {(m01 + m10) / s, 0.25f * s, (m12 + m21) / s, (m02 - m20) / s};
+        } else {
+            const f32 s = 2.0f * std::sqrt(1.0f + m22 - m00 - m11);
+            q = {(m02 + m20) / s, (m12 + m21) / s, 0.25f * s, (m10 - m01) / s};
+        }
+        return q;
+    };
+    std::vector<f32> periods;
+    f64 hueOff = 0.0;
+    bool cellMoves = false, clamped = false;
+    for (const corn_read::Renderer* r : billboards) {
+        const DrawnFields f = DrawnBy(*r);
+        const i32 pos = column(f.position), size = column(f.size), color = column(f.color),
+                  rotation = column(f.rotation), cell = column(f.cell), a0 = column(f.axis0),
+                  a1 = column(f.axis1);
+        const bool plane = r->billboardMode == 5;
+        const bool additive = r->blend == corn_read::Blend::Add;
+        const bool inert = r->blend == corn_read::Blend::NoAlphaAdd;
+        for (std::size_t i = 0; i < reading.particles.size(); ++i) {
+            const corn_dag::BakeReading::Particle& p = reading.particles[i];
+            const auto at = [&](i32 c, u64 frame) -> corn_dag::Lanes {
+                return c < 0 ? corn_dag::Lanes{} : p.At(static_cast<std::size_t>(c), frame);
+            };
+            // Each stream over its own loop: the frames its fields repeat on.
+            const auto keyed = [&](std::initializer_list<const std::string*> from, auto& loop,
+                                   auto value) {
+                const u64 frames = LoopOf(reading, i, from);
+                loop.period = static_cast<f32>(static_cast<f64>(frames) * reading.step);
+                if (frames > 0)
+                    periods.push_back(loop.period);
+                for (u64 k = 0; k < std::max<u64>(frames, 1); ++k)
+                    loop.keys.push_back(value(k));
+            };
+            cross::Sc2BakedSprite s;
+            s.facing = plane                   ? cross::Sc2BakedSprite::Facing::Plane
+                       : r->billboardMode == 1 ? cross::Sc2BakedSprite::Facing::Eye
+                                               : cross::Sc2BakedSprite::Facing::View;
+            keyed({&f.position}, s.position, [&](u64 k) {
+                const corn_dag::Lanes x = at(pos, k);
+                return framed(x[0], x[1], x[2]);
+            });
+            // A plane: its width normalize(Axis0 × Axis1), its height Axis1 ×
+            // width at |Axis1| times the size, turned the other way
+            // (`CPlanarBillboarderQuad::Align`).
+            const auto planeAxes = [&](u64 k, V& w, V& h, f64& tall) {
+                const corn_dag::Lanes l0 = at(a0, k), l1 = at(a1, k);
+                const V v0{l0[0], l0[1], l0[2]}, v1{l1[0], l1[1], l1[2]};
+                w = unit(cross3(v0, v1));
+                if (length(w) < 0.5) {
+                    const bool fromX = std::abs(v1[2]) > 0.9 * length(v1);
+                    w = unit(cross3(v1, fromX ? V{1.0, 0.0, 0.0} : V{0.0, 0.0, 1.0}));
+                }
+                h = unit(cross3(v1, w));
+                tall = length(v1);
+            };
+            const bool two = size >= 0 && reading.widths[static_cast<std::size_t>(size)] >= 2;
+            keyed({&f.size, plane ? &f.axis1 : &f.size}, s.size, [&](u64 k) {
+                const corn_dag::Lanes sz = at(size, k);
+                f64 sy = std::max(two ? sz[1] : sz[0], 0.0);
+                if (plane) {
+                    V w, h;
+                    f64 tall = 1.0;
+                    planeAxes(k, w, h, tall);
+                    sy *= tall;
+                }
+                return Vector2f{static_cast<f32>(std::max(sz[0], 0.0)), static_cast<f32>(sy)};
+            });
+            keyed({&f.rotation}, s.rotation, [&](u64 k) {
+                const f64 turn = rotation >= 0 ? at(rotation, k)[0] : 0.0;
+                return static_cast<f32>(plane ? -turn : turn);
+            });
+            if (plane)
+                keyed({&f.axis0, &f.axis1}, s.turn, [&](u64 k) {
+                    V w, h;
+                    f64 tall = 1.0;
+                    planeAxes(k, w, h, tall);
+                    const V n = cross3(w, h);
+                    return fromAxes(framed(n[0], n[1], n[2]), framed(w[0], w[1], w[2]),
+                                    framed(h[0], h[1], h[2]));
+                });
+            // The colour as it shows: sRGB-encoded, an additive layer's alpha
+            // too (D§10.6), a blended one's clamped; then the hue it keeps,
+            // weighed by what shows, and its brightness along it.
+            std::vector<V> shown;
+            std::vector<f64> alpha;
+            {
+                cross::Sc2Loop<f32> frames;
+                keyed({&f.color}, frames, [&](u64 k) {
+                    const corn_dag::Lanes c =
+                        color >= 0 ? at(color, k) : corn_dag::Lanes{1, 1, 1, 1};
+                    shown.push_back({EncodeSrgb(c[0]), EncodeSrgb(c[1]), EncodeSrgb(c[2])});
+                    alpha.push_back(inert      ? 1.0
+                                    : additive ? EncodeSrgb(c[3])
+                                               : std::clamp(c[3], 0.0, 1.0));
+                    clamped = clamped || (!inert && !additive && c[3] > 1.0 + 1e-6);
+                    return 0.0f;
+                });
+                s.brightness.period = s.alpha.period = frames.period;
+            }
+            V hue{0.0, 0.0, 0.0};
+            for (std::size_t k = 0; k < shown.size(); ++k)
+                for (std::size_t l = 0; l < 3; ++l)
+                    hue[l] += shown[k][l] * std::max(alpha[k], 0.0);
+            const f64 top = std::max({hue[0], hue[1], hue[2]});
+            hue = top > 0.0 ? V{hue[0] / top, hue[1] / top, hue[2] / top} : V{1.0, 1.0, 1.0};
+            const f64 hh = hue[0] * hue[0] + hue[1] * hue[1] + hue[2] * hue[2];
+            f64 peak = 1e-9;
+            for (std::size_t k = 0; k < shown.size(); ++k)
+                for (std::size_t l = 0; l < 3; ++l)
+                    peak = std::max(peak, shown[k][l] * alpha[k]);
+            for (std::size_t k = 0; k < shown.size(); ++k) {
+                const f64 m = std::max(
+                    0.0, (shown[k][0] * hue[0] + shown[k][1] * hue[1] + shown[k][2] * hue[2]) / hh);
+                for (std::size_t l = 0; l < 3; ++l)
+                    hueOff = std::max(hueOff, std::abs(shown[k][l] - m * hue[l]) * alpha[k] / peak);
+                s.brightness.keys.push_back(static_cast<f32>(m));
+                s.alpha.keys.push_back(static_cast<f32>(alpha[k]));
+            }
+            s.color = {static_cast<f32>(hue[0]), static_cast<f32>(hue[1]),
+                       static_cast<f32>(hue[2])};
+            // The atlas cell: one held over its loop, or its first.
+            if (r->atlas && r->atlasX > 0 && r->atlasY > 0 && cell >= 0) {
+                const u32 cells = r->atlasX * r->atlasY;
+                const auto index = [&](u64 k) {
+                    const f64 v = std::abs(at(cell, k)[0]);
+                    return static_cast<u32>(std::clamp(std::floor(v), 0.0, cells - 1.0));
+                };
+                const u32 c0 = index(0);
+                for (u64 k = 1; k < p.loops[static_cast<std::size_t>(cell)]; ++k)
+                    cellMoves = cellMoves || index(k) != c0;
+                const f32 du = 1.0f / static_cast<f32>(r->atlasX),
+                          dv = 1.0f / static_cast<f32>(r->atlasY);
+                const f32 u0 = static_cast<f32>(c0 % r->atlasX) * du,
+                          v0 = static_cast<f32>(c0 / r->atlasX) * dv;
+                s.cell = {u0, v0, u0 + du, v0 + dv};
+            }
+            // The look, as a record's (`FitEffect`).
+            s.look.texture = r->diffuse;
+            switch (r->blend) {
+            case corn_read::Blend::Add:
+                s.look.blend = m3::BlendMode::AlphaAdd;
+                break;
+            case corn_read::Blend::NoAlphaAdd:
+                s.look.blend = m3::BlendMode::Add;
+                break;
+            case corn_read::Blend::Blend:
+            case corn_read::Blend::BlendAdd:
+                s.look.blend = m3::BlendMode::AlphaBlend;
+                break;
+            default:
+                s.look.blend = m3::BlendMode::Opaque;
+                break;
+            }
+            s.look.priority = r->drawOrder;
+            s.look.softness = r->softParticles ? std::max(r->softDistance, 0.0f) : 0.0f;
+            s.look.teamGlow = plan.team && color >= 0 &&
+                              plan.teamFields[static_cast<std::size_t>(color)].has_value();
+            fit.sprites.push_back(std::move(s));
+        }
+    }
+    std::sort(periods.begin(), periods.end());
+    periods.erase(std::unique(periods.begin(), periods.end(),
+                              [](f32 a, f32 b) { return std::abs(a - b) < 1e-4f; }),
+                  periods.end());
+    std::string loops;
+    for (const f32 period : periods) {
+        char one[24];
+        std::snprintf(one, sizeof(one), "%s%.2f s", loops.empty() ? "" : ", ", period);
+        loops += one;
+    }
+    ledger("lifetime: lives until killed: " + std::to_string(plan.kept) +
+           (periods.empty()
+                ? std::string(" baked as still quads on bones (D§12.4)")
+                : " baked as quads on bones, keyed over global loops of " + loops + " (D§12.4)"));
+    bool intro = false, killed = false;
+    for (const corn_dag::BakeReading::Particle& p : reading.particles) {
+        intro = intro || p.intro;
+        killed = killed || p.killedOnStop;
+    }
+    if (intro)
+        ledger("lifetime: its first seconds are not its loop: they are lost, the loop plays from "
+               "the start");
+    ledger(killed ? "lifetime: killed at the stop: hidden in the clips the guide has the effect "
+                    "off in, its fade lost"
+                  : "lifetime: never killed in the source: hidden in the clips the guide has the "
+                    "effect off in");
+    if (plan.late > 0.1)
+        ledger("spawn timing: born late in the source: the bake shows it from the start");
+    if (!reading.followsEmitter)
+        ledger("position: the source's stay where they are born; the bake follows its host");
+    if (plan.team) {
+        f64 off = 0.0;
+        for (const std::optional<f64>& t : plan.teamFields)
+            off = std::max(off, t.value_or(0.0));
+        ledger(TeamLine(off));
+    }
+    if (plan.teamOther)
+        ledger("colour: reads the team colour other than as a factor: player one's");
+    if (hueOff > 0.02) {
+        char line[128];
+        std::snprintf(line, sizeof(line),
+                      "colour: its hue changes over the loop: one hue, off by %.2f of its peak",
+                      hueOff);
+        ledger(line);
+    }
+    if (clamped)
+        ledger("alpha: above 1 on a blended layer, clamped");
+    if (cellMoves)
+        ledger("atlas: the cell changes over the loop: its first");
+    return fit;
+}
+
+/// What the effect's stop does to the records @p renderer draws (D§14.4): the
+/// reading's factors as they show (the colour's sRGB-encoded, as the vertex
+/// colour is; the coverage as the blend reads it, encoded where an additive
+/// blend shows rgb·α, none where it never reads α), a key a step from the
+/// stop, those a line through their neighbours draws within a byte's step
+/// dropped.
+Fade FadeOf(const corn_read::EffectModel& model, const corn_read::Layer& layer,
+            const corn_read::Renderer& renderer, const std::string& field,
+            const std::function<void(std::string)>& ledger) {
+    Fade fade;
+    const corn_dag::FadeReading reading = corn_dag::ReadFade(model, layer, field);
+    if (reading.factor.empty())
+        return fade;
+    if (renderer.diffuse.empty()) {
+        ledger("colour: fades as the effect stops, drawn untextured: no material layer to key, "
+               "not carried (D§14.4)");
+        return fade;
+    }
+    const bool additive = renderer.blend == corn_read::Blend::Add;
+    const bool inert = renderer.blend == corn_read::Blend::NoAlphaAdd;
+    std::vector<f64> times{0.0};
+    std::vector<f32> colour{1.0f}, coverage{1.0f};
+    f64 hue = 0.0;
+    for (std::size_t k = 0; k < reading.factor.size(); ++k) {
+        const corn_dag::Lanes& f = reading.factor[k];
+        const f64 rgb = reading.width >= 3 ? (f[0] + f[1] + f[2]) / 3.0 : f[0];
+        if (reading.width >= 3)
+            for (std::size_t l = 0; l < 3; ++l)
+                hue = std::max(hue, std::abs(f[l] - rgb));
+        const f64 a = reading.width >= 4 ? std::clamp(f[3], 0.0, 1.0) : 1.0;
+        times.push_back(static_cast<f64>(k + 1) * reading.step);
+        colour.push_back(static_cast<f32>(EncodeSrgb(std::clamp(rgb, 0.0, 1.0))));
+        coverage.push_back(static_cast<f32>(inert ? 1.0 : additive ? EncodeSrgb(a) : a));
+    }
+    constexpr f32 kByte = 1.0f / 255.0f;
+    // When each has settled on its last value, and the keys to then.
+    f64 lasts = 0.0;
+    const auto keys = [&](const std::vector<f32>& v) {
+        std::vector<std::pair<f64, f32>> out;
+        std::size_t end = v.size() - 1;
+        while (end > 0 && std::abs(v[end - 1] - v.back()) <= kByte)
+            --end;
+        if (end == 0)
+            return out;
+        lasts = std::max(lasts, times[end]);
+        out.emplace_back(times[0], v[0]);
+        for (std::size_t a = 0; a < end;) {
+            std::size_t b = a + 1;
+            for (std::size_t c = a + 2; c <= end; ++c) {
+                bool fits = true;
+                for (std::size_t m = a + 1; m < c && fits; ++m) {
+                    const f64 t = (times[m] - times[a]) / (times[c] - times[a]);
+                    fits = std::abs(v[a] + (v[c] - v[a]) * t - v[m]) <= kByte;
+                }
+                if (!fits)
+                    break;
+                b = c;
+            }
+            out.emplace_back(times[b], v[b]);
+            a = b;
+        }
+        return out;
+    };
+    fade.colour = keys(colour);
+    fade.coverage = keys(coverage);
+    if (fade.colour.empty() && fade.coverage.empty())
+        return fade;
+    const f32 to = std::min(fade.colour.empty() ? 1.0f : fade.colour.back().second,
+                            fade.coverage.empty() ? 1.0f : fade.coverage.back().second);
+    char line[224];
+    if (lasts <= reading.step + 1e-9 && to <= kByte)
+        std::snprintf(line, sizeof line,
+                      "colour: killed as the effect stops: its own material steps to 0 from the "
+                      "start of each clip the guide has the effect off in (D§14.4)");
+    else
+        std::snprintf(line, sizeof line,
+                      "colour: fades over %.2f s to %.2f as the effect stops: its own material "
+                      "keyed from the start of each clip the guide has the effect off in (D§14.4)",
+                      lasts, static_cast<f64>(to));
+    ledger(line);
+    if (hue > 0.02) {
+        std::snprintf(line, sizeof line,
+                      "colour: the stop changes its hue, off by %.2f: faded by its mean", hue);
+        ledger(line);
+    }
+    if (reading.spread > 0.05) {
+        std::snprintf(line, sizeof line,
+                      "colour: the fade differs between particles, by up to %.2f: their mean",
+                      reading.spread);
+        ledger(line);
+    }
+    return fade;
+}
+
+/// Where a trail's speed comes from, for the ledger.
+std::string SpeedSource(const TrailSpeed& trail) {
+    char line[200];
+    if (trail.named.empty())
+        std::snprintf(line, sizeof line, "the nominal %.0f units a second", trail.nominal);
+    else
+        std::snprintf(line, sizeof line,
+                      "%.0f units a second, as the game's missile data flies it (%s)",
+                      trail.nominal, trail.named.c_str());
+    return line;
+}
+
+} // namespace
 
 EffectFit FitEffect(const corn_read::EffectModel& source, const FitOptions& options) {
     // The effect as the game plays it: its attributes as the game writes them.
@@ -2081,6 +3005,54 @@ EffectFit FitEffect(const corn_read::EffectModel& source, const FitOptions& opti
     // Each drawn layer on its own (its fit reads the model alone), on threads,
     // then gathered in the effect's order.
     std::vector<EffectFit> each(model.layers.size());
+    std::vector<std::size_t> drawn;
+    for (std::size_t l = 0; l < model.layers.size(); ++l)
+        if (model.layers[l].Drawn())
+            drawn.push_back(l);
+    const std::size_t threads = std::min<std::size_t>(
+        drawn.size(),
+        options.threads != 0 ? options.threads : std::max(1u, std::thread::hardware_concurrency()));
+    const auto onThreads = [&](const auto& one) {
+        std::atomic<std::size_t> next{0};
+        const auto work = [&] {
+            for (std::size_t k = next++; k < drawn.size(); k = next++)
+                one(drawn[k]);
+        };
+        std::vector<std::thread> pool;
+        for (std::size_t t = 1; t < threads; ++t)
+            pool.emplace_back(work);
+        work();
+        for (std::thread& t : pool)
+            t.join();
+    };
+    // The layers the bake takes (D§12.4), before any is fitted: a layer one
+    // of them spawns rides its particles.
+    std::vector<std::optional<BakePlan>> bakes(model.layers.size());
+    {
+        std::array<f32, 4> team{1.0f, 0.0118f, 0.0118f, 1.0f};
+        for (const auto& [name, value] : options.attributes)
+            if (name == "Game.TeamColor")
+                team = value;
+        onThreads([&](std::size_t l) {
+            bakes[l] = PlanBake(model, model.layers[l], team, options.trail.nominal / 100.0);
+        });
+    }
+    // The host flies where the game's missile data names it, or where a
+    // spawner has no rate standing (at most its start's burst) and one flying
+    // (a trail by distance): its trails are then read flying at the nominal
+    // speed (D§7.4). Otherwise it stands, as what an effect hangs on mostly
+    // does.
+    const f64 nominal = options.trail.nominal / 100.0;
+    bool flies = !options.trail.named.empty();
+    for (const std::size_t l : drawn) {
+        if (flies || !BirthsFollowEmitter(model, model.layers[l]))
+            continue;
+        if (const SpawnReading still = ReadSpawn(model, model.layers[l]);
+            still.steady && still.rate > 0.0)
+            continue;
+        const SpawnReading flown = ReadSpawn(model, model.layers[l], nominal);
+        flies = flown.steady && flown.rate > 0.0;
+    }
     const auto fitLayer = [&](const corn_read::Layer& layer, EffectFit& own) {
         const auto ledger = [&](std::string what) {
             own.ledger.push_back({layer.name, std::move(what)});
@@ -2100,14 +3072,99 @@ EffectFit FitEffect(const corn_read::EffectModel& source, const FitOptions& opti
         }
         if (billboards.empty())
             return;
+        if (const std::optional<BakePlan>& bake =
+                bakes[static_cast<std::size_t>(&layer - model.layers.data())]) {
+            own.layers.push_back(BakeSprites(layer, billboards, *bake, ledger));
+            return;
+        }
         if (billboards.size() > 1)
             ledger("draws with " + std::to_string(billboards.size()) +
                    " billboards: a record set each, their draws apart");
+        // Spawned by baked layers: it rides their sprites, each kick's on the
+        // sprite whose place it hands (a renderer's), born there as that
+        // particle kicks it as it lives, as it moves (a trail by distance)
+        // or as it dies (D§7.4, D§7.3).
+        enum class Ride { Lives, Moves, Dies };
+        struct Rider {
+            std::string layer;
+            std::size_t sprite = 0;
+            Ride ride = Ride::Lives;
+            f64 rate = 0.0; ///< A second; as it dies, a count.
+        };
+        std::vector<Rider> riders;
+        std::unordered_map<std::string, corn_dag::Value> handed;
+        u32 baked = 0, unbaked = 0;
+        for (const i32 e : layer.parentEvents) {
+            if (e < 0 || static_cast<std::size_t>(e) >= model.eventSlots.size())
+                continue;
+            const corn_read::EventSlot& slot = model.eventSlots[static_cast<std::size_t>(e)];
+            if (slot.parentLayer < 0 ||
+                static_cast<std::size_t>(slot.parentLayer) >= bakes.size() ||
+                !bakes[static_cast<std::size_t>(slot.parentLayer)]) {
+                ++unbaked;
+                continue;
+            }
+            ++baked;
+            const BakePlan& bake = *bakes[static_cast<std::size_t>(slot.parentLayer)];
+            const corn_read::Layer& parent =
+                model.layers[static_cast<std::size_t>(slot.parentLayer)];
+            const std::string kick =
+                slot.name.rfind("__e_", 0) == 0 ? slot.name.substr(4) : slot.name;
+            // Its sprites renderer by renderer, as `BakeSprites` makes them.
+            std::vector<std::string> places;
+            for (const corn_read::Renderer& r : parent.renderers)
+                if (r.enabled)
+                    places.push_back(DrawnBy(r).position);
+            const std::size_t n = bake.reading.particles.size();
+            for (std::size_t i = 0; i < n; ++i) {
+                const corn_dag::BakeReading::Particle& p = bake.reading.particles[i];
+                const auto rate = [&](const auto& kicks) {
+                    const auto it = kicks.find(kick);
+                    return it != kicks.end() ? static_cast<f64>(it->second) : 0.0;
+                };
+                Rider rider;
+                rider.layer = parent.name;
+                if (const f64 lives = rate(p.kicks); lives > 0.0) {
+                    rider.rate = lives;
+                } else if (const f64 moves = rate(p.movingKicks); moves > 0.0) {
+                    rider.ride = Ride::Moves;
+                    rider.rate = moves;
+                } else if (const f64 dies = rate(p.deathKicks); dies > 0.0) {
+                    rider.ride = Ride::Dies;
+                    rider.rate = dies;
+                } else {
+                    continue;
+                }
+                std::size_t renderer = 0;
+                if (const auto at = p.handsAt.find(kick); at != p.handsAt.end())
+                    for (std::size_t k = 0; k < places.size(); ++k)
+                        if (places[k] == at->second)
+                            renderer = k;
+                rider.sprite = renderer * n + i;
+                riders.push_back(std::move(rider));
+                if (const auto h = p.hands.find(kick); h != p.hands.end())
+                    for (const auto& [element, value] : h->second)
+                        handed[element] = value;
+            }
+        }
+        if (baked > 0 && riders.empty()) {
+            ledger("spawn timing: its baked spawners kick it neither as they live nor as they die: "
+                   "not carried");
+            return;
+        }
+        if (!riders.empty() && unbaked > 0)
+            ledger(
+                "spawn timing: spawned by layers not baked too: only the baked spawners' births");
         corn_dag::ClassifyOptions classify = options.classify;
         classify.persist = true;
         classify.emitterAtRest = true;
         classify.calm = true;
+        classify.riding = !riders.empty();
+        classify.payload = handed;
         corn_dag::LayerReading reading = corn_dag::Classify(model, layer, classify);
+        if (reading.handedMeans)
+            ledger("payload: what its spawners hand it, read as its mean over their kicks: each "
+                   "particle's own is lost");
         // A stream read with the emitter at rest stands only as a quad's
         // axis, whose plane turns with the node (Orient's ledger); any other
         // input reads it as one that depends on the emitter.
@@ -2123,7 +3180,83 @@ EffectFit FitEffect(const corn_read::EffectModel& source, const FitOptions& opti
                     s.why = "depends on the emitter";
                 }
         }
-        const SpawnReading spawn = ReadSpawn(model, layer);
+        // A rider's births are its parents' kicks: a rate at their mean (each
+        // sprite's own, `LayerFit::riding`), a burst at the stop at theirs.
+        f64 rideMean = 0.0, rideMost = 0.0, dieMean = 0.0, dieMost = 0.0;
+        u32 rates = 0, deaths = 0;
+        for (const Rider& r : riders) {
+            if (r.ride == Ride::Dies) {
+                dieMean += r.rate;
+                dieMost = std::max(dieMost, r.rate);
+                ++deaths;
+            } else {
+                rideMean += r.rate;
+                rideMost = std::max(rideMost, r.rate);
+                ++rates;
+            }
+        }
+        rideMean = rates > 0 ? rideMean / rates : 0.0;
+        dieMean = deaths > 0 ? dieMean / deaths : 0.0;
+        SpawnReading spawn;
+        // A trail by distance: births a sim unit flown, and a second besides.
+        f64 perUnit = 0.0, besides = 0.0;
+        // What it births once the effect stops (D§7.3).
+        Births::Stopped stopped;
+        if (riders.empty()) {
+            spawn = ReadSpawn(model, layer);
+            // On a host that flies, its births as it flies at the nominal
+            // speed, and how they grow with it (D§7.4).
+            if (flies && BirthsFollowEmitter(model, layer)) {
+                SpawnReading flown = ReadSpawn(model, layer, nominal);
+                const SpawnReading faster = ReadSpawn(model, layer, 2.0 * nominal);
+                if (flown.steady && faster.steady && faster.rate > flown.rate + 1e-6) {
+                    perUnit = (faster.rate - flown.rate) / nominal;
+                    besides = std::max(0.0, 2.0 * flown.rate - faster.rate);
+                    spawn = std::move(flown);
+                } else if (spawn.why == kSpawnsNothingStill && flown.why == kSpawnsNothingFlying) {
+                    spawn.why = "its spawner spawns nothing, still or flying";
+                }
+            }
+            std::string stopWhy;
+            stopped = ReadStop(model, layer, stopWhy);
+            if (!stopWhy.empty())
+                ledger("spawn timing: its births once the effect stops are not read (" + stopWhy +
+                       ")");
+            const bool atStop = !stopped.squirts.empty() || stopped.rate > 0.0f;
+            // A spawner born only as the effect stops: nothing while it runs.
+            const bool only = spawn.unborn && atStop;
+            if (only) {
+                spawn = SpawnReading{};
+                spawn.steady = true;
+            }
+            if (atStop) {
+                u64 burst = 0;
+                for (const auto& [at, n] : stopped.squirts)
+                    burst += n;
+                char line[200];
+                if (!stopped.squirts.empty())
+                    std::snprintf(line, sizeof(line), "in bursts: %llu in %zu over %.2f s",
+                                  static_cast<unsigned long long>(burst), stopped.squirts.size(),
+                                  stopped.squirts.back().first);
+                else if (stopped.lasts > 0.0)
+                    std::snprintf(line, sizeof(line),
+                                  "at a rate for a while: %.2f a second for %.2f s", stopped.rate,
+                                  stopped.lasts);
+                else
+                    std::snprintf(line, sizeof(line), "at a rate to the clip's end: %.2f a second",
+                                  stopped.rate);
+                ledger(std::string("spawn timing: born ") +
+                       (only ? "only once the effect stops, " : "once the effect stops too, ") +
+                       line + ", keyed from the start of each clip that stops it (D§7.3)");
+            }
+        } else {
+            spawn.steady = true;
+            spawn.rate = rideMean;
+            if (deaths > 0) {
+                spawn.burst = std::max<u32>(1, static_cast<u32>(std::lround(dieMean)));
+                spawn.started = spawn.burst;
+            }
+        }
         if (!spawn.steady) {
             ledger("spawn timing: " + spawn.why + ": not carried");
             return;
@@ -2131,8 +3264,8 @@ EffectFit FitEffect(const corn_read::EffectModel& source, const FitOptions& opti
         // What the node's keyed multiplier reaches (D§14.3): the births read
         // again with it at 0.
         bool rateReads = !options.gated, squirtsRead = !options.gated;
-        if (unrated) {
-            const SpawnReading off = ReadSpawn(*unrated, layer);
+        if (unrated && riders.empty()) {
+            const SpawnReading off = ReadSpawn(*unrated, layer, perUnit > 0.0 ? nominal : 0.0);
             rateReads = !off.steady || std::abs(off.rate - spawn.rate) > 1e-6 * std::max(1.0, spawn.rate);
             squirtsRead = !off.steady || off.burst != spawn.burst || off.squirts != spawn.squirts;
         }
@@ -2140,12 +3273,55 @@ EffectFit FitEffect(const corn_read::EffectModel& source, const FitOptions& opti
             ledger("spawn timing: " + spawn.unread + ": taken at the effect's start");
         if (!spawn.approximate.empty())
             ledger("spawn timing: " + spawn.approximate);
-        if (const std::string calmed = SpawnersCalmed(model, layer); !calmed.empty())
-            ledger("spawn timing: a spawner on its way is read without " + calmed.substr(4) +
-                   ", as in a calm scene");
-        if (BirthsFollowEmitter(model, layer))
-            ledger("spawn timing: a spawner births by the distance its emitter moves or turns (a "
-                   "trail, P2.4): the births of a still host");
+        if (!riders.empty()) {
+            std::vector<std::string> parents;
+            u32 moving = 0;
+            for (const Rider& r : riders) {
+                if (std::find(parents.begin(), parents.end(), r.layer) == parents.end())
+                    parents.push_back(r.layer);
+                moving += r.ride == Ride::Moves ? 1 : 0;
+            }
+            std::string of;
+            for (const std::string& name : parents)
+                of += (of.empty() ? "" : ", ") + name;
+            char line[256];
+            if (rates > 0) {
+                std::snprintf(
+                    line, sizeof(line),
+                    "spawn timing: rides %u baked quad(s) of %s where each kick hands its "
+                    "place, %.1f a second each (D§7.4)",
+                    rates, of.c_str(), rideMean);
+                ledger(line);
+            }
+            if (moving > 0)
+                ledger("spawn timing: a trail by distance: its rate at " +
+                       SpeedSource(options.trail) + " (D§7.4, Q18)");
+            if (deaths > 0)
+                ledger("spawn timing: born as baked particles of " + of +
+                       " die at the stop: squirted where the guide has the effect off (D§7.3)");
+        } else {
+            if (const std::string calmed = SpawnersCalmed(model, layer); !calmed.empty())
+                ledger("spawn timing: a spawner on its way is read without " + calmed.substr(4) +
+                       ", as in a calm scene");
+            if (perUnit > 0.0) {
+                char line[200];
+                std::snprintf(line, sizeof(line),
+                              "spawn timing: a trail by distance, a birth every %.1f units "
+                              "flown: %.1f a second at ",
+                              100.0 / perUnit, spawn.rate);
+                ledger(line + SpeedSource(options.trail) + " (D§7.4, Q18)");
+                if (besides > 0.05 * spawn.rate) {
+                    std::snprintf(line, sizeof(line),
+                                  "spawn timing: %.1f a second of them are born standing too: "
+                                  "at that speed alone",
+                                  besides);
+                    ledger(line);
+                }
+            } else if (BirthsFollowEmitter(model, layer)) {
+                ledger("spawn timing: a spawner births by the distance its emitter moves or turns, "
+                       "and its host stands: the births of a still host (D§7.4)");
+            }
+        }
         if (spawn.delay - spawn.lead > 1e-9) {
             char line[120];
             std::snprintf(line, sizeof(line),
@@ -2182,7 +3358,7 @@ EffectFit FitEffect(const corn_read::EffectModel& source, const FitOptions& opti
             char line[200];
             std::snprintf(line, sizeof(line),
                           "lifetime: lives until killed: %u kept alive, each living %s %.2f s; "
-                          "lost: the intro, the phase and the fade on stop (D§12.4)",
+                          "lost: the intro and the phase (D§12.4)",
                           kept, life.period > 0.0 ? "one period of its streams," : "",
                           life.period > 0.0 ? life.period : kForever);
             ledger(line);
@@ -2203,6 +3379,14 @@ EffectFit FitEffect(const corn_read::EffectModel& source, const FitOptions& opti
                         ? (co.why.empty() ? "" : " (" + co.why + ")") +
                               std::string(": the particles pass through")
                         : ""));
+        if (const f64 e = reading.motion.pathError; reading.motion.pathRead && e > 1e-3) {
+            char line[192];
+            std::snprintf(line, sizeof(line),
+                          "motion: no field moves the position: its path as a launch under a drag "
+                          "and a gravity, off by %.3f of its travel%s",
+                          e, e > 0.1 ? " (no law within Rule A): carried" : "");
+            ledger(line);
+        }
         if (reading.motion.nudged)
             ledger("position: the push toward the camera is dropped (D§9.7)");
         if (reading.motion.spatial)
@@ -2404,6 +3588,8 @@ EffectFit FitEffect(const corn_read::EffectModel& source, const FitOptions& opti
         }
 
         LayerFit fit{layer.name, {}};
+        // Each record's share of the layer's births, record by record.
+        std::vector<f64> weights;
         const cross::Sc2ParticleSpec base = spec;
         for (const corn_read::Renderer* renderer : billboards) {
             // This renderer's look on the layer's motion.
@@ -2435,7 +3621,7 @@ EffectFit FitEffect(const corn_read::EffectModel& source, const FitOptions& opti
                     team = std::move(t.times);
                     if (team) {
                         spec.look.teamGlow = true;
-                        ledger("colour: the team's, through the material's team layer (P1.2)");
+                        ledger(TeamLine(t.off));
                     } else if (t.reads) {
                         ledger("colour: reads the team colour other than as a factor: player "
                                "one's");
@@ -2502,11 +3688,27 @@ EffectFit FitEffect(const corn_read::EffectModel& source, const FitOptions& opti
                 const f64 f = (x - at[i - 1]) / std::max(at[i] - at[i - 1], 1e-12);
                 return shownAlpha[i - 1] + (shownAlpha[i] - shownAlpha[i - 1]) * f;
             };
+            // What a particle shows over life, as drawn: an added layer's
+            // brightest lane times its alpha, a blended one's alpha.
+            std::vector<f64> shownLight(at.size(), 0.0);
+            for (const auto& rows : particles)
+                for (std::size_t r = 0; r < at.size() && r < rows.size(); ++r) {
+                    const f64 a = std::max(rows[r][3], 0.0);
+                    const f64 rgb = EncodeSrgb(std::max({rows[r][0], rows[r][1], rows[r][2], 0.0}));
+                    shownLight[r] += (renderer->blend == corn_read::Blend::Add ? rgb * EncodeSrgb(a)
+                                      : renderer->blend == corn_read::Blend::NoAlphaAdd ? rgb
+                                                                                        : a) /
+                                     static_cast<f64>(particles.size());
+                }
 
             // Size: a full width (D§6); a curve times one draw is a random set
             // whose one draw lerps all three keys.
             const corn_dag::StreamReading* sized = nullptr;
             Keys3 sizeKeys;
+            // The narrowest it is drawn while it shows (its light times its
+            // area a tenth of their peak), as fitted: what a trail's gaps are
+            // judged on.
+            f64 narrowest = 0.0;
             f64 sizeSquare = 1.0; // The fit's draw's mean square.
             std::optional<corn_dag::StreamReading> scaledSize;
             const std::string sizeField = InputField(*renderer, 1);
@@ -2566,6 +3768,17 @@ EffectFit FitEffect(const corn_read::EffectModel& source, const FitOptions& opti
                                       miss / peak);
                         ledger(line);
                     }
+                    scaledSize = std::move(r);
+                    s = &*scaledSize;
+                }
+                // What the fit cannot follow, held at its mean.
+                if (s->form == Form::Unclassified && s->held) {
+                    char line[64];
+                    std::snprintf(line, sizeof(line), ": held at its mean, %.3g", (*s->held)[0]);
+                    ledger("size: " + s->why + line);
+                    corn_dag::StreamReading r = *s;
+                    r.form = Form::Constant;
+                    r.lo = r.hi = *s->held;
                     scaledSize = std::move(r);
                     s = &*scaledSize;
                 }
@@ -2656,6 +3869,72 @@ EffectFit FitEffect(const corn_read::EffectModel& source, const FitOptions& opti
                     }
                     sizeKeys = k;
                     sizeSquare = (lo * lo + lo * hi + hi * hi) / 3.0;
+                    std::array<f64, 33> width{}, shows{};
+                    f64 top = 0.0;
+                    for (u32 i = 0; i <= 32; ++i) {
+                        const f64 x = i / 32.0;
+                        width[i] = 2.0 * lo * std::abs(k.At(x)[0]);
+                        f64 light = 1.0;
+                        if (!at.empty()) {
+                            const auto it = std::lower_bound(at.begin(), at.end(), x);
+                            const std::size_t j = std::min<std::size_t>(
+                                static_cast<std::size_t>(it - at.begin()), at.size() - 1);
+                            light = shownLight[j];
+                        }
+                        shows[i] = light * width[i] * width[i];
+                        top = std::max(top, shows[i]);
+                    }
+                    narrowest = std::numeric_limits<f64>::infinity();
+                    for (u32 i = 0; i <= 32; ++i)
+                        if (top > 0.0 && shows[i] >= 0.1 * top)
+                            narrowest = std::min(narrowest, width[i]);
+                    if (!std::isfinite(narrowest))
+                        narrowest = 0.0;
+                }
+            }
+            // A trail by distance at the fewest births a second that leave no
+            // gap at the fastest speed, each particle showing what the density
+            // it lacks or has over the source's at the nominal speed showed
+            // (I10, H5): its rate, and how much more each particle shows.
+            f64 trailRate = spawn.rate, thick = 1.0;
+            if (perUnit > 0.0 && narrowest > 0.0 && besides <= 0.05 * spawn.rate) {
+                std::optional<std::vector<f64>> profile;
+                if (options.sprite && !renderer->atlas && !renderer->diffuse.empty())
+                    profile = options.sprite(renderer->diffuse, renderer->blend);
+                const std::optional<f64> apart = profile ? RippleSpacing(*profile) : std::nullopt;
+                const f64 gap = apart.value_or(SoftSpacing()) * narrowest;
+                const f64 fastest = options.trail.fastest / 100.0;
+                const f64 slowest = options.trail.slowest / 100.0;
+                char line[260];
+                // At the fastest, no further apart than the sprite allows, nor
+                // than the source's own births stand where they stand further.
+                const f64 spacing = 1.0 / perUnit;
+                trailRate = fastest / std::max(gap, spacing);
+                thick = perUnit * nominal / trailRate;
+                if (spacing < gap)
+                    std::snprintf(line, sizeof(line),
+                                  "spawn timing: the trail at %.1f a second, as few as leave no "
+                                  "gap at %.0f units a second (%.1f units apart, %.2f of its "
+                                  "narrowest%s), each particle showing %.2f times as much (I10)",
+                                  trailRate, options.trail.fastest, 100.0 * gap,
+                                  apart.value_or(SoftSpacing()),
+                                  apart ? "" : ", as a soft round sprite", thick);
+                else
+                    std::snprintf(line, sizeof(line),
+                                  "spawn timing: the trail at %.1f a second, its births as far "
+                                  "apart at %.0f units a second as the source's (%.1f units; its "
+                                  "sprite %.1f wide where narrowest), each particle showing %.2f "
+                                  "times as much (I10)",
+                                  trailRate, options.trail.fastest, 100.0 * spacing,
+                                  100.0 * narrowest, thick);
+                ledger(line);
+                if (fastest > slowest) {
+                    std::snprintf(line, sizeof(line),
+                                  "spawn timing: the trail's density is the source's at %.0f "
+                                  "units a second, %.2f of it at %.0f and %.2f at %.0f (D§7.4)",
+                                  options.trail.nominal, nominal / slowest, options.trail.slowest,
+                                  nominal / fastest, options.trail.fastest);
+                    ledger(line);
                 }
             }
             // The quad's mean area at life x, the source's and the fit's: what
@@ -2690,20 +3969,23 @@ EffectFit FitEffect(const corn_read::EffectModel& source, const FitOptions& opti
                 const bool inert = renderer->blend == corn_read::Blend::NoAlphaAdd;
                 f64 peakRgb = 1.0, peakAlpha = 1.0;
                 bool clamped = false;
+                // A thinned trail's particle shows `thick` times as much: as
+                // drawn, an added layer's light, a blended one's coverage as
+                // that many over each other.
                 for (auto& rows : particles)
                     for (Lanes& c : rows) {
                         for (std::size_t k = 0; k < 3; ++k) {
-                            c[k] = EncodeSrgb(c[k]);
+                            c[k] = EncodeSrgb(c[k]) * (inert ? thick : 1.0);
                             peakRgb = std::max(peakRgb, c[k]);
                         }
                         if (inert) {
                             c[3] = 1.0;
                         } else if (additive) {
-                            c[3] = EncodeSrgb(c[3]);
+                            c[3] = EncodeSrgb(c[3]) * thick;
                             peakAlpha = std::max(peakAlpha, c[3]);
                         } else {
                             clamped = clamped || c[3] > 1.0 + 1e-6;
-                            c[3] = std::clamp(c[3], 0.0, 1.0);
+                            c[3] = 1.0 - std::pow(1.0 - std::clamp(c[3], 0.0, 1.0), thick);
                         }
                     }
                 for (auto& rows : particles)
@@ -3019,6 +4301,14 @@ EffectFit FitEffect(const corn_read::EffectModel& source, const FitOptions& opti
                     if (*v > 0.0f)
                         *v += 1.0f / 256.0f;
 
+            // What the stop does to its look (D§14.4).
+            const Fade fade = FadeOf(model, layer, *renderer, colorField, ledger);
+            if ((!fade.colour.empty() || !fade.coverage.empty()) &&
+                (stopped.rate > 0.0f || std::any_of(stopped.squirts.begin(), stopped.squirts.end(),
+                                                    [](const auto& s) { return s.first > 0.05; })))
+                ledger("colour: what it births after the effect stops fades from the stop with "
+                       "the material, not from its own birth");
+
             // A record per shell, the births split by weight; the first takes
             // the squirt. The centre goes to the lib in the effect's frame (the
             // document's basis, which the export turns with the model).
@@ -3044,16 +4334,30 @@ EffectFit FitEffect(const corn_read::EffectModel& source, const FitOptions& opti
                 q.mass = static_cast<f32>(massLo);
                 q.massRandom = static_cast<f32>(massHi);
                 const f64 weight = sh.weight * massWeight;
-                const f64 rate = spawn.rate * weight;
+                weights.push_back(weight);
+                const f64 rate = trailRate * weight;
                 // A burst splits by weight as the rate does, rounded on the
                 // running sum so the shares add up to it.
                 const u32 share = static_cast<u32>(std::lround(spawn.burst * (before + weight)) -
                                                    std::lround(spawn.burst * before));
+                // What the stop births, split the same way.
+                Births::Stopped stop;
+                u32 stopBurst = 0;
+                for (const auto& [at, n] : stopped.squirts) {
+                    const u32 mine = static_cast<u32>(std::lround(n * (before + weight)) -
+                                                      std::lround(n * before));
+                    stop.squirts.emplace_back(at, mine);
+                    stopBurst += mine;
+                }
+                stop.rate = static_cast<f32>(stopped.rate * weight);
+                stop.delay = stopped.delay;
+                stop.lasts = stopped.lasts;
                 const f64 ahead = before;
                 before += weight;
                 q.emissionRate.initValue = static_cast<f32>(rate);
-                q.maxParticles =
-                    static_cast<u32>(std::ceil(rate * (lifeHi + 4.0 / 30.0))) + 2 + share;
+                q.maxParticles = static_cast<u32>(std::ceil(rate * (lifeHi + 4.0 / 30.0))) + 2 +
+                                 share + stopBurst +
+                                 static_cast<u32>(std::ceil(stop.rate * (lifeHi + 4.0 / 30.0)));
                 // The spawner's birth and death start and stop the rate (a
                 // kept pool's refill); a burst is squirted, and a rate alone
                 // squirts its first birth where the source's carry starts
@@ -3081,36 +4385,53 @@ EffectFit FitEffect(const corn_read::EffectModel& source, const FitOptions& opti
                         births.before = ahead;
                         births.period = spawn.period;
                     }
-                } else if (r == 0 && spawn.burst == 0) {
+                } else if (r == 0 && spawn.burst == 0 && spawn.rate > 0.0) {
                     births.squirts = {{spawn.delay, 1u}};
                     births.first = true;
                 }
                 births.rate = q.emissionRate.initValue;
+                births.stopped = std::move(stop);
                 KeyBirths(record, births, options.clips);
                 fit.particles.push_back(std::move(record));
                 fit.births.push_back(std::move(births));
+                fit.fades.push_back(fade);
             }
+        }
+        if (!riders.empty()) {
+            // Each rider's births: the rate scaled to its particle's kicks,
+            // or the burst at the stop as many as its particle kicks, each
+            // record its share. The pool holds the most any of them asks.
+            const f64 most = std::max(rideMean > 0.0 ? rideMost / rideMean : 1.0,
+                                      dieMean > 0.0 ? dieMost / dieMean : 1.0);
+            for (cross::Sc2ParticleSpec& record : fit.particles)
+                record.record.maxParticles =
+                    static_cast<u32>(std::ceil(record.record.maxParticles * most));
+            for (const Rider& rider : riders) {
+                LayerFit::Ride ride{rider.layer, rider.sprite, {}};
+                for (std::size_t r = 0; r < fit.births.size(); ++r) {
+                    Births b = fit.births[r];
+                    if (!b.first)
+                        b.squirts.clear();
+                    if (rider.ride == Ride::Dies) {
+                        b.squirts.clear();
+                        b.first = false;
+                        b.rate = 0.0f;
+                        b.stopped.squirts = {
+                            {0.0, static_cast<u32>(std::lround(
+                                      rider.rate * (r < weights.size() ? weights[r] : 1.0)))}};
+                    } else {
+                        b.rate =
+                            static_cast<f32>(rideMean > 0.0 ? b.rate * rider.rate / rideMean : 0.0);
+                    }
+                    ride.births.push_back(std::move(b));
+                }
+                fit.riding.push_back(std::move(ride));
+            }
+            fit.births.clear();
         }
         own.layers.push_back(std::move(fit));
     };
-    std::vector<std::size_t> drawn;
-    for (std::size_t l = 0; l < model.layers.size(); ++l)
-        if (model.layers[l].Drawn())
-            drawn.push_back(l);
-    const std::size_t threads = std::min<std::size_t>(
-        drawn.size(), options.threads != 0 ? options.threads
-                                           : std::max(1u, std::thread::hardware_concurrency()));
-    std::atomic<std::size_t> next{0};
-    const auto work = [&] {
-        for (std::size_t k = next++; k < drawn.size(); k = next++)
-            fitLayer(model.layers[drawn[k]], each[drawn[k]]);
-    };
-    std::vector<std::thread> pool;
-    for (std::size_t t = 1; t < threads; ++t)
-        pool.emplace_back(work);
-    work();
-    for (std::thread& t : pool)
-        t.join();
+    onThreads([&](std::size_t l) { fitLayer(model.layers[l], each[l]); });
     EffectFit out;
     for (EffectFit& e : each) {
         for (LayerFit& l : e.layers)
@@ -3171,6 +4492,117 @@ u32 FirstPlayed(const wem::Document& document) {
     return wem::kInvalidIndex;
 }
 
+/// How long what @p fit births once the effect stops shows past the stop
+/// (D§7.3): its last birth and the longest life after it; an endless rate
+/// counts from its start. Negative when it births nothing then.
+f64 StopLength(const EffectFit& fit) {
+    f64 out = -1.0;
+    const auto add = [&](const Births& b, const cross::Sc2ParticleSpec& spec) {
+        const Births::Stopped& s = b.stopped;
+        if (s == Births::Stopped{})
+            return;
+        f64 end = s.rate > 0.0f ? s.delay + s.lasts : 0.0;
+        for (const auto& [at, n] : s.squirts)
+            end = std::max(end, at);
+        out = std::max(out, end + std::max<f64>(spec.record.lifetime.initValue,
+                                                spec.record.lifetimeRandom.initValue));
+    };
+    for (const LayerFit& layer : fit.layers) {
+        for (std::size_t k = 0; k < layer.births.size() && k < layer.particles.size(); ++k)
+            add(layer.births[k], layer.particles[k]);
+        for (const LayerFit::Ride& ride : layer.riding)
+            for (std::size_t k = 0; k < ride.births.size() && k < layer.particles.size(); ++k)
+                add(ride.births[k], layer.particles[k]);
+    }
+    return out;
+}
+
+/// How long @p fit's records fade once the effect stops (D§14.4): until the
+/// last settles. Negative when none fades.
+f64 FadeLength(const EffectFit& fit) {
+    f64 out = -1.0;
+    for (const LayerFit& layer : fit.layers)
+        for (const Fade& f : layer.fades)
+            for (const auto* keys : {&f.colour, &f.coverage})
+                if (!keys->empty())
+                    out = std::max(out, keys->back().first);
+    return out;
+}
+
+/// Adds to @p document a Death for the game's removal of the model (Q19),
+/// played once and @p seconds long (whole frames, at most 30 s): the model's
+/// sections and its other emitters keyed off in it, as the game removes them.
+/// Posed and bounded as @p like. Returns its index.
+u32 AddRemoval(wem::Document& document, f64 seconds, u32 like) {
+    wem::Clip clip;
+    clip.name = "Death";
+    clip.model = 0;
+    clip.looping = false;
+    clip.duration =
+        static_cast<f32>(std::clamp(std::ceil(seconds * 30.0 - 1e-6), 1.0, 900.0) / 30.0);
+    clip.native.setText(kWc3ClipName, "Death");
+    if (like < document.clips.size()) {
+        clip.readRule = document.clips[like].readRule;
+        clip.bounds = document.clips[like].bounds;
+    }
+    wem::SubTrackContainer& container = clip.containers.emplace_back();
+    wem::Model& model = document.models.front();
+    // A step to 0 on the target's visibility, or on its alpha where it keys
+    // one; a visibility of rest 1 where it keys neither.
+    const auto off = [&](wem::TrackTarget target, bool alpha) {
+        u32 id = wem::kInvalidIndex;
+        for (const wem::AnimChannel& c : model.animChannels.channels) {
+            const wem::TrackTarget& t = c.target;
+            if (t.kind == target.kind && t.node == target.node && t.mesh == target.mesh &&
+                t.sub == target.sub && c.valueType == wem::geom::AttrType::F32 &&
+                (t.channel == wem::Channel::Visibility ||
+                 (alpha && t.channel == wem::Channel::Alpha))) {
+                id = c.id;
+                break;
+            }
+        }
+        if (id == wem::kInvalidIndex) {
+            wem::AnimChannel c;
+            c.id = std::max(1u, model.animChannels.nextFreeId());
+            target.channel = wem::Channel::Visibility;
+            c.target = target;
+            c.valueType = wem::geom::AttrType::F32;
+            const f32 one = 1.0f;
+            c.initValue.assign(reinterpret_cast<const u8*>(&one),
+                               reinterpret_cast<const u8*>(&one) + sizeof one);
+            id = model.animChannels.add(c);
+        }
+        wem::SubTrack track;
+        track.channel = id;
+        StepKey(track, 0.0, 0.0f);
+        container.subTracks.push_back(std::move(track));
+    };
+    for (u32 m = 0; m < model.meshes.size(); ++m)
+        for (u32 s = 0; s < model.meshes[m].sections.size(); ++s) {
+            wem::TrackTarget t;
+            t.kind = wem::TrackTarget::Kind::Section;
+            t.mesh = m;
+            t.sub = s;
+            off(t, true);
+        }
+    // A squirting emitter's visibility does not cross (§A9): it squirts
+    // nothing where no key says so.
+    for (u32 n = 0; n < model.nodes.size(); ++n) {
+        const wem::Node& node = model.nodes.nodes[n];
+        const auto* pe = std::get_if<wem::Wc3ParticleEmitter2Payload>(&node.payload);
+        if (node.kind == wem::NodeKind::Wc3ParticleEmitter1 ||
+            node.kind == wem::NodeKind::Wc3RibbonEmitter ||
+            (node.kind == wem::NodeKind::Wc3ParticleEmitter2 && pe != nullptr && !pe->squirt)) {
+            wem::TrackTarget t;
+            t.kind = wem::TrackTarget::Kind::Node;
+            t.node = n;
+            off(t, false);
+        }
+    }
+    document.clips.push_back(std::move(clip));
+    return static_cast<u32>(document.clips.size() - 1);
+}
+
 /// A node's emission-rate multiplier (`KPPE`) over each clip of @p document,
 /// as the game writes it (`SetPopcornValues`): in a clip that keys it, its
 /// keys at 60 Hz, a step where the value changes; in one that does not, 1.
@@ -3216,6 +4648,98 @@ std::vector<std::vector<std::pair<f32, f32>>> Multiplier(const wem::Document& do
 
 } // namespace
 
+TrailSpeed TrailSpeedOf(const ReadFn& read, const std::string& name) {
+    TrailSpeed out;
+    const auto lower = [](std::string s) {
+        for (char& c : s)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return s;
+    };
+    const std::string want = lower(name);
+    if (want.empty() || !read)
+        return out;
+    // Each section's missile keys over the profile files: a unit's weapons
+    // name theirs in its race's UnitFunc; an ability's speed is in its
+    // AbilityFunc, its art there too in Classic and in AbilitySkin since
+    // Reforged. The first a section gives a key holds.
+    std::map<std::string, std::map<std::string, std::string>> sections;
+    for (const char* file :
+         {"HumanUnitFunc", "OrcUnitFunc", "NightElfUnitFunc", "UndeadUnitFunc", "NeutralUnitFunc",
+          "CampaignUnitFunc", "HumanAbilityFunc", "OrcAbilityFunc", "NightElfAbilityFunc",
+          "UndeadAbilityFunc", "NeutralAbilityFunc", "CampaignAbilityFunc", "CommonAbilityFunc",
+          "ItemAbilityFunc", "AbilitySkin"}) {
+        const std::optional<std::vector<u8>> bytes = read(std::string("Units\\") + file + ".txt");
+        if (!bytes)
+            continue;
+        std::map<std::string, std::string>* section = nullptr;
+        std::string_view text(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+        while (!text.empty()) {
+            const std::size_t end = text.find('\n');
+            std::string_view line = text.substr(0, end);
+            text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
+                line.remove_suffix(1);
+            if (line.size() > 2 && line.front() == '[' && line.back() == ']') {
+                section = &sections[std::string(line.substr(1, line.size() - 2))];
+            } else if (const std::size_t eq = line.find('=');
+                       section != nullptr && eq != std::string_view::npos) {
+                const std::string key = lower(std::string(line.substr(0, eq)));
+                if (key.rfind("missile", 0) == 0)
+                    section->emplace(key, std::string(line.substr(eq + 1)));
+            }
+        }
+    }
+    // A comma list per weapon; a model names a missile by its file name.
+    const auto items = [](const std::string& list) {
+        std::vector<std::string> out;
+        std::size_t from = 0;
+        while (from <= list.size()) {
+            const std::size_t comma = std::min(list.find(',', from), list.size());
+            out.push_back(list.substr(from, comma - from));
+            from = comma + 1;
+        }
+        return out;
+    };
+    std::vector<f64> speeds;
+    std::vector<std::string> ids;
+    for (const auto& [id, keys] : sections) {
+        const auto speedIt = keys.find("missilespeed");
+        if (speedIt == keys.end())
+            continue;
+        const std::vector<std::string> each = items(speedIt->second);
+        bool named = false;
+        for (const char* key : {"missileart", "missileart:hd"}) {
+            const auto art = keys.find(key);
+            if (art == keys.end())
+                continue;
+            const std::vector<std::string> arts = items(art->second);
+            for (std::size_t w = 0; w < arts.size(); ++w) {
+                std::string stem = lower(arts[w]);
+                stem = stem.substr(stem.find_last_of("\\/") + 1);
+                stem = stem.substr(0, stem.rfind('.'));
+                const f64 speed = std::atof(each[std::min(w, each.size() - 1)].c_str());
+                if (stem == want && speed > 0.0) {
+                    speeds.push_back(speed);
+                    named = true;
+                }
+            }
+        }
+        if (named)
+            ids.push_back(id);
+    }
+    if (speeds.empty())
+        return out;
+    std::sort(speeds.begin(), speeds.end());
+    out.slowest = speeds.front();
+    out.fastest = speeds.back();
+    out.nominal = speeds[speeds.size() / 2];
+    for (std::size_t i = 0; i < ids.size() && i < 4; ++i)
+        out.named += (i > 0 ? ", " : "") + ids[i];
+    if (ids.size() > 4)
+        out.named += " and " + std::to_string(ids.size() - 4) + " more";
+    return out;
+}
+
 std::vector<std::string> CornTextures(const wem::Document& document, const ReadFn& read) {
     std::vector<std::string> out;
     if (document.models.empty())
@@ -3243,12 +4767,16 @@ std::vector<std::string> CornTextures(const wem::Document& document, const ReadF
 std::vector<cross::Sc2CornCrossing> CrossCorn(wem::Document& staged, const ReadFn& read,
                                               wem::Diagnostics& diagnostics,
                                               const TextureName& texture,
-                                              std::vector<CornNodeFate>* fates) {
+                                              std::vector<CornNodeFate>* fates,
+                                              const TrailSpeed& trail,
+                                              const SpriteProfile& sprite) {
     std::vector<cross::Sc2CornCrossing> out;
     if (staged.models.empty())
         return out;
     const auto& nodes = staged.models.front().nodes.nodes;
     FitOptions base;
+    base.trail = trail;
+    base.sprite = sprite;
     for (const wem::Clip& clip : staged.clips)
         base.clips.push_back({clip.duration});
 
@@ -3379,6 +4907,44 @@ std::vector<cross::Sc2CornCrossing> CrossCorn(wem::Document& staged, const ReadF
         }
     }
 
+    // An effect the guide never turns off stops as the game removes the
+    // model (D§7.3, I11). A host with no Death gains one for it (Q19), as
+    // long as what is born then shows; a Death of the host's own is kept as
+    // it is.
+    u32 removal = wem::kInvalidIndex;
+    if (first != wem::kInvalidIndex) {
+        bool death = false;
+        for (const wem::Clip& clip : staged.clips)
+            death = death ||
+                    (clip.model == 0 && !wem::IsGlobalLoop(clip) && ClipIs(Wc3Name(clip), "death"));
+        f64 lasts = -1.0;
+        for (const Plan& plan : plans) {
+            if (plan.fit == nullptr || !plan.guide.defaultOn)
+                continue;
+            bool stopped = false;
+            for (const wem::Clip& clip : staged.clips)
+                stopped = stopped || (clip.model == 0 && !wem::IsGlobalLoop(clip) &&
+                                      !plan.guide.Allows(Wc3Name(clip)));
+            if (!stopped)
+                lasts = std::max({lasts, StopLength(*plan.fit), FadeLength(*plan.fit)});
+        }
+        if (!death && lasts >= 0.0) {
+            removal = AddRemoval(staged, lasts, first);
+            for (Plan& plan : plans)
+                if (!plan.rate.empty())
+                    plan.rate.emplace_back();
+            char seconds[32];
+            std::snprintf(seconds, sizeof seconds, "%.2f", staged.clips[removal].duration);
+            diagnostics.info(
+                wem::DiagCode::AnimClipRetimed,
+                std::string("a Death of ") + seconds +
+                    " s is added, the game's removal of the model: a PopcornFX "
+                    "effect its guide never turns off stops then, and what it births or "
+                    "fades once it stops plays in it, the model's own drawing hidden (D§7.3)",
+                wem::ElementRef());
+        }
+    }
+
     for (Plan& plan : plans) {
         const wem::Node& node = nodes[plan.node];
         const auto warn = [&](const std::string& what) {
@@ -3406,7 +4972,8 @@ std::vector<cross::Sc2CornCrossing> CrossCorn(wem::Document& staged, const ReadF
             ClipPlay& play = plays[c];
             play.seconds = clip.duration;
             play.global = wem::IsGlobalLoop(clip);
-            play.on = clip.model == 0 && !play.global && plan.guide.Allows(Wc3Name(clip));
+            play.on =
+                c != removal && clip.model == 0 && !play.global && plan.guide.Allows(Wc3Name(clip));
             if (c < plan.rate.size())
                 play.rate = plan.rate[c];
             on = on || play.on;
@@ -3414,6 +4981,61 @@ std::vector<cross::Sc2CornCrossing> CrossCorn(wem::Document& staged, const ReadF
         if (!on) {
             stop("its guide has the effect on in no clip: not carried");
             continue;
+        }
+        // The game stops an effect on from the model's start as a clip the
+        // guide has it off in starts: Death, or Decay where Death leaves it on,
+        // or the added Death of its removal (D§7.3). One the guide turns on
+        // clip by clip stops as that clip ends, in whatever clip comes next,
+        // which no clip can key.
+        bool deathOff = false;
+        for (u32 c = 0; c < plays.size(); ++c)
+            deathOff = deathOff ||
+                       (c != removal && !plays[c].on && !plays[c].global &&
+                        staged.clips[c].model == 0 && ClipIs(Wc3Name(staged.clips[c]), "death"));
+        bool stopped = false;
+        for (u32 c = 0; c < plays.size(); ++c) {
+            ClipPlay& play = plays[c];
+            play.stops = plan.guide.defaultOn && !play.on && !play.global &&
+                         staged.clips[c].model == 0 &&
+                         !(deathOff && ClipIs(Wc3Name(staged.clips[c]), "decay"));
+            stopped = stopped || play.stops;
+        }
+        const f64 stopLength = StopLength(*plan.fit);
+        if (!stopped && stopLength >= 0.0)
+            warn(plan.guide.defaultOn
+                     ? "spawn timing: what is born once the effect stops: no clip stops it, and "
+                       "the game stops it as it removes the model once its Death has played, "
+                       "which no clip keys: not carried (D§7.3)"
+                     : "spawn timing: what is born once the effect stops: its guide turns it "
+                       "on clip by clip, and it stops in whatever clip comes next: not carried "
+                       "(D§7.3)");
+        // A clip that stops it ends before what is born or fades then has
+        // shown: cut there if StarCraft II removes the model as that clip ends
+        // (U4). The host's clip keeps its length.
+        const f64 shows = std::max(stopLength, FadeLength(*plan.fit));
+        if (stopped && shows >= 0.0) {
+            std::string shorter;
+            bool lasts = false;
+            for (u32 c = 0; c < plays.size(); ++c) {
+                if (!plays[c].stops)
+                    continue;
+                if (plays[c].seconds + 1e-4 >= shows) {
+                    lasts = true;
+                    break;
+                }
+                char buf[32];
+                std::snprintf(buf, sizeof buf, " (%.2f s)", plays[c].seconds);
+                shorter += (shorter.empty() ? "'" : ", '") + staged.clips[c].name + "'" + buf;
+            }
+            if (!lasts) {
+                char buf[32];
+                std::snprintf(buf, sizeof buf, "%.2f", shows);
+                warn(std::string("spawn timing: what is born or fades once the effect stops "
+                                 "shows for ") +
+                     buf + " s, longer than " + shorter +
+                     ", which stops it: cut short there if StarCraft II removes the model as it "
+                     "ends (D§7.3, U4)");
+            }
         }
         // An effect that does nothing once runs on through a looping clip, so
         // its rate's first birth and its spawners' birth frames do not come
@@ -3438,19 +5060,62 @@ std::vector<cross::Sc2CornCrossing> CrossCorn(wem::Document& staged, const ReadF
         plan.fate.crossed = static_cast<u32>(fit.layers.size());
         cross::Sc2CornCrossing crossing;
         crossing.node = plan.node;
-        for (const LayerFit& layer : fit.layers)
+        // A baked layer's sprites hide where the guide has the effect off;
+        // the first of each, by layer, for its riders.
+        std::vector<u32> hidden;
+        for (u32 c = 0; c < plays.size(); ++c)
+            if (!plays[c].on && !plays[c].global && staged.clips[c].model == 0)
+                hidden.push_back(c);
+        std::map<std::string, std::size_t> spritesOf;
+        u32 records = 0;
+        for (const LayerFit& layer : fit.layers) {
+            if (!layer.riding.empty())
+                continue;
             for (std::size_t k = 0; k < layer.particles.size(); ++k) {
                 cross::Sc2ParticleSpec spec = layer.particles[k];
                 if (k < layer.births.size())
                     KeyBirths(spec, layer.births[k], plays);
+                if (k < layer.fades.size())
+                    KeyFade(spec, layer.fades[k], plays, plan.guide.defaultOn);
                 if (texture && !spec.look.texture.empty())
                     spec.look.texture = texture(spec.look.texture);
                 crossing.particles.push_back(std::move(spec));
+                ++records;
             }
-        plan.fate.records = static_cast<u32>(crossing.particles.size());
+            if (!layer.sprites.empty())
+                spritesOf.emplace(layer.layer, crossing.sprites.size());
+            for (cross::Sc2BakedSprite sprite : layer.sprites) {
+                sprite.hidden = hidden;
+                if (texture && !sprite.look.texture.empty())
+                    sprite.look.texture = texture(sprite.look.texture);
+                crossing.sprites.push_back(std::move(sprite));
+            }
+        }
+        // Each rider on the sprite whose place it is handed, keyed with its
+        // births.
+        for (const LayerFit& layer : fit.layers)
+            for (const LayerFit::Ride& ride : layer.riding) {
+                const auto first = spritesOf.find(ride.layer);
+                if (first == spritesOf.end() ||
+                    first->second + ride.sprite >= crossing.sprites.size())
+                    continue;
+                cross::Sc2BakedSprite& sprite = crossing.sprites[first->second + ride.sprite];
+                for (std::size_t k = 0; k < layer.particles.size(); ++k) {
+                    cross::Sc2ParticleSpec spec = layer.particles[k];
+                    if (k < ride.births.size())
+                        KeyBirths(spec, ride.births[k], plays);
+                    if (k < layer.fades.size())
+                        KeyFade(spec, layer.fades[k], plays, plan.guide.defaultOn);
+                    if (texture && !spec.look.texture.empty())
+                        spec.look.texture = texture(spec.look.texture);
+                    sprite.riders.push_back(std::move(spec));
+                    ++records;
+                }
+            }
+        plan.fate.records = records;
         if (fates != nullptr)
             fates->push_back(plan.fate);
-        if (!crossing.particles.empty())
+        if (!crossing.particles.empty() || !crossing.sprites.empty())
             out.push_back(std::move(crossing));
     }
     return out;

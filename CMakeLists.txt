@@ -2272,6 +2272,11 @@ set_target_properties(WhiteoutFlakesConvert PROPERTIES
 target_include_directories(WhiteoutFlakesConvert
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tools/editor/export"
     INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/tools/editor")
+# The PopcornFX crossing samples a turbulence field with cornflakes' own
+# sampler (`corn_dag`), which WhiteoutFlakesLib compiles.
+target_include_directories(WhiteoutFlakesConvert PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/corn_effects"
+    "${CORNFLAKES_MODULE_DIR}/internal")
 target_link_libraries(WhiteoutFlakesConvert PUBLIC WhiteoutFlakesLib)
 # A ragdoll stage bakes through Snowball when the physics build has it.
 if(TARGET snowball)

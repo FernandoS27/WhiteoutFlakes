@@ -44,9 +44,28 @@ struct Births {
     f64 period = 0.0;
     /// The squirts are the rate's first birth (M1), not bursts of their own.
     bool first = false;
+    /// What is born once the effect stops (D§7.3), in seconds from the stop:
+    /// keyed from the start of each clip that stops it (`ClipPlay::stops`).
+    struct Stopped {
+        std::vector<std::pair<f64, u32>> squirts;
+        /// A rate from `delay`, for `lasts` (0: to the clip's end).
+        f32 rate = 0.0f;
+        f64 delay = 0.0;
+        f64 lasts = 0.0;
+        bool operator==(const Stopped&) const = default;
+    };
+    Stopped stopped;
     /// What the node's emission-rate multiplier scales (D§14.3).
     bool rateReads = true;
     bool squirtsRead = true;
+};
+
+/// What the effect's stop does to a record's look (D§14.4): factors on its
+/// material's colour and coverage multiplies, as (seconds from the stop,
+/// factor), linear between and held past the last; empty: none.
+struct Fade {
+    std::vector<std::pair<f64, f32>> colour, coverage;
+    bool operator==(const Fade&) const = default;
 };
 
 struct LayerFit {
@@ -54,6 +73,20 @@ struct LayerFit {
     std::vector<::whiteout::models::cross::Sc2ParticleSpec> particles;
     /// Each record's births, beside it.
     std::vector<Births> births;
+    /// Each record's fade, beside it.
+    std::vector<Fade> fades;
+    /// An immortal layer of few particles, baked (D§12.4): a sprite per
+    /// particle and renderer, renderer by renderer, hidden where the guide
+    /// has the effect off.
+    std::vector<::whiteout::models::cross::Sc2BakedSprite> sprites;
+    /// A layer baked ones spawn: its records ride the sprites whose place
+    /// each kick hands (D§7.4), each with its own births, record by record.
+    struct Ride {
+        std::string layer;      ///< The baked layer.
+        std::size_t sprite = 0; ///< Of its sprites.
+        std::vector<Births> births;
+    };
+    std::vector<Ride> riding;
 };
 
 struct EffectFit {
@@ -88,11 +121,37 @@ struct ClipPlay {
     /// A loop the model runs on the world clock beside every clip: nothing is
     /// keyed in it.
     bool global = false;
+    /// Off, and the effect stops as the clip starts: what the stop births
+    /// plays from its start (D§7.3).
+    bool stops = false;
 };
+
+/// The speeds a trail laid by distance is fitted over (D§7.4, Q18), in
+/// Warcraft III units a second: its density is the source's at `nominal`, and
+/// no gap shows up to `fastest`.
+struct TrailSpeed {
+    f64 nominal = 900.0;
+    f64 slowest = 600.0;
+    f64 fastest = 2000.0;
+    /// What in the game's missile data names the host, its speeds read from
+    /// there; empty: the defaults.
+    std::string named;
+};
+
+/// The light a renderer's sprite shows from its centre to its quad's edge,
+/// as `RippleSpacing` reads it: of the texture @p path names, drawn with
+/// @p blend; none when it cannot be read.
+using SpriteProfile =
+    std::function<std::optional<std::vector<f64>>(const std::string& path, corn_read::Blend blend)>;
 
 struct FitOptions {
     /// The host's clips: a keyed field is keyed per clip.
     std::vector<ClipPlay> clips;
+    /// The speeds its trails are fitted over.
+    TrailSpeed trail;
+    /// Each renderer's sprite, for how far its trail's births may stand
+    /// apart; unset, or none for a texture: a soft round sprite's.
+    SpriteProfile sprite;
     corn_dag::ClassifyOptions classify;
     /// What the game writes to the effect's attributes: one the effect
     /// declares takes it, as the runtime's `setAttribute` does.
@@ -134,12 +193,32 @@ struct SpawnReading {
     /// When the spawner's own birth is not read: why; it is taken at the
     /// effect's start.
     std::string unread;
+    /// Of `unread`: the spawner is not born while the effect runs on a still
+    /// emitter (a stop's, an impact's, or a trail's).
+    bool unborn = false;
     /// Steady only as an approximation of an unsteady spawner (a burst, or
     /// the mean rate): what it is, for the ledger.
     std::string approximate;
     std::string why;
 };
-SpawnReading ReadSpawn(const corn_read::EffectModel& model, const corn_read::Layer& layer);
+/// @p layer's births with its emitter flying along x at @p speed sim units a
+/// second (0: still).
+SpawnReading ReadSpawn(const corn_read::EffectModel& model, const corn_read::Layer& layer,
+                       f64 speed = 0.0);
+
+/// The largest spacing, in sprite widths, at which a row of sprites whose
+/// light falls off from the centre as @p profile (evenly from the centre to
+/// the quad's edge) ripples along the row by at most a tenth of its peak
+/// (Rule A): how far a trail's births may stand apart (D§7.4, I10). None
+/// when @p profile holds no light.
+std::optional<f64> RippleSpacing(const std::vector<f64>& profile);
+
+/// What @p layer births once the effect stops (D§7.3), read with the effect
+/// stopped two seconds in: bursts where few frames bear, else a rate over the
+/// span they bound. Empty, with @p why, when a spawner on the way cannot be
+/// read.
+Births::Stopped ReadStop(const corn_read::EffectModel& model, const corn_read::Layer& layer,
+                         std::string& why);
 
 /// A 3-key StarCraft II curve (start, mid at `midTime`, end), linear between.
 struct Keys3 {
@@ -173,8 +252,24 @@ EffectFit FitEffect(const corn_read::EffectModel& model, const FitOptions& optio
 void KeyBirths(::whiteout::models::cross::Sc2ParticleSpec& spec, const Births& births,
                const std::vector<ClipPlay>& clips);
 
+/// @p spec's material keys for @p fade (D§14.4) in each of @p clips the guide
+/// has the effect off in: from the clip's start where the effect stops there,
+/// or, @p defaultOn false, may (it stops in whatever clip comes next, and
+/// where nothing lives the keys show nothing); held at the fade's end in the
+/// rest (Decay after Death), so what lives on stays faded. A fade longer than
+/// its clip is cut at the clip's end.
+void KeyFade(::whiteout::models::cross::Sc2ParticleSpec& spec, const Fade& fade,
+             const std::vector<ClipPlay>& clips, bool defaultOn);
+
 /// Reads a file of the game by its path; nothing when it is not there.
 using ReadFn = std::function<std::optional<std::vector<u8>>(const std::string& path)>;
+
+/// The speeds Warcraft III's missile data flies the model named @p name at
+/// (its file name, without folder or extension): each unit weapon and ability
+/// whose `Missileart` it is, read through @p read, their `Missilespeed`s
+/// between `slowest` and `fastest` and their median `nominal`. The defaults
+/// where nothing names it.
+TrailSpeed TrailSpeedOf(const ReadFn& read, const std::string& name);
 
 /// The textures the effects of @p document's `CORN` nodes draw with, by the
 /// paths their renderers name: for the export to write beside the model.
@@ -203,12 +298,19 @@ struct CornNodeFate {
 /// `KPPE` per clip, and what it does once plays once (D§14.2): where the
 /// first clip played loops, that clip plays once and holds when it is the
 /// host's only one or its Birth, and a Birth is added as its first lap
-/// otherwise. Each record draws @p texture's name for its renderer's. Each
+/// otherwise. What is born once it stops plays in each clip that stops it; on
+/// a host with no Death, where the guide never turns it off, a Death is added
+/// for the game's removal of the model (Q19), the model's own drawing hidden
+/// in it. A record whose colour fades as the effect stops fades its own
+/// material in the clips it is off in (`KeyFade`). A trail laid by distance
+/// is fitted over @p trail, its sprites' gaps judged on @p sprite. Each
+/// record draws @p texture's name for its renderer's. Each
 /// ledger line is a warning on its node; a node whose effect does not read,
 /// or crosses nothing, is left out, and the export reports it dropped.
-std::vector<::whiteout::models::cross::Sc2CornCrossing>
-CrossCorn(::whiteout::models::wem::Document& staged, const ReadFn& read,
-          ::whiteout::models::wem::Diagnostics& out, const TextureName& texture = {},
-          std::vector<CornNodeFate>* fates = nullptr);
+std::vector<::whiteout::models::cross::Sc2CornCrossing> CrossCorn(
+    ::whiteout::models::wem::Document& staged, const ReadFn& read,
+    ::whiteout::models::wem::Diagnostics& out, const TextureName& texture = {},
+    std::vector<CornNodeFate>* fates = nullptr, const TrailSpeed& trail = {},
+    const SpriteProfile& sprite = {});
 
 } // namespace whiteout::flakes::corn_fit
