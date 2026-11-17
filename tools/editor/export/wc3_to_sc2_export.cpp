@@ -332,14 +332,17 @@ SplitSurface SplitReforgedSurface(const Plane& base, const Plane& orm, const Pla
                 albedo[c] = basePx[at + static_cast<std::size_t>(c)] / 255.0f;
                 // `spec = metalness * albedo` — Reforged's F0 exactly
                 // (`reference_reforged_metalness_is_specular`) — dimmed by
-                // the team share. Reforged tints the albedo before taking
+                // the team share, in linear light as Reforged samples the
+                // albedo: on the encoded byte it dimmed every part-metal
+                // reflection (0.5 of the albedo at metal 0.5, not 0.73).
+                // Reforged tints the albedo before taking
                 // its F0, so a team plate reflects in the TEAM colour;
                 // StarCraft II's reflection is untinted, and a grey one
                 // washed the footman's shield to grey-green. The
                 // highlight loses nothing: retail's team specular replaces
                 // it with the team colour wherever the team shows.
-                specPx[at + static_cast<std::size_t>(c)] =
-                    color::UnitToByte(o[2] * albedo[c] * (1.0f - share));
+                specPx[at + static_cast<std::size_t>(c)] = color::UnitToByte(color::LinearToSrgb(
+                    o[2] * color::SrgbToLinear(albedo[c]) * (1.0f - share)));
             }
             // The diffuse is what the metal leaves: Reforged lights a metal
             // only through its reflection, and the whole base colour kept as
