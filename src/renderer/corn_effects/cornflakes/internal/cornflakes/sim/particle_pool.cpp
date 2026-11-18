@@ -241,7 +241,7 @@ bool ParticlePool::initRange(const LayerProgram& layer, u32 baseSeed, std::size_
 bool ParticlePool::tickBatch(const LayerProgram& layer, IArena& arena, IssueBag& issues) {
     for (auto& p : particles_) {
 
-        if (p.wasDeadAtFrameStart()) {
+        if (!evolves(p)) {
             continue;
         }
         if (!p.tick(layer, arena, issues)) {
@@ -270,7 +270,7 @@ ParticlePool::SimtTickResult ParticlePool::tickBatchSimt(const LayerProgram& lay
     std::vector<std::size_t> liveSlots;
     liveSlots.reserve(particles_.size());
     for (std::size_t i = 0; i < particles_.size(); ++i) {
-        if (!particles_[i].wasDeadAtFrameStart()) {
+        if (evolves(particles_[i])) {
             liveSlots.push_back(i);
         }
     }

@@ -124,6 +124,7 @@
 <a class="sec" href="effects.html#setup">設定</a>
 <a class="sec" href="effects.html#work">作業の流れ</a>
 <a class="sec" href="effects.html#sc2">StarCraft II のシステムとリボン</a>
+<a class="sec" href="effects.html#popcornfx">M3 での Warcraft III の PopcornFX エフェクト</a>
 </div>
 <div class="nav-ch part" data-ch="animations">
 <a class="ch" href="animations.html"><span class="n"></span>アニメーション</a>
@@ -416,6 +417,10 @@
   <li><strong><span class="ui">ワールド</span> と <span class="ui">力場あり</span>。</strong><span class="ui">表示</span> の横の <span class="ui">力場あり</span> は、モデルの力場をステージに持ち込み、モデル内と同じように押させます。<span class="ui">放出</span> の横の <span class="ui">ワールド</span> では、マップの重力、ステージ専用の風と爆風、ステージを再生する <span class="ui">品質</span> を設定します。</li>
   <li><strong><span class="ui">レンズ</span>。</strong>ビューバーのメニューで、6 つのレンズがシステムを読み取ります：<span class="ui">誕生</span>、<span class="ui">速度</span>、<span class="ui">衝突</span>、<span class="ui">描画順</span>、<span class="ui">子</span>、<span class="ui">力</span>。</li>
 </ul>
+
+<h2 id="popcornfx">M3 での Warcraft III の PopcornFX エフェクト</h2>
+<p><span class="ui">M3 に書き出し</span>ダイアログでは、<span class="ui">Warcraft III: PopcornFX エフェクトをパーティクルに変換する (しない場合は破棄)</span>が、Warcraft III モデルの PopcornFX エフェクト（Reforged のエフェクトで、PopcornFX エミッターに載っているもの）の扱いを決めます。チェックがなければエフェクトは省かれ、モデルはエフェクトなしで書き出されます。チェックを入れると、各エフェクトは StarCraft II のパーティクルシステムに当てはめられます。エフェクトが描く各レイヤーが 1 つ以上のシステムになり、その誕生、パーティクルの寿命、打ち出しと落下、そしてパーティクルの寿命を通じた色、不透明度、サイズを、それぞれ 3 つのキーで持ちます。それが StarCraft II のパーティクルシステムが持てるものです。エフェクトのテクスチャは、ほかのテクスチャと同じくモデルの隣に書き出されます。少数のパーティクルをずっと保つエフェクト（ヒーローの光など）は、ループするアニメーションのボーンに載ったクアッドとして描かれます。ミサイルのトレイルは、ゲーム自身のデータから読んだミサイルの速度に合わせて敷かれます。エフェクトが止まるときに生み出すもの（ミサイルの着弾など）は、その<span class="ui">アニメーションごとの表示</span>でエフェクトがオフになるアニメーションで再生されます。自前の <code>Death</code> がないモデルには、それに足る長さの <code>Death</code> が加わります。天候エフェクトは、ゲームの天候エリア（一辺 512 単位）の 1 つの上で、天候の高さまで持ち上げて再生されます。</p>
+<div class="note"><p><strong>黙って失われるものはありません。</strong>失われる部分はそれぞれ、ノード名を添えた警告になり、書き出しが終わると<span class="ui">ツール</span> ▸ <span class="ui">ログコンソール</span>に表示されます。エフェクトは、プログラムが再生するときと同じく、インストールされた Warcraft III から読み込まれます。変換によって書き出しは 1 秒ほど長くなり、大きなエフェクトではさらにかかります。</p></div>
 
 <p class="next"><a href="animations.html">次へ：アニメーション</a></p>
 

@@ -89,4 +89,11 @@ Under the list, the panel adds a system's own panes, and the stage a few things 
 - ***World* and *With forces*.** Beside *Show*, *With forces* brings the model's force fields onto the stage, so they push there as in the model. Beside *Emit*, *World* sets the map's gravity, a wind and a blast of the stage's own, and the *Quality* the stage plays at.
 - ***Lenses*.** In the view bar's menu, six lenses read a system: *Births*, *Velocity*, *Collisions*, *Draw order*, *Children* and *Forces*.
 
+<a id="popcornfx"></a>
+## Warcraft III's PopcornFX effects in an M3
+
+In the *Export to M3* dialog, *Warcraft III: convert PopcornFX effects to particles (otherwise dropped)* decides what becomes of a Warcraft III model's PopcornFX effects, the Reforged ones on its PopcornFX emitters. Unticked, they are left out, and the model goes without them. Ticked, each effect is fitted to StarCraft II particle systems: each layer the effect draws becomes one or more systems, with its births, its particles' lifetimes, their launch and their fall, and their colour, opacity and size over a particle's life, three keys each, which is what a StarCraft II system holds. The effects' textures are written beside the model, as its other textures are. An effect that holds a few particles forever, such as a hero's glow, is drawn as quads on bones that loop. A missile's trail is laid for the missile's speed, read from the game's own data. What an effect births as it stops, such as a missile's impact, plays in the animations its *Animation visibility* turns it off in, and a model with no `Death` of its own gains one, long enough for that. A weather effect plays over one of the game's weather areas, 512 units on a side, lifted to the weather's height.
+
+> **Nothing is dropped in silence.** Each loss is a warning that names its node, in *Tools* ▸ *Log Console* once the export ends. The effects are read from the installed Warcraft III, as the program reads them to play them, and converting them adds about a second to the export, more for large ones.
+
 [Next: Animations](animations.md)

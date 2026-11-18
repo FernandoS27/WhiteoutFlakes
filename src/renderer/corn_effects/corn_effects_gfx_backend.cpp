@@ -175,9 +175,14 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
             x.softnessDistance = rr.softParticlesDistance;
             st.atlasX = rr.atlasSubDivX;
             st.atlasY = rr.atlasSubDivY;
-            st.flipU = rr.hasFlipUVs || rr.textureFlipU;
-            st.flipV = rr.hasFlipUVs || rr.textureFlipV;
-            st.rotate = rr.textureRotateTexture;
+            // `pkBillboardBatchKey::Configure`: TextureUVs' bits count while the
+            // feature is on, and FlipUVs sets both flips. The billboard's
+            // texcoord job passes `FillTexcoords` one flag, both flips set,
+            // which flips V alone (0x141b15470, 0x141bb9750).
+            st.flipU = rr.hasFlipUVs || (rr.hasTextureUVs && rr.textureFlipU);
+            st.flipV = rr.hasFlipUVs || (rr.hasTextureUVs && rr.textureFlipV);
+            st.rotate = rr.hasTextureUVs && rr.textureRotateTexture;
+            st.flipQuadV = st.flipU && st.flipV;
             st.customTextureU = rr.hasCustomTextureU;
             st.correctDeformation = rr.hasCorrectDeformation;
             st.normalBend = rr.hasNormalBend ? rr.normalBendingFactor : 0.0f;
@@ -586,16 +591,9 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
             if (ls.extras.lit)
                 QuadFrame(side, up, capNormal, capTangent);
             for (i32 c = 0; c < 6; ++c) {
-                f32 cu = kCapsuleUV[c][0];
+                const f32 cu = kCapsuleUV[c][0];
                 f32 cvv = kCapsuleUV[c][1];
-                if (ls.rotate) {
-                    const f32 t = cu;
-                    cu = cvv;
-                    cvv = 1.0f - t;
-                }
-                if (ls.flipU)
-                    cu = 1.0f - cu;
-                if (ls.flipV)
+                if (ls.flipQuadV)
                     cvv = 1.0f - cvv;
                 CornEffectsVertex vtx{};
                 vtx.position = cv[c];
@@ -771,17 +769,9 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
         Vector2f uv[4];
         Vector2f uvB[4];
         for (i32 corner = 0; corner < 4; ++corner) {
-            f32 cu = kCornerUV[corner][0];
+            const f32 cu = kCornerUV[corner][0];
             f32 cv = kCornerUV[corner][1];
-            if (ls.rotate) {
-                const f32 t = cu;
-                cu = cv;
-                cv = 1.0f - t;
-            }
-            if (ls.flipU) {
-                cu = 1.0f - cu;
-            }
-            if (ls.flipV) {
+            if (ls.flipQuadV) {
                 cv = 1.0f - cv;
             }
             uv[corner].x = cellU0 + cu * cellU;

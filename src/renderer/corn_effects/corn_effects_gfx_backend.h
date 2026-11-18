@@ -218,9 +218,14 @@ private:
         bool isRibbon = false;
         u16 atlasX = 0;
         u16 atlasY = 0;
+        // The renderer's UV bits, as the game's batch key sets them; a ribbon
+        // reads all three.
         bool flipU = false;
         bool flipV = false;
         bool rotate = false;
+        // A quad's or capsule's V flip: the game's billboarder takes one flag,
+        // set when both flip bits are, and never flips U or rotates.
+        bool flipQuadV = false;
         // Ribbon-only UV knobs. correctDeformation is recorded but not yet
         // honoured — applying it needs the per-vertex uvFactors the BasicUV
         // perm has nowhere to carry.

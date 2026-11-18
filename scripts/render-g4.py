@@ -22,8 +22,13 @@ frame strays from A's by more than tau of A's highest.
 A SPEC is a model and its options, `|`-separated:
   units/x/x.mdx|game=wc3|hd|anim=Stand|dist=350|z=50|yaw=0.7|seed=1000
 `seed` offsets the seeds (the self-test draws side B from other seeds);
+`fly=900` flies the model along x at 900 units a second, the cameras with it
+(a missile lays its trail only in flight);
 `team=r,g,b` sets the instances' team colour (0, 66, 255 is blue in both
-games, StarCraft II's emissive team colour equal to its diffuse).
+games, StarCraft II's emissive team colour equal to its diffuse);
+`geosets=all` keeps every geoset and `geosets=3,4` those ids (the default,
+`none`, hides them all): an export's baked quads are geometry, and a host
+with no body of its own draws nothing else.
 Exit 0 when every camera and background passes, 1 when one fails, 3 when a
 metric's noise floor (A against itself under other seeds) is above its limit:
 not measured.
@@ -53,7 +58,7 @@ BACKGROUNDS = {'black': (0, 0, 0), 'grey': (128, 128, 128)}
 def parse_spec(text):
     parts = text.split('|')
     spec = {'model': parts[0], 'game': 'wc3', 'hd': False, 'anim': None, 'dist': 350, 'z': 50.0,
-            'yaw': 0.7, 'seed': 0, 'content': None, 'team': None}
+            'yaw': 0.7, 'seed': 0, 'content': None, 'team': None, 'fly': 0.0, 'geosets': 'none'}
     for p in parts[1:]:
         if p == 'hd':
             spec['hd'] = True
@@ -61,7 +66,7 @@ def parse_spec(text):
             k, v = p.split('=', 1)
             if k in ('dist', 'seed'):
                 spec[k] = int(v)
-            elif k in ('z', 'yaw'):
+            elif k in ('z', 'yaw', 'fly'):
                 spec[k] = float(v)
             else:
                 spec[k] = v
@@ -82,7 +87,7 @@ def model_path(spec):
 def render(exe, spec, camera, background, seed, frames, out):
     pitch, yaw = CAMERAS[camera]
     argv = [exe, '--draw-trace', model_path(spec), '--trace-frames', str(frames), '--draw-trace-instances', '1',
-            '--draw-trace-only', '99999', '--draw-trace-no-grid', '--draw-trace-seed', str(seed + spec['seed']),
+            '--draw-trace-no-grid', '--draw-trace-seed', str(seed + spec['seed']),
             '--draw-trace-background', '%d,%d,%d' % BACKGROUNDS[background],
             '--draw-trace-camera-pitch', str(pitch), '--draw-trace-camera-yaw', str(spec['yaw'] + yaw),
             '--draw-trace-camera-distance', str(spec['dist']), '--draw-trace-camera-target-z', str(spec['z']),
@@ -97,6 +102,10 @@ def render(exe, spec, camera, background, seed, frames, out):
         argv += ['--content-root', spec['content']]
     if spec['team']:
         argv += ['--draw-trace-team', spec['team']]
+    if spec['fly']:
+        argv += ['--draw-trace-fly', str(spec['fly'])]
+    if spec['geosets'] != 'all':
+        argv += ['--draw-trace-only', '99999' if spec['geosets'] == 'none' else spec['geosets']]
     run = subprocess.run(argv, capture_output=True, text=True, errors='replace')
     if run.returncode != 0 or not os.path.exists(out):
         raise RuntimeError('render failed (%d): %s\n%s' % (run.returncode, ' '.join(argv), run.stdout[-2000:] +

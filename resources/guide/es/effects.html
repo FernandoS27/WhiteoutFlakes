@@ -124,6 +124,7 @@
 <a class="sec" href="effects.html#setup">Cómo se configura</a>
 <a class="sec" href="effects.html#work">Cómo se trabaja</a>
 <a class="sec" href="effects.html#sc2">Los sistemas y las cintas de StarCraft II</a>
+<a class="sec" href="effects.html#popcornfx">Los efectos de PopcornFX de Warcraft III en un M3</a>
 </div>
 <div class="nav-ch part" data-ch="animations">
 <a class="ch" href="animations.html"><span class="n"></span>Animaciones</a>
@@ -416,6 +417,10 @@
   <li><strong><span class="ui">Mundo</span> y <span class="ui">Con fuerzas</span>.</strong> Junto a <span class="ui">Mostrar</span>, <span class="ui">Con fuerzas</span> trae al escenario los campos de fuerza del modelo, para que empujen ahí como en el modelo. Junto a <span class="ui">Emitir</span>, <span class="ui">Mundo</span> fija la gravedad del mapa, un viento y una explosión propios del escenario, y la <span class="ui">Calidad</span> con la que se reproduce.</li>
   <li><strong><span class="ui">Lentes</span>.</strong> En el menú de la barra de la vista, seis lentes leen un sistema: <span class="ui">Nacimientos</span>, <span class="ui">Velocidad</span>, <span class="ui">Colisiones</span>, <span class="ui">Orden de dibujo</span>, <span class="ui">Hijos</span> y <span class="ui">Fuerzas</span>.</li>
 </ul>
+
+<h2 id="popcornfx">Los efectos de PopcornFX de Warcraft III en un M3</h2>
+<p>En el cuadro <span class="ui">Exportar a M3</span>, <span class="ui">Warcraft III: convertir los efectos de PopcornFX en partículas (si no, se descartan)</span> decide qué pasa con los efectos de PopcornFX de un modelo de Warcraft III, los de Reforged, en sus emisores PopcornFX. Sin marcar, se dejan fuera y el modelo sale sin ellos. Marcada, cada efecto se ajusta a sistemas de partículas de StarCraft II: cada capa que dibuja el efecto se convierte en uno o más sistemas, con sus nacimientos, la vida de sus partículas, su lanzamiento y su caída, y su color, su opacidad y su tamaño a lo largo de la vida de una partícula, con tres claves cada uno, que es lo que contiene un sistema de StarCraft II. Las texturas de los efectos se escriben junto al modelo, como sus demás texturas. Un efecto que mantiene unas pocas partículas para siempre, como el brillo de un héroe, se dibuja como quads sobre huesos animados en bucle. La estela de un proyectil se traza para la velocidad del proyectil, leída de los propios datos del juego. Lo que un efecto hace nacer al detenerse, como el impacto de un proyectil, se reproduce en las animaciones en las que su <span class="ui">Visibilidad por animación</span> lo apaga, y un modelo sin una <code>Death</code> propia gana una, lo bastante larga para ello. Un efecto de clima se reproduce sobre una de las áreas de clima del juego, de 512 unidades de lado, elevado a la altura del clima.</p>
+<div class="note"><p><strong>Nada se descarta en silencio.</strong> Cada pérdida es un aviso que nombra su nodo, en <span class="ui">Herramientas</span> ▸ <span class="ui">Consola de registro</span> al terminar la exportación. Los efectos se leen del Warcraft III instalado, como los lee el programa para reproducirlos, y convertirlos añade alrededor de un segundo a la exportación, más si son grandes.</p></div>
 
 <p class="next"><a href="animations.html">Siguiente: Animaciones</a></p>
 

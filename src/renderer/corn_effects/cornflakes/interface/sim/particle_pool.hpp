@@ -51,6 +51,12 @@ public:
 
     SimtTickResult tickBatchSimt(const LayerProgram& layer, IArena& arena, IssueBag& issues);
 
+    // Local fix (B1): while on, a batch evolves only the particles this
+    // frame's kills left owing an evolve on death, not the live ones.
+    void setDeathPass(bool on) noexcept {
+        deathPass_ = on;
+    }
+
     void enablePoolRegisters(const LayerProgram& layer);
 
     bool poolRegistersEnabled() const noexcept {
@@ -73,6 +79,11 @@ private:
     simt::PacketRegisterLayout evolveLayout_;
     simt::PoolPublishTargets poolTargets_{};
     bool poolRegistersEnabled_ = false;
+    bool deathPass_ = false;
+
+    bool evolves(const LayerTickHarness& p) const noexcept {
+        return deathPass_ ? p.owesEvolveOnDeath() : !p.wasDeadAtFrameStart();
+    }
 
     mutable std::array<std::vector<RegisterValue>, kScopeRegisterBuckets> materialiseScratch_;
 

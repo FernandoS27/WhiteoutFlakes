@@ -571,6 +571,13 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
                 std::cout << " subtrack " << anim.layerSubtrack;
             std::cout << std::endl;
         }
+        if (o.fly != 0.0f) {
+            const f32 x = o.fly * kTraceStep * static_cast<f32>(i + 1);
+            for (usize n = 0; n < spawned.size(); ++n)
+                spawned[n]->worldTransform =
+                    Matrix44f::translation({static_cast<f32>(n) * kInstanceSpacing + x, 0.0f, 0.0f});
+            cam.SetTarget(o.cameraTargetX + x, o.cameraTargetY, o.cameraTargetZ);
+        }
         scene.Update(kTraceStep);
         renderer.Ticker().Tick(kTraceStep);
         if (anim.attachList && i == 0)

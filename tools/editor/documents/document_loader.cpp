@@ -5,6 +5,7 @@
 #include "documents/playback_controller.h"
 #include "edit/edit_scope.h"
 #include "session/storage_session.h"
+#include "thumbnail_framing.h"
 
 #include "io/file_content_provider.h"
 #include "io/storage/storage_paths.h"
@@ -297,13 +298,9 @@ bool DocumentLoader::OpenStorageDocumentNow(const std::string& archivePath, bool
 namespace {
 
 // Any layer whose ShaderType is not `SD` is a Reforged HD layer (shipping models
-// tag classic-on-HD as `SDOnHD`, which counts).
+// tag classic-on-HD as `SDOnHD`, which counts), and so is a PopcornFX emitter.
 RenderMode RenderModeOfLayers(const whiteout::mdx::Model& model) {
-    for (const auto& mat : model.materials)
-        for (const auto& layer : mat.layers)
-            if (layer.shader != whiteout::mdx::Layer::ShaderType::SD)
-                return RenderMode::HD;
-    return RenderMode::SD;
+    return tools::IsHdModel(model) ? RenderMode::HD : RenderMode::SD;
 }
 
 } // namespace

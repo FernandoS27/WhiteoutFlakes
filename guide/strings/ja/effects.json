@@ -45,5 +45,9 @@
   "sc2.world": "<strong>{{UI:effects.world}} と {{UI:effects.with_forces}}。</strong>{{UI:effects.show}} の横の {{UI:effects.with_forces}} は、モデルの力場をステージに持ち込み、モデル内と同じように押させます。{{UI:effects.emit}} の横の {{UI:effects.world}} では、マップの重力、ステージ専用の風と爆風、ステージを再生する {{UI:effects.quality}} を設定します。",
   "sc2.lenses": "<strong>{{UI:effects.lenses}}。</strong>ビューバーのメニューで、6 つのレンズがシステムを読み取ります：{{UI:effects.lens.births}}、{{UI:effects.lens.velocity}}、{{UI:effects.lens.collisions}}、{{UI:effects.lens.draw_order}}、{{UI:effects.lens.children}}、{{UI:effects.lens.forces}}。",
 
+  "h.corn": "M3 での Warcraft III の PopcornFX エフェクト",
+  "corn.p1": "{{UI:dialog.m3.title}}ダイアログでは、{{UI:dialog.m3.corn_effects}}が、Warcraft III モデルの PopcornFX エフェクト（Reforged のエフェクトで、PopcornFX エミッターに載っているもの）の扱いを決めます。チェックがなければエフェクトは省かれ、モデルはエフェクトなしで書き出されます。チェックを入れると、各エフェクトは StarCraft II のパーティクルシステムに当てはめられます。エフェクトが描く各レイヤーが 1 つ以上のシステムになり、その誕生、パーティクルの寿命、打ち出しと落下、そしてパーティクルの寿命を通じた色、不透明度、サイズを、それぞれ 3 つのキーで持ちます。それが StarCraft II のパーティクルシステムが持てるものです。エフェクトのテクスチャは、ほかのテクスチャと同じくモデルの隣に書き出されます。少数のパーティクルをずっと保つエフェクト（ヒーローの光など）は、ループするアニメーションのボーンに載ったクアッドとして描かれます。ミサイルのトレイルは、ゲーム自身のデータから読んだミサイルの速度に合わせて敷かれます。エフェクトが止まるときに生み出すもの（ミサイルの着弾など）は、その{{UI:edit.guide.title}}でエフェクトがオフになるアニメーションで再生されます。自前の <code>Death</code> がないモデルには、それに足る長さの <code>Death</code> が加わります。天候エフェクトは、ゲームの天候エリア（一辺 512 単位）の 1 つの上で、天候の高さまで持ち上げて再生されます。",
+  "corn.note": "<strong>黙って失われるものはありません。</strong>失われる部分はそれぞれ、ノード名を添えた警告になり、書き出しが終わると{{UI:menu.tools}} ▸ {{UI:menu.debug.log_console}}に表示されます。エフェクトは、プログラムが再生するときと同じく、インストールされた Warcraft III から読み込まれます。変換によって書き出しは 1 秒ほど長くなり、大きなエフェクトではさらにかかります。",
+
   "next": "次へ：アニメーション"
 }

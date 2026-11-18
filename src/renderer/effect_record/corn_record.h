@@ -39,7 +39,10 @@ using Attribute = std::pair<std::string, std::array<f32, 4>>;
 
 /// The ten attributes `CornEffectsEmitter::PushAttributes` writes, at a node
 /// with no keys: multipliers 1, white, player one's team colour, no target,
-/// scale 1, and the converter's weather patch (5 × 5 tiles at rate 1, D§14.5).
+/// scale 1, and the converter's weather patch (one of the game's 512-unit
+/// weather areas at rate 1, D§14.5). `Weather.TileCenter` is a point of the
+/// world, as the game's is; at the origin, where the host stands, the patch is
+/// centred on the node, whose place the effect adds itself.
 std::vector<Attribute> GameAttributes();
 
 struct CornRecordOptions {
@@ -58,10 +61,10 @@ struct CornRecordOptions {
     /// The parity fixes (CORN_SC2_BUGS_HANDOFF.md): B3 `scene.intersect` hits a
     /// ground plane at this height (none: every ray misses, as before the fix);
     /// B2 a newborn lives its share of its spawn frame; B1 a killed particle
-    /// evolves once more so its OnDeath fires (off until the game confirms it).
+    /// evolves once more in the same frame so its OnDeath fires, as the game's.
     std::optional<f32> ground = 0.0f;
     bool newbornShare = true;
-    bool evolveOnDeath = false;
+    bool evolveOnDeath = true;
 };
 
 /// Runs @p pkb and records it; nothing, with @p error set, when it does not

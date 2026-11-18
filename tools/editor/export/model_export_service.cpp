@@ -313,7 +313,7 @@ ExportOutcome FinishM3(M3ExportRequest request, const ExportHooks& hooks) {
     // The PopcornFX effects: what each crosses, before the hundreds of
     // diagnostics that hold their ledgers.
     if (!report.cornEffects.empty()) {
-        outcome.summary.push_back(Format("PopcornFX: %d PAR_ from %zu effect(s)", report.cornRecords,
+        outcome.summary.push_back(Format("PopcornFX: %d PAR_ and RIB_ from %zu effect(s)", report.cornRecords,
                                          report.cornEffects.size()));
         for (const std::string& line : report.cornEffects)
             outcome.summary.push_back("  " + line);
@@ -603,6 +603,12 @@ ExportSubject ModelExportService::SubjectFor(renderer::model::IModelSource& sour
                                              const std::filesystem::path& outPath) const {
     ExportSubject subject{&source, service_.Scene().ActiveContentProvider(), outPath,
                           io::PathToUtf8(documents_.ActiveState().modelPath.stem())};
+    // Read under the tier the scene draws. A render-mode change forwards its
+    // implied tier to the shared provider and only the next pump re-imposes the
+    // scene's own, so an export straight after a load read a `_de` model's art
+    // and effects through another overlay.
+    if (subject.provider != nullptr)
+        subject.provider->SetArtTier(service_.EffectiveArtTier());
     if (const wem::ProfileId game = documents_.ActiveState().sourceGame; game != wem::ProfileId::Count)
         subject.m3Profile = game;
     if (const model::Actor* actor = playback_.FocusActor()) {
@@ -840,12 +846,6 @@ ExportRun ModelExportService::PrepareGltf(const std::filesystem::path& outPath, 
     request.subject.document = HeldDocument();
     request.options = options;
     request.teamColor = actor->teamColor;
-    // Read under the tier the scene draws. A render-mode change forwards its
-    // implied tier to the shared provider and only the next pump re-imposes the
-    // scene's own, so an export straight after a load read Definitive art
-    // through the classic overlay and embedded none of it.
-    if (request.subject.provider != nullptr)
-        request.subject.provider->SetArtTier(service_.EffectiveArtTier());
     return [request](const ExportHooks& hooks) mutable {
         request.subject.progress = hooks.progress;
         request.subject.onHost = hooks.onHost;
@@ -882,9 +882,6 @@ ExportRun ModelExportService::PrepareObj(const std::filesystem::path& outPath, c
     request.subject.document = HeldDocument();
     request.options = options;
     request.teamColor = actor->teamColor;
-    // Under the tier the scene draws, as Export glTF reads it.
-    if (request.subject.provider != nullptr)
-        request.subject.provider->SetArtTier(service_.EffectiveArtTier());
     return [request](const ExportHooks& hooks) mutable {
         request.subject.progress = hooks.progress;
         request.subject.onHost = hooks.onHost;
@@ -922,8 +919,6 @@ ExportRun ModelExportService::PrepareFbx(const std::filesystem::path& outPath, c
     request.subject.document = HeldDocument();
     request.options = options;
     request.teamColor = actor->teamColor;
-    if (request.subject.provider != nullptr)
-        request.subject.provider->SetArtTier(service_.EffectiveArtTier());
     return [request](const ExportHooks& hooks) mutable {
         request.subject.progress = hooks.progress;
         request.subject.onHost = hooks.onHost;

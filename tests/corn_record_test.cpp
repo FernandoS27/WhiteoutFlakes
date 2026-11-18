@@ -712,6 +712,54 @@ TEST_CASE("corn_record: B2, a timeline child lives from its event to the frame's
     CHECK_THAT(shares[1], Catch::Matchers::WithinAbs(1.0, 1e-3));
 }
 
+TEST_CASE("corn_record: B2, a newborn's init reads scene.time at its birth", "[cornsc2][record][parity]") {
+    // The game serves `scene.time` as the frame's end less the window's end
+    // (`CParticleEvaluator_CPU::Eval`), and a spawn's window sits at its birth.
+    // Each of the timeline's sparks (born 0.05 s apart) keeps the time its
+    // init reads in x and its first step's in y: they differ by its age.
+    std::vector<corn_sim::BundleFile> files = TimelineBundle();
+    const auto swap = [&files](const std::string& from, const std::string& to) {
+        for (corn_sim::BundleFile& f : files)
+            if (const std::size_t at = f.second.find(from); at != std::string::npos)
+                f.second.replace(at, from.size(), to);
+    };
+    swap("Position = #f32x3(0.0, 0.0, 1.0);", "Position = #f32x3(scene.time, 0.0, 1.0);");
+    swap("Position = Position;", "Position = #f32x3(Position.x, scene.time, 1.0);");
+    const corn_sim::Built built = corn_sim::BuildBundle(files, "timeline.cfxb");
+    INFO(built.log);
+    REQUIRE(built.ok);
+    const std::vector<u8> pkb = ReadAll(built.pkb);
+    std::string error;
+    struct Born {
+        f64 init = 0.0, step = 0.0, age = 0.0;
+    };
+    const auto births = [&](bool on) {
+        er::CornRecordOptions o;
+        o.frames = 10;
+        o.newbornShare = on;
+        const std::optional<er::Recording> r = er::RecordCorn(pkb, o, error);
+        REQUIRE(r);
+        const auto layer = LayerDrawing(*r, "Textures/spark.tif");
+        REQUIRE(layer);
+        std::vector<Born> out;
+        for (const er::Particle& p : er::FirstSeen(*r, *layer))
+            out.push_back({p[er::Stream::Position][0], p[er::Stream::Position][1],
+                           p.lifeRatio * p.life});
+        std::sort(out.begin(), out.end(), [](const Born& a, const Born& b) { return a.init < b.init; });
+        return out;
+    };
+    const std::vector<Born> at = births(true);
+    REQUIRE(at.size() == 2);
+    CHECK_THAT(at[1].init - at[0].init, Catch::Matchers::WithinAbs(0.05, 1e-4));
+    for (const Born& b : at) {
+        INFO("init " << b.init << ", first step " << b.step << ", age " << b.age);
+        CHECK_THAT(b.step - b.init, Catch::Matchers::WithinAbs(b.age, 1e-4));
+    }
+    // Upstream reads the frame's end in both.
+    for (const Born& b : births(false))
+        CHECK_THAT(b.step - b.init, Catch::Matchers::WithinAbs(0.0, 1e-6));
+}
+
 TEST_CASE("corn_record: B2, a spawner's child lives from its place in the spawner's window", "[cornsc2][record][parity]") {
     // The game's generate places a child one step past the carry inside its
     // spawner's window (the whole frame here): an empty carry at the window's
@@ -743,33 +791,44 @@ TEST_CASE("corn_record: B1, an arrow's impact sparks fire when its head is kille
     if (!skip.empty())
         SKIP(skip);
     REQUIRE_FALSE(pkb.empty());
-    // The game stops the missile on impact: the head kills itself.
-    const auto births = [&](bool fix, u32 seed) {
-        er::CornRecordOptions o;
-        o.frames = 45;
-        o.stopAt = 0.5f;
+    // The game stops the missile on impact: the head kills itself, and the
+    // evolve its layer owes on death runs in that frame (the updater's +232,
+    // `NeedsEvolveOnDeath`), whose kicks set the sparks off.
+    er::CornRecordOptions o;
+    o.frames = 45;
+    o.stopAt = 0.5f;
+    o.path.velocity = {9.0f, 0.0f, 0.0f};
+    u32 stopFrame = 0;
+    while (static_cast<f32>(stopFrame) * o.dt < o.stopAt)
+        ++stopFrame;
+    const auto record = [&](bool fix, u32 seed) {
         o.seed = seed;
-        o.path.velocity = {9.0f, 0.0f, 0.0f};
         o.evolveOnDeath = fix;
         std::string error;
-        const std::optional<er::Recording> r = er::RecordCorn(pkb, o, error);
+        std::optional<er::Recording> r = er::RecordCorn(pkb, o, error);
         REQUIRE(r);
-        std::vector<u64> out;
-        for (std::size_t l = 0; l < r->layers.size(); ++l)
-            out.push_back(r->Births(l));
-        return out;
+        return std::move(*r);
     };
-    u32 fired = 0;
+    u32 fired = 0, onTime = 0;
     for (u32 seed = 1; seed <= 8; ++seed) {
-        const std::vector<u64> off = births(false, seed);
-        const std::vector<u64> on = births(true, seed);
-        // A layer that never spawns without the fix, and does with it.
-        bool sparks = false;
-        for (std::size_t l = 0; l < off.size(); ++l)
-            sparks = sparks || (off[l] == 0 && on[l] > 0);
+        const er::Recording off = record(false, seed);
+        const er::Recording on = record(true, seed);
+        // A layer that never spawns without the fix, and does with it, first
+        // on the frame the head dies.
+        bool sparks = false, stopped = false;
+        for (std::size_t l = 0; l < on.layers.size(); ++l)
+            if (off.Births(l) == 0 && on.Births(l) > 0) {
+                sparks = true;
+                const std::vector<u32> frames = on.BirthsPerFrame(l);
+                const auto first =
+                    std::find_if(frames.begin(), frames.end(), [](u32 n) { return n > 0; });
+                stopped = stopped || static_cast<u32>(first - frames.begin()) == stopFrame;
+            }
         fired += sparks ? 1 : 0;
+        onTime += stopped ? 1 : 0;
     }
     CHECK(fired == 8);
+    CHECK(onTime == 8);
 }
 
 TEST_CASE("corn_record: B3, rock debris stays above the ground", "[cornsc2][record][parity][casc]") {

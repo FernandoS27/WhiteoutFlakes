@@ -148,9 +148,16 @@ public:
     }
 
     // Local fix (B1): a particle `self.kill` ends on a layer that needs an
-    // evolve on death gets that evolve next frame, at life ratio 1.
+    // evolve on death owes that evolve, at life ratio 1, in the same frame
+    // (EffectRuntime runs it); one killed in its init gets it as its first.
     void setEvolveOnDeath(bool on) noexcept {
         evolveOnDeath_ = on;
+    }
+    bool owesEvolveOnDeath() const noexcept {
+        return evolveOnceMore_;
+    }
+    void clearEvolveOnDeath() noexcept {
+        evolveOnceMore_ = false;
     }
     bool wasDeadAtFrameStart() const noexcept {
         return wasDeadAtFrameStart_;

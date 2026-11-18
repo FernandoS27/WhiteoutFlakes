@@ -739,6 +739,8 @@ constexpr std::array kOptions = {
         ROW_FLOAT(drawTraceOptions.cameraTargetZ)},
     Option{"--draw-trace-camera-far", "", "f", Group::Gates, "<units>", "far clip (the camera's default)",
         ROW_FLOAT(drawTraceOptions.cameraFar)},
+    Option{"--draw-trace-fly", "", "f", Group::Gates, "<units/s>",
+        "every instance flies along x, the camera following (0)", ROW_FLOAT(drawTraceOptions.fly)},
     Option{"--draw-trace-perturb", "", "i", Group::Gates, "<seed>", "reseed actor ids",
         ROW_INT(drawTraceOptions.perturbSeed)},
     Option{"--draw-trace-no-grid", "", "", Group::Gates, "", "draw no grid or axes",

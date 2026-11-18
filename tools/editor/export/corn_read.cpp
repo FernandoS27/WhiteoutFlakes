@@ -335,6 +335,7 @@ Renderer ReadRenderer(const Obj& r, const Objects& objects, const std::vector<Fi
     bool opaque = false;
     u32 transparentType = 0;
     u32 opaqueType = 0;
+    bool flipBoth = false, textureUVs = false, textureFlipU = false, textureFlipV = false;
     for (const std::string& h : r.Links("Properties")) {
         const auto it = objects.find(h);
         if (it == objects.end() || it->second.cls != "CLayerCompileCacheRendererProperty")
@@ -381,7 +382,16 @@ Renderer ReadRenderer(const Obj& r, const Objects& objects, const std::vector<Fi
             out.lit = p.On();
         else if (n == "Diffuse.DiffuseMap")
             out.diffuse = p.text;
+        else if (n == "FlipUVs")
+            flipBoth = p.On();
+        else if (n == "TextureUVs")
+            textureUVs = p.On();
+        else if (n == "TextureUVs.FlipU")
+            textureFlipU = p.On();
+        else if (n == "TextureUVs.FlipV")
+            textureFlipV = p.On();
     }
+    out.flipV = (flipBoth || (textureUVs && textureFlipU)) && (flipBoth || (textureUVs && textureFlipV));
     if (transparent)
         out.blend = transparentType <= static_cast<u32>(Blend::BlendAdd) ? static_cast<Blend>(transparentType)
                                                                           : Blend::Opaque;

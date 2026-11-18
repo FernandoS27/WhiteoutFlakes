@@ -135,7 +135,8 @@ public:
     const Value& ValueOf(i32 node) const;
     /// What a node depends on, read from the graph alone.
     u32 DependsOn(i32 node) const;
-    /// What a store to @p field depends on; 0 when the program does not store it.
+    /// What a store to @p field depends on, or the place it files in spatial
+    /// layer @p field; 0 when the program does neither.
     u32 StoreDepends(std::string_view field) const;
     /// What the counts its `generate` calls make depend on: a spawner's
     /// births by time, by life, or by the distance its emitter moves.
@@ -170,6 +171,16 @@ public:
     /// The last run's kicks that hand a payload.
     const std::vector<Handing>& Handed() const {
         return handed_;
+    }
+    /// One place filed in a spatial layer (D§9.7): the layer, the place, and
+    /// the key its readers find it by (`closestF3` at the key).
+    struct Filing {
+        std::string layer;
+        Value place, key;
+    };
+    /// The last run's filings.
+    const std::vector<Filing>& Filed() const {
+        return filed_;
     }
     /// The last run's rays at the scene, in node order: where each starts
     /// and where it ends (along its length; one unit for a ray of none).
@@ -207,6 +218,9 @@ private:
     /// `appendPayload` elements by event and index, until their kick.
     std::unordered_map<std::string, std::unordered_map<u32, Value>> pending_;
     std::vector<Handing> handed_;
+    /// A spatial layer's staged place (`appendPayload`), until its `insert`.
+    std::unordered_map<std::string, Value> staged_;
+    std::vector<Filing> filed_;
     std::vector<Ray> rays_;
     bool killed_ = false;
     i64 keys_ = 0;
@@ -277,6 +291,10 @@ struct StreamReading {
     /// Read with the emitter at rest (`ClassifyOptions::emitterAtRest`): it
     /// turns or moves with the emitter.
     bool atRest = false;
+    /// It reads the clock alone, and births from this many seconds into the
+    /// effect on all draw it alike (a ramp as the effect starts): read off
+    /// those. 0 for none.
+    f64 settles = 0.0;
     /// What the reading leaves out, for the ledger: an immortal particle's
     /// stream that repeats on a period other than the window's, read as its
     /// mean.
@@ -336,6 +354,12 @@ struct MotionReading {
     /// read off its path over life, `pathError` of its travel off that law.
     bool pathRead = false;
     f64 pathError = 0.0;
+    /// The path turns about the emitter's z (fix plan F8, D§12.2): each
+    /// birth's angular speed, radians a second, pair for pair with
+    /// `birthPoints` (empty: no orbit). The law above and the birth
+    /// velocities are then the path as a frame turning with the particle
+    /// sees it, what a record on a bone spinning at its speed draws.
+    std::vector<f64> orbits;
     /// The drawn position is an axial quad's centre trailing the point the
     /// velocity moves (its axis `ahead` near −½): the position is read as
     /// that point, the drawn one less `anchor` times `anchorAxis`.
@@ -396,6 +420,17 @@ struct MotionReading {
         u32 dieOn = 0;
         std::string why;
     } collision;
+    /// What the step's turbulence adds to the drawn position (P2.7, D§9.5):
+    /// births at effect ages over a few seconds, stepped at 30 Hz with the
+    /// field sampled (`Scene::turbulence`) and still. At each life fraction
+    /// `at`, the drift's RMS over the births (`rms`) and its rate's, a second
+    /// (`rate`); `correlation` is two births' drifts' mean correlation at the
+    /// end of life. Empty when the step is calm, or `why`.
+    struct Drift {
+        std::vector<f64> at, rms, rate;
+        f64 correlation = 0.0;
+        std::string why;
+    } drift;
 };
 
 struct LayerReading {
@@ -455,6 +490,14 @@ struct HandedPlaces {
 HandedPlaces HandedDown(const corn_read::EffectModel& model, const corn_read::Layer& layer,
                         u32 instances = 32, u32 depth = 0);
 
+/// The running indices @p layer's births are handed (`Scene::spawnIndex`),
+/// each as often as the runtime hands it: per seed, an instance of its
+/// spawner counts its kicks from 0 over its life. Empty where an instance
+/// lives past @p window frames or hands more than a few: the index is read
+/// as running on.
+std::vector<u32> IndicesHanded(const corn_read::EffectModel& model, const corn_read::Layer& layer,
+                               u32 window = 180);
+
 /// What a calm scene leaves out of @p layer's step (`ClassifyOptions::calm`):
 /// its collision, its turbulence, both (named), or nothing (empty).
 std::string Calmed(const corn_read::Layer& layer);
@@ -489,6 +532,11 @@ struct BakeReading {
         }
         /// A field's first loop is not its loop (an intro).
         bool intro = false;
+        /// Per field: the orbit its place turns on about the effect's z,
+        /// radians a second (0: none), and its arm at the effect's start;
+        /// `values` are then the place less that arm turned (fix plan F8).
+        std::vector<f64> orbit;
+        std::vector<std::array<f64, 2>> arm;
         /// Each event it kicks: the drawn field whose place it hands as its
         /// Position (a renderer's; empty when none), and every element it
         /// hands, by name, its mean.
@@ -500,13 +548,17 @@ struct BakeReading {
         /// What it kicks a second with the emitter moving (a trail by
         /// distance, D§7.4).
         std::unordered_map<std::string, f64> movingKicks;
-        /// The effect's stop kills it, and what its evolve on death kicks
-        /// the frame after, at life ratio 1 (cornflakes' B1).
+        /// The effect's stop kills it, and what its evolve on death kicks in
+        /// that frame, at life ratio 1 (the game's, cornflakes' B1).
         bool killedOnStop = false;
         std::unordered_map<std::string, u32> deathKicks;
     };
     std::vector<std::string> fields;
     std::vector<u8> widths;
+    /// Per field, read leniently: one the bake cannot take (it does not
+    /// repeat within two minutes, held at its settled value; or it reads an
+    /// operation the evaluator does not run, or its parent's payload).
+    std::vector<u8> unbaked;
     std::vector<Particle> particles;
     f64 step = 1.0 / 30.0;
     /// The drawn position reads the emitter every step: it follows it.
@@ -516,14 +568,16 @@ struct BakeReading {
     std::string why;
 };
 /// @p count particles of @p layer born @p born seconds into the effect, @p
-/// fields read; those in @p angles repeat modulo a turn. The particle born
-/// i-th is the i-th birth `Classify` samples. Its kicks are read moving at
-/// @p speed too (simulation units a second; 9 is Q4's 900 Warcraft III
-/// units).
+/// share of that step before it (B2), @p fields read (a spatial layer's name:
+/// the place it files there, as its readers find it a frame later); those in
+/// @p angles repeat modulo a turn. The particle born i-th is the i-th birth `Classify`
+/// samples. Its kicks are read moving at @p speed too (simulation units a
+/// second; 9 is Q4's 900 Warcraft III units). @p lenient marks a field that
+/// the bake cannot take (`unbaked`) where it would fail the reading.
 BakeReading ReadBake(const corn_read::EffectModel& model, const corn_read::Layer& layer, u32 count,
                      const std::vector<std::string>& fields,
-                     const std::vector<std::string>& angles = {}, f64 born = 0.0, f64 speed = 9.0,
-                     u64 seed = 0x5EEDC0DEull);
+                     const std::vector<std::string>& angles = {}, f64 born = 0.0, f64 share = 1.0,
+                     f64 speed = 9.0, u64 seed = 0x5EEDC0DEull, bool lenient = false);
 
 /// What the effect's stop does to @p layer's drawn colour @p field (D§14.4,
 /// the fade on stop): particles born at the start and stopped at different

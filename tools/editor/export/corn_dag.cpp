@@ -298,7 +298,17 @@ u32 Evaluator::DependsOn(i32 node) const {
 
 u32 Evaluator::StoreDepends(std::string_view field) const {
     const i32 n = program_.StoreOf(field);
-    return n < 0 ? 0u : DependsOn(n);
+    if (n >= 0)
+        return DependsOn(n);
+    // A spatial layer it files in (handle, place, payload id): the place.
+    if (std::none_of(program_.externals.begin(), program_.externals.end(),
+                     [&](const corn_read::External& e) { return e.is == "spatial" && e.name == field; }))
+        return 0u;
+    u32 d = 0;
+    for (const DagNode& c : program_.nodes)
+        if (c.op == NodeOp::Call && c.name == "appendPayload" && c.object == field && c.args.size() >= 2)
+            d |= DependsOn(c.args[1]);
+    return d;
 }
 
 u32 Evaluator::GenerateDepends() const {
@@ -368,6 +378,8 @@ bool Evaluator::RunOnce(Fields& fields, const Scene& scene, Rng& rng) {
     kickTimes_.clear();
     pending_.clear();
     handed_.clear();
+    staged_.clear();
+    filed_.clear();
     rays_.clear();
     killed_ = false;
     keys_ = 0;
@@ -717,6 +729,20 @@ Value Evaluator::Call(const DagNode& n, Fields& fields, const Scene& scene, Rng&
             }
             return out;
         }
+        // A spatial layer stages a place (handle, place, payload id) and
+        // files it under a key (handle, key), as cornflakes' `insert` does.
+        const bool spatial =
+            std::any_of(program_.externals.begin(), program_.externals.end(),
+                        [&](const corn_read::External& e) { return e.is == "spatial" && e.name == n.object; });
+        if (spatial && c == "appendPayload") {
+            staged_[n.object] = arg(1);
+            return arg(0);
+        }
+        if (spatial && c == "insert") {
+            const auto it = staged_.find(n.object);
+            filed_.push_back({n.object, it != staged_.end() ? it->second : arg(1), arg(1)});
+            return out;
+        }
         if (c == "appendPayload" && n.args.size() >= 3) {
             pending_[n.object][static_cast<u32>(Lane(arg(1), 0))] = arg(2);
             return arg(0);
@@ -1001,13 +1027,14 @@ Value Evaluator::Call(const DagNode& n, Fields& fields, const Scene& scene, Rng&
     }
     if (c == "orientation_axisSide" || c == "orientation_axisForward" ||
         c == "orientation_axisUp") {
-        // The quaternion's x, y or z axis.
+        // The quaternion's x, -y or z axis: the game's coordinate frame 1
+        // (`pkSystem::Init`) makes forward its -y.
         const Value& q = arg(0);
         const f64 x = Lane(q, 0), y = Lane(q, 1), z = Lane(q, 2), w = Lane(q, 3);
         if (c == "orientation_axisSide")
             return Vec({1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)});
         if (c == "orientation_axisForward")
-            return Vec({2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)});
+            return Vec({-2 * (x * y - w * z), -(1 - 2 * (x * x + z * z)), -2 * (y * z + w * x)});
         return Vec({2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)});
     }
     if (c == "orientation_mult") {
@@ -1187,6 +1214,79 @@ Lanes StreamReading::At(f64 lifeRatio) const {
     return v;
 }
 
+std::vector<u32> IndicesHanded(const corn_read::EffectModel& model, const corn_read::Layer& layer,
+                               u32 window) {
+    constexpr f64 dt = 1.0 / 30.0;
+    constexpr u32 kSeeds = 8;
+    constexpr std::size_t kMost = 240;
+    // Past a few an instance, a count running on over them stands in: an
+    // every-Nth pattern reads the same, and the times it fires stay spread.
+    constexpr std::size_t kFew = 8;
+    std::vector<u32> out;
+    std::size_t instances = 0;
+    for (const i32 e : layer.parentEvents) {
+        if (e < 0 || static_cast<std::size_t>(e) >= model.eventSlots.size())
+            continue;
+        const corn_read::EventSlot& slot = model.eventSlots[static_cast<std::size_t>(e)];
+        if (slot.parentLayer < 0 || static_cast<std::size_t>(slot.parentLayer) >= model.layers.size())
+            continue;
+        const corn_read::Layer& spawner = model.layers[static_cast<std::size_t>(slot.parentLayer)];
+        for (u32 seed = 0; seed < kSeeds; ++seed) {
+            u32 kicks = 0;
+            const auto count = [&](const Evaluator& ev) {
+                for (const auto& [event, n] : ev.Kicked())
+                    if (event == slot.name || event == "__e_" + slot.name || ev.Kicked().size() == 1)
+                        kicks += n;
+            };
+            Scene scene;
+            scene.calm = true;
+            Fields fields;
+            fields["self.lifeRatio"] = Scalar(0.0);
+            Rng rng(0x5EEDull + seed);
+            if (spawner.init) {
+                Evaluator init(model, spawner, *spawner.init);
+                init.Run(fields, scene, rng);
+                count(init);
+            }
+            bool dies = !spawner.evolve;
+            if (spawner.evolve) {
+                Evaluator evolve(model, spawner, *spawner.evolve);
+                const auto inv = fields.find("self.invLife");
+                const f32 lifeStep =
+                    static_cast<f32>(dt) * static_cast<f32>(inv != fields.end() ? inv->second.v[0] : 0.0);
+                const bool writesLife = spawner.evolve->StoreOf("self.lifeRatio") >= 0;
+                f32 lifeRatio = 0.0f;
+                for (u32 f = 0; f < window && !dies; ++f) {
+                    scene.dt = dt;
+                    scene.time = scene.effectAge = (f + 1) * dt;
+                    lifeRatio = std::min(1.0f, lifeRatio + lifeStep);
+                    fields["self.lifeRatio"] = Scalar(lifeRatio);
+                    evolve.Run(fields, scene, rng);
+                    count(evolve);
+                    if (writesLife)
+                        lifeRatio = static_cast<f32>(std::min(fields["self.lifeRatio"].v[0], 1.0));
+                    dies = evolve.Killed() || !(lifeRatio < 1.0f);
+                }
+            }
+            if (!dies)
+                return {};
+            ++instances;
+            for (u32 i = 0; i < kicks; ++i)
+                out.push_back(i);
+        }
+    }
+    if (instances == 0 || out.size() > kFew * instances)
+        return {};
+    // Evenly thinned, each index keeping its share.
+    if (out.size() > kMost) {
+        std::vector<u32> thinned;
+        for (std::size_t i = 0; i < kMost; ++i)
+            thinned.push_back(out[i * out.size() / kMost]);
+        out = std::move(thinned);
+    }
+    return out;
+}
+
 HandedPlaces HandedDown(const corn_read::EffectModel& model, const corn_read::Layer& layer,
                         u32 instances, u32 depth) {
     HandedPlaces out;
@@ -1238,11 +1338,13 @@ HandedPlaces HandedDown(const corn_read::EffectModel& model, const corn_read::La
             }
         };
         // Each instance from its birth, stepped as `StepSpawner` steps one,
-        // the i-th its spawner's kicks hand.
+        // the i-th its spawner's kicks hand: counted from 0 in each instance
+        // of that spawner, where one dies.
+        const std::vector<u32> indices = IndicesHanded(model, spawner);
         for (u32 i = 0; i < instances; ++i) {
             Scene scene;
             scene.calm = true;
-            scene.spawnIndex = static_cast<f64>(i);
+            scene.spawnIndex = static_cast<f64>(indices.empty() ? i : indices[i % indices.size()]);
             if (!above.at.empty()) {
                 scene.handedAt = above.at[i % above.at.size()];
                 scene.handedTurns = above.turns;
@@ -1625,6 +1727,9 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
         std::vector<u8> width;
         std::vector<std::string> missing;
     };
+    // With `clockFrom`, the births of `lateBorn`, that far into the effect.
+    f64 clockFrom = 0.0;
+    std::vector<Particle> lateBorn;
     const auto tabulateFields = [&](const std::vector<std::string>& fields,
                                     const std::vector<f64>& grid, bool steps) {
         Tables out{std::vector<std::vector<std::vector<Lanes>>>(
@@ -1634,7 +1739,7 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
                    {}};
         for (std::size_t i = 0; i < born.size(); ++i) {
             const bool warms = windowed && steps;
-            Particle p = warms ? warmUp()[i].p : born[i];
+            Particle p = warms ? warmUp()[i].p : clockFrom > 0.0 ? lateBorn[i] : born[i];
             const f64 life = windowed ? (lifetime.period > 0.0 ? lifetime.period : 1.0)
                                       : std::isfinite(p.life) ? p.life : 1.0;
             const f64 start = windowed ? lifetime.windowStart : 0.0;
@@ -1646,8 +1751,8 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
                 Scene step = scene;
                 step.dt =
                     k == 0 ? (warm > 0 ? kPersistStep : 0.0) : life * (grid[k] - grid[k - 1]);
-                step.time = start + life * lr;
-                step.effectAge = start + life * lr;
+                step.time = clockFrom + start + life * lr;
+                step.effectAge = clockFrom + start + life * lr;
                 if (steps) // at life 0 with dt 0: a stream evolve alone writes
                     if (!evolve->Run(p.fields, step, rng))
                         for (const std::string& u : evolve->Unsupported())
@@ -1709,7 +1814,37 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
             x /= n;
         return sum;
     };
+    // A stream that reads the clock alone, tabulated with births at
+    // @p from seconds into the effect.
+    const auto tabulateFrom = [&](const std::string& field, bool steps, const std::vector<f64>& grid,
+                                  f64 from) {
+        clockFrom = from;
+        if (from > 0.0) {
+            lateBorn.assign(born.size(), Particle{});
+            Scene at = scene;
+            at.time = at.effectAge = from;
+            for (u32 i = 0; i < lateBorn.size(); ++i)
+                Birth(model, layer, init ? &*init : nullptr, birthRng(i), lateBorn[i], at, handed, i);
+        }
+        Tables one = tabulateFields({field}, grid, steps);
+        return std::move(one.t[0]);
+    };
+    const auto same = [&](const std::vector<std::vector<Lanes>>& x,
+                          const std::vector<std::vector<Lanes>>& y, u8 width) {
+        f64 peak = 1e-12;
+        for (const auto& row : x)
+            for (const Lanes& v : row)
+                for (std::size_t l = 0; l < width; ++l)
+                    peak = std::max(peak, std::abs(v[l]));
+        for (std::size_t i = 0; i < x.size() && i < y.size(); ++i)
+            for (std::size_t k = 0; k < x[i].size() && k < y[i].size(); ++k)
+                for (std::size_t l = 0; l < width; ++l)
+                    if (std::abs(x[i][k][l] - y[i][k][l]) > 1e-4 * peak)
+                        return false;
+        return true;
+    };
     for (const std::string& field : fieldsSeen) {
+        clockFrom = 0.0;
         StreamReading s;
         s.field = field;
         const std::size_t fieldIndex = static_cast<std::size_t>(&field - fieldsSeen.data());
@@ -1758,6 +1893,26 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
         if (options.emitterAtRest && (s.depends & refused) == kEmitter) {
             refused &= ~kEmitter;
             s.atRest = true;
+        }
+        // The clock alone, where births late in the effect all draw it
+        // alike (a ramp as the effect starts): read off those, and how soon
+        // they settle.
+        if ((s.depends & refused) == kClock && (s.depends & kUnsupported) == 0 && !windowed) {
+            constexpr f64 kLate = 4.0;
+            std::vector<std::vector<Lanes>> late = tabulateFrom(field, evolves, grid, kLate);
+            bool settled = true;
+            for (const f64 t : {2.0, 3.1})
+                settled = settled && same(tabulateFrom(field, evolves, grid, t), late, 4);
+            if (settled) {
+                for (const f64 t : {0.0, 0.1, 0.25, 0.5, 1.0, 2.0})
+                    if (t == 0.0 ? same(table, late, 4) : same(tabulateFrom(field, evolves, grid, t), late, 4)) {
+                        s.settles = t;
+                        break;
+                    }
+                tabulateFrom(field, evolves, grid, kLate);
+                table = std::move(late);
+                refused &= ~kClock;
+            }
         }
         if ((s.depends & refused) != 0) {
             s.why = "depends on the clock, the camera, the emitter, the world or the payload";
@@ -1947,6 +2102,7 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
             s.rows.push_back(table[i]);
         out.streams.push_back(std::move(s));
     }
+    clockFrom = 0.0;
 
     // Motion. The state is the evolve-stored float3 fields that read
     // themselves: the velocity is the one whose step reads no other state
@@ -1954,7 +2110,9 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
     // position may be an offset of it (sentryward draws sInitPosition + l0).
     MotionReading& mo = out.motion;
     // What the drawn position moves by at birth, over a short step from
-    // @p fields: a velocity no field need hold.
+    // @p fields: a velocity no field need hold. The step ages the particle as
+    // the runtime does, its life fraction too (F8: a rise on a curve over
+    // life is part of its launch).
     const auto rateAtBirth = [&](const Fields& fields, const Scene& at, u64 seed,
                                  const std::string& drawn, std::array<f64, 3>& rate) {
         constexpr f64 h = 1e-4;
@@ -1965,6 +2123,9 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
             Scene s = at;
             s.dt = j == 0 ? 0.0 : h;
             s.time = s.effectAge = s.dt;
+            if (const auto inv = f.find("self.invLife"), ratio = f.find("self.lifeRatio");
+                j == 1 && inv != f.end() && ratio != f.end() && std::isfinite(inv->second.v[0]))
+                ratio->second = Scalar(ratio->second.v[0] + h * inv->second.v[0]);
             evolve->Run(f, s, rng);
             const auto it = f.find(drawn);
             if (it == f.end())
@@ -1978,9 +2139,13 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
     // No field moves the position: its path, stepped at 30 Hz over each
     // sampled life as the runtime steps it, read as the law StarCraft II
     // integrates, a launch (the rate at birth) under a drag and an
-    // acceleration all share. A line or a fall is exact; an orbit is not, and
-    // is carried as the nearest such law with its error.
-    const auto readPath = [&](const std::string& drawn, u32 positionBad, const auto& stepReads) {
+    // acceleration all share. A line or a fall is exact. An orbit about the
+    // emitter's z is read as a turn of the particle's own and the law in the
+    // frame turning with it (F8, D§12.2); any other path is carried as the
+    // nearest law with its error. A path read off a clock that is the age
+    // (@p ageClock) crosses only within Rule A, as it did not before.
+    const auto readPath = [&](const std::string& drawn, u32 positionBad, const auto& stepReads,
+                              bool ageClock) {
         if (const u32 r = evolve->StoreDepends(drawn) & positionBad; r != 0) {
             mo.why = stepReads(r);
             return;
@@ -1989,17 +2154,15 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
         constexpr f64 dt = 1.0 / 30.0;
         struct Path {
             V3 u{};
+            V3 p0{};
             std::vector<f64> t;
             std::vector<V3> y;
             f64 travel = 0.0;
         };
-        std::vector<Path> paths;
-        for (std::size_t p = 0; p < std::min<std::size_t>({born.size(), options.seeds, 16}); ++p) {
-            Path path;
-            if (!rateAtBirth(born[p].fields, scene, options.seed ^ p, drawn, path.u)) {
-                mo.why = "no velocity field feeds the position";
-                return;
-            }
+        // Birth @p p's path over its life from where it is born.
+        const auto pathOf = [&](std::size_t p, Path& path) {
+            if (!rateAtBirth(born[p].fields, scene, options.seed ^ p, drawn, path.u))
+                return false;
             const f64 life = std::isfinite(born[p].life) ? born[p].life : 2.0;
             Fields f = born[p].fields;
             Rng rng(options.seed ^ p);
@@ -2008,7 +2171,7 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
             s.time = s.effectAge = 0.0;
             f["self.lifeRatio"] = Scalar(0.0);
             evolve->Run(f, s, rng);
-            V3 p0{};
+            V3& p0 = path.p0;
             if (const auto it = f.find(drawn); it != f.end())
                 p0 = {it->second.v[0], it->second.v[1], it->second.v[2]};
             const u32 steps = std::clamp<u32>(static_cast<u32>(life / dt), 2u, 300u);
@@ -2029,11 +2192,46 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
                 path.travel =
                     std::max(path.travel, std::sqrt(y[0] * y[0] + y[1] * y[1] + y[2] * y[2]));
             }
+            return true;
+        };
+        std::vector<Path> paths;
+        for (std::size_t p = 0; p < std::min<std::size_t>({born.size(), options.seeds, 16}); ++p) {
+            Path path;
+            if (!pathOf(p, path)) {
+                mo.why = "no velocity field feeds the position";
+                return;
+            }
             paths.push_back(std::move(path));
         }
+        // A path's turn about the emitter's z, radians a second: its
+        // unwrapped angle's slope over its life, by least squares; 0 where it
+        // passes near the axis, which no turn reads.
+        const auto turnOf = [](const Path& path) {
+            const f64 near = 1e-3 * (1.0 + path.travel);
+            if (std::hypot(path.p0[0], path.p0[1]) < near || path.t.empty())
+                return 0.0;
+            f64 last = std::atan2(path.p0[1], path.p0[0]), angle = 0.0;
+            f64 st = 0.0, sa = 0.0, stt = 0.0, sta = 0.0, n = 1.0;
+            for (std::size_t i = 0; i < path.t.size(); ++i) {
+                const f64 x = path.p0[0] + path.y[i][0], y = path.p0[1] + path.y[i][1];
+                if (std::hypot(x, y) < near)
+                    return 0.0;
+                const f64 a = std::atan2(y, x);
+                angle += std::remainder(a - last, kTwoPi);
+                last = a;
+                const f64 t = path.t[i];
+                st += t;
+                sa += angle;
+                stt += t * t;
+                sta += t * angle;
+                n += 1.0;
+            }
+            const f64 den = n * stt - st * st;
+            return den > 0.0 ? (n * sta - st * sa) / den : 0.0;
+        };
         // At drag k: y = u·φ1(t) + g·φ2(t), g by least squares over every
         // path; the error is the worst point's over its path's travel.
-        const auto fitAt = [&](f64 k, V3& g) {
+        const auto fitAt = [](const std::vector<Path>& paths, f64 k, V3& g) {
             const auto phi1 = [k](f64 t) { return k > 0.0 ? (1.0 - std::exp(-k * t)) / k : t; };
             const auto phi2 = [&](f64 t) { return k > 0.0 ? (t - phi1(t)) / k : 0.5 * t * t; };
             for (int a = 0; a < 3; ++a) {
@@ -2059,16 +2257,17 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
                 }
             return error;
         };
-        V3 g{};
-        f64 drag = 0.0;
-        f64 error = fitAt(0.0, g);
-        if (error > 1e-3) {
+        const auto lawOf = [&](const std::vector<Path>& paths, f64& drag, V3& g) {
+            drag = 0.0;
+            f64 error = fitAt(paths, 0.0, g);
+            if (error <= 1e-3)
+                return error;
             // A drag from a twentieth to a few hundred a second, then the
             // bracket about the best refined.
             f64 best = error, at = 0.0;
             for (f64 k = 0.05; k < 500.0; k *= 1.3) {
                 V3 gk{};
-                if (const f64 e = fitAt(k, gk); e < best) {
+                if (const f64 e = fitAt(paths, k, gk); e < best) {
                     best = e;
                     at = k;
                 }
@@ -2078,22 +2277,88 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
                 for (int i = 0; i < 30; ++i) {
                     const f64 a = lo + (hi - lo) * 0.382, b = lo + (hi - lo) * 0.618;
                     V3 ga{}, gb{};
-                    if (fitAt(a, ga) < fitAt(b, gb))
+                    if (fitAt(paths, a, ga) < fitAt(paths, b, gb))
                         hi = b;
                     else
                         lo = a;
                 }
                 drag = 0.5 * (lo + hi);
-                error = fitAt(drag, g);
+                error = fitAt(paths, drag, g);
                 if (error > best) {
                     drag = at;
-                    error = fitAt(drag, g);
+                    error = fitAt(paths, drag, g);
+                }
+            }
+            return error;
+        };
+        V3 g{};
+        f64 drag = 0.0;
+        f64 error = lawOf(paths, drag, g);
+        // An orbit: each path seen from a frame turning at its own speed,
+        // which a bone spinning so carries, the law read on what is left. It
+        // stands where most paths turn a twelfth of a turn or more over their
+        // lives and the law then misses by half as much or less; past Rule A
+        // it is carried as any path is (a rise that eases in and out).
+        bool orbit = false;
+        f64 orbitError = std::numeric_limits<f64>::infinity();
+        if (error > 1e-3 && !paths.empty()) {
+            std::vector<f64> turns, swept;
+            for (const Path& path : paths) {
+                turns.push_back(turnOf(path));
+                swept.push_back(std::abs(turns.back()) * (path.t.empty() ? 0.0 : path.t.back()));
+            }
+            std::vector<f64> sorted = swept;
+            std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 2, sorted.end());
+            if (sorted[sorted.size() / 2] >= kTwoPi / 12.0) {
+                std::vector<Path> turned = paths;
+                for (std::size_t i = 0; i < turned.size(); ++i) {
+                    Path& path = turned[i];
+                    const f64 w = turns[i];
+                    const V3 p0 = path.p0;
+                    path.u = {path.u[0] + w * p0[1], path.u[1] - w * p0[0], path.u[2]};
+                    for (std::size_t k = 0; k < path.t.size(); ++k) {
+                        const f64 c = std::cos(w * path.t[k]), s = std::sin(w * path.t[k]);
+                        const f64 x = p0[0] + path.y[k][0], y = p0[1] + path.y[k][1];
+                        path.y[k][0] = c * x + s * y - p0[0];
+                        path.y[k][1] = -s * x + c * y - p0[1];
+                    }
+                }
+                f64 turnedDrag = 0.0;
+                V3 turnedG{};
+                const f64 e = lawOf(turned, turnedDrag, turnedG);
+                orbitError = e;
+                if (std::isfinite(e) && e <= 0.5 * error) {
+                    orbit = true;
+                    error = e;
+                    drag = turnedDrag;
+                    g = turnedG;
                 }
             }
         }
         if (!std::isfinite(error) || paths.empty()) {
             mo.why = "no velocity field feeds the position, and its path cannot be read";
             return;
+        }
+        if (ageClock && !orbit && error > 0.1) {
+            char line[200];
+            char tried[48] = "";
+            if (std::isfinite(orbitError))
+                std::snprintf(tried, sizeof tried, "; as an orbit, %.3f", orbitError);
+            std::snprintf(line, sizeof line,
+                          "the step reads the clock as the particle's age, and its path is no law "
+                          "within Rule A (off by %.3f of its travel%s)",
+                          error, tried);
+            mo.why = line;
+            return;
+        }
+        if (orbit) {
+            // Every birth's speed, the corners' too.
+            mo.orbits.assign(born.size(), 0.0);
+            for (std::size_t p = 0; p < born.size(); ++p) {
+                Path path;
+                if (pathOf(p, path))
+                    mo.orbits[p] = turnOf(path);
+            }
         }
         mo.pathRead = true;
         mo.pathError = error;
@@ -2140,6 +2405,41 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
                 bad &= ~kWorld;
         }
         const u32 positionBad = mo.nudged ? bad & ~kCamera : bad;
+        // A position that reads the clock only as the particle's own age (its
+        // birth's time kept at init, `scene.time − sBirthTime`): born later and
+        // stepped from then, it takes the same path (F8).
+        const auto clockIsAge = [&](const std::string& drawn) {
+            if (!evolve || (evolve->StoreDepends(drawn) & positionBad) != kClock)
+                return false;
+            constexpr f64 kLater = 7.25;
+            for (std::size_t i = 0; i < std::min<std::size_t>(born.size(), 4); ++i) {
+                Scene later = scene;
+                later.time = later.effectAge = kLater;
+                Particle q;
+                Birth(model, layer, init ? &*init : nullptr, birthRng(i), q, later, handed, i);
+                Fields a = born[i].fields, b = q.fields;
+                Rng ra(options.seed ^ i), rb(options.seed ^ i);
+                const f64 life = std::isfinite(born[i].life) ? born[i].life : 2.0;
+                for (int k = 0; k <= 4; ++k) {
+                    Scene sa = scene, sb = scene;
+                    sa.dt = sb.dt = k == 0 ? 0.0 : 0.25 * life;
+                    sa.time = sa.effectAge = 0.25 * life * k;
+                    sb.time = sb.effectAge = kLater + 0.25 * life * k;
+                    a["self.lifeRatio"] = b["self.lifeRatio"] = Scalar(0.25 * k);
+                    evolve->Run(a, sa, ra);
+                    evolve->Run(b, sb, rb);
+                    const auto x = a.find(drawn), y = b.find(drawn);
+                    if (x == a.end() || y == b.end())
+                        return false;
+                    // Within the rounding a later clock costs in floats.
+                    for (int c = 0; c < 3; ++c)
+                        if (std::abs(x->second.v[c] - y->second.v[c]) >
+                            1e-3 * (1.0 + std::abs(x->second.v[c])))
+                            return false;
+                }
+            }
+            return true;
+        };
         if (!evolve || evolve->program().StoreOf(drawn) < 0) {
             mo.classified = true;
             mo.constantVelocity = true;
@@ -2301,7 +2601,8 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
                 mo.velocity = f;
         }
         if (mo.velocity.empty()) {
-            readPath(drawn, positionBad, stepReads);
+            const bool ageClock = clockIsAge(drawn);
+            readPath(drawn, ageClock ? positionBad & ~kClock : positionBad, stepReads, ageClock);
             return;
         }
         if (const u32 r = (evolve->StoreDepends(mo.velocity) & bad) |
@@ -2523,6 +2824,85 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
             mo.calmed.clear();
     };
     readCollision();
+
+    // The turbulence's drift (P2.7): what the field adds to the drawn
+    // position, each birth stepped at 30 Hz with the field and without it
+    // (the field's time is the effect's age, so births spread over 2 s).
+    const auto readDrift = [&]() {
+        MotionReading::Drift& dr = mo.drift;
+        if (!options.calm || !evolve || !mo.classified || mo.position.empty() ||
+            mo.calmed.find("turbulence") == std::string::npos)
+            return;
+        if (!out.lifetime.classified || out.lifetime.infinite) {
+            dr.why = "it lives until killed";
+            return;
+        }
+        constexpr u32 kRows = 32, kBirths = 64;
+        constexpr f64 kSpan = 2.0, kHz = 30.0;
+        const std::size_t n = std::min<std::size_t>(kBirths, options.seeds);
+        std::vector<std::array<std::array<f64, 3>, kRows + 1>> drift(n);
+        std::vector<f64> lives(n, 1.0);
+        for (std::size_t i = 0; i < n; ++i) {
+            Scene from = scene;
+            from.time = from.effectAge = kSpan * static_cast<f64>(i) / static_cast<f64>(n);
+            Particle p;
+            Birth(model, layer, init ? &*init : nullptr, birthRng(i), p, from, handed, i);
+            const f64 life = std::isfinite(p.life) && p.life > 0.0 ? p.life : 1.0;
+            lives[i] = life;
+            const u32 sub = std::max<u32>(1, static_cast<u32>(std::lround(life * kHz / kRows)));
+            Fields calm = p.fields, moved = p.fields;
+            Rng rc(options.seed ^ (0xD71Full + i)), rm = rc;
+            for (u32 k = 0; k <= kRows; ++k)
+                for (u32 s = k == 0 ? sub - 1 : 0; s < sub; ++s) {
+                    const f64 lr = (static_cast<f64>(k) - 1.0 + (s + 1.0) / sub) / kRows;
+                    Scene step = from;
+                    step.dt = k == 0 ? 0.0 : life / (kRows * sub);
+                    step.time = step.effectAge = from.time + life * std::max(lr, 0.0);
+                    calm["self.lifeRatio"] = moved["self.lifeRatio"] = Scalar(std::max(lr, 0.0));
+                    evolve->Run(calm, step, rc);
+                    step.turbulence = true;
+                    evolve->Run(moved, step, rm);
+                    if (s + 1 != sub)
+                        continue;
+                    const auto a = calm.find(mo.position), b = moved.find(mo.position);
+                    if (a == calm.end() || b == moved.end()) {
+                        dr.why = "its position is not stored";
+                        return;
+                    }
+                    for (int c = 0; c < 3; ++c)
+                        drift[i][k][c] = b->second.v[c] - a->second.v[c];
+                }
+        }
+        dr.at.resize(kRows + 1);
+        dr.rms.assign(kRows + 1, 0.0);
+        dr.rate.assign(kRows + 1, 0.0);
+        for (u32 k = 0; k <= kRows; ++k) {
+            dr.at[k] = static_cast<f64>(k) / kRows;
+            for (std::size_t i = 0; i < n; ++i)
+                for (int c = 0; c < 3; ++c) {
+                    dr.rms[k] += drift[i][k][c] * drift[i][k][c] / static_cast<f64>(n);
+                    if (k > 0) {
+                        const f64 v = (drift[i][k][c] - drift[i][k - 1][c]) * kRows / lives[i];
+                        dr.rate[k] += v * v / static_cast<f64>(n);
+                    }
+                }
+            dr.rms[k] = std::sqrt(dr.rms[k]);
+            dr.rate[k] = std::sqrt(dr.rate[k]);
+        }
+        dr.rate[0] = dr.rate.size() > 1 ? dr.rate[1] : 0.0;
+        // Two births' mean correlation: (|Σd|² − Σ|d|²) over (n − 1)·Σ|d|².
+        std::array<f64, 3> sum{};
+        f64 squares = 0.0;
+        for (std::size_t i = 0; i < n; ++i)
+            for (int c = 0; c < 3; ++c) {
+                sum[c] += drift[i][kRows][c];
+                squares += drift[i][kRows][c] * drift[i][kRows][c];
+            }
+        if (n > 1 && squares > 0.0)
+            dr.correlation = (sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2] - squares) /
+                             (static_cast<f64>(n - 1) * squares);
+    };
+    readDrift();
 
     // A vector stream against the velocity state, row by row (P1.13): on v's
     // direction, its length one multiple of |v|, a constant, or a multiple of
@@ -3063,6 +3443,34 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
             mo.stepFrame = use(sTurns, sWorld);
         }
     }
+    // An orbit's births as its spinning frame sees them: each velocity less
+    // its turn's (F8), read again as a constant, one draw or more.
+    if (!mo.orbits.empty() && mo.orbits.size() >= mo.birthVelocities.size()) {
+        std::vector<Lanes> births;
+        for (std::size_t i = 0; i < mo.birthVelocities.size(); ++i) {
+            std::array<f64, 3>& v = mo.birthVelocities[i];
+            const std::array<f64, 3>& p = mo.birthPoints[i];
+            v[0] += mo.orbits[i] * p[1];
+            v[1] -= mo.orbits[i] * p[0];
+            births.push_back({v[0], v[1], v[2], 0.0});
+        }
+        StreamReading& s = mo.birthVelocity;
+        s.why.clear();
+        s.form = Form::Unclassified;
+        if (!births.empty()) {
+            bool constant = true;
+            for (const Lanes& v : births)
+                constant = constant && Close(v, births[0], 3, options.tolerance);
+            if (constant) {
+                s.form = Form::Constant;
+                s.lo = s.hi = births[0];
+            } else if (AffineInOne(births, 3, 1e-4, s.lo, s.hi)) {
+                s.form = Form::AffineRandom;
+            } else {
+                s.why = "a birth draw of rank above one";
+            }
+        }
+    }
     mo.spatial = !mo.position.empty() && (((init ? init->StoreDepends(mo.position) : 0u) |
                                            (evolve ? evolve->StoreDepends(mo.position) : 0u)) &
                                           kSpatial) != 0;
@@ -3087,16 +3495,33 @@ bool Immortal(const corn_read::EffectModel& model, const corn_read::Layer& layer
 
 BakeReading ReadBake(const corn_read::EffectModel& model, const corn_read::Layer& layer, u32 count,
                      const std::vector<std::string>& fields, const std::vector<std::string>& angles,
-                     f64 born, f64 speed, u64 seed) {
+                     f64 born, f64 share, f64 speed, u64 seed, bool lenient) {
     BakeReading out;
     out.fields = fields;
     out.widths.assign(fields.size(), 1);
+    out.unbaked.assign(fields.size(), 0);
     std::optional<Evaluator> init, evolve;
     if (layer.init)
         init.emplace(model, layer, *layer.init);
     if (layer.evolve)
         evolve.emplace(model, layer, *layer.evolve);
     const HandedPlaces handed = HandedDown(model, layer);
+    // A payload of the running index alone (F8: a star's phase, its index
+    // times a turn's share): the i-th particle is handed the i-th index its
+    // spawner's instances hand.
+    const bool indexOnly = [&] {
+        bool any = false;
+        for (const auto* program : {&layer.init, &layer.evolve})
+            if (*program)
+                for (const DagNode& n : (*program)->nodes)
+                    if (n.op == NodeOp::Call && n.name.rfind("extractPayloadElement", 0) == 0) {
+                        if (n.name.rfind("extractPayloadElementI", 0) != 0)
+                            return false;
+                        any = true;
+                    }
+        return any;
+    }();
+    const std::vector<u32> indices = indexOnly ? IndicesHanded(model, layer) : std::vector<u32>{};
     Scene scene;
     scene.calm = true;
     scene.turbulence = true;
@@ -3129,10 +3554,14 @@ BakeReading ReadBake(const corn_read::EffectModel& model, const corn_read::Layer
     // Born on the frame its spawner hands it, its clock from then.
     const std::size_t bornAt = static_cast<std::size_t>(std::max(0.0, std::round(born / out.step)));
     for (u32 i = 0; i < count; ++i) {
+        if (indexOnly)
+            scene.spawnIndex = static_cast<f64>(indices.empty() ? i : indices[i % indices.size()]);
         Particle p;
         {
+            // At its birth, its share of its first step before it (B2).
             Scene at = scene;
-            at.time = at.effectAge = static_cast<f64>(bornAt) * out.step;
+            at.time = (static_cast<f64>(bornAt) - share) * out.step;
+            at.effectAge = std::max(0.0, at.time);
             ran = Birth(model, layer, init ? &*init : nullptr, Rng(seed + i * 0x9E37ull), p, at,
                         handed, i) &&
                   ran;
@@ -3145,6 +3574,10 @@ BakeReading ReadBake(const corn_read::EffectModel& model, const corn_read::Layer
         std::unordered_map<std::string, std::vector<f64>> apart;
         std::unordered_map<std::string, std::unordered_map<std::string, std::pair<Value, u32>>>
             sums;
+        // A field named for a spatial layer it files in reads as the place
+        // filed there as its readers find it, a frame later (the runtime
+        // reads the last frame's filings).
+        std::unordered_map<std::string, Value> filed;
         std::size_t steps = 0;
         const auto stepTo = [&](std::size_t last) {
             for (; steps < last; ++steps) {
@@ -3155,7 +3588,7 @@ BakeReading ReadBake(const corn_read::EffectModel& model, const corn_read::Layer
                     continue;
                 }
                 Scene step = scene;
-                step.dt = k == bornAt ? 0.0 : out.step;
+                step.dt = k == bornAt ? share * out.step : out.step;
                 step.time = step.effectAge = static_cast<f64>(k) * out.step;
                 std::vector<Lanes> before(width);
                 for (std::size_t f = 0; f < width; ++f)
@@ -3164,6 +3597,13 @@ BakeReading ReadBake(const corn_read::EffectModel& model, const corn_read::Layer
                 p.fields["self.lifeRatio"] = Scalar(0.0);
                 if (evolve) {
                     ran = evolve->Run(p.fields, step, rng) && ran;
+                    for (const Evaluator::Filing& f : evolve->Filed()) {
+                        if (std::find(fields.begin(), fields.end(), f.layer) == fields.end())
+                            continue;
+                        const auto last = filed.find(f.layer);
+                        p.fields[f.layer] = last != filed.end() ? last->second : f.place;
+                        filed[f.layer] = f.place;
+                    }
                     if (k >= kSettle && k < kSettle + kShort) {
                         for (const auto& [event, n] : evolve->Kicked())
                             baked.kicks[bare(event)] += n / (static_cast<f64>(kShort) * out.step);
@@ -3181,10 +3621,22 @@ BakeReading ReadBake(const corn_read::EffectModel& model, const corn_read::Layer
                                 continue;
                             std::vector<f64>& d = apart[name];
                             d.resize(width, 0.0);
+                            // Off the step the field took: a trail hands a
+                            // place along it.
                             for (std::size_t f = 0; f < width; ++f) {
+                                Lanes after = before[f];
+                                if (const auto it = p.fields.find(fields[f]); it != p.fields.end())
+                                    after = it->second.v;
+                                f64 along = 0.0, length = 0.0;
+                                for (std::size_t l = 0; l < 3; ++l) {
+                                    along += (at->second.v[l] - before[f][l]) * (after[l] - before[f][l]);
+                                    length += std::pow(after[l] - before[f][l], 2.0);
+                                }
+                                const f64 s = length > 0.0 ? std::clamp(along / length, 0.0, 1.0) : 0.0;
                                 f64 gap = 0.0;
                                 for (std::size_t l = 0; l < 3; ++l)
-                                    gap += std::pow(at->second.v[l] - before[f][l], 2.0);
+                                    gap += std::pow(at->second.v[l] - (before[f][l] + s * (after[l] - before[f][l])),
+                                                    2.0);
                                 d[f] += std::sqrt(gap);
                             }
                         }
@@ -3252,9 +3704,95 @@ BakeReading ReadBake(const corn_read::EffectModel& model, const corn_read::Layer
             if (std::all_of(found.begin(), found.end(), [](u8 x) { return x != 0; }))
                 break;
         }
+        // A place that turns about the effect's z at one angular speed around
+        // a centre that repeats (F8: the Tree of Life's stars, an orbit and a
+        // bob of incommensurate periods): its arm is the strongest turning
+        // tone of its xy, found at the peak of their windowed transform near
+        // the angle's mean slope; less that arm, the place loops.
+        baked.orbit.assign(width, 0.0);
+        baked.arm.assign(width, {0.0, 0.0});
+        for (std::size_t f = 0; f < width; ++f) {
+            if (found[f] || isAngle[f] || out.widths[f] < 3)
+                continue;
+            const std::vector<Lanes>& s = series[f];
+            const std::size_t from = kSettle, n = s.size() - kSettle;
+            f64 cx = 0.0, cy = 0.0;
+            for (std::size_t k = from; k < s.size(); ++k) {
+                cx += s[k][0] / static_cast<f64>(n);
+                cy += s[k][1] / static_cast<f64>(n);
+            }
+            f64 turned = 0.0, last = std::atan2(s[from][1] - cy, s[from][0] - cx);
+            for (std::size_t k = from + 1; k < s.size(); ++k) {
+                const f64 a = std::atan2(s[k][1] - cy, s[k][0] - cx);
+                turned += std::remainder(a - last, 2.0 * std::numbers::pi);
+                last = a;
+            }
+            const f64 span = static_cast<f64>(n - 1) * out.step;
+            // Two turns at least over the window, or it is no orbit.
+            if (std::abs(turned) < 4.0 * std::numbers::pi)
+                continue;
+            const auto tone = [&](f64 w, f64& ux, f64& uy) {
+                f64 re = 0.0, im = 0.0, weight = 0.0;
+                for (std::size_t k = from; k < s.size(); ++k) {
+                    const f64 t = static_cast<f64>(k) * out.step;
+                    const f64 hann =
+                        0.5 - 0.5 * std::cos(2.0 * std::numbers::pi * static_cast<f64>(k - from) /
+                                             static_cast<f64>(n - 1));
+                    const f64 c = std::cos(w * t), sn = std::sin(w * t);
+                    const f64 x = s[k][0] - cx, y = s[k][1] - cy;
+                    // (x + iy)·e^(−iwt)
+                    re += hann * (x * c + y * sn);
+                    im += hann * (y * c - x * sn);
+                    weight += hann;
+                }
+                ux = re / weight;
+                uy = im / weight;
+                return ux * ux + uy * uy;
+            };
+            // Golden section over a bin either side of the slope.
+            const f64 bin = 2.0 * std::numbers::pi / span;
+            f64 lo = turned / span - 2.0 * bin, hi = turned / span + 2.0 * bin;
+            constexpr f64 kGold = 0.6180339887498949;
+            f64 ux = 0.0, uy = 0.0;
+            for (int it = 0; it < 80; ++it) {
+                const f64 a = hi - kGold * (hi - lo), b = lo + kGold * (hi - lo);
+                if (tone(a, ux, uy) > tone(b, ux, uy))
+                    hi = b;
+                else
+                    lo = a;
+            }
+            const f64 w = 0.5 * (lo + hi);
+            tone(w, ux, uy);
+            if (ux * ux + uy * uy < 1e-12)
+                continue;
+            std::vector<Lanes> rest = s;
+            for (std::size_t k = 0; k < rest.size(); ++k) {
+                const f64 t = static_cast<f64>(k) * out.step;
+                const f64 c = std::cos(w * t), sn = std::sin(w * t);
+                rest[k][0] -= ux * c - uy * sn;
+                rest[k][1] -= ux * sn + uy * c;
+            }
+            std::swap(series[f], rest);
+            ranges[f] = rangeOf(f);
+            for (std::size_t lag = 2; lag <= kLong && !found[f]; ++lag)
+                if (ranges[f] == 0.0 || repeats(f, ranges[f], lag, kSettle)) {
+                    baked.loops[f] = ranges[f] == 0.0 ? 0u : static_cast<u32>(lag);
+                    found[f] = 1;
+                }
+            if (found[f]) {
+                baked.orbit[f] = w;
+                baked.arm[f] = {ux, uy};
+            } else {
+                std::swap(series[f], rest);
+            }
+        }
         for (std::size_t f = 0; f < width; ++f) {
             if (found[f])
                 continue;
+            if (lenient) {
+                out.unbaked[f] = 1;
+                continue;
+            }
             out.why = "its " + fields[f] + " does not repeat within two minutes";
             out.particles.clear();
             return out;
@@ -3298,8 +3836,8 @@ BakeReading ReadBake(const corn_read::EffectModel& model, const corn_read::Layer
             }
         // The effect stopped past the loop: a step that reads it may kill,
         // often after a fade, and a layer that evolves on its death steps once
-        // more the frame after, at life ratio 1 (cornflakes' B1), its kicks
-        // the death's.
+        // more in that frame, at life ratio 1 in an empty window (the game's,
+        // cornflakes' B1), its kicks the death's.
         for (std::size_t s = 0; evolve && s < 60 && !baked.killedOnStop; ++s) {
             Scene stop = scene;
             stop.dt = out.step;
@@ -3309,7 +3847,7 @@ BakeReading ReadBake(const corn_read::EffectModel& model, const corn_read::Layer
             evolve->Run(p.fields, stop, rng);
             baked.killedOnStop = evolve->Killed();
             if (baked.killedOnStop && layer.needsEvolveOnDeath) {
-                stop.time = stop.effectAge = stop.time + out.step;
+                stop.dt = 0.0;
                 p.fields["self.lifeRatio"] = Scalar(1.0);
                 evolve->Run(p.fields, stop, rng);
                 for (const auto& [event, n] : evolve->Kicked())
@@ -3355,10 +3893,15 @@ BakeReading ReadBake(const corn_read::EffectModel& model, const corn_read::Layer
     };
     for (std::size_t f = 0; f < width && out.why.empty(); ++f) {
         const u32 d = deep(fields[f]);
+        std::string why;
         if (!ran && (d & kUnsupported) != 0)
-            out.why = "its " + fields[f] + " reads an operation the evaluator does not run";
-        else if ((d & kPayload) != 0 && handed.at.empty())
-            out.why = "its " + fields[f] + " reads its parent's payload";
+            why = "its " + fields[f] + " reads an operation the evaluator does not run";
+        else if ((d & kPayload) != 0 && handed.at.empty() && !indexOnly)
+            why = "its " + fields[f] + " reads its parent's payload";
+        if (!why.empty() && lenient)
+            out.unbaked[f] = 1;
+        else
+            out.why = std::move(why);
     }
     if (!out.why.empty())
         out.particles.clear();

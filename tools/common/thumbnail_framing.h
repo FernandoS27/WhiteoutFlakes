@@ -11,6 +11,10 @@
 #include <optional>
 #include <vector>
 
+namespace whiteout::mdx {
+struct Model;
+}
+
 namespace whiteout::flakes::renderer {
 class Camera;
 class RenderService;
@@ -30,6 +34,11 @@ int PickStandSequenceIndex(renderer::model::Actor* hero);
 // such models must render in RenderMode::HD; classic SD geometry mangles in the
 // HD pipeline and vice-versa, so each thumbnail picks its mode from this.
 bool IsHdModel(renderer::model::Actor* hero);
+
+// The same of a parsed model. A PopcornFX emitter counts as an HD layer does:
+// the classic game has none, so a model of emitters alone is Reforged's, and
+// reads its effects under its own overlay.
+bool IsHdModel(const whiteout::mdx::Model& model);
 
 // The model's own cameras (its template's, else its source's), placed as the
 // actor is drawn: through its world scale and basis, which leaves a Warcraft

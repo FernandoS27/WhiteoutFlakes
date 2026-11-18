@@ -1206,6 +1206,35 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
             }
             cornTextures.emplace(path, at);
         }
+    // A distortion map is a normal map StarCraft II reads with x in alpha (F5):
+    // restated so, as a Reforged normal map is, and written beside the model.
+    if (convertCorn)
+        for (const std::string& path : corn_fit::CornDistortionMaps(document, readGame)) {
+            std::string readable = path;
+            const std::string lower = export_text::Lower(path);
+            if (const std::size_t mod = lower.find(".w3mod/"); lower.rfind('_', 0) == 0 &&
+                                                                mod != std::string::npos)
+                readable = path.substr(mod + 7);
+            wem::TextureRef source;
+            source.path = readable;
+            source.key = wem::TexturePath{readable};
+            std::optional<tx::Texture> rgba = DecodeRgba8(*subject.provider, source);
+            if (!rgba) {
+                report.diagnostics.warn(wem::DiagCode::TextureUnresolved,
+                                        "distortion map '" + readable + "' did not decode");
+                continue;
+            }
+            const std::span<u8> px = rgba->mipData(0);
+            for (std::size_t i = 0; i + 3 < px.size(); i += 4) {
+                px[i + 3] = px[i + 0];
+                px[i + 0] = 255;
+                px[i + 2] = 0;
+            }
+            std::string stem = io::PathToUtf8(io::FsPathFromUtf8(export_text::ForwardSlashes(readable)).stem());
+            cornTextures[path] = AddBakedTexture(
+                document, baked, stem + "_dxn",
+                BakedTexture::BoxFiltered(std::move(*rgba), tx::PixelFormat::BC3));
+        }
 
     // The repoint precedes the conversion (see PlanTextures); the writes can
     // wait until the model exists, so a conversion failure costs no files.
@@ -1245,10 +1274,12 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         // The PopcornFX effects, each fitted to records; left alone, their
         // nodes are dropped.
         // A trail laid by distance is fitted to the speeds the game flies the
-        // model at, its gaps judged on its sprite's own light (D§7.4).
+        // model at, its gaps judged on its sprite's own light (D§7.4); a
+        // weather effect is lifted to the height the game's weather gives it.
         if (convertCorn)
             m3Options.crossCorn = [&readGame, &cornTextureNames, &cornFates,
                                    trail = corn_fit::TrailSpeedOf(readGame, subject.modelName),
+                                   weather = corn_fit::WeatherOf(readGame, subject.modelName),
                                    sprite = CornSpriteProfile(*subject.provider)](
                                       wem::Document& staged, wem::Diagnostics& out) {
                 cornFates.clear();
@@ -1258,7 +1289,7 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
                         const auto it = cornTextureNames.find(path);
                         return it != cornTextureNames.end() ? it->second : path;
                     },
-                    &cornFates, trail, sprite);
+                    &cornFates, trail, sprite, weather);
             };
     }
     m3Options.keepStagedDocument = source != nullptr;

@@ -9,6 +9,8 @@
 // layer per `PAR_`, in SC2 units (one sim unit), rotation in degrees. A
 // particle the crossing baked into a quad on bones (a `Bake_` material, D§12.4)
 // follows, a layer each: one particle that never dies, as its quad is drawn.
+// Each `RIB_` comes last, a layer each: its strip's nodes as the build lays
+// them, the half width as their size and their age as their life ratio.
 // ============================================================================
 
 #include "renderer/effect_record/corn_record.h"

@@ -144,15 +144,16 @@ public:
     }
 
     // Local fix (B2): a newborn evolves for the time left in its spawn frame
-    // after its birth, as the game does, rather than the whole frame. On by
-    // default; off gives a newborn the whole frame (cornflakes upstream).
+    // after its birth, as the game does, rather than the whole frame, and its
+    // init reads `scene.time` at that birth. On by default; off gives a
+    // newborn the whole frame and the frame's end (cornflakes upstream).
     void setNewbornFrameShare(bool on) noexcept {
         newbornFrameShare_ = on;
     }
 
     // Local fix (B1): `self.kill` on a layer with NeedsEvolveOnDeath evolves
-    // the particle once more, so its OnDeath fires. Off by default until the
-    // game confirms it (WC3_CORN_TO_SC2_PLAN.md U1).
+    // the particle once more in the same frame, so its OnDeath fires, as the
+    // game does. On by default; off drops it (cornflakes upstream).
     void setEvolveOnDeath(bool on) noexcept {
         evolveOnDeath_ = on;
     }
@@ -193,6 +194,7 @@ private:
     void prepareParticlesForTick(std::size_t layerIdx, const EffectFrameInputs& inputs);
     void injectSceneDt(std::size_t layerIdx, f32 dt);
     void injectNewbornDt(std::size_t layerIdx);
+    void evolveKilled(std::size_t layerIdx, IssueBag& issues);
     void injectSceneScalar(std::size_t layerIdx, const char* name, f32 value);
     void applyAttributeOverrides(std::size_t layerIdx);
     void routeEventsForLayer(std::size_t layerIdx);
@@ -215,7 +217,7 @@ private:
     IArena& frameArena_;
     const ISceneQuery* sceneQuery_ = nullptr;
     bool newbornFrameShare_ = true;
-    bool evolveOnDeath_ = false;
+    bool evolveOnDeath_ = true;
 
     std::optional<EffectExecutionPlan> ownedPlan_;
     const EffectExecutionPlan* plan_ = nullptr;

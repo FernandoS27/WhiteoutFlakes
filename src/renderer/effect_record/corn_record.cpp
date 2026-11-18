@@ -102,7 +102,7 @@ std::array<std::array<f32, 4>, 3> EmitterPath::At(f32 t) const {
 }
 
 std::vector<Attribute> GameAttributes() {
-    // A 5 × 5 patch of 128-unit tiles is 6.4 sim units on a side.
+    // A weather area is 512 game units, 5.12 sim units, on a side.
     return {
         {"Game.LifespanMultiplier", {1, 0, 0, 0}},
         {"Game.EmissionRateMultiplier", {1, 0, 0, 0}},
@@ -112,7 +112,7 @@ std::vector<Attribute> GameAttributes() {
         {"Game.TargetPosition", {0, 0, 0, 0}},
         {"Game.Scale", {1, 0, 0, 0}},
         {"Weather.TileCenter", {0, 0, 0, 0}},
-        {"Weather.Size", {6.4f, 6.4f, 0, 0}},
+        {"Weather.Size", {5.12f, 5.12f, 0, 0}},
         {"Weather.EmissionRate", {1, 0, 0, 0}},
     };
 }
@@ -211,13 +211,8 @@ std::optional<Recording> RecordCorn(std::span<const u8> pkb, const CornRecordOpt
         rt->setSpawnerEnabled(true);
         if (options.schedule)
             options.schedule(t, attributes);
-        for (const Attribute& a : attributes) {
-            std::array<f32, 4> v = a.second;
-            if (a.first == "Weather.TileCenter")
-                for (int k = 0; k < 3; ++k)
-                    v[k] = frame.emitter[k][3];
-            rt->setAttribute("__a_" + a.first, v);
-        }
+        for (const Attribute& a : attributes)
+            rt->setAttribute("__a_" + a.first, a.second);
         frameArena.reset();
         cf::IssueBag tickIssues;
         rt->tick(inputs, tickIssues);

@@ -132,10 +132,13 @@ bool IsHdModel(renderer::model::Actor* hero) {
     // pretending every template is MDX. A non-MDX model is not HD.
     const auto* mdxAdapter =
         dynamic_cast<const io::MdxModelAdapter*>(hero->sourceTemplate->adapter.get());
-    if (!mdxAdapter)
-        return false;
-    const whiteout::mdx::Model& m = mdxAdapter->SourceModel();
-    for (const auto& mat : m.materials)
+    return mdxAdapter && IsHdModel(mdxAdapter->SourceModel());
+}
+
+bool IsHdModel(const whiteout::mdx::Model& model) {
+    if (!model.cornEmitters.empty())
+        return true;
+    for (const auto& mat : model.materials)
         for (const auto& layer : mat.layers)
             if (layer.shader != whiteout::mdx::Layer::ShaderType::SD)
                 return true; // any non-SD layer ⇒ Reforged HD model

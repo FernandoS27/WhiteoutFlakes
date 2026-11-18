@@ -586,7 +586,10 @@ void EffectRuntime::drainPendingSpawns(std::size_t i, const EffectFrameInputs& i
 
         particle.setSpawnQueue(&spawnQueues_[i]);
 
-        particle.setInitSceneTime(sceneTime_);
+        // Local fix (B2): the game's `scene.time` is the frame's end less the
+        // window's (`CParticleEvaluator_CPU::Eval`), so an init reads the
+        // moment of its birth.
+        particle.setInitSceneTime(newbornFrameShare_ ? sceneTime_ - left : sceneTime_);
         particle.setInitAttributes(&attributeOverrides_);
 
         const u32 seed = ev.parentRngState + layerRSM + kRandStateSpawnAddend;
@@ -817,6 +820,56 @@ void EffectRuntime::injectNewbornDt(std::size_t i) {
     }
 }
 
+// Local fix (B1): the game evolves a particle `self.kill` ended once more in
+// the frame it dies when its layer needs an evolve on death (the updater's
+// +232, the declaration's NeedsEvolveOnDeath): at life ratio 1 in an empty
+// window at the frame's end, so `scene.dt` is 0 and only what it triggers,
+// its OnDeath, comes of it.
+void EffectRuntime::evolveKilled(std::size_t i, IssueBag& issues) {
+    const auto& layer = plan_->layers[i];
+    if (!evolveOnDeath_ || !layer.needsEvolveOnDeath) {
+        return;
+    }
+    const ExternalBinding* dts[] = {
+        findBindingByName(layer.physicsProgram.externals, "scene.dt"),
+        findBindingByName(layer.timeFixedProgram.externals, "scene.dt"),
+        findBindingByName(layer.timeVaryingProgram.externals, "scene.dt"),
+    };
+    const u16 lifeRatioSlot = lifeRatioSlots_[i];
+    bool owed = false;
+    for (std::size_t p = 0; p < pools_[i].size(); ++p) {
+        auto& particle = pools_[i].particle(p);
+        if (!particle.owesEvolveOnDeath()) {
+            continue;
+        }
+        owed = true;
+        particle.setTimeWindowStart(0.0F);
+        particle.setTimeWindowEnd(0.0F);
+        auto exts = particle.externals();
+        for (const ExternalBinding* hit : dts) {
+            if (hit != nullptr && hit->canonicalSlot < exts.size()) {
+                exts.set(hit->canonicalSlot, RegisterValue::scalar(0.0F));
+            }
+        }
+        if (lifeRatioSlot != kSlotUnbound && lifeRatioSlot < exts.size()) {
+            exts.set(lifeRatioSlot, RegisterValue::scalar(1.0F));
+        }
+    }
+    if (!owed) {
+        return;
+    }
+    pools_[i].setDeathPass(true);
+    if (layerModel(i) == LayerModel::ModelB) {
+        (void)pools_[i].tickBatchSimt(layer, frameArena_, issues);
+    } else {
+        (void)pools_[i].tickBatch(layer, frameArena_, issues);
+    }
+    pools_[i].setDeathPass(false);
+    for (std::size_t p = 0; p < pools_[i].size(); ++p) {
+        pools_[i].particle(p).clearEvolveOnDeath();
+    }
+}
+
 void EffectRuntime::applyAttributeOverrides(std::size_t i) {
     if (attributeOverrides_.empty()) {
         return;
@@ -931,6 +984,7 @@ bool EffectRuntime::tick(const EffectFrameInputs& inputs, IssueBag& issues) {
             } else {
                 (void)pools_[i].tickBatch(layer, frameArena_, issues);
             }
+            evolveKilled(i, issues);
             // Local fix: a script's store to `self.lifeRatio` is the clock.
             // The slot held the engine's ratio going in, so a layer that does
             // not write it keeps what it had.

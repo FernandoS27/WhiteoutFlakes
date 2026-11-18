@@ -124,6 +124,7 @@
 <a class="sec" href="effects.html#setup">Setting it up</a>
 <a class="sec" href="effects.html#work">How the work goes</a>
 <a class="sec" href="effects.html#sc2">StarCraft II&#x27;s systems and ribbons</a>
+<a class="sec" href="effects.html#popcornfx">Warcraft III&#x27;s PopcornFX effects in an M3</a>
 </div>
 <div class="nav-ch part" data-ch="animations">
 <a class="ch" href="animations.html"><span class="n"></span>Animations</a>
@@ -416,6 +417,10 @@
   <li><strong><span class="ui">World</span> and <span class="ui">With forces</span>.</strong> Beside <span class="ui">Show</span>, <span class="ui">With forces</span> brings the model's force fields onto the stage, so they push there as in the model. Beside <span class="ui">Emit</span>, <span class="ui">World</span> sets the map's gravity, a wind and a blast of the stage's own, and the <span class="ui">Quality</span> the stage plays at.</li>
   <li><strong><span class="ui">Lenses</span>.</strong> In the view bar's menu, six lenses read a system: <span class="ui">Births</span>, <span class="ui">Velocity</span>, <span class="ui">Collisions</span>, <span class="ui">Draw order</span>, <span class="ui">Children</span> and <span class="ui">Forces</span>.</li>
 </ul>
+
+<h2 id="popcornfx">Warcraft III's PopcornFX effects in an M3</h2>
+<p>In the <span class="ui">Export to M3</span> dialog, <span class="ui">Warcraft III: convert PopcornFX effects to particles (otherwise dropped)</span> decides what becomes of a Warcraft III model's PopcornFX effects, the Reforged ones on its PopcornFX emitters. Unticked, they are left out, and the model goes without them. Ticked, each effect is fitted to StarCraft II particle systems: each layer the effect draws becomes one or more systems, with its births, its particles' lifetimes, their launch and their fall, and their colour, opacity and size over a particle's life, three keys each, which is what a StarCraft II system holds. The effects' textures are written beside the model, as its other textures are. An effect that holds a few particles forever, such as a hero's glow, is drawn as quads on bones that loop. A missile's trail is laid for the missile's speed, read from the game's own data. What an effect births as it stops, such as a missile's impact, plays in the animations its <span class="ui">Animation visibility</span> turns it off in, and a model with no <code>Death</code> of its own gains one, long enough for that. A weather effect plays over one of the game's weather areas, 512 units on a side, lifted to the weather's height.</p>
+<div class="note"><p><strong>Nothing is dropped in silence.</strong> Each loss is a warning that names its node, in <span class="ui">Tools</span> ▸ <span class="ui">Log Console</span> once the export ends. The effects are read from the installed Warcraft III, as the program reads them to play them, and converting them adds about a second to the export, more for large ones.</p></div>
 
 <p class="next"><a href="animations.html">Next: Animations</a></p>
 

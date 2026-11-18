@@ -124,6 +124,7 @@
 <a class="sec" href="effects.html#setup">相关设置</a>
 <a class="sec" href="effects.html#work">工作流程</a>
 <a class="sec" href="effects.html#sc2">StarCraft II 的系统与条带</a>
+<a class="sec" href="effects.html#popcornfx">M3 中的 Warcraft III PopcornFX 特效</a>
 </div>
 <div class="nav-ch part" data-ch="animations">
 <a class="ch" href="animations.html"><span class="n"></span>动画</a>
@@ -416,6 +417,10 @@
   <li><strong><span class="ui">世界</span> 与 <span class="ui">包含力场</span>。</strong>在 <span class="ui">显示</span> 旁边，<span class="ui">包含力场</span> 会把模型的力场带到舞台上，让它们在那里像在模型中一样推动。在 <span class="ui">发射</span> 旁边，<span class="ui">世界</span> 可设定地图重力、舞台自带的风和冲击，以及舞台播放时的 <span class="ui">质量</span>。</li>
   <li><strong><span class="ui">透镜</span>。</strong>在视图栏的菜单中，有六个透镜用于读取系统：<span class="ui">出生</span>、<span class="ui">速度</span>、<span class="ui">碰撞</span>、<span class="ui">绘制顺序</span>、<span class="ui">子系统</span> 和 <span class="ui">力</span>。</li>
 </ul>
+
+<h2 id="popcornfx">M3 中的 Warcraft III PopcornFX 特效</h2>
+<p>在<span class="ui">导出为 M3</span>对话框中，<span class="ui">Warcraft III：将 PopcornFX 特效转换为粒子（否则丢弃）</span>决定 Warcraft III 模型的 PopcornFX 特效（即 Reforged 的特效，挂在它的 PopcornFX 发射器上）如何处理。不勾选时，这些特效被略去，模型导出时不带它们。勾选后，每个特效会被拟合为 StarCraft II 的粒子系统：特效绘制的每一层变成一个或多个系统，带上该层的出生、粒子的寿命、粒子的发射与下落，以及粒子一生中的颜色、不透明度和大小，各三个关键帧，这正是 StarCraft II 粒子系统所容纳的。特效的纹理与模型的其他纹理一样写在模型旁边。永远保留少量粒子的特效（例如英雄的光晕）会画成挂在循环动画骨骼上的四边形。投射物的拖尾按投射物的速度铺设，速度读自游戏自身的数据。特效停止时生出的东西（例如投射物的命中）会在其<span class="ui">按动画显示</span>关闭它的那些动画中播放；模型若没有自己的 <code>Death</code>，会添加一个，长度足以播完。天气特效在游戏的一块天气区域（边长 512 单位）上播放，并抬升到天气的高度。</p>
+<div class="note"><p><strong>不会悄悄丢掉任何东西。</strong>每一处损失都是一条注明其节点的警告，导出结束后可在<span class="ui">工具</span> ▸ <span class="ui">日志控制台</span>中看到。特效从已安装的 Warcraft III 读取，与程序播放它们时的读法相同；转换会让导出多花大约一秒，特效大时更久。</p></div>
 
 <p class="next"><a href="animations.html">接下来：动画</a></p>
 

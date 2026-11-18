@@ -6,6 +6,9 @@
 #include "renderer/particle/sc2/sc2_compose.h"
 #include "renderer/particle/sc2/sc2_kernel_types.h"
 #include "renderer/profiles/sc2_heroes/m3_surface_table.h"
+#include "renderer/ribbon/ribbon_desc.h"
+#include "renderer/ribbon/ribbon_emitter.h"
+#include "renderer/ribbon/ribbon_frame_state.h"
 #include "whiteout/flakes/content_ref.h"
 #include "whiteout/flakes/pose_request.h"
 #include "whiteout/flakes/util/coordinate_system.h"
@@ -21,6 +24,7 @@ namespace whiteout::flakes::effect_record {
 namespace {
 
 namespace rp = ::whiteout::flakes::renderer::particle;
+namespace rb = ::whiteout::flakes::renderer::ribbon;
 
 /// A path pose as the host's world matrix: row vectors, translation in row 3.
 Matrix44f HostMatrix(const std::array<std::array<f32, 4>, 3>& m) {
@@ -127,7 +131,8 @@ std::optional<Recording> RecordSc2(std::span<const u8> m3, const Sc2RecordOption
     }
     const auto configs = adapter->GetSc2ParticleConfigs();
     const std::vector<BakedQuad> baked = BakedQuads(*adapter);
-    if (configs.empty() && baked.empty()) {
+    const auto ribbonConfigs = adapter->GetSc2RibbonConfigs();
+    if (configs.empty() && baked.empty() && ribbonConfigs.empty()) {
         error = "the .m3 holds no particle system";
         return std::nullopt;
     }
@@ -215,6 +220,41 @@ std::optional<Recording> RecordSc2(std::span<const u8> m3, const Sc2RecordOption
         info.renderers = 1;
         rec.layers.push_back(std::move(info));
     }
+    // Each ribbon after them: a layer whose particles are its strip's nodes
+    // as the build lays them, their size the half width, their life ratio
+    // the node's age, their colour times the diffuse's multiply.
+    std::vector<rb::RibbonEmitter> ribbons;
+    std::vector<f32> ribbonGains;
+    std::vector<std::array<i32, 2>> ribbonMultiplies;
+    std::vector<std::array<f32, 2>> ribbonRests;
+    for (std::size_t i = 0; i < ribbonConfigs.size(); ++i) {
+        ribbons.emplace_back(rb::DescFromSc2Config(ribbonConfigs[i]));
+        f32 gain = 1.0f;
+        std::array<i32, 2> multiply{-1, -1};
+        std::array<f32, 2> rest{1.0f, 1.0f};
+        if (const auto range = table->RibbonSurfaces(i); range.count > 0)
+            if (const auto* surf = table->Surface(static_cast<u32>(range.first))) {
+                const auto& diffuse = surf->layers[static_cast<u32>(io::M3LayerSlot::Diffuse)];
+                const auto& mask = surf->layers[static_cast<u32>(io::M3LayerSlot::AlphaMask)];
+                if (diffuse.mode != 0) {
+                    gain = diffuse.tint.x;
+                    multiply[0] = diffuse.uvTransformId;
+                    rest[0] = diffuse.tint.x;
+                }
+                if (mask.mode != 0) {
+                    multiply[1] = mask.uvTransformId;
+                    rest[1] = mask.tint.x;
+                }
+            }
+        ribbonGains.push_back(gain);
+        ribbonMultiplies.push_back(multiply);
+        ribbonRests.push_back(rest);
+        LayerInfo info;
+        info.name = "RIB_" + std::to_string(i);
+        info.drawn = true;
+        info.renderers = 1;
+        rec.layers.push_back(std::move(info));
+    }
     std::vector<rp::sc2::SquirtMemory> clocks(configs.size());
     std::vector<std::unordered_set<u64>> previous(configs.size());
     const Matrix44f view = Matrix44f::identity();
@@ -292,8 +332,19 @@ std::optional<Recording> RecordSc2(std::span<const u8> m3, const Sc2RecordOption
             return 1.0f;
         };
         frame.layers.resize(emitters.size());
+        std::vector<rp::sc2::RoutedSpawnRequest> routed;
         for (std::size_t k = 0; k < emitters.size(); ++k) {
             emitters[k]->Update(options.dt, 1.0f);
+            // What it asks of its children (trail and collision spawns) goes
+            // to theirs right after its step, as the particle service hands
+            // it over: one later in the walk takes it this frame.
+            routed.clear();
+            emitters[k]->DrainSpawnRequests(routed);
+            for (const rp::sc2::RoutedSpawnRequest& r : routed) {
+                const std::size_t to = static_cast<std::size_t>(r.targetEmitterId);
+                if (r.targetEmitterId >= 0 && to < emitters.size())
+                    emitters[to]->QueueSpawnRequest(r.req);
+            }
             const f32 colourScale = drivenScale(multiplies[k][0], rests[k][0]);
             const f32 coverageScale = drivenScale(multiplies[k][1], rests[k][1]);
             std::vector<rp::sc2::InspectedParticle> live;
@@ -408,6 +459,50 @@ std::optional<Recording> RecordSc2(std::span<const u8> m3, const Sc2RecordOption
                 ++lf.births;
             previous[emitters.size() + b] = {p.id};
             lf.particles.push_back(p);
+        }
+        for (const auto& rs : state.ribbonStates)
+            if (rs.emitterId >= 0 && static_cast<std::size_t>(rs.emitterId) < ribbons.size())
+                ribbons[static_cast<std::size_t>(rs.emitterId)].SetState(
+                    rb::ToRibbonState(rs, rb::GroundQuery{}));
+        const std::size_t ribbonBase = emitters.size() + baked.size();
+        if (previous.size() < ribbonBase + ribbons.size())
+            previous.resize(ribbonBase + ribbons.size());
+        for (std::size_t k = 0; k < ribbons.size(); ++k) {
+            ribbons[k].Update(options.dt);
+            std::vector<rb::Sc2Node> nodes;
+            ribbons[k].Sc2Nodes(nodes);
+            const f32 colourScale = drivenScale(ribbonMultiplies[k][0], ribbonRests[k][0]);
+            const f32 coverageScale = drivenScale(ribbonMultiplies[k][1], ribbonRests[k][1]);
+            LayerFrame& lf = frame.layers.emplace_back();
+            std::unordered_set<u64> ids;
+            // The lifetime its track samples this frame (the WC3 field is not
+            // the SC2 one).
+            const f32 life = ribbons[k].State().sc2.lifetime;
+            for (const rb::Sc2Node& n : nodes) {
+                Particle q;
+                // By its birth: an element's index moves as older ones retire.
+                q.id = std::bit_cast<u32>(n.birthU);
+                q.life = life;
+                q.lifeRatio = n.fAge;
+                const auto set = [&](Stream s, Lanes v) {
+                    q.v[static_cast<std::size_t>(s)] = v;
+                    q.has |= 1u << static_cast<u32>(s);
+                };
+                set(Stream::Position, {n.pos.x, n.pos.y, n.pos.z, 0.0f});
+                set(Stream::Size, {n.size, 0.0f, 0.0f, 0.0f});
+                const f32 g = ribbonGains[k] * colourScale;
+                set(Stream::Color,
+                    {n.color.x * g, n.color.y * g, n.color.z * g, n.color.w * coverageScale});
+                set(Stream::TextureU, {n.v, 0.0f, 0.0f, 0.0f});
+                ids.insert(q.id);
+                if (!previous[ribbonBase + k].count(q.id))
+                    ++lf.births;
+                lf.particles.push_back(q);
+            }
+            for (const u64 id : previous[ribbonBase + k])
+                if (!ids.count(id))
+                    lf.deaths.push_back(id);
+            previous[ribbonBase + k] = std::move(ids);
         }
         rec.frames.push_back(std::move(frame));
     }

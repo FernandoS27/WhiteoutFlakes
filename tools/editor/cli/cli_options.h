@@ -200,6 +200,9 @@ struct DrawTraceOptions {
     f32 cameraTargetY = 0.0f;
     f32 cameraTargetZ = 50.0f;
     f32 cameraFar = 0.0f; ///< 0 keeps the camera's default
+    /// Units a second every instance flies along x, the camera's target with
+    /// it: a missile's trail is laid only in flight (G4).
+    f32 fly = 0.0f;
     i32 perturbSeed = 0;
     /// Every particle emitter's seed, and every PopcornFX effect's fixed seed,
     /// from this (0 keeps theirs): one draw of a random effect (G4).

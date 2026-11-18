@@ -2262,6 +2262,167 @@ void PrintProgram(const cr::Program& p) {
 
 } // namespace
 
+// One effect's layers and their programs, for triage (fix plan F0.1):
+// WDX_TEST_CORN_EFFECT=<path>, `_de.w3mod:` before it for Definitive art.
+TEST_CASE("corn_read: one effect's programs", "[.corn-effect]") {
+    const char* env = std::getenv("WDX_TEST_CORN_EFFECT");
+    if (env == nullptr)
+        SKIP("WDX_TEST_CORN_EFFECT names the effect");
+    std::string path = env;
+    const bool de = path.find("_de.w3mod:") != std::string::npos;
+    if (const std::size_t colon = path.rfind(':'); colon != std::string::npos && colon > 1)
+        path = path.substr(colon + 1);
+    io::FileContentProvider provider;
+    provider.SetGame(ProductId::Wc3);
+    provider.SetInstallPath(provider.GamePath(ProductId::Wc3));
+    if (!provider.HasCasc())
+        SKIP("no Warcraft III storage");
+    provider.SetArtTier(de ? Wc3ArtTier::Definitive : Wc3ArtTier::Reforged);
+    const std::optional<std::vector<u8>> bytes = provider.ReadFile(path);
+    REQUIRE(bytes);
+    const cr::ReadResult read = cr::ReadEffect(*bytes);
+    REQUIRE(read.model);
+    for (const cr::Layer& l : read.model->layers) {
+        std::printf("[corn-effect] %s%s%s\n", l.name.c_str(), l.Drawn() ? "" : " (not drawn)",
+                    l.needsEvolveOnDeath ? " (evolves on death)" : "");
+        for (const i32 e : l.parentEvents) {
+            const bool known = e >= 0 && static_cast<std::size_t>(e) < read.model->eventSlots.size();
+            const i32 parent = known ? read.model->eventSlots[e].parentLayer : -1;
+            std::printf("  spawned by %s\n",
+                        parent >= 0 && static_cast<std::size_t>(parent) < read.model->layers.size()
+                            ? read.model->layers[parent].name.c_str()
+                            : "the root");
+        }
+        for (const cr::Sampler& sm : l.samplers) {
+            std::printf("  sampler %s: %s\n", sm.name.c_str(), sm.cls.c_str());
+            if (sm.kind != cr::SamplerKind::Shape)
+                continue;
+            const cr::Shape& s = sm.shape;
+            std::printf(
+                "    type %u, dimensionality %u, box (%g %g %g), radius %g, inner %g, height %g%s, "
+                "at (%g %g %g), euler (%g %g %g), scale (%g %g %g)\n",
+                static_cast<u32>(s.type), static_cast<u32>(s.dimensionality), s.box[0], s.box[1],
+                s.box[2], s.radius, s.innerRadius, s.height, s.hemisphere ? ", hemisphere" : "",
+                s.position[0], s.position[1], s.position[2], s.euler[0], s.euler[1], s.euler[2],
+                s.scale[0], s.scale[1], s.scale[2]);
+        }
+        static constexpr const char* kClass[] = {"billboard", "ribbon", "mesh", "light"};
+        for (const cr::Renderer& r : l.renderers) {
+            std::printf("  renderer %s%s:", kClass[static_cast<u32>(r.cls) & 3u],
+                        r.enabled ? "" : " (off)");
+            for (const cr::RendererInput& in : r.inputs)
+                std::printf(" %s", in.field.c_str());
+            std::printf("\n");
+            for (const cr::RendererProperty& p : r.properties)
+                if (p.hasBits)
+                    std::printf("    %s = %g\n", p.name.c_str(), p.AsFloat());
+                else if (!p.text.empty())
+                    std::printf("    %s = %s\n", p.name.c_str(), p.text.c_str());
+        }
+        std::printf("  init\n");
+        if (l.init)
+            PrintProgram(*l.init);
+        std::printf("  evolve\n");
+        if (l.evolve)
+            PrintProgram(*l.evolve);
+    }
+}
+
+// One layer's drawn position over a few lives, about the emitter's z (fix
+// plan F8): WDX_TEST_CORN_EFFECT as above, WDX_TEST_CORN_LAYER the layer.
+// Prints each life's place, radius and angle, then the motion the reader
+// takes from it.
+TEST_CASE("corn_read: one layer's path about the emitter's axis", "[.corn-orbit]") {
+    const char* env = std::getenv("WDX_TEST_CORN_EFFECT");
+    const char* named = std::getenv("WDX_TEST_CORN_LAYER");
+    if (env == nullptr || named == nullptr)
+        SKIP("WDX_TEST_CORN_EFFECT and WDX_TEST_CORN_LAYER name the layer");
+    std::string path = env;
+    const bool de = path.find("_de.w3mod:") != std::string::npos;
+    if (const std::size_t colon = path.rfind(':'); colon != std::string::npos && colon > 1)
+        path = path.substr(colon + 1);
+    io::FileContentProvider provider;
+    provider.SetGame(ProductId::Wc3);
+    provider.SetInstallPath(provider.GamePath(ProductId::Wc3));
+    if (!provider.HasCasc())
+        SKIP("no Warcraft III storage");
+    provider.SetArtTier(de ? Wc3ArtTier::Definitive : Wc3ArtTier::Reforged);
+    const std::optional<std::vector<u8>> bytes = provider.ReadFile(path);
+    REQUIRE(bytes);
+    const cr::ReadResult read = cr::ReadEffect(*bytes);
+    REQUIRE(read.model);
+    const cr::Layer* layer = nullptr;
+    for (const cr::Layer& l : read.model->layers)
+        if (l.name == named)
+            layer = &l;
+    REQUIRE(layer != nullptr);
+    REQUIRE(layer->init);
+    REQUIRE(layer->evolve);
+    std::string drawn;
+    for (const cr::Renderer& r : layer->renderers)
+        for (const cr::RendererInput& in : r.inputs)
+            if (drawn.empty() && in.semantic == 0 && in.additional.empty())
+                drawn = in.field;
+    REQUIRE(!drawn.empty());
+    corn_dag::Evaluator init(*read.model, *layer, *layer->init);
+    corn_dag::Evaluator evolve(*read.model, *layer, *layer->evolve);
+    for (u64 seed = 1; seed <= 3; ++seed) {
+        corn_dag::Rng rng(seed);
+        corn_dag::Scene scene;
+        corn_dag::Fields f;
+        f["self.lifeRatio"] = corn_dag::Value{{0.0, 0.0, 0.0, 0.0}, 1};
+        init.Run(f, scene, rng);
+        const f64 inv = f.count("self.invLife") ? f["self.invLife"].v[0] : 0.0;
+        const f64 life = inv > 0.0 && std::isfinite(inv) ? 1.0 / inv : 2.0;
+        std::printf("[corn-orbit] seed %llu, life %.3f\n", static_cast<unsigned long long>(seed),
+                    life);
+        for (u32 k = 0; k * (1.0 / 30.0) <= life; k += 6) {
+            const f64 t = k / 30.0;
+            corn_dag::Fields g = f;
+            corn_dag::Rng step(seed);
+            corn_dag::Scene s;
+            s.dt = t;
+            s.time = s.effectAge = t;
+            g["self.lifeRatio"] = corn_dag::Value{{std::min(1.0, t / life), 0.0, 0.0, 0.0}, 1};
+            evolve.Run(g, s, step);
+            const corn_dag::Lanes& p = g[drawn].v;
+            std::printf("[corn-orbit]   t %.3f  (%.4f %.4f %.4f)  r %.4f  angle %.1f\n", t, p[0],
+                        p[1], p[2], std::hypot(p[0], p[1]),
+                        std::atan2(p[1], p[0]) * 180.0 / std::numbers::pi);
+        }
+    }
+    // The same star born later: a clock read as its age takes the same path.
+    for (const f64 born : {0.0, 7.25}) {
+        corn_dag::Rng rng(1);
+        corn_dag::Scene scene;
+        scene.time = scene.effectAge = born;
+        corn_dag::Fields f;
+        f["self.lifeRatio"] = corn_dag::Value{{0.0, 0.0, 0.0, 0.0}, 1};
+        init.Run(f, scene, rng);
+        for (const f64 t : {0.0, 0.5, 1.0}) {
+            corn_dag::Fields g = f;
+            corn_dag::Rng step(1);
+            corn_dag::Scene s;
+            s.dt = t;
+            s.time = s.effectAge = born + t;
+            g["self.lifeRatio"] = corn_dag::Value{{t / 2.0, 0.0, 0.0, 0.0}, 1};
+            evolve.Run(g, s, step);
+            const corn_dag::Lanes& p = g[drawn].v;
+            std::printf("[corn-orbit] born at %.2f, age %.2f: (%.5f %.5f %.5f)\n", born, t, p[0],
+                        p[1], p[2]);
+        }
+    }
+    const corn_dag::LayerReading reading = corn_dag::Classify(*read.model, *layer);
+    const corn_dag::MotionReading& mo = reading.motion;
+    std::printf("[corn-orbit] motion: classified %d, why '%s', path %d off %.4f, drag %.3f, "
+                "gravity (%.4f %.4f %.4f), %zu orbits\n",
+                mo.classified ? 1 : 0, mo.why.c_str(), mo.pathRead ? 1 : 0, mo.pathError, mo.drag,
+                mo.gravity[0], mo.gravity[1], mo.gravity[2], mo.orbits.size());
+    for (std::size_t i = 0; i < std::min<std::size_t>(mo.orbits.size(), 8); ++i)
+        std::printf("[corn-orbit]   orbit %.1f degrees a second\n",
+                    mo.orbits[i] * 180.0 / std::numbers::pi);
+}
+
 TEST_CASE("corn_fit: what the fit carries across the corpus", "[.corn-fit-census]") {
     Wc3Storage& storage = Storage();
     if (!storage.skip.empty())
@@ -2301,8 +2462,11 @@ TEST_CASE("corn_fit: what the fit carries across the corpus", "[.corn-fit-census
     };
     std::vector<Fate> fates(effects.size());
     // WDX_TEST_CORN_FIT_SHOW=<text>: the first ledger lines holding it, with
-    // their effect and layer.
+    // their effect and layer (60, or WDX_TEST_CORN_FIT_SHOW_MOST).
     const char* show = std::getenv("WDX_TEST_CORN_FIT_SHOW");
+    u32 showMost = 60;
+    if (const char* most = std::getenv("WDX_TEST_CORN_FIT_SHOW_MOST"))
+        showMost = static_cast<u32>(std::strtoul(most, nullptr, 10));
     // WDX_TEST_CORN_FIT_PROGRAM=<path fragment>: each drawn layer's programs.
     const char* programs = std::getenv("WDX_TEST_CORN_FIT_PROGRAM");
     u32 shown = 0;
@@ -2324,6 +2488,24 @@ TEST_CASE("corn_fit: what the fit carries across the corpus", "[.corn-fit-census
     // Crossed layers laid as trails by distance (P2.4, D§7.4), their effects,
     // and those thinned to their sprite's gap.
     u64 trailLayers = 0, trailEffects = 0, trailsThinned = 0;
+    // Crossed layers laid behind moving heads as trail children (P2.5, D§7.4),
+    // their effects, and those whose heads draw nothing.
+    u64 laidLayers = 0, laidEffects = 0, laidByTwins = 0;
+    // Crossed layers drawn as strips (P3.4, D§13), their RIB_ and effects.
+    u64 stripLayers = 0, stripRecords = 0, stripEffects = 0;
+    // Records StarCraft II steps by Euler (P2.6, D§9.1), by why, and the
+    // errors of those that move at 60, 30 and 15 Hz, as fitted and as set.
+    u64 eulerSorts = 0, eulerBounces = 0, eulerTrails = 0, eulerOther = 0, eulerSet = 0;
+    // Layers whose turbulence is StarCraft II noise (P2.7): the drift's error,
+    // its rate's, and two particles' correlation in the source and in ours.
+    std::vector<f64> noiseErrors, noiseRates, noiseSource, noiseOurs;
+    // Axial records whose texture reads mirrored (fix plan F1), by instance
+    // type and tiling; atlases left as they are; layers whose renderer flips
+    // its UVs, which the fit does not read.
+    std::map<std::string, u64> mirrored;
+    u64 atlasesUnmirrored = 0, flipLayers = 0;
+    std::array<std::vector<f64>, 3> eulerBefore, eulerAfter;
+    std::vector<f64> eulerSteps;
     std::vector<std::thread> pool;
     const unsigned threads = std::max(1u, std::min(12u, std::thread::hardware_concurrency()));
     for (unsigned t = 0; t < threads; ++t)
@@ -2420,7 +2602,7 @@ TEST_CASE("corn_fit: what the fit carries across the corpus", "[.corn-fit-census
                                   : 0;
                 fadedLayers += fading;
                 fadedEffects += fading > 0 ? 1 : 0;
-                u64 trails = 0;
+                u64 trails = 0, laid = 0;
                 for (const corn_fit::LedgerLine& l : fit.ledger)
                     if (std::any_of(
                             fit.layers.begin(), fit.layers.end(),
@@ -2428,9 +2610,70 @@ TEST_CASE("corn_fit: what the fit carries across the corpus", "[.corn-fit-census
                         trails += l.what.rfind("spawn timing: a trail by distance, a birth every",
                                                0) == 0;
                         trailsThinned += l.what.find("as few as leave no gap") != std::string::npos;
+                        laid += l.what.rfind("spawn timing: laid behind each of its heads", 0) == 0;
+                        laidByTwins += l.what.rfind("spawn timing: its heads draw nothing", 0) == 0;
                     }
                 trailLayers += trails;
                 trailEffects += trails > 0 ? 1 : 0;
+                for (const corn_fit::LayerFit& lf : fit.layers)
+                    for (const auto& spec : lf.particles)
+                        if (spec.look.uvTiling.x != 1.0f || spec.look.uvTiling.y != 1.0f)
+                            ++mirrored["type " +
+                                       std::to_string(static_cast<u32>(spec.record.instanceType)) +
+                                       " tiling (" + std::to_string(static_cast<int>(spec.look.uvTiling.x)) +
+                                       ", " + std::to_string(static_cast<int>(spec.look.uvTiling.y)) + ")"];
+                for (const corn_fit::LedgerLine& l : fit.ledger)
+                    atlasesUnmirrored +=
+                        l.what.rfind("billboard: its atlas reads the texture the other way", 0) == 0;
+                for (const cr::Layer& l : read.model->layers)
+                    if (l.Drawn())
+                        for (const cr::Renderer& rr : l.renderers)
+                            if (rr.flipV) {
+                                ++flipLayers;
+                                break;
+                            }
+                laidLayers += laid;
+                laidEffects += laid > 0 ? 1 : 0;
+                u64 striped = 0;
+                for (const corn_fit::LayerFit& lf : fit.layers) {
+                    striped += lf.strips.empty() ? 0 : 1;
+                    stripRecords += lf.strips.size();
+                }
+                stripLayers += striped;
+                stripEffects += striped > 0 ? 1 : 0;
+                for (const corn_fit::LayerFit& lf : fit.layers)
+                    for (std::size_t r = 0; r < lf.euler.size() && r < lf.particles.size(); ++r) {
+                        const corn_fit::LayerFit::Euler& e = lf.euler[r];
+                        if (!e.on)
+                            continue;
+                        using F = ::whiteout::m3::ParticleFlag;
+                        const F flags = lf.particles[r].record.flags;
+                        if (::whiteout::m3::hasFlag(flags, F::Sort))
+                            ++eulerSorts;
+                        else if (::whiteout::m3::hasFlag(flags, F::CollideTerrain))
+                            ++eulerBounces;
+                        else if (::whiteout::m3::hasFlag(flags, F::SpawnTrailingParticles))
+                            ++eulerTrails;
+                        else
+                            ++eulerOther;
+                        if (e.before[1] <= 0.0)
+                            continue;
+                        for (std::size_t k = 0; k < 3; ++k) {
+                            eulerBefore[k].push_back(e.before[k]);
+                            eulerAfter[k].push_back(e.after[k]);
+                        }
+                        if (e.step > 0.0) {
+                            ++eulerSet;
+                            eulerSteps.push_back(1.0 / e.step);
+                        }
+                    }
+                for (const corn_fit::LayerFit& lf : fit.layers)
+                    if (lf.noise.on) {
+                        noiseErrors.push_back(lf.noise.error);
+                        noiseRates.push_back(lf.noise.rateError);
+                        noiseSource.push_back(lf.noise.source);
+                        noiseOurs.push_back(lf.noise.ours);
+                    }
                 const auto stopEnd = [&](const corn_fit::Births& b, const auto& spec) {
                     const corn_fit::Births::Stopped& s = b.stopped;
                     if (s == corn_fit::Births::Stopped{})
@@ -2462,7 +2705,7 @@ TEST_CASE("corn_fit: what the fit carries across the corpus", "[.corn-fit-census
                     if (programs != nullptr)
                         std::printf("[corn-fit] %s | %s | %s\n", paths[i].c_str(), l.layer.c_str(),
                                     l.what.c_str());
-                    if (show && l.what.find(show) != std::string::npos && shown++ < 60)
+                    if (show && l.what.find(show) != std::string::npos && shown++ < showMost)
                         std::printf("[corn-fit] %s | %s | %s\n", paths[i].c_str(), l.layer.c_str(),
                                     l.what.c_str());
                     // The reason, without what follows its second colon.
@@ -2517,6 +2760,45 @@ TEST_CASE("corn_fit: what the fit carries across the corpus", "[.corn-fit-census
                 "their sprite's gap\n",
                 (unsigned long long)trailLayers, (unsigned long long)trailEffects,
                 (unsigned long long)trailsThinned);
+    std::printf("[corn-fit]   trail children: %llu layers in %llu effects, %llu behind heads that "
+                "draw nothing\n",
+                (unsigned long long)laidLayers, (unsigned long long)laidEffects,
+                (unsigned long long)laidByTwins);
+    std::printf("[corn-fit]   strips: %llu layers in %llu effects, %llu RIB_\n",
+                (unsigned long long)stripLayers, (unsigned long long)stripEffects,
+                (unsigned long long)stripRecords);
+    for (const auto& [what, n] : mirrored)
+        std::printf("[corn-fit]   mirrored: %llu records, %s\n", (unsigned long long)n,
+                    what.c_str());
+    std::printf("[corn-fit]   mirrored: %llu atlases left as they are; %llu layers flip their V\n",
+                (unsigned long long)atlasesUnmirrored, (unsigned long long)flipLayers);
+    const auto median = [](std::vector<f64> v) {
+        if (v.empty())
+            return 0.0;
+        std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
+        return v[v.size() / 2];
+    };
+    std::printf("[corn-fit]   Euler: %llu records sort, %llu bounce, %llu lay trails, %llu other; "
+                "%zu move, %llu set for a step (median 1/%.0f s)\n",
+                (unsigned long long)eulerSorts, (unsigned long long)eulerBounces,
+                (unsigned long long)eulerTrails, (unsigned long long)eulerOther,
+                eulerBefore[0].size(), (unsigned long long)eulerSet, median(eulerSteps));
+    std::printf("[corn-fit]   Euler: median off at 60 / 30 / 15 Hz %.1f%% / %.1f%% / %.1f%% as "
+                "fitted, %.1f%% / %.1f%% / %.1f%% as set\n",
+                100.0 * median(eulerBefore[0]), 100.0 * median(eulerBefore[1]),
+                100.0 * median(eulerBefore[2]), 100.0 * median(eulerAfter[0]),
+                100.0 * median(eulerAfter[1]), 100.0 * median(eulerAfter[2]));
+    {
+        std::vector<f64> e = noiseErrors;
+        std::sort(e.begin(), e.end());
+        std::printf("[corn-fit]   noise: %zu layers, drift off by %.3f median, %.3f p90, %zu "
+                    "over 0.1; rate off by %.3f median; correlation %.2f in the source, %.2f "
+                    "ours (medians)\n",
+                    e.size(), median(e), e.empty() ? 0.0 : e[e.size() * 9 / 10],
+                    static_cast<std::size_t>(
+                        std::count_if(e.begin(), e.end(), [](f64 x) { return x > 0.1; })),
+                    median(noiseRates), median(noiseSource), median(noiseOurs));
+    }
     for (const auto& [hit, b] : bounces)
         std::printf("[corn-fit]   bounces %6llu  %s, bounce %.3f..%.3f\n",
                     (unsigned long long)b.layers,
@@ -2820,7 +3102,8 @@ TEST_CASE("corn_fit: the immortal layers a bake takes", "[.corn-bake-census]") {
                     else if (others || modes.empty())
                         fate = "not billboards alone";
                     else {
-                        bake = corn_dag::ReadBake(model, layer, kept, fields, angles, spawn.delay);
+                        bake = corn_dag::ReadBake(model, layer, kept, fields, angles, spawn.delay,
+                                                  spawn.share);
                         if (!bake.why.empty())
                             fate = "unread: " + bake.why;
                     }

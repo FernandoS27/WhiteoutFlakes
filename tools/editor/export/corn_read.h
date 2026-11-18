@@ -176,6 +176,10 @@ struct Renderer {
     f32 softDistance = 0.0f;
     bool size2d = false;
     bool lit = false;
+    /// A quad or capsule reads its texture's V the other way: the game's
+    /// billboarder flips V alone, where both flip bits are set (FlipUVs sets
+    /// both).
+    bool flipV = false;
     std::string diffuse;
 
     const RendererProperty* Property(std::string_view name) const;

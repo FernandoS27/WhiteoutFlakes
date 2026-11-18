@@ -2484,15 +2484,18 @@ bool dispatchOrientationAxis(const CBEMInstruction& ins, BytecodeExecContext& ct
         ay = 2.0F * (qx * qy + qw * qz);
         az = 2.0F * (qx * qz - qw * qy);
         break;
+    // Local fix: Warcraft III plays in coordinate frame 1 (`pkSystem::Init`),
+    // whose table gives a quaternion's up as its +Z and forward as its -Y
+    // (`_FnMathsOrientationAxisUp` / `...Forward`).
     case QuatAxis::Up:
-        ax = 2.0F * (qx * qy - qw * qz);
-        ay = 1.0F - 2.0F * (qx * qx + qz * qz);
-        az = 2.0F * (qy * qz + qw * qx);
-        break;
-    case QuatAxis::Forward:
         ax = 2.0F * (qx * qz + qw * qy);
         ay = 2.0F * (qy * qz - qw * qx);
         az = 1.0F - 2.0F * (qx * qx + qy * qy);
+        break;
+    case QuatAxis::Forward:
+        ax = -2.0F * (qx * qy - qw * qz);
+        ay = -(1.0F - 2.0F * (qx * qx + qz * qz));
+        az = -2.0F * (qy * qz + qw * qx);
         break;
     }
     out = RegisterValue{};

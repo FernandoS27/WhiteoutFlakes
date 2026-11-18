@@ -45,5 +45,9 @@
   "sc2.world": "<strong>{{UI:effects.world}} 與 {{UI:effects.with_forces}}。</strong>在 {{UI:effects.show}} 旁邊，{{UI:effects.with_forces}} 會把模型的力場帶到舞台上，讓它們在那裡像在模型中一樣推動。在 {{UI:effects.emit}} 旁邊，{{UI:effects.world}} 可設定地圖重力、舞台自帶的風和衝擊，以及舞台播放時的 {{UI:effects.quality}}。",
   "sc2.lenses": "<strong>{{UI:effects.lenses}}。</strong>在檢視列的選單中，有六個透鏡用於讀取系統：{{UI:effects.lens.births}}、{{UI:effects.lens.velocity}}、{{UI:effects.lens.collisions}}、{{UI:effects.lens.draw_order}}、{{UI:effects.lens.children}} 和 {{UI:effects.lens.forces}}。",
 
+  "h.corn": "M3 中的 Warcraft III PopcornFX 特效",
+  "corn.p1": "在{{UI:dialog.m3.title}}對話方塊中，{{UI:dialog.m3.corn_effects}}決定 Warcraft III 模型的 PopcornFX 特效（也就是 Reforged 的特效，掛在它的 PopcornFX 發射器上）如何處理。不勾選時，這些特效會被略去，模型匯出時不帶它們。勾選後，每個特效會擬合成 StarCraft II 的粒子系統：特效繪製的每一層變成一個或多個系統，帶上該層的誕生、粒子的壽命、粒子的發射與下落，以及粒子一生中的顏色、不透明度和大小，各三個關鍵影格，這正是 StarCraft II 粒子系統所能容納的。特效的紋理和模型的其他紋理一樣寫在模型旁邊。永遠保留少量粒子的特效（例如英雄的光暈）會畫成掛在循環動畫骨骼上的四邊形。投射物的拖尾依投射物的速度鋪設，速度讀自遊戲本身的資料。特效停止時產生的東西（例如投射物的命中）會在其{{UI:edit.guide.title}}關閉它的那些動畫中播放；模型若沒有自己的 <code>Death</code>，會加上一個，長度足以播完。天氣特效在遊戲的一塊天氣區域（邊長 512 單位）上播放，並抬升到天氣的高度。",
+  "corn.note": "<strong>不會悄悄捨棄任何東西。</strong>每一處損失都是一則註明其節點的警告，匯出結束後可在{{UI:menu.tools}} ▸ {{UI:menu.debug.log_console}}中看到。特效從已安裝的 Warcraft III 讀取，與程式播放它們時的讀法相同；轉換會讓匯出多花大約一秒，特效大時更久。",
+
   "next": "接下來：動畫"
 }
