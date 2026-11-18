@@ -145,6 +145,25 @@ struct RendererInput {
     std::string additional;
 };
 
+/// `RendererInput::semantic`, as cornflakes binds a renderer's inputs
+/// (`pool_extractor.cpp`). An input with a name of its own (`additional`:
+/// Color, TextureID, ...) is bound by that name, whatever its semantic.
+constexpr u32 kInputPosition = 0;
+constexpr u32 kInputSize = 1;
+constexpr u32 kInputAxis0 = 4;
+constexpr u32 kInputAxis1 = 5;
+constexpr u32 kInputRotation = 6;
+/// Bound as Axis0 too.
+constexpr u32 kInputAxis0Alt = 8;
+
+/// `Renderer::billboardMode`, as cornflakes numbers them (`BillboardMode`).
+constexpr u32 kBillboardScreenAligned = 0;
+constexpr u32 kBillboardViewposAligned = 1;
+constexpr u32 kBillboardAxisQuad = 2;
+constexpr u32 kBillboardAxisSpheroid = 3;
+constexpr u32 kBillboardAxisCapsule = 4;
+constexpr u32 kBillboardPlaneAligned = 5;
+
 struct RendererProperty {
     std::string name;
     std::array<u32, 4> bits{};

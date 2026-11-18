@@ -22,6 +22,20 @@ namespace whiteout::flakes::corn_dag {
 
 using Lanes = std::array<f64, 4>;
 
+/// The simulation's frames a second, and one frame in seconds: cornflakes
+/// steps an effect at 30 Hz, as the game does.
+constexpr f64 kFramesPerSecond = 30.0;
+constexpr f64 kFrame = 1.0 / kFramesPerSecond;
+
+/// Past any value read: where a least starts, and less it a most.
+constexpr f64 kHuge = 1e300;
+
+/// The seed a probe of an effect steps on; one that runs again adds to it.
+constexpr u64 kProbeSeed = 0x5EEDull;
+
+/// The frames a spawner instance is stepped over: its first six seconds.
+constexpr u32 kSpawnerFrames = 180;
+
 struct Value {
     Lanes v{};
     u8 width = 1;
@@ -41,7 +55,7 @@ struct Frame {
 
 /// What the host gives one run.
 struct Scene {
-    f64 dt = 1.0 / 30.0;
+    f64 dt = kFrame;
     f64 time = 0.0;      ///< `scene.time`
     f64 effectAge = 0.0; ///< `effect.age()`
     bool running = true;
@@ -496,7 +510,7 @@ HandedPlaces HandedDown(const corn_read::EffectModel& model, const corn_read::La
 /// lives past @p window frames or hands more than a few: the index is read
 /// as running on.
 std::vector<u32> IndicesHanded(const corn_read::EffectModel& model, const corn_read::Layer& layer,
-                               u32 window = 180);
+                               u32 window = kSpawnerFrames);
 
 /// What a calm scene leaves out of @p layer's step (`ClassifyOptions::calm`):
 /// its collision, its turbulence, both (named), or nothing (empty).
@@ -507,10 +521,10 @@ std::string Calmed(const corn_read::Layer& layer);
 LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Layer& layer,
                       const ClassifyOptions& options = {});
 
-/// The field a billboard renderer binds as its axis @p which (0: Axis0, 1:
+/// The field billboard @p renderer binds as its axis @p which (0: Axis0, 1:
 /// Axis1), as cornflakes binds it (`buildRenderInputMapFromAsset`); empty
 /// when it binds none.
-std::string AxisField(const corn_read::Renderer& r, u32 which);
+std::string AxisField(const corn_read::Renderer& renderer, u32 which);
 
 /// Whether @p layer's particles never die: a few births, each with no life.
 bool Immortal(const corn_read::EffectModel& model, const corn_read::Layer& layer);
@@ -560,7 +574,7 @@ struct BakeReading {
     /// operation the evaluator does not run, or its parent's payload).
     std::vector<u8> unbaked;
     std::vector<Particle> particles;
-    f64 step = 1.0 / 30.0;
+    f64 step = kFrame;
     /// The drawn position reads the emitter every step: it follows it.
     bool followsEmitter = false;
     /// Why there is none: a field that does not repeat, an operation the
@@ -589,7 +603,7 @@ struct FadeReading {
     /// life.
     std::vector<Lanes> factor;
     u8 width = 4;
-    f64 step = 1.0 / 30.0;
+    f64 step = kFrame;
     /// The widest gap between two particles on one step and lane: a fade that
     /// is not one curve for all.
     f64 spread = 0.0;

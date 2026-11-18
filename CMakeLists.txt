@@ -2175,7 +2175,65 @@ add_library(WhiteoutFlakesConvert STATIC
     # its programs run as value graphs to read what each drawn stream is.
     tools/editor/export/corn_read.cpp
     tools/editor/export/corn_dag.cpp
+    tools/editor/export/corn_dag/evaluator.cpp
+    tools/editor/export/corn_dag/evaluator_calls.cpp
+    tools/editor/export/corn_dag/births.cpp
+    tools/editor/export/corn_dag/bake_read.cpp
+    tools/editor/export/corn_dag/dag_fade.cpp
+    tools/editor/export/corn_dag/classify_setup.cpp
+    tools/editor/export/corn_dag/classify_window.cpp
+    tools/editor/export/corn_dag/classify_tables.cpp
+    tools/editor/export/corn_dag/classify_streams.cpp
+    tools/editor/export/corn_dag/classify_motion.cpp
+    tools/editor/export/corn_dag/classify_path.cpp
+    tools/editor/export/corn_dag/classify_scene.cpp
+    tools/editor/export/corn_dag/classify_axis.cpp
+    tools/editor/export/corn_dag/classify_birth.cpp
     tools/editor/export/corn_fit.cpp
+    # Its parts (CORN_FIT_REDESIGN.md): the stages of the fit, the fitters, the
+    # probes that run the effect's programs, the clip keys and the host's half.
+    tools/editor/export/corn_fit/effect_plan.cpp
+    tools/editor/export/corn_fit/fit_layer.cpp
+    tools/editor/export/corn_fit/layer_role.cpp
+    tools/editor/export/corn_fit/layer_renderers.cpp
+    tools/editor/export/corn_fit/layer_parents.cpp
+    tools/editor/export/corn_fit/layer_reading.cpp
+    tools/editor/export/corn_fit/layer_births.cpp
+    tools/editor/export/corn_fit/layer_life.cpp
+    tools/editor/export/corn_fit/layer_frame.cpp
+    tools/editor/export/corn_fit/layer_emitter.cpp
+    tools/editor/export/corn_fit/layer_looks.cpp
+    tools/editor/export/corn_fit/look_colour.cpp
+    tools/editor/export/corn_fit/look_size.cpp
+    tools/editor/export/corn_fit/look_trail.cpp
+    tools/editor/export/corn_fit/look_texture.cpp
+    tools/editor/export/corn_fit/look_material.cpp
+    tools/editor/export/corn_fit/look_records.cpp
+    tools/editor/export/corn_fit/effect_heads.cpp
+    tools/editor/export/corn_fit/effect_trails.cpp
+    tools/editor/export/corn_fit/effect_finish.cpp
+    tools/editor/export/corn_fit/fit_stats.cpp
+    tools/editor/export/corn_fit/keys3.cpp
+    tools/editor/export/corn_fit/shape_fit.cpp
+    tools/editor/export/corn_fit/velocity_fit.cpp
+    tools/editor/export/corn_fit/mass_fit.cpp
+    tools/editor/export/corn_fit/noise_fit.cpp
+    tools/editor/export/corn_fit/euler_step.cpp
+    tools/editor/export/corn_fit/orient.cpp
+    tools/editor/export/corn_fit/team_colour.cpp
+    tools/editor/export/corn_fit/distortion.cpp
+    tools/editor/export/corn_fit/ribbon.cpp
+    tools/editor/export/corn_fit/stream_use.cpp
+    tools/editor/export/corn_fit/spawn_read.cpp
+    tools/editor/export/corn_fit/head_read.cpp
+    tools/editor/export/corn_fit/bake.cpp
+    tools/editor/export/corn_fit/fade_read.cpp
+    tools/editor/export/corn_fit/clip_keys.cpp
+    tools/editor/export/corn_fit/game_data.cpp
+    tools/editor/export/corn_fit/cross_corn.cpp
+    tools/editor/export/corn_fit/host_nodes.cpp
+    tools/editor/export/corn_fit/host_clips.cpp
+    tools/editor/export/corn_fit/host_cross.cpp
     # The `.mdx` export's generated levels of detail: the simplifier the
     # ladder policy in `io::ConvertWemToMdx` is handed.
     tools/editor/export/lod_simplify.cpp

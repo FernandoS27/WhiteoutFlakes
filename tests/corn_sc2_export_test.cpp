@@ -13,6 +13,7 @@
 #include "corn_sim.h"
 
 #include "export/corn_fit.h"
+#include "export/corn_fit/birth_source.h"
 #include "export/corn_read.h"
 #include "export/wc3_to_sc2_export.h"
 #include "io/file_content_provider.h"
@@ -37,6 +38,7 @@
 #include <whiteout/models/wem/retarget.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -51,7 +53,9 @@
 #include <random>
 #include <set>
 #include <span>
+#include <thread>
 #include <tuple>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -8446,4 +8450,434 @@ TEST_CASE("corn_sc2: where the fit spends its time", "[.corn-fit-time]") {
     const auto t = Clock::now();
     corn_fit::FitEffect(*read.model, options);
     std::printf("[corn-time] the whole fit %.1f ms\n", ms(t));
+}
+
+// ---------------------------------------------------------------------------
+// The refactor gate (CORN_FIT_REDESIGN.md §7): every effect of the corpus
+// fitted and crossed, and a hash of all each comes to on a line of
+// WDX_TEST_CORN_FIT_DIGEST=<file>. Two trees that fit alike write the same
+// file. WDX_TEST_CORN_FIT_DIGEST_ONLY=<path fragment> takes the effects that
+// hold it; WDX_TEST_CORN_FIT_DIGEST_DETAIL=1 writes under each line what its
+// hashes are of (each layer's hash, each ledger line, each record's), to find
+// what changed; WDX_TEST_CORN_FIT_DIGEST_THREADS=<n> fits each effect on that
+// many threads (1; 0: one per hardware thread).
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// FNV-1a over what it is fed, each value by its bytes.
+struct Digest {
+    u64 h = 0xcbf29ce484222325ull;
+    void Bytes(const void* p, std::size_t n) {
+        const u8* b = static_cast<const u8*>(p);
+        for (std::size_t i = 0; i < n; ++i)
+            h = (h ^ b[i]) * 0x100000001b3ull;
+    }
+    template <class T>
+        requires std::is_arithmetic_v<T> || std::is_enum_v<T>
+    void operator()(T v) {
+        Bytes(&v, sizeof v);
+    }
+    void operator()(const std::string& s) {
+        (*this)(s.size());
+        Bytes(s.data(), s.size());
+    }
+    void operator()(const Vector2f& v) {
+        (*this)(v.x), (*this)(v.y);
+    }
+    void operator()(const Vector3f& v) {
+        (*this)(v.x), (*this)(v.y), (*this)(v.z);
+    }
+    void operator()(const Vector4f& v) {
+        (*this)(v.x), (*this)(v.y), (*this)(v.z), (*this)(v.w);
+    }
+    void operator()(const Quaternion& v) {
+        (*this)(v.x), (*this)(v.y), (*this)(v.z), (*this)(v.w);
+    }
+    template <class A, class B>
+    void operator()(const std::pair<A, B>& v) {
+        (*this)(v.first), (*this)(v.second);
+    }
+    template <class T, std::size_t N>
+    void operator()(const std::array<T, N>& v) {
+        for (const T& x : v)
+            (*this)(x);
+    }
+    template <class T>
+    void operator()(const std::vector<T>& v) {
+        (*this)(v.size());
+        for (const T& x : v)
+            (*this)(x);
+    }
+    void operator()(const wem::SubTrack& t) {
+        (*this)(t.channel), (*this)(t.interp), (*this)(t.times), (*this)(t.values), (*this)(t.tcb);
+    }
+    void operator()(const cross::Sc2Look& l) {
+        (*this)(l.texture), (*this)(l.blend), (*this)(l.unshaded), (*this)(l.unfogged);
+        (*this)(l.twoSided), (*this)(l.priority), (*this)(l.wrap), (*this)(l.softness);
+        (*this)(l.gain), (*this)(l.teamGlow), (*this)(l.uvTiling), (*this)(l.displace);
+    }
+    /// A record as the writer lays it out.
+    void operator()(const m3::ParticleEmitter& record) {
+        m3::Model model;
+        model.particleEmitters.push_back(record);
+        (*this)(m3::Writer().write(model));
+    }
+    void operator()(const m3::RibbonEmitter& record) {
+        m3::Model model;
+        model.ribbonEmitters.push_back(record);
+        (*this)(m3::Writer().write(model));
+    }
+    void operator()(const cross::Sc2ParticleSpec& s) {
+        (*this)(s.record), (*this)(s.keys), (*this)(s.look), (*this)(s.offset);
+        (*this)(s.worldAxes), (*this)(s.coneTurns), (*this)(s.spin), (*this)(s.colourKeys);
+        (*this)(s.coverageKeys), (*this)(s.trailChild);
+    }
+    void operator()(const cross::Sc2RibbonSpec& s) {
+        (*this)(s.record), (*this)(s.keys), (*this)(s.look), (*this)(s.offset);
+    }
+    template <class T>
+    void operator()(const cross::Sc2Loop<T>& l) {
+        (*this)(l.period), (*this)(l.keys);
+    }
+    void operator()(const cross::Sc2BakedSprite& s) {
+        (*this)(s.look), (*this)(s.facing), (*this)(s.position), (*this)(s.path);
+        (*this)(s.orbit), (*this)(s.arm), (*this)(s.size), (*this)(s.rotation), (*this)(s.turn);
+        (*this)(s.brightness), (*this)(s.alpha), (*this)(s.color), (*this)(s.cell);
+        (*this)(s.hidden), (*this)(s.riders), (*this)(s.ribbons), (*this)(s.draws);
+        (*this)(s.worldAxes);
+    }
+    void operator()(const corn_fit::Births& b) {
+        (*this)(b.rate), (*this)(b.delay), (*this)(b.lasts), (*this)(b.lead), (*this)(b.squirts);
+        (*this)(b.weight), (*this)(b.before), (*this)(b.period), (*this)(b.first);
+        (*this)(b.stopped.squirts), (*this)(b.stopped.rate), (*this)(b.stopped.delay);
+        (*this)(b.stopped.lasts), (*this)(b.rateReads), (*this)(b.squirtsRead);
+    }
+    void operator()(const corn_fit::Fade& f) {
+        (*this)(f.colour), (*this)(f.coverage);
+    }
+    void operator()(const corn_fit::LayerFit::Life& l) {
+        (*this)(l.places), (*this)(l.step), (*this)(l.births);
+    }
+    void operator()(const corn_fit::LayerFit::Strip& s) {
+        (*this)(s.record), (*this)(s.births);
+    }
+    void operator()(const corn_fit::LayerFit::Ride& r) {
+        (*this)(r.layer), (*this)(r.sprite), (*this)(r.births), (*this)(r.strips);
+        (*this)(r.vanishes);
+    }
+    void operator()(const corn_fit::LayerFit::Trail& t) {
+        (*this)(t.layer), (*this)(t.record);
+    }
+    void operator()(const corn_fit::LayerFit::Euler& e) {
+        (*this)(e.on), (*this)(e.step), (*this)(e.drag), (*this)(e.gravity), (*this)(e.speed);
+        (*this)(e.speedRandom), (*this)(e.before), (*this)(e.after);
+    }
+    void operator()(const corn_fit::LayerFit& l) {
+        (*this)(l.layer), (*this)(l.particles), (*this)(l.births), (*this)(l.fades);
+        (*this)(l.sprites), (*this)(l.lives), (*this)(l.strips), (*this)(l.riding);
+        (*this)(l.trails), (*this)(l.euler), (*this)(l.noise.on), (*this)(l.noise.error);
+        (*this)(l.noise.rateError), (*this)(l.noise.source), (*this)(l.noise.ours);
+        (*this)(l.noise.at), (*this)(l.noise.rms), (*this)(l.bornByMultiplier);
+    }
+    void operator()(const corn_fit::LedgerLine& l) {
+        (*this)(l.layer), (*this)(l.what);
+    }
+    void operator()(const corn_fit::EffectFit& f) {
+        (*this)(f.layers), (*this)(f.heads), (*this)(f.ledger), (*this)(f.framed), (*this)(f.bySpeed);
+    }
+};
+
+/// A host of a Birth, a Stand and a Death whose one `CORN` node plays an
+/// effect through all but the Death; with @p gated, its emission rate keyed.
+mdx::Model DigestHost(bool gated) {
+    mdx::Model model = SkeletonHost();
+    model.sequences.clear();
+    const auto clip = [&](const char* name, u32 start, u32 end, bool once) {
+        mdx::Sequence q;
+        q.name = name;
+        q.intervalStart = start;
+        q.intervalEnd = end;
+        if (once)
+            q.flags = mdx::Sequence::Flag::NonLooping;
+        model.sequences.push_back(q);
+    };
+    clip("Birth", 0, 1000, true);
+    clip("Stand", 2000, 5000, false);
+    clip("Death", 6000, 9000, true);
+    model.cornEmitters[0].animVisibilityGuide = "Always=On, Death=Off";
+    if (gated) {
+        mdx::Track<f32> kppe;
+        kppe.isUsed = true;
+        kppe.interpolationType = mdx::InterpolationType::None;
+        kppe.keyCount = 3;
+        kppe.timestamps = {0, 2000, 3500};
+        kppe.keys_data = {1.0f, 0.5f, 0.0f};
+        model.cornEmitters[0].emissionRateTracks = kppe;
+    }
+    return model;
+}
+
+template <class T>
+u64 DigestOf(const T& v) {
+    Digest d;
+    d(v);
+    return d.h;
+}
+
+void Detail(std::string* to, const char* what, const std::string& of, u64 hash) {
+    if (to == nullptr)
+        return;
+    char line[64];
+    std::snprintf(line, sizeof line, " %016llx\n", static_cast<unsigned long long>(hash));
+    *to += std::string("  ") + what + " " + of + line;
+}
+
+/// @p fit's hash; with @p detail, each part's under @p label.
+u64 DigestFit(const corn_fit::EffectFit& fit, const char* label, std::string* detail) {
+    if (detail != nullptr) {
+        for (const corn_fit::LayerFit& l : fit.layers)
+            Detail(detail, label, "layer " + l.layer, DigestOf(l));
+        for (const corn_fit::LayerFit& l : fit.heads)
+            Detail(detail, label, "head " + l.layer, DigestOf(l));
+        for (const corn_fit::LedgerLine& l : fit.ledger)
+            *detail += std::string("  ") + label + " ledger " + l.layer + ": " + l.what + "\n";
+    }
+    return DigestOf(fit);
+}
+
+/// @p pkb exported on `DigestHost` through `CrossCorn`: the model's bytes and
+/// what the crossing reported.
+u64 DigestExport(const std::vector<u8>& pkb, bool gated, const char* label, std::string* detail) {
+    Digest d;
+    wem::MdxConverter converter;
+    auto imported = converter.fromMdx(DigestHost(gated));
+    if (!imported.ok())
+        return 0;
+    wem::Document document = std::move(*imported.value);
+    wem::Diagnostics prepared;
+    cross::PrepareWc3Effects(document, prepared, true);
+    io::M3ExportOptions options;
+    options.profile = wem::ProfileId::Sc2;
+    options.effectNodeBones = true;
+    options.warcraftEmitters = cross::Wc3EmitterOptions{};
+    corn_fit::TrailSpeed trail;
+    if (gated)
+        trail.named = "digest";
+    options.crossCorn = [&](wem::Document& staged, wem::Diagnostics& out) {
+        std::vector<corn_fit::CornNodeFate> fates;
+        const std::size_t from = out.size();
+        auto crossings = corn_fit::CrossCorn(
+            staged, [&](const std::string&) { return std::optional<std::vector<u8>>(pkb); }, out,
+            {}, &fates, trail);
+        for (std::size_t i = from; i < out.size(); ++i) {
+            d(out.all()[i].severity), d(out.all()[i].code), d(out.all()[i].message);
+            if (detail != nullptr)
+                *detail += std::string("  ") + label + " says " + out.all()[i].message + "\n";
+        }
+        for (const corn_fit::CornNodeFate& f : fates) {
+            d(f.node), d(f.effect), d(f.drawn), d(f.crossed), d(f.records), d(f.stop);
+        }
+        d(staged.clips.size());
+        for (const cross::Sc2CornCrossing& c : crossings) {
+            for (std::size_t i = 0; i < c.particles.size(); ++i)
+                Detail(detail, label, "record " + std::to_string(i), DigestOf(c.particles[i]));
+            for (std::size_t i = 0; i < c.sprites.size(); ++i)
+                Detail(detail, label, "sprite " + std::to_string(i), DigestOf(c.sprites[i]));
+            for (std::size_t i = 0; i < c.ribbons.size(); ++i)
+                Detail(detail, label, "ribbon " + std::to_string(i), DigestOf(c.ribbons[i]));
+        }
+        return crossings;
+    };
+    const io::M3ExportResult result = io::ConvertWemToM3(document, options);
+    d(result.ok());
+    if (result.ok())
+        d(m3::Writer().write(*result.model));
+    else
+        d(result.error);
+    return d.h;
+}
+
+} // namespace
+
+TEST_CASE("corn_fit: every effect's fit and crossing, a hash each", "[.corn-fit-digest]") {
+    const char* file = std::getenv("WDX_TEST_CORN_FIT_DIGEST");
+    if (file == nullptr)
+        SKIP("WDX_TEST_CORN_FIT_DIGEST names the file the hashes go to");
+    const char* only = std::getenv("WDX_TEST_CORN_FIT_DIGEST_ONLY");
+    const bool detailed = std::getenv("WDX_TEST_CORN_FIT_DIGEST_DETAIL") != nullptr;
+    u32 fitThreads = 1; // the test runs its own
+    if (const char* n = std::getenv("WDX_TEST_CORN_FIT_DIGEST_THREADS"))
+        fitThreads = static_cast<u32>(std::strtoul(n, nullptr, 10));
+    std::string skip;
+    const std::vector<std::string>* pkbs = nullptr;
+    io::FileContentProvider* files = Wc3Files(skip, &pkbs);
+    if (files == nullptr)
+        SKIP(skip);
+    // Each effect once by its bytes, under the first tier and path that has it.
+    std::vector<std::pair<std::string, std::vector<u8>>> effects;
+    {
+        std::set<std::vector<u8>> seen;
+        const std::pair<Wc3ArtTier, const char*> tiers[] = {
+            {Wc3ArtTier::Classic, "sd"}, {Wc3ArtTier::Reforged, "hd"}, {Wc3ArtTier::Definitive, "de"}};
+        for (const auto& [tier, label] : tiers) {
+            files->SetArtTier(tier);
+            for (const std::string& path : *pkbs) {
+                if (only != nullptr && path.find(only) == std::string::npos)
+                    continue;
+                std::optional<std::vector<u8>> bytes = files->ReadFile(path);
+                if (bytes && !bytes->empty() && seen.insert(*bytes).second)
+                    effects.emplace_back(std::string(label) + ":" + path, std::move(*bytes));
+            }
+        }
+        files->SetArtTier(Wc3ArtTier::Definitive);
+    }
+    REQUIRE_FALSE(effects.empty());
+    std::vector<std::string> lines(effects.size());
+    std::atomic<std::size_t> next{0};
+    std::vector<std::thread> pool;
+    const unsigned threads = std::max(1u, std::min(12u, std::thread::hardware_concurrency()));
+    for (unsigned t = 0; t < threads; ++t)
+        pool.emplace_back([&] {
+            for (std::size_t i = next++; i < effects.size(); i = next++) {
+                const std::vector<u8>& pkb = effects[i].second;
+                char line[160] = "unread";
+                std::string detail;
+                std::string* to = detailed ? &detail : nullptr;
+                if (const corn_read::ReadResult read = corn_read::ReadEffect(pkb); read.model) {
+                    // The fit alone: at rest on one clip, as the census fits
+                    // it; and flying on a host that starts, runs on and stops
+                    // it, its emission rate keyed.
+                    corn_fit::FitOptions rest;
+                    rest.clips = {{1.0f}};
+                    rest.classify.seeds = 64;
+                    rest.threads = fitThreads;
+                    corn_fit::FitOptions played = rest;
+                    played.clips = {{1.0f}, {3.0f, true, false, 1.0f}, {3.0f, false, false}};
+                    played.clips[2].stops = true;
+                    played.gated = true;
+                    played.trail.named = "digest";
+                    const u64 a = DigestFit(corn_fit::FitEffect(*read.model, rest), "rest", to);
+                    const u64 b = DigestFit(corn_fit::FitEffect(*read.model, played), "played", to);
+                    const u64 c = DigestExport(pkb, false, "export", to);
+                    const u64 d = DigestExport(pkb, true, "gated", to);
+                    std::snprintf(line, sizeof line, "%016llx %016llx %016llx %016llx",
+                                  static_cast<unsigned long long>(a),
+                                  static_cast<unsigned long long>(b),
+                                  static_cast<unsigned long long>(c),
+                                  static_cast<unsigned long long>(d));
+                }
+                lines[i] = effects[i].first + " " + line;
+                if (!detail.empty())
+                    lines[i] += "\n" + detail.substr(0, detail.size() - 1);
+            }
+        });
+    for (std::thread& t : pool)
+        t.join();
+    std::ofstream out(file, std::ios::binary);
+    REQUIRE(out);
+    for (const std::string& line : lines)
+        out << line << "\n";
+    std::printf("[corn-digest] %zu effects to %s\n", lines.size(), file);
+}
+
+// ---------------------------------------------------------------------------
+// The fit's parts, one at a time (CORN_FIT_REDESIGN.md §5.4): a stage is a
+// function over a draft, a role and a source of births are objects, and a
+// ledger line carries a code, so a test reaches each without a whole effect
+// fitted around it.
+// ---------------------------------------------------------------------------
+
+TEST_CASE("corn_fit: a role says what the stages ask of a layer", "[cornsc2][fit]") {
+    using corn_fit::Role;
+    const corn_fit::LayerRole& drawn = corn_fit::RoleOf(Role::Drawn);
+    const corn_fit::LayerRole& carrier = corn_fit::RoleOf(Role::Carrier);
+    const corn_fit::LayerRole& trail = corn_fit::RoleOf(Role::Trail);
+    // A drawn layer: its own renderers, its ribbons as strips, the bake and
+    // the kept pool open to it.
+    CHECK(drawn.DrawsItsOwn());
+    CHECK(drawn.LaysStrips());
+    CHECK(drawn.Bakes());
+    CHECK(drawn.Persists());
+    CHECK_FALSE(drawn.LaidByItsHeads());
+    // A carrier draws nothing of its own, so nothing of it is a strip or a
+    // baked quad.
+    CHECK_FALSE(carrier.DrawsItsOwn());
+    CHECK_FALSE(carrier.LaysStrips());
+    CHECK_FALSE(carrier.Bakes());
+    CHECK_FALSE(carrier.LaidByItsHeads());
+    // A trail child: its billboards alone, mortal, born of the heads that lay
+    // it.
+    CHECK(trail.DrawsItsOwn());
+    CHECK_FALSE(trail.LaysStrips());
+    CHECK_FALSE(trail.Bakes());
+    CHECK_FALSE(trail.Persists());
+    CHECK(trail.LaidByItsHeads());
+}
+
+TEST_CASE("corn_fit: a ledger line carries what a later stage finds it by", "[cornsc2][fit]") {
+    std::vector<corn_fit::LedgerLine> lines;
+    const corn_fit::Ledger ledger(lines, "Sparks");
+    ledger("size: held at its mean");
+    // Whatever its words, the stage that acts on it reads the code.
+    ledger("position: said some other way", corn_fit::Note::SpatialQueryDropped);
+    REQUIRE(lines.size() == 2);
+    CHECK(lines[0].layer == "Sparks");
+    CHECK(lines[0].what == "size: held at its mean");
+    CHECK(lines[0].note == corn_fit::Note::Other);
+    CHECK(lines[1].layer == "Sparks");
+    CHECK(lines[1].note == corn_fit::Note::SpatialQueryDropped);
+}
+
+TEST_CASE("corn_fit: a layer's stages run one at a time on a draft", "[cornsc2][fit]") {
+    const corn_sim::Built built = corn_sim::BuildBundle(SkeletonBundle(), "skeleton.cfxb");
+    INFO(built.log);
+    REQUIRE(built.ok);
+    const corn_read::ReadResult read = corn_read::ReadEffect(ReadAll(built.pkb));
+    REQUIRE(read.model);
+    corn_fit::FitOptions options;
+    options.clips = {{30.0f}};
+    options.threads = 1;
+    // The plan first, as `FitEffect` makes it.
+    corn_fit::EffectDraft fx(*read.model, options);
+    corn_fit::PlanRelays(fx);
+    corn_fit::PlanBakes(fx);
+    corn_fit::PlanFlight(fx);
+    REQUIRE_FALSE(fx.drawn.empty());
+    CHECK_FALSE(fx.flies);
+    const corn_read::Layer& layer = fx.model.layers[fx.drawn.front()];
+    corn_fit::EffectFit own;
+    corn_fit::LayerDraft d(fx, layer, own, corn_fit::Role::Drawn, true);
+    REQUIRE(corn_fit::TakeRenderers(d));
+    CHECK(d.billboards.size() == 1);
+    CHECK(d.strips.empty());
+    REQUIRE(corn_fit::FindParents(d));
+    CHECK(d.parents.riders.empty());
+    // Nothing baked spawns it: its births are its spawner's, where a trail
+    // child's are its heads'.
+    corn_fit::EffectFit other;
+    corn_fit::LayerDraft trail(fx, layer, other, corn_fit::Role::Trail, true);
+    CHECK(&corn_fit::BirthSourceOf(d) != &corn_fit::BirthSourceOf(trail));
+    REQUIRE(corn_fit::ReadLayer(d));
+    REQUIRE(corn_fit::PlanBirths(d));
+    CHECK(d.births.spawn.steady);
+    CHECK_THAT(d.births.spawn.rate, Catch::Matchers::WithinAbs(kRate, 0.5));
+    CHECK(d.births.perUnit == 0.0);
+    REQUIRE(corn_fit::PlanLife(d));
+    CHECK_FALSE(d.lives.persist);
+    CHECK_THAT(d.lives.lifeLo, Catch::Matchers::WithinAbs(kLife, 1e-3));
+    CHECK_THAT(d.lives.lifeHi, Catch::Matchers::WithinAbs(kLife, 1e-3));
+    // Nothing is committed until the last stage, and what the stages said is
+    // the layer's.
+    CHECK(own.layers.empty());
+    for (const corn_fit::LedgerLine& line : own.ledger)
+        CHECK(line.layer == layer.name);
+    // The whole pipeline over the same layer gives what `FitEffect` gives.
+    corn_fit::EffectFit whole;
+    corn_fit::FitLayer(fx, layer, whole);
+    const corn_fit::EffectFit fitted = corn_fit::FitEffect(*read.model, options);
+    REQUIRE(whole.layers.size() == 1);
+    REQUIRE(fitted.layers.size() == 1);
+    CHECK(whole.layers[0].particles.size() == fitted.layers[0].particles.size());
+    CHECK(whole.layers[0].births.size() == fitted.layers[0].births.size());
 }

@@ -1400,6 +1400,11 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME include_budget
              COMMAND "${Python3_EXECUTABLE}" "${WhiteoutFlakes_SOURCE_DIR}/scripts/include-graph.py" check
              WORKING_DIRECTORY "${WhiteoutFlakes_SOURCE_DIR}")
+    # The corn fitter stays a pipeline of small stages (CORN_FIT_REDESIGN.md
+    # §5.3): a file or a function of it past its ceiling fails here.
+    add_test(NAME corn_fit_budget
+             COMMAND "${Python3_EXECUTABLE}" "${WhiteoutFlakes_SOURCE_DIR}/scripts/corn-fit-budget.py" check
+             WORKING_DIRECTORY "${WhiteoutFlakes_SOURCE_DIR}")
     # The guide's pages against their sources (GUIDE_DESIGN.md §6): a page
     # edited by hand, or a label or default key the guide names that changed
     # since `scripts/guide.py build`, fails here. Reads sources only.

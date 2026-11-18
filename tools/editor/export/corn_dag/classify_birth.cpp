@@ -1,0 +1,393 @@
+// Each particle at birth: where it is and what moves it, the shape behind
+// its place, and the frame it is born in.
+
+#include "classifier.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace whiteout::flakes::corn_dag {
+
+namespace {
+
+/// A map's entry over this feeds the position.
+constexpr f64 kFeeds = 1e-9;
+/// The emitter turned about z, radians, and moved, for the frame a birth
+/// keeps; and how long a birth is stepped with it so, on draws seeded with
+/// `kTurnedSalt`.
+constexpr f64 kTurn = 0.7;
+constexpr std::array<f64, 3> kMove{0.3, -0.2, 0.1};
+constexpr f64 kTurnedStep = 0.25;
+constexpr u64 kTurnedSalt = 0x5EEDull;
+
+} // namespace
+
+// The drawn position, at the point the velocity moves when it is anchored.
+bool LayerClassifier::PlaceOf(const Fields& fields, std::array<f64, 3>& place) const {
+    const auto it = fields.find(motion_.position);
+    if (it == fields.end())
+        return false;
+    place = {it->second.v[0], it->second.v[1], it->second.v[2]};
+    if (const auto axis =
+            motion_.anchorAxis.empty() ? fields.end() : fields.find(motion_.anchorAxis);
+        axis != fields.end())
+        for (int k = 0; k < 3; ++k)
+            place[k] -= motion_.anchor * axis->second.v[k];
+    return true;
+}
+
+// Each particle at birth, with the emitter at the origin: the drawn
+// position (the shape) and the velocity state, after the evolve that
+// runs at life 0 with dt 0; with @p rate, what the field moves by then.
+StreamReading LayerClassifier::BirthOf(const std::string& field, bool rate) {
+    StreamReading stream;
+    stream.field = rate ? std::string() : field;
+    if (field.empty())
+        return stream;
+    std::vector<Lanes> births;
+    for (std::size_t i = 0; i < born_.size(); ++i) {
+        if (rate) {
+            std::array<f64, 3> moves{};
+            if (!RateAtBirth(born_[i].fields, scene_, options_.seed ^ (kStepSalt + i), field,
+                             moves)) {
+                stream.why = "not a field of the particle";
+                return stream;
+            }
+            births.push_back({moves[0], moves[1], moves[2], 0.0});
+            stream.width = 3;
+            continue;
+        }
+        Particle particle = born_[i];
+        Rng rng(options_.seed ^ (kStepSalt + i));
+        Scene step = scene_;
+        step.dt = 0.0;
+        if (evolve_ && evolve_->program().StoreOf(field) >= 0)
+            evolve_->Run(particle.fields, step, rng);
+        const auto it = particle.fields.find(field);
+        if (it == particle.fields.end()) {
+            stream.why = "not a field of the particle";
+            return stream;
+        }
+        births.push_back(it->second.v);
+        if (field == motion_.position) {
+            std::array<f64, 3> place{};
+            PlaceOf(particle.fields, place);
+            for (int k = 0; k < 3; ++k)
+                births.back()[k] = place[k];
+        }
+        stream.width = std::max<u8>(stream.width, it->second.width);
+    }
+    const u32 depends =
+        (init_ ? init_->StoreDepends(field) : 0u) | (evolve_ ? evolve_->StoreDepends(field) : 0u);
+    stream.depends = depends;
+    const u32 camera = field == scene_.unnudged ? 0u : kCamera;
+    const u32 world = scene_.calm ? 0u : kWorld;
+    if (const u32 offending = depends & (kUnsupported | world | kPayload | camera);
+        offending != 0) {
+        stream.why = "reads " + ReadsWhat(offending);
+        return stream;
+    }
+    bool constant = true;
+    for (const Lanes& v : births)
+        constant = constant && Close(v, births[0], stream.width, options_.tolerance);
+    if (constant) {
+        stream.form = Form::Constant;
+        stream.lo = stream.hi = births[0];
+    } else if (AffineInOne(births, stream.width, kFitTolerance, stream.lo, stream.hi)) {
+        stream.form = Form::AffineRandom;
+    } else {
+        stream.why = "a birth draw of rank above one";
+    }
+    for (std::size_t k = stream.width; k < 4; ++k)
+        stream.lo[k] = stream.hi[k] = 0.0;
+    return stream;
+}
+
+// Birth @p i again, in @p from (its pins with it), through the step at life 0: its position
+// and velocity.
+bool LayerClassifier::BirthAgain(std::size_t i, const Scene& from, std::array<f64, 3>& position,
+                                 std::array<f64, 3>& velocity) {
+    Particle particle;
+    Birth(model_, layer_, init_ ? &*init_ : nullptr, BirthRng(i), particle, from, handed_, i);
+    if (motion_.pathRead)
+        RateAtBirth(particle.fields, from, options_.seed ^ (kStepSalt + i), motion_.position,
+                    velocity);
+    Rng rng(options_.seed ^ (kStepSalt + i));
+    Scene step = from;
+    step.dt = 0.0;
+    if (evolve_)
+        evolve_->Run(particle.fields, step, rng);
+    const auto read = [&](const std::string& field, std::array<f64, 3>& value) {
+        value = {0.0, 0.0, 0.0};
+        const auto it = field.empty() ? particle.fields.end() : particle.fields.find(field);
+        if (it == particle.fields.end())
+            return false;
+        value = {it->second.v[0], it->second.v[1], it->second.v[2]};
+        return true;
+    };
+    const bool placed = PlaceOf(particle.fields, position);
+    if (!motion_.pathRead)
+        read(motion_.velocity, velocity);
+    return placed;
+}
+
+void LayerClassifier::ReadBirths() {
+    motion_.birthPosition = BirthOf(motion_.position);
+    motion_.birthVelocity =
+        motion_.pathRead ? BirthOf(motion_.position, true) : BirthOf(motion_.velocity);
+    if (!motion_.position.empty()) {
+        motion_.seeded = std::min<std::size_t>(options_.seeds, born_.size());
+        for (std::size_t i = 0; i < born_.size(); ++i) {
+            std::array<f64, 3> position{}, velocity{};
+            if (!BirthAgain(i, scene_, position, velocity))
+                break;
+            motion_.birthPoints.push_back(position);
+            motion_.birthVelocities.push_back(velocity);
+        }
+    }
+}
+
+// The shape behind a drawn position: each shape sampler's draw pinned in
+// turn to the origin, the axes and one point more, for a few births.
+void LayerClassifier::ReadShape() {
+    if (!motion_.position.empty() && motion_.birthPosition.form != Form::Constant) {
+        using Mat3 = std::array<std::array<f64, 3>, 3>;
+        MotionReading::ShapeMap& map = motion_.birthShape;
+        constexpr std::array<std::array<f64, 3>, 5> kPins{
+            {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.31, -0.57, 0.77}}};
+        const auto near = [](f64 a, f64 b) {
+            return std::abs(a - b) <= kProbeTolerance * std::max({1.0, std::abs(a), std::abs(b)});
+        };
+        for (const corn_read::Sampler& sampler : layer_.samplers) {
+            if (sampler.kind != corn_read::SamplerKind::Shape)
+                continue;
+            bool feeds = false, linear = true, same = true, proportional = true;
+            Mat3 a0{};
+            std::array<f64, 3> c0{};
+            for (std::size_t i = 0; i < std::min<std::size_t>(motion_.seeded, kSomeBirths); ++i) {
+                std::array<std::array<f64, 3>, 5> places{};
+                for (std::size_t j = 0; j < kPins.size(); ++j) {
+                    const std::unordered_map<std::string, std::array<f64, 3>> pins{
+                        {sampler.name, kPins[j]}};
+                    Scene pinned = scene_;
+                    pinned.pins = &pins;
+                    std::array<f64, 3> velocity{};
+                    BirthAgain(i, pinned, places[j], velocity);
+                }
+                Mat3 a{};
+                for (int k = 0; k < 3; ++k)
+                    for (int j = 0; j < 3; ++j) {
+                        a[k][j] = places[1 + j][k] - places[0][k];
+                        feeds = feeds || std::abs(a[k][j]) > kFeeds;
+                    }
+                for (int k = 0; k < 3; ++k) {
+                    f64 predicted = places[0][k];
+                    for (int j = 0; j < 3; ++j)
+                        predicted += a[k][j] * kPins[4][j];
+                    linear = linear && near(predicted, places[4][k]);
+                }
+                if (i == 0) {
+                    a0 = a;
+                    c0 = places[0];
+                } else {
+                    // The same map, or the same scaled by a draw of its own.
+                    f64 firstNorm = 0.0, norm = 0.0;
+                    for (int k = 0; k < 3; ++k)
+                        for (int j = 0; j < 3; ++j) {
+                            firstNorm += a0[k][j] * a0[k][j];
+                            norm += a[k][j] * a[k][j];
+                        }
+                    const f64 ratio = firstNorm > 0.0 ? std::sqrt(norm / firstNorm) : 1.0;
+                    for (int k = 0; k < 3; ++k) {
+                        same = same && near(c0[k], places[0][k]);
+                        for (int j = 0; j < 3; ++j) {
+                            same = same && near(a0[k][j], a[k][j]);
+                            proportional = proportional && near(ratio * a0[k][j], a[k][j]);
+                        }
+                    }
+                }
+            }
+            if (!feeds)
+                continue;
+            if (!map.sampler.empty()) {
+                map.linear = false;
+                map.why = "two shape samplers feed the position";
+                break;
+            }
+            map.sampler = sampler.name;
+            map.a = a0;
+            map.c = c0;
+            // A map scaled per particle by a draw: each birth's scale against
+            // the first's, read off the axis the map stretches most.
+            bool centred = true;
+            if (linear && !same && proportional) {
+                int widest = 0;
+                f64 most = 0.0;
+                for (int j = 0; j < 3; ++j) {
+                    const f64 stretch =
+                        std::sqrt(a0[0][j] * a0[0][j] + a0[1][j] * a0[1][j] + a0[2][j] * a0[2][j]);
+                    if (stretch > most) {
+                        most = stretch;
+                        widest = j;
+                    }
+                }
+                std::array<f64, 3> axis{};
+                axis[static_cast<std::size_t>(widest)] = 1.0;
+                for (std::size_t i = 0; i < born_.size() && centred; ++i) {
+                    std::array<f64, 3> atOrigin{}, atAxis{}, velocity{};
+                    for (const auto& [pin, place] :
+                         {std::pair{std::array<f64, 3>{0, 0, 0}, &atOrigin},
+                          std::pair{axis, &atAxis}}) {
+                        const std::unordered_map<std::string, std::array<f64, 3>> pins{
+                            {sampler.name, pin}};
+                        Scene pinned = scene_;
+                        pinned.pins = &pins;
+                        BirthAgain(i, pinned, *place, velocity);
+                    }
+                    for (int k = 0; k < 3; ++k)
+                        centred = centred && near(atOrigin[k], c0[k]);
+                    map.scales.push_back(
+                        std::sqrt((atAxis[0] - atOrigin[0]) * (atAxis[0] - atOrigin[0]) +
+                                  (atAxis[1] - atOrigin[1]) * (atAxis[1] - atOrigin[1]) +
+                                  (atAxis[2] - atOrigin[2]) * (atAxis[2] - atOrigin[2])) /
+                        most);
+                }
+                if (!centred)
+                    map.scales.clear();
+            }
+            map.linear = linear && (same || (proportional && centred));
+            if (!linear)
+                map.why = "the position is not linear in the shape's draw";
+            else if (!map.linear)
+                map.why = "the position draws more than the shape";
+        }
+        if (map.sampler.empty() && map.why.empty())
+            map.why = "no shape sampler feeds the position";
+    }
+}
+
+// The births again with the emitter turned about z and moved: does each
+// field turn with it, or keep the world's axes?
+void LayerClassifier::ReadFrames() {
+    if (!motion_.birthPoints.empty()) {
+        Scene turned = scene_;
+        const f64 cosine = std::cos(kTurn), sine = std::sin(kTurn);
+        turned.emitter.r = {{{cosine, -sine, 0.0}, {sine, cosine, 0.0}, {0.0, 0.0, 1.0}}};
+        turned.emitter.t = kMove;
+        bool pTurns = true, pWorld = true, vTurns = true, vWorld = true;
+        const auto close = [](const std::array<f64, 3>& a, const std::array<f64, 3>& b) {
+            for (int k = 0; k < 3; ++k)
+                if (std::abs(a[k] - b[k]) >
+                    kProbeTolerance * std::max({1.0, std::abs(a[k]), std::abs(b[k])}))
+                    return false;
+            return true;
+        };
+        for (std::size_t i = 0; i < std::min<std::size_t>(motion_.seeded, kSomeBirths); ++i) {
+            std::array<f64, 3> place{}, velocity{};
+            BirthAgain(i, turned, place, velocity);
+            const std::array<f64, 3>& p0 = motion_.birthPoints[i];
+            const std::array<f64, 3>& v0 = motion_.birthVelocities[i];
+            const auto turn = [&](const std::array<f64, 3>& x) {
+                return std::array<f64, 3>{cosine * x[0] - sine * x[1], sine * x[0] + cosine * x[1],
+                                          x[2]};
+            };
+            std::array<f64, 3> turnedPlace = turn(p0), worldPlace = p0;
+            for (int k = 0; k < 3; ++k) {
+                turnedPlace[k] += turned.emitter.t[k];
+                worldPlace[k] += turned.emitter.t[k];
+            }
+            pTurns = pTurns && close(place, turnedPlace);
+            pWorld = pWorld && close(place, worldPlace);
+            vTurns = vTurns && close(velocity, turn(v0));
+            vWorld = vWorld && close(velocity, v0);
+        }
+        const auto frameOf = [](bool turns, bool world) {
+            return turns && world ? FrameUse::Either
+                   : turns        ? FrameUse::Turns
+                   : world        ? FrameUse::World
+                                  : FrameUse::Other;
+        };
+        motion_.positionFrame = frameOf(pTurns, pWorld);
+        motion_.velocityFrame = frameOf(vTurns, vWorld);
+
+        // Born at rest, then a quarter second with the emitter turned and
+        // moved: does the particle turn about it, or only move with it?
+        if (evolve_ && !motion_.position.empty() &&
+            (evolve_->StoreDepends(motion_.position) & kEmitter) != 0) {
+            bool sTurns = true, sWorld = true;
+            for (std::size_t i = 0; i < std::min<std::size_t>(motion_.seeded, kSomeBirths); ++i) {
+                Particle particle;
+                Birth(model_, layer_, init_ ? &*init_ : nullptr, BirthRng(i), particle, scene_,
+                      handed_, i);
+                std::array<f64, 3> rest{}, moved{};
+                bool read = true;
+                for (const auto& [from, placed] :
+                     {std::pair{&scene_, &rest}, std::pair{&turned, &moved}}) {
+                    Fields fields = particle.fields;
+                    Rng rng(options_.seed ^ (kTurnedSalt + i));
+                    Scene step = *from;
+                    step.dt = kTurnedStep;
+                    step.time = step.effectAge = kTurnedStep;
+                    evolve_->Run(fields, step, rng);
+                    read = read && PlaceOf(fields, *placed);
+                }
+                if (!read) {
+                    sTurns = sWorld = false;
+                    break;
+                }
+                std::array<f64, 3> turnedPlace{cosine * rest[0] - sine * rest[1],
+                                               sine * rest[0] + cosine * rest[1], rest[2]},
+                    worldPlace = rest;
+                for (int k = 0; k < 3; ++k) {
+                    turnedPlace[k] += turned.emitter.t[k];
+                    worldPlace[k] += turned.emitter.t[k];
+                }
+                sTurns = sTurns && close(moved, turnedPlace);
+                sWorld = sWorld && close(moved, worldPlace);
+            }
+            motion_.stepFrame = frameOf(sTurns, sWorld);
+        }
+    }
+}
+
+// An orbit's births as its spinning frame sees them: each velocity less
+// its turn's (F8), read again as a constant, one draw or more.
+void LayerClassifier::ReadOrbitBirths() {
+    if (!motion_.orbits.empty() && motion_.orbits.size() >= motion_.birthVelocities.size()) {
+        std::vector<Lanes> births;
+        for (std::size_t i = 0; i < motion_.birthVelocities.size(); ++i) {
+            std::array<f64, 3>& velocity = motion_.birthVelocities[i];
+            const std::array<f64, 3>& place = motion_.birthPoints[i];
+            velocity[0] += motion_.orbits[i] * place[1];
+            velocity[1] -= motion_.orbits[i] * place[0];
+            births.push_back({velocity[0], velocity[1], velocity[2], 0.0});
+        }
+        StreamReading& stream = motion_.birthVelocity;
+        stream.why.clear();
+        stream.form = Form::Unclassified;
+        if (!births.empty()) {
+            bool constant = true;
+            for (const Lanes& velocity : births)
+                constant = constant && Close(velocity, births[0], 3, options_.tolerance);
+            if (constant) {
+                stream.form = Form::Constant;
+                stream.lo = stream.hi = births[0];
+            } else if (AffineInOne(births, 3, kFitTolerance, stream.lo, stream.hi)) {
+                stream.form = Form::AffineRandom;
+            } else {
+                stream.why = "a birth draw of rank above one";
+            }
+        }
+    }
+}
+
+void LayerClassifier::NotePositionReads() {
+    motion_.spatial =
+        !motion_.position.empty() && (((init_ ? init_->StoreDepends(motion_.position) : 0u) |
+                                       (evolve_ ? evolve_->StoreDepends(motion_.position) : 0u)) &
+                                      kSpatial) != 0;
+    motion_.followsEmitter = evolve_ && !motion_.position.empty() &&
+                             (evolve_->StoreDepends(motion_.position) & kEmitter) != 0;
+}
+
+} // namespace whiteout::flakes::corn_dag

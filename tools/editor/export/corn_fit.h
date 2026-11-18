@@ -17,9 +17,25 @@
 
 namespace whiteout::flakes::corn_fit {
 
+/// What a ledger line is, where a later stage of the fit acts on it: the
+/// stage finds the line by this, never by its text, which is for people.
+enum class Note : u8 {
+    Other,
+    /// The position's spatial-layer query was read as finding nothing
+    /// (D§9.7): `FollowHeads` restates it where the layer rides its head.
+    SpatialQueryDropped,
+    /// The birth neither turns with the emitter nor keeps the world's axes:
+    /// moot on a head's bone.
+    FrameOfNeither,
+    /// Riding its baked heads did not cross, so it was read where they are:
+    /// moot once it follows a keyed head.
+    HeadsBakedUnridden,
+};
+
 struct LedgerLine {
     std::string layer;
     std::string what;
+    Note note = Note::Other;
 };
 
 /// What a record's births are, from the effect's start, keyed per clip by
@@ -84,7 +100,7 @@ struct LayerFit {
     /// it is born; `KeyLife` keys it per clip.
     struct Life {
         std::vector<Vector3f> places;
-        f64 step = 1.0 / 30.0;
+        f64 step = corn_dag::kFrame;
         Births births;
     };
     std::vector<Life> lives;
