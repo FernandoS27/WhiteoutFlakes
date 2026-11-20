@@ -79,7 +79,7 @@ MassPlan FitMass(const corn_dag::MotionReading& motion, f64 seen, f64 life) {
             worst = std::max(worst, std::hypot(z1 - z0, xy1 - xy0));
             peak = std::max(peak, std::hypot(z0, xy0));
         }
-        if (constexpr f64 kTau = 0.1; worst > kTau * peak)
+        if (worst > kTau * peak)
             out.miss = "an acceleration per particle, its decay as a random mass off by " +
                        std::to_string(peak > 0.0 ? worst / peak : 1.0) + " of the speed";
     }

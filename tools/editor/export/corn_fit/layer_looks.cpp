@@ -16,12 +16,14 @@ struct LookStage {
 
 // In this order: a size is weighed by the colour's alpha, a trail is thinned
 // to the narrowest size, a colour is fitted to the area it shows with, and
-// the size keys are rounded once nothing reads them any more.
+// the size keys are rounded once nothing reads them any more; a bake, the
+// last rung, takes what summing and the residual leave.
 constexpr LookStage kLookStages[] = {
-    {"SampleColour", SampleColour}, {"FitSize", FitSize},         {"ThinTrail", ThinTrail},
-    {"FitColour", FitColour},       {"FitRotation", FitRotation}, {"FitAtlas", FitAtlas},
-    {"FitFacing", FitFacing},       {"FitMaterial", FitMaterial}, {"RoundSizeKeys", RoundSizeKeys},
-    {"FadeOnStop", FadeOnStop},     {"EmitRecords", EmitRecords}, {"LayStrips", LayStrips},
+    {"SampleColour", SampleColour},   {"FitSize", FitSize},         {"ThinTrail", ThinTrail},
+    {"FitColour", FitColour},         {"SumColour", SumColour},     {"FitRotation", FitRotation},
+    {"FitAtlas", FitAtlas},           {"FitFacing", FitFacing},     {"FitMaterial", FitMaterial},
+    {"RoundSizeKeys", RoundSizeKeys}, {"FadeOnStop", FadeOnStop},   {"ClipResidual", ClipResidual},
+    {"BakeFlipbook", BakeFlipbook},   {"EmitRecords", EmitRecords}, {"LayStrips", LayStrips},
 };
 
 } // namespace

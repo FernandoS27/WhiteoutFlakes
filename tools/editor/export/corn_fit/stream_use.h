@@ -13,6 +13,10 @@ namespace whiteout::flakes::corn_fit {
 std::string InputField(const corn_read::Renderer& r, u32 semantic,
                        std::string_view additional = {});
 
+/// The field @p r draws its size from: its size input, or with
+/// `EnableSize2D` its two extents, whose first is the width.
+std::string SizeField(const corn_read::Renderer& r);
+
 const corn_dag::StreamReading* StreamOf(const corn_dag::LayerReading& reading,
                                         const std::string& field);
 

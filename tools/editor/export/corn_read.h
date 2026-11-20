@@ -153,6 +153,9 @@ constexpr u32 kInputSize = 1;
 constexpr u32 kInputAxis0 = 4;
 constexpr u32 kInputAxis1 = 5;
 constexpr u32 kInputRotation = 6;
+/// `EnableSize2D`'s two extents, bound in place of the size: the quad's
+/// width and height scales (`SBillboard_BillboardingRequest::Setup`).
+constexpr u32 kInputSize2 = 7;
 /// Bound as Axis0 too.
 constexpr u32 kInputAxis0Alt = 8;
 

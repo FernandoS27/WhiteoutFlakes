@@ -40,8 +40,11 @@ bool ReadLayer(LayerDraft& d) {
             ledger(line);
         }
     if (reading.handedMeans)
-        ledger("payload: what its spawners hand it, read as its mean over their kicks: each "
-               "particle's own is lost");
+        ledger(std::string("payload: what its spawners hand it, read as its mean over their "
+                           "kicks") +
+               (reading.handedFlying ? ", flying at 900 units a second (at rest they hand nothing)"
+                                     : "") +
+               ": each particle's own is lost");
     // A stream read with the emitter at rest stands only as a quad's
     // axis, whose plane turns with the node (Orient's ledger); any other
     // input reads it as one that depends on the emitter.

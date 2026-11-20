@@ -16,13 +16,31 @@ namespace {
 constexpr u32 kEndCorners = 2;
 /// A corner birth's mix of low and high draws is seeded with this.
 constexpr u64 kCornerSalt = 0xC0C0ull;
+/// The spawner instances whose kicks are read for what they hand.
+constexpr u32 kHandingInstances = 32;
+
+// What @p layer's spawners hand it: each spawn's own elements where its
+// lifetime reads them (a trail's child living as long as its head says),
+// else their means. A rider is born at its parent's place.
+HandedPlaces HandedTo(const corn_read::EffectModel& model, const corn_read::Layer& layer,
+                      const ClassifyOptions& options) {
+    bool lifeHanded = false;
+    if (layer.init)
+        lifeHanded =
+            (Evaluator(model, layer, *layer.init).StoreDepends("self.invLife") & kPayload) != 0;
+    if (!options.riding)
+        return HandedDown(model, layer, kHandingInstances, 0, lifeHanded);
+    HandedPlaces rider{{{0.0, 0.0, 0.0}}, false};
+    if (lifeHanded)
+        rider.spawns = HandedDown(model, layer, kHandingInstances, 0, true).spawns;
+    return rider;
+}
 
 } // namespace
 
 LayerClassifier::LayerClassifier(const corn_read::EffectModel& model, const corn_read::Layer& layer,
                                  const ClassifyOptions& options)
-    : model_(model), layer_(layer), options_(options),
-      handed_(options.riding ? HandedPlaces{{{0.0, 0.0, 0.0}}, false} : HandedDown(model, layer)),
+    : model_(model), layer_(layer), options_(options), handed_(HandedTo(model, layer, options)),
       born_(options.seeds + std::max<u32>(kEndCorners, options.corners)) {
     reading_.motion.handedTurns = handed_.turns;
     if (layer_.init)
@@ -101,13 +119,22 @@ u32 LayerClassifier::DeepDepends(const std::string& field) {
 }
 
 void LayerClassifier::ReadLifetime() {
-    if (init_ &&
-        (init_->StoreDepends("self.invLife") & (kUnsupported | kPayload | kWorld | kField)) != 0) {
+    // A lifetime its spawners hand is each birth's own spawn's (`HandedTo`),
+    // where every one of them hands it.
+    const u32 handed = handed_.spawns.empty() ? 0u : kPayload;
+    bool handedLives = true;
+    if (handed != 0)
+        for (const Particle& birth : born_)
+            handedLives = handedLives && std::isfinite(birth.life);
+    if (init_ && ((init_->StoreDepends("self.invLife") &
+                   (kUnsupported | (kPayload & ~handed) | kWorld | kField)) != 0 ||
+                  !handedLives)) {
         lifetime_.why = "the lifetime reads the parent's payload, the world or another field";
     } else if (!initOk_ && init_ && init_->StoreDepends("self.invLife") != 0) {
         lifetime_.why = "the init program runs an operation this evaluator does not";
     } else {
         lifetime_.classified = true;
+        lifetime_.handed = handed != 0;
         lifetime_.infinite = true;
         lifetime_.lo = std::numeric_limits<f64>::infinity();
         lifetime_.hi = 0.0;

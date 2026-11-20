@@ -20,8 +20,6 @@ namespace {
 // keyed over a global loop, its children riding each particle.
 // ---------------------------------------------------------------------------
 
-/// The most particles a layer may keep to be baked.
-constexpr u32 kBakeMost = 8;
 /// Loops' periods nearer than this, in seconds, are one in the ledger.
 constexpr f32 kSamePeriod = 1e-4f;
 /// A layer born later than this, in seconds, is born late in the ledger.
@@ -36,7 +34,7 @@ Vector3f BakeFramed(f64 x, f64 y, f64 z) {
 DrawnFields DrawnBy(const corn_read::Renderer& renderer) {
     DrawnFields drawn;
     drawn.position = InputField(renderer, corn_read::kInputPosition);
-    drawn.size = InputField(renderer, corn_read::kInputSize);
+    drawn.size = SizeField(renderer);
     drawn.color = InputField(renderer, 0, "Color");
     drawn.rotation = InputField(renderer, corn_read::kInputRotation);
     drawn.cell = InputField(renderer, 0, "TextureID");
@@ -65,14 +63,10 @@ u64 LoopOf(const corn_dag::BakeReading& reading, std::size_t i,
     return loop;
 }
 
-/// @p fields of @p layer keep the world's axes as its emitter turns: born and
-/// stepped a few frames with the emitter turned about z, each is where it is
-/// with the emitter at rest, not turned with it (as `Classify` tells a
-/// birth's frame, in a calm scene). @p still: fields that must not turn
-/// either, which may lie on the axis (a plane's axes).
+} // namespace
+
 bool KeepsWorldAxes(const corn_read::EffectModel& model, const corn_read::Layer& layer,
-                    const std::vector<std::string>& fields,
-                    const std::vector<std::string>& still = {}) {
+                    const std::vector<std::string>& fields, const std::vector<std::string>& still) {
     if (!layer.init || !layer.evolve || fields.empty())
         return false;
     // A push toward the camera keeps the world's axes as the emitter turns,
@@ -145,8 +139,6 @@ bool KeepsWorldAxes(const corn_read::EffectModel& model, const corn_read::Layer&
            std::all_of(still.begin(), still.end(),
                        [&](const std::string& f) { return stays(f, false); });
 }
-
-} // namespace
 
 std::optional<BakePlan> PlanBake(const corn_read::EffectModel& model, const corn_read::Layer& layer,
                                  const std::array<f32, 4>& playedTeam, f64 speed,
@@ -768,11 +760,27 @@ LayerFit HeadSprites(const corn_read::Layer& layer, const BakePlan& plan,
         std::snprintf(one, sizeof(one), "%s%.2f s", loops.empty() ? "" : ", ", period);
         loops += one;
     }
-    ledger("lifetime: lives until killed, drawing nothing: " + std::to_string(plan.kept) +
-           " head(s) keyed as bones its riders ride" +
-           (periods.empty() ? std::string(", still") : ", over global loops of " + loops) +
-           " (D§12.3)");
-    if (intro)
+    if (plan.slots) {
+        char alive[96];
+        std::snprintf(alive, sizeof alive,
+                      " slot(s) for the %.1f the source keeps alive, each laying %.2f of a head's",
+                      plan.alive, plan.alive / std::max(1u, plan.kept));
+        ledger("lifetime: lives and dies, drawing nothing, and turns about the effect's z: " +
+               std::to_string(plan.kept) + alive +
+               "; each a head born again where it dies, keyed as bones its riders ride in the "
+               "world, over global loops of " +
+               loops + " (D§12.3)");
+        ledger("frame: StarCraft II's trail link would lay its children in its spinning bone's "
+               "space, unturned: the slots' riders take its place");
+        ledger("spawn timing: its heads' births and the effect's stop: each slot lives on its "
+               "loop, the source's heads born one by one and living on past the stop are lost");
+    } else {
+        ledger("lifetime: lives until killed, drawing nothing: " + std::to_string(plan.kept) +
+               " head(s) keyed as bones its riders ride" +
+               (periods.empty() ? std::string(", still") : ", over global loops of " + loops) +
+               " (D§12.3)");
+    }
+    if (intro && !plan.slots)
         ledger("lifetime: its first seconds are not its loop: they are lost, the loop plays from "
                "the start");
     if (plan.late > kBornLate)

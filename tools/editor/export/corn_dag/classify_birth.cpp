@@ -19,6 +19,17 @@ constexpr f64 kTurn = 0.7;
 constexpr std::array<f64, 3> kMove{0.3, -0.2, 0.1};
 constexpr f64 kTurnedStep = 0.25;
 constexpr u64 kTurnedSalt = 0x5EEDull;
+/// The step's emitter also tilted about x, radians: a lift along z turns
+/// with a bone that leans (the Skeleton Mage's staff) or keeps the world's.
+constexpr f64 kTilt = 0.5;
+
+using Turn = std::array<std::array<f64, 3>, 3>;
+
+std::array<f64, 3> Turned(const Turn& r, const std::array<f64, 3>& x) {
+    return {r[0][0] * x[0] + r[0][1] * x[1] + r[0][2] * x[2],
+            r[1][0] * x[0] + r[1][1] * x[1] + r[1][2] * x[2],
+            r[2][0] * x[0] + r[2][1] * x[1] + r[2][2] * x[2]};
+}
 
 } // namespace
 
@@ -310,10 +321,15 @@ void LayerClassifier::ReadFrames() {
         motion_.positionFrame = frameOf(pTurns, pWorld);
         motion_.velocityFrame = frameOf(vTurns, vWorld);
 
-        // Born at rest, then a quarter second with the emitter turned and
-        // moved: does the particle turn about it, or only move with it?
+        // Born at rest, then a quarter second with the emitter turned, tilted
+        // and moved: does the particle turn about it, or only move with it?
         if (evolve_ && !motion_.position.empty() &&
             (evolve_->StoreDepends(motion_.position) & kEmitter) != 0) {
+            Scene tilted = turned;
+            const f64 cosTilt = std::cos(kTilt), sinTilt = std::sin(kTilt);
+            tilted.emitter.r = {{{cosine, -sine * cosTilt, sine * sinTilt},
+                                 {sine, cosine * cosTilt, -cosine * sinTilt},
+                                 {0.0, sinTilt, cosTilt}}};
             bool sTurns = true, sWorld = true;
             for (std::size_t i = 0; i < std::min<std::size_t>(motion_.seeded, kSomeBirths); ++i) {
                 Particle particle;
@@ -322,7 +338,7 @@ void LayerClassifier::ReadFrames() {
                 std::array<f64, 3> rest{}, moved{};
                 bool read = true;
                 for (const auto& [from, placed] :
-                     {std::pair{&scene_, &rest}, std::pair{&turned, &moved}}) {
+                     {std::pair{&scene_, &rest}, std::pair{&tilted, &moved}}) {
                     Fields fields = particle.fields;
                     Rng rng(options_.seed ^ (kTurnedSalt + i));
                     Scene step = *from;
@@ -335,12 +351,11 @@ void LayerClassifier::ReadFrames() {
                     sTurns = sWorld = false;
                     break;
                 }
-                std::array<f64, 3> turnedPlace{cosine * rest[0] - sine * rest[1],
-                                               sine * rest[0] + cosine * rest[1], rest[2]},
-                    worldPlace = rest;
+                std::array<f64, 3> turnedPlace = Turned(tilted.emitter.r, rest),
+                                   worldPlace = rest;
                 for (int k = 0; k < 3; ++k) {
-                    turnedPlace[k] += turned.emitter.t[k];
-                    worldPlace[k] += turned.emitter.t[k];
+                    turnedPlace[k] += tilted.emitter.t[k];
+                    worldPlace[k] += tilted.emitter.t[k];
                 }
                 sTurns = sTurns && close(moved, turnedPlace);
                 sWorld = sWorld && close(moved, worldPlace);

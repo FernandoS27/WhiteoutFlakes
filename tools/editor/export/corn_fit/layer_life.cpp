@@ -20,6 +20,13 @@ bool PlanLife(LayerDraft& d) {
         ledger("lifetime: " + life.why + ": not carried");
         return false;
     }
+    // Two spawners may hand lives apart: a record draws its life and the
+    // rest each on its own.
+    if (life.handed)
+        ledger(d.layer.parentEvents.size() > 1
+                   ? "lifetime: what its spawners hand it, each birth its own spawn's; lost: "
+                     "which spawner handed it, and what else that one hands with it"
+                   : "lifetime: what its spawner hands it, each birth its own spawn's");
     // An immortal particle born at the start (D§12.4, the persist rung).
     // StarCraft II's particles are mortal, so the record keeps N alive:
     // its pool holds N, and a rate that asks for a birth every frame

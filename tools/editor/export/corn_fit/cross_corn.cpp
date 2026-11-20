@@ -87,18 +87,19 @@ HostPlan::HostPlan(wem::Document& staged, const ReadFn& read, wem::Diagnostics& 
         base.clips.push_back({clip.duration});
 }
 
-std::vector<cross::Sc2CornCrossing> CrossCorn(wem::Document& staged, const ReadFn& read,
-                                              wem::Diagnostics& diagnostics,
-                                              const TextureName& texture,
-                                              std::vector<CornNodeFate>* fates,
-                                              const TrailSpeed& trail, const SpriteProfile& sprite,
-                                              const WeatherPatch& weather) {
+std::vector<cross::Sc2CornCrossing> CrossCorn(
+    wem::Document& staged, const ReadFn& read, wem::Diagnostics& diagnostics,
+    const TextureName& texture, std::vector<CornNodeFate>* fates, const TrailSpeed& trail,
+    const SpriteProfile& sprite, const WeatherPatch& weather, CornFlipbooks* flipbooks) {
     if (staged.models.empty())
         return {};
     HostPlan host(staged, read, diagnostics, texture, fates, trail, sprite, weather);
+    host.flipbooks = flipbooks;
+    host.base.flipbook = flipbooks != nullptr && flipbooks->bake;
     PlanNodes(host);
     SettleFirstLap(host);
     AddDeath(host);
+    KeepFlipbooks(host);
     CrossNodes(host);
     return std::move(host.out);
 }

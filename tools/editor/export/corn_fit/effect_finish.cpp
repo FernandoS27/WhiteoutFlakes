@@ -84,6 +84,17 @@ EffectFit Gather(EffectDraft& fx) {
                 }));
         }
     }
+    // A layer no stage made a record, strip, quad, rider or keyed life of
+    // draws nothing: it does not cross, and the ledger says so (G5).
+    std::erase_if(out.layers, [&](const LayerFit& l) {
+        const bool draws = !l.particles.empty() || !l.strips.empty() || !l.sprites.empty() ||
+                           !l.riding.empty() || !l.lives.empty();
+        if (!draws)
+            out.ledger.push_back(
+                {l.layer,
+                 "draws nothing: no stage made a record, quad or bone of it: not carried"});
+        return !draws;
+    });
     return out;
 }
 

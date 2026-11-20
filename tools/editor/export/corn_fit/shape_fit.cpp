@@ -75,6 +75,14 @@ ShapePlan FitShape(const corn_read::Layer& layer, const corn_dag::MotionReading&
     // A round shape's radius over [r0, r1]: @p F its law in a volume.
     const auto round = [&](Shell base, f64 r0, f64 r1, f64 dims, auto F) {
         base.cutout = true;
+        // A round shape of no size births at its centre (a cylinder along
+        // its height): one shell of radius 0, where its area weighs nothing.
+        if (!(r1 * scaleHi > 0.0)) {
+            base.inner = base.outer = 0.0f;
+            base.weight = 1.0;
+            out.shells.push_back(base);
+            return;
+        }
         // Either shell, by its area, when an inner one is set (trap 6).
         const f64 w1 = std::pow(r1, dims - 1.0);
         const f64 w0 = r0 > 0.0 ? std::pow(r0, dims - 1.0) : 0.0;

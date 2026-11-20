@@ -215,7 +215,7 @@ void Orient(const corn_read::Renderer& r, const corn_dag::LayerReading& reading,
     }
     // Along the velocity at a length of the size (·|v|): exact, the size
     // being half the key.
-    if (axial && !axis->alongBy.empty() && axis->alongBy == InputField(r, corn_read::kInputSize)) {
+    if (axial && !axis->alongBy.empty() && axis->alongBy == SizeField(r)) {
         tail(axis->alongScale);
         const f64 length = 0.5 * std::abs(axis->alongScale);
         if (!axis->alongBySpeed) {

@@ -36,5 +36,7 @@ constexpr f64 kWc3Units = 100.0;
 /// `kPoolSlack` seconds more, and `kPoolSpare` particles beside.
 constexpr f64 kPoolSlack = 4.0 / kFramesPerSecond;
 constexpr u32 kPoolSpare = 2;
+/// Rule A's τ (D§20.1): a curve off by more than this of its peak fails.
+constexpr f64 kTau = 0.1;
 
 } // namespace whiteout::flakes::corn_fit

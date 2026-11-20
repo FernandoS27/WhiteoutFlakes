@@ -4,6 +4,7 @@
 
 #include "io/progress.h"
 #include "storage_paths.h"
+#include "storage_pool.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/utils/simple_thread_pool.h>
@@ -61,28 +62,6 @@ std::vector<u8> LoadListfile(const std::string& path, ProgressMonitor& mon) {
 
     std::printf("[casc] listfile loaded: %s (%zu bytes)\n", path.c_str(), bytes.size());
     return bytes;
-}
-
-/// Shared by every open. CASC fans index parsing and BLTE decompression across
-/// it, and holds a non-owning pointer — so it is owned by the entries rather
-/// than by the registry, and outlives the last of them by construction. One
-/// pool for the process rather than one per reader is the same argument as the
-/// storage itself: the work is the install's, not the reader's.
-std::shared_ptr<whiteout::utils::SimpleThreadPool> Pool() {
-    // Its own lock, not the registry's: two *different* installs opening at
-    // once hold different slot mutexes and would otherwise race here.
-    static std::mutex mu;
-    static std::weak_ptr<whiteout::utils::SimpleThreadPool> weak;
-    std::lock_guard lk(mu);
-    if (auto pool = weak.lock())
-        return pool;
-    // 2–4 threads: enough to overlap index parsing and large-file BLTE
-    // decompression without oversubscribing the callers' own request pools.
-    const unsigned hw = std::thread::hardware_concurrency();
-    auto pool = std::make_shared<whiteout::utils::SimpleThreadPool>(
-        std::clamp<unsigned>(hw ? hw : 4u, 2u, 4u));
-    weak = pool;
-    return pool;
 }
 
 // True when the `.build.info` at @p info names a "wow"-family product
@@ -273,7 +252,7 @@ std::shared_ptr<const SharedCasc> AcquireSharedCasc(const CascOpenKey& key, std:
         return nullptr;
     }
 
-    auto pool = Pool();
+    auto pool = SharedStoragePool();
 
     casc::OpenOptions co;
     // The caller's spelling, not the normalised key: the key exists to decide

@@ -146,9 +146,8 @@ std::optional<f64> RippleSpacing(const std::vector<f64>& profile) {
     };
     // The widest below which every spacing keeps within Rule A.
     constexpr f64 kStep = 0.01;
-    // The steps tried at most, and Rule A's share of the peak.
+    // The steps tried at most; Rule A's share of the peak is `kTau`.
     constexpr int kMostSteps = 200;
-    constexpr f64 kTau = 0.1;
     f64 widest = kStep;
     for (int i = 1; i <= kMostSteps && ripple(i * kStep) <= kTau; ++i)
         widest = i * kStep;

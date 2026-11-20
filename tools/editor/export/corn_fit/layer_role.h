@@ -38,6 +38,11 @@ public:
     virtual bool LaidByItsHeads() const {
         return false;
     }
+    /// Its records may be drawn more than once, each a share of an added
+    /// colour (P4.4): a trail is laid a record a billboard.
+    virtual bool Repeats() const {
+        return false;
+    }
 };
 
 /// The role @p role names.

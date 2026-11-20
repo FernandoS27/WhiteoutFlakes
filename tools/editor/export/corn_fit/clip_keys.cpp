@@ -357,4 +357,53 @@ void KeyFade(cross::Sc2ParticleSpec& spec, const Fade& fade, const std::vector<C
     keyed(fade.coverage, spec.coverageKeys);
 }
 
+void KeyResidual(cross::Sc2ParticleSpec& spec, const Residual& residual, const Births& births,
+                 const std::vector<ClipPlay>& clips) {
+    if (residual.at.empty() || !(residual.life > 0.0))
+        return;
+    for (u32 clipIndex = 0; clipIndex < clips.size(); ++clipIndex) {
+        const ClipPlay& play = clips[clipIndex];
+        if (play.global)
+            continue;
+        u64 before = 0;
+        std::vector<f64> bursts;
+        for (const auto& [at, count] : FiredIn(births, play, before))
+            if (count > 0 && at <= play.seconds + kClipSlack &&
+                (bursts.empty() || at > bursts.back() + kTimeSlack))
+                bursts.push_back(at);
+        if (bursts.empty())
+            continue;
+        for (const auto& [keyed, factors] : {std::pair{&spec.colourKeys, &residual.colour},
+                                             std::pair{&spec.coverageKeys, &residual.coverage}}) {
+            // A clip a fade or a vanish keys already keeps its keys.
+            if (factors->size() != residual.at.size() ||
+                std::any_of(keyed->begin(), keyed->end(),
+                            [&](const auto& k) { return k.first == clipIndex; }))
+                continue;
+            wem::SubTrack track;
+            track.interp = wem::Interpolation::Linear;
+            const auto put = [&track](f64 at, f32 v) {
+                if (!track.times.empty() && at <= track.times.back() + kTimeSlack)
+                    return;
+                track.times.push_back(static_cast<f32>(at));
+                const auto* raw = reinterpret_cast<const u8*>(&v);
+                track.values.insert(track.values.end(), raw, raw + sizeof v);
+            };
+            // Each burst's life in clip time, until the next burst.
+            put(0.0, factors->front());
+            for (std::size_t b = 0; b < bursts.size(); ++b) {
+                const f64 until = b + 1 < bursts.size() ? bursts[b + 1] : play.seconds;
+                for (std::size_t i = 0; i < residual.at.size(); ++i) {
+                    const f64 at = bursts[b] + residual.at[i] * residual.life;
+                    if (at > until + kClipSlack)
+                        break;
+                    put(at, (*factors)[i]);
+                }
+            }
+            keyed->emplace_back(clipIndex,
+                                HeldToEnd(std::move(track), static_cast<f32>(play.seconds), false));
+        }
+    }
+}
+
 } // namespace whiteout::flakes::corn_fit

@@ -46,9 +46,33 @@ void FitSize(LookDraft& d) {
     constexpr f64 kLeastPeak = 1e-12;
     // Size: a full width (D§6); a curve times one draw is a random set
     // whose one draw lerps all three keys.
-    const std::string sizeField = InputField(*renderer, corn_read::kInputSize);
+    const std::string sizeField = SizeField(*renderer);
+    if (sizeField.empty())
+        ledger("size: its renderer binds none: the rest size");
     if (const corn_dag::StreamReading* stream =
             sizeField.empty() ? nullptr : StreamOf(reading, sizeField)) {
+        // Two extents (EnableSize2D): StarCraft II's quad is square, at the
+        // width; an axial quad reads the width alone, its length its axis's.
+        const bool axial = renderer->billboardMode == corn_read::kBillboardAxisQuad ||
+                           renderer->billboardMode == corn_read::kBillboardAxisSpheroid ||
+                           renderer->billboardMode == corn_read::kBillboardAxisCapsule;
+        if (sizeField != InputField(*renderer, corn_read::kInputSize) && !axial) {
+            f64 apart =
+                std::abs(stream->hi[1] - stream->hi[0]) + std::abs(stream->lo[1] - stream->lo[0]);
+            f64 peak = std::max({std::abs(stream->hi[0]), std::abs(stream->lo[0]), kLeastPeak});
+            for (const corn_dag::Lanes& v : stream->table) {
+                apart = std::max(apart, std::abs(v[1] - v[0]));
+                peak = std::max(peak, std::abs(v[0]));
+            }
+            if (apart > kTau * peak) {
+                char line[96];
+                std::snprintf(
+                    line, sizeof(line),
+                    "size: two extents, drawn square at the width (its height off by %.2f)",
+                    apart / peak);
+                ledger(line);
+            }
+        }
         if ((stream->form == Form::PerParticle && !stream->rows.empty() && !stream->at.empty()) ||
             (stream->form == Form::LinePerParticle && !stream->lines.empty())) {
             // Each particle its own size (a line of its own, or a
@@ -97,7 +121,7 @@ void FitSize(LookDraft& d) {
                 scaled.draws.push_back(*most > *least ? (f - *least) / (*most - *least) : 0.0);
             scaled.rows.clear();
             scaled.lines.clear();
-            if (constexpr f64 kTau = 0.1; miss > kTau * peak) {
+            if (miss > kTau * peak) {
                 char line[120];
                 std::snprintf(line, sizeof(line),
                               "size: each particle its own: their mean curve times a "
@@ -152,7 +176,7 @@ void FitSize(LookDraft& d) {
             f64 peak = kLeastPeak;
             for (const corn_dag::Lanes& v : stream->table)
                 peak = std::max(peak, std::abs(v[0]));
-            if (constexpr f64 kTau = 0.1; keys.error > kTau * peak) {
+            if (keys.error > kTau * peak) {
                 char line[80];
                 std::snprintf(line, sizeof(line),
                               "size: its curve in three keys, off by %.2f of its peak",

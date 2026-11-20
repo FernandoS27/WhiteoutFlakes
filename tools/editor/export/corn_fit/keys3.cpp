@@ -184,4 +184,83 @@ Keys3 FitKeys3(const std::vector<f64>& at, const std::vector<Lanes>& samples, u8
     return best;
 }
 
+std::vector<Keys3> FitSuperposed(const std::vector<f64>& at, const std::vector<Lanes>& samples,
+                                 u8 width, u32 count, const std::vector<f64>& weights,
+                                 const Lanes& cost) {
+    const std::size_t rows = std::min(at.size(), samples.size());
+    // Each record's keys as a byte holds them.
+    const auto held = [&](Keys3 keys) {
+        for (Lanes* key : {&keys.start, &keys.mid, &keys.end})
+            for (std::size_t k = 0; k < width; ++k)
+                (*key)[k] = std::clamp((*key)[k], 0.0, 1.0);
+        return keys;
+    };
+    // How far the sum is off, as `FitKeys3` scores one record.
+    const auto error = [&](const std::vector<Keys3>& records) {
+        f64 worst = 0.0;
+        for (std::size_t i = 0; i < rows; ++i)
+            for (std::size_t k = 0; k < width; ++k) {
+                f64 sum = 0.0;
+                for (const Keys3& keys : records)
+                    sum += keys.At(at[i])[k];
+                const f64 weight = i < weights.size() ? weights[i] : 1.0;
+                worst = std::max(worst, weight * cost[k] * std::abs(sum - samples[i][k]));
+            }
+        return worst;
+    };
+    // Rounds of each record fitted to what the others leave.
+    constexpr int kRounds = 6;
+    const auto backfit = [&](std::vector<Keys3> records) {
+        for (int round = 0; round < kRounds; ++round)
+            for (u32 r = 0; r < count; ++r) {
+                std::vector<Lanes> left(samples.size(), Lanes{});
+                for (std::size_t i = 0; i < rows; ++i)
+                    for (std::size_t k = 0; k < width; ++k) {
+                        f64 rest = samples[i][k];
+                        for (u32 q = 0; q < count; ++q)
+                            if (q != r)
+                                rest -= records[q].At(at[i])[k];
+                        left[i][k] = std::clamp(rest, 0.0, 1.0);
+                    }
+                records[r] = held(FitKeys3(at, left, width, false, &weights, cost));
+            }
+        return records;
+    };
+    // Where the rounds start: from nothing, and from each record fitted to a
+    // span of life of its own, its ends on this grid (two records: a tenth of
+    // life apart; three: a fifth).
+    constexpr f64 kTwoGrid = 0.1, kThreeGrid = 0.2;
+    std::vector<std::vector<f64>> splits{{}};
+    const f64 grid = count == 2 ? kTwoGrid : kThreeGrid;
+    const u32 steps = static_cast<u32>(std::lround(1.0 / grid));
+    if (count == 2)
+        for (u32 a = 1; a < steps; ++a)
+            splits.push_back({a * grid});
+    else if (count == 3)
+        for (u32 a = 1; a < steps; ++a)
+            for (u32 b = a + 1; b < steps; ++b)
+                splits.push_back({a * grid, b * grid});
+    std::vector<Keys3> best;
+    f64 bestError = std::numeric_limits<f64>::infinity();
+    for (const std::vector<f64>& split : splits) {
+        std::vector<Keys3> records(count);
+        if (!split.empty())
+            for (u32 r = 0; r < count; ++r) {
+                const f64 from = r == 0 ? 0.0 : split[r - 1];
+                const f64 to = r < split.size() ? split[r] : 1.0;
+                std::vector<f64> span(rows, 0.0);
+                for (std::size_t i = 0; i < rows; ++i)
+                    if (at[i] >= from && (at[i] < to || r + 1 == count))
+                        span[i] = i < weights.size() ? weights[i] : 1.0;
+                records[r] = held(FitKeys3(at, samples, width, false, &span, cost));
+            }
+        records = backfit(std::move(records));
+        if (const f64 e = error(records); e < bestError) {
+            bestError = e;
+            best = std::move(records);
+        }
+    }
+    return best;
+}
+
 } // namespace whiteout::flakes::corn_fit

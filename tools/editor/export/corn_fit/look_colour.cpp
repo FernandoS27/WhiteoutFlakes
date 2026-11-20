@@ -107,7 +107,24 @@ void SampleColour(LookDraft& d) {
             at = stream->at;
             particles = stream->rows;
             break;
+        case Form::LinePerParticle:
+            // Each particle's lanes, kept as rows: its lines hold lane 0 alone.
+            if (!stream->rows.empty()) {
+                at = stream->at;
+                particles = stream->rows;
+                break;
+            }
+            [[fallthrough]];
         default:
+            // What the fit cannot follow, held at its mean, as a size is;
+            // else white, as the ledger says.
+            at = {0.0, 1.0};
+            if (stream->form == Form::Unclassified && stream->held) {
+                particles = {{*stream->held, *stream->held}};
+                ledger("colour: " + stream->why + ": held at its mean");
+                break;
+            }
+            particles = {{Lanes{1.0, 1.0, 1.0, 1.0}, Lanes{1.0, 1.0, 1.0, 1.0}}};
             ledger(std::string("colour: ") +
                    (stream->form == Form::Unclassified ? stream->why
                                                        : corn_dag::FormName(stream->form)) +
@@ -219,53 +236,50 @@ void FitColour(LookDraft& d) {
         Keys3 colourKeys = FitKeys3(at, mean, 3, false, &byAlpha, perLevel);
         const Keys3 alphaKeys =
             additive ? FitKeys3(at, alpha, 1, false, &byColour) : FitKeys3(at, alpha, 1);
+        ColourKeys& keys = d.keys;
+        keys.alpha = alphaKeys;
         // An additive layer draws rgb·α·area, judged on the brightest
         // lane's peak: the colour fitted to that, given the alpha and
         // the size as fitted, where they show it.
-        f64 shownError = 0.0;
         if (additive) {
-            std::vector<Lanes> drawn(at.size(), Lanes{}), target(at.size(), Lanes{});
-            std::vector<f64> under(at.size(), 0.0), weights;
-            Lanes cost{};
-            f64 peak = 0.0, top = 0.0;
+            keys.added = true;
+            keys.drawn.assign(at.size(), Lanes{});
+            keys.target.assign(at.size(), Lanes{});
+            keys.under.assign(at.size(), 0.0);
+            f64 top = 0.0;
             for (std::size_t i = 0; i < at.size(); ++i) {
                 const auto [source, fitted] = area(at[i]);
                 for (const auto& rows : particles)
                     for (std::size_t k = 0; k < 3 && i < rows.size(); ++k)
-                        drawn[i][k] += rows[i][k] * rows[i][3] * source / n;
-                under[i] = std::max(alphaKeys.At(at[i])[0], 0.0) * fitted;
-                top = std::max(top, under[i]);
+                        keys.drawn[i][k] += rows[i][k] * rows[i][3] * source / n;
+                keys.under[i] = std::max(alphaKeys.At(at[i])[0], 0.0) * fitted;
+                top = std::max(top, keys.under[i]);
                 for (std::size_t k = 0; k < 3; ++k)
-                    peak = std::max(peak, drawn[i][k]);
+                    keys.peak = std::max(keys.peak, keys.drawn[i][k]);
             }
-            const auto error = [&](const Keys3& keys) {
-                f64 worst = 0.0;
-                for (std::size_t i = 0; i < at.size(); ++i) {
-                    const Lanes v = keys.At(at[i]);
-                    for (std::size_t k = 0; k < 3; ++k)
-                        if (peak > 0.0)
-                            worst = std::max(worst, std::abs(v[k] * under[i] - drawn[i][k]) / peak);
-                }
-                return worst;
-            };
             // The alpha and the size under this share of their most show no colour.
             constexpr f64 kUnseenShare = 1e-6;
             if (top > 0.0) {
                 for (std::size_t i = 0; i < at.size(); ++i) {
-                    weights.push_back(under[i] / top);
+                    keys.weights.push_back(keys.under[i] / top);
                     for (std::size_t k = 0; k < 3; ++k)
-                        target[i][k] = under[i] > kUnseenShare * top
-                                           ? std::clamp(drawn[i][k] / under[i], 0.0, 1.0)
-                                           : mean[i][k];
+                        keys.target[i][k] =
+                            keys.under[i] > kUnseenShare * top
+                                ? std::clamp(keys.drawn[i][k] / keys.under[i], 0.0, 1.0)
+                                : mean[i][k];
                 }
                 for (std::size_t k = 0; k < 3; ++k)
-                    cost[k] = peak > 0.0 ? top / peak : 0.0;
-                const Keys3 shown = FitKeys3(at, target, 3, false, &weights, cost);
-                if (error(shown) < error(colourKeys))
+                    keys.cost[k] = keys.peak > 0.0 ? top / keys.peak : 0.0;
+                const Keys3 shown = FitKeys3(at, keys.target, 3, false, &keys.weights, keys.cost);
+                if (ShownError(keys, at, {shown}) < ShownError(keys, at, {colourKeys}))
                     colourKeys = shown;
             }
-            shownError = error(colourKeys);
+            keys.error = ShownError(keys, at, {colourKeys});
         }
+        keys.colour = colourKeys;
+        keys.mean = mean;
+        keys.byAlpha = byAlpha;
+        keys.level = level;
         // Each particle's offset from the mean over its life, and the
         // axis they spread along most (power iteration).
         std::vector<Lanes> offsets;
@@ -284,7 +298,8 @@ void FitColour(LookDraft& d) {
         // The iteration's rounds, and the length under which it has no axis to go on.
         constexpr int kPowerRounds = 32;
         constexpr f64 kNoLength = 1e-12;
-        Lanes axis{0.5, 0.5, 0.5, 0.5};
+        Lanes& axis = keys.axis;
+        axis = {0.5, 0.5, 0.5, 0.5};
         for (int it = 0; it < kPowerRounds; ++it) {
             Lanes next{};
             for (std::size_t i = 0; i < 4; ++i)
@@ -309,60 +324,68 @@ void FitColour(LookDraft& d) {
         }
         var -= mu * mu;
         const f64 sigma = std::sqrt(std::max(0.0, var));
-        const auto bgra = [](const Lanes& c, f64 a) {
-            return m3::ColorBGRA{Byte(c[2]), Byte(c[1]), Byte(c[0]), Byte(a)};
-        };
         // A spread under half a byte is no spread.
         constexpr f64 kHalfByte = 0.5 / 255.0;
-        const bool spread = sigma > kHalfByte;
-        const f64 lo = spread ? mu - std::sqrt(3.0) * sigma : 0.0;
-        const f64 hi = spread ? mu + std::sqrt(3.0) * sigma : 0.0;
-        const auto alongAxis = [&](const Lanes& c, f64 a, f64 u) {
-            return bgra({c[0] + axis[0] * u, c[1] + axis[1] * u, c[2] + axis[2] * u, 0.0},
-                        a + axis[3] * u);
-        };
+        keys.spread = sigma > kHalfByte;
+        keys.lo = keys.spread ? mu - std::sqrt(3.0) * sigma : 0.0;
+        keys.hi = keys.spread ? mu + std::sqrt(3.0) * sigma : 0.0;
         // StarCraft II holds a colour in three keys; a curve with
-        // more shape loses it, over the brightest lane's peak.
+        // more shape loses it, over the brightest lane's peak (an added
+        // one's as it shows, said by `SumColour`).
         const f64 alphaError = additive || level[3] <= 0.0 ? 0.0 : alphaKeys.error / level[3];
-        if (constexpr f64 kTau = 0.1; additive && shownError > kTau) {
-            char line[120];
-            std::snprintf(line, sizeof(line),
-                          "colour: its curve in three keys, off by %.2f of its peak as "
-                          "it shows (times alpha and area)",
-                          shownError);
-            ledger(line);
-        } else if (!additive && (colourKeys.error > kTau || alphaError > kTau)) {
+        if (!additive && (colourKeys.error > kTau || alphaError > kTau)) {
             char line[120];
             std::snprintf(line, sizeof(line),
                           "colour: its curve in three keys, off by %.2f (colour) "
                           "and %.2f (alpha) of its peak",
                           colourKeys.error, alphaError);
-            ledger(line);
+            ledger(line, Note::ColourMissed);
         }
-        record.colorStart.initValue = alongAxis(colourKeys.start, alphaKeys.start[0], lo);
-        record.colorMid.initValue = alongAxis(colourKeys.mid, alphaKeys.mid[0], lo);
-        record.colorEnd.initValue = alongAxis(colourKeys.end, alphaKeys.end[0], lo);
-        if (spread) {
-            record.colorRandomEnable = 1;
-            record.colorStartRandom.initValue = alongAxis(colourKeys.start, alphaKeys.start[0], hi);
-            record.colorMidRandom.initValue = alongAxis(colourKeys.mid, alphaKeys.mid[0], hi);
-            record.colorEndRandom.initValue = alongAxis(colourKeys.end, alphaKeys.end[0], hi);
-            // One axis that keeps this share of the spread leaves nothing out to say.
-            constexpr f64 kNearAll = 0.99;
-            // What one axis leaves out, and that each node draws apart.
-            const f64 kept = total > 0.0 ? var / total : 1.0;
-            if (kept < kNearAll || at.size() > 2)
-                ledger("colour: each particle its own: one random axis (" + std::to_string(kept) +
-                       " of the spread), a draw per key");
-        }
-        record.colorMidTime = static_cast<f32>(colourKeys.midTime);
-        record.alphaMidTime = static_cast<f32>(alphaKeys.midTime);
-        // Colour and alpha share their interpolation; each its hold.
-        record.colorMidHoldTime = static_cast<f32>(colourKeys.hold);
-        record.alphaMidHoldTime = static_cast<f32>(alphaKeys.hold);
-        if (colourKeys.hold > 0.0 || alphaKeys.hold > 0.0)
-            record.colorSmoothing = m3::InterpolationMode::LinearWithHold;
+        keys.kept = total > 0.0 ? var / total : 1.0;
+        WriteColour(record, keys, colourKeys);
     }
+}
+
+f64 ShownError(const ColourKeys& keys, const std::vector<f64>& at,
+               const std::vector<Keys3>& summed) {
+    f64 worst = 0.0;
+    if (!(keys.peak > 0.0))
+        return worst;
+    for (std::size_t i = 0; i < at.size() && i < keys.under.size(); ++i)
+        for (std::size_t k = 0; k < 3; ++k) {
+            f64 sum = 0.0;
+            for (const Keys3& colour : summed)
+                sum += colour.At(at[i])[k];
+            worst = std::max(worst, std::abs(sum * keys.under[i] - keys.drawn[i][k]) / keys.peak);
+        }
+    return worst;
+}
+
+void WriteColour(m3::ParticleEmitter& record, const ColourKeys& keys, const Keys3& colour,
+                 f64 share) {
+    const Keys3& alpha = keys.alpha;
+    const auto alongAxis = [&](const Lanes& c, f64 a, f64 u) {
+        u *= share;
+        return m3::ColorBGRA{Byte(c[2] + keys.axis[2] * u), Byte(c[1] + keys.axis[1] * u),
+                             Byte(c[0] + keys.axis[0] * u), Byte(a + keys.axis[3] * u)};
+    };
+    record.colorStart.initValue = alongAxis(colour.start, alpha.start[0], keys.lo);
+    record.colorMid.initValue = alongAxis(colour.mid, alpha.mid[0], keys.lo);
+    record.colorEnd.initValue = alongAxis(colour.end, alpha.end[0], keys.lo);
+    if (keys.spread) {
+        record.colorRandomEnable = 1;
+        record.colorStartRandom.initValue = alongAxis(colour.start, alpha.start[0], keys.hi);
+        record.colorMidRandom.initValue = alongAxis(colour.mid, alpha.mid[0], keys.hi);
+        record.colorEndRandom.initValue = alongAxis(colour.end, alpha.end[0], keys.hi);
+    }
+    record.colorMidTime = static_cast<f32>(colour.midTime);
+    record.alphaMidTime = static_cast<f32>(alpha.midTime);
+    // Colour and alpha share their interpolation; each its hold.
+    record.colorMidHoldTime = static_cast<f32>(colour.hold);
+    record.alphaMidHoldTime = static_cast<f32>(alpha.hold);
+    record.colorSmoothing = colour.hold > 0.0 || alpha.hold > 0.0
+                                ? m3::InterpolationMode::LinearWithHold
+                                : m3::InterpolationMode::Linear;
 }
 
 } // namespace whiteout::flakes::corn_fit

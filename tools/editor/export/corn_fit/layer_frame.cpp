@@ -41,7 +41,6 @@ bool PlanFrame(LayerDraft& d) {
     // A path off by under `kPathErrorSaid` of its travel is not said; one off
     // by over `kTau` has no law within Rule A.
     constexpr f64 kPathErrorSaid = 1e-3;
-    constexpr f64 kTau = 0.1;
     if (const f64 pathError = reading.motion.pathError;
         reading.motion.pathRead && pathError > kPathErrorSaid) {
         char line[192];

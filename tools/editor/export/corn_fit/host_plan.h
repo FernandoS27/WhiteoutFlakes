@@ -60,6 +60,9 @@ struct HostPlan {
     u32 first = wem::kInvalidIndex;
     u32 starter = wem::kInvalidIndex;
     u32 removal = wem::kInvalidIndex;
+    /// Where the life flipbooks kept are said, for the export to write; null:
+    /// none is kept.
+    CornFlipbooks* flipbooks = nullptr;
     std::vector<cross::Sc2CornCrossing> out;
 };
 
@@ -73,6 +76,9 @@ void SettleFirstLap(HostPlan& host);
 /// A Death for the game's removal of the model, where an effect stops only
 /// then (host_clips.cpp).
 void AddDeath(HostPlan& host);
+/// The life flipbooks the model's budget keeps, each named for the texture
+/// it writes; the rest drawn by their keys alone (host_flipbooks.cpp).
+void KeepFlipbooks(HostPlan& host);
 /// Each node's crossing assembled (host_cross.cpp).
 void CrossNodes(HostPlan& host);
 

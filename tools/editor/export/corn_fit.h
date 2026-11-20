@@ -30,6 +30,13 @@ enum class Note : u8 {
     /// Riding its baked heads did not cross, so it was read where they are:
     /// moot once it follows a keyed head.
     HeadsBakedUnridden,
+    /// Its colour's curve misses Rule A: a later stage that draws it closer
+    /// (the clip-time residual, a bake) restates the line, and keeps the note
+    /// while it still misses.
+    ColourMissed,
+    /// Its colour baked into a flipbook (P4.6): `KeepFlipbooks` restates it as it
+    /// was where the model's budget gives the bake up.
+    ColourBaked,
 };
 
 struct LedgerLine {
@@ -84,6 +91,49 @@ struct Fade {
     bool operator==(const Fade&) const = default;
 };
 
+/// What a burst's three colour keys miss, on its material in clip time
+/// (P4.5, D§20.3 I9): every particle of a record born in one frame at one
+/// life is at one life fraction with every other, so factors on the
+/// material's colour and coverage keyed from the burst on carry it. At the
+/// life fractions `at` of a life of `life` seconds, a factor each; empty for
+/// none.
+struct Residual {
+    std::vector<f64> at;
+    std::vector<f32> colour, coverage;
+    f64 life = 0.0;
+    bool operator==(const Residual&) const = default;
+};
+
+/// A colour over life its keys miss, baked into a flipbook's cells (P4.6,
+/// D§10.2): the keys draw an upper envelope of it, and each cell of the
+/// particle's walk is the renderer's texture times what of the envelope shows
+/// there. The walk is the record's (`flipbook*`).
+struct LifeFlipbook {
+    /// The texture it tints, as the renderer names it, and its atlas: each
+    /// cell is the atlas cell `from` names, 1 × 1 the whole image.
+    std::string texture;
+    u32 atlasColumns = 1, atlasRows = 1;
+    /// The cells, `columns` × `rows`, and what each holds: its atlas cell and
+    /// its multiply (red, green, blue, alpha, within [0, 1]).
+    u32 columns = 0, rows = 0;
+    std::vector<u32> from;
+    std::vector<std::array<f32, 4>> multiply;
+    /// Its colour's error as it shows, over the peak Rule A judges it on: with
+    /// the cells, and the keys' alone.
+    f64 error = 0.0, before = 0.0;
+    /// The record's colour and walk as the keys alone draw it, and what the
+    /// ledger said of them, for a model whose bakes are over their budget
+    /// (`KeepFlipbooks`).
+    ::whiteout::m3::ParticleEmitter keysAlone;
+    std::string said;
+    /// What the model names the texture it writes (`KeepFlipbooks`): empty, not
+    /// kept.
+    std::string name;
+    u32 Cells() const {
+        return columns * rows;
+    }
+};
+
 struct LayerFit {
     std::string layer;
     std::vector<::whiteout::models::cross::Sc2ParticleSpec> particles;
@@ -91,6 +141,12 @@ struct LayerFit {
     std::vector<Births> births;
     /// Each record's fade, beside it.
     std::vector<Fade> fades;
+    /// Beside each record (or empty: none has one), what its material
+    /// carries in clip time of what its colour keys miss (`KeyResidual`).
+    std::vector<Residual> residuals;
+    /// Beside each record (or empty: none is), its colour baked into a
+    /// flipbook (P4.6); no cells where it is not.
+    std::vector<LifeFlipbook> flipbooks;
     /// An immortal layer of few particles, baked (D§12.4): a sprite per
     /// particle and renderer, renderer by renderer, hidden where the guide
     /// has the effect off.
@@ -146,6 +202,15 @@ struct LayerFit {
         std::array<f64, 3> before{}, after{};
     };
     std::vector<Euler> euler;
+    /// With `FitOptions::measure`, each added renderer whose colour three
+    /// keys miss under Rule A (M3, P4.4): its error as shown in one record's
+    /// keys, and with two and three records' colours summed.
+    std::vector<std::array<f64, 3>> superposed;
+    /// Beside each record (or empty: none is), how many records its colour
+    /// is summed over (P4.4, D§20.3 I8): an added colour three keys miss,
+    /// drawn as that many records at the full rate, each a copy of the
+    /// renderer's whole record set in turn; 1 where it is not.
+    std::vector<u32> summed;
     /// Its turbulence as StarCraft II's noise (P2.7, D§9.5), when on: the
     /// drift's RMS over life and its rate's, each off by `error` and
     /// `rateError` of its peak; two particles' drifts correlated `source`
@@ -250,6 +315,10 @@ struct TrailSpeed {
 using SpriteProfile =
     std::function<std::optional<std::vector<f64>>(const std::string& path, corn_read::Blend blend)>;
 
+/// Whether a colour three keys miss by far is baked into a life flipbook
+/// (P4.6): off until the user has seen what it touches (2026-11-19).
+inline constexpr bool kFlipbooksOn = false;
+
 struct FitOptions {
     /// The host's clips: a keyed field is keyed per clip.
     std::vector<ClipPlay> clips;
@@ -269,6 +338,18 @@ struct FitOptions {
     bool gated = false;
     /// Threads the layers are fitted on; 0: one per hardware thread.
     u32 threads = 0;
+    /// The census's measurements, which an export never takes: what added
+    /// records summed make of a colour three keys miss (`LayerFit::superposed`).
+    bool measure = false;
+    /// An added colour three keys miss is drawn as two or three records
+    /// summed where they pass (P4.4, `LayerFit::summed`); off, it stays one.
+    bool sum = true;
+    /// A burst's colour three keys miss goes on its material in clip time
+    /// (P4.5, `LayerFit::residuals`); off, the keys alone draw it.
+    bool residual = true;
+    /// A colour its keys still miss by far is baked into a flipbook (P4.6,
+    /// `LayerFit::flipbooks`); off, the keys alone draw it.
+    bool flipbook = kFlipbooksOn;
     /// The effect's frame in the model where it plays, as rows (a direction d
     /// in it is d·frame): the node's turn after the +90° about z every effect
     /// is spawned with (`kCornFxSpawnFrameRotation`). A quad's axes read at
@@ -358,6 +439,47 @@ struct Keys3 {
 Keys3 FitKeys3(const std::vector<f64>& at, const std::vector<corn_dag::Lanes>& samples, u8 width,
                bool bezier = false, const std::vector<f64>* weights = nullptr,
                const corn_dag::Lanes& cost = {1.0, 1.0, 1.0, 1.0});
+/// @p count added records' 3-key curves whose sum is closest to @p samples
+/// (I8, P4.4): each fitted in turn to what the others leave of them, its keys
+/// within [0, 1], as `FitKeys3` weighs a gap.
+std::vector<Keys3> FitSuperposed(const std::vector<f64>& at,
+                                 const std::vector<corn_dag::Lanes>& samples, u8 width, u32 count,
+                                 const std::vector<f64>& weights, const corn_dag::Lanes& cost);
+
+/// What a bake is fitted to (P4.6): at the life fractions `at`, what the
+/// source draws in each lane, what shows it beside the keys (`under`: an
+/// added layer's alpha times its area, 1 for a blended one), how much a gap
+/// in each lane counts there (Rule A's share of what shows) and what one
+/// costs (one over the peak it is judged on). With `alpha`, lane 3 is baked
+/// too, on keys of its own mid time (a blended layer's coverage).
+struct FlipbookTarget {
+    std::vector<f64> at;
+    std::vector<corn_dag::Lanes> drawn, weights;
+    std::vector<f64> under;
+    corn_dag::Lanes cost{};
+    bool alpha = false;
+};
+/// A flipbook's walk over life, as StarCraft II rounds it (`FlipbookCell`):
+/// from cell `start` to `mid` at `midTime` of life, then on to `end`.
+struct FlipbookWalk {
+    u32 start = 0, mid = 0, end = 0;
+    f64 midTime = 0.5;
+    u32 At(f64 life) const;
+};
+/// Keys and cells drawing a `FlipbookTarget` (D§10.2): the keys an upper envelope
+/// of it, each cell's multiply (within [0, 1]) what of them shows while the
+/// walk is there, and the error as it shows.
+struct FlipbookFit {
+    Keys3 colour, alpha;
+    FlipbookWalk walk;
+    std::vector<std::array<f32, 4>> multiply;
+    f64 error = 0.0;
+};
+/// @p target drawn by keys and @p cells cells: on @p walk where given (an
+/// atlas's own), else on a walk whose mid cell and time put the cells where
+/// the curve turns.
+FlipbookFit FitFlipbook(const FlipbookTarget& target, u32 cells,
+                        const FlipbookWalk* walk = nullptr);
 
 EffectFit FitEffect(const corn_read::EffectModel& model, const FitOptions& options);
 
@@ -414,6 +536,11 @@ void KeyVanish(::whiteout::models::cross::Sc2ParticleSpec& spec, const LayerFit:
 void KeyFade(::whiteout::models::cross::Sc2ParticleSpec& spec, const Fade& fade,
              const std::vector<ClipPlay>& clips, bool defaultOn);
 
+/// @p spec's material factors keyed in each clip of @p clips from each burst
+/// @p births fires there on, as @p residual says; nothing for none.
+void KeyResidual(::whiteout::models::cross::Sc2ParticleSpec& spec, const Residual& residual,
+                 const Births& births, const std::vector<ClipPlay>& clips);
+
 /// Reads a file of the game by its path; nothing when it is not there.
 using ReadFn = std::function<std::optional<std::vector<u8>>(const std::string& path)>;
 
@@ -441,6 +568,37 @@ std::vector<std::string> CornDistortionMaps(const ::whiteout::models::wem::Docum
 /// What a texture a renderer names is called in the written model.
 using TextureName = std::function<std::string(const std::string& path)>;
 
+/// The bytes a model's life flipbooks may take together (Q3).
+inline constexpr u64 kFlipbookBudget = u64{1} << 20;
+/// The most texels a side of a flipbook's cell keeps: a larger texture's
+/// cells are shrunk to it.
+inline constexpr u32 kFlipbookCellMost = 64;
+/// A texture's width and height, by the path a renderer names; none when it
+/// cannot be read.
+using TextureSize = std::function<std::optional<std::array<u32, 2>>(const std::string& path)>;
+/// The width and height of each cell of @p flipbook, tinting a texture of
+/// @p size: its atlas cell's, at most `kFlipbookCellMost`, whole blocks.
+std::array<u32, 2> FlipbookCellSize(const LifeFlipbook& flipbook, std::array<u32, 2> size);
+/// What @p flipbook's texture takes written: its cells block-compressed (a
+/// byte a texel), with their mips.
+u64 FlipbookBytes(const LifeFlipbook& flipbook, std::array<u32, 2> size);
+
+/// The life flipbooks a crossing bakes (P4.6, D§10.2), for the export to
+/// write beside the model.
+struct CornFlipbooks {
+    /// Each texture's size, for what its flipbooks take; unset, none is kept
+    /// (and each record draws its keys alone).
+    TextureSize size;
+    u64 budget = kFlipbookBudget;
+    /// The model's effects are fitted with their flipbooks
+    /// (`FitOptions::flipbook`).
+    bool bake = kFlipbooksOn;
+    /// Out: each flipbook kept, `LifeFlipbook::name` the texture it writes,
+    /// and the bytes they take.
+    std::vector<LifeFlipbook> made;
+    u64 bytes = 0;
+};
+
 /// What one `CORN` node's effect came to, for the export's summary.
 struct CornNodeFate {
     std::string node;
@@ -451,6 +609,8 @@ struct CornNodeFate {
     /// The first reason a layer does not cross, `layer: what`; for an effect
     /// that does not read, why.
     std::string stop;
+    /// Each line the effect's ledger says (`GroupLosses` sorts them by loss).
+    std::vector<LedgerLine> ledger;
 };
 
 /// Each `CORN` node of @p staged's first model, its effect read through
@@ -467,13 +627,16 @@ struct CornNodeFate {
 /// material in the clips it is off in (`KeyFade`). A trail laid by distance
 /// is fitted over @p trail, its sprites' gaps judged on @p sprite, and a
 /// weather effect played under @p weather. Each
-/// record draws @p texture's name for its renderer's. Each
+/// record draws @p texture's name for its renderer's. A colour baked into a
+/// life flipbook keeps it within @p flipbooks' budget, which says what to
+/// write; without it, its keys alone draw it. Each
 /// ledger line is a warning on its node; a node whose effect does not read,
 /// or crosses nothing, is left out, and the export reports it dropped.
 std::vector<::whiteout::models::cross::Sc2CornCrossing> CrossCorn(
     ::whiteout::models::wem::Document& staged, const ReadFn& read,
     ::whiteout::models::wem::Diagnostics& out, const TextureName& texture = {},
     std::vector<CornNodeFate>* fates = nullptr, const TrailSpeed& trail = {},
-    const SpriteProfile& sprite = {}, const WeatherPatch& weather = {});
+    const SpriteProfile& sprite = {}, const WeatherPatch& weather = {},
+    CornFlipbooks* flipbooks = nullptr);
 
 } // namespace whiteout::flakes::corn_fit

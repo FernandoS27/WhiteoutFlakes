@@ -842,6 +842,10 @@ if(WDX_ENABLE_M3)
     # The crossing end to end: the walking skeleton through G3 (P0.7).
     wdx_add_test(corn_sc2_export_test corn_sc2_export_test.cpp corn_sim.cpp)
     target_link_libraries(corn_sc2_export_test PRIVATE WhiteoutFlakesConvert WhiteoutFlakesRecord)
+    # G3 to G7 in one file: past MSVC's default section count.
+    if(MSVC)
+        target_compile_options(corn_sc2_export_test PRIVATE /bigobj)
+    endif()
     target_include_directories(corn_sc2_export_test PRIVATE
                                "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
                                "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")

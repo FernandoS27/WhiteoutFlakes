@@ -12,6 +12,7 @@
 // ============================================================================
 
 #include "export/archive_commit.h"
+#include "export/corn_fit/losses.h"
 #include "export/export_clips.h"
 #include "export/export_options.h"
 #include "ui/options_modal.h"
@@ -158,6 +159,8 @@ private:
         i32 profile = 0; // 0 = StarCraft II, 1 = Heroes of the Storm
         /// The *Check* row's last answer, for the profile it was asked of.
         std::optional<std::vector<std::string>> checks;
+        /// With it, the PopcornFX effects' ledger by loss (P5).
+        std::vector<corn_fit::CornLoss> cornLosses;
         i32 checkedProfile = -1;
         std::string checkError;
         bool textures = true;
@@ -272,6 +275,7 @@ private:
     /// `.m3` came out of.
     void PrepareM3Choices(M3Choices& o);
     void CheckRow(M3Choices& o);
+    static void CornLedgerRows(const std::vector<corn_fit::CornLoss>& losses);
     usize AttachedAnimationFiles() const;
     void M3SaveRows(M3SaveChoices& o, const std::string& error, bool folderHints = true);
     M3SaveOptions M3SaveOptionsOf(const M3SaveChoices& o);

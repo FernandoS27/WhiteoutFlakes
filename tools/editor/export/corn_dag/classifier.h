@@ -63,6 +63,12 @@ struct ParticlePath {
     f64 travel = 0.0;                  ///< The farthest it gets from `p0`.
 };
 
+/// Why a position is read off its path: no field moves it (any law is
+/// carried, with its error), or in place of a clock that is the particle's
+/// age or of a state the step turns rather than damps (only within Rule A,
+/// or as an orbit).
+enum class PathFor : u8 { NoVelocity, AgeClock, TurnedState };
+
 class LayerClassifier {
 public:
     LayerClassifier(const corn_read::EffectModel& model, const corn_read::Layer& layer,
@@ -168,10 +174,11 @@ private:
     bool VelocityByRate(const std::string& drawn, const std::vector<std::string>& state,
                         u32 positionBad);
     bool FeedsRate(const std::string& field, const std::string& drawn);
-    void ReadDamping();
+    /// False when the step is no scalar damping of the velocity: nothing read.
+    bool ReadDamping();
     // classify_path.cpp
     bool PathOf(std::size_t birth, const std::string& drawn, ParticlePath& path);
-    void ReadPath(const std::string& drawn, u32 positionBad, bool ageClock);
+    void ReadPath(const std::string& drawn, u32 positionBad, PathFor why);
     // classify_birth.cpp
     bool PlaceOf(const Fields& fields, std::array<f64, 3>& place) const;
     StreamReading BirthOf(const std::string& field, bool rate = false);

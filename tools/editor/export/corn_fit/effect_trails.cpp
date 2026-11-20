@@ -9,6 +9,7 @@
 #include "head_read.h"
 #include "spawn_read.h"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace whiteout::flakes::corn_fit {
@@ -52,6 +53,9 @@ struct TrailLaid {
 constexpr f64 kOffsetTolerance = 1e-3;
 /// StarCraft II queues at most 128 for a child between its updates.
 constexpr f64 kTrailQueue = 128.0;
+/// Heads that live under this many steps at 30 a second lay their trail in
+/// as many clumps (the Hero Farseer's club glow, 0.06 s).
+constexpr f64 kFewestTrailSteps = 3.0;
 
 /// What the ledger says of @p laid, each line through @p note.
 template <class Note>
@@ -216,11 +220,27 @@ void LayTrails(EffectDraft& fx) {
         }
         // Heads that stand lay it where they stand: as it crosses already.
         bool moves = false;
-        for (const cross::Sc2ParticleSpec& spec : head->particles)
+        f64 lives = 0.0;
+        for (const cross::Sc2ParticleSpec& spec : head->particles) {
             moves = moves || spec.record.initialSpeed.initValue > 0.0f ||
                     spec.record.initialSpeedRandom.initValue > 0.0f || spec.record.gravity != 0.0f;
+            lives = std::max<f64>({lives, spec.record.lifetime.initValue,
+                                   spec.record.lifetimeRandom.initValue});
+        }
         if (!moves)
             continue;
+        // Heads gone in a few steps would lay it in as many clumps: it
+        // crosses as read, born where their kicks hand its places.
+        if (lives * kFramesPerSecond < kFewestTrailSteps) {
+            char line[220];
+            std::snprintf(line, sizeof line,
+                          "spawn timing: its heads (%s) live %.2f s, under %.0f steps at 30 a "
+                          "second: laid behind them it would stand in as many clumps; born where "
+                          "their kicks hand its places (D§7.4)",
+                          headName.c_str(), lives, kFewestTrailSteps);
+            note(line);
+            continue;
+        }
         std::size_t billboards = 0;
         for (const corn_read::Renderer& renderer : layer.renderers)
             billboards +=

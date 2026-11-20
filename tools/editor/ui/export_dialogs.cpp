@@ -1021,7 +1021,8 @@ void ExportDialogs::CheckRow(M3Choices& o) {
     ImGui::Separator();
     if (ImGui::Button(i18n::tr("dialog.m3.check"))) {
         o.checkError.clear();
-        o.checks = ctx_.app.Exports().CheckM3(M3OptionsOf(o), o.checkError);
+        o.cornLosses.clear();
+        o.checks = ctx_.app.Exports().CheckM3(M3OptionsOf(o), o.checkError, &o.cornLosses);
         o.checkedProfile = o.profile;
     }
     if (ImGui::IsItemHovered())
@@ -1037,13 +1038,64 @@ void ExportDialogs::CheckRow(M3Choices& o) {
         return;
     if (o.checks->empty()) {
         ImGui::TextDisabled("%s", i18n::tr("dialog.m3.check.clean"));
-        return;
+    } else {
+        char line[128];
+        std::snprintf(line, sizeof(line), i18n::tr("dialog.m3.check.broken"),
+                      static_cast<int>(o.checks->size()));
+        ImGui::TextUnformatted(line);
+        for (const std::string& broken : *o.checks)
+            ImGui::BulletText("%s", broken.c_str());
     }
-    char line[128];
-    std::snprintf(line, sizeof(line), i18n::tr("dialog.m3.check.broken"), static_cast<int>(o.checks->size()));
+    CornLedgerRows(o.cornLosses);
+}
+
+// The PopcornFX ledger the check found, by loss (P5): each topic, each loss in
+// it with the layers it costs, and those layers, all closed until opened.
+void ExportDialogs::CornLedgerRows(const std::vector<corn_fit::CornLoss>& losses) {
+    if (losses.empty())
+        return;
+    std::size_t layers = 0;
+    for (const corn_fit::CornLoss& loss : losses)
+        layers += loss.layers.size();
+    char line[160];
+    std::snprintf(line, sizeof(line), i18n::tr("dialog.m3.corn_ledger"),
+                  static_cast<int>(losses.size()), static_cast<int>(layers));
     ImGui::TextUnformatted(line);
-    for (const std::string& broken : *o.checks)
-        ImGui::BulletText("%s", broken.c_str());
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", i18n::tr("dialog.m3.corn_ledger.tip"));
+    // A ledger line runs long: wrapped, at about forty characters' width.
+    const f32 wrap = ImGui::GetFontSize() * 40.0f;
+    for (std::size_t i = 0; i < losses.size();) {
+        std::size_t end = i, count = 0;
+        while (end < losses.size() && losses[end].topic == losses[i].topic)
+            count += losses[end++].layers.size();
+        ImGui::PushID(static_cast<int>(i));
+        if (ImGui::TreeNode("##topic", "%s (%d)", losses[i].topic.c_str(),
+                            static_cast<int>(count))) {
+            for (std::size_t k = i; k < end; ++k) {
+                const corn_fit::CornLoss& loss = losses[k];
+                ImGui::PushID(static_cast<int>(k));
+                const bool open =
+                    ImGui::TreeNode("##loss", "%s%s (%d)",
+                                    loss.stops ? i18n::tr("dialog.m3.corn_ledger.stops") : "",
+                                    loss.loss.c_str(), static_cast<int>(loss.layers.size()));
+                if (open) {
+                    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap);
+                    for (const std::string& said : loss.layers) {
+                        ImGui::Bullet();
+                        ImGui::SameLine();
+                        ImGui::TextUnformatted(said.c_str());
+                    }
+                    ImGui::PopTextWrapPos();
+                    ImGui::TreePop();
+                }
+                ImGui::PopID();
+            }
+            ImGui::TreePop();
+        }
+        ImGui::PopID();
+        i = end;
+    }
 }
 
 M3ExportOptions ExportDialogs::M3OptionsOf(const M3Choices& o) {

@@ -3,6 +3,7 @@
 #if WHITEOUT_HAS_MPQ
 
 #include "storage_paths.h"
+#include "storage_pool.h"
 
 #include <cstdio>
 
@@ -10,15 +11,19 @@ namespace whiteout::flakes::io {
 
 namespace mpq = whiteout::storages::mpq;
 
-MpqSource::MpqSource(std::string file, mpq::Storage storage)
-    : file_(std::move(file)), storage_(std::move(storage)) {}
+MpqSource::MpqSource(std::string file, std::shared_ptr<whiteout::utils::SimpleThreadPool> pool,
+                     mpq::Storage storage)
+    : file_(std::move(file)), pool_(std::move(pool)), storage_(std::move(storage)) {}
 
 std::unique_ptr<MpqSource> MpqSource::Open(std::string file, std::string& error) {
-    auto storage = mpq::Storage::open(file, &error);
+    // The pool CASC shares: a file of a megabyte or more is decoded in runs
+    // of its sectors across it.
+    auto pool = SharedStoragePool();
+    auto storage = mpq::Storage::open(file, &error, pool.get());
     if (!storage)
         return nullptr;
     std::printf("[FileContentProvider] Opened MPQ: %s\n", file.c_str());
-    return std::unique_ptr<MpqSource>(new MpqSource(std::move(file), std::move(*storage)));
+    return std::unique_ptr<MpqSource>(new MpqSource(std::move(file), std::move(pool), std::move(*storage)));
 }
 
 bool MpqSource::Read(const std::string& path, SourceRead& out) const {

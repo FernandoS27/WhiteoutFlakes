@@ -327,25 +327,43 @@ void LayerClassifier::ReadMotion() {
     }
     if (motion_.velocity.empty()) {
         const bool ageClock = ClockIsAge(drawn, positionBad);
-        ReadPath(drawn, ageClock ? positionBad & ~kClock : positionBad, ageClock);
+        ReadPath(drawn, ageClock ? positionBad & ~kClock : positionBad,
+                 ageClock ? PathFor::AgeClock : PathFor::NoVelocity);
         return;
     }
     if (const u32 offending = (evolve_->StoreDepends(motion_.velocity) & bad) |
                               (evolve_->StoreDepends(drawn) & positionBad);
         offending != 0) {
+        // A clock read as the particle's age, or as the step's own length
+        // (now less the time it kept the step before: a turn by it), draws
+        // the same path born later: its path is read.
+        if (offending == kClock && ClockIsAge(drawn, positionBad)) {
+            motion_.velocity.clear();
+            ReadPath(drawn, positionBad & ~kClock, PathFor::AgeClock);
+            return;
+        }
         motion_.why = StepReads(offending);
         return;
     }
-    ReadDamping();
+    // A state the step turns (an offset spun about the emitter's z each
+    // step, a rise added: the flames' sparks) is no velocity: its path is.
+    if (!ReadDamping()) {
+        motion_.velocity.clear();
+        motion_.why.clear();
+        motion_.drags.clear();
+        motion_.accelerations.clear();
+        ReadPath(drawn, positionBad, PathFor::TurnedState);
+    }
 }
 
 // Probe v' = A·v + b on real particles: nothing but v is overridden, so a
 // wind that is the birth velocity stays itself (trap 7).
-void LayerClassifier::ReadDamping() {
+bool LayerClassifier::ReadDamping() {
     const f64 dt = kFrame;
     const std::array<std::array<f64, 3>, 4> probes{{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
     Rng rng(options_.seed);
     // One particle's step: its drag and the acceleration it settles to.
+    bool scalar = true;
     const auto stepOf = [&](std::size_t birth, f64& drag, std::array<f64, 3>& g, bool& exact) {
         std::array<std::array<f64, 3>, 4> next{};
         for (std::size_t j = 0; j < probes.size(); ++j) {
@@ -373,6 +391,7 @@ void LayerClassifier::ReadDamping() {
             for (int j = 0; j < 3; ++j)
                 if (std::abs((next[1 + j][k] - b[k]) - (k == j ? a : 0.0)) > kProbeTolerance) {
                     motion_.why = "the velocity step is not a scalar damping";
+                    scalar = false;
                     return false;
                 }
         drag = 0.0;
@@ -397,7 +416,7 @@ void LayerClassifier::ReadDamping() {
         std::array<f64, 3> g{};
         bool exact = true;
         if (!stepOf(birth, drag, g, exact))
-            return;
+            return scalar;
         // Does the particle start where it settles? Then it never changes speed.
         const auto held = born_[birth].fields.find(motion_.velocity);
         const std::array<f64, 3> v0 =
@@ -432,7 +451,7 @@ void LayerClassifier::ReadDamping() {
             std::array<f64, 3> g{};
             bool exact = true;
             if (!stepOf(birth, drag, g, exact))
-                return;
+                return scalar;
             motion_.drags.push_back(drag);
             motion_.accelerations.push_back(g);
         }
@@ -442,6 +461,7 @@ void LayerClassifier::ReadDamping() {
         motion_.drag = mean;
     }
     motion_.classified = true;
+    return true;
 }
 
 } // namespace whiteout::flakes::corn_dag

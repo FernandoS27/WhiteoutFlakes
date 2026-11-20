@@ -31,8 +31,6 @@ constexpr u32 kSecondHit = 2;
 /// The lives a noise is fitted over where none was sampled: this many, evenly
 /// from the shortest to the longest.
 constexpr int kNoiseLives = 8;
-/// Rule A's τ (D§20.1).
-constexpr f64 kTau = 0.1;
 
 } // namespace
 

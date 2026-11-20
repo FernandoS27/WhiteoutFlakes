@@ -170,9 +170,13 @@ bool ReportLedger(NodeCrossing& x) {
         if (plan.fate.stop.empty() && line.what.find("not carried") != std::string::npos)
             plan.fate.stop = line.layer + ": " + line.what;
     }
-    if (!laps.empty())
-        x.Warn("spawn timing: what the effect does once plays on every lap of " + laps +
-               ", which its guide turns it on in (D§14.2)");
+    plan.fate.ledger = fit.ledger;
+    if (!laps.empty()) {
+        const std::string what = "spawn timing: what the effect does once plays on every lap of " +
+                                 laps + ", which its guide turns it on in (D§14.2)";
+        x.Warn(what);
+        plan.fate.ledger.push_back({{}, what});
+    }
     plan.fate.crossed = static_cast<u32>(fit.layers.size());
     return true;
 }
@@ -252,7 +256,11 @@ bool TakeLayers(NodeCrossing& x) {
                 KeyBirths(spec, layer.births[k], plays);
             if (k < layer.fades.size())
                 KeyFade(spec, layer.fades[k], plays, plan.guide.defaultOn);
-            if (texture && !spec.look.texture.empty())
+            if (k < layer.residuals.size() && k < layer.births.size())
+                KeyResidual(spec, layer.residuals[k], layer.births[k], plays);
+            if (k < layer.flipbooks.size() && !layer.flipbooks[k].name.empty())
+                spec.look.texture = layer.flipbooks[k].name;
+            else if (texture && !spec.look.texture.empty())
                 spec.look.texture = texture(spec.look.texture);
             crossing.particles.push_back(std::move(spec));
             ++records;
@@ -339,7 +347,11 @@ bool TakeRiders(NodeCrossing& x) {
                     KeyFade(spec, layer.fades[k], plays, plan.guide.defaultOn);
                 if (life != nullptr)
                     KeyVanish(spec, *life, plays);
-                if (texture && !spec.look.texture.empty())
+                if (k < layer.residuals.size() && k < ride.births.size())
+                    KeyResidual(spec, layer.residuals[k], ride.births[k], ridePlays);
+                if (k < layer.flipbooks.size() && !layer.flipbooks[k].name.empty())
+                    spec.look.texture = layer.flipbooks[k].name;
+                else if (texture && !spec.look.texture.empty())
                     spec.look.texture = texture(spec.look.texture);
                 sprite.riders.push_back(std::move(spec));
                 ++records;

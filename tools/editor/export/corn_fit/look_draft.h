@@ -46,6 +46,35 @@ struct SizePlan {
     std::pair<f64, f64> Area(f64 x) const;
 };
 
+/// The colour keys as written (`FitColour`): what `SumColour` writes its
+/// records' shares with. An added colour's error is judged as it shows
+/// (D§20.1): each row's colour as far as the fitted alpha and area let it,
+/// against what the source draws, over its brightest lane's peak.
+struct ColourKeys {
+    Keys3 colour, alpha;
+    /// The random axis the keys are drawn along, its ends (P1.10), and the
+    /// share of the particles' spread it keeps.
+    Lanes axis{};
+    f64 lo = 0.0, hi = 0.0, kept = 1.0;
+    bool spread = false;
+    /// An added layer's, as it shows: the colour each row shows within
+    /// [0, 1], each row's weight and each lane's cost as fitted; the alpha
+    /// times the area fitted, what the source draws, and its peak.
+    bool added = false;
+    std::vector<Lanes> target, drawn;
+    std::vector<f64> weights, under;
+    Lanes cost{};
+    f64 peak = 0.0;
+    /// The three keys' error as it shows, over `peak`.
+    f64 error = 0.0;
+    /// Each row's mean colour and alpha as fitted (encoded, over the peaks
+    /// the gain carries), each row's weight on its colour (its alpha over
+    /// its most), and each lane's most.
+    std::vector<Lanes> mean;
+    std::vector<f64> byAlpha;
+    Lanes level{};
+};
+
 /// A trail by distance at the fewest births a second that leave no gap at the
 /// fastest speed (I10, H5): its rate, and how much more each particle shows.
 struct TrailDensity {
@@ -61,10 +90,21 @@ struct LookDraft {
     /// This renderer's look on the layer's motion.
     cross::Sc2ParticleSpec spec;
     ColourSamples colour;
+    ColourKeys keys;
+    /// An added colour three keys miss, drawn as records at the full rate
+    /// whose colours sum to it (P4.4, D§20.3 I8): each one's colour keys;
+    /// empty for one record.
+    std::vector<Keys3> shares;
     SizePlan size;
     TrailDensity trail;
     /// What the effect's stop does to the look (D§14.4).
     Fade fade;
+    /// A burst's colour three keys miss, on its material in clip time
+    /// (`ClipResidual`); empty for none.
+    Residual residual;
+    /// A colour its keys still miss, baked into a flipbook (`BakeFlipbook`); no
+    /// cells for none.
+    LifeFlipbook flipbook;
 };
 
 // The stages, in the order `FitLooks` runs them for each renderer.
@@ -78,6 +118,9 @@ void ThinTrail(LookDraft& d);
 /// Its colour and alpha keys, their random axis, the material's gain (P1.9,
 /// P1.10).
 void FitColour(LookDraft& d);
+/// An added colour three keys miss as two or three records summed (P4.4),
+/// and what the colour's keys lose.
+void SumColour(LookDraft& d);
 /// Its rotation: an angle, a draw, or a spin (D§9.3).
 void FitRotation(LookDraft& d);
 /// Its atlas as a flipbook.
@@ -90,9 +133,22 @@ void FitMaterial(LookDraft& d);
 void RoundSizeKeys(LookDraft& d);
 /// What the effect's stop does to its look (D§14.4).
 void FadeOnStop(LookDraft& d);
+/// A burst's colour three keys miss, on its material in clip time (P4.5).
+void ClipResidual(LookDraft& d);
+/// A colour its keys still miss, baked into a flipbook's cells (P4.6).
+void BakeFlipbook(LookDraft& d);
 /// A record per shell, mass piece and spin, each with its births, keyed.
 void EmitRecords(LookDraft& d);
 /// A ribbon renderer's records restated as the strips they lay (D§13).
 void LayStrips(LookDraft& d);
+
+/// @p record's colour and alpha as @p keys write them, @p colour its colour
+/// keys; a share of a sum draws @p share of the random axis.
+void WriteColour(m3::ParticleEmitter& record, const ColourKeys& keys, const Keys3& colour,
+                 f64 share = 1.0);
+/// How far the colour keys of @p summed records, added, draw from what an
+/// added layer's source does at the life fractions @p at, over its peak.
+f64 ShownError(const ColourKeys& keys, const std::vector<f64>& at,
+               const std::vector<Keys3>& summed);
 
 } // namespace whiteout::flakes::corn_fit

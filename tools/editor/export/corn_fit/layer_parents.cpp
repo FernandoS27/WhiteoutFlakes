@@ -72,6 +72,8 @@ bool FindParents(LayerDraft& d) {
                 if (renderer.enabled)
                     places.push_back(DrawnBy(renderer).position);
         const std::size_t particleCount = bake.reading.particles.size();
+        // A slot turns about the z as it lives: what it lays stays in the world.
+        turning = turning || bake.slots;
         for (std::size_t i = 0; i < particleCount; ++i) {
             const corn_dag::BakeReading::Particle& particle = bake.reading.particles[i];
             turning = turning || std::any_of(particle.orbit.begin(), particle.orbit.end(),

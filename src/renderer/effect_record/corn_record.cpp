@@ -255,6 +255,14 @@ std::optional<Recording> RecordCorn(std::span<const u8> pkb, const CornRecordOpt
                 for (std::size_t k = 0; k < kStreamCount; ++k)
                     if (lanes(s.stream[k], q.v[k]))
                         q.has |= 1u << k;
+                // A renderer with EnableSize2D draws two extents and no size:
+                // the first, its quad's width, is the size (an axial quad's
+                // only one).
+                if (q.Has(Stream::Size2) && !q.Has(Stream::Size)) {
+                    q.v[static_cast<std::size_t>(Stream::Size)] = {q[Stream::Size2][0], 0.0f, 0.0f,
+                                                                   0.0f};
+                    q.has |= 1u << static_cast<u32>(Stream::Size);
+                }
                 ids.insert(q.id);
                 lf.particles.push_back(q);
             }

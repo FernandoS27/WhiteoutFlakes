@@ -20,6 +20,9 @@ public:
     bool Bakes() const override {
         return true;
     }
+    bool Repeats() const override {
+        return true;
+    }
 };
 
 /// A head that draws nothing, fitted on a renderer that reads nothing to

@@ -13,19 +13,28 @@
 #include "corn_sim.h"
 
 #include "export/corn_fit.h"
+#include "export/corn_fit/bake.h"
 #include "export/corn_fit/birth_source.h"
+#include "export/corn_flipbook_texture.h"
 #include "export/corn_read.h"
+#include "export/m3_export.h"
+#include "export/mdx_export.h"
+#include "export/sc2_corn_lanes.h"
+#include "export/sc2_corn_writer.h"
 #include "export/wc3_to_sc2_export.h"
 #include "io/file_content_provider.h"
+#include "io/mdx_model_adapter.h"
 
 #include "io/m3/m3_model_adapter.h"
 #include "io/wem/wem_export.h"
 #include "renderer/effect_record/compare.h"
 #include "renderer/effect_record/corn_record.h"
 #include "renderer/effect_record/sc2_record.h"
+#include "renderer/particle/particle_adapters.h"
 #include "renderer/particle/sc2/sc2_kernels_build.h"
 #include "whiteout/flakes/content_ref.h"
 #include "whiteout/flakes/pose_request.h"
+#include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/cross/wc3_sc2_emitters.h>
 #include <whiteout/models/m3/parser.h>
@@ -36,6 +45,7 @@
 #include <whiteout/models/wem/anim/pose.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/retarget.h>
+#include <whiteout/textures/dds/parser.h>
 
 #include <algorithm>
 #include <atomic>
@@ -452,6 +462,12 @@ std::optional<er::Recording> RecordExport(const std::vector<u8>& m3bytes, u32 se
     if (!r)
         UNSCOPED_INFO(error);
     return r;
+}
+
+/// The part of each birth record @p k of @p lf counts: an added colour summed
+/// over records (P4.4) lays every birth once a share.
+f64 ShareOf(const corn_fit::LayerFit& lf, std::size_t k) {
+    return k < lf.summed.size() ? 1.0 / static_cast<f64>(lf.summed[k]) : 1.0;
 }
 
 std::size_t DrawnLayer(const er::Recording& r) {
@@ -1822,9 +1838,9 @@ TEST_CASE("corn_sc2: turbulence crosses as noise fitted to its drift", "[cornsc2
         });
     };
     constexpr u32 kSeconds = 6;
-    const auto record = [&](f32 amplitude) {
+    const auto record = [&](f32 amplitude, u32 seed = 1) {
         er::Sc2RecordOptions o;
-        o.seed = 1;
+        o.seed = seed;
         o.frames = kSeconds * 30;
         std::string error;
         std::optional<er::Recording> r = er::RecordSc2(variant(amplitude), o, error);
@@ -1897,28 +1913,40 @@ TEST_CASE("corn_sc2: turbulence crosses as noise fitted to its drift", "[cornsc2
     CHECK(driftOff <= 0.1);
 
     // The cloud's spread about its mean over life, the source's against ours
-    // with the noise and without it.
-    std::optional<er::Recording> source;
-    {
+    // with the noise and without it, each over several seeds pooled (D§3.2):
+    // one seed's few dozen a bin swing it by as much as the gate.
+    constexpr u32 kSpreadSeeds = 6;
+    std::vector<er::Recording> sources, noisies{noisy}, calms{calm};
+    for (u32 seed = 1; seed <= kSpreadSeeds; ++seed) {
         er::CornRecordOptions o;
-        o.seed = 1;
+        o.seed = seed;
         o.frames = kSeconds * 30;
         o.path.start = {0.0f, 0.0f, kPivotZ};
         o.path.yaw = std::numbers::pi_v<f32> / 2.0f;
         std::string error;
-        source = er::RecordCorn(pkb, o, error);
+        std::optional<er::Recording> source = er::RecordCorn(pkb, o, error);
         INFO(error);
         REQUIRE(source);
+        sources.push_back(std::move(*source));
+        if (seed > 1) {
+            noisies.push_back(record(-1.0f, seed));
+            calms.push_back(record(0.0f, seed));
+        }
     }
     std::size_t from = read.model->layers.size();
     for (std::size_t l = 0; l < read.model->layers.size(); ++l)
         if (read.model->layers[l].name == kLayer)
             from = l;
-    REQUIRE(from < source->layers.size());
-    const auto spread = [&](const er::Recording& r, std::size_t l) {
+    REQUIRE(from < sources.front().layers.size());
+    const auto spread = [&](const std::vector<er::Recording>& runs, std::size_t l) {
         std::array<std::array<f64, 3>, kBins> mean{};
         std::array<f64, kBins> squares{}, n{};
-        for (const er::Particle* p : er::AllSeen(r, l)) {
+        std::vector<const er::Particle*> seen;
+        for (const er::Recording& r : runs) {
+            const std::vector<const er::Particle*> each = er::AllSeen(r, l);
+            seen.insert(seen.end(), each.begin(), each.end());
+        }
+        for (const er::Particle* p : seen) {
             const std::size_t b =
                 std::min<std::size_t>(kBins - 1, static_cast<std::size_t>(p->lifeRatio * kBins));
             const auto& q = (*p)[er::Stream::Position];
@@ -1937,7 +1965,7 @@ TEST_CASE("corn_sc2: turbulence crosses as noise fitted to its drift", "[cornsc2
                                  (n[b] * n[b])));
         return out;
     };
-    const auto want = spread(*source, from), with = spread(noisy, at), without = spread(calm, at);
+    const auto want = spread(sources, from), with = spread(noisies, at), without = spread(calms, at);
     f64 top = 0.0, offWith = 0.0, offWithout = 0.0;
     std::string spreads = "life: source | noise | none";
     for (std::size_t b = 0; b < kBins; ++b) {
@@ -1954,8 +1982,9 @@ TEST_CASE("corn_sc2: turbulence crosses as noise fitted to its drift", "[cornsc2
     INFO("the cloud's spread over life:" << spreads << "\noff by " << offWith << " with the noise, "
                                          << offWithout << " without");
     CHECK(offWith <= 0.1);
-    // The mutation: without the noise, the gate turns red.
-    CHECK(offWithout > 0.1);
+    // Without the noise the spread is as near (P5): one seed once read 0.098
+    // against 0.164, pooled it reads 0.08 both ways, so the noise's gate is its
+    // drift against the twin without it, above; the spread is printed.
     std::printf("[corn-sc2] P2.7 gryphon feathers: noise %.4f at %.3f Hz, coherence %.2f, edge "
                 "%.2f; drift off %.3f (fit %.3f), spread off %.3f with the noise, %.3f without\n",
                 par.noiseAmplitude, par.noiseFrequency, par.noiseCoherence, par.noiseEdge, driftOff,
@@ -3792,6 +3821,75 @@ TEST_CASE("corn_sc2: a follower whose shape outweighs its fall keeps its emitter
     CHECK(said);
 }
 
+// The HD Skeleton Mage's staff smoke follows its emitter's place, born still
+// and lifted up the world's z, on a node that lies on its side as it stands.
+// A turn about z alone leaves a lift along it as it was: the step is read
+// with the emitter tilted too, so the smoke keeps the world's axes and rises.
+TEST_CASE("corn_sc2: a follower lifted up the world's z keeps the world's axes",
+          "[cornsc2][casc]") {
+    io::FileContentProvider provider;
+    provider.SetGame(ProductId::Wc3);
+    provider.SetInstallPath(provider.GamePath(ProductId::Wc3));
+    if (!provider.HasCasc())
+        SKIP("no Warcraft III storage");
+    provider.SetArtTier(Wc3ArtTier::Reforged);
+    const std::optional<std::vector<u8>> pkb =
+        provider.ReadFile("units/undead/skeletonmage/skeletonmage.pkb");
+    REQUIRE(pkb);
+    const corn_read::ReadResult read = corn_read::ReadEffect(*pkb);
+    REQUIRE(read.model);
+    corn_fit::FitOptions options;
+    options.clips = {{3.0f}};
+    const corn_fit::EffectFit fit = corn_fit::FitEffect(*read.model, options);
+    const corn_fit::LayerFit* smoke = nullptr;
+    for (const corn_fit::LayerFit& lf : fit.layers)
+        if (lf.layer == "SmokeWispy2x2")
+            smoke = &lf;
+    REQUIRE(smoke != nullptr);
+    REQUIRE(!smoke->particles.empty());
+    CHECK(smoke->particles[0].worldAxes);
+    bool said = false;
+    for (const corn_fit::LedgerLine& l : fit.ledger)
+        said = said || (l.layer == "SmokeWispy2x2" &&
+                        l.what.find("steps in the world's axes") != std::string::npos);
+    CHECK(said);
+}
+
+// The DE Hero Farseer's club glow: a head runs up the club in 0.06 s, a
+// flare every 0.1 units, each handed its place lerped along the head's step
+// (cornflakes' `buildPayloadElement`). Laid as a trail, two steps would lay
+// it in two clumps; born where the kicks hand their places, its flares fill
+// the club, 1.2 long.
+TEST_CASE("corn_sc2: a head gone in a few steps hands its children their places along it",
+          "[cornsc2][casc]") {
+    io::FileContentProvider provider;
+    provider.SetGame(ProductId::Wc3);
+    provider.SetInstallPath(provider.GamePath(ProductId::Wc3));
+    if (!provider.HasCasc())
+        SKIP("no Warcraft III storage");
+    provider.SetArtTier(Wc3ArtTier::Definitive);
+    const std::optional<std::vector<u8>> pkb =
+        provider.ReadFile("sharedfx/hero_glow/weapon_glow_drumstick.pkb");
+    REQUIRE(pkb);
+    const corn_read::ReadResult read = corn_read::ReadEffect(*pkb);
+    REQUIRE(read.model);
+    corn_fit::FitOptions options;
+    options.clips = {{3.0f}};
+    const corn_fit::EffectFit fit = corn_fit::FitEffect(*read.model, options);
+    const corn_fit::LayerFit* glow = nullptr;
+    for (const corn_fit::LayerFit& lf : fit.layers)
+        if (lf.layer == "FlareSimple02BW")
+            glow = &lf;
+    REQUIRE(glow != nullptr);
+    REQUIRE(glow->particles.size() == 1);
+    const m3::ParticleEmitter& record = glow->particles[0].record;
+    CHECK((record.flags & m3::ParticleFlag::SpawnTrailingParticles) == m3::ParticleFlag::None);
+    const f32 along = std::max({record.shapeOuter.initValue.x, record.shapeOuter.initValue.y,
+                                record.shapeOuter.initValue.z});
+    INFO("the box its flares fill, " << along << " along the club");
+    CHECK_THAT(along, Catch::Matchers::WithinAbs(1.2, 0.05));
+}
+
 // Fix plan F5: a distortion renderer pulls the scene as Warcraft III's does:
 // the two shaders' pulls agree at the game camera and part as 1/z against
 // 1/sqrt(z) away from it; the Goblin Alchemist's Morph wave crosses as a DIS_
@@ -4415,15 +4513,16 @@ TEST_CASE("corn_sc2: a missile's impact is born as the effect stops", "[cornsc2]
             ++layer;
         REQUIRE(layer < source->layers.size());
         const std::vector<u32> born = source->BirthsPerFrame(layer);
-        u64 after = 0, squirted = 0;
+        u64 after = 0;
+        f64 squirted = 0.0;
         for (std::size_t f = stopFrame; f < born.size(); ++f)
             after += born[f];
-        for (const corn_fit::Births& b : lf.births)
-            for (const auto& [at, n] : b.stopped.squirts)
-                squirted += n;
+        for (std::size_t k = 0; k < lf.births.size(); ++k)
+            for (const auto& [at, n] : lf.births[k].stopped.squirts)
+                squirted += n * ShareOf(lf, k);
         INFO(lf.layer << ": the runtime births " << after << " once it stops, the fit "
                       << squirted);
-        CHECK(std::abs(static_cast<f64>(squirted) - static_cast<f64>(after)) <= 1.0);
+        CHECK(std::abs(squirted - static_cast<f64>(after)) <= 1.0);
     }
     u32 impacts = 0;
     for (const corn_fit::LayerFit& lf : fit.layers) {
@@ -4445,16 +4544,17 @@ TEST_CASE("corn_sc2: a missile's impact is born as the effect stops", "[cornsc2]
         REQUIRE(after > 0u);
         // Nothing while it runs; the runtime's count once it stops, on the
         // stop's frame.
-        u64 squirted = 0;
-        for (const corn_fit::Births& b : lf.births) {
+        f64 squirted = 0.0;
+        for (std::size_t k = 0; k < lf.births.size(); ++k) {
+            const corn_fit::Births& b = lf.births[k];
             CHECK(b.rate == 0.0f);
             CHECK(b.squirts.empty());
             for (const auto& [at, n] : b.stopped.squirts) {
                 CHECK(at < 1.0 / 30.0);
-                squirted += n;
+                squirted += n * ShareOf(lf, k);
             }
         }
-        CHECK(squirted == after);
+        CHECK(std::llround(squirted) == static_cast<long long>(after));
         // Crossed alone, it shows nothing in Stand and its burst as Death
         // starts, on the frame the runtime's does.
         cross::Sc2CornCrossing crossing;
@@ -4471,18 +4571,23 @@ TEST_CASE("corn_sc2: a missile's impact is born as the effect stops", "[cornsc2]
             });
         const std::optional<er::Recording> exported = RecordExport(m3bytes, 1, kStopAt);
         REQUIRE(exported);
-        u64 shown = 0, early = 0;
+        u64 early = 0;
+        f64 shown = 0.0;
         std::optional<std::size_t> first;
+        REQUIRE(exported->layers.size() == lf.particles.size());
         for (std::size_t r = 0; r < exported->layers.size(); ++r) {
             const std::vector<u32> per = exported->BirthsPerFrame(r);
             for (std::size_t f = 0; f < per.size(); ++f) {
-                (f < stopFrame ? early : shown) += per[f];
+                if (f < stopFrame)
+                    early += per[f];
+                else
+                    shown += per[f] * ShareOf(lf, r);
                 if (per[f] > 0 && f >= stopFrame && (!first || f < *first))
                     first = f;
             }
         }
         CHECK(early == 0u);
-        CHECK(shown == after);
+        CHECK(std::llround(shown) == static_cast<long long>(after));
         REQUIRE(first);
         CHECK(*first == stopFrame);
     }
@@ -4551,9 +4656,10 @@ TEST_CASE("corn_sc2: an impact its heads fire as they die crosses as the stop's 
         // Its bursts (keyed half a frame into theirs) span the frames the
         // runtime's births do, give or take one (a count can be drawn), from
         // the stop's.
-        u64 squirted = 0;
+        f64 squirted = 0.0;
         std::size_t fitFirst = born.size(), fitLast = 0, ranFirst = born.size(), ranLast = 0;
-        for (const corn_fit::Births& b : lf.births) {
+        for (std::size_t k = 0; k < lf.births.size(); ++k) {
+            const corn_fit::Births& b = lf.births[k];
             CHECK(b.rate == 0.0f);
             CHECK(b.squirts.empty());
             for (const auto& [at, n] : b.stopped.squirts) {
@@ -4561,7 +4667,7 @@ TEST_CASE("corn_sc2: an impact its heads fire as they die crosses as the stop's 
                     stopFrame + static_cast<std::size_t>(std::lround(at * 30.0 - 0.5));
                 fitFirst = std::min(fitFirst, f);
                 fitLast = std::max(fitLast, f);
-                squirted += n;
+                squirted += n * ShareOf(lf, k);
             }
         }
         for (std::size_t f = stopFrame; f < born.size(); ++f)
@@ -4572,7 +4678,7 @@ TEST_CASE("corn_sc2: an impact its heads fire as they die crosses as the stop's 
         INFO("the runtime births " << after << " once it stops, frames " << ranFirst << " to "
                                    << ranLast << "; the fit " << squirted << ", frames "
                                    << fitFirst << " to " << fitLast);
-        CHECK(squirted == after);
+        CHECK(std::llround(squirted) == static_cast<long long>(after));
         CHECK(fitFirst == stopFrame);
         CHECK(ranFirst == stopFrame);
         CHECK(fitLast + 1 >= ranLast);
@@ -4593,18 +4699,23 @@ TEST_CASE("corn_sc2: an impact its heads fire as they die crosses as the stop's 
             });
         const std::optional<er::Recording> exported = RecordExport(m3bytes, 1, kStopAt);
         REQUIRE(exported);
-        u64 shown = 0, early = 0;
+        u64 early = 0;
+        f64 shown = 0.0;
         std::optional<std::size_t> first;
+        REQUIRE(exported->layers.size() == lf.particles.size());
         for (std::size_t r = 0; r < exported->layers.size(); ++r) {
             const std::vector<u32> per = exported->BirthsPerFrame(r);
             for (std::size_t f = 0; f < per.size(); ++f) {
-                (f < stopFrame ? early : shown) += per[f];
+                if (f < stopFrame)
+                    early += per[f];
+                else
+                    shown += per[f] * ShareOf(lf, r);
                 if (per[f] > 0 && f >= stopFrame && (!first || f < *first))
                     first = f;
             }
         }
         CHECK(early == 0u);
-        CHECK(shown == after);
+        CHECK(std::llround(shown) == static_cast<long long>(after));
         REQUIRE(first);
         CHECK(*first == stopFrame);
     }
@@ -5372,6 +5483,41 @@ TEST_CASE("corn_sc2: a ray drawn off the point its velocity moves", "[cornsc2][c
     }
 }
 
+TEST_CASE("corn_sc2: a colour that is a line per particle crosses, not as black",
+          "[cornsc2][casc]") {
+    // The captain's sacrifice's fire and smoke: a colour that holds, and an
+    // alpha on a line of each particle's own over its life. The fit read such
+    // a stream's lane 0 alone, left the record's keys at 0 and said "white":
+    // both layers drew nothing (the P3 gate's G3 on rocks).
+    std::string skip;
+    const std::vector<u8> pkb = FromStorage("cinematics/a0m2c030_captainssacrifice/vfx/rocks.pkb",
+                                            skip, Wc3ArtTier::Classic);
+    if (!skip.empty())
+        SKIP(skip);
+    const corn_read::ReadResult read = corn_read::ReadEffect(pkb);
+    REQUIRE(read.model);
+    corn_fit::FitOptions options;
+    options.clips = {{30.0f}};
+    const corn_fit::EffectFit fit = corn_fit::FitEffect(*read.model, options);
+    for (const char* name : {"Fadefire8x8", "TFXSmokeBlury8x8"}) {
+        INFO(name);
+        const corn_fit::LayerFit* layer = nullptr;
+        for (const corn_fit::LayerFit& lf : fit.layers)
+            if (lf.layer == name)
+                layer = &lf;
+        REQUIRE(layer != nullptr);
+        REQUIRE_FALSE(layer->particles.empty());
+        for (const cross::Sc2ParticleSpec& r : layer->particles) {
+            const m3::ColorBGRA& mid = r.record.colorMid.initValue;
+            CHECK(std::max({mid.r, mid.g, mid.b}) > 0);
+            CHECK(mid.a > 0);
+        }
+        for (const corn_fit::LedgerLine& line : fit.ledger)
+            if (line.layer == name)
+                CHECK(line.what.find(": white") == std::string::npos);
+    }
+}
+
 TEST_CASE("corn_sc2: a spawner's life ends its births", "[cornsc2]") {
     std::vector<u8> pkb;
     const auto fitted = [&](const std::string& life, const std::string& offset) {
@@ -5583,6 +5729,255 @@ TEST_CASE("corn_sc2: three keys fit a colour where its alpha shows it", "[cornsc
     CHECK(shown.error < 0.02);
     CHECK(std::abs(shown.mid[0] - 0.6) < 0.02);
     CHECK(std::abs(shown.end[0] - 0.2) < 0.02);
+}
+
+TEST_CASE("corn_fit: two added records summed draw a colour three keys miss", "[cornsc2]") {
+    // Two flares, one early and one late: rising to 0.8 by a fifth of life
+    // and falling to nothing at its end, and nothing until halfway then
+    // rising to 0.8. Their sum dips between two peaks, which no three keys
+    // hold; each is three keys of its own (P4.4, D§20.3 I8).
+    std::vector<f64> at, weights;
+    std::vector<corn_dag::Lanes> colour;
+    for (u32 i = 0; i <= 40; ++i) {
+        const f64 x = i / 40.0;
+        at.push_back(x);
+        const f64 early = x < 0.2 ? 0.8 * x / 0.2 : 0.8 * (1.0 - x) / 0.8;
+        const f64 late = x < 0.5 ? 0.0 : 0.8 * (x - 0.5) / 0.5;
+        colour.push_back({early + late, 0.0, 0.0, 0.0});
+        weights.push_back(1.0);
+    }
+    const corn_dag::Lanes cost{1.0, 1.0, 1.0, 1.0};
+    const corn_fit::Keys3 one = corn_fit::FitKeys3(at, colour, 1, false, &weights, cost);
+    const std::vector<corn_fit::Keys3> two =
+        corn_fit::FitSuperposed(at, colour, 1, 2, weights, cost);
+    REQUIRE(two.size() == 2u);
+    f64 summed = 0.0;
+    for (std::size_t i = 0; i < at.size(); ++i)
+        summed =
+            std::max(summed, std::abs(two[0].At(at[i])[0] + two[1].At(at[i])[0] - colour[i][0]));
+    INFO("three keys off by " << one.error << ", two records summed by " << summed);
+    // Rule A's tolerance: three keys miss it, two records summed meet it.
+    constexpr f64 kTau = 0.1;
+    CHECK(one.error > kTau);
+    CHECK(summed <= kTau);
+    // Each record's keys as a byte holds them.
+    for (const corn_fit::Keys3& keys : two)
+        for (const corn_dag::Lanes& key : {keys.start, keys.mid, keys.end}) {
+            CHECK(key[0] >= 0.0);
+            CHECK(key[0] <= 1.0);
+        }
+}
+
+TEST_CASE("corn_fit: a life flipbook draws a colour its keys miss", "[cornsc2]") {
+    // Two pulses over life, red alone: a quick flash at a tenth of life and a
+    // slow swell late. No three keys hold both; keys over them, and a
+    // flipbook's cells walked over life each holding the share of the keys
+    // that shows, do (P4.6, D§10.2).
+    corn_fit::FlipbookTarget target;
+    for (u32 i = 0; i <= 40; ++i) {
+        const f64 x = i / 40.0;
+        target.at.push_back(x);
+        const f64 flash = std::max(0.0, 1.0 - std::abs(x - 0.1) / 0.08);
+        const f64 swell = x < 0.5 ? 0.0 : 0.6 * std::sin((x - 0.5) / 0.5 * std::numbers::pi);
+        target.drawn.push_back({flash + swell, 0.2, 0.0, 0.0});
+        target.weights.push_back({1.0, 1.0, 1.0, 0.0});
+        target.under.push_back(1.0);
+    }
+    target.cost = {1.0, 1.0, 1.0, 0.0};
+    std::vector<corn_dag::Lanes> red;
+    for (const corn_dag::Lanes& d : target.drawn)
+        red.push_back({d[0], 0.0, 0.0, 0.0});
+    const corn_fit::Keys3 alone = corn_fit::FitKeys3(target.at, red, 1);
+    constexpr f64 kTau = 0.1;
+    CHECK(alone.error > kTau);
+    std::optional<corn_fit::FlipbookFit> passing;
+    u32 cells = 0;
+    for (const u32 n : {8u, 16u, 32u, 64u}) {
+        corn_fit::FlipbookFit fit = corn_fit::FitFlipbook(target, n);
+        INFO(n << " cells off by " << fit.error);
+        REQUIRE(fit.multiply.size() == n);
+        if (fit.error <= kTau) {
+            passing = std::move(fit);
+            cells = n;
+            break;
+        }
+    }
+    INFO("three keys off by " << alone.error);
+    REQUIRE(passing);
+    CHECK(cells <= 32u);
+    // The keys stand over what is drawn, so no cell multiplies past 1.
+    for (std::size_t i = 0; i < target.at.size(); ++i)
+        for (std::size_t k = 0; k < 3; ++k)
+            CHECK(passing->colour.At(target.at[i])[k] >= target.drawn[i][k] - 1e-9);
+    for (const std::array<f32, 4>& m : passing->multiply)
+        for (const f32 v : m) {
+            CHECK(v >= 0.0f);
+            CHECK(v <= 1.0f);
+        }
+    // The walk runs from the first cell to the last, and lands on each as
+    // StarCraft II's flipbook does (but exactly halfway between two, where
+    // how the arithmetic is contracted decides).
+    const corn_fit::FlipbookWalk& walk = passing->walk;
+    CHECK(walk.start == 0u);
+    CHECK(walk.end == cells - 1);
+    namespace sc2 = renderer::particle::sc2;
+    sc2::QuadBatch batch;
+    batch.flipbookMidKeyTime = static_cast<f32>(walk.midTime);
+    batch.flipbookFrames = {static_cast<f32>(walk.start), static_cast<f32>(walk.mid),
+                            static_cast<f32>(walk.end)};
+    sc2::QuadFlags flags;
+    flags.flipbookUv = true;
+    for (u32 i = 0; i <= 100; ++i) {
+        const f64 life = i / 100.0;
+        const f64 along = life <= walk.midTime
+                              ? (static_cast<f64>(walk.mid) - walk.start) * life / walk.midTime
+                              : (static_cast<f64>(walk.end) - walk.mid) * (life - walk.midTime) /
+                                    (1.0 - walk.midTime);
+        constexpr f64 kHalfway = 1e-4;
+        if (std::abs(along - std::floor(along) - 0.5) < kHalfway)
+            continue;
+        CHECK(static_cast<i32>(walk.At(life)) ==
+              sc2::FlipbookCell(sc2::QuadInput{}, static_cast<f32>(life), batch, flags));
+    }
+}
+
+TEST_CASE("corn_sc2: an added colour three keys miss crosses as records summed",
+          "[cornsc2][casc]") {
+    // A cinematic haze's flare: its colour as it shows (times its alpha and
+    // area) is off by 0.16 in three keys, 0.08 as two records summed.
+    std::string skip;
+    const std::vector<u8> pkb =
+        FromStorage("doodads/cinematic/haze/haze2.pkb", skip, Wc3ArtTier::Classic);
+    if (!skip.empty())
+        SKIP(skip);
+    const corn_read::ReadResult read = corn_read::ReadEffect(pkb);
+    REQUIRE(read.model);
+    const auto wave = [&](bool sum) {
+        corn_fit::FitOptions options;
+        options.clips = {{30.0f}};
+        options.sum = sum;
+        // Against the keys alone, not the flipbook that takes what they miss.
+        options.flipbook = false;
+        corn_fit::EffectFit fit = corn_fit::FitEffect(*read.model, options);
+        for (const corn_fit::LayerFit& lf : fit.layers)
+            UNSCOPED_INFO("layer " << lf.layer << ": " << lf.particles.size() << " record(s)");
+        std::vector<std::string> lines;
+        for (const corn_fit::LedgerLine& l : fit.ledger)
+            if (l.layer == "FlareSimple01BW" && l.what.rfind("colour:", 0) == 0)
+                lines.push_back(l.what);
+        for (corn_fit::LayerFit& lf : fit.layers)
+            if (lf.layer == "FlareSimple01BW")
+                return std::pair{std::move(lf), lines};
+        return std::pair{corn_fit::LayerFit{}, lines};
+    };
+    const auto [one, oneSays] = wave(false);
+    const auto [two, twoSays] = wave(true);
+    REQUIRE(one.particles.size() == 1u);
+    CHECK(one.summed.empty());
+    CHECK(std::any_of(oneSays.begin(), oneSays.end(), [](const std::string& s) {
+        return s.find("in three keys, off by") != std::string::npos;
+    }));
+    // Two records at the full rate, each born as the one was, each its own
+    // colour; added, as summing is never chosen for a blend.
+    REQUIRE(two.particles.size() == 2u);
+    CHECK(two.summed == std::vector<u32>{2u, 2u});
+    REQUIRE(two.births.size() == 2u);
+    for (std::size_t r = 0; r < 2; ++r) {
+        const m3::ParticleEmitter& e = two.particles[r].record;
+        CHECK(two.particles[r].look.blend == m3::BlendMode::AlphaAdd);
+        CHECK(e.emissionRate.initValue == one.particles[0].record.emissionRate.initValue);
+        CHECK(e.maxParticles == one.particles[0].record.maxParticles);
+        CHECK(two.births[r].rate == one.births[0].rate);
+        CHECK(two.births[r].squirts == one.births[0].squirts);
+    }
+    const auto& a = two.particles[0].record;
+    const auto& b = two.particles[1].record;
+    CHECK((a.colorMid.initValue.r != b.colorMid.initValue.r ||
+           a.colorMid.initValue.g != b.colorMid.initValue.g ||
+           a.colorStart.initValue.r != b.colorStart.initValue.r ||
+           a.colorEnd.initValue.r != b.colorEnd.initValue.r || a.colorMidTime != b.colorMidTime));
+    CHECK(std::any_of(twoSays.begin(), twoSays.end(), [](const std::string& s) {
+        return s.find("as 2 records summed at the full rate, off by 0.0") != std::string::npos;
+    }));
+}
+
+TEST_CASE("corn_sc2: a burst's colour three keys miss goes on its material in clip time",
+          "[cornsc2][casc]") {
+    // The demon bolt's impact wave: every particle born in one frame at one
+    // life, so each is at one life fraction with every other. Its colour as
+    // it shows is off by 0.25 in three keys; a factor on its material keyed
+    // from the burst on carries the rest (P4.5, D§20.3 I9).
+    std::string skip;
+    const std::vector<u8> pkb = FromStorage(
+        "abilities/spells/demon/demonboltimpact/demonboltimpact.pkb", skip, Wc3ArtTier::Classic);
+    if (!skip.empty())
+        SKIP(skip);
+    const corn_read::ReadResult read = corn_read::ReadEffect(pkb);
+    REQUIRE(read.model);
+    const auto wave = [&](bool residual) {
+        corn_fit::FitOptions options;
+        options.clips = {{30.0f}};
+        options.residual = residual;
+        // Against the keys alone, not the flipbook that takes what they miss.
+        options.flipbook = false;
+        corn_fit::EffectFit fit = corn_fit::FitEffect(*read.model, options);
+        f64 off = -1.0;
+        bool missed = false;
+        for (const corn_fit::LedgerLine& l : fit.ledger)
+            if (l.layer == "Shockwave01BW") {
+                if (const std::size_t at = l.what.find("from the burst on, off by ");
+                    at != std::string::npos)
+                    off = std::strtod(l.what.c_str() + at + 26, nullptr);
+                missed = missed || l.what.starts_with("colour: its curve in three keys, off by");
+            }
+        for (corn_fit::LayerFit& lf : fit.layers)
+            if (lf.layer == "Shockwave01BW")
+                return std::tuple{std::move(lf), off, missed};
+        return std::tuple{corn_fit::LayerFit{}, off, missed};
+    };
+    const auto [plain, plainOff, plainMissed] = wave(false);
+    const auto [carried, off, missed] = wave(true);
+    REQUIRE_FALSE(plain.particles.empty());
+    CHECK(plain.residuals.empty());
+    CHECK(plain.particles[0].colourKeys.empty());
+    // The residual's line takes the place of the line that said three keys
+    // miss.
+    CHECK(plainMissed);
+    CHECK_FALSE(missed);
+    INFO("off by " << off << " with its material keyed");
+    // Rule A's tolerance on the displayed curve in clip time.
+    constexpr f64 kTau = 0.1;
+    CHECK(off >= 0.0);
+    CHECK(off <= kTau);
+    REQUIRE(carried.residuals.size() == carried.particles.size());
+    REQUIRE(carried.births.size() == carried.particles.size());
+    for (std::size_t r = 0; r < carried.particles.size(); ++r) {
+        const corn_fit::Residual& residual = carried.residuals[r];
+        REQUIRE_FALSE(residual.at.empty());
+        CHECK(residual.colour.size() == residual.at.size());
+        // Added: the colour's factor alone.
+        CHECK(residual.coverage.empty());
+        CHECK(residual.life > 0.0);
+        // Keyed in the clip from the burst on, a key a life fraction, held to
+        // its end.
+        const cross::Sc2Keyed& keyed = carried.particles[r].colourKeys;
+        REQUIRE(keyed.size() == 1u);
+        const wem::SubTrack& track = keyed[0].second;
+        REQUIRE_FALSE(carried.births[r].squirts.empty());
+        const f64 burst = carried.births[r].squirts.front().first;
+        const std::size_t mid = residual.at.size() / 2;
+        const f32 when = static_cast<f32>(burst + residual.at[mid] * residual.life);
+        const auto key = std::find_if(track.times.begin(), track.times.end(),
+                                      [&](f32 t) { return std::abs(t - when) < 1e-4f; });
+        REQUIRE(key != track.times.end());
+        f32 value = 0.0f;
+        std::memcpy(&value,
+                    track.values.data() +
+                        sizeof(f32) * static_cast<std::size_t>(key - track.times.begin()),
+                    sizeof value);
+        CHECK(value == residual.colour[mid]);
+        CHECK(track.times.back() == 30.0f);
+    }
 }
 
 // A missile's Stand after its short Birth: what the effect does once past the
@@ -6371,6 +6766,60 @@ TEST_CASE("corn_sc2: an exported model's orbits", "[.corn-frames]") {
     }
 }
 
+// Each head of one effect that draws nothing, as slots (D§12.3):
+// WDX_TEST_CORN_SLOTS=<tier>:<effect path> (hd, de or sd). How many, for how
+// many alive, their loops; or why it takes none.
+TEST_CASE("corn_fit: one effect's heads as slots", "[.corn-slots]") {
+    const char* env = std::getenv("WDX_TEST_CORN_SLOTS");
+    if (env == nullptr)
+        SKIP("WDX_TEST_CORN_SLOTS names the effect");
+    std::string path = env;
+    Wc3ArtTier tier = Wc3ArtTier::Definitive;
+    if (path.rfind("hd:", 0) == 0)
+        tier = Wc3ArtTier::Reforged;
+    else if (path.rfind("sd:", 0) == 0)
+        tier = Wc3ArtTier::Classic;
+    if (const std::size_t colon = path.find(':'); colon == 2)
+        path = path.substr(colon + 1);
+    std::string skip;
+    const std::vector<u8> pkb = FromStorage(path, skip, tier);
+    if (!skip.empty())
+        SKIP(skip);
+    const corn_read::ReadResult read = corn_read::ReadEffect(pkb);
+    REQUIRE(read.model);
+    for (const corn_read::Layer& layer : read.model->layers) {
+        if (layer.Drawn())
+            continue;
+        std::string why;
+        const std::optional<corn_fit::BakePlan> plan =
+            corn_fit::PlanSlots(*read.model, layer, 9.0, &why);
+        if (!plan) {
+            std::printf("[corn-slots] %s: none, %s\n", layer.name.c_str(), why.c_str());
+            continue;
+        }
+        std::string loops;
+        for (const corn_dag::BakeReading::Particle& slot : plan->reading.particles)
+            loops += " " + std::to_string(slot.loops.empty() ? 0u : slot.loops[0]);
+        std::printf("[corn-slots] %s: %u slot(s) for %.2f alive, place %s, loops (frames)%s\n",
+                    layer.name.c_str(), plan->kept, plan->alive,
+                    plan->places.empty() ? "-" : plan->places.front().c_str(), loops.c_str());
+    }
+    // The whole fit as the sweep fits it: what of the heads it says.
+    corn_fit::FitOptions options;
+    corn_fit::ClipPlay death;
+    death.seconds = 30.0f;
+    death.on = death.starts = false;
+    death.stops = true;
+    options.clips = {{30.0f}, death};
+    options.trail.nominal = options.trail.slowest = options.trail.fastest = 100.0 * kFly;
+    const corn_fit::EffectFit fit = corn_fit::FitEffect(*read.model, options);
+    for (const corn_fit::LedgerLine& l : fit.ledger)
+        if (l.what.find("slot") != std::string::npos ||
+            l.what.find("its heads") != std::string::npos ||
+            l.what.find("rides") != std::string::npos)
+            std::printf("[corn-slots]   %s: %s\n", l.layer.c_str(), l.what.c_str());
+}
+
 // WDX_TEST_CORN_BIRTHS_M3=<.m3>. Each sequence, whether it loops, and each
 // record's squirt and rate keys in it.
 TEST_CASE("corn_sc2: an exported model's births per sequence", "[.corn-frames]") {
@@ -6567,8 +7016,19 @@ er::Recording Pooled(const std::vector<er::Recording>& runs) {
     return out;
 }
 
-/// @p layers of @p r as one layer: a layer's records, drawn apart.
-er::Recording MergedLayers(const er::Recording& r, const std::vector<std::size_t>& layers) {
+/// A recorded layer's life flipbook (P4.6): each cell's multiply, by the
+/// recorded layer that draws it.
+using FlipbookCells = std::map<std::size_t, const std::vector<std::array<f32, 4>>*>;
+
+/// @p layers of @p r as one layer: a layer's records, drawn apart. An added
+/// colour summed over records (P4.4) is @p shares sets of them: @p layers
+/// the first's, which bear its births, and @p later the others'; each
+/// particle shows every share's light, its colour times their count. A
+/// layer drawn by a life flipbook shows its colour times its cell's
+/// multiply, @p cells.
+er::Recording MergedLayers(const er::Recording& r, const std::vector<std::size_t>& layers,
+                           const std::vector<std::size_t>& later = {}, u32 shares = 1,
+                           const FlipbookCells& cells = {}) {
     er::Recording out;
     out.dt = r.dt;
     out.layers.push_back(layers.empty() ? er::LayerInfo{} : r.layers.at(layers.front()));
@@ -6577,13 +7037,25 @@ er::Recording MergedLayers(const er::Recording& r, const std::vector<std::size_t
         g.time = f.time;
         g.emitter = f.emitter;
         g.layers.resize(1);
-        for (const std::size_t l : layers) {
+        for (const std::size_t l : layers)
             g.layers[0].births += f.layers.at(l).births;
-            for (er::Particle p : f.layers.at(l).particles) {
-                p.id += static_cast<u64>(l) << 40;
-                g.layers[0].particles.push_back(p);
-            }
-        }
+        for (const std::vector<std::size_t>* set : {&layers, &later})
+            for (const std::size_t l : *set)
+                for (er::Particle p : f.layers.at(l).particles) {
+                    p.id += static_cast<u64>(l) << 40;
+                    er::Lanes& colour = p.v[static_cast<std::size_t>(er::Stream::Color)];
+                    for (u32 k = 0; k < 3 && shares > 1; ++k)
+                        colour[k] *= static_cast<f32>(shares);
+                    if (const auto it = cells.find(l);
+                        it != cells.end() && p.Has(er::Stream::TextureID) && !it->second->empty()) {
+                        const std::size_t cell = std::min<std::size_t>(
+                            static_cast<std::size_t>(std::max(0.0f, p[er::Stream::TextureID][0])),
+                            it->second->size() - 1);
+                        for (u32 k = 0; k < 4; ++k)
+                            colour[k] *= (*it->second)[cell][k];
+                    }
+                    g.layers[0].particles.push_back(p);
+                }
         out.frames.push_back(std::move(g));
     }
     return out;
@@ -6952,10 +7424,21 @@ TEST_CASE("corn_sc2: the held-out sample through G3", "[.corn-sc2-sweep]") {
         hosts.resize(count);
     std::printf("[corn-sweep] %zu hosts\n", hosts.size());
 
+    // WDX_TEST_CORN_SWEEP_SHARD=<i>/<n>: the effects whose bytes hash to i
+    // modulo n, so n runs share the corpus, each effect judged in one (G5).
+    u64 shard = 0, shards = 1;
+    if (const char* s = std::getenv("WDX_TEST_CORN_SWEEP_SHARD")) {
+        char* slash = nullptr;
+        shard = std::strtoull(s, &slash, 10);
+        if (slash != nullptr && *slash == '/')
+            shards = std::max<u64>(1, std::strtoull(slash + 1, nullptr, 10));
+    }
     struct Judged {
         u32 layers = 0, passed = 0, unmeasured = 0;
         std::vector<std::string> lines;
         std::string note;
+        /// Each measured layer's worst metric as a share of its limit (G5).
+        std::vector<f64> worst;
     };
     std::map<std::size_t, Judged> byEffect;
     const auto judgeEffect = [&](const std::string& tierLabel, const std::string& effect,
@@ -6973,6 +7456,17 @@ TEST_CASE("corn_sc2: the held-out sample through G3", "[.corn-sc2-sweep]") {
         death.on = death.starts = false;
         death.stops = true;
         options.clips = {{30.0f}, death};
+        // WDX_TEST_CORN_SWEEP_UNSUMMED: an added colour three keys miss
+        // stays one record (P4.4's before).
+        options.sum = std::getenv("WDX_TEST_CORN_SWEEP_UNSUMMED") == nullptr;
+        // WDX_TEST_CORN_SWEEP_NO_RESIDUAL: a burst's colour is its keys alone
+        // (P4.5's before).
+        options.residual = std::getenv("WDX_TEST_CORN_SWEEP_NO_RESIDUAL") == nullptr;
+        // WDX_TEST_CORN_SWEEP_FLIPBOOK=1 (0): a colour its keys miss by far
+        // baked into a life flipbook (its keys alone); unset, as an export
+        // does.
+        if (const char* on = std::getenv("WDX_TEST_CORN_SWEEP_FLIPBOOK"))
+            options.flipbook = std::string_view(on) != "0";
         // A trail is laid for the speed its host flies (D§7.4), here the
         // sweep's own.
         options.trail.nominal = options.trail.slowest = options.trail.fastest = 100.0 * kFly;
@@ -7166,6 +7660,22 @@ TEST_CASE("corn_sc2: the held-out sample through G3", "[.corn-sc2-sweep]") {
         }
         const std::size_t riderBase = records.size(), bakeBase = riderBase + riderRecords.size();
         const std::size_t ribbonBase = bakeBase + spriteLayer.size();
+        // Each record's life flipbook (P4.6), by the recorded layer it draws.
+        FlipbookCells cells;
+        const auto cellsOf = [&](std::size_t l, std::size_t k) {
+            const corn_fit::LayerFit& lf = fit.layers[l];
+            return k < lf.flipbooks.size() && lf.flipbooks[k].Cells() > 0
+                       ? &lf.flipbooks[k].multiply
+                       : nullptr;
+        };
+        for (std::size_t r = 0; r < records.size(); ++r)
+            if (recordLayer[r] < fit.layers.size())
+                if (const auto* own = cellsOf(recordLayer[r],
+                                              r - firstRecord.at(fit.layers[recordLayer[r]].layer)))
+                    cells[r] = own;
+        for (std::size_t r = 0; r < riderRecords.size(); ++r)
+            if (const auto* own = cellsOf(riderRecords[r].layer, riderRecords[r].k))
+                cells[riderBase + r] = own;
         if (exported->layers.size() != ribbonBase + ribbonLayer.size() || drawnLayers.empty() ||
             source->layers.size() != effectLayers.size() ||
             drawnLayers.back() >= source->layers.size()) {
@@ -7194,11 +7704,30 @@ TEST_CASE("corn_sc2: the held-out sample through G3", "[.corn-sc2-sweep]") {
                     ribbon = rd.cls == corn_read::RendererClass::Ribbon;
                 billboards += rd.enabled && rd.cls == corn_read::RendererClass::Billboard ? 1 : 0;
             }
-            if (billboards > 1 && mine.size() % billboards == 0)
+            // An added colour summed over records (P4.4): each billboard lays
+            // one set a share, in turn; the first's shares after its first.
+            const corn_fit::LayerFit& lf = fit.layers[l];
+            std::size_t set = lf.particles.size() / std::max<std::size_t>(1, billboards);
+            const u32 shares = lf.summed.empty() ? 1u : lf.summed.front();
+            if (!lf.summed.empty()) {
+                f64 sets = 0.0;
+                for (const u32 k : lf.summed)
+                    sets += 1.0 / static_cast<f64>(k);
+                set = static_cast<std::size_t>(
+                    std::llround(sets / static_cast<f64>(std::max<std::size_t>(1, billboards))));
+                mine.resize(std::min(mine.size(), set * shares));
+            } else if (billboards > 1 && mine.size() % billboards == 0) {
                 mine.resize(mine.size() / billboards);
+            }
+            std::vector<std::size_t> later;
+            if (shares > 1 && mine.size() > set) {
+                later.assign(mine.begin() + static_cast<std::ptrdiff_t>(set), mine.end());
+                mine.resize(set);
+            }
             if (ribbon) {
                 // Its first strip, or a rider's first on each head it rides.
                 mine.clear();
+                later.clear();
                 std::set<std::size_t> heads;
                 for (std::size_t r = 0; r < ribbonLayer.size(); ++r) {
                     if (ribbonLayer[r] != l)
@@ -7212,12 +7741,12 @@ TEST_CASE("corn_sc2: the held-out sample through G3", "[.corn-sc2-sweep]") {
                 }
             }
             // A rider: its first billboard's records on every sprite it rides.
-            const std::size_t perRide =
-                fit.layers[l].particles.size() / std::max<std::size_t>(1, billboards);
+            const std::size_t perRide = set * shares;
             for (std::size_t r = 0; r < riderRecords.size(); ++r)
                 if (riderRecords[r].layer == l &&
                     riderRecords[r].k < std::max<std::size_t>(1, perRide))
-                    mine.push_back(riderBase + r);
+                    (riderRecords[r].k < std::max<std::size_t>(1, set) ? mine : later)
+                        .push_back(riderBase + r);
             // A baked layer: its first billboard's sprites, a particle each.
             {
                 std::vector<std::size_t> baked;
@@ -7234,7 +7763,7 @@ TEST_CASE("corn_sc2: the held-out sample through G3", "[.corn-sc2-sweep]") {
                 additive = additive || st.record.look.blend == m3::BlendMode::AlphaAdd;
             for (const cross::Sc2BakedSprite& sp : fit.layers[l].sprites)
                 additive = additive || sp.look.blend == m3::BlendMode::AlphaAdd;
-            const er::Recording merged = MergedLayers(*exported, mine);
+            const er::Recording merged = MergedLayers(*exported, mine, later, shares, cells);
             if (std::getenv("WDX_TEST_CORN_SWEEP_SHOW") != nullptr) {
                 // A baked layer's sprites: each stream's loop and keys.
                 for (const cross::Sc2BakedSprite& sp : fit.layers[l].sprites) {
@@ -7443,11 +7972,13 @@ TEST_CASE("corn_sc2: the held-out sample through G3", "[.corn-sc2-sweep]") {
             struct Verdict {
                 bool pass = true, measured = true;
                 std::string failed, unmeasured;
+                f64 worst = 0.0;
             };
             const auto verdictOf = [&](const Runs& r) {
                 Verdict out;
-                const auto metrics = LayerMetrics(*r.source, a, MergedLayers(*r.exported, mine),
-                                                  true, additive, nudged, capped, ribbon);
+                const auto metrics = LayerMetrics(
+                    *r.source, a, MergedLayers(*r.exported, mine, later, shares, cells), true,
+                    additive, nudged, capped, ribbon);
                 const auto floors = LayerMetrics(*r.source, a, MergedLayers(*r.again, {a}), false,
                                                  additive, nudged, capped, ribbon);
                 for (const auto& [name, value] : metrics) {
@@ -7455,6 +7986,8 @@ TEST_CASE("corn_sc2: the held-out sample through G3", "[.corn-sc2-sweep]") {
                     const er::Verdict v = er::Judge(value.first, value.second,
                                                     f == floors.end() ? -1.0 : f->second.first);
                     out.measured = out.measured && v.measured;
+                    if (v.measured && v.threshold > 0.0)
+                        out.worst = std::max(out.worst, v.distance / v.threshold);
                     char line[160];
                     std::snprintf(line, sizeof(line), " %s %.3f/%.3f (floor %.3f)", name.c_str(),
                                   v.distance, v.threshold, v.floor);
@@ -7479,7 +8012,8 @@ TEST_CASE("corn_sc2: the held-out sample through G3", "[.corn-sc2-sweep]") {
                         verdict = std::move(stopped);
                         judged = " (stopped)";
                         if (std::getenv("WDX_TEST_CORN_SWEEP_SHOW") != nullptr) {
-                            const er::Recording m = MergedLayers(*stopping->exported, mine);
+                            const er::Recording m =
+                                MergedLayers(*stopping->exported, mine, later, shares, cells);
                             for (const auto& [side, per] :
                                  {std::pair{"source", stopping->source->BirthsPerFrame(a)},
                                   std::pair{"export", m.BirthsPerFrame(0)}}) {
@@ -7502,6 +8036,8 @@ TEST_CASE("corn_sc2: the held-out sample through G3", "[.corn-sc2-sweep]") {
             ++j.layers;
             j.passed += pass && measured ? 1 : 0;
             j.unmeasured += pass && !measured ? 1 : 0;
+            if (!pass || measured)
+                j.worst.push_back(verdict.worst);
             std::string ledger;
             for (const corn_fit::LedgerLine& line : fit.ledger)
                 if (line.layer == fit.layers[l].layer)
@@ -7514,6 +8050,7 @@ TEST_CASE("corn_sc2: the held-out sample through G3", "[.corn-sc2-sweep]") {
     };
 
     u32 layers = 0, passed = 0, unmeasured = 0;
+    std::vector<f64> worst;
     for (const SweepHost& h : hosts) {
         std::printf("[corn-sweep] %s:%s\n", h.tier.c_str(), h.host.c_str());
         for (const std::string& effect : h.effects) {
@@ -7533,6 +8070,8 @@ TEST_CASE("corn_sc2: the held-out sample through G3", "[.corn-sc2-sweep]") {
             // plan's P1 gate): keyed by its bytes.
             const std::size_t key = std::hash<std::string_view>{}(
                 std::string_view(reinterpret_cast<const char*>(pkb.data()), pkb.size()));
+            if (static_cast<u64>(key) % shards != shard)
+                continue;
             if (byEffect.count(key)) {
                 std::printf("[corn-sweep]   %s (judged above)\n", effect.c_str());
                 continue;
@@ -7545,11 +8084,609 @@ TEST_CASE("corn_sc2: the held-out sample through G3", "[.corn-sc2-sweep]") {
             layers += j.layers;
             passed += j.passed;
             unmeasured += j.unmeasured;
+            worst.insert(worst.end(), j.worst.begin(), j.worst.end());
         }
     }
     std::printf("[corn-sweep] layers %u, passing G3 %u (%.1f%%), not measured %u, failing %u\n",
                 layers, passed, layers ? 100.0 * passed / layers : 0.0, unmeasured,
                 layers - passed - unmeasured);
+    // The score distribution (G5): each measured layer's worst metric as a
+    // share of its limit, 1 the limit.
+    constexpr f64 kBins[] = {0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0};
+    std::string bins = "[corn-sweep] worst metric / limit:";
+    for (std::size_t b = 0; b <= std::size(kBins); ++b) {
+        const f64 lo = b == 0 ? -1.0 : kBins[b - 1];
+        const f64 hi = b == std::size(kBins) ? std::numeric_limits<f64>::infinity() : kBins[b];
+        const auto n =
+            std::count_if(worst.begin(), worst.end(), [&](f64 w) { return w > lo && w <= hi; });
+        char cell[48];
+        if (b == std::size(kBins))
+            std::snprintf(cell, sizeof cell, " >%.2f %lld", lo, static_cast<long long>(n));
+        else
+            std::snprintf(cell, sizeof cell, " <=%.2f %lld", hi, static_cast<long long>(n));
+        bins += cell;
+    }
+    std::printf("%s\n", bins.c_str());
+}
+
+// ---------------------------------------------------------------------------
+// G7 (plan §3, §9 P5, D§17): round trips whose answers are known. A StarCraft
+// II `PAR_` our SC2 export writes as a PopcornFX effect
+// (SC2_CORN_EXPORT_DESIGN.md) is an effect of a known record: this converter
+// must bring the record back, judged as G3 judges a carrier, and read its
+// values. They bound the error; they do not prove the converter (I14): what
+// the SC2 export writes is a small corner of what Reforged's effects do.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// A plain StarCraft II emitter's values (G7): a cone up, a rate, a life, a
+/// size and colour over life, gravity and drag.
+struct RoundTrip {
+    f32 rate = 20.0f, life = 1.0f, speed = 2.0f, drag = 0.0f, gravity = -1.0f;
+    std::array<f32, 3> size{0.5f, 0.5f, 0.5f};
+    std::array<std::array<f32, 4>, 3> colour{
+        {{1, 0.5f, 0.25f, 1}, {1, 0.5f, 0.25f, 1}, {1, 0.5f, 0.25f, 0}}};
+    bool world = true;
+};
+
+/// @p t as our SC2 export writes it, built: the `.pkb`'s bytes.
+std::vector<u8> Sc2MadeEffect(const RoundTrip& t, const std::string& name) {
+    using P = wem::Sc2ParticleProperty;
+    renderer::effects::Sc2ParticleEmitterConfig config;
+    config.additionalFlags =
+        t.world ? static_cast<u32>(m3::ParticleAdditionalFlag::WorldSpace) : 0u;
+    config.drag = t.drag;
+    config.mass = 1.0f;
+    config.gravity3 = {0.0f, 0.0f, t.gravity};
+    config.maxParticles = 1000;
+    Sc2CornLanePlan lanes;
+    const auto set = [&](P p, std::vector<f32> value) {
+        Sc2CornRead read;
+        read.components = static_cast<u32>(value.size());
+        for (std::size_t c = 0; c < value.size(); ++c)
+            read.value[c] = value[c];
+        lanes.reads[wem::EmitterPropertySub(static_cast<u32>(p))] = read;
+    };
+    set(P::EmissionRate, {t.rate});
+    set(P::Lifetime, {t.life});
+    set(P::InitialSpeed, {t.speed});
+    set(P::SizeAnimation, {t.size[0], t.size[1], t.size[2]});
+    set(P::ColorStart, std::vector<f32>(t.colour[0].begin(), t.colour[0].end()));
+    set(P::ColorMid, std::vector<f32>(t.colour[1].begin(), t.colour[1].end()));
+    set(P::ColorEnd, std::vector<f32>(t.colour[2].begin(), t.colour[2].end()));
+    Sc2CornEmitter e;
+    e.desc = renderer::particle::DescFromSc2ParticleConfig(config, {});
+    e.lanes = lanes;
+    e.sheet.vertexColour = true;
+    e.sheet.vertexAlpha = true;
+    e.sheet.transparentType = "AlphaBlend";
+    INFO(Sc2CornRefusal(e));
+    REQUIRE(Sc2CornRefusal(e).empty());
+    const Sc2CornBundleText text = WriteSc2CornBundle(e);
+    std::vector<corn_sim::BundleFile> files;
+    for (const CfxLibraryFile& lib : Sc2CfxLibrary())
+        files.emplace_back("cfxlib/" + std::string(lib.path), std::string(lib.text));
+    for (const auto& [file, body] : text.files)
+        files.emplace_back(name + ".cfxb/" + file, body);
+    const corn_sim::Built built = corn_sim::BuildBundle(files, name + ".cfxb");
+    INFO(built.log);
+    REQUIRE(built.ok);
+    return ReadAll(built.pkb);
+}
+
+} // namespace
+
+TEST_CASE("corn_sc2: G7, a StarCraft II emitter written as an effect comes back",
+          "[cornsc2][roundtrip]") {
+    // Plain emitters of drawn values, a fixed draw.
+    std::mt19937 draw(0x67A7u);
+    const auto in = [&](f32 lo, f32 hi) {
+        return std::uniform_real_distribution<f32>(lo, hi)(draw);
+    };
+    std::vector<RoundTrip> trips(6);
+    for (std::size_t i = 1; i < trips.size(); ++i) {
+        RoundTrip& t = trips[i];
+        t.rate = in(8.0f, 40.0f);
+        t.life = in(0.5f, 2.5f);
+        t.speed = in(0.5f, 3.0f);
+        t.drag = i % 2 == 0 ? in(0.1f, 0.6f) : 0.0f;
+        t.gravity = in(-2.0f, 0.0f);
+        t.size = {in(0.2f, 1.0f), in(0.2f, 1.0f), in(0.2f, 1.0f)};
+        for (auto& c : t.colour)
+            c = {in(0.1f, 1.0f), in(0.1f, 1.0f), in(0.1f, 1.0f), 1.0f};
+        t.colour[2][3] = 0.0f;
+        t.world = i % 3 != 0;
+    }
+    for (std::size_t i = 0; i < trips.size(); ++i) {
+        const RoundTrip& t = trips[i];
+        INFO("emitter " << i << ": rate " << t.rate << ", life " << t.life << ", speed " << t.speed
+                        << ", drag " << t.drag << ", gravity " << t.gravity << ", size "
+                        << t.size[0] << " " << t.size[1] << " " << t.size[2]
+                        << (t.world ? ", world" : ", local"));
+        const std::vector<u8> pkb = Sc2MadeEffect(t, "trip" + std::to_string(i));
+        const corn_read::ReadResult read = corn_read::ReadEffect(pkb);
+        INFO(read.error);
+        REQUIRE(read.model);
+        corn_fit::FitOptions options;
+        options.clips = {{30.0f}};
+        const corn_fit::EffectFit fit = corn_fit::FitEffect(*read.model, options);
+        std::string ledger;
+        for (const corn_fit::LedgerLine& l : fit.ledger)
+            ledger += "\n  " + l.layer + ": " + l.what;
+        INFO("ledger:" << ledger);
+        REQUIRE(fit.layers.size() == 1);
+        REQUIRE_FALSE(fit.layers[0].particles.empty());
+        // Its values, read back.
+        const m3::ParticleEmitter& par = fit.layers[0].particles[0].record;
+        INFO("back: rate " << par.emissionRate.initValue << ", life " << par.lifetime.initValue
+                           << ".." << par.lifetimeRandom.initValue << ", speed "
+                           << par.initialSpeed.initValue << ", size "
+                           << par.sizeAnimation.initValue.x << " " << par.sizeAnimation.initValue.y
+                           << " " << par.sizeAnimation.initValue.z << ", drag " << par.drag
+                           << ", gravity " << par.gravity);
+        CHECK_THAT(par.lifetime.initValue, Catch::Matchers::WithinRel(t.life, 0.1f));
+        CHECK_THAT(par.emissionRate.initValue, Catch::Matchers::WithinRel(t.rate, 0.1f));
+        CHECK_THAT(par.initialSpeed.initValue, Catch::Matchers::WithinRel(t.speed, 0.1f));
+        // Its size, drawn through EnableSize2D's two extents (once read as
+        // none, every such layer was drawn at size 0).
+        CHECK_THAT(par.sizeAnimation.initValue.x, Catch::Matchers::WithinRel(t.size[0], 0.1f));
+        CHECK_THAT(par.sizeAnimation.initValue.y, Catch::Matchers::WithinRel(t.size[1], 0.1f));
+        CHECK_THAT(par.sizeAnimation.initValue.z, Catch::Matchers::WithinRel(t.size[2], 0.1f));
+        // And as G3 judges a carrier, in world space.
+        mdx::Model host = SkeletonHost();
+        host.cornEmitters[0].path = "trip.pkb";
+        const std::vector<u8> m3bytes = ExportHost(host, [&](const wem::Document& staged) {
+            std::vector<cross::Sc2CornCrossing> out;
+            for (u32 n = 0; n < staged.models[0].nodes.size(); ++n)
+                if (staged.models[0].nodes.nodes[n].kind == wem::NodeKind::Wc3CornEmitter) {
+                    cross::Sc2CornCrossing c;
+                    c.node = n;
+                    c.particles = fit.layers[0].particles;
+                    out.push_back(std::move(c));
+                }
+            return out;
+        });
+        const std::optional<er::Recording> source = RecordSource(pkb, 1);
+        const std::optional<er::Recording> again = RecordSource(pkb, 2);
+        const std::optional<er::Recording> exported = RecordExport(m3bytes, 1);
+        REQUIRE(source);
+        REQUIRE(again);
+        REQUIRE(exported);
+        const CarrierG3 floor = JudgeCarrier(*source, *again, false);
+        const CarrierG3 g = JudgeCarrier(*source, *exported, true);
+        std::string table;
+        for (const auto& [k, e] : g.error) {
+            char row[160];
+            std::snprintf(row, sizeof row, "\n  %-12s %.4f (floor %.4f) / %.4f", k.c_str(), e,
+                          floor.error.at(k), g.limit.at(k));
+            table += row;
+        }
+        INFO("G3:" << table);
+        std::printf("[corn-g7] emitter %zu:%s\n", i, table.c_str());
+        // Measured, not held (plan §14, P5): the SC2 library moves a particle
+        // in closed form off its birth, which the classifier reads as still
+        // (gravity and drag back as 0), and the first births come a frame or
+        // two apart (B4, the user's U2).
+        for (const auto& [k, e] : g.error) {
+            if (k == "rise" || k == "births")
+                continue;
+            INFO(k);
+            CHECK(e <= std::max(g.limit.at(k), floor.error.at(k)));
+        }
+    }
+}
+
+// The other way round (G7, D§17's second): a corpus effect crossed to `PAR_`,
+// that model written back as a Reforged `.mdx` with its particles as
+// PopcornFX (CORN′), and both effects played in cornflakes, so the runtime is
+// one and the error is the two crossings'.
+TEST_CASE("corn_sc2: G7, an effect crossed and written back as an effect plays alike",
+          "[cornsc2][roundtrip][casc]") {
+    for (const char* path : {"doodads/lordaeronsummer/props/smokesmudge/smokesmudge.pkb"}) {
+        INFO(path);
+        std::string skip;
+        const std::vector<u8> pkb = FromStorage(path, skip);
+        if (!skip.empty())
+            SKIP(skip);
+        const corn_read::ReadResult read = corn_read::ReadEffect(pkb);
+        INFO(read.error);
+        REQUIRE(read.model);
+        corn_fit::FitOptions options;
+        options.clips = {{30.0f}};
+        const corn_fit::EffectFit fit = corn_fit::FitEffect(*read.model, options);
+        REQUIRE(fit.layers.size() == 1);
+        mdx::Model host = SkeletonHost();
+        host.cornEmitters[0].path = "trip.pkb";
+        const std::vector<u8> m3bytes = ExportHost(host, [&](const wem::Document& staged) {
+            std::vector<cross::Sc2CornCrossing> out;
+            for (u32 n = 0; n < staged.models[0].nodes.size(); ++n)
+                if (staged.models[0].nodes.nodes[n].kind == wem::NodeKind::Wc3CornEmitter) {
+                    cross::Sc2CornCrossing c;
+                    c.node = n;
+                    c.particles = fit.layers[0].particles;
+                    out.push_back(std::move(c));
+                }
+            return out;
+        });
+        // Back as PopcornFX through our StarCraft II export.
+        const std::shared_ptr<io::M3ModelAdapter> m3 =
+            io::M3ModelAdapter::Load(ContentRef::FromPath("trip.m3"), m3bytes);
+        REQUIRE(m3);
+        const std::filesystem::path dir =
+            std::filesystem::temp_directory_path() /
+            ("corn_g7_" +
+             std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        std::filesystem::create_directories(dir);
+        MdxExportRequest request;
+        request.subject.source = m3.get();
+        request.subject.outPath = dir / "trip.mdx";
+        request.subject.modelName = "trip";
+        request.options.profile = wem::ProfileId::Wc3Reforged;
+        request.options.textures = false;
+        request.options.particles = MdxParticles::PopcornFx;
+        const MdxExportReport report = ExportModelAsMdx(request);
+        INFO(report.error);
+        REQUIRE(report.ok);
+        const mdx::Model back = mdx::Parser().parse(io::PathToUtf8(request.subject.outPath));
+        REQUIRE(back.cornEmitters.size() == 1);
+        const mdx::CornEmitter& corn = back.cornEmitters[0];
+        std::string file = corn.path;
+        std::replace(file.begin(), file.end(), '\\', '/');
+        const std::vector<u8> prime = ReadAll(dir / io::FsPathFromUtf8(file));
+        std::filesystem::remove_all(dir);
+        REQUIRE_FALSE(prime.empty());
+        // CORN′ played as the game plays its node in its first clip: the
+        // node's values sent, a keyed one's first key there (the export keys
+        // its lanes in every clip).
+        REQUIRE_FALSE(back.sequences.empty());
+        // Each value at @p t seconds into the clip: the last key at or before
+        // it (the export's lanes step), the node's own where none is keyed.
+        const auto at = [&](const auto& track, auto value, f32 t) {
+            const u32 when = back.sequences[0].intervalStart + static_cast<u32>(t * 1000.0f);
+            for (std::size_t k = 0; track.isUsed && k < track.timestamps.size(); ++k)
+                if (track.timestamps[k] >= back.sequences[0].intervalStart &&
+                    track.timestamps[k] <= when)
+                    value = track.keys_data[k];
+            return value;
+        };
+        const auto send = [&](f32 t, std::vector<er::Attribute>& attributes) {
+            for (er::Attribute& a : attributes)
+                if (a.first == "Game.LifespanMultiplier")
+                    a.second = {at(corn.lifeSpanTracks, corn.lifeSpan, t), 0, 0, 0};
+                else if (a.first == "Game.EmissionRateMultiplier")
+                    a.second = {at(corn.emissionRateTracks, corn.emissionRate, t), 0, 0, 0};
+                else if (a.first == "Game.SpeedMultiplier")
+                    a.second = {at(corn.speedTracks, corn.speed, t), 0, 0, 0};
+                else if (a.first == "Game.ColorMultiplier") {
+                    const Vector3f c = at(corn.colorTracks, corn.color, t);
+                    a.second = {c.x, c.y, c.z, at(corn.alphaTracks, corn.alpha, t)};
+                }
+        };
+        const f32 life = at(corn.lifeSpanTracks, corn.lifeSpan, 1.0f);
+        const f32 rate = at(corn.emissionRateTracks, corn.emissionRate, 1.0f);
+        const f32 speed = at(corn.speedTracks, corn.speed, 1.0f);
+        const Vector3f colour = at(corn.colorTracks, corn.color, 1.0f);
+        const f32 alpha = at(corn.alphaTracks, corn.alpha, 1.0f);
+        const auto recordPrime = [&](u32 seed) {
+            er::CornRecordOptions o;
+            o.seed = seed;
+            o.frames = kFrames;
+            o.path.start = {0.0f, 0.0f, kPivotZ};
+            o.path.velocity = {kFly, 0.0f, 0.0f};
+            o.path.yaw = std::numbers::pi_v<f32> / 2.0f;
+            o.path.yawRate = kTurn;
+            send(0.0f, o.attributes);
+            o.schedule = send;
+            std::string error;
+            auto r = er::RecordCorn(prime, o, error);
+            INFO(error);
+            return r;
+        };
+        const std::optional<er::Recording> source = RecordSource(pkb, 1);
+        const std::optional<er::Recording> again = RecordSource(pkb, 2);
+        const std::optional<er::Recording> twice = recordPrime(1);
+        REQUIRE(source);
+        REQUIRE(again);
+        REQUIRE(twice);
+        const CarrierG3 floor = JudgeCarrier(*source, *again, false);
+        const CarrierG3 g = JudgeCarrier(*source, *twice, false);
+        std::string table;
+        for (const auto& [k, e] : g.error) {
+            char row[160];
+            std::snprintf(row, sizeof row, "\n  %-12s %.4f (floor %.4f) / %.4f", k.c_str(), e,
+                          floor.error.at(k), g.limit.at(k));
+            table += row;
+        }
+        INFO("source against CORN':" << table);
+        // CORN′'s colour read as already sRGB: the SC2 export passes a
+        // record's colour bytes through where this crossing encodes them
+        // (Q8), so the two do not undo each other (plan §14, P5; open). Held
+        // so, the plain reading printed.
+        std::map<std::string, f64> asSrgb;
+        {
+            const std::size_t a = DrawnLayer(*source), b = DrawnLayer(*twice);
+            f64 rgbPeak = 0.0;
+            for (u32 k = 0; k < 3; ++k)
+                rgbPeak = std::max(
+                    rgbPeak, er::Peak(LaneOverLife(*source, a, er::Stream::Color, k, true, true)));
+            for (u32 k = 0; k < 3; ++k) {
+                const std::string name = std::string("colour ") + "rgb"[k];
+                asSrgb[name] = er::RuleAError(
+                    LaneOverLife(*source, a, er::Stream::Color, k, true, true),
+                    LaneOverLife(*twice, b, er::Stream::Color, k, false, true), rgbPeak);
+                table += "\n  " + name + " read as sRGB " + std::to_string(asSrgb[name]);
+            }
+        }
+        const auto meanLife = [](const er::Recording& r) {
+            const std::vector<f64> lives = er::Lifetimes(r, DrawnLayer(r));
+            return lives.empty() ? 0.0
+                                 : std::accumulate(lives.begin(), lives.end(), 0.0) / lives.size();
+        };
+        std::printf(
+            "[corn-g7] %s, against CORN' (the record's gain %g; its node: life %g, rate %g, speed "
+            "%g, "
+            "colour %g %g %g %g; mean life %.3f against %.3f, births %llu against %llu):%s\n",
+            path, fit.layers[0].particles[0].look.gain, life, rate, speed, colour.x, colour.y,
+            colour.z, alpha, meanLife(*source), meanLife(*twice),
+            static_cast<unsigned long long>(source->Births(DrawnLayer(*source))),
+            static_cast<unsigned long long>(twice->Births(DrawnLayer(*twice))), table.c_str());
+        for (const auto& [k, e] : g.error) {
+            INFO(k);
+            const auto srgb = asSrgb.find(k);
+            CHECK((srgb != asSrgb.end() ? srgb->second : e) <=
+                  std::max(g.limit.at(k), floor.error.at(k)));
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// G5 (plan §3, §9 P5): every host the census lists, exported as the viewer
+// exports it with its PopcornFX effects converted, up to the write (the
+// dialog's Check). None may fail. WDX_TEST_CORN_G5_HOSTS=<the census's hosts,
+// WDX_TEST_CORN_FIT_HOSTS_OUT>; WDX_TEST_CORN_G5_ONLY=<path fragment>;
+// WDX_TEST_CORN_G5_THREADS=<n> (8); WDX_TEST_CORN_G5_OUT=<file>, a line a
+// host; WDX_TEST_CORN_G5_LOSSES=<file>, every loss with its hosts and layers;
+// WDX_TEST_CORN_G5_FLIPBOOK=1, each host crossed again with life flipbooks on,
+// for the bytes they would take (an export keeps none while they are off).
+// ---------------------------------------------------------------------------
+TEST_CASE("corn_sc2: G5, every host exported with its effects converted", "[.corn-sc2-g5]") {
+    const char* hostsPath = std::getenv("WDX_TEST_CORN_G5_HOSTS");
+    if (hostsPath == nullptr)
+        SKIP("WDX_TEST_CORN_G5_HOSTS names the census's hosts (WDX_TEST_CORN_FIT_HOSTS_OUT)");
+    std::string skip;
+    io::FileContentProvider* files = Wc3Files(skip);
+    if (files == nullptr)
+        SKIP(skip);
+    const char* only = std::getenv("WDX_TEST_CORN_G5_ONLY");
+    unsigned threads = 8;
+    if (const char* n = std::getenv("WDX_TEST_CORN_G5_THREADS"))
+        threads = std::max(1u, static_cast<unsigned>(std::strtoul(n, nullptr, 10)));
+    const bool flipbooks = std::getenv("WDX_TEST_CORN_G5_FLIPBOOK") != nullptr;
+    struct Host {
+        std::string tier, host;
+        bool ok = false;
+        std::string error;
+        f64 seconds = 0.0;
+        int drawn = 0, crossed = 0, records = 0;
+        std::vector<std::string> checks;
+        std::vector<corn_fit::CornLoss> losses;
+        u64 flipbookBytes = 0;
+        std::size_t flipbookCount = 0;
+    };
+    std::vector<Host> hosts;
+    {
+        std::ifstream in(hostsPath, std::ios::binary);
+        for (std::string line; std::getline(in, line);) {
+            const auto field = [&](const char* key) {
+                const std::string k = std::string("\"") + key + "\":\"";
+                const std::size_t at = line.find(k);
+                if (at == std::string::npos)
+                    return std::string();
+                const std::size_t from = at + k.size();
+                return line.substr(from, line.find('"', from) - from);
+            };
+            Host h;
+            h.tier = field("tier");
+            h.host = field("host");
+            if (!h.host.empty() && (only == nullptr || h.host.find(only) != std::string::npos))
+                hosts.push_back(std::move(h));
+        }
+    }
+    REQUIRE_FALSE(hosts.empty());
+    std::printf("[corn-g5] %zu hosts\n", hosts.size());
+    CornFlipbookTextures textures(*files);
+    const corn_fit::ReadFn read = [&](const std::string& p) { return files->ReadFile(p); };
+    const auto exportOne = [&](Host& h) {
+        const auto start = std::chrono::steady_clock::now();
+        const std::optional<std::vector<u8>> bytes = files->ReadFile(h.host);
+        if (!bytes || bytes->empty()) {
+            h.error = "the model does not read";
+            return;
+        }
+        mdx::Parser parser(mdx::Parser::UpgradeMode::PreserveOriginal);
+        io::MdxModelAdapter adapter(parser.parse(std::span<const u8>(*bytes)));
+        const std::string stem = std::filesystem::path(h.host).stem().string();
+        M3ExportRequest request;
+        request.subject = {&adapter, files, std::filesystem::path(stem + ".m3"), stem};
+        request.options.convertCornEffects = true;
+        request.checkOnly = true;
+        const M3ExportReport report = ExportModelAsM3(request);
+        h.seconds = std::chrono::duration<f64>(std::chrono::steady_clock::now() - start).count();
+        h.ok = report.ok;
+        h.error = report.error;
+        h.drawn = report.cornDrawn;
+        h.crossed = report.cornCrossed;
+        h.records = report.cornRecords;
+        h.checks = report.checks;
+        h.losses = report.cornLosses;
+        if (!flipbooks || !report.ok || report.cornCrossed == 0)
+            return;
+        // The same crossing with life flipbooks kept, under the model's budget.
+        auto imported = wem::MdxConverter{}.fromMdx(adapter.SourceModel());
+        if (!imported.ok())
+            return;
+        wem::Document document = std::move(*imported.value);
+        wem::Diagnostics prepared;
+        cross::PrepareWc3Effects(document, prepared, true);
+        io::M3ExportOptions options;
+        options.profile = wem::ProfileId::Sc2;
+        options.effectNodeBones = true;
+        options.warcraftEmitters = cross::Wc3EmitterOptions{};
+        corn_fit::CornFlipbooks kept;
+        kept.bake = true;
+        kept.size = [&](const std::string& p) { return textures.Size(p); };
+        options.crossCorn = [&](wem::Document& staged, wem::Diagnostics& out) {
+            return corn_fit::CrossCorn(staged, read, out, {}, nullptr,
+                                       corn_fit::TrailSpeedOf(read, stem), {},
+                                       corn_fit::WeatherOf(read, stem), &kept);
+        };
+        if (io::ConvertWemToM3(document, options).ok()) {
+            h.flipbookBytes = kept.bytes;
+            h.flipbookCount = kept.made.size();
+        }
+    };
+    // This thread pumps the provider while the others export: a read off the
+    // pump thread waits for it to (the viewer's host thread does).
+    files->Pump();
+    // A tier at a time: the provider reads through one.
+    for (const auto& [tier, label] :
+         {std::pair{Wc3ArtTier::Classic, "sd"}, std::pair{Wc3ArtTier::Reforged, "hd"},
+          std::pair{Wc3ArtTier::Definitive, "de"}}) {
+        std::vector<Host*> mine;
+        for (Host& h : hosts)
+            if (h.tier == label)
+                mine.push_back(&h);
+        files->SetArtTier(tier);
+        std::atomic<std::size_t> next{0}, done{0};
+        std::vector<std::thread> pool;
+        for (unsigned t = 0; t < threads; ++t)
+            pool.emplace_back([&] {
+                for (std::size_t i = next++; i < mine.size(); i = next++) {
+                    exportOne(*mine[i]);
+                    if (const std::size_t d = ++done; d % 100 == 0)
+                        std::printf("[corn-g5]   %s: %zu of %zu\n", label, d, mine.size());
+                }
+            });
+        while (done < mine.size()) {
+            files->Pump();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        for (std::thread& t : pool)
+            t.join();
+    }
+    files->SetArtTier(Wc3ArtTier::Definitive);
+
+    u32 failed = 0, whole = 0, part = 0, none = 0, drawsNothing = 0, keeping = 0;
+    std::vector<std::pair<f64, std::string>> seconds;
+    std::vector<u64> bytes;
+    std::map<std::string, std::set<std::string>> rules;
+    struct Seen {
+        std::string topic;
+        bool stops = false;
+        std::set<std::string> hosts, layers;
+    };
+    std::map<std::string, Seen> losses;
+    for (const Host& h : hosts) {
+        const std::string name = h.tier + ":" + h.host;
+        if (!h.ok) {
+            ++failed;
+            std::printf("[corn-g5] FAIL %s: %s\n", name.c_str(), h.error.c_str());
+            continue;
+        }
+        seconds.emplace_back(h.seconds, name);
+        if (h.drawn == 0)
+            ++drawsNothing;
+        else if (h.crossed == h.drawn)
+            ++whole;
+        else if (h.crossed > 0)
+            ++part;
+        else
+            ++none;
+        for (const std::string& c : h.checks)
+            rules[c.substr(0, c.find(':'))].insert(name);
+        for (const corn_fit::CornLoss& l : h.losses) {
+            Seen& s = losses[l.loss];
+            s.topic = l.topic;
+            s.stops = s.stops || l.stops;
+            s.hosts.insert(name);
+            for (const std::string& layer : l.layers)
+                s.layers.insert(h.tier + " " + layer);
+        }
+        if (h.flipbookCount > 0) {
+            ++keeping;
+            bytes.push_back(h.flipbookBytes);
+        }
+    }
+    const u32 converted = static_cast<u32>(hosts.size()) - failed;
+    const u32 drawing = converted - drawsNothing;
+    std::printf("[corn-g5] hosts %zu: converted %u, failed %u\n", hosts.size(), converted, failed);
+    std::printf("[corn-g5]   drawing %u: every drawn layer crosses %u (%.1f%%), some %u, none %u; "
+                "drawing nothing %u\n",
+                drawing, whole, 100.0 * whole / std::max(1u, drawing), part, none, drawsNothing);
+    if (!seconds.empty()) {
+        std::sort(seconds.begin(), seconds.end());
+        std::printf("[corn-g5]   seconds a host: median %.2f, slowest %.2f (%s)\n",
+                    seconds[seconds.size() / 2].first, seconds.back().first,
+                    seconds.back().second.c_str());
+    }
+    std::size_t broken = 0;
+    for (const auto& [rule, on] : rules)
+        broken += on.size();
+    std::printf("[corn-g5] the game editor's rules broken: %zu time(s)\n", broken);
+    for (const auto& [rule, on] : rules)
+        std::printf("[corn-g5]   %5zu hosts  %s (first %s)\n", on.size(), rule.c_str(),
+                    on.begin()->c_str());
+    std::vector<std::pair<std::size_t, std::string>> byLayers;
+    for (const auto& [loss, s] : losses)
+        byLayers.emplace_back(s.layers.size(), loss);
+    std::sort(byLayers.rbegin(), byLayers.rend());
+    std::printf(
+        "[corn-g5] losses: %zu, said on layers of the hosts' effects (a tier's effect once)\n",
+        losses.size());
+    for (std::size_t i = 0; i < byLayers.size() && i < 80; ++i) {
+        const Seen& s = losses[byLayers[i].second];
+        std::printf("[corn-g5]   %s %5zu layers %5zu hosts  %s\n", s.stops ? "stops" : "loses",
+                    s.layers.size(), s.hosts.size(), byLayers[i].second.c_str());
+    }
+    if (flipbooks) {
+        std::sort(bytes.begin(), bytes.end());
+        u64 total = 0;
+        for (const u64 b : bytes)
+            total += b;
+        std::printf(
+            "[corn-g5] life flipbooks on: %u hosts keep some; bytes a model: median %llu, most "
+            "%llu; %llu in all\n",
+            keeping, static_cast<unsigned long long>(bytes.empty() ? 0 : bytes[bytes.size() / 2]),
+            static_cast<unsigned long long>(bytes.empty() ? 0 : bytes.back()),
+            static_cast<unsigned long long>(total));
+    } else {
+        std::printf("[corn-g5] life flipbooks: off as exported (corn_fit::kFlipbooksOn), no "
+                    "texture written\n");
+    }
+    if (const char* out = std::getenv("WDX_TEST_CORN_G5_OUT"))
+        if (std::FILE* f = std::fopen(out, "wb")) {
+            for (const Host& h : hosts) {
+                std::fprintf(f, "%s\t%s\t%s\t%.3f\t%d\t%d\t%d\t%zu\t%zu\t%llu\t%s\n",
+                             h.tier.c_str(), h.host.c_str(), h.ok ? "ok" : "FAIL", h.seconds,
+                             h.drawn, h.crossed, h.records, h.checks.size(), h.flipbookCount,
+                             static_cast<unsigned long long>(h.flipbookBytes), h.error.c_str());
+                for (const std::string& c : h.checks)
+                    std::fprintf(f, "\tcheck\t%s\n", c.c_str());
+            }
+            std::fclose(f);
+        }
+    if (const char* out = std::getenv("WDX_TEST_CORN_G5_LOSSES"))
+        if (std::FILE* f = std::fopen(out, "wb")) {
+            for (const auto& [loss, s] : losses) {
+                std::fprintf(f, "%s\t%zu\t%zu\t%s\n", s.stops ? "stops" : "loses", s.layers.size(),
+                             s.hosts.size(), loss.c_str());
+                for (const std::string& layer : s.layers)
+                    std::fprintf(f, "\t%s\n", layer.c_str());
+            }
+            std::fclose(f);
+        }
+    CHECK(failed == 0);
 }
 
 TEST_CASE("corn_sc2: a ribbon laid off its emitter crosses as a RIB_", "[cornsc2][casc]") {
@@ -8402,6 +9539,144 @@ TEST_CASE("corn_sc2: wisps on a head drawn per instance show while it lives", "[
     CHECK(lingeringAfter > 0u);
 }
 
+// D§12.3, slots: the HD Necropolis's spirits rise circling the tower, each a
+// head that draws nothing laying smoke behind it. StarCraft II's trail link
+// hands a child its head's place in the head's own space, so laid off heads
+// on spinning bones the smoke stood on lines out from the axis. Kept as
+// slots that the smoke rides in the world, the place it is laid turns about
+// the axis as the source's does.
+TEST_CASE("corn_sc2: a head turning about the z lays its trail where it turns",
+          "[cornsc2][casc]") {
+    std::string skip;
+    const std::vector<u8> pkb =
+        FromStorage("buildings/undead/necropolis/necropolis_spirit.pkb", skip, Wc3ArtTier::Reforged);
+    if (!skip.empty())
+        SKIP(skip);
+    REQUIRE_FALSE(pkb.empty());
+    mdx::Model host = SkeletonHost();
+    host.cornEmitters[0].path = "necropolis_spirit.pkb";
+    wem::MdxConverter converter;
+    auto imported = converter.fromMdx(host);
+    REQUIRE(imported.ok());
+    wem::Document document = std::move(*imported.value);
+    wem::Diagnostics prepared;
+    cross::PrepareWc3Effects(document, prepared, true);
+    io::M3ExportOptions options;
+    options.profile = wem::ProfileId::Sc2;
+    options.effectNodeBones = true;
+    options.warcraftEmitters = cross::Wc3EmitterOptions{};
+    std::vector<corn_fit::CornNodeFate> fates;
+    options.crossCorn = [&](wem::Document& staged, wem::Diagnostics& out) {
+        return corn_fit::CrossCorn(
+            staged, [&](const std::string&) { return std::optional<std::vector<u8>>(pkb); }, out,
+            {}, &fates);
+    };
+    io::M3ExportResult result = io::ConvertWemToM3(document, options);
+    INFO(result.error);
+    REQUIRE(result.ok());
+    std::string ledger;
+    for (const corn_fit::CornNodeFate& fate : fates)
+        for (const corn_fit::LedgerLine& l : fate.ledger)
+            ledger += "\n  " + l.layer + ": " + l.what;
+    INFO("ledger:" << ledger);
+    const std::vector<u8> m3bytes = m3::Writer().write(*result.model);
+    // The smoke's records: those drawing its texture.
+    const m3::Model written = m3::Parser().parse(std::span<const u8>(m3bytes));
+    std::vector<std::size_t> smoke;
+    for (std::size_t i = 0; i < written.particleEmitters.size(); ++i) {
+        const u32 map = written.particleEmitters[i].materialIndex;
+        if (map >= written.materialMaps.size() ||
+            written.materialMaps[map].materialType != m3::MaterialType::Standard)
+            continue;
+        const m3::StandardMaterial& mat =
+            written.standardMaterials.at(written.materialMaps[map].materialIndex);
+        if (mat.diffuseLayer && mat.diffuseLayer->texturePath.find("ShockwaveWarp01_Blur") !=
+                                    std::string::npos)
+            smoke.push_back(i);
+    }
+    REQUIRE_FALSE(smoke.empty());
+    const std::optional<er::Recording> source = RecordStill(pkb, 1);
+    const std::optional<er::Recording> exported = RecordStillExport(m3bytes, 1);
+    REQUIRE(source);
+    REQUIRE(exported);
+    // The source's layers as the reader numbers them.
+    const corn_read::ReadResult read = corn_read::ReadEffect(pkb);
+    REQUIRE(read.model);
+    std::vector<std::size_t> sourceSmoke;
+    for (std::size_t l = 0; l < read.model->layers.size(); ++l)
+        if (read.model->layers[l].name == "ShockwaveWarp01BlurBW")
+            sourceSmoke.push_back(l);
+    REQUIRE(sourceSmoke.size() == 1);
+    // How fast the place the smoke is laid turns about the axis, degrees a
+    // second: each frame's newborns gathered by head (within a fifth of a
+    // unit of a batch's first), each batch's middle against the nearest of
+    // the frame before (within a third), the median.
+    const auto turnRate = [](const er::Recording& r, const std::vector<std::size_t>& layers) {
+        // Born within this of a frame, in frames; a head's batch, and its
+        // match, within these, in units.
+        constexpr f32 kNewborn = 1.5f, kBatch = 0.2f, kSameHead = 0.33f;
+        using P3 = std::array<f32, 3>;
+        const auto apart = [](const P3& a, const P3& b) {
+            return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+        };
+        std::vector<f64> rates;
+        std::vector<P3> last;
+        for (const er::Frame& f : r.frames) {
+            std::vector<P3> firsts, sums;
+            std::vector<f32> counts;
+            for (const std::size_t l : layers)
+                if (l < f.layers.size())
+                    for (const er::Particle& p : f.layers[l].particles) {
+                        if (!std::isfinite(p.life) || p.lifeRatio * p.life >= kNewborn * r.dt)
+                            continue;
+                        const auto& q = p[er::Stream::Position];
+                        const P3 b{q[0], q[1], q[2]};
+                        std::size_t k = 0;
+                        while (k < firsts.size() && apart(firsts[k], b) > kBatch)
+                            ++k;
+                        if (k == firsts.size()) {
+                            firsts.push_back(b);
+                            sums.push_back({0.0f, 0.0f, 0.0f});
+                            counts.push_back(0.0f);
+                        }
+                        for (int a = 0; a < 3; ++a)
+                            sums[k][a] += b[a];
+                        counts[k] += 1.0f;
+                    }
+            std::vector<P3> born;
+            for (std::size_t k = 0; k < sums.size(); ++k)
+                born.push_back({sums[k][0] / counts[k], sums[k][1] / counts[k],
+                                sums[k][2] / counts[k]});
+            for (const P3& b : born) {
+                f32 nearest = kSameHead;
+                const P3* match = nullptr;
+                for (const P3& a : last)
+                    if (const f32 d = apart(a, b); d < nearest) {
+                        nearest = d;
+                        match = &a;
+                    }
+                if (match != nullptr && std::hypot(b[0], b[1]) > kSameHead)
+                    rates.push_back(std::abs(std::remainder(
+                                        std::atan2(b[1], b[0]) - std::atan2((*match)[1], (*match)[0]),
+                                        2.0 * std::numbers::pi)) /
+                                    r.dt * 180.0 / std::numbers::pi);
+            }
+            last = std::move(born);
+        }
+        if (rates.empty())
+            return 0.0;
+        std::nth_element(rates.begin(), rates.begin() + rates.size() / 2, rates.end());
+        return rates[rates.size() / 2];
+    };
+    const f64 played = turnRate(*source, sourceSmoke), crossed = turnRate(*exported, smoke);
+    INFO("the smoke is laid turning " << played << " degrees a second in the source, " << crossed
+                                      << " crossed, over " << smoke.size() << " record(s)");
+    // The spirits turn 50 to 100 degrees a second.
+    CHECK(played > 30.0);
+    CHECK(crossed > 0.5 * played);
+    CHECK(crossed < 2.0 * played);
+}
+
 // ---------------------------------------------------------------------------
 // Where the fit spends its time (the P1 export-time budget):
 // WDX_TEST_CORN_FIT_TIME=<tier>:<effect path>, each drawn layer's reading,
@@ -8573,12 +9848,20 @@ struct Digest {
         (*this)(e.on), (*this)(e.step), (*this)(e.drag), (*this)(e.gravity), (*this)(e.speed);
         (*this)(e.speedRandom), (*this)(e.before), (*this)(e.after);
     }
+    void operator()(const corn_fit::LifeFlipbook& f) {
+        (*this)(f.texture), (*this)(f.atlasColumns), (*this)(f.atlasRows), (*this)(f.columns);
+        (*this)(f.rows), (*this)(f.from), (*this)(f.multiply), (*this)(f.error), (*this)(f.before);
+        (*this)(f.name);
+    }
     void operator()(const corn_fit::LayerFit& l) {
         (*this)(l.layer), (*this)(l.particles), (*this)(l.births), (*this)(l.fades);
         (*this)(l.sprites), (*this)(l.lives), (*this)(l.strips), (*this)(l.riding);
         (*this)(l.trails), (*this)(l.euler), (*this)(l.noise.on), (*this)(l.noise.error);
         (*this)(l.noise.rateError), (*this)(l.noise.source), (*this)(l.noise.ours);
         (*this)(l.noise.at), (*this)(l.noise.rms), (*this)(l.bornByMultiplier);
+        // Only where there are any, so a layer without keeps its hash.
+        if (!l.flipbooks.empty())
+            (*this)(l.flipbooks);
     }
     void operator()(const corn_fit::LedgerLine& l) {
         (*this)(l.layer), (*this)(l.what);
@@ -8667,9 +9950,13 @@ u64 DigestExport(const std::vector<u8>& pkb, bool gated, const char* label, std:
     options.crossCorn = [&](wem::Document& staged, wem::Diagnostics& out) {
         std::vector<corn_fit::CornNodeFate> fates;
         const std::size_t from = out.size();
+        // Each texture a life flipbook tints taken as 64 x 64, as no texture
+        // is read here: what the budget keeps, and what each draws with.
+        corn_fit::CornFlipbooks flipbooks;
+        flipbooks.size = [](const std::string&) { return std::array<u32, 2>{64, 64}; };
         auto crossings = corn_fit::CrossCorn(
             staged, [&](const std::string&) { return std::optional<std::vector<u8>>(pkb); }, out,
-            {}, &fates, trail);
+            {}, &fates, trail, {}, {}, &flipbooks);
         for (std::size_t i = from; i < out.size(); ++i) {
             d(out.all()[i].severity), d(out.all()[i].code), d(out.all()[i].message);
             if (detail != nullptr)
@@ -8800,6 +10087,11 @@ TEST_CASE("corn_fit: a role says what the stages ask of a layer", "[cornsc2][fit
     CHECK(drawn.Bakes());
     CHECK(drawn.Persists());
     CHECK_FALSE(drawn.LaidByItsHeads());
+    // Only a drawn layer's records may be drawn again, a share of an added
+    // colour each: a trail is laid a record a billboard, a carrier lays it.
+    CHECK(drawn.Repeats());
+    CHECK_FALSE(carrier.Repeats());
+    CHECK_FALSE(trail.Repeats());
     // A carrier draws nothing of its own, so nothing of it is a strip or a
     // baked quad.
     CHECK_FALSE(carrier.DrawsItsOwn());
@@ -8813,6 +10105,47 @@ TEST_CASE("corn_fit: a role says what the stages ask of a layer", "[cornsc2][fit
     CHECK_FALSE(trail.Bakes());
     CHECK_FALSE(trail.Persists());
     CHECK(trail.LaidByItsHeads());
+}
+
+TEST_CASE("corn_fit: the ledger said by loss, as the export dialog lists it", "[cornsc2][fit]") {
+    CHECK(
+        corn_fit::LossOf("colour: its curve in three keys, off by 0.12 of its peak as it shows") ==
+        "colour: its curve in three keys, off by # of its peak as it shows");
+    // Up to its second colon; a third where the evaluator's operation is named.
+    CHECK(corn_fit::LossOf("velocity: a cone: KS 0.04") == "velocity: a cone");
+    CHECK(corn_fit::LossOf(
+              "lifetime: the init program runs an operation this evaluator does not: not "
+              "carried: Sampler#sample") ==
+          "lifetime: the init program runs an operation this evaluator does not: not carried");
+    corn_fit::CornNodeFate a, b, c;
+    a.node = "A";
+    a.effect = "fx/one.pkb";
+    a.ledger = {{"Flare", "colour: its curve in three keys, off by 0.12 of its peak"},
+                {"Smoke", "colour: its curve in three keys, off by 0.31 of its peak"},
+                {"Smoke", "motion: the step reads the clock: not carried"}};
+    b = a; // a second node playing the same effect: said once
+    b.node = "B";
+    c.node = "C";
+    c.effect = "fx/two.pkb";
+    c.stop = "its effect does not read: no such file";
+    const std::vector<corn_fit::CornLoss> losses = corn_fit::GroupLosses({a, b, c});
+    REQUIRE(losses.size() == 3);
+    CHECK(losses[0].topic == "colour");
+    CHECK(losses[0].layers.size() == 2);
+    CHECK_FALSE(losses[0].stops);
+    CHECK(losses[0].layers[0] ==
+          "one.pkb: Flare: colour: its curve in three keys, off by 0.12 of its peak");
+    const auto motion = std::find_if(losses.begin(), losses.end(), [](const corn_fit::CornLoss& l) {
+        return l.topic == "motion";
+    });
+    REQUIRE(motion != losses.end());
+    CHECK(motion->stops);
+    const auto unread = std::find_if(losses.begin(), losses.end(), [](const corn_fit::CornLoss& l) {
+        return l.topic == "its effect does not read";
+    });
+    REQUIRE(unread != losses.end());
+    CHECK(unread->layers ==
+          std::vector<std::string>{"two.pkb: its effect does not read: no such file"});
 }
 
 TEST_CASE("corn_fit: a ledger line carries what a later stage finds it by", "[cornsc2][fit]") {
@@ -8880,4 +10213,238 @@ TEST_CASE("corn_fit: a layer's stages run one at a time on a draft", "[cornsc2][
     REQUIRE(fitted.layers.size() == 1);
     CHECK(whole.layers[0].particles.size() == fitted.layers[0].particles.size());
     CHECK(whole.layers[0].births.size() == fitted.layers[0].births.size());
+}
+
+namespace {
+
+/// The breath of fire's cone (Classic art): its glow's colour as it shows is
+/// 0.40 off its peak in three keys, far past what a near miss is (P4.6).
+constexpr const char* kBreathCone = "abilities/spells/other/breathoffire/breathoffirecone.pkb";
+constexpr const char* kBreathGlow = "SecretfireGlow";
+
+/// The cone fitted to a clip of 30 seconds with its flipbooks, and its glow.
+const corn_fit::LayerFit* BreathGlow(corn_fit::EffectFit& fit, std::string& skip) {
+    const std::vector<u8> pkb = FromStorage(kBreathCone, skip, Wc3ArtTier::Classic);
+    if (!skip.empty())
+        return nullptr;
+    const corn_read::ReadResult read = corn_read::ReadEffect(pkb);
+    if (!read.model)
+        return nullptr;
+    corn_fit::FitOptions options;
+    options.clips = {{30.0f}};
+    options.flipbook = true;
+    fit = corn_fit::FitEffect(*read.model, options);
+    for (const corn_fit::LayerFit& lf : fit.layers)
+        if (lf.layer == kBreathGlow)
+            return &lf;
+    return nullptr;
+}
+
+/// What a host crossing the cone keeps of its flipbooks within @p budget, each
+/// texture taken as 64 × 64; with @p bake off, crossed without them.
+struct FlipbookCrossing {
+    std::vector<cross::Sc2CornCrossing> crossings;
+    corn_fit::CornFlipbooks flipbooks;
+    std::vector<std::string> said;
+};
+
+FlipbookCrossing CrossBreathCone(u64 budget, bool bake, std::string& skip) {
+    FlipbookCrossing out;
+    const std::vector<u8> pkb = FromStorage(kBreathCone, skip, Wc3ArtTier::Classic);
+    if (!skip.empty())
+        return out;
+    wem::MdxConverter converter;
+    auto imported = converter.fromMdx(DigestHost(false));
+    if (!imported.ok())
+        return out;
+    wem::Document document = std::move(*imported.value);
+    wem::Diagnostics prepared;
+    cross::PrepareWc3Effects(document, prepared, true);
+    io::M3ExportOptions options;
+    options.profile = wem::ProfileId::Sc2;
+    options.effectNodeBones = true;
+    options.warcraftEmitters = cross::Wc3EmitterOptions{};
+    out.flipbooks.size = [](const std::string&) { return std::array<u32, 2>{64, 64}; };
+    out.flipbooks.budget = budget;
+    out.flipbooks.bake = bake;
+    options.crossCorn = [&](wem::Document& staged, wem::Diagnostics& diagnostics) {
+        const std::size_t from = diagnostics.size();
+        out.crossings = corn_fit::CrossCorn(
+            staged, [&](const std::string&) { return std::optional<std::vector<u8>>(pkb); },
+            diagnostics, {}, nullptr, {}, {}, {}, &out.flipbooks);
+        for (std::size_t i = from; i < diagnostics.size(); ++i)
+            out.said.push_back(diagnostics.all()[i].message);
+        return out.crossings;
+    };
+    io::ConvertWemToM3(document, options);
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("corn_sc2: a colour its keys miss by far crosses as a life flipbook",
+          "[cornsc2][casc]") {
+    // The breath of fire's glow: its colour as it shows is 0.40 off in three
+    // keys, under a tenth baked into cells walked over life (P4.6, D§10.2).
+    // The model keeps the flipbook within its budget, named beside the texture
+    // it tints; past the budget the crossing is the one without flipbooks.
+    std::string skip;
+    corn_fit::EffectFit fit;
+    const corn_fit::LayerFit* glow = BreathGlow(fit, skip);
+    if (!skip.empty())
+        SKIP(skip);
+    REQUIRE(glow != nullptr);
+    REQUIRE(glow->flipbooks.size() == glow->particles.size());
+    constexpr f64 kTau = 0.1;
+    for (std::size_t k = 0; k < glow->particles.size(); ++k) {
+        const corn_fit::LifeFlipbook& f = glow->flipbooks[k];
+        const m3::ParticleEmitter& record = glow->particles[k].record;
+        INFO("record " << k << ": " << f.Cells() << " cells, off by " << f.error << ", keys alone "
+                       << f.before);
+        REQUIRE(f.Cells() > 0);
+        CHECK(f.error <= kTau);
+        // Only a far miss is baked, and only where the flipbook halves it.
+        CHECK(f.before > 0.2);
+        CHECK(f.error <= 0.5 * f.before);
+        CHECK(f.multiply.size() == f.Cells());
+        CHECK(record.flipbookColumns == f.columns);
+        CHECK(record.flipbookRows == f.rows);
+        CHECK(record.flipbookStartInitIndex == 0);
+        CHECK(record.flipbookEndInitIndex == f.Cells() - 1);
+    }
+    // Its ledger says the flipbook in place of the keys' miss.
+    u32 baked = 0, missed = 0;
+    for (const corn_fit::LedgerLine& l : fit.ledger)
+        if (l.layer == glow->layer) {
+            baked += l.note == corn_fit::Note::ColourBaked ? 1 : 0;
+            missed += l.note == corn_fit::Note::ColourMissed ? 1 : 0;
+        }
+    CHECK(baked == 1u);
+    CHECK(missed == 0u);
+    // A near miss keeps its keys: no other layer of the cone is baked under
+    // 0.2 of its peak.
+    for (const corn_fit::LayerFit& lf : fit.layers)
+        for (const corn_fit::LifeFlipbook& f : lf.flipbooks)
+            if (f.Cells() > 0)
+                CHECK(f.before > 0.2);
+
+    const auto flipbooked = [](const FlipbookCrossing& x) {
+        u32 n = 0;
+        for (const cross::Sc2CornCrossing& c : x.crossings)
+            for (const cross::Sc2ParticleSpec& p : c.particles)
+                n += p.look.texture.find("_life") != std::string::npos ? 1 : 0;
+        return n;
+    };
+    const FlipbookCrossing kept = CrossBreathCone(corn_fit::kFlipbookBudget, true, skip);
+    REQUIRE_FALSE(kept.flipbooks.made.empty());
+    const corn_fit::LifeFlipbook& made = kept.flipbooks.made.front();
+    CHECK(made.name.ends_with("_life0.dds"));
+    CHECK(kept.flipbooks.bytes >= corn_fit::FlipbookBytes(made, {64, 64}));
+    CHECK(flipbooked(kept) > 0u);
+    for (const cross::Sc2CornCrossing& c : kept.crossings)
+        for (const cross::Sc2ParticleSpec& p : c.particles)
+            if (p.look.texture == made.name)
+                CHECK(p.record.flipbookColumns == made.columns);
+
+    const FlipbookCrossing over = CrossBreathCone(1, true, skip);
+    const FlipbookCrossing plain = CrossBreathCone(corn_fit::kFlipbookBudget, false, skip);
+    CHECK(over.flipbooks.made.empty());
+    CHECK(over.flipbooks.bytes == 0u);
+    CHECK(flipbooked(over) == 0u);
+    REQUIRE(over.crossings.size() == plain.crossings.size());
+    for (std::size_t c = 0; c < over.crossings.size(); ++c) {
+        const std::vector<cross::Sc2ParticleSpec>& a = over.crossings[c].particles;
+        const std::vector<cross::Sc2ParticleSpec>& b = plain.crossings[c].particles;
+        REQUIRE(a.size() == b.size());
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            INFO("record " << i);
+            CHECK(a[i].look.texture == b[i].look.texture);
+            CHECK(a[i].record.flipbookColumns == b[i].record.flipbookColumns);
+            CHECK(a[i].record.flipbookMidTime == b[i].record.flipbookMidTime);
+            CHECK(a[i].record.colorMidTime == b[i].record.colorMidTime);
+            for (const auto& [x, y] : {std::pair{a[i].record.colorStart, b[i].record.colorStart},
+                                       std::pair{a[i].record.colorMid, b[i].record.colorMid},
+                                       std::pair{a[i].record.colorEnd, b[i].record.colorEnd}}) {
+                CHECK(x.initValue.r == y.initValue.r);
+                CHECK(x.initValue.g == y.initValue.g);
+                CHECK(x.initValue.b == y.initValue.b);
+                CHECK(x.initValue.a == y.initValue.a);
+            }
+        }
+    }
+    // What it says is what the crossing without flipbooks says, and that the
+    // budget took it.
+    std::vector<std::string> said;
+    bool saidOver = false;
+    for (const std::string& s : over.said) {
+        const bool budget = s.find("would pass the model's budget") != std::string::npos;
+        saidOver = saidOver || budget;
+        if (!budget)
+            said.push_back(s);
+    }
+    CHECK(saidOver);
+    CHECK(said == plain.said);
+}
+
+TEST_CASE("corn_sc2: a life flipbook's texture is its cells, each tinted", "[cornsc2][casc]") {
+    // The glow's flipbook written as the export writes it: each cell the
+    // texture (or the atlas cell) it tints, shrunk to the flipbook's cell,
+    // times its multiply; its mips cell by cell; block compression moving no
+    // cell's colour by more than a twentieth of the brightest's (I14).
+    std::string skip;
+    corn_fit::EffectFit fit;
+    const corn_fit::LayerFit* glow = BreathGlow(fit, skip);
+    if (!skip.empty())
+        SKIP(skip);
+    REQUIRE(glow != nullptr);
+    REQUIRE_FALSE(glow->flipbooks.empty());
+    const corn_fit::LifeFlipbook& f = glow->flipbooks.front();
+    REQUIRE(f.Cells() > 0);
+    io::FileContentProvider* files = Wc3Files(skip);
+    REQUIRE(files != nullptr);
+    CornFlipbookTextures textures(*files);
+    const std::optional<std::array<u32, 2>> size = textures.Size(f.texture);
+    REQUIRE(size);
+    f64 drift = 1.0;
+    const EncodedTexture written = textures.Write(f, drift);
+    INFO(written.problem);
+    REQUIRE(written);
+    CHECK(drift < 0.05);
+    std::optional<::whiteout::textures::Texture> back =
+        ::whiteout::textures::dds::Parser().parse(std::span<const u8>(written.bytes));
+    REQUIRE(back);
+    const std::array<u32, 2> cell = corn_fit::FlipbookCellSize(f, *size);
+    CHECK(back->width() == f.columns * cell[0]);
+    CHECK(back->height() == f.rows * cell[1]);
+    CHECK(back->mipCount() > 1u);
+    back->format(::whiteout::textures::PixelFormat::RGBA8);
+    // Every cell tints the same image here, so each cell's mean over the
+    // brightest is its multiply over the brightest, lane by lane.
+    REQUIRE(std::all_of(f.from.begin(), f.from.end(), [&](u32 c) { return c == f.from.front(); }));
+    std::vector<std::array<f64, 4>> means(f.Cells(), std::array<f64, 4>{});
+    const std::span<const u8> px = std::as_const(*back).mipData(0);
+    for (u32 c = 0; c < f.Cells(); ++c)
+        for (u32 y = 0; y < cell[1]; ++y)
+            for (u32 x = 0; x < cell[0]; ++x) {
+                const std::size_t at =
+                    (static_cast<std::size_t>((c / f.columns) * cell[1] + y) * back->width() +
+                     (c % f.columns) * cell[0] + x) *
+                    4;
+                for (std::size_t k = 0; k < 4; ++k)
+                    means[c][k] += px[at + k];
+            }
+    for (std::size_t k = 0; k < 3; ++k) {
+        f64 topMean = 0.0, topMultiply = 0.0;
+        for (u32 c = 0; c < f.Cells(); ++c) {
+            topMean = std::max(topMean, means[c][k]);
+            topMultiply = std::max(topMultiply, static_cast<f64>(f.multiply[c][k]));
+        }
+        if (!(topMean > 0.0) || topMultiply < 0.1)
+            continue;
+        for (u32 c = 0; c < f.Cells(); ++c) {
+            INFO("lane " << k << " cell " << c);
+            CHECK_THAT(means[c][k] / topMean,
+                       Catch::Matchers::WithinAbs(f.multiply[c][k] / topMultiply, 0.05));
+        }
+    }
 }

@@ -23,6 +23,7 @@
 // file is the loop they hang off.
 // ============================================================================
 
+#include "corn_fit/losses.h"
 #include "export_common.h"
 #include "export_options.h"
 
@@ -61,7 +62,11 @@ struct M3ExportReport : ConversionReport {
     /// The PopcornFX effects crossed (`convertCornEffects`): `PAR_` written,
     /// and a line per effect saying how much of it crosses.
     int cornRecords = 0;
+    /// Their nodes' drawn layers, and of them those that cross.
+    int cornDrawn = 0, cornCrossed = 0;
     std::vector<std::string> cornEffects;
+    /// Their ledgers by loss (P5): what each loss costs, and on which layers.
+    std::vector<corn_fit::CornLoss> cornLosses;
     /// The game editor's rules the written model breaks (`m3::CheckEditorRules`),
     /// each "rule: what is wrong and what fixes it". Empty when all hold.
     std::vector<std::string> checks;

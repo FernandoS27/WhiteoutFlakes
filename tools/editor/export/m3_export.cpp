@@ -5,6 +5,7 @@
 #include "pose_stage_physics.h"
 
 #include "corn_fit.h"
+#include "corn_flipbook_texture.h"
 
 #include "color_math.h"
 #include "d3_surface_bake.h"
@@ -98,18 +99,18 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
 /// A PopcornFX renderer's texture as `corn_fit::RippleSpacing` reads it: its
 /// light in 33 rings from the centre to the edge, an added sprite's colour
 /// times alpha, a blended one's alpha, one that never reads alpha its colour.
-/// Each texture read once, from any thread.
-corn_fit::SpriteProfile CornSpriteProfile(io::IContentProvider& provider) {
+/// @p paths are read here, on the export's thread: the fit asks from threads
+/// of its own, and a read off the provider's pump thread waits for that
+/// thread to pump, which a headless export's never does while the fit runs.
+/// A path not among them is read when asked.
+corn_fit::SpriteProfile CornSpriteProfile(io::IContentProvider& provider,
+                                          const std::vector<std::string>& paths) {
     struct Memo {
         std::mutex mutex;
+        std::map<std::string, std::optional<tx::Texture>> decoded;
         std::map<std::pair<std::string, corn_read::Blend>, std::optional<std::vector<f64>>> read;
     };
-    return [&provider, memo = std::make_shared<Memo>()](
-               const std::string& path, corn_read::Blend blend) -> std::optional<std::vector<f64>> {
-        std::lock_guard lock(memo->mutex);
-        if (const auto it = memo->read.find({path, blend}); it != memo->read.end())
-            return it->second;
-        std::optional<std::vector<f64>>& out = memo->read[{path, blend}];
+    const auto decode = [&provider](const std::string& path) -> std::optional<tx::Texture> {
         // As the export names it: without the mod a renderer bakes in.
         std::string readable = path;
         const std::string lower = export_text::Lower(path);
@@ -118,10 +119,26 @@ corn_fit::SpriteProfile CornSpriteProfile(io::IContentProvider& provider) {
             readable = path.substr(mod + 7);
         TextureDecode decoded = ReadDecodedTexture(provider, ContentRefForKey(readable));
         if (!decoded.texture || decoded.texture->width() == 0 || decoded.texture->height() == 0)
-            return out;
+            return std::nullopt;
         decoded.texture->format(tx::PixelFormat::RGBA8);
-        const u32 w = decoded.texture->width(), h = decoded.texture->height();
-        const std::span<const u8> px = decoded.texture->mipData(0);
+        return std::move(decoded.texture);
+    };
+    auto memo = std::make_shared<Memo>();
+    for (const std::string& path : paths)
+        memo->decoded.emplace(path, decode(path));
+    return [decode, memo](const std::string& path,
+                          corn_read::Blend blend) -> std::optional<std::vector<f64>> {
+        std::lock_guard lock(memo->mutex);
+        if (const auto it = memo->read.find({path, blend}); it != memo->read.end())
+            return it->second;
+        std::optional<std::vector<f64>>& out = memo->read[{path, blend}];
+        auto texture = memo->decoded.find(path);
+        if (texture == memo->decoded.end())
+            texture = memo->decoded.emplace(path, decode(path)).first;
+        if (!texture->second)
+            return out;
+        const u32 w = texture->second->width(), h = texture->second->height();
+        const std::span<const u8> px = texture->second->mipData(0);
         constexpr int kRings = 32;
         std::vector<f64> sum(kRings + 1, 0.0), count(kRings + 1, 0.0);
         for (u32 y = 0; y < h; ++y)
@@ -1246,6 +1263,17 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     std::vector<corn_fit::CornNodeFate> cornFates;
     for (const auto& [path, index] : cornTextures)
         cornTextureNames.emplace(path, document.textures[index].path);
+    // A colour its keys miss is baked into a life flipbook (P4.6): the fit
+    // decides it inside the conversion, past the plan, so its texture is
+    // written once the model exists. Without textures written, none is kept.
+    std::optional<CornFlipbookTextures> flipbookTextures;
+    corn_fit::CornFlipbooks cornFlipbooks;
+    if (convertCorn && options.textures) {
+        flipbookTextures.emplace(*subject.provider);
+        cornFlipbooks.size = [&flipbookTextures](const std::string& path) {
+            return flipbookTextures->Size(path);
+        };
+    }
 
     // Unconditional: it also puts emitter nodes back under their parents, which
     // their bones need whether or not anything rides them.
@@ -1276,20 +1304,25 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         // A trail laid by distance is fitted to the speeds the game flies the
         // model at, its gaps judged on its sprite's own light (D§7.4); a
         // weather effect is lifted to the height the game's weather gives it.
+        std::vector<std::string> spritePaths;
+        for (const auto& [path, index] : cornTextures)
+            spritePaths.push_back(path);
         if (convertCorn)
-            m3Options.crossCorn = [&readGame, &cornTextureNames, &cornFates,
+            m3Options.crossCorn = [&readGame, &cornTextureNames, &cornFates, &cornFlipbooks,
                                    trail = corn_fit::TrailSpeedOf(readGame, subject.modelName),
                                    weather = corn_fit::WeatherOf(readGame, subject.modelName),
-                                   sprite = CornSpriteProfile(*subject.provider)](
+                                   sprite = CornSpriteProfile(*subject.provider, spritePaths)](
                                       wem::Document& staged, wem::Diagnostics& out) {
                 cornFates.clear();
+                cornFlipbooks.made.clear();
+                cornFlipbooks.bytes = 0;
                 return corn_fit::CrossCorn(
                     staged, readGame, out,
                     [&](const std::string& path) {
                         const auto it = cornTextureNames.find(path);
                         return it != cornTextureNames.end() ? it->second : path;
                     },
-                    &cornFates, trail, sprite, weather);
+                    &cornFates, trail, sprite, weather, &cornFlipbooks);
             };
     }
     m3Options.keepStagedDocument = source != nullptr;
@@ -1325,6 +1358,8 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         std::vector<std::pair<std::string, std::vector<const corn_fit::CornNodeFate*>>> byEffect;
         for (const corn_fit::CornNodeFate& f : cornFates) {
             report.cornRecords += static_cast<int>(f.records);
+            report.cornDrawn += static_cast<int>(f.drawn);
+            report.cornCrossed += static_cast<int>(f.crossed);
             auto it = std::find_if(byEffect.begin(), byEffect.end(),
                                    [&](const auto& e) { return e.first == f.effect; });
             if (it == byEffect.end())
@@ -1344,6 +1379,7 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
                         " drawn layers cross" + (f.stop.empty() ? "" : "; " + f.stop);
             report.cornEffects.push_back(std::move(line));
         }
+        report.cornLosses = corn_fit::GroupLosses(cornFates);
     }
 
     StateTargetVolume(restated, converted, *converted.model);
@@ -1378,6 +1414,29 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     if (options.textures)
         ExportTextures(request, chain.assetRoot, plans, baked, war3.get(), *converted.model,
                        report);
+    if (flipbookTextures)
+        for (const corn_fit::LifeFlipbook& flipbook : cornFlipbooks.made) {
+            f64 drift = 0.0;
+            const EncodedTexture made = flipbookTextures->Write(flipbook, drift);
+            if (!made || !WriteFileCreatingDirs(chain.assetRoot / io::FsPathFromUtf8(flipbook.name),
+                                                made.bytes)) {
+                report.diagnostics.warn(wem::DiagCode::Unspecified,
+                                        "the life flipbook '" + flipbook.name +
+                                            "' was not written" +
+                                            (made ? std::string() : ": " + made.problem));
+                ++report.textures.failed;
+                continue;
+            }
+            ++report.textures.exported;
+            // Block compression moving a cell's colour by more than this of its
+            // light is worth saying (I14: a bake is scored after the round trip).
+            constexpr f64 kDriftSaid = 0.05;
+            if (drift > kDriftSaid)
+                report.diagnostics.warn(wem::DiagCode::Unspecified,
+                                        "the life flipbook '" + flipbook.name +
+                                            "': block compression moves a cell's colour by " +
+                                            std::to_string(drift) + " of its light");
+        }
     if (cancelled())
         return report;
 

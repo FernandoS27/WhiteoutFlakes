@@ -32,14 +32,35 @@ void EmitRecords(LookDraft& d) {
     // the squirt. The centre goes to the lib in the effect's frame (the
     // document's basis, which the export turns with the model).
 
+    // An added colour summed (`SumColour`): the whole set again for each
+    // share, at the full rate, its colour that share's.
+    const std::size_t shares = std::max<std::size_t>(1, d.shares.size());
+    const bool summing = shares > 1 || !fit.summed.empty();
+    if (summing)
+        fit.summed.resize(fit.particles.size(), 1);
+    // A burst's residual on its material (`ClipResidual`), beside each record.
+    const bool residing = !d.residual.at.empty() || !fit.residuals.empty();
+    if (residing)
+        fit.residuals.resize(fit.particles.size());
+    // Its flipbook (`BakeFlipbook`), beside each record.
+    const bool baking = d.flipbook.Cells() > 0 || !fit.flipbooks.empty();
+    if (baking)
+        fit.flipbooks.resize(fit.particles.size());
     f64 before = 0.0;
     const std::size_t each = shape.shells.size() * masses.size();
-    for (std::size_t recordIndex = 0; recordIndex < each * spins.size(); ++recordIndex) {
+    const std::size_t set = each * spins.size();
+    for (std::size_t index = 0; index < set * shares; ++index) {
+        const std::size_t recordIndex = index % set;
+        if (recordIndex == 0)
+            before = 0.0;
         const std::size_t i = (recordIndex % each) / masses.size();
         const Shell& shell = shape.shells[i];
         const auto& [massLo, massHi, massWeight] = masses[recordIndex % masses.size()];
         const Spin& spin = spins[recordIndex / each];
         cross::Sc2ParticleSpec record = spec;
+        if (!d.shares.empty())
+            WriteColour(record.record, d.keys, d.shares[index / set],
+                        1.0 / static_cast<f64>(shares));
         record.spin = static_cast<f32>(spin.speed);
         const std::array<f64, 3> centre{shape.centre[0] + shell.at[0],
                                         shape.centre[1] + shell.at[1],
@@ -115,9 +136,22 @@ void EmitRecords(LookDraft& d) {
         births.rate = emitter.emissionRate.initValue;
         births.stopped = std::move(stop);
         KeyBirths(record, births, options.clips);
+        // Its residual where its births are the one burst it was read for.
+        bool burst = !d.residual.at.empty() && births.rate == 0.0f && births.period == 0.0 &&
+                     !births.squirts.empty();
+        for (const auto& [at, count] : births.squirts)
+            burst = burst && at == births.squirts.front().first;
+        if (burst)
+            KeyResidual(record, d.residual, births, options.clips);
+        if (residing)
+            fit.residuals.push_back(burst ? d.residual : Residual{});
+        if (baking)
+            fit.flipbooks.push_back(d.flipbook);
         fit.particles.push_back(std::move(record));
         fit.births.push_back(std::move(births));
         fit.fades.push_back(fade);
+        if (summing)
+            fit.summed.push_back(static_cast<u32>(shares));
     }
 }
 
@@ -168,6 +202,12 @@ void LayStrips(LookDraft& d) {
         fit.particles.resize(firstRecord);
         fit.births.resize(firstRecord);
         fit.fades.resize(firstRecord);
+        if (!fit.summed.empty())
+            fit.summed.resize(firstRecord);
+        if (!fit.residuals.empty())
+            fit.residuals.resize(firstRecord);
+        if (!fit.flipbooks.empty())
+            fit.flipbooks.resize(firstRecord);
         weights.resize(firstRecord);
     }
 }

@@ -193,8 +193,14 @@ bool LayerClassifier::ReadsOutside(StreamDraft& d) {
     if ((options_.riding && !options_.payload.empty()) ||
         (!options_.riding && !handed_.means.empty())) {
         refused &= ~kPayload;
-        if ((stream.depends & kPayload) != 0 && !options_.riding)
+        // Births take their own spawn's elements where the lifetime reads
+        // them; a step still reads the means.
+        if ((stream.depends & kPayload) != 0 && !options_.riding &&
+            (handed_.spawns.empty() ||
+             (evolve_ && (evolve_->StoreDepends(field) & kPayload) != 0))) {
             reading_.handedMeans = true;
+            reading_.handedFlying = handed_.flying;
+        }
     }
     if (options_.emitterAtRest && (stream.depends & refused) == kEmitter) {
         refused &= ~kEmitter;
@@ -445,6 +451,13 @@ bool LayerClassifier::IsLinePerParticle(StreamDraft& d) {
     }
     if (lines) {
         stream.form = Form::LinePerParticle;
+        // `lines` holds lane 0 alone: a wider stream (a colour) keeps its
+        // sampled births' rows too, as `PerParticle` does.
+        if (stream.width > 1) {
+            stream.at = grid;
+            for (std::size_t i = 0; i < options_.seeds && i < table.size(); ++i)
+                stream.rows.push_back(table[i]);
+        }
         return true;
     }
     stream.lines.clear();

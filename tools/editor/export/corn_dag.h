@@ -176,11 +176,17 @@ public:
         return kickTimes_;
     }
     /// One kick that hands a payload: its event, how many it spawned, and
-    /// each element by its name.
+    /// each element by its name (its first value). An element built to lerp
+    /// toward a second value is in `spread` too, each spawn's own (count of
+    /// them): at the spawn's place in its generator's step, as cornflakes
+    /// hands it.
     struct Handing {
         std::string event;
         u32 count = 0;
         std::unordered_map<std::string, Value> elements;
+        std::unordered_map<std::string, std::vector<Value>> spread;
+        /// Spawn @p k's @p name: its own where spread, else the element.
+        const Value* At(const std::string& name, u32 k) const;
     };
     /// The last run's kicks that hand a payload.
     const std::vector<Handing>& Handed() const {
@@ -227,10 +233,32 @@ private:
     std::vector<std::string> unsupported_;
     std::unordered_map<i64, u32> generated_; ///< generate/trigger key -> count
     std::unordered_map<i64, f64> cursors_;   ///< the same key -> its first spawn's cursor
+    /// The same key -> each spawn's place in the step, 0 to 1, as cornflakes
+    /// lerps a payload element by it (`generatorCursors`).
+    std::unordered_map<i64, std::vector<f64>> spreads_;
     std::unordered_map<std::string, u32> kicked_;
     std::unordered_map<std::string, f64> kickTimes_;
     /// `appendPayload` elements by event and index, until their kick.
     std::unordered_map<std::string, std::unordered_map<u32, Value>> pending_;
+    /// An element `buildPayloadElement` builds to lerp: its two values and
+    /// its generator's key, by the node that built it; and those
+    /// `appendPayload` stages, by event and index, until their kick.
+    struct Lerp {
+        Value a, b;
+        i64 key = -1;
+        bool unit = false; ///< A turn, kept of unit length (cornflakes' semantic 3 or 4).
+    };
+    std::unordered_map<i32, Lerp> built_;
+    std::unordered_map<std::string, std::unordered_map<u32, Lerp>> pendingLerps_;
+    /// @p lerp for each of @p count spawns, at its place in its generator's
+    /// step (the end where the generator places fewer).
+    std::vector<Value> Spread(const Lerp& lerp, u32 count) const;
+    /// What a kick of @p event that spawned @p count hands, from what
+    /// `appendPayload` staged for it.
+    void Hand(const std::string& event, u32 count);
+    /// `buildPayloadElement` at @p node: its lerp from @p a to @p b over the
+    /// spawns @p generated places, by its packed semantic.
+    void Build(i32 node, const Value& generated, const Value& a, const Value& b, f64 packed);
     std::vector<Handing> handed_;
     /// A spatial layer's staged place (`appendPayload`), until its `insert`.
     std::unordered_map<std::string, Value> staged_;
@@ -277,7 +305,8 @@ struct StreamReading {
     /// start high, change low, change high.
     std::vector<std::array<f64, 2>> lines;
     std::array<f64, 4> lineRange{};
-    /// PerParticle: each sampled birth's values at `at`.
+    /// PerParticle, and LinePerParticle wider than one lane: each sampled
+    /// birth's values at `at`.
     std::vector<std::vector<Lanes>> rows;
     /// A vector stream along the velocity state at every row of every
     /// particle, whatever its form (a billboard's axis, P1.13): its length
@@ -326,6 +355,9 @@ struct LifetimeReading {
     std::vector<f64> draws; ///< Each sampled birth's lifetime, sorted.
     bool classified = false;
     std::string why;
+    /// Read off what its spawners hand it, each birth its own spawn's
+    /// (`HandedPlaces::spawns`).
+    bool handed = false;
     /// With `ClassifyOptions::persist`, an immortal particle born at the
     /// effect's start: its drawn streams over its age repeat every `period`
     /// seconds once past their intro (0 when they settle), and the streams are
@@ -452,8 +484,10 @@ struct LayerReading {
     std::vector<StreamReading> streams; ///< One per renderer input field.
     MotionReading motion;
     /// A stream reads what its spawners hand it, read as its mean over their
-    /// kicks (`HandedPlaces::means`): each particle's own is lost.
+    /// kicks (`HandedPlaces::means`): each particle's own is lost. Read
+    /// flying where at rest they hand nothing (`HandedPlaces::flying`).
     bool handedMeans = false;
+    bool handedFlying = false;
 };
 
 struct ClassifyOptions {
@@ -500,9 +534,15 @@ struct HandedPlaces {
     bool turns = false;
     /// Every other element the kicks hand, by name: its mean over them.
     std::unordered_map<std::string, Value> means;
+    /// With @p perSpawn, each spawn's elements but its place and turn, in the
+    /// order handed: a birth takes the one at its index (`Birth`), its own
+    /// rather than their means.
+    std::vector<std::unordered_map<std::string, Value>> spawns;
+    /// Read flying: at rest its spawners hand nothing (a trail by distance).
+    bool flying = false;
 };
 HandedPlaces HandedDown(const corn_read::EffectModel& model, const corn_read::Layer& layer,
-                        u32 instances = 32, u32 depth = 0);
+                        u32 instances = 32, u32 depth = 0, bool perSpawn = false);
 
 /// The running indices @p layer's births are handed (`Scene::spawnIndex`),
 /// each as often as the runtime hands it: per seed, an instance of its
@@ -592,6 +632,19 @@ BakeReading ReadBake(const corn_read::EffectModel& model, const corn_read::Layer
                      const std::vector<std::string>& fields,
                      const std::vector<std::string>& angles = {}, f64 born = 0.0, f64 share = 1.0,
                      f64 speed = 9.0, u64 seed = 0x5EEDC0DEull, bool lenient = false);
+
+/// A layer that lives and dies read as @p count slots (D§12.3): the i-th
+/// sampled birth born @p gap seconds after the one before, from @p born, and
+/// again on the same draws each time it dies, so each field repeats over
+/// that birth's life, its loop. Read as `ReadBake` reads an immortal one's:
+/// `values` from the effect's start, its kicks a second as it lives (not at
+/// its birth or death), what they hand; `intro` set (the source's first are
+/// born one by one), and its kicks with the emitter moving at @p speed.
+/// Turbulence is sampled as the bake samples it.
+BakeReading ReadSlots(const corn_read::EffectModel& model, const corn_read::Layer& layer, u32 count,
+                      const std::vector<std::string>& fields, f64 gap, f64 born = 0.0,
+                      f64 share = 1.0, f64 speed = 9.0, u64 seed = 0x5EEDC0DEull,
+                      bool lenient = false);
 
 /// What the effect's stop does to @p layer's drawn colour @p field (D§14.4,
 /// the fade on stop): particles born at the start and stopped at different

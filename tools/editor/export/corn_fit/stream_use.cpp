@@ -15,6 +15,13 @@ std::string InputField(const corn_read::Renderer& renderer, u32 semantic,
     return {};
 }
 
+std::string SizeField(const corn_read::Renderer& r) {
+    std::string field = InputField(r, corn_read::kInputSize);
+    if (field.empty() && r.size2d)
+        field = InputField(r, corn_read::kInputSize2);
+    return field;
+}
+
 const corn_dag::StreamReading* StreamOf(const corn_dag::LayerReading& reading,
                                         const std::string& field) {
     for (const corn_dag::StreamReading& stream : reading.streams)

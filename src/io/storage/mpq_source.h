@@ -13,6 +13,7 @@
 #if WHITEOUT_HAS_MPQ
 
 #include <whiteout/storages/mpq/storage.h>
+#include <whiteout/utils/simple_thread_pool.h>
 
 #include <memory>
 
@@ -31,9 +32,13 @@ public:
     }
 
 private:
-    MpqSource(std::string file, whiteout::storages::mpq::Storage storage);
+    MpqSource(std::string file, std::shared_ptr<whiteout::utils::SimpleThreadPool> pool,
+              whiteout::storages::mpq::Storage storage);
 
     std::string file_;
+    // The storage points at the pool without owning it: declared first, so
+    // it is destroyed last.
+    std::shared_ptr<whiteout::utils::SimpleThreadPool> pool_;
     whiteout::storages::mpq::Storage storage_;
 };
 

@@ -1,0 +1,24 @@
+# How long the corn fitter's files and functions may be (CORN_FIT_REDESIGN.md §5.3).
+# Checked by `python scripts/corn-fit-budget.py check` and the `corn_fit_budget`
+# ctest. Without a line here a file may be 900 lines and a function, struct or
+# class 250.
+#
+# A line here is a ceiling: what was measured on 2026-11-18, when the check
+# landed. It goes down as the piece is cut up (§6 of the design names the phase
+# that does it) and is dropped once the piece is within the default. It is
+# raised only with the reason beside it.
+#
+#   file <path> <lines>
+#   item <path> <name> <lines>
+
+# ---- R9: a handler a call, in a table -----------------------------------------
+item tools/editor/export/corn_dag/evaluator_calls.cpp Evaluator::Call 417
+
+# ---- Not yet planned: each is one long reading, moved whole in R1 and R7 -------
+# Raised on 2026-11-18 by the clean-up pass, which named their numbers and
+# spelled out their locals: the declarations and the lines that wrapped for a
+# longer name are what they grew by (414, 300 and 285 before); no statement was
+# added. They go down when each is cut up as `Classify` was.
+item tools/editor/export/corn_dag/bake_read.cpp ReadBake 421
+item tools/editor/export/corn_fit/bake.cpp BakeSprites 332
+item tools/editor/export/corn_fit/orient.cpp Orient 316

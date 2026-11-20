@@ -313,10 +313,16 @@ ExportOutcome FinishM3(M3ExportRequest request, const ExportHooks& hooks) {
     // The PopcornFX effects: what each crosses, before the hundreds of
     // diagnostics that hold their ledgers.
     if (!report.cornEffects.empty()) {
-        outcome.summary.push_back(Format("PopcornFX: %d PAR_ and RIB_ from %zu effect(s)", report.cornRecords,
-                                         report.cornEffects.size()));
+        outcome.summary.push_back(Format(
+            "PopcornFX: %d PAR_ and RIB_ from %zu effect(s), %d of %d drawn layers cross",
+            report.cornRecords, report.cornEffects.size(), report.cornCrossed, report.cornDrawn));
         for (const std::string& line : report.cornEffects)
             outcome.summary.push_back("  " + line);
+        // The ledger by loss: the diagnostics say each line, this what each costs.
+        for (const corn_fit::CornLoss& loss : report.cornLosses)
+            outcome.summary.push_back(Format("  %s on %zu layer(s): %s",
+                                             loss.stops ? "stops" : "loses", loss.layers.size(),
+                                             loss.loss.c_str()));
     }
     if (options.textures)
         outcome.summary.push_back(Format("Textures: %d exported, %d skipped, %d failed, %d unused, %d in War3 (Mod), "
@@ -774,8 +780,8 @@ ExportRun ModelExportService::PrepareMdx(const std::filesystem::path& outPath, c
 
 // ExportMdx's twin: a `.mdx`, a `.m2` or a Diablo III `.app` converted through
 // WEM and written as `.m3`. See m3_export.h.
-std::optional<std::vector<std::string>> ModelExportService::CheckM3(const M3ExportOptions& options,
-                                                                    std::string& error) {
+std::optional<std::vector<std::string>> ModelExportService::CheckM3(
+    const M3ExportOptions& options, std::string& error, std::vector<corn_fit::CornLoss>* losses) {
     model::Actor* actor = playback_.FocusActor();
     auto* source = actor ? dynamic_cast<renderer::model::IModelSource*>(actor->animation.Source().get()) : nullptr;
     if (!source) {
@@ -797,6 +803,8 @@ std::optional<std::vector<std::string>> ModelExportService::CheckM3(const M3Expo
         error = report.error;
         return std::nullopt;
     }
+    if (losses != nullptr)
+        *losses = std::move(report.cornLosses);
     return std::move(report.checks);
 }
 

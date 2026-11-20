@@ -21,7 +21,6 @@ NoisePlan FitNoise(const corn_dag::MotionReading::Drift& drift, const std::vecto
     if (rows < 3 || peak <= 0.0 || lives.empty())
         return out;
     constexpr std::size_t kBirths = 96;
-    constexpr f64 kTau = 0.1;
     // The golden ratio's fraction, which spreads the births' phases evenly.
     constexpr f64 kGolden = 0.6180339887498949;
     // The edges tried: each step of this many over life.

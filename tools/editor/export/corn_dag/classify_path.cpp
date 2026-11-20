@@ -175,9 +175,10 @@ bool LayerClassifier::PathOf(std::size_t birth, const std::string& drawn, Partic
 // acceleration all share. A line or a fall is exact. An orbit about the
 // emitter's z is read as a turn of the particle's own and the law in the
 // frame turning with it (F8, D§12.2); any other path is carried as the
-// nearest law with its error. A path read off a clock that is the age
-// (@p ageClock) crosses only within Rule A, as it did not before.
-void LayerClassifier::ReadPath(const std::string& drawn, u32 positionBad, bool ageClock) {
+// nearest law with its error. A path read in place of a clock that is the
+// age, or of a state the step turns, crosses only within Rule A, as it did
+// not before.
+void LayerClassifier::ReadPath(const std::string& drawn, u32 positionBad, PathFor why) {
     if (const u32 offending = evolve_->StoreDepends(drawn) & positionBad; offending != 0) {
         motion_.why = StepReads(offending);
         return;
@@ -241,14 +242,15 @@ void LayerClassifier::ReadPath(const std::string& drawn, u32 positionBad, bool a
         motion_.why = "no velocity field feeds the position, and its path cannot be read";
         return;
     }
-    if (ageClock && !orbit && error > kRuleA) {
+    if (why != PathFor::NoVelocity && !orbit && error > kRuleA) {
         char line[200];
         char tried[48] = "";
         if (std::isfinite(orbitError))
             std::snprintf(tried, sizeof tried, "; as an orbit, %.3f", orbitError);
         std::snprintf(line, sizeof line,
-                      "the step reads the clock as the particle's age, and its path is no law "
-                      "within Rule A (off by %.3f of its travel%s)",
+                      "%s, and its path is no law within Rule A (off by %.3f of its travel%s)",
+                      why == PathFor::AgeClock ? "the step reads the clock as the particle's age"
+                                               : "the velocity step is not a scalar damping",
                       error, tried);
         motion_.why = line;
         return;

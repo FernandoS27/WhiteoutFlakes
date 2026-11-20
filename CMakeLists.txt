@@ -2126,6 +2126,7 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/mdx_export.cpp
     # "Export to M3": the same crossing pointed at StarCraft II.
     tools/editor/export/m3_export.cpp
+    tools/editor/export/corn_flipbook_texture.cpp
     # The clips an export dialog's Animations tab lists, named as each export names them.
     tools/editor/export/export_clips.cpp
     # The host physics a pose stage's bake steps (WEM_ANIMATION_RUNTIME_DESIGN.md
@@ -2179,6 +2180,7 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/corn_dag/evaluator_calls.cpp
     tools/editor/export/corn_dag/births.cpp
     tools/editor/export/corn_dag/bake_read.cpp
+    tools/editor/export/corn_dag/slot_read.cpp
     tools/editor/export/corn_dag/dag_fade.cpp
     tools/editor/export/corn_dag/classify_setup.cpp
     tools/editor/export/corn_dag/classify_window.cpp
@@ -2204,6 +2206,10 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/corn_fit/layer_emitter.cpp
     tools/editor/export/corn_fit/layer_looks.cpp
     tools/editor/export/corn_fit/look_colour.cpp
+    tools/editor/export/corn_fit/look_summed.cpp
+    tools/editor/export/corn_fit/look_residual.cpp
+    tools/editor/export/corn_fit/look_flipbook.cpp
+    tools/editor/export/corn_fit/flipbook_fit.cpp
     tools/editor/export/corn_fit/look_size.cpp
     tools/editor/export/corn_fit/look_trail.cpp
     tools/editor/export/corn_fit/look_texture.cpp
@@ -2227,6 +2233,7 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/corn_fit/spawn_read.cpp
     tools/editor/export/corn_fit/head_read.cpp
     tools/editor/export/corn_fit/bake.cpp
+    tools/editor/export/corn_fit/head_slots.cpp
     tools/editor/export/corn_fit/fade_read.cpp
     tools/editor/export/corn_fit/clip_keys.cpp
     tools/editor/export/corn_fit/game_data.cpp
@@ -2234,6 +2241,8 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/corn_fit/host_nodes.cpp
     tools/editor/export/corn_fit/host_clips.cpp
     tools/editor/export/corn_fit/host_cross.cpp
+    tools/editor/export/corn_fit/host_flipbooks.cpp
+    tools/editor/export/corn_fit/losses.cpp
     # The `.mdx` export's generated levels of detail: the simplifier the
     # ladder policy in `io::ConvertWemToMdx` is handed.
     tools/editor/export/lod_simplify.cpp

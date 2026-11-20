@@ -99,6 +99,9 @@ void PlanBakes(EffectDraft& fx) {
     fx.OnEach(heads, [&](std::size_t head) {
         bakes[head] = PlanBake(model, model.layers[head], team, options.trail.nominal / kWc3Units,
                                &bakeWhy[head]);
+        // Or one that lives and dies turning about the z, as slots.
+        if (!bakes[head])
+            bakes[head] = PlanSlots(model, model.layers[head], options.trail.nominal / kWc3Units);
     });
 }
 

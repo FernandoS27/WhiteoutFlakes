@@ -316,9 +316,12 @@ bool Evaluator::RunOnce(Fields& fields, const Scene& scene, Rng& rng) {
     unsupported_.clear();
     generated_.clear();
     cursors_.clear();
+    spreads_.clear();
     kicked_.clear();
     kickTimes_.clear();
     pending_.clear();
+    built_.clear();
+    pendingLerps_.clear();
     handed_.clear();
     staged_.clear();
     filed_.clear();

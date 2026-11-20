@@ -19,6 +19,7 @@
 // ============================================================================
 
 #include "export/archive_commit.h"
+#include "export/corn_fit/losses.h"
 #include "export/export_common.h"
 #include "export/export_options.h"
 #include "whiteout/flakes/types.h"
@@ -215,7 +216,10 @@ public:
     /// `ExportM3` run up to its write, nothing written: the rules of the game's
     /// editor the file would break (EDIT_MODE_SC2_PROFILE_PLAN.md S3.6). Empty
     /// when every one holds; nullopt, with @p error, when the export failed.
-    std::optional<std::vector<std::string>> CheckM3(const M3ExportOptions& options, std::string& error);
+    /// With @p losses, the PopcornFX ledger by loss (P5).
+    std::optional<std::vector<std::string>> CheckM3(
+        const M3ExportOptions& options, std::string& error,
+        std::vector<corn_fit::CornLoss>* losses = nullptr);
     ExportOutcome ExportGltf(const std::filesystem::path& outPath, const GltfExportOptions& options);
     ExportOutcome ExportObj(const std::filesystem::path& outPath, const ObjExportOptions& options);
     ExportOutcome ExportFbx(const std::filesystem::path& outPath, const FbxExportOptions& options);

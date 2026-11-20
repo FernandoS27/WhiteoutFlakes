@@ -15,6 +15,76 @@
 
 namespace whiteout::flakes::corn_dag {
 
+const Value* Evaluator::Handing::At(const std::string& name, u32 k) const {
+    if (const auto it = spread.find(name); it != spread.end() && k < it->second.size())
+        return &it->second[k];
+    const auto it = elements.find(name);
+    return it != elements.end() ? &it->second : nullptr;
+}
+
+std::vector<Value> Evaluator::Spread(const Lerp& lerp, u32 count) const {
+    const auto places = spreads_.find(lerp.key);
+    std::vector<Value> out;
+    for (u32 k = 0; k < count; ++k) {
+        const f64 t =
+            places != spreads_.end() && k < places->second.size() ? places->second[k] : 1.0;
+        Value v = lerp.a;
+        v.width = std::max(lerp.a.width, lerp.b.width);
+        f64 length = 0.0;
+        for (std::size_t lane = 0; lane < 4; ++lane) {
+            v.v[lane] = lerp.a.v[lane] + (lerp.b.v[lane] - lerp.a.v[lane]) * t;
+            length += v.v[lane] * v.v[lane];
+        }
+        constexpr u8 kTurnWidth = 4;
+        if (lerp.unit && v.width == kTurnWidth && length > 0.0)
+            for (f64& lane : v.v)
+                lane /= std::sqrt(length);
+        out.push_back(v);
+    }
+    return out;
+}
+
+void Evaluator::Build(i32 node, const Value& generated, const Value& a, const Value& b,
+                      f64 packed) {
+    // `dispatchBuildPayloadElement`: an element of semantic 0 hands its first
+    // value; any other lerps toward the second, each spawn at its place in
+    // the step; 3 and 4 keep a turn of unit length.
+    const u32 semantic = static_cast<u32>(packed) & 0xFFu;
+    constexpr u32 kTurnSemantic = 3, kOrientationSemantic = 4;
+    if (semantic != 0)
+        built_[node] = {a, b, static_cast<i64>(Lane(generated, 2)),
+                        semantic == kTurnSemantic || semantic == kOrientationSemantic};
+}
+
+void Evaluator::Hand(const std::string& event, u32 count) {
+    const auto p = pending_.find(event);
+    if (p == pending_.end())
+        return;
+    // What it hands its spawns, each element by its declared name.
+    if (count > 0) {
+        const std::string_view name =
+            std::string_view(event).substr(event.rfind("__e_", 0) == 0 ? 4 : 0);
+        const corn_read::EventDecl* decl = nullptr;
+        for (const corn_read::EventDecl& d : layer_.eventDecls)
+            if (d.name == name || d.name == event)
+                decl = &d;
+        Handing h{event, count, {}, {}};
+        const auto lerps = pendingLerps_.find(event);
+        for (const auto& [index, value] : p->second) {
+            if (decl == nullptr || index >= decl->payload.size())
+                continue;
+            h.elements[decl->payload[index]] = value;
+            if (lerps == pendingLerps_.end())
+                continue;
+            if (const auto lerp = lerps->second.find(index); lerp != lerps->second.end())
+                h.spread[decl->payload[index]] = Spread(lerp->second, count);
+        }
+        handed_.push_back(std::move(h));
+    }
+    pending_.erase(p);
+    pendingLerps_.erase(event);
+}
+
 Value Evaluator::Call(const DagNode& n, Fields& fields, const Scene& scene, Rng& rng) {
     const auto arg = [&](std::size_t k) -> const Value& {
         static const Value kZero{};
@@ -72,23 +142,7 @@ Value Evaluator::Call(const DagNode& n, Fields& fields, const Scene& scene, Rng&
                 const f64 at = cursor != cursors_.end() ? cursor->second : 0.0;
                 kickTimes_[n.object] = scene.dt * (program_.stage == "init" ? 1.0 : 1.0 - at);
             }
-            // What it hands its spawns, each element by its declared name.
-            if (const auto p = pending_.find(n.object); p != pending_.end()) {
-                if (count > 0) {
-                    const std::string_view name =
-                        std::string_view(n.object).substr(n.object.rfind("__e_", 0) == 0 ? 4 : 0);
-                    const corn_read::EventDecl* decl = nullptr;
-                    for (const corn_read::EventDecl& d : layer_.eventDecls)
-                        if (d.name == name || d.name == n.object)
-                            decl = &d;
-                    Handing h{n.object, count, {}};
-                    for (const auto& [index, value] : p->second)
-                        if (decl != nullptr && index < decl->payload.size())
-                            h.elements[decl->payload[index]] = value;
-                    handed_.push_back(std::move(h));
-                }
-                pending_.erase(p);
-            }
+            Hand(n.object, count);
             return out;
         }
         // A spatial layer stages a place (handle, place, payload id) and
@@ -106,7 +160,10 @@ Value Evaluator::Call(const DagNode& n, Fields& fields, const Scene& scene, Rng&
             return out;
         }
         if (c == "appendPayload" && n.args.size() >= 3) {
-            pending_[n.object][static_cast<u32>(Lane(arg(1), 0))] = arg(2);
+            const u32 index = static_cast<u32>(Lane(arg(1), 0));
+            pending_[n.object][index] = arg(2);
+            if (const auto built = built_.find(n.args[2]); built != built_.end())
+                pendingLerps_[n.object][index] = built->second;
             return arg(0);
         }
         if (c == "appendPayload" || c == "allocatePayload" || c == "insert")
@@ -118,14 +175,18 @@ Value Evaluator::Call(const DagNode& n, Fields& fields, const Scene& scene, Rng&
             u32 count = 0;
             f64 cursor = 1.0;
             const f64 t0 = scene.effectAge - scene.dt;
+            std::vector<f64> spread;
             for (const f32 t : s->eventTimes)
                 if (t >= t0 && t < scene.effectAge) {
-                    if (count++ == 0 && scene.dt > 0.0)
-                        cursor = std::min((t - t0) / scene.dt, 1.0);
+                    const f64 place = scene.dt > 0.0 ? std::min((t - t0) / scene.dt, 1.0) : 1.0;
+                    if (count++ == 0)
+                        cursor = place;
+                    spread.push_back(place);
                 }
             const i64 key = keys_++;
             generated_[key] = count;
             cursors_[key] = cursor;
+            spreads_[key] = std::move(spread);
             out = Vec({0.0, static_cast<f64>(count), static_cast<f64>(key)});
             out.integral = true;
             return out;
@@ -236,6 +297,7 @@ Value Evaluator::Call(const DagNode& n, Fields& fields, const Scene& scene, Rng&
         u32 count = 0;
         f64 newCarry = std::isfinite(carry) ? carry : 0.0;
         f64 cursor = 0.0;
+        std::vector<f64> spread;
         if (interval > 1e-12) {
             const f64 perStep = offset * (1.0 / interval);
             const f64 total = std::max(0.0, newCarry + perStep);
@@ -247,12 +309,16 @@ Value Evaluator::Call(const DagNode& n, Fields& fields, const Scene& scene, Rng&
                 const f64 start = std::isfinite(Lane(arg(3), 0)) ? Lane(arg(3), 0) : 0.0;
                 const f64 end = std::isfinite(Lane(arg(4), 0)) ? Lane(arg(4), 0) : 0.0;
                 cursor = start + (end - start) * std::min((1.0 - newCarry) / perStep, 1.0);
+                // Each spawn a step past the last, as cornflakes places it.
+                for (u32 k = 0; k < count; ++k)
+                    spread.push_back(std::min((k + 1.0 - newCarry) / perStep, 1.0));
             }
             newCarry = total - std::floor(total);
         }
         const i64 key = keys_++;
         generated_[key] = count;
         cursors_[key] = cursor;
+        spreads_[key] = std::move(spread);
         out = Vec({BitsOfFloat(newCarry), static_cast<f64>(prior + static_cast<i32>(count)),
                    static_cast<f64>(key)});
         out.integral = true;
@@ -263,6 +329,7 @@ Value Evaluator::Call(const DagNode& n, Fields& fields, const Scene& scene, Rng&
         const i64 key = keys_++;
         generated_[key] = fire;
         cursors_[key] = std::clamp(Lane(arg(1), 0), 0.0, 1.0);
+        spreads_[key] = std::vector<f64>(fire, cursors_[key]);
         out = Vec({0.0, static_cast<f64>(fire), static_cast<f64>(key)});
         out.integral = true;
         return out;
@@ -425,10 +492,12 @@ Value Evaluator::Call(const DagNode& n, Fields& fields, const Scene& scene, Rng&
                 return *v;
         return out;
     }
-    // An element as its kick hands it: its first value (a lerp toward the
-    // second over the spawns is not read).
-    if (c == "buildPayloadElement")
+    // An element as its kick hands it: its first value, and its lerp (`Build`).
+    if (c == "buildPayloadElement") {
+        if (const std::size_t at = n.args.size() >= 6 ? 5 : 3; n.args.size() >= 3)
+            Build(n.id, arg(0), arg(1), arg(2), n.args.size() > at ? Lane(arg(at), 0) : 1.0);
         return n.args.size() >= 2 ? arg(1) : out;
+    }
     Note("call " + c);
     return out;
 }
