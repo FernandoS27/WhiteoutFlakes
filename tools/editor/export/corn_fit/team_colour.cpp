@@ -2,6 +2,7 @@
 
 #include "team_colour.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
@@ -9,9 +10,18 @@ namespace whiteout::flakes::corn_fit {
 
 namespace {
 
-/// A colour stream's value at life fraction @p x, at its low draw or its high
-/// one; nothing for a form this does not compare.
-std::optional<Lanes> ValueAt(const corn_dag::StreamReading& stream, f64 x, bool high) {
+/// How many draws `ValueAt` compares @p stream at: its low and high one, or
+/// each sampled birth's row. Birth i is seed i in every reading, so a row
+/// stands beside the same row of a reading made with another team.
+std::size_t DrawsOf(const corn_dag::StreamReading& stream) {
+    return stream.rows.empty() ? 2 : stream.rows.size();
+}
+
+/// A colour stream's value at life fraction @p x, at its low draw (0) or its
+/// high one, or at sampled birth @p draw's row; nothing for a form this does
+/// not compare.
+std::optional<Lanes> ValueAt(const corn_dag::StreamReading& stream, f64 x, std::size_t draw) {
+    const bool high = draw != 0;
     switch (stream.form) {
     case Form::Constant:
         return stream.lo;
@@ -23,6 +33,24 @@ std::optional<Lanes> ValueAt(const corn_dag::StreamReading& stream, f64 x, bool 
         Lanes v = stream.At(x);
         for (f64& c : v)
             c *= high ? stream.hi[0] : stream.lo[0];
+        return v;
+    }
+    case Form::LinePerParticle:
+    case Form::PerParticle: {
+        if (draw >= stream.rows.size() || stream.rows[draw].size() != stream.at.size() ||
+            stream.at.empty())
+            return std::nullopt;
+        const std::vector<Lanes>& row = stream.rows[draw];
+        const auto it = std::upper_bound(stream.at.begin(), stream.at.end(), x);
+        if (it == stream.at.begin())
+            return row.front();
+        if (it == stream.at.end())
+            return row.back();
+        const std::size_t i = static_cast<std::size_t>(it - stream.at.begin());
+        const f64 u = (x - stream.at[i - 1]) / (stream.at[i] - stream.at[i - 1]);
+        Lanes v{};
+        for (std::size_t k = 0; k < 4; ++k)
+            v[k] = row[i - 1][k] + (row[i][k] - row[i - 1][k]) * u;
         return v;
     }
     default:
@@ -107,10 +135,11 @@ TeamReading TeamTimes(const corn_read::EffectModel& model, const corn_read::Laye
     constexpr u32 kLifeSteps = 20;
     constexpr f64 kTeamReaches = 1e-6;
     // The team reaches the colour when white and blue read apart.
+    const std::size_t draws = std::min(DrawsOf(*white), DrawsOf(*blue));
     for (u32 i = 0; i <= kLifeSteps && !out.reads; ++i)
-        for (const bool high : {false, true}) {
-            const auto w = ValueAt(*white, i / static_cast<f64>(kLifeSteps), high);
-            const auto b = ValueAt(*blue, i / static_cast<f64>(kLifeSteps), high);
+        for (std::size_t draw = 0; draw < draws; ++draw) {
+            const auto w = ValueAt(*white, i / static_cast<f64>(kLifeSteps), draw);
+            const auto b = ValueAt(*blue, i / static_cast<f64>(kLifeSteps), draw);
             for (std::size_t k = 0; k < 4 && w && b; ++k)
                 out.reads = out.reads || std::abs((*w)[k] - (*b)[k]) > kTeamReaches;
         }
@@ -121,11 +150,13 @@ TeamReading TeamTimes(const corn_read::EffectModel& model, const corn_read::Laye
         if (candidate.form != played.form)
             return std::nullopt;
         TeamMiss teamMiss;
+        const std::size_t compared =
+            std::min({DrawsOf(candidate), DrawsOf(played), DrawsOf(*blue)});
         for (u32 i = 0; i <= kLifeSteps; ++i)
-            for (const bool high : {false, true}) {
-                const auto w = ValueAt(candidate, i / static_cast<f64>(kLifeSteps), high);
-                const auto one = ValueAt(played, i / static_cast<f64>(kLifeSteps), high);
-                const auto two = ValueAt(*blue, i / static_cast<f64>(kLifeSteps), high);
+            for (std::size_t draw = 0; draw < compared; ++draw) {
+                const auto w = ValueAt(candidate, i / static_cast<f64>(kLifeSteps), draw);
+                const auto one = ValueAt(played, i / static_cast<f64>(kLifeSteps), draw);
+                const auto two = ValueAt(*blue, i / static_cast<f64>(kLifeSteps), draw);
                 if (!w || !one || !two)
                     return std::nullopt;
                 teamMiss.Add(*w, *one, *two, playedTeam);

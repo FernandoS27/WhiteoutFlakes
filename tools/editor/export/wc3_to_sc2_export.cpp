@@ -89,6 +89,9 @@ constexpr std::string_view kStockBlackEmissive = "Black32";
 /// Blizzard's own conversions name them.
 constexpr const char* kStockTeamGlowPath = "Star2/war3_TeamGlow00.dds";
 constexpr const char* kStockTeamColorPath = "Star2/war3_TeamColor00.dds";
+/// The emissive multiplier the M3 fold states on a Warcraft III material with a
+/// team glow in it (`m3_core.cpp`), over both of its emissive slots.
+constexpr f32 kTeamGlowEmissiveMultiplier = 2.25f;
 /// The side of the solid the team plate is.
 constexpr u32 kStockTeamPlateSize = 8;
 constexpr u8 kStockTeamPlateGrey = 128;
@@ -383,6 +386,63 @@ SplitSurface SplitReforgedSurface(const Plane& base, const Plane& orm, const Pla
     return split;
 }
 
+/// A Reforged emissive split by its team share: Reforged tints it,
+/// `lerp(1, team, share) * emissive` (`hd_ps_material.slang`), and StarCraft II
+/// only adds the team colour by a weight (`TeamColorEmissiveAdd`). The weight
+/// is the emissive's luminance under the share, exact for a grey emissive.
+struct SplitEmissive {
+    /// What the team leaves untinted, for a plain add.
+    tx::Texture plain;
+    /// The team's weight on the red the fold's team glow reads.
+    tx::Texture glow;
+    bool anyTeam = false;
+    bool anyPlain = false;
+};
+
+SplitEmissive SplitTeamEmissive(const Plane& emissive, const Plane& orm, const Plane& team) {
+    const u32 width = emissive.rgba.width();
+    const u32 height = emissive.rgba.height();
+    SplitEmissive split;
+    split.plain = tx::Texture::create2D(tx::PixelFormat::RGBA8, width, height, 1);
+    split.glow = tx::Texture::create2D(tx::PixelFormat::RGBA8, width, height, 1);
+    const std::span<u8> plainPx = split.plain.mipData(0);
+    const std::span<u8> glowPx = split.glow.mipData(0);
+    const std::span<const u8> emissivePx = emissive.rgba.mipData(0);
+    // Both halves land in one material, which the fold scales by its glow
+    // multiplier; StarCraft II shades in gamma space, so the split is taken on
+    // the encoded values the engine adds.
+    constexpr f32 kUnscale = 1.0f / kTeamGlowEmissiveMultiplier;
+    for (u32 y = 0; y < height; ++y) {
+        const f32 v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(height);
+        for (u32 x = 0; x < width; ++x) {
+            const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(width);
+            const std::size_t at = (static_cast<std::size_t>(y) * width + x) * 4;
+            f32 o[4];
+            orm.sample(u, v, o, kOrmFallback);
+            f32 t[4];
+            team.sample(u, v, t, kZero);
+            const f32 share = std::max(o[3], t[3]);
+            f32 e[3];
+            for (int c = 0; c < 3; ++c) {
+                e[c] = emissivePx[at + static_cast<std::size_t>(c)] / 255.0f;
+                plainPx[at + static_cast<std::size_t>(c)] =
+                    color::UnitToByte(e[c] * (1.0f - share) * kUnscale);
+            }
+            plainPx[at + 3] = 255;
+            const u8 weight =
+                color::UnitToByte(color::Rec709Luminance(e[0], e[1], e[2]) * share * kUnscale);
+            glowPx[at + 0] = weight;
+            glowPx[at + 1] = weight;
+            glowPx[at + 2] = weight;
+            glowPx[at + 3] = 255;
+            split.anyTeam = split.anyTeam || weight != 0;
+            split.anyPlain = split.anyPlain || plainPx[at] != 0 || plainPx[at + 1] != 0 ||
+                             plainPx[at + 2] != 0;
+        }
+    }
+    return split;
+}
+
 /// The normal map crosses through a RESTATEMENT, not a copy: Reforged ships
 /// BC5 (x in red, y in green), StarCraft II decodes DXT5nm (`psmaterial.fx`
 /// DecodeNormal reads .ag) -- retail art (Marine, Zealot) measures R=255, G=y,
@@ -566,10 +626,36 @@ void ReforgedRestatement::Restate(const wem::Material& sourceMaterial, wem::Mate
                                           wem::CompositeOp::Set, normalSlot));
         }
     }
-    if (emissiveSlot != nullptr &&
-        StemOf(PathOfTexture(document, emissiveSlot->texture)) != kStockBlackEmissive) {
-        body.layers.push_back(LayerOf(emissiveSlot->texture, wem::SurfaceChannel::Emissive,
-                                      wem::CompositeOp::Add, emissiveSlot));
+    const std::string emissivePath =
+        emissiveSlot != nullptr ? PathOfTexture(document, emissiveSlot->texture) : std::string();
+    if (emissiveSlot != nullptr && StemOf(emissivePath) != kStockBlackEmissive) {
+        const Plane emissive = split.anyTeam ? Plane::From(cache.Decode(emissivePath)) : Plane();
+        SplitEmissive tinted =
+            emissive.present ? SplitTeamEmissive(emissive, orm, team) : SplitEmissive();
+        if (tinted.anyTeam) {
+            // A team glow is a colour pass over a replaceable 2, which the
+            // fold homes in an emissive slot as `TeamColorEmissiveAdd`; the
+            // path keeps the replaceable from resolving to the stock ramp.
+            const u32 glowTexture = cache.Intern(stem + "_teamglow.dds");
+            document.textures[glowTexture].replaceableId = kReplaceableTeamGlow;
+            result.baked.insert_or_assign(
+                glowTexture, BakedTexture(std::move(tinted.glow), tx::PixelFormat::BC1,
+                                          {tx::TextureKind::Emissive, tx::TextureKind::Unused, true}));
+            body.layers.push_back(LayerOf(glowTexture, wem::SurfaceChannel::Color,
+                                          wem::CompositeOp::Add, emissiveSlot));
+            if (tinted.anyPlain) {
+                const u32 plainTexture = cache.Intern(stem + "_emis.dds");
+                result.baked.insert_or_assign(
+                    plainTexture,
+                    BakedTexture(std::move(tinted.plain), tx::PixelFormat::BC1,
+                                 {tx::TextureKind::Emissive, tx::TextureKind::Unused, true}));
+                body.layers.push_back(LayerOf(plainTexture, wem::SurfaceChannel::Emissive,
+                                              wem::CompositeOp::Add, emissiveSlot));
+            }
+        } else {
+            body.layers.push_back(LayerOf(emissiveSlot->texture, wem::SurfaceChannel::Emissive,
+                                          wem::CompositeOp::Add, emissiveSlot));
+        }
     }
 
     // Reforged tests and blends by the base colour's alpha (a Transparent
