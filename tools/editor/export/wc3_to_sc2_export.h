@@ -51,6 +51,10 @@
 #include <string>
 #include <vector>
 
+namespace whiteout::m3 {
+struct Model;
+}
+
 namespace whiteout::flakes {
 
 namespace io {
@@ -121,6 +125,13 @@ Wc3ToSc2Result RestateWc3AsSc2(::whiteout::models::wem::Document& document,
 ///        A renamed clip keeps its name in its native bag (`kWc3ClipName`).
 int RenameSequencesForSc2(::whiteout::models::wem::Document& document,
                           ::whiteout::models::wem::Diagnostics& diagnostics);
+
+/// @brief Rest every bone visibility and `PAR_` emission rate that each
+///        sequence keys as the idle sequence (`Stand`, else `Stand 01`) starts
+///        it. StarCraft II shows the rest wherever no sequence applies -- the
+///        editor's timeline before a clip begins -- so a rest of "on" draws
+///        every upgrade's parts and effects at once. Returns how many changed.
+int RestAsIdle(::whiteout::m3::Model& model);
 
 /// A renamed clip's Warcraft III name, its native text: what a PopcornFX
 /// node's guide matches.

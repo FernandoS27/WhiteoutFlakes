@@ -6181,6 +6181,20 @@ TEST_CASE("corn_sc2: the guide and KPPE key the births per clip; a one-shot play
         CHECK(d.clips[in[0]].native.text(kWc3ClipName) == "Attack 2");
         CHECK(d.clips[in[0]].name.starts_with("Attack 0"));
     }
+    SECTION("an upgrade's ordinal is written Stage<ordinal>, and the guide reads the WC3 name") {
+        // StarCraft II holds a model at rest in a sequence named by a bare
+        // ordinal; Blizzard's War3 conversions write StageFirst, StageSecond.
+        wem::Document d = host({{"Stand", 0, 2000}, {"Stand Upgrade First", 3000, 5000},
+                                {"Stand Upgrade Second", 6000, 8000}},
+                               "Always=Off, Stand Upgrade First=On");
+        wem::Diagnostics diagnostics;
+        CHECK(RenameSequencesForSc2(d, diagnostics) == 2);
+        CHECK(d.clips[1].name == "Stand Upgrade StageFirst");
+        CHECK(d.clips[2].name == "Stand Upgrade StageSecond");
+        const auto out = crossed(d, burst, diagnostics);
+        REQUIRE(out.size() == 1);
+        CHECK(squirtsIn(out[0].particles.at(0)) == std::vector<u32>{1});
+    }
     SECTION("a guide on in no clip crosses nothing, and says so") {
         wem::Document d = host(units, "Always=Off, Spell=On");
         wem::Diagnostics diagnostics;

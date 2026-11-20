@@ -107,6 +107,22 @@ CI-equivalent viewer build flags (used by the workflows):
   edit kind is its header, its place in `EditStep`, and its `Commit` line in
   `edit_session.cpp`. `python scripts/include-graph.py check` (the
   `include_budget` test) fails when one of those headers grows back.
+- **The corn fitter is a pipeline of stages** (`tools/editor/export/corn_fit/`,
+  [`CORN_FIT_REDESIGN.md`](CORN_FIT_REDESIGN.md)). A new step of the fit is a
+  function over a draft in a file of its own, and a row in its table
+  (`corn_fit.cpp` for an effect, `fit_layer.cpp` for a layer, `layer_looks.cpp`
+  for a renderer, `host_cross.cpp` for a host's node); what it hands on is a
+  documented field of the draft, and a choice between whole ways of doing one
+  thing is a strategy (`LayerRole`, `BirthSource`). A reading of a layer is a
+  member of `LayerClassifier` (`corn_dag/classifier.h`) and its call in
+  `Classify`; a form a stream may take is a row of `kFormRules`. A number with
+  a meaning has a name (`kPascalCase`, its literal's type and value), in a
+  header once two files hold it. Never forty more lines in an old stage:
+  `python scripts/corn-fit-budget.py check` (the `corn_fit_budget` test) fails
+  when a file or function passes its ceiling. A change that should not change
+  what is exported is proved with `corn_sc2_export_test "[.corn-fit-digest]"`,
+  which hashes every corpus effect's fit and export: the same file before and
+  after.
 - **The precompiled header holds only what this repo does not edit**: the STL
   and Dear ImGui (`WDX_VIEWER_PCH`). Never a project or WhiteoutLib header.
 - **The interface is dark or light** (Preferences ▸ Themes, with any colour
@@ -156,6 +172,10 @@ CI-equivalent viewer build flags (used by the workflows):
   (`com.lunarg.vulkan.vma` → `Include/vma/vk_mem_alloc.h`); the default silent
   install omits it. `vulkan-1.dll` itself is driver-provided, so it isn't
   bundled.
+- **CornSyrup is a prebuilt shared library** (`externals/CornsyrupLib`, linked
+  by `WhiteoutFlakesConvert`), loaded at start, and its builds read `cfxlib/`
+  beside it or the exe. The viewer's POST_BUILD and `wdx_add_test` stage both;
+  a new program linking `WhiteoutFlakesConvert` must too, or it will not start.
 - **macOS `.app` codesign rejects non-code files under `Contents/MacOS/`.**
   Bundled assets (`lang/`, `fonts/`) must install into `Contents/Resources/`;
   the asset lookup resolves there on macOS.

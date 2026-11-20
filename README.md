@@ -305,8 +305,8 @@ tools/          Hosts — editor/, model_explorer/, max_plugin/,
                 web_viewer/, and common/ host utilities.
 tests/          Catch2 unit tests for the headless engine.
 externals/      Submodules: WhiteoutLib (formats, CASC/MPQ, client DBs),
-                Wc3Shaders, GLFW, Dear ImGui, cubeb, Tracy,
-                nativefiledialog-extended.
+                Wc3Shaders, CornsyrupLib (builds PopcornFX effects),
+                GLFW, Dear ImGui, cubeb, Tracy, nativefiledialog-extended.
 prebuilt/       Pre-compiled BLS shader pack + warmed-up PSO trace.
 guide/          The viewer's guide, as sources: scripts/guide.py builds
                 resources/guide/ (staged beside the exe) and GUIDE.md.

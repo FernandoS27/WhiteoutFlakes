@@ -14,6 +14,7 @@
 #include "whiteout/flakes/util/path_utf8.h"
 #include "whiteout/flakes/util/team_glow_data.h"
 
+#include <whiteout/models/m3/structures.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/physics/switches.h>
 #include <whiteout/models/wem/retarget.h>
@@ -1071,6 +1072,36 @@ void RenameAttachments(wem::Document& document, wem::Diagnostics& diagnostics) {
     }
 }
 
+/// Warcraft III names an upgrade's sequences by a bare ordinal (`Stand Upgrade
+/// First`), which StarCraft II does not play: the editor holds the model at
+/// rest. Blizzard's own War3 conversions write `Stage<ordinal>` (199 building
+/// models, not one bare ordinal), and so does this.
+std::string StageOrdinals(const std::string& name) {
+    static constexpr std::string_view kOrdinals[] = {"first", "second", "third", "fourth", "fifth"};
+    std::string out;
+    std::size_t at = 0;
+    while (at < name.size()) {
+        const std::size_t space = name.find(' ', at);
+        const std::size_t end = space == std::string::npos ? name.size() : space;
+        std::string word = name.substr(at, end - at);
+        std::string lower = word;
+        std::transform(lower.begin(), lower.end(), lower.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        for (const std::string_view ordinal : kOrdinals) {
+            if (lower == ordinal) {
+                word = "Stage" + std::string(1, static_cast<char>(std::toupper(ordinal[0]))) +
+                       std::string(ordinal.substr(1));
+            }
+        }
+        out += word;
+        if (space != std::string::npos) {
+            out += ' ';
+        }
+        at = end + 1;
+    }
+    return out;
+}
+
 /// Warcraft III's variant numbering is neither contiguous nor ordered — this
 /// footman ships Stand 1, 2, 4 and 6 — and StarCraft II's is both. So the clips
 /// are regrouped under their real names and renumbered: a lone variant carries
@@ -1083,7 +1114,7 @@ int RenumberSequences(wem::Document& document) {
     std::vector<std::string> order;
     std::map<std::string, std::vector<std::size_t>> variants;
     for (std::size_t i = 0; i < document.clips.size(); ++i) {
-        std::string base = wem::BaseSequenceName(document.clips[i].name);
+        std::string base = StageOrdinals(wem::BaseSequenceName(document.clips[i].name));
         if (base.empty()) {
             continue;
         }
@@ -1214,11 +1245,86 @@ int RenameSequencesForSc2(wem::Document& document, wem::Diagnostics& diagnostics
                          std::to_string(renamed) +
                              " sequence(s) renamed to the StarCraft II convention "
                              "(a lone variant takes the bare name, several count from 01 "
-                             "least-rare-first)",
+                             "least-rare-first, an upgrade's ordinal is Stage<ordinal>)",
                          wem::ElementRef(wem::ElementKind::Document, 0),
                          wem::ProfileId::Sc2);
     }
     return renamed;
+}
+
+namespace {
+
+/// An `STC_` block's type slot for each property kind RestAsIdle rests.
+constexpr u32 kStcFlags = 11; // SDFG: a bone's visibility
+constexpr u32 kStcReal = 5;   // SDR3: a float, the emission rate
+
+/// Where @p id is keyed in @p stc: its block type and index.
+bool KeyedIn(const ::whiteout::m3::SubTrackContainer& stc, u32 id, u32& type, u32& block) {
+    const auto at = std::lower_bound(stc.animIds.begin(), stc.animIds.end(), id);
+    if (at == stc.animIds.end() || *at != id)
+        return false;
+    const u32 ref = stc.animRefs[static_cast<usize>(at - stc.animIds.begin())];
+    type = ref >> 16;
+    block = ref & 0xFFFFu;
+    return true;
+}
+
+} // namespace
+
+int RestAsIdle(::whiteout::m3::Model& model) {
+    namespace m3 = ::whiteout::m3;
+    const auto named = [&model](std::string_view wanted) -> const m3::SubTrackContainer* {
+        for (usize i = 0; i < model.sequences.size() && i < model.animationGroups.size(); ++i)
+            if (std::string_view(model.sequences[i].name.c_str()) == wanted &&
+                !model.animationGroups[i].subtrackIndices.empty())
+                return &model.subTrackCollections[model.animationGroups[i].subtrackIndices.front()];
+        return nullptr;
+    };
+    const m3::SubTrackContainer* idle = named("Stand");
+    if (idle == nullptr)
+        idle = named("Stand 01");
+    if (idle == nullptr)
+        return 0;
+    // Only where every sequence keys it: one that leaves it out plays the rest.
+    const auto everywhere = [&model](u32 id) {
+        for (usize q = 0; q < model.sequences.size() && q < model.animationGroups.size(); ++q) {
+            if ((static_cast<u32>(model.sequences[q].flags) & 0x2u) != 0) // always-global
+                continue;
+            bool keyed = false;
+            for (const u32 c : model.animationGroups[q].subtrackIndices) {
+                u32 type = 0;
+                u32 block = 0;
+                keyed = keyed || KeyedIn(model.subTrackCollections[c], id, type, block);
+            }
+            if (!keyed)
+                return false;
+        }
+        return true;
+    };
+    int changed = 0;
+    for (m3::Bone& bone : model.bones) {
+        u32 type = 0;
+        u32 block = 0;
+        if (bone.visibility.animId == 0 || !everywhere(bone.visibility.animId) ||
+            !KeyedIn(*idle, bone.visibility.animId, type, block) || type != kStcFlags ||
+            block >= idle->sdfg.size() || idle->sdfg[block].keys.empty())
+            continue;
+        const u32 rest = idle->sdfg[block].keys.front().value;
+        changed += rest != bone.visibility.initValue;
+        bone.visibility.initValue = rest;
+    }
+    for (m3::ParticleEmitter& emitter : model.particleEmitters) {
+        u32 type = 0;
+        u32 block = 0;
+        if (emitter.emissionRate.animId == 0 || !everywhere(emitter.emissionRate.animId) ||
+            !KeyedIn(*idle, emitter.emissionRate.animId, type, block) || type != kStcReal ||
+            block >= idle->sdr3.size() || idle->sdr3[block].keys.empty())
+            continue;
+        const f32 rest = idle->sdr3[block].keys.front();
+        changed += rest != emitter.emissionRate.initValue;
+        emitter.emissionRate.initValue = rest;
+    }
+    return changed;
 }
 
 Wc3ToSc2Result RestateWc3AsSc2(wem::Document& document, io::IContentProvider* provider,

@@ -1394,6 +1394,18 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     if (source != nullptr && converted.staged)
         CrossEffects(*source, converted, report);
 
+    // Rest as the model idles: StarCraft II draws the rest before a clip
+    // starts, and a WC3 upgrade's parts and effects rest "on".
+    if (warcraft) {
+        const int rested = RestAsIdle(*converted.model);
+        if (rested != 0)
+            report.diagnostics.info(wem::DiagCode::LossyKindConversion,
+                                    std::to_string(rested) +
+                                        " visibility and emission rest value(s) set to the idle "
+                                        "sequence's",
+                                    wem::ElementRef());
+    }
+
     // The rules the game's editor holds a model to, on the model as it will
     // be written (EDIT_MODE_SC2_PROFILE_PLAN.md S3.6).
     for (const ::whiteout::m3::EditorRuleFailure& failure : ::whiteout::m3::CheckEditorRules(
