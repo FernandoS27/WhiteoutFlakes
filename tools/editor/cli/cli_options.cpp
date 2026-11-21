@@ -372,6 +372,21 @@ constexpr std::array kOptions = {
                 return Fail(1, "Unknown child model kind: " + v[0] + " (particles | inline | separate | off)\n");
             return Status{};
         }},
+    Option{"--export-m3-event-objects", "", "s", Group::Conversion, "<kind>",
+        "Warcraft III: its spawn (SPN) models written in where they fire, and its ground splats "
+        "(SPL, FPT, UBR) as: particles (default; a flat particle) | projectors (a PROJ on the "
+        "ground) | off (all left as named events)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            if (v[0] == "particles")
+                o.convert.m3.eventObjects = EventObjects::Particles;
+            else if (v[0] == "projectors")
+                o.convert.m3.eventObjects = EventObjects::Projectors;
+            else if (v[0] == "off")
+                o.convert.m3.eventObjects = EventObjects::Off;
+            else
+                return Fail(1, "Unknown event object kind: " + v[0] + " (particles | projectors | off)\n");
+            return Status{};
+        }},
     Option{"--export-m3-no-child-models", "", "", Group::Conversion, "",
         "Warcraft III: write no attached or spawned models (--export-m3-child-models off)",
         [](CliOptions& o, Values, std::vector<std::string>&) {

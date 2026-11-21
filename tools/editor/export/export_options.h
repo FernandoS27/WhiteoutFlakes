@@ -64,6 +64,16 @@ enum class ChildModels : unsigned char {
     Separate,  ///< Each written once under `Assets/Models/`, for an actor to place; the model draws none.
 };
 
+/// What a StarCraft II export does with a Warcraft III model's event objects
+/// that show something: each `SPN` spawn model is written into the model where
+/// the event fires, and each `SPL`, `FPT` and `UBR` ground splat too, as the
+/// choice says. Sounds stay named events.
+enum class EventObjects : unsigned char {
+    Off,        ///< Left as named events, which StarCraft II plays nothing for.
+    Particles,  ///< A splat is a flat particle born where it fires.
+    Projectors, ///< A splat is a projector (`PROJ`) casting on the ground under it.
+};
+
 /// One clip as the export dialog's Animations tab leaves it, by its index in
 /// the document the export converts: for a `.m2`, its sequence's.
 struct ClipPick {
@@ -171,6 +181,8 @@ struct M3ExportOptions {
     /// building's birth and death) and its model-spawning emitters spawn --
     /// and their own children, as `ChildModels` says.
     ChildModels childModels = ChildModels::Particles;
+    /// Warcraft III's spawn and splat event objects, as `EventObjects` says.
+    EventObjects eventObjects = EventObjects::Particles;
     /// Ref_Origin / Ref_Overhead / Ref_Center / Ref_Target / Vol_Target.
     bool standardRefs = true;
     /// Keys reduced in the written copy only, nothing the model draws moving
@@ -199,6 +211,7 @@ struct M3ExportOptions {
         v.field("effects", effects);
         v.field("convertCornEffects", convertCornEffects);
         v.field("childModels", childModels);
+        v.field("eventObjects", eventObjects);
         v.field("standardRefs", standardRefs);
         v.optional("reduceKeysPercent", reduceKeysPercent);
         v.optional("reduceBones", reduceBones);

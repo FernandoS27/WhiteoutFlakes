@@ -993,6 +993,15 @@ void ExportDialogs::M3Rows(M3Choices& o, bool folderHints) {
     ImGui::Combo(i18n::tr("dialog.m3.child_models"), &o.childModels, childKinds, IM_ARRAYSIZE(childKinds));
     o.childModels = std::clamp(o.childModels, 0, static_cast<i32>(IM_ARRAYSIZE(childKinds)) - 1);
     ImGui::TextDisabled("%s", i18n::tr(childHints[o.childModels]));
+    // In `EventObjects` order.
+    const char* eventKinds[] = {i18n::tr("dialog.m3.event_objects_off"), i18n::tr("dialog.m3.event_objects_particles"),
+                                i18n::tr("dialog.m3.event_objects_projectors")};
+    const char* eventHints[] = {"dialog.m3.event_objects_off_hint", "dialog.m3.event_objects_particles_hint",
+                                "dialog.m3.event_objects_projectors_hint"};
+    ImGui::SetNextItemWidth(ui::kTextureFormatComboWidth);
+    ImGui::Combo(i18n::tr("dialog.m3.event_objects"), &o.eventObjects, eventKinds, IM_ARRAYSIZE(eventKinds));
+    o.eventObjects = std::clamp(o.eventObjects, 0, static_cast<i32>(IM_ARRAYSIZE(eventKinds)) - 1);
+    ImGui::TextDisabled("%s", i18n::tr(eventHints[o.eventObjects]));
     ImGui::BeginDisabled(!o.textures || o.profile != 0);
     ImGui::Checkbox(i18n::tr("dialog.m3.war3_mod_textures"), &o.war3ModTextures);
     ImGui::TextDisabled("%s", i18n::tr("dialog.m3.war3_mod_hint"));
@@ -1116,6 +1125,7 @@ M3ExportOptions ExportDialogs::M3OptionsOf(const M3Choices& o) {
     options.sharpenTeamKey = o.sharpenTeamKey;
     options.convertCornEffects = o.convertCornEffects;
     options.childModels = static_cast<ChildModels>(o.childModels);
+    options.eventObjects = static_cast<EventObjects>(o.eventObjects);
     options.war3ModTextures = o.war3ModTextures && o.profile == 0;
     options.reduceKeysPercent = ReduceKeysPercent(o.reduceKeys, o.reducePercent);
     options.reduceBones = ReduceBonesTier(o.reduceBones);

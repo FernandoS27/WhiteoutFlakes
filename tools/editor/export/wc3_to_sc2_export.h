@@ -137,6 +137,12 @@ int RestAsIdle(::whiteout::m3::Model& model);
 /// node's guide matches.
 inline constexpr const char* kWc3ClipName = "wc3Name";
 
+/// A `CORN` node a spawn event object brought in (`InlineEventObjects`): its
+/// native value `v` names the clips' native text `wc3Fired<v>`, where the
+/// spawn plays in each, "start end played;" in seconds; its text is the clip
+/// of the spawn's it plays, which the node's guide matches.
+inline constexpr const char* kWc3Fired = "wc3Fired";
+
 /// What `CrossMaterialsToSc2` made.
 struct Sc2SetCrossing {
     bool ok = false;

@@ -26,6 +26,10 @@ struct NodePlan {
     std::vector<std::vector<std::pair<f32, f32>>> rate;
     /// A burst, or a spawner born late or dying.
     bool once = false;
+    /// The node's spawn event mark (`kWc3Fired`) and the spawn's clip its
+    /// guide matches; 0: the model's own effect, played by its clips.
+    i64 fired = 0;
+    std::string firedClip;
 };
 
 /// What the host's steps share.
@@ -137,6 +141,13 @@ bool ClipIs(const std::string& name, std::string_view kind);
 
 /// The name the game knew @p clip by, before the export renumbered it.
 const std::string& Wc3Name(const wem::Clip& clip);
+
+/// Where the spawn marked @p fired plays in @p clip; none where it does not.
+std::vector<Fire> FiresIn(const wem::Clip& clip, i64 fired);
+
+/// Whether @p plan's effect plays in clip @p c of the host: as its guide has
+/// the clip, or a spawn's as its guide has the spawn's clip, where it fires.
+bool EffectOn(const HostPlan& host, const NodePlan& plan, u32 c);
 
 /// How long what @p fit births once the effect stops shows past the stop
 /// (D§7.3); negative when it births nothing then.

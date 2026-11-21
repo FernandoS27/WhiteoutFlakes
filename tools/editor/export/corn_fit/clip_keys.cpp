@@ -41,6 +41,34 @@ std::vector<std::pair<f64, u32>> FiredIn(const Births& births, const ClipPlay& p
     constexpr std::size_t kMostFired = 4096;
     std::vector<std::pair<f64, u32>> fired;
     before = 0;
+    if (play.on && !play.fires.empty()) {
+        // A spawn's: from each fire, the rest of it where it goes on, a
+        // periodic one again to the fire's end.
+        for (const Fire& fire : play.fires) {
+            const std::size_t first = fired.size();
+            for (const auto& [at, count] : births.squirts) {
+                const f64 t = fire.start + at - fire.played;
+                if (at < fire.played - kTimeSlack)
+                    before += &fire == &play.fires.front() ? count : 0;
+                else if (t <= fire.end + kClipSlack)
+                    fired.emplace_back(t, count);
+            }
+            if (!(births.period > 0.0) || births.squirts.empty())
+                continue;
+            f64 t = fired.size() > first ? fired.back().first
+                                         : fire.start + births.squirts.back().first - fire.played;
+            if (fired.size() == first) {
+                while (t < fire.start - kTimeSlack)
+                    t += births.period;
+                if (t > fire.end + kClipSlack)
+                    continue;
+                fired.emplace_back(t, births.squirts.back().second);
+            }
+            for (t += births.period; t < fire.end && fired.size() < kMostFired; t += births.period)
+                fired.emplace_back(t, births.squirts.back().second);
+        }
+        return fired;
+    }
     if (play.on && play.starts) {
         fired = births.squirts;
     } else if (play.on && play.after > 0.0f && !births.squirts.empty() &&
@@ -138,6 +166,21 @@ void KeyBirths(cross::Sc2ParticleSpec& spec, const Births& births,
                 base.emplace_back(stopped.delay + stopped.lasts, 0.0f);
         } else if (!play.on) {
             base = {{0.0, 0.0f}};
+        } else if (!play.fires.empty()) {
+            // A spawn's: from each fire, the rest of it where it goes on, to
+            // the fire's end, where the spawn goes.
+            base = {{0.0, 0.0f}};
+            for (const Fire& fire : play.fires) {
+                const f64 from = std::max<f64>(fire.start, fire.start + births.delay - fire.played);
+                const f64 to =
+                    births.lasts > 0.0
+                        ? std::min<f64>(fire.end, fire.start + births.delay - fire.played + births.lasts)
+                        : fire.end;
+                if (to > from) {
+                    base.emplace_back(from, births.rate);
+                    base.emplace_back(to, 0.0f);
+                }
+            }
         } else if (play.starts) {
             if (births.delay > 0.0)
                 base.emplace_back(0.0, 0.0f);

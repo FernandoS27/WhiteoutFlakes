@@ -23,6 +23,7 @@
 #include "io/wem/wem_export.h"
 #include "io/storage/casc_source.h"
 #include "whiteout/flakes/content_provider.h"
+#include "whiteout/flakes/event_data.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/cross/m2_wc3_sequences.h>
@@ -41,6 +42,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -1105,13 +1107,514 @@ std::map<std::string, std::string> ExportChildModels(const std::vector<std::stri
     return paths;
 }
 
+/// A ground splat as its table's row states it: its texture, its half extent,
+/// a colour at each of three points and the times between them -- a splat's
+/// lifespan and decay, an ubersplat's birth, pause and decay.
+struct GroundSplat {
+    std::string texture;
+    f32 scale = 1.0f;
+    std::array<std::array<f32, 4>, 3> colors{};
+    f32 attack = 0.0f, hold = 0.0f, decay = 0.0f;
+    u32 columns = 1, rows = 1;
+    std::array<u32, 3> life{0, 0, 1}, dying{0, 0, 1};
+    i32 blend = 0;
+
+    f32 total() const {
+        return attack + hold + decay;
+    }
+};
+
+std::optional<GroundSplat> GroundSplatOf(wem::EventCategory category, const std::string& code) {
+    GroundSplat s;
+    const auto interval = [](i32 start, i32 end, i32 repeat) {
+        return std::array<u32, 3>{static_cast<u32>(std::max(start, 0)), static_cast<u32>(std::max(end, 0)),
+                                  static_cast<u32>(std::max(repeat, 1))};
+    };
+    if (category == wem::EventCategory::Splat || category == wem::EventCategory::Footprint) {
+        const io::SplEntry* row = io::FindSpl(code);
+        if (row == nullptr)
+            return std::nullopt;
+        s.texture = row->file;
+        s.scale = row->scale;
+        for (int k = 0; k < 4; ++k) {
+            s.colors[0][k] = row->startC[k];
+            s.colors[1][k] = row->midC[k];
+            s.colors[2][k] = row->endC[k];
+        }
+        s.attack = row->lifespan;
+        s.decay = row->decay;
+        s.columns = static_cast<u32>(std::max(row->columns, 1));
+        s.rows = static_cast<u32>(std::max(row->rows, 1));
+        s.life = interval(row->uvLifeStart, row->uvLifeEnd, row->lifespanRepeat);
+        s.dying = interval(row->uvDecayStart, row->uvDecayEnd, row->decayRepeat);
+        s.blend = row->blendMode;
+    } else if (category == wem::EventCategory::UberSplat) {
+        const io::UbrEntry* row = io::FindUbr(code);
+        if (row == nullptr)
+            return std::nullopt;
+        s.texture = row->file;
+        s.scale = row->scale;
+        for (int c = 0; c < 3; ++c)
+            for (int k = 0; k < 4; ++k)
+                s.colors[c][k] = row->c[c][k];
+        s.attack = row->birthTime;
+        s.hold = row->pauseTime;
+        s.decay = row->decay;
+        s.blend = row->blendMode;
+    } else {
+        return std::nullopt;
+    }
+    if (s.texture.empty() || !(s.total() > 0.0f))
+        return std::nullopt;
+    return s;
+}
+
+/// Warcraft III lays a splat on the ground under its event, the model's
+/// ground: a particle floats this far over it, out of the ground's depth.
+constexpr f32 kSplatLift = 4.0f;
+/// A projector's box reaches this far past the event's node and the ground.
+constexpr f32 kSplatReach = 64.0f;
+u32 Milliseconds(f32 seconds) {
+    return static_cast<u32>(std::lround(std::max(seconds, 0.0f) * 1000.0f));
+}
+
+/// The model a splat is, as Warcraft III would hold it, its `Birth` the
+/// splat's life from where it fires: a squirt of one flat particle (marked
+/// `kWc3GroundSplat` once imported, so it crosses lying on the ground), or,
+/// for a projector, a material over @p texture and a helper the projector
+/// takes the place of. @p height is the event's above the model's ground.
+::whiteout::mdx::Model SplatModel(const GroundSplat& s, bool projector, f32 height, const std::string& name,
+                                  const std::string& texture) {
+    namespace mdx = ::whiteout::mdx;
+    mdx::Model m;
+    m.version = 800;
+    m.modelName = name;
+    mdx::Sequence birth;
+    birth.name = "Birth";
+    birth.intervalEnd = std::max(Milliseconds(s.total()), 1u);
+    birth.flags = mdx::Sequence::Flag::NonLooping;
+    m.sequences.push_back(birth);
+    mdx::Texture sheet;
+    sheet.fileName = texture;
+    m.textures.push_back(sheet);
+    mdx::Node node;
+    node.name = name;
+    if (projector) {
+        // A splat's blend modes are the particle filters (`SplatBlendModeToFilter`).
+        static constexpr mdx::Layer::FilterMode kFilters[] = {
+            mdx::Layer::FilterMode::Blend, mdx::Layer::FilterMode::Additive, mdx::Layer::FilterMode::Modulate,
+            mdx::Layer::FilterMode::Modulate2x, mdx::Layer::FilterMode::Transparent};
+        mdx::Layer layer;
+        layer.filterMode = kFilters[std::clamp(s.blend, 0, 4)];
+        layer.shadingFlags = mdx::Layer::ShadingFlag::Unshaded | mdx::Layer::ShadingFlag::Unfogged;
+        layer.textureAnimationId = 0xFFFFFFFFu;
+        mdx::Material material;
+        material.layers.push_back(layer);
+        m.materials.push_back(material);
+        node.type = mdx::Node::NodeType::Helper;
+        m.helpers.push_back(mdx::Helper{node});
+        m.pivotPoints.push_back(Vector3f{0.0f, 0.0f, 0.0f});
+        return m;
+    }
+    node.type = mdx::Node::NodeType::ParticleEmitter2;
+    node.flags = mdx::Node::NodeFlag::ParticleEmitter | mdx::Node::NodeFlag::Unshaded |
+                 mdx::Node::NodeFlag::Unfogged | mdx::Node::NodeFlag::XYQuad;
+    mdx::ParticleEmitter2 pe;
+    pe.node = node;
+    pe.lifespan = s.total();
+    pe.filterMode = static_cast<u32>(std::clamp(s.blend, 0, 4));
+    pe.rows = s.rows;
+    pe.columns = s.columns;
+    // The middle colour where the splat's lifespan ends; an ubersplat's pause
+    // holds it, which three colours cannot, so it fades across the pause.
+    pe.time = std::clamp((s.attack + s.hold) / s.total(), 0.0f, 1.0f);
+    for (int k = 0; k < 3; ++k) {
+        pe.segmentColor[k] = Vector3f{s.colors[k][0], s.colors[k][1], s.colors[k][2]};
+        pe.segmentAlpha[k] = static_cast<u8>(std::clamp(std::lround(s.colors[k][3] * 255.0f), 0L, 255L));
+        pe.segmentScaling[k] = s.scale;
+    }
+    pe.headInterval = s.life;
+    pe.headDecayInterval = s.dying;
+    pe.tailInterval = {0, 0, 1};
+    pe.tailDecayInterval = {0, 0, 1};
+    pe.squirt = 1;
+    // One burst where the clip starts: a step up to one and back down.
+    auto& rate = pe.emissionRateTracks;
+    rate.isUsed = true;
+    rate.interpolationType = mdx::InterpolationType::None;
+    rate.timestamps = {0u, std::clamp(birth.intervalEnd / 2u, 1u, 33u)};
+    rate.keys_data = {1.0f, 0.0f};
+    rate.keyCount = 2;
+    m.particleEmitters2.push_back(std::move(pe));
+    m.pivotPoints.push_back(Vector3f{0.0f, 0.0f, kSplatLift - height});
+    return m;
+}
+
+/// A projector's texture: the splat's cell of its sheet, tinted by its middle
+/// colour, since a projector has no flipbook and no colour of its own. A
+/// splat that flips holds the cell it shows longest: where its decay starts,
+/// or where its lifespan ends when that is the longer.
+std::optional<tx::Texture> SplatCell(io::IContentProvider& provider, const GroundSplat& s) {
+    wem::TextureRef ref;
+    ref.path = s.texture;
+    ref.key = wem::TexturePath{s.texture};
+    std::optional<tx::Texture> sheet = DecodeRgba8(provider, ref);
+    if (!sheet || sheet->width() < s.columns || sheet->height() < s.rows)
+        return std::nullopt;
+    const u32 width = sheet->width() / s.columns, height = sheet->height() / s.rows;
+    const u32 cell = std::min(s.decay >= s.attack ? s.dying[0] : s.life[1], s.columns * s.rows - 1);
+    const u32 left = (cell % s.columns) * width, top = (cell / s.columns) * height;
+    tx::Texture out = tx::Texture::create2D(tx::PixelFormat::RGBA8, width, height);
+    const std::span<const u8> from = sheet->mipData(0);
+    const std::span<u8> to = out.mipData(0);
+    for (u32 y = 0; y < height; ++y) {
+        for (u32 x = 0; x < width; ++x) {
+            const std::size_t a = (static_cast<std::size_t>(top + y) * sheet->width() + left + x) * 4;
+            const std::size_t b = (static_cast<std::size_t>(y) * width + x) * 4;
+            for (int c = 0; c < 3; ++c)
+                to[b + c] = static_cast<u8>(std::clamp(std::lround(from[a + c] * s.colors[1][c]), 0L, 255L));
+            to[b + 3] = from[a + 3];
+        }
+    }
+    return out;
+}
+
+/// @p made's materials and sections under @p host's profiles, the set of the
+/// same profile where it has one and its first otherwise, so a placement takes
+/// its look whichever Warcraft III shading the host is drawn with.
+void TakeHostProfiles(wem::Document& made, const wem::Document& host) {
+    if (made.models.empty() || host.models.empty() || made.profiles == host.profiles)
+        return;
+    const wem::ProfileMask mask = host.declaredMask();
+    for (wem::Model& model : made.models) {
+        std::vector<wem::ProfileMaterialSet> sets;
+        for (const wem::ProfileMaterialSet& theirs : host.models.front().profileSets) {
+            const wem::ProfileMaterialSet* own = model.setFor(theirs.profile);
+            if (own == nullptr && !model.profileSets.empty())
+                own = &model.profileSets.front();
+            if (own == nullptr)
+                continue;
+            sets.push_back(*own);
+            sets.back().profile = theirs.profile;
+        }
+        model.profileSets = std::move(sets);
+        for (wem::Mesh& mesh : model.meshes)
+            for (wem::MeshSection& section : mesh.sections)
+                section.profiles = section.profiles == wem::kNoProfiles ? section.profiles : mask;
+    }
+    made.profiles = host.profiles;
+    made.defaultProfile = host.defaultProfile;
+    made.assetProfile = host.assetProfile;
+}
+
+/// A splat model's helper made the projector a splat is: an orthographic box
+/// the splat's size, from over the node down past the ground, fading in, holding
+/// and fading out as the row says, and left where it was cast.
+void MakeSplatProjector(wem::Document& made, const GroundSplat& s, f32 height) {
+    wem::Node& node = made.models.front().nodes.nodes.front();
+    node.kind = wem::NodeKind::Projector;
+    node.resetPayloadForKind();
+    auto& payload = std::get<wem::ProjectorPayload>(node.payload);
+    payload.materialSlot = 0;
+    wem::native::M3Projector& r = payload.record;
+    r.sourceVersion = 5;
+    r.projectionType = wem::native::M3ProjectionType::Orthographic;
+    const auto rest = [](auto& ref, auto value) {
+        ref.initValue = value;
+        ref.nullValue = value;
+        ref.unused = -1;
+    };
+    rest(r.boxOffsetXLeft, -s.scale);
+    rest(r.boxOffsetXRight, s.scale);
+    rest(r.boxOffsetYFront, -s.scale);
+    rest(r.boxOffsetYBack, s.scale);
+    rest(r.boxOffsetZBottom, -(std::max(height, 0.0f) + kSplatReach));
+    rest(r.boxOffsetZTop, kSplatReach);
+    rest(r.aspectRatio, 1.0f);
+    rest(r.fieldOfView, 0.0f);
+    rest(r.near, 0.0f);
+    rest(r.far, 0.0f);
+    rest(r.pitch, 0.0f);
+    rest(r.yaw, 0.0f);
+    rest(r.roll, 0.0f);
+    rest(r.offset, Vector3f{0.0f, 0.0f, 0.0f});
+    rest(r.active, 0u);
+    r.alphaInit = s.colors[0][3];
+    r.alphaMid = s.colors[1][3];
+    r.alphaEnd = s.colors[2][3];
+    r.lifetimeAttack = s.attack;
+    r.lifetimeHold = s.hold;
+    r.lifetimeDecay = s.decay;
+    r.flags = wem::native::M3ProjectorFlag::Static;
+}
+
+/// How long model @p model plays what a spawn starts: its first clip, as the
+/// game plays a spawned model's first sequence and then removes it.
+f32 SpawnLife(const wem::Document& document, u32 model) {
+    for (const wem::Clip& clip : document.clips)
+        if (clip.model == model && !wem::IsGlobalLoop(clip))
+            return clip.duration > 0.0f ? clip.duration : 1.0f;
+    return 1.0f;
+}
+
+/// Marks the `CORN` nodes from @p firstNode on, a spawn model @p from placed
+/// on @p spans, with where it fires (`kWc3Fired`): the corn fit starts their
+/// effects there rather than with the host's clips.
+void MarkFired(wem::Document& document, u32 firstNode, u32 from, const std::vector<wem::ShownSpan>& spans) {
+    auto& nodes = document.models.front().nodes.nodes;
+    i64 mark = 0;
+    for (const wem::Node& node : nodes)
+        mark = std::max(mark, node.native.value(kWc3Fired, 0));
+    ++mark;
+    std::string played;
+    for (const wem::Clip& clip : document.clips)
+        if (clip.model == from && !wem::IsGlobalLoop(clip)) {
+            const std::string& kept = clip.native.text(kWc3ClipName);
+            played = kept.empty() ? clip.name : kept;
+            break;
+        }
+    bool any = false;
+    for (u32 n = firstNode; n < nodes.size(); ++n)
+        if (nodes[n].kind == wem::NodeKind::Wc3CornEmitter) {
+            nodes[n].native.set(kWc3Fired, mark);
+            nodes[n].native.setText(kWc3Fired, played);
+            any = true;
+        }
+    if (!any)
+        return;
+    const std::string key = kWc3Fired + std::to_string(mark);
+    for (const wem::ShownSpan& span : spans) {
+        if (span.clip >= document.clips.size())
+            continue;
+        char text[64];
+        std::snprintf(text, sizeof text, "%.6g %.6g %.6g;", span.start, span.end, span.played);
+        wem::Clip& clip = document.clips[span.clip];
+        clip.native.setText(key, clip.native.text(key) + text);
+    }
+}
+
+/// `EventObjects`: the event objects of @p document's model that show
+/// something, written into it where they fire, before anything restates it --
+/// each `SPN` spawn model (its own events written into it first) and each
+/// ground splat, as the choice says -- and their keys taken out. Sounds stay
+/// named events. @p open holds the spawn models being written in above; a
+/// projector's texture is baked into @p baked, by its row in @p document.
+void InlineEventObjects(wem::Document& document, io::IContentProvider* provider, EventObjects choice,
+                        std::set<std::string>& open, int depth, std::map<u32, BakedTexture>& baked,
+                        M3ExportReport& report) {
+    if (choice == EventObjects::Off || provider == nullptr || document.models.empty())
+        return;
+    struct Fired {
+        u32 node = 0;
+        wem::EventCategory category = wem::EventCategory::None;
+        std::string code;
+    };
+    std::vector<Fired> fired;
+    {
+        const wem::NodeTree& tree = document.models.front().nodes;
+        for (u32 n = 0; n < tree.size(); ++n) {
+            const wem::Node& node = tree.nodes[n];
+            const auto* event = std::get_if<wem::EventPayload>(&node.payload);
+            if (node.removed || event == nullptr)
+                continue;
+            wem::EventName name{event->category, event->code};
+            if (name.category == wem::EventCategory::None)
+                name = wem::ParseEventObjectName(node.name);
+            if (!name.code.empty() &&
+                (name.category == wem::EventCategory::SpawnModel || name.category == wem::EventCategory::Splat ||
+                 name.category == wem::EventCategory::Footprint || name.category == wem::EventCategory::UberSplat))
+                fired.push_back(Fired{n, name.category, name.code});
+        }
+    }
+    if (fired.empty())
+        return;
+    io::LoadEventDataFiles(provider);
+    const std::size_t ownModels = document.models.size();
+    const std::size_t ownTextures = document.textures.size();
+
+    const auto keyOf = [](const std::string& path) {
+        return export_text::ForwardSlashes(export_text::Lower(path));
+    };
+    std::map<std::string, u32> spawned;
+    std::set<u32> written;
+    int spawns = 0, splats = 0, unfound = 0;
+    for (const Fired& f : fired) {
+        const std::string& eventName = document.models.front().nodes.nodes[f.node].name;
+        u32 from = wem::kInvalidIndex;
+        f32 life = 0.0f;
+        if (f.category == wem::EventCategory::SpawnModel) {
+            const io::SpnEntry* row = io::FindSpn(f.code);
+            // A code with no row spawns nothing in the game (the Definitive
+            // buildings' own codes).
+            const std::string source = row != nullptr ? row->modelPath : std::string();
+            if (source.empty()) {
+                ++unfound;
+                continue;
+            }
+            const std::string key = keyOf(source);
+            auto it = spawned.find(key);
+            if (it == spawned.end()) {
+                u32 index = wem::kInvalidIndex;
+                if (depth >= kMaxSpawnDepth || open.count(key) != 0) {
+                    report.diagnostics.warn(wem::DiagCode::FeatureDropped,
+                                            "spawn model '" + source + "' of event '" + eventName +
+                                                (open.count(key) != 0 ? "' spawns itself"
+                                                                      : "' is too many spawns down") +
+                                                "; it was not written in",
+                                            wem::ElementRef(wem::ElementKind::Node, f.node));
+                } else if (std::optional<::whiteout::mdx::Model> model =
+                               ReadChildModel(*provider, source, "spawned", report)) {
+                    const std::string stem =
+                        io::PathToUtf8(io::FsPathFromUtf8(export_text::ForwardSlashes(source)).stem());
+                    io::MdxModelAdapter adapter(std::move(*model), {}, provider);
+                    ExportSubject subject{&adapter, provider, {}, stem};
+                    io::WemExportOptions wemOptions;
+                    wemOptions.documentName = stem;
+                    M3ExportReport converted;
+                    std::optional<wem::Document> child = ConvertThroughWem(subject, wemOptions, converted);
+                    report.diagnostics.append(converted.diagnostics);
+                    if (child) {
+                        std::map<u32, BakedTexture> own;
+                        open.insert(key);
+                        InlineEventObjects(*child, provider, choice, open, depth + 1, own, report);
+                        open.erase(key);
+                        TakeHostProfiles(*child, document);
+                        const std::size_t rows = document.textures.size();
+                        index = wem::AppendDocument(document, std::move(*child), report.diagnostics);
+                        for (auto& [row, bake] : own)
+                            baked.insert_or_assign(static_cast<u32>(rows + row), std::move(bake));
+                    }
+                }
+                it = spawned.emplace(key, index).first;
+            }
+            from = it->second;
+            if (from != wem::kInvalidIndex)
+                life = SpawnLife(document, from);
+        } else {
+            const std::optional<GroundSplat> splat = GroundSplatOf(f.category, f.code);
+            if (!splat) {
+                ++unfound;
+                continue;
+            }
+            const bool projector = choice == EventObjects::Projectors;
+            if (projector && (splat->life[0] != splat->life[1] || splat->life[0] != splat->dying[0] ||
+                              splat->dying[0] != splat->dying[1]))
+                report.diagnostics.info(wem::DiagCode::LossyKindConversion,
+                                        "splat event '" + eventName +
+                                            "' flips through its sheet; its projector holds the cell it shows longest",
+                                        wem::ElementRef(wem::ElementKind::Node, f.node));
+            const f32 height = document.models.front().nodes.worldBind(f.node).translation.z;
+            std::optional<tx::Texture> cell = projector ? SplatCell(*provider, *splat) : std::nullopt;
+            const std::string texture =
+                cell ? io::PathToUtf8(io::FsPathFromUtf8(export_text::ForwardSlashes(splat->texture)).stem()) + "_" +
+                           f.code
+                     : splat->texture;
+            auto made =
+                wem::MdxConverter{}.fromMdx(SplatModel(*splat, projector, height, eventName + "_Splat", texture));
+            if (!made.ok() || made->models.empty() || made->models.front().nodes.size() == 0)
+                continue;
+            if (projector)
+                MakeSplatProjector(*made, *splat, height);
+            else
+                made->models.front().nodes.nodes.front().native.set(::whiteout::models::cross::kWc3GroundSplat,
+                                                                    i64{1});
+            TakeHostProfiles(*made, document);
+            const std::size_t rows = document.textures.size();
+            from = wem::AppendDocument(document, std::move(*made), report.diagnostics);
+            for (std::size_t row = rows; cell && row < document.textures.size(); ++row)
+                if (document.textures[row].path == texture) {
+                    baked.insert_or_assign(static_cast<u32>(row),
+                                           BakedTexture::BoxFiltered(std::move(*cell), tx::PixelFormat::BC3));
+                    break;
+                }
+            life = splat->total();
+        }
+        if (from == wem::kInvalidIndex)
+            continue;
+        const std::vector<wem::ShownSpan> spans = wem::FiredSpans(document, 0, f.node, life);
+        if (spans.empty())
+            continue;
+        const u32 nodesBefore = document.models.front().nodes.size();
+        const wem::InlineReport placed = wem::InlineModelAt(document, 0, f.node, from, spans);
+        report.diagnostics.append(placed.diagnostics);
+        if (placed.placements == 0)
+            continue;
+        if (f.category == wem::EventCategory::SpawnModel)
+            MarkFired(document, nodesBefore, from, spans);
+        written.insert(f.node);
+        (f.category == wem::EventCategory::SpawnModel ? spawns : splats) += 1;
+    }
+
+    // A texture each written-in model brought that the model already names
+    // (every splat of one sheet) is that one.
+    for (std::size_t t = document.textures.size(); t-- > ownTextures;) {
+        for (std::size_t same = 0; same < t && !document.textures[t].path.empty(); ++same) {
+            const wem::TextureRef& a = document.textures[same];
+            const wem::TextureRef& b = document.textures[t];
+            if (keyOf(a.path) == keyOf(b.path) && a.replaceableId == b.replaceableId && a.flags == b.flags) {
+                wem::RemoveTexture(document, static_cast<u32>(t), static_cast<u32>(same));
+                // The rows past it moved down one, the bakes' among them.
+                std::map<u32, BakedTexture> moved;
+                for (auto& [row, bake] : baked)
+                    if (row != t)
+                        moved.insert_or_assign(row > t ? row - 1 : row, std::move(bake));
+                baked = std::move(moved);
+                break;
+            }
+        }
+    }
+
+    // What fires them is in the model now; what was written in keeps its
+    // models, but not their keys (see `InlineChildModels`).
+    for (wem::Clip& clip : document.clips) {
+        if (clip.model == 0) {
+            std::erase_if(clip.events, [&](const wem::ClipEvent& event) { return written.count(event.node) != 0; });
+            continue;
+        }
+        clip.events.clear();
+        for (wem::SubTrackContainer& container : clip.containers)
+            container.subTracks.clear();
+    }
+    // And the models written in are emptied: their indices stay, and nothing
+    // downstream restates a copy no one draws.
+    for (std::size_t m = ownModels; m < document.models.size(); ++m) {
+        wem::Model& model = document.models[m];
+        wem::NodeTree empty;
+        empty.rig = model.nodes.rig;
+        model.nodes = std::move(empty);
+        model.meshes.clear();
+        model.animChannels = {};
+        model.physics = {};
+        model.poseStages.clear();
+    }
+    if (spawns + splats != 0)
+        report.diagnostics.info(wem::DiagCode::LossyKindConversion,
+                                std::to_string(spawns) + " spawn and " + std::to_string(splats) +
+                                    " splat event object(s) written in where they fire" +
+                                    (splats != 0 ? choice == EventObjects::Projectors ? ", splats as projectors"
+                                                                                      : ", splats as particles"
+                                                 : ""),
+                                wem::ElementRef());
+    if (unfound != 0)
+        report.diagnostics.info(wem::DiagCode::AssetUnresolved,
+                                std::to_string(unfound) +
+                                    " spawn or splat event object(s) name a code the game's tables do not have; "
+                                    "they show nothing in the game either",
+                                wem::ElementRef());
+    if (depth == 0) {
+        report.eventSpawns += spawns;
+        report.eventSplats += splats;
+    }
+}
+
 /// `ChildModels::Inline`: each model @p document's attachment points carry,
 /// converted, its own children written into it first, and written into
 /// @p document on its point, playing where the point shows
 /// (`wem::InlineAttachedModels`). @p open holds the models being written in
 /// above, so one that carries itself stops.
-void InlineChildModels(wem::Document& document, io::IContentProvider* provider, std::set<std::string>& open,
-                       int depth, M3ExportReport& report) {
+void InlineChildModels(wem::Document& document, io::IContentProvider* provider, EventObjects events,
+                       std::set<std::string>& open, int depth, std::map<u32, BakedTexture>& baked,
+                       M3ExportReport& report) {
     const ChildModelPaths children = ChildModelsOf(document);
     if (children.attached.empty() || provider == nullptr)
         return;
@@ -1154,10 +1657,16 @@ void InlineChildModels(wem::Document& document, io::IContentProvider* provider, 
                                     wem::ElementRef());
             continue;
         }
+        std::set<std::string> spawning;
+        std::map<u32, BakedTexture> own;
+        InlineEventObjects(*child, provider, events, spawning, depth + 1, own, report);
         open.insert(key);
-        InlineChildModels(*child, provider, open, depth + 1, report);
+        InlineChildModels(*child, provider, events, open, depth + 1, own, report);
         open.erase(key);
+        const std::size_t rows = document.textures.size();
         appended[key] = wem::AppendDocument(document, std::move(*child), report.diagnostics);
+        for (auto& [row, bake] : own)
+            baked.insert_or_assign(static_cast<u32>(rows + row), std::move(bake));
     }
     for (wem::Node& node : document.models.front().nodes.nodes) {
         auto* attachment = std::get_if<wem::AttachmentPayload>(&node.payload);
@@ -1302,11 +1811,19 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     // The models its attachment points carry, written in or beside it as the
     // option says, before anything restates it: what is written in is
     // restated with it. Model particles name theirs with the emitters, below.
+    std::map<u32, BakedTexture> eventBakes;
     if (warcraft && options.childModels == ChildModels::Inline) {
         std::set<std::string> open;
-        InlineChildModels(document, subject.provider, open, depth, report);
+        InlineChildModels(document, subject.provider, options.eventObjects, open, depth, eventBakes, report);
     } else if (warcraft && options.childModels == ChildModels::Separate) {
         SeparateChildModels(document, request, chain, depth, report);
+    }
+    // Its spawn and splat events, written in where they fire, before the
+    // emitters cross and the PopcornFX effects are fitted: what they carry
+    // crosses with the model's own.
+    if (warcraft) {
+        std::set<std::string> spawning;
+        InlineEventObjects(document, subject.provider, options.eventObjects, spawning, depth, eventBakes, report);
     }
 
     // The game-convention pass: a Warcraft III document gets StarCraft II's
@@ -1325,6 +1842,8 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     // glows, baked into new maps while the source's own textures are still
     // resolvable — before the plan renames them.
     std::map<u32, BakedTexture> baked = std::move(restated.baked);
+    for (auto& [row, bake] : eventBakes)
+        baked.insert_or_assign(row, std::move(bake));
     if (options.textures) {
         progress.Begin(io::ExportStage::BakingTextures);
         BakeMaskedFolds(document, subject.provider, baked, report.diagnostics);

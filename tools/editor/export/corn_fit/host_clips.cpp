@@ -11,6 +11,7 @@
 
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 
 namespace whiteout::flakes::corn_fit {
 
@@ -32,6 +33,35 @@ bool ClipIs(const std::string& name, std::string_view kind) {
 const std::string& Wc3Name(const wem::Clip& clip) {
     const std::string& kept = clip.native.text(kWc3ClipName);
     return kept.empty() ? clip.name : kept;
+}
+
+std::vector<Fire> FiresIn(const wem::Clip& clip, i64 fired) {
+    std::vector<Fire> fires;
+    if (fired == 0)
+        return fires;
+    const std::string& text = clip.native.text(kWc3Fired + std::to_string(fired));
+    for (const char* at = text.c_str(); *at != 0;) {
+        Fire fire;
+        char* next = nullptr;
+        fire.start = std::strtof(at, &next);
+        fire.end = std::strtof(next, &next);
+        fire.played = std::strtof(next, &next);
+        if (next == at || *next != ';')
+            break;
+        if (fire.end > fire.start)
+            fires.push_back(fire);
+        at = next + 1;
+    }
+    return fires;
+}
+
+bool EffectOn(const HostPlan& host, const NodePlan& plan, u32 c) {
+    const wem::Clip& clip = host.staged.clips[c];
+    if (clip.model != 0 || wem::IsGlobalLoop(clip))
+        return false;
+    if (plan.fired != 0)
+        return plan.guide.Allows(plan.firedClip) && !FiresIn(clip, plan.fired).empty();
+    return plan.guide.Allows(Wc3Name(clip));
 }
 
 /// How long what @p fit births once the effect stops shows past the stop
@@ -183,7 +213,7 @@ void SettleFirstLap(HostPlan& host) {
     if (first != wem::kInvalidIndex && staged.clips[first].looping) {
         bool once = false;
         for (const NodePlan& plan : plans)
-            once = once || (plan.fit != nullptr && plan.once && plan.guide.defaultOn &&
+            once = once || (plan.fit != nullptr && plan.once && plan.guide.defaultOn && plan.fired == 0 &&
                             plan.guide.Allows(Wc3Name(staged.clips[first])));
         u32 played = 0;
         for (const wem::Clip& clip : staged.clips)
@@ -231,7 +261,8 @@ void AddDeath(HostPlan& host) {
                                     ClipIs(Wc3Name(clip), "death"));
         f64 lasts = -1.0;
         for (const NodePlan& plan : plans) {
-            if (plan.fit == nullptr || !plan.guide.defaultOn)
+            // A spawn's effect stops as the spawn ends.
+            if (plan.fit == nullptr || !plan.guide.defaultOn || plan.fired != 0)
                 continue;
             bool stopped = false;
             for (const wem::Clip& clip : staged.clips)

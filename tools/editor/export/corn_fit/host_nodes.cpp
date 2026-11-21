@@ -35,18 +35,19 @@ constexpr f64 kMoves = 1.0;
 /// the effect on would miss: a frame or two (B4) is none.
 constexpr f64 kLate = 0.1;
 
-/// The frame node @p node plays its effect in, as rows (`FitOptions::frame`):
-/// its turn averaged over the clips @p guide has the effect on, after the +90°
+/// The frame @p plan's node plays its effect in, as rows (`FitOptions::frame`):
+/// its turn averaged over the clips that play it (`EffectOn`), after the +90°
 /// about z the game spawns every effect with. A node no clip plays it in
 /// stands at rest.
-std::array<std::array<f64, 3>, 3> PlayedFrame(const wem::Document& staged, u32 node,
-                                              const renderer::corn_effects::CornGuide& guide) {
+std::array<std::array<f64, 3>, 3> PlayedFrame(const HostPlan& host, const NodePlan& plan) {
+    const wem::Document& staged = host.staged;
+    const u32 node = plan.node;
     f64 sum[4] = {0.0, 0.0, 0.0, 0.0};
     Quaternion first{};
     bool any = false;
     for (u32 c = 0; c < staged.clips.size(); ++c) {
         const wem::Clip& clip = staged.clips[c];
-        if (clip.model != 0 || wem::IsGlobalLoop(clip) || !guide.Allows(Wc3Name(clip)))
+        if (!EffectOn(host, plan, c))
             continue;
         const wem::ClipPose pose(staged, 0, c);
         if (pose.empty())
@@ -86,16 +87,16 @@ std::array<std::array<f64, 3>, 3> PlayedFrame(const wem::Document& staged, u32 n
     return rows;
 }
 
-/// How fast node @p node moves in the clips @p guide has its effect on, in
+/// How fast @p plan's node moves in the clips that play its effect, in
 /// Warcraft III units a second: its path's length over their time, sampled
 /// at 30 Hz.
-f64 PlayedSpeed(const wem::Document& staged, u32 node,
-                const renderer::corn_effects::CornGuide& guide) {
+f64 PlayedSpeed(const HostPlan& host, const NodePlan& plan) {
+    const wem::Document& staged = host.staged;
+    const u32 node = plan.node;
     f64 path = 0.0, time = 0.0;
     for (u32 c = 0; c < staged.clips.size(); ++c) {
         const wem::Clip& clip = staged.clips[c];
-        if (clip.model != 0 || wem::IsGlobalLoop(clip) || !guide.Allows(Wc3Name(clip)) ||
-            !(clip.duration > 0.0f))
+        if (!EffectOn(host, plan, c) || !(clip.duration > 0.0f))
             continue;
         const wem::ClipPose pose(staged, 0, c);
         if (pose.empty())
@@ -183,6 +184,8 @@ void PlanNode(HostPlan& host, u32 index) {
     plan.node = index;
     plan.fate.node = node.name;
     plan.fate.effect = corn->effect.path;
+    plan.fired = node.native.value(kWc3Fired, 0);
+    plan.firedClip = node.native.text(kWc3Fired);
     auto effect = effects.find(corn->effect.path);
     if (effect == effects.end()) {
         std::optional<corn_read::ReadResult> result;
@@ -236,13 +239,13 @@ void PlanNode(HostPlan& host, u32 index) {
     plan.fit = &known->second;
     plan.guide = renderer::corn_effects::CornGuide::Parse(corn->animVisibilityGuide);
     bool again = plan.fit->framed &&
-                 (options.frame = PlayedFrame(staged, index, plan.guide)) != FitOptions{}.frame;
+                 (options.frame = PlayedFrame(host, plan)) != FitOptions{}.frame;
     // A host no missile data names stands: a node that moves in the clips
     // that play its effect lays its trails at that speed, the hands of a
     // tree as they sway. One that stands keeps the nominal, as a missile
     // the data misses flies (D§7.4).
     if (plan.fit->bySpeed && options.trail.named.empty())
-        if (const f64 speed = PlayedSpeed(staged, index, plan.guide); speed > kMoves) {
+        if (const f64 speed = PlayedSpeed(host, plan); speed > kMoves) {
             options.trail.nominal = options.trail.slowest = options.trail.fastest = speed;
             options.trail.played = again = true;
         }

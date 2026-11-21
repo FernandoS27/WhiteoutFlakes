@@ -43,7 +43,8 @@ bool PlayClips(NodeCrossing& x) {
     // Each clip: on as the guide has it (an added Birth as the clip it is
     // the first lap of), keyed by the node's multiplier; started once in
     // the first clip played where the guide has the effect on from the
-    // model's start, else at each clip it turns the effect on in.
+    // model's start, else at each clip it turns the effect on in. A spawn's
+    // plays where the spawn does alone.
     plays.assign(staged.clips.size(), ClipPlay{});
     bool anyOn = false;
     for (u32 c = 0; c < staged.clips.size(); ++c) {
@@ -51,14 +52,16 @@ bool PlayClips(NodeCrossing& x) {
         ClipPlay& play = plays[c];
         play.seconds = clip.duration;
         play.global = wem::IsGlobalLoop(clip);
-        play.on =
-            c != removal && clip.model == 0 && !play.global && plan.guide.Allows(Wc3Name(clip));
+        play.on = c != removal && EffectOn(host, plan, c);
+        if (play.on)
+            play.fires = FiresIn(clip, plan.fired);
         if (c < plan.rate.size())
             play.rate = plan.rate[c];
         anyOn = anyOn || play.on;
     }
     if (!anyOn) {
-        x.Stop("its guide has the effect on in no clip: not carried");
+        x.Stop(plan.fired != 0 ? "its spawn plays in no clip its guide has the effect on in: not carried"
+                               : "its guide has the effect on in no clip: not carried");
         return false;
     }
     return true;
@@ -83,14 +86,16 @@ bool MarkStops(NodeCrossing& x) {
     bool stopped = false;
     for (u32 c = 0; c < plays.size(); ++c) {
         ClipPlay& play = plays[c];
-        play.stops = plan.guide.defaultOn && !play.on && !play.global &&
+        play.stops = plan.fired == 0 && plan.guide.defaultOn && !play.on && !play.global &&
                      staged.clips[c].model == 0 &&
                      !(deathOff && ClipIs(Wc3Name(staged.clips[c]), "decay"));
         stopped = stopped || play.stops;
     }
     const f64 stopLength = StopLength(*plan.fit);
     if (!stopped && stopLength >= 0.0)
-        x.Warn(plan.guide.defaultOn
+        x.Warn(plan.fired != 0 ? "spawn timing: what is born once the effect stops: it stops as its "
+                                 "spawn ends, which no clip keys: not carried (D§7.3)"
+               : plan.guide.defaultOn
                    ? "spawn timing: what is born once the effect stops: no clip stops it, and "
                      "the game stops it as it removes the model once its Death has played, "
                      "which no clip keys: not carried (D§7.3)"
@@ -138,12 +143,13 @@ bool MarkStarts(NodeCrossing& x) {
     std::string& laps = x.laps;
     // An effect that does nothing once runs on through a looping clip, so
     // its rate's first birth and its spawners' birth frames do not come
-    // back each lap.
-    const bool once = plan.guide.defaultOn && starter != wem::kInvalidIndex && plays[starter].on;
+    // back each lap. A spawn's starts where it fires, each lap as the game.
+    const bool once = plan.guide.defaultOn && plan.fired == 0 && starter != wem::kInvalidIndex &&
+                      plays[starter].on;
     for (u32 c = 0; c < plays.size(); ++c) {
-        plays[c].starts =
-            (once ? c == starter : plays[c].on) && (plan.once || !staged.clips[c].looping);
-        if (plan.once && plays[c].starts && staged.clips[c].looping)
+        plays[c].starts = (once ? c == starter : plays[c].on) &&
+                          (plan.once || plan.fired != 0 || !staged.clips[c].looping);
+        if (plan.once && plan.fired == 0 && plays[c].starts && staged.clips[c].looping)
             laps += (laps.empty() ? "'" : ", '") + staged.clips[c].name + "'";
     }
     // A missile lives for its flight, Birth then Stand: what the effect

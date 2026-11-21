@@ -172,6 +172,8 @@ private:
         /// What becomes of Warcraft III's attached and spawned models: a
         /// `ChildModels`.
         i32 childModels = 1;
+        /// What becomes of Warcraft III's spawn and splat events: an `EventObjects`.
+        i32 eventObjects = 1;
         /// The baked clips, and whether they go out as their keys (D6).
         u32 baked = 0;
         bool bakedKeys = false;

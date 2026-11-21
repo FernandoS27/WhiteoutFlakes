@@ -6033,6 +6033,69 @@ TEST_CASE("corn_sc2: a Stand that follows a short Birth carries on what it start
     CHECK(clip(squirts, 2) == nullptr);
 }
 
+// A spawn event object's effect, written into its host: it starts where the
+// event fires in the Death, not with the clip, and plays on into the Decay
+// from where the Death left it.
+TEST_CASE("corn_sc2: a spawn's effect starts where it fires and plays on into the Decay",
+          "[cornsc2]") {
+    corn_fit::Births births;
+    births.rate = 100.0f;
+    births.squirts = {{0.0, 5}, {0.3, 2}};
+    corn_fit::ClipPlay death, decay, stand;
+    death.seconds = 1.0f;
+    death.fires = {{0.5f, 1.0f, 0.0f}};
+    decay.seconds = 2.0f;
+    decay.fires = {{0.0f, 1.5f, 0.5f}};
+    stand.seconds = 1.0f;
+    stand.on = false;
+    cross::Sc2ParticleSpec spec;
+    corn_fit::KeyBirths(spec, births, {death, decay, stand});
+    REQUIRE(spec.keys.size() == 2);
+    const auto values = [](const wem::SubTrack& t) {
+        std::vector<std::pair<f32, f32>> out;
+        for (std::size_t k = 0; k < t.times.size(); ++k) {
+            f32 v = 0.0f;
+            std::memcpy(&v, t.values.data() + 4 * k, 4);
+            out.emplace_back(t.times[k], v);
+        }
+        return out;
+    };
+    const auto clip = [](const cross::Sc2Keyed& keyed, u32 c) -> const wem::SubTrack* {
+        for (const auto& [at, t] : keyed)
+            if (at == c)
+                return &t;
+        return nullptr;
+    };
+    // The squirts from the fire, 0.5 s into the Death; the Decay goes on past
+    // them.
+    const cross::Sc2Keyed& squirts = spec.keys[spec.record.squirtAmount.animId - 1];
+    REQUIRE(clip(squirts, 0) != nullptr);
+    const wem::SubTrack& fired = *clip(squirts, 0);
+    REQUIRE(fired.times.size() >= 2);
+    CHECK(std::abs(fired.times[0] - 0.5f) < 1e-4f);
+    CHECK(std::abs(fired.times[1] - 0.8f) < 1e-4f);
+    u32 n = 0;
+    std::memcpy(&n, fired.values.data(), 4);
+    CHECK(n == 5);
+    CHECK(clip(squirts, 1) == nullptr);
+    CHECK(clip(squirts, 2) == nullptr);
+    // The rate: off until the fire, on to the Death's end; on from the
+    // Decay's start to its fire's end; off in the Stand.
+    const cross::Sc2Keyed& rates = spec.keys[spec.record.emissionRate.animId - 1];
+    REQUIRE(clip(rates, 0) != nullptr);
+    const auto inDeath = values(*clip(rates, 0));
+    REQUIRE(inDeath.size() >= 2);
+    CHECK(inDeath[0] == std::pair{0.0f, 0.0f});
+    CHECK(inDeath[1] == std::pair{0.5f, 100.0f});
+    REQUIRE(clip(rates, 1) != nullptr);
+    const auto inDecay = values(*clip(rates, 1));
+    REQUIRE(inDecay.size() >= 2);
+    CHECK(inDecay[0] == std::pair{0.0f, 100.0f});
+    CHECK(inDecay[1] == std::pair{1.5f, 0.0f});
+    REQUIRE(clip(rates, 2) != nullptr);
+    CHECK(values(*clip(rates, 2)).front().second == 0.0f);
+}
+
 // P1.18 (D§14): a node's guide says which clips its effect plays in, its KPPE
 // gates what reads it, and what the effect does once plays once.
 TEST_CASE("corn_sc2: the guide and KPPE key the births per clip; a one-shot plays once",

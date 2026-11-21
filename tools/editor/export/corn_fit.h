@@ -268,6 +268,16 @@ struct WeatherPatch {
 std::vector<AttributeWrite> GameAttributes(const WeatherPatch& weather = {});
 
 /// How one clip of the host plays a node's effect (P1.18, D§14).
+/// Where a spawn event object written into its host (`kWc3Fired`) plays in
+/// one of the host's clips, seconds into it: from @ref start to @ref end, what
+/// its effect does once played from @ref played seconds in (a Decay going on
+/// from its Death).
+struct Fire {
+    f32 start = 0.0f;
+    f32 end = 0.0f;
+    f32 played = 0.0f;
+};
+
 struct ClipPlay {
     f32 seconds = 0.0f;
     /// The guide has the effect on; off, nothing is born in the clip (D§14.1),
@@ -291,6 +301,9 @@ struct ClipPlay {
     /// Off, and the effect stops as the clip starts: what the stop births
     /// plays from its start (D§7.3).
     bool stops = false;
+    /// A spawn's effect: it plays only in these, each started afresh or going
+    /// on; empty: as the rest says.
+    std::vector<Fire> fires;
 };
 
 /// The speeds a trail laid by distance is fitted over (D§7.4, Q18), in

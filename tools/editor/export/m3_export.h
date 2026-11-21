@@ -61,6 +61,8 @@ struct M3ExportReport : ConversionReport {
     int attachedModels = 0;  ///< Of the `PAR_`, model particles showing attached models.
     int spawnedModels = 0;   ///< `.m3` written for the child models, theirs included.
     int inlinedModels = 0;   ///< Child models written into it (`ChildModels::Inline`), by placement.
+    int eventSpawns = 0;     ///< `SPN` event objects whose model was written into it (`EventObjects`).
+    int eventSplats = 0;     ///< `SPL`, `FPT` and `UBR` event objects written into it.
     /// The PopcornFX effects crossed (`convertCornEffects`): `PAR_` written,
     /// and a line per effect saying how much of it crosses.
     int cornRecords = 0;
