@@ -18,7 +18,9 @@
 // (the same box in a StarCraft II model, drawn with toM3's blank material),
 // edit-unsaved (a tab closed over an unsaved
 // edit: the Save / Don't Save / Cancel prompt), menu-tools, menu-language,
-// menu-preferences, menu-help, hotkeys (Preferences ▸ Hotkeys), hotkeys-conflict (the
+// menu-preferences, menu-help, storage-explorer (Tools ▸ Storage Explorer, on
+// the game, view and selection the settings' `[StorageExplorer]` section holds),
+// hotkeys (Preferences ▸ Hotkeys), hotkeys-conflict (the
 // same with Hide moved onto Cycle Depth's key, in memory only), mouse
 // (Preferences ▸ Mouse), mouse-custom (the same on a Custom table, in memory
 // only), edit-mesh-switch-tools and edit-mesh-switch-levels (the bars the side

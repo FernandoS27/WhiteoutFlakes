@@ -1379,6 +1379,59 @@ int WriteBakedBeside(wem::Document& document, const std::map<u32, BakedTexture>&
     return written;
 }
 
+/// @p baked with each map the bake restated in place, at one of the @p shared
+/// textures the StarCraft set reads too, moved to an entry and a file of
+/// @p profile's set alone. The loose file shadows the game's, so under the
+/// source's name it would also be what StarCraft II draws, and the two sets
+/// would share one asset slot.
+std::map<u32, BakedTexture> SeparateFromSource(wem::Document& document, wem::ProfileId profile, u32 shared,
+                                               std::map<u32, BakedTexture> baked) {
+    std::map<u32, BakedTexture> own;
+    std::map<u32, u32> moved;
+    for (auto& [index, map] : baked) {
+        if (index >= shared || index >= document.textures.size()) {
+            own.emplace(index, std::move(map));
+            continue;
+        }
+        wem::TextureRef copy = document.textures[index];
+        const std::size_t dot = copy.path.find_last_of('.');
+        const std::size_t slash = copy.path.find_last_of("/\\");
+        copy.path = (dot != std::string::npos && (slash == std::string::npos || dot > slash) ? copy.path.substr(0, dot)
+                                                                                            : copy.path) +
+                    "_hd.dds";
+        copy.key = wem::TexturePath{copy.path};
+        copy.replaceableId = 0;
+        const auto existing = std::find_if(document.textures.begin(), document.textures.end(),
+                                           [&](const wem::TextureRef& ref) { return ref.path == copy.path; });
+        const u32 to = static_cast<u32>(existing - document.textures.begin());
+        if (existing == document.textures.end()) {
+            document.textures.push_back(std::move(copy));
+        }
+        moved.emplace(index, to);
+        own.insert_or_assign(to, std::move(map));
+    }
+    if (moved.empty()) {
+        return own;
+    }
+    for (wem::Model& model : document.models) {
+        wem::ProfileMaterialSet* set = model.setFor(profile);
+        if (set == nullptr) {
+            continue;
+        }
+        for (wem::Material& material : set->materials) {
+            wem::CommonMaterial& common = material.MutableCommon();
+            for (u32 ordinal = 0; ordinal < common.ordinalCount(); ++ordinal) {
+                if (wem::TextureInput* input = common.inputAt(ordinal)) {
+                    if (const auto found = moved.find(input->texture); found != moved.end()) {
+                        input->texture = found->second;
+                    }
+                }
+            }
+        }
+    }
+    return own;
+}
+
 } // namespace
 
 Sc2SetCrossing CrossMaterialsToSc2(wem::Document& document, wem::ProfileId profile, io::IContentProvider* provider,
@@ -1501,11 +1554,13 @@ Wc3SetCrossing CrossMaterialsToWc3(wem::Document& document, wem::ProfileId profi
         }
         // The `.mdx` export's restatement of a StarCraft II normal map.
         constexpr tx::pbr::NormalRestatement kNormal{/*swapXY=*/false, /*invertY=*/false};
-        const Sc2PbrBakeResult pbr = BakeSc2AsReforgedPbr(document, provider, kNormal, diagnostics);
+        const u32 shared = static_cast<u32>(document.textures.size());
+        Sc2PbrBakeResult pbr = BakeSc2AsReforgedPbr(document, provider, kNormal, diagnostics);
         if (definitive) {
             wem::RenameProfile(document, wem::ProfileId::Wc3Reforged, wem::ProfileId::Wc3Definitive);
         }
-        crossing.written = WriteBakedBeside(document, pbr.baked, folder, diagnostics);
+        crossing.written = WriteBakedBeside(
+            document, SeparateFromSource(document, profile, shared, std::move(pbr.baked)), folder, diagnostics);
     }
     LeaveOutSc2Displacement(document, diagnostics, profile);
     crossing.ok = true;

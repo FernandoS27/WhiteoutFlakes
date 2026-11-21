@@ -160,6 +160,18 @@ public:
         artTierQuery_ = std::move(query);
     }
 
+    /// @brief Predicate naming who is acquiring: a token the host maps back to
+    ///        where that acquirer reads from. Captured per slot at Acquire and
+    ///        handed back with the need (see DrainNeedsEx), because the queue
+    ///        is one for every acquirer and whoever drains it is rarely the
+    ///        one that asked. RenderService wires it to the active scene's id.
+    ///
+    ///        Not part of a slot's identity: acquirers share one slot per
+    ///        file, fetched through the first of them.
+    void SetScopeQuery(std::function<u32()> query) {
+        scopeQuery_ = std::move(query);
+    }
+
     AssetManager(const AssetManager&)            = delete;
     AssetManager& operator=(const AssetManager&) = delete;
 
@@ -175,6 +187,14 @@ public:
     SlotId Acquire(AssetKind kind, AssetSubKind subKind, std::string_view path) {
         return Acquire(kind, subKind, ContentRef::FromPath(path));
     }
+
+    /// @brief Acquire @p ref as something @p parent names (a `.pkb`'s
+    ///        textures, a child model's): under the tier, colour space and
+    ///        scope @p parent was acquired with, and released with it (see
+    ///        AddDependency). An OnApplied hook runs under whoever drained the
+    ///        queue, so a plain Acquire there latches a stranger's context.
+    ///        kInvalidSlot when @p parent no longer exists.
+    SlotId AcquireDependency(SlotId parent, AssetKind kind, AssetSubKind subKind, const ContentRef& ref);
 
     /// @brief Decrement refcount. When it hits zero the slot is freed
     ///        and any held GPU resources are scheduled for destruction.
@@ -244,6 +264,8 @@ public:
         AssetSubKind subKind = kSoleSubKind;
         ContentRef ref;
         Wc3ArtTier tier = Wc3ArtTier::Classic;
+        /// Who acquired it (SetScopeQuery): whose source the fetch reads.
+        u32 scope = 0;
     };
     using NeededExFn = std::function<void(const NeedInfo&)>;
 
@@ -324,8 +346,8 @@ public:
     ///        outside the manager mutex so the callback can Acquire other
     ///        slots safely. Hosts use this to scan a freshly-applied asset
     ///        for secondary references (e.g. corn-fx layer textures) and
-    ///        eagerly Acquire them — see AddDependency for the lifetime
-    ///        tie-in.
+    ///        eagerly acquire them — with AcquireDependency, which also
+    ///        ties their lifetime to the slot's.
     using OnAppliedFn = std::function<void(SlotId, AssetKind)>;
     void SetOnApplied(OnAppliedFn cb);
 
@@ -373,6 +395,8 @@ private:
         // host pump fetches each need under this bit (DrainNeedsEx) and
         // applies with ApplyPreparedFor so the two never cross.
         Wc3ArtTier acquireTier = Wc3ArtTier::Classic;
+        // Who first acquired it — see SetScopeQuery. Not identity.
+        u32 acquireScope = 0;
 
         // Texture
         gfx::TextureHandle texHandle = gfx::TextureHandle::Invalid;
@@ -433,7 +457,13 @@ private:
         ContentRef ref;
         // The acquiring scene's tier — see Slot::acquireTier.
         Wc3ArtTier tier = Wc3ArtTier::Classic;
+        u32 scope = 0; // Slot::acquireScope
     };
+
+    /// @brief Acquire's body, with the acquirer's context spelled out. Call
+    ///        with mu_ held and @p norm normalised.
+    SlotId AcquireLocked(AssetKind kind, AssetSubKind subKind, const ContentRef& norm, bool gamma,
+                         Wc3ArtTier tier, u32 scope);
 
     bool ApplyPreparedImpl(AssetKind kind, AssetSubKind subKind, const ContentRef& ref,
                            const Wc3ArtTier* tierFilter, std::span<const u8> bytes,
@@ -486,6 +516,8 @@ private:
     std::function<bool()> gammaColorTexturesQuery_;
     // Acquiring scene's art tier — see SetArtTierQuery. Empty ⇒ Classic.
     std::function<Wc3ArtTier()> artTierQuery_;
+    // Who is acquiring — see SetScopeQuery. Empty ⇒ 0.
+    std::function<u32()> scopeQuery_;
 
     // Particle parsing dispatcher (PkbReader for .pkb / .pkfx). The
     // arena that backs each parsed EffectAssetModel lives ON the slot

@@ -1890,6 +1890,10 @@ void RenderService::CreateDeviceAssetManagers(gfx::IGFXDevice& gfx) {
     // fetch resolves, so the pump replays it per need — see
     // PumpAssetsViaProvider.
     impl_->assets_->SetArtTierQuery([this]() { return EffectiveArtTier(); });
+    // And the third: the scene itself, which is whose provider the pump reads
+    // the need through. One queue serves every scene, and the scene that
+    // drains it is the next to render, not the one that asked.
+    impl_->assets_->SetScopeQuery([this]() { return impl_->activeSceneId_; });
     // Child-model parsing lives on ModelTemplateManager (so we don't drag
     // the MDX parser into AssetManager's translation unit). Install a
     // builder that wraps BuildFromBytes — AssetManager.ApplyPrepared
@@ -1934,7 +1938,7 @@ void RenderService::CreateDeviceAssetManagers(gfx::IGFXDevice& gfx) {
             const assets::AssetSubKind subKind = tex.cubeMap      ? assets::kTextureCubeSubKind
                                                  : tex.linearData ? assets::kTextureLinearSubKind
                                                                   : assets::kSoleSubKind;
-            impl_->assets_->AddDependency(model, impl_->assets_->Acquire(AssetKind::Texture, subKind, ref));
+            impl_->assets_->AcquireDependency(model, AssetKind::Texture, subKind, ref);
         }
         return true;
     };
@@ -1949,15 +1953,16 @@ void RenderService::CreateDeviceAssetManagers(gfx::IGFXDevice& gfx) {
         const auto* model = impl_->assets_->ParticleAssetOf(slot);
         if (!model) return;
         // Every texture its renderers name, and the models its Mesh renderers
-        // make of their particles (spawned as PE1 children are).
+        // make of their particles (spawned as PE1 children are). As the
+        // effect's own acquirer would ask for them: this hook runs inside
+        // whichever scene's pump committed the effect.
         const auto paths = corn_effects::CornEffectsService::ExtractAssetPaths(*model);
-        for (const auto& p : paths.textures) {
-            const auto dep = impl_->assets_->Acquire(AssetKind::Texture, assets::kSoleSubKind, p);
-            impl_->assets_->AddDependency(slot, dep);
-        }
+        for (const auto& p : paths.textures)
+            impl_->assets_->AcquireDependency(slot, AssetKind::Texture, assets::kSoleSubKind,
+                                              ContentRef::FromPath(p));
         for (const auto& p : paths.models) {
-            const auto dep = impl_->assets_->Acquire(AssetKind::Model, assets::kSoleSubKind, p);
-            impl_->assets_->AddDependency(slot, dep);
+            const auto dep = impl_->assets_->AcquireDependency(slot, AssetKind::Model, assets::kSoleSubKind,
+                                                               ContentRef::FromPath(p));
             if (!warmMeshModel(dep))
                 impl_->cornMeshModels_.insert(dep);
         }
@@ -2117,8 +2122,10 @@ void RenderService::SwapSoundEmitter(std::unique_ptr<ISoundEmitter> emitter) {
 void RenderService::PumpAssetsViaProvider() {
 #ifndef __EMSCRIPTEN__
     if (!impl_->assets_ || !impl_->activeScene_) return;
-    auto* provider = Scene().ActiveContentProvider();
+    // The need being served reads through its own scene's; set per need below.
+    io::IContentProvider* provider = Scene().ActiveContentProvider();
     if (!provider) return;
+    const SceneId pumping = impl_->activeSceneId_;
 
     // ReadFile via the provider, with a fallback for corn-fx-style
     // paths that bake a mod-name prefix into the path (e.g.
@@ -2129,9 +2136,9 @@ void RenderService::PumpAssetsViaProvider() {
     // slashes before storing, so we only need to check the lowercase
     // forms here.
     auto readWithModPrefixFallback =
-        [provider](std::string_view path,
-                   std::vector<u8>& outBytes,
-                   std::string& outExt) -> bool {
+        [&provider](std::string_view path,
+                    std::vector<u8>& outBytes,
+                    std::string& outExt) -> bool {
         std::string p(path);
         std::string ext;
         if (auto bytes = provider->ReadFile(p, &ext); bytes && !bytes->empty()) {
@@ -2190,10 +2197,27 @@ void RenderService::PumpAssetsViaProvider() {
         const assets::AssetKind kind = need.kind;
         const assets::AssetSubKind subKind = need.subKind;
         const ContentRef& ref = need.ref;
-        // Fetch under the tier the acquiring scene read through. The pump
-        // serves EVERY scene's pending needs through whichever scene happens
-        // to be active, so the need's own tier — not the ambient one — is
-        // what decides which bytes this path resolves to.
+        // Serve it as the scene that acquired it, under the tier it read
+        // through: the pump drains EVERY scene's needs from whichever scene is
+        // active, and what a `.pkb` names is queued by the commit that ends
+        // its own scene's pump, so the next scene always drains it (a
+        // preview's effect textures, left white by the main view's pump).
+        // Activating the owner hands the read its provider and a child-model
+        // build its template cache; a scene since destroyed leaves its needs
+        // to the pumping one.
+        const SceneId owner = impl_->scenes_.count(need.scope) ? need.scope : pumping;
+        if (owner != impl_->activeSceneId_)
+            SetActiveScene(owner);
+        provider = Scene().ActiveContentProvider();
+        if (!provider)
+            return;
+        // Back to its scene's own tier when the read is done, whichever way
+        // the read leaves: the next activation may be a frame away.
+        struct OwnTier {
+            RenderService& rs;
+            io::IContentProvider* provider;
+            ~OwnTier() { provider->SetArtTier(rs.EffectiveArtTier()); }
+        } ownTier{*this, provider};
         if (provider->ArtTier() != need.tier)
             provider->SetArtTier(need.tier);
         std::vector<u8> bytes;
@@ -2226,9 +2250,9 @@ void RenderService::PumpAssetsViaProvider() {
                                                         std::span<const u8>(bytes.data(), bytes.size()), ext))
             impl_->assets_->MarkMissing(kind, subKind, ref, need.tier);
     });
-    // Re-impose the active scene's tier after serving mixed-tier needs, so
-    // reads outside the pump see the state SetActiveScene armed.
-    provider->SetArtTier(EffectiveArtTier());
+    // Back to the scene this pump was called under; the activation re-imposes
+    // its tier, so reads outside the pump see the state SetActiveScene armed.
+    SetActiveScene(pumping);
     impl_->assets_->CommitPrepared();
 #endif
 }

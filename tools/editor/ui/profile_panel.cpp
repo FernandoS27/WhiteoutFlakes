@@ -71,6 +71,16 @@ void ProfilePanel::Build() {
     edit::EditSession* session = app.Edit().Session();
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Profiles || !session)
         return;
+    // The Save the Add asked for has run: made where it gave the model a folder.
+    if (addAfterSave_ && !ctx_.saveRequested) {
+        addAfterSave_ = false;
+        if (app.Edit().WritesBeside()) {
+            edit::CrossingChoices choices;
+            choices.textures = savedTextures_;
+            choices.particles = savedParticles_;
+            app.Edit().AddProfile(crossProfile_, crossFrom_, &choices);
+        }
+    }
 
     // The Nodes inspector's frame: the panels are never up together.
     if (ui::BeginSidePanel(app, Workspace::Profiles, T("ribbon.mode.profiles"))) {
@@ -119,21 +129,18 @@ void ProfilePanel::BuildCrossPopup(edit::EditSession& session) {
     const bool toWc3 = wem::IsWc3(crossProfile_);
     Note(toWc3 ? "profiles.cross.prompt" : "profiles.cross.prompt_sc2");
     ImGui::Spacing();
-    // Both write beside the model, so neither is offered without a folder.
+    // Both write beside the model; one with no folder is saved first.
     const bool beside = app.Edit().WritesBeside();
-    bool textures = beside && crossTextures_;
-    ImGui::BeginDisabled(!beside);
+    bool textures = crossTextures_;
     if (ImGui::Checkbox(T("profiles.cross.textures"), &textures))
         crossTextures_ = textures;
-    ImGui::EndDisabled();
     Note(toWc3 ? "profiles.cross.textures_hint" : "profiles.cross.textures_hint_sc2");
     bool particles = false;
     if (toWc3) {
         ImGui::Spacing();
         const bool systems = CarriesSc2Emitters(session.Document());
-        const bool offered = beside && systems;
-        particles = offered && crossParticles_;
-        ImGui::BeginDisabled(!offered);
+        particles = systems && crossParticles_;
+        ImGui::BeginDisabled(!systems);
         if (ImGui::Checkbox(T("profiles.cross.particles"), &particles))
             crossParticles_ = particles;
         ImGui::EndDisabled();
@@ -148,7 +155,12 @@ void ProfilePanel::BuildCrossPopup(edit::EditSession& session) {
     ImGui::SameLine();
     const bool cancel =
         ImGui::Button(T("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f)) || hotkeys::Pressed(hotkeys::Hotkey::Cancel);
-    if (confirm) {
+    if (confirm && !beside && (textures || particles)) {
+        addAfterSave_ = true;
+        savedTextures_ = textures;
+        savedParticles_ = particles;
+        ctx_.saveRequested = true;
+    } else if (confirm) {
         edit::CrossingChoices choices;
         choices.textures = textures;
         choices.particles = particles;

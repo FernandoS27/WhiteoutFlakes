@@ -309,6 +309,10 @@ void ViewerUI::BuildFrame() {
         newModelDialog_.Open();
     }
     newModelDialog_.Build();
+    if (ctx_.saveRequested) {
+        ctx_.saveRequested = false;
+        exportDialogs_.Save();
+    }
     exportWindow_.Build();
     app.Explorer().BuildWindow();
     tools::LogConsole::Instance().DrawUi(&menuBar_.ShowLogConsole());
@@ -2247,6 +2251,11 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     };
 
     ViewerApp& app = ctx_.app;
+    // The Storage Explorer where the settings left it, over whatever is open.
+    if (panel == "storage-explorer") {
+        app.Explorer().SetOpen(true);
+        return true;
+    }
     // The Effects workspace (EDIT_MODE_EFFECTS_PLAN.md P1 step 19): on the
     // effect WDX_EFFECT_NAME names, else the first; -empty wants a model with none.
     if (panel.rfind("edit-effects", 0) == 0) {

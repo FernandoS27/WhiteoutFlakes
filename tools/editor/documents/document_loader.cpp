@@ -285,11 +285,8 @@ bool DocumentLoader::OpenStorageDocumentNow(const std::string& archivePath, bool
             playback_.OnEffectLoaded(doc.state, hero);
         else
             playback_.OnModelLoaded(doc.state, hero, apath);
-        // Assets the browse queued may have drained through the WRONG provider —
-        // with no document open, the main viewport pumps the shared needs queue
-        // through the default scene's, which on a fresh session has no storage
-        // and no HD overlay — and a failed drain is dropped for good. Re-queue
-        // them now that this scene is what pumps next.
+        // Whatever is still on a placeholder gets another try, each through
+        // the scene that asked for it.
         service_.RetryUnloadedAssets();
         return true;
     });

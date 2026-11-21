@@ -60,6 +60,10 @@ struct UiContext {
     bool clipPasteRequested = false;
     /// The MCP indicator was clicked: ViewerUI opens the MCP log.
     bool mcpLogRequested = false;
+    /// Edit Mode's Save is wanted, through its picker when the model has no
+    /// `.wem` yet: raised by a panel that needs the model's folder, consumed
+    /// by ViewerUI, which holds the dialogs.
+    bool saveRequested = false;
     /// While Create Key is up, the pose it would paste. The node overlay draws
     /// it as a ghost of the selection's subtree, a frame later.
     const edit::NodePose* createKeySource = nullptr;

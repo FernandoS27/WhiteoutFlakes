@@ -85,13 +85,36 @@ AssetManager::SlotId AssetManager::Acquire(AssetKind kind, AssetSubKind subKind,
     const ContentRef norm = NormalizeRef(ref);
 
     std::lock_guard<std::mutex> lk(mu_);
-    ++statAcquires_;
     // Capture the colour-space policy of the mode active at acquire time (the
     // acquiring model's mode) so the async decode uses it, not the live mode.
     const bool gamma = gammaColorTexturesQuery_ && gammaColorTexturesQuery_();
     // And the art tier the acquiring scene reads through — the fetch must
     // later run under exactly this (see DrainNeedsEx).
     const Wc3ArtTier tier = artTierQuery_ ? artTierQuery_() : Wc3ArtTier::Classic;
+    return AcquireLocked(kind, subKind, norm, gamma, tier, scopeQuery_ ? scopeQuery_() : 0u);
+}
+
+AssetManager::SlotId AssetManager::AcquireDependency(SlotId parent, AssetKind kind,
+                                                     AssetSubKind subKind, const ContentRef& ref) {
+    if (parent == kInvalidSlot || ref.Empty()) return kInvalidSlot;
+    const ContentRef norm = NormalizeRef(ref);
+
+    std::lock_guard<std::mutex> lk(mu_);
+    const auto it = slots_.find(parent);
+    if (it == slots_.end()) return kInvalidSlot;
+    // Copied out first: the acquire below may rehash slots_.
+    const bool gamma = it->second.acquireGamma;
+    const Wc3ArtTier tier = it->second.acquireTier;
+    const u32 scope = it->second.acquireScope;
+    const SlotId child = AcquireLocked(kind, subKind, norm, gamma, tier, scope);
+    slots_[parent].dependencies.push_back(child);
+    return child;
+}
+
+AssetManager::SlotId AssetManager::AcquireLocked(AssetKind kind, AssetSubKind subKind,
+                                                 const ContentRef& norm, bool gamma,
+                                                 Wc3ArtTier tier, u32 scope) {
+    ++statAcquires_;
     std::vector<SlotId>& ids = refToSlot_[norm];
     for (SlotId existing : ids) {
         Slot& s = slots_[existing];
@@ -109,6 +132,7 @@ AssetManager::SlotId AssetManager::Acquire(AssetKind kind, AssetSubKind subKind,
     s.refCount = 1;
     s.acquireGamma = gamma;
     s.acquireTier = tier;
+    s.acquireScope = scope;
     // Texture: bind the manager's shared "white" default until real
     // bytes arrive. Effect/Model: leave payload null — consumers
     // null-check the typed accessors.
@@ -116,7 +140,7 @@ AssetManager::SlotId AssetManager::Acquire(AssetKind kind, AssetSubKind subKind,
         s.texHandle = textures_.GetDefaults().White;
     slots_.emplace(id, std::move(s));
     ids.push_back(id);
-    needs_.push_back(Need{kind, subKind, norm, tier});
+    needs_.push_back(Need{kind, subKind, norm, tier, scope});
     return id;
 }
 
@@ -299,7 +323,7 @@ void AssetManager::DrainNeedsEx(const NeededExFn& cb) {
     }
     if (!cb) return;
     for (const Need& n : batch)
-        cb(NeedInfo{n.kind, n.subKind, n.ref, n.tier});
+        cb(NeedInfo{n.kind, n.subKind, n.ref, n.tier, n.scope});
 }
 
 std::size_t AssetManager::RetryUnloaded() {
@@ -311,7 +335,7 @@ std::size_t AssetManager::RetryUnloaded() {
         // A duplicate already in needs_ (a slot Acquired but not yet drained
         // this frame) is harmless — DrainNeeds just re-fetches, and a re-Apply
         // of the same ref is idempotent.
-        needs_.push_back(Need{s.kind, s.subKind, s.ref, s.acquireTier});
+        needs_.push_back(Need{s.kind, s.subKind, s.ref, s.acquireTier, s.acquireScope});
         s.missing = false;
         ++n;
     }

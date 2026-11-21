@@ -551,8 +551,9 @@ public:
     void SwapSoundEmitter(std::unique_ptr<ISoundEmitter> emitter);
 
     /// @brief Drain the AssetManager needs queue and feed each entry
-    ///        through the active content provider, then commit the
-    ///        decoded results. On the desktop this is the synchronous
+    ///        through the content provider of the scene that acquired
+    ///        it (the active one's, once that scene is gone), then commit
+    ///        the decoded results. On the desktop this is the synchronous
     ///        equivalent of the web build's JS-driven pump: ReadFile
     ///        returns bytes immediately for assets that live in CASC /
     ///        MPQ / disk, so the textures are ready by the time the
