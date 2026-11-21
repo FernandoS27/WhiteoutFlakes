@@ -169,6 +169,9 @@ private:
         bool war3ModTextures = false;
         /// Warcraft III's PopcornFX effects fitted to particles; off, dropped.
         bool convertCornEffects = false;
+        /// What becomes of Warcraft III's attached and spawned models: a
+        /// `ChildModels`.
+        i32 childModels = 1;
         /// The baked clips, and whether they go out as their keys (D6).
         u32 baked = 0;
         bool bakedKeys = false;

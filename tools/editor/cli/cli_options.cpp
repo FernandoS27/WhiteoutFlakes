@@ -355,6 +355,29 @@ constexpr std::array kOptions = {
     Option{"--export-m3-corn-effects", "", "", Group::Conversion, "",
         "Warcraft III: convert the PopcornFX effects to PAR_ (otherwise dropped)",
         ROW_FLAG(convert.m3.convertCornEffects)},
+    Option{"--export-m3-child-models", "", "s", Group::Conversion, "<kind>",
+        "Warcraft III: the models its attachment points carry (a building's birth and death): "
+        "particles (default; written beside it, drawn by model particles) | inline (copied into "
+        "it) | separate (written beside it, not drawn) | off (nor its spawned models)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            if (v[0] == "particles")
+                o.convert.m3.childModels = ChildModels::Particles;
+            else if (v[0] == "inline")
+                o.convert.m3.childModels = ChildModels::Inline;
+            else if (v[0] == "separate")
+                o.convert.m3.childModels = ChildModels::Separate;
+            else if (v[0] == "off")
+                o.convert.m3.childModels = ChildModels::Off;
+            else
+                return Fail(1, "Unknown child model kind: " + v[0] + " (particles | inline | separate | off)\n");
+            return Status{};
+        }},
+    Option{"--export-m3-no-child-models", "", "", Group::Conversion, "",
+        "Warcraft III: write no attached or spawned models (--export-m3-child-models off)",
+        [](CliOptions& o, Values, std::vector<std::string>&) {
+            o.convert.m3.childModels = ChildModels::Off;
+            return Status{};
+        }},
     Option{"--export-m3-no-standard-refs", "", "", Group::Conversion, "",
         "Warcraft III: add no Ref_Origin / Ref_Overhead / Ref_Center / Ref_Target / Vol_Target",
         ROW_CLEAR(convert.m3.standardRefs)},

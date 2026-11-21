@@ -58,7 +58,9 @@ struct M3ExportReport : ConversionReport {
     int cameraRecords = 0;   ///< `CAM_` aimed at their Warcraft III targets.
     int hitTests = 0;        ///< Fuzzy hit tests written for collision shapes.
     int modelParticles = 0;  ///< Of the `PAR_`, model particles from spawning emitters.
-    int spawnedModels = 0;   ///< `.m3` written for the models they spawn, theirs included.
+    int attachedModels = 0;  ///< Of the `PAR_`, model particles showing attached models.
+    int spawnedModels = 0;   ///< `.m3` written for the child models, theirs included.
+    int inlinedModels = 0;   ///< Child models written into it (`ChildModels::Inline`), by placement.
     /// The PopcornFX effects crossed (`convertCornEffects`): `PAR_` written,
     /// and a line per effect saying how much of it crosses.
     int cornRecords = 0;

@@ -305,11 +305,13 @@ ExportOutcome FinishM3(M3ExportRequest request, const ExportHooks& hooks) {
     for (const std::string& broken : report.checks)
         outcome.notes.push_back("check " + broken);
     if (report.particleRecords != 0 || report.ribbonRecords != 0 || report.cameraRecords != 0 ||
-        report.hitTests != 0)
-        outcome.summary.push_back(Format("Effects: %d PAR_ from emitters (%d model particles), %d RIB_, %d CAM_ aimed, "
-                                         "%d hit tests, %d spawned models written",
-                                         report.particleRecords, report.modelParticles, report.ribbonRecords,
-                                         report.cameraRecords, report.hitTests, report.spawnedModels));
+        report.hitTests != 0 || report.spawnedModels != 0 || report.inlinedModels != 0)
+        outcome.summary.push_back(Format("Effects: %d PAR_ from emitters (%d model particles, %d attached models), "
+                                         "%d RIB_, %d CAM_ aimed, %d hit tests, %d child models written, "
+                                         "%d written in",
+                                         report.particleRecords, report.modelParticles, report.attachedModels,
+                                         report.ribbonRecords, report.cameraRecords, report.hitTests,
+                                         report.spawnedModels, report.inlinedModels));
     // The PopcornFX effects: what each crosses, before the hundreds of
     // diagnostics that hold their ledgers.
     if (!report.cornEffects.empty()) {

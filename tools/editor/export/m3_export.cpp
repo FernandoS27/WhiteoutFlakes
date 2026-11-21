@@ -33,6 +33,8 @@
 #include <whiteout/models/mdx/parser.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/anim/track_read.h>
+#include <whiteout/models/wem/inline_models.h>
+#include <whiteout/models/wem/materials/ops.h>
 #include <whiteout/models/wem/physics/crossing.h>
 #include <whiteout/textures/texture.h>
 
@@ -44,6 +46,7 @@
 #include <mutex>
 #include <numbers>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <tuple>
@@ -68,11 +71,11 @@ namespace wem = ::whiteout::models::wem;
 /// team colour. It doubles as the directory the files are written into.
 constexpr const char* kTextureDir = "Assets/Textures/";
 
-/// Where a spawned model is written, as the model particle names it: the
+/// Where a child model is written, as the model particle names it: the
 /// `Assets/<category>/<file>` shape shipped `PAR_` model paths take, beside
 /// the textures' `Assets/Textures/`.
 constexpr const char* kSpawnedModelDir = "Assets/Models/";
-/// A spawned model's own spawns are followed this deep, and no further.
+/// A child model's own children are followed this deep, and no further.
 constexpr int kMaxSpawnDepth = 2;
 
 /// Where StarCraft II's War3 (Mod) keeps the Warcraft III textures it ships,
@@ -82,15 +85,15 @@ constexpr const char* kWar3ModTextureDir = "mods/war3.sc2mod/base.sc2assets/asse
 /// The path the team-glow mask is named by in the written model.
 constexpr const char* kTeamGlowMaskPath = "ReplaceableTextures/TeamGlow/TeamGlowMask.blp";
 
-/// What one export chain shares: the model asked for, and every model its
-/// emitters spawn, however deep.
+/// What one export chain shares: the model asked for, and every child model
+/// its emitters spawn or its attachment points carry, however deep.
 struct M3ExportChain {
     /// The directory every written model's `Assets/...` paths resolve under:
     /// the first model's own folder.
     fs::path assetRoot;
-    /// The models written for model-spawning emitters, by lower-cased source
-    /// path, so a model two emitters spawn is written once. Held empty while
-    /// one is written, so a model that spawns itself stops.
+    /// The child models written, by lower-cased source path, so a model two
+    /// parents name is written once. Held empty while one is written, so a
+    /// model that names itself stops.
     std::map<std::string, std::string> spawnedModels;
 };
 
@@ -967,72 +970,95 @@ void StateTargetVolume(const Wc3ToSc2Result& restated, const io::M3ExportResult&
     model.attachmentVolumesAddon1.push_back(0);
 }
 
-/// Warcraft III's model-spawning emitters name `.mdl` files, which the viewer
-/// resolves like any model. Each is exported once as a `.m3` of its own under
-/// the chain's asset root, sharing its textures folder, and the model particle
+/// The models a Warcraft III document names beside itself: the ones its
+/// model-spawning emitters spawn, and the ones its attachment points carry.
+struct ChildModelPaths {
+    std::vector<std::string> spawned;
+    std::vector<std::string> attached;
+};
+
+ChildModelPaths ChildModelsOf(const wem::Document& document) {
+    ChildModelPaths paths;
+    if (document.models.empty())
+        return paths;
+    for (const wem::Node& node : document.models.front().nodes.nodes) {
+        if (node.removed)
+            continue;
+        if (const auto* pe = std::get_if<wem::Wc3ParticleEmitter1Payload>(&node.payload);
+            pe != nullptr && !pe->spawnModel.path.empty())
+            paths.spawned.push_back(pe->spawnModel.path);
+        if (const auto* at = std::get_if<wem::AttachmentPayload>(&node.payload);
+            at != nullptr && node.kind == wem::NodeKind::Attachment && !at->asset.path.empty())
+            paths.attached.push_back(at->asset.path);
+    }
+    return paths;
+}
+
+/// The child model @p source names, parsed; nothing, said in @p report, where
+/// it is not found or does not parse.
+std::optional<::whiteout::mdx::Model> ReadChildModel(io::IContentProvider& provider, const std::string& source,
+                                                     const char* kind, M3ExportReport& report) {
+    std::string actualExt;
+    std::optional<std::vector<u8>> bytes = provider.ReadFile(source, &actualExt);
+    if (!bytes || bytes->empty()) {
+        report.diagnostics.warn(wem::DiagCode::AssetUnresolved,
+                                std::string(kind) + " model '" + source + "' was not found",
+                                wem::ElementRef());
+        return std::nullopt;
+    }
+    const std::string ext = export_text::Lower(
+        actualExt.empty() ? fs::path(export_text::ForwardSlashes(source)).extension().string() : actualExt);
+    try {
+        ::whiteout::mdx::Parser parser;
+        return parser.parse(std::span<const u8>(bytes->data(), bytes->size()),
+                            ext == ".mdl" ? ::whiteout::mdx::MDLXFormat::MDL
+                                          : ::whiteout::mdx::MDLXFormat::MDX);
+    } catch (const std::exception& e) {
+        report.diagnostics.warn(wem::DiagCode::AssetUnresolved,
+                                std::string(kind) + " model '" + source + "' did not parse: " + e.what(),
+                                wem::ElementRef());
+        return std::nullopt;
+    }
+}
+
+/// Warcraft III's child models -- what its model-spawning emitters spawn and
+/// its attachment points carry -- name `.mdl` files, which the viewer resolves
+/// like any model. Each is exported once as a `.m3` of its own under the
+/// chain's asset root, sharing its textures folder, and the model particle
 /// names it by that path (WC3_TO_SC2_COMPLETION_PLAN.md C8.1). Keyed by the
-/// path each `Wc3ParticleEmitter1` node names; a model not written is absent.
-std::map<std::string, std::string> ExportSpawnedModels(const wem::Document& document,
-                                                       const M3ExportRequest& request,
-                                                       M3ExportChain& chain, int depth,
-                                                       M3ExportReport& report) {
+/// path as the document names it; a model not written is absent. A check
+/// writes nothing and names each where it would go.
+std::map<std::string, std::string> ExportChildModels(const std::vector<std::string>& sources,
+                                                     const char* kind,
+                                                     const M3ExportRequest& request,
+                                                     M3ExportChain& chain, int depth,
+                                                     M3ExportReport& report) {
     io::IContentProvider* provider = request.subject.provider;
     std::map<std::string, std::string> paths;
-    std::vector<std::string> spawns;
-    if (!document.models.empty()) {
-        for (const wem::Node& node : document.models.front().nodes.nodes) {
-            const auto* pe = std::get_if<wem::Wc3ParticleEmitter1Payload>(&node.payload);
-            if (pe != nullptr && !pe->spawnModel.path.empty())
-                spawns.push_back(pe->spawnModel.path);
-        }
-    }
-    if (spawns.empty() || provider == nullptr)
+    if (sources.empty() || provider == nullptr)
         return paths;
     if (depth >= kMaxSpawnDepth) {
         report.diagnostics.warn(wem::DiagCode::FeatureDropped,
-                                "a spawned model spawns models of its own " +
+                                std::string("a child model names ") + kind + " models of its own " +
                                     std::to_string(kMaxSpawnDepth) +
                                     " levels down; they were not written",
                                 wem::ElementRef());
         return paths;
     }
     std::map<std::string, std::string>& written = chain.spawnedModels;
-    for (const std::string& spawn : spawns) {
-        const std::string key = export_text::ForwardSlashes(export_text::Lower(spawn));
+    for (const std::string& source : sources) {
+        const std::string key = export_text::ForwardSlashes(export_text::Lower(source));
         if (const auto done = written.find(key); done != written.end()) {
             if (!done->second.empty())
-                paths[spawn] = done->second;
+                paths[source] = done->second;
             continue;
         }
         written[key] = std::string();
 
-        std::string actualExt;
-        std::optional<std::vector<u8>> bytes = provider->ReadFile(spawn, &actualExt);
-        if (!bytes || bytes->empty()) {
-            report.diagnostics.warn(wem::DiagCode::AssetUnresolved,
-                                    "spawned model '" + spawn + "' was not found",
-                                    wem::ElementRef());
-            continue;
-        }
-        const std::string ext = export_text::Lower(
-            actualExt.empty() ? fs::path(key).extension().string() : actualExt);
-        ::whiteout::mdx::Model model;
-        try {
-            ::whiteout::mdx::Parser parser;
-            model = parser.parse(std::span<const u8>(bytes->data(), bytes->size()),
-                                 ext == ".mdl" ? ::whiteout::mdx::MDLXFormat::MDL
-                                               : ::whiteout::mdx::MDLXFormat::MDX);
-        } catch (const std::exception& e) {
-            report.diagnostics.warn(wem::DiagCode::AssetUnresolved,
-                                    "spawned model '" + spawn + "' did not parse: " + e.what(),
-                                    wem::ElementRef());
-            continue;
-        }
-
         // Named by the file's stem, once: a second file with the same stem
         // takes a number (the names meet on a case-blind file system).
         const std::string stem =
-            io::PathToUtf8(io::FsPathFromUtf8(export_text::ForwardSlashes(spawn)).stem());
+            io::PathToUtf8(io::FsPathFromUtf8(export_text::ForwardSlashes(source)).stem());
         std::string modelPath = kSpawnedModelDir + stem + ".m3";
         for (int n = 1; std::any_of(written.begin(), written.end(),
                                     [&](const auto& entry) {
@@ -1041,31 +1067,146 @@ std::map<std::string, std::string> ExportSpawnedModels(const wem::Document& docu
                                     });
              ++n)
             modelPath = kSpawnedModelDir + stem + "_" + std::to_string(n) + ".m3";
+        if (request.checkOnly) {
+            written[key] = modelPath;
+            paths[source] = modelPath;
+            continue;
+        }
 
-        io::MdxModelAdapter adapter(std::move(model), {}, provider);
+        std::optional<::whiteout::mdx::Model> model = ReadChildModel(*provider, source, kind, report);
+        if (!model)
+            continue;
+        io::MdxModelAdapter adapter(std::move(*model), {}, provider);
         M3ExportRequest child;
         child.subject = {&adapter, provider, chain.assetRoot / io::FsPathFromUtf8(modelPath), stem};
         child.options = request.options;
+        // A model an actor places stands alone: what it carries goes in it.
+        if (child.options.childModels == ChildModels::Separate)
+            child.options.childModels = ChildModels::Inline;
         child.tileset = request.tileset;
         child.starCraft2Install = request.starCraft2Install;
         const M3ExportReport made = ExportInChain(child, chain, depth + 1);
         if (!made.ok) {
             report.diagnostics.warn(wem::DiagCode::AssetUnresolved,
-                                    "spawned model '" + spawn + "' was not written: " + made.error,
+                                    std::string(kind) + " model '" + source + "' was not written: " + made.error,
                                     wem::ElementRef());
             continue;
         }
         report.diagnostics.info(wem::DiagCode::LossyKindConversion,
-                                "spawned model '" + spawn + "' written as " + modelPath + " (" +
+                                std::string(kind) + " model '" + source + "' written as " + modelPath + " (" +
                                     std::to_string(made.diagnostics.size()) +
                                     " diagnostic(s) of its own)",
                                 wem::ElementRef());
         written[key] = modelPath;
-        paths[spawn] = modelPath;
+        paths[source] = modelPath;
         report.spawnedModels += 1 + made.spawnedModels;
         report.textures += made.textures;
     }
     return paths;
+}
+
+/// `ChildModels::Inline`: each model @p document's attachment points carry,
+/// converted, its own children written into it first, and written into
+/// @p document on its point, playing where the point shows
+/// (`wem::InlineAttachedModels`). @p open holds the models being written in
+/// above, so one that carries itself stops.
+void InlineChildModels(wem::Document& document, io::IContentProvider* provider, std::set<std::string>& open,
+                       int depth, M3ExportReport& report) {
+    const ChildModelPaths children = ChildModelsOf(document);
+    if (children.attached.empty() || provider == nullptr)
+        return;
+    if (depth >= kMaxSpawnDepth) {
+        report.diagnostics.warn(wem::DiagCode::FeatureDropped,
+                                "a child model carries models of its own " + std::to_string(kMaxSpawnDepth) +
+                                    " levels down; they were not written in",
+                                wem::ElementRef());
+        return;
+    }
+    const auto keyOf = [](const std::string& path) {
+        return export_text::ForwardSlashes(export_text::Lower(path));
+    };
+    std::map<std::string, u32> appended;
+    for (const std::string& source : children.attached) {
+        const std::string key = keyOf(source);
+        if (!appended.emplace(key, wem::kInvalidIndex).second)
+            continue;
+        if (open.count(key) != 0) {
+            report.diagnostics.warn(wem::DiagCode::FeatureDropped,
+                                    "attached model '" + source + "' carries itself; it was not written in",
+                                    wem::ElementRef());
+            continue;
+        }
+        std::optional<::whiteout::mdx::Model> model = ReadChildModel(*provider, source, "attached", report);
+        if (!model)
+            continue;
+        const std::string stem =
+            io::PathToUtf8(io::FsPathFromUtf8(export_text::ForwardSlashes(source)).stem());
+        io::MdxModelAdapter adapter(std::move(*model), {}, provider);
+        ExportSubject subject{&adapter, provider, {}, stem};
+        io::WemExportOptions wemOptions;
+        wemOptions.documentName = stem;
+        M3ExportReport converted;
+        std::optional<wem::Document> child = ConvertThroughWem(subject, wemOptions, converted);
+        report.diagnostics.append(converted.diagnostics);
+        if (!child) {
+            report.diagnostics.warn(wem::DiagCode::AssetUnresolved,
+                                    "attached model '" + source + "' did not convert: " + converted.error,
+                                    wem::ElementRef());
+            continue;
+        }
+        open.insert(key);
+        InlineChildModels(*child, provider, open, depth + 1, report);
+        open.erase(key);
+        appended[key] = wem::AppendDocument(document, std::move(*child), report.diagnostics);
+    }
+    for (wem::Node& node : document.models.front().nodes.nodes) {
+        auto* attachment = std::get_if<wem::AttachmentPayload>(&node.payload);
+        if (node.removed || attachment == nullptr || node.kind != wem::NodeKind::Attachment ||
+            attachment->asset.path.empty())
+            continue;
+        if (const auto it = appended.find(keyOf(attachment->asset.path)); it != appended.end())
+            attachment->model = it->second;
+    }
+    wem::InlineOptions inlineOptions;
+    inlineOptions.clock = wem::InlineClock::ShownSpans;
+    const wem::InlineReport inlined = wem::InlineAttachedModels(document, 0, inlineOptions);
+    report.diagnostics.append(inlined.diagnostics);
+    // What was written in keeps its models, but not their keys: those name
+    // channel ids of their own tables, which a pass reading every clip would
+    // take for the host's.
+    for (wem::Clip& clip : document.clips) {
+        if (clip.model == 0)
+            continue;
+        clip.events.clear();
+        for (wem::SubTrackContainer& container : clip.containers)
+            container.subTracks.clear();
+    }
+    if (depth == 0)
+        report.inlinedModels += static_cast<int>(inlined.placements);
+}
+
+/// `ChildModels::Separate`: each model @p document's attachment points carry,
+/// written beside it for an actor to place (a building's birth and death
+/// models are the actor's to create), and named by none.
+void SeparateChildModels(wem::Document& document, const M3ExportRequest& request, M3ExportChain& chain,
+                         int depth, M3ExportReport& report) {
+    const ChildModelPaths children = ChildModelsOf(document);
+    const std::map<std::string, std::string> written =
+        ExportChildModels(children.attached, "attached", request, chain, depth, report);
+    for (wem::Node& node : document.models.front().nodes.nodes) {
+        auto* attachment = std::get_if<wem::AttachmentPayload>(&node.payload);
+        if (node.removed || attachment == nullptr || node.kind != wem::NodeKind::Attachment)
+            continue;
+        const auto it = written.find(attachment->asset.path);
+        if (it == written.end())
+            continue;
+        report.diagnostics.info(wem::DiagCode::FeatureDropped,
+                                "attachment '" + node.name + "' carries '" + attachment->asset.path +
+                                    "', written as " + it->second +
+                                    " for an actor to place; the model does not draw it",
+                                wem::ElementRef());
+        attachment->asset.path.clear();
+    }
 }
 
 /// A Warcraft III camera's aim and a collision shape's hit test cross native
@@ -1157,6 +1298,16 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         report.error = "the export was cancelled";
         return true;
     };
+
+    // The models its attachment points carry, written in or beside it as the
+    // option says, before anything restates it: what is written in is
+    // restated with it. Model particles name theirs with the emitters, below.
+    if (warcraft && options.childModels == ChildModels::Inline) {
+        std::set<std::string> open;
+        InlineChildModels(document, subject.provider, open, depth, report);
+    } else if (warcraft && options.childModels == ChildModels::Separate) {
+        SeparateChildModels(document, request, chain, depth, report);
+    }
 
     // The game-convention pass: a Warcraft III document gets StarCraft II's
     // spellings — sequence names, the team conventions, and for Reforged the
@@ -1296,8 +1447,14 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         ::whiteout::models::cross::Wc3EmitterOptions emitters;
         emitters.profile = options.profile;
         emitters.teamGlowMask = teamGlowMask;
-        if (!request.checkOnly)
-            emitters.spawnedModels = ExportSpawnedModels(document, request, chain, depth, report);
+        if (options.childModels != ChildModels::Off) {
+            const ChildModelPaths children = ChildModelsOf(document);
+            emitters.spawnedModels =
+                ExportChildModels(children.spawned, "spawned", request, chain, depth, report);
+            if (options.childModels == ChildModels::Particles)
+                emitters.attachedModels =
+                    ExportChildModels(children.attached, "attached", request, chain, depth, report);
+        }
         m3Options.warcraftEmitters = std::move(emitters);
         // The PopcornFX effects, each fitted to records; left alone, their
         // nodes are dropped.
@@ -1351,6 +1508,7 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         report.particleRecords = static_cast<int>(converted.emitters->particleRecords);
         report.ribbonRecords = static_cast<int>(converted.emitters->ribbonRecords);
         report.modelParticles = static_cast<int>(converted.emitters->modelParticleRecords);
+        report.attachedModels = static_cast<int>(converted.emitters->attachedModelRecords);
     }
     // The PopcornFX effects by effect, its nodes together: how much crosses,
     // and the first reason the rest does not.

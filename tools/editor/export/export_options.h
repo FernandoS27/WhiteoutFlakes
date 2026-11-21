@@ -53,6 +53,17 @@ enum class MdxParticles : unsigned char {
     PopcornFx, ///< A PopcornFX effect built with CornSyrup (a CORN node).
 };
 
+/// What a StarCraft II export does with the models a Warcraft III attachment
+/// point carries (a building's birth and death). Its model-spawning emitters'
+/// models are written and drawn as model particles under every choice but
+/// `Off`: a particle is all they are.
+enum class ChildModels : unsigned char {
+    Off,       ///< Neither written nor drawn.
+    Particles, ///< Each written once under `Assets/Models/`, drawn by a model particle on its point.
+    Inline,    ///< Copied into the model on its point, playing where the point shows.
+    Separate,  ///< Each written once under `Assets/Models/`, for an actor to place; the model draws none.
+};
+
 /// One clip as the export dialog's Animations tab leaves it, by its index in
 /// the document the export converts: for a `.m2`, its sequence's.
 struct ClipPick {
@@ -156,6 +167,10 @@ struct M3ExportOptions {
     /// Warcraft III's PopcornFX effects (`CORN`) as `PAR_` records fitted to
     /// each effect (WC3_CORN_TO_SC2_PLAN.md); off, they are dropped.
     bool convertCornEffects = false;
+    /// Warcraft III's child models -- what its attachment points carry (a
+    /// building's birth and death) and its model-spawning emitters spawn --
+    /// and their own children, as `ChildModels` says.
+    ChildModels childModels = ChildModels::Particles;
     /// Ref_Origin / Ref_Overhead / Ref_Center / Ref_Target / Vol_Target.
     bool standardRefs = true;
     /// Keys reduced in the written copy only, nothing the model draws moving
@@ -183,6 +198,7 @@ struct M3ExportOptions {
         v.field("war3ModTextures", war3ModTextures);
         v.field("effects", effects);
         v.field("convertCornEffects", convertCornEffects);
+        v.field("childModels", childModels);
         v.field("standardRefs", standardRefs);
         v.optional("reduceKeysPercent", reduceKeysPercent);
         v.optional("reduceBones", reduceBones);
