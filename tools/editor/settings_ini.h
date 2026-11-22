@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -124,6 +125,16 @@ struct ExportPhysicsDefaults {
 };
 ExportPhysicsDefaults LoadExportPhysics();
 void SaveExportPhysics(const ExportPhysicsDefaults& defaults);
+
+// `[Export] <key>=`: an export dialog's row as its last run left it, a number
+// (ui/export_dialogs.cpp and ui/profile_panel.cpp name the keys). Loading
+// keeps each row's `value` where the file has no number for it.
+struct ExportRow {
+    const char* key = "";
+    f64 value = 0;
+};
+void LoadExportRows(std::span<ExportRow> rows);
+void SaveExportRows(std::span<const ExportRow> rows);
 
 // `[Export] ClothDetail=`: the export dialogs' *Cloth detail*, into
 // `wem::ClothDetail` (BONE_REDUCTION_RESEARCH.md §7.4); Medium unless set.

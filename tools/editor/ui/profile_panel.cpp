@@ -8,6 +8,7 @@
 #include "export/sc2_corn_build.h"
 #include "io/wem/wem_profiles.h"
 #include "localization.h"
+#include "settings_ini.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
@@ -17,6 +18,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <vector>
 
@@ -104,6 +106,16 @@ void ChoiceRow(const char* labelKey, int& value, const char* const* kinds, const
     Note(hints[value]);
 }
 
+/// The popup's rows Settings keeps (`[Export]`). The StarCraft ones are the
+/// `.m3` export's and share its keys (ui/export_dialogs.cpp).
+std::array<ExportRow, 5> CrossingRows(bool textures, bool particles, bool popcorn, int children, int events) {
+    return {{{"ProfileTextures", textures ? 1.0 : 0.0},
+             {"ProfileParticles", particles ? 1.0 : 0.0},
+             {"M3PopcornFx", popcorn ? 1.0 : 0.0},
+             {"M3ChildModels", static_cast<f64>(children)},
+             {"M3EventObjects", static_cast<f64>(events)}}};
+}
+
 } // namespace
 
 ProfilePanel::ProfilePanel(UiContext& ctx) : ctx_(ctx) {}
@@ -158,6 +170,14 @@ void ProfilePanel::RequestAdd(wem::ProfileId profile, wem::ProfileId from) {
         ctx_.app.Edit().AddProfile(profile, from);
         return;
     }
+    std::array<ExportRow, 5> rows =
+        CrossingRows(crossTextures_, crossParticles_, crossPopcorn_, crossChildren_, crossEvents_);
+    LoadExportRows(rows);
+    crossTextures_ = rows[0].value != 0;
+    crossParticles_ = rows[1].value != 0;
+    crossPopcorn_ = rows[2].value != 0;
+    crossChildren_ = std::clamp(static_cast<int>(rows[3].value), 0, 3);
+    crossEvents_ = std::clamp(static_cast<int>(rows[4].value), 0, 2);
     crossRequested_ = true;
     crossProfile_ = profile;
     crossFrom_ = from;
@@ -257,6 +277,8 @@ void ProfilePanel::BuildCrossPopup(edit::EditSession& session) {
     // Model particles and separate models are files, and so is a projector's
     // splat; written in, a child or a spawn needs none.
     const bool writes = textures || particles || children == 1 || children == 3 || events == 2;
+    if (confirm)
+        SaveExportRows(CrossingRows(crossTextures_, crossParticles_, crossPopcorn_, crossChildren_, crossEvents_));
     if (confirm && !beside && writes) {
         addAfterSave_ = true;
         savedTextures_ = textures;

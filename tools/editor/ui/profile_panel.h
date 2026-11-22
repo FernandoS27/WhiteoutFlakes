@@ -55,9 +55,9 @@ private:
     bool crossTextures_ = true;
     bool crossParticles_ = true;
     // StarCraft from Warcraft III: the PopcornFX fit, and the `.m3` export's
-    // `ChildModels` and `EventObjects` by value.
+    // `ChildModels` and `EventObjects` by value, as Settings keeps them.
     bool crossPopcorn_ = true;
-    int crossChildren_ = 1;
+    int crossChildren_ = 2;
     int crossEvents_ = 1;
     // An Add that writes beside a model with no folder: made once the Save it
     // asked for has given the model one, dropped when the Save was cancelled.

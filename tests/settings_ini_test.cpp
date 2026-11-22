@@ -449,3 +449,29 @@ TEST_CASE("The editor's layout comes back as it was arranged", "[settings]") {
     CHECK(whiteout::flakes::LoadUiLayout().panels.size() == 1);
     CHECK_FALSE(whiteout::flakes::LoadShowViewCube());
 }
+
+TEST_CASE("An export dialog's rows come back as they were run", "[settings]") {
+    using whiteout::flakes::ExportRow;
+    ScopedIni ini("test_export_rows.ini");
+    // Unset, each row keeps the value it came with.
+    ExportRow rows[] = {{"M3PopcornFx", 1.0}, {"M3ChildModels", 2.0}, {"ReduceKeysPercent", 0.1}};
+    whiteout::flakes::LoadExportRows(rows);
+    CHECK(rows[0].value == 1.0);
+    CHECK(rows[1].value == 2.0);
+
+    const ExportRow saved[] = {{"M3PopcornFx", 0.0}, {"M3ChildModels", 3.0}, {"ReduceKeysPercent", 0.025}};
+    whiteout::flakes::SaveExportRows(saved);
+    whiteout::flakes::LoadExportRows(rows);
+    CHECK(rows[0].value == 0.0);
+    CHECK(rows[1].value == 3.0);
+    CHECK(std::fabs(rows[2].value - 0.025) < 1e-9);
+
+    // A row that is not a number keeps the one it came with.
+    {
+        std::ofstream out(ini.path, std::ios::app);
+        out << "\n[Export]\nM3EventObjects=particles\n";
+    }
+    ExportRow events[] = {{"M3EventObjects", 1.0}};
+    whiteout::flakes::LoadExportRows(events);
+    CHECK(events[0].value == 1.0);
+}

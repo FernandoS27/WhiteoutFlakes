@@ -31,7 +31,10 @@
 #include <array>
 #include <cfloat>
 #include <cstdio>
+#include <cmath>
 #include <iterator>
+#include <type_traits>
+#include <vector>
 #include <whiteout/models/wem/physics/bake.h>
 
 namespace whiteout::flakes {
@@ -195,9 +198,89 @@ std::string ClipSource(const std::filesystem::path& model, const wem::Document& 
     return source;
 }
 
+/// The rows @p each hands out (`ExportDialogs::KeptRows`) set to what Settings
+/// kept of them, each within its [@p low, @p high]; unset, as they are.
+template <class Each>
+void RecallRows(Each&& each) {
+    std::vector<ExportRow> rows;
+    each([&](const char* key, auto& field, f64, f64) { rows.push_back({key, static_cast<f64>(field)}); });
+    LoadExportRows(rows);
+    usize i = 0;
+    each([&](const char*, auto& field, f64 low, f64 high) {
+        using Field = std::remove_reference_t<decltype(field)>;
+        const f64 value = std::clamp(rows[i++].value, low, high);
+        if constexpr (std::is_same_v<Field, bool>)
+            field = value != 0;
+        else if constexpr (std::is_integral_v<Field>)
+            field = static_cast<Field>(std::lround(value));
+        else
+            field = static_cast<Field>(value);
+    });
+}
+
+/// The rows @p each hands out, written to Settings.
+template <class Each>
+void RememberRows(Each&& each) {
+    std::vector<ExportRow> rows;
+    each([&](const char* key, const auto& field, f64, f64) { rows.push_back({key, static_cast<f64>(field)}); });
+    SaveExportRows(rows);
+}
+
 } // namespace
 
 ExportDialogs::ExportDialogs(UiContext& ctx) : ctx_(ctx) {}
+
+template <class Choices, class Row>
+void ExportDialogs::KeptRows(Choices& o, Row&& row) {
+    using C = std::remove_const_t<Choices>;
+    // A row the three Warcraft III writers share keeps one key.
+    const auto reduceKeys = [&](auto& c) {
+        row("ReduceKeys", c.reduceKeys, 0, 1);
+        row("ReduceKeysPercent", c.reducePercent, 0.01, 2.0);
+    };
+    if constexpr (std::is_same_v<C, SaveAsChoices>) {
+        row("MdlDialect", o.dialect, 0, 1);
+        row("SaveAsTextures", o.textures, 0, 1);
+        row("SaveAsTextureFormat", o.textureFormat, 0, static_cast<f64>(std::size(kSaveAsTextureFormats) - 1));
+        reduceKeys(o);
+    } else if constexpr (std::is_same_v<C, MdxChoices>) {
+        row("MdlDialect", o.dialect, 0, 1);
+        row("MdxTextures", o.textures, 0, 1);
+        row("MdxEffectCards", o.effectCards, 0, 2);
+        row("MdxFlipbookRate", o.flipbookRate, 0, 2);
+        row("MdxBakeQuality", o.bakeQuality, 0, 1);
+        row("MdxParticles", o.particles, 0, 1);
+        row("MdxKeepEffectSources", o.keepEffectSources, 0, 1);
+        reduceKeys(o);
+    } else if constexpr (std::is_same_v<C, M3Choices>) {
+        row("M3Textures", o.textures, 0, 1);
+        row("M3ExactPasses", o.exactPasses, 0, 1);
+        row("M3SharpenTeamKey", o.sharpenTeamKey, 0, 1);
+        row("M3War3ModTextures", o.war3ModTextures, 0, 1);
+        row("M3PopcornFx", o.convertCornEffects, 0, 1);
+        row("M3ChildModels", o.childModels, 0, 3);
+        row("M3EventObjects", o.eventObjects, 0, 2);
+        reduceKeys(o);
+    } else if constexpr (std::is_same_v<C, GltfChoices>) {
+        row("GltfTextures", o.textures, 0, 1);
+    } else if constexpr (std::is_same_v<C, ObjChoices>) {
+        row("ObjTextures", o.textures, 0, 1);
+        row("ObjAxes", o.axes, 0, 2);
+        row("ObjUnits", o.units, 0, static_cast<f64>(wem::kLengthUnits.size() - 1));
+        row("ObjTriangulate", o.triangulate, 0, 1);
+        row("ObjPbrExtension", o.pbrExtension, 0, 1);
+    } else if constexpr (std::is_same_v<C, FbxChoices>) {
+        row("FbxTextures", o.textures, 0, 1);
+        row("FbxEmbedMedia", o.embedMedia, 0, 1);
+        row("FbxAxes", o.axes, 0, 2);
+        row("FbxUnits", o.units, 0, static_cast<f64>(wem::kLengthUnits.size() - 1));
+        row("FbxClips", o.clips, 0, 1);
+        row("FbxFrameRate", o.frameRate, 0, 2);
+        row("FbxTriangulate", o.triangulate, 0, 1);
+    } else {
+        static_assert(sizeof(C) == 0, "a modal with no kept rows");
+    }
+}
 
 // ---- Save As ------------------------------------------------------------------
 //
@@ -251,6 +334,7 @@ void ExportDialogs::SaveAs() {
     if (target.empty())
         return;
     saveAs_.Values().mdl = LowerExtension(target) == ".mdl";
+    RecallRows([&](auto&& row) { KeptRows(saveAs_.Values(), row); });
     saveAs_.Open(target);
 }
 
@@ -623,6 +707,7 @@ void ExportDialogs::PrepareMdxChoices(MdxChoices& o, bool mdl) {
         state.edit ? state.edit->DrawnProfile() : edit::DrawnProfile(state.interchangeProfile);
     o.profile = o.held && shown == wem::ProfileId::Wc3Classic ? 0 : 1;
     o.texturePrefix = LoadMdxTexturePrefix();
+    RecallRows([&](auto&& row) { KeptRows(o, row); });
     o.profileTriangles = ctx_.app.Exports().SkinProfileTriangles();
     o.skinProfile = 0;
     // What the export starts from: the model's own setting, or from a Preview
@@ -655,6 +740,7 @@ void ExportDialogs::PrepareM3Choices(M3Choices& o) {
                                  : state.sourceGame != wem::ProfileId::Count ? state.sourceGame
                                                                              : state.interchangeProfile;
     o.profile = shown == wem::ProfileId::Heroes ? 1 : 0;
+    RecallRows([&](auto&& row) { KeptRows(o, row); });
     o.checks.reset();
     o.checkedProfile = -1;
     o.checkError.clear();
@@ -669,6 +755,7 @@ void ExportDialogs::ExportGltf() {
         return;
     ctx_.app.Edit().PrepareExport();
     PreparePhysicsChoices();
+    RecallRows([&](auto&& row) { KeptRows(gltf_.Values(), row); });
     PrepareClipChoices(gltf_.Values().animations, ClipNaming::Own);
     gltf_.Open(std::move(target));
 }
@@ -681,6 +768,7 @@ void ExportDialogs::ExportObj() {
         return;
     ctx_.app.Edit().PrepareExport();
     PreparePhysicsChoices();
+    RecallRows([&](auto&& row) { KeptRows(obj_.Values(), row); });
     obj_.Values().current = ctx_.app.Exports().CurrentPose();
     if (!obj_.Values().current)
         obj_.Values().pose = 0;
@@ -696,6 +784,7 @@ void ExportDialogs::ExportFbx() {
         return;
     ctx_.app.Edit().PrepareExport();
     PreparePhysicsChoices();
+    RecallRows([&](auto&& row) { KeptRows(fbx_.Values(), row); });
     PrepareClipChoices(fbx_.Values().animations, ClipNaming::Own);
     fbx_.Open(std::move(target));
 }
@@ -926,6 +1015,7 @@ MdxExportOptions ExportDialogs::MdxOptionsOf(const MdxChoices& o, bool rememberP
     options.texturePrefix = o.textures ? o.texturePrefix : std::string{};
     if (rememberPrefix)
         SaveMdxTexturePrefix(o.texturePrefix);
+    RememberRows([&](auto&& row) { KeptRows(o, row); });
     // The rows not drawn are not applied either.
     options.effectCards = o.cards ? static_cast<EffectCardBake>(o.effectCards) : EffectCardBake::Off;
     options.flipbookRate = static_cast<FlipbookRate>(o.flipbookRate);
@@ -1126,6 +1216,7 @@ M3ExportOptions ExportDialogs::M3OptionsOf(const M3Choices& o) {
     options.convertCornEffects = o.convertCornEffects;
     options.childModels = static_cast<ChildModels>(o.childModels);
     options.eventObjects = static_cast<EventObjects>(o.eventObjects);
+    RememberRows([&](auto&& row) { KeptRows(o, row); });
     options.war3ModTextures = o.war3ModTextures && o.profile == 0;
     options.reduceKeysPercent = ReduceKeysPercent(o.reduceKeys, o.reducePercent);
     options.reduceBones = ReduceBonesTier(o.reduceBones);
@@ -1390,6 +1481,7 @@ void ExportDialogs::Build() {
             ReduceKeysRow(o.reduceKeys, o.reducePercent);
         },
         [&](const std::filesystem::path& target, const SaveAsChoices& o) {
+            RememberRows([&](auto&& row) { KeptRows(o, row); });
             exports.SaveAsMdx(io::PathToUtf8(target), o.dialect == 1, o.textures,
                               kSaveAsTextureFormats[o.textureFormat].ext, 0, std::nullopt,
                               ReduceKeysPercent(o.reduceKeys, o.reducePercent));
@@ -1428,6 +1520,7 @@ void ExportDialogs::Build() {
             ClothDetailRow(o.cloths, o.clothDetail);
         }); },
         [&](const std::filesystem::path& target, const GltfChoices& o) {
+            RememberRows([&](auto&& row) { KeptRows(o, row); });
             GltfExportOptions options;
             options.binary = binary;
             options.textures = o.textures;
@@ -1476,6 +1569,7 @@ void ExportDialogs::Build() {
             BakePhysicsRow(o.bakeable, o.bakePhysics);
         },
         [&](const std::filesystem::path& target, const ObjChoices& o) {
+            RememberRows([&](auto&& row) { KeptRows(o, row); });
             ObjExportOptions options;
             options.textures = o.textures;
             options.axes = o.axes == 1   ? wem::AxisPreset::ZUpMax
@@ -1529,6 +1623,7 @@ void ExportDialogs::Build() {
             ClothDetailRow(o.cloths, o.clothDetail);
         }); },
         [&](const std::filesystem::path& target, const FbxChoices& o) {
+            RememberRows([&](auto&& row) { KeptRows(o, row); });
             FbxExportOptions options;
             options.textures = o.textures;
             options.embedMedia = o.embedMedia;

@@ -168,10 +168,10 @@ private:
         bool sharpenTeamKey = false;
         bool war3ModTextures = false;
         /// Warcraft III's PopcornFX effects fitted to particles; off, dropped.
-        bool convertCornEffects = false;
+        bool convertCornEffects = true;
         /// What becomes of Warcraft III's attached and spawned models: a
         /// `ChildModels`.
-        i32 childModels = 1;
+        i32 childModels = 2;
         /// What becomes of Warcraft III's spawn and splat events: an `EventObjects`.
         i32 eventObjects = 1;
         /// The baked clips, and whether they go out as their keys (D6).
@@ -228,6 +228,11 @@ private:
     };
     /// The physics rows' counts and saved choices, as each dialog opens.
     void PreparePhysicsChoices();
+    /// Hands @p row each row of @p o Settings keeps (`[Export]`): what the
+    /// user picks rather than what the model decides. Read back as a modal
+    /// opens, written as it runs.
+    template <class Choices, class Row>
+    static void KeptRows(Choices& o, Row&& row);
     /// The Animations tab's rows for the model on screen, named by @p naming;
     /// none for a model the tab is not for. The picks stay while the model does.
     void PrepareClipChoices(ClipChoices& c, ClipNaming naming);

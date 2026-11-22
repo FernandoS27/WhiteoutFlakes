@@ -17,6 +17,9 @@
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <string>
@@ -273,6 +276,33 @@ void SaveExportPhysics(const ExportPhysicsDefaults& defaults) {
     ini.Load(file);
     ini.Set("Export.BakePhysics", defaults.bakePhysics ? "1" : "0");
     ini.Set("Export.M3BakedKeys", defaults.m3BakedKeys ? "1" : "0");
+    ini.Save(file);
+}
+
+void LoadExportRows(std::span<ExportRow> rows) {
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    for (ExportRow& row : rows) {
+        const std::string* s = ini.Get(std::string("Export.") + row.key);
+        if (s == nullptr)
+            continue;
+        f64 value = 0;
+        const char* end = s->data() + s->size();
+        const auto [at, error] = std::from_chars(s->data(), end, value);
+        if (error == std::errc{} && at == end && std::isfinite(value))
+            row.value = value;
+    }
+}
+
+void SaveExportRows(std::span<const ExportRow> rows) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    for (const ExportRow& row : rows) {
+        char text[32];
+        std::snprintf(text, sizeof(text), "%.9g", row.value);
+        ini.Set(std::string("Export.") + row.key, text);
+    }
     ini.Save(file);
 }
 
