@@ -484,8 +484,12 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
     if (formatId == "m3") {
         wem::M3Converter converter;
         auto map = std::make_shared<wem::M3ExportMap>();
+        // As the `.m3` export writes a Warcraft III model's: its effects'
+        // nodes are bones, which the StarCraft twins a set crossed hang off.
+        wem::M3ExportSettings settings;
+        settings.effectNodeBones = wem::IsWc3(source->assetSource());
         wem::Result<::whiteout::m3::Model> converted =
-            converter.toM3(*source, profile, M3VersionOf(source->models.front(), profile), {}, map.get());
+            converter.toM3(*source, profile, M3VersionOf(source->models.front(), profile), settings, map.get());
         result.diagnostics.append(converted.diagnostics);
         if (!converted.ok()) {
             result.error = "converting '" + parsed.name + "' to a StarCraft II model failed";

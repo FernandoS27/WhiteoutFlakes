@@ -56,8 +56,15 @@ CommandResult ProfileDone(EditSession& session, ProfileEdit edit, const wem::Dia
         return CommandResult::Fail("Nothing changed.");
     CommandResult result;
     result.data = ProfilesNow(session);
-    const usize warnings = report.bySeverity(wem::Severity::Warning).size();
+    const std::vector<wem::Diagnostic> said = report.bySeverity(wem::Severity::Warning);
+    const usize warnings = said.size();
     result.data.set("warnings", Num(static_cast<f64>(warnings)));
+    // What each says, as the viewer's log does: a count alone tells a caller
+    // nothing to act on.
+    json::Value messages = json::Value::array();
+    for (const wem::Diagnostic& diagnostic : said)
+        messages.push(Str(diagnostic.message));
+    result.data.set("warningMessages", std::move(messages));
     result.text = std::move(done) + (warnings ? " " + std::to_string(warnings) + " warning(s) in the conversion." : "");
     return result;
 }
@@ -70,6 +77,9 @@ CommandResult ProfileAdd(CommandContext& context, const json::Value& json) {
     CrossingChoices choices;
     choices.textures = args.Bool("textures", true);
     choices.particles = args.Bool("particles", true);
+    choices.popcorn = args.Bool("popcorn", true);
+    choices.childModels = args.Enum<u8>("childModels", {{"off", 0}, {"particles", 1}, {"inline", 2}, {"separate", 3}}, 1);
+    choices.eventObjects = args.Enum<u8>("eventObjects", {{"off", 0}, {"particles", 1}, {"projectors", 2}}, 1);
     if (!args.Ok())
         return args.Failed();
     if (const ProfileRefusal refusal = CanAddProfile(session.Document(), profile, from); refusal != ProfileRefusal::None)
@@ -341,9 +351,12 @@ void RegisterProfileCommands(CommandRegistry& r) {
           "profile added from StarCraft II or Heroes is made as an .mdx export makes it the same way: into Reforged "
           "or Definitive, `textures` bakes its maps and `particles` builds each particle system and ribbon as a "
           "PopcornFX effect with CornSyrup, a CORN child of the system that profile alone holds (both default "
-          "true).",
+          "true). StarCraft II or Heroes added from Warcraft III takes the .m3 export's effect choices, each made "
+          "that profile's alone: `particles` crosses the emitters and ribbons, `popcorn` fits the PopcornFX effects "
+          "too (slow), `childModels` off|particles|inline|separate and `eventObjects` off|particles|projectors "
+          "(default particles each).",
           R"({"type":"object","properties":{)" + profile +
-              R"(,"from":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic","generic","sc2","heroes"]},"textures":{"type":"boolean"},"particles":{"type":"boolean"}},"required":["profile"],"additionalProperties":false})",
+              R"(,"from":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic","generic","sc2","heroes"]},"textures":{"type":"boolean"},"particles":{"type":"boolean"},"popcorn":{"type":"boolean"},"childModels":{"type":"string","enum":["off","particles","inline","separate"]},"eventObjects":{"type":"string","enum":["off","particles","projectors"]}},"required":["profile"],"additionalProperties":false})",
           {}, ProfileAdd);
     r.Add("profile_remove", "Remove a profile, its materials and their keys; not the one being edited.",
           R"({"type":"object","properties":{)" + profile + R"(},"required":["profile"],"additionalProperties":false})",

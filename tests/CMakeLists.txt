@@ -742,6 +742,10 @@ target_include_directories(model_formats_test PRIVATE
 # export name War3 (Mod)'s copy. Hand-built models and pixels, so a G0 test.
 wdx_add_test(export_texture_set_test export_texture_set_test.cpp)
 target_link_libraries(export_texture_set_test PRIVATE WhiteoutFlakesConvert)
+# A Warcraft III texture sequence as a StarCraft II video layer: the Theora
+# round trip the export writes and the viewer plays, on made frames.
+wdx_add_test(ogv_video_test ogv_video_test.cpp)
+target_link_libraries(ogv_video_test PRIVATE WhiteoutFlakesConvert)
 # Commit: an export published into a map, a campaign, a mod or an MPQ.
 wdx_add_test(archive_commit_test archive_commit_test.cpp)
 target_link_libraries(archive_commit_test PRIVATE WhiteoutFlakesConvert)

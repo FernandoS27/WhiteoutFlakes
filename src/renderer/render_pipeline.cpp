@@ -2606,6 +2606,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // camera. The guard restores the default scene + clears the others on every
     // exit path so out-of-frame queries fall back sanely.
     rs_.SetActiveScene(vp.scene);
+    // A video layer plays on its own clock, as StarCraft II's do: this scene's.
+    rs_.Assets().SetVideoClock(rs_.Scene().GetAnimationTime());
     // DNC is per-scene: build this scene's rig if it has none yet, and
     // re-resolve it if the scene's provider flipped HD/SD since last frame.
     rs_.EnsureDncService();

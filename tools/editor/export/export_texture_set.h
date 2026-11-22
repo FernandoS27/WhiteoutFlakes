@@ -26,6 +26,10 @@ namespace whiteout::textures {
 struct Texture;
 }
 
+namespace whiteout::flakes::io {
+class IContentProvider;
+}
+
 namespace whiteout::flakes {
 
 /// The spelling two texture paths compare by: forward slashes, lowercase.
@@ -50,6 +54,19 @@ void PruneMdxTextures(::whiteout::mdx::Model& model, const std::vector<bool>& ke
 /// The name StarCraft II's War3 (Mod) ships a Warcraft III texture under,
 /// `war3_<stem>.dds` in the source's own case. Empty for a path with no stem.
 std::string War3ModTextureName(std::string_view sourcePath);
+
+/// The stem an export names a Warcraft III texture stored at @p storedPath by
+/// (`IContentProvider::GameStoredPath`), so the tiers' copies of one path never
+/// meet in a StarCraft II `Assets/Textures`: `War3_` for the classic art,
+/// `War3RE_` for `_hd.w3mod`, `War3DE_` for `_de.w3mod`, then its path in that
+/// mod, lowercase, a `_` for each separator and no extension --
+/// `War3RE_units_human_footman_footman_diffuse`. Empty for an empty path.
+std::string Wc3GameTextureStem(std::string_view storedPath);
+
+/// The stem an export names @p path's texture by, and a map made from it
+/// starts with: `Wc3GameTextureStem` for a file Warcraft III ships, else the
+/// path's own stem. @p provider may be null.
+std::string ExportTextureStem(io::IContentProvider* provider, std::string_view path);
 
 /// Whether @p shipped is the same picture as @p ours: compared at the smaller
 /// one's size, every channel correlating at 0.9 or better and the mean colour

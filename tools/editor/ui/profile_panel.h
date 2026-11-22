@@ -54,11 +54,19 @@ private:
     ::whiteout::models::wem::ProfileId crossFrom_ = ::whiteout::models::wem::ProfileId::Count;
     bool crossTextures_ = true;
     bool crossParticles_ = true;
+    // StarCraft from Warcraft III: the PopcornFX fit, and the `.m3` export's
+    // `ChildModels` and `EventObjects` by value.
+    bool crossPopcorn_ = true;
+    int crossChildren_ = 1;
+    int crossEvents_ = 1;
     // An Add that writes beside a model with no folder: made once the Save it
     // asked for has given the model one, dropped when the Save was cancelled.
     bool addAfterSave_ = false;
     bool savedTextures_ = false;
     bool savedParticles_ = false;
+    bool savedPopcorn_ = false;
+    int savedChildren_ = 0;
+    int savedEvents_ = 0;
 };
 
 } // namespace whiteout::flakes

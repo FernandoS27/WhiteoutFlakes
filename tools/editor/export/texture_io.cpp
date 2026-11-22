@@ -4,6 +4,7 @@
 #include "texture_io.h"
 
 #include "export_text.h"
+#include "export_texture_set.h"
 
 #include "renderer/model/model_source_utils.h"
 #include "whiteout/flakes/content_provider.h"
@@ -149,6 +150,10 @@ const tx::Texture* ExportTextureCache::Decode(const std::string& path) {
                      .first;
     }
     return cached->second.has_value() ? &*cached->second : nullptr;
+}
+
+std::string ExportTextureCache::Stem(const std::string& path) const {
+    return ExportTextureStem(provider_, export_text::TrimFixedWidth(path));
 }
 
 u32 ExportTextureCache::Intern(const std::string& path) {

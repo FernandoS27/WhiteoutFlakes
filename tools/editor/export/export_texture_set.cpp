@@ -4,6 +4,9 @@
 #include "export_texture_set.h"
 
 #include "export_text.h"
+#include "io/storage/storage_paths.h"
+
+#include "whiteout/flakes/content_provider.h"
 
 #include <whiteout/textures/texture.h>
 
@@ -227,6 +230,50 @@ std::string War3ModTextureName(std::string_view sourcePath) {
     if (end <= start)
         return {};
     return "war3_" + std::string(sourcePath.substr(start, end - start)) + ".dds";
+}
+
+std::string Wc3GameTextureStem(std::string_view storedPath) {
+    if (storedPath.empty())
+        return {};
+    const char* prefix = "War3_";
+    switch (io::Wc3TierOfPath(storedPath).value_or(Wc3ArtTier::Classic)) {
+    case Wc3ArtTier::Reforged:
+        prefix = "War3RE_";
+        break;
+    case Wc3ArtTier::Definitive:
+        prefix = "War3DE_";
+        break;
+    default:
+        break;
+    }
+    // The root and the tier's own overlay are the prefix; a sub-mod under
+    // them (a tileset's, a locale's) stays in the name, as two tilesets
+    // ship one path.
+    std::string rest = export_text::Lower(std::string(io::StripWc3ModRoot(storedPath)));
+    for (std::string_view overlay : {"_hd.w3mod:", "_de.w3mod:"})
+        if (rest.starts_with(overlay))
+            rest.erase(0, overlay.size());
+    for (std::size_t at; (at = rest.find(".w3mod")) != std::string::npos;)
+        rest.erase(at, 6);
+    const std::size_t slash = rest.find_last_of("/\\:");
+    if (const std::size_t dot = rest.rfind('.');
+        dot != std::string::npos && (slash == std::string::npos || dot > slash))
+        rest.erase(dot);
+    std::replace_if(rest.begin(), rest.end(), [](char c) { return c == '/' || c == '\\' || c == ':'; }, '_');
+    rest.erase(0, rest.find_first_not_of('_'));
+    return rest.empty() ? std::string() : prefix + rest;
+}
+
+std::string ExportTextureStem(io::IContentProvider* provider, std::string_view path) {
+    if (provider != nullptr && !path.empty() && path[0] != '#')
+        if (std::string game = Wc3GameTextureStem(provider->GameStoredPath(ProductId::Wc3, std::string(path)));
+            !game.empty())
+            return game;
+    const std::string forward = export_text::ForwardSlashes(std::string(path));
+    std::string stem = forward.substr(forward.find_last_of('/') + 1);
+    if (const std::size_t dot = stem.rfind('.'); dot != std::string::npos)
+        stem.erase(dot);
+    return stem;
 }
 
 bool SameTexturePicture(const tx::Texture& ours, const tx::Texture& shipped) {

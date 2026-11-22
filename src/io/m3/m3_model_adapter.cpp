@@ -3,6 +3,7 @@
 #include "io/m3/m3_billboard.h"
 #include "io/m3/m3_pose_solvers.h"
 #if WDX_HAS_PHYSICS
+#include "renderer/assets/video_decoder.h"
 #include "renderer/particle/sc2/particle_stages_sc2.h"
 #include "renderer/particle/sc2/sc2_compose.h"
 #include "renderer/profiles/sc2_heroes/sc2_cloth.h"
@@ -739,9 +740,12 @@ std::string M3CleanPath(const std::string& raw) {
 bool M3LayerHasTexture(const ::whiteout::m3::TextureLayer& layer) {
     using ::whiteout::m3::TextureLayerFlag;
     // A Video layer's path is a movie the game decodes into a dynamic texture
-    // (the story-mode screens); there is no image to load, so the layer is off.
-    if ((static_cast<u32>(layer.flags) &
-         (static_cast<u32>(TextureLayerFlag::Color) | static_cast<u32>(TextureLayerFlag::Video))) != 0)
+    // (the story-mode screens, a War3 (Mod) water): the asset system plays it
+    // when the host gave it a decoder, and without one the layer is off.
+    if ((static_cast<u32>(layer.flags) & static_cast<u32>(TextureLayerFlag::Color)) != 0)
+        return false;
+    if ((static_cast<u32>(layer.flags) & static_cast<u32>(TextureLayerFlag::Video)) != 0 &&
+        renderer::assets::GetVideoDecoder() == nullptr)
         return false;
     return !M3CleanPath(layer.texturePath).empty();
 }

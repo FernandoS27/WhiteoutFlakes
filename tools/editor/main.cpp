@@ -5,6 +5,7 @@
 #include "backend_names.h"
 #include "cli/cli_commands.h"
 #include "cli/cli_options.h"
+#include "export/ogv_video.h"
 #include "gfx/gfx.h"
 #include "harness/harness.h"
 #include "io/file_content_provider.h"
@@ -59,6 +60,8 @@ int main(int argc, char* argv[]) {
         wf::gfx::SetWebGPUBackend(options.wgpuBackend.c_str());
 
     wf::platform::ConfigureVulkanEnvironment();
+    // A StarCraft II video layer plays through the converters' Theora codec.
+    wf::RegisterVideoDecoder();
     wf::renderer::SceneManager scene;
     wf::renderer::RenderService renderer(scene);
 

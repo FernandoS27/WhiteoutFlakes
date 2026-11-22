@@ -151,6 +151,7 @@ struct Sc2SetCrossing {
     int restated = 0; ///< Reforged materials the inverse bake rebuilt.
     int blocks = 0;   ///< Materials given the `.m3` block the export writes.
     int written = 0;  ///< Baked maps written beside the model.
+    int videos = 0;   ///< Texture sequences written beside it as videos.
 };
 
 /// @brief @p profile's set of @p document, derived from a Warcraft III one,
@@ -159,9 +160,11 @@ struct Sc2SetCrossing {
 ///        (`RestateWc3AsSc2`'s material half), every material given its `.m3`
 ///        block (`M3Converter::adoptNativeBlocks`), and the set grafted back
 ///        with the channels that animate it. Nothing else of the document moves.
+///        Its texture sequences play as videos, as the export's do
+///        (`sequence_video.h`).
 ///
-/// The baked maps are written under @p folder, at the paths the set names them
-/// by. With no folder and something baked, nothing is made; without
+/// The baked maps and the videos are written under @p folder, at the paths
+/// the set names them by. With no folder and something baked, nothing is made; without
 /// `options.bake`, nothing is baked.
 Sc2SetCrossing CrossMaterialsToSc2(::whiteout::models::wem::Document& document,
                                    ::whiteout::models::wem::ProfileId profile, io::IContentProvider* provider,

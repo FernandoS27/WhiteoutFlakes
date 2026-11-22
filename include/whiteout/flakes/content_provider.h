@@ -163,6 +163,19 @@ public:
         return false;
     }
 
+    /// @brief The entry @p game's storage answers @p path with, as the
+    ///        storage spells it, when @ref IsGameFile holds; empty otherwise.
+    ///
+    /// A Warcraft III entry names the mod that held it
+    /// (`war3.w3mod:_hd.w3mod:units\human\footman\footman_diffuse.dds`), which
+    /// is how an export tells Classic, Reforged and Definitive copies of one
+    /// path apart.
+    virtual std::string GameStoredPath(ProductId game, const std::string& path) const {
+        (void)game;
+        (void)path;
+        return {};
+    }
+
     /// @brief Which Warcraft III art tier subsequent reads resolve through.
     ///
     /// Warcraft III's storage is a chain of mod overlays, and the tier says

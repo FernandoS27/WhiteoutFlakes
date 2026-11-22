@@ -84,6 +84,7 @@ bool CascSource::ReadPrefixed(const std::string& prefix, const std::string& stem
         if (data && !data->empty()) {
             out.actualExt = ext;
             out.data = std::move(*data);
+            out.storedPath = prefix + stem + ext;
             return true;
         }
     }
@@ -94,6 +95,7 @@ bool CascSource::ReadPrefixed(const std::string& prefix, const std::string& stem
         if (data && !data->empty()) {
             out.actualExt = altExts[i];
             out.data = std::move(*data);
+            out.storedPath = prefix + stem + altExts[i];
             return true;
         }
     }

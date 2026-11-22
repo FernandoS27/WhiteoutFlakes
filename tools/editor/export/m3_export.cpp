@@ -11,6 +11,7 @@
 #include "d3_surface_bake.h"
 #include "export_text.h"
 #include "export_texture_set.h"
+#include "sequence_video.h"
 #include "texture_bakes.h"
 #include "texture_codec.h"
 #include "texture_io.h"
@@ -33,10 +34,13 @@
 #include <whiteout/models/m3/writer.h>
 #include <whiteout/models/mdx/parser.h>
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/anim/crossing.h>
+#include <whiteout/models/wem/anim/rests.h>
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/inline_models.h>
 #include <whiteout/models/wem/materials/ops.h>
 #include <whiteout/models/wem/physics/crossing.h>
+#include <whiteout/models/wem/retarget.h>
 #include <whiteout/textures/texture.h>
 
 #include <algorithm>
@@ -77,6 +81,23 @@ constexpr const char* kTextureDir = "Assets/Textures/";
 /// `Assets/<category>/<file>` shape shipped `PAR_` model paths take, beside
 /// the textures' `Assets/Textures/`.
 constexpr const char* kSpawnedModelDir = "Assets/Models/";
+/// A host's mark (`NativeBag` key) on an event object a StarCraft set added
+/// from Warcraft III wrote in (`CrossWc3EffectsToSc2`): the export leaves it.
+constexpr const char* kSc2WrittenIn = "sc2WrittenIn";
+/// And on an attachment point whose model that set carries: 1 written into
+/// the model, 2 drawn by a model particle of its own.
+constexpr const char* kSc2ChildWritten = "sc2ChildWritten";
+constexpr i64 kChildWrittenIn = 1;
+constexpr i64 kChildParticle = 2;
+
+bool IsSc2Record(wem::NodeKind kind) {
+    return kind == wem::NodeKind::Sc2ParticleEmitter || kind == wem::NodeKind::Sc2RibbonEmitter;
+}
+
+bool IsWc3Effect(wem::NodeKind kind) {
+    return kind == wem::NodeKind::Wc3ParticleEmitter1 || kind == wem::NodeKind::Wc3ParticleEmitter2 ||
+           kind == wem::NodeKind::Wc3RibbonEmitter || kind == wem::NodeKind::Wc3CornEmitter;
+}
 /// A child model's own children are followed this deep, and no further.
 constexpr int kMaxSpawnDepth = 2;
 
@@ -703,16 +724,24 @@ struct TexturePlan {
 ///
 /// The name is the source's own basename (what a StarCraft II path would say
 /// under `Assets/Textures/`), disambiguated by index on collision, and the
-/// model's stem for a texture the source only had an id for. Replaceables
+/// model's stem for a texture the source only had an id for. A file Warcraft
+/// III ships is named by its tier and path instead (`ExportTextureStem`), and
+/// so is the video of one, whose stem is its still's. Replaceables
 /// (`replaceableId != 0`) name a runtime team colour or glow that no file
 /// backs, in either game; they are left alone for the surface pass to spend.
 /// A texture @p inGame says the target game ships keeps its path and is not
 /// written: the game has it.
 std::vector<TexturePlan> PlanTextures(wem::Document& document, const std::string& modelStem,
+                                      io::IContentProvider* provider,
+                                      const std::map<u32, SequenceVideo>& videos,
                                       const std::function<bool(const std::string&)>& inGame,
                                       TextureExportCounters& counters) {
     std::vector<TexturePlan> plans;
     std::map<std::string, std::size_t> taken;
+    // Read before the loop renames them: a video's still may come first.
+    std::vector<std::string> sources;
+    for (const wem::TextureRef& ref : document.textures)
+        sources.push_back(ref.path);
     for (std::size_t i = 0; i < document.textures.size(); ++i) {
         wem::TextureRef& ref = document.textures[i];
         // A replaceable that RESOLVED is exportable: the WC3 driver hands the
@@ -734,15 +763,27 @@ std::vector<TexturePlan> PlanTextures(wem::Document& document, const std::string
         }
 
         std::string base;
-        if (key[0] != '#')
-            base = io::PathToUtf8(io::FsPathFromUtf8(export_text::ForwardSlashes(key)).stem());
+        if (const auto video = videos.find(static_cast<u32>(i));
+            video != videos.end() && video->second.still < sources.size()) {
+            // `<still>` or `<still>_<n>` (UniqueVideoPath): the still's stem
+            // and the number.
+            const std::string still = ExportTextureStem(nullptr, sources[video->second.still]);
+            const std::string own = ExportTextureStem(nullptr, key);
+            base = ExportTextureStem(provider, sources[video->second.still]) +
+                   (export_text::Lower(own).starts_with(export_text::Lower(still)) ? own.substr(still.size())
+                                                                                     : std::string());
+        } else if (key[0] != '#') {
+            base = ExportTextureStem(provider, key);
+        }
         if (base.empty())
             base = modelStem + "_" + std::to_string(i);
 
-        std::string name = kTextureDir + base + ".dds";
+        // A texture sequence's video stays one (sequence_video.h).
+        const char* extension = export_text::Lower(key).ends_with(".ogv") ? ".ogv" : ".dds";
+        std::string name = kTextureDir + base + extension;
         const auto [it, fresh] = taken.emplace(export_text::Lower(name), i);
         if (!fresh)
-            name = kTextureDir + base + "_" + std::to_string(i) + ".dds";
+            name = kTextureDir + base + "_" + std::to_string(i) + extension;
 
         ref.path = name;
         ref.key = wem::TexturePath{name};
@@ -813,8 +854,8 @@ private:
 /// it ships the same picture.
 void ExportTextures(const M3ExportRequest& request, const fs::path& assetRoot,
                     const std::vector<TexturePlan>& plans,
-                    const std::map<u32, BakedTexture>& baked, const War3ModCopies* war3,
-                    ::whiteout::m3::Model& model, M3ExportReport& report) {
+                    const std::map<u32, BakedTexture>& baked, const std::map<u32, SequenceVideo>& videos,
+                    const War3ModCopies* war3, ::whiteout::m3::Model& model, M3ExportReport& report) {
     io::IContentProvider* provider = request.subject.provider;
     TextureExportCounters& counters = report.textures;
     // Asked of the written model rather than the plan, which names every
@@ -831,6 +872,18 @@ void ExportTextures(const M3ExportRequest& request, const fs::path& assetRoot,
             continue;
         }
         const fs::path outFile = assetRoot / io::FsPathFromUtf8(plan.outName);
+
+        // A texture sequence's video was made a moment ago, as a bake was.
+        if (const auto video = videos.find(static_cast<u32>(plan.index)); video != videos.end()) {
+            if (!WriteFileCreatingDirs(outFile, video->second.bytes)) {
+                report.diagnostics.warn(wem::DiagCode::Unspecified,
+                                        "could not write '" + io::PathToUtf8(outFile) + "'");
+                ++counters.failed;
+                continue;
+            }
+            ++counters.exported;
+            continue;
+        }
 
         // A baked map has no file behind it — it was made out of the source's
         // own maps a moment ago — so it goes straight to the encoder, and over
@@ -977,6 +1030,9 @@ void StateTargetVolume(const Wc3ToSc2Result& restated, const io::M3ExportResult&
 struct ChildModelPaths {
     std::vector<std::string> spawned;
     std::vector<std::string> attached;
+    /// Of the points a StarCraft set carries the model of already
+    /// (`kSc2ChildWritten`), the ones its model particles draw from a file.
+    std::vector<std::string> particleFiles;
 };
 
 ChildModelPaths ChildModelsOf(const wem::Document& document) {
@@ -990,8 +1046,13 @@ ChildModelPaths ChildModelsOf(const wem::Document& document) {
             pe != nullptr && !pe->spawnModel.path.empty())
             paths.spawned.push_back(pe->spawnModel.path);
         if (const auto* at = std::get_if<wem::AttachmentPayload>(&node.payload);
-            at != nullptr && node.kind == wem::NodeKind::Attachment && !at->asset.path.empty())
-            paths.attached.push_back(at->asset.path);
+            at != nullptr && node.kind == wem::NodeKind::Attachment && !at->asset.path.empty()) {
+            const i64 written = node.native.value(kSc2ChildWritten);
+            if (written == 0)
+                paths.attached.push_back(at->asset.path);
+            else if (written == kChildParticle)
+                paths.particleFiles.push_back(at->asset.path);
+        }
     }
     return paths;
 }
@@ -1415,7 +1476,7 @@ void InlineEventObjects(wem::Document& document, io::IContentProvider* provider,
         for (u32 n = 0; n < tree.size(); ++n) {
             const wem::Node& node = tree.nodes[n];
             const auto* event = std::get_if<wem::EventPayload>(&node.payload);
-            if (node.removed || event == nullptr)
+            if (node.removed || event == nullptr || node.native.find(kSc2WrittenIn) != nullptr)
                 continue;
             wem::EventName name{event->category, event->code};
             if (name.category == wem::EventCategory::None)
@@ -1789,6 +1850,15 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     // Authored as Warcraft III, whichever game is the main profile now: its
     // emitters, cameras and hit tests cross, and its conventions are restated.
     const bool warcraft = wem::IsWc3(document.assetSource());
+    // An effect the written profile does not hold is the helper it stands as
+    // there, and no pass crosses it: what a set Add crossed holds its twins
+    // instead (`CrossWc3EffectsToSc2`).
+    if (warcraft && !document.models.empty())
+        for (wem::Node& node : document.models.front().nodes.nodes)
+            if (IsWc3Effect(node.kind) && !wem::HasProfile(node.profiles, options.profile)) {
+                node.kind = wem::NodeKind::Helper;
+                node.resetPayloadForKind();
+            }
     // Cameras and hit tests read a parsed `.mdx` (`CrossEffects`): the drawn
     // one, or, for a document drawn as an `.m3`, the one it writes.
     std::optional<::whiteout::mdx::Model> written;
@@ -1835,6 +1905,10 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     wc3.sharpenTeamKey = options.sharpenTeamKey;
     wc3.standardRefs = options.standardRefs;
     wc3.restateMaterials = !document.carries(wem::ProfileId::Sc2) && !document.carries(wem::ProfileId::Heroes);
+    // A texture sequence's still is the texture its loop starts on, before
+    // the bake reads it.
+    if (warcraft)
+        SettleSequenceStills(document);
     Wc3ToSc2Result restated =
         RestateWc3AsSc2(document, subject.provider, report.diagnostics, wc3);
 
@@ -1917,17 +1991,27 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
                 px[i + 0] = 255;
                 px[i + 2] = 0;
             }
-            std::string stem = io::PathToUtf8(io::FsPathFromUtf8(export_text::ForwardSlashes(readable)).stem());
+            const std::string stem = ExportTextureStem(subject.provider, readable);
             cornTextures[path] = AddBakedTexture(
                 document, baked, stem + "_dxn",
                 BakedTexture::BoxFiltered(std::move(*rgba), tx::PixelFormat::BC3));
         }
 
+    // Each texture sequence a video, as War3 (Mod) carries the Lords water:
+    // in the document before the plan names it.
+    // A StarCraft set *Add* made has crossed its own already, and holds them.
+    std::map<u32, SequenceVideo> videos;
+    if (warcraft && options.textures) {
+        videos = CrossTextureSequences(document, subject.provider, report.diagnostics,
+                                       document.carries(options.profile) ? options.profile : wem::ProfileId::Count);
+        AdoptDocumentVideos(document, subject.provider, videos);
+    }
+
     // The repoint precedes the conversion (see PlanTextures); the writes can
     // wait until the model exists, so a conversion failure costs no files.
     std::vector<TexturePlan> plans;
     if (options.textures)
-        plans = PlanTextures(document, io::PathToUtf8(subject.outPath.stem()),
+        plans = PlanTextures(document, io::PathToUtf8(subject.outPath.stem()), subject.provider, videos,
                              GameTextures(subject.provider, options.profile), report.textures);
     std::map<std::string, std::string> cornTextureNames;
     std::vector<corn_fit::CornNodeFate> cornFates;
@@ -1966,14 +2050,17 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         ::whiteout::models::cross::Wc3EmitterOptions emitters;
         emitters.profile = options.profile;
         emitters.teamGlowMask = teamGlowMask;
+        const ChildModelPaths children = ChildModelsOf(document);
         if (options.childModels != ChildModels::Off) {
-            const ChildModelPaths children = ChildModelsOf(document);
             emitters.spawnedModels =
                 ExportChildModels(children.spawned, "spawned", request, chain, depth, report);
             if (options.childModels == ChildModels::Particles)
                 emitters.attachedModels =
                     ExportChildModels(children.attached, "attached", request, chain, depth, report);
         }
+        // What a StarCraft set crossed already draws them by: written whatever
+        // this export does with the rest.
+        ExportChildModels(children.particleFiles, "attached", request, chain, depth, report);
         m3Options.warcraftEmitters = std::move(emitters);
         // The PopcornFX effects, each fitted to records; left alone, their
         // nodes are dropped.
@@ -2067,6 +2154,8 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     for (const TexturePlan& plan : plans)
         if (plan.sourceKey[0] != '#')
             RenameM3TexturePath(*converted.model, plan.sourceKey, plan.outName);
+    StateVideoLayers(*converted.model, document, videos);
+    StateFlipbookLayers(*converted.model);
 
     if (source != nullptr && converted.staged)
         CrossEffects(*source, converted, report);
@@ -2101,7 +2190,7 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     if (cancelled())
         return report;
     if (options.textures)
-        ExportTextures(request, chain.assetRoot, plans, baked, war3.get(), *converted.model,
+        ExportTextures(request, chain.assetRoot, plans, baked, videos, war3.get(), *converted.model,
                        report);
     if (flipbookTextures)
         for (const corn_fit::LifeFlipbook& flipbook : cornFlipbooks.made) {
@@ -2154,6 +2243,523 @@ M3ExportReport ExportModelAsM3(const M3ExportRequest& request) {
     M3ExportChain chain;
     chain.assetRoot = request.subject.outPath.parent_path();
     return ExportInChain(request, chain, 0);
+}
+
+namespace {
+
+/// What a step leaves of @p document's model 0 to tell its own rows by: where
+/// they start, and what the step may change of what was there.
+struct ModelMark {
+    u32 nodes = 0;
+    std::vector<std::size_t> sections; ///< Per mesh.
+    std::size_t models = 0;
+    std::vector<std::vector<wem::ClipEvent>> events; ///< Per clip.
+};
+
+ModelMark MarkOf(const wem::Document& document) {
+    ModelMark mark;
+    const wem::Model& model = document.models.front();
+    mark.nodes = model.nodes.size();
+    for (const wem::Mesh& mesh : model.meshes)
+        mark.sections.push_back(mesh.sections.size());
+    mark.models = document.models.size();
+    for (const wem::Clip& clip : document.clips)
+        mark.events.push_back(clip.events);
+    return mark;
+}
+
+/// What the export's written-in passes made since @p mark, made @p profile's
+/// alone: the new nodes and sections only it draws; the events they stand for,
+/// which leave it and keep firing everywhere else; and the children's models,
+/// which the passes emptied, taken out.
+void HoldWrittenIn(wem::Document& document, const ModelMark& mark, wem::ProfileId profile) {
+    const wem::ProfileMask bit = wem::ProfileBit(profile);
+    wem::Model& model = document.models.front();
+    for (u32 n = mark.nodes; n < model.nodes.size(); ++n)
+        model.nodes.nodes[n].profiles &= bit;
+    for (std::size_t m = 0; m < model.meshes.size(); ++m)
+        for (std::size_t s = m < mark.sections.size() ? mark.sections[m] : 0; s < model.meshes[m].sections.size();
+             ++s)
+            model.meshes[m].sections[s].profiles &= bit;
+    std::set<u32> written;
+    for (std::size_t c = 0; c < mark.events.size() && c < document.clips.size(); ++c) {
+        wem::Clip& clip = document.clips[c];
+        if (clip.model != 0)
+            continue;
+        for (const wem::ClipEvent& event : mark.events[c])
+            if (std::none_of(clip.events.begin(), clip.events.end(),
+                             [&](const wem::ClipEvent& kept) { return kept.node == event.node; }))
+                written.insert(event.node);
+        clip.events = mark.events[c];
+    }
+    for (const u32 n : written) {
+        if (n >= model.nodes.size())
+            continue;
+        model.nodes.nodes[n].profiles &= ~bit;
+        model.nodes.nodes[n].native.set(kSc2WrittenIn, i64{1});
+    }
+    if (document.models.size() > mark.models) {
+        document.models.erase(document.models.begin() + static_cast<std::ptrdiff_t>(mark.models),
+                              document.models.end());
+        std::erase_if(document.clips, [&](const wem::Clip& clip) { return clip.model >= mark.models; });
+    }
+    for (wem::Model& each : document.models)
+        for (wem::Node& node : each.nodes.nodes)
+            if (auto* attachment = std::get_if<wem::AttachmentPayload>(&node.payload);
+                attachment != nullptr && attachment->model != wem::kInvalidIndex && attachment->model >= mark.models)
+                attachment->model = wem::kInvalidIndex;
+}
+
+/// @p staged's clip matching each of @p document's, by name and model.
+std::vector<u32> ClipsByName(const wem::Document& document, const wem::Document& staged) {
+    std::vector<u32> out(document.clips.size(), wem::kInvalidIndex);
+    std::vector<bool> taken(staged.clips.size(), false);
+    for (u32 c = 0; c < document.clips.size(); ++c)
+        for (u32 s = 0; s < staged.clips.size(); ++s)
+            if (!taken[s] && staged.clips[s].name == document.clips[c].name &&
+                staged.clips[s].model == document.clips[c].model) {
+                out[c] = s;
+                taken[s] = true;
+                break;
+            }
+    return out;
+}
+
+/// The marks @p staged's first model is told apart by, taken before the
+/// crossing: what comes after each is the crossing's.
+struct StagedMark {
+    u32 nodes = 0;
+    std::size_t slots = 0;
+    std::size_t materials = 0;
+};
+
+/// Each channel of @p from's model 0 moving or hiding node @p source, keyed
+/// alike on node @p target of @p into's: @p from is a copy of @p into, its
+/// clips the same.
+void CopyPlacementChannels(wem::Document& into, const wem::Document& from, u32 source, u32 target) {
+    wem::Model& model = into.models.front();
+    for (const wem::AnimChannel& lane : from.models.front().animChannels.channels) {
+        if (lane.target.kind != wem::TrackTarget::Kind::Node || lane.target.node != source ||
+            (lane.target.channel != wem::Channel::Translation && lane.target.channel != wem::Channel::Rotation &&
+             lane.target.channel != wem::Channel::Scale && lane.target.channel != wem::Channel::Visibility))
+            continue;
+        wem::AnimChannel channel = lane;
+        channel.id = model.animChannels.nextFreeId();
+        channel.target.node = target;
+        for (std::size_t c = 0; c < from.clips.size() && c < into.clips.size(); ++c) {
+            if (into.clips[c].model != 0)
+                continue;
+            for (const wem::SubTrackContainer& container : from.clips[c].containers)
+                for (const wem::SubTrack& track : container.subTracks) {
+                    if (track.channel != lane.id)
+                        continue;
+                    wem::SubTrack keyed = track;
+                    keyed.channel = channel.id;
+                    if (into.clips[c].containers.empty())
+                        into.clips[c].containers.emplace_back();
+                    into.clips[c].containers[0].subTracks.push_back(std::move(keyed));
+                }
+        }
+        model.animChannels.add(channel);
+    }
+}
+
+/// What the crossing made of @p staged's first model since @p mark, grafted
+/// into @p document's as twins @p profile alone holds (see
+/// `CrossWc3EffectsToSc2`); @p staged is in @p document's units by now, and
+/// @p copy is the document it was staged from. A node the crossing turned
+/// into a record gets a twin where it stands, moving and hiding as it does,
+/// and leaves the set; one the crossing made hangs off whatever stands for its
+/// parent here. Returns how many nodes it added; none when the two disagree on
+/// what came before, which a twin's indices would then misname.
+int GraftCrossedEffects(wem::Document& document, const wem::Document& copy, const wem::Document& staged,
+                        wem::ProfileId profile, const StagedMark& mark, wem::Diagnostics& diagnostics) {
+    const wem::ProfileMask bit = wem::ProfileBit(profile);
+    wem::Model& model = document.models.front();
+    const wem::Model& from = staged.models.front();
+    const wem::ProfileMaterialSet* made = from.setFor(profile);
+    const wem::ProfileMaterialSet* own = model.setFor(profile);
+    const bool texturesAgree =
+        staged.textures.size() >= document.textures.size() &&
+        std::equal(document.textures.begin(), document.textures.end(), staged.textures.begin(),
+                   [](const wem::TextureRef& a, const wem::TextureRef& b) { return a.path == b.path; });
+    if (own == nullptr || made == nullptr || !texturesAgree || made->materials.size() < mark.materials ||
+        own->materials.size() != mark.materials) {
+        diagnostics.warn(wem::DiagCode::Unspecified,
+                         "the crossed emitters were not kept: the staged model no longer matches this one");
+        return 0;
+    }
+    for (std::size_t t = document.textures.size(); t < staged.textures.size(); ++t)
+        document.textures.push_back(staged.textures[t]);
+    std::map<u32, u32> slots;
+    for (std::size_t s = mark.slots; s < from.materialSlots.size(); ++s) {
+        const u32 slot = model.addSlot(from.materialSlots[s]);
+        slots.emplace(static_cast<u32>(s), slot);
+        wem::ProfileMaterialSet* set = model.setFor(profile);
+        if (s < made->slotBindings.size() && slot < set->slotBindings.size())
+            set->slotBindings[slot] = made->slotBindings[s];
+    }
+    {
+        wem::ProfileMaterialSet* set = model.setFor(profile);
+        for (std::size_t m = mark.materials; m < made->materials.size(); ++m)
+            set->materials.push_back(made->materials[m]);
+    }
+
+    std::map<std::string, u32> byName;
+    for (u32 n = 0; n < model.nodes.size(); ++n)
+        if (!model.nodes.nodes[n].removed)
+            byName.emplace(model.nodes.nodes[n].name, n);
+    const auto unique = [&](const std::string& base) {
+        std::string name = base;
+        for (int k = 2; byName.count(name) != 0; ++k)
+            name = base + "_" + std::to_string(k);
+        return name;
+    };
+    // Staged node -> the node here standing for it: its twin where it was
+    // crossed or made, else itself by name.
+    std::map<u32, u32> twinOf;
+    const auto standIn = [&](u32 s) -> u32 {
+        if (const auto it = twinOf.find(s); it != twinOf.end())
+            return it->second;
+        if (s >= from.nodes.size())
+            return wem::kInvalidIndex;
+        const auto it = byName.find(from.nodes.nodes[s].name);
+        return it != byName.end() ? it->second : wem::kInvalidIndex;
+    };
+    // The copy's own node by name: what the effects pass made of it before
+    // staging, in this document's space and clips.
+    std::map<std::string, u32> inCopy;
+    for (u32 n = 0; n < copy.models.front().nodes.size(); ++n)
+        inCopy.emplace(copy.models.front().nodes.nodes[n].name, n);
+    // A staged node's own keys, which only a node the copy lacks reads there.
+    std::vector<u32> keyedFromStaged;
+    int added = 0;
+    for (u32 s = 0; s < from.nodes.size(); ++s) {
+        const wem::Node& built = from.nodes.nodes[s];
+        if (built.removed)
+            continue;
+        const bool fresh = s >= mark.nodes;
+        u32 owner = wem::kInvalidIndex;
+        if (!fresh) {
+            if (!IsSc2Record(built.kind))
+                continue;
+            const auto it = byName.find(built.name);
+            if (it == byName.end() || !IsWc3Effect(model.nodes.nodes[it->second].kind))
+                continue;
+            owner = it->second;
+        }
+        const auto copied = inCopy.find(built.name);
+        // Where it stands: the copy's node, else the staged one under the node
+        // standing for its parent.
+        wem::Node node = copied != inCopy.end() ? copy.models.front().nodes.nodes[copied->second] : built;
+        if (fresh) {
+            const u32 parent = built.parent == wem::kInvalidNode ? wem::kInvalidNode : standIn(built.parent);
+            if (built.parent != wem::kInvalidNode && parent == wem::kInvalidIndex) {
+                diagnostics.warn(wem::DiagCode::FeatureDropped,
+                                 "crossed node '" + built.name + "' has nothing here to hang off; it was left out");
+                continue;
+            }
+            node.parent = parent;
+            // A Warcraft III effect the crossing hung records off stands as
+            // their helper alone, so no export crosses it twice.
+            if (parent != wem::kInvalidNode && IsWc3Effect(model.nodes.nodes[parent].kind))
+                model.nodes.nodes[parent].profiles &= ~bit;
+            if (copied == inCopy.end()) {
+                node.pivot = parent != wem::kInvalidNode ? model.nodes.nodes[parent].pivot : node.pivot;
+                node.poses.assign(model.nodes.poseSchema.size(), node.local);
+                if (parent != wem::kInvalidNode)
+                    node.poseMatrices = model.nodes.nodes[parent].poseMatrices;
+            }
+        }
+        node.name = unique(fresh ? built.name : built.name + "_SC2");
+        node.kind = built.kind;
+        node.payload = built.payload;
+        node.native = built.native;
+        node.profiles = bit;
+        node.removed = false;
+        const u32 twin = model.nodes.add(std::move(node));
+        byName.emplace(model.nodes.nodes[twin].name, twin);
+        twinOf.emplace(s, twin);
+        if (copied != inCopy.end())
+            CopyPlacementChannels(document, copy, copied->second, twin);
+        else
+            keyedFromStaged.push_back(s);
+        if (!fresh)
+            model.nodes.nodes[owner].profiles &= ~bit;
+        ++added;
+    }
+    // Each twin's links and slot, as this model numbers them.
+    for (const auto& [s, twin] : twinOf) {
+        std::visit(
+            [&](auto& payload) {
+                using P = std::decay_t<decltype(payload)>;
+                if constexpr (std::is_same_v<P, wem::Sc2ParticleEmitterPayload> ||
+                              std::is_same_v<P, wem::Sc2RibbonEmitterPayload>) {
+                    P::forEachMaterialLink(payload, [&](u32& slot) {
+                        if (const auto it = slots.find(slot); it != slots.end())
+                            slot = it->second;
+                    });
+                }
+                if constexpr (std::is_same_v<P, wem::Sc2ParticleEmitterPayload>) {
+                    P::forEachNodeLink(payload, [&](u32& link, wem::EmitterLink) {
+                        if (link == wem::kInvalidNode)
+                            return;
+                        const u32 here = standIn(link);
+                        link = here == wem::kInvalidIndex ? wem::kInvalidNode : here;
+                    });
+                }
+            },
+            model.nodes.nodes[twin].payload);
+    }
+
+    // Their keyed properties and their materials' fades, each restated for
+    // the rule its clip here reads by.
+    const std::vector<u32> clipMap = ClipsByName(document, staged);
+    const wem::CrossingTolerance tolerance = wem::TolerancesOf(from);
+    for (const wem::AnimChannel& lane : from.animChannels.channels) {
+        wem::TrackTarget target = lane.target;
+        if (target.kind == wem::TrackTarget::Kind::Node) {
+            const auto twin = twinOf.find(target.node);
+            if (twin == twinOf.end() || target.channel == wem::Channel::Translation ||
+                target.channel == wem::Channel::Rotation || target.channel == wem::Channel::Scale)
+                continue;
+            // The copy's node brought its own (`CopyPlacementChannels`).
+            if (target.channel == wem::Channel::Visibility &&
+                std::find(keyedFromStaged.begin(), keyedFromStaged.end(), target.node) == keyedFromStaged.end())
+                continue;
+            target.node = twin->second;
+        } else if (target.kind == wem::TrackTarget::Kind::MaterialLayer ||
+                   target.kind == wem::TrackTarget::Kind::MaterialFeature) {
+            const auto slot = slots.find(target.material.slot);
+            if (slot == slots.end())
+                continue;
+            target.material.slot = slot->second;
+        } else {
+            continue;
+        }
+        wem::AnimChannel channel = lane;
+        channel.id = model.animChannels.nextFreeId();
+        channel.target = target;
+        const std::vector<u8> rest = wem::RestValue(staged, 0, lane);
+        for (u32 c = 0; c < document.clips.size(); ++c) {
+            if (clipMap[c] == wem::kInvalidIndex || document.clips[c].model != 0)
+                continue;
+            const wem::Clip& clip = staged.clips[clipMap[c]];
+            wem::Clip& into = document.clips[c];
+            for (const wem::SubTrackContainer& container : clip.containers)
+                for (const wem::SubTrack& track : container.subTracks) {
+                    if (track.channel != lane.id)
+                        continue;
+                    wem::SubTrack keyed = clip.readRule == into.readRule
+                                              ? track
+                                              : wem::RestateTrack(clip, track, lane.valueType, lane.target,
+                                                                  into.readRule, tolerance, rest);
+                    keyed.channel = channel.id;
+                    if (into.containers.empty())
+                        into.containers.emplace_back();
+                    into.containers[0].subTracks.push_back(std::move(keyed));
+                }
+        }
+        model.animChannels.add(channel);
+    }
+    return added;
+}
+
+/// Each of @p baked, rows of @p document, written under @p folder as a `.dds`
+/// and its row renamed to the file; a bake named by a stem alone goes in
+/// `Assets/Textures/`, as the export's own do. How many were written.
+int WriteBakesBeside(wem::Document& document, const std::map<u32, BakedTexture>& baked, const fs::path& folder,
+                     wem::Diagnostics& diagnostics) {
+    int written = 0;
+    for (const auto& [row, bake] : baked) {
+        if (row >= document.textures.size())
+            continue;
+        wem::TextureRef& ref = document.textures[row];
+        std::string path = export_text::ForwardSlashes(ref.path);
+        if (path.find('/') == std::string::npos)
+            path = "Assets/Textures/" + path;
+        const std::size_t dot = path.find_last_of('.');
+        if (dot != std::string::npos && dot > path.find_last_of('/'))
+            path.resize(dot);
+        path += ".dds";
+        ref.path = path;
+        ref.key = wem::TexturePath{path};
+        ref.replaceableId = 0;
+        const EncodedTexture made = EncodeBaked(bake);
+        if (!made || folder.empty() || !WriteFileCreatingDirs(folder / io::FsPathFromUtf8(path), made.bytes)) {
+            diagnostics.warn(wem::DiagCode::Unspecified, "the baked map '" + path + "' was not written");
+            continue;
+        }
+        ++written;
+    }
+    return written;
+}
+
+} // namespace
+
+Sc2EffectsCrossing CrossWc3EffectsToSc2(wem::Document& document, wem::ProfileId profile,
+                                        io::IContentProvider* provider, const fs::path& folder,
+                                        const std::string& modelName, const Sc2EffectChoices& choices,
+                                        wem::Diagnostics& diagnostics) {
+    Sc2EffectsCrossing crossing;
+    if (!wem::IsStarCraft(profile) || !document.carries(profile) || document.models.empty() ||
+        !wem::IsWc3(document.assetSource()) || provider == nullptr)
+        return crossing;
+    M3ExportReport report;
+    std::map<u32, BakedTexture> baked;
+
+    // The export's own written-in passes, then made this set's alone.
+    const ModelMark before = MarkOf(document);
+    if (choices.childModels == ChildModels::Inline) {
+        std::set<std::string> open;
+        InlineChildModels(document, provider, choices.eventObjects, open, 0, baked, report);
+        for (wem::Node& node : document.models.front().nodes.nodes)
+            if (const auto* at = std::get_if<wem::AttachmentPayload>(&node.payload);
+                at != nullptr && node.kind == wem::NodeKind::Attachment && at->model != wem::kInvalidIndex)
+                node.native.set(kSc2ChildWritten, kChildWrittenIn);
+        crossing.writtenIn += report.inlinedModels;
+    }
+    {
+        std::set<std::string> spawning;
+        InlineEventObjects(document, provider, choices.eventObjects, spawning, 0, baked, report);
+        crossing.writtenIn += report.eventSpawns + report.eventSplats;
+    }
+    HoldWrittenIn(document, before, profile);
+
+    // The children an actor places, or a model particle plays, as files of
+    // their own beside the model, as the export writes them.
+    M3ExportRequest request;
+    request.subject.provider = provider;
+    request.subject.outPath = folder / io::FsPathFromUtf8(modelName + ".m3");
+    request.subject.modelName = modelName;
+    request.options.profile = profile;
+    request.options.textures = choices.textures;
+    request.options.effects = choices.emitters;
+    request.options.convertCornEffects = choices.emitters && choices.popcorn;
+    request.options.childModels = choices.childModels;
+    request.options.eventObjects = choices.eventObjects;
+    request.tileset = choices.tileset;
+    M3ExportChain chain;
+    chain.assetRoot = folder;
+    const ChildModelPaths children = ChildModelsOf(document);
+    std::map<std::string, std::string> spawnedModels, attachedModels;
+    if (!folder.empty() && choices.childModels == ChildModels::Separate)
+        crossing.childFiles +=
+            static_cast<int>(ExportChildModels(children.attached, "attached", request, chain, 0, report).size());
+    if (!folder.empty() && choices.emitters && choices.childModels != ChildModels::Off) {
+        spawnedModels = ExportChildModels(children.spawned, "spawned", request, chain, 0, report);
+        if (choices.childModels == ChildModels::Particles)
+            attachedModels = ExportChildModels(children.attached, "attached", request, chain, 0, report);
+        crossing.childFiles += static_cast<int>(spawnedModels.size() + attachedModels.size());
+    }
+
+    if (choices.emitters) {
+        // Crossed on a copy staged as the export stages it, then grafted back
+        // in this document's units.
+        wem::Document copy = document;
+        ::whiteout::models::cross::PrepareWc3Effects(copy, report.diagnostics, true);
+        std::map<u32, BakedTexture> copyBakes;
+        const u32 teamGlowMask = AddTeamGlowMask(copy, copyBakes);
+        const corn_fit::ReadFn readGame = [provider](const std::string& path) { return provider->ReadFile(path); };
+        std::map<std::string, std::string> cornTextureNames;
+        std::vector<std::string> spritePaths;
+        if (choices.popcorn) {
+            for (const std::string& path : corn_fit::CornTextures(copy, readGame)) {
+                // A renderer may bake its mod into the path; the storage names
+                // the file without it (see `ExportInChain`).
+                std::string readable = path;
+                const std::string lower = export_text::Lower(path);
+                if (const std::size_t mod = lower.find(".w3mod/");
+                    lower.rfind('_', 0) == 0 && mod != std::string::npos)
+                    readable = path.substr(mod + 7);
+                if (std::none_of(copy.textures.begin(), copy.textures.end(),
+                                 [&](const wem::TextureRef& ref) { return ref.path == readable; })) {
+                    wem::TextureRef ref;
+                    ref.path = readable;
+                    ref.key = wem::TexturePath{readable};
+                    copy.textures.push_back(std::move(ref));
+                }
+                cornTextureNames.emplace(path, readable);
+                spritePaths.push_back(path);
+            }
+        }
+        io::WemStagingOptions staging;
+        staging.rescale = wem::RescaleFactorBetween(copy.defaultProfile, profile);
+        wem::Document staged;
+        const io::WemStagingResult prepared = io::PrepareWemExport(copy, profile, staged, staging);
+        if (!prepared.ok()) {
+            report.diagnostics.warn(wem::DiagCode::LossyKindConversion,
+                                    "no emitter was crossed: this model " + prepared.error);
+        } else {
+            if (prepared.document != &staged)
+                staged = *prepared.document;
+            StagedMark mark;
+            mark.nodes = staged.models.front().nodes.size();
+            mark.slots = staged.models.front().materialSlots.size();
+            if (const wem::ProfileMaterialSet* set = staged.models.front().setFor(profile))
+                mark.materials = set->materials.size();
+            ::whiteout::models::cross::Wc3EmitterOptions emitters;
+            emitters.profile = profile;
+            emitters.teamGlowMask = teamGlowMask;
+            emitters.lengthScale = prepared.rescaled;
+            emitters.spawnedModels = spawnedModels;
+            emitters.attachedModels = attachedModels;
+            std::optional<CornFlipbookTextures> flipbookTextures;
+            corn_fit::CornFlipbooks flipbooks;
+            if (choices.popcorn) {
+                if (choices.textures && !folder.empty()) {
+                    flipbookTextures.emplace(*provider);
+                    flipbooks.size = [&flipbookTextures](const std::string& path) {
+                        return flipbookTextures->Size(path);
+                    };
+                }
+                std::vector<corn_fit::CornNodeFate> fates;
+                const auto crossings = corn_fit::CrossCorn(
+                    staged, readGame, report.diagnostics,
+                    [&](const std::string& path) {
+                        const auto it = cornTextureNames.find(path);
+                        return it != cornTextureNames.end() ? it->second : path;
+                    },
+                    &fates, corn_fit::TrailSpeedOf(readGame, modelName), CornSpriteProfile(*provider, spritePaths),
+                    corn_fit::WeatherOf(readGame, modelName), &flipbooks);
+                crossing.popcorn = static_cast<int>(crossings.size());
+                if (!crossings.empty())
+                    report.diagnostics.append(
+                        ::whiteout::models::cross::PlaceSc2Records(staged, crossings, emitters).diagnostics);
+            }
+            report.diagnostics.append(::whiteout::models::cross::CrossWc3Emitters(staged, emitters).diagnostics);
+            // Back in this document's units, which the set is drawn from.
+            if (prepared.rescaled > 0.0f && prepared.rescaled != 1.0f)
+                wem::RescaleDocument(staged, 1.0f / prepared.rescaled);
+            const std::size_t rows = document.textures.size();
+            crossing.twins = GraftCrossedEffects(document, copy, staged, profile, mark, report.diagnostics);
+            if (crossing.twins != 0) {
+                // The copy's bakes are rows the graft kept by number.
+                for (auto& [row, bake] : copyBakes)
+                    if (row >= rows && row < document.textures.size())
+                        baked.insert_or_assign(row, std::move(bake));
+                if (flipbookTextures)
+                    for (const corn_fit::LifeFlipbook& flipbook : flipbooks.made) {
+                        f64 drift = 0.0;
+                        const EncodedTexture made = flipbookTextures->Write(flipbook, drift);
+                        if (made && WriteFileCreatingDirs(folder / io::FsPathFromUtf8(flipbook.name), made.bytes))
+                            ++crossing.maps;
+                        else
+                            report.diagnostics.warn(wem::DiagCode::Unspecified,
+                                                    "the life flipbook '" + flipbook.name + "' was not written");
+                    }
+                // A point whose model a model particle now plays.
+                for (wem::Node& node : document.models.front().nodes.nodes)
+                    if (const auto* at = std::get_if<wem::AttachmentPayload>(&node.payload);
+                        at != nullptr && node.kind == wem::NodeKind::Attachment &&
+                        attachedModels.count(at->asset.path) != 0)
+                        node.native.set(kSc2ChildWritten, kChildParticle);
+            }
+        }
+    }
+    crossing.maps += WriteBakesBeside(document, baked, folder, report.diagnostics);
+    diagnostics.append(report.diagnostics);
+    return crossing;
 }
 
 } // namespace whiteout::flakes

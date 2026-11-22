@@ -24,6 +24,9 @@ namespace whiteout::flakes::io {
 struct SourceRead {
     std::vector<u8> data;
     std::string actualExt;
+    // The entry that answered, as the source spells it: a CASC one with the
+    // mod chain that held it ("war3.w3mod:_hd.w3mod:units\...").
+    std::string storedPath;
 };
 
 class IStorageSource {

@@ -53,6 +53,57 @@ void Note(const char* key) {
     ImGui::PopStyleColor();
 }
 
+/// What a Warcraft III model has for a StarCraft set added from it to make:
+/// the rows of the Add window that have something to act on.
+struct Wc3Effects {
+    bool emitters = false;
+    bool popcorn = false;
+    bool children = false;
+    bool events = false;
+};
+
+Wc3Effects EffectsOf(const wem::Document& document) {
+    Wc3Effects has;
+    if (document.models.empty())
+        return has;
+    for (const wem::Node& node : document.models.front().nodes.nodes) {
+        if (node.removed)
+            continue;
+        switch (node.kind) {
+        case wem::NodeKind::Wc3ParticleEmitter1:
+        case wem::NodeKind::Wc3ParticleEmitter2:
+        case wem::NodeKind::Wc3RibbonEmitter:
+            has.emitters = true;
+            break;
+        case wem::NodeKind::Wc3CornEmitter:
+            has.emitters = has.popcorn = true;
+            break;
+        default:
+            break;
+        }
+        if (const auto* pe = std::get_if<wem::Wc3ParticleEmitter1Payload>(&node.payload);
+            pe != nullptr && !pe->spawnModel.path.empty())
+            has.children = true;
+        if (const auto* at = std::get_if<wem::AttachmentPayload>(&node.payload);
+            at != nullptr && node.kind == wem::NodeKind::Attachment && !at->asset.path.empty())
+            has.children = true;
+        if (std::holds_alternative<wem::EventPayload>(node.payload))
+            has.events = true;
+    }
+    return has;
+}
+
+/// A combo over @p kinds, its hint under it.
+void ChoiceRow(const char* labelKey, int& value, const char* const* kinds, const char* const* hints, int count) {
+    const char* names[4] = {};
+    for (int i = 0; i < count; ++i)
+        names[i] = T(kinds[i]);
+    ImGui::SetNextItemWidth(ui::kTextureFormatComboWidth);
+    ImGui::Combo(T(labelKey), &value, names, count);
+    value = std::clamp(value, 0, count - 1);
+    Note(hints[value]);
+}
+
 } // namespace
 
 ProfilePanel::ProfilePanel(UiContext& ctx) : ctx_(ctx) {}
@@ -78,6 +129,9 @@ void ProfilePanel::Build() {
             edit::CrossingChoices choices;
             choices.textures = savedTextures_;
             choices.particles = savedParticles_;
+            choices.popcorn = savedPopcorn_;
+            choices.childModels = static_cast<u8>(savedChildren_);
+            choices.eventObjects = static_cast<u8>(savedEvents_);
             app.Edit().AddProfile(crossProfile_, crossFrom_, &choices);
         }
     }
@@ -125,7 +179,6 @@ void ProfilePanel::BuildCrossPopup(edit::EditSession& session) {
     ImGui::TextUnformatted(title);
     ImGui::Separator();
     ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0f);
-    // StarCraft made from Warcraft III bakes maps alone: no particles to build.
     const bool toWc3 = wem::IsWc3(crossProfile_);
     Note(toWc3 ? "profiles.cross.prompt" : "profiles.cross.prompt_sc2");
     ImGui::Spacing();
@@ -136,6 +189,52 @@ void ProfilePanel::BuildCrossPopup(edit::EditSession& session) {
         crossTextures_ = textures;
     Note(toWc3 ? "profiles.cross.textures_hint" : "profiles.cross.textures_hint_sc2");
     bool particles = false;
+    bool popcorn = false;
+    int children = 0;
+    int events = 0;
+    if (!toWc3) {
+        // The `.m3` export's effect choices, each made this set's alone.
+        const Wc3Effects has = EffectsOf(session.Document());
+        ImGui::Spacing();
+        particles = has.emitters && crossParticles_;
+        ImGui::BeginDisabled(!has.emitters);
+        if (ImGui::Checkbox(T("profiles.cross.emitters"), &particles))
+            crossParticles_ = particles;
+        ImGui::EndDisabled();
+        Note(has.emitters ? "profiles.cross.emitters_hint" : "profiles.cross.no_systems");
+        ImGui::Indent();
+        popcorn = particles && has.popcorn && crossPopcorn_;
+        ImGui::BeginDisabled(!particles || !has.popcorn);
+        if (ImGui::Checkbox(T("dialog.m3.corn_effects"), &popcorn))
+            crossPopcorn_ = popcorn;
+        ImGui::EndDisabled();
+        if (has.popcorn)
+            Note("profiles.cross.popcorn_hint");
+        ImGui::Unindent();
+        ImGui::Spacing();
+        // In `ChildModels` and `EventObjects` order.
+        static constexpr const char* kChildKinds[] = {
+            "dialog.m3.child_models_off", "dialog.m3.child_models_particles", "dialog.m3.child_models_inline",
+            "dialog.m3.child_models_separate"};
+        static constexpr const char* kChildHints[] = {
+            "dialog.m3.child_models_off_hint", "dialog.m3.child_models_particles_hint",
+            "dialog.m3.child_models_inline_hint", "dialog.m3.child_models_separate_hint"};
+        static constexpr const char* kEventKinds[] = {"dialog.m3.event_objects_off",
+                                                      "dialog.m3.event_objects_particles",
+                                                      "dialog.m3.event_objects_projectors"};
+        static constexpr const char* kEventHints[] = {"dialog.m3.event_objects_off_hint",
+                                                      "dialog.m3.event_objects_particles_hint",
+                                                      "dialog.m3.event_objects_projectors_hint"};
+        ImGui::BeginDisabled(!has.children);
+        ChoiceRow("dialog.m3.child_models", crossChildren_, kChildKinds, kChildHints, 4);
+        ImGui::EndDisabled();
+        ImGui::BeginDisabled(!has.events);
+        ChoiceRow("dialog.m3.event_objects", crossEvents_, kEventKinds, kEventHints, 3);
+        ImGui::EndDisabled();
+        children = has.children ? crossChildren_ : 0;
+        events = has.events ? crossEvents_ : 0;
+        Note("profiles.cross.held_sc2");
+    }
     if (toWc3) {
         ImGui::Spacing();
         const bool systems = CarriesSc2Emitters(session.Document());
@@ -155,15 +254,24 @@ void ProfilePanel::BuildCrossPopup(edit::EditSession& session) {
     ImGui::SameLine();
     const bool cancel =
         ImGui::Button(T("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f)) || hotkeys::Pressed(hotkeys::Hotkey::Cancel);
-    if (confirm && !beside && (textures || particles)) {
+    // Model particles and separate models are files, and so is a projector's
+    // splat; written in, a child or a spawn needs none.
+    const bool writes = textures || particles || children == 1 || children == 3 || events == 2;
+    if (confirm && !beside && writes) {
         addAfterSave_ = true;
         savedTextures_ = textures;
         savedParticles_ = particles;
+        savedPopcorn_ = popcorn;
+        savedChildren_ = children;
+        savedEvents_ = events;
         ctx_.saveRequested = true;
     } else if (confirm) {
         edit::CrossingChoices choices;
         choices.textures = textures;
         choices.particles = particles;
+        choices.popcorn = popcorn;
+        choices.childModels = static_cast<u8>(children);
+        choices.eventObjects = static_cast<u8>(events);
         app.Edit().AddProfile(crossProfile_, crossFrom_, &choices);
     }
     if (confirm || cancel)

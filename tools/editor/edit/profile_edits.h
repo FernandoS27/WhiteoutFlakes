@@ -161,12 +161,19 @@ struct ProfileEdit {
 
 // ---- The commands -------------------------------------------------------------------
 
-/// What a set added from the other game's writes beside the model, as the
-/// export's dialog asks it: the baked maps, and into Warcraft III HD the
-/// particle systems built as PopcornFX.
+/// What a set added from the other game's makes, as the export's dialog asks
+/// it: the baked maps; into Warcraft III HD the particle systems built as
+/// PopcornFX; into StarCraft the model's effects as the `.m3` export makes them.
 struct CrossingChoices {
     bool textures = true;
+    /// Into StarCraft: the emitters and ribbons crossed.
     bool particles = true;
+    /// Into StarCraft, with them: the PopcornFX effects fitted too.
+    bool popcorn = true;
+    /// Into StarCraft: the `.m3` export's `ChildModels` and `EventObjects`, by
+    /// value (Particles each).
+    u8 childModels = 1;
+    u8 eventObjects = 1;
 };
 
 /// What makes one game's set out of the other's beyond the derive: the

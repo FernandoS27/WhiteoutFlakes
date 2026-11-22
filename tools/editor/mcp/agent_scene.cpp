@@ -77,8 +77,10 @@ void AgentScene::Pose(const std::string& sequence, i32 ms, std::span<const NodeO
     actor->playbackSpeed = 0.0f;
     actor->restPose = index < 0;
     actor->events.Seek();
-    // The global loops at the clip's own time, as `pose_query` reads them.
+    // The global loops at the clip's own time, as `pose_query` reads them; and
+    // a video layer, which plays on the scene's clock, with them.
     actor->globalClockMs = (std::max)(ms, 0);
+    scene.SetAnimationTime((std::max)(ms, 0));
     if (index >= 0) {
         // As the export's guard scrubs: re-based on a stopped clock, then the
         // primary play set to the frame -- on the model's timeline, where a

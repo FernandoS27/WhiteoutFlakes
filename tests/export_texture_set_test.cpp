@@ -192,6 +192,21 @@ TEST_CASE("War3 (Mod) names a texture war3_ and its stem", "[export][textures]")
     CHECK(War3ModTextureName("Textures\\").empty());
 }
 
+TEST_CASE("a Warcraft III texture is named by its tier and its path in the mod", "[export][textures]") {
+    CHECK(Wc3GameTextureStem("war3.w3mod:units\\human\\footman\\footman.blp") ==
+          "War3_units_human_footman_footman");
+    CHECK(Wc3GameTextureStem("war3.w3mod:_hd.w3mod:units\\human\\footman\\footman_diffuse.dds") ==
+          "War3RE_units_human_footman_footman_diffuse");
+    CHECK(Wc3GameTextureStem("war3.w3mod:_de.w3mod:units\\human\\footman\\footman_normal.dds") ==
+          "War3DE_units_human_footman_footman_normal");
+    // A classic archive's entry has no chain, and a sub-mod stays in the name.
+    CHECK(Wc3GameTextureStem("Units\\Human\\Footman\\Footman.blp") == "War3_units_human_footman_footman");
+    CHECK(Wc3GameTextureStem("war3.w3mod:_deprecated.w3mod:textures\\old.blp") == "War3_deprecated_textures_old");
+    CHECK(Wc3GameTextureStem("").empty());
+    // Off the game, the path's own stem.
+    CHECK(ExportTextureStem(nullptr, "Units/Human/Footman/Footman.blp") == "Footman");
+}
+
 TEST_CASE("the same picture is recognised across a scale, a different one is not",
           "[export][textures]") {
     const tx::Texture ours = Picture(64, 64, Swirl);

@@ -64,6 +64,7 @@ public:
     std::string PathForFileId(u32 fileId) const override;
     // Answered for the game this provider is set to, and false for any other.
     bool IsGameFile(ProductId game, const std::string& path) const override;
+    std::string GameStoredPath(ProductId game, const std::string& path) const override;
     // The root of the storage that answers @p path, as its source spells it;
     // empty when none does. StarCraft II's product reads two installs, and this
     // says which one a file is (EDIT_MODE_SC2_PROFILE_PLAN.md P8).

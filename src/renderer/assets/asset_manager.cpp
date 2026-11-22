@@ -2,6 +2,7 @@
 
 #include "renderer/assets/env_cube_texture.h"
 #include "renderer/assets/texture_asset_manager.h"
+#include "renderer/assets/video_decoder.h"
 #include "renderer/model/model_source_utils.h"
 #include "renderer/model/model_template.h"
 #include "whiteout/flakes/util/texture_image_usage.h"
@@ -12,7 +13,9 @@
 #include <cornflakes/interface/service/service_types.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -147,6 +150,7 @@ AssetManager::SlotId AssetManager::AcquireLocked(AssetKind kind, AssetSubKind su
 void AssetManager::Release(SlotId slot) {
     if (slot == kInvalidSlot) return;
     gfx::TextureHandle toDestroy = gfx::TextureHandle::Invalid;
+    std::vector<gfx::TextureHandle> videoFrames;
     std::vector<SlotId> dependencies;
     {
         std::lock_guard<std::mutex> lk(mu_);
@@ -166,6 +170,12 @@ void AssetManager::Release(SlotId slot) {
             it->second.texHandle != textures_.GetDefaults().White) {
             toDestroy = it->second.texHandle;
         }
+        // A video's handle is one of its frames, all of which go.
+        if (!it->second.videoFrames.empty()) {
+            toDestroy = gfx::TextureHandle::Invalid;
+            videoFrames = std::move(it->second.videoFrames);
+            videoSlots_.erase(std::remove(videoSlots_.begin(), videoSlots_.end(), slot), videoSlots_.end());
+        }
 
         dependencies = std::move(it->second.dependencies);
         if (auto rit = refToSlot_.find(it->second.ref); rit != refToSlot_.end()) {
@@ -178,6 +188,9 @@ void AssetManager::Release(SlotId slot) {
     }
     if (toDestroy != gfx::TextureHandle::Invalid && gfx_)
         gfx_->Destroy(toDestroy);
+    if (gfx_)
+        for (gfx::TextureHandle frame : videoFrames)
+            gfx_->Destroy(frame);
     // Outside the lock — dependent releases recurse into Release(), which
     // takes mu_ itself.
     for (SlotId d : dependencies)
@@ -291,6 +304,31 @@ i32 AssetManager::MipLevelsOf(SlotId slot) const {
     return (std::max)(1, it->second.texMipLevels);
 }
 
+namespace {
+
+/// The frame of a video @p frames long at @p fps that shows at @p ms.
+std::size_t VideoFrameAt(i32 ms, f32 fps, std::size_t frames) {
+    if (frames == 0 || !(fps > 0.0f))
+        return 0;
+    const i64 index = static_cast<i64>(std::floor(static_cast<f64>(ms) * fps / 1000.0));
+    const i64 n = static_cast<i64>(frames);
+    return static_cast<std::size_t>(((index % n) + n) % n);
+}
+
+} // namespace
+
+void AssetManager::SetVideoClock(i32 ms) {
+    std::lock_guard<std::mutex> lk(mu_);
+    videoClockMs_ = ms;
+    for (SlotId id : videoSlots_) {
+        auto it = slots_.find(id);
+        if (it == slots_.end() || it->second.videoFrames.empty())
+            continue;
+        Slot& s = it->second;
+        s.texHandle = s.videoFrames[VideoFrameAt(ms, s.videoFps, s.videoFrames.size())];
+    }
+}
+
 const cornflakes::EffectAssetModel* AssetManager::ParticleAssetOf(SlotId slot) const {
     std::lock_guard<std::mutex> lk(mu_);
     auto it = slots_.find(slot);
@@ -362,7 +400,45 @@ std::size_t AssetManager::PendingNeedsCount() const {
     return needs_.size();
 }
 
+std::atomic<VideoDecodeFn> gVideoDecoder{nullptr};
+
+void SetVideoDecoder(VideoDecodeFn decode) {
+    gVideoDecoder.store(decode);
+}
+
+VideoDecodeFn GetVideoDecoder() {
+    return gVideoDecoder.load();
+}
+
 namespace {
+/// @p rgba (one RGBA8 level, @p w by @p h) followed by every smaller level,
+/// each a 2x2 mean of the one before; returns how many levels.
+i32 AppendMipChain(std::vector<u8>& rgba, i32 w, i32 h) {
+    i32 levels = 1;
+    std::size_t from = 0;
+    while (w > 1 || h > 1) {
+        const i32 nw = (std::max)(1, w / 2), nh = (std::max)(1, h / 2);
+        const std::size_t to = rgba.size();
+        rgba.resize(to + static_cast<std::size_t>(nw) * nh * 4);
+        for (i32 y = 0; y < nh; ++y)
+            for (i32 x = 0; x < nw; ++x)
+                for (i32 c = 0; c < 4; ++c) {
+                    u32 sum = 0;
+                    for (i32 k = 0; k < 4; ++k) {
+                        const i32 sx = (std::min)(w - 1, 2 * x + (k & 1));
+                        const i32 sy = (std::min)(h - 1, 2 * y + (k >> 1));
+                        sum += rgba[from + (static_cast<std::size_t>(sy) * w + sx) * 4 + c];
+                    }
+                    rgba[to + (static_cast<std::size_t>(y) * nw + x) * 4 + c] = static_cast<u8>((sum + 2) / 4);
+                }
+        from = to;
+        w = nw;
+        h = nh;
+        ++levels;
+    }
+    return levels;
+}
+
 // Decode a texture file into the format the GPU will sample. Keeps
 // the source's native PixelFormat (BLP1 / BC1 / BC3 / etc.) when the
 // gfx backend speaks it — that preserves compression AND lets us
@@ -564,6 +640,41 @@ bool AssetManager::ApplyPreparedImpl(AssetKind kind, AssetSubKind subKind, const
             // is left, and every format here but TGA has one.
             ext = model::SniffTextureExtension(bytes);
         }
+        // A video (a StarCraft II layer's `.ogv`): every frame a texture of
+        // its own, which SetVideoClock steps through.
+        if (ext == ".ogv" || (bytes.size() >= 4 && std::memcmp(bytes.data(), "OggS", 4) == 0)) {
+            const VideoDecodeFn decode = GetVideoDecoder();
+            DecodedVideo video;
+            if (decode == nullptr || !decode(bytes, video) || video.frames.empty() || video.width <= 0 ||
+                video.height <= 0) {
+                std::lock_guard<std::mutex> lk(mu_);
+                ++statApplyMisses_;
+                return false;
+            }
+            i32 levels = 1;
+            for (std::vector<u8>& frame : video.frames)
+                levels = AppendMipChain(frame, video.width, video.height);
+            for (const Target& t : targets) {
+                Prepared texPrep;
+                texPrep.slot = t.slot;
+                texPrep.kind = kind;
+                texPrep.subKind = subKind;
+                texPrep.width = video.width;
+                texPrep.height = video.height;
+                texPrep.mipLevels = levels;
+                texPrep.format = subKind == kTextureLinearSubKind
+                                     ? gfx::Format::R8G8B8A8_UNORM
+                                     : ::whiteout::flakes::ApplyTextureSrgbPolicy(gfx::Format::R8G8B8A8_UNORM_SRGB,
+                                                                                 pathish, t.gamma);
+                texPrep.pixels = video.frames.front();
+                texPrep.videoFrames.assign(video.frames.begin() + 1, video.frames.end());
+                texPrep.videoFps = video.fps;
+                std::lock_guard<std::mutex> lk(mu_);
+                ++statApplies_;
+                prepared_.emplace_back(std::move(texPrep));
+            }
+            return true;
+        }
         // Decode under the mode captured at Acquire (the model's mode), not the
         // live mode — the decode is async and the active mode may have moved
         // on. Once per matching slot, because each slot carries its own latch.
@@ -698,31 +809,54 @@ void AssetManager::CommitPrepared() {
                 .isCube    = p.isCube,
             };
             const gfx::TextureHandle freshHandle = gfx_->CreateTexture(desc, p.pixels.data());
+            // A video's other frames, in order after the first.
+            std::vector<gfx::TextureHandle> frames;
+            if (!p.videoFrames.empty()) {
+                frames.reserve(p.videoFrames.size() + 1);
+                frames.push_back(freshHandle);
+                for (const std::vector<u8>& frame : p.videoFrames)
+                    frames.push_back(gfx_->CreateTexture(desc, frame.data()));
+            }
 
-            gfx::TextureHandle toDestroy = gfx::TextureHandle::Invalid;
+            std::vector<gfx::TextureHandle> toDestroy;
             bool slotApplied = false;
             {
                 std::lock_guard<std::mutex> lk(mu_);
                 auto it = slots_.find(p.slot);
                 if (it == slots_.end()) {
-                    toDestroy = freshHandle;
+                    toDestroy = frames.empty() ? std::vector<gfx::TextureHandle>{freshHandle} : std::move(frames);
                 } else {
                     Slot& s = it->second;
                     // Don't destroy the shared placeholder — every other
                     // unloaded slot still holds it.
-                    if (s.loaded && s.texHandle != gfx::TextureHandle::Invalid &&
-                        s.texHandle != placeholder) {
-                        toDestroy = s.texHandle;
+                    if (!s.videoFrames.empty()) {
+                        toDestroy = std::move(s.videoFrames);
+                    } else if (s.loaded && s.texHandle != gfx::TextureHandle::Invalid &&
+                               s.texHandle != placeholder) {
+                        toDestroy.push_back(s.texHandle);
                     }
                     s.texHandle = freshHandle;
                     s.texMipLevels = desc.mipLevels;
+                    s.videoFrames = std::move(frames);
+                    s.videoFps = p.videoFps;
+                    const bool listed =
+                        std::find(videoSlots_.begin(), videoSlots_.end(), p.slot) != videoSlots_.end();
+                    if (!s.videoFrames.empty()) {
+                        if (!listed)
+                            videoSlots_.push_back(p.slot);
+                        s.texHandle =
+                            s.videoFrames[VideoFrameAt(videoClockMs_, s.videoFps, s.videoFrames.size())];
+                    } else if (listed) {
+                        videoSlots_.erase(std::remove(videoSlots_.begin(), videoSlots_.end(), p.slot),
+                                          videoSlots_.end());
+                    }
                     s.loaded    = true;
                     s.generation++;
                     slotApplied = true;
                 }
             }
-            if (toDestroy != gfx::TextureHandle::Invalid)
-                gfx_->Destroy(toDestroy);
+            for (gfx::TextureHandle handle : toDestroy)
+                gfx_->Destroy(handle);
             if (slotApplied) applied.emplace_back(p.slot, p.kind);
         } else if (p.kind == AssetKind::Effect) {
             // Particle slot — swap in the parsed model and adopt the

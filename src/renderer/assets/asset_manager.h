@@ -239,6 +239,12 @@ public:
     /// Mip levels of a texture slot's upload; 1 for anything else.
     i32 MipLevelsOf(SlotId slot) const;
 
+    /// @brief Point every video texture (an `.ogv` a video layer plays, see
+    ///        video_decoder.h) at its frame for @p ms on the clock it loops
+    ///        on. A video plays on its own clock, as StarCraft II's do, so a
+    ///        render passes its scene's.
+    void SetVideoClock(i32 ms);
+
     /// @brief Parsed PopcornFX asset model. Null until Apply has run.
     const cornflakes::EffectAssetModel* ParticleAssetOf(SlotId slot) const;
 
@@ -401,6 +407,9 @@ private:
         // Texture
         gfx::TextureHandle texHandle = gfx::TextureHandle::Invalid;
         i32 texMipLevels = 1; // of `texHandle`, for the draw that blurs by them
+        // A video: one texture per frame, `texHandle` the one the clock is on.
+        std::vector<gfx::TextureHandle> videoFrames;
+        f32 videoFps = 0;
         // Particle / ChildModel: owned via shared_ptr so older snapshots
         // held by consumers remain valid after a swap (single-writer,
         // many-reader). Slot-swap is just pointer assignment under the
@@ -439,6 +448,9 @@ private:
         i32 arraySize = 1;
         bool isCube   = false;
         gfx::Format format = gfx::Format::Unknown;
+        // A video's other frames, each laid out as `pixels` is, and its rate.
+        std::vector<std::vector<u8>> videoFrames;
+        f32 videoFps = 0;
         // Particle / ChildModel: already-parsed payload, ready to assign.
         std::shared_ptr<const cornflakes::EffectAssetModel> particleAsset;
         std::shared_ptr<std::vector<std::byte>> particleBytes;
@@ -504,6 +516,9 @@ private:
     // once, e.g. an SD document and an SD-HDR thumbnail of the same model.
     std::unordered_map<ContentRef, std::vector<SlotId>> refToSlot_;
     std::unordered_map<SlotId, Slot> slots_;
+    // The slots holding a video, which SetVideoClock steps.
+    std::vector<SlotId> videoSlots_;
+    i32 videoClockMs_ = 0;
     std::deque<Need> needs_;
     std::deque<Prepared> prepared_;
     SlotId nextSlot_ = 1;

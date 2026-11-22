@@ -92,6 +92,9 @@ public:
     /// Adds a texture the source never had and returns its document index.
     u32 Intern(const std::string& path);
 
+    /// The stem a map made from @p path is named by (`ExportTextureStem`).
+    std::string Stem(const std::string& path) const;
+
 private:
     ::whiteout::models::wem::Document& document_;
     io::IContentProvider* provider_ = nullptr;

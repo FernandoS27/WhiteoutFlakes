@@ -37,6 +37,7 @@ bool MpqSource::Read(const std::string& path, SourceRead& out) const {
         if (data && !data->empty()) {
             out.actualExt = ext;
             out.data = std::move(*data);
+            out.storedPath = path;
             return true;
         }
     }
@@ -48,6 +49,7 @@ bool MpqSource::Read(const std::string& path, SourceRead& out) const {
         if (data && !data->empty()) {
             out.actualExt = altExts[i];
             out.data = std::move(*data);
+            out.storedPath = stem + altExts[i];
             return true;
         }
     }

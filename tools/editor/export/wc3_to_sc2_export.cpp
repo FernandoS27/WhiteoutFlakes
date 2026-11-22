@@ -4,18 +4,24 @@
 #include "wc3_to_sc2_export.h"
 
 #include "color_math.h"
+#include "export_texture_set.h"
 #include "sc2_pbr_export.h"
+#include "sequence_video.h"
+#include "texture_bakes.h"
 #include "texture_codec.h"
 #include "texture_io.h"
 #include "wc3_attachment_names.h"
 
 #include "renderer/bls/bls_mat_params.h"
 #include "renderer/ibl/env_probe.h"
+#include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/util/path_utf8.h"
 #include "whiteout/flakes/util/team_glow_data.h"
 
 #include <whiteout/models/m3/structures.h>
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/meshes/remove.h>
+#include <whiteout/models/wem/native/mdx_native.h>
 #include <whiteout/models/wem/physics/switches.h>
 #include <whiteout/models/wem/retarget.h>
 #include <whiteout/textures/environment_map.h>
@@ -83,6 +89,12 @@ constexpr f32 kSimulatedRoughnessSpecularFactor = 2.0f;
 /// The panorama a Reforged environment slot names is projected at this face size.
 constexpr u32 kPanoramaCubeFaceSize = 256;
 
+/// A texture sequence's flipbook (a normal map's, a see-through colour's or
+/// emissive's): at most this many frames, in one column at most this tall
+/// (the cells shrink to fit).
+constexpr u32 kMaxFlipbookFrames = 32;
+constexpr u32 kMaxFlipbookHeight = 4096;
+
 /// Reforged's stock "no emissive" fill; an additive black layer says nothing.
 constexpr std::string_view kStockBlackEmissive = "Black32";
 
@@ -126,6 +138,13 @@ std::string StemOf(const std::string& path) {
         name = name.substr(0, dot);
     }
     return name.empty() ? "material" : name;
+}
+
+/// What a map baked from @p path is named after: a Warcraft III file's tier
+/// and path (`ExportTextureStem`), so the tiers' maps of one name never meet.
+std::string MapStem(const ExportTextureCache& cache, const std::string& path) {
+    const std::string stem = cache.Stem(path);
+    return stem.empty() ? StemOf(path) : stem;
 }
 
 /// One decoded plane, sampled nearest by normalized coordinates. Absent
@@ -494,15 +513,201 @@ struct ReforgedRestatement {
         return teamRef;
     }
 
+    /// A map a texture sequence steps through, as a flipbook: its track, the
+    /// restated layer and its cells. The track is re-keyed once the ordinals
+    /// are retargeted; a `copy` keys a copy of it, for a second layer (the
+    /// colour's alpha) stepping through the same cells.
+    struct LayerFlipbook {
+        u32 channel = 0;
+        u32 ordinal = 0;
+        u32 cells = 0;
+        bool copy = false;
+    };
+    std::vector<LayerFlipbook> flipbooks;
+
     /// Rebuild @p target's StarCraft II composite from @p source's PBR slots.
-    void Restate(const wem::Material& source, wem::Material& target, std::size_t m);
+    /// Per layer of the HD stack, the ordinal of the restated layer that draws
+    /// its colour; empty when the material was left as the derive made it.
+    std::vector<u32> Restate(const wem::Material& source, wem::Material& target, std::size_t m);
+
+    /// @p strip's frames, each made a cell by @p frameOf, in one column of
+    /// square cells; none when a frame does not decode. @p what names the map
+    /// in a diagnostic ("normal-map").
+    std::optional<tx::Texture> Column(const LoopStrip& strip, std::size_t m, std::string_view what,
+                                      const std::function<tx::Texture(const Plane&)>& frameOf);
+
+    /// @p channel's strip as a flipbook column, or none: no sequence, or a
+    /// frame that does not decode.
+    std::optional<tx::Texture> SequenceColumn(const wem::AnimChannel* channel, LoopStrip& strip, std::size_t m,
+                                              std::string_view what,
+                                              const std::function<tx::Texture(const Plane&)>& frameOf) {
+        if (channel != nullptr) {
+            strip = StripOf(document, 0, *channel, kMaxFlipbookFrames);
+        }
+        return strip.textures.empty() ? std::nullopt : Column(strip, m, what, frameOf);
+    }
 };
 
-void ReforgedRestatement::Restate(const wem::Material& sourceMaterial, wem::Material& derived,
-                                  std::size_t m) {
-    const wem::PbrDeferredBody* pbr = sourceMaterial.Common().pbr();
-    if (pbr == nullptr) {
-        return;
+/// The global loop's track of kind @p kind stepping one of @p derived's maps
+/// through a sequence, on its first HD layer (the one whose maps the surface
+/// takes).
+const wem::AnimChannel* SequenceOf(const wem::Model& model, const wem::Material& derived, wem::Channel kind) {
+    for (const wem::AnimChannel& channel : model.animChannels.channels) {
+        const wem::TrackTarget& t = channel.target;
+        if (t.kind == wem::TrackTarget::Kind::MaterialLayer && t.channel == kind && t.sub == 0 &&
+            t.material.profile == wem::ProfileId::Sc2 &&
+            wem::Resolve(model, t.material.slot, t.material.profile, t.material.look) == &derived) {
+            return &channel;
+        }
+    }
+    return nullptr;
+}
+
+/// Whether a track of @p kind on any layer of @p derived exists.
+bool KeysLayer(const wem::Model& model, const wem::Material& derived, wem::Channel kind) {
+    return std::any_of(model.animChannels.channels.begin(), model.animChannels.channels.end(),
+                       [&](const wem::AnimChannel& channel) {
+                           const wem::TrackTarget& t = channel.target;
+                           return t.kind == wem::TrackTarget::Kind::MaterialLayer && t.channel == kind &&
+                                  t.material.profile == wem::ProfileId::Sc2 &&
+                                  wem::Resolve(model, t.material.slot, t.material.profile, t.material.look) ==
+                                      &derived;
+                       });
+}
+
+/// Whether @p derived's UVs move: a flipbook's frame replaces the layer's UV
+/// transform, so a scrolling map keeps its video.
+bool MovesUvs(const wem::Model& model, const wem::Material& derived) {
+    const auto& features = derived.Common().features;
+    return std::any_of(features.begin(), features.end(),
+                       [](const wem::MaterialFeature& f) { return f.kind() == wem::FeatureKind::UvAnimation; }) ||
+           KeysLayer(model, derived, wem::Channel::UvTranslate) || KeysLayer(model, derived, wem::Channel::UvRotate) ||
+           KeysLayer(model, derived, wem::Channel::UvScale);
+}
+
+/// Whether StarCraft II blends or keys @p derived by an alpha: a blend other
+/// than opaque, or a static weight under one, which Warcraft III draws faded.
+bool SeeThrough(const wem::Material& derived, const wem::TextureInput& base) {
+    return derived.Common().blend != wem::BlendMode::Opaque || base.weight < 0.999f;
+}
+
+std::optional<tx::Texture> ReforgedRestatement::Column(const LoopStrip& strip, std::size_t m, std::string_view what,
+                                                       const std::function<tx::Texture(const Plane&)>& frameOf) {
+    std::map<u32, tx::Texture> restated;
+    u32 side = 0;
+    for (const u32 texture : strip.textures) {
+        if (restated.count(texture) != 0) {
+            continue;
+        }
+        const Plane plane = Plane::From(cache.Decode(PathOfTexture(document, texture)));
+        if (!plane.present) {
+            out.warn(wem::DiagCode::TextureUnresolved,
+                     "a frame of the " + std::string(what) + " sequence, '" + PathOfTexture(document, texture) +
+                         "', would not decode; the map keeps its first frame",
+                     wem::ElementRef(wem::ElementKind::Material, m), wem::ProfileId::Sc2);
+            return std::nullopt;
+        }
+        side = std::max({side, plane.rgba.width(), plane.rgba.height()});
+        restated.emplace(texture, frameOf(plane));
+    }
+    const u32 count = static_cast<u32>(strip.textures.size());
+    u32 cell = 1;
+    while (cell * 2 <= std::min(side, kMaxFlipbookHeight / count)) {
+        cell *= 2;
+    }
+    std::map<u32, std::vector<f32>> cells;
+    for (const auto& [texture, frame] : restated) {
+        std::vector<f32>& texels = cells[texture];
+        texels.resize(static_cast<std::size_t>(cell) * cell * 4);
+        for (u32 y = 0; y < cell; ++y) {
+            for (u32 x = 0; x < cell; ++x) {
+                const Vector2f uv{(static_cast<f32>(x) + 0.5f) / static_cast<f32>(cell),
+                                  (static_cast<f32>(y) + 0.5f) / static_cast<f32>(cell)};
+                const std::array<f32, 4> c = SampleBilinear(frame, uv, true, true);
+                std::copy(c.begin(), c.end(), texels.begin() + (static_cast<std::size_t>(y) * cell + x) * 4);
+            }
+        }
+    }
+    // The UVs cross from a cell's bottom into the next one's top, never into
+    // their own: each half leans toward the frame its edge meets, half and
+    // half at the edge, so the step there is the water's, not a frame's.
+    tx::Texture column = tx::Texture::create2D(tx::PixelFormat::RGBA8, cell, cell * count, 1);
+    const std::span<u8> px = column.mipData(0);
+    for (u32 i = 0; i < count; ++i) {
+        const std::vector<f32>& own = cells.at(strip.textures[i]);
+        const std::vector<f32>& before = cells.at(strip.textures[(i + count - 1) % count]);
+        const std::vector<f32>& after = cells.at(strip.textures[(i + 1) % count]);
+        for (u32 y = 0; y < cell; ++y) {
+            const f32 t = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(cell);
+            const std::vector<f32>& edge = t < 0.5f ? before : after;
+            const f32 lean = std::abs(t - 0.5f);
+            for (std::size_t k = 0; k < static_cast<std::size_t>(cell) * 4; ++k) {
+                const std::size_t from = static_cast<std::size_t>(y) * cell * 4 + k;
+                const f32 c = own[from] + (edge[from] - own[from]) * lean;
+                px[(static_cast<std::size_t>(i) * cell * cell * 4) + from] =
+                    static_cast<u8>(std::clamp(std::lround(c * 255.0f), 0L, 255L));
+            }
+        }
+    }
+    return column;
+}
+
+/// The HD layers of @p material's Warcraft III block, in stack order.
+std::vector<const wem::native::MdxLayer*> HdLayersOf(const wem::Material& material) {
+    std::vector<const wem::native::MdxLayer*> layers;
+    if (const auto* block = std::get_if<wem::native::MdxMaterial>(&material.Native())) {
+        for (const wem::native::MdxLayer& layer : block->layers) {
+            if (layer.isHd || !layer.subTextures.empty()) {
+                layers.push_back(&layer);
+            }
+        }
+    }
+    return layers;
+}
+
+/// @p stacked's slots holding @p layer's own textures. A stack of more than
+/// one HD layer reads, in the common material, as its LAST layer's maps -- each
+/// layer sets the same slots -- so the Definitive water elemental's body read
+/// as the water sheen drawn over it.
+wem::PbrDeferredBody FirstLayerOf(const wem::PbrDeferredBody& stacked, const wem::native::MdxLayer& layer) {
+    constexpr std::pair<wem::native::MdxSlotType, wem::PbrSlot> kSlots[] = {
+        {wem::native::MdxSlotType::DiffuseMap, wem::PbrSlot::BaseColor},
+        {wem::native::MdxSlotType::NormalMap, wem::PbrSlot::Normal},
+        {wem::native::MdxSlotType::ORMMap, wem::PbrSlot::Orm},
+        {wem::native::MdxSlotType::EmissiveMap, wem::PbrSlot::Emissive},
+        {wem::native::MdxSlotType::TeamColor, wem::PbrSlot::TeamColorMask},
+        {wem::native::MdxSlotType::EnvironmentMap, wem::PbrSlot::Environment}};
+    wem::PbrDeferredBody first = stacked;
+    for (auto& [slot, input] : first.slots) {
+        for (const auto& [mdx, pbrSlot] : kSlots) {
+            if (pbrSlot != slot) {
+                continue;
+            }
+            for (const wem::native::MdxSubTexture& sub : layer.subTextures) {
+                if (sub.slot == mdx) {
+                    input.texture = sub.textureId;
+                    input.uvSet = layer.coordId;
+                }
+            }
+        }
+    }
+    return first;
+}
+
+std::vector<u32> ReforgedRestatement::Restate(const wem::Material& sourceMaterial, wem::Material& derived,
+                                              std::size_t m) {
+    const wem::PbrDeferredBody* stacked = sourceMaterial.Common().pbr();
+    if (stacked == nullptr) {
+        return {};
+    }
+    // A stack of HD layers: the first is the surface, and each one after it
+    // is drawn over it with its colour map alone, on its own UVs (below).
+    const std::vector<const wem::native::MdxLayer*> hdLayers = HdLayersOf(sourceMaterial);
+    wem::PbrDeferredBody firstLayer;
+    const wem::PbrDeferredBody* pbr = stacked;
+    if (hdLayers.size() > 1) {
+        firstLayer = FirstLayerOf(*stacked, *hdLayers.front());
+        pbr = &firstLayer;
     }
     const wem::TextureInput* baseSlot = SlotOf(*pbr, wem::PbrSlot::BaseColor);
     const wem::TextureInput* ormSlot = SlotOf(*pbr, wem::PbrSlot::Orm);
@@ -512,7 +717,7 @@ void ReforgedRestatement::Restate(const wem::Material& sourceMaterial, wem::Mate
     const wem::TextureInput* envSlot = SlotOf(*pbr, wem::PbrSlot::Environment);
     if (baseSlot == nullptr) {
         ++result.materialsSkipped;
-        return;
+        return {};
     }
     const std::string basePath = PathOfTexture(document, baseSlot->texture);
     const Plane base = Plane::From(cache.Decode(basePath));
@@ -527,7 +732,7 @@ void ReforgedRestatement::Restate(const wem::Material& sourceMaterial, wem::Mate
                      (base.problem.empty() ? std::string() : " (" + base.problem + ")") +
                      "; its StarCraft II material keeps the derive's plain diffuse",
                  wem::ElementRef(wem::ElementKind::Material, m), wem::ProfileId::Sc2);
-        return;
+        return {};
     }
 
     SplitSurface split = SplitReforgedSurface(base, orm, team);
@@ -542,8 +747,22 @@ void ReforgedRestatement::Restate(const wem::Material& sourceMaterial, wem::Mate
     // blurs by it (the StarTools "Simulate Roughness" guide).
     body.simulateRoughness = true;
 
-    const std::string stem = StemOf(basePath);
+    const std::string stem = MapStem(cache, basePath);
+    const wem::Model& model = document.models.front();
+    const wem::BlendMode blend = derived.Common().blend;
+    // Reforged tests and blends by the base colour's alpha (below); an opaque
+    // layer under a static weight Warcraft III draws faded, as a blend.
+    const bool covered = blend == wem::BlendMode::AlphaKey || blend == wem::BlendMode::Transparent ||
+                         blend == wem::BlendMode::AlphaBlend || blend == wem::BlendMode::AdditiveAlpha;
+    const bool faded = blend == wem::BlendMode::Opaque && baseSlot->weight < 0.999f;
+    // A see-through map steps through its sequence as a flipbook, whose alpha
+    // StarCraft II blends by; a map whose UVs move keeps its video.
+    const bool flipbookMaps = SeeThrough(derived, *baseSlot) && !MovesUvs(model, derived);
+    const auto copyFrame = [](const Plane& plane) { return plane.rgba.copyAsFormat(tx::PixelFormat::RGBA8); };
     u32 coverageTexture = baseSlot->texture;
+    u32 baseOrdinal = 0;
+    const wem::AnimChannel* colourSequence = nullptr;
+    u32 colourCells = 0;
     if (split.anyTeam) {
         const u32 teamTexture = cache.Intern(stem + "_team.dds");
         // The alpha is the weight of a lerp, so its mips keep its mean. The
@@ -557,6 +776,7 @@ void ReforgedRestatement::Restate(const wem::Material& sourceMaterial, wem::Mate
                          {tx::TextureKind::Diffuse, tx::TextureKind::AmbientOcclusion, true}));
         body.layers.push_back(
             LayerOf(TeamUnderRef(), wem::SurfaceChannel::Color, wem::CompositeOp::Set));
+        baseOrdinal = static_cast<u32>(body.layers.size());
         body.layers.push_back(LayerOf(teamTexture, wem::SurfaceChannel::Color,
                                       wem::CompositeOp::AlphaBlend, baseSlot));
     } else if (split.anyMetal) {
@@ -574,11 +794,45 @@ void ReforgedRestatement::Restate(const wem::Material& sourceMaterial, wem::Mate
             diffuseTexture,
             BakedTexture(std::move(split.diffuse), tx::PixelFormat::BC3,
                          {tx::TextureKind::Diffuse, tx::TextureKind::TransparencyMask, true}));
+        baseOrdinal = static_cast<u32>(body.layers.size());
         body.layers.push_back(LayerOf(diffuseTexture, wem::SurfaceChannel::Color,
                                       wem::CompositeOp::Set, baseSlot));
     } else {
-        body.layers.push_back(LayerOf(baseSlot->texture, wem::SurfaceChannel::Color,
-                                      wem::CompositeOp::Set, baseSlot));
+        baseOrdinal = static_cast<u32>(body.layers.size());
+        LoopStrip strip;
+        colourSequence = flipbookMaps ? SequenceOf(model, derived, wem::Channel::TextureIndex) : nullptr;
+        std::optional<tx::Texture> column = SequenceColumn(colourSequence, strip, m, "colour", copyFrame);
+        if (column) {
+            colourCells = static_cast<u32>(strip.textures.size());
+            coverageTexture = cache.Intern(FlipbookPath(stem, colourCells));
+            out.info(wem::DiagCode::LossyKindConversion,
+                     "the colour sequence plays as a flipbook, its alpha with it: " + std::to_string(colourCells) +
+                         " frame(s) of " + std::to_string(column->width()) + "x" +
+                         std::to_string(column->width()) + " in one column",
+                     wem::ElementRef(wem::ElementKind::Material, m), wem::ProfileId::Sc2);
+            // A keyed alpha keeps its coverage down the mips; a blended one
+            // its mean, as the team alpha above.
+            const bool keyed = blend == wem::BlendMode::AlphaKey || blend == wem::BlendMode::Transparent;
+            result.baked.insert_or_assign(
+                coverageTexture,
+                BakedTexture(std::move(*column), tx::PixelFormat::BC3,
+                             {tx::TextureKind::Diffuse,
+                              keyed ? tx::TextureKind::TransparencyMask : tx::TextureKind::AmbientOcclusion, true}));
+            flipbooks.push_back({colourSequence->id, baseOrdinal, colourCells, false});
+            wem::CompositeLayer colour =
+                LayerOf(coverageTexture, wem::SurfaceChannel::Color, wem::CompositeOp::Set, baseSlot);
+            // The static weight rides the alpha layer below, alone: a
+            // pathless carrier in the alpha slot drew the Naga Spawning
+            // Grounds' pool black in the game's editor.
+            if ((covered || faded) && !KeysLayer(model, derived, wem::Channel::Alpha)) {
+                colour.input.weight = 1.0f;
+            }
+            body.layers.push_back(colour);
+        } else {
+            colourSequence = nullptr;
+            body.layers.push_back(LayerOf(baseSlot->texture, wem::SurfaceChannel::Color,
+                                          wem::CompositeOp::Set, baseSlot));
+        }
     }
 
     const u32 specTexture = cache.Intern(stem + "_spec.dds");
@@ -610,7 +864,25 @@ void ReforgedRestatement::Restate(const wem::Material& sourceMaterial, wem::Mate
         body.environmentFactor = 1.0f;
     }
 
-    if (normalSlot != nullptr) {
+    const wem::AnimChannel* normalSequence =
+        normalSlot != nullptr ? SequenceOf(model, derived, wem::Channel::NormalTextureIndex) : nullptr;
+    LoopStrip normalStrip;
+    std::optional<tx::Texture> normalColumn = SequenceColumn(
+        normalSequence, normalStrip, m, "normal-map", [](const Plane& plane) { return NormalAsXInAlpha(plane); });
+    if (normalColumn) {
+        const u32 cells = static_cast<u32>(normalStrip.textures.size());
+        const u32 columnTexture = cache.Intern(FlipbookPath(stem + "_norm", cells));
+        out.info(wem::DiagCode::LossyKindConversion,
+                 "the normal-map sequence plays as a flipbook: " + std::to_string(cells) + " frame(s) of " +
+                     std::to_string(normalColumn->width()) + "x" + std::to_string(normalColumn->width()) +
+                     " in one column",
+                 wem::ElementRef(wem::ElementKind::Material, m), wem::ProfileId::Sc2);
+        result.baked.insert_or_assign(columnTexture,
+                                      BakedTexture::BoxFiltered(std::move(*normalColumn), tx::PixelFormat::BC3));
+        flipbooks.push_back({normalSequence->id, static_cast<u32>(body.layers.size()), cells});
+        body.layers.push_back(
+            LayerOf(columnTexture, wem::SurfaceChannel::Normal, wem::CompositeOp::Set, normalSlot));
+    } else if (normalSlot != nullptr) {
         const Plane normal =
             Plane::From(cache.Decode(PathOfTexture(document, normalSlot->texture)));
         if (normal.present) {
@@ -654,9 +926,63 @@ void ReforgedRestatement::Restate(const wem::Material& sourceMaterial, wem::Mate
                                               wem::CompositeOp::Add, emissiveSlot));
             }
         } else {
-            body.layers.push_back(LayerOf(emissiveSlot->texture, wem::SurfaceChannel::Emissive,
-                                          wem::CompositeOp::Add, emissiveSlot));
+            LoopStrip strip;
+            const wem::AnimChannel* sequence =
+                flipbookMaps ? SequenceOf(model, derived, wem::Channel::EmissiveTextureIndex) : nullptr;
+            std::optional<tx::Texture> column = SequenceColumn(sequence, strip, m, "emissive", copyFrame);
+            if (column) {
+                const u32 cells = static_cast<u32>(strip.textures.size());
+                const u32 columnTexture = cache.Intern(FlipbookPath(MapStem(cache, emissivePath), cells));
+                out.info(wem::DiagCode::LossyKindConversion,
+                         "the emissive sequence plays as a flipbook: " + std::to_string(cells) + " frame(s) of " +
+                             std::to_string(column->width()) + "x" + std::to_string(column->width()) +
+                             " in one column",
+                         wem::ElementRef(wem::ElementKind::Material, m), wem::ProfileId::Sc2);
+                result.baked.insert_or_assign(
+                    columnTexture, BakedTexture(std::move(*column), tx::PixelFormat::BC1,
+                                                {tx::TextureKind::Emissive, tx::TextureKind::Unused, true}));
+                flipbooks.push_back({sequence->id, static_cast<u32>(body.layers.size()), cells, false});
+                body.layers.push_back(
+                    LayerOf(columnTexture, wem::SurfaceChannel::Emissive, wem::CompositeOp::Add, emissiveSlot));
+            } else {
+                body.layers.push_back(LayerOf(emissiveSlot->texture, wem::SurfaceChannel::Emissive,
+                                              wem::CompositeOp::Add, emissiveSlot));
+            }
         }
+    }
+
+    // The HD layers over the first: an additive one as StarCraft II draws a
+    // second Warcraft III pass, an emissive add (Blizzard's War3 (Mod)
+    // Volcano), a blended one as colour blended over the surface. The last
+    // one's colour map is the stack's own; one between is its block's.
+    std::vector<u32> ordinals{baseOrdinal};
+    for (std::size_t i = 1; i < hdLayers.size(); ++i) {
+        const wem::native::MdxLayer& layer = *hdLayers[i];
+        const wem::TextureInput* top = SlotOf(*stacked, wem::PbrSlot::BaseColor);
+        wem::TextureInput input = top != nullptr ? *top : wem::TextureInput{};
+        if (i + 1 < hdLayers.size() || top == nullptr) {
+            for (const wem::native::MdxSubTexture& sub : layer.subTextures) {
+                if (sub.slot == wem::native::MdxSlotType::DiffuseMap) {
+                    input.texture = sub.textureId;
+                }
+            }
+        }
+        input.uvSet = layer.coordId;
+        const bool added = layer.filterMode == wem::native::MdxFilterMode::Additive ||
+                           layer.filterMode == wem::native::MdxFilterMode::AddAlpha;
+        if ((!added && layer.filterMode != wem::native::MdxFilterMode::Blend) ||
+            input.texture >= document.textures.size()) {
+            out.info(wem::DiagCode::LayerDropped,
+                     "HD layer " + std::to_string(i) + " is drawn " + wem::native::ToString(layer.filterMode) +
+                         " or names no texture; no StarCraft II layer over a surface draws it, so it is left out",
+                     wem::ElementRef(wem::ElementKind::Material, m), wem::ProfileId::Sc2);
+            ordinals.push_back(baseOrdinal);
+            continue;
+        }
+        ordinals.push_back(static_cast<u32>(body.layers.size()));
+        body.layers.push_back(LayerOf(input.texture,
+                                      added ? wem::SurfaceChannel::Emissive : wem::SurfaceChannel::Color,
+                                      added ? wem::CompositeOp::Add : wem::CompositeOp::AlphaBlend, &input));
     }
 
     // Reforged tests and blends by the base colour's alpha (a Transparent
@@ -665,14 +991,20 @@ void ReforgedRestatement::Restate(const wem::Material& sourceMaterial, wem::Mate
     // alpha is the team select alone: a cutout baked into it read as team
     // wherever filtering met the cut, and the banshee's hair and ragged
     // cloth came out edged in red.
-    const wem::BlendMode blend = derived.Common().blend;
-    if (blend == wem::BlendMode::AlphaKey || blend == wem::BlendMode::Transparent ||
-        blend == wem::BlendMode::AlphaBlend || blend == wem::BlendMode::AdditiveAlpha) {
+    // A faded colour flipbook is blended by its own alpha too, and the mask
+    // steps through the cells with it.
+    if (covered || (colourSequence != nullptr && faded)) {
+        if (colourSequence != nullptr) {
+            flipbooks.push_back({colourSequence->id, static_cast<u32>(body.layers.size()), colourCells, true});
+        }
         body.layers.push_back(LayerOf(coverageTexture, wem::SurfaceChannel::Coverage,
                                       wem::CompositeOp::Set, baseSlot));
     }
     wem::CommonMaterial& common = derived.MutableCommon();
     common.body = std::move(body);
+    if (colourSequence != nullptr && faded) {
+        common.blend = wem::BlendMode::AlphaBlend;
+    }
     // The rim overlay rode the HD layer as a per-layer feature; the rebuilt
     // stack has no such layer, so it is the material's.
     std::erase_if(common.features, [](const wem::MaterialFeature& feature) {
@@ -688,6 +1020,36 @@ void ReforgedRestatement::Restate(const wem::Material& sourceMaterial, wem::Mate
         }
     }
     ++result.materialsRestated;
+    return ordinals;
+}
+
+/// The tracks and features of @p set's material @p material that named a
+/// layer of its Reforged stack, at the restated layer that draws that layer's
+/// colour (@p ordinals, by HD layer): its scroll, fade and texture sequence
+/// are its colour's. They kept the HD ordinal, which in the new stack is the
+/// specular's, so the Definitive water elemental's sheen scrolled its
+/// highlights and not itself.
+void RetargetLayerOrdinals(wem::Model& model, wem::ProfileMaterialSet& set, u32 material,
+                           const std::vector<u32>& ordinals) {
+    const auto restated = [&](u32 ordinal) {
+        return ordinal < ordinals.size() ? ordinals[ordinal] : ordinals.front();
+    };
+    for (wem::MaterialFeature& feature : set.materials[material].MutableCommon().features) {
+        if (feature.layer != wem::kWholeMaterial) {
+            feature.layer = restated(feature.layer);
+        }
+    }
+    for (wem::AnimChannel& channel : model.animChannels.channels) {
+        wem::TrackTarget& target = channel.target;
+        if (target.kind != wem::TrackTarget::Kind::MaterialLayer || target.material.profile != set.profile ||
+            target.sub == wem::kWholeMaterial) {
+            continue;
+        }
+        if (wem::Resolve(model, target.material.slot, set.profile, target.material.look) ==
+            &set.materials[material]) {
+            target.sub = restated(target.sub);
+        }
+    }
 }
 
 /// The Reforged half: rebuild each PBR material's StarCraft II composite from
@@ -743,7 +1105,16 @@ void RestateReforgedMaterials(wem::Document& document, io::IContentProvider* pro
     EnvironmentResolver environments(document, cache, result, out);
     ReforgedRestatement restatement{document, cache, environments, result, out};
     for (std::size_t m = 0; m < source->materials.size(); ++m) {
-        restatement.Restate(source->materials[m], target->materials[m], m);
+        const std::vector<u32> ordinals = restatement.Restate(source->materials[m], target->materials[m], m);
+        if (!ordinals.empty()) {
+            RetargetLayerOrdinals(model, *target, static_cast<u32>(m), ordinals);
+        }
+    }
+    for (const ReforgedRestatement::LayerFlipbook& flipbook : restatement.flipbooks) {
+        const u32 channel = flipbook.copy ? CopyChannel(document, 0, flipbook.channel) : flipbook.channel;
+        if (channel != wem::kInvalidIndex) {
+            KeyFlipbookFrames(document, 0, channel, flipbook.ordinal, flipbook.cells);
+        }
     }
 
     if (result.materialsRestated != 0) {
@@ -988,7 +1359,7 @@ void SharpenKeyedPasses(wem::Document& document, ExportTextureCache& cache,
                         px[k] = px[k] >= kAlphaKeyByte ? u8{255} : u8{0};
                     }
                     const u32 baked =
-                        cache.Intern(StemOf(PathOfTexture(document, source)) + "_key.dds");
+                        cache.Intern(MapStem(cache, PathOfTexture(document, source)) + "_key.dds");
                     // Binary, and kept binary down the chain: a keyed alpha
                     // box-filtered soft again is what the option exists to
                     // remove.
@@ -1380,12 +1751,16 @@ int WriteBakedBeside(wem::Document& document, const std::map<u32, BakedTexture>&
 }
 
 /// @p baked with each map the bake restated in place, at one of the @p shared
-/// textures the StarCraft set reads too, moved to an entry and a file of
-/// @p profile's set alone. The loose file shadows the game's, so under the
-/// source's name it would also be what StarCraft II draws, and the two sets
-/// would share one asset slot.
-std::map<u32, BakedTexture> SeparateFromSource(wem::Document& document, wem::ProfileId profile, u32 shared,
-                                               std::map<u32, BakedTexture> baked) {
+/// textures the other game's set reads too, moved to an entry and a file of
+/// @p profile's set alone, named with @p suffix. The loose file shadows the
+/// game's, so under the source's name it would also be what the other game
+/// draws, and the two sets would share one asset slot. A Warcraft III file's
+/// map is named by its tier and path, as the export names it. @p classes, per
+/// texture, gives each moved one its source's.
+std::map<u32, BakedTexture> SeparateFromSource(wem::Document& document, wem::ProfileId profile,
+                                               io::IContentProvider* provider, u32 shared,
+                                               std::map<u32, BakedTexture> baked, const char* suffix,
+                                               std::vector<u8>* classes = nullptr) {
     std::map<u32, BakedTexture> own;
     std::map<u32, u32> moved;
     for (auto& [index, map] : baked) {
@@ -1396,9 +1771,12 @@ std::map<u32, BakedTexture> SeparateFromSource(wem::Document& document, wem::Pro
         wem::TextureRef copy = document.textures[index];
         const std::size_t dot = copy.path.find_last_of('.');
         const std::size_t slash = copy.path.find_last_of("/\\");
-        copy.path = (dot != std::string::npos && (slash == std::string::npos || dot > slash) ? copy.path.substr(0, dot)
-                                                                                            : copy.path) +
-                    "_hd.dds";
+        const std::string game =
+            provider != nullptr ? Wc3GameTextureStem(provider->GameStoredPath(ProductId::Wc3, copy.path)) : std::string();
+        copy.path = (!game.empty() ? game
+                     : dot != std::string::npos && (slash == std::string::npos || dot > slash) ? copy.path.substr(0, dot)
+                                                                                                : copy.path) +
+                    suffix + ".dds";
         copy.key = wem::TexturePath{copy.path};
         copy.replaceableId = 0;
         const auto existing = std::find_if(document.textures.begin(), document.textures.end(),
@@ -1406,6 +1784,10 @@ std::map<u32, BakedTexture> SeparateFromSource(wem::Document& document, wem::Pro
         const u32 to = static_cast<u32>(existing - document.textures.begin());
         if (existing == document.textures.end()) {
             document.textures.push_back(std::move(copy));
+        }
+        if (classes != nullptr && !classes->empty()) {
+            classes->resize(document.textures.size(), 0);
+            (*classes)[to] = index < classes->size() ? (*classes)[index] : 0;
         }
         moved.emplace(index, to);
         own.insert_or_assign(to, std::move(map));
@@ -1450,6 +1832,8 @@ Sc2SetCrossing CrossMaterialsToSc2(wem::Document& document, wem::ProfileId profi
         return crossing;
     }
     wem::Document scratch = document;
+    // Before the bake reads them, as the export does.
+    SettleSequenceStills(scratch);
     if (heroes) {
         wem::RenameProfile(scratch, wem::ProfileId::Heroes, wem::ProfileId::Sc2);
     }
@@ -1465,17 +1849,36 @@ Sc2SetCrossing CrossMaterialsToSc2(wem::Document& document, wem::ProfileId profi
     if (heroes) {
         wem::RenameProfile(scratch, wem::ProfileId::Sc2, wem::ProfileId::Heroes);
     }
-    if (!result.baked.empty() && folder.empty()) {
+    // The set's own texture sequences; the Warcraft III sets keep theirs.
+    const std::map<u32, SequenceVideo> videos =
+        options.bake ? CrossTextureSequences(scratch, provider, diagnostics, profile) : std::map<u32, SequenceVideo>{};
+    if ((!result.baked.empty() || !videos.empty()) && folder.empty()) {
         crossing.error = "the baked maps have no folder to go in";
         return crossing;
     }
-    // Before the blocks are made, which name each map by its path.
-    crossing.written = WriteBakedBeside(scratch, result.baked, folder, diagnostics);
+    for (const auto& [index, video] : videos) {
+        const std::string& path = scratch.textures[index].path;
+        if (WriteFileCreatingDirs(folder / io::FsPathFromUtf8(path), video.bytes)) {
+            ++crossing.videos;
+        } else {
+            diagnostics.warn(wem::DiagCode::Unspecified, "the video '" + path + "' was not written");
+        }
+    }
+    // Before the blocks are made, which name each map by its path. A map
+    // baked over one the Warcraft III sets read (the environment probe) is
+    // the StarCraft set's own file.
+    crossing.written = WriteBakedBeside(
+        scratch,
+        SeparateFromSource(scratch, profile, provider, static_cast<u32>(document.textures.size()), std::move(result.baked),
+                           "_sc2", &result.textureAlphaClasses),
+        folder, diagnostics);
     for (u32 m = 0; m < scratch.models.size(); ++m) {
         crossing.blocks += static_cast<int>(wem::M3Converter{}.adoptNativeBlocks(
             scratch, m, profile, diagnostics,
             result.textureAlphaClasses.empty() ? nullptr : &result.textureAlphaClasses));
     }
+    StateVideoBlocks(scratch, profile, videos);
+    StateFlipbookBlocks(scratch, profile);
 
     // The graft. A texture the copy appended keeps its number; one it resolved
     // in place (a replaceable given its tileset or stock path) is the Warcraft
@@ -1514,6 +1917,15 @@ Sc2SetCrossing CrossMaterialsToSc2(wem::Document& document, wem::ProfileId profi
             }
         }
         *into = std::move(*made);
+        // A channel the copy dropped (a texture sequence now a video) leaves
+        // the clips too, or a later channel reusing its id is keyed twice.
+        std::vector<u32> dropped;
+        for (const wem::AnimChannel& channel : document.models[m].animChannels.channels) {
+            if (scratch.models[m].animChannels.find(channel.id) == nullptr) {
+                dropped.push_back(channel.id);
+            }
+        }
+        wem::EraseChannels(document, m, dropped);
         document.models[m].animChannels = std::move(scratch.models[m].animChannels);
     }
     crossing.restated = result.materialsRestated;
@@ -1560,7 +1972,7 @@ Wc3SetCrossing CrossMaterialsToWc3(wem::Document& document, wem::ProfileId profi
             wem::RenameProfile(document, wem::ProfileId::Wc3Reforged, wem::ProfileId::Wc3Definitive);
         }
         crossing.written = WriteBakedBeside(
-            document, SeparateFromSource(document, profile, shared, std::move(pbr.baked)), folder, diagnostics);
+            document, SeparateFromSource(document, profile, provider, shared, std::move(pbr.baked), "_hd"), folder, diagnostics);
     }
     LeaveOutSc2Displacement(document, diagnostics, profile);
     crossing.ok = true;

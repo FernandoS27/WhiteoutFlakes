@@ -2127,6 +2127,9 @@ add_library(WhiteoutFlakesConvert STATIC
     # "Export to M3": the same crossing pointed at StarCraft II.
     tools/editor/export/m3_export.cpp
     tools/editor/export/corn_flipbook_texture.cpp
+    # A texture sequence as a video layer, and the Theora codec under it.
+    tools/editor/export/sequence_video.cpp
+    tools/editor/export/ogv_video.cpp
     # The clips an export dialog's Animations tab lists, named as each export names them.
     tools/editor/export/export_clips.cpp
     # The host physics a pose stage's bake steps (WEM_ANIMATION_RUNTIME_DESIGN.md
@@ -2525,6 +2528,68 @@ if(WDX_ENABLE_SATSUMA)
     target_link_libraries(WhiteoutFlakesConvert PRIVATE wdx_satsuma)
     target_compile_definitions(WhiteoutFlakesConvert PRIVATE WDX_HAVE_SATSUMA=1)
     message(STATUS "WhiteoutFlakesConvert: exact retopology quantization (libSatsuma 4e96979)")
+endif()
+
+# libtheora, over libogg, writes and reads the Theora video a StarCraft II
+# layer plays (`.ogv`, LAYR flag 0x200): the `.m3` export carries a Warcraft
+# III texture sequence as one, as Blizzard's War3 (Mod) does, and the viewer
+# plays one. Only `export/ogv_video.cpp` calls them, so -- like xatlas above --
+# they link to WhiteoutFlakesConvert alone; the renderer reaches the decoder
+# through the hook the viewer sets (`model::SetVideoDecoder`). Both are built
+# here from their C sources, without assembly, so none of their build runs.
+option(WDX_ENABLE_THEORA
+    "Write and play Theora video layers (fetches libogg, libtheora)" ON)
+if(WDX_ENABLE_THEORA)
+    include(FetchContent)
+    enable_language(C)
+    FetchContent_Declare(wdx_ogg
+        GIT_REPOSITORY https://github.com/xiph/ogg.git
+        GIT_TAG        be05b13e98b048f0b5a0f5fa8ce514d56db5f822 # v1.3.6
+        SOURCE_SUBDIR  wdx-sources-only
+    )
+    FetchContent_Declare(wdx_theora
+        GIT_REPOSITORY https://github.com/xiph/theora.git
+        GIT_TAG        8e4808736e9c181b971306cc3f05df9e61354004 # v1.2.0
+        SOURCE_SUBDIR  wdx-sources-only
+    )
+    FetchContent_MakeAvailable(wdx_ogg wdx_theora)
+    # The one header libogg's configure would write: fixed-width types.
+    set(_wdx_ogg_gen "${CMAKE_CURRENT_BINARY_DIR}/ogg_config")
+    set(INCLUDE_INTTYPES_H 0)
+    set(INCLUDE_STDINT_H 1)
+    set(INCLUDE_SYS_TYPES_H 0)
+    set(SIZE16 int16_t)
+    set(USIZE16 uint16_t)
+    set(SIZE32 int32_t)
+    set(USIZE32 uint32_t)
+    set(SIZE64 int64_t)
+    set(USIZE64 uint64_t)
+    configure_file("${wdx_ogg_SOURCE_DIR}/include/ogg/config_types.h.in" "${_wdx_ogg_gen}/ogg/config_types.h" @ONLY)
+    add_library(wdx_ogg STATIC
+        "${wdx_ogg_SOURCE_DIR}/src/bitwise.c"
+        "${wdx_ogg_SOURCE_DIR}/src/framing.c")
+    target_include_directories(wdx_ogg SYSTEM PUBLIC "${wdx_ogg_SOURCE_DIR}/include" "${_wdx_ogg_gen}")
+    # libtheora whole: the decoder's sources and the encoder's own.
+    set(WDX_THEORA_SOURCES apiwrapper bitpack decapiwrapper decinfo decode dequant fragment huffdec idct info
+                           internal quant state analyze fdct encfrag encapiwrapper encinfo encode enquant huffenc
+                           mathops mcenc rate tokenize)
+    list(TRANSFORM WDX_THEORA_SOURCES PREPEND "${wdx_theora_SOURCE_DIR}/lib/")
+    list(TRANSFORM WDX_THEORA_SOURCES APPEND ".c")
+    add_library(wdx_theora STATIC ${WDX_THEORA_SOURCES})
+    target_include_directories(wdx_theora SYSTEM PUBLIC "${wdx_theora_SOURCE_DIR}/include")
+    target_include_directories(wdx_theora PRIVATE "${wdx_theora_SOURCE_DIR}/lib")
+    target_link_libraries(wdx_theora PUBLIC wdx_ogg)
+    if(MSVC)
+        # Third-party: their warnings are not ours to fix.
+        target_compile_options(wdx_ogg PRIVATE /W0)
+        target_compile_options(wdx_theora PRIVATE /W0)
+    else()
+        target_compile_options(wdx_ogg PRIVATE -w)
+        target_compile_options(wdx_theora PRIVATE -w)
+    endif()
+    target_link_libraries(WhiteoutFlakesConvert PRIVATE wdx_theora)
+    target_compile_definitions(WhiteoutFlakesConvert PRIVATE WDX_HAVE_THEORA=1)
+    message(STATUS "WhiteoutFlakesConvert: Theora video layers (libtheora 1.2.0, libogg 1.3.6)")
 endif()
 
 set(WHITEOUTFLAKES_VIEWER_SOURCES

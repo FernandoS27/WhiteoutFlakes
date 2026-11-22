@@ -85,4 +85,45 @@ M3ExportReport ExportModelAsM3(const M3ExportRequest& request);
 void RestateClipNamesForM3(::whiteout::models::wem::Document& document,
                            ::whiteout::models::wem::Diagnostics& diagnostics);
 
+/// What a StarCraft set added from Warcraft III makes of the model's effects,
+/// as the `.m3` export's options of the same names say.
+struct Sc2EffectChoices {
+    /// The emitters and ribbons crossed as StarCraft II's.
+    bool emitters = true;
+    /// With them, the PopcornFX effects fitted to particles.
+    bool popcorn = false;
+    ChildModels childModels = ChildModels::Particles;
+    EventObjects eventObjects = EventObjects::Particles;
+    /// What the children written beside the model write of their own.
+    bool textures = true;
+    io::Tileset tileset = io::Tileset::LordaeronSummer;
+};
+
+/// What `CrossWc3EffectsToSc2` made.
+struct Sc2EffectsCrossing {
+    int twins = 0;       ///< StarCraft II emitter nodes the set alone holds.
+    int popcorn = 0;     ///< Of the PopcornFX nodes, the ones fitted.
+    int writtenIn = 0;   ///< Event objects and attached models written into the model.
+    int childFiles = 0;  ///< Child models written beside the model as `.m3`.
+    int maps = 0;        ///< Baked maps written beside the model.
+};
+
+/// @brief @p profile's set, just added to a Warcraft III @p document
+///        (`CrossMaterialsToSc2`), given what an `.m3` export makes of the
+///        model's effects, each held by @p profile alone. Child models and
+///        event objects written in are new nodes and sections only it draws;
+///        each emitter, ribbon and fitted PopcornFX node gets a StarCraft II
+///        twin under it, its own node leaving the set to stand as the helper
+///        the twin hangs off. Warcraft III's sets keep the model as it was.
+///
+/// What it writes -- the children's `.m3` files, the baked maps -- goes under
+/// @p folder; @p modelName is the model's stem, which the PopcornFX fit reads
+/// the game's tables by. The `.m3` export keeps what this made and crosses only
+/// what it left out.
+Sc2EffectsCrossing CrossWc3EffectsToSc2(::whiteout::models::wem::Document& document,
+                                        ::whiteout::models::wem::ProfileId profile, io::IContentProvider* provider,
+                                        const std::filesystem::path& folder, const std::string& modelName,
+                                        const Sc2EffectChoices& choices,
+                                        ::whiteout::models::wem::Diagnostics& diagnostics);
+
 } // namespace whiteout::flakes

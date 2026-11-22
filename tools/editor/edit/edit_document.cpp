@@ -33,6 +33,7 @@
 #include "edit/wheel_commands.h"
 #include "edit/physics_tune.h"
 #include "export/corn_effect_build.h"
+#include "export/m3_export.h"
 #include "export/pose_stage_physics.h"
 #include "export/sc2_corn_build.h"
 #include "export/wc3_to_sc2_export.h"
@@ -726,12 +727,24 @@ bool EditService::Enter() {
         options.bake = choices.textures;
         const Sc2SetCrossing crossed =
             CrossMaterialsToSc2(document, profile, doc->provider.get(), beside.parent_path(), report, options);
-        if (!crossed.ok)
+        if (!crossed.ok) {
             report.warn(wem::DiagCode::Unspecified, crossed.error);
-        else
-            std::printf("[viewer] %d material(s) restated, %d block(s), %d baked map(s) written\n", crossed.restated,
-                        crossed.blocks, crossed.written);
-        return crossed.ok;
+            return false;
+        }
+        std::printf("[viewer] %d material(s) restated, %d block(s), %d baked map(s) and %d video(s) written\n",
+                    crossed.restated, crossed.blocks, crossed.written, crossed.videos);
+        Sc2EffectChoices effects;
+        effects.emitters = choices.particles;
+        effects.popcorn = choices.popcorn;
+        effects.childModels = static_cast<ChildModels>(std::min<u8>(choices.childModels, 3));
+        effects.eventObjects = static_cast<EventObjects>(std::min<u8>(choices.eventObjects, 2));
+        effects.textures = choices.textures;
+        const Sc2EffectsCrossing made = CrossWc3EffectsToSc2(document, profile, doc->provider.get(),
+                                                             beside.parent_path(), io::PathToUtf8(beside.stem()),
+                                                             effects, report);
+        std::printf("[viewer] %d emitter twin(s), %d PopcornFX fitted, %d written in, %d child model(s), %d map(s)\n",
+                    made.twins, made.popcorn, made.writtenIn, made.childFiles, made.maps);
+        return true;
     };
     // The rig the model's actor fits, before any edit moves a bone under it.
     edit::NoteFaceFxRig(*state.edit);
