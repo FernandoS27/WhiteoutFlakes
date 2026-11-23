@@ -152,6 +152,17 @@ constexpr Sc2Row kWarpRows[] = {
     {static_cast<u32>(wem::VertexWarpProperty::Radial), "edit.field.warp_radial", "edit.kind.sc2_warp"},
 };
 
+// The refs shipped projectors key: the switch and the box.
+constexpr Sc2Row kProjectorRows[] = {
+    {static_cast<u32>(wem::ProjectorProperty::Active), "edit.panel.projector_active", "edit.kind.projector"},
+    {static_cast<u32>(wem::ProjectorProperty::XLeft), "edit.panel.box_left", "edit.kind.projector"},
+    {static_cast<u32>(wem::ProjectorProperty::XRight), "edit.panel.box_right", "edit.kind.projector"},
+    {static_cast<u32>(wem::ProjectorProperty::YBack), "edit.panel.box_back", "edit.kind.projector"},
+    {static_cast<u32>(wem::ProjectorProperty::YFront), "edit.panel.box_front", "edit.kind.projector"},
+    {static_cast<u32>(wem::ProjectorProperty::ZBottom), "edit.panel.box_bottom", "edit.kind.projector"},
+    {static_cast<u32>(wem::ProjectorProperty::ZTop), "edit.panel.box_top", "edit.kind.projector"},
+};
+
 void AddSc2Rows(std::vector<TrackRow>& rows, u32 node, wem::NodeKind kind, std::span<const Sc2Row> table) {
     for (const Sc2Row& entry : table) {
         const u32 sub = wem::EmitterPropertySub(entry.property);
@@ -325,6 +336,9 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
         break;
     case wem::NodeKind::VertexWarp:
         AddSc2Rows(rows, node, kind, kWarpRows);
+        break;
+    case wem::NodeKind::Projector:
+        AddSc2Rows(rows, node, kind, kProjectorRows);
         break;
     // What Simulate's strip keys (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §4.6).
     case wem::NodeKind::ForceField: {

@@ -771,8 +771,9 @@ public:
         }
         ImGui::PopID();
     }
-    /// A `Model::materialSlots` index.
-    void Material(const char* key, u32& slot) {
+    /// A `Model::materialSlots` index. @p needed: a StarCraft II record, which
+    /// draws nothing without one and which the export then leaves out.
+    void Material(const char* key, u32& slot, bool needed = false) {
         const std::vector<std::string>* slots = nullptr;
         const wem::Document& document = session_.Document();
         if (session_.ModelIndex() < document.models.size())
@@ -784,6 +785,11 @@ public:
             return std::string(buffer);
         };
         Index(key, slot, slots ? static_cast<u32>(slots->size()) : 0u, label, GoTo::Material);
+        if (needed && slot == wem::kInvalidIndex) {
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("%s", T("edit.field.material_none_note"));
+            ImGui::PopTextWrapPos();
+        }
     }
     /// A `Document::textures` index.
     void Texture(const char* key, u32& texture) {
@@ -1970,7 +1976,7 @@ void ProjectorForm(Fields& f, wem::ProjectorPayload& projector) {
     f.Advanced();
     // The file counts them from 1.
     f.Enum("edit.panel.projection", record.projectionType, kProjectionKeys, 1);
-    f.Material("edit.field.material", projector.materialSlot);
+    f.Material("edit.field.material", projector.materialSlot, true);
     if (record.projectionType == wem::native::M3ProjectionType::Perspective) {
         f.RestAngle("edit.panel.fov", record.fieldOfView);
         f.Rest("edit.panel.aspect", record.aspectRatio);
@@ -2425,7 +2431,7 @@ void Sc2Row(Fields& f, Payload& p, std::span<const edit::Sc2FormRow<Payload>> ro
         break;
     case K::Material:
         if (auto* slot = e::Sc2Field<u32>(p, row.field))
-            f.Material(row.key, *slot);
+            f.Material(row.key, *slot, true);
         break;
     case K::Mid:
         if (auto* t = e::Sc2Field<f32>(p, row.field))
@@ -2546,14 +2552,21 @@ void Sc2Rows(Fields& f, Payload& p, std::span<const edit::Sc2FormRow<Payload>> r
         const bool header = rollout == e::Sc2Rollout::Header;
         if (!header && !f.Begin(e::Sc2RolloutKey(rollout), rollout == e::Sc2Rollout::Emission))
             continue;
+        // Each group an ID scope of its own: Size, Colour and Rotation each
+        // have a Smoothing and a Randomise row.
         const char* group = nullptr;
         for (const auto* row : shown) {
             if (row->group && (!group || std::string_view(group) != row->group)) {
+                if (group)
+                    ImGui::PopID();
                 ImGui::SeparatorText(T(row->group));
                 group = row->group;
+                ImGui::PushID(group);
             }
             Sc2Row(f, p, rows, *row, phase, model, row->neverRead || (unread && unread(row->field)));
         }
+        if (group)
+            ImGui::PopID();
         if (!header)
             f.End();
     }

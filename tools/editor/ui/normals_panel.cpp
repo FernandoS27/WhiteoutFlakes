@@ -286,6 +286,8 @@ void NormalsPanel::Build() {
         if (card(3, "edit.normals.card.check",
                  problems == 0 ? std::string(T("edit.normals.check.none")) : std::to_string(problems))) {
             // Every row, the clean ones too, so what was looked for is in sight.
+            // The rows above zero are drawn at the top as well: a scope apart.
+            ImGui::PushID("check");
             for (const edit::NormalsProblem& problem : rows) {
                 if (problem.count != 0) {
                     row(problem);
@@ -293,6 +295,7 @@ void NormalsPanel::Build() {
                     ImGui::TextDisabled("%s  0", T(edit::NormalsRowKey(problem.row)));
                 }
             }
+            ImGui::PopID();
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
             ImGui::SliderFloat(Id("edit.normals.check.faint_angle").c_str(), &options.faintAngle, 0.0f, 45.0f,
                                "%.0f\xC2\xB0");

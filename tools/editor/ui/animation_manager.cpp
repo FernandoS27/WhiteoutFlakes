@@ -52,6 +52,12 @@ void Tip(const char* key) {
         ImGui::SetTooltip("%s", i18n::tr(key));
 }
 
+/// @p key's text with the key as its ImGui id: Korean reads Looping and the
+/// Repeat mode both as 반복.
+std::string Id(const char* key) {
+    return std::string(i18n::tr(key)) + "###" + key;
+}
+
 /// The global loops among @p clips (@p loops), or the animations.
 std::vector<u32> OfKind(const wem::Document& document, const std::vector<u32>& clips, bool loops) {
     std::vector<u32> out;
@@ -805,7 +811,7 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
     i32 mode = static_cast<i32>(durationMode_);
     const auto modeButton = [&](const char* key, const char* tip, edit::DurationMode value) {
         ImGui::SameLine();
-        ImGui::RadioButton(i18n::tr(key), &mode, static_cast<i32>(value));
+        ImGui::RadioButton(Id(key).c_str(), &mode, static_cast<i32>(value));
         Tip(tip);
     };
     modeButton("animations.mode.extend", "animations.mode.extend.tip", edit::DurationMode::Extend);
@@ -850,7 +856,7 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
                                        [&](u32 c) { return document.clips[c].looping != looping; });
         bool shown = looping && !mixed;
         ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed);
-        if (ImGui::Checkbox(i18n::tr("animations.looping"), &shown))
+        if (ImGui::Checkbox(Id("animations.looping").c_str(), &shown))
             CommitEach(session, "animations.looping", animations,
                        [&](u32 c) { return edit::EditStep(edit::SetClipLooping(document, model, c, shown)); });
         ImGui::PopItemFlag();

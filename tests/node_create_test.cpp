@@ -17,6 +17,8 @@
 // Device-free: a tree built in memory, no renderer, no GPU, no corpus.
 // ============================================================================
 
+#include "edit/anim_channels.h"
+#include "edit/anim_edits.h"
 #include "edit/create_commit.h"
 #include "edit/edit_session.h"
 #include "edit/edit_step.h"
@@ -32,6 +34,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <initializer_list>
 #include <span>
 #include <string>
@@ -915,6 +918,71 @@ TEST_CASE("a created projector exports as one the game draws", "[edit][create][t
         CHECK(edge->nullValue != edge->initValue);
     // Not a terrain bake: it has no STBM.
     CHECK((static_cast<u32>(p.flags) & 0x4u) == 0);
+}
+
+TEST_CASE("a projector's switch and box are rows in Animations, and a key there reaches its PROJ",
+          "[edit][create][tool]") {
+    wem::Document document = DocumentWith(BuildTree());
+    document.declare(wem::ProfileId::Sc2);
+    document.defaultProfile = wem::ProfileId::Sc2;
+    wem::Clip stand;
+    stand.name = "Stand";
+    stand.model = 0;
+    stand.duration = 1.0f;
+    stand.containers.emplace_back();
+    document.clips.push_back(stand);
+    edit::EditSession session(std::move(document), wem::ProfileId::Sc2);
+    edit::NodeDraft draft = edit::BeginDraft(edit::CreateTool::Projector, *session.Nodes(), 1, {}, wem::ProfileId::Sc2);
+    for (const edit::CreateRay& ray : {FromAbove(0, 0), FromAbove(1, 1)}) {
+        REQUIRE(edit::AimDraft(draft, *session.Nodes(), ray, 0.0f));
+        if (edit::AdvanceDraft(draft, ray))
+            break;
+    }
+    const u32 made = edit::CommitCreated(session, std::move(draft), "Add Projector");
+    REQUIRE(made != wem::kInvalidNode);
+
+    wem::Document keyed = session.Document();
+    const std::vector<edit::TrackRow> rows = edit::NodeTracks(keyed, 0, made);
+    const auto rowOf = [&](wem::ProjectorProperty property) -> const edit::TrackRow* {
+        const u32 sub = wem::EmitterPropertySub(static_cast<u32>(property));
+        for (const edit::TrackRow& row : rows)
+            if (row.target.channel == wem::Channel::EmitterProperty && row.target.sub == sub)
+                return &row;
+        return nullptr;
+    };
+    for (const wem::ProjectorProperty property :
+         {wem::ProjectorProperty::Active, wem::ProjectorProperty::ZBottom, wem::ProjectorProperty::ZTop,
+          wem::ProjectorProperty::XLeft, wem::ProjectorProperty::XRight, wem::ProjectorProperty::YFront,
+          wem::ProjectorProperty::YBack})
+        CHECK(rowOf(property) != nullptr);
+    const edit::TrackRow* active = rowOf(wem::ProjectorProperty::Active);
+    REQUIRE(active != nullptr);
+    // Named as its form field, so the field's keyed chip finds it.
+    CHECK(std::string(active->nameKey) == "edit.panel.projector_active");
+
+    // Off at half a second, keyed as the Curve Editor keys it.
+    const f32 on = 1.0f, off = 0.0f;
+    std::vector<u8> value(sizeof(f32)), before(sizeof(f32));
+    std::memcpy(value.data(), &off, sizeof(f32));
+    std::memcpy(before.data(), &on, sizeof(f32));
+    edit::WriteTrackKey(keyed, 0, 0, active->target, active->type, 500, value, before);
+
+    const wem::Result<m3::Model> written = wem::M3Converter{}.toM3(keyed, wem::ProfileId::Sc2);
+    REQUIRE(written.ok());
+    REQUIRE(written.value->projections.size() == 1);
+    const m3::AnimRef<u32>& ref = written.value->projections[0].active;
+    CHECK(ref.animId != 0u);
+    CHECK((ref.flags & 0x2u) != 0u);
+    // On, then off: a flag track, in SDFG as shipped switches are.
+    const m3::AnimBlock<m3::Flag>* block = nullptr;
+    for (const m3::SubTrackContainer& stc : written.value->subTrackCollections)
+        for (std::size_t i = 0; i < stc.animIds.size(); ++i)
+            if (stc.animIds[i] == ref.animId && (stc.animRefs[i] >> 16) == 11u)
+                block = &stc.sdfg[stc.animRefs[i] & 0xFFFFu];
+    REQUIRE(block != nullptr);
+    REQUIRE(block->keys.size() >= 2u);
+    CHECK(block->keys.front().value == 1u);
+    CHECK(block->keys.back().value == 0u);
 }
 
 TEST_CASE("a created PopcornFX emitter exports as a CORN", "[edit][create][tool]") {

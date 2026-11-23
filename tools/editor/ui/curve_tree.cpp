@@ -333,8 +333,12 @@ void CurveTree::Collect(const edit::EditSession& session) {
     if (!unlisted.empty()) {
         const i32 other = static_cast<i32>(Add(-1, "g:other", T("curves.group.other")));
         for (const u32 id : unlisted)
-            if (const wem::AnimChannel* channel = source.animChannels.find(id))
+            if (const wem::AnimChannel* channel = source.animChannels.find(id)) {
                 AddTrack(other, edit::RowOfChannel(document, model, *channel));
+                // Told apart by its channel: two `.m3` streams kept whole can
+                // name the same target (`Kind::Native`), and a row's key is its id.
+                items_.back().key += "#" + std::to_string(id);
+            }
     }
 }
 

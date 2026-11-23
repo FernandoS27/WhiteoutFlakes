@@ -167,6 +167,11 @@ struct CameraShapeContext {
 std::optional<Vector3f> CameraTargetOf(const wem::NodeTree& tree, u32 node, const Matrix44f& frame,
                                        const CameraConvention& convention);
 
+/// The corners of @p node's projector volume (its box, or its frustum's two
+/// rectangles) where @p frame stands the node; none for another kind. Framing
+/// takes them in: a projector is its volume, not a point inside it.
+std::vector<Vector3f> ProjectorCorners(const wem::Node& node, const Matrix44f& frame);
+
 /// Half the width of the fin drawn for a bone @p length long, at a node whose
 /// marker unit is @p unit. Exposed because the PICKER needs it too: a bone that
 /// is drawn twenty pixels wide and clickable within five is a bone that does

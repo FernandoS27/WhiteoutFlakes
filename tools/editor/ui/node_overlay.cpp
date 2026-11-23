@@ -682,8 +682,9 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
         // Bones, helpers, attachments, collision shapes, cameras, a FaceFX
         // actor's face, the Warcraft III emitters — PRE2's plane, PREM's
         // spray, CORN's burst and the ribbon's span — and StarCraft II's — a
-        // system's shape, a ribbon's section or curve — are 3D bodies in the
-        // scene (node_shapes.h) and are deliberately absent here. What is left
+        // system's shape, a ribbon's section or curve, a projector's volume —
+        // are 3D bodies in the scene (node_shapes.h) and are deliberately
+        // absent here. What is left
         // is the kinds whose marker is a SYMBOL rather than a shape: a symbol
         // drawn in perspective is a worse symbol, and a light is not a volume
         // in the model the way a collider is. Every other emitter system wears
@@ -694,7 +695,8 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
                              kind == wem::NodeKind::Wc3RibbonEmitter ||
                              kind == wem::NodeKind::Sc2ParticleEmitter ||
                              kind == wem::NodeKind::Sc2RibbonEmitter ||
-                             kind == wem::NodeKind::Wc3FaceFx || kind == wem::NodeKind::Camera;
+                             kind == wem::NodeKind::Wc3FaceFx || kind == wem::NodeKind::Camera ||
+                             kind == wem::NodeKind::Projector;
         // The symbol thins with the rig (§8.1): a node far from the selection
         // keeps its occludable beacon in the scene, which says where it is,
         // and gives up the glyph that would say it over the model anyway.
@@ -2681,6 +2683,10 @@ void NodeOverlay::FrameNodes(const std::vector<u32>& nodes) {
         if (node >= tree->size())
             continue;
         grow(lo, hi, RowOf(wem::ToMatrix(tree->worldBind(node)) * toRender, 3));
+        // In the frame the overlay draws it in, which on an explicit-bind rig
+        // is not the skinning bind above.
+        for (const Vector3f& corner : edit::ProjectorCorners(tree->nodes[node], edit::NodeFrame(*tree, node) * toRender))
+            grow(lo, hi, corner);
         any = true;
     }
     if (!any)

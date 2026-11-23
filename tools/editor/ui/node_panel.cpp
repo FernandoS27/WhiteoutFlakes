@@ -55,6 +55,12 @@ const char* T(const char* key) {
     return i18n::tr(key);
 }
 
+/// @p key's text with the key as its ImGui id: two rows that read the same
+/// (the view's Hidden and the file's Hidden flag) stay two items.
+std::string Id(const char* key) {
+    return std::string(T(key)) + "###" + key;
+}
+
 constexpr f32 kPi = 3.14159265358979323846f;
 constexpr f32 kDegToRad = kPi / 180.0f;
 constexpr f32 kRadToDeg = 180.0f / kPi;
@@ -119,7 +125,7 @@ bool SameRotation(const Quaternion& a, const Quaternion& b) {
 
 bool FlagCheckbox(const char* key, wem::NodeFlags& flags, wem::NodeFlags bit) {
     bool on = wem::hasFlag(flags, bit);
-    if (!ImGui::Checkbox(T(key), &on))
+    if (!ImGui::Checkbox(Id(key).c_str(), &on))
         return false;
     flags = static_cast<wem::NodeFlags>(on ? static_cast<u32>(flags) | static_cast<u32>(bit)
                                            : static_cast<u32>(flags) & ~static_cast<u32>(bit));
@@ -127,7 +133,7 @@ bool FlagCheckbox(const char* key, wem::NodeFlags& flags, wem::NodeFlags bit) {
 }
 
 bool Drag3(const char* key, Vector3f& value, f32 speed) {
-    return ImGui::DragFloat3(T(key), value.data.data(), speed, 0.0f, 0.0f, "%.3f");
+    return ImGui::DragFloat3(Id(key).c_str(), value.data.data(), speed, 0.0f, 0.0f, "%.3f");
 }
 
 /// The turn the Rotation field shows. On a pivot rig, whose rest turns are its
@@ -1085,7 +1091,7 @@ void NodeInspector::BuildIdentity(edit::EditSession& session, wem::NodeTree& tre
     // nobody can see or touch is the question §3.5 exists to avoid.
     edit::NodeViewOptions& view = session.View();
     bool hidden = view.hidden.Contains(node);
-    if (ImGui::Checkbox(T("edit.node.hidden"), &hidden)) {
+    if (ImGui::Checkbox(Id("edit.node.hidden").c_str(), &hidden)) {
         if (hidden) {
             view.hidden.Add(node);
             session.Selection().Remove(node);
@@ -1097,7 +1103,7 @@ void NodeInspector::BuildIdentity(edit::EditSession& session, wem::NodeTree& tre
         ui::Tooltip(hotkeys::WithKeys(T("edit.node.hide.tip"), hotkeys::Hotkey::Hide).c_str());
     ImGui::SameLine();
     bool frozen = view.frozen.Contains(node);
-    if (ImGui::Checkbox(T("edit.node.frozen"), &frozen)) {
+    if (ImGui::Checkbox(Id("edit.node.frozen").c_str(), &frozen)) {
         if (frozen) {
             view.frozen.Add(node);
             session.Selection().Remove(node);

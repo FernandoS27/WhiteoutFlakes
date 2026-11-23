@@ -7,8 +7,10 @@
 #include <whiteout/models/wem/anim/m3_math.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
+#include <tuple>
 #include <utility>
 #include <variant>
 
@@ -108,10 +110,12 @@ struct Pen {
     Vector3f eye{0, 0, 0};
 
     void Line(const Vector3f& a, const Vector3f& b) const {
+        // The hardware line under a stroke too: the stroke's width is the
+        // node's pixel, so where a body runs far past the node (a projector's
+        // box, from inside it) the stroke thins below a pixel and vanishes.
+        out->AddLine(a, b, color, depth);
         if (halfWidth > 0.0f)
             out->AddStroke(a, b, halfWidth, eye - a, color, depth);
-        else
-            out->AddLine(a, b, color, depth);
         // The ghost is a SECOND draw, not an alpha: the line PSO does not
         // blend, so a faint line has to be a dimmer one drawn under an
         // inverted depth test (scene_overlay.h).
@@ -814,54 +818,137 @@ void BuildCollision(const Pen& pen, const wem::Node& node, const Matrix44f& bind
     }
 }
 
-/// A projector (`PROJ`): its box, or its frustum down its own -Z, where its
-/// record's offset puts it. The record's three angles are kept, not drawn. The
-/// box is as authored, so an off-centre or inverted one shows as one, with a
-/// tick across the corner its texture starts at (UV 0, 0: XLeft, YBack).
-void ProjectorShape(const Pen& pen, const wem::native::M3Projector& record, const Matrix44f& frame, f32 unit) {
-    Matrix44f offset = Matrix44f::identity();
-    offset.data[3][0] = record.offset.initValue.x;
-    offset.data[3][1] = record.offset.initValue.y;
-    offset.data[3][2] = record.offset.initValue.z;
-    const Matrix44f space = wem::WemFrameOf(offset) * frame;
-    // In the record's units, as `Sc2Volume`'s floor.
-    const f32 least = unit * 0.1f / std::max(FrameScale(space), 1e-6f);
+/// Where a projector's record space stands in @p frame's: under its offset,
+/// with WEM's ground axes the record's two swapped, so a record point
+/// (x, y, z) sits at (-y, x, z) (`WemFrameOf`). The three angles are kept, not
+/// drawn: every shipped one is zero.
+Matrix44f ProjectorSpace(const wem::native::M3Projector& record, const Matrix44f& frame) {
+    Matrix44f swap = Matrix44f::identity();
+    swap.data[0][0] = 0.0f;
+    swap.data[0][1] = 1.0f;
+    swap.data[1][0] = -1.0f;
+    swap.data[1][1] = 0.0f;
+    return Matrix44f::translation(record.offset.initValue) * swap * frame;
+}
+
+/// A projector's volume in its record space: the box the game builds
+/// (`sub_1025DDE60`), each edge pair widened about its middle to @p least so a
+/// flat one still shows, its order kept (left past right mirrors the image);
+/// or, for a perspective one, its frustum down -Z: `top` the near plane,
+/// `bottom` the far one, and `left`..`back` the far rectangle.
+struct ProjectorVolume {
+    bool perspective = false;
+    f32 left = 0, right = 0, front = 0, back = 0, bottom = 0, top = 0;
+    f32 nearHalf = 0; ///< A frustum's near rectangle, as a share of its far one.
+};
+
+ProjectorVolume VolumeOf(const wem::native::M3Projector& record, f32 least) {
+    ProjectorVolume v;
+    const auto widened = [&](f32 a, f32 b) {
+        if (std::fabs(b - a) >= 2.0f * least)
+            return std::pair{a, b};
+        const f32 mid = 0.5f * (a + b), half = b >= a ? least : -least;
+        return std::pair{mid - half, mid + half};
+    };
     if (record.projectionType == wem::native::M3ProjectionType::Orthographic) {
-        // An edge pair widened about its middle to the floor, its order kept.
-        const auto edges = [&](const wem::native::M3AnimRef<f32>& lo, const wem::native::M3AnimRef<f32>& hi) {
-            const f32 a = lo.initValue, b = hi.initValue;
-            if (std::fabs(b - a) >= 2.0f * least)
-                return std::pair{a, b};
-            const f32 mid = 0.5f * (a + b), half = b >= a ? least : -least;
-            return std::pair{mid - half, mid + half};
-        };
-        const auto [left, right] = edges(record.boxOffsetXLeft, record.boxOffsetXRight);
-        const auto [front, back] = edges(record.boxOffsetYFront, record.boxOffsetYBack);
-        const f32 bottom = record.boxOffsetZBottom.initValue, top = record.boxOffsetZTop.initValue;
-        // A record point (x, y, z) sits at (-y, x, z) in the frame.
-        const auto at = [](f32 x, f32 y, f32 z) { return Vector3f{-y, x, z}; };
-        WireBox(pen, space, at(left, front, bottom), at(right, back, top));
-        pen.Line(transform_point(at(left + 0.25f * (right - left), back, bottom), space),
-                 transform_point(at(left, back + 0.25f * (front - back), bottom), space));
-        return;
+        std::tie(v.left, v.right) = widened(record.boxOffsetXLeft.initValue, record.boxOffsetXRight.initValue);
+        std::tie(v.front, v.back) = widened(record.boxOffsetYFront.initValue, record.boxOffsetYBack.initValue);
+        std::tie(v.bottom, v.top) = widened(record.boxOffsetZBottom.initValue, record.boxOffsetZTop.initValue);
+        return v;
     }
+    v.perspective = true;
     const f32 nearZ = std::max(record.near.initValue, 0.0f);
     const f32 farZ = std::max(record.far.initValue, nearZ + least);
-    const f32 half = std::tan(std::clamp(record.fieldOfView.initValue, 0.01f, 3.0f) * 0.5f);
-    const f32 aspect = record.aspectRatio.initValue > 0.0f ? record.aspectRatio.initValue : 1.0f;
-    const auto ring = [&](f32 depth) {
-        const f32 h = depth * half, w = h * aspect;
-        const Vector3f corners[4] = {{-w, -h, -depth}, {w, -h, -depth}, {w, h, -depth}, {-w, h, -depth}};
-        for (i32 k = 0; k < 4; ++k)
-            pen.Line(transform_point(corners[k], space), transform_point(corners[(k + 1) % 4], space));
+    const f32 h = farZ * std::tan(std::clamp(record.fieldOfView.initValue, 0.01f, 3.0f) * 0.5f);
+    const f32 w = h * (record.aspectRatio.initValue > 0.0f ? record.aspectRatio.initValue : 1.0f);
+    v.left = -w, v.right = w, v.front = -h, v.back = h;
+    v.bottom = -farZ, v.top = -nearZ;
+    v.nearHalf = nearZ / farZ;
+    return v;
+}
+
+/// The least size a projector's edge pair is drawn at, in record units, as
+/// `Sc2Volume`'s floor.
+f32 ProjectorLeast(const Matrix44f& space, f32 unit) {
+    return unit * 0.1f / std::max(FrameScale(space), 1e-6f);
+}
+
+/// A projector (`PROJ`), as what it does: its volume, the box or the frustum,
+/// and down it the way it casts, an arrow from the top face (the lens) to the
+/// bottom (the far plane). @p full adds, with @p detail, the image: where it
+/// lands at full strength (the box's middle plane, a frustum's far one), a
+/// triangle on the edge its texture's top is drawn along, a tick across the
+/// corner the texture starts at (UV 0, 0: left, back), and the two planes a
+/// box's depth fade starts at (`SplatAttenuationProjector`). The volume is as
+/// authored, so an off-centre or inverted one shows as one.
+void ProjectorShape(const Pen& pen, const Pen& detail, const wem::native::M3Projector& record,
+                    const Matrix44f& frame, f32 unit, bool full) {
+    const Matrix44f space = ProjectorSpace(record, frame);
+    const ProjectorVolume v = VolumeOf(record, ProjectorLeast(space, unit));
+    const auto at = [&](f32 x, f32 y, f32 z) { return transform_point(Vector3f{x, y, z}, space); };
+    // The rectangle at depth @p z, a frustum's narrowed toward its apex.
+    const auto rect = [&](f32 z, f32 share) {
+        const f32 cx = 0.5f * (v.left + v.right), cy = 0.5f * (v.front + v.back);
+        const f32 hx = 0.5f * (v.right - v.left) * share, hy = 0.5f * (v.back - v.front) * share;
+        return std::array<Vector3f, 4>{at(cx - hx, cy - hy, z), at(cx + hx, cy - hy, z), at(cx + hx, cy + hy, z),
+                                       at(cx - hx, cy + hy, z)};
     };
-    ring(nearZ);
-    ring(farZ);
-    for (const Vector3f& corner : {Vector3f{-1, -1, 0}, Vector3f{1, -1, 0}, Vector3f{1, 1, 0}, Vector3f{-1, 1, 0}}) {
-        const auto at = [&](f32 depth) {
-            return transform_point(Vector3f{corner.x * depth * half * aspect, corner.y * depth * half, -depth}, space);
-        };
-        pen.Line(at(nearZ), at(farZ));
+    const auto loop = [](const Pen& p, const std::array<Vector3f, 4>& c) {
+        for (i32 k = 0; k < 4; ++k)
+            p.Line(c[k], c[(k + 1) % 4]);
+    };
+    const std::array<Vector3f, 4> lens = rect(v.top, v.perspective ? v.nearHalf : 1.0f);
+    const std::array<Vector3f, 4> far = rect(v.bottom, 1.0f);
+    loop(pen, lens);
+    loop(pen, far);
+    for (i32 k = 0; k < 4; ++k)
+        pen.Line(lens[k], far[k]);
+
+    // The cast, through the middle: the lens's centre to the far plane's,
+    // headed a fifth of the narrower side across.
+    const f32 cx = 0.5f * (v.left + v.right), cy = 0.5f * (v.front + v.back);
+    const f32 depth = v.top - v.bottom;
+    const f32 head = std::min(0.2f * std::min(std::fabs(v.right - v.left), std::fabs(v.back - v.front)),
+                              0.35f * std::fabs(depth));
+    const f32 rise = depth >= 0.0f ? head : -head;
+    pen.Line(at(cx, cy, v.top), at(cx, cy, v.bottom));
+    for (const auto& [dx, dy] : {std::pair{head * 0.5f, 0.0f}, std::pair{0.0f, head * 0.5f}}) {
+        pen.Line(at(cx, cy, v.bottom), at(cx + dx, cy + dy, v.bottom + rise));
+        pen.Line(at(cx, cy, v.bottom), at(cx - dx, cy - dy, v.bottom + rise));
+    }
+    if (!full)
+        return;
+
+    // The image, where it lands at full strength.
+    const f32 imageZ = v.perspective ? v.bottom : 0.5f * (v.top + v.bottom);
+    const std::array<Vector3f, 4> image = rect(imageZ, 1.0f);
+    if (!v.perspective)
+        loop(detail, image);
+    // Its top: a triangle standing out from the back edge, as a 3ds Max
+    // camera's up. `image` runs (left, front), (right, front), (right, back),
+    // (left, back).
+    const f32 out = v.back >= v.front ? 1.0f : -1.0f;
+    const f32 halfBase = 0.15f * std::fabs(v.right - v.left);
+    const f32 tall = 0.18f * std::fabs(v.back - v.front);
+    const Vector3f apex = at(cx, v.back + out * tall, imageZ);
+    pen.Line(at(cx - halfBase, v.back, imageZ), apex);
+    pen.Line(apex, at(cx + halfBase, v.back, imageZ));
+    detail.Line(image[3] + (image[2] - image[3]) * 0.25f, image[3] + (image[0] - image[3]) * 0.25f);
+
+    // Where the fade starts: full strength within (1 - 1/a) of the half depth
+    // from the middle, nothing at the faces (`Sc2SplatFadeScale`).
+    const f32 keep = record.attenuationDistance >= 0.001f ? 1.0f - 1.0f / record.attenuationDistance : 1.0f;
+    if (v.perspective || keep >= 0.999f || keep <= 0.01f)
+        return;
+    for (const f32 side : {-1.0f, 1.0f}) {
+        const std::array<Vector3f, 4> plane = rect(imageZ + side * keep * 0.5f * depth, 1.0f);
+        for (i32 k = 0; k < 4; ++k) {
+            constexpr i32 kDashes = 9;
+            const Vector3f d = plane[(k + 1) % 4] - plane[k];
+            for (i32 s = 0; s < kDashes; s += 2)
+                detail.Line(plane[k] + d * (static_cast<f32>(s) / kDashes),
+                            plane[k] + d * (static_cast<f32>(s + 1) / kDashes));
+        }
     }
 }
 
@@ -1051,6 +1138,22 @@ std::optional<Vector3f> CameraTargetOf(const wem::NodeTree& tree, u32 node, cons
     if (!camera)
         return std::nullopt;
     return PlacedTarget(*camera, wem::ToMatrix(tree.worldBind(node)), frame);
+}
+
+std::vector<Vector3f> ProjectorCorners(const wem::Node& node, const Matrix44f& frame) {
+    const auto* projector = std::get_if<wem::ProjectorPayload>(&node.payload);
+    if (!projector || node.kind != wem::NodeKind::Projector)
+        return {};
+    const Matrix44f space = ProjectorSpace(projector->record, frame);
+    const ProjectorVolume v = VolumeOf(projector->record, 0.0f);
+    std::vector<Vector3f> corners;
+    for (const auto& [z, share] : {std::pair{v.top, v.perspective ? v.nearHalf : 1.0f}, std::pair{v.bottom, 1.0f}})
+        for (const f32 x : {v.left, v.right})
+            for (const f32 y : {v.front, v.back}) {
+                const f32 cx = 0.5f * (v.left + v.right), cy = 0.5f * (v.front + v.back);
+                corners.push_back(transform_point(Vector3f{cx + (x - cx) * share, cy + (y - cy) * share, z}, space));
+            }
+    return corners;
 }
 
 f32 BoneFinWidth(f32 length, f32 unit) {
@@ -1435,9 +1538,16 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
                               here.frame, unit);
             break;
         case wem::NodeKind::Projector:
-            if (const auto* projector = std::get_if<wem::ProjectorPayload>(&node.payload))
-                ProjectorShape(body, projector->record, here.frame, unit);
-            else
+            if (const auto* projector = std::get_if<wem::ProjectorPayload>(&node.payload)) {
+                // The image and the fade dimmer than the volume, as a camera's
+                // frustum is beside its body, and no hit area.
+                Pen detail = pen;
+                detail.color = ToColor(Dim(ink, 0.6f));
+                detail.ghost = ghostOf(Dim(ink, 0.6f));
+                detail.halfWidth = detail.halfWidthPx = 0.0f;
+                detail.edges = nullptr;
+                ProjectorShape(body, detail, projector->record, here.frame, unit, !reduced);
+            } else
                 Diamond(body, here.frame, unit * 0.4f);
             break;
         case wem::NodeKind::CollisionShape:

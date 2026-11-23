@@ -69,6 +69,21 @@ void DrawSprayIcon(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
         dl->AddCircleFilled(drop, s * 0.055f, col, 0);
 }
 
+/// A projector casting its image: the lens above, two parallel rays down (a
+/// box casts straight, unlike a spot light's cone), and the ground they land
+/// on, seen at a slant, with the image filled in it.
+void DrawProjectorIcon(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    dl->AddRect(ImVec2(c.x - s * 0.24f, c.y - s * 0.42f), ImVec2(c.x + s * 0.24f, c.y - s * 0.3f), col, 0.0f, 0,
+                1.4f);
+    for (const f32 x : {-0.16f, 0.16f})
+        dl->AddLine(ImVec2(c.x + s * x, c.y - s * 0.3f), ImVec2(c.x + s * x, c.y + s * 0.2f), col, 1.3f);
+    const f32 ground = c.y + s * 0.26f;
+    dl->AddQuad(ImVec2(c.x - s * 0.44f, ground), ImVec2(c.x, ground - s * 0.16f), ImVec2(c.x + s * 0.44f, ground),
+                ImVec2(c.x, ground + s * 0.16f), col, 1.3f);
+    dl->AddQuadFilled(ImVec2(c.x - s * 0.22f, ground), ImVec2(c.x, ground - s * 0.08f),
+                      ImVec2(c.x + s * 0.22f, ground), ImVec2(c.x, ground + s * 0.08f), col);
+}
+
 /// A FaceFX actor as the viewport draws one, from the front: the head's
 /// outline, two eyes and an open mouth.
 void DrawFaceIcon(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
@@ -287,6 +302,9 @@ void DrawNodeIcon(ImDrawList* dl, wem::NodeKind kind, ImVec2 centre, f32 side, I
         return;
     case wem::NodeKind::Wc3FaceFx:
         DrawFaceIcon(dl, c, s, col);
+        return;
+    case wem::NodeKind::Projector:
+        DrawProjectorIcon(dl, c, s, col);
         return;
     case wem::NodeKind::CollisionShape:
         // A wire sphere: its outline and its equator.
