@@ -13,6 +13,7 @@
 #include "renderer/profiles/sc2_heroes/m3_surface_table.h"
 #include "renderer/sc2/sc2_lens_flare.h"
 #include "renderer/sc2/sc2_mirror.h"
+#include "renderer/sc2/sc2_projector_life.h"
 #include "renderer/sc2/sc2_splat.h"
 
 #include <cstring>
@@ -1922,6 +1923,189 @@ TEST_CASE("m3_surface_table: a projector's splat is its box cut by the ground") 
     CHECK_THAT(verts[0].color.w, Catch::Matchers::WithinAbs(0.4f, 1e-5f));
 }
 
+TEST_CASE("m3_surface_table: splat layers draw 11 first, then 0 to 10, then 12") {
+    namespace s2 = renderer::sc2;
+    // sub_10255E0A0: a later bucket lands on top.
+    CHECK(s2::Sc2SplatLayerRank(11) < s2::Sc2SplatLayerRank(0));
+    for (u32 layer = 0; layer < 10; ++layer)
+        CHECK(s2::Sc2SplatLayerRank(layer) < s2::Sc2SplatLayerRank(layer + 1));
+    CHECK(s2::Sc2SplatLayerRank(10) < s2::Sc2SplatLayerRank(12));
+}
+
+TEST_CASE("m3_surface_table: a mirrored splat box cuts the same polygon with its UV flipped") {
+    // The game's ortho takes XLeft > XRight as a mirror, not as no box.
+    namespace s2 = renderer::sc2;
+    s2::Sc2SplatBox box;
+    box.boxMin = {-1.0f, -2.0f, -0.5f};
+    box.boxMax = {1.0f, 2.0f, 0.5f};
+    std::vector<s2::M3WorldVertex> plain, mirrored;
+    REQUIRE(s2::BuildSc2Splat(box, 0.0f, 0.0f, plain) == 6);
+    std::swap(box.boxMin.x, box.boxMax.x);
+    REQUIRE(s2::BuildSc2Splat(box, 0.0f, 0.0f, mirrored) == 6);
+    for (const auto& v : mirrored) {
+        CHECK_THAT(v.uv.x, Catch::Matchers::WithinAbs((1.0f - v.position.x) / 2.0f, 1e-5f));
+        CHECK_THAT(v.uv.y, Catch::Matchers::WithinAbs((2.0f - v.position.y) / 4.0f, 1e-5f));
+    }
+    const Vector3f p = transform_point({0.5f, 0.0f, 0.0f}, s2::Sc2SplatToBox(box));
+    CHECK_THAT(p.x, Catch::Matchers::WithinAbs(0.25f, 1e-5f));
+    // Only a flat axis lays nothing.
+    box.boxMax.y = box.boxMin.y;
+    CHECK(s2::BuildSc2Splat(box, 0.0f, 0.0f, mirrored) == 0);
+}
+
+TEST_CASE("m3_surface_table: a terrain bake lays at full alpha with no depth fade") {
+    // terrainblend.fx: clip planes and the mask's alpha, no lifecycle, no fade.
+    namespace s2 = renderer::sc2;
+    s2::Sc2SplatBox box;
+    box.transform = Matrix44f::translation({0.0f, 0.0f, 1.0f});
+    box.boxMin = {-1.0f, -1.0f, -2.0f};
+    box.boxMax = {1.0f, 1.0f, 2.0f};
+    box.alpha = 0.3f;
+    box.attenuation = 1.0f;
+    box.bake = true;
+    std::vector<s2::M3WorldVertex> verts;
+    REQUIRE(s2::BuildSc2Splat(box, 0.0f, 0.0f, verts) == 6);
+    for (const auto& v : verts)
+        CHECK(v.color.w == 1.0f);
+    CHECK(s2::Sc2SplatFadeScale(box) == 0.0f);
+}
+
+TEST_CASE("m3_surface_table: the splat fade scale is the game's attenuation in world units") {
+    namespace s2 = renderer::sc2;
+    s2::Sc2SplatBox box;
+    box.boxMin = {-1.0f, -1.0f, -2.0f};
+    box.boxMax = {1.0f, 1.0f, 2.0f};
+    // Off below 0.001.
+    box.attenuation = 0.0005f;
+    CHECK(s2::Sc2SplatFadeScale(box) == 0.0f);
+    // h = 2, minH = (1 - 1/4) h = 1.5: (h - d) / 0.5 over a unit z of
+    // (1 - |2z - 1|) h, so the scale is 4 = the attenuation.
+    box.attenuation = 4.0f;
+    CHECK_THAT(s2::Sc2SplatFadeScale(box), Catch::Matchers::WithinAbs(4.0f, 1e-5f));
+    // The floor on h - minH is in world units: a box scaled to h = 0.002
+    // with attenuation 4 would want 0.0005, and gets 0.001.
+    box.transform = Matrix44f::scaling({1.0f, 1.0f, 0.001f});
+    CHECK_THAT(s2::Sc2SplatFadeScale(box), Catch::Matchers::WithinAbs(2.0f, 1e-4f));
+}
+
+namespace {
+using ProjectorState = renderer::model::FrameState::ProjectorState;
+
+// explodingbarrellarge's projector: in from 0 over half a second, held at 1,
+// out to 0 over three.
+ProjectorState BarrelProjector(bool on) {
+    ProjectorState p;
+    p.on = on;
+    p.alphaInit = 0.0f;
+    p.alpha = 1.0f;
+    p.alphaEnd = 0.0f;
+    p.attack = 0.5f;
+    p.decay = 3.0f;
+    return p;
+}
+
+std::vector<ProjectorState> Step(renderer::sc2::Sc2ProjectorLife& life, const ProjectorState* p, f32 dt,
+                                 const Matrix44f& world = Matrix44f::identity()) {
+    std::vector<ProjectorState> out;
+    renderer::sc2::StepSc2ProjectorLife(life, p, dt, world, 7, out);
+    return out;
+}
+} // namespace
+
+TEST_CASE("m3_surface_table: a projector's splat fades in, holds, and fades out") {
+    namespace s2 = renderer::sc2;
+    s2::Sc2ProjectorLife life;
+    const ProjectorState off = BarrelProjector(false), on = BarrelProjector(true);
+    CHECK(Step(life, &off, 0.0f).empty());
+    // 0 -> 1 spawns at alphaInit and lerps to alphaMid over the attack.
+    auto drawn = Step(life, &on, 0.1f);
+    REQUIRE(drawn.size() == 1);
+    CHECK(drawn[0].alpha == 0.0f);
+    drawn = Step(life, &on, 0.25f);
+    REQUIRE(drawn.size() == 1);
+    CHECK_THAT(drawn[0].alpha, Catch::Matchers::WithinAbs(0.5f, 1e-5f));
+    // Then holds while `active` stays on (hold FLT_MAX).
+    drawn = Step(life, &on, 100.0f);
+    REQUIRE(drawn.size() == 1);
+    CHECK(drawn[0].alpha == 1.0f);
+    // 1 -> 0 fades from alphaMid to alphaEnd over the decay, then it is gone.
+    drawn = Step(life, &off, 0.5f);
+    REQUIRE(drawn.size() == 1);
+    CHECK(drawn[0].alpha == 1.0f);
+    drawn = Step(life, &off, 1.5f);
+    REQUIRE(drawn.size() == 1);
+    CHECK_THAT(drawn[0].alpha, Catch::Matchers::WithinAbs(0.5f, 1e-5f));
+    CHECK(Step(life, &off, 1.6f).empty());
+
+    // Under a decay of 0.01 it goes at once (sub_10255C0D0).
+    ProjectorState quickOn = on, quickOff = off;
+    quickOn.decay = quickOff.decay = 0.005f;
+    s2::Sc2ProjectorLife quick;
+    Step(quick, &quickOff, 0.0f);
+    REQUIRE(Step(quick, &quickOn, 0.1f).size() == 1);
+    CHECK(Step(quick, &quickOff, 0.0f).empty());
+}
+
+TEST_CASE("m3_surface_table: a projector re-triggered while fading out spawns a second splat") {
+    namespace s2 = renderer::sc2;
+    s2::Sc2ProjectorLife life;
+    const ProjectorState off = BarrelProjector(false), on = BarrelProjector(true);
+    Step(life, &off, 0.0f);
+    Step(life, &on, 0.0f);
+    Step(life, &on, 1.0f);
+    Step(life, &off, 0.0f);
+    auto drawn = Step(life, &on, 1.5f);
+    // The old one halfway out, the new one at its start.
+    REQUIRE(drawn.size() == 2);
+    CHECK_THAT(drawn[0].alpha, Catch::Matchers::WithinAbs(0.5f, 1e-5f));
+    CHECK(drawn[1].alpha == 0.0f);
+    drawn = Step(life, &on, 2.0f);
+    REQUIRE(drawn.size() == 1);
+    CHECK(drawn[0].alpha == 1.0f);
+}
+
+TEST_CASE("m3_surface_table: a projector on as the model opens starts whole") {
+    // The viewer's choice (plan D2): an opened model shows its splats at once.
+    namespace s2 = renderer::sc2;
+    s2::Sc2ProjectorLife life;
+    const ProjectorState on = BarrelProjector(true);
+    auto drawn = Step(life, &on, 0.0f);
+    REQUIRE(drawn.size() == 1);
+    CHECK(drawn[0].alpha == 1.0f);
+    // A frame it is not evaluated (the projector gone, as after an edit)
+    // drops it, and it comes back whole.
+    CHECK(Step(life, nullptr, 0.0f).empty());
+    drawn = Step(life, &on, 0.0f);
+    REQUIRE(drawn.size() == 1);
+    CHECK(drawn[0].alpha == 1.0f);
+}
+
+TEST_CASE("m3_surface_table: a Static projector's splat stays where it was laid on its actor") {
+    namespace s2 = renderer::sc2;
+    s2::Sc2ProjectorLife life;
+    ProjectorState p = BarrelProjector(true);
+    p.isStatic = true;
+    const Matrix44f world = Matrix44f::translation({10.0f, 0.0f, 0.0f});
+    p.transform = Matrix44f::translation({1.0f, 0.0f, 0.0f}) * world;
+    Step(life, &p, 0.0f, world);
+    // The bone swings away: the splat stays.
+    p.transform = Matrix44f::translation({5.0f, 0.0f, 0.0f}) * world;
+    auto drawn = Step(life, &p, 0.1f, world);
+    REQUIRE(drawn.size() == 1);
+    CHECK_THAT(drawn[0].transform.data[3][0], Catch::Matchers::WithinAbs(11.0f, 1e-4f));
+    // The actor moves: the splat goes with it (plan D4).
+    const Matrix44f moved = Matrix44f::translation({20.0f, 0.0f, 0.0f});
+    p.transform = Matrix44f::translation({5.0f, 0.0f, 0.0f}) * moved;
+    drawn = Step(life, &p, 0.1f, moved);
+    REQUIRE(drawn.size() == 1);
+    CHECK_THAT(drawn[0].transform.data[3][0], Catch::Matchers::WithinAbs(21.0f, 1e-4f));
+    // Not Static: it follows its bone.
+    p.isStatic = false;
+    drawn = Step(life, &p, 0.1f, moved);
+    REQUIRE(drawn.size() == 1);
+    CHECK_THAT(drawn[0].transform.data[3][0], Catch::Matchers::WithinAbs(25.0f, 1e-4f));
+}
+
 TEST_CASE("m3_surface_table: a splat laid on a model maps through its unit box") {
     // The same UV the ground's cut carries, with z bottom to top, so a model's
     // surface inside the box reads [0, 1] on all three.
@@ -1974,6 +2158,8 @@ TEST_CASE("m3_surface_table: a projector draws its terrain bake as a lit, blende
     CHECK(mask.channels == static_cast<u8>(m3::ColorChannelSelect::Alpha));
     CHECK(s->layers[static_cast<u32>(wio::M3LayerSlot::Normal)].textureId >= 0);
     CHECK(s->layers[static_cast<u32>(wio::M3LayerSlot::Specular)].textureId >= 0);
+    // terrainblend.fx reads the bake's specular as its luminance.
+    CHECK(s->layers[static_cast<u32>(wio::M3LayerSlot::Specular)].channels == kM3ChannelsLuminance);
 }
 
 TEST_CASE("m3_surface_table: a REF_ section adds its mirror after the opaques, its maps as it switches them") {

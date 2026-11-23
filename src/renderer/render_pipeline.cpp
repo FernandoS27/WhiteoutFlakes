@@ -977,6 +977,7 @@ void PrepareModelSplats(const model::ActorManager& actors, std::span<const u32> 
     using profiles::sc2_heroes::M3SurfaceTable;
     const auto range = table.ProjectorSurfaces(static_cast<usize>(p.projector));
     const Matrix44f toBox = renderer::sc2::Sc2SplatToBox(box);
+    const f32 fadeScale = renderer::sc2::Sc2SplatFadeScale(box);
     const Vector3f centre = transform_point((box.boxMin + box.boxMax) * 0.5f, box.transform);
     for (u32 h : handles) {
         model::Actor* r = actors.Find(h);
@@ -1011,6 +1012,7 @@ void PrepareModelSplats(const model::ActorManager& actors, std::span<const u32> 
                 u.receiverGeoset = static_cast<i32>(g);
                 u.toBox = toBox;
                 u.alpha = p.alpha;
+                u.fadeScale = fadeScale;
                 out.push_back(u);
             }
         }
@@ -1019,7 +1021,8 @@ void PrepareModelSplats(const model::ActorManager& actors, std::span<const u32> 
 } // namespace
 #endif
 
-void RenderPipeline::PrepareSplats(std::vector<SplatDrawUnit>& out, bls::FrameInputs& outFrame, f32 groundZ) {
+void RenderPipeline::PrepareSplats(std::vector<SplatDrawUnit>& out, bls::FrameInputs& outFrame, f32 groundZ,
+                                   bool ground) {
 #if WDX_ENABLE_M3
     if (!impl_->m3Shading_)
         return;
@@ -1035,7 +1038,7 @@ void RenderPipeline::PrepareSplats(std::vector<SplatDrawUnit>& out, bls::FrameIn
     // Over the grid it paints by a hundredth of a model unit.
     const f32 lift = 0.01f * ActiveProfile().WorldScale();
     // Under every other transparent, terrain bakes first (they sort below
-    // every other material's splats), then by layer: the lowest is on top.
+    // every other material's splats), then in the game's layer order.
     constexpr i32 kSplatPlane = -(1 << 20);
     std::vector<u32> handles;
     for (auto& [h, _mi] : rs_.Scene().Actors().All())
@@ -1056,11 +1059,14 @@ void RenderPipeline::PrepareSplats(std::vector<SplatDrawUnit>& out, bls::FrameIn
             const auto range = table->ProjectorSurfaces(static_cast<usize>(p.projector));
             if (range.count <= 0)
                 continue;
-            const renderer::sc2::Sc2SplatBox box{p.transform, p.boxMin, p.boxMax, p.alpha, p.attenuation};
-            const i32 plane = kSplatPlane + (p.terrainBake ? 0 : 64) - static_cast<i32>(std::min(p.layer, 63u));
+            const renderer::sc2::Sc2SplatBox box{p.transform, p.boxMin, p.boxMax, p.alpha, p.attenuation,
+                                                 p.terrainBake};
+            const i32 plane = kSplatPlane + (p.terrainBake ? 0 : 64) + renderer::sc2::Sc2SplatLayerRank(p.layer);
             // A terrain bake only ever reaches the terrain.
             if (!p.terrainBake)
                 PrepareModelSplats(rs_.Scene().Actors(), handles, *mi, *table, p, box, plane, out);
+            if (!ground)
+                continue;
             const i32 offset = static_cast<i32>(verts.size());
             Vector3f centroid;
             const u32 n = renderer::sc2::BuildSc2Splat(box, groundZ, lift, verts, &centroid);
@@ -1090,6 +1096,7 @@ void RenderPipeline::PrepareSplats(std::vector<SplatDrawUnit>& out, bls::FrameIn
     (void)out;
     (void)outFrame;
     (void)groundZ;
+    (void)ground;
 #endif
 }
 
@@ -1097,7 +1104,7 @@ void RenderPipeline::DrawSplat(const SplatDrawUnit& u, const bls::FrameInputs& f
 #if WDX_ENABLE_M3
     if (u.receiver && u.actor && impl_->m3Shading_) {
         impl_->m3Shading_->DrawSplatOnGeoset(*u.actor, u.m3Surface, *u.receiver, u.receiverGeoset, u.toBox,
-                                             u.alpha, frame);
+                                             u.alpha, u.fadeScale, frame);
         return;
     }
     if (u.count > 0 && u.actor && impl_->m3Shading_)
@@ -5379,12 +5386,15 @@ void RenderPipeline::RenderTransparentScene() {
     if (drawEffects && rs_.Settings().ShowRibbons())
         PrepareRibbons(ribbonUnits, ribbonFrame);
 
-    // --- Splats: each .m3 projector cut by the grid's plane, while it shows ---
+    // --- Splats: each .m3 projector on the models in its box, and cut by the
+    // grid's plane while it shows ---
     std::vector<SplatDrawUnit> splatUnits;
     bls::FrameInputs splatFrame;
-    if (const f32 groundZ = physics::kGroundZ * ActiveProfile().WorldScale();
-        !impl_->mirrorPass_ && rs_.Settings().ShowGrid() && FrameCamera().GetSource().z > groundZ)
-        PrepareSplats(splatUnits, splatFrame, groundZ);
+    if (!impl_->mirrorPass_) {
+        const f32 groundZ = physics::kGroundZ * ActiveProfile().WorldScale();
+        PrepareSplats(splatUnits, splatFrame, groundZ,
+                      rs_.Settings().ShowGrid() && FrameCamera().GetSource().z > groundZ);
+    }
 
     // --- Corn (PopcornFX): tick + consolidate into the shared buffers ---
     // Taken whether or not effects draw: a frame with them off drops its step,

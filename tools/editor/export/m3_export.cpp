@@ -1354,7 +1354,9 @@ u32 Milliseconds(f32 seconds) {
 /// A projector's texture: the splat's cell of its sheet, tinted by its middle
 /// colour, since a projector has no flipbook and no colour of its own. A
 /// splat that flips holds the cell it shows longest: where its decay starts,
-/// or where its lifespan ends when that is the longer.
+/// or where its lifespan ends when that is the longer. Turned half round:
+/// Warcraft III puts the cell's top left at the model's +X +Y corner
+/// (`CSplatEmitter::RenderSplat`), a projector at its -X -Y (`XLeft`, `YBack`).
 std::optional<tx::Texture> SplatCell(io::IContentProvider& provider, const GroundSplat& s) {
     wem::TextureRef ref;
     ref.path = s.texture;
@@ -1371,7 +1373,7 @@ std::optional<tx::Texture> SplatCell(io::IContentProvider& provider, const Groun
     for (u32 y = 0; y < height; ++y) {
         for (u32 x = 0; x < width; ++x) {
             const std::size_t a = (static_cast<std::size_t>(top + y) * sheet->width() + left + x) * 4;
-            const std::size_t b = (static_cast<std::size_t>(y) * width + x) * 4;
+            const std::size_t b = (static_cast<std::size_t>(height - 1 - y) * width + (width - 1 - x)) * 4;
             for (int c = 0; c < 3; ++c)
                 to[b + c] = static_cast<u8>(std::clamp(std::lround(from[a + c] * s.colors[1][c]), 0L, 255L));
             to[b + 3] = from[a + 3];
@@ -1420,9 +1422,10 @@ void MakeSplatProjector(wem::Document& made, const GroundSplat& s, f32 height) {
     wem::native::M3Projector& r = payload.record;
     r.sourceVersion = 5;
     r.projectionType = wem::native::M3ProjectionType::Orthographic;
+    // Every shipped null is 0; the writer keeps a box edge off its own.
     const auto rest = [](auto& ref, auto value) {
         ref.initValue = value;
-        ref.nullValue = value;
+        ref.nullValue = {};
         ref.unused = -1;
     };
     rest(r.boxOffsetXLeft, -s.scale);
@@ -1447,6 +1450,35 @@ void MakeSplatProjector(wem::Document& made, const GroundSplat& s, f32 height) {
     r.lifetimeHold = s.hold;
     r.lifetimeDecay = s.decay;
     r.flags = wem::native::M3ProjectorFlag::Static;
+}
+
+/// A game tick: `active` stays off this long between two fires, since a
+/// projector spawns a splat only where `active` rises.
+constexpr f32 kSplatSwitchGap = 1.0f / 16.0f;
+
+/// The spans a splat's projector is on in: from each fire through its attack
+/// and hold (the game holds a model's splat while `active` stays on and decays
+/// it when it turns off), each ended a tick before the next fire in its clip,
+/// or before a looping clip comes round to one at its start.
+std::vector<wem::ShownSpan> ProjectorSpans(const wem::Document& document, u32 node, const GroundSplat& s) {
+    std::vector<wem::ShownSpan> spans =
+        wem::FiredSpans(document, 0, node, std::max(s.attack + s.hold, kSplatSwitchGap));
+    for (std::size_t k = 0; k < spans.size(); ++k) {
+        wem::ShownSpan& span = spans[k];
+        const wem::Clip& clip = document.clips[span.clip];
+        std::size_t first = k;
+        while (first > 0 && spans[first - 1].clip == span.clip)
+            --first;
+        f32 next = span.end + kSplatSwitchGap;
+        if (k + 1 < spans.size() && spans[k + 1].clip == span.clip)
+            next = spans[k + 1].start;
+        else if (clip.looping && spans[first].start < kSplatSwitchGap)
+            next = clip.duration;
+        const f32 end = std::max(std::min(span.end, next - kSplatSwitchGap), span.start + 0.5f * kSplatSwitchGap);
+        span.life -= span.end - end;
+        span.end = end;
+    }
+    return spans;
 }
 
 /// How long model @p model plays what a spawn starts: its first clip, as the
@@ -1542,7 +1574,7 @@ void InlineEventObjects(wem::Document& document, io::IContentProvider* provider,
     for (const Fired& f : fired) {
         const std::string& eventName = document.models.front().nodes.nodes[f.node].name;
         u32 from = wem::kInvalidIndex;
-        f32 life = 0.0f;
+        std::vector<wem::ShownSpan> spans;
         if (f.category == wem::EventCategory::SpawnModel) {
             const io::SpnEntry* row = io::FindSpn(f.code);
             // A code with no row spawns nothing in the game (the Definitive
@@ -1590,7 +1622,7 @@ void InlineEventObjects(wem::Document& document, io::IContentProvider* provider,
             }
             from = it->second;
             if (from != wem::kInvalidIndex)
-                life = SpawnLife(document, from);
+                spans = wem::FiredSpans(document, 0, f.node, SpawnLife(document, from));
         } else {
             const std::optional<GroundSplat> splat = GroundSplatOf(f.category, f.code);
             if (!splat) {
@@ -1606,6 +1638,14 @@ void InlineEventObjects(wem::Document& document, io::IContentProvider* provider,
                                         wem::ElementRef(wem::ElementKind::Node, f.node));
             const f32 height = document.models.front().nodes.worldBind(f.node).translation.z;
             std::optional<tx::Texture> cell = projector ? SplatCell(*provider, *splat) : std::nullopt;
+            if (projector && !cell) {
+                // A projector over the whole sheet would cast every cell at once.
+                report.diagnostics.warn(wem::DiagCode::AssetUnresolved,
+                                        "splat event '" + eventName + "': its sheet '" + splat->texture +
+                                            "' could not be read, so it casts no projector",
+                                        wem::ElementRef(wem::ElementKind::Node, f.node));
+                continue;
+            }
             const std::string texture =
                 cell ? io::PathToUtf8(io::FsPathFromUtf8(export_text::ForwardSlashes(splat->texture)).stem()) + "_" +
                            f.code
@@ -1628,12 +1668,10 @@ void InlineEventObjects(wem::Document& document, io::IContentProvider* provider,
                                            BakedTexture::BoxFiltered(std::move(*cell), tx::PixelFormat::BC3));
                     break;
                 }
-            life = splat->total();
+            spans = projector ? ProjectorSpans(document, f.node, *splat)
+                              : wem::FiredSpans(document, 0, f.node, splat->total());
         }
-        if (from == wem::kInvalidIndex)
-            continue;
-        const std::vector<wem::ShownSpan> spans = wem::FiredSpans(document, 0, f.node, life);
-        if (spans.empty())
+        if (from == wem::kInvalidIndex || spans.empty())
             continue;
         const u32 nodesBefore = document.models.front().nodes.size();
         const wem::InlineReport placed = wem::InlineModelAt(document, 0, f.node, from, spans);

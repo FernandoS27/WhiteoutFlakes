@@ -19,8 +19,8 @@ class EditSession;
 /// Whether @p tool's node is made with others beside it.
 bool CreatesCompanions(CreateTool tool);
 
-/// Commit @p draft's node, labelled @p label. A `PAR_` or `RIB_` draws with a
-/// new particle material made first; a spline ribbon's `SRIB` rides a helper
+/// Commit @p draft's node, labelled @p label. A `PAR_`, `RIB_` or `PROJ` draws
+/// with a new particle material made first; a spline ribbon's `SRIB` rides a helper
 /// made at `draft.end`, under the ribbon's parent. One undo step. The node
 /// made, or invalid when the tree refused it.
 u32 CommitCreated(EditSession& session, NodeDraft draft, std::string label);

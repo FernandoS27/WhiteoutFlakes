@@ -1610,6 +1610,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/sc2/sc2_element.cpp
     src/renderer/sc2/sc2_force_field.cpp
     src/renderer/sc2/sc2_rng.cpp
+    src/renderer/sc2/sc2_projector_life.cpp
     src/renderer/sc2/sc2_splat.cpp
     src/renderer/sc2/sc2_lens_flare.cpp
     src/renderer/sc2/sc2_mirror.cpp

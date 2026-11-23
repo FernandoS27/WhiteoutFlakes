@@ -230,7 +230,6 @@ void RenderModel::ApplyLayerStates(const FrameState& state) {
     }
 
     activeLights = state.lights;
-    activeProjectors = state.projectors;
     compositeWeights = state.compositeWeights;
     volumeDensities = state.volumeDensities;
     displaceStrengths = state.displaceStrengths;

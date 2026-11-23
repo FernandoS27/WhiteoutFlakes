@@ -49,6 +49,10 @@ inline constexpr u8 kM3NoRegister = 0xFF;
 inline constexpr u32 kM3LayerSpecular = 2;
 inline constexpr u32 kM3LayerNormal = 5;
 inline constexpr u32 kM3LayerEnvironment = 9;
+/// A channel select past ColorChannelSelect's 0-5, the renderer's own: the
+/// texel's luminance on all four, which is how terrainblend.fx reads an STBM's
+/// specular map.
+inline constexpr u8 kM3ChannelsLuminance = 6;
 
 /// Where a layer's UV comes from, as the shader's `M3LayerUV` reads it (the
 /// layerCtl.x low nibble). Which code a mapping becomes depends on the producer
@@ -103,7 +107,7 @@ struct M3Layer {
     /// flag on the `PAR_`. The emitter's own flipbook fields say how many cells
     /// and when; this says whether they are used at all.
     bool particleFlipbookUv = false;
-    u8 channels = 0;    ///< Raw ColorChannelSelect.
+    u8 channels = 0;    ///< Raw ColorChannelSelect, or @ref kM3ChannelsLuminance.
     u8 mode = 0;        ///< 0 off, 1 texture, 2 solid colour.
     u8 blendOp = 0;     ///< Raw LayerBlendOp; decal, emissive and env slots only.
     /// TEAMCOLOR_DIFFUSE (psmateriallayer.fx): 1 on the diffuse layer when its

@@ -5,11 +5,28 @@
 
 namespace whiteout::flakes::renderer::sc2 {
 
+namespace {
+// The game's ortho takes either edge order (left > right mirrors); only an
+// axis with no extent has no box.
+bool Flat(const Vector3f& lo, const Vector3f& hi) {
+    return !(std::abs(hi.x - lo.x) > 0.0f) || !(std::abs(hi.y - lo.y) > 0.0f) || !(std::abs(hi.z - lo.z) > 0.0f);
+}
+} // namespace
+
+f32 Sc2SplatFadeScale(const Sc2SplatBox& box) {
+    if (box.bake || !(box.attenuation >= 0.001f))
+        return 0.0f;
+    const Matrix44f& m = box.transform;
+    const f32 h = 0.5f * std::abs(box.boxMax.z - box.boxMin.z) *
+                  Vector3f{m.data[2][0], m.data[2][1], m.data[2][2]}.length();
+    return h / std::max(h / box.attenuation, 0.001f);
+}
+
 u32 BuildSc2Splat(const Sc2SplatBox& box, f32 groundZ, f32 lift, std::vector<M3WorldVertex>& out,
                   Vector3f* centroid) {
     const Matrix44f& m = box.transform;
     const Vector3f lo = box.boxMin, hi = box.boxMax;
-    if (!(hi.x > lo.x) || !(hi.y > lo.y) || !(hi.z > lo.z))
+    if (Flat(lo, hi))
         return 0;
     // Height above the plane of a box-space point, which is linear in it.
     const auto above = [&](const Vector3f& p) {
@@ -45,12 +62,7 @@ u32 BuildSc2Splat(const Sc2SplatBox& box, f32 groundZ, f32 lift, std::vector<M3W
     if (centroid)
         *centroid = mid;
 
-    const f32 half = 0.5f * (hi.z - lo.z), centre = 0.5f * (hi.z + lo.z);
-    f32 minHeight = half;
-    if (box.attenuation > 0.0001f)
-        minHeight = (1.0f - 1.0f / box.attenuation) * half;
-    if ((minHeight - half) * (minHeight - half) < 1e-6f)
-        minHeight = half - 0.001f;
+    const f32 fadeScale = Sc2SplatFadeScale(box), alpha = box.bake ? 1.0f : box.alpha;
     // The box's x axis on the ground; splat.fx's p_vTangent, with its binormal.
     const Vector3f n = {0, 0, 1};
     Vector3f t = {m.data[0][0], m.data[0][1], 0.0f};
@@ -62,13 +74,13 @@ u32 BuildSc2Splat(const Sc2SplatBox& box, f32 groundZ, f32 lift, std::vector<M3W
         const f32 u = (p.x - lo.x) / (hi.x - lo.x);
         const f32 w = (hi.y - p.y) / (hi.y - lo.y);
         f32 fade = 1.0f;
-        if (box.attenuation >= 0.001f)
-            fade = std::clamp((half - std::abs(p.z - centre)) / (half - minHeight), 0.0f, 1.0f);
+        if (fadeScale > 0.0f)
+            fade = std::clamp((1.0f - std::abs(2.0f * (p.z - lo.z) / (hi.z - lo.z) - 1.0f)) * fadeScale, 0.0f, 1.0f);
         v.position.z = groundZ + lift;
         v.normal = n;
         v.tangent = {t.x, t.y, t.z, 0.0f};
         v.binormal = {bn.x, bn.y, bn.z, 0.0f};
-        v.color = {1.0f, 1.0f, 1.0f, box.alpha * fade};
+        v.color = {1.0f, 1.0f, 1.0f, alpha * fade};
         v.uv = {u, w, u, w};
     }
     // Around the centroid, so the fan is the polygon.
@@ -90,7 +102,7 @@ u32 BuildSc2Splat(const Sc2SplatBox& box, f32 groundZ, f32 lift, std::vector<M3W
 
 Matrix44f Sc2SplatToBox(const Sc2SplatBox& box) {
     const Vector3f lo = box.boxMin, hi = box.boxMax;
-    if (!(hi.x > lo.x) || !(hi.y > lo.y) || !(hi.z > lo.z))
+    if (Flat(lo, hi))
         return Matrix44f::identity();
     Matrix44f unit = Matrix44f::identity();
     unit.data[0][0] = 1.0f / (hi.x - lo.x);

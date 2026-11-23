@@ -17,11 +17,13 @@
 // Device-free: a tree built in memory, no renderer, no GPU, no corpus.
 // ============================================================================
 
+#include "edit/create_commit.h"
 #include "edit/edit_session.h"
 #include "edit/edit_step.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
 
+#include <whiteout/models/m3/structures.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/document.h>
 
@@ -870,6 +872,49 @@ TEST_CASE("a created node is one journal entry, and exports as it was drawn",
     CHECK(exported->ribbonEmitters[0].heightBelow == Catch::Approx(7.0f));
     REQUIRE(exported->cameras.size() == 1);
     CheckClose(exported->cameras[0].position, Vector3f{20, 30, 0});
+}
+
+TEST_CASE("a created projector exports as one the game draws", "[edit][create][tool]") {
+    wem::Document document = DocumentWith(BuildTree());
+    document.declare(wem::ProfileId::Sc2);
+    document.defaultProfile = wem::ProfileId::Sc2;
+    edit::EditSession session(std::move(document), wem::ProfileId::Sc2);
+    // As the Create tab and MCP's node_add commit it: with its material.
+    edit::NodeDraft draft = edit::BeginDraft(edit::CreateTool::Projector, *session.Nodes(), 1, {}, wem::ProfileId::Sc2);
+    for (const edit::CreateRay& ray : {FromAbove(0, 0), FromAbove(1, 1)}) {
+        REQUIRE(edit::AimDraft(draft, *session.Nodes(), ray, 0.0f));
+        if (edit::AdvanceDraft(draft, ray))
+            break;
+    }
+    const u32 made = edit::CommitCreated(session, std::move(draft), "Add Projector");
+    REQUIRE(made != wem::kInvalidNode);
+    const auto& payload = std::get<wem::ProjectorPayload>(session.Nodes()->nodes[made].payload);
+    // A slot of its own, not the model's first material by default.
+    CHECK(payload.materialSlot != wem::kInvalidIndex);
+    // `PROJ` v5, as shipped: the writer states the version the record holds.
+    CHECK(payload.record.sourceVersion == 5);
+
+    const wem::Result<m3::Model> written = wem::M3Converter{}.toM3(session.Document(), wem::ProfileId::Sc2);
+    REQUIRE(written.ok());
+    REQUIRE(written.value->projections.size() == 1);
+    const m3::Projector& p = written.value->projections[0];
+    CHECK(p.getVersion() == 5);
+    CHECK(p.materialReferenceIndex == payload.materialSlot);
+    // On, and fading in to whole, as most shipped projectors do.
+    CHECK(p.alphaInit == 0.0f);
+    CHECK(p.alphaMid == 1.0f);
+    CHECK(p.alphaEnd == 0.0f);
+    CHECK(p.active.initValue == 1);
+    // Front below back, as on all 10,908 shipped ones; otherwise it mirrors.
+    CHECK(p.boxOffsetYFront.initValue < p.boxOffsetYBack.initValue);
+    CHECK(p.boxOffsetXLeft.initValue < p.boxOffsetXRight.initValue);
+    CHECK(p.boxOffsetZBottom.initValue < p.boxOffsetZTop.initValue);
+    // The game builds no box from an edge at its null (`sub_1025DDE60`).
+    for (const m3::AnimRef<f32>* edge : {&p.boxOffsetXLeft, &p.boxOffsetXRight, &p.boxOffsetYFront,
+                                         &p.boxOffsetYBack, &p.boxOffsetZBottom, &p.boxOffsetZTop})
+        CHECK(edge->nullValue != edge->initValue);
+    // Not a terrain bake: it has no STBM.
+    CHECK((static_cast<u32>(p.flags) & 0x4u) == 0);
 }
 
 TEST_CASE("a created PopcornFX emitter exports as a CORN", "[edit][create][tool]") {

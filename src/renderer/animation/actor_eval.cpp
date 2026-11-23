@@ -27,6 +27,7 @@
 #include "renderer/particle/sc2/sc2_compose.h"
 #include "renderer/particle/sc2/sc2_tick.h"
 #include "renderer/sc2/sc2_force_field.h"
+#include "renderer/sc2/sc2_projector_life.h"
 #include "ribbon/ribbon_frame_state.h"
 #include "ribbon/ribbon_service.h"
 #include "scene_manager.h"
@@ -204,6 +205,29 @@ void ApplySc2ForceFields(Actor& mi, const FrameState& state,
         f.world = particle::sc2::Mat16(particle::sc2::FromHostSpace(s.transform, mi.worldScale));
     }
     particles.SetForceFieldsSc2(mi.handle, fields);
+}
+
+// A model's own projectors: each spawns, holds and fades its splats on the
+// real clock, so a paused model still finishes a fade (SC2_PROJECTOR_FIX_PLAN
+// D1); the survivors are what the renderer draws.
+void ApplySc2Projectors(Actor& mi, const FrameState& state, i32 frameDtMs, u32 seed) {
+    auto& lives = mi.render.sc2ProjectorLife;
+    std::vector<const FrameState::ProjectorState*> at(lives.size(), nullptr);
+    for (const auto& p : state.projectors) {
+        if (p.projector < 0)
+            continue;
+        if (static_cast<usize>(p.projector) >= at.size()) {
+            at.resize(static_cast<usize>(p.projector) + 1, nullptr);
+            lives.resize(at.size());
+        }
+        at[static_cast<usize>(p.projector)] = &p;
+    }
+    mi.render.activeProjectors.clear();
+    const Matrix44f world = mi.ScaledWorldTransform();
+    const f32 dt = static_cast<f32>(std::max(frameDtMs, 0)) * 0.001f;
+    for (usize i = 0; i < lives.size(); ++i)
+        renderer::sc2::StepSc2ProjectorLife(lives[i], at[i], dt, world, seed * 31u + static_cast<u32>(i),
+                                            mi.render.activeProjectors);
 }
 
 // PE1 emitters live in the same service; only the frame-state struct differs.
@@ -536,6 +560,9 @@ void Actor::ApplyFrameState(const FrameState& state, i32 localTimeMs, const Acto
         render.ApplyGeosetColorScales(geosetColorScales);
     render.ApplyLayerStates(state);
     render.ApplyLayerUvOverrides(layerUvOverrides);
+    if (!state.projectors.empty() || !render.sc2ProjectorLife.empty())
+        ApplySc2Projectors(*this, state, ctx.frameDtMs,
+                           ctx.scene ? ActorInstanceSeed(*this, ctx.scene->Actors()) : handle);
     if (ctx.particles) {
         ApplySc2ForceFields(*this, state, *ctx.particles);
         ApplyParticleFrameStates(*this, state, *ctx.particles, ctx.camPos, ctx.view,

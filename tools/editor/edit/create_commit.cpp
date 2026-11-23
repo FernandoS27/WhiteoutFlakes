@@ -30,11 +30,11 @@ u32 CommitCreated(EditSession& session, NodeDraft draft, std::string label) {
     if (own)
         session.BeginGroup(std::move(label));
 
-    // The export writes an emitter's slot as its material index, so it never
-    // leaves without one; a projector casts a surface material.
+    // The export writes an emitter's or a projector's slot as its material
+    // index, so neither leaves without one: a colour layer until a texture is
+    // picked, which a projector casts as a plain square.
     MaterialAddEdit material =
-        AddMaterial(session.Document(), session.ModelIndex(), wem::kInvalidIndex,
-                    draft.tool == CreateTool::Projector ? MaterialUse::Surface : MaterialUse::Particles);
+        AddMaterial(session.Document(), session.ModelIndex(), wem::kInvalidIndex, MaterialUse::Particles);
     const u32 slot = material.slot;
     const bool hasMaterial = !material.empty() && session.Commit(std::move(material));
     tree = session.Nodes();

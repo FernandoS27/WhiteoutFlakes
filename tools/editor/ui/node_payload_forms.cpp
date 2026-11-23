@@ -169,6 +169,15 @@ constexpr const char* kProjectionKeys[] = {
     "edit.projection.perspective",
 };
 
+/// A splat's layer, 0-10 by the engine's names; the game draws 11 first and 12
+/// last (`sub_10255E0A0`).
+constexpr const char* kProjectorLayerKeys[] = {
+    "edit.projector_layer.0",  "edit.projector_layer.1",  "edit.projector_layer.2",  "edit.projector_layer.3",
+    "edit.projector_layer.4",  "edit.projector_layer.5",  "edit.projector_layer.6",  "edit.projector_layer.7",
+    "edit.projector_layer.8",  "edit.projector_layer.9",  "edit.projector_layer.10", "edit.projector_layer.11",
+    "edit.projector_layer.12",
+};
+
 /// One named bit of a StarCraft II flag word. The words keep the file's own
 /// bits (`m3::ParticleFlag` and friends), so these are those enums' values.
 struct BitName {
@@ -655,6 +664,17 @@ public:
             return false;
         Float(key, midTime, 0.005f, 0.0f, edit::kMidOffAbove);
         return true;
+    }
+    /// One bit of a flag word, as a checkbox.
+    template <class E>
+    void FlagBit(const char* key, E& word, u32 bit) {
+        Discrete(key, word, [&](E& v) {
+            bool on = (static_cast<u32>(v) & bit) != 0;
+            if (!ImGui::Checkbox(T(key), &on))
+                return false;
+            v = static_cast<E>(on ? (static_cast<u32>(v) | bit) : (static_cast<u32>(v) & ~bit));
+            return true;
+        });
     }
     void CheckU32(const char* key, u32& value) {
         Discrete(key, value, [&](u32& v) {
@@ -1943,6 +1963,11 @@ void HitTestForm(Fields& f, wem::CollisionShapeDesc& shape) {
 /// A projector (`PROJ`): a decal cast from its bone, through a material.
 void ProjectorForm(Fields& f, wem::ProjectorPayload& projector) {
     wem::native::M3Projector& record = projector.record;
+    const auto tip = [](const char* key) {
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", T(key));
+    };
+    f.Advanced();
     // The file counts them from 1.
     f.Enum("edit.panel.projection", record.projectionType, kProjectionKeys, 1);
     f.Material("edit.field.material", projector.materialSlot);
@@ -1959,12 +1984,39 @@ void ProjectorForm(Fields& f, wem::ProjectorPayload& projector) {
         f.Rest("edit.panel.box_bottom", record.boxOffsetZBottom, 0.05f);
         f.Rest("edit.panel.box_top", record.boxOffsetZTop, 0.05f);
     }
+    f.Float("edit.panel.projector_alpha_start", record.alphaInit, 0.01f, 0.0f, 1.0f);
+    f.Float("edit.panel.projector_alpha_held", record.alphaMid, 0.01f, 0.0f, 1.0f);
+    f.Float("edit.panel.projector_alpha_end", record.alphaEnd, 0.01f, 0.0f, 1.0f);
+    f.Positive("edit.panel.projector_fade", record.attenuationDistance, 0.05f);
+    tip("edit.panel.projector_fade.tip");
+    f.Enum("edit.panel.projector_layer", record.layer, kProjectorLayerKeys);
+    // 0x4 follows an STBM material, which the export sets; 0x8 is unknown.
+    f.FlagBit("edit.panel.projector_static", record.flags, static_cast<u32>(wem::native::M3ProjectorFlag::Static));
+    tip("edit.panel.projector_static.tip");
+    f.CheckU32("edit.panel.projector_active", record.active.initValue);
+    tip("edit.panel.projector_active.tip");
     if (f.Begin("edit.section.projector_aim", true)) {
         f.Vec3("edit.panel.offset", record.offset.initValue, 0.05f);
         f.RestAngle("edit.panel.pitch", record.pitch);
         f.RestAngle("edit.panel.yaw", record.yaw);
         f.RestAngle("edit.panel.roll", record.roll);
         f.End();
+    }
+    if (f.Begin("edit.section.lifetime")) {
+        f.Positive("edit.panel.projector_attack", record.lifetimeAttack, 0.05f);
+        f.Positive("edit.panel.projector_attack_random", record.lifetimeAttackTo, 0.05f);
+        // Shipped holds are FLT_MAX, which only %g shows.
+        f.Float("edit.panel.projector_hold", record.lifetimeHold, 0.05f, 0.0f, FLT_MAX, "%g");
+        tip("edit.panel.projector_hold.tip");
+        f.Positive("edit.panel.projector_hold_random", record.lifetimeHoldTo, 0.05f);
+        f.Positive("edit.panel.projector_decay", record.lifetimeDecay, 0.05f);
+        f.Positive("edit.panel.projector_decay_random", record.lifetimeDecayTo, 0.05f);
+        f.End();
+    }
+    // Nothing is cut at the game's Ultra and Extreme settings.
+    if (f.ShowingAdvanced()) {
+        f.UInt("edit.field.lod_reduce", record.lodReduce);
+        f.UInt("edit.field.lod_cut", record.lodCut);
     }
 }
 

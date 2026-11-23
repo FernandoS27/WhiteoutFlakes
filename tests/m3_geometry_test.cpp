@@ -328,3 +328,31 @@ TEST_CASE("A cloth's simulation cage never draws, simulated or not", "[m3]") {
     CHECK(fs.geosetHidden[1] == 1); // the cage
     CHECK(fs.geosetHidden[2] == 0); // the garment it drives
 }
+
+TEST_CASE("A projector off at rest and unkeyed draws only from a model with no body", "[m3]") {
+    // Assets/Splats models and the UI rings rest `active` at 0 and the game's
+    // splat actor spawns them anyway; on a unit (the Overlord, the Ultralisk)
+    // only an ability's event would. A terrain bake is laid regardless.
+    const auto build = [](m3::MaterialType body, m3::ProjectorFlag flags) {
+        m3fix::ModelBuilder mb;
+        mb.StaticBone("root", -1);
+        m3::Model model = mb.Build();
+        model.standardMaterials.resize(1);
+        model.displacementMaterials.resize(1);
+        model.materialMaps = {Map(body, 0), Map(m3::MaterialType::Standard, 0)};
+        AddRegion(model, 4, 0);
+        m3::Projector proj;
+        proj.materialReferenceIndex = 1;
+        proj.active.initValue = 0;
+        proj.flags = flags;
+        model.projections = {proj};
+        return model;
+    };
+    io::M3ModelAdapter unit(build(m3::MaterialType::Standard, m3::ProjectorFlag::None));
+    CHECK(unit.Evaluate({}).projectors.empty());
+    io::M3ModelAdapter bake(build(m3::MaterialType::Standard, m3::ProjectorFlag::UnknownFlag0x4));
+    CHECK(bake.Evaluate({}).projectors.size() == 1);
+    // splat_protosssmallunitdeath: a heat haze is not a body.
+    io::M3ModelAdapter splat(build(m3::MaterialType::Displacement, m3::ProjectorFlag::None));
+    CHECK(splat.Evaluate({}).projectors.size() == 1);
+}

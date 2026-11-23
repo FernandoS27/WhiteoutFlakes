@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <utility>
 #include <variant>
 
 namespace whiteout::flakes::edit {
@@ -814,7 +815,9 @@ void BuildCollision(const Pen& pen, const wem::Node& node, const Matrix44f& bind
 }
 
 /// A projector (`PROJ`): its box, or its frustum down its own -Z, where its
-/// record's offset puts it. The record's three angles are kept, not drawn.
+/// record's offset puts it. The record's three angles are kept, not drawn. The
+/// box is as authored, so an off-centre or inverted one shows as one, with a
+/// tick across the corner its texture starts at (UV 0, 0: XLeft, YBack).
 void ProjectorShape(const Pen& pen, const wem::native::M3Projector& record, const Matrix44f& frame, f32 unit) {
     Matrix44f offset = Matrix44f::identity();
     offset.data[3][0] = record.offset.initValue.x;
@@ -824,13 +827,22 @@ void ProjectorShape(const Pen& pen, const wem::native::M3Projector& record, cons
     // In the record's units, as `Sc2Volume`'s floor.
     const f32 least = unit * 0.1f / std::max(FrameScale(space), 1e-6f);
     if (record.projectionType == wem::native::M3ProjectionType::Orthographic) {
-        const auto extent = [](const wem::native::M3AnimRef<f32>& a, const wem::native::M3AnimRef<f32>& b) {
-            return std::max(std::fabs(a.initValue), std::fabs(b.initValue));
+        // An edge pair widened about its middle to the floor, its order kept.
+        const auto edges = [&](const wem::native::M3AnimRef<f32>& lo, const wem::native::M3AnimRef<f32>& hi) {
+            const f32 a = lo.initValue, b = hi.initValue;
+            if (std::fabs(b - a) >= 2.0f * least)
+                return std::pair{a, b};
+            const f32 mid = 0.5f * (a + b), half = b >= a ? least : -least;
+            return std::pair{mid - half, mid + half};
         };
-        const f32 x = std::max(extent(record.boxOffsetXLeft, record.boxOffsetXRight), least);
-        const f32 y = std::max(extent(record.boxOffsetYFront, record.boxOffsetYBack), least);
-        WireBox(pen, space, Vector3f{-y, -x, -std::fabs(record.boxOffsetZBottom.initValue)},
-                Vector3f{y, x, std::fabs(record.boxOffsetZTop.initValue)});
+        const auto [left, right] = edges(record.boxOffsetXLeft, record.boxOffsetXRight);
+        const auto [front, back] = edges(record.boxOffsetYFront, record.boxOffsetYBack);
+        const f32 bottom = record.boxOffsetZBottom.initValue, top = record.boxOffsetZTop.initValue;
+        // A record point (x, y, z) sits at (-y, x, z) in the frame.
+        const auto at = [](f32 x, f32 y, f32 z) { return Vector3f{-y, x, z}; };
+        WireBox(pen, space, at(left, front, bottom), at(right, back, top));
+        pen.Line(transform_point(at(left + 0.25f * (right - left), back, bottom), space),
+                 transform_point(at(left, back + 0.25f * (front - back), bottom), space));
         return;
     }
     const f32 nearZ = std::max(record.near.initValue, 0.0f);

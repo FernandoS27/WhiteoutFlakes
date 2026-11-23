@@ -165,8 +165,7 @@ void ResolveSplatBakeMaterial(const Model& model, u32 matmIndex,
     s.valid = true;
     s.blendMode = BlendMode::AlphaBlend;
     // `view` is the slot whose texture view the map was collected under.
-    const auto take = [&](const std::optional<TextureLayer>& src, M3LayerSlot slot, M3LayerSlot view,
-                          ColorChannelSelect channels) {
+    const auto take = [&](const std::optional<TextureLayer>& src, M3LayerSlot slot, M3LayerSlot view, u8 channels) {
         if (!src || !io::M3LayerHasTexture(*src))
             return;
         M3Layer& out = s.layers[static_cast<u32>(slot)];
@@ -174,19 +173,20 @@ void ResolveSplatBakeMaterial(const Model& model, u32 matmIndex,
         const auto key = io::M3TextureKey(io::M3CleanPath(src->texturePath), false, io::M3SlotIsLinear(view));
         if (const auto it = textureIndex.find(key); it != textureIndex.end())
             out.textureId = it->second;
-        out.channels = static_cast<u8>(channels);
+        out.channels = channels;
         out.wrapFlags = LayerWrapFlags(*src);
         out.uvSource = static_cast<u8>(M3UvSourceFor(UVMappingMode::ExplicitUV0, false, M3Producer::Ribbon));
     };
     using Slot = M3LayerSlot;
     if (stb.diffuseMap) {
-        take(stb.diffuseMap, Slot::Diffuse, Slot::Diffuse, stb.diffuseMap->colorType);
-        take(stb.diffuseMap, Slot::AlphaMask, Slot::Diffuse, ColorChannelSelect::Alpha);
+        take(stb.diffuseMap, Slot::Diffuse, Slot::Diffuse, static_cast<u8>(stb.diffuseMap->colorType));
+        take(stb.diffuseMap, Slot::AlphaMask, Slot::Diffuse, static_cast<u8>(ColorChannelSelect::Alpha));
     }
     if (stb.normalMap)
-        take(stb.normalMap, Slot::Normal, Slot::Normal, stb.normalMap->colorType);
+        take(stb.normalMap, Slot::Normal, Slot::Normal, static_cast<u8>(stb.normalMap->colorType));
+    // terrainblend.fx takes the bake's specular as one value, its luminance.
     if (stb.specularMap)
-        take(stb.specularMap, Slot::Specular, Slot::Specular, stb.specularMap->colorType);
+        take(stb.specularMap, Slot::Specular, Slot::Specular, kM3ChannelsLuminance);
     AssignRegisters(s);
 }
 

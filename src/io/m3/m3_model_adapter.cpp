@@ -2870,6 +2870,14 @@ void M3ModelAdapter::EvaluateProjectors(std::span<const M3Layer> layers,
                                         const Matrix44f& world,
                                         renderer::model::FrameState& fs) const {
     using ::whiteout::m3::MaterialType;
+    // Whether the model has a body of its own: a geoset in anything but a
+    // DIS_ (one Assets/Splats model carries a heat haze).
+    const auto hasBody = [&] {
+        return std::any_of(emittedMaterials_.begin(), emittedMaterials_.end(), [&](::whiteout::u32 m) {
+            return m < model_.materialMaps.size() &&
+                   model_.materialMaps[m].materialType != MaterialType::Displacement;
+        });
+    };
     for (std::size_t i = 0; i < model_.projections.size(); ++i) {
         const auto& p = model_.projections[i];
         // All 10,908 shipped projectors are boxes with no offset angles; the
@@ -2877,14 +2885,26 @@ void M3ModelAdapter::EvaluateProjectors(std::span<const M3Layer> layers,
         // but none ships, and the angles' order was never pinned.
         if (p.projectionType != ::whiteout::m3::ProjectionType::Orthographic)
             continue;
-        if (p.bone < visible.size() && !visible[p.bone])
+        // A driven `active` switches the projector. An undriven 0 is a splat
+        // model's (Assets/Splats, the UI rings), whose projector the game's
+        // splat actor spawns without reading it (sub_102560710), when the
+        // model has no body; on a unit's body only an ability's event could
+        // spawn it. A terrain bake (0x4) is laid whatever `active` says.
+        const bool bake =
+            (p.flags & ::whiteout::m3::ProjectorFlag::UnknownFlag0x4) != ::whiteout::m3::ProjectorFlag::None;
+        bool on = true;
+        if (tables_.RowOf(p.active.animId) >= 0)
+            on = SampleRefOverride(p.active, layers) != 0;
+        else if (p.active.initValue == 0 && !bake && hasBody())
             continue;
-        // A driven `active` switches the projector. An undriven one is a splat
-        // model's (Assets/Splats, the UI rings): it rests at 0 and the game's
-        // splat actor spawns its projector without reading it (sub_102560710).
-        if (tables_.RowOf(p.active.animId) >= 0 && SampleRefOverride(p.active, layers) == 0)
-            continue;
+        // The game's switch is `active` and the bone shown (bit 1 of its state
+        // byte, sub_1025DDA90), so a bone hidden until Death fades the splat
+        // in as `active` would.
+        const bool shown = p.bone >= visible.size() || visible[p.bone] != 0;
         renderer::model::FrameState::ProjectorState st;
+        st.on = bake || (shown && on);
+        st.isStatic =
+            (p.flags & ::whiteout::m3::ProjectorFlag::Static) != ::whiteout::m3::ProjectorFlag::None;
         st.projector = static_cast<i32>(i);
         const Matrix44f bone = p.bone < fs.boneWorldMatrices.size() ? fs.boneWorldMatrices[p.bone] * world : world;
         st.transform = Matrix44f::translation(SampleRef(p.offset, layers)) * bone;
@@ -2895,9 +2915,15 @@ void M3ModelAdapter::EvaluateProjectors(std::span<const M3Layer> layers,
         st.boxMax = {SampleRef(p.boxOffsetXRight, layers), SampleRef(p.boxOffsetYBack, layers),
                      SampleRef(p.boxOffsetZTop, layers)};
         // The game fades a spawned splat in over the attack and out over the
-        // decay (sub_10255C250); a model's own projector holds between, which
-        // is the mid alpha.
+        // decay (sub_10255C250); a model's own projector holds between, at
+        // the mid alpha. The actor layer runs the fades.
         st.alpha = std::clamp(p.alphaMid, 0.0f, 1.0f);
+        st.alphaInit = p.alphaInit;
+        st.alphaEnd = p.alphaEnd;
+        st.attack = p.lifetimeAttack;
+        st.attackRandom = p.lifetimeAttackTo;
+        st.decay = p.lifetimeDecay;
+        st.decayRandom = p.lifetimeDecayTo;
         st.attenuation = p.attenuationDistance;
         st.layer = p.layer;
         st.terrainBake = p.materialReferenceIndex < model_.materialMaps.size() &&

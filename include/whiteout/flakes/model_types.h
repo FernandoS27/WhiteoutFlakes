@@ -1398,18 +1398,28 @@ struct FrameState {
     };
     std::vector<LightState> lights;
 
-    /// @brief One live `.m3` projector (`PROJ`): its box, which the renderer
-    ///        cuts with the ground plane and draws as a splat in the
-    ///        projector's material.
+    /// @brief One `.m3` projector (`PROJ`) that could draw: its box, which the
+    ///        renderer lays on the ground and on the models in it as a splat in
+    ///        the projector's material.
+    ///
+    /// The source states it on or off; the actor layer spawns, holds and fades
+    /// its splats from that (`sc2_projector_life.h`), so on an actor's
+    /// `activeProjectors` @ref alpha is the drawn one.
     struct ProjectorState {
         i32 projector = 0;                           ///< PROJ index
         Matrix44f transform = Matrix44f::identity(); ///< Box space to renderer space
         Vector3f boxMin = {-0.5f, -0.5f, -0.5f};     ///< boxOffset XLeft, YFront, ZBottom
         Vector3f boxMax = {0.5f, 0.5f, 0.5f};        ///< XRight, YBack, ZTop
-        f32 alpha = 1.0f;
+        f32 alpha = 1.0f;       ///< alphaMid, the held alpha
         f32 attenuation = 0.0f; ///< PROJ attenuationDistance; below 0.001 no depth fade
-        u32 layer = 0;          ///< Splat layer: lower draws on top
+        u32 layer = 0;          ///< Splat layer: 11 draws first, then 0 to 10, then 12
         bool terrainBake = false; ///< An STBM, which draws below every other splat
+        bool on = true;           ///< `active` this frame
+        bool isStatic = false;    ///< Flag 0x1: laid once, not carried by its bone
+        f32 alphaInit = 0.0f;     ///< The alpha a splat spawns at
+        f32 alphaEnd = 0.0f;      ///< The alpha a splat fades out to
+        /// Seconds to fade in and out, each plus a random share of its "To".
+        f32 attack = 0.0f, attackRandom = 0.0f, decay = 0.0f, decayRandom = 0.0f;
     };
     std::vector<ProjectorState> projectors;
 

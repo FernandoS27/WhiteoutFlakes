@@ -148,6 +148,9 @@ constexpr u32 kExplicitFrame = 2048u;
 constexpr u32 kOwnShadow = 16384u;
 // Bit 65536: a projector's splat laid on a geoset (DrawSplatOnGeoset).
 constexpr u32 kSplatOnGeoset = 65536u;
+// Bit 131072: a projector's splat on the ground, whose box draw hands every
+// layer the box UV (splat.fx:229); on a geoset only UV 0 and 1 take it.
+constexpr u32 kSplatOnGround = 131072u;
 
 // Bits 8192 and 32768: TransparentLocalLights single-passes the local lights
 // into a blended surface, per pixel with specular under PixelForwardLighting
@@ -1742,7 +1745,8 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
         // Never in the G-buffer, so never under the deferred lights either.
         c->params0 = {M3AlphaRef(*surf, modelAlpha), unshaded ? 1.0f : 0.0f, surf->specularExponent,
                       static_cast<f32>(SurfaceFlagBits(*surf, surf->twoSided, true) | kExplicitFrame |
-                                       ForwardLightBits(*surf))};
+                                       ForwardLightBits(*surf) |
+                                       (kind == M3WorldVertexKind::Splat ? kSplatOnGround : 0u))};
         // No SNORM fold for the uv (.x/.y unused by this VS); .z the
         // emissive multiplier, .w the AlphaFactor coverage (parent visibility).
         c->uvTransform = {1.0f, 0.0f, surf->emissiveMultiplier, modelAlpha};
@@ -1824,7 +1828,7 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
 }
 
 void M3StandardShading::DrawSplatOnGeoset(model::Actor& actor, i32 surfaceIndex, model::Actor& receiver,
-                                          i32 geoIdx, const Matrix44f& toBox, f32 alpha,
+                                          i32 geoIdx, const Matrix44f& toBox, f32 alpha, f32 fadeScale,
                                           const bls::FrameInputs& frame) {
     Init();
     if (!IsAvailable())
@@ -1887,8 +1891,8 @@ void M3StandardShading::DrawSplatOnGeoset(model::Actor& actor, i32 surfaceIndex,
     if (auto* c = static_cast<M3DrawCb*>(gfxDev->MapBuffer(drawCb_))) {
         *c = M3DrawCb{};
         c->world = rv.worldTransform.transpose();
-        // The receiver's vertex colour never reaches the splat
-        // (b_splatAttenuationEnabled is off on a model).
+        // The receiver's vertex colour never reaches the splat: model.fx's
+        // is (1, 1, 1, depth fade), which the shader takes from splatU.w.
         c->params0 = {M3AlphaRef(*surf, modelAlpha), unshaded ? 1.0f : 0.0f, surf->specularExponent,
                       static_cast<f32>(SurfaceFlagBits(*surf, false, false) | kSplatOnGeoset |
                                        (ownShadow ? kOwnShadow : 0u) | ForwardLightBits(*surf))};
@@ -1913,7 +1917,7 @@ void M3StandardShading::DrawSplatOnGeoset(model::Actor& actor, i32 surfaceIndex,
         // The box's U axis: toBox's first column, a similarity's inverse.
         const Vector3f u =
             Normalized({toBox.data[0][0], toBox.data[1][0], toBox.data[2][0]}, Vector3f{1.0f, 0.0f, 0.0f});
-        c->splatU = {u.x, u.y, u.z, 0.0f};
+        c->splatU = {u.x, u.y, u.z, fadeScale};
         gfxDev->UnmapBuffer(drawCb_);
     }
 

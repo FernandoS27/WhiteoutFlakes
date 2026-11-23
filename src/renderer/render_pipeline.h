@@ -101,11 +101,13 @@ struct SplatDrawUnit {
     i32 projector = 0;
     /// A splat laid on a model rather than the ground: the geoset that
     /// accepts it (MAT_ AcceptSplats), renderer space to the box's unit cube,
-    /// and the splat's alpha. Null for the ground's cut.
+    /// the splat's alpha and its depth fade (Sc2SplatFadeScale). Null for the
+    /// ground's cut.
     model::Actor* receiver = nullptr;
     i32 receiverGeoset = -1;
     Matrix44f toBox = Matrix44f::identity();
     f32 alpha = 1.0f;
+    f32 fadeScale = 0.0f;
 };
 
 class RenderPipeline {
@@ -483,8 +485,9 @@ private:
     void PrepareRibbons(std::vector<RibbonDrawUnit>& out, bls::FrameInputs& outFrame);
     void DrawRibbonStrip(const RibbonDrawUnit& u, const bls::FrameInputs& frame,
                          bool distortionTarget = false);
-    // `.m3` projectors, cut by the grid's plane into each actor's splat VB.
-    void PrepareSplats(std::vector<SplatDrawUnit>& out, bls::FrameInputs& outFrame, f32 groundZ);
+    // `.m3` projectors on the models in their boxes, and while @p ground,
+    // cut by the grid's plane into each actor's splat VB.
+    void PrepareSplats(std::vector<SplatDrawUnit>& out, bls::FrameInputs& outFrame, f32 groundZ, bool ground);
     void DrawSplat(const SplatDrawUnit& u, const bls::FrameInputs& frame);
     void ApplyIblMode(IblMode mode);
     void SetEnvProbe(const std::string& relPath);

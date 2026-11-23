@@ -10,6 +10,7 @@
 #include "core/vertex_layout.h"
 #include "particle.h"
 #include "renderer/particle/sc2/sc2_compose.h"
+#include "renderer/sc2/sc2_projector_life.h"
 #include "whiteout/flakes/model_types.h"
 #include "whiteout/flakes/types.h"
 
@@ -609,6 +610,8 @@ struct RenderModel {
     /// field the runtime stops updating keeps (the constructor's 0, 1, 1, 1
     /// before its first update).
     std::vector<std::array<f32, 4>> sc2ForceHold;
+    /// Per `PROJ`: the splats it has spawned and is fading (ApplySc2Projectors).
+    std::vector<sc2::Sc2ProjectorLife> sc2ProjectorLife;
     // Trails themselves live in the scene's RibbonService, keyed by actor
     // handle; only the upload buffer is per-actor.
     gfx::BufferHandle ribbonVB = gfx::BufferHandle::Invalid;

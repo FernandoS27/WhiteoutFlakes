@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <utility>
 
 namespace whiteout::flakes::edit {
@@ -200,15 +201,36 @@ void SeedPayload(CreateTool tool, wem::NodePayload& payload, wem::ProfileId prof
         break;
     }
     case CreateTool::Projector: {
-        // A box a unit across, cast a unit down and up.
+        // A box a unit across, cast a unit down and up, front below back as
+        // on every shipped one. The rest is the shipped majority: on, fading
+        // in over a second and out over one, laid where it lands (Static),
+        // with 0x8, whose meaning is unknown.
         auto& record = std::get<wem::ProjectorPayload>(payload).record;
+        // As shipped: `PROJ` v5, every AnimRef's last word -1.
+        record.sourceVersion = 5;
+        for (wem::native::M3AnimRef<f32>* ref :
+             {&record.pitch, &record.yaw, &record.roll, &record.fieldOfView, &record.aspectRatio, &record.near,
+              &record.far, &record.boxOffsetZBottom, &record.boxOffsetZTop, &record.boxOffsetXLeft,
+              &record.boxOffsetXRight, &record.boxOffsetYFront, &record.boxOffsetYBack})
+            ref->unused = -1;
+        record.offset.unused = -1;
+        record.active.unused = -1;
         record.projectionType = wem::native::M3ProjectionType::Orthographic;
         record.boxOffsetXLeft.initValue = -0.5f;
         record.boxOffsetXRight.initValue = 0.5f;
-        record.boxOffsetYBack.initValue = -0.5f;
-        record.boxOffsetYFront.initValue = 0.5f;
+        record.boxOffsetYFront.initValue = -0.5f;
+        record.boxOffsetYBack.initValue = 0.5f;
         record.boxOffsetZBottom.initValue = -1.0f;
         record.boxOffsetZTop.initValue = 1.0f;
+        record.alphaInit = 0.0f;
+        record.alphaMid = 1.0f;
+        record.alphaEnd = 0.0f;
+        record.active.initValue = 1;
+        record.lifetimeAttack = 1.0f;
+        record.lifetimeHold = std::numeric_limits<f32>::max();
+        record.lifetimeDecay = 1.0f;
+        record.attenuationDistance = 1.0f;
+        record.flags = wem::native::M3ProjectorFlag::Static | wem::native::M3ProjectorFlag::UnknownFlag0x8;
         break;
     }
     case CreateTool::Sphere:

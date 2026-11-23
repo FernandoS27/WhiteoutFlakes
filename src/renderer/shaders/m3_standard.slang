@@ -140,7 +140,9 @@ struct M3DrawData
     //            8192 = the forward local lights reach it,
     //           16384 = t12 holds the key cascade, not the screen mask,
     //           32768 = those lights are per pixel and carry specular,
-    //           65536 = a projector's splat laid on this geoset.
+    //           65536 = a projector's splat laid on this geoset,
+    //          131072 = a projector's splat on the ground: every layer reads
+    //                   the box UV (splat.fx:229), planar ones too.
     float4 params0;
     // `.m3` UVs are i16/2048 declared R16G16B16A16_SNORM, so the sampled value
     // is raw/32767 and the true coordinate is sample * (32767 * uvMultiply) +
@@ -206,7 +208,8 @@ struct M3DrawData
     // reciprocal.
     float4 displaceParams;
     // A splat laid on a geoset (params0.w bit 65536): world space to the
-    // projector's unit cube, and its U axis in world space.
+    // projector's unit cube, and its U axis in world space; .w the depth
+    // fade's scale on the unit z (Sc2SplatFadeScale), 0 for none.
     float4x4 splatBox;
     float4 splatU;
     // A REF_ (psreflection.fx): .xyz p_fReflectionNormal, the mirror plane's
@@ -496,6 +499,7 @@ PSInput vsM3StandardSkinned(VSInput input)
 
 // ColorChannelSelect. RGB forces alpha to 1; the single-channel modes splat,
 // which is what lets one helper serve colour layers and mask layers alike.
+// 6 is the renderer's own (kM3ChannelsLuminance): an STBM's specular.
 float4 SelectChannels(float4 t, uint sel)
 {
     switch (sel)
@@ -505,6 +509,7 @@ float4 SelectChannels(float4 t, uint sel)
     case 3u: return float4(t.r, t.r, t.r, t.r);   // Red
     case 4u: return float4(t.g, t.g, t.g, t.g);   // Green
     case 5u: return float4(t.b, t.b, t.b, t.b);   // Blue
+    case 6u: { float l = dot(t.rgb, float3(0.3, 0.59, 0.11)); return float4(l, l, l, l); }
     default: return float4(t.rgb, 1.0);           // RGB
     }
 }
@@ -557,6 +562,8 @@ float4 M3LayerValue(uint slot, float4 texel, float3 n, float3 toEye)
 // unit; planar world the world position at the default terrain tiling (1, 0).
 float2 M3LayerSourceUV(uint slot, PSInput input)
 {
+    if ((uint(draw.params0.w) & 131072u) != 0u)
+        return input.uv01.xy;
     switch (draw.layerCtl[slot].x & 0xFu)
     {
     case 1u: return input.uv01.zw;
@@ -1085,6 +1092,9 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
     float fade = draw.uvTransform.w;
     if ((flags & 512u) != 0u)
         fade *= saturate(input.vColor.a);
+    // A splat on a geoset: model.fx's vertex alpha is the box's depth fade.
+    if ((flags & 65536u) != 0u && draw.splatU.w > 0.0)
+        fade *= saturate((1.0 - abs(2.0 * input.binormalWS.z - 1.0)) * draw.splatU.w);
     // b_useDepthBlend: fade where the surface nears the scene behind it.
     let falloff = draw.worldParams.y;
     if (falloff > 0.0)

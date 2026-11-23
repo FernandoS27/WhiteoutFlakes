@@ -109,9 +109,10 @@ public:
     ///        the geoset drawn again with the splat's material, UV 0 and 1
     ///        projected through the box (model.fx b_splatTextureProjectorEnabled)
     ///        by @p toBox, renderer space to its unit cube, and clipped to it.
-    ///        At @p alpha, depth-tested against the geoset's own depth.
+    ///        At @p alpha, faded by the box depth by @p fadeScale
+    ///        (Sc2SplatFadeScale), depth-tested against the geoset's own depth.
     void DrawSplatOnGeoset(model::Actor& actor, i32 surfaceIndex, model::Actor& receiver, i32 geoIdx,
-                           const Matrix44f& toBox, f32 alpha, const bls::FrameInputs& frame);
+                           const Matrix44f& toBox, f32 alpha, f32 fadeScale, const bls::FrameInputs& frame);
 
     /// The gain a DIS_ writes its offset at, in viewport UV, into the frame's
     /// wide buffer; the resolve reads it back at this gain.
