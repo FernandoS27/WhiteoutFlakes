@@ -243,9 +243,15 @@ void SaySlots(const BakePlan& plan, const std::string& loops, bool flies,
     std::snprintf(alive, sizeof alive,
                   " slot(s) for the %.1f the source keeps alive, each laying %.2f of a head's",
                   plan.alive, plan.alive / std::max(1u, plan.kept));
+    char reborn[160] = "each a head born again where it dies, ";
+    if (plan.cycle > 0.0)
+        std::snprintf(reborn, sizeof reborn,
+                      "all born again every %.2f s, each dead from its death to then and laying "
+                      "nothing, ",
+                      plan.cycle);
     ledger(std::string("lifetime: lives and dies") + (plan.carrier ? ", drawing nothing," : "") +
            (plan.turns ? " and turns about the effect's z: " : " and goes one way every life: ") +
-           std::to_string(plan.kept) + alive + "; each a head born again where it dies, " +
+           std::to_string(plan.kept) + alive + "; " + reborn +
            (plan.loopLives > 1
                 ? "through " + std::to_string(plan.loopLives) + " lives of its own draws, "
                 : std::string()) +
@@ -385,6 +391,10 @@ std::optional<BakePlan> PlanSlots(const corn_read::EffectModel& model,
     else
         plan.reading.particles.resize(
             std::min<std::size_t>(plan.reading.particles.size(), count));
+    // Born together again every so often: each slot one life a cycle on its
+    // loop, not one life keyed per clip.
+    if (timed && quads.empty() && CycleSlots(plan, RebornEvery(model, layer)))
+        plan.timed = false;
     // What its kicks hand, the mean over the sampled lives: its riders take
     // one look, not a slot's draws.
     std::unordered_map<std::string, std::unordered_map<std::string, corn_dag::Value>> handed;

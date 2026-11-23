@@ -9949,11 +9949,12 @@ TEST_CASE("corn_sc2: strips laid by heads that draw nothing ride their keyed bon
 // The DE Necropolis's ghosts (D§13, D§14.2): two heads that draw nothing
 // circle its base for sixteen seconds, each laying a strip whose points a
 // turbulence drifts a little. Nothing launches a strip's points, so that
-// drift crosses as the RIB_'s own noise, where it used to stop the strip. And
-// the node's guide has the effect on in Stand Work alone, a clip that loops:
-// what the effect does once, its heads' births, plays there on every lap,
-// though no record of its own is born once (every layer rides a head).
-TEST_CASE("corn_sc2: strips whose points drift cross with the strip's noise, on every lap",
+// drift crosses as the RIB_'s own noise, where it used to stop the strip. The
+// heads are born again every 30 s (every third of a spawner's children, at
+// 0.1 a second, kicks them): each is a loop of 30 s, its strip laid for its
+// 16 s life, under whatever clip plays, not one life squeezed into a clip.
+// Its texture is turned (RotateTexture), so it lies along the strip unturned.
+TEST_CASE("corn_sc2: strips whose points drift cross with the strip's noise, every 30 s",
           "[cornsc2][casc]") {
     std::string skip;
     const std::vector<u8> pkb =
@@ -10089,24 +10090,44 @@ TEST_CASE("corn_sc2: strips whose points drift cross with the strip's noise, on 
         if (sprite.ribbons.empty())
             continue;
         CHECK_FALSE(sprite.draws);
-        // Its head's way keyed through Stand Work, from its birth there.
-        bool keyed = false;
-        for (const auto& [clip, track] : sprite.path)
-            keyed = keyed || (clip == work && track.times.size() > 2);
-        CHECK(keyed);
+        // Its head's way on a loop of 30 s, not keyed per clip.
+        CHECK(sprite.path.empty());
+        CHECK(std::abs(sprite.position.period - 30.0f) < 0.05f);
+        CHECK(sprite.position.keys.size() > 2);
+        // Laid as the head lives, 16 s from its birth at the start, and not
+        // on the step its bone flies back to its birth in.
+        const auto laysAt = [&](f32 at) {
+            const std::vector<f32>& keys = sprite.lays.keys;
+            REQUIRE(sprite.lays.period > 0.0f);
+            REQUIRE_FALSE(keys.empty());
+            const std::size_t k =
+                static_cast<std::size_t>(at / sprite.lays.period * static_cast<f32>(keys.size()));
+            return keys[k % keys.size()] != 0.0f;
+        };
+        CHECK(std::abs(sprite.lays.period - 30.0f) < 0.05f);
+        CHECK_FALSE(laysAt(0.0f));
+        CHECK(laysAt(1.0f));
+        CHECK(laysAt(15.5f));
+        CHECK_FALSE(laysAt(16.5f));
+        CHECK_FALSE(laysAt(29.0f));
         for (const cross::Sc2RibbonSpec& ribbon : sprite.ribbons) {
             ++strips;
             CHECK(ribbon.record.noiseAmplitude > 0.0f);
+            // On where the guide has the effect on, its lap and all.
             CHECK(lays(ribbon, work, 1.0f));
             CHECK(lays(ribbon, work, 6.0f));
             CHECK_FALSE(lays(ribbon, stand, 1.0f));
+            // The renderer turns its texture (RotateTexture): its V runs
+            // along the strip from its tail, StarCraft II's from its head.
+            CHECK(ribbon.textureTurns == 2);
         }
     }
     CHECK(strips == 2);
+    // Its heads' births are no longer what the effect does once.
     bool laps = false;
     for (const wem::Diagnostic& line : diagnostics.all())
         laps = laps || line.message.find("plays on every lap of 'Stand Work'") != std::string::npos;
-    CHECK(laps);
+    CHECK_FALSE(laps);
 }
 
 TEST_CASE("corn_sc2: what a relay passes on of a falling star's kicks is laid behind it",

@@ -316,6 +316,7 @@ bool TakeStrips(NodeCrossing& x) {
                     RibbonOf(spec, why, [](std::string) {})) {
                 if (texture && !ribbon->look.texture.empty())
                     ribbon->look.texture = texture(ribbon->look.texture);
+                ribbon->textureTurns = strip.textureTurns;
                 crossing.ribbons.push_back(std::move(*ribbon));
                 ++records;
             }
@@ -374,6 +375,7 @@ bool TakeRiders(NodeCrossing& x) {
                         RibbonOf(spec, why, [](std::string) {})) {
                     if (texture && !ribbon->look.texture.empty())
                         ribbon->look.texture = texture(ribbon->look.texture);
+                    ribbon->textureTurns = layer.strips[k].textureTurns;
                     sprite.ribbons.push_back(std::move(*ribbon));
                     ++records;
                 }

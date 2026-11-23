@@ -31,6 +31,10 @@ struct EncodedTexture {
     }
 };
 
+/// The threads an export's texture work is spread over: mip chains, block
+/// encodes and the bakes' per-texel passes. Made on first use, one per process.
+::whiteout::interfaces::WorkerPool& TextureWorkers();
+
 /// Whether any texel of level 0 is not fully opaque. @p texture must be RGBA8.
 bool HasAlpha(const ::whiteout::textures::Texture& texture);
 

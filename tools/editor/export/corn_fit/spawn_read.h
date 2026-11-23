@@ -57,6 +57,13 @@ SpawnerKicks StepSpawner(const corn_read::EffectModel& model, const corn_read::L
 f64 TrailRate(const corn_read::EffectModel& model, const corn_read::Layer& head,
               const corn_read::EventSlot& slot);
 
+/// How many of @p layer are born on each of the effect's first @p frames
+/// (30 Hz), whole, each spawner on its way stepped as the runtime steps it,
+/// one that reads a running index handed its own (every Nth birth, D§7.1).
+/// Empty, with @p why, where a spawner on the way cannot be read.
+std::vector<u32> RunningBirths(const corn_read::EffectModel& model, const corn_read::Layer& layer,
+                               u32 frames, std::string& why);
+
 /// A spawner on @p layer's way counts its births by the distance its emitter
 /// moves or turns (a trail, P2.4): read with the emitter still, they are a
 /// still host's.

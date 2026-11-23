@@ -4,6 +4,7 @@
 #include "host_plan.h"
 
 #include <cctype>
+#include <set>
 
 namespace whiteout::flakes::corn_fit {
 
@@ -26,9 +27,11 @@ std::vector<std::string> CornTextures(const wem::Document& document, const ReadF
     std::vector<std::string> out;
     if (document.models.empty())
         return out;
+    std::set<std::string> seen;
     for (const wem::Node& node : document.models.front().nodes.nodes) {
         const auto* corn = std::get_if<wem::Wc3CornEmitterPayload>(&node.payload);
-        if (node.kind != wem::NodeKind::Wc3CornEmitter || corn == nullptr)
+        if (node.kind != wem::NodeKind::Wc3CornEmitter || corn == nullptr ||
+            !seen.insert(corn->effect.path).second)
             continue;
         const std::optional<std::vector<u8>> bytes = ReadCornEffect(corn->effect.path, read);
         if (!bytes)
@@ -50,9 +53,11 @@ std::vector<std::string> CornDistortionMaps(const wem::Document& document, const
     std::vector<std::string> out;
     if (document.models.empty())
         return out;
+    std::set<std::string> seen;
     for (const wem::Node& node : document.models.front().nodes.nodes) {
         const auto* corn = std::get_if<wem::Wc3CornEmitterPayload>(&node.payload);
-        if (node.kind != wem::NodeKind::Wc3CornEmitter || corn == nullptr)
+        if (node.kind != wem::NodeKind::Wc3CornEmitter || corn == nullptr ||
+            !seen.insert(corn->effect.path).second)
             continue;
         const std::optional<std::vector<u8>> bytes = ReadCornEffect(corn->effect.path, read);
         if (!bytes)

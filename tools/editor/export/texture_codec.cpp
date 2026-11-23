@@ -10,11 +10,14 @@
 #include <whiteout/textures/png/writer.h>
 #include <whiteout/textures/tga/writer.h>
 #include <whiteout/textures/tiff/writer.h>
+#include <whiteout/utils/simple_thread_pool.h>
 
+#include <algorithm>
 #include <exception>
 #include <optional>
 #include <stdexcept>
 #include <span>
+#include <thread>
 
 namespace whiteout::flakes {
 
@@ -25,7 +28,7 @@ namespace tx = ::whiteout::textures;
 /// Level 0 and every level below it, rebuilt. Why not, when it could not be.
 std::optional<std::string> GenerateFullChain(tx::Texture& texture) {
     return texture.generateMipmaps(
-        tx::computeMaxMipCount(texture.width(), texture.height(), texture.depth()));
+        tx::computeMaxMipCount(texture.width(), texture.height(), texture.depth()), &TextureWorkers());
 }
 
 /// The mip generator reports rather than throws; an encode that cannot build
@@ -53,6 +56,14 @@ EncodedTexture Encode(WriteFn&& write) {
 
 } // namespace
 
+::whiteout::interfaces::WorkerPool& TextureWorkers() {
+    // Never destroyed: its threads would be joined during exit, after other
+    // statics they might still touch are gone.
+    static auto* const pool =
+        new ::whiteout::utils::SimpleThreadPool(std::max(2u, std::thread::hardware_concurrency()));
+    return *pool;
+}
+
 bool HasAlpha(const tx::Texture& texture) {
     const std::span<const u8> pixels = texture.mipData(0);
     for (std::size_t i = 3; i < pixels.size(); i += 4) {
@@ -70,7 +81,7 @@ EncodedTexture EncodeGameDds(const tx::Texture& source) {
         const bool alpha = HasAlpha(texture);
         ThrowIfFailed(GenerateFullChain(texture));
         texture.setSrgb(false);
-        texture.format(alpha ? tx::PixelFormat::BC3 : tx::PixelFormat::BC1);
+        texture = texture.copyAsFormat(alpha ? tx::PixelFormat::BC3 : tx::PixelFormat::BC1, &TextureWorkers());
         tx::dds::Writer writer;
         return writer.write(texture);
     });
@@ -134,7 +145,7 @@ EncodedTexture EncodeBaked(const BakedTexture& baked) {
         // for the write because the DDS writer turns it into a DX10 header,
         // and the legacy FourCC is what both games' tools read.
         texture.setSrgb(false);
-        texture.format(baked.format);
+        texture = texture.copyAsFormat(baked.format, &TextureWorkers());
         tx::dds::Writer writer;
         return writer.write(texture);
     });

@@ -47,6 +47,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -118,6 +119,10 @@ struct M3ExportChain {
     /// parents name is written once. Held empty while one is written, so a
     /// model that names itself stops.
     std::map<std::string, std::string> spawnedModels;
+    /// Each baked map written, with its bake's `BakeDigest`: a child baking
+    /// the same map from the same textures (a building's birth and death)
+    /// finds it already there.
+    std::map<fs::path, u64> bakedWritten;
 };
 
 M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chain, int depth);
@@ -849,13 +854,41 @@ private:
     std::unique_ptr<io::IStorageSource> storage_;
 };
 
+/// Everything @p bake hands the encoder, as one number.
+u64 BakeDigest(const BakedTexture& bake) {
+    const tx::Texture& t = bake.texture;
+    u64 h = 0xCBF29CE484222325ull;
+    const auto mix = [&h](u64 v) {
+        h = (h ^ v) * 0x100000001B3ull;
+        h ^= h >> 32;
+    };
+    for (const u64 v : {u64{t.width()}, u64{t.height()}, u64{t.depth()}, u64{t.arraySize()}, u64{t.mipCount()},
+                        static_cast<u64>(t.format()), static_cast<u64>(t.type()), static_cast<u64>(t.kind()),
+                        static_cast<u64>(t.isSrgb()), static_cast<u64>(bake.format), static_cast<u64>(bake.mips)})
+        mix(v);
+    for (u32 c = 0; c < 4; ++c)
+        mix(static_cast<u64>(t.channelKind(static_cast<tx::Channel>(c))));
+    const std::span<const u8> bytes = t.data();
+    std::size_t i = 0;
+    for (; i + sizeof(u64) <= bytes.size(); i += sizeof(u64)) {
+        u64 word;
+        std::memcpy(&word, bytes.data() + i, sizeof(u64));
+        mix(word);
+    }
+    for (; i < bytes.size(); ++i)
+        mix(bytes[i]);
+    return h;
+}
+
 /// Write every planned texture the written @p model reads under @p assetRoot,
 /// converted to `.dds` -- or, given @p war3, name War3 (Mod)'s own copy where
-/// it ships the same picture.
+/// it ships the same picture. A bake @p bakedWritten holds alike is not made
+/// again.
 void ExportTextures(const M3ExportRequest& request, const fs::path& assetRoot,
                     const std::vector<TexturePlan>& plans,
                     const std::map<u32, BakedTexture>& baked, const std::map<u32, SequenceVideo>& videos,
-                    const War3ModCopies* war3, ::whiteout::m3::Model& model, M3ExportReport& report) {
+                    const War3ModCopies* war3, ::whiteout::m3::Model& model,
+                    std::map<fs::path, u64>& bakedWritten, M3ExportReport& report) {
     io::IContentProvider* provider = request.subject.provider;
     TextureExportCounters& counters = report.textures;
     // Asked of the written model rather than the plan, which names every
@@ -892,6 +925,12 @@ void ExportTextures(const M3ExportRequest& request, const fs::path& assetRoot,
         // old cutout in the map).
         if (const auto wasBaked = baked.find(static_cast<u32>(plan.index));
             wasBaked != baked.end()) {
+            const u64 digest = BakeDigest(wasBaked->second);
+            if (const auto written = bakedWritten.find(outFile);
+                written != bakedWritten.end() && written->second == digest) {
+                ++counters.skipped;
+                continue;
+            }
             const EncodedTexture made = EncodeBaked(wasBaked->second);
             if (!made.note.empty()) {
                 report.diagnostics.warn(wem::DiagCode::Unspecified,
@@ -910,6 +949,7 @@ void ExportTextures(const M3ExportRequest& request, const fs::path& assetRoot,
                 ++counters.failed;
                 continue;
             }
+            bakedWritten.insert_or_assign(outFile, digest);
             ++counters.exported;
             continue;
         }
@@ -2191,7 +2231,7 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         return report;
     if (options.textures)
         ExportTextures(request, chain.assetRoot, plans, baked, videos, war3.get(), *converted.model,
-                       report);
+                       chain.bakedWritten, report);
     if (flipbookTextures)
         for (const corn_fit::LifeFlipbook& flipbook : cornFlipbooks.made) {
             f64 drift = 0.0;

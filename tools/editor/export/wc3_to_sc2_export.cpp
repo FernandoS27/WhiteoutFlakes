@@ -26,6 +26,7 @@
 #include <whiteout/models/wem/retarget.h>
 #include <whiteout/textures/environment_map.h>
 #include <whiteout/textures/pbr_bake.h>
+#include <whiteout/utils/job_group.h>
 
 #include <algorithm>
 #include <array>
@@ -317,83 +318,128 @@ struct SplitSurface {
     f32 medianRoughness = kOrmFallback[1];
 };
 
+/// @p rows in bands run on the texture workers, `band(index, y0, y1)`, one
+/// index per band and @p bands of them, so a band gathers into its own slot.
+template <typename BandFn>
+void ForRowBands(u32 rows, u32 bands, BandFn&& band) {
+    ::whiteout::interfaces::WorkerPool& pool = TextureWorkers();
+    ::whiteout::utils::JobGroup group;
+    for (u32 b = 0; b < bands; ++b) {
+        const u32 y0 = static_cast<u32>(static_cast<u64>(rows) * b / bands);
+        const u32 y1 = static_cast<u32>(static_cast<u64>(rows) * (b + 1) / bands);
+        group.add(1);
+        pool.submit({[&band, &group, b, y0, y1] {
+            band(b, y0, y1);
+            group.done();
+        }});
+    }
+    group.wait();
+}
+
+/// Enough bands to keep every worker busy as they finish unevenly.
+u32 RowBandsFor(u32 rows) {
+    return std::max(1u, std::min(rows, static_cast<u32>(TextureWorkers().threadCount()) * 4));
+}
+
 /// One pass over the texels gathers everything: the team share, the roughness
 /// medians, and both baked planes.
 SplitSurface SplitReforgedSurface(const Plane& base, const Plane& orm, const Plane& team) {
     const u32 width = base.rgba.width();
     const u32 height = base.rgba.height();
     SplitSurface split;
-    std::vector<f32> roughness;
-    std::vector<f32> metalRoughness;
-    roughness.reserve(static_cast<std::size_t>(width) * height / kRoughnessSampleArea + 1);
     split.diffuse = tx::Texture::create2D(tx::PixelFormat::RGBA8, width, height, 1);
     split.specular = tx::Texture::create2D(tx::PixelFormat::RGBA8, width, height, 1);
     const std::span<u8> teamPx = split.diffuse.mipData(0);
     const std::span<u8> specPx = split.specular.mipData(0);
     const std::span<const u8> basePx = base.rgba.mipData(0);
 
-    for (u32 y = 0; y < height; ++y) {
-        const f32 v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(height);
-        for (u32 x = 0; x < width; ++x) {
-            const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(width);
-            const std::size_t at = (static_cast<std::size_t>(y) * width + x) * 4;
-            f32 o[4];
-            orm.sample(u, v, o, kOrmFallback);
-            f32 t[4];
-            team.sample(u, v, t, kZero);
-            const f32 share = std::max(o[3], t[3]);
-            split.anyTeam = split.anyTeam || share > kTeamShareThreshold;
-            if (((x | y) & kRoughnessSampleMask) == 0u) {
-                roughness.push_back(o[1]);
-                if (o[2] > kMetalThreshold) {
-                    metalRoughness.push_back(o[1]);
+    // Joined in band order, the samples are the serial pass's.
+    struct Gathered {
+        std::vector<f32> roughness;
+        std::vector<f32> metalRoughness;
+        bool anyTeam = false;
+        bool anyMetal = false;
+    };
+    const u32 bands = RowBandsFor(height);
+    std::vector<Gathered> gathered(bands);
+    ForRowBands(height, bands, [&](u32 band, u32 y0, u32 y1) {
+        // Kept on the band's own stack: neighbouring slots share cache lines.
+        Gathered g;
+        std::vector<f32>& roughness = g.roughness;
+        std::vector<f32>& metalRoughness = g.metalRoughness;
+        for (u32 y = y0; y < y1; ++y) {
+            const f32 v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(height);
+            for (u32 x = 0; x < width; ++x) {
+                const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(width);
+                const std::size_t at = (static_cast<std::size_t>(y) * width + x) * 4;
+                f32 o[4];
+                orm.sample(u, v, o, kOrmFallback);
+                f32 t[4];
+                team.sample(u, v, t, kZero);
+                const f32 share = std::max(o[3], t[3]);
+                g.anyTeam = g.anyTeam || share > kTeamShareThreshold;
+                if (((x | y) & kRoughnessSampleMask) == 0u) {
+                    roughness.push_back(o[1]);
+                    if (o[2] > kMetalThreshold) {
+                        metalRoughness.push_back(o[1]);
+                    }
                 }
-            }
 
-            f32 albedo[3];
-            for (int c = 0; c < 3; ++c) {
-                albedo[c] = basePx[at + static_cast<std::size_t>(c)] / 255.0f;
-                // `spec = metalness * albedo` — Reforged's F0 exactly
-                // (`reference_reforged_metalness_is_specular`) — dimmed by
-                // the team share, in linear light as Reforged samples the
-                // albedo: on the encoded byte it dimmed every part-metal
-                // reflection (0.5 of the albedo at metal 0.5, not 0.73).
-                // Reforged tints the albedo before taking
-                // its F0, so a team plate reflects in the TEAM colour;
-                // StarCraft II's reflection is untinted, and a grey one
-                // washed the footman's shield to grey-green. The
-                // highlight loses nothing: retail's team specular replaces
-                // it with the team colour wherever the team shows.
-                specPx[at + static_cast<std::size_t>(c)] = color::UnitToByte(color::LinearToSrgb(
-                    o[2] * color::SrgbToLinear(albedo[c]) * (1.0f - share)));
+                f32 albedo[3];
+                for (int c = 0; c < 3; ++c) {
+                    albedo[c] = basePx[at + static_cast<std::size_t>(c)] / 255.0f;
+                    // `spec = metalness * albedo` — Reforged's F0 exactly
+                    // (`reference_reforged_metalness_is_specular`) — dimmed by
+                    // the team share, in linear light as Reforged samples the
+                    // albedo: on the encoded byte it dimmed every part-metal
+                    // reflection (0.5 of the albedo at metal 0.5, not 0.73).
+                    // Reforged tints the albedo before taking
+                    // its F0, so a team plate reflects in the TEAM colour;
+                    // StarCraft II's reflection is untinted, and a grey one
+                    // washed the footman's shield to grey-green. The
+                    // highlight loses nothing: retail's team specular replaces
+                    // it with the team colour wherever the team shows.
+                    specPx[at + static_cast<std::size_t>(c)] = color::UnitToByte(color::LinearToSrgb(
+                        o[2] * color::SrgbToLinear(albedo[c]) * (1.0f - share)));
+                }
+                // The diffuse is what the metal leaves: Reforged lights a metal
+                // only through its reflection, and the whole base colour kept as
+                // the diffuse lit the footman's steel twice, washed silver. The
+                // team's share of the metal is the exception: its reflection is
+                // dimmed out above, so it stays in the diffuse for the team
+                // select to colour. Split off too, the banshee's red armbands,
+                // belt and skirt panels (metal 0.5-0.9) kept 13% of the team.
+                f32 diffuse[3];
+                tx::pbr::DiffuseFromMetalness(albedo, o[2] * (1.0f - share), true, diffuse);
+                g.anyMetal = g.anyMetal || o[2] >= 1.0f / 255.0f;
+                // Reforged BLENDS the team hue in and keeps the art's
+                // brightness; StarCraft II REPLACES the texel where the
+                // diffuse alpha is low. Solving the one for the other makes
+                // the share the texel's brightness, so the shading painted
+                // under the mask comes through as shades of the team colour
+                // instead of one flat plate (`tx::pbr::TeamReplaceFromBlend`).
+                f32 replaced[3];
+                const f32 alpha = tx::pbr::TeamReplaceFromBlend(diffuse, share, true, replaced);
+                for (int c = 0; c < 3; ++c) {
+                    teamPx[at + static_cast<std::size_t>(c)] = color::UnitToByte(replaced[c]);
+                }
+                teamPx[at + 3] = color::UnitToByte(alpha);
+                // The gloss rides the spec map's alpha, where StarCraft II's
+                // own roughness-simulating materials keep it.
+                specPx[at + 3] =
+                    static_cast<u8>(tx::pbr::GlossFromRoughness(o[1]) * 255.0f + 0.5f);
             }
-            // The diffuse is what the metal leaves: Reforged lights a metal
-            // only through its reflection, and the whole base colour kept as
-            // the diffuse lit the footman's steel twice, washed silver. The
-            // team's share of the metal is the exception: its reflection is
-            // dimmed out above, so it stays in the diffuse for the team
-            // select to colour. Split off too, the banshee's red armbands,
-            // belt and skirt panels (metal 0.5-0.9) kept 13% of the team.
-            f32 diffuse[3];
-            tx::pbr::DiffuseFromMetalness(albedo, o[2] * (1.0f - share), true, diffuse);
-            split.anyMetal = split.anyMetal || o[2] >= 1.0f / 255.0f;
-            // Reforged BLENDS the team hue in and keeps the art's
-            // brightness; StarCraft II REPLACES the texel where the
-            // diffuse alpha is low. Solving the one for the other makes
-            // the share the texel's brightness, so the shading painted
-            // under the mask comes through as shades of the team colour
-            // instead of one flat plate (`tx::pbr::TeamReplaceFromBlend`).
-            f32 replaced[3];
-            const f32 alpha = tx::pbr::TeamReplaceFromBlend(diffuse, share, true, replaced);
-            for (int c = 0; c < 3; ++c) {
-                teamPx[at + static_cast<std::size_t>(c)] = color::UnitToByte(replaced[c]);
-            }
-            teamPx[at + 3] = color::UnitToByte(alpha);
-            // The gloss rides the spec map's alpha, where StarCraft II's
-            // own roughness-simulating materials keep it.
-            specPx[at + 3] =
-                static_cast<u8>(tx::pbr::GlossFromRoughness(o[1]) * 255.0f + 0.5f);
         }
+        gathered[band] = std::move(g);
+    });
+    std::vector<f32> roughness;
+    std::vector<f32> metalRoughness;
+    roughness.reserve(static_cast<std::size_t>(width) * height / kRoughnessSampleArea + 1);
+    for (const Gathered& g : gathered) {
+        roughness.insert(roughness.end(), g.roughness.begin(), g.roughness.end());
+        metalRoughness.insert(metalRoughness.end(), g.metalRoughness.begin(), g.metalRoughness.end());
+        split.anyTeam = split.anyTeam || g.anyTeam;
+        split.anyMetal = split.anyMetal || g.anyMetal;
     }
 
     std::vector<f32>& shaping =
@@ -432,33 +478,46 @@ SplitEmissive SplitTeamEmissive(const Plane& emissive, const Plane& orm, const P
     // multiplier; StarCraft II shades in gamma space, so the split is taken on
     // the encoded values the engine adds.
     constexpr f32 kUnscale = 1.0f / kTeamGlowEmissiveMultiplier;
-    for (u32 y = 0; y < height; ++y) {
-        const f32 v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(height);
-        for (u32 x = 0; x < width; ++x) {
-            const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(width);
-            const std::size_t at = (static_cast<std::size_t>(y) * width + x) * 4;
-            f32 o[4];
-            orm.sample(u, v, o, kOrmFallback);
-            f32 t[4];
-            team.sample(u, v, t, kZero);
-            const f32 share = std::max(o[3], t[3]);
-            f32 e[3];
-            for (int c = 0; c < 3; ++c) {
-                e[c] = emissivePx[at + static_cast<std::size_t>(c)] / 255.0f;
-                plainPx[at + static_cast<std::size_t>(c)] =
-                    color::UnitToByte(e[c] * (1.0f - share) * kUnscale);
+    struct Gathered {
+        bool anyTeam = false;
+        bool anyPlain = false;
+    };
+    const u32 bands = RowBandsFor(height);
+    std::vector<Gathered> gathered(bands);
+    ForRowBands(height, bands, [&](u32 band, u32 y0, u32 y1) {
+        Gathered g;
+        for (u32 y = y0; y < y1; ++y) {
+            const f32 v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(height);
+            for (u32 x = 0; x < width; ++x) {
+                const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(width);
+                const std::size_t at = (static_cast<std::size_t>(y) * width + x) * 4;
+                f32 o[4];
+                orm.sample(u, v, o, kOrmFallback);
+                f32 t[4];
+                team.sample(u, v, t, kZero);
+                const f32 share = std::max(o[3], t[3]);
+                f32 e[3];
+                for (int c = 0; c < 3; ++c) {
+                    e[c] = emissivePx[at + static_cast<std::size_t>(c)] / 255.0f;
+                    plainPx[at + static_cast<std::size_t>(c)] =
+                        color::UnitToByte(e[c] * (1.0f - share) * kUnscale);
+                }
+                plainPx[at + 3] = 255;
+                const u8 weight =
+                    color::UnitToByte(color::Rec709Luminance(e[0], e[1], e[2]) * share * kUnscale);
+                glowPx[at + 0] = weight;
+                glowPx[at + 1] = weight;
+                glowPx[at + 2] = weight;
+                glowPx[at + 3] = 255;
+                g.anyTeam = g.anyTeam || weight != 0;
+                g.anyPlain = g.anyPlain || plainPx[at] != 0 || plainPx[at + 1] != 0 || plainPx[at + 2] != 0;
             }
-            plainPx[at + 3] = 255;
-            const u8 weight =
-                color::UnitToByte(color::Rec709Luminance(e[0], e[1], e[2]) * share * kUnscale);
-            glowPx[at + 0] = weight;
-            glowPx[at + 1] = weight;
-            glowPx[at + 2] = weight;
-            glowPx[at + 3] = 255;
-            split.anyTeam = split.anyTeam || weight != 0;
-            split.anyPlain = split.anyPlain || plainPx[at] != 0 || plainPx[at + 1] != 0 ||
-                             plainPx[at + 2] != 0;
         }
+        gathered[band] = g;
+    });
+    for (const Gathered& g : gathered) {
+        split.anyTeam = split.anyTeam || g.anyTeam;
+        split.anyPlain = split.anyPlain || g.anyPlain;
     }
     return split;
 }

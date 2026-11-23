@@ -87,14 +87,20 @@ void LiveHeads(EffectDraft& fx) {
         const std::size_t count = bones.sprites.size();
         if (count == 0)
             continue;
-        // What rides them is laid from their birth to their death.
+        // What rides them is laid from their birth to their death; a strip
+        // only as its bone moves, a frame past its birth to a frame before
+        // each clip's end, where the bone holds: on a still bone it lays its
+        // points in a pile its noise fans out, and a clip that loops would
+        // draw the bone's jump back to its start.
         for (EffectFit& fitted : fx.each)
             for (LayerFit& layerFit : fitted.layers)
                 for (LayerFit::Ride& ride : layerFit.riding)
                     if (ride.layer == head.name)
                         for (std::vector<Births>* list : {&ride.births, &ride.strips})
                             for (Births& births : *list) {
-                                births.delay = plan.late;
+                                const bool strip = list == &ride.strips;
+                                births.delay = plan.late + (strip ? corn_dag::kFrame : 0.0);
+                                births.beforeEnd = strip ? corn_dag::kFrame : 0.0;
                                 births.lasts = lives;
                                 births.squirts.clear();
                                 births.first = false;

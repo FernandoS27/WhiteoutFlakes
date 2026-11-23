@@ -193,10 +193,12 @@ namespace {
 /// A spawn kicked to a layer the runtime steps before its spawner's is born
 /// the frame after. Empty, with @p why, when a spawner on the way cannot be
 /// read. @p share, where given, is the share of its first frame the first
-/// instance lives (`StepSpawner`). The effect stops on frame @p stop.
+/// instance lives (`StepSpawner`). The effect stops on frame @p stop. With
+/// @p running, a spawner that reads a running index is handed each
+/// instance's own, not their mean (`RunningBirths`).
 std::vector<f64> ExpectedBirths(const corn_read::EffectModel& model, const corn_read::Layer& layer,
                                 u32 frames, std::string& why, u32 depth = 0, f64* share = nullptr,
-                                u32 stop = kNeverStops) {
+                                u32 stop = kNeverStops, bool running = false) {
     std::vector<f64> out(frames, 0.0);
     bool wasHanded = false;
     const auto handed = [&](f64 s) {
@@ -229,27 +231,28 @@ std::vector<f64> ExpectedBirths(const corn_read::EffectModel& model, const corn_
         const corn_read::Layer& parent = model.layers[static_cast<std::size_t>(slot.parentLayer)];
         f64 parentShare = 1.0;
         const std::vector<f64> parents =
-            ExpectedBirths(model, parent, frames, why, depth + 1, &parentShare, stop);
+            ExpectedBirths(model, parent, frames, why, depth + 1, &parentShare, stop, running);
         if (parents.empty())
             return {};
         const u32 late = &layer < &parent ? 1u : 0u;
         u32 held = 0;
         for (const f64 n : parents)
             held += n > 0.0 ? 1 : 0;
-        // Past a few birth frames, each instance kicks as the first one does,
-        // shifted to its own birth; with a stop, each meets it at its own age,
-        // so each is stepped, on a seed of its own.
-        constexpr u32 kFewBirthFrames = 8;
-        const bool shares = held > kFewBirthFrames && stop >= frames;
-        const u32 seeds = held > kFewBirthFrames && !shares ? 1u : kSeeds;
         // A spawner that reads the running index its own spawner's kick
         // hands it (every Nth birth, D§7.1) is read over the first 120,
         // which every N the corpus uses divides; one stepped per birth frame,
         // over those born on it. The index counts from 0 in each instance of
         // that spawner: one that dies hands its few alone (F4: a blade's two
-        // sides, 0 and 1).
+        // sides, 0 and 1). @p running steps each with its own.
         constexpr u32 kIndices = 120;
         const bool indexed = ReadsSpawnIndex(parent);
+        const bool counts = running && indexed;
+        // Past a few birth frames, each instance kicks as the first one does,
+        // shifted to its own birth; with a stop, each meets it at its own age,
+        // so each is stepped, on a seed of its own.
+        constexpr u32 kFewBirthFrames = 8;
+        const bool shares = held > kFewBirthFrames && stop >= frames && !counts;
+        const u32 seeds = (held > kFewBirthFrames && !shares) || counts ? 1u : kSeeds;
         const std::vector<u32> indices =
             indexed ? corn_dag::IndicesHanded(model, parent) : std::vector<u32>{};
         const u32 span = indices.empty() ? kIndices : static_cast<u32>(indices.size());
@@ -323,10 +326,10 @@ std::vector<f64> ExpectedBirths(const corn_read::EffectModel& model, const corn_
 /// frame.
 std::vector<u32> BirthFrames(const corn_read::EffectModel& model, const corn_read::Layer& layer,
                              u32 frames, std::string& why, f64* share = nullptr,
-                             u32 stop = kNeverStops) {
+                             u32 stop = kNeverStops, bool running = false) {
     std::vector<u32> out;
     f64 owed = 0.0;
-    for (const f64 x : ExpectedBirths(model, layer, frames, why, 0, share, stop)) {
+    for (const f64 x : ExpectedBirths(model, layer, frames, why, 0, share, stop, running)) {
         owed += x;
         const u32 n = static_cast<u32>(std::floor(owed + kOwedSlack));
         owed -= n;
@@ -482,6 +485,11 @@ SpawnReading BurstsOf(const corn_read::EffectModel& model, const corn_read::Laye
 }
 
 } // namespace
+
+std::vector<u32> RunningBirths(const corn_read::EffectModel& model, const corn_read::Layer& layer,
+                               u32 frames, std::string& why) {
+    return BirthFrames(model, layer, frames, why, nullptr, kNeverStops, true);
+}
 
 bool BirthsFollowEmitter(const corn_read::EffectModel& model, const corn_read::Layer& layer,
                          u32 depth) {

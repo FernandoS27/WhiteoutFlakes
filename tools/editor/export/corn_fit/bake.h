@@ -60,6 +60,11 @@ struct BakePlan {
     /// keyed per clip from then, not a loop, and a head that draws a record
     /// at its bone, not a quad (`LiveHeads`).
     bool timed = false;
+    /// Its heads are born together, and again every `cycle` seconds (0: not
+    /// so): each slot one life of `cycleLives` frames on a loop that long,
+    /// held where it dies the rest (`CycleSlots`).
+    f64 cycle = 0.0;
+    std::vector<u32> cycleLives;
     /// A drawn layer that lives and dies, born at set times (`PlanLives`):
     /// the seconds each lives (0: not one), and its births. Its reading is
     /// one life from its birth, which its sprites key per clip.
@@ -148,6 +153,22 @@ void SayRates(const BakePlan& plan, const std::string& loops,
 cross::Sc2Loop<f32> SlotLays(const corn_dag::BakeReading& reading,
                              const corn_dag::BakeReading::Particle& slot, std::size_t column,
                              u32 lives);
+
+/// How often @p layer is born again: its births read over two minutes, each
+/// spawner on its way handed its own running index, three or more at one
+/// period, as many each time, on to the reading's end. 0 where they are not.
+f64 RebornEvery(const corn_read::EffectModel& model, const corn_read::Layer& layer);
+
+/// @p plan's slots, each read as one life from its birth, born again every
+/// @p cycle seconds (`RebornEvery`): each field's loop the cycle, held where
+/// it dies until its next birth. False, and nothing changed, where a life
+/// fills the cycle.
+bool CycleSlots(BakePlan& plan, f64 cycle);
+
+/// Where slot @p slot of @p plan's cycle lays its riders
+/// (`Sc2BakedSprite::lays`): as it lives, but over the step its bone flies
+/// from where it died to its birth.
+cross::Sc2Loop<f32> CycleLays(const BakePlan& plan, std::size_t slot);
 
 /// What the ledger says of a head kept as slots (@p plan), on loops of
 /// @p loops; @p flies: its riders lay nothing as a bone flies back.

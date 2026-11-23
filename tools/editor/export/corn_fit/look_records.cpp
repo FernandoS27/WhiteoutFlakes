@@ -165,6 +165,16 @@ void LayStrips(LookDraft& d) {
     LayerFit& fit = d.l.fit;
     std::vector<f64>& weights = d.l.weights;
     if (strips.count(renderer) > 0) {
+        // PopcornFX lays a strip's texture U along it from its head, or
+        // rotated, its V from its tail; mirrored along it, from the other
+        // end (cornflakes' `makeUVBasis`). StarCraft II runs V from the head.
+        const auto on = [&](const char* name) {
+            const corn_read::RendererProperty* p = renderer->Property(name);
+            return p != nullptr && p->On();
+        };
+        const bool uvs = on("TextureUVs");
+        const bool flipU = on("FlipUVs") || (uvs && on("TextureUVs.FlipU"));
+        const i32 turns = !(uvs && on("TextureUVs.RotateTexture")) ? -1 : flipU ? 0 : 2;
         // Its records as the strips they lay, restated once their
         // births are keyed; laid where baked heads are, on their
         // bones (D§12.3).
@@ -172,7 +182,8 @@ void LayStrips(LookDraft& d) {
              ++recordIndex) {
             std::string why;
             if (RibbonOf(fit.particles[recordIndex], why, ledger))
-                fit.strips.push_back({fit.particles[recordIndex], fit.births[recordIndex]});
+                fit.strips.push_back(
+                    {fit.particles[recordIndex], fit.births[recordIndex], turns});
             else
                 ledger(why + ": not carried");
         }

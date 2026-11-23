@@ -208,6 +208,10 @@ void KeyBirths(cross::Sc2ParticleSpec& spec, const Births& births,
         } else {
             base = {{0.0, births.lasts > 0.0 ? 0.0f : births.rate}};
         }
+        if (births.beforeEnd > 0.0 && play.on) {
+            std::erase_if(base, [&](const auto& b) { return b.first >= play.seconds - births.beforeEnd; });
+            base.emplace_back(std::max(0.0, play.seconds - births.beforeEnd), 0.0f);
+        }
         std::vector<f64> times;
         for (const auto& [at, v] : base)
             times.push_back(at);

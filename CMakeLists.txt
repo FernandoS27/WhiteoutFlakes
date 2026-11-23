@@ -2243,6 +2243,7 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/corn_fit/bake_lives.cpp
     tools/editor/export/corn_fit/bake_rates.cpp
     tools/editor/export/corn_fit/head_slots.cpp
+    tools/editor/export/corn_fit/head_cycle.cpp
     tools/editor/export/corn_fit/ride_lives.cpp
     tools/editor/export/corn_fit/fade_read.cpp
     tools/editor/export/corn_fit/clip_keys.cpp

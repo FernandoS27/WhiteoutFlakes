@@ -53,6 +53,9 @@ struct Births {
     /// From `delay` after the start, for `lasts` (0: no end).
     f64 delay = 0.0;
     f64 lasts = 0.0;
+    /// Off this long before each clip's end (0: on to it): a strip whose
+    /// head's bone, keyed per clip, holds there (`LiveHeads`).
+    f64 beforeEnd = 0.0;
     /// Of `delay`, how far past its spawner's birth the first births show
     /// (B4).
     f64 lead = 0.0;
@@ -168,6 +171,8 @@ struct LayerFit {
     struct Strip {
         ::whiteout::models::cross::Sc2ParticleSpec record;
         Births births;
+        /// `Sc2RibbonSpec::textureTurns`, as the renderer lays its texture.
+        i32 textureTurns = -1;
     };
     std::vector<Strip> strips;
     /// A layer baked ones spawn: its records ride the sprites whose place

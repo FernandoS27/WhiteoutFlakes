@@ -776,9 +776,12 @@ LayerFit HeadSprites(const corn_read::Layer& layer, const BakePlan& plan,
                 sprite.arm = framed(particle.arm[column][0], particle.arm[column][1], 0.0);
             }
             intro = intro || particle.intro;
-            if (plan.slots)
+            if (plan.cycle > 0.0)
+                sprite.lays = CycleLays(
+                    plan, static_cast<std::size_t>(&particle - reading.particles.data()));
+            else if (plan.slots)
                 sprite.lays = SlotLays(reading, particle, column, plan.loopLives);
-            flies = flies || !sprite.lays.keys.empty();
+            flies = flies || (plan.cycle <= 0.0 && !sprite.lays.keys.empty());
             fit.sprites.push_back(std::move(sprite));
         }
     std::sort(periods.begin(), periods.end());

@@ -68,7 +68,7 @@ struct ExportSubject {
 /// What an export did with the textures of the model it wrote.
 struct TextureExportCounters {
     int exported = 0;
-    int skipped = 0;   ///< Copies already present at the target (a bake is rewritten).
+    int skipped = 0;   ///< Copies already present at the target (a bake is rewritten, unless the same export wrote it alike).
     int failed = 0;    ///< Unresolvable, undecodable or unwritable.
     int unused = 0;    ///< Nothing the written model reads names them; not written.
     int inWar3Mod = 0; ///< Named at War3 (Mod)'s own copy instead of written.
