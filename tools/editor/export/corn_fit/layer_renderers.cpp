@@ -79,7 +79,7 @@ bool TakeBake(LayerDraft& d) {
     const std::set<const corn_read::Renderer*>& strips = d.strips;
     if (const std::optional<BakePlan>& bake =
             bakes[static_cast<std::size_t>(&layer - model.layers.data())];
-        bake && as.Bakes()) {
+        bake && as.Bakes() && !bake->timed) {
         if (!strips.empty()) {
             ledger("ribbon: its points never die: not carried");
             std::erase_if(billboards, [&](const corn_read::Renderer* renderer) {

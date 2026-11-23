@@ -3,11 +3,51 @@
 
 #include "ribbon.h"
 
+#include "renderer/ribbon/ribbon_constants.h"
+#include "renderer/sc2/sc2_element.h"
+
 #include <cstdlib>
 #include <cstring>
 #include <limits>
 
 namespace whiteout::flakes::corn_fit {
+
+namespace {
+
+/// What a strip's noise amplitude is over a particle's for one drift: a
+/// particle reads three rows of the table's plane, a strip three slices of
+/// its volume, and the two are not as strong. Root mean square over a life of
+/// @p life seconds, where the ramp to @p edge lets it show, at the particle's
+/// @p frequency and @p coherence.
+f32 StripNoiseGain(f32 frequency, f32 coherence, f32 edge, f32 life) {
+    constexpr int kBirths = 96, kSteps = 32;
+    // The golden ratio's fraction, which spreads the births' phases evenly.
+    constexpr f64 kGolden = 0.6180339887498949;
+    const renderer::sc2::NoiseTable& table = renderer::sc2::GlobalNoiseTable();
+    f64 particle = 0.0, strip = 0.0;
+    for (int m = 0; m < kBirths; ++m) {
+        const f64 born = 0.5 + kGolden * m;
+        for (int k = 1; k <= kSteps; ++k) {
+            const f64 age = k / static_cast<f64>(kSteps);
+            const f64 ramp = age < edge ? age / edge : 1.0;
+            f32 rows[3];
+            table.Sample(static_cast<f32>(age * life * frequency),
+                         static_cast<f32>(age * coherence + coherence * (born - std::floor(born))),
+                         rows);
+            particle += ramp * ramp *
+                        (f64(rows[0]) * rows[0] + f64(rows[1]) * rows[1] + f64(rows[2]) * rows[2]);
+            const f32 along = static_cast<f32>(age * life * frequency);
+            const f32 clock = static_cast<f32>(coherence * (born + age));
+            for (const f32 slice : {0.0f, renderer::ribbon::kNoiseZ1, renderer::ribbon::kNoiseZ2}) {
+                const f64 sample = table.Sample3D(along, clock, slice);
+                strip += ramp * ramp * sample * sample;
+            }
+        }
+    }
+    return particle > 0.0 && strip > 0.0 ? static_cast<f32>(std::sqrt(particle / strip)) : 1.0f;
+}
+
+} // namespace
 
 // The strip's life, width and colour over its points' age; `divisions` the
 // points its births lay over a life; laying where its rate is on.
@@ -15,8 +55,7 @@ std::optional<cross::Sc2RibbonSpec> RibbonOf(const cross::Sc2ParticleSpec& spec,
                                              const std::function<void(std::string)>& ledger) {
     const m3::ParticleEmitter& record = spec.record;
     if (record.initialSpeed.initValue != 0.0f || record.initialSpeedRandom.initValue != 0.0f ||
-        record.initialSpeed.animId != 0 || record.gravity != 0.0f ||
-        record.noiseAmplitude != 0.0f) {
+        record.initialSpeed.animId != 0 || record.gravity != 0.0f) {
         why = "ribbon: its points move once laid";
         return std::nullopt;
     }
@@ -68,6 +107,22 @@ std::optional<cross::Sc2RibbonSpec> RibbonOf(const cross::Sc2ParticleSpec& spec,
         ledger("ribbon: each point's own colour, their mean");
     if (record.flipbookColumns > 1 || record.flipbookRows > 1)
         ledger("ribbon: an atlas cell a point: the whole texture");
+    // Its turbulence, fitted as a particle's noise (D§9.5), as the strip's
+    // own: an offset that grows from the point's birth, so the strip stays on
+    // its head. A strip reads the table at its points' age over their life
+    // and on its own clock in seconds, a particle at its seconds lived and
+    // its age over its life.
+    if (record.noiseAmplitude != 0.0f && record.lifetime.initValue > 0.0f) {
+        const f32 life = record.lifetime.initValue;
+        ribbon.noiseFrequency = record.noiseFrequency * life;
+        ribbon.noiseCoherence = record.noiseCoherence / life;
+        ribbon.noiseEdge = record.noiseEdge;
+        ribbon.noiseAmplitude =
+            record.noiseAmplitude *
+            StripNoiseGain(record.noiseFrequency, record.noiseCoherence, record.noiseEdge, life);
+        ledger("ribbon: its points' drift as the strip's noise: a wave that runs along it, where "
+               "each of the source's points drifts its own way");
+    }
     // The points laid a second, at the most the rate keys reach, over a life.
     f32 rate = record.emissionRate.initValue;
     const cross::Sc2Keyed* rates =

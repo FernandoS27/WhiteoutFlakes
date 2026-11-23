@@ -909,7 +909,8 @@ void ViewportMenu::BuildGeosets() {
 
     for (const renderer::model::GPUGeoset& geo : actor->render.gpuGeosets) {
         char text[96];
-        if (actor->render.hasLods && geo.lod != renderer::kGeosetAllLods)
+        // A level outside a ladder is never drawn: its number says why.
+        if ((actor->render.hasLods || geo.lod != 0) && geo.lod != renderer::kGeosetAllLods)
             std::snprintf(text, sizeof(text), T("viewport.geosets.item_lod"), geo.geosetId, static_cast<i32>(geo.lod));
         else
             std::snprintf(text, sizeof(text), T("viewport.geosets.item"), geo.geosetId);

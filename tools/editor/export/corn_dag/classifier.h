@@ -54,6 +54,17 @@ constexpr std::size_t kSomeBirths = 8;
 /// A direction off every axis, which a probe nudges a vector field by.
 constexpr std::array<f64, 3> kNudge{0.37, -0.61, 0.83};
 
+/// The most births whose paths are read, and the steps of one: a frame each,
+/// two at the least.
+constexpr std::size_t kPaths = 16;
+constexpr u32 kLeastSteps = 2, kMostSteps = 300;
+/// The drags a law is tried under, a second: from the least, each this many
+/// times the last; then the bracket about the best cut by the golden section,
+/// this many times.
+constexpr f64 kLeastDrag = 0.05, kDragStep = 1.3;
+constexpr int kDragCuts = 30;
+constexpr f64 kGoldenLow = 0.382, kGoldenHigh = 0.618;
+
 /// One birth's path over its life, from where it is born (`ReadPath`).
 struct ParticlePath {
     std::array<f64, 3> u{};            ///< What it moves by at birth.
@@ -95,11 +106,14 @@ public:
     // classify_axis.cpp
     void ReadAlong();
     void ReadAnchor();
+    // classify_beam.cpp
+    void ReadBeam();
     // classify_birth.cpp
     void ReadBirths();
     void ReadShape();
     void ReadFrames();
     void ReadOrbitBirths();
+    void ReadCarried();
     void NotePositionReads();
 
     LayerReading Take() {
@@ -179,6 +193,13 @@ private:
     // classify_path.cpp
     bool PathOf(std::size_t birth, const std::string& drawn, ParticlePath& path);
     void ReadPath(const std::string& drawn, u32 positionBad, PathFor why);
+    // classify_beam.cpp
+    /// One birth's quad over its life, a row a frame.
+    struct QuadLife;
+    f64 Shows(const Fields& fields) const;
+    bool QuadOf(const Fields& born, const Scene& from, u64 seed, f64 life, QuadLife& quad);
+    bool BeamLaunch(const Fields& born, const Scene& from, u64 seed, f64 life,
+                    std::array<f64, 3>& launch);
     // classify_birth.cpp
     bool PlaceOf(const Fields& fields, std::array<f64, 3>& place) const;
     StreamReading BirthOf(const std::string& field, bool rate = false);
@@ -211,6 +232,10 @@ private:
     std::vector<Particle> lateBorn_;
     /// Every field on the common grid, from one run.
     Tables commonTables_;
+    /// What a beam's quads show by (`Shows`): their renderer's colour field,
+    /// and how it blends.
+    std::string beamColour_;
+    corn_read::Blend beamBlend_ = corn_read::Blend::Add;
 };
 
 } // namespace whiteout::flakes::corn_dag

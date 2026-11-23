@@ -275,12 +275,16 @@ bool TakeLayers(NodeCrossing& x) {
             spritesOf.emplace(layer.layer, crossing.sprites.size());
         if (layer.bornByMultiplier && !starved.empty())
             multiplied.insert(layer.layer);
-        for (cross::Sc2BakedSprite sprite : layer.sprites) {
+        for (std::size_t k = 0; k < layer.sprites.size(); ++k) {
+            cross::Sc2BakedSprite sprite = layer.sprites[k];
             sprite.hidden = hidden;
             if (layer.bornByMultiplier) {
                 sprite.hidden.insert(sprite.hidden.end(), starved.begin(), starved.end());
                 std::sort(sprite.hidden.begin(), sprite.hidden.end());
             }
+            // One that lives and dies, born in the clips the host plays.
+            if (k < layer.lives.size())
+                KeyBorn(sprite, layer.lives[k].births, plays);
             if (texture && !sprite.look.texture.empty())
                 sprite.look.texture = texture(sprite.look.texture);
             crossing.sprites.push_back(std::move(sprite));

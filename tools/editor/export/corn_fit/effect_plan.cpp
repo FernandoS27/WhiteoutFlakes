@@ -38,6 +38,7 @@ EffectDraft::EffectDraft(const corn_read::EffectModel& source, const FitOptions&
     relayed.resize(model.eventSlots.size());
     bakes.resize(model.layers.size());
     bakeWhy.resize(model.layers.size());
+    slotWhy.resize(model.layers.size());
     carrierLook.blend = corn_read::Blend::Add;
     each.resize(model.layers.size());
     lived.resize(model.layers.size());
@@ -101,7 +102,26 @@ void PlanBakes(EffectDraft& fx) {
                                &bakeWhy[head]);
         // Or one that lives and dies turning about the z, as slots.
         if (!bakes[head])
-            bakes[head] = PlanSlots(model, model.layers[head], options.trail.nominal / kWc3Units);
+            bakes[head] = PlanSlots(model, model.layers[head], options.trail.nominal / kWc3Units,
+                                    &fx.slotWhy[head]);
+    });
+    // A drawn layer's drawn spawner the bake left, as slots where it is one.
+    std::vector<std::size_t> drawnHeads;
+    for (const std::size_t layerIndex : drawn)
+        for (const i32 slot : model.layers[layerIndex].parentEvents) {
+            if (slot < 0 || static_cast<std::size_t>(slot) >= model.eventSlots.size())
+                continue;
+            const i32 head = model.eventSlots[static_cast<std::size_t>(slot)].parentLayer;
+            if (head >= 0 && static_cast<std::size_t>(head) < model.layers.size() &&
+                model.layers[static_cast<std::size_t>(head)].Drawn() &&
+                !bakes[static_cast<std::size_t>(head)] &&
+                std::find(drawnHeads.begin(), drawnHeads.end(), static_cast<std::size_t>(head)) ==
+                    drawnHeads.end())
+                drawnHeads.push_back(static_cast<std::size_t>(head));
+        }
+    fx.OnEach(drawnHeads, [&](std::size_t head) {
+        bakes[head] = PlanSlots(model, model.layers[head], options.trail.nominal / kWc3Units,
+                                &fx.slotWhy[head]);
     });
 }
 

@@ -36,6 +36,9 @@ constexpr f64 kWc3Units = 100.0;
 /// `kPoolSlack` seconds more, and `kPoolSpare` particles beside.
 constexpr f64 kPoolSlack = 4.0 / kFramesPerSecond;
 constexpr u32 kPoolSpare = 2;
+/// Heads that live under this many steps at 30 a second lay their trail in
+/// as many clumps (the Hero Farseer's club glow, 0.06 s).
+constexpr f64 kFewestTrailSteps = 3.0;
 /// Rule A's τ (D§20.1): a curve off by more than this of its peak fails.
 constexpr f64 kTau = 0.1;
 

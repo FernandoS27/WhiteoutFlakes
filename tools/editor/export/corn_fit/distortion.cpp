@@ -39,7 +39,8 @@ f64 DistortionStrength(f64 colour) {
 // The source puts V = 0 at +Axis0 and runs U across (p - eye) × Axis0
 // (`TAxialBillboarderQuadImpl<0>::Align`, `CBillboarder::FillTexcoords`), the
 // spheroid across the negated side. A Tail or Trail puts V = 0 at +v and runs
-// U across cam × v̂; a SingleAxis runs U across its axis × cam.
+// U across cam × v̂, a Pinned quad as one whose v is from its birth place to
+// its particle; a SingleAxis runs U across its axis × cam.
 Vector2f AxialTiling(u32 mode, m3::ParticleInstanceType type, f64 along) {
     const f64 source = mode == corn_read::kBillboardAxisSpheroid ? -1.0 : 1.0;
     const f64 sc2 = type == m3::ParticleInstanceType::SingleAxis ? -1.0 : 1.0;

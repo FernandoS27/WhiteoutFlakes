@@ -79,10 +79,12 @@ LayerReading Classify(const corn_read::EffectModel& model, const corn_read::Laye
     c.ReadDrift();
     c.ReadAlong();
     c.ReadAnchor();
+    c.ReadBeam();
     c.ReadBirths();
     c.ReadShape();
     c.ReadFrames();
     c.ReadOrbitBirths();
+    c.ReadCarried();
     c.NotePositionReads();
     return c.Take();
 }

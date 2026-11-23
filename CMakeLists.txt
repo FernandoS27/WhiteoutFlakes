@@ -2193,6 +2193,7 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/corn_dag/classify_path.cpp
     tools/editor/export/corn_dag/classify_scene.cpp
     tools/editor/export/corn_dag/classify_axis.cpp
+    tools/editor/export/corn_dag/classify_beam.cpp
     tools/editor/export/corn_dag/classify_birth.cpp
     tools/editor/export/corn_fit.cpp
     # Its parts (CORN_FIT_REDESIGN.md): the stages of the fit, the fitters, the
@@ -2219,6 +2220,7 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/corn_fit/look_material.cpp
     tools/editor/export/corn_fit/look_records.cpp
     tools/editor/export/corn_fit/effect_heads.cpp
+    tools/editor/export/corn_fit/effect_lives.cpp
     tools/editor/export/corn_fit/effect_trails.cpp
     tools/editor/export/corn_fit/effect_finish.cpp
     tools/editor/export/corn_fit/fit_stats.cpp
@@ -2229,6 +2231,8 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/corn_fit/noise_fit.cpp
     tools/editor/export/corn_fit/euler_step.cpp
     tools/editor/export/corn_fit/orient.cpp
+    tools/editor/export/corn_fit/own_length.cpp
+    tools/editor/export/corn_fit/beam.cpp
     tools/editor/export/corn_fit/team_colour.cpp
     tools/editor/export/corn_fit/distortion.cpp
     tools/editor/export/corn_fit/ribbon.cpp
@@ -2236,7 +2240,10 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/corn_fit/spawn_read.cpp
     tools/editor/export/corn_fit/head_read.cpp
     tools/editor/export/corn_fit/bake.cpp
+    tools/editor/export/corn_fit/bake_lives.cpp
+    tools/editor/export/corn_fit/bake_rates.cpp
     tools/editor/export/corn_fit/head_slots.cpp
+    tools/editor/export/corn_fit/ride_lives.cpp
     tools/editor/export/corn_fit/fade_read.cpp
     tools/editor/export/corn_fit/clip_keys.cpp
     tools/editor/export/corn_fit/game_data.cpp

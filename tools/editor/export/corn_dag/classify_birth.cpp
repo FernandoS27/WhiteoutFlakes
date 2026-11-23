@@ -22,6 +22,8 @@ constexpr u64 kTurnedSalt = 0x5EEDull;
 /// The step's emitter also tilted about x, radians: a lift along z turns
 /// with a bone that leans (the Skeleton Mage's staff) or keeps the world's.
 constexpr f64 kTilt = 0.5;
+/// An axis no longer than this has no direction a cap reaches along.
+constexpr f64 kNoAxis = 1e-9;
 
 using Turn = std::array<std::array<f64, 3>, 3>;
 
@@ -31,9 +33,41 @@ std::array<f64, 3> Turned(const Turn& r, const std::array<f64, 3>& x) {
             r[2][0] * x[0] + r[2][1] * x[1] + r[2][2] * x[2]};
 }
 
+/// Why a birth's draw has no form: more than one draw spans it.
+constexpr const char* kRankAboveOne = "a birth draw of rank above one";
+
+/// @p births' vectors as @p stream's form: the same for all, one draw's line,
+/// or neither.
+void ReadAsDraw(StreamReading& stream, const std::vector<Lanes>& births, f64 tolerance) {
+    stream.why.clear();
+    stream.form = Form::Unclassified;
+    if (births.empty())
+        return;
+    bool constant = true;
+    for (const Lanes& velocity : births)
+        constant = constant && Close(velocity, births[0], 3, tolerance);
+    if (constant) {
+        stream.form = Form::Constant;
+        stream.lo = stream.hi = births[0];
+    } else if (AffineInOne(births, 3, kFitTolerance, stream.lo, stream.hi)) {
+        stream.form = Form::AffineRandom;
+    } else {
+        stream.why = kRankAboveOne;
+    }
+}
+
+void ReadAsDraw(StreamReading& stream, const std::vector<std::array<f64, 3>>& births,
+                f64 tolerance) {
+    std::vector<Lanes> lanes;
+    for (const std::array<f64, 3>& birth : births)
+        lanes.push_back({birth[0], birth[1], birth[2], 0.0});
+    ReadAsDraw(stream, lanes, tolerance);
+}
+
 } // namespace
 
-// The drawn position, at the point the velocity moves when it is anchored.
+// The drawn position, at the point the velocity moves when it is anchored: a
+// beam's at the end it stands on, set back by its births' mean cap.
 bool LayerClassifier::PlaceOf(const Fields& fields, std::array<f64, 3>& place) const {
     const auto it = fields.find(motion_.position);
     if (it == fields.end())
@@ -41,9 +75,18 @@ bool LayerClassifier::PlaceOf(const Fields& fields, std::array<f64, 3>& place) c
     place = {it->second.v[0], it->second.v[1], it->second.v[2]};
     if (const auto axis =
             motion_.anchorAxis.empty() ? fields.end() : fields.find(motion_.anchorAxis);
-        axis != fields.end())
+        axis != fields.end()) {
+        f64 reach = motion_.anchor;
+        if (motion_.beam.capBorn > 0.0) {
+            const Lanes& along = axis->second.v;
+            const f64 length =
+                std::sqrt(along[0] * along[0] + along[1] * along[1] + along[2] * along[2]);
+            if (length > kNoAxis)
+                reach += std::copysign(motion_.beam.capBorn / length, motion_.anchor);
+        }
         for (int k = 0; k < 3; ++k)
-            place[k] -= motion_.anchor * axis->second.v[k];
+            place[k] -= reach * axis->second.v[k];
+    }
     return true;
 }
 
@@ -107,7 +150,7 @@ StreamReading LayerClassifier::BirthOf(const std::string& field, bool rate) {
     } else if (AffineInOne(births, stream.width, kFitTolerance, stream.lo, stream.hi)) {
         stream.form = Form::AffineRandom;
     } else {
-        stream.why = "a birth draw of rank above one";
+        stream.why = kRankAboveOne;
     }
     for (std::size_t k = stream.width; k < 4; ++k)
         stream.lo[k] = stream.hi[k] = 0.0;
@@ -120,7 +163,9 @@ bool LayerClassifier::BirthAgain(std::size_t i, const Scene& from, std::array<f6
                                  std::array<f64, 3>& velocity) {
     Particle particle;
     Birth(model_, layer_, init_ ? &*init_ : nullptr, BirthRng(i), particle, from, handed_, i);
-    if (motion_.pathRead)
+    if (!motion_.beam.axis.empty())
+        BeamLaunch(particle.fields, from, options_.seed ^ (kStepSalt + i), particle.life, velocity);
+    else if (motion_.pathRead)
         RateAtBirth(particle.fields, from, options_.seed ^ (kStepSalt + i), motion_.position,
                     velocity);
     Rng rng(options_.seed ^ (kStepSalt + i));
@@ -143,9 +188,11 @@ bool LayerClassifier::BirthAgain(std::size_t i, const Scene& from, std::array<f6
 }
 
 void LayerClassifier::ReadBirths() {
+    const bool beam = !motion_.beam.axis.empty();
     motion_.birthPosition = BirthOf(motion_.position);
-    motion_.birthVelocity =
-        motion_.pathRead ? BirthOf(motion_.position, true) : BirthOf(motion_.velocity);
+    if (!beam)
+        motion_.birthVelocity =
+            motion_.pathRead ? BirthOf(motion_.position, true) : BirthOf(motion_.velocity);
     if (!motion_.position.empty()) {
         motion_.seeded = std::min<std::size_t>(options_.seeds, born_.size());
         for (std::size_t i = 0; i < born_.size(); ++i) {
@@ -155,6 +202,17 @@ void LayerClassifier::ReadBirths() {
             motion_.birthPoints.push_back(position);
             motion_.birthVelocities.push_back(velocity);
         }
+    }
+    // A beam's launches are no field's: read off the births, as its place is.
+    if (beam) {
+        StreamReading& stream = motion_.birthVelocity;
+        stream.width = 3;
+        stream.depends = motion_.birthPosition.depends;
+        if (motion_.birthPosition.form == Form::Unclassified &&
+            motion_.birthPosition.why != kRankAboveOne)
+            stream.why = motion_.birthPosition.why;
+        else
+            ReadAsDraw(stream, motion_.birthVelocities, options_.tolerance);
     }
 }
 
@@ -201,14 +259,17 @@ void LayerClassifier::ReadShape() {
                     a0 = a;
                     c0 = places[0];
                 } else {
-                    // The same map, or the same scaled by a draw of its own.
-                    f64 firstNorm = 0.0, norm = 0.0;
+                    // The same map, or the same scaled by a draw of its own:
+                    // one under 0 mirrors it through its centre.
+                    f64 firstNorm = 0.0, norm = 0.0, along = 0.0;
                     for (int k = 0; k < 3; ++k)
                         for (int j = 0; j < 3; ++j) {
                             firstNorm += a0[k][j] * a0[k][j];
                             norm += a[k][j] * a[k][j];
+                            along += a0[k][j] * a[k][j];
                         }
-                    const f64 ratio = firstNorm > 0.0 ? std::sqrt(norm / firstNorm) : 1.0;
+                    const f64 ratio =
+                        firstNorm > 0.0 ? std::copysign(std::sqrt(norm / firstNorm), along) : 1.0;
                     for (int k = 0; k < 3; ++k) {
                         same = same && near(c0[k], places[0][k]);
                         for (int j = 0; j < 3; ++j) {
@@ -377,23 +438,109 @@ void LayerClassifier::ReadOrbitBirths() {
             velocity[1] -= motion_.orbits[i] * place[0];
             births.push_back({velocity[0], velocity[1], velocity[2], 0.0});
         }
-        StreamReading& stream = motion_.birthVelocity;
-        stream.why.clear();
-        stream.form = Form::Unclassified;
-        if (!births.empty()) {
-            bool constant = true;
-            for (const Lanes& velocity : births)
-                constant = constant && Close(velocity, births[0], 3, options_.tolerance);
-            if (constant) {
-                stream.form = Form::Constant;
-                stream.lo = stream.hi = births[0];
-            } else if (AffineInOne(births, 3, kFitTolerance, stream.lo, stream.hi)) {
-                stream.form = Form::AffineRandom;
-            } else {
-                stream.why = "a birth draw of rank above one";
-            }
+        ReadAsDraw(motion_.birthVelocity, births, options_.tolerance);
+    }
+}
+
+// An axial quad's centre a share of its axis off the point the velocity
+// moves (`ReadAnchor`), where the axis changes length over life and nothing
+// bends that point's way: the centre goes the same way at a speed of its
+// own. With the state still (dt 0), the drawn place at the end of life less
+// the one at birth is what the axis carries it by, along v. Each birth's
+// velocity becomes its centre's mean over its life, and its axis's rows are
+// restated against it.
+void LayerClassifier::ReadCarried() {
+    // A speed under `kStill`, squared, goes nowhere. What the axis carries
+    // the place by lies along v, and is none, within `kCarriedTolerance`; a
+    // factor nearer 0 than `kLeastFactor` keeps that much, and so a direction.
+    constexpr f64 kStill = 1e-12, kCarriedTolerance = 1e-4, kLeastFactor = 1e-3;
+    const bool drawn = motion_.birthVelocity.form != Form::Unclassified ||
+                       motion_.birthVelocity.why == kRankAboveOne;
+    if (motion_.velocity.empty() || motion_.pathRead || !evolve_ || !drawn ||
+        !motion_.anchorAxis.empty() || !motion_.beam.axis.empty() || !motion_.orbits.empty() ||
+        motion_.drag > kNoForce || !motion_.drags.empty() || !motion_.accelerations.empty() ||
+        std::hypot(motion_.gravity[0], motion_.gravity[1], motion_.gravity[2]) > kNoForce ||
+        motion_.birthVelocities.size() != born_.size())
+        return;
+    // The one axis every billboard draws its quad along, off that point.
+    StreamReading* axis = nullptr;
+    for (const corn_read::Renderer& renderer : layer_.renderers) {
+        if (!renderer.enabled)
+            continue;
+        std::string position;
+        for (const corn_read::RendererInput& input : renderer.inputs)
+            if (position.empty() && input.semantic == corn_read::kInputPosition &&
+                input.additional.empty())
+                position = input.field;
+        StreamReading* own = nullptr;
+        for (StreamReading& stream : reading_.streams)
+            if (stream.field == AxisField(renderer, 0) && stream.ahead != 0.0 &&
+                !stream.alongRows.empty())
+                own = &stream;
+        if (own == nullptr || position != motion_.position || (axis != nullptr && axis != own))
+            return;
+        axis = own;
+    }
+    const std::size_t seeded = std::min<std::size_t>(options_.seeds, born_.size());
+    if (axis == nullptr || axis->alongRows.size() != seeded * lifeGrid_.size())
+        return;
+    std::vector<f64> factors;
+    bool carries = false;
+    for (std::size_t i = 0; i < born_.size(); ++i) {
+        const std::array<f64, 3>& velocity = motion_.birthVelocities[i];
+        const f64 life = born_[i].life;
+        const f64 speedSquared =
+            velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2];
+        if (!std::isfinite(life) || !(life > 0.0) || !(speedSquared > kStill))
+            return;
+        std::array<std::array<f64, 3>, 2> places{};
+        for (std::size_t end = 0; end < 2; ++end) {
+            Fields fields = born_[i].fields;
+            fields["self.lifeRatio"] = Scalar(static_cast<f64>(end));
+            Rng rng(options_.seed ^ (kStepSalt + i));
+            Scene step = scene_;
+            step.dt = 0.0;
+            step.time = step.effectAge = static_cast<f64>(end) * life;
+            evolve_->Run(fields, step, rng);
+            if (!PlaceOf(fields, places[end]))
+                return;
+        }
+        f64 along = 0.0, moved = 0.0, off = 0.0;
+        for (int k = 0; k < 3; ++k) {
+            along += (places[1][k] - places[0][k]) * velocity[k] / speedSquared;
+            moved += (places[1][k] - places[0][k]) * (places[1][k] - places[0][k]);
+        }
+        for (int k = 0; k < 3; ++k)
+            off += std::pow(places[1][k] - places[0][k] - along * velocity[k], 2.0);
+        if (std::sqrt(off) > kCarriedTolerance * std::sqrt(moved))
+            return;
+        factors.push_back(1.0 + along / life);
+        carries = carries || std::abs(along / life) > kCarriedTolerance;
+    }
+    if (!carries)
+        return;
+    MotionReading::Carried& carried = motion_.carried;
+    carried.on = true;
+    carried.least = kHuge;
+    carried.most = -kHuge;
+    std::vector<Lanes> births;
+    for (std::size_t i = 0; i < born_.size(); ++i) {
+        const f64 factor = std::abs(factors[i]) >= kLeastFactor
+                               ? factors[i]
+                               : std::copysign(kLeastFactor, factors[i]);
+        carried.least = std::min(carried.least, factor);
+        carried.most = std::max(carried.most, factor);
+        std::array<f64, 3>& velocity = motion_.birthVelocities[i];
+        for (f64& lane : velocity)
+            lane *= factor;
+        births.push_back({velocity[0], velocity[1], velocity[2], 0.0});
+        for (std::size_t k = 0; i < seeded && k < lifeGrid_.size(); ++k) {
+            std::array<f64, 3>& row = axis->alongRows[i * lifeGrid_.size() + k];
+            row[1] /= factor;
+            row[2] *= std::abs(factor);
         }
     }
+    ReadAsDraw(motion_.birthVelocity, births, options_.tolerance);
 }
 
 void LayerClassifier::NotePositionReads() {

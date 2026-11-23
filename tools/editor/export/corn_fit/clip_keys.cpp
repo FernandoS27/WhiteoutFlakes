@@ -182,9 +182,15 @@ void KeyBirths(cross::Sc2ParticleSpec& spec, const Births& births,
                 }
             }
         } else if (play.starts) {
-            if (births.delay > 0.0)
+            // An endless rate that starts past the clip's end starts on its
+            // last key: held there, the clip keeps the effect running, as
+            // the source's runs on whatever its host plays.
+            const f64 from = births.lasts > 0.0 || !(births.rate > 0.0f)
+                                 ? births.delay
+                                 : std::min<f64>(births.delay, play.seconds);
+            if (from > 0.0)
                 base.emplace_back(0.0, 0.0f);
-            base.emplace_back(births.delay, births.rate);
+            base.emplace_back(from, births.rate);
             if (births.lasts > 0.0)
                 base.emplace_back(births.delay + births.lasts, 0.0f);
         } else if (play.after > 0.0f && births.lasts > 0.0) {
@@ -319,6 +325,29 @@ void KeyLife(cross::Sc2BakedSprite& sprite, const LayerFit::Life& life,
         }
         sprite.path.emplace_back(clipIndex, std::move(track));
     }
+}
+
+void KeyBorn(cross::Sc2BakedSprite& sprite, const Births& births,
+             const std::vector<ClipPlay>& clips) {
+    sprite.born.clear();
+    for (u32 clipIndex = 0; clipIndex < clips.size(); ++clipIndex) {
+        const ClipPlay& play = clips[clipIndex];
+        if (play.global)
+            continue;
+        u64 before = 0;
+        std::vector<f32> times;
+        for (const auto& [at, count] : FiredIn(births, play, before))
+            if (count > 0 && at < play.seconds - kClipSlack)
+                times.push_back(static_cast<f32>(std::max(at, 0.0)));
+        std::sort(times.begin(), times.end());
+        times.erase(std::unique(times.begin(), times.end()), times.end());
+        for (const f32 at : times)
+            sprite.born.emplace_back(clipIndex, at);
+        if (times.empty() &&
+            std::find(sprite.hidden.begin(), sprite.hidden.end(), clipIndex) == sprite.hidden.end())
+            sprite.hidden.push_back(clipIndex);
+    }
+    std::sort(sprite.hidden.begin(), sprite.hidden.end());
 }
 
 void KeyVanish(cross::Sc2ParticleSpec& spec, const LayerFit::Life& life,

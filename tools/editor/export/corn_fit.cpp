@@ -14,7 +14,11 @@ EffectFit FitEffect(const corn_read::EffectModel& source, const FitOptions& opti
     PlanFlight(fx);
     FitLayers(fx);
     RefitUnridden(fx);
+    BakeLives(fx);
+    RideLives(fx);
+    BakeRates(fx);
     FollowHeads(fx);
+    LiveHeads(fx);
     LayTrails(fx);
     MeetEulerStep(fx);
     return Gather(fx);

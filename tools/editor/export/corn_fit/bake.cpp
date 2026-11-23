@@ -140,6 +140,28 @@ bool KeepsWorldAxes(const corn_read::EffectModel& model, const corn_read::Layer&
                        [&](const std::string& f) { return stays(f, false); });
 }
 
+void KeepAxes(const corn_read::EffectModel& model, const corn_read::Layer& layer, BakePlan& plan) {
+    if (!plan.reading.followsEmitter)
+        return;
+    std::vector<std::string> placed, axes;
+    for (const corn_read::Renderer& renderer : layer.renderers) {
+        if (!renderer.enabled)
+            continue;
+        const DrawnFields drawnFields = DrawnBy(renderer);
+        placed.push_back(drawnFields.position);
+        if (renderer.billboardMode == corn_read::kBillboardAxisQuad ||
+            renderer.billboardMode == corn_read::kBillboardAxisSpheroid ||
+            renderer.billboardMode == corn_read::kBillboardPlaneAligned)
+            for (const std::string* a : {&drawnFields.axis0, &drawnFields.axis1})
+                if (!a->empty())
+                    axes.push_back(*a);
+    }
+    if (KeepsWorldAxes(model, layer, placed)) {
+        plan.worldAxes = KeepsWorldAxes(model, layer, placed, axes);
+        plan.axesTurn = !plan.worldAxes;
+    }
+}
+
 std::optional<BakePlan> PlanBake(const corn_read::EffectModel& model, const corn_read::Layer& layer,
                                  const std::array<f32, 4>& playedTeam, f64 speed,
                                  std::string* why) {
@@ -246,28 +268,7 @@ std::optional<BakePlan> PlanBake(const corn_read::EffectModel& model, const corn
                 if (loop > kBakeLongest)
                     return std::nullopt;
     }
-    // A place that keeps the world's axes, as a head's (P3.3); a plane's or
-    // an axis's axes must keep them too, or the quad would stop turning with
-    // its host.
-    if (plan.reading.followsEmitter) {
-        std::vector<std::string> placed, axes;
-        for (const corn_read::Renderer& renderer : layer.renderers) {
-            if (!renderer.enabled)
-                continue;
-            const DrawnFields drawnFields = DrawnBy(renderer);
-            placed.push_back(drawnFields.position);
-            if (renderer.billboardMode == corn_read::kBillboardAxisQuad ||
-                renderer.billboardMode == corn_read::kBillboardAxisSpheroid ||
-                renderer.billboardMode == corn_read::kBillboardPlaneAligned)
-                for (const std::string* a : {&drawnFields.axis0, &drawnFields.axis1})
-                    if (!a->empty())
-                        axes.push_back(*a);
-        }
-        if (KeepsWorldAxes(model, layer, placed)) {
-            plan.worldAxes = KeepsWorldAxes(model, layer, placed, axes);
-            plan.axesTurn = !plan.worldAxes;
-        }
-    }
+    KeepAxes(model, layer, plan);
     // The team's colour, field by field (P1.2): read white and blue, a colour
     // is the team's times its own where each reading is the white one times
     // its team; otherwise read lane by lane, as `TeamTimes`.
@@ -385,6 +386,46 @@ std::optional<BakePlan> PlanBake(const corn_read::EffectModel& model, const corn
     return plan;
 }
 
+namespace {
+
+/// What the ledger says of how long a bake of @p plan lives: @p still, no
+/// stream of it moves; else on loops of @p loops.
+void SayLifetime(const BakePlan& plan, bool still, const std::string& loops, bool flies,
+                 const std::function<void(std::string)>& ledger) {
+    const corn_dag::BakeReading& reading = plan.reading;
+    if (plan.lives > 0.0) {
+        SayLives(plan, ledger);
+        return;
+    }
+    if (plan.rated > 0.0) {
+        SayRates(plan, loops, ledger);
+        return;
+    }
+    if (plan.slots)
+        SaySlots(plan, loops, flies, ledger);
+    else
+        ledger("lifetime: lives until killed: " + std::to_string(plan.kept) +
+               (still ? std::string(" baked as still quads on bones (D§12.4)")
+                                : " baked as quads on bones, keyed over global loops of " + loops +
+                                      " (D§12.4)"));
+    bool intro = false, killed = false;
+    for (const corn_dag::BakeReading::Particle& particle : reading.particles) {
+        intro = intro || (particle.intro && !plan.slots);
+        killed = killed || particle.killedOnStop;
+    }
+    if (intro)
+        ledger("lifetime: its first seconds are not its loop: they are lost, the loop plays from "
+               "the start");
+    ledger(killed ? "lifetime: killed at the stop: hidden in the clips the guide has the effect "
+                    "off in, its fade lost"
+                  : "lifetime: never killed in the source: hidden in the clips the guide has the "
+                    "effect off in");
+    if (plan.late > kBornLate)
+        ledger("spawn timing: born late in the source: the bake shows it from the start");
+}
+
+} // namespace
+
 LayerFit BakeSprites(const corn_read::Layer& layer,
                      const std::vector<const corn_read::Renderer*>& billboards,
                      const BakePlan& plan, const std::function<void(std::string)>& ledger) {
@@ -437,7 +478,7 @@ LayerFit BakeSprites(const corn_read::Layer& layer,
     };
     std::vector<f32> periods;
     f64 hueOff = 0.0;
-    bool cellMoves = false, clamped = false;
+    bool cellMoves = false, clamped = false, flies = false;
     for (const corn_read::Renderer* renderer : billboards) {
         const DrawnFields drawnFields = DrawnBy(*renderer);
         const i32 position = column(drawnFields.position), size = column(drawnFields.size),
@@ -648,6 +689,10 @@ LayerFit BakeSprites(const corn_read::Layer& layer,
                 renderer->softParticles ? std::max(renderer->softDistance, 0.0f) : 0.0f;
             sprite.look.teamGlow = plan.team && color >= 0 &&
                                    plan.teamFields[static_cast<std::size_t>(color)].has_value();
+            if (plan.slots && position >= 0)
+                sprite.lays = SlotLays(reading, particle, static_cast<std::size_t>(position),
+                                       plan.loopLives);
+            flies = flies || !sprite.lays.keys.empty();
             fit.sprites.push_back(std::move(sprite));
         }
     }
@@ -668,24 +713,7 @@ LayerFit BakeSprites(const corn_read::Layer& layer,
                    "source's a disc");
             break;
         }
-    ledger("lifetime: lives until killed: " + std::to_string(plan.kept) +
-           (periods.empty()
-                ? std::string(" baked as still quads on bones (D§12.4)")
-                : " baked as quads on bones, keyed over global loops of " + loops + " (D§12.4)"));
-    bool intro = false, killed = false;
-    for (const corn_dag::BakeReading::Particle& particle : reading.particles) {
-        intro = intro || particle.intro;
-        killed = killed || particle.killedOnStop;
-    }
-    if (intro)
-        ledger("lifetime: its first seconds are not its loop: they are lost, the loop plays from "
-               "the start");
-    ledger(killed ? "lifetime: killed at the stop: hidden in the clips the guide has the effect "
-                    "off in, its fade lost"
-                  : "lifetime: never killed in the source: hidden in the clips the guide has the "
-                    "effect off in");
-    if (plan.late > kBornLate)
-        ledger("spawn timing: born late in the source: the bake shows it from the start");
+    SayLifetime(plan, periods.empty(), loops, flies, ledger);
     if (!reading.followsEmitter)
         ledger("position: the source's stay where they are born; the bake follows its host");
     if (plan.worldAxes)
@@ -729,7 +757,7 @@ LayerFit HeadSprites(const corn_read::Layer& layer, const BakePlan& plan,
         return plan.worldAxes ? BakeFramed(y, -x, z) : BakeFramed(x, y, z);
     };
     std::vector<f32> periods;
-    bool intro = false;
+    bool intro = false, flies = false;
     for (std::size_t column = 0; column < reading.fields.size(); ++column)
         for (const corn_dag::BakeReading::Particle& particle : reading.particles) {
             cross::Sc2BakedSprite sprite;
@@ -748,6 +776,9 @@ LayerFit HeadSprites(const corn_read::Layer& layer, const BakePlan& plan,
                 sprite.arm = framed(particle.arm[column][0], particle.arm[column][1], 0.0);
             }
             intro = intro || particle.intro;
+            if (plan.slots)
+                sprite.lays = SlotLays(reading, particle, column, plan.loopLives);
+            flies = flies || !sprite.lays.keys.empty();
             fit.sprites.push_back(std::move(sprite));
         }
     std::sort(periods.begin(), periods.end());
@@ -761,19 +792,7 @@ LayerFit HeadSprites(const corn_read::Layer& layer, const BakePlan& plan,
         loops += one;
     }
     if (plan.slots) {
-        char alive[96];
-        std::snprintf(alive, sizeof alive,
-                      " slot(s) for the %.1f the source keeps alive, each laying %.2f of a head's",
-                      plan.alive, plan.alive / std::max(1u, plan.kept));
-        ledger("lifetime: lives and dies, drawing nothing, and turns about the effect's z: " +
-               std::to_string(plan.kept) + alive +
-               "; each a head born again where it dies, keyed as bones its riders ride in the "
-               "world, over global loops of " +
-               loops + " (D§12.3)");
-        ledger("frame: StarCraft II's trail link would lay its children in its spinning bone's "
-               "space, unturned: the slots' riders take its place");
-        ledger("spawn timing: its heads' births and the effect's stop: each slot lives on its "
-               "loop, the source's heads born one by one and living on past the stop are lost");
+        SaySlots(plan, loops, flies, ledger);
     } else {
         ledger("lifetime: lives until killed, drawing nothing: " + std::to_string(plan.kept) +
                " head(s) keyed as bones its riders ride" +

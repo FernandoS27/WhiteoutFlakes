@@ -3,6 +3,7 @@
 
 #include "layer_draft.h"
 
+#include "beam.h"
 #include "shape_fit.h"
 #include "stream_use.h"
 
@@ -41,8 +42,10 @@ bool PlanFrame(LayerDraft& d) {
     // A path off by under `kPathErrorSaid` of its travel is not said; one off
     // by over `kTau` has no law within Rule A.
     constexpr f64 kPathErrorSaid = 1e-3;
-    if (const f64 pathError = reading.motion.pathError;
-        reading.motion.pathRead && pathError > kPathErrorSaid) {
+    if (!reading.motion.beam.axis.empty()) {
+        SayBeam(reading.motion, ledger);
+    } else if (const f64 pathError = reading.motion.pathError;
+               reading.motion.pathRead && pathError > kPathErrorSaid) {
         char line[192];
         std::snprintf(line, sizeof(line),
                       "motion: no field moves the position: its path as a launch under a drag "
@@ -125,10 +128,18 @@ bool PlanFrame(LayerDraft& d) {
         if (worldAxes && asRead.positionFrame == corn_dag::FrameUse::Turns)
             ledger("shape: turns with the host in the source; keeps the world's axes");
     }
-    motion = TurnedBack(TurnedBack(reading.motion,
-                                   reading.motion.positionFrame == corn_dag::FrameUse::World,
-                                   reading.motion.velocityFrame == corn_dag::FrameUse::World),
-                        true, true);
+    // A place a spatial layer hands is the world's, and what a birth that
+    // reads no emitter adds to it keeps the world's axes, though its frame
+    // reads as neither: turned as a velocity drawn in them is, or one along
+    // its place (a burst closing on its head) would leave it.
+    const bool placedInWorld =
+        reading.motion.spatial && reading.motion.positionFrame == corn_dag::FrameUse::Other &&
+        (reading.motion.birthPosition.depends & corn_dag::kEmitter) == 0;
+    motion = TurnedBack(
+        TurnedBack(reading.motion,
+                   reading.motion.positionFrame == corn_dag::FrameUse::World || placedInWorld,
+                   reading.motion.velocityFrame == corn_dag::FrameUse::World),
+        true, true);
     return true;
 }
 

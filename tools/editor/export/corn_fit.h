@@ -153,7 +153,9 @@ struct LayerFit {
     std::vector<::whiteout::models::cross::Sc2BakedSprite> sprites;
     /// A head that lives and dies (D§12.3), beside each sprite: its place a
     /// step apart over one life, the first a step past its birth, and when
-    /// it is born; `KeyLife` keys it per clip.
+    /// it is born; `KeyLife` keys it per clip. A drawn layer baked life by
+    /// life (D§12.4) holds its births alone, its streams on the sprite
+    /// (`KeyBorn`).
     struct Life {
         std::vector<Vector3f> places;
         f64 step = corn_dag::kFrame;
@@ -531,6 +533,12 @@ RibbonOf(const ::whiteout::models::cross::Sc2ParticleSpec& spec, std::string& wh
 /// each of @p clips, a life from each birth `KeyBirths` would squirt there,
 /// cut where the next starts; its first place before, its last after.
 void KeyLife(::whiteout::models::cross::Sc2BakedSprite& sprite, const LayerFit::Life& life,
+             const std::vector<ClipPlay>& clips);
+
+/// When a quad that lives and dies is born in each of @p clips
+/// (`Sc2BakedSprite::born`): each birth `KeyBirths` would squirt there for
+/// @p births. A clip none is born in joins those it is hidden in.
+void KeyBorn(::whiteout::models::cross::Sc2BakedSprite& sprite, const Births& births,
              const std::vector<ClipPlay>& clips);
 
 /// A rider's material keys for its head's @p life (`Ride::vanishes`): shown

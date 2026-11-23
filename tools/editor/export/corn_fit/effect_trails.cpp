@@ -45,6 +45,7 @@ struct TrailLaid {
     bool ownHeads;            ///< Its heads cross, and lay it themselves.
     f64 off;                  ///< How far off its head's place it is born.
     bool spaces;              ///< Its heads' space is not its own in the source.
+    const std::string& slots; ///< Why its heads are no slots (`PlanSlots`).
     bool turned;              ///< Its launch has a direction.
     f64 asked;                ///< What its heads ask for, a second.
 };
@@ -53,9 +54,6 @@ struct TrailLaid {
 constexpr f64 kOffsetTolerance = 1e-3;
 /// StarCraft II queues at most 128 for a child between its updates.
 constexpr f64 kTrailQueue = 128.0;
-/// Heads that live under this many steps at 30 a second lay their trail in
-/// as many clumps (the Hero Farseer's club glow, 0.06 s).
-constexpr f64 kFewestTrailSteps = 3.0;
 
 /// What the ledger says of @p laid, each line through @p note.
 template <class Note>
@@ -97,7 +95,8 @@ void NoteTrail(const TrailLaid& laid, const Note& note) {
         note(line);
     }
     if (laid.spaces)
-        note("frame: laid in its heads' space, which is not its own in the source");
+        note("frame: laid in its heads' space, which is not its own in the source" +
+             (laid.slots.empty() ? std::string() : "; its heads are no slots: " + laid.slots));
     if (laid.turned)
         note("velocity: StarCraft II scales a trail child's launch axis by axis by a random "
              "direction");
@@ -329,7 +328,7 @@ void LayTrails(EffectDraft& fx) {
         // Its own reading's lines, and the trail's.
         lines = std::move(pairing.trail.ledger);
         NoteTrail({headName, pairing.rate, pairing.relay, pairing.share, pairing.first, twins,
-                   own != nullptr, off, spaces, turned, asked},
+                   own != nullptr, off, spaces, fx.slotWhy[pairing.head], turned, asked},
                   note);
         each[pairing.child].layers.front() = std::move(out);
     }

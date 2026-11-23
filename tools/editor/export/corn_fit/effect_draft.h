@@ -31,10 +31,13 @@ struct EffectDraft {
     // ---- The plan: read-only once layers are fitted ------------------------
     /// The relays drawn layers are spawned through (P3.3), by event slot.
     std::vector<std::optional<Relayed>> relayed;
-    /// The layers the bake takes (D§12.4), by layer.
+    /// The layers the bake takes (D§12.4), by layer. `BakeLives` adds those
+    /// it bakes life by life, for what they spawn (`RideLives`).
     std::vector<std::optional<BakePlan>> bakes;
     /// Why it takes no head offered it.
     std::vector<std::string> bakeWhy;
+    /// Per layer: why a head that lays a trail is no slots (`PlanSlots`).
+    std::vector<std::string> slotWhy;
     /// The speed its trails are read at, in sim units a second, and whether
     /// the host flies (`PlanFlight`).
     f64 nominal = 0.0;
@@ -97,9 +100,22 @@ void FitLayers(EffectDraft& fx);
 /// A layer riding heads that draw nothing whose riding reading does not
 /// cross, read as before their bake (D§12.3): where its heads are.
 void RefitUnridden(EffectDraft& fx);
+/// A drawn layer no record carries, of few particles born at set times that
+/// live and die, baked life by life (D§12.4): quads keyed per clip.
+void BakeLives(EffectDraft& fx);
+/// What a layer baked life by life spawns (D§7.4): on its quads' place
+/// bones, laid from each quad's birth to its death.
+void RideLives(EffectDraft& fx);
+/// A drawn layer no record carries, born at a steady rate, baked as quads
+/// that each live one sampled life again and again on a loop they share
+/// (D§12.4).
+void BakeRates(EffectDraft& fx);
 /// Followers of heads that live and die (D§12.3, P3.3) on those heads' keyed
 /// bones.
 void FollowHeads(EffectDraft& fx);
+/// Heads born once together that lay a trail (D§12.3): bones keyed per clip
+/// over their life, their riders laid from their birth to their death.
+void LiveHeads(EffectDraft& fx);
 /// Trail children (D§7.4, P2.5) behind the heads that lay them.
 void LayTrails(EffectDraft& fx);
 /// Every record StarCraft II steps by Euler, set for that step (D§9.1, H6).

@@ -3388,16 +3388,19 @@ void ModelLoader::UploadStagedGeosets(Actor& mi) {
         }
     }
 
-    // A `.wem` spawn's geosets carry the document's own levels, which are only
-    // ever 0 and `wem::kAllLods`.
+    // Warcraft III's `HasLODs`: the levels are a ladder the draw switches along
+    // only when 1, 2 and 3 each hold as many geosets as level 0. The game draws
+    // any other model at level 0 from every distance, so a file with levels for
+    // some of its geosets alone still shows the rest. A `.wem` spawn's geosets
+    // carry the document's own levels, which are only ever 0 and `wem::kAllLods`.
     static_assert(kGeosetAllLods == ::whiteout::models::wem::kAllLods);
-    mi.render.hasLods = false;
+    u32 perLevel[4] = {};
     for (const auto& g : mi.render.gpuGeosets) {
-        if (g.lod != 0 && g.lod != kGeosetAllLods) {
-            mi.render.hasLods = true;
-            break;
-        }
+        if (g.lod < 4)
+            ++perLevel[g.lod];
     }
+    mi.render.hasLods = !mi.render.gpuGeosets.empty() && perLevel[1] == perLevel[0] &&
+                        perLevel[2] == perLevel[0] && perLevel[3] == perLevel[0];
     // A host can hide geosets by id before they are uploaded.
     mi.render.ApplyViewHidden();
 }

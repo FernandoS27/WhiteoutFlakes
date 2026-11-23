@@ -347,14 +347,22 @@ std::optional<Recording> RecordSc2(std::span<const u8> m3, const Sc2RecordOption
             }
             const f32 colourScale = drivenScale(multiplies[k][0], rests[k][0]);
             const f32 coverageScale = drivenScale(multiplies[k][1], rests[k][1]);
-            std::vector<rp::sc2::InspectedParticle> live;
-            std::vector<renderer::Vertex> quads;
-            emitters[k]->InspectBuildSc2(view, live, &quads);
             // A tail's quad as drawn (six corners each, `BuildQuads`): its
             // centre, which a Trail draws behind the particle, and its length
-            // along the velocity, as the cornflakes recorder's Axis0.
+            // along the velocity, as the cornflakes recorder's Axis0. A
+            // Pinned quad runs from where its particle was born, the first
+            // point of its path, to where it is: read off those, as its
+            // corners have no width seen end on, which this camera sees
+            // every upright one.
             const rp::sc2::InstanceType type =
                 rp::sc2::InstanceTypeOf(emitters[k]->Desc().sc2.look.instanceType);
+            std::vector<rp::sc2::InspectedParticle> live;
+            std::vector<renderer::Vertex> quads;
+            std::vector<Vector3f> paths;
+            emitters[k]->InspectBuildSc2(view, live, &quads,
+                                         type == rp::sc2::InstanceType::Pinned ? &paths : nullptr);
+            const bool pinned = type == rp::sc2::InstanceType::Pinned &&
+                                paths.size() == rp::sc2::kInspectPathSamples * live.size();
             const bool tails =
                 (type == rp::sc2::InstanceType::Tail || type == rp::sc2::InstanceType::Trail) &&
                 quads.size() == 6 * live.size();
@@ -382,6 +390,14 @@ std::optional<Recording> RecordSc2(std::span<const u8> m3, const Sc2RecordOption
                     }
                     set(Stream::Position, centre);
                     set(Stream::Axis0, axis);
+                }
+                if (pinned) {
+                    const Vector3f& born = paths[rp::sc2::kInspectPathSamples * i];
+                    set(Stream::Position, {0.5f * (born.x + p.position.x),
+                                           0.5f * (born.y + p.position.y),
+                                           0.5f * (born.z + p.position.z), 0.0f});
+                    set(Stream::Axis0, {p.position.x - born.x, p.position.y - born.y,
+                                        p.position.z - born.z, 0.0f});
                 }
                 set(Stream::Size, {p.size, 0.0f, 0.0f, 0.0f});
                 set(Stream::Color,

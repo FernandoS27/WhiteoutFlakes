@@ -258,11 +258,24 @@ void PlanNode(HostPlan& host, u32 index) {
         plan.fit = &knownFramed->second;
     }
     // A spawner born a frame or two after its root (B4) is no delay a
-    // clip that runs it on would miss.
-    for (const LayerFit& layer : plan.fit->layers)
-        for (const Births& births : layer.births)
-            plan.once = plan.once || (!births.squirts.empty() && !births.first) ||
-                        births.delay - births.lead > kLate || births.lasts > 0.0;
+    // clip that runs it on would miss. What rides a head is born as its
+    // records are, and a head that lives and dies is born once too.
+    const auto once = [&](const Births& births) {
+        plan.once = plan.once || (!births.squirts.empty() && !births.first) ||
+                    births.delay - births.lead > kLate || births.lasts > 0.0;
+    };
+    for (const LayerFit& layer : plan.fit->layers) {
+        std::for_each(layer.births.begin(), layer.births.end(), once);
+        for (const LayerFit::Ride& ride : layer.riding) {
+            std::for_each(ride.births.begin(), ride.births.end(), once);
+            std::for_each(ride.strips.begin(), ride.strips.end(), once);
+        }
+        for (const LayerFit::Life& life : layer.lives)
+            once(life.births);
+    }
+    for (const LayerFit& head : plan.fit->heads)
+        for (const LayerFit::Life& life : head.lives)
+            once(life.births);
 }
 
 } // namespace

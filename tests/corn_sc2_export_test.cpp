@@ -32,6 +32,8 @@
 #include "renderer/effect_record/sc2_record.h"
 #include "renderer/particle/particle_adapters.h"
 #include "renderer/particle/sc2/sc2_kernels_build.h"
+#include "renderer/ribbon/ribbon_stages_sc2.h"
+#include "renderer/sc2/sc2_element.h"
 #include "whiteout/flakes/content_ref.h"
 #include "whiteout/flakes/pose_request.h"
 #include "whiteout/flakes/util/path_utf8.h"
@@ -2474,6 +2476,168 @@ TEST_CASE("corn_sc2: hero_glow, born once and never killed, crosses as quads bak
     }
 }
 
+// Rejuvenation's glows (D§12.4): fifteen born a second, each swinging out
+// from its target and back as it turns about it, for one to two seconds. No
+// law of motion draws that way, so no record carried them. Baked birth by
+// birth: as many quads as one loop births, each a sampled life from its own
+// birth there, dead until it comes round again.
+TEST_CASE("corn_sc2: glows born at a rate on a way no law draws bake birth by birth",
+          "[cornsc2][g3][casc]") {
+    std::string skip;
+    const std::vector<u8> pkb =
+        FromStorage("abilities/spells/nightelf/rejuvenation/rejuvenationtarget.pkb", skip,
+                    Wc3ArtTier::Reforged);
+    if (!skip.empty())
+        SKIP(skip);
+    REQUIRE_FALSE(pkb.empty());
+    const corn_read::ReadResult read = corn_read::ReadEffect(pkb);
+    INFO(read.error);
+    REQUIRE(read.model);
+    corn_fit::FitOptions options;
+    options.clips = {{30.0f}};
+    const corn_fit::EffectFit fit = corn_fit::FitEffect(*read.model, options);
+    std::string ledger;
+    for (const corn_fit::LedgerLine& l : fit.ledger)
+        ledger += "\n  " + l.layer + ": " + l.what;
+    INFO("ledger:" << ledger);
+    const corn_fit::LayerFit* glows = nullptr;
+    for (const corn_fit::LayerFit& l : fit.layers)
+        if (l.layer == "FlareBW2")
+            glows = &l;
+    REQUIRE(glows != nullptr);
+    CHECK(glows->particles.empty());
+    CHECK(glows->lives.empty());
+    const std::size_t count = glows->sprites.size();
+    REQUIRE(count >= 28);
+    REQUIRE(count <= 32);
+    CHECK(ledger.find("FlareBW2: lifetime: lives and dies, born 15.0 a second") !=
+          std::string::npos);
+    for (const corn_fit::LedgerLine& l : fit.ledger)
+        if (l.layer == "FlareBW2")
+            CHECK(l.what.find(": not carried") == std::string::npos);
+
+    // One loop for all, the longest life (two seconds) and its dead steps
+    // long; each quad dead for a part of it, their births a birth apart.
+    const f32 period = glows->sprites.front().size.period;
+    const std::size_t steps = glows->sprites.front().size.keys.size();
+    CHECK(period >= 2.0f);
+    CHECK(period <= 2.3f);
+    REQUIRE(steps > 2);
+    std::vector<std::size_t> bornAt;
+    f64 alive = 0.0;
+    for (const cross::Sc2BakedSprite& sprite : glows->sprites) {
+        CHECK(sprite.size.period == period);
+        CHECK(sprite.position.period == period);
+        REQUIRE(sprite.size.keys.size() == steps);
+        REQUIRE(sprite.brightness.keys.size() == steps);
+        std::size_t lived = 0, born = steps;
+        for (std::size_t k = 0; k < steps; ++k) {
+            // Alive, a glow is lit (its size ends on 0); dead, it is neither
+            // lit nor sized.
+            const bool on = sprite.brightness.keys[k] > 0.0f;
+            lived += on ? 1 : 0;
+            if (on && !(sprite.brightness.keys[(k + steps - 1) % steps] > 0.0f))
+                born = k;
+            if (!on)
+                CHECK(sprite.size.keys[k].x == 0.0f);
+        }
+        // A life of one to two seconds, and two dead steps at the least.
+        CHECK(lived >= 28);
+        CHECK(lived + 2 <= steps);
+        REQUIRE(born < steps);
+        bornAt.push_back(born);
+        alive += static_cast<f64>(lived) / static_cast<f64>(steps);
+    }
+    std::sort(bornAt.begin(), bornAt.end());
+    for (std::size_t i = 0; i + 1 < bornAt.size(); ++i) {
+        CHECK(bornAt[i + 1] > bornAt[i]);
+        CHECK(bornAt[i + 1] - bornAt[i] <= 3);
+    }
+    // As many alive at once as the source keeps: 15 a second for 1.5 s.
+    INFO(alive << " alive at once");
+    CHECK(std::abs(alive - 22.5) <= 2.0);
+
+    // Recorded in both runtimes past the first lives: as many show, as far
+    // from the emitter and as large.
+    cross::Sc2CornCrossing crossing;
+    crossing.sprites = glows->sprites;
+    mdx::Model host = SkeletonHost();
+    host.cornEmitters[0].path = "rejuvenationtarget.pkb";
+    const std::vector<u8> m3bytes = ExportHost(host, [&](const wem::Document& staged) {
+        std::vector<cross::Sc2CornCrossing> out;
+        for (u32 n = 0; n < staged.models[0].nodes.size(); ++n)
+            if (staged.models[0].nodes.nodes[n].kind == wem::NodeKind::Wc3CornEmitter) {
+                cross::Sc2CornCrossing c = crossing;
+                c.node = n;
+                out.push_back(std::move(c));
+            }
+        return out;
+    });
+    const std::optional<er::Recording> source = RecordSource(pkb, 1);
+    REQUIRE(source);
+    const std::optional<er::Recording> exported = RecordExport(m3bytes, 1);
+    REQUIRE(exported);
+    REQUIRE(exported->layers.size() == count);
+    std::size_t a = 0;
+    while (a < read.model->layers.size() && read.model->layers[a].name != "FlareBW2")
+        ++a;
+    REQUIRE(a < source->layers.size());
+    struct Seen {
+        f64 shown = 0.0, far = 0.0, size = 0.0;
+        u32 frames = 0;
+    };
+    // From the effect's place, which the source's frame gives (the export's
+    // is its model's, the node's pivot below it).
+    const auto note = [](Seen& seen, const er::Frame& frame, const er::Particle& p) {
+        f64 off = 0.0;
+        for (int k = 0; k < 3; ++k)
+            off += std::pow(p[er::Stream::Position][k] - frame.emitter[k][3], 2.0);
+        seen.shown += 1.0;
+        seen.far += std::sqrt(off);
+        seen.size += p[er::Stream::Size][0];
+    };
+    Seen theirs, ours;
+    constexpr std::size_t kSettled = 90;
+    for (std::size_t f = kSettled; f < source->frames.size() && f < exported->frames.size(); ++f) {
+        for (const er::Particle& p : source->frames[f].layers[a].particles)
+            note(theirs, source->frames[f], p);
+        for (const er::LayerFrame& layer : exported->frames[f].layers)
+            for (const er::Particle& p : layer.particles)
+                if (p[er::Stream::Size][0] > 1e-4f)
+                    note(ours, source->frames[f], p);
+        ++theirs.frames;
+        ++ours.frames;
+    }
+    REQUIRE(theirs.frames > 100);
+    REQUIRE(theirs.shown > 0.0);
+    REQUIRE(ours.shown > 0.0);
+    const f64 theirCount = theirs.shown / theirs.frames, ourCount = ours.shown / ours.frames;
+    const f64 theirFar = theirs.far / theirs.shown, ourFar = ours.far / ours.shown;
+    const f64 theirSize = theirs.size / theirs.shown, ourSize = ours.size / ours.shown;
+    INFO("the source shows " << theirCount << " a frame, " << theirFar << " from the emitter, "
+                             << theirSize << " large; the export " << ourCount << ", " << ourFar
+                             << ", " << ourSize);
+    CHECK(std::abs(ourCount - theirCount) <= 0.1 * theirCount + 1.0);
+    CHECK(std::abs(ourFar - theirFar) <= 0.25 * theirFar);
+    CHECK(std::abs(ourSize - theirSize) <= 0.2 * theirSize);
+
+    // A layer that walks an atlas over its life is no quad's, which draws one
+    // cell: the Spawning Grounds' liquid stays as it was.
+    const std::vector<u8> liquid = FromStorage("buildings/naga/spawninggrounds/sg_work.pkb", skip);
+    REQUIRE_FALSE(liquid.empty());
+    const corn_read::ReadResult walked = corn_read::ReadEffect(liquid);
+    REQUIRE(walked.model);
+    u32 refused = 0;
+    for (const corn_read::Layer& layer : walked.model->layers)
+        if (layer.name == "FBLiquidBW8x8") {
+            std::string why;
+            CHECK_FALSE(corn_fit::PlanRates(*walked.model, layer, &why));
+            CHECK(why == "its atlas cell changes over its life");
+            ++refused;
+        }
+    CHECK(refused == 1);
+}
+
 TEST_CASE("corn_sc2: a colour the team reaches other than as a factor shows the team's",
           "[cornsc2][casc]") {
     // The Lich's hand channel pushes the team's saturation up
@@ -2724,6 +2888,398 @@ TEST_CASE("corn_sc2: massteleportto's runes bake with their trails riding each",
             CHECK(gap <= 0.15);
         }
     }
+}
+
+// A bake of lives (D§12.4): Resurrection's runes are one particle born once,
+// drawn by four billboards that circle up a helix for five seconds and die,
+// the same way every time. No law of motion draws that path, so no record
+// carries it: baked life by life, four quads whose streams are one life long,
+// keyed in the clip from the birth and hidden once it is over. G3: the first
+// quad (the one the source records) frame by frame over its life.
+TEST_CASE("corn_sc2: runes born once that circle up a helix bake life by life",
+          "[cornsc2][g3][casc]") {
+    std::string skip;
+    const std::vector<u8> pkb = FromStorage("abilities/spells/human/resurrect/resurrectcaster.pkb",
+                                            skip, Wc3ArtTier::Reforged);
+    if (!skip.empty())
+        SKIP(skip);
+    REQUIRE_FALSE(pkb.empty());
+    const corn_read::ReadResult read = corn_read::ReadEffect(pkb);
+    INFO(read.error);
+    REQUIRE(read.model);
+    corn_fit::FitOptions options;
+    options.clips = {{30.0f}};
+    const corn_fit::EffectFit fit = corn_fit::FitEffect(*read.model, options);
+    std::string ledger;
+    for (const corn_fit::LedgerLine& l : fit.ledger)
+        ledger += "\n  " + l.layer + ": " + l.what;
+    INFO("ledger:" << ledger);
+    const corn_fit::LayerFit* runes = nullptr;
+    for (const corn_fit::LayerFit& l : fit.layers)
+        if (l.layer == "RuneTeleportYellow2x2")
+            runes = &l;
+    REQUIRE(runes != nullptr);
+    CHECK(runes->particles.empty());
+    REQUIRE(runes->sprites.size() == 4);
+    REQUIRE(runes->lives.size() == 4);
+    CHECK(ledger.find("RuneTeleportYellow2x2: lifetime: lives and dies, born at set times") !=
+          std::string::npos);
+    CHECK(ledger.find("RuneTeleportYellow2x2: motion") != std::string::npos);
+    for (const corn_fit::LedgerLine& l : fit.ledger)
+        if (l.layer == "RuneTeleportYellow2x2")
+            CHECK(l.what.find(": not carried") == std::string::npos);
+
+    // Exported as CrossCorn assembles a node's sprites: born once in Stand.
+    cross::Sc2CornCrossing crossing;
+    for (std::size_t k = 0; k < runes->sprites.size(); ++k) {
+        cross::Sc2BakedSprite sprite = runes->sprites[k];
+        CHECK_THAT(sprite.life, Catch::Matchers::WithinAbs(5.0, 0.1));
+        corn_fit::KeyBorn(sprite, runes->lives[k].births, options.clips);
+        REQUIRE(sprite.born.size() == 1);
+        CHECK(sprite.born.front().first == 0u);
+        CHECK(sprite.born.front().second <= 0.1f);
+        CHECK(sprite.hidden.empty());
+        crossing.sprites.push_back(std::move(sprite));
+    }
+    mdx::Model host = SkeletonHost();
+    host.cornEmitters[0].path = "resurrectcaster.pkb";
+    const std::vector<u8> m3bytes = ExportHost(host, [&](const wem::Document& staged) {
+        std::vector<cross::Sc2CornCrossing> out;
+        for (u32 n = 0; n < staged.models[0].nodes.size(); ++n)
+            if (staged.models[0].nodes.nodes[n].kind == wem::NodeKind::Wc3CornEmitter) {
+                cross::Sc2CornCrossing c = crossing;
+                c.node = n;
+                out.push_back(std::move(c));
+            }
+        return out;
+    });
+    const std::optional<er::Recording> source = RecordSource(pkb, 1);
+    REQUIRE(source);
+    const std::optional<er::Recording> exported = RecordExport(m3bytes, 1);
+    REQUIRE(exported);
+    REQUIRE(exported->layers.size() == crossing.sprites.size());
+    REQUIRE(source->layers.size() == read.model->layers.size());
+    std::size_t a = 0;
+    while (a < read.model->layers.size() && read.model->layers[a].name != "RuneTeleportYellow2x2")
+        ++a;
+    REQUIRE(a < source->layers.size());
+
+    // The rune's first quad against its particle, each frame both draw it.
+    f64 sizePeak = 1e-6, travel = 0.0, worstPlace = 0.0, worstSize = 0.0;
+    u32 both = 0, apart = 0, after = 0;
+    for (const er::Frame& frame : source->frames)
+        for (const er::Particle& p : frame.layers[a].particles)
+            sizePeak = std::max<f64>(sizePeak, p[er::Stream::Size][0]);
+    std::string places;
+    for (std::size_t f = 0; f < source->frames.size() && f < exported->frames.size(); ++f) {
+        const er::Frame& fs = source->frames[f];
+        const er::Frame& fe = exported->frames[f];
+        const auto& ps = fs.layers[a].particles;
+        const auto& pc = fe.layers[0].particles;
+        // Past its five seconds neither draws it.
+        if (f >= 165)
+            after += static_cast<u32>(ps.size() + pc.size());
+        if (ps.size() != pc.size()) {
+            ++apart;
+            continue;
+        }
+        if (ps.empty())
+            continue;
+        ++both;
+        f64 d = 0.0, off = 0.0;
+        for (int k = 0; k < 3; ++k) {
+            d += std::pow(ps[0][er::Stream::Position][k] - pc[0][er::Stream::Position][k], 2.0);
+            off += std::pow(ps[0][er::Stream::Position][k] - fs.emitter[k][3], 2.0);
+        }
+        travel = std::max(travel, std::sqrt(off));
+        worstPlace = std::max(worstPlace, std::sqrt(d));
+        worstSize = std::max<f64>(
+            worstSize, std::abs(ps[0][er::Stream::Size][0] - pc[0][er::Stream::Size][0]));
+        if (f % 30 == 15) {
+            char line[200];
+            std::snprintf(line, sizeof(line),
+                          "\n  frame %zu: source (%.2f %.2f %.2f) size %.3f, export (%.2f %.2f "
+                          "%.2f) size %.3f, off the emitter",
+                          f, ps[0][er::Stream::Position][0] - fs.emitter[0][3],
+                          ps[0][er::Stream::Position][1] - fs.emitter[1][3],
+                          ps[0][er::Stream::Position][2] - fs.emitter[2][3],
+                          ps[0][er::Stream::Size][0],
+                          pc[0][er::Stream::Position][0] - fe.emitter[0][3],
+                          pc[0][er::Stream::Position][1] - fe.emitter[1][3],
+                          pc[0][er::Stream::Position][2] - fe.emitter[2][3],
+                          pc[0][er::Stream::Size][0]);
+            places += line;
+        }
+    }
+    INFO(both << " frames drawn by both, " << apart << " by one alone; place " << worstPlace
+              << " off at worst of " << travel << " from the emitter, size " << worstSize << " of "
+              << sizePeak << places);
+    // A five-second life at 30 a second, but for its first and last frames.
+    CHECK(both >= 140);
+    CHECK(apart <= 4);
+    CHECK(after == 0);
+    // Up most of its helix: 3.5 up from 1.5, 0.75 out.
+    CHECK(travel >= 4.0);
+    CHECK(worstPlace <= 0.1 * travel);
+    CHECK(worstSize <= 0.1 * sizePeak);
+}
+
+// What a bake of lives spawns (D§12.4, D§7.4). The runes shed their sparkles
+// through one event kicked four times a step, each kick handing another
+// rune's place: three every 0.06 s, the first every 0.6 s. Read event by
+// event that hands no one place, and the sparkles were born in the box the
+// helix fills. Read kick by kick, each rides its rune's bone, laid over the
+// runes' one life. G3: every sparkle the export births is at one of the four
+// quads as it is born, and as many are born as the source's.
+TEST_CASE("corn_sc2: what runes baked life by life shed rides each of them",
+          "[cornsc2][g3][casc]") {
+    std::string skip;
+    const std::vector<u8> pkb = FromStorage("abilities/spells/human/resurrect/resurrectcaster.pkb",
+                                            skip, Wc3ArtTier::Reforged);
+    if (!skip.empty())
+        SKIP(skip);
+    REQUIRE_FALSE(pkb.empty());
+    const corn_read::ReadResult read = corn_read::ReadEffect(pkb);
+    INFO(read.error);
+    REQUIRE(read.model);
+    corn_fit::FitOptions options;
+    options.clips = {{30.0f}};
+    const corn_fit::EffectFit fit = corn_fit::FitEffect(*read.model, options);
+    std::string ledger;
+    for (const corn_fit::LedgerLine& l : fit.ledger)
+        ledger += "\n  " + l.layer + ": " + l.what;
+    INFO("ledger:" << ledger);
+    const corn_fit::LayerFit* runes = nullptr;
+    const corn_fit::LayerFit* sparks = nullptr;
+    for (const corn_fit::LayerFit& l : fit.layers) {
+        if (l.layer == "RuneTeleportYellow2x2")
+            runes = &l;
+        if (l.layer == "FlareSimple01BW")
+            sparks = &l;
+    }
+    REQUIRE(runes != nullptr);
+    REQUIRE(sparks != nullptr);
+    REQUIRE(runes->sprites.size() == 4);
+    REQUIRE(runes->lives.size() == 4);
+    REQUIRE_FALSE(sparks->particles.empty());
+    CHECK(sparks->births.empty());
+    REQUIRE(sparks->riding.size() == 4);
+    CHECK(ledger.find("FlareSimple01BW: spawn timing: rides 4 baked") != std::string::npos);
+    CHECK(ledger.find("FlareSimple01BW: spawn timing: born where its heads are read to be") ==
+          std::string::npos);
+
+    // A rider a rune, each at its rune's kicks over the five seconds it lives.
+    std::array<f64, 4> rates{};
+    for (const corn_fit::LayerFit::Ride& ride : sparks->riding) {
+        CHECK(ride.layer == "RuneTeleportYellow2x2");
+        REQUIRE(ride.sprite < 4);
+        REQUIRE(ride.births.size() == sparks->particles.size());
+        CHECK(rates[ride.sprite] == 0.0);
+        for (const corn_fit::Births& births : ride.births) {
+            rates[ride.sprite] += births.rate;
+            CHECK(births.squirts.empty());
+            CHECK(births.delay <= 0.1);
+            CHECK_THAT(births.lasts, Catch::Matchers::WithinAbs(5.0, 0.1));
+        }
+    }
+    INFO("a second: " << rates[0] << ", " << rates[1] << ", " << rates[2] << ", " << rates[3]);
+    // The four stand together as they are born, so that step's kicks read as
+    // the first's: three sparkles of its eleven.
+    CHECK(rates[0] >= 1.5);
+    CHECK(rates[0] <= 2.5);
+    for (std::size_t k = 1; k < 4; ++k)
+        CHECK_THAT(rates[k], Catch::Matchers::WithinAbs(16.5, 0.5));
+
+    // Exported as CrossCorn assembles the node: the quads, their riders on them.
+    cross::Sc2CornCrossing crossing;
+    for (std::size_t k = 0; k < runes->sprites.size(); ++k) {
+        cross::Sc2BakedSprite sprite = runes->sprites[k];
+        corn_fit::KeyBorn(sprite, runes->lives[k].births, options.clips);
+        crossing.sprites.push_back(std::move(sprite));
+    }
+    for (const corn_fit::LayerFit::Ride& ride : sparks->riding)
+        for (std::size_t k = 0; k < sparks->particles.size(); ++k) {
+            cross::Sc2ParticleSpec spec = sparks->particles[k];
+            corn_fit::KeyBirths(spec, ride.births[k], options.clips);
+            crossing.sprites[ride.sprite].riders.push_back(std::move(spec));
+        }
+    mdx::Model host = SkeletonHost();
+    host.cornEmitters[0].path = "resurrectcaster.pkb";
+    const std::vector<u8> m3bytes = ExportHost(host, [&](const wem::Document& staged) {
+        std::vector<cross::Sc2CornCrossing> out;
+        for (u32 n = 0; n < staged.models[0].nodes.size(); ++n)
+            if (staged.models[0].nodes.nodes[n].kind == wem::NodeKind::Wc3CornEmitter) {
+                cross::Sc2CornCrossing c = crossing;
+                c.node = n;
+                out.push_back(std::move(c));
+            }
+        return out;
+    });
+    const std::optional<er::Recording> source = RecordSource(pkb, 1);
+    REQUIRE(source);
+    const std::optional<er::Recording> exported = RecordExport(m3bytes, 1);
+    REQUIRE(exported);
+    std::size_t a = 0;
+    while (a < read.model->layers.size() && read.model->layers[a].name != "FlareSimple01BW")
+        ++a;
+    REQUIRE(a < source->layers.size());
+    // The recorder names a baked quad's layer for its bake, a record's PAR_.
+    std::vector<std::size_t> quads, riders;
+    for (std::size_t l = 0; l < exported->layers.size(); ++l)
+        (exported->layers[l].name.rfind("BAKE_", 0) == 0 ? quads : riders).push_back(l);
+    REQUIRE(quads.size() == 4);
+    REQUIRE(riders.size() == 4 * sparks->particles.size());
+
+    // Each sparkle on the frame it is first drawn: how far from the nearest
+    // quad. Its shape is 0.2 about the rune, which goes a tenth on in a frame.
+    std::set<u64> seen;
+    u64 born = 0, placed = 0, astray = 0;
+    f64 farthest = 0.0;
+    for (const std::size_t l : riders)
+        born += exported->Births(l);
+    for (const er::Frame& frame : exported->frames)
+        for (const std::size_t l : riders)
+            for (const er::Particle& p : frame.layers[l].particles) {
+                if (!seen.insert((static_cast<u64>(l) << 32) | p.id).second)
+                    continue;
+                ++placed;
+                f64 nearest = 1e9;
+                for (const std::size_t q : quads)
+                    for (const er::Particle& quad : frame.layers[q].particles)
+                        nearest = std::min<f64>(
+                            nearest, std::hypot(p[er::Stream::Position][0] -
+                                                    quad[er::Stream::Position][0],
+                                                p[er::Stream::Position][1] -
+                                                    quad[er::Stream::Position][1],
+                                                p[er::Stream::Position][2] -
+                                                    quad[er::Stream::Position][2]));
+                farthest = std::max(farthest, nearest);
+                astray += nearest > 0.35 ? 1 : 0;
+            }
+    const u64 sourceBorn = source->Births(a);
+    INFO(born << " sparkles born against the source's " << sourceBorn << "; of " << placed
+              << " placed, " << astray << " further than 0.35 from every rune, the farthest "
+              << farthest);
+    CHECK(sourceBorn >= 200);
+    CHECK(placed >= 100);
+    CHECK(std::abs(static_cast<f64>(born) - static_cast<f64>(sourceBorn)) <=
+          0.1 * static_cast<f64>(sourceBorn));
+    CHECK(astray == 0);
+}
+
+// Mass Teleport's beams and streaks (D§10.4, D§8.3). Its beams are spheroids
+// along the world's z at a length each particle draws (5 to 10): one axis for
+// all, so a SingleAxis quad at the draws' mean, not a square facing the
+// camera. Its streaks are born on a shell about the runes' centre, which a
+// spatial layer hands them, at a velocity −2.5 times their place from it:
+// Radial at a speed inward, so each closes on the centre along its own line.
+// Turned apart from its place, the velocity crossed as a random direction.
+// Its star's rays are spheroids drawn 0.3 of their length ahead of a point
+// that falls from a shell of 0.7 to the centre in their half second, their
+// length (1.4 to 2.8) shrinking to a twentieth meanwhile: the quad's centre
+// stays within 0.28 of the head and closes on it slowly, each ray on a line
+// through it. Read at the point with one tail's length, they flew 0.7 from a
+// box at any angle and never shrank.
+TEST_CASE("corn_sc2: massteleportto's beams stand upright and its streaks close on their head",
+          "[cornsc2][casc]") {
+    std::string skip;
+    const std::vector<u8> pkb =
+        FromStorage("abilities/spells/human/massteleport/massteleportto.pkb", skip,
+                    Wc3ArtTier::Reforged);
+    if (!skip.empty())
+        SKIP(skip);
+    REQUIRE_FALSE(pkb.empty());
+    const corn_read::ReadResult read = corn_read::ReadEffect(pkb);
+    INFO(read.error);
+    REQUIRE(read.model);
+    corn_fit::FitOptions options;
+    options.clips = {{30.0f}};
+    const corn_fit::EffectFit fit = corn_fit::FitEffect(*read.model, options);
+    std::string ledger;
+    for (const corn_fit::LedgerLine& l : fit.ledger)
+        ledger += "\n  " + l.layer + ": " + l.what;
+    INFO("ledger:" << ledger);
+    u32 beams = 0, streaks = 0, rays = 0;
+    for (const corn_fit::LayerFit& l : fit.layers) {
+        INFO(l.layer);
+        if (l.layer == "FlareSimple02BW" || l.layer == "FlareSimple02BW3") {
+            REQUIRE_FALSE(l.particles.empty());
+            for (const cross::Sc2ParticleSpec& spec : l.particles) {
+                const m3::ParticleEmitter& record = spec.record;
+                // A tail along a velocity that is radial about the head: born
+                // within 0.28 of it, closing at under 0.6 where the point
+                // falls at 1.4 (a few past it go on outward, slower still).
+                CHECK(record.instanceType == m3::ParticleInstanceType::Tail);
+                CHECK(record.velocityType == 1u);
+                CHECK(record.emitterShape == m3::EmitterShape::Sphere);
+                CHECK(record.outerRadius.initValue <= 0.3f);
+                CHECK(record.initialSpeed.initValue >= -0.6f);
+                CHECK(record.initialSpeed.initValue < -0.3f);
+                CHECK(std::abs(record.initialSpeedRandom.initValue) <= 0.1f);
+                // Its size is its length's curve: a ninth by its death, and
+                // 2.1 long at its birth (with a size's caps), on a tail.
+                const Vector3f& least = record.sizeAnimation.initValue;
+                const Vector3f& most = record.sizeRandomAnimation.initValue;
+                CHECK(record.sizeRandomEnable != 0);
+                CHECK(least.x >= 4.0f * least.z);
+                CHECK(most.x >= 4.0f * most.z);
+                const f64 born = 0.5 * static_cast<f64>(least.x + most.x) * record.tailLength;
+                INFO("a ray's length as it is born " << born);
+                CHECK(born >= 1.9);
+                CHECK(born <= 2.6);
+                ++rays;
+            }
+        }
+        if (l.layer == "FlareSimpleBW") {
+            REQUIRE_FALSE(l.particles.empty());
+            for (const cross::Sc2ParticleSpec& spec : l.particles) {
+                const m3::ParticleEmitter& record = spec.record;
+                CHECK(record.instanceType == m3::ParticleInstanceType::SingleAxis);
+                // Along z alone, and many sizes long: 6.9 on a size of 0.03.
+                CHECK(std::abs(record.instanceAngle.x) <= 1e-4f * record.instanceAngle.z);
+                CHECK(std::abs(record.instanceAngle.y) <= 1e-4f * record.instanceAngle.z);
+                CHECK(record.instanceAngle.z >= 50.0f);
+                // A beam's length is held: one size over life, drawn over
+                // the length's range about its mean (5 to 10 about 7.1, as
+                // 4.8 to 9.5), so the longest is twice the shortest and
+                // none follows the width's curve.
+                const Vector3f& least = record.sizeAnimation.initValue;
+                const Vector3f& most = record.sizeRandomAnimation.initValue;
+                CHECK(least.x == least.y);
+                CHECK(least.y == least.z);
+                CHECK(most.x == most.z);
+                CHECK(record.sizeRandomEnable != 0);
+                CHECK_THAT(most.x / least.x, Catch::Matchers::WithinAbs(2.0, 0.05));
+                const f64 longest = 0.5 * static_cast<f64>(record.instanceAngle.z) * most.x;
+                INFO("the longest beam's half height " << longest);
+                CHECK(longest >= 4.5);
+                CHECK(longest <= 5.1);
+                ++beams;
+            }
+        }
+        if (l.layer == "FlareSimple01BW2" || l.layer == "FlareSimple01BW3") {
+            REQUIRE_FALSE(l.particles.empty());
+            for (const cross::Sc2ParticleSpec& spec : l.particles) {
+                const m3::ParticleEmitter& record = spec.record;
+                CHECK(record.velocityType == 1u);
+                // Inward, at 2.5 times a place 1 to 2 from the centre.
+                CHECK(record.initialSpeed.initValue <= -2.5f);
+                CHECK(record.initialSpeedRandom.initValue >= -5.1f);
+                CHECK(record.initialSpeedRandom.initValue < 0.0f);
+                ++streaks;
+            }
+        }
+    }
+    CHECK(beams >= 1);
+    CHECK(streaks >= 2);
+    CHECK(rays >= 2);
+    CHECK(ledger.find("FlareSimple02BW: billboard: a streak whose length follows a curve of its "
+                      "own") != std::string::npos);
+    CHECK(ledger.find("FlareSimple02BW: billboard: a quad off the point the velocity moves by "
+                      "0.30 of a length that changes") != std::string::npos);
+    CHECK(ledger.find("FlareSimpleBW: billboard: its axis lies one way at a length each particle "
+                      "draws") != std::string::npos);
+    CHECK(ledger.find("FlareSimpleBW: billboard: spheroid") == std::string::npos);
 }
 
 // ---------------------------------------------------------------------------
@@ -5483,6 +6039,303 @@ TEST_CASE("corn_sc2: a ray drawn off the point its velocity moves", "[cornsc2][c
     }
 }
 
+TEST_CASE("corn_sc2: a beam standing on one end crosses as a quad pinned there",
+          "[cornsc2][casc]") {
+    // An axial quad drawn about a centre that keeps one end where it is born
+    // while its axis grows on a curve of its own: no Tail's length follows it
+    // (its length is its size's), and it crossed as a square facing the
+    // camera. StarCraft II's Pinned quad spans a particle's birth place and
+    // the particle: the far end is the particle, launched under a stiff drag.
+    // Both recorded standing: each end's height and the quad's length over
+    // life agree within Rule A, weighed by the alpha they show with; the same
+    // records as squares do not.
+    struct Beam {
+        const char* leaf;
+        const char* layer;
+        bool caps;
+    };
+    // Starfall's beams hang from the sky and fall; the Necropolis's pillar
+    // stands on the ground and rises.
+    for (const Beam& beam :
+         {Beam{"abilities/spells/nightelf/starfall/starfallcaster.pkb", "SoftBeamBW2", true},
+          Beam{"buildings/undead/ubirth/pillaroflight_ubirth.pkb", "SpikeBeamGreen", true}})
+        DYNAMIC_SECTION(beam.leaf << " | " << beam.layer) {
+        std::string skip;
+        const std::vector<u8> pkb = FromStorage(beam.leaf, skip, Wc3ArtTier::Reforged);
+        if (!skip.empty())
+            SKIP(skip);
+        const corn_read::ReadResult read = corn_read::ReadEffect(pkb);
+        REQUIRE(read.model);
+        corn_fit::FitOptions options;
+        options.clips = {{30.0f}};
+        const corn_fit::EffectFit fit = corn_fit::FitEffect(*read.model, options);
+        std::vector<cross::Sc2ParticleSpec> records;
+        for (const corn_fit::LayerFit& lf : fit.layers)
+            if (lf.layer == beam.layer)
+                records = lf.particles;
+        std::string lines;
+        bool said = false;
+        for (const corn_fit::LedgerLine& l : fit.ledger)
+            if (l.layer == beam.layer) {
+                lines += l.what + "\n";
+                said = said || l.what.rfind("motion: a beam standing on one end", 0) == 0;
+            }
+        INFO(lines);
+        REQUIRE_FALSE(records.empty());
+        CHECK(said);
+        for (const cross::Sc2ParticleSpec& r : records) {
+            CHECK(r.record.instanceType == m3::ParticleInstanceType::Pinned);
+            CHECK(r.record.instanceDistance == 1.0f);
+        }
+        std::size_t layer = 0;
+        while (layer < read.model->layers.size() && read.model->layers[layer].name != beam.layer)
+            ++layer;
+        REQUIRE(layer < read.model->layers.size());
+
+        // Each end's height above the node and the quad's length, over life.
+        struct Ends {
+            er::LifeCurve low, high, length;
+        };
+        const auto endsOf = [&](const er::Recording& r, const std::vector<std::size_t>& layers,
+                                bool caps, f64 pivot) {
+            std::vector<f64> life, lows, highs, lengths, shows;
+            for (const er::Frame& f : r.frames)
+                for (const std::size_t l : layers)
+                    for (const er::Particle& p : f.layers[l].particles) {
+                        const f64 size = p[er::Stream::Size][0];
+                        // A quad with no axis is the square of its size.
+                        f64 length = 2.0 * size, up = size;
+                        if (p.Has(er::Stream::Axis0)) {
+                            const auto& v = p[er::Stream::Axis0];
+                            const f64 a = std::sqrt(f64(v[0]) * v[0] + f64(v[1]) * v[1] + f64(v[2]) * v[2]);
+                            const f64 half = 0.5 + (caps && a > 0.0 ? size / a : 0.0);
+                            length = 2.0 * half * a;
+                            up = half * std::abs(v[2]);
+                        }
+                        const f64 z = p[er::Stream::Position][2] - f.emitter[2][3] - pivot;
+                        life.push_back(p.lifeRatio);
+                        lows.push_back(z - up);
+                        highs.push_back(z + up);
+                        lengths.push_back(length);
+                        shows.push_back(std::max(0.0, f64(p[er::Stream::Color][3])));
+                    }
+            return Ends{er::BinByLife(life, lows, shows, 20), er::BinByLife(life, highs, shows, 20),
+                        er::BinByLife(life, lengths, shows, 20)};
+        };
+        er::CornRecordOptions o;
+        o.seed = 1;
+        o.frames = 300;
+        o.path.start = {0.0f, 0.0f, kPivotZ};
+        o.path.yaw = std::numbers::pi_v<f32> / 2.0f;
+        std::string error;
+        const std::optional<er::Recording> source = er::RecordCorn(pkb, o, error);
+        INFO(error);
+        REQUIRE(source);
+        const Ends drawn = endsOf(*source, {layer}, beam.caps, 0.0);
+        const f64 peak = er::Peak(drawn.length);
+        REQUIRE(peak > 1.0);
+
+        // How far the records' ends and length stand off the source's, of its
+        // longest.
+        const auto off = [&](std::vector<cross::Sc2ParticleSpec> specs) {
+            cross::Sc2CornCrossing crossing;
+            crossing.particles = std::move(specs);
+            std::vector<std::size_t> all;
+            for (std::size_t r = 0; r < crossing.particles.size(); ++r)
+                all.push_back(r);
+            const std::vector<u8> m3bytes = ExportHost(SkeletonHost(), [&](const wem::Document& staged) {
+                std::vector<cross::Sc2CornCrossing> nodes;
+                for (u32 n = 0; n < staged.models[0].nodes.size(); ++n)
+                    if (staged.models[0].nodes.nodes[n].kind == wem::NodeKind::Wc3CornEmitter) {
+                        crossing.node = n;
+                        nodes.push_back(crossing);
+                    }
+                return nodes;
+            });
+            er::Sc2RecordOptions e;
+            e.seed = 1;
+            e.frames = 300;
+            std::string failed;
+            const std::optional<er::Recording> exported = er::RecordSc2(m3bytes, e, failed);
+            INFO(failed);
+            REQUIRE(exported);
+            const Ends crossed = endsOf(*exported, all, false, kPivotZ);
+            return std::array<f64, 3>{er::RuleAError(drawn.low, crossed.low, peak),
+                                      er::RuleAError(drawn.high, crossed.high, peak),
+                                      er::RuleAError(drawn.length, crossed.length, peak)};
+        };
+        const std::array<f64, 3> pinned = off(records);
+        INFO("pinned: low end " << pinned[0] << ", high end " << pinned[1] << ", length " << pinned[2]
+                                << " of " << peak);
+        for (const f64 miss : pinned)
+            CHECK(miss <= 0.1);
+        // As it crossed before: the camera's square.
+        for (cross::Sc2ParticleSpec& r : records)
+            r.record.instanceType = m3::ParticleInstanceType::Billboard;
+        const std::array<f64, 3> square = off(records);
+        INFO("as squares: low end " << square[0] << ", high end " << square[1] << ", length "
+                                    << square[2]);
+        CHECK(square[2] > 0.3);
+        }
+}
+
+TEST_CASE("corn_sc2: a head that lays a trail as it circles or falls is slots its trail rides",
+          "[cornsc2][casc]") {
+    // StarCraft II's trail link hands a child its head's place in the head's
+    // own space and lays what one step births in one place: behind a head on
+    // a spinning bone the trail went straight down, in clumps. Such a head is
+    // a few slots instead, each a bone keyed over one life, and its trail a
+    // world-space rider the emitter's sweep lays along the way. Born at a
+    // rate, the slots loop, a head that draws is their quads, and a rider
+    // lays nothing as its bone flies back from where the head dies to where
+    // it is born. Born once together, each is one life keyed per clip, a
+    // head that draws a record seated at its bone, and a rider lays from the
+    // head's birth to its death.
+    struct Head {
+        const char* leaf;
+        const char* head;
+        const char* trail;
+        bool draws, turns, once;
+    };
+    // The Necropolis's falling stars circle, born at a rate; Starfall's are
+    // born together, and its star draws nothing and falls one way, laying
+    // rings.
+    for (const Head& h : {Head{"buildings/undead/ubirth/pillaroflight_ubirth.pkb", "FlareSimpleBW",
+                               "FlareSimple01BW", true, true, false},
+                          Head{"abilities/spells/nightelf/starfall/starfalltarget.pkb",
+                               "FlareSimpleBW", "FlareSimple01BW", true, true, true},
+                          Head{"abilities/spells/nightelf/starfall/starfalltarget.pkb", "L5",
+                               "CleanwaveSoftBW", false, false, true}})
+        DYNAMIC_SECTION(h.leaf << " | " << h.head) {
+        std::string skip;
+        const std::vector<u8> pkb = FromStorage(h.leaf, skip, Wc3ArtTier::Reforged);
+        if (!skip.empty())
+            SKIP(skip);
+        const corn_read::ReadResult read = corn_read::ReadEffect(pkb);
+        REQUIRE(read.model);
+        corn_fit::FitOptions options;
+        options.clips = {{30.0f}};
+        const corn_fit::EffectFit fit = corn_fit::FitEffect(*read.model, options);
+        std::string lines;
+        for (const corn_fit::LedgerLine& l : fit.ledger)
+            if (l.layer == h.head || l.layer == h.trail)
+                lines += l.layer + ": " + l.what + "\n";
+        INFO(lines);
+        const auto named = [&](const std::vector<corn_fit::LayerFit>& in,
+                               const char* name) -> const corn_fit::LayerFit* {
+            for (const corn_fit::LayerFit& lf : in)
+                if (lf.layer == name)
+                    return &lf;
+            return nullptr;
+        };
+        // Its bones: quads where it draws at a rate, bones alone otherwise.
+        const corn_fit::LayerFit* bones = named(h.draws && !h.once ? fit.layers : fit.heads, h.head);
+        REQUIRE(bones != nullptr);
+        REQUIRE_FALSE(bones->sprites.empty());
+        CHECK(bones->particles.empty());
+        // A way's fall and its turn about the z, from its birth to its death.
+        const auto wayOf = [](const std::vector<Vector3f>& way, f64& fell, f64& turned) {
+            fell = f64(way.front().z) - way.back().z;
+            turned = 0.0;
+            for (std::size_t k = 0; k + 1 < way.size(); ++k)
+                turned += std::remainder(std::atan2(f64(way[k + 1].y), f64(way[k + 1].x)) -
+                                             std::atan2(f64(way[k].y), f64(way[k].x)),
+                                         2.0 * std::numbers::pi);
+            turned = std::abs(turned);
+        };
+        for (std::size_t s = 0; s < bones->sprites.size(); ++s) {
+            const cross::Sc2BakedSprite& sprite = bones->sprites[s];
+            CHECK(sprite.draws == (h.draws && !h.once));
+            std::vector<Vector3f> way;
+            if (h.once) {
+                // One life, keyed per clip from its one birth; no loop.
+                REQUIRE(s < bones->lives.size());
+                CHECK(bones->lives[s].births.squirts.size() == 1);
+                CHECK(sprite.lays.keys.empty());
+                way = bones->lives[s].places;
+            } else {
+                // A loop of several lives, each on draws of its own, that
+                // its riders lay on but for two steps together a life, its
+                // death's and its birth's.
+                const std::vector<Vector3f>& keys = sprite.position.keys;
+                const std::size_t frames = keys.size();
+                CHECK(sprite.position.period > 0.0f);
+                REQUIRE(sprite.lays.keys.size() == frames);
+                CHECK(sprite.lays.period == sprite.position.period);
+                std::size_t born = frames;
+                u32 off = 0, lives = 0;
+                for (std::size_t k = 0; k < frames; ++k) {
+                    off += sprite.lays.keys[k] == 0.0f ? 1 : 0;
+                    if (sprite.lays.keys[k] == 0.0f &&
+                        sprite.lays.keys[(k + frames - 1) % frames] == 0.0f) {
+                        born = k;
+                        ++lives;
+                    }
+                }
+                REQUIRE(lives > 1);
+                CHECK(off == 2 * lives);
+                REQUIRE(frames % lives == 0);
+                // The loop lasts four seconds or more, and its lives differ.
+                CHECK(sprite.position.period >= 4.0f);
+                const std::size_t life = frames / lives;
+                f64 apart = 0.0;
+                for (std::size_t k = 0; k < life; ++k) {
+                    const Vector3f &a = keys[(born + k) % frames],
+                                   &b = keys[(born + life + k) % frames];
+                    apart = std::max(apart, std::hypot(f64(a.x) - b.x, f64(a.y) - b.y));
+                    way.push_back(a);
+                }
+                CHECK(apart > 0.05);
+            }
+            REQUIRE(way.size() > 2);
+            f64 fell = 0.0, turned = 0.0;
+            wayOf(way, fell, turned);
+            CHECK(fell > 1.0);
+            if (h.turns)
+                CHECK(turned > std::numbers::pi / 6.0);
+            else
+                CHECK(turned < 1e-3);
+        }
+        // What it draws born once: one record seated at each bone.
+        if (h.draws && h.once) {
+            const corn_fit::LayerFit* own = named(fit.layers, h.head);
+            REQUIRE(own != nullptr);
+            REQUIRE(own->particles.size() == 1);
+            CHECK(own->riding.size() == bones->sprites.size());
+            const m3::ParticleEmitter& record = own->particles.front().record;
+            CHECK(record.emitterShape == m3::EmitterShape::Point);
+            CHECK(record.initialSpeed.initValue == 0.0f);
+            CHECK(record.gravity == 0.0f);
+            CHECK((record.additionalFlags & m3::ParticleAdditionalFlag::WorldSpace) ==
+                  m3::ParticleAdditionalFlag::None);
+            CHECK(own->particles.front().spin == 0.0f);
+            for (const corn_fit::LayerFit::Ride& ride : own->riding) {
+                REQUIRE(ride.births.size() == 1);
+                REQUIRE(ride.births.front().squirts.size() == 1);
+                CHECK(ride.births.front().squirts.front().second >= 1);
+            }
+        }
+        // The trail: a rider a bone, left in the world, and no trail child.
+        const corn_fit::LayerFit* trail = named(fit.layers, h.trail);
+        for (const corn_fit::LayerFit& lf : fit.layers)
+            for (const corn_fit::LayerFit::Trail& link : lf.trails)
+                CHECK(link.layer != h.trail);
+        REQUIRE(trail != nullptr);
+        CHECK(trail->riding.size() == bones->sprites.size());
+        REQUIRE_FALSE(trail->particles.empty());
+        for (const cross::Sc2ParticleSpec& spec : trail->particles)
+            CHECK((spec.record.additionalFlags & m3::ParticleAdditionalFlag::WorldSpace) !=
+                  m3::ParticleAdditionalFlag::None);
+        for (const corn_fit::LayerFit::Ride& ride : trail->riding) {
+            CHECK(ride.layer == h.head);
+            REQUIRE_FALSE(ride.births.empty());
+            CHECK(ride.births.front().rate > 0.0f);
+            // Laid while its head lives, where the head is born once.
+            CHECK((ride.births.front().lasts > 0.0) == h.once);
+        }
+    }
+}
+
 TEST_CASE("corn_sc2: a colour that is a line per particle crosses, not as black",
           "[cornsc2][casc]") {
     // The captain's sacrifice's fire and smoke: a colour that holds, and an
@@ -6031,6 +6884,73 @@ TEST_CASE("corn_sc2: a Stand that follows a short Birth carries on what it start
     std::memcpy(&n, later.values.data(), 4);
     CHECK(n == 6);
     CHECK(clip(squirts, 2) == nullptr);
+}
+
+// A clip that starts the effect and ends before an endless rate begins (the
+// rate comes a frame after its first birth, three frames in: B4): held on
+// its last key it keeps the effect running, as the source's runs on whatever
+// its host plays. Rejuvenation's Birth is two frames long, and held there the
+// export births one puff and stopped. A rate with an end stays where it is.
+TEST_CASE("corn_sc2: an endless rate that starts past a short clip's end starts on its last key",
+          "[cornsc2]") {
+    corn_fit::Births births;
+    births.rate = 5.0f;
+    births.delay = 0.1;
+    births.lead = 2.0 / 30.0;
+    births.squirts = {{2.0 / 30.0, 1}};
+    births.first = true;
+    corn_fit::ClipPlay birth, stand, longer;
+    birth.seconds = 0.067f;
+    stand.seconds = longer.seconds = 1.0f;
+    stand.starts = false;
+    const auto values = [](const wem::SubTrack& t) {
+        std::vector<std::pair<f32, f32>> out;
+        for (std::size_t k = 0; k < t.times.size(); ++k) {
+            f32 v = 0.0f;
+            std::memcpy(&v, t.values.data() + 4 * k, 4);
+            out.emplace_back(t.times[k], v);
+        }
+        return out;
+    };
+    const auto clip = [](const cross::Sc2Keyed& keyed, u32 c) -> const wem::SubTrack* {
+        for (const auto& [at, t] : keyed)
+            if (at == c)
+                return &t;
+        return nullptr;
+    };
+    cross::Sc2ParticleSpec spec;
+    corn_fit::KeyBirths(spec, births, {birth, stand, longer});
+    REQUIRE(spec.record.emissionRate.animId != 0);
+    const cross::Sc2Keyed& rates = spec.keys[spec.record.emissionRate.animId - 1];
+    // The short Birth: off, and on from its last key.
+    REQUIRE(clip(rates, 0) != nullptr);
+    const auto inBirth = values(*clip(rates, 0));
+    REQUIRE(inBirth.size() == 2);
+    CHECK(inBirth[0] == std::pair{0.0f, 0.0f});
+    CHECK(inBirth[1] == std::pair{0.067f, 5.0f});
+    // The Stand it runs on through: on throughout.
+    REQUIRE(clip(rates, 1) != nullptr);
+    CHECK(values(*clip(rates, 1)).front() == std::pair{0.0f, 5.0f});
+    // A clip the delay fits in: from the delay, as before.
+    REQUIRE(clip(rates, 2) != nullptr);
+    const auto inLonger = values(*clip(rates, 2));
+    REQUIRE(inLonger.size() >= 2);
+    CHECK(inLonger[0] == std::pair{0.0f, 0.0f});
+    CHECK(std::abs(inLonger[1].first - 0.1f) < 1e-4f);
+    CHECK(inLonger[1].second == 5.0f);
+    // Its first birth is squirted in the Birth all the same.
+    REQUIRE(spec.record.squirtAmount.animId != 0);
+    CHECK(clip(spec.keys[spec.record.squirtAmount.animId - 1], 0) != nullptr);
+
+    // A window that opens past the clip's end is not brought into it.
+    births.lasts = 1.0;
+    cross::Sc2ParticleSpec windowed;
+    corn_fit::KeyBirths(windowed, births, {birth, stand, longer});
+    REQUIRE(windowed.record.emissionRate.animId != 0);
+    const cross::Sc2Keyed& window = windowed.keys[windowed.record.emissionRate.animId - 1];
+    REQUIRE(clip(window, 0) != nullptr);
+    for (const auto& [at, rate] : values(*clip(window, 0)))
+        CHECK(rate == 0.0f);
 }
 
 // A spawn event object's effect, written into its host: it starts where the
@@ -7226,7 +8146,7 @@ std::vector<f64> StripLengths(const er::Recording& r, std::size_t l, std::size_t
 std::map<std::string, std::pair<f64, f64>> LayerMetrics(const er::Recording& s, std::size_t a,
                                                         const er::Recording& c, bool sc2,
                                                         bool additive, bool nudged, bool capped,
-                                                        bool ribbon = false) {
+                                                        bool ribbon = false, bool axialQuad = false) {
     std::map<std::string, std::pair<f64, f64>> m;
     if (ribbon) {
         // From the first second on, the mean gap over the source's longest.
@@ -7411,9 +8331,11 @@ std::map<std::string, std::pair<f64, f64>> LayerMetrics(const er::Recording& s, 
     // length, and how near the emitter its nearer end stands, which tells a
     // ray that starts there from one that drifts off it. A spheroid's or a
     // capsule's caps reach a size past each end of its axis; a layer pushed
-    // toward the camera is measured as the camera sees it.
+    // toward the camera is measured as the camera sees it. With @p square, a
+    // quad drawn with no axis is the square of its size it is: an axial
+    // source crossed as one is as far off its length as that.
     const auto axial = [&](const er::Recording& r, std::size_t l, f64 pivot, bool caps,
-                           er::LifeCurve& length, er::LifeCurve& inner) {
+                           er::LifeCurve& length, er::LifeCurve& inner, bool square = false) {
         using V = std::array<f64, 3>;
         const auto dot = [](const V& x, const V& y) {
             return x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
@@ -7435,8 +8357,18 @@ std::map<std::string, std::pair<f64, f64>> LayerMetrics(const er::Recording& s, 
                 return V{eye[0] + at[0] * k, eye[1] + at[1] * k, eye[2] + at[2] * k};
             };
             for (const er::Particle& p : f.layers[l].particles) {
-                if (!p.Has(er::Stream::Axis0))
+                if (!p.Has(er::Stream::Axis0)) {
+                    if (!square)
+                        continue;
+                    const auto& x = p[er::Stream::Position];
+                    const f64 half = p[er::Stream::Size][0];
+                    const V d{x[0] - o[0], x[1] - o[1], x[2] - o[2]};
+                    lr.push_back(p.lifeRatio);
+                    lengths.push_back(2.0 * half);
+                    nears.push_back(std::max(0.0, std::sqrt(dot(d, d)) - half));
+                    w.push_back(1.0);
                     continue;
+                }
                 const auto& x = p[er::Stream::Position];
                 const auto& v = p[er::Stream::Axis0];
                 const f64 a = std::sqrt(f64(v[0]) * v[0] + f64(v[1]) * v[1] + f64(v[2]) * v[2]);
@@ -7461,7 +8393,7 @@ std::map<std::string, std::pair<f64, f64>> LayerMetrics(const er::Recording& s, 
     };
     er::LifeCurve sLength, sInner, cLength, cInner;
     if (axial(s, a, 0.0, capped, sLength, sInner) &&
-        axial(c, 0, sc2 ? kPivotZ : 0.0, capped && !sc2, cLength, cInner)) {
+        axial(c, 0, sc2 ? kPivotZ : 0.0, capped && !sc2, cLength, cInner, sc2 && axialQuad)) {
         show("tail length", sLength, cLength);
         show("tail near", sInner, cInner);
         m["tail length"] = {er::RuleAError(sLength, cLength), 0.1};
@@ -7563,8 +8495,13 @@ TEST_CASE("corn_sc2: the held-out sample through G3", "[.corn-sc2-sweep]") {
         // The heads that draw nothing first, which record nothing (D§12.3).
         for (const corn_fit::LayerFit& head : fit.heads) {
             firstSprite.emplace(head.layer, crossing.sprites.size());
-            for (const cross::Sc2BakedSprite& sp : head.sprites)
-                crossing.sprites.push_back(sp);
+            for (std::size_t k = 0; k < head.sprites.size(); ++k) {
+                cross::Sc2BakedSprite sp = head.sprites[k];
+                // One that lives and dies goes its way, as CrossCorn keys it.
+                if (k < head.lives.size())
+                    corn_fit::KeyLife(sp, head.lives[k], options.clips);
+                crossing.sprites.push_back(std::move(sp));
+            }
         }
         for (std::size_t l = 0; l < fit.layers.size(); ++l) {
             const corn_fit::LayerFit& lf = fit.layers[l];
@@ -8037,11 +8974,13 @@ TEST_CASE("corn_sc2: the held-out sample through G3", "[.corn-sc2-sweep]") {
             if (std::getenv("WDX_TEST_CORN_SWEEP_SHOW") != nullptr)
                 std::printf("[corn-sweep]     %s, %u run(s):\n", fit.layers[l].layer.c_str(), runs);
             const bool nudged = corn_dag::Classify(*read.model, effectLayers[a]).motion.nudged;
-            // The recorded renderer's quad has caps (a spheroid, a capsule).
-            bool capped = false;
+            // The recorded renderer's quad lies along an axis, and has caps
+            // (a spheroid, a capsule).
+            bool capped = false, axialQuad = false;
             for (const corn_read::Renderer& rd : effectLayers[a].renderers)
                 if (rd.enabled && rd.cls == corn_read::RendererClass::Billboard) {
                     capped = rd.billboardMode == 3 || rd.billboardMode == 4;
+                    axialQuad = capped || rd.billboardMode == 2;
                     break;
                 }
             // Green only when every metric is measured and under its limit; a
@@ -8055,9 +8994,9 @@ TEST_CASE("corn_sc2: the held-out sample through G3", "[.corn-sc2-sweep]") {
                 Verdict out;
                 const auto metrics = LayerMetrics(
                     *r.source, a, MergedLayers(*r.exported, mine, later, shares, cells), true,
-                    additive, nudged, capped, ribbon);
+                    additive, nudged, capped, ribbon, axialQuad);
                 const auto floors = LayerMetrics(*r.source, a, MergedLayers(*r.again, {a}), false,
-                                                 additive, nudged, capped, ribbon);
+                                                 additive, nudged, capped, ribbon, axialQuad);
                 for (const auto& [name, value] : metrics) {
                     const auto f = floors.find(name);
                     const er::Verdict v = er::Judge(value.first, value.second,
@@ -9007,14 +9946,178 @@ TEST_CASE("corn_sc2: strips laid by heads that draw nothing ride their keyed bon
     }
 }
 
+// The DE Necropolis's ghosts (D§13, D§14.2): two heads that draw nothing
+// circle its base for sixteen seconds, each laying a strip whose points a
+// turbulence drifts a little. Nothing launches a strip's points, so that
+// drift crosses as the RIB_'s own noise, where it used to stop the strip. And
+// the node's guide has the effect on in Stand Work alone, a clip that loops:
+// what the effect does once, its heads' births, plays there on every lap,
+// though no record of its own is born once (every layer rides a head).
+TEST_CASE("corn_sc2: strips whose points drift cross with the strip's noise, on every lap",
+          "[cornsc2][casc]") {
+    std::string skip;
+    const std::vector<u8> pkb =
+        FromStorage("buildings/undead/necropolis/necropolis_spirit.pkb", skip);
+    if (!skip.empty())
+        SKIP(skip);
+    REQUIRE_FALSE(pkb.empty());
+    const corn_read::ReadResult read = corn_read::ReadEffect(pkb);
+    INFO(read.error);
+    REQUIRE(read.model);
+    corn_fit::FitOptions options;
+    options.clips = {{30.0f}};
+    const corn_fit::EffectFit fit = corn_fit::FitEffect(*read.model, options);
+    std::string ledger;
+    for (const corn_fit::LedgerLine& l : fit.ledger)
+        ledger += "\n  " + l.layer + ": " + l.what;
+    INFO("ledger:" << ledger);
+    CHECK(ledger.find(": not carried") == std::string::npos);
+    const renderer::sc2::NoiseTable& table = renderer::sc2::GlobalNoiseTable();
+    for (const char* name : {"GhostTrailBW", "GhostTrailBW2"}) {
+        const corn_fit::LayerFit* layer = nullptr;
+        for (const corn_fit::LayerFit& l : fit.layers)
+            if (l.layer == name)
+                layer = &l;
+        INFO(name);
+        REQUIRE(layer != nullptr);
+        REQUIRE(layer->strips.size() == 1);
+        REQUIRE(layer->riding.size() == 1);
+        const cross::Sc2ParticleSpec& spec = layer->strips.front().record;
+        const m3::ParticleEmitter& particle = spec.record;
+        REQUIRE(particle.noiseAmplitude > 0.0f);
+        std::string why, said;
+        const std::optional<cross::Sc2RibbonSpec> ribbon =
+            corn_fit::RibbonOf(spec, why, [&](std::string line) { said += line + "; "; });
+        INFO(why);
+        REQUIRE(ribbon);
+        CHECK(said.find("as the strip's noise") != std::string::npos);
+        const m3::RibbonEmitter& strip = ribbon->record;
+        const f32 life = particle.lifetime.initValue;
+        REQUIRE(life > 0.0f);
+        // A strip reads the table at its points' age over their life and on
+        // its own clock in seconds; a particle at its seconds lived and its
+        // age over its life.
+        CHECK(std::abs(strip.noiseFrequency - particle.noiseFrequency * life) <=
+              1e-5f * (1.0f + strip.noiseFrequency));
+        CHECK(std::abs(strip.noiseCoherence * life - particle.noiseCoherence) <=
+              1e-5f * (1.0f + particle.noiseCoherence));
+        CHECK(strip.noiseEdge == particle.noiseEdge);
+        REQUIRE(strip.noiseAmplitude > 0.0f);
+        // As each runtime samples it, a point stands as far off its place
+        // over its life (root mean square, over births the fit did not use).
+        f64 asParticle = 0.0, asStrip = 0.0;
+        for (int m = 0; m < 240; ++m) {
+            const f64 born = 0.37 + 0.754877666 * m;
+            for (int k = 1; k <= 24; ++k) {
+                const f32 age = static_cast<f32>(k) / 24.0f;
+                const f32 ramp = age < particle.noiseEdge ? age / particle.noiseEdge : 1.0f;
+                f32 rows[3];
+                table.Sample(age * life * particle.noiseFrequency,
+                             age * particle.noiseCoherence +
+                                 particle.noiseCoherence *
+                                     static_cast<f32>(born - std::floor(born)),
+                             rows);
+                asParticle += std::pow(particle.noiseAmplitude * ramp, 2.0) *
+                              (f64(rows[0]) * rows[0] + f64(rows[1]) * rows[1] +
+                               f64(rows[2]) * rows[2]);
+                const auto off = renderer::ribbon::sc2::NoiseDisplacement(
+                    age, static_cast<f32>((born + age) * life), strip.noiseAmplitude,
+                    strip.noiseFrequency, strip.noiseCoherence, strip.noiseEdge, false);
+                asStrip += f64(off.x) * off.x + f64(off.y) * off.y + f64(off.z) * off.z;
+            }
+        }
+        INFO("a point drifts " << std::sqrt(asParticle) << " as a particle, " << std::sqrt(asStrip)
+                               << " on the strip (summed)");
+        REQUIRE(asParticle > 0.0);
+        CHECK(std::abs(std::sqrt(asStrip / asParticle) - 1.0) <= 0.15);
+        // Points that fly are still no strip's.
+        cross::Sc2ParticleSpec flown = spec;
+        flown.record.gravity = 1.0f;
+        CHECK_FALSE(corn_fit::RibbonOf(flown, why, [](std::string) {}));
+        CHECK(why == "ribbon: its points move once laid");
+    }
+
+    // On a host whose guide turns the effect on in a looping clip alone.
+    mdx::Model model = SkeletonHost();
+    model.sequences.clear();
+    const auto sequence = [&](const char* name, u32 start, u32 end, bool once) {
+        mdx::Sequence s;
+        s.name = name;
+        s.intervalStart = start;
+        s.intervalEnd = end;
+        if (once)
+            s.flags = mdx::Sequence::Flag::NonLooping;
+        model.sequences.push_back(s);
+    };
+    sequence("Stand", 0, 2000, false);
+    sequence("Stand Work", 3000, 9667, false);
+    sequence("Death", 10000, 11000, true);
+    model.cornEmitters[0].animVisibilityGuide = "Always=off, Stand Work=on";
+    wem::MdxConverter converter;
+    auto imported = converter.fromMdx(model);
+    REQUIRE(imported.ok());
+    wem::Document document = std::move(*imported.value);
+    wem::Diagnostics diagnostics;
+    const std::vector<cross::Sc2CornCrossing> crossed = corn_fit::CrossCorn(
+        document, [&](const std::string&) { return std::optional<std::vector<u8>>(pkb); },
+        diagnostics);
+    REQUIRE(crossed.size() == 1);
+    u32 stand = wem::kInvalidIndex, work = wem::kInvalidIndex;
+    for (u32 c = 0; c < document.clips.size(); ++c) {
+        if (document.clips[c].name == "Stand")
+            stand = c;
+        if (document.clips[c].name == "Stand Work")
+            work = c;
+    }
+    REQUIRE(stand != wem::kInvalidIndex);
+    REQUIRE(work != wem::kInvalidIndex);
+    CHECK(document.clips[work].looping);
+    // Whether @p ribbon lays @p at seconds into @p clip.
+    const auto lays = [](const cross::Sc2RibbonSpec& ribbon, u32 clip, f32 at) {
+        f32 on = ribbon.record.active.initValue != 0 ? 1.0f : 0.0f;
+        if (ribbon.record.active.animId == 0)
+            return on > 0.0f;
+        for (const auto& [c, track] : ribbon.keys.at(ribbon.record.active.animId - 1))
+            if (c == clip)
+                for (std::size_t i = 0; i < track.times.size(); ++i)
+                    if (track.times[i] <= at + 1e-4f)
+                        std::memcpy(&on, track.values.data() + i * sizeof on, sizeof on);
+        return on > 0.0f;
+    };
+    u32 strips = 0;
+    for (const cross::Sc2BakedSprite& sprite : crossed.front().sprites) {
+        if (sprite.ribbons.empty())
+            continue;
+        CHECK_FALSE(sprite.draws);
+        // Its head's way keyed through Stand Work, from its birth there.
+        bool keyed = false;
+        for (const auto& [clip, track] : sprite.path)
+            keyed = keyed || (clip == work && track.times.size() > 2);
+        CHECK(keyed);
+        for (const cross::Sc2RibbonSpec& ribbon : sprite.ribbons) {
+            ++strips;
+            CHECK(ribbon.record.noiseAmplitude > 0.0f);
+            CHECK(lays(ribbon, work, 1.0f));
+            CHECK(lays(ribbon, work, 6.0f));
+            CHECK_FALSE(lays(ribbon, stand, 1.0f));
+        }
+    }
+    CHECK(strips == 2);
+    bool laps = false;
+    for (const wem::Diagnostic& line : diagnostics.all())
+        laps = laps || line.message.find("plays on every lap of 'Stand Work'") != std::string::npos;
+    CHECK(laps);
+}
+
 TEST_CASE("corn_sc2: what a relay passes on of a falling star's kicks is laid behind it",
           "[cornsc2][casc]") {
     // Starfall's star (L5, which draws nothing) falls ten units in its second,
     // kicking a trail as it goes; every fifth kick spawns L22, which draws
     // nothing and, as it is born, passes the kick's place on to FlareBW2
-    // (P3.3). FlareBW2 crosses as a trail child of the star's twins at a fifth
-    // of their rate, so each puff is born down the fall where a star is; read
-    // as bursts of its own, they stood near the fall's top.
+    // (P3.3). The star is born once and falls one way: a bone keyed per clip
+    // over its fall (D§12.3), and FlareBW2 rides it in the world at a fifth
+    // of its kicks while it lives, so each puff is born down the fall where
+    // the star is; read as bursts of its own, they stood near the fall's top.
     std::string skip;
     const std::vector<u8> pkb = FromStorage("abilities/spells/nightelf/starfall/starfalltarget.pkb",
                                             skip, Wc3ArtTier::Reforged);
@@ -9047,25 +10150,36 @@ TEST_CASE("corn_sc2: what a relay passes on of a falling star's kicks is laid be
         if (line.layer == "FlareBW2")
             said += line.what + "\n";
     INFO(said);
-    CHECK(said.find("spawned through L22") != std::string::npos);
-    // Its records: the puffs, then the star's twins that lay them.
+    CHECK(said.find("through L22") != std::string::npos);
+    // The star's bone, and the puffs riding it: laid while it lives, their
+    // records' rates a fifth of its kicks between them.
+    const corn_fit::LayerFit* star = nullptr;
+    for (const corn_fit::LayerFit& lf : fit.heads)
+        if (lf.layer == "L5")
+            star = &lf;
+    REQUIRE(star != nullptr);
+    REQUIRE(star->sprites.size() == 1);
+    REQUIRE(star->lives.size() == 1);
+    REQUIRE(puffs->riding.size() == 1);
+    const corn_fit::LayerFit::Ride& ride = puffs->riding.front();
+    CHECK(ride.layer == "L5");
     cross::Sc2CornCrossing crossing;
-    std::vector<std::size_t> drawn, stars;
+    crossing.sprites.push_back(star->sprites.front());
+    corn_fit::KeyLife(crossing.sprites.front(), star->lives.front(), options.clips);
+    std::vector<std::size_t> drawn;
+    f32 rate = 0.0f;
     for (std::size_t k = 0; k < puffs->particles.size(); ++k) {
         cross::Sc2ParticleSpec spec = puffs->particles[k];
-        if (k < puffs->trails.size() && !puffs->trails[k].layer.empty()) {
-            REQUIRE(puffs->trails[k].layer == "FlareBW2");
-            spec.trailChild = static_cast<i32>(puffs->trails[k].record);
-            CHECK(spec.record.trailEmissionRate.initValue > 25.0f);
-            CHECK(spec.record.trailEmissionRate.initValue < 45.0f);
-            stars.push_back(k);
-        } else {
-            drawn.push_back(k);
-        }
-        crossing.particles.push_back(std::move(spec));
+        REQUIRE(k < ride.births.size());
+        rate += ride.births[k].rate;
+        CHECK(ride.births[k].lasts > 0.9);
+        corn_fit::KeyBirths(spec, ride.births[k], options.clips);
+        crossing.sprites.front().riders.push_back(std::move(spec));
+        drawn.push_back(k);
     }
     REQUIRE_FALSE(drawn.empty());
-    REQUIRE_FALSE(stars.empty());
+    CHECK(rate > 25.0f);
+    CHECK(rate < 45.0f);
     const std::vector<u8> m3bytes = ExportHost(SkeletonHost(true), [&](const wem::Document& staged) {
         std::vector<cross::Sc2CornCrossing> out;
         for (u32 n = 0; n < staged.models[0].nodes.size(); ++n)
@@ -9080,7 +10194,7 @@ TEST_CASE("corn_sc2: what a relay passes on of a falling star's kicks is laid be
     const std::optional<er::Recording> exported = RecordExport(m3bytes, 1);
     REQUIRE(source);
     REQUIRE(exported);
-    REQUIRE(exported->layers.size() == crossing.particles.size());
+    REQUIRE(exported->layers.size() == drawn.size());
     // Each puff's height over the emitter as it first shows, sorted (the
     // StarCraft II recorder's emitter is the model, kPivotZ below the node).
     // The star itself has no place of its own to record: it is what it hands.

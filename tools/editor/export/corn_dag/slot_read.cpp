@@ -21,6 +21,29 @@ constexpr std::size_t kLongestLife = 3600;
 /// this of a unit (as `ReadBake` reads it).
 constexpr f64 kOnFieldSwing = 1e-3, kOnFieldUnits = 1e-6;
 
+/// How far @p place stands off the step a field took from @p before to
+/// @p after: a trail hands a place along it.
+f64 OffStep(const Lanes& place, const Lanes& before, const Lanes& after) {
+    f64 along = 0.0, length = 0.0;
+    for (std::size_t l = 0; l < 3; ++l) {
+        along += (place[l] - before[l]) * (after[l] - before[l]);
+        length += std::pow(after[l] - before[l], 2.0);
+    }
+    const f64 s = length > 0.0 ? std::clamp(along / length, 0.0, 1.0) : 0.0;
+    f64 miss = 0.0;
+    for (std::size_t l = 0; l < 3; ++l)
+        miss += std::pow(place[l] - (before[l] + s * (after[l] - before[l])), 2.0);
+    return std::sqrt(miss);
+}
+
+/// The kicks of one event nearest one field's step: how far off it they
+/// stand in all, how many they are, and what they spawn.
+struct KicksNear {
+    f64 off = 0.0;
+    u32 kicks = 0;
+    u64 spawns = 0;
+};
+
 } // namespace
 
 BakeReading ReadSlots(const corn_read::EffectModel& model, const corn_read::Layer& layer, u32 count,
@@ -75,6 +98,9 @@ BakeReading ReadSlots(const corn_read::EffectModel& model, const corn_read::Laye
         std::unordered_map<std::string, std::unordered_map<std::string, std::pair<Value, u32>>>
             sums;
         std::unordered_map<std::string, f64> kicked;
+        // Each kick's nearest field, by event: one kicked more than once a
+        // step may hand each kick another field's place (`kicksAt`).
+        std::unordered_map<std::string, std::unordered_map<std::size_t, KicksNear>> nearest;
         // Its clock advanced before each step; it steps once more on the frame
         // it reaches 1, then dies (`StepSpawner`'s).
         f64 ratio = 0.0;
@@ -105,21 +131,24 @@ BakeReading ReadSlots(const corn_read::EffectModel& model, const corn_read::Laye
                     continue;
                 std::vector<f64>& d = apart[name];
                 d.resize(width, 0.0);
+                std::size_t near = width;
+                f64 least = 0.0;
                 for (std::size_t f = 0; f < width; ++f) {
-                    Lanes after = before[f];
-                    if (const auto it = p.fields.find(fields[f]); it != p.fields.end())
-                        after = it->second.v;
-                    f64 along = 0.0, length = 0.0;
-                    for (std::size_t l = 0; l < 3; ++l) {
-                        along += (at->second.v[l] - before[f][l]) * (after[l] - before[f][l]);
-                        length += std::pow(after[l] - before[f][l], 2.0);
+                    const auto it = p.fields.find(fields[f]);
+                    const bool held = it != p.fields.end();
+                    const f64 off =
+                        OffStep(at->second.v, before[f], held ? it->second.v : before[f]);
+                    d[f] += off;
+                    if (held && it->second.width >= 3 && (near == width || off < least)) {
+                        near = f;
+                        least = off;
                     }
-                    const f64 s = length > 0.0 ? std::clamp(along / length, 0.0, 1.0) : 0.0;
-                    f64 miss = 0.0;
-                    for (std::size_t l = 0; l < 3; ++l)
-                        miss += std::pow(
-                            at->second.v[l] - (before[f][l] + s * (after[l] - before[f][l])), 2.0);
-                    d[f] += std::sqrt(miss);
+                }
+                if (near < width) {
+                    KicksNear& kicks = nearest[name][near];
+                    kicks.off += least;
+                    ++kicks.kicks;
+                    kicks.spawns += h.count;
                 }
             }
             for (std::size_t f = 0; f < width; ++f) {
@@ -148,6 +177,7 @@ BakeReading ReadSlots(const corn_read::EffectModel& model, const corn_read::Laye
         slot.orbit.assign(width, 0.0);
         slot.arm.assign(width, {0.0, 0.0});
         slot.intro = true;
+        slot.reborn = static_cast<i32>(bornAt % frames);
         std::vector<f64> ranges(width, 0.0);
         for (std::size_t f = 0; f < width; ++f) {
             f64 peak = kPeakFloor;
@@ -179,6 +209,16 @@ BakeReading ReadSlots(const corn_read::EffectModel& model, const corn_read::Laye
             if (best < width &&
                 d[best] / n <= std::max(kOnFieldUnits, kOnFieldSwing * ranges[best]))
                 slot.handsAt[event] = fields[best];
+        }
+        // An event no one field places, each of its kicks on one of several.
+        for (const auto& [event, places] : nearest) {
+            bool on = slot.handsAt.count(event) == 0 && places.size() > 1;
+            for (const auto& [f, kicks] : places)
+                on = on && kicks.off / kicks.kicks <=
+                               std::max(kOnFieldUnits, kOnFieldSwing * ranges[f]);
+            for (const auto& [f, kicks] : places)
+                if (on)
+                    slot.kicksAt[event][fields[f]] = static_cast<f64>(kicks.spawns) / lived;
         }
         for (const auto& [event, elements] : sums)
             for (const auto& [element, sum] : elements) {

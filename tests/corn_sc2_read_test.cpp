@@ -2550,6 +2550,93 @@ TEST_CASE("corn_read: one layer's path about the emitter's axis", "[.corn-orbit]
                     mo.orbits[i] * 180.0 / std::numbers::pi);
 }
 
+// One layer's quad over a few lives, a line a frame: WDX_TEST_CORN_EFFECT and
+// WDX_TEST_CORN_LAYER as above. Each input of its first billboard renderer as
+// the step leaves it, stepped at 30 Hz as the runtime steps it, then how its
+// motion and its axis read.
+TEST_CASE("corn_read: one layer's quad over a few lives", "[.corn-quad]") {
+    const char* env = std::getenv("WDX_TEST_CORN_EFFECT");
+    const char* named = std::getenv("WDX_TEST_CORN_LAYER");
+    if (env == nullptr || named == nullptr)
+        SKIP("WDX_TEST_CORN_EFFECT and WDX_TEST_CORN_LAYER name the layer");
+    std::string path = env;
+    const Wc3ArtTier tier = TierOf(path);
+    if (const std::size_t colon = path.rfind(':'); colon != std::string::npos && colon > 1)
+        path = path.substr(colon + 1);
+    io::FileContentProvider provider;
+    provider.SetGame(ProductId::Wc3);
+    provider.SetInstallPath(provider.GamePath(ProductId::Wc3));
+    if (!provider.HasCasc())
+        SKIP("no Warcraft III storage");
+    provider.SetArtTier(tier);
+    const std::optional<std::vector<u8>> bytes = provider.ReadFile(path);
+    REQUIRE(bytes);
+    const cr::ReadResult read = cr::ReadEffect(*bytes);
+    REQUIRE(read.model);
+    const cr::Layer* layer = nullptr;
+    for (const cr::Layer& l : read.model->layers)
+        if (l.name == named)
+            layer = &l;
+    REQUIRE(layer != nullptr);
+    REQUIRE(layer->init);
+    REQUIRE(layer->evolve);
+    const cr::Renderer* renderer = nullptr;
+    for (const cr::Renderer& r : layer->renderers)
+        if (renderer == nullptr && r.enabled && r.cls == cr::RendererClass::Billboard)
+            renderer = &r;
+    REQUIRE(renderer != nullptr);
+    corn_dag::Evaluator init(*read.model, *layer, *layer->init);
+    corn_dag::Evaluator evolve(*read.model, *layer, *layer->evolve);
+    constexpr f64 kStep = 1.0 / 30.0;
+    for (u64 seed = 1; seed <= 3; ++seed) {
+        corn_dag::Rng rng(seed);
+        corn_dag::Scene scene;
+        corn_dag::Fields f;
+        f["self.lifeRatio"] = corn_dag::Value{{0.0, 0.0, 0.0, 0.0}, 1};
+        init.Run(f, scene, rng);
+        const f64 inv = f.count("self.invLife") ? f["self.invLife"].v[0] : 0.0;
+        const f64 life = inv > 0.0 && std::isfinite(inv) ? 1.0 / inv : 2.0;
+        std::printf("[corn-quad] seed %llu, life %.4f\n", static_cast<unsigned long long>(seed),
+                    life);
+        corn_dag::Rng step(seed);
+        for (u32 k = 0; k * kStep <= life; ++k) {
+            corn_dag::Scene s;
+            s.dt = k == 0 ? 0.0 : kStep;
+            s.time = s.effectAge = k * kStep;
+            f["self.lifeRatio"] = corn_dag::Value{{std::min(1.0, k * kStep / life), 0.0, 0.0, 0.0}, 1};
+            evolve.Run(f, s, step);
+            std::printf("[corn-quad]   t %.4f", k * kStep);
+            for (const cr::RendererInput& in : renderer->inputs) {
+                const auto it = f.find(in.field);
+                if (it == f.end())
+                    continue;
+                std::printf("  %s", in.field.c_str());
+                for (u8 lane = 0; lane < it->second.width && lane < 4; ++lane)
+                    std::printf(" %.5g", it->second.v[lane]);
+            }
+            std::printf("\n");
+        }
+    }
+    const corn_dag::LayerReading reading = corn_dag::Classify(*read.model, *layer);
+    const corn_dag::MotionReading& mo = reading.motion;
+    std::printf("[corn-quad] motion: classified %d, why '%s', velocity '%s', path %d off %.4f, "
+                "drag %.3f, gravity (%.4f %.4f %.4f)\n",
+                mo.classified ? 1 : 0, mo.why.c_str(), mo.velocity.c_str(), mo.pathRead ? 1 : 0,
+                mo.pathError, mo.drag, mo.gravity[0], mo.gravity[1], mo.gravity[2]);
+    if (!mo.beam.axis.empty()) {
+        f64 slowest = std::numeric_limits<f64>::infinity(), fastest = 0.0;
+        for (const std::array<f64, 3>& v : mo.birthVelocities) {
+            const f64 speed = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+            slowest = std::min(slowest, speed);
+            fastest = std::max(fastest, speed);
+        }
+        std::printf("[corn-quad] a beam on '%s' standing on its %s end, caps '%s': off %.4f of "
+                    "its length, the end drifting %.3f; launched at %.2f to %.2f\n",
+                    mo.beam.axis.c_str(), mo.anchor > 0.0 ? "-Axis0" : "+Axis0",
+                    mo.beam.cap.c_str(), mo.beam.error, mo.beam.drift, slowest, fastest);
+    }
+}
+
 TEST_CASE("corn_fit: what the fit carries across the corpus", "[.corn-fit-census]") {
     Wc3Storage& storage = Storage();
     if (!storage.skip.empty())

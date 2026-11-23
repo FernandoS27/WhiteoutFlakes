@@ -99,13 +99,26 @@ bool FindParents(LayerDraft& d) {
             } else {
                 continue;
             }
-            std::size_t renderer = 0;
-            if (const auto at = particle.handsAt.find(kick); at != particle.handsAt.end())
+            // Kicked at several of its places (one particle drawn in each): a
+            // rider at each, at that place's kicks.
+            const auto several = particle.kicksAt.find(kick);
+            if (several != particle.kicksAt.end() && rider.ride == Ride::Lives) {
                 for (std::size_t k = 0; k < places.size(); ++k)
-                    if (places[k] == at->second)
-                        renderer = k;
-            rider.sprite = renderer * particleCount + i;
-            riders.push_back(std::move(rider));
+                    if (const auto here = several->second.find(places[k]);
+                        here != several->second.end()) {
+                        rider.sprite = k * particleCount + i;
+                        rider.rate = here->second * share;
+                        riders.push_back(rider);
+                    }
+            } else {
+                std::size_t renderer = 0;
+                if (const auto at = particle.handsAt.find(kick); at != particle.handsAt.end())
+                    for (std::size_t k = 0; k < places.size(); ++k)
+                        if (places[k] == at->second)
+                            renderer = k;
+                rider.sprite = renderer * particleCount + i;
+                riders.push_back(std::move(rider));
+            }
             // What the head hands the relay is not what the relay hands.
             if (!through)
                 if (const auto hands = particle.hands.find(kick); hands != particle.hands.end())

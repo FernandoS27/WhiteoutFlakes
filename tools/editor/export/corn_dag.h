@@ -411,6 +411,38 @@ struct MotionReading {
     /// that point, the drawn one less `anchor` times `anchorAxis`.
     std::string anchorAxis;
     f64 anchor = 0.0;
+    /// The drawn position is an axial quad's centre a share of its axis off
+    /// the point the velocity moves (`StreamReading::ahead`), and the axis
+    /// changes length over life: the centre goes that point's way at a speed
+    /// of its own. The birth velocities are then the centre's, its mean over
+    /// its life: each the point's times a factor from `least` to `most`
+    /// (under 0: it goes back), and the axis's rows are against them.
+    struct Carried {
+        bool on = false;
+        f64 least = 1.0, most = 1.0;
+    } carried;
+    /// An axial quad standing on one end (a beam, D§10.4): that end stays
+    /// where it is born while the far one travels, the length a curve of its
+    /// own. The motion is then the far end's from the end that stays: the
+    /// birth points are that end (`anchorAxis`, `anchor` and `cap`), the
+    /// birth velocities the launch that carries the far end, and the drag and
+    /// the acceleration that launch's law, a stiff drag bringing it to the
+    /// quad's first length within a frame.
+    struct Beam {
+        std::string axis; ///< The quad's Axis0; empty when it is no beam.
+        /// The size a spheroid's or a capsule's caps reach past each end by:
+        /// the far end's as it goes, and the births' mean as they are born,
+        /// which the end that stays is set back by (each birth's own would
+        /// draw its place off the shape it is sampled from).
+        std::string cap;
+        f64 capBorn = 0.0;
+        /// The far end against what shows: the law's miss over the quad's
+        /// length, by least squares.
+        f64 error = 0.0;
+        /// How far the end that stays wanders from where it is born while the
+        /// quad shows, of the quad's length.
+        f64 drift = 0.0;
+    } beam;
     std::string why;
     /// Each particle at birth, with the emitter at the origin: the drawn
     /// position (the shape) and the velocity, as a constant or one draw.
@@ -430,7 +462,9 @@ struct MotionReading {
         std::array<f64, 3> c{};
         bool linear = false;
         /// When the map is scaled per particle by a draw of its own: each
-        /// birth's scale against `a` (pair for pair with `birthPoints`).
+        /// birth's scale against `a` (pair for pair with `birthPoints`), its
+        /// size alone: one under 0 mirrors the map through `c`, and the
+        /// shapes a scaled map is fitted to are their own mirror (`FitShape`).
         std::vector<f64> scales;
         std::string why;
     } birthShape;
@@ -596,6 +630,11 @@ struct BakeReading {
         /// hands, by name, its mean.
         std::unordered_map<std::string, std::string> handsAt;
         std::unordered_map<std::string, std::unordered_map<std::string, Value>> hands;
+        /// An event its step kicks more than once, each kick handing another
+        /// drawn field's place (one particle drawn in several places, shedding
+        /// at each): what it kicks a second at each, by event then field.
+        /// Empty for an event `handsAt` places; `ReadSlots` alone reads it.
+        std::unordered_map<std::string, std::unordered_map<std::string, f64>> kicksAt;
         /// What it kicks a second once settled, by event name without the
         /// `__e_` its program and its slot may name it by.
         std::unordered_map<std::string, f64> kicks;
@@ -606,6 +645,9 @@ struct BakeReading {
         /// that frame, at life ratio 1 (the game's, cornflakes' B1).
         bool killedOnStop = false;
         std::unordered_map<std::string, u32> deathKicks;
+        /// A slot (`ReadSlots`): the loop frame its head is born again at,
+        /// the frame before it its death's; -1: it never dies.
+        i32 reborn = -1;
     };
     std::vector<std::string> fields;
     std::vector<u8> widths;

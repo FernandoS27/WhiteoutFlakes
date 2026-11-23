@@ -14,10 +14,6 @@ namespace {
 
 using V3 = std::array<f64, 3>;
 
-/// The most births whose paths are read, and the steps of one: a frame each,
-/// two at the least.
-constexpr std::size_t kPaths = 16;
-constexpr u32 kLeastSteps = 2, kMostSteps = 300;
 /// A path that comes within this of the emitter's z, of 1 and its travel,
 /// turns about nothing.
 constexpr f64 kNearAxis = 1e-3;
@@ -25,12 +21,8 @@ constexpr f64 kNearAxis = 1e-3;
 constexpr f64 kLeastTravel = 1e-4;
 /// A law this close to every path, of its travel, is exact: no drag is tried.
 constexpr f64 kExactLaw = 1e-3;
-/// The drags tried, a second: from the least, each this many times the last,
-/// to under the most; then the bracket about the best cut by the golden
-/// section, this many times.
-constexpr f64 kLeastDrag = 0.05, kMostDrag = 500.0, kDragStep = 1.3;
-constexpr int kDragCuts = 30;
-constexpr f64 kGoldenLow = 0.382, kGoldenHigh = 0.618;
+/// The drags tried stay under this, a second.
+constexpr f64 kMostDrag = 500.0;
 /// An orbit stands where most paths sweep a twelfth of a turn or more over
 /// their lives, and the law in the turning frame misses by this share of
 /// what it missed by, or less.

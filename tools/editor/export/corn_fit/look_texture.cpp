@@ -3,6 +3,7 @@
 
 #include "look_draft.h"
 
+#include "beam.h"
 #include "fit_stats.h"
 #include "orient.h"
 #include "stream_use.h"
@@ -137,8 +138,10 @@ void FitFacing(LookDraft& d) {
     EffectFit& own = d.l.own;
     const Ledger& ledger = d.l.ledger;
     const corn_dag::LayerReading& reading = d.l.reading;
-    // A quad off the camera's axes (P1.13, D§10.4).
-    if (renderer->billboardMode >= corn_read::kBillboardAxisQuad)
+    // A quad off the camera's axes (P1.13, D§10.4): a beam's pinned, any
+    // other as its instance type.
+    if (renderer->billboardMode >= corn_read::kBillboardAxisQuad &&
+        !PinBeam(*renderer, reading, spec, ledger))
         Orient(*renderer, reading, spec, ledger, options.frame, own.framed);
     // The game's billboarder flips V alone where both flip bits are
     // set; a capsule's caps and an atlas no tiling reaches.

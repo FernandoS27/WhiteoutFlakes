@@ -9,6 +9,103 @@
 
 namespace whiteout::flakes::corn_fit {
 
+void MirrorAxial(u32 mode, cross::Sc2ParticleSpec& spec, f64 along,
+                 const std::function<void(std::string)>& ledger) {
+    const m3::ParticleEmitter& record = spec.record;
+    const Vector2f tiling = AxialTiling(mode, record.instanceType, along);
+    if (mode == corn_read::kBillboardAxisCapsule || (tiling.x == 1.0f && tiling.y == 1.0f))
+        return;
+    if (record.flipbookColumns > 1 || record.flipbookRows > 1) {
+        ledger("billboard: its atlas reads the texture the other way: not mirrored, which "
+               "would take a mirrored copy of the atlas");
+        return;
+    }
+    spec.look.uvTiling = tiling;
+}
+
+namespace {
+
+/// The axis every particle of a stream shares, and the lengths they draw it
+/// at over that one (1 and 1: all alike).
+struct SharedAxis {
+    std::array<f64, 3> axis{};
+    f64 shortest = 1.0, longest = 1.0;
+};
+
+/// @p stream as one axis: a constant, or a draw between two ends that lie one
+/// way from the origin, each particle its own length along it; then the
+/// sampled births' mean. None where the particles' axes differ in direction,
+/// or where a tail's length is such a draw's exactly.
+std::optional<SharedAxis> AxisShared(const corn_dag::StreamReading& stream) {
+    // Two ends lie one way where each is longer than `kNoAxis` and they are
+    // within this of parallel, of their lengths' product.
+    constexpr f64 kNoAxis = 1e-9;
+    constexpr f64 kOneWay = 1e-6;
+    const std::array<f64, 3> lo{stream.lo[0], stream.lo[1], stream.lo[2]};
+    const std::array<f64, 3> hi{stream.hi[0], stream.hi[1], stream.hi[2]};
+    if (stream.form == Form::Constant)
+        return SharedAxis{lo};
+    // A tail draws one that follows its velocity, each at its own length.
+    if (stream.form != Form::AffineRandom || stream.alongScale != 0.0 ||
+        stream.alongLength != 0.0 || !stream.alongBy.empty())
+        return std::nullopt;
+    const f64 lengthLo = std::sqrt(lo[0] * lo[0] + lo[1] * lo[1] + lo[2] * lo[2]);
+    const f64 lengthHi = std::sqrt(hi[0] * hi[0] + hi[1] * hi[1] + hi[2] * hi[2]);
+    const f64 along = lo[0] * hi[0] + lo[1] * hi[1] + lo[2] * hi[2];
+    if (!(lengthLo > kNoAxis) || !(lengthHi > kNoAxis) ||
+        along < (1.0 - kOneWay) * lengthLo * lengthHi)
+        return std::nullopt;
+    f64 mean = 0.5;
+    if (!stream.draws.empty()) {
+        mean = 0.0;
+        for (const f64 draw : stream.draws)
+            mean += draw / static_cast<f64>(stream.draws.size());
+    }
+    SharedAxis out;
+    for (std::size_t k = 0; k < 3; ++k)
+        out.axis[k] = lo[k] + (hi[k] - lo[k]) * mean;
+    const f64 length = lengthLo + (lengthHi - lengthLo) * mean;
+    out.shortest = std::min(lengthLo, lengthHi) / length;
+    out.longest = std::max(lengthLo, lengthHi) / length;
+    return out;
+}
+
+/// An axis @p length long at its mean where each particle draws its own:
+/// said. A beam shows its length before its width, and a SingleAxis quad's
+/// length is so many of its sizes: where the axis is over `kLengthFirst` of the
+/// record's mean size @p key, the size is held at that mean and takes the
+/// length's draw, so each beam keeps a length of the source's for its whole
+/// life. True where it is held so.
+bool DrawLength(const SharedAxis& shared, f64 length, f64 key, m3::ParticleEmitter& record,
+                const std::function<void(std::string)>& ledger) {
+    // Lengths drawn nearer than this, of their mean, are one.
+    constexpr f64 kLengthSaid = 0.01;
+    if (shared.longest - shared.shortest <= kLengthSaid)
+        return false;
+    const bool beam = length > kLengthFirst * key;
+    char line[320];
+    std::snprintf(line, sizeof line,
+                  "billboard: its axis lies one way at a length each particle draws, %.2f to "
+                  "%.2f of their mean: %s",
+                  shared.shortest, shared.longest,
+                  beam ? "a beam, its length kept: its size is held at its mean and takes the "
+                         "length's draw, its width's own curve and draw lost"
+                       : "drawn at the mean");
+    ledger(line);
+    if (!beam)
+        return false;
+    // Uniform between the ends, about the mean size.
+    const f64 middle = 0.5 * (shared.shortest + shared.longest);
+    const f32 least = static_cast<f32>(key * shared.shortest / middle);
+    const f32 most = static_cast<f32>(key * shared.longest / middle);
+    record.sizeAnimation.initValue = {least, least, least};
+    record.sizeRandomAnimation.initValue = {most, most, most};
+    record.sizeRandomEnable = 1;
+    return true;
+}
+
+} // namespace
+
 void Orient(const corn_read::Renderer& r, const corn_dag::LayerReading& reading,
             cross::Sc2ParticleSpec& spec, const std::function<void(std::string)>& ledger,
             const std::array<std::array<f64, 3>, 3>& frame, bool& framed) {
@@ -26,15 +123,17 @@ void Orient(const corn_read::Renderer& r, const corn_dag::LayerReading& reading,
     constexpr f64 kSquareTolerance = 0.01;
     // A constant stream's value in the world: one read at rest is in the
     // effect's frame, which the game spawns turned (F2).
-    const auto world = [&](const corn_dag::StreamReading& stream) {
-        std::array<f64, 3> v{stream.lo[0], stream.lo[1], stream.lo[2]};
-        if (!stream.atRest)
+    const auto turned = [&](const std::array<f64, 3>& v, bool atRest) {
+        if (!atRest)
             return v;
         framed = true;
         std::array<f64, 3> out{};
         for (std::size_t j = 0; j < 3; ++j)
             out[j] = v[0] * frame[0][j] + v[1] * frame[1][j] + v[2] * frame[2][j];
         return out;
+    };
+    const auto world = [&](const corn_dag::StreamReading& stream) {
+        return turned({stream.lo[0], stream.lo[1], stream.lo[2]}, stream.atRest);
     };
     if ((axis != nullptr && axis->atRest && axis->form == Form::Constant) ||
         (normal != nullptr && normal->atRest && normal->form == Form::Constant))
@@ -147,20 +246,7 @@ void Orient(const corn_read::Renderer& r, const corn_dag::LayerReading& reading,
     const bool axial = mode >= corn_read::kBillboardAxisQuad &&
                        mode <= corn_read::kBillboardAxisCapsule && axis != nullptr && key > 0.0;
     const f64 caps = mode == corn_read::kBillboardAxisQuad ? 0.0 : key;
-    // The texture the source's way up (F1): a single image through its
-    // layers' transform. An atlas no transform reaches; a capsule's caps read
-    // the sprite's corners, which no tiling lays along a Tail.
-    const auto mirror = [&](f64 along) {
-        const Vector2f tiling = AxialTiling(mode, record.instanceType, along);
-        if (mode == corn_read::kBillboardAxisCapsule || (tiling.x == 1.0f && tiling.y == 1.0f))
-            return;
-        if (record.flipbookColumns > 1 || record.flipbookRows > 1) {
-            ledger("billboard: its atlas reads the texture the other way: not mirrored, which "
-                   "would take a mirrored copy of the atlas");
-            return;
-        }
-        spec.look.uvTiling = tiling;
-    };
+    const auto mirror = [&](f64 along) { MirrorAxial(mode, spec, along, ledger); };
     // Along the velocity: centred on the particle (Tail), or behind it where
     // the motion is read at the point the quad trails (Trail, which draws
     // from its particle back along v). What stands off it is a loss.
@@ -178,25 +264,35 @@ void Orient(const corn_read::Renderer& r, const corn_dag::LayerReading& reading,
         const f64 off = trails ? axis->ahead + 0.5 : axis->ahead;
         if (std::abs(off) <= kStandsOff || (!anchored && axis->alongLength != 0.0))
             return;
-        char line[192];
-        std::snprintf(line, sizeof(line),
-                      anchored ? "billboard: a Trail off the source's quad: %.2f of its length "
-                                 "along its axis"
-                               : "billboard: a quad off the point the velocity moves: %.2f of its "
-                                 "length along its axis, its offset at birth kept",
-                      off);
+        const corn_dag::MotionReading::Carried& carried = reading.motion.carried;
+        char line[256];
+        if (carried.on && !anchored)
+            std::snprintf(line, sizeof(line),
+                          "billboard: a quad off the point the velocity moves by %.2f of a length "
+                          "that changes: its centre's own way, the mean over its life, %.2f to "
+                          "%.2f of that point's speed",
+                          off, carried.least, carried.most);
+        else
+            std::snprintf(line, sizeof(line),
+                          anchored ? "billboard: a Trail off the source's quad: %.2f of its length "
+                                     "along its axis"
+                                   : "billboard: a quad off the point the velocity moves: %.2f of "
+                                     "its length along its axis, its offset at birth kept",
+                          off);
         ledger(line);
     };
     // A fixed axis in the world (a constant reads no emitter): SingleAxis,
     // whose half height is |instanceAngle| half sizes. It spins its quad by
-    // the angle, the source's axial quads never do.
-    if (axial && axis->form == Form::Constant) {
+    // the angle, the source's axial quads never do. One way for every
+    // particle at a length each draws: at their mean length.
+    if (const std::optional<SharedAxis> shared = axial ? AxisShared(*axis) : std::nullopt) {
         // An axis no longer than this is none.
         constexpr f64 kNoAxis = 1e-9;
-        const std::array<f64, 3> worldAxis = world(*axis);
+        const std::array<f64, 3> worldAxis = turned(shared->axis, axis->atRest);
         const f64 length = std::sqrt(worldAxis[0] * worldAxis[0] + worldAxis[1] * worldAxis[1] +
                                      worldAxis[2] * worldAxis[2]);
         if (length > kNoAxis) {
+            const bool held = DrawLength(*shared, length, key, record, ledger);
             const f64 scale = (length + caps) / (key * length);
             record.instanceType = m3::ParticleInstanceType::SingleAxis;
             record.instanceAngle = {static_cast<f32>(worldAxis[0] * scale),
@@ -208,7 +304,7 @@ void Orient(const corn_read::Renderer& r, const corn_dag::LayerReading& reading,
             mirror(1.0);
             ledger("billboard: an axis quad widens across the camera's direction, the source's "
                    "across each particle's view (apart looking down the axis)");
-            if (sized)
+            if (sized && !held)
                 ledger("billboard: an axis's length scales with its size, the source's does not");
             return;
         }
@@ -269,48 +365,12 @@ void Orient(const corn_read::Renderer& r, const corn_dag::LayerReading& reading,
     // Along the velocity at a length of its own (a curve of life times a
     // draw): the one tail nearest the source's length over the sampled rows,
     // least squares against `key(t)·T·max(1, |v|)`, its residual reported.
-    if (axial && !axis->alongRows.empty()) {
-        // A mid time stays this far inside a life's ends.
-        constexpr f64 kTimeMargin = 1e-6;
-        const f64 midTime = std::clamp<f64>(record.sizeMidTime, kTimeMargin, 1.0 - kTimeMargin);
-        const auto keyAt = [&](f64 t) {
-            const auto at = [&](const auto& k) {
-                return t < midTime ? k.x + (k.y - k.x) * (t / midTime)
-                                   : k.y + (k.z - k.y) * ((t - midTime) / (1.0 - midTime));
-            };
-            const f64 a = at(record.sizeAnimation.initValue);
-            return record.sizeRandomEnable ? 0.5 * (a + at(record.sizeRandomAnimation.initValue))
-                                           : a;
-        };
-        f64 num = 0.0, den = 0.0, sum = 0.0;
-        const auto eachRow = [&](const auto& visit) {
-            for (const auto& [t, k, speed] : axis->alongRows) {
-                const f64 kt = keyAt(t);
-                visit(std::abs(k) * speed + (mode == corn_read::kBillboardAxisQuad ? 0.0 : kt),
-                      kt * std::max(1.0, speed));
-            }
-        };
-        eachRow([&](f64 source, f64 unit) {
-            num += source * unit;
-            den += unit * unit;
-            sum += source * source;
-        });
-        if (den > 0.0 && sum > 0.0) {
-            const f64 length = num / den;
-            f64 miss = 0.0;
-            eachRow([&](f64 source, f64 unit) {
-                miss += (length * unit - source) * (length * unit - source);
-            });
-            f64 along = 0.0;
-            for (const auto& row : axis->alongRows)
-                along += row[1];
-            tail(along);
-            record.tailLength = static_cast<f32>(length);
-            ledger("billboard: a tail whose length follows a curve of its own: one tail, RMS " +
-                   std::to_string(std::sqrt(miss / sum)) + " of the length");
+    if (axial && !axis->alongRows.empty())
+        if (const std::optional<OwnLength> own = FitOwnLength(*axis, mode, record)) {
+            tail(own->along);
+            ledger(own->said);
             return;
         }
-    }
     std::string what = std::string("billboard: ") + kModes[mode];
     for (u32 which = 0; which < 2; ++which) {
         const corn_dag::StreamReading* stream = AxisStream(r, reading, which);
