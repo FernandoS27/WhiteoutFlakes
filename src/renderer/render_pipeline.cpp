@@ -203,7 +203,7 @@ core::DisplayCurve RenderPipeline::FrameDisplayCurve() {
     core::IRenderProfile& profile = ActiveProfile();
     if (profile.Tonemap() == core::TonemapRule::Sc2) {
         // The host's exposure scales the rig's, so its 1 is the game's look.
-        const auto& rig = rs_.Loader().Sc2LightRigs().Rig(rs_.Settings());
+        const auto& rig = rs_.Loader().Sc2LightRigs().Rig(rs_.Settings(), rs_.Scene().Sc2EventLight());
         c.kind = core::DisplayCurve::Kind::Sc2;
         c.exposure = rig.exposure * exposure;
         c.sc2Operator = rig.tonemapOperator;
@@ -369,6 +369,7 @@ void RenderPipeline::Shutdown() {
     });
 
     rs_.Spn().Clear();   // CPU state of the default scene (others freed on destroy)
+    rs_.Sc2Events().Clear();
     rs_.Splats().Clear();
     // Per-scene: clear each scene's corn emitters and release its actors' +
     // template caches' GPU resources while the device is still alive.
@@ -2975,7 +2976,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         const LightingMode mode = rs_.Settings().GetLightingMode();
         if (!mask || mode == LightingMode::Dynamic)
             return;
-        const auto& rig = rs_.Loader().Sc2LightRigs().Rig(rs_.Settings());
+        const auto& rig = rs_.Loader().Sc2LightRigs().Rig(rs_.Settings(), rs_.Scene().Sc2EventLight());
         if (!rig.keyShadows)
             return;
         const gfx::TextureHandle map = mask->ShadowMap();
@@ -3034,7 +3035,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         if (v.shadows) {
             const auto& f = impl_->frameSc2Shadow_;
             v.viewToShadow = Matrix44f::inverse(view) * f.view * f.proj;
-            const auto& rig = rs_.Loader().Sc2LightRigs().Rig(rs_.Settings());
+            const auto& rig = rs_.Loader().Sc2LightRigs().Rig(rs_.Settings(), rs_.Scene().Sc2EventLight());
             // ShadowPenumbraSize in game units, as a radius on the map; the
             // bias a fiftieth of a game unit, in the cascade's 0..1 depth.
             v.tapRadius = rig.shadowPenumbraSize * profile.WorldScale() / (2.0f * f.halfExtent);

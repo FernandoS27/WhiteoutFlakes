@@ -325,7 +325,54 @@ void AssetManager::SetVideoClock(i32 ms) {
         if (it == slots_.end() || it->second.videoFrames.empty())
             continue;
         Slot& s = it->second;
-        s.texHandle = s.videoFrames[VideoFrameAt(ms, s.videoFps, s.videoFrames.size())];
+        const i32 at = s.videoPausedAt.value_or(ms) - s.videoStartMs;
+        s.texHandle = s.videoFrames[VideoFrameAt(at, s.videoFps, s.videoFrames.size())];
+    }
+}
+
+void AssetManager::ControlVideos(std::string_view file, VideoControl control) {
+    std::lock_guard<std::mutex> lk(mu_);
+    const auto named = [&](const Slot& s) {
+        if (!s.ref.IsPath() || file.empty())
+            return false;
+        const std::string_view path = s.ref.path;
+        const usize slash = path.find_last_of("/\\");
+        const std::string_view name = slash == std::string_view::npos ? path : path.substr(slash + 1);
+        return name.size() == file.size() &&
+               std::equal(name.begin(), name.end(), file.begin(), [](char a, char b) {
+                   return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+               });
+    };
+    bool any = false;
+    for (SlotId id : videoSlots_)
+        if (auto it = slots_.find(id); it != slots_.end() && named(it->second))
+            any = true;
+    for (SlotId id : videoSlots_) {
+        auto it = slots_.find(id);
+        if (it == slots_.end() || (any && !named(it->second)))
+            continue;
+        Slot& s = it->second;
+        switch (control) {
+        case VideoControl::Pause:
+            if (!s.videoPausedAt)
+                s.videoPausedAt = videoClockMs_;
+            break;
+        case VideoControl::Play:
+            if (s.videoPausedAt) {
+                s.videoStartMs += videoClockMs_ - *s.videoPausedAt;
+                s.videoPausedAt.reset();
+            }
+            break;
+        case VideoControl::Restart:
+            s.videoStartMs = videoClockMs_;
+            if (s.videoPausedAt)
+                s.videoPausedAt = videoClockMs_;
+            break;
+        }
+        if (!s.videoFrames.empty()) {
+            const i32 at = s.videoPausedAt.value_or(videoClockMs_) - s.videoStartMs;
+            s.texHandle = s.videoFrames[VideoFrameAt(at, s.videoFps, s.videoFrames.size())];
+        }
     }
 }
 
@@ -844,8 +891,8 @@ void AssetManager::CommitPrepared() {
                     if (!s.videoFrames.empty()) {
                         if (!listed)
                             videoSlots_.push_back(p.slot);
-                        s.texHandle =
-                            s.videoFrames[VideoFrameAt(videoClockMs_, s.videoFps, s.videoFrames.size())];
+                        s.texHandle = s.videoFrames[VideoFrameAt(videoClockMs_ - s.videoStartMs, s.videoFps,
+                                                                 s.videoFrames.size())];
                     } else if (listed) {
                         videoSlots_.erase(std::remove(videoSlots_.begin(), videoSlots_.end(), p.slot),
                                           videoSlots_.end());

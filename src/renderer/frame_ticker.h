@@ -134,6 +134,9 @@ private:
 
     void UpdateAttachments();
     void EvaluateActorTree(f32 dt);
+    // The light and the screen fade a StarCraft II model's events leave the
+    // scene, from what each actor's evaluation kept.
+    void GatherSceneEvents(SceneManager& scene);
 #if WDX_ENABLE_M2
     // 12.1's `Physics_Update` after every model has run its stages: the scene's
     // world steps once, and each `.phys` rig is written back into its palette.

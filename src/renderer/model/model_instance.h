@@ -448,6 +448,13 @@ struct Actor {
     }
 
     effects::EventEmitterPool events;
+    /// What the model's StarCraft II `Evt_Light` and `Evt_Fade` keys leave the
+    /// scene this frame (`FrameState::sc2Light*`, `screenFade`), which the frame
+    /// ticker gathers over the scene's actors.
+    std::string sc2LightFrom;
+    std::string sc2LightTo;
+    f32 sc2LightBlend = 1.0f;
+    Vector4f screenFade = {0.0f, 0.0f, 0.0f, 0.0f};
 #if WDX_ENABLE_D3
     // Keyframed attachments — the TriggerEvents an `.ani` fires at a frame.
     // Empty until ModelLoader::SetupD3Actor binds it, which is every non-D3

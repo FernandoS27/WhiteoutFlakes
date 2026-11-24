@@ -1615,6 +1615,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/sc2/sc2_lens_flare.cpp
     src/renderer/sc2/sc2_mirror.cpp
     src/renderer/effects/spn_spawner.cpp
+    src/renderer/effects/sc2_event_player.cpp
     src/renderer/corn_effects/corn_effects_emitter.cpp
     src/renderer/corn_effects/corn_render_inputs.cpp
     src/renderer/corn_effects/corn_effects_gfx_backend.cpp
@@ -1703,6 +1704,9 @@ add_library(WhiteoutFlakesLib STATIC
     src/io/path_utf8.cpp
     src/io/replaceable_paths.cpp
     src/io/event_data.cpp
+    src/io/sc2/sc2_event_data.cpp
+    src/io/sc2/sc2_event_options.cpp
+    src/io/sc2/sc2_sound_data.cpp
     src/io/slk.cpp
     src/io/texture_image_usage.cpp
     # WEM save/load. Unconditional, unlike the three formats below: the module
@@ -2665,6 +2669,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/node_shapes.cpp
     tools/editor/edit/node_filter.cpp
     tools/editor/edit/event_objects.cpp
+    tools/editor/edit/sc2_events.cpp
     tools/editor/edit/edit_session.cpp
     tools/editor/edit/edit_journal.cpp
     tools/editor/edit/skin_state.cpp
@@ -2897,7 +2902,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/game_names_ui.cpp
     tools/editor/ui/effect_aids.cpp
     tools/editor/ui/effect_life_panel.cpp
-    tools/editor/ui/effect_fields_panel.cpp
+    tools/editor/ui/sc2_forces_form.cpp
+    tools/editor/ui/force_channels.cpp
     tools/editor/ui/effect_lenses.cpp
     tools/editor/ui/effect_panel.cpp
     tools/editor/ui/effect_ribbon.cpp

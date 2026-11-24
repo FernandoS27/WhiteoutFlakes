@@ -27,6 +27,9 @@ namespace whiteout::flakes::renderer {
 namespace profiles::wow {
 class WowPhysicsWorld;
 }
+namespace profiles::sc2_heroes {
+struct Sc2LightRig;
+}
 
 
 // SceneManager is the renderer's container for runtime scene state. It owns
@@ -348,6 +351,24 @@ public:
     profiles::wow::WowPhysicsWorld* WowPhysics();
 #endif
 
+    /// @brief The light a StarCraft II model's `Evt_Light` keys put on the
+    ///        scene this frame, over the host's (FrameTicker); null for none.
+    const profiles::sc2_heroes::Sc2LightRig* Sc2EventLight() const {
+        return sc2EventLight_.get();
+    }
+    void SetSc2EventLight(std::shared_ptr<const profiles::sc2_heroes::Sc2LightRig> rig) {
+        sc2EventLight_ = std::move(rig);
+    }
+    /// @brief The colour a model's `Evt_Fade` keys lay over the whole view this
+    ///        frame, @p w its opacity. State for the host to draw, as StarCraft
+    ///        II draws its fade over the game and under its interface.
+    Vector4f ScreenFade() const {
+        return screenFade_;
+    }
+    void SetScreenFade(const Vector4f& fade) {
+        screenFade_ = fade;
+    }
+
     i32 PE1InstanceCount() const {
         return pe1InstanceCount_;
     }
@@ -414,6 +435,8 @@ private:
     std::unique_ptr<model::ModelTemplateManager> templates_;
 
     i32 pe1InstanceCount_ = 0;
+    std::shared_ptr<const profiles::sc2_heroes::Sc2LightRig> sc2EventLight_;
+    Vector4f screenFade_ = {0.0f, 0.0f, 0.0f, 0.0f};
 };
 
 } // namespace whiteout::flakes::renderer

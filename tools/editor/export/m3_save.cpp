@@ -24,9 +24,6 @@ namespace wem = ::whiteout::models::wem;
 
 namespace {
 
-/// A data-driven material no map names yet.
-constexpr u32 kUnmapped = 0xFFFFFFFFu;
-
 // The version the writer will stamp a chunk with: it reads it off the first
 // element and writes every element at that one, so an appended record carrying
 // a different version would be serialised at a layout it was never parsed at.
@@ -104,32 +101,6 @@ std::size_t MergeAnimationChunks(m3::Model& dst, const m3::Model& src, wem::Diag
     }
 
     return src.sequences.size();
-}
-
-// Drop the MADD records nothing names any more.
-//
-// M3ModelAdapter's constructor reverses every data-driven material it can into
-// a StandardMaterial and repoints the MATM entries at it, so by the time a save
-// sees the model most of MADD is dead weight — but `toStarCraft2` converts the
-// array, not the references, and would both duplicate every record it already
-// restored and refuse the whole model over one it could not. Pruning first
-// makes the retarget see the model the renderer sees.
-void PruneUnreferencedDataDriven(m3::Model& model) {
-    if (model.dataDrivenMaterials.empty())
-        return;
-
-    std::vector<u32> remap(model.dataDrivenMaterials.size(), kUnmapped);
-    std::vector<m3::DataDrivenMaterial> kept;
-    for (m3::MaterialMap& map : model.materialMaps) {
-        if (map.materialType != m3::MaterialType::DataDriven || map.materialIndex >= remap.size())
-            continue;
-        if (remap[map.materialIndex] == kUnmapped) {
-            remap[map.materialIndex] = static_cast<u32>(kept.size());
-            kept.push_back(model.dataDrivenMaterials[map.materialIndex]);
-        }
-        map.materialIndex = remap[map.materialIndex];
-    }
-    model.dataDrivenMaterials = std::move(kept);
 }
 
 // Copy every texture the written model's layers reference next to it, each
@@ -212,9 +183,9 @@ M3SaveReport SaveModelAsM3(const M3SaveRequest& request) {
     }
 
     if (options.convertToSc2) {
-        PruneUnreferencedDataDriven(model);
-        // Asked before the conversion, which returns a model that by definition
-        // is not Heroes-only any more.
+        // The adapter restored what it could already; the conversion takes the
+        // MATM entries still data-driven and drops the MADD array. Asked before
+        // it, which returns a model that by definition is not Heroes-only.
         report.retargeted = m3::isHeroesOnly(model);
         m3::EngineConversion conversion = m3::toStarCraft2(model);
         if (!conversion.converted) {

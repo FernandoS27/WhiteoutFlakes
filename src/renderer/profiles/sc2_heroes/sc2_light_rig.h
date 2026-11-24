@@ -12,8 +12,10 @@
 #include "whiteout/flakes/types.h"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -66,6 +68,14 @@ struct Sc2LightRig {
 
 Sc2LightRig RigFromLightInfo(const io::Sc2LightInfo& info);
 
+/// @p t of the way from @p a to @p b, as an `Evt_Light` blends the scene: the
+/// values in between, a direction turned between the two, and what cannot be
+/// in between (the tonemap, the shadow switch, the ambient map) @p b's from
+/// halfway.
+Sc2LightRig BlendSc2LightRigs(const Sc2LightRig& a, const Sc2LightRig& b, f32 t);
+
+struct Sc2EventData;
+
 /// The tileset light InGame shades with when the host names none. Heroes'
 /// heroesdata rewrites DefaultLight as a media rig (a key low from the side,
 /// specular x2.05), so Heroes takes King's Crest, which is what its core
@@ -92,6 +102,16 @@ public:
     /// The rig @p settings asks for: its LightingMode, and its tileset light
     /// for this game.
     const Sc2LightRig& Rig(const RenderSettings& settings) const;
+
+    /// @p event where a model's `Evt_Light` keys light the scene
+    /// (SceneManager::Sc2EventLight), else the rig @p settings asks for.
+    const Sc2LightRig& Rig(const RenderSettings& settings, const Sc2LightRig* event) const {
+        return event ? *event : Rig(settings);
+    }
+
+    /// The rig an `Evt_Light` names: any CLight of @p data's (this game's
+    /// first), not only a tileset light; null for an id neither game has.
+    const Sc2LightRig* EventRig(std::string_view id, const Sc2EventData* data) const;
 
     /// Whether the rigs are Heroes': the game asked for, or the other when
     /// the install has only that one.
@@ -125,6 +145,9 @@ private:
     std::string key_;
     std::shared_ptr<const Install> install_;
     std::vector<std::pair<std::string, std::shared_ptr<const Install>>> cache_;
+    // EventRig's answers, for the data they were read from.
+    mutable const Sc2EventData* eventData_ = nullptr;
+    mutable std::unordered_map<std::string, std::optional<Sc2LightRig>> eventRigs_;
 };
 
 } // namespace whiteout::flakes::renderer::profiles::sc2_heroes

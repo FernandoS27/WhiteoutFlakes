@@ -271,17 +271,15 @@ struct M3DataDrivenResult {
 /// data-driven, 2581 of 2661 with not one MAT_ beside them. Nothing downstream
 /// reads MADD, so those 582 drawable models came out with no material at all.
 ///
-/// The conversion has an inverse, so run it: WhiteoutLib reverses it exactly
-/// where the record is fixed-function (86%) and infers a likeness from node
-/// types and texture names where it is a graph. The result is appended to
-/// `standardMaterials` and the map repointed at it, so texture collection, the
-/// surface table and composite resolution all see an ordinary standard material
-/// and need no MADD path of their own. The library reads the property blob;
-/// this adds what the record keeps beside it (flags, multipliers, priority,
-/// blend) and binds the tracks the engine names after the material. A converted
-/// DIS_ comes back as one. A record with no form of ours — a converted REF_, or
-/// a graph with no assignable texture role — keeps its data-driven map and
-/// stays undrawn, which is what it did before.
+/// The conversion has an inverse, so run it (`m3::restoreDataDrivenMaterials`,
+/// which the StarCraft II export's `m3::toStarCraft2` runs too, so the file is
+/// what was drawn): exact where the record is fixed-function (86%), a likeness
+/// from node types and texture names where it is a graph. The result is
+/// appended to `standardMaterials` and the map repointed at it, so texture
+/// collection, the surface table and composite resolution all see an ordinary
+/// standard material and need no MADD path of their own. A record with no form
+/// of ours — a converted REF_, or a graph with no assignable texture role —
+/// keeps its data-driven map and stays undrawn, and is named on stderr.
 M3DataDrivenResult M3RestoreDataDrivenMaterials(::whiteout::m3::Model& model);
 
 /// @brief Geometry-only `IModelSource` over `whiteout::m3::Model`.
@@ -691,13 +689,22 @@ private:
     void EvaluateMaterialLayerColors(std::span<const M3Layer> layers,
                                      renderer::model::FrameState& fs) const;
 
-    /// @brief Sample each `PHRB`'s `dynamicState` and place its shapes.
+    /// @brief Sample each `PHRB`'s `dynamicState` and whether an `Evt_Simulate`
+    ///        has fired, and place the shapes.
     ///
-    /// Both halves are things only the source can do — one needs the layer
-    /// stack, the other needs to agree with @ref GetCollisionShapes on shape
-    /// order — and both feed the physics stage, which runs after this.
+    /// All of it is what only the source can do — the switches need the layer
+    /// stack, the shapes must agree with @ref GetCollisionShapes on order — and
+    /// all of it feeds the physics stage, which runs after this.
     void EvaluatePhysics(std::span<const M3Layer> layers,
                          renderer::model::FrameState& fs) const;
+
+    /// @brief Whether a play in @p layers has passed an `Evt_Simulate` key.
+    bool SimulatePassed(std::span<const M3Layer> layers) const;
+
+    /// @brief The scene light and screen fade @p layers' `Evt_Light` and
+    ///        `Evt_Fade` keys leave, read off each play's clock as
+    ///        @ref SimulatePassed reads its key.
+    void EvaluateScene(std::span<const M3Layer> layers, renderer::model::FrameState& fs) const;
 
     /// @brief Rebuild @ref tables_ over the model plus @ref animModels_.
     ///
@@ -722,6 +729,30 @@ private:
     /// @brief Host-facing description of @ref animModels_, same order.
     std::vector<AttachedAnimation> attached_;
     M3AnimTables tables_;
+    /// @brief Per global container, the keys read off the clock rather than
+    ///        fired: its earliest `Evt_Simulate` (ms, -1 for none), its
+    ///        `Evt_Light` and `Evt_Fade` keys by time, and the period its
+    ///        events loop by. Rebuilt with @ref tables_: an `.m3a` death carries
+    ///        them as often as the model does.
+    struct LightKey {
+        i32 at = 0;
+        std::string id;
+        i32 blendMs = 0;
+    };
+    struct FadeKey { ///< `Sc2Fade`'s fields (io/sc2/sc2_event_options.h).
+        i32 at = 0;
+        bool in = false;
+        u32 ms = 0;
+        u32 argb = 0xFF000000u;
+        u8 curve = 0;
+    };
+    struct ClockKeys {
+        i32 simulateAt = -1;
+        std::vector<LightKey> lights;
+        std::vector<FadeKey> fades;
+        i32 period = 0;
+    };
+    std::vector<ClockKeys> clockKeys_;
     // Which entry of `divisions` GetMeshes reads. Division 0 is the highest
     // detail level; the plan takes one LOD and no more.
     std::size_t divisionIndex_ = 0;

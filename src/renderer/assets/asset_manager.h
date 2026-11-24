@@ -29,6 +29,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -245,6 +246,14 @@ public:
     ///        render passes its scene's.
     void SetVideoClock(i32 ms);
 
+    /// @brief What StarCraft II's `Evt_MoviePause`, `Evt_MoviePlay` and
+    ///        `Evt_MovieRestart` do to the videos whose file is named @p file
+    ///        (`SM_PT05_TV.ogv`, any case), or to every video for a name none
+    ///        has, as the game does for a name its model lacks. A restart shows
+    ///        frame 0 now, a pause holds the frame there is.
+    enum class VideoControl : u8 { Pause, Play, Restart };
+    void ControlVideos(std::string_view file, VideoControl control);
+
     /// @brief Parsed PopcornFX asset model. Null until Apply has run.
     const cornflakes::EffectAssetModel* ParticleAssetOf(SlotId slot) const;
 
@@ -410,6 +419,10 @@ private:
         // A video: one texture per frame, `texHandle` the one the clock is on.
         std::vector<gfx::TextureHandle> videoFrames;
         f32 videoFps = 0;
+        // Where on the video clock its frame 0 is (a restart moves it), and
+        // the clock it holds at while paused.
+        i32 videoStartMs = 0;
+        std::optional<i32> videoPausedAt;
         // Particle / ChildModel: owned via shared_ptr so older snapshots
         // held by consumers remain valid after a swap (single-writer,
         // many-reader). Slot-swap is just pointer assignment under the

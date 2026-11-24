@@ -575,14 +575,19 @@ struct CornEmitterInit {
 };
 
 /// @brief One MDX event-object (the prefix-keyed nodes that fire SPN /
-///        SPL / UBR / FPT / SND effects on specific animation frames).
+///        SPL / UBR / FPT / SND effects on specific animation frames), or one
+///        StarCraft II event a `.m3` fires (`Sc2`: @ref name is the event,
+///        `Evt_Sound`, and @ref id its option string).
 struct EventObjectConfig {
-    enum class Kind : u8 { SPN, SPL, UBR, FPT, SND, Unknown };
+    enum class Kind : u8 { SPN, SPL, UBR, FPT, SND, Sc2, Unknown };
 
     std::string name;
     Kind kind = Kind::Unknown;
     std::string id; ///< Event id (e.g. "SPLBhfoo"); looked up via @ref FindSpn etc.
     i32 nodeIndex = -1;
+    /// Where the event fires when no node carries it, in the model's space: a
+    /// StarCraft II key's own matrix, which the game places by.
+    Matrix44f placement = Matrix44f::identity();
 
     Vector3f pivot = {0, 0, 0};
     u32 globalSequenceId = 0xFFFFFFFFu; ///< Sentinel: not a global sequence.
@@ -1295,6 +1300,23 @@ struct FrameState {
     /// the type each body actually has this frame — inherit chains followed,
     /// static bodies pinned, bodies with no link left alone.
     std::vector<u8> physicsBodyDynamic;
+
+    /// @brief A play has passed an `Evt_Simulate` key: StarCraft II then
+    ///        simulates every body @ref physicsBodyDynamic leaves kinematic,
+    ///        but those flagged to sit the ragdoll out (`PHRB` 0x100).
+    bool physicsSimulate = false;
+
+    /// @brief The StarCraft II scene light a play's `Evt_Light` keys leave:
+    ///        the `CLight` id the scene blends to, @ref sc2LightBlend of the
+    ///        way from @ref sc2LightFrom (empty: the host's light). Empty
+    ///        @ref sc2LightTo: the model sets no light.
+    std::string sc2LightFrom;
+    std::string sc2LightTo;
+    f32 sc2LightBlend = 1.0f;
+
+    /// @brief The screen fade a play's `Evt_Fade` keys leave: a colour over
+    ///        the whole view, @p w its opacity (0: none).
+    Vector4f screenFade = {0.0f, 0.0f, 0.0f, 0.0f};
 
     /// @brief Per-cloth "simulate me this frame", one entry per `PHCL` in file
     ///        order. Empty for a format whose cloths do not animate it.

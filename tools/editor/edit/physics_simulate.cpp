@@ -181,6 +181,8 @@ const char* SwitchLabelKey(wem::SwitchWhy why, bool rig) {
         return "physics.sim.span.inherited";
     case wem::SwitchWhy::Exempt:
         return "physics.sim.span.exempt";
+    case wem::SwitchWhy::Simulate:
+        return "physics.sim.span.simulate";
     default:
         return "physics.state.dynamic";
     }
@@ -200,6 +202,8 @@ const char* SwitchWhyKey(const wem::BodySwitch& state) {
             return "physics.sim.why.carried";
         case W::Inherited:
             return "physics.sim.why.inherited";
+        case W::Simulate:
+            return "physics.sim.why.simulate";
         default:
             return "physics.sim.why.rest";
         }

@@ -56,7 +56,8 @@ struct M3ExportReport : ConversionReport {
     int particleRecords = 0; ///< `PAR_` crossed from Warcraft III emitters.
     int ribbonRecords = 0;   ///< `RIB_` crossed from Warcraft III ribbons.
     int cameraRecords = 0;   ///< `CAM_` aimed at their Warcraft III targets.
-    int hitTests = 0;        ///< Fuzzy hit tests written for collision shapes.
+    int hitTests = 0;        ///< Hit tests written for collision shapes, tight and fuzzy.
+    int tightHitTests = 0;   ///< Of them, the tight one: the largest that never moves.
     int modelParticles = 0;  ///< Of the `PAR_`, model particles from spawning emitters.
     int attachedModels = 0;  ///< Of the `PAR_`, model particles showing attached models.
     int spawnedModels = 0;   ///< `.m3` written for the child models, theirs included.

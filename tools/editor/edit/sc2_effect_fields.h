@@ -102,6 +102,9 @@ enum class Sc2RowKind : u8 {
     List,
     /// The force pair the export derives (L6), shown and not edited.
     Derived,
+    /// The two force channel words: the Local one draws both as the Art Tools'
+    /// grid, with the model's fields that push the system (`BuildSc2Forces`).
+    Forces,
     /// Kept for an older file and never drawn.
     Retired,
 };

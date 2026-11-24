@@ -864,10 +864,14 @@ struct EventFields {
     u32 extra = 0; ///< An `.m3` key's extra parameter.
 };
 /// @p event's fields: the first firing of its node at its time. None when
-/// @p clip has none there.
+/// @p clip has none there. A StarCraft II event object's name and option are
+/// its own, which every key of it fires.
 std::optional<EventFields> EventFieldsOf(const wem::Document& document, u32 clip, const EventRef& event);
 /// @p event's fields set, as one entry.
 AnimEdit SetEventFields(wem::Document& document, u32 model, u32 clip, const EventRef& event,
                         const EventFields& fields);
+/// @p node's payload where it is a StarCraft II event object
+/// (`wem::EventPayload::sc2Event`), else null.
+const wem::EventPayload* Sc2EventObject(const wem::Document& document, u32 model, u32 node);
 
 } // namespace whiteout::flakes::edit

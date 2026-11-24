@@ -79,6 +79,7 @@ namespace bls {
 class BlsShaderCache;
 } // namespace bls
 namespace effects {
+class Sc2EventPlayer;
 class SpnSpawner;
 class SplatService;
 }
@@ -358,6 +359,7 @@ public:
     ribbon::RibbonService& Ribbons();
     corn_effects::CornEffectsService& CornEffects();
     effects::SpnSpawner& Spn();
+    effects::Sc2EventPlayer& Sc2Events();
 
     // The corn-fx GPU backend init (device + BLS program + asset hooks) is built
     // by RenderPipeline once the device is up. It must reach EVERY scene's corn

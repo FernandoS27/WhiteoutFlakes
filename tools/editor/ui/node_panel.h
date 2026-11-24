@@ -269,6 +269,17 @@ private:
     bool eventPick_ = false;
     std::string eventCode_;
     u32 eventCodeNode_ = edit::wem::kInvalidNode;
+    /// What the open Which list found, kept while its query and rows stand: a
+    /// search of the game's 42,000 sounds is no per-frame cost.
+    std::vector<u32> eventFound_;
+    std::string eventFoundQuery_;
+    const void* eventFoundRows_ = nullptr;
+    usize eventFoundCount_ = 0;
+    u8 eventFoundCategory_ = 0;
+    /// The StarCraft II pickers' lists (`io::ReadSc2EventLists`), read on a
+    /// task for the install the session reads the first time a form asks.
+    struct Sc2Lists;
+    std::shared_ptr<Sc2Lists> sc2Lists_;
 
     /// The FaceFX actor at a node's path, read through the document's own
     /// provider as the game opens it (`io::FaceFxActorPaths`), and how it fits

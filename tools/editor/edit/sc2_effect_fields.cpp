@@ -218,8 +218,8 @@ constexpr Sc2FormRow<PE> kParticleRows[] = {
     {"splatChance", "edit.field.splat_chance", R::Collision, K::Field, nullptr, nullptr, 0, Sc2Unit::Plain, false,
      [](const PE& p) { return p.splatProjector != wem::kInvalidNode || p.splatChance != 0.0f; }},
     // ---- Forcefield ----
-    {"localForces", "edit.field.local_forces", R::Forcefield, K::Bits},
-    {"worldForces", "edit.field.world_forces", R::Forcefield, K::Bits},
+    {"localForces", "edit.field.local_forces", R::Forcefield, K::Forces},
+    {"worldForces", "edit.field.world_forces", R::Forcefield, K::Forces},
     {"worldForcesMassMultiplier", "edit.field.force_mass", R::Forcefield},
     // ---- Screen space ----
     {"alphaThreshold", "edit.field.alpha_threshold", R::ScreenSpace},
@@ -307,8 +307,8 @@ constexpr Sc2FormRow<RE> kRibbonRows[] = {
     {"friction", "edit.field.friction", R::Collision},
     {"bounce", "edit.field.bounce", R::Collision},
     // ---- Forcefield ----
-    {"localForces", "edit.field.local_forces", R::Forcefield, K::Bits},
-    {"worldForces", "edit.field.world_forces", R::Forcefield, K::Bits},
+    {"localForces", "edit.field.local_forces", R::Forcefield, K::Forces},
+    {"worldForces", "edit.field.world_forces", R::Forcefield, K::Forces},
     {"worldForcesMassMultiplier", "edit.field.force_mass", R::Forcefield},
     // ---- Curve: a spline ribbon's ----
     {"splinePoints", "edit.field.spline_points", R::Curve, K::List, nullptr, nullptr, 0, Sc2Unit::Plain, false,

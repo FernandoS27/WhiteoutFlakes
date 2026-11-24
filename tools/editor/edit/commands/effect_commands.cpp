@@ -76,6 +76,11 @@ json::Value EffectSummary(const EditSession& session, u32 node) {
             continue;
         json::Value track = json::Value::object();
         track.set("track", Str(row.nameKey));
+        // A wave's field, and a spline point's number: what tells two Amplitudes apart.
+        if (row.ofKey && *row.ofKey)
+            track.set("of", Str(row.ofKey));
+        if (!row.label.empty())
+            track.set("point", Str(row.label));
         track.set("animations", Num(static_cast<f64>(keying.animations.size())));
         track.set("loops", Num(static_cast<f64>(keying.loops.size())));
         track.set("keys", Num(static_cast<f64>(keying.Keys())));

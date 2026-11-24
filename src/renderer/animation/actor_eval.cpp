@@ -651,6 +651,10 @@ void Actor::ApplyFrameState(const FrameState& state, i32 localTimeMs, const Acto
 
     ApplyAttachmentStates(*this, state, ctx);
     ApplyCornFrameStates(*this, state, ctx);
+    sc2LightFrom = state.sc2LightFrom;
+    sc2LightTo = state.sc2LightTo;
+    sc2LightBlend = state.sc2LightBlend;
+    screenFade = state.screenFade;
 
     // A rest pose plays nothing, and leaving it is a jump to wherever the clock
     // is rather than a play through everything before it.
@@ -662,7 +666,7 @@ void Actor::ApplyFrameState(const FrameState& state, i32 localTimeMs, const Acto
         SequenceWindowMs(*this, activeSeq, seqStart, seqEnd);
         events.Tick(*this, state.boneWorldMatrices, activeSeq, localTimeMs,
                     ctx.sceneAnimationTimeMs, seqStart, seqEnd, ctx.splats, ctx.spnSpawner,
-                    ctx.sound);
+                    ctx.sound, ctx.sc2Events);
     }
 }
 

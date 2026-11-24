@@ -1530,7 +1530,7 @@ void MarkFired(wem::Document& document, u32 firstNode, u32 from, const std::vect
 /// something, written into it where they fire, before anything restates it --
 /// each `SPN` spawn model (its own events written into it first) and each
 /// ground splat, as the choice says -- and their keys taken out. Sounds stay
-/// named events. @p open holds the spawn models being written in above; a
+/// events (`CrossSoundEvents`). @p open holds the spawn models being written in above; a
 /// projector's texture is baked into @p baked, by its row in @p document.
 void InlineEventObjects(wem::Document& document, io::IContentProvider* provider, EventObjects choice,
                         std::set<std::string>& open, int depth, std::map<u32, BakedTexture>& baked,
@@ -1746,6 +1746,43 @@ void InlineEventObjects(wem::Document& document, io::IContentProvider* provider,
     }
 }
 
+/// Each Warcraft III sound event of @p document's model made a StarCraft II
+/// event object as well: `Evt_Sound`, its option the sound's name in the
+/// game's table, the name StarCraft II's War3 Data mod gives that sound (593
+/// of the 709 coded rows). Under its Warcraft III name the game skips the key.
+void CrossSoundEvents(wem::Document& document, io::IContentProvider* provider, wem::Diagnostics& diagnostics) {
+    if (document.models.empty())
+        return;
+    int crossed = 0;
+    for (wem::Node& node : document.models.front().nodes.nodes) {
+        auto* event = std::get_if<wem::EventPayload>(&node.payload);
+        if (node.removed || event == nullptr || !event->sc2Event.empty())
+            continue;
+        wem::EventName name{event->category, event->code};
+        if (name.category == wem::EventCategory::None)
+            name = wem::ParseEventObjectName(node.name);
+        if (name.category != wem::EventCategory::Sound || name.code.empty())
+            continue;
+        if (crossed++ == 0 && provider != nullptr)
+            io::LoadEventDataFiles(provider);
+        std::string sound = name.code;
+        for (const io::EventRow& row : io::ListEventRows(io::EventTable::Sound))
+            if (!row.label.empty() && export_text::Lower(row.code) == export_text::Lower(name.code)) {
+                sound = row.label;
+                break;
+            }
+        event->sc2Event = "Evt_Sound";
+        event->sc2Option = std::move(sound);
+    }
+    if (crossed != 0)
+        diagnostics.info(wem::DiagCode::LossyKindConversion,
+                         std::to_string(crossed) +
+                             " sound event object(s) fire Evt_Sound with their Warcraft III sound's name: a map "
+                             "that loads the War3 Data mod plays them, as would one whose data adds sounds of "
+                             "those names",
+                         wem::ElementRef());
+}
+
 /// `ChildModels::Inline`: each model @p document's attachment points carry,
 /// converted, its own children written into it first, and written into
 /// @p document on its point, playing where the point shows
@@ -1858,8 +1895,8 @@ void SeparateChildModels(wem::Document& document, const M3ExportRequest& request
 }
 
 /// A Warcraft III camera's aim and a collision shape's hit test cross native
-/// to native: WEM holds no camera target, so these read the parsed `.mdx`.
-/// The emitters crossed inside WEM, in `ConvertWemToM3`.
+/// to native, from the parsed `.mdx`: its keyed target and roll, and the
+/// shape's own frame. The emitters crossed inside WEM, in `ConvertWemToM3`.
 void CrossEffects(const ::whiteout::mdx::Model& source, io::M3ExportResult& converted,
                   M3ExportReport& report) {
     ::whiteout::models::cross::Wc3EffectOptions effects;
@@ -1870,6 +1907,13 @@ void CrossEffects(const ::whiteout::mdx::Model& source, io::M3ExportResult& conv
     report.diagnostics.append(crossed.diagnostics);
     report.cameraRecords = static_cast<int>(crossed.cameraRecords);
     report.hitTests = static_cast<int>(crossed.hitTests);
+    report.tightHitTests = static_cast<int>(crossed.tightHitTests);
+    if (crossed.camerasAsAuthored != 0)
+        report.diagnostics.info(wem::DiagCode::Unspecified,
+                                std::to_string(crossed.camerasAsAuthored) +
+                                    " camera(s) carry StarCraft II's own fields and were written as authored, "
+                                    "looking down their node",
+                                wem::ElementRef());
 }
 
 /// Whether a path names a texture the target game ships, asked of that game's
@@ -1938,10 +1982,11 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
                 node.resetPayloadForKind();
             }
     // Cameras and hit tests read a parsed `.mdx` (`CrossEffects`): the drawn
-    // one, or, for a document drawn as an `.m3`, the one it writes.
+    // one, or, for a document drawn as an `.m3`, the one it writes. Whatever
+    // the emitters option says: they are no emitters.
     std::optional<::whiteout::mdx::Model> written;
     const ::whiteout::mdx::Model* source = nullptr;
-    if (warcraft && options.effects) {
+    if (warcraft) {
         if (const auto* mdx = dynamic_cast<const io::MdxModelAdapter*>(subject.source)) {
             source = &mdx->SourceModel();
         } else if (auto made = wem::MdxConverter{}.toMdx(document, document.assetSource()); made.ok()) {
@@ -1972,6 +2017,7 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     if (warcraft) {
         std::set<std::string> spawning;
         InlineEventObjects(document, subject.provider, options.eventObjects, spawning, depth, eventBakes, report);
+        CrossSoundEvents(document, subject.provider, report.diagnostics);
     }
 
     // The game-convention pass: a Warcraft III document gets StarCraft II's
@@ -2702,6 +2748,7 @@ Sc2EffectsCrossing CrossWc3EffectsToSc2(wem::Document& document, wem::ProfileId 
         InlineEventObjects(document, provider, choices.eventObjects, spawning, 0, baked, report);
         crossing.writtenIn += report.eventSpawns + report.eventSplats;
     }
+    CrossSoundEvents(document, provider, report.diagnostics);
     HoldWrittenIn(document, before, profile);
 
     // The children an actor places, or a model particle plays, as files of

@@ -34,7 +34,7 @@ forbid tools/editor/edit/edit_document.h  externals/WhiteoutLib/include/whiteout
 # 173: X3's mesh sources, edit/effect_mesh_source.cpp and ui/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
 # 174: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
 # 175: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
-# 176: X9's Pushed by, ui/effect_fields_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
+# 176: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
 # 177: the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
 reach tools/editor/edit/edit_session.h    177
 reach tools/editor/edit/edit_step.h        26
@@ -67,7 +67,7 @@ reach tools/editor/app/viewer_app.h        110
 # 133: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
 # 134: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
 # 135: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
-# 136: X9's Pushed by, ui/effect_fields_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
+# 136: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
 reach tools/editor/edit/anim_edits.h         136
 # 53: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 reach tools/editor/edit/anim_transfer.h       53
@@ -97,11 +97,11 @@ reach tools/editor/edit/mesh_edits.h          35
 # 88: X3's mesh sources, edit/effect_mesh_source.cpp and ui/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
 # 89: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
 # 90: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
-# 91: X9's Pushed by, ui/effect_fields_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
+# 91: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
 reach tools/editor/edit/node_edits.h          91
 # 63: the Soft Body's sources: its edits are PhysicsEdits (edit/soft_edits.h).
 # 64: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
-# 65: X9's Pushed by, ui/effect_fields_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
+# 65: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
 reach tools/editor/edit/physics_edits.h       65
 # 31: Create's StarCraft II camera, aimed by turning its node, edit/node_create.cpp.
 reach tools/editor/edit/portrait.h            31
@@ -167,7 +167,7 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/scene_ops.h            7
 reach externals/WhiteoutLib/include/whiteout/models/wem/rigging/tpose.h        36
 # 86: the Soft Body's seven sources: each steps or bakes a clip.
 # 87: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
-# 88: X9's Pushed by, ui/effect_fields_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
+# 88: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
 # 89: an export's Animations tab, whose picks renumber the editor's recordings, export/export_common.cpp.
 reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         89
 # 147: the Soft Body's seven sources, by physics/bake.h.
@@ -181,7 +181,7 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         8
 # 155: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
 # 156: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
 # 157: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
-# 158: X9's Pushed by, ui/effect_fields_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
+# 158: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
 reach externals/WhiteoutLib/include/whiteout/models/wem/anim/animator.h       158
 reach externals/WhiteoutLib/include/whiteout/models/wem/anim/stages.h          45
 reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             20
@@ -195,7 +195,7 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             2
 # 199: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
 # 200: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
 # 201: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
-# 202: X9's Pushed by, ui/effect_fields_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
+# 202: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
 reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         202
 # 120: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           120

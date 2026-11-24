@@ -308,11 +308,11 @@ ExportOutcome FinishM3(M3ExportRequest request, const ExportHooks& hooks) {
         report.hitTests != 0 || report.spawnedModels != 0 || report.inlinedModels != 0 ||
         report.eventSpawns != 0 || report.eventSplats != 0)
         outcome.summary.push_back(Format("Effects: %d PAR_ from emitters (%d model particles, %d attached models), "
-                                         "%d RIB_, %d CAM_ aimed, %d hit tests, %d child models written, "
+                                         "%d RIB_, %d CAM_ aimed, %d hit tests (%d tight), %d child models written, "
                                          "%d written in, %d spawn and %d splat event(s) written in",
                                          report.particleRecords, report.modelParticles, report.attachedModels,
                                          report.ribbonRecords, report.cameraRecords, report.hitTests,
-                                         report.spawnedModels, report.inlinedModels, report.eventSpawns,
+                                         report.tightHitTests, report.spawnedModels, report.inlinedModels, report.eventSpawns,
                                          report.eventSplats));
     // The PopcornFX effects: what each crosses, before the hundreds of
     // diagnostics that hold their ledgers.

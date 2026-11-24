@@ -23,6 +23,7 @@ class SceneManager;
 class ISoundEmitter;
 } // namespace whiteout::flakes::renderer
 namespace whiteout::flakes::renderer::effects {
+class Sc2EventPlayer;
 class SpnSpawner;
 class SplatService;
 }
@@ -77,6 +78,7 @@ struct ActorEvalContext {
     ribbon::RibbonService* ribbons = nullptr;
     corn_effects::CornEffectsService* cornEffects = nullptr;
     effects::SpnSpawner* spnSpawner = nullptr;
+    effects::Sc2EventPlayer* sc2Events = nullptr;
     ISoundEmitter* sound = nullptr;
 };
 

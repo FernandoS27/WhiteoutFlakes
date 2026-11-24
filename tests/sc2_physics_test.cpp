@@ -944,6 +944,78 @@ TEST_CASE("a scaled bone carries its shape offsets out with it", "[m3][phys]") {
     CHECK(std::fabs(want - unscaledOffset) > 0.5f);
 }
 
+TEST_CASE("an Evt_Simulate key drops every body but an exempt one", "[m3][phys]") {
+    // The event dispatcher's case 12 sets `CModelPhysics+24`, and
+    // `M3Physics_UpdateBodyDrivenState` then turns every body its channel
+    // leaves kinematic dynamic, but one flagged 0x100.
+    auto body = [](whiteout::u16 bone, whiteout::u32 flags) {
+        whiteout::m3::PhysicsShape ps;
+        ps.shapeType = whiteout::m3::PhysicsShapeType::Sphere;
+        ps.transform = Matrix44f::identity();
+        ps.shapeDimensions = {0.25f, 0.0f, 0.0f};
+        whiteout::m3::RigidBody rb;
+        rb.parentBoneIndex = bone;
+        rb.simulationType = 1;
+        rb.density = 1.0f;
+        rb.friction = 0.5f;
+        rb.dynamicState = m3fix::ConstRef<whiteout::u32>(0);
+        rb.flags = static_cast<whiteout::m3::RigidBodyFlag>(flags);
+        rb.rigidBodyShape.push_back(ps);
+        return rb;
+    };
+    auto event = [](const char* name) {
+        whiteout::m3::Event e;
+        e.name = std::string(name) + '\0';
+        e.optionString = std::string(1, '\0');
+        e.boneIndex = 0xFFFF;
+        return e;
+    };
+
+    m3fix::ModelBuilder mb;
+    mb.StaticBone("falls", -1, {0.0f, 0.0f, 5.0f});
+    mb.StaticBone("exempt", -1, {3.0f, 0.0f, 5.0f});
+    m3fix::StcBuilder stc("death");
+    stc.Event(900, m3fix::Block<whiteout::m3::Event>({500, 1000}, {event("Evt_Simulate"), event("Evt_SeqEnd")}));
+    mb.Sequence("Death", 0, 1000, {mb.AddStc(stc.Build())});
+    whiteout::m3::Model model = mb.Build();
+    model.rigidBodies = {body(0, 0u), body(1, 0x100u)};
+
+    // Kinematic throughout but for the event: no event, no stage.
+    CHECK_FALSE(sc2::CreateSc2PhysicsStage(model));
+    const M3ModelAdapter adapter(model);
+    flakes::renderer::animation::PoseStageList stages;
+    adapter.CreatePoseStages(stages);
+    REQUIRE(stages.size() == 1u);
+    const auto skeleton = const_cast<M3ModelAdapter&>(adapter).GetSkeleton();
+    PoseStageContext ctx;
+    ctx.nodeParents = skeleton.nodeParents;
+    ctx.frameDtMs = 16;
+
+    auto run = [&](whiteout::i32 timeMs, int frames) {
+        flakes::ClipRef clip;
+        clip.sequence = 0;
+        clip.timeMs = timeMs;
+        clip.elapsedMs = timeMs;
+        FrameState fs;
+        for (int frame = 0; frame < frames; ++frame) {
+            fs = adapter.Evaluate(flakes::PoseRequest::OneClip(clip));
+            stages.front()->Run(fs, ctx);
+        }
+        return fs;
+    };
+    const FrameState before = run(200, 60);
+    CHECK_FALSE(before.physicsSimulate);
+    CHECK(Origin(before.boneWorldMatrices[0]).z == Approx(5.0f).margin(1e-4));
+
+    const FrameState after = run(600, 120);
+    CHECK(after.physicsSimulate);
+    CHECK(Origin(after.boneWorldMatrices[0]).z < 4.0f);
+    CHECK(Origin(after.boneWorldMatrices[1]).z == Approx(5.0f).margin(1e-4));
+    REQUIRE(after.physicsBodyDynamic.size() == 2u);
+    CHECK(after.physicsBodyDynamic[0] == 1);
+    CHECK(after.physicsBodyDynamic[1] == 0);
+}
+
 TEST_CASE("a non-uniformly scaled bone stretches the colliders that can stretch", "[m3][phys]") {
     // StarCraft II reduces a bone's three scale components to their minimum and
     // splats it (`M3Physics_CreateRigidBody`, `0x102946d0d`), so its own runtime

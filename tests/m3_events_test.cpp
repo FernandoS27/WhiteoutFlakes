@@ -18,6 +18,7 @@
 #include "m3_anim_builders.h"
 #include "renderer/effects/event_crossing.h"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -29,6 +30,7 @@ using namespace whiteout::flakes;
 using namespace whiteout::flakes::io;
 using whiteout::flakes::renderer::effects::CrossedKeyCount;
 using whiteout::flakes::renderer::effects::KeysInHalfOpen;
+using Catch::Approx;
 
 namespace {
 
@@ -117,29 +119,105 @@ TEST_CASE("A global-clock track wraps on its own duration", "[m3events]") {
 // `.m3` decode
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Evt_Sound becomes a dispatchable config; the other two do not",
+TEST_CASE("Evt_Sound becomes a dispatchable config; Simulate and SeqEnd do not",
           "[m3events]") {
-    // The entire shipped vocabulary, measured over 3607 corpus models: 6873
-    // Evt_SeqEnd, 188 Evt_Simulate, 31 Evt_Sound, and nothing else.
     m3fix::ModelBuilder mb;
     mb.StaticBone("root", -1);
     mb.StaticBone("muzzle", 0);
 
+    // The game places a key by its own matrix and never reads the bone.
+    m3::Event sound = Ev("Evt_Sound", 1, "Terran_ExplosionLarge");
+    sound.transform = Matrix44f::translation({1.0f, 2.0f, 3.0f});
     m3fix::StcBuilder stc("all", 1, false);
-    stc.Event(900, m3fix::Block<m3::Event>(
-                       {0, 500, 900},
-                       {Ev("Evt_Sound", 1, "Terran_ExplosionLarge"), Ev("Evt_Simulate", 1),
-                        Ev("Evt_SeqEnd", 0xFFFF)}));
+    stc.Event(900, m3fix::Block<m3::Event>({0, 500, 900}, {sound, Ev("Evt_Simulate", 1), Ev("Evt_SeqEnd", 0xFFFF)}));
     mb.Sequence("Death", 0, 1000, {mb.AddStc(stc.Build())});
 
     M3ModelAdapter a(mb.Build());
     const auto evts = a.GetEventObjects();
 
     REQUIRE(evts.size() == 1);
-    REQUIRE(evts[0].kind == renderer::model::EventObjectConfig::Kind::SND);
+    REQUIRE(evts[0].kind == renderer::model::EventObjectConfig::Kind::Sc2);
+    REQUIRE(evts[0].name == "Evt_Sound");
     REQUIRE(evts[0].id == "Terran_ExplosionLarge");
-    REQUIRE(evts[0].nodeIndex == 1);
+    REQUIRE(evts[0].nodeIndex == -1);
+    CHECK(evts[0].placement.data[3][0] == 1.0f);
+    CHECK(evts[0].placement.data[3][2] == 3.0f);
     REQUIRE(evts[0].eventTrackTimes == std::vector<u32>{0});
+}
+
+TEST_CASE("Splat, Spawn and the Movie events fire; the actor's and the unplayable ones do not",
+          "[m3events]") {
+    m3fix::ModelBuilder mb;
+    mb.StaticBone("root", -1);
+    m3fix::StcBuilder stc("all", 1, false);
+    stc.Event(900, m3fix::Block<m3::Event>(
+                       {0, 100, 200, 300, 400, 500, 600, 700},
+                       {Ev("Evt_Splat 01", 0, "Splat_X/Splat_X.m3"), Ev("Evt_Spawn", 0, "Assets/Units/X.m3"),
+                        Ev("Evt_MovieRestart", 0, "TV.ogv"), Ev("Evt_MoviePause", 0), Ev("Evt_MoviePlay", 0),
+                        Ev("Evt_FootPrintLeft", 0), Ev("Evt_RTT", 0, "CAM_A 1"), Ev("Evt_Fog", 0, "Out")}));
+    mb.Sequence("Stand", 0, 1000, {mb.AddStc(stc.Build())});
+
+    M3ModelAdapter a(mb.Build());
+    auto evts = a.GetEventObjects();
+    std::sort(evts.begin(), evts.end(), [](const auto& x, const auto& y) { return x.eventTrackTimes < y.eventTrackTimes; });
+    REQUIRE(evts.size() == 5);
+    // The game reads a name to its first space.
+    CHECK(evts[0].name == "Evt_Splat");
+    CHECK(evts[0].id == "Splat_X/Splat_X.m3");
+    CHECK(evts[1].name == "Evt_Spawn");
+    CHECK(evts[2].name == "Evt_MovieRestart");
+    CHECK(evts[2].id == "TV.ogv");
+    CHECK(evts[3].name == "Evt_MoviePause");
+    CHECK(evts[4].name == "Evt_MoviePlay");
+}
+
+TEST_CASE("Evt_Light and Evt_Fade are read off the play's clock", "[m3events]") {
+    m3fix::ModelBuilder mb;
+    mb.StaticBone("root", -1);
+    // The events loop on the block's end frame, which a shipped file sets to
+    // the sequence's end.
+    auto keys = m3fix::Block<m3::Event>({100, 300, 400, 600},
+                                        {Ev("Evt_Light", 0, "Dusk 200"), Ev("Evt_Fade", 0, "OUT 100 FF804020"),
+                                         Ev("Evt_Light", 0, "Night"), Ev("Evt_Fade", 0, "IN 200")});
+    keys.endFrame = 1000;
+    m3fix::StcBuilder stc("all", 1, false);
+    stc.Event(900, std::move(keys));
+    mb.Sequence("Cine", 0, 1000, {mb.AddStc(stc.Build())});
+    M3ModelAdapter a(mb.Build());
+    // Neither fires through the pool.
+    CHECK(a.GetEventObjects().empty());
+
+    const auto at = [&](i32 ms) {
+        flakes::ClipRef clip;
+        clip.sequence = 0;
+        clip.timeMs = ms;
+        clip.elapsedMs = ms;
+        return a.Evaluate(flakes::PoseRequest::OneClip(clip));
+    };
+    const auto before = at(50);
+    CHECK(before.sc2LightTo.empty());
+    CHECK(before.screenFade.w == 0.0f);
+
+    // Halfway through Dusk's 200 ms blend from the host's light.
+    const auto dusk = at(200);
+    CHECK(dusk.sc2LightTo == "Dusk");
+    CHECK(dusk.sc2LightFrom.empty());
+    CHECK(dusk.sc2LightBlend == Approx(0.5f));
+
+    // Halfway out to the key's colour; then all the way, and Night at once.
+    const auto out = at(350);
+    CHECK(out.screenFade.x == Approx(128.0f / 255.0f));
+    CHECK(out.screenFade.w == Approx(0.5f));
+    const auto night = at(500);
+    CHECK(night.sc2LightTo == "Night");
+    CHECK(night.sc2LightFrom == "Dusk");
+    CHECK(night.sc2LightBlend == 1.0f);
+    CHECK(night.screenFade.w == Approx(1.0f));
+
+    // IN fades the same colour away again.
+    const auto in = at(700);
+    CHECK(in.screenFade.y == Approx(64.0f / 255.0f));
+    CHECK(in.screenFade.w == Approx(0.5f));
 }
 
 TEST_CASE("A config is stamped with the sequence its container drives", "[m3events]") {

@@ -11,6 +11,7 @@
 #include "imgui_palette.h"
 #include "localization.h"
 #include "ui/node_glyphs.h"
+#include "ui/track_controls.h"
 #include "ui/ui_context.h"
 #include "whiteout/flakes/content_provider.h"
 
@@ -454,7 +455,7 @@ bool TrackSetEditor::BuildNodeRow(edit::EditSession& session, u32 set, u32 node)
             ImGui::TableNextColumn();
             ImGui::PushID(static_cast<int>(r));
             bool rowOn = row.channel != edit::kNoChannel && group.contains(row.channel);
-            if (ImGui::Checkbox(T(row.nameKey), &rowOn)) {
+            if (ImGui::Checkbox(track_ui::TrackName(row).c_str(), &rowOn)) {
                 const edit::TrackRow one = row;
                 const bool include = rowOn;
                 Change(session, [&](wem::Document& doc, u32 m) {

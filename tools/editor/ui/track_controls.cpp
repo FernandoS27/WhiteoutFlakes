@@ -115,9 +115,12 @@ std::string OwnerName(const edit::EditSession& session, const wem::TrackTarget& 
 std::string TrackName(const edit::TrackRow& row) {
     if (!row.nameKey || !*row.nameKey)
         return edit::DescribeTarget(row.target);
+    std::string name;
     if (!row.label.empty())
-        return row.label + " · " + T(row.nameKey);
-    return T(row.nameKey);
+        name = row.label + " · ";
+    if (row.ofKey && *row.ofKey)
+        name += std::string(T(row.ofKey)) + " · ";
+    return name + T(row.nameKey);
 }
 
 const char* ControllerNameKey(edit::Controller controller) {

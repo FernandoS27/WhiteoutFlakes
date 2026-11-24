@@ -500,7 +500,7 @@ void PhysicsTimeline::BuildLanes(edit::EditSession& session, ImVec2 size) {
                 if (held && s.why == wem::SwitchWhy::Keyed)
                     continue;
                 const bool dropped = s.why == wem::SwitchWhy::Dropped || s.why == wem::SwitchWhy::Death ||
-                                     s.why == wem::SwitchWhy::Carried;
+                                     s.why == wem::SwitchWhy::Carried || s.why == wem::SwitchWhy::Simulate;
                 add(lane, derived(s, picked ? edit::SelectedRgba() : dropped ? kDropped : kDynamic),
                     T(edit::SwitchLabelKey(s.why, false)), BarInfo{});
             }

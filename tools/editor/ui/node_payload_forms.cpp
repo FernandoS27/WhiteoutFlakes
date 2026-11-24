@@ -27,10 +27,16 @@
 #include "edit/node_create.h"
 #include "edit/node_shapes.h"
 #include "edit/sc2_effect_fields.h"
+#include "edit/sc2_events.h"
 #include "export/texture_io.h"
 #include "imgui_palette.h"
 #include "io/facefx_actor.h"
+#include "io/file_content_provider.h"
+#include "io/load_task.h"
+#include "io/progress.h"
+#include "io/sc2/sc2_event_data.h"
 #include "localization.h"
+#include "session/storage_session.h"
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/util/path_utf8.h"
 #include "texture_thumbnail_cache.h"
@@ -38,6 +44,7 @@
 #include "ui/effect_wave_popover.h"
 #include "ui/file_dialogs.h"
 #include "ui/node_overlay.h"
+#include "ui/sc2_forces_form.h"
 #include "ui/texture_view.h"
 #include "ui/ui_context.h"
 #include "ui/widgets.h"
@@ -51,6 +58,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <optional>
 #include <type_traits>
 #include <span>
@@ -267,6 +275,14 @@ constexpr BitName kWorldChannelBits[] = {
 };
 
 } // namespace
+
+/// The lists of one install, by the key of the install and game they were
+/// read for; held weakly by the read, which may land after the panel is gone.
+struct NodeInspector::Sc2Lists {
+    std::string key;
+    bool reading = false;
+    std::shared_ptr<const io::Sc2EventLists> lists;
+};
 
 // ============================================================================
 // Fields
@@ -581,8 +597,12 @@ public:
         if (ImGui::BeginPopup("wave")) {
             ImGui::SeparatorText(T(key));
             Enum("edit.field.variation_type", wave.type, kWaveCurveKeys);
-            Prop("edit.field.amplitude", wave.amplitude);
-            Prop("edit.field.frequency", wave.frequency);
+            {
+                // Each wave's amplitude and frequency are tracks of their own.
+                const KeyedScope scope = ScopeWave(key);
+                Prop("edit.field.amplitude", wave.amplitude);
+                Prop("edit.field.frequency", wave.frequency);
+            }
             if (const f32 period = ui::WavePeriod(wave); period > 0.0f) {
                 char text[96];
                 std::snprintf(text, sizeof(text), T("edit.wave.period"), static_cast<double>(period));
@@ -614,6 +634,15 @@ public:
         UInt(key, p.initValue);
         Null(key, [&] { UInt("edit.field.null", p.nullValue); });
     }
+    /// A flag the record keys as one, a ribbon's Active: a checkbox, with
+    /// its keyed chip.
+    void PropFlag(const char* key, wem::Sc2Property<u32>& p) {
+        CheckU32(key, p.initValue);
+        ImGui::PushID(key);
+        KeyedChip(key, p.initValue);
+        ImGui::PopID();
+        Null(key, [&] { CheckU32("edit.field.null", p.nullValue); });
+    }
     void Prop(const char* key, wem::Sc2Property<Vector2f>& p, f32 speed = 0.01f) {
         Vec2(key, p.initValue, speed);
         Null(key, [&] { Vec2("edit.field.null", p.nullValue, speed); });
@@ -633,6 +662,7 @@ public:
         ImGui::PushID(key);
         if (ImGui::TreeNode(T(key))) {
             Enum("edit.field.variation_type", v.type, kWaveCurveKeys);
+            const KeyedScope scope = ScopeWave(key);
             Prop("edit.field.amplitude", v.amplitude);
             Prop("edit.field.frequency", v.frequency);
             ImGui::TreePop();
@@ -864,6 +894,19 @@ public:
             ui::GoToThenLabel(panel_.ctx_, T(key), GoTo::Node, v, v < tree_.size());
             return changed;
         });
+    }
+
+    /// A StarCraft II system's channels and the fields that push it
+    /// (`ui::BuildSc2Forces`); Show in Physics picks the field there.
+    void Sc2Forces() {
+        // `--ui-shot` only: the rollout at the top, under Effects' aids too.
+        if (panel_.shotRollout_ == "forcefield")
+            ImGui::SetScrollHereY(0.0f);
+        const u32 field = ui::BuildSc2Forces(session_, node_);
+        if (field == ~0u)
+            return;
+        session_.Selection().Set(field);
+        panel_.ctx_.app.Edit().SetWorkspace(Workspace::Physics);
     }
 
     /// A `PAR_`'s copies, each a go-to, and a bone picker that adds one on the
@@ -1239,7 +1282,7 @@ public:
         const std::vector<io::EventRow>* rows = table ? &edit::EventRows(*table) : nullptr;
         const io::EventRow* row = rows ? edit::FindEventRow(*rows, code) : nullptr;
         if (rows)
-            EventPicker(*rows, row, category, code, set);
+            EventPicker(PickerLook{}, *rows, row, category, code, set);
 
         if (category != wem::EventCategory::None) {
             // The code as it is written, for one no table lists.
@@ -1283,7 +1326,383 @@ public:
                 ImGui::SetTooltip("%s", T("edit.event.written.tip"));
         }
 
-        // Where it fires: an event that no animation keys never does.
+        FiresIn();
+        ImGui::PopID();
+    }
+
+    /// What a StarCraft II event object fires: one of the engine's events and
+    /// the option string its keys pass with it, set as one entry
+    /// (`edit::WithSc2Event`), as the Art Tools' `SC2Event` helper holds them.
+    void Sc2Event(wem::EventPayload& event) {
+        ImGui::PushID("sc2event");
+        // By value: a pick replaces the payload these were read from.
+        const std::string fired = event.sc2Event;
+        const std::string option = event.sc2Option;
+        const auto set = [&](std::string to, std::string withOption) {
+            panel_.CommitProps(session_, tree_, node_,
+                               edit::WithSc2Event(tree_, node_, std::move(to), std::move(withOption)));
+        };
+        const std::vector<std::string_view> offered = edit::Sc2OfferedEvents(session_.DrawnProfile());
+        if (ImGui::BeginCombo(T("edit.sc2event.fires"), fired.empty() ? T("edit.sc2event.none") : fired.c_str(),
+                              ImGuiComboFlags_HeightLarge)) {
+            for (const std::string_view name : offered) {
+                const std::string text(name);
+                if (ImGui::Selectable(text.c_str(), text == fired) && text != fired) {
+                    // An option says something to one kind of event alone: kept
+                    // from a footprint to the other, a movie to a movie.
+                    const char* was = edit::Sc2EventTipKey(fired);
+                    const char* now = edit::Sc2EventTipKey(name);
+                    const bool kept = was && now && std::strcmp(was, now) == 0;
+                    set(text, kept ? option : std::string());
+                    // What the game lists, offered straight away.
+                    const edit::Sc2OptionKind kind = edit::Sc2OptionKindOf(name);
+                    panel_.eventPick_ = !kept && (kind == edit::Sc2OptionKind::Sound ||
+                                                  kind == edit::Sc2OptionKind::Light ||
+                                                  kind == edit::Sc2OptionKind::Splat);
+                }
+                if (const char* tip = edit::Sc2EventTipKey(name); tip && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+                    ImGui::SetTooltip("%s", T(tip));
+            }
+            ImGui::EndCombo();
+        }
+        if (const char* tip = edit::Sc2EventTipKey(fired); tip && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", T(tip));
+
+        // The option as typed, over an example of how the game's files spell
+        // it; while the fields below drag it, it follows them.
+        const ImGuiID typing = ImGui::GetID(T("edit.sc2event.option"));
+        if (panel_.eventCodeNode_ != node_ || (ImGui::GetActiveID() != typing && panel_.eventCode_ != option)) {
+            panel_.eventCodeNode_ = node_;
+            panel_.eventCode_ = option;
+        }
+        const std::string example(edit::Sc2EventOptionExample(fired));
+        ImGui::InputTextWithHint(T("edit.sc2event.option"), example.c_str(), &panel_.eventCode_);
+        if (ImGui::IsItemDeactivatedAfterEdit() && panel_.eventCode_ != option)
+            set(fired, panel_.eventCode_);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", T("edit.sc2event.option.tip"));
+        Sc2Option(event, fired, option, set);
+
+        const ImVec4 warn = ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram);
+        const char* warning = nullptr;
+        if (fired.empty() || std::find(offered.begin(), offered.end(), std::string_view(fired)) == offered.end())
+            warning = fired.empty() ? "edit.sc2event.none.tip" : "edit.sc2event.unknown";
+        else if (option.empty() && edit::Sc2OptionNeeded(fired))
+            warning = fired == "Evt_Fade" ? "edit.sc2event.fade.empty" : "edit.sc2event.option.needed";
+        if (warning) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(warn));
+            ImGui::TextWrapped("%s", T(warning));
+            ImGui::PopStyleColor();
+        }
+        // The bone the game finds it on.
+        const std::string bone = wem::Sc2EventBoneName(tree_.nodes[node_].name, event);
+        if (!fired.empty() && bone != tree_.nodes[node_].name) {
+            char line[160];
+            std::snprintf(line, sizeof(line), T("edit.event.written"), bone.c_str());
+            ImGui::TextDisabled("%s", line);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", T("edit.sc2event.written.tip"));
+        }
+        FiresIn();
+        ImGui::PopID();
+    }
+
+    /// What @p fired's option names, as fields of its own under the typed one:
+    /// one of the game's sounds, lights or splats, a model of its storage, one
+    /// of this model's cameras or videos, a fade or a fog spelled out. A pick is
+    /// one entry (@p set); a drag is one gesture on the option (`Live`).
+    template <class Set>
+    void Sc2Option(wem::EventPayload& event, const std::string& fired, const std::string& option, Set&& set) {
+        const auto pick = [&](std::string to) { set(fired, std::move(to)); };
+        switch (edit::Sc2OptionKindOf(fired)) {
+        case edit::Sc2OptionKind::Sound:
+            Sc2ListPick(io::Sc2EventList::Sounds, "edit.sc2event.sound.pick", option, pick);
+            break;
+        case edit::Sc2OptionKind::Splat:
+            Sc2ListPick(io::Sc2EventList::Splats, "edit.sc2event.splat.pick", option, pick);
+            break;
+        case edit::Sc2OptionKind::Light: {
+            const edit::Sc2LightPick light = edit::ParseSc2Light(option);
+            Sc2ListPick(io::Sc2EventList::Lights, "edit.sc2event.light.pick", light.id, [&](std::string id) {
+                edit::Sc2LightPick next = light;
+                next.id = std::move(id);
+                pick(edit::FormatSc2Light(next));
+            });
+            if (light.id.empty())
+                break;
+            Live("blend", event.sc2Option, [&](std::string& v) {
+                edit::Sc2LightPick now = edit::ParseSc2Light(v);
+                i32 ms = static_cast<i32>(std::min<u32>(now.blendMs, 600000));
+                if (!ImGui::DragInt(T("edit.sc2event.light.blend"), &ms, 10.0f, 0, 600000, "%d ms",
+                                    ImGuiSliderFlags_AlwaysClamp))
+                    return false;
+                now.blendMs = static_cast<u32>(ms);
+                v = edit::FormatSc2Light(now);
+                return true;
+            });
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", T("edit.sc2event.light.blend.tip"));
+            break;
+        }
+        case edit::Sc2OptionKind::Model:
+            if (ImGui::SmallButton(T("edit.field.effect.storage"))) {
+                panel_.PickFromStorage(node_, NodeInspector::Browse::Model);
+                panel_.pickNotice_ = "edit.sc2event.spawn.pick_storage";
+            }
+            if (panel_.pickArrived_ && panel_.pickNode_ == node_) {
+                panel_.pickArrived_ = false;
+                pick(edit::Sc2AssetPath(panel_.picked_));
+            } else if (panel_.pickNotice_ && panel_.pickNode_ == node_) {
+                ImGui::TextWrapped("%s", T(panel_.pickNotice_));
+            }
+            break;
+        case edit::Sc2OptionKind::Camera:
+            Sc2Rtt(event, option, pick);
+            break;
+        case edit::Sc2OptionKind::Video:
+            Sc2Video(option, pick);
+            break;
+        case edit::Sc2OptionKind::Fade:
+            Sc2Fade(event, option, pick);
+            break;
+        case edit::Sc2OptionKind::Fog:
+            Sc2Fog(event, option, pick);
+            break;
+        case edit::Sc2OptionKind::Free:
+            break;
+        }
+    }
+
+    /// `Evt_RTT`: which of the model's cameras, and the channel it draws into.
+    template <class Pick>
+    void Sc2Rtt(wem::EventPayload& event, const std::string& option, Pick&& pick) {
+        const edit::Sc2RttPick rtt = edit::ParseSc2Rtt(option);
+        const std::vector<std::string> cameras = edit::Sc2ModelCameras(tree_);
+        if (ImGui::BeginCombo(T("edit.sc2event.rtt.camera"),
+                              rtt.camera.empty() ? T("edit.event.which.pick") : rtt.camera.c_str())) {
+            for (const std::string& camera : cameras)
+                if (ImGui::Selectable(camera.c_str(), camera == rtt.camera) && camera != rtt.camera) {
+                    edit::Sc2RttPick next = rtt;
+                    next.camera = camera;
+                    pick(edit::FormatSc2Rtt(next));
+                }
+            ImGui::EndCombo();
+        }
+        if (!rtt.camera.empty())
+            Live("channel", event.sc2Option, [&](std::string& v) {
+                edit::Sc2RttPick now = edit::ParseSc2Rtt(v);
+                i32 channel = static_cast<i32>(now.channel);
+                if (!ImGui::SliderInt(T("edit.sc2event.rtt.channel"), &channel, 1,
+                                      static_cast<i32>(edit::kSc2RttChannels), "%d", ImGuiSliderFlags_AlwaysClamp))
+                    return false;
+                now.channel = static_cast<u32>(channel);
+                v = edit::FormatSc2Rtt(now);
+                return true;
+            });
+        const char* note = cameras.empty() ? "edit.sc2event.rtt.none"
+                           : !rtt.camera.empty() &&
+                                   std::find(cameras.begin(), cameras.end(), rtt.camera) == cameras.end()
+                               ? "edit.sc2event.rtt.missing"
+                               : nullptr;
+        if (note) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram)));
+            ImGui::TextWrapped("%s", T(note));
+            ImGui::PopStyleColor();
+        }
+    }
+
+    /// A movie event: one of the videos the model's layers play, or every one.
+    template <class Pick>
+    void Sc2Video(const std::string& option, Pick&& pick) {
+        const std::vector<std::string> videos = edit::Sc2ModelVideos(session_.Document());
+        if (ImGui::BeginCombo(T("edit.sc2event.movie.video"),
+                              option.empty() ? T("edit.sc2event.movie.all") : option.c_str())) {
+            if (ImGui::Selectable(T("edit.sc2event.movie.all"), option.empty()) && !option.empty())
+                pick(std::string());
+            for (const std::string& video : videos)
+                if (ImGui::Selectable(video.c_str(), video == option) && video != option)
+                    pick(video);
+            ImGui::EndCombo();
+        }
+        const char* note = videos.empty() ? "edit.sc2event.movie.none"
+                           : !option.empty() && std::find(videos.begin(), videos.end(), option) == videos.end()
+                               ? "edit.sc2event.movie.missing"
+                               : nullptr;
+        if (note) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram)));
+            ImGui::TextWrapped("%s", T(note));
+            ImGui::PopStyleColor();
+        }
+    }
+
+    /// `Evt_Fade`, field by field: in or out, how long, to which colour, along
+    /// which curve.
+    template <class Pick>
+    void Sc2Fade(wem::EventPayload& event, const std::string& option, Pick&& pick) {
+        const edit::Sc2Fade fade = edit::ParseSc2Fade(option);
+        for (const bool in : {true, false}) {
+            if (!in)
+                ImGui::SameLine();
+            if (ImGui::RadioButton(T(in ? "edit.sc2event.fade.in" : "edit.sc2event.fade.out"), fade.in == in) &&
+                (fade.in != in || option.empty())) {
+                edit::Sc2Fade next = fade;
+                next.in = in;
+                pick(edit::FormatSc2Fade(next));
+            }
+        }
+        Live("ms", event.sc2Option, [&](std::string& v) {
+            edit::Sc2Fade now = edit::ParseSc2Fade(v);
+            i32 ms = static_cast<i32>(std::min<u32>(now.ms, 600000));
+            if (!ImGui::DragInt(T("edit.sc2event.fade.ms"), &ms, 10.0f, 0, 600000, "%d ms",
+                                ImGuiSliderFlags_AlwaysClamp))
+                return false;
+            now.ms = static_cast<u32>(ms);
+            v = edit::FormatSc2Fade(now);
+            return true;
+        });
+        if (!fade.in)
+            Live("colour", event.sc2Option, [&](std::string& v) {
+                edit::Sc2Fade now = edit::ParseSc2Fade(v);
+                f32 argb[4] = {static_cast<f32>((now.argb >> 16) & 0xFF) / 255.0f,
+                               static_cast<f32>((now.argb >> 8) & 0xFF) / 255.0f,
+                               static_cast<f32>(now.argb & 0xFF) / 255.0f,
+                               static_cast<f32>(now.argb >> 24) / 255.0f};
+                if (!ImGui::ColorEdit4(T("edit.sc2event.color"), argb, ImGuiColorEditFlags_AlphaBar))
+                    return false;
+                const auto byte = [](f32 c) { return static_cast<u32>(std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f)); };
+                now.argb = byte(argb[3]) << 24 | byte(argb[0]) << 16 | byte(argb[1]) << 8 | byte(argb[2]);
+                v = edit::FormatSc2Fade(now);
+                return true;
+            });
+        static constexpr const char* kCurveKeys[] = {"edit.sc2event.curve.lin", "edit.sc2event.curve.exp",
+                                                     "edit.sc2event.curve.sin", "edit.sc2event.curve.sqrt"};
+        if (ImGui::BeginCombo(T("edit.sc2event.fade.curve"), T(kCurveKeys[fade.curve % std::size(kCurveKeys)]))) {
+            for (u8 c = 0; c < std::size(kCurveKeys); ++c)
+                if (ImGui::Selectable(T(kCurveKeys[c]), c == fade.curve) && c != fade.curve) {
+                    edit::Sc2Fade next = fade;
+                    next.curve = c;
+                    pick(edit::FormatSc2Fade(next));
+                }
+            ImGui::EndCombo();
+        }
+    }
+
+    /// `Evt_Fog`, field by field: on with its density, colour, falloff and
+    /// starting height, or off.
+    template <class Pick>
+    void Sc2Fog(wem::EventPayload& event, const std::string& option, Pick&& pick) {
+        const edit::Sc2Fog fog = edit::ParseSc2Fog(option);
+        for (const bool in : {true, false}) {
+            if (!in)
+                ImGui::SameLine();
+            if (ImGui::RadioButton(T(in ? "edit.sc2event.fog.in" : "edit.sc2event.fog.out"), fog.in == in) &&
+                (fog.in != in || option.empty())) {
+                edit::Sc2Fog next = fog;
+                next.in = in;
+                pick(edit::FormatSc2Fog(next));
+            }
+        }
+        if (!fog.in)
+            return;
+        const auto percent = [&](const char* id, const char* key, f32 edit::Sc2Fog::*field) {
+            Live(id, event.sc2Option, [&](std::string& v) {
+                edit::Sc2Fog now = edit::ParseSc2Fog(v);
+                if (!ImGui::DragFloat(T(key), &(now.*field), 0.1f, 0.0f, 1000.0f, "%.2f%%",
+                                      ImGuiSliderFlags_AlwaysClamp))
+                    return false;
+                v = edit::FormatSc2Fog(now);
+                return true;
+            });
+        };
+        percent("density", "edit.sc2event.fog.density", &edit::Sc2Fog::density);
+        Live("colour", event.sc2Option, [&](std::string& v) {
+            edit::Sc2Fog now = edit::ParseSc2Fog(v);
+            f32 rgb[3] = {static_cast<f32>((now.rgb >> 16) & 0xFF) / 255.0f,
+                          static_cast<f32>((now.rgb >> 8) & 0xFF) / 255.0f, static_cast<f32>(now.rgb & 0xFF) / 255.0f};
+            if (!ImGui::ColorEdit3(T("edit.sc2event.color"), rgb))
+                return false;
+            const auto byte = [](f32 c) { return static_cast<u32>(std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f)); };
+            now.rgb = byte(rgb[0]) << 16 | byte(rgb[1]) << 8 | byte(rgb[2]);
+            v = edit::FormatSc2Fog(now);
+            return true;
+        });
+        percent("falloff", "edit.sc2event.fog.falloff", &edit::Sc2Fog::falloff);
+        Live("height", event.sc2Option, [&](std::string& v) {
+            edit::Sc2Fog now = edit::ParseSc2Fog(v);
+            if (!ImGui::DragFloat(T("edit.sc2event.fog.height"), &now.height, 0.1f, 0.0f, 0.0f, "%.2f"))
+                return false;
+            v = edit::FormatSc2Fog(now);
+            return true;
+        });
+    }
+
+    /// One of the game's lists behind a Which combo (`EventPicker`). Only a
+    /// StarCraft II or Heroes storage holds one, so it waits for the session
+    /// to read one, as it does for one of their models.
+    template <class Pick>
+    void Sc2ListPick(io::Sc2EventList list, const char* label, const std::string& picked, Pick&& pick) {
+        bool reading = false;
+        const io::Sc2EventLists* lists = Sc2Lists(reading);
+        if (!lists) {
+            panel_.eventPick_ = panel_.eventPick_ && reading;
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("%s", T(reading ? "edit.sc2event.list.reading" : "edit.sc2event.list.closed"));
+            ImGui::PopStyleColor();
+            return;
+        }
+        const std::vector<io::EventRow>& rows = lists->Of(list);
+        PickerLook look;
+        look.label = label;
+        look.none = "edit.sc2event.list.empty";
+        look.custom = "edit.sc2event.search.custom";
+        look.codeWidth = "WWWWWWWWWWWWWWW";
+        EventPicker(look, rows, edit::FindEventRow(rows, picked), wem::EventCategory::None, picked,
+                    [&](wem::EventCategory, std::string code) { pick(std::move(code)); });
+    }
+
+    /// The lists of the install the session reads, read on a task the first
+    /// time they are asked for: null while they are read (@p reading), and
+    /// while the session reads another game.
+    const io::Sc2EventLists* Sc2Lists(bool& reading) {
+        io::FileContentProvider& provider = panel_.ctx_.app.Session().Provider();
+        reading = false;
+        if (provider.Game() != ProductId::Sc2)
+            return nullptr;
+        const bool heroes = session_.DrawnProfile() == wem::ProfileId::Heroes;
+        const std::string key = provider.InstallPath() + "|" + provider.HotsInstallPath() + (heroes ? "|h" : "|s");
+        if (!panel_.sc2Lists_)
+            panel_.sc2Lists_ = std::make_shared<NodeInspector::Sc2Lists>();
+        NodeInspector::Sc2Lists& slot = *panel_.sc2Lists_;
+        reading = slot.reading;
+        if (slot.reading || (slot.key == key && slot.lists))
+            return slot.key == key ? slot.lists.get() : nullptr;
+        slot.key = key;
+        slot.lists.reset();
+        slot.reading = reading = true;
+        auto read = std::make_shared<io::Sc2EventLists>();
+        io::IContentProvider* source = &provider;
+        std::weak_ptr<NodeInspector::Sc2Lists> weak = panel_.sc2Lists_;
+        panel_.ctx_.app.Tasks().Run(
+            T("edit.sc2event.list.reading"),
+            [read, source, heroes](io::ProgressMonitor& monitor) {
+                *read = io::ReadSc2EventLists(*source, heroes, &monitor);
+                return io::TaskResult::Ok();
+            },
+            [weak, read, key](const io::TaskOutcome& done) {
+                const std::shared_ptr<NodeInspector::Sc2Lists> slot = weak.lock();
+                if (!slot)
+                    return;
+                slot->reading = false;
+                // Empty when it failed, which is not asked again.
+                if (slot->key == key)
+                    slot->lists = done.ok ? read : std::make_shared<io::Sc2EventLists>();
+            },
+            /*cancellable=*/true, /*modal=*/false);
+        return nullptr;
+    }
+
+    /// Where the event fires: an event that no animation keys never does.
+    void FiresIn() {
         const wem::Document& document = session_.Document();
         std::string firesIn;
         for (u32 c = 0; c < document.clips.size(); ++c) {
@@ -1294,7 +1713,7 @@ public:
                 firesIn += (firesIn.empty() ? "" : ", ") + document.clips[c].name + " (" + std::to_string(times) + ")";
         }
         if (firesIn.empty()) {
-            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(warn));
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram)));
             ImGui::TextWrapped("%s", T("edit.event.fires_nowhere"));
             ImGui::PopStyleColor();
         } else {
@@ -1305,7 +1724,6 @@ public:
             ImGui::TextWrapped("%s", line.c_str());
             ImGui::PopStyleColor();
         }
-        ImGui::PopID();
     }
 
     /// The animation-visibility guide as the Max exporter's rollout edits it: a
@@ -1471,9 +1889,12 @@ private:
     }
 
     /// A field's track with keys, by the form's key: `TrackRow::nameKey` names
-    /// the same field (§7.4).
+    /// the same field (§7.4), within the wave (`ofKey`) and list element the
+    /// form is drawing (`KeyedScope`).
     struct Keyed {
         const char* key;
+        const char* of;
+        u32 element;
         u32 channel;
         u32 animations;
     };
@@ -1485,17 +1906,47 @@ private:
                 if (row.channel == edit::kNoChannel || !*row.nameKey)
                     continue;
                 const edit::ChannelKeying keying = edit::ClipsKeying(document, session_.ModelIndex(), row.channel);
+                const u32 element =
+                    row.target.channel == wem::Channel::EmitterProperty ? wem::EmitterElementOf(row.target.sub) : 0u;
                 if (keying.Keyed())
-                    keyed_.push_back({row.nameKey, row.channel,
+                    keyed_.push_back({row.nameKey, row.ofKey ? row.ofKey : "", element, row.channel,
                                       static_cast<u32>(keying.animations.size() + keying.loops.size())});
             }
         }
         for (const Keyed& keyed : keyed_)
-            if (std::strcmp(keyed.key, key) == 0)
+            if (std::strcmp(keyed.key, key) == 0 && std::strcmp(keyed.of, keyedOf_) == 0 &&
+                keyed.element == keyedElement_)
                 return &keyed;
         return nullptr;
     }
+public:
+    /// The wave and list element whose fields the form draws until it ends.
+    class KeyedScope {
+    public:
+        KeyedScope(Fields& f, const char* of, u32 element) : f_(f), of_(f.keyedOf_), element_(f.keyedElement_) {
+            f.keyedOf_ = of;
+            f.keyedElement_ = element;
+        }
+        ~KeyedScope() {
+            f_.keyedOf_ = of_;
+            f_.keyedElement_ = element_;
+        }
+        KeyedScope(const KeyedScope&) = delete;
+        KeyedScope& operator=(const KeyedScope&) = delete;
 
+    private:
+        Fields& f_;
+        const char* of_;
+        u32 element_;
+    };
+    KeyedScope ScopeWave(const char* of) {
+        return KeyedScope(*this, of, keyedElement_);
+    }
+    KeyedScope ScopeElement(u32 element) {
+        return KeyedScope(*this, "", element);
+    }
+
+private:
     /// `keyed · n animations` after a field with a track: the field is the
     /// base value, and plays only where no animation keys it. Right-click
     /// scales the whole track (effect_edits), or opens it in the Curve Editor.
@@ -1549,19 +2000,28 @@ private:
         ImGui::EndPopup();
     }
 
+    /// What a Which list is labelled and says: Warcraft III's four-letter
+    /// codes, or a StarCraft II id as long as a sound's.
+    struct PickerLook {
+        const char* label = "edit.event.which";
+        const char* none = "edit.event.no_tables";
+        const char* custom = "edit.event.search.custom";
+        const char* codeWidth = "WWWWWW";
+    };
+
     /// "Which": @p rows behind a combo whose list narrows to what is typed
     /// (`edit::SearchEventRows`), Enter taking the first row found. What was
     /// typed is itself offered as the code where it finds no row.
     template <class Set>
-    void EventPicker(const std::vector<io::EventRow>& rows, const io::EventRow* row, wem::EventCategory category,
-                     const std::string& code, Set&& set) {
+    void EventPicker(const PickerLook& look, const std::vector<io::EventRow>& rows, const io::EventRow* row,
+                     wem::EventCategory category, const std::string& code, Set&& set) {
         std::string preview = code.empty() ? std::string(T("edit.event.which.pick")) : code;
         if (row && !row->label.empty())
             preview += "  " + edit::EventRowTitle(*row);
         // Wide enough for a code, a name and a file whatever the panel is.
         const f32 em = ImGui::GetFontSize();
         ImGui::SetNextWindowSizeConstraints(ImVec2(em * 30.0f, 0.0f), ImVec2(FLT_MAX, FLT_MAX));
-        const bool open = ImGui::BeginCombo(T("edit.event.which"), preview.c_str(), ImGuiComboFlags_HeightLargest);
+        const bool open = ImGui::BeginCombo(T(look.label), preview.c_str(), ImGuiComboFlags_HeightLargest);
         if (panel_.eventPick_ && !open) {
             // The category just changed under the old code: ask straight away.
             // A combo's popup is named off its own id (`BeginCombo`).
@@ -1578,7 +2038,15 @@ private:
         ImGui::SetNextItemWidth(-FLT_MIN);
         const bool entered = ImGui::InputTextWithHint("##search", T("edit.event.search.hint"), &panel_.eventSearch_,
                                                       ImGuiInputTextFlags_EnterReturnsTrue);
-        const std::vector<u32> found = edit::SearchEventRows(rows, panel_.eventSearch_, category);
+        if (panel_.eventFoundRows_ != rows.data() || panel_.eventFoundCount_ != rows.size() ||
+            panel_.eventFoundCategory_ != static_cast<u8>(category) || panel_.eventFoundQuery_ != panel_.eventSearch_) {
+            panel_.eventFound_ = edit::SearchEventRows(rows, panel_.eventSearch_, category);
+            panel_.eventFoundRows_ = rows.data();
+            panel_.eventFoundCount_ = rows.size();
+            panel_.eventFoundCategory_ = static_cast<u8>(category);
+            panel_.eventFoundQuery_ = panel_.eventSearch_;
+        }
+        const std::vector<u32>& found = panel_.eventFound_;
         std::string typed = panel_.eventSearch_;
         while (!typed.empty() && typed.back() == ' ')
             typed.pop_back();
@@ -1596,11 +2064,11 @@ private:
                       static_cast<int>(rows.size()));
         ImGui::TextDisabled("%s", count);
         const f32 line = ImGui::GetTextLineHeightWithSpacing();
-        const f32 codeWidth = ImGui::CalcTextSize("WWWWWW").x;
+        const f32 codeWidth = ImGui::CalcTextSize(look.codeWidth).x;
         if (ImGui::BeginChild("##rows", ImVec2(0.0f, line * 14.0f))) {
             if (custom) {
-                char label[160];
-                std::snprintf(label, sizeof(label), T("edit.event.search.custom"), typed.c_str());
+                char label[320];
+                std::snprintf(label, sizeof(label), T(look.custom), typed.c_str());
                 if (ImGui::Selectable(label))
                     picked = typed;
             }
@@ -1616,7 +2084,11 @@ private:
                         ImGui::SetTooltip("%s", item.asset.c_str());
                     ImGui::SameLine(0.0f, 0.0f);
                     ImGui::TextUnformatted(item.code.c_str());
-                    ImGui::SameLine(codeWidth);
+                    // A code past its column (a long sound id) pushes the rest on.
+                    if (ImGui::GetItemRectSize().x + ImGui::GetStyle().ItemSpacing.x > codeWidth)
+                        ImGui::SameLine(0.0f, ImGui::GetFontSize());
+                    else
+                        ImGui::SameLine(codeWidth);
                     if (item.label.empty())
                         ImGui::TextDisabled("%s", item.asset.c_str());
                     else
@@ -1626,7 +2098,7 @@ private:
             }
             if (rows.empty()) {
                 ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-                ImGui::TextWrapped("%s", T("edit.event.no_tables"));
+                ImGui::TextWrapped("%s", T(look.none));
                 ImGui::PopStyleColor();
             }
         }
@@ -1687,6 +2159,8 @@ private:
     u32 node_;
     std::vector<Keyed> keyed_;
     bool keyedRead_ = false;
+    const char* keyedOf_ = "";
+    u32 keyedElement_ = 0;
 };
 
 // ============================================================================
@@ -1899,7 +2373,13 @@ void CameraForm(Fields& f, wem::CameraPayload& camera, bool warcraft, bool aimsA
     }
 }
 
-void EventForm(Fields& f, wem::EventPayload& event, bool warcraft) {
+void EventForm(Fields& f, wem::EventPayload& event, bool warcraft, bool starcraft) {
+    // StarCraft II's and Heroes' fire one of the engine's events with an
+    // option string, from a bone of their own.
+    if (starcraft) {
+        f.Sc2Event(event);
+        return;
+    }
     // Its category and code are Warcraft III's: a World of Warcraft event is
     // its id, and what that plays is the client's own table.
     if (!warcraft) {
@@ -2063,7 +2543,16 @@ void Sc2LightFields(Fields& f, wem::LightPayload& light) {
     if (!light.sc2) {
         if (ImGui::Button(T("edit.panel.game_fields_add")))
             f.Commit("add", [](wem::Node& n) {
+                // `LITE` v7 with every AnimRef's last word -1, as all shipped:
+                // the writer states the chunk's version from its first record.
                 wem::native::M3Light record;
+                record.sourceVersion = 7;
+                for (wem::native::M3AnimRef<f32>* ref :
+                     {&record.intensityMultiplier, &record.specularMultiplier, &record.decay,
+                      &record.attenuationStart, &record.hotSpot, &record.falloff})
+                    ref->unused = -1;
+                record.diffuseColor.unused = -1;
+                record.specularColor.unused = -1;
                 record.flags = wem::native::M3LightFlag::LightOpaque;
                 std::get<wem::LightPayload>(n.payload).sc2 = record;
             });
@@ -2305,7 +2794,10 @@ void Sc2FieldRow(Fields& f, Payload& p, const edit::Sc2FormRow<Payload>& row) {
     } else if (auto* c = e::Sc2Field<wem::Sc2Property<Vector4f>>(p, row.field)) {
         f.PropColor(key, *c);
     } else if (auto* pu = e::Sc2Field<wem::Sc2Property<u32>>(p, row.field)) {
-        f.Prop(key, *pu);
+        if (std::string_view(row.field) == "active")
+            f.PropFlag(key, *pu);
+        else
+            f.Prop(key, *pu);
     } else if (auto* x = e::Sc2Field<f32>(p, row.field)) {
         f.Float(key, *x, 0.005f);
     } else if (auto* u = e::Sc2Field<u32>(p, row.field)) {
@@ -2404,6 +2896,7 @@ void Sc2ListRow(Fields& f, Payload& p, const edit::Sc2FormRow<Payload>& row, con
             std::snprintf(title, sizeof(title), "%zu", i + 1);
             ImGui::PushID(static_cast<i32>(i));
             if (ImGui::TreeNode(title)) {
+                const auto scope = f.ScopeElement(static_cast<u32>(i));
                 Sc2Rows(f, p.splinePoints[i], edit::Sc2SplinePointRows(), &p.overlay, model, nullptr);
                 ImGui::TreePop();
             }
@@ -2476,6 +2969,12 @@ void Sc2Row(Fields& f, Payload& p, std::span<const edit::Sc2FormRow<Payload>> ro
         break;
     case K::List:
         Sc2ListRow(f, p, row, model);
+        break;
+    case K::Forces:
+        // Both words in one grid, drawn at the Local one's row.
+        if constexpr (!std::is_same_v<Payload, wem::Sc2RibbonSplinePoint>)
+            if (std::string_view(row.field) == "localForces")
+                f.Sc2Forces();
         break;
     case K::Derived:
         // The export derives the pair (L6): shown, never edited, with what the
@@ -2686,7 +3185,7 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
         f.Text("edit.panel.system", std::get<wem::RibbonPayload>(self.payload).system.path);
         break;
     case wem::NodeKind::Event:
-        EventForm(f, std::get<wem::EventPayload>(self.payload), warcraft);
+        EventForm(f, std::get<wem::EventPayload>(self.payload), warcraft, starcraft);
         break;
     case wem::NodeKind::CollisionShape:
         if (std::get<wem::CollisionPayload>(self.payload).shape.hitTest != wem::Sc2HitTest::None)

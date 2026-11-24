@@ -1,5 +1,7 @@
 #include "edit/anim_channels.h"
 
+#include "edit/sc2_effect_fields.h"
+
 #include <whiteout/models/wem/anim/rests.h>
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/native/m3_native.h>
@@ -8,6 +10,7 @@
 
 #include <algorithm>
 #include <span>
+#include <string_view>
 #include <variant>
 
 namespace whiteout::flakes::edit {
@@ -139,8 +142,9 @@ constexpr Sc2Row kSc2RibbonRows[] = {
     {static_cast<u32>(wem::Sc2RibbonProperty::ColorStart), "edit.field.stage_start", "edit.section.colour"},
     {static_cast<u32>(wem::Sc2RibbonProperty::ColorMid), "edit.field.stage_middle", "edit.section.colour"},
     {static_cast<u32>(wem::Sc2RibbonProperty::ColorEnd), "edit.field.stage_end", "edit.section.colour"},
-    {static_cast<u32>(wem::Sc2RibbonProperty::RotationAnimation), "edit.panel.rotation", "edit.section.rotation"},
-    {static_cast<u32>(wem::Sc2RibbonProperty::Overlay), "edit.field.overlay", "edit.section.other"},
+    // A ribbon's rotation is its twist, and its overlay the waves' phase: the form's words.
+    {static_cast<u32>(wem::Sc2RibbonProperty::RotationAnimation), "edit.field.twist", "edit.section.rotation"},
+    {static_cast<u32>(wem::Sc2RibbonProperty::Overlay), "edit.field.phase_shift", "edit.section.other"},
 };
 
 constexpr Sc2Row kWarpRows[] = {
@@ -163,13 +167,101 @@ constexpr Sc2Row kProjectorRows[] = {
     {static_cast<u32>(wem::ProjectorProperty::ZTop), "edit.panel.box_top", "edit.kind.projector"},
 };
 
-void AddSc2Rows(std::vector<TrackRow>& rows, u32 node, wem::NodeKind kind, std::span<const Sc2Row> table) {
+void AddSc2Rows(std::vector<TrackRow>& rows, u32 node, wem::NodeKind kind, std::span<const Sc2Row> table,
+                u32 element = 0, std::string label = {}) {
     for (const Sc2Row& entry : table) {
-        const u32 sub = wem::EmitterPropertySub(entry.property);
+        const u32 sub = wem::EmitterPropertySub(entry.property, element);
         const wem::EmitterPropertyDesc* desc = wem::FindEmitterProperty(kind, sub);
-        rows.push_back(Row(NodeTarget(node, Channel::EmitterProperty, sub), desc ? desc->type : Type::F32, entry.name,
-                           entry.section));
+        TrackRow row = Row(NodeTarget(node, Channel::EmitterProperty, sub), desc ? desc->type : Type::F32, entry.name,
+                           entry.section);
+        row.label = label;
+        rows.push_back(std::move(row));
     }
+}
+
+/// A wave's amplitude and frequency (the property after it), named by the
+/// field the wave drives, as the form's chip is (EDIT_MODE_SC2_EFFECTS_DESIGN.md
+/// §9.2). `group` is the variation's reflected name. The particle's colour wave
+/// is never sampled, so it has none.
+struct Sc2WaveRow {
+    const char* group;
+    u32 amplitude;
+    const char* section;
+};
+
+using PP = wem::Sc2ParticleProperty;
+using RP = wem::Sc2RibbonProperty;
+
+constexpr Sc2WaveRow kSc2ParticleWaves[] = {
+    {"pitch", static_cast<u32>(PP::PitchAmplitude), "edit.section.motion"},
+    {"yaw", static_cast<u32>(PP::YawAmplitude), "edit.section.motion"},
+    {"horizontal", static_cast<u32>(PP::HorizontalAmplitude), "edit.section.motion"},
+    {"vertical", static_cast<u32>(PP::VerticalAmplitude), "edit.section.motion"},
+    {"speed", static_cast<u32>(PP::SpeedAmplitude), "edit.section.motion"},
+    {"size", static_cast<u32>(PP::SizeAmplitude), "edit.section.size"},
+    {"alpha", static_cast<u32>(PP::AlphaAmplitude), "edit.section.colour"},
+    {"rotation", static_cast<u32>(PP::RotationAmplitude), "edit.section.rotation"},
+};
+
+constexpr Sc2WaveRow kSc2RibbonWaves[] = {
+    {"yaw", static_cast<u32>(RP::YawAmplitude), "edit.section.motion"},
+    {"pitch", static_cast<u32>(RP::PitchAmplitude), "edit.section.motion"},
+    {"speed", static_cast<u32>(RP::SpeedAmplitude), "edit.section.motion"},
+    {"size", static_cast<u32>(RP::SizeAmplitude), "edit.section.size"},
+    {"alpha", static_cast<u32>(RP::AlphaAmplitude), "edit.section.colour"},
+};
+
+/// One `SRIB`'s, under the form's Curves rollout and in its words.
+constexpr const char* kCurve = "edit.rollout.curve";
+constexpr Sc2Row kSc2SplineRows[] = {
+    {static_cast<u32>(RP::SplineVelocityBaseFactor), "edit.field.velocity_base", kCurve},
+    {static_cast<u32>(RP::SplineVelocityEndFactor), "edit.field.velocity_end", kCurve},
+    {static_cast<u32>(RP::SplineYaw), "edit.field.point_yaw", kCurve},
+    {static_cast<u32>(RP::SplinePitch), "edit.field.point_pitch", kCurve},
+};
+constexpr Sc2WaveRow kSc2SplineWaves[] = {
+    {"velocityVariation", static_cast<u32>(RP::SplineVelocityAmplitude), kCurve},
+    {"yawVariation", static_cast<u32>(RP::SplineYawAmplitude), kCurve},
+    {"pitchVariation", static_cast<u32>(RP::SplinePitchAmplitude), kCurve},
+};
+
+/// The key of @p rows' wave row for @p group: the field its chip sits beside.
+template <class Payload>
+const char* WaveField(std::span<const Sc2FormRow<Payload>> rows, std::string_view group) {
+    for (const Sc2FormRow<Payload>& row : rows)
+        if (row.kind == Sc2RowKind::Wave && group == row.field)
+            return row.key;
+    return "";
+}
+
+template <class Payload>
+void AddSc2Waves(std::vector<TrackRow>& rows, u32 node, std::span<const Sc2WaveRow> waves,
+                 std::span<const Sc2FormRow<Payload>> form, u32 element = 0, const std::string& label = {}) {
+    for (const Sc2WaveRow& wave : waves) {
+        const char* of = WaveField(form, wave.group);
+        for (u32 i = 0; i < 2; ++i) {
+            const u32 sub = wem::EmitterPropertySub(wave.amplitude + i, element);
+            TrackRow row = Row(NodeTarget(node, Channel::EmitterProperty, sub), Type::F32,
+                               i == 0 ? "edit.field.amplitude" : "edit.field.frequency", wave.section);
+            row.ofKey = of;
+            row.label = label;
+            rows.push_back(std::move(row));
+        }
+    }
+}
+
+/// Rows from @p from on, each section's together and the sections in the
+/// order they first appear: the panel heads a section once per run.
+void GroupSections(std::vector<TrackRow>& rows, usize from) {
+    std::vector<std::string_view> order;
+    for (usize i = from; i < rows.size(); ++i)
+        if (std::find(order.begin(), order.end(), rows[i].sectionKey) == order.end())
+            order.push_back(rows[i].sectionKey);
+    std::stable_sort(rows.begin() + static_cast<std::ptrdiff_t>(from), rows.end(),
+                     [&](const TrackRow& a, const TrackRow& b) {
+                         return std::find(order.begin(), order.end(), a.sectionKey) <
+                                std::find(order.begin(), order.end(), b.sectionKey);
+                     });
 }
 
 const wem::native::MdxLayer* NativeLayer(const wem::Material& material, u32 ordinal) {
@@ -328,12 +420,38 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
     case wem::NodeKind::Sc2ParticleEmitter: {
         const auto* particle = std::get_if<wem::Sc2ParticleEmitterPayload>(&source.nodes.nodes[node].payload);
         const std::span<const Sc2Row> all(kSc2ParticleRows);
-        AddSc2Rows(rows, node, kind, particle && particle->isCopy() ? all.first(2) : all);
+        if (particle && particle->isCopy()) {
+            AddSc2Rows(rows, node, kind, all.first(2));
+            break;
+        }
+        const usize from = rows.size();
+        AddSc2Rows(rows, node, kind, all);
+        AddSc2Waves(rows, node, kSc2ParticleWaves, Sc2ParticleRows());
+        // A spline shape's points, each its own track.
+        const usize points = particle ? particle->splinePoints.size() : 0;
+        for (u32 i = 0; i < points; ++i) {
+            constexpr Sc2Row kPoint[] = {
+                {static_cast<u32>(PP::SplinePoint), "edit.field.spline_points", "edit.section.emission"}};
+            AddSc2Rows(rows, node, kind, kPoint, i, std::to_string(i + 1));
+        }
+        GroupSections(rows, from);
         break;
     }
-    case wem::NodeKind::Sc2RibbonEmitter:
+    case wem::NodeKind::Sc2RibbonEmitter: {
+        const auto* ribbon = std::get_if<wem::Sc2RibbonEmitterPayload>(&source.nodes.nodes[node].payload);
+        const usize from = rows.size();
         AddSc2Rows(rows, node, kind, kSc2RibbonRows);
+        AddSc2Waves(rows, node, kSc2RibbonWaves, Sc2RibbonRows());
+        // A spline ribbon's points; named by number only where it has several.
+        const usize points = ribbon ? ribbon->splinePoints.size() : 0;
+        for (u32 i = 0; i < points; ++i) {
+            const std::string label = points > 1 ? std::to_string(i + 1) : std::string();
+            AddSc2Rows(rows, node, kind, kSc2SplineRows, i, label);
+            AddSc2Waves(rows, node, kSc2SplineWaves, Sc2SplinePointRows(), i, label);
+        }
+        GroupSections(rows, from);
         break;
+    }
     case wem::NodeKind::VertexWarp:
         AddSc2Rows(rows, node, kind, kWarpRows);
         break;

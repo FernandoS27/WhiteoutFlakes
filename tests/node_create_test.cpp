@@ -591,6 +591,13 @@ TEST_CASE("a created node starts as one that works", "[edit][create][tool]") {
 
     // An event's id is its track's global sequence, and zero names one.
     CHECK(std::get<wem::EventPayload>(payload(edit::CreateTool::Event)).id == wem::kInvalidIndex);
+    // StarCraft II's fires the game's sound event, named as the Art Tools name one.
+    CHECK(edit::ToolOffered(wem::ProfileId::Sc2, edit::CreateTool::Event));
+    const wem::Node sc2Event =
+        edit::BeginDraft(edit::CreateTool::Event, tree, wem::kInvalidNode, {}, wem::ProfileId::Sc2).node;
+    CHECK(std::get<wem::EventPayload>(sc2Event.payload).sc2Event == "Evt_Sound");
+    CHECK(std::get<wem::EventPayload>(sc2Event.payload).category == wem::EventCategory::None);
+    CHECK(sc2Event.name == "Evt_Sound");
 
     const auto prem = std::get<wem::Wc3ParticleEmitter1Payload>(payload(edit::CreateTool::Particle));
     CHECK(prem.emissionRate > 0.0f);

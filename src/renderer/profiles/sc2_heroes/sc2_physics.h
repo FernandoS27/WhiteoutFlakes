@@ -54,7 +54,8 @@ namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 /// "Could ever" is load-bearing. A body whose `dynamicState` is keyed is
 /// authored off and turns on mid-sequence, so asking what it is at t=0 drops
 /// the stage for every model whose physics is a death effect — which is most of
-/// the ones that have any.
+/// the ones that have any. @p simulates: some sequence keys `Evt_Simulate`,
+/// which turns every body on but the exempt (`FrameState::physicsSimulate`).
 ///
 /// One `snowball::Scene` per actor. StarCraft II instead runs every model in
 /// one `dmWorld` and separates them with collision filters, but the filters it
@@ -64,7 +65,7 @@ namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 /// models' ragdolls). The one thing the separation costs is collision against
 /// the world and against other units, neither of which the viewer has.
 std::unique_ptr<animation::IPoseStage>
-CreateSc2PhysicsStage(const ::whiteout::m3::Model& model);
+CreateSc2PhysicsStage(const ::whiteout::m3::Model& model, bool simulates = false);
 
 /// @brief Bone world matrix -> rigid-body frame -> bone world matrix, with no
 ///        simulation in between.

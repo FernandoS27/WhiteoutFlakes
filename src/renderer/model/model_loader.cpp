@@ -1100,6 +1100,7 @@ void ModelLoader::RequestClearAll() {
     rs_.Particles().Clear();
     rs_.Splats().Clear();
     rs_.Spn().Clear();
+    rs_.Sc2Events().Clear();
     rs_.CornEffects().Clear();
 }
 
@@ -2890,6 +2891,27 @@ void ModelLoader::PreloadSc2ModelParticle(Actor& owner, const std::string& key) 
     }
 }
 #endif
+
+Actor* ModelLoader::SpawnSc2EventModel(Actor& owner, const std::string& path, const Matrix44f& world) {
+#if WDX_ENABLE_M3
+    auto m3 = ResolveSc2ParticleModel(path);
+    if (!m3)
+        return nullptr;
+    Actor* child = SpawnChildFromSource(owner, ActorRole::SPN, m3);
+    if (!child)
+        return nullptr;
+    FinishNativeActor(*child, m3);
+    // The actor's own scale goes on under its world matrix (ScaledWorldTransform).
+    const f32 s = child->worldScale != 0.0f ? 1.0f / child->worldScale : 1.0f;
+    child->worldTransform = Matrix44f::scaling({s, s, s}) * world;
+    return child;
+#else
+    (void)owner;
+    (void)path;
+    (void)world;
+    return nullptr;
+#endif
+}
 
 Actor* ModelLoader::SpawnModelParticle(Actor& owner, const std::string& key,
                                        const Matrix44f& initialTm, u32 forceHandle) {

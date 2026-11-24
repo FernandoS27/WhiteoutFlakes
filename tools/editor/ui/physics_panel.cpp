@@ -22,6 +22,7 @@
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "ui/force_channels.h"
 #include "ui/hotkeys.h"
 #include "ui/physics_create_tool.h"
 #include "ui/physics_list_window.h"
@@ -362,39 +363,12 @@ bool GlyphButton(const char* label, ui::Icon icon, bool lit, ImVec2 size) {
     return pressed;
 }
 
-/// The force channels of @p mask as toggles (R§25.2): Local 1-16 four to a
-/// row, the World ones by name two to a row. A channel in @p mixed, which the
-/// picks disagree on, is marked and unlit. The bit clicked, or -1.
-i32 ChannelGrid(u32 mask, u32 mixed) {
-    i32 clicked = -1;
-    const f32 spacing = ImGui::GetStyle().ItemSpacing.x;
-    const f32 avail = ImGui::GetContentRegionAvail().x;
-    const auto cell = [&](u32 bit, const std::string& label, f32 width, const char* tip) {
-        const bool on = (mask >> bit & 1u) != 0, differs = (mixed >> bit & 1u) != 0;
-        ImGui::PushID(static_cast<i32>(bit));
-        if (LitButton((differs ? "\xE2\x80\x94 " + label : label).c_str(), on && !differs, ImVec2(width, 0.0f)))
-            clicked = static_cast<i32>(bit);
-        if (tip != nullptr && ImGui::IsItemHovered())
-            ui::Tooltip(tip);
-        ImGui::PopID();
-    };
-    ImGui::TextUnformatted(T("physics.channels.local"));
-    const f32 quarter = (avail - spacing * 3.0f) / 4.0f;
-    char tip[64];
-    for (u32 i = 0; i < edit::kLocalChannels; ++i) {
-        if (i % 4 != 0)
-            ImGui::SameLine();
-        std::snprintf(tip, sizeof tip, T("physics.channels.local_n"), static_cast<int>(i + 1));
-        cell(i, std::to_string(i + 1), quarter, tip);
-    }
-    ImGui::TextUnformatted(T("physics.channels.world"));
-    const f32 half = (avail - spacing) * 0.5f;
-    for (u32 i = 0; i < edit::kWorldChannels; ++i) {
-        if (i % 2 != 0)
-            ImGui::SameLine();
-        cell(edit::kFirstWorldChannel + i, T(edit::WorldChannelKey(i)), half, nullptr);
-    }
-    return clicked;
+/// The force channels of @p mask as toggles (R§25.2); a channel in @p mixed,
+/// which the picks disagree on, is marked and unlit. The bit clicked, or -1.
+i32 ChannelGridOf(u32 mask, u32 mixed) {
+    ui::ChannelGridLook look;
+    look.mixed = mixed;
+    return ui::ChannelGrid(mask, look);
 }
 
 /// Commits @p edit and picks the bodies it made.
@@ -2242,7 +2216,7 @@ void PhysicsPanel::BuildBody(edit::EditSession& session, bool& editing) {
         for (const u32 other : ids)
             if (const wem::PhysicsBody* found = physics.body(other))
                 mixed |= found->forceChannels ^ body.forceChannels;
-        if (const i32 bit = ChannelGrid(body.forceChannels, mixed); bit >= 0) {
+        if (const i32 bit = ChannelGridOf(body.forceChannels, mixed); bit >= 0) {
             const bool on = (body.forceChannels >> bit & 1u) == 0 || (mixed >> bit & 1u) != 0;
             changeAll([bit, on](wem::PhysicsBody& each) {
                 each.forceChannels = on ? each.forceChannels | (1u << bit) : each.forceChannels & ~(1u << bit);
@@ -2429,7 +2403,7 @@ void PhysicsPanel::BuildForce(edit::EditSession& session, u32 node) {
     u32 mixed = 0;
     for (const u32 other : nodes)
         mixed |= edit::ForceFieldOf(model, other)->channels ^ field.channels;
-    if (const i32 bit = ChannelGrid(field.channels, mixed); bit >= 0) {
+    if (const i32 bit = ChannelGridOf(field.channels, mixed); bit >= 0) {
         const bool on = (field.channels >> bit & 1u) == 0 || (mixed >> bit & 1u) != 0;
         changeAll([bit, on](wem::ForceFieldPayload& each) {
             each.channels = on ? each.channels | (1u << bit) : each.channels & ~(1u << bit);

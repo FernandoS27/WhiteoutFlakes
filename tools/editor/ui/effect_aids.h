@@ -69,16 +69,6 @@ public:
     /// Its flipbook (D§8.5): whether the material plays it, the grid and its
     /// walk, *Play as a flipbook* and the random start.
     void BuildSc2Flipbook(edit::EditSession& session, u32 node);
-    /// Its *Pushed by* (X9, D§11.2): the model's fields that take its
-    /// channels, each strength one `PhysicsEdit` a drag
-    /// (`ui/effect_fields_panel.cpp`).
-    void BuildSc2Fields(edit::EditSession& session, u32 node);
-    /// Whether *Pushed by* asked for Physics since the last call.
-    bool TakeShowInPhysics() {
-        const bool asked = showInPhysics_;
-        showInPhysics_ = false;
-        return asked;
-    }
     /// After the frame: what it asked to see is decoded, and the material
     /// still rendered. True when that touched the active scene.
     bool RenderOffscreen(f32 dt);
@@ -90,7 +80,7 @@ public:
         scrollToNumbers_ = true;
     }
     /// `--ui-shot` only: the panel scrolled to a StarCraft II system's
-    /// Flipbook (1), Life (2) or Pushed by (3).
+    /// Flipbook (1) or Life (2).
     void ScrollToSc2PaneForShot(u8 pane) {
         shotPane_ = pane;
     }
@@ -149,12 +139,6 @@ private:
     bool lifeLinks_[4] = {};
     /// The flipbook cell a grid drag started on.
     i32 flipbookDragFrom_ = -1;
-    /// *Pushed by*'s field under a drag, and its strength until the release;
-    /// and its Show in Physics, which the panel acts on.
-    bool showInPhysics_ = false;
-    u32 fieldNode_ = ~0u;
-    bool fieldEditing_ = false;
-    f32 fieldStrength_ = 0.0f;
     /// A ribbon's warnings this frame, from the material pane.
     bool extraLayers_ = false;
     bool textureAnimation_ = false;

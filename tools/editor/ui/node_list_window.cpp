@@ -4,6 +4,7 @@
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
 #include "edit/event_objects.h"
+#include "edit/sc2_events.h"
 #include "edit/node_commands.h"
 #include "edit/node_shapes.h"
 #include "edit/node_view.h"
@@ -144,7 +145,8 @@ void NodeListWindow::Build() {
         const wem::NodePresence presence = session->PresenceOf(n);
         kinds_[n] = edit::ShownKind(tree->nodes[n], presence == wem::NodePresence::Placement);
         if (kinds_[n] == wem::NodeKind::Event) {
-            plays_[n] = edit::EventBrief(tree->nodes[n]);
+            plays_[n] = wem::IsStarCraft(session->DrawnProfile()) ? edit::Sc2EventBrief(tree->nodes[n])
+                                                                 : edit::EventBrief(tree->nodes[n]);
             alsoNamed_[n] = !filter_.text.empty() && !plays_[n].empty() &&
                             edit::FindName(plays_[n], filter_.text) != std::string_view::npos;
         }

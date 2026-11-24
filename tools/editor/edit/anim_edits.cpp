@@ -3078,8 +3078,14 @@ AnimEdit AddEvent(wem::Document& document, u32 model, u32 clip, u32 node, u32 ms
     if (HasEvent(document, clip, {node, ms}))
         return {};
     const AnimCapture capture = CaptureClips(document, model, {clip});
-    document.clips[clip].events.push_back(
-        wem::ClipEvent{static_cast<f32>(ms) / 1000.0f, node, document.models[model].nodes.nodes[node].name, 0});
+    const wem::Node& fires = document.models[model].nodes.nodes[node];
+    wem::ClipEvent event{static_cast<f32>(ms) / 1000.0f, node, fires.name, 0};
+    // A StarCraft II event object's key fires its event with its option.
+    if (const auto* object = std::get_if<wem::EventPayload>(&fires.payload); object && !object->sc2Event.empty()) {
+        event.name = object->sc2Event;
+        event.option = object->sc2Option;
+    }
+    document.clips[clip].events.push_back(std::move(event));
     return DiffClips(document, model, capture);
 }
 
@@ -3142,10 +3148,26 @@ wem::ClipEvent* FiringOf(wem::Document& document, u32 clip, const EventRef& even
 std::optional<EventFields> EventFieldsOf(const wem::Document& document, u32 clip, const EventRef& event) {
     if (clip >= document.clips.size())
         return std::nullopt;
-    for (const wem::ClipEvent& firing : document.clips[clip].events)
-        if (firing.node == event.node && Milliseconds(firing.time) == event.ms)
-            return EventFields{firing.name, firing.option, firing.value, firing.extra};
+    const u32 model = document.clips[clip].model;
+    for (const wem::ClipEvent& firing : document.clips[clip].events) {
+        if (firing.node != event.node || Milliseconds(firing.time) != event.ms)
+            continue;
+        EventFields fields{firing.name, firing.option, firing.value, firing.extra};
+        // A StarCraft II event object's keys fire what it says, as written.
+        if (const wem::EventPayload* object = Sc2EventObject(document, model, firing.node)) {
+            fields.name = object->sc2Event;
+            fields.option = object->sc2Option;
+        }
+        return fields;
+    }
     return std::nullopt;
+}
+
+const wem::EventPayload* Sc2EventObject(const wem::Document& document, u32 model, u32 node) {
+    if (model >= document.models.size() || node >= document.models[model].nodes.size())
+        return nullptr;
+    const auto* object = std::get_if<wem::EventPayload>(&document.models[model].nodes.nodes[node].payload);
+    return object && !object->sc2Event.empty() ? object : nullptr;
 }
 
 AnimEdit SetEventFields(wem::Document& document, u32 model, u32 clip, const EventRef& event,

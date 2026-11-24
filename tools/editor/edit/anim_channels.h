@@ -31,6 +31,9 @@ struct TrackRow {
     /// What it belongs to, named by the document rather than a key — a
     /// constraint and its source — shown ahead of `nameKey`'s text.
     std::string label;
+    /// What it belongs to, by key -- the field a wave drives -- shown ahead of
+    /// `nameKey`'s text, after `label`.
+    const char* ofKey = "";
     const char* sectionKey = ""; ///< The panel's and the tree's heading.
     u32 channel = kNoChannel;    ///< The channel's id once it exists.
 };

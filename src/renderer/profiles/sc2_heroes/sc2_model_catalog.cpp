@@ -3,6 +3,7 @@
 #include "io/file_content_provider.h"
 #include "io/m3/m3_model_adapter.h"
 #include "io/progress.h"
+#include "renderer/profiles/sc2_heroes/sc2_event_data.h"
 #include "whiteout/flakes/content_provider.h"
 
 #include <algorithm>
@@ -291,15 +292,17 @@ void Sc2ModelCatalog::SetContentProvider(io::IContentProvider* provider) {
     provider_ = provider;
     installKey_ = std::move(key);
     byModel_.clear();
+    events_.reset();
     loaded_ = false;
     if (installKey_.empty())
         return;
-    for (const auto& [key, index] : cache_) {
-        if (key != installKey_)
+    for (const Cached& cached : cache_) {
+        if (cached.installKey != installKey_)
             continue;
         // Already read for this install — by the other provider, or by this one
         // before the host pointed it elsewhere and back.
-        byModel_ = *index;
+        byModel_ = *cached.index;
+        events_ = cached.events;
         loaded_ = true;
         return;
     }
@@ -307,6 +310,7 @@ void Sc2ModelCatalog::SetContentProvider(io::IContentProvider* provider) {
 
 void Sc2ModelCatalog::Clear() {
     byModel_.clear();
+    events_.reset();
     loaded_ = false;
     cache_.clear();
 }
@@ -317,26 +321,34 @@ bool Sc2ModelCatalog::Prewarm(io::ProgressMonitor* progress) {
 
 void Sc2ModelCatalog::Read(Prepared& prepared, io::ProgressMonitor* progress) {
     if (prepared.provider)
-        prepared.index = std::make_shared<const Index>(ReadIndex(*prepared.provider, progress));
+        prepared.index =
+            std::make_shared<const Index>(ReadIndex(*prepared.provider, progress, &prepared.events));
 }
 
 void Sc2ModelCatalog::Adopt(Prepared&& prepared) {
     if (!prepared.index)
         return;
-    Remember(prepared.installKey, prepared.index);
+    Remember(prepared.installKey, prepared.index, prepared.events);
     if (loaded_ || provider_ != prepared.provider || installKey_ != prepared.installKey)
         return;
     byModel_ = *prepared.index;
+    events_ = prepared.events;
     loaded_ = true;
 }
 
-void Sc2ModelCatalog::Remember(const std::string& installKey, std::shared_ptr<const Index> index) {
+const Sc2EventData* Sc2ModelCatalog::Events() {
+    Build(nullptr);
+    return events_.get();
+}
+
+void Sc2ModelCatalog::Remember(const std::string& installKey, std::shared_ptr<const Index> index,
+                               std::shared_ptr<const Sc2EventData> events) {
     // Remembered under the install, so the other provider over the same one
     // adopts it instead of reading 5,477 files again.
     if (installKey.empty() || index->empty())
         return;
-    std::erase_if(cache_, [&](const auto& entry) { return entry.first == installKey; });
-    cache_.insert(cache_.begin(), {installKey, std::move(index)});
+    std::erase_if(cache_, [&](const Cached& entry) { return entry.installKey == installKey; });
+    cache_.insert(cache_.begin(), {installKey, std::move(index), std::move(events)});
     if (cache_.size() > kMaxCachedIndexes)
         cache_.resize(kMaxCachedIndexes);
 }
@@ -349,14 +361,15 @@ bool Sc2ModelCatalog::Build(io::ProgressMonitor* progress) {
     // Set before the work, not after: a storage with no catalog in it must not
     // re-walk its whole listing on every model that misses.
     loaded_ = true;
-    byModel_ = ReadIndex(*provider_, progress);
+    byModel_ = ReadIndex(*provider_, progress, &events_);
     if (!byModel_.empty())
-        Remember(installKey_, std::make_shared<const Index>(byModel_));
+        Remember(installKey_, std::make_shared<const Index>(byModel_), events_);
     return !byModel_.empty();
 }
 
 Sc2ModelCatalog::Index Sc2ModelCatalog::ReadIndex(io::IContentProvider& provider,
-                                                  io::ProgressMonitor* progress) {
+                                                  io::ProgressMonitor* progress,
+                                                  std::shared_ptr<const Sc2EventData>* events) {
     Index index;
 
     // Indeterminate until the listing says how many files there are — the walk
@@ -389,6 +402,13 @@ Sc2ModelCatalog::Index Sc2ModelCatalog::ReadIndex(io::IContentProvider& provider
     const auto t1 = std::chrono::steady_clock::now();
     std::unordered_map<std::string, RawEntry> raw;
     usize read = 0;
+    // The sound and light catalogs the events name, kept to be added in load
+    // order once every file is in: this one reads by path, and an id two mods
+    // define is edited in the order the game loads them.
+    std::unordered_map<std::string, std::vector<u8>> eventFiles;
+    const auto keepsEvents = [&](const std::string& path) {
+        return events && (path.ends_with("/sounddata.xml") || path.ends_with("/lightdata.xml"));
+    };
 
     // Submitted in windows rather than read one at a time. `ReadFile` is
     // Request+Wait, and Wait's `doneCv` has a 10 ms backstop it reaches on
@@ -424,7 +444,8 @@ Sc2ModelCatalog::Index Sc2ModelCatalog::ReadIndex(io::IContentProvider& provider
                                          });
             window.push_back(std::move(slot));
         }
-        for (Slot& slot : window) {
+        for (usize k = 0; k < window.size(); ++k) {
+            Slot& slot = window[k];
             if (slot.id != io::kInvalidRequestId)
                 provider.Wait(slot.id);
             if (progress)
@@ -435,6 +456,8 @@ Sc2ModelCatalog::Index Sc2ModelCatalog::ReadIndex(io::IContentProvider& provider
             ParseCatalog(std::string_view(reinterpret_cast<const char*>(slot.bytes->data()),
                                           slot.bytes->size()),
                          raw);
+            if (keepsEvents(catalogs[base + k]))
+                eventFiles.emplace(catalogs[base + k], std::move(*slot.bytes));
             slot.bytes.reset();
         }
         // Checked between windows, not between files: a cancel has to retire
@@ -502,6 +525,23 @@ Sc2ModelCatalog::Index Sc2ModelCatalog::ReadIndex(io::IContentProvider& provider
         if (ambiguous.count(name) != 0 || index.count(name) != 0)
             continue;
         index.emplace(name, *anims);
+    }
+
+    if (events) {
+        auto data = std::make_shared<Sc2EventData>();
+        for (const bool heroes : {false, true}) {
+            const auto add = [&](std::string_view file, auto& catalog) {
+                for (const std::string& path : io::Sc2GameDataCatalogs(catalogs, heroes, file)) {
+                    const auto it = eventFiles.find(path);
+                    if (it != eventFiles.end())
+                        catalog.Add(std::string_view(reinterpret_cast<const char*>(it->second.data()),
+                                                     it->second.size()));
+                }
+            };
+            add("sounddata.xml", data->sounds[heroes ? 1 : 0]);
+            add("lightdata.xml", data->lights[heroes ? 1 : 0]);
+        }
+        *events = std::move(data);
     }
 
     const auto t2 = std::chrono::steady_clock::now();

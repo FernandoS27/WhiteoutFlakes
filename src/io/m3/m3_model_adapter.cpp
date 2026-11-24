@@ -2,6 +2,7 @@
 
 #include "io/m3/m3_billboard.h"
 #include "io/m3/m3_pose_solvers.h"
+#include "io/sc2/sc2_event_options.h"
 #if WDX_HAS_PHYSICS
 #include "renderer/assets/video_decoder.h"
 #include "renderer/particle/sc2/particle_stages_sc2.h"
@@ -81,6 +82,13 @@ std::vector<VertexAttribute> DescribeM3Vertex(const ::whiteout::m3::VertexBuffer
     attrs.push_back({VertexSemantic::Tangent, 0, gfx::Format::R8G8B8A8_UNORM, static_cast<u16>(stride - 4),
                      VertexEncoding::M3Unit});
     return attrs;
+}
+
+/// An `SDEV` key's event, as the game looks it up: its name to the first space
+/// (sub_100542F30). Through c_str(): a `Ref<CHAR>` keeps its terminator.
+std::string_view M3EventName(const std::string& raw) {
+    const std::string_view name(raw.c_str());
+    return name.substr(0, name.find(' '));
 }
 
 /// Whether @p region reads its raw UV units at the stock pair, `uv * 2048`.
@@ -524,6 +532,41 @@ void M3ModelAdapter::RebuildAnimationTables() {
     for (const auto& m : animModels_)
         attached.push_back(m.get());
     tables_.Build(model_, attached);
+
+    clockKeys_.assign(tables_.StcCount(), ClockKeys{});
+    for (::whiteout::u16 s = 0; s < tables_.StcCount(); ++s) {
+        const ::whiteout::m3::SubTrackContainer* stc = tables_.StcAt(s);
+        if (!stc)
+            continue;
+        ClockKeys& keys = clockKeys_[s];
+        for (const auto& block : stc->sdev) {
+            bool any = false;
+            for (std::size_t k = 0; k < block.keys.size() && k < block.timestamps.size(); ++k) {
+                const std::string_view name = M3EventName(block.keys[k].name);
+                const i32 at = block.timestamps[k];
+                const std::string option(block.keys[k].optionString.c_str());
+                if (name == "Evt_Simulate") {
+                    if (keys.simulateAt < 0 || at < keys.simulateAt)
+                        keys.simulateAt = at;
+                } else if (name == "Evt_Light") {
+                    const Sc2LightPick light = ParseSc2Light(option);
+                    keys.lights.push_back({at, light.id, static_cast<i32>(light.blendMs)});
+                } else if (name == "Evt_Fade") {
+                    const Sc2Fade fade = ParseSc2Fade(option);
+                    keys.fades.push_back({at, fade.in, fade.ms, fade.argb, fade.curve});
+                } else {
+                    continue;
+                }
+                any = true;
+            }
+            if (any)
+                keys.period = block.endFrame > 0 ? static_cast<i32>(block.endFrame)
+                                                 : (block.timestamps.empty() ? 0 : block.timestamps.back());
+        }
+        const auto byTime = [](const auto& a, const auto& b) { return a.at < b.at; };
+        std::stable_sort(keys.lights.begin(), keys.lights.end(), byTime);
+        std::stable_sort(keys.fades.begin(), keys.fades.end(), byTime);
+    }
 
     // Restate where each file's sequences landed, so a host can label them
     // without re-deriving the layout.
@@ -1058,383 +1101,6 @@ std::vector<M3TextureRef> CollectM3RenderTextures(const ::whiteout::m3::Model& m
     return out;
 }
 
-namespace {
-
-using MaddMaterial = ::whiteout::m3::StandardMaterial;
-using MaddLayerSlot = std::optional<::whiteout::m3::TextureLayer> MaddMaterial::*;
-
-/// Every layer of a StandardMaterial, wider than `M3LayerForSlot`, which stops
-/// at the eleven the renderer binds.
-const std::array<MaddLayerSlot, 14>& MaddLayerSlots() {
-    static const std::array<MaddLayerSlot, 14> slots = {
-        &MaddMaterial::diffuseLayer,        &MaddMaterial::decalLayer,
-        &MaddMaterial::specularLayer,       &MaddMaterial::glossLayer,
-        &MaddMaterial::emissiveLayer1,      &MaddMaterial::emissiveLayer2,
-        &MaddMaterial::environmentLayer,    &MaddMaterial::environmentMaskLayer,
-        &MaddMaterial::alphaLayer1,         &MaddMaterial::alphaLayer2,
-        &MaddMaterial::normalLayer,         &MaddMaterial::heightLayer,
-        &MaddMaterial::lightMapLayer,       &MaddMaterial::ambientOcclusionLayer};
-    return slots;
-}
-
-/// The address mode, which the record does not reliably carry: it only names one
-/// inside a per-layer UV transform, and most layers have none, so 5778 of the
-/// 7015 restored layers (82%) come back with no wrap bit at all. Clamp is not
-/// what that means — shipped MAT_ content wraps on 14464 of 14534 StarCraft II
-/// layers and 27664 of 28267 Heroes ones — and a clamped layer whose UVs leave
-/// [0,1] samples one edge column across the whole surface: half of Tracer's body
-/// flat-shaded, and a specular map reduced to a constant.
-void MaddWrapLayers(MaddMaterial& mat) {
-    using ::whiteout::m3::TextureLayerFlag;
-    for (const auto slot : MaddLayerSlots())
-        if (auto& layer = mat.*slot; layer)
-            layer->flags |= TextureLayerFlag::UVWrapX | TextureLayerFlag::UVWrapY;
-}
-
-/// Blend ops and masks a shader graph never names, whose defaults are wrong
-/// twice over: Mod darkens an emissive layer instead of lighting with it, and an
-/// unmasked cubemap washes the surface out to the reflection's own colour. These
-/// are the conventions the fixed-function records hold — §2.7 for the counts.
-void MaddApproximateLayerOps(::whiteout::m3::StandardMaterial& mat) {
-    using ::whiteout::m3::LayerBlendOp;
-    mat.emissiveBlendMode1 = LayerBlendOp::Add;
-    mat.emissiveBlendMode2 = LayerBlendOp::Add;
-    if (mat.environmentLayer && !mat.environmentMaskLayer && mat.specularLayer)
-        mat.environmentMaskLayer = mat.specularLayer;
-}
-
-/// The `LayerBlendOp` an `Envio` layer is applied with, or -1 when the record
-/// names none.
-i32 MaddEnvioBlendOp(const ::whiteout::m3::DataDrivenMaterial& madd) {
-    for (const auto& group : madd.decodeProperties().groups) {
-        for (const auto& prop : group.properties) {
-            if (prop.name != "EnvioControl" || prop.data.size() < sizeof(u32))
-                continue;
-            u32 op = 0;
-            std::memcpy(&op, prop.data.data(), sizeof(op));
-            return static_cast<i32>(op);
-        }
-    }
-    return -1;
-}
-
-/// Byte @p i of the MAT_ flags the converter packs at +136..+140.
-u8 MaddFlagByte(const ::whiteout::m3::DataDrivenMaterial& madd, u32 i) {
-    return static_cast<u8>(i < 4 ? madd.unknown136 >> (8 * i) : madd.unknown140 >> (8 * (i - 4)));
-}
-
-/// The MAT_ fields the converter (sub_1027A2380) keeps outside the property
-/// blob, which `toStandardMaterial()` reads alone: the HDR multipliers, motion
-/// blur and priority it copies, and the flags it packs a bit at a time.
-/// Without them a hero lost its vertex alpha (Imperius' wings drew as solid
-/// sheets), its x2 glow and its draw order. NormalBlend (+140 bit 0) stays
-/// off: the record keeps neither the blend layers nor their factors, and the
-/// flag over an empty factor array crashes the Galaxy editor on export.
-void MaddRestoreRecordFields(MaddMaterial& mat, const ::whiteout::m3::DataDrivenMaterial& madd) {
-    using ::whiteout::m3::MaterialAdditionalFlag;
-    using ::whiteout::m3::MaterialFlag;
-    struct Bit {
-        u8 byte, mask;
-        MaterialFlag flag;
-    };
-    static constexpr Bit kBits[] = {
-        {0, 0x01, MaterialFlag::DepthPrepass},
-        {0, 0x04, MaterialFlag::NoShadowsCast},
-        {0, 0x08, MaterialFlag::TransparentShadows},
-        {0, 0x10, MaterialFlag::TwoSided},
-        {0, 0x20, MaterialFlag::NoHitTest},
-        {0, 0x40, MaterialFlag::AcceptSplats},
-        {0, 0x80, MaterialFlag::AcceptSplatsOnly},
-        {1, 0x08, MaterialFlag::DepthPrepassLowRequired},
-        {1, 0x10, MaterialFlag::Unfogged},
-        {1, 0x20, MaterialFlag::Unshaded},
-        {1, 0x80, MaterialFlag::DecalLowRequired},
-        {2, 0x01, MaterialFlag::EmisLowRequired},
-        {2, 0x02, MaterialFlag::DecalLighting},
-        {2, 0x04, MaterialFlag::BackgroundObject},
-        {2, 0x10, MaterialFlag::NoHighlighting},
-        {2, 0x20, MaterialFlag::DoubleLambert},
-        {2, 0x40, MaterialFlag::NoShadowsReceive},
-        {3, 0x02, MaterialFlag::TransparentDepthEffects},
-        {4, 0x02, MaterialFlag::PixelForwardLighting},
-    };
-    if (madd.unknown108 > 0.0f)
-        mat.hdrEmissiveMultiplier = madd.unknown108;
-    if (madd.unknown112 > 0.0f)
-        mat.hdrSpecularMultiplier = madd.unknown112;
-    mat.motionBlurAmount.initValue = madd.unknown116;
-    mat.priority = madd.unknown132;
-    for (const Bit& b : kBits)
-        if ((MaddFlagByte(madd, b.byte) & b.mask) != 0)
-            mat.flags |= b.flag;
-    // Inverted: the converter marks a MAT_ that is NOT geometry-visible.
-    if ((MaddFlagByte(madd, 2) & 0x08) != 0)
-        mat.flags &= ~MaterialFlag::GeometryVisible;
-    if ((MaddFlagByte(madd, 1) & 0x01) != 0)
-        mat.additionalFlags |= MaterialAdditionalFlag::VertexColor;
-    if ((MaddFlagByte(madd, 1) & 0x02) != 0)
-        mat.additionalFlags |= MaterialAdditionalFlag::VertexAlpha;
-}
-
-u32 MaddCrc32(const std::string& s) {
-    static const std::array<u32, 256> table = [] {
-        std::array<u32, 256> t{};
-        for (u32 i = 0; i < 256; ++i) {
-            u32 c = i;
-            for (int k = 0; k < 8; ++k)
-                c = (c & 1u) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-            t[i] = c;
-        }
-        return t;
-    }();
-    u32 c = 0xFFFFFFFFu;
-    for (const unsigned char ch : s)
-        c = table[(c ^ ch) & 0xFFu] ^ (c >> 8);
-    return ~c;
-}
-
-/// The emitter kind a record's tracks are named after (sub_10278EAC0): 5 when
-/// a particle emitter draws its first MATM entry, 6 a projector or a ribbon, 3
-/// anything else, reached directly or through a composite's section.
-u32 MaddBindingContext(const ::whiteout::m3::Model& model, u32 matm) {
-    const auto uses = [&](u32 index) {
-        if (index >= model.materialMaps.size())
-            return false;
-        const auto& map = model.materialMaps[index];
-        if (map.materialType != ::whiteout::m3::MaterialType::Composite)
-            return index == matm;
-        if (map.materialIndex >= model.compositeMaterials.size())
-            return false;
-        for (const auto& section : model.compositeMaterials[map.materialIndex].sections)
-            if (section.materialIndex == matm)
-                return true;
-        return false;
-    };
-    for (const auto& par : model.particleEmitters)
-        if (uses(par.materialIndex))
-            return 5;
-    for (const auto& proj : model.projections)
-        if (uses(proj.materialReferenceIndex))
-            return 6;
-    for (const auto& rib : model.ribbonEmitters)
-        if (uses(rib.materialIndex))
-            return 6;
-    return 3;
-}
-
-/// How the binder (sub_1027B12E0) names a record's tracks. Each animated
-/// property is `<struct>_<material>_<id>[_<field>]_<layer>`, its track the
-/// name's crc32 & 0x7FFFFFFF, with the material's id `kind + (context << 7)`
-/// (kind 1 standard, 2 displacement) and a layer's that shifted by 10. A record
-/// without +139 bit 2 binds nothing. 2489 shipped Heroes tracks resolve this
-/// way, Imperius' scrolling wings among them; the binder keeps no
-/// interpolation, and Heroes draws every material through it, so linear.
-struct MaddTrackNames {
-    std::string material; ///< The record's name, without the NUL it is stored with
-    u32 id = 0;           ///< kind + (context << 7)
-
-    MaddTrackNames(const ::whiteout::m3::DataDrivenMaterial& madd, u32 kind, u32 context)
-        : material(madd.materialName), id(kind + (context << 7)) {
-        while (!material.empty() && material.back() == '\0')
-            material.pop_back();
-    }
-
-    template <typename T>
-    void Bind(::whiteout::m3::AnimRef<T>& ref, const std::string& name) const {
-        ref.animId = MaddCrc32(name) & 0x7FFFFFFFu;
-        ref.interpType = 1;
-    }
-    template <typename T>
-    void BindMaterial(::whiteout::m3::AnimRef<T>& ref, const char* structName, const char* field) const {
-        Bind(ref, std::string(structName) + "_" + material + "_" + std::to_string(id) + "_" + field);
-    }
-
-    /// One layer under the binder's name for its slot. The UV transform and
-    /// its flipbook cell bind on every layer; the rest only where the binder
-    /// lists that layer.
-    void BindLayer(::whiteout::m3::TextureLayer& layer, const char* name, bool channel, bool color,
-                   bool triplanar) const {
-        const std::string prefix = "SMaterialLayerData_" + material + "_" + std::to_string(id << 10) + "_";
-        const auto bind = [&](auto& ref, const char* field) { Bind(ref, prefix + field + "_" + name); };
-        bind(layer.uvOffset, "uvTransform.translationTrack");
-        bind(layer.uvTiling, "uvTransform.scaleTrack");
-        bind(layer.uvAngle, "uvTransform.rotationTrack");
-        bind(layer.currentFrame, "flipbook.cellTrack");
-        if (channel) {
-            bind(layer.rgbMultiply, "rgbMultiply");
-            bind(layer.rgbAdd, "rgbAdd");
-            // Also a constant layer's `<family>Alpha`, under the same name.
-            bind(layer.mapAlpha, "alphaAnimation.alphaTrack");
-        }
-        if (color)
-            bind(layer.color, "colorTrack");
-        if (triplanar) {
-            bind(layer.triplanarOffset, "triPlanarData.offsetTrack");
-            bind(layer.triplanarScale, "triPlanarData.scaleTrack");
-        }
-    }
-};
-
-void MaddBindTracks(MaddMaterial& mat, const ::whiteout::m3::DataDrivenMaterial& madd, u32 context) {
-    if ((MaddFlagByte(madd, 3) & 0x04) == 0)
-        return;
-    const MaddTrackNames names(madd, 1, context);
-    // +139 bits 5 and 4: the record's one emissive or alpha mask is the MAT_'s
-    // second, and binds under that layer's name.
-    const bool emissiveIsSecond = (MaddFlagByte(madd, 3) & 0x20) != 0;
-    const bool alphaIsSecond = (MaddFlagByte(madd, 3) & 0x10) != 0;
-    struct Layer {
-        MaddLayerSlot slot;
-        const char* name;
-        bool channel, color, triplanar;
-    };
-    const Layer layers[] = {
-        {&MaddMaterial::diffuseLayer, "Diffuse", true, true, true},
-        {&MaddMaterial::decalLayer, "Decal", false, false, false},
-        {&MaddMaterial::specularLayer, "Specular", true, true, true},
-        {&MaddMaterial::glossLayer, "SpecularExponent", true, true, false},
-        {&MaddMaterial::emissiveLayer1, emissiveIsSecond ? "Emissive2" : "Emissive", true, true, true},
-        {&MaddMaterial::emissiveLayer2, "Emissive2", true, true, false},
-        {&MaddMaterial::environmentLayer, "Envio", true, true, false},
-        {&MaddMaterial::environmentMaskLayer, "EnvioMask", true, true, false},
-        {&MaddMaterial::alphaLayer1, alphaIsSecond ? "AlphaMask2" : "AlphaMask", true, true, !alphaIsSecond},
-        {&MaddMaterial::alphaLayer2, "AlphaMask2", true, true, false},
-        {&MaddMaterial::normalLayer, "Normal", false, false, true},
-        {&MaddMaterial::heightLayer, "Heightmap", true, false, false},
-        {&MaddMaterial::lightMapLayer, "Lightmap", true, true, false},
-        {&MaddMaterial::ambientOcclusionLayer, "AmbientOcclusion", true, true, false},
-    };
-    for (const Layer& l : layers)
-        if (auto& layer = mat.*(l.slot); layer)
-            names.BindLayer(*layer, l.name, l.channel, l.color, l.triplanar);
-    names.BindMaterial(mat.parallaxHeight, "SMaterialData", "parallaxHeight");
-}
-
-using MaddProperties = std::unordered_map<std::string, const ::whiteout::m3::DataDrivenProperty*>;
-
-const ::whiteout::m3::DataDrivenProperty* MaddFind(const MaddProperties& props, const std::string& name,
-                                                   std::size_t size) {
-    const auto it = props.find(name);
-    return it != props.end() && it->second->data.size() >= size ? it->second : nullptr;
-}
-
-/// One of a displacement record's two layers, `Normal` or `Strength`, from the
-/// properties sub_10279D220 writes: a texture with its UV slot, transform and
-/// channel select, or a constant. MADD's own channel numbering and UV-slot
-/// codes, as WhiteoutLib's restore reads them for a standard record.
-std::optional<::whiteout::m3::TextureLayer> MaddDisplacementLayer(const MaddProperties& props,
-                                                                 const ::whiteout::m3::DataDrivenMaterial& madd,
-                                                                 const std::string& prefix) {
-    using ::whiteout::m3::ColorChannelSelect;
-    using ::whiteout::m3::TextureLayerFlag;
-    using ::whiteout::m3::UVMappingMode;
-    ::whiteout::m3::TextureLayer layer;
-    layer.mapAlpha.initValue = 1.0f;
-    layer.rgbMultiply.initValue = 1.0f;
-    layer.uvTiling.initValue = {1.0f, 1.0f};
-    layer.flags = TextureLayerFlag::UVWrapX | TextureLayerFlag::UVWrapY;
-    if (const auto* tex = MaddFind(props, "Tex" + prefix, 8)) {
-        u32 index = 0;
-        std::memcpy(&index, tex->data.data(), sizeof index);
-        std::memcpy(&layer.textureSource, tex->data.data() + 4, sizeof layer.textureSource);
-        if (index >= madd.texturePaths.size())
-            return std::nullopt;
-        layer.texturePath = madd.texturePaths[index];
-    } else if (const auto* c = MaddFind(props, prefix + "Constant", 4)) {
-        u32 packed = 0;
-        std::memcpy(&packed, c->data.data(), sizeof packed);
-        layer.flags |= TextureLayerFlag::Color;
-        layer.color.initValue = {static_cast<u8>(packed), static_cast<u8>(packed >> 8),
-                                 static_cast<u8>(packed >> 16), static_cast<u8>(packed >> 24)};
-        return layer;
-    } else {
-        return std::nullopt;
-    }
-    if (const auto* sel = MaddFind(props, prefix + "UVSelection", 4)) {
-        u32 slot = 0;
-        std::memcpy(&slot, sel->data.data(), sizeof slot);
-        static constexpr UVMappingMode kExplicit[] = {UVMappingMode::ExplicitUV0, UVMappingMode::ExplicitUV1,
-                                                      UVMappingMode::ExplicitUV2, UVMappingMode::ExplicitUV3};
-        static constexpr UVMappingMode kCode[] = {
-            UVMappingMode::ExplicitUV0,  UVMappingMode::PlanarLocalX, UVMappingMode::PlanarLocalY,
-            UVMappingMode::PlanarLocalZ, UVMappingMode::PlanarWorldX, UVMappingMode::PlanarWorldY,
-            UVMappingMode::PlanarWorldZ, UVMappingMode::ScreenSpace,  UVMappingMode::TriPlanarWorldLocalZ,
-            UVMappingMode::ParticleFlipbook};
-        const u32 code = slot < 4 ? (madd.unknown144 >> (8 * slot)) & 0xFFu : 0xFFu;
-        if (code == 0)
-            layer.uvMapping = kExplicit[slot];
-        else if (code < std::size(kCode))
-            layer.uvMapping = kCode[code];
-    }
-    if (const auto* xf = MaddFind(props, prefix + "UVTransform", 32)) {
-        f32 w[7];
-        std::memcpy(w, xf->data.data(), sizeof w);
-        layer.uvOffset.initValue = {w[0], w[1]};
-        layer.uvTiling.initValue = {w[2], w[3]};
-        layer.uvAngle.initValue = {w[4], w[5], w[6]};
-    }
-    if (const auto* ch = MaddFind(props, prefix + "ChannelSelection", 20)) {
-        static constexpr ColorChannelSelect kChannel[] = {
-            ColorChannelSelect::RGBA, ColorChannelSelect::RGB,  ColorChannelSelect::Red,
-            ColorChannelSelect::Green, ColorChannelSelect::Blue, ColorChannelSelect::Alpha};
-        u32 selector = 0;
-        std::memcpy(&selector, ch->data.data(), sizeof selector);
-        if (selector < std::size(kChannel))
-            layer.colorType = kChannel[selector];
-        std::memcpy(&layer.rgbMultiply.initValue, ch->data.data() + 4, sizeof(f32));
-        std::memcpy(&layer.rgbAdd.initValue, ch->data.data() + 8, sizeof(f32));
-        std::memcpy(&layer.mapAlpha.initValue, ch->data.data() + 12, sizeof(f32));
-        if (ch->data[16])
-            layer.flags |= TextureLayerFlag::ColorInvert;
-        if (ch->data[17])
-            layer.flags |= TextureLayerFlag::ColorClamp;
-    }
-    return layer;
-}
-
-/// A record the converter made from a DIS_ (sub_10279D220), back as one. Its
-/// flag bytes hold only what that converter writes: vertex colour and alpha
-/// (+137 bits 0 and 1) and two-sided (+136 bit 4), the DIS_ flags 1, 2 and 8.
-std::optional<::whiteout::m3::DisplacementMaterial> MaddDisplacement(
-    const ::whiteout::m3::DataDrivenMaterial& madd, u32 context) {
-    const ::whiteout::m3::DataDrivenProperties decoded = madd.decodeProperties();
-    MaddProperties props;
-    bool displacement = false;
-    for (const auto& group : decoded.groups) {
-        displacement = displacement || group.name == "Displacement";
-        for (const auto& prop : group.properties)
-            if (!prop.name.empty())
-                props.emplace(prop.name, &prop);
-    }
-    if (!displacement)
-        return std::nullopt;
-    ::whiteout::m3::DisplacementMaterial dis;
-    dis.name = madd.materialName;
-    dis.strength.initValue = 1.0f;
-    if (const auto* p = MaddFind(props, "DisplacementStrengthMultiplier", 4))
-        std::memcpy(&dis.strength.initValue, p->data.data(), sizeof(f32));
-    dis.normalMap = MaddDisplacementLayer(props, madd, "Normal");
-    dis.strengthMap = MaddDisplacementLayer(props, madd, "Strength");
-    dis.priority = static_cast<u32>(madd.unknown132);
-    if ((MaddFlagByte(madd, 1) & 0x01) != 0)
-        dis.flags.value |= 0x1u;
-    if ((MaddFlagByte(madd, 1) & 0x02) != 0)
-        dis.flags.value |= 0x2u;
-    if ((MaddFlagByte(madd, 0) & 0x10) != 0)
-        dis.flags.value |= 0x8u;
-    if ((MaddFlagByte(madd, 3) & 0x04) != 0) {
-        const MaddTrackNames names(madd, 2, context);
-        names.BindMaterial(dis.strength, "SDisplacementMaterialData", "strength");
-        if (dis.normalMap)
-            names.BindLayer(*dis.normalMap, "Normal", false, true, false);
-        if (dis.strengthMap)
-            names.BindLayer(*dis.strengthMap, "Strength", true, true, false);
-    }
-    return dis;
-}
-
-} // namespace
-
 ::whiteout::m3::Model M3ModelAdapter::AuthoredModel() const {
     ::whiteout::m3::Model out = model_;
     if (restoredMaterials_) {
@@ -1449,99 +1115,14 @@ std::optional<::whiteout::m3::DisplacementMaterial> MaddDisplacement(
 }
 
 M3DataDrivenResult M3RestoreDataDrivenMaterials(::whiteout::m3::Model& model) {
-    using ::whiteout::m3::BlendMode;
-    using ::whiteout::m3::LayerBlendOp;
-    using ::whiteout::m3::MaterialType;
-
+    const ::whiteout::m3::DataDrivenRestore restored = ::whiteout::m3::restoreDataDrivenMaterials(model);
+    for (const std::string& refused : restored.refused)
+        std::fprintf(stderr, "[m3] '%s': material %s has no standard form\n", model.name.c_str(), refused.c_str());
     M3DataDrivenResult out;
-    if (model.dataDrivenMaterials.empty())
-        return out;
-    // The version the restored records are stamped with. A StandardMaterial
-    // built by the conversion carries none, and a writer takes a chunk's
-    // version from its first element -- so on a Heroes model with no MAT_ of
-    // its own (2581 of 2661 records across the corpus) leaving it unset writes
-    // MAT_ v0xFFFFFFFF, which no engine and not even this parser will read.
-    // Match what the model already has; failing that the cap Heroes enforces,
-    // which StarCraft II also accepts.
-    const i32 standardVersion =
-        model.standardMaterials.empty()
-            ? static_cast<i32>(::whiteout::m3::HOTS_MAX_STANDARD_MATERIAL_VERSION)
-            : model.standardMaterials.front().getVersion();
-    // DIS_ is v0-v4 at one size in both games.
-    const i32 displacementVersion =
-        model.displacementMaterials.empty() ? 4 : model.displacementMaterials.front().getVersion();
-
-    // MADD -> the rebuilt material, or index -1 for a record with no form of
-    // ours. Keyed because several MATM entries can name the same record and
-    // the conversion is the expensive part.
-    struct Rebuilt {
-        MaterialType type = MaterialType::Standard;
-        i64 index = -1;
-    };
-    std::unordered_map<u32, Rebuilt> rebuilt;
-    for (u32 m = 0; m < model.materialMaps.size(); ++m) {
-        auto& map = model.materialMaps[m];
-        if (map.materialType != MaterialType::DataDriven ||
-            map.materialIndex >= model.dataDrivenMaterials.size())
-            continue;
-        const auto [it, fresh] = rebuilt.try_emplace(map.materialIndex);
-        if (fresh) {
-            const auto& madd = model.dataDrivenMaterials[map.materialIndex];
-            // The engine binds once, with the first entry that names the record.
-            const u32 context = MaddBindingContext(model, m);
-            auto conv = madd.toStandardMaterial();
-            const bool exact = conv.converted;
-            std::optional<::whiteout::m3::DisplacementMaterial> dis;
-            if (!exact) {
-                dis = MaddDisplacement(madd, context);
-                if (!dis)
-                    conv = madd.approximateStandardMaterial();
-            }
-            if (dis) {
-                dis->forceVersion(displacementVersion);
-                it->second = {MaterialType::Displacement, static_cast<i64>(model.displacementMaterials.size())};
-                model.displacementMaterials.push_back(std::move(*dis));
-                ++out.displacements;
-            } else if (conv.converted) {
-                MaddWrapLayers(conv.material);
-                if (!exact)
-                    MaddApproximateLayerOps(conv.material);
-                MaddRestoreRecordFields(conv.material, madd);
-                if (exact)
-                    MaddBindTracks(conv.material, madd, context);
-                // MAT_.blendMode survives the forward conversion in the field
-                // WhiteoutLib still calls `unknown124`, promoted the way the
-                // converter promotes it (an opaque vertex-alpha material
-                // blends). Nothing ships past 7.
-                conv.material.blendMode = madd.unknown124 <= 7u ? static_cast<BlendMode>(madd.unknown124)
-                                                                 : BlendMode::AlphaBlend;
-                // The op the reflection is applied with, which the
-                // conversion misses because the record files it under `Envio`
-                // and the layer under `EnvironmentMap`. Left at the default
-                // 0 = Mod it multiplies a hero's skin to black; a graph names
-                // no op at all, and Add is the likeness that does not (§2.7).
-                if (conv.material.environmentLayer) {
-                    const i32 op = MaddEnvioBlendOp(madd);
-                    conv.material.layerBlendMode =
-                        op >= 0 && op <= static_cast<i32>(LayerBlendOp::AddNoAlpha)
-                            ? static_cast<LayerBlendOp>(op)
-                            : LayerBlendOp::Add;
-                }
-                conv.material.forceVersion(standardVersion);
-                it->second = {MaterialType::Standard, static_cast<i64>(model.standardMaterials.size())};
-                model.standardMaterials.push_back(std::move(conv.material));
-                ++(exact ? out.restored : out.approximated);
-            } else {
-                ++out.refused;
-                std::fprintf(stderr, "[m3] '%s': material '%s' has no standard form — %s\n",
-                             model.name.c_str(), madd.materialName.c_str(), conv.blocker.c_str());
-            }
-        }
-        if (it->second.index >= 0) {
-            map.materialType = it->second.type;
-            map.materialIndex = static_cast<u32>(it->second.index);
-        }
-    }
+    out.restored = restored.restored;
+    out.approximated = restored.approximated;
+    out.displacements = restored.displacements;
+    out.refused = static_cast<u32>(restored.refused.size());
     return out;
 }
 
@@ -1785,23 +1366,37 @@ namespace {
 /// as type 65283, `Evt_Simulate` as 2, 15619 and 65283. Only `Evt_SeqEnd` is
 /// consistently type 4, and it is the one that needs no decoding.
 ///
-/// The whole shipped vocabulary is those three names over 7092 keys. That is
-/// not a sample — it is every event StarCraft II and Heroes author into a
-/// model.
-enum class M3EventKind { Sound, SequenceEnd, Simulate, Unknown };
+/// The game's whole vocabulary is nineteen names (sc2.i64 4.8, dispatcher
+/// 0x100542F30). Played: the ones the event pool fires (Sound, Splat, Spawn and
+/// the three Movie ones), and Simulate, Light and Fade, which are states the
+/// adapter reads off the clock (EvaluatePhysics, EvaluateScene). Known and left:
+/// the footprints and Impact/FallIntoWater (the unit's actor data decides
+/// them), RTT and Fog (no render-to-texture channels or scene fog here),
+/// ModelData, SeqBegin and AtRest (nothing to show), and SeqEnd (the playlist
+/// knows where a sequence ends).
+enum class M3EventKind { Fired, SequenceEnd, Simulate, Light, Fade, Ignored, Unknown };
 
 M3EventKind M3DecodeEventKind(const std::string& rawName) {
     // The `Ref<CHAR>` keeps the terminator, so `name.size()` is one past the
     // text and a plain `==` against a literal never matches. Silently: the
     // strings print identically. Every comparison against an M3 name has to
-    // go through the c_str() round-trip.
-    const std::string name(rawName.c_str());
-    if (name == "Evt_Sound")
-        return M3EventKind::Sound;
+    // go through the c_str() round-trip. The game reads the first word.
+    const std::string_view name = M3EventName(rawName);
+    if (name == "Evt_Sound" || name == "Evt_Splat" || name == "Evt_Spawn" || name == "Evt_MoviePause" ||
+        name == "Evt_MoviePlay" || name == "Evt_MovieRestart")
+        return M3EventKind::Fired;
     if (name == "Evt_SeqEnd")
         return M3EventKind::SequenceEnd;
     if (name == "Evt_Simulate")
         return M3EventKind::Simulate;
+    if (name == "Evt_Light")
+        return M3EventKind::Light;
+    if (name == "Evt_Fade")
+        return M3EventKind::Fade;
+    if (name == "Evt_FootPrintLeft" || name == "Evt_FootPrintRight" || name == "Evt_Impact" ||
+        name == "Evt_FallIntoWater" || name == "Evt_RTT" || name == "Evt_Fog" || name == "Evt_ModelData" ||
+        name == "Evt_SeqBegin" || name == "Evt_AtRest")
+        return M3EventKind::Ignored;
     return M3EventKind::Unknown;
 }
 
@@ -1812,93 +1407,70 @@ std::vector<EventObjectConfig> M3ModelAdapter::GetEventObjects() {
     if (tables_.SequenceCount() == 0)
         return out;
 
-    // One config per (sequence, kind, id, bone). `EventObjectConfig` carries a
-    // single payload and a list of times, so distinct payloads have to become
-    // distinct configs — a container firing two different sounds is two.
+    // One config per (sequence, event, option, bone). `EventObjectConfig`
+    // carries a single payload and a list of times, so distinct payloads have
+    // to become distinct configs — a container firing two different sounds is
+    // two. The bone only groups: the game places a key by its own matrix over
+    // the model's root and never reads the bone (sub_100542F30), which is also
+    // what lets an attached `.m3a`'s keys fire, whose bone indices are its own.
     struct Key {
         i32 sequence;
-        i32 bone;
-        std::string id;
+        std::string event;
+        std::string option;
+        u32 bone;
         bool operator==(const Key&) const = default;
     };
-    std::vector<std::pair<Key, std::vector<::whiteout::u32>>> groups;
+    struct Group {
+        Key key;
+        Matrix44f placement;
+        std::vector<::whiteout::u32> times;
+    };
+    std::vector<Group> groups;
 
     bool warnedUnknown = false;
     for (std::size_t s = 0; s < tables_.SequenceCount(); ++s) {
-        // The model's own sequences only. An event key carries a bone *index*,
-        // and an attached `.m3a`'s indices are in its own bone array — a
-        // differently-ordered subset that can name bones the model does not
-        // have — so anchoring one against this skeleton would fire the cue on
-        // whatever bone happened to land at that index. Tracks bind by animId
-        // and survive the merge; bone indices do not, so these are dropped
-        // rather than mis-anchored. (Moot today: the M3 spawn path never asks
-        // for event configs, and it reads them once at spawn either way.)
-        if (tables_.AssetOfSequence(static_cast<i32>(s)) != 0)
-            continue;
         for (const auto& def : tables_.LayersFor(static_cast<i32>(s))) {
             const ::whiteout::m3::SubTrackContainer* stcPtr = tables_.StcAt(def.stc);
             if (!stcPtr)
                 continue;
-            const auto& stc = *stcPtr;
-            for (const auto& blk : stc.sdev) {
-                for (std::size_t ki = 0; ki < blk.keys.size(); ++ki) {
+            for (const auto& blk : stcPtr->sdev) {
+                for (std::size_t ki = 0; ki < blk.keys.size() && ki < blk.timestamps.size(); ++ki) {
                     const auto& ev = blk.keys[ki];
                     const M3EventKind kind = M3DecodeEventKind(ev.name);
-                    if (kind == M3EventKind::Unknown) {
-                        if (!warnedUnknown) {
-                            std::fprintf(stderr,
-                                         "[m3 events] unhandled event name '%s' in %s — ignored\n",
-                                         std::string(ev.name.c_str()).c_str(),
-                                         std::string(model_.name.c_str()).c_str());
-                            warnedUnknown = true;
-                        }
-                        continue;
+                    if (kind == M3EventKind::Unknown && !warnedUnknown) {
+                        // The game drops a key whose name it does not know.
+                        std::fprintf(stderr, "[m3 events] unknown event name '%s' in %s — ignored\n",
+                                     std::string(ev.name.c_str()).c_str(), std::string(model_.name.c_str()).c_str());
+                        warnedUnknown = true;
                     }
-                    // Recognised and deliberately not dispatched:
-                    //   Evt_SeqEnd  — a playback marker on bone 0xFFFF at the
-                    //                 track's last frame. The playlist already
-                    //                 knows where a sequence ends.
-                    //   Evt_Simulate — the ragdoll hand-off (it appears in
-                    //                 *DeathRagdoll / *PhysicsDeath models on a
-                    //                 real bone). Nothing consumes it until
-                    //                 physics lands; emitting it now would only
-                    //                 add configs the pool skips.
-                    if (kind != M3EventKind::Sound)
+                    if (kind != M3EventKind::Fired)
                         continue;
-                    if (ki >= blk.timestamps.size())
-                        continue;
-
-                    const Key k{static_cast<i32>(s),
-                                ev.boneIndex == 0xFFFFu ? -1 : static_cast<i32>(ev.boneIndex),
-                                std::string(ev.optionString.c_str())};
-                    auto it = std::find_if(groups.begin(), groups.end(),
-                                           [&](const auto& g) { return g.first == k; });
+                    Key k{static_cast<i32>(s), std::string(M3EventName(ev.name)),
+                          std::string(ev.optionString.c_str()), ev.boneIndex};
+                    auto it = std::find_if(groups.begin(), groups.end(), [&](const Group& g) { return g.key == k; });
                     if (it == groups.end()) {
-                        groups.push_back({k, {}});
+                        groups.push_back({std::move(k), ev.transform, {}});
                         it = groups.end() - 1;
                     }
-                    it->second.push_back(static_cast<::whiteout::u32>(blk.timestamps[ki]));
+                    it->times.push_back(static_cast<::whiteout::u32>(blk.timestamps[ki]));
                 }
             }
         }
     }
 
     out.reserve(groups.size());
-    for (auto& [k, times] : groups) {
-        std::sort(times.begin(), times.end());
-        times.erase(std::unique(times.begin(), times.end()), times.end());
+    for (Group& g : groups) {
+        std::sort(g.times.begin(), g.times.end());
+        g.times.erase(std::unique(g.times.begin(), g.times.end()), g.times.end());
         EventObjectConfig c;
-        c.name = "Evt_Sound";
-        c.kind = EventObjectConfig::Kind::SND;
-        // The option string is the cue name ("Terran_ExplosionLarge"), which
-        // resolves through StarCraft II's own sound tables rather than through
-        // anything in the model. Carried verbatim so a host that has those
-        // tables can dispatch it; without them the pool's SND path finds
-        // nothing and says so once.
-        c.id = k.id;
-        c.nodeIndex = k.bone;
-        c.sequenceIndex = k.sequence;
-        c.eventTrackTimes = std::move(times);
+        c.kind = EventObjectConfig::Kind::Sc2;
+        c.name = std::move(g.key.event);
+        // A sound's id, a splat's or a spawn's model, a video's name: what the
+        // game's own data resolves, so the pool's StarCraft II player does.
+        c.id = std::move(g.key.option);
+        c.placement = g.placement;
+        c.sequenceIndex = g.key.sequence;
+        c.eventTrackTimes = std::move(g.times);
         out.push_back(std::move(c));
     }
     return out;
@@ -1957,7 +1529,9 @@ void M3ModelAdapter::CreatePoseStages(renderer::animation::PoseStageList& out) c
     // pose and physics consumes the corrected one (`pose_stage.h`). Nothing
     // for the overwhelming majority of models, whose rigid bodies are
     // kinematic hit proxies that never become dynamic.
-    if (auto stage = renderer::profiles::sc2_heroes::CreateSc2PhysicsStage(model_)) {
+    const bool simulates = std::any_of(clockKeys_.begin(), clockKeys_.end(),
+                                       [](const ClockKeys& keys) { return keys.simulateAt >= 0; });
+    if (auto stage = renderer::profiles::sc2_heroes::CreateSc2PhysicsStage(model_, simulates)) {
         out.push_back(std::move(stage));
     }
 
@@ -2463,6 +2037,7 @@ renderer::model::FrameState M3ModelAdapter::Evaluate(const PoseRequest& req) con
     EvaluateParticles(layers, visible, req.world, fs);
     EvaluateForceFields(layers, req.world, fs);
     EvaluatePhysics(layers, fs);
+    EvaluateScene(layers, fs);
     return fs;
 }
 
@@ -2655,6 +2230,7 @@ void M3ModelAdapter::EvaluatePhysics(std::span<const M3Layer> layers,
             v = SampleRefOverride(rb.dynamicState, layers);
         fs.physicsBodyDynamic[i] = v != 0 ? 1 : 0;
     }
+    fs.physicsSimulate = SimulatePassed(layers);
 
 #if WDX_HAS_PHYSICS
     // One frame behind for a simulated bone: this runs before the pose stages,
@@ -2668,6 +2244,107 @@ void M3ModelAdapter::EvaluatePhysics(std::span<const M3Layer> layers,
                                                             fs.boneWorldMatrices,
                                                             fs.collisionTransforms);
 #endif
+}
+
+namespace {
+
+/// A play's time on its events' clock: wrapped by their period when it loops.
+i32 EventClock(const M3Layer& l, i32 period) {
+    i32 t = l.timeMs;
+    if (l.loop && period > 0) {
+        t %= period;
+        if (t < 0)
+            t += period;
+    }
+    return t;
+}
+
+/// The last of @p keys at or before @p t, by index; -1 for none.
+template <class Key>
+i32 LastAt(const std::vector<Key>& keys, i32 t) {
+    i32 last = -1;
+    for (i32 i = 0; i < static_cast<i32>(keys.size()) && keys[i].at <= t; ++i)
+        last = i;
+    return last;
+}
+
+/// How far a fade of @p ms begun at @p at has gone at @p t, on its curve. The
+/// curve's names are the game's (0x1005494D0); their shapes are the obvious
+/// readings of them, not measured.
+f32 FadeProgress(i32 t, i32 at, u32 ms, u8 curve) {
+    if (ms == 0)
+        return 1.0f;
+    const f32 x = std::clamp(static_cast<f32>(t - at) / static_cast<f32>(ms), 0.0f, 1.0f);
+    switch (curve) {
+    case 1: // EXP
+        return (std::exp2(10.0f * x) - 1.0f) / 1023.0f;
+    case 2: // SIN
+        return std::sin(x * 1.5707963f);
+    case 3: // SQRT
+        return std::sqrt(x);
+    default: // LIN
+        return x;
+    }
+}
+
+} // namespace
+
+bool M3ModelAdapter::SimulatePassed(std::span<const M3Layer> layers) const {
+    // The game's flag, once set, holds for the model's life (CModelPhysics+24,
+    // cleared only by its constructor). Read here from the play's own clock
+    // instead, so a death played again stands up and falls again.
+    for (const M3Layer& l : layers) {
+        if (l.stc >= clockKeys_.size() || clockKeys_[l.stc].simulateAt < 0)
+            continue;
+        if (EventClock(l, clockKeys_[l.stc].period) >= clockKeys_[l.stc].simulateAt)
+            return true;
+    }
+    return false;
+}
+
+void M3ModelAdapter::EvaluateScene(std::span<const M3Layer> layers, renderer::model::FrameState& fs) const {
+    // The game sets its light and its fade and leaves them so (0x102037C40,
+    // 0x101FC8E90); here they are what the play's keys up to now leave, so a
+    // scrub or a replay shows the same scene the clock does. The first play
+    // that keys one decides it.
+    fs.sc2LightFrom.clear();
+    fs.sc2LightTo.clear();
+    fs.sc2LightBlend = 1.0f;
+    fs.screenFade = {0.0f, 0.0f, 0.0f, 0.0f};
+    bool lit = false, faded = false;
+    for (const M3Layer& l : layers) {
+        if (l.stc >= clockKeys_.size() || l.blendingOut)
+            continue;
+        const ClockKeys& keys = clockKeys_[l.stc];
+        const i32 t = EventClock(l, keys.period);
+        if (const i32 at = LastAt(keys.lights, t); !lit && at >= 0) {
+            const LightKey& key = keys.lights[at];
+            fs.sc2LightTo = key.id;
+            if (at > 0)
+                fs.sc2LightFrom = keys.lights[at - 1].id;
+            fs.sc2LightBlend = key.blendMs > 0 ? std::clamp(static_cast<f32>(t - key.at) / key.blendMs, 0.0f, 1.0f)
+                                               : 1.0f;
+            lit = true;
+        }
+        if (const i32 at = LastAt(keys.fades, t); !faded && at >= 0) {
+            // Each fade runs from where the one before it had got to.
+            Vector4f now{0.0f, 0.0f, 0.0f, 0.0f};
+            for (i32 i = 0; i <= at; ++i) {
+                const FadeKey& key = keys.fades[i];
+                const i32 until = i < at ? keys.fades[i + 1].at : t;
+                const Vector4f to = key.in ? Vector4f{now.x, now.y, now.z, 0.0f}
+                                           : Vector4f{((key.argb >> 16) & 0xFF) / 255.0f, ((key.argb >> 8) & 0xFF) / 255.0f,
+                                                      (key.argb & 0xFF) / 255.0f, ((key.argb >> 24) & 0xFF) / 255.0f};
+                const f32 p = FadeProgress(until, key.at, key.ms, key.curve);
+                if (now.w <= 0.0f) // from clear: the colour is the new one's from the start
+                    now = {to.x, to.y, to.z, 0.0f};
+                now = {now.x + (to.x - now.x) * p, now.y + (to.y - now.y) * p, now.z + (to.z - now.z) * p,
+                       now.w + (to.w - now.w) * p};
+            }
+            fs.screenFade = now;
+            faded = true;
+        }
+    }
 }
 
 std::vector<renderer::model::CollisionShapeData> M3ModelAdapter::GetCollisionShapes() {

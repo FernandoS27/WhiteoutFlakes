@@ -7,6 +7,7 @@
 #include "corn_effects/corn_effects_service.h"
 #include "dnc/dnc_service.h"
 #include "effects/splat_service.h"
+#include "effects/sc2_event_player.h"
 #include "effects/spn_spawner.h"
 #include "file_content_provider.h"
 #include "frame_ticker.h"
@@ -54,7 +55,8 @@ namespace whiteout::flakes::renderer {
 // still be alive on teardown (same contract the single global service had).
 struct SceneServices {
     explicit SceneServices(RenderService& rs)
-        : spn(std::make_unique<effects::SpnSpawner>(rs)) {}
+        : spn(std::make_unique<effects::SpnSpawner>(rs)),
+          sc2Events(std::make_unique<effects::Sc2EventPlayer>(rs)) {}
 
     particle::ParticleService particles;
     /// The `RenderSettings::GroundQueryGeneration` last installed on
@@ -64,6 +66,7 @@ struct SceneServices {
     effects::SplatService splats;
     ribbon::RibbonService ribbons;
     std::unique_ptr<effects::SpnSpawner> spn;
+    std::unique_ptr<effects::Sc2EventPlayer> sc2Events;
     // Per-scene, because the DNC model resolves through the scene's own
     // content provider: `Auto` picks SD or HD from that provider's mod-chain
     // order, so a scene showing an HD model and one showing SD need different

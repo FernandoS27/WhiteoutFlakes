@@ -13,7 +13,8 @@
 // caps the models read, WDX_M3_CARRY_FILTER keeps paths containing it,
 // WDX_M3_CARRY_SHARD (`i/n`) reads every n-th from the i-th, WDX_M3_CARRY_OUT
 // names a CSV of one row per file and kind, and WDX_M3_CARRY_DUMP=<kind>
-// prints that kind's records for every file that has them (S1.0's leads).
+// prints that kind's records for every file that has them (S1.0's leads);
+// `events` prints every shipped event key, `.m3a` files too, and skips the trip.
 // WDX_M3_CARRY_RESET=1 writes every material's block back unchanged through
 // `setMaterialBlock` before the export (S4's census arm): the claimed
 // material kinds must still come back the same. WDX_M3_CARRY_EDIT=1 changes
@@ -417,13 +418,19 @@ TEST_CASE("a shipped .m3 comes back out of WEM as it went in", "[.m3-carry]") {
         if (!listed.empty() && std::find(listed.begin(), listed.end(), Lower(path)) == listed.end())
             continue;
         const std::string lower = Lower(path);
-        if (lower.size() < 3 || lower.compare(lower.size() - 3, 3, ".m3") != 0 ||
+        const bool external = dump == "events" && lower.size() > 4 && lower.compare(lower.size() - 4, 4, ".m3a") == 0;
+        if (lower.size() < 3 || (lower.compare(lower.size() - 3, 3, ".m3") != 0 && !external) ||
             (!filter.empty() && lower.find(filter) == std::string::npos))
             continue;
         if (candidate++ % shards == shard && paths.size() < limit)
             paths.push_back(path);
     }
     std::printf("[carry] %zu .m3 files (%s)\n", paths.size(), heroes ? "heroes" : "sc2");
+    // `events`: the `.m3a` files in each folder.
+    std::map<std::string, std::vector<std::string>> siblings;
+    for (const std::string& path : paths)
+        if (Lower(path).compare(Lower(path).size() - 1, 1, "a") == 0)
+            siblings[path.substr(0, path.find_last_of('/') + 1)].push_back(path);
 
     renderer::profiles::sc2_heroes::Sc2ModelCatalog catalog;
     catalog.SetContentProvider(&provider);
@@ -456,6 +463,80 @@ TEST_CASE("a shipped .m3 comes back out of WEM as it went in", "[.m3-carry]") {
         const m3::Model original = parser.parse(std::span<const u8>(bytes->data(), bytes->size()));
         if (original.getVersion() <= 0) {
             ++totals.unread;
+            continue;
+        }
+
+        // `events`: every event key as shipped, `.m3a` files too, one tab-separated
+        // line each, with no round trip: path, sequence, container, ms, name, type,
+        // option, extra, rtt, unknown, bone, its name, its child count, the
+        // attachment on it, and the transform (`I` when identity).
+        if (dump == "events") {
+            const auto text = [](std::string s) {
+                while (!s.empty() && s.back() == '\0')
+                    s.pop_back();
+                return s;
+            };
+            std::vector<u32> children(original.bones.size(), 0);
+            for (const m3::Bone& bone : original.bones)
+                if (bone.parentIndex < children.size())
+                    ++children[bone.parentIndex];
+            for (usize s = 0; s < original.sequences.size(); ++s)
+                for (const m3::SubTrackContainer* stc : ContainersOf(original, s))
+                    for (const m3::AnimBlock<m3::Event>& block : stc->sdev)
+                        for (usize k = 0; k < block.keys.size() && k < block.timestamps.size(); ++k) {
+                            const m3::Event& e = block.keys[k];
+                            std::string matrix;
+                            bool identity = true;
+                            for (int r = 0; r < 4; ++r)
+                                for (int c = 0; c < 4; ++c) {
+                                    identity = identity && e.transform.data[r][c] == (r == c ? 1.0f : 0.0f);
+                                    matrix += (matrix.empty() ? "" : ",") + std::to_string(e.transform.data[r][c]);
+                                }
+                            // Beside it, the bone's inverse bind (IREF), to say what it is.
+                            if (!identity && e.boneIndex < original.initialReference.size())
+                                for (int r = 0; r < 4; ++r)
+                                    for (int c = 0; c < 4; ++c)
+                                        matrix += (r + c == 0 ? "|" : ",") +
+                                                  std::to_string(original.initialReference[e.boneIndex].matrix.data[r][c]);
+                            std::string attachment;
+                            for (const m3::AttachmentPoint& point : original.attachmentPoints)
+                                if (point.boneIndex == e.boneIndex)
+                                    attachment = text(point.name);
+                            std::printf("[evt]\t%s\t%s\t%s\t%d\t%s\t%u\t%s\t%u\t%u\t%08x\t%u\t%s\t%u\t%s\t%s\n",
+                                        path.c_str(), text(original.sequences[s].name).c_str(), text(stc->name).c_str(),
+                                        static_cast<int>(block.timestamps[k]), text(e.name).c_str(), e.eventType,
+                                        text(e.optionString).c_str(), e.extraParameter, e.rttChannelIndex, e.unknown,
+                                        e.boneIndex, text(BoneName(original, e.boneIndex)).c_str(),
+                                        e.boneIndex < children.size() ? children[e.boneIndex] : 0u, attachment.c_str(),
+                                        identity ? "I" : matrix.c_str());
+                        }
+            // The keys of every `.m3a` in the model's folder: the bone each names
+            // in the `.m3a`, and in the model at that index and by that name.
+            const std::string folder = path.substr(0, path.find_last_of('/') + 1);
+            for (const std::string& external : siblings[folder]) {
+                if (Lower(path).size() < 4 || Lower(path).compare(Lower(path).size() - 3, 3, ".m3") != 0)
+                    break;
+                const auto anim = provider.ReadFile(external);
+                if (!anim || anim->empty())
+                    continue;
+                m3::Parser animParser;
+                const m3::Model m3a = animParser.parse(std::span<const u8>(anim->data(), anim->size()));
+                for (const m3::SubTrackContainer& stc : m3a.subTrackCollections)
+                    for (const m3::AnimBlock<m3::Event>& block : stc.sdev)
+                        for (const m3::Event& e : block.keys) {
+                            if (e.boneIndex == 0xFFFFu)
+                                continue;
+                            const std::string named = text(BoneName(m3a, e.boneIndex));
+                            int byName = -1;
+                            for (usize b = 0; b < original.bones.size(); ++b)
+                                if (text(original.bones[b].name) == named)
+                                    byName = static_cast<int>(b);
+                            std::printf("[evta]\t%s\t%s\t%s\t%u\t%s\t%s\t%d\n", path.c_str(), external.c_str(),
+                                        text(e.name).c_str(), e.boneIndex, named.c_str(),
+                                        text(BoneName(original, e.boneIndex)).c_str(), byName);
+                        }
+            }
+            ++totals.files;
             continue;
         }
 

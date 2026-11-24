@@ -257,6 +257,11 @@ public:
     Actor* SpawnModelParticle(Actor& owner, const std::string& key, const Matrix44f& initialTm,
                               u32 forceHandle);
 
+    // A StarCraft II event's model (`Evt_Splat`, `Evt_Spawn`): @p path's `.m3`
+    // as an SPN child of @p owner, parsed once and shared as a model particle's
+    // is, with its model space at @p world. Null for one that cannot be read.
+    Actor* SpawnSc2EventModel(Actor& owner, const std::string& path, const Matrix44f& world);
+
     // Recursively destroy an actor: tears down its children first, releases
     // GPU resources, unregisters from replaceables, removes from the scene
     // actor map, and clears the particle service. Also removes the handle

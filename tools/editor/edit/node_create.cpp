@@ -3,6 +3,7 @@
 #include "camera_project.h"
 #include "edit/node_edits.h"
 #include "edit/portrait.h"
+#include "edit/sc2_events.h"
 #include "edit/sc2_units.h"
 
 #include <algorithm>
@@ -148,7 +149,11 @@ void SeedPayload(CreateTool tool, wem::NodePayload& payload, wem::ProfileId prof
         // The id is the event track's global sequence, and zero is one.
         event.id = wem::kInvalidIndex;
         // The commonest of the seven; which sound is the Edit tab's to pick.
-        event.category = wem::EventCategory::Sound;
+        // StarCraft II's is a sound too, by the game's event name.
+        if (wem::IsStarCraft(profile))
+            event.sc2Event = kSc2DefaultEvent;
+        else
+            event.category = wem::EventCategory::Sound;
         break;
     }
     case CreateTool::OmniLight:
@@ -194,6 +199,9 @@ void SeedPayload(CreateTool tool, wem::NodePayload& payload, wem::ProfileId prof
         shape.hitTest = wem::Sc2HitTest::Fuzzy;
         shape.sphere.radius = 0.5f;
         wem::native::M3HitTest record;
+        // `SSGS` v1, as every shipped one: the writer states the chunk's
+        // version from its first record, and an unset one reads as v0.
+        record.sourceVersion = 1;
         record.shapeType = wem::native::M3HitTestShapeType::Sphere;
         record.transform = Matrix44f::identity();
         record.sizeX = 0.5f;
@@ -439,6 +447,8 @@ std::string DefaultNodeName(CreateTool tool, const wem::NodeTree& tree, wem::Pro
                 return point;
     if (tool == CreateTool::FaceFx && !NodeNameTaken(tree, Row(tool).stem))
         return Row(tool).stem;
+    if (tool == CreateTool::Event && wem::IsStarCraft(profile))
+        return Sc2EventNodeName(tree, kSc2DefaultEvent);
     return UniqueNodeName(tree, Row(tool).stem);
 }
 

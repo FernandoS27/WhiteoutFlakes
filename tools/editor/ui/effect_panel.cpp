@@ -397,9 +397,6 @@ void EffectPanel::Build() {
                         aids_.BuildSc2Flipbook(*session, effect);
                         aids_.BuildSc2Life(*session, effect);
                         aids_.BuildSc2Models(*session, effect);
-                        aids_.BuildSc2Fields(*session, effect);
-                        if (aids_.TakeShowInPhysics())
-                            ctx_.app.Edit().SetWorkspace(Workspace::Physics);
                     }
                     WaveClock(effect, kind);
                     inspector_.BuildEmbeddedForm(effect);

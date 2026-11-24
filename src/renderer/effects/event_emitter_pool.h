@@ -16,6 +16,7 @@ struct Actor;
 
 namespace whiteout::flakes::renderer::effects {
 
+class Sc2EventPlayer;
 class SpnSpawner;
 class SplatService;
 
@@ -25,7 +26,8 @@ public:
 
     void Tick(const model::Actor& actor, const std::vector<Matrix44f>& boneWorldMatrices,
               i32 activeSeqIdx, i32 localTimeMs, i32 globalTimeMs, i32 seqStartMs, i32 seqEndMs,
-              SplatService* splats, SpnSpawner* spn, ISoundEmitter* sounds);
+              SplatService* splats, SpnSpawner* spn, ISoundEmitter* sounds,
+              Sc2EventPlayer* sc2 = nullptr);
 
     bool Empty() const {
         return entries_.empty();

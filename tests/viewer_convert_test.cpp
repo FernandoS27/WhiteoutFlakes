@@ -24,6 +24,7 @@
 #include "io/wem/wem_export.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#include <whiteout/models/m3/parser.h>
 #include <whiteout/models/mdx/parser.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/textures/bmp/writer.h>
@@ -354,6 +355,228 @@ TEST_CASE("a model is written by each exporter", "[convert][export]") {
         REQUIRE(report.ok);
         CHECK(fs::exists(temp.path / "a" / "b" / "quad.gltf"));
     }
+}
+
+// StarCraft II skips a key named as Warcraft III names its sound: it crosses as
+// `Evt_Sound`, the option the sound's name in the game's table, or its code
+// where no table is read, from a bone of its own.
+TEST_CASE("a Warcraft III sound event is written as Evt_Sound", "[convert][export][events]") {
+    TempDir temp;
+    mdx::Model model = QuadModel();
+    mdx::Sequence stand;
+    stand.name = "Stand";
+    stand.intervalStart = 0;
+    stand.intervalEnd = 1000;
+    model.sequences.push_back(stand);
+    mdx::EventObject sound;
+    // A code no table has, so a table another test read changes nothing.
+    sound.node.name = "SNDxZZZZ";
+    sound.node.objectId = 1;
+    sound.node.parentId = mdx::Node::NO_PARENT;
+    sound.node.type = mdx::Node::NodeType::EventObject;
+    sound.eventTrackTimes = {500};
+    model.eventObjects.push_back(sound);
+    model.pivotPoints.push_back(Vector3f{10, 0, 0});
+    io::MdxModelAdapter adapter(std::move(model));
+
+    M3ExportRequest request;
+    request.subject = {&adapter, nullptr, temp.path / "sound.m3", "sound"};
+    request.options.textures = false;
+    const M3ExportReport report = ExportModelAsM3(request);
+    INFO(report.error);
+    REQUIRE(report.ok);
+
+    std::ifstream in(temp.path / "sound.m3", std::ios::binary);
+    const std::vector<u8> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const ::whiteout::m3::Model written = ::whiteout::m3::Parser().parse(std::span<const u8>(bytes));
+    std::vector<::whiteout::m3::Event> fired;
+    for (const auto& stc : written.subTrackCollections)
+        for (const auto& block : stc.sdev)
+            for (const ::whiteout::m3::Event& key : block.keys)
+                if (std::string(key.name.c_str()) != "Evt_SeqEnd")
+                    fired.push_back(key);
+    REQUIRE(fired.size() == 1);
+    CHECK(std::string(fired[0].name.c_str()) == "Evt_Sound");
+    CHECK(std::string(fired[0].optionString.c_str()) == "ZZZZ");
+    REQUIRE(fired[0].boneIndex < written.bones.size());
+    CHECK(std::string(written.bones[fired[0].boneIndex].name.c_str()) == "Evt_Sound SNDxZZZZ");
+}
+
+namespace {
+
+::whiteout::m3::Model ReadM3(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    const std::vector<u8> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    return ::whiteout::m3::Parser().parse(std::span<const u8>(bytes));
+}
+
+std::string BoneName(const ::whiteout::m3::Model& model, u32 bone) {
+    return bone < model.bones.size() ? std::string(model.bones[bone].name.c_str()) : std::string("?");
+}
+
+} // namespace
+
+// A collision shape that never moves is StarCraft II's tight hit test, and one
+// that moves, itself or through a bone it hangs from, a fuzzy one. The model
+// holds one tight shape, so of two still ones the larger is it. Each rides a
+// bone named for its test, as the game's own do.
+TEST_CASE("a Warcraft III collision shape is tight where it never moves", "[convert][export][hittest]") {
+    TempDir temp;
+    mdx::Model model = QuadModel();
+    mdx::Sequence stand;
+    stand.name = "Stand";
+    stand.intervalStart = 0;
+    stand.intervalEnd = 1000;
+    model.sequences.push_back(stand);
+    mdx::Bone wing;
+    wing.node.name = "wing";
+    wing.node.objectId = 1;
+    wing.node.parentId = 0;
+    wing.node.type = mdx::Node::NodeType::Bone;
+    wing.node.translationTracks.isUsed = true;
+    wing.node.translationTracks.interpolationType = mdx::InterpolationType::Linear;
+    wing.node.translationTracks.timestamps = {0, 1000};
+    wing.node.translationTracks.keys_data = {{0, 0, 0}, {10, 0, 0}};
+    wing.node.translationTracks.keyCount = 2;
+    model.bones.push_back(wing);
+    model.pivotPoints.push_back(Vector3f{0, 0, 50});
+    const auto shape = [&model](const char* name, u32 id, u32 parent, mdx::CollisionShape::ShapeType type,
+                                std::vector<Vector3f> vertices, f32 radius, Vector3f pivot) {
+        mdx::CollisionShape clid;
+        clid.node.name = name;
+        clid.node.objectId = id;
+        clid.node.parentId = parent;
+        clid.node.type = mdx::Node::NodeType::CollisionShape;
+        clid.type = type;
+        clid.vertices = std::move(vertices);
+        clid.radius = radius;
+        model.collisionShapes.push_back(std::move(clid));
+        model.pivotPoints.push_back(pivot);
+    };
+    using Shape = mdx::CollisionShape::ShapeType;
+    shape("Body", 2, mdx::Node::NO_PARENT, Shape::Box, {{-50, -50, 0}, {50, 50, 100}}, 0.0f, {0, 0, 0});
+    shape("Head", 3, mdx::Node::NO_PARENT, Shape::Sphere, {{0, 0, 120}}, 10.0f, {0, 0, 120});
+    shape("Wing", 4, 1, Shape::Sphere, {{0, 0, 50}}, 30.0f, {0, 0, 50});
+    io::MdxModelAdapter adapter(std::move(model));
+
+    M3ExportRequest request;
+    request.subject = {&adapter, nullptr, temp.path / "hits.m3", "hits"};
+    request.options.textures = false;
+    const M3ExportReport report = ExportModelAsM3(request);
+    INFO(report.error);
+    REQUIRE(report.ok);
+    CHECK(report.hitTests == 3);
+    CHECK(report.tightHitTests == 1);
+
+    const ::whiteout::m3::Model written = ReadM3(temp.path / "hits.m3");
+    CHECK(written.tightHitTestObject.shapeType == ::whiteout::m3::HitTestShapeType::Box);
+    CHECK(BoneName(written, written.tightHitTestObject.boneIndex) == "HitTestTight");
+    REQUIRE(written.fuzzyHitTestObjects.size() == 2);
+    std::vector<f32> radii;
+    for (const ::whiteout::m3::HitTestShape& fuzzy : written.fuzzyHitTestObjects) {
+        CHECK(BoneName(written, fuzzy.boneIndex) == "HitTestFuzzy");
+        CHECK(fuzzy.shapeType == ::whiteout::m3::HitTestShapeType::Sphere);
+        radii.push_back(fuzzy.sizeX);
+    }
+    std::sort(radii.begin(), radii.end());
+    CHECK(std::fabs(radii[0] - 0.1f) < 1e-4f); // the still head, second to the body
+    CHECK(std::fabs(radii[1] - 0.3f) < 1e-4f); // the moving wing
+}
+
+// Bone 0xFFFF is the game's "no tight shape", which sends its tight test to the
+// drawn mesh; bone 0 at size 0 was a shape nothing hits.
+TEST_CASE("a model with no tight hit test states none", "[convert][export][hittest]") {
+    TempDir temp;
+    io::MdxModelAdapter adapter(QuadModel());
+    M3ExportRequest request;
+    request.subject = {&adapter, nullptr, temp.path / "quad.m3", "quad"};
+    request.options.textures = false;
+    const M3ExportReport report = ExportModelAsM3(request);
+    INFO(report.error);
+    REQUIRE(report.ok);
+    CHECK(ReadM3(temp.path / "quad.m3").tightHitTestObject.boneIndex == 0xFFFFu);
+}
+
+// The effects option is the emitters'; a camera and a collision shape are no
+// emitter, and cross whatever it says.
+TEST_CASE("a camera is aimed with the emitters option off", "[convert][export][camera]") {
+    TempDir temp;
+    mdx::Model model = QuadModel();
+    mdx::Camera camera;
+    camera.name = "Portrait";
+    camera.position = Vector3f{200, 0, 100};
+    camera.targetPosition = Vector3f{0, 0, 100};
+    camera.fieldOfView = 0.7854f;
+    model.cameras.push_back(camera);
+    io::MdxModelAdapter adapter(std::move(model));
+    M3ExportRequest request;
+    request.subject = {&adapter, nullptr, temp.path / "cam.m3", "cam"};
+    request.options.textures = false;
+    request.options.effects = false;
+    const M3ExportReport report = ExportModelAsM3(request);
+    INFO(report.error);
+    REQUIRE(report.ok);
+    CHECK(report.cameraRecords == 1);
+    const ::whiteout::m3::Model written = ReadM3(temp.path / "cam.m3");
+    REQUIRE(written.cameras.size() == 1u);
+    CHECK(written.cameras[0].useVerticalFOV == 1u);
+}
+
+// A Warcraft III camera is turned toward its target with Blizzard's lens; one
+// given StarCraft II's own fields is drawn by its node there, and is written
+// as drawn. They pair with their records by name, not order.
+TEST_CASE("a camera with StarCraft II's own fields is written as authored", "[convert][export][camera]") {
+    TempDir temp;
+    mdx::Model model = QuadModel();
+    mdx::Camera aimed;
+    aimed.name = "Portrait";
+    aimed.position = Vector3f{200, 0, 100};
+    aimed.targetPosition = Vector3f{0, 0, 100};
+    aimed.fieldOfView = 0.7854f;
+    aimed.nearClippingPlane = 8.0f;
+    aimed.farClippingPlane = 1000.0f;
+    mdx::Camera authored = aimed;
+    authored.name = "Authored";
+    model.cameras = {authored, aimed};
+    wem::Result<wem::Document> converted = wem::MdxConverter{}.fromMdx(model);
+    REQUIRE(converted.ok());
+    wem::Document document = converted.take();
+    for (wem::Node& node : document.models.front().nodes.nodes)
+        if (node.kind == wem::NodeKind::Camera && node.name == "Authored") {
+            wem::native::M3Camera record;
+            record.sourceVersion = 5;
+            record.useVerticalFOV = 1;
+            record.shadowClipDistance.initValue = 500.0f; // the document's unit
+            std::get<wem::CameraPayload>(node.payload).sc2 = record;
+        }
+    io::MdxModelAdapter adapter(std::move(model));
+
+    M3ExportRequest request;
+    request.subject = {&adapter, nullptr, temp.path / "cams.m3", "cams"};
+    request.subject.document = &document;
+    request.options.textures = false;
+    const M3ExportReport report = ExportModelAsM3(request);
+    INFO(report.error);
+    REQUIRE(report.ok);
+    CHECK(report.cameraRecords == 1);
+
+    const ::whiteout::m3::Model written = ReadM3(temp.path / "cams.m3");
+    const auto named = [&written](const char* name) -> const ::whiteout::m3::Camera* {
+        for (const ::whiteout::m3::Camera& camera : written.cameras)
+            if (std::string(camera.name.c_str()) == name)
+                return &camera;
+        return nullptr;
+    };
+    const ::whiteout::m3::Camera* portrait = named("Portrait");
+    const ::whiteout::m3::Camera* kept = named("Authored");
+    REQUIRE(portrait != nullptr);
+    REQUIRE(kept != nullptr);
+    // 45 degrees across a 4:3 frame is 34.5 vertically.
+    CHECK(portrait->useVerticalFOV == 1u);
+    CHECK(std::fabs(portrait->fieldOfView.initValue - 0.6025f) < 1e-3f);
+    CHECK(portrait->shadowClipDistance.initValue == 20.0f);
+    CHECK(std::fabs(kept->fieldOfView.initValue - 0.7854f) < 1e-4f);
+    CHECK(std::fabs(kept->shadowClipDistance.initValue - 5.0f) < 1e-4f);
 }
 
 // The quad is two Warcraft III units wide, which is two centimetres (FBX_OBJ_DESIGN

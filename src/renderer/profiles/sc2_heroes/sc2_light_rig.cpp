@@ -2,9 +2,11 @@
 
 #include "io/sc2/sc2_light_data.h"
 #include "renderer/render_settings.h"
+#include "sc2_event_data.h"
 #include "sc2_model_catalog.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 
@@ -115,6 +117,45 @@ Sc2LightRig RigFromLightInfo(const io::Sc2LightInfo& info) {
     return r;
 }
 
+Sc2LightRig BlendSc2LightRigs(const Sc2LightRig& a, const Sc2LightRig& b, f32 t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    const auto mix = [t](f32 x, f32 y) { return x + (y - x) * t; };
+    const auto mix3 = [&](const Vector3f& x, const Vector3f& y) {
+        return Vector3f{mix(x.x, y.x), mix(x.y, y.y), mix(x.z, y.z)};
+    };
+    const auto turn = [&](const Vector3f& x, const Vector3f& y) {
+        const Vector3f d = mix3(x, y);
+        const f32 len = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+        return len > 1e-6f ? Vector3f{d.x / len, d.y / len, d.z / len} : (t < 0.5f ? x : y);
+    };
+    Sc2LightRig r = t < 0.5f ? a : b;
+    r.ambient = mix3(a.ambient, b.ambient);
+    r.keyDir = turn(a.keyDir, b.keyDir);
+    r.keyColor = mix3(a.keyColor, b.keyColor);
+    r.keyMul = mix(a.keyMul, b.keyMul);
+    r.keySpecColor = mix3(a.keySpecColor, b.keySpecColor);
+    r.keySpecMul = mix(a.keySpecMul, b.keySpecMul);
+    r.fillDir = turn(a.fillDir, b.fillDir);
+    r.fillColor = mix3(a.fillColor, b.fillColor);
+    r.fillMul = mix(a.fillMul, b.fillMul);
+    r.backDir = turn(a.backDir, b.backDir);
+    r.backColor = mix3(a.backColor, b.backColor);
+    r.backMul = mix(a.backMul, b.backMul);
+    r.hdrAmbientMul = mix(a.hdrAmbientMul, b.hdrAmbientMul);
+    r.hdrDiffuseMul = mix(a.hdrDiffuseMul, b.hdrDiffuseMul);
+    r.hdrSpecMul = mix(a.hdrSpecMul, b.hdrSpecMul);
+    r.hdrEmisMul = mix(a.hdrEmisMul, b.hdrEmisMul);
+    r.exposure = mix(a.exposure, b.exposure);
+    r.whitePoint = mix(a.whitePoint, b.whitePoint);
+    r.bloomThreshold = mix(a.bloomThreshold, b.bloomThreshold);
+    r.shadowPenumbraSize = mix(a.shadowPenumbraSize, b.shadowPenumbraSize);
+    r.aoRadius = mix(a.aoRadius, b.aoRadius);
+    r.aoNoOcclusion = mix(a.aoNoOcclusion, b.aoNoOcclusion);
+    r.aoPower = mix(a.aoPower, b.aoPower);
+    r.ambientEnvMul = mix(a.ambientEnvMul, b.ambientEnvMul);
+    return r;
+}
+
 std::string_view DefaultTileset(bool heroes) {
     return heroes ? "StormKingsCrestALL" : "DefaultLight";
 }
@@ -201,6 +242,25 @@ const Sc2LightRig& Sc2LightRigs::Rig(bool glue, std::string_view tileset) const 
 
 const Sc2LightRig& Sc2LightRigs::Rig(const RenderSettings& settings) const {
     return Rig(settings.GetLightingMode() == LightingMode::Glue, settings.Sc2TilesetLight(Heroes()));
+}
+
+const Sc2LightRig* Sc2LightRigs::EventRig(std::string_view id, const Sc2EventData* data) const {
+    if (!data || id.empty())
+        return nullptr;
+    if (eventData_ != data) {
+        eventRigs_.clear();
+        eventData_ = data;
+    }
+    auto [it, fresh] = eventRigs_.try_emplace(std::string(id));
+    if (fresh) {
+        const usize game = Heroes() ? 1 : 0;
+        std::optional<io::Sc2LightInfo> info = data->lights[game].Resolve(id);
+        if (!info)
+            info = data->lights[1 - game].Resolve(id);
+        if (info)
+            it->second = RigFromLightInfo(*info);
+    }
+    return it->second ? &*it->second : nullptr;
 }
 
 bool Sc2LightRigs::Heroes() const noexcept {

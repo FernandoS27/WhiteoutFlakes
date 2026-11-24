@@ -1146,11 +1146,11 @@ bool CreatableNodeKind(wem::ProfileId profile, wem::NodeKind kind) {
         return false;
     // StarCraft II and Heroes make the kinds both games share and their own
     // emitters, fields, warps and projectors (EDIT_MODE_SC2_PROFILE_PLAN.md
-    // S3.9, S5, S7); a hit test is a collision shape the Create tab offers as
-    // a tool of its own (`ToolOffered`).
+    // S3.9, S5, S7) and event objects; a hit test is a collision shape the
+    // Create tab offers as a tool of its own (`ToolOffered`).
     if (wem::IsStarCraft(profile))
         return kind == wem::NodeKind::Bone || kind == wem::NodeKind::Helper || kind == wem::NodeKind::Attachment ||
-               kind == wem::NodeKind::Light || kind == wem::NodeKind::Camera ||
+               kind == wem::NodeKind::Event || kind == wem::NodeKind::Light || kind == wem::NodeKind::Camera ||
                kind == wem::NodeKind::Sc2ParticleEmitter || kind == wem::NodeKind::Sc2RibbonEmitter ||
                kind == wem::NodeKind::ForceField || kind == wem::NodeKind::VertexWarp ||
                kind == wem::NodeKind::Projector;

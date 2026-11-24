@@ -235,6 +235,12 @@ void ViewerUI::BuildFrame() {
     FollowGoTo();
     const ui::Rect view = ui::ViewportRect(app);
     ui::SetWindowChrome(chrome, view.min, view.max);
+    // A model's `Evt_Fade` (last tick's), over the view as the game lays it
+    // over the game and under its interface: first in the background list, so
+    // under every overlay. The colour is the model's, not the interface's.
+    if (const Vector4f fade = app.Service().Scene().ScreenFade(); fade.w > 0.0f)
+        ImGui::GetBackgroundDrawList()->AddRectFilled(
+            view.min, view.max, ImGui::ColorConvertFloat4ToU32(ImVec4(fade.x, fade.y, fade.z, std::min(fade.w, 1.0f))));
     // One a frame, and none under a question: a `.wem` asks which profile it
     // opens as, and the next file waits for the answer.
     if (!openQueue_.empty() &&
@@ -2439,13 +2445,14 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             // X5's -look-<type>: Look.
             if (panel.find("-look-") != std::string_view::npos)
                 session->EffectView().tool = 4;
-            // X9's -world: the stage's wind and blast on; -pushed-by: its pane.
+            // X9's -world: the stage's wind and blast on; -pushed-by: the
+            // form's Forcefield rollout, which lists what pushes the system.
             if (panel.find("-world") != std::string_view::npos) {
                 session->EffectView().wind = true;
                 session->EffectView().blast = true;
             }
             if (panel.find("-pushed-by") != std::string_view::npos)
-                effectPanel_.ScrollToSc2PaneForShot(3);
+                nodeInspector_.OpenRolloutForShot("forcefield");
             // X6's -life, -flipbook[-unmapped]: the panel at that pane.
             if (panel.find("-flipbook") != std::string_view::npos)
                 effectPanel_.ScrollToSc2PaneForShot(1);

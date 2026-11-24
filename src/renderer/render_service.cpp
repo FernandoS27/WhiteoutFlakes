@@ -590,6 +590,7 @@ void RenderService::DropTransientEffects() {
     Ribbons().ResetTrails();
     Splats().Clear();
     Spn().Clear();
+    Sc2Events().Clear();
     CornEffects().ResetRuntimes();
 }
 
@@ -1710,6 +1711,10 @@ SpnSpawner& RenderService::Spn() {
     return *impl_->activeServices_->spn;
 }
 
+Sc2EventPlayer& RenderService::Sc2Events() {
+    return *impl_->activeServices_->sc2Events;
+}
+
 dnc::DncService* RenderService::GetDncService() {
     return impl_->activeServices_ ? impl_->activeServices_->dnc.get() : nullptr;
 }
@@ -1836,6 +1841,7 @@ ActorEvalContext RenderService::MakeActorEvalContext() {
     ctx.ribbons = &svc->ribbons;
     ctx.cornEffects = &svc->corn;
     ctx.spnSpawner = svc->spn.get();
+    ctx.sc2Events = svc->sc2Events.get();
     ctx.sound = impl_->soundEmitter_.get();
     return ctx;
 }

@@ -22,6 +22,11 @@
 #include "profiles/sc2_heroes/sc2_native_stage.h"
 #include "render_service.h"
 #include "render_service_impl.h"
+#if WDX_ENABLE_M3
+#include "model/model_loader.h"
+#include "profiles/sc2_heroes/sc2_light_rig.h"
+#include "profiles/sc2_heroes/sc2_model_catalog.h"
+#endif
 #if WDX_ENABLE_M2
 #include "model/model_loader.h"
 #include "../io/m2/m2_model_adapter.h"
@@ -317,6 +322,7 @@ void FrameTicker::Tick(SceneManager& scene, f32 dt, const TickOptions& options) 
         WDX_CPU_ZONE("EvaluateActorTree");
         EvaluateActorTree(dt);
     }
+    GatherSceneEvents(scene);
 #if WDX_ENABLE_M2
     {
         WDX_CPU_ZONE("WowPhysics");
@@ -479,6 +485,33 @@ void FrameTicker::DriveD3Attachments() {
     }
 }
 #endif
+
+void FrameTicker::GatherSceneEvents(SceneManager& scene) {
+    // The lowest handle that keys one decides, so the answer does not hang on
+    // the actor map's order; the game has one light and one fade, the last set.
+    const Actor* lit = nullptr;
+    const Actor* faded = nullptr;
+    for (const auto& [h, a] : scene.Actors().All()) {
+        if (!a->sc2LightTo.empty() && (!lit || h < lit->handle))
+            lit = a.get();
+        if (a->screenFade.w > 0.0f && (!faded || h < faded->handle))
+            faded = a.get();
+    }
+    scene.SetScreenFade(faded ? faded->screenFade : Vector4f{0.0f, 0.0f, 0.0f, 0.0f});
+#if WDX_ENABLE_M3
+    std::shared_ptr<const profiles::sc2_heroes::Sc2LightRig> light;
+    if (lit) {
+        auto& rigs = rs_.Loader().Sc2LightRigs();
+        const profiles::sc2_heroes::Sc2EventData* data = rs_.Loader().Sc2Catalog().Events();
+        if (const auto* to = rigs.EventRig(lit->sc2LightTo, data)) {
+            const auto* from = rigs.EventRig(lit->sc2LightFrom, data);
+            light = std::make_shared<const profiles::sc2_heroes::Sc2LightRig>(profiles::sc2_heroes::BlendSc2LightRigs(
+                from ? *from : rigs.Rig(rs_.Settings()), *to, lit->sc2LightBlend));
+        }
+    }
+    scene.SetSc2EventLight(std::move(light));
+#endif
+}
 
 void FrameTicker::EvaluateActorTree(f32 dt) {
     ActorEvalContext ctx = rs_.MakeActorEvalContext();
@@ -1239,6 +1272,7 @@ void FrameTicker::DriveChildModels() {
 #endif
 
     rs_.Spn().Tick(rs_.Scene().GetAnimationTime());
+    rs_.Sc2Events().Tick(rs_.Scene().GetAnimationTime());
 }
 
 void FrameTicker::UpdateRibbons(f32 dt) {

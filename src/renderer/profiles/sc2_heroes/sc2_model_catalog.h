@@ -60,6 +60,8 @@ class ProgressMonitor;
 
 namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 
+struct Sc2EventData;
+
 /// What decides a provider's answer: which install it reads and as which
 /// product. Two providers that agree here read the same GameData, whichever
 /// objects they are. Empty for a provider that cannot say, which then caches
@@ -116,9 +118,10 @@ public:
         io::IContentProvider* provider = nullptr;
         std::string installKey;
         std::shared_ptr<const Index> index;
+        std::shared_ptr<const Sc2EventData> events;
     };
     Prepared Prepare() const {
-        return {provider_, installKey_, nullptr};
+        return {provider_, installKey_, nullptr, nullptr};
     }
     static void Read(Prepared& prepared, io::ProgressMonitor* progress = nullptr);
     void Adopt(Prepared&& prepared);
@@ -144,6 +147,11 @@ public:
     /// at all until the index is built, since this one never builds it.
     const std::vector<std::string>& AnimationsFor(const ContentRef& modelRef) const;
 
+    /// @brief The sounds and lights a model's events name (sc2_event_data.h),
+    ///        read with the index: built here if it has not been, like Apply.
+    ///        Null where the install has no GameData.
+    const Sc2EventData* Events();
+
     /// Whether the index has been built. False is a normal state: a Warcraft III
     /// install has no catalog to read, and so is an install whose GameData is
     /// missing.
@@ -163,8 +171,10 @@ private:
     /// nothing once @ref loaded_ is set.
     bool Build(io::ProgressMonitor* progress);
     /// The index @p provider's GameData spells. Touches no catalog.
-    static Index ReadIndex(io::IContentProvider& provider, io::ProgressMonitor* progress);
-    void Remember(const std::string& installKey, std::shared_ptr<const Index> index);
+    static Index ReadIndex(io::IContentProvider& provider, io::ProgressMonitor* progress,
+                           std::shared_ptr<const Sc2EventData>* events);
+    void Remember(const std::string& installKey, std::shared_ptr<const Index> index,
+                  std::shared_ptr<const Sc2EventData> events);
 
     io::IContentProvider* provider_ = nullptr;
     /// Which install @ref byModel_ was built for — the provider's install
@@ -172,12 +182,18 @@ private:
     /// provider that cannot say, and then nothing is cached.
     std::string installKey_;
     Index byModel_;
+    std::shared_ptr<const Sc2EventData> events_;
     bool loaded_ = false;
     /// Indexes already built, newest first. Small and fixed: a session reaches
     /// two of these (the host's provider and the Storage Explorer's), and the
     /// cap is what stops a host that repoints providers from growing it without
     /// bound. Shared so adopting one is a pointer copy.
-    std::vector<std::pair<std::string, std::shared_ptr<const Index>>> cache_;
+    struct Cached {
+        std::string installKey;
+        std::shared_ptr<const Index> index;
+        std::shared_ptr<const Sc2EventData> events;
+    };
+    std::vector<Cached> cache_;
 };
 
 } // namespace whiteout::flakes::renderer::profiles::sc2_heroes

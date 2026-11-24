@@ -6,6 +6,7 @@
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/sc2_events.h"
 #include "edit/texture_sets.h"
 #include "edit/timeline_state.h"
 #include "imgui_ribbon.h"
@@ -1112,11 +1113,14 @@ void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
         if (result.hoveredMark >= 0 && static_cast<usize>(result.hoveredMark) < markRefs_.size()) {
             // The event's name, which is what the game reads: its code.
             const edit::EventRef event = EventOf(static_cast<u32>(result.hoveredMark));
+            const wem::EventPayload* object = edit::Sc2EventObject(document, model, event.node);
             std::string names;
-            for (const wem::ClipEvent& e : document.clips[timeline.clip].events)
+            for (const wem::ClipEvent& e : document.clips[timeline.clip].events) {
+                const std::string& name = object ? object->sc2Event : e.name;
                 if (e.node == event.node && edit::Milliseconds(e.time) == event.ms &&
-                    names.find(e.name) == std::string::npos)
-                    names += (names.empty() ? "" : ", ") + e.name;
+                    names.find(name) == std::string::npos)
+                    names += (names.empty() ? "" : ", ") + name;
+            }
             ImGui::SetTooltip("%s\n%.3f s  %s\n%s", shown_[markRefs_[static_cast<usize>(result.hoveredMark)].first].label.c_str(),
                               static_cast<double>(event.ms) / 1000.0, names.c_str(), T("curves.event.hint"));
             // A double-click opens what it hands the game (S6.5).
@@ -1194,10 +1198,17 @@ void CurveWindow::BuildEventForm(edit::EditSession& session) {
         ImGui::EndPopup();
         return;
     }
+    // A StarCraft II event object's event and option are the object's, for all
+    // its keys: set on the node, as its Event form sets them.
+    const bool object = edit::Sc2EventObject(document, model, formEvent_.node) != nullptr;
     const auto commit = [&] {
-        const bool same = formFields_.name == now->name && formFields_.option == now->option &&
-                          formFields_.value == now->value && formFields_.extra == now->extra;
-        if (!same)
+        wem::NodeTree& tree = document.models[model].nodes;
+        if (object && (formFields_.name != now->name || formFields_.option != now->option))
+            session.Commit(edit::SetNodeProps(tree, formEvent_.node,
+                                              edit::WithSc2Event(tree, formEvent_.node, formFields_.name,
+                                                                 formFields_.option)));
+        else if (formFields_.name != now->name || formFields_.option != now->option ||
+                 formFields_.value != now->value || formFields_.extra != now->extra)
             session.Commit(edit::SetEventFields(document, model, clip, formEvent_, formFields_));
     };
     const wem::ProfileId profile = session.DrawnProfile();

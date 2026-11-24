@@ -3,6 +3,7 @@
 #include "renderer/effects/event_crossing.h"
 
 #include "effects/splat_service.h"
+#include "renderer/effects/sc2_event_player.h"
 #include "renderer/effects/spn_spawner.h"
 #include "renderer/model/model_instance.h"
 #include "whiteout/flakes/sound_emitter.h"
@@ -90,7 +91,7 @@ void ProjectToGroundPlane(Vector3f& origin, Vector3f& right, Vector3f& forward,
 void EventEmitterPool::Tick(const Actor& actor, const std::vector<Matrix44f>& boneWorldMatrices,
                             i32 activeSeqIdx, i32 localTimeMs, i32 globalTimeMs, i32 seqStartMs,
                             i32 seqEndMs, SplatService* splats, SpnSpawner* spn,
-                            ISoundEmitter* sounds) {
+                            ISoundEmitter* sounds, Sc2EventPlayer* sc2) {
     if (entries_.empty())
         return;
 
@@ -162,14 +163,21 @@ void EventEmitterPool::Tick(const Actor& actor, const std::vector<Matrix44f>& bo
             continue;
 
         Matrix44f nodeWorld;
-        if (cfg.nodeIndex >= 0 && cfg.nodeIndex < (i32)boneWorldMatrices.size()) {
+        if (cfg.kind == EventObjectConfig::Kind::Sc2) {
+            // The key's own matrix over the model, as the game places it; the
+            // actor's scale included, which a spawned model takes back off.
+            nodeWorld = cfg.placement * actor.ScaledWorldTransform();
+        } else if (cfg.nodeIndex >= 0 && cfg.nodeIndex < (i32)boneWorldMatrices.size()) {
             nodeWorld =
                 BuildNodeWorld(boneWorldMatrices[cfg.nodeIndex], cfg.pivot, actor.worldTransform);
         } else {
             nodeWorld = actor.worldTransform;
         }
 
-        const i32 dispatchCount = (cfg.kind == EventObjectConfig::Kind::SND) ? 1 : fireCount;
+        // One sound, and one of a StarCraft II event, however many keys a step
+        // crossed: a second in the same place on the same frame adds nothing.
+        const i32 dispatchCount =
+            (cfg.kind == EventObjectConfig::Kind::SND || cfg.kind == EventObjectConfig::Kind::Sc2) ? 1 : fireCount;
         for (i32 k = 0; k < dispatchCount && !e.resolutionFailed; ++k) {
             switch (cfg.kind) {
             case EventObjectConfig::Kind::SPN: {
@@ -244,6 +252,10 @@ void EventEmitterPool::Tick(const Actor& actor, const std::vector<Matrix44f>& bo
                 sounds->Play(*row, ExtractWorldPos(nodeWorld));
                 break;
             }
+            case EventObjectConfig::Kind::Sc2:
+                if (sc2)
+                    sc2->Fire(actor.handle, cfg, nodeWorld, globalTimeMs, sounds);
+                break;
             case EventObjectConfig::Kind::Unknown:
                 break;
             }

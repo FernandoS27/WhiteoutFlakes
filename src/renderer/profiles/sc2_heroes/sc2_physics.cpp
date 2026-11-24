@@ -238,7 +238,8 @@ public:
     /// replaces them in the same call. Unlike the WoW stage, this one cannot copy what it needs
     /// up front and forget the model — the scene is not built until a pose exists (see
     /// @ref Run).
-    explicit Sc2PhysicsStage(const w3::Model& model) : model_(&model), scene_(shapes_, kGravity) {}
+    Sc2PhysicsStage(const w3::Model& model, bool simulates)
+        : model_(&model), scene_(shapes_, kGravity), simulates_(simulates) {}
 
     /// @brief Whether this model can *ever* produce a simulated bone.
     ///
@@ -277,6 +278,8 @@ private:
         bool isStatic = false;
         /// `kFlagInheritDynamic`: take the answer from @ref ancestor instead of the channel.
         bool inherit = false;
+        /// `kFlagExemptFromRagdoll`: `Evt_Simulate` leaves it as its switch says.
+        bool exempt = false;
         /// Index into `model_->rigidBodies`, which is what `FrameState::physicsBodyDynamic` is
         /// keyed by. Not the same as this link's own index: a body on an out-of-range or
         /// already-claimed bone gets no link.
@@ -309,6 +312,8 @@ private:
     const w3::Model* model_ = nullptr;
     sb::ShapeStore shapes_;
     sb::Scene scene_;
+    /// Some sequence keys `Evt_Simulate`, so any body but an exempt one may go dynamic.
+    bool simulates_ = false;
     std::vector<Link> links_;
     /// Bone -> index into `links_`, or -1. `PHYJ` names bones, not bodies.
     std::vector<i32> linkOfBone_;
@@ -352,6 +357,10 @@ bool LimitsEnabled(const w3::PhysicsJoint& pj) {
 /// while every joint in the rig holds perfectly.
 constexpr ::whiteout::u32 kFlagInheritDynamic = 0x40u;
 
+/// The `PHRB` flag that keeps a body out of the model's `Evt_Simulate`: `PHRB+69` bit 0 in
+/// `M3Physics_UpdateBodyDrivenState`.
+constexpr ::whiteout::u32 kFlagExemptFromRagdoll = 0x100u;
+
 /// @brief Whether this body's `dynamicState` is *keyed* rather than constant.
 ///
 /// **The gate is the AnimRef's flag bit 1, not its `animId`.** Every shipped `dynamicState`
@@ -376,13 +385,14 @@ bool AuthoredDynamic(const w3::RigidBody& rb) {
 /// Used for two decisions that have to be made before any frame exists: whether the stage is
 /// worth creating at all, and whether a body gets fixtures. Both would be wrong if they read
 /// only the authored value — a body that is kinematic at t=0 and keyed dynamic at t=1s is
-/// exactly the content this stage is for.
-bool CouldBeDynamic(const w3::RigidBody& rb) {
+/// exactly the content this stage is for. @p simulates: the model keys `Evt_Simulate`.
+bool CouldBeDynamic(const w3::RigidBody& rb, bool simulates) {
     if (rb.getVersion() >= 3 && rb.simulationType == 2) {
         return false; // static, and static never switches
     }
-    return AuthoredDynamic(rb) || DynamicStateSampled(rb) ||
-           (static_cast<::whiteout::u32>(rb.flags) & kFlagInheritDynamic) != 0u;
+    const auto flags = static_cast<::whiteout::u32>(rb.flags);
+    return AuthoredDynamic(rb) || DynamicStateSampled(rb) || (flags & kFlagInheritDynamic) != 0u ||
+           (simulates && (flags & kFlagExemptFromRagdoll) == 0u);
 }
 
 /// @brief For each body, the body whose bone is its nearest physicalised ancestor, or -1.
@@ -460,7 +470,7 @@ bool Sc2PhysicsStage::WouldSimulate() const {
         if (rb.parentBoneIndex >= model_->bones.size() || rb.rigidBodyShape.empty()) {
             continue;
         }
-        if (CouldBeDynamic(rb)) {
+        if (CouldBeDynamic(rb, simulates_)) {
             return true;
         }
     }
@@ -484,9 +494,10 @@ bool Sc2PhysicsStage::WouldSimulate() const {
 ///  - otherwise the `dynamicState` channel, sampled by the source into
 ///    `FrameState::physicsBodyDynamic` because only the source has the layer stack.
 ///
-/// The client has a third input this cannot have: a model-level "ragdoll now" switch that
-/// forces every body dynamic except those flagged `0x100`. Nothing in a model file sets it —
-/// it is a gameplay event — so a viewer only ever sees the channel.
+/// A third input overrides a kinematic answer: the model's *simulate* flag
+/// (`CModelPhysics+24`), which turns every body dynamic but those flagged `0x100`. An
+/// `Evt_Simulate` key sets it (the event dispatcher's case 12), and so can the game when it
+/// ragdolls a unit; the source reports the key as `FrameState::physicsSimulate`.
 void Sc2PhysicsStage::UpdateDrivenState(FrameState& fs) {
     // A view, not a copy: every read of it happens before the publish below.
     const std::span<const u8> sampled = fs.physicsBodyDynamic;
@@ -508,6 +519,7 @@ void Sc2PhysicsStage::UpdateDrivenState(FrameState& fs) {
                        ? sampled[rb] != 0
                        : rb < model_->rigidBodies.size() && AuthoredDynamic(model_->rigidBodies[rb]);
         }
+        want = want || (fs.physicsSimulate && !l.exempt);
         if (want == l.dynamic) {
             continue;
         }
@@ -618,6 +630,7 @@ void Sc2PhysicsStage::Build(FrameState& fs) {
         link.dynamic = false;
         link.isStatic = isStatic;
         link.inherit = (flags & kFlagInheritDynamic) != 0u;
+        link.exempt = (flags & kFlagExemptFromRagdoll) != 0u;
         link.rbIndex = static_cast<i32>(rbIndex);
         link.scale = frame.scale;
         links_.push_back(link);
@@ -636,7 +649,7 @@ void Sc2PhysicsStage::Build(FrameState& fs) {
         // Asked of what the body *could* become, not what it is: fixtures are built once, and a
         // body that gets none because it is kinematic now has no mass to find when the channel
         // turns it dynamic later.
-        const bool inert = !CouldBeDynamic(rb) && (flags & 0x3u) == 0u;
+        const bool inert = !CouldBeDynamic(rb, simulates_) && (flags & 0x3u) == 0u;
         fixtures.emplace_back();
         if (!inert) {
             BuildFixtures(rb, frame.scale, fixtures.back());
@@ -740,8 +753,8 @@ void Sc2PhysicsStage::Build(FrameState& fs) {
     {
         std::vector<u8> movable(links_.size(), 0);
         for (std::size_t i = 0; i < links_.size(); ++i) {
-            movable[i] = !links_[i].isStatic &&
-                         CouldBeDynamic(model.rigidBodies[static_cast<std::size_t>(links_[i].rbIndex)]);
+            const auto rb = static_cast<std::size_t>(links_[i].rbIndex);
+            movable[i] = !links_[i].isStatic && CouldBeDynamic(model.rigidBodies[rb], simulates_);
         }
         // StarCraft II lets these collide and its 2018 soft contacts make the fight gentle;
         // modern Domino's rigid ones do not.
@@ -965,8 +978,8 @@ void Sc2PhysicsStage::LiftLightBodies(std::vector<sb::BodyDef>& bodies,
     const std::size_t n = links_.size();
     std::vector<u8> movable(n, 0);
     for (std::size_t i = 0; i < n; ++i) {
-        movable[i] = !links_[i].isStatic &&
-                     CouldBeDynamic(model_->rigidBodies[static_cast<std::size_t>(links_[i].rbIndex)]);
+        const auto rb = static_cast<std::size_t>(links_[i].rbIndex);
+        movable[i] = !links_[i].isStatic && CouldBeDynamic(model_->rigidBodies[rb], simulates_);
     }
 
     std::vector<std::pair<std::size_t, std::size_t>> pairs;
@@ -1589,11 +1602,12 @@ void Sc2PlaceCollisionShapes(std::span<const i32> bones, std::span<const Matrix4
     }
 }
 
-std::unique_ptr<animation::IPoseStage> CreateSc2PhysicsStage(const ::whiteout::m3::Model& model) {
+std::unique_ptr<animation::IPoseStage> CreateSc2PhysicsStage(const ::whiteout::m3::Model& model,
+                                                             bool simulates) {
     if (model.rigidBodies.empty() || model.bones.empty()) {
         return nullptr;
     }
-    auto stage = std::make_unique<Sc2PhysicsStage>(model);
+    auto stage = std::make_unique<Sc2PhysicsStage>(model, simulates);
     // No body that ever becomes dynamic means nothing is ever written back, and an inert stage
     // still costs a virtual call and a claim copy per actor per frame. That is the common case
     // by a wide margin: most `PHRB` in the corpus are kinematic hit proxies on models with no

@@ -5,17 +5,26 @@
 
 #include "edit/sc2_effect_fields.h"
 
+#include "edit/anim_channels.h"
+#include "edit/anim_edits.h"
+#include "edit/anim_sample.h"
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cstring>
 #include <map>
+#include <set>
 #include <string>
+#include <vector>
 
 namespace edit = whiteout::flakes::edit;
 namespace wem = ::whiteout::models::wem;
 using whiteout::flakes::f32;
 using whiteout::flakes::i32;
+using whiteout::flakes::u32;
+using whiteout::flakes::u8;
 using Catch::Approx;
 
 namespace {
@@ -175,4 +184,124 @@ TEST_CASE("X1: a row's field is found by its name, typed", "[effects][x1]") {
     CHECK(edit::Sc2Field<i32>(p, "modelOrientationVariant") == &p.modelOrientationVariant);
     wem::Sc2RibbonEmitterPayload r;
     CHECK(edit::Sc2Field<wem::Sc2RibbonCull>(r, "cullMethod") == &r.cullMethod);
+}
+
+namespace {
+
+/// A spline-shaped system with two points and a spline ribbon with one, in
+/// one StarCraft II animation.
+wem::Document Sc2Effects() {
+    wem::Document document;
+    document.profiles = {wem::ProfileId::Sc2};
+    document.defaultProfile = wem::ProfileId::Sc2;
+    document.models.emplace_back();
+    wem::Model& model = document.models.back();
+    wem::Node particle;
+    particle.kind = wem::NodeKind::Sc2ParticleEmitter;
+    wem::Sc2ParticleEmitterPayload p;
+    p.emitterShape = wem::Sc2EmitterShape::Spline;
+    p.splinePoints.resize(2);
+    p.emissionRate.initValue = 25.0f;
+    particle.payload = p;
+    model.nodes.add(particle);
+    wem::Node ribbon;
+    ribbon.kind = wem::NodeKind::Sc2RibbonEmitter;
+    wem::Sc2RibbonEmitterPayload r;
+    r.splinePoints.resize(1);
+    ribbon.payload = r;
+    model.nodes.add(ribbon);
+    wem::Clip clip;
+    clip.name = "Stand";
+    clip.model = 0;
+    clip.duration = 1.0f;
+    clip.looping = true;
+    clip.readRule = wem::ReadRule::Sc2;
+    document.clips.push_back(clip);
+    return document;
+}
+
+f32 FloatOf(const std::vector<u8>& bytes) {
+    f32 value = 0.0f;
+    if (bytes.size() >= sizeof(f32))
+        std::memcpy(&value, bytes.data(), sizeof(f32));
+    return value;
+}
+
+} // namespace
+
+TEST_CASE("X1: every AnimRef a system's runtime samples is a track row, each section in one run", "[effects][x1]") {
+    const wem::Document document = Sc2Effects();
+    const auto subsOf = [&](u32 node) {
+        std::set<u32> subs;
+        for (const edit::TrackRow& row : edit::NodeTracks(document, 0, node))
+            if (row.target.channel == wem::Channel::EmitterProperty)
+                subs.insert(row.target.sub);
+        return subs;
+    };
+    using PP = wem::Sc2ParticleProperty;
+    std::set<u32> particle;
+    for (u32 p = 0; p < static_cast<u32>(PP::Count); ++p) {
+        const auto property = static_cast<PP>(p);
+        // The colour wave is never sampled; a spline point is a row a point.
+        if (property == PP::ColorAmplitude || property == PP::ColorFrequency)
+            continue;
+        if (property == PP::SplinePoint) {
+            particle.insert(wem::EmitterPropertySub(p, 0));
+            particle.insert(wem::EmitterPropertySub(p, 1));
+            continue;
+        }
+        particle.insert(wem::EmitterPropertySub(p));
+    }
+    CHECK(subsOf(0) == particle);
+    using RP = wem::Sc2RibbonProperty;
+    std::set<u32> ribbon;
+    for (u32 p = 0; p < static_cast<u32>(RP::Count); ++p)
+        // Retired at `S2RS` v2: no file keys it.
+        if (static_cast<RP>(p) != RP::SplineVelocity)
+            ribbon.insert(wem::EmitterPropertySub(p));
+    CHECK(subsOf(1) == ribbon);
+
+    // The panel heads a section once per run.
+    for (const u32 node : {0u, 1u}) {
+        std::vector<std::string> runs;
+        for (const edit::TrackRow& row : edit::NodeTracks(document, 0, node))
+            if (runs.empty() || runs.back() != row.sectionKey)
+                runs.push_back(row.sectionKey);
+        CHECK(std::set<std::string>(runs.begin(), runs.end()).size() == runs.size());
+    }
+
+    // A wave's rows are named by the field its chip sits beside: the particle's
+    // `pitch` group drives yaw.
+    for (const edit::TrackRow& row : edit::NodeTracks(document, 0, 0)) {
+        const u32 property = wem::EmitterPropertyOf(row.target.sub);
+        if (row.target.channel != wem::Channel::EmitterProperty || property < static_cast<u32>(PP::PitchAmplitude) ||
+            property > static_cast<u32>(PP::VerticalFrequency))
+            continue;
+        INFO("property " << property);
+        CHECK(*row.ofKey != '\0');
+        if (property == static_cast<u32>(PP::PitchAmplitude))
+            CHECK(std::string(row.ofKey) == "edit.field.yaw");
+    }
+}
+
+TEST_CASE("X1: a StarCraft II property's first key starts from the system's own value", "[effects][x1]") {
+    wem::Document document = Sc2Effects();
+    const u32 rateSub = wem::EmitterPropertySub(static_cast<u32>(wem::Sc2ParticleProperty::EmissionRate));
+    edit::TrackRow rate;
+    for (const edit::TrackRow& row : edit::NodeTracks(document, 0, 0))
+        if (row.target.channel == wem::Channel::EmitterProperty && row.target.sub == rateSub)
+            rate = row;
+    REQUIRE(rate.target.sub == rateSub);
+    // Unkeyed, the row shows what the system emits at.
+    const std::vector<u8> rest = edit::RestValue(document, 0, rate);
+    CHECK(FloatOf(rest) == 25.0f);
+    // Keyed half way through, the start holds that rate and not zero.
+    const f32 fifty = 50.0f;
+    std::vector<u8> value(sizeof(f32));
+    std::memcpy(value.data(), &fifty, sizeof(f32));
+    edit::WriteTrackKey(document, 0, 0, rate.target, rate.type, 500, value, rest);
+    const wem::AnimChannel* channel = edit::FindChannel(document.models[0], rate.target);
+    REQUIRE(channel != nullptr);
+    CHECK(FloatOf(edit::SampleChannel(document, 0, *channel, edit::PoseTime{0, 0, 0})) == Approx(25.0f));
+    CHECK(FloatOf(edit::SampleChannel(document, 0, *channel, edit::PoseTime{0, 500, 500})) == Approx(50.0f));
 }
