@@ -282,6 +282,9 @@ wdx_add_edit_test(pose_stage_edits_test pose_stage_edits_test.cpp)
 # IK goals fitted to animations, baked back, switched; and a foot held over a
 # range (EDIT_MODE_ANIMATION_NEXT_PLAN.md K3, K4).
 wdx_add_edit_test(ik_goals_test ik_goals_test.cpp)
+# StarCraft II's Max IK limbs rebuilt on shipped units (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md
+# R2-R4). Hidden: `[.sc2-rebuild]`, against the installed game.
+wdx_add_edit_test(sc2_rig_rebuild_test sc2_rig_rebuild_test.cpp)
 # G-E: the Physics workspace's edits (WEM_PHYSICS_DESIGN.md §9).
 wdx_add_edit_test(physics_edits_test physics_edits_test.cpp)
 # Physics ▸ Cloth (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md): its gates G-C0..G-C7.
@@ -704,7 +707,7 @@ foreach(_edit_test edit_session_test viewport_profile_test node_edit_test node_c
                    element_selection_test element_edits_test live_geometry_test tool_fields_test tool_caddy_test hotkeys_test mouse_setup_test
                    mesh_steps_test mesh_primitive_test model_create_test
                    uv_sets_test uv_transfer_test uv_edits_test uv_tools_test uv_workflow_test uv_pick_test
-                   uv_gizmo_test ghost_outline_test)
+                   uv_gizmo_test ghost_outline_test sc2_rig_rebuild_test)
     target_include_directories(${_edit_test} PRIVATE
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/common"

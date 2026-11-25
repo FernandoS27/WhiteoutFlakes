@@ -35,6 +35,7 @@
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/game_minimum.h>
 #include <whiteout/models/wem/inline_models.h>
+#include <whiteout/models/wem/native/m3_native.h>
 #include <whiteout/models/wem/nodes/remove.h>
 #include <whiteout/models/wem/physics/bake.h>
 #include <whiteout/models/wem/physics/cloth_bake.h>
@@ -1418,6 +1419,22 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
         wem::AddGameMinimum(scratch, options.profile, result.diagnostics);
         toWrite = &scratch;
     }
+    // A bone the editor relinked goes out under new animation ids.
+    const bool relinked = std::any_of(toWrite->models.begin(), toWrite->models.end(), [](const wem::Model& model) {
+        return std::any_of(model.nodes.nodes.begin(), model.nodes.nodes.end(), [](const wem::Node& node) {
+            return node.native.value(wem::kNodeRelinked, 0) != 0;
+        });
+    });
+    if (relinked) {
+        if (toWrite != &scratch)
+            scratch = *toWrite;
+        if (const u32 moved = RenumberRelinkedChannels(scratch))
+            result.diagnostics.info(wem::DiagCode::Unspecified,
+                                    std::to_string(moved) +
+                                        " channel(s) of relinked bones written under new animation ids: a shared "
+                                        ".m3a keyed by their old ones no longer moves them");
+        toWrite = &scratch;
+    }
 
     wem::M3Converter converter;
     wem::M3ExportSettings settings;
@@ -1466,6 +1483,41 @@ u32 ApplyExportClipNames(wem::Document& document) {
 bool CarriesExportClipNames(const wem::Document& document) {
     return std::any_of(document.clips.begin(), document.clips.end(),
                        [](const wem::Clip& clip) { return clip.native.find(kExportClipName) != nullptr; });
+}
+
+u32 RenumberRelinkedChannels(wem::Document& document) {
+    u32 moved = 0;
+    for (u32 m = 0; m < document.models.size(); ++m) {
+        wem::Model& model = document.models[m];
+        std::map<u32, u32> renamed;
+        for (u32 c = 0; c < model.animChannels.channels.size(); ++c) {
+            const wem::TrackTarget& target = model.animChannels.channels[c].target;
+            if (target.kind != wem::TrackTarget::Kind::Node || target.node >= model.nodes.size() ||
+                static_cast<u8>(target.channel) > static_cast<u8>(wem::Channel::Scale) ||
+                model.nodes.nodes[target.node].native.value(wem::kNodeRelinked, 0) == 0)
+                continue;
+            // One at a time: the next free id is past the one just given.
+            const u32 fresh = model.animChannels.nextFreeId();
+            renamed[model.animChannels.channels[c].id] = fresh;
+            model.animChannels.channels[c].id = fresh;
+        }
+        if (renamed.empty())
+            continue;
+        moved += static_cast<u32>(renamed.size());
+        for (wem::Clip& clip : document.clips) {
+            if (clip.model != m)
+                continue;
+            for (wem::SubTrackContainer& container : clip.containers)
+                for (wem::SubTrack& track : container.subTracks)
+                    if (const auto it = renamed.find(track.channel); it != renamed.end())
+                        track.channel = it->second;
+        }
+        for (wem::TrackSet& set : model.trackSets)
+            for (u32& channel : set.channels)
+                if (const auto it = renamed.find(channel); it != renamed.end())
+                    channel = it->second;
+    }
+    return moved;
 }
 
 bool WriteWemDocument(const wem::Document& document, const std::filesystem::path& path,

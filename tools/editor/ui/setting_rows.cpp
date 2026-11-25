@@ -51,4 +51,18 @@ bool ConversionOptimizeRows(ConversionOptimize& optimize) {
     return changed;
 }
 
+bool Sc2EntryRows(Sc2EntryChoices& choices) {
+    bool changed = false;
+    const auto row = [&changed](const char* label, const char* tip, bool& value) {
+        changed |= ImGui::Checkbox(i18n::tr(label), &value);
+        ImGui::SetItemTooltip("%s", i18n::tr(tip));
+    };
+    row("settings.general.sc2_drop_helpers", "settings.general.sc2_drop_helpers_tip", choices.dropHelpers);
+    row("settings.general.optimize_keys", "settings.general.optimize_keys_tip", choices.exactKeys);
+    row("settings.general.sc2_reduce_keys", "settings.general.sc2_reduce_keys_tip", choices.reduceKeys);
+    row("settings.general.sc2_rebuild_limbs", "settings.general.sc2_rebuild_limbs_tip", choices.rebuildLimbs);
+    row("settings.general.optimize_ask", "settings.general.optimize_ask_tip", choices.ask);
+    return changed;
+}
+
 } // namespace whiteout::flakes::ui

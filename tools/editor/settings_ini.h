@@ -180,6 +180,29 @@ struct ConversionOptimize {
 ConversionOptimize LoadConversionOptimize();
 void SaveConversionOptimize(const ConversionOptimize& optimize);
 
+// `[Edit] Sc2DropHelpers= Sc2ExactKeys= Sc2ReduceKeys= Sc2RebuildLimbs=
+// Sc2Ask=`: what entering Edit Mode does to a shipped StarCraft II
+// or Heroes `.m3` (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md R5, R6). Apart from the
+// Warcraft III set: the two games' choices never mix.
+struct Sc2EntryChoices {
+    /// Drop the bones and helpers that draw nothing, carry nothing, and that
+    /// nothing in the model or the engine names.
+    bool dropHelpers = true;
+    bool exactKeys = true;
+    /// Remove keys within 0.1 % of the model's height.
+    bool reduceKeys = false;
+    /// Reconnect the limbs 3ds Max held by IK, and name them. No goal is
+    /// added: Pose Stages' *3ds Max IK limbs* does that, a limb at a time.
+    bool rebuildLimbs = true;
+    bool ask = true;
+
+    bool any() const {
+        return dropHelpers || exactKeys || reduceKeys || rebuildLimbs;
+    }
+};
+Sc2EntryChoices LoadSc2EntryChoices();
+void SaveSc2EntryChoices(const Sc2EntryChoices& choices);
+
 // `[Viewer] ShowViewCube=`: View ▸ Show ▸ View Cube. The viewer's own widget
 // rather than a render setting, so it is not in `[Display]`'s table.
 bool LoadShowViewCube();

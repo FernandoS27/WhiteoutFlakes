@@ -567,8 +567,11 @@ void Ribbon::BuildEditGroup() {
             // A conversion optimizes the document it makes, and what it does
             // is the user's to choose as it happens: asked first, unless told
             // not to. A `.wem` is already a document, and enters.
+            // A shipped `.m3` asks with its own set (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md R6).
+            const bool starcraft = app.Edit().EntersStarCraft();
             if (pressed) {
-                if (app.Edit().EnterConverts() && app.Edit().Optimize().ask)
+                if (app.Edit().EnterConverts() &&
+                    (starcraft ? app.Edit().Sc2Entry().ask : app.Edit().Optimize().ask))
                     ImGui::OpenPopup("##editentry");
                 else
                     app.Edit().Enter();
@@ -578,11 +581,17 @@ void Ribbon::BuildEditGroup() {
             Tip(caps.editable ? "ribbon.edit.tip" : caps.editRefusalKey);
             ui::SetNextPopupUnder(anchor);
             if (ImGui::BeginPopup("##editentry")) {
-                ImGui::TextUnformatted(i18n::tr("ribbon.edit.optimize"));
+                ImGui::TextUnformatted(i18n::tr(starcraft ? "ribbon.edit.sc2" : "ribbon.edit.optimize"));
                 ImGui::Separator();
-                ConversionOptimize optimize = app.Edit().Optimize();
-                if (ui::ConversionOptimizeRows(optimize))
-                    app.Edit().SetOptimize(optimize, /*save=*/true);
+                if (starcraft) {
+                    Sc2EntryChoices choices = app.Edit().Sc2Entry();
+                    if (ui::Sc2EntryRows(choices))
+                        app.Edit().SetSc2Entry(choices, /*save=*/true);
+                } else {
+                    ConversionOptimize optimize = app.Edit().Optimize();
+                    if (ui::ConversionOptimizeRows(optimize))
+                        app.Edit().SetOptimize(optimize, /*save=*/true);
+                }
                 ImGui::Separator();
                 if (ImGui::Button(i18n::tr("ribbon.edit.enter"))) {
                     ImGui::CloseCurrentPopup();

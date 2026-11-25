@@ -175,6 +175,13 @@ u32 ApplyExportClipNames(wem::Document& document);
 /// Whether a clip of @p document carries @ref kExportClipName.
 bool CarriesExportClipNames(const wem::Document& document);
 
+/// The transform channels of every node the editor relinked under another
+/// parent (`wem::kNodeRelinked`) given ids no channel of its model uses, the
+/// clips' tracks and the track sets following: their keys are the node's under
+/// its new parent, and a shared `.m3a` keyed by the old ids must not drive it
+/// (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md Q7). Returns how many channels moved.
+u32 RenumberRelinkedChannels(wem::Document& document);
+
 struct MdxExportOptions {
     /// Which Warcraft III generation is written. The two are one file format at
     /// two versions and one document at two material sets, so this picks both.

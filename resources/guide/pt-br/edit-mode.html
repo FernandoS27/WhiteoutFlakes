@@ -372,6 +372,19 @@
     </tbody>
   </table>
 </div>
+<p>Um modelo original de StarCraft II ou Heroes pergunta com a sua própria lista, que <span class="ui">Configurações</span> também guarda em <span class="ui">Preparar um modelo de StarCraft II</span>. Esses modelos foram animados no 3ds Max com IK, e a exportação manteve o que a IK fazia, mas não a IK: um pé ou uma mão pode pender da raiz, ou do dummy do seu alvo IK, em vez da canela ou do antebraço. A lista pode reunir esses membros, e pode remover os ossos auxiliares que o Max deixou e as chaves de que nada precisa. Nada disso muda o que uma animação mostra. <span class="ui">Membros IK do 3ds Max</span>, em <span class="ui">Etapas de pose</span> da Oficina, faz o mesmo para um modelo que já está no modo de edição, um membro de cada vez.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Opção</th><th>O que faz</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Remover ossos auxiliares que não fazem nada</span></td><td>Ossos e auxiliares que o 3ds Max deixou no arquivo que não deformam nada, não carregam nada e que nada nomeia. Suas chaves vão junto. Os ossos que o jogo procura pelo nome (Bone_Chest, Bone_Turret, ...) são mantidos.</td></tr>
+      <tr><td><span class="ui">Remover chaves que nenhum quadro distingue</span></td><td>Chaves fora de uma sequência, trilhas que só mantêm o repouso, valores repetidos e chaves pelas quais a curva do próprio jogo já passa. Cada quadro é lido igual.</td></tr>
+      <tr><td><span class="ui">Remover chaves dentro de um milésimo da altura do modelo</span></td><td>O 3ds Max gravou cada osso a 30 chaves por segundo. Remove as chaves cuja ausência não move nada do que o modelo desenha mais de um milésimo da sua altura.</td></tr>
+      <tr><td><span class="ui">Reconstruir os membros que o 3ds Max segurava com IK</span></td><td>Um pé ou uma mão que a exportação deixou pendurado na raiz, ou no dummy do seu alvo IK, volta para baixo da canela ou do antebraço. Cada quadro continua igual, e o membro é nomeado para que a IK automática o dobre.</td></tr>
+      <tr><td><span class="ui">Perguntar ao entrar no modo de edição</span></td><td>Editar modelo mostra estas opções antes de converter um modelo. Desligado, converte com elas como estão aqui.</td></tr>
+    </tbody>
+  </table>
+</div>
 <p>Uma vez dentro, a linha de status, no canto superior direito, diz para qual jogo o modelo está sendo editado. <span class="ui">Salvar</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) grava o documento em um arquivo <code>.wem</code>, que guarda tudo o que os espaços de trabalho podem editar. Um arquivo para um jogo é uma exportação: veja <a href="index.html#file">o menu Arquivo</a>. <span class="ui">Fechar editor</span>, no mesmo menu, é a saída. Ele pergunta antes de descartar edições não salvas.</p>
 
 <h2 id="apply">Aplicar, Desfazer e Refazer</h2>

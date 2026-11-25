@@ -46,6 +46,16 @@ A game's file has to be converted, and the conversion can tidy the model on the 
 | *Remove keys no frame can tell apart* | Keys outside a sequence, tracks that only hold their rest, repeated values, and keys the game's own curve already passes through. Every frame reads the same. |
 | *Ask when entering Edit Mode* | Edit Model shows these choices before it converts a model. Off, it converts with them as set here. |
 
+A shipped StarCraft II or Heroes model asks with its own list, which *Settings* also holds under *Preparing a StarCraft II model*. These models were animated in 3ds Max with IK, and the export kept what the IK did but not the IK: a foot or a hand can hang from the root, or from its IK goal's dummy, rather than from its shin or forearm. The list can put such limbs back together, and it can drop the helper bones Max left behind and the keys nothing needs. None of it changes what an animation shows. *3ds Max IK limbs*, in the Workshop's *Pose Stages*, does the same for a model already in Edit Mode, one limb at a time.
+
+| Choice | What it does |
+|---|---|
+| *Remove helper bones that do nothing* | Bones and helpers 3ds Max left in the file that skin nothing, carry nothing and that nothing names. Their keys go with them. Bones the game looks up by name (Bone_Chest, Bone_Turret, ...) are kept. |
+| *Remove keys no frame can tell apart* | Keys outside a sequence, tracks that only hold their rest, repeated values, and keys the game's own curve already passes through. Every frame reads the same. |
+| *Remove keys within a thousandth of the model's height* | 3ds Max baked every bone at 30 keys a second. Removes the keys whose absence moves nothing the model draws by more than a thousandth of its height. |
+| *Rebuild the limbs 3ds Max held by IK* | A foot or hand the export left hanging from the root, or from its IK goal's dummy, is put back under its shin or forearm. Every frame stays the same, and the limb is named so Auto IK bends it. |
+| *Ask when entering Edit Mode* | Edit Model shows these choices before it converts a model. Off, it converts with them as set here. |
+
 Once in, the status line at the top right says which game the model is edited as. *Save* (<kbd>Ctrl</kbd>+<kbd>S</kbd>) writes the document to a `.wem` file, which keeps everything the workspaces can edit. A file for a game is an export: see [the File menu](../../GUIDE.md#file). *Close Editor*, in the same menu, is the way out. It asks before it throws unsaved edits away.
 
 <a id="apply"></a>

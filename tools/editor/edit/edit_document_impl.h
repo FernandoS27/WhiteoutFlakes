@@ -78,6 +78,8 @@ struct EditService::PhysicsPreview : edit::PhysicsTestRun {
 
 struct EditService::Impl {
     ConversionOptimize optimize;
+    /// A shipped StarCraft II or Heroes `.m3`'s own set (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md R6).
+    Sc2EntryChoices sc2Entry;
     /// A full rebuild converted off the frame (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md
     /// §4.7): the session, edit generation and request it was staged at, its
     /// staged copy, and the conversion out on its worker. One at a time; a

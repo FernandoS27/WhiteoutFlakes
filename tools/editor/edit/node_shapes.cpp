@@ -1526,8 +1526,9 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             // The gizmo its record names (RIGGING §8), a dummy's box unless
             // set. One kept on screen is smaller when it is not what the user
             // is working on: still its shape, still where it is, less of the
-            // viewport (§3). One sized in the model keeps its size.
-            HelperGizmo(body, here.frame, display.helper, unit * (reduced ? 0.3f : 0.5f),
+            // viewport (§3). One sized in the model keeps its size; one that
+            // is not is a marker, drawn in the scaled frame but sized on screen.
+            HelperGizmo(body, here.frame, display.helper, unit * (reduced ? 0.3f : 0.5f) / std::max(scale, 1e-6f),
                         here.pixel * 2.0f / std::max(scale, 1e-6f));
             break;
         default:

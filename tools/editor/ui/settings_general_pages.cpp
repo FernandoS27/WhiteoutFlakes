@@ -690,6 +690,15 @@ void SettingsWindow::BuildOptimizeSection() {
     ImGui::PopTextWrapPos();
     if (ui::ConversionOptimizeRows(optimize))
         edit.SetOptimize(optimize, /*save=*/true);
+    // A shipped StarCraft II or Heroes model's own set (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md R6).
+    ImGui::Spacing();
+    ImGui::TextUnformatted(i18n::tr("settings.general.sc2_entry"));
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextDisabled("%s", i18n::tr("settings.general.sc2_entry_note"));
+    ImGui::PopTextWrapPos();
+    Sc2EntryChoices choices = edit.Sc2Entry();
+    if (ui::Sc2EntryRows(choices))
+        edit.SetSc2Entry(choices, /*save=*/true);
 }
 
 // What this platform builds, in the order it lists them (backend_names.h):

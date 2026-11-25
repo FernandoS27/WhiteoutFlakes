@@ -458,6 +458,8 @@
       <tr><td><span class="ui">添加阶段</span></td><td>一个新阶段，按选择顺序驱动所选节点。 它提供的种类有<span class="ui">肢体 IK</span>、<span class="ui">链 IK</span>、<span class="ui">弹簧</span>、<span class="ui">布娃娃</span>和<span class="ui">布料</span>。</td></tr>
       <tr><td><span class="ui">从骨架添加 IK</span></td><td>为骨架命名的每条手臂和腿各添加一个肢体 IK 阶段，每个在手或脚处带一个目标辅助体</td></tr>
       <tr><td><span class="ui">拟合到动画</span></td><td>立即将每个新目标拟合到所有动画，因此添加阶段不会移动任何东西。</td></tr>
+      <tr><td><span class="ui">查找</span></td><td>StarCraft II 的模型是在 3ds Max 中用 IK 链制作动画的。脚或手可能挂在根节点或其目标的虚拟体上，而不是挂在小腿或前臂上。“查找”会从动画中找出它们。 看起来是肢体：它挂在身体下方两到三个关节处。勾选后会被重建。</td></tr>
+      <tr><td><span class="ui">重建</span></td><td>每个勾选的节点被放到它接触的骨骼之下，并设定关键帧使每一帧保持不变，其肢体被命名。打开“拟合到动画”时，它会获得一个肢体 IK 阶段，其目标播放各个动画。一个撤销步骤。</td></tr>
       <tr><td><span class="ui">末端随目标旋转</span></td><td>开启时，手或脚采用目标的旋转，保持静止时相对目标的关系。关闭时，保留动画自身的旋转，只有位置跟随目标。</td></tr>
       <tr><td><span class="ui">拟合到动画</span><br><span class="ui">烘焙为关键帧</span></td><td>在每个动画中把目标（和极向量）键到肢体已在的位置，使该阶段播放的就是动画所示。 在每个动画中把该阶段播放的结果键到肢体关节上，并将其权重关闭，使关键帧生效。</td></tr>
       <tr><td><span class="ui">不写入导出文件</span></td><td>将目标的骨架角色设为 IK 目标，极向量设为 IK 极向量。撤销可还原。</td></tr>

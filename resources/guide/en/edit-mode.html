@@ -372,6 +372,19 @@
     </tbody>
   </table>
 </div>
+<p>A shipped StarCraft II or Heroes model asks with its own list, which <span class="ui">Settings</span> also holds under <span class="ui">Preparing a StarCraft II model</span>. These models were animated in 3ds Max with IK, and the export kept what the IK did but not the IK: a foot or a hand can hang from the root, or from its IK goal's dummy, rather than from its shin or forearm. The list can put such limbs back together, and it can drop the helper bones Max left behind and the keys nothing needs. None of it changes what an animation shows. <span class="ui">3ds Max IK limbs</span>, in the Workshop's <span class="ui">Pose Stages</span>, does the same for a model already in Edit Mode, one limb at a time.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Choice</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Remove helper bones that do nothing</span></td><td>Bones and helpers 3ds Max left in the file that skin nothing, carry nothing and that nothing names. Their keys go with them. Bones the game looks up by name (Bone_Chest, Bone_Turret, ...) are kept.</td></tr>
+      <tr><td><span class="ui">Remove keys no frame can tell apart</span></td><td>Keys outside a sequence, tracks that only hold their rest, repeated values, and keys the game&#x27;s own curve already passes through. Every frame reads the same.</td></tr>
+      <tr><td><span class="ui">Remove keys within a thousandth of the model&#x27;s height</span></td><td>3ds Max baked every bone at 30 keys a second. Removes the keys whose absence moves nothing the model draws by more than a thousandth of its height.</td></tr>
+      <tr><td><span class="ui">Rebuild the limbs 3ds Max held by IK</span></td><td>A foot or hand the export left hanging from the root, or from its IK goal&#x27;s dummy, is put back under its shin or forearm. Every frame stays the same, and the limb is named so Auto IK bends it.</td></tr>
+      <tr><td><span class="ui">Ask when entering Edit Mode</span></td><td>Edit Model shows these choices before it converts a model. Off, it converts with them as set here.</td></tr>
+    </tbody>
+  </table>
+</div>
 <p>Once in, the status line at the top right says which game the model is edited as. <span class="ui">Save</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) writes the document to a <code>.wem</code> file, which keeps everything the workspaces can edit. A file for a game is an export: see <a href="index.html#file">the File menu</a>. <span class="ui">Close Editor</span>, in the same menu, is the way out. It asks before it throws unsaved edits away.</p>
 
 <h2 id="apply">Apply, Undo and Redo</h2>

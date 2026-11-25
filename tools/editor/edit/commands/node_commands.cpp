@@ -6,7 +6,9 @@
 #include "edit/bone_display.h"
 
 #include "edit/create_commit.h"
+#include "edit/edit_step.h"
 #include "edit/effect_edits.h"
+#include "edit/ik_rebuild.h"
 #include "edit/node_clipboard.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
@@ -362,6 +364,7 @@ CommandResult NodeLink(CommandContext& context, const json::Value& json) {
     Args args(json, session);
     std::vector<u32> nodes = args.Handles(HandleKind::Node, "nodes");
     const std::optional<u32> parent = args.OptionalHandle(HandleKind::Node, "parent");
+    const bool keepMotion = args.Bool("keep_motion", false);
     if (!args.Ok())
         return args.Failed();
     std::sort(nodes.begin(), nodes.end());
@@ -371,10 +374,39 @@ CommandResult NodeLink(CommandContext& context, const json::Value& json) {
     // Handles before the link: a link that reorders the tree renumbers them.
     json::Value linked = HandleList(session, HandleKind::Node, nodes);
     const std::string under = parent ? "'" + session.Handles().HandleOf(HandleKind::Node, *parent) + "'" : "the root";
-    if (!session.LinkNodeSet(nodes, to))
-        return CommandResult::Fail("Nothing to relink: every node already has that parent.");
     CommandResult result;
-    result.text = "Linked " + std::to_string(nodes.size()) + " node(s) under " + under + ".";
+    if (keepMotion) {
+        // Each animation keyed so every frame stays the same
+        // (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md R2): one node at a time, the
+        // rest renumbered after each.
+        if (!parent)
+            return CommandResult::Fail("keep_motion needs a parent.");
+        wem::Document& document = session.Document();
+        const u32 model = session.ModelIndex();
+        u32 into = *parent;
+        f32 drift = 0.0f;
+        session.BeginGroup("Link keeping the motion");
+        for (usize i = 0; i < nodes.size(); ++i) {
+            const RelinkResult relink = RelinkKeepingMotion(document, model, nodes[i], into,
+                                                            [&](EditStep&& step) { session.Commit(std::move(step)); });
+            if (!relink.ok) {
+                session.EndGroup();
+                return CommandResult::Fail("'" + linked.at(i).asString() + "' was not linked: " + relink.refusal +
+                                           (i > 0 ? " (the ones before it were; undo takes them back)." : "."));
+            }
+            drift = std::max(drift, relink.driftBetween);
+            into = relink.parent;
+            for (usize j = i + 1; j < nodes.size(); ++j)
+                if (!relink.remap.empty() && nodes[j] < relink.remap.size())
+                    nodes[j] = relink.remap[nodes[j]];
+        }
+        session.EndGroup();
+        result.data.set("drift", Approx(drift));
+    } else if (!session.LinkNodeSet(nodes, to)) {
+        return CommandResult::Fail("Nothing to relink: every node already has that parent.");
+    }
+    result.text = "Linked " + std::to_string(nodes.size()) + " node(s) under " + under +
+                  (keepMotion ? ", every animation keyed to keep them where they were." : ".");
     result.data.set("nodes", std::move(linked));
     return result;
 }
@@ -986,9 +1018,11 @@ void RegisterNodeCommands(CommandRegistry& r) {
             "required":["node"],"additionalProperties":false})",
           {false, false, true, false}, NodeSetLocal);
     r.Add("node_link", "Reparent nodes under a parent, or to the root when parent is omitted. They keep their "
-                       "world placement.",
+                       "world placement; with keep_motion, every animation is keyed so they stay where they were "
+                       "in every frame (StarCraft II and Heroes rigs).",
           R"({"type":"object","properties":{"nodes":{"description":"A node handle or a list."},
-            "parent":{"type":"string"}},"required":["nodes"],"additionalProperties":false})",
+            "parent":{"type":"string"},"keep_motion":{"type":"boolean","default":false}},
+            "required":["nodes"],"additionalProperties":false})",
           {}, NodeLink);
     r.Add("node_remove", "Remove nodes; skin weights on a removed bone move to its nearest surviving ancestor.",
           R"({"type":"object","properties":{"nodes":{"description":"A node handle or a list."}},

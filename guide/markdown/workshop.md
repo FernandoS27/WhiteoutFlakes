@@ -137,6 +137,8 @@ The stages run inside the program, on every frame it draws. A file for a game ho
 | *Add stage* | A new stage driving the selected nodes, in the order they were picked. The kinds it offers are *Limb IK*, *Chain IK*, *Spring*, *Ragdoll* and *Cloth*. |
 | *Add IK from rig* | A limb IK stage for every arm and leg the rig names, each with a goal helper at its hand or foot |
 | *Fit to animations* | Fits each new goal to every animation at once, so adding the stages moves nothing. |
+| *Find* | StarCraft II's models were animated in 3ds Max with IK chains. A foot or hand may hang from the root or from its goal's dummy rather than from its shin or forearm. Find reads the animations for them. Reads as a limb: it hangs two or three joints below the body. Ticked, it is rebuilt. |
+| *Rebuild* | Each ticked node is put under the bone it meets, keyed so every frame stays the same, and its limb is named. With Fit to animations on, it gets a Limb IK stage whose goal plays the animations. One undo step. |
 | *Turn the end with the goal* | On, the hand or foot takes the goal's rotation, as it stood against the goal at rest. Off, it keeps the animation's own rotation and only its place follows the goal. |
 | *Fit to Animations* *Bake to Keys* | Keys the goal (and pole) in each animation where the limb already is, so the stage plays what the animation shows. Keys the limb's joints with what the stage plays, in each animation, and keys its weight off there so the keys play. |
 | *Keep Out of Exported Files* | Sets the rig role of the goal to IK goal and of the pole to IK pole. Undo takes it back. |

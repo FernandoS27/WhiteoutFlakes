@@ -372,6 +372,19 @@
     </tbody>
   </table>
 </div>
+<p>StarCraft II 或 Heroes 的原版模型會用它自己的清單詢問，<span class="ui">設定</span> 中的 <span class="ui">準備 StarCraft II 模型</span> 下也有同樣的清單。這些模型是在 3ds Max 中用 IK 製作動畫的，匯出保留了 IK 的結果，卻沒有保留 IK 本身：腳或手可能掛在根節點上，或掛在其 IK 目標的虛擬體上，而不是掛在小腿或前臂上。這份清單可以把這些肢體重新接好；它還可以移除 Max 留下的輔助骨骼和不需要的關鍵影格。這些都不會改變動畫所顯示的內容。工坊 <span class="ui">姿勢階段</span> 中的 <span class="ui">3ds Max IK 肢體</span> 對已在編輯模式中的模型做同樣的事，一次一個肢體。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>選項</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">移除不起作用的輔助骨骼</span></td><td>3ds Max 留在檔案中、不蒙皮任何東西、不承載任何內容且沒有任何物件引用的骨骼和輔助體。它們的關鍵影格一併移除。遊戲依名稱尋找的骨骼（Bone_Chest、Bone_Turret 等）會保留。</td></tr>
+      <tr><td><span class="ui">移除任何影格都無法分辨的關鍵影格</span></td><td>序列之外的關鍵影格、只保持靜止姿勢的軌道、重複的值，以及遊戲本身曲線已經經過的關鍵影格。每一影格的讀取結果都相同。</td></tr>
+      <tr><td><span class="ui">移除模型高度千分之一以內的關鍵影格</span></td><td>3ds Max 以每秒 30 個關鍵影格烘焙了每根骨骼。移除那些即使不存在、模型所繪製的任何內容也不會移動超過其高度千分之一的關鍵影格。</td></tr>
+      <tr><td><span class="ui">重建 3ds Max 用 IK 控制的肢體</span></td><td>匯出時掛在根節點上、或掛在其 IK 目標的虛擬體上的腳或手，被放回小腿或前臂之下。每一影格保持不變，並為肢體命名，讓自動 IK 能彎曲它。</td></tr>
+      <tr><td><span class="ui">進入編輯模式時詢問</span></td><td>編輯模型在轉換模型前顯示這些選項。關閉時，依此處的設定轉換。</td></tr>
+    </tbody>
+  </table>
+</div>
 <p>進入之後，右上角的狀態列會寫著模型是當成哪個遊戲的模型來編輯。<span class="ui">儲存</span>（<kbd>Ctrl</kbd>+<kbd>S</kbd>）把文件寫入 <code>.wem</code> 檔案，這個檔案保留工作區能編輯的一切。給遊戲用的檔案則是匯出的結果：參見<a href="index.html#file">「檔案」選單</a>。同一個選單裡的<span class="ui">關閉編輯器</span>是出口。它在丟棄未儲存的編輯之前會先詢問。</p>
 
 <h2 id="apply">套用、復原與重做</h2>

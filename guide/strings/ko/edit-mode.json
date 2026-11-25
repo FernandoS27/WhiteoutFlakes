@@ -14,6 +14,7 @@
   "h.enter": "들어가기, 저장하기, 나가기",
   "enter.p1": "리본의 {{UI:ribbon.group.edit}} 그룹에 있는 {{UI:ribbon.edit}} 버튼이 입구입니다. 하는 일은 툴팁이 알려 줍니다: {{UIT:ribbon.edit.tip}}. 이 버튼은 Warcraft III 모델과, Warcraft III 프로필이나 범용 프로필을 가진 문서에서 활성화됩니다. 그 밖의 모델에서는 회색으로 비활성화되고, 툴팁이 그 이유를 알려 줍니다.",
   "enter.p2": "게임의 파일은 변환해야 하며, 변환하는 길에 모델을 정리할 수도 있습니다. 묻지 말라고 해 두지 않았다면, {{UI:ribbon.edit}} 버튼은 먼저 정리할 수 있는 것들을 나열하고 {{UI:ribbon.edit.enter}} 버튼을 기다립니다. 이 선택 가운데 어느 것도 모델이 그려지는 모습이나 애니메이션을 바꾸지 않습니다. 선택은 기억되며, {{UI:menu.settings}}의 {{UI:settings.general.optimize}} 아래에도 같은 목록이 있습니다. <code>.wem</code> 파일은 이미 문서이므로 아무것도 묻지 않고 들어갑니다.",
+  "enter.sc2": "StarCraft II 또는 Heroes의 원본 모델은 자체 목록으로 묻습니다. 같은 목록은 {{UI:menu.settings}}의 {{UI:settings.general.sc2_entry}}에도 있습니다. 이 모델들은 3ds Max에서 IK로 애니메이션되었고, 내보내기는 IK가 한 결과는 남겼지만 IK 자체는 남기지 않았습니다. 발이나 손이 정강이나 아래팔이 아니라 루트나 IK 목표의 더미에 매달려 있을 수 있습니다. 이 목록은 그런 팔다리를 다시 이어 붙일 수 있으며, Max가 남긴 보조 본과 아무 데도 필요 없는 키를 제거할 수도 있습니다. 어느 것도 애니메이션이 보여 주는 것을 바꾸지 않습니다. 워크숍의 {{UI:workshop.tool.pose_stages}}에 있는 {{UI:stages.max_limbs}}는 이미 편집 모드에 있는 모델에 같은 일을 팔다리 하나씩 합니다.",
   "th.choice": "선택",
   "th.does": "하는 일",
   "enter.p3": "들어가고 나면 오른쪽 위의 상태 표시줄이 모델을 어느 게임용으로 편집하는지 알려 줍니다. {{UI:app.save}}({{KEY:file_save}})은 문서를 <code>.wem</code> 파일에 쓰며, 이 파일은 작업 공간들이 편집할 수 있는 모든 것을 보관합니다. 게임용 파일은 내보내기로 만듭니다. <a href=\"index.html#file\">파일 메뉴</a>를 보세요. 같은 메뉴에 있는 {{UI:menu.file.close_editor}}가 출구입니다. 저장하지 않은 편집을 버리기 전에 먼저 묻습니다.",

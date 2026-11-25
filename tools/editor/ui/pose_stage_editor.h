@@ -11,6 +11,10 @@
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/anim/pose_stage.h>
+#include <whiteout/models/wem/rigging/ik_joints.h>
+
+#include <string>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -35,6 +39,9 @@ private:
     void BuildGameStage(edit::EditSession& session, u32 index);
     /// Their test ground and aim point (S7.4-S7.5).
     void BuildPreview(edit::EditSession& session);
+    /// The limbs 3ds Max held by IK on a StarCraft II or Heroes model,
+    /// found, listed and rebuilt (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md R6).
+    void BuildMaxLimbs(edit::EditSession& session);
 
     UiContext& ctx_;
     u32 selected_ = 0;
@@ -45,6 +52,13 @@ private:
     /// *Add IK from rig* fits each new goal to every animation at once
     /// (EDIT_MODE_ANIMATION_NEXT_PLAN.md K3).
     bool fitOnAdd_ = true;
+    /// What *Find* found, each ticked or not, for the edit it was found at.
+    std::vector<wem::IkJoint> maxLimbs_;
+    std::vector<u8> maxTicked_;
+    u64 maxFoundAt_ = 0;
+    bool maxFound_ = false;
+    /// The last rebuild, a line a limb.
+    std::vector<std::string> maxReport_;
 };
 
 } // namespace whiteout::flakes

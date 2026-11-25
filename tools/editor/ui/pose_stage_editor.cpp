@@ -7,6 +7,8 @@
 #include "edit/game_stage_preview.h"
 #include "edit/anim_edits.h"
 #include "edit/ik_goals.h"
+#include "edit/ik_rebuild.h"
+#include "edit/edit_step.h"
 #include "edit/rig_edits.h"
 #include "localization.h"
 #include "ui/ui_context.h"
@@ -192,6 +194,78 @@ void PoseStageEditor::BuildList(edit::EditSession& session) {
     ImGui::SameLine();
     ImGui::Checkbox(T("stages.ik_from_rig.fit"), &fitOnAdd_);
     Tip("stages.ik_from_rig.fit.tip");
+    if (wem::IsStarCraft(session.Profile()))
+        BuildMaxLimbs(session);
+}
+
+void PoseStageEditor::BuildMaxLimbs(edit::EditSession& session) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const wem::NodeTree& tree = document.models[model].nodes;
+    ImGui::SeparatorText(T("stages.max_limbs"));
+    Note("stages.max_limbs.note");
+    // A list found before an edit names nodes by the numbers they had then.
+    if (maxFound_ && maxFoundAt_ != session.Serial()) {
+        maxLimbs_.clear();
+        maxTicked_.clear();
+        maxFound_ = false;
+    }
+    if (ImGui::Button(T("stages.max_find"))) {
+        maxLimbs_ = edit::OfferedIkJoints(document, model);
+        maxTicked_.clear();
+        for (const wem::IkJoint& joint : maxLimbs_)
+            maxTicked_.push_back(joint.chain ? 1 : 0);
+        maxFoundAt_ = session.Serial();
+        maxFound_ = true;
+        maxReport_.clear();
+    }
+    Tip("stages.max_find.tip");
+    if (maxFound_ && maxLimbs_.empty())
+        Note("stages.max_none");
+    for (usize i = 0; i < maxLimbs_.size(); ++i) {
+        const wem::IkJoint& joint = maxLimbs_[i];
+        if (joint.node >= tree.size() || joint.host >= tree.size())
+            continue;
+        char label[384];
+        std::snprintf(label, sizeof(label), T("stages.max_row"), tree.nodes[joint.node].name.c_str(),
+                      tree.nodes[joint.host].name.c_str(), static_cast<int>(joint.held * 100.0f + 0.5f));
+        bool ticked = maxTicked_[i] != 0;
+        ImGui::PushID(static_cast<int>(i));
+        if (ImGui::Checkbox(label, &ticked))
+            maxTicked_[i] = ticked ? 1 : 0;
+        ImGui::PopID();
+        Tip(joint.chain ? "stages.max_row.limb" : "stages.max_row.other");
+    }
+    std::vector<wem::IkJoint> chosen;
+    for (usize i = 0; i < maxLimbs_.size(); ++i)
+        if (maxTicked_[i])
+            chosen.push_back(maxLimbs_[i]);
+    ImGui::BeginDisabled(chosen.empty());
+    if (ImGui::Button(T("stages.max_rebuild"))) {
+        edit::IkRebuildOptions options;
+        options.fitGoals = fitOnAdd_;
+        session.BeginGroup(T("stages.max_rebuild"));
+        const edit::IkRebuildReport report = edit::RebuildIkLimbs(
+            document, model, chosen, options, [&](edit::EditStep&& step) { session.Commit(std::move(step)); });
+        session.EndGroup();
+        maxReport_.clear();
+        for (const edit::IkRebuiltLimb& limb : report.limbs) {
+            char line[384];
+            if (limb.skipped.empty())
+                std::snprintf(line, sizeof(line), T("stages.max_done"), limb.name.c_str(), limb.heldClips,
+                              limb.letGoClips);
+            else
+                std::snprintf(line, sizeof(line), T("stages.max_left"), limb.name.c_str(), limb.skipped.c_str());
+            maxReport_.push_back(line);
+        }
+        maxLimbs_.clear();
+        maxTicked_.clear();
+        maxFound_ = false;
+    }
+    ImGui::EndDisabled();
+    Tip("stages.max_rebuild.tip");
+    for (const std::string& line : maxReport_)
+        ImGui::BulletText("%s", line.c_str());
 }
 
 void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {

@@ -2667,6 +2667,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # IK goals fitted to animations, baked back, and held in place (K3, K4).
     tools/editor/edit/ik_goals.cpp
     tools/editor/edit/ik_hold.cpp
+    # StarCraft II's Max IK limbs reconnected and given goals (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md).
+    tools/editor/edit/ik_rebuild.cpp
+    tools/editor/edit/sc2_entry.cpp
     # Twist bones' shares and the foot's roll pivots (K5, K6).
     tools/editor/edit/twist_shares.cpp
     tools/editor/edit/foot_pivots.cpp

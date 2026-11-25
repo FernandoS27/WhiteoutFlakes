@@ -20,13 +20,19 @@
 #include "whiteout/flakes/content_ref.h"
 
 #include <whiteout/models/m3/parser.h>
+#include <whiteout/models/wem/anim/animator.h>
+#include <whiteout/models/wem/anim/key_reduce.h>
+#include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/d3_converter.h>
+#include <whiteout/models/wem/optimize.h>
 #include <whiteout/models/wem/rigging/detect.h>
+#include <whiteout/models/wem/rigging/ik_joints.h>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
@@ -34,6 +40,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -436,5 +443,247 @@ TEST_CASE("Force-channel census over StarCraft II's models", "[.force-channel-ce
         bodyRows << row << maskExample[key] << "\n";
     }
     std::printf("[forces] %u models, %u fields, %u bodies\n", read, fields, bodies);
+}
+
+// StarCraft II IK census (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md R0): the shipped
+// rigs were animated in 3ds Max, where an IK goal holds a limb's tip and a foot
+// or hand often hangs from the goal or the root rather than from the shin.
+// `wem::FindIkJoints` finds them from the clips; this counts them over the
+// storage, tells a goal (nothing skinned under it) from a loose End (skinned),
+// and counts how densely the clips are keyed and what the conversion's
+// optimize would take. Hidden; WDX_SC2_IK_OUT names a folder for `models.csv`
+// and `pinned.csv`; WDX_SC2_IK_FILTER, _LIMIT and _SHARD (`i/n`) as the rig
+// census reads them; WDX_SC2_IK_REDUCE=1 also runs the tolerance key reduction.
+namespace {
+
+struct IkCensus {
+    std::ofstream models;
+    std::ofstream pinned;
+    u32 read = 0, failed = 0, rigs = 0, animated = 0;
+    u32 withGoal = 0, withLooseEnd = 0, looseEnds = 0, goals = 0;
+    u32 limbEnds = 0, limbEndsApart = 0;
+    u64 keys = 0, keysExact = 0, keysReduced = 0, keysReducedFrom = 0;
+    u64 tracks = 0, denseTracks = 0;
+    u32 nodesRemoved = 0, meshesBefore = 0, meshesMerged = 0, slotsMerged = 0;
+    std::map<u32, u32> intervals; ///< A track's median key interval in ms, for tracks of 4+ keys.
+};
+
+/// A track's median key spacing in ms; 0 under two keys.
+u32 MedianInterval(const std::vector<f32>& times) {
+    if (times.size() < 2)
+        return 0;
+    std::vector<f32> gaps;
+    for (usize i = 1; i < times.size(); ++i)
+        gaps.push_back(times[i] - times[i - 1]);
+    std::nth_element(gaps.begin(), gaps.begin() + gaps.size() / 2, gaps.end());
+    return static_cast<u32>(std::lround(gaps[gaps.size() / 2] * 1000.0f));
+}
+
+u64 KeysOf(const wem::Document& document) {
+    u64 n = 0;
+    for (const wem::Clip& clip : document.clips)
+        for (const wem::SubTrackContainer& container : clip.containers)
+            for (const wem::SubTrack& track : container.subTracks)
+                n += track.times.size();
+    return n;
+}
+
+void RecordIk(IkCensus& census, const std::string& path, wem::Document& document, bool reduce) {
+    ++census.read;
+    if (document.models.empty())
+        return;
+    const wem::Model& model = document.models[0];
+    const wem::NodeTree& tree = model.nodes;
+    const u32 n = static_cast<u32>(tree.size());
+    std::vector<u8> joint(n, 0);
+    u32 joints = 0;
+    for (u32 i = 0; i < n; ++i)
+        if (tree.nodes[i].kind == wem::NodeKind::Bone || tree.nodes[i].kind == wem::NodeKind::Helper)
+            joint[i] = 1, ++joints;
+    if (joints < 8)
+        return;
+    ++census.rigs;
+    const auto parentOf = [&](u32 i) {
+        const u32 p = tree.nodes[i].parent;
+        return p < n && p != i ? p : wem::kInvalidNode;
+    };
+
+    // A detected limb End whose Lower is not above it.
+    u32 ends = 0, endsApart = 0;
+    for (u32 i = 0; i < n; ++i) {
+        const wem::NodeRig& rig = tree.nodes[i].rig;
+        if (rig.role != wem::RigRole::End || (rig.limb != wem::RigLimb::Arm && rig.limb != wem::RigLimb::Leg))
+            continue;
+        ++ends;
+        bool under = false;
+        for (u32 p = parentOf(i), guard = 0; p != wem::kInvalidNode && guard <= n && !under; p = parentOf(p), ++guard)
+            under = tree.nodes[p].rig.role == wem::RigRole::Lower && tree.nodes[p].rig.side == rig.side;
+        endsApart += !under;
+    }
+    census.limbEnds += ends;
+    census.limbEndsApart += endsApart;
+
+    // Key density, of the joints' transform tracks.
+    u64 tracks = 0, dense = 0;
+    std::vector<u32> nodeInterval(n, 0);
+    for (const wem::Clip& clip : document.clips) {
+        if (clip.model != 0)
+            continue;
+        for (const wem::SubTrackContainer& container : clip.containers)
+            for (const wem::SubTrack& track : container.subTracks) {
+                const wem::AnimChannel* channel = model.animChannels.find(track.channel);
+                if (!channel || channel->target.kind != wem::TrackTarget::Kind::Node ||
+                    channel->target.node >= n || !joint[channel->target.node] ||
+                    static_cast<u8>(channel->target.channel) > static_cast<u8>(wem::Channel::Scale) ||
+                    track.times.size() < 4)
+                    continue;
+                ++tracks;
+                const u32 gap = MedianInterval(track.times);
+                ++census.intervals[gap];
+                dense += gap > 0 && gap <= 40;
+                u32& at = nodeInterval[channel->target.node];
+                at = at == 0 ? gap : std::min(at, gap);
+            }
+    }
+    census.tracks += tracks;
+    census.denseTracks += dense;
+
+    std::vector<u32> clips;
+    for (u32 c = 0; c < document.clips.size(); ++c) {
+        const wem::Clip& clip = document.clips[c];
+        if (clip.model == 0 && clip.duration > 0.0f && !wem::IsGlobalLoop(clip))
+            clips.push_back(c);
+    }
+    const f32 height = std::max(wem::ModelHeight(model), 1e-3f);
+    u32 goals = 0, loose = 0;
+    if (!clips.empty()) {
+        ++census.animated;
+        for (const wem::IkJoint& found : wem::FindIkJoints(document, 0)) {
+            const bool skinned = found.part != wem::kInvalidNode;
+            if (found.chain)
+                (skinned ? loose : goals) += 1;
+            const wem::Node& en = tree.nodes[found.node];
+            const wem::Node& hn = tree.nodes[found.host];
+            census.pinned << '"' << path << "\",\"" << en.name << "\"," << wem::ToString(en.rig.role) << ','
+                          << wem::ToString(en.rig.side) << ',' << wem::ToString(en.rig.limb) << ",\""
+                          << (en.parent < n ? tree.nodes[en.parent].name : std::string()) << "\",\"" << hn.name
+                          << "\"," << wem::ToString(hn.rig.role) << ',' << wem::ToString(hn.rig.limb) << ','
+                          << found.travel << ',' << found.held << ',' << found.clips.size() << ','
+                          << found.turnedClips << ',' << clips.size() << ',' << found.miss << ','
+                          << found.atHost.length() / height << ',' << found.atNode.length() / height << ','
+                          << found.chainJoints << ',' << (skinned ? "skinned" : "bare") << ','
+                          << nodeInterval[found.node] << ',' << nodeInterval[found.host] << ',' << found.chain
+                          << '\n';
+        }
+    }
+    census.goals += goals;
+    census.looseEnds += loose;
+    census.withGoal += goals > 0;
+    census.withLooseEnd += loose > 0;
+
+    // What the conversion's optimize takes, every step on, node rules of
+    // every game; then, asked, the tolerance reduction at 0.1 % of height.
+    wem::Document copy = document;
+    const u64 keysBefore = KeysOf(copy);
+    wem::OptimizeOptions options;
+    options.reduceNodesOfEveryGame = true;
+    const wem::OptimizeReport report = wem::OptimizeDocument(copy, options);
+    const u64 keysExact = KeysOf(copy);
+    u64 keysReduced = 0;
+    if (reduce && !clips.empty()) {
+        wem::KeyReduceOptions reduceOptions;
+        reduceOptions.threads = 1;
+        wem::ReduceKeys(copy, 0, reduceOptions);
+        keysReduced = KeysOf(copy);
+        census.keysReduced += keysReduced;
+        census.keysReducedFrom += keysExact;
+    }
+    census.keys += keysBefore;
+    census.keysExact += keysExact;
+    census.nodesRemoved += report.nodesRemoved;
+    census.meshesBefore += static_cast<u32>(model.meshes.size());
+    census.meshesMerged += report.meshesMerged + report.meshesRemoved;
+    census.slotsMerged += report.slotsMerged + report.slotsRemoved;
+    census.models << '"' << path << "\"," << joints << ',' << clips.size() << ',' << height << ',' << ends << ','
+                  << endsApart << ',' << goals << ',' << loose << ',' << tracks << ',' << dense << ',' << keysBefore
+                  << ',' << keysExact << ',' << keysReduced << ',' << report.nodesRemoved << ','
+                  << model.meshes.size() << ',' << report.meshesMerged + report.meshesRemoved << ','
+                  << report.slotsMerged + report.slotsRemoved << '\n';
+}
+
+} // namespace
+
+TEST_CASE("StarCraft II IK census: goals, loose Ends and key density", "[.sc2-ik-census]") {
+    const char* outName = std::getenv("WDX_SC2_IK_OUT");
+    if (!outName)
+        SKIP("set WDX_SC2_IK_OUT");
+    const std::filesystem::path out = outName;
+    std::filesystem::create_directories(out);
+    const u32 limit = std::getenv("WDX_SC2_IK_LIMIT") ? std::atoi(std::getenv("WDX_SC2_IK_LIMIT")) : ~0u;
+    const std::string filter = std::getenv("WDX_SC2_IK_FILTER") ? Lower(std::getenv("WDX_SC2_IK_FILTER")) : "";
+    const bool reduce = std::getenv("WDX_SC2_IK_REDUCE") != nullptr;
+    u32 shard = 0, shards = 1;
+    if (const char* named = std::getenv("WDX_SC2_IK_SHARD"))
+        std::sscanf(named, "%u/%u", &shard, &shards);
+    shards = std::max(shards, 1u);
+    const std::string suffix = shards > 1 ? "_" + std::to_string(shard) : "";
+
+    IkCensus census;
+    census.models.open(out / ("models" + suffix + ".csv"), std::ios::binary);
+    census.pinned.open(out / ("pinned" + suffix + ".csv"), std::ios::binary);
+    census.models << "path,joints,clips,height,limb_ends,ends_apart,goals,loose,tracks,dense,keys,keys_exact,"
+                     "keys_reduced,nodes_removed,meshes,meshes_merged,slots_merged\n";
+    census.pinned << "path,node,role,side,limb,parent,host,host_role,host_limb,travel,held,held_clips,turned_clips,"
+                     "clips,miss,reach_host,reach_node,chain_joints,kind,node_ms,host_ms,limb\n";
+
+    io::FileContentProvider provider;
+    provider.SetGame(ProductId::Sc2);
+    REQUIRE(provider.HasCasc());
+    std::vector<std::string> paths;
+    for (const std::string& path : provider.ListFiles("", true))
+        if (EndsWith(Lower(path), ".m3") && (filter.empty() || Lower(path).find(filter) != std::string::npos))
+            paths.push_back(path);
+    const auto started = std::chrono::steady_clock::now();
+    u32 candidate = 0;
+    for (const std::string& path : paths) {
+        if (census.read + census.failed >= limit)
+            break;
+        if (candidate++ % shards != shard)
+            continue;
+        const std::optional<std::vector<u8>> bytes = provider.ReadFile(path);
+        if (!bytes || bytes->empty()) {
+            ++census.failed;
+            continue;
+        }
+        const m3::Model parsed = m3::Parser().parse(std::span<const u8>(bytes->data(), bytes->size()));
+        wem::M3ImportOptions layout;
+        layout.foldRecordBones = layout.splitByMaterial = true;
+        wem::Result<wem::Document> imported = wem::M3Converter{}.fromM3(parsed, wem::ProfileId::Count, layout);
+        if (!imported.ok() || !imported.value) {
+            ++census.failed;
+            continue;
+        }
+        for (wem::Model& model : imported.value->models)
+            wem::EnsureRig(model);
+        RecordIk(census, path, *imported.value, reduce);
+        if ((census.read + census.failed) % 500 == 0)
+            std::printf("[sc2-ik] %u models, %.0f s\n", census.read + census.failed,
+                        std::chrono::duration<f64>(std::chrono::steady_clock::now() - started).count());
+    }
+    std::ofstream gaps(out / ("intervals" + suffix + ".csv"), std::ios::binary);
+    gaps << "ms,tracks\n";
+    for (const auto& [ms, count] : census.intervals)
+        gaps << ms << ',' << count << '\n';
+    std::printf("[sc2-ik] %u read, %u failed; %u rigs of 8+ joints, %u animated; limb Ends %u, %u with no Lower "
+                "above; %u rigs with a goal (%u goals), %u with a loose End (%u); tracks %llu, %llu dense; keys "
+                "%llu, exact %llu, reduced %llu of %llu; nodes removed %u, meshes %u merged of %u, slots %u; %.0f s\n",
+                census.read, census.failed, census.rigs, census.animated, census.limbEnds, census.limbEndsApart,
+                census.withGoal, census.goals, census.withLooseEnd, census.looseEnds,
+                static_cast<unsigned long long>(census.tracks), static_cast<unsigned long long>(census.denseTracks),
+                static_cast<unsigned long long>(census.keys), static_cast<unsigned long long>(census.keysExact),
+                static_cast<unsigned long long>(census.keysReduced),
+                static_cast<unsigned long long>(census.keysReducedFrom), census.nodesRemoved, census.meshesMerged,
+                census.meshesBefore,
+                census.slotsMerged, std::chrono::duration<f64>(std::chrono::steady_clock::now() - started).count());
 }
 

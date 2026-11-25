@@ -372,6 +372,19 @@
     </tbody>
   </table>
 </div>
+<p>StarCraft II 或 Heroes 的原版模型会用它自己的列表询问，<span class="ui">设置</span> 中的 <span class="ui">准备 StarCraft II 模型</span> 下也有同样的列表。这些模型是在 3ds Max 中用 IK 制作动画的，导出保留了 IK 的结果，却没有保留 IK 本身：脚或手可能挂在根节点上，或挂在其 IK 目标的虚拟体上，而不是挂在小腿或前臂上。该列表可以把这些肢体重新接好；它还可以移除 Max 留下的辅助骨骼和不需要的关键帧。这些都不会改变动画所显示的内容。工坊 <span class="ui">姿势阶段</span> 中的 <span class="ui">3ds Max IK 肢体</span> 对已在编辑模式中的模型做同样的事，一次一个肢体。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>选项</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">移除不起作用的辅助骨骼</span></td><td>3ds Max 留在文件中、不蒙皮任何东西、不承载任何内容且没有任何对象引用的骨骼和辅助体。它们的关键帧一并移除。游戏按名称查找的骨骼（Bone_Chest、Bone_Turret 等）会保留。</td></tr>
+      <tr><td><span class="ui">移除任何帧都无法分辨的关键帧</span></td><td>序列之外的关键帧、只保持静止姿势的轨道、重复的值，以及游戏自身曲线已经经过的关键帧。每一帧的读取结果都相同。</td></tr>
+      <tr><td><span class="ui">移除模型高度千分之一以内的关键帧</span></td><td>3ds Max 以每秒 30 个关键帧烘焙了每根骨骼。移除那些即使不存在、模型所绘制的任何内容也不会移动超过其高度千分之一的关键帧。</td></tr>
+      <tr><td><span class="ui">重建 3ds Max 用 IK 控制的肢体</span></td><td>导出时挂在根节点上、或挂在其 IK 目标的虚拟体上的脚或手，被放回小腿或前臂之下。每一帧保持不变，并为肢体命名，使自动 IK 能弯曲它。</td></tr>
+      <tr><td><span class="ui">进入编辑模式时询问</span></td><td>编辑模型在转换模型前显示这些选项。关闭时，按此处的设置转换。</td></tr>
+    </tbody>
+  </table>
+</div>
 <p>进入之后，右上方的状态栏写着模型是按哪个游戏来编辑的。<span class="ui">保存</span>（<kbd>Ctrl</kbd>+<kbd>S</kbd>）把文档写入一个 <code>.wem</code> 文件，它保存了各工作区能编辑的一切。给游戏用的文件要靠导出：见<a href="index.html#file">文件菜单</a>。同一菜单中的<span class="ui">关闭编辑器</span>是出口。它在丢弃未保存的编辑之前会先询问。</p>
 
 <h2 id="apply">应用、撤销和重做</h2>

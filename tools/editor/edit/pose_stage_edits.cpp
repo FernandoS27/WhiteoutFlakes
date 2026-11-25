@@ -269,9 +269,12 @@ u32 AddControl(wem::Model& owner, u32 end, wem::RigRole role, const std::string&
     if (owner.nodes.rig == wem::RigConvention::PivotRelative) {
         control.pivot = place;
     } else {
-        // Turned as the End is at rest, so a goal's rotation reads as the End's.
+        // Turned as the End is at rest, so a goal's rotation reads as the End's,
+        // and not scaled as it is: a 3ds Max dummy's scale is no goal's.
         control.local = owner.nodes.worldBind(end);
         control.local.translation = place;
+        control.local.rotation = control.local.rotation.normalized();
+        control.local.scale = Vector3f{1, 1, 1};
     }
     return owner.nodes.add(control);
 }

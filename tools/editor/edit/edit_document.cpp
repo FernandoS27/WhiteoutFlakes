@@ -26,6 +26,7 @@
 #include "edit/portrait.h"
 #include "edit/pose_feed.h"
 #include "edit/skin_edits.h"
+#include "edit/sc2_entry.h"
 #include "edit/skin_pose.h"
 #include "edit/soft_state.h"
 #include "edit/game_stage_preview.h"
@@ -448,6 +449,7 @@ EditService::EditService(renderer::RenderService& service, DocumentManager& docu
       noMaterialColor_(LoadNoMaterialColor()),
       defaults_(std::make_unique<edit::EditDefaults>(edit::LoadEditDefaults())), impl_(std::make_unique<Impl>()) {
     impl_->optimize = LoadConversionOptimize();
+    impl_->sc2Entry = LoadSc2EntryChoices();
 }
 
 EditService::~EditService() = default;
@@ -458,6 +460,9 @@ void EditService::UseBuiltInDefaults() {
     impl_->optimize = {};
     impl_->optimize.meshes = impl_->optimize.nodes = impl_->optimize.materials = impl_->optimize.keys = false;
     impl_->optimize.ask = false;
+    impl_->sc2Entry = {};
+    impl_->sc2Entry.dropHelpers = impl_->sc2Entry.exactKeys = impl_->sc2Entry.reduceKeys = false;
+    impl_->sc2Entry.rebuildLimbs = impl_->sc2Entry.ask = false;
 }
 
 void EditService::SetOptimize(const ConversionOptimize& optimize, bool save) {
@@ -472,13 +477,25 @@ std::optional<wem::OptimizeOptions> EditService::ConversionOptions() const {
 
 bool EditService::EnterConverts() const {
     const Document* doc = documents_.Active();
-    if (!doc || doc->state.edit || doc->state.interchangeDocument)
+    return doc && !doc->state.edit && !doc->state.interchangeDocument;
+}
+
+bool EditService::EntersStarCraft() const {
+    if (!EnterConverts())
         return false;
-    // A shipped `.m3` enters as it was written: nothing to optimize, and so
-    // nothing to ask (EDIT_MODE_SC2_PROFILE_PLAN.md S3.1).
     wem::ProfileId profile = wem::ProfileId::Count;
     Refusal(&profile);
-    return !wem::IsStarCraft(profile);
+    return wem::IsStarCraft(profile);
+}
+
+const Sc2EntryChoices& EditService::Sc2Entry() const {
+    return impl_->sc2Entry;
+}
+
+void EditService::SetSc2Entry(const Sc2EntryChoices& choices, bool save) {
+    impl_->sc2Entry = choices;
+    if (save)
+        SaveSc2EntryChoices(choices);
 }
 
 void EditService::KeepDefaults(bool settled) {
@@ -651,6 +668,30 @@ bool EditService::Enter() {
             return false;
         }
         buffer = std::move(*exported.document);
+        // A shipped `.m3` is prepared by its own set instead: Max's dead
+        // helpers, its keys, and the limbs Max held by IK
+        // (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md R5, R6). Still before anything
+        // journals, as the optimize above.
+        if (wem::IsStarCraft(profile) && impl_->sc2Entry.any()) {
+            edit::Sc2EntryReport sum;
+            for (u32 m = 0; m < buffer->models.size(); ++m) {
+                const edit::Sc2EntryReport one = edit::PrepareSc2Entry(*buffer, m, impl_->sc2Entry);
+                sum.helpersDropped += one.helpersDropped;
+                sum.keysBefore += one.keysBefore;
+                sum.keysAfter += one.keysAfter;
+                sum.limbs.rebuilt += one.limbs.rebuilt;
+                for (const edit::IkRebuiltLimb& limb : one.limbs.limbs)
+                    std::printf("[viewer] Edit Mode: limb '%s': %s\n", limb.name.c_str(),
+                                limb.skipped.empty() ? "rebuilt" : limb.skipped.c_str());
+            }
+            if (sum.helpersDropped + sum.limbs.rebuilt != 0 || sum.keysAfter != sum.keysBefore) {
+                char line[256];
+                std::snprintf(line, sizeof(line), i18n::tr("edit.sc2_prepared"), sum.helpersDropped,
+                              sum.limbs.rebuilt,
+                              static_cast<u32>(sum.keysBefore > sum.keysAfter ? sum.keysBefore - sum.keysAfter : 0));
+                optimized = line;
+            }
+        }
     }
 
     // A `.wem` shown as a profile the editor does not edit — opened as

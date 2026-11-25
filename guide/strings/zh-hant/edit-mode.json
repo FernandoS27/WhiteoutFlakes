@@ -14,6 +14,7 @@
   "h.enter": "進入、儲存、離開",
   "enter.p1": "入口是功能區{{UI:ribbon.group.edit}}群組裡的{{UI:ribbon.edit}}。它的工具提示說明了它的作用：{{UIT:ribbon.edit.tip}}。對 Warcraft III 模型，以及帶有 Warcraft III 或通用設定檔的文件，它是可用的。對其他任何模型它都呈灰色，工具提示會說明原因。",
   "enter.p2": "遊戲的檔案必須經過轉換，而轉換可以在進入時順便整理模型。除非已經設定成不詢問，{{UI:ribbon.edit}}會先列出它可以整理的項目，並等你按{{UI:ribbon.edit.enter}}。這些選項都不會改變模型繪製的內容或動畫的方式。程式會記住它們，{{UI:menu.settings}}的{{UI:settings.general.optimize}}底下也有同一份清單。<code>.wem</code> 檔案本來就是文件，不會問任何問題就直接進入。",
+  "enter.sc2": "StarCraft II 或 Heroes 的原版模型會用它自己的清單詢問，{{UI:menu.settings}} 中的 {{UI:settings.general.sc2_entry}} 下也有同樣的清單。這些模型是在 3ds Max 中用 IK 製作動畫的，匯出保留了 IK 的結果，卻沒有保留 IK 本身：腳或手可能掛在根節點上，或掛在其 IK 目標的虛擬體上，而不是掛在小腿或前臂上。這份清單可以把這些肢體重新接好；它還可以移除 Max 留下的輔助骨骼和不需要的關鍵影格。這些都不會改變動畫所顯示的內容。工坊 {{UI:workshop.tool.pose_stages}} 中的 {{UI:stages.max_limbs}} 對已在編輯模式中的模型做同樣的事，一次一個肢體。",
   "th.choice": "選項",
   "th.does": "作用",
   "enter.p3": "進入之後，右上角的狀態列會寫著模型是當成哪個遊戲的模型來編輯。{{UI:app.save}}（{{KEY:file_save}}）把文件寫入 <code>.wem</code> 檔案，這個檔案保留工作區能編輯的一切。給遊戲用的檔案則是匯出的結果：參見<a href=\"index.html#file\">「檔案」選單</a>。同一個選單裡的{{UI:menu.file.close_editor}}是出口。它在丟棄未儲存的編輯之前會先詢問。",

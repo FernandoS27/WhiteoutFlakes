@@ -34,8 +34,10 @@ struct FitOptions {
 
 /// What a fit or a bake left in one clip: the worst distance, over a sample
 /// every 33 ms, between where the animation has the End and the Lower and where
-/// they stand once the result plays (the Lower's turn counted as the distance a
-/// point a tenth of its bone's length off it moves); and the keys it wrote.
+/// they stand once the result plays (the End's counting every node it carries,
+/// the Lower's the rest of the limb's; each one's turn counted as the distance
+/// a point a tenth of its bone's length off it moves, the End's where the goal
+/// turns it); and the keys it wrote.
 struct IkReport {
     u32 clip = wem::kInvalidIndex;
     f32 endMiss = 0.0f;

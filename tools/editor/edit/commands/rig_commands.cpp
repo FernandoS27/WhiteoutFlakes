@@ -1,15 +1,19 @@
 // `rig_build` and the rig half of `validate` (MCP_SERVER_PLAN.md M3.3, M3.5):
 // a template's joints added as nodes in one group, the rig detected again, and
 // every bone the detection reads otherwise than the template meant named; and
-// the checks a Warcraft III rig has to pass.
+// the checks a Warcraft III rig has to pass. `rig_rebuild_ik`: the limbs 3ds
+// Max held by IK on a StarCraft II model (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md R6).
 
 #include "edit/commands/command_args.h"
 #include "edit/commands/element_offer.h"
+#include "edit/edit_step.h"
+#include "edit/ik_rebuild.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
 #include "edit/rig_edits.h"
 #include "edit/rig_templates.h"
 
+#include <whiteout/models/wem/rigging/ik_joints.h>
 #include <whiteout/models/wem/rigging/record.h>
 
 #include <algorithm>
@@ -244,6 +248,72 @@ CommandResult ValidateRig(CommandContext& context, const json::Value&) {
     return result;
 }
 
+CommandResult RigRebuildIk(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const bool list = args.Bool("list", false);
+    const bool fit = args.Bool("fit", true);
+    std::vector<u32> picked;
+    if (args.Has("nodes"))
+        picked = args.Handles(HandleKind::Node, "nodes");
+    if (!args.Ok())
+        return args.Failed();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const wem::NodeTree& tree = document.models[model].nodes;
+    const std::vector<wem::IkJoint> found = OfferedIkJoints(document, model);
+    CommandResult result;
+    json::Value rows = json::Value::array();
+    std::vector<wem::IkJoint> chosen;
+    for (const wem::IkJoint& joint : found) {
+        json::Value row = json::Value::object();
+        row.set("node", Str(session.Handles().HandleOf(HandleKind::Node, joint.node)));
+        row.set("host", Str(session.Handles().HandleOf(HandleKind::Node, joint.host)));
+        row.set("held", Approx(joint.held));
+        row.set("clips_held", Num(static_cast<f64>(joint.clips.size())));
+        row.set("limb", json::Value::boolean(joint.chain));
+        rows.push(std::move(row));
+        const bool wanted = picked.empty() ? joint.chain
+                                           : std::find(picked.begin(), picked.end(), joint.node) != picked.end();
+        if (wanted)
+            chosen.push_back(joint);
+    }
+    result.data.set("found", std::move(rows));
+    if (list) {
+        result.text = std::to_string(found.size()) + " joint(s) found; those with limb true are what a rebuild takes.";
+        return result;
+    }
+    if (chosen.empty())
+        return CommandResult::Fail("nothing to rebuild: no joint reads as a limb, and nodes names none of the found.");
+    IkRebuildOptions options;
+    options.fitGoals = fit;
+    session.BeginGroup("Rebuild IK limbs");
+    const IkRebuildReport report =
+        RebuildIkLimbs(document, model, chosen, options, [&](EditStep&& step) { session.Commit(std::move(step)); });
+    session.EndGroup();
+    json::Value limbs = json::Value::array();
+    for (const IkRebuiltLimb& limb : report.limbs) {
+        json::Value row = json::Value::object();
+        row.set("name", Str(limb.name));
+        if (!limb.skipped.empty()) {
+            row.set("left", Str(limb.skipped));
+        } else {
+            row.set("end", Str(session.Handles().HandleOf(HandleKind::Node, limb.end)));
+            if (limb.goal < tree.size())
+                row.set("goal", Str(session.Handles().HandleOf(HandleKind::Node, limb.goal)));
+            row.set("drift", Approx(limb.drift));
+            row.set("clips_held", Num(limb.heldClips));
+            row.set("clips_let_go", Num(limb.letGoClips));
+            row.set("end_miss", Approx(limb.endMiss));
+        }
+        limbs.push(std::move(row));
+    }
+    result.data.set("limbs", std::move(limbs));
+    result.text = "Rebuilt " + std::to_string(report.rebuilt) + " of " + std::to_string(chosen.size()) +
+                  " limb(s)" + (fit ? ", each with a fitted goal." : ".");
+    return result;
+}
+
 } // namespace
 
 void RegisterRigCommands(CommandRegistry& r) {
@@ -264,6 +334,16 @@ void RegisterRigCommands(CommandRegistry& r) {
                           "names the game does not look for; and a count of every role.",
           R"({"type":"object","properties":{},"additionalProperties":false})", {true, false, true, false},
           ValidateRig);
+    r.Add("rig_rebuild_ik",
+          "StarCraft II and Heroes models: find the limbs 3ds Max held by IK from the animations (a foot or hand hung "
+          "from the root or its goal's dummy, meeting its shin's or forearm's tip), and rebuild them: each put under "
+          "the bone it meets with every frame kept, its limb named, and with fit a Limb IK stage whose goal plays the "
+          "animations. One undo step.",
+          R"({"type":"object","properties":{
+            "list":{"type":"boolean","default":false,"description":"Only list what is found."},
+            "nodes":{"description":"The found nodes to rebuild; those that read as limbs when absent."},
+            "fit":{"type":"boolean","default":true}},"additionalProperties":false})",
+          {}, RigRebuildIk);
 }
 
 } // namespace whiteout::flakes::edit::commands

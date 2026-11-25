@@ -372,6 +372,19 @@
     </tbody>
   </table>
 </div>
+<p>Un modello originale di StarCraft II o Heroes chiede con un proprio elenco, che <span class="ui">Impostazioni</span> contiene anche sotto <span class="ui">Preparare un modello di StarCraft II</span>. Questi modelli sono stati animati in 3ds Max con l'IK, e l'esportazione ha tenuto ciò che faceva l'IK ma non l'IK: un piede o una mano può pendere dalla radice, o dal dummy del suo obiettivo IK, invece che dalla tibia o dall'avambraccio. L'elenco può rimettere insieme questi arti, e può togliere le ossa ausiliarie che Max ha lasciato e le chiavi che non servono a nulla. Niente di tutto ciò cambia ciò che mostra un'animazione. <span class="ui">Arti IK di 3ds Max</span>, in <span class="ui">Fasi di posa</span> dell'Officina, fa lo stesso per un modello già in modalità Modifica, un arto alla volta.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Scelta</th><th>Cosa fa</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Rimuovi le ossa ausiliarie che non fanno nulla</span></td><td>Ossa e ausiliari che 3ds Max ha lasciato nel file, che non deformano nulla, non portano nulla e che nulla nomina. Le loro chiavi se ne vanno con loro. Le ossa che il gioco cerca per nome (Bone_Chest, Bone_Turret, ...) restano.</td></tr>
+      <tr><td><span class="ui">Rimuovi le chiavi che nessun fotogramma distingue</span></td><td>Chiavi fuori da una sequenza, tracce che tengono solo il riposo, valori ripetuti e chiavi per cui passa già la curva del gioco. Ogni fotogramma resta uguale.</td></tr>
+      <tr><td><span class="ui">Rimuovi le chiavi entro un millesimo dell&#x27;altezza del modello</span></td><td>3ds Max ha cotto ogni osso a 30 chiavi al secondo. Rimuove le chiavi la cui assenza non sposta nulla di ciò che il modello disegna di più di un millesimo della sua altezza.</td></tr>
+      <tr><td><span class="ui">Ricostruisci gli arti che 3ds Max teneva con l&#x27;IK</span></td><td>Un piede o una mano che l&#x27;esportazione ha lasciato appeso alla radice, o al dummy del suo obiettivo IK, torna sotto la tibia o l&#x27;avambraccio. Ogni fotogramma resta uguale, e l&#x27;arto viene nominato perché l&#x27;IK automatica lo pieghi.</td></tr>
+      <tr><td><span class="ui">Chiedi entrando in modalità Modifica</span></td><td>Modifica modello mostra queste scelte prima di convertire un modello. Disattivato, converte con quelle impostate qui.</td></tr>
+    </tbody>
+  </table>
+</div>
 <p>Una volta dentro, la riga di stato in alto a destra dice per quale gioco viene modificato il modello. <span class="ui">Salva</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) scrive il documento in un file <code>.wem</code>, che conserva tutto ciò che le aree di lavoro possono modificare. Un file per un gioco è un'esportazione: vedi <a href="index.html#file">il menu File</a>. <span class="ui">Chiudi editor</span>, nello stesso menu, è la via d'uscita. Chiede conferma prima di buttare via le modifiche non salvate.</p>
 
 <h2 id="apply">Applica, Annulla e Ripeti</h2>

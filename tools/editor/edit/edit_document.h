@@ -65,6 +65,7 @@ namespace whiteout::flakes {
 namespace wem = ::whiteout::models::wem;
 struct ClothState;         // export/cloth_host.h
 struct ConversionOptimize; // settings_ini.h
+struct Sc2EntryChoices;    // settings_ini.h
 class StagePhysics;        // export/pose_stage_physics.h
 struct WorldForce;         //
 } // namespace whiteout::flakes
@@ -510,10 +511,15 @@ public:
     /// Entering keeps what the T-pose reads as well (`edit::OptimizeOptionsOf`).
     std::optional<::whiteout::models::wem::OptimizeOptions> ConversionOptions() const;
     /// Whether entering Edit Mode on the active document converts it — and so
-    /// optimizes, and asks how first when `ConversionOptimize::ask` says to. A
-    /// `.wem` is already a document, and a shipped `.m3` enters as it was
-    /// written.
+    /// optimizes, and asks how first when `ConversionOptimize::ask` (or, for a
+    /// shipped `.m3`, `Sc2EntryChoices::ask`) says to. A `.wem` is already a
+    /// document.
     bool EnterConverts() const;
+    /// Whether the active document enters as StarCraft II or Heroes: a shipped
+    /// `.m3`, prepared by its own set (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md R6).
+    bool EntersStarCraft() const;
+    const Sc2EntryChoices& Sc2Entry() const;
+    void SetSc2Entry(const Sc2EntryChoices& choices, bool save);
 
     // ---- The Profiles workspace (profile_edits.h) ----
     /// Add @p profile's material set, derived from @p from's; Delete one; and

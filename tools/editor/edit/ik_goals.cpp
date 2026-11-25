@@ -6,6 +6,7 @@
 #include <whiteout/models/wem/anim/animator.h>
 #include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/rigging/limb_setup.h>
+#include <whiteout/models/wem/rigging/record.h>
 
 #include <algorithm>
 #include <cmath>
@@ -61,11 +62,20 @@ u32 PoleOf(const wem::PoseStage& stage, const wem::NodeTree& tree) {
     return stage.targets.size() > 1 && stage.targets[1] < tree.size() ? stage.targets[1] : wem::kInvalidNode;
 }
 
+/// What a stage's limb carries besides its End and Lower: the nodes under the
+/// End (a foot under Max's ankle dummy, a toe), and the others under the Upper
+/// (a hock, what hangs off a shin). A turn the End's own place hides moves them.
+struct Carried {
+    std::vector<u32> end;
+    std::vector<u32> limb;
+};
+
 /// The stages @p indices of a model, copied (a write may move the vector) with
-/// their indices beside them.
+/// their indices and what each carries beside them.
 struct Fitted {
     std::vector<u32> indices;
     std::vector<wem::PoseStage> stages;
+    std::vector<Carried> carried;
 };
 Fitted FittedOf(const wem::Document& document, u32 model, std::span<const u32> indices) {
     Fitted out;
@@ -75,6 +85,20 @@ Fitted FittedOf(const wem::Document& document, u32 model, std::span<const u32> i
             out.indices.push_back(index);
             out.stages.push_back(*stage);
         }
+    const wem::NodeTree& tree = document.models[model].nodes;
+    for (const wem::PoseStage& stage : out.stages) {
+        Carried& carried = out.carried.emplace_back();
+        for (u32 n = 0; n < tree.size(); ++n) {
+            if (n == stage.driven[0] || n == stage.driven[1] || n == stage.driven[2] ||
+                wem::IsAuthoringRole(tree.nodes[n].rig.role))
+                continue;
+            for (u32 up = tree.nodes[n].parent; up < tree.size(); up = tree.nodes[up].parent)
+                if (up == stage.driven[2] || up == stage.driven[0]) {
+                    (up == stage.driven[2] ? carried.end : carried.limb).push_back(n);
+                    break;
+                }
+        }
+    }
     return out;
 }
 
@@ -267,17 +291,28 @@ f32 TurnMiss(const Matrix44f& a, const Matrix44f& b, f32 bone) {
 }
 
 /// The farther of @p a's and @p b's End and Lower over @p stages: how far one
-/// picture of the limbs is from another. The Lower's counts its turn.
-std::pair<f32, f32> Misses(const NodePose& a, const NodePose& b, std::span<const wem::PoseStage> stages) {
+/// picture of the limbs is from another. The End's counts what it carries and
+/// the Lower's the rest of the limb, since a foot turned off what the clip has
+/// swings its toe though its own place holds (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md
+/// R4). Each counts its turn too, for a limb that carries nothing off its line.
+std::pair<f32, f32> Misses(const NodePose& a, const NodePose& b, std::span<const wem::PoseStage> stages,
+                           std::span<const Carried> carried) {
+    const auto apart = [&](u32 n) { return (OriginOf(a.frame[n]) - OriginOf(b.frame[n])).length(); };
     f32 end = 0.0f;
     f32 lower = 0.0f;
-    for (const wem::PoseStage& stage : stages) {
+    for (usize i = 0; i < stages.size(); ++i) {
+        const wem::PoseStage& stage = stages[i];
         const u32 l = stage.driven[1];
         const u32 e = stage.driven[2];
-        end = std::max(end, (OriginOf(a.frame[e]) - OriginOf(b.frame[e])).length());
         const f32 bone = (OriginOf(b.frame[e]) - OriginOf(b.frame[l])).length();
-        lower = std::max({lower, (OriginOf(a.frame[l]) - OriginOf(b.frame[l])).length(),
-                          TurnMiss(a.frame[l], b.frame[l], bone)});
+        end = std::max(end, apart(e));
+        if (stage.orient)
+            end = std::max(end, TurnMiss(a.frame[e], b.frame[e], bone));
+        lower = std::max({lower, apart(l), TurnMiss(a.frame[l], b.frame[l], bone)});
+        for (const u32 n : carried[i].end)
+            end = std::max(end, apart(n));
+        for (const u32 n : carried[i].limb)
+            lower = std::max(lower, apart(n));
     }
     return {end, lower};
 }
@@ -310,12 +345,13 @@ std::vector<u32> WorstPerSpan(const std::set<u32>& keyed, std::span<const u32> s
 
 /// What a fit or a bake leaves in @p clip, against @p wanted.
 IkReport ReportOf(const wem::Document& document, u32 model, u32 clip, std::span<const u32> samples,
-                  const std::map<u32, NodePose>& wanted, std::span<const wem::PoseStage> stages, u32 keys) {
+                  const std::map<u32, NodePose>& wanted, const Fitted& fitted, u32 keys) {
     IkReport report;
     report.clip = clip;
     report.keys = keys;
     for (const u32 t : samples) {
-        const auto [end, lower] = Misses(PoseNodes(document, model, At(clip, t)), wanted.at(t), stages);
+        const auto [end, lower] =
+            Misses(PoseNodes(document, model, At(clip, t)), wanted.at(t), fitted.stages, fitted.carried);
         report.endMiss = std::max(report.endMiss, end);
         report.lowerMiss = std::max(report.lowerMiss, lower);
     }
@@ -437,8 +473,9 @@ AnimEdit FitIkGoals(wem::Document& document, u32 model, std::span<const u32> sta
             bool added = false;
             for (usize i = 0; i < fitted.stages.size(); ++i) {
                 const std::span<const wem::PoseStage> one(&fitted.stages[i], 1);
+                const std::span<const Carried> its(&fitted.carried[i], 1);
                 const std::vector<u32> worst = WorstPerSpan(keyed[i], samples, tolerance, [&](u32 t) {
-                    const auto [end, lower] = Misses(played.at(t), shown.at(t), one);
+                    const auto [end, lower] = Misses(played.at(t), shown.at(t), one, its);
                     return std::max(end, lower);
                 });
                 for (const u32 t : worst) {
@@ -454,7 +491,7 @@ AnimEdit FitIkGoals(wem::Document& document, u32 model, std::span<const u32> sta
             u32 keys = 0;
             for (const std::set<u32>& times : keyed)
                 keys += static_cast<u32>(times.size());
-            report->push_back(ReportOf(document, model, clip, samples, shown, fitted.stages, keys));
+            report->push_back(ReportOf(document, model, clip, samples, shown, fitted, keys));
         }
     }
     return DiffClips(document, model, capture);
@@ -511,7 +548,7 @@ AnimEdit BakeIkToBones(wem::Document& document, u32 model, std::span<const u32> 
             for (const u32 t : samples)
                 baked.emplace(t, PoseNodes(document, model, At(clip, t)));
             const std::vector<u32> worst = WorstPerSpan(keyed, samples, tolerance, [&](u32 t) {
-                const auto [end, lower] = Misses(baked.at(t), staged.at(t), fitted.stages);
+                const auto [end, lower] = Misses(baked.at(t), staged.at(t), fitted.stages, fitted.carried);
                 return std::max(end, lower);
             });
             for (const u32 t : worst) {
@@ -523,7 +560,7 @@ AnimEdit BakeIkToBones(wem::Document& document, u32 model, std::span<const u32> 
         }
         if (report)
             report->push_back(
-                ReportOf(document, model, clip, samples, staged, fitted.stages, static_cast<u32>(keyed.size())));
+                ReportOf(document, model, clip, samples, staged, fitted, static_cast<u32>(keyed.size())));
     }
     return DiffClips(document, model, capture);
 }

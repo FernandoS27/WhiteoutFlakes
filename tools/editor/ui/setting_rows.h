@@ -21,4 +21,9 @@ bool SettingSlider(renderer::RenderSettings& settings, const settings::FloatSett
 /// when one changed.
 bool ConversionOptimizeRows(ConversionOptimize& optimize);
 
+/// What entering Edit Mode does to a shipped StarCraft II or Heroes `.m3`
+/// (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md R6), and whether it asks: the Settings
+/// page's rows, and the ones Edit asks with. True when one changed.
+bool Sc2EntryRows(Sc2EntryChoices& choices);
+
 } // namespace whiteout::flakes::ui

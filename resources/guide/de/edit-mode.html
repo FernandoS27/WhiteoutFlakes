@@ -372,6 +372,19 @@
     </tbody>
   </table>
 </div>
+<p>Ein mitgeliefertes StarCraft-II- oder Heroes-Modell fragt mit einer eigenen Liste, die die <span class="ui">Einstellungen</span> auch unter <span class="ui">Ein StarCraft-II-Modell vorbereiten</span> enthalten. Diese Modelle wurden in 3ds Max mit IK animiert, und der Export behielt, was die IK tat, aber nicht die IK: Ein Fuß oder eine Hand kann an der Wurzel oder am Dummy ihres IK-Ziels hängen statt an Schienbein oder Unterarm. Die Liste kann solche Gliedmaßen wieder zusammensetzen, und sie kann die Hilfsknochen, die Max zurückließ, und die Keys, die nichts braucht, entfernen. Nichts davon ändert, was eine Animation zeigt. <span class="ui">3ds-Max-IK-Gliedmaßen</span> in <span class="ui">Posenstufen</span> der Werkstatt tut dasselbe für ein Modell, das schon im Bearbeitungsmodus ist, eine Gliedmaße nach der anderen.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Option</th><th>Was sie tut</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Wirkungslose Hilfsknochen entfernen</span></td><td>Knochen und Hilfsobjekte, die 3ds Max in der Datei gelassen hat, die nichts skinnen, nichts tragen und die nichts benennt. Ihre Keys gehen mit. Knochen, die das Spiel über ihren Namen sucht (Bone_Chest, Bone_Turret, ...), bleiben.</td></tr>
+      <tr><td><span class="ui">Keys entfernen, die kein Frame unterscheidet</span></td><td>Keys außerhalb einer Sequenz, Spuren, die nur ihre Ruhelage halten, wiederholte Werte und Keys, durch die die Kurve des Spiels ohnehin läuft. Jeder Frame bleibt gleich.</td></tr>
+      <tr><td><span class="ui">Keys innerhalb eines Tausendstels der Modellhöhe entfernen</span></td><td>3ds Max hat jeden Knochen mit 30 Keys pro Sekunde gebacken. Entfernt die Keys, ohne die sich nichts, was das Modell zeichnet, um mehr als ein Tausendstel seiner Höhe bewegt.</td></tr>
+      <tr><td><span class="ui">Die Gliedmaßen neu aufbauen, die 3ds Max per IK hielt</span></td><td>Ein Fuß oder eine Hand, die der Export an der Wurzel oder am Dummy ihres IK-Ziels hängen ließ, kommt zurück unter Schienbein oder Unterarm. Jeder Frame bleibt gleich, und die Gliedmaße wird benannt, damit Auto-IK sie beugt.</td></tr>
+      <tr><td><span class="ui">Beim Wechsel in den Bearbeitungsmodus fragen</span></td><td>Modell bearbeiten zeigt diese Optionen, bevor es ein Modell umwandelt. Aus, wandelt es mit den hier gesetzten um.</td></tr>
+    </tbody>
+  </table>
+</div>
 <p>Einmal drin, sagt die Statuszeile oben rechts, als welches Spiel das Modell bearbeitet wird. <span class="ui">Speichern</span> (<kbd>Strg</kbd>+<kbd>S</kbd>) schreibt das Dokument in eine <code>.wem</code>-Datei, die alles behält, was die Arbeitsbereiche bearbeiten können. Eine Datei für ein Spiel ist ein Export: siehe <a href="index.html#file">das Menü Datei</a>. <span class="ui">Editor schließen</span>, im selben Menü, ist der Weg hinaus. Der Befehl fragt nach, bevor er ungespeicherte Änderungen verwirft.</p>
 
 <h2 id="apply">Übernehmen, Rückgängig und Wiederholen</h2>
