@@ -285,10 +285,24 @@ RelinkResult RelinkKeepingMotion(wem::Document& document, u32 model, u32 node, u
         std::vector<f32> shear;
     };
     std::vector<Sampled> sampled;
+    // And where they stand where nothing keys them: a clip that keys neither
+    // line plays the node's rest, which its channels may declare apart from
+    // the T-pose `local` the link rebases (an `.m3`'s BONE values).
+    bool declared = false;
+    for (const u8 kind : {kTrsTranslation, kTrsRotation, kTrsScale})
+        if (const wem::AnimChannel* channel = TrsChannel(document.models[model], node, kind))
+            declared |= channel->hasInitValue();
+    Matrix44f restNode = Matrix44f::identity(), restParent = Matrix44f::identity();
     {
         wem::Animator animator(document, model);
         animator.keepTracksPrepared();
         wem::Pose pose;
+        wem::Mix none;
+        none.globals = false;
+        animator.sample(none, pose, true);
+        animator.compose(pose);
+        restNode = pose.frame[node];
+        restParent = pose.frame[parent];
         for (const u32 clip : clips) {
             Sampled s;
             s.clip = clip;
@@ -353,6 +367,25 @@ RelinkResult RelinkKeepingMotion(wem::Document& document, u32 model, u32 node, u
         made.target = TrsTarget(out.node, kinds[k]);
         made.valueType = kinds[k] == kTrsRotation ? wem::geom::AttrType::Quat : wem::geom::AttrType::F32x3;
         channels[k] = owner.animChannels.add(made);
+    }
+    // A declared rest, brought under the new parent on every channel.
+    if (declared) {
+        wem::Transform rest = wem::FromMatrix(restNode * Matrix44f::inverse(restParent));
+        rest.rotation = rest.rotation.normalized();
+        for (u32 k = 0; k < used; ++k) {
+            wem::AnimChannel* channel = owner.animChannels.find(channels[k]);
+            if (!channel)
+                continue;
+            channel->initValue.clear();
+            if (kinds[k] == kTrsTranslation)
+                Append(channel->initValue, rest.translation);
+            else if (kinds[k] == kTrsRotation)
+                Append(channel->initValue, rest.rotation);
+            else if (channel->valueType == wem::geom::AttrType::F32)
+                Append(channel->initValue, rest.scale.x);
+            else
+                Append(channel->initValue, rest.scale);
+        }
     }
     // Each clip's tracks, from its keyed moments; into the layer that keyed
     // the channel, else the clip's first.

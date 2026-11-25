@@ -1,10 +1,13 @@
 #include "edit/pose_stage_edits.h"
 
+#include <whiteout/models/wem/anim/animator.h>
 #include <whiteout/models/wem/anim/stages.h>
+#include <whiteout/models/wem/profile.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 #include <whiteout/models/wem/rigging/limbs.h>
 
 #include <algorithm>
+#include <span>
 #include <string>
 
 namespace whiteout::flakes::edit {
@@ -283,14 +286,52 @@ Vector3f RestPointOf(const wem::NodeTree& tree, u32 node) {
     return tree.rig == wem::RigConvention::PivotRelative ? tree.nodes[node].pivot : tree.worldBind(node).translation;
 }
 
+/// Every node's frame where nothing keys it, on a StarCraft II rig, whose
+/// unkeyed bones play their BONE values rather than the bind; empty elsewhere.
+std::vector<Matrix44f> UnkeyedFrames(const wem::Document& document, u32 model) {
+    if (wem::GameOf(document.defaultProfile) != wem::Game::StarCraft ||
+        document.models[model].nodes.rig != wem::RigConvention::ExplicitBind)
+        return {};
+    const wem::Animator animator(document, model);
+    wem::Mix none;
+    none.globals = false;
+    wem::Pose pose;
+    animator.evaluate(none, pose);
+    return std::move(pose.frame);
+}
+
+/// @p goal resting where its End stands in @p unkeyed: a clip that keys
+/// neither (one whose track sets leave the legs out) then plays them together.
+/// Its `local` stays the End's bind, which the stage reads its turn against.
+void DeclareGoalRest(wem::Model& owner, u32 goal, const Matrix44f& unkeyed) {
+    const wem::Transform rest = wem::FromMatrix(unkeyed);
+    const Vector3f place{unkeyed.data[3][0], unkeyed.data[3][1], unkeyed.data[3][2]};
+    const Quaternion turn = rest.rotation.normalized();
+    for (const wem::Channel which : {wem::Channel::Translation, wem::Channel::Rotation}) {
+        wem::AnimChannel channel;
+        channel.id = owner.animChannels.nextFreeId();
+        channel.target.kind = wem::TrackTarget::Kind::Node;
+        channel.target.node = goal;
+        channel.target.channel = which;
+        const bool turned = which == wem::Channel::Rotation;
+        channel.valueType = turned ? wem::geom::AttrType::Quat : wem::geom::AttrType::F32x3;
+        const u8* bytes = turned ? reinterpret_cast<const u8*>(&turn) : reinterpret_cast<const u8*>(&place);
+        channel.initValue.assign(bytes, bytes + (turned ? sizeof(Quaternion) : sizeof(Vector3f)));
+        owner.animChannels.add(channel);
+    }
+}
+
 /// @p limb's stage, reading a new goal at its End and, with @p pole, a pole
 /// beside its Lower: out the way the limb bends at rest (forward for a straight
 /// leg, back for a straight arm) by half its length.
-void AddLimbStage(wem::Model& owner, const wem::Limb& limb, bool pole, const char* goalName, const char* poleName) {
+void AddLimbStage(wem::Model& owner, const wem::Limb& limb, bool pole, const char* goalName, const char* poleName,
+                  std::span<const Matrix44f> unkeyed) {
     // A copy: adding a control may move the nodes.
     const std::string endName = owner.nodes.nodes[limb.end].name;
     std::vector<u32> targets{AddControl(owner, limb.end, wem::RigRole::Goal, endName + " " + goalName,
                                         RestPointOf(owner.nodes, limb.end))};
+    if (limb.end < unkeyed.size())
+        DeclareGoalRest(owner, targets.front(), unkeyed[limb.end]);
     if (pole) {
         const Vector3f upper = RestPointOf(owner.nodes, limb.upper);
         const Vector3f lower = RestPointOf(owner.nodes, limb.lower);
@@ -326,6 +367,7 @@ StageEdit AddIkFromRig(wem::Document& document, u32 model, const char* goalName)
     if (model >= document.models.size())
         return {};
     StageState before = CaptureStages(document, model, false, true);
+    const std::vector<Matrix44f> unkeyed = UnkeyedFrames(document, model);
     wem::Model& owner = document.models[model];
     const u32 count = owner.nodes.size();
     bool added = false;
@@ -335,7 +377,7 @@ StageEdit AddIkFromRig(wem::Document& document, u32 model, const char* goalName)
         const std::optional<wem::Limb> limb = wem::LimbOf(owner.nodes, end);
         if (!limb || limb->upper == wem::kInvalidNode || limb->lower == wem::kInvalidNode || LimbStaged(owner, end))
             continue;
-        AddLimbStage(owner, *limb, false, goalName, "");
+        AddLimbStage(owner, *limb, false, goalName, "", unkeyed);
         added = true;
     }
     if (!added)
@@ -353,7 +395,7 @@ StageEdit AddIkForLimb(wem::Document& document, u32 model, u32 node, bool pole, 
         LimbStaged(owner, limb->end))
         return {};
     StageState before = CaptureStages(document, model, false, true);
-    AddLimbStage(owner, *limb, pole, goalName, poleName);
+    AddLimbStage(owner, *limb, pole, goalName, poleName, UnkeyedFrames(document, model));
     return FinishStages(document, model, std::move(before));
 }
 

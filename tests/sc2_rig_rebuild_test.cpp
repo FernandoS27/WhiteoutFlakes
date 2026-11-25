@@ -6,11 +6,16 @@
 
 #include "edit/anim_sample.h"
 #include "edit/auto_ik.h"
+#include "edit/drawn_file.h"
 #include "edit/ik_goals.h"
 #include "edit/ik_rebuild.h"
+#include "edit/pose_feed.h"
 #include "edit/sc2_entry.h"
 #include "io/file_content_provider.h"
+#include "io/m3/m3_model_adapter.h"
 #include "io/wem/wem_export.h"
+#include "io/wem/wem_import.h"
+#include "renderer/profiles/sc2_heroes/sc2_model_catalog.h"
 #include "settings_ini.h"
 
 #include <whiteout/models/m3/parser.h>
@@ -20,6 +25,7 @@
 #include <whiteout/models/wem/anim/key_reduce.h>
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/nodes/tree.h>
 #include <whiteout/models/wem/rigging/detect.h>
 #include <whiteout/models/wem/rigging/ik_joints.h>
 #include <whiteout/models/wem/rigging/limbs.h>
@@ -383,4 +389,157 @@ TEST_CASE("StarCraft II units: what entering Edit Mode prepares", "[.sc2-dead-he
     WARN(read << " unit models: " << dead << " dead helper(s) in " << withDead << "; keys " << before << " -> " << after
               << " with them and the exact pass; most common: " << names.str());
     CHECK(bodyHits == 0);
+}
+
+TEST_CASE("StarCraft II units enter Edit Mode posed as Preview plays them", "[.sc2-entry-pose]") {
+    // The unit loaded as the viewer loads it (its `.m3a` files attached),
+    // entered as Edit Mode enters it, without the window's choices and with
+    // its defaults, and shown as Edit Mode shows it: the drawn file playing by
+    // itself (what Save and Export write), and fed the document's pose. Every
+    // bone the shipped file has stands where Preview stands it, five moments
+    // of every clip. A clip that leaves a bone unkeyed plays its BONE value,
+    // not the T-pose.
+    io::FileContentProvider provider;
+    provider.SetGame(ProductId::Sc2);
+    if (!provider.HasCasc())
+        SKIP("no StarCraft II install");
+    std::vector<std::string> names = {"marauder", "marine", "ghost", "zealot", "thor"};
+    if (const char* only = std::getenv("WDX_SC2_UNITS"))
+        std::erase_if(names, [&](const std::string& n) { return ("," + std::string(only) + ",").find("," + n + ",") == std::string::npos; });
+    renderer::profiles::sc2_heroes::Sc2ModelCatalog catalog;
+    catalog.SetContentProvider(&provider);
+    catalog.Prewarm();
+    const std::map<std::string, std::string> paths = UnitPaths(provider, names);
+    const wem::ProfileId profile = wem::ProfileId::Sc2;
+    // A name read from the file keeps its terminator.
+    const auto bare = [](std::string text) {
+        while (!text.empty() && text.back() == '\0')
+            text.pop_back();
+        return text;
+    };
+    for (const std::string& name : names) {
+        INFO(name);
+        REQUIRE(paths.contains(name));
+        const std::optional<std::vector<u8>> bytes = provider.ReadFile(paths.at(name));
+        REQUIRE(bytes);
+        const std::shared_ptr<io::M3ModelAdapter> shipped =
+            io::M3ModelAdapter::Load(ContentRef::FromPath(paths.at(name)), std::span<const u8>(bytes->data(), bytes->size()));
+        REQUIRE(shipped);
+        catalog.Apply(*shipped, ContentRef::FromPath(paths.at(name)));
+        io::WemExportOptions options;
+        options.documentName = name;
+        options.m3Profile = profile;
+        options.m3ForEditing = true;
+        const io::WemExportResult entered = io::ExportModelToWem(*shipped, &provider, options);
+        REQUIRE(entered.ok());
+        std::map<std::string, i32> sequenceOf;
+        const auto sequences = shipped->GetSequences();
+        for (usize s = 0; s < sequences.size(); ++s)
+            sequenceOf.emplace(bare(sequences[s].name), static_cast<i32>(s));
+        std::map<std::string, usize> boneOf;
+        for (usize b = 0; b < shipped->SourceModel().bones.size(); ++b)
+            boneOf.emplace(bare(shipped->SourceModel().bones[b].name), b);
+
+        for (const bool prepared : {false, true}) {
+            wem::Document document = *entered.document;
+            i64 keys = 0;
+            if (prepared) {
+                const edit::Sc2EntryReport report = edit::PrepareSc2Entry(document, 0, Sc2EntryChoices{});
+                keys = static_cast<i64>(report.keysAfter) - static_cast<i64>(report.keysBefore);
+            }
+            document.defaultProfile = profile;
+            for (wem::Model& model : document.models) {
+                wem::SeedBindFrames(model.nodes);
+                wem::FoldPivotRotations(model.nodes);
+            }
+            const f32 height = edit::RigHeight(document.models[0].nodes);
+            io::WemDocument view;
+            view.document = document;
+            view.name = name;
+            io::WemMdxOptions mdx;
+            mdx.expandSoft = false;
+            const io::WemSourceResult built = io::BuildWemSource(view, profile, {}, &provider, nullptr, mdx, false);
+            REQUIRE(built.ok());
+            const auto* drawn = dynamic_cast<const io::M3ModelAdapter*>(built.source.get());
+            REQUIRE(drawn != nullptr);
+            edit::DrawnFile file;
+            file.MapNodes(document, 0, profile);
+            std::vector<i32> targets(file.NodeHandles().size(), -1);
+            for (usize n = 0; n < targets.size(); ++n)
+                if (file.NodeHandles()[n] != wem::kInvalidIndex)
+                    targets[n] = static_cast<i32>(file.NodeHandles()[n]);
+            const std::vector<u32> drawnSequence = file.Sequences(document, 0, profile);
+
+            // Each bone's farthest from Preview's, playing by itself and fed.
+            std::map<std::string, std::pair<f32, std::string>> ownBy, fedBy;
+            usize compared = 0;
+            for (u32 c = 0; c < document.clips.size(); ++c) {
+                const wem::Clip& clip = document.clips[c];
+                if (clip.model != 0 || c >= drawnSequence.size() || drawnSequence[c] == wem::kInvalidIndex ||
+                    !sequenceOf.contains(clip.name))
+                    continue;
+                const u32 duration = wem::ClipMs(clip);
+                for (u32 step = 0; step < 5; ++step) {
+                    const u32 ms = duration > 0 ? (duration - 1) * step / 4 : 0;
+                    const auto at = [&](i32 sequence) {
+                        ClipRef ref;
+                        ref.sequence = sequence;
+                        ref.timeMs = ref.elapsedMs = static_cast<i32>(ms);
+                        ref.loop = clip.looping;
+                        return ref;
+                    };
+                    const ClipRef preview = at(sequenceOf.at(clip.name));
+                    PoseRequest request;
+                    request.clips = std::span<const ClipRef>(&preview, 1);
+                    const renderer::model::FrameState want = shipped->Evaluate(request);
+                    const ClipRef drawnClip = at(static_cast<i32>(drawnSequence[c]));
+                    request.clips = std::span<const ClipRef>(&drawnClip, 1);
+                    const renderer::model::FrameState own = drawn->Evaluate(request);
+                    const edit::NodePose pose = edit::PoseNodes(document, 0, edit::PoseTime{c, ms, static_cast<i32>(ms)});
+                    const std::vector<NodeOverride> overrides = edit::M3PoseOverrides(document, 0, pose, targets);
+                    request.overrides = overrides;
+                    const renderer::model::FrameState fed = drawn->Evaluate(request);
+                    for (usize b = 0; b < drawn->SourceModel().bones.size(); ++b) {
+                        const std::string bone = bare(drawn->SourceModel().bones[b].name);
+                        if (!boneOf.contains(bone) || b >= own.boneWorldMatrices.size() || b >= fed.boneWorldMatrices.size() ||
+                            boneOf.at(bone) >= want.boneWorldMatrices.size())
+                            continue;
+                        ++compared;
+                        const Vector3f there = OriginOf(want.boneWorldMatrices[boneOf.at(bone)]);
+                        const std::string where = bone + " in '" + clip.name + "' at " + std::to_string(ms) + " ms";
+                        const f32 dOwn = (OriginOf(own.boneWorldMatrices[b]) - there).length();
+                        const f32 dFed = (OriginOf(fed.boneWorldMatrices[b]) - there).length();
+                        if (dOwn > ownBy[bone].first)
+                            ownBy[bone] = {dOwn, where};
+                        if (dFed > fedBy[bone].first)
+                            fedBy[bone] = {dFed, where};
+                    }
+                }
+            }
+            // The bones past 0.1 % of the height, farthest first.
+            const auto off = [&](const std::map<std::string, std::pair<f32, std::string>>& by, f32& worst) {
+                std::vector<std::pair<f32, std::string>> ranked;
+                for (const auto& [bone, far] : by) {
+                    worst = std::max(worst, far.first);
+                    if (far.first > 1e-3f * height)
+                        ranked.push_back(far);
+                }
+                std::sort(ranked.rbegin(), ranked.rend());
+                std::ostringstream out;
+                out << ranked.size() << " bone(s) off";
+                for (usize i = 0; i < ranked.size() && i < 6; ++i)
+                    out << "\n      " << ranked[i].first << " " << ranked[i].second;
+                return out.str();
+            };
+            f32 worstOwn = 0.0f, worstFed = 0.0f;
+            const std::string ownSaid = off(ownBy, worstOwn);
+            const std::string fedSaid = off(fedBy, worstFed);
+            WARN(name << (prepared ? ", prepared (keys " + std::to_string(keys) + ")" : ", as entered") << ": "
+                      << compared << " bones compared, height " << height << "; the drawn file within " << worstOwn
+                      << ", " << ownSaid << "; fed within " << worstFed << ", " << fedSaid);
+            CHECK(compared > 0);
+            CHECK(worstOwn < 1e-3f * height);
+            CHECK(worstFed < 1e-3f * height);
+        }
+    }
 }

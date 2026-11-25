@@ -1879,9 +1879,10 @@ FrameGap GapOf(const Matrix44f& drawn, const Matrix44f& runtime) {
 }
 
 /// The nodes of @p stageNode's chain whose transform the playing clip leaves
-/// unkeyed and whose rest differs from their stored value: the host sampler
-/// poses them at the rest (WEM's `RestsPlayed`, the bind), the runtime at the
-/// value (an `.m3`'s BONE values). Empty when there is none.
+/// unkeyed and whose rest differs from their stored value (an `.m3`'s BONE
+/// values), which both sides should pose at the value: WEM's `RestsPlayed`
+/// posed them at the bind until it read StarCraft II's `initValue`. Empty when
+/// there is none.
 std::string RestsUnkeyed(StageScene& s, u32 stageNode) {
     const wem::Model& model = s.stage.document.models[0];
     const u32 clip = edit::ClipOfSequence(s.stage.document, 0, s.sequence);
