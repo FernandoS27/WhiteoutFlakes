@@ -270,7 +270,8 @@ public:
         return blendMs_;
     }
     void SetBlendMs(u32 ms) {
-        blendMs_ = ms < kBlendMsMax ? ms : kBlendMsMax;
+        // Past the field's top it is the whole animation (P4, `edit::kBlendWhole`).
+        blendMs_ = ms <= kBlendMsMax ? ms : 0xFFFFFFFFu;
     }
     static constexpr u32 kBlendMsMax = 1000;
 
@@ -563,6 +564,10 @@ private:
     /// The Animations workspace's share of `Tick`: the Loop setting, the global
     /// clock, and the pose at the playhead or the playhead following the play.
     void TickTimeline(DocumentState& state, renderer::model::Actor& actor);
+    /// The scene's clock at the timeline's speed while Animations plays, and
+    /// at 1 otherwise (EDIT_MODE_ANIMATION_NEXT_PLAN.md T1). Written only when
+    /// that changes, so whatever sets the scale for itself meanwhile keeps it.
+    void ApplyTimelineSpeed(const Document* doc);
     /// Pose @p actor at the playhead the way the Frames export scrubs (§4.1).
     void PoseAtPlayhead(DocumentState& state, renderer::model::Actor& actor);
     /// The paused timeline's effects, simulated to the playhead: what one
@@ -685,6 +690,8 @@ private:
     bool reportRunning_ = false;
     std::string status_;
     u32 blendMs_ = 0;
+    /// The scene time scale `ApplyTimelineSpeed` last wrote.
+    f32 timelineScale_ = 1.0f;
     /// What `Repose()` hands back with no document open, so the panel and the
     /// overlay still have somewhere to read. Never shown.
     std::unique_ptr<ReposeState> noDocument_;

@@ -220,6 +220,11 @@ void BuildTrailLines(const wem::Node& node, std::span<const Vector3f> points,
 void BuildGhostLinks(const wem::NodeTree& tree, std::span<const Matrix44f> frames,
                      std::span<const u32> nodes, u32 rgba, const NodeViewOptions& view,
                      renderer::SceneOverlay& out);
+/// An outline ghost (EDIT_MODE_ANIMATION_NEXT_PLAN.md P5): @p ends, two
+/// render-space points a line (`edit/ghost_outline.h`), in @p rgba dimmed
+/// further than the links, under the view's depth rule.
+void BuildGhostOutline(std::span<const Vector3f> ends, u32 rgba, const NodeViewOptions& view,
+                       renderer::SceneOverlay& out);
 
 /// @p placement draws the node in a helper's ink: what a profile that holds
 /// only the nodes under it writes it as.

@@ -5,6 +5,7 @@
 #include "edit/timeline_state.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace whiteout::flakes::edit {
 
@@ -85,6 +86,25 @@ GhostTimes GhostTimesAround(std::span<const TrackColumn> columns, u32 ms, u32 co
         ++next;
     for (; next != columns.end() && times.after.size() < count; ++next)
         times.after.push_back(next->ms);
+    return times;
+}
+
+GhostTimes GhostTimesStepped(u32 ms, f32 stepMs, u32 count, u32 durationMs) {
+    GhostTimes times;
+    if (!(stepMs > 0.0f))
+        return times;
+    for (u32 k = 1; k <= count; ++k) {
+        const f64 back = static_cast<f64>(ms) - static_cast<f64>(stepMs) * k;
+        if (back < -0.5)
+            break;
+        times.before.push_back(static_cast<u32>(std::max(0.0, std::round(back))));
+    }
+    for (u32 k = 1; k <= count; ++k) {
+        const f64 ahead = static_cast<f64>(ms) + static_cast<f64>(stepMs) * k;
+        if (ahead > durationMs + 0.5)
+            break;
+        times.after.push_back(std::min(durationMs, static_cast<u32>(std::round(ahead))));
+    }
     return times;
 }
 

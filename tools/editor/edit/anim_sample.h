@@ -64,6 +64,9 @@ struct PoseTime {
     /// end, and not the start the game wraps to (`wem::ClipWindow`). Taken as
     /// set when @ref clip is itself a global loop.
     bool holdLoopEnds = false;
+    /// Blocking (EDIT_MODE_ANIMATION_NEXT_PLAN.md T2): every node transform
+    /// holds its key before, so the timeline plays pose to pose.
+    bool held = false;
 };
 
 /// Whether @p when reads a global loop's end at its end (@ref PoseTime::holdLoopEnds).

@@ -1312,6 +1312,18 @@ void BuildGhostLinks(const wem::NodeTree& tree, std::span<const Matrix44f> frame
     }
 }
 
+void BuildGhostOutline(std::span<const Vector3f> ends, u32 rgba, const NodeViewOptions& view,
+                       renderer::SceneOverlay& out) {
+    // Fainter than the links: a mesh's outline is many more lines.
+    const bool always = view.depth == SkeletonDepth::Always;
+    const u32 ink = Dim(rgba, 0.28f);
+    Pen pen{&out, ToColor(ink),
+            always ? renderer::OverlayDepth::Always : renderer::OverlayDepth::Front,
+            always ? std::nullopt : std::optional<Vector4f>(ToColor(Dim(ink, 0.5f)))};
+    for (usize i = 0; i + 1 < ends.size(); i += 2)
+        pen.Line(ends[i], ends[i + 1]);
+}
+
 void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> frames,
                      const NodeSelection& selection, u32 hovered, const NodeViewOptions& view,
                      renderer::SceneOverlay& out, std::vector<NodeBodyEdge>* edges,

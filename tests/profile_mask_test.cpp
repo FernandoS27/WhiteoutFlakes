@@ -227,6 +227,49 @@ TEST_CASE("a node outside a profile is a helper while one under it is in, and go
     CHECK(wem::MdxGeosetElements(document, 0, kClassic).size() == 1);
 }
 
+TEST_CASE("an IK goal or pole is in no written file and still in the editor", "[profile-mask][ik-goal]") {
+    // EDIT_MODE_ANIMATION_NEXT_PLAN.md K2: the rig calls the FX helper a goal
+    // and the weapon a pole.
+    wem::Document document = Masked();
+    wem::Model& model = document.models.front();
+    const u32 fx = NodeNamed(model, "FX_Hold");
+    const u32 weapon = NodeNamed(model, "Weapon Ref");
+    const u32 hand = NodeNamed(model, "Hand");
+    model.nodes.nodes[fx].rig.role = wem::RigRole::Goal;
+    model.nodes.nodes[weapon].rig.role = wem::RigRole::Pole;
+    for (const wem::ProfileId profile : {kClassic, kReforged}) {
+        const std::vector<wem::NodePresence> presence = wem::NodePresenceIn(model.nodes, profile);
+        CHECK(presence[fx] == wem::NodePresence::Absent);
+        CHECK(presence[weapon] == wem::NodePresence::Absent);
+        CHECK(presence[hand] == wem::NodePresence::Present);
+    }
+    const mdx::Model hd = Export(document, kReforged);
+    CHECK(hd.helpers.empty());
+    CHECK(hd.attachments.empty());
+    CHECK(wem::MdxExportMapOf(document, 0, kReforged).nodeObjectId[fx] == wem::kInvalidIndex);
+    // A written node under a goal keeps it as a placement: the weapon, written
+    // again, under the hand made a goal.
+    model.nodes.nodes[weapon].rig.role = wem::RigRole::None;
+    model.nodes.nodes[hand].rig.role = wem::RigRole::Goal;
+    const std::vector<wem::NodePresence> held = wem::NodePresenceIn(model.nodes, kReforged);
+    CHECK(held[hand] == wem::NodePresence::Placement);
+    CHECK(held[weapon] == wem::NodePresence::Present);
+    model.nodes.nodes[hand].rig.role = wem::RigRole::End;
+    model.nodes.nodes[weapon].rig.role = wem::RigRole::Pole;
+
+    // The editor shows and edits them as any node of the profile.
+    const edit::EditSession session(wem::Document(document), kReforged);
+    CHECK(session.PresenceOf(fx) == wem::NodePresence::Absent); // Out of Reforged's mask, goal or not.
+    CHECK(session.PresenceOf(weapon) == wem::NodePresence::Present);
+
+    // A writer of every node drops them, keys and all, and keeps the rest.
+    wem::Document interchange = document;
+    CHECK(wem::DropAuthoringNodes(interchange) == 2u);
+    CHECK(interchange.models.front().nodes.size() == model.nodes.size() - 2);
+    for (const wem::Node& node : interchange.models.front().nodes.nodes)
+        CHECK_FALSE(wem::IsAuthoringNode(node));
+}
+
 TEST_CASE("a bone left out of a profile hands its skin to the nearest one written", "[profile-mask]") {
     // The body skinned to the hand alone, and the hand and the arm out of
     // Classic: the weapon under them is still in, so both stand in as helpers,

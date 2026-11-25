@@ -513,8 +513,13 @@ void CancelKeyDrag(wem::Document& document, u32 model, const KeyDrag& drag);
 // by a cosine, 1 at the playhead and 0 at the window's edges, and nothing
 // outside the window is touched.
 
+/// Blend over the whole animation (EDIT_MODE_ANIMATION_NEXT_PLAN.md P4): a
+/// half-width past any clip, where every key takes the drag whole.
+inline constexpr u32 kBlendWhole = 0xFFFFFFFFu;
+
 /// The weight a key @p ms away takes from a drag at @p centreMs: `½(1 + cos(π
-/// |ms − centre| / halfMs))`, and 0 at and past the edges.
+/// |ms − centre| / halfMs))`, and 0 at and past the edges; 1 everywhere for
+/// `kBlendWhole`.
 f32 BlendWeight(u32 ms, u32 centreMs, u32 halfMs);
 
 /// A gizmo delta taken by @p weight: its turn slerped from none, its step
@@ -808,14 +813,8 @@ void OffsetKeyValues(wem::Document& document, u32 model, u32 clip, std::span<con
 // its EventObject's KEVT. It is named as a key is, by its owner and its whole
 // millisecond; two at one time on one node under one name are one event, as the
 // export writes them once. None of these detaches the clip: an event's time is
-// the clip's own already, and it has no curve to hold at the edges.
-
-struct EventRef {
-    u32 node = wem::kInvalidNode;
-    u32 ms = 0;
-    bool operator==(const EventRef&) const = default;
-    auto operator<=>(const EventRef&) const = default;
-};
+// the clip's own already, and it has no curve to hold at the edges. `EventRef` is
+// in `edit/anim_keys.h`.
 
 /// The times @p node fires in @p clip, in whole milliseconds, ascending, once each.
 std::vector<u32> EventTimes(const wem::Document& document, u32 clip, u32 node);

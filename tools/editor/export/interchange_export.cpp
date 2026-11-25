@@ -15,6 +15,7 @@
 #include <whiteout/models/cross/m2_wc3_sequences.h>
 #include <whiteout/models/wem/anim/crossing.h>
 #include <whiteout/models/wem/anim/stage_bake.h>
+#include <whiteout/models/wem/nodes/presence.h>
 #include <whiteout/models/wem/physics/cloth_bake.h>
 #include <whiteout/models/wem/physics/crossing.h>
 #include <whiteout/models/wem/physics/soft_bake.h>
@@ -200,6 +201,10 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
     }
     progress.Begin(io::ExportStage::Preparing);
     wem::BakeStages(document, wem::ProfileId::Generic, &bakeHooks, report.diagnostics);
+    // These formats write every node, so an IK goal or pole, which no file
+    // holds, leaves here once the stages that read it are keys
+    // (EDIT_MODE_ANIMATION_NEXT_PLAN.md K2).
+    wem::DropAuthoringNodes(document);
     // No reader runs cloth: a cloth baked in full detail goes as bones made from
     // its drivers, and the cage is not drawn (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md
     // §10.6).

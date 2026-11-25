@@ -73,6 +73,22 @@ RigEdit SetRig(wem::Model& model, std::span<const u32> nodes, RigField field, u3
     return edit;
 }
 
+RigEdit SetTwistShare(wem::Model& model, std::span<const u32> nodes, f32 share) {
+    RigEdit edit;
+    wem::NodeTree& tree = model.nodes;
+    for (const u32 node : nodes) {
+        if (node >= tree.size() || tree.nodes[node].rig.role != wem::RigRole::Twist ||
+            tree.nodes[node].rig.twistShare == share)
+            continue;
+        wem::NodeRig rig = tree.nodes[node].rig;
+        rig.twistShare = share;
+        edit.before.emplace_back(node, tree.nodes[node].rig);
+        edit.after.emplace_back(node, rig);
+        tree.nodes[node].rig = rig;
+    }
+    return edit;
+}
+
 RigEdit DetectAgain(wem::Document& document, u32 model) {
     RigEdit edit;
     if (model >= document.models.size())

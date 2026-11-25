@@ -79,6 +79,13 @@ constexpr ViewRowInfo kInfo[] = {
     {M::Show, "effects.shapes", 2, false, 0, false, 7},
     {M::Show, "effects.flight_lines", 1, false, 0, false, 6},
     {M::Show, "effects.sweep", 1, false, 0, false, 6},
+    {M::Show, "edit.wheel.animate.trail", 1, true, 0, false, 8},
+    // Off and 1 to 4 (`kMaxGhostPoses`).
+    {M::Show, "viewport.show.ghosts", 5, true, 0, false, 8},
+    {M::Show, "viewport.show.ghost_every", 4, true, 0, false, 8},
+    {M::Show, "viewport.show.ghost_style", 3, true, 0, false, 8},
+    {M::Show, "edit.wheel.animate.pips", 1, true, 0, false, 8},
+    {M::Show, "edit.wheel.animate.ring", 1, true, 0, false, 8},
 
     {M::Wheel, "edit.show.detail", 2, true, 0, false, 0},
     {M::Wheel, "edit.show.hierarchy", 0, true, 0, false, 0},
@@ -130,10 +137,13 @@ constexpr ViewRow kMaterials[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::DebugViews
 // it is drawn on. Its camera is its own, and perspective.
 constexpr ViewRow kEffects[] = {R::Perspective, R::ViewCube,    R::Backdrop, R::Grid,
                                 R::Lenses,      R::FlightLines, R::Sweep,    R::GizmoShapes};
-// A model camera keyed by moving the view through it, under the cameras.
-constexpr ViewRow kAnimations[] = {R::Perspective, R::Orthographic, R::Cameras,   R::AutoCamera, R::ViewCube,
-                                   WDX_SURFACE_ROWS, R::Grid,         R::Particles, R::Ribbons,    R::Events,
-                                   R::Geosets,     R::NodeKinds,    R::Names,     R::Depth,      WDX_EMPHASIS_ROWS};
+// A model camera keyed by moving the view through it, under the cameras. The
+// posing aids after the rig's own rows.
+constexpr ViewRow kAnimations[] = {R::Perspective, R::Orthographic, R::Cameras,     R::AutoCamera, R::ViewCube,
+                                   WDX_SURFACE_ROWS, R::Grid,         R::Particles,   R::Ribbons,    R::Events,
+                                   R::Geosets,     R::NodeKinds,    R::Names,       R::Depth,      R::MotionTrail,
+                                   R::Ghosts,      R::GhostEvery,   R::GhostStyle,  R::ChannelPips, R::KeyedRing,
+                                   WDX_EMPHASIS_ROWS};
 constexpr ViewRow kWorkshop[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Grid,   R::Particles,
                                  R::Ribbons,    R::Events,        R::Geosets};
 

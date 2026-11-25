@@ -79,6 +79,14 @@ enum class ViewRow : u8 {
     GizmoShapes,
     FlightLines, ///< A StarCraft II trail's: every k-th segment's flight.
     Sweep,       ///< ... and the space it takes over a span.
+    // Animations' posing aids (EDIT_MODE_ANIMATION_NEXT_PLAN.md P5), which
+    // its wheel's Animate ▸ repeats.
+    MotionTrail,
+    Ghosts,     ///< Ghost poses: off, or 1 to 4 each way.
+    GhostEvery, ///< At the keys, or every 1, 2 or 5 of the timeline's steps.
+    GhostStyle, ///< Bones, the mesh's outline, or both.
+    ChannelPips,
+    KeyedRing,
     // ---- On the wheel alone (§8.3): how loudly the rig reads round the selection.
     Detail,
     Hierarchy,

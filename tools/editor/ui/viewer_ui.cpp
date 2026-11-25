@@ -1,4 +1,5 @@
 #include "ui/viewer_ui.h"
+#include "edit/anim_channels.h"
 #include "edit/drawn_file.h"
 #include "edit/edit_units.h"
 #include "edit/effect_edits.h"
@@ -41,6 +42,7 @@
 #include "edit/mesh_pose.h"
 #include "edit/mesh_stats.h"
 #include "edit/auto_ik.h"
+#include "edit/repose_ik.h"
 #include "edit/node_commands.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
@@ -379,6 +381,17 @@ void ViewerUI::BuildFrame() {
         ctx_.multicopyKeysRequested = false;
     }
     createKey_.Build();
+    // A dope sheet row's Open in Curve Editor (EDIT_MODE_ANIMATION_NEXT_PLAN.md T3).
+    if (ctx_.curveChannelRequested != ~0u) {
+        if (const edit::EditSession* session = ctx_.app.Edit().Session()) {
+            const wem::Model& model = session->Document().models[session->ModelIndex()];
+            if (const wem::AnimChannel* channel = model.animChannels.find(ctx_.curveChannelRequested)) {
+                const edit::TrackRow row = edit::RowOfChannel(session->Document(), session->ModelIndex(), *channel);
+                curveEditor_.OpenTool(std::span<const edit::TrackRow>(&row, 1));
+            }
+        }
+        ctx_.curveChannelRequested = ~0u;
+    }
     // Copy and Paste in Nodes and Mesh, asked for by their keys or the wheel
     // this frame.
     if (ctx_.clipCopyRequested) {
@@ -1033,6 +1046,12 @@ void ViewerUI::HandleShortcuts() {
             ctx_.createKeyRequested = true;
         if (Pressed(Hotkey::MulticopyKeys) && !session->Selection().Empty())
             ctx_.multicopyKeysRequested = true;
+        if (Pressed(Hotkey::Tween) && !session->Selection().Empty())
+            ctx_.tweenRequested = true;
+        if (Pressed(Hotkey::MirrorDrag))
+            session->Gizmo().mirrorDrag = !session->Gizmo().mirrorDrag;
+        if (Pressed(Hotkey::SteppedPreview))
+            session->Timeline().stepped = !session->Timeline().stepped;
         if (Pressed(Hotkey::GoToStart))
             animationTimeline_.GoToStart();
         else if (Pressed(Hotkey::GoToEnd))

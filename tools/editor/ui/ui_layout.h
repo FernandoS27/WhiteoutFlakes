@@ -63,6 +63,18 @@ struct TimelineRows {
 };
 TimelineRows TimelineRowHeights();
 
+/// The Animations timeline's dope sheet (EDIT_MODE_ANIMATION_NEXT_PLAN.md T3):
+/// the rows it shows in place of the track bar's keys — `TimelineState::rows`,
+/// held to what fits a third of the window — and a row's height. No rows is
+/// the bar.
+struct DopeStripRows {
+    u32 rows = 0;
+    f32 row = 0.0f;
+};
+DopeStripRows DopeStripHeights(const ViewerApp& app);
+/// The whole strip: the timeline's rows, the keys traded for the dope sheet's.
+f32 TimelineStripHeight(const ViewerApp& app);
+
 /// Anim Layers' strip (ui/layer_strip.h): its transport, its ruler, and one
 /// row a bar — the output, the main and each layer — from three rows to as
 /// many as fit a third of the window.

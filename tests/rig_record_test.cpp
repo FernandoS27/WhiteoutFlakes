@@ -162,6 +162,12 @@ TEST_CASE("a rig record round-trips through a .wem", "[rig][record]") {
         rig.ridesSource = static_cast<wem::RigSource>((n + 2) % 6);
         rig.twistShare = 0.125f * static_cast<f32>(n);
     }
+    // And the two roles past the fourteen: an IK goal and its pole
+    // (EDIT_MODE_ANIMATION_NEXT_PLAN.md K2).
+    tree.nodes[weapon == 0 ? 1 : 0].rig.role = wem::RigRole::Goal;
+    tree.nodes[weapon == 2 ? 3 : 2].rig.role = wem::RigRole::Pole;
+    CHECK(std::string(wem::ToString(wem::RigRole::Goal)) == "goal");
+    CHECK(std::string(wem::ToString(wem::RigRole::Pole)) == "pole");
 
     wem::Writer writer;
     const std::vector<u8> bytes = writer.write(document);

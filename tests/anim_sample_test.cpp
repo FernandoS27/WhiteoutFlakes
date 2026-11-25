@@ -424,6 +424,33 @@ TEST_CASE("the sampler reads a clip the way the renderer reads its export", "[an
     }
 }
 
+TEST_CASE("a held pose between keys is the key before, on every channel", "[anim][stepped]") {
+    // EDIT_MODE_ANIMATION_NEXT_PLAN.md T2: the blocking preview reads each
+    // track held whatever its controller says.
+    mdx::Model model = ThreeWindows();
+    KeyBone(model, 0, mdx::InterpolationType::Hermite, {2000, 2400, 2700, 3000}, 11);
+    const wem::Document document = Import(model);
+    const u32 b = ClipNamed(document, "B");
+    for (const auto& [between, key] : {std::pair{200u, 0u}, std::pair{550u, 400u}, std::pair{999u, 700u}}) {
+        INFO(between << " ms holds the key at " << key);
+        edit::PoseTime held{b, between, static_cast<i32>(between)};
+        held.held = true;
+        const edit::NodePose at = edit::PoseNodes(document, 0, held);
+        const edit::NodePose keyed = edit::PoseNodes(document, 0, edit::PoseTime{b, key, static_cast<i32>(key)});
+        const edit::NodePose smooth =
+            edit::PoseNodes(document, 0, edit::PoseTime{b, between, static_cast<i32>(between)});
+        f32 apart = 0.0f;
+        f32 moved = 0.0f;
+        for (u32 r = 0; r < 4; ++r)
+            for (u32 c = 0; c < 4; ++c) {
+                apart = std::max(apart, std::abs(at.frame[0].data[r][c] - keyed.frame[0].data[r][c]));
+                moved = std::max(moved, std::abs(smooth.frame[0].data[r][c] - keyed.frame[0].data[r][c]));
+            }
+        CHECK(apart < 1e-5f);
+        CHECK(moved > 1e-3f); // Not held, the curve has moved on.
+    }
+}
+
 // ---------------------------------------------------------------------------
 // The rig: PoseAt against MdxHierarchy, every don't-inherit flag
 // ---------------------------------------------------------------------------

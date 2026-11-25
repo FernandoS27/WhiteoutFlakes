@@ -108,4 +108,12 @@ StageEdit RemoveSource(wem::Document& document, u32 model, u32 index, u32 id);
 /// its end, as Auto IK finds the limbs.
 StageEdit AddIkFromRig(wem::Document& document, u32 model, const char* goalName);
 
+/// The same for the one limb @p node is a joint of (EDIT_MODE_ANIMATION_NEXT_PLAN.md
+/// K3): a goal at its End, and with @p pole a pole beside its Lower, out the
+/// way it bends at rest by half the limb's length. Both are helpers the rig
+/// calls Goal and Pole. Empty when the record names no limb there, or a stage
+/// drives it already.
+StageEdit AddIkForLimb(wem::Document& document, u32 model, u32 node, bool pole, const char* goalName,
+                       const char* poleName);
+
 } // namespace whiteout::flakes::edit

@@ -19,17 +19,31 @@
 // ============================================================================
 
 #include "edit/auto_ik.h"
+#include "edit/dope_rows.h"
+#include "edit/ghost_outline.h"
+#include "edit/ik_goals.h"
+#include "edit/ik_hold.h"
+#include "edit/pose_stage_edits.h"
+#include "io/file_content_provider.h"
 #include "edit/anim_pose.h"
+#include "edit/anim_tween.h"
 #include "edit/anim_curves.h"
 #include "edit/anim_edits.h"
 #include "edit/anim_sample.h"
 #include "edit/edit_session.h"
+#include "edit/foot_pivots.h"
+#include "edit/pose_library.h"
 #include "edit/repose_edits.h"
+#include "edit/repose_ik.h"
+#include "edit/rig_edits.h"
 #include "edit/timeline_state.h"
+#include "edit/twist_shares.h"
 
 #include <whiteout/models/mdx/structures.h>
+#include <whiteout/models/wem/anim/pose_stage.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/reflect_bytes.h>
+#include <whiteout/models/wem/rigging/followers.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -37,6 +51,7 @@
 #include <algorithm>
 #include <span>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -44,6 +59,7 @@
 #include <iterator>
 #include <map>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -1211,6 +1227,44 @@ TEST_CASE("an Auto IK reach lands the End and holds its rotation", "[anim][auto-
     CHECK(changed == expected);
 }
 
+TEST_CASE("a limb stage poses the leg as the drag's reach does", "[anim][auto-ik][limb-setup]") {
+    // EDIT_MODE_ANIMATION_NEXT_PLAN.md K1: one setup for the drag and the stage.
+    edit::EditSession session = BipedSession();
+    const u32 stand = ClipNamed(session.Document(), "Stand");
+    const BipedNodes b(session.Document());
+    const edit::PoseTime when{stand, 300, 300};
+    const wem::Document before = session.Document();
+    const edit::NodePose press = edit::PoseNodes(before, 0, when);
+    const Vector3f step{4, 0, 6};
+    Apply(session, Plan(session, {b.lFoot}, edit::TransformTool::Move, when), Matrix44f::translation(step));
+    const edit::NodePose dragged = edit::PoseNodes(session.Document(), 0, when);
+
+    // The same goal, as a stage: a helper standing where the drag sent the foot.
+    wem::Document staged = before;
+    wem::Model& model = staged.models[0];
+    wem::Node goal;
+    goal.name = "goal";
+    goal.kind = wem::NodeKind::Helper;
+    goal.pivot = Origin(press.frame[b.lFoot]) + step;
+    const u32 helper = model.nodes.add(goal);
+    wem::PoseStage stage;
+    stage.id = 1;
+    stage.name = "leg";
+    stage.kind = wem::StageKind::LimbIk;
+    stage.driven = {b.lThigh, b.lKnee, b.lFoot};
+    stage.targets = {helper};
+    model.poseStages.push_back(stage);
+    const edit::NodePose played = edit::PoseNodes(staged, 0, when);
+    f32 worstPlace = 0.0f, worstTurn = 0.0f;
+    for (const u32 joint : {b.lThigh, b.lKnee, b.lFoot}) {
+        worstPlace = std::max(worstPlace, (Origin(played.frame[joint]) - Origin(dragged.frame[joint])).length());
+        worstTurn = std::max(worstTurn, DegreesApart(WorldTurn(played.frame[joint]), WorldTurn(dragged.frame[joint])));
+    }
+    INFO("worst place " << worstPlace << ", worst turn " << worstTurn << " deg");
+    CHECK(worstPlace < 1e-3f);
+    CHECK(worstTurn < 0.01f);
+}
+
 TEST_CASE("an Auto IK swivel swings the knee and keeps the foot", "[anim][auto-ik]") {
     edit::EditSession session = BipedSession();
     const u32 stand = ClipNamed(session.Document(), "Stand");
@@ -2356,4 +2410,1031 @@ TEST_CASE("an explicit rig's key lands where the gizmo put it, on a channel its 
         REQUIRE(written != nullptr);
         CHECK(written->times.back() == Approx(1.0f));
     }
+}
+
+// ---- Tween (EDIT_MODE_ANIMATION_NEXT_PLAN.md P1) -------------------------------------
+
+namespace {
+
+/// The key of @p track at @p ms, its index, or none.
+std::optional<usize> KeyIndexAt(const wem::SubTrack& track, u32 ms) {
+    for (usize k = 0; k < track.times.size(); ++k)
+        if (std::lround(track.times[k] * 1000.0f) == static_cast<long>(ms))
+            return k;
+    return std::nullopt;
+}
+
+} // namespace
+
+TEST_CASE("Tween keys a breakdown part of the way between the keys either side", "[anim][tween]") {
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 stand = ClipNamed(document, "Stand");
+    const u32 root = NodeNamed(document, "root");
+    const wem::SubTrack* before = TrackOf(document, stand, root, edit::kTrsRotation);
+    REQUIRE(before != nullptr);
+    const Quaternion a = Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 0.6f);
+    const Quaternion b = Quaternion::from_axis_angle(Vector3f{0.3f, 0.8f, 0.52f}.normalized(), 1.1f);
+    const f32 apart = DegreesApart(a, b);
+    const std::vector<u32> nodes{root};
+
+    // Halfway: the slerp's half, as far from each key.
+    const wem::Document start = document;
+    edit::TweenCount count;
+    REQUIRE(session.Commit(edit::TweenKeys(document, 0, stand, nodes, edit::kTrsRotation, 500, 0.5f, &count)));
+    CHECK(count.written == 1u);
+    CHECK(count.skipped == 0u);
+    const wem::SubTrack* half = TrackOf(document, stand, root, edit::kTrsRotation);
+    REQUIRE(half != nullptr);
+    const std::optional<usize> at = KeyIndexAt(*half, 500);
+    REQUIRE(at.has_value());
+    const Quaternion mid = ValueAt<Quaternion>(*half, *at);
+    CHECK(DegreesApart(mid, a) == Approx(apart * 0.5f).margin(0.01));
+    CHECK(DegreesApart(mid, b) == Approx(apart * 0.5f).margin(0.01));
+    // One entry, which undoes to the byte.
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), start));
+
+    // Past the second key by a fifth of the turn.
+    REQUIRE(session.Commit(edit::TweenKeys(document, 0, stand, nodes, edit::kTrsRotation, 500, 1.2f)));
+    const wem::SubTrack* over = TrackOf(document, stand, root, edit::kTrsRotation);
+    const Quaternion past = ValueAt<Quaternion>(*over, *KeyIndexAt(*over, 500));
+    CHECK(DegreesApart(past, b) == Approx(apart * 0.2f).margin(0.01));
+    CHECK(DegreesApart(past, a) == Approx(apart * 1.2f).margin(0.01));
+}
+
+TEST_CASE("Tween skips a channel keyed on one side, and a key at the time keeps its tangents", "[anim][tween]") {
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 plain = NodeNamed(document, "plain");
+    const std::vector<u32> nodes{plain};
+
+    // At the clip's last key there is nothing after it.
+    edit::TweenCount count;
+    const edit::AnimEdit none = edit::TweenKeys(document, 0, walk, nodes, edit::kTrsTranslation, 1000, 0.5f, &count);
+    CHECK(none.empty());
+    CHECK(count.skipped == 1u);
+    CHECK(count.written == 0u);
+
+    // The Hermite key at 600 ms between 0 and 1000: its value moves, its own
+    // tangents stay.
+    const wem::SubTrack* was = TrackOf(document, walk, plain, edit::kTrsTranslation);
+    REQUIRE(was != nullptr);
+    REQUIRE(was->interp == wem::Interpolation::Hermite);
+    const usize k = *KeyIndexAt(*was, 600);
+    const Vector3f first = ValueAt<Vector3f>(*was, *KeyIndexAt(*was, 0));
+    const Vector3f last = ValueAt<Vector3f>(*was, *KeyIndexAt(*was, 1000));
+    const Vector3f in = ValueAt<Vector3f>(*was, k, 1);
+    const Vector3f out = ValueAt<Vector3f>(*was, k, 2);
+    const usize keys = was->times.size();
+    REQUIRE(session.Commit(edit::TweenKeys(document, 0, walk, nodes, edit::kTrsTranslation, 600, 0.25f)));
+    const wem::SubTrack* now = TrackOf(document, walk, plain, edit::kTrsTranslation);
+    CHECK(now->times.size() == keys);
+    const usize j = *KeyIndexAt(*now, 600);
+    const Vector3f want = first + (last - first) * 0.25f;
+    CHECK((ValueAt<Vector3f>(*now, j) - want).length() < 1e-4f);
+    CHECK((ValueAt<Vector3f>(*now, j, 1) - in).length() < 1e-5f);
+    CHECK((ValueAt<Vector3f>(*now, j, 2) - out).length() < 1e-5f);
+}
+
+// ---- Followers, foot roll, mirror drag, head hold, Blend whole -------------------
+// EDIT_MODE_ANIMATION_NEXT_PLAN.md K5, K6, K7 and P4.
+
+namespace {
+
+/// Staged() with a left foot that has a sole: a heel at x -3, a toe tip at 9,
+/// all on the ground, weighted to the foot and its toe, and an instep above.
+mdx::Model SoledStaged() {
+    mdx::Model model = Staged();
+    mdx::Geoset foot = model.geosets[0];
+    foot.lodName = "foot";
+    foot.vertexPositions = {Vector3f{-3, 10, 0}, Vector3f{3, 8, 0},  Vector3f{3, 12, 0},
+                            Vector3f{9, 10, 0},  Vector3f{0, 10, 6}, Vector3f{6, 10, 3}};
+    foot.vertexNormals.assign(foot.vertexPositions.size(), Vector3f{0, 0, 1});
+    foot.textureCoordinateSets = {std::vector<Vector2f>(foot.vertexPositions.size(), Vector2f{0, 0})};
+    foot.faces = {0, 1, 4, 0, 4, 2, 1, 3, 5, 5, 3, 2};
+    // The heel, the sides and the instep ride the foot (bone 4), the tip and
+    // the ball's top the toe (bone 5).
+    foot.vertexGroups = {0, 0, 0, 1, 0, 1};
+    foot.matrixGroups = {1, 1};
+    foot.matrixIndices = {4, 5};
+    model.geosets.push_back(foot);
+    return model;
+}
+
+/// Biped() with a neck and a head on the chest.
+mdx::Model HeadedBiped() {
+    mdx::Model model = Biped();
+    const u32 chest = 8;
+    const u32 neck = static_cast<u32>(model.bones.size());
+    mdx::Bone bone;
+    bone.node = MakeNode("neck_bind_jnt", neck, chest);
+    model.bones.push_back(bone);
+    model.pivotPoints.push_back(Vector3f{0, 0, 95});
+    bone.node = MakeNode("bone_head", neck + 1, neck);
+    model.bones.push_back(bone);
+    model.pivotPoints.push_back(Vector3f{0, 0, 100});
+    return model;
+}
+
+/// Of the two turns about @p axis by @p radians either way round @p pivot,
+/// the one that lifts @p point.
+Matrix44f Lifting(const Vector3f& axis, f32 radians, const Vector3f& pivot, const Vector3f& point) {
+    const Matrix44f a = edit::TurnAboutPoint(Quaternion::from_axis_angle(axis, radians), pivot);
+    const Matrix44f b = edit::TurnAboutPoint(Quaternion::from_axis_angle(axis, -radians), pivot);
+    return ::whiteout::transform_point(point, a).z > ::whiteout::transform_point(point, b).z ? a : b;
+}
+
+} // namespace
+
+TEST_CASE("a reach on a rig whose clips never turn its twist bones keys what it did before",
+          "[anim][auto-ik][twist]") {
+    edit::EditSession session = SessionOf(Staged());
+    const wem::Document& document = session.Document();
+    const u32 upper = NodeNamed(document, "L_upr_arm_bind_jnt");
+    const u32 lower = NodeNamed(document, "L_lwr_arm_bind_jnt");
+    const u32 hand = NodeNamed(document, "bone_hand_left");
+    const std::vector<f32>& shares = edit::TwistShares(session);
+    CHECK(std::all_of(shares.begin(), shares.end(), [](f32 s) { return s == 0.0f; }));
+    const u32 stand = ClipNamed(document, "Stand");
+    const edit::PoseTime when{stand, 300, 300};
+    const wem::Document before = session.Document();
+    edit::AutoIkDrag drag = Plan(session, {hand}, edit::TransformTool::Move, when);
+    drag.twistShares = shares;
+    Apply(session, drag, Matrix44f::translation(Vector3f{3, -2, 4}));
+    auto changed = Changed(before, session.Document(), stand);
+    std::sort(changed.begin(), changed.end());
+    std::vector<std::pair<u32, u8>> expected = {
+        {upper, edit::kTrsRotation}, {lower, edit::kTrsRotation}, {hand, edit::kTrsRotation}};
+    std::sort(expected.begin(), expected.end());
+    CHECK(changed == expected);
+}
+
+TEST_CASE("a hand turned about the forearm spreads its twist over the twist bones", "[anim][auto-ik][twist]") {
+    edit::EditSession session = SessionOf(Staged());
+    const wem::Document& document = session.Document();
+    const wem::NodeTree& tree = document.models[0].nodes;
+    const u32 lower = NodeNamed(document, "L_lwr_arm_bind_jnt");
+    const u32 twist1 = NodeNamed(document, "L_lwr_arm_twist_01_bind_jnt");
+    const u32 twist2 = NodeNamed(document, "L_lwr_arm_twist_02_bind_jnt");
+    const u32 hand = NodeNamed(document, "bone_hand_left");
+    REQUIRE(tree.nodes[twist1].rig.role == wem::RigRole::Twist);
+    REQUIRE(tree.nodes[twist2].rig.role == wem::RigRole::Twist);
+    // Shares set on the bones win over the clips' (which show none here).
+    wem::Model& model = session.Document().models[0];
+    const u32 first[] = {twist1};
+    const u32 second[] = {twist2};
+    REQUIRE(session.Commit(edit::SetTwistShare(model, first, 1.0f / 3.0f)));
+    REQUIRE(session.Commit(edit::SetTwistShare(model, second, 2.0f / 3.0f)));
+    const std::vector<f32> shares = edit::TwistShares(session);
+    CHECK(shares[twist1] == Approx(1.0f / 3.0f));
+    CHECK(shares[twist2] == Approx(2.0f / 3.0f));
+
+    const u32 stand = ClipNamed(document, "Stand");
+    const edit::PoseTime when{stand, 300, 300};
+    const edit::NodePose press = edit::PoseNodes(document, 0, when);
+    const Vector3f along = (Origin(press.frame[hand]) - Origin(press.frame[lower])).normalized();
+    const Quaternion turned =
+        (Quaternion::from_axis_angle(along, 1.5707963f) * WorldTurn(press.frame[hand])).normalized();
+    const wem::Document before = session.Document();
+    edit::AutoIkDrag drag = Plan(session, {hand}, edit::TransformTool::Move, when);
+    drag.twistShares = shares;
+    drag.endOrientation = turned;
+    Apply(session, drag, Matrix44f::translation(Vector3f{1, 0, 1}));
+    const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+    CHECK((Origin(after.frame[hand]) - (Origin(press.frame[hand]) + Vector3f{1, 0, 1})).length() < 0.01f);
+    CHECK(DegreesApart(WorldTurn(after.frame[hand]), turned) < 0.01f);
+    // Both twist bones keyed, a third and two thirds of the hand's twist.
+    const std::optional<edit::Limb> arm = edit::LimbOf(tree, hand);
+    REQUIRE(arm);
+    const std::vector<Matrix44f> rest = wem::RestFrames(tree);
+    const f32 whole = wem::ForearmTwist(after.frame, rest, *arm, hand);
+    CHECK(std::abs(whole) > 1.4f);
+    CHECK(wem::ForearmTwist(after.frame, rest, *arm, twist1) == Approx(whole / 3.0f).margin(0.01));
+    CHECK(wem::ForearmTwist(after.frame, rest, *arm, twist2) == Approx(whole * 2.0f / 3.0f).margin(0.01));
+    const auto changed = Changed(before, session.Document(), stand);
+    for (const u32 twist : {twist1, twist2})
+        CHECK(std::find(changed.begin(), changed.end(), std::make_pair(twist, edit::kTrsRotation)) != changed.end());
+}
+
+TEST_CASE("a foot rolls about its toe tip, its ball and its heel, and the leg follows",
+          "[anim][auto-ik][foot-roll]") {
+    edit::EditSession session = SessionOf(SoledStaged());
+    const wem::Document& document = session.Document();
+    const wem::NodeTree& tree = document.models[0].nodes;
+    const u32 foot = NodeNamed(document, "bone_leg_left");
+    const u32 toe = NodeNamed(document, "L_leg_04_bind_jnt");
+    REQUIRE(tree.nodes[toe].rig.role == wem::RigRole::Toe);
+    REQUIRE(edit::ToeOf(tree, foot) == toe);
+    const std::optional<edit::FootPivots> pivots = edit::FootPivotsOf(document, 0, foot);
+    REQUIRE(pivots);
+    const u32 stand = ClipNamed(document, "Stand");
+    const edit::PoseTime when{stand, 300, 300};
+    const edit::NodePose press = edit::PoseNodes(document, 0, when);
+    const Vector3f heel = edit::PivotAt(tree, press.frame, foot, pivots->heel);
+    const Vector3f ball = edit::PivotAt(tree, press.frame, foot, pivots->ball);
+    const Vector3f tip = edit::PivotAt(tree, press.frame, foot, pivots->toe);
+    CHECK((heel - Vector3f{-3, 10, 0}).length() < 1e-3f);
+    CHECK((ball - Vector3f{6, 10, 0}).length() < 1e-3f);
+    CHECK((tip - Vector3f{9, 10, 0}).length() < 1e-3f);
+    const wem::Document unrolled = session.Document();
+    constexpr f32 k30 = 0.5235988f;
+
+    SECTION("about the toe tip: the tip stays and the ankle travels its arc") {
+        edit::AutoIkDrag drag;
+        drag.when = when;
+        REQUIRE(edit::PlanFootRoll(tree, drag, foot, tip, false));
+        const Matrix44f delta = Lifting(Vector3f{0, 1, 0}, k30, tip, heel);
+        Apply(session, drag, delta);
+        const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+        CHECK((edit::PivotAt(tree, after.frame, foot, pivots->toe) - tip).length() < 0.01f);
+        CHECK((Origin(after.frame[foot]) - ::whiteout::transform_point(Origin(press.frame[foot]), delta)).length() <
+              0.01f);
+        LengthsKept(tree, press, after);
+    }
+    SECTION("at the ball with the toes held, the toe keeps its world turn") {
+        edit::AutoIkDrag drag;
+        drag.when = when;
+        REQUIRE(edit::PlanFootRoll(tree, drag, foot, ball, true));
+        Apply(session, drag, Lifting(Vector3f{0, 1, 0}, k30, ball, heel));
+        const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+        CHECK((edit::PivotAt(tree, after.frame, foot, pivots->ball) - ball).length() < 0.01f);
+        CHECK(DegreesApart(WorldTurn(after.frame[toe]), WorldTurn(press.frame[toe])) < 0.1f);
+        LengthsKept(tree, press, after);
+    }
+    SECTION("a roll the leg cannot follow stops short and stretches nothing") {
+        // Down about the heel: the ankle drops past what the near-straight
+        // leg can reach.
+        edit::AutoIkDrag drag;
+        drag.when = when;
+        REQUIRE(edit::PlanFootRoll(tree, drag, foot, heel, false));
+        const Matrix44f lift = Lifting(Vector3f{0, 1, 0}, k30, heel, tip);
+        const Matrix44f down = edit::TurnAboutPoint(wem::FromMatrix(lift).rotation.normalized().inverse(), heel);
+        wem::Document& doc = session.Document();
+        const edit::KeyDrag keys = edit::BeginKeyDrag(doc, 0, stand);
+        bool reached = true;
+        REQUIRE(edit::ApplyAutoIk(doc, 0, keys, drag, down, 0, &reached));
+        CHECK_FALSE(reached);
+        LengthsKept(tree, press, edit::PoseNodes(doc, 0, when));
+        edit::CancelKeyDrag(doc, 0, keys);
+    }
+    SECTION("a drag taken back to the press gives back the press") {
+        edit::AutoIkDrag drag;
+        drag.when = when;
+        REQUIRE(edit::PlanFootRoll(tree, drag, foot, tip, false));
+        wem::Document& doc = session.Document();
+        const edit::KeyDrag keys = edit::BeginKeyDrag(doc, 0, stand);
+        REQUIRE(edit::ApplyAutoIk(doc, 0, keys, drag, Lifting(Vector3f{0, 1, 0}, k30, tip, heel)));
+        REQUIRE(edit::ApplyAutoIk(doc, 0, keys, drag, Matrix44f::translation(Vector3f{0, 0, 0})));
+        const edit::NodePose back = edit::PoseNodes(doc, 0, when);
+        for (u32 n = 0; n < tree.size(); ++n) {
+            CAPTURE(tree.nodes[n].name);
+            CHECK((Origin(back.frame[n]) - Origin(press.frame[n])).length() < 1e-3f);
+        }
+        edit::CancelKeyDrag(doc, 0, keys);
+        CHECK(wem::SameReflected(doc, unrolled));
+    }
+}
+
+TEST_CASE("Mirror Drag reaches the partner limb to the reflected place", "[anim][auto-ik][mirror]") {
+    edit::EditSession session = BipedSession();
+    const BipedNodes b(session.Document());
+    const u32 stand = ClipNamed(session.Document(), "Stand");
+    const edit::PoseTime when{stand, 300, 300};
+    const wem::Document before = session.Document();
+    const edit::NodePose press = edit::PoseNodes(before, 0, when);
+    const Vector3f step{4, 2, 6};
+    const std::vector<u32> nodes{b.lFoot};
+
+    SECTION("on, the right foot takes the step seen across the hips") {
+        const edit::AutoIkDrag drag =
+            edit::PlanAutoIk(before, 0, nodes, b.lFoot, edit::TransformTool::Move, 2, when, true, true);
+        REQUIRE(drag.mirrored.size() == 1u);
+        CHECK(drag.mirrored[0].end == b.rFoot);
+        CHECK(std::abs(drag.across.y) > 0.99f);
+        Apply(session, drag, Matrix44f::translation(step));
+        const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+        CHECK((Origin(after.frame[b.lFoot]) - (Origin(press.frame[b.lFoot]) + step)).length() < 0.01f);
+        const Vector3f reflected{step.x, -step.y, step.z};
+        CHECK((Origin(after.frame[b.rFoot]) - (Origin(press.frame[b.rFoot]) + reflected)).length() < 0.01f);
+        LengthsKept(session.Document().models[0].nodes, press, after);
+    }
+    SECTION("off, nothing on the other side is keyed") {
+        Apply(session, Plan(session, nodes, edit::TransformTool::Move, when), Matrix44f::translation(step));
+        for (const auto& [node, kind] : Changed(before, session.Document(), stand))
+            CHECK((node != b.rThigh && node != b.rKnee && node != b.rFoot));
+    }
+}
+
+TEST_CASE("a head planted Always keeps its world turn when the body turns", "[anim][auto-ik][head-hold]") {
+    edit::EditSession session = SessionOf(HeadedBiped());
+    const wem::Document& document = session.Document();
+    const wem::NodeTree& tree = document.models[0].nodes;
+    const u32 pelvis = NodeNamed(document, "pelvis_bind_jnt");
+    const u32 head = NodeNamed(document, "bone_head");
+    REQUIRE(tree.nodes[head].rig.role == wem::RigRole::Head);
+    const u32 stand = ClipNamed(document, "Stand");
+    const edit::PoseTime when{stand, 300, 300};
+    const edit::NodePose press = edit::PoseNodes(document, 0, when);
+    const Matrix44f turn =
+        edit::TurnAboutPoint(Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 0.3490659f), Vector3f{0, 0, 0});
+
+    SECTION("by role, the head turns with the body as before") {
+        Apply(session, Plan(session, {pelvis}, edit::TransformTool::Rotate, when), turn);
+        const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+        CHECK(DegreesApart(WorldTurn(after.frame[head]), WorldTurn(press.frame[head])) == Approx(20.0f).margin(0.1));
+    }
+    SECTION("Always, it holds") {
+        const u32 one[] = {head};
+        REQUIRE(session.Commit(edit::SetRig(session.Document().models[0], one, edit::RigField::Plant,
+                                            static_cast<u32>(wem::RigPlant::Always))));
+        const edit::AutoIkDrag drag = Plan(session, {pelvis}, edit::TransformTool::Rotate, when);
+        CHECK(std::find(drag.turnHolds.begin(), drag.turnHolds.end(), head) != drag.turnHolds.end());
+        Apply(session, drag, turn);
+        const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+        CHECK(DegreesApart(WorldTurn(after.frame[head]), WorldTurn(press.frame[head])) < 0.1f);
+    }
+}
+
+TEST_CASE("Blend over the whole animation moves every key time by the whole drag, the feet held",
+          "[anim][auto-ik][blend]") {
+    edit::EditSession session = BipedSession();
+    wem::Document& document = session.Document();
+    const BipedNodes b(document);
+    const u32 stand = ClipNamed(document, "Stand");
+    // Stand keys the pelvis at 0 and 1000; a third key, up 2, at 500.
+    edit::WriteKey(document, 0, stand, b.pelvis, edit::kTrsTranslation, 500, Bytes(Vector3f{0, 0, 2}),
+                   Bytes(Vector3f{0, 0, 0}));
+    const wem::Document before = document;
+    const wem::NodeTree& tree = document.models[0].nodes;
+    const edit::PoseTime when{stand, 300, 300};
+    const edit::AutoIkDrag drag = Plan(session, {b.pelvis}, edit::TransformTool::Move, when);
+    REQUIRE(drag.action == edit::AutoIkAction::Body);
+    CHECK(edit::BlendWeight(0, 300, edit::kBlendWhole) == 1.0f);
+    Apply(session, drag, Matrix44f::translation(Vector3f{0, 0, -5}), edit::kBlendWhole);
+    for (const u32 ms : {0u, 300u, 500u, 1000u}) {
+        CAPTURE(ms);
+        const edit::PoseTime at{stand, ms, static_cast<i32>(ms)};
+        const edit::NodePose was = edit::PoseNodes(before, 0, at);
+        const edit::NodePose is = edit::PoseNodes(session.Document(), 0, at);
+        CHECK(Origin(is.frame[b.pelvis]).z == Approx(Origin(was.frame[b.pelvis]).z - 5.0f).margin(1e-3));
+        for (const u32 ankle : {b.lFoot, b.rFoot}) {
+            REQUIRE(edit::Planted(tree, ankle, was));
+            CHECK((Origin(is.frame[ankle]) - Origin(was.frame[ankle])).length() < 0.01f);
+        }
+    }
+}
+
+// ---- The pose library (EDIT_MODE_ANIMATION_NEXT_PLAN.md P3) ------------------
+
+TEST_CASE("a saved pose keys back whole and part of the way, each one entry", "[anim][poses]") {
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 stand = ClipNamed(document, "Stand");
+    const u32 root = NodeNamed(document, "root");
+    const Quaternion a = Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 0.6f);
+    const Quaternion b = Quaternion::from_axis_angle(Vector3f{0.3f, 0.8f, 0.52f}.normalized(), 1.1f);
+    const f32 apart = DegreesApart(a, b);
+
+    // Saved at the second key: one entry, which takes the pose away again.
+    const edit::NodePose up = edit::PoseNodes(document, 0, edit::PoseTime{stand, 1000, 1000});
+    REQUIRE(session.Commit(edit::SavePose(document, 0, "up", std::vector<u32>{root}, up)));
+    REQUIRE(document.models[0].poses.size() == 1u);
+    REQUIRE(session.Undo());
+    CHECK(session.Document().models[0].poses.empty());
+    REQUIRE(session.Redo());
+    const wem::SavedPose saved = session.Document().models[0].poses[0];
+    CHECK(saved.nodes == std::vector<u32>{root});
+
+    // At 100 % the root stands as it did at the second key.
+    const wem::Document start = session.Document();
+    REQUIRE(session.Commit(edit::ApplyPose(document, 0, stand, 500, saved, {}, 1.0f, std::nullopt)));
+    const edit::NodePose whole = edit::PoseNodes(document, 0, edit::PoseTime{stand, 500, 500});
+    CHECK(DegreesApart(whole.r[root], b) < 0.01f);
+    CHECK((whole.t[root] - up.t[root]).length() < 1e-4f);
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), start));
+
+    // At 50 % halfway from what 500 showed (the slerp's half) to the pose.
+    REQUIRE(session.Commit(edit::ApplyPose(document, 0, stand, 500, saved, {}, 0.5f, std::nullopt)));
+    const edit::NodePose half = edit::PoseNodes(document, 0, edit::PoseTime{stand, 500, 500});
+    CHECK(DegreesApart(half.r[root], b) == Approx(apart * 0.25f).margin(0.05));
+}
+
+TEST_CASE("a saved pose never appends a channel a node lacks", "[anim][poses]") {
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 stand = ClipNamed(document, "Stand");
+    const u32 grandchild = NodeNamed(document, "grandchild");
+    REQUIRE(edit::TrsChannel(document.models[0], grandchild, edit::kTrsRotation) == nullptr);
+    std::vector<u32> every(document.models[0].nodes.size());
+    for (u32 n = 0; n < every.size(); ++n)
+        every[n] = n;
+    const edit::NodePose at = edit::PoseNodes(document, 0, edit::PoseTime{stand, 1000, 1000});
+    REQUIRE(session.Commit(edit::SavePose(document, 0, "all", every, at)));
+    const edit::AnimEdit keyed =
+        edit::ApplyPose(document, 0, stand, 250, document.models[0].poses[0], {}, 1.0f, std::nullopt);
+    CHECK(keyed.appended.empty());
+    for (const u8 kind : {edit::kTrsTranslation, edit::kTrsRotation, edit::kTrsScale})
+        CHECK(edit::TrsChannel(document.models[0], grandchild, kind) == nullptr);
+}
+
+TEST_CASE("a mirrored saved pose keys the other side, and only that", "[anim][poses]") {
+    edit::EditSession session = BipedSession();
+    wem::Document& document = session.Document();
+    const u32 stand = ClipNamed(document, "Stand");
+    const u32 lThigh = NodeNamed(document, "L_leg_01_bind_jnt");
+    const u32 rThigh = NodeNamed(document, "R_leg_01_bind_jnt");
+    const u32 lFoot = NodeNamed(document, "bone_leg_left");
+    const u32 rFoot = NodeNamed(document, "bone_leg_right");
+    // Both thighs keyed, the left swung forward.
+    const Quaternion still{0, 0, 0, 1};
+    const Quaternion swing = Quaternion::from_axis_angle(Vector3f{0, 1, 0}, 0.5f);
+    edit::WriteKey(document, 0, stand, rThigh, edit::kTrsRotation, 0, Bytes(still), Bytes(still));
+    edit::WriteKey(document, 0, stand, lThigh, edit::kTrsRotation, 0, Bytes(swing), Bytes(still));
+    const edit::NodePose swung = edit::PoseNodes(document, 0, edit::PoseTime{stand, 0, 0});
+    REQUIRE(session.Commit(edit::SavePose(document, 0, "step", std::vector<u32>{lThigh}, swung)));
+    const usize leftKeys = TrackOf(document, stand, lThigh, edit::kTrsRotation)->times.size();
+
+    REQUIRE(session.Commit(edit::ApplyPose(document, 0, stand, 500, document.models[0].poses[0], {}, 1.0f,
+                                           edit::MirrorAxis::Y)));
+    const edit::NodePose is = edit::PoseNodes(document, 0, edit::PoseTime{stand, 500, 500});
+    const Vector3f left = Origin(swung.frame[lFoot]);
+    const Vector3f right = Origin(is.frame[rFoot]);
+    // The right foot stands where the left one did, across Y.
+    CHECK((right - Vector3f{left.x, -left.y, left.z}).length() < 0.01f);
+    CHECK(TrackOf(document, stand, lThigh, edit::kTrsRotation)->times.size() == leftKeys);
+    // Narrowed to the left side, a mirrored pose has nothing to key.
+    CHECK(edit::PoseTargets(document.models[0], document.models[0].poses[0], std::vector<u32>{lThigh},
+                            edit::MirrorAxis::Y)
+              .empty());
+}
+
+// ---- The HD Footman, out of the game's storage (EDIT_MODE_ANIMATION_NEXT_PLAN.md) --
+//
+// The plan's gates on a shipped rig. Hidden, and skipped where no Warcraft III
+// install is found; each prints what it measured for the plan's As built.
+
+namespace {
+
+std::optional<wem::Document> StorageModel(io::FileContentProvider& provider, const std::string& path,
+                                          Wc3ArtTier tier) {
+    provider.SetArtTier(tier);
+    const std::optional<std::vector<u8>> bytes = provider.ReadFile(path);
+    if (!bytes || bytes->empty())
+        return std::nullopt;
+    wem::Result<wem::Document> result =
+        wem::MdxConverter{}.importFromBytes(std::span<const u8>(bytes->data(), bytes->size()));
+    if (!result.ok() || !result.value)
+        return std::nullopt;
+    wem::Document document = std::move(*result.value);
+    for (wem::Model& model : document.models)
+        wem::EnsureRig(model);
+    return document;
+}
+
+std::optional<wem::Document> HdFootman() {
+    io::FileContentProvider provider;
+    provider.SetGame(ProductId::Wc3);
+    if (!provider.HasCasc())
+        return std::nullopt;
+    return StorageModel(provider, "units\\human\\footman\\footman.mdx", Wc3ArtTier::Reforged);
+}
+
+f64 MsSince(std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
+
+/// The Footman's joints by the record, its clips by name, and its height.
+struct Footman {
+    u32 body = wem::kInvalidNode, head = wem::kInvalidNode;
+    u32 lHand = wem::kInvalidNode, rHand = wem::kInvalidNode, lFoot = wem::kInvalidNode, rFoot = wem::kInvalidNode;
+    u32 stand = wem::kInvalidIndex, walk = wem::kInvalidIndex, attack = wem::kInvalidIndex,
+        death = wem::kInvalidIndex;
+    f32 height = 0.0f;
+
+    explicit Footman(const wem::Document& document) {
+        const wem::NodeTree& tree = document.models[0].nodes;
+        const auto end = [&](wem::RigLimb limb, wem::RigSide side) {
+            for (u32 n = 0; n < tree.size(); ++n)
+                if (tree.nodes[n].rig.role == wem::RigRole::End && tree.nodes[n].rig.limb == limb &&
+                    tree.nodes[n].rig.side == side)
+                    return n;
+            return wem::kInvalidNode;
+        };
+        for (u32 n = 0; n < tree.size(); ++n) {
+            if (body == wem::kInvalidNode && tree.nodes[n].rig.role == wem::RigRole::Body)
+                body = n;
+            if (head == wem::kInvalidNode && tree.nodes[n].rig.role == wem::RigRole::Head)
+                head = n;
+        }
+        lHand = end(wem::RigLimb::Arm, wem::RigSide::Left);
+        rHand = end(wem::RigLimb::Arm, wem::RigSide::Right);
+        lFoot = end(wem::RigLimb::Leg, wem::RigSide::Left);
+        rFoot = end(wem::RigLimb::Leg, wem::RigSide::Right);
+        const auto starting = [&](const char* prefix) {
+            for (u32 c = 0; c < document.clips.size(); ++c)
+                if (document.clips[c].model == 0 && document.clips[c].name.rfind(prefix, 0) == 0)
+                    return c;
+            return wem::kInvalidIndex;
+        };
+        stand = starting("Stand");
+        walk = starting("Walk");
+        attack = starting("Attack");
+        death = starting("Death");
+        f32 low = 1e30f, high = -1e30f;
+        for (const Matrix44f& frame : wem::RestFrames(tree)) {
+            low = std::min(low, Origin(frame).z);
+            high = std::max(high, Origin(frame).z);
+        }
+        height = high - low;
+    }
+
+    bool whole() const {
+        return body != wem::kInvalidNode && head != wem::kInvalidNode && lHand != wem::kInvalidNode &&
+               rHand != wem::kInvalidNode && lFoot != wem::kInvalidNode && rFoot != wem::kInvalidNode &&
+               stand != wem::kInvalidIndex && walk != wem::kInvalidIndex && attack != wem::kInvalidIndex &&
+               death != wem::kInvalidIndex;
+    }
+};
+
+std::vector<edit::NodePose> Every33(const wem::Document& document, u32 clip) {
+    std::vector<edit::NodePose> poses;
+    const u32 duration = edit::ClipMs(document.clips[clip]);
+    for (u32 t = 0; t <= duration; t += 33)
+        poses.push_back(edit::PoseNodes(document, 0, edit::PoseTime{clip, t, static_cast<i32>(t)}));
+    return poses;
+}
+
+/// The farthest an End and the largest a Lower's world turn strays from
+/// @p want over @p clip, every 33 ms.
+std::pair<f32, f32> LimbStray(const wem::Document& document, u32 clip, const std::vector<edit::NodePose>& want,
+                              std::span<const u32> ends) {
+    const wem::NodeTree& tree = document.models[0].nodes;
+    f32 move = 0.0f, turn = 0.0f;
+    for (usize i = 0; i < want.size(); ++i) {
+        const u32 t = static_cast<u32>(i) * 33u;
+        const edit::NodePose now = edit::PoseNodes(document, 0, edit::PoseTime{clip, t, static_cast<i32>(t)});
+        for (const u32 end : ends) {
+            move = std::max(move, (Origin(now.frame[end]) - Origin(want[i].frame[end])).length());
+            if (const std::optional<edit::Limb> limb = edit::LimbOf(tree, end))
+                turn = std::max(turn, DegreesApart(WorldTurn(now.frame[limb->lower]),
+                                                   WorldTurn(want[i].frame[limb->lower])));
+        }
+    }
+    return {move, turn};
+}
+
+u32 TransformKeys(const wem::Document& document, u32 clip, u32 node) {
+    u32 count = 0;
+    for (const u8 kind : {edit::kTrsTranslation, edit::kTrsRotation})
+        if (const wem::AnimChannel* channel = edit::TrsChannel(document.models[0], node, kind))
+            count += static_cast<u32>(edit::KeyTimes(document, clip, channel->id).size());
+    return count;
+}
+
+} // namespace
+
+TEST_CASE("HD Footman: goals fitted on four limbs play Walk, Attack and Death, and bake back",
+          "[.hd-footman][ik-goals]") {
+    std::optional<wem::Document> loaded = HdFootman();
+    if (!loaded)
+        SKIP("no Warcraft III storage");
+    const Footman f(*loaded);
+    REQUIRE(f.whole());
+    edit::EditSession session(std::move(*loaded), wem::ProfileId::Wc3Reforged);
+    wem::Document& document = session.Document();
+    const u32 clips[] = {f.walk, f.attack, f.death};
+    std::vector<std::vector<edit::NodePose>> want;
+    for (const u32 clip : clips)
+        want.push_back(Every33(document, clip));
+    const u32 ends[] = {f.lFoot, f.rFoot, f.lHand, f.rHand};
+    const u32 first = static_cast<u32>(document.models[0].poseStages.size());
+    for (const u32 end : ends)
+        REQUIRE(session.Commit(edit::AddIkForLimb(document, 0, end, true, "goal", "pole")));
+    std::vector<u32> stages;
+    for (u32 s = first; s < document.models[0].poseStages.size(); ++s)
+        stages.push_back(s);
+    REQUIRE(stages.size() == 4u);
+    std::vector<u32> goals;
+    for (const u32 s : stages)
+        goals.push_back(document.models[0].poseStages[s].targets[0]);
+    const auto goalKeys = [&](u32 clip) {
+        u32 keys = 0;
+        for (const u32 goal : goals)
+            keys += TransformKeys(document, clip, goal);
+        return keys;
+    };
+
+    const edit::FitOptions fewest;
+    const f32 tolerance = fewest.tolerance * f.height;
+    auto start = std::chrono::steady_clock::now();
+    REQUIRE(session.Commit(edit::FitIkGoals(document, 0, stages, clips, fewest)));
+    const f64 fitMs = MsSince(start);
+    std::vector<u32> fewestKeys;
+    for (usize c = 0; c < std::size(clips); ++c) {
+        const auto [move, turn] = LimbStray(document, clips[c], want[c], ends);
+        fewestKeys.push_back(goalKeys(clips[c]));
+        WARN("fit, fewest: " << document.clips[clips[c]].name << " End within " << move << " (tolerance "
+                             << tolerance << "), Lower within " << turn << " deg, goal keys " << fewestKeys.back());
+        // Each limb apart: where its Lower stands, and how far it turns.
+        for (const u32 end : ends) {
+            const u32 lower = edit::LimbOf(document.models[0].nodes, end)->lower;
+            f32 place = 0.0f, roll = 0.0f;
+            u32 worstAt = 0;
+            for (usize i = 0; i < want[c].size(); ++i) {
+                const u32 t = static_cast<u32>(i) * 33u;
+                const edit::NodePose now = edit::PoseNodes(document, 0, edit::PoseTime{clips[c], t, static_cast<i32>(t)});
+                place = std::max(place, (Origin(now.frame[lower]) - Origin(want[c][i].frame[lower])).length());
+                const f32 off = DegreesApart(WorldTurn(now.frame[lower]), WorldTurn(want[c][i].frame[lower]));
+                if (off > roll) {
+                    roll = off;
+                    worstAt = t;
+                }
+            }
+            WARN("  " << document.models[0].nodes.nodes[end].name << ": its Lower stands within " << place
+                      << ", turns up to " << roll << " deg (at " << worstAt << " ms)");
+        }
+        CHECK(move < tolerance * 1.5f);
+        CHECK(turn < 1.0f);
+    }
+    REQUIRE(session.Undo());
+    edit::FitOptions asAnimation;
+    asAnimation.keys = edit::FitKeys::AsAnimation;
+    REQUIRE(session.Commit(edit::FitIkGoals(document, 0, stages, clips, asAnimation)));
+    for (usize c = 0; c < std::size(clips); ++c) {
+        const u32 keys = goalKeys(clips[c]);
+        WARN("goal keys, fewest / as the animation: " << document.clips[clips[c]].name << " " << fewestKeys[c]
+                                                       << " / " << keys);
+        CHECK(fewestKeys[c] <= keys);
+    }
+    REQUIRE(session.Undo());
+
+    // Fitted, then baked: the clips' own poses back, within the tolerance.
+    REQUIRE(session.Commit(edit::FitIkGoals(document, 0, stages, clips, fewest)));
+    start = std::chrono::steady_clock::now();
+    REQUIRE(session.Commit(edit::BakeIkToBones(document, 0, stages, clips, fewest)));
+    const f64 bakeMs = MsSince(start);
+    for (usize c = 0; c < std::size(clips); ++c) {
+        const auto [move, turn] = LimbStray(document, clips[c], want[c], ends);
+        WARN("baked: " << document.clips[clips[c]].name << " End within " << move << ", Lower within " << turn
+                       << " deg");
+        CHECK(move < tolerance * 2.0f);
+        CHECK(turn < 1.0f);
+    }
+    WARN("height " << f.height << "; fit of 4 limbs over 3 clips " << fitMs << " ms, bake " << bakeMs << " ms");
+}
+
+TEST_CASE("HD Footman: the left foot held from 200 to 600 ms of Walk", "[.hd-footman][hold]") {
+    std::optional<wem::Document> loaded = HdFootman();
+    if (!loaded)
+        SKIP("no Warcraft III storage");
+    const Footman f(*loaded);
+    REQUIRE(f.whole());
+    edit::EditSession session(std::move(*loaded), wem::ProfileId::Wc3Reforged);
+    wem::Document& document = session.Document();
+    const wem::Document before = document;
+    const wem::NodeTree& tree = document.models[0].nodes;
+    const std::optional<edit::Limb> leg = edit::LimbOf(tree, f.lFoot);
+    REQUIRE(leg);
+    const u32 ends[] = {f.lFoot};
+    const auto length = [](const edit::NodePose& pose, u32 a, u32 b) {
+        return (Origin(pose.frame[a]) - Origin(pose.frame[b])).length();
+    };
+    // How far the foot itself travels from @p from over @p span ms of @p clip.
+    const auto travel = [&](u32 clip, u32 from, u32 span) {
+        const Vector3f at = Origin(edit::PoseNodes(before, 0, edit::PoseTime{clip, from, static_cast<i32>(from)}).frame[f.lFoot]);
+        f32 most = 0.0f;
+        for (u32 t = from; t <= from + span; t += 33)
+            most = std::max(most, (Origin(edit::PoseNodes(before, 0, edit::PoseTime{clip, t, static_cast<i32>(t)}).frame[f.lFoot]) - at).length());
+        return most;
+    };
+
+    // One hold, measured: the plan's numbers, every key outside the range.
+    const auto hold = [&](u32 clip, u32 from, u32 to, bool gate) {
+        const edit::NodePose anchor = edit::PoseNodes(document, 0, edit::PoseTime{clip, from, static_cast<i32>(from)});
+        edit::HoldOptions options;
+        options.tolerance = 0.01f / f.height; // the plan's 0.01, as a share of the height
+        edit::HoldReport report;
+        const auto start = std::chrono::steady_clock::now();
+        REQUIRE(session.Commit(edit::HoldEnds(document, 0, clip, ends, from, to, options, &report)));
+        const f64 ms = MsSince(start);
+        f32 move = 0.0f, turn = 0.0f, stretch = 0.0f;
+        for (u32 t = from; t <= to; t += 33) {
+            const edit::PoseTime at{clip, t, static_cast<i32>(t)};
+            const edit::NodePose now = edit::PoseNodes(document, 0, at);
+            const edit::NodePose was = edit::PoseNodes(before, 0, at);
+            move = std::max(move, (Origin(now.frame[f.lFoot]) - Origin(anchor.frame[f.lFoot])).length());
+            turn = std::max(turn, DegreesApart(WorldTurn(now.frame[f.lFoot]), WorldTurn(anchor.frame[f.lFoot])));
+            stretch = std::max({stretch,
+                                std::abs(length(now, leg->upper, leg->lower) - length(was, leg->upper, leg->lower)),
+                                std::abs(length(now, leg->lower, f.lFoot) - length(was, leg->lower, f.lFoot))});
+        }
+        u32 outside = 0, changed = 0;
+        for (const wem::AnimChannel& channel : before.models[0].animChannels.channels)
+            for (const u32 t : edit::KeyTimes(before, clip, channel.id)) {
+                if (t >= from && t <= to)
+                    continue;
+                ++outside;
+                const std::optional<edit::KeyView> a = edit::ReadKey(before, 0, clip, {channel.id, t});
+                const std::optional<edit::KeyView> b = edit::ReadKey(document, 0, clip, {channel.id, t});
+                if (!a || !b || a->value != b->value || a->in != b->in || a->out != b->out)
+                    ++changed;
+            }
+        WARN(document.clips[clip].name << " " << from << "-" << to << " ms (the foot itself travels "
+                                       << travel(clip, from, to - from) << "): ankle strays " << move << ", turns "
+                                       << turn << " deg, bones stretch " << stretch << "; " << report.keys
+                                       << " key times in " << ms << " ms; " << changed << " of " << outside
+                                       << " keys outside the range changed; " << report.outOfReach.size()
+                                       << " stretches out of reach");
+        CHECK(stretch < 1e-3f);
+        CHECK(changed == 0u);
+        if (gate) {
+            CHECK(report.outOfReach.empty());
+            CHECK(move < 0.01f);
+            CHECK(turn < 0.1f);
+        }
+        REQUIRE(session.Undo());
+        CHECK(wem::SameReflected(session.Document(), before));
+    };
+
+    // The plan's range: a walk in place slides the planted foot back under a
+    // still pelvis, so no leg holds it there; the hold says so and stretches
+    // nothing.
+    hold(f.walk, 200, 600, false);
+    // The gate where a foot stands: the 400 ms of Stand, Walk or Attack it
+    // moves least.
+    u32 bestClip = f.walk, bestFrom = 0;
+    f32 least = 1e30f;
+    for (const u32 clip : {f.stand, f.walk, f.attack}) {
+        const u32 duration = edit::ClipMs(before.clips[clip]);
+        for (u32 from = 0; from + 400 <= duration; from += 33)
+            if (const f32 moved = travel(clip, from, 400); moved < least) {
+                least = moved;
+                bestClip = clip;
+                bestFrom = from;
+            }
+    }
+    hold(bestClip, bestFrom, bestFrom + 400, true);
+}
+
+TEST_CASE("HD rigs: how their twist bones share the hand's turn, and how many carry pads",
+          "[.hd-footman][twist-census]") {
+    io::FileContentProvider provider;
+    provider.SetGame(ProductId::Wc3);
+    if (!provider.HasCasc())
+        SKIP("no Warcraft III storage");
+    std::vector<std::string> paths;
+    for (const std::string& path : provider.ListFiles("", true)) {
+        std::string lower = path;
+        for (char& ch : lower)
+            ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (lower.size() > 4 && lower.compare(lower.size() - 4, 4, ".mdx") == 0)
+            paths.push_back(path);
+    }
+    u32 rigs = 0, twisted = 0, twists = 0, padded = 0, pads = 0;
+    std::vector<f32> steady;
+    const auto start = std::chrono::steady_clock::now();
+    for (const std::string& path : paths) {
+        provider.SetArtTier(Wc3ArtTier::Classic);
+        const std::optional<std::vector<u8>> classic = provider.ReadFile(path);
+        provider.SetArtTier(Wc3ArtTier::Reforged);
+        const std::optional<std::vector<u8>> hd = provider.ReadFile(path);
+        if (!hd || hd->empty() || (classic && *classic == *hd))
+            continue; // no HD model of its own
+        const std::optional<wem::Document> document = StorageModel(provider, path, Wc3ArtTier::Reforged);
+        if (!document || document->models.empty())
+            continue;
+        ++rigs;
+        const wem::NodeTree& tree = document->models[0].nodes;
+        std::vector<u32> twistNodes;
+        u32 padNodes = 0;
+        for (u32 n = 0; n < tree.size(); ++n) {
+            if (tree.nodes[n].rig.role == wem::RigRole::Twist)
+                twistNodes.push_back(n);
+            padNodes += tree.nodes[n].rig.role == wem::RigRole::Pad ? 1u : 0u;
+        }
+        pads += padNodes;
+        padded += padNodes != 0 ? 1u : 0u;
+        if (twistNodes.empty())
+            continue;
+        ++twisted;
+        twists += static_cast<u32>(twistNodes.size());
+        const std::vector<f32> shares = edit::TwistSharesOf(*document, 0);
+        for (const u32 n : twistNodes)
+            if (n < shares.size() && shares[n] != 0.0f)
+                steady.push_back(shares[n]);
+    }
+    std::sort(steady.begin(), steady.end());
+    const auto at = [&](f32 q) { return steady.empty() ? 0.0f : steady[static_cast<usize>(q * (steady.size() - 1))]; };
+    WARN(paths.size() << " .mdx listed, " << rigs << " HD models of their own, " << twisted
+                      << " with twist bones (" << twists << " bones, " << steady.size()
+                      << " with a steady share: min " << at(0.0f) << ", quartiles " << at(0.25f) << " / "
+                      << at(0.5f) << " / " << at(0.75f) << ", max " << at(1.0f) << "); " << padded
+                      << " carry a pad (" << pads << " pads); " << MsSince(start) / 1000.0 << " s");
+}
+
+TEST_CASE("HD Footman: a reach with the wrist turned keys both forearm twist bones", "[.hd-footman][twist]") {
+    std::optional<wem::Document> loaded = HdFootman();
+    if (!loaded)
+        SKIP("no Warcraft III storage");
+    const Footman f(*loaded);
+    REQUIRE(f.whole());
+    edit::EditSession session(std::move(*loaded), wem::ProfileId::Wc3Reforged);
+    const wem::Document& document = session.Document();
+    const wem::NodeTree& tree = document.models[0].nodes;
+    const std::optional<edit::Limb> arm = edit::LimbOf(tree, f.lHand);
+    REQUIRE(arm);
+    std::vector<u32> twists;
+    for (const u32 rider : arm->riders)
+        if (tree.nodes[rider].rig.role == wem::RigRole::Twist)
+            twists.push_back(rider);
+    REQUIRE(twists.size() >= 2u);
+    std::vector<f32> shares = edit::TwistShares(session);
+    std::ostringstream measured;
+    for (const u32 twist : twists)
+        measured << tree.nodes[twist].name << " " << shares[twist] << "; ";
+    WARN("the clips' shares: " << measured.str());
+
+    const edit::PoseTime when{f.stand, 300, 300};
+    const edit::NodePose press = edit::PoseNodes(document, 0, when);
+    const Vector3f along = (Origin(press.frame[f.lHand]) - Origin(press.frame[arm->lower])).normalized();
+    const Quaternion turned =
+        (Quaternion::from_axis_angle(along, 1.5707963f) * WorldTurn(press.frame[f.lHand])).normalized();
+    const wem::Document before = session.Document();
+    edit::AutoIkDrag drag = Plan(session, {f.lHand}, edit::TransformTool::Move, when);
+    drag.twistShares = shares;
+    drag.endOrientation = turned;
+    Apply(session, drag, Matrix44f::translation(Vector3f{1, 0, 1}));
+    const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+    const f32 miss = (Origin(after.frame[f.lHand]) - (Origin(press.frame[f.lHand]) + Vector3f{1, 0, 1})).length();
+    WARN("the wrist lands within " << miss << ", turned within "
+                                   << DegreesApart(WorldTurn(after.frame[f.lHand]), turned) << " deg");
+    CHECK(miss < 0.01f);
+    const auto changed = Changed(before, session.Document(), f.stand);
+    for (const u32 twist : twists) {
+        CAPTURE(tree.nodes[twist].name, shares[twist]);
+        CHECK(std::find(changed.begin(), changed.end(), std::make_pair(twist, edit::kTrsRotation)) != changed.end());
+    }
+}
+
+TEST_CASE("HD Footman: the pelvis turned 20 degrees with the head held", "[.hd-footman][head-hold]") {
+    std::optional<wem::Document> loaded = HdFootman();
+    if (!loaded)
+        SKIP("no Warcraft III storage");
+    const Footman f(*loaded);
+    REQUIRE(f.whole());
+    edit::EditSession session(std::move(*loaded), wem::ProfileId::Wc3Reforged);
+    const edit::PoseTime when{f.stand, 300, 300};
+    const edit::NodePose press = edit::PoseNodes(session.Document(), 0, when);
+    const Matrix44f turn = edit::TurnAboutPoint(Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 0.3490659f),
+                                                Origin(press.frame[f.body]));
+    const u32 one[] = {f.head};
+    REQUIRE(session.Commit(edit::SetRig(session.Document().models[0], one, edit::RigField::Plant,
+                                        static_cast<u32>(wem::RigPlant::Always))));
+    const edit::AutoIkDrag drag = Plan(session, {f.body}, edit::TransformTool::Rotate, when);
+    CHECK(std::find(drag.turnHolds.begin(), drag.turnHolds.end(), f.head) != drag.turnHolds.end());
+    Apply(session, drag, turn);
+    const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+    const f32 off = DegreesApart(WorldTurn(after.frame[f.head]), WorldTurn(press.frame[f.head]));
+    WARN("the head's world turn moves " << off << " deg; the body's "
+                                        << DegreesApart(WorldTurn(after.frame[f.body]), WorldTurn(press.frame[f.body])));
+    CHECK(off < 0.1f);
+}
+
+TEST_CASE("HD Footman: Blend over the whole of Walk, the release timed", "[.hd-footman][blend]") {
+    std::optional<wem::Document> loaded = HdFootman();
+    if (!loaded)
+        SKIP("no Warcraft III storage");
+    const Footman f(*loaded);
+    REQUIRE(f.whole());
+    edit::EditSession session(std::move(*loaded), wem::ProfileId::Wc3Reforged);
+    wem::Document& document = session.Document();
+    const wem::Document before = document;
+    const wem::NodeTree& tree = document.models[0].nodes;
+    const edit::PoseTime when{f.walk, 300, 300};
+    const edit::AutoIkDrag drag = Plan(session, {f.body}, edit::TransformTool::Move, when);
+    REQUIRE(drag.action == edit::AutoIkAction::Body);
+    const edit::KeyDrag keys = edit::BeginKeyDrag(document, 0, f.walk);
+    const auto start = std::chrono::steady_clock::now();
+    REQUIRE(edit::ApplyAutoIk(document, 0, keys, drag, Matrix44f::translation(Vector3f{0, 0, -5}), edit::kBlendWhole));
+    const f64 ms = MsSince(start);
+    REQUIRE(session.Commit(edit::DiffClips(document, 0, keys.before)));
+    // The feet planted at each of the body's key times hold there.
+    f32 worst = 0.0f;
+    u32 held = 0, times = 0;
+    if (const wem::AnimChannel* channel = edit::TrsChannel(document.models[0], f.body, edit::kTrsTranslation))
+        for (const u32 t : edit::KeyTimes(before, f.walk, channel->id)) {
+            ++times;
+            const edit::PoseTime at{f.walk, t, static_cast<i32>(t)};
+            const edit::NodePose was = edit::PoseNodes(before, 0, at);
+            const edit::NodePose is = edit::PoseNodes(document, 0, at);
+            for (const u32 ankle : {f.lFoot, f.rFoot})
+                if (edit::Planted(tree, ankle, was)) {
+                    ++held;
+                    worst = std::max(worst, (Origin(is.frame[ankle]) - Origin(was.frame[ankle])).length());
+                }
+        }
+    WARN("release over " << times << " key times in " << ms << " ms; " << held << " planted feet held within "
+                         << worst);
+    CHECK(worst < 0.01f);
+}
+
+TEST_CASE("HD Footman: outline ghosts, their lines and their cost", "[.hd-footman][ghost-outline]") {
+    std::optional<wem::Document> loaded = HdFootman();
+    if (!loaded)
+        SKIP("no Warcraft III storage");
+    const Footman f(*loaded);
+    REQUIRE(f.whole());
+    const wem::Document& document = *loaded;
+    const wem::Model& model = document.models[0];
+    const wem::NodeTree& tree = model.nodes;
+    auto start = std::chrono::steady_clock::now();
+    const std::vector<std::vector<u32>> edges = edit::ModelFeatureEdges(model);
+    const f64 findMs = MsSince(start);
+    usize total = 0;
+    for (const std::vector<u32>& mesh : edges)
+        total += mesh.size() / 2;
+    // A whole-body ghost (the Body's subtree) and an arm's (its Upper's).
+    const auto subtree = [&](u32 top) {
+        std::vector<u8> mask(tree.size(), 0);
+        for (u32 n = 0; n < tree.size(); ++n)
+            for (u32 up = n; up != wem::kInvalidNode; up = tree.nodes[up].parent)
+                if (up == top) {
+                    mask[n] = 1;
+                    break;
+                }
+        return mask;
+    };
+    const std::optional<edit::Limb> arm = edit::LimbOf(tree, f.lHand);
+    REQUIRE(arm);
+    for (const auto& [label, top] : {std::pair{"body", f.body}, std::pair{"arm", arm->upper}}) {
+        const std::vector<std::vector<u32>> outline = edit::OutlineEdges(model, edges, subtree(top));
+        usize lines = 0;
+        for (const std::vector<u32>& mesh : outline)
+            lines += mesh.size() / 2;
+        for (const u32 ghosts : {2u, 8u}) {
+            std::vector<f64> pose, skin;
+            for (int run = 0; run < 20; ++run) {
+                std::vector<edit::NodePose> poses;
+                start = std::chrono::steady_clock::now();
+                for (u32 g = 0; g < ghosts; ++g)
+                    poses.push_back(edit::PoseNodes(document, 0, edit::PoseTime{f.walk, 100 * g, static_cast<i32>(100 * g)}));
+                pose.push_back(MsSince(start));
+                std::vector<Vector3f> ends;
+                start = std::chrono::steady_clock::now();
+                for (const edit::NodePose& p : poses) {
+                    ends.clear();
+                    edit::SkinOutline(model, outline, p.skin, ends);
+                }
+                skin.push_back(MsSince(start));
+            }
+            std::sort(pose.begin(), pose.end());
+            std::sort(skin.begin(), skin.end());
+            WARN(label << ": " << lines << " lines a ghost; " << ghosts << " ghosts posed in " << pose[10]
+                       << " ms (the bone ghosts' own), outlines skinned in " << skin[10] << " ms (median)");
+            if (ghosts == 2)
+                CHECK(skin[10] < 1.0);
+        }
+    }
+    WARN(total << " feature edges in " << edges.size() << " meshes, found in " << findMs << " ms (once a commit)");
+}
+
+TEST_CASE("HD Footman: the dope sheet's rows over Walk, timed", "[.hd-footman][dope]") {
+    std::optional<wem::Document> loaded = HdFootman();
+    if (!loaded)
+        SKIP("no Warcraft III storage");
+    const Footman f(*loaded);
+    REQUIRE(f.whole());
+    const wem::Document& document = *loaded;
+    std::vector<f64> build, frame;
+    usize rowCount = 0, marks = 0;
+    for (int run = 0; run < 30; ++run) {
+        // Once an edit generation: the rows and every row's times.
+        auto start = std::chrono::steady_clock::now();
+        const std::vector<edit::DopeRow> rows = edit::DopeRowsOf(document, 0, f.walk, {}, {});
+        std::vector<std::vector<u32>> times;
+        for (const edit::DopeRow& row : rows)
+            times.push_back(edit::RowKeyTimes(document, f.walk, row));
+        build.push_back(MsSince(start));
+        rowCount = rows.size();
+        // Each frame: the marks of 20 rows, each looked up in a selection.
+        const std::vector<edit::KeyRef> chosen;
+        start = std::chrono::steady_clock::now();
+        marks = 0;
+        for (usize r = 0; r < std::min<usize>(20, rows.size()); ++r)
+            for (const u32 ms : times[r]) {
+                const bool selected = std::any_of(rows[r].channels.begin(), rows[r].channels.end(), [&](u32 channel) {
+                    return std::binary_search(chosen.begin(), chosen.end(), edit::KeyRef{channel, ms});
+                });
+                marks += selected ? 2 : 1;
+            }
+        frame.push_back(MsSince(start));
+    }
+    std::sort(build.begin(), build.end());
+    std::sort(frame.begin(), frame.end());
+    WARN(rowCount << " rows; built in " << build[15] << " ms (once a commit); 20 rows' " << marks
+                  << " marks in " << frame[15] << " ms a frame (median), before ImGui draws them");
+    CHECK(frame[15] < 1.0);
 }

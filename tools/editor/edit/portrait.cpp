@@ -289,6 +289,7 @@ bool MakePortraitCamera(wem::Document& document, u32 model, u32 node, wem::Profi
     referencers.channels = &target.animChannels;
     referencers.stages = &target.poseStages;
     referencers.physics = &target.physics;
+    referencers.poses = &target.poses;
     wem::Diagnostics diagnostics;
     wem::RemapNodeReferencers(tree, remap, referencers, diagnostics);
     for (wem::Clip& clip : document.clips) {

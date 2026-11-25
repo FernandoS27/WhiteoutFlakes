@@ -254,6 +254,11 @@ enum class Hotkey : u16 {
     // Mesh's, meshes or polygons likewise.
     CopyMeshes,
     PasteMeshes,
+    // Animations' Tween (EDIT_MODE_ANIMATION_NEXT_PLAN.md P1), appended likewise.
+    Tween,
+    // And its Mirror Drag (K7) and blocking preview (T2), likewise.
+    MirrorDrag,
+    SteppedPreview,
     Count,
 };
 

@@ -1203,6 +1203,7 @@ void CaptureReferencers(const wem::Document& document, u32 model, NodeGraphState
     state.stagesKept = true;
     state.stages = source.poseStages;
     state.physics = source.physics;
+    state.poses = source.poses;
 }
 
 NodeGraphState CaptureGraph(const wem::Document& document, u32 model, bool referencers = true) {
@@ -1243,6 +1244,7 @@ void RestoreGraph(wem::Document& document, u32 model, const NodeGraphState& stat
     if (state.stagesKept) {
         target.poseStages = state.stages;
         target.physics = state.physics;
+        target.poses = state.poses;
     }
 }
 
@@ -1310,6 +1312,7 @@ NodeRemoveEdit RemoveNodes(wem::Document& document, u32 model, const std::vector
     referencers.channels = &target.animChannels;
     referencers.stages = &target.poseStages;
     referencers.physics = &target.physics;
+    referencers.poses = &target.poses;
     for (const u32 node : wanted) {
         // Already taken with an earlier one: a StarCraft II copy goes with the
         // emitter it copies.
@@ -1415,6 +1418,7 @@ NodeLinkEdit LinkNodes(wem::Document& document, u32 model, const std::vector<u32
         referencers.channels = &target.animChannels;
         referencers.stages = &target.poseStages;
         referencers.physics = &target.physics;
+        referencers.poses = &target.poses;
         wem::Diagnostics diagnostics;
         wem::RemapNodeReferencers(tree, remap, referencers, diagnostics);
         RemapClipEvents(document, model, remap);

@@ -2,6 +2,7 @@
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
+#include "edit/anim_cycle.h"
 #include "edit/anim_edits.h"
 #include "edit/anim_mirror.h"
 #include "edit/anim_pose.h"
@@ -557,6 +558,23 @@ void AnimationManager::BuildCommands(edit::EditSession& session) {
     Tip(any && animations.empty() ? "animations.mirror.global" : "animations.mirror.tip");
     BuildMirrorPopup(session);
 
+    // The cycle tools (EDIT_MODE_ANIMATION_NEXT_PLAN.md P2), beside Mirror:
+    // each over the picked animations, which a global loop is not.
+    ImGui::SameLine();
+    ImGui::BeginDisabled(animations.empty());
+    if (ImGui::Button(i18n::tr("animations.seamless")))
+        ImGui::OpenPopup("##animationseamless");
+    ImGui::EndDisabled();
+    Tip("animations.seamless.tip");
+    BuildSeamlessPopup(session);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(animations.empty());
+    if (ImGui::Button(i18n::tr("animations.offset_half")))
+        ImGui::OpenPopup("##animationoffset");
+    ImGui::EndDisabled();
+    Tip("animations.offset_half.tip");
+    BuildOffsetPopup(session);
+
     ImGui::SameLine();
     ImGui::BeginDisabled(!any);
     if (ImGui::Button(i18n::tr("animations.delete")))
@@ -720,6 +738,86 @@ void AnimationManager::BuildMirrorPopup(edit::EditSession& session) {
     ImGui::EndPopup();
 }
 
+namespace {
+
+/// "3.2° at Bone_Leg_L, 0.4 units": where a loop's last frame jumps to its first.
+std::string SeamText(const wem::Model& model, const edit::LoopSeam& seam) {
+    const std::string where =
+        seam.node < model.nodes.size() ? model.nodes.nodes[seam.node].name : std::string();
+    char line[256];
+    std::snprintf(line, sizeof(line), i18n::tr("animations.seam"), static_cast<double>(seam.degrees), where.c_str(),
+                  static_cast<double>(seam.distance));
+    return line;
+}
+
+} // namespace
+
+void AnimationManager::BuildSeamlessPopup(edit::EditSession& session) {
+    if (!ImGui::BeginPopup("##animationseamless"))
+        return;
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const std::vector<u32> animations = AnimationsOf(document, Picked(session));
+    ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
+    ImGui::InputInt(i18n::tr("animations.seamless.blend"), &seamBlendMs_, 10, 100);
+    seamBlendMs_ = std::clamp(seamBlendMs_, 0, 10000);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", i18n::tr("animations.seamless.blend.tip"));
+    // Each row's seam now; after, it is none.
+    ImGui::TextDisabled("%s", i18n::tr("animations.seamless.now"));
+    for (const u32 c : animations) {
+        const edit::LoopSeam seam = edit::MeasureSeam(document, model, c);
+        ImGui::BulletText("%s: %s", document.clips[c].name.c_str(), SeamText(document.models[model], seam).c_str());
+    }
+    ImGui::Separator();
+    ImGui::BeginDisabled(animations.empty());
+    if (ImGui::Button(i18n::tr("animations.seamless.apply"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
+        CommitEach(session, "animations.seamless", animations, [&](u32 c) {
+            return edit::EditStep(edit::MakeSeamless(document, model, c, static_cast<u32>(seamBlendMs_)));
+        });
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f)))
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+void AnimationManager::BuildOffsetPopup(edit::EditSession& session) {
+    if (!ImGui::BeginPopup("##animationoffset"))
+        return;
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const std::vector<u32> animations = AnimationsOf(document, Picked(session));
+    ImGui::TextUnformatted(i18n::tr("animations.offset_half.side"));
+    ImGui::SameLine();
+    ImGui::RadioButton(i18n::tr("animations.offset_half.left"), &offsetSide_, 0);
+    ImGui::SameLine();
+    ImGui::RadioButton(i18n::tr("animations.offset_half.right"), &offsetSide_, 1);
+    // The rig record says which nodes are on a side; without one there is
+    // nothing to move.
+    const wem::RigSide side = offsetSide_ == 0 ? wem::RigSide::Left : wem::RigSide::Right;
+    const wem::NodeTree& tree = document.models[model].nodes;
+    const bool sided = std::any_of(tree.nodes.begin(), tree.nodes.end(),
+                                   [&](const wem::Node& node) { return !node.removed && node.rig.side == side; });
+    if (!sided)
+        ui::Warn(ui::kWarnAmber, i18n::tr("animations.offset_half.no_side"));
+    ImGui::Separator();
+    ImGui::BeginDisabled(animations.empty() || !sided);
+    if (ImGui::Button(i18n::tr("animations.offset_half.apply"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
+        CommitEach(session, "animations.offset_half", animations, [&](u32 c) {
+            return edit::EditStep(edit::OffsetHalfCycle(document, model, c, side));
+        });
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f)))
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
 void AnimationManager::BuildDeletePopup(edit::EditSession& session) {
     if (!ImGui::BeginPopupModal("##animationdelete", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
         return;
@@ -860,6 +958,24 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
             CommitEach(session, "animations.looping", animations,
                        [&](u32 c) { return edit::EditStep(edit::SetClipLooping(document, model, c, shown)); });
         ImGui::PopItemFlag();
+        // Where the loop's last frame jumps to its first (P2), read again only
+        // after an edit.
+        if (looping && !many) {
+            if (seamClip_ != selected_ || seamGeneration_ != session.Generation()) {
+                const edit::LoopSeam seam = edit::MeasureSeam(document, model, selected_);
+                seamClip_ = selected_;
+                seamGeneration_ = session.Generation();
+                seamDegrees_ = seam.degrees;
+                seamDistance_ = seam.distance;
+                seamNode_ = seam.node;
+            }
+            edit::LoopSeam seam;
+            seam.degrees = seamDegrees_;
+            seam.distance = seamDistance_;
+            seam.node = seamNode_;
+            ImGui::TextDisabled("%s", SeamText(document.models[model], seam).c_str());
+            Tip("animations.seam.tip");
+        }
 
         if (following(speedEditing_))
             moveSpeed_ = wem::ClipMoveSpeed(document.clips[selected_]);

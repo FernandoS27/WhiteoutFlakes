@@ -155,6 +155,14 @@ std::span<const wem::NodePresence> EditSession::Presence() const {
         return {};
     if (presenceRevision_ != revision_ || presenceProfile_ != DrawnProfile()) {
         presence_ = wem::NodePresenceIn(*tree, DrawnProfile());
+        // An IK goal or pole is in no written file and is edited here all the
+        // same (EDIT_MODE_ANIMATION_NEXT_PLAN.md K2): the one rule this side
+        // adds, which the overlay, the selection and the lists all read.
+        for (u32 n = 0; n < tree->size() && n < presence_.size(); ++n) {
+            const wem::Node& node = tree->nodes[n];
+            if (!node.removed && wem::IsAuthoringNode(node) && wem::HasProfile(node.profiles, DrawnProfile()))
+                presence_[n] = wem::NodePresence::Present;
+        }
         presenceRevision_ = revision_;
         presenceProfile_ = DrawnProfile();
     }
@@ -1906,7 +1914,7 @@ bool EditSession::Commit(Kind edit) {
     return Commit(EditStep(std::move(edit)));
 }
 
-static_assert(std::variant_size_v<EditStep::Kinds> == 43, "a kind added to EditStep needs its Commit line below");
+static_assert(std::variant_size_v<EditStep::Kinds> == 44, "a kind added to EditStep needs its Commit line below");
 template bool EditSession::Commit<NodeRestEdit>(NodeRestEdit);
 template bool EditSession::Commit<NodePropsEdit>(NodePropsEdit);
 template bool EditSession::Commit<NodeAddEdit>(NodeAddEdit);
@@ -1950,6 +1958,7 @@ template bool EditSession::Commit<ScenePlaceEdit>(ScenePlaceEdit);
 template bool EditSession::Commit<PortraitCameraEdit>(PortraitCameraEdit);
 template bool EditSession::Commit<ProfileMaskEdit>(ProfileMaskEdit);
 template bool EditSession::Commit<EffectValueEdit>(EffectValueEdit);
+template bool EditSession::Commit<PoseLibraryEdit>(PoseLibraryEdit);
 
 
 } // namespace whiteout::flakes::edit

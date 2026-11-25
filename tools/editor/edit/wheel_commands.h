@@ -77,28 +77,43 @@ enum ShowRow : u32 {
 };
 
 /// `Pose ▸` (§11.2): the selection at the playhead. Nothing here previews:
-/// Set Key, Paste and Delete write the document, Create Key opens a dialog,
-/// and Copy changes neither the view nor the selection.
+/// Set Key, Paste, Delete and Mirror write the document, Create Key opens a
+/// dialog, Tween hands the pointer a gesture (EDIT_MODE_ANIMATION_NEXT_PLAN.md
+/// P1, P2), and Copy changes neither the view nor the selection.
 enum PoseCommand : u32 {
     kPoseSetKey,
     kPoseCreateKey,
     kPoseCopy,
     kPosePaste,
     kPoseDeleteHere,
+    kPoseTween,
+    kPoseMirror,
+    /// Hold in Place (K4): a window over the timeline's range.
+    kPoseHold,
     kPoseCommandCount,
 };
 
 /// `Animate ▸` (§11.2): the posing aids, every one view state, so every one
-/// previews — point at Ghost Poses: 2 and see them.
+/// previews — point at Ghost Poses: 2 and see them. Ghosts past 2, their
+/// spacing (a `kGhostEveryChoices` index) and their style are list rows
+/// (EDIT_MODE_ANIMATION_NEXT_PLAN.md P5).
 enum AnimateCommand : u32 {
     kAnimateTrail,
     kAnimateGhosts0,
     kAnimateGhosts1,
     kAnimateGhosts2,
+    kAnimateGhosts3,
+    kAnimateGhosts4,
     kAnimatePips,
     kAnimateRing,
-    kAnimateCommandCount,
+    kAnimateEvery0,
+    kAnimateStyle0 = kAnimateEvery0 + std::size(kGhostEveryChoices),
+    kAnimateCommandCount = kAnimateStyle0 + 3,
 };
+static_assert(kAnimateGhosts4 == kAnimateGhosts0 + kMaxGhostPoses);
+/// `Animate ▸`'s Mirror Drag (EDIT_MODE_ANIMATION_NEXT_PLAN.md K7): the gizmo's
+/// state, not the view's, so past the list that previews.
+inline constexpr u32 kAnimateMirrorDrag = kAnimateCommandCount + 1;
 
 /// `Rig ▸` (EDIT_MODE_AUTO_IK_PLAN.md A3, A4): corrections to the rig record,
 /// each one `RigEdit`, and none previews — every one writes the document. The
@@ -110,9 +125,11 @@ enum RigCommand : u32 {
     kRigNotRiding,
     kRigSide0,
     kRigRole0 = kRigSide0 + 3,
-    kRigLimb0 = kRigRole0 + 14,
+    kRigLimb0 = kRigRole0 + 16,
     kRigPlant0 = kRigLimb0 + 3,
-    kRigCommandCount = kRigPlant0 + 4,
+    /// A Twist bone's share (K5): from the animations, none, 25/50/75/100 %.
+    kRigTwist0 = kRigPlant0 + 4,
+    kRigCommandCount = kRigTwist0 + 6,
 };
 
 /// `Repose ▸` (EDIT_MODE_REPOSING_DESIGN.md §6.3), offered in Nodes while
@@ -166,6 +183,10 @@ std::vector<ShowListRow> ShowRows(const NodeViewOptions& view);
 /// Without @p detail for a workspace that draws bones alone, where there is
 /// nothing for Detail to reduce.
 std::vector<ShowListRow> EmphasisRows(const NodeViewOptions& view, bool detail = true);
+/// `Animate ▸`'s list rows under its sectors: Ghost Poses 3 and 4, then the
+/// ghosts' spacing and style, as the viewport bar's Show menu has them. Their
+/// ids are `wheel::AnimateCommand`s.
+std::vector<ShowListRow> AnimateRows(const NodeViewOptions& view);
 
 /// Run @p id of @p menu against @p view and @p selection when it is a command
 /// that changes only those two, and say whether it was one. False touches

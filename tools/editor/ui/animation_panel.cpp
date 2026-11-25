@@ -5,6 +5,13 @@
 #include "edit/anim_mix.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/anim_pose.h"
+#include "edit/anim_sample.h"
+#include "edit/node_edits.h"
+#include "edit/pose_library.h"
+#include "edit/pose_stage_edits.h"
+#include "edit/timeline_state.h"
+#include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/curve_editor.h"
 #include "ui/key_properties.h"
@@ -15,12 +22,22 @@
 #include "ui/workspace_layout.h"
 #include "ui/widgets.h"
 
-#include <imgui.h>
+#include <whiteout/models/wem/rigging/limbs.h>
+#include <whiteout/models/wem/skinning/mirror.h>
 
+#include <imgui.h>
+#include <imgui_stdlib.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cfloat>
 #include <cstdio>
 #include <optional>
 #include <cstdlib>
+#include <span>
 #include <string>
+#include <string_view>
+#include <utility>
 
 namespace whiteout::flakes {
 
@@ -121,9 +138,413 @@ void AnimationPanel::Build() {
             BuildNode(*session, selection.Primary());
         }
         BuildMix(*session);
+        BuildPoses(*session);
         track_ui::BuildNoneConfirm(*session, noneConfirm_);
+        BuildIkWindow(*session);
+        BuildHoldWindow(*session);
     }
     ImGui::End();
+}
+
+namespace {
+
+/// The model's animations: what a fit, a bake or a hold may run over.
+std::vector<u32> AnimationsOf(const wem::Document& document, u32 model) {
+    std::vector<u32> out;
+    for (u32 c = 0; c < document.clips.size(); ++c)
+        if (edit::IsModelClip(document, model, c) && !edit::IsGlobalLoop(document.clips[c]))
+            out.push_back(c);
+    return out;
+}
+
+bool Contains(std::string_view text, std::string_view part) {
+    if (part.empty())
+        return true;
+    return std::search(text.begin(), text.end(), part.begin(), part.end(), [](char a, char b) {
+               return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+           }) != text.end();
+}
+
+void TipOf(const char* key) {
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ui::Tooltip(T(key));
+}
+
+} // namespace
+
+void AnimationPanel::BuildPoses(edit::EditSession& session) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const edit::TimelineState& timeline = session.Timeline();
+    const std::vector<u32>& selected = session.Selection().Nodes();
+    const bool animation =
+        edit::IsModelClip(document, model, timeline.clip) && !edit::IsGlobalLoop(document.clips[timeline.clip]);
+    ImGui::SeparatorText(T("poses.title"));
+    ImGui::PushID("poses");
+
+    // Save: the selection's pose at the playhead, or the whole rig's.
+    ImGui::BeginDisabled(!animation);
+    if (ImGui::Button(T("poses.save"))) {
+        char name[96];
+        std::snprintf(name, sizeof(name), T("poses.default_name"),
+                      static_cast<int>(document.models[model].poses.size() + 1));
+        poseName_ = name;
+        poseWhole_ = selected.empty();
+        ImGui::OpenPopup("##savepose");
+    }
+    ImGui::EndDisabled();
+    TipOf(animation ? "poses.save.tip" : "poses.no_animation");
+    if (ImGui::BeginPopup("##savepose")) {
+        if (ImGui::IsWindowAppearing())
+            ImGui::SetKeyboardFocusHere();
+        ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
+        const bool entered = ImGui::InputText(T("edit.panel.name"), &poseName_, ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::BeginDisabled(selected.empty());
+        if (ImGui::RadioButton(T("poses.selection"), !poseWhole_))
+            poseWhole_ = false;
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::RadioButton(T("poses.whole"), poseWhole_ || selected.empty()))
+            poseWhole_ = true;
+        ImGui::BeginDisabled(poseName_.empty());
+        if (ImGui::Button(T("app.save")) || (entered && !poseName_.empty())) {
+            std::vector<u32> nodes = selected;
+            if (poseWhole_ || nodes.empty()) {
+                nodes.resize(document.models[model].nodes.size());
+                for (u32 n = 0; n < nodes.size(); ++n)
+                    nodes[n] = n;
+            }
+            const edit::NodePose pose = edit::PoseNodes(
+                document, model, edit::SourceTime(document, model, timeline.clip, timeline.ms,
+                                                  ctx_.app.Edit().PlayheadTime()));
+            session.Commit(edit::SavePose(document, model, poseName_, nodes, pose));
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button(T("app.cancel")))
+            ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+
+    std::vector<wem::SavedPose>& poses = document.models[model].poses;
+    if (poses.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", T("poses.none"));
+        ImGui::PopStyleColor();
+        ImGui::PopID();
+        return;
+    }
+    ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
+    ImGui::SliderFloat(T("poses.amount"), &poseAmount_, 0.0f, 1.5f, "%.2f");
+    TipOf("poses.amount.tip");
+    ImGui::Checkbox(T("poses.mirror"), &poseMirror_);
+    TipOf("poses.mirror.tip");
+    const std::optional<edit::MirrorAxis> mirror =
+        poseMirror_ ? std::optional<edit::MirrorAxis>(edit::MirrorAxis::Y) : std::nullopt;
+
+    // A click keys the row at the playhead, on the selection or on every node
+    // it holds; a hover shows it, as Copy Key's source is shown.
+    std::optional<u32> remove;
+    for (u32 p = 0; p < poses.size(); ++p) {
+        ImGui::PushID(static_cast<int>(p));
+        if (poseRenaming_ == p) {
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (!ImGui::IsAnyItemActive())
+                ImGui::SetKeyboardFocusHere();
+            if (ImGui::InputText("##rename", &poseRename_,
+                                 ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll)) {
+                session.Commit(edit::RenamePose(document, model, p, poseRename_));
+                poseRenaming_ = ~0u;
+            } else if (ImGui::IsItemDeactivated()) {
+                poseRenaming_ = ~0u;
+            }
+        } else {
+            if (ImGui::Selectable(poses[p].name.c_str()) && animation)
+                session.Commit(edit::ApplyPose(document, model, timeline.clip, timeline.ms, poses[p], selected,
+                                               poseAmount_, mirror));
+            if (ImGui::IsItemHovered()) {
+                ui::Tooltip(T(animation ? "poses.row.tip" : "poses.no_animation"));
+                if (animation) {
+                    if (!poseGhost_)
+                        poseGhost_ = std::make_shared<edit::NodePose>();
+                    *poseGhost_ = edit::PoseAppliedAt(document, model, timeline.clip, timeline.ms, poses[p], selected,
+                                                      poseAmount_, mirror);
+                    poseGhostNodes_ = edit::PoseTargets(document.models[model], poses[p], selected, mirror);
+                    ctx_.createKeySource = poseGhost_.get();
+                    ctx_.createKeyNodes = &poseGhostNodes_;
+                }
+            }
+            if (ImGui::BeginPopupContextItem("##pose")) {
+                if (ImGui::MenuItem(T("mat.rename"))) {
+                    poseRenaming_ = p;
+                    poseRename_ = poses[p].name;
+                }
+                if (ImGui::MenuItem(T("edit.delete")))
+                    remove = p;
+                ImGui::EndPopup();
+            }
+        }
+        ImGui::PopID();
+    }
+    if (remove)
+        session.Commit(edit::DeletePose(document, model, *remove));
+    ImGui::PopID();
+}
+
+void AnimationPanel::BuildIk(edit::EditSession& session, u32 node) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const wem::NodeTree& tree = document.models[model].nodes;
+    const std::vector<u32> stages = edit::IkStagesOf(document, model, node);
+    if (stages.empty() && !wem::LimbOf(tree, node).has_value())
+        return;
+    ImGui::SeparatorText(T("ik.title"));
+    ImGui::PushID("ik");
+    const edit::TimelineState& timeline = session.Timeline();
+    const bool animation =
+        edit::IsModelClip(document, model, timeline.clip) && !edit::IsGlobalLoop(document.clips[timeline.clip]);
+    if (stages.empty()) {
+        // A limb with no stage: a goal for it, fitted at once to every
+        // animation, so putting IK on moves nothing.
+        ImGui::Checkbox(T("ik.pole"), &ikPole_);
+        TipOf("ik.pole.tip");
+        ImGui::SameLine();
+        if (ImGui::Button(T("ik.add"))) {
+            session.BeginGroup(T("ik.add"));
+            if (session.Commit(edit::AddIkForLimb(document, model, node, ikPole_, T("stages.goal"), T("ik.pole_name")))) {
+                const std::vector<u32> made = edit::IkStagesOf(document, model, node);
+                const std::vector<u32> clips = AnimationsOf(document, model);
+                if (!made.empty() && !clips.empty())
+                    session.Commit(edit::FitIkGoals(document, model, std::span<const u32>(&made.back(), 1), clips, {}));
+            }
+            session.EndGroup();
+        }
+        TipOf("ik.add.tip");
+        ImGui::PopID();
+        return;
+    }
+    const u32 stage = stages.front();
+    const f32 weight = animation ? edit::IkWeightAt(document, model, stage, timeline.clip, timeline.ms) : 1.0f;
+    ImGui::TextDisabled("%s  %s %.2f", document.models[model].poseStages[stage].name.c_str(), T("ik.weight"),
+                        static_cast<double>(weight));
+    ImGui::BeginDisabled(!animation);
+    if (ImGui::Button(T("ik.snap_goal")))
+        session.Commit(edit::SnapIk(document, model, stage, timeline.clip, timeline.ms, true));
+    TipOf("ik.snap_goal.tip");
+    ImGui::SameLine();
+    if (ImGui::Button(T("ik.snap_limb")))
+        session.Commit(edit::SnapIk(document, model, stage, timeline.clip, timeline.ms, false));
+    TipOf("ik.snap_limb.tip");
+    const bool on = weight > 0.5f;
+    if (ImGui::Button(T(on ? "ik.switch_fk" : "ik.switch_ik")))
+        session.Commit(edit::SwitchIk(document, model, stage, timeline.clip, timeline.ms, !on));
+    TipOf("ik.switch.tip");
+    ImGui::EndDisabled();
+    if (ImGui::Button(T("ik.fit"))) {
+        ikStage_ = stage;
+        ikBake_ = false;
+        ikOpen_ = true;
+    }
+    TipOf("ik.fit.tip");
+    ImGui::SameLine();
+    if (ImGui::Button(T("ik.bake"))) {
+        ikStage_ = stage;
+        ikBake_ = true;
+        ikOpen_ = true;
+    }
+    TipOf("ik.bake.tip");
+    ImGui::PopID();
+}
+
+void AnimationPanel::BuildIkWindow(edit::EditSession& session) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const std::vector<u32> animations = AnimationsOf(document, model);
+    if (std::exchange(ikOpen_, false)) {
+        ikPicked_.assign(document.clips.size(), 0);
+        for (const u32 c : animations)
+            ikPicked_[c] = 1;
+        ikReport_.clear();
+        ikRemove_ = false;
+        ImGui::OpenPopup("##ikfit");
+    }
+    if (!ImGui::BeginPopupModal("##ikfit", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+    const std::vector<wem::PoseStage>& stages = document.models[model].poseStages;
+    if (ikStage_ >= stages.size() || stages[ikStage_].kind != wem::StageKind::LimbIk) {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+    ikPicked_.resize(document.clips.size(), 0);
+    ImGui::TextUnformatted(T(ikBake_ ? "ik.bake.title" : "ik.fit.title"));
+    ImGui::TextDisabled("%s", stages[ikStage_].name.c_str());
+    ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
+    ImGui::InputTextWithHint("##ikfilter", T("ik.filter"), &ikFilter_);
+    std::vector<u32> shown;
+    for (const u32 c : animations)
+        if (Contains(document.clips[c].name, ikFilter_))
+            shown.push_back(c);
+    if (ImGui::Button(T("ik.all_shown")))
+        for (const u32 c : shown)
+            ikPicked_[c] = 1;
+    ImGui::SameLine();
+    if (ImGui::Button(T("ik.none_shown")))
+        for (const u32 c : shown)
+            ikPicked_[c] = 0;
+    // Each animation, with what the last dry run left in it.
+    ImGui::BeginChild("##ikclips", ImVec2(ui::kSettingsFieldWidth * 2.0f, ImGui::GetTextLineHeightWithSpacing() * 8.0f),
+                      ImGuiChildFlags_Borders);
+    for (const u32 c : shown) {
+        bool picked = ikPicked_[c] != 0;
+        ImGui::PushID(static_cast<int>(c));
+        if (ImGui::Checkbox(document.clips[c].name.c_str(), &picked))
+            ikPicked_[c] = picked ? 1 : 0;
+        for (const edit::IkReport& report : ikReport_)
+            if (report.clip == c) {
+                ImGui::SameLine();
+                ImGui::TextDisabled(T("ik.miss"), static_cast<double>(std::max(report.endMiss, report.lowerMiss)),
+                                    static_cast<int>(report.keys));
+            }
+        ImGui::PopID();
+    }
+    ImGui::EndChild();
+    ImGui::RadioButton(T("ik.keys.fewest"), &ikKeys_, 0);
+    TipOf("ik.keys.fewest.tip");
+    ImGui::SameLine();
+    ImGui::RadioButton(T("ik.keys.animation"), &ikKeys_, 1);
+    TipOf("ik.keys.animation.tip");
+    std::vector<u32> picked;
+    for (const u32 c : animations)
+        if (ikPicked_[c])
+            picked.push_back(c);
+    const bool every = picked.size() == animations.size();
+    if (ikBake_) {
+        ImGui::BeginDisabled(!every);
+        ImGui::Checkbox(T("ik.bake.remove"), &ikRemove_);
+        ImGui::EndDisabled();
+        TipOf("ik.bake.remove.tip");
+    }
+    edit::FitOptions options;
+    options.keys = ikKeys_ == 1 ? edit::FitKeys::AsAnimation : edit::FitKeys::Fewest;
+    const u32 one[] = {ikStage_};
+    ImGui::BeginDisabled(picked.empty());
+    if (ImGui::Button(T("ik.dry_run"))) {
+        // On a copy: what Apply would leave, with nothing written.
+        wem::Document scratch = document;
+        ikReport_.clear();
+        if (ikBake_)
+            edit::BakeIkToBones(scratch, model, one, picked, options, &ikReport_);
+        else
+            edit::FitIkGoals(scratch, model, one, picked, options, &ikReport_);
+    }
+    TipOf("ik.dry_run.tip");
+    ImGui::Separator();
+    if (ImGui::Button(T(ikBake_ ? "ik.bake" : "ik.fit"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
+        session.BeginGroup(T(ikBake_ ? "ik.bake" : "ik.fit"));
+        ikReport_.clear();
+        if (ikBake_) {
+            const std::vector<u32> controls = stages[ikStage_].targets;
+            session.Commit(edit::BakeIkToBones(document, model, one, picked, options, &ikReport_));
+            if (ikRemove_ && every) {
+                session.Commit(edit::RemoveStage(document, model, ikStage_));
+                std::vector<u32> nodes;
+                for (const u32 n : controls)
+                    if (n < document.models[model].nodes.size() &&
+                        wem::IsAuthoringRole(document.models[model].nodes.nodes[n].rig.role))
+                        nodes.push_back(n);
+                if (!nodes.empty())
+                    session.Commit(edit::RemoveNodes(document, model, nodes));
+            }
+        } else {
+            session.Commit(edit::FitIkGoals(document, model, one, picked, options, &ikReport_));
+        }
+        session.EndGroup();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button(T("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f)))
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+void AnimationPanel::BuildHoldWindow(edit::EditSession& session) {
+    if (std::exchange(ctx_.holdRequested, false)) {
+        holdReport_.reset();
+        ImGui::OpenPopup("##ikhold");
+    }
+    if (!ImGui::BeginPopupModal("##ikhold", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const edit::TimelineState& timeline = session.Timeline();
+    const wem::NodeTree& tree = document.models[model].nodes;
+    // The Ends among the selection, and the range: the timeline's, else the
+    // selected keys' span.
+    std::vector<u32> ends;
+    std::string names;
+    for (const u32 n : session.Selection().Nodes())
+        if (const std::optional<wem::Limb> limb = wem::LimbOf(tree, n); limb && limb->end == n) {
+            ends.push_back(n);
+            names += (names.empty() ? "" : ", ") + tree.nodes[n].name;
+        }
+    u32 from = 0;
+    u32 to = 0;
+    if (edit::HasRange(timeline)) {
+        from = timeline.rangeFrom;
+        to = timeline.rangeTo;
+    } else if (!timeline.keys.empty()) {
+        from = timeline.keys.front().ms;
+        to = from;
+        for (const edit::KeyRef& key : timeline.keys) {
+            from = std::min(from, key.ms);
+            to = std::max(to, key.ms);
+        }
+    }
+    const bool ready = !ends.empty() && from < to && edit::IsModelClip(document, model, timeline.clip);
+    ImGui::TextUnformatted(T("ik.hold.title"));
+    ImGui::TextDisabled("%s", ends.empty() ? T("ik.hold.no_ends") : names.c_str());
+    if (from < to)
+        ImGui::TextDisabled(T("ik.hold.range"), static_cast<int>(from), static_cast<int>(to),
+                            static_cast<int>(timeline.ms >= from && timeline.ms <= to ? timeline.ms : from));
+    else
+        ImGui::TextDisabled("%s", T("ik.hold.no_range"));
+    ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
+    ImGui::InputInt(T("ik.hold.ease"), &holdEaseMs_, 10, 50);
+    holdEaseMs_ = std::clamp(holdEaseMs_, 0, static_cast<i32>(to > from ? (to - from) / 2 : 0));
+    TipOf("ik.hold.ease.tip");
+    edit::HoldOptions options;
+    options.anchorMs = timeline.ms;
+    options.easeMs = static_cast<u32>(holdEaseMs_);
+    ImGui::BeginDisabled(!ready);
+    if (ImGui::Button(T("ik.dry_run"))) {
+        wem::Document scratch = document;
+        edit::HoldReport report;
+        edit::HoldEnds(scratch, model, timeline.clip, ends, from, to, options, &report);
+        holdReport_ = report;
+    }
+    if (holdReport_) {
+        ImGui::TextDisabled(T("ik.hold.result"), static_cast<double>(holdReport_->worstMove),
+                            static_cast<double>(holdReport_->worstTurnDeg), static_cast<int>(holdReport_->keys));
+        for (const auto& [a, b] : holdReport_->outOfReach)
+            ui::Warn(ui::kWarnAmber, [&] {
+                char line[160];
+                std::snprintf(line, sizeof(line), T("ik.hold.out_of_reach"), static_cast<int>(a), static_cast<int>(b));
+                return std::string(line);
+            }().c_str());
+    }
+    ImGui::Separator();
+    if (ImGui::Button(T("ik.hold.apply"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
+        session.Commit(edit::HoldEnds(document, model, timeline.clip, ends, from, to, options));
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button(T("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f)))
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
 }
 
 void AnimationPanel::BuildMix(edit::EditSession& session) {
@@ -277,6 +698,7 @@ void AnimationPanel::BuildNode(edit::EditSession& session, u32 node) {
         BuildEvents(session, *events);
     }
     ImGui::PopStyleColor();
+    BuildIk(session, node);
 }
 
 void AnimationPanel::BuildEvents(edit::EditSession& session, const edit::TrackRow& row) {

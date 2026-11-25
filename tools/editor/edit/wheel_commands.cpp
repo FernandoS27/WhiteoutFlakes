@@ -78,6 +78,27 @@ std::vector<ShowListRow> ShowRows(const NodeViewOptions& view) {
     return rows;
 }
 
+std::vector<ShowListRow> AnimateRows(const NodeViewOptions& view) {
+    std::vector<ShowListRow> rows;
+    for (u32 count = 3; count <= kMaxGhostPoses; ++count)
+        rows.push_back({kAnimateGhosts0 + count, nullptr, "edit.wheel.animate.ghosts_n", static_cast<i32>(count),
+                        view.ghostPoses == count});
+    constexpr const char* kEveryKeys[] = {"viewport.show.ghost_every.keys", "viewport.show.ghost_every.frame",
+                                          "viewport.show.ghost_every.frames", "viewport.show.ghost_every.frames"};
+    static_assert(std::size(kEveryKeys) == std::size(kGhostEveryChoices));
+    for (u32 i = 0; i < std::size(kGhostEveryChoices); ++i) {
+        const u8 steps = kGhostEveryChoices[i];
+        rows.push_back({kAnimateEvery0 + i, "viewport.show.ghost_every", kEveryKeys[i], steps > 1 ? steps : -1,
+                        view.ghostEvery == steps});
+    }
+    constexpr const char* kStyleKeys[] = {"viewport.show.ghost_style.bones", "viewport.show.ghost_style.outline",
+                                          "viewport.show.ghost_style.both"};
+    for (u32 i = 0; i < std::size(kStyleKeys); ++i)
+        rows.push_back({kAnimateStyle0 + i, "viewport.show.ghost_style", kStyleKeys[i], -1,
+                        view.ghostStyle == static_cast<GhostStyle>(i)});
+    return rows;
+}
+
 bool ApplyViewCommand(const wem::NodeTree& tree, Menu menu, u32 id, NodeViewOptions& view,
                       NodeSelection& selection) {
     switch (menu) {
@@ -96,6 +117,8 @@ bool ApplyViewCommand(const wem::NodeTree& tree, Menu menu, u32 id, NodeViewOpti
         case kAnimateGhosts0:
         case kAnimateGhosts1:
         case kAnimateGhosts2:
+        case kAnimateGhosts3:
+        case kAnimateGhosts4:
             SetGhostPoses(view, id - kAnimateGhosts0);
             return true;
         case kAnimatePips:
@@ -106,6 +129,16 @@ bool ApplyViewCommand(const wem::NodeTree& tree, Menu menu, u32 id, NodeViewOpti
             return true;
         case kAnimateCommandCount:
             return false;
+        default:
+            break;
+        }
+        if (id >= kAnimateEvery0 && id < kAnimateStyle0) {
+            SetGhostEvery(view, kGhostEveryChoices[id - kAnimateEvery0]);
+            return true;
+        }
+        if (id >= kAnimateStyle0 && id < kAnimateCommandCount) {
+            SetGhostStyle(view, static_cast<GhostStyle>(id - kAnimateStyle0));
+            return true;
         }
         return false;
     case Menu::Copy:

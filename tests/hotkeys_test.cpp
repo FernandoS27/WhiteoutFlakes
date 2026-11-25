@@ -258,7 +258,10 @@ constexpr const char* kShippedDefaults =
     "copy_nodes=Ctrl+C\n"
     "paste_nodes=Ctrl+V\n"
     "copy_meshes=Ctrl+C\n"
-    "paste_meshes=Ctrl+V\n";
+    "paste_meshes=Ctrl+V\n"
+    "tween=Shift+E\n"
+    "mirror_drag=Shift+M\n"
+    "stepped_preview=Shift+P\n";
 
 // The keys every platform but the Mac ships, as the ini spells them: a default
 // that moves is seen here, whichever table it was meant for.

@@ -27,6 +27,7 @@
 #include "edit/rig_edits.h"
 #include "edit/scene_edits.h"
 #include "edit/skin_edits.h"
+#include "edit/pose_library.h"
 #include "edit/pose_stage_edits.h"
 #include "edit/repose_edits.h"
 #include "edit/track_set_edits.h"
@@ -61,7 +62,7 @@ struct EditStep {
                      MeshPropsEdit, MeshMergeEdit, MeshRemoveEdit, SkinEdit, SkinSetupEdit, NewPartEdit, ProfileEdit,
                      RigEdit, LodExportEdit, MeshGeometryEdit, RebindEdit, UvSetEdit, UvEdit,
                      AnimTransferEdit, TrackSetEdit, StageEdit, PhysicsEdit, SceneImageEdit, ScenePlaceEdit,
-                     PortraitCameraEdit, ProfileMaskEdit, EffectValueEdit, DisplayEdit>;
+                     PortraitCameraEdit, ProfileMaskEdit, EffectValueEdit, DisplayEdit, PoseLibraryEdit>;
 
     EditStep() = default;
     template <class Kind>

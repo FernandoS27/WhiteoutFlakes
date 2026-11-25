@@ -766,6 +766,57 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
             view.allShapes = picked == 1;
         break;
     }
+    // The posing aids, through the setters Animate ▸ uses.
+    case ViewRow::MotionTrail:
+    case ViewRow::ChannelPips:
+    case ViewRow::KeyedRing: {
+        if (!session)
+            break;
+        edit::NodeViewOptions& view = session->View();
+        if (row == ViewRow::MotionTrail && ImGui::MenuItem(label, nullptr, view.motionTrail))
+            edit::SetMotionTrail(view, !view.motionTrail);
+        if (row == ViewRow::ChannelPips && ImGui::MenuItem(label, nullptr, view.channelPips))
+            edit::SetChannelPips(view, !view.channelPips);
+        if (row == ViewRow::KeyedRing && ImGui::MenuItem(label, nullptr, view.keyedRing))
+            edit::SetKeyedRing(view, !view.keyedRing);
+        break;
+    }
+    case ViewRow::Ghosts: {
+        if (!session)
+            break;
+        const char* choices[] = {T("viewport.show.ghosts.off"), "1", "2", "3", "4"};
+        static_assert(std::size(choices) == edit::kMaxGhostPoses + 1u);
+        if (const i32 picked = PickLine(label, choices, session->View().ghostPoses); picked >= 0)
+            edit::SetGhostPoses(session->View(), static_cast<u32>(picked));
+        break;
+    }
+    case ViewRow::GhostEvery: {
+        if (!session)
+            break;
+        char two[48], five[48];
+        std::snprintf(two, sizeof(two), T("viewport.show.ghost_every.frames"), 2);
+        std::snprintf(five, sizeof(five), T("viewport.show.ghost_every.frames"), 5);
+        const char* choices[] = {T("viewport.show.ghost_every.keys"), T("viewport.show.ghost_every.frame"), two, five};
+        static_assert(std::size(choices) == std::size(edit::kGhostEveryChoices));
+        i32 current = -1;
+        for (i32 i = 0; i < static_cast<i32>(std::size(choices)); ++i)
+            if (edit::kGhostEveryChoices[i] == session->View().ghostEvery)
+                current = i;
+        if (const i32 picked = PickLine(label, choices, current); picked >= 0)
+            edit::SetGhostEvery(session->View(), edit::kGhostEveryChoices[picked]);
+        ItemTip("viewport.show.ghost_every.tip");
+        break;
+    }
+    case ViewRow::GhostStyle: {
+        if (!session)
+            break;
+        const char* choices[] = {T("viewport.show.ghost_style.bones"), T("viewport.show.ghost_style.outline"),
+                                 T("viewport.show.ghost_style.both")};
+        if (const i32 picked = PickLine(label, choices, static_cast<i32>(session->View().ghostStyle)); picked >= 0)
+            edit::SetGhostStyle(session->View(), static_cast<edit::GhostStyle>(picked));
+        ItemTip("viewport.show.ghost_style.tip");
+        break;
+    }
 
     // ---- The wheel's alone (§8.3) ---------------------------------------------
     case ViewRow::Detail:

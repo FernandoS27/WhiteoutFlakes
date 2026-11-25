@@ -114,6 +114,9 @@ private:
     /// `const char*` the widget never looks up, so the text has to live
     /// somewhere that outlives the draw (@ref showLabels_).
     void BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& sectors);
+    /// @p rows as sticky, pipped list rows, their words in @ref showLabels_
+    /// (Show ▸ and Animate ▸, never both open at once).
+    void AddListRows(const std::vector<edit::ShowListRow>& rows, std::vector<Command>& out);
     /// Run @p id of the ring or submenu it came from. Closes the wheel.
     void Run(Submenu from, u32 id);
 
@@ -138,8 +141,15 @@ private:
     const edit::EditSession* poseSession_ = nullptr;
     u32 poseModel_ = 0;
     u32 poseNumbering_ = 0;
+    /// The copied nodes' names, so a paste into another tab or model pairs by
+    /// name (EDIT_MODE_ANIMATION_NEXT_PLAN.md P3).
+    std::vector<std::string> poseNames_;
     /// Whether the clipboard still names the nodes it was copied from.
+    bool SameRigCopy(const edit::EditSession& session) const;
+    /// That, or a node of it pairs by name here.
     bool CanPastePose(const edit::EditSession& session) const;
+    /// Paste's note when it pairs by name: how many nodes match.
+    std::string pasteNote_;
     /// Set Key's refusal, worded as the gizmo words it. A string the item's
     /// `note` can point into for the length of the draw.
     std::string setKeyNote_;

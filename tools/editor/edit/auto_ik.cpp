@@ -1,11 +1,15 @@
 #include "edit/auto_ik.h"
 
+#include "edit/foot_pivots.h"
 #include "edit/node_limbs.h"
 #include "edit/skin_motion.h"
 #include "edit/repose_edits.h"
+#include "edit/repose_ik.h"
 
+#include <whiteout/models/wem/rigging/followers.h>
 #include <whiteout/models/wem/rigging/limbs.h>
 #include <whiteout/models/wem/rigging/record.h>
+#include <whiteout/models/wem/rigging/tpose.h>
 #include <whiteout/models/wem/skinning/mirror.h>
 
 #include <algorithm>
@@ -85,47 +89,14 @@ bool LimbHas(const Limb& limb, u32 node) {
 // ---- The limb solve, from whatever pose the document shows now ---------------------
 
 LimbPress PressOf(const NodePose& pose, const Limb& limb) {
-    LimbPress press;
-    press.upper = OriginOf(pose.frame[limb.upper]);
-    press.lower = OriginOf(pose.frame[limb.lower]);
-    press.end = OriginOf(pose.frame[limb.end]);
-    if (limb.hock != kNone)
-        press.hock = OriginOf(pose.frame[limb.hock]);
-    press.endWorld = WorldRotation(pose.frame[limb.end]);
-    return press;
+    return wem::LimbPressOf(pose.frame, limb);
 }
 
-/// The hinge the Lower bends about (the plan's §3 step 2): its Bend joint when
-/// it has one, carried by the Upper; otherwise the press's plane, the rest's,
-/// or square to the limb and forward. A straight press bends the way the
-/// fallback says, so a joint whose axis points the other way is turned round
-/// with its limits.
+/// The hinge the Lower bends about (the plan's §3 step 2), the one a limb
+/// stage solves with too (EDIT_MODE_ANIMATION_NEXT_PLAN.md K1).
 LimbSetup SetupOf(const wem::NodeTree& tree, const NodePose& pose, const Limb& limb,
                   const LimbPress& press) {
-    LimbPress rest;
-    rest.upper = RestPoint(tree, limb.upper);
-    rest.lower = RestPoint(tree, limb.lower);
-    rest.end = RestPoint(tree, limb.end);
-    const bool leg = tree.nodes[limb.end].rig.limb == wem::RigLimb::Leg;
-    const Vector3f fallback = FallbackHinge(press, rest, kForward, leg);
-    LimbSetup setup;
-    setup.hinge = fallback;
-    const Vector3f joint = JointHingeAxis(tree, pose, limb.lower);
-    if (joint.length_squared() < 1e-12f)
-        return setup;
-    setup.hinge = joint;
-    setup.bendDeg = JointBendDeg(tree, pose, limb.lower);
-    const wem::Joint& record = *tree.nodes[limb.lower].skin.joint;
-    setup.bendLimitsDeg = std::pair{record.low, record.high};
-    const Vector3f u = press.lower - press.upper;
-    const Vector3f v = press.end - press.lower;
-    const bool straight = ::whiteout::cross(u, v).length() <= 1e-3f * u.length() * v.length();
-    if (straight && setup.hinge.dot(fallback) < 0.0f) {
-        setup.hinge = setup.hinge * -1.0f;
-        setup.bendDeg = -setup.bendDeg;
-        setup.bendLimitsDeg = std::pair{-record.high, -record.low};
-    }
-    return setup;
+    return wem::LimbSetupOf(tree, pose.frame, limb, press);
 }
 
 /// Where a drag's turns land: keys on @ref clip at @ref when, or — with
@@ -163,8 +134,12 @@ void StepAt(const IkTarget& at, u32 node, const NodePose& pose, const Vector3f& 
 }
 
 /// @p limb solved from the pose @p at stands it in to @p goal, and written:
-/// the Upper, then the Lower where that left it, then the End.
-bool SolveAndWriteLimb(const IkTarget& at, const Limb& limb, const IkGoal& goal, bool* reached = nullptr) {
+/// the Upper, then the Lower where that left it, then the End. Then its
+/// forearm's twist bones each take their share of @p shares
+/// (EDIT_MODE_ANIMATION_NEXT_PLAN.md K5), and the End goes back to the goal's
+/// rotation where one it rides turned it.
+bool SolveAndWriteLimb(const IkTarget& at, const Limb& limb, const IkGoal& goal, bool* reached = nullptr,
+                       std::span<const f32> shares = {}) {
     const wem::NodeTree& tree = at.document.models[at.model].nodes;
     const NodePose now = PoseAt(at);
     const LimbPress press = PressOf(now, limb);
@@ -176,9 +151,32 @@ bool SolveAndWriteLimb(const IkTarget& at, const Limb& limb, const IkGoal& goal,
     TurnAt(at, limb.upper, now, TurnAboutPoint(solve.upperDelta, press.upper));
     const NodePose turned = PoseAt(at);
     TurnAt(at, limb.lower, turned, TurnAboutPoint(solve.lowerDelta, OriginOf(turned.frame[limb.lower])));
-    if (goal.holdOrientation) {
-        const NodePose bent = PoseAt(at);
-        TurnAt(at, limb.end, bent, TurnAboutPoint(solve.endDelta, OriginOf(bent.frame[limb.end])));
+    if (!goal.holdOrientation)
+        return true;
+    const NodePose bent = PoseAt(at);
+    TurnAt(at, limb.end, bent, TurnAboutPoint(solve.endDelta, OriginOf(bent.frame[limb.end])));
+    if (shares.empty())
+        return true;
+    // Only the bones with a share: a rig whose clips never turn its twist
+    // bones keys exactly what it did before followers.
+    const std::vector<Matrix44f> rest = wem::RestFrames(tree);
+    const f32 endTwist = wem::ForearmTwist(PoseAt(at).frame, rest, limb, limb.end);
+    bool twisted = false;
+    for (const u32 twist : wem::ForearmTwists(tree, limb, rest)) {
+        const f32 share = twist < shares.size() ? shares[twist] : 0.0f;
+        if (share == 0.0f)
+            continue;
+        const NodePose pose = PoseAt(at);
+        TurnAt(at, twist, pose,
+               TurnAboutPoint(wem::TwistFollowTurn(pose.frame, rest, limb, twist, share, endTwist),
+                              OriginOf(pose.frame[twist])));
+        twisted = true;
+    }
+    if (twisted) {
+        const NodePose after = PoseAt(at);
+        const Quaternion back = (goal.orientation * WorldRotation(after.frame[limb.end]).inverse()).normalized();
+        if (std::abs(back.w) < 0.9999999f)
+            TurnAt(at, limb.end, after, TurnAboutPoint(back, OriginOf(after.frame[limb.end])));
     }
     return true;
 }
@@ -187,21 +185,11 @@ bool SolveAndWriteLimb(const IkTarget& at, const Limb& limb, const IkGoal& goal,
 bool SwivelAndWriteLimb(const IkTarget& at, const Limb& limb, const Vector3f& target) {
     const NodePose now = PoseAt(at);
     const LimbPress press = PressOf(now, limb);
-    const Vector3f line = press.end - press.upper;
-    if (line.length() < 1e-6f)
-        return false;
-    const Vector3f axis = line.normalized();
-    const auto across = [&](const Vector3f& p) {
-        const Vector3f d = p - press.upper;
-        return d - axis * d.dot(axis);
-    };
-    const Vector3f from = across(press.lower);
-    const Vector3f to = across(target);
+    const std::optional<f32> angle = wem::PoleSwivel(press, target);
     // A knee on the line has no side to swing from.
-    if (from.length() < 1e-5f * line.length() || to.length() < 1e-5f * line.length())
+    if (!angle)
         return false;
-    const f32 angle = std::atan2(axis.dot(::whiteout::cross(from, to)), from.dot(to));
-    const LimbSolve solve = SwivelLimb(press, angle);
+    const LimbSolve solve = SwivelLimb(press, *angle);
     if (!solve.ok)
         return false;
     TurnAt(at, limb.upper, now, TurnAboutPoint(solve.upperDelta, press.upper));
@@ -301,7 +289,8 @@ std::vector<u32> MovingTimes(const wem::Document& document, u32 model, u32 clip,
     return times;
 }
 
-/// The rig's height at rest: its joints' extent up +Z.
+} // namespace
+
 f32 RigHeight(const wem::NodeTree& tree) {
     f32 low = 0.0f;
     f32 high = 0.0f;
@@ -316,6 +305,8 @@ f32 RigHeight(const wem::NodeTree& tree) {
     }
     return std::max(high - low, 1e-3f);
 }
+
+namespace {
 
 /// Whether @p rider really rides its host at @p now (§4): its offset to the
 /// host is within 45° and a quarter of the rig's height of the offset it has
@@ -389,11 +380,28 @@ bool ApplyAt(const IkTarget& at, const AutoIkDrag& drag, const Matrix44f& delta,
                 goal.position = OriginOf(press.frame[limb.end]) + (dragged ? step : across);
                 goal.orientation = dragged && drag.endOrientation ? *drag.endOrientation
                                                                   : WorldRotation(press.frame[limb.end]);
+                // A foot roll (K6): the End's whole frame turned about the
+                // pivot, and the limb reaches for where that leaves the ankle.
+                if (dragged && drag.pivot) {
+                    const Matrix44f rolled = press.frame[limb.end] * delta;
+                    goal.position = OriginOf(rolled);
+                    goal.orientation = WorldRotation(rolled);
+                }
                 // A partner out of reach stops short; only the limb dragged refuses.
-                if (!SolveAndWriteLimb(at, limb, goal, dragged ? reached : nullptr) && dragged)
+                if (!SolveAndWriteLimb(at, limb, goal, dragged ? reached : nullptr, drag.twistShares) && dragged)
                     return false;
                 if (dragged && drag.pole)
                     SwivelAndWriteLimb(at, limb, *drag.pole);
+                // At the ball the toes stay flat: the Toe keeps its world turn.
+                if (dragged && drag.pivot && drag.holdToes) {
+                    const wem::NodeTree& tree = at.document.models[at.model].nodes;
+                    if (const u32 toe = ToeOf(tree, limb.end); toe != kNone) {
+                        const NodePose now = PoseAt(at);
+                        const Quaternion back =
+                            (WorldRotation(press.frame[toe]) * WorldRotation(now.frame[toe]).inverse()).normalized();
+                        TurnAt(at, toe, now, TurnAboutPoint(back, OriginOf(now.frame[toe])));
+                    }
+                }
             }
         }
         break;
@@ -428,9 +436,18 @@ bool ApplyAt(const IkTarget& at, const AutoIkDrag& drag, const Matrix44f& delta,
         IkGoal goal;
         goal.position = OriginOf(press.frame[limb.end]);
         goal.orientation = WorldRotation(press.frame[limb.end]);
-        SolveAndWriteLimb(at, limb, goal);
+        SolveAndWriteLimb(at, limb, goal, nullptr, drag.twistShares);
     }
     CarryRiders(at, drag.riders, press);
+    // A held head keeps looking where it looked (K7): its world turn back.
+    for (const u32 head : drag.turnHolds) {
+        const NodePose now = PoseAt(at);
+        if (head >= now.frame.size())
+            continue;
+        const Quaternion back = (WorldRotation(press.frame[head]) * WorldRotation(now.frame[head]).inverse()).normalized();
+        if (std::abs(back.w) < 0.9999999f)
+            TurnAt(at, head, now, TurnAboutPoint(back, OriginOf(now.frame[head])));
+    }
     return true;
 }
 
@@ -458,6 +475,18 @@ void AddPlants(const wem::NodeTree& tree, AutoIkDrag& drag, const NodePose& pres
             below = below || Under(tree, limb->upper, node);
         if (below && Planted(tree, end, press))
             drag.holds.push_back(*limb);
+    }
+    // A Head planted Always keeps its world turn while what it hangs from
+    // moves (EDIT_MODE_ANIMATION_NEXT_PLAN.md K7). By role it is free.
+    for (u32 head = 0; head < tree.size(); ++head) {
+        if (RoleOf(tree, head) != RigRole::Head || tree.nodes[head].rig.plant != wem::RigPlant::Always ||
+            Contains(drag.turnHolds, head) || Contains(drag.chain, head) || head == drag.tip)
+            continue;
+        bool below = false;
+        for (const u32 node : moved)
+            below = below || (node != head && Under(tree, head, node));
+        if (below)
+            drag.turnHolds.push_back(head);
     }
 }
 
@@ -588,7 +617,7 @@ bool Planted(const wem::NodeTree& tree, u32 end, const NodePose& pose) {
 
 AutoIkDrag PlanAutoIk(const wem::Document& document, u32 model, std::span<const u32> nodes,
                       u32 primary, TransformTool tool, u32 chainLength, const PoseTime& when,
-                      bool atPress) {
+                      bool atPress, bool mirrored) {
     AutoIkDrag drag;
     drag.when = when;
     if (model >= document.models.size() || (tool != TransformTool::Move && tool != TransformTool::Rotate))
@@ -605,16 +634,23 @@ AutoIkDrag PlanAutoIk(const wem::Document& document, u32 model, std::span<const 
     // anything else.
     std::vector<u32> ends;
     std::vector<u32> bodies;
+    std::vector<u32> heads;
     bool other = false;
     for (const u32 node : pressed) {
         if (RoleOf(tree, node) == RigRole::End && LimbOf(tree, node))
             ends.push_back(node);
         else if (RoleOf(tree, node) == RigRole::Body && MayStep(tree, node))
             bodies.push_back(node);
+        else if (RoleOf(tree, node) == RigRole::Head)
+            heads.push_back(node);
         else
             other = true;
     }
-    if (pressed.size() <= 1 || (ends.size() + bodies.size() == 1 && !other)) {
+    // A Head picked with a Body holds its turn as an End picked with one holds
+    // its place (K7); with no Body it is any other node.
+    if (!heads.empty() && bodies.empty())
+        other = true;
+    if (pressed.size() <= 1 || (ends.size() + bodies.size() == 1 && heads.empty() && !other)) {
         const u32 node = pressed.empty() ? primary : pressed.front();
         drag.action = ActionOf(tree, node, tool);
         switch (drag.action) {
@@ -638,7 +674,7 @@ AutoIkDrag PlanAutoIk(const wem::Document& document, u32 model, std::span<const 
         drag.action = AutoIkAction::Reach;
         for (const u32 end : ends)
             drag.limbs.push_back(*LimbOf(tree, end));
-    } else if (!other && !bodies.empty() && !ends.empty()) {
+    } else if (!other && !bodies.empty() && (!ends.empty() || !heads.empty())) {
         drag.action = AutoIkAction::Body;
         drag.turn = tool == TransformTool::Rotate;
         for (const u32 body : bodies)
@@ -647,6 +683,7 @@ AutoIkDrag PlanAutoIk(const wem::Document& document, u32 model, std::span<const 
                     drag.bodies.push_back(root);
         for (const u32 end : ends)
             drag.holds.push_back(*LimbOf(tree, end));
+        drag.turnHolds = heads;
     } else {
         drag.action = AutoIkAction::Fk;
     }
@@ -656,7 +693,77 @@ AutoIkDrag PlanAutoIk(const wem::Document& document, u32 model, std::span<const 
     const NodePose press = PoseNodes(document, model, when);
     AddPlants(tree, drag, press);
     drag.riders = RidersOf(document, model, press);
+    if (mirrored)
+        AddMirroredLimbs(document, model, drag, press);
     return drag;
+}
+
+/// Each of @p drag's limbs' partner across the figure (`BuildBoneMirror` on
+/// Y), into `mirrored`: Reposing's and Animations' Mirror read one list.
+static void AddPartnerLimbs(const wem::NodeTree& tree, AutoIkDrag& drag) {
+    const std::vector<wem::skinning::BoneMirror> mirror =
+        wem::skinning::BuildBoneMirror(tree, wem::skinning::MirrorAxis::Y);
+    for (const Limb& limb : drag.limbs) {
+        const u32 partner = limb.end < mirror.size() ? mirror[limb.end].node : kNone;
+        if (partner >= tree.size() || partner == limb.end)
+            continue;
+        const std::optional<Limb> other = LimbOf(tree, partner);
+        // Not one the drag already moves: two hands picked together each take
+        // the drag as it is.
+        if (other && std::none_of(drag.limbs.begin(), drag.limbs.end(),
+                                  [&](const Limb& one) { return one.end == other->end; }) &&
+            std::none_of(drag.mirrored.begin(), drag.mirrored.end(),
+                         [&](const Limb& one) { return one.end == other->end; }))
+            drag.mirrored.push_back(*other);
+    }
+}
+
+void AddMirroredLimbs(const wem::Document& document, u32 model, AutoIkDrag& drag, const NodePose& press) {
+    if (model >= document.models.size() ||
+        (drag.action != AutoIkAction::Reach && drag.action != AutoIkAction::Swivel))
+        return;
+    AddPartnerLimbs(document.models[model].nodes, drag);
+    if (!drag.mirrored.empty())
+        drag.across = MirrorNormalAt(document, model, press);
+}
+
+Vector3f MirrorNormalAt(const wem::Document& document, u32 model, const NodePose& pose) {
+    if (model >= document.models.size() || pose.frame.size() < document.models[model].nodes.size())
+        return Vector3f{0, 1, 0};
+    std::vector<wem::Transform> at;
+    at.reserve(pose.frame.size());
+    for (const Matrix44f& frame : pose.frame)
+        at.push_back(wem::FromMatrix(frame));
+    const wem::RigDirections posed = wem::DirectionsOf(document.models[model], at);
+    if (posed.hips.length_squared() > 0.0f)
+        return posed.hips.normalized();
+    if (posed.shoulders.length_squared() > 0.0f)
+        return posed.shoulders.normalized();
+    return Vector3f{0, 1, 0};
+}
+
+Matrix44f MirroredDelta(const Matrix44f& delta, const Vector3f& across) {
+    // A step reflected; a turn about the reflected axis, the other way round,
+    // which for a quaternion is its vector part reflected and negated.
+    const Vector3f step = OriginOf(delta);
+    const Vector3f reflected = step - across * (2.0f * step.dot(across));
+    const Quaternion turn = WorldRotation(delta);
+    const Vector3f axis{turn.x, turn.y, turn.z};
+    const Vector3f mirrored = across * (2.0f * axis.dot(across)) - axis;
+    const Quaternion back = Quaternion{mirrored.x, mirrored.y, mirrored.z, turn.w}.normalized();
+    return TurnAboutPoint(back, Vector3f{0, 0, 0}) * Matrix44f::translation(reflected);
+}
+
+bool PlanFootRoll(const wem::NodeTree& tree, AutoIkDrag& drag, u32 end, const Vector3f& pivot, bool holdToes) {
+    const std::optional<Limb> limb = LimbOf(tree, end);
+    if (!limb || limb->end != end)
+        return false;
+    drag.action = AutoIkAction::Reach;
+    drag.limbs = {*limb};
+    drag.tip = end;
+    drag.pivot = pivot;
+    drag.holdToes = holdToes;
+    return true;
 }
 
 std::vector<u32> AutoIkNodes(const wem::NodeTree& tree, const AutoIkDrag& drag) {
@@ -683,6 +790,20 @@ std::vector<u32> AutoIkNodes(const wem::NodeTree& tree, const AutoIkDrag& drag) 
         add(node);
     for (const u32 node : drag.riders)
         add(node);
+    for (const u32 node : drag.turnHolds)
+        add(node);
+    // The twist bones that take a share (K5), and a rolled foot's Toe (K6).
+    if (!drag.twistShares.empty()) {
+        const std::vector<Matrix44f> rest = wem::RestFrames(tree);
+        for (const std::vector<Limb>* limbs : {&drag.limbs, &drag.holds, &drag.mirrored})
+            for (const Limb& limb : *limbs)
+                for (const u32 twist : wem::ForearmTwists(tree, limb, rest))
+                    if (twist < drag.twistShares.size() && drag.twistShares[twist] != 0.0f)
+                        add(twist);
+    }
+    if (drag.pivot && drag.holdToes)
+        for (const Limb& limb : drag.limbs)
+            add(ToeOf(tree, limb.end));
     return nodes;
 }
 
@@ -702,21 +823,37 @@ bool ApplyAutoIk(wem::Document& document, u32 model, const KeyDrag& keys, const 
         // it already shows, so a key written at one time never bends the curve
         // through another.
         const wem::NodeTree& tree = document.models[model].nodes;
-        const std::vector<u32> nodes = AutoIkNodes(tree, drag);
-        std::vector<u32> times;
-        for (const u32 node : nodes)
-            for (const u32 t : MovingTimes(document, model, drag.when.clip, node, kTrsAll))
-                if (t + blendMs > drag.when.ms && t < drag.when.ms + blendMs)
-                    times.push_back(t);
-        times.push_back(drag.when.ms);
-        std::sort(times.begin(), times.end());
-        times.erase(std::unique(times.begin(), times.end()), times.end());
+        // Whole (P4): every key time of every node the drag writes.
+        const bool whole = blendMs == kBlendWhole;
+        const auto timesOf = [&](const AutoIkDrag& of) {
+            std::vector<u32> times;
+            for (const u32 node : AutoIkNodes(tree, of))
+                for (const u32 t : MovingTimes(document, model, drag.when.clip, node, kTrsAll))
+                    if (whole || (t + blendMs > drag.when.ms && t < drag.when.ms + blendMs))
+                        times.push_back(t);
+            times.push_back(drag.when.ms);
+            std::sort(times.begin(), times.end());
+            times.erase(std::unique(times.begin(), times.end()), times.end());
+            return times;
+        };
+        // Plants are found at each time too: on a walk the feet take turns,
+        // and a foot down there holds there though it was up at the press. The
+        // limbs any time plants are pinned with the rest.
+        const auto plantsAt = [&](AutoIkDrag& into, u32 t) {
+            if (t != drag.when.ms)
+                AddPlants(tree, into, PoseNodes(document, model, PoseTime{drag.when.clip, t, static_cast<i32>(t)}));
+        };
+        AutoIkDrag widened = drag;
+        for (const u32 t : timesOf(drag))
+            plantsAt(widened, t);
+        const std::vector<u32> times = timesOf(widened);
+        const std::vector<u32> nodes = AutoIkNodes(tree, widened);
         for (const u32 t : times) {
             const PoseTime when{drag.when.clip, t, static_cast<i32>(t)};
             const NodePose pose = PoseNodes(document, model, when);
             for (const u32 node : nodes) {
                 const NodeSolveFrame at = SolveFrameOf(tree, pose, node);
-                const u8 kinds = KindsWritten(drag, node);
+                const u8 kinds = KindsWritten(widened, node);
                 if (kinds & kTrsRotation) {
                     std::vector<u8> value(sizeof(Quaternion));
                     std::memcpy(value.data(), &at.r, sizeof(Quaternion));
@@ -731,6 +868,13 @@ bool ApplyAutoIk(wem::Document& document, u32 model, const KeyDrag& keys, const 
         }
         const Quaternion turn = wem::FromMatrix(delta).rotation.normalized();
         const Vector3f step = OriginOf(delta);
+        // A foot roll's pivot rides the foot: in its frame at the press, then
+        // wherever each key time stands it.
+        const u32 rolled = drag.pivot && !drag.limbs.empty() ? drag.limbs.front().end : kNone;
+        Vector3f pivotInFoot{0, 0, 0};
+        if (rolled != kNone)
+            pivotInFoot = ::whiteout::transform_point(
+                *drag.pivot, Matrix44f::inverse(PoseNodes(document, model, drag.when).frame[rolled]));
         for (const u32 t : times) {
             const f32 weight = BlendWeight(t, drag.when.ms, blendMs);
             Matrix44f scaled = Matrix44f::translation(step * weight);
@@ -740,7 +884,15 @@ bool ApplyAutoIk(wem::Document& document, u32 model, const KeyDrag& keys, const 
                 scaled = TurnAboutPoint(Quaternion::slerp(Quaternion::identity(), turn, weight),
                                         Vector3f{0, 0, 0});
             const PoseTime when{drag.when.clip, t, static_cast<i32>(t)};
-            ok = ApplyAt(IkTarget{document, model, keys.clip, when, false}, drag, scaled,
+            if (rolled != kNone)
+                scaled = TurnAboutPoint(
+                    Quaternion::slerp(Quaternion::identity(), turn, weight),
+                    ::whiteout::transform_point(pivotInFoot, PoseNodes(document, model, when).frame[rolled]));
+            // The press's plants hold at every time, so a foot it planted keeps
+            // the animation's path; this time's are added.
+            AutoIkDrag here = drag;
+            plantsAt(here, t);
+            ok = ApplyAt(IkTarget{document, model, keys.clip, when, false}, here, scaled,
                          t == drag.when.ms ? reached : nullptr) && ok;
         }
     }
@@ -768,6 +920,9 @@ bool InChain(const wem::NodeTree& tree, u32 node) {
         return true;
     case RigRole::Pad:
     case RigRole::Prop:
+    // An IK goal or pole moves itself: it is what a limb reaches for.
+    case RigRole::Goal:
+    case RigRole::Pole:
         return false;
     case RigRole::None:
     case RigRole::Twist:
@@ -779,7 +934,8 @@ bool InChain(const wem::NodeTree& tree, u32 node) {
     // forearm's twist) is in no chain.
     const auto link = [&](u32 n) {
         const wem::Node& one = tree.nodes[n];
-        return IsLimbKind(one.kind) && one.rig.role != RigRole::Pad && one.rig.role != RigRole::Prop;
+        return IsLimbKind(one.kind) && one.rig.role != RigRole::Pad && one.rig.role != RigRole::Prop &&
+               !wem::IsAuthoringRole(one.rig.role);
     };
     for (const u32 child : tree.children(node))
         if (link(child))
@@ -892,19 +1048,7 @@ ReposeDrag PlanReposeIk(const wem::Document& document, u32 model, std::span<cons
         }
     } else if (mirrored && atPress &&
                (drag.plan.action == AutoIkAction::Reach || drag.plan.action == AutoIkAction::Swivel)) {
-        const std::vector<wem::skinning::BoneMirror> mirror =
-            wem::skinning::BuildBoneMirror(tree, wem::skinning::MirrorAxis::Y);
-        for (const Limb& limb : drag.plan.limbs) {
-            const u32 partner = limb.end < mirror.size() ? mirror[limb.end].node : kNone;
-            if (partner >= tree.size() || partner == limb.end)
-                continue;
-            const std::optional<Limb> other = LimbOf(tree, partner);
-            // Not one the drag already moves: two hands picked together each
-            // take the drag as it is.
-            if (other && std::none_of(drag.plan.limbs.begin(), drag.plan.limbs.end(),
-                                      [&](const Limb& one) { return one.end == other->end; }))
-                drag.plan.mirrored.push_back(*other);
-        }
+        AddPartnerLimbs(tree, drag.plan);
     }
     if (!atPress)
         return drag;

@@ -389,7 +389,8 @@ struct ViewFields {
     edit::NodeDetail detail;
     bool dimUnrelated, isolateFocus;
     bool motionTrail;
-    u8 ghostPoses;
+    u8 ghostPoses, ghostEvery;
+    edit::GhostStyle ghostStyle;
     bool channelPips, keyedRing;
     std::vector<u32> hidden, frozen;
 
@@ -402,8 +403,9 @@ ViewFields Fields(const edit::NodeViewOptions& v) {
                       v.showEvents,  v.showCollision, v.showLabels,
                       v.depth,       v.markerScale,  v.hierarchyRadius,
                       v.detail,      v.dimUnrelated, v.isolateFocus,
-                      v.motionTrail, v.ghostPoses,   v.channelPips,
-                      v.keyedRing,   v.hidden.Items(), v.frozen.Items()};
+                      v.motionTrail, v.ghostPoses,   v.ghostEvery,
+                      v.ghostStyle,  v.channelPips,  v.keyedRing,
+                      v.hidden.Items(), v.frozen.Items()};
 }
 
 } // namespace
@@ -466,6 +468,10 @@ TEST_CASE("the view setters are one chokepoint for three surfaces", "[commands]"
          [](ViewFields& f) { f.motionTrail = false; });
     only([](edit::NodeViewOptions& v) { edit::SetGhostPoses(v, 9); },
          [](ViewFields& f) { f.ghostPoses = edit::kMaxGhostPoses; });
+    only([](edit::NodeViewOptions& v) { edit::SetGhostEvery(v, 200); },
+         [](ViewFields& f) { f.ghostEvery = edit::kMaxGhostEvery; });
+    only([](edit::NodeViewOptions& v) { edit::SetGhostStyle(v, edit::GhostStyle::Both); },
+         [](ViewFields& f) { f.ghostStyle = edit::GhostStyle::Both; });
     only([](edit::NodeViewOptions& v) { edit::SetChannelPips(v, false); },
          [](ViewFields& f) { f.channelPips = false; });
     only([](edit::NodeViewOptions& v) { edit::SetKeyedRing(v, false); },
@@ -674,6 +680,58 @@ TEST_CASE("Show's list holds every row the viewport bar gives the node wheel", "
             case edit::ViewRow::FocusSelection:
                 CHECK(listed(kShowFocus));
                 break;
+            // The posing aids are Animate ▸'s (EDIT_MODE_ANIMATION_NEXT_PLAN.md
+            // P5): a sector or a list row each, writing the field the bar writes.
+            case edit::ViewRow::MotionTrail:
+            case edit::ViewRow::ChannelPips:
+            case edit::ViewRow::KeyedRing: {
+                const u32 id = row == edit::ViewRow::MotionTrail ? kAnimateTrail
+                               : row == edit::ViewRow::ChannelPips ? kAnimatePips
+                                                                   : kAnimateRing;
+                edit::NodeViewOptions flipped;
+                edit::NodeSelection selection;
+                REQUIRE(edit::ApplyViewCommand(tree, Menu::Animate, id, flipped, selection));
+                CHECK(!(Fields(flipped) == Fields(view)));
+                break;
+            }
+            case edit::ViewRow::Ghosts:
+            case edit::ViewRow::GhostEvery:
+            case edit::ViewRow::GhostStyle: {
+                const std::vector<edit::ShowListRow> animate = edit::AnimateRows(view);
+                const auto inList = [&](u32 id) {
+                    for (const edit::ShowListRow& r : animate)
+                        if (r.id == id)
+                            return true;
+                    return false;
+                };
+                edit::NodeSelection selection;
+                if (row == edit::ViewRow::Ghosts) {
+                    // Off, 1 and 2 are sectors; 3 and 4 list rows.
+                    for (u32 n = 0; n <= edit::kMaxGhostPoses; ++n) {
+                        edit::NodeViewOptions set;
+                        REQUIRE(edit::ApplyViewCommand(tree, Menu::Animate, kAnimateGhosts0 + n, set, selection));
+                        CHECK(set.ghostPoses == n);
+                        if (n > 2)
+                            CHECK(inList(kAnimateGhosts0 + n));
+                    }
+                } else if (row == edit::ViewRow::GhostEvery) {
+                    for (u32 i = 0; i < std::size(edit::kGhostEveryChoices); ++i) {
+                        edit::NodeViewOptions set;
+                        set.ghostEvery = 99;
+                        REQUIRE(edit::ApplyViewCommand(tree, Menu::Animate, kAnimateEvery0 + i, set, selection));
+                        CHECK(set.ghostEvery == edit::kGhostEveryChoices[i]);
+                        CHECK(inList(kAnimateEvery0 + i));
+                    }
+                } else {
+                    for (u32 i = 0; i < 3; ++i) {
+                        edit::NodeViewOptions set;
+                        REQUIRE(edit::ApplyViewCommand(tree, Menu::Animate, kAnimateStyle0 + i, set, selection));
+                        CHECK(set.ghostStyle == static_cast<edit::GhostStyle>(i));
+                        CHECK(inList(kAnimateStyle0 + i));
+                    }
+                }
+                break;
+            }
             default:
                 FAIL("no row on the node wheel for this one");
             }

@@ -6,10 +6,16 @@
 #include "edit/anim_cycle.h"
 #include "edit/anim_channels.h"
 #include "edit/anim_edits.h"
+#include "edit/anim_tween.h"
 #include "edit/auto_ik.h"
+#include "edit/foot_pivots.h"
+#include "edit/ik_hold.h"
 #include "edit/commands/command_args.h"
 #include "edit/euler.h"
+#include "edit/pose_library.h"
 #include "edit/pose_metrics.h"
+
+#include <whiteout/models/wem/skinning/mirror.h>
 
 #include <algorithm>
 #include <cctype>
@@ -135,6 +141,7 @@ CommandResult PoseKey(CommandContext& context, const json::Value& json) {
     const u32 ms = static_cast<u32>(std::max(0.0f, args.Number("ms", 0.0f)));
     const bool world = args.String("space", "local") == "world";
     const bool mirror = args.Bool("mirror", false);
+    const std::string pivotName = args.String("pivot", "");
     const json::Value* bones = args.Raw("bones");
     if (!args.Ok())
         return args.Failed();
@@ -174,6 +181,48 @@ CommandResult PoseKey(CommandContext& context, const json::Value& json) {
                                                ".");
             }
         keyed.push_back(bone);
+    }
+    // A foot rolled about its heel, ball or toe tip (EDIT_MODE_ANIMATION_NEXT_PLAN.md
+    // K6): its new world turn about that point, the leg solved to follow.
+    if (!pivotName.empty()) {
+        const FootPivot which = pivotName == "heel"   ? FootPivot::Heel
+                                : pivotName == "ball" ? FootPivot::Ball
+                                                      : FootPivot::Toe;
+        if (keyed.size() != 1 || !keyed[0].rotate || keyed[0].translate || keyed[0].scale || mirror)
+            return CommandResult::Fail("pivot rolls one foot: give one bone, its rotate alone (read in world "
+                                       "space), without mirror.");
+        const u32 end = keyed[0].node;
+        const std::optional<FootPivots> pivots = FootPivotsOf(document, model, end);
+        if (!pivots)
+            return CommandResult::Fail("'" + std::string(session.Handles().HandleOf(HandleKind::Node, end)) +
+                                       "' has no sole to roll on: no vertex is weighted half or more to it.");
+        const PoseTime when = TimeAt(*clip, ms);
+        const NodePose press = PoseNodes(document, model, when);
+        const Vector3f pivot = PivotAt(*session.Nodes(), press.frame, end, pivots->at(which));
+        const Quaternion now = wem::FromMatrix(press.frame[end]).rotation.normalized();
+        AutoIkDrag drag;
+        drag.when = when;
+        if (!PlanFootRoll(*session.Nodes(), drag, end, pivot, which == FootPivot::Ball))
+            return CommandResult::Fail("'" + std::string(session.Handles().HandleOf(HandleKind::Node, end)) +
+                                       "' ends no limb the rig names: label the leg first.");
+        const KeyDrag keys = BeginKeyDrag(document, model, *clip);
+        bool reached = true;
+        if (!ApplyAutoIk(document, model, keys, drag,
+                         TurnAboutPoint((*keyed[0].rotate * now.inverse()).normalized(), pivot), 0, &reached)) {
+            CancelKeyDrag(document, model, keys);
+            return CommandResult::Fail("The leg cannot follow that roll.");
+        }
+        if (AnimEdit edit = DiffClips(document, model, keys.before); !edit.empty())
+            session.Commit(std::move(edit));
+        const NodePose after = PoseAt(session, *clip, ms);
+        CommandResult result;
+        json::Value rows = json::Value::array();
+        rows.push(NodeRow(session, after, end));
+        result.data.set("nodes", std::move(rows));
+        result.data.set("reached", json::Value::boolean(reached));
+        result.text =
+            "Rolled the foot about its " + pivotName + (reached ? "." : "; the leg stops short of the roll.");
+        return result;
     }
     // Parents first (a tree numbers them so), each bone sampled after the keys
     // above it: a world goal is met where the parent now stands.
@@ -235,15 +284,42 @@ CommandResult IkReach(CommandContext& context, const json::Value& json) {
     const u32 duration = DurationMs(document.clips[*clip]);
     std::vector<u32> times;
     if (plant && plant->isObject()) {
-        const u32 from = std::min(plant->u32Of("from_ms", 0), duration);
-        const u32 to = std::min(plant->u32Of("to_ms", duration), duration);
-        for (u32 t = from; t <= to; t += kFrameMs)
-            times.push_back(t);
-        if (times.empty() || times.back() != to)
-            times.push_back(to);
-        // A plant holds where the end stood at the start of the range.
-        if (!target)
-            target = Position(PoseAt(session, *clip, from).frame[end]);
+        // A plant is Hold in Place (EDIT_MODE_ANIMATION_NEXT_PLAN.md K4): where
+        // the end stood at the start of the range, or the target, held over it
+        // as one entry.
+        HoldOptions hold;
+        hold.anchorMs = std::min(plant->u32Of("from_ms", 0), duration);
+        hold.place = target;
+        hold.turn = orientation;
+        hold.pole = pole;
+        hold.chainLength = chain;
+        HoldReport held;
+        AnimEdit edit = HoldEnds(document, model, *clip, std::span<const u32>(&end, 1), *hold.anchorMs,
+                                 std::min(plant->u32Of("to_ms", duration), duration), hold, &held);
+        if (!held.refused.empty())
+            return CommandResult::Fail("'" + std::string(session.Handles().HandleOf(HandleKind::Node, end)) +
+                                       "' ends no limb or chain the IK can turn. Label the rig (node_edit rig_detect "
+                                       "or rig_set), or pass chain_length.");
+        if (!edit.empty())
+            session.Commit(std::move(edit));
+        json::Value stretches = json::Value::array();
+        for (const auto& [a, b] : held.outOfReach) {
+            json::Value row = json::Value::object();
+            row.set("from_ms", Num(a));
+            row.set("to_ms", Num(b));
+            stretches.push(std::move(row));
+        }
+        CommandResult result;
+        result.data.set("action", Str("hold"));
+        result.data.set("reached", json::Value::boolean(held.outOfReach.empty()));
+        result.data.set("miss", Approx(held.worstMove));
+        result.data.set("turn_deg", Approx(held.worstTurnDeg));
+        result.data.set("out_of_reach", std::move(stretches));
+        result.data.set("keys", Num(held.keys));
+        result.text = "Held the end over the range with " + std::to_string(held.keys) + " key time(s); it strays " +
+                      std::to_string(held.worstMove) + " at most" +
+                      (held.outOfReach.empty() ? "." : ", and is out of the limb's reach in places: see out_of_reach.");
+        return result;
     } else {
         times.push_back(std::min(ms, duration));
     }
@@ -740,6 +816,175 @@ CommandResult ClipOffsetHalf(CommandContext& context, const json::Value& json) {
     return result;
 }
 
+CommandResult IkHold(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::optional<u32> clip = ClipOf(args, session);
+    const std::vector<u32> ends = args.Handles(HandleKind::Node, "ends");
+    const u32 from = static_cast<u32>(std::max(0.0f, args.Number("from_ms", 0.0f)));
+    const u32 to = static_cast<u32>(std::max(0.0f, args.Number("to_ms", 0.0f)));
+    HoldOptions hold;
+    if (args.Has("anchor_ms"))
+        hold.anchorMs = static_cast<u32>(std::max(0.0f, args.Number("anchor_ms", 0.0f)));
+    hold.easeMs = static_cast<u32>(std::max(0.0f, args.Number("ease_ms", 0.0f)));
+    if (!args.Ok())
+        return args.Failed();
+    HoldReport held;
+    AnimEdit edit = HoldEnds(session.Document(), session.ModelIndex(), *clip, ends, from, to, hold, &held);
+    if (edit.empty() && held.refused.size() == ends.size())
+        return CommandResult::Fail("None of the ends closes a limb or a chain the IK can turn: label the rig "
+                                   "(node_edit rig_detect or rig_set).");
+    if (!edit.empty())
+        session.Commit(std::move(edit));
+    json::Value stretches = json::Value::array();
+    for (const auto& [a, b] : held.outOfReach) {
+        json::Value row = json::Value::object();
+        row.set("from_ms", Num(a));
+        row.set("to_ms", Num(b));
+        stretches.push(std::move(row));
+    }
+    CommandResult result;
+    result.data.set("move", Approx(held.worstMove));
+    result.data.set("turn_deg", Approx(held.worstTurnDeg));
+    result.data.set("out_of_reach", std::move(stretches));
+    result.data.set("keys", Num(held.keys));
+    result.data.set("refused", HandleList(session, HandleKind::Node, held.refused));
+    result.text = "Held " + std::to_string(ends.size() - held.refused.size()) + " end(s) from " +
+                  std::to_string(from) + " to " + std::to_string(to) + " ms with " + std::to_string(held.keys) +
+                  " key time(s); the worst drift is " + std::to_string(held.worstMove) +
+                  (held.outOfReach.empty() ? "." : ", and the limb cannot reach the place in places: see out_of_reach.");
+    return result;
+}
+
+CommandResult PoseTween(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::optional<u32> clip = ClipOf(args, session);
+    const u32 ms = static_cast<u32>(std::max(0.0f, args.Number("ms", 0.0f)));
+    const std::vector<u32> nodes = args.Handles(HandleKind::Node, "nodes");
+    const f32 amount = args.Number("amount", 0.5f);
+    const u8 filter = args.Enum<u8>("channels",
+                                    {{"all", kTrsAll},
+                                     {"translate", kTrsTranslation},
+                                     {"rotate", kTrsRotation},
+                                     {"scale", kTrsScale}},
+                                    kTrsAll);
+    if (!args.Ok())
+        return args.Failed();
+    if (amount < -0.5f || amount > 1.5f)
+        return CommandResult::Fail("amount runs from -0.5 to 1.5: a share of the way from the key before to the key after");
+    TweenCount count;
+    AnimEdit edit = TweenKeys(session.Document(), session.ModelIndex(), *clip, nodes, filter, ms, amount, &count);
+    if (!edit.empty())
+        session.Commit(std::move(edit));
+    CommandResult result;
+    result.data.set("written", Num(count.written));
+    result.data.set("skipped", Num(count.skipped));
+    result.data.set("refused", Num(count.refused));
+    result.text = "Tweened " + std::to_string(count.written) + " channel(s) at " + std::to_string(ms) + " ms" +
+                  (count.skipped ? "; " + std::to_string(count.skipped) + " had no key on one side" : "") +
+                  (count.refused ? "; " + std::to_string(count.refused) + " are keyed on another clock" : "") + ".";
+    return result;
+}
+
+// ---- The pose library (EDIT_MODE_ANIMATION_NEXT_PLAN.md P3) ------------------
+
+/// The saved pose a call names, refused by name when there is none.
+std::optional<u32> PoseNamed(Args& args, const EditSession& session) {
+    const std::string name = args.String("pose", "");
+    if (!args.Ok())
+        return std::nullopt;
+    const std::optional<u32> pose = FindPose(session.Document(), session.ModelIndex(), name);
+    if (!pose)
+        args.Fail("no saved pose is named '" + name + "'; scene_query kind poses lists them");
+    return pose;
+}
+
+CommandResult PoseSave(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::optional<u32> clip = ClipOf(args, session);
+    const u32 ms = static_cast<u32>(std::max(0.0f, args.Number("ms", 0.0f)));
+    const std::string name = args.String("name", "");
+    std::vector<u32> nodes = args.Has("nodes") ? args.Handles(HandleKind::Node, "nodes") : std::vector<u32>{};
+    if (!args.Ok())
+        return args.Failed();
+    if (name.empty())
+        return CommandResult::Fail("a saved pose needs a name");
+    if (nodes.empty())
+        for (u32 n = 0; n < session.Nodes()->size(); ++n)
+            nodes.push_back(n);
+    const bool replaced = FindPose(session.Document(), session.ModelIndex(), name).has_value();
+    PoseLibraryEdit edit =
+        SavePose(session.Document(), session.ModelIndex(), name, nodes, PoseAt(session, *clip, ms));
+    if (edit.empty())
+        return CommandResult::Fail("nothing to save: none of the nodes is the model's");
+    session.Commit(std::move(edit));
+    CommandResult result;
+    result.text = std::string(replaced ? "Replaced" : "Saved") + " the pose '" + name + "': " +
+                  std::to_string(nodes.size()) + " node(s) at " + std::to_string(ms) + " ms.";
+    return result;
+}
+
+CommandResult PoseApply(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::optional<u32> clip = ClipOf(args, session);
+    const std::optional<u32> pose = PoseNamed(args, session);
+    const u32 ms = static_cast<u32>(std::max(0.0f, args.Number("ms", 0.0f)));
+    const std::vector<u32> nodes = args.Has("nodes") ? args.Handles(HandleKind::Node, "nodes") : std::vector<u32>{};
+    const f32 amount = args.Number("amount", 1.0f);
+    const bool mirror = args.Bool("mirror", false);
+    if (!args.Ok())
+        return args.Failed();
+    if (amount < 0.0f || amount > 1.5f)
+        return CommandResult::Fail("amount runs from 0 (what the clip shows) to 1 (the pose), and to 1.5 past it");
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const wem::SavedPose saved = model.poses[*pose];
+    const std::optional<MirrorAxis> axis = mirror ? std::optional<MirrorAxis>(MirrorAxis::Y) : std::nullopt;
+    const std::vector<u32> targets = PoseTargets(model, saved, nodes, axis);
+    AnimEdit edit = ApplyPose(session.Document(), session.ModelIndex(), *clip, ms, saved, nodes, amount, axis);
+    if (!edit.empty())
+        session.Commit(std::move(edit));
+    CommandResult result;
+    result.data.set("nodes", HandleList(session, HandleKind::Node, targets));
+    result.text = targets.empty() ? "Nothing keyed: the pose holds none of those nodes" +
+                                        std::string(mirror ? ", or none of them has a mirror." : ".")
+                                  : "Keyed '" + saved.name + "' on " + std::to_string(targets.size()) +
+                                        " node(s) at " + std::to_string(ms) + " ms.";
+    return result;
+}
+
+CommandResult PoseRename(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::optional<u32> pose = PoseNamed(args, session);
+    const std::string name = args.String("name", "");
+    if (!args.Ok())
+        return args.Failed();
+    PoseLibraryEdit edit = RenamePose(session.Document(), session.ModelIndex(), *pose, name);
+    if (edit.empty())
+        return CommandResult::Fail(name.empty() ? "a saved pose needs a name"
+                                                : "another saved pose is already named '" + name + "'");
+    session.Commit(std::move(edit));
+    CommandResult result;
+    result.text = "Renamed the pose to '" + name + "'.";
+    return result;
+}
+
+CommandResult PoseDelete(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::optional<u32> pose = PoseNamed(args, session);
+    if (!args.Ok())
+        return args.Failed();
+    const std::string name = session.Document().models[session.ModelIndex()].poses[*pose].name;
+    session.Commit(DeletePose(session.Document(), session.ModelIndex(), *pose));
+    CommandResult result;
+    result.text = "Deleted the pose '" + name + "'.";
+    return result;
+}
+
 CommandResult ValidateAnim(CommandContext& context, const json::Value&) {
     const EditSession& session = context.session;
     const wem::Document& document = session.Document();
@@ -827,7 +1072,8 @@ void RegisterPoseCommands(CommandRegistry& r) {
             "clip":{"type":"string"},"ms":{"type":"number","minimum":0},
             "bones":{"type":"object","description":"{\"<node handle>\": {\"rotate\": [x,y,z] degrees or {quat}, \"translate\": [x,y,z], \"scale\": [x,y,z]}}"},
             "space":{"type":"string","enum":["local","world"],"default":"local"},
-            "mirror":{"type":"boolean","default":false}},
+            "mirror":{"type":"boolean","default":false},
+            "pivot":{"type":"string","enum":["heel","ball","toe"],"description":"Roll one foot (its world rotate) about its heel, ball or toe tip; the leg follows with Auto IK."}},
             "required":["clip","bones"],"additionalProperties":false})",
           {}, PoseKey);
     r.Add("ik_reach", "Plant a hand or foot at a world point with Auto IK, keying the limb; with plant {from_ms, "
@@ -886,6 +1132,50 @@ void RegisterPoseCommands(CommandRegistry& r) {
           R"({"type":"object","properties":{"clip":{"type":"string"},"side":{"type":"string","enum":["left","right"],"default":"right"}},
             "required":["clip"],"additionalProperties":false})",
           {}, ClipOffsetHalf);
+    r.Add("ik_hold", "Hold hands or feet where they stand at one time over a range of a clip: the limbs above them "
+                     "solved to stay, eased in and out over ease_ms, as one entry.",
+          R"({"type":"object","properties":{
+            "clip":{"type":"string"},"ends":{"description":"Limb ends: node handles."},
+            "from_ms":{"type":"number","minimum":0},"to_ms":{"type":"number","minimum":0},
+            "anchor_ms":{"type":"number","minimum":0,"description":"Where the place is taken; the range's start by default."},
+            "ease_ms":{"type":"number","minimum":0,"default":0}},
+            "required":["clip","ends","from_ms","to_ms"],"additionalProperties":false})",
+          {}, IkHold);
+    r.Add("pose_tween", "Key a breakdown: each node part of the way from its key before a time to its key after, "
+                        "0.5 halfway; a rotation turns the shorter way, and -0.5 to 1.5 overshoots either key.",
+          R"({"type":"object","properties":{
+            "clip":{"type":"string"},"ms":{"type":"number","minimum":0},
+            "nodes":{"description":"Node handles."},
+            "amount":{"type":"number","minimum":-0.5,"maximum":1.5,"default":0.5},
+            "channels":{"type":"string","enum":["all","translate","rotate","scale"],"default":"all"}},
+            "required":["clip","nodes"],"additionalProperties":false})",
+          {}, PoseTween);
+    r.Add("pose_save", "Save the pose at a time of a clip by name in the model's pose library: the nodes given, or "
+                       "every node; a pose of that name is replaced.",
+          R"({"type":"object","properties":{
+            "clip":{"type":"string"},"ms":{"type":"number","minimum":0},
+            "name":{"type":"string","minLength":1},
+            "nodes":{"description":"Node handles; every node when absent."}},
+            "required":["clip","name"],"additionalProperties":false})",
+          {}, PoseSave);
+    r.Add("pose_apply", "Key a saved pose at a time of a clip: every node it holds, or those given; amount 0 is what "
+                        "the clip shows and 1 the pose; mirror keys it onto the other side.",
+          R"({"type":"object","properties":{
+            "clip":{"type":"string"},"ms":{"type":"number","minimum":0},
+            "pose":{"type":"string","description":"The saved pose's name."},
+            "nodes":{"description":"Node handles the pose is keyed on (after mirroring); all it holds when absent."},
+            "amount":{"type":"number","minimum":0,"maximum":1.5,"default":1},
+            "mirror":{"type":"boolean","default":false}},
+            "required":["clip","pose"],"additionalProperties":false})",
+          {}, PoseApply);
+    r.Add("pose_rename", "Rename a saved pose.",
+          R"({"type":"object","properties":{"pose":{"type":"string"},"name":{"type":"string","minLength":1}},
+            "required":["pose","name"],"additionalProperties":false})",
+          {}, PoseRename);
+    r.Add("pose_delete", "Delete a saved pose.",
+          R"({"type":"object","properties":{"pose":{"type":"string"}},
+            "required":["pose"],"additionalProperties":false})",
+          {}, PoseDelete);
     r.Add("validate_anim", "Animation checks: empty clips, keys past the end, loop seams, sequence names Warcraft III "
                            "plays, the 255-sequence cap.",
           R"({"type":"object","properties":{},"additionalProperties":false})", {true, false, true, false},

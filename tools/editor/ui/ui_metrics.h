@@ -121,6 +121,10 @@ inline constexpr f32 kTimelineSliderRows = 1.0f;
 inline constexpr f32 kTimelineRulerRows = 0.8f;
 inline constexpr f32 kTimelineKeysRows = 1.5f;
 inline constexpr f32 kTimelineControlsRows = 1.45f;
+/// The dope sheet in the track bar's place (EDIT_MODE_ANIMATION_NEXT_PLAN.md
+/// T3): a row in frame heights, and its names column.
+inline constexpr f32 kDopeRowRows = 0.9f;
+inline constexpr f32 kDopeNamesWidth = 170.0f;
 /// The timeline's animation combo, its time field, its time scale and its snap
 /// step.
 inline constexpr f32 kTimelineClipComboWidth = 180.0f;

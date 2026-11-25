@@ -46,8 +46,10 @@ bool PosesChannel(const wem::Document& document, u32 model, u32 clip, u32 node, 
 }
 
 PoseTime SourceTime(const wem::Document& document, u32 model, u32 clip, u32 ms, PoseTime playhead) {
-    // One clip at one time, whatever the playhead mixes.
+    // One clip at one time, whatever the playhead mixes, and the curve itself
+    // rather than the blocking preview's held keys (T2).
     playhead.mix = nullptr;
+    playhead.held = false;
     if (IsModelClip(document, model, clip) && IsGlobalLoop(document.clips[clip])) {
         // A time on the loop's own timeline: its last frame is its end.
         playhead.globalMs = static_cast<i32>(ms);

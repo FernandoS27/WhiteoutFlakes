@@ -13,12 +13,15 @@
 
 #include "edit/anim_edits.h"
 #include "edit/anim_trail.h"
+#include "edit/dope_rows.h"
 #include "edit/edit_session.h"
+#include "edit/timeline_range.h"
 #include "edit/timeline_state.h"
 #include "imgui_timeline.h"
 
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/reflect_bytes.h>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -26,6 +29,7 @@
 #include <cmath>
 #include <cstring>
 #include <iterator>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -51,7 +55,7 @@ mdx::Track<T> MakeTrack(mdx::InterpolationType interp, std::vector<u32> times, s
 /// 2250 and 3000 and its rotation at 2250 and 2600; "leg" keys its scale at
 /// 2400. Stand carries bracket copies of Walk's first keys, which are not its
 /// own to show.
-wem::Document Document() {
+wem::Document Document(bool withEvent = false) {
     mdx::Model model;
     model.version = 800;
     model.modelName = "a5";
@@ -99,6 +103,16 @@ wem::Document Document() {
         MakeTrack<Vector3f>(mdx::InterpolationType::Linear, {2400}, {Vector3f{2, 2, 2}});
     model.bones.push_back(leg);
     model.pivotPoints = {Vector3f{0, 0, 0}, Vector3f{0, 0, 5}};
+    if (withEvent) {
+        // "step" fires at 300 and 700 of Walk, and keys nothing.
+        mdx::EventObject step;
+        step.node.name = "SNDxFOOT";
+        step.node.objectId = 2;
+        step.node.parentId = mdx::Node::NO_PARENT;
+        step.eventTrackTimes = {2300, 2700};
+        model.eventObjects.push_back(step);
+        model.pivotPoints.push_back(Vector3f{0, 0, 0});
+    }
 
     wem::MdxConverter converter;
     wem::Result<wem::Document> result = converter.fromMdx(model);
@@ -289,6 +303,69 @@ TEST_CASE("the marquee takes the columns in its range whichever way it was dragg
     const tl::TimeAxis axis{0.0f, 1000.0f, 1000};
     CHECK(tl::NearestColumn(axis, columns, 403.0f, 6.0f) == 2);
     CHECK(tl::NearestColumn(axis, columns, 500.0f, 6.0f) == -1);
+}
+
+TEST_CASE("a play range's grips take a press near either end", "[anim][range]") {
+    // EDIT_MODE_ANIMATION_NEXT_PLAN.md T1: a pixel a millisecond.
+    const tl::TimeAxis axis{0.0f, 1000.0f, 1000};
+    CHECK(tl::RangeGripAt(axis, 200, 600, 203.0f, 5.0f) == 1u);
+    CHECK(tl::RangeGripAt(axis, 200, 600, 596.0f, 5.0f) == 2u);
+    CHECK(tl::RangeGripAt(axis, 200, 600, 400.0f, 5.0f) == 0u);
+    CHECK(tl::RangeGripAt(axis, 200, 600, 206.0f, 5.0f) == 0u);
+    // Overlapping grips: the nearer end, and the end on a tie, so a range
+    // with no length can be pulled open.
+    CHECK(tl::RangeGripAt(axis, 200, 204, 201.0f, 5.0f) == 1u);
+    CHECK(tl::RangeGripAt(axis, 200, 204, 203.0f, 5.0f) == 2u);
+    CHECK(tl::RangeGripAt(axis, 300, 300, 300.0f, 5.0f) == 2u);
+}
+
+TEST_CASE("a playing playhead stays inside its range", "[anim][range]") {
+    // Inside: where the play has it.
+    edit::RangedStep step = edit::RangedPlayhead(400, 200, 600, true);
+    CHECK(step.ms == 400u);
+    CHECK_FALSE(step.seek);
+    CHECK_FALSE(step.stop);
+    // Both edges are inside.
+    CHECK_FALSE(edit::RangedPlayhead(200, 200, 600, true).seek);
+    CHECK_FALSE(edit::RangedPlayhead(600, 200, 600, true).seek);
+    // Past the end: back to the start, Loop on.
+    step = edit::RangedPlayhead(617, 200, 600, true);
+    CHECK(step.ms == 200u);
+    CHECK(step.seek);
+    CHECK_FALSE(step.stop);
+    // Loop off: held at the end, and the play stops.
+    step = edit::RangedPlayhead(617, 200, 600, false);
+    CHECK(step.ms == 600u);
+    CHECK(step.stop);
+    // Before the start, after the clip wrapped under it: to the start.
+    step = edit::RangedPlayhead(12, 200, 600, false);
+    CHECK(step.ms == 200u);
+    CHECK(step.seek);
+    CHECK_FALSE(step.stop);
+    // A range of no length is no range.
+    step = edit::RangedPlayhead(900, 300, 300, true);
+    CHECK(step.ms == 900u);
+    CHECK_FALSE(step.seek);
+    // A play starts inside the range, or from its start.
+    CHECK(edit::RangedStart(350, 200, 600) == 350u);
+    CHECK(edit::RangedStart(100, 200, 600) == 200u);
+    CHECK(edit::RangedStart(600, 200, 600) == 200u);
+    CHECK(edit::RangedStart(700, 300, 300) == 700u);
+    // A global loop's clock wraps onto the range.
+    CHECK(edit::RangedLoopMs(0, 200, 600) == 200u);
+    CHECK(edit::RangedLoopMs(399, 200, 600) == 599u);
+    CHECK(edit::RangedLoopMs(400, 200, 600) == 200u);
+    CHECK(edit::RangedLoopMs(-1, 200, 600) == 599u);
+    // A timeline's range counts only with a length.
+    edit::TimelineState timeline;
+    timeline.ranged = true;
+    timeline.rangeFrom = 300;
+    timeline.rangeTo = 300;
+    CHECK_FALSE(edit::HasRange(timeline));
+    timeline.rangeTo = 301;
+    CHECK(edit::HasRange(timeline));
+    timeline.ranged = false;
+    CHECK_FALSE(edit::HasRange(timeline));
 }
 
 // ---------------------------------------------------------------------------
@@ -506,6 +583,21 @@ TEST_CASE("a ghost pose is the selection's nearest keys either side of the playh
     CHECK(edit::GhostTimesAround(columns, 300, 0) == G{});
 }
 
+TEST_CASE("stepped ghosts stand a fixed step apart and stop at the clip's ends", "[anim][trail]") {
+    // EDIT_MODE_ANIMATION_NEXT_PLAN.md P5: every n frames, whatever is keyed.
+    using G = edit::GhostTimes;
+    CHECK(edit::GhostTimesStepped(500, 100.0f, 2, 1000) == G{{400, 300}, {600, 700}});
+    // A 30 fps frame is not a whole millisecond: each ghost is rounded from the
+    // playhead, never stepped from the last rounded one, so the third lands on 300.
+    CHECK(edit::GhostTimesStepped(400, 1000.0f / 30.0f, 4, 1000) == G{{367, 333, 300, 267}, {433, 467, 500, 533}});
+    // The ends run out: nothing before 0 or past the duration, the edges themselves kept.
+    CHECK(edit::GhostTimesStepped(150, 100.0f, 3, 1000) == G{{50}, {250, 350, 450}});
+    CHECK(edit::GhostTimesStepped(200, 100.0f, 3, 300) == G{{100, 0}, {300}});
+    // No step, or a count of 0, is no ghost.
+    CHECK(edit::GhostTimesStepped(500, 0.0f, 2, 1000) == G{});
+    CHECK(edit::GhostTimesStepped(500, 100.0f, 0, 1000) == G{});
+}
+
 TEST_CASE("the key selection survives an insert and an undo prunes it", "[anim][a5]") {
     edit::EditSession session(Document(), wem::ProfileId::Wc3Classic);
     wem::Document& document = session.Document();
@@ -543,4 +635,176 @@ TEST_CASE("the key selection survives an insert and an undo prunes it", "[anim][
     const std::vector<u32> nobody;
     edit::PruneKeys(document, 0, walk, nobody, edit::kTrsAll, timeline.keys);
     CHECK(timeline.keys.empty());
+}
+
+// ---- The dope sheet (EDIT_MODE_ANIMATION_NEXT_PLAN.md T3) ---------------------
+
+TEST_CASE("the dope sheet's rows hit and a marquee crosses them", "[timeline][dope]") {
+    // Rows 10 px high from y 100, the third row at the top, five in all.
+    CHECK(tl::RowAt(99.0f, 100.0f, 10.0f, 2, 5) == -1);
+    CHECK(tl::RowAt(100.0f, 100.0f, 10.0f, 2, 5) == 2);
+    CHECK(tl::RowAt(119.9f, 100.0f, 10.0f, 2, 5) == 3);
+    CHECK(tl::RowAt(130.0f, 100.0f, 10.0f, 2, 5) == -1); // past the fifth
+    // Either way up, kept to the rows there are; above them is none.
+    CHECK(tl::RowsCrossed(125.0f, 105.0f, 100.0f, 10.0f, 2, 5) == tl::RowSpan{2, 4});
+    CHECK(tl::RowsCrossed(90.0f, 400.0f, 100.0f, 10.0f, 0, 5) == tl::RowSpan{0, 4});
+    CHECK(tl::RowsCrossed(50.0f, 60.0f, 100.0f, 10.0f, 0, 5).first > tl::RowsCrossed(50.0f, 60.0f, 100.0f, 10.0f, 0, 5).last);
+    // A scale grip: the grabbed end to the pointer about the other.
+    CHECK(tl::ScaleFactor(100.0f, 300.0f, 500.0f) == 2.0f);
+    CHECK(tl::ScaleFactor(300.0f, 100.0f, 200.0f) == 0.5f);
+    CHECK(tl::ScaleFactor(100.0f, 100.0f, 400.0f) == 1.0f);
+    CHECK(tl::ScaleFactor(100.0f, 300.0f, 0.0f) == 0.0f);
+}
+
+TEST_CASE("the dope sheet lists a summary, the nodes, and a node's tracks folded out", "[timeline][dope]") {
+    const wem::Document document = Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 arm = NodeNamed(document, "arm");
+    const u32 leg = NodeNamed(document, "leg");
+    using K = edit::DopeRow::Kind;
+
+    // No selection: every node Walk keys.
+    const std::vector<edit::DopeRow> rows = edit::DopeRowsOf(document, 0, walk, {}, {});
+    REQUIRE(rows.size() == 3u);
+    CHECK(rows[0].kind == K::Summary);
+    CHECK(rows[1].node == arm);
+    CHECK(rows[2].node == leg);
+    CHECK(edit::RowKeyTimes(document, walk, rows[0]) == std::vector<u32>{0, 250, 400, 600, 1000});
+    CHECK(edit::RowKeyTimes(document, walk, rows[1]) == std::vector<u32>{0, 250, 600, 1000});
+    CHECK(edit::RowKeyTimes(document, walk, rows[2]) == std::vector<u32>{400});
+
+    // The arm folded out: a row a track, and the node's row is their union.
+    const std::vector<u32> open{arm};
+    const std::vector<edit::DopeRow> folded = edit::DopeRowsOf(document, 0, walk, {}, open);
+    REQUIRE(folded.size() == 5u);
+    CHECK(folded[1].open);
+    CHECK(folded[2].kind == K::Track);
+    CHECK(folded[3].kind == K::Track);
+    std::vector<u32> both = edit::RowKeyTimes(document, walk, folded[2]);
+    const std::vector<u32> second = edit::RowKeyTimes(document, walk, folded[3]);
+    both.insert(both.end(), second.begin(), second.end());
+    std::sort(both.begin(), both.end());
+    both.erase(std::unique(both.begin(), both.end()), both.end());
+    CHECK(both == edit::RowKeyTimes(document, walk, folded[1]));
+    CHECK(folded[4].node == leg);
+
+    // A selection is its own rows.
+    const std::vector<u32> picked{leg};
+    const std::vector<edit::DopeRow> one = edit::DopeRowsOf(document, 0, walk, picked, {});
+    REQUIRE(one.size() == 2u);
+    CHECK(one[1].node == leg);
+}
+
+TEST_CASE("a summary key moves every track's key at its time, and a scale doubles the gaps", "[timeline][dope]") {
+    edit::EditSession session(Document(), wem::ProfileId::Wc3Classic);
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 arm = NodeNamed(document, "arm");
+    const u32 leg = NodeNamed(document, "leg");
+    const std::vector<edit::DopeRow> rows = edit::DopeRowsOf(document, 0, walk, {}, {});
+    // An edit takes Walk off the shared timeline first, which keys its
+    // window's edges; so only the keys a gesture names are checked.
+    const auto keyed = [&](u32 node, u8 kind, u32 ms) {
+        const std::vector<u32> list =
+            edit::KeyTimes(document, walk, edit::TrsChannel(document.models[0], node, kind)->id);
+        return std::find(list.begin(), list.end(), ms) != list.end();
+    };
+    const wem::Document start = document;
+
+    // The summary's key at 250 is the arm's translation and rotation there.
+    const u32 at = 250;
+    const std::vector<edit::KeyRef> keys = edit::RowKeysAt(document, walk, rows[0], std::span<const u32>(&at, 1));
+    REQUIRE(keys.size() == 2u);
+    REQUIRE(session.Commit(edit::MoveKeys(document, 0, walk, keys, 50, false)));
+    for (const u8 kind : {edit::kTrsTranslation, edit::kTrsRotation}) {
+        CHECK(keyed(arm, kind, 300));
+        CHECK_FALSE(keyed(arm, kind, 250));
+    }
+    CHECK(keyed(arm, edit::kTrsRotation, 600));
+    CHECK(keyed(leg, edit::kTrsScale, 400));
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), start));
+
+    // The box over the summary from 0 to 500, scaled by 2 about its first key.
+    const std::vector<edit::KeyRef> box = edit::KeysInBox(document, walk, rows, 0, 0, 0.0f, 500.0f);
+    REQUIRE(box.size() == 4u); // T 0, T 250, R 250, S 400
+    const edit::AnimCapture capture = edit::CaptureClips(document, 0, {walk});
+    edit::ScaleKeyTimes(document, 0, walk, box, 0, 2.0f);
+    REQUIRE(session.Commit(edit::DiffClips(document, 0, capture)));
+    for (const u8 kind : {edit::kTrsTranslation, edit::kTrsRotation}) {
+        CHECK(keyed(arm, kind, 500));
+        CHECK_FALSE(keyed(arm, kind, 250));
+    }
+    CHECK(keyed(arm, edit::kTrsTranslation, 0));
+    CHECK(keyed(arm, edit::kTrsRotation, 600)); // outside the box
+    CHECK(keyed(leg, edit::kTrsScale, 800));
+    CHECK_FALSE(keyed(leg, edit::kTrsScale, 400));
+    // One entry.
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), start));
+}
+
+TEST_CASE("the dope sheet has a node's events as a row, and the filter narrows its tracks", "[timeline][dope]") {
+    edit::EditSession session(Document(true), wem::ProfileId::Wc3Classic);
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 arm = NodeNamed(document, "arm");
+    const u32 leg = NodeNamed(document, "leg");
+    const u32 step = NodeNamed(document, "SNDxFOOT");
+    REQUIRE(step != wem::kInvalidNode);
+    REQUIRE(edit::EventTimes(document, walk, step) == std::vector<u32>{300, 700});
+    using K = edit::DopeRow::Kind;
+
+    // A node that only fires is a row, and the summary holds its firings.
+    const std::vector<edit::DopeRow> rows = edit::DopeRowsOf(document, 0, walk, {}, {});
+    REQUIRE(rows.size() == 4u);
+    CHECK(rows[3].node == step);
+    CHECK(rows[3].channels.empty());
+    CHECK(rows[3].events == std::vector<u32>{step});
+    CHECK(rows[0].events == std::vector<u32>{step});
+    CHECK(edit::RowKeyTimes(document, walk, rows[0]) == std::vector<u32>{0, 250, 300, 400, 600, 700, 1000});
+    // Folded out, its events are a row of their own.
+    const std::vector<u32> open{step};
+    const std::vector<edit::DopeRow> folded = edit::DopeRowsOf(document, 0, walk, {}, open);
+    REQUIRE(folded.size() == 5u);
+    CHECK(folded[4].kind == K::Events);
+    CHECK(edit::RowKeyTimes(document, walk, folded[4]) == std::vector<u32>{300, 700});
+
+    // A box over the summary takes the keys and the events inside it.
+    const std::vector<edit::EventRef> boxed = edit::EventsInBox(document, walk, rows, 0, 0, 200.0f, 500.0f);
+    CHECK(boxed == std::vector<edit::EventRef>{{step, 300}});
+    CHECK(edit::KeysInBox(document, walk, rows, 0, 0, 200.0f, 500.0f).size() == 3u); // T 250, R 250, S 400
+
+    // A move carries events as the sheet's drag does: on an attached clip,
+    // one entry, undone to the byte.
+    const wem::Document start = document;
+    const edit::KeyDrag drag = edit::BeginKeyDrag(document, 0, walk, false);
+    edit::ResetKeyDrag(document, 0, drag);
+    const std::vector<edit::EventRef> landed = edit::ShiftEvents(document, walk, boxed, 100, false);
+    CHECK(landed == std::vector<edit::EventRef>{{step, 400}});
+    REQUIRE(session.Commit(edit::DiffClips(document, 0, drag.before)));
+    CHECK(edit::EventTimes(document, walk, step) == std::vector<u32>{400, 700});
+    CHECK(edit::KeyTimes(document, walk, edit::TrsChannel(document.models[0], arm, edit::kTrsTranslation)->id) ==
+          std::vector<u32>{0, 250, 1000}); // not detached
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), start));
+    // Scaled by half about 300, as the brackets do.
+    wem::Document scaled = start;
+    const std::vector<edit::EventRef> both{{step, 300}, {step, 700}};
+    CHECK(edit::ScaleEventTimes(scaled, walk, both, 300, 0.5f) == std::vector<edit::EventRef>{{step, 300}, {step, 500}});
+    CHECK(edit::EventTimes(scaled, walk, step) == std::vector<u32>{300, 500});
+
+    // The filter: with Rotation alone, the arm keeps its rotation row and the
+    // leg, keying only scale, is no row unless selected.
+    const std::vector<edit::DopeRow> rotation =
+        edit::DopeRowsOf(document, 0, walk, {}, std::vector<u32>{arm}, edit::kTrsRotation);
+    REQUIRE(rotation.size() == 4u); // summary, arm, arm's rotation, step
+    CHECK(rotation[1].channels ==
+          std::vector<u32>{edit::TrsChannel(document.models[0], arm, edit::kTrsRotation)->id});
+    CHECK(rotation[2].kind == K::Track);
+    CHECK(rotation[3].node == step);
+    const std::vector<u32> picked{leg};
+    const std::vector<edit::DopeRow> legRows = edit::DopeRowsOf(document, 0, walk, picked, {}, edit::kTrsRotation);
+    REQUIRE(legRows.size() == 2u);
+    CHECK(legRows[1].channels.empty());
 }

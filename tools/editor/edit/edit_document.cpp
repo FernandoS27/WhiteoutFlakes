@@ -29,6 +29,8 @@
 #include "edit/skin_pose.h"
 #include "edit/soft_state.h"
 #include "edit/game_stage_preview.h"
+#include "edit/timeline_range.h"
+#include "edit/timeline_state.h"
 #include "edit/tpose_edits.h"
 #include "edit/wheel_commands.h"
 #include "edit/physics_tune.h"
@@ -1190,6 +1192,8 @@ void EditService::SetTimelineClip(u32 clip) {
     if (timeline.clip != clip) {
         timeline.keys.clear();
         timeline.container = 0;
+        // A range is a stretch of one animation.
+        timeline.ranged = false;
     }
     timeline.clip = clip;
     timeline.ms = 0;
@@ -1235,6 +1239,9 @@ void EditService::PlayTimeline() {
     if (edit::IsModelClip(document, session->ModelIndex(), timeline.clip) &&
         timeline.ms >= edit::ClipMs(document.clips[timeline.clip]))
         timeline.ms = 0;
+    // And outside its range, from the range's start (T1).
+    if (edit::HasRange(timeline))
+        timeline.ms = edit::RangedStart(timeline.ms, timeline.rangeFrom, timeline.rangeTo);
     PoseAtPlayhead(doc->state, *actor);
     // The pose is a jump and the play it starts is not: what sits on the
     // playhead is still to come.
@@ -1267,6 +1274,9 @@ edit::PoseTime EditService::PlayheadTime() const {
                         : service_.Scene().GetAnimationTime() - actor->animation.BirthTimeMs();
     // As the actor shows it: a paused playhead at a global loop's end.
     when.holdLoopEnds = actor->globalClockMs && actor->globalClockHoldsEnd;
+    // The blocking preview (T2): pose to pose. Game preview plays the game's
+    // own runtime, which has no such switch.
+    when.held = timeline.stepped && !timeline.gamePreview;
     if (edit::IsModelClip(document, model, timeline.clip) &&
         !edit::IsGlobalLoop(document.clips[timeline.clip])) {
         when.clip = timeline.clip;
@@ -2258,9 +2268,16 @@ void EditService::TickTimeline(DocumentState& state, model::Actor& actor) {
         effects.generation = session.Generation();
         effects.dropped = false;
         const auto follow = [&] { effects.ms = effects.seenMs = timeline.ms; };
+        const bool ranged = edit::HasRange(timeline) && timeline.rangeTo <= duration;
         if (edit::IsGlobalLoop(clip)) {
             const i32 now = service_.Scene().GetAnimationTime() - actor.animation.BirthTimeMs();
-            timeline.ms = duration > 0 ? static_cast<u32>(std::max(now, 0)) % duration : 0;
+            if (ranged) {
+                // A loop's own count, wrapped onto the range, pins the clock.
+                timeline.ms = edit::RangedLoopMs(now, timeline.rangeFrom, timeline.rangeTo);
+                actor.globalClockMs = static_cast<i32>(timeline.ms);
+            } else {
+                timeline.ms = duration > 0 ? static_cast<u32>(std::max(now, 0)) % duration : 0;
+            }
             follow();
             return;
         }
@@ -2269,6 +2286,20 @@ void EditService::TickTimeline(DocumentState& state, model::Actor& actor) {
         if (sequence >= 0 && sequence < static_cast<i32>(seqs.size())) {
             const i32 frame = actor.animation.TimeMs() - seqs[static_cast<usize>(sequence)].startMs;
             timeline.ms = std::min(static_cast<u32>(std::max(frame, 0)), duration);
+        }
+        if (ranged) {
+            // Out of the range: back to its start, or, with Loop off, held at
+            // its end and stopped (T1).
+            const edit::RangedStep step =
+                edit::RangedPlayhead(timeline.ms, timeline.rangeFrom, timeline.rangeTo, timeline.loop);
+            timeline.ms = step.ms;
+            if (step.stop) {
+                playback_.SetPaused(true);
+                state.timelinePose = {};
+            } else if (step.seek) {
+                PoseAtPlayhead(state, actor);
+                actor.events.PlayFrom(actor.animation.TimeMs());
+            }
         }
         follow();
         return;
@@ -3002,10 +3033,19 @@ void EditService::PrepareExport() {
     SyncIfStale();
 }
 
+void EditService::ApplyTimelineSpeed(const Document* doc) {
+    const f32 want = doc && doc->state.edit && TimelinePlaying() ? doc->state.edit->Timeline().speed : 1.0f;
+    if (want == timelineScale_)
+        return;
+    service_.Scene().SetTimeScale(want);
+    timelineScale_ = want;
+}
+
 void EditService::Tick(f32 dt) {
     SettleSwitchedAway();
     PollBake();
     Document* doc = documents_.Active();
+    ApplyTimelineSpeed(doc);
     if (!doc)
         return;
     DocumentState& state = doc->state;

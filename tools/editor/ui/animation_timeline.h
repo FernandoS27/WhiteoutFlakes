@@ -15,6 +15,7 @@
 // ============================================================================
 
 #include "edit/anim_edits.h"
+#include "edit/dope_rows.h"
 #include "whiteout/flakes/types.h"
 
 #include <imgui.h>
@@ -33,6 +34,8 @@ struct UiContext;
 
 namespace tools {
 struct TrackBarResult;
+struct TrackBarStyle;
+struct KeyRowsResult;
 }
 
 class AnimationTimeline {
@@ -98,6 +101,26 @@ private:
     /// it began, puts the document back as it was before the press.
     void EndKeyMove(edit::EditSession& session, bool keep);
     void BuildContextMenu(edit::EditSession& session);
+    /// While a move is in flight: where the grabbed key stands and how far it
+    /// has come, and what it would replace there.
+    void MoveTip(u32 fps) const;
+    /// A seek or a play range asked of the ruler, the bar's or the sheet's.
+    void ApplyRuler(edit::EditSession& session, const tools::TrackBarResult& bar, u32 durationMs);
+
+    // ---- The dope sheet (EDIT_MODE_ANIMATION_NEXT_PLAN.md T3) ----
+    /// The strip's top edge: dragged up, a row a node in place of the bar's
+    /// keys; a double-click gives the bar back.
+    void BuildResize(edit::EditSession& session, ImVec2 at, f32 width, f32 keysHeight, f32 rowHeight);
+    /// The names column and the rows, in @p size at @p at.
+    void BuildDope(edit::EditSession& session, ImVec2 at, ImVec2 size, f32 rowHeight, u32 durationMs,
+                   const tools::TrackBarStyle& barStyle);
+    void BuildDopeNames(edit::EditSession& session, ImVec2 at, ImVec2 size, f32 rulerHeight, f32 rowHeight);
+    /// The rows and their key times, again when the document, the clip, the
+    /// rows' nodes or what is folded out changed.
+    void RefreshDope(const edit::EditSession& session);
+    /// Clicks, the marquee across rows, the menu, a move and a scale.
+    void HandleDope(edit::EditSession& session, const tools::KeyRowsResult& sheet, u32 durationMs);
+    void EndKeyScale(edit::EditSession& session, bool keep);
     /// The keys at @p ms that the bar counts: its subject's, through the
     /// filter.
     std::vector<edit::KeyRef> KeysIn(const edit::EditSession& session, std::span<const u32> ms) const;
@@ -145,6 +168,45 @@ private:
     ImVec2 barMin_{};
     ImVec2 barMax_{};
     u32 barDurationMs_ = 0;
+
+    // ---- The dope sheet (T3) ----
+    std::vector<edit::DopeRow> dopeRows_;
+    std::vector<std::vector<u32>> dopeTimes_;
+    /// What they were built from.
+    const edit::EditSession* dopeSession_ = nullptr;
+    u32 dopeGeneration_ = 0;
+    u32 dopeClip_ = ~0u;
+    std::vector<u32> dopeNodes_;
+    std::vector<u32> dopeOpenBuilt_;
+    u8 dopeFilter_ = edit::kTrsAll;
+    /// The events selected on the sheet, beside `TimelineState::keys`; none
+    /// while the bar is shown, which draws no events.
+    std::vector<edit::EventRef> dopeEvents_;
+    /// The events a move or a scale carries, and where they are now.
+    std::vector<edit::EventRef> eventsCarried_;
+    std::vector<edit::EventRef> eventsLanded_;
+    /// The nodes folded out into their tracks, and the top row shown.
+    std::vector<u32> dopeOpen_;
+    i32 dopeFirst_ = 0;
+    /// A name clicked selects its node without the rows closing up on it:
+    /// the nodes the rows stood for, kept while the selection is the one that
+    /// click made.
+    std::vector<u32> dopeHeld_;
+    std::vector<u32> dopeHeldFor_;
+    /// The top edge in hand: where the press was and the rows then.
+    bool resizing_ = false;
+    f32 resizeFromY_ = 0.0f;
+    f32 resizeFromHeight_ = 0.0f;
+    /// A scale of the selected keys in flight (D5), on a key drag's base.
+    bool keyScaling_ = false;
+    edit::KeyDrag keyScale_;
+    std::vector<edit::KeyRef> keyScaleKeys_;
+    std::vector<edit::KeyMove> keyScaleMoves_;
+    f32 keyScaleFactor_ = 1.0f;
+    /// The menu's keys when a row of the sheet opened it.
+    bool menuFromSheet_ = false;
+    std::vector<edit::KeyRef> menuKeys_;
+    std::vector<edit::EventRef> menuEvents_;
 };
 
 } // namespace whiteout::flakes

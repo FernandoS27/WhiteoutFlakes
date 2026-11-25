@@ -29,4 +29,13 @@ struct KeyRef {
     auto operator<=>(const KeyRef&) const = default;
 };
 
+/// An event as a selection names it (CURVE §4.11): its node, and its time in
+/// whole milliseconds. `node` defaults to `wem::kInvalidNode`.
+struct EventRef {
+    u32 node = 0xFFFFFFFFu;
+    u32 ms = 0;
+    bool operator==(const EventRef&) const = default;
+    auto operator<=>(const EventRef&) const = default;
+};
+
 } // namespace whiteout::flakes::edit

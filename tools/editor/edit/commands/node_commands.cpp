@@ -51,7 +51,8 @@ constexpr std::pair<std::string_view, wem::RigRole> kRoles[] = {
     {"neck", wem::RigRole::Neck},   {"head", wem::RigRole::Head},     {"clavicle", wem::RigRole::Clavicle},
     {"upper", wem::RigRole::Upper}, {"lower", wem::RigRole::Lower},   {"hock", wem::RigRole::Hock},
     {"end", wem::RigRole::End},     {"toe", wem::RigRole::Toe},       {"twist", wem::RigRole::Twist},
-    {"pad", wem::RigRole::Pad},     {"prop", wem::RigRole::Prop},
+    {"pad", wem::RigRole::Pad},     {"prop", wem::RigRole::Prop},     {"goal", wem::RigRole::Goal},
+    {"pole", wem::RigRole::Pole},
 };
 
 template <class E, usize N>
@@ -639,7 +640,7 @@ CommandResult RigSet(CommandContext& context, const json::Value& json) {
         const wem::RigRole role = args.Enum("role",
                                             {kRoles[0], kRoles[1], kRoles[2], kRoles[3], kRoles[4], kRoles[5], kRoles[6],
                                              kRoles[7], kRoles[8], kRoles[9], kRoles[10], kRoles[11], kRoles[12],
-                                             kRoles[13]},
+                                             kRoles[13], kRoles[14], kRoles[15]},
                                             wem::RigRole::None);
         if (!args.Ok())
             return args.Failed();
@@ -660,6 +661,12 @@ CommandResult RigSet(CommandContext& context, const json::Value& json) {
         if (!args.Ok())
             return args.Failed();
         entries += session.Commit(SetRig(model, nodes, RigField::Limb, static_cast<u32>(limb))) ? 1 : 0;
+    }
+    if (args.Has("twist_share")) {
+        const f32 share = args.Number("twist_share", 0.0f);
+        if (!args.Ok())
+            return args.Failed();
+        entries += session.Commit(SetTwistShare(model, nodes, share)) ? 1 : 0;
     }
     CommandResult result;
     result.text = entries ? "Set the rig labels of " + std::to_string(nodes.size()) + " node(s); they are yours now, "
@@ -1013,9 +1020,10 @@ void RegisterNodeCommands(CommandRegistry& r) {
     r.Add("rig_set", "Label nodes' rig role, side and limb by hand; detection then leaves them.",
           R"({"type":"object","properties":{"nodes":{"description":"A node handle or a list."},
             "role":{"type":"string","enum":["none","body","spine","neck","head","clavicle","upper","lower","hock","end",
-                    "toe","twist","pad","prop"]},
+                    "toe","twist","pad","prop","goal","pole"],"description":"goal and pole: an IK stage's controls, kept in the .wem and in no exported file."},
             "side":{"type":"string","enum":["centre","left","right"]},
-            "limb":{"type":"string","enum":["other","arm","leg"]}},
+            "limb":{"type":"string","enum":["other","arm","leg"]},
+            "twist_share":{"type":"number","minimum":-1,"maximum":1,"description":"On Twist bones: the share of the hand's or foot's turn about the limb they take when Auto IK solves it. 0 = what the animations show, below 0 = none."}},
             "required":["nodes"],"additionalProperties":false})",
           {false, false, true, false}, RigSet);
     r.Add("bone_display", "Set how bones are drawn in the editor, as 3ds Max's bone objects: shape (fin, box, "

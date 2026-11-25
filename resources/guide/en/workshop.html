@@ -457,6 +457,10 @@
     <tbody>
       <tr><td><span class="ui">Add stage</span></td><td>A new stage driving the selected nodes, in the order they were picked. The kinds it offers are <span class="ui">Limb IK</span>, <span class="ui">Chain IK</span>, <span class="ui">Spring</span>, <span class="ui">Ragdoll</span> and <span class="ui">Cloth</span>.</td></tr>
       <tr><td><span class="ui">Add IK from rig</span></td><td>A limb IK stage for every arm and leg the rig names, each with a goal helper at its hand or foot</td></tr>
+      <tr><td><span class="ui">Fit to animations</span></td><td>Fits each new goal to every animation at once, so adding the stages moves nothing.</td></tr>
+      <tr><td><span class="ui">Turn the end with the goal</span></td><td>On, the hand or foot takes the goal&#x27;s rotation, as it stood against the goal at rest. Off, it keeps the animation&#x27;s own rotation and only its place follows the goal.</td></tr>
+      <tr><td><span class="ui">Fit to Animations</span><br><span class="ui">Bake to Keys</span></td><td>Keys the goal (and pole) in each animation where the limb already is, so the stage plays what the animation shows. Keys the limb&#x27;s joints with what the stage plays, in each animation, and keys its weight off there so the keys play.</td></tr>
+      <tr><td><span class="ui">Keep Out of Exported Files</span></td><td>Sets the rig role of the goal to IK goal and of the pole to IK pole. Undo takes it back.</td></tr>
       <tr><td><span class="ui">Enabled</span></td><td>Off, the stage does nothing and keeps its settings.</td></tr>
       <tr><td><span class="ui">Drive the selection</span></td><td>The selected nodes become the ones this stage writes, root first</td></tr>
       <tr><td><span class="ui">Read the selection</span></td><td>The selected nodes become its targets: the aim or goal first, then the up or pole</td></tr>

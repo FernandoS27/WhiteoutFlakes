@@ -26,7 +26,9 @@
 #include "camera_project.h"
 #include "edit/anim_sample.h"
 #include "edit/auto_ik.h"
+#include "edit/repose_ik.h"
 #include "edit/anim_trail.h"
+#include "edit/foot_pivots.h"
 #include "edit/node_edits.h"
 #include "edit/node_emphasis.h"
 #include "edit/node_pick.h"
@@ -341,6 +343,35 @@ private:
     void EndKeyDrag(edit::EditSession& session);
     /// Esc: the document as it was on the press (§5.4).
     void CancelKeyDrag(edit::EditSession& session);
+    /// Tween held (EDIT_MODE_ANIMATION_NEXT_PLAN.md P1): begun by its key or the
+    /// wheel, the pointer's travel sets the share, a click keeps it, Esc or a
+    /// right click drops it. A key drag of its own, so it is one entry.
+    void BeginTween(edit::EditSession& session);
+    void RunTween(ImDrawList* dl, edit::EditSession& session);
+    void CancelTween(edit::EditSession& session);
+    // ---- Foot roll and the swivel handle (EDIT_MODE_ANIMATION_NEXT_PLAN.md K6, K7) ----
+    struct RollPress {
+        Vector3f pivot{0, 0, 0}; ///< Document space.
+        bool holdToes = false;
+    };
+    /// The roll a Rotate on @p end makes: its picked pivot where the playhead
+    /// stands it. None without one picked.
+    std::optional<RollPress> RollFor(edit::EditSession& session, u32 end);
+    /// A handle a press may take: one of a foot's three pivot dots, or the
+    /// dot beside a limb's knee that swings it.
+    struct LimbHandle {
+        enum class Kind : u8 { Pivot, Swivel };
+        Kind kind = Kind::Pivot;
+        edit::FootPivot pivot = edit::FootPivot::Heel;
+        u32 node = ~0u; ///< The foot's End, or the Lower a swivel turns.
+        Vector3f world{0, 0, 0}; ///< Render space.
+        ImVec2 screen{0, 0};
+    };
+    /// The handles the selection shows, found and hit-tested before the gizmo,
+    /// so the gizmo takes no press while one is under the pointer.
+    void FindLimbHandles(edit::EditSession& session, bool blocked);
+    /// Drawn over the gizmo, the one under the pointer lit, and its press taken.
+    void RunLimbHandles(ImDrawList* dl, edit::EditSession& session);
     /// Auto IK (EDIT_MODE_AUTO_IK_DESIGN.md §4): whether it is live — on, in
     /// Animations, under Move or Rotate, with the timeline stopped.
     bool AutoIkLive(const edit::EditSession& session) const;
@@ -426,6 +457,8 @@ private:
         i32 globalMs = 0;
         bool holdLoopEnds = false;
         bool valid = false;
+        /// The blocking preview's (T2).
+        bool held = false;
         bool operator==(const PoseKey&) const = default;
     };
     PoseKey poseKey_;
@@ -506,23 +539,36 @@ private:
     /// The Auto IK drag in flight: planned on the press, replayed every frame.
     edit::AutoIkDrag autoIk_;
     bool autoIking_ = false;
-    /// §10.4's ghost poses: each neighbouring key's frames for the selection's
-    /// subtree, in document space, and whether it is before the playhead. The
-    /// key is the trail's PLUS the playhead and the count, since the
-    /// neighbouring keys change as the playhead crosses one.
+    /// §10.4's ghost poses: each ghost's frames for the selection's subtree,
+    /// and its outline (P5), in document space, and whether it is before the
+    /// playhead. The key is the trail's plus how the ghosts are asked for; the
+    /// poses are taken again when the key or the ghosts' times change, so a
+    /// scrub between two keys poses nothing.
     struct GhostKey {
         edit::TrailKey trail;
-        u32 ms = 0;
         u8 count = 0;
+        u8 every = 0;
+        edit::GhostStyle style = edit::GhostStyle::Bones;
+        f32 stepMs = 0.0f;
         bool operator==(const GhostKey&) const = default;
     };
     struct GhostPose {
         bool before = false;
         std::vector<Matrix44f> frames;
+        std::vector<Vector3f> outline;
     };
     GhostKey ghostKey_;
+    edit::GhostTimes ghostTimes_;
+    std::vector<edit::TrackColumn> ghostColumns_;
     std::vector<GhostPose> ghosts_;
     std::vector<u32> ghostNodes_;
+    /// The outline's edges (`edit/ghost_outline.h`): every mesh's feature
+    /// edges, found again on a commit, and those of the selection's subtree.
+    std::vector<std::vector<u32>> featureEdges_;
+    const edit::EditSession* featureSession_ = nullptr;
+    u32 featureRevision_ = 0;
+    u32 featureModel_ = edit::wem::kInvalidIndex;
+    std::vector<std::vector<u32>> ghostOutline_;
     void UpdateGhosts(const edit::EditSession& session);
 
     /// Document space to render space, as `Project` last composed it.
@@ -549,6 +595,29 @@ private:
     std::vector<std::vector<edit::BlendKey>> keyBlend_;
     u32 keyBlendMs_ = 0;
     Vector3f lastScreenDelta_{0, 0, 0};
+    /// A Tween in hand: where the pointer began, the share it has set, and
+    /// what it keys, all fixed at its start.
+    struct TweenGesture {
+        bool active = false;
+        u64 serial = 0;
+        f32 startX = 0.0f;
+        f32 amount = 0.5f;
+        bool written = false;
+        u32 clip = 0;
+        u32 ms = 0;
+        u8 filter = 0;
+        std::vector<u32> nodes;
+        edit::KeyDrag keys;
+    };
+    TweenGesture tween_;
+    /// The last Auto IK delta, for Blend over the whole animation's release (P4).
+    Matrix44f autoIkDelta_ = Matrix44f::identity();
+    std::vector<LimbHandle> handles_;
+    i32 hotHandle_ = -1;
+    /// Mirror Drag on a plain key drag (K7): `dragRoots_` from this index on are
+    /// the partners, keyed with the drag seen across @ref mirrorAcross_.
+    usize mirrorFrom_ = ~usize{0};
+    Vector3f mirrorAcross_{0, 1, 0};
 
     // ---- One drag ----
     /// `Trail` is a key dot of a motion trail (§10.3), moved in the screen

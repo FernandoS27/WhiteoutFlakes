@@ -45,6 +45,10 @@ enum class RigField : u8 { Role, Side, Limb, Plant, RidesWith };
 /// and the entry for it. Empty when nothing changed. A node never rides itself.
 RigEdit SetRig(wem::Model& model, std::span<const u32> nodes, RigField field, u32 value);
 
+/// Each Twist bone of @p nodes takes @p share of its End's turn (K5): above 0
+/// that share, below 0 none, 0 what the model's animations show.
+RigEdit SetTwistShare(wem::Model& model, std::span<const u32> nodes, f32 share);
+
 /// Detect again (§3.4): every field the user did not set is detected afresh,
 /// with the clips' poses as the editor draws them. One entry over every record
 /// it changed; empty when detection agrees with what is there.

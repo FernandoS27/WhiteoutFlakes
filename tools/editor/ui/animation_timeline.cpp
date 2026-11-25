@@ -3,6 +3,8 @@
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
+#include "edit/anim_channels.h"
+#include "edit/anim_tween.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/timeline_state.h"
@@ -24,6 +26,9 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <limits>
+#include <optional>
+#include <span>
 #include <string>
 
 namespace whiteout::flakes {
@@ -169,13 +174,60 @@ bool PlayButton(const char* id, bool playing, bool enabled) {
     return pressed && enabled;
 }
 
+/// The speeds the transport offers (EDIT_MODE_ANIMATION_NEXT_PLAN.md Q10), and
+/// how its chip names each: "¼×", "½×", "1×", "2×".
+constexpr f32 kSpeeds[] = {0.25f, 0.5f, 1.0f, 2.0f};
+const char* SpeedLabel(f32 speed) {
+    if (speed <= 0.25f)
+        return "\xC2\xBC\xC3\x97";
+    if (speed <= 0.5f)
+        return "\xC2\xBD\xC3\x97";
+    if (speed <= 1.0f)
+        return "1\xC3\x97";
+    return "2\xC3\x97";
+}
+
+/// The speed chip: as wide as its widest label, so the pod never shifts.
+f32 SpeedChipWidth() {
+    f32 widest = 0.0f;
+    for (const f32 speed : kSpeeds)
+        widest = std::max(widest, ImGui::CalcTextSize(SpeedLabel(speed)).x);
+    return std::max(ImGui::GetFrameHeight(), std::floor(widest + ImGui::GetStyle().FramePadding.x * 1.5f));
+}
+
 /// What the transport's pod takes of the row: its seven buttons, the rule, the
-/// Loop toggle, and the room a pill's round ends want.
+/// Loop toggle, the speed chip, and the room a pill's round ends want.
 constexpr f32 kPodPad = 8.0f;
 constexpr f32 kPodGap = 2.0f;
 constexpr f32 kPodRule = 9.0f;
 f32 TransportWidth() {
-    return kPodPad * 2.0f + ImGui::GetFrameHeight() * 8.0f + 6.0f + kPodGap * 6.0f + kPodRule;
+    return kPodPad * 2.0f + ImGui::GetFrameHeight() * 8.0f + 6.0f + kPodGap * 7.0f + kPodRule + SpeedChipWidth();
+}
+
+/// The speed chip: the speed in words, bare on @p ground at 1×, and wearing the
+/// accent at any other speed so a slowed play is never mistaken for a slow
+/// model.
+bool SpeedChip(const char* id, f32 speed, ImU32 ground) {
+    const f32 h = ImGui::GetFrameHeight();
+    const bool pressed = ImGui::InvisibleButton(id, ImVec2(SpeedChipWidth(), h));
+    const bool held = ImGui::IsItemActive();
+    const f32 lit = ItemLit();
+    const ImVec2 p0 = ImGui::GetItemRectMin();
+    const ImVec2 p1 = ImGui::GetItemRectMax();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const f32 round = ImGui::GetStyle().FrameRounding;
+    const bool on = speed != 1.0f;
+    const ImU32 rest = on ? ImGui::GetColorU32(ImGuiCol_ButtonActive) : ground;
+    const ImU32 wash = on ? IM_COL32_WHITE : ImGui::GetColorU32(ImGuiCol_ButtonHovered);
+    if (on || lit > 0.0f) {
+        dl->AddRectFilled(p0, p1, Mixed(rest, wash, lit * (on ? 0.14f : held ? 0.36f : 0.22f)), round);
+        dl->AddRect(p0, p1, Mixed(rest, wash, lit * (on ? 0.40f : 0.58f)), round);
+    }
+    const char* label = SpeedLabel(speed);
+    const ImVec2 size = ImGui::CalcTextSize(label);
+    dl->AddText(ImVec2(std::floor((p0.x + p1.x - size.x) * 0.5f), std::floor((p0.y + p1.y - size.y) * 0.5f)),
+                ImGui::GetColorU32(ImGuiCol_Text), label);
+    return pressed;
 }
 
 /// Set Key: a key's diamond and the word. The strip's one command that writes,
@@ -360,9 +412,11 @@ void AnimationTimeline::Build() {
     const DocumentState& state = app.Documents().ActiveState();
     edit::EditSession* session = app.Edit().Session();
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Animations || !session) {
-        // A move the workspace was left in the middle of never happened.
+        // A move or a scale the workspace was left in the middle of never happened.
         if (keyMoving_ && session)
             EndKeyMove(*session, false);
+        if (keyScaling_ && session)
+            EndKeyScale(*session, false);
         columns_.clear();
         return;
     }
@@ -398,10 +452,16 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
     edit::TimelineState& timeline = session.Timeline();
     // Each row is put where it goes: the style's spacing would part them.
     const ImVec2 origin = ImGui::GetCursorScreenPos();
-    const ImVec2 controlsAt(origin.x, origin.y + rows.slider + rows.ruler + rows.keys);
+    // The dope sheet in the keys' place once the top edge is dragged up (T3).
+    // The edge first, so it takes the pointer before the slider under it does.
+    const ui::DopeStripRows dope = ui::DopeStripHeights(ctx_.app);
+    const f32 band = dope.rows == 0 ? rows.ruler + rows.keys : rows.ruler + dope.row * static_cast<f32>(dope.rows);
+    BuildResize(session, origin, width, rows.keys, dope.row);
+    ImGui::SetCursorScreenPos(origin);
+    const ImVec2 controlsAt(origin.x, origin.y + rows.slider + band);
     if (!edit::IsModelClip(document, model, timeline.clip)) {
         columns_.clear();
-        BuildEmpty(width, rows.slider + rows.ruler + rows.keys);
+        BuildEmpty(width, rows.slider + band);
         ImGui::SetCursorScreenPos(controlsAt);
         BuildControls(session);
         return;
@@ -488,17 +548,30 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
     style.hoverStepMs = edit::SnapOn(timeline) != ImGui::GetIO().KeyCtrl ? edit::SnapStepMs(timeline) : 0.0f;
     style.playing = editor.TimelinePlaying();
     style.motion = ui::Motion();
+    style.ranged = edit::HasRange(timeline);
+    style.rangeFromMs = timeline.rangeFrom;
+    style.rangeToMs = timeline.rangeTo;
     ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + rows.slider));
+    if (dope.rows > 0 && !onLayer) {
+        // A layer's three tracks stay the bar's: the sheet's rows are nodes.
+        BuildDope(session, ImVec2(origin.x, origin.y + rows.slider), ImVec2(width, band), dope.row, duration, style);
+        BuildContextMenu(session);
+        ImGui::SetCursorScreenPos(controlsAt);
+        BuildControls(session);
+        return;
+    }
+    // The bar draws no events, so none stays selected under it.
+    if (!keyMoving_)
+        dopeEvents_.clear();
     // The subject's name stands on the bar's left end, and takes its own clicks.
     if (onLayer)
         ImGui::SetNextItemAllowOverlap();
-    const tools::TrackBarResult bar = tools::TrackBar(
-        "##trackbar", timeline.ms, duration, marks, style, ImVec2(width, rows.ruler + rows.keys));
+    const tools::TrackBarResult bar =
+        tools::TrackBar("##trackbar", timeline.ms, duration, marks, style, ImVec2(width, band));
     barMin_ = ImGui::GetItemRectMin();
     barMax_ = ImGui::GetItemRectMax();
     barDurationMs_ = duration;
-    if (bar.seek)
-        editor.SeekTimeline(Snapped(session, bar.seekMs));
+    ApplyRuler(session, bar, duration);
     HandleTrackBar(session, bar, duration);
     if (onLayer) {
         // On a plate over the ruler, where no key is: a click hands the bar
@@ -518,22 +591,7 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
             edit::GiveTrackBarBack(timeline);
     }
     if (keyMoving_) {
-        // Where the grabbed key stands now and how far it has come, and what
-        // the move would replace there.
-        const u32 at = static_cast<u32>(std::max<i64>(0, static_cast<i64>(keyMoveAnchor_) + keyMoveOffset_));
-        ImGui::BeginTooltip();
-        if (fps != 0) {
-            ImGui::Text(i18n::tr("timeline.frame_at"), TimeText(at, fps).c_str());
-            ImGui::SameLine();
-            ImGui::TextDisabled("(%+g)", FrameOf(at, fps) - FrameOf(keyMoveAnchor_, fps));
-        } else {
-            ImGui::Text("%.3f s", static_cast<double>(at) / 1000.0);
-            ImGui::SameLine();
-            ImGui::TextDisabled("(%+.3f)", static_cast<double>(keyMoveOffset_) / 1000.0);
-        }
-        if (!overwritten_.empty())
-            ImGui::TextColored(ui::ChromeInk(ImVec4(1.0f, 0.45f, 0.35f, 1.0f)), "%s", i18n::tr("timeline.overwrite"));
-        ImGui::EndTooltip();
+        MoveTip(fps);
     } else if (bar.hoveredColumn >= 0 && !bar.marquee && !ImGui::IsPopupOpen("##keymenu")) {
         // What a column holds: each node's name, and which of T, R and S it
         // keys there (§6.3).
@@ -598,7 +656,7 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
     // animation's combo gives some up first, then the time field and the
     // scale's combo a little each; then the sections after Set Key fold, from
     // the right, into the More button, as a ribbon group does.
-    enum Part : i32 { Layer, Filter, Scale, Snap, Game, PartCount };
+    enum Part : i32 { Layer, Filter, Scale, Snap, Game, Stepped, PartCount };
     const f32 gap = inset * 2.0f;
     // A clip kept as authored keys a new channel into the layer picked
     // (EDIT_MODE_SC2_PROFILE_PLAN.md S6.3); every other clip has one.
@@ -606,12 +664,13 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
     if (timeline.container >= layers)
         timeline.container = 0;
     // Snap is absent from a frame scale, which always snaps; where it shows it
-    // sits against the scale it refines.
+    // sits against the scale it refines. Stepped sits by Game preview, the
+    // other switch of how the animation is shown (T2).
     f32 partWidth[PartCount] = {layers > 1 ? ui::kTimelineScaleComboWidth : 0.0f, frame * 3.0f + inner * 2.0f,
                                 ui::kTimelineScaleComboWidth,
-                                fps == 0 ? frame + inner + ui::kTimelineSnapComboWidth : 0.0f, frame};
-    const f32 partGap[PartCount] = {gap, gap, gap, inset, gap};
-    const bool partRuled[PartCount] = {true, true, true, false, true};
+                                fps == 0 ? frame + inner + ui::kTimelineSnapComboWidth : 0.0f, frame, frame};
+    const f32 partGap[PartCount] = {gap, gap, gap, inset, gap, inner};
+    const bool partRuled[PartCount] = {true, true, true, false, true, false};
     bool folded[PartCount] = {};
     f32 clipWidth = ui::kTimelineClipComboWidth;
     f32 timeWidth = ui::kTimelineTimeFieldWidth;
@@ -792,6 +851,20 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
             }
             break;
         }
+        case Stepped: {
+            // Pose to pose (T2): not under Game preview, whose runtime is the game's.
+            const bool enabled = !timeline.gamePreview;
+            if (listed) {
+                ImGui::BeginDisabled(!enabled);
+                ImGui::Checkbox(i18n::tr("timeline.stepped"), &timeline.stepped);
+                ImGui::EndDisabled();
+            } else if (IconButton("##timelinestepped", ui::Icon::Frames, ground, enabled, timeline.stepped)) {
+                timeline.stepped = !timeline.stepped;
+            }
+            NamedTip("timeline.stepped", enabled ? "timeline.stepped.tip" : "timeline.stepped.game",
+                     hotkeys::Hotkey::SteppedPreview);
+            break;
+        }
         default:
             break;
         }
@@ -875,6 +948,20 @@ void AnimationTimeline::BuildTransport(edit::EditSession& session, u32 durationM
     if (IconButton("##tlloop", ui::Icon::Loop, plate, true, timeline.loop))
         timeline.loop = !timeline.loop;
     NamedTip("timeline.loop", "timeline.loop.tip");
+    // And how fast it plays (EDIT_MODE_ANIMATION_NEXT_PLAN.md T1): the four
+    // speeds in a list that opens upward, the strip being the window's last row.
+    ImGui::SameLine(0.0f, kPodGap);
+    if (SpeedChip("##tlspeed", timeline.speed, plate))
+        ImGui::OpenPopup("##tlspeedlist");
+    NamedTip("timeline.speed", "timeline.speed.tip");
+    ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMin().y - 3.0f), ImGuiCond_Always,
+                            ImVec2(0.0f, 1.0f));
+    if (ImGui::BeginPopup("##tlspeedlist")) {
+        for (const f32 speed : kSpeeds)
+            if (ImGui::Selectable(SpeedLabel(speed), speed == timeline.speed))
+                timeline.speed = speed;
+        ImGui::EndPopup();
+    }
     // On to the pod's own edge, which is where the row measures from.
     ImGui::SameLine(0.0f, 0.0f);
     ImGui::Dummy(ImVec2(kPodPad, frame));
@@ -1077,6 +1164,7 @@ void AnimationTimeline::HandleTrackBar(edit::EditSession& session, const tools::
     }
     // A right-click selects the column first, when it was not selected.
     if (bar.rightClicked) {
+        menuFromSheet_ = false;
         menuOnColumn_ = bar.rightClickedColumn >= 0 && static_cast<usize>(bar.rightClickedColumn) < columns_.size();
         if (menuOnColumn_) {
             menuMs_ = columnMs(bar.rightClickedColumn);
@@ -1103,15 +1191,17 @@ void AnimationTimeline::HandleTrackBar(edit::EditSession& session, const tools::
 
 void AnimationTimeline::BeginKeyMove(edit::EditSession& session, bool copy, u32 anchorMs) {
     edit::TimelineState& timeline = session.Timeline();
-    if (timeline.keys.empty())
+    if (timeline.keys.empty() && dopeEvents_.empty())
         return;
     EditService& editor = ctx_.app.Edit();
     if (editor.TimelinePlaying())
         editor.StopTimeline();
     // Captured on the press and detached for the first edit (§1.5); each frame
-    // writes over that base (§5.4).
-    keyMove_ = edit::BeginKeyDrag(session.Document(), session.ModelIndex(), timeline.clip);
+    // writes over that base (§5.4). Events alone leave the clip attached.
+    keyMove_ = edit::BeginKeyDrag(session.Document(), session.ModelIndex(), timeline.clip, !timeline.keys.empty());
     keyMoveKeys_ = timeline.keys;
+    eventsCarried_ = dopeEvents_;
+    eventsLanded_ = dopeEvents_;
     keyMoveOffset_ = 0;
     keyMoveAnchor_ = anchorMs;
     keyMoveCopy_ = copy;
@@ -1129,6 +1219,10 @@ void AnimationTimeline::UpdateKeyMove(edit::EditSession& session, const tools::T
         earliest = std::min(earliest, key.ms);
         latest = std::max(latest, key.ms);
     }
+    for (const edit::EventRef& event : eventsCarried_) {
+        earliest = std::min(earliest, event.ms);
+        latest = std::max(latest, event.ms);
+    }
     // Snapped so the grabbed key lands on a step, rounded to the millisecond
     // and clamped so that no key leaves the animation; Ctrl held now inverts
     // the snap (§6.2, §6.5).
@@ -1143,6 +1237,7 @@ void AnimationTimeline::UpdateKeyMove(edit::EditSession& session, const tools::T
     edit::ResetKeyDrag(document, model, keyMove_);
     overwritten_ = edit::OverwrittenMs(document, timeline.clip, keyMoveKeys_, offset, keyMoveCopy_);
     edit::ShiftKeys(document, model, timeline.clip, keyMoveKeys_, offset, keyMoveCopy_);
+    eventsLanded_ = edit::ShiftEvents(document, timeline.clip, eventsCarried_, offset, keyMoveCopy_);
     session.MarkWritten();
 }
 
@@ -1157,6 +1252,7 @@ void AnimationTimeline::EndKeyMove(edit::EditSession& session, bool keep) {
         if (!edit.empty())
             edit.moved = edit::MovesOf(keyMoveKeys_, keyMoveOffset_);
         session.Commit(std::move(edit));
+        dopeEvents_ = eventsLanded_;
     } else {
         edit::CancelKeyDrag(document, model, keyMove_);
     }
@@ -1166,6 +1262,514 @@ void AnimationTimeline::EndKeyMove(edit::EditSession& session, bool keep) {
     keyMoveKeys_.clear();
     keyMoveOffset_ = 0;
     overwritten_.clear();
+    eventsCarried_.clear();
+    eventsLanded_.clear();
+}
+
+void AnimationTimeline::MoveTip(u32 fps) const {
+    const u32 at = static_cast<u32>(std::max<i64>(0, static_cast<i64>(keyMoveAnchor_) + keyMoveOffset_));
+    ImGui::BeginTooltip();
+    if (fps != 0) {
+        ImGui::Text(i18n::tr("timeline.frame_at"), TimeText(at, fps).c_str());
+        ImGui::SameLine();
+        ImGui::TextDisabled("(%+g)", FrameOf(at, fps) - FrameOf(keyMoveAnchor_, fps));
+    } else {
+        ImGui::Text("%.3f s", static_cast<double>(at) / 1000.0);
+        ImGui::SameLine();
+        ImGui::TextDisabled("(%+.3f)", static_cast<double>(keyMoveOffset_) / 1000.0);
+    }
+    if (!overwritten_.empty())
+        ImGui::TextColored(ui::ChromeInk(ImVec4(1.0f, 0.45f, 0.35f, 1.0f)), "%s", i18n::tr("timeline.overwrite"));
+    ImGui::EndTooltip();
+}
+
+void AnimationTimeline::ApplyRuler(edit::EditSession& session, const tools::TrackBarResult& bar, u32 durationMs) {
+    edit::TimelineState& timeline = session.Timeline();
+    if (bar.seek)
+        ctx_.app.Edit().SeekTimeline(Snapped(session, bar.seekMs));
+    // The play range (EDIT_MODE_ANIMATION_NEXT_PLAN.md T1), snapped as a seek
+    // is; let go with no length, it is none.
+    if (bar.rangeChanged) {
+        timeline.ranged = true;
+        timeline.rangeFrom = std::min(Snapped(session, bar.rangeFromMs), durationMs);
+        timeline.rangeTo = std::min(Snapped(session, bar.rangeToMs), durationMs);
+        if (bar.rangeEnded && timeline.rangeFrom >= timeline.rangeTo)
+            timeline.ranged = false;
+    }
+    if (bar.rangeCleared)
+        timeline.ranged = false;
+}
+
+// ---- The dope sheet (EDIT_MODE_ANIMATION_NEXT_PLAN.md T3) ----------------------
+
+namespace {
+
+/// A track's name as the right panel words it: its owner, then the track.
+std::string TrackName(const edit::TrackRow& row) {
+    std::string text = row.label;
+    for (const char* key : {row.ofKey, row.nameKey})
+        if (key && *key) {
+            if (!text.empty())
+                text += ' ';
+            text += i18n::tr(key);
+        }
+    return text;
+}
+
+/// The lane colour a track's keys take: its transform kind's, or none.
+u8 KindOfChannel(const wem::Model& model, u32 channel) {
+    const wem::AnimChannel* found = model.animChannels.find(channel);
+    if (!found || found->target.kind != wem::TrackTarget::Kind::Node)
+        return 0;
+    switch (found->target.channel) {
+    case wem::Channel::Translation:
+        return edit::kTrsTranslation;
+    case wem::Channel::Rotation:
+        return edit::kTrsRotation;
+    case wem::Channel::Scale:
+        return edit::kTrsScale;
+    default:
+        return 0;
+    }
+}
+
+} // namespace
+
+void AnimationTimeline::BuildResize(edit::EditSession& session, ImVec2 at, f32 width, f32 keysHeight,
+                                    f32 rowHeight) {
+    edit::TimelineState& timeline = session.Timeline();
+    ImGui::SetCursorScreenPos(at);
+    ImGui::InvisibleButton("##dopeedge", ImVec2(width, 4.0f));
+    const bool hovered = ImGui::IsItemHovered();
+    if (hovered || ImGui::IsItemActive())
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+    if (hovered && !ImGui::IsItemActive())
+        ui::Tooltip(i18n::tr("dope.edge.tip"));
+    const f32 y = ImGui::GetIO().MousePos.y;
+    const ui::DopeStripRows dope = ui::DopeStripHeights(ctx_.app);
+    if (ImGui::IsItemActivated()) {
+        resizing_ = true;
+        resizeFromY_ = y;
+        resizeFromHeight_ = dope.rows == 0 ? keysHeight : rowHeight * static_cast<f32>(dope.rows);
+    }
+    if (resizing_ && ImGui::IsItemActive() && rowHeight > 0.0f) {
+        // Below two rows the sheet is the bar again.
+        const i32 rows = static_cast<i32>(std::lround((resizeFromHeight_ + resizeFromY_ - y) / rowHeight));
+        timeline.rows = rows < 2 ? 0u : static_cast<u32>(std::min<i32>(rows, static_cast<i32>(edit::kMaxDopeRows)));
+    } else if (resizing_) {
+        resizing_ = false;
+        ctx_.MarkSettingsDirty();
+    }
+    if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+        timeline.rows = 0;
+        ctx_.MarkSettingsDirty();
+    }
+}
+
+void AnimationTimeline::RefreshDope(const edit::EditSession& session) {
+    const edit::TimelineState& timeline = session.Timeline();
+    // The rows' nodes: the selection, or what a name's click kept.
+    const std::vector<u32>& selected = session.Selection().Nodes();
+    if (!dopeHeldFor_.empty() && dopeHeldFor_ != selected) {
+        dopeHeld_.clear();
+        dopeHeldFor_.clear();
+    }
+    const std::vector<u32>& nodes = dopeHeldFor_.empty() ? selected : dopeHeld_;
+    if (dopeSession_ == &session && dopeGeneration_ == session.Generation() && dopeClip_ == timeline.clip &&
+        dopeNodes_ == nodes && dopeOpenBuilt_ == dopeOpen_ && dopeFilter_ == timeline.filter)
+        return;
+    if (dopeSession_ != &session)
+        dopeOpen_.clear();
+    // An undo or another clip can take a selected event away.
+    if (dopeSession_ != &session || dopeClip_ != timeline.clip)
+        dopeEvents_.clear();
+    else if (!keyMoving_ && !keyScaling_)
+        std::erase_if(dopeEvents_, [&](const edit::EventRef& event) {
+            return !edit::HasEvent(session.Document(), timeline.clip, event);
+        });
+    dopeSession_ = &session;
+    dopeGeneration_ = session.Generation();
+    dopeClip_ = timeline.clip;
+    dopeNodes_ = nodes;
+    dopeOpenBuilt_ = dopeOpen_;
+    dopeFilter_ = timeline.filter;
+    dopeRows_ = edit::DopeRowsOf(session.Document(), session.ModelIndex(), timeline.clip, nodes, dopeOpen_,
+                                 timeline.filter);
+    dopeTimes_.clear();
+    for (const edit::DopeRow& row : dopeRows_)
+        dopeTimes_.push_back(edit::RowKeyTimes(session.Document(), timeline.clip, row));
+}
+
+void AnimationTimeline::BuildDope(edit::EditSession& session, ImVec2 at, ImVec2 size, f32 rowHeight, u32 durationMs,
+                                  const tools::TrackBarStyle& barStyle) {
+    edit::TimelineState& timeline = session.Timeline();
+    const wem::Model& shape = session.Document().models[session.ModelIndex()];
+    if (keyScaling_ && hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
+        tools::ResetTrackBar();
+        EndKeyScale(session, false);
+    }
+    RefreshDope(session);
+    const f32 ruler = barStyle.rulerHeight;
+    const f32 names = std::floor(std::min(ui::kDopeNamesWidth, size.x * 0.3f));
+    const i32 count = static_cast<i32>(dopeRows_.size());
+    const i32 shown = std::max(1, static_cast<i32>((size.y - ruler) / std::max(rowHeight, 1.0f)));
+    dopeFirst_ = std::clamp(dopeFirst_, 0, std::max(0, count - shown));
+
+    // The marks of the rows on screen: selected where any of the row's keys
+    // there is, or, while a move is in flight, where they have gone.
+    std::vector<edit::KeyRef> chosen;
+    if (keyMoving_) {
+        for (const edit::KeyRef& key : keyMoveKeys_)
+            chosen.push_back({key.channel, static_cast<u32>(std::max<i64>(0, static_cast<i64>(key.ms) + keyMoveOffset_))});
+    } else {
+        chosen = timeline.keys;
+    }
+    std::sort(chosen.begin(), chosen.end());
+    std::vector<edit::EventRef> chosenEvents = keyMoving_ || keyScaling_ ? eventsLanded_ : dopeEvents_;
+    std::sort(chosenEvents.begin(), chosenEvents.end());
+    std::vector<std::vector<tools::TimelineColumn>> marks(static_cast<usize>(count));
+    std::vector<std::span<const tools::TimelineColumn>> spans(static_cast<usize>(count));
+    for (i32 r = dopeFirst_; r < count && r < dopeFirst_ + shown + 1; ++r) {
+        const edit::DopeRow& row = dopeRows_[static_cast<usize>(r)];
+        const u8 kind = row.kind == edit::DopeRow::Kind::Track ? KindOfChannel(shape, row.channels.front()) : 0;
+        std::vector<tools::TimelineColumn>& out = marks[static_cast<usize>(r)];
+        for (const u32 ms : dopeTimes_[static_cast<usize>(r)]) {
+            const bool selected = std::any_of(row.channels.begin(), row.channels.end(),
+                                              [&](u32 channel) {
+                                                  return std::binary_search(chosen.begin(), chosen.end(),
+                                                                            edit::KeyRef{channel, ms});
+                                              }) ||
+                                  std::any_of(row.events.begin(), row.events.end(), [&](u32 node) {
+                                      return std::binary_search(chosenEvents.begin(), chosenEvents.end(),
+                                                                edit::EventRef{node, ms});
+                                  });
+            out.push_back({ms, kind, selected,
+                           keyMoving_ && std::binary_search(overwritten_.begin(), overwritten_.end(), ms)});
+        }
+        spans[static_cast<usize>(r)] = out;
+    }
+
+    tools::KeyRowsStyle style;
+    style.bar = barStyle;
+    style.rowHeight = rowHeight;
+    style.firstRow = dopeFirst_;
+    u32 from = std::numeric_limits<u32>::max(), to = 0;
+    for (const edit::KeyRef& key : keyScaling_ ? keyScaleKeys_ : timeline.keys) {
+        from = std::min(from, key.ms);
+        to = std::max(to, key.ms);
+    }
+    for (const edit::EventRef& event : keyScaling_ ? eventsCarried_ : dopeEvents_) {
+        from = std::min(from, event.ms);
+        to = std::max(to, event.ms);
+    }
+    style.scalable = !keyMoving_ && from < to;
+    style.selectionFromMs = from;
+    style.selectionToMs = to;
+
+    BuildDopeNames(session, at, ImVec2(names, size.y), ruler, rowHeight);
+    ImGui::SetCursorScreenPos(ImVec2(at.x + names, at.y));
+    const tools::KeyRowsResult sheet =
+        tools::KeyRows("##dopesheet", timeline.ms, durationMs, spans, style, ImVec2(size.x - names, size.y));
+    barMin_ = ImGui::GetItemRectMin();
+    barMax_ = ImGui::GetItemRectMax();
+    barDurationMs_ = durationMs;
+    ApplyRuler(session, sheet.bar, durationMs);
+    HandleDope(session, sheet, durationMs);
+    if (sheet.scrollRows != 0)
+        dopeFirst_ = std::clamp(dopeFirst_ + sheet.scrollRows, 0, std::max(0, count - shown));
+
+    const u32 fps = edit::FramesPerSecond(timeline.scale);
+    if (keyMoving_) {
+        MoveTip(fps);
+    } else if (keyScaling_) {
+        ImGui::SetTooltip("%s x%.2f", i18n::tr("dope.scale"), static_cast<double>(keyScaleFactor_));
+    } else if (sheet.hoveredRow >= 0 && sheet.bar.hoveredColumn >= 0 && !sheet.bar.marquee &&
+               !ImGui::IsPopupOpen("##keymenu") && static_cast<usize>(sheet.hoveredRow) < dopeRows_.size()) {
+        const edit::DopeRow& row = dopeRows_[static_cast<usize>(sheet.hoveredRow)];
+        const std::vector<u32>& times = dopeTimes_[static_cast<usize>(sheet.hoveredRow)];
+        if (static_cast<usize>(sheet.bar.hoveredColumn) < times.size()) {
+            const u32 ms = times[static_cast<usize>(sheet.bar.hoveredColumn)];
+            ImGui::BeginTooltip();
+            if (fps != 0)
+                ImGui::Text(i18n::tr("timeline.frame_at"), TimeText(ms, fps).c_str());
+            else
+                ImGui::Text("%.3f s", static_cast<double>(ms) / 1000.0);
+            char line[96];
+            const std::span<const u32> at(&ms, 1);
+            std::snprintf(line, sizeof(line), i18n::tr("dope.keys_here"),
+                          static_cast<int>(edit::RowKeysAt(session.Document(), timeline.clip, row, at).size() +
+                                           edit::RowEventsAt(session.Document(), timeline.clip, row, at).size()));
+            ImGui::TextUnformatted(line);
+            ImGui::EndTooltip();
+        }
+    }
+}
+
+void AnimationTimeline::BuildDopeNames(edit::EditSession& session, ImVec2 at, ImVec2 size, f32 rulerHeight,
+                                       f32 rowHeight) {
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const wem::NodeTree* tree = session.Nodes();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 end(at.x + size.x, at.y + size.y);
+    dl->AddRectFilled(at, ImVec2(end.x, at.y + rulerHeight),
+                      ui::Toward(ImGui::GetColorU32(ImGuiCol_WindowBg), ImGui::GetColorU32(ImGuiCol_Text), 0.08f));
+    const char* title = i18n::tr("dope.title");
+    dl->AddText(ImVec2(at.x + 6.0f, std::floor(at.y + (rulerHeight - ImGui::GetTextLineHeight()) * 0.5f)),
+                ImGui::GetColorU32(ImGuiCol_TextDisabled), title);
+    dl->PushClipRect(ImVec2(at.x, at.y + rulerHeight), end, true);
+    const i32 count = static_cast<i32>(dopeRows_.size());
+    const i32 shown = std::max(1, static_cast<i32>((size.y - rulerHeight) / std::max(rowHeight, 1.0f)));
+    const f32 indent = std::floor(rowHeight * 0.9f);
+    std::optional<u32> fold;
+    for (i32 r = dopeFirst_; r < count && r < dopeFirst_ + shown + 1; ++r) {
+        const edit::DopeRow& row = dopeRows_[static_cast<usize>(r)];
+        const f32 y = at.y + rulerHeight + static_cast<f32>(r - dopeFirst_) * rowHeight;
+        ImGui::PushID(r);
+        f32 x = at.x + 4.0f;
+        if (row.kind == edit::DopeRow::Kind::Node) {
+            // The fold arrow: a node's tracks, one row each.
+            ImGui::SetCursorScreenPos(ImVec2(x, y));
+            if (ImGui::InvisibleButton("##fold", ImVec2(indent, rowHeight)))
+                fold = row.node;
+            const f32 cx = x + indent * 0.5f, cy = y + rowHeight * 0.5f, h = rowHeight * 0.22f;
+            const ImU32 ink = ImGui::GetColorU32(ImGui::IsItemHovered() ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+            if (row.open)
+                dl->AddTriangleFilled(ImVec2(cx - h, cy - h * 0.6f), ImVec2(cx + h, cy - h * 0.6f),
+                                      ImVec2(cx, cy + h * 0.8f), ink);
+            else
+                dl->AddTriangleFilled(ImVec2(cx - h * 0.6f, cy - h), ImVec2(cx + h * 0.8f, cy),
+                                      ImVec2(cx - h * 0.6f, cy + h), ink);
+            x += indent;
+        } else if (row.kind == edit::DopeRow::Kind::Track || row.kind == edit::DopeRow::Kind::Events) {
+            x += indent * 2.0f;
+        }
+        std::string label;
+        if (row.kind == edit::DopeRow::Kind::Summary) {
+            label = i18n::tr("dope.summary");
+        } else if (row.kind == edit::DopeRow::Kind::Events) {
+            label = i18n::tr("track.events");
+        } else if (row.kind == edit::DopeRow::Kind::Node) {
+            label = tree && row.node < tree->size() ? tree->nodes[row.node].name : std::string();
+        } else if (const wem::AnimChannel* channel = document.models[model].animChannels.find(row.channels.front())) {
+            label = TrackName(edit::RowOfChannel(document, model, *channel));
+        }
+        ImGui::SetCursorScreenPos(ImVec2(x, y));
+        const bool selected = row.kind == edit::DopeRow::Kind::Node && session.Selection().Contains(row.node);
+        if (ImGui::Selectable((label + "##name").c_str(), selected, ImGuiSelectableFlags_None,
+                              ImVec2(std::max(1.0f, end.x - x - 2.0f), rowHeight)) &&
+            row.kind != edit::DopeRow::Kind::Summary) {
+            // The rows stay as they stand: the click picks a node, it does not
+            // close the list up on it.
+            dopeHeld_ = dopeNodes_;
+            if (dopeHeld_.empty())
+                for (const edit::DopeRow& each : dopeRows_)
+                    if (each.kind == edit::DopeRow::Kind::Node)
+                        dopeHeld_.push_back(each.node);
+            if (ImGui::GetIO().KeyCtrl)
+                session.Selection().Toggle(row.node);
+            else
+                session.Selection().Set(row.node);
+            dopeHeldFor_ = session.Selection().Nodes();
+            if (dopeHeldFor_.empty())
+                dopeHeld_.clear();
+        }
+        if (row.kind == edit::DopeRow::Kind::Track && ImGui::BeginPopupContextItem("##track")) {
+            if (ImGui::MenuItem(i18n::tr("dope.open_curves")))
+                ctx_.curveChannelRequested = row.channels.front();
+            ImGui::EndPopup();
+        }
+        ImGui::PopID();
+    }
+    dl->PopClipRect();
+    if (fold) {
+        const auto it = std::find(dopeOpen_.begin(), dopeOpen_.end(), *fold);
+        if (it == dopeOpen_.end())
+            dopeOpen_.push_back(*fold);
+        else
+            dopeOpen_.erase(it);
+    }
+    // The wheel over the names scrolls the rows, as over the keys.
+    if (ImGui::IsMouseHoveringRect(at, end) && ImGui::GetIO().MouseWheel != 0.0f)
+        dopeFirst_ = std::clamp(dopeFirst_ - static_cast<i32>(std::lround(ImGui::GetIO().MouseWheel)), 0,
+                                std::max(0, count - shown));
+}
+
+void AnimationTimeline::HandleDope(edit::EditSession& session, const tools::KeyRowsResult& sheet, u32 durationMs) {
+    edit::TimelineState& timeline = session.Timeline();
+    const wem::Document& document = session.Document();
+    const tools::TrackBarResult& bar = sheet.bar;
+    // What a row holds at a column: its keys, and its events.
+    struct Picked {
+        std::vector<edit::KeyRef> keys;
+        std::vector<edit::EventRef> events;
+        bool Empty() const { return keys.empty() && events.empty(); }
+    };
+    const auto pickedAt = [&](i32 row, i32 column) -> Picked {
+        if (row < 0 || static_cast<usize>(row) >= dopeRows_.size() || column < 0 ||
+            static_cast<usize>(column) >= dopeTimes_[static_cast<usize>(row)].size())
+            return {};
+        const u32 ms = dopeTimes_[static_cast<usize>(row)][static_cast<usize>(column)];
+        const edit::DopeRow& at = dopeRows_[static_cast<usize>(row)];
+        const std::span<const u32> times(&ms, 1);
+        return {edit::RowKeysAt(document, timeline.clip, at, times),
+                edit::RowEventsAt(document, timeline.clip, at, times)};
+    };
+    const auto boxed = [&](u32 first, u32 last, f32 fromMs, f32 toMs) -> Picked {
+        return {edit::KeysInBox(document, timeline.clip, dopeRows_, first, last, fromMs, toMs),
+                edit::EventsInBox(document, timeline.clip, dopeRows_, first, last, fromMs, toMs)};
+    };
+    const auto add = [&](const Picked& picked) {
+        timeline.keys.insert(timeline.keys.end(), picked.keys.begin(), picked.keys.end());
+        std::sort(timeline.keys.begin(), timeline.keys.end());
+        timeline.keys.erase(std::unique(timeline.keys.begin(), timeline.keys.end()), timeline.keys.end());
+        dopeEvents_.insert(dopeEvents_.end(), picked.events.begin(), picked.events.end());
+        std::sort(dopeEvents_.begin(), dopeEvents_.end());
+        dopeEvents_.erase(std::unique(dopeEvents_.begin(), dopeEvents_.end()), dopeEvents_.end());
+    };
+    const auto set = [&](const Picked& picked) {
+        timeline.keys = picked.keys;
+        dopeEvents_ = picked.events;
+    };
+    const auto selected = [&](const edit::KeyRef& key) {
+        return std::binary_search(timeline.keys.begin(), timeline.keys.end(), key);
+    };
+    const auto eventSelected = [&](const edit::EventRef& event) {
+        return std::binary_search(dopeEvents_.begin(), dopeEvents_.end(), event);
+    };
+    std::sort(timeline.keys.begin(), timeline.keys.end());
+    std::sort(dopeEvents_.begin(), dopeEvents_.end());
+
+    // A click takes a row's keys at a time; Ctrl toggles them; Shift adds the
+    // row's keys from the last click's time to this one's.
+    if (bar.clickedColumn >= 0 && sheet.clickedRow >= 0 && static_cast<usize>(sheet.clickedRow) < dopeTimes_.size() &&
+        static_cast<usize>(bar.clickedColumn) < dopeTimes_[static_cast<usize>(sheet.clickedRow)].size()) {
+        const Picked picked = pickedAt(sheet.clickedRow, bar.clickedColumn);
+        const u32 ms = dopeTimes_[static_cast<usize>(sheet.clickedRow)][static_cast<usize>(bar.clickedColumn)];
+        if (bar.ctrl) {
+            if (!picked.Empty() && std::all_of(picked.keys.begin(), picked.keys.end(), selected) &&
+                std::all_of(picked.events.begin(), picked.events.end(), eventSelected)) {
+                std::erase_if(timeline.keys, [&](const edit::KeyRef& key) {
+                    return std::find(picked.keys.begin(), picked.keys.end(), key) != picked.keys.end();
+                });
+                std::erase_if(dopeEvents_, [&](const edit::EventRef& event) {
+                    return std::find(picked.events.begin(), picked.events.end(), event) != picked.events.end();
+                });
+            } else {
+                add(picked);
+            }
+        } else if (bar.shift && hasAnchor_) {
+            add(boxed(static_cast<u32>(sheet.clickedRow), static_cast<u32>(sheet.clickedRow),
+                      static_cast<f32>(std::min(anchorMs_, ms)), static_cast<f32>(std::max(anchorMs_, ms))));
+        } else {
+            set(picked);
+        }
+        if (!bar.shift) {
+            anchorMs_ = ms;
+            hasAnchor_ = true;
+        }
+    }
+    if (bar.clickedEmpty) {
+        set({});
+        hasAnchor_ = false;
+    }
+    // The marquee: the keys of every row it crosses, in its time.
+    if (bar.marqueeEnded && sheet.marqueeRows.first <= sheet.marqueeRows.last) {
+        const Picked picked = boxed(static_cast<u32>(sheet.marqueeRows.first),
+                                    static_cast<u32>(sheet.marqueeRows.last), bar.marqueeFromMs, bar.marqueeToMs);
+        if (bar.ctrl)
+            add(picked);
+        else
+            set(picked);
+    }
+    if (bar.doubleClickedColumn >= 0)
+        if (const Picked picked = pickedAt(sheet.doubleClickedRow, bar.doubleClickedColumn); !picked.keys.empty())
+            keyProperties_.Open(picked.keys.front());
+    // A right-click takes the row's keys there first, when none was selected,
+    // and the menu acts on them.
+    if (bar.rightClicked) {
+        const Picked picked = pickedAt(sheet.rightClickedRow, bar.rightClickedColumn);
+        menuKeys_ = picked.keys;
+        menuEvents_ = picked.events;
+        menuOnColumn_ = !picked.Empty();
+        menuFromSheet_ = true;
+        if (menuOnColumn_) {
+            menuMs_ = !picked.keys.empty() ? picked.keys.front().ms : picked.events.front().ms;
+            if (std::none_of(picked.keys.begin(), picked.keys.end(), selected) &&
+                std::none_of(picked.events.begin(), picked.events.end(), eventSelected)) {
+                set(picked);
+                anchorMs_ = menuMs_;
+                hasAnchor_ = true;
+            }
+        }
+        openMenu_ = true;
+    }
+
+    // A move, as the bar's: the selection, whatever rows it is in.
+    if (bar.moveBegan) {
+        const std::vector<u32>* times = sheet.moveRow >= 0 && static_cast<usize>(sheet.moveRow) < dopeTimes_.size()
+                                            ? &dopeTimes_[static_cast<usize>(sheet.moveRow)]
+                                            : nullptr;
+        BeginKeyMove(session, bar.copy,
+                     times && bar.moveColumn >= 0 && static_cast<usize>(bar.moveColumn) < times->size()
+                         ? (*times)[static_cast<usize>(bar.moveColumn)]
+                         : 0);
+    }
+    if (bar.moving && keyMoving_)
+        UpdateKeyMove(session, bar, durationMs);
+    if (bar.moveEnded)
+        EndKeyMove(session, true);
+
+    // A scale (D5): the selection's times about the end not in hand, each
+    // frame on the press's state, one entry on the release.
+    if (sheet.scaleBegan && (!timeline.keys.empty() || !dopeEvents_.empty())) {
+        EditService& editor = ctx_.app.Edit();
+        if (editor.TimelinePlaying())
+            editor.StopTimeline();
+        keyScale_ = edit::BeginKeyDrag(session.Document(), session.ModelIndex(), timeline.clip, !timeline.keys.empty());
+        keyScaleKeys_ = timeline.keys;
+        keyScaleMoves_.clear();
+        keyScaleFactor_ = 1.0f;
+        eventsCarried_ = dopeEvents_;
+        eventsLanded_ = dopeEvents_;
+        keyScaling_ = true;
+        session.MarkWritten();
+    }
+    if (sheet.scaling && keyScaling_ && sheet.scaleFactor != keyScaleFactor_) {
+        keyScaleFactor_ = sheet.scaleFactor;
+        edit::ResetKeyDrag(session.Document(), session.ModelIndex(), keyScale_);
+        keyScaleMoves_ = edit::ScaleKeyTimes(session.Document(), session.ModelIndex(), timeline.clip, keyScaleKeys_,
+                                             static_cast<i32>(sheet.scalePivotMs), keyScaleFactor_);
+        eventsLanded_ = edit::ScaleEventTimes(session.Document(), timeline.clip, eventsCarried_,
+                                              static_cast<i32>(sheet.scalePivotMs), keyScaleFactor_);
+        session.MarkWritten();
+    }
+    if (sheet.scaleEnded)
+        EndKeyScale(session, true);
+}
+
+void AnimationTimeline::EndKeyScale(edit::EditSession& session, bool keep) {
+    if (!keyScaling_)
+        return;
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    if (keep && keyScaleFactor_ != 1.0f) {
+        edit::AnimEdit edit = edit::DiffClips(document, model, keyScale_.before);
+        if (!edit.empty())
+            edit.moved = keyScaleMoves_;
+        session.Commit(std::move(edit));
+        dopeEvents_ = eventsLanded_;
+    } else {
+        edit::CancelKeyDrag(document, model, keyScale_);
+    }
+    session.MarkWritten();
+    keyScaling_ = false;
+    keyScale_ = {};
+    keyScaleKeys_.clear();
+    keyScaleMoves_.clear();
+    keyScaleFactor_ = 1.0f;
+    eventsCarried_.clear();
+    eventsLanded_.clear();
 }
 
 void AnimationTimeline::EraseSelectedKeys() {
@@ -1173,10 +1777,18 @@ void AnimationTimeline::EraseSelectedKeys() {
     if (!session || keyMoving_)
         return;
     edit::TimelineState& timeline = session->Timeline();
-    if (timeline.keys.empty())
+    if (timeline.keys.empty() && dopeEvents_.empty())
         return;
     const std::vector<edit::KeyRef> keys = timeline.keys;
-    session->Commit(edit::EraseKeys(session->Document(), session->ModelIndex(), timeline.clip, keys));
+    const std::vector<edit::EventRef> events = dopeEvents_;
+    // The sheet's events with the keys, as one entry.
+    session->BeginGroup(i18n::tr("timeline.delete_keys"));
+    if (!keys.empty())
+        session->Commit(edit::EraseKeys(session->Document(), session->ModelIndex(), timeline.clip, keys));
+    if (!events.empty())
+        session->Commit(edit::EraseEvents(session->Document(), session->ModelIndex(), timeline.clip, events));
+    session->EndGroup();
+    dopeEvents_.clear();
 }
 
 void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
@@ -1201,7 +1813,8 @@ void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
     const std::vector<edit::TrackLane> lanes = LanesOf(session);
     const std::string subjectName = lanes.empty() ? std::string() : SubjectName(session);
 
-    if (ImGui::MenuItem(i18n::tr("timeline.delete_keys"), hotkeys::Label(hotkeys::Hotkey::Delete).c_str(), false, !timeline.keys.empty()))
+    if (ImGui::MenuItem(i18n::tr("timeline.delete_keys"), hotkeys::Label(hotkeys::Hotkey::Delete).c_str(), false,
+                        !timeline.keys.empty() || !dopeEvents_.empty()))
         EraseSelectedKeys();
     // §10.7: a pose from anywhere to here, from the strip it lands on.
     if (ImGui::MenuItem(i18n::tr("timeline.create_key"), hotkeys::Label(hotkeys::Hotkey::CopyKey).c_str(), false,
@@ -1210,8 +1823,43 @@ void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
     if (ImGui::MenuItem(i18n::tr("timeline.multicopy"), hotkeys::Label(hotkeys::Hotkey::MulticopyKeys).c_str(), false,
                         !session.Selection().Empty()))
         ctx_.multicopyKeysRequested = true;
+    // A breakdown at the playhead (P1); its key holds one and sets the share.
+    if (ImGui::BeginMenu(i18n::tr("timeline.tween"), !session.Selection().Empty())) {
+        for (const i32 percent : {25, 50, 75}) {
+            char label[32];
+            std::snprintf(label, sizeof(label), "%d %%", percent);
+            if (ImGui::MenuItem(label))
+                session.Commit(edit::TweenKeys(document, model, timeline.clip, session.Selection().Nodes(),
+                                               timeline.filter, timeline.ms, static_cast<f32>(percent) / 100.0f));
+        }
+        ImGui::EndMenu();
+    }
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ui::Tooltip(hotkeys::WithKeys(i18n::tr("timeline.tween.tip"), hotkeys::Hotkey::Tween).c_str());
+    // The play range (T1): from the selected keys' first to their last, or none.
+    u32 keysFrom = std::numeric_limits<u32>::max(), keysTo = 0;
+    for (const edit::KeyRef& key : timeline.keys) {
+        keysFrom = std::min(keysFrom, key.ms);
+        keysTo = std::max(keysTo, key.ms);
+    }
+    ImGui::Separator();
+    if (ImGui::MenuItem(i18n::tr("timeline.range.from_keys"), nullptr, false, keysFrom < keysTo)) {
+        timeline.ranged = true;
+        timeline.rangeFrom = keysFrom;
+        timeline.rangeTo = keysTo;
+    }
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ui::Tooltip(i18n::tr("timeline.range.tip"));
+    if (ImGui::MenuItem(i18n::tr("timeline.range.clear"), nullptr, false, timeline.ranged))
+        timeline.ranged = false;
+    // Hold in Place over the range, or the selected keys' span (K4).
+    if (ImGui::MenuItem(i18n::tr("ik.hold.menu"), nullptr, false,
+                        !session.Selection().Empty() && (edit::HasRange(timeline) || keysFrom < keysTo)))
+        ctx_.holdRequested = true;
     if (menuOnColumn_) {
-        const std::vector<edit::KeyRef> keys = KeysIn(session, std::span<const u32>(&menuMs_, 1));
+        // A sheet's row names its own keys there.
+        const std::vector<edit::KeyRef> keys =
+            menuFromSheet_ ? menuKeys_ : KeysIn(session, std::span<const u32>(&menuMs_, 1));
         // One entry per key in the column, each opening that key (§6.7).
         if (ImGui::BeginMenu(i18n::tr("timeline.key_properties"), !keys.empty())) {
             for (const edit::KeyRef& key : keys) {

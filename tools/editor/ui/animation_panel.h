@@ -9,15 +9,21 @@
 // ============================================================================
 
 #include "edit/anim_edits.h"
+#include "edit/ik_goals.h"
+#include "edit/ik_hold.h"
 #include "ui/track_controls.h"
 #include "whiteout/flakes/types.h"
 
+#include <memory>
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace whiteout::flakes {
 
 namespace edit {
 class EditSession;
+struct NodePose;
 }
 struct UiContext;
 class KeyProperties;
@@ -43,6 +49,17 @@ private:
     /// An event node's events (CURVE §4.11): where it fires, an event added or
     /// taken away at the playhead, and its times in the timeline's animation.
     void BuildEvents(edit::EditSession& session, const edit::TrackRow& row);
+    /// The IK section (EDIT_MODE_ANIMATION_NEXT_PLAN.md K3), for a limb's
+    /// joint, a goal or a pole: a goal added, snapped, switched, fitted, baked.
+    void BuildIk(edit::EditSession& session, u32 node);
+    /// Fit and Bake's window: the animations to run over, the keys, a dry run's
+    /// miss per clip, then Apply.
+    void BuildIkWindow(edit::EditSession& session);
+    /// Hold in Place (K4): the selected Ends over the timeline's range.
+    void BuildHoldWindow(edit::EditSession& session);
+    /// The pose library (EDIT_MODE_ANIMATION_NEXT_PLAN.md P3): the model's
+    /// saved poses, each keyed at the playhead by a click, shown by a hover.
+    void BuildPoses(edit::EditSession& session);
 
     /// A value field taken (§2.3): the clips it may write captured, and what
     /// the track showed before; a transform's node handed to the live mesh.
@@ -64,6 +81,35 @@ private:
     u32 eulerNode_ = ~0u;
     track_ui::EulerHold euler_;
     track_ui::NoneConfirm noneConfirm_;
+
+    // ---- IK (K3, K4) ----
+    bool ikPole_ = false;
+    /// The stage Fit or Bake runs over, and which of the two it is.
+    u32 ikStage_ = ~0u;
+    bool ikBake_ = false;
+    bool ikOpen_ = false;
+    /// Per clip of the document, whether it is picked; the name filter.
+    std::vector<u8> ikPicked_;
+    std::string ikFilter_;
+    i32 ikKeys_ = 0; ///< 0 fewest, 1 as the animation.
+    bool ikRemove_ = false;
+    std::vector<edit::IkReport> ikReport_;
+    i32 holdEaseMs_ = 0;
+    std::optional<edit::HoldReport> holdReport_;
+
+    // ---- The pose library (P3) ----
+    f32 poseAmount_ = 1.0f;
+    bool poseMirror_ = false;
+    /// Save's name, and whether it takes the whole rig rather than the selection.
+    std::string poseName_;
+    bool poseWhole_ = false;
+    /// The row renamed in place, and its text.
+    u32 poseRenaming_ = ~0u;
+    std::string poseRename_;
+    /// The hovered row's pose and nodes, for the overlay's ghost
+    /// (`UiContext::createKeySource`). Shared, so the header needs no pose.
+    std::shared_ptr<edit::NodePose> poseGhost_;
+    std::vector<u32> poseGhostNodes_;
 };
 
 } // namespace whiteout::flakes

@@ -339,6 +339,14 @@ void SetGhostPoses(NodeViewOptions& view, u32 count) {
     view.ghostPoses = static_cast<u8>(std::min<u32>(count, kMaxGhostPoses));
 }
 
+void SetGhostEvery(NodeViewOptions& view, u32 steps) {
+    view.ghostEvery = static_cast<u8>(std::min<u32>(steps, kMaxGhostEvery));
+}
+
+void SetGhostStyle(NodeViewOptions& view, GhostStyle style) {
+    view.ghostStyle = style;
+}
+
 void SetChannelPips(NodeViewOptions& view, bool on) {
     view.channelPips = on;
 }

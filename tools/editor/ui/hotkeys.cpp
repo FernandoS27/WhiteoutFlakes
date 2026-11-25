@@ -304,6 +304,13 @@ constexpr Command kCommands[] = {
     {H::PasteNodes, "paste_nodes", G::General, kNodes, {K(kCtrl | ImGuiKey_V)}},
     {H::CopyMeshes, "copy_meshes", G::General, kMesh, {K(kCtrl | ImGuiKey_C)}},
     {H::PasteMeshes, "paste_meshes", G::General, kMesh, {K(kCtrl | ImGuiKey_V)}},
+
+    // Beside Rotate's E, as Mesh's Extrude is: Tween starts a held breakdown.
+    {H::Tween, "tween", G::Animation, kAnimations, {K(kShift | ImGuiKey_E)}},
+    // Skin's and Physics' mirror is Shift+M in their own scopes; Animations'
+    // Mirror Drag takes it here. The blocking preview steps, as `/` plays.
+    {H::MirrorDrag, "mirror_drag", G::Animation, kAnimations, {K(kShift | ImGuiKey_M)}},
+    {H::SteppedPreview, "stepped_preview", G::Animation, kAnimations, {K(kShift | ImGuiKey_P)}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

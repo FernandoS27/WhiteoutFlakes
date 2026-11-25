@@ -245,6 +245,80 @@ StageEdit RemoveSource(wem::Document& document, u32 model, u32 index, u32 id) {
     return FinishStages(document, model, std::move(before));
 }
 
+namespace {
+
+/// Whether a limb stage drives @p end already.
+bool LimbStaged(const wem::Model& owner, u32 end) {
+    return std::any_of(owner.poseStages.begin(), owner.poseStages.end(), [&](const wem::PoseStage& s) {
+        return s.kind == wem::StageKind::LimbIk && std::find(s.driven.begin(), s.driven.end(), end) != s.driven.end();
+    });
+}
+
+/// A control helper for @p end's limb: a free node the rig calls @p role, so
+/// no exported file holds it (EDIT_MODE_ANIMATION_NEXT_PLAN.md K2), set by
+/// hand so Detect again leaves it, standing at @p place in the model's space.
+u32 AddControl(wem::Model& owner, u32 end, wem::RigRole role, const std::string& name, const Vector3f& place) {
+    const wem::Node& at = owner.nodes.nodes[end];
+    wem::Node control;
+    control.name = name;
+    control.kind = wem::NodeKind::Helper;
+    control.rig.role = role;
+    control.rig.side = at.rig.side;
+    control.rig.limb = at.rig.limb;
+    control.rig.source = wem::RigSource::You;
+    if (owner.nodes.rig == wem::RigConvention::PivotRelative) {
+        control.pivot = place;
+    } else {
+        // Turned as the End is at rest, so a goal's rotation reads as the End's.
+        control.local = owner.nodes.worldBind(end);
+        control.local.translation = place;
+    }
+    return owner.nodes.add(control);
+}
+
+Vector3f RestPointOf(const wem::NodeTree& tree, u32 node) {
+    return tree.rig == wem::RigConvention::PivotRelative ? tree.nodes[node].pivot : tree.worldBind(node).translation;
+}
+
+/// @p limb's stage, reading a new goal at its End and, with @p pole, a pole
+/// beside its Lower: out the way the limb bends at rest (forward for a straight
+/// leg, back for a straight arm) by half its length.
+void AddLimbStage(wem::Model& owner, const wem::Limb& limb, bool pole, const char* goalName, const char* poleName) {
+    // A copy: adding a control may move the nodes.
+    const std::string endName = owner.nodes.nodes[limb.end].name;
+    std::vector<u32> targets{AddControl(owner, limb.end, wem::RigRole::Goal, endName + " " + goalName,
+                                        RestPointOf(owner.nodes, limb.end))};
+    if (pole) {
+        const Vector3f upper = RestPointOf(owner.nodes, limb.upper);
+        const Vector3f lower = RestPointOf(owner.nodes, limb.lower);
+        const Vector3f end = RestPointOf(owner.nodes, limb.end);
+        const Vector3f line = end - upper;
+        const Vector3f axis = line.length() > 1e-6f ? line.normalized() : Vector3f{0, 0, -1};
+        Vector3f across = (lower - upper) - axis * (lower - upper).dot(axis);
+        if (across.length() < 1e-3f * line.length()) {
+            const bool leg = owner.nodes.nodes[limb.end].rig.limb == wem::RigLimb::Leg;
+            across = Vector3f{leg ? 1.0f : -1.0f, 0, 0};
+        }
+        const f32 reach = (lower - upper).length() + (end - lower).length();
+        targets.push_back(AddControl(owner, limb.end, wem::RigRole::Pole, endName + " " + poleName,
+                                     lower + across.normalized() * (0.5f * reach)));
+    }
+    wem::PoseStage stage;
+    stage.id = NextStageId(owner);
+    stage.name = endName;
+    stage.kind = wem::StageKind::LimbIk;
+    stage.driven = {limb.upper, limb.lower, limb.end};
+    stage.targets = std::move(targets);
+    // A goal made now turns the End too (EDIT_MODE_ANIMATION_NEXT_PLAN.md Q2).
+    stage.orient = true;
+    const auto at = std::find_if(owner.poseStages.begin(), owner.poseStages.end(),
+                                 [](const wem::PoseStage& s) { return wem::IsPhysicsStage(s.kind); });
+    DeclareWeight(owner, stage);
+    owner.poseStages.insert(at, std::move(stage));
+}
+
+} // namespace
+
 StageEdit AddIkFromRig(wem::Document& document, u32 model, const char* goalName) {
     if (model >= document.models.size())
         return {};
@@ -256,37 +330,27 @@ StageEdit AddIkFromRig(wem::Document& document, u32 model, const char* goalName)
         if (owner.nodes.nodes[end].removed || owner.nodes.nodes[end].rig.role != wem::RigRole::End)
             continue;
         const std::optional<wem::Limb> limb = wem::LimbOf(owner.nodes, end);
-        if (!limb || limb->upper == wem::kInvalidNode || limb->lower == wem::kInvalidNode)
+        if (!limb || limb->upper == wem::kInvalidNode || limb->lower == wem::kInvalidNode || LimbStaged(owner, end))
             continue;
-        const bool staged = std::any_of(owner.poseStages.begin(), owner.poseStages.end(), [&](const wem::PoseStage& s) {
-            return s.kind == wem::StageKind::LimbIk && std::find(s.driven.begin(), s.driven.end(), end) != s.driven.end();
-        });
-        if (staged)
-            continue;
-        // The goal: a free helper standing on the end, keyed like any other.
-        wem::Node goal;
-        goal.name = owner.nodes.nodes[end].name + " " + goalName;
-        goal.kind = wem::NodeKind::Helper;
-        goal.pivot = owner.nodes.nodes[end].pivot;
-        goal.local = owner.nodes.worldBind(end);
-        if (owner.nodes.rig == wem::RigConvention::PivotRelative)
-            goal.local = wem::Transform{};
-        const u32 helper = owner.nodes.add(goal);
-
-        wem::PoseStage stage;
-        stage.id = NextStageId(owner);
-        stage.name = owner.nodes.nodes[end].name;
-        stage.kind = wem::StageKind::LimbIk;
-        stage.driven = {limb->upper, limb->lower, end};
-        stage.targets = {helper};
-        const auto at = std::find_if(owner.poseStages.begin(), owner.poseStages.end(),
-                                     [](const wem::PoseStage& s) { return wem::IsPhysicsStage(s.kind); });
-        DeclareWeight(owner, stage);
-        owner.poseStages.insert(at, std::move(stage));
+        AddLimbStage(owner, *limb, false, goalName, "");
         added = true;
     }
     if (!added)
         return {};
+    return FinishStages(document, model, std::move(before));
+}
+
+StageEdit AddIkForLimb(wem::Document& document, u32 model, u32 node, bool pole, const char* goalName,
+                       const char* poleName) {
+    if (model >= document.models.size() || node >= document.models[model].nodes.size())
+        return {};
+    wem::Model& owner = document.models[model];
+    const std::optional<wem::Limb> limb = wem::LimbOf(owner.nodes, node);
+    if (!limb || limb->upper == wem::kInvalidNode || limb->lower == wem::kInvalidNode ||
+        LimbStaged(owner, limb->end))
+        return {};
+    StageState before = CaptureStages(document, model, false, true);
+    AddLimbStage(owner, *limb, pole, goalName, poleName);
     return FinishStages(document, model, std::move(before));
 }
 

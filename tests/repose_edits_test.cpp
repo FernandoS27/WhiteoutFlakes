@@ -17,6 +17,7 @@
 
 #include "edit/anim_sample.h"
 #include "edit/auto_ik.h"
+#include "edit/repose_ik.h"
 #include "edit/edit_step.h"
 #include "edit/repose_edits.h"
 #include "edit/skin_edits.h"

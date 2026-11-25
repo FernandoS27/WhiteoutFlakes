@@ -1530,6 +1530,8 @@ std::vector<u8> SolveKey(const NodeSolveFrame& at, KeyTool tool, const Matrix44f
 }
 
 f32 BlendWeight(u32 ms, u32 centreMs, u32 halfMs) {
+    if (halfMs == kBlendWhole)
+        return 1.0f;
     const u32 distance = ms > centreMs ? ms - centreMs : centreMs - ms;
     if (halfMs == 0 || distance >= halfMs)
         return 0.0f;

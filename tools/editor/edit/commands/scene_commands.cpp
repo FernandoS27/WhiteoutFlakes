@@ -145,6 +145,9 @@ CommandResult SceneQuery(CommandContext& context, const json::Value& args) {
     } else if (kind == "stages") {
         columns = {{"index", "name", "kind", "driven", "enabled"}, {"index", "name", "kind", "driven", "enabled", "record"}};
         count = model.poseStages.size();
+    } else if (kind == "poses") {
+        columns = {{"index", "name", "nodes"}, {"index", "name", "nodes", "node_count"}};
+        count = model.poses.size();
     } else {
         columns = {{"node", "target", "sub", "channel", "keys", "interpolation"},
                    {"node", "target", "sub", "channel", "keys", "interpolation", "times_ms"}};
@@ -238,6 +241,28 @@ CommandResult SceneQuery(CommandContext& context, const json::Value& args) {
                 item.set("enabled", json::Value::boolean(stage.enabled));
             if (Wants(fields, "record"))
                 item.set("record", JsonRead(stage));
+            if (!take(std::move(item)))
+                break;
+        }
+    } else if (kind == "poses") {
+        // The pose library (EDIT_MODE_ANIMATION_NEXT_PLAN.md P3).
+        for (u32 i = 0; i < count; ++i) {
+            const wem::SavedPose& pose = model.poses[i];
+            if (!pattern.empty() && !GlobMatch(pattern, pose.name))
+                continue;
+            json::Value item = json::Value::object();
+            if (Wants(fields, "index"))
+                item.set("index", Num(i));
+            if (Wants(fields, "name"))
+                item.set("name", Str(pose.name));
+            if (Wants(fields, "nodes")) {
+                json::Value nodes = json::Value::array();
+                for (const u32 node : pose.nodes)
+                    nodes.push(node < nodeHandles.size() ? Str(nodeHandles[node]) : json::Value{});
+                item.set("nodes", std::move(nodes));
+            }
+            if (Wants(fields, "node_count"))
+                item.set("node_count", Num(static_cast<f64>(pose.nodes.size())));
             if (!take(std::move(item)))
                 break;
         }
@@ -455,13 +480,13 @@ CommandResult DocumentStatus(CommandContext& context, const json::Value&) {
 
 void RegisterSceneCommands(CommandRegistry& r) {
     r.Add("scene_query",
-          "List what the document holds: nodes, meshes, materials, textures, clips, pose stages, or one clip's "
-          "tracks (each with its target kind and sub, so a stage's weight and a source's tell apart). Handles, "
+          "List what the document holds: nodes, meshes, materials, textures, clips, pose stages, saved poses, or one "
+          "clip's tracks (each with its target kind and sub, so a stage's weight and a source's tell apart). Handles, "
           "name globs, fields per kind, paging.",
           R"({
   "type":"object",
   "properties":{
-    "kind":{"type":"string","enum":["nodes","meshes","materials","textures","clips","stages","tracks"],
+    "kind":{"type":"string","enum":["nodes","meshes","materials","textures","clips","stages","poses","tracks"],
             "description":"What to list."},
     "name":{"type":"string","description":"Glob over names: * any run, ? one character. Case-insensitive."},
     "node_kind":{"type":"string",

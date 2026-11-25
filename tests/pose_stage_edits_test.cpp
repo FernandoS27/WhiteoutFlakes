@@ -10,7 +10,10 @@
 #include "edit/pose_stage_edits.h"
 
 #include <whiteout/models/wem/anim/animator.h>
+#include <whiteout/models/wem/anim/stage_bake.h>
 #include <whiteout/models/wem/anim/stages.h>
+#include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/nodes/presence.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -309,4 +312,54 @@ TEST_CASE("StarCraft II's leg IK takes the chain above its foot, a turret its on
     REQUIRE(turret.turret.has_value());
     CHECK(turret.turret->yawLimited == 0);
     CHECK(turret.turret->pitchLimited == 0);
+}
+
+TEST_CASE("a limb stage's goal is in no exported file: the export is the bake without it", "[stages][ik-goal]") {
+    // EDIT_MODE_ANIMATION_NEXT_PLAN.md K2. A leg the record names, under the root.
+    wem::Document document = Rig();
+    wem::NodeTree& tree = document.models[0].nodes;
+    const auto bone = [&](const char* name, u32 parent, Vector3f pivot, wem::RigRole role) {
+        wem::Node made;
+        made.name = name;
+        made.parent = parent;
+        made.kind = wem::NodeKind::Bone;
+        made.pivot = pivot;
+        made.rig.role = role;
+        made.rig.limb = wem::RigLimb::Leg;
+        made.rig.side = wem::RigSide::Left;
+        return tree.add(made);
+    };
+    const u32 hip = bone("hip", 0, Vector3f{0, 5, 20}, wem::RigRole::Upper);
+    const u32 knee = bone("knee", hip, Vector3f{2, 5, 10}, wem::RigRole::Lower);
+    bone("ankle", knee, Vector3f{0, 5, 0}, wem::RigRole::End);
+    REQUIRE_FALSE(edit::AddIkFromRig(document, 0, "goal").empty());
+    const u32 goal = tree.size() - 1;
+    CHECK(tree.nodes[goal].rig.role == wem::RigRole::Goal);
+    CHECK(tree.nodes[goal].rig.source == wem::RigSource::You);
+    CHECK(tree.nodes[goal].rig.side == wem::RigSide::Left);
+    REQUIRE(document.models[0].poseStages.size() == 1u);
+    CHECK(document.models[0].poseStages[0].orient);
+    // The goal keyed, so the leg moves.
+    const auto key = [&](u32 ms, Vector3f at) {
+        std::vector<u8> value(sizeof(Vector3f));
+        std::memcpy(value.data(), &at, sizeof(Vector3f));
+        const Vector3f zero{0, 0, 0};
+        std::vector<u8> before(sizeof(Vector3f));
+        std::memcpy(before.data(), &zero, sizeof(Vector3f));
+        edit::WriteKey(document, 0, 0, goal, edit::kTrsTranslation, ms, value, before);
+    };
+    key(0, Vector3f{1, 5, 2});
+    key(500, Vector3f{4, 5, 6});
+
+    wem::Document baked = document;
+    wem::Diagnostics report;
+    wem::BakeStages(baked, wem::ProfileId::Wc3Reforged, nullptr, report);
+    REQUIRE(baked.models[0].poseStages.empty());
+    wem::Document byHand = baked;
+    REQUIRE(wem::DropAuthoringNodes(byHand) == 1u);
+    const wem::Result<std::vector<u8>> withGoal = wem::MdxConverter{}.exportToBytes(baked, wem::ProfileId::Wc3Reforged);
+    const wem::Result<std::vector<u8>> without = wem::MdxConverter{}.exportToBytes(byHand, wem::ProfileId::Wc3Reforged);
+    REQUIRE(withGoal.ok());
+    REQUIRE(without.ok());
+    CHECK(*withGoal.value == *without.value);
 }

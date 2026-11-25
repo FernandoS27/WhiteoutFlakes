@@ -271,7 +271,9 @@ void CreateKeyDialog::TakeSource(edit::EditSession& session) {
 }
 
 void CreateKeyDialog::Build() {
+    // The Animations panel's pose rows set both again while one is hovered.
     ctx_.createKeySource = nullptr;
+    ctx_.createKeyNodes = nullptr;
     if (!open_)
         return;
     ViewerApp& app = ctx_.app;

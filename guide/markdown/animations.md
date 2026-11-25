@@ -35,12 +35,28 @@ More than nodes can move: a material's alpha, a layer's texture, a mesh's colour
 | *Multicopy Keys* | Copy the selected nodes' pose from one time to several at once: the start, the end or a time of your choice in each animation you tick. | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> |
 | *Auto IK* | Auto IK: Move reaches with a hand or a foot, swings a knee or an elbow, and moves the body while planted feet hold; Rotate turns the body. Anything else reaches with a chain: PgUp and PgDn set its length. | <kbd>T</kbd> |
 | *Blend* | Blend ± ms: a key drag fades across the keys this far either side of the playhead. 0 keys the playhead alone. |  |
+| *Whole Animation* | Blend over the whole animation: on release, the drag's change is made at every key of the bones it moved, and planted feet hold at each. Drag the field down for a span in ms. |  |
+| *Tween* | A breakdown: keys the selection at the playhead part of the way from its key before to its key after. Its key holds one at the pointer, where moving left or right sets the share. | <kbd>Shift</kbd>+<kbd>E</kbd> |
+| *Mirror Drag* | On the wheel's *Animate* ring. While it is on, a drag in the view is made on the other side of the rig as well, reflected: move the left foot with *Auto IK* and the right foot goes to the mirrored place, turn a bone and its pair on the other side turns the mirrored way. | <kbd>Shift</kbd>+<kbd>M</kbd> |
+| A foot's three dots | With *Auto IK* on and *Rotate* in hand, a selected foot shows three dots on its sole: the heel, the ball and the tip of the toes. Click one, and turning the foot then rolls it about that dot, the leg following; about the ball, the toes keep their own turn. Click the picked dot again to turn about the ankle. |  |
+| The dot by a knee or an elbow | With *Auto IK* on and *Move* in hand, a selected hand or foot shows a dot out along the bend of its knee or elbow. Drag the dot to swing the joint round the line from the hip or shoulder to the hand or foot, which stays where it is. A limb whose IK stage has a pole shows no dot: move the pole instead. |  |
 | *Play* | Plays the animation, and stops it. | <kbd>/</kbd> |
+| *Playback Speed* | How fast the timeline plays: a quarter, a half, the model's own speed or twice it. Particles, ribbons and global loops slow with it. It is not saved, and a session starts at 1×. |  |
 | *Back one step* *Forward one step* | One step back and forward along the timeline. | <kbd>,</kbd> <kbd>.</kbd> |
 | *Previous key* *Next key* | To the key before, and the key after, on what is shown. | <kbd><</kbd> <kbd>></kbd> |
 | *Go to start* *Go to end* | To the first and the last moment of the animation. | <kbd>Home</kbd> <kbd>End</kbd> |
+| *Range from Selected Keys* *Clear Range* | Playback loops inside the range, and Hold in Place, Fit and Bake read it. On the ruler, Alt-drag sweeps a new range, drag a grip to move an end, and double-click the band to clear it. |  |
+| *Stepped* | Pose to pose: the view holds each key's pose until the next key, with nothing in between. Only the picture changes; the curves and every exported file stay as they are. | <kbd>Shift</kbd>+<kbd>P</kbd> |
 | A right click on the keys | *Delete Keys*, *Copy Key*, *Key Properties*, *Controller* and *Filter*. Keys are selected on the track and dragged along it to move them in time. | <kbd>Del</kbd> |
+| *Hold in Place* | Select a hand or a foot, and set a range on the ruler, or select keys: the first and the last of them are then the range's ends. Across the range the hand or foot stays where it stands at the playhead: the limb above it is keyed at every key time inside, eased in and out at the edges. It opens from the keys' right-click menu and from the wheel's *Pose* ring. |  |
+| *Dope Sheet* | Drag up for the dope sheet: a row a node, each folding out into its tracks. Double-click for the track bar again. On the sheet, click a node's name to select the node, and its arrow to fold out a row for each of its tracks; the *All Keys* row at the top holds every key. Drag a box across the rows to select keys, and drag keys sideways to move them. A bracket on the ruler at the first and the last selected key stretches their timing about the other bracket. A track's right-click menu opens it in the *Curve Editor*. |  |
+| *Add IK Goal* | A Limb IK stage on this limb, its goal at the hand or foot and fitted to every animation, so nothing moves until you move the goal. The goal is kept out of exported files. |  |
+| *Snap Goal to Limb* *Snap Limb to Goal* | Keys the goal at the playhead where the limb's keys have the hand or foot. Keys the limb's joints at the playhead where the goal has them. |  |
+| *Switch to IK Here* *Switch to Keys Here* | From the playhead on, hands the limb to IK or back to its keys without a jump: the snap first, then the weight stepped across one millisecond. |  |
+| *Fit to Animations* *Bake to Keys* | Keys the goal (and pole) in each animation where the limb already is, so the stage plays what the animation shows. Keys the limb's joints with what the stage plays, in each animation, and keys its weight off there so the keys play. |  |
+| *Save Pose* *Poses* | Save the pose at the playhead by name: the selection's, or the whole rig's. Click to key this pose at the playhead: on the selection, or on every node it holds with nothing selected. Right-click to rename or delete it. |  |
 | *Sequences* | Create, duplicate, reverse and delete the model's animations and global loops, and edit their names, lengths and flags |  |
+| *Make Seamless* *Offset Half Cycle* | Make each picked animation loop: its last pose set to its first, and the keys just before the end eased toward it. One side's keyed bones run half the animation later, wrapping round its end: one leg's step becomes the other's. |  |
 | *Curve Editor* | Edit the animation's curves: every track of the nodes, materials and geosets |  |
 | *TVAnim Editor* | Texture animation editor: move, turn and scale a layer's UVs over time |  |
 | *Reduce Keys* | Fewer keys, with nothing the model draws moving further than a tolerance you set: the Workshop's Reduce Keys, previewed before it is applied. |  |
@@ -54,6 +70,7 @@ More than nodes can move: a material's alpha, a layer's texture, a mesh's colour
 - ***Snap*.** Round scrubbing and key moves to this step (Ctrl while dragging to invert).
 - ***Loop*.** Play the animation on repeat, whether or not it loops in the game.
 - **What the view draws to help.** The wheel's *Animate* ring turns on a *Motion Trail* for the selected nodes, and ghost poses.
+- ***Ghost Poses***, on the third plate of the [view bar](navigation.md#menu-modes) with *Motion Trail*, *Channel Pips* and *Keyed Ring*: up to four faint poses on each side of the playhead. *Ghosts At*: Where the ghost poses stand: at the selection's keys, or a fixed number of frames apart. A frame is the timeline's step: one frame at its frame rate, or its snap step in seconds. *Ghosts As*: Bones draws each ghost's bone links. Outline draws the edges of the mesh the selection moves, at that ghost's pose.
 
 <a id="work"></a>
 ## How the work goes

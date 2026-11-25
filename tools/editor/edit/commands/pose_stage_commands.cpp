@@ -4,11 +4,17 @@
 
 #include "edit/commands/command_args.h"
 
+#include "edit/anim_edits.h"
+#include "edit/edit_session.h"
+#include "edit/ik_goals.h"
+#include "edit/node_edits.h"
 #include "edit/pose_stage_edits.h"
 
 #include <whiteout/models/wem/anim/pose_stage.h>
+#include <whiteout/models/wem/rigging/record.h>
 
 #include <algorithm>
+#include <span>
 
 namespace whiteout::flakes::edit::commands {
 
@@ -220,6 +226,207 @@ CommandResult StageIkFromRig(CommandContext& context, const json::Value& json) {
                      "Added a Limb IK stage for each of the rig's limbs, each with a goal helper at its end.");
 }
 
+// ---- The light control rig (EDIT_MODE_ANIMATION_NEXT_PLAN.md K3) ---------------
+
+/// The animations a call names, or every one of the model's.
+std::vector<u32> ClipsArg(Args& args, const EditSession& session) {
+    const wem::Document& document = session.Document();
+    std::vector<u32> clips;
+    if (args.Has("clips")) {
+        for (const u32 clip : args.Handles(HandleKind::Clip, "clips"))
+            if (document.clips[clip].model == session.ModelIndex())
+                clips.push_back(clip);
+        return clips;
+    }
+    for (u32 c = 0; c < document.clips.size(); ++c)
+        if (IsModelClip(document, session.ModelIndex(), c) && !IsGlobalLoop(document.clips[c]))
+            clips.push_back(c);
+    return clips;
+}
+
+FitOptions FitArgs(Args& args) {
+    FitOptions options;
+    options.keys = args.Enum("keys", {{"fewest", FitKeys::Fewest}, {"as_animation", FitKeys::AsAnimation}},
+                             FitKeys::Fewest);
+    return options;
+}
+
+json::Value Misses(const EditSession& session, const std::vector<IkReport>& reports) {
+    json::Value rows = json::Value::array();
+    for (const IkReport& report : reports) {
+        json::Value row = json::Value::object();
+        row.set("clip", Str(session.Handles().HandleOf(HandleKind::Clip, report.clip)));
+        row.set("end_miss", Approx(report.endMiss));
+        row.set("lower_miss", Approx(report.lowerMiss));
+        row.set("keys", Num(report.keys));
+        rows.push(std::move(row));
+    }
+    return rows;
+}
+
+f32 WorstMiss(const std::vector<IkReport>& reports) {
+    f32 worst = 0.0f;
+    for (const IkReport& report : reports)
+        worst = std::max(worst, std::max(report.endMiss, report.lowerMiss));
+    return worst;
+}
+
+CommandResult IkGoalAdd(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 node = args.Handle(HandleKind::Node, "end");
+    const bool pole = args.Bool("pole", false);
+    const bool fit = args.Bool("fit", true);
+    const FitOptions options = FitArgs(args);
+    const std::string goalName = args.String("goal_name", "IK Goal");
+    const std::string poleName = args.String("pole_name", "IK Pole");
+    if (!args.Ok())
+        return args.Failed();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    session.BeginGroup("Add IK goal");
+    StageEdit add = AddIkForLimb(document, model, node, pole, goalName.c_str(), poleName.c_str());
+    if (add.empty()) {
+        session.EndGroup();
+        return CommandResult::Fail("'" + std::string(session.Handles().HandleOf(HandleKind::Node, node)) +
+                                   "' is no joint of a limb the rig names, or a limb stage drives it already. "
+                                   "rig_set labels the limb's upper, lower and end.");
+    }
+    session.Commit(std::move(add));
+    // The new stage stands before the physics stages: found by its joint.
+    const std::vector<u32> stages = IkStagesOf(document, model, node);
+    std::vector<IkReport> reports;
+    if (fit && !stages.empty()) {
+        const std::vector<u32> clips = ClipsArg(args, session);
+        AnimEdit fitted = FitIkGoals(document, model, std::span<const u32>(&stages.back(), 1), clips, options, &reports);
+        if (!fitted.empty())
+            session.Commit(std::move(fitted));
+    }
+    session.EndGroup();
+    CommandResult result;
+    if (!stages.empty())
+        result.data = StageSummary(session, stages.back());
+    result.data.set("fits", Misses(session, reports));
+    result.text = "Added a Limb IK stage with a goal" + std::string(pole ? " and a pole" : "") +
+                  (fit ? "; fitted to " + std::to_string(reports.size()) + " animation(s), the worst miss " +
+                             std::to_string(WorstMiss(reports)) + "."
+                       : ".");
+    return result;
+}
+
+CommandResult IkGoalFit(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    std::string error;
+    const std::optional<u32> stage = StageArg(session, json, error);
+    if (!stage)
+        return CommandResult::Fail(error);
+    Args args(json, session);
+    const FitOptions options = FitArgs(args);
+    const std::vector<u32> clips = ClipsArg(args, session);
+    if (!args.Ok())
+        return args.Failed();
+    std::vector<IkReport> reports;
+    AnimEdit edit =
+        FitIkGoals(session.Document(), session.ModelIndex(), std::span<const u32>(&*stage, 1), clips, options, &reports);
+    if (edit.empty() && reports.empty())
+        return CommandResult::Fail("Nothing to fit: the stage is no limb stage with a goal, or the clips are global "
+                                   "loops, which a stage may not drive.");
+    if (!edit.empty())
+        session.Commit(std::move(edit));
+    CommandResult result;
+    result.data = StageSummary(session, *stage);
+    result.data.set("fits", Misses(session, reports));
+    result.text = "Fitted the goal to " + std::to_string(reports.size()) + " animation(s); the stage plays within " +
+                  std::to_string(WorstMiss(reports)) + " of each.";
+    return result;
+}
+
+CommandResult IkBake(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    std::string error;
+    const std::optional<u32> stage = StageArg(session, json, error);
+    if (!stage)
+        return CommandResult::Fail(error);
+    Args args(json, session);
+    const FitOptions options = FitArgs(args);
+    const bool all = !args.Has("clips");
+    const std::vector<u32> clips = ClipsArg(args, session);
+    const bool remove = args.Bool("remove", false);
+    if (!args.Ok())
+        return args.Failed();
+    if (remove && !all)
+        return CommandResult::Fail("remove takes the stage away, so it needs every animation baked: leave clips out.");
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const std::vector<u32> controls = document.models[model].poseStages[*stage].targets;
+    session.BeginGroup("Bake IK to keys");
+    std::vector<IkReport> reports;
+    AnimEdit edit = BakeIkToBones(document, model, std::span<const u32>(&*stage, 1), clips, options, &reports);
+    if (!edit.empty())
+        session.Commit(std::move(edit));
+    if (remove) {
+        session.Commit(RemoveStage(document, model, *stage));
+        std::vector<u32> nodes;
+        for (const u32 node : controls)
+            if (node < document.models[model].nodes.size() && wem::IsAuthoringRole(document.models[model].nodes.nodes[node].rig.role))
+                nodes.push_back(node);
+        if (!nodes.empty())
+            session.Commit(RemoveNodes(document, model, nodes));
+    }
+    session.EndGroup();
+    CommandResult result;
+    result.data.set("bakes", Misses(session, reports));
+    result.text = "Baked the stage into rotation keys in " + std::to_string(reports.size()) +
+                  " animation(s), within " + std::to_string(WorstMiss(reports)) + " of what it played" +
+                  (remove ? "; the stage and its goal are gone." : "; its weight is keyed off there.");
+    return result;
+}
+
+CommandResult IkSnap(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    std::string error;
+    const std::optional<u32> stage = StageArg(session, json, error);
+    if (!stage)
+        return CommandResult::Fail(error);
+    Args args(json, session);
+    const u32 clip = args.Handle(HandleKind::Clip, "clip");
+    const u32 ms = static_cast<u32>(std::max(0.0f, args.Number("ms", 0.0f)));
+    const bool toGoal = args.Enum("to", {{"goal", true}, {"limb", false}}, true);
+    if (!args.Ok())
+        return args.Failed();
+    AnimEdit edit = SnapIk(session.Document(), session.ModelIndex(), *stage, clip, ms, toGoal);
+    if (edit.empty())
+        return CommandResult::Fail("Nothing to snap: the stage is no limb stage with a goal, or the clip is a global "
+                                   "loop.");
+    session.Commit(std::move(edit));
+    CommandResult result;
+    result.text = toGoal ? "Keyed the goal where the limb is." : "Keyed the limb where the goal has it.";
+    return result;
+}
+
+CommandResult IkSwitch(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    std::string error;
+    const std::optional<u32> stage = StageArg(session, json, error);
+    if (!stage)
+        return CommandResult::Fail(error);
+    Args args(json, session);
+    const u32 clip = args.Handle(HandleKind::Clip, "clip");
+    const u32 ms = static_cast<u32>(std::max(0.0f, args.Number("ms", 0.0f)));
+    const bool on = args.Bool("on", true);
+    if (!args.Ok())
+        return args.Failed();
+    AnimEdit edit = SwitchIk(session.Document(), session.ModelIndex(), *stage, clip, ms, on);
+    if (edit.empty())
+        return CommandResult::Fail("Nothing to switch: the stage is no limb stage with a goal, or the clip is a "
+                                   "global loop.");
+    session.Commit(std::move(edit));
+    CommandResult result;
+    result.text = std::string(on ? "IK takes the limb" : "The keys take the limb") + " from " + std::to_string(ms) +
+                  " ms, with no jump.";
+    return result;
+}
+
 } // namespace
 
 void RegisterStageCommands(CommandRegistry& r) {
@@ -255,6 +462,42 @@ void RegisterStageCommands(CommandRegistry& r) {
           R"({"type":"object","properties":{"goal_name":{"type":"string","minLength":1,"default":"IK Goal"}},
             "additionalProperties":false})",
           {}, StageIkFromRig);
+    const std::string clips = R"("clips":{"description":"Clip handles; every animation when absent. Global loops are never fitted."})";
+    const std::string keys =
+        R"("keys":{"type":"string","enum":["fewest","as_animation"],"default":"fewest","description":"fewest: both ends, then a key wherever it still misses; as_animation: where the limb's joints and those above them are keyed."})";
+    r.Add("ik_goal_add",
+          "Put IK on one limb: a Limb IK stage on the limb whose end (or other joint) is given, a goal helper at the "
+          "end and optionally a pole by the knee, both kept out of exported files, the goal fitted to the animations "
+          "so nothing moves.",
+          R"({"type":"object","properties":{"end":{"type":"string","description":"A joint of the limb: its end, lower or upper."},
+            "pole":{"type":"boolean","default":false},"fit":{"type":"boolean","default":true},)" + clips + "," + keys +
+              R"(,"goal_name":{"type":"string","minLength":1},"pole_name":{"type":"string","minLength":1}},
+            "required":["end"],"additionalProperties":false})",
+          {}, IkGoalAdd);
+    r.Add("ik_goal_fit",
+          "Key a limb stage's goal (and pole) in each animation where the limb already is, so the stage plays the "
+          "animation; reports the worst miss per clip.",
+          R"({"type":"object","properties":{)" + stage + "," + clips + "," + keys +
+              R"(},"required":["stage"],"additionalProperties":false})",
+          {}, IkGoalFit);
+    r.Add("ik_bake",
+          "Bake a limb stage into rotation keys on its joints in each animation, its weight keyed to 0 there; with "
+          "remove (every animation), the stage and its goal go too.",
+          R"({"type":"object","properties":{)" + stage + "," + clips + "," + keys +
+              R"(,"remove":{"type":"boolean","default":false}},"required":["stage"],"additionalProperties":false})",
+          {}, IkBake);
+    r.Add("ik_snap", "At one time: key the goal where the limb is (to goal), or the limb where the goal has it (to limb).",
+          R"({"type":"object","properties":{)" + stage +
+              R"(,"clip":{"type":"string"},"ms":{"type":"number","minimum":0},"to":{"type":"string","enum":["goal","limb"],"default":"goal"}},
+            "required":["stage","clip"],"additionalProperties":false})",
+          {}, IkSnap);
+    r.Add("ik_switch",
+          "Hand a limb to IK (on) or back to its keys (off) from a time without a jump: the snap, then the weight "
+          "stepped across one millisecond.",
+          R"({"type":"object","properties":{)" + stage +
+              R"(,"clip":{"type":"string"},"ms":{"type":"number","minimum":0},"on":{"type":"boolean","default":true}},
+            "required":["stage","clip"],"additionalProperties":false})",
+          {}, IkSwitch);
 }
 
 } // namespace whiteout::flakes::edit::commands

@@ -19,6 +19,7 @@
 
 #include <whiteout/models/wem/nodes/tree.h>
 #include <whiteout/models/wem/profile.h>
+#include <whiteout/models/wem/rigging/limb_setup.h>
 #include <whiteout/models/wem/skinning/setup.h>
 
 #include <span>
@@ -103,8 +104,8 @@ struct FlexState {
 /// The bone's own length: its pivot to its first child BONE's pivot, in the
 /// model's space. A zero vector for a leaf, which has no segment — Twist and
 /// the Along axis then have nothing to turn about and leave the bone alone
-/// (§11.3).
-Vector3f BoneSegment(const ::whiteout::models::wem::NodeTree& tree, u32 bone);
+/// (§11.3). The library's, which a stage's hinge reads too.
+using ::whiteout::models::wem::BoneSegment;
 
 /**
  * @brief The axis @p node's joint bends about at @p pose, in the model's space
@@ -112,9 +113,9 @@ Vector3f BoneSegment(const ::whiteout::models::wem::NodeTree& tree, u32 bone);
  *
  * A knee's hinge turns with the thigh, so the joint's axis at bind is carried by
  * the PARENT's turn from bind to @p pose. At the rest pose that turn is none and
- * this is exactly the axis Flex bends the node about; Flex, the stress test and
- * Auto IK read one record for how a bone moves. Zero when the node has no Bend
- * joint.
+ * this is exactly the axis Flex bends the node about; Flex, the stress test,
+ * Auto IK and a limb stage read one record for how a bone moves
+ * (`wem::JointHingeAxis`). Zero when the node has no Bend joint.
  */
 Vector3f JointHingeAxis(const ::whiteout::models::wem::NodeTree& tree, const NodePose& pose,
                         u32 node);

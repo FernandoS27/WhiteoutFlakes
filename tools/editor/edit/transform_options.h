@@ -37,6 +37,10 @@ struct TransformOptions {
     /// by its chains, and the keys Animations writes are not. `T` toggles it
     /// while Reposing is armed.
     bool reposeAutoIk = true;
+    /// Animations' Mirror Drag (EDIT_MODE_ANIMATION_NEXT_PLAN.md K7): a drag on
+    /// one side keys the other side's partner too, seen across the figure.
+    /// Off, and not saved, as Reposing's is (its 2026-10-07 rule).
+    bool mirrorDrag = false;
     /// How many joints a node that is not a limb reaches with (§4): 1 to 8,
     /// PageUp and PageDown wherever Auto IK is.
     u32 chainLength = 2;

@@ -87,7 +87,31 @@ struct TimelineState {
     /// (EDIT_MODE_SC2_PROFILE_PLAN.md S6.3): a layer of a clip kept as
     /// authored. 0, the default, for every other.
     u32 container = 0;
+    /// The play range on the ruler (EDIT_MODE_ANIMATION_NEXT_PLAN.md T1):
+    /// playback loops inside it, and Hold, Fit and Bake read it. A range of no
+    /// length is none (`HasRange`). Cleared with the clip.
+    bool ranged = false;
+    u32 rangeFrom = 0;
+    u32 rangeTo = 0;
+    /// Playback speed, the scene's time scale while the timeline plays. Not
+    /// saved: a session starts at 1.
+    f32 speed = 1.0f;
+    /// The blocking preview (T2): every node transform held at its key before,
+    /// in the view and the markers alike. Not saved, not journalled.
+    bool stepped = false;
+    /// The dope sheet (T3): how many rows the strip shows in place of the
+    /// track bar's keys, as its top edge was dragged; 0 is the bar. Saved in
+    /// the edit defaults.
+    u32 rows = 0;
 };
+
+/// The most rows the dope sheet is asked for (`TimelineState::rows`).
+inline constexpr u32 kMaxDopeRows = 40;
+
+/// Whether @p timeline has a play range of any length.
+inline bool HasRange(const TimelineState& timeline) {
+    return timeline.ranged && timeline.rangeFrom < timeline.rangeTo;
+}
 
 /// The step every time the timeline writes is rounded to, in milliseconds: one
 /// frame in a frame scale, the snap step otherwise.

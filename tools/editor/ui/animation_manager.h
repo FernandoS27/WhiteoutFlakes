@@ -76,6 +76,10 @@ private:
     void BuildCommands(edit::EditSession& session);
     void BuildNewPopup(edit::EditSession& session);
     void BuildMirrorPopup(edit::EditSession& session);
+    /// The cycle tools (EDIT_MODE_ANIMATION_NEXT_PLAN.md P2): Make Seamless and
+    /// Offset Half Cycle, each over the picked animations, one undo step.
+    void BuildSeamlessPopup(edit::EditSession& session);
+    void BuildOffsetPopup(edit::EditSession& session);
     void BuildDeletePopup(edit::EditSession& session);
     /// The picked rows' fields, each one journal entry per gesture (§7.5).
     void BuildFields(edit::EditSession& session);
@@ -133,6 +137,17 @@ private:
 
     /// Mirror's plane: `skinning::MirrorAxis`, Y the Warcraft III left and right.
     i32 mirrorAxis_ = 1;
+    /// Make Seamless's blend before the end, and the side Offset Half Cycle
+    /// moves (0 left, 1 right).
+    i32 seamBlendMs_ = 100;
+    i32 offsetSide_ = 1;
+    /// The seam under Looping, kept per clip and edit generation: two poses
+    /// read is too much for every frame the window is up.
+    u32 seamClip_ = ::whiteout::models::wem::kInvalidIndex;
+    u32 seamGeneration_ = 0;
+    f32 seamDegrees_ = 0.0f;
+    f32 seamDistance_ = 0.0f;
+    u32 seamNode_ = ::whiteout::models::wem::kInvalidNode;
 
     // ---- The fields: what the row showed when a gesture began ----
     u32 fieldsClip_ = ::whiteout::models::wem::kInvalidIndex;

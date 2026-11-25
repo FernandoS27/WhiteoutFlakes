@@ -2539,12 +2539,25 @@ void Ribbon::BuildTransformGroup() {
             // kept until it closes (the plan's P8).
             ui::RibbonRow(i18n::tr("edit.blend"));
             ImGui::SetNextItemWidth(ui::kEditSnapStepWidth);
-            i32 blend = static_cast<i32>(ctx_.app.Edit().BlendMs());
-            if (ImGui::DragInt("##editblend", &blend, 10.0f, 0,
-                               static_cast<i32>(EditService::kBlendMsMax), "%d ms"))
-                ctx_.app.Edit().SetBlendMs(static_cast<u32>(std::clamp(blend, 0, 1000) / 10 * 10));
+            // Dragged past its top, the field reads All: every key of the
+            // animation takes the drag whole (EDIT_MODE_ANIMATION_NEXT_PLAN.md P4).
+            constexpr i32 kAll = static_cast<i32>(EditService::kBlendMsMax) + 10;
+            const bool whole = ctx_.app.Edit().BlendMs() == edit::kBlendWhole;
+            i32 blend = whole ? kAll : static_cast<i32>(ctx_.app.Edit().BlendMs());
+            if (ImGui::DragInt("##editblend", &blend, 10.0f, 0, kAll, whole ? i18n::tr("edit.blend.whole") : "%d ms",
+                               ImGuiSliderFlags_NoInput))
+                ctx_.app.Edit().SetBlendMs(blend >= kAll ? edit::kBlendWhole
+                                                         : static_cast<u32>(std::clamp(blend, 0, 1000) / 10 * 10));
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", i18n::tr("edit.blend.tip"));
+                ImGui::SetTooltip("%s", i18n::tr(whole ? "edit.blend.whole.tip" : "edit.blend.tip"));
+            if (ImGui::BeginPopupContextItem("##editblendmenu")) {
+                for (const u32 ms : {0u, 100u, 200u, 500u})
+                    if (ImGui::MenuItem((std::to_string(ms) + " ms").c_str(), nullptr, !whole && ctx_.app.Edit().BlendMs() == ms))
+                        ctx_.app.Edit().SetBlendMs(ms);
+                if (ImGui::MenuItem(i18n::tr("edit.blend.whole_animation"), nullptr, whole))
+                    ctx_.app.Edit().SetBlendMs(edit::kBlendWhole);
+                ImGui::EndPopup();
+            }
         }
         if (reposing) {
             if (ui::RibbonSmallButton("##autoik", ui::Icon::Link, i18n::tr("edit.auto_ik"), true,

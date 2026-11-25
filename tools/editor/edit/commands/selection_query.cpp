@@ -42,8 +42,8 @@ const char* NodeKindGroup(wem::NodeKind kind) {
 }
 
 const char* RoleName(wem::RigRole role) {
-    static constexpr const char* kNames[] = {"none", "body",  "spine", "neck", "head",  "clavicle", "upper",
-                                             "lower", "hock", "end",   "toe",  "twist", "pad",      "prop"};
+    static constexpr const char* kNames[] = {"none", "body", "spine", "neck",  "head", "clavicle", "upper", "lower",
+                                             "hock", "end",  "toe",   "twist", "pad",  "prop",     "goal",  "pole"};
     const usize i = static_cast<usize>(role);
     return i < std::size(kNames) ? kNames[i] : "none";
 }

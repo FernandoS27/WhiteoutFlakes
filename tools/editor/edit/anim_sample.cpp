@@ -211,6 +211,7 @@ wem::Mix MixOf(const PoseTime& when) {
     if (when.mix) {
         wem::Mix mix = *when.mix;
         mix.holdLoopEnds = mix.holdLoopEnds || when.holdLoopEnds;
+        mix.held = mix.held || when.held;
         return mix;
     }
     wem::Mix mix;
@@ -220,6 +221,7 @@ wem::Mix MixOf(const PoseTime& when) {
     mix.worldSeconds = static_cast<f32>(when.globalMs >= 0 ? when.globalMs : static_cast<i32>(when.ms)) / 1000.0f;
     mix.globals = when.globals;
     mix.holdLoopEnds = when.holdLoopEnds;
+    mix.held = when.held;
     return mix;
 }
 

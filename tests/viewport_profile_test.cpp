@@ -126,7 +126,9 @@ TEST_CASE("the rows a user can reach are the design's count, per workspace", "[v
     // 2026-10-15 Backfaces wherever a level's cage is drawn; since
     // EDIT_MODE_SC2_EFFECTS_PLAN.md X7 StarCraft II's five lenses in Effects,
     // and since its X9 the Forces lens; since the user's ask of 2026-11-04
-    // Auto Animate Camera in Animations.
+    // Auto Animate Camera in Animations; since EDIT_MODE_ANIMATION_NEXT_PLAN.md
+    // P5 its six posing aids (trail, ghosts 0 to 4, their spacing of four and
+    // style of three, pips, ring).
     const auto rows = [](Workspace workspace) { return edit::RowCount(workspace, DebugViewFamily::Pbr); };
     CHECK(rows(Workspace::Preview) == 37);
     CHECK(rows(Workspace::Nodes) == 25);
@@ -137,7 +139,7 @@ TEST_CASE("the rows a user can reach are the design's count, per workspace", "[v
     CHECK(rows(Workspace::Physics) == 16);
     CHECK(rows(Workspace::Materials) == 28);
     CHECK(rows(Workspace::Effects) == 26);
-    CHECK(rows(Workspace::Animations) == 28);
+    CHECK(rows(Workspace::Animations) == 43);
     CHECK(rows(Workspace::Profiles) == 28);
     CHECK(rows(Workspace::Workshop) == 15);
     // A legacy model's Debug View is one row shorter (§5.4).
@@ -166,6 +168,20 @@ TEST_CASE("the free camera's lens is one for every workspace that draws the mode
     edit::ViewportStates loaded;
     edit::LoadViewport(file, loaded);
     CHECK(loaded.orthographic);
+}
+
+TEST_CASE("the posing aids are Show rows of Animations alone, repeated on its wheel", "[viewport]") {
+    // EDIT_MODE_ANIMATION_NEXT_PLAN.md P5. node_commands_test holds each to its
+    // Animate ▸ entry.
+    const edit::ViewRow aids[] = {edit::ViewRow::MotionTrail, edit::ViewRow::Ghosts,      edit::ViewRow::GhostEvery,
+                                  edit::ViewRow::GhostStyle,  edit::ViewRow::ChannelPips, edit::ViewRow::KeyedRing};
+    for (const edit::ViewRow row : aids) {
+        INFO(edit::InfoOf(row).key);
+        CHECK(edit::InfoOf(row).menu == edit::ViewMenu::Show);
+        CHECK(edit::InfoOf(row).wheel);
+        for (const Workspace workspace : kEvery)
+            CHECK(edit::Offers(workspace, row) == (workspace == Workspace::Animations));
+    }
 }
 
 TEST_CASE("Auto Animate Camera is the Animations workspace's alone and is never saved", "[viewport]") {

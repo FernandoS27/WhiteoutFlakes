@@ -29,6 +29,17 @@ enum class NodeDetail : u8 { Focused, All };
 /// colour and is what Move moves.
 enum class CameraPart : u8 { Body, Target, Both };
 
+/// What a ghost pose is drawn as (EDIT_MODE_ANIMATION_NEXT_PLAN.md P5): the
+/// bone links, the mesh's outline (`edit/ghost_outline.h`), or the two.
+enum class GhostStyle : u8 { Bones, Outline, Both };
+
+/// The most ghost poses drawn either way.
+inline constexpr u8 kMaxGhostPoses = 4;
+/// The spacings the bar and the wheel offer: at the keys, then every 1, 2 and
+/// 5 of the timeline's steps. `kMaxGhostEvery` bounds one set by hand.
+inline constexpr u8 kGhostEveryChoices[] = {0, 1, 2, 5};
+inline constexpr u8 kMaxGhostEvery = 60;
+
 /// What the Nodes workspace shows, per document. Host view state rather than
 /// document content, kept here because it is per tab exactly as the buffer is.
 struct NodeViewOptions {
@@ -82,10 +93,14 @@ struct NodeViewOptions {
     /// The Animations workspace's posing aids (EDIT_MODE_READABILITY_DESIGN.md
     /// §10.2, §10.4, §10.5), which `Animate ▸` sets. The trail, the pips and
     /// the ring are on: they are drawn only for what the user is working on,
-    /// so on is quiet. Ghost poses are a count of keys each way, 0 to 2, and 0:
-    /// two more copies of a limb are an aid to reach for, not a default.
+    /// so on is quiet. Ghost poses are a count each way, 0 to 4, and 0: two
+    /// more copies of a limb are an aid to reach for, not a default. They
+    /// stand at the selection's keys, or every `ghostEvery` steps of the
+    /// timeline (a frame, or the snap step) when that is not 0.
     bool motionTrail = true;
     u8 ghostPoses = 0;
+    u8 ghostEvery = 0;
+    GhostStyle ghostStyle = GhostStyle::Bones;
     bool channelPips = true;
     bool keyedRing = true;
     /// The nodes the view hides and the ones it freezes

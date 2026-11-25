@@ -93,6 +93,13 @@ u32 LaneCount(u8 lanes);
 /// The row @p kind takes among them, or -1 when it has none.
 i32 LaneOf(u8 lanes, u32 kind);
 
+/// Which end of the play range `[fromMs, toMs]` a press at @p x takes: 1 its
+/// start, 2 its end, 0 neither. Each end's grip reaches @p radiusPx either
+/// side of it, whatever the pointer was over before; where the two overlap,
+/// the nearer end wins, and the end on a tie, so a range of no length can
+/// still be pulled open.
+u32 RangeGripAt(const TimeAxis& axis, u32 fromMs, u32 toMs, f32 x, f32 radiusPx);
+
 } // namespace timeline
 
 // ---- The time slider ----
@@ -157,6 +164,11 @@ struct TrackBarStyle {
     /// Whether what the pointer is over lights by degrees. Off, at once, which
     /// is what a capture wants.
     bool motion = true;
+    /// The play range, a band on the ruler with a grip at each end; the keys
+    /// outside it are dimmed.
+    bool ranged = false;
+    u32 rangeFromMs = 0;
+    u32 rangeToMs = 0;
 };
 
 /// What the pointer did on the track bar this frame. Times are unrounded
@@ -199,11 +211,21 @@ struct TrackBarResult {
     f32 moveMs = 0.0f;
     /// The column the move was grabbed by, on @ref moveBegan.
     i32 moveColumn = -1;
+
+    /// The play range: a grip dragged, or a new range swept with Alt on the
+    /// ruler. @ref rangeFromMs is never past @ref rangeToMs; @ref rangeEnded on
+    /// the release. A double click on the band clears it.
+    bool rangeChanged = false;
+    bool rangeEnded = false;
+    bool rangeCleared = false;
+    f32 rangeFromMs = 0.0f;
+    f32 rangeToMs = 0.0f;
 };
 
 /// The ruler and the columns under it, with the playhead through both. Over
 /// the ruler the pointer carries the time a press there would seek to, and over
-/// the keys the column it would take lights.
+/// the keys the column it would take lights. A press on a range grip drags that
+/// end, and Alt on the ruler sweeps a new range, instead of seeking.
 TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
                         std::span<const TimelineColumn> columns, const TrackBarStyle& style,
                         ImVec2 size);
@@ -213,5 +235,73 @@ TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
 void ResetTrackBar();
 /// Whether a track bar drag (a scrub, a marquee or a move) is in flight.
 bool TrackBarIsDragging();
+
+// ---- The dope sheet (EDIT_MODE_ANIMATION_NEXT_PLAN.md T3) ----
+//
+// The track bar with a row a subject: the same ruler, the same gestures and the
+// same gesture state, since only one of the two is on screen in a frame.
+
+namespace timeline {
+
+/// The row under @p y, of rows @p rowH high from @p top and shown from
+/// @p firstRow, or -1 above them or past the last of @p rowCount.
+i32 RowAt(f32 y, f32 top, f32 rowH, i32 firstRow, i32 rowCount);
+/// The rows a marquee from @p y0 to @p y1 (either order) crosses, kept to the
+/// rows that exist: @ref RowSpan::first past @ref RowSpan::last for none.
+struct RowSpan {
+    i32 first = 0;
+    i32 last = -1;
+    bool operator==(const RowSpan&) const = default;
+};
+RowSpan RowsCrossed(f32 y0, f32 y1, f32 top, f32 rowH, i32 firstRow, i32 rowCount);
+/// The factor that takes @p grabbedMs to @p toMs about @p pivotMs: what a
+/// scale grip's drag asks. 1 when the two ends are one time; never below 0.
+f32 ScaleFactor(f32 pivotMs, f32 grabbedMs, f32 toMs);
+
+} // namespace timeline
+
+struct KeyRowsStyle {
+    /// The ruler, the colours, the range, `editable` and `motion` as the track
+    /// bar reads them; `lanes` and `note` are not read.
+    TrackBarStyle bar;
+    f32 rowHeight = 18.0f;
+    /// The row drawn at the top.
+    i32 firstRow = 0;
+    /// The selection's first and last key: a grip at each on the ruler scales
+    /// its times about the other. None when the two are one time.
+    bool scalable = false;
+    u32 selectionFromMs = 0;
+    u32 selectionToMs = 0;
+};
+
+/// What the pointer did on the dope sheet. @ref bar reads as the track bar's,
+/// its columns counted within the row the gesture began on.
+struct KeyRowsResult {
+    TrackBarResult bar;
+    i32 hoveredRow = -1;
+    /// The row of `bar.clickedColumn`, `doubleClickedColumn`,
+    /// `rightClickedColumn` and `moveColumn`, as each is set.
+    i32 clickedRow = -1;
+    i32 doubleClickedRow = -1;
+    i32 rightClickedRow = -1;
+    i32 moveRow = -1;
+    /// The rows a marquee crosses, with `bar.marquee`.
+    timeline::RowSpan marqueeRows;
+    /// A scale grip in hand: the selection's times by @ref scaleFactor about
+    /// @ref scalePivotMs.
+    bool scaleBegan = false;
+    bool scaling = false;
+    bool scaleEnded = false;
+    f32 scaleFactor = 1.0f;
+    u32 scalePivotMs = 0;
+    /// The wheel over the rows: how many to scroll, down positive.
+    i32 scrollRows = 0;
+};
+
+/// The ruler, then a row of key columns for each of @p rows, from
+/// `style.firstRow` down as many as fit. A key is a diamond; the gestures are
+/// the track bar's, a marquee taking rows as well as time.
+KeyRowsResult KeyRows(const char* id, u32 playheadMs, u32 durationMs,
+                      std::span<const std::span<const TimelineColumn>> rows, const KeyRowsStyle& style, ImVec2 size);
 
 } // namespace whiteout::flakes::tools

@@ -510,6 +510,8 @@ struct NodeGraphState {
     std::vector<wem::PoseStage> stages;
     /// The physics, whose bodies and colliders ride nodes and go with them.
     wem::PhysicsSet physics;
+    /// The saved poses (EDIT_MODE_ANIMATION_NEXT_PLAN.md P3), renumbered too.
+    std::vector<wem::SavedPose> poses;
 };
 
 /// Some nodes taken out of one model.

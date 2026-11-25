@@ -6,12 +6,16 @@
 #include "documents/playback_controller.h"
 #include "documents/repose_state.h"
 #include "documents/workshop_state.h"
+#include "edit/anim_tween.h"
 #include "edit/camera_animate.h"
+#include "edit/ik_goals.h"
+#include "edit/twist_shares.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/commands/command_registry.h"
 #include "edit/edit_space.h"
 #include "edit/element_selection.h"
+#include "edit/ghost_outline.h"
 #include "edit/key_reduce_tool.h"
 #include "edit/node_commands.h"
 #include "edit/node_limbs.h"
@@ -480,37 +484,67 @@ void NodeOverlay::UpdateGhosts(const edit::EditSession& session) {
     const edit::NodeViewOptions& view = DrawnView(session);
     const std::vector<u32>& selected = session.Selection().Nodes();
     const u32 ms = session.Timeline().ms;
-    const GhostKey key{edit::TrailKeyOf(session, selected), ms, view.ghostPoses};
-    if (key == ghostKey_)
-        return;
-    ghostKey_ = key;
-    ghosts_.clear();
-    ghostNodes_.clear();
+    const GhostKey key{edit::TrailKeyOf(session, selected), view.ghostPoses, view.ghostEvery, view.ghostStyle,
+                       view.ghostEvery ? edit::SnapStepMs(session.Timeline()) : 0.0f};
     const wem::NodeTree* tree = session.Nodes();
-    if (view.ghostPoses == 0 || !tree || selected.empty())
-        return;
-    // The selection's subtree, not the rig: two more copies of a hundred-node
-    // skeleton are the clutter the rest of this design removes.
-    std::vector<u8> in(tree->size(), 0);
-    for (const u32 node : selected)
-        if (node < tree->size())
-            for (const u32 under : tree->subtree(node))
-                in[under] = 1;
-    for (u32 n = 0; n < tree->size(); ++n)
-        if (in[n])
-            ghostNodes_.push_back(n);
-    // The neighbouring keys are the SELECTION's columns, the ones the track
-    // bar draws, so a ghost is always a key the user can see on the bar.
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     const u32 clip = key.trail.clip;
-    const std::vector<edit::TrackColumn> columns =
-        edit::BuildTrackColumns(document, model, clip, selected, edit::kTrsAll);
-    const edit::GhostTimes times = edit::GhostTimesAround(columns, ms, view.ghostPoses);
+    const bool outline = view.ghostStyle != edit::GhostStyle::Bones;
+    const bool fresh = !(key == ghostKey_);
+    if (fresh) {
+        ghostKey_ = key;
+        ghostNodes_.clear();
+        ghostColumns_.clear();
+        ghostOutline_.clear();
+        ghostTimes_ = {};
+        ghosts_.clear();
+        if (view.ghostPoses == 0 || !tree || selected.empty() || model >= document.models.size())
+            return;
+        // The selection's subtree, not the rig: two more copies of a
+        // hundred-node skeleton are the clutter the rest of this design removes.
+        std::vector<u8> in(tree->size(), 0);
+        for (const u32 node : selected)
+            if (node < tree->size())
+                for (const u32 under : tree->subtree(node))
+                    in[under] = 1;
+        for (u32 n = 0; n < tree->size(); ++n)
+            if (in[n])
+                ghostNodes_.push_back(n);
+        // The neighbouring keys are the SELECTION's columns, the ones the track
+        // bar draws, so a ghost is always a key the user can see on the bar.
+        if (view.ghostEvery == 0)
+            ghostColumns_ = edit::BuildTrackColumns(document, model, clip, selected, edit::kTrsAll);
+        // The outline is the part of the mesh the subtree moves: a whole-body
+        // mesh would otherwise draw the body for a hand.
+        if (outline) {
+            if (featureSession_ != &session || featureRevision_ != session.Revision() || featureModel_ != model) {
+                featureEdges_ = edit::ModelFeatureEdges(document.models[model]);
+                featureSession_ = &session;
+                featureRevision_ = session.Revision();
+                featureModel_ = model;
+            }
+            ghostOutline_ = edit::OutlineEdges(document.models[model], featureEdges_, in);
+        }
+    } else if (ghostNodes_.empty()) {
+        return;
+    }
+    const edit::GhostTimes times =
+        view.ghostEvery ? edit::GhostTimesStepped(ms, key.stepMs, view.ghostPoses,
+                                                  edit::IsModelClip(document, model, clip)
+                                                      ? edit::ClipMs(document.clips[clip])
+                                                      : 0)
+                        : edit::GhostTimesAround(ghostColumns_, ms, view.ghostPoses);
+    if (!fresh && times == ghostTimes_)
+        return;
+    ghostTimes_ = times;
+    ghosts_.clear();
     const auto pose = [&](u32 at, bool before) {
         const edit::NodePose posed =
             edit::PoseNodes(document, model, edit::PoseTime{clip, at, static_cast<i32>(at)});
-        ghosts_.push_back({before, posed.frame});
+        GhostPose& ghost = ghosts_.emplace_back(GhostPose{before, posed.frame, {}});
+        if (outline)
+            edit::SkinOutline(document.models[model], ghostOutline_, posed.skin, ghost.outline);
     };
     for (const u32 at : times.before)
         pose(at, true);
@@ -578,7 +612,8 @@ void NodeOverlay::DrawTrails(ImDrawList* dl, const wem::NodeTree& tree,
 const edit::NodePose& NodeOverlay::PoseAtPlayhead(const edit::EditSession& session,
                                                    const model::Actor&) {
     const edit::PoseTime when = ctx_.app.Edit().PlayheadTime();
-    const PoseKey key{&session, session.Generation(), when.clip, when.ms, when.globalMs, when.holdLoopEnds, true};
+    const PoseKey key{&session, session.Generation(), when.clip, when.ms, when.globalMs, when.holdLoopEnds, true,
+                      when.held};
     if (!(key == poseKey_)) {
         pose_ = edit::PoseNodes(session.Document(), session.ModelIndex(), when);
         camerasAt_.clear();
@@ -823,7 +858,8 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
     // after of §10.4, because it is neither: it is the pose about to arrive.
     if (animating_ && ctx_.createKeySource) {
         constexpr u32 kSource = IM_COL32(150, 235, 170, 255);
-        const std::vector<u32>& selected = session.Selection().Nodes();
+        // A hovered saved pose (P3) names its own nodes.
+        const std::vector<u32>& selected = ctx_.createKeyNodes ? *ctx_.createKeyNodes : session.Selection().Nodes();
         std::vector<u8> in(tree.size(), 0);
         for (const u32 node : selected)
             if (node < tree.size())
@@ -845,13 +881,23 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
     if (animating_ && view.ghostPoses > 0) {
         constexpr u32 kBefore = IM_COL32(120, 170, 255, 255);
         constexpr u32 kAfter = IM_COL32(255, 160, 90, 255);
+        const bool links = view.ghostStyle != edit::GhostStyle::Outline;
         std::vector<Matrix44f> inRender;
+        std::vector<Vector3f> ends;
         for (const GhostPose& ghost : ghosts_) {
-            inRender.resize(ghost.frames.size());
-            for (usize i = 0; i < ghost.frames.size(); ++i)
-                inRender[i] = ghost.frames[i] * toRender_;
-            edit::BuildGhostLinks(tree, inRender, ghostNodes_, ghost.before ? kBefore : kAfter,
-                                  view, overlay);
+            const u32 tint = ghost.before ? kBefore : kAfter;
+            if (links) {
+                inRender.resize(ghost.frames.size());
+                for (usize i = 0; i < ghost.frames.size(); ++i)
+                    inRender[i] = ghost.frames[i] * toRender_;
+                edit::BuildGhostLinks(tree, inRender, ghostNodes_, tint, view, overlay);
+            }
+            if (!ghost.outline.empty()) {
+                ends.resize(ghost.outline.size());
+                for (usize i = 0; i < ghost.outline.size(); ++i)
+                    ends[i] = ::whiteout::transform_point(ghost.outline[i], toRender_);
+                edit::BuildGhostOutline(ends, tint, view, overlay);
+            }
         }
     }
 
@@ -1433,7 +1479,24 @@ bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSes
     const std::vector<u32> selected = session.Selection().Nodes();
     std::optional<edit::AutoIkDrag> ik;
     std::string refusal;
-    if (!keyDragging_) {
+    // A foot with a picked pivot rolls about it under Rotate (K6): the gizmo
+    // stands there, and a press is a Reach that takes its whole turn.
+    std::optional<RollPress> roll;
+    if (!aim && opts.tool == edit::TransformTool::Rotate && AutoIkLive(session) && selected.size() == 1)
+        roll = RollFor(session, primary);
+    if (!keyDragging_ && roll) {
+        edit::AutoIkDrag drag;
+        if (edit::PlanFootRoll(tree, drag, primary, roll->pivot, roll->holdToes)) {
+            for (const u32 node : edit::AutoIkNodes(tree, drag))
+                if (refusal.empty())
+                    refusal = KeyRefusalFor(session, node, edit::kTrsRotation);
+            if (refusal.empty())
+                ik = drag;
+        } else {
+            roll.reset();
+        }
+    }
+    if (!keyDragging_ && !roll) {
         if (AutoIkLive(session) && !aim) {
             ik = KeyableAutoIk(session, selected, primary, ctx_.app.Edit().PlayheadTime(), &refusal);
             if (ik && ik->action == edit::AutoIkAction::Fk) {
@@ -1448,7 +1511,7 @@ bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSes
     // Scale is along the node's own axes whatever Space says (§5.2), and a
     // target, which has no axes, moves along the world's or the view's.
     tools::GizmoFrame frame;
-    frame.origin = aim ? aim->world : anchor.world;
+    frame.origin = aim ? aim->world : roll ? ::whiteout::transform_point(roll->pivot, toRender_) : anchor.world;
     edit::TransformSpace space = tool == edit::KeyTool::Scale ? edit::TransformSpace::Local : opts.space;
     if (aim && space != edit::TransformSpace::View)
         space = edit::TransformSpace::World;
@@ -1480,7 +1543,9 @@ bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSes
     if (opts.snapScale != invert)
         options.scaleSnap = std::max(opts.scaleStepPct, 1.0f) / 100.0f;
     options.dimmed = !refusal.empty();
-    options.inputEnabled = !blocked && (drag_ == Drag::None || drag_ == Drag::Gizmo);
+    // A limb handle under the pointer takes the press instead (K6, K7).
+    options.inputEnabled = !blocked && (drag_ == Drag::None || drag_ == Drag::Gizmo) &&
+                           (hotHandle_ < 0 || drag_ == Drag::Gizmo);
 
     const tools::GizmoResult result = tools::DrawGizmo(dl, camera_, frame, options);
     if (!refusal.empty()) {
@@ -1537,6 +1602,34 @@ void NodeOverlay::BeginKeyDrag(edit::EditSession& session, edit::KeyTool tool) {
     session.MarkWritten();
     // The pose on the press: what the drag's total delta is measured from.
     const edit::NodePose pose = edit::PoseNodes(document, model, ctx_.app.Edit().PlayheadTime());
+    // Mirror Drag (K7): each root's partner across the figure takes the drag
+    // seen across its plane, keyed in the same entry. A partner already moved,
+    // itself or by a root above or below it, is left to that.
+    mirrorFrom_ = dragRoots_.size();
+    if (session.Gizmo().mirrorDrag) {
+        const std::vector<wem::skinning::BoneMirror> mirror =
+            wem::skinning::BuildBoneMirror(*tree, wem::skinning::MirrorAxis::Y);
+        const auto under = [&](u32 node, u32 ancestor) {
+            for (u32 steps = 0; node < tree->size() && steps <= tree->size(); ++steps) {
+                if (node == ancestor)
+                    return true;
+                node = tree->nodes[node].parent;
+            }
+            return false;
+        };
+        const usize roots = dragRoots_.size();
+        for (usize i = 0; i < roots; ++i) {
+            const u32 partner = dragRoots_[i] < mirror.size() ? mirror[dragRoots_[i]].node : wem::kInvalidNode;
+            if (partner >= tree->size() || partner == dragRoots_[i])
+                continue;
+            bool moved = false;
+            for (const u32 root : dragRoots_)
+                moved = moved || under(partner, root) || under(root, partner);
+            if (!moved && KeyRefusalFor(session, partner, edit::KindOf(tool)).empty())
+                dragRoots_.push_back(partner);
+        }
+        mirrorAcross_ = edit::MirrorNormalAt(document, model, pose);
+    }
     const u8 kind = edit::KindOf(tool);
     // What a selected camera is picked by is what of it is keyed: its Target
     // in place of its Position, or with it. A move alone carries a target.
@@ -1580,13 +1673,16 @@ void NodeOverlay::ApplyKeyDrag(edit::EditSession& session, const Matrix44f& delt
     const Matrix44f inDocument = docToRender_ * delta * renderToDoc_;
     const u8 kind = edit::KindOf(keyTool_);
     const u32 ms = session.Timeline().ms;
+    const Matrix44f across = edit::MirroredDelta(inDocument, mirrorAcross_);
     for (usize i = 0; i < dragRoots_.size(); ++i) {
-        const std::vector<u8> value = edit::SolveKey(keyFrames_[i], keyTool_, inDocument, factors);
+        // A Mirror Drag partner takes the drag seen across the figure (K7).
+        const Matrix44f& delta = i >= mirrorFrom_ ? across : inDocument;
+        const std::vector<u8> value = edit::SolveKey(keyFrames_[i], keyTool_, delta, factors);
         edit::WriteKey(document, model, keyDrag_.clip, dragRoots_[i], kind, ms, value, keyBefore_[i], false,
                        session.Timeline().container);
         if (i < keyBlend_.size())
             edit::WriteBlendKeys(document, model, keyDrag_.clip, dragRoots_[i], keyTool_, keyBlend_[i], ms,
-                                 keyBlendMs_, inDocument, factors);
+                                 keyBlendMs_, delta, factors);
     }
     // A target is a point, and follows the drag as one.
     for (usize i = 0; i < dragTargets_.size(); ++i)
@@ -1599,6 +1695,11 @@ void NodeOverlay::ApplyKeyDrag(edit::EditSession& session, const Matrix44f& delt
 void NodeOverlay::EndKeyDrag(edit::EditSession& session) {
     if (!keyDragging_)
         return;
+    // Blend over the whole animation: the drag's last delta, now at every key
+    // of every node it writes, plants solved at each (P4).
+    if (moved_ && autoIking_ && ctx_.app.Edit().BlendMs() == edit::kBlendWhole)
+        edit::ApplyAutoIk(session.Document(), session.ModelIndex(), keyDrag_, autoIk_, autoIkDelta_,
+                          edit::kBlendWhole);
     if (moved_) {
         session.Commit(edit::DiffClips(session.Document(), session.ModelIndex(), keyDrag_.before));
     } else {
@@ -1873,6 +1974,224 @@ void NodeOverlay::CancelKeyDrag(edit::EditSession& session) {
     trailDelta_ = Vector3f{0, 0, 0};
 }
 
+namespace {
+
+/// How far the pointer travels for the whole way from one key to the other.
+constexpr f32 kTweenTravelPx = 300.0f;
+
+} // namespace
+
+void NodeOverlay::BeginTween(edit::EditSession& session) {
+    const edit::TimelineState& timeline = session.Timeline();
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    if (tween_.active || keyDragging_ || drag_ != Drag::None || session.Selection().Empty() ||
+        !edit::IsModelClip(document, model, timeline.clip) || ctx_.app.Edit().TimelinePlaying())
+        return;
+    tween_ = {};
+    tween_.active = true;
+    tween_.serial = session.Serial();
+    tween_.startX = ImGui::GetIO().MousePos.x;
+    tween_.clip = timeline.clip;
+    tween_.ms = timeline.ms;
+    tween_.filter = timeline.filter;
+    tween_.nodes = session.Selection().Nodes();
+    tween_.keys = edit::BeginKeyDrag(session.Document(), model, timeline.clip);
+    tween_.amount = -1.0f; // Written on the first frame, at its middle.
+}
+
+void NodeOverlay::RunTween(ImDrawList* dl, edit::EditSession& session) {
+    const ImGuiIO& io = ImGui::GetIO();
+    if ((!io.WantTextInput && hotkeys::Pressed(hotkeys::Hotkey::Cancel)) ||
+        ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+        CancelTween(session);
+        return;
+    }
+    const u32 model = session.ModelIndex();
+    // The middle where it began; Ctrl steps by five, as a snapped drag does.
+    const f32 raw = 0.5f + (io.MousePos.x - tween_.startX) / kTweenTravelPx;
+    const f32 step = io.KeyCtrl ? 0.05f : 0.01f;
+    const f32 amount = std::clamp(std::round(raw / step) * step, -0.5f, 1.5f);
+    edit::TweenCount count;
+    if (amount != tween_.amount) {
+        edit::ResetKeyDrag(session.Document(), model, tween_.keys);
+        edit::WriteTween(session.Document(), model, tween_.clip, tween_.nodes, tween_.filter, tween_.ms, amount,
+                         &count);
+        tween_.amount = amount;
+        tween_.written = count.written > 0;
+        session.MarkWritten();
+    }
+    char tag[64];
+    std::snprintf(tag, sizeof(tag), i18n::tr("tween.tag"), static_cast<int>(std::lround(amount * 100.0f)));
+    ui::DrawPointerHint(dl, tag, ui::PointerWaiting(), i18n::tr("tween.hint"));
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !io.WantCaptureMouse) {
+        if (tween_.written)
+            session.Commit(edit::DiffClips(session.Document(), model, tween_.keys.before));
+        else
+            edit::CancelKeyDrag(session.Document(), model, tween_.keys);
+        session.MarkWritten();
+        tween_ = {};
+    }
+}
+
+void NodeOverlay::CancelTween(edit::EditSession& session) {
+    if (!tween_.active)
+        return;
+    edit::CancelKeyDrag(session.Document(), session.ModelIndex(), tween_.keys);
+    session.MarkWritten();
+    tween_ = {};
+}
+
+namespace {
+
+/// How far from a limb handle a press takes it: the same lit or not.
+constexpr f32 kHandlePx = 7.0f;
+
+const char* PivotKey(edit::FootPivot pivot) {
+    switch (pivot) {
+    case edit::FootPivot::Heel:
+        return "edit.auto_ik.pivot.heel";
+    case edit::FootPivot::Ball:
+        return "edit.auto_ik.pivot.ball";
+    case edit::FootPivot::Toe:
+        return "edit.auto_ik.pivot.toe";
+    }
+    return "edit.auto_ik.pivot.heel";
+}
+
+} // namespace
+
+std::optional<NodeOverlay::RollPress> NodeOverlay::RollFor(edit::EditSession& session, u32 end) {
+    const wem::NodeTree* tree = session.Nodes();
+    if (!tree || end >= tree->size() || pose_.frame.size() != tree->size() ||
+        tree->nodes[end].rig.role != wem::RigRole::End || tree->nodes[end].rig.limb != wem::RigLimb::Leg)
+        return std::nullopt;
+    edit::RollPivots& roll = session.State<edit::RollPivots>();
+    const auto picked = roll.picked.find(tree->nodes[end].name);
+    if (picked == roll.picked.end())
+        return std::nullopt;
+    const std::optional<edit::FootPivots>& pivots =
+        roll.Of(session.Document(), session.ModelIndex(), end, session.Revision());
+    if (!pivots)
+        return std::nullopt;
+    return RollPress{edit::PivotAt(*tree, pose_.frame, end, pivots->at(picked->second)),
+                     picked->second == edit::FootPivot::Ball};
+}
+
+void NodeOverlay::FindLimbHandles(edit::EditSession& session, bool blocked) {
+    handles_.clear();
+    hotHandle_ = -1;
+    const wem::NodeTree* tree = session.Nodes();
+    if (!tree || !animating_ || !AutoIkLive(session) || keyDragging_ || session.Selection().Count() != 1 ||
+        pose_.frame.size() != tree->size())
+        return;
+    const u32 end = session.Selection().Primary();
+    if (end >= tree->size() || tree->nodes[end].rig.role != wem::RigRole::End)
+        return;
+    const edit::TransformOptions& opts = session.Gizmo();
+    const auto add = [&](LimbHandle handle, const Vector3f& inDocument) {
+        handle.world = ::whiteout::transform_point(inDocument, toRender_);
+        f32 depth = 0.0f;
+        if (tools::WorldToScreen(camera_, handle.world, &handle.screen, &depth))
+            handles_.push_back(handle);
+    };
+    // A foot's three dots on its sole, under Rotate (K6).
+    if (opts.tool == edit::TransformTool::Rotate && tree->nodes[end].rig.limb == wem::RigLimb::Leg)
+        if (const std::optional<edit::FootPivots>& pivots = session.State<edit::RollPivots>().Of(
+                session.Document(), session.ModelIndex(), end, session.Revision()))
+            for (const edit::FootPivot which : {edit::FootPivot::Heel, edit::FootPivot::Ball, edit::FootPivot::Toe})
+                add(LimbHandle{LimbHandle::Kind::Pivot, which, end},
+                    edit::PivotAt(*tree, pose_.frame, end, pivots->at(which)));
+    // The knee's dot, out along the bend, under Move (K7). A limb whose stage
+    // reads a pole has the pole for that.
+    if (opts.tool == edit::TransformTool::Move)
+        if (const std::optional<wem::Limb> limb = wem::LimbOf(*tree, end); limb && limb->end == end) {
+            bool poled = false;
+            for (const u32 s : edit::IkStagesOf(session.Document(), session.ModelIndex(), end))
+                poled = poled || session.Document().models[session.ModelIndex()].poseStages[s].targets.size() > 1;
+            const Vector3f upper = RowOf(pose_.frame[limb->upper], 3);
+            const Vector3f lower = RowOf(pose_.frame[limb->lower], 3);
+            const Vector3f tip = RowOf(pose_.frame[end], 3);
+            const Vector3f line = tip - upper;
+            const Vector3f across = line.length() > 1e-6f
+                                        ? (lower - upper) - line.normalized() * (lower - upper).dot(line.normalized())
+                                        : Vector3f{0, 0, 0};
+            if (!poled && across.length() > 1e-3f * line.length()) {
+                const f32 reach = (lower - upper).length() + (tip - lower).length();
+                add(LimbHandle{LimbHandle::Kind::Swivel, edit::FootPivot::Heel, limb->lower},
+                    lower + across.normalized() * (0.25f * reach));
+            }
+        }
+    if (blocked || drag_ != Drag::None || !ImGui::IsMousePosValid())
+        return;
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const f32 radius = kHandlePx * ImGuiDpiScale();
+    f32 best = radius * radius;
+    for (usize i = 0; i < handles_.size(); ++i) {
+        const f32 dx = handles_[i].screen.x - mouse.x;
+        const f32 dy = handles_[i].screen.y - mouse.y;
+        if (dx * dx + dy * dy <= best) {
+            best = dx * dx + dy * dy;
+            hotHandle_ = static_cast<i32>(i);
+        }
+    }
+}
+
+void NodeOverlay::RunLimbHandles(ImDrawList* dl, edit::EditSession& session) {
+    if (handles_.empty())
+        return;
+    const wem::NodeTree* tree = session.Nodes();
+    edit::RollPivots& roll = session.State<edit::RollPivots>();
+    const f32 r = 4.5f * ImGuiDpiScale();
+    for (usize i = 0; i < handles_.size(); ++i) {
+        const LimbHandle& handle = handles_[i];
+        const bool hot = static_cast<i32>(i) == hotHandle_;
+        bool picked = false;
+        if (handle.kind == LimbHandle::Kind::Pivot && tree) {
+            const auto found = roll.picked.find(tree->nodes[handle.node].name);
+            picked = found != roll.picked.end() && found->second == handle.pivot;
+        }
+        // State repaints the dot: picked takes the accent, the pointer's the
+        // pointer's ink, and nothing is drawn beside it.
+        const ImU32 fill = hot ? ui::PointerWaiting() : picked ? ImGui::GetColorU32(ImGuiCol_ButtonActive) : IM_COL32(235, 235, 235, 255);
+        if (handle.kind == LimbHandle::Kind::Pivot) {
+            dl->AddCircleFilled(handle.screen, r, fill, 16);
+            dl->AddCircle(handle.screen, r, IM_COL32(20, 20, 20, 220), 16, 1.0f);
+        } else {
+            const ImVec2 c = handle.screen;
+            dl->AddQuadFilled(ImVec2(c.x, c.y - r * 1.3f), ImVec2(c.x + r * 1.3f, c.y), ImVec2(c.x, c.y + r * 1.3f),
+                              ImVec2(c.x - r * 1.3f, c.y), fill);
+            dl->AddQuad(ImVec2(c.x, c.y - r * 1.3f), ImVec2(c.x + r * 1.3f, c.y), ImVec2(c.x, c.y + r * 1.3f),
+                        ImVec2(c.x - r * 1.3f, c.y), IM_COL32(20, 20, 20, 220), 1.0f);
+        }
+    }
+    if (hotHandle_ < 0)
+        return;
+    const LimbHandle handle = handles_[static_cast<usize>(hotHandle_)];
+    if (handle.kind == LimbHandle::Kind::Pivot) {
+        const std::string& name = tree->nodes[handle.node].name;
+        const auto found = roll.picked.find(name);
+        const bool picked = found != roll.picked.end() && found->second == handle.pivot;
+        ui::DrawPointerHint(dl, i18n::tr(picked ? "edit.auto_ik.pivot.ankle" : PivotKey(handle.pivot)),
+                            ui::PointerWaiting());
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            if (picked)
+                roll.picked.erase(name);
+            else
+                roll.picked[name] = handle.pivot;
+        }
+        return;
+    }
+    ui::DrawPointerHint(dl, i18n::tr("edit.auto_ik.swivel"), ui::PointerWaiting());
+    // The swivel's own drag, on the knee: the selection stays the foot.
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+        BeginAutoIkDrag(session, std::span<const u32>(&handle.node, 1), handle.node, handle.world,
+                        ctx_.app.Edit().PlayheadTime(), ImGui::GetIO().MousePos)) {
+        drag_ = Drag::AutoIk;
+        moved_ = false;
+    }
+}
+
 bool NodeOverlay::AutoIkLive(const edit::EditSession& session) const {
     const edit::TransformOptions& opts = session.Gizmo();
     return animating_ && opts.autoIk &&
@@ -1917,18 +2236,32 @@ std::optional<edit::AutoIkDrag> NodeOverlay::KeyableAutoIk(const edit::EditSessi
 
 bool NodeOverlay::BeginAutoIkDrag(edit::EditSession& session, std::span<const u32> nodes, u32 primary,
                                   const Vector3f& origin, const edit::PoseTime& when, ImVec2 mouse) {
-    const std::optional<edit::AutoIkDrag> plan = KeyableAutoIk(session, nodes, primary, when, nullptr);
     const wem::NodeTree* tree = session.Nodes();
-    if (!plan || plan->action == edit::AutoIkAction::Fk || !tree)
+    if (!tree)
         return false;
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     const edit::TransformOptions& opts = session.Gizmo();
-    // The full plan, with the plants and riders found on the press. One of
-    // those that cannot take its key is left where it is rather than refusing
-    // the drag the user asked for.
-    edit::AutoIkDrag drag =
-        edit::PlanAutoIk(document, model, nodes, primary, opts.tool, opts.chainLength, when, true);
+    edit::AutoIkDrag drag;
+    if (const std::optional<RollPress> roll = RollFor(session, primary); roll && opts.tool == edit::TransformTool::Rotate) {
+        // A foot rolled about its picked pivot (K6): a Reach that takes the
+        // gizmo's whole turn.
+        drag.when = when;
+        if (!edit::PlanFootRoll(*tree, drag, primary, roll->pivot, roll->holdToes))
+            return false;
+    } else {
+        const std::optional<edit::AutoIkDrag> plan = KeyableAutoIk(session, nodes, primary, when, nullptr);
+        if (!plan || plan->action == edit::AutoIkAction::Fk)
+            return false;
+        // The full plan, with the plants and riders found on the press, and
+        // the other side's limbs with Mirror Drag on (K7).
+        drag = edit::PlanAutoIk(document, model, nodes, primary, opts.tool, opts.chainLength, when, true,
+                                opts.mirrorDrag);
+    }
+    // A forearm's twist bones take their shares (K5).
+    drag.twistShares = edit::TwistShares(session);
+    // One of those that cannot take its key is left where it is rather than
+    // refusing the drag the user asked for.
     const auto keyable = [&](u32 node, u8 kind) { return KeyRefusalFor(session, node, kind).empty(); };
     std::erase_if(drag.holds, [&](const edit::Limb& limb) {
         return !keyable(limb.upper, edit::kTrsRotation) || !keyable(limb.lower, edit::kTrsRotation) ||
@@ -1980,7 +2313,11 @@ void NodeOverlay::ApplyAutoIkDrag(edit::EditSession& session, const Matrix44f& d
     }
     // The drag is a world delta in RENDER space; the keys are the document's.
     const Matrix44f inDocument = docToRender_ * delta * renderToDoc_;
-    edit::ApplyAutoIk(document, model, keyDrag_, autoIk_, inDocument, ctx_.app.Edit().BlendMs());
+    // Blend over the whole animation (P4) solves at the playhead while the
+    // drag lasts, and at every key on release (`EndKeyDrag`).
+    const u32 blend = ctx_.app.Edit().BlendMs();
+    edit::ApplyAutoIk(document, model, keyDrag_, autoIk_, inDocument, blend == edit::kBlendWhole ? 0 : blend);
+    autoIkDelta_ = inDocument;
     session.MarkWritten();
 }
 
@@ -2043,6 +2380,13 @@ std::string NodeOverlay::AutoIkHint(const edit::EditSession& session, u32 node) 
             hint = hint.empty() ? std::string(planted) : hint + "  \xC2\xB7  " + planted;
         }
     }
+    const auto add = [&hint](const char* key) {
+        hint = hint.empty() ? std::string(i18n::tr(key)) : hint + "  \xC2\xB7  " + i18n::tr(key);
+    };
+    if (session.Gizmo().mirrorDrag)
+        add("edit.auto_ik.mirrored");
+    if (ctx_.app.Edit().BlendMs() == edit::kBlendWhole)
+        add("edit.auto_ik.whole");
     return hint;
 }
 
@@ -2755,6 +3099,16 @@ void NodeOverlay::Build() {
 
     PoseReposePreview(session);
 
+    // A Tween likewise: back to its press in its own document.
+    if (tween_.active && (!session || session->Serial() != tween_.serial || state.mode != ViewerMode::Edit ||
+                          state.workspace != Workspace::Animations)) {
+        DocumentManager& documents = app.Documents();
+        for (i32 i = 0; i < documents.Count(); ++i)
+            if (Document* doc = documents.At(i); doc->state.edit && doc->state.edit->Serial() == tween_.serial)
+                CancelTween(*doc->state.edit);
+        tween_ = {};
+    }
+
     // Another document's buffer, or none: a pick waiting for a parent belongs
     // to the selection it was begun on.
     if (session != linkSession_)
@@ -2854,6 +3208,9 @@ void NodeOverlay::Build() {
     // a selection (§7.1).
     const bool blocked = io.WantCaptureMouse || io.KeyAlt || blockedByHost_;
     blockedByHost_ = false;
+    // Tween's key or the wheel's Pose ▸ Tween (P1).
+    if (std::exchange(ctx_.tweenRequested, false) && animating_)
+        BeginTween(*session);
 
     // Create first: a click can finish a node, and the node in hand is drawn
     // where this frame's pointer put it.
@@ -2885,6 +3242,16 @@ void NodeOverlay::Build() {
     // the scene without the renderer knowing about them.
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     DrawMarkers(dl, *tree, *session);
+    // The blocking preview says it is on (T2): a drag starts from the held
+    // pose, so the picture is not the curve.
+    if (animating_ && session->Timeline().stepped && !session->Timeline().gamePreview) {
+        const char* text = i18n::tr("timeline.stepped.plate");
+        const ImVec2 size = ImGui::CalcTextSize(text);
+        const ImVec2 at(std::floor(vp->Pos.x + (vp->Size.x - size.x) * 0.5f), std::floor(vp->Pos.y + 44.0f));
+        dl->AddRectFilled(ImVec2(at.x - 8.0f, at.y - 4.0f), ImVec2(at.x + size.x + 8.0f, at.y + size.y + 4.0f),
+                          kHintPlate, 4.0f);
+        dl->AddText(at, IM_COL32_WHITE, text);
+    }
     trailDots_.clear();
     if (animating_ && DrawnView(*session).motionTrail)
         DrawTrails(dl, *tree, *session);
@@ -2898,6 +3265,16 @@ void NodeOverlay::Build() {
     if (state.workspace == Workspace::Skin) {
         tools::ResetGizmo(tools::GizmoOwner::Nodes);
         wantsMouse_ = false;
+        return;
+    }
+
+    // A Tween in hand takes the pointer, as Create does: the markers stay, the
+    // gizmo and the picks wait.
+    if (tween_.active) {
+        tools::ResetGizmo(tools::GizmoOwner::Nodes);
+        hovered_ = kNoNode;
+        RunTween(dl, *session);
+        wantsMouse_ = true;
         return;
     }
 
@@ -2924,14 +3301,24 @@ void NodeOverlay::Build() {
         return;
     }
 
+    // A foot's pivot dots and the knee's swivel dot (K6, K7): found first, so
+    // the gizmo knows one is under the pointer; drawn over it after.
+    handles_.clear();
+    hotHandle_ = -1;
+    if (animating_)
+        FindLimbHandles(*session, blocked);
     // Armed, the pose is what the gizmo edits; held for a look at the rest,
     // nothing is.
     const bool gizmoOwns = animating_                  ? RunKeyGizmo(dl, *tree, *session, blocked)
                            : Reposing(*session)         ? RunReposeGizmo(dl, *tree, *session, blocked)
                            : ReposeComparing()         ? false
                                                        : RunGizmo(dl, *tree, *session, blocked);
-    if (!gizmoOwns || drag_ == Drag::Screen || drag_ == Drag::Marquee || drag_ == Drag::Trail ||
-        drag_ == Drag::AutoIk)
+    const bool handleOwns = hotHandle_ >= 0 && drag_ == Drag::None;
+    RunLimbHandles(dl, *session);
+    if (handleOwns)
+        hovered_ = kNoNode;
+    else if (!gizmoOwns || drag_ == Drag::Screen || drag_ == Drag::Marquee || drag_ == Drag::Trail ||
+             drag_ == Drag::AutoIk)
         Interact(dl, *tree, *session, blocked || (gizmoOwns && drag_ == Drag::None));
     else
         hovered_ = kNoNode;

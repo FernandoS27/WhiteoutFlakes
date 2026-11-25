@@ -88,13 +88,16 @@ void Visit(A& a, B& b, F&& f) {
     f("NodeDetail", a.nodes.detail, b.nodes.detail, 2u);
     f("DimUnrelated", a.nodes.dimUnrelated, b.nodes.dimUnrelated, 0u);
     f("MotionTrail", a.nodes.motionTrail, b.nodes.motionTrail, 0u);
-    f("GhostPoses", a.nodes.ghostPoses, b.nodes.ghostPoses, 3u);
+    f("GhostPoses", a.nodes.ghostPoses, b.nodes.ghostPoses, kMaxGhostPoses + 1u);
+    f("GhostEvery", a.nodes.ghostEvery, b.nodes.ghostEvery, kMaxGhostEvery + 1u);
+    f("GhostStyle", a.nodes.ghostStyle, b.nodes.ghostStyle, 3u);
     f("ChannelPips", a.nodes.channelPips, b.nodes.channelPips, 0u);
     f("KeyedRing", a.nodes.keyedRing, b.nodes.keyedRing, 0u);
 
     f("TimeScale", a.timeline.scale, b.timeline.scale, 4u);
     f("TimelineSnap", a.timeline.snap, b.timeline.snap, 0u);
     f("TimelineSnapStep", a.timeline.snapStep, b.timeline.snapStep, 0u);
+    f("TimelineRows", a.timeline.rows, b.timeline.rows, kMaxDopeRows + 1u);
 
     f("WeightView", a.skinView.view, b.skinView.view, static_cast<u32>(renderer::core::WeightViewMode::Count_));
     f("WeightContours", a.skinView.contours, b.skinView.contours, 0u);

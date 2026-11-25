@@ -57,6 +57,25 @@ TimelineRows TimelineRowHeights() {
     return rows;
 }
 
+DopeStripRows DopeStripHeights(const ViewerApp& app) {
+    DopeStripRows dope;
+    dope.row = std::floor(ImGui::GetFrameHeight() * kDopeRowRows);
+    const edit::EditSession* session = app.Edit().Session();
+    if (!session || session->Timeline().rows == 0)
+        return dope;
+    const TimelineRows rows = TimelineRowHeights();
+    const f32 room = ImGui::GetMainViewport()->WorkSize.y / 3.0f - rows.slider - rows.ruler - rows.controls;
+    const u32 fit = static_cast<u32>(std::max(room / std::max(dope.row, 1.0f), 2.0f));
+    dope.rows = std::clamp(session->Timeline().rows, 2u, fit);
+    return dope;
+}
+
+f32 TimelineStripHeight(const ViewerApp& app) {
+    const TimelineRows rows = TimelineRowHeights();
+    const DopeStripRows dope = DopeStripHeights(app);
+    return dope.rows == 0 ? rows.total() : rows.total() - rows.keys + dope.row * static_cast<f32>(dope.rows);
+}
+
 LayerStripRows LayerStripHeights(const ViewerApp& app) {
     const f32 frame = ImGui::GetFrameHeight();
     LayerStripRows rows;
@@ -129,7 +148,7 @@ f32 ChromeBottom(const ViewerApp& app) {
     if (s.mode != ViewerMode::Edit)
         return 0.0f;
     if (s.workspace == Workspace::Animations)
-        return TimelineRowHeights().total();
+        return TimelineStripHeight(app);
     if (s.workspace == Workspace::Skin)
         return TimelineRowHeights().controls;
     // The transform bar's one row.

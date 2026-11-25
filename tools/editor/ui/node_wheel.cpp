@@ -3,11 +3,13 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/repose_state.h"
+#include "edit/anim_cycle.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/node_clipboard.h"
 #include "edit/node_create.h"
 #include "edit/node_emphasis.h"
+#include "edit/pose_library.h"
 #include "edit/rig_edits.h"
 #include "edit/timeline_state.h"
 #include "edit/tpose_edits.h"
@@ -22,6 +24,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <span>
 #include <string>
 #include <utility>
 
@@ -35,6 +38,10 @@ using tools::WheelItem;
 // What a sector or row runs, and `Show ▸`'s rows: edit/wheel_commands.h,
 // beside the half of the commands that may preview (§11.4).
 using namespace edit::wheel;
+
+/// `Rig ▸`'s twist rows, in order: what each writes to `NodeRig::twistShare`.
+constexpr f32 kTwistShareOf[] = {0.0f, -1.0f, 0.25f, 0.5f, 0.75f, 1.0f};
+static_assert(std::size(kTwistShareOf) == kRigCommandCount - kRigTwist0);
 
 const char* T(const char* key) {
     return i18n::tr(key);
@@ -109,9 +116,43 @@ NodeWheel::NodeWheel(UiContext& ctx, NodeOverlay& overlay, NodeListWindow& list,
                      AnimationTimeline& timeline)
     : ctx_(ctx), overlay_(overlay), list_(list), timeline_(timeline) {}
 
-bool NodeWheel::CanPastePose(const edit::EditSession& session) const {
+namespace {
+
+/// The clipboard's pose as @p tree numbers its nodes: each copied node paired
+/// with the node of its name here, @p unmatched counting the ones with none.
+wem::SavedPose PairedByName(const edit::PoseCopy& copy, std::span<const std::string> names, const wem::NodeTree& tree,
+                            u32* unmatched) {
+    wem::SavedPose paired;
+    u32 missing = 0;
+    for (usize i = 0; i < copy.nodes.size() && i < names.size(); ++i) {
+        const u32 from = copy.nodes[i];
+        u32 here = wem::kInvalidNode;
+        for (u32 n = 0; n < tree.size() && here == wem::kInvalidNode; ++n)
+            if (tree.nodes[n].name == names[i])
+                here = n;
+        if (here == wem::kInvalidNode || from >= copy.pose.t.size()) {
+            ++missing;
+            continue;
+        }
+        paired.nodes.push_back(here);
+        paired.locals.push_back(wem::Transform{copy.pose.t[from], copy.pose.r[from], copy.pose.s[from]});
+    }
+    if (unmatched)
+        *unmatched = missing;
+    return paired;
+}
+
+} // namespace
+
+bool NodeWheel::SameRigCopy(const edit::EditSession& session) const {
     return !poseCopy_.empty() && poseSession_ == &session && poseModel_ == session.ModelIndex() &&
            poseNumbering_ == session.Numbering();
+}
+
+bool NodeWheel::CanPastePose(const edit::EditSession& session) const {
+    if (poseCopy_.empty())
+        return false;
+    return SameRigCopy(session) || !PairedByName(poseCopy_, poseNames_, *session.Nodes(), nullptr).nodes.empty();
 }
 
 bool NodeWheel::StructuralEdits() const {
@@ -210,6 +251,28 @@ void NodeWheel::BuildRing(Ring ring, std::vector<Command>& out, i32& sectors) co
     }
 }
 
+void NodeWheel::AddListRows(const std::vector<edit::ShowListRow>& rows, std::vector<Command>& out) {
+    showLabels_.clear();
+    // The items point INTO these strings: no growth past here.
+    showLabels_.reserve(rows.size());
+    for (const edit::ShowListRow& row : rows) {
+        // "Depth: Ghost" rather than "Ghost": the list is one column and a
+        // bare value would not say what it is a value of.
+        std::string text = row.group ? std::string(T(row.group)) + ": " : std::string();
+        if (row.number >= 0) {
+            char label[64];
+            std::snprintf(label, sizeof(label), T(row.key), row.number);
+            text += label;
+        } else {
+            text += T(row.key);
+        }
+        showLabels_.push_back(std::move(text));
+        out.push_back({WheelItem{ui::Icon::None, showLabels_.back().c_str(), true, false, nullptr,
+                                 row.on ? tools::WheelCheck::On : tools::WheelCheck::Off},
+                       Submenu::None, row.id, true});
+    }
+}
+
 void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& sectors) {
     const edit::EditSession* session = ctx_.app.Edit().Session();
     out.clear();
@@ -267,28 +330,7 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
         // that is current and `Off` for the others, which is what makes three
         // rows read as one choice rather than three switches. The rows are
         // `edit::ShowRows`', which the viewport bar and the Skin wheel read too.
-        const std::vector<edit::ShowListRow> rows = edit::ShowRows(view);
-        showLabels_.clear();
-        // The items point INTO these strings: no growth past here.
-        showLabels_.reserve(rows.size());
-        for (const edit::ShowListRow& row : rows) {
-            // "Depth: Ghost" rather than "Ghost": the list is one column and a
-            // bare value would not say what it is a value of.
-            std::string text;
-            if (row.group) {
-                text = std::string(T(row.group)) + ": " + T(row.key);
-            } else if (row.number >= 0) {
-                char label[64];
-                std::snprintf(label, sizeof(label), T(row.key), row.number);
-                text = label;
-            } else {
-                text = T(row.key);
-            }
-            showLabels_.push_back(std::move(text));
-            out.push_back({WheelItem{ui::Icon::None, showLabels_.back().c_str(), true, false, nullptr,
-                                     row.on ? tools::WheelCheck::On : tools::WheelCheck::Off},
-                           Submenu::None, row.id, true});
-        }
+        AddListRows(edit::ShowRows(view), out);
         return;
     }
     case Submenu::Create: {
@@ -333,12 +375,36 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
         out.push_back({Sector(ui::Icon::Copy, "edit.wheel.pose.copy", true), Submenu::None,
                        kPoseCopy});
         const bool pasteable = CanPastePose(here);
+        // From another tab or model the copy pairs by name, and says how well.
+        pasteNote_.clear();
+        if (pasteable && !SameRigCopy(here)) {
+            u32 unmatched = 0;
+            const usize paired = PairedByName(poseCopy_, poseNames_, *here.Nodes(), &unmatched).nodes.size();
+            char note[160];
+            std::snprintf(note, sizeof(note), T("edit.wheel.pose.paste_by_name"), static_cast<int>(paired),
+                          static_cast<int>(unmatched));
+            pasteNote_ = note;
+        }
         out.push_back({Sector(ui::Icon::Pose, "edit.wheel.pose.paste", pasteable,
-                              pasteable ? nullptr : T("edit.wheel.pose.nothing_copied")),
+                              pasteable ? (pasteNote_.empty() ? nullptr : pasteNote_.c_str())
+                                        : T("edit.wheel.pose.nothing_copied")),
                        Submenu::None, kPosePaste});
         out.push_back({Sector(ui::Icon::Delete, "edit.wheel.pose.delete_here", keyedHere,
                               keyedHere ? nullptr : T("edit.wheel.pose.no_key_here")),
                        Submenu::None, kPoseDeleteHere});
+        // A breakdown held at the pointer (EDIT_MODE_ANIMATION_NEXT_PLAN.md
+        // P1), and the pose at the playhead onto the other side (P2): the
+        // selection's, or every bone's with none.
+        out.push_back({Sector(ui::Icon::Curve, "edit.wheel.pose.tween", keyable,
+                              setKeyNote_.empty() ? nullptr : setKeyNote_.c_str()),
+                       Submenu::None, kPoseTween});
+        out.push_back({Sector(ui::Icon::Mirror, "edit.wheel.pose.mirror", keyable,
+                              setKeyNote_.empty() ? nullptr : setKeyNote_.c_str()),
+                       Submenu::None, kPoseMirror});
+        // A foot or a hand held over the timeline's range (K4): a window.
+        out.push_back({Sector(ui::Icon::Pin, "edit.wheel.pose.hold", keyable,
+                              setKeyNote_.empty() ? nullptr : setKeyNote_.c_str()),
+                       Submenu::None, kPoseHold});
         sectors = static_cast<i32>(out.size());
         return;
     }
@@ -358,7 +424,14 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
         aid("edit.wheel.animate.ghosts_2", kAnimateGhosts2, view.ghostPoses == 2);
         aid("edit.wheel.animate.pips", kAnimatePips, view.channelPips);
         aid("edit.wheel.animate.ring", kAnimateRing, view.keyedRing);
+        // A drag on one side keys the other too (K7): off by default.
+        out.push_back({WheelItem{ui::Icon::None, T("edit.wheel.animate.mirror"), true, false, nullptr,
+                                 session->Gizmo().mirrorDrag ? tools::WheelCheck::On : tools::WheelCheck::Off},
+                       Submenu::None, kAnimateMirrorDrag, true});
         sectors = static_cast<i32>(out.size());
+        // More ghosts, their spacing and their style (P5): list rows, the
+        // bar's Show rows again, so no learnt direction moves.
+        AddListRows(edit::AnimateRows(view), out);
         return;
     }
     case Submenu::Repose: {
@@ -396,16 +469,20 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
         static constexpr const char* kSides[] = {"rig.side.left", "rig.side.centre", "rig.side.right"};
         static constexpr wem::RigSide kSideOf[] = {wem::RigSide::Left, wem::RigSide::Centre,
                                                    wem::RigSide::Right};
-        static constexpr const char* kRoles[] = {"rig.role.none",  "rig.role.body",     "rig.role.spine",
-                                                 "rig.role.neck",  "rig.role.head",     "rig.role.clavicle",
-                                                 "rig.role.upper", "rig.role.lower",    "rig.role.hock",
-                                                 "rig.role.end",   "rig.role.toe",      "rig.role.twist",
-                                                 "rig.role.pad",   "rig.role.prop"};
+        // Goal and Pole last: an IK stage's controls, which no file is written
+        // with (EDIT_MODE_ANIMATION_NEXT_PLAN.md K2).
+        static constexpr const char* kRoles[] = {"rig.role.none",  "rig.role.body",  "rig.role.spine",
+                                                 "rig.role.neck",  "rig.role.head",  "rig.role.clavicle",
+                                                 "rig.role.upper", "rig.role.lower", "rig.role.hock",
+                                                 "rig.role.end",   "rig.role.toe",   "rig.role.twist",
+                                                 "rig.role.pad",   "rig.role.prop",  "rig.role.goal",
+                                                 "rig.role.pole"};
+        static_assert(std::size(kRoles) == kRigLimb0 - kRigRole0);
         static constexpr const char* kLimbs[] = {"rig.limb.other", "rig.limb.arm", "rig.limb.leg"};
         static constexpr const char* kPlants[] = {"rig.plant.by_role", "rig.plant.on_ground",
                                                   "rig.plant.always", "rig.plant.free"};
         rigLabels_.clear();
-        rigLabels_.reserve(3 + 14 + 3 + 4);
+        rigLabels_.reserve(3 + std::size(kRoles) + 3 + 4 + 6);
         struct Row {
             u32 id;
             bool on;
@@ -417,12 +494,18 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
         };
         for (u32 i = 0; i < 3; ++i)
             named("edit.wheel.rig.side", kSides[i], kRigSide0 + i, rig.side == kSideOf[i]);
-        for (u32 i = 0; i < 14; ++i)
+        for (u32 i = 0; i < std::size(kRoles); ++i)
             named("edit.wheel.rig.role", kRoles[i], kRigRole0 + i, static_cast<u32>(rig.role) == i);
         for (u32 i = 0; i < 3; ++i)
             named("edit.wheel.rig.limb", kLimbs[i], kRigLimb0 + i, static_cast<u32>(rig.limb) == i);
         for (u32 i = 0; i < 4; ++i)
             named("edit.wheel.rig.plant", kPlants[i], kRigPlant0 + i, static_cast<u32>(rig.plant) == i);
+        if (rig.role == wem::RigRole::Twist) {
+            static constexpr const char* kTwists[] = {"rig.twist.animations", "rig.twist.none", "rig.twist.25",
+                                                      "rig.twist.50", "rig.twist.75", "rig.twist.100"};
+            for (u32 i = 0; i < std::size(kTwists); ++i)
+                named("edit.wheel.rig.twist", kTwists[i], kRigTwist0 + i, rig.twistShare == kTwistShareOf[i]);
+        }
         for (usize i = 0; i < rows.size(); ++i)
             out.push_back({WheelItem{ui::Icon::None, rigLabels_[i].c_str(), true, false, nullptr,
                                      rows[i].on ? tools::WheelCheck::On : tools::WheelCheck::Off},
@@ -444,6 +527,10 @@ void NodeWheel::Run(Submenu from, u32 id) {
     // too: what a sector showed while pointed at is what it does when fired.
     if (edit::ApplyViewCommand(*tree, MenuOf(from), id, session->View(), session->Selection()))
         return;
+    if (from == Submenu::Animate && id == kAnimateMirrorDrag) {
+        session->Gizmo().mirrorDrag = !session->Gizmo().mirrorDrag;
+        return;
+    }
     if (from == Submenu::Create) {
         if (id == kCreateCameraFromView)
             overlay_.CreateCameraFromView();
@@ -473,8 +560,10 @@ void NodeWheel::Run(Submenu from, u32 id) {
             session->Commit(edit::SetRig(model, nodes, edit::RigField::Role, id - kRigRole0));
         } else if (id < kRigPlant0) {
             session->Commit(edit::SetRig(model, nodes, edit::RigField::Limb, id - kRigLimb0));
-        } else if (id < kRigCommandCount) {
+        } else if (id < kRigTwist0) {
             session->Commit(edit::SetRig(model, nodes, edit::RigField::Plant, id - kRigPlant0));
+        } else if (id < kRigCommandCount) {
+            session->Commit(edit::SetTwistShare(model, nodes, kTwistShareOf[id - kRigTwist0]));
         }
         return;
     }
@@ -493,17 +582,26 @@ void NodeWheel::Run(Submenu from, u32 id) {
         case kPoseCopy:
             poseCopy_ = edit::PoseCopy{edit::PoseNodes(document, model, when),
                                        session->Selection().Nodes()};
+            poseNames_.clear();
+            for (const u32 node : poseCopy_.nodes)
+                poseNames_.push_back(node < session->Nodes()->size() ? session->Nodes()->nodes[node].name
+                                                                     : std::string());
             poseSession_ = session;
             poseModel_ = model;
             poseNumbering_ = session->Numbering();
             return;
         case kPosePaste:
             // Copy Key with the clipboard for its source (§10.7): the same
-            // write, the same two rules, one entry.
-            if (CanPastePose(*session))
+            // write, the same two rules, one entry. From another rig, the
+            // nodes paired by name, keyed as a saved pose is (P3).
+            if (SameRigCopy(*session))
                 session->Commit(edit::CreateKeys(document, model, timeline.clip, poseCopy_.nodes,
                                                  timeline.filter, timeline.ms, poseCopy_.pose,
                                                  edit::PoseNodes(document, model, when)));
+            else if (CanPastePose(*session))
+                session->Commit(edit::ApplyPose(document, model, timeline.clip, timeline.ms,
+                                                PairedByName(poseCopy_, poseNames_, *session->Nodes(), nullptr), {},
+                                                1.0f, std::nullopt));
             return;
         case kPoseDeleteHere: {
             const u32 at = timeline.ms;
@@ -514,6 +612,16 @@ void NodeWheel::Run(Submenu from, u32 id) {
                 session->Commit(edit::EraseKeys(document, model, timeline.clip, keys));
             return;
         }
+        case kPoseTween:
+            ctx_.tweenRequested = true;
+            return;
+        case kPoseMirror:
+            session->Commit(
+                edit::MirrorPoseAt(document, model, timeline.clip, timeline.ms, session->Selection().Nodes()));
+            return;
+        case kPoseHold:
+            ctx_.holdRequested = true;
+            return;
         case kPoseCommandCount:
             return;
         }

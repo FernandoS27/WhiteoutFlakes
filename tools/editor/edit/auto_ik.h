@@ -25,7 +25,6 @@
 #include "edit/anim_edits.h"
 #include "edit/anim_sample.h"
 #include "edit/edit_session.h"
-#include "edit/skin_edits.h"
 #include "edit/transform_options.h"
 #include <whiteout/models/wem/rigging/ik.h>
 #include <whiteout/models/wem/rigging/limbs.h>
@@ -74,6 +73,10 @@ AutoIkAction ActionOf(const wem::NodeTree& tree, u32 node, TransformTool tool);
 /// that joint has a gesture under @p tool; otherwise @p node.
 u32 IkStandIn(const wem::NodeTree& tree, u32 node, TransformTool tool);
 
+/// The rig's height at rest: its joints' extent up +Z. What a tolerance that
+/// should not depend on the model's scale is a share of.
+f32 RigHeight(const wem::NodeTree& tree);
+
 /// A chain's length: 1 to 8, PageUp and PageDown.
 inline constexpr u32 kChainLengthMin = 1;
 inline constexpr u32 kChainLengthMax = 8;
@@ -115,6 +118,19 @@ struct AutoIkDrag {
     /// End's world rotation in place of the one it had at the press.
     std::optional<Vector3f> pole;
     std::optional<Quaternion> endOrientation;
+    /// Per node, the share of its End's twist a forearm twist bone takes
+    /// (EDIT_MODE_ANIMATION_NEXT_PLAN.md K5, `TwistShares`): set by the caller
+    /// after planning. Empty, or all 0: no twist bone is keyed.
+    std::vector<f32> twistShares;
+    /// Foot roll (K6): the world point a leg's End turns about. A Reach with
+    /// one takes the drag's whole delta, turn and all, and with @ref holdToes
+    /// its Toe keeps its world rotation.
+    std::optional<Vector3f> pivot;
+    bool holdToes = false;
+    /// Heads whose world rotation is put back once what they hang from has
+    /// moved (K7): one planted Always under the Body or a chain, or one
+    /// selected with a Body.
+    std::vector<u32> turnHolds;
 };
 
 /**
@@ -132,7 +148,24 @@ struct AutoIkDrag {
  */
 AutoIkDrag PlanAutoIk(const wem::Document& document, u32 model, std::span<const u32> nodes,
                       u32 primary, TransformTool tool, u32 chainLength, const PoseTime& when,
-                      bool atPress);
+                      bool atPress, bool mirrored = false);
+
+/// Mirror Drag (K7): each Reach's or Swivel's limb's partner across the
+/// figure, which takes the drag seen across its plane at the press — the
+/// plane of the hips, else the shoulders, at @p press.
+void AddMirroredLimbs(const wem::Document& document, u32 model, AutoIkDrag& drag, const NodePose& press);
+
+/// A drag's world @p delta seen across the plane of unit normal @p across: its
+/// step reflected, its turn about the reflected axis the other way round.
+Matrix44f MirroredDelta(const Matrix44f& delta, const Vector3f& across);
+
+/// The figure's plane at @p pose, as `MirrorNormalOf` reads the pending repose.
+Vector3f MirrorNormalAt(const wem::Document& document, u32 model, const NodePose& pose);
+
+/// Foot roll (K6): @p drag, a Rotate on the leg's End @p end, made a Reach
+/// that turns it about the world point @p pivot, holding its Toe's world
+/// rotation with @p holdToes. False, unchanged, when @p end closes no limb.
+bool PlanFootRoll(const wem::NodeTree& tree, AutoIkDrag& drag, u32 end, const Vector3f& pivot, bool holdToes);
 
 /// Every node @p drag can write a key on: what the live mesh follows and what
 /// the key gates check.
@@ -154,96 +187,6 @@ std::vector<u32> AutoIkNodes(const wem::NodeTree& tree, const AutoIkDrag& drag);
  */
 bool ApplyAutoIk(wem::Document& document, u32 model, const KeyDrag& keys, const AutoIkDrag& drag,
                  const Matrix44f& delta, u32 blendMs = 0, bool* reached = nullptr);
-
-// ---- Reposing's drags (EDIT_MODE_REPOSING_DESIGN.md §4) ----------------------------
-//
-// §4's table over the pending repose instead of a clip — the plan and the
-// solve are Animations' own, so a press on a chain does here what it does
-// there — with two changes: the Body may move, and a node in no chain moves
-// itself. Nothing is refused. The press is the pose the preview draws; an IK
-// move is Auto IK's solve writing turns into it — an IK chain never stretches
-// a bone — and the Body's step is the one translation it writes. A free move
-// is the translation half of the node's own delta.
-
-/// What a press does in Reposing: what the plate names before it.
-enum class ReposeAction : u8 { Reach, Swivel, Body, Chain, Free, Turn };
-
-/// Whether @p node is part of a chain, so a press on it solves as it does in
-/// Animations: it carries one of the ten roles that solve (Q4) — Body, Spine,
-/// Neck, Head, Clavicle, Upper, Lower, Hock, End, Toe — or it is a link of a
-/// run of joints the record names no part of (a finger, a plume, a twist bone
-/// a limb runs through): one with a joint under it, or the one joint its
-/// parent goes on with. A Pad, a Prop, a joint alone beside its siblings and
-/// every node that is not a joint move freely.
-bool InChain(const wem::NodeTree& tree, u32 node);
-
-struct ReposeDrag {
-    /// Auto IK's plan, when a role solves the press; `Fk` otherwise.
-    AutoIkDrag plan;
-    /// Move with nothing to solve: each topmost selected node steps itself.
-    bool free = false;
-    /// Rotate with nothing to solve: each turns about its own pivot.
-    bool turn = false;
-    /// Free and turn: the topmost selected nodes, and per one the mirror
-    /// partner that takes its step or its turn reflected — `kInvalidNode` for
-    /// none, and for one the drag already moves or that carries a mover.
-    std::vector<u32> movers;
-    std::vector<u32> partners;
-    /// The normal of the plane a free move or turn is reflected across (§0 row 11).
-    Vector3f across{0, 1, 0};
-    /// The pose the press stood in: every frame replays from it.
-    NodePose press;
-    /// Every node the drag writes, with its delta and source at the press.
-    std::vector<u32> nodes;
-    std::vector<wem::PoseDelta> deltas;
-    std::vector<wem::TPoseSource> sources;
-
-    ReposeAction action() const;
-    bool active() const { return free || turn || plan.action != AutoIkAction::Fk; }
-};
-
-/**
- * @brief What a press on @p nodes (the selection, @p primary its primary)
- *        does to @p model's pending repose under @p tool. Never refuses.
- *
- * With @p autoIk off, Move is free and Rotate turns, for every topmost selected
- * node. With it on and every one of them in a chain (`InChain`), Animations'
- * plan answers (`PlanAutoIk`) — the Body's move included, and every End or
- * Body picked under them held — and an FK answer, or a chain with nothing
- * above it to turn, is free as well.
- * @p mirrored takes a reaching or swivelling limb's partner along, and a free
- * mover's or turner's; a chain and the Body have none. @p atPress takes the
- * pose, the plants, the riders a moved host carries and the press's deltas;
- * without it the plan is cheap enough to ask every frame, for the plate.
- */
-ReposeDrag PlanReposeIk(const wem::Document& document, u32 model, std::span<const u32> nodes, u32 primary,
-                        TransformTool tool, u32 chainLength, bool autoIk, bool mirrored, bool atPress);
-
-/// One frame of @p drag from its press: @p delta is the drag's total world
-/// delta in document space, as `ApplyAutoIk` takes it. False, with the press
-/// restored, when the drag's own solve refuses.
-bool ApplyReposeIk(wem::Document& document, u32 model, const ReposeDrag& drag, const Matrix44f& delta);
-
-/// A gesture over the pending repose: the plan, and the capture its one entry
-/// is made from.
-struct ReposeGesture {
-    ReposeDrag drag;
-    SkinSetupCapture capture;
-};
-
-/**
- * @brief The press. With no slot yet the capture takes the pose list and every
- *        node and the slot is made (§0 row 7), so the gesture's entry takes it
- *        away again on undo; otherwise it takes the nodes the drag writes.
- *
- * Inactive, and nothing written, when @p tool is neither Move nor Rotate.
- */
-ReposeGesture BeginReposeGesture(wem::Document& document, u32 model, std::span<const u32> nodes, u32 primary,
-                                 TransformTool tool, u32 chainLength, bool autoIk, bool mirrored);
-
-/// The release: the one entry. Empty, with the press put back, when every
-/// delta the gesture writes is where the press found it.
-SkinSetupEdit EndReposeGesture(wem::Document& document, u32 model, ReposeGesture& gesture);
 
 // ---- The keying the solves write through -------------------------------------------
 

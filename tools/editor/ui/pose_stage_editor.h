@@ -42,6 +42,9 @@ private:
     wem::PoseStage draft_;
     u32 draftStage_ = ~0u;
     bool draftEditing_ = false;
+    /// *Add IK from rig* fits each new goal to every animation at once
+    /// (EDIT_MODE_ANIMATION_NEXT_PLAN.md K3).
+    bool fitOnAdd_ = true;
 };
 
 } // namespace whiteout::flakes

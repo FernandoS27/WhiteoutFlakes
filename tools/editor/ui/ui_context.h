@@ -14,6 +14,8 @@
 #include "ui/live_tint.h"
 #include "whiteout/flakes/types.h"
 
+#include <vector>
+
 namespace whiteout::flakes {
 
 namespace edit {
@@ -53,6 +55,12 @@ struct UiContext {
     bool createKeyRequested = false;
     /// The same window wanted open as Multicopy Keys, by the timeline or its menu.
     bool multicopyKeysRequested = false;
+    /// A held Tween wanted (EDIT_MODE_ANIMATION_NEXT_PLAN.md P1): raised by its
+    /// key and the wheel's `Pose ▸`, consumed by the node overlay, which runs it.
+    bool tweenRequested = false;
+    /// Hold in Place's window wanted (K4): raised by the wheel's `Pose ▸` and
+    /// the keys' menu, opened by the Animations panel.
+    bool holdRequested = false;
     /// Copy and Paste in Nodes and in Mesh, by their keys or the wheel:
     /// ViewerUI copies and pastes, asking first when what comes from another
     /// model brings materials or bones, and says what it did.
@@ -67,6 +75,14 @@ struct UiContext {
     /// While Create Key is up, the pose it would paste. The node overlay draws
     /// it as a ghost of the selection's subtree, a frame later.
     const edit::NodePose* createKeySource = nullptr;
+    /// The nodes that ghost stands for when not the selection: a saved pose's,
+    /// while its row in the Animations panel is hovered
+    /// (EDIT_MODE_ANIMATION_NEXT_PLAN.md P3). Their subtrees are drawn.
+    const std::vector<u32>* createKeyNodes = nullptr;
+    /// A dope sheet row asked for the Curve Editor on its channel
+    /// (EDIT_MODE_ANIMATION_NEXT_PLAN.md T3); ~0 for none. Consumed by ViewerUI,
+    /// which holds the editor.
+    u32 curveChannelRequested = ~0u;
     /// A go-to button (ui::GoToButton) was pressed: the object to open in its
     /// own workspace. Raised by any panel and carried out by ViewerUI as the
     /// next frame starts, so a panel is never torn down under its own click.

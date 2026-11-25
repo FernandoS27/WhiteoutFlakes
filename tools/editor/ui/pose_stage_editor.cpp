@@ -5,14 +5,20 @@
 #include "edit/edit_session.h"
 #include "edit/pose_stage_edits.h"
 #include "edit/game_stage_preview.h"
+#include "edit/anim_edits.h"
+#include "edit/ik_goals.h"
+#include "edit/rig_edits.h"
 #include "localization.h"
 #include "ui/ui_context.h"
+
+#include <whiteout/models/wem/nodes/presence.h>
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
 #include <algorithm>
 #include <cstdio>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -160,9 +166,32 @@ void PoseStageEditor::BuildList(edit::EditSession& session) {
     ImGui::EndDisabled();
     Tip(picked.empty() ? "stages.add.none" : "stages.add.tip");
     ImGui::SameLine();
-    if (ImGui::Button(T("stages.ik_from_rig")))
-        session.Commit(edit::AddIkFromRig(document, model, T("stages.goal")));
+    if (ImGui::Button(T("stages.ik_from_rig"))) {
+        // Fitted at once, a new goal plays what each animation shows instead of
+        // pulling the limb to rest (EDIT_MODE_ANIMATION_NEXT_PLAN.md K3).
+        std::vector<u32> had;
+        for (const wem::PoseStage& stage : document.models[model].poseStages)
+            had.push_back(stage.id);
+        session.BeginGroup(T("stages.ik_from_rig"));
+        if (session.Commit(edit::AddIkFromRig(document, model, T("stages.goal"))) && fitOnAdd_) {
+            std::vector<u32> made;
+            const std::vector<wem::PoseStage>& stages = document.models[model].poseStages;
+            for (u32 s = 0; s < stages.size(); ++s)
+                if (std::find(had.begin(), had.end(), stages[s].id) == had.end())
+                    made.push_back(s);
+            std::vector<u32> clips;
+            for (u32 c = 0; c < document.clips.size(); ++c)
+                if (edit::IsModelClip(document, model, c) && !edit::IsGlobalLoop(document.clips[c]))
+                    clips.push_back(c);
+            if (!made.empty() && !clips.empty())
+                session.Commit(edit::FitIkGoals(document, model, made, clips, {}));
+        }
+        session.EndGroup();
+    }
     Tip("stages.ik_from_rig.tip");
+    ImGui::SameLine();
+    ImGui::Checkbox(T("stages.ik_from_rig.fit"), &fitOnAdd_);
+    Tip("stages.ik_from_rig.fit.tip");
 }
 
 void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
@@ -239,6 +268,50 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
             commit();
         Note("stages.host_physics");
         break;
+    case wem::StageKind::LimbIk: {
+        if (ImGui::Checkbox(T("stages.orient"), &stage.orient))
+            commit();
+        Tip("stages.orient.tip");
+        // Its goal fitted to every animation, or the stage baked into keys in
+        // each of them (K3). The Animations panel's IK section picks clips.
+        {
+            std::vector<u32> clips;
+            for (u32 c = 0; c < document.clips.size(); ++c)
+                if (edit::IsModelClip(document, model, c) && !edit::IsGlobalLoop(document.clips[c]))
+                    clips.push_back(c);
+            const u32 one[] = {index};
+            ImGui::BeginDisabled(clips.empty());
+            if (ImGui::Button(T("ik.fit")))
+                session.Commit(edit::FitIkGoals(document, model, one, clips, {}));
+            Tip("ik.fit.tip");
+            ImGui::SameLine();
+            if (ImGui::Button(T("ik.bake")))
+                session.Commit(edit::BakeIkToBones(document, model, one, clips, {}));
+            Tip("ik.bake.tip");
+            ImGui::EndDisabled();
+        }
+        // A goal or pole made before the rig had a role for it is a plain
+        // helper, and goes into every exported file (EDIT_MODE_ANIMATION_NEXT_PLAN.md K2).
+        const auto plain = [&](usize t) {
+            return t < stage.targets.size() && stage.targets[t] < tree.size() &&
+                   !wem::IsAuthoringNode(tree.nodes[stage.targets[t]]);
+        };
+        if (plain(0) || plain(1)) {
+            Note("stages.goal_written");
+            if (ImGui::Button(T("stages.goal_written.fix"))) {
+                wem::Model& owner = document.models[model];
+                session.BeginGroup(T("stages.goal_written.fix"));
+                for (usize t = 0; t < 2; ++t)
+                    if (plain(t))
+                        session.Commit(edit::SetRig(owner, std::span<const u32>(&stage.targets[t], 1),
+                                                    edit::RigField::Role,
+                                                    static_cast<u32>(t == 0 ? wem::RigRole::Goal : wem::RigRole::Pole)));
+                session.EndGroup();
+            }
+            Tip("stages.goal_written.fix.tip");
+        }
+        break;
+    }
     default:
         break;
     }

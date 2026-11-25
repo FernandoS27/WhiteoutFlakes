@@ -2661,6 +2661,20 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/anim_trail.cpp
     tools/editor/edit/auto_ik.cpp
     tools/editor/edit/anim_pose.cpp
+    # The timeline's play range, and Tween (EDIT_MODE_ANIMATION_NEXT_PLAN.md T1, P1).
+    tools/editor/edit/timeline_range.cpp
+    tools/editor/edit/anim_tween.cpp
+    # IK goals fitted to animations, baked back, and held in place (K3, K4).
+    tools/editor/edit/ik_goals.cpp
+    tools/editor/edit/ik_hold.cpp
+    # Twist bones' shares and the foot's roll pivots (K5, K6).
+    tools/editor/edit/twist_shares.cpp
+    tools/editor/edit/foot_pivots.cpp
+    # Ghost poses drawn as the mesh's outline (P5), and the pose library (P3).
+    tools/editor/edit/ghost_outline.cpp
+    tools/editor/edit/pose_library.cpp
+    # The dope sheet's rows (T3).
+    tools/editor/edit/dope_rows.cpp
     tools/editor/edit/node_create.cpp
     # File ▸ New: what a model made from nothing holds (EDIT_MODE_DESIGN.md §1.3).
     tools/editor/edit/model_create.cpp

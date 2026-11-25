@@ -50,7 +50,9 @@ void RedoEdit(wem::NodeTree& tree, const EditStep& edit) {
 bool DrawsNothing(const EditStep& edit) {
     if (const auto* rest = std::get_if<NodeRestEdit>(&edit.kind))
         return rest->drawsNothing;
-    return std::holds_alternative<PortraitCameraEdit>(edit.kind);
+    // A saved pose is the editor's alone: nothing drawn reads it.
+    return std::holds_alternative<PortraitCameraEdit>(edit.kind) ||
+           std::holds_alternative<PoseLibraryEdit>(edit.kind);
 }
 
 bool PhysicsDrawsNothing(const EditStep& edit) {
@@ -101,6 +103,7 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const AnimTransferEdit&) { return false; },
                           [](const TrackSetEdit&) { return false; },
                           [](const StageEdit&) { return false; },
+                          [](const PoseLibraryEdit&) { return false; },
                           [](const PhysicsEdit&) { return false; },
                           // Make Portrait Camera trades two cameras' numbers.
                           [](const SceneImageEdit& scene) { return scene.renumbersNodes; },
@@ -156,6 +159,7 @@ bool RenumbersMaterials(const EditStep& edit) {
                           [](const AnimTransferEdit&) { return false; },
                           [](const TrackSetEdit&) { return false; },
                           [](const StageEdit&) { return false; },
+                          [](const PoseLibraryEdit&) { return false; },
                           [](const PhysicsEdit&) { return false; },
                           // A merge appends slots and textures, and its undo pops them.
                           [](const SceneImageEdit& scene) { return scene.addsMaterials; },
@@ -207,6 +211,7 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const AnimTransferEdit&) { return true; },
                           [](const TrackSetEdit&) { return false; },
                           [](const StageEdit&) { return false; },
+                          [](const PoseLibraryEdit&) { return false; },
                           [](const PhysicsEdit&) { return false; },
                           // A merge's loops, a frame loop a rescale or a placement made.
                           [](const SceneImageEdit& scene) { return scene.addsClips; },
@@ -257,6 +262,7 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const AnimTransferEdit&) { return false; },
                           [](const TrackSetEdit&) { return false; },
                           [](const StageEdit&) { return false; },
+                          [](const PoseLibraryEdit&) { return false; },
                           [](const PhysicsEdit&) { return false; },
                           // A merge appends meshes; its undo takes them away.
                           [](const SceneImageEdit& scene) { return scene.addsMeshes; },
@@ -329,6 +335,7 @@ std::vector<u32> SkinMeshesOf(const EditStep& edit) {
                           [](const AnimTransferEdit&) { return std::vector<u32>{}; },
                           [](const TrackSetEdit&) { return std::vector<u32>{}; },
                           [](const StageEdit&) { return std::vector<u32>{}; },
+                          [](const PoseLibraryEdit&) { return std::vector<u32>{}; },
                           [](const PhysicsEdit&) { return std::vector<u32>{}; },
                           // The rebuild carries them: every vertex they reach moved.
                           [](const SceneImageEdit&) { return std::vector<u32>{}; },
@@ -387,6 +394,7 @@ std::vector<u32> ReshapesMeshes(const EditStep& edit) {
                           [](const AnimTransferEdit&) { return std::vector<u32>{}; },
                           [](const TrackSetEdit&) { return std::vector<u32>{}; },
                           [](const StageEdit&) { return std::vector<u32>{}; },
+                          [](const PoseLibraryEdit&) { return std::vector<u32>{}; },
                           // *Make cloth* adds a cage to a mesh.
                           [](const PhysicsEdit& physics) {
                               std::vector<u32> meshes;
@@ -571,6 +579,7 @@ StepTouch Summarize(const EditStep& step, const wem::Document& document, u32 mod
             },
             [&](const AnimTransferEdit&) { touch.kind = "animation transfer"; },
             [&](const TrackSetEdit&) { touch.kind = "track sets"; },
+            [&](const PoseLibraryEdit&) { touch.kind = "saved poses"; },
             [&](const StageEdit& e) {
                 touch.kind = "pose stages";
                 if (e.before.keepsClips && e.after.keepsClips)

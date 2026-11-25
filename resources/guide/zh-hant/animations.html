@@ -359,12 +359,28 @@
       <tr><td><span class="ui">多重複製關鍵影格</span></td><td>把所選節點在某一時間的姿勢一次複製到多處：每個勾選動畫的開頭、結尾或自選的時間。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">自動 IK</span></td><td>自動 IK：移動以手或腳伸及、擺動膝或肘，並在著地的腳保持不動時移動身體；旋轉會轉動身體。其他節點以鏈伸及：PgUp 與 PgDn 設定其長度。</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">混合</span></td><td>混合 ± 毫秒：拖曳關鍵影格會漸變到播放頭前後此範圍內的關鍵影格。0 只設定播放頭處的關鍵影格。</td><td></td></tr>
+      <tr><td><span class="ui">整個動畫</span></td><td>在整個動畫上混合：放開時，拖曳的改變會套用到所移動骨骼的每個關鍵影格，且著地的腳在每一格都保持不動。向下拖曳此欄位可改為以毫秒計的範圍。</td><td></td></tr>
+      <tr><td><span class="ui">補間</span></td><td>中間姿勢：在播放頭處為所選物件設定關鍵影格，位於其前一關鍵影格到後一關鍵影格之間的某個比例。按其快速鍵可在指標處持續調整，左右移動設定比例。</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">鏡像拖曳</span></td><td>位於輪盤的<span class="ui">動畫</span>圈。開啟時，在檢視中的拖曳也會以鏡像方式套用到骨架的另一側：用<span class="ui">自動 IK</span>移動左腳，右腳就會移到鏡像的位置；旋轉一根骨骼，另一側與它成對的骨骼就會往鏡像方向旋轉。</td><td class="keys"><kbd>Shift</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td>腳上的三個點</td><td>開啟<span class="ui">自動 IK</span>並使用<span class="ui">旋轉</span>時，所選的腳會在腳底顯示三個點：腳跟、腳掌與腳尖。按一下其中一個，之後旋轉這隻腳就會繞著那個點滾動，腿也隨之跟上；繞腳掌滾動時，腳趾會保持自己的轉向。再按一下已選的點，就恢復繞腳踝轉動。</td><td></td></tr>
+      <tr><td>膝蓋或手肘旁的點</td><td>開啟<span class="ui">自動 IK</span>並使用<span class="ui">移動</span>時，所選的手或腳會在其膝蓋或手肘彎曲的那一側顯示一個點。拖曳這個點，關節就會繞著從髖部或肩膀到手或腳的連線擺動，而手或腳維持在原位。若肢體的 IK 階段帶有極向量，就不會顯示這個點：請改為移動極向量。</td><td></td></tr>
       <tr><td><span class="ui">播放</span></td><td>播放動畫，以及停止播放。</td><td class="keys"><kbd>/</kbd></td></tr>
+      <tr><td><span class="ui">播放速度</span></td><td>時間軸的播放速度：四分之一、一半、模型自身速度或兩倍。粒子、條帶和全域循環隨之放慢。不會儲存，每次工作階段從 1× 開始。</td><td></td></tr>
       <tr><td><span class="ui">後退一步</span><br><span class="ui">前進一步</span></td><td>沿時間軸後退一步、前進一步。</td><td class="keys"><kbd>,</kbd> <kbd>.</kbd></td></tr>
       <tr><td><span class="ui">上一個關鍵影格</span><br><span class="ui">下一個關鍵影格</span></td><td>移到目前顯示內容的上一個關鍵影格，以及下一個關鍵影格。</td><td class="keys"><kbd>&lt;</kbd> <kbd>&gt;</kbd></td></tr>
       <tr><td><span class="ui">移至開頭</span><br><span class="ui">移至結尾</span></td><td>移到動畫的第一個時刻和最後一個時刻。</td><td class="keys"><kbd>Home</kbd><br><kbd>End</kbd></td></tr>
+      <tr><td><span class="ui">以所選關鍵影格設定範圍</span><br><span class="ui">清除範圍</span></td><td>播放在範圍內循環，「原地保持」「擬合」和「烘焙」都讀取它。在標尺上按住 Alt 拖曳可劃出新範圍，拖曳控點移動一端，雙擊色帶清除。</td><td></td></tr>
+      <tr><td><span class="ui">階梯</span></td><td>逐個姿勢：視圖保持每個關鍵影格的姿勢直到下一個關鍵影格，中間沒有過渡。只改變畫面；曲線和所有匯出檔案保持不變。</td><td class="keys"><kbd>Shift</kbd>+<kbd>P</kbd></td></tr>
       <tr><td>在關鍵影格上按右鍵</td><td><span class="ui">刪除關鍵影格</span>、<span class="ui">複製關鍵影格</span>、<span class="ui">關鍵影格屬性</span>、<span class="ui">控制器</span>與<span class="ui">篩選器</span>。關鍵影格在軌道上選取，沿著軌道拖曳就能在時間上移動它們。</td><td class="keys"><kbd>Del</kbd></td></tr>
+      <tr><td><span class="ui">原地保持</span></td><td>選取一隻手或一隻腳，然後在標尺上設定範圍，或選取一些關鍵影格：這時其中第一個與最後一個就是範圍的兩端。在整個範圍內，手或腳會停在播放頭處所在的位置：它上方的肢體會在範圍內的每個關鍵影格時間設定關鍵影格，並在兩端緩入緩出。它可從關鍵影格的右鍵選單開啟，也可從輪盤的<span class="ui">姿勢</span>圈開啟。</td><td></td></tr>
+      <tr><td><span class="ui">攝影表</span></td><td>向上拖曳以顯示攝影表：每個節點一列，每列可展開為其軌道。按兩下恢復軌道列。 在攝影表中，按一下節點的名稱可選取該節點，按一下它的箭頭可為它的每條軌道展開一列；最上方的<span class="ui">所有關鍵影格</span>這一列包含所有關鍵影格。在各列上拖曳出一個方框可選取關鍵影格，橫向拖曳關鍵影格可移動它們。標尺上位於第一個與最後一個所選關鍵影格的括號，能以另一個括號為基準拉伸它們的時間。軌道的右鍵選單可在<span class="ui">曲線編輯器</span>中開啟它。</td><td></td></tr>
+      <tr><td><span class="ui">新增 IK 目標</span></td><td>為此肢體新增肢體 IK 階段，目標位於手或腳並擬合到每個動畫，因此在移動目標之前不會有任何變化。目標不會寫入匯出檔案。</td><td></td></tr>
+      <tr><td><span class="ui">目標對齊肢體</span><br><span class="ui">肢體對齊目標</span></td><td>在播放頭處把目標鍵到肢體關鍵影格中手或腳所在的位置。 在播放頭處把肢體關節鍵到目標所決定的位置。</td><td></td></tr>
+      <tr><td><span class="ui">從此處切換到 IK</span><br><span class="ui">從此處切換到關鍵影格</span></td><td>從播放頭起，將肢體交給 IK 或交回關鍵影格而不跳變：先對齊，再在一毫秒內切換權重。</td><td></td></tr>
+      <tr><td><span class="ui">擬合到動畫</span><br><span class="ui">烘焙為關鍵影格</span></td><td>在每個動畫中把目標（和極向量）鍵到肢體已在的位置，使該階段播放的就是動畫所示。 在每個動畫中把該階段播放的結果鍵到肢體關節上，並將其權重關閉，使關鍵影格生效。</td><td></td></tr>
+      <tr><td><span class="ui">儲存姿勢</span><br><span class="ui">姿勢</span></td><td>依名稱儲存播放頭處的姿勢：所選物件的，或整個綁定的。 按一下以在播放頭處設定此姿勢：作用於所選物件；未選擇時作用於它包含的每個節點。按右鍵可重新命名或刪除。</td><td></td></tr>
       <tr><td><span class="ui">序列</span></td><td>建立、複製、反轉和刪除模型的動畫與全域循環，並編輯其名稱、長度與選項</td><td></td></tr>
+      <tr><td><span class="ui">無縫循環</span><br><span class="ui">錯開半個週期</span></td><td>讓每個所選動畫循環：最後的姿勢設為第一個姿勢，結尾前的關鍵影格向其平滑過渡。 一側有關鍵影格的骨骼延後半個動畫播放，越過結尾回到開頭：一條腿的步伐變成另一條腿的。</td><td></td></tr>
       <tr><td><span class="ui">曲線編輯器</span></td><td>編輯動畫的曲線：節點、材質與幾何體的每一條軌道</td><td></td></tr>
       <tr><td><span class="ui">TVAnim 編輯器</span></td><td>紋理動畫編輯器：隨時間平移、旋轉和縮放圖層的 UV</td><td></td></tr>
       <tr><td><span class="ui">精簡關鍵影格</span></td><td>減少關鍵影格，同時模型所畫的東西移動不超過你設定的容差：工坊中的精簡關鍵影格，套用前可預覽。</td><td></td></tr>
@@ -380,6 +396,7 @@
   <li><strong><span class="ui">吸附</span>。</strong>將拖曳時間與移動關鍵影格對齊到此步長（拖曳時按住 Ctrl 反轉）。</li>
   <li><strong><span class="ui">循環</span>。</strong>循環播放動畫，無論它在遊戲中是否循環。</li>
   <li><strong>檢視繪製的輔助顯示。</strong>輪盤的<span class="ui">動畫</span>圈可為所選節點開啟<span class="ui">運動軌跡</span>，以及幻影姿勢。</li>
+  <li><strong><span class="ui">幻影姿勢</span></strong>，與<span class="ui">運動軌跡</span>、<span class="ui">通道標記</span>和<span class="ui">關鍵影格環</span>一起位於<a href="navigation.html#menu-modes">檢視列</a>的第三塊標牌上：在播放頭兩側各顯示最多四個淡色姿勢。<span class="ui">幻影位置</span>：幻影姿勢的位置：在所選物件的關鍵影格上，或相隔固定影格數。一影格即時間軸的步長：依其影格率的一影格，或以秒計時的吸附步長。<span class="ui">幻影樣式</span>：骨骼繪製每個幻影的骨骼連線。輪廓繪製所選物件帶動的網格的邊，處於該幻影的姿勢。</li>
 </ul>
 
 <h2 id="work">工作流程</h2>

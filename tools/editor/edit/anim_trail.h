@@ -72,5 +72,9 @@ struct GhostTimes {
     bool operator==(const GhostTimes&) const = default;
 };
 GhostTimes GhostTimesAround(std::span<const TrackColumn> columns, u32 ms, u32 count);
+/// The same at a fixed spacing (EDIT_MODE_ANIMATION_NEXT_PLAN.md P5): every
+/// @p stepMs from @p ms, rounded to the millisecond, nearest first, at most
+/// @p count each way, none before 0 or past @p durationMs.
+GhostTimes GhostTimesStepped(u32 ms, f32 stepMs, u32 count, u32 durationMs);
 
 } // namespace whiteout::flakes::edit
