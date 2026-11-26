@@ -10,7 +10,9 @@ the same BSD-3-Clause license as this project. WhiteoutLib's own third-party
 components are listed in
 [`externals/WhiteoutLib/THIRD-PARTY-NOTICES.md`](externals/WhiteoutLib/THIRD-PARTY-NOTICES.md);
 zlib-ng, which it links, is repeated here because it ends up in every
-WhiteoutFlakes binary.
+WhiteoutFlakes binary. The viewer also ships **CornSyrup**'s library
+(`externals/CornsyrupLib`), by the same author under the MIT license in
+[`externals/CornsyrupLib/LICENSE`](externals/CornsyrupLib/LICENSE).
 
 ## Summary
 
@@ -31,6 +33,8 @@ WhiteoutFlakes binary.
 | libSatsuma | `WhiteoutFlakesConvert` (retopology) | MIT |
 | LEMON | `WhiteoutFlakesConvert` (via libSatsuma) | BSL-1.0 |
 | libTimekeeper | `WhiteoutFlakesConvert` (via libSatsuma) | MIT |
+| libtheora | `WhiteoutFlakesConvert` (video layers), `WDX_ENABLE_THEORA` | BSD-3-Clause |
+| libogg | `WhiteoutFlakesConvert` (via libtheora) | BSD-3-Clause |
 | cpp-httplib | viewer (MCP server), `WDX_ENABLE_MCP` | MIT |
 | Lua | viewer (MCP server's `script_run`), `WDX_ENABLE_LUA` | MIT |
 | Tracy Profiler | optional, `WDX_ENABLE_TRACY` | BSD-3-Clause |
@@ -685,6 +689,97 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+---
+
+## libtheora
+
+Writes the Theora video (`.ogv`) a StarCraft II video layer plays, for a
+Warcraft III texture sequence the `.m3` export carries, and reads it back for
+the viewer's playback, in the conversion tool (`WhiteoutFlakesConvert`).
+Fetched at build time via CMake FetchContent (`WDX_ENABLE_THEORA`, v1.2.0,
+commit `8e480873`) and compiled from its C sources.
+
+- **Repository:** <https://github.com/xiph/theora>
+- **Author:** Xiph.Org Foundation
+- **License:** BSD-3-Clause
+
+### License Text
+
+```
+Copyright (C) 2002-2009 Xiph.org Foundation
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+- Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+- Neither the name of the Xiph.org Foundation nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE FOUNDATION
+OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+---
+
+## libogg
+
+The Ogg container libtheora's streams are framed in. Fetched with it
+(`WDX_ENABLE_THEORA`, v1.3.6, commit `be05b13e`).
+
+- **Repository:** <https://github.com/xiph/ogg>
+- **Author:** Xiph.Org Foundation
+- **License:** BSD-3-Clause
+
+### License Text
+
+```
+Copyright (c) 2002, Xiph.org Foundation
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+- Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+- Neither the name of the Xiph.org Foundation nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE FOUNDATION
+OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ---
