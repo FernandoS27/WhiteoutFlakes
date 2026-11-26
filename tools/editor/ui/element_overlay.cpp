@@ -353,6 +353,8 @@ void ElementOverlay::Build() {
         afterSettle_ = nullptr;
         run();
     }
+    // And a shape Create just made, once there is a view of it to select in.
+    SelectMadeWhenReady(*session);
     // Applied, cancelled or settled from anywhere: the lattice goes with it.
     if (latticeOpen_ && !LatticeAlive(*session))
         CloseLattice();
@@ -2555,8 +2557,22 @@ void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
     // selection and the pointer is usually right there, so on the overlay's own
     // list the one line telling you what to click was drawn underneath the box
     // -- and the box is the thing you can move.
-    ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr(edit::StepKey(draft_)),
+    // Create's drag says what letting go does.
+    ImDrawList* fg = ImGui::GetForegroundDrawList();
+    const bool shape = draft_.tool == edit::ToolId::Primitive;
+    ui::DrawPointerHint(fg, i18n::tr(shape && primitiveDrag_ && primitiveDragged_ ? "edit.mesh.step.release"
+                                                                                  : edit::StepKey(draft_)),
                         ui::PointerWaiting(), i18n::tr(edit::RightClickKey(draft_)));
+    // And the size it is setting, on a plate just above the pointer, where the
+    // eye already is.
+    if (shape && !primitiveReadout_.empty()) {
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        const ImVec2 size = ImGui::CalcTextSize(primitiveReadout_.c_str());
+        const ImVec2 at(mouse.x + 16.0f, mouse.y - 8.0f - size.y);
+        fg->AddRectFilled(ImVec2(at.x - 4.0f, at.y - 2.0f), ImVec2(at.x + size.x + 4.0f, at.y + size.y + 2.0f),
+                          ui::kPointerPlate, 3.0f);
+        fg->AddText(at, IM_COL32(255, 210, 96, 255), primitiveReadout_.c_str());
+    }
 }
 
 // None of them asks a question: each either opens a preview Esc cancels or
@@ -2752,6 +2768,7 @@ void ElementOverlay::StopSteps() {
     stepping_ = false;
     draft_ = {};
     hovered_ = {};
+    primitiveDrag_ = false;
 }
 
 ElementOverlay::ToolPlace ElementOverlay::PlaceNow(const edit::EditSession* session) const {
@@ -3054,10 +3071,10 @@ bool ElementOverlay::AimPrimitiveStep(edit::EditSession& session, edit::MeshStep
 }
 
 void ElementOverlay::WritePrimitive(edit::EditSession& session) {
-    // One answer, written where the two readers already look: the caddy's Size
-    // row and `DrawPrimitiveBox` read `primitiveSize`, and the box and
-    // `ApplyArmed` read the armed plane's origin. So the shape on screen, the
-    // numbers in the box and the mesh that gets made cannot disagree.
+    // One answer, written where the readers already look: the caddy's Size
+    // row, `DrawPrimitive` and `ApplyArmed` read `primitiveSize` and the armed
+    // plane's origin. So the shape on screen, the numbers in the box and the
+    // mesh that gets made cannot disagree.
     session.ElementToolState().primitiveSize = primitive_.size;
     armedPlane_.origin = edit::PrimitiveCentre(primitive_);
 }
@@ -3140,12 +3157,27 @@ bool ElementOverlay::RunPickStep(ImDrawList* dl, edit::EditSession& session, boo
         // Create's own steps (UX §7.6): place it, size its base, raise it.
         hovered_ = {};
         const bool aimed = AimPrimitiveStep(session, step, blocked);
+        // The press that placed it, still held, is sizing the base: let go
+        // after a move and that step is set too, 3ds Max's gesture; let go
+        // where it was pressed and the step waits for a click.
+        if (primitiveDrag_) {
+            primitiveDragged_ = primitiveDragged_ || ImGui::IsMouseDragging(ImGuiMouseButton_Left);
+            if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                primitiveDrag_ = false;
+                if (primitiveDragged_ && (step == edit::MeshStep::Base || step == edit::MeshStep::Radius))
+                    CloseStep(session);
+            }
+            return true;
+        }
         // A size keeps what it last measured, so a click closes its step
         // whether or not this frame could answer it; a PLACEMENT needs the
         // pointer on the plane, because there is nothing to keep yet.
         if (!blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
-            (aimed || step != edit::MeshStep::Where))
+            (aimed || step != edit::MeshStep::Where)) {
+            primitiveDrag_ = step == edit::MeshStep::Where;
+            primitiveDragged_ = false;
             CloseStep(session);
+        }
         return true;
     }
     if (step == edit::MeshStep::Where || step == edit::MeshStep::Aim) {
@@ -3394,15 +3426,24 @@ void ElementOverlay::ApplyArmed() {
                              tools.mirrorBones));
         break;
     case edit::ToolId::Primitive: {
-        wem::geom::PrimitiveParams params;
-        params.size = tools.primitiveSize;
-        params.sides = std::max<u32>(3, tools.primitiveSides);
-        params.segments = std::max<u32>(1, tools.primitiveSegments);
+        // The shape the steps measured, at the numbers the caddy holds and
+        // turned onto the plane it was drawn on: the mesh the preview drew.
+        edit::PrimitiveDraft draft = primitive_;
+        draft.kind = armedKind_;
+        draft.size = tools.primitiveSize;
+        wem::Mesh made = edit::BuildPrimitive(draft, tools.primitiveSides, tools.primitiveSegments);
         // A shell wants a mesh to go into, which the Mesh level has not got.
         const edit::PrimitiveTo to = level != edit::MeshLevel::Mesh && tools.primitiveTo == 1
                                          ? edit::PrimitiveTo::Shell
                                          : edit::PrimitiveTo::NewMesh;
-        Show(edit::RunPrimitive(scope, armedKind_, params, armedPlane_.origin, to));
+        std::vector<Vector3f> shell;
+        if (to == edit::PrimitiveTo::Shell)
+            for (const Vector3f& p :
+                 made.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex))
+                shell.push_back(p + armedPlane_.origin);
+        const u32 meshes = static_cast<u32>(session->Document().models[session->ModelIndex()].meshes.size());
+        if (!Show(edit::RunMadeMesh(scope, std::move(made), armedPlane_.origin, to)))
+            SelectMade(*session, to == edit::PrimitiveTo::NewMesh ? meshes : ~0u, std::move(shell));
         break;
     }
     default:
@@ -3629,44 +3670,300 @@ void ElementOverlay::DrawDissolveEdges(ImDrawList* dl, edit::EditSession& sessio
     }
 }
 
-void ElementOverlay::DrawPrimitiveBox(ImDrawList* dl, const Matrix44f& toRender) {
-    // What Create will make, at the size it will make it: every
-    // `PrimitiveParams::size` is a HALF-extent (each shape spans -size to
-    // +size), so the wireframe is the shape's own reach and not a guess at it.
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    const Vector3f size = session->ElementToolState().primitiveSize;
-    // What each shape reads of it (§3.16): a box and a plane take all three, a
-    // plane's z being nothing at all; a cylinder and a cone take x as the radius
-    // and z as the half-height; a sphere takes x for everything. So the box is
-    // the box round the shape rather than round the three numbers.
-    const bool round = armedKind_ == edit::PrimitiveKind::Cylinder ||
-                       armedKind_ == edit::PrimitiveKind::Cone ||
-                       armedKind_ == edit::PrimitiveKind::Sphere;
-    const bool ball = armedKind_ == edit::PrimitiveKind::Sphere;
-    const bool flat = armedKind_ == edit::PrimitiveKind::Plane;
-    const Vector3f reach{std::max(size.x, 0.01f), std::max(round ? size.x : size.y, 0.01f),
-                         flat ? 0.0f : std::max(ball ? size.x : size.z, 0.01f)};
-    const Vector3f at = armedPlane_.origin;
-    ImVec2 px[8];
-    bool ok = true;
-    for (i32 i = 0; i < 8 && ok; ++i) {
-        const Vector3f corner{at.x + ((i & 1) ? reach.x : -reach.x),
-                              at.y + ((i & 2) ? reach.y : -reach.y),
-                              at.z + ((i & 4) ? reach.z : -reach.z)};
-        ok = tools::WorldToScreen(camera_, ::whiteout::transform_point(corner, toRender), &px[i]);
-    }
-    if (!ok)
-        return;
-    constexpr ImU32 kBox = IM_COL32(148, 186, 245, 220);
+void ElementOverlay::DrawPrimitive(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender) {
+    const edit::ElementTools& tools = session.ElementToolState();
+    const bool stepping = stepping_ && draft_.tool == edit::ToolId::Primitive && !edit::Done(draft_);
+    const edit::MeshStep step = stepping ? edit::StepAt(draft_) : edit::MeshStep::Chain;
     const f32 dpi = ImGuiDpiScale();
-    // The twelve edges of a cube, as the corner bits give them: a pair differs
-    // in exactly one bit.
-    for (i32 i = 0; i < 8; ++i)
-        for (i32 bit = 1; bit <= 4; bit <<= 1)
-            if ((i & bit) == 0)
-                dl->AddLine(px[i], px[i | bit], kBox, 1.5f * dpi);
+    constexpr ImU32 kShape = IM_COL32(148, 186, 245, 235);
+    constexpr ImU32 kBehind = IM_COL32(148, 186, 245, 70);
+    constexpr ImU32 kMark = IM_COL32(255, 210, 96, 240);
+    primitiveReadout_.clear();
+    const auto screen = [&](const Vector3f& p, ImVec2* px) {
+        return tools::WorldToScreen(camera_, ::whiteout::transform_point(p, toRender), px);
+    };
+    // The draft at the caddy's numbers, which is what Apply reads.
+    edit::PrimitiveDraft draft = primitive_;
+    draft.kind = armedKind_;
+    draft.size = tools.primitiveSize;
+    const edit::PrimitiveFrame frame = edit::FrameOf(draft);
+    const Matrix44f toDoc = Matrix44f::inverse(toRender);
+    const Vector3f eye = ::whiteout::transform_point(camera_.eye, toDoc);
+    const Vector3f ahead = ::whiteout::transform_normal(camera_.forward, toDoc);
+
+    // A point the steps put down: a ring lying in the construction plane, so
+    // its tilt says which plane the click lands on.
+    const auto mark = [&](const Vector3f& at, bool ring) {
+        ImVec2 centre;
+        if (!screen(at, &centre))
+            return;
+        dl->AddCircleFilled(centre, 3.0f * dpi, kMark);
+        if (!ring)
+            return;
+        const f32 probe = std::max((at - eye).length() * 0.01f, 1e-4f);
+        ImVec2 alongX, alongY;
+        if (!screen(at + frame.x * probe, &alongX) || !screen(at + frame.y * probe, &alongY))
+            return;
+        const f32 perUnit = std::max(std::hypot(alongX.x - centre.x, alongX.y - centre.y),
+                                     std::hypot(alongY.x - centre.x, alongY.y - centre.y)) / probe;
+        if (!(perUnit > 1e-6f))
+            return;
+        const f32 reach = 9.0f * dpi / perUnit;
+        constexpr i32 kRound = 32;
+        ImVec2 loop[kRound];
+        for (i32 i = 0; i < kRound; ++i) {
+            const f32 a = 6.28318530718f * static_cast<f32>(i) / static_cast<f32>(kRound);
+            if (!screen(at + (frame.x * std::cos(a) + frame.y * std::sin(a)) * reach, &loop[i]))
+                return;
+        }
+        dl->AddPolyline(loop, kRound, kMark, ImDrawFlags_Closed, 1.5f * dpi);
+    };
+    if (step == edit::MeshStep::Where) {
+        mark(primitive_.base, true); // nothing is measured yet: where it goes is all there is
+        return;
+    }
+
+    // The shape's own mesh at unit size, built once per kind and cut.
+    PrimitiveWire& wire = primitiveWire_;
+    const u32 sides = std::max<u32>(3, tools.primitiveSides);
+    const u32 segments = std::max<u32>(1, tools.primitiveSegments);
+    if (wire.points.empty() || wire.kind != armedKind_ || wire.sides != sides || wire.segments != segments) {
+        wire = {};
+        wire.kind = armedKind_;
+        wire.sides = sides;
+        wire.segments = segments;
+        const wem::Mesh unit =
+            edit::BuildPrimitive(edit::BeginPrimitive(armedKind_, {0, 0, 0}, {1, 1, 1}), sides, segments);
+        const std::span<const Vector3f> places =
+            unit.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+        wire.points.assign(places.begin(), places.end());
+        const wem::geom::FaceSet& set = unit.faceSet();
+        wire.valence = set.faceValence;
+        wire.corners = set.cornerVertex;
+        // Each side of each face, then each edge once with the faces either side.
+        std::vector<std::array<u32, 3>> halves;
+        for (u32 f = 0, c = 0; f < wire.valence.size(); c += wire.valence[f++])
+            for (u32 i = 0; i < wire.valence[f]; ++i) {
+                const u32 a = wire.corners[c + i];
+                const u32 b = wire.corners[c + (i + 1) % wire.valence[f]];
+                halves.push_back({std::min(a, b), std::max(a, b), f});
+            }
+        std::sort(halves.begin(), halves.end());
+        for (usize i = 0; i < halves.size();) {
+            std::array<u32, 4> edge{halves[i][0], halves[i][1], halves[i][2], ~0u};
+            usize j = i + 1;
+            for (; j < halves.size() && halves[j][0] == edge[0] && halves[j][1] == edge[1]; ++j)
+                edge[3] = halves[j][2];
+            wire.edges.push_back(edge);
+            i = j;
+        }
+    }
+
+    // Flat on its base until the step that raises it: a base being drawn is a
+    // base, and the height it will have is the next click's to say.
+    const bool ball = armedKind_ == edit::PrimitiveKind::Sphere;
+    const bool sheet = armedKind_ == edit::PrimitiveKind::Plane;
+    const bool round = ball || armedKind_ == edit::PrimitiveKind::Cylinder || armedKind_ == edit::PrimitiveKind::Cone;
+    const bool flat = !ball && !sheet && (step == edit::MeshStep::Base || step == edit::MeshStep::Radius);
+    const Vector3f s = draft.size;
+    // What each shape reads of the three (§3.16): a round one's x is its radius
+    // across, and a sphere's its radius every way.
+    const Vector3f scale{s.x, round ? s.x : s.y, sheet || flat ? 0.0f : ball ? s.x : s.z};
+    const Vector3f at = flat ? draft.base : armedPlane_.origin;
+    const usize count = wire.points.size();
+    std::vector<Vector3f> placed(count);
+    std::vector<ImVec2> px(count);
+    std::vector<u8> seen(count, 0);
+    for (usize i = 0; i < count; ++i) {
+        const Vector3f& p = wire.points[i];
+        placed[i] = at + frame.x * (p.x * scale.x) + frame.y * (p.y * scale.y) + frame.z * (p.z * scale.z);
+        seen[i] = screen(placed[i], &px[i]) ? 1 : 0;
+    }
+    // Which faces look at the eye, judged where they were wound: an edge with
+    // no face toward the eye is behind the shape, and drawn faint. A plane is
+    // a sheet, seen from either side; a face flattened to nothing faces both.
+    std::vector<u8> front(wire.valence.size(), 1);
+    if (!sheet)
+        for (u32 f = 0, c = 0; f < wire.valence.size(); c += wire.valence[f++]) {
+            Vector3f normal{0, 0, 0};
+            for (u32 i = 0; i < wire.valence[f]; ++i)
+                normal = normal + cross(placed[wire.corners[c + i]], placed[wire.corners[c + (i + 1) % wire.valence[f]]]);
+            if (normal.length_squared() > 1e-20f)
+                front[f] = (camera_.orthographic ? -ahead.dot(normal)
+                                                 : (eye - placed[wire.corners[c]]).dot(normal)) > 0.0f
+                               ? 1
+                               : 0;
+        }
+    for (const bool lit : {false, true})
+        for (const std::array<u32, 4>& edge : wire.edges) {
+            if ((front[edge[2]] || (edge[3] != ~0u && front[edge[3]])) != lit || !seen[edge[0]] || !seen[edge[1]])
+                continue;
+            const ImVec2 a = px[edge[0]];
+            const ImVec2 b = px[edge[1]];
+            if (std::abs(a.x - b.x) + std::abs(a.y - b.y) < 0.5f)
+                continue; // a side flattened to nothing
+            dl->AddLine(a, b, lit ? kShape : kBehind, (lit ? 1.5f : 1.0f) * dpi);
+        }
+
+    // What the open step is setting: the points it runs between, and its size
+    // in full -- the caddy's row is half-extents, this is the shape.
+    char line[160];
+    switch (step) {
+    case edit::MeshStep::Base:
+        mark(primitive_.corner, false);
+        mark(primitive_.corner + (primitive_.base - primitive_.corner) * 2.0f, false);
+        std::snprintf(line, sizeof(line), "%s %.2f  \xC2\xB7  %s %.2f", i18n::tr("edit.panel.width"), s.x * 2.0f,
+                      i18n::tr("edit.panel.length"), s.y * 2.0f);
+        primitiveReadout_ = line;
+        break;
+    case edit::MeshStep::Radius: {
+        // Out from the middle toward the pointer, as far as the radius reaches.
+        Vector3f toward = frame.x;
+        edit::PrimitiveRay ray;
+        if (PrimitiveRayAt(session, &ray)) {
+            const Vector3f normal = ball ? ray.forward : primitive_.normal;
+            const f32 slope = ray.direction.dot(normal);
+            if (std::abs(slope) > 1e-5f) {
+                const Vector3f hit =
+                    ray.origin + ray.direction * ((primitive_.base - ray.origin).dot(normal) / slope);
+                if ((hit - primitive_.base).length_squared() > 1e-12f)
+                    toward = (hit - primitive_.base).normalized();
+            }
+        }
+        ImVec2 from, to;
+        if (screen(primitive_.base, &from) && screen(primitive_.base + toward * s.x, &to))
+            dl->AddLine(from, to, kMark, 1.5f * dpi);
+        mark(primitive_.base, false);
+        std::snprintf(line, sizeof(line), "%s %.2f", i18n::tr("edit.panel.radius"), s.x);
+        primitiveReadout_ = line;
+        break;
+    }
+    case edit::MeshStep::Rise:
+        std::snprintf(line, sizeof(line), "%s %.2f", i18n::tr("edit.panel.height"),
+                      (primitive_.rise < 0.0f ? -2.0f : 2.0f) * s.z);
+        primitiveReadout_ = line;
+        break;
+    default:
+        break;
+    }
+}
+
+void ElementOverlay::SelectMade(edit::EditSession& session, u32 mesh, std::vector<Vector3f> shell) {
+    made_ = {};
+    const edit::MeshLevel level = session.Level();
+    // The next thing done is done to what was just made, as after Duplicate.
+    if (level == edit::MeshLevel::Mesh) {
+        if (mesh != ~0u)
+            session.MeshPicks().Set(mesh);
+        return;
+    }
+    // Offered here, where the Mesh level's selection narrows what is (§4.2).
+    if (mesh != ~0u && !session.MeshPicks().Empty())
+        session.MeshPicks().Add(mesh);
+    if (mesh == ~0u && shell.empty())
+        return;
+    made_ = {.session = session.Serial(), .level = level, .mesh = mesh, .shell = std::move(shell)};
+}
+
+void ElementOverlay::SelectMadeWhenReady(edit::EditSession& session) {
+    if (made_.session == 0)
+        return;
+    // Another document or level, or a view that never came, is not where the
+    // shape was made: let it go rather than select something later by surprise.
+    constexpr u32 kMadeFrames = 600;
+    if (made_.session != session.Serial() || made_.level != session.Level() || ++made_.frames > kMadeFrames) {
+        made_ = {};
+        return;
+    }
+    if (preparing_ || session.HasLive())
+        return;
+    const edit::ElementViews& views = Views(session);
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    // A view of the mesh as it is now, not as it was before the shape went in.
+    const auto ready = [&](u32 m) -> const edit::PreparedMesh* {
+        const edit::PreparedMesh* view = views.Of(m);
+        if (!view || m >= offered_.size() || !offered_[m] || m >= model.meshes.size())
+            return nullptr;
+        if ((m < views.wanted.size() && !(views.wanted[m] == view->key)) ||
+            (m < views.preparing.size() && views.preparing[m]))
+            return nullptr;
+        return view;
+    };
+    const edit::MeshLevel level = made_.level;
+    edit::ElementSelections& picks = session.ElementPicksToChange();
+    if (made_.mesh != ~0u) {
+        const edit::PreparedMesh* view = ready(made_.mesh);
+        if (!view)
+            return;
+        picks.ClearAt(level);
+        edit::RunElementCommand(picks.Of(made_.mesh), level, edit::ElementCommand::All,
+                                view->View(model, made_.mesh), view->points);
+        made_ = {};
+        return;
+    }
+    // A shell: the faces of the mesh that took it whose every corner is one the
+    // shape was made with -- its numbering is the view's, so it is found by place.
+    for (u32 m = 0; m < offered_.size(); ++m)
+        if (offered_[m] && !ready(m))
+            return;
+    Vector3f low = made_.shell.front();
+    Vector3f high = low;
+    for (const Vector3f& p : made_.shell) {
+        low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+        high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+    }
+    const f32 slack = std::max((high - low).length() * 1e-5f, 1e-5f);
+    const auto made = [&](const Vector3f& p) {
+        if (p.x < low.x - slack || p.y < low.y - slack || p.z < low.z - slack || p.x > high.x + slack ||
+            p.y > high.y + slack || p.z > high.z + slack)
+            return false;
+        for (const Vector3f& q : made_.shell)
+            if (std::abs(p.x - q.x) <= slack && std::abs(p.y - q.y) <= slack && std::abs(p.z - q.z) <= slack)
+                return true;
+        return false;
+    };
+    for (u32 m = 0; m < offered_.size(); ++m) {
+        if (!offered_[m])
+            continue;
+        const edit::PreparedMesh* view = ready(m);
+        const wem::Mesh& seen = view->View(model, m);
+        if (!seen.hasConnectivity())
+            continue;
+        const wem::geom::Topology& topology = seen.topology();
+        const std::span<const Vector3f> at =
+            seen.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+        std::vector<u32> faces;
+        for (u32 f = 0; f < topology.faceCount(); ++f) {
+            if (topology.isDeleted(wem::geom::FaceId(f)))
+                continue;
+            bool all = true;
+            for (const wem::geom::HalfedgeId h : topology.fh(wem::geom::FaceId(f))) {
+                const u32 v = topology.from(h).index();
+                if (v >= at.size() || !made(at[v])) {
+                    all = false;
+                    break;
+                }
+            }
+            if (all)
+                faces.push_back(f);
+        }
+        if (faces.empty())
+            continue;
+        picks.ClearAt(level);
+        edit::ElementSelection& selection = picks.Of(m);
+        if (level == edit::MeshLevel::Polygon) {
+            selection.polygons.SetAll(faces);
+        } else {
+            // As its polygons, taken to this level; the Polygon level's own
+            // selection is left as it was.
+            const edit::IndexSelection kept = selection.polygons;
+            selection.polygons.SetAll(faces);
+            edit::ConvertElementSelection(selection, edit::MeshLevel::Polygon, level, false, seen, view->points);
+            selection.polygons = kept;
+        }
+        break;
+    }
+    made_ = {};
 }
 
 bool ElementOverlay::RunWeldRing(ImDrawList* dl, edit::EditSession& session, bool blocked) {
@@ -3771,7 +4068,7 @@ bool ElementOverlay::RunArmed(ImDrawList* dl, edit::EditSession& session, bool b
         }
         // The shape as the steps have measured it so far (UX §7.6). The clicks
         // are `RunPickStep`'s, as every other stepped tool's are; this draws.
-        DrawPrimitiveBox(dl, toRender);
+        DrawPrimitive(dl, session, toRender);
         return false;
     }
     // To Polygons has its edges lit by `DrawDissolveEdges`, which runs for the
@@ -4007,6 +4304,13 @@ void ElementOverlay::RunCaddy(edit::EditSession& session) {
 
 ImVec2 ElementOverlay::CaddyAnchor(edit::EditSession& session, f32* clear) {
     *clear = 0.0f;
+    // Create's place is wherever the next click puts it, so a box opened at the
+    // shape would stand on the spot being drawn on and take its clicks: it
+    // waits in the view's top-left corner, under the viewport bar.
+    if (armed_ == edit::ToolId::Primitive) {
+        const ui::Rect view = ui::ViewportRect(ctx_.app);
+        return ImVec2(view.min.x, view.min.y + ImGui::GetFontSize() * 8.5f);
+    }
     // Where the tool is, which is where the user is looking. The pointer is the
     // fallback and not the rule: started from the ribbon it would be on a
     // button, and at the Mesh level there is no element frame to stand on.

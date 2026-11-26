@@ -57,7 +57,7 @@ An empty model in the Mesh workspace. The panel on the right has two tabs: *Over
 The floor is a flat box, and it is the only shape the house is made from. Everything after it is pulled out of this one mesh.
 
 1. Open the panel's *Create* tab and press *Box*.
-2. Click in the view where one corner of the floor goes. The panel counts the steps: the first is "Click the first corner".
+2. Click in the view where one corner of the floor goes. The panel counts the steps: the first is "Click the first corner, or drag out the base".
 3. Move the pointer. The base follows it across the grid. Click to set it.
 4. Move up. The box rises. Click when it is as thick as a floor slab should be. Until that last click, a right-click goes back a step.
 

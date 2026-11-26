@@ -15,8 +15,14 @@
 
 #include "edit/mesh_primitive.h"
 
+#include <whiteout/models/wem/geometry/attributes.h>
+#include <whiteout/models/wem/geometry/mesh.h>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+#include <span>
 
 using namespace whiteout;
 using namespace whiteout::flakes;
@@ -24,6 +30,7 @@ using edit::MeshStep;
 using edit::PrimitiveDraft;
 using edit::PrimitiveKind;
 using edit::PrimitiveRay;
+namespace wem = ::whiteout::models::wem;
 
 namespace {
 
@@ -92,12 +99,13 @@ TEST_CASE("A box's base is drawn corner to corner, then grown up from it",
     CHECK(draft.size.y == Catch::Approx(4.0f));
     CHECK(Near(draft.base, {24, -16, 0}));
 
-    // Raised: the step opens at nothing and grows with the hand, measured by
-    // moving UP the screen from where the pointer was when it opened.
+    // Raised: the step opens at nothing and grows with the hand, measured up
+    // the line through where the pointer took hold -- so the pointer over the
+    // point 20 above it reads 20, whatever the pitch.
     edit::OpenPrimitiveStep(draft, MeshStep::Rise, Over(draft.base));
     CHECK(Near(draft.grab, draft.base));
     CHECK(draft.rise == Catch::Approx(0.0f));
-    REQUIRE(edit::AimPrimitive(draft, MeshStep::Rise, Over(draft.base + kUp * 20.0f), 0.0f));
+    REQUIRE(edit::AimPrimitive(draft, MeshStep::Rise, Over(draft.base + Vector3f{0, 0, 20}), 0.0f));
     CHECK(draft.rise == Catch::Approx(20.0f));
     CHECK(draft.size.z == Catch::Approx(10.0f));
 
@@ -113,7 +121,7 @@ TEST_CASE("A height dragged downward builds downward", "[mesh][primitive]") {
     // standing on it.
     PrimitiveDraft draft = edit::BeginPrimitive(PrimitiveKind::Cylinder, {0, 0, 50}, {3, 3, 3});
     edit::OpenPrimitiveStep(draft, MeshStep::Rise, Over(draft.base));
-    REQUIRE(edit::AimPrimitive(draft, MeshStep::Rise, Over(draft.base - kUp * 12.0f), 0.0f));
+    REQUIRE(edit::AimPrimitive(draft, MeshStep::Rise, Over(draft.base - Vector3f{0, 0, 12}), 0.0f));
     CHECK(draft.rise == Catch::Approx(-12.0f));
     CHECK(draft.size.z == Catch::Approx(6.0f));
     CHECK(Near(edit::PrimitiveCentre(draft), {0, 0, 44}));
@@ -219,6 +227,94 @@ TEST_CASE("The grid snaps a placement and a size", "[mesh][primitive]") {
     CHECK(draft.size.y == Catch::Approx(0.01f));
 
     edit::OpenPrimitiveStep(draft, MeshStep::Rise, Over(draft.base));
-    REQUIRE(edit::AimPrimitive(draft, MeshStep::Rise, Over(draft.base + kUp * 17.0f), 5.0f));
+    REQUIRE(edit::AimPrimitive(draft, MeshStep::Rise, Over(draft.base + Vector3f{0, 0, 17}), 5.0f));
     CHECK(draft.rise == Catch::Approx(15.0f));
+}
+
+TEST_CASE("The corner under the pointer rises with it", "[mesh][primitive]") {
+    // The height took hold where the pointer met the base -- the far corner a
+    // base is sized by -- and is read up the line through THAT point. Read up
+    // the screen instead, a view looking down at 45 degrees would raise the
+    // box by 20 for a pointer that moved over a corner 28 units higher.
+    PrimitiveDraft draft = edit::BeginPrimitive(PrimitiveKind::Box, {0, 0, 0}, {10, 10, 10});
+    REQUIRE(edit::AimPrimitive(draft, MeshStep::Where, Over({0, 0, 0}), 0.0f));
+    REQUIRE(edit::AimPrimitive(draft, MeshStep::Base, Over({16, 12, 0}), 0.0f));
+    const Vector3f far{16, 12, 0};
+    edit::OpenPrimitiveStep(draft, MeshStep::Rise, Over(far));
+    CHECK(Near(draft.grab, far));
+    REQUIRE(edit::AimPrimitive(draft, MeshStep::Rise, Over(far + Vector3f{0, 0, 28}), 0.0f));
+    CHECK(draft.rise == Catch::Approx(28.0f));
+    // The same from a view looking almost straight down, where the line is
+    // seen end on and is read up the screen, as 3ds Max reads it.
+    const Vector3f down = Vector3f{0.0f, 0.1f, -1.0f}.normalized();
+    const Vector3f downUp = Vector3f{0.0f, 1.0f, 0.1f}.normalized();
+    edit::OpenPrimitiveStep(draft, MeshStep::Rise, Over(far, down, downUp));
+    CHECK_FALSE(draft.upright);
+    REQUIRE(edit::AimPrimitive(draft, MeshStep::Rise, Over(far + downUp * 6.0f, down, downUp), 0.0f));
+    CHECK(draft.rise == Catch::Approx(6.0f));
+}
+
+TEST_CASE("A level view draws on the wall facing it and grows toward the eye",
+          "[mesh][primitive]") {
+    // A Front view cannot meet the ground, so the base goes on the model's
+    // axis plane facing it -- 3ds Max's Front grid -- and the shape is built
+    // turned onto that plane, its height coming out at the eye.
+    PrimitiveDraft draft = edit::BeginPrimitive(PrimitiveKind::Box, {0, 0, 0}, {10, 10, 10});
+    REQUIRE(edit::AimPrimitive(draft, MeshStep::Where, Over({-4, 0, 6}, kLevelAhead, kLevelUp), 0.0f));
+    CHECK(Near(draft.normal, {0, -1, 0}));
+    CHECK(Near(draft.corner, {-4, 0, 6}));
+    // Corner to corner on the wall: across X and up Z.
+    REQUIRE(edit::AimPrimitive(draft, MeshStep::Base, Over({8, 0, 16}, kLevelAhead, kLevelUp), 0.0f));
+    CHECK(Near(draft.base, {2, 0, 11}));
+    CHECK(draft.size.x == Catch::Approx(6.0f));
+    CHECK(draft.size.y == Catch::Approx(5.0f));
+    // The height runs along the view, so it is read up the screen.
+    edit::OpenPrimitiveStep(draft, MeshStep::Rise, Over({8, 0, 16}, kLevelAhead, kLevelUp));
+    REQUIRE(edit::AimPrimitive(draft, MeshStep::Rise, Over(Vector3f{8, 0, 16} + kLevelUp * 8.0f, kLevelAhead, kLevelUp),
+                               0.0f));
+    CHECK(draft.rise == Catch::Approx(8.0f));
+    // Out of the wall toward the eye, standing on the base that was drawn.
+    CHECK(Near(edit::PrimitiveCentre(draft), {2, -4, 11}));
+    const wem::Mesh made = edit::BuildPrimitive(draft, 12, 1);
+    CHECK(Near(made.bounds.minimum, {-6, -4, -5}));
+    CHECK(Near(made.bounds.maximum, {6, 4, 5}));
+}
+
+TEST_CASE("A shape that grew behind its base is turned over", "[mesh][primitive]") {
+    // A cone is cut with its point up its own z. Hung below the base it was
+    // drawn on, it must point DOWN -- with its ring on that base, where the
+    // radius was set -- or the click that sized the ring was for nothing.
+    PrimitiveDraft draft = edit::BeginPrimitive(PrimitiveKind::Cone, {0, 0, 0}, {4, 4, 4});
+    edit::OpenPrimitiveStep(draft, MeshStep::Rise, Over(draft.base));
+    REQUIRE(edit::AimPrimitive(draft, MeshStep::Rise, Over(draft.base - Vector3f{0, 0, 10}), 0.0f));
+    const edit::PrimitiveFrame frame = edit::FrameOf(draft);
+    CHECK(Near(frame.z, {0, 0, -1}));
+    const wem::Mesh made = edit::BuildPrimitive(draft, 8, 1);
+    const std::span<const Vector3f> at =
+        made.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+    // About its own middle: the point 5 below it, the ring 5 above, which with
+    // the centre at -5 is the base that was drawn.
+    usize points = 0;
+    usize ring = 0;
+    for (const Vector3f& p : at) {
+        points += std::abs(p.z + 5.0f) < 1e-4f && std::abs(p.x) < 1e-4f && std::abs(p.y) < 1e-4f ? 1 : 0;
+        ring += std::abs(p.z - 5.0f) < 1e-4f ? 1 : 0;
+    }
+    CHECK(points == 1);
+    CHECK(ring == 8);
+    CHECK(Near(edit::PrimitiveCentre(draft), {0, 0, -5}));
+}
+
+TEST_CASE("Every frame is a proper turn", "[mesh][primitive]") {
+    // A mirror would wind every face inward: the faces would be made inside out.
+    for (const Vector3f& normal : {Vector3f{0, 0, 1}, Vector3f{0, 0, -1}, Vector3f{1, 0, 0}, Vector3f{-1, 0, 0},
+                                   Vector3f{0, 1, 0}, Vector3f{0, -1, 0}})
+        for (const f32 rise : {5.0f, -5.0f}) {
+            PrimitiveDraft draft = edit::BeginPrimitive(PrimitiveKind::Cylinder, {0, 0, 0}, {1, 1, 1});
+            draft.normal = normal;
+            draft.rise = rise;
+            const edit::PrimitiveFrame frame = edit::FrameOf(draft);
+            CHECK(Near(cross(frame.x, frame.y), frame.z));
+            CHECK(Near(frame.z, rise > 0.0f ? normal : -normal));
+        }
 }

@@ -33,6 +33,7 @@
 
 #include <imgui.h>
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <string>
@@ -694,9 +695,17 @@ private:
     /// Where @p px meets the armed plane, in document space. False when the ray
     /// runs along the plane, which is a camera looking down its edge.
     bool PlanePointAt(ImVec2 px, const Matrix44f& toRender, Vector3f* at) const;
-    /// The primitive Create will make, as a wireframe box at the gizmo's place
-    /// -- its `size` is a half-extent, so the box is the shape's own reach.
-    void DrawPrimitiveBox(ImDrawList* dl, const Matrix44f& toRender);
+    /// What Create's open step is setting: a mark where a click would place
+    /// it, then the shape's own wireframe -- flat on its base until its height
+    /// is asked for -- with the size being set read out beside it. The mesh
+    /// drawn is `BuildPrimitive`'s, which is the mesh Apply makes.
+    void DrawPrimitive(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender);
+    /// The shape Create just made, selected (§7.6): at the Mesh level the mesh
+    /// at once; at an element level its elements, once its view is ready.
+    /// @p mesh is a new mesh's index, or none for a shell, which is found by
+    /// @p shell, its corners where they were put.
+    void SelectMade(edit::EditSession& session, u32 mesh, std::vector<Vector3f> shell);
+    void SelectMadeWhenReady(edit::EditSession& session);
     /// The caddy (UX §3): opened and closed by the gesture itself, so every way
     /// of starting a tool -- ribbon, key, wheel -- brings its controls along
     /// without needing a call site of its own.
@@ -863,6 +872,36 @@ private:
     /// and how big it is so far. `armedPlane_.origin` and `primitiveSize` are
     /// written from it, because those are what the box and Apply already read.
     edit::PrimitiveDraft primitive_;
+    /// The press that placed it is still down: let go after a move and the
+    /// base (or the radius) is set by the drag, 3ds Max's gesture; let go
+    /// without one and the step waits for a click.
+    bool primitiveDrag_ = false;
+    bool primitiveDragged_ = false;
+    /// The preview's shape at unit size, kept until its kind or its cut
+    /// changes: a frame scales and turns it rather than building it again.
+    struct PrimitiveWire {
+        edit::PrimitiveKind kind = edit::PrimitiveKind::Box;
+        u32 sides = 0;
+        u32 segments = 0;
+        std::vector<Vector3f> points;
+        std::vector<u32> valence; ///< Corners per face.
+        std::vector<u32> corners; ///< Concatenated, in face order.
+        /// Each edge once: its two points and the faces either side (the
+        /// second `~0u` on a border).
+        std::vector<std::array<u32, 4>> edges;
+    };
+    PrimitiveWire primitiveWire_;
+    /// The size the open step is setting, read out above the pointer.
+    std::string primitiveReadout_;
+    /// A shape made at an element level, waiting for its view to select it.
+    struct MadeSelection {
+        u64 session = 0; ///< None waiting.
+        edit::MeshLevel level = edit::MeshLevel::Mesh;
+        u32 mesh = ~0u;
+        std::vector<Vector3f> shell;
+        u32 frames = 0;
+    };
+    MadeSelection made_;
     /// Weld's count, kept until the selection, the document or the threshold
     /// moves: the pairwise walk is cheap but not free.
     edit::WeldCount weldCount_;
