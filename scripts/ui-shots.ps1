@@ -107,11 +107,24 @@ $shots = @(
     @{ panel = "edit-tvanim-ribbon";   args = @() },
     @{ panel = "edit-workshop";        args = @() },
     @{ panel = "edit-physics";         args = @() },
+    # The four modes (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §4); Simulate's are below.
+    @{ panel = "edit-physics-mode-rig";   args = @() },
+    @{ panel = "edit-physics-mode-cloth"; args = @() },
+    @{ panel = "edit-physics-mode-test";  args = @() },
+    @{ panel = "edit-physics-test-row";   args = @() },
+    # Rig's tool in hand with a body picked, and the anchor a lone body offers.
+    @{ panel = "edit-physics-rig-tool";   args = @() },
+    @{ panel = "edit-physics-rig-anchor"; args = @() },
     @{ panel = "edit-physics-ragdoll"; args = @() },
     @{ panel = "edit-physics-preview"; args = @() },
     @{ panel = "edit-physics-rest";    args = @() },
     @{ panel = "edit-physics-joint";   args = @() },
     @{ panel = "edit-physics-cloth";   args = @() },
+    @{ panel = "edit-physics-cloth-step-faces";   args = @() },
+    @{ panel = "edit-physics-cloth-step-hang";    args = @() },
+    @{ panel = "edit-physics-cloth-step-collide"; args = @() },
+    @{ panel = "edit-physics-cloth-step-feel";    args = @() },
+    @{ panel = "edit-physics-cloth-file";  args = @() },
     @{ panel = "edit-physics-list";    args = @() },
     @{ panel = "edit-physics-create-armed"; args = @("--ui-shot-pointer", "560", "430") },
     @{ panel = "edit-physics-create-drawing"; args = @("--ui-shot-drag", "560", "430", "620", "330") },
@@ -142,6 +155,8 @@ $shots = @(
     @{ panel = "edit-physics-wheel-bone";  args = @() },
     @{ panel = "edit-physics-wheel-body";  args = @() },
     @{ panel = "edit-physics-wheel-joint"; args = @() },
+    @{ panel = "edit-physics-wheel-cloth"; args = @() },
+    @{ panel = "edit-physics-wheel-collider"; args = @() },
     @{ panel = "edit-workshop-tracksets"; args = @() },
     # The scene tools: the rescale previewed and applied, a merged group
     # selected under its gizmo, and that group placed beside the model.

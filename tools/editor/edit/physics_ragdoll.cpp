@@ -550,6 +550,12 @@ RagdollPlan PlanRagdoll(const wem::Document& document, u32 model, u32 rig, std::
     const wem::RagdollRecipe old = target == &fresh ? recipe : RecipeOf(*target);
     Run run{owner, figure, physics, *target, recipe, old, false, nullptr, {}, {}};
     run.Go(bones);
+    for (const u32 id : target->bodies)
+        if (owner.physics.body(id) != nullptr &&
+            std::none_of(owner.physics.rigs.begin(), owner.physics.rigs.end(), [&](const wem::PhysicsRig& each) {
+                return std::find(each.bodies.begin(), each.bodies.end(), id) != each.bodies.end();
+            }))
+            ++run.plan.adopted;
     return std::move(run.plan);
 }
 

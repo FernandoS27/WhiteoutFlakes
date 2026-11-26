@@ -161,7 +161,10 @@ void Visit(A& a, B& b, F&& f) {
     f("PhysicsBodyKind", a.physics.bodyKind, b.physics.bodyKind, 6u);
     f("PhysicsJointKind", a.physics.jointKind, b.physics.jointKind, 7u);
     f("PhysicsSymmetric", a.physics.symmetric, b.physics.symmetric, 0u);
-    f("PhysicsDrawByHand", a.physics.drawByHand, b.physics.drawByHand, 0u);
+    // The old PhysicsDrawByHand is not read: everyone starts on the bone's
+    // vertices (EDIT_MODE_PHYSICS_MODES_PLAN.md P5).
+    f("PhysicsPlacing", a.physics.placing, b.physics.placing, 3u);
+    f("PhysicsInfluence", a.physics.influence, b.physics.influence, 0u);
     f("PhysicsTestStart", a.physics.test.start, b.physics.test.start, 2u);
     f("PhysicsTestDrop", a.physics.test.drop, b.physics.test.drop, 0u);
     f("PhysicsTestTiltX", a.physics.test.tiltX, b.physics.test.tiltX, 0u);
@@ -170,6 +173,9 @@ void Visit(A& a, B& b, F&& f) {
     f("PhysicsTestSpeed", a.physics.test.speed, b.physics.test.speed, 0u);
     f("PhysicsTestFloor", a.physics.test.floor, b.physics.test.floor, 0u);
     f("PhysicsTestKick", a.physics.test.kick, b.physics.test.kick, 0u);
+    f("PhysicsTestLoop", a.physics.test.loop, b.physics.test.loop, 0u);
+    f("PhysicsTestRagdolls", a.physics.test.ragdolls, b.physics.test.ragdolls,
+      static_cast<u32>(PhysicsTestOptions::Ragdolls::Count));
     f("PhysicsForceKind", a.physics.forceKind, b.physics.forceKind, 4u);
     f("PhysicsForceVolume", a.physics.forceVolume, b.physics.forceVolume, 5u);
     f("PhysicsWind", a.physics.test.wind, b.physics.test.wind, 0u);

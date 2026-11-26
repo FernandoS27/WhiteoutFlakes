@@ -19,6 +19,7 @@
 #include "edit/node_edits.h"
 #include "edit/physics_cloth.h"
 #include "edit/physics_create.h"
+#include "edit/physics_death.h"
 #include "edit/physics_forces.h"
 #include "edit/physics_problems.h"
 #include "edit/physics_ragdoll.h"
@@ -210,6 +211,35 @@ bool FormOf(EditSession& session, const json::Value& json, PhysicsCreateForm& fo
     if (!args.Ok()) {
         error = args.Error();
         return false;
+    }
+    // Which ragdoll what is made goes in (EDIT_MODE_PHYSICS_MODES_REDESIGN.md
+    // §5.5); absent, the rule before Rig's row.
+    if (const json::Value* into = json.find("into"); into && !into->isNull()) {
+        const json::Value* rig = into->isObject() ? into->find("ragdoll") : nullptr;
+        using K = PhysicsJoinTarget::Kind;
+        if (rig != nullptr && rig->isNumber()) {
+            form.target = {K::Rig, rig->asU32(), wem::RigStart::OnDeath};
+            const wem::PhysicsSet& physics = session.Document().models[session.ModelIndex()].physics;
+            if (physics.rig(form.target.rig) == nullptr) {
+                error = "into.ragdoll " + std::to_string(form.target.rig) +
+                        " is no ragdoll (physics_query {\"what\":\"rigs\"} lists them)";
+                return false;
+            }
+        } else if (rig != nullptr && rig->isString() && (rig->asString() == "new" || rig->asString() == "none")) {
+            form.target.kind = rig->asString() == "new" ? K::NewRagdoll : K::None;
+        } else {
+            error = R"(into is {"ragdoll": a rig id, "new" or "none", "starts": "on_death"|"always"|"animated"|"never"})";
+            return false;
+        }
+        Args starts(*into, session);
+        form.target.start = starts.Enum("starts",
+                                        {{"on_death", wem::RigStart::OnDeath}, {"always", wem::RigStart::Always},
+                                         {"animated", wem::RigStart::Animated}, {"never", wem::RigStart::Never}},
+                                        wem::RigStart::OnDeath);
+        if (!starts.Ok()) {
+            error = "into: " + starts.Error();
+            return false;
+        }
     }
     return true;
 }
@@ -444,6 +474,11 @@ CommandResult BodyAdd(CommandContext& context, const json::Value& json) {
     const std::vector<u32> bones = args.Handles(HandleKind::Node, "bones");
     const bool separate = args.Bool("separate", false);
     const std::string mode = args.String("from", "fit");
+    // Fitted to the bone's own vertices, or to the skin as shared out
+    // (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.3); absent, the skin.
+    const bool own = args.String("placing", "skin") == "bone";
+    const f32 influence = std::clamp(args.Number("influence", 0.25f), 0.01f, 1.0f);
+    const f32 thickness = std::max(args.Number("thickness", 0.0f), 0.0f);
     if (!args.Ok())
         return args.Failed();
     wem::PhysicsShapeKind kind = wem::PhysicsShapeKind::Capsule;
@@ -477,13 +512,17 @@ CommandResult BodyAdd(CommandContext& context, const json::Value& json) {
             if (bones.size() != 1)
                 return Failed("from mesh fits one bone's body to the points.");
             out.physics = BodyFromMesh(document, model, bones[0], kind, points, form, separate, &made);
+        } else if (own) {
+            out.physics = AddBoneBodies(document, model, bones, kind, influence, thickness, form, &made);
         } else if (bones.size() == 1) {
             out.physics = AddBody(document, model, bones[0], kind, form, separate, &made);
         } else {
             out.physics = AddBodiesAs(document, model, bones, kind, form, &made);
         }
         if (out.physics.empty())
-            out.why = "No body was added: each bone named has one already (separate adds another), or is not live.";
+            out.why = own ? "No body was added: each bone named has one already, is not live, or moves no vertex by "
+                            "as much as influence."
+                          : "No body was added: each bone named has one already (separate adds another), or is not live.";
         return out;
     });
 }
@@ -571,6 +610,17 @@ CommandResult BodyRefit(CommandContext& context, const json::Value& json) {
                        return out;
                    });
     }
+    // To the bones' own vertices, each shape in its kind, joints left alone.
+    if (json.stringOf("fit") == "bone") {
+        const f32 influence = static_cast<f32>(std::clamp(json.numberOf("influence", 0.25), 0.01, 1.0));
+        const u32 hull = static_cast<u32>(std::clamp(json.numberOf("hull_points", 8.0), 4.0, 64.0));
+        return OverPicks(context, json, PhysicsNeed::Bodies, "Refitted to the bones' own vertices, unlocked",
+                         [&](wem::Document& d, u32 m, const std::vector<u32>& ids) {
+                             Outcome out;
+                             out.physics = RefitToBones(d, m, ids, influence, hull);
+                             return out;
+                         });
+    }
     return OverPicks(context, json, PhysicsNeed::Records, "Refitted to the skin and the rig, unlocked",
                      [](wem::Document& d, u32 m, const std::vector<u32>& ids) {
                          Outcome out;
@@ -653,6 +703,28 @@ CommandResult Lock(CommandContext& context, const json::Value& json) {
                      [&](wem::Document& d, u32 m, const std::vector<u32>& ids) {
                          Outcome out;
                          out.physics = SetLocked(d, m, ids, locked);
+                         return out;
+                     });
+}
+
+CommandResult BodyAnchor(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    std::string error;
+    PhysicsCreateForm form;
+    if (!FormOf(session, json, form, error))
+        return CommandResult::Fail(error);
+    return OverPicks(context, json, PhysicsNeed::Bodies, "Anchored to the bone above",
+                     [&](wem::Document& d, u32 m, const std::vector<u32>& ids) {
+                         Outcome out;
+                         // One entry: each body hung from its anchor in turn.
+                         PhysicsState before = CapturePhysics(d, m);
+                         bool any = false;
+                         for (const u32 id : ids)
+                             any = !AnchorBody(d, m, id, form, nullptr).empty() || any;
+                         out.physics = FinishPhysics(d, m, std::move(before));
+                         if (!any)
+                             out.why = "No body needs an anchor: one does when its ragdoll starts always, nothing "
+                                       "holds it, no body above it is in its ragdoll, and its bone has a parent.";
                          return out;
                      });
 }
@@ -1185,6 +1257,26 @@ CommandResult ClothVerb(CommandContext& context, const json::Value& json, const 
     });
 }
 
+CommandResult ClothRename(CommandContext& context, const json::Value& json) {
+    const u32 id = json.u32Of("cloth", 0);
+    const std::string name = json.stringOf("name");
+    const wem::Cloth* cloth = context.session.Document().models[context.session.ModelIndex()].physics.cloth(id);
+    if (!cloth)
+        return CommandResult::Fail("cloth " + std::to_string(id) + " is no cloth.");
+    if (!cloth->recipe)
+        return CommandResult::Fail("That cloth came with the file: its name is its cage section's, and has no recipe "
+                                   "to hold another.");
+    if (name.empty())
+        return CommandResult::Fail("name is the cloth's new name; it is also the prefix of the bones an export makes.");
+    return Run(context, json, "Renamed cloth " + std::to_string(id) + " " + name + ".", [&](wem::Document& d, u32 m) {
+        Outcome out;
+        out.physics = RenameCloth(d, m, id, name);
+        if (out.physics.empty())
+            out.why = "The cloth has that name already.";
+        return out;
+    });
+}
+
 CommandResult ClothPins(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
     const u32 id = json.u32Of("cloth", 0);
@@ -1192,6 +1284,18 @@ CommandResult ClothPins(CommandContext& context, const json::Value& json) {
     const wem::Cloth* cloth = model.physics.cloth(id);
     if (!cloth)
         return CommandResult::Fail("cloth " + std::to_string(id) + " is no cloth.");
+    // The recipe's rule again, the painted pins taken back
+    // (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §6.3).
+    if (json.boolOf("by_rule", false)) {
+        if (!cloth->recipe)
+            return CommandResult::Fail("That cloth came with the file: it has no recipe whose rule could pin it.");
+        return Run(context, json, "Pinned cloth " + std::to_string(id) + " by its recipe's rule.",
+                   [&](wem::Document& d, u32 m) {
+                       Outcome out;
+                       out.physics = PinsByRule(d, m, id);
+                       return out;
+                   });
+    }
     const u32 mesh = cloth->cage.mesh;
     if (mesh >= model.meshes.size())
         return CommandResult::Fail("That cloth has no cage mesh.");
@@ -1605,6 +1709,14 @@ CommandResult RunPhysicsTest(EditSession& session, const json::Value& json, u32 
     test.wind = args.Bool("wind", false);
     test.windStrength = args.Number("wind_g", test.windStrength);
     test.blastAtStart = args.Bool("blast", false);
+    // What is let go, and whether a looping clip loops
+    // (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §7.2).
+    test.loop = args.Bool("loop", true);
+    test.ragdolls = args.Enum("ragdolls",
+                              {{"let_go", PhysicsTestOptions::Ragdolls::LetGo},
+                               {"as_animated", PhysicsTestOptions::Ragdolls::AsAnimated},
+                               {"whole_model", PhysicsTestOptions::Ragdolls::WholeModel}},
+                              PhysicsTestOptions::Ragdolls::LetGo);
     const f32 seconds = std::clamp(args.Number("seconds", 10.0f), 0.5f, 30.0f);
     if (!args.Ok())
         return args.Failed();
@@ -1668,6 +1780,27 @@ namespace {
 
 CommandResult SimTest(CommandContext& context, const json::Value& json) {
     return RunPhysicsTest(context.session, json);
+}
+
+// ---- physics_death_event_add: StarCraft II's own way to let go in Death ------------------
+
+CommandResult DeathEventAdd(CommandContext& context, const json::Value&) {
+    EditSession& session = context.session;
+    if (!wem::IsStarCraft(session.Profile()))
+        return CommandResult::Fail("Evt_Simulate is StarCraft II's and Heroes': Warcraft III lets go by its ragdolls.");
+    const DeathSimulate now = DeathSimulateOf(session.Document(), session.ModelIndex());
+    if (now.deathModel)
+        return CommandResult::Fail("A death model simulates throughout: it needs no event.");
+    CommandResult result;
+    if (now.keyed.empty() && now.missing.empty()) {
+        result.text = "The model has no Death clip to key.";
+        return result;
+    }
+    const u32 added = AddDeathSimulate(session);
+    result.data.set("added", Num(added));
+    result.text = added == 0 ? "Every Death clip has its Evt_Simulate key already."
+                             : "Keyed Evt_Simulate at 67 ms in " + std::to_string(added) + " Death clip(s).";
+    return result;
 }
 
 // ---- physics_sim_bake: a job, inline only for its own tool ---------------------------------
@@ -2061,7 +2194,8 @@ constexpr const char* kForm =
        "collide":{"type":"boolean"},
        "hull_points":{"type":"integer","minimum":4,"maximum":64},
        "rig_name":{"type":"string"},
-       "by_hand":{"type":"boolean","description":"Refuse a bone with no body instead of fitting it one."})";
+       "by_hand":{"type":"boolean","description":"Refuse a bone with no body instead of fitting it one."},
+       "into":{"type":"object","description":"Which ragdoll what is made goes in: {\"ragdoll\": a rig id, \"new\" or \"none\", \"starts\": on_death|always|animated|never (for new)}. Absent: the ragdoll either end is in, else the On-death one, else a new one."})";
 
 std::string Schema(std::string properties, const char* required = "") {
     return std::string(R"({"type":"object","properties":{)") + properties + "}" +
@@ -2088,6 +2222,9 @@ void RegisterPhysicsCommands(CommandRegistry& r) {
           "(from stated), or fitted to points (from mesh). Joined to the body above as the form says.",
           Schema(R"("bones":{"description":"Bone handles."},"from":{"type":"string","enum":["fit","stated","mesh"],"default":"fit"},
                  "separate":{"type":"boolean","default":false,"description":"A body of its own even where the bone has one."},
+                 "placing":{"type":"string","enum":["bone","skin"],"default":"skin","description":"from fit: to the vertices the bone itself moves (bone), or to the skin as shared out among bodied bones (skin)."},
+                 "influence":{"type":"number","minimum":0,"maximum":1,"default":0.25,"description":"placing bone: the least share of a vertex's weight that counts."},
+                 "thickness":{"type":"number","minimum":0,"description":"placing bone: a capsule's, cylinder's or sphere's radius, a box's half-width; the fit's when absent."},
                  "stated":{"type":"object","description":"from stated: {kind, radius, length, halfExtents, points, translate, rotate}, in the bone's frame."},)" +
                      shapeKind + "," + points + "," + form +
                      R"(,"symmetric":{"type":"boolean","default":false})",
@@ -2106,7 +2243,9 @@ void RegisterPhysicsCommands(CommandRegistry& r) {
           [](CommandContext& c, const json::Value& j) { return ShapeVerb(c, j, "shape_remove"); });
     r.Add("physics_body_refit",
           "Refit bodies to the skin and joints to the rig, unlocking them; with body and shape, that one shape.",
-          Schema(picks + "," + one + R"(,"hull_points":{"type":"integer","minimum":4,"maximum":64})"), {},
+          Schema(picks + "," + one + R"(,"hull_points":{"type":"integer","minimum":4,"maximum":64},
+                 "fit":{"type":"string","enum":["skin","bone"],"default":"skin","description":"bone: each shape to its bone's own vertices, joints left alone."},
+                 "influence":{"type":"number","minimum":0,"maximum":1,"default":0.25})"), {},
           BodyRefit);
     r.Add("physics_body_hull_add", "Add points to a body's hull or mesh shape, the hull taken again.",
           Schema(one + "," + points + R"(,"hull_points":{"type":"integer","minimum":4,"maximum":64},"symmetric":{"type":"boolean"})",
@@ -2133,6 +2272,11 @@ void RegisterPhysicsCommands(CommandRegistry& r) {
     r.Add("physics_body_cloth_collider", "Make a body's shape a cloth collider (on), or stop (off).",
           Schema(one + R"(,"on":{"type":"boolean","default":true})", R"("body","shape")"), {},
           [](CommandContext& c, const json::Value& j) { return ShapeVerb(c, j, "cloth_collider"); });
+    r.Add("physics_body_anchor",
+          "Hang each named body that needs one from an anchor: a small sphere on its parent bone that follows the "
+          "animation, as the hanging chain setup makes, and a cone-twist to it. Needed where its ragdoll starts "
+          "always, nothing holds it and no body above it is in its ragdoll.",
+          Schema(picks + "," + form), {}, BodyAnchor);
     r.Add("physics_lock", "Lock records (a hand edit the whole-ragdoll tools then leave) or unlock them.",
           Schema(picks + R"(,"locked":{"type":"boolean","default":true})"), {}, Lock);
     r.Add("physics_mirror", "Restate bodies, joints and colliders on the other side's bones.",
@@ -2172,6 +2316,10 @@ void RegisterPhysicsCommands(CommandRegistry& r) {
 
     // ---- physics_rig ----
     const std::string recipe = R"("recipe":{"type":"object","description":"A ragdoll recipe's fields, as record_get reads a rig's recipe."})";
+    r.Add("physics_death_event_add",
+          "StarCraft II and Heroes: key Evt_Simulate at 67 ms in each Death clip that has none, the model's event "
+          "node made when it has none: what lets every body but a Static or exempt one go in Death. One undo step.",
+          Schema(""), {}, DeathEventAdd);
     r.Add("physics_rig_from_rig", "A ragdoll over the figure the rig describes, on death, with the default recipe.",
           Schema(R"("name":{"type":"string"},"symmetric":{"type":"boolean"})"), {},
           [](CommandContext& c, const json::Value& j) { return RigVerb(c, j, "from_rig"); });
@@ -2248,9 +2396,15 @@ void RegisterPhysicsCommands(CommandRegistry& r) {
           "to bones.",
           Schema(R"("cloth":{"type":"integer"},"vertices":{"description":"Cage vertex ids."},
                  "above":{"type":"number","minimum":0,"maximum":1},"bones":{"description":"Bone handles."},
-                 "share":{"type":"number","minimum":0,"maximum":1,"default":0.5},"free":{"type":"boolean","default":false})",
+                 "share":{"type":"number","minimum":0,"maximum":1,"default":0.5},"free":{"type":"boolean","default":false},
+                 "by_rule":{"type":"boolean","default":false,"description":"The recipe's rule again: the painted pins taken back."})",
                  R"("cloth")"),
           {}, ClothPins);
+    r.Add("physics_cloth_rename",
+          "Rename a cloth made in the editor: its name is also the prefix of the bones an export makes. A cloth that "
+          "came with the file has none to change.",
+          Schema(R"("cloth":{"type":"integer"},"name":{"type":"string","minLength":1})", R"("cloth","name")"), {},
+          ClothRename);
     r.Add("physics_cloth_collider_add",
           "Cloth colliders: a capsule fitted on each bone, or one stated by collider {kind, radius, length, "
           "translate, rotate} on one bone. Offered to every cloth.",
@@ -2333,6 +2487,8 @@ void RegisterPhysicsCommands(CommandRegistry& r) {
                  "start_ms":{"type":"number","minimum":0},"seconds":{"type":"number","minimum":0.5,"maximum":30,"default":10},
                  "drop":{"type":"number"},"tilt_x_deg":{"type":"number"},"tilt_y_deg":{"type":"number"},
                  "floor":{"type":"boolean","default":true},"wind":{"type":"boolean"},"wind_g":{"type":"number"},"blast":{"type":"boolean"},
+                 "loop":{"type":"boolean","default":true,"description":"A clip that loops plays on round; off, once and held."},
+                 "ragdolls":{"type":"string","enum":["let_go","as_animated","whole_model"],"default":"let_go","description":"What is let go: every ragdoll but a Never one; each as the clip has it; or, under StarCraft II, the whole model as the game drops it."},
                  "render":{"type":"boolean","description":"Through the physics_sim tool: a strip of the run, as render draws one."},
                  "frames":{"type":"integer","minimum":1,"maximum":16,"default":8,"description":"render: the strip's tiles, evenly over the run."},
                  "view":{"type":"string","enum":["front","back","left","right","top","bottom","iso"],"default":"left","description":"render: the strip's camera."})"),

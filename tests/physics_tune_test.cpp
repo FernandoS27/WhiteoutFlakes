@@ -14,6 +14,7 @@
 
 #include <whiteout/models/wem/anim/animator.h>
 #include <whiteout/models/wem/physics/materials.h>
+#include <whiteout/models/wem/physics/switches.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 
 #include <cmath>
@@ -603,4 +604,132 @@ TEST_CASE("StarCraft II is offered what its format carries, and refuses the rest
     // A joint that was Prismatic already is no edit's to refuse.
     const edit::PhysicsEdit again = edit::RetypeJoints(rig.document, 0, joints, JointKind::Prismatic);
     CHECK(edit::OfferRefusal(ProfileId::Sc2, again).empty());
+}
+
+// ---- G-M4b (EDIT_MODE_PHYSICS_MODES_PLAN.md §8): the Test's Loop ----------
+
+TEST_CASE("G-M4b the Test's Loop plays a looping clip round, and holds one played once", "[physics][tune][modes]") {
+    Document document = Humanoid();
+    Swing(document, kShinL, {0, 1, 0}, 70.0f, 1.0f);
+    const u32 clip = static_cast<u32>(document.clips.size() - 1);
+    document.clips[clip].looping = true;
+    edit::PhysicsTestOptions test;
+    test.start = edit::PhysicsTestOptions::Start::Clip;
+    test.clip = clip;
+    const Animator animator(document, 0);
+    const auto shin = [&](f32 seconds) {
+        Pose pose;
+        animator.evaluate(edit::TestMix(document, 0, test, seconds), pose);
+        return pose.frame[kShinL];
+    };
+    const auto same = [](const Matrix44f& a, const Matrix44f& b) {
+        f32 worst = 0.0f;
+        for (int r = 0; r < 4; ++r)
+            for (int c = 0; c < 4; ++c)
+                worst = std::max(worst, std::abs(a.data[r][c] - b.data[r][c]));
+        return worst < 1e-4f;
+    };
+    // Looping: a time and that time a length on are one pose.
+    CHECK(same(shin(0.3f), shin(1.3f)));
+    // Off, it holds its last frame.
+    test.loop = false;
+    CHECK(same(shin(1.3f), shin(1.0f)));
+    CHECK_FALSE(same(shin(1.3f), shin(0.3f)));
+    // A clip played once holds whatever Loop says.
+    test.loop = true;
+    document.clips[clip].looping = false;
+    CHECK(same(shin(1.3f), shin(1.0f)));
+}
+
+TEST_CASE("G-M4 the strike shoves a figure by the same share of its height in either game", "[physics][tune][modes]") {
+    const Document wc3 = Humanoid();
+    // The same figure as a StarCraft II file has it: a hundredth of the size,
+    // in its own numbers.
+    Document sc2 = Humanoid();
+    sc2.declare(ProfileId::Sc2);
+    sc2.defaultProfile = ProfileId::Sc2;
+    for (Node& node : sc2.models[0].nodes.nodes)
+        node.pivot = node.pivot * 0.01f;
+    for (Vector3f& v : sc2.models[0].meshes[0].attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
+        v = v * 0.01f;
+    const auto height = [](const Document& document) {
+        f32 low = 1e30f, high = -1e30f;
+        for (const Vector3f& v :
+             document.models[0].meshes[0].attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex)) {
+            low = std::min(low, v.z);
+            high = std::max(high, v.z);
+        }
+        return high - low;
+    };
+    const edit::PhysicsTestOptions test;
+    const Vector3f along{0.6f, 0.0f, 0.8f};
+    const f32 inWc3 = edit::StrikeVelocity(wc3, test, along).length() / height(wc3);
+    const f32 inSc2 = edit::StrikeVelocity(sc2, test, along).length() / height(sc2);
+    CHECK(inSc2 == Catch::Approx(inWc3).epsilon(1e-4));
+    // Along the ray it was struck by.
+    CHECK((edit::StrikeVelocity(sc2, test, along).normalized() - along).length() < 1e-5f);
+}
+
+// ---- G-M5b (EDIT_MODE_PHYSICS_MODES_PLAN.md §9): a body moved into a ragdoll and back --
+
+TEST_CASE("G-M5b a StarCraft II body moved into a ragdoll and back starts and switches as it did",
+          "[physics][tune][sc2][modes]") {
+    Ragdolled rig;
+    Document& document = rig.document;
+    document.declare(ProfileId::Sc2);
+    document.defaultProfile = ProfileId::Sc2;
+    Model& model = document.models[0];
+    // As an .m3 import has them: no ragdoll, each body by its own switch; one
+    // that follows its animation, one on from the start, both kinematic.
+    model.physics.rigs.clear();
+    PhysicsBody& follows = *model.physics.body(model.physics.firstBodyOn(kShinL)->id);
+    PhysicsBody& onAlways = *model.physics.body(model.physics.firstBodyOn(kThighL)->id);
+    follows.motion = onAlways.motion = BodyMotion::Kinematic;
+    follows.simulates = false;
+    onAlways.simulates = true;
+    const u32 a = follows.id, b = onAlways.id;
+    Clip stand;
+    stand.name = "Stand";
+    stand.model = 0;
+    stand.duration = 1.0f;
+    document.clips.push_back(stand);
+    const u32 clip = static_cast<u32>(document.clips.size() - 1);
+    const auto reads = [&] {
+        const PhysicsSet& physics = document.models[0].physics;
+        return std::pair{edit::BodyStateOf(physics, *physics.body(a), Game::StarCraft),
+                         edit::BodyStateOf(physics, *physics.body(b), Game::StarCraft)};
+    };
+    const auto switches = [&] {
+        std::vector<BodySwitch> out;
+        SwitchReader(document, 0, clip, SwitchScope::Clip).read(0.5f, {}, out);
+        const PhysicsSet& physics = document.models[0].physics;
+        u32 ia = 0, ib = 0;
+        for (u32 i = 0; i < physics.bodies.size(); ++i) {
+            ia = physics.bodies[i].id == a ? i : ia;
+            ib = physics.bodies[i].id == b ? i : ib;
+        }
+        return std::pair{out[ia].active, out[ib].active};
+    };
+    const auto read = reads();
+    const auto switched = switches();
+    REQUIRE(read == std::pair{edit::BodyState::Follows, edit::BodyState::Dynamic});
+    REQUIRE(switched == std::pair{false, true});
+    // Into an Always ragdoll: every edit ends in FinishPhysics, which restates
+    // what it moved.
+    edit::PhysicsState before = edit::CapturePhysics(document, 0);
+    PhysicsRig always;
+    always.id = document.models[0].physics.allocateId();
+    always.name = "Tail";
+    always.start = RigStart::Always;
+    always.bodies = {a, b};
+    document.models[0].physics.rigs.push_back(always);
+    REQUIRE_FALSE(edit::FinishPhysics(document, 0, std::move(before)).empty());
+    CHECK(reads() == read);
+    CHECK(switches() == switched);
+    // And out again.
+    before = edit::CapturePhysics(document, 0);
+    document.models[0].physics.rigs.clear();
+    REQUIRE_FALSE(edit::FinishPhysics(document, 0, std::move(before)).empty());
+    CHECK(reads() == read);
+    CHECK(switches() == switched);
 }

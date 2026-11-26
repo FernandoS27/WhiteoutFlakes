@@ -152,6 +152,7 @@ constexpr RouterOp kBodyOps[] = {
     {"set", "record_set", kPhysicsRecord}, {"lock", "physics_lock"},
     {"mirror", "physics_mirror"},          {"remove", "physics_remove"},
     {"cloth_collider", "physics_body_cloth_collider"},
+    {"anchor", "physics_body_anchor"},
 };
 constexpr RouterOp kJointOps[] = {
     {"connect", "physics_joint_connect"}, {"chain", "physics_joint_chain"},
@@ -169,12 +170,14 @@ constexpr RouterOp kRigOps[] = {
     {"from_stage", "physics_rig_from_stage"}, {"set", "record_set", kPhysicsRecord},
     {"balance_masses", "physics_rig_balance_masses"}, {"clear_overlaps", "physics_rig_clear_overlaps"},
     {"fix", "physics_rig_fix"},
+    {"death_event", "physics_death_event_add"},
 };
 constexpr RouterOp kClothOps[] = {
     {"make", "physics_cloth_make"},     {"remake", "physics_cloth_remake"},
     {"delete", "physics_cloth_delete"}, {"pins", "physics_cloth_pins"},
     {"set", "record_set", kPhysicsRecord}, {"collider_add", "physics_cloth_collider_add"},
     {"collider_set", "record_set", kPhysicsRecord}, {"collider_remove", "physics_remove"},
+    {"rename", "physics_cloth_rename"},
 };
 constexpr RouterOp kForceOps[] = {
     {"add", "physics_force_add"},     {"set", "physics_force_set"},     {"remove", "physics_force_remove"},
@@ -228,7 +231,9 @@ constexpr Router kPhysicsRouters[] = {
      "tail or a chain is a hanging_chain; a sword or a shield a welded_prop.\n"
      "- from_stage {stage}; set {record: {id}, fields} (name, start, recipe).\n"
      "- balance_masses / clear_overlaps {rigs|bodies}; fix {problem}: a Problems row's fix, by its index in "
-     "physics_query {what: problems}.\n",
+     "physics_query {what: problems}.\n"
+     "- death_event {}: StarCraft II and Heroes: Evt_Simulate at 67 ms in each Death clip that has none, what "
+     "lets the model's own bodies go in Death.\n",
      kRigOps},
     {"physics_cloth", "Cloth",
      "Cloth simulated over a cage. Pick an `op`:\n"
@@ -252,7 +257,8 @@ constexpr Router kPhysicsRouters[] = {
      "to the animation with a blend. whole_clips {switches: [{clip, on}], bodies?, rigs?, cloths?, force_fields?}.\n"
      "- spans_remove {clip, spans}; settings {clip, fields}: the clip's bake settings; apply_settings {from, to}; "
      "unbake {clip}.\n"
-     "- test {start: rest|death|clip, clip?, seconds?, drop?, tilt_x_deg?, tilt_y_deg?, floor?, wind?, blast?}: the "
+     "- test {start: rest|death|clip, clip?, seconds?, drop?, tilt_x_deg?, tilt_y_deg?, floor?, wind?, blast?, loop?, "
+     "ragdolls?: let_go|as_animated|whole_model}: the "
      "Test, headless and measured: when it settled, how far joints opened and went past their limits, overlaps, "
      "bodies below the floor. Changes nothing. render: true adds a strip of that run (frames, view: left by "
      "default) in clay, the bodies and joints drawn over each tile.\n"

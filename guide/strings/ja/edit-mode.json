@@ -26,7 +26,7 @@
   "h.select": "選択",
   "select.p1": "ビューでクリックすると、ポインターの下にあるものが選択され、それ以外はすべて選択から外れます。ドラッグすると矩形が描かれ、触れたものがすべて選択されます。一部だけが中に入ったものも含みます。<kbd>Shift</kbd> は、選択に追加します。<kbd>Ctrl</kbd> は切り替えまたは除外で、正確な動作はワークスペースによって少しずつ違います。各ワークスペースは、パネルの上部かビューの下端にあるヒント行に、自分のルールを明記しています。",
   "select.p2": "複数のものが選択されているとき、そのうちの 1 つが<strong>プライマリ</strong>です。原則として、最後に選んだものです。対象が 1 つだけ必要なコマンドは、プライマリを使います。ほかのメッシュの結合先になるメッシュや、ウェイトを与えるボーンがそうです。",
-  "select.p3": "{{UI:ribbon.mode.mesh}}、{{UI:ribbon.mode.uv}}、{{UI:ribbon.mode.normals}}、{{UI:ribbon.mode.skin}}、{{UI:ribbon.mode.physics}}では、複数のレベルで選択します。メッシュ全体か、その頂点、エッジ、ポリゴンか。ボーンか、その上のボディか。数字キーの {{KEY:level_1}} から {{KEY:level_4}} でレベルが切り替わり、リボンの最初のグループに、どのレベルがオンかが示されます。",
+  "select.p3": "{{UI:ribbon.mode.mesh}}、{{UI:ribbon.mode.uv}}、{{UI:ribbon.mode.normals}}、{{UI:ribbon.mode.skin}}、{{UI:ribbon.mode.physics}}では、複数のレベルで選択します。メッシュ全体か、その頂点、エッジ、ポリゴンか。ボーンか、その上のボディか。数字キーの {{KEY:level_1}} から {{KEY:level_4}} でレベルが切り替わり、リボンの最初のグループに、どのレベルがオンかが示されます。{{UI:ribbon.mode.physics}}で{{UI:physics.mode.cloth}}モードのときは、同じキーで、代わりにその 4 つのステップを開きます。",
 
   "h.gizmo": "移動、回転、スケール",
   "gizmo.p1": "動かせる選択にはギズモが付き、そのハンドルの 1 つをドラッグすると、選択が移動、回転、または拡大縮小します。どれにするかは、リボンの{{UI:ribbon.group.transform}}グループにある{{UI:edit.move}}（{{KEY:move}}）、{{UI:edit.rotate}}（{{KEY:rotate}}）、{{UI:edit.scale}}（{{KEY:scale}}）で選びます。すべてのワークスペースに 3 つとも揃っているわけではありません。",

@@ -6,6 +6,7 @@
 #include "edit/physics_create.h"
 #include "edit/physics_fit.h"
 #include "edit/physics_ragdoll.h"
+#include "edit/physics_tune.h"
 #include "physics_humanoid.h"
 
 #include <whiteout/models/wem/physics/materials.h>
@@ -537,4 +538,570 @@ TEST_CASE("a drawn cloth collider is what its steps measured", "[physics][create
     REQUIRE(made.size() == 1u);
     REQUIRE(physics.collider(made[0]) != nullptr);
     CHECK(physics.cloths[0].colliders == std::vector<u32>{made[0]});
+}
+
+TEST_CASE("G-M3c Fit on click fits a collider to the vertices its bone moves", "[physics][create][modes]") {
+    // W3 on Kael'thas: the torso's collider took the skin of every bone below
+    // it with no body, hips and legs, and the next click picked it.
+    Document document = Humanoid();
+    std::vector<u32> made;
+    const u32 chest[] = {kChest};
+    REQUIRE_FALSE(flakes::edit::AddColliders(document, 0, chest, &made).empty());
+    const Model& model = document.models[0];
+    REQUIRE(made.size() == 1u);
+    const ClothCollider& collider = *model.physics.collider(made[0]);
+    const Matrix44f placed = collider.transform * flakes::edit::RestFrame(model.nodes, kChest);
+    const Vector3f middle = flakes::edit::fit::Origin(placed);
+    const Vector3f axis = Vector3f{placed.data[2][0], placed.data[2][1], placed.data[2][2]}.normalized();
+    const Vector3f a = middle - axis * (collider.length * 0.5f), b = middle + axis * (collider.length * 0.5f);
+    const auto inside = [&](const Vector3f& p) {
+        const Vector3f ab = b - a;
+        const f32 t = ab.length() > 1e-6f ? std::clamp((p - a).dot(ab) / ab.dot(ab), 0.0f, 1.0f) : 0.0f;
+        return (p - (a + ab * t)).length() <= collider.radius;
+    };
+    // The chest's own tube, 12 round from 64 to 80: not its arms, nor its head.
+    CHECK(collider.radius <= 12.5f);
+    CHECK(inside({0, 0, 72}));
+    CHECK_FALSE(inside({0, 45, 76}));
+    CHECK_FALSE(inside({0, -45, 76}));
+    CHECK_FALSE(inside({0, 0, 98}));
+    // A bone that moves no vertex still gets one, from the skin handed up.
+    std::vector<u32> marker;
+    const u32 knee[] = {kMarker};
+    REQUIRE_FALSE(flakes::edit::AddColliders(document, 0, knee, &marker).empty());
+    CHECK(marker.size() == 1u);
+
+    // A wide skirt of no role under the pelvis, most of the skin, is its own:
+    // the old fit handed it to the pelvis, as Kael'thas's skin below his torso
+    // was, and a fit that weighs three quarters of its points took its width.
+    Document skirted = Humanoid();
+    Model& hips = skirted.models[0];
+    Node skirt;
+    skirt.name = "skirt";
+    skirt.kind = NodeKind::Bone;
+    skirt.parent = kPelvis;
+    skirt.pivot = Vector3f{0, 0, 44};
+    const u32 cloth = hips.nodes.add(skirt);
+    geom::MeshBuilder builder;
+    builder.addSection(MeshSection{});
+    for (u32 ring = 0; ring < 64; ++ring)
+        for (u32 k = 0; k < 16; ++k) {
+            const f32 a = 6.2831853f * static_cast<f32>(k) / 16.0f;
+            builder.addInfluence(
+                builder.addVertex(Vector3f{std::cos(a) * 25.0f, std::sin(a) * 25.0f, 44.0f - 0.25f * static_cast<f32>(ring)}),
+                cloth, 1.0f);
+        }
+    hips.meshes.push_back(builder.build().mesh);
+    std::vector<u32> pelvis;
+    const u32 hip[] = {kPelvis};
+    REQUIRE_FALSE(flakes::edit::AddColliders(skirted, 0, hip, &pelvis).empty());
+    REQUIRE(pelvis.size() == 1u);
+    CHECK(hips.physics.collider(pelvis[0])->radius <= 11.5f);
+}
+
+// ---- G-M1b (EDIT_MODE_PHYSICS_MODES_PLAN.md §5): New bodies join, the anchor ----
+
+namespace {
+
+using JoinKind = edit::PhysicsJoinTarget::Kind;
+
+const PhysicsRig* RigWith(const PhysicsSet& physics, u32 body) {
+    for (const PhysicsRig& rig : physics.rigs)
+        if (std::find(rig.bodies.begin(), rig.bodies.end(), body) != rig.bodies.end())
+            return &rig;
+    return nullptr;
+}
+
+/// The body that follows the animation on @p node: an anchor.
+const PhysicsBody* AnchorOn(const Document& document, u32 node) {
+    const PhysicsSet& physics = document.models[0].physics;
+    for (const PhysicsBody& body : physics.bodies)
+        if (body.node == node && edit::BodyStateOf(physics, body, GameOf(document.defaultProfile)) ==
+                                     edit::BodyState::Follows)
+            return &body;
+    return nullptr;
+}
+
+} // namespace
+
+TEST_CASE("G-M1b the row starts on a new ragdoll, else the On-death one", "[physics][create][modes]") {
+    edit::EditSession session{Humanoid(), ProfileId::Wc3Reforged};
+    const edit::PhysicsJoinTarget fresh = edit::DefaultJoinTarget(session.Document(), 0);
+    CHECK(fresh.kind == JoinKind::NewRagdoll);
+    CHECK(fresh.start == RigStart::OnDeath);
+    edit::PhysicsCreateForm form;
+    for (const u32 bone : {kPelvis, kThighL})
+        REQUIRE(session.Commit(edit::AddBody(session.Document(), 0, bone, PhysicsShapeKind::Capsule, form, false, nullptr)));
+    const PhysicsSet& physics = session.Document().models[0].physics;
+    REQUIRE(physics.rigs.size() == 1);
+    const edit::PhysicsJoinTarget death = edit::DefaultJoinTarget(session.Document(), 0);
+    CHECK(death.kind == JoinKind::Rig);
+    CHECK(death.rig == physics.rigs[0].id);
+    // A ragdoll that starts otherwise is not the one: a new one is.
+    PhysicsRig always = physics.rigs[0];
+    always.start = RigStart::Always;
+    REQUIRE(session.Commit(edit::SetRig(session.Document(), 0, always)));
+    CHECK(edit::DefaultJoinTarget(session.Document(), 0).kind == JoinKind::NewRagdoll);
+}
+
+TEST_CASE("G-M1b new bodies go in the ragdoll the row names, joining only within it", "[physics][create][modes]") {
+    edit::EditSession session{Humanoid(), ProfileId::Wc3Reforged};
+    const PhysicsSet& physics = session.Document().models[0].physics;
+    edit::PhysicsCreateForm form;
+    form.target = {JoinKind::NewRagdoll, 0, RigStart::Always};
+    // The first body, joined to nothing, makes the ragdoll and is in it.
+    std::vector<u32> made;
+    UndoesToTheByte(session, [&] {
+        return edit::AddBody(session.Document(), 0, kPelvis, PhysicsShapeKind::Capsule, form, false, &made);
+    });
+    REQUIRE(physics.rigs.size() == 1);
+    CHECK(physics.rigs[0].start == RigStart::Always);
+    const u32 pelvis = physics.firstBodyOn(kPelvis)->id;
+    CHECK(physics.rigs[0].bodies == std::vector<u32>{pelvis});
+    // The row then names it: the next joins the one above, in it.
+    form.target = {JoinKind::Rig, physics.rigs[0].id, RigStart::Always};
+    UndoesToTheByte(session, [&] {
+        return edit::AddBody(session.Document(), 0, kThighL, PhysicsShapeKind::Capsule, form, false, nullptr);
+    });
+    const u32 thigh = physics.firstBodyOn(kThighL)->id;
+    REQUIRE(JointHolding(physics, thigh) != nullptr);
+    CHECK(JointHolding(physics, thigh)->bodyA == pelvis);
+    CHECK(RigWith(physics, thigh) == &physics.rigs[0]);
+    // A body above in another ragdoll holds nothing new: a new ragdoll's shin
+    // hangs from nothing, and is in a ragdoll of its own (W7's tail).
+    form.target = {JoinKind::NewRagdoll, 0, RigStart::Always};
+    UndoesToTheByte(session, [&] {
+        return edit::AddBody(session.Document(), 0, kShinL, PhysicsShapeKind::Capsule, form, false, nullptr);
+    });
+    const u32 shin = physics.firstBodyOn(kShinL)->id;
+    CHECK(JointHolding(physics, shin) == nullptr);
+    REQUIRE(physics.rigs.size() == 2);
+    CHECK(physics.rigs[1].bodies == std::vector<u32>{shin});
+    // None: joined to the one above, in no ragdoll.
+    form.target = {JoinKind::None, 0, RigStart::OnDeath};
+    UndoesToTheByte(session, [&] {
+        return edit::AddBody(session.Document(), 0, kChest, PhysicsShapeKind::Capsule, form, false, nullptr);
+    });
+    const u32 chest = physics.firstBodyOn(kChest)->id;
+    CHECK(JointHolding(physics, chest) != nullptr);
+    CHECK(RigWith(physics, chest) == nullptr);
+    CHECK(physics.rigs.size() == 2);
+    // The Join pick under a named ragdoll puts a pair in none into it.
+    form.target = {JoinKind::Rig, physics.rigs[1].id, RigStart::Always};
+    UndoesToTheByte(session, [&] {
+        return edit::JoinBodies(session.Document(), 0, PhysicsPick{PickKind::Bone, kHead},
+                                PhysicsPick{PickKind::Bone, kNeck}, form, nullptr);
+    });
+    CHECK(RigWith(physics, physics.firstBodyOn(kHead)->id) == &physics.rigs[1]);
+    CHECK(RigWith(physics, physics.firstBodyOn(kNeck)->id) == &physics.rigs[1]);
+}
+
+TEST_CASE("G-M1b a setup goes in the ragdoll the row names, hanging only from it", "[physics][create][modes]") {
+    edit::EditSession session{Humanoid(), ProfileId::Wc3Reforged};
+    const PhysicsSet& physics = session.Document().models[0].physics;
+    // A ragdoll on death from the pelvis to the chest, as the rule before the
+    // row makes it.
+    edit::PhysicsCreateForm form;
+    for (const u32 bone : {kPelvis, kSpine, kChest, kNeck})
+        REQUIRE(session.Commit(edit::AddBody(session.Document(), 0, bone, PhysicsShapeKind::Capsule, form, false, nullptr)));
+    REQUIRE(physics.rigs.size() == 1);
+    // A chain from the head in a new ragdoll that starts always: it hangs from
+    // an anchor on the neck, not from the neck's body in the other ragdoll.
+    form.target = {JoinKind::NewRagdoll, 0, RigStart::Always};
+    const u32 bones[] = {kHead};
+    UndoesToTheByte(session, [&] {
+        return edit::MakeSetup(session.Document(), 0, bones, edit::SetupKind::HangingChain, form, "Chain", nullptr);
+    });
+    REQUIRE(physics.rigs.size() == 2);
+    CHECK(physics.rigs[1].start == RigStart::Always);
+    const u32 head = physics.firstBodyOn(kHead)->id;
+    CHECK(RigWith(physics, head) == &physics.rigs[1]);
+    const PhysicsJoint* hung = JointHolding(physics, head);
+    REQUIRE(hung != nullptr);
+    CHECK(hung->bodyA != physics.firstBodyOn(kNeck)->id);
+    CHECK(physics.body(hung->bodyA)->node == kNeck);
+    // A static collider is in no ragdoll, whatever the row says.
+    const u32 sword[] = {kSword};
+    REQUIRE(session.Commit(edit::MakeSetup(session.Document(), 0, sword, edit::SetupKind::StaticCollider, form,
+                                           "Collider", nullptr)));
+    CHECK(RigWith(physics, physics.firstBodyOn(kSword)->id) == nullptr);
+}
+
+TEST_CASE("G-M1b an anchor is what the hanging chain hangs from, and only where one is needed",
+          "[physics][create][modes]") {
+    // The hanging chain's own anchor, from the head, with nothing above it.
+    edit::EditSession chain{Humanoid(), ProfileId::Wc3Reforged};
+    const u32 head[] = {kHead};
+    REQUIRE(chain.Commit(edit::MakeSetup(chain.Document(), 0, head, edit::SetupKind::HangingChain,
+                                         edit::PhysicsCreateForm{}, "Chain", nullptr)));
+    const PhysicsBody* chainAnchor = AnchorOn(chain.Document(), kNeck);
+    REQUIRE(chainAnchor != nullptr);
+    const PhysicsJoint* chainJoint = JointHolding(chain.Document().models[0].physics,
+                                                  chain.Document().models[0].physics.firstBodyOn(kHead)->id);
+    REQUIRE(chainJoint != nullptr);
+
+    // A head body alone in a ragdoll that starts always, anchored by A.
+    edit::EditSession session{Humanoid(), ProfileId::Wc3Reforged};
+    const PhysicsSet& physics = session.Document().models[0].physics;
+    edit::PhysicsCreateForm form;
+    form.target = {JoinKind::NewRagdoll, 0, RigStart::Always};
+    REQUIRE(session.Commit(edit::AddBody(session.Document(), 0, kHead, PhysicsShapeKind::Capsule, form, false, nullptr)));
+    const u32 body = physics.firstBodyOn(kHead)->id;
+    CHECK(edit::NeedsAnchor(session.Document(), 0, body) == kNeck);
+    UndoesToTheByte(session, [&] { return edit::AnchorBody(session.Document(), 0, body, form, nullptr); });
+    const PhysicsBody* anchor = AnchorOn(session.Document(), kNeck);
+    REQUIRE(anchor != nullptr);
+    REQUIRE(anchor->shapes.size() == 1);
+    REQUIRE(chainAnchor->shapes.size() == 1);
+    CHECK(ReflectBytes(anchor->shapes[0]) == ReflectBytes(chainAnchor->shapes[0]));
+    const PhysicsJoint* joint = JointHolding(physics, body);
+    REQUIRE(joint != nullptr);
+    CHECK(joint->bodyA == anchor->id);
+    CHECK(joint->kind == chainJoint->kind);
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c) {
+            CHECK(joint->frameA.data[r][c] == Approx(chainJoint->frameA.data[r][c]).margin(1e-5));
+            CHECK(joint->frameB.data[r][c] == Approx(chainJoint->frameB.data[r][c]).margin(1e-5));
+        }
+    CHECK(joint->lower == Approx(chainJoint->lower));
+    CHECK(joint->upper == Approx(chainJoint->upper));
+    // Held now: it needs none, and A again does nothing.
+    CHECK(edit::NeedsAnchor(session.Document(), 0, body) == kInvalidNode);
+    CHECK(edit::AnchorBody(session.Document(), 0, body, form, nullptr).empty());
+
+    // Only a ragdoll that starts always hangs.
+    for (const RigStart start : {RigStart::OnDeath, RigStart::Animated, RigStart::Never, RigStart::Always}) {
+        INFO("start " << static_cast<int>(start));
+        edit::EditSession one{Humanoid(), ProfileId::Wc3Reforged};
+        edit::PhysicsCreateForm each;
+        each.target = {JoinKind::NewRagdoll, 0, start};
+        REQUIRE(one.Commit(edit::AddBody(one.Document(), 0, kHead, PhysicsShapeKind::Capsule, each, false, nullptr)));
+        const u32 id = one.Document().models[0].physics.firstBodyOn(kHead)->id;
+        CHECK((edit::NeedsAnchor(one.Document(), 0, id) != kInvalidNode) == (start == RigStart::Always));
+    }
+    // Not a root, which has no parent to hang from.
+    edit::EditSession root{Humanoid(), ProfileId::Wc3Reforged};
+    REQUIRE(root.Commit(edit::AddBody(root.Document(), 0, kPelvis, PhysicsShapeKind::Capsule, form, false, nullptr)));
+    CHECK(edit::NeedsAnchor(root.Document(), 0, root.Document().models[0].physics.firstBodyOn(kPelvis)->id) ==
+          kInvalidNode);
+}
+
+TEST_CASE("G-M1b two sides that hang from one bone share one anchor", "[physics][create][modes]") {
+    edit::EditSession session{Humanoid(), ProfileId::Wc3Reforged};
+    const PhysicsSet& physics = session.Document().models[0].physics;
+    edit::PhysicsCreateForm form;
+    form.target = {JoinKind::NewRagdoll, 0, RigStart::Always};
+    REQUIRE(session.Commit(edit::AddBody(session.Document(), 0, kThighL, PhysicsShapeKind::Capsule, form, false, nullptr)));
+    form.target = {JoinKind::Rig, physics.rigs[0].id, RigStart::Always};
+    REQUIRE(session.Commit(edit::AddBody(session.Document(), 0, kThighR, PhysicsShapeKind::Capsule, form, false, nullptr)));
+    const u32 left = physics.firstBodyOn(kThighL)->id, right = physics.firstBodyOn(kThighR)->id;
+    REQUIRE(session.Commit(edit::AnchorBody(session.Document(), 0, left, form, nullptr)));
+    REQUIRE(session.Commit(edit::AnchorBody(session.Document(), 0, right, form, nullptr)));
+    u32 anchors = 0;
+    for (const PhysicsBody& body : physics.bodies)
+        anchors += body.node == kPelvis ? 1u : 0u;
+    CHECK(anchors == 1);
+    CHECK(JointHolding(physics, left)->bodyA == JointHolding(physics, right)->bodyA);
+}
+
+// ---- G-M2a (EDIT_MODE_PHYSICS_MODES_PLAN.md §6): the bone's own cloud ----
+
+namespace {
+
+/// The x of each point of @p bone's own cloud at @p influence, sorted: the
+/// fixture below puts each vertex at its own x.
+std::vector<f32> CloudXs(const Model& model, u32 bone, f32 influence) {
+    std::vector<f32> xs;
+    for (const Vector3f& point : flakes::edit::fit::BoneCloud(model, bone, influence))
+        xs.push_back(point.x);
+    std::sort(xs.begin(), xs.end());
+    return xs;
+}
+
+} // namespace
+
+TEST_CASE("G-M2a a bone's own cloud: its share, its twist bones', and no other body's", "[physics][create][modes]") {
+    Document document = Humanoid();
+    Model& model = document.models[0];
+    model.meshes.clear();
+    geom::MeshBuilder builder;
+    builder.addSection(MeshSection{});
+    const auto vertex = [&](f32 x, std::initializer_list<std::pair<u32, f32>> weights) {
+        const geom::VertexId v = builder.addVertex(Vector3f{x, 0, 0});
+        for (const auto& [bone, weight] : weights)
+            builder.addInfluence(v, bone, weight);
+    };
+    vertex(1, {{kThighL, 1.0f}});                                           // the thigh's own
+    vertex(2, {{kTwistL, 1.0f}});                                           // its twist bone's
+    vertex(3, {{kThighL, 0.5f}, {kShinL, 0.5f}});                           // halves
+    vertex(4, {{kThighL, 1.0f / 3}, {kShinL, 1.0f / 3}, {kPelvis, 1.0f / 3}}); // thirds
+    vertex(5, {{kThighL, 0.25f}, {kShinL, 0.25f}, {kPelvis, 0.25f}, {kFootL, 0.25f}}); // quarters
+    vertex(6, {{kShinL, 1.0f}});
+    model.meshes.push_back(builder.build().mesh);
+    // A classic model's equal shares all count at a quarter; at a half the
+    // thirds and the quarters are out.
+    CHECK(CloudXs(model, kThighL, 0.25f) == std::vector<f32>{1, 2, 3, 4, 5});
+    CHECK(CloudXs(model, kThighL, 0.5f) == std::vector<f32>{1, 2, 3});
+    CHECK(CloudXs(model, kShinL, 0.25f) == std::vector<f32>{3, 4, 5, 6});
+    // A twist bone's skin is its limb's: it has none of its own.
+    CHECK(CloudXs(model, kTwistL, 0.25f).empty());
+    CHECK(flakes::edit::fit::LimbBoneOf(model.nodes, kTwistL) == kThighL);
+    CHECK(flakes::edit::fit::LimbBoneOf(model.nodes, kShinL) == kShinL);
+    // Counted in one pass, as the dots read them.
+    CHECK(flakes::edit::fit::CloudSizes(model, 0.25f)[kThighL] == 5u);
+    CHECK(flakes::edit::fit::CloudSizes(model, 0.5f)[kThighL] == 3u);
+    CHECK(flakes::edit::fit::CloudSizes(model, 0.25f)[kShinL] == 4u);
+    CHECK(flakes::edit::fit::CloudSizes(model, 0.25f)[kTwistL] == 0u);
+    // The same whatever else has a body: no other body takes from it.
+    const std::vector<f32> before = CloudXs(model, kThighL, 0.25f);
+    edit::EditSession session{document, ProfileId::Wc3Reforged};
+    edit::PhysicsCreateForm form;
+    for (const u32 bone : {kPelvis, kShinL, kFootL})
+        REQUIRE(session.Commit(edit::AddBody(session.Document(), 0, bone, PhysicsShapeKind::Capsule, form, false, nullptr)));
+    CHECK(CloudXs(session.Document().models[0], kThighL, 0.25f) == before);
+    // A bone with no cloud fits nothing.
+    CHECK_FALSE(edit::BoneShape(model, kHead, PhysicsShapeKind::Capsule, 0.25f).has_value());
+    CHECK(edit::BoneShape(model, kThighL, PhysicsShapeKind::Capsule, 0.25f).has_value());
+}
+
+TEST_CASE("G-M2a the skin names the bone that moves it, a twist bone its limb", "[physics][create][modes]") {
+    // A tail under the pelvis that is no figure link: before P7 its skin
+    // named the pelvis.
+    Document document = Humanoid();
+    Model& model = document.models[0];
+    Node tail;
+    tail.name = "tail";
+    tail.kind = NodeKind::Bone;
+    tail.parent = kPelvis;
+    const u32 tailBone = model.nodes.add(tail);
+    geom::MeshBuilder builder;
+    builder.addSection(MeshSection{});
+    const auto tube = [&](u32 bone, Vector3f from, Vector3f to, f32 radius) {
+        const Vector3f axis = (to - from).normalized();
+        const Vector3f helper = std::abs(axis.z) < 0.9f ? Vector3f{0, 0, 1} : Vector3f{1, 0, 0};
+        const Vector3f u = cross(helper, axis).normalized(), v = cross(axis, u);
+        std::vector<geom::VertexId> ring[2];
+        for (u32 end = 0; end < 2; ++end)
+            for (u32 k = 0; k < 8; ++k) {
+                const f32 a = 6.2831853f * static_cast<f32>(k) / 8.0f;
+                const geom::VertexId vertex =
+                    builder.addVertex((end ? to : from) + (u * std::cos(a) + v * std::sin(a)) * radius);
+                builder.addInfluence(vertex, bone, 1.0f);
+                ring[end].push_back(vertex);
+            }
+        for (u32 k = 0; k < 8; ++k) {
+            builder.addTriangle(ring[0][k], ring[0][(k + 1) % 8], ring[1][k]);
+            builder.addTriangle(ring[0][(k + 1) % 8], ring[1][(k + 1) % 8], ring[1][k]);
+        }
+    };
+    tube(tailBone, {-6, 0, 46}, {-30, 0, 40}, 3.0f);
+    tube(kTwistL, {1, 8, 35}, {2, 8, 25}, 5.5f);
+    model.meshes.push_back(builder.build().mesh);
+    flakes::edit::RestSkin skin;
+    skin.Build(model);
+    CHECK(skin.BoneAt({{-18, 0, 120}, {0, 0, -1}}) == tailBone);
+    CHECK(skin.BoneAt({{1.5f, 60, 30}, {0, -1, 0}}) == kThighL);
+}
+
+TEST_CASE("G-M2a a classic model's mesh pieces are its helpers' skin", "[physics][create][modes]") {
+    // The classic Footman's way: a skeleton of helpers, each piece of the mesh
+    // a bone of no role under one. A tail of two bones under the pelvis stays
+    // its own.
+    Document document = Humanoid();
+    Model& model = document.models[0];
+    for (Node& node : model.nodes.nodes)
+        node.kind = NodeKind::Helper;
+    const auto piece = [&](const char* name, u32 parent) {
+        Node made;
+        made.name = name;
+        made.kind = NodeKind::Bone;
+        made.parent = parent;
+        made.pivot = model.nodes.nodes[parent].pivot;
+        return model.nodes.add(made);
+    };
+    const u32 thighPiece = piece("Mesh11", kThighL);
+    const u32 shinPiece = piece("Mesh09", kShinL);
+    const u32 tail = piece("tail1", kPelvis);
+    piece("tail2", tail);
+    model.meshes.clear();
+    geom::MeshBuilder builder;
+    builder.addSection(MeshSection{});
+    const auto tube = [&](u32 bone, Vector3f from, Vector3f to, f32 radius) {
+        const Vector3f axis = (to - from).normalized();
+        const Vector3f helper = std::abs(axis.z) < 0.9f ? Vector3f{0, 0, 1} : Vector3f{1, 0, 0};
+        const Vector3f u = cross(helper, axis).normalized(), v = cross(axis, u);
+        std::vector<geom::VertexId> ring[2];
+        for (u32 end = 0; end < 2; ++end)
+            for (u32 k = 0; k < 8; ++k) {
+                const f32 a = 6.2831853f * static_cast<f32>(k) / 8.0f;
+                const geom::VertexId vertex =
+                    builder.addVertex((end ? to : from) + (u * std::cos(a) + v * std::sin(a)) * radius);
+                builder.addInfluence(vertex, bone, 1.0f);
+                ring[end].push_back(vertex);
+            }
+        for (u32 k = 0; k < 8; ++k) {
+            builder.addTriangle(ring[0][k], ring[0][(k + 1) % 8], ring[1][k]);
+            builder.addTriangle(ring[0][(k + 1) % 8], ring[1][(k + 1) % 8], ring[1][k]);
+        }
+    };
+    tube(thighPiece, {0, 8, 46}, {1, 8, 35}, 6.0f);
+    tube(shinPiece, {2, 8, 25}, {0, 8, 6}, 4.5f);
+    tube(tail, {-6, 0, 46}, {-30, 0, 40}, 3.0f);
+    model.meshes.push_back(builder.build().mesh);
+    using flakes::edit::fit::BoneCloud;
+    using flakes::edit::fit::LimbBoneOf;
+    CHECK(LimbBoneOf(model.nodes, thighPiece) == kThighL);
+    CHECK(LimbBoneOf(model.nodes, shinPiece) == kShinL);
+    CHECK(BoneCloud(model, kThighL, 0.25f).size() == 16u);
+    CHECK(BoneCloud(model, kShinL, 0.25f).size() == 16u);
+    CHECK(BoneCloud(model, thighPiece, 0.25f).empty());
+    // A bone with a bone under it is no piece.
+    CHECK(LimbBoneOf(model.nodes, tail) == tail);
+    CHECK(BoneCloud(model, kPelvis, 0.25f).empty());
+    // A click on a piece's skin names its helper.
+    flakes::edit::RestSkin skin;
+    skin.Build(model);
+    CHECK(skin.BoneAt({{0.5f, 60, 40}, {0, -1, 0}}) == kThighL);
+    CHECK(skin.BoneAt({{-18, 0, 120}, {0, 0, -1}}) == tail);
+    // And the Body tool fits the helper from it.
+    CHECK(edit::BoneShape(model, kThighL, PhysicsShapeKind::Capsule, 0.25f).has_value());
+}
+
+TEST_CASE("G-M2a an offset joint carries a named bone's skin, as a Reforged head's does", "[physics][create][modes]") {
+    // The HD Footman's way: bone_head moves no vertex; hd_anim_bind_jnt, of no
+    // role and alone under it, carries the skull, and the brows hang from it.
+    Document document = Humanoid();
+    Model& model = document.models[0];
+    const auto add = [&](const char* name, u32 parent, NodeKind kind) {
+        Node made;
+        made.name = name;
+        made.kind = kind;
+        made.parent = parent;
+        made.pivot = model.nodes.nodes[parent].pivot;
+        return model.nodes.add(made);
+    };
+    const u32 face = add("hd_anim_bind_jnt", kHead, NodeKind::Bone);
+    const u32 brow = add("L_eyebrow_bind_jnt", face, NodeKind::Bone);
+    add("head_ref", kHead, NodeKind::Attachment); // an attachment is no limb
+    const auto tube = [](geom::MeshBuilder& builder, u32 bone, Vector3f from, Vector3f to, f32 radius) {
+        const Vector3f axis = (to - from).normalized();
+        const Vector3f helper = std::abs(axis.z) < 0.9f ? Vector3f{0, 0, 1} : Vector3f{1, 0, 0};
+        const Vector3f u = cross(helper, axis).normalized(), v = cross(axis, u);
+        std::vector<geom::VertexId> ring[2];
+        for (u32 end = 0; end < 2; ++end)
+            for (u32 k = 0; k < 8; ++k) {
+                const f32 a = 6.2831853f * static_cast<f32>(k) / 8.0f;
+                const geom::VertexId vertex =
+                    builder.addVertex((end ? to : from) + (u * std::cos(a) + v * std::sin(a)) * radius);
+                builder.addInfluence(vertex, bone, 1.0f);
+                ring[end].push_back(vertex);
+            }
+        for (u32 k = 0; k < 8; ++k) {
+            builder.addTriangle(ring[0][k], ring[0][(k + 1) % 8], ring[1][k]);
+            builder.addTriangle(ring[0][(k + 1) % 8], ring[1][(k + 1) % 8], ring[1][k]);
+        }
+    };
+    model.meshes.clear();
+    {
+        geom::MeshBuilder builder;
+        builder.addSection(MeshSection{});
+        tube(builder, face, {0, 0, 86}, {0, 0, 98}, 7);
+        tube(builder, brow, {6, -3, 93}, {6, 3, 93}, 1);
+        tube(builder, kNeck, {0, 0, 80}, {0, 0, 86}, 4);
+        model.meshes.push_back(builder.build().mesh);
+    }
+
+    using flakes::edit::fit::BoneCloud;
+    using flakes::edit::fit::CloudSizes;
+    using flakes::edit::fit::LimbBones;
+    const auto sizesMatch = [](const Model& figure) {
+        for (const f32 influence : {0.25f, 0.5f}) {
+            const std::vector<u32> sizes = CloudSizes(figure, influence);
+            REQUIRE(sizes.size() == figure.nodes.size());
+            for (u32 n = 0; n < figure.nodes.size(); ++n) {
+                INFO(figure.nodes.nodes[n].name << " at " << influence);
+                CHECK(sizes[n] == BoneCloud(figure, n, influence).size());
+            }
+        }
+    };
+    CHECK(LimbBones(model)[face] == kHead);
+    CHECK(LimbBones(model)[brow] == brow);
+    CHECK(BoneCloud(model, kHead, 0.25f).size() == 16u);
+    CHECK(BoneCloud(model, face, 0.25f).empty());
+    CHECK(BoneCloud(model, brow, 0.25f).size() == 16u);
+    sizesMatch(model);
+    flakes::edit::RestSkin skin;
+    skin.Build(model);
+    CHECK(skin.BoneAt({{0, 60, 92}, {0, -1, 0}}) == kHead);
+    CHECK(edit::BoneShape(model, kHead, PhysicsShapeKind::Capsule, 0.25f).has_value());
+
+    // A head with skin of its own keeps its only child apart: the warrior's
+    // ponytail stays the ponytail.
+    {
+        Model own = model;
+        own.meshes.clear();
+        geom::MeshBuilder builder;
+        builder.addSection(MeshSection{});
+        tube(builder, kHead, {0, 0, 86}, {0, 0, 98}, 7);
+        tube(builder, face, {-4, 0, 92}, {-16, 0, 76}, 1.2f);
+        own.meshes.push_back(builder.build().mesh);
+        CHECK(LimbBones(own)[face] == face);
+        CHECK(BoneCloud(own, kHead, 0.25f).size() == 16u);
+        sizesMatch(own);
+    }
+    // Nor does one beside another bone under the head.
+    {
+        Model two = model;
+        Node jaw;
+        jaw.name = "jaw";
+        jaw.kind = NodeKind::Bone;
+        jaw.parent = kHead;
+        two.nodes.add(jaw);
+        CHECK(LimbBones(two)[face] == face);
+    }
+    // The Humanoid's, its twist bones' counted with their limbs.
+    sizesMatch(Humanoid().models[0]);
+}
+
+// ---- G-M5a (EDIT_MODE_PHYSICS_MODES_PLAN.md §9): StarCraft II's None ----
+
+TEST_CASE("G-M5a under StarCraft II None makes no ragdoll, and a Setup under it hangs from its anchor",
+          "[physics][create][modes][sc2]") {
+    Document document = Humanoid();
+    document.declare(ProfileId::Sc2);
+    document.defaultProfile = ProfileId::Sc2;
+    using K = edit::PhysicsJoinTarget::Kind;
+    // An empty model starts on a new ragdoll that starts on death.
+    CHECK(edit::DefaultJoinTarget(document, 0).kind == K::NewRagdoll);
+    CHECK(edit::DefaultJoinTarget(document, 0).start == RigStart::OnDeath);
+    edit::EditSession session{document, ProfileId::Sc2};
+    edit::PhysicsCreateForm form;
+    form.target.kind = K::None;
+    for (const u32 bone : {kPelvis, kSpine})
+        REQUIRE(session.Commit(edit::AddBody(session.Document(), 0, bone, PhysicsShapeKind::Capsule, form, false, nullptr)));
+    CHECK(session.Document().models[0].physics.rigs.empty());
+    // Bodies no ragdoll holds: the row starts on None.
+    CHECK(edit::DefaultJoinTarget(session.Document(), 0).kind == K::None);
+
+    // A Setup under None: its bodies on from the start, hung from an anchor that
+    // follows the animation, and no ragdoll.
+    edit::EditSession setup{Humanoid(), ProfileId::Sc2};
+    setup.Document().declare(ProfileId::Sc2);
+    setup.Document().defaultProfile = ProfileId::Sc2;
+    const u32 bones[] = {kThighL};
+    REQUIRE(setup.Commit(edit::MakeSetup(setup.Document(), 0, bones, edit::SetupKind::HangingChain, form, "Chain", nullptr)));
+    const PhysicsSet& physics = setup.Document().models[0].physics;
+    CHECK(physics.rigs.empty());
+    const PhysicsBody* anchor = physics.firstBodyOn(kPelvis);
+    REQUIRE(anchor != nullptr);
+    CHECK(edit::BodyStateOf(physics, *anchor, Game::StarCraft) == edit::BodyState::Follows);
+    u32 links = 0;
+    for (const PhysicsBody& body : physics.bodies)
+        if (body.id != anchor->id) {
+            ++links;
+            CHECK(edit::BodyStateOf(physics, body, Game::StarCraft) == edit::BodyState::Dynamic);
+        }
+    CHECK(links >= 1);
+    CHECK(std::any_of(physics.joints.begin(), physics.joints.end(),
+                      [&](const PhysicsJoint& joint) { return joint.bodyA == anchor->id; }));
 }

@@ -1648,6 +1648,9 @@ TEST_CASE("C7 the cloth Problems rows say what is wrong and their Fixes mend it"
         const std::vector<edit::PhysicsProblem> rows = RowsOf(document, edit::ProblemKind::ClothUnpinned);
         REQUIRE(rows.size() == 1u);
         CHECK(rows[0].fix == edit::ProblemFix::PinTopRow);
+        // Counted on the Cloth mode's button, not Rig's (EDIT_MODE_PHYSICS_MODES_PLAN.md G-M0).
+        CHECK(edit::CountIn(rows, edit::ProblemArea::Cloth) == 1);
+        CHECK(edit::CountIn(rows, edit::ProblemArea::Rigid) == 0);
         CHECK_FALSE(edit::FixProblem(document, 0, rows[0]).empty());
         CHECK(RowsOf(document, edit::ProblemKind::ClothUnpinned).empty());
     }
@@ -1717,4 +1720,140 @@ TEST_CASE("C7 the cloth Problems rows say what is wrong and their Fixes mend it"
         document.declare(wem::ProfileId::Sc2);
         CHECK(RowsOf(document, edit::ProblemKind::ClothFloorSc2).size() == 1u);
     }
+}
+
+// ---- G-M3b (EDIT_MODE_PHYSICS_MODES_PLAN.md §7): the rule again, the name, the rows ----
+
+TEST_CASE("G-M3b pins by the rule take back a stroke, and the name changes with its recipe", "[cloth][modes]") {
+    flakes::edit::EditSession session(CapeCloth(), wem::ProfileId::Wc3Reforged);
+    wem::Model& model = session.Document().models[0];
+    const u32 cloth = model.physics.cloths[0].id;
+    const auto movable = [&] {
+        const auto lane = session.Document().models[0].meshes[0].attributes.get<u8>(geom::names::kClothMovable,
+                                                                                      geom::Domain::Vertex);
+        return std::vector<u8>(lane.begin(), lane.end());
+    };
+    const std::vector<u8> ruled = movable();
+    // A stroke of the pin brush: every cage vertex pinned, the recipe told so.
+    const std::vector<u8> cage = flakes::edit::CageVertices(model, model.physics.cloths[0]);
+    std::vector<u32> all;
+    for (u32 v = 0; v < cage.size(); ++v)
+        if (cage[v] != 0)
+            all.push_back(v);
+    flakes::edit::PhysicsState before = flakes::edit::CapturePhysics(session.Document(), 0);
+    flakes::edit::WritePins(model, 0, all, false);
+    model.physics.cloths[0].recipe->pinsByHand = true;
+    REQUIRE(session.Commit(flakes::edit::FinishPhysics(session.Document(), 0, std::move(before))));
+    REQUIRE(movable() != ruled);
+    REQUIRE(session.Commit(flakes::edit::PinsByRule(session.Document(), 0, cloth)));
+    CHECK(movable() == ruled);
+    CHECK_FALSE(session.Document().models[0].physics.cloths[0].recipe->pinsByHand);
+    // Rename: the recipe's name, once; the same name again changes nothing.
+    REQUIRE(session.Commit(flakes::edit::RenameCloth(session.Document(), 0, cloth, "Cape")));
+    CHECK(session.Document().models[0].physics.cloths[0].recipe->name == "Cape");
+    CHECK(flakes::edit::RenameCloth(session.Document(), 0, cloth, "Cape").empty());
+    CHECK(flakes::edit::RenameCloth(session.Document(), 0, cloth, "").empty());
+    // Every recipe row is there for a cloth made here, none for one from a file.
+    const flakes::edit::ClothRows made = flakes::edit::ClothRowsOf(session.Document().models[0].physics.cloths[0]);
+    CHECK((made.threshold && made.bones && made.pinsByRule && made.bakeInto && made.simulationMesh && made.remake &&
+           made.update && made.rename));
+    wem::Cloth shipped = session.Document().models[0].physics.cloths[0];
+    shipped.recipe.reset();
+    const flakes::edit::ClothRows file = flakes::edit::ClothRowsOf(shipped);
+    CHECK_FALSE((file.threshold || file.bones || file.pinsByRule || file.bakeInto || file.simulationMesh ||
+                 file.remake || file.update || file.rename));
+}
+
+TEST_CASE("G-M3b a renamed cloth's bones go out to Warcraft III under its new name", "[cloth][modes]") {
+    u32 clip = 0;
+    wem::Document document = WalkingCape(&clip);
+    document.models[0].physics.cloths[0].recipe->bakeInto = wem::ClothBakeInto::FullDetail;
+    const std::string before = document.models[0].physics.cloths[0].recipe->name;
+    REQUIRE(before == "Cloth01");
+    REQUIRE_FALSE(edit::RenameCloth(document, 0, document.models[0].physics.cloths[0].id, "Mantle").empty());
+    StagePhysics physics;
+    const wem::BakeRun run = wem::SimulateClip(document, clip, physics.BakeHooks());
+    REQUIRE(run.complete);
+    REQUIRE(wem::BakeClip(document, run).ok);
+    io::MdxExportOptions options;
+    options.profile = wem::ProfileId::Wc3Reforged;
+    options.rescale = false;
+    options.clothDetail = wem::ClothDetail::Low;
+    const io::MdxExportResult result = io::ConvertWemToMdx(document, options);
+    REQUIRE(result.ok());
+    const wem::Result<wem::Document> back = wem::MdxConverter().fromMdx(*result.model);
+    REQUIRE(back.ok());
+    usize named = 0, stale = 0;
+    for (const wem::Node& node : back.value->models[0].nodes.nodes) {
+        named += node.name.rfind("Mantle_", 0) == 0 ? 1u : 0u;
+        stale += node.name.rfind(before, 0) == 0 ? 1u : 0u;
+    }
+    CHECK(named > 0u);
+    CHECK(stale == 0u);
+}
+
+TEST_CASE("G-M3b by bone chooses in one mesh: the one its bones carry most, or the one already chosen",
+          "[cloth][modes]") {
+    // Kael'thas's side cape: its bones also carry a strip of another mesh, and
+    // a cloth is one mesh's.
+    wem::Document document = CapeFigure(false);
+    wem::Model& model = document.models[0];
+    const std::vector<u32> cape = CapeFaces(document);
+    geom::MeshBuilder builder;
+    builder.addSection(wem::MeshSection{});
+    const geom::VertexId a = builder.addVertex(Vector3f{0, -10, 60});
+    const geom::VertexId b = builder.addVertex(Vector3f{0, -14, 60});
+    const geom::VertexId c = builder.addVertex(Vector3f{0, -12, 55});
+    for (const geom::VertexId v : {a, b, c})
+        builder.addInfluence(v, kCape1, 1.0f);
+    builder.addTriangle(a, b, c);
+    // The strip first: the first mesh the bones carry anything of is not the
+    // one they carry most.
+    model.meshes.insert(model.meshes.begin(), builder.build().mesh);
+    const std::vector<u32> chain = flakes::edit::BonesOfClick(model, kCape1, true);
+    REQUIRE_FALSE(wem::FacesByBone(model.meshes[0], chain).empty());
+    const flakes::edit::BoneFaces most = flakes::edit::FacesOfBones(model, chain);
+    CHECK(most.mesh == 1u);
+    CHECK(most.faces == cape);
+    // Adding to the strip already chosen stays in its mesh.
+    const flakes::edit::BoneFaces within = flakes::edit::FacesOfBones(model, chain, 0);
+    CHECK(within.mesh == 0u);
+    CHECK(within.faces.size() == 1u);
+    CHECK(flakes::edit::FacesOfBones(model, {}).mesh == wem::kInvalidIndex);
+}
+
+TEST_CASE("G-M3b by bone takes a bone's faces and a double-click its chain's; the steps count a cloth",
+          "[cloth][modes]") {
+    const wem::Document document = CapeFigure(false);
+    const wem::Model& model = document.models[0];
+    // An Alt+click names the bone; a double-click its chain, as ChainOf walks it.
+    CHECK(flakes::edit::BonesOfClick(model, kCape1, false) == std::vector<u32>{kCape1});
+    const std::vector<u32> chain = flakes::edit::BonesOfClick(model, kCape1, true);
+    CHECK(chain == kCapeBones);
+    CHECK(wem::FacesByBone(model.meshes[0], chain) == CapeFaces(document));
+    // One bone's faces are some of its chain's.
+    const std::vector<u32> one = wem::FacesByBone(model.meshes[0], flakes::edit::BonesOfClick(model, kCape1, false));
+    const std::vector<u32> all = CapeFaces(document);
+    CHECK_FALSE(one.empty());
+    CHECK(one.size() < all.size());
+    for (const u32 face : one)
+        CHECK(std::find(all.begin(), all.end(), face) != all.end());
+    // What Cloth's closed steps say of a cloth: its faces, its pins, and the
+    // bone it hangs from.
+    const wem::Document made = CapeCloth();
+    const wem::Cloth& cloth = made.models[0].physics.cloths[0];
+    const flakes::edit::ClothCounts counts = flakes::edit::ClothCountsOf(made.models[0], cloth);
+    CHECK(counts.faces == wem::ClothFaces(made.models[0], cloth).size());
+    CHECK(counts.pinned > 0);
+    CHECK(counts.pinned < counts.particles);
+    CHECK(counts.hangsFrom == kSpine);
+    // The list's row says in how many animations keys switch its Active.
+    u32 clip = 0;
+    wem::Document keyed = CapeWithClip(&clip);
+    const u32 id = keyed.models[0].physics.cloths[0].id;
+    CHECK(flakes::edit::ClipsKeyingActive(keyed, 0, id).empty());
+    const flakes::edit::SwitchRow row{flakes::edit::SwitchRow::Kind::Cloth, id};
+    flakes::edit::WriteSpans(keyed, 0, clip, row,
+                             flakes::edit::OffFrom(flakes::edit::KeyedSpans(keyed, 0, clip, row), 500, 250));
+    CHECK(flakes::edit::ClipsKeyingActive(keyed, 0, id) == std::vector<u32>{clip});
 }

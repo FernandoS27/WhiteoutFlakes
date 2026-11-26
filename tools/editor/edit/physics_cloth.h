@@ -15,6 +15,7 @@
 #include <whiteout/models/wem/physics/cloth_cage.h>
 
 #include <span>
+#include <string>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -64,6 +65,58 @@ PhysicsEdit RemakeCloth(wem::Document& document, u32 model, u32 cloth, const wem
 
 /// *Delete cloth* (§6.2): its faces back where they came from, its cage gone.
 PhysicsEdit DeleteCloth(wem::Document& document, u32 model, u32 cloth);
+
+/// Which of a cloth's rows need its recipe (EDIT_MODE_PHYSICS_MODES_REDESIGN.md
+/// §6.2): a cloth that came with the file has none of them, and keeps its
+/// brushes, Collide, Feel and Active.
+struct ClothRows {
+    bool update = false;
+    bool threshold = false;
+    bool bones = false;
+    bool pinsByRule = false;
+    bool bakeInto = false;
+    bool simulationMesh = false;
+    bool remake = false;
+    bool rename = false;
+};
+ClothRows ClothRowsOf(const wem::Cloth& cloth);
+
+/// What Cloth's steps say of a cloth (§6.3): the faces it draws, its
+/// particles and how many are pinned, and the bone it hangs from -- the
+/// parent of its cloth bones' first root, `kInvalidNode` with no recipe.
+struct ClothCounts {
+    u32 faces = 0;
+    u32 particles = 0;
+    u32 pinned = 0;
+    u32 hangsFrom = wem::kInvalidNode;
+};
+ClothCounts ClothCountsOf(const wem::Model& model, const wem::Cloth& cloth);
+
+/// The clips of @p model whose keys switch cloth @p cloth's *Active* (§6.2),
+/// in the document's order.
+std::vector<u32> ClipsKeyingActive(const wem::Document& document, u32 model, u32 cloth);
+
+/// The bones an Alt+click on @p bone names in Faces (§6.4): it alone, or with
+/// @p chain, a double-click, its chain as `ChainOf` walks it.
+std::vector<u32> BonesOfClick(const wem::Model& model, u32 bone, bool chain);
+/// What *By bone* chooses for @p bones: the faces of the one mesh they carry
+/// the most faces of, since a cloth is one mesh's -- or of @p within, the mesh
+/// already chosen when adding, where they carry any. `mesh` is
+/// `kInvalidIndex` where they carry none.
+struct BoneFaces {
+    u32 mesh = wem::kInvalidIndex;
+    std::vector<u32> faces;
+};
+BoneFaces FacesOfBones(const wem::Model& model, std::span<const u32> bones, u32 within = wem::kInvalidIndex);
+
+/// *Pins by the rule* (§6.3): the recipe's pins again, the painted ones taken
+/// back. One entry; nothing for a cloth with no recipe.
+PhysicsEdit PinsByRule(wem::Document& document, u32 model, u32 cloth);
+
+/// *Rename*: the recipe's name, which is also the prefix of the bones an
+/// export makes (EDIT_MODE_PHYSICS_MODES_PLAN.md P9). Nothing for a cloth with
+/// no recipe, an empty name or the same one.
+PhysicsEdit RenameCloth(wem::Document& document, u32 model, u32 cloth, const std::string& name);
 
 /// *Cloth collider* on a body's shape (§7): @p on adds a collider following
 /// it, offered to every cloth; off removes it.

@@ -29,6 +29,19 @@ namespace whiteout::flakes::edit {
 /// Where a joint the Create tab makes stands (§7.4).
 enum class JoinPivot : u8 { Child, Parent, Contact, Count };
 
+/// The row's start on model @p model: a new ragdoll starting on death where
+/// there are no bodies; the On-death ragdoll where there is one, as the rule
+/// before the row chose; else a new one starting on death.
+PhysicsJoinTarget DefaultJoinTarget(const wem::Document& document, u32 model);
+/// What the row shows: @p chosen, while the ragdoll it names is there; else
+/// the row's start.
+PhysicsJoinTarget JoinTargetOf(const wem::Document& document, u32 model,
+                               const std::optional<PhysicsJoinTarget>& chosen);
+/// After an entry under *New ragdoll*: the row names the ragdoll @p made
+/// holds, so the next body goes in it too.
+void NoteMadeRig(const wem::Document& document, u32 model, std::span<const u32> made,
+                 std::optional<PhysicsJoinTarget>& chosen);
+
 /// The Create tab's form (§7.2, §7.4): what a new body starts as and how it
 /// joins.
 struct PhysicsCreateForm {
@@ -48,6 +61,9 @@ struct PhysicsCreateForm {
     /// A join on a bone with no body fits it one (*Fit to the skin*); off, as
     /// when drawing by hand, such a bone is refused (§24.3).
     bool fitBare = true;
+    /// Which ragdoll what is made goes in. A verb that makes a new one names
+    /// it here as it does, so the rest of that entry goes in the same one.
+    PhysicsJoinTarget target;
 };
 
 /// What one step of a drawn body measures (§7.3), in the order they come.
@@ -147,6 +163,26 @@ PhysicsEdit RemoveShape(wem::Document& document, u32 model, u32 body, u32 shape)
 /// kind, the others left: *Fit* on one shape. The body goes back to the
 /// fitter, unlocked (§8.7).
 PhysicsEdit RefitShape(wem::Document& document, u32 model, u32 body, u32 shape, u32 hullPoints = 8);
+/// The shape @p kind fitted to @p bone's own cloud (`BoneCloud`): what the
+/// Body tool places under *Bone's vertices*, and its ghost. Empty for a bone
+/// with no cloud at @p influence.
+std::optional<wem::PhysicsShape> BoneShape(const wem::Model& model, u32 bone, wem::PhysicsShapeKind kind,
+                                           f32 influence, u32 hullPoints = 8);
+/// *Fit ▸ To the bone's vertices* (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.3):
+/// each shape of each of @p bodies fitted again in its own kind to its bone's
+/// cloud, joints left alone. A body with no cloud is left as it is.
+PhysicsEdit RefitToBones(wem::Document& document, u32 model, std::span<const u32> bodies, f32 influence,
+                         u32 hullPoints = 8);
+/// @p shape as thick as @p thickness, in its own units: a capsule's, a
+/// cylinder's and a sphere's radius, a box's two shorter half-widths. A hull
+/// and a mesh have no thickness to set.
+wem::PhysicsShape WithThickness(wem::PhysicsShape shape, f32 thickness);
+/// *Bone's vertices* (§5.3): a @p kind body on each of @p bones that has none,
+/// fitted to its own cloud, @p thickness setting it where above 0; parents
+/// first, each joined and put in a ragdoll as @p form says. One entry; a bone
+/// with no cloud at @p influence is left.
+PhysicsEdit AddBoneBodies(wem::Document& document, u32 model, std::span<const u32> bones, wem::PhysicsShapeKind kind,
+                          f32 influence, f32 thickness, const PhysicsCreateForm& form, std::vector<u32>* made);
 // Each of the three before *Fit* is a hand edit, and locks the body.
 
 /// How many of @p picks *Join the N selected* takes: its bones and bodies.
@@ -161,9 +197,10 @@ const char* CanJoin(const wem::Document& document, u32 model, const PhysicsPick&
 ///
 /// Every joint made by hand here -- this, *Join the N selected*, and a body
 /// the form joins to the one above -- also puts the pair in a ragdoll: the
-/// one either is in, else the model's On-death one, else a new one named as
-/// the form says, starting on death. So a ragdoll built a bone at a time is
-/// one the Ragdoll tab and every export see.
+/// one either is in, else the one the form's target names (`PhysicsJoinTarget`;
+/// under Auto the model's On-death one, else a new one named as the form says,
+/// starting on death). So a ragdoll built a bone at a time is one the Ragdoll
+/// tab and every export see.
 PhysicsEdit JoinBodies(wem::Document& document, u32 model, const PhysicsPick& a, const PhysicsPick& b,
                        const PhysicsCreateForm& form, std::vector<u32>* made);
 /// *Join the N selected* (§7.4): the selected bones and bodies in tree order,
@@ -206,11 +243,26 @@ inline const char* SetupKindKey(SetupKind kind) {
 
 /// @p kind over @p bones, one entry. A chain or a hinged part with nothing
 /// above to hang from hangs from an anchor: a small sphere that follows the
-/// animation, on the parent bone. The bodies join the ragdoll their holder is
-/// in, else an On-death setup the On-death rig, else a new rig named
-/// @p rigName; a static collider joins none.
+/// animation, on the parent bone. Under a ragdoll the form's target names, the
+/// bodies go in that one and hang only from a holder in it; under Auto they
+/// join the ragdoll their holder is in, else an On-death setup the On-death
+/// rig, else a new rig named @p rigName. A static collider joins none.
 PhysicsEdit MakeSetup(wem::Document& document, u32 model, std::span<const u32> bones, SetupKind kind,
                       const PhysicsCreateForm& form, const char* rigName, std::vector<u32>* made);
+
+/// The bone body @p body would hang from by an anchor
+/// (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.5), or `kInvalidNode` when it needs
+/// none: one is needed where the body simulates all the time (its ragdoll
+/// starts Always), nothing holds it, no bone above it has a body in its
+/// ragdoll, and its bone has a parent.
+u32 NeedsAnchor(const wem::Document& document, u32 model, u32 body);
+/// Body @p body hung from an anchor, one entry: what the Hanging chain setup
+/// hangs its first link from -- a small sphere on the parent bone that follows
+/// the animation, reused when the parent already carries one -- and a
+/// cone-twist to it, ranged and colliding as @p form says. Nothing where
+/// `NeedsAnchor` says none.
+PhysicsEdit AnchorBody(wem::Document& document, u32 model, u32 body, const PhysicsCreateForm& form,
+                       std::vector<u32>* made);
 
 /// The model's skin at rest as one triangle tree: what a click on the skin
 /// names a bone by (§7.3). Built once per edit generation by its owner.
@@ -221,8 +273,9 @@ public:
         return bvh_.empty();
     }
     /// The bone @p ray names on the skin: the heaviest bone of the corner
-    /// nearest where it hits, taken up to its nearest ancestor that is a figure
-    /// link, or itself when it has none. `kInvalidNode` for a miss. @p at
+    /// nearest where it hits, a Twist or Pad bone taken to its limb
+    /// (`LimbBones`), so a tail's skin names the tail
+    /// (EDIT_MODE_PHYSICS_MODES_PLAN.md P7). `kInvalidNode` for a miss. @p at
     /// receives where it hit, model space.
     u32 BoneAt(const PhysicsRay& ray, Vector3f* at = nullptr) const;
 
@@ -230,7 +283,7 @@ private:
     wem::geom::TriangleBvh bvh_;
     std::vector<Vector3f> positions_;
     std::vector<u32> indices_;
-    /// Per position, the bone it names, already taken up to its link.
+    /// Per position, the bone it names, already taken to its limb.
     std::vector<u32> bones_;
 };
 

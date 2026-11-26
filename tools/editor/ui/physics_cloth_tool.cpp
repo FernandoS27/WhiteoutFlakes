@@ -220,17 +220,21 @@ void ClothFaceTool::ByBone(edit::EditSession& session, std::span<const u32> bone
         return;
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     edit::ElementSelections& picks = session.ElementPicksToChange();
+    // A cloth is one mesh's: the one the bones carry most, or, adding, the one
+    // already chosen.
+    const u32 chosenMesh = add && picks.primaryMesh < picks.meshes.size() &&
+                                   !picks.meshes[picks.primaryMesh].polygons.Empty()
+                               ? picks.primaryMesh
+                               : wem::kInvalidIndex;
+    const edit::BoneFaces found = edit::FacesOfBones(model, bones, chosenMesh);
+    if (found.faces.empty() || views->Of(found.mesh) == nullptr)
+        return;
     if (!add)
         picks.ClearAt(edit::MeshLevel::Polygon);
-    for (u32 m = 0; m < model.meshes.size(); ++m) {
-        const std::vector<u32> faces = wem::FacesByBone(model.meshes[m], bones);
-        if (faces.empty() || views->Of(m) == nullptr)
-            continue;
-        edit::ElementSelections chosen;
-        edit::ChooseFaces(chosen, *views, m, faces);
-        picks.Of(m).polygons.AddAll(chosen.Of(m).polygons.Items());
-        picks.primaryMesh = m;
-    }
+    edit::ElementSelections chosen;
+    edit::ChooseFaces(chosen, *views, found.mesh, found.faces);
+    picks.Of(found.mesh).polygons.AddAll(chosen.Of(found.mesh).polygons.Items());
+    picks.primaryMesh = found.mesh;
 }
 
 void ClothFaceTool::Command(edit::EditSession& session, edit::ElementCommand command) {

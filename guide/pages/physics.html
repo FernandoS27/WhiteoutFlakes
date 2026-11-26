@@ -8,12 +8,11 @@
 </figure>
 <ol class="legend">
   <li>{{T:leg.mode}}</li>
+  <li>{{T:leg.tool}}</li>
   <li>{{T:leg.selection}}</li>
-  <li>{{T:leg.create}}</li>
   <li>{{T:leg.tune}}</li>
-  <li>{{T:leg.test}}</li>
-  <li>{{T:leg.cloth}}</li>
   <li>{{T:leg.panel}}</li>
+  <li>{{T:leg.row}}</li>
 </ol>
 
 <h2 id="for">{{T:part.h.for}}</h2>
@@ -32,31 +31,39 @@
 <p>{{T:for.p2}}</p>
 
 <h2 id="modes">{{T:h.modes}}</h2>
-<p>{{T:modes.p1}}</p>
+<p>{{T:modes.rig}}</p>
+<p>{{T:modes.cloth}}</p>
+<p>{{T:modes.test}}</p>
 <figure class="shot">
   <img src="{{IMG:ws-physics-simulate}}" alt="{{T:alt.simulate}}">
   <figcaption>{{T:fig.simulate}}</figcaption>
 </figure>
 <p>{{T:modes.p2}}</p>
+<p>{{T:modes.game}}</p>
 
 <h2 id="controls">{{T:part.h.controls}}</h2>
 <div class="tw">
   <table>
     <thead><tr><th>{{T:part.th.control}}</th><th>{{T:part.th.does}}</th><th>{{T:part.th.key}}</th></tr></thead>
     <tbody>
-      <tr><td>{{UI:physics.ragdoll}}</td><td>{{UIT:physics.ragdoll.tip}}</td><td class="keys">{{KEY:physics_ragdoll}}</td></tr>
-      <tr><td>{{UI:physics.wheel.body}}</td><td>{{UIT:physics.add_body.tip}}</td><td class="keys">{{KEY:physics_add_body}}</td></tr>
-      <tr><td>{{UI:physics.wheel.joint}}</td><td>{{UIT:physics.connect.tip}}</td><td class="keys">{{KEY:physics_connect}}</td></tr>
+      <tr><td>{{UI:physics.mode.rig}}<br>{{UI:physics.mode.cloth}}<br>{{UI:physics.mode.test}}<br>{{UI:physics.mode.simulate}}</td><td>{{T:c.modes}}</td><td class="keys">{{KEY:physics_mode_rig}}<br>{{KEY:physics_mode_cloth}}<br>{{KEY:physics_mode_test}}<br>{{KEY:physics_mode_simulate}}</td></tr>
+      <tr><td>{{UI:physics.tool.body}}</td><td>{{UIT:physics.tool.body.tip}}</td><td class="keys">{{KEY:physics_add_body}}</td></tr>
+      <tr><td>{{UI:physics.tool.joint}}</td><td>{{UIT:physics.tool.joint.tip}}</td><td class="keys">{{KEY:physics_connect}}</td></tr>
+      <tr><td>{{UI:physics.tool.field}}</td><td>{{UIT:physics.tool.field.tip}}</td><td></td></tr>
+      <tr><td>{{UI:physics.tool.auto}}</td><td>{{UIT:physics.tool.auto.tip}}</td><td class="keys">{{KEY:physics_ragdoll}}</td></tr>
+      <tr><td>{{UI:physics.join.title}}</td><td>{{UIT:physics.join.tip}}</td><td></td></tr>
       <tr><td>{{UI:physics.create.setups}}</td><td>{{UIT:physics.create.setups.tip}}</td><td></td></tr>
       <tr><td>{{UI:physics.fit}}</td><td>{{UIT:physics.fit.tip}}</td><td class="keys">{{KEY:physics_fit}}</td></tr>
       <tr><td>{{UI:physics.wheel.balance}}</td><td>{{UIT:physics.wheel.balance.tip}}</td><td></td></tr>
       <tr><td>{{UI:physics.mirror}}</td><td>{{UIT:physics.mirror.tip}}</td><td class="keys">{{KEY:physics_mirror}}</td></tr>
+      <tr><td>{{T:c.anchor}}</td><td>{{T:c.anchor.does}}</td><td class="keys">{{KEY:physics_anchor}}</td></tr>
       <tr><td>{{UI:physics.play}}</td><td>{{UIT:physics.play.tip}}</td><td class="keys">{{KEY:play_pause}}</td></tr>
       <tr><td>{{UI:physics.reset}}</td><td>{{UIT:physics.reset.tip}}</td><td class="keys">{{KEY:go_to_start}}</td></tr>
+      <tr><td>{{UI:physics.test.measure}}</td><td>{{UIT:physics.test.measure.tip}}</td><td></td></tr>
       <tr><td>{{UI:physics.cloth.choose}}</td><td>{{UIT:physics.cloth.choose.tip}}</td><td></td></tr>
-      <tr><td>{{UI:physics.make_cloth}}</td><td>{{UIT:physics.make_cloth.tip}}</td><td></td></tr>
+      <tr><td>{{UI:physics.make_cloth}}</td><td>{{UIT:physics.make_cloth.tip}}</td><td class="keys">{{KEY:apply}}</td></tr>
       <tr><td>{{UI:physics.pin_brush}}<br>{{UI:physics.free_brush}}</td><td>{{UIT:physics.pin_brush.tip}} {{UIT:physics.free_brush.tip}}</td><td class="keys">{{KEY:physics_pin_brush}}<br>{{KEY:physics_free_brush}}</td></tr>
-      <tr><td>{{UI:physics.add_collider}}</td><td>{{UIT:physics.add_collider.tip}}</td><td class="keys">{{KEY:physics_add_collider}}</td></tr>
+      <tr><td>{{UI:physics.cloth.fit_on_click}}</td><td>{{UIT:physics.cloth.fit_on_click.tip}}</td><td class="keys">{{KEY:physics_add_collider}}</td></tr>
       <tr><td>{{UI:physics.sim.switch.dynamic}}<br>{{UI:physics.sim.switch.follows}}</td><td>{{T:c.switch}}</td><td class="keys">{{KEY:physics_switch}}</td></tr>
       <tr><td>{{UI:physics.bake.bake}}</td><td>{{UIT:physics.bake.bake.tip}}</td><td></td></tr>
       <tr><td>{{UI:physics.bake.unbake}}</td><td>{{UIT:physics.bake.unbake.tip}}</td><td></td></tr>
@@ -67,6 +74,7 @@
 <h2 id="setup">{{T:part.h.setup}}</h2>
 <ul>
   <li>{{T:s.pick}}</li>
+  <li>{{T:s.placing}}</li>
   <li>{{T:s.symmetric}}</li>
   <li>{{T:s.material}}</li>
   <li>{{T:s.test}}</li>

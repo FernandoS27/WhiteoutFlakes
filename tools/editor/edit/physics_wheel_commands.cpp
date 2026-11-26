@@ -1,5 +1,6 @@
 #include "edit/physics_wheel_commands.h"
 
+#include "edit/element_selection.h"
 #include "edit/physics_list.h"
 
 #include <whiteout/models/wem/physics/materials.h>
@@ -108,7 +109,8 @@ void AddPicks(std::vector<PhysicsPick>& to, const PhysicsPick& pick) {
 }
 
 /// What Simulate leaves live (bake design §3.1): picking, selecting, the view
-/// and the mode. Set up's verbs edit records, which Simulate only switches.
+/// and the mode. The other modes' verbs edit records, which Simulate only
+/// switches.
 bool LiveInSimulate(const PhysicsWheelItem& item) {
     if (item.opens != PhysicsSubmenu::None)
         return item.opens == PhysicsSubmenu::Pick || item.opens == PhysicsSubmenu::Select ||
@@ -125,17 +127,48 @@ bool LiveInSimulate(const PhysicsWheelItem& item) {
     case C::ShowCloth:
     case C::ShowDrivers:
     case C::Symmetric:
-    case C::Simulate:
+    case C::Mode:
         return true;
     default:
         return false;
     }
 }
 
+/// The Test's own: running it, how it starts, and the world it runs in.
+bool OfTest(const PhysicsWheelItem& item) {
+    if (item.opens != PhysicsSubmenu::None)
+        return item.opens == PhysicsSubmenu::Test || item.opens == PhysicsSubmenu::TestStart ||
+               item.opens == PhysicsSubmenu::TestDrop || item.opens == PhysicsSubmenu::TestWorld ||
+               item.opens == PhysicsSubmenu::TestRagdolls;
+    switch (PhysicsWheelCommandOf(item.id)) {
+    case C::Play:
+    case C::Reset:
+    case C::TestStart:
+    case C::TestClip:
+    case C::TestDrop:
+    case C::TestRandomTilt:
+    case C::TestSpeed:
+    case C::TestFloor:
+    case C::Wind:
+    case C::Blast:
+    case C::BlastAtStart:
+    case C::TestRagdolls:
+    case C::TestLoop:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/// Rig keeps every verb, and Cloth its own rings'; Cloth and Test the view's
+/// and the Test's elsewhere; Simulate the view's alone
+/// (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §9).
 PhysicsWheelRing InMode(PhysicsWheelRing ring, const PhysicsWheelState& state) {
-    if (state.simulate)
-        for (PhysicsWheelItem& item : ring.items)
-            item.enabled = item.enabled && LiveInSimulate(item);
+    if (state.mode == PhysicsMode::Rig || (state.mode == PhysicsMode::Cloth && IsClothRing(state.ring)))
+        return ring;
+    const bool test = state.mode != PhysicsMode::Simulate;
+    for (PhysicsWheelItem& item : ring.items)
+        item.enabled = item.enabled && (LiveInSimulate(item) || (test && OfTest(item)));
     return ring;
 }
 
@@ -203,6 +236,32 @@ ui::Icon ForceVolumeIcon(wem::ForceVolume volume) {
     }
 }
 
+ui::Icon PhysicsModeIcon(PhysicsMode mode) {
+    switch (mode) {
+    case PhysicsMode::Cloth:
+        return ui::Icon::Cloth;
+    case PhysicsMode::Test:
+        return ui::Icon::Play;
+    case PhysicsMode::Simulate:
+        return ui::Icon::Animation;
+    default:
+        return ui::Icon::Ragdoll;
+    }
+}
+
+const char* PhysicsModeKey(PhysicsMode mode) {
+    switch (mode) {
+    case PhysicsMode::Cloth:
+        return "physics.mode.cloth";
+    case PhysicsMode::Test:
+        return "physics.mode.test";
+    case PhysicsMode::Simulate:
+        return "physics.mode.simulate";
+    default:
+        return "physics.mode.rig";
+    }
+}
+
 ui::Icon SetupKindIcon(SetupKind kind) {
     switch (kind) {
     case SetupKind::HingedPart:
@@ -220,10 +279,15 @@ ui::Icon SetupKindIcon(SetupKind kind) {
     }
 }
 
-PhysicsRing PhysicsRingOf(const PhysicsSelection& selection, bool playing) {
+PhysicsRing PhysicsRingOf(const PhysicsSelection& selection, bool playing, PhysicsMode mode) {
     if (playing)
         return PhysicsRing::Test;
     const PhysicsPick* primary = selection.Primary();
+    if (mode == PhysicsMode::Cloth)
+        return primary == nullptr                 ? PhysicsRing::ClothEmpty
+               : primary->kind == Kind::Cloth    ? PhysicsRing::Cloth
+               : primary->kind == Kind::Collider ? PhysicsRing::Collider
+                                                 : PhysicsRing::ClothEmpty;
     if (primary == nullptr)
         return PhysicsRing::Empty;
     switch (primary->kind) {
@@ -404,6 +468,47 @@ PhysicsWheelRing BuildPhysicsRing(const PhysicsWheelState& state) {
         r.Opens(ui::Icon::Wind, "physics.test.world", PhysicsSubmenu::TestWorld);
         r.Add(ui::Icon::Blast, "physics.test.blast_now", PackPhysicsWheel(C::Blast));
         r.Add(ui::Icon::Extents, "physics.wheel.frame_all", PackPhysicsWheel(C::FrameAll));
+        // What is let go, and whether a looping clip loops
+        // (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §7.2).
+        r.Opens(ui::Icon::Ragdoll, "physics.test.ragdolls", PhysicsSubmenu::TestRagdolls);
+        r.Toggle(ui::Icon::Restart, "physics.test.loop", PackPhysicsWheel(C::TestLoop), state.test.loop);
+        break;
+    case PhysicsRing::Cloth: {
+        // A cloth's: Faces… first, Feel, Hang and its colliders, then Remake
+        // and Delete (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §9).
+        const char* noRecipe = state.clothRecipe ? nullptr : "physics.cloth.why.imported";
+        PhysicsWheelItem& faces = r.Add(ui::Icon::PickFace, "physics.cloth.faces", PackPhysicsWheel(C::ClothFaces),
+                                        noRecipe == nullptr);
+        if (noRecipe != nullptr)
+            faces.note = r.T(noRecipe);
+        r.Opens(ui::Icon::Cloth, "physics.cloth.step.feel", PhysicsSubmenu::ClothFeel);
+        r.Opens(ui::Icon::Pin, "physics.cloth.step.hang", PhysicsSubmenu::ClothHang);
+        r.Opens(ui::Icon::Envelope, "physics.cloth.list.colliders", PhysicsSubmenu::ClothColliders);
+        r.Shared();
+        PhysicsWheelItem& remake =
+            r.Add(ui::Icon::Restart, "physics.cloth.remake", PackPhysicsWheel(C::ClothRemake), noRecipe == nullptr);
+        if (noRecipe != nullptr)
+            remake.note = r.T(noRecipe);
+        r.Add(ui::Icon::Delete, "physics.cloth.delete", PackPhysicsWheel(C::ClothDelete));
+        r.Add(ui::Icon::Extents, "edit.wheel.frame", PackPhysicsWheel(C::Frame));
+        break;
+    }
+    case PhysicsRing::Collider:
+        r.Opens(ui::Icon::Cloth, "physics.cloth.used_by", PhysicsSubmenu::UsedBy);
+        r.Add(ui::Icon::Delete, "physics.menu.delete", PackPhysicsWheel(C::Delete));
+        r.Add(ui::Icon::Extents, "edit.wheel.frame", PackPhysicsWheel(C::Frame));
+        r.Opens(ui::Icon::Envelope, "physics.cloth.list.colliders", PhysicsSubmenu::ClothColliders);
+        r.Shared();
+        break;
+    case PhysicsRing::ClothEmpty:
+        r.Add(ui::Icon::Cloth, "physics.cloth.new", PackPhysicsWheel(C::NewCloth));
+        r.Opens(ui::Icon::PickFace, "ribbon.group.physics_choose", PhysicsSubmenu::ClothChoose);
+        r.Opens(ui::Icon::Envelope, "physics.cloth.list.colliders", PhysicsSubmenu::ClothColliders);
+        r.Opens(ui::Icon::Play, "physics.wheel.test", PhysicsSubmenu::Test);
+        r.Shared();
+        r.Add(ui::Icon::Extents, "physics.wheel.frame_all", PackPhysicsWheel(C::FrameAll));
+        r.PlayRow();
+        r.Add(ui::Icon::GoStart, "physics.reset", PackPhysicsWheel(C::Reset));
         break;
     case PhysicsRing::Force:
         r.Opens(ForceKindIcon(state.fieldKind), "physics.menu.force_kind", PhysicsSubmenu::ForceKind);
@@ -416,12 +521,99 @@ PhysicsWheelRing BuildPhysicsRing(const PhysicsWheelState& state) {
         r.PlayRow();
         break;
     }
+    // With a tool lit a right click opens the wheel, not puts the tool down
+    // (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.2): this row does.
+    if (state.toolLit)
+        r.Add(ui::Icon::Cross, "physics.wheel.tool_down", PackPhysicsWheel(C::ToolDown));
     return InMode(std::move(r.out), state);
 }
 
 PhysicsWheelRing BuildPhysicsSubmenu(PhysicsSubmenu submenu, const PhysicsWheelState& state) {
     Ring r{state, {}};
     switch (submenu) {
+    case PhysicsSubmenu::ClothFeel: {
+        const std::span<const wem::ClothPreset> presets = wem::Sc2ClothPresets();
+        for (u32 i = 0; i < presets.size(); ++i) {
+            const std::string key = "physics.cloth.preset." + std::string(presets[i].name);
+            r.Add(ui::Icon::Cloth, key.c_str(), PackPhysicsWheel(C::ClothPreset, i)).check =
+                state.clothPreset == i ? WheelCheck::On : WheelCheck::Off;
+        }
+        r.EndSectors();
+        break;
+    }
+    case PhysicsSubmenu::ClothHang: {
+        r.Toggle(ui::Icon::Pin, "physics.pin_brush", PackPhysicsWheel(C::Brush, 1), state.brush == 1);
+        r.Toggle(ui::Icon::Unlocked, "physics.free_brush", PackPhysicsWheel(C::Brush, 0), state.brush == 2);
+        const char* why = !state.clothRecipe  ? "physics.cloth.why.imported"
+                          : !state.pinsPainted ? "physics.cloth.pins_by_rule.none"
+                                               : nullptr;
+        PhysicsWheelItem& rule =
+            r.Add(ui::Icon::Restart, "physics.cloth.pins_by_rule", PackPhysicsWheel(C::PinsByRule), why == nullptr);
+        if (why != nullptr)
+            rule.note = r.T(why);
+        r.EndSectors();
+        break;
+    }
+    case PhysicsSubmenu::ClothColliders: {
+        r.Toggle(ui::Icon::Envelope, "physics.cloth.fit_on_click", PackPhysicsWheel(C::FitOnClick), state.fitOnClick)
+            .sticky = false;
+        r.Toggle(ui::Icon::Capsule, "physics.cloth.from_bodies", PackPhysicsWheel(C::FromBodies), state.fromBodies)
+            .sticky = false;
+        static constexpr std::pair<ColliderShape, ui::Icon> kShapes[] = {{ColliderShape::Capsule, ui::Icon::Capsule},
+                                                                         {ColliderShape::Sphere, ui::Icon::Sphere},
+                                                                         {ColliderShape::Plane, ui::Icon::MakePlanar}};
+        for (const auto& [shape, icon] : kShapes) {
+            if (shape == ColliderShape::Plane && !state.offers.planeColliders)
+                continue;
+            PhysicsWheelItem& item = r.Add(icon, ColliderShapeKey(shape),
+                                           PackPhysicsWheel(C::DrawCollider, static_cast<u32>(shape)));
+            item.check = state.drawing == shape ? WheelCheck::On : WheelCheck::Off;
+        }
+        r.EndSectors();
+        break;
+    }
+    case PhysicsSubmenu::ClothChoose: {
+        r.Toggle(ui::Icon::ByBone, "physics.cloth.by_bone", PackPhysicsWheel(C::ChooseWay, 0), state.byBone);
+        r.Toggle(ui::Icon::RegionBrush, "physics.cloth.brush", PackPhysicsWheel(C::ChooseWay, 1), state.faceBrush);
+        r.Toggle(ui::Icon::Through, "edit.mesh.select.through", PackPhysicsWheel(C::ChooseWay, 2), state.through);
+        r.Add(ui::Icon::Islands, "edit.mesh.select.linked",
+              PackPhysicsWheel(C::ChooseCommand, static_cast<u32>(ElementCommand::Linked)));
+        r.Add(ui::Icon::Grow, "physics.cloth.grow",
+              PackPhysicsWheel(C::ChooseCommand, static_cast<u32>(ElementCommand::Grow)));
+        r.Add(ui::Icon::Shrink, "physics.cloth.shrink",
+              PackPhysicsWheel(C::ChooseCommand, static_cast<u32>(ElementCommand::Shrink)));
+        r.Add(ui::Icon::SelectNone, "physics.cloth.clear",
+              PackPhysicsWheel(C::ChooseCommand, static_cast<u32>(ElementCommand::None)));
+        r.EndSectors();
+        break;
+    }
+    case PhysicsSubmenu::TestRagdolls: {
+        static constexpr const char* kKeys[] = {"physics.test.ragdolls.let_go", "physics.test.ragdolls.as_animated",
+                                                "physics.test.ragdolls.whole_model"};
+        using Ragdolls = PhysicsTestOptions::Ragdolls;
+        // Saved under Warcraft III, The whole model reads as Let go.
+        const Ragdolls shown =
+            !state.wholeModel && state.test.ragdolls == Ragdolls::WholeModel ? Ragdolls::LetGo : state.test.ragdolls;
+        for (u32 k = 0; k < static_cast<u32>(Ragdolls::Count); ++k) {
+            if (static_cast<Ragdolls>(k) == Ragdolls::WholeModel && !state.wholeModel)
+                continue;
+            r.Add(ui::Icon::Ragdoll, kKeys[k], PackPhysicsWheel(C::TestRagdolls, k)).check =
+                shown == static_cast<Ragdolls>(k) ? WheelCheck::On : WheelCheck::Off;
+        }
+        r.EndSectors();
+        break;
+    }
+    case PhysicsSubmenu::UsedBy:
+        for (const PhysicsWheelState::ClothRow& row : state.cloths) {
+            PhysicsWheelItem& item = r.Toggle(ui::Icon::Cloth, "physics.cloth.used_by",
+                                              PackPhysicsWheel(C::UsedBy, row.id), row.uses);
+            item.label = row.name;
+        }
+        // A collider no cloth could use still says so.
+        if (state.cloths.empty())
+            r.Add(ui::Icon::None, "physics.cloth.list.none", 0, false);
+        r.EndSectors();
+        break;
     case PhysicsSubmenu::Pick: {
         struct Row {
             u8 filter;
@@ -487,8 +679,13 @@ PhysicsWheelRing BuildPhysicsSubmenu(PhysicsSubmenu submenu, const PhysicsWheelS
         r.Toggle(ui::Icon::Cloth, "physics.show_cloth", PackPhysicsWheel(C::ShowCloth), state.showCloth);
         r.Toggle(ui::Icon::PickPoint, "physics.show_drivers", PackPhysicsWheel(C::ShowDrivers), state.showDrivers);
         r.Toggle(ui::Icon::Mirror, "physics.symmetric", PackPhysicsWheel(C::Symmetric), state.symmetric);
-        r.Toggle(ui::Icon::Settings, "physics.mode.setup", PackPhysicsWheel(C::Simulate, 0), !state.simulate);
-        r.Toggle(ui::Icon::Animation, "physics.mode.simulate", PackPhysicsWheel(C::Simulate, 1), state.simulate);
+        // The four modes, the lit one the mode: a row here, as a ring opened
+        // from a ring's ring would not open.
+        for (u32 m = 0; m < static_cast<u32>(PhysicsMode::Count); ++m) {
+            const auto mode = static_cast<PhysicsMode>(m);
+            r.Toggle(PhysicsModeIcon(mode), PhysicsModeKey(mode), PackPhysicsWheel(C::Mode, m), state.mode == mode)
+                .sticky = false;
+        }
         break;
     case PhysicsSubmenu::Ragdoll:
     case PhysicsSubmenu::RagdollPoints: {
@@ -642,6 +839,16 @@ PhysicsWheelRing BuildPhysicsSubmenu(PhysicsSubmenu submenu, const PhysicsWheelS
             r.Verb(SetupKindIcon(kind), SetupKindKey(kind), PackPhysicsWheel(C::Setup, k), state.bones);
         }
         r.EndSectors();
+        // A rig from each Ragdoll pose stage (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §12).
+        for (const PhysicsWheelState::StageRow& stage : state.stages) {
+            char label[160];
+            std::snprintf(label, sizeof label, r.T("physics.setups.from_stage"), stage.name.c_str());
+            PhysicsWheelItem& item = r.Add(ui::Icon::Sequences, "", PackPhysicsWheel(C::RigFromStage, stage.index),
+                                           stage.refusal == nullptr);
+            item.label = label;
+            if (stage.refusal != nullptr)
+                item.note = r.T(stage.refusal);
+        }
         break;
     case PhysicsSubmenu::Shape: {
         // Change to: the kind it is checked and left alone.
@@ -702,13 +909,14 @@ PhysicsWheelRing BuildPhysicsSubmenu(PhysicsSubmenu submenu, const PhysicsWheelS
         break;
     }
     case PhysicsSubmenu::Fit:
+        r.Verb(ui::Icon::BonesHere, "physics.fit.to_bones", PackPhysicsWheel(C::FitBones), state.bodies);
         r.Verb(ui::Icon::Auto, "physics.fit.to_skin", PackPhysicsWheel(C::Fit), state.bodies);
         r.Verb(ui::Icon::PickMesh, "physics.fit.to_mesh", PackPhysicsWheel(C::FitMesh), state.bodies,
                state.meshPicks ? nullptr : "physics.refused.no_mesh_picks");
         r.Verb(ui::Icon::PickBones, "physics.fit.to_bone", PackPhysicsWheel(C::FitBoneLength), state.bodies);
         r.Verb(ui::Icon::Grow, "physics.fit.grow", PackPhysicsWheel(C::Scale, 1), state.bodies);
         r.Verb(ui::Icon::Shrink, "physics.fit.shrink", PackPhysicsWheel(C::Scale, 0), state.bodies);
-        r.Verb(ui::Icon::Auto, "physics.wheel.clear_overlaps", PackPhysicsWheel(C::ClearOverlaps), state.bodies);
+        // Clear overlaps is Tune's own and the body ring's (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §12).
         r.EndSectors();
         break;
     case PhysicsSubmenu::None:

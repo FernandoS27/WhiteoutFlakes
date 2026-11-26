@@ -22,6 +22,7 @@
 // ============================================================================
 
 #include "camera_project.h"
+#include "edit/physics_handles.h"
 #include "edit/physics_create.h"
 #include "edit/physics_edits.h"
 #include "edit/physics_wire.h"
@@ -50,6 +51,10 @@ public:
     PhysicsOverlay(UiContext& ctx, ElementOverlay& elements);
 
     void Build();
+    /// The status line at the view's foot, in Rig, Cloth and Test
+    /// (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §4): what a click, a drag and Enter
+    /// do now -- the pointer's hint where there is one. After `Build`.
+    void BuildStatus();
 
     /// The left button is the workspace's while the pointer is over the view.
     bool WantsMouse() const {
@@ -62,6 +67,11 @@ public:
     const std::optional<edit::PhysicsPick>& Hovered() const {
         return hovered_;
     }
+    /// Where @p node's pivot, or the model-space point @p at, stood on screen
+    /// this frame, as last drawn: what a walked use case clicks
+    /// (`--ui-shot-steps`). None off screen.
+    std::optional<ImVec2> NodeScreenForShot(u32 node) const;
+    std::optional<ImVec2> PointScreenForShot(const Vector3f& at) const;
     /// This frame's quick right click was the Create tool's step back, so it
     /// opens no wheel (R§9.1's third rule).
     bool TookRightClick() const {
@@ -132,12 +142,40 @@ private:
     bool RunShapes(edit::EditSession& session, bool blocked);
     void RunPick(edit::EditSession& session, bool blocked);
     /// The Create tool's frame, in place of the picks while it is armed.
-    void RunCreate(edit::EditSession& session, bool blocked);
+    /// The Create tool, where it has the pointer: a step under way, or a
+    /// click that `ClickWithTool` says makes. False leaves it to the pick.
+    bool RunCreate(edit::EditSession& session, bool blocked);
+    /// What a click with a tool lit would land on, for `ClickWithTool`.
+    edit::ToolClickHits ToolHits(const edit::EditSession& session, ImVec2 mouse, u32 skinBone) const;
     /// *Choose faces*'s frame: its picks, and the pins and hang line the
     /// chosen faces would make.
     void RunChooseFaces(edit::EditSession& session, bool blocked);
+    /// Faces' *By bone* (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §6.4): with Alt
+    /// down or *By bone* armed, a press on a bone or its skin that does not
+    /// travel takes the faces it drives; a double-click its chain's. True
+    /// while it has the button. A press that travels stays the camera's.
+    bool RunFacesByBone(edit::EditSession& session, bool blocked);
+    /// Collide's armed clicks (§6.4): *Fit on click* fits a capsule on a bone,
+    /// *From bodies* makes a body's capsule or sphere a collider. A collider
+    /// under the pointer stays the pick's. True when it has the pointer.
+    bool RunClothCollide(edit::EditSession& session, bool blocked);
+    /// The bone a click at @p mouse names: its dot, else the skin at rest.
+    u32 BoneAt(edit::EditSession& session, ImVec2 mouse);
+    /// The skin at rest, made again when the document moves.
+    void RefreshSkin(const edit::EditSession& session);
+    /// `clouds_`, counted again when the document or Influence moves.
+    void RefreshClouds(const edit::EditSession& session);
+    /// Body is lit under *Bone's vertices*: a dot shows only where a click
+    /// has vertices to fit (§5.3).
+    bool FitsBoneVertices(const edit::EditSession& session) const;
+    /// A dot under the pointer that a lit tool, or *Fit on click*, makes on:
+    /// it comes before the picked record's handles and gizmo, as a dot comes
+    /// before a body it stands in (§5.2). The next bone's dot sits on the
+    /// last body's handle or arrow as often as not.
+    bool DotTakes(const edit::EditSession& session) const;
     /// Everything under @p mouse, best first: diamonds, then the solids the
-    /// ray meets, then dots, each as the filter lets through.
+    /// ray meets, then dots, each as the filter lets through. Dots on one spot
+    /// put the bone nearer the root first, then the one moving more vertices.
     std::vector<Candidate> CandidatesAt(const edit::EditSession& session, ImVec2 mouse) const;
     /// What the marquee @p polygon (pixels) takes: a joint by its pivot, a
     /// bone by its dot, a body by any of its shapes' middles.
@@ -214,18 +252,13 @@ private:
     edit::PhysicsState limitBefore_;
     Matrix44f limitFrame_ = Matrix44f::identity();
 
-    /// A shape's handle: the part of the primary shape it moves, where it
-    /// stands, and the way a drag moves it (model space, unit).
-    struct ShapeHandle {
-        enum class Part : u8 { EndA, EndB, Radius, Face, Point } part = Part::Radius;
-        u32 face = 0; ///< A box's: its axis, twice, and 1 for the + side; a hull's point.
-        Vector3f at{0, 0, 0};
-        Vector3f along{0, 0, 1};
-        /// Model units the handle travels per unit of the size it drags: the
-        /// node's scale and the shape's own row, as the shape is drawn.
-        f32 reach = 1.0f;
+    /// A handle of the primary shape (`edit::ShapeHandleSpots`), on screen.
+    struct ShapeHandle : edit::ShapeHandleSpot {
         ImVec2 screen{0, 0};
     };
+    /// Which handle the pointer is on, of the shape's and the limits' alike
+    /// (`edit::HandleAt`).
+    edit::HandleHit HandleUnder(bool blocked) const;
     std::vector<ShapeHandle> shapeHandles_;
     i32 hoveredShape_ = -1;
     bool shaping_ = false;
@@ -246,6 +279,19 @@ private:
     edit::RestSkin skin_;
     u32 skinGeneration_ = ~0u;
     u64 skinSession_ = 0;
+    /// Each node's `CloudSizes` at the view's Influence, per edit generation:
+    /// which dots *Bone's vertices* shows, and which of two on one spot leads.
+    std::vector<u32> clouds_;
+    u32 cloudGeneration_ = ~0u;
+    u64 cloudSession_ = 0;
+    f32 cloudInfluence_ = -1.0f;
+
+    /// A by-bone press in flight: where, on which bone, and whether it was a
+    /// double-click's.
+    bool bonePress_ = false;
+    ImVec2 bonePressAt_{0, 0};
+    u32 bonePressed_ = 0;
+    bool boneTwice_ = false;
 
     /// A pin stroke in flight.
     bool stroking_ = false;

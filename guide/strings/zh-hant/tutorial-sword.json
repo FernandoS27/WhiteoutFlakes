@@ -139,9 +139,9 @@
 
   "h.physics": "11. 範例的物理裡有什麼",
   "physics.p1": "這一步不建立也不改動任何東西，只是看一看接下來兩步要執行的是什麼。",
-  "physics.1": "在側邊欄上選擇{{UI:ribbon.mode.physics}}。它一開啟就是{{UI:physics.mode.setup}}模式，模型處於靜止姿勢。騎士身體的每個部位都套著一個膠囊，在關節處相連：這是一個布娃娃。劍有它自己的一個由線條構成的籠子，它旁邊那個由細線構成的寬大圓頂則是一個力場，<code>Force01</code>。",
-  "physics.2": "在劍的籠子上按一下，再按面板的{{UI:physics.tab.edit}}分頁。它寫著 <code>Wep01_L0_0_jnt · 剛體</code>。它的狀態是{{UI:physics.state.dynamic}}，材質是{{UI:physics.material.0}}，唯一的形狀是一個 28 個點的{{UI:physics.shape.hull}}。",
-  "physics.3": "在檢視的空白處按一下。分頁上寫的是：「{{UIT:physics.inspector.none}}」接著列出程式認為整套設定中值得一提的地方：「問題（77）」。",
+  "physics.1": "在側邊欄上選擇{{UI:ribbon.mode.physics}}。它一開啟就是{{UI:physics.mode.rig}}模式，模型處於靜止姿勢。騎士身體的每個部位都套著一個膠囊，在關節處相連：這是一個布娃娃。劍有它自己的一個由線條構成的籠子，它旁邊那個由細線構成的寬大圓頂則是一個力場，<code>Force01</code>。",
+  "physics.2": "在劍的籠子上按一下。面板會在四個工具下方顯示它的欄位，標題是 <code>Wep01_L0_0_jnt · 剛體</code>。它的狀態是{{UI:physics.state.dynamic}}，材質是{{UI:physics.material.0}}，唯一的形狀是一個 28 個點的{{UI:physics.shape.hull}}。",
+  "physics.3": "在檢視的空白處按一下。面板上寫的是：「{{UIT:physics.inspector.none}}」接著列出程式認為整套設定中值得一提的地方：「問題（77）」。",
   "alt.physics": "處於「設定」模式的「物理」工作區：從正面看到的、處於靜止姿勢的騎士，每條肢體周圍都有一個線框膠囊，它左手旁的劍周圍有一個線框籠子，地上有一個寬大的線框圓頂，面板則列出問題。",
   "fig.physics": "{{UI:ribbon.mode.physics}}、劍的剛體，還有那份清單。",
   "alt.body": "顯示劍的剛體的「編輯」分頁：名稱 Wep01_L0_0_jnt 和「剛體」一詞；「狀態」底下，「動態」亮著，旁邊是「跟隨動畫」、「靜態」和「繼承」；「材質」底下是「重金屬」，密度 4000、摩擦 0.50、彈性 0.10；「質量 45.8M」；「形狀」底下則是 1 個「凸包」，28 個點。",

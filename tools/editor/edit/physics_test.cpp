@@ -60,11 +60,20 @@ bool PhysicsTestRun::Step(const wem::Document& document, u32 model, const Physic
     const wem::Mix mix = TestMix(document, model, test, time);
     animator.evaluate(mix, posed);
     // Which bodies move, by the rule every clip is baked by: a clip's own
-    // switches and Ragdoll now keys, on top of the Test running every rig.
+    // switches and Ragdoll now keys, on top of what the Test lets go
+    // (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §7.2): every rig, each as the
+    // animation has it, or StarCraft II's whole model. A loop's time wraps.
     const u32 playing = mix.plays.empty() ? wem::kInvalidIndex : mix.plays.front().clip;
-    const f32 at = mix.plays.empty() ? 0.0f : std::min(mix.plays.front().seconds, document.clips[playing].duration);
+    const f32 length = playing != wem::kInvalidIndex ? document.clips[playing].duration : 0.0f;
+    const f32 at = mix.plays.empty()                              ? 0.0f
+                   : mix.plays.front().loop && length > 0.0f ? std::fmod(mix.plays.front().seconds, length)
+                                                                  : std::min(mix.plays.front().seconds, length);
+    using Ragdolls = PhysicsTestOptions::Ragdolls;
+    const wem::SwitchScope scope =
+        test.ragdolls == Ragdolls::AsAnimated ? wem::SwitchScope::Clip : wem::SwitchScope::Test;
     std::vector<wem::BodySwitch> next;
-    wem::SwitchReader(document, model, playing, wem::SwitchScope::Test).read(at, switches, next);
+    wem::SwitchReader(document, model, playing, scope, false, test.ragdolls == Ragdolls::WholeModel)
+        .read(at, switches, next);
     switches = next;
     // Constrained before the bodies step and again after it, as a bake's run
     // is: a constraint reads the bodies where the simulation has them.
@@ -131,7 +140,7 @@ bool PhysicsTestRun::Step(const wem::Document& document, u32 model, const Physic
         clothWorld = ClothWorldAt(test, OneG(document), time, step, bounds, blastAt);
         clothBlasts.insert(clothBlasts.end(), clothWorld.blasts.begin(), clothWorld.blasts.end());
         cloth->Step(posed.frame, step, clothWorld);
-        clothActive = ClothActiveAt(document, model, playing, at, wem::SwitchScope::Test, cloth->States());
+        clothActive = ClothActiveAt(document, model, playing, at, scope, cloth->States());
     }
     pose.skin = std::move(posed.skinning);
     pose.frame = std::move(posed.frame);

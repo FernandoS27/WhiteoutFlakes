@@ -43,6 +43,7 @@
 #include "ui/physics_overlay.h"
 #include "ui/physics_panel.h"
 #include "ui/physics_ribbon.h"
+#include "ui/physics_test_row.h"
 #include "ui/physics_timeline.h"
 #include "ui/physics_wheel.h"
 #include "ui/portrait_overlay.h"
@@ -167,6 +168,15 @@ public:
     /// The primary selected node's name and where its marker stood, for the
     /// harness's selection line: a gizmo drag is read back by position.
     std::optional<std::pair<std::string, ImVec2>> SelectionScreenForShot() const;
+    /// For a walked use case (`--ui-shot-steps`): where the middle of the bone
+    /// named @p name stands in the Physics view, and one line of what the
+    /// Physics workspace holds -- its mode, the tool in hand, the records and
+    /// the picks.
+    /// With @p dot, the bone's dot instead: its pivot.
+    std::optional<ImVec2> BoneScreenForShot(std::string_view name, bool dot = false) const;
+    std::string PhysicsStateForShot();
+    /// The Physics Test on by @p seconds, as the clock would run it.
+    void AdvancePhysicsForShot(f32 seconds);
 
     /// §7.1: whether the node editor owns the left mouse button. The orbit
     /// camera stands down for it exactly as it does for ImGui.
@@ -366,6 +376,7 @@ private:
     LayerStrip layerStrip_;
     SoftStrip softStrip_;
     PhysicsTimeline physicsTimeline_;
+    PhysicsTestRow physicsTestRow_;
     /// The Mesh workspace's right-edge panel.
     MeshPanel meshPanel_;
     /// The Skin workspace's, which prints what the overlay derived.

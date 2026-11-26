@@ -2792,7 +2792,12 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/physics_select.cpp
     tools/editor/edit/physics_tune.cpp
     tools/editor/edit/physics_list.cpp
+    tools/editor/edit/physics_click.cpp
+    tools/editor/edit/physics_handles.cpp
+    tools/editor/edit/physics_modes.cpp
     tools/editor/edit/physics_create.cpp
+    tools/editor/edit/physics_death.cpp
+    tools/editor/edit/physics_game_line.cpp
     tools/editor/edit/physics_forces.cpp
     # Workshop ▸ Fracture (EDIT_MODE_FRACTURE_DESIGN.md).
     tools/editor/edit/fracture_edits.cpp
@@ -3014,12 +3019,18 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/uv_panel.cpp
     tools/editor/ui/uv_wheel.cpp
     tools/editor/ui/uv_ribbon.cpp
+    tools/editor/ui/physics_cloth_panel.cpp
     tools/editor/ui/physics_cloth_tool.cpp
     tools/editor/ui/physics_create_tool.cpp
     tools/editor/ui/physics_list_window.cpp
+    tools/editor/ui/physics_inspector.cpp
     tools/editor/ui/physics_overlay.cpp
     tools/editor/ui/physics_panel.cpp
     tools/editor/ui/physics_ribbon.cpp
+    tools/editor/ui/physics_rig_panel.cpp
+    tools/editor/ui/physics_test_panel.cpp
+    tools/editor/ui/physics_test_row.cpp
+    tools/editor/ui/physics_widgets.cpp
     tools/editor/ui/physics_timeline.cpp
     tools/editor/ui/physics_wheel.cpp
     tools/editor/ui/live_tint.cpp

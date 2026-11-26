@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace whiteout;
@@ -77,25 +78,118 @@ TEST_CASE("physics wheel: every ring and submenu builds", "[edit][physics][wheel
 }
 
 TEST_CASE("physics wheel: Simulate leaves picking and the view live and no Set up verb", "[edit][physics][wheel]") {
+    // What Simulate leaves live, as it was before the four modes: picking,
+    // selecting, the view, Symmetric and the mode (EDIT_MODE_PHYSICS_MODES_PLAN.md G-M0).
+    const auto live = [](const edit::PhysicsWheelItem& item) {
+        if (item.opens != PhysicsSubmenu::None)
+            return item.opens == PhysicsSubmenu::Pick || item.opens == PhysicsSubmenu::Select ||
+                   item.opens == PhysicsSubmenu::View;
+        switch (edit::PhysicsWheelCommandOf(item.id)) {
+        case C::Filter:
+        case C::List:
+        case C::Select:
+        case C::View:
+        case C::Frame:
+        case C::FrameAll:
+        case C::ShowJoints:
+        case C::ShowCloth:
+        case C::ShowDrivers:
+        case C::Symmetric:
+        case C::Mode:
+            return true;
+        default:
+            return false;
+        }
+    };
     for (const PhysicsRing ring : kRings) {
         INFO("ring " << static_cast<int>(ring));
         edit::PhysicsWheelState state = StateOf(ring);
-        state.simulate = true;
-        for (const edit::PhysicsWheelItem& item : edit::BuildPhysicsRing(state).items) {
+        const edit::PhysicsWheelRing rig = edit::BuildPhysicsRing(state);
+        state.mode = edit::PhysicsMode::Simulate;
+        const edit::PhysicsWheelRing simulate = edit::BuildPhysicsRing(state);
+        REQUIRE(rig.items.size() == simulate.items.size());
+        for (usize i = 0; i < simulate.items.size(); ++i) {
+            const edit::PhysicsWheelItem& item = simulate.items[i];
             INFO(item.label);
-            const C command = edit::PhysicsWheelCommandOf(item.id);
-            if (command == C::Delete || command == C::Play || command == C::AddBody || command == C::OpenSetups ||
-                item.opens == PhysicsSubmenu::Body || item.opens == PhysicsSubmenu::Ragdoll)
+            CHECK(item.enabled == (rig.items[i].enabled && live(item)));
+            if (item.opens == PhysicsSubmenu::Ragdoll || item.opens == PhysicsSubmenu::Test ||
+                edit::PhysicsWheelCommandOf(item.id) == C::Play)
                 CHECK_FALSE(item.enabled);
-            if (item.opens == PhysicsSubmenu::Select || command == C::FrameAll)
-                CHECK(item.enabled);
         }
     }
     edit::PhysicsWheelState state = StateOf(PhysicsRing::Empty);
-    state.simulate = true;
+    state.mode = edit::PhysicsMode::Simulate;
     for (const edit::PhysicsWheelItem& item : edit::BuildPhysicsSubmenu(PhysicsSubmenu::View, state).items)
-        if (edit::PhysicsWheelCommandOf(item.id) == C::Simulate)
+        if (edit::PhysicsWheelCommandOf(item.id) == C::Mode)
             CHECK(item.enabled);
+}
+
+TEST_CASE("physics wheel: Cloth and Test keep the view's and the Test's verbs, Rig every one", "[edit][physics][wheel]") {
+    for (const edit::PhysicsMode mode : {edit::PhysicsMode::Cloth, edit::PhysicsMode::Test}) {
+        INFO("mode " << static_cast<int>(mode));
+        edit::PhysicsWheelState state = StateOf(PhysicsRing::Empty);
+        state.mode = mode;
+        const edit::PhysicsWheelRing empty = edit::BuildPhysicsRing(state);
+        for (const edit::PhysicsWheelItem& item : empty.items) {
+            INFO(item.label);
+            if (item.opens == PhysicsSubmenu::Ragdoll || item.opens == PhysicsSubmenu::Body ||
+                item.opens == PhysicsSubmenu::Joint || item.opens == PhysicsSubmenu::Force ||
+                edit::PhysicsWheelCommandOf(item.id) == C::OpenSetups)
+                CHECK_FALSE(item.enabled);
+            if (item.opens == PhysicsSubmenu::Test || item.opens == PhysicsSubmenu::View ||
+                edit::PhysicsWheelCommandOf(item.id) == C::Play || edit::PhysicsWheelCommandOf(item.id) == C::Reset)
+                CHECK(item.enabled);
+        }
+        state.ring = PhysicsRing::Bone;
+        CHECK_FALSE(edit::BuildPhysicsRing(state).items[0].enabled); // Add body
+        state.ring = PhysicsRing::Test;
+        for (const edit::PhysicsWheelItem& item : edit::BuildPhysicsRing(state).items)
+            if (item.opens == PhysicsSubmenu::TestStart || item.opens == PhysicsSubmenu::TestDrop)
+                CHECK(item.enabled);
+    }
+    // Rig leaves every verb as it was.
+    const edit::PhysicsWheelRing rig = edit::BuildPhysicsRing(StateOf(PhysicsRing::Empty));
+    CHECK(rig.items[0].enabled);
+}
+
+TEST_CASE("physics wheel: View holds the four modes, the lit one the mode", "[edit][physics][wheel]") {
+    for (u32 m = 0; m < static_cast<u32>(edit::PhysicsMode::Count); ++m) {
+        INFO("mode " << m);
+        edit::PhysicsWheelState state = StateOf(PhysicsRing::Body);
+        state.mode = static_cast<edit::PhysicsMode>(m);
+        std::vector<u32> modes, lit;
+        for (const edit::PhysicsWheelItem& item : edit::BuildPhysicsSubmenu(PhysicsSubmenu::View, state).items)
+            if (edit::PhysicsWheelCommandOf(item.id) == C::Mode) {
+                CHECK(item.enabled);
+                modes.push_back(edit::PhysicsWheelArgOf(item.id));
+                if (item.check == tools::WheelCheck::On)
+                    lit.push_back(edit::PhysicsWheelArgOf(item.id));
+            }
+        CHECK(modes == std::vector<u32>{0, 1, 2, 3});
+        CHECK(lit == std::vector<u32>{m});
+    }
+}
+
+TEST_CASE("physics wheel: Setups makes a rig from each Ragdoll stage", "[edit][physics][wheel]") {
+    edit::PhysicsWheelState state = StateOf(PhysicsRing::Bone);
+    // The row's sentence names the stage.
+    state.tr = [](const char* key) {
+        return std::string_view(key) == "physics.setups.from_stage" ? "Rig from the stage %s" : key;
+    };
+    state.stages = {{2, "Limp", nullptr}, {5, "Fall", "physics.refused.no_ragdoll"}};
+    const edit::PhysicsWheelRing setups = edit::BuildPhysicsSubmenu(PhysicsSubmenu::Setups, state);
+    std::vector<const edit::PhysicsWheelItem*> rows;
+    for (const edit::PhysicsWheelItem& item : setups.items)
+        if (edit::PhysicsWheelCommandOf(item.id) == C::RigFromStage)
+            rows.push_back(&item);
+    REQUIRE(rows.size() == 2);
+    CHECK(edit::PhysicsWheelArgOf(rows[0]->id) == 2);
+    CHECK(rows[0]->label.find("Limp") != std::string::npos);
+    CHECK(rows[0]->enabled);
+    CHECK_FALSE(rows[1]->enabled);
+    CHECK(rows[1]->note == "physics.refused.no_ragdoll");
+    // Below the six setups, never a sector.
+    CHECK(setups.sectors == 6);
 }
 
 TEST_CASE("physics wheel: five directions are the same in every ring", "[edit][physics][wheel]") {
@@ -349,4 +443,98 @@ TEST_CASE("physics wheel: it holds every row the viewport bar lists for it", "[e
             FAIL("no command on the Physics wheel for this row");
         }
     }
+}
+
+TEST_CASE("physics wheel: with a tool lit every ring ends with Put the tool down", "[edit][physics][wheel]") {
+    for (const PhysicsRing ring : kRings) {
+        INFO("ring " << static_cast<int>(ring));
+        edit::PhysicsWheelState state = StateOf(ring);
+        const auto last = [&] { return edit::PhysicsWheelCommandOf(edit::BuildPhysicsRing(state).items.back().id); };
+        CHECK(last() != C::ToolDown);
+        state.toolLit = true;
+        CHECK(last() == C::ToolDown);
+        // A row under the sectors, never a direction.
+        CHECK(edit::BuildPhysicsRing(state).sectors == 8);
+    }
+}
+
+TEST_CASE("physics wheel: Cloth's three rings, in Cloth alone", "[edit][physics][wheel][modes]") {
+    // EDIT_MODE_PHYSICS_MODES_PLAN.md M3: a cloth's ring, a collider's, and
+    // Cloth's empty one; elsewhere a cloth or a collider opens the empty ring.
+    edit::PhysicsSelection picks;
+    using Mode = edit::PhysicsMode;
+    CHECK(edit::PhysicsRingOf(picks, false, Mode::Cloth) == PhysicsRing::ClothEmpty);
+    picks.Set({PickKind::Cloth, 43});
+    CHECK(edit::PhysicsRingOf(picks, false, Mode::Cloth) == PhysicsRing::Cloth);
+    CHECK(edit::PhysicsRingOf(picks, true, Mode::Cloth) == PhysicsRing::Test);
+    picks.Set({PickKind::Collider, 44});
+    CHECK(edit::PhysicsRingOf(picks, false, Mode::Cloth) == PhysicsRing::Collider);
+    picks.Set({PickKind::Body, 45});
+    CHECK(edit::PhysicsRingOf(picks, false, Mode::Cloth) == PhysicsRing::ClothEmpty);
+    for (const Mode mode : {Mode::Rig, Mode::Test, Mode::Simulate})
+        for (const PickKind kind : {PickKind::Cloth, PickKind::Collider, PickKind::Body}) {
+            picks.Set({kind, 46});
+            CHECK_FALSE(edit::IsClothRing(edit::PhysicsRingOf(picks, false, mode)));
+        }
+
+    for (const PhysicsRing ring : {PhysicsRing::Cloth, PhysicsRing::Collider, PhysicsRing::ClothEmpty}) {
+        INFO("ring " << static_cast<int>(ring));
+        edit::PhysicsWheelState state = StateOf(ring);
+        state.mode = Mode::Cloth;
+        state.clothRecipe = true;
+        state.cloths = {{43, "Cape", true}, {47, "Loin", false}};
+        const edit::PhysicsWheelRing first = edit::BuildPhysicsRing(state);
+        CheckItems(first);
+        // The shared five directions, and the ring's own verb live in Cloth.
+        REQUIRE(first.sectors == 8);
+        CHECK(first.items[0].enabled);
+        CHECK(first.items[4].opens == PhysicsSubmenu::Pick);
+        CHECK(edit::PhysicsWheelCommandOf(first.items[5].id) == C::List);
+        CHECK(first.items[6].opens == PhysicsSubmenu::Select);
+        CHECK(first.items[7].opens == PhysicsSubmenu::View);
+        for (const edit::PhysicsWheelItem& item : first.items)
+            if (item.opens != PhysicsSubmenu::None) {
+                const edit::PhysicsWheelRing child = edit::BuildPhysicsSubmenu(item.opens, state);
+                CHECK_FALSE(child.items.empty());
+                CheckItems(child);
+            }
+    }
+    edit::PhysicsWheelState cloth = StateOf(PhysicsRing::Cloth);
+    cloth.mode = Mode::Cloth;
+    // Faces… first; a cloth from the file has no recipe for it, nor for Remake.
+    CHECK(edit::PhysicsWheelCommandOf(edit::BuildPhysicsRing(cloth).items[0].id) == C::ClothFaces);
+    CHECK_FALSE(edit::BuildPhysicsRing(cloth).items[0].enabled);
+    cloth.clothRecipe = true;
+    CHECK(edit::BuildPhysicsRing(cloth).items[0].enabled);
+    // Hang's By the rule wants painted pins.
+    const auto rule = [&] {
+        for (const edit::PhysicsWheelItem& item : edit::BuildPhysicsSubmenu(PhysicsSubmenu::ClothHang, cloth).items)
+            if (edit::PhysicsWheelCommandOf(item.id) == C::PinsByRule)
+                return item.enabled;
+        return false;
+    };
+    CHECK_FALSE(rule());
+    cloth.pinsPainted = true;
+    CHECK(rule());
+    // Draw's plane only where the game has one.
+    const auto planes = [&](bool offered) {
+        cloth.offers.planeColliders = offered;
+        u32 count = 0;
+        for (const edit::PhysicsWheelItem& item : edit::BuildPhysicsSubmenu(PhysicsSubmenu::ClothColliders, cloth).items)
+            count += edit::PhysicsWheelCommandOf(item.id) == C::DrawCollider &&
+                     edit::PhysicsWheelArgOf(item.id) == static_cast<u32>(edit::ColliderShape::Plane);
+        return count;
+    };
+    CHECK(planes(true) == 1);
+    CHECK(planes(false) == 0);
+    // Used by: a row per cloth, ticked where it uses the collider.
+    edit::PhysicsWheelState collider = StateOf(PhysicsRing::Collider);
+    collider.mode = Mode::Cloth;
+    collider.cloths = {{43, "Cape", true}, {47, "Loin", false}};
+    const edit::PhysicsWheelRing used = edit::BuildPhysicsSubmenu(PhysicsSubmenu::UsedBy, collider);
+    REQUIRE(used.items.size() == 2);
+    CHECK(used.items[0].label == "Cape");
+    CHECK(used.items[0].check == tools::WheelCheck::On);
+    CHECK(used.items[1].check == tools::WheelCheck::Off);
+    CHECK(edit::PhysicsWheelArgOf(used.items[1].id) == 47);
 }

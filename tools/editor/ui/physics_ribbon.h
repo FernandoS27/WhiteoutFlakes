@@ -1,13 +1,13 @@
 #pragma once
 
-// The Physics workspace's ribbon groups (EDIT_MODE_PHYSICS_REDESIGN.md §10):
-// Selection and Create before the ribbon's compact Transform, Tune, Test and
-// Cloth ▾ after it. Each button runs what its key runs, its tooltip names the
-// key or says why it cannot run, and each ▾ is the wheel's ring of that name.
+// The Physics workspace's ribbon groups (EDIT_MODE_PHYSICS_REDESIGN.md §10),
+// each mode's own (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §12): Mode, then Rig's
+// Tool, Cloth's Cloth and Choose, or Test's Run and World, before the shared
+// Transform; after it Rig's Selection and Tune, Cloth's Colliders, Test's
+// Selection, or Simulate's Switch, World and Bake. Each button runs what its
+// key runs, its tooltip names the key or says why it cannot run, and each ▾ is
+// the wheel's ring of that name.
 
-#include "edit/physics_create.h"
-#include "edit/physics_ragdoll.h"
-#include "edit/physics_wheel_commands.h"
 #include "imgui_ribbon.h"
 #include "whiteout/flakes/types.h"
 
@@ -16,9 +16,18 @@
 namespace whiteout::flakes {
 
 struct UiContext;
+class PhysicsClothPanel;
 class PhysicsListWindow;
 class PhysicsOverlay;
+class PhysicsRigPanel;
 class PhysicsWheel;
+
+namespace edit {
+class EditSession;
+enum class PhysicsSubmenu : u8; // physics_wheel_commands.h
+enum class RagdollCommand : u8; // physics_ragdoll.h
+enum class SetupKind : u8;      // physics_create.h
+} // namespace edit
 
 class PhysicsRibbon {
 public:
@@ -27,10 +36,19 @@ public:
     void SetMenus(PhysicsWheel& wheel) {
         wheel_ = &wheel;
     }
+    /// Rig's panel, whose tools the Tool group lights. Set once both exist.
+    void SetRig(PhysicsRigPanel& rig) {
+        rig_ = &rig;
+    }
+    /// Cloth's panel, whose steps Cloth's groups open.
+    void SetCloth(PhysicsClothPanel& cloth) {
+        cloth_ = &cloth;
+    }
 
-    /// Selection and Create, before the shared Transform.
+    /// Mode, and Rig's Tool or another mode's Selection, before the shared
+    /// Transform.
     void BuildLeading();
-    /// Tune, Test and Cloth ▾, after it.
+    /// The mode's groups after it.
     void BuildTrailing();
 
     // The verbs, for the buttons and the keys alike.
@@ -63,6 +81,8 @@ public:
     void Scale(bool grow);
     void FitToMeshSelection();
     void FitToBoneLength();
+    /// *Fit ▸ To the bone's vertices* (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.3).
+    void FitToBones();
     void Balance();
     void ClearOverlaps();
     /// *Range ▸ From animation*: @p clips, every clip when empty.
@@ -73,13 +93,19 @@ public:
     void ToggleBrush(bool pin);
     void TogglePreview();
     void ResetPreview();
+    /// The wind's and the blast's settings, World ▾'s and the Test panel's.
+    void BuildWorldFields(edit::EditSession& session);
     /// Test ▸ World ▾ held open for a shot, wherever the Test group draws it.
     void HoldWorldOpenForShot() {
         holdWorld_ = true;
     }
+    /// Tune ▸ Setups ▾ opened next frame: the wheel's *Setups…*.
+    void OpenSetupsMenu() {
+        openSetups_ = true;
+    }
 
 private:
-    /// Set up | Simulate (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3.1).
+    /// Rig, Cloth, Test, Simulate, each with its count of Problems.
     void BuildMode();
     /// Simulate's Switch and World, at the playhead (§5.3, §4.7).
     void BuildSwitch();
@@ -87,13 +113,22 @@ private:
     /// Bake, Bake all set up and Unbake (§8.1).
     void BuildBake();
     void BuildSelection();
-    void BuildCreate();
+    /// Rig's four tools, each a toggle with its ring as ▾
+    /// (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.1).
+    void BuildTool();
     void BuildTune();
-    void BuildTest();
+    /// Test's Run: Play, Reset, the speeds and the floor; and its World: the
+    /// wind and a blast (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §7.1).
+    void BuildRun();
+    void BuildTestWorld();
     /// Test ▸ World ▾ (R§25.4): the ring's switches, then the wind's and the
     /// blast's settings.
     void WorldMenu(const ui::PopupAnchor& anchor);
+    /// Cloth's Cloth, Hang's brushes among its glyphs, and Choose
+    /// (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §6.1), before the gizmo; Colliders
+    /// after it.
     void BuildCloth();
+    void BuildColliders();
     /// The popup @p popup under @p anchor: @p submenu's rows, or only the list
     /// under its sectors.
     void Menu(const char* popup, const ui::PopupAnchor& anchor, edit::PhysicsSubmenu submenu, bool rowsOnly = false);
@@ -102,7 +137,10 @@ private:
     PhysicsOverlay& overlay_;
     PhysicsListWindow& list_;
     PhysicsWheel* wheel_ = nullptr;
+    PhysicsRigPanel* rig_ = nullptr;
+    PhysicsClothPanel* cloth_ = nullptr;
     bool holdWorld_ = false;
+    bool openSetups_ = false;
 };
 
 } // namespace whiteout::flakes

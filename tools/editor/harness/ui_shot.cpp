@@ -25,8 +25,12 @@
 #include <cfloat>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <functional>
+#include <optional>
+#include <sstream>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -84,6 +88,7 @@ bool ParseShotKey(std::string_view spec, ImGuiKey* key, ImGuiKey* mods, usize* m
         {"backspace", ImGuiKey_Backspace}, {"delete", ImGuiKey_Delete},
         {"tab", ImGuiKey_Tab}, {"space", ImGuiKey_Space},
         {"f1", ImGuiKey_F1}, {"f2", ImGuiKey_F2},
+        {"slash", ImGuiKey_Slash}, {"home", ImGuiKey_Home},
     };
     for (const auto& [name, named] : kNamed)
         if (spec == name) {
@@ -140,6 +145,89 @@ bool WriteWindowRects(const ViewerApp& app, const std::filesystem::path& out, i3
     return file && file.write(json.data(), static_cast<std::streamsize>(json.size()));
 }
 
+/// The frame the next tick builds, captured and written to @p out as a PNG.
+/// @p place posts the pointer first, as every tick of the harness does. 0, or
+/// 3 when the capture or the write fails.
+i32 CaptureTo(ViewerApp& app, const std::function<void()>& place, const std::filesystem::path& out, i32* width,
+              i32* height) {
+    auto& pipeline = app.Service().Pipeline();
+    pipeline.EnableFrameCapture(true);
+    place();
+    app.Tick(0.0f);
+    if (auto* dev = pipeline.Gfx())
+        dev->WaitIdle();
+    std::vector<u8> rgba;
+    i32 w = 0;
+    i32 h = 0;
+    // Download before disabling: turning capture off frees the ring.
+    const i32 slot = pipeline.LastCapturedSlot();
+    const bool captured = slot >= 0 && pipeline.DownloadCaptureSlot(slot, rgba, w, h);
+    pipeline.EnableFrameCapture(false);
+    if (!captured || w <= 0 || h <= 0 || rgba.size() < static_cast<usize>(w) * static_cast<usize>(h) * 4u) {
+        std::fprintf(stderr, "[uishot] frame capture failed\n");
+        return 3;
+    }
+
+    namespace tx = whiteout::textures;
+    auto image = tx::Texture::create2D(tx::PixelFormat::RGBA8, static_cast<u32>(w), static_cast<u32>(h), 1);
+    auto pixels = image.mipData(0);
+    std::memcpy(pixels.data(), rgba.data(), pixels.size());
+    // The capture's alpha is the scene target's, not coverage.
+    for (usize a = 3; a < pixels.size(); a += 4)
+        pixels[a] = 0xFF;
+    tx::png::Writer writer;
+    const std::vector<u8> png = writer.write(image);
+    std::error_code ec;
+    if (!out.parent_path().empty())
+        std::filesystem::create_directories(out.parent_path(), ec);
+    std::ofstream file(out, std::ios::binary);
+    if (png.empty() || !file ||
+        !file.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()))) {
+        std::fprintf(stderr, "[uishot] cannot write %s\n", io::PathToUtf8(out).c_str());
+        return 3;
+    }
+    *width = w;
+    *height = h;
+    return 0;
+}
+
+/// One line of `--ui-shot-steps`: its cost in the use case's count, if any,
+/// its verb and the words after it.
+struct ShotStep {
+    char cost = 0;
+    std::string verb;
+    std::vector<std::string> args;
+    std::string line;
+};
+
+bool ReadShotSteps(const std::filesystem::path& path, std::vector<ShotStep>& out) {
+    std::ifstream file(path);
+    if (!file)
+        return false;
+    for (std::string line; std::getline(file, line);) {
+        if (const usize hash = line.find('#'); hash != std::string::npos)
+            line.resize(hash);
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
+            line.pop_back();
+        std::istringstream words(line);
+        std::string word;
+        if (!(words >> word))
+            continue;
+        ShotStep step;
+        step.line = line.substr(line.find_first_not_of(" \t"));
+        if (word == "K" || word == "C" || word == "T") {
+            step.cost = word[0];
+            if (!(words >> word))
+                return false;
+        }
+        step.verb = word;
+        while (words >> word)
+            step.args.push_back(word);
+        out.push_back(std::move(step));
+    }
+    return true;
+}
+
 } // namespace
 
 i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
@@ -194,7 +282,6 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     const auto placePointer = [&] { ImGui::GetIO().AddMousePosEvent(pointer.x, pointer.y); };
 
     auto& service = app.Service();
-    auto& pipeline = service.Pipeline();
     const auto deadline = std::chrono::steady_clock::now() + kSettleTimeout;
     u64 lastActivity = ~0ull;
     i32 quiet = 0;
@@ -227,6 +314,145 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
             quiet = (activity == lastActivity && !app.Tasks().Busy()) ? quiet + 1 : 0;
             lastActivity = activity;
         }
+    }
+
+    // A use case walked a step at a time, each settled before the next.
+    if (!options.steps.empty()) {
+        std::vector<ShotStep> steps;
+        if (!ReadShotSteps(options.steps, steps)) {
+            std::fprintf(stderr, "[uishot] cannot read steps %s\n", io::PathToUtf8(options.steps).c_str());
+            return 2;
+        }
+        const auto settle = [&] {
+            const auto until = std::chrono::steady_clock::now() + kSettleTimeout;
+            u64 last = ~0ull;
+            i32 still = 0;
+            while (still < kQuietFrames && std::chrono::steady_clock::now() < until) {
+                placePointer();
+                app.Tick(0.0f);
+                const u64 activity = service.AssetActivityCounter();
+                still = (activity == last && !app.Tasks().Busy()) ? still + 1 : 0;
+                last = activity;
+            }
+        };
+        const auto tick = [&](i32 frames) {
+            for (i32 i = 0; i < frames; ++i) {
+                placePointer();
+                app.Tick(0.0f);
+            }
+        };
+        // `x,y`, `@bone` (its skin) or `^bone` (its dot): where it stands now.
+        const auto at = [&](const std::string& spec, ImVec2* out) {
+            if (!spec.empty() && (spec[0] == '@' || spec[0] == '^')) {
+                const std::optional<ImVec2> found = app.Ui().BoneScreenForShot(spec.substr(1), spec[0] == '^');
+                if (found)
+                    *out = *found;
+                return found.has_value();
+            }
+            f32 x = 0.0f, y = 0.0f;
+            if (std::sscanf(spec.c_str(), "%f,%f", &x, &y) != 2)
+                return false;
+            *out = ImVec2(x, y);
+            return true;
+        };
+        const auto hold = [&](const std::vector<std::string>& args, usize from, bool down) {
+            if (args.size() <= from)
+                return true;
+            ImGuiKey none = ImGuiKey_None, mods[4] = {};
+            usize count = 0;
+            if (!ParseShotKey(args[from] + "+", &none, mods, &count))
+                return false;
+            for (usize i = 0; i < count; ++i)
+                ImGui::GetIO().AddKeyEvent(mods[i], down);
+            return true;
+        };
+        const auto button = [&](bool down) {
+            ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, down);
+            tick(1);
+        };
+        u32 counts[3] = {};
+        const bool physics = options.panel.rfind("edit-physics", 0) == 0;
+        for (usize s = 0; s < steps.size(); ++s) {
+            const ShotStep& step = steps[s];
+            const auto refuse = [&](const char* why) {
+                std::fprintf(stderr, "[uishot] step %zu '%s': %s\n", s + 1, step.line.c_str(), why);
+                return 2;
+            };
+            ImVec2 from(-1.0f, -1.0f), to;
+            if (step.verb == "key" && step.args.size() == 1) {
+                ImGuiKey key = ImGuiKey_None, mods[4] = {};
+                usize count = 0;
+                if (!ParseShotKey(step.args[0], &key, mods, &count))
+                    return refuse("a key this harness does not spell");
+                ImGuiIO& io = ImGui::GetIO();
+                for (usize i = 0; i < count; ++i)
+                    io.AddKeyEvent(mods[i], true);
+                io.AddKeyEvent(key, true);
+                // Play is bound to the character, as typed on any layout.
+                if (key == ImGuiKey_Slash)
+                    io.AddInputCharacter('/');
+                tick(1);
+                io.AddKeyEvent(key, false);
+                for (usize i = 0; i < count; ++i)
+                    io.AddKeyEvent(mods[i], false);
+            } else if ((step.verb == "click" || step.verb == "dclick") && !step.args.empty()) {
+                if (!at(step.args[0], &from))
+                    return refuse("no such point");
+                if (!hold(step.args, 1, true))
+                    return refuse("a modifier this harness does not spell");
+                pointer = from;
+                tick(2);
+                for (int n = 0; n < (step.verb == "dclick" ? 2 : 1); ++n) {
+                    button(true);
+                    button(false);
+                }
+                hold(step.args, 1, false);
+            } else if (step.verb == "drag" && step.args.size() >= 2) {
+                if (!at(step.args[0], &from) || !at(step.args[1], &to))
+                    return refuse("no such point");
+                if (!hold(step.args, 2, true))
+                    return refuse("a modifier this harness does not spell");
+                pointer = from;
+                tick(2);
+                button(true);
+                tick(1);
+                pointer = to;
+                tick(3);
+                button(false);
+                hold(step.args, 2, false);
+            } else if (step.verb == "hover" && step.args.size() == 1) {
+                if (!at(step.args[0], &from))
+                    return refuse("no such point");
+                pointer = from;
+                tick(2);
+            } else if (step.verb == "wheel" && step.args.size() == 2) {
+                if (!at(step.args[0], &from))
+                    return refuse("no such point");
+                pointer = from;
+                tick(2);
+                ImGui::GetIO().AddMouseWheelEvent(0.0f, static_cast<f32>(std::atof(step.args[1].c_str())));
+                tick(2);
+            } else if (step.verb == "run" && step.args.size() == 1) {
+                app.Ui().AdvancePhysicsForShot(static_cast<f32>(std::atof(step.args[0].c_str())));
+            } else if (step.verb == "shot" && step.args.size() == 1) {
+                i32 w = 0, h = 0;
+                if (const i32 failed = CaptureTo(app, placePointer, io::FsPathFromUtf8(step.args[0]), &w, &h))
+                    return failed;
+            } else {
+                return refuse("not a step this harness takes");
+            }
+            settle();
+            if (step.cost != 0)
+                ++counts[step.cost == 'K' ? 0 : step.cost == 'C' ? 1 : 2];
+            const std::string state = physics ? app.Ui().PhysicsStateForShot() : std::string();
+            char where[48] = "";
+            if (from.x >= 0.0f)
+                std::snprintf(where, sizeof where, " (at %.0f,%.0f)", static_cast<double>(from.x),
+                              static_cast<double>(from.y));
+            std::printf("[uishot] step %zu: %s%s%s%s\n", s + 1, step.line.c_str(), where, physics ? " -> " : "",
+                        state.c_str());
+        }
+        std::printf("[uishot] walk: %u K, %u C, %u T\n", counts[0], counts[1], counts[2]);
     }
 
     // The modifiers held through the drag: down before its press, since a
@@ -327,44 +553,10 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
         }
     }
 
-    pipeline.EnableFrameCapture(true);
-    placePointer();
-    app.Tick(0.0f);
-    if (auto* dev = pipeline.Gfx())
-        dev->WaitIdle();
-    std::vector<u8> rgba;
     i32 w = 0;
     i32 h = 0;
-    // Download before disabling: turning capture off frees the ring.
-    const i32 slot = pipeline.LastCapturedSlot();
-    const bool captured = slot >= 0 && pipeline.DownloadCaptureSlot(slot, rgba, w, h);
-    pipeline.EnableFrameCapture(false);
-    if (!captured || w <= 0 || h <= 0 ||
-        rgba.size() < static_cast<usize>(w) * static_cast<usize>(h) * 4u) {
-        std::fprintf(stderr, "[uishot] frame capture failed\n");
-        return 3;
-    }
-
-    namespace tx = whiteout::textures;
-    auto image =
-        tx::Texture::create2D(tx::PixelFormat::RGBA8, static_cast<u32>(w), static_cast<u32>(h), 1);
-    auto pixels = image.mipData(0);
-    std::memcpy(pixels.data(), rgba.data(), pixels.size());
-    // The capture's alpha is the scene target's, not coverage.
-    for (usize a = 3; a < pixels.size(); a += 4)
-        pixels[a] = 0xFF;
-    tx::png::Writer writer;
-    const std::vector<u8> png = writer.write(image);
-    std::error_code ec;
-    if (!options.out.parent_path().empty())
-        std::filesystem::create_directories(options.out.parent_path(), ec);
-    std::ofstream file(options.out, std::ios::binary);
-    if (png.empty() || !file ||
-        !file.write(reinterpret_cast<const char*>(png.data()),
-                    static_cast<std::streamsize>(png.size()))) {
-        std::fprintf(stderr, "[uishot] cannot write %s\n", io::PathToUtf8(options.out).c_str());
-        return 3;
-    }
+    if (const i32 failed = CaptureTo(app, placePointer, options.out, &w, &h))
+        return failed;
     // Of the captured frame: nothing has been built since.
     if (!options.rects.empty() && !WriteWindowRects(app, options.rects, w, h)) {
         std::fprintf(stderr, "[uishot] cannot write %s\n", io::PathToUtf8(options.rects).c_str());

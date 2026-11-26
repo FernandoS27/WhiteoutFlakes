@@ -160,6 +160,10 @@ f32 ChromeBottom(const ViewerApp& app) {
         return SoftStripHeights(app).total();
     if (s.workspace == Workspace::Physics && app.Edit().PhysicsSimulating())
         return PhysicsStripHeights(app).total();
+    // The Test row, in Rig, Cloth and Test (EDIT_MODE_PHYSICS_MODES_REDESIGN.md
+    // §7.1).
+    if (s.workspace == Workspace::Physics && app.Edit().Session() != nullptr)
+        return TimelineRowHeights().controls;
     // The stage's playback strip.
     if (s.workspace == Workspace::Effects)
         return TimelineRowHeights().controls;

@@ -49,6 +49,10 @@ struct RagdollPlan {
     u32 lockedRebuilt = 0;
     /// Props whose holder is not a point (§8.3, step 6).
     u32 propsLeftOut = 0;
+    /// The model's own bodies, held by no ragdoll, it would take in: under
+    /// StarCraft II they stop switching themselves
+    /// (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.6).
+    u32 adopted = 0;
     std::vector<PlannedShape> shapes;
 
     bool Empty() const {

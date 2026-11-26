@@ -41,13 +41,24 @@ ui::Icon JointKindIcon(wem::JointKind kind);
 ui::Icon SetupKindIcon(SetupKind kind);
 ui::Icon ForceKindIcon(wem::ForceKind kind);
 ui::Icon ForceVolumeIcon(wem::ForceVolume volume);
+/// Each mode's glyph and name, the ribbon's Mode group's and the wheel's alike.
+ui::Icon PhysicsModeIcon(PhysicsMode mode);
+const char* PhysicsModeKey(PhysicsMode mode);
 
-/// Which ring a right click opens (§9.3).
-enum class PhysicsRing : u8 { Empty, Bone, Body, Joint, Test, Force };
+/// Which ring a right click opens (§9.3). Cloth has three of its own
+/// (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §9): a cloth's, a collider's, and its
+/// empty one.
+enum class PhysicsRing : u8 { Empty, Bone, Body, Joint, Test, Force, Cloth, Collider, ClothEmpty };
 /// @p selection's ring: Test while the preview plays, else its primary's. A
-/// ragdoll's is a body's, its members being what it acts on; a cloth's or a
-/// collider's is the empty one; a force field's its own (§25.3).
-PhysicsRing PhysicsRingOf(const PhysicsSelection& selection, bool playing);
+/// ragdoll's is a body's, its members being what it acts on; a force field's
+/// its own (§25.3). In Cloth a cloth's and a collider's are theirs, and any
+/// other's is Cloth's empty one; elsewhere a cloth's or a collider's is the
+/// empty one.
+PhysicsRing PhysicsRingOf(const PhysicsSelection& selection, bool playing, PhysicsMode mode = PhysicsMode::Rig);
+/// Cloth, Collider and ClothEmpty.
+constexpr bool IsClothRing(PhysicsRing ring) {
+    return ring == PhysicsRing::Cloth || ring == PhysicsRing::Collider || ring == PhysicsRing::ClothEmpty;
+}
 
 /// A second ring, in `WheelPopup`'s numbering: 0 is none.
 enum class PhysicsSubmenu : u8 {
@@ -75,6 +86,12 @@ enum class PhysicsSubmenu : u8 {
     TestWorld,     ///< The world's forces: the wind, a blast (§25.4).
     ForceKind,     ///< The force ring's: the picked fields' kind.
     ForceVolume,   ///< The force ring's: the picked fields' volume.
+    ClothFeel,      ///< The cloth ring's presets.
+    ClothHang,      ///< The cloth ring's Pin, Free and By the rule.
+    ClothColliders, ///< Fit on click, From bodies, and what Draw draws.
+    ClothChoose,    ///< Cloth's empty ring's ways to choose faces.
+    UsedBy,         ///< The collider ring's: each cloth, ticked while it uses it.
+    TestRagdolls,   ///< The test ring's: what is let go.
     Count,
 };
 
@@ -163,7 +180,25 @@ enum class PhysicsWheelCommand : u8 {
     Wind,           ///< The switch.
     Blast,          ///< Now.
     BlastAtStart,   ///< The switch.
-    Simulate,       ///< 1 Simulate, 0 Set up.
+    Mode,           ///< A `PhysicsMode`.
+    RigFromStage,   ///< A pose stage's index: *Rig from Stage* over it.
+    ToolDown,       ///< Rig's lit tool put down.
+    FitBones,       ///< Fit to the bone's own vertices.
+    NewCloth,       ///< Faces, armed, for a new cloth.
+    ClothFaces,     ///< The picked cloth's *Faces…*.
+    ClothRemake,
+    ClothDelete,
+    ClothPreset,    ///< A `wem::Sc2ClothPresets` index, for the picked cloth.
+    Brush,          ///< 1 the pin brush, 0 the free brush: on, or off.
+    PinsByRule,     ///< The picked cloth's recipe's pins again.
+    FitOnClick,     ///< The switch, opening Collide.
+    FromBodies,     ///< The switch, opening Collide.
+    DrawCollider,   ///< A `ColliderShape`, drawn by hand.
+    UsedBy,         ///< A cloth's id: whether it uses the picked collider, flipped.
+    ChooseWay,      ///< 0 *By bone*, 1 the face brush, 2 Through: the switch.
+    ChooseCommand,  ///< An `ElementCommand` over the faces chosen.
+    TestRagdolls,   ///< A `PhysicsTestOptions::Ragdolls`.
+    TestLoop,       ///< The switch.
     Count,
 };
 
@@ -207,7 +242,9 @@ struct PhysicsWheelState {
     bool showCloth = true;
     bool showDrivers = true;
     bool anyHidden = false;
-    bool simulate = false;
+    PhysicsMode mode = PhysicsMode::Rig;
+    /// A Rig tool is lit: every ring's list ends with *Put the tool down*.
+    bool toolLit = false;
     /// Why each verb cannot run, as a catalog key; null when it can.
     const char* addBody = nullptr;
     /// Why there is no figure to build from.
@@ -229,6 +266,14 @@ struct PhysicsWheelState {
     /// The Test's options, and the model's clips by index and name.
     PhysicsTestOptions test;
     std::vector<std::pair<u32, std::string>> clips;
+    /// The model's Ragdoll pose stages, Setups' *Rig from stage* rows: each
+    /// one's index and name, and why it cannot be made a rig (null when it can).
+    struct StageRow {
+        u32 index = 0;
+        std::string name;
+        const char* refusal = nullptr;
+    };
+    std::vector<StageRow> stages;
     /// The Mesh workspace has vertices picked; Symmetric is on.
     bool meshPicks = false;
     bool symmetric = false;
@@ -238,6 +283,29 @@ struct PhysicsWheelState {
     /// unit in the document's (`EditSize`): what a drop height reads in.
     PhysicsOffers offers;
     f32 unit = 1.0f;
+    /// Cloth's (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §9): whether the picked
+    /// cloth has a recipe and painted pins, and the preset its values are; the
+    /// brush, 1 pin and 2 free; Collide's and Faces' switches, and the
+    /// collider kind Draw has armed.
+    bool clothRecipe = false;
+    bool pinsPainted = false;
+    std::optional<u32> clothPreset;
+    u8 brush = 0;
+    bool fitOnClick = false;
+    bool fromBodies = false;
+    bool byBone = false;
+    bool faceBrush = false;
+    bool through = false;
+    std::optional<ColliderShape> drawing;
+    /// Each cloth by id and name, and whether it uses the picked collider.
+    struct ClothRow {
+        u32 id = 0;
+        std::string name;
+        bool uses = false;
+    };
+    std::vector<ClothRow> cloths;
+    /// The Test's *The whole model* is offered: StarCraft II and Heroes.
+    bool wholeModel = false;
 };
 
 /// One sector or row, finished: labels and notes already looked up.

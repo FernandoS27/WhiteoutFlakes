@@ -105,7 +105,7 @@
 <div class="nav-ch part current" data-ch="physics">
 <a class="ch" href="physics.html"><span class="n"></span>Fisica</a>
 <a class="sec" href="physics.html#for">A cosa serve</a>
-<a class="sec" href="physics.html#modes">Due modalità</a>
+<a class="sec" href="physics.html#modes">Quattro modalità</a>
 <a class="sec" href="physics.html#controls">I controlli che contano di più</a>
 <a class="sec" href="physics.html#setup">Come impostarla</a>
 <a class="sec" href="physics.html#work">Come procede il lavoro</a>
@@ -330,20 +330,19 @@
 <article class="chapter" id="physics">
 <p class="eyebrow">Modalità Modifica · Area di lavoro</p>
 <h1>Fisica</h1>
-<p class="standfirst">Fisica dà a un modello corpi che collidono, giunti che li tengono insieme, ragdoll fatti di entrambi, stoffa che pende e oscilla, e forze che li spingono. Ha due modalità: una per costruire tutto questo a riposo e provarlo, e una per eseguirlo su un'animazione e registrare il risultato come chiavi.</p>
+<p class="standfirst">Fisica dà a un modello corpi che collidono, giunti che li tengono insieme, ragdoll fatti di entrambi, stoffa che pende e oscilla, e forze che li spingono. Lavora in quattro modalità: una per costruire corpi e giunti, una per la stoffa, una per provare ciò che è costruito, e una per eseguirlo su un'animazione e registrare il risultato come chiavi.</p>
 
 <figure class="shot">
-  <img src="../img/ws-physics.webp" width="1600" height="900" loading="lazy" alt="L'area di lavoro Fisica in modalità Prepara: un eroe con una capsula tracciata attorno a ogni osso e un gizmo su una di esse, il pannello Fisica a destra che mostra lo stato, il materiale e la forma di quel corpo, e sette segni numerati.">
-  <figcaption><span class="ui">Fisica</span> in modalità <span class="ui">Prepara</span>. È stato creato un ragdoll per l'intera figura: una capsula su ogni osso, unite ai giunti.</figcaption>
+  <img src="../img/ws-physics.webp" width="1600" height="900" loading="lazy" alt="L'area di lavoro Fisica in modalità Rig: un eroe con una capsula tracciata attorno a ogni osso, il pannello Fisica a destra con il ragdoll in cui vanno i corpi dell'eroe, i quattro strumenti e i campi del corpo scelto, una riga di controlli della prova sotto la vista, e sei segni numerati.">
+  <figcaption><span class="ui">Fisica</span> in modalità <span class="ui">Rig</span>. È stato creato un ragdoll per l'intera figura: una capsula su ogni osso, unite ai giunti.</figcaption>
 </figure>
 <ol class="legend">
-  <li><strong><span class="ui">Modalità</span>.</strong> <span class="ui">Prepara</span> o <span class="ui">Simula</span>.</li>
+  <li><strong><span class="ui">Modalità</span>.</strong> <span class="ui">Rig</span>, <span class="ui">Stoffa</span>, <span class="ui">Prova</span> o <span class="ui">Simula</span>, ognuna con il numero dei problemi che vi si trovano.</li>
+  <li><strong><span class="ui">Strumento</span>.</strong> <span class="ui">Corpo</span>, <span class="ui">Giunto</span>, <span class="ui">Campo</span> e <span class="ui">Ragdoll automatico</span>. Uno strumento resta in mano finché non lo posi, e il suo menu ne contiene i tipi.</li>
   <li><strong><span class="ui">Selezione</span>.</strong> Che cosa sceglie un clic (<span class="ui">Ossa</span>, <span class="ui">Corpi</span>, <span class="ui">Giunti</span> o <span class="ui">Tutto</span>) e l'<span class="ui">Elenco</span> di tutti per nome.</li>
-  <li><strong><span class="ui">Crea</span>.</strong> <span class="ui">Ragdoll</span>, <span class="ui">Corpo</span>, <span class="ui">Giunto</span>, <span class="ui">Configurazioni</span> e <span class="ui">Specchia</span>. Lo segue il gruppo del gizmo.</li>
-  <li><strong><span class="ui">Regolazione</span>.</strong> La forma, lo stato e il materiale di ciò che è scelto, l'escursione di un giunto, e le masse.</li>
-  <li><strong><span class="ui">Prova</span>.</strong> <span class="ui">Riproduci</span> lascia cadere il rig, qui e ora.</li>
-  <li><strong><span class="ui">Stoffa</span></strong>, ripiegato a questa larghezza: scegliere le facce, farne stoffa, i suoi collisori e i suoi fissaggi.</li>
-  <li><strong>Il pannello <span class="ui">Fisica</span></strong>, in tre schede: <span class="ui">Crea</span>, <span class="ui">Ragdoll</span> e <span class="ui">Modifica</span>. Qui <span class="ui">Modifica</span> mostra il corpo scelto.</li>
+  <li><strong><span class="ui">Regolazione</span>.</strong> Riadattare, specchiare e bilanciare ciò che è scelto, bloccarlo, e le <span class="ui">Configurazioni</span>.</li>
+  <li><strong>Il pannello <span class="ui">Fisica</span></strong>, in una sola colonna: <span class="ui">I nuovi corpi vanno in</span>, i quattro strumenti e le righe di quello in mano, i campi dell'elemento scelto, la riga che dice che cosa ne fa il gioco, e i problemi.</li>
+  <li><strong>La riga della prova</strong>, sotto la vista nelle modalità <span class="ui">Rig</span>, <span class="ui">Stoffa</span> e <span class="ui">Prova</span>: che cosa viene riprodotto, che cosa viene lasciato andare, <span class="ui">Ciclo</span>, <span class="ui">Riproduci</span> e <span class="ui">Ripristina</span>.</li>
 </ol>
 
 <h2 id="for">A cosa serve</h2>
@@ -361,32 +360,40 @@
 </div>
 <p>La <strong>stoffa</strong> è un'altra cosa. Non è affatto fatta di ossa, ma di facce scelte di una mesh: «Le facce scelte diventano stoffa: passano a una sezione propria e le muove una gabbia costruita per loro.»</p>
 
-<h2 id="modes">Due modalità</h2>
-<p><span class="ui">Prepara</span> serve a costruire. Il suo suggerimento: «Modifica corpi, giunti e forze a riposo.» Il modello sta fermo, e il gruppo <span class="ui">Prova</span> lascia cadere sulla griglia ciò che hai costruito per vedere come si comporta.</p>
+<h2 id="modes">Quattro modalità</h2>
+<p><span class="ui">Rig</span> serve a costruire. Il suo suggerimento: «Crea e modifica corpi, giunti, ragdoll e campi di forza, a riposo.» Con lo strumento <span class="ui">Corpo</span> in mano, un clic su un osso adatta un corpo ai vertici che quell'osso muove, e premere e trascinare verso l'esterno ne fissa lo spessore. La riga <span class="ui">I nuovi corpi vanno in</span>, in cima al pannello, indica il ragdoll in cui vanno i nuovi corpi e quando parte. Un corpo scelto mostra sotto i propri campi il giunto che lo regge, quindi un ginocchio si imposta facendo clic sullo stinco.</p>
+<p><span class="ui">Stoffa</span> serve per la stoffa. Il suo suggerimento: «Crea e modifica le stoffe, le particelle che fissano e i collisori che toccano.» Il suo pannello elenca le stoffe e i collisori del modello, poi quattro passi, uno aperto alla volta: <span class="ui">Facce</span>, <span class="ui">Appendi</span>, <span class="ui">Collisione</span> e <span class="ui">Comportamento</span>. Il passo aperto è lo strumento, e ognuno di quelli chiusi dice a che punto è. I tasti da <kbd>1</kbd> a <kbd>4</kbd> li aprono.</p>
+<p><span class="ui">Prova</span> prova ciò che è costruito. Il suo suggerimento: «Esegue ciò che hai costruito: trascina un corpo per tirarlo, Maiusc+clic per colpirlo, e guarda come cade. Qui un clic non modifica nulla.» Il suo pannello imposta che cosa si riproduce (<span class="ui">Riproduce</span>), quali <span class="ui">Ragdoll</span> vengono lasciati andare, come parte l'esecuzione e il mondo in cui si svolge, e il suo <span class="ui">Rapporto</span> misura un'esecuzione a sé. La riga della prova sotto la vista esegue la stessa prova anche nelle modalità <span class="ui">Rig</span> e <span class="ui">Stoffa</span>.</p>
 <figure class="shot">
   <img src="../img/ws-physics-simulate.webp" width="1600" height="900" loading="lazy" alt="L'area di lavoro Fisica in modalità Simula: il ragdoll dell'eroe accasciato sulla griglia e, sotto la vista, una timeline con una corsia per ogni corpo, ogni corsia segnata Dinamico, e una testina rossa.">
   <figcaption>La modalità <span class="ui">Simula</span>. I gruppi della barra multifunzione ora sono <span class="ui">Cambio</span>, <span class="ui">Mondo</span> e <span class="ui">Bake</span>, e ogni corpo ha una corsia sotto la vista.</figcaption>
 </figure>
 <p><span class="ui">Simula</span> serve per un'animazione. Il suo suggerimento: «Riproduce una clip con la sua fisica e mostra quali corpi guida la simulazione, e quando.» Le corsie mostrano, lungo la durata dell'animazione, quando ogni corpo segue le sue chiavi e quando ce l'ha la fisica. Un gioco riproduce chiavi, quindi l'ultimo passo è <span class="ui">Esegui bake</span>: «Esegue questa clip con la sua fisica e scrive ciò che fanno i corpi nelle sue chiavi. Le chiavi sostituite restano, quindi si può annullare.»</p>
+<p><strong>La riga del gioco.</strong> <span class="ui">Rig</span>, <span class="ui">Stoffa</span> e <span class="ui">Prova</span> terminano ciascuna con una riga che dice che cosa fa il gioco di ciò che è costruito. Warcraft III riproduce chiavi, quindi la sua riga conta le animazioni in cui qualcosa viene simulato e per quante di esse è stato eseguito il bake; un clic su di essa apre <span class="ui">Simula</span>. StarCraft II esegue la fisica dal vivo, quindi la sua riga conta i corpi secondo quando vengono lasciati andare, e indica che cosa cambierebbe un'esportazione.</p>
 
 <h2 id="controls">I controlli che contano di più</h2>
 <div class="tw">
   <table>
     <thead><tr><th>Controllo</th><th>Cosa fa</th><th>Tasto</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Ragdoll</span></td><td>Senza ragdoll: un ragdoll delle ossa scelte, o della figura se non ce ne sono. Con uno: gli aggiunge le ossa scelte. Non toglie mai un membro.</td><td class="keys"><kbd>Maiusc</kbd>+<kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">Corpo</span></td><td>Un corpo dell&#x27;ultimo tipo armato nella scheda Crea su ogni osso scelto che non ne ha, adattato alla pelle che muove (la sua e quella delle ossa sottostanti senza un corpo proprio) e collegato al corpo più vicino sopra come dice il modulo di Crea. Scegli le ossa dai loro punti nella vista o in Seleziona dall&#x27;elenco.</td><td class="keys"><kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">Giunto</span></td><td>Collega ossa e corpi scelti in ordine d&#x27;albero: ognuno allo scelto più vicino sopra, altrimenti al corpo più vicino sopra, con l&#x27;ultimo tipo armato nella scheda Crea. Una coppia già collegata prende quel tipo.</td><td class="keys"><kbd>J</kbd></td></tr>
+      <tr><td><span class="ui">Rig</span><br><span class="ui">Stoffa</span><br><span class="ui">Prova</span><br><span class="ui">Simula</span></td><td>Le quattro modalità. Passare dall'una all'altra delle prime tre lascia in corso una prova; <span class="ui">Simula</span> ne avvia e ne chiude una propria.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>1</kbd><br><kbd>Ctrl</kbd>+<kbd>2</kbd><br><kbd>Ctrl</kbd>+<kbd>3</kbd><br><kbd>Ctrl</kbd>+<kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">Corpo</span></td><td>Fai clic su un osso senza corpo, o sulla sua pelle, per crearne uno. Un clic su un corpo lo seleziona.</td><td class="keys"><kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Giunto</span></td><td>Fai clic su ciò che regge, poi su ciò che è retto, per unirli. Un clic sull&#x27;indicatore di un giunto lo seleziona.</td><td class="keys"><kbd>J</kbd></td></tr>
+      <tr><td><span class="ui">Campo</span></td><td>Fai clic o trascina dove va un campo di forza; spinge i corpi dei suoi canali. Un clic su un campo lo seleziona.</td><td></td></tr>
+      <tr><td><span class="ui">Ragdoll automatico</span></td><td>Un ragdoll fatto dalla figura: scegli i suoi punti, guarda il piano e applica.</td><td class="keys"><kbd>Maiusc</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">I nuovi corpi vanno in</span></td><td>Il ragdoll in cui vanno i corpi che crei da ora. Un corpo si unisce a quello sopra solo se anche quello è in questo ragdoll.</td><td></td></tr>
       <tr><td><span class="ui">Configurazioni</span></td><td>Un rig comune in un clic, sulle ossa scelte: una parte incernierata, una catena pendente, un oggetto oscillante o saldato, detriti, un collisore statico.</td><td></td></tr>
       <tr><td><span class="ui">Adatta forma</span></td><td>Le forme di ogni corpo scelto vengono sostituite da una capsula adattata alla pelle del suo osso; ogni giunto scelto torna dove inizia il suo osso inferiore, con la forma che gli dà il rig.</td><td class="keys"><kbd>F</kbd></td></tr>
       <tr><td><span class="ui">Bilancia le masse</span></td><td>Dalla radice in giù, ogni corpo retto resta tra un decimo della massa del suo sostegno e quella del sostegno, solo con la densità: un solver regge dal pesante al leggero.</td><td></td></tr>
       <tr><td><span class="ui">Specchia</span></td><td>I corpi, giunti e collisori scelti ripetuti dall&#x27;altro lato, sullo specchio di ogni osso.</td><td class="keys"><kbd>M</kbd></td></tr>
+      <tr><td>L'ancora</td><td>A un corpo che simula sempre, senza nulla sopra di sé da cui pendere, viene offerta un'ancora: una piccola sfera sull'osso sopra, che segue l'animazione, e un giunto verso di essa.</td><td class="keys"><kbd>A</kbd></td></tr>
       <tr><td><span class="ui">Riproduci</span></td><td>I rig cadono dalla posa di riposo con la gravità del gioco fino alla griglia. Durante la riproduzione, trascina un corpo per tirarlo.</td><td class="keys"><kbd>/</kbd></td></tr>
       <tr><td><span class="ui">Ripristina</span></td><td>Torna al riposo.</td><td class="keys"><kbd>Home</kbd></td></tr>
+      <tr><td><span class="ui">Misura</span></td><td>Un&#x27;esecuzione a sé, come è impostato il test, per il tempo accanto; ciò che va nella vista resta com&#x27;è. I suoi numeri sono quelli che legge physics_sim_test di un agente.</td><td></td></tr>
       <tr><td><span class="ui">Scegli facce</span></td><td>Le facce che diventano stoffa, scelte sul modello come lo spazio Mesh sceglie i poligoni: clic, trascina un riquadro o un lazo, doppio clic su una parte. Maiusc aggiunge, Ctrl toglie. Invio crea la stoffa; un clic destro rapido posa lo strumento.</td><td></td></tr>
-      <tr><td><span class="ui">Crea stoffa</span></td><td>Le facce scelte diventano stoffa: passano a una sezione propria e le muove una gabbia costruita per loro.</td><td></td></tr>
+      <tr><td><span class="ui">Crea stoffa</span></td><td>Le facce scelte diventano stoffa: passano a una sezione propria e le muove una gabbia costruita per loro.</td><td class="keys"><kbd>Invio</kbd>, <kbd>Invio (tast. num.)</kbd></td></tr>
       <tr><td><span class="ui">Fissa</span><br><span class="ui">Libera</span></td><td>Dipingi sulle particelle della stoffa per fissarle: una particella fissata segue la sua pelle. Dipingi sulle particelle della stoffa per lasciarle alla simulazione.</td><td class="keys"><kbd>P</kbd><br><kbd>Maiusc</kbd>+<kbd>P</kbd></td></tr>
-      <tr><td><span class="ui">Collisore</span></td><td>Una capsula su cui ricade la stoffa per ogni osso scelto, adattata alla sua pelle e offerta a ogni stoffa.</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Adatta al clic</span></td><td>Un clic su un osso gli adatta una capsula su cui ricade il tessuto, offerta a ogni tessuto. Un clic su un collisore lo seleziona.</td><td class="keys"><kbd>C</kbd></td></tr>
       <tr><td><span class="ui">Dinamico</span><br><span class="ui">Segue</span></td><td>In modalità <span class="ui">Simula</span>, alla testina. I corpi scelti si muovono con la fisica dalla testina in poi. I corpi scelti seguono l&#x27;animazione dalla testina in poi, restituiti in un quarto di secondo. Il tasto fa passare i corpi scelti dall'uno all'altro.</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Esegui bake</span></td><td>Esegue questa clip con la sua fisica e scrive ciò che fanno i corpi nelle sue chiavi. Le chiavi sostituite restano, quindi si può annullare.</td><td></td></tr>
       <tr><td><span class="ui">Annulla bake</span></td><td>Ripristina le chiavi sostituite dal bake.</td><td></td></tr>
@@ -396,23 +403,24 @@
 
 <h2 id="setup">Come impostarla</h2>
 <ul>
-  <li><strong>Che cosa sceglie un clic.</strong> Da <kbd>1</kbd> a <kbd>4</kbd>: ossa, corpi, giunti o tutto. Un nuovo rig parte dalle ossa, perché un osso che non ha ancora un corpo non ha altro su cui fare clic.</li>
+  <li><strong>Che cosa sceglie un clic.</strong> Da <kbd>1</kbd> a <kbd>4</kbd>: ossa, corpi, giunti o tutto, nelle modalità <span class="ui">Rig</span>, <span class="ui">Prova</span> e <span class="ui">Simula</span>. In modalità <span class="ui">Stoffa</span> un clic sceglie una stoffa o un collisore qualunque livello indichino i tasti, e gli stessi tasti ne aprono i passi.</li>
+  <li><strong>Come lo strumento <span class="ui">Corpo</span> adatta un corpo.</strong> <span class="ui">Vertici dell&#x27;osso</span>: Un clic adatta un corpo ai vertici che questo osso muove, con le sue ossa di torsione e protezioni, qualunque altra cosa abbia un corpo. Premere e trascinare verso l&#x27;esterno ne fissa lo spessore. Gli altri due posizionamenti lo adattano alla pelle così come è ripartita, oppure te lo lasciano disegnare un passo alla volta. Con <span class="ui">Vertici dell&#x27;osso</span>, un punto segna ogni osso che ha vertici da adattare e ancora nessun corpo. Un clic sul suo punto è il modo più sicuro di indicare un osso: un clic sulla pelle indica l'osso che muove quella pelle, che può essere un sopracciglio, uno spallaccio o un perizoma davanti, come dice il suggerimento accanto al puntatore.</li>
   <li><strong><span class="ui">Simmetrico</span></strong> (<kbd>Maiusc</kbd>+<kbd>M</kbd>). Ogni modifica su un lato della figura viene fatta anche sull&#x27;altro.</li>
-  <li><strong><span class="ui">Materiale</span></strong>, nella scheda <span class="ui">Modifica</span> del pannello: di che cosa è fatto il corpo, il che ne stabilisce la densità, l'attrito e quanto rimbalza. La massa lì sotto deriva dalla densità e dalla forma.</li>
-  <li><strong>La prova.</strong> <span class="ui">Parti da</span>, <span class="ui">Lascia cadere</span> e <span class="ui">Velocità</span>, nel gruppo <span class="ui">Prova</span>, preparano ciò che <span class="ui">Riproduci</span> esegue.</li>
+  <li><strong><span class="ui">Materiale</span></strong>, nei campi del corpo scelto: di che cosa è fatto il corpo, il che ne stabilisce la densità, l'attrito e quanto rimbalza. La massa lì sotto deriva dalla densità e dalla forma.</li>
+  <li><strong>La prova.</strong> <span class="ui">Riproduce</span>, <span class="ui">Ragdoll</span>, <span class="ui">Lascia cadere</span> e <span class="ui">Velocità</span>, nel pannello della modalità <span class="ui">Prova</span>, preparano ciò che <span class="ui">Riproduci</span> esegue.</li>
   <li><strong><span class="ui">Mondo</span>.</strong> Attiva o disattiva il vento. Il suo menu regola il vento e l&#x27;esplosione. Le forze del mondo agiscono solo nel test, sui corpi i cui canali del mondo le accettano; un&#x27;esportazione non ne cuoce nessuna. In StarCraft II vengono dai campi di altri modelli.</li>
   <li><strong>Che cosa viene disegnato</strong>, sulla terza targhetta della <a href="navigation.html#menu-modes">barra della vista</a> e sulla ruota. <span class="ui">Giunti</span>: Mostra il riferimento e i limiti di ogni giunto. <span class="ui">Stoffa</span>: Mostra la gabbia di ogni stoffa e i suoi fissaggi.</li>
 </ul>
 
 <h2 id="work">Come procede il lavoro</h2>
 <ol>
-  <li>In modalità <span class="ui">Prepara</span>, senza nulla di scelto, premi <span class="ui">Ragdoll</span>. Senza nulla di scelto ne crea uno per l'intera figura.</li>
-  <li>Premi <span class="ui">Riproduci</span> e guardalo cadere. Mentre è in riproduzione, trascina un corpo per tirarlo qua e là. <span class="ui">Ripristina</span> lo rimette a posto.</li>
-  <li>Sistema ciò che sembra sbagliato: <span class="ui">Adatta forma</span> per una forma che non sta sul suo osso, l'<span class="ui">Escursione</span> di un giunto per un arto che si piega dalla parte sbagliata, <span class="ui">Bilancia le masse</span> per un rig le cui parti pesanti pendono da quelle leggere. Il pannello elenca i problemi che riesce a vedere da sé, e molti hanno un <span class="ui">Correggi</span>.</li>
+  <li>In modalità <span class="ui">Rig</span>, scegli lo strumento <span class="ui">Ragdoll automatico</span> e premi <span class="ui">Applica</span>: un ragdoll per l'intera figura. Oppure fai clic sulle ossa una alla volta con lo strumento <span class="ui">Corpo</span>.</li>
+  <li>Premi <span class="ui">Riproduci</span> nella riga della prova sotto la vista e guardalo cadere. Mentre è in riproduzione, trascina un corpo per tirarlo qua e là. <span class="ui">Ripristina</span> lo rimette a posto.</li>
+  <li>Sistema ciò che sembra sbagliato: <span class="ui">Adatta forma</span> per una forma che non sta sul suo osso, l'<span class="ui">Escursione</span> del giunto che regge un arto che si piega dalla parte sbagliata, <span class="ui">Bilancia le masse</span> per un rig le cui parti pesanti pendono da quelle leggere. Il pannello elenca i problemi che riesce a vedere da sé, e molti hanno un <span class="ui">Correggi</span>.</li>
   <li>Passa a <span class="ui">Simula</span>, scegli l'animazione e decidi alla testina dove i corpi passano a <span class="ui">Dinamico</span> e dove tornano a <span class="ui">Segue</span>.</li>
   <li>Premi <span class="ui">Esegui bake</span>. <span class="ui">Annulla bake</span> ripristina le chiavi proprie dell'animazione.</li>
 </ol>
-<div class="note"><p><strong>La stoffa ha un flusso di lavoro tutto suo</strong>, nel gruppo <span class="ui">Stoffa</span>: <span class="ui">Scegli facce</span>, <span class="ui">Crea stoffa</span>, un <span class="ui">Collisore</span> su ogni osso su cui deve ricadere, e il pennello <span class="ui">Fissa</span> per il bordo da cui pende. I punti fissati appaiono rossi e la linea da cui pende la stoffa in grassetto. Le facce scelte qui sono quelle dello spazio Mesh, e viceversa.</p></div>
+<div class="note"><p><strong>La stoffa ha un flusso di lavoro tutto suo</strong>, in modalità <span class="ui">Stoffa</span>. Su un modello che non ne ha, il passo <span class="ui">Facce</span> si apre pronto a scegliere le facce che diventano stoffa, come si scelgono i poligoni in <span class="ui">Mesh</span>. Poi <span class="ui">Crea stoffa</span> apre il passo <span class="ui">Appendi</span> sui fissaggi della nuova stoffa, <kbd>C</kbd> adatta un collisore al prossimo osso su cui fai clic, e <span class="ui">Comportamento</span> stabilisce come si muove la stoffa.</p></div>
 
 <p class="next"><a href="materials.html">Avanti: Materiali</a></p>
 

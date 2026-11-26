@@ -17,7 +17,9 @@
 #include "physics_warrior.h"
 
 #include <whiteout/models/wem/geometry/builder.h>
+#include <whiteout/models/wem/physics/crossing.h>
 #include <whiteout/models/wem/physics/materials.h>
+#include <whiteout/models/wem/physics/switches.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 
 #include <catch2/catch_approx.hpp>
@@ -441,4 +443,189 @@ TEST_CASE("physics_sim_test runs the Test headless and measures it", "[mcp][phys
     CHECK(test.data.arrayOf("below_floor").size() == 0);
     // The joints hold the figure together: under a tenth of its height apart.
     CHECK(test.data.numberOf("worst_gap") < 0.1);
+}
+
+TEST_CASE("G-M1c into names the ragdoll the joining commands use, and the anchor is a command", "[mcp][physics][modes]") {
+    edit::EditSession session = Humanoid();
+    const auto rigWith = [&](u32 body) -> const wem::PhysicsRig* {
+        for (const wem::PhysicsRig& rig : Physics(session).rigs)
+            if (std::find(rig.bodies.begin(), rig.bodies.end(), body) != rig.bodies.end())
+                return &rig;
+        return nullptr;
+    };
+    // A new ragdoll that starts always, made by the first body.
+    UndoesWhole(session, "physics_body_add", R"({"bones":["head"],"into":{"ragdoll":"new","starts":"always"}})");
+    REQUIRE(Physics(session).rigs.size() == 1);
+    CHECK(Physics(session).rigs[0].start == wem::RigStart::Always);
+    const u32 head = BodyOn(session, physics_fixture::kHead);
+    CHECK(rigWith(head) == &Physics(session).rigs[0]);
+    const u32 rig = Physics(session).rigs[0].id;
+    // Nothing holds the head: the anchor hangs it from the neck, once.
+    UndoesWhole(session, "physics_body_anchor", R"({"bones":["head"]})");
+    CHECK(BodyOn(session, physics_fixture::kNeck) != 0);
+    const std::vector<u8> anchored = wem::ReflectBytes(session.Document());
+    Call(session, "physics_body_anchor", R"({"bones":["head"]})");
+    CHECK(wem::ReflectBytes(session.Document()) == anchored);
+    // A chain into that one.
+    UndoesWhole(session, "physics_joint_chain", R"({"bones":["pelvis","spine"],"into":{"ragdoll":)" + Id(rig) + "}}");
+    CHECK(rigWith(BodyOn(session, physics_fixture::kPelvis)) == rigWith(head));
+    CHECK(rigWith(BodyOn(session, physics_fixture::kSpine)) == rigWith(head));
+    // None: a joint, and no ragdoll.
+    UndoesWhole(session, "physics_joint_connect",
+                R"({"a":{"bone":"thigh_L"},"b":{"bone":"shin_L"},"into":{"ragdoll":"none"}})");
+    CHECK(rigWith(BodyOn(session, physics_fixture::kThighL)) == nullptr);
+    CHECK(rigWith(BodyOn(session, physics_fixture::kShinL)) == nullptr);
+    // A setup in a new ragdoll that never starts.
+    UndoesWhole(session, "physics_rig_setup",
+                R"({"bones":["sword"],"kind":"debris","into":{"ragdoll":"new","starts":"never"}})");
+    const wem::PhysicsRig* sword = rigWith(BodyOn(session, physics_fixture::kSword));
+    REQUIRE(sword != nullptr);
+    CHECK(sword->start == wem::RigStart::Never);
+    // Without into, the rule before the row: joined to the spine, the chest
+    // goes in the spine's ragdoll, and no ragdoll is made.
+    const usize rigs = Physics(session).rigs.size();
+    UndoesWhole(session, "physics_body_add", R"({"bones":["chest"]})");
+    CHECK(Physics(session).rigs.size() == rigs);
+    CHECK(rigWith(BodyOn(session, physics_fixture::kChest)) == rigWith(head));
+    // A ragdoll that is none is refused, and so is an into that says nothing.
+    CHECK_FALSE(Call(session, "physics_body_add", R"({"bones":["foot_L"],"into":{"ragdoll":9999}})").ok);
+    CHECK_FALSE(Call(session, "physics_body_add", R"({"bones":["foot_L"],"into":{}})").ok);
+}
+
+TEST_CASE("G-M2 physics_body_add fits a bone's own vertices as thick as asked, and refit takes them back", "[mcp][physics][modes]") {
+    edit::EditSession session = Humanoid();
+    UndoesWhole(session, "physics_body_add", R"({"bones":["thigh_L"],"placing":"bone","thickness":2.5})");
+    const u32 thigh = BodyOn(session, physics_fixture::kThighL);
+    REQUIRE(thigh != 0);
+    CHECK(Physics(session).body(thigh)->shapes.at(0).radius == Catch::Approx(2.5f));
+    // A bone that moves no vertex by as much as influence is left, and says so.
+    CHECK_FALSE(Call(session, "physics_body_add", R"({"bones":["Ref_Knee"],"placing":"bone"})").ok);
+    // To the bones' own vertices again: the fit's thickness, joints left alone.
+    UndoesWhole(session, "physics_body_refit", R"({"bones":["thigh_L"],"fit":"bone"})");
+    CHECK(Physics(session).body(thigh)->shapes.at(0).radius != Catch::Approx(2.5f));
+}
+
+TEST_CASE("G-M3 physics_cloth_pins by the rule, and physics_cloth_rename", "[mcp][physics][modes]") {
+    edit::EditSession caped(Caped(), wem::ProfileId::Wc3Reforged);
+    const std::string mesh = caped.Handles().HandleOf(edit::HandleKind::Mesh, 0);
+    Ok(caped, "physics_cloth_make", R"({"mesh":")" + mesh + R"(","section":1})");
+    REQUIRE(Physics(caped).cloths.size() == 1);
+    const std::string cloth = Id(Physics(caped).cloths.front().id);
+    UndoesWhole(caped, "physics_cloth_pins", R"({"cloth":)" + cloth + R"(,"above":0.5})");
+    UndoesWhole(caped, "physics_cloth_pins", R"({"cloth":)" + cloth + R"(,"by_rule":true})");
+    UndoesWhole(caped, "physics_cloth_rename", R"({"cloth":)" + cloth + R"(,"name":"Cape"})");
+    CHECK(Physics(caped).cloths.front().recipe->name == "Cape");
+    CHECK_FALSE(Call(caped, "physics_cloth_rename", R"({"cloth":)" + cloth + R"(,"name":""})").ok);
+}
+
+TEST_CASE("G-M4c what the Test lets go: every ragdoll, each as the animation has it, or the whole model",
+          "[mcp][physics][modes]") {
+    // EDIT_MODE_PHYSICS_MODES_REDESIGN.md §7.2, on the humanoid's ragdoll made
+    // On death with its last body moved into a tail of its own that runs
+    // Always.
+    edit::EditSession session = Humanoid();
+    Ok(session, "physics_rig_from_rig", "{}");
+    wem::Document& document = session.Document();
+    wem::PhysicsSet& physics = document.models[0].physics;
+    REQUIRE(physics.rigs.size() == 1);
+    physics.rigs[0].start = wem::RigStart::OnDeath;
+    wem::PhysicsRig tail;
+    tail.id = physics.allocateId();
+    tail.name = "Tail";
+    tail.start = wem::RigStart::Always;
+    tail.bodies = {physics.rigs[0].bodies.back()};
+    physics.rigs[0].bodies.pop_back();
+    physics.rigs.push_back(tail);
+    u32 tailIndex = 0;
+    while (physics.bodies[tailIndex].id != tail.bodies.front())
+        ++tailIndex;
+    wem::Clip death;
+    death.name = "Death";
+    death.model = 0;
+    death.duration = 1.0f;
+    document.clips.push_back(death);
+    using Ragdolls = edit::PhysicsTestOptions::Ragdolls;
+    // How many bodies the run's first step lets go, and whether the tail is one.
+    const auto letGo = [&](Ragdolls ragdolls, bool fromDeath) {
+        edit::PhysicsTestOptions test;
+        test.ragdolls = ragdolls;
+        test.start = fromDeath ? edit::PhysicsTestOptions::Start::DeathClip : edit::PhysicsTestOptions::Start::Rest;
+        edit::PhysicsTestRun run;
+        run.Step(document, 0, test, 0.0f);
+        u32 count = 0;
+        for (const wem::BodySwitch& body : run.switches)
+            count += body.active ? 1 : 0;
+        return std::pair<u32, bool>{count, tailIndex < run.switches.size() && run.switches[tailIndex].active};
+    };
+    const auto [all, tailLetGo] = letGo(Ragdolls::LetGo, false);
+    CHECK(all > 1);
+    CHECK(tailLetGo);
+    // As the animation has them: at rest the tail alone, in Death both.
+    CHECK(letGo(Ragdolls::AsAnimated, false) == std::pair<u32, bool>{1, true});
+    CHECK(letGo(Ragdolls::AsAnimated, true) == std::pair<u32, bool>{all, true});
+    // The whole model is StarCraft II's: under Warcraft III it is Let go.
+    CHECK(letGo(Ragdolls::WholeModel, false) == std::pair<u32, bool>{all, true});
+    // A baked Death plays its keys: nothing is let go.
+    document.clips.back().physics.emplace().baked.emplace();
+    CHECK(letGo(Ragdolls::AsAnimated, true).first == 0);
+    document.clips.back().physics.reset();
+    // The command reads the same choice, and the Report's numbers are its own:
+    // one function behind both.
+    const commands::CommandResult asAnimated =
+        Ok(session, "physics_sim_test", R"({"seconds":1,"ragdolls":"as_animated","loop":false})");
+    edit::PhysicsTestOptions same;
+    same.ragdolls = Ragdolls::AsAnimated;
+    same.loop = false;
+    const edit::TestMeasure measured = edit::MeasureTest(document, 0, same, 1.0f);
+    CHECK(asAnimated.data.boolOf("moved") == measured.moved);
+    CHECK(asAnimated.data.numberOf("worst_gap") == Catch::Approx(measured.worstGap));
+    CHECK_FALSE(Call(session, "physics_sim_test", R"({"ragdolls":"everything"})").ok);
+    // A body no ragdoll holds, following its animation: Let go leaves it, and
+    // so does the whole model under Warcraft III, the model-wide simulate
+    // being StarCraft II's alone.
+    wem::PhysicsBody& loose = *physics.body(physics.rigs[0].bodies.back());
+    physics.rigs[0].bodies.pop_back();
+    loose.motion = wem::BodyMotion::Kinematic;
+    loose.simulates = false;
+    const std::pair<u32, bool> leftAlone = letGo(Ragdolls::LetGo, false);
+    CHECK(leftAlone.first == all - 1);
+    CHECK(letGo(Ragdolls::WholeModel, false) == leftAlone);
+}
+
+TEST_CASE("G-M5d physics_death_event_add keys Evt_Simulate in each Death clip once, as one undo step",
+          "[mcp][physics][modes][sc2]") {
+    wem::Document document = physics_fixture::Humanoid();
+    document.declare(wem::ProfileId::Sc2);
+    document.defaultProfile = wem::ProfileId::Sc2;
+    for (const char* name : {"Stand", "Death", "Death Fire"}) {
+        wem::Clip clip;
+        clip.name = name;
+        clip.model = 0;
+        clip.duration = 1.0f;
+        document.clips.push_back(clip);
+    }
+    edit::EditSession session(std::move(document), wem::ProfileId::Sc2);
+    const std::vector<u8> before = wem::ReflectBytes(session.Document());
+    const u32 nodes = static_cast<u32>(session.Document().models[0].nodes.size());
+    const commands::CommandResult added = Ok(session, "physics_death_event_add", "{}");
+    INFO(added.text);
+    CHECK(added.data.numberOf("added") == 2);
+    CHECK(session.Document().models[0].nodes.size() == nodes + 1);
+    for (const wem::Clip& clip : session.Document().clips) {
+        const f32 at = wem::SimulateKeyTime(clip);
+        if (wem::IsDeathClipName(clip.name))
+            CHECK(at == Catch::Approx(0.067f).margin(1e-4f));
+        else
+            CHECK(at < 0.0f);
+    }
+    // A second run adds nothing.
+    const std::vector<u8> once = wem::ReflectBytes(session.Document());
+    CHECK(Ok(session, "physics_death_event_add", "{}").data.numberOf("added") == 0);
+    CHECK(wem::ReflectBytes(session.Document()) == once);
+    // One Undo takes the node and both keys away.
+    REQUIRE(session.Undo());
+    CHECK(wem::ReflectBytes(session.Document()) == before);
+    // Warcraft III has no such event.
+    edit::EditSession warcraft = Humanoid();
+    CHECK_FALSE(Call(warcraft, "physics_death_event_add", "{}").ok);
 }

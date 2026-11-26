@@ -319,7 +319,7 @@ TEST_CASE("The editor's options come back as they were left", "[settings]") {
     saved.physics.bodyKind = whiteout::models::wem::PhysicsShapeKind::ConvexHull;
     saved.physics.jointKind = whiteout::models::wem::JointKind::Revolute;
     saved.physics.symmetric = true;
-    saved.physics.drawByHand = false;
+    saved.physics.placing = edit::PhysicsPlacing::Free;
     saved.physics.test.start = edit::PhysicsTestOptions::Start::DeathClip;
     saved.physics.test.drop = 25.0f;
     saved.physics.test.speed = 0.5f;
@@ -355,7 +355,7 @@ TEST_CASE("The editor's options come back as they were left", "[settings]") {
     CHECK(loaded.physics.bodyKind == whiteout::models::wem::PhysicsShapeKind::ConvexHull);
     CHECK(loaded.physics.jointKind == whiteout::models::wem::JointKind::Revolute);
     CHECK(loaded.physics.symmetric);
-    CHECK_FALSE(loaded.physics.drawByHand);
+    CHECK(loaded.physics.placing == edit::PhysicsPlacing::Free);
     CHECK(loaded.physics.test.start == edit::PhysicsTestOptions::Start::DeathClip);
     CHECK(loaded.physics.test.drop == 25.0f);
     CHECK(loaded.physics.test.speed == 0.5f);

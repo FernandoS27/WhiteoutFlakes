@@ -190,3 +190,24 @@ TEST_CASE("a Heroes target asks each body for its StarCraft II material", "[phys
     rig.document.declare(ProfileId::Heroes);
     CHECK(Counts(rig.document)[ProblemKind::NoSc2Material] == rig.Get().physics.bodies.size());
 }
+
+TEST_CASE("G-M5c StarCraft II's loose bodies are one group: two that overlap are a problem", "[physics][problems][sc2][modes]") {
+    // EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.6: a shipped unit's bodies no
+    // ragdoll holds still meet each other.
+    Ragdolled rig;
+    const auto [la, lb] = edit::fit::AxisOf(rig.Get(), rig.On(kThighL));
+    const auto [ra, rb] = edit::fit::AxisOf(rig.Get(), rig.On(kThighR));
+    const auto [p, q] = edit::fit::Closest(la, lb, ra, rb);
+    rig.On(kThighL).shapes.front().radius = (p - q).length() - rig.On(kThighR).shapes.front().radius + 0.3f;
+    rig.Get().physics.rigs.clear();
+    // Under Warcraft III no group holds them: nothing to compare.
+    CHECK(Counts(rig.document).count(ProblemKind::Overlap) == 0);
+    rig.document.declare(ProfileId::Sc2);
+    rig.document.defaultProfile = ProfileId::Sc2;
+    const std::vector<edit::PhysicsProblem> rows = edit::FindProblems(rig.document, 0);
+    const auto overlap = std::find_if(rows.begin(), rows.end(), [](const edit::PhysicsProblem& row) {
+        return row.kind == ProblemKind::Overlap && row.subject.find("thigh") != std::string::npos;
+    });
+    INFO(Listed(rig.document));
+    CHECK(overlap != rows.end());
+}

@@ -171,9 +171,13 @@ bool BodiesAlone(const PhysicsState& a, const PhysicsState& b) {
 }
 
 PhysicsEdit FinishPhysics(wem::Document& document, u32 model, PhysicsState before) {
-    // Whatever moved a shape moved the cloth collider following it (§7).
-    if (model < document.models.size())
+    // Whatever moved a shape moved the cloth collider following it (§7); a
+    // body moved into or out of a ragdoll starts as it did
+    // (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.6).
+    if (model < document.models.size()) {
         wem::FollowShapes(document.models[model].physics);
+        RestateMoved(document.models[model].physics, before.physics, wem::GameOf(document.defaultProfile));
+    }
     PhysicsEdit edit;
     edit.after = CapturePhysics(document, model, before.keepsPins, before.keepsMeshes, before.keepsClips);
     for (const KeptLayer& kept : before.layers)
@@ -602,13 +606,23 @@ PhysicsEdit AddColliders(wem::Document& document, u32 model, std::span<const u32
     PhysicsState before = CapturePhysics(document, model);
     wem::Model& owner = document.models[model];
     const Figure figure(owner);
-    const std::vector<std::vector<Vector3f>> clouds = CloudsOf(figure, OwnersOf(owner.nodes, Bodied(owner, nodes)).link);
+    // Each bone's own vertices, as *Bone's vertices* fits a body (§5.3), at its
+    // default Influence: a torso's collider stops at the torso and leaves the
+    // hips and legs to their own. A bone that moves none takes the skin handed
+    // up to it, as before.
+    std::optional<std::vector<std::vector<Vector3f>>> shared;
     for (const u32 node : nodes) {
         if (!Live(owner.nodes, node))
             continue;
+        std::vector<Vector3f> cloud = BoneCloud(owner, node, 0.25f);
+        if (cloud.empty()) {
+            if (!shared)
+                shared = CloudsOf(figure, OwnersOf(owner.nodes, Bodied(owner, nodes)).link);
+            cloud = (*shared)[node];
+        }
         const wem::PhysicsShape shape =
             CapsuleShape(owner.nodes, node,
-                         FitCapsule(PivotOf(owner.nodes, node), clouds[node], figure.Toward(node), 0.75f, 1.0f,
+                         FitCapsule(PivotOf(owner.nodes, node), cloud, figure.Toward(node), 0.75f, 1.0f,
                                     EditSize(document, 1.0f)));
         wem::ClothCollider collider;
         collider.id = owner.physics.allocateId();

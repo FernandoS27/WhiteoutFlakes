@@ -97,5 +97,9 @@ inline constexpr ImU32 kPointerPlate = IM_COL32(18, 22, 28, 215);
 /// Both workspaces draw it, because a tool that cannot say what the next click
 /// does is a tool nobody finds (EDIT_MODE_MODELLING_UX_DESIGN.md §7.7).
 void DrawPointerHint(ImDrawList* dl, const char* text, ImU32 colour, const char* second = nullptr);
+/// The words the last `DrawPointerHint` of this frame drew, keys named; null
+/// when none was drawn: a status line's, which says the same where the
+/// pointer is not.
+const char* PointerHintThisFrame();
 
 } // namespace whiteout::flakes::ui

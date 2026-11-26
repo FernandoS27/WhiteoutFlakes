@@ -6,6 +6,7 @@
 #include "edit/node_edits.h"
 #include "edit/physics_forces.h"
 #include "edit/physics_list.h"
+#include "export/pose_stage_physics.h"
 #include "physics_humanoid.h"
 
 #include <whiteout/models/wem/reflect_bytes.h>

@@ -259,6 +259,14 @@ enum class Hotkey : u16 {
     // And its Mirror Drag (K7) and blocking preview (T2), likewise.
     MirrorDrag,
     SteppedPreview,
+    // The Physics workspace's four modes (EDIT_MODE_PHYSICS_MODES_REDESIGN.md
+    // §9), appended likewise.
+    PhysicsModeRig,
+    PhysicsModeCloth,
+    PhysicsModeTest,
+    PhysicsModeSimulate,
+    // Rig's anchor (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.5), appended likewise.
+    PhysicsAnchor,
     Count,
 };
 

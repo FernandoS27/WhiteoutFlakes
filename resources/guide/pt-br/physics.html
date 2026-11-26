@@ -105,7 +105,7 @@
 <div class="nav-ch part current" data-ch="physics">
 <a class="ch" href="physics.html"><span class="n"></span>Física</a>
 <a class="sec" href="physics.html#for">Para que serve</a>
-<a class="sec" href="physics.html#modes">Dois modos</a>
+<a class="sec" href="physics.html#modes">Quatro modos</a>
 <a class="sec" href="physics.html#controls">Os controles mais importantes</a>
 <a class="sec" href="physics.html#setup">Configuração</a>
 <a class="sec" href="physics.html#work">Como se trabalha</a>
@@ -330,20 +330,19 @@
 <article class="chapter" id="physics">
 <p class="eyebrow">Modo de edição · Espaço de trabalho</p>
 <h1>Física</h1>
-<p class="standfirst">Física dá a um modelo corpos que colidem, juntas que os mantêm unidos, ragdolls feitos de ambos, tecido que pende e balança, e forças que os empurram. Tem dois modos: um para construir tudo isso em repouso e experimentar, e outro para rodar tudo ao longo de uma animação e gravar o resultado em chaves.</p>
+<p class="standfirst">Física dá a um modelo corpos que colidem, juntas que os mantêm unidos, ragdolls feitos de ambos, tecido que pende e balança, e forças que os empurram. Funciona em quatro modos: um para construir corpos e juntas, um para o tecido, um para experimentar o que foi construído, e um para rodar tudo ao longo de uma animação e gravar o resultado em chaves.</p>
 
 <figure class="shot">
-  <img src="../img/ws-physics.webp" width="1600" height="900" loading="lazy" alt="O espaço de trabalho Física no modo Preparar: um herói com uma cápsula contornada em volta de cada osso e um gizmo em uma delas, o painel Física à direita mostrando o estado, o material e a forma desse corpo, e sete marcas numeradas.">
-  <figcaption><span class="ui">Física</span> no modo <span class="ui">Preparar</span>. Um ragdoll foi criado para a figura inteira: uma cápsula em cada osso, ligadas nas juntas.</figcaption>
+  <img src="../img/ws-physics.webp" width="1600" height="900" loading="lazy" alt="O espaço de trabalho Física no modo Rig: um herói com uma cápsula contornada em volta de cada osso, o painel Física à direita com o ragdoll em que entram os corpos dele, as quatro ferramentas e os campos do corpo escolhido, uma linha de controles de Teste abaixo da vista, e seis marcas numeradas.">
+  <figcaption><span class="ui">Física</span> no modo <span class="ui">Rig</span>. Um ragdoll foi criado para a figura inteira: uma cápsula em cada osso, ligadas nas juntas.</figcaption>
 </figure>
 <ol class="legend">
-  <li><strong><span class="ui">Modo</span>.</strong> <span class="ui">Preparar</span> ou <span class="ui">Simular</span>.</li>
+  <li><strong><span class="ui">Modo</span>.</strong> <span class="ui">Rig</span>, <span class="ui">Tecido</span>, <span class="ui">Teste</span> ou <span class="ui">Simular</span>, cada um com a contagem do que a lista Problemas encontra nele.</li>
+  <li><strong><span class="ui">Ferramenta</span>.</strong> <span class="ui">Corpo</span>, <span class="ui">Junta</span>, <span class="ui">Campo</span> e <span class="ui">Ragdoll automático</span>. Uma ferramenta continua em uso até você largá-la, e os tipos dela ficam no menu dela.</li>
   <li><strong><span class="ui">Seleção</span>.</strong> O que um clique escolhe (<span class="ui">Ossos</span>, <span class="ui">Corpos</span>, <span class="ui">Juntas</span> ou <span class="ui">Tudo</span>) e a <span class="ui">Lista</span> de todos eles pelo nome.</li>
-  <li><strong><span class="ui">Criar</span>.</strong> <span class="ui">Ragdoll</span>, <span class="ui">Corpo</span>, <span class="ui">Junta</span>, <span class="ui">Montagens</span> e <span class="ui">Espelhar</span>. O grupo do gizmo vem logo depois.</li>
-  <li><strong><span class="ui">Ajustar</span>.</strong> A forma, o estado e o material do que está escolhido, a amplitude de uma junta e as massas.</li>
-  <li><strong><span class="ui">Teste</span>.</strong> <span class="ui">Reproduzir</span> deixa o rig cair, aqui e agora.</li>
-  <li><strong><span class="ui">Tecido</span></strong>, dobrado nesta largura: escolher faces, fazer tecido delas, os colisores e as fixações dele.</li>
-  <li><strong>O painel <span class="ui">Física</span></strong>, em três abas: <span class="ui">Criar</span>, <span class="ui">Ragdoll</span> e <span class="ui">Editar</span>. Aqui, <span class="ui">Editar</span> mostra o corpo escolhido.</li>
+  <li><strong><span class="ui">Ajustar</span>.</strong> Reajustar, espelhar e equilibrar o que está escolhido, travá-lo, e as <span class="ui">Montagens</span>.</li>
+  <li><strong>O painel <span class="ui">Física</span></strong>, em uma só coluna: <span class="ui">Os corpos novos vão para</span>, as quatro ferramentas e as linhas de opções da que está em uso, os campos do item escolhido, a linha que diz o que o jogo faz de tudo isso, e os problemas.</li>
+  <li><strong>A linha de Teste</strong>, abaixo da vista em <span class="ui">Rig</span>, <span class="ui">Tecido</span> e <span class="ui">Teste</span>: o que é reproduzido, o que é solto, <span class="ui">Repetir</span>, <span class="ui">Reproduzir</span> e <span class="ui">Redefinir</span>.</li>
 </ol>
 
 <h2 id="for">Para que serve</h2>
@@ -361,32 +360,40 @@
 </div>
 <p><strong>Tecido</strong> é outra coisa. Não são ossos, e sim faces escolhidas de uma malha: As faces escolhidas viram tecido: vão para uma seção própria, e uma gaiola feita para elas as move.</p>
 
-<h2 id="modes">Dois modos</h2>
-<p><span class="ui">Preparar</span> serve para construir. A dica dele: Edita os corpos, as juntas e as forças em repouso. O modelo fica parado, e o grupo <span class="ui">Teste</span> solta sobre a grade o que você construiu, para ver como se comporta.</p>
+<h2 id="modes">Quatro modos</h2>
+<p><span class="ui">Rig</span> serve para construir. A dica dele: Cria e edita os corpos, as juntas, os ragdolls e os campos de força, em repouso. Com <span class="ui">Corpo</span> em uso, um clique em um osso ajusta um corpo aos vértices que esse osso move, e pressionar e arrastar para fora define a espessura dele. A linha <span class="ui">Os corpos novos vão para</span>, no topo do painel, indica o ragdoll para onde vão os corpos novos e quando esse ragdoll começa. Um corpo escolhido mostra, abaixo dos próprios campos, a junta que o segura, então um joelho se configura clicando na canela.</p>
+<p><span class="ui">Tecido</span> serve para o tecido. A dica dele: Cria e edita os tecidos, as partículas que eles fixam e os colisores que tocam. O painel dele lista os tecidos e os colisores do modelo e, depois, quatro passos, um aberto por vez: <span class="ui">Faces</span>, <span class="ui">Pendurar</span>, <span class="ui">Colisão</span> e <span class="ui">Comportamento</span>. O passo aberto é a ferramenta, e cada um dos fechados diz em que pé está. As teclas de <kbd>1</kbd> a <kbd>4</kbd> os abrem.</p>
+<p><span class="ui">Teste</span> serve para experimentar o que foi construído. A dica dele: Executa o que você construiu: arraste um corpo para puxá-lo, Shift+clique para golpeá-lo, e veja como ele cai. Aqui um clique não edita nada. O painel dele define o que <span class="ui">Reproduz</span>, quais <span class="ui">Ragdolls</span> são soltos, como a execução começa e o mundo em que ela roda, e o <span class="ui">Relatório</span> dele mede uma execução própria. A linha de Teste abaixo da vista roda o mesmo teste também a partir de <span class="ui">Rig</span> e <span class="ui">Tecido</span>.</p>
 <figure class="shot">
   <img src="../img/ws-physics-simulate.webp" width="1600" height="900" loading="lazy" alt="O espaço de trabalho Física no modo Simular: o ragdoll do herói caído sobre a grade e, abaixo da vista, uma linha do tempo com uma raia para cada corpo, todas as raias marcadas como Dinâmico, e um cursor de reprodução vermelho.">
   <figcaption>O modo <span class="ui">Simular</span>. Os grupos da faixa de opções agora são <span class="ui">Troca</span>, <span class="ui">Mundo</span> e <span class="ui">Assar</span>, e cada corpo tem uma raia abaixo da vista.</figcaption>
 </figure>
 <p><span class="ui">Simular</span> serve para uma animação. A dica dele: Reproduz um clipe com sua física e mostra quais corpos a simulação controla, e quando. As raias mostram, ao longo da duração da animação, quando cada corpo segue as chaves dele e quando a física o controla. Um jogo reproduz chaves, então o último passo é <span class="ui">Assar</span>: Roda este clipe com sua física e escreve o que os corpos fazem em suas chaves. As chaves substituídas ficam guardadas, então dá para desfazer.</p>
+<p><strong>A linha do jogo.</strong> <span class="ui">Rig</span>, <span class="ui">Tecido</span> e <span class="ui">Teste</span> terminam cada um com uma linha que diz o que o jogo faz do que foi construído. O Warcraft III reproduz chaves, então a linha dele conta as animações em que algo é simulado e quantas delas estão assadas; um clique nela abre <span class="ui">Simular</span>. O StarCraft II roda a física ao vivo, então a linha dele conta os corpos pelo momento em que são soltos, e diz o que uma exportação mudaria.</p>
 
 <h2 id="controls">Os controles mais importantes</h2>
 <div class="tw">
   <table>
     <thead><tr><th>Controle</th><th>O que faz</th><th>Tecla</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Ragdoll</span></td><td>Sem ragdoll: um ragdoll dos ossos escolhidos, ou da figura se nenhum estiver escolhido. Com um: os ossos escolhidos são adicionados. Nunca tira um membro.</td><td class="keys"><kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">Corpo</span></td><td>Um corpo do último tipo armado na aba Criar em cada osso escolhido que não tenha um, ajustado à pele que ele move (a dele e a dos ossos abaixo sem corpo próprio) e ligado ao corpo mais próximo acima como diz o formulário de Criar. Escolha ossos pelos pontos na vista ou em Selecionar da lista.</td><td class="keys"><kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">Junta</span></td><td>Liga os ossos e corpos escolhidos na ordem da árvore: cada um ao escolhido mais próximo acima, senão ao corpo mais próximo acima, no último tipo armado na aba Criar. Um par já ligado passa a esse tipo.</td><td class="keys"><kbd>J</kbd></td></tr>
+      <tr><td><span class="ui">Rig</span><br><span class="ui">Tecido</span><br><span class="ui">Teste</span><br><span class="ui">Simular</span></td><td>Os quatro modos. Trocar entre os três primeiros não interrompe um teste em andamento; <span class="ui">Simular</span> começa e encerra um teste próprio.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>1</kbd><br><kbd>Ctrl</kbd>+<kbd>2</kbd><br><kbd>Ctrl</kbd>+<kbd>3</kbd><br><kbd>Ctrl</kbd>+<kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">Corpo</span></td><td>Clique em um osso sem corpo, ou na pele dele, para criar um. Um clique em um corpo o seleciona.</td><td class="keys"><kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Junta</span></td><td>Clique no que segura e depois no que é segurado para uni-los. Um clique no marcador de uma junta a seleciona.</td><td class="keys"><kbd>J</kbd></td></tr>
+      <tr><td><span class="ui">Campo</span></td><td>Clique ou arraste onde vai um campo de força; ele empurra os corpos dos seus canais. Um clique em um campo o seleciona.</td><td></td></tr>
+      <tr><td><span class="ui">Ragdoll automático</span></td><td>Um ragdoll feito a partir da figura: escolha os pontos, veja o plano e aplique.</td><td class="keys"><kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Os corpos novos vão para</span></td><td>O ragdoll para onde vão os corpos que você criar a partir de agora. Um corpo se une ao de cima só se esse também estiver neste ragdoll.</td><td></td></tr>
       <tr><td><span class="ui">Montagens</span></td><td>Um rig comum num clique, sobre os ossos escolhidos: uma peça com dobradiça, uma corrente pendente, um adereço que balança ou soldado, destroços, um colisor estático.</td><td></td></tr>
       <tr><td><span class="ui">Ajustar forma</span></td><td>As formas de cada corpo escolhido são trocadas por uma cápsula ajustada à pele do seu osso; cada junta escolhida volta para onde começa o osso inferior, com a forma que o rig lhe dá.</td><td class="keys"><kbd>F</kbd></td></tr>
       <tr><td><span class="ui">Equilibrar massas</span></td><td>Da raiz para baixo, cada corpo seguro fica entre um décimo da massa de seu suporte e a do suporte, só pela densidade: um solver segura do pesado ao leve.</td><td></td></tr>
       <tr><td><span class="ui">Espelhar</span></td><td>Os corpos, juntas e colisores escolhidos repetidos do outro lado, no espelho de cada osso.</td><td class="keys"><kbd>M</kbd></td></tr>
+      <tr><td>A âncora</td><td>Um corpo que simula o tempo todo, sem nada acima de onde pender, recebe a oferta de uma âncora: uma pequena esfera no osso acima dele que segue a animação, e uma junta até ela.</td><td class="keys"><kbd>A</kbd></td></tr>
       <tr><td><span class="ui">Reproduzir</span></td><td>Os rigs caem do repouso com a gravidade do jogo até a grade. Durante a reprodução, arraste um corpo para puxá-lo.</td><td class="keys"><kbd>/</kbd></td></tr>
       <tr><td><span class="ui">Redefinir</span></td><td>Voltar ao repouso.</td><td class="keys"><kbd>Home</kbd></td></tr>
+      <tr><td><span class="ui">Medir</span></td><td>Uma execução própria, como o teste está, pelo tempo ao lado; o que roda na vista fica como está. Seus números são os que o physics_sim_test de um agente lê.</td><td></td></tr>
       <tr><td><span class="ui">Escolher faces</span></td><td>As faces que viram tecido, escolhidas no modelo como o espaço Malha escolhe polígonos: clique, arraste uma caixa ou um laço, clique duplo numa parte. Shift adiciona, Ctrl tira. Enter cria o tecido; um clique direito rápido solta a ferramenta.</td><td></td></tr>
-      <tr><td><span class="ui">Criar tecido</span></td><td>As faces escolhidas viram tecido: vão para uma seção própria, e uma gaiola feita para elas as move.</td><td></td></tr>
+      <tr><td><span class="ui">Criar tecido</span></td><td>As faces escolhidas viram tecido: vão para uma seção própria, e uma gaiola feita para elas as move.</td><td class="keys"><kbd>Enter</kbd>, <kbd>Enter (teclado num.)</kbd></td></tr>
       <tr><td><span class="ui">Fixar</span><br><span class="ui">Liberar</span></td><td>Pinte sobre as partículas do tecido para fixá-las: uma partícula fixada segue sua pele. Pinte sobre as partículas do tecido para liberá-las para a simulação.</td><td class="keys"><kbd>P</kbd><br><kbd>Shift</kbd>+<kbd>P</kbd></td></tr>
-      <tr><td><span class="ui">Colisor</span></td><td>Uma cápsula sobre a qual o tecido cai em cada osso escolhido, ajustada à pele e oferecida a todo tecido.</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Ajustar ao clicar</span></td><td>Um clique num osso ajusta a ele uma cápsula sobre a qual o tecido cai, oferecida a todo tecido. Um clique num colisor o seleciona.</td><td class="keys"><kbd>C</kbd></td></tr>
       <tr><td><span class="ui">Dinâmico</span><br><span class="ui">Segue</span></td><td>No modo <span class="ui">Simular</span>, no cursor de reprodução. Os corpos escolhidos se movem por física a partir do cursor. Os corpos escolhidos seguem a animação a partir do cursor, devolvidos em um quarto de segundo. A tecla troca os corpos escolhidos de um para o outro.</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Assar</span></td><td>Roda este clipe com sua física e escreve o que os corpos fazem em suas chaves. As chaves substituídas ficam guardadas, então dá para desfazer.</td><td></td></tr>
       <tr><td><span class="ui">Desfazer assado</span></td><td>Devolve as chaves que o assado substituiu.</td><td></td></tr>
@@ -396,23 +403,24 @@
 
 <h2 id="setup">Configuração</h2>
 <ul>
-  <li><strong>O que um clique escolhe.</strong> De <kbd>1</kbd> a <kbd>4</kbd>: ossos, corpos, juntas ou tudo. Um rig novo começa pelos ossos, porque um osso que ainda não tem corpo não tem mais nada em que clicar.</li>
+  <li><strong>O que um clique escolhe.</strong> De <kbd>1</kbd> a <kbd>4</kbd>: ossos, corpos, juntas ou tudo, em <span class="ui">Rig</span>, <span class="ui">Teste</span> e <span class="ui">Simular</span>. Em <span class="ui">Tecido</span>, um clique escolhe um tecido ou um colisor seja qual for o nível, e as mesmas teclas abrem os passos do modo.</li>
+  <li><strong>Como a ferramenta <span class="ui">Corpo</span> ajusta um corpo.</strong> <span class="ui">Vértices do osso</span>: Um clique ajusta um corpo aos vértices que este osso move, com seus ossos de torção e protetores, seja o que for que tenha corpo. Pressionar e arrastar para fora define a espessura. Os outros dois posicionamentos o ajustam à pele do jeito que ela está repartida, ou deixam você desenhá-lo um passo de cada vez. Com <span class="ui">Vértices do osso</span>, um ponto marca cada osso que tem vértices para ajustar e ainda nenhum corpo. Um clique no ponto é o jeito mais seguro de indicar um osso: um clique na pele indica o osso que move aquela pele, que pode ser uma sobrancelha, uma ombreira ou uma tanga na frente, como diz a dica junto ao ponteiro.</li>
   <li><strong><span class="ui">Simétrico</span></strong> (<kbd>Shift</kbd>+<kbd>M</kbd>). Cada edição de um lado da figura é feita também do outro.</li>
-  <li><strong><span class="ui">Material</span></strong>, na aba <span class="ui">Editar</span> do painel: de que o corpo é feito, o que define a densidade, o atrito e o quanto ele quica. A massa, logo abaixo, decorre da densidade e da forma.</li>
-  <li><strong>O teste.</strong> <span class="ui">Começar de</span>, <span class="ui">Soltar</span> e <span class="ui">Velocidade</span>, no grupo <span class="ui">Teste</span>, preparam o que <span class="ui">Reproduzir</span> executa.</li>
+  <li><strong><span class="ui">Material</span></strong>, nos campos do corpo escolhido: de que o corpo é feito, o que define a densidade, o atrito e o quanto ele quica. A massa, logo abaixo, decorre da densidade e da forma.</li>
+  <li><strong>O teste.</strong> <span class="ui">Reproduz</span>, <span class="ui">Ragdolls</span>, <span class="ui">Soltar</span> e <span class="ui">Velocidade</span>, no painel de <span class="ui">Teste</span>, preparam o que <span class="ui">Reproduzir</span> executa.</li>
   <li><strong><span class="ui">Mundo</span>.</strong> Liga ou desliga o vento. Seu menu ajusta o vento e a explosão. As forças do mundo agem só no teste, nos corpos cujos canais do mundo as aceitam; uma exportação não assa nenhuma. No StarCraft II elas vêm dos campos de outros modelos.</li>
   <li><strong>O que é desenhado</strong>, na terceira placa da <a href="navigation.html#menu-modes">barra da vista</a> e na roda. <span class="ui">Juntas</span>: Mostrar o referencial e os limites de cada junta. <span class="ui">Tecido</span>: Mostrar a gaiola de cada tecido e suas fixações.</li>
 </ul>
 
 <h2 id="work">Como se trabalha</h2>
 <ol>
-  <li>No modo <span class="ui">Preparar</span>, sem nada escolhido, pressione <span class="ui">Ragdoll</span>. Sem nada escolhido, ele cria um para a figura inteira.</li>
-  <li>Pressione <span class="ui">Reproduzir</span> e veja-o cair. Durante a reprodução, arraste um corpo para puxá-lo de um lado para o outro. <span class="ui">Redefinir</span> o põe de volta.</li>
-  <li>Acerte o que parecer errado: <span class="ui">Ajustar forma</span> para uma forma que não assenta no osso, a <span class="ui">Amplitude</span> de uma junta para um membro que dobra para o lado errado, <span class="ui">Equilibrar massas</span> para um rig cujas partes pesadas pendem de partes leves. O painel lista os problemas que consegue ver sozinho, e muitos têm um <span class="ui">Corrigir</span>.</li>
+  <li>No modo <span class="ui">Rig</span>, escolha <span class="ui">Ragdoll automático</span> e pressione <span class="ui">Aplicar</span>: um ragdoll para a figura inteira. Ou clique nos ossos um de cada vez com <span class="ui">Corpo</span>.</li>
+  <li>Pressione <span class="ui">Reproduzir</span> na linha de Teste abaixo da vista e veja-o cair. Durante a reprodução, arraste um corpo para puxá-lo de um lado para o outro. <span class="ui">Redefinir</span> o põe de volta.</li>
+  <li>Acerte o que parecer errado: <span class="ui">Ajustar forma</span> para uma forma que não assenta no osso, a <span class="ui">Amplitude</span> da junta que segura um membro que dobra para o lado errado, <span class="ui">Equilibrar massas</span> para um rig cujas partes pesadas pendem de partes leves. O painel lista os problemas que consegue ver sozinho, e muitos têm um <span class="ui">Corrigir</span>.</li>
   <li>Vá para <span class="ui">Simular</span>, escolha a animação e decida, no cursor de reprodução, onde os corpos passam a <span class="ui">Dinâmico</span> e onde voltam a <span class="ui">Segue</span>.</li>
   <li>Pressione <span class="ui">Assar</span>. <span class="ui">Desfazer assado</span> traz de volta as chaves da própria animação.</li>
 </ol>
-<div class="note"><p><strong>O tecido tem um fluxo de trabalho próprio</strong>, no grupo <span class="ui">Tecido</span>: <span class="ui">Escolher faces</span>, <span class="ui">Criar tecido</span>, um <span class="ui">Colisor</span> em cada osso sobre o qual ele deve cair, e o pincel <span class="ui">Fixar</span> para a borda de onde ele pende. Os pontos fixados aparecem em vermelho, e a linha de onde o tecido pende, em traço grosso. As faces escolhidas aqui são as do espaço Malha, e vice-versa.</p></div>
+<div class="note"><p><strong>O tecido tem um fluxo de trabalho próprio</strong>, no modo <span class="ui">Tecido</span>. Em um modelo sem nenhum, o passo <span class="ui">Faces</span> abre pronto para escolher as faces que viram tecido, como <span class="ui">Malha</span> escolhe polígonos. Depois, <span class="ui">Criar tecido</span> abre o passo <span class="ui">Pendurar</span> nas fixações do tecido, <kbd>C</kbd> ajusta um colisor no próximo osso em que você clicar, e <span class="ui">Comportamento</span> define como ele se move.</p></div>
 
 <p class="next"><a href="materials.html">A seguir: Materiais</a></p>
 

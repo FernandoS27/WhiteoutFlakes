@@ -4,19 +4,18 @@
 
 Edit Mode · Workspace
 
-Physics gives a model bodies that collide, joints that hold them together, ragdolls made of both, cloth that hangs and swings, and forces that push on them. It has two modes: one to build these at rest and try them out, and one to run them over an animation and record the result as keys.
+Physics gives a model bodies that collide, joints that hold them together, ragdolls made of both, cloth that hangs and swings, and forces that push on them. It works in four modes: one to build bodies and joints, one for cloth, one to try out what is built, and one to run it over an animation and record the result as keys.
 
-![The Physics workspace in Set up mode: a hero with a capsule outlined round each bone and a gizmo on one of them, the Physics panel on the right showing that body's state, material and shape, and seven numbered marks.](../../resources/guide/img/ws-physics.webp)
+![The Physics workspace in Rig mode: a hero with a capsule outlined round each bone, the Physics panel on the right with the ragdoll the hero's bodies join, the four tools and the picked body's fields, a row of Test controls under the view, and six numbered marks.](../../resources/guide/img/ws-physics.webp)
 
-*Physics* in *Set up* mode. A ragdoll has been made for the whole figure: a capsule on each bone, joined at the joints.
+*Physics* in *Rig* mode. A ragdoll has been made for the whole figure: a capsule on each bone, joined at the joints.
 
-1. ***Mode*.** *Set up* or *Simulate*.
-2. ***Selection*.** What a click picks (*Bones*, *Bodies*, *Joints* or *Everything*) and the *List* of all of them by name.
-3. ***Create*.** *Ragdoll*, *Body*, *Joint*, *Setups* and *Mirror*. The gizmo's group follows it.
-4. ***Tune*.** The shape, state and material of what is picked, a joint's range, and the masses.
-5. ***Test*.** *Play* lets the rig fall, here and now.
-6. ***Cloth***, folded at this width: choosing faces, making cloth of them, its colliders and its pins.
-7. **The *Physics* panel**, in three tabs: *Create*, *Ragdoll* and *Edit*. Here *Edit* shows the picked body.
+1. ***Mode*.** *Rig*, *Cloth*, *Test* or *Simulate*, each with the number of problems found in it.
+2. ***Tool*.** *Body*, *Joint*, *Field* and *Auto ragdoll*. A tool stays in hand until you put it down, and its menu holds its kinds.
+3. ***Selection*.** What a click picks (*Bones*, *Bodies*, *Joints* or *Everything*) and the *List* of all of them by name.
+4. ***Tune*.** Refitting, mirroring and balancing what is picked, locking it, and the *Setups*.
+5. **The *Physics* panel**, in one column: the *New bodies join* row, the four tools and the rows of the one in hand, the picked record's fields, the line that says what the game makes of it all, and the problems.
+6. **The Test row**, under the view in *Rig*, *Cloth* and *Test*: what plays, what is let go, *Loop*, *Play* and *Reset*.
 
 <a id="for"></a>
 ## What it is for
@@ -33,9 +32,13 @@ A **body** is a bone given a shape and a mass. A **joint** ties two bodies toget
 **Cloth** is a different thing. It is not bones at all, but chosen faces of a mesh: The chosen faces become cloth: they move to a section of their own, and a cage built for them moves them.
 
 <a id="modes"></a>
-## Two modes
+## Four modes
 
-*Set up* is for building. Its tooltip: Edit the bodies, joints and forces at rest. The model stands still, and the *Test* group drops what you have built onto the grid to see how it behaves.
+*Rig* is for building. Its tooltip: Make and edit the bodies, joints, ragdolls and force fields, at rest. With *Body* in hand, a click on a bone fits a body to the vertices that bone moves, and a press dragged outward sets how thick it is. The *New bodies join* row, at the top of the panel, names the ragdoll new bodies go into and when that ragdoll starts. A picked body shows the joint that holds it under its own fields, so a knee is set by clicking the shin.
+
+*Cloth* is for cloth. Its tooltip: Make and edit the cloths, the particles they pin and the colliders they touch. Its panel lists the model's cloths and colliders, then four steps, one open at a time: *Faces*, *Hang*, *Collide* and *Feel*. The open step is the tool, and each closed one says where it stands. <kbd>1</kbd> to <kbd>4</kbd> open them.
+
+*Test* tries out what is built. Its tooltip: Run what you have built: drag a body to pull it, Shift+click to strike it, and see how it falls. A click edits nothing here. Its panel holds *Plays*, what the model does while the test runs; *Ragdolls*, what is let go; how the run starts and the world it runs in; and a *Report* that measures a run of its own. The Test row under the view plays the same test from *Rig* and *Cloth* as well.
 
 ![The Physics workspace in Simulate mode: the hero's ragdoll collapsed on the grid, and under the view a timeline with one lane for each body, every lane marked Dynamic, and a red playhead.](../../resources/guide/img/ws-physics-simulate.webp)
 
@@ -43,24 +46,31 @@ A **body** is a bone given a shape and a mass. A **joint** ties two bodies toget
 
 *Simulate* is for an animation. Its tooltip: Play a clip with its physics, and see which bodies the simulation owns when. The lanes show, along the length of the animation, when each body follows its keys and when physics has it. A game plays keys, so the last step is *Bake*: Runs this clip with its physics and writes what the bodies do into its keys. The keys it replaces are kept, so it can be unbaked.
 
+**The game's line.** *Rig*, *Cloth* and *Test* each end with a line that says what the game makes of what is built. Warcraft III plays keys, so its line counts the animations something simulates in and how many of them are baked; a click on it opens *Simulate*. StarCraft II runs physics live, so its line counts the bodies by when they come on (from the start, in Death, or never), and names what an export would change.
+
 <a id="controls"></a>
 ## The controls that matter most
 
 | Control | What it does | Key |
 |---|---|---|
-| *Ragdoll* | With no ragdoll: a ragdoll of the picked bones, or of the figure when none are picked. With one: the picked bones added to it. It never takes a member away. | <kbd>Shift</kbd>+<kbd>B</kbd> |
-| *Body* | A body of the kind the Create tab last armed on each picked bone that has none, fitted to the skin it moves (its own, and that of the bones below it with no body of their own), and joined to the nearest body above it as the Create tab's form says. Pick bones by their dots in the view or in Select from List. | <kbd>B</kbd> |
-| *Joint* | Join the picked bones and bodies, in tree order: each to the nearest picked one above it, else to the nearest body above it, in the kind the Create tab last armed. A pair already joined takes that kind. | <kbd>J</kbd> |
+| *Rig* *Cloth* *Test* *Simulate* | The four modes. A change among the first three leaves a test playing; *Simulate* starts and ends a test of its own. | <kbd>Ctrl</kbd>+<kbd>1</kbd> <kbd>Ctrl</kbd>+<kbd>2</kbd> <kbd>Ctrl</kbd>+<kbd>3</kbd> <kbd>Ctrl</kbd>+<kbd>4</kbd> |
+| *Body* | Click a bone that has no body, or its skin, to make one. A click on a body picks it. | <kbd>B</kbd> |
+| *Joint* | Click what holds, then what it holds, to join them. A click on a joint's marker picks it. | <kbd>J</kbd> |
+| *Field* | Click or drag where a force field goes; it pushes bodies on its channels. A click on a field picks it. |  |
+| *Auto ragdoll* | A ragdoll made from the figure: pick its points, see the plan, and Apply. | <kbd>Shift</kbd>+<kbd>B</kbd> |
+| *New bodies join* | The ragdoll the bodies you make from here on go into. A body joins the body above it only when that one is in this ragdoll too. |  |
 | *Setups* | A common rig in one click, over the picked bones: a hinged part, a hanging chain, a swinging or welded prop, debris, a static collider. |  |
 | *Fit Shape* | Each picked body's shapes replaced by one capsule fitted to the skin of its bone; each picked joint put back where its lower bone starts, as the rig shapes it. | <kbd>F</kbd> |
 | *Balance masses* | From the root down, each held body kept between a tenth of its holder's mass and its holder's, by density alone: a solver holds heavy to light. |  |
 | *Mirror* | The picked bodies, joints and colliders stated again on the other side, onto each bone's mirror. | <kbd>M</kbd> |
+| The anchor | A body that simulates all the time, with nothing above it to hang from, is offered an anchor: a small sphere on the bone above it that follows the animation, and a joint to it. | <kbd>A</kbd> |
 | *Play* | The rigs fall from rest under the game's gravity onto the grid. While it plays, drag a body to pull it. | <kbd>/</kbd> |
 | *Reset* | Back to rest. | <kbd>Home</kbd> |
+| *Measure* | A run of its own, as the Test is set, for the time beside it; what plays in the view is left as it is. Its numbers are the ones an agent's physics_sim_test reads. |  |
 | *Choose faces* | The faces that become cloth, picked on the model as the Mesh workspace picks polygons: click, drag a box or a lasso, double-click a part. Shift adds, Ctrl takes away. Enter makes the cloth; a quick right click puts the tool down. |  |
-| *Make Cloth* | The chosen faces become cloth: they move to a section of their own, and a cage built for them moves them. |  |
+| *Make Cloth* | The chosen faces become cloth: they move to a section of their own, and a cage built for them moves them. | <kbd>Enter</kbd>, <kbd>Keypad Enter</kbd> |
 | *Pin* *Free* | Paint over cloth particles to pin them: a pinned particle follows its skin. Paint over cloth particles to free them to the simulation. | <kbd>P</kbd> <kbd>Shift</kbd>+<kbd>P</kbd> |
-| *Collider* | A capsule the cloth drapes over on each picked bone, fitted to its skin and offered to every cloth. | <kbd>C</kbd> |
+| *Fit on click* | A click on a bone fits it a capsule the cloth drapes over, offered to every cloth. A click on a collider picks it. | <kbd>C</kbd> |
 | *Dynamic* *Follows* | In *Simulate* mode, at the playhead. The picked bodies move by physics from the playhead on. The picked bodies follow the animation from the playhead on, handed back over a quarter of a second. The key switches the picked bodies from one to the other. | <kbd>K</kbd> |
 | *Bake* | Runs this clip with its physics and writes what the bodies do into its keys. The keys it replaces are kept, so it can be unbaked. |  |
 | *Unbake* | Puts back the keys the bake replaced. |  |
@@ -68,22 +78,23 @@ A **body** is a bone given a shape and a mass. A **joint** ties two bodies toget
 <a id="setup"></a>
 ## Setting it up
 
-- **What a click picks.** <kbd>1</kbd> to <kbd>4</kbd>: bones, bodies, joints, or everything. A new rig starts from bones, because a bone with no body yet has nothing else to click.
+- **What a click picks.** <kbd>1</kbd> to <kbd>4</kbd>: bones, bodies, joints, or everything, in *Rig*, *Test* and *Simulate*. In *Cloth* a click picks a cloth or a collider, whatever the pick is set to, and the same keys open its steps.
+- **How *Body* fits a body.** *Bone's vertices*: A click fits a body to the vertices this bone moves, its twist bones and pads counted with it, whatever else has a body. A press and a drag outward sets its thickness. The other two ways fit the body to the skin as the skin is shared out among the bones, or let you draw the body a step at a time. With *Bone's vertices* a dot stands on each bone that has vertices to fit and no body yet. A click on its dot is the surest way to name a bone: a click on the skin names the bone that moves that skin, which may be an eyebrow, a shoulder plate or a loincloth in front, as the pointer's hint says.
 - ***Symmetric*** (<kbd>Shift</kbd>+<kbd>M</kbd>). Every edit on one side of the figure is made on the other side too.
-- ***Material***, in the panel's *Edit* tab: what the body is made of, which sets its density, its friction and how much it bounces. The mass under it follows from the density and the shape.
-- **The test.** *Start from*, *Drop* and *Speed*, in the *Test* group, set up what *Play* runs.
+- ***Material***, in the picked body's fields: what the body is made of, which sets its density, its friction and how much it bounces. The mass under it follows from the density and the shape.
+- **The test.** *Plays*, *Ragdolls*, *Drop* and *Speed*, in the *Test* panel, set up what *Play* runs.
 - ***World*.** The wind on or off. Its menu sets the wind and the blast. The world's forces act in the Test alone, on the bodies whose World channels take them; an export bakes none of them. In StarCraft II they come from other models' fields.
 - **What is drawn**, on the third plate of the [view bar](navigation.md#menu-modes) and on the wheel. *Joints*: Show each joint's frame and limits. *Cloth*: Show each cloth's cage and its pins.
 
 <a id="work"></a>
 ## How the work goes
 
-1. In *Set up* mode, with nothing picked, press *Ragdoll*. With nothing picked it makes one for the whole figure.
-2. Press *Play* and watch it fall. While it plays, drag a body to pull it about. *Reset* puts it back.
-3. Put right what looks wrong: *Fit Shape* for a shape that does not sit on its bone, a joint's *Range* for a limb that folds the wrong way, *Balance masses* for a rig whose heavy parts hang from light ones. The panel lists the problems it can see for itself, and many have a *Fix*.
+1. In *Rig* mode, choose *Auto ragdoll* and press *Apply*: a ragdoll for the whole figure. Or click the bones one at a time with *Body*.
+2. Press *Play* on the Test row under the view and watch it fall. While it plays, drag a body to pull it about. *Reset* puts it back.
+3. Put right what looks wrong: *Fit Shape* for a shape that does not sit on its bone, the *Range* of the joint that holds a limb that folds the wrong way, *Balance masses* for a rig whose heavy parts hang from light ones. The panel lists the problems it can see for itself, and many have a *Fix*.
 4. Go to *Simulate*, pick the animation, and decide at the playhead where the bodies go *Dynamic* and where they go back to *Follows*.
 5. Press *Bake*. *Unbake* puts the animation's own keys back.
 
-> **Cloth has a workflow of its own**, in the *Cloth* group: *Choose faces*, *Make Cloth*, a *Collider* on each bone it should drape over, and the *Pin* brush for the edge it hangs from. Pins show as red dots, and the line the cloth hangs from as a bold one. Faces chosen here are the Mesh workspace's, and the other way round.
+> **Cloth has a workflow of its own**, in *Cloth* mode. On a model with none, *Faces* opens ready to choose the faces that become cloth, as *Mesh* picks polygons. Then *Make Cloth* opens *Hang* with the new cloth's pins drawn, <kbd>C</kbd> fits a collider on the next bone you click, and *Feel* sets how it moves.
 
 [Next: Materials](materials.md)

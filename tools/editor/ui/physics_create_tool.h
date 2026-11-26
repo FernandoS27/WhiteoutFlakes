@@ -15,6 +15,7 @@
 // ============================================================================
 
 #include "camera_project.h"
+#include "edit/physics_click.h"
 #include "edit/physics_create.h"
 #include "edit/physics_forces.h"
 #include "edit/physics_problems.h"
@@ -66,6 +67,9 @@ public:
         std::optional<edit::PhysicsPick> under; ///< A bone's dot or a body under the pointer.
         u32 skinBone = edit::wem::kInvalidNode; ///< The skin's bone under it.
         bool blocked = false;
+        /// What a click here does (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.2):
+        /// the tool makes only where it says Make.
+        edit::ToolClick click;
     };
 
     bool Armed() const {
@@ -86,6 +90,12 @@ public:
     /// Armed to join with @p kind, `Count` being *By role*, which @p view
     /// keeps as the last one (what J joins with).
     void ArmJoin(edit::wem::JointKind kind, edit::PhysicsViewOptions& view);
+    /// The same, with @p from named as the first end: *Held by: nothing ▸
+    /// Join to…*, whose next click names what joins it.
+    void ArmJoinFrom(edit::wem::JointKind kind, edit::PhysicsViewOptions& view, const edit::PhysicsPick& from) {
+        ArmJoin(kind, view);
+        holder_ = from;
+    }
     /// Armed to draw a @p kind field of @p volume, which @p view keeps.
     void ArmForce(edit::wem::ForceKind kind, edit::wem::ForceVolume volume, edit::PhysicsViewOptions& view);
     edit::wem::ForceKind ForceKind() const {
@@ -101,9 +111,25 @@ public:
     }
     /// Esc, a tab left, a workspace left: whatever is in hand goes too.
     void Disarm();
-    /// A quick right click (R§7.3): one step back, a chain ended; with nothing
-    /// in hand, the tool put down.
+    /// A quick right click with a step under way (R§7.3): one step back, a
+    /// chain ended. With none, a right click is the wheel's (§5.2).
     void StepBack();
+    /// A step under way: a press held, a drawn body's points, a joint's
+    /// holder named. The pointer is the tool's alone until it ends.
+    bool Busy() const {
+        return pressing_ || !steps_.points.empty() || Holding();
+    }
+    /// Joint's chain in hand, a holder named: unlike a drawing under way it
+    /// leaves the handles and the gizmo their drags, and a joint's marker to
+    /// the pick, which ends the chain (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.2).
+    bool Holding() const {
+        return mode_ == Mode::Join && holder_.has_value();
+    }
+    /// No ghost this frame: the pointer is the pick's.
+    void ClearGhosts() {
+        ghosts_.clear();
+        fieldGhost_.reset();
+    }
     /// A drawn body waiting for its last step: what Enter finishes.
     bool Pending() const {
         return (mode_ == Mode::Body || mode_ == Mode::Force || mode_ == Mode::Collider) && !pressing_ &&
@@ -152,6 +178,9 @@ private:
     /// The fitted shape a click on @p bone would make, cached per bone, kind
     /// and generation: a fit reads the whole skin.
     const std::optional<edit::wem::PhysicsShape>& FittedGhost(const Context& context, u32 bone);
+    /// The same under *Bone's vertices* (EDIT_MODE_PHYSICS_MODES_REDESIGN.md
+    /// §5.3): the bone's own cloud fitted, none for a bone with no cloud.
+    const std::optional<edit::wem::PhysicsShape>& BoneGhost(const Context& context, u32 bone);
 
     Mode mode_ = Mode::None;
     bool finish_ = false;
@@ -166,6 +195,10 @@ private:
     bool pressing_ = false;
     bool dragging_ = false;
     bool separate_ = false;
+    /// This press draws the body step by step: *Free*, or a bone with no cloud.
+    bool drawing_ = false;
+    /// *Bone's vertices*: the fit the press took, which a drag thickens.
+    std::optional<edit::wem::PhysicsShape> boneFit_;
     ImVec2 pressAt_{0, 0};
     u32 bone_ = edit::wem::kInvalidNode;
     Vector3f planeOrigin_{0, 0, 0};
@@ -181,8 +214,10 @@ private:
         edit::wem::PhysicsShapeKind kind = edit::wem::PhysicsShapeKind::Capsule;
         u32 generation = ~0u;
         u64 session = 0;
+        f32 influence = -1.0f;
+        u32 hullPoints = 0;
         std::optional<edit::wem::PhysicsShape> shape;
-    } fitted_;
+    } fitted_, boneFitted_;
 };
 
 } // namespace whiteout::flakes

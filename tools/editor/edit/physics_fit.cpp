@@ -224,6 +224,123 @@ std::vector<SkinPoint> SkinPoints(const wem::Model& model) {
     return out;
 }
 
+u32 LimbBoneOf(const wem::NodeTree& tree, u32 node) {
+    const auto passenger = [&](u32 n) {
+        const wem::Node& self = tree.nodes[n];
+        if (self.rig.role == wem::RigRole::Twist || self.rig.role == wem::RigRole::Pad)
+            return true;
+        // A classic mesh piece: no role, nothing skinnable below it, under a
+        // helper the rig names.
+        if (self.rig.role != wem::RigRole::None || self.kind != wem::NodeKind::Bone || self.parent >= tree.size() ||
+            tree.nodes[self.parent].kind != wem::NodeKind::Helper ||
+            tree.nodes[self.parent].rig.role == wem::RigRole::None)
+            return false;
+        for (u32 c = 0; c < tree.size(); ++c)
+            if (tree.nodes[c].parent == n && tree.nodes[c].kind == wem::NodeKind::Bone)
+                return false;
+        return true;
+    };
+    if (node >= tree.size() || !passenger(node))
+        return node;
+    for (u32 at = tree.nodes[node].parent, guard = 0; at < tree.size() && guard <= tree.size();
+         at = tree.nodes[at].parent, ++guard)
+        if (!passenger(at))
+            return at;
+    return node;
+}
+
+std::vector<u32> LimbBones(const wem::Model& model) {
+    const wem::NodeTree& tree = model.nodes;
+    const u32 count = tree.size();
+    std::vector<u32> limb(count);
+    for (u32 n = 0; n < count; ++n)
+        limb[n] = LimbBoneOf(tree, n);
+    // Which nodes are some vertex's heaviest, and how many bones and helpers
+    // each has under it (an attachment is no limb).
+    std::vector<u8> moves(count, 0);
+    for (const SkinPoint& point : SkinPoints(model))
+        moves[point.bone] = 1;
+    std::vector<u32> under(count, 0);
+    for (const wem::Node& node : tree.nodes)
+        if (!node.removed && node.parent < count &&
+            (node.kind == wem::NodeKind::Bone || node.kind == wem::NodeKind::Helper))
+            ++under[node.parent];
+    for (u32 n = 0; n < count; ++n) {
+        const wem::Node& self = tree.nodes[n];
+        if (limb[n] != n || self.removed || self.kind != wem::NodeKind::Bone || self.rig.role != wem::RigRole::None ||
+            self.parent >= count)
+            continue;
+        const u32 above = self.parent;
+        if (tree.nodes[above].rig.role != wem::RigRole::None && moves[above] == 0 && under[above] == 1)
+            limb[n] = limb[above];
+    }
+    return limb;
+}
+
+std::vector<Vector3f> BoneCloud(const wem::Model& model, u32 bone, f32 influence) {
+    std::vector<Vector3f> out;
+    if (bone >= model.nodes.size())
+        return out;
+    const std::vector<u32> limb = LimbBones(model);
+    std::vector<u8> mine(model.nodes.size(), 0);
+    for (u32 n = 0; n < model.nodes.size(); ++n)
+        mine[n] = limb[n] == bone ? 1 : 0;
+    for (const wem::Mesh& mesh : model.meshes) {
+        const std::span<const Vector3f> positions =
+            mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        const u32 count = std::min<u32>(mesh.skin.vertexCount(), static_cast<u32>(positions.size()));
+        const std::vector<u8> drawn = DrawnAtRest(model, mesh);
+        for (u32 v = 0; v < count; ++v) {
+            if (!drawn.empty() && (v >= drawn.size() || drawn[v] == 0))
+                continue;
+            f32 share = 0.0f, total = 0.0f;
+            for (const geom::Influence& weight : mesh.skin.forVertex(v)) {
+                total += weight.weight;
+                if (weight.bone < mine.size() && mine[weight.bone] != 0)
+                    share += weight.weight;
+            }
+            if (total > 0.0f && share / total >= influence - 1e-4f)
+                out.push_back(positions[v]);
+        }
+    }
+    return out;
+}
+
+std::vector<u32> CloudSizes(const wem::Model& model, f32 influence) {
+    const u32 count = model.nodes.size();
+    const std::vector<u32> limb = LimbBones(model);
+    std::vector<u32> out(count, 0);
+    // Each vertex's share per limb, its few influences summed by limb.
+    std::vector<std::pair<u32, f32>> shares;
+    for (const wem::Mesh& mesh : model.meshes) {
+        const std::span<const Vector3f> positions =
+            mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        const u32 vertices = std::min<u32>(mesh.skin.vertexCount(), static_cast<u32>(positions.size()));
+        const std::vector<u8> drawn = DrawnAtRest(model, mesh);
+        for (u32 v = 0; v < vertices; ++v) {
+            if (!drawn.empty() && (v >= drawn.size() || drawn[v] == 0))
+                continue;
+            shares.clear();
+            f32 total = 0.0f;
+            for (const geom::Influence& weight : mesh.skin.forVertex(v)) {
+                total += weight.weight;
+                if (weight.bone >= count)
+                    continue;
+                const u32 of = limb[weight.bone];
+                const auto at = std::find_if(shares.begin(), shares.end(), [&](const auto& s) { return s.first == of; });
+                if (at != shares.end())
+                    at->second += weight.weight;
+                else
+                    shares.push_back({of, weight.weight});
+            }
+            if (total > 0.0f)
+                for (const auto& [of, share] : shares)
+                    out[of] += share / total >= influence - 1e-4f ? 1u : 0u;
+        }
+    }
+    return out;
+}
+
 Figure::Figure(const wem::Model& source) : model(source), tree(source.nodes), skin(SkinPoints(source)) {
     const u32 count = tree.size();
     std::vector<u8> chain(count, 0);

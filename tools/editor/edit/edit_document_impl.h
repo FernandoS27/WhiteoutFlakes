@@ -11,6 +11,7 @@
 #include "edit/anim_sample.h"
 #include "edit/bake_status.h"
 #include "edit/edit_document.h"
+#include "edit/physics_game_line.h"
 #include "edit/physics_simulate.h"
 #include "edit/physics_test.h"
 #include "export/pose_stage_physics.h"
@@ -128,6 +129,27 @@ struct EditService::Impl {
     std::vector<wem::BodySwitch> simulateSwitches;
     edit::BakeWorker baker;
     BakeStatus lastBake;
+    /// The Test's Report (EDIT_MODE_PHYSICS_MODES_PLAN.md P12): a run on a copy
+    /// of the document, and the last answer, each with the session and edit
+    /// generation it measured.
+    std::future<edit::TestMeasure> reportRun;
+    u64 reportRunSession = 0;
+    u32 reportRunGeneration = ~0u;
+    std::optional<edit::TestMeasure> report;
+    u64 reportSession = 0;
+    u32 reportGeneration = ~0u;
+    /// *In the game* (P12): a run, and the last answer, each with the session,
+    /// generation and profile it read.
+    struct GameLineKey {
+        u64 session = 0;
+        u32 generation = ~0u;
+        wem::ProfileId profile = wem::ProfileId::Count;
+        bool operator==(const GameLineKey&) const = default;
+    };
+    std::future<edit::GameLine> gameLineRun;
+    GameLineKey gameLineRunKey;
+    std::optional<edit::GameLine> gameLine;
+    GameLineKey gameLineKey;
     /// The soft bodies' geosets as their lumps pose them: the deformer, for
     /// the session and edit `builtFor` names; each soft geoset's
     /// vertices as the edit actor was built; and this frame's positions, which

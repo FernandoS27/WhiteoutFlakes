@@ -70,6 +70,27 @@ struct SkinPoint {
 
 std::vector<SkinPoint> SkinPoints(const wem::Model& model);
 
+/// A passenger's limb: its nearest ancestor that is no passenger. A passenger
+/// is a Twist or Pad bone, or a classic model's mesh piece -- a bone with no
+/// role and no bone under it, hung from a helper the rig names, as the classic
+/// Footman's skeleton of helpers carries its skin. Any other bone is its own.
+u32 LimbBoneOf(const wem::NodeTree& tree, u32 node);
+/// Every node's limb as the skin reads it: `LimbBoneOf`, and an offset joint's.
+/// A bone the rig names that is no vertex's heaviest, with one bone or helper
+/// under it and that of no role, has its skin carried by it (a Reforged head:
+/// bone_head over hd_anim_bind_jnt). A head with skin of its own and a
+/// ponytail as its only child keeps the ponytail apart.
+std::vector<u32> LimbBones(const wem::Model& model);
+/// The rest positions of the vertices drawn at rest that take at least
+/// @p influence of their weight from @p bone and the nodes whose limb it is
+/// (`LimbBones`; EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.3): the bone's own
+/// cloud, which no other body changes. A share counts from @p influence less
+/// a rounding's worth, so a classic model's quarter shares count at a quarter.
+std::vector<Vector3f> BoneCloud(const wem::Model& model, u32 bone, f32 influence);
+/// `BoneCloud(model, n, influence).size()` for every node, in one pass: where
+/// a click under *Bone's vertices* has a body to fit, a passenger's none.
+std::vector<u32> CloudSizes(const wem::Model& model, f32 influence);
+
 /// The figure a model's rig describes (§9.1), worked out once per verb.
 struct Figure {
     explicit Figure(const wem::Model& source);

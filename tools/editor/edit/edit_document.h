@@ -54,8 +54,11 @@ struct MergePlan;                  // merge_plan.h
 struct NodeEquivalence;            // anim_transfer.h
 struct NodePose;                   // anim_sample.h
 struct PoseTime;                   //
+enum class PhysicsMode : u8;       // physics_mode.h
 struct SkinSetupEdit;              // skin_edits.h
 enum class StayRule : u8;          // fracture_settings.h
+struct TestMeasure;                // physics_test.h
+struct GameLine;                   // physics_game_line.h
 namespace wheel {
 enum ReposeCommand : u32;          // wheel_commands.h
 }
@@ -172,6 +175,26 @@ public:
     /// A blast, from the next tick, on the World channel the Test's options
     /// name (R§25.4).
     void BlastPhysics();
+    /// The Test's Report (EDIT_MODE_PHYSICS_MODES_PLAN.md P12): the Test as its
+    /// options stand, run for @p seconds on a worker over a copy of the
+    /// document; the view's own run is left alone.
+    void MeasurePhysicsTest(f32 seconds);
+    /// The last Report: null before one; `current` while the document is the
+    /// one it measured; `running` while the next is under way.
+    struct PhysicsReport {
+        const edit::TestMeasure* measure = nullptr;
+        bool current = false;
+        bool running = false;
+    };
+    PhysicsReport PhysicsTestReport();
+    /// *In the game* for the active tab (EDIT_MODE_PHYSICS_MODES_PLAN.md P12):
+    /// the last answer, found again on a worker over a copy of the document
+    /// when an edit or the profile moves it; `current` while it still holds.
+    struct PhysicsGameLineNow {
+        const edit::GameLine* line = nullptr;
+        bool current = false;
+    };
+    PhysicsGameLineNow PhysicsGameLine();
     /// The world's forces the last tick pushed with, model space: what the
     /// overlay draws while the test plays.
     std::span<const WorldForce> PhysicsWorldForces() const;
@@ -211,9 +234,14 @@ public:
     std::span<const ClothState> PhysicsClothStates() const;
 
     // ---- Physics ▸ Simulate (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3, §6) ----
-    /// Set up, or Simulate: a clip played with its physics from a recording,
-    /// on the timeline's clip (§3.1). The Test stops either way.
-    void SetPhysicsSimulate(bool on);
+    /// Rig, Cloth, Test or Simulate (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §4).
+    /// Simulate plays a clip with its physics from a recording, on the
+    /// timeline's clip (§3.1); into or out of it the Test stops. Among the
+    /// other three the Test keeps running (`ModeChangeOf`).
+    void SetPhysicsMode(edit::PhysicsMode mode);
+    /// The active tab's mode; Rig without one.
+    edit::PhysicsMode PhysicsModeNow() const;
+    /// The mode is Simulate, in the Physics workspace.
     bool PhysicsSimulating() const;
     /// The clip Simulate plays, from its start.
     void SetSimulateClip(u32 clip);

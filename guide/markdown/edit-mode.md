@@ -72,7 +72,7 @@ A click in the view selects what is under the pointer and lets go of everything 
 
 When several things are selected, one of them is the **primary**, as a rule the one picked last. A command that needs a single target uses it: the mesh the others are merged into, the bone a weight is given to.
 
-*Mesh*, *UV*, *Normals*, *Skin* and *Physics* select at more than one level: whole meshes or their vertices, edges and polygons, a bone or the body on it. The number keys <kbd>1</kbd> to <kbd>4</kbd> switch level, and the ribbon's first group shows which one is on.
+*Mesh*, *UV*, *Normals*, *Skin* and *Physics* select at more than one level: whole meshes or their vertices, edges and polygons, a bone or the body on it. The number keys <kbd>1</kbd> to <kbd>4</kbd> switch level, and the ribbon's first group shows which one is on. In *Physics*, while *Cloth* is the mode, the same keys open its four steps instead.
 
 <a id="gizmo"></a>
 ## Move, Rotate and Scale

@@ -310,6 +310,10 @@ target_link_libraries(physics_problems_test PRIVATE WhiteoutFlakesConvert)
 # with it (EDIT_MODE_PHYSICS_REDESIGN.md §9).
 wdx_add_edit_test(physics_wheel_test physics_wheel_test.cpp
                   "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/physics_wheel_commands.cpp")
+# G-M0 and on — the four modes: what a change of mode puts down, and each mode's
+# device-free tables (EDIT_MODE_PHYSICS_MODES_PLAN.md).
+wdx_add_edit_test(physics_modes_test physics_modes_test.cpp)
+target_link_libraries(physics_modes_test PRIVATE WhiteoutFlakesConvert)
 # G-C and G-E — the Create tab's verbs (EDIT_MODE_PHYSICS_REDESIGN.md §7), each
 # one entry that undoes to the byte.
 wdx_add_edit_test(physics_create_test physics_create_test.cpp)
@@ -701,7 +705,7 @@ foreach(_edit_test edit_session_test viewport_profile_test node_edit_test node_c
                    gizmo_math_test gizmo_handle_test
                    edit_space_test material_edits_test texture_sets_test material_preview_test profile_edits_test
                    anim_sample_test anim_mdx_roundtrip_test anim_clip_test anim_key_test anim_transfer_test track_set_edits_test scene_tools_test merge_plan_test portrait_test camera_animate_test profile_mask_test effect_stage_test effect_gizmo_test sc2_effect_fields_test
-                   timeline_math_test anim_live_mesh_test mix_test anim_layers_test pose_stage_edits_test ik_goals_test physics_edits_test physics_select_test physics_fit_test physics_list_test physics_create_test physics_forces_test physics_wheel_test physics_tune_test physics_problems_test physics_cloth_test extent_edits_test anim_track_test
+                   timeline_math_test anim_live_mesh_test mix_test anim_layers_test pose_stage_edits_test ik_goals_test physics_edits_test physics_select_test physics_fit_test physics_list_test physics_create_test physics_forces_test physics_wheel_test physics_modes_test physics_tune_test physics_problems_test physics_cloth_test extent_edits_test anim_track_test
                    mesh_edits_test mesh_pick_test skin_pick_test skin_view_test
                    skin_edits_test skin_pose_test skin_organic_test element_pick_test
                    element_selection_test element_edits_test live_geometry_test tool_fields_test tool_caddy_test hotkeys_test mouse_setup_test
@@ -1064,6 +1068,12 @@ if(WDX_ENABLE_M3)
         # G-C3: the editor's cloth host against that stage (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §15).
         wdx_add_test(physics_cloth_sc2_test physics_cloth_sc2_test.cpp)
         target_link_libraries(physics_cloth_sc2_test PRIVATE snowball WhiteoutFlakesConvert)
+        # The four modes' gates on shipped models (EDIT_MODE_PHYSICS_MODES_PLAN.md
+        # G-M2b, M3, W5, M5, M6). Hidden: `[.physics-bone-fit]`,
+        # `[.physics-cloth-shipped]`, `[.physics-whole-model]`,
+        # `[.physics-own-bodies]`, `[.physics-worker-cost]`.
+        wdx_add_edit_test(physics_modes_census_test physics_modes_census_test.cpp)
+        target_link_libraries(physics_modes_census_test PRIVATE snowball WhiteoutFlakesConvert)
     endif()
     # The simple material system's table: batch→MATM→material resolution,
     # the canonical texture set, layer fallbacks, classification. Synthetic

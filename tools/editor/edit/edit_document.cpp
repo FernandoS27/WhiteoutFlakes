@@ -9,6 +9,7 @@
 #include "edit/edit_defaults.h"
 #include "edit/edit_document_impl.h"
 #include "edit/physics_edits.h"
+#include "edit/physics_modes.h"
 #include "edit/edit_units.h"
 #include "edit/rig_repose.h"
 #include "edit/effect_clock.h"
@@ -1742,7 +1743,7 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
     } else {
         const edit::PhysicsViewOptions& view = session.PhysicsView();
         const bool animations = state.workspace == Workspace::Animations;
-        const bool simulate = state.workspace == Workspace::Physics && view.simulate;
+        const bool simulate = state.workspace == Workspace::Physics && view.mode == edit::PhysicsMode::Simulate;
         const bool simulated = simulate && view.sim.showBaked;
         const u32 clip = session.Timeline().clip;
         if (simulate && !view.sim.showBaked && !impl_->preview.softDepartures.empty()) {
@@ -1759,7 +1760,8 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
 void EditService::FeedNativeCloth(DocumentState& state, model::Actor& actor) {
     model::HostClothWorld& world = actor.hostClothWorld;
     std::vector<ClothWorld::Blast>& blasts = impl_->preview.clothBlasts;
-    if (!HoldsNativeBodies(state) || !impl_->preview.playing || state.edit->PhysicsView().simulate) {
+    if (!HoldsNativeBodies(state) || !impl_->preview.playing ||
+        state.edit->PhysicsView().mode == edit::PhysicsMode::Simulate) {
         world = {};
         blasts.clear();
         return;
@@ -1788,7 +1790,8 @@ void EditService::FeedClothDeforms(DocumentState& state, model::Actor& actor, co
     // Simulate shows a baked clip as its keys as Animations plays it.
     const edit::PhysicsViewOptions& view = session.PhysicsView();
     const bool keys = state.workspace == Workspace::Animations ||
-                      (state.workspace == Workspace::Physics && view.simulate && view.sim.showBaked);
+                      (state.workspace == Workspace::Physics && view.mode == edit::PhysicsMode::Simulate &&
+                       view.sim.showBaked);
     if (state.workspace == Workspace::Physics && !keys) {
         if (!impl_->preview.cloth || impl_->preview.cloth->Empty() || impl_->preview.pose.frame.empty())
             return;
@@ -1973,6 +1976,67 @@ void EditService::BlastPhysics() {
     impl_->preview.blastAt = impl_->preview.time;
 }
 
+void EditService::MeasurePhysicsTest(f32 seconds) {
+    const Document* doc = documents_.Active();
+    const edit::EditSession* session = doc ? doc->state.edit.get() : nullptr;
+    if (session == nullptr || impl_->reportRun.valid())
+        return;
+    impl_->reportRunSession = session->Serial();
+    impl_->reportRunGeneration = session->Generation();
+    impl_->reportRun = std::async(std::launch::async, [document = session->Document(), model = session->ModelIndex(),
+                                                       test = session->PhysicsView().test, seconds] {
+        return edit::MeasureTest(document, model, test, seconds);
+    });
+}
+
+EditService::PhysicsReport EditService::PhysicsTestReport() {
+    if (impl_->reportRun.valid() &&
+        impl_->reportRun.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        impl_->report = impl_->reportRun.get();
+        impl_->reportSession = impl_->reportRunSession;
+        impl_->reportGeneration = impl_->reportRunGeneration;
+    }
+    PhysicsReport out;
+    out.running = impl_->reportRun.valid();
+    const Document* doc = documents_.Active();
+    const edit::EditSession* session = doc ? doc->state.edit.get() : nullptr;
+    // Another tab's answer is none of this one's.
+    if (impl_->report && session != nullptr && session->Serial() == impl_->reportSession) {
+        out.measure = &*impl_->report;
+        out.current = session->Generation() == impl_->reportGeneration;
+    }
+    return out;
+}
+
+EditService::PhysicsGameLineNow EditService::PhysicsGameLine() {
+    Impl& impl = *impl_;
+    if (impl.gameLineRun.valid() &&
+        impl.gameLineRun.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        impl.gameLine = impl.gameLineRun.get();
+        impl.gameLineKey = impl.gameLineRunKey;
+    }
+    const Document* doc = documents_.Active();
+    const edit::EditSession* session = doc ? doc->state.edit.get() : nullptr;
+    if (session == nullptr)
+        return {};
+    const Impl::GameLineKey now{session->Serial(), session->Generation(), session->Profile()};
+    // Found again only when an edit or the profile moved it, one run at a time.
+    if (!impl.gameLineRun.valid() && !(impl.gameLine && impl.gameLineKey == now)) {
+        impl.gameLineRunKey = now;
+        impl.gameLineRun = std::async(std::launch::async, [document = session->Document(),
+                                                           model = session->ModelIndex(), profile = now.profile] {
+            return edit::GameLineOf(document, model, profile);
+        });
+    }
+    PhysicsGameLineNow out;
+    // Another tab's answer is none of this one's.
+    if (impl.gameLine && impl.gameLineKey.session == now.session) {
+        out.line = &*impl.gameLine;
+        out.current = impl.gameLineKey == now;
+    }
+    return out;
+}
+
 void EditService::KickPhysics(u32 node, const Vector3f& point, const Vector3f& velocity) {
     if (impl_->preview.solver)
         impl_->preview.solver->Kick(node, point, velocity);
@@ -2004,7 +2068,7 @@ void EditService::ReleasePhysics() {
 void EditService::TickPhysicsPreview(DocumentState& state, f32 dt) {
     edit::EditSession* session = state.edit.get();
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Physics || !session ||
-        session->PhysicsView().simulate)
+        session->PhysicsView().mode == edit::PhysicsMode::Simulate)
         return;
     // Every edit, undo and tab starts it again from rest.
     if (impl_->preview.session != session->Serial() || impl_->preview.generation != session->Generation()) {
@@ -2038,24 +2102,34 @@ bool EditService::PhysicsSimulating() const {
     const edit::EditSession* session = Session();
     const Document* doc = documents_.Active();
     return session && doc && doc->state.mode == ViewerMode::Edit && doc->state.workspace == Workspace::Physics &&
-           session->PhysicsView().simulate;
+           session->PhysicsView().mode == edit::PhysicsMode::Simulate;
 }
 
-void EditService::SetPhysicsSimulate(bool on) {
+edit::PhysicsMode EditService::PhysicsModeNow() const {
+    const edit::EditSession* session = Session();
+    return session ? session->PhysicsView().mode : edit::PhysicsMode::Rig;
+}
+
+void EditService::SetPhysicsMode(edit::PhysicsMode mode) {
     Document* doc = documents_.Active();
     edit::EditSession* session = doc ? doc->state.edit.get() : nullptr;
-    if (!session || session->PhysicsView().simulate == on)
+    if (!session || session->PhysicsView().mode == mode)
+        return;
+    edit::PhysicsViewOptions& view = session->PhysicsView();
+    const edit::ModeChange change = edit::ModeChangeOf(view.mode, mode);
+    view.mode = mode;
+    // The brush paints a cloth's pins, which only Cloth shows.
+    if (change.clothDown || change.endRun)
+        view.brush = edit::PhysicsViewOptions::Brush::None;
+    if (!change.endRun)
         return;
     session->Settle();
     impl_->preview.playing = false;
     ResetPhysicsPreview();
     ReleasePhysics();
-    edit::PhysicsViewOptions& view = session->PhysicsView();
-    view.simulate = on;
     view.sim.playing = false;
-    view.brush = edit::PhysicsViewOptions::Brush::None;
     impl_->simulateRevision = ~0u;
-    if (on) {
+    if (change.intoSimulate) {
         // The clip is the timeline's, as Animations resolves it (§3.1).
         ResolveTimelineClip(doc->state);
         view.sim.ms = static_cast<i32>(session->Timeline().ms);
@@ -2187,7 +2261,7 @@ void EditService::PollBake() {
 void EditService::TickSimulate(DocumentState& state, f32 dt) {
     edit::EditSession* session = state.edit.get();
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Physics || !session ||
-        !session->PhysicsView().simulate)
+        session->PhysicsView().mode != edit::PhysicsMode::Simulate)
         return;
     edit::SimulateView& view = session->PhysicsView().sim;
     edit::TimelineState& timeline = session->Timeline();

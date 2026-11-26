@@ -4,6 +4,7 @@
 
 #include <whiteout/models/wem/anim/animator.h>
 #include <whiteout/models/wem/physics/materials.h>
+#include <whiteout/models/wem/physics/switches.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 #include <whiteout/models/wem/skinning/mirror.h>
 
@@ -583,8 +584,9 @@ wem::Mix TestMix(const wem::Document& document, u32 model, const PhysicsTestOpti
         clip = test.clip;
         from = test.startTime;
     }
+    // *Loop* plays a clip that loops on round; one played once holds.
     if (clip != wem::kInvalidIndex)
-        mix.plays.push_back(wem::Play{clip, from + seconds, 1.0f, false});
+        mix.plays.push_back(wem::Play{clip, from + seconds, 1.0f, test.loop && wem::BakeLoops(document.clips[clip])});
     return mix;
 }
 
@@ -605,6 +607,10 @@ std::pair<f32, f32> TestTilt(const PhysicsTestOptions& test, u32 run) {
         return (static_cast<f32>(x & 0xFFFFu) / 65535.0f * 2.0f - 1.0f) * 45.0f * kRadians;
     };
     return {draw(1), draw(2)};
+}
+
+Vector3f StrikeVelocity(const wem::Document& document, const PhysicsTestOptions& test, const Vector3f& direction) {
+    return direction * EditSize(document, test.kick);
 }
 
 void SymmetricCommit(wem::Document& document, u32 model, const PhysicsViewOptions& view, PhysicsEdit& edit) {
@@ -786,6 +792,20 @@ void SetBodyState(const wem::PhysicsSet& physics, wem::PhysicsBody& body, BodySt
     body.inheritDynamic = state == BodyState::Inherit;
     if (state != BodyState::Inherit)
         body.simulates = state == BodyState::Dynamic;
+}
+
+void RestateMoved(wem::PhysicsSet& after, const wem::PhysicsSet& before, wem::Game game) {
+    if (game != wem::Game::StarCraft)
+        return;
+    for (wem::PhysicsBody& body : after.bodies) {
+        const wem::PhysicsBody* was = before.body(body.id);
+        if (was == nullptr || SwitchesItself(before, *was, game) == SwitchesItself(after, body, game) ||
+            body.motion != was->motion || body.simulates != was->simulates ||
+            body.inheritDynamic != was->inheritDynamic)
+            continue;
+        if (const BodyState state = BodyStateOf(before, *was, game); state != BodyState::Custom)
+            SetBodyState(after, body, state, game);
+    }
 }
 
 namespace {

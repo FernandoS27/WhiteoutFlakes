@@ -138,6 +138,9 @@ f32 TestStep(f32 dt, const PhysicsTestOptions& test);
 /// The tilt run @p run starts with, radians: the typed one, or with Random
 /// one drawn from the seed and the run, up to 45° each way.
 std::pair<f32, f32> TestTilt(const PhysicsTestOptions& test, u32 run);
+/// Shift+click's strike along @p direction (a unit vector): the test's kick,
+/// a Warcraft III speed, restated in @p document's units (`EditSize`).
+Vector3f StrikeVelocity(const wem::Document& document, const PhysicsTestOptions& test, const Vector3f& direction);
 
 // ---- Symmetric (§13.9) ---------------------------------------------------------
 
@@ -202,6 +205,13 @@ BodyState BodyStateOf(const wem::PhysicsSet& physics, const wem::PhysicsBody& bo
 /// switch and *Inherit* written, and its creation type only to and from
 /// Static, so a shipped body's `simulationType` survives a State round trip.
 void SetBodyState(const wem::PhysicsSet& physics, wem::PhysicsBody& body, BodyState state, wem::Game game);
+/// Each body of @p after that an edit moved between a ragdoll and none,
+/// restated so it starts as it did in @p before (EDIT_MODE_PHYSICS_MODES_REDESIGN.md
+/// §5.6): under StarCraft II the two read State through different tables, and
+/// a shipped body otherwise reads *Custom* the moment a ragdoll holds it. A
+/// body whose own fields the edit changed is the edit's. Nothing under
+/// Warcraft III. `FinishPhysics` runs it for every edit.
+void RestateMoved(wem::PhysicsSet& after, const wem::PhysicsSet& before, wem::Game game);
 
 /// What the Physics workspace offers under @p profile (EDIT_MODE_SC2_PHYSICS_PLAN.md
 /// K7): what its format carries (`wem::PhysicsCaps`), or, for a profile with

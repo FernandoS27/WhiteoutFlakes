@@ -311,6 +311,13 @@ constexpr Command kCommands[] = {
     // Mirror Drag takes it here. The blocking preview steps, as `/` plays.
     {H::MirrorDrag, "mirror_drag", G::Animation, kAnimations, {K(kShift | ImGuiKey_M)}},
     {H::SteppedPreview, "stepped_preview", G::Animation, kAnimations, {K(kShift | ImGuiKey_P)}},
+    // Ctrl and a digit: the digits alone stay the pick filter and the Back
+    // bar's levels.
+    {H::PhysicsModeRig, "physics_mode_rig", G::Physics, kPhysics, {K(kCtrl | ImGuiKey_1)}},
+    {H::PhysicsModeCloth, "physics_mode_cloth", G::Physics, kPhysics, {K(kCtrl | ImGuiKey_2)}},
+    {H::PhysicsModeTest, "physics_mode_test", G::Physics, kPhysics, {K(kCtrl | ImGuiKey_3)}},
+    {H::PhysicsModeSimulate, "physics_mode_simulate", G::Physics, kPhysics, {K(kCtrl | ImGuiKey_4)}},
+    {H::PhysicsAnchor, "physics_anchor", G::Physics, kPhysics, {K(ImGuiKey_A)}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

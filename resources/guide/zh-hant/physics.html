@@ -105,7 +105,7 @@
 <div class="nav-ch part current" data-ch="physics">
 <a class="ch" href="physics.html"><span class="n"></span>物理</a>
 <a class="sec" href="physics.html#for">用途</a>
-<a class="sec" href="physics.html#modes">兩種模式</a>
+<a class="sec" href="physics.html#modes">四種模式</a>
 <a class="sec" href="physics.html#controls">最重要的控制項</a>
 <a class="sec" href="physics.html#setup">設定方式</a>
 <a class="sec" href="physics.html#work">工作流程</a>
@@ -330,20 +330,19 @@
 <article class="chapter" id="physics">
 <p class="eyebrow">編輯模式 · 工作區</p>
 <h1>物理</h1>
-<p class="standfirst">「物理」為模型加上會碰撞的剛體、把它們連在一起的關節、由兩者組成的布娃娃、會垂掛擺盪的布料，以及推動它們的力。它有兩種模式：一種用來在靜止狀態下建立這些東西並加以試驗，另一種用來讓它們隨著動畫運作，並把結果錄製成關鍵影格。</p>
+<p class="standfirst">「物理」為模型加上會碰撞的剛體、把它們連在一起的關節、由兩者組成的布娃娃、會垂掛擺盪的布料，以及推動它們的力。它以四種模式運作：一種用來建立剛體和關節，一種用於布料，一種用來試驗建好的東西，還有一種讓它隨著動畫運作，並把結果錄製成關鍵影格。</p>
 
 <figure class="shot">
-  <img src="../img/ws-physics.webp" width="1600" height="900" loading="lazy" alt="處於「設定」模式的「物理」工作區：一個英雄，每根骨骼周圍都畫著一個膠囊的輪廓，其中一個上面有操控器；右側的「物理」面板顯示該剛體的狀態、材質和形狀；另有七個編號標記。">
-  <figcaption>處於<span class="ui">設定</span>模式的<span class="ui">物理</span>。已經為整個人形建立了布娃娃：每根骨骼上一個膠囊，在關節處相連。</figcaption>
+  <img src="../img/ws-physics.webp" width="1600" height="900" loading="lazy" alt="處於「綁定」模式的「物理」工作區：一個英雄，每根骨骼周圍都畫著一個膠囊的輪廓；右側的「物理」面板顯示這些剛體加入的布娃娃、四個工具和所選剛體的欄位；檢視下方有一排「測試」控制項；另有六個編號標記。">
+  <figcaption>處於<span class="ui">綁定</span>模式的<span class="ui">物理</span>。已經為整個人形建立了布娃娃：每根骨骼上一個膠囊，在關節處相連。</figcaption>
 </figure>
 <ol class="legend">
-  <li><strong><span class="ui">模式</span>。</strong><span class="ui">設定</span>或<span class="ui">模擬</span>。</li>
+  <li><strong><span class="ui">模式</span>。</strong><span class="ui">綁定</span>、<span class="ui">布料</span>、<span class="ui">測試</span>或<span class="ui">模擬</span>，每一個都附有「問題」在該模式中找到的數量。</li>
+  <li><strong><span class="ui">工具</span>。</strong><span class="ui">剛體</span>、<span class="ui">關節</span>、<span class="ui">力場</span>與<span class="ui">自動布娃娃</span>。工具拿起來之後會一直留在手上，直到你把它放下；它的選單裡是它的各種類型。</li>
   <li><strong><span class="ui">選取</span>。</strong>按一下選取什麼（<span class="ui">骨骼</span>、<span class="ui">剛體</span>、<span class="ui">關節</span>或<span class="ui">全部</span>），以及依名稱列出它們全部的<span class="ui">清單</span>。</li>
-  <li><strong><span class="ui">建立</span>。</strong><span class="ui">布娃娃</span>、<span class="ui">剛體</span>、<span class="ui">關節</span>、<span class="ui">預設裝配</span>與<span class="ui">鏡像</span>。操控器的群組緊跟在它後面。</li>
-  <li><strong><span class="ui">調整</span>。</strong>所選對象的形狀、狀態和材質，關節的範圍，以及質量。</li>
-  <li><strong><span class="ui">測試</span>。</strong><span class="ui">播放</span>讓這套裝配當場落下。</li>
-  <li><strong><span class="ui">布料</span></strong>，在這個寬度下已摺疊：選擇面、把它們做成布料、布料的碰撞體和固定點。</li>
-  <li><strong><span class="ui">物理</span>面板</strong>，分成三個分頁：<span class="ui">建立</span>、<span class="ui">布娃娃</span>與<span class="ui">編輯</span>。圖中<span class="ui">編輯</span>顯示的是選取的剛體。</li>
+  <li><strong><span class="ui">調整</span>。</strong>對所選對象重新貼合、鏡像和平衡，將它鎖定，以及<span class="ui">預設裝配</span>。</li>
+  <li><strong><span class="ui">物理</span>面板</strong>，排成一欄：<span class="ui">新剛體加入</span>、四個工具和手上那個工具的各列設定、所選項目的欄位、說明遊戲會如何看待這一切的那一行，以及問題。</li>
+  <li><strong>測試列</strong>，在<span class="ui">綁定</span>、<span class="ui">布料</span>與<span class="ui">測試</span>模式下位於檢視下方：播放什麼、鬆開什麼、<span class="ui">循環</span>、<span class="ui">播放</span>與<span class="ui">重設</span>。</li>
 </ol>
 
 <h2 id="for">用途</h2>
@@ -361,32 +360,40 @@
 </div>
 <p><strong>布料</strong>則是另一回事。它根本不是骨骼，而是從網格上選出來的面：所選的面成為布料：它們移到單獨的區段，由為其建構的籠體帶動。</p>
 
-<h2 id="modes">兩種模式</h2>
-<p><span class="ui">設定</span>用來建立。它的工具提示是：在靜止姿態下編輯剛體、關節和力。模型站著不動，<span class="ui">測試</span>群組則把你建立的東西丟到格線上，看看它的表現。</p>
+<h2 id="modes">四種模式</h2>
+<p><span class="ui">綁定</span>用來建立。它的工具提示是：在靜止姿態下建立和編輯剛體、關節、布娃娃和力場。手上拿著<span class="ui">剛體</span>工具時，在骨骼上按一下，就會把剛體貼合到這根骨骼所帶動的頂點上；按下後向外拖曳，則設定它的粗細。面板頂端的<span class="ui">新剛體加入</span>指定新剛體要放進哪個布娃娃，以及這個布娃娃何時開始。選取的剛體會在自己的欄位下方顯示承載它的關節，所以膝蓋要靠在小腿上按一下來設定。</p>
+<p><span class="ui">布料</span>用於布料。它的工具提示是：建立和編輯布料、其固定的粒子以及其接觸的碰撞體。它的面板列出模型的布料和碰撞體，接著是四個步驟，一次只展開一個：<span class="ui">面</span>、<span class="ui">懸掛</span>、<span class="ui">碰撞</span>與<span class="ui">手感</span>。展開的步驟就是目前的工具，每個收起的步驟則說明它進行到哪裡。<kbd>1</kbd> 到 <kbd>4</kbd> 可展開它們。</p>
+<p><span class="ui">測試</span>用來試驗建好的東西。它的工具提示是：執行你建構的內容：拖曳剛體來拉它，Shift+按一下來擊打它，看看它如何倒下。此處按一下不會編輯任何內容。它的面板設定<span class="ui">播放</span>什麼、哪些<span class="ui">布娃娃</span>會被鬆開、執行如何開始以及在什麼樣的世界中執行；它的<span class="ui">報告</span>則另外執行一次並加以測量。檢視下方的測試列在<span class="ui">綁定</span>和<span class="ui">布料</span>中也會播放同一個測試。</p>
 <figure class="shot">
   <img src="../img/ws-physics-simulate.webp" width="1600" height="900" loading="lazy" alt="處於「模擬」模式的「物理」工作區：英雄的布娃娃癱倒在格線上，檢視下方是一條時間軸，每個剛體各佔一條軌道，每條軌道都標著「動態」，還有一個紅色的播放頭。">
   <figcaption><span class="ui">模擬</span>模式。功能區的群組現在是<span class="ui">切換</span>、<span class="ui">世界</span>與<span class="ui">烘焙</span>，每個剛體在檢視下方各有一條軌道。</figcaption>
 </figure>
 <p><span class="ui">模擬</span>是針對動畫的。它的工具提示是：帶物理播放片段，查看模擬在何時控制哪些剛體。這些軌道沿著動畫的長度，顯示每個剛體何時跟隨自己的關鍵影格、何時由物理接管。遊戲播放的是關鍵影格，所以最後一步是<span class="ui">烘焙</span>：以物理執行此片段，並把剛體的動作寫入其關鍵影格。被替換的關鍵影格會保留，因此可以取消烘焙。</p>
+<p><strong>遊戲的那一行。</strong><span class="ui">綁定</span>、<span class="ui">布料</span>和<span class="ui">測試</span>的面板最後都有一行，說明遊戲會如何看待建好的東西。Warcraft III 播放的是關鍵影格，所以它的那一行會計算有東西在其中模擬的動畫，以及其中有多少已經烘焙；在這一行上按一下會開啟<span class="ui">模擬</span>。StarCraft II 即時執行物理，所以它的那一行依剛體何時開始運動分別計算，並指出匯出會改變什麼。</p>
 
 <h2 id="controls">最重要的控制項</h2>
 <div class="tw">
   <table>
     <thead><tr><th>控制項</th><th>作用</th><th>按鍵</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">布娃娃</span></td><td>沒有布娃娃時：用選取的骨骼產生，未選則用人形。已有時：把選取的骨骼加入。它從不移除成員。</td><td class="keys"><kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">剛體</span></td><td>在每個尚無剛體的選取骨骼上新增「建立」分頁最後選用類型的剛體，貼合它帶動的蒙皮（它自己的，以及其下沒有自己剛體的骨骼的蒙皮），並依「建立」表單連接到其上方最近的剛體。透過檢視中的圓點或「從清單選取」選取骨骼。</td><td class="keys"><kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">關節</span></td><td>依階層順序連接選取的骨骼和剛體：每個連接到上方最近的選取者，否則連接到上方最近的剛體，類型為「建立」分頁最後選用的類型。已連接的一對改為該類型。</td><td class="keys"><kbd>J</kbd></td></tr>
+      <tr><td><span class="ui">綁定</span><br><span class="ui">布料</span><br><span class="ui">測試</span><br><span class="ui">模擬</span></td><td>四種模式。在前三種之間切換時，正在播放的測試會繼續播放；<span class="ui">模擬</span>則會開始並結束它自己的測試。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>1</kbd><br><kbd>Ctrl</kbd>+<kbd>2</kbd><br><kbd>Ctrl</kbd>+<kbd>3</kbd><br><kbd>Ctrl</kbd>+<kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">剛體</span></td><td>按一下沒有剛體的骨骼或其蒙皮來建立剛體。按一下剛體會選取它。</td><td class="keys"><kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">關節</span></td><td>先按一下承載者，再按一下被承載者，將它們連接。按一下關節標記會選取它。</td><td class="keys"><kbd>J</kbd></td></tr>
+      <tr><td><span class="ui">力場</span></td><td>在力場所在處按一下或拖曳；它推動其通道上的剛體。按一下力場會選取它。</td><td></td></tr>
+      <tr><td><span class="ui">自動布娃娃</span></td><td>由人物產生的布娃娃：選取其點，檢視方案，然後套用。</td><td class="keys"><kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">新剛體加入</span></td><td>此後建立的剛體所加入的布娃娃。僅當上方的剛體也在此布娃娃中時，剛體才會與它連接。</td><td></td></tr>
       <tr><td><span class="ui">預設裝配</span></td><td>一鍵在所選骨骼上建立常用裝配：鉸接部件、懸掛鏈、擺動或焊接的道具、碎片、靜態碰撞體。</td><td></td></tr>
       <tr><td><span class="ui">貼合形狀</span></td><td>將每個選取剛體的形狀替換為一個貼合其骨骼蒙皮的膠囊；將每個選取關節放回其下方骨骼的起點，並採用骨架給出的形狀。</td><td class="keys"><kbd>F</kbd></td></tr>
       <tr><td><span class="ui">平衡質量</span></td><td>從根部往下，僅調整密度，使每個被支撐剛體的質量介於支撐方的十分之一與其本身之間：求解器擅長由重到輕。</td><td></td></tr>
       <tr><td><span class="ui">鏡像</span></td><td>將選取的剛體、關節和碰撞體複製到另一側，放在每根骨骼的鏡像骨骼上。</td><td class="keys"><kbd>M</kbd></td></tr>
+      <tr><td>錨點</td><td>一個始終在模擬、上方又沒有東西可以懸掛的剛體，會得到一個錨點的提議：在它上方那根骨骼上放一個跟隨動畫的小球體，再加一個連到這個球體的關節。</td><td class="keys"><kbd>A</kbd></td></tr>
       <tr><td><span class="ui">播放</span></td><td>各組從靜止姿態在遊戲重力下落到格線上。播放時拖曳剛體即可拉動它。</td><td class="keys"><kbd>/</kbd></td></tr>
       <tr><td><span class="ui">重設</span></td><td>回到靜止姿態。</td><td class="keys"><kbd>Home</kbd></td></tr>
+      <tr><td><span class="ui">測量</span></td><td>依測試目前設定單獨執行旁邊所示的時長；視圖中正在播放的不受影響。其數字與代理的 physics_sim_test 讀到的相同。</td><td></td></tr>
       <tr><td><span class="ui">選擇面</span></td><td>在模型上像網格工作區選多邊形那樣選擇要成為布料的面：按一下、拖出框選或套索、按兩下一部分。Shift 加入，Ctrl 移除。Enter 產生布料；快速右鍵放下工具。</td><td></td></tr>
-      <tr><td><span class="ui">產生布料</span></td><td>所選的面成為布料：它們移到單獨的區段，由為其建構的籠體帶動。</td><td></td></tr>
+      <tr><td><span class="ui">產生布料</span></td><td>所選的面成為布料：它們移到單獨的區段，由為其建構的籠體帶動。</td><td class="keys"><kbd>Enter</kbd>, <kbd>數字鍵台 Enter</kbd></td></tr>
       <tr><td><span class="ui">固定</span><br><span class="ui">釋放</span></td><td>在布料粒子上繪製以固定它們：被固定的粒子跟隨其蒙皮。 在布料粒子上繪製以將其交給模擬。</td><td class="keys"><kbd>P</kbd><br><kbd>Shift</kbd>+<kbd>P</kbd></td></tr>
-      <tr><td><span class="ui">碰撞體</span></td><td>在每根選取骨骼上新增布料可覆蓋的膠囊，貼合其蒙皮，並提供給所有布料。</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">點擊適配</span></td><td>點擊骨骼為它適配一個膠囊體，布料會覆蓋其上，並提供給所有布料。點擊碰撞體則選取它。</td><td class="keys"><kbd>C</kbd></td></tr>
       <tr><td><span class="ui">動態</span><br><span class="ui">跟隨</span></td><td>在<span class="ui">模擬</span>模式下，作用於播放頭處。所選剛體從播放頭起由物理驅動。所選剛體從播放頭起跟隨動畫，在四分之一秒內交還。這個按鍵讓選取的剛體在兩者之間切換。</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">烘焙</span></td><td>以物理執行此片段，並把剛體的動作寫入其關鍵影格。被替換的關鍵影格會保留，因此可以取消烘焙。</td><td></td></tr>
       <tr><td><span class="ui">取消烘焙</span></td><td>恢復烘焙所替換的關鍵影格。</td><td></td></tr>
@@ -396,23 +403,24 @@
 
 <h2 id="setup">設定方式</h2>
 <ul>
-  <li><strong>按一下選取什麼。</strong><kbd>1</kbd> 到 <kbd>4</kbd>：骨骼、剛體、關節，或全部。新的裝配要從骨骼開始，因為還沒有剛體的骨骼上沒有別的東西可按。</li>
+  <li><strong>按一下選取什麼。</strong><kbd>1</kbd> 到 <kbd>4</kbd>：骨骼、剛體、關節，或全部，適用於<span class="ui">綁定</span>、<span class="ui">測試</span>與<span class="ui">模擬</span>。在<span class="ui">布料</span>中，不論這些按鍵設成什麼，按一下都會選取一塊布料或一個碰撞體，而同樣的按鍵用來展開它的步驟。</li>
+  <li><strong><span class="ui">剛體</span>工具如何貼合剛體。</strong><span class="ui">骨骼頂點</span>：按一下會將剛體貼合到此骨骼（連同其扭轉骨和護墊）所移動的頂點，不受其他剛體影響。按住並向外拖曳可設定其粗細。另外兩種放置方式，一種依蒙皮在骨骼之間的分配把剛體貼合到蒙皮上，一種讓你一步一步畫出剛體。選擇<span class="ui">骨骼頂點</span>時，每根有頂點可貼合、尚無剛體的骨骼上都有一個圓點。按一下圓點是指定骨骼最可靠的方式：按一下蒙皮指定的是帶動那塊蒙皮的骨骼，可能是擋在前面的眉毛、肩甲或腰布，指標旁的提示會說明。</li>
   <li><strong><span class="ui">對稱</span></strong>（<kbd>Shift</kbd>+<kbd>M</kbd>）。在角色一側的每次編輯也會在另一側進行。</li>
-  <li><strong><span class="ui">材質</span></strong>，在面板的<span class="ui">編輯</span>分頁中：剛體是什麼做的，這決定它的密度、摩擦力和彈跳的程度。它下方的質量由密度和形狀推算而來。</li>
-  <li><strong>測試。</strong><span class="ui">測試</span>群組裡的<span class="ui">起始於</span>、<span class="ui">下落</span>和<span class="ui">速度</span>，設定<span class="ui">播放</span>要執行的內容。</li>
+  <li><strong><span class="ui">材質</span></strong>，在所選剛體的欄位中：剛體是什麼做的，這決定它的密度、摩擦力和彈跳的程度。它下方的質量由密度和形狀推算而來。</li>
+  <li><strong>測試。</strong><span class="ui">測試</span>面板裡的<span class="ui">播放</span>、<span class="ui">布娃娃</span>、<span class="ui">下落</span>和<span class="ui">速度</span>，設定<span class="ui">播放</span>要執行的內容。</li>
   <li><strong><span class="ui">世界</span>。</strong>開關風。其選單設定風和衝擊。世界力只在測試中作用於世界通道接受它們的剛體；匯出不會烘焙其中任何一個。在 StarCraft II 中它們來自其他模型的力場。</li>
   <li><strong>繪製什麼</strong>，在<a href="navigation.html#menu-modes">檢視列</a>的第三塊標牌上和輪盤上設定。<span class="ui">關節</span>：顯示每個關節的座標系和限制。<span class="ui">布料</span>：顯示每塊布料的籠及其固定點。</li>
 </ul>
 
 <h2 id="work">工作流程</h2>
 <ol>
-  <li>在<span class="ui">設定</span>模式下，什麼都不選，按<span class="ui">布娃娃</span>。沒有選取任何東西時，它會為整個人形建立一個布娃娃。</li>
-  <li>按<span class="ui">播放</span>，看著它落下。播放時，拖曳剛體可以把它拉來拉去。<span class="ui">重設</span>把它放回原位。</li>
-  <li>把看起來不對的地方修正過來：形狀沒有貼在骨骼上，用<span class="ui">貼合形狀</span>；肢體往錯的方向折，調關節的<span class="ui">範圍</span>；裝配中重的部分掛在輕的部分底下，用<span class="ui">平衡質量</span>。面板會列出它自己看得出來的問題，其中許多都有<span class="ui">修正</span>按鈕。</li>
+  <li>在<span class="ui">綁定</span>模式下，選擇<span class="ui">自動布娃娃</span>，按<span class="ui">套用</span>：為整個人形建立一個布娃娃。或者用<span class="ui">剛體</span>工具逐根在骨骼上按一下。</li>
+  <li>按檢視下方測試列上的<span class="ui">播放</span>，看著它落下。播放時，拖曳剛體可以把它拉來拉去。<span class="ui">重設</span>把它放回原位。</li>
+  <li>把看起來不對的地方修正過來：形狀沒有貼在骨骼上，用<span class="ui">貼合形狀</span>；肢體往錯的方向折，調承載這條肢體的關節的<span class="ui">範圍</span>；裝配中重的部分掛在輕的部分底下，用<span class="ui">平衡質量</span>。面板會列出它自己看得出來的問題，其中許多都有<span class="ui">修正</span>按鈕。</li>
   <li>切換到<span class="ui">模擬</span>，選擇動畫，然後在播放頭處決定剛體從哪裡開始變成<span class="ui">動態</span>，又從哪裡回到<span class="ui">跟隨</span>。</li>
   <li>按<span class="ui">烘焙</span>。<span class="ui">取消烘焙</span>會把動畫原本的關鍵影格放回來。</li>
 </ol>
-<div class="note"><p><strong>布料有自己的工作流程</strong>，在<span class="ui">布料</span>群組中：<span class="ui">選擇面</span>、<span class="ui">產生布料</span>、在布料應該披覆其上的每根骨骼上加一個<span class="ui">碰撞體</span>，以及用<span class="ui">固定</span>筆刷處理布料懸掛的那條邊。固定點顯示為紅點，布料懸掛的線顯示為粗線。這裡選的面就是網格工作區的面，反之亦然。</p></div>
+<div class="note"><p><strong>布料有自己的工作流程</strong>，在<span class="ui">布料</span>模式中。在還沒有布料的模型上，<span class="ui">面</span>步驟一開啟就準備好讓你選擇要變成布料的面，選法和<span class="ui">網格</span>選取多邊形一樣。接著<span class="ui">產生布料</span>會展開<span class="ui">懸掛</span>步驟，處理布料的固定點；<kbd>C</kbd> 在你按的下一根骨骼上貼合一個碰撞體；<span class="ui">手感</span>步驟則設定布料如何運動。</p></div>
 
 <p class="next"><a href="materials.html">接下來：材質</a></p>
 

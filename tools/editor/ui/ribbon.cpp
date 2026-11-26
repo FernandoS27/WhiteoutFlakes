@@ -26,6 +26,7 @@
 #include "edit/mesh_edits.h"
 #include "edit/node_commands.h"
 #include "edit/node_edits.h"
+#include "edit/physics_mode.h"
 #include "edit/profile_edits.h"
 #include "edit/select_combine.h"
 #include "edit/tvanim.h"
@@ -329,8 +330,9 @@ void Ribbon::Build() {
             // (EDIT_MODE_PHYSICS_REDESIGN.md §10). No Playback: the model
             // rests, and the Test has its own.
             physicsRibbon_.BuildLeading();
-            // Simulate has no gizmo (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3.1).
-            if (!ctx_.app.Edit().PhysicsSimulating())
+            // The gizmo is Rig's and Cloth's (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §4).
+            if (const edit::PhysicsMode mode = ctx_.app.Edit().PhysicsModeNow();
+                mode == edit::PhysicsMode::Rig || mode == edit::PhysicsMode::Cloth)
                 BuildCompactTransformGroup();
             physicsRibbon_.BuildTrailing();
         } else if (workspace == Workspace::Effects) {

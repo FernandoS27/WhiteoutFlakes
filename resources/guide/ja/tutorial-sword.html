@@ -105,7 +105,7 @@
 <div class="nav-ch part" data-ch="physics">
 <a class="ch" href="physics.html"><span class="n"></span>物理</a>
 <a class="sec" href="physics.html#for">用途</a>
-<a class="sec" href="physics.html#modes">2 つのモード</a>
+<a class="sec" href="physics.html#modes">4 つのモード</a>
 <a class="sec" href="physics.html#controls">特に重要なコントロール</a>
 <a class="sec" href="physics.html#setup">設定</a>
 <a class="sec" href="physics.html#work">作業の流れ</a>
@@ -551,9 +551,9 @@
 <h2 id="physics">11. サンプルの物理にあるもの</h2>
 <p>このステップでは、何も作らず、何も変えません。次の 2 つのステップで動かすものを、見ておくだけです。</p>
 <ol>
-  <li>レールで<span class="ui">物理</span>を選びます。<span class="ui">セットアップ</span>モードで開き、モデルは静止ポーズになります。騎士は、体の各部にカプセルをまとっていて、カプセルは関節でつながっています。ラグドールです。剣には、線でできた専用のケージがあります。その横にある、細い線でできた幅の広いドームは、フォースフィールドの <code>Force01</code> です。</li>
-  <li>剣のケージをクリックし、次にパネルの<span class="ui">編集</span>タブをクリックします。タブには <code>Wep01_L0_0_jnt · ボディ</code> と表示されます。その状態は<span class="ui">ダイナミック</span>、マテリアルは<span class="ui">重金属</span>で、1 つだけある形状は、28 点の<span class="ui">凸包</span>です。</li>
-  <li>ビューの何もない部分をクリックします。タブには「何も選択されていません。」と表示され、設定全体について、プログラムがひとこと言っておくべきだと判断したことが並びます：「問題 (77)」。</li>
+  <li>レールで<span class="ui">物理</span>を選びます。<span class="ui">リグ</span>モードで開き、モデルは静止ポーズになります。騎士は、体の各部にカプセルをまとっていて、カプセルは関節でつながっています。ラグドールです。剣には、線でできた専用のケージがあります。その横にある、細い線でできた幅の広いドームは、フォースフィールドの <code>Force01</code> です。</li>
+  <li>剣のケージをクリックします。パネルの 4 つのツールの下に、そのフィールドが <code>Wep01_L0_0_jnt · ボディ</code> という見出しで表示されます。その状態は<span class="ui">ダイナミック</span>、マテリアルは<span class="ui">重金属</span>で、1 つだけある形状は、28 点の<span class="ui">凸包</span>です。</li>
+  <li>ビューの何もない部分をクリックします。パネルには「何も選択されていません。」と表示され、設定全体について、プログラムがひとこと言っておくべきだと判断したことが並びます：「問題 (77)」。</li>
 </ol>
 <figure class="clip">
   <a href="../img/sword-physics-play.webp"><img src="../img/sword-physics.webp" width="1280" height="785" loading="lazy" alt="「セットアップ」モードの「物理」ワークスペース。静止ポーズの騎士を正面から見たところで、手足のそれぞれをワイヤーのカプセルが囲み、左手の横の剣をワイヤーのケージが囲み、地面には幅の広いワイヤーのドームがあり、パネルには問題が並んでいる。"></a>

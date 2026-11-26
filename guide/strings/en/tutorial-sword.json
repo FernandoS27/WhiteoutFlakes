@@ -139,9 +139,9 @@
 
   "h.physics": "11. What the sample's physics holds",
   "physics.p1": "Nothing is made or changed in this step. It is a look at what the next two steps run.",
-  "physics.1": "On the rail, choose {{UI:ribbon.mode.physics}}. It opens in {{UI:physics.mode.setup}} mode, with the model at rest. The knight wears a capsule on each part of its body, joined at the joints: a ragdoll. The sword has a cage of lines of its own, and the wide dome of thin lines beside it is a force field, <code>Force01</code>.",
-  "physics.2": "Click the sword's cage, then the panel's {{UI:physics.tab.edit}} tab. It reads <code>Wep01_L0_0_jnt · body</code>. Its state is {{UI:physics.state.dynamic}}, its material is {{UI:physics.material.0}}, and its one shape is a {{UI:physics.shape.hull}} of 28 points.",
-  "physics.3": "Click an empty part of the view. The tab says \"{{UIT:physics.inspector.none}}\" and lists what the program finds worth a word about the whole setup: \"Problems (77)\".",
+  "physics.1": "On the rail, choose {{UI:ribbon.mode.physics}}. It opens in {{UI:physics.mode.rig}} mode, with the model at rest. The knight wears a capsule on each part of its body, joined at the joints: a ragdoll. The sword has a cage of lines of its own, and the wide dome of thin lines beside it is a force field, <code>Force01</code>.",
+  "physics.2": "Click the sword's cage. The panel shows its fields under the four tools, headed <code>Wep01_L0_0_jnt · body</code>. Its state is {{UI:physics.state.dynamic}}, its material is {{UI:physics.material.0}}, and its one shape is a {{UI:physics.shape.hull}} of 28 points.",
+  "physics.3": "Click an empty part of the view. The panel says \"{{UIT:physics.inspector.none}}\" and lists what the program finds worth a word about the whole setup: \"Problems (77)\".",
   "alt.physics": "Physics in Set up mode: the knight at rest from the front with a wire capsule round each limb, a wire cage round the sword beside its left hand, a wide wire dome on the ground, and the panel listing problems.",
   "fig.physics": "{{UI:ribbon.mode.physics}}, the sword's body, and the list.",
   "alt.body": "The Edit tab on the sword's body: the name Wep01_L0_0_jnt and the word body; under State, Dynamic lit beside Follows animation, Static and Inherit; under Material, Metal Heavy with a density of 4000, friction 0.50 and bounce 0.10; Mass 45.8M; and under Shapes, 1 Convex hull of 28 points.",

@@ -26,7 +26,7 @@
   "h.select": "선택하기",
   "select.p1": "뷰에서 클릭하면 포인터 아래에 있는 것이 선택되고 나머지는 모두 선택에서 풀립니다. 드래그하면 상자가 그려지고 상자에 닿은 것이 모두 선택됩니다. 일부만 안에 들어온 것도 포함됩니다. <kbd>Shift</kbd>는 선택에 추가합니다. <kbd>Ctrl</kbd>은 전환하거나 빼며, 정확한 동작은 작업 공간마다 조금씩 다릅니다. 각 작업 공간은 자기 규칙을 패널 맨 위나 뷰 아래쪽의 힌트 줄에 풀어 적어 둡니다.",
   "select.p2": "여러 개를 선택했을 때는 그중 하나가 <strong>기본</strong> 항목이며, 대개 마지막에 고른 것입니다. 대상이 하나여야 하는 명령은 이것을 씁니다. 다른 메시들이 병합되어 들어가는 메시, 가중치를 받는 본이 그런 대상입니다.",
-  "select.p3": "{{UI:ribbon.mode.mesh}}, {{UI:ribbon.mode.uv}}, {{UI:ribbon.mode.normals}}, {{UI:ribbon.mode.skin}}, {{UI:ribbon.mode.physics}}는 둘 이상의 수준에서 선택합니다. 메시 전체나 그 정점, 모서리, 폴리곤, 또는 본이나 그 위의 바디 같은 식입니다. 숫자 키 {{KEY:level_1}}부터 {{KEY:level_4}}까지가 수준을 바꾸고, 리본의 첫 번째 그룹이 어느 수준이 켜져 있는지 보여 줍니다.",
+  "select.p3": "{{UI:ribbon.mode.mesh}}, {{UI:ribbon.mode.uv}}, {{UI:ribbon.mode.normals}}, {{UI:ribbon.mode.skin}}, {{UI:ribbon.mode.physics}}는 둘 이상의 수준에서 선택합니다. 메시 전체나 그 정점, 모서리, 폴리곤, 또는 본이나 그 위의 바디 같은 식입니다. 숫자 키 {{KEY:level_1}}부터 {{KEY:level_4}}까지가 수준을 바꾸고, 리본의 첫 번째 그룹이 어느 수준이 켜져 있는지 보여 줍니다. {{UI:ribbon.mode.physics}}에서 모드가 {{UI:physics.mode.cloth}}일 때는 같은 키가 대신 그 네 단계를 엽니다.",
 
   "h.gizmo": "이동, 회전, 스케일",
   "gizmo.p1": "움직일 수 있는 선택에는 기즈모가 붙으며, 그 핸들 하나를 드래그하면 선택이 이동하거나 회전하거나 크기가 바뀝니다. 리본의 {{UI:ribbon.group.transform}} 그룹에 있는 {{UI:edit.move}}({{KEY:move}}), {{UI:edit.rotate}}({{KEY:rotate}}), {{UI:edit.scale}}({{KEY:scale}})이 셋 중 어느 것을 할지 고릅니다. 모든 작업 공간에 셋이 다 있는 것은 아닙니다.",

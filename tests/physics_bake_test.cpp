@@ -20,6 +20,8 @@
 #include "io/file_content_provider.h"
 #include "io/wem/wem_export.h"
 #include "io/wem/wem_import.h"
+#include "edit/physics_game_line.h"
+#include "physics_humanoid.h"
 #include "physics_warrior.h"
 
 #include <whiteout/models/cross/m2_wc3_sequences.h>
@@ -2137,4 +2139,74 @@ TEST_CASE("a key set on a baked clip stays through the next bake, and holds unti
     CHECK(std::memcmp(track(move)->values.data() + sizeof grip, &grip, sizeof grip) == 0);
     CHECK(std::abs(track(move)->times[1] - static_cast<f32>(own) * run.dt) < 1e-4f);
     CHECK(track(move)->times[2] == death.duration);
+}
+
+// ---- G-M6 (EDIT_MODE_PHYSICS_MODES_PLAN.md §10): In the game ----------------
+
+TEST_CASE("G-M6 In the game counts what simulates and its bakes, or when each body goes and what the export drops",
+          "[physics][bake][modes]") {
+    // The humanoid's ragdoll On death, its last body a tail of its own that
+    // runs Always; Stand, Walk and Death.
+    const auto make = [] {
+        Document document = physics_fixture::Humanoid();
+        REQUIRE_FALSE(flakes::edit::RagdollFromRig(document, 0, "Ragdoll", nullptr).empty());
+        PhysicsSet& physics = document.models[0].physics;
+        physics.rigs.front().start = RigStart::OnDeath;
+        PhysicsRig tail;
+        tail.id = physics.allocateId();
+        tail.name = "Tail";
+        tail.start = RigStart::Always;
+        tail.bodies = {physics.rigs.front().bodies.back()};
+        physics.rigs.front().bodies.pop_back();
+        physics.rigs.push_back(tail);
+        for (const char* name : {"Stand", "Walk", "Death"}) {
+            Clip clip;
+            clip.name = name;
+            clip.model = 0;
+            clip.duration = 1.0f;
+            document.clips.push_back(clip);
+        }
+        return document;
+    };
+    const auto bake = [](Document& document, u32 clip) {
+        document.clips[clip].physics.emplace().baked.emplace();
+        document.clips[clip].physics->baked->inputs = BakeInputs(document, clip);
+    };
+    // Warcraft III: the tail swings in all three, the ragdoll falls in Death.
+    Document document = make();
+    flakes::edit::GameLine line = flakes::edit::GameLineOf(document, 0, ProfileId::Wc3Reforged);
+    CHECK(line.simulated == 3);
+    CHECK(line.baked == 0);
+    bake(document, 2);
+    line = flakes::edit::GameLineOf(document, 0, ProfileId::Wc3Reforged);
+    CHECK(line.baked == 1);
+    CHECK(line.inDate == 1);
+    // An edit to what the bake read makes it old.
+    document.models[0].physics.bodies.front().linearDamping += 1.0f;
+    line = flakes::edit::GameLineOf(document, 0, ProfileId::Wc3Reforged);
+    CHECK(line.baked == 1);
+    CHECK(line.inDate == 0);
+    for (u32 clip = 0; clip < 3; ++clip)
+        bake(document, clip);
+    line = flakes::edit::GameLineOf(document, 0, ProfileId::Wc3Reforged);
+    CHECK(line.simulated == 3);
+    CHECK(line.baked == 3);
+    CHECK(line.inDate == 3);
+
+    // StarCraft II: the tail on from the start, the ragdoll let go in Death.
+    Document sc2 = make();
+    sc2.declare(ProfileId::Sc2);
+    sc2.defaultProfile = ProfileId::Sc2;
+    const u32 bodies = static_cast<u32>(sc2.models[0].physics.bodies.size());
+    line = flakes::edit::GameLineOf(sc2, 0, ProfileId::Sc2);
+    CHECK(line.onFromStart == 1);
+    CHECK(line.letGoInDeath >= 1);
+    CHECK(line.onFromStart + line.letGoInDeath + line.neverOn == bodies);
+    // A ragdoll no clip moves is left out of the export, and named.
+    const u32 tail = sc2.models[0].physics.rigs.back().id;
+    sc2.models[0].physics.rigs.back().start = RigStart::Never;
+    line = flakes::edit::GameLineOf(sc2, 0, ProfileId::Sc2);
+    CHECK(std::any_of(line.exportChanges.begin(), line.exportChanges.end(), [&](const flakes::edit::GameLine::Change& c) {
+        return c.code == DiagCode::PhysicsRigDropped && c.record == tail;
+    }));
 }

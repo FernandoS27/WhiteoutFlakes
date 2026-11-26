@@ -340,30 +340,32 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
     }
 
     // Each ragdoll: a member no joint holds but its root, and two members no
-    // joint joins that overlap at rest.
-    for (const wem::PhysicsRig& rig : physics.rigs) {
+    // joint joins that overlap at rest. Under StarCraft II the bodies no
+    // ragdoll holds are one group more (EDIT_MODE_PHYSICS_MODES_REDESIGN.md
+    // §5.6): each switches itself, and still meets the others.
+    const auto group = [&](std::span<const u32> ids, const wem::PhysicsRig* rig) {
         std::vector<const wem::PhysicsBody*> members;
-        for (const u32 id : rig.bodies)
+        for (const u32 id : ids)
             if (const wem::PhysicsBody* body = physics.body(id); body != nullptr && !body->shapes.empty())
                 members.push_back(body);
         if (members.size() < 2)
-            continue;
+            return;
         const auto root = std::min_element(members.begin(), members.end(), [&](auto* x, auto* y) {
             return DepthOf(owner.nodes, x->node) < DepthOf(owner.nodes, y->node);
         });
         // A fracture's pieces are joined by nothing, and touch by design.
-        const bool fracture = rig.fracture.has_value();
+        const bool fracture = rig != nullptr && rig->fracture.has_value();
         // Pieces that kept their skin were hulled as they stand at the start
         // (EDIT_MODE_FRACTURE_NEXT_DESIGN.md §12.3): that is where they are
         // compared, not at rest, where each hull is its own bone's.
         wem::Pose started;
         bool posed = false;
-        if (fracture && rig.fracture->cutSkeleton) {
-            const u32 clip = FractureStartClip(document, model, static_cast<u32>(&rig - physics.rigs.data()));
+        if (fracture && rig->fracture->cutSkeleton) {
+            const u32 clip = FractureStartClip(document, model, static_cast<u32>(rig - physics.rigs.data()));
             if (clip < document.clips.size()) {
                 wem::Mix mix;
                 mix.plays = {wem::Play{clip,
-                                       std::clamp(rig.fracture->at, 0.017f, std::max(document.clips[clip].duration, 0.017f)),
+                                       std::clamp(rig->fracture->at, 0.017f, std::max(document.clips[clip].duration, 0.017f)),
                                        1.0f, false}};
                 wem::Animator(document, model).evaluate(mix, started);
                 posed = true;
@@ -397,6 +399,15 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
                         NameOf(owner, members[i]->id) + ", " + NameOf(owner, members[j]->id),
                         {{Kind::Body, members[i]->id}, {Kind::Body, members[j]->id}}, ProblemFix::ClearOverlaps);
             }
+    };
+    for (const wem::PhysicsRig& rig : physics.rigs)
+        group(rig.bodies, &rig);
+    if (game == wem::Game::StarCraft) {
+        std::vector<u32> loose;
+        for (const wem::PhysicsBody& body : physics.bodies)
+            if (SwitchesItself(physics, body, game))
+                loose.push_back(body.id);
+        group(loose, nullptr);
     }
 
     // The bake's (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §12).
@@ -823,6 +834,86 @@ std::vector<PhysicsPick> ProblemPicks(std::span<const PhysicsProblem> problems) 
             if (std::find(picks.begin(), picks.end(), pick) == picks.end())
                 picks.push_back(pick);
     return picks;
+}
+
+ProblemArea AreaOf(ProblemKind kind) {
+    using K = ProblemKind;
+    switch (kind) {
+    case K::FramesDisagree:
+    case K::PivotOutside:
+    case K::MassRatio:
+    case K::Overlap:
+    case K::Unjoined:
+    case K::DeathPastLimit:
+    case K::NoMass:
+    case K::Needle:
+    case K::HingeFree:
+    case K::NotFirstBody:
+    case K::TwoHolders:
+    case K::NoSc2Material:
+    case K::Target:
+    case K::Validate:
+        return ProblemArea::Rigid;
+    case K::ClothUnpinned:
+    case K::ClothOutOfReach:
+    case K::ColliderInCage:
+    case K::ColliderShrinks:
+    case K::ClothOverParticles:
+    case K::ClothPalette:
+    case K::ClothFitsWorse:
+    case K::ClothBoneOutside:
+    case K::ClothFloorSc2:
+        return ProblemArea::Cloth;
+    case K::MixedDeathRig:
+    case K::LooseDynamic:
+    case K::StartsInside:
+    case K::CarriedUndone:
+    case K::ChainBroken:
+    case K::NotBaked:
+    case K::OutOfDate:
+    case K::BakedEdited:
+    case K::GlobalLoopNode:
+    case K::ConstraintNode:
+    case K::StageNamesRig:
+    case K::TargetSwitches:
+    case K::GoesToUnbaked:
+    case K::NotSettled:
+    case K::FractureUnbaked:
+    case K::FractureMovingAtEnd:
+    case K::FractureTooManyBones:
+    case K::FractureWowLive:
+    case K::SoftAllOrNone:
+    case K::SoftReach:
+    case K::SoftLanesProfile:
+    case K::SoftClassicShares:
+    case K::SoftPalette:
+    case K::SoftClassicGroups:
+    case K::SoftTooManyBones:
+    case K::SoftFlat:
+    case K::SoftThinPlace:
+    case K::SoftWaveDetail:
+    case K::SoftUnbaked:
+    case K::SoftKeysChanged:
+    case K::SoftFollows:
+    case K::SoftPushLimited:
+    case K::SoftMovingAtEnd:
+    case K::SoftAndSpring:
+    case K::SoftParentless:
+    case K::SoftContactNone:
+    case K::SoftContactDetail:
+    case K::SoftPlaceShared:
+    case K::SoftLumpOnBone:
+    case K::SoftBoneStaged:
+        return ProblemArea::Bake;
+    case K::Count:
+        break;
+    }
+    return ProblemArea::Count;
+}
+
+u32 CountIn(std::span<const PhysicsProblem> problems, ProblemArea area) {
+    return static_cast<u32>(std::count_if(problems.begin(), problems.end(),
+                                          [&](const PhysicsProblem& row) { return AreaOf(row.kind) == area; }));
 }
 
 const char* ProblemKindKey(ProblemKind kind) {

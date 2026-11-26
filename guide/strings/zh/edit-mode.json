@@ -26,7 +26,7 @@
   "h.select": "选择",
   "select.p1": "在视图中单击，选中指针下的东西，并放开其他一切。拖动会画出一个框，选中框碰到的所有东西，只有一部分落在框内的也算。<kbd>Shift</kbd> 把东西加入已选内容。<kbd>Ctrl</kbd> 切换或移除，具体怎样，各工作区之间略有不同。每个工作区都把自己的规则写在一条提示行里，位于面板顶部或视图底边。",
   "select.p2": "选中多个东西时，其中一个是<strong>主对象</strong>，通常是最后选的那个。需要单一目标的命令就用它：其他网格合并进去的那个网格，得到权重的那根骨骼。",
-  "select.p3": "{{UI:ribbon.mode.mesh}}、{{UI:ribbon.mode.uv}}、{{UI:ribbon.mode.normals}}、{{UI:ribbon.mode.skin}}和{{UI:ribbon.mode.physics}}可以在不止一个层级上选择：整个网格，或网格的顶点、边和多边形；一根骨骼，或骨骼上的刚体。数字键 {{KEY:level_1}} 到 {{KEY:level_4}} 切换层级，功能区的第一个组显示当前是哪一个。",
+  "select.p3": "{{UI:ribbon.mode.mesh}}、{{UI:ribbon.mode.uv}}、{{UI:ribbon.mode.normals}}、{{UI:ribbon.mode.skin}}和{{UI:ribbon.mode.physics}}可以在不止一个层级上选择：整个网格，或网格的顶点、边和多边形；一根骨骼，或骨骼上的刚体。数字键 {{KEY:level_1}} 到 {{KEY:level_4}} 切换层级，功能区的第一个组显示当前是哪一个。在{{UI:ribbon.mode.physics}}中，当模式为{{UI:physics.mode.cloth}}时，同样的键改为展开它的四个步骤。",
 
   "h.gizmo": "移动、旋转和缩放",
   "gizmo.p1": "可以移动的选择上会带有一个操控器，拖动它的某个手柄，就能移动、旋转或缩放所选内容。功能区{{UI:ribbon.group.transform}}组里的{{UI:edit.move}}（{{KEY:move}}）、{{UI:edit.rotate}}（{{KEY:rotate}}）和{{UI:edit.scale}}（{{KEY:scale}}）用来选择是哪一种。并非每个工作区三种都有。",

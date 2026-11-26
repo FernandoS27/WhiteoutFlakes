@@ -47,6 +47,8 @@
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
 #include "edit/node_filter.h"
+#include "edit/physics_click.h"
+#include "edit/physics_modes.h"
 #include "edit/physics_tune.h"
 #include "edit/pose_stage_edits.h"
 #include "edit/profile_edits.h"
@@ -89,8 +91,10 @@
 #include <whiteout/models/wem/anim/rests.h>
 #include <whiteout/models/wem/physics/bake.h>
 
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <thread>
 #include <algorithm>
 #include <limits>
 #include <cctype>
@@ -208,6 +212,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       materialPanel_(ctx_, curveEditor_, elementOverlay_),
       animationPanel_(ctx_, keyProperties_, curveEditor_),
       animationTimeline_(ctx_, animationManager_, keyProperties_), layerStrip_(ctx_), softStrip_(ctx_), physicsTimeline_(ctx_),
+      physicsTestRow_(ctx_, physicsRibbon_),
       meshPanel_(ctx_, meshOverlay_, elementOverlay_, curveEditor_), skinPanel_(ctx_, skinOverlay_),
       poseStrip_(ctx_, skinOverlay_), transformBar_(ctx_, elementOverlay_), profilePanel_(ctx_), workshopPanel_(ctx_, softOverlay_),
       effectStage_(app), effectOverlay_(ctx_, effectStage_), effectPanel_(ctx_, effectStage_, nodeInspector_, effectOverlay_.Report()), effectRibbon_(ctx_, effectStage_, effectPanel_),
@@ -221,6 +226,8 @@ ViewerUI::ViewerUI(ViewerApp& app)
     NFD::Init();
     // The physics ribbon's ▾ menus are the wheel's rings, which exists after it.
     physicsRibbon_.SetMenus(physicsWheel_);
+    physicsRibbon_.SetRig(physicsPanel_.Rig());
+    physicsRibbon_.SetCloth(physicsPanel_.Cloth());
 }
 
 void ViewerUI::BuildFrame() {
@@ -279,6 +286,7 @@ void ViewerUI::BuildFrame() {
     layerStrip_.Build();
     softStrip_.Build();
     physicsTimeline_.Build();
+    physicsTestRow_.Build();
     viewportMenu_.Build();
     // The cube turns the free camera, so it goes while the view is a model
     // camera's: a click would move a view nobody is looking through.
@@ -435,6 +443,7 @@ void ViewerUI::BuildFrame() {
         physicsOverlay_.BlockForFrame();
     physicsOverlay_.Build();
     physicsWheel_.Build();
+    physicsOverlay_.BuildStatus();
     // The Workshop's Scene Merger, alone in its workspace.
     sceneMergeOverlay_.Build();
     // And its Portrait Maker, which takes the camera the frame renders with.
@@ -825,8 +834,12 @@ void ViewerUI::HandleShortcuts() {
         else if (state.workspace == Workspace::Mesh && session->Level() == edit::MeshLevel::Mesh)
             meshPanel_.RequestDelete(); // the selected MESHES, after the question (§7.5)
         // In Simulate, Delete takes spans, never a record (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §5.3).
-        else if (state.workspace == Workspace::Physics && session->PhysicsView().simulate)
+        else if (state.workspace == Workspace::Physics &&
+                 session->PhysicsView().mode == edit::PhysicsMode::Simulate)
             physicsTimeline_.DeleteSelected();
+        // The Test edits nothing by gesture (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §4).
+        else if (state.workspace == Workspace::Physics && session->PhysicsView().mode == edit::PhysicsMode::Test)
+            ran = false;
         else if (state.workspace == Workspace::Physics)
             physicsRibbon_.Delete();
         else if (state.workspace == Workspace::Effects && effectStage_.Effect() < session->Nodes()->size()) {
@@ -943,15 +956,51 @@ void ViewerUI::HandleShortcuts() {
                 tools.chainLength = std::max(tools.chainLength, edit::kChainLengthMin + 1) - 1;
         }
     }
-    // The Physics workspace's (WEM_PHYSICS_DESIGN.md §9): the gizmo's three,
-    // the preview's transport, and its own verbs.
+    // The Physics workspace's (WEM_PHYSICS_DESIGN.md §9): the mode, the gizmo's
+    // three, the preview's transport, and each mode's own verbs
+    // (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §9).
     if (editing && state.workspace == Workspace::Physics) {
         edit::TransformOptions& tools = session->Gizmo();
         edit::PhysicsViewOptions& view = session->PhysicsView();
+        using Mode = edit::PhysicsMode;
+        constexpr std::pair<Hotkey, Mode> kModes[] = {
+            {Hotkey::PhysicsModeRig, Mode::Rig},
+            {Hotkey::PhysicsModeCloth, Mode::Cloth},
+            {Hotkey::PhysicsModeTest, Mode::Test},
+            {Hotkey::PhysicsModeSimulate, Mode::Simulate},
+        };
+        for (const auto& [hotkey, mode] : kModes)
+            if (Pressed(hotkey)) {
+                ctx_.app.Edit().SetPhysicsMode(mode);
+                return;
+            }
+        const bool rig = view.mode == Mode::Rig;
+        const bool cloth = view.mode == Mode::Cloth;
         bool ran = true;
-        // Simulate: the strip's transport; Set up's verbs are inactive
+        // In Cloth 1-4 open its steps (EDIT_MODE_PHYSICS_MODES_REDESIGN.md
+        // §6.3); elsewhere they are the pick filter's.
+        const auto stepKey = [&]() -> std::optional<edit::ClothStep> {
+            constexpr std::pair<Hotkey, edit::ClothStep> kSteps[] = {
+                {Hotkey::Level1, edit::ClothStep::Faces},
+                {Hotkey::Level2, edit::ClothStep::Hang},
+                {Hotkey::Level3, edit::ClothStep::Collide},
+                {Hotkey::Level4, edit::ClothStep::Feel},
+            };
+            for (const auto& [hotkey, step] : kSteps)
+                if (Pressed(hotkey))
+                    return step;
+            return std::nullopt;
+        };
+        // P and Shift+P turn a brush on without changing the step; from Faces,
+        // whose own brush chooses faces, they open Hang (§6.4).
+        const auto brush = [&](bool pin) {
+            if (view.clothStep == edit::ClothStep::Faces)
+                physicsPanel_.Cloth().OpenStep(*session, edit::ClothStep::Hang);
+            physicsRibbon_.ToggleBrush(pin);
+        };
+        // Simulate: the strip's transport; the other modes' verbs are inactive
         // (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3.1, §5.5).
-        if (view.simulate) {
+        if (view.mode == Mode::Simulate) {
             if (Pressed(Hotkey::PlayPause))
                 physicsTimeline_.TogglePlay();
             else if (Pressed(Hotkey::GoToStart))
@@ -972,60 +1021,78 @@ void ViewerUI::HandleShortcuts() {
                 session->PhysicsPicks().Clear();
             else
                 ran = HandlePhysicsSelectKeys(*session, asking);
-        } else if (Pressed(Hotkey::Move))
+        } else if ((rig || cloth) && Pressed(Hotkey::Move))
             tools.tool = edit::TransformTool::Move;
-        else if (Pressed(Hotkey::Rotate))
+        else if ((rig || cloth) && Pressed(Hotkey::Rotate))
             tools.tool = edit::TransformTool::Rotate;
-        else if (Pressed(Hotkey::Scale))
+        else if ((rig || cloth) && Pressed(Hotkey::Scale))
             tools.tool = edit::TransformTool::Scale;
+        // The Test plays in Rig, Cloth and Test alike (§7.3).
         else if (Pressed(Hotkey::PlayPause))
             physicsRibbon_.TogglePreview();
         else if (Pressed(Hotkey::GoToStart))
             physicsRibbon_.ResetPreview();
-        else if (Pressed(Hotkey::PhysicsAddBody))
+        else if (rig && Pressed(Hotkey::PhysicsAddBody))
             physicsRibbon_.AddBodies();
-        else if (Pressed(Hotkey::PhysicsRagdoll))
+        else if (rig && Pressed(Hotkey::PhysicsRagdoll))
             physicsRibbon_.Ragdoll();
-        else if (Pressed(Hotkey::PhysicsAddCollider))
-            physicsRibbon_.AddColliders();
-        else if (Pressed(Hotkey::PhysicsFit))
+        else if (const std::optional<edit::ClothStep> step = cloth ? stepKey() : std::nullopt; step)
+            physicsPanel_.Cloth().OpenStep(*session, *step);
+        // `C` opens Collide with *Fit on click* armed: Cloth has no bone to
+        // pick first (§6.4).
+        else if (cloth && Pressed(Hotkey::PhysicsAddCollider)) {
+            physicsPanel_.Cloth().OpenStep(*session, edit::ClothStep::Collide);
+            physicsOverlay_.Create().Disarm();
+            edit::ArmClothClick(view, edit::ClothClick::FitOnClick);
+        }
+        else if (rig && Pressed(Hotkey::PhysicsFit))
             physicsRibbon_.Fit();
-        else if (Pressed(Hotkey::PhysicsMirror))
+        else if (rig && Pressed(Hotkey::PhysicsMirror))
             physicsRibbon_.Mirror();
-        else if (Pressed(Hotkey::PhysicsPinBrush))
-            physicsRibbon_.ToggleBrush(true);
-        else if (Pressed(Hotkey::PhysicsFreeBrush))
-            physicsRibbon_.ToggleBrush(false);
-        else if (Pressed(Hotkey::PhysicsConnect))
+        else if (cloth && Pressed(Hotkey::PhysicsPinBrush))
+            brush(true);
+        else if (cloth && Pressed(Hotkey::PhysicsFreeBrush))
+            brush(false);
+        else if (rig && Pressed(Hotkey::PhysicsConnect))
             physicsRibbon_.Connect();
-        else if (Pressed(Hotkey::PhysicsGrow))
+        else if (rig && Pressed(Hotkey::PhysicsGrow))
             physicsRibbon_.Scale(true);
-        else if (Pressed(Hotkey::PhysicsShrink))
+        else if (rig && Pressed(Hotkey::PhysicsShrink))
             physicsRibbon_.Scale(false);
-        else if (Pressed(Hotkey::PhysicsSymmetric))
+        else if (rig && Pressed(Hotkey::PhysicsSymmetric))
             view.symmetric = !view.symmetric;
+        else if (rig && Pressed(Hotkey::PhysicsAnchor))
+            physicsPanel_.AnchorPicked(*session);
         // Ctrl+L locks what is picked, or unlocks it when all of it is (R§8.7).
-        else if (Pressed(Hotkey::PhysicsLock)) {
+        else if (rig && Pressed(Hotkey::PhysicsLock)) {
             const wem::Model& model = session->Document().models[session->ModelIndex()];
             const std::vector<u32> records =
                 edit::Resolve(model, session->PhysicsPicks(), edit::PhysicsNeed::Records).ids;
             session->Commit(edit::SetLocked(session->Document(), session->ModelIndex(), records,
                                             !edit::AllLocked(model.physics, records)));
         }
-        // Enter makes the chosen faces a cloth, else finishes the Create
-        // tool's step in hand, else applies the Ragdoll tab (R§8.1).
-        else if (Pressed(Hotkey::Apply) && view.chooseFaces)
+        // Enter makes the chosen faces a cloth in Cloth; in Rig it finishes
+        // the Create tool's step in hand, else applies the Ragdoll tab (R§8.1).
+        else if (cloth && Pressed(Hotkey::Apply) && view.chooseFaces)
             physicsRibbon_.MakeCloth();
-        else if (Pressed(Hotkey::Apply) && physicsOverlay_.Create().Pending())
+        else if (rig && Pressed(Hotkey::Apply) && physicsOverlay_.Create().Pending())
             physicsOverlay_.Create().Finish();
-        else if (Pressed(Hotkey::Apply) && physicsPanel_.RagdollShowing())
+        else if (rig && Pressed(Hotkey::Apply) && physicsPanel_.RagdollShowing())
             physicsPanel_.ApplyRagdoll();
-        // Escape puts the Create tool down first, then the brush, then the picks.
-        else if (Pressed(Hotkey::Cancel) && view.chooseFaces) {
+        // Escape puts the tool in hand down first, then the brush, then the
+        // picks; in Cloth *By bone*, *Fit on click*, *From bodies* and *Draw*
+        // before *Choose faces*.
+        else if (cloth && Pressed(Hotkey::Cancel) &&
+                 (view.byBone || view.fitOnClick || view.fromBodies || physicsOverlay_.Create().Armed())) {
+            view.byBone = view.fitOnClick = view.fromBodies = false;
+            physicsOverlay_.Create().Disarm();
+        } else if (cloth && Pressed(Hotkey::Cancel) && view.chooseFaces) {
             view.chooseFaces = false;
             physicsOverlay_.Faces().Cancel();
-        } else if (Pressed(Hotkey::Cancel) && physicsOverlay_.Create().Armed())
+        } else if (rig && Pressed(Hotkey::Cancel) && physicsOverlay_.Create().Armed())
             physicsOverlay_.Create().Disarm();
+        else if (rig && Pressed(Hotkey::Cancel) && physicsPanel_.Rig().Lit() == edit::PhysicsTool::Auto)
+            physicsPanel_.Rig().LightAuto(false);
         else if (Pressed(Hotkey::Cancel) && view.brush != edit::PhysicsViewOptions::Brush::None)
             view.brush = edit::PhysicsViewOptions::Brush::None;
         else if (Pressed(Hotkey::Cancel) && !session->PhysicsPicks().Empty())
@@ -3618,9 +3685,14 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         return OpenSkinForShot(panel);
     if (panel.rfind("edit-profiles", 0) == 0)
         return OpenProfilesForShot(panel);
-    // The Physics workspace (WEM_PHYSICS_DESIGN.md §9, G-E).
-    if (panel.rfind("edit-physics", 0) == 0)
-        return OpenPhysicsForShot(panel);
+    // The Physics workspace (WEM_PHYSICS_DESIGN.md §9, G-E). *In the game* comes
+    // from a worker: a shot waits for it, so its panel never depends on timing.
+    if (panel.rfind("edit-physics", 0) == 0) {
+        const bool opened = OpenPhysicsForShot(panel);
+        while (opened && ctx_.app.Edit().Session() != nullptr && !ctx_.app.Edit().PhysicsGameLine().current)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return opened;
+    }
     if (panel.rfind("edit-uv", 0) == 0)
         return OpenUvForShot(panel);
     if (panel.rfind("edit-tvanim", 0) == 0)
@@ -4744,7 +4816,7 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
         if (std::getenv("WDX_SOFT_SIMULATE") != nullptr && ws.soft.clip != ~0u) {
             const u32 clip = ws.soft.clip;
             app.Edit().SetWorkspace(Workspace::Physics);
-            app.Edit().SetPhysicsSimulate(true);
+            app.Edit().SetPhysicsMode(edit::PhysicsMode::Simulate);
             app.Edit().SetSimulateClip(clip);
         }
         return true;
@@ -5102,8 +5174,71 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
     if (!session)
         return false;
     const wem::PhysicsSet& physics = session->Document().models[session->ModelIndex()].physics;
+    // Each shot in the mode its controls are in (EDIT_MODE_PHYSICS_MODES_PLAN.md
+    // M0); a Simulate shot enters Simulate where it is set up, below.
+    const auto starts = [&](std::string_view prefix) { return panel.rfind(prefix, 0) == 0; };
+    if (starts("edit-physics-cloth") || panel == "edit-physics-mode-cloth")
+        app.Edit().SetPhysicsMode(edit::PhysicsMode::Cloth);
+    else if ((starts("edit-physics-test-") && panel != "edit-physics-test-row") || panel == "edit-physics-preview" ||
+             panel == "edit-physics-rest" || panel == "edit-physics-constraint-test" ||
+             panel == "edit-physics-wheel-test" || panel == "edit-physics-mode-test")
+        app.Edit().SetPhysicsMode(edit::PhysicsMode::Test);
     if (panel == "edit-physics")
         return true;
+    if (panel == "edit-physics-rig-tool" || panel == "edit-physics-rig-anchor") {
+        // Rig (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5): -tool, the ragdoll from
+        // the rig, Body lit and a shin picked, its handles and its holder's;
+        // -anchor, a thigh made alone in a new ragdoll that starts always,
+        // offering its anchor.
+        const wem::Model& model = session->Document().models[session->ModelIndex()];
+        const auto leg = [&](wem::RigRole role) {
+            for (u32 n = 0; n < model.nodes.size(); ++n)
+                if (model.nodes.nodes[n].rig.role == role && model.nodes.nodes[n].rig.limb == wem::RigLimb::Leg)
+                    return n;
+            return wem::kInvalidNode;
+        };
+        if (panel == "edit-physics-rig-tool") {
+            physicsRibbon_.Ragdoll();
+            const u32 shin = leg(wem::RigRole::Lower);
+            const wem::PhysicsBody* body = shin < model.nodes.size() ? physics.firstBodyOn(shin) : nullptr;
+            if (body == nullptr)
+                return false;
+            session->PhysicsPicks().Set({edit::PhysicsPick::Kind::Body, body->id});
+            physicsOverlay_.Create().ArmBody(wem::PhysicsShapeKind::Capsule, session->PhysicsView());
+            return true;
+        }
+        const u32 thigh = leg(wem::RigRole::Upper);
+        if (thigh == wem::kInvalidNode)
+            return false;
+        session->PhysicsView().join =
+            edit::PhysicsJoinTarget{edit::PhysicsJoinTarget::Kind::NewRagdoll, 0, wem::RigStart::Always};
+        session->PhysicsPicks().Set({edit::PhysicsPick::Kind::Bone, thigh});
+        physicsRibbon_.AddBodies();
+        return physics.firstBodyOn(thigh) != nullptr;
+    }
+    if (starts("edit-physics-mode-") || panel == "edit-physics-test-row") {
+        // Each mode on the ragdoll made from the rig, nothing picked: its ribbon
+        // groups and its panel; Test's with a Report of two seconds, waited for.
+        // -test-row: Rig, the row playing the first animation as it has them.
+        physicsRibbon_.Ragdoll();
+        session->PhysicsPicks().Clear();
+        if (panel == "edit-physics-mode-test") {
+            app.Edit().MeasurePhysicsTest(2.0f);
+            while (app.Edit().PhysicsTestReport().running)
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        if (panel == "edit-physics-test-row") {
+            edit::PhysicsTestOptions& test = session->PhysicsView().test;
+            for (u32 c = 0; c < session->Document().clips.size() && test.start != edit::PhysicsTestOptions::Start::Clip; ++c)
+                if (session->Document().clips[c].model == session->ModelIndex()) {
+                    test.start = edit::PhysicsTestOptions::Start::Clip;
+                    test.clip = c;
+                }
+            test.ragdolls = edit::PhysicsTestOptions::Ragdolls::AsAnimated;
+            app.Edit().SetPhysicsPreview(true);
+        }
+        return !physics.rigs.empty();
+    }
     // Simulate (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3): the ragdoll, its first
     // body picked, over the first Death clip, which drops it On death; with
     // none (Kael'thas has none), over the first clip played once, the ragdoll
@@ -5116,7 +5251,7 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
             for (const u32 c : edit::ListTimelineClips(document, session->ModelIndex()).animations) {
                 if (document.clips[c].name.rfind(named, 0) != 0)
                     continue;
-                app.Edit().SetPhysicsSimulate(true);
+                app.Edit().SetPhysicsMode(edit::PhysicsMode::Simulate);
                 app.Edit().SetSimulateClip(c);
                 physicsPanel_.ShowTab(PhysicsPanel::Tab::Clip);
                 return true;
@@ -5140,7 +5275,7 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
             rig.start = wem::RigStart::Always;
             session->Commit(edit::SetRig(session->Document(), session->ModelIndex(), rig));
         }
-        app.Edit().SetPhysicsSimulate(true);
+        app.Edit().SetPhysicsMode(edit::PhysicsMode::Simulate);
         app.Edit().SetSimulateClip(death != wem::kInvalidIndex ? death : once);
         session->PhysicsPicks().Set({edit::PhysicsPick::Kind::Body, physics.bodies.front().id});
         physicsPanel_.ShowTab(panel == "edit-physics-simulate" || panel == "edit-physics-simulate-keyed"
@@ -5154,7 +5289,8 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
         panel != "edit-physics-create-force" && panel != "edit-physics-test-wind" &&
         panel != "edit-physics-cloth-choose" && panel.rfind("edit-physics-wheel", 0) != 0)
         physicsPanel_.ShowTab(PhysicsPanel::Tab::Edit);
-    if (panel.rfind("edit-physics-wheel", 0) == 0 && panel != "edit-physics-wheel-test") {
+    if (panel.rfind("edit-physics-wheel", 0) == 0 && panel != "edit-physics-wheel-test" &&
+        panel != "edit-physics-wheel-cloth" && panel != "edit-physics-wheel-collider") {
         // A ragdoll, and the pick each ring opens on (R§9.3).
         physicsRibbon_.Ragdoll();
         const wem::Model& model = session->Document().models[session->ModelIndex()];
@@ -5252,7 +5388,7 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
                 walk = first;
             if (walk == wem::kInvalidIndex)
                 return false;
-            app.Edit().SetPhysicsSimulate(true);
+            app.Edit().SetPhysicsMode(edit::PhysicsMode::Simulate);
             app.Edit().SetSimulateClip(walk);
             session->PhysicsPicks().Set({edit::PhysicsPick::Kind::Cloth, physics.cloths.front().id});
             physicsPanel_.ShowTab(panel == "edit-physics-cloth-sim-clip" || panel == "edit-physics-cloth-baked"
@@ -5356,10 +5492,11 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
         return true;
     }
     if (panel == "edit-physics-world-menu") {
-        // Test ▸ World ▾, held open: the wind's and the blast's settings
-        // (R§25.4). At 1280 it opens out of the folded Test group.
+        // Test's World ▾, held open: the wind's and the blast's settings
+        // (R§25.4), out of its group should that fold.
+        app.Edit().SetPhysicsMode(edit::PhysicsMode::Test);
         session->PhysicsView().test.wind = true;
-        ui::HoldGroupOpen(i18n::tr("ribbon.group.physics_test"));
+        ui::HoldGroupOpen(i18n::tr("physics.test.world"));
         physicsRibbon_.HoldWorldOpenForShot();
         return true;
     }
@@ -5452,8 +5589,12 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
         session->Gizmo().tool = edit::TransformTool::Rotate;
         return true;
     }
-    if (panel == "edit-physics-cloth") {
-        // The first section that can be cloth, made cloth and left picked.
+    if (panel == "edit-physics-cloth" || starts("edit-physics-cloth-step-") || panel == "edit-physics-cloth-file" ||
+        panel == "edit-physics-wheel-cloth" || panel == "edit-physics-wheel-collider") {
+        // The first section that can be cloth, made cloth and left picked; a
+        // step shot opens its step (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §6.3),
+        // -file takes its recipe away as a shipped cape has none, and the
+        // wheel's two hold the cloth's ring, or a collider's, open.
         wem::Document& document = session->Document();
         const u32 index = session->ModelIndex();
         const wem::Model& model = document.models[index];
@@ -5465,7 +5606,42 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
                         session->PhysicsPicks().Set({edit::PhysicsPick::Kind::Cloth, made.front()});
                     break;
                 }
-        return !physics.cloths.empty();
+        if (physics.cloths.empty())
+            return false;
+        if (panel == "edit-physics-cloth")
+            return true;
+        app.Edit().SetPhysicsMode(edit::PhysicsMode::Cloth);
+        // A capsule on the bone the cloth hangs from, else the first bone below
+        // the root, for Collide's checklist and the collider's ring.
+        if (panel == "edit-physics-cloth-step-collide" || panel == "edit-physics-wheel-collider") {
+            u32 bone = edit::ClothCountsOf(model, physics.cloths.front()).hangsFrom;
+            for (u32 n = 0; bone >= model.nodes.size() && n < model.nodes.size(); ++n)
+                if (model.nodes.nodes[n].kind == wem::NodeKind::Bone && model.nodes.nodes[n].parent < model.nodes.size())
+                    bone = n;
+            std::vector<u32> made;
+            const u32 nodes[1] = {bone};
+            if (!session->Commit(edit::AddColliders(document, index, nodes, &made)) || made.empty())
+                return false;
+            if (panel == "edit-physics-wheel-collider")
+                session->PhysicsPicks().Set({edit::PhysicsPick::Kind::Collider, made.front()});
+        }
+        if (panel == "edit-physics-cloth-file") {
+            wem::Cloth shipped = physics.cloths.front();
+            shipped.recipe.reset();
+            session->Commit(edit::SetCloth(document, index, shipped));
+        }
+        constexpr std::pair<std::string_view, edit::ClothStep> kSteps[] = {
+            {"edit-physics-cloth-step-faces", edit::ClothStep::Faces},
+            {"edit-physics-cloth-step-hang", edit::ClothStep::Hang},
+            {"edit-physics-cloth-step-collide", edit::ClothStep::Collide},
+            {"edit-physics-cloth-step-feel", edit::ClothStep::Feel},
+        };
+        for (const auto& [name, step] : kSteps)
+            if (panel == name)
+                physicsPanel_.Cloth().OpenStep(*session, step);
+        if (starts("edit-physics-wheel-"))
+            physicsWheel_.HoldOpenForShot();
+        return true;
     }
     return false;
 }
@@ -6275,6 +6451,99 @@ std::optional<std::pair<std::string, ImVec2>> ViewerUI::SelectionScreenForShot()
     if (!tree || node >= tree->size() || !at)
         return std::nullopt;
     return std::pair{tree->nodes[node].name, *at};
+}
+
+std::optional<ImVec2> ViewerUI::BoneScreenForShot(std::string_view name, bool dot) const {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    const wem::NodeTree* tree = session ? session->Nodes() : nullptr;
+    for (u32 n = 0; tree && n < tree->size(); ++n) {
+        if (tree->nodes[n].name != name)
+            continue;
+        if (dot)
+            return physicsOverlay_.NodeScreenForShot(n);
+        // A click is on the skin: the middle of the bone's own cloud, at rest.
+        const std::vector<Vector3f> cloud =
+            edit::fit::BoneCloud(session->Document().models[session->ModelIndex()], n, 0.25f);
+        if (!cloud.empty()) {
+            Vector3f sum{0, 0, 0};
+            for (const Vector3f& p : cloud)
+                sum = sum + p;
+            return physicsOverlay_.PointScreenForShot(sum * (1.0f / static_cast<f32>(cloud.size())));
+        }
+        const std::optional<ImVec2> pivot = physicsOverlay_.NodeScreenForShot(n);
+        if (!pivot)
+            return std::nullopt;
+        // Towards the bone the limb goes on to, through its twist bones; else
+        // towards any child.
+        std::optional<ImVec2> toward;
+        for (u32 from = n, depth = 0; depth < 4 && from < tree->size(); ++depth) {
+            u32 passenger = wem::kInvalidNode;
+            bool found = false;
+            for (u32 c = 0; c < tree->size() && !found; ++c) {
+                if (tree->nodes[c].parent != from)
+                    continue;
+                const wem::RigRole role = tree->nodes[c].rig.role;
+                if (role == wem::RigRole::Twist || role == wem::RigRole::Pad) {
+                    passenger = passenger < tree->size() ? passenger : c;
+                    continue;
+                }
+                const std::optional<ImVec2> at = physicsOverlay_.NodeScreenForShot(c);
+                if (at && (role != wem::RigRole::None && role != wem::RigRole::Prop)) {
+                    toward = at;
+                    found = true;
+                } else if (at && !toward && depth == 0) {
+                    toward = at;
+                }
+            }
+            if (found)
+                break;
+            from = passenger;
+        }
+        return toward ? ImVec2((pivot->x + toward->x) * 0.5f, (pivot->y + toward->y) * 0.5f) : *pivot;
+    }
+    return std::nullopt;
+}
+
+std::string ViewerUI::PhysicsStateForShot() {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->ModelIndex() >= session->Document().models.size())
+        return "no document";
+    const wem::Model& model = session->Document().models[session->ModelIndex()];
+    static constexpr const char* kModes[] = {"Rig", "Cloth", "Test", "Simulate"};
+    static constexpr const char* kTools[] = {"none", "Body", "Joint", "Field", "Auto"};
+    static constexpr const char* kKinds[] = {"bone", "body", "joint", "ragdoll", "collider", "cloth", "field"};
+    const usize mode = static_cast<usize>(session->PhysicsView().mode);
+    const usize tool = static_cast<usize>(physicsPanel_.Rig().Lit());
+    std::string out = std::string("mode ") + (mode < std::size(kModes) ? kModes[mode] : "?") + ", tool " +
+                      (tool < std::size(kTools) ? kTools[tool] : "?") + ", " + std::to_string(model.physics.bodies.size()) +
+                      " bodies, " + std::to_string(model.physics.joints.size()) + " joints, " +
+                      std::to_string(model.physics.rigs.size()) + " ragdolls, " +
+                      std::to_string(model.physics.cloths.size()) + " cloths, " +
+                      std::to_string(model.physics.colliders.size()) + " colliders; filter " +
+                      std::to_string(session->PhysicsView().filter);
+    static constexpr const char* kSteps[] = {"Faces", "Hang", "Collide", "Feel"};
+    if (const std::optional<edit::ClothStep> step = session->PhysicsView().clothStep)
+        out += std::string(", step ") + (static_cast<usize>(*step) < std::size(kSteps) ? kSteps[static_cast<usize>(*step)] : "?");
+    out += "; picked";
+    const auto nodeName = [&](u32 node) { return node < model.nodes.size() ? model.nodes.nodes[node].name : "?"; };
+    for (const edit::PhysicsPick& pick : session->PhysicsPicks().items) {
+        const usize kind = static_cast<usize>(pick.kind);
+        out += std::string(" ") + (kind < std::size(kKinds) ? kKinds[kind] : "?");
+        if (pick.kind == edit::PhysicsPick::Kind::Bone)
+            out += ":" + nodeName(pick.id);
+        else if (const wem::PhysicsBody* body = model.physics.body(pick.id))
+            out += ":" + nodeName(body->node);
+        else if (const wem::PhysicsJoint* joint = model.physics.joint(pick.id))
+            if (const wem::PhysicsBody* held = model.physics.body(joint->bodyB))
+                out += ":" + nodeName(held->node);
+    }
+    if (session->PhysicsPicks().items.empty())
+        out += " nothing";
+    return out;
+}
+
+void ViewerUI::AdvancePhysicsForShot(f32 seconds) {
+    ctx_.app.Edit().AdvancePhysicsPreview(seconds);
 }
 
 bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {

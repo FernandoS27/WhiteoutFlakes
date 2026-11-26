@@ -210,6 +210,15 @@ StageEdit FixStageProblem(wem::Document& document, u32 model, const PhysicsProbl
 /// A kind's title, for the Edit tab's header over its rows when there are
 /// several; null for the library's rows, each its own sentence.
 const char* ProblemKindKey(ProblemKind kind);
+
+/// Which mode's button counts a kind's rows (EDIT_MODE_PHYSICS_MODES_REDESIGN.md
+/// §4): Rig the rigid rows, Cloth the cloth rows, Simulate the bake's, the
+/// fracture's and the soft bodies'. `Count` for a kind no area names, which the
+/// gate refuses.
+enum class ProblemArea : u8 { Rigid, Cloth, Bake, Count };
+ProblemArea AreaOf(ProblemKind kind);
+/// How many of @p problems are in @p area.
+u32 CountIn(std::span<const PhysicsProblem> problems, ProblemArea area);
 /// Whether rows with @p fix can be fixed as one over all their picks. Join's
 /// cannot: *Join the N selected* over bodies from all over the figure would
 /// chain them to each other.

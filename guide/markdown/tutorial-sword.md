@@ -221,9 +221,9 @@ Frame 25, a 0 for the left hand, and the sword left in the air.
 
 Nothing is made or changed in this step. It is a look at what the next two steps run.
 
-1. On the rail, choose *Physics*. It opens in *Set up* mode, with the model at rest. The knight wears a capsule on each part of its body, joined at the joints: a ragdoll. The sword has a cage of lines of its own, and the wide dome of thin lines beside it is a force field, `Force01`.
-2. Click the sword's cage, then the panel's *Edit* tab. It reads `Wep01_L0_0_jnt · body`. Its state is *Dynamic*, its material is *Metal Heavy*, and its one shape is a *Convex hull* of 28 points.
-3. Click an empty part of the view. The tab says "Nothing picked." and lists what the program finds worth a word about the whole setup: "Problems (77)".
+1. On the rail, choose *Physics*. It opens in *Rig* mode, with the model at rest. The knight wears a capsule on each part of its body, joined at the joints: a ragdoll. The sword has a cage of lines of its own, and the wide dome of thin lines beside it is a force field, `Force01`.
+2. Click the sword's cage. The panel shows its fields under the four tools, headed `Wep01_L0_0_jnt · body`. Its state is *Dynamic*, its material is *Metal Heavy*, and its one shape is a *Convex hull* of 28 points.
+3. Click an empty part of the view. The panel says "Nothing picked." and lists what the program finds worth a word about the whole setup: "Problems (77)".
 
 [![Physics in Set up mode: the knight at rest from the front with a wire capsule round each limb, a wire cage round the sword beside its left hand, a wide wire dome on the ground, and the panel listing problems.](../../resources/guide/img/sword-physics.webp)](../../resources/guide/img/sword-physics-play.webp)
 

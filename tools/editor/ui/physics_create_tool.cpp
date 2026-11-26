@@ -75,11 +75,40 @@ bool Held(const wem::Model& model, const edit::PhysicsPick& pick) {
     return body != nullptr && !edit::JointsAbove(model.physics, body->id).empty();
 }
 
-/// Commits @p edit and picks what it made that is of @p kind.
+/// How thick @p shape on a node at @p node is with its rim at @p point:
+/// off a capsule's segment, a cylinder's or a box's long axis, a sphere's
+/// middle, in the shape's own units.
+f32 ThicknessAt(const wem::PhysicsShape& shape, const Matrix44f& node, const Vector3f& point) {
+    const f32 scale = std::max(Vector3f{node.data[0][0], node.data[0][1], node.data[0][2]}.length(), 1e-6f);
+    const Matrix44f frame = shape.transform * node;
+    const Vector3f middle = fit::Origin(frame);
+    Vector3f a = middle, b = middle;
+    if (shape.kind == wem::PhysicsShapeKind::Capsule) {
+        const auto [endA, endB] = wem::CapsuleEnds(shape);
+        a = transform_point(endA, node);
+        b = transform_point(endB, node);
+    } else if (shape.kind != wem::PhysicsShapeKind::Sphere) {
+        // The long axis: a cylinder's Z, a box's longest half.
+        u32 longest = 2;
+        if (shape.kind == wem::PhysicsShapeKind::Box)
+            longest = shape.halfExtents.x >= shape.halfExtents.y ? (shape.halfExtents.x >= shape.halfExtents.z ? 0u : 2u)
+                                                                 : (shape.halfExtents.y >= shape.halfExtents.z ? 1u : 2u);
+        const Vector3f axis{frame.data[longest][0], frame.data[longest][1], frame.data[longest][2]};
+        a = middle - axis;
+        b = middle + axis;
+    }
+    const Vector3f ab = b - a;
+    const f32 along = ab.length() > 1e-6f ? std::clamp((point - a).dot(ab) / ab.dot(ab), 0.0f, 1.0f) : 0.0f;
+    return std::max((point - (a + ab * along)).length() / scale, 0.01f);
+}
+
+/// Commits @p edit and picks what it made that is of @p kind; a new ragdoll
+/// it made is the one *New bodies join* names from now on.
 void Commit(edit::EditSession& session, edit::PhysicsEdit edit, const std::vector<u32>& made, Kind kind) {
-    if (session.Commit(std::move(edit)))
-        session.PhysicsPicks().SetAll(
-            edit::PicksOfMade(session.Document().models[session.ModelIndex()].physics, made, kind));
+    if (!session.Commit(std::move(edit)))
+        return;
+    session.PhysicsPicks().SetAll(edit::PicksOfMade(session.Document().models[session.ModelIndex()].physics, made, kind));
+    edit::NoteMadeRig(session.Document(), session.ModelIndex(), made, session.PhysicsView().join);
 }
 
 } // namespace
@@ -116,6 +145,7 @@ void PhysicsCreateTool::ArmCollider(edit::ColliderShape shape) {
 void PhysicsCreateTool::Disarm() {
     mode_ = Mode::None;
     pressing_ = dragging_ = false;
+    boneFit_.reset();
     steps_.points.clear();
     holder_.reset();
     ghosts_.clear();
@@ -131,18 +161,17 @@ void PhysicsCreateTool::StepBack() {
         else
             steps_.points.pop_back();
         pressing_ = dragging_ = false;
+        boneFit_.reset();
         return;
     }
-    if (mode_ == Mode::Join && holder_) {
+    if (mode_ == Mode::Join && holder_)
         holder_.reset();
-        return;
-    }
-    Disarm();
 }
 
 void PhysicsCreateTool::SyncForm(const edit::EditSession& session) {
     form_.rigName = T("physics.rig.ragdoll");
-    form_.fitBare = !session.PhysicsView().drawByHand;
+    form_.fitBare = session.PhysicsView().placing != edit::PhysicsPlacing::Free;
+    form_.target = edit::JoinTargetOf(session.Document(), session.ModelIndex(), session.PhysicsView().join);
     const wem::JointKind saved = session.PhysicsView().jointKind;
     form_.jointKind = saved < wem::JointKind::Count ? std::optional<wem::JointKind>(saved) : std::nullopt;
     const edit::PhysicsPick* primary = session.PhysicsPicks().Primary();
@@ -204,10 +233,23 @@ const std::optional<wem::PhysicsShape>& PhysicsCreateTool::FittedGhost(const Con
     const edit::EditSession& session = context.session;
     if (fitted_.bone != bone || fitted_.kind != kind_ || fitted_.generation != session.Generation() ||
         fitted_.session != session.Serial()) {
-        fitted_ = Fitted{bone, kind_, session.Generation(), session.Serial(), std::nullopt};
+        fitted_ = Fitted{bone, kind_, session.Generation(), session.Serial(), -1.0f, 0, std::nullopt};
         fitted_.shape = edit::FittedShape(session.Document().models[session.ModelIndex()], bone, kind_, form_.hullPoints);
     }
     return fitted_.shape;
+}
+
+const std::optional<wem::PhysicsShape>& PhysicsCreateTool::BoneGhost(const Context& context, u32 bone) {
+    const edit::EditSession& session = context.session;
+    const f32 influence = session.PhysicsView().influence;
+    if (boneFitted_.bone != bone || boneFitted_.kind != kind_ || boneFitted_.generation != session.Generation() ||
+        boneFitted_.session != session.Serial() || boneFitted_.influence != influence ||
+        boneFitted_.hullPoints != form_.hullPoints) {
+        boneFitted_ = Fitted{bone, kind_, session.Generation(), session.Serial(), influence, form_.hullPoints, std::nullopt};
+        boneFitted_.shape =
+            edit::BoneShape(session.Document().models[session.ModelIndex()], bone, kind_, influence, form_.hullPoints);
+    }
+    return boneFitted_.shape;
 }
 
 bool PhysicsCreateTool::Run(const Context& context) {
@@ -266,8 +308,7 @@ bool PhysicsCreateTool::RunBody(const Context& context) {
         pressing_ = dragging_ = false;
         steps_.points.clear();
     };
-    // Drawn by hand (§24.1): every step a click or a drag, nothing fitted.
-    const bool draw = session.PhysicsView().drawByHand && !steps.empty();
+    const edit::PhysicsPlacing placing = session.PhysicsView().placing;
     // The steps so far and the pointer's, the last guessed small when one is
     // still to come, so the ghost has a size before it is given one.
     const auto guessed = [&](const Vector3f& pointer) {
@@ -301,6 +342,28 @@ bool PhysicsCreateTool::RunBody(const Context& context) {
         return !context.blocked;
     }
 
+    // *Bone's vertices*: the fit the press took, its thickness the drag's on
+    // the plane through the bone's pivot; its length and way stay the fit's.
+    if (pressing_ && boneFit_) {
+        const f32 dx = io.MousePos.x - pressAt_.x, dy = io.MousePos.y - pressAt_.y;
+        if (!steps.empty() && !steps_.points.empty() && std::sqrt(dx * dx + dy * dy) > ui::kMarqueeThreshold)
+            dragging_ = true;
+        wem::PhysicsShape shape = *boneFit_;
+        if (dragging_ && bone_ < context.frames.size())
+            if (const std::optional<Vector3f> point = OnPlane(context))
+                shape = edit::WithThickness(shape, ThicknessAt(shape, context.frames[bone_], *point));
+        ghosts_.push_back({shape, bone_, false});
+        if (dragging_)
+            ui::DrawPointerHint(dl, T("physics.create.hint.thickness_drag"), ui::PointerWaiting(),
+                                T("physics.create.hint.back"));
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            std::vector<u32> ids;
+            made(edit::BodyFromShape(document, m, bone_, shape, form_, separate_, &ids), ids);
+            boneFit_.reset();
+        }
+        return true;
+    }
+
     if (pressing_) {
         const f32 dx = io.MousePos.x - pressAt_.x, dy = io.MousePos.y - pressAt_.y;
         if (!steps.empty() && !steps_.points.empty() && std::sqrt(dx * dx + dy * dy) > ui::kMarqueeThreshold)
@@ -311,7 +374,7 @@ bool PhysicsCreateTool::RunBody(const Context& context) {
             ui::DrawPointerHint(dl, T("physics.create.hint.drag"), ui::PointerWaiting(), T("physics.create.hint.back"));
         }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-            if (!dragging_ && draw && !steps_.points.empty()) {
+            if (!dragging_ && drawing_ && !steps_.points.empty()) {
                 // A click: the first point, the rest clicked in turn.
                 pressing_ = false;
             } else if (!dragging_) {
@@ -332,16 +395,35 @@ bool PhysicsCreateTool::RunBody(const Context& context) {
         return true;
     }
 
-    // Hovering: what a click would make, where.
-    const u32 bone = BoneAt(context);
+    // Hovering: what a click would make, on the bare bone or the skin the
+    // click names; a click elsewhere is the pick's (§5.2).
+    const u32 bone = context.click.kind == edit::ToolClickKind::Make ? context.click.bone : wem::kInvalidNode;
     if (bone == wem::kInvalidNode) {
         ui::DrawPointerHint(dl, T("physics.create.hint.nobone"), ui::kPointerRefused, T("physics.create.hint.back"));
         return !context.blocked;
     }
-    const bool compound = model.physics.firstBodyOn(bone) != nullptr && !io.KeyShift;
-    char text[256];
+    const bool compound = model.physics.firstBodyOn(bone) != nullptr;
+    // *Bone's vertices* fits the bone's own cloud; a bone with none is drawn
+    // as *Free* draws, and the hint says why (§5.3).
+    std::optional<wem::PhysicsShape> boneFit;
+    if (placing == edit::PhysicsPlacing::BoneVertices)
+        boneFit = BoneGhost(context, bone);
+    const bool draw =
+        !steps.empty() && (placing == edit::PhysicsPlacing::Free ||
+                           (placing == edit::PhysicsPlacing::BoneVertices && !boneFit));
+    char text[384];
     if (draw) {
         std::snprintf(text, sizeof text, T(StepHintKey(kind_, steps.front(), true)), kindWord.c_str(),
+                      NodeName(model.nodes, bone).c_str());
+        if (placing == edit::PhysicsPlacing::BoneVertices) {
+            char why[256];
+            std::snprintf(why, sizeof why, T("physics.create.hint.no_cloud"), NodeName(model.nodes, bone).c_str());
+            const std::string both = std::string(why) + "\n" + text;
+            std::snprintf(text, sizeof text, "%s", both.c_str());
+        }
+    } else if (boneFit) {
+        ghosts_.push_back({*boneFit, bone, false});
+        std::snprintf(text, sizeof text, T("physics.create.hint.bone"), kindWord.c_str(),
                       NodeName(model.nodes, bone).c_str());
     } else {
         if (const std::optional<wem::PhysicsShape>& shape = FittedGhost(context, bone))
@@ -356,7 +438,10 @@ bool PhysicsCreateTool::RunBody(const Context& context) {
     dragging_ = false;
     pressAt_ = io.MousePos;
     bone_ = bone;
-    separate_ = io.KeyShift;
+    // A body of its own beside one there is More's (§5.2); Shift picks.
+    separate_ = false;
+    drawing_ = draw;
+    boneFit_ = draw ? std::nullopt : boneFit;
     steps_.points.clear();
     if (!steps.empty() && bone < context.frames.size()) {
         // The drag plane faces the view through the bone's pivot (R§7.3).
@@ -448,7 +533,7 @@ bool PhysicsCreateTool::RunForce(const Context& context) {
 
     // Hovering: where the first step lands, as deep as the bone under the
     // pointer, which the field is not tied to.
-    const u32 bone = BoneAt(context);
+    const u32 bone = context.click.bone != wem::kInvalidNode ? context.click.bone : BoneAt(context);
     char text[256];
     std::snprintf(text, sizeof text,
                   T(steps.front() == edit::PhysicsStep::Corner ? "physics.create.hint.force_corner"
@@ -592,11 +677,10 @@ bool PhysicsCreateTool::RunJoin(const Context& context) {
     const u32 m = session.ModelIndex();
     const wem::Model& model = document.models[m];
     ImDrawList* dl = ImGui::GetForegroundDrawList();
-    std::optional<edit::PhysicsPick> target = context.under;
-    if (target && target->kind != Kind::Body && target->kind != Kind::Bone)
-        target.reset();
-    if (!target && context.skinBone < model.nodes.size())
-        target = edit::PhysicsPick{Kind::Bone, context.skinBone};
+    // An end is what the click names (§5.2); a joint's marker is the pick's.
+    std::optional<edit::PhysicsPick> target;
+    if (context.click.kind == edit::ToolClickKind::Make)
+        target = context.click.pick;
 
     if (!holder_) {
         // Drawing by hand, a bone joins only through the body drawn on it.

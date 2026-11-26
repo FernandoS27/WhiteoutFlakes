@@ -15,8 +15,6 @@
 
 #include "edit/physics_create.h"
 #include "edit/physics_edits.h"
-#include "export/cloth_host.h"
-#include "export/pose_stage_physics.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>
@@ -26,6 +24,16 @@
 #include <optional>
 #include <span>
 #include <vector>
+
+namespace whiteout::models::wem {
+class Animator;
+struct BakeRun;
+} // namespace whiteout::models::wem
+
+namespace whiteout::flakes {
+struct ClothWorld;  // export/cloth_host.h
+struct WorldForce;  // export/pose_stage_physics.h
+} // namespace whiteout::flakes
 
 namespace whiteout::flakes::edit {
 
@@ -164,9 +172,6 @@ std::vector<u32> BodiesPushedBy(const wem::Model& model, const wem::ForceFieldPa
 std::vector<u32> FieldsPushing(const wem::Model& model, const wem::PhysicsBody& body);
 
 // ---- The world's forces, the Test's (§25.4) --------------------------------------
-
-/// How long a blast pushes: the bake's.
-using ::whiteout::flakes::kBlastSeconds;
 
 /// Where a Test's model stands when its run starts: what the blast is placed
 /// and sized by, and where the wind is drawn.

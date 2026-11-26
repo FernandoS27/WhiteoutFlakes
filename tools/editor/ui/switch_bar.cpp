@@ -139,10 +139,22 @@ std::vector<SwitchBar::Square> SwitchBar::SquaresOf(Bar bar, edit::EditSession& 
         }
         break;
     case Workspace::Physics:
-        // Simulate has no gizmo; its pick filter is Set up's.
+        // Rig and Cloth have the gizmo; every mode has the pick filter
+        // (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §4).
         if (tools) {
-            if (!session.PhysicsView().simulate)
+            const edit::PhysicsMode mode = session.PhysicsView().mode;
+            if (mode == edit::PhysicsMode::Rig || mode == edit::PhysicsMode::Cloth)
                 transform(session.Gizmo().tool, true);
+        } else if (session.PhysicsView().mode == edit::PhysicsMode::Cloth) {
+            // Cloth's 1-4 open its steps, the last three once a cloth exists
+            // (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §6.3).
+            const std::optional<edit::ClothStep> step = session.PhysicsView().clothStep;
+            add(I::PickFace, "physics.cloth.step.faces", H::Level1, step == edit::ClothStep::Faces);
+            if (!session.Document().models[session.ModelIndex()].physics.cloths.empty()) {
+                add(I::Pin, "physics.cloth.step.hang", H::Level2, step == edit::ClothStep::Hang);
+                add(I::Envelope, "physics.cloth.step.collide", H::Level3, step == edit::ClothStep::Collide);
+                add(I::Cloth, "physics.cloth.step.feel", H::Level4, step == edit::ClothStep::Feel);
+            }
         } else {
             const u8 filter = session.PhysicsView().filter;
             add(I::PickBones, "physics.pick.bones", H::Level1, filter == edit::kPickBones);

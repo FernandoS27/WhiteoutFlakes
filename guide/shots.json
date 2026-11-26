@@ -131,13 +131,12 @@
   "ws-physics": {
     "panel": "edit-physics-ragdoll", "model": "$CORPUS/Conversions/kaelthas.mdx",
     "callouts": [
-      {"n": 1, "box": [411, 121, 81, 32]},
-      {"n": 2, "box": [501, 121, 97, 32]},
-      {"n": 3, "box": [607, 121, 104, 32]},
-      {"n": 4, "box": [908, 121, 103, 32]},
-      {"n": 5, "box": [1020, 121, 184, 32]},
-      {"n": 6, "box": [1213, 121, 78, 32]},
-      {"n": 7, "box": [1400, 153, 100, 18]}
+      {"n": 1, "box": [411, 121, 157, 32]},
+      {"n": 2, "box": [577, 121, 71, 32]},
+      {"n": 3, "box": [845, 121, 121, 32]},
+      {"n": 4, "box": [976, 121, 84, 32]},
+      {"n": 5, "box": [1400, 153, 100, 18]},
+      {"n": 6, "box": [700, 870, 80, 30]}
     ]
   },
   "ws-physics-simulate": {"panel": "edit-physics-simulate", "model": "$CORPUS/Conversions/kaelthas.mdx"},

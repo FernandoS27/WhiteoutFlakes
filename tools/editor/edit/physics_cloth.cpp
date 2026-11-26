@@ -2,6 +2,10 @@
 
 #include "edit/element_selection.h"
 #include "edit/element_view.h"
+#include "edit/physics_select.h"
+
+#include <whiteout/models/wem/anim/track_read.h>
+#include <whiteout/models/wem/physics/switches.h>
 
 #include <algorithm>
 
@@ -133,6 +137,85 @@ PhysicsEdit RemakeCloth(wem::Document& document, u32 model, u32 cloth, const wem
         wem::Diagnostics ignored;
         return wem::RemakeCloth(document, model, cloth, own, recipe, ignored);
     });
+}
+
+ClothRows ClothRowsOf(const wem::Cloth& cloth) {
+    const bool recipe = cloth.recipe.has_value();
+    return {recipe, recipe, recipe, recipe, recipe, recipe, recipe, recipe};
+}
+
+ClothCounts ClothCountsOf(const wem::Model& model, const wem::Cloth& cloth) {
+    ClothCounts counts;
+    counts.faces = static_cast<u32>(wem::ClothFaces(model, cloth).size());
+    const std::vector<u8> cage = CageVertices(model, cloth);
+    const auto movable = cloth.cage.mesh < model.meshes.size()
+                             ? model.meshes[cloth.cage.mesh].attributes.get<u8>(wem::geom::names::kClothMovable,
+                                                                                wem::geom::Domain::Vertex)
+                             : std::span<const u8>{};
+    for (u32 v = 0; v < cage.size(); ++v) {
+        counts.particles += cage[v];
+        counts.pinned += cage[v] != 0 && (v >= movable.size() || movable[v] == 0) ? 1 : 0;
+    }
+    if (cloth.recipe)
+        if (const std::vector<u32> roots = wem::ClothBoneRoots(model.nodes, cloth.recipe->bones);
+            !roots.empty() && roots.front() < model.nodes.size())
+            counts.hangsFrom = model.nodes.nodes[roots.front()].parent;
+    return counts;
+}
+
+std::vector<u32> ClipsKeyingActive(const wem::Document& document, u32 model, u32 cloth) {
+    std::vector<u32> clips;
+    if (model >= document.models.size())
+        return clips;
+    const u32 channel = wem::FindPhysicsChannel(document.models[model], cloth, wem::Channel::ClothActive);
+    if (channel == wem::kInvalidIndex)
+        return clips;
+    for (u32 c = 0; c < document.clips.size(); ++c)
+        if (document.clips[c].model == model)
+            if (const wem::SubTrack* track = wem::FindSubTrack(document.clips[c], channel);
+                track != nullptr && !track->times.empty())
+                clips.push_back(c);
+    return clips;
+}
+
+std::vector<u32> BonesOfClick(const wem::Model& model, u32 bone, bool chain) {
+    if (!chain)
+        return bone < model.nodes.size() ? std::vector<u32>{bone} : std::vector<u32>{};
+    std::vector<u32> bones;
+    for (const PhysicsPick& pick : ChainOf(model, {PhysicsPick::Kind::Bone, bone}))
+        bones.push_back(pick.id);
+    return bones;
+}
+
+BoneFaces FacesOfBones(const wem::Model& model, std::span<const u32> bones, u32 within) {
+    BoneFaces out;
+    if (bones.empty())
+        return out;
+    if (within < model.meshes.size())
+        if (std::vector<u32> faces = wem::FacesByBone(model.meshes[within], bones); !faces.empty())
+            return {within, std::move(faces)};
+    for (u32 m = 0; m < model.meshes.size(); ++m)
+        if (std::vector<u32> faces = wem::FacesByBone(model.meshes[m], bones); faces.size() > out.faces.size())
+            out = {m, std::move(faces)};
+    return out;
+}
+
+PhysicsEdit PinsByRule(wem::Document& document, u32 model, u32 cloth) {
+    const wem::Cloth* found = model < document.models.size() ? document.models[model].physics.cloth(cloth) : nullptr;
+    if (found == nullptr || !found->recipe)
+        return {};
+    wem::ClothRecipe recipe = *found->recipe;
+    recipe.pinsByHand = false;
+    return RemakeCloth(document, model, cloth, recipe);
+}
+
+PhysicsEdit RenameCloth(wem::Document& document, u32 model, u32 cloth, const std::string& name) {
+    const wem::Cloth* found = model < document.models.size() ? document.models[model].physics.cloth(cloth) : nullptr;
+    if (found == nullptr || !found->recipe || name.empty() || found->recipe->name == name)
+        return {};
+    wem::Cloth renamed = *found;
+    renamed.recipe->name = name;
+    return SetCloth(document, model, renamed);
 }
 
 PhysicsEdit DeleteCloth(wem::Document& document, u32 model, u32 cloth) {

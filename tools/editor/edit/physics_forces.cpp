@@ -2,6 +2,8 @@
 
 #include "edit/node_edits.h"
 #include "edit/physics_fit.h"
+#include "export/cloth_host.h"
+#include "export/pose_stage_physics.h"
 
 #include <whiteout/models/wem/anim/animator.h>
 #include <whiteout/models/wem/anim/stages.h>

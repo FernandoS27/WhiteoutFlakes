@@ -66,8 +66,59 @@ void ShapeAs(wem::PhysicsJoint& joint, const wem::Model& model, const Figure& fi
     joint.collideConnected = form.collide;
 }
 
+/// The rig a body is in, when any.
+wem::PhysicsRig* RigHolding(wem::PhysicsSet& physics, u32 body) {
+    for (wem::PhysicsRig& rig : physics.rigs)
+        if (std::find(rig.bodies.begin(), rig.bodies.end(), body) != rig.bodies.end())
+            return &rig;
+    return nullptr;
+}
+
+/// The ragdoll @p form's target names: made when it is a new one, and then
+/// named in the form so the rest of the entry goes in it too. Null under Auto
+/// and None, and for a ragdoll that is gone.
+wem::PhysicsRig* TargetRig(wem::PhysicsSet& physics, PhysicsCreateForm& form, std::vector<u32>* made) {
+    using K = PhysicsJoinTarget::Kind;
+    PhysicsJoinTarget& target = form.target;
+    if (target.kind == K::Rig) {
+        for (wem::PhysicsRig& rig : physics.rigs)
+            if (rig.id == target.rig)
+                return &rig;
+        return nullptr;
+    }
+    if (target.kind != K::NewRagdoll)
+        return nullptr;
+    wem::PhysicsRig fresh;
+    fresh.id = physics.allocateId();
+    fresh.name = form.rigName;
+    fresh.start = target.start;
+    physics.rigs.push_back(std::move(fresh));
+    if (made)
+        made->push_back(physics.rigs.back().id);
+    target = {K::Rig, physics.rigs.back().id, target.start};
+    return &physics.rigs.back();
+}
+
+/// The body a new one on @p bone joins: the nearest above it under Auto and
+/// None; under a ragdoll, the nearest above it in that ragdoll.
+const wem::PhysicsBody* HolderAbove(wem::Model& owner, u32 bone, const PhysicsJoinTarget& target) {
+    using K = PhysicsJoinTarget::Kind;
+    if (target.kind == K::Auto || target.kind == K::None)
+        return AncestorBody(owner, bone);
+    if (target.kind != K::Rig)
+        return nullptr;
+    const wem::NodeTree& tree = owner.nodes;
+    for (u32 at = bone < tree.size() ? tree.nodes[bone].parent : wem::kInvalidNode, guard = 0;
+         at < tree.size() && guard <= tree.size(); at = tree.nodes[at].parent, ++guard)
+        for (const wem::PhysicsBody& body : owner.physics.bodies)
+            if (body.node == at)
+                if (const wem::PhysicsRig* rig = RigHolding(owner.physics, body.id); rig && rig->id == target.rig)
+                    return &body;
+    return nullptr;
+}
+
 /// A new joint hanging @p held from @p holder, shaped as the form says.
-u32 Join(wem::Model& owner, const Figure& figure, u32 holder, u32 held, const PhysicsCreateForm& form,
+u32 Join(wem::Model& owner, const Figure& figure, u32 holder, u32 held, PhysicsCreateForm& form,
          std::vector<u32>* made) {
     // Copies: pushing a joint may move nothing, but the bodies are read after.
     const wem::PhysicsBody a = *owner.physics.body(holder);
@@ -80,18 +131,18 @@ u32 Join(wem::Model& owner, const Figure& figure, u32 holder, u32 held, const Ph
     owner.physics.joints.push_back(joint);
     if (made)
         made->push_back(joint.id);
-    // The pair in one ragdoll: the one either is in, else the On-death one,
-    // else a new one.
+    // The pair in one ragdoll: the one either is in, else the target's; under
+    // Auto, or a target gone, the On-death one, else a new one. None puts it
+    // in none.
     wem::PhysicsSet& physics = owner.physics;
-    const auto rigOf = [&](u32 body) -> wem::PhysicsRig* {
-        for (wem::PhysicsRig& rig : physics.rigs)
-            if (std::find(rig.bodies.begin(), rig.bodies.end(), body) != rig.bodies.end())
-                return &rig;
-        return nullptr;
-    };
+    if (form.target.kind == PhysicsJoinTarget::Kind::None)
+        return joint.id;
+    const auto rigOf = [&](u32 body) { return RigHolding(physics, body); };
     wem::PhysicsRig* rig = rigOf(a.id);
     if (rig == nullptr)
         rig = rigOf(b.id);
+    if (rig == nullptr)
+        rig = TargetRig(physics, form, made);
     if (rig == nullptr)
         for (wem::PhysicsRig& each : physics.rigs)
             if (each.start == wem::RigStart::OnDeath) {
@@ -118,7 +169,7 @@ u32 Join(wem::Model& owner, const Figure& figure, u32 holder, u32 held, const Ph
 /// @p separate is off, else a body of its own with the form's material and
 /// state, joined to the body above when the form says so. The body's id.
 u32 PlaceShape(wem::Model& owner, const Figure& figure, u32 bone, wem::PhysicsShape shape,
-               const PhysicsCreateForm& form, bool separate, std::vector<u32>* made) {
+               PhysicsCreateForm& form, bool separate, std::vector<u32>* made) {
     if (!separate)
         if (wem::PhysicsBody* body = FirstBodyOn(owner.physics, bone)) {
             // A compound body stays one material.
@@ -134,26 +185,33 @@ u32 PlaceShape(wem::Model& owner, const Figure& figure, u32 bone, wem::PhysicsSh
     if (made)
         made->push_back(body.id);
     if (form.join)
-        if (const wem::PhysicsBody* parent = AncestorBody(owner, bone))
+        if (const wem::PhysicsBody* parent = HolderAbove(owner, bone, form.target)) {
             Join(owner, figure, parent->id, body.id, form, made);
+            return body.id;
+        }
+    // Joined to nothing, it is in the ragdoll the row names all the same.
+    if (wem::PhysicsRig* rig = TargetRig(owner.physics, form, made))
+        rig->bodies.push_back(body.id);
     return body.id;
 }
 
 /// A fitted @p kind body of its own on @p bone, not joined: what a bone with
 /// no body is given before something joins it.
 u32 FittedBody(wem::Model& owner, const Figure& figure, u32 bone, wem::PhysicsShapeKind kind,
-               const PhysicsCreateForm& form, std::vector<u32>* made) {
+               PhysicsCreateForm& form, std::vector<u32>* made) {
     const Cloud cloud = CloudOf(owner, figure, bone);
     FitParams params;
     params.hullPoints = form.hullPoints;
     PhysicsCreateForm alone = form;
     alone.join = false;
-    return PlaceShape(owner, figure, bone, FitShape(kind, owner.nodes, bone, cloud.points, cloud.toward, params),
-                      alone, true, made);
+    const u32 id = PlaceShape(owner, figure, bone,
+                              FitShape(kind, owner.nodes, bone, cloud.points, cloud.toward, params), alone, true, made);
+    form.target = alone.target;
+    return id;
 }
 
 /// The body a pick names, a bone's fitted when it has none.
-u32 BodyFor(wem::Model& owner, const Figure& figure, const PhysicsPick& pick, const PhysicsCreateForm& form,
+u32 BodyFor(wem::Model& owner, const Figure& figure, const PhysicsPick& pick, PhysicsCreateForm& form,
             std::vector<u32>* made) {
     if (pick.kind == PhysicsPick::Kind::Body)
         return owner.physics.body(pick.id) ? pick.id : 0u;
@@ -208,12 +266,48 @@ Matrix44f FrameOfRows(const Vector3f& origin, const Vector3f& x, const Vector3f&
     return frame;
 }
 
-/// The rig a body is in, when any.
-wem::PhysicsRig* RigOf(wem::PhysicsSet& physics, u32 body) {
-    for (wem::PhysicsRig& rig : physics.rigs)
-        if (std::find(rig.bodies.begin(), rig.bodies.end(), body) != rig.bodies.end())
-            return &rig;
-    return nullptr;
+/// A small sphere on @p bone's parent that follows the animation: what a
+/// chain with nothing above to hang from hangs from (§7.6), and an anchor
+/// (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.5). Its id; 0 for a root.
+u32 MakeAnchor(const wem::Document& document, wem::Model& owner, const Figure& figure, u32 bone,
+               std::vector<u32>* made) {
+    const wem::NodeTree& tree = owner.nodes;
+    const u32 parent = tree.nodes[bone].parent;
+    if (!Live(tree, parent))
+        return 0u;
+    const Cloud cloud = CloudOf(owner, figure, bone);
+    const f32 unit = EditSize(document, 1.0f);
+    const Capsule fitted = FitCapsule(PivotOf(tree, bone), cloud.points, cloud.toward, 0.75f, 1.0f, unit);
+    FitParams small;
+    small.unit = unit;
+    wem::PhysicsShape ball = FitShape(wem::PhysicsShapeKind::Sphere, tree, parent, {}, std::nullopt, small);
+    ball.transform = FrameOfRows(PivotOf(tree, parent), {1, 0, 0}, {0, 1, 0}, {0, 0, 1}) *
+                     wem::AffineInverse(NodeFrame(tree, parent));
+    ball.radius = std::max(fitted.radius * 0.5f, 0.01f * unit);
+    wem::PhysicsBody body = NewBody(owner.physics, parent, std::move(ball));
+    SetBodyState(body, BodyState::Follows);
+    MaterialForGame(document, body);
+    owner.physics.bodies.push_back(body);
+    if (made)
+        made->push_back(body.id);
+    return body.id;
+}
+
+/// The cone-twist a chain's link hangs from its holder by, at @p bone's pivot.
+u32 HangJoint(wem::Model& owner, const Figure& figure, u32 holder, u32 held, u32 bone, const PhysicsCreateForm& form,
+              std::vector<u32>* made) {
+    const wem::PhysicsBody a = *owner.physics.body(holder), b = *owner.physics.body(held);
+    wem::PhysicsJoint joint;
+    joint.id = owner.physics.allocateId();
+    joint.bodyA = a.id;
+    joint.bodyB = b.id;
+    ShapeJoint(joint, figure, a, b, wem::JointKind::ConeTwist, PivotOf(owner.nodes, bone));
+    ApplyRange(joint, figure, a, b, form.range, true);
+    joint.collideConnected = form.collide;
+    owner.physics.joints.push_back(joint);
+    if (made)
+        made->push_back(joint.id);
+    return joint.id;
 }
 
 } // namespace
@@ -377,7 +471,8 @@ PhysicsEdit AddBody(wem::Document& document, u32 model, u32 bone, wem::PhysicsSh
     wem::Model& owner = document.models[model];
     wem::PhysicsShape shape = FittedShape(owner, bone, kind, form.hullPoints);
     const Figure figure(owner);
-    PlaceShape(owner, figure, bone, std::move(shape), form, separate, made);
+    PhysicsCreateForm entry = form;
+    PlaceShape(owner, figure, bone, std::move(shape), entry, separate, made);
     return FinishPhysics(document, model, std::move(before));
 }
 
@@ -393,7 +488,8 @@ PhysicsEdit BodyFromSteps(wem::Document& document, u32 model, u32 bone, wem::Phy
     PhysicsState before = CapturePhysics(document, model);
     wem::Model& owner = document.models[model];
     const Figure figure(owner);
-    PlaceShape(owner, figure, bone, std::move(*shape), form, separate, made);
+    PhysicsCreateForm entry = form;
+    PlaceShape(owner, figure, bone, std::move(*shape), entry, separate, made);
     return FinishPhysics(document, model, std::move(before));
 }
 
@@ -404,7 +500,8 @@ PhysicsEdit BodyFromShape(wem::Document& document, u32 model, u32 bone, wem::Phy
     PhysicsState before = CapturePhysics(document, model);
     wem::Model& owner = document.models[model];
     const Figure figure(owner);
-    PlaceShape(owner, figure, bone, std::move(shape), form, separate, made);
+    PhysicsCreateForm entry = form;
+    PlaceShape(owner, figure, bone, std::move(shape), entry, separate, made);
     return FinishPhysics(document, model, std::move(before));
 }
 
@@ -456,7 +553,8 @@ PhysicsEdit BodyFromMesh(wem::Document& document, u32 model, u32 bone, wem::Phys
     FitParams params;
     params.unit = EditSize(document, 1.0f);
     params.hullPoints = form.hullPoints;
-    PlaceShape(owner, figure, bone, FitShape(kind, owner.nodes, bone, vertices, figure.Toward(bone), params), form,
+    PhysicsCreateForm entry = form;
+    PlaceShape(owner, figure, bone, FitShape(kind, owner.nodes, bone, vertices, figure.Toward(bone), params), entry,
                separate, made);
     return FinishPhysics(document, model, std::move(before));
 }
@@ -483,9 +581,10 @@ PhysicsEdit AddBodiesAs(wem::Document& document, u32 model, std::span<const u32>
     params.unit = EditSize(document, 1.0f);
     params.hullPoints = form.hullPoints;
     // Parents first, so each finds the body above it already made.
+    PhysicsCreateForm entry = form;
     for (const u32 bone : ParentsFirst(owner.nodes, wanted))
         PlaceShape(owner, figure, bone, FitShape(kind, owner.nodes, bone, clouds[bone], figure.Toward(bone), params),
-                   form, true, made);
+                   entry, true, made);
     return FinishPhysics(document, model, std::move(before));
 }
 
@@ -585,6 +684,96 @@ PhysicsEdit RefitShape(wem::Document& document, u32 model, u32 body, u32 shape, 
     return FinishPhysics(document, model, std::move(before));
 }
 
+std::optional<wem::PhysicsShape> BoneShape(const wem::Model& model, u32 bone, wem::PhysicsShapeKind kind,
+                                           f32 influence, u32 hullPoints) {
+    if (bone >= model.nodes.size())
+        return std::nullopt;
+    const std::vector<Vector3f> cloud = BoneCloud(model, bone, influence);
+    if (cloud.empty())
+        return std::nullopt;
+    const Figure figure(model);
+    FitParams params;
+    params.hullPoints = hullPoints;
+    return FitShape(kind, model.nodes, bone, cloud, figure.Toward(bone), params);
+}
+
+PhysicsEdit RefitToBones(wem::Document& document, u32 model, std::span<const u32> bodies, f32 influence,
+                         u32 hullPoints) {
+    if (model >= document.models.size() || bodies.empty())
+        return {};
+    PhysicsState before = CapturePhysics(document, model);
+    wem::Model& owner = document.models[model];
+    const Figure figure(owner);
+    FitParams params;
+    params.hullPoints = hullPoints;
+    params.unit = EditSize(document, 1.0f);
+    for (const u32 id : bodies) {
+        wem::PhysicsBody* body = owner.physics.body(id);
+        if (body == nullptr || !Live(owner.nodes, body->node))
+            continue;
+        const std::vector<Vector3f> cloud = BoneCloud(owner, body->node, influence);
+        if (cloud.empty())
+            continue;
+        for (wem::PhysicsShape& shape : body->shapes) {
+            wem::PhysicsShape fitted = FitShape(shape.kind, owner.nodes, body->node, cloud, figure.Toward(body->node), params);
+            fitted.material = shape.material;
+            fitted.gameFlags = shape.gameFlags;
+            shape = std::move(fitted);
+        }
+        body->locked = false;
+    }
+    return FinishPhysics(document, model, std::move(before));
+}
+
+wem::PhysicsShape WithThickness(wem::PhysicsShape shape, f32 thickness) {
+    if (thickness <= 0.0f)
+        return shape;
+    switch (shape.kind) {
+    case wem::PhysicsShapeKind::Capsule:
+    case wem::PhysicsShapeKind::Cylinder:
+    case wem::PhysicsShapeKind::Sphere:
+        shape.radius = thickness;
+        break;
+    case wem::PhysicsShapeKind::Box: {
+        // Its length stays the fit's: the longest axis.
+        f32* half[3] = {&shape.halfExtents.x, &shape.halfExtents.y, &shape.halfExtents.z};
+        const u32 longest = shape.halfExtents.x >= shape.halfExtents.y
+                                ? (shape.halfExtents.x >= shape.halfExtents.z ? 0u : 2u)
+                                : (shape.halfExtents.y >= shape.halfExtents.z ? 1u : 2u);
+        for (u32 axis = 0; axis < 3; ++axis)
+            if (axis != longest)
+                *half[axis] = thickness;
+        break;
+    }
+    default:
+        break;
+    }
+    return shape;
+}
+
+PhysicsEdit AddBoneBodies(wem::Document& document, u32 model, std::span<const u32> bones, wem::PhysicsShapeKind kind,
+                          f32 influence, f32 thickness, const PhysicsCreateForm& form, std::vector<u32>* made) {
+    if (model >= document.models.size())
+        return {};
+    wem::Model& owner = document.models[model];
+    std::vector<u32> wanted;
+    for (const u32 bone : bones)
+        if (Live(owner.nodes, bone) && owner.physics.firstBodyOn(bone) == nullptr &&
+            std::find(wanted.begin(), wanted.end(), bone) == wanted.end())
+            wanted.push_back(bone);
+    if (wanted.empty())
+        return {};
+    PhysicsState before = CapturePhysics(document, model);
+    const Figure figure(owner);
+    PhysicsCreateForm entry = form;
+    // Parents first, so each finds the body above it already made. A bone's
+    // own cloud is the same whatever is made before it.
+    for (const u32 bone : ParentsFirst(owner.nodes, wanted))
+        if (const std::optional<wem::PhysicsShape> shape = BoneShape(owner, bone, kind, influence, form.hullPoints))
+            PlaceShape(owner, figure, bone, WithThickness(*shape, thickness), entry, true, made);
+    return FinishPhysics(document, model, std::move(before));
+}
+
 const char* CanJoin(const wem::Document& document, u32 model, const PhysicsPick& a, const PhysicsPick& b,
                     bool fitBare) {
     if (model >= document.models.size())
@@ -615,8 +804,9 @@ PhysicsEdit JoinBodies(wem::Document& document, u32 model, const PhysicsPick& a,
     PhysicsState before = CapturePhysics(document, model);
     wem::Model& owner = document.models[model];
     const Figure figure(owner);
-    const u32 first = BodyFor(owner, figure, a, form, made);
-    const u32 second = BodyFor(owner, figure, b, form, made);
+    PhysicsCreateForm entry = form;
+    const u32 first = BodyFor(owner, figure, a, entry, made);
+    const u32 second = BodyFor(owner, figure, b, entry, made);
     if (first == 0 || second == 0 || first == second)
         return FinishPhysics(document, model, std::move(before));
     // The one higher in the tree holds; across branches, the first clicked.
@@ -624,9 +814,9 @@ PhysicsEdit JoinBodies(wem::Document& document, u32 model, const PhysicsPick& a,
     if (Above(owner.nodes, owner.physics.body(second)->node, owner.physics.body(first)->node))
         std::swap(holder, held);
     if (wem::PhysicsJoint* joint = JointBetween(owner.physics, holder, held))
-        Retype(owner, figure, *joint, form);
+        Retype(owner, figure, *joint, entry);
     else
-        Join(owner, figure, holder, held, form, made);
+        Join(owner, figure, holder, held, entry, made);
     return FinishPhysics(document, model, std::move(before));
 }
 
@@ -643,6 +833,7 @@ PhysicsEdit JoinSelected(wem::Document& document, u32 model, std::span<const Phy
     PhysicsState before = CapturePhysics(document, model);
     wem::Model& owner = document.models[model];
     const Figure figure(owner);
+    PhysicsCreateForm entry = form;
     std::vector<u32> bodies;
     const auto take = [&](u32 id) {
         if (id != 0 && std::find(bodies.begin(), bodies.end(), id) == bodies.end())
@@ -656,7 +847,7 @@ PhysicsEdit JoinSelected(wem::Document& document, u32 model, std::span<const Phy
             }
             continue;
         }
-        take(BodyFor(owner, figure, pick, form, made));
+        take(BodyFor(owner, figure, pick, entry, made));
     }
     const auto depthOf = [&](u32 id) { return DepthOf(owner.nodes, owner.physics.body(id)->node); };
     std::stable_sort(bodies.begin(), bodies.end(), [&](u32 x, u32 y) { return depthOf(x) < depthOf(y); });
@@ -683,9 +874,9 @@ PhysicsEdit JoinSelected(wem::Document& document, u32 model, std::span<const Phy
         if (holder == 0)
             continue; // it starts the chain
         if (wem::PhysicsJoint* joint = JointBetween(owner.physics, holder, id))
-            Retype(owner, figure, *joint, form);
+            Retype(owner, figure, *joint, entry);
         else
-            Join(owner, figure, holder, id, form, made);
+            Join(owner, figure, holder, id, entry, made);
     }
     return FinishPhysics(document, model, std::move(before));
 }
@@ -725,6 +916,12 @@ PhysicsEdit MakeSetup(wem::Document& document, u32 model, std::span<const u32> b
 
     PhysicsCreateForm alone = form;
     alone.join = false;
+    // A static collider is in no ragdoll. A new ragdoll the row names is made
+    // now, so every body of the setup goes in the one.
+    if (kind == SetupKind::StaticCollider)
+        alone.target.kind = PhysicsJoinTarget::Kind::None;
+    else if (alone.target.kind == PhysicsJoinTarget::Kind::NewRagdoll)
+        TargetRig(owner.physics, alone, made);
     std::vector<u32> bodies;
     // What the first hangs from: a body above; for a prop, W§9.1's holder --
     // what it rides, else what it hangs from, else the body nearest where it
@@ -736,7 +933,7 @@ PhysicsEdit MakeSetup(wem::Document& document, u32 model, std::span<const u32> b
                 if (const wem::PhysicsBody* body = owner.physics.firstBodyOn(rides))
                     return body->id;
         }
-        if (const wem::PhysicsBody* body = AncestorBody(owner, bone))
+        if (const wem::PhysicsBody* body = HolderAbove(owner, bone, alone.target))
             return body->id;
         if (!prop)
             return 0u;
@@ -753,29 +950,9 @@ PhysicsEdit MakeSetup(wem::Document& document, u32 model, std::span<const u32> b
         }
         return nearest;
     };
-    const auto anchor = [&](u32 bone) -> u32 {
-        const u32 parent = tree.nodes[bone].parent;
-        if (!Live(tree, parent))
-            return 0u;
-        // A small sphere on the parent that follows the animation, as *Make
-        // rig from stage* hangs a chain.
-        const Cloud cloud = CloudOf(owner, figure, bone);
-        const f32 unit = EditSize(document, 1.0f);
-        const Capsule fitted = FitCapsule(PivotOf(tree, bone), cloud.points, cloud.toward, 0.75f, 1.0f, unit);
-        FitParams small;
-        small.unit = unit;
-        wem::PhysicsShape ball = FitShape(wem::PhysicsShapeKind::Sphere, tree, parent, {}, std::nullopt, small);
-        ball.transform = FrameOfRows(PivotOf(tree, parent), {1, 0, 0}, {0, 1, 0}, {0, 0, 1}) *
-                         wem::AffineInverse(NodeFrame(tree, parent));
-        ball.radius = std::max(fitted.radius * 0.5f, 0.01f * unit);
-        wem::PhysicsBody body = NewBody(owner.physics, parent, std::move(ball));
-        SetBodyState(body, BodyState::Follows);
-        MaterialForGame(document, body);
-        owner.physics.bodies.push_back(body);
-        if (made)
-            made->push_back(body.id);
-        return body.id;
-    };
+    // A small sphere on the parent that follows the animation, as *Make rig
+    // from stage* hangs a chain.
+    const auto anchor = [&](u32 bone) { return MakeAnchor(document, owner, figure, bone, made); };
 
     u32 holder = 0;
     switch (kind) {
@@ -843,19 +1020,8 @@ PhysicsEdit MakeSetup(wem::Document& document, u32 model, std::span<const u32> b
         for (const u32 bone : wanted) {
             const u32 link = FittedBody(owner, figure, bone, wem::PhysicsShapeKind::Capsule, hair, made);
             bodies.push_back(link);
-            if (above != 0) {
-                const wem::PhysicsBody a = *owner.physics.body(above), b = *owner.physics.body(link);
-                wem::PhysicsJoint joint;
-                joint.id = owner.physics.allocateId();
-                joint.bodyA = a.id;
-                joint.bodyB = b.id;
-                ShapeJoint(joint, figure, a, b, wem::JointKind::ConeTwist, PivotOf(tree, bone));
-                ApplyRange(joint, figure, a, b, form.range, true);
-                joint.collideConnected = form.collide;
-                owner.physics.joints.push_back(joint);
-                if (made)
-                    made->push_back(joint.id);
-            }
+            if (above != 0)
+                HangJoint(owner, figure, above, link, bone, form, made);
             above = link;
         }
         break;
@@ -916,10 +1082,13 @@ PhysicsEdit MakeSetup(wem::Document& document, u32 model, std::span<const u32> b
         break;
     }
 
-    // Where the bodies go (§7.6): the holder's ragdoll, the On-death rig for
-    // what starts on death, else a rig of their own.
+    // Where the bodies go (§7.6): under a ragdoll the row names, that one, which
+    // each was made in; else the holder's ragdoll, the On-death rig for what
+    // starts on death, else a rig of their own.
+    if (form.target.kind != PhysicsJoinTarget::Kind::Auto)
+        return FinishPhysics(document, model, std::move(before));
     const bool onDeath = kind == SetupKind::Debris;
-    wem::PhysicsRig* rig = holder != 0 ? RigOf(owner.physics, holder) : nullptr;
+    wem::PhysicsRig* rig = holder != 0 ? RigHolding(owner.physics, holder) : nullptr;
     if (rig == nullptr && onDeath)
         for (wem::PhysicsRig& candidate : owner.physics.rigs)
             if (candidate.start == wem::RigStart::OnDeath) {
@@ -942,17 +1111,108 @@ PhysicsEdit MakeSetup(wem::Document& document, u32 model, std::span<const u32> b
     return FinishPhysics(document, model, std::move(before));
 }
 
+PhysicsJoinTarget DefaultJoinTarget(const wem::Document& document, u32 model) {
+    PhysicsJoinTarget target;
+    target.kind = PhysicsJoinTarget::Kind::NewRagdoll;
+    if (model >= document.models.size())
+        return target;
+    const wem::PhysicsSet& physics = document.models[model].physics;
+    if (physics.bodies.empty())
+        return target;
+    // Under StarCraft II a model whose bodies no ragdoll holds switches each
+    // body itself, as a shipped unit does: the row starts on None
+    // (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.6).
+    const bool held = std::any_of(physics.rigs.begin(), physics.rigs.end(),
+                                  [](const wem::PhysicsRig& rig) { return !rig.bodies.empty(); });
+    if (!held && wem::IsStarCraft(document.defaultProfile))
+        return {PhysicsJoinTarget::Kind::None, 0, wem::RigStart::OnDeath};
+    for (const wem::PhysicsRig& rig : physics.rigs)
+        if (rig.start == wem::RigStart::OnDeath)
+            return {PhysicsJoinTarget::Kind::Rig, rig.id, rig.start};
+    return target;
+}
+
+PhysicsJoinTarget JoinTargetOf(const wem::Document& document, u32 model,
+                               const std::optional<PhysicsJoinTarget>& chosen) {
+    if (!chosen || model >= document.models.size())
+        return DefaultJoinTarget(document, model);
+    if (chosen->kind == PhysicsJoinTarget::Kind::Rig && document.models[model].physics.rig(chosen->rig) == nullptr)
+        return DefaultJoinTarget(document, model);
+    return *chosen;
+}
+
+void NoteMadeRig(const wem::Document& document, u32 model, std::span<const u32> made,
+                 std::optional<PhysicsJoinTarget>& chosen) {
+    if (model >= document.models.size() ||
+        JoinTargetOf(document, model, chosen).kind != PhysicsJoinTarget::Kind::NewRagdoll)
+        return;
+    const wem::PhysicsSet& physics = document.models[model].physics;
+    for (const u32 id : made)
+        if (const wem::PhysicsRig* rig = physics.rig(id)) {
+            chosen = PhysicsJoinTarget{PhysicsJoinTarget::Kind::Rig, rig->id, rig->start};
+            return;
+        }
+}
+
+u32 NeedsAnchor(const wem::Document& document, u32 model, u32 body) {
+    if (model >= document.models.size())
+        return wem::kInvalidNode;
+    const wem::Model& owner = document.models[model];
+    const wem::PhysicsBody* found = owner.physics.body(body);
+    if (found == nullptr || !Live(owner.nodes, found->node))
+        return wem::kInvalidNode;
+    const u32 parent = owner.nodes.nodes[found->node].parent;
+    if (!Live(owner.nodes, parent) || !JointsAbove(owner.physics, body).empty())
+        return wem::kInvalidNode;
+    // Only a body that simulates all the time hangs: one in a ragdoll that
+    // starts Always.
+    const wem::PhysicsRig* rig = nullptr;
+    for (const wem::PhysicsRig& each : owner.physics.rigs)
+        if (std::find(each.bodies.begin(), each.bodies.end(), body) != each.bodies.end())
+            rig = &each;
+    if (rig == nullptr || rig->start != wem::RigStart::Always)
+        return wem::kInvalidNode;
+    // Something above it in its ragdoll is a holder to join, not an anchor.
+    for (u32 at = parent, guard = 0; at < owner.nodes.size() && guard <= owner.nodes.size();
+         at = owner.nodes.nodes[at].parent, ++guard)
+        for (const wem::PhysicsBody& other : owner.physics.bodies)
+            if (other.node == at && std::find(rig->bodies.begin(), rig->bodies.end(), other.id) != rig->bodies.end())
+                return wem::kInvalidNode;
+    return parent;
+}
+
+PhysicsEdit AnchorBody(wem::Document& document, u32 model, u32 body, const PhysicsCreateForm& form,
+                       std::vector<u32>* made) {
+    const u32 parent = NeedsAnchor(document, model, body);
+    if (parent == wem::kInvalidNode)
+        return {};
+    PhysicsState before = CapturePhysics(document, model);
+    wem::Model& owner = document.models[model];
+    const Figure figure(owner);
+    const u32 bone = owner.physics.body(body)->node;
+    // One anchor for every body that hangs from the bone: the other side's,
+    // under Symmetric, hangs from the same sphere.
+    u32 anchor = 0;
+    for (const wem::PhysicsBody& other : owner.physics.bodies)
+        if (other.node == parent && RigHolding(owner.physics, other.id) == nullptr &&
+            BodyStateOf(owner.physics, other, wem::GameOf(document.defaultProfile)) == BodyState::Follows) {
+            anchor = other.id;
+            break;
+        }
+    if (anchor == 0)
+        anchor = MakeAnchor(document, owner, figure, bone, made);
+    if (anchor != 0)
+        HangJoint(owner, figure, anchor, body, bone, form, made);
+    return FinishPhysics(document, model, std::move(before));
+}
+
 void RestSkin::Build(const wem::Model& model) {
     positions_.clear();
     indices_.clear();
     bones_.clear();
-    const Figure figure(model);
-    // A bone's link: itself or the nearest figure node above it.
-    std::vector<u32> linkOf(model.nodes.size(), wem::kInvalidNode);
-    for (u32 node = 0; node < model.nodes.size(); ++node)
-        linkOf[node] = figure.figure[node] != 0                        ? node
-                       : figure.above[node] != wem::kInvalidNode       ? figure.above[node]
-                                                                        : node;
+    // A bone names itself, a passenger or an offset joint its limb (P7,
+    // `LimbBones`).
+    const std::vector<u32> linkOf = LimbBones(model);
     for (const wem::Mesh& mesh : model.meshes) {
         const auto positions = mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
         const u32 base = static_cast<u32>(positions_.size());

@@ -139,9 +139,9 @@
 
   "h.physics": "11. 示例的物理里有什么",
   "physics.p1": "这一步什么都不创建，也什么都不改。它只是看一看后面两步要运行的东西。",
-  "physics.1": "在侧栏上选{{UI:ribbon.mode.physics}}。它打开时处于{{UI:physics.mode.setup}}模式，模型处于静止状态。骑士身体的每个部位都套着一个胶囊，在关节处相连：这就是布娃娃。剑有它自己的一个线条围成的笼子，而它旁边那个由细线构成的宽大穹顶是一个力场，<code>Force01</code>。",
-  "physics.2": "单击剑的笼子，再单击面板的{{UI:physics.tab.edit}}选项卡。它显示 <code>Wep01_L0_0_jnt · 刚体</code>。它的状态是{{UI:physics.state.dynamic}}，材质是{{UI:physics.material.0}}，唯一的形状是一个 28 个点的{{UI:physics.shape.hull}}。",
-  "physics.3": "在视图的空白处单击。选项卡先说“{{UIT:physics.inspector.none}}”然后列出程序认为整套设置里值得说一句的地方：“问题（77）”。",
+  "physics.1": "在侧栏上选{{UI:ribbon.mode.physics}}。它打开时处于{{UI:physics.mode.rig}}模式，模型处于静止状态。骑士身体的每个部位都套着一个胶囊，在关节处相连：这就是布娃娃。剑有它自己的一个线条围成的笼子，而它旁边那个由细线构成的宽大穹顶是一个力场，<code>Force01</code>。",
+  "physics.2": "单击剑的笼子。面板在四个工具下面显示它的字段，标题是 <code>Wep01_L0_0_jnt · 刚体</code>。它的状态是{{UI:physics.state.dynamic}}，材质是{{UI:physics.material.0}}，唯一的形状是一个 28 个点的{{UI:physics.shape.hull}}。",
+  "physics.3": "在视图的空白处单击。面板先说“{{UIT:physics.inspector.none}}”然后列出程序认为整套设置里值得说一句的地方：“问题（77）”。",
   "alt.physics": "设置模式下的物理工作区：从正面看静止状态下的骑士，每段肢体周围都有一个线框胶囊，它左手旁的剑周围是一个线框笼子，地上有一个宽大的线框穹顶，面板列出各种问题。",
   "fig.physics": "{{UI:ribbon.mode.physics}}，剑的刚体，然后是那份列表。",
   "alt.body": "显示剑的刚体的“编辑”选项卡：名称 Wep01_L0_0_jnt 和“刚体”字样；“状态”下面，“动态”亮着，旁边是“跟随动画”“静态”和“继承”；“材质”下面是“重金属”，密度 4000，摩擦 0.50，弹性 0.10；质量 45.8M；“形状”下面是 1 个凸包，28 个点。",

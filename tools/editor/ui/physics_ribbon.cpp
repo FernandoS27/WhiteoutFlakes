@@ -4,17 +4,24 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/element_selection.h"
+#include "edit/physics_modes.h"
+#include "edit/physics_click.h"
 #include "edit/physics_create.h"
 #include "edit/physics_edits.h"
+#include "edit/physics_problems.h"
 #include "edit/physics_ragdoll.h"
 #include "edit/physics_simulate.h"
+#include "edit/physics_wheel_commands.h"
 #include "edit/timeline_state.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/hotkeys.h"
+#include "ui/physics_cloth_panel.h"
+#include "ui/physics_cloth_tool.h"
 #include "ui/physics_create_tool.h"
 #include "ui/physics_list_window.h"
 #include "ui/physics_overlay.h"
+#include "ui/physics_rig_panel.h"
 #include "ui/physics_wheel.h"
 #include "ui/select_glyphs.h"
 #include "ui/ui_context.h"
@@ -93,39 +100,88 @@ PhysicsRibbon::PhysicsRibbon(UiContext& ctx, PhysicsOverlay& overlay, PhysicsLis
 
 void PhysicsRibbon::BuildLeading() {
     BuildMode();
-    BuildSelection();
-    if (!ctx_.app.Edit().PhysicsSimulating())
-        BuildCreate();
+    // Rig's tools come before the gizmo and its Selection after it (§5.1);
+    // Cloth has no Selection group: its cloths and colliders are listed on its
+    // panel (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §6.1).
+    const edit::PhysicsMode mode = ctx_.app.Edit().PhysicsModeNow();
+    if (mode == edit::PhysicsMode::Rig) {
+        BuildTool();
+    } else if (mode == edit::PhysicsMode::Cloth) {
+        BuildCloth();
+    } else if (mode == edit::PhysicsMode::Test) {
+        // Test's Run and World before its Selection
+        // (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §7.1).
+        BuildRun();
+        BuildTestWorld();
+    } else {
+        BuildSelection();
+    }
 }
 
+// Each mode's groups (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §12): Play and
+// Reset are the Test row's under the view in Rig and Cloth (P16).
 void PhysicsRibbon::BuildTrailing() {
-    if (ctx_.app.Edit().PhysicsSimulating()) {
+    switch (ctx_.app.Edit().PhysicsModeNow()) {
+    case edit::PhysicsMode::Simulate:
         BuildSwitch();
         BuildWorld();
         BuildBake();
         return;
+    case edit::PhysicsMode::Cloth:
+        BuildColliders();
+        return;
+    case edit::PhysicsMode::Test:
+        BuildSelection();
+        return;
+    default:
+        BuildSelection();
+        BuildTune();
+        return;
     }
-    BuildTune();
-    BuildTest();
-    BuildCloth();
 }
 
 void PhysicsRibbon::BuildMode() {
     EditService& editor = ctx_.app.Edit();
-    const bool simulating = editor.PhysicsSimulating();
+    const edit::PhysicsMode now = editor.PhysicsModeNow();
+    // Each mode's button counts its own rows of Problems; the Test's Report
+    // takes the place of its count (§4).
+    u32 counts[static_cast<usize>(edit::PhysicsMode::Count)] = {};
+    if (const edit::EditSession* session = editor.Session()) {
+        const std::vector<edit::PhysicsProblem>& problems = PhysicsProblemsOf(*session, editor.SimulateRecording());
+        counts[static_cast<usize>(edit::PhysicsMode::Rig)] = edit::CountIn(problems, edit::ProblemArea::Rigid);
+        counts[static_cast<usize>(edit::PhysicsMode::Cloth)] = edit::CountIn(problems, edit::ProblemArea::Cloth);
+        counts[static_cast<usize>(edit::PhysicsMode::Simulate)] = edit::CountIn(problems, edit::ProblemArea::Bake);
+    }
+    static constexpr Hotkey kKeys[] = {Hotkey::PhysicsModeRig, Hotkey::PhysicsModeCloth, Hotkey::PhysicsModeTest,
+                                       Hotkey::PhysicsModeSimulate};
+    static constexpr const char* kIds[] = {"##physics.mode.rig", "##physics.mode.cloth", "##physics.mode.test",
+                                           "##physics.simulate"};
     ui::RibbonGroup(T("physics.mode"), ui::Icon::Physics, [&] {
-        const char* labels[] = {T("physics.mode.setup"), T("physics.mode.simulate")};
-        const f32 width = ui::RibbonSmallButtonWidth(labels, 2);
-        ui::BeginRibbonRows(2, 0.0f);
-        if (ui::RibbonSmallButton("##physics.setup", ui::Icon::Settings, labels[0], true, !simulating, width))
-            editor.SetPhysicsSimulate(false);
-        if (ImGui::IsItemHovered())
-            ui::Tooltip(T("physics.mode.setup.tip"));
-        if (ui::RibbonSmallButton("##physics.simulate", ui::Icon::Animation, labels[1], true, simulating, width))
-            editor.SetPhysicsSimulate(true);
-        if (ImGui::IsItemHovered())
-            ui::Tooltip(T("physics.mode.simulate.tip"));
-        ui::EndRibbonRows();
+        // Two rows of two: Rig and Cloth over Test and Simulate.
+        std::string labels[std::size(kKeys)];
+        for (u32 m = 0; m < std::size(kKeys); ++m) {
+            labels[m] = T(edit::PhysicsModeKey(static_cast<edit::PhysicsMode>(m)));
+            if (counts[m] > 0)
+                labels[m] += " (" + std::to_string(counts[m]) + ")";
+        }
+        for (u32 column = 0; column < 2; ++column) {
+            const char* words[] = {labels[column].c_str(), labels[column + 2].c_str()};
+            const f32 width = ui::RibbonSmallButtonWidth(words, 2);
+            ui::BeginRibbonRows(2, 0.0f);
+            for (const u32 m : {column, column + 2}) {
+                const auto mode = static_cast<edit::PhysicsMode>(m);
+                if (ui::RibbonSmallButton(kIds[m], edit::PhysicsModeIcon(mode), labels[m].c_str(), true, now == mode,
+                                          width))
+                    editor.SetPhysicsMode(mode);
+                if (ImGui::IsItemHovered())
+                    ui::Tooltip(hotkeys::WithKeys(T((std::string(edit::PhysicsModeKey(mode)) + ".tip").c_str()),
+                                                  kKeys[m])
+                                    .c_str());
+            }
+            ui::EndRibbonRows();
+            if (column == 0)
+                ImGui::SameLine();
+        }
     });
 }
 
@@ -218,15 +274,17 @@ void PhysicsRibbon::BuildBake() {
 namespace {
 
 /// Commits what @p verb makes into @p session and picks what it made of
-/// @p kind.
+/// @p kind; a new ragdoll it made is the one *New bodies join* names now.
 template <class Verb>
 void Make(edit::EditSession* session, Verb verb, edit::PhysicsPick::Kind kind = edit::PhysicsPick::Kind::Body) {
     if (!session)
         return;
     std::vector<u32> made;
-    if (session->Commit(verb(session->Document(), session->ModelIndex(), &made)))
-        session->PhysicsPicks().SetAll(
-            edit::PicksOfMade(session->Document().models[session->ModelIndex()].physics, made, kind));
+    if (!session->Commit(verb(session->Document(), session->ModelIndex(), &made)))
+        return;
+    session->PhysicsPicks().SetAll(
+        edit::PicksOfMade(session->Document().models[session->ModelIndex()].physics, made, kind));
+    edit::NoteMadeRig(session->Document(), session->ModelIndex(), made, session->PhysicsView().join);
 }
 
 /// What @p session's selection gives a verb that needs @p need.
@@ -409,9 +467,12 @@ void PhysicsRibbon::MakeCloth() {
     }
     if (!done || made.empty())
         return;
-    // Made: the tool goes down and the cloth is picked, for its inspector.
+    // Made: the tool goes down, the cloth is picked, and Hang opens on its
+    // pins (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §6.3).
     view.chooseFaces = false;
     view.clothFaces = 0;
+    view.byBone = false;
+    view.clothStep = edit::ClothStep::Hang;
     view.clothCageFaces.clear();
     view.clothCageMesh = wem::kInvalidIndex;
     faces.Cancel();
@@ -507,6 +568,13 @@ void PhysicsRibbon::FitToMeshSelection() {
                                           Resolved(*session, edit::PhysicsNeed::Bodies), MeshPickPoints(*session)));
 }
 
+void PhysicsRibbon::FitToBones() {
+    if (edit::EditSession* session = ctx_.app.Edit().Session())
+        session->Commit(edit::RefitToBones(session->Document(), session->ModelIndex(),
+                                           Resolved(*session, edit::PhysicsNeed::Bodies), session->PhysicsView().influence,
+                                           overlay_.Create().Form().hullPoints));
+}
+
 void PhysicsRibbon::FitToBoneLength() {
     if (edit::EditSession* session = ctx_.app.Edit().Session())
         session->Commit(edit::FitToBoneLength(session->Document(), session->ModelIndex(),
@@ -546,9 +614,17 @@ void PhysicsRibbon::ToggleBrush(bool pin) {
     if (!session)
         return;
     using Brush = edit::PhysicsViewOptions::Brush;
-    Brush& brush = session->PhysicsView().brush;
+    edit::PhysicsViewOptions& view = session->PhysicsView();
     const Brush wanted = pin ? Brush::Pin : Brush::Free;
-    brush = brush == wanted ? Brush::None : wanted;
+    if (view.brush == wanted) {
+        edit::ArmClothClick(view, edit::ClothClick::None);
+        return;
+    }
+    // The brush takes the left button: Fit on click, From bodies and a drawn
+    // collider go down.
+    edit::ArmClothClick(view, pin ? edit::ClothClick::PinBrush : edit::ClothClick::FreeBrush);
+    if (overlay_.Create().ArmedMode() == PhysicsCreateTool::Mode::Collider)
+        overlay_.Create().Disarm();
 }
 
 void PhysicsRibbon::TogglePreview() {
@@ -557,7 +633,11 @@ void PhysicsRibbon::TogglePreview() {
 }
 
 void PhysicsRibbon::ResetPreview() {
-    ctx_.app.Edit().ResetPhysicsPreview();
+    // Back to rest, and the click back to the tools (EDIT_MODE_PHYSICS_MODES_REDESIGN.md
+    // §7.3): the run stops as well as starting again.
+    EditService& edits = ctx_.app.Edit();
+    edits.ResetPhysicsPreview();
+    edits.SetPhysicsPreview(false);
 }
 
 // ---- The groups -------------------------------------------------------------
@@ -675,49 +755,64 @@ void PhysicsRibbon::BuildSelection() {
     });
 }
 
-void PhysicsRibbon::BuildCreate() {
+void PhysicsRibbon::BuildTool() {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
+    if (!session || rig_ == nullptr)
         return;
-    const wem::Document& document = session->Document();
-    const u32 model = session->ModelIndex();
     edit::PhysicsViewOptions& view = session->PhysicsView();
-    const std::vector<u32> bones = Resolved(*session, edit::PhysicsNeed::Bones);
-    const bool joinable = edit::JoinableCount(session->PhysicsPicks().items) != 0;
-    const bool hasRagdoll = edit::ChosenRagdoll(document.models[model].physics, view.ragdoll) != 0;
-    // Shift+B needs a figure only when it has neither a ragdoll nor bones.
-    const char* ragdollRefusal = !bones.empty() || hasRagdoll ? nullptr : edit::CanRagdollFromRig(document, model);
-    const char* bodyRefusal = edit::CanAddBodies(document, model, bones);
-    const char* joinRefusal = joinable ? nullptr : "physics.refused.no_nodes";
-    const char* noPicks = session->PhysicsPicks().Empty() ? "physics.refused.no_picks" : nullptr;
-    ui::RibbonGroup(T("ribbon.group.physics_create"), ui::Icon::Capsule, [&] {
+    PhysicsCreateTool& create = overlay_.Create();
+    const edit::PhysicsTool lit = rig_->Lit();
+    const bool hasRagdoll =
+        edit::ChosenRagdoll(session->Document().models[session->ModelIndex()].physics, view.ragdoll) != 0;
+    ui::RibbonGroup(T("ribbon.group.physics_tool"), ui::Icon::Capsule, [&] {
         using Press = ui::RibbonPress;
-        // Glyphs with a ▾, so the group stays open at 1280 in every language
-        // (R§10): each runs its key's verb, and its ▾ the wheel's ring of the
-        // same name. A refused verb stays lit, for the ring, whose rows say
-        // what each needs, and its click opens that instead.
-        const auto verb = [&](bool first, const char* id, ui::Icon icon, const char* name, const char* tip,
-                              const char* refusal, Hotkey hotkey, const char* popup,
-                              const std::function<void()>& run) {
+        // Each a toggle, lit while it is the tool in hand; its ▾ is the
+        // wheel's ring of the same name (§5.1).
+        const auto tool = [&](bool first, const char* id, ui::Icon icon, const char* name, const char* tip,
+                              edit::PhysicsTool which, const char* popup, const std::function<void()>& light) {
             if (!first)
                 ImGui::SameLine(0.0f, ui::RibbonIconGap());
-            std::string text = std::string(T(name)) + "\n" + hotkeys::Expand(T(tip));
-            if (refusal != nullptr)
-                text += "\n" + std::string(T(refusal));
-            const Press press =
-                ui::RibbonIconButton(id, icon, hotkeys::WithKeys(text.c_str(), hotkey).c_str(), true, false, true);
+            const std::string text = std::string(T(name)) + "\n" + hotkeys::Expand(T(tip));
+            const Press press = ui::RibbonIconButton(id, icon, text.c_str(), true, lit == which, true);
             const ui::PopupAnchor anchor = ui::RibbonIconAnchor();
-            if (press == Press::Main && refusal == nullptr && run)
-                run();
-            else if (press != Press::None)
+            if (press == Press::Main) {
+                if (lit == which) {
+                    rig_->LightAuto(false);
+                    create.Disarm();
+                } else {
+                    light();
+                }
+            } else if (press == Press::Menu) {
                 ImGui::OpenPopup(popup);
+            }
             return anchor;
         };
         ui::BeginRibbonRows(2, 0.0f);
-        const ui::PopupAnchor ragdollAt =
-            verb(true, "##physics.ragdoll", ui::Icon::Ragdoll, "physics.ragdoll", "physics.ragdoll.tip",
-                 ragdollRefusal, Hotkey::PhysicsRagdoll, "##physics.ragdoll.menu", [this] { Ragdoll(); });
-        ui::SetNextPopupUnder(ragdollAt);
+        const ui::PopupAnchor bodyAt =
+            tool(true, "##physics.tool.body", edit::ShapeKindIcon(view.bodyKind), "physics.tool.body",
+                 "physics.tool.body.tip", edit::PhysicsTool::Body, "##physics.body.menu", [&] {
+                     rig_->LightAuto(false);
+                     create.ArmBody(view.bodyKind, view);
+                 });
+        Menu("##physics.body.menu", bodyAt, edit::PhysicsSubmenu::Body);
+        const ui::PopupAnchor jointAt =
+            tool(false, "##physics.tool.joint", edit::JointKindIcon(view.jointKind), "physics.tool.joint",
+                 "physics.tool.joint.tip", edit::PhysicsTool::Joint, "##physics.joint.menu", [&] {
+                     rig_->LightAuto(false);
+                     create.ArmJoin(view.jointKind, view);
+                 });
+        Menu("##physics.joint.menu", jointAt, edit::PhysicsSubmenu::Joint);
+        const ui::PopupAnchor fieldAt =
+            tool(true, "##physics.tool.field", edit::ForceKindIcon(view.forceKind), "physics.tool.field",
+                 "physics.tool.field.tip", edit::PhysicsTool::Field, "##physics.force.menu", [&] {
+                     rig_->LightAuto(false);
+                     create.ArmForce(view.forceKind, view.forceVolume, view);
+                 });
+        Menu("##physics.force.menu", fieldAt, edit::PhysicsSubmenu::Force);
+        const ui::PopupAnchor autoAt =
+            tool(false, "##physics.tool.auto", ui::Icon::Ragdoll, "physics.tool.auto", "physics.tool.auto.tip",
+                 edit::PhysicsTool::Auto, "##physics.ragdoll.menu", [&] { rig_->LightAuto(true); });
+        ui::SetNextPopupUnder(autoAt);
         if (ImGui::BeginPopup("##physics.ragdoll.menu")) {
             if (wheel_) {
                 wheel_->BuildMenu(*session, edit::PhysicsSubmenu::Ragdoll);
@@ -729,28 +824,6 @@ void PhysicsRibbon::BuildCreate() {
                 RunRagdoll(edit::RagdollCommand::Delete);
             ImGui::EndPopup();
         }
-        // Body: B in the last kind; its ▾ makes one of each kind on the picked
-        // bones, or arms the Create tool when none are picked.
-        const ui::PopupAnchor bodyAt =
-            verb(false, "##physics.body", edit::ShapeKindIcon(view.bodyKind), "physics.wheel.body",
-                 "physics.add_body.tip", bodyRefusal, Hotkey::PhysicsAddBody, "##physics.body.menu",
-                 [this] { AddBodies(); });
-        Menu("##physics.body.menu", bodyAt, bones.empty() ? edit::PhysicsSubmenu::Body : edit::PhysicsSubmenu::BodyAs);
-        const ui::PopupAnchor jointAt =
-            verb(false, "##physics.joint", ui::Icon::ConeTwist, "physics.wheel.joint", "physics.connect.tip",
-                 joinRefusal, Hotkey::PhysicsConnect, "##physics.joint.menu", [this] { Connect(); });
-        Menu("##physics.joint.menu", jointAt, edit::PhysicsSubmenu::Joint);
-        const ui::PopupAnchor setupsAt =
-            verb(true, "##physics.setups", edit::SetupKindIcon(edit::SetupKind::HangingChain),
-                 "physics.create.setups", "physics.create.setups.tip", nullptr, Hotkey::Count, "##physics.setups.menu",
-                 nullptr);
-        Menu("##physics.setups.menu", setupsAt, edit::PhysicsSubmenu::Setups);
-        if (Glyph(false, "##physics.mirror", ui::Icon::Mirror, "physics.mirror", noPicks, false, false,
-                  Hotkey::PhysicsMirror, "physics.mirror.tip") == Press::Main)
-            Mirror();
-        if (Glyph(false, "##physics.symmetric", ui::Icon::Symmetry, "physics.symmetric", nullptr, view.symmetric,
-                  false, Hotkey::PhysicsSymmetric, "physics.symmetric.tip") == Press::Main)
-            view.symmetric = !view.symmetric;
         ui::EndRibbonRows();
     });
 }
@@ -760,12 +833,13 @@ void PhysicsRibbon::BuildTune() {
     if (!session)
         return;
     const wem::Model& model = session->Document().models[session->ModelIndex()];
+    edit::PhysicsViewOptions& view = session->PhysicsView();
     const std::vector<u32> records = Resolved(*session, edit::PhysicsNeed::Records);
     const char* noRecords = records.empty() ? "physics.refused.no_picks" : nullptr;
-    const char* noBodies = Resolved(*session, edit::PhysicsNeed::Bodies).empty() ? "physics.refused.no_picks" : nullptr;
-    const char* noJoints = Resolved(*session, edit::PhysicsNeed::Joints).empty() ? "physics.refused.no_picks" : nullptr;
     const char* noRagdoll = BodiesOrRagdoll(*session).empty() ? "physics.refused.no_ragdoll" : nullptr;
     const bool locked = !records.empty() && edit::AllLocked(model.physics, records);
+    // State, Material, Shapes, Range and Pivot are the panel's and the
+    // wheel's (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.1, §12).
     ui::RibbonGroup(T("ribbon.group.physics_tune"), ui::Icon::Auto, [&] {
         using Press = ui::RibbonPress;
         // A ▾ glyph runs its default where it has one, and otherwise opens.
@@ -778,64 +852,73 @@ void PhysicsRibbon::BuildTune() {
                 run();
             else if (press != Press::None)
                 ImGui::OpenPopup(popup);
+            // The wheel's Setups… opens this one.
+            else if (openSetups_ && submenu == edit::PhysicsSubmenu::Setups) {
+                ImGui::OpenPopup(popup);
+                openSetups_ = false;
+            }
             Menu(popup, anchor, submenu);
         };
         using M = edit::PhysicsSubmenu;
         ui::BeginRibbonRows(3, 0.0f);
         menu(true, "##physics.tune.fit", ui::Icon::Auto, "physics.fit", noRecords, "##physics.fit.menu", M::Fit,
              [this] { Fit(); }, Hotkey::PhysicsFit);
-        menu(false, "##physics.tune.shape", ui::Icon::Capsule, "physics.inspector.shapes", noBodies,
-             "##physics.shape.menu", M::Shape, nullptr);
-        menu(false, "##physics.tune.state", ui::Icon::Physics, "physics.menu.state", noBodies, "##physics.state.menu",
-             M::State, nullptr);
-        menu(true, "##physics.tune.material", ui::Icon::Envelope, "physics.menu.material", noBodies,
-             "##physics.material.menu", M::Material, nullptr);
-        menu(false, "##physics.tune.range", ui::Icon::ConeTwist, "physics.inspector.range", noJoints,
-             "##physics.range.menu", M::Range, nullptr);
-        menu(false, "##physics.tune.pivot", ui::Icon::Rotate, "physics.inspector.pivot_axes", noJoints,
-             "##physics.pivot.menu", M::PivotAxes, nullptr);
+        if (Glyph(false, "##physics.mirror", ui::Icon::Mirror, "physics.mirror", noRecords, false, false,
+                  Hotkey::PhysicsMirror, "physics.mirror.tip") == Press::Main)
+            Mirror();
+        if (Glyph(false, "##physics.symmetric", ui::Icon::Symmetry, "physics.symmetric", nullptr, view.symmetric,
+                  false, Hotkey::PhysicsSymmetric, "physics.symmetric.tip") == Press::Main)
+            view.symmetric = !view.symmetric;
         if (Glyph(true, "##physics.tune.balance", ui::Icon::Normalize, "physics.wheel.balance", noRagdoll) == Press::Main)
             Balance();
+        if (Glyph(false, "##physics.tune.overlaps", ui::Icon::Collapse, "physics.wheel.clear_overlaps", noRagdoll) ==
+            Press::Main)
+            ClearOverlaps();
         if (Glyph(false, "##physics.tune.lock", ui::Icon::Padlock, locked ? "physics.menu.unlock" : "physics.menu.lock",
                   noRecords, locked, false, Hotkey::PhysicsLock) == Press::Main)
             session->Commit(edit::SetLocked(session->Document(), session->ModelIndex(), records, !locked));
+        menu(true, "##physics.setups", edit::SetupKindIcon(edit::SetupKind::HangingChain), "physics.create.setups",
+             nullptr, "##physics.setups.menu", M::Setups, nullptr);
         ui::EndRibbonRows();
     });
 }
 
-void PhysicsRibbon::BuildTest() {
+void PhysicsRibbon::BuildRun() {
     const bool playing = ctx_.app.Edit().PhysicsPreviewPlaying();
-    ui::RibbonGroup(T("ribbon.group.physics_test"), ui::Icon::Play, [&] {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    ui::RibbonGroup(T("ribbon.group.physics_run"), ui::Icon::Play, [&] {
         using Press = ui::RibbonPress;
         if (ui::RibbonButton("##physics.play", playing ? ui::Icon::Pause : ui::Icon::Play,
                              T(playing ? "physics.pause" : "physics.play"), true, playing))
             TogglePreview();
         TipOr(nullptr, "physics.play.tip", Hotkey::PlayPause);
-        using M = edit::PhysicsSubmenu;
-        const auto menu = [&](bool first, const char* id, ui::Icon icon, const char* key, const char* popup,
-                              M submenu, bool rowsOnly) {
-            const Press press = Glyph(first, id, icon, key, nullptr, false, true);
-            const ui::PopupAnchor anchor = ui::RibbonIconAnchor();
-            if (press != Press::None)
-                ImGui::OpenPopup(popup);
-            Menu(popup, anchor, submenu, rowsOnly);
-        };
         ui::BeginRibbonRows(2, 0.0f);
         if (Glyph(true, "##physics.reset", ui::Icon::GoStart, "physics.reset", nullptr, false, false,
                   Hotkey::GoToStart) == Press::Main)
             ResetPreview();
-        menu(false, "##physics.test.start", ui::Icon::Sequences, "physics.test.start", "##physics.start.menu",
-             M::TestStart, false);
-        menu(true, "##physics.test.drop", ui::Icon::Drop, "physics.test.drop", "##physics.drop.menu", M::TestDrop,
-             false);
         // The Test ring's list: the speeds and the floor.
-        menu(false, "##physics.test.speed", ui::Icon::ScaleTime, "physics.test.speed", "##physics.speed.menu", M::Test,
-             true);
-        // The world's forces (R§25.4): a click turns the wind on and off, its
-        // ▾ sets it and the blast.
-        edit::EditSession* session = ctx_.app.Edit().Session();
+        const Press speed = Glyph(false, "##physics.test.speed", ui::Icon::ScaleTime, "physics.test.speed", nullptr,
+                                  false, true);
+        const ui::PopupAnchor speedAt = ui::RibbonIconAnchor();
+        if (speed != Press::None)
+            ImGui::OpenPopup("##physics.speed.menu");
+        Menu("##physics.speed.menu", speedAt, edit::PhysicsSubmenu::Test, true);
+        const bool floor = session != nullptr && session->PhysicsView().test.floor;
+        if (Glyph(true, "##physics.test.floor", ui::Icon::Extents, "physics.test.floor", nullptr, floor) == Press::Main &&
+            session != nullptr)
+            session->PhysicsView().test.floor = !floor;
+        ui::EndRibbonRows();
+    });
+}
+
+void PhysicsRibbon::BuildTestWorld() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    ui::RibbonGroup(T("physics.test.world"), ui::Icon::Wind, [&] {
+        using Press = ui::RibbonPress;
+        ui::BeginRibbonRows(2, 0.0f);
+        // A click turns the wind on and off; its ▾ sets it and the blast (R§25.4).
         const bool wind = session != nullptr && session->PhysicsView().test.wind;
-        const Press world = Glyph(false, "##physics.test.world", ui::Icon::Wind, "physics.test.world", nullptr, wind,
+        const Press world = Glyph(true, "##physics.test.world", ui::Icon::Wind, "physics.test.wind", nullptr, wind,
                                   true, Hotkey::Count, "physics.test.world.tip");
         const ui::PopupAnchor worldAt = ui::RibbonIconAnchor();
         if (world == Press::Main && session != nullptr)
@@ -845,8 +928,47 @@ void PhysicsRibbon::BuildTest() {
         else if (holdWorld_)
             ImGui::OpenPopup("##physics.world.menu", ImGuiPopupFlags_NoReopen);
         WorldMenu(worldAt);
+        if (Glyph(true, "##physics.test.blast_now", ui::Icon::Blast, "physics.test.blast_now", nullptr) == Press::Main)
+            ctx_.app.Edit().BlastPhysics();
         ui::EndRibbonRows();
     });
+}
+
+void PhysicsRibbon::BuildWorldFields(edit::EditSession& session) {
+    edit::PhysicsTestOptions& test = session.PhysicsView().test;
+    const auto channel = [](const char* label, u32& world) {
+        if (ImGui::BeginCombo(label, T(edit::WorldChannelKey(world)))) {
+            for (u32 c = 0; c < edit::kWorldChannels; ++c)
+                if (ImGui::Selectable(Id(edit::WorldChannelKey(c)).c_str(), world == c))
+                    world = c;
+            ImGui::EndCombo();
+        }
+    };
+    ImGui::PushItemWidth(ui::kPhysicsTargetComboWidth);
+    // Both sections name a strength and a channel: each its own id scope.
+    ImGui::PushID("wind");
+    ImGui::SeparatorText(T("physics.test.wind"));
+    ImGui::SliderFloat(Id("physics.test.wind_heading").c_str(), &test.windHeading, -180.0f, 180.0f, "%.0f\xC2\xB0");
+    ImGui::SliderFloat(Id("physics.test.wind_rise").c_str(), &test.windRise, -60.0f, 60.0f, "%.0f\xC2\xB0");
+    ImGui::SliderFloat(Id("physics.test.wind_strength").c_str(), &test.windStrength, 0.0f, 1.0f, "%.2f g");
+    ImGui::SliderFloat(Id("physics.test.gusts").c_str(), &test.gusts, 0.0f, 1.0f, "%.2f");
+    if (ImGui::IsItemHovered())
+        ui::Tooltip(T("physics.test.gusts.tip"));
+    ImGui::SliderFloat(Id("physics.test.gust_speed").c_str(), &test.gustSpeed, 0.05f, 4.0f, "%.2f");
+    channel(Id("physics.test.wind_channel").c_str(), test.windChannel);
+    ImGui::PopID();
+    ImGui::PushID("blast");
+    ImGui::SeparatorText(T("physics.test.blast"));
+    ImGui::SliderFloat(Id("physics.test.blast_strength").c_str(), &test.blastStrength, 0.0f, 50.0f, "%.0f g");
+    ImGui::SliderFloat(Id("physics.test.blast_radius").c_str(), &test.blastRadius, 0.1f, 5.0f, "%.2f");
+    if (ImGui::IsItemHovered())
+        ui::Tooltip(T("physics.test.in_heights.tip"));
+    ImGui::SliderFloat(Id("physics.test.blast_height").c_str(), &test.blastHeight, -0.5f, 2.0f, "%.2f");
+    if (ImGui::IsItemHovered())
+        ui::Tooltip(T("physics.test.in_heights.tip"));
+    channel(Id("physics.test.blast_channel").c_str(), test.blastChannel);
+    ImGui::PopID();
+    ImGui::PopItemWidth();
 }
 
 void PhysicsRibbon::WorldMenu(const ui::PopupAnchor& anchor) {
@@ -857,40 +979,7 @@ void PhysicsRibbon::WorldMenu(const ui::PopupAnchor& anchor) {
     if (session != nullptr) {
         if (wheel_)
             wheel_->BuildMenu(*session, edit::PhysicsSubmenu::TestWorld);
-        edit::PhysicsTestOptions& test = session->PhysicsView().test;
-        const auto channel = [](const char* label, u32& world) {
-            if (ImGui::BeginCombo(label, T(edit::WorldChannelKey(world)))) {
-                for (u32 c = 0; c < edit::kWorldChannels; ++c)
-                    if (ImGui::Selectable(Id(edit::WorldChannelKey(c)).c_str(), world == c))
-                        world = c;
-                ImGui::EndCombo();
-            }
-        };
-        ImGui::PushItemWidth(ui::kPhysicsTargetComboWidth);
-        // Both sections name a strength and a channel: each its own id scope.
-        ImGui::PushID("wind");
-        ImGui::SeparatorText(T("physics.test.wind"));
-        ImGui::SliderFloat(Id("physics.test.wind_heading").c_str(), &test.windHeading, -180.0f, 180.0f, "%.0f\xC2\xB0");
-        ImGui::SliderFloat(Id("physics.test.wind_rise").c_str(), &test.windRise, -60.0f, 60.0f, "%.0f\xC2\xB0");
-        ImGui::SliderFloat(Id("physics.test.wind_strength").c_str(), &test.windStrength, 0.0f, 1.0f, "%.2f g");
-        ImGui::SliderFloat(Id("physics.test.gusts").c_str(), &test.gusts, 0.0f, 1.0f, "%.2f");
-        if (ImGui::IsItemHovered())
-            ui::Tooltip(T("physics.test.gusts.tip"));
-        ImGui::SliderFloat(Id("physics.test.gust_speed").c_str(), &test.gustSpeed, 0.05f, 4.0f, "%.2f");
-        channel(Id("physics.test.wind_channel").c_str(), test.windChannel);
-        ImGui::PopID();
-        ImGui::PushID("blast");
-        ImGui::SeparatorText(T("physics.test.blast"));
-        ImGui::SliderFloat(Id("physics.test.blast_strength").c_str(), &test.blastStrength, 0.0f, 50.0f, "%.0f g");
-        ImGui::SliderFloat(Id("physics.test.blast_radius").c_str(), &test.blastRadius, 0.1f, 5.0f, "%.2f");
-        if (ImGui::IsItemHovered())
-            ui::Tooltip(T("physics.test.in_heights.tip"));
-        ImGui::SliderFloat(Id("physics.test.blast_height").c_str(), &test.blastHeight, -0.5f, 2.0f, "%.2f");
-        if (ImGui::IsItemHovered())
-            ui::Tooltip(T("physics.test.in_heights.tip"));
-        channel(Id("physics.test.blast_channel").c_str(), test.blastChannel);
-        ImGui::PopID();
-        ImGui::PopItemWidth();
+        BuildWorldFields(*session);
         ImGui::Spacing();
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ui::kPhysicsTargetComboWidth * 1.6f);
         ImGui::TextDisabled("%s", T("physics.test.world.note"));
@@ -901,59 +990,140 @@ void PhysicsRibbon::WorldMenu(const ui::PopupAnchor& anchor) {
 
 void PhysicsRibbon::BuildCloth() {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
+    if (!session || cloth_ == nullptr)
         return;
-    const wem::Document& document = session->Document();
-    const u32 model = session->ModelIndex();
-    const wem::Model& owner = document.models[model];
+    const wem::Model& owner = session->Document().models[session->ModelIndex()];
     edit::PhysicsViewOptions& view = session->PhysicsView();
-    const std::vector<u32> bones = Resolved(*session, edit::PhysicsNeed::Bones);
-    const char* noCloth = owner.physics.cloths.empty() ? "physics.refused.no_cloth" : nullptr;
     const u32 picked = PickedCloth(*session);
     const wem::Cloth* pickedCloth = picked != 0 ? owner.physics.cloth(picked) : nullptr;
     const char* noPicked = pickedCloth == nullptr ? "physics.cloth.why.no_cloth_picked" : nullptr;
     const char* noRecipe = noPicked ? noPicked : !pickedCloth->recipe ? "physics.cloth.why.imported" : nullptr;
+    const char* noCloth = owner.physics.cloths.empty() ? "physics.refused.no_cloth" : nullptr;
+    const char* noPainted = noRecipe                           ? noRecipe
+                            : !pickedCloth->recipe->pinsByHand ? "physics.cloth.pins_by_rule.none"
+                                                               : nullptr;
     using Brush = edit::PhysicsViewOptions::Brush;
-    // Folded: cloth, colliders and a pose stage's rig are seldom made, and
-    // never beside a ragdoll (R§10).
-    ui::RibbonFoldedGroup(T("ribbon.group.physics_cloth"), ui::Icon::Cloth, [&] {
-        Columns({
-            {"##physics.add_collider", ui::Icon::Envelope, "physics.add_collider", "physics.add_collider.tip",
-             [this] { AddColliders(); }, bones.empty() ? "physics.refused.no_nodes" : nullptr, false,
-             Hotkey::PhysicsAddCollider},
-            {"##physics.choose_faces", ui::Icon::PickFace, "physics.cloth.choose", "physics.cloth.choose.tip",
-             [this] { ChooseFaces(); }, nullptr, view.chooseFaces},
-            {"##physics.make_cloth", ui::Icon::Cloth, "physics.make_cloth", "physics.make_cloth.tip",
-             [this] { MakeCloth(); }, CanMakeCloth(), false, Hotkey::Apply},
-            {"##physics.remake_cloth", ui::Icon::Restart, "physics.cloth.remake", "physics.cloth.remake.tip",
-             [this] { RemakeCloth(); }, noRecipe},
-            {"##physics.delete_cloth", ui::Icon::Delete, "physics.cloth.delete", "physics.cloth.delete.tip",
-             [this] { DeleteCloth(); }, noPicked},
-            {"##physics.rig_from_stage", ui::Icon::Sequences, "physics.rig_from_stage", "physics.rig_from_stage.tip",
-             [this] { RigFromStage(); }, edit::CanRigFromStage(document, model, view.stage)},
-            {"##physics.pin_brush", ui::Icon::Pin, "physics.pin_brush", "physics.pin_brush.tip",
-             [this] { ToggleBrush(true); }, noCloth, view.brush == Brush::Pin, Hotkey::PhysicsPinBrush},
-            {"##physics.free_brush", ui::Icon::Unlocked, "physics.free_brush", "physics.free_brush.tip",
-             [this] { ToggleBrush(false); }, noCloth, view.brush == Brush::Free, Hotkey::PhysicsFreeBrush},
-        });
-        // What Rig from stage acts on.
-        ImGui::NewLine();
-        ImGui::SeparatorText(T("physics.targets"));
-        const bool staged = view.stage < owner.poseStages.size();
-        ImGui::SetNextItemWidth(ui::kPhysicsTargetComboWidth);
-        if (ImGui::BeginCombo(Id("physics.target.stage").c_str(),
-                              staged ? owner.poseStages[view.stage].name.c_str() : T("physics.target.none"))) {
-            for (u32 i = 0; i < owner.poseStages.size(); ++i) {
-                if (owner.poseStages[i].kind != wem::StageKind::Ragdoll)
-                    continue;
-                if (ImGui::Selectable((owner.poseStages[i].name + "##stage" + std::to_string(i)).c_str(),
-                                      view.stage == i))
-                    view.stage = i;
-            }
-            ImGui::EndCombo();
+    using Press = ui::RibbonPress;
+    // Nothing here is folded: the cloth tools are the mode (§6.1). Glyphs, as
+    // a Selection group's are, and Hang's three in Cloth's own group: each
+    // group after Mode reserves its folded room, and at 1280 in German seven
+    // left Mode none.
+    ui::RibbonGroup(T("ribbon.group.physics_cloth"), ui::Icon::Cloth, [&] {
+        ui::BeginRibbonRows(3, 0.0f);
+        if (Glyph(true, "##physics.cloth.new", ui::Icon::Cloth, "physics.cloth.new", nullptr, false, false,
+                  Hotkey::Count, "physics.cloth.new.tip") == Press::Main)
+            cloth_->NewCloth(*session);
+        if (Glyph(false, "##physics.cloth.faces", ui::Icon::PickFace, "physics.cloth.faces", noRecipe, false, false,
+                  Hotkey::Count, "physics.cloth.faces.tip") == Press::Main)
+            ClothFaces();
+        if (Glyph(true, "##physics.remake_cloth", ui::Icon::Restart, "physics.cloth.remake", noRecipe, false, false,
+                  Hotkey::Count, "physics.cloth.remake.tip") == Press::Main)
+            RemakeCloth();
+        if (Glyph(false, "##physics.delete_cloth", ui::Icon::Delete, "physics.cloth.delete", noPicked, false, false,
+                  Hotkey::Count, "physics.cloth.delete.tip") == Press::Main)
+            DeleteCloth();
+        // Hang: the brushes, which leave the step as it is (T14), and the rule.
+        if (Glyph(true, "##physics.pin_brush", ui::Icon::Pin, "physics.pin_brush", noCloth, view.brush == Brush::Pin,
+                  false, Hotkey::PhysicsPinBrush, "physics.pin_brush.tip") == Press::Main)
+            ToggleBrush(true);
+        if (Glyph(false, "##physics.free_brush", ui::Icon::Unlocked, "physics.free_brush", noCloth,
+                  view.brush == Brush::Free, false, Hotkey::PhysicsFreeBrush, "physics.free_brush.tip") == Press::Main)
+            ToggleBrush(false);
+        if (Glyph(false, "##physics.cloth.pins_by_rule", ui::Icon::Restart, "physics.cloth.pins_by_rule", noPainted,
+                  false, false, Hotkey::Count, "physics.cloth.pins_by_rule.tip") == Press::Main)
+            session->Commit(edit::PinsByRule(session->Document(), session->ModelIndex(), picked));
+        ui::EndRibbonRows();
+    });
+    // Choose: Faces' ways, each opening Faces; this mode's selection, so it
+    // has no Selection group.
+    ui::RibbonGroup(T("ribbon.group.physics_choose"), ui::Icon::PickFace, [&] {
+        const auto arm = [&] {
+            if (view.clothStep != edit::ClothStep::Faces || !view.chooseFaces)
+                cloth_->OpenStep(*session, edit::ClothStep::Faces);
+        };
+        const auto command = [&](edit::ElementCommand verb) {
+            arm();
+            overlay_.Faces().Command(*session, verb);
+        };
+        using V = ui::SelectVerb;
+        ui::BeginRibbonRows(3, 0.0f);
+        if (Glyph(true, "##physics.cloth.by_bone", ui::Icon::ByBone, "physics.cloth.by_bone", nullptr, view.byBone,
+                  false, Hotkey::Count, "physics.cloth.by_bone.tip") == Press::Main) {
+            arm();
+            view.byBone = !view.byBone;
         }
-        if (ImGui::IsItemHovered())
-            ui::Tooltip(T("physics.target.stage.tip"));
+        if (Glyph(false, "##physics.cloth.brush", ui::Icon::RegionBrush, "physics.cloth.brush", nullptr, view.faceBrush,
+                  false, Hotkey::Count, "physics.cloth.brush.tip") == Press::Main) {
+            arm();
+            view.faceBrush = !view.faceBrush;
+        }
+        if (ui::SelectGlyphWith(false, V::Linked, ui::SelectTip(V::Linked, nullptr, nullptr, Hotkey::Count)) ==
+            Press::Main)
+            command(edit::ElementCommand::Linked);
+        bool& through = session->ElementToolState().through;
+        if (ui::SelectGlyphWith(true, V::Through, ui::SelectTip(V::Through, nullptr, nullptr, Hotkey::Count), true,
+                                through) == Press::Main)
+            through = !through;
+        if (ui::SelectGlyphWith(false, V::Grow, ui::SelectTip(V::Grow, nullptr, nullptr, Hotkey::Count)) == Press::Main)
+            command(edit::ElementCommand::Grow);
+        if (ui::SelectGlyphWith(false, V::Shrink, ui::SelectTip(V::Shrink, nullptr, nullptr, Hotkey::Count)) ==
+            Press::Main)
+            command(edit::ElementCommand::Shrink);
+        if (ui::SelectGlyphWith(true, V::None, ui::SelectTip(V::None, nullptr, nullptr, Hotkey::Count)) == Press::Main)
+            command(edit::ElementCommand::None);
+        ui::EndRibbonRows();
+    });
+}
+
+void PhysicsRibbon::BuildColliders() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || cloth_ == nullptr)
+        return;
+    edit::PhysicsViewOptions& view = session->PhysicsView();
+    PhysicsCreateTool& create = overlay_.Create();
+    const bool drawing = create.ArmedMode() == PhysicsCreateTool::Mode::Collider;
+    const bool planes = edit::OffersFor(session->Profile()).planeColliders;
+    // Each opens Collide with its way armed (§6.4).
+    const auto collide = [&](bool fit, bool bodies) {
+        cloth_->OpenStep(*session, edit::ClothStep::Collide);
+        create.Disarm();
+        edit::ArmClothClick(view, fit      ? edit::ClothClick::FitOnClick
+                                  : bodies ? edit::ClothClick::FromBodies
+                                           : edit::ClothClick::None);
+    };
+    ui::RibbonGroup(T("ribbon.group.physics_colliders"), ui::Icon::Envelope, [&] {
+        using Press = ui::RibbonPress;
+        ui::BeginRibbonRows(3, 0.0f);
+        const bool fitting = view.fitOnClick && view.clothStep == edit::ClothStep::Collide;
+        if (Glyph(true, "##physics.cloth.fit_on_click", ui::Icon::Envelope, "physics.cloth.fit_on_click", nullptr,
+                  fitting, false, Hotkey::PhysicsAddCollider, "physics.cloth.fit_on_click.tip") == Press::Main)
+            collide(!fitting, false);
+        // Draw ▾: the kinds the game offers, each drawn by hand.
+        const Press draw = Glyph(false, "##physics.cloth.draw", ui::Icon::Capsule, "physics.cloth.draw", nullptr,
+                                 drawing, true, Hotkey::Count, "physics.cloth.collider_draw.tip");
+        const ui::PopupAnchor anchor = ui::RibbonIconAnchor();
+        if (draw != Press::None)
+            ImGui::OpenPopup("##physics.cloth.draw.menu");
+        ui::SetNextPopupUnder(anchor);
+        if (ImGui::BeginPopup("##physics.cloth.draw.menu")) {
+            static constexpr edit::ColliderShape kShapes[] = {edit::ColliderShape::Capsule, edit::ColliderShape::Sphere,
+                                                              edit::ColliderShape::Plane};
+            for (const edit::ColliderShape shape : kShapes) {
+                if (shape == edit::ColliderShape::Plane && !planes)
+                    continue;
+                if (ImGui::MenuItem(Id(edit::ColliderShapeKey(shape)).c_str(), nullptr,
+                                    drawing && create.ColliderKind() == shape)) {
+                    collide(false, false);
+                    create.ArmCollider(shape);
+                }
+            }
+            ImGui::EndPopup();
+        }
+        const bool marking = view.fromBodies && view.clothStep == edit::ClothStep::Collide;
+        if (Glyph(true, "##physics.cloth.from_bodies", ui::Icon::Capsule, "physics.cloth.from_bodies", nullptr, marking,
+                  false, Hotkey::Count, "physics.cloth.from_bodies.tip") == Press::Main)
+            collide(false, !marking);
+        ui::EndRibbonRows();
     });
 }
 

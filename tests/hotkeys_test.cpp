@@ -261,7 +261,12 @@ constexpr const char* kShippedDefaults =
     "paste_meshes=Ctrl+V\n"
     "tween=Shift+E\n"
     "mirror_drag=Shift+M\n"
-    "stepped_preview=Shift+P\n";
+    "stepped_preview=Shift+P\n"
+    "physics_mode_rig=Ctrl+1\n"
+    "physics_mode_cloth=Ctrl+2\n"
+    "physics_mode_test=Ctrl+3\n"
+    "physics_mode_simulate=Ctrl+4\n"
+    "physics_anchor=A\n";
 
 // The keys every platform but the Mac ships, as the ini spells them: a default
 // that moves is seen here, whichever table it was meant for.

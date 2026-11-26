@@ -293,13 +293,27 @@
 // panel dragged wider, torn off, minimized with Select from List into the
 // tray, Select from List maximized, the rail reordered), edit-uv-window-minimized
 // (the docked UV window in the tray, the status line clear above it).
+// edit-physics-mode-rig, -mode-cloth and -mode-test (the ragdoll made from the
+// rig, nothing picked, in each mode: its groups and its panel; Test's with a
+// Report of two seconds), edit-physics-test-row (that, in Rig, the Test row
+// playing the first animation as it has them; §7.3;
+// EDIT_MODE_PHYSICS_MODES_REDESIGN.md §4; every other edit-physics shot is
+// taken in the mode its controls are in), edit-physics-rig-tool (that ragdoll,
+// Body lit and a shin picked: its handles and its holder's; §5.2, §5.4) and
+// edit-physics-rig-anchor (a thigh made alone in a new ragdoll that starts
+// always: Held by nothing, its anchor offered; §5.5),
 // edit-physics (the Physics workspace as it opens), edit-physics-ragdoll (a
 // ragdoll made from the rig and picked), edit-physics-preview (that, falling in
 // the preview), edit-physics-rest (that, five seconds on, at rest on the grid),
 // edit-physics-joint (Add Body on an arm's upper and lower bones, their hinge
 // picked with its handles, under the Rotate gizmo) and
 // edit-physics-cloth (the first section that can be cloth, made cloth;
-// WEM_PHYSICS_DESIGN.md §9), edit-physics-cloth-choose (Choose faces armed
+// WEM_PHYSICS_DESIGN.md §9), edit-physics-cloth-step-faces, -hang, -collide and
+// -feel (that, in Cloth with the step open, -collide with a capsule on the bone
+// it hangs from; EDIT_MODE_PHYSICS_MODES_REDESIGN.md §6.3),
+// edit-physics-cloth-file (that, its recipe taken away as a shipped cape's:
+// Feel open, no recipe row; §6.2), edit-physics-wheel-cloth and
+// -wheel-collider (Cloth's rings, held open over it; §9), edit-physics-cloth-choose (Choose faces armed
 // over the faces of the bones WDX_CLOTH_BONE names, "loin" by default: the
 // Footman's loincloth, its pins and hang line; EDIT_MODE_PHYSICS_CLOTH_DESIGN.md
 // §4.2), edit-physics-cloth-made (that, made a cloth and picked; §6.1),
@@ -403,6 +417,26 @@
 // with its name, its rectangle and whether it is a popup, a tooltip or a
 // child. What a script cuts a panel or a menu out of the picture by, in place
 // of pixels measured on one capture.
+//
+// `--ui-shot-steps <file>` walks a use case before the capture
+// (EDIT_MODE_PHYSICS_MODES_PLAN.md's *walked as drawn*): one step a line, each
+// settled before the next, the drag, key and hold options after them all.
+//
+//   [K|C|T] key <spec>                 a key, as --ui-shot-key spells it
+//   [K|C|T] click <at> [mods]          a press and release at <at>
+//   [K|C|T] dclick <at> [mods]         two of them
+//   [K|C|T] drag <at> <at> [mods]      pressed at the first, released at the second
+//   hover <at>                         the pointer stands there
+//   wheel <at> <notches>               the wheel turned there, down below 0
+//   run <seconds>                      the Physics Test plays on that long
+//   shot <png>                         the frame as it stands, written there
+//
+// An <at> is `x,y` in the picture, `^name` that bone's dot in the Physics view,
+// or `@name` the middle of its own skin at rest -- with none, the middle of the
+// bone, from its pivot to the next bone of its limb. The letter in front is the
+// step's cost in the use case's count (a key, a click in the view, a trip to a
+// panel); each step prints what the Physics workspace holds after it, and the
+// walk ends with the three counts. `#` starts a comment.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
@@ -469,6 +503,8 @@ struct UiShotOptions {
     bool scene = false;
     /// Where the frame's windows are written, as JSON; empty writes nothing.
     std::filesystem::path rects;
+    /// A use case walked before the capture, one step a line; empty walks none.
+    std::filesystem::path steps;
     /// The window's size.
     i32 width = kUiShotWidth;
     i32 height = kUiShotHeight;

@@ -113,11 +113,31 @@ void GoToThenLabel(UiContext& ctx, const char* label, UiContext::GoToRequest::Ki
     ImGui::TextUnformatted(label);
 }
 
+namespace {
+
+struct LastHint {
+    int frame = -1;
+    std::string text;
+};
+
+LastHint& Hint() {
+    static LastHint hint;
+    return hint;
+}
+
+} // namespace
+
+const char* PointerHintThisFrame() {
+    const LastHint& hint = Hint();
+    return hint.frame == ImGui::GetFrameCount() ? hint.text.c_str() : nullptr;
+}
+
 void DrawPointerHint(ImDrawList* dl, const char* rawText, ImU32 colour, const char* rawSecond) {
     if (!dl || !rawText || !ImGui::IsMousePosValid())
         return;
     // A hint that names a command's key names it as it is bound now.
     const std::string expanded = hotkeys::Expand(rawText);
+    Hint() = {ImGui::GetFrameCount(), expanded};
     const std::string expandedSecond = rawSecond ? hotkeys::Expand(rawSecond) : std::string();
     const char* text = expanded.c_str();
     const char* second = rawSecond ? expandedSecond.c_str() : nullptr;

@@ -189,6 +189,8 @@ constexpr std::array kOptions = {
         "--ui-shot: draw the model under a panel that is not an edit- one", ROW_FLAG(uiShot.scene)},
     Option{"--ui-shot-rects", "", "s", Group::Viewer, "<out.json>",
         "--ui-shot: write where each window of the frame was drawn", ROW_PATH(uiShot.rects)},
+    Option{"--ui-shot-steps", "", "s", Group::Viewer, "<file>",
+        "--ui-shot: walk these steps first, one a line (see harness/ui_shot.h)", ROW_PATH(uiShot.steps)},
     Option{"--bench", "", "s", Group::Viewer, "<clip>",
         "time a clip's frames in a hidden window and exit", ROW_STRING(bench.clip)},
     Option{"--bench-frames", "", "i", Group::Viewer, "<n>", "frames --bench times (600)",

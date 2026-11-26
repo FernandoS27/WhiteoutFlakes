@@ -105,7 +105,7 @@
 <div class="nav-ch part current" data-ch="physics">
 <a class="ch" href="physics.html"><span class="n"></span>物理</a>
 <a class="sec" href="physics.html#for">用途</a>
-<a class="sec" href="physics.html#modes">2 つのモード</a>
+<a class="sec" href="physics.html#modes">4 つのモード</a>
 <a class="sec" href="physics.html#controls">特に重要なコントロール</a>
 <a class="sec" href="physics.html#setup">設定</a>
 <a class="sec" href="physics.html#work">作業の流れ</a>
@@ -330,20 +330,19 @@
 <article class="chapter" id="physics">
 <p class="eyebrow">編集モード · ワークスペース</p>
 <h1>物理</h1>
-<p class="standfirst">「物理」は、モデルに、衝突するボディ、ボディどうしをつなぎ留めるジョイント、その両方でできたラグドール、垂れ下がって揺れるクロス、そしてそれらを押す力を与えます。モードは 2 つあります。静止状態でこれらを組み立てて試すモードと、アニメーションの上でこれらを動かし、結果をキーとして記録するモードです。</p>
+<p class="standfirst">「物理」は、モデルに、衝突するボディ、ボディどうしをつなぎ留めるジョイント、その両方でできたラグドール、垂れ下がって揺れるクロス、そしてそれらを押す力を与えます。モードは 4 つあります。ボディとジョイントを組み立てるモード、クロスのためのモード、組み立てたものを試すモード、そしてアニメーションの上でそれを動かし、結果をキーとして記録するモードです。</p>
 
 <figure class="shot">
-  <img src="../img/ws-physics.webp" width="1600" height="900" loading="lazy" alt="「セットアップ」モードの「物理」ワークスペース。各ボーンの周りにカプセルの輪郭が描かれ、その 1 つにギズモが付いたヒーロー。右側の「物理」パネルには、そのボディの状態、マテリアル、形状が表示されている。7 つの番号付きマークがある。">
-  <figcaption><span class="ui">セットアップ</span>モードの<span class="ui">物理</span>。フィギュア全体のラグドールが作られています。各ボーンにカプセルがあり、関節でつながっています。</figcaption>
+  <img src="../img/ws-physics.webp" width="1600" height="900" loading="lazy" alt="「リグ」モードの「物理」ワークスペース。各ボーンの周りにカプセルの輪郭が描かれたヒーロー。右側の「物理」パネルには、ボディが入るラグドール、4 つのツール、選んだボディのフィールドが表示されている。ビューの下には「テスト」のコントロールが 1 列に並ぶ。6 つの番号付きマークがある。">
+  <figcaption><span class="ui">リグ</span>モードの<span class="ui">物理</span>。フィギュア全体のラグドールが作られています。各ボーンにカプセルがあり、関節でつながっています。</figcaption>
 </figure>
 <ol class="legend">
-  <li><strong><span class="ui">モード</span>。</strong><span class="ui">セットアップ</span>または<span class="ui">シミュレート</span>。</li>
+  <li><strong><span class="ui">モード</span>。</strong><span class="ui">リグ</span>、<span class="ui">クロス</span>、<span class="ui">テスト</span>、<span class="ui">シミュレート</span>のいずれか。それぞれに、「問題」がそのモードで見つけた数が付きます。</li>
+  <li><strong><span class="ui">ツール</span>。</strong><span class="ui">ボディ</span>、<span class="ui">ジョイント</span>、<span class="ui">フィールド</span>、<span class="ui">自動ラグドール</span>。ツールは、置くまで手に持ったままになり、そのメニューにはツールの種類が入っています。</li>
   <li><strong><span class="ui">選択</span>。</strong>クリックで何を選ぶか（<span class="ui">ボーン</span>、<span class="ui">ボディ</span>、<span class="ui">ジョイント</span>、<span class="ui">すべて</span>のいずれか）と、それらすべてを名前で並べた<span class="ui">リスト</span>。</li>
-  <li><strong><span class="ui">作成</span>。</strong><span class="ui">ラグドール</span>、<span class="ui">ボディ</span>、<span class="ui">ジョイント</span>、<span class="ui">セットアップ</span>、<span class="ui">ミラー</span>。その次に、ギズモのグループが続きます。</li>
-  <li><strong><span class="ui">調整</span>。</strong>選んだものの形状、状態、マテリアル、ジョイントの可動域、そして質量。</li>
-  <li><strong><span class="ui">テスト</span>。</strong><span class="ui">再生</span>で、リグをその場ですぐに落下させます。</li>
-  <li><strong><span class="ui">クロス</span></strong>。この幅では折りたたまれています。面を選ぶ、それをクロスにする、そのコライダーと固定。</li>
-  <li><strong><span class="ui">物理</span>パネル</strong>。<span class="ui">作成</span>、<span class="ui">ラグドール</span>、<span class="ui">編集</span>の 3 つのタブがあります。ここでは、<span class="ui">編集</span>に、選んだボディが表示されています。</li>
+  <li><strong><span class="ui">調整</span>。</strong>選んだものの合わせ直し、ミラー、バランス調整、ロック、そして<span class="ui">セットアップ</span>。</li>
+  <li><strong><span class="ui">物理</span>パネル</strong>。1 列に並びます。<span class="ui">新しいボディの参加先</span>、4 つのツールと手に持っているツールの行、選んだ項目のフィールド、ゲームがそのすべてをどう扱うかを示す行、そして問題です。</li>
+  <li><strong>テスト行</strong>。<span class="ui">リグ</span>、<span class="ui">クロス</span>、<span class="ui">テスト</span>で、ビューの下にあります。何を再生するか、何を解放するか、<span class="ui">ループ</span>、<span class="ui">再生</span>、<span class="ui">リセット</span>。</li>
 </ol>
 
 <h2 id="for">用途</h2>
@@ -361,32 +360,40 @@
 </div>
 <p><strong>クロス</strong>は、別のものです。ボーンではまったくなく、メッシュの中から選んだ面です：選んだ面をクロスにします。面は専用のセクションに移り、そのために作ったケージが動かします。</p>
 
-<h2 id="modes">2 つのモード</h2>
-<p><span class="ui">セットアップ</span>は、組み立てるためのモードです。そのツールチップ：静止状態でボディ、ジョイント、フォースを編集します。モデルは静止したままで、<span class="ui">テスト</span>グループが、組み立てたものをグリッドの上に落とし、どう振る舞うかを見せます。</p>
+<h2 id="modes">4 つのモード</h2>
+<p><span class="ui">リグ</span>は、組み立てるためのモードです。そのツールチップ：静止状態でボディ、ジョイント、ラグドール、フォースフィールドを作成・編集します。<span class="ui">ボディ</span>ツールを手に持った状態でボーンをクリックすると、そのボーンが動かす頂点にボディが合わせられ、押したまま外へドラッグすると太さが決まります。パネルの一番上にある<span class="ui">新しいボディの参加先</span>は、新しいボディが入るラグドールと、そのラグドールがいつ始まるかを示します。選んだボディは、自分のフィールドの下に、自分を支えるジョイントを表示します。そのため、膝はすねをクリックして設定します。</p>
+<p><span class="ui">クロス</span>は、クロスのためのモードです。そのツールチップ：クロス、その固定する粒子、接するコライダーを作成・編集します。パネルには、モデルのクロスとコライダーが並び、その下に 4 つのステップがあります。一度に開くのは 1 つだけです：<span class="ui">面</span>、<span class="ui">吊り</span>、<span class="ui">衝突</span>、<span class="ui">質感</span>。開いているステップがツールになり、閉じているステップには、それぞれどこまで進んでいるかが表示されます。<kbd>1</kbd> から <kbd>4</kbd> で開きます。</p>
+<p><span class="ui">テスト</span>は、組み立てたものを試すモードです。そのツールチップ：作ったものを動かします。ボディをドラッグして引き、Shift+クリックで打ち、どう倒れるかを見ます。ここではクリックで何も編集しません。パネルでは、何を<span class="ui">再生</span>するか、どの<span class="ui">ラグドール</span>を解放するか、実行をどう始めるか、どんなワールドで実行するかを設定し、<span class="ui">レポート</span>は独自に 1 回実行して測定します。ビューの下のテスト行は、<span class="ui">リグ</span>や<span class="ui">クロス</span>からも同じテストを再生します。</p>
 <figure class="shot">
   <img src="../img/ws-physics-simulate.webp" width="1600" height="900" loading="lazy" alt="「シミュレート」モードの「物理」ワークスペース。ヒーローのラグドールが、グリッドの上に崩れ落ちている。ビューの下にはタイムラインがあり、ボディごとに 1 本のレーンが並び、すべてのレーンに「ダイナミック」と表示され、赤い再生ヘッドがある。">
   <figcaption><span class="ui">シミュレート</span>モード。リボンのグループは<span class="ui">切り替え</span>、<span class="ui">ワールド</span>、<span class="ui">ベイク</span>に変わり、ビューの下には、ボディごとのレーンがあります。</figcaption>
 </figure>
 <p><span class="ui">シミュレート</span>は、アニメーションのためのモードです。そのツールチップ：クリップを物理付きで再生し、シミュレーションがいつどのボディを動かすかを確認します。レーンは、アニメーションの長さに沿って、各ボディがいつ自分のキーに従い、いつ物理に委ねられるかを示します。ゲームが再生するのはキーなので、最後のステップは<span class="ui">ベイク</span>です：このクリップを物理付きで実行し、ボディの動きをキーに書き込みます。置き換えたキーは保持されるため、ベイクを解除できます。</p>
+<p><strong>ゲームの行。</strong><span class="ui">リグ</span>、<span class="ui">クロス</span>、<span class="ui">テスト</span>は、どれも、組み立てたものをゲームがどう扱うかを示す行で終わります。Warcraft III はキーを再生するので、その行は、何かがシミュレートされるアニメーションの数と、そのうちいくつがベイク済みかを数えます。この行をクリックすると<span class="ui">シミュレート</span>が開きます。StarCraft II は物理をリアルタイムで動かすので、その行は、ボディをいつ動き出すかで分けて数え、書き出しで何が変わるかを示します。</p>
 
 <h2 id="controls">特に重要なコントロール</h2>
 <div class="tw">
   <table>
     <thead><tr><th>コントロール</th><th>動作</th><th>キー</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">ラグドール</span></td><td>ラグドールがないとき: 選んだボーンから、何も選んでいなければフィギュアから作ります。あるとき: 選んだボーンを加えます。メンバーを外すことはありません。</td><td class="keys"><kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">ボディ</span></td><td>ボディのない選択ボーンごとに、「作成」タブで最後に選んだ種類のボディを、動かすスキン（自分のものと、自前のボディを持たない下のボーンのもの）に合わせて作り、「作成」のフォームどおりに上の最も近いボディへつなぎます。ボーンはビューの点か「リストから選択」で選びます。</td><td class="keys"><kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">ジョイント</span></td><td>選んだボーンとボディをツリー順につなぎます。それぞれ上にある最も近い選択済みのもの、なければ上の最も近いボディへ、「作成」タブで最後に選んだ種類でつなぎます。すでにつながった組はその種類に変わります。</td><td class="keys"><kbd>J</kbd></td></tr>
+      <tr><td><span class="ui">リグ</span><br><span class="ui">クロス</span><br><span class="ui">テスト</span><br><span class="ui">シミュレート</span></td><td>4 つのモード。最初の 3 つの間で切り替えても、再生中のテストはそのまま続きます。<span class="ui">シミュレート</span>は、独自のテストを始めて終えます。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>1</kbd><br><kbd>Ctrl</kbd>+<kbd>2</kbd><br><kbd>Ctrl</kbd>+<kbd>3</kbd><br><kbd>Ctrl</kbd>+<kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">ボディ</span></td><td>ボディのないボーンかそのスキンをクリックしてボディを作ります。ボディをクリックすると選択します。</td><td class="keys"><kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">ジョイント</span></td><td>支える側、次に支えられる側をクリックしてつなぎます。ジョイントのマーカーをクリックすると選択します。</td><td class="keys"><kbd>J</kbd></td></tr>
+      <tr><td><span class="ui">フィールド</span></td><td>フォースフィールドを置く場所をクリックかドラッグします。そのチャンネルのボディを押します。フィールドをクリックすると選択します。</td><td></td></tr>
+      <tr><td><span class="ui">自動ラグドール</span></td><td>フィギュアから作るラグドール。ポイントを選び、プランを確認して適用します。</td><td class="keys"><kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">新しいボディの参加先</span></td><td>これから作るボディが入るラグドール。上のボディもこのラグドールにある場合だけ、それとつながります。</td><td></td></tr>
       <tr><td><span class="ui">セットアップ</span></td><td>選んだボーンに一般的なリグをワンクリックで：ヒンジ部品、垂れ下がるチェーン、揺れる／溶接されたプロップ、破片、静的コライダー。</td><td></td></tr>
       <tr><td><span class="ui">形状を合わせる</span></td><td>選択したボディの形状を、ボーンのスキンに合わせたカプセル一つに置き換えます。選択したジョイントは下側のボーンの付け根に戻し、リグが与える形にします。</td><td class="keys"><kbd>F</kbd></td></tr>
       <tr><td><span class="ui">質量をそろえる</span></td><td>ルートから順に、密度だけを変えて、支えられるボディの質量を支え側の 1/10 から同じまでに収めます。ソルバーは重いものから軽いものへが安定します。</td><td></td></tr>
       <tr><td><span class="ui">ミラー</span></td><td>選択したボディ、ジョイント、コライダーを反対側の対になるボーンに作り直します。</td><td class="keys"><kbd>M</kbd></td></tr>
+      <tr><td>アンカー</td><td>常にシミュレートされ、上にぶら下がる先のないボディには、アンカーが提案されます。上のボーンに付いた、アニメーションに従う小さな球と、それへのジョイントです。</td><td class="keys"><kbd>A</kbd></td></tr>
       <tr><td><span class="ui">再生</span></td><td>リグが静止状態からゲームの重力でグリッドへ落ちます。再生中はボディをドラッグして引っ張れます。</td><td class="keys"><kbd>/</kbd></td></tr>
       <tr><td><span class="ui">リセット</span></td><td>静止状態に戻します。</td><td class="keys"><kbd>Home</kbd></td></tr>
+      <tr><td><span class="ui">計測</span></td><td>テストの設定どおりの独立した実行を横の時間だけ行います。ビューで再生中のものはそのままです。数値はエージェントの physics_sim_test と同じです。</td><td></td></tr>
       <tr><td><span class="ui">面を選ぶ</span></td><td>クロスにする面を、メッシュ作業領域でポリゴンを選ぶのと同じようにモデル上で選びます。クリック、矩形や投げ縄のドラッグ、部分のダブルクリック。Shift で追加、Ctrl で除外。Enter でクロスを作成し、右クリックをすばやく押すとツールを置きます。</td><td></td></tr>
-      <tr><td><span class="ui">クロスにする</span></td><td>選んだ面をクロスにします。面は専用のセクションに移り、そのために作ったケージが動かします。</td><td></td></tr>
+      <tr><td><span class="ui">クロスにする</span></td><td>選んだ面をクロスにします。面は専用のセクションに移り、そのために作ったケージが動かします。</td><td class="keys"><kbd>Enter</kbd>, <kbd>テンキー Enter</kbd></td></tr>
       <tr><td><span class="ui">固定</span><br><span class="ui">解放</span></td><td>クロスの粒子を塗って固定します。固定した粒子はスキンに従います。 クロスの粒子を塗ってシミュレーションに任せます。</td><td class="keys"><kbd>P</kbd><br><kbd>Shift</kbd>+<kbd>P</kbd></td></tr>
-      <tr><td><span class="ui">コライダー</span></td><td>選択ボーンごとにクロスがかかるカプセルを作り、スキンに合わせてすべてのクロスで使えるようにします。</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">クリックでフィット</span></td><td>ボーンをクリックすると、クロスが掛かるカプセルをフィットさせ、すべてのクロスに提供します。コライダーをクリックすると選択します。</td><td class="keys"><kbd>C</kbd></td></tr>
       <tr><td><span class="ui">ダイナミック</span><br><span class="ui">追従</span></td><td><span class="ui">シミュレート</span>モードで、再生ヘッドの位置に対して行います。選んだボディを再生ヘッドの位置から物理で動かします。選んだボディを再生ヘッドの位置からアニメーションに従わせます（0.25 秒で戻す）。キーを押すと、選んだボディが一方からもう一方へ切り替わります。</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">ベイク</span></td><td>このクリップを物理付きで実行し、ボディの動きをキーに書き込みます。置き換えたキーは保持されるため、ベイクを解除できます。</td><td></td></tr>
       <tr><td><span class="ui">ベイク解除</span></td><td>ベイクが置き換えたキーを戻します。</td><td></td></tr>
@@ -396,23 +403,24 @@
 
 <h2 id="setup">設定</h2>
 <ul>
-  <li><strong>クリックで何を選ぶか。</strong><kbd>1</kbd> から <kbd>4</kbd>：ボーン、ボディ、ジョイント、またはすべて。新しいリグは、ボーンから始めます。まだボディのないボーンには、ほかにクリックできるものがないからです。</li>
+  <li><strong>クリックで何を選ぶか。</strong><kbd>1</kbd> から <kbd>4</kbd>：ボーン、ボディ、ジョイント、またはすべて。<span class="ui">リグ</span>、<span class="ui">テスト</span>、<span class="ui">シミュレート</span>で使います。<span class="ui">クロス</span>では、これらのキーの設定にかかわらず、クリックでクロスかコライダーを選び、同じキーでステップを開きます。</li>
+  <li><strong><span class="ui">ボディ</span>ツールがボディをどう合わせるか。</strong><span class="ui">ボーンの頂点</span>：クリックで、このボーン（ツイストボーンとパッドを含む）が動かす頂点にボディを合わせます。他のボディには左右されません。押して外へドラッグすると太さを決めます。ほかの 2 つの配置方法は、スキンがボーンに分けられたとおりにボディをスキンに合わせるか、ボディを一段ずつ描けるようにします。<span class="ui">ボーンの頂点</span>では、合わせる頂点があってまだボディのない各ボーンに点が表示されます。ボーンを確実に指定するには点をクリックします。スキンをクリックすると、そのスキンを動かすボーンが指定され、手前にある眉や肩当て、腰布になることもあります。ポインタのヒントに表示されます。</li>
   <li><strong><span class="ui">対称</span></strong>（<kbd>Shift</kbd>+<kbd>M</kbd>）。フィギュアの片側での編集は反対側にも適用されます。</li>
-  <li><strong><span class="ui">マテリアル</span></strong>。パネルの<span class="ui">編集</span>タブにあります。ボディが何でできているかを選び、それによって密度、摩擦、弾み方が決まります。その下の質量は、密度と形状から求まります。</li>
-  <li><strong>テスト。</strong><span class="ui">テスト</span>グループの<span class="ui">開始点</span>、<span class="ui">落とす</span>、<span class="ui">速度</span>で、<span class="ui">再生</span>が実行する内容を設定します。</li>
+  <li><strong><span class="ui">マテリアル</span></strong>。選んだボディのフィールドにあります。ボディが何でできているかを選び、それによって密度、摩擦、弾み方が決まります。その下の質量は、密度と形状から求まります。</li>
+  <li><strong>テスト。</strong><span class="ui">テスト</span>パネルの<span class="ui">再生</span>、<span class="ui">ラグドール</span>、<span class="ui">落とす</span>、<span class="ui">速度</span>で、<span class="ui">再生</span>が実行する内容を設定します。</li>
   <li><strong><span class="ui">ワールド</span>。</strong>風のオンとオフ。メニューで風と爆風を設定します。ワールドの力はテストの中だけで、ワールドチャンネルが受け取るボディに働きます。書き出しではどれも焼き込まれません。StarCraft II では他のモデルのフィールドから来ます。</li>
   <li><strong>何を描くか</strong>。<a href="navigation.html#menu-modes">ビューバー</a>の 3 つ目のプレートと、ホイールで選びます。<span class="ui">ジョイント</span>：各ジョイントの座標系と制限を表示します。<span class="ui">クロス</span>：各クロスのケージと固定を表示します。</li>
 </ul>
 
 <h2 id="work">作業の流れ</h2>
 <ol>
-  <li><span class="ui">セットアップ</span>モードで、何も選ばずに<span class="ui">ラグドール</span>を押します。何も選んでいなければ、フィギュア全体のラグドールが作られます。</li>
-  <li><span class="ui">再生</span>を押して、落ちるところを見ます。再生中は、ボディをドラッグして引っ張り回せます。<span class="ui">リセット</span>で元に戻ります。</li>
-  <li>おかしく見えるところを直します。ボーンに合っていない形状には<span class="ui">形状を合わせる</span>、間違った向きに折れる手足にはジョイントの<span class="ui">可動域</span>、重い部分が軽い部分にぶら下がっているリグには<span class="ui">質量をそろえる</span>を使います。パネルには、プログラムが自分で見つけられる問題が一覧表示され、その多くに<span class="ui">修正</span>があります。</li>
+  <li><span class="ui">リグ</span>モードで<span class="ui">自動ラグドール</span>を選び、<span class="ui">適用</span>を押します。フィギュア全体のラグドールができます。または、<span class="ui">ボディ</span>ツールでボーンを 1 本ずつクリックします。</li>
+  <li>ビューの下のテスト行で<span class="ui">再生</span>を押して、落ちるところを見ます。再生中は、ボディをドラッグして引っ張り回せます。<span class="ui">リセット</span>で元に戻ります。</li>
+  <li>おかしく見えるところを直します。ボーンに合っていない形状には<span class="ui">形状を合わせる</span>、間違った向きに折れる手足には、その手足を支えるジョイントの<span class="ui">可動域</span>、重い部分が軽い部分にぶら下がっているリグには<span class="ui">質量をそろえる</span>を使います。パネルには、プログラムが自分で見つけられる問題が一覧表示され、その多くに<span class="ui">修正</span>があります。</li>
   <li><span class="ui">シミュレート</span>に移り、アニメーションを選んで、ボディがどこで<span class="ui">ダイナミック</span>になり、どこで<span class="ui">追従</span>に戻るかを、再生ヘッドの位置で決めます。</li>
   <li><span class="ui">ベイク</span>を押します。<span class="ui">ベイク解除</span>で、アニメーション自身のキーが元に戻ります。</li>
 </ol>
-<div class="note"><p><strong>クロスには、独自の作業の流れがあります</strong>。<span class="ui">クロス</span>グループで行います。<span class="ui">面を選ぶ</span>、<span class="ui">クロスにする</span>、クロスがかかるべき各ボーンへの<span class="ui">コライダー</span>、そしてクロスがぶら下がる縁のための<span class="ui">固定</span>ブラシです。固定点は赤い点、クロスが下がる線は太線で表示されます。ここで選んだ面はメッシュ作業領域の選択と共通です。</p></div>
+<div class="note"><p><strong>クロスには、独自の作業の流れがあります</strong>。<span class="ui">クロス</span>モードで行います。クロスのないモデルでは、<span class="ui">面</span>のステップが開いた状態で始まり、<span class="ui">メッシュ</span>でポリゴンを選ぶのと同じように、クロスにする面を選べます。次に、<span class="ui">クロスにする</span>を押すと<span class="ui">吊り</span>のステップが開いて固定を扱えるようになり、<kbd>C</kbd> は、次にクリックしたボーンにコライダーを合わせます。<span class="ui">質感</span>のステップでは、クロスの動き方を設定します。</p></div>
 
 <p class="next"><a href="materials.html">次へ：マテリアル</a></p>
 

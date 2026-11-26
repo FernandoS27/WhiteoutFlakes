@@ -15,6 +15,7 @@
 // ============================================================================
 
 #include "edit/physics_list.h"
+#include "edit/physics_mode.h"
 #include "edit/physics_select.h"
 #include "edit/physics_simulate.h"
 #include "whiteout/flakes/types.h"
@@ -169,6 +170,14 @@ struct PhysicsTestOptions {
     Start start = Start::Rest;
     u32 clip = wem::kInvalidIndex; ///< `Start::Clip`'s.
     f32 startTime = 0.0f;
+    /// A looping animation loops while the Test runs; off, it plays once and
+    /// holds (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §7.2).
+    bool loop = true;
+    /// What is let go (§7.2): every ragdoll but a *Never* one, as the Test
+    /// always ran; each as the animation has it, the Clip scope's rule; or,
+    /// under StarCraft II, the game's model-wide simulate from the start.
+    enum class Ragdolls : u8 { LetGo, AsAnimated, WholeModel, Count };
+    Ragdolls ragdolls = Ragdolls::LetGo;
     f32 drop = 0.0f;
     f32 tiltX = 0.0f; ///< Degrees.
     f32 tiltY = 0.0f;
@@ -192,6 +201,24 @@ struct PhysicsTestOptions {
     f32 blastRadius = 1.0f;    ///< In the model's heights.
     f32 blastHeight = 0.2f;    ///< Above its feet, in its heights.
     u32 blastChannel = 1;
+};
+
+/// The Body tool's placings (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.3).
+enum class PhysicsPlacing : u8 { BoneVertices, Skin, Free };
+
+/// Where new bodies go: Rig's *New bodies join* row
+/// (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.5). Under a ragdoll it names, a
+/// body joins the body above it only when that one is in the ragdoll too, and
+/// one joined to nothing still goes in.
+struct PhysicsJoinTarget {
+    /// `Auto` is the rule before the row: the ragdoll either end of a joint is
+    /// in, else the model's On-death one, else a new one starting on death; a
+    /// body joined to nothing goes in none. `None` puts nothing in a ragdoll.
+    enum class Kind : u8 { Auto, NewRagdoll, Rig, None };
+    Kind kind = Kind::Auto;
+    u32 rig = 0;                                  ///< `Rig`'s.
+    wem::RigStart start = wem::RigStart::OnDeath; ///< `NewRagdoll`'s.
+    bool operator==(const PhysicsJoinTarget&) const = default;
 };
 
 struct PhysicsViewOptions {
@@ -245,13 +272,30 @@ struct PhysicsViewOptions {
     bool showDrivers = true;
     /// Symmetric (R§13.9): every edit written on the mirror side too. Saved.
     bool symmetric = false;
-    /// The Create tool draws a body step by step (§24.1); off, a click fits
-    /// one to the skin.
-    bool drawByHand = true;
+    /// How the Body tool places a body (EDIT_MODE_PHYSICS_MODES_REDESIGN.md
+    /// §5.3): fitted to the vertices its bone moves, fitted to the skin as
+    /// shared out, or drawn step by step (§24.1). Saved.
+    PhysicsPlacing placing = PhysicsPlacing::BoneVertices;
+    /// *Bone's vertices*: the least share of a vertex's weight that counts.
+    /// Saved.
+    f32 influence = 0.25f;
+    /// Rig's *New bodies join*: unset until chosen, when the row stands on
+    /// `DefaultJoinTarget`. The tab's own, not saved.
+    std::optional<PhysicsJoinTarget> join;
+    /// Cloth's open step, unset until the mode first opens (§6.3); the tab's
+    /// own. Collide's two armed ways to make a collider: a click on a bone fits
+    /// one, a click on a body makes its shape one.
+    std::optional<ClothStep> clothStep;
+    bool fitOnClick = false;
+    bool fromBodies = false;
+    /// Faces' *By bone* armed: a click on a bone, or its skin, takes the faces
+    /// it drives, as an Alt+click does with it down (§6.4).
+    bool byBone = false;
     PhysicsTestOptions test;
-    /// Simulate rather than Set up (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3.1):
-    /// a clip played with its physics, and its timeline. The tab's own.
-    bool simulate = false;
+    /// Rig, Cloth, Test or Simulate (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §4).
+    /// Simulate is a clip played with its physics, and its timeline
+    /// (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3.1). The tab's own.
+    PhysicsMode mode = PhysicsMode::Rig;
     SimulateView sim;
 };
 
@@ -303,8 +347,9 @@ PhysicsEdit MirrorRecords(wem::Document& document, u32 model, std::span<const u3
 /// the stage then names.
 PhysicsEdit RigFromStage(wem::Document& document, u32 model, u32 stage, std::vector<u32>* made);
 
-/// A capsule cloth collider on each of @p nodes, fitted as a body is, offered
-/// to every cloth of the model.
+/// A capsule cloth collider on each of @p nodes, fitted to the vertices that
+/// bone moves as *Bone's vertices* fits a body (one with none to the skin
+/// handed up to it), offered to every cloth of the model.
 PhysicsEdit AddColliders(wem::Document& document, u32 model, std::span<const u32> nodes, std::vector<u32>* made);
 
 /// *Make cloth* over every face of section @p section (`edit/physics_cloth.h`
