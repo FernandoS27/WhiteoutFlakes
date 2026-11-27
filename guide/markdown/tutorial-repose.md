@@ -92,6 +92,8 @@ The report under *Solve*. A row a limb: how far it was turned, where its target 
 
 > **The model has not changed yet.** The pose lies over the rest, and the mesh, the pivots and the keys are as they were. Hold <kbd>Space</kbd> to see the rest in place of the pose. *Discard the pose*, at the end of the tab, empties the pose: "Put every node back where it rests, in one step."
 
+> **The program has changed since this recording.** The *T-Pose* section has six ticks now: *Fingers* follows *Hands and feet*, and all six start ticked, *Spine and head* among them. Solved against its twin, the grunt now also takes the shape of the twin's spine and the curl of its fingers, and its head comes out facing forward, which is what the first turn of step 5 does by hand. Steps 4 and 5 still show how a joint is set by hand; the head may need less of them than the recording shows.
+
 <a id="head"></a>
 ## 4. Lift the head
 

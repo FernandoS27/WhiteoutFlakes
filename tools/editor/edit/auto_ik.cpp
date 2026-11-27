@@ -926,6 +926,8 @@ bool InChain(const wem::NodeTree& tree, u32 node) {
         return false;
     case RigRole::None:
     case RigRole::Twist:
+    // A finger is a run of joints like any other (EDIT_MODE_TPOSE_NEXT_PLAN.md N1).
+    case RigRole::Digit:
         break;
     }
     // A run of joints the record names no part of — a finger, a plume, a tail:

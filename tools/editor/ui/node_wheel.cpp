@@ -469,14 +469,15 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
         static constexpr const char* kSides[] = {"rig.side.left", "rig.side.centre", "rig.side.right"};
         static constexpr wem::RigSide kSideOf[] = {wem::RigSide::Left, wem::RigSide::Centre,
                                                    wem::RigSide::Right};
-        // Goal and Pole last: an IK stage's controls, which no file is written
-        // with (EDIT_MODE_ANIMATION_NEXT_PLAN.md K2).
+        // In the enum's order: Goal and Pole, an IK stage's controls which no
+        // file is written with (EDIT_MODE_ANIMATION_NEXT_PLAN.md K2), then Digit,
+        // appended after them (EDIT_MODE_TPOSE_NEXT_PLAN.md N1).
         static constexpr const char* kRoles[] = {"rig.role.none",  "rig.role.body",  "rig.role.spine",
                                                  "rig.role.neck",  "rig.role.head",  "rig.role.clavicle",
                                                  "rig.role.upper", "rig.role.lower", "rig.role.hock",
                                                  "rig.role.end",   "rig.role.toe",   "rig.role.twist",
                                                  "rig.role.pad",   "rig.role.prop",  "rig.role.goal",
-                                                 "rig.role.pole"};
+                                                 "rig.role.pole",  "rig.role.digit"};
         static_assert(std::size(kRoles) == kRigLimb0 - kRigRole0);
         static constexpr const char* kLimbs[] = {"rig.limb.other", "rig.limb.arm", "rig.limb.leg"};
         static constexpr const char* kPlants[] = {"rig.plant.by_role", "rig.plant.on_ground",

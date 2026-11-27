@@ -62,6 +62,7 @@
   "alt.solve": "求解之后站在视图里的兽人步兵，双臂向外下方伸开，旁边的摆姿势选项卡把四条肢体列为已到位。",
   "fig.solve": "{{UI:edit.repose}}，勾选一项，然后{{UI:edit.tpose.solve}}。为了到达这个姿势，两条手臂分别转了 89 度和 67 度，两条腿分别转了 67 度和 99 度。",
   "solve.note": "<strong>模型还没有改变。</strong>姿势叠加在静止姿势之上，网格、轴心和关键帧都和原来一样。按住 {{KEY1:repose_compare}} 可以看到静止姿势而不是摆出的姿势。选项卡末尾的{{UI:edit.repose.discard}}会清空姿势：“{{UIT:edit.repose.discard.tip}}”",
+  "solve.since": "<strong>自这段录像以来，程序已有变化。</strong>{{UI:edit.tpose}}一节现在有六个勾选项：{{UI:edit.tpose.rules.fingers}}排在{{UI:edit.tpose.rules.hands}}之后，六项一开始全部勾选，其中包括{{UI:edit.tpose.rules.spine}}。对照孪生求解时，兽人步兵现在还会得到孪生脊柱的形状和手指的弯曲，头部也会朝向前方，这正是第 5 步的第一次转动手动做的事。第 4、5 步仍然展示如何手动设置关节；头部需要的调整可能比录像里少。",
 
   "h.head": "4. 把头抬起来",
   "head.p1": "求解之后，兽人步兵的头还低着，并且歪向一侧，脸埋在角的下面。报告对此没有异议：它的{{UI:edit.tpose.score.head}}一行比较的是从颈部最后一个关节向上通到头部的那根骨骼与孪生的对应骨骼。它不看脸朝向哪里，按它的量法，这个头是对的。眼睛看到的却不是这样，接下来的两步都是凭眼睛做的。",

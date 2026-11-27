@@ -39,6 +39,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <map>
 #include <optional>
 #include <set>
@@ -116,6 +117,31 @@ struct Unit {
     /// ankle with its partner's (R§3.5), and by how much.
     std::set<u32> raisedJoints;
     std::vector<f32> raised;
+
+    // ---- EDIT_MODE_TPOSE_NEXT_PLAN.md N0 ----
+    /// The bind read with each trunk sampling.
+    wem::RigDirections bindLength, bindRise;
+    /// An HD unit's bind scored against itself: every row relative to a twin reads 0.
+    wem::TPoseScore selfAtBind;
+    /// A DE unit with a twin, solved with the twin withheld — as a model with
+    /// no twin is — and scored against it; and both solves with the trunk rule
+    /// off, which shows what the rule does.
+    wem::TPoseScore noTwin, trunkOffTwin, trunkOffNoTwin;
+    /// The test-local face: the trunk tip to the middle of its face joints. An
+    /// HD unit's at its bind; a DE unit's gap to its twin's, at the bind and
+    /// after each solve (-1 for none).
+    Vector3f face{0, 0, 0};
+    f32 faceBind = -1, faceTwin = -1, faceNoTwin = -1, faceOffTwin = -1, faceOffNoTwin = -1;
+    /// Solved with no twin, the trunk rule on: the largest turn on a trunk
+    /// joint, and the trunk's curvature at the bind and after.
+    f32 trunkNoTwinTurnDeg = 0, curvatureBind = -1, curvatureAfter = -1;
+    /// Solved with no twin, the rules as they stand: each hand's own turn, and
+    /// the largest turn on any of its digits' joints.
+    std::vector<f32> handTurnDeg, digitTurnDeg;
+    /// Hands whose thumb a name says, and of those, how many the shape agrees on.
+    u32 thumbNamed = 0, thumbAgree = 0;
+    /// A DE unit's hands (by End) with as many digits as their twin's.
+    std::set<u32> sameDigits;
 };
 
 struct Sweep {
@@ -167,9 +193,12 @@ std::pair<f32, f32> PreviewGap(const wem::Document& doc, const std::vector<Quate
                                const std::vector<wem::Transform>& rest,
                                const std::vector<wem::Transform>& bindRest) {
     const wem::Model& model = doc.models[0];
+    // Every delta the store writes (`StoreTPose`), however small: a row the
+    // trunk rule composes down to a few hundredths of a degree is still a turn,
+    // and on a 300-unit turtle dropping it moved a toe 0.05 units.
     std::vector<edit::NodeDelta> deltas;
     for (u32 n = 0; n < model.nodes.size(); ++n)
-        if (std::fabs(turns[n].w) < 0.9999999f)
+        if (turns[n].x != 0.0f || turns[n].y != 0.0f || turns[n].z != 0.0f)
             deltas.push_back({n, turns[n], Vector3f{0, 0, 0}});
     const edit::NodePose posed = edit::PoseNodes(doc, 0, edit::PoseTime{}, deltas);
     const edit::NodePose unposed = edit::PoseNodes(doc, 0, edit::PoseTime{}, {});
@@ -188,6 +217,45 @@ std::pair<f32, f32> PreviewGap(const wem::Document& doc, const std::vector<Quate
         turn = std::max(turn, 2.0f * std::acos(dot) * 180.0f / 3.14159265358979323846f);
     }
     return {move, turn};
+}
+
+/// Which way a face looks (N0's test-local measure): from the trunk's tip to
+/// the middle of the face joints under it. Zero with fewer than two. DE and HD
+/// face rigs differ, so only its change is read.
+Vector3f FaceOf(const wem::NodeTree& tree, const std::vector<u32>& chain, const std::vector<wem::Transform>& rest) {
+    if (chain.empty())
+        return {0, 0, 0};
+    const u32 tip = chain.back();
+    Vector3f sum{0, 0, 0};
+    u32 count = 0;
+    for (const u32 n : tree.subtree(tip)) {
+        const std::string low = Lower(tree.nodes[n].name);
+        bool face = false;
+        for (const char* word : {"jaw", "eye", "brow", "lip", "mouth", "nose", "cheek", "teeth", "tongue"})
+            face = face || Has(low, word);
+        if (n != tip && wem::IsJoint(tree, n) && face) {
+            sum = sum + rest[n].translation;
+            ++count;
+        }
+    }
+    if (count < 2)
+        return {0, 0, 0};
+    const Vector3f d = sum * (1.0f / static_cast<f32>(count)) - rest[tip].translation;
+    return d.length() > 1e-6f ? d * (1.0f / d.length()) : Vector3f{0, 0, 0};
+}
+
+/// How much a chain bends: the angles between its segments, summed.
+f32 Curvature(const std::vector<u32>& chain, const std::vector<wem::Transform>& rest) {
+    std::vector<Vector3f> segments;
+    for (usize i = 0; i + 1 < chain.size(); ++i) {
+        const Vector3f d = rest[chain[i + 1]].translation - rest[chain[i]].translation;
+        if (d.length() > 1e-4f)
+            segments.push_back(d);
+    }
+    f32 sum = 0;
+    for (usize i = 0; i + 1 < segments.size(); ++i)
+        sum += wem::AngleDeg(segments[i], segments[i + 1]);
+    return sum;
 }
 
 const Sweep& InstallSweep() {
@@ -232,7 +300,7 @@ const Sweep& InstallSweep() {
                 u.name = low.substr(low.rfind('\\') + 1);
                 u.hd = layer[1] == 'h';
                 u.bind = wem::DirectionsAtBind(model);
-                const wem::TPoseRules rules; // arms, legs, hands and feet, symmetry; the trunk off
+                const wem::TPoseRules rules; // every rule on, the trunk and the fingers among them
                 // A DE unit with a twin solves against it (R§3.0), as the viewer
                 // does; every other unit against the table.
                 const wem::RigDirections* hd = nullptr;
@@ -311,6 +379,76 @@ const Sweep& InstallSweep() {
                     for (const wem::TPoseScoreRow& r : scored.rows)
                         if (r.kind == wem::TPoseScoreKind::Head)
                             u.trunkHeadDeg = r.value;
+                }
+
+                // ---- EDIT_MODE_TPOSE_NEXT_PLAN.md N0 ----
+                const wem::NodeTree& tree = model.nodes;
+                u.bindLength = wem::DirectionsOf(model, bindRest, wem::TrunkSampling::Length);
+                u.bindRise = wem::DirectionsOf(model, bindRest, wem::TrunkSampling::Rise);
+                wem::TPoseRules trunkOn = rules;
+                trunkOn.spineAndHead = true;
+                wem::TPoseRules trunkOff = rules;
+                trunkOff.spineAndHead = false;
+                for (u32 n = 0; n < tree.size(); ++n) {
+                    if (tree.nodes[n].rig.role != wem::RigRole::End || tree.nodes[n].rig.limb != wem::RigLimb::Arm)
+                        continue;
+                    const wem::HandDigits hand = wem::DigitsOf(tree, n);
+                    if (hand.thumbByName >= 0) {
+                        ++u.thumbNamed;
+                        u.thumbAgree += hand.thumbByShape == hand.thumbByName ? 1u : 0u;
+                    }
+                }
+                if (u.hd) {
+                    u.selfAtBind = wem::MeasureTPose(model, bindRest, canon, &u.bind);
+                    u.face = FaceOf(tree, u.bind.trunkChain, bindRest);
+                    // Solved with no twin (`result`): each hand's own turn and
+                    // its digits'.
+                    std::vector<f32> turnOf(tree.size(), 0.0f);
+                    for (const wem::TPoseJoint& j : result.joints)
+                        turnOf[j.node] = j.turnDeg;
+                    for (const wem::LimbDirections& d : u.bind.limbs) {
+                        if (d.limb != wem::RigLimb::Arm || d.digits.empty())
+                            continue;
+                        u.handTurnDeg.push_back(turnOf[d.end]);
+                        f32 worst = 0;
+                        for (const wem::Digit& digit : wem::DigitsOf(tree, d.end).digits)
+                            for (const u32 j : digit.joints)
+                                worst = std::max(worst, turnOf[j]);
+                        u.digitTurnDeg.push_back(worst);
+                    }
+                    // And with the trunk rule on: what it turns, and whether
+                    // the spine keeps its curve.
+                    const wem::TPoseResult trunk = wem::SolveTPose(doc, 0, trunkOn, wem::TPoseInputs{});
+                    for (const wem::TPoseJoint& j : trunk.joints)
+                        if (std::find(u.bind.trunkChain.begin(), u.bind.trunkChain.end(), j.node) !=
+                            u.bind.trunkChain.end())
+                            u.trunkNoTwinTurnDeg = std::max(u.trunkNoTwinTurnDeg, j.turnDeg);
+                    if (u.bind.trunkChain.size() >= 3) {
+                        u.curvatureBind = Curvature(u.bind.trunkChain, bindRest);
+                        u.curvatureAfter = Curvature(u.bind.trunkChain, wem::TPoseRest(model, trunk));
+                    }
+                }
+                if (hd != nullptr) {
+                    const Unit& twinUnit = s.units[s.hdByKey.at(u.key)];
+                    const auto faceGap = [&](const std::vector<wem::Transform>& at) {
+                        const Vector3f f = FaceOf(tree, u.bind.trunkChain, at);
+                        return Have(f) && Have(twinUnit.face) ? wem::AngleDeg(f, twinUnit.face) : -1.0f;
+                    };
+                    const auto scored = [&](const wem::TPoseRules& r, const wem::TPoseInputs& in, f32& faceOut) {
+                        const std::vector<wem::Transform> at = wem::TPoseRest(model, wem::SolveTPose(doc, 0, r, in));
+                        faceOut = faceGap(at);
+                        return wem::MeasureTPose(model, at, canon, hd);
+                    };
+                    const wem::TPoseInputs none;
+                    const std::vector<const wem::LimbDirections*> paired = wem::PairLimbs(u.bind.limbs, *hd);
+                    for (usize i = 0; i < u.bind.limbs.size(); ++i)
+                        if (paired[i] != nullptr && paired[i]->digits.size() == u.bind.limbs[i].digits.size())
+                            u.sameDigits.insert(u.bind.limbs[i].end);
+                    u.faceBind = faceGap(bindRest);
+                    u.faceTwin = faceGap(rest);
+                    u.noTwin = scored(rules, none, u.faceNoTwin);
+                    u.trunkOffTwin = scored(trunkOff, inputs, u.faceOffTwin);
+                    u.trunkOffNoTwin = scored(trunkOff, none, u.faceOffNoTwin);
                 }
                 s.units.push_back(std::move(u));
             }
@@ -758,7 +896,7 @@ TEST_CASE("the broken rigs reach the twin", "[canon][corpus]") {
                                      << Line("leg lower off the twin, not raised", StatOf(notRaisedLegLower, 5), 5)
                                      << Line("ankles off the twin's gap, two legs", StatOf(anklesBiped, 0.5f), 0.5f, "units")
                                      << Line("ankles off the twin's gap, more legs a side", StatOf(anklesMany, 0.5f), 0.5f, "units")
-                                     << "\nQ1:" << Line("head off the twin's, trunk rule off", StatOf(heads, 5), 5)
+                                     << "\nQ1:" << Line("head off the twin's, the rules as they stand", StatOf(heads, 5), 5)
                                      << Line("head off the twin's, trunk rule on", StatOf(trunkHeads, 5), 5));
     CHECK(differs > 100u);
     // R3 (G-twin): with the twin's directions as the targets, the limbs land
@@ -780,6 +918,305 @@ TEST_CASE("the broken rigs reach the twin", "[canon][corpus]") {
     // R5 (G-twin): the ankles stand as the twin's do, on every rig that
     // stands on two legs.
     CHECK(StatOf(anklesBiped, 0.5f).within >= 95.0f);
+}
+
+// ---- EDIT_MODE_TPOSE_NEXT_PLAN.md: fingers, hands, trunk and head ----------
+
+namespace {
+
+using Rows = std::map<std::string, std::vector<f32>>;
+
+void Collect(Rows& into, const wem::TPoseScore& score) {
+    for (const wem::TPoseScoreRow& r : score.rows)
+        into[RowLabel(r)].push_back(r.value);
+}
+
+/// The rows of several columns side by side: each row's median and its share
+/// within @p within, one column a stage.
+std::string Columns(const std::vector<std::pair<const char*, const Rows*>>& columns,
+                    std::initializer_list<const char*> labels, f32 within) {
+    std::string out = "\n  " + std::string(28, ' ');
+    char cell[128];
+    for (const auto& [name, rows] : columns) {
+        std::snprintf(cell, sizeof cell, " | %-22s", name);
+        out += cell;
+    }
+    for (const char* label : labels) {
+        std::snprintf(cell, sizeof cell, "\n  %-28s", label);
+        out += cell;
+        for (const auto& [name, rows] : columns) {
+            const auto it = rows->find(label);
+            if (it == rows->end()) {
+                std::snprintf(cell, sizeof cell, " | %-22s", "-");
+            } else {
+                const Stat st = StatOf(it->second, within);
+                std::snprintf(cell, sizeof cell, " | %6.1f %5.1f%% n=%-6u", static_cast<double>(st.median),
+                              static_cast<double>(st.within), st.n);
+            }
+            out += cell;
+        }
+    }
+    return out;
+}
+
+f32 Wrapped(f32 deg) {
+    while (deg > 180.0f)
+        deg -= 360.0f;
+    while (deg <= -180.0f)
+        deg += 360.0f;
+    return deg;
+}
+
+bool PersonShaped(const wem::RigDirections& b) {
+    return b.Find(wem::RigLimb::Arm, wem::RigSide::Left) && b.Find(wem::RigLimb::Arm, wem::RigSide::Right) &&
+           b.Find(wem::RigLimb::Leg, wem::RigSide::Left) && b.Find(wem::RigLimb::Leg, wem::RigSide::Right);
+}
+
+/// The DE units whose bind differs from their twin's.
+bool Differing(const Unit& u) {
+    return !u.hd && u.twin && u.common > 0 && u.differs;
+}
+
+} // namespace
+
+TEST_CASE("the next round's rows", "[canon][corpus]") {
+    // N0: the hand's palm and its fingers' curl, the trunk's shape, its twist
+    // and its facing, at the bind and after each solve. Printed for the
+    // phases after it to move; asserted only where they read 0 by construction.
+    const Sweep& s = InstallSweep();
+    if (!s.install)
+        SKIP("no Warcraft III install with a CASC storage");
+
+    // HD as its own twin: every row against a twin reads 0.
+    Rows self;
+    for (const Unit& u : s.units)
+        if (u.hd)
+            Collect(self, u.selfAtBind);
+
+    // The differing DE units, five ways, and the face beside them.
+    Rows bind, twin, none, twinOff, noneOff;
+    std::vector<f32> faceBind, faceTwin, faceNone, faceTwinOff, faceNoneOff;
+    std::vector<f32> lengthGap, riseGap, curlSame, curlOther, headNoTwinChange;
+    for (const Unit& u : s.units) {
+        if (!Differing(u))
+            continue;
+        Collect(bind, u.atBind);
+        Collect(twin, u.afterSolve);
+        Collect(none, u.noTwin);
+        Collect(twinOff, u.trunkOffTwin);
+        Collect(noneOff, u.trunkOffNoTwin);
+        // N5 reads a hand with its twin's digit count apart from one without.
+        for (const wem::TPoseScoreRow& r : u.afterSolve.rows)
+            if (r.kind == wem::TPoseScoreKind::Curl)
+                (u.sameDigits.count(r.node) != 0 ? curlSame : curlOther).push_back(r.value);
+        // N2's one row read unit by unit: the head bone with no twin, the
+        // trunk rule on, against where it was bound.
+        f32 headBind = -1, headNone = -1;
+        for (const wem::TPoseScoreRow& r : u.atBind.rows)
+            headBind = r.kind == wem::TPoseScoreKind::Head ? r.value : headBind;
+        for (const wem::TPoseScoreRow& r : u.noTwin.rows)
+            headNone = r.kind == wem::TPoseScoreKind::Head ? r.value : headNone;
+        if (headBind >= 0 && headNone >= 0)
+            headNoTwinChange.push_back(headNone - headBind);
+        for (const auto& [from, to] : {std::pair{u.faceBind, &faceBind}, std::pair{u.faceTwin, &faceTwin},
+                                       std::pair{u.faceNoTwin, &faceNone}, std::pair{u.faceOffTwin, &faceTwinOff},
+                                       std::pair{u.faceOffNoTwin, &faceNoneOff}})
+            if (from >= 0)
+                to->push_back(from);
+        // The two samplings, at the bind: the one kept is the one that pairs
+        // the same parts of two bodies.
+        const Unit& hd = s.units[s.hdByKey.at(u.key)];
+        if (!u.bind.trunkChain.empty() && !hd.bind.trunkChain.empty()) {
+            f32 a = 0, b = 0;
+            for (u32 k = 0; k < wem::kTrunkSamples; ++k) {
+                a += wem::AngleDeg(u.bindLength.tangent[k], hd.bindLength.tangent[k]);
+                b += wem::AngleDeg(u.bindRise.tangent[k], hd.bindRise.tangent[k]);
+            }
+            lengthGap.push_back(a / wem::kTrunkSamples);
+            riseGap.push_back(b / wem::kTrunkSamples);
+        }
+    }
+    const auto faces = [&](const char* label, const std::vector<f32>& xs) { return Line(label, StatOf(xs, 5), 5); };
+
+    // The canon's candidates, from the HD rigs shaped like a person.
+    std::map<std::string, std::vector<f32>> bends;
+    std::vector<f32> palmOff, palmOffCanon, palmFlex, palmDeviate, roll, knuckleLine, handCurl, curlOffCanon;
+    std::vector<f32> handTurn, digitTurn, trunkTurn, curveKept;
+    u32 people = 0, named = 0, agree = 0;
+    const wem::TPoseCanon canon;
+    for (const Unit& u : s.units) {
+        named += u.thumbNamed;
+        agree += u.thumbAgree;
+        if (!u.hd || !PersonShaped(u.bind))
+            continue;
+        ++people;
+        handTurn.insert(handTurn.end(), u.handTurnDeg.begin(), u.handTurnDeg.end());
+        digitTurn.insert(digitTurn.end(), u.digitTurnDeg.begin(), u.digitTurnDeg.end());
+        trunkTurn.push_back(u.trunkNoTwinTurnDeg);
+        if (u.curvatureBind >= 0)
+            curveKept.push_back(u.curvatureAfter - u.curvatureBind);
+        for (const wem::LimbDirections& d : u.bind.limbs) {
+            if (d.limb != wem::RigLimb::Arm || !Have(d.palm))
+                continue;
+            std::vector<f32> curls;
+            for (const wem::DigitDirections& g : d.digits) {
+                curls.push_back(g.curl);
+                for (usize i = 0; i < g.bends.size() && i < 3; ++i)
+                    bends[std::string(g.thumb ? "thumb" : "finger") + " bend " + std::to_string(i)].push_back(
+                        g.bends[i]);
+            }
+            // The curl the canon asks of the same digits, as `MeasureTPose`'s
+            // Curl reads it: how far a correct hand sits from the canon.
+            std::vector<f32> asked;
+            for (const wem::DigitDirections& g : d.digits) {
+                const std::array<f32, 3>& bend = g.thumb ? canon.thumbBendDeg : canon.fingerBendDeg;
+                f32 sum = 0;
+                for (usize i = 0; i < g.bends.size(); ++i)
+                    sum += std::fabs(bend[std::min<usize>(i, 2)]);
+                asked.push_back(sum);
+            }
+            std::sort(curls.begin(), curls.end());
+            std::sort(asked.begin(), asked.end());
+            handCurl.push_back(curls[curls.size() / 2]);
+            curlOffCanon.push_back(std::fabs(curls[curls.size() / 2] - asked[asked.size() / 2]));
+            const Vector3f f = d.lowerDir;
+            const auto square = [&](const Vector3f& v) {
+                const Vector3f o = v - f * f.dot(v);
+                return o.length() > 1e-6f ? o * (1.0f / o.length()) : Vector3f{0, 0, 0};
+            };
+            palmOff.push_back(wem::AngleDeg(d.palm, f));
+            palmOffCanon.push_back(wem::AngleDeg(d.palm, canon.Palm(f, d.normal, d.knuckles, d.side)));
+            palmFlex.push_back(std::atan2(d.palm.dot(square(d.normal)), d.palm.dot(f)) * 180.0f / 3.14159265f);
+            palmDeviate.push_back(SideSign(d.side) * std::atan2(d.palm.dot(square(d.knuckles)), d.palm.dot(f)) *
+                                  180.0f / 3.14159265f);
+            if (const std::optional<f32> r = wem::HandRollDeg(d))
+                roll.push_back(*r);
+            const Vector3f hinge = ::whiteout::cross(d.upperDir, d.lowerDir);
+            if (hinge.length() > 0.09f)
+                knuckleLine.push_back(wem::LineAngleDeg(square(d.knuckles), square(hinge)));
+        }
+    }
+    std::string candidates;
+    for (const auto& [what, xs] : bends) {
+        const Stat st = StatOf(xs, 15);
+        char tail[96];
+        std::snprintf(tail, sizeof tail, " (p10 %.1f, p90 %.1f)", static_cast<double>(st.p10),
+                      static_cast<double>(st.p90));
+        candidates += Line(what.c_str(), st, 15) + tail;
+    }
+    // A correct hand's curl and palm off the canon's: the 95th percentile is
+    // the band a hand is left inside, as the limbs' bands are HD's own.
+    const auto p95Of = [](std::vector<f32> xs) {
+        std::sort(xs.begin(), xs.end());
+        return xs.empty() ? 0.0f : xs[std::min(xs.size() - 1, xs.size() * 95 / 100)];
+    };
+    const f32 curlP95 = p95Of(curlOffCanon);
+    const f32 palmP95 = p95Of(palmOffCanon);
+    {
+        char tail[64];
+        std::snprintf(tail, sizeof tail, " (p95 %.1f)", static_cast<double>(palmP95));
+        candidates += Line("palm off the canon's palm", StatOf(palmOffCanon, canon.palmSpreadDeg), canon.palmSpreadDeg) +
+                      tail;
+    }
+    candidates += Line("hand's curl off the canon's", StatOf(curlOffCanon, canon.fingerSpreadDeg), canon.fingerSpreadDeg);
+    char p95[64];
+    std::snprintf(p95, sizeof p95, " (p95 %.1f)", static_cast<double>(curlP95));
+    candidates += p95;
+    // The roll's go or no-go (N4): its share within 15 of the signed median.
+    const f32 rollMedian = StatOf(roll, 15).median;
+    std::vector<f32> rollOff;
+    for (const f32 r : roll)
+        rollOff.push_back(Wrapped(r - rollMedian));
+    const Stat rollWithin = StatOf(rollOff, 15);
+
+    WARN("N0 (EDIT_MODE_TPOSE_NEXT_PLAN.md): the differing twins, against the HD twin" << Columns(
+             {{"bind", &bind}, {"twin", &twin}, {"no twin", &none}, {"twin, trunk off", &twinOff},
+              {"no twin, trunk off", &noneOff}},
+             {"Curl", "Palm", "Roll", "Aim: arm end", "Trunk", "Twist", "Facing", "Head"}, 5)
+         << Columns({{"bind", &bind}, {"twin", &twin}, {"no twin", &none}, {"twin, trunk off", &twinOff},
+                     {"no twin, trunk off", &noneOff}},
+                    {"Curl", "Palm", "Roll", "Trunk"}, 10)
+         << Columns({{"bind", &bind}, {"twin", &twin}, {"no twin", &none}, {"twin, trunk off", &twinOff},
+                     {"no twin, trunk off", &noneOff}},
+                    {"Curl", "Roll", "Trunk"}, 15)
+         << "\nThe face (test-local; its floor is the two face rigs' own difference):"
+         << faces("face off the twin's, at the bind", faceBind) << faces("  solved with the twin", faceTwin)
+         << faces("  solved with no twin", faceNone) << faces("  with the twin, trunk off", faceTwinOff)
+         << faces("  with no twin, trunk off", faceNoneOff)
+         << "\nCurl solved with the twin:" << Line("hands with the twin's digit count", StatOf(curlSame, 10), 10)
+         << Line("hands with another count", StatOf(curlOther, 20), 20)
+         << "\nThe head bone with no twin:"
+         << Line("off the twin's, less the bind's (+ is worse)", StatOf(headNoTwinChange, 2), 2)
+         << "\nThe trunk's two samplings, off the twin's at the bind:"
+         << Line("by share of the chain's length", StatOf(lengthGap, 5), 5)
+         << Line("by share of the rise from the hips", StatOf(riseGap, 5), 5)
+         << "\nThe canon's candidates, from " << people << " HD rigs shaped like a person:" << candidates
+         << Line("hand's median curl", StatOf(handCurl, 15), 15) << Line("palm off the forearm", StatOf(palmOff, 10), 10)
+         << Line("  toward the palm's normal", StatOf(palmFlex, 10), 10)
+         << Line("  along the knuckles, thumb side mirrored", StatOf(palmDeviate, 10), 10)
+         << Line("hand roll, signed (HandRollDeg)", StatOf(roll, 15), 15)
+         << Line("  off its median: the go or no-go", rollWithin, 15)
+         << Line("knuckle line off the elbow's axis, unsigned", StatOf(knuckleLine, 15), 15)
+         << "\nThumbs named " << named << ", the shape agreeing on " << agree
+         << "\nHD solved with no twin:" << Line("a hand's own turn", StatOf(handTurn, 2), 2)
+         << Line("a hand's largest digit turn", StatOf(digitTurn, 2), 2)
+         << Line("trunk rule on: largest trunk turn", StatOf(trunkTurn, 2), 2)
+         << Line("trunk rule on: curvature after less the bind's", StatOf(curveKept, 1), 1));
+
+    REQUIRE(people > 100u);
+    // N0's gate: each row against a twin reads 0 on a rig scored against
+    // itself — to the arccosine's rounding, which reads two copies of one unit
+    // vector as up to 0.02 degrees apart.
+    for (const char* row : {"Curl", "Palm", "Trunk", "Facing", "Roll"}) {
+        INFO(row);
+        REQUIRE(self.count(row) == 1u);
+        CHECK(StatOf(self[row], 0.1f).within == 100.0f);
+    }
+    // N5's canon IS these medians (as "HD is the canon" pins the limbs'): a
+    // finger's and a thumb's first two bends, and the band a hand is left in.
+    for (u32 i = 0; i < 2; ++i) {
+        INFO("bend " << i);
+        CHECK(std::fabs(StatOf(bends["finger bend " + std::to_string(i)], 5).median - canon.fingerBendDeg[i]) <= 2.0f);
+        CHECK(std::fabs(StatOf(bends["thumb bend " + std::to_string(i)], 5).median - canon.thumbBendDeg[i]) <= 2.0f);
+    }
+    CHECK(std::fabs(curlP95 - canon.fingerSpreadDeg) <= 2.0f);
+    // N4's: the palm off its forearm, as two angles, and its band.
+    CHECK(std::fabs(StatOf(palmFlex, 5).median - canon.palmFlexDeg) <= 2.0f);
+    CHECK(std::fabs(StatOf(palmDeviate, 5).median - canon.palmDeviateDeg) <= 2.0f);
+    CHECK(std::fabs(palmP95 - canon.palmSpreadDeg) <= 2.0f);
+
+    // ---- The plan's gates, on its thresholds, where they hold (§12 says
+    // which do not, and by how much; those are printed above). ----
+    // N2, the trunk rule on, with the twin and without: the head faces as the
+    // twin's and the trunk stands in the figure's middle plane.
+    for (const Rows* rows : {&twin, &none}) {
+        CHECK(StatOf(rows->at("Facing"), 5).within >= 90.0f);
+        CHECK(StatOf(rows->at("Twist"), 5).median <= 1.0f);
+    }
+    // HD with no twin: a trunk joint turned on at most 3% of people, the curve
+    // kept to a degree on 97%. Without a twin the face is no worse than bound.
+    CHECK(100.0f - StatOf(trunkTurn, 2).within <= 3.0f);
+    CHECK(StatOf(curveKept, 1).within >= 97.0f);
+    CHECK(StatOf(faceNone, 5).median <= StatOf(faceBind, 5).median);
+    // N3, with the twin: its shape, its head, and a face no worse than bound.
+    CHECK(StatOf(twin.at("Trunk"), 10).median <= 6.0f);
+    CHECK(StatOf(twin.at("Trunk"), 10).within >= 70.0f);
+    CHECK(StatOf(twin.at("Head"), 5).within >= 80.0f);
+    CHECK(StatOf(faceTwin, 5).median <= StatOf(faceBind, 5).median + 2.0f);
+    // And every limb row R7 holds, the trunk rule on.
+    for (const char* row : {"Aim: arm upper", "Aim: arm lower", "Aim: arm end", "Roll", "Heading: leg end",
+                            "Mirror: leg end", "Level: leg end"}) {
+        INFO(row);
+        REQUIRE(twin.count(row) == 1u);
+        CHECK(StatOf(twin.at(row), 5).within >= 90.0f);
+    }
+    // N4: the palm with the twin; without one, the palm no further off than
+    // HD's own forearm plus 5; HD with no twin turns a hand on at most 5%.
+    CHECK(StatOf(twin.at("Palm"), 10).within >= 90.0f);
+    CHECK(StatOf(none.at("Palm"), 5).median <= StatOf(palmOff, 10).median + 5.0f);
+    CHECK(100.0f - StatOf(handTurn, 2).within <= 5.0f);
+    // N5: a hand with its twin's digit count takes its twin's curl.
+    CHECK(StatOf(curlSame, 10).within >= 90.0f);
 }
 
 // ---- G-optimize (EDIT_MODE_REPOSING_PLAN.md P0, the DESIGN's §1.8 and Q8) ----

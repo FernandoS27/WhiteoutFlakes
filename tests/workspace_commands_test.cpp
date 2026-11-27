@@ -22,6 +22,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <string>
 #include <variant>
 
@@ -159,6 +160,61 @@ TEST_CASE("The T-pose solved, its limbs mirrored and straightened, joints turned
     AtMostOneStep(session, "tpose_mirror", R"({"nodes":["upperarm_L"]})");
     AtMostOneStep(session, "repose_zero", R"({"nodes":["upperarm_L","forearm_L"]})");
     CHECK_FALSE(Call(session, "tpose_mirror", R"({"nodes":["sword"]})").ok);
+}
+
+TEST_CASE("The T-pose bends the fingers, and leaves them when asked", "[mcp][workspaces]") {
+    // EDIT_MODE_TPOSE_NEXT_PLAN.md N6: three fingers on the left hand, curled
+    // down 50 degrees a joint. A strict T lays them flat; `fingers: false`
+    // leaves every one as it stood, and the hand's row says how many it bent.
+    const auto session = [] {
+        wem::Document document = physics_fixture::Humanoid();
+        wem::Model& model = document.models.front();
+        u32 hand = wem::kInvalidNode;
+        for (u32 n = 0; n < model.nodes.size(); ++n)
+            hand = model.nodes.nodes[n].name == "hand_L" ? n : hand;
+        REQUIRE(hand != wem::kInvalidNode);
+        for (const f32 across : {-1.5f, 0.0f, 1.5f}) {
+            Vector3f at = model.nodes.nodes[hand].pivot + Vector3f{across, 4, 0};
+            u32 parent = hand;
+            for (u32 k = 0; k < 3; ++k) {
+                wem::Node finger;
+                finger.name = "L_finger_" + std::to_string(static_cast<int>(across * 2 + 3)) + "_0" + std::to_string(k + 1);
+                finger.parent = parent;
+                finger.kind = wem::NodeKind::Bone;
+                finger.pivot = at;
+                finger.rig.role = wem::RigRole::Digit;
+                finger.rig.side = wem::RigSide::Left;
+                finger.rig.limb = wem::RigLimb::Arm;
+                parent = model.nodes.add(finger);
+                const f32 bend = 50.0f * static_cast<f32>(k + 1) * 3.14159265f / 180.0f;
+                at = at + Vector3f{0, std::cos(bend), -std::sin(bend)} * 1.5f;
+            }
+        }
+        return edit::EditSession(std::move(document), wem::ProfileId::Wc3Reforged);
+    };
+    const auto bentFingers = [](edit::EditSession& s) {
+        const wem::Model& model = s.Document().models.front();
+        u32 bent = 0;
+        for (const wem::Node& node : model.nodes.nodes)
+            if (node.rig.role == wem::RigRole::Digit && model.tPose < node.skin.poseDeltas.size())
+                bent += std::fabs(node.skin.poseDeltas[model.tPose].rotation.w) < 0.9999f ? 1u : 0u;
+        return bent;
+    };
+    {
+        edit::EditSession on = session();
+        const commands::CommandResult r = UndoesWhole(on, "tpose_solve", R"({"canon":"t"})");
+        CHECK(bentFingers(on) > 0u);
+        u32 digits = 0;
+        const json::Value& limbs = r.data.arrayOf("limbs");
+        for (std::size_t i = 0; i < limbs.size(); ++i)
+            digits += static_cast<u32>(limbs.at(i).numberOf("digits"));
+        CHECK(digits == 3u);
+    }
+    {
+        edit::EditSession off = session();
+        Ok(off, "tpose_solve", R"({"canon":"t","fingers":false})");
+        CHECK(bentFingers(off) == 0u);
+    }
 }
 
 TEST_CASE("The layer stack, shaders, copies and textures, each one step", "[mcp][workspaces]") {

@@ -34,6 +34,7 @@
   "w.3": "To add a node, open the {{UI:edit.panel.tab.create}} tab, give it a name and a parent, press its type, and click in the view.",
   "w.4": "To change what a node hangs from, select it, press {{UI:edit.link}}, and click its new parent.",
   "w.5": "To change the pose the whole model rests in, turn on {{UI:edit.repose}}, pose the model, and press {{UI:edit.repose.make_rest}} in the {{UI:edit.panel.tab.repose}} tab. The same tab holds {{UI:edit.tpose}}, which works the limbs into a T-pose or an A-pose for you. <a href=\"tutorial-repose.html\">A rest pose for the grunt</a> does all of this on a model from the game.",
+  "w.5.tpose": "{{UI:edit.tpose}} turns the limbs, the spine and the head, and the fingers, each under a tick of its own. A Definitive Edition model is posed as its Reforged twin is, when the program finds one. A model with no twin gets HD's measured pose for its limbs and its fingers, and its spine and head are untwisted but keep the forward lean they were bound with.",
   "note": "<strong>Constraints.</strong> The {{UI:edit.panel.tab.edit}} tab ends with {{UI:edit.constraints.section}}, where other nodes drive this one: {{UI:edit.constraints.kind.position}}, {{UI:edit.constraints.kind.orientation}}, {{UI:edit.constraints.kind.look_at}} or {{UI:edit.constraints.kind.link}}. {{UIT:edit.constraints.note}}",
 
   "next": "Next: Mesh"

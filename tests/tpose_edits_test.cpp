@@ -46,8 +46,10 @@ constexpr f32 kPi = 3.14159265358979323846f;
 
 /// A figure with two arms, two legs, a clip that bends every elbow and knee,
 /// and a mesh bound across two bones — so the re-bind has blended vertices,
-/// keys on several channels and a rest to move.
-wem::Document Figure() {
+/// keys on several channels and a rest to move. With @p head, a neck and a
+/// head on its spine; with @p fingers, three fingers on each hand, curled
+/// 50 degrees a joint (EDIT_MODE_TPOSE_NEXT_PLAN.md).
+wem::Document Figure(bool head = false, bool fingers = false) {
     mdx::Model source;
     source.version = 800;
     source.modelName = "tpose";
@@ -57,7 +59,7 @@ wem::Document Figure() {
     stand.intervalEnd = 600;
     source.sequences.push_back(stand);
 
-    const std::vector<std::tuple<const char*, u32, Vector3f>> bones = {
+    std::vector<std::tuple<std::string, u32, Vector3f>> bones = {
         {"pelvis_bind_jnt", mdx::Node::NO_PARENT, Vector3f{0, 0, 60}},
         {"spine_02_bind_jnt", 0, Vector3f{0, 0, 80}},
         {"L_upr_arm_bind_jnt", 1, Vector3f{0, 10, 95}},
@@ -73,6 +75,31 @@ wem::Document Figure() {
         {"R_leg_02_bind_jnt", 11, Vector3f{6, -6, 30}},
         {"bone_foot_right", 12, Vector3f{2, -6, 4}},
     };
+    if (head) {
+        bones.emplace_back("neck_bind_jnt", 1, Vector3f{1, 0, 98});
+        bones.emplace_back("bone_head", static_cast<u32>(bones.size() - 1), Vector3f{3, 0, 106});
+    }
+    if (fingers) {
+        // Each hand's fingers run on along its forearm, curling down.
+        for (const u32 hand : {4u, 7u}) {
+            const Vector3f wrist = std::get<2>(bones[hand]);
+            const Vector3f fore = (wrist - std::get<2>(bones[hand - 1])).normalized();
+            const Vector3f across = ::whiteout::cross(fore, Vector3f{0, 0, 1}).normalized();
+            const Vector3f down = ::whiteout::cross(across, fore).normalized() * -1.0f;
+            const std::string side = hand == 4u ? "L" : "R";
+            const char* names[] = {"ind", "mid", "rng"};
+            for (u32 f = 0; f < 3; ++f) {
+                Vector3f at = wrist + fore * 4.0f + across * (1.5f * (static_cast<f32>(f) - 1.0f));
+                u32 parent = hand;
+                for (u32 k = 0; k < 3; ++k) {
+                    const f32 bend = 50.0f * static_cast<f32>(k + 1) * kPi / 180.0f;
+                    bones.emplace_back(side + "_" + names[f] + "_finger_0" + std::to_string(k + 1) + "_bind_jnt", parent, at);
+                    parent = static_cast<u32>(bones.size() - 1);
+                    at = at + (fore * std::cos(bend) + down * std::sin(bend)) * 1.5f;
+                }
+            }
+        }
+    }
     for (u32 b = 0; b < bones.size(); ++b) {
         mdx::Bone bone;
         bone.node.name = std::get<0>(bones[b]);
@@ -557,4 +584,97 @@ TEST_CASE("the wheel's verbs: straighten, mirror, zero", "[tpose][correct]") {
     const std::optional<wem::Limb> rightArm = wem::LimbOf(model.nodes, rightHand);
     REQUIRE(rightArm.has_value());
     CHECK(std::fabs(edit::ReposeDeltaOf(model, rightArm->upper).rotation.w) < 0.99999f);
+}
+
+// ---- EDIT_MODE_TPOSE_NEXT_PLAN.md: the trunk and the fingers through the store
+
+namespace {
+
+/// The nodes of the stored pose a rule turned, by role.
+u32 Turned(const wem::Model& model, wem::RigRole role) {
+    u32 count = 0;
+    for (const wem::TPoseJoint& joint : edit::StoredTPose(model).joints)
+        count += model.nodes.nodes[joint.node].rig.role == role && joint.turnDeg > 0.5f ? 1u : 0u;
+    return count;
+}
+
+} // namespace
+
+TEST_CASE("a second solve on the rest the first made turns nothing", "[tpose][edits][trunk]") {
+    // N2: the neck's and the head's bind frames twisted 20 degrees about +Z;
+    // solve, make it the rest, solve again. The re-bind turns every node's
+    // bind frame with it, so the second solve reads a square trunk and turns
+    // none of it. (A strict T's straight legs come back within a degree of
+    // where the first left them: the limb solve's, not this rule's.)
+    wem::Document document = Figure(true);
+    wem::Model& model = document.models.front();
+    wem::SeedBindFrames(model.nodes);
+    const u32 entry = model.nodes.bindFrameEntry();
+    REQUIRE(entry != wem::kInvalidIndex);
+    const Quaternion twist = Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 20.0f * kPi / 180.0f);
+    for (const char* name : {"neck_bind_jnt", "bone_head"}) {
+        const u32 n = Named(model, name);
+        REQUIRE(n != wem::kInvalidNode);
+        model.nodes.nodes[n].poses[entry].rotation = (twist * model.nodes.nodes[n].poses[entry].rotation).normalized();
+    }
+    const wem::TPoseResult first = wem::SolveTPose(document, 0, Tee());
+    REQUIRE(first.trunk.frames);
+    REQUIRE(first.trunk.joints >= 1u);
+    const edit::RebindOutcome bound = edit::MakeRestPose(document, 0, wem::TPoseRest(model, first));
+    REQUIRE(bound.result.ok);
+    const wem::TPoseResult second = wem::SolveTPose(document, 0, Tee());
+    const std::vector<u32> trunk = {Named(model, "spine_02_bind_jnt"), Named(model, "neck_bind_jnt"),
+                                    Named(model, "bone_head")};
+    for (const wem::TPoseJoint& joint : second.joints) {
+        INFO(model.nodes.nodes[joint.node].name);
+        if (std::find(trunk.begin(), trunk.end(), joint.node) != trunk.end())
+            CHECK(joint.turnDeg < 0.5f);
+        CHECK(joint.turnDeg < 1.0f);
+    }
+    CHECK(second.trunk.joints == 0u);
+}
+
+TEST_CASE("a stored pose with fingers reads back, and the preview stands it where it was solved",
+          "[tpose][edits][fingers]") {
+    // N6: three fingers a hand curled 50 degrees a joint, no twin: the canon's
+    // relaxed curl bends them. Stored as the test pose, read back through
+    // `StoredTPose`, and drawn by the preview, every node stands where the
+    // solve put it.
+    wem::Document document = Figure(false, true);
+    wem::Model& model = document.models.front();
+    const wem::TPoseResult solved = wem::SolveTPose(document, 0);
+    REQUIRE_FALSE(edit::StoreTPose(model, solved).empty());
+    CHECK(Turned(model, wem::RigRole::Digit) > 0u);
+    const auto [moved, turned] = PreviewOff(document, wem::TPoseRest(model, solved));
+    CHECK(moved < 1e-3f);
+    CHECK(turned < 0.05f);
+    const auto [movedBack, turnedBack] = PreviewOff(document, wem::TPoseRest(model, edit::StoredTPose(model)));
+    CHECK(movedBack < 1e-3f);
+    CHECK(turnedBack < 0.05f);
+}
+
+TEST_CASE("a re-solve keeps a finger set by hand", "[tpose][edits][fingers]") {
+    // N5, through the store: a finger joint corrected by hand is yours, and a
+    // second solve keeps it — and the rest of its finger with it — while the
+    // other fingers are solved again.
+    wem::Document document = Figure(false, true);
+    wem::Model& model = document.models.front();
+    REQUIRE_FALSE(edit::StoreTPose(model, wem::SolveTPose(document, 0)).empty());
+    const u32 finger = Named(model, "L_mid_finger_02_bind_jnt");
+    REQUIRE(finger != wem::kInvalidNode);
+    const Quaternion set = Quaternion::from_axis_angle(Vector3f{1, 0, 0}, 0.4f);
+    REQUIRE_FALSE(Correct(model, finger, set).empty());
+    REQUIRE(edit::ReposeSourceOf(model, finger) == wem::TPoseSource::You);
+    const wem::TPoseResult again = wem::SolveTPose(document, 0, {}, wem::TPoseInputs{model.tPose});
+    bool kept = false;
+    for (const wem::TPoseJoint& joint : again.joints)
+        kept = kept || (joint.node == finger && joint.source == wem::TPoseSource::You);
+    CHECK(kept);
+    u32 others = 0;
+    for (const wem::TPoseJoint& joint : again.joints)
+        others += model.nodes.nodes[joint.node].rig.role == wem::RigRole::Digit &&
+                          joint.source != wem::TPoseSource::You && joint.turnDeg > 0.5f
+                      ? 1u
+                      : 0u;
+    CHECK(others > 0u);
 }

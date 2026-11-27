@@ -62,6 +62,7 @@
   "alt.solve": "求解之後站在檢視中的獸人步兵，雙臂向外向下張開，旁邊的「擺姿勢」分頁列出四條肢體都已到達目標。",
   "fig.solve": "{{UI:edit.repose}}、勾選一項，然後{{UI:edit.tpose.solve}}。為了到達這裡，手臂轉了 89 度和 67 度，腿轉了 67 度和 99 度。",
   "solve.note": "<strong>模型還沒有改變。</strong>姿勢疊在靜止姿勢之上，網格、樞軸和關鍵影格都和原來一樣。按住 {{KEY1:repose_compare}} 可以看到靜止姿勢，而不是姿勢。分頁末尾的{{UI:edit.repose.discard}}會清空姿勢：「{{UIT:edit.repose.discard.tip}}」",
+  "solve.since": "<strong>自這段錄影以來，程式已有變化。</strong>{{UI:edit.tpose}}區段現在有六個勾選項：{{UI:edit.tpose.rules.fingers}}排在{{UI:edit.tpose.rules.hands}}之後，六項一開始全部勾選，其中包括{{UI:edit.tpose.rules.spine}}。對照孿生求解時，獸人步兵現在也會得到孿生脊柱的形狀和手指的彎曲，頭部也會朝向前方，這正是第 5 步第一次轉動以手動完成的事。第 4、5 步仍然示範如何手動設定關節；頭部需要的調整可能比錄影裡少。",
 
   "h.head": "4. 把頭抬起來",
   "head.p1": "求解之後，獸人步兵的頭仍然低著並偏向一邊，臉藏在角的下方。報告對此沒有異議：它的{{UI:edit.tpose.score.head}}那一列，比較的是從脖子最後一個關節往上通到頭部的那根骨骼，與孿生的同一根骨骼。它不看臉朝向哪裡，而依它的量法，這顆頭是對的。眼睛看到的卻不是這樣，所以接下來的兩個步驟要憑目測來做。",

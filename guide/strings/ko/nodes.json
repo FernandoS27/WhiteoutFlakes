@@ -34,6 +34,7 @@
   "w.3": "노드를 추가하려면 {{UI:edit.panel.tab.create}} 탭을 열고, 이름과 부모를 정하고, 종류를 누른 다음, 뷰에서 클릭합니다.",
   "w.4": "노드가 매달리는 곳을 바꾸려면 노드를 선택하고 {{UI:edit.link}}을 누른 다음 새 부모를 클릭합니다.",
   "w.5": "모델 전체의 기본 포즈를 바꾸려면 {{UI:edit.repose}}를 켜고, 모델의 포즈를 잡은 다음, {{UI:edit.panel.tab.repose}} 탭에서 {{UI:edit.repose.make_rest}} 버튼을 누릅니다. 같은 탭에 있는 {{UI:edit.tpose}}는 팔다리를 T 포즈나 A 포즈로 대신 맞춰 줍니다. <a href=\"tutorial-repose.html\">그런트의 기본 포즈</a>에서 게임의 모델 하나로 이 모든 과정을 해 봅니다.",
+  "w.5.tpose": "{{UI:edit.tpose}}는 팔다리, 척추와 머리, 그리고 손가락을 돌리며, 각각 자기 체크가 있습니다. Definitive Edition 모델은 프로그램이 Reforged 쌍둥이를 찾으면 그 쌍둥이와 같은 포즈가 됩니다. 쌍둥이가 없는 모델은 팔다리와 손가락에 측정한 HD 포즈를 받고, 척추와 머리는 비틀림이 풀리지만 바인드될 때의 앞 기울기는 그대로 유지합니다.",
   "note": "<strong>구속.</strong> {{UI:edit.panel.tab.edit}} 탭은 {{UI:edit.constraints.section}}으로 끝나며, 여기서 다른 노드들이 이 노드를 움직입니다: {{UI:edit.constraints.kind.position}}, {{UI:edit.constraints.kind.orientation}}, {{UI:edit.constraints.kind.look_at}} 또는 {{UI:edit.constraints.kind.link}}. {{UIT:edit.constraints.note}}",
 
   "next": "다음: 메시"

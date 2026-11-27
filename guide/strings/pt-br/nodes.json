@@ -34,6 +34,7 @@
   "w.3": "Para adicionar um nó, abra a aba {{UI:edit.panel.tab.create}}, dê a ele um nome e um pai, pressione o tipo dele e clique na vista.",
   "w.4": "Para mudar aquilo de que um nó pende, selecione-o, pressione {{UI:edit.link}} e clique no novo pai.",
   "w.5": "Para mudar a pose em que o modelo inteiro repousa, ligue {{UI:edit.repose}}, pose o modelo e pressione {{UI:edit.repose.make_rest}} na aba {{UI:edit.panel.tab.repose}}. A mesma aba traz {{UI:edit.tpose}}, que leva os membros a uma pose em T ou em A para você. <a href=\"tutorial-repose.html\">Uma pose de repouso para o Grunt</a> faz tudo isso em um modelo do jogo.",
+  "w.5.tpose": "{{UI:edit.tpose}} gira os membros, a coluna e a cabeça, e os dedos, cada um com sua própria marca. Um modelo da Definitive Edition é posado como o seu gêmeo do Reforged, quando o programa encontra um. Um modelo sem gêmeo recebe a pose HD medida para os membros e os dedos; a coluna e a cabeça perdem a torção, mas mantêm a inclinação para a frente com que foram vinculadas.",
   "note": "<strong>Restrições.</strong> A aba {{UI:edit.panel.tab.edit}} termina com {{UI:edit.constraints.section}}, onde outros nós controlam este: {{UI:edit.constraints.kind.position}}, {{UI:edit.constraints.kind.orientation}}, {{UI:edit.constraints.kind.look_at}} ou {{UI:edit.constraints.kind.link}}. {{UIT:edit.constraints.note}}",
 
   "next": "A seguir: Malha"

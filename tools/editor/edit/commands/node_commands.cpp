@@ -53,7 +53,7 @@ constexpr std::pair<std::string_view, wem::RigRole> kRoles[] = {
     {"upper", wem::RigRole::Upper}, {"lower", wem::RigRole::Lower},   {"hock", wem::RigRole::Hock},
     {"end", wem::RigRole::End},     {"toe", wem::RigRole::Toe},       {"twist", wem::RigRole::Twist},
     {"pad", wem::RigRole::Pad},     {"prop", wem::RigRole::Prop},     {"goal", wem::RigRole::Goal},
-    {"pole", wem::RigRole::Pole},
+    {"pole", wem::RigRole::Pole},   {"digit", wem::RigRole::Digit},
 };
 
 template <class E, usize N>
@@ -670,7 +670,7 @@ CommandResult RigSet(CommandContext& context, const json::Value& json) {
         const wem::RigRole role = args.Enum("role",
                                             {kRoles[0], kRoles[1], kRoles[2], kRoles[3], kRoles[4], kRoles[5], kRoles[6],
                                              kRoles[7], kRoles[8], kRoles[9], kRoles[10], kRoles[11], kRoles[12],
-                                             kRoles[13], kRoles[14], kRoles[15]},
+                                             kRoles[13], kRoles[14], kRoles[15], kRoles[16]},
                                             wem::RigRole::None);
         if (!args.Ok())
             return args.Failed();
@@ -1052,7 +1052,7 @@ void RegisterNodeCommands(CommandRegistry& r) {
     r.Add("rig_set", "Label nodes' rig role, side and limb by hand; detection then leaves them.",
           R"({"type":"object","properties":{"nodes":{"description":"A node handle or a list."},
             "role":{"type":"string","enum":["none","body","spine","neck","head","clavicle","upper","lower","hock","end",
-                    "toe","twist","pad","prop","goal","pole"],"description":"goal and pole: an IK stage's controls, kept in the .wem and in no exported file."},
+                    "toe","twist","pad","prop","goal","pole","digit"],"description":"goal and pole: an IK stage's controls, kept in the .wem and in no exported file. digit: a finger's or a thumb's joint."},
             "side":{"type":"string","enum":["centre","left","right"]},
             "limb":{"type":"string","enum":["other","arm","leg"]},
             "twist_share":{"type":"number","minimum":-1,"maximum":1,"description":"On Twist bones: the share of the hand's or foot's turn about the limb they take when Auto IK solves it. 0 = what the animations show, below 0 = none."}},

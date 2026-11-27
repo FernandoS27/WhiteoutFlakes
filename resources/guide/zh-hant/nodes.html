@@ -386,6 +386,7 @@
   <li>要新增節點，開啟<span class="ui">建立</span>分頁，給它一個名稱和一個父級，按下它的類型，然後在檢視中按一下。</li>
   <li>要改變節點掛在誰下面，先選取它，按<span class="ui">連結</span>，再按一下它的新父級。</li>
   <li>要改變整個模型靜止時的姿勢，開啟<span class="ui">擺姿勢</span>，為模型擺好姿勢，然後在<span class="ui">擺姿勢</span>分頁中按<span class="ui">設為靜止姿勢</span>。同一個分頁裡還有<span class="ui">T 姿勢</span>，它會替你把四肢擺成 T 姿勢或 A 姿勢。<a href="tutorial-repose.html">獸人步兵的靜止姿勢</a>在一個取自遊戲的模型上把這些全部做了一遍。</li>
+  <li><span class="ui">T 姿勢</span>會轉動四肢、脊柱和頭部，以及手指，每一項都有自己的勾選項。程式找到 Definitive Edition 模型的 Reforged 孿生時，會讓它擺成孿生的姿勢。沒有孿生的模型，四肢和手指會得到量測到的 HD 姿勢；脊柱和頭部會去除扭轉，但保留綁定時的前傾。</li>
 </ol>
 <div class="note"><p><strong>約束。</strong><span class="ui">編輯</span>分頁的最後是<span class="ui">約束</span>，在那裡由其他節點來驅動這個節點：<span class="ui">位置</span>、<span class="ui">方向</span>、<span class="ui">注視</span>或<span class="ui">連結</span>。約束在靜止和動畫時為節點擺姿勢。每個動畫在曲線編輯器中此節點下各自為權重或連結來源的「啟用」設定關鍵影格。每次匯出都會將其烘焙為關鍵影格。</p></div>
 

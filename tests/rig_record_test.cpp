@@ -170,6 +170,9 @@ TEST_CASE("a rig record round-trips through a .wem", "[rig][record]") {
     tree.nodes[weapon == 2 ? 3 : 2].rig.role = wem::RigRole::Pole;
     CHECK(std::string(wem::ToString(wem::RigRole::Goal)) == "goal");
     CHECK(std::string(wem::ToString(wem::RigRole::Pole)) == "pole");
+    // And a finger's joint, appended after them (EDIT_MODE_TPOSE_NEXT_PLAN.md N1).
+    tree.nodes[weapon == 4 ? 5 : 4].rig.role = wem::RigRole::Digit;
+    CHECK(std::string(wem::ToString(wem::RigRole::Digit)) == "digit");
 
     wem::Writer writer;
     const std::vector<u8> bytes = writer.write(document);

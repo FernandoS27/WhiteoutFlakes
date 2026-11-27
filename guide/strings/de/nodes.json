@@ -34,6 +34,7 @@
   "w.3": "Um einen Knoten hinzuzufügen, öffne den Tab {{UI:edit.panel.tab.create}}, gib dem Knoten einen Namen und einen Elternknoten, drücke seinen Typ und klicke in die Ansicht.",
   "w.4": "Um zu ändern, woran ein Knoten hängt, wähle ihn aus, drücke {{UI:edit.link}} und klicke seinen neuen Elternknoten an.",
   "w.5": "Um die Haltung zu ändern, in der das ganze Modell ruht, schalte {{UI:edit.repose}} ein, bringe das Modell in die Haltung und drücke {{UI:edit.repose.make_rest}} im Tab {{UI:edit.panel.tab.repose}}. Derselbe Tab enthält das Werkzeug {{UI:edit.tpose}}, das die Gliedmaßen für dich in eine T-Pose oder eine A-Pose bringt. <a href=\"tutorial-repose.html\">Eine Ruhehaltung für den Grunzer</a> macht all das an einem Modell aus dem Spiel.",
+  "w.5.tpose": "{{UI:edit.tpose}} dreht die Gliedmaßen, die Wirbelsäule und den Kopf sowie die Finger, jedes mit einem eigenen Häkchen. Ein Modell der Definitive Edition wird so gestellt wie sein Reforged-Zwilling, wenn das Programm einen findet. Ein Modell ohne Zwilling bekommt für Gliedmaßen und Finger die gemessene HD-Haltung; Wirbelsäule und Kopf werden entdreht, behalten aber die Vorneigung, mit der sie gebunden wurden.",
   "note": "<strong>Constraints.</strong> Der Tab {{UI:edit.panel.tab.edit}} endet mit {{UI:edit.constraints.section}}, wo andere Knoten diesen steuern: {{UI:edit.constraints.kind.position}}, {{UI:edit.constraints.kind.orientation}}, {{UI:edit.constraints.kind.look_at}} oder {{UI:edit.constraints.kind.link}}. {{UIT:edit.constraints.note}}",
 
   "next": "Weiter: Mesh"

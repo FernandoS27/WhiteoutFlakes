@@ -1212,3 +1212,463 @@ TEST_CASE("an explicit bind is not solved", "[tpose][solve]") {
     CHECK(result.joints.empty());
     CHECK(result.limbs.empty());
 }
+
+// ---- EDIT_MODE_TPOSE_NEXT_PLAN.md: the trunk, the hand and the fingers -----
+
+namespace {
+
+constexpr f32 kRadPerDeg = 3.14159265358979323846f / 180.0f;
+
+Quaternion About(const Vector3f& axis, f32 deg) {
+    return Quaternion::from_axis_angle(axis.normalized(), deg * kRadPerDeg);
+}
+
+/// How far @p q turns, in degrees; an arctangent, which reads a small turn
+/// where an arccosine reads rounding.
+f32 TurnDeg(const Quaternion& q) {
+    return 2.0f * std::atan2(std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z), std::fabs(q.w)) / kRadPerDeg;
+}
+
+/// @p node and everything under it turned by @p turn about @p node's pivot:
+/// the pivots, the locals and, where the tree has them, the bind frames.
+void TurnSubtree(wem::Model& model, u32 node, const Quaternion& turn) {
+    wem::NodeTree& tree = model.nodes;
+    const Vector3f origin = tree.nodes[node].pivot;
+    const u32 entry = tree.bindFrameEntry();
+    std::vector<u32> under;
+    for (const u32 n : tree.subtree(node))
+        under.push_back(n);
+    for (const u32 n : under) {
+        wem::Node& at = tree.nodes[n];
+        at.pivot = origin + wem::Rotate(turn, at.pivot - origin);
+        if (entry != wem::kInvalidIndex && entry < at.poses.size())
+            at.poses[entry].rotation = (turn * at.poses[entry].rotation).normalized();
+    }
+    for (const u32 n : under) {
+        wem::Node& at = tree.nodes[n];
+        at.local.translation = at.parent < tree.size() ? at.pivot - tree.nodes[at.parent].pivot : at.pivot;
+    }
+}
+
+/// The joints a trunk rule turns on @p model: the chain above its head, and
+/// the head.
+std::vector<u32> TrunkChain(const wem::Model& model, u32 head) {
+    std::vector<u32> chain = wem::ChainAbove(model.nodes, head, 8);
+    chain.push_back(head);
+    return chain;
+}
+
+/// A left hand's digits, for `AddHand`.
+struct HandOptions {
+    f32 curlDeg = 10.0f;    ///< Every finger joint's bend toward the palm.
+    f32 rollDeg = 0.0f;     ///< The whole hand turned about its palm.
+    bool thumbFirst = true; ///< The thumb numbered before the fingers, as HD's `L_tmb_01` is.
+    bool meta = false;      ///< mGear's: the fingers hang off a line of palm joints.
+    bool mitten = false;    ///< One unnamed chain in place of the fingers.
+    bool extras = false;    ///< A ribbon chain and a sword under the hand as well.
+};
+
+struct HandJoints {
+    std::vector<std::vector<u32>> digits; ///< The thumb first, unless a mitten.
+    std::vector<u32> ribbon;
+    u32 sword = wem::kInvalidNode;
+};
+
+/// Digits under @p figure's left hand, as @p options says, and the rig
+/// detected again. The palm runs on down the forearm and faces the thigh
+/// (-Y); the knuckles run along +X.
+HandJoints AddHand(Figure& figure, const HandOptions& options) {
+    wem::Model& model = figure.document.models.front();
+    const u32 hand = figure.handLeft;
+    const Vector3f wrist = model.nodes.nodes[hand].pivot;
+    const auto add = [&](const std::string& name, u32 parent, const Vector3f& at) {
+        wem::Node node;
+        node.name = name;
+        node.parent = parent;
+        node.kind = wem::NodeKind::Bone;
+        node.resetPayloadForKind();
+        node.pivot = at;
+        node.local.translation = at - model.nodes.nodes[parent].pivot;
+        return model.nodes.add(std::move(node));
+    };
+    const Quaternion roll = About({0, 0, -1}, options.rollDeg);
+    const Vector3f palm{0, 0, -1};
+    const Vector3f normal = wem::Rotate(roll, Vector3f{0, -1, 0});
+    const Vector3f across = wem::Rotate(roll, Vector3f{1, 0, 0});
+    const auto bent = [&](const Vector3f& dir) {
+        return wem::Rotate(About(::whiteout::cross(dir, normal), options.curlDeg), dir);
+    };
+    // Each joint's bone bent `curlDeg` further toward the palm than the one before.
+    const auto digit = [&](const std::vector<std::string>& names, u32 base, const Vector3f& knuckle,
+                           const Vector3f& first) {
+        std::vector<u32> joints;
+        Vector3f at = knuckle;
+        Vector3f dir = first.normalized();
+        const f32 lengths[] = {3.0f, 2.5f, 2.0f};
+        for (std::size_t k = 0; k < names.size(); ++k) {
+            joints.push_back(add(names[k], joints.empty() ? base : joints.back(), at));
+            at = at + dir * lengths[k];
+            dir = bent(dir);
+        }
+        return joints;
+    };
+    HandJoints out;
+    if (options.mitten) {
+        out.digits.push_back(digit({"L_mitten_01_bind_jnt", "L_mitten_02_bind_jnt", "L_mitten_03_bind_jnt"}, hand,
+                                   wrist + palm * 6.0f, bent(palm)));
+    } else {
+        std::vector<u32> meta;
+        if (options.meta)
+            for (u32 k = 0; k < 4; ++k)
+                meta.push_back(add("meta_L0_" + std::to_string(k) + "_jnt", k == 0 ? hand : meta.back(),
+                                   wrist + palm * 1.5f + across * (2.4f - 1.6f * static_cast<f32>(k))));
+        const auto thumb = [&] {
+            const std::vector<std::string> names =
+                options.meta ? std::vector<std::string>{"thumb_L0_0_jnt", "thumb_L0_1_jnt", "thumb_L0_2_jnt"}
+                             : std::vector<std::string>{"L_tmb_01_bind_jnt", "L_tmb_02_bind_jnt", "L_tmb_03_bind_jnt"};
+            return digit(names, options.meta ? meta[0] : hand, wrist + palm * 2.0f + across * 3.0f + normal * 1.0f,
+                         palm + across * 0.6f + normal * 0.4f);
+        };
+        if (options.thumbFirst)
+            out.digits.push_back(thumb());
+        const char* hd[] = {"ind", "mid", "rng", "pnk"};
+        for (u32 f = 0; f < 4; ++f) {
+            std::vector<std::string> names;
+            for (u32 k = 0; k < 3; ++k)
+                names.push_back(options.meta ? "finger_L" + std::to_string(f) + "_" + std::to_string(k) + "_jnt"
+                                             : "L_" + std::string(hd[f]) + "_finger_0" + std::to_string(k + 1) +
+                                                   "_bind_jnt");
+            out.digits.push_back(digit(names, options.meta ? meta[f] : hand,
+                                       wrist + palm * 6.0f + across * (2.4f - 1.6f * static_cast<f32>(f)), bent(palm)));
+        }
+        if (!options.thumbFirst)
+            out.digits.insert(out.digits.begin(), thumb());
+    }
+    if (options.extras) {
+        u32 strip = hand;
+        for (u32 k = 1; k <= 3; ++k) {
+            strip = add("L_hand_ribbon_0" + std::to_string(k) + "_bind_jnt", strip,
+                        wrist + Vector3f{-2.0f, 0, -3.0f * static_cast<f32>(k)});
+            out.ribbon.push_back(strip);
+        }
+        out.sword = add("L_sword_bind_jnt", hand, wrist + Vector3f{6, 0, -2});
+    }
+    wem::DetectRig(model, {});
+    return out;
+}
+
+/// @p figure's left arm, as @p rest stands it.
+const wem::LimbDirections& LeftArm(const wem::RigDirections& dirs) {
+    const wem::LimbDirections* arm = dirs.Find(wem::RigLimb::Arm, wem::RigSide::Left);
+    REQUIRE(arm != nullptr);
+    return *arm;
+}
+
+} // namespace
+
+TEST_CASE("a trunk bound twisted is untwisted by its frames, and keeps its lean", "[tpose][solve][trunk]") {
+    // N2: the neck and the head, points and frames, turned 20 degrees about +Z
+    // off a square chest, and no twin. Each turns until its sideways axis lies
+    // on the hips' line, and the neck's forward lean is the bind's.
+    Extras extras;
+    extras.head = true;
+    Figure figure(0.0f, extras);
+    wem::Model& model = figure.document.models.front();
+    wem::SeedBindFrames(model.nodes);
+    TurnSubtree(model, figure.neck, About({0, 0, 1}, 20.0f));
+    const auto lean = [&](const std::vector<wem::Transform>& rest) {
+        return wem::PitchDeg(rest[figure.head].translation - rest[figure.neck].translation);
+    };
+    const std::vector<wem::Transform> bind = wem::TPoseRest(model, wem::TPoseResult{});
+    REQUIRE(wem::LineAngleDeg(wem::DirectionsOf(model, bind).headSide, Vector3f{0, 1, 0}) > 19.0f);
+    wem::TPoseRules rules;
+    rules.spineAndHead = true;
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, rules);
+    const std::vector<wem::Transform> rest = wem::TPoseRest(model, result);
+    CHECK(result.trunk.tip == figure.head);
+    CHECK(result.trunk.frames);
+    CHECK_FALSE(result.trunk.fromTwin);
+    CHECK(result.trunk.joints >= 1u);
+    CHECK(wem::LineAngleDeg(wem::DirectionsOf(model, rest).headSide, Vector3f{0, 1, 0}) < 0.5f);
+    CHECK(std::fabs(lean(rest) - lean(bind)) < 0.5f);
+    for (const wem::TPoseJoint& joint : result.joints)
+        if (joint.node == figure.neck || joint.node == figure.head)
+            CHECK(joint.source == wem::TPoseSource::BindFrame);
+}
+
+TEST_CASE("a trunk with no bind frames is not turned", "[tpose][solve][trunk]") {
+    // N2: the same twist with no frame row to read it by, and no twin to say
+    // where the trunk should be: nothing turns it.
+    Extras extras;
+    extras.head = true;
+    Figure figure(0.0f, extras);
+    wem::Model& model = figure.document.models.front();
+    TurnSubtree(model, figure.neck, About({0, 0, 1}, 20.0f));
+    REQUIRE(model.nodes.bindFrameEntry() == wem::kInvalidIndex);
+    wem::TPoseRules rules;
+    rules.spineAndHead = true;
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, rules);
+    CHECK(result.trunk.tip == figure.head);
+    CHECK_FALSE(result.trunk.frames);
+    CHECK(result.trunk.joints == 0u);
+    for (const wem::TPoseJoint& joint : result.joints)
+        CHECK((joint.node != figure.neck && joint.node != figure.head));
+}
+
+TEST_CASE("a hunched spine with no twin keeps its hunch", "[tpose][solve][trunk]") {
+    // N2: no goal is set without a twin, where the rule once straightened a
+    // spine onto +Z. The neck and the head lean forward off the chest, the
+    // frames are square: no trunk joint turns, so the curve is the bind's.
+    Extras extras;
+    extras.head = true;
+    Figure figure(0.0f, extras);
+    wem::Model& model = figure.document.models.front();
+    wem::SeedBindFrames(model.nodes);
+    wem::TPoseRules rules;
+    rules.spineAndHead = true;
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, rules);
+    const std::vector<u32> chain = TrunkChain(model, figure.head);
+    REQUIRE(chain.size() >= 3u);
+    CHECK(result.trunk.joints == 0u);
+    for (const wem::TPoseJoint& joint : result.joints) {
+        INFO(model.nodes.nodes[joint.node].name);
+        if (std::find(chain.begin(), chain.end(), joint.node) != chain.end())
+            CHECK(joint.turnDeg < 0.5f);
+    }
+}
+
+TEST_CASE("a head keeps its pitch while its neck takes the twin's", "[tpose][solve][trunk]") {
+    // N3: the neck and the head lean further forward than the twin's. The neck
+    // comes back to the twin's line; the head takes back the turn the chain
+    // gave it, so its frame — its face — stands as it was bound.
+    Extras extras;
+    extras.head = true;
+    Figure twin(0.0f, extras);
+    const wem::RigDirections donor = wem::DirectionsAtBind(twin.document.models.front());
+    Figure figure(0.0f, extras);
+    wem::Model& model = figure.document.models.front();
+    MovePivot(model, figure.neck, model.nodes.nodes[figure.neck].pivot + Vector3f{5, 0, -1});
+    MovePivot(model, figure.head, model.nodes.nodes[figure.head].pivot + Vector3f{9, 0, -3});
+    wem::TPoseRules rules;
+    rules.spineAndHead = true;
+    wem::TPoseInputs inputs;
+    inputs.donor = &donor;
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, rules, inputs);
+    const std::vector<wem::Transform> rest = wem::TPoseRest(model, result);
+    CHECK(result.trunk.fromTwin);
+    CHECK(result.trunk.turnDeg > 2.0f);
+    CHECK(TurnDeg(rest[figure.head].rotation.normalized()) < 0.5f);
+    const wem::RigDirections after = wem::DirectionsOf(model, rest);
+    CHECK(wem::AngleDeg(after.headBone, donor.headBone) < 1.0f);
+}
+
+TEST_CASE("a hand is aimed by its palm, its thumb first or its fingers on a palm line", "[tpose][solve][ends]") {
+    // N4: the hand's first child is its thumb, as on every HD rig, or a palm
+    // joint the fingers hang from, as mGear builds one; the hand bent 35
+    // degrees off its forearm. With the twin the palm — wrist to knuckles —
+    // lands on the twin's, and the palm is the hand's bone.
+    Figure twin(0.0f);
+    AddHand(twin, {});
+    const wem::RigDirections donor = wem::DirectionsAtBind(twin.document.models.front());
+    const wem::LimbDirections& want = LeftArm(donor);
+    REQUIRE(want.palm.length() > 0.5f);
+    for (const bool meta : {false, true}) {
+        INFO((meta ? "a palm line" : "thumb first"));
+        Figure figure(0.0f);
+        HandOptions options;
+        options.meta = meta;
+        AddHand(figure, options);
+        wem::Model& model = figure.document.models.front();
+        TurnSubtree(model, figure.handLeft, About({1, 0, 0}, 35.0f));
+        CHECK(wem::AngleDeg(LeftArm(wem::DirectionsAtBind(model)).palm, want.palm) > 20.0f);
+        wem::TPoseInputs inputs;
+        inputs.donor = &donor;
+        const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, {}, inputs);
+        const wem::RigDirections after = wem::DirectionsOf(model, wem::TPoseRest(model, result));
+        const wem::LimbDirections& got = LeftArm(after);
+        CHECK(wem::AngleDeg(got.palm, want.palm) < 1.0f);
+        CHECK(wem::AngleDeg(got.bone, got.palm) < 0.01f);
+    }
+}
+
+TEST_CASE("with no twin a hand keeps the roll its arm gave it", "[tpose][solve][ends]") {
+    // N4's no-go: HD's own roll sits within 15 degrees of its median on 77%
+    // of hands, short of the 80% a canon needed, so no roll is asked of a hand
+    // with no twin. Two hands bound 40 degrees apart stand 40 apart after.
+    const auto rollAfter = [](f32 rollDeg) {
+        Figure figure(0.0f);
+        HandOptions options;
+        options.rollDeg = rollDeg;
+        AddHand(figure, options);
+        wem::Model& model = figure.document.models.front();
+        wem::TPoseRules rules;
+        rules.canon.spreadDeg = 0;
+        const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, rules);
+        return wem::HandRollDeg(LeftArm(wem::DirectionsOf(model, wem::TPoseRest(model, result))));
+    };
+    const std::optional<f32> square = rollAfter(0.0f);
+    const std::optional<f32> rolled = rollAfter(40.0f);
+    REQUIRE(square.has_value());
+    REQUIRE(rolled.has_value());
+    f32 apart = *rolled - *square;
+    apart = apart > 180.0f ? apart - 360.0f : apart <= -180.0f ? apart + 360.0f : apart;
+    CHECK(std::fabs(std::fabs(apart) - 40.0f) < 2.0f);
+}
+
+TEST_CASE("a fist reaches its twin's open hand, no finger rolled about its bone", "[tpose][solve][fingers]") {
+    // N5: every finger joint bent 60 degrees against the twin's 10. Each digit
+    // takes the twin's first bone and its bends, the curl lands on the twin's,
+    // and every finger joint's own turn is a swing, never a roll about its bone.
+    Figure twin(0.0f);
+    AddHand(twin, {});
+    const wem::RigDirections donor = wem::DirectionsAtBind(twin.document.models.front());
+    Figure figure(0.0f);
+    HandOptions options;
+    options.curlDeg = 60.0f;
+    const HandJoints hand = AddHand(figure, options);
+    wem::Model& model = figure.document.models.front();
+    wem::TPoseInputs inputs;
+    inputs.donor = &donor;
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, {}, inputs);
+    const std::vector<wem::Transform> rest = wem::TPoseRest(model, result);
+    u32 curls = 0;
+    for (const wem::TPoseScoreRow& row : wem::MeasureTPose(model, rest, {}, &donor).rows)
+        if (row.kind == wem::TPoseScoreKind::Curl && row.node == figure.handLeft) {
+            ++curls;
+            CHECK(row.value < 1.0f);
+        }
+    CHECK(curls == 1u);
+    const wem::RigDirections after = wem::DirectionsOf(model, rest);
+    const wem::LimbDirections& got = LeftArm(after);
+    const wem::LimbDirections& want = LeftArm(donor);
+    REQUIRE(got.digits.size() == want.digits.size());
+    for (std::size_t i = 0; i < got.digits.size(); ++i)
+        for (std::size_t k = 0; k < got.digits[i].bends.size(); ++k)
+            CHECK(std::fabs(got.digits[i].bends[k] - want.digits[i].bends[k]) < 1.0f);
+    const std::vector<Quaternion> deltas = wem::TPoseDeltaTurns(model.nodes, result);
+    for (const std::vector<u32>& digit : hand.digits) {
+        for (std::size_t k = 0; k + 1 < digit.size(); ++k) {
+            const Vector3f bone = (model.nodes.nodes[digit[k + 1]].pivot - model.nodes.nodes[digit[k]].pivot).normalized();
+            const Quaternion q = deltas[digit[k]].normalized();
+            const f32 along = std::fabs(q.x * bone.x + q.y * bone.y + q.z * bone.z);
+            INFO(model.nodes.nodes[digit[k]].name);
+            CHECK(2.0f * std::atan2(along, std::fabs(q.w)) / kRadPerDeg < 1.0f);
+        }
+    }
+    const wem::TPoseLimb* row = RowOf(result, wem::RigLimb::Arm, wem::RigSide::Left);
+    REQUIRE(row != nullptr);
+    CHECK(row->digits == 5u);
+}
+
+TEST_CASE("a thumb named so pairs with the twin's thumb, wherever it is numbered", "[tpose][solve][fingers]") {
+    // N5: the twin numbers its thumb first, this rig last. The thumb is found
+    // by its name (N0: the shape's guess agreed with names on 86% of hands,
+    // short of the 95% it needed), and takes the twin's thumb's first bone.
+    Figure twin(0.0f);
+    AddHand(twin, {});
+    const wem::RigDirections donor = wem::DirectionsAtBind(twin.document.models.front());
+    Figure figure(0.0f);
+    HandOptions options;
+    options.curlDeg = 50.0f;
+    options.thumbFirst = false;
+    AddHand(figure, options);
+    wem::Model& model = figure.document.models.front();
+    wem::TPoseInputs inputs;
+    inputs.donor = &donor;
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, {}, inputs);
+    const wem::RigDirections after = wem::DirectionsOf(model, wem::TPoseRest(model, result));
+    const wem::LimbDirections& got = LeftArm(after);
+    const auto thumbOf = [](const wem::LimbDirections& hand) -> const wem::DigitDirections* {
+        for (const wem::DigitDirections& digit : hand.digits)
+            if (digit.thumb)
+                return &digit;
+        return nullptr;
+    };
+    const wem::DigitDirections* mine = thumbOf(got);
+    const wem::DigitDirections* theirs = thumbOf(LeftArm(donor));
+    REQUIRE(mine != nullptr);
+    REQUIRE(theirs != nullptr);
+    CHECK(wem::AngleDeg(mine->firstDir, theirs->firstDir) < 1.0f);
+}
+
+TEST_CASE("a digit with a joint set by hand is held, and its neighbours are solved", "[tpose][solve][fingers]") {
+    // N5: the index finger's middle joint set by hand in the saved pose. That
+    // finger keeps the pose as saved, whole; the other fingers take the twin's.
+    Figure twin(0.0f);
+    AddHand(twin, {});
+    const wem::RigDirections donor = wem::DirectionsAtBind(twin.document.models.front());
+    Figure figure(0.0f);
+    HandOptions options;
+    options.curlDeg = 60.0f;
+    const HandJoints hand = AddHand(figure, options);
+    wem::Model& model = figure.document.models.front();
+    model.testPoses.push_back(wem::TestPose{});
+    for (wem::Node& node : model.nodes.nodes) {
+        node.skin.poseDeltas.assign(1, wem::PoseDelta{});
+        node.skin.poseSources.assign(1, wem::TPoseSource::None);
+    }
+    const std::vector<u32>& index = hand.digits[1];
+    const Quaternion set = About({1, 0, 0}, 15.0f);
+    model.nodes.nodes[index[1]].skin.poseDeltas[0].rotation = set;
+    model.nodes.nodes[index[1]].skin.poseSources[0] = wem::TPoseSource::You;
+    wem::TPoseInputs inputs;
+    inputs.donor = &donor;
+    inputs.keep = 0;
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, {}, inputs);
+    const std::vector<Quaternion> deltas = wem::TPoseDeltaTurns(model.nodes, result);
+    CHECK(TurnDeg((deltas[index[1]].conjugate() * set).normalized()) < 0.01f);
+    CHECK(TurnDeg(deltas[index[0]]) < 0.01f);
+    CHECK(TurnDeg(deltas[hand.digits[2][0]]) > 2.0f);
+    const wem::TPoseLimb* row = RowOf(result, wem::RigLimb::Arm, wem::RigSide::Left);
+    REQUIRE(row != nullptr);
+    CHECK(row->digitsHeld == 1u);
+    CHECK(row->digits == 4u);
+}
+
+TEST_CASE("a mitten of one chain is solved as one digit", "[tpose][solve][fingers]") {
+    // N5: one unnamed chain under the hand, bent 60 degrees a joint, and no
+    // twin. It is a digit by shape; with no palm to say which way is in, it
+    // bends on the way it already bends, to the canon's relaxed curl.
+    Figure figure(0.0f);
+    HandOptions options;
+    options.curlDeg = 60.0f;
+    options.mitten = true;
+    const HandJoints hand = AddHand(figure, options);
+    wem::Model& model = figure.document.models.front();
+    for (const u32 j : hand.digits[0])
+        CHECK(model.nodes.nodes[j].rig.role == wem::RigRole::Digit);
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0);
+    const wem::RigDirections after = wem::DirectionsOf(model, wem::TPoseRest(model, result));
+    const wem::LimbDirections& got = LeftArm(after);
+    REQUIRE(got.digits.size() == 1u);
+    const wem::TPoseCanon canon;
+    REQUIRE(got.digits[0].bends.size() == 2u);
+    CHECK(std::fabs(got.digits[0].bends[0] - canon.fingerBendDeg[0]) < 1.0f);
+    CHECK(std::fabs(got.digits[0].bends[1] - canon.fingerBendDeg[1]) < 1.0f);
+}
+
+TEST_CASE("a ribbon and a prop under a hand are not turned with its fingers", "[tpose][solve][fingers]") {
+    Figure twin(0.0f);
+    AddHand(twin, {});
+    const wem::RigDirections donor = wem::DirectionsAtBind(twin.document.models.front());
+    Figure figure(0.0f);
+    HandOptions options;
+    options.curlDeg = 60.0f;
+    options.extras = true;
+    const HandJoints hand = AddHand(figure, options);
+    wem::Model& model = figure.document.models.front();
+    for (const u32 j : hand.ribbon)
+        CHECK(model.nodes.nodes[j].rig.role != wem::RigRole::Digit);
+    CHECK(model.nodes.nodes[hand.sword].rig.role == wem::RigRole::Prop);
+    wem::TPoseInputs inputs;
+    inputs.donor = &donor;
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, {}, inputs);
+    u32 fingers = 0;
+    for (const wem::TPoseJoint& joint : result.joints) {
+        INFO(model.nodes.nodes[joint.node].name);
+        CHECK(std::find(hand.ribbon.begin(), hand.ribbon.end(), joint.node) == hand.ribbon.end());
+        CHECK(joint.node != hand.sword);
+        fingers += model.nodes.nodes[joint.node].rig.role == wem::RigRole::Digit ? 1u : 0u;
+    }
+    CHECK(fingers > 0u);
+}

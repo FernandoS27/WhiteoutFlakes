@@ -1622,12 +1622,14 @@ f32 ReposeAgainstAnimations(const wem::Document& opened, u32 node, const Vector3
 } // namespace
 
 TEST_CASE("with Auto IK on, the end of a chain reaches as it does in Animations", "[repose][gesture]") {
-    // A finger is no limb's part, and moved freely it left the hand behind.
+    // A finger is no limb's part, and moved freely it left the hand behind. The
+    // record names it a Digit (EDIT_MODE_TPOSE_NEXT_PLAN.md N1), still a run of
+    // joints to a drag.
     const wem::Document document = Figure(true);
     const wem::Model& model = document.models.front();
     const u32 finger = Named(model, "L_finger_01");
     const u32 hand = Named(model, "bone_hand_left");
-    REQUIRE(wem::RoleOf(model.nodes, finger) == wem::RigRole::None);
+    REQUIRE(wem::RoleOf(model.nodes, finger) == wem::RigRole::Digit);
     CHECK(edit::InChain(model.nodes, finger));
 
     wem::Document posed = document;

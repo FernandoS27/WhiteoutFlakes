@@ -125,7 +125,7 @@ enum RigCommand : u32 {
     kRigNotRiding,
     kRigSide0,
     kRigRole0 = kRigSide0 + 3,
-    kRigLimb0 = kRigRole0 + 16,
+    kRigLimb0 = kRigRole0 + 17,
     kRigPlant0 = kRigLimb0 + 3,
     /// A Twist bone's share (K5): from the animations, none, 25/50/75/100 %.
     kRigTwist0 = kRigPlant0 + 4,

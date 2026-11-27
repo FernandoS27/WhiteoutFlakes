@@ -13,10 +13,13 @@
 
 #include <whiteout/models/wem/model.h>
 #include <whiteout/models/wem/rigging/detect.h>
+#include <whiteout/models/wem/rigging/limbs.h>
 #include <whiteout/models/wem/rigging/record.h>
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <initializer_list>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -722,4 +725,191 @@ TEST_CASE("EnsureRig gives a stored record with no Body the one it lacks, and no
     hips.source = Source::You;
     CHECK_FALSE(wem::EnsureRig(f.rig.model));
     CHECK(f.rig[f.hips].role == Role::Spine);
+}
+
+// ---- EDIT_MODE_TPOSE_NEXT_PLAN.md N1: names and the record ------------------
+
+namespace {
+
+/// A biped as Maya's HumanIK names one, with @p prefix before every name (a
+/// Mixamo export's namespace): `Hips`, `Spine..Spine2`, `Neck`, `Head`, and
+/// each side's `Shoulder`, `Arm`, `ForeArm`, `Hand` with five three-joint
+/// digits, `UpLeg`, `Leg`, `Foot`, `ToeBase`.
+struct HumanIk {
+    Rig rig;
+    u32 head = wem::kInvalidNode, neck = wem::kInvalidNode;
+    std::vector<u32> hands;
+    explicit HumanIk(const std::string& prefix) {
+        const auto add = [&](const std::string& name, u32 parent, const Vector3f& at) {
+            return rig.Add(prefix + name, parent, at);
+        };
+        const u32 hips = rig.Root(prefix + "Hips", {0, 0, 100});
+        const u32 s1 = add("Spine", hips, {0, 0, 110});
+        const u32 s2 = add("Spine1", s1, {0, 0, 122});
+        const u32 s3 = add("Spine2", s2, {0, 0, 134});
+        neck = add("Neck", s3, {0, 0, 150});
+        head = add("Head", neck, {0, 0, 160});
+        for (const bool left : {true, false}) {
+            const std::string side = left ? "Left" : "Right";
+            const f32 y = left ? 1.0f : -1.0f;
+            const u32 shoulder = add(side + "Shoulder", s3, {0, 4 * y, 146});
+            const u32 arm = add(side + "Arm", shoulder, {0, 18 * y, 146});
+            const u32 fore = add(side + "ForeArm", arm, {2, 44 * y, 146});
+            const u32 hand = add(side + "Hand", fore, {0, 70 * y, 146});
+            hands.push_back(hand);
+            const char* fingers[] = {"Thumb", "Index", "Middle", "Ring", "Pinky"};
+            const f32 across[] = {4, 3, 1, -1, -3};
+            for (u32 f = 0; f < 5; ++f) {
+                u32 above = hand;
+                for (u32 k = 0; k < 3; ++k)
+                    above = add(side + "Hand" + fingers[f] + std::to_string(k + 1), above,
+                                {across[f], (78.0f + 4.0f * static_cast<f32>(k)) * y, 146 - 1.5f * k});
+            }
+            const u32 upLeg = add(side + "UpLeg", hips, {0, 10 * y, 95});
+            const u32 leg = add(side + "Leg", upLeg, {3, 10 * y, 52});
+            const u32 foot = add(side + "Foot", leg, {0, 10 * y, 8});
+            add(side + "ToeBase", foot, {12, 10 * y, 1});
+        }
+    }
+};
+
+/// The DE cityguard's left side and trunk as mGear Shifter builds it, at its
+/// bind's points: the head is the neck component's `head`, the palm a `meta`
+/// line the fingers hang from, the weapon a root; and a ribbon under the hand
+/// and a frill on the head.
+struct Shifter {
+    Rig rig;
+    u32 head, end, frill, weapon;
+    std::vector<u32> meta, digits, ribbon;
+    Shifter() {
+        const u32 s0 = rig.Root("spine_C0_0_jnt", {1.6f, -0.47f, 49.5f});
+        const u32 s1 = rig.Add("spine_C0_1_jnt", s0, {3.5f, 0.2f, 57.3f});
+        const u32 s2 = rig.Add("spine_C0_2_jnt", s1, {5.2f, 0.9f, 65.2f});
+        const u32 shoulder = rig.Add("shoulder_L0_shoulder_jnt", s2, {9.8f, 7.8f, 75.9f});
+        u32 at = rig.Add("arm_L0_0_jnt", shoulder, {-3.7f, 9.1f, 80.9f});
+        at = rig.Add("arm_L0_1_jnt", at, {-9.7f, 14.3f, 78.3f});
+        at = rig.Add("arm_L0_2_jnt", at, {-15.8f, 19.5f, 75.7f});
+        at = rig.Add("arm_L0_3_jnt", at, {-16.1f, 24.7f, 72.8f});
+        at = rig.Add("arm_L0_4_jnt", at, {-16.3f, 29.7f, 70.0f});
+        end = rig.Add("arm_L0_end_jnt", at, {-16.3f, 29.9f, 69.9f});
+        const Vector3f metaAt[] = {{-14.0f, 30.8f, 68.8f}, {-14.9f, 31.3f, 68.9f}, {-15.8f, 31.7f, 68.9f},
+                                   {-16.7f, 32.1f, 68.9f}};
+        for (u32 k = 0; k < 4; ++k)
+            meta.push_back(rig.Add("meta_L0_" + std::to_string(k) + "_jnt", k == 0 ? end : meta.back(), metaAt[k]));
+        const auto digit = [&](const std::string& name, u32 base, std::initializer_list<Vector3f> points) {
+            u32 above = base;
+            u32 k = 0;
+            for (const Vector3f& p : points) {
+                above = rig.Add(name + "_" + std::to_string(k++) + "_jnt", above, p);
+                digits.push_back(above);
+            }
+        };
+        digit("finger_L3", meta[3], {{-19.2f, 36.4f, 63.0f}, {-18.6f, 34.8f, 57.8f}, {-18.6f, 32.7f, 56.5f}});
+        digit("finger_L2", meta[2], {{-16.0f, 36.9f, 64.0f}, {-15.9f, 35.4f, 58.0f}, {-16.2f, 32.8f, 56.7f}});
+        digit("finger_L1", meta[1], {{-12.9f, 36.6f, 64.2f}, {-13.0f, 35.0f, 58.3f}, {-13.5f, 32.6f, 56.6f}});
+        digit("finger_L0", meta[0], {{-10.0f, 35.0f, 64.0f}, {-9.7f, 34.0f, 58.2f}, {-10.6f, 31.4f, 56.8f}});
+        digit("thumb_L0", meta[0], {{-11.9f, 30.8f, 67.1f}, {-11.5f, 26.9f, 62.8f}, {-11.3f, 28.1f, 59.1f}});
+        u32 strip = end;
+        for (u32 k = 1; k <= 3; ++k) {
+            strip = rig.Add("L_hand_ribbon_0" + std::to_string(k), strip, {-17.0f, 30.0f, 69.0f - 4.0f * k});
+            ribbon.push_back(strip);
+        }
+        u32 neck = rig.Add("neck_C0_0_jnt", s2, {8.1f, 2.9f, 83.3f});
+        neck = rig.Add("neck_C0_1_jnt", neck, {9.7f, 4.0f, 86.3f});
+        neck = rig.Add("neck_C0_2_jnt", neck, {11.2f, 5.2f, 89.2f});
+        head = rig.Add("neck_C0_head_jnt", neck, {11.24f, 5.2f, 89.5f});
+        frill = rig.Add("HeadFrills_C0_0_jnt", head, {10.0f, -2.0f, 95.0f});
+        u32 leg = rig.Add("leg_L0_0_jnt", s0, {-2.8f, 7.2f, 45.5f});
+        leg = rig.Add("leg_L0_1_jnt", leg, {-5.5f, 12.4f, 37.2f});
+        leg = rig.Add("leg_L0_2_jnt", leg, {-8.3f, 17.6f, 28.9f});
+        rig.Add("leg_L0_end_jnt", leg, {-21.6f, 14.6f, 10.4f});
+        weapon = rig.Root("Wep01_R0_0_jnt", {2.9f, 26.5f, 59.2f});
+    }
+};
+
+} // namespace
+
+TEST_CASE("a HumanIK and a Mixamo biped read whole", "[rig][detect][digits]") {
+    // The shin is the bare `Leg` under `UpLeg`, the fingers are digits and not
+    // a second hand, and a Mixamo namespace hides nothing.
+    for (const char* prefix : {"", "mixamorig:"}) {
+        INFO(prefix);
+        HumanIk b{prefix};
+        b.rig.Detect();
+        const wem::NodeTree& tree = b.rig.model.nodes;
+        u32 whole = 0, heads = 0, necks = 0;
+        for (u32 n = 0; n < tree.size(); ++n) {
+            whole += tree.nodes[n].rig.role == Role::End && wem::LimbOf(tree, n).has_value() ? 1u : 0u;
+            heads += tree.nodes[n].rig.role == Role::Head ? 1u : 0u;
+            necks += tree.nodes[n].rig.role == Role::Neck ? 1u : 0u;
+        }
+        CHECK(whole == 4u);
+        CHECK(heads == 1u);
+        CHECK(necks == 1u);
+        CHECK(b.rig[b.head].role == Role::Head);
+        CHECK(wem::HeadOf(tree) == b.head);
+        for (const u32 hand : b.hands) {
+            CHECK(b.rig[hand].role == Role::End);
+            const wem::HandDigits digits = wem::DigitsOf(tree, hand);
+            CHECK(digits.digits.size() == 5u);
+            REQUIRE(digits.thumb >= 0);
+            CHECK(tree.nodes[digits.digits[static_cast<std::size_t>(digits.thumb)].joints[0]].name.find("Thumb") !=
+                  std::string::npos);
+            for (const wem::Digit& d : digits.digits) {
+                CHECK(d.joints.size() == 3u);
+                CHECK(d.base == hand);
+                for (const u32 j : d.joints)
+                    Is(b.rig[j], Role::Digit, b.rig[hand].side, Limb::Arm, Source::Name);
+            }
+        }
+    }
+}
+
+TEST_CASE("an mGear figure reads its head, its digits and its weapon", "[rig][detect][digits]") {
+    Shifter f;
+    f.rig.Detect();
+    const wem::NodeTree& tree = f.rig.model.nodes;
+    // The neck component's head is the Head, and a frill on it is none.
+    CHECK(f.rig[f.head].role == Role::Head);
+    CHECK(f.rig[f.frill].role != Role::Head);
+    CHECK(wem::HeadOf(tree) == f.head);
+    // The fingers and the thumb are digits of the left hand, the palm's line
+    // is none, and neither is the ribbon.
+    REQUIRE(f.rig[f.end].role == Role::End);
+    for (const u32 j : f.digits)
+        Is(f.rig[j], Role::Digit, Side::Left, Limb::Arm, Source::Name);
+    for (const u32 j : f.meta)
+        CHECK(f.rig[j].role != Role::Digit);
+    for (const u32 j : f.ribbon)
+        CHECK(f.rig[j].role != Role::Digit);
+    const wem::HandDigits hand = wem::DigitsOf(tree, f.end);
+    REQUIRE(hand.digits.size() == 5u);
+    REQUIRE(hand.thumb >= 0);
+    CHECK(tree.nodes[hand.digits[static_cast<std::size_t>(hand.thumb)].joints[0]].name == "thumb_L0_0_jnt");
+    for (const wem::Digit& d : hand.digits)
+        CHECK(std::find(f.meta.begin(), f.meta.end(), d.base) != f.meta.end());
+    // `Wep01` is a weapon, riding the hand.
+    CHECK(f.rig[f.weapon].role == Role::Prop);
+    CHECK(f.rig[f.weapon].ridesWith == f.end);
+}
+
+TEST_CASE("unnamed digits are found by shape, the palm's stub left out", "[rig][detect][digits]") {
+    // The same hand with every name below the wrist taken away: the shape
+    // finds the five chains, starting each below the stub the palm's line
+    // ends in, and the record names them digits.
+    Shifter f;
+    for (const u32 j : f.digits)
+        f.rig.Node(j).name = "bone_" + std::to_string(j);
+    for (const u32 j : f.meta)
+        f.rig.Node(j).name = "joint_" + std::to_string(j);
+    f.rig.Detect();
+    const wem::NodeTree& tree = f.rig.model.nodes;
+    for (const u32 j : f.digits)
+        Is(f.rig[j], Role::Digit, Side::Left, Limb::Arm, Source::Shape);
+    // Only the last palm joint is a stub of its own finger; the ribbon is
+    // excluded by its name.
+    CHECK(f.rig[f.meta[3]].role != Role::Digit);
+    for (const u32 j : f.ribbon)
+        CHECK(f.rig[j].role != Role::Digit);
+    CHECK(wem::DigitsOf(tree, f.end).digits.size() == 5u);
 }

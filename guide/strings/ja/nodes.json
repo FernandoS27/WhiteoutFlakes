@@ -34,6 +34,7 @@
   "w.3": "ノードを追加するには、{{UI:edit.panel.tab.create}}タブを開き、名前と親を指定し、種類を押して、ビューでクリックします。",
   "w.4": "ノードがぶら下がる先を変えるには、そのノードを選択し、{{UI:edit.link}}を押して、新しい親をクリックします。",
   "w.5": "モデル全体が静止するポーズを変えるには、{{UI:edit.repose}}をオンにし、モデルにポーズを付けて、{{UI:edit.panel.tab.repose}}タブの{{UI:edit.repose.make_rest}}を押します。同じタブには {{UI:edit.tpose}}もあり、手足を T ポーズまたは A ポーズに整えてくれます。<a href=\"tutorial-repose.html\">グラントの静止ポーズ</a>では、ゲームのモデルでこのすべてを行います。",
+  "w.5.tpose": "{{UI:edit.tpose}}は、手足、背骨と頭、そして指を回します。それぞれに専用のチェックがあります。Definitive Edition のモデルは、プログラムが Reforged のツインを見つけた場合、そのツインと同じポーズになります。ツインのないモデルは、手足と指に計測した HD のポーズを受け取ります。背骨と頭はねじれが取り除かれますが、バインド時の前傾は保たれます。",
   "note": "<strong>コンストレイント。</strong>{{UI:edit.panel.tab.edit}}タブの最後は{{UI:edit.constraints.section}}で、ここでは、ほかのノードがこのノードを動かします。{{UI:edit.constraints.kind.position}}、{{UI:edit.constraints.kind.orientation}}、{{UI:edit.constraints.kind.look_at}}、{{UI:edit.constraints.kind.link}}のいずれかです。{{UIT:edit.constraints.note}}",
 
   "next": "次へ：メッシュ"

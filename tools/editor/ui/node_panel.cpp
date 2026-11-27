@@ -386,8 +386,35 @@ const char* ScoreKindKey(wem::TPoseScoreKind kind) {
         return "edit.tpose.score.head";
     case wem::TPoseScoreKind::Hips:
         return "edit.tpose.score.hips";
+    case wem::TPoseScoreKind::Curl:
+        return "edit.tpose.score.curl";
+    case wem::TPoseScoreKind::Palm:
+        return "edit.tpose.score.palm";
+    case wem::TPoseScoreKind::Trunk:
+        return "edit.tpose.score.trunk";
+    case wem::TPoseScoreKind::Twist:
+        return "edit.tpose.score.twist";
+    case wem::TPoseScoreKind::Facing:
+        return "edit.tpose.score.facing";
     }
     return "edit.tpose.score.aim";
+}
+
+/// An arm's fingers, as its row ends (EDIT_MODE_TPOSE_NEXT_PLAN.md N6): how
+/// many were bent and how many kept as set by hand. Empty for a leg, or for a
+/// hand whose fingers were left as they are.
+std::string FingersOf(const wem::TPoseLimb& limb) {
+    std::string out;
+    char text[128];
+    if (limb.limb == wem::RigLimb::Arm && limb.digits > 0) {
+        std::snprintf(text, sizeof text, T("edit.tpose.fingers"), limb.digits);
+        out += text;
+    }
+    if (limb.limb == wem::RigLimb::Arm && limb.digitsHeld > 0) {
+        std::snprintf(text, sizeof text, T("edit.tpose.fingers.held"), limb.digitsHeld);
+        out += text;
+    }
+    return out;
 }
 
 const char* SideKey(wem::RigSide side) {
@@ -472,6 +499,8 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
         ImGui::Checkbox(T("edit.tpose.rules.legs"), &rules.legs);
         ImGui::Checkbox(T("edit.tpose.rules.spine"), &rules.spineAndHead);
         ImGui::Checkbox(T("edit.tpose.rules.hands"), &rules.handsAndFeet);
+        // Q2: a switch of its own, so a hand can be turned and its grip kept.
+        ImGui::Checkbox(T("edit.tpose.rules.fingers"), &rules.fingers);
         ImGui::Checkbox(T("edit.tpose.rules.symmetry"), &rules.symmetry);
         // R§2: the canon is HD's relaxed A, measured, and a strict T stays one
         // button away for a retarget. The arms' droop is the one number a
@@ -557,7 +586,8 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
             // R§2: a limb the table found already in the canon is left as it
             // is, and so is one with a joint set by hand (§3.1).
             if (limb.inCanon || limb.held) {
-                ImGui::TextWrapped("%s — %s", label.c_str(), T(limb.held ? "edit.tpose.held" : "edit.tpose.in_canon"));
+                ImGui::TextWrapped("%s — %s%s", label.c_str(), T(limb.held ? "edit.tpose.held" : "edit.tpose.in_canon"),
+                                   FingersOf(limb).c_str());
                 continue;
             }
             wem::TPoseSource source = wem::TPoseSource::None;
@@ -581,8 +611,26 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
             char raised[128] = "";
             if (limb.raised > 0.0f)
                 std::snprintf(raised, sizeof raised, T("edit.tpose.raised"), static_cast<double>(limb.raised));
-            ImGui::TextWrapped("%s — %.1f deg, %s, %s; %s%s", label.c_str(), static_cast<double>(limb.turnDeg),
-                               T(TPoseSourceKey(source)), hinge, landed, raised);
+            ImGui::TextWrapped("%s — %.1f deg, %s, %s; %s%s%s", label.c_str(), static_cast<double>(limb.turnDeg),
+                               T(TPoseSourceKey(source)), hinge, landed, raised, FingersOf(limb).c_str());
+        }
+        // N3: the trunk, one line — where its shape came from, and whether its
+        // twist came out; a tree with no bind frames and no twin is left as bound.
+        if (const wem::TPoseTrunk& trunk = tool.solved.trunk; trunk.tip != wem::kInvalidNode) {
+            if (!trunk.fromTwin && !trunk.frames) {
+                ImGui::TextWrapped("%s", T("edit.tpose.trunk.no_frames"));
+            } else {
+                char line[256];
+                std::snprintf(line, sizeof line, T("edit.tpose.trunk"), trunk.joints, static_cast<double>(trunk.turnDeg));
+                std::string text = line;
+                text += "; ";
+                text += T(trunk.fromTwin ? "edit.tpose.trunk.twin" : "edit.tpose.trunk.lean_kept");
+                if (trunk.frames) {
+                    text += "; ";
+                    text += T("edit.tpose.trunk.frames");
+                }
+                ImGui::TextWrapped("%s", text.c_str());
+            }
         }
 
         // R§4.5: what is still off, from the same measurement the gates read.

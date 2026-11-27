@@ -22,8 +22,9 @@ namespace whiteout::flakes {
 /// solver's rules, its twin, its last solve and what it scored. The pose the
 /// solve writes is the pending repose, on the document.
 struct TPoseTool {
-    /// Q1 ships here: arms and legs on, the spine left alone. The canon is
-    /// HD's relaxed A (R§2); a strict T is one button away.
+    /// Every rule on, the spine and head and the fingers among them
+    /// (EDIT_MODE_TPOSE_NEXT_PLAN.md Q2, Q3). The canon is HD's relaxed A
+    /// (R§2); a strict T is one button away.
     ::whiteout::models::wem::TPoseRules rules;
     /// The pose measured against the twin, or the canon where there is none
     /// (`MeasureTPose`): what the panel lists as still off. Taken by a solve,

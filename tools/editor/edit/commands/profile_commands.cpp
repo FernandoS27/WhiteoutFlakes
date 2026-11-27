@@ -231,6 +231,7 @@ CommandResult TPoseSolve(CommandContext& context, const json::Value& json) {
     rules.legs = args.Bool("legs", rules.legs);
     rules.spineAndHead = args.Bool("spine_and_head", rules.spineAndHead);
     rules.handsAndFeet = args.Bool("hands_and_feet", rules.handsAndFeet);
+    rules.fingers = args.Bool("fingers", rules.fingers);
     rules.symmetry = args.Bool("symmetry", rules.symmetry);
     if (args.String("canon", "relaxed") == "t")
         rules.canon = wem::TPoseCanon::StrictT();
@@ -247,7 +248,18 @@ CommandResult TPoseSolve(CommandContext& context, const json::Value& json) {
         row.set("landing", reflect_json::EnumToJson(limb.landing));
         row.set("refusal", reflect_json::EnumToJson(limb.refusal));
         row.set("in_canon", json::Value::boolean(limb.inCanon));
+        row.set("digits", Num(static_cast<f32>(limb.digits)));
+        row.set("digits_held", Num(static_cast<f32>(limb.digitsHeld)));
         limbs.push(std::move(row));
+    }
+    // The trunk's one row (EDIT_MODE_TPOSE_NEXT_PLAN.md N3), when the rule ran.
+    json::Value trunk = json::Value::object();
+    if (solved.trunk.tip != wem::kInvalidNode) {
+        trunk.set("tip", Str(session.Handles().HandleOf(HandleKind::Node, solved.trunk.tip)));
+        trunk.set("joints", Num(static_cast<f32>(solved.trunk.joints)));
+        trunk.set("turn_deg", Num(solved.trunk.turnDeg));
+        trunk.set("from_twin", json::Value::boolean(solved.trunk.fromTwin));
+        trunk.set("frames", json::Value::boolean(solved.trunk.frames));
     }
     const usize joints = solved.joints.size();
     CommandResult result = SetupDone(session, std::move(edit),
@@ -255,8 +267,11 @@ CommandResult TPoseSolve(CommandContext& context, const json::Value& json) {
                                          std::to_string(solved.limbs.size()) + " limb(s), saved as the pose to bind.",
                                      "No limb to pose: the rig names none (rig_detect labels them), or every one "
                                      "already stands as the rules ask.");
-    if (result.ok)
+    if (result.ok) {
         result.data.set("limbs", std::move(limbs));
+        if (solved.trunk.tip != wem::kInvalidNode)
+            result.data.set("trunk", std::move(trunk));
+    }
     return result;
 }
 
@@ -391,7 +406,8 @@ void RegisterReposeCommands(CommandRegistry& r) {
           "Solve the rig's limbs into the T-pose canon (relaxed A, or t) and save it as the pose to bind; joints set "
           "by hand are kept.",
           R"({"type":"object","properties":{"arms":{"type":"boolean","default":true},"legs":{"type":"boolean","default":true},
-            "spine_and_head":{"type":"boolean","default":false},"hands_and_feet":{"type":"boolean","default":true},
+            "spine_and_head":{"type":"boolean","default":true},"hands_and_feet":{"type":"boolean","default":true},
+            "fingers":{"type":"boolean","default":true},
             "symmetry":{"type":"boolean","default":true},"canon":{"type":"string","enum":["relaxed","t"],"default":"relaxed"}},
             "additionalProperties":false})",
           {}, TPoseSolve);

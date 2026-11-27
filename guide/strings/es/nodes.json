@@ -34,6 +34,7 @@
   "w.3": "Para añadir un nodo, abre la pestaña {{UI:edit.panel.tab.create}}, dale un nombre y un padre, pulsa su tipo y haz clic en la vista.",
   "w.4": "Para cambiar de qué cuelga un nodo, selecciónalo, pulsa {{UI:edit.link}} y haz clic en su nuevo padre.",
   "w.5": "Para cambiar la pose en la que reposa todo el modelo, activa {{UI:edit.repose}}, posa el modelo y pulsa {{UI:edit.repose.make_rest}} en la pestaña {{UI:edit.panel.tab.repose}}. La misma pestaña contiene {{UI:edit.tpose}}, que lleva por ti las extremidades a una pose en T o a una pose en A. <a href=\"tutorial-repose.html\">Una pose de reposo para el bruto</a> hace todo esto con un modelo del juego.",
+  "w.5.tpose": "{{UI:edit.tpose}} gira las extremidades, la columna y la cabeza, y los dedos, cada cosa con su propia casilla. Un modelo de la Definitive Edition se posa como su gemelo de Reforged, cuando el programa encuentra uno. Un modelo sin gemelo recibe la pose medida de HD para las extremidades y los dedos, y su columna y su cabeza pierden la torsión pero conservan la inclinación hacia delante con la que se vincularon.",
   "note": "<strong>Restricciones.</strong> La pestaña {{UI:edit.panel.tab.edit}} termina con {{UI:edit.constraints.section}}, donde otros nodos controlan a este: {{UI:edit.constraints.kind.position}}, {{UI:edit.constraints.kind.orientation}}, {{UI:edit.constraints.kind.look_at}} o {{UI:edit.constraints.kind.link}}. {{UIT:edit.constraints.note}}",
 
   "next": "Siguiente: Malla"

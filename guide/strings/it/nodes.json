@@ -34,6 +34,7 @@
   "w.3": "Per aggiungere un nodo, apri la scheda {{UI:edit.panel.tab.create}}, dagli un nome e un genitore, premi il suo tipo e fai clic nella vista.",
   "w.4": "Per cambiare ciò a cui un nodo è appeso, selezionalo, premi {{UI:edit.link}} e fai clic sul suo nuovo genitore.",
   "w.5": "Per cambiare la posa in cui l'intero modello sta a riposo, attiva {{UI:edit.repose}}, metti in posa il modello e premi {{UI:edit.repose.make_rest}} nella scheda {{UI:edit.panel.tab.repose}}. La stessa scheda contiene {{UI:edit.tpose}}, che porta per te gli arti in una posa a T o in una posa ad A. <a href=\"tutorial-repose.html\">Una posa di riposo per il grunt</a> fa tutto questo su un modello del gioco.",
+  "w.5.tpose": "{{UI:edit.tpose}} ruota gli arti, la colonna e la testa, e le dita, ognuno con una spunta propria. Un modello della Definitive Edition viene messo in posa come il suo gemello Reforged, quando il programma ne trova uno. Un modello senza gemello riceve la posa HD misurata per gli arti e le dita; colonna e testa perdono la torsione, ma tengono l'inclinazione in avanti con cui sono state legate.",
   "note": "<strong>Vincoli.</strong> La scheda {{UI:edit.panel.tab.edit}} termina con {{UI:edit.constraints.section}}, dove altri nodi guidano questo: {{UI:edit.constraints.kind.position}}, {{UI:edit.constraints.kind.orientation}}, {{UI:edit.constraints.kind.look_at}} o {{UI:edit.constraints.kind.link}}. {{UIT:edit.constraints.note}}",
 
   "next": "Avanti: Mesh"

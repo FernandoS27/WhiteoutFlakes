@@ -34,6 +34,7 @@
   "w.3": "要添加节点，打开{{UI:edit.panel.tab.create}}选项卡，给它一个名称和一个父级，按下它的类型，然后在视图中单击。",
   "w.4": "要更改一个节点挂在谁下面，选中它，按{{UI:edit.link}}，再单击它的新父级。",
   "w.5": "要更改整个模型静止时的姿势，打开{{UI:edit.repose}}，给模型摆好姿势，然后在{{UI:edit.panel.tab.repose}}选项卡里按{{UI:edit.repose.make_rest}}。同一个选项卡里还有 {{UI:edit.tpose}}，它替你把四肢摆成 T 姿势或 A 姿势。<a href=\"tutorial-repose.html\">兽人步兵的静止姿势</a>在一个来自游戏的模型上把这些全做了一遍。",
+  "w.5.tpose": "{{UI:edit.tpose}}会转动四肢、脊柱和头部，以及手指，每一项都有自己的勾选项。程序找到 Definitive Edition 模型的 Reforged 孪生时，会让它摆成孪生的姿势。没有孪生的模型，四肢和手指会得到测量出的 HD 姿势；脊柱和头部会去除扭转，但保留绑定时的前倾。",
   "note": "<strong>约束。</strong>{{UI:edit.panel.tab.edit}}选项卡的最后是{{UI:edit.constraints.section}}，在那里由其他节点驱动这个节点：{{UI:edit.constraints.kind.position}}、{{UI:edit.constraints.kind.orientation}}、{{UI:edit.constraints.kind.look_at}}或{{UI:edit.constraints.kind.link}}。{{UIT:edit.constraints.note}}",
 
   "next": "接下来：网格"

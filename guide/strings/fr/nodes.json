@@ -34,6 +34,7 @@
   "w.3": "Pour ajouter un nœud, ouvrez l'onglet {{UI:edit.panel.tab.create}}, donnez-lui un nom et un parent, appuyez sur son type, puis cliquez dans la vue.",
   "w.4": "Pour changer ce à quoi un nœud est accroché, sélectionnez-le, appuyez sur {{UI:edit.link}}, puis cliquez sur son nouveau parent.",
   "w.5": "Pour changer la pose dans laquelle tout le modèle repose, activez {{UI:edit.repose}}, posez le modèle, puis appuyez sur {{UI:edit.repose.make_rest}} dans l'onglet {{UI:edit.panel.tab.repose}}. Le même onglet contient {{UI:edit.tpose}}, qui amène pour vous les membres dans une pose en T ou en A. <a href=\"tutorial-repose.html\">Une pose de repos pour le grunt</a> fait tout cela sur un modèle du jeu.",
+  "w.5.tpose": "{{UI:edit.tpose}} tourne les membres, la colonne et la tête, ainsi que les doigts, chacun sous sa propre coche. Un modèle de la Definitive Edition prend la pose de son jumeau Reforged, quand le programme en trouve un. Un modèle sans jumeau reçoit la pose HD mesurée pour ses membres et ses doigts ; sa colonne et sa tête sont détordues, mais gardent l'inclinaison vers l'avant avec laquelle elles ont été liées.",
   "note": "<strong>Les contraintes.</strong> L'onglet {{UI:edit.panel.tab.edit}} se termine par {{UI:edit.constraints.section}}, où d'autres nœuds pilotent celui-ci : {{UI:edit.constraints.kind.position}}, {{UI:edit.constraints.kind.orientation}}, {{UI:edit.constraints.kind.look_at}} ou {{UI:edit.constraints.kind.link}}. {{UIT:edit.constraints.note}}",
 
   "next": "Suite : Maillage"

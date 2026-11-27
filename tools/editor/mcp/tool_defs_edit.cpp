@@ -392,8 +392,9 @@ constexpr Router kWorkspaceRouters[] = {
      kProfileOps},
     {"repose", "T-pose and the saved pose",
      "The saved pose a rig binds from: a T-pose solved from the rig, or joints turned by hand. Pick an `op`:\n"
-     "- tpose {arms?, legs?, spine_and_head?, hands_and_feet?, symmetry?, canon: relaxed|t}: solve the limbs into "
-     "the canon and save it; joints set by hand are kept.\n"
+     "- tpose {arms?, legs?, spine_and_head?, hands_and_feet?, fingers?, symmetry?, canon: relaxed|t}: solve the "
+     "limbs, the trunk and the fingers into the canon (or onto the HD twin's) and save it; joints set by hand are "
+     "kept.\n"
      "- mirror / straighten {nodes}: the named limbs' saved pose.\n"
      "- reset / lock / zero {nodes}: give joints back to the solve, keep them, or take their turn off.\n"
      "- turn {node, rotate}: turn a joint by a world rotation in degrees.",
