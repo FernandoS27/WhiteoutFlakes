@@ -37,9 +37,6 @@ enum class CornGeneratedTexture : unsigned char {
     /// AlphaRemap's map for 12.1's alpha cutoff: `u >= v ? u : 0` over
     /// (alpha, cursor), the cursor being the cutoff times the vertex alpha.
     CutoffLut,
-    /// `Lit.SpecularMap` for 12.1's lit particles: an ORM of full roughness
-    /// and no metal, the diffuse-only surface the client lights.
-    LitOrm,
     /// AlphaRemap's maps for Diablo III's alpha (`ps_legacy`): the chain's
     /// gain `g` and the clamp after it, then the dissolve tail,
     /// `min(1, min(1, g·u)^(10·v))` over (alpha, channel 6), row 0 no tail.
@@ -47,6 +44,13 @@ enum class CornGeneratedTexture : unsigned char {
     D3AlphaLut,
     D3AlphaLutLast = D3AlphaLut + 8,
 };
+
+/// A lit renderer's `Lit.NormalMap` and `Lit.SpecularMap`: Warcraft III's own
+/// flat normal and neutral ORM. An effect names a file from the `war3.w3mod`
+/// root, so the tier is spelled out, as the game's effects spell
+/// `_HD.w3mod/Textures/FX/...`.
+inline constexpr const char* kWc3LitNormalMap = "_hd.w3mod/textures/normal.dds";
+inline constexpr const char* kWc3LitOrmMap = "_hd.w3mod/textures/orm.dds";
 
 /// The file name a generated texture is written under, in the effects' folder.
 const char* CornGeneratedName(CornGeneratedTexture texture);

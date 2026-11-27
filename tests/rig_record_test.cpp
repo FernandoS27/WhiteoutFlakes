@@ -24,10 +24,12 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <bit>
 #include <cstring>
 #include <optional>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace whiteout;
@@ -185,14 +187,31 @@ TEST_CASE("a rig record round-trips through a .wem", "[rig][record]") {
 
 TEST_CASE("a NODE chunk written before the record reads with every record empty",
           "[rig][record]") {
-    // Forged as `wem_skin_setup_test` forges its v5 file: the record's bytes
-    // are cut out of each node and the chunk is stamped v9, so this is the file
-    // a build without the field would have written. A v10 field read off the
+    // Forged as `wem_skin_setup_test` forges its v5 file: what each node gained
+    // after v9 is cut out of it and the chunk is stamped v9, so this is the file
+    // a build without the record would have written. A v10 field read off the
     // end of a v9 record would take every node after it with it.
-    wem::Document original = Import();
+    //
+    // Bones alone: a bone gained nothing after v9 before its skin setup's
+    // `poseSources` (v12), and everything from there to the next node is newer
+    // still -- the record (v10), the profile mask (v16), the display record
+    // (v20) and StarCraft II's lists (v22). An attachment's payload holds v22
+    // fields of its own, in its middle.
+    mdx::Model figure = Figure();
+    figure.attachments.clear();
+    figure.pivotPoints.pop_back();
+    wem::Result<wem::Document> imported = wem::MdxConverter{}.fromMdx(figure);
+    REQUIRE(imported.ok());
+    wem::Document original = std::move(*imported.value);
     wem::NodeTree& tree = original.models[0].nodes;
-    for (u32 n = 0; n < tree.size(); ++n)
-        tree.nodes[n].rig.ridesWith = 0x5EA80000u + n; // Recognisable in the bytes.
+    REQUIRE(tree.size() >= 2);
+    // Recognisable in the bytes: each record, and the pivot each node's bytes
+    // open the same distance before.
+    for (u32 n = 0; n < tree.size(); ++n) {
+        REQUIRE(tree.nodes[n].kind == wem::NodeKind::Bone);
+        tree.nodes[n].rig.ridesWith = 0x5EA80000u + n;
+        tree.nodes[n].pivot.x = std::bit_cast<f32>(0x5EB00000u + n);
+    }
 
     wem::Writer writer;
     std::vector<u8> bytes = writer.write(original);
@@ -220,28 +239,48 @@ TEST_CASE("a NODE chunk written before the record reads with every record empty"
         for (const wem::IndexEntry& other : entries)
             if (other.offset > entry.offset && other.offset < end)
                 end = other.offset;
-        std::vector<u32> starts;
-        for (u32 at = entry.offset; at + 4 <= end; ++at) {
-            u32 word = 0;
-            std::memcpy(&word, bytes.data() + at, 4);
-            if ((word & 0xFFFF0000u) != 0x5EA80000u || (word & 0xFFFFu) >= tree.size())
-                continue;
-            REQUIRE(at >= entry.offset + 3);
+        const auto find = [&](u32 word) {
+            for (u32 at = entry.offset; at + 4 <= end; ++at)
+                if (std::memcmp(bytes.data() + at, &word, 4) == 0)
+                    return at;
+            return end;
+        };
+        std::vector<u32> pivots, records;
+        for (u32 n = 0; n < tree.size(); ++n) {
+            pivots.push_back(find(0x5EB00000u + n));
+            records.push_back(find(0x5EA80000u + n));
+            REQUIRE(pivots.back() < end);
+            REQUIRE(records.back() < end);
+        }
+        // The chunk opens on the first node, and every node opens as far
+        // before its pivot. What follows a record is the same size in every
+        // bone, which the second node's opening measures.
+        const u32 lead = pivots[0] - entry.offset;
+        const u32 recordEnd = records[0] + kRecordBytes - 3;
+        REQUIRE(pivots[1] - lead >= recordEnd);
+        const u32 tail = pivots[1] - lead - recordEnd;
+        std::vector<std::pair<u32, u32>> cuts;
+        for (u32 n = 0; n < tree.size(); ++n) {
+            const u32 at = records[n];
+            REQUIRE(at >= entry.offset + 3 + kSourcesBytes);
             for (u32 k = 1; k <= 3; ++k)
                 CHECK(bytes[at - k] == 0); // role None, side Centre, limb Other
-            REQUIRE(at >= entry.offset + 3 + kSourcesBytes);
             for (u32 k = 4; k <= 3 + kSourcesBytes; ++k)
                 CHECK(bytes[at - k] == 0); // the null `poseSources` reference
             for (u32 k = 0; k < 7; ++k)
                 CHECK(bytes[at + 4 + k] == 0); // plant, twistShare 0.0f, the two sources
-            starts.push_back(at - 3 - kSourcesBytes);
+            const u32 to = at + kRecordBytes - 3 + tail;
+            REQUIRE(to <= end);
+            if (n + 1 < tree.size())
+                REQUIRE(to == pivots[n + 1] - lead);
+            cuts.emplace_back(at - 3 - kSourcesBytes, to);
         }
-        REQUIRE(starts.size() == tree.size());
-        constexpr u32 kCut = kSourcesBytes + kRecordBytes;
-        for (auto start = starts.rbegin(); start != starts.rend(); ++start)
-            std::memmove(bytes.data() + *start, bytes.data() + *start + kCut,
-                         end - *start - kCut);
-        std::memset(bytes.data() + end - kCut * starts.size(), 0xAA, kCut * starts.size());
+        u32 used = end;
+        for (auto range = cuts.rbegin(); range != cuts.rend(); ++range) {
+            std::memmove(bytes.data() + range->first, bytes.data() + range->second, used - range->second);
+            used -= range->second - range->first;
+        }
+        std::memset(bytes.data() + used, 0xAA, end - used);
         entry.version = 9;
         std::memcpy(bytes.data() + header.indexOffset + i * sizeof(wem::IndexEntry), &entry,
                     sizeof(wem::IndexEntry));

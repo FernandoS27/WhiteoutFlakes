@@ -4,6 +4,18 @@
 # set, plus a tenth (five at least) so that a new source file is not a breach.
 # Lower it when a change earns it, and raise it only with a reason beside it.
 
+# ---- Re-measured 2026-11-27 ------------------------------------------------------
+# A line marked "N (M)" was set to N on 2026-11-27, having stood at M on
+# 2026-11-13, already past its old ceiling for most; what took it there since:
+#   P  the Physics modes' panels and verbs: ui/physics_*.cpp, ui/force_channels.cpp,
+#      edit/physics_death, _handles, _modes and _game_line.cpp (EDIT_MODE_PHYSICS_MODES_PLAN.md)
+#   R  the IK limbs rebuild: edit/ik_rebuild.cpp, edit/sc2_entry.cpp (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md)
+#   A  the IK and animation round: edit/ik_goals, ik_hold, twist_shares, pose_library,
+#      anim_tween and dope_rows.cpp (EDIT_MODE_ANIMATION_NEXT_PLAN.md)
+#   E  the StarCraft II events' objects, edit/sc2_events.cpp
+#   S  the pose stages reading IK goals: edit/commands/pose_stage_commands.cpp,
+#      ui/pose_stage_editor.cpp, ui/animation_panel.cpp, ui/node_overlay.cpp
+
 # ---- What the four hubs may include ---------------------------------------------
 # Each names what it hands on and includes only what it holds by value. A new
 # line here should be rare: a feature's state goes in the feature's own header.
@@ -36,17 +48,20 @@ forbid tools/editor/edit/edit_document.h  externals/WhiteoutLib/include/whiteout
 # 175: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
 # 176: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
 # 177: the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
-reach tools/editor/edit/edit_session.h    177
+# 194 (184): P, R, A.
+reach tools/editor/edit/edit_session.h    194
 reach tools/editor/edit/edit_step.h        26
 # 113: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 114: the game's name pickers read the tab's storage (ui/game_names_ui.cpp, EDIT_MODE_SC2_PROFILE_PLAN.md S6.0).
 # 115: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
 # 116: the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
-reach tools/editor/documents/document.h   116
+# 125 (120): P.
+reach tools/editor/documents/document.h   125
 # 89: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 90: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
 # 91: the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
-reach tools/editor/edit/edit_document.h     91
+# 99 (94): P.
+reach tools/editor/edit/edit_document.h     99
 # 104: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 105: the game's name pickers read the tab's storage (ui/game_names_ui.cpp, EDIT_MODE_SC2_PROFILE_PLAN.md S6.0).
 # 106: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
@@ -54,7 +69,8 @@ reach tools/editor/edit/edit_document.h     91
 # 108: the StarCraft II trail on the Effects stage, ui/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
 # 109: the StarCraft II spline ribbon on the Effects stage, ui/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
 # 110: the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
-reach tools/editor/app/viewer_app.h        110
+# 119 (114): P.
+reach tools/editor/app/viewer_app.h        119
 
 # ---- One edit kind each -------------------------------------------------------
 # 126: the Soft Body's sources: a span and a kick's marks are an AnimEdit.
@@ -68,14 +84,18 @@ reach tools/editor/app/viewer_app.h        110
 # 134: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
 # 135: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
 # 136: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
-reach tools/editor/edit/anim_edits.h         136
+# 160 (142): P, R, A, S.
+reach tools/editor/edit/anim_edits.h         160
 # 53: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
-reach tools/editor/edit/anim_transfer.h       53
+# 56 (55): R.
+reach tools/editor/edit/anim_transfer.h       56
 # 38: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
 # 39: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
 # 40: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
-reach tools/editor/edit/effect_value_edit.h   40
-reach tools/editor/edit/extent_edits.h        37
+# 42 (41): R.
+reach tools/editor/edit/effect_value_edit.h   42
+# 38 (37): R.
+reach tools/editor/edit/extent_edits.h        38
 # 104: the Soft Body's sources, by scene_edits.h.
 # 105: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 107: the StarCraft half of the effect overlay, ui/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0), and one source already past the line before it.
@@ -85,11 +105,13 @@ reach tools/editor/edit/extent_edits.h        37
 # 112: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
 # 113: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
 # 114: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
-reach tools/editor/edit/geometry_edits.h     114
+# 121 (120): R.
+reach tools/editor/edit/geometry_edits.h     121
 # 35: Create's StarCraft emitters, committed with their material and end point by create_commit.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S5).
 # 36: the TVAnim tool's StarCraft arm, tvanim_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4.11).
 # 39: X6's flipbook: its status reads the layers (edit/effect_life.cpp), and the pane and effect_flipbook play it (ui/effect_life_panel.cpp, edit/commands/effect_commands.cpp) (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
-reach tools/editor/edit/material_edits.h      39
+# 43 (42): R.
+reach tools/editor/edit/material_edits.h      43
 reach tools/editor/edit/mesh_edits.h          35
 # 84: the StarCraft half of the effect overlay, ui/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
 # 85: the StarCraft II trail on the Effects stage, ui/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
@@ -98,15 +120,19 @@ reach tools/editor/edit/mesh_edits.h          35
 # 89: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
 # 90: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
 # 91: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
-reach tools/editor/edit/node_edits.h          91
+# 100 (94): P, R, A, E, S.
+reach tools/editor/edit/node_edits.h          100
 # 63: the Soft Body's sources: its edits are PhysicsEdits (edit/soft_edits.h).
 # 64: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 65: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
-reach tools/editor/edit/physics_edits.h       65
+# 76 (67): P, R.
+reach tools/editor/edit/physics_edits.h       76
 # 31: Create's StarCraft II camera, aimed by turning its node, edit/node_create.cpp.
-reach tools/editor/edit/portrait.h            31
+# 32 (31): R.
+reach tools/editor/edit/portrait.h            32
 # 33: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
-reach tools/editor/edit/pose_stage_edits.h    33
+# 41 (34): P, R, A, S.
+reach tools/editor/edit/pose_stage_edits.h    41
 reach tools/editor/edit/profile_edits.h       37
 reach tools/editor/edit/profile_mask.h        32
 reach tools/editor/edit/repose_edits.h        34
@@ -121,7 +147,8 @@ reach tools/editor/edit/rig_edits.h           31
 # 70: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
 # 71: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
 # 72: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
-reach tools/editor/edit/scene_edits.h         72
+# 75 (74): R.
+reach tools/editor/edit/scene_edits.h         75
 reach tools/editor/edit/skin_edits.h          45
 reach tools/editor/edit/track_set_edits.h     28
 reach tools/editor/edit/uv_edit.h             40
@@ -129,20 +156,24 @@ reach tools/editor/edit/uv_sets.h             38
 
 # ---- Each workspace's state -----------------------------------------------------
 reach tools/editor/edit/skin_state.h          41
-reach tools/editor/edit/uv_state.h            52
+# 55 (54): R.
+reach tools/editor/edit/uv_state.h            55
 # 36: the Skin wheel lists the node view's emphasis rows (edit/skin_wheel_commands.cpp).
 # 37: the Soft Body's view takes the selection's inks (edit/node_shapes.h).
 reach tools/editor/edit/node_view.h           37
 reach tools/editor/edit/timeline_state.h      29
 # 48: the Soft Body's panel, view and strip read the Workshop's state.
-reach tools/editor/edit/transform_options.h   48
+# 54 (51): R, A.
+reach tools/editor/edit/transform_options.h   54
 reach tools/editor/documents/repose_state.h    12
-reach tools/editor/documents/workshop_state.h  33
+# 34 (34): grown before then, unrecorded.
+reach tools/editor/documents/workshop_state.h  34
 
 # ---- Library operations, which only their callers should see ------------------
 # 101: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), and one source already past the line before it.
 # 103: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
-reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           103
+# 111 (109): P, R.
+reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           111
 # 109: the Soft Body's sources, by scene_edits.h.
 # 110: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 112: the StarCraft half of the effect overlay, ui/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0), and one source already past the line before it.
@@ -152,7 +183,8 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           1
 # 117: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
 # 118: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
 # 119: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
-reach externals/WhiteoutLib/include/whiteout/models/wem/geometry/modelling.h  119
+# 128 (125): P, R.
+reach externals/WhiteoutLib/include/whiteout/models/wem/geometry/modelling.h  128
 reach externals/WhiteoutLib/include/whiteout/models/wem/skinning/ops.h         45
 # 64: the Soft Body's sources, by scene_edits.h.
 # 65: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
@@ -163,13 +195,15 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/skinning/ops.h         4
 # 70: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
 # 71: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
 # 72: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
-reach externals/WhiteoutLib/include/whiteout/models/wem/scene_ops.h            72
+# 76 (75): R.
+reach externals/WhiteoutLib/include/whiteout/models/wem/scene_ops.h            76
 reach externals/WhiteoutLib/include/whiteout/models/wem/rigging/tpose.h        36
 # 86: the Soft Body's seven sources: each steps or bakes a clip.
 # 87: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 88: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
 # 89: an export's Animations tab, whose picks renumber the editor's recordings, export/export_common.cpp.
-reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         89
+# 101 (91): P, R.
+reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         101
 # 147: the Soft Body's seven sources, by physics/bake.h.
 # 148: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
 # 149: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
@@ -182,7 +216,8 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         8
 # 156: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
 # 157: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
 # 158: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
-reach externals/WhiteoutLib/include/whiteout/models/wem/anim/animator.h       158
+# 182 (163): P, R, A, S.
+reach externals/WhiteoutLib/include/whiteout/models/wem/anim/animator.h       182
 reach externals/WhiteoutLib/include/whiteout/models/wem/anim/stages.h          45
 reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             20
 # 189: the Soft Body's seven sources, by physics/bake.h.
@@ -196,21 +231,27 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             2
 # 200: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
 # 201: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
 # 202: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
-reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         202
+# 219 (208): P, R, A.
+reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         219
 # 120: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
-reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           120
+# 128 (126): P, R.
+reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           128
 # 109: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
 # 111: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 112: effect_stage_check's StarCraft cases, which export a created emitter and read it back (EDIT_MODE_SC2_PROFILE_PLAN.md S5).
-reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           112
+# 120 (118): P, R.
+reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           120
 # 105: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
-reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          105
+# 114 (112): P, R.
+reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          114
 # 102: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
 # 104: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
-reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               104
+# 112 (110): P, R.
+reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               112
 
 # ---- The whole picture --------------------------------------------------------
 # Headers under tools/ that reach 100 viewer sources or more.
 # 18: ui/live_tint.h and ui/live_layer_uv.h, which every panel reaches through ui/ui_context.h,
 # reach 100 with the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
-wide 100 18
+# 22 (20): common/imgui_ribbon.h (P, and ui/track_set_editor.cpp) and edit/node_edits.h (P, R, A, E, S) reach 100.
+wide 100 22

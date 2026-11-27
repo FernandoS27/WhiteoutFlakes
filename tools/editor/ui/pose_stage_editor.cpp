@@ -8,7 +8,6 @@
 #include "edit/anim_edits.h"
 #include "edit/ik_goals.h"
 #include "edit/ik_rebuild.h"
-#include "edit/edit_step.h"
 #include "edit/rig_edits.h"
 #include "localization.h"
 #include "ui/ui_context.h"
@@ -245,8 +244,8 @@ void PoseStageEditor::BuildMaxLimbs(edit::EditSession& session) {
         edit::IkRebuildOptions options;
         options.fitGoals = fitOnAdd_;
         session.BeginGroup(T("stages.max_rebuild"));
-        const edit::IkRebuildReport report = edit::RebuildIkLimbs(
-            document, model, chosen, options, [&](edit::EditStep&& step) { session.Commit(std::move(step)); });
+        const edit::IkRebuildReport report =
+            edit::RebuildIkLimbs(document, model, chosen, options, edit::CommitTo(session));
         session.EndGroup();
         maxReport_.clear();
         for (const edit::IkRebuiltLimb& limb : report.limbs) {

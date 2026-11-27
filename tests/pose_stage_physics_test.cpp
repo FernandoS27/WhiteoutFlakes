@@ -763,6 +763,8 @@ TEST_CASE("G-B9 a drop into a pose unlike the first holds its joints and its ove
                                  Figure::Box({3.3f, 0, 0}, {0.5f, 0.1f, 0.1f}));
     figure.Joint(root, arm, JointKind::Spherical, {1, 0, 0});
     figure.Joint(root, prop, JointKind::Weld, {0, 0, 0});
+    // A Stand beside it: a model of deaths alone drops every body from the start.
+    figure.Clip("Stand", 1.0f);
     const u32 death = figure.Clip("Death", 1.0f);
     const u32 rootMove = figure.NodeChannel(root, Channel::Translation, geom::AttrType::F32x3);
     figure.Key<Vector3f>(death, rootMove, Interpolation::Linear, {0.0f, 0.15f, 1.0f}, {{0, 0, 0}, {3, 0, 0}, {3, 0, 0}});
@@ -855,8 +857,9 @@ TEST_CASE("G-B9 a limb dropped from a body still moving hangs at its joint", "[p
                                 Figure::Box({0.5f, 0, 0}, {0.5f, 0.1f, 0.1f}));
     figure.Joint(root, arm, JointKind::Spherical, {1, 0, 0});
     figure.model().physics.bodies[0].exemptFromRagdoll = true;
+    figure.Clip("Stand", 1.0f); // else a death model: the arm would drop at the start
     const u32 death = figure.Clip("Death", 1.0f);
-    const u32 move = figure.NodeChannel(root, Channel::Translation, geom::AttrType::F32x3);
+    const u32 move =figure.NodeChannel(root, Channel::Translation, geom::AttrType::F32x3);
     figure.Key<Vector3f>(death, move, Interpolation::Linear, {0.0f, 1.0f}, {{0, 0, 0}, {6, 0, 0}});
     figure.Switch(death, figure.rig().id, Channel::PhysicsRagdoll, {0.0f, 0.3f}, {0.0f, 1.0f});
     f32 worst = 0.0f;
@@ -917,6 +920,7 @@ TEST_CASE("G-B9 a body handed back is carried home no faster than the cap", "[ph
     const u32 loose = figure.Bone("loose", root, {0, 2, 5}, BodyMotion::Kinematic,
                                   Figure::Box({0, 0, 0}, {0.1f, 0.1f, 0.1f}));
     figure.model().physics.bodies[0].exemptFromRagdoll = true;
+    figure.Clip("Stand", 1.0f); // else a death model, dropped throughout: never handed back
     const u32 death = figure.Clip("Death", 1.0f);
     figure.Switch(death, figure.rig().id, Channel::PhysicsRagdoll, {0.0f, 0.1f, 0.65f}, {0.0f, 1.0f, 0.0f});
     figure.Switch(death, figure.rig().id, Channel::PhysicsBlend, {0.0f, 0.55f, 0.65f, 0.6667f},

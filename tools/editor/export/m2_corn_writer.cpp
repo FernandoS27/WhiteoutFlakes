@@ -198,8 +198,6 @@ const char* CornGeneratedName(CornGeneratedTexture texture) {
     switch (texture) {
     case CornGeneratedTexture::CutoffLut:
         return "wow_alpha_cutoff.dds";
-    case CornGeneratedTexture::LitOrm:
-        return "wow_lit_orm.dds";
     default:
         break;
     }
@@ -1824,10 +1822,9 @@ private:
             textures_.push_back(e_.texture);
         }
         // 12.1 lights it with the zone's hemisphere and sun; here it takes
-        // Warcraft III's own lighting, which reads a normal map (the game's
-        // flat one) and our ORM of a diffuse surface.
+        // Warcraft III's own lighting, which reads the game's flat normal and
+        // neutral ORM.
         const bool lit = LitByWow(e_);
-        const std::string orm = lit ? Generated(CornGeneratedTexture::LitOrm) : std::string();
         const bool soft = Soft();
         const f32 softness = soft ? SoftnessDistance(e_, kSimUnit) : 0.0f;
         const std::string lut = cutoff_ ? Generated(CornGeneratedTexture::CutoffLut) : std::string();
@@ -1875,8 +1872,8 @@ private:
                        std::to_string(std::max<u32>(e_.rows, 1)) + ");");
             }
             if (lit) {
-                w.Line("Lit.NormalMap = \"Textures/normal.blp\";");
-                w.Line("Lit.SpecularMap = \"" + orm + "\";");
+                w.Line(std::string("Lit.NormalMap = \"") + kWc3LitNormalMap + "\";");
+                w.Line(std::string("Lit.SpecularMap = \"") + kWc3LitOrmMap + "\";");
             }
             if (soft) {
                 w.Line("SoftParticles.SoftnessDistance = " + CfxFloat(softness) + ";");

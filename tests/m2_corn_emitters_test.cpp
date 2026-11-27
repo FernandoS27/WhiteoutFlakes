@@ -157,11 +157,15 @@ fs::path GoldenDir(const std::string& name) {
     return fs::path(WDX_M2_CORN_GOLDENS) / name;
 }
 
+/// A golden as the writer spells it: a checkout with `core.autocrlf` hands
+/// the file back with CRLF line ends, and the writer writes LF.
 std::string ReadFile(const fs::path& path) {
     std::ifstream in(path, std::ios::binary);
     std::stringstream s;
     s << in.rdbuf();
-    return s.str();
+    std::string text = s.str();
+    text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
+    return text;
 }
 
 void CheckGolden(const std::string& name, const std::vector<std::pair<std::string, std::string>>& files) {
@@ -505,7 +509,7 @@ TEST_CASE("a spinning XY quad writes its golden", "[corn][writer]") {
     CHECK(FileOf(bundle, "code.cfx").find("wow.xy_up(w_qx, w_qy, w_ang)") != std::string::npos);
 }
 
-TEST_CASE("a lit particle takes Warcraft III's lighting through the game's flat normal and our ORM",
+TEST_CASE("a lit particle takes Warcraft III's lighting through the game's flat normal and ORM",
           "[corn][writer]") {
     // 12.1 lights a particle unless flag 0x1 (which the multi-texture bake
     // sets) or blend 5 or 6 says not (M2_FLAGS_RE.md §5.1d).
@@ -517,10 +521,10 @@ TEST_CASE("a lit particle takes Warcraft III's lighting through the game's flat 
     const M2CornPlan lit = plan(PlaneEmitter());
     const std::string renderers = FileOf(OnlyBundle(lit), "renderers.cfx");
     CHECK(renderers.find("Lit = true;") != std::string::npos);
-    CHECK(renderers.find("Lit.NormalMap = \"Textures/normal.blp\";") != std::string::npos);
-    CHECK(renderers.find("Lit.SpecularMap = \"textures/wow_lit_orm.dds\";") != std::string::npos);
-    REQUIRE(OnlyBundle(lit).generated.size() == 1u);
-    CHECK(OnlyBundle(lit).generated[0] == CornGeneratedTexture::LitOrm);
+    // Named from the `war3.w3mod` root, as the game stores them (`war3.w3mod:_hd.w3mod:textures\...`).
+    CHECK(renderers.find("Lit.NormalMap = \"_hd.w3mod/textures/normal.dds\";") != std::string::npos);
+    CHECK(renderers.find("Lit.SpecularMap = \"_hd.w3mod/textures/orm.dds\";") != std::string::npos);
+    CHECK(OnlyBundle(lit).generated.empty());
 
     wem::M2ParticleEmitterPayload unlit = PlaneEmitter();
     unlit.flags = Flag(PF::Unlit);

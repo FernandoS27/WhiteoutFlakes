@@ -22,6 +22,7 @@
 #include <whiteout/models/mdx/parser.h>
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/anim/rests.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -520,10 +521,15 @@ TEST_CASE("a still clock on a global loop's timeline reads the loop's end at its
     const u32 clip = ClipNamed(document, "B");
     const i32 bone = hierarchy.ObjectIdToNodeIndex(static_cast<i32>(map.nodeObjectId[looped]));
     REQUIRE(bone >= 0);
+    // B's window in the file, on the timeline the writer lays out.
+    REQUIRE(map.clipSequence[clip] < exported.sequences.size());
+    const mdx::Sequence& window = exported.sequences[map.clipSequence[clip]];
     const auto renderer = [&](i32 global, bool hold) {
         std::vector<Matrix44f> bones;
         std::vector<Matrix44f> all;
-        hierarchy.Evaluate(2300, 2000, 3000, exported.globalSequences, bones, all, nullptr, global, false, {}, {}, hold);
+        const i32 start = static_cast<i32>(window.intervalStart);
+        hierarchy.Evaluate(start + 300, start, static_cast<i32>(window.intervalEnd), exported.globalSequences, bones,
+                           all, nullptr, global, false, {}, {}, hold);
         return all[static_cast<usize>(bone)];
     };
 
@@ -1163,13 +1169,17 @@ Expect Renderer(const RendererView& view, const edit::TrackRow& row) {
         return {};
     }
     case wem::TrackTarget::Kind::Section: {
-        // One geoset per mesh for an `.mdx` import (C7).
-        if (t.mesh >= fs.geosetAlphas.size())
+        // One geoset per mesh for an `.mdx` import (C7), numbered as the export
+        // map numbers it: not always the mesh's own index.
+        if (t.mesh >= view.map.geosetsOfMesh.size() || view.map.geosetsOfMesh[t.mesh].empty())
+            return {};
+        const u32 geoset = view.map.geosetsOfMesh[t.mesh].front();
+        if (geoset >= fs.geosetAlphas.size())
             return {};
         if (t.channel == Channel::Alpha)
-            return Of({fs.geosetAlphas[t.mesh]});
+            return Of({fs.geosetAlphas[geoset]});
         if (t.channel == Channel::Color)
-            return Of(fs.geosetColors[t.mesh]);
+            return Of(fs.geosetColors[geoset]);
         return {};
     }
     default:
@@ -1298,13 +1308,17 @@ void CompareRows(const wem::Document& document, wem::ProfileId profile, const st
                 ++tally.misses;
                 ++tally.missesByRow[row.nameKey];
                 if (tally.failing.size() < 24) {
-                    std::string line = label + " " + edit::DescribeTarget(row.target) + " (" + row.nameKey +
+                    std::string line = label + " '" + document.clips[clip].name + "' " + edit::DescribeTarget(row.target) + " (" + row.nameKey +
                                        ") at " + std::to_string(ms) + " ms: host";
                     for (const f32 v : host)
                         line += " " + std::to_string(v);
                     line += ", renderer";
                     for (const f32 v : expect.want)
                         line += " " + std::to_string(v);
+                    // The clip the host reads the channel in.
+                    if (row.channel != edit::kNoChannel)
+                        if (const wem::Clip* owner = wem::ClockOwner(document, 0, row.channel))
+                            line += "; host keys it in '" + owner->name + "'";
                     tally.failing.push_back(line);
                 }
             }

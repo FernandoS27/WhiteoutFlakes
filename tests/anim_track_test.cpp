@@ -353,6 +353,13 @@ TEST_CASE("every track row crosses the export and comes back as itself", "[anim]
         KeyRow(document, a, row, seed++);
         ++kinds[{row.target.kind, row.target.channel}];
     }
+    // The event fires once in A: a reader drops an event that never fires
+    // (mdx `KeylessEvent`), and its node with it.
+    u32 event = wem::kInvalidNode;
+    for (u32 n = 0; n < document.models[0].nodes.size(); ++n)
+        if (document.models[0].nodes.nodes[n].name == "SNDxEVENT")
+            event = n;
+    REQUIRE_FALSE(edit::AddEvent(document, 0, a, event, 250).empty());
     // The rows the fixture must reach: a light's, both emitters', a ribbon's,
     // a layer's and its features', and a geoset's.
     using K = wem::TrackTarget::Kind;
@@ -379,6 +386,9 @@ TEST_CASE("every track row crosses the export and comes back as itself", "[anim]
                 continue;
             INFO(edit::DescribeTarget(original.target) << " (" << original.nameKey << ")");
             const std::optional<wem::TrackTarget> target = Rejoin(document, back, original.target);
+            if (!target)
+                for (const wem::Node& node : back.models[0].nodes.nodes)
+                    UNSCOPED_INFO("  back has node " << node.name);
             REQUIRE(target.has_value());
             const wem::AnimChannel* channel = edit::FindChannel(back.models[0], *target);
             if (!channel) {

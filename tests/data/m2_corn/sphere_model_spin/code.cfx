@@ -38,7 +38,7 @@ layer w_emitter {
         let w_accum : i32x2 = w_acc;
         let w_base : f32 = w_basecell;
         let w_lod : f32 = wow.lod(w_now);
-        let w_rate : f32 = wow.rate(10.0, 0.0) * w_lod;
+        let w_rate : f32 = max(10.0, 0.0) * w_lod;
         let w_amount : f32 = wow.emit_amount(w_rate, 1.0);
         let w_gen0 : i32x3 = generate(w_accum, w_amount, 1.0, 0.0, 1.0);
         let w_gen : i32x3 = w_gen0;
@@ -88,9 +88,7 @@ layer w_particles {
         w_pos = w_local * w_scale.xxx;
         let w_vb : f32x3 = w_dir * (w_speed * w_scale).xxx;
         w_vel = w_vb;
-        let w_a : f32 = rand(-1.0, 1.0);
-        let w_dt : f32 = scene.dt;
-        w_age = w_a * w_dt;
+        w_age = 0.0;
         let w_q : f32 = rand(-1.0, 1.0);
         w_varq = w_q;
         let w_d0 : f32 = rand(-1.0, 1.0);
@@ -115,11 +113,11 @@ layer w_particles {
             "w_neg" : f32;
             "Position" : f32x3;
             "Color" : f32x4;
-            "Size" : f32;
             "w_cell" : f32;
             "w_color" : samplerCurve3C;
             "w_alpha" : samplerCurve1C;
             "w_cells" : samplerCurve1C;
+            "Size" : f32;
             "Rotation" : f32;
         }
         let w_p : f32x3 = w_pos;
@@ -141,12 +139,10 @@ layer w_particles {
         let w_tc : f32 = clamp(w_t, 0.0, 1.0);
         let w_rgb : f32x3 = w_color.sample(w_tc);
         let w_al : f32 = w_alpha.sample(w_tc);
-        Color = #f32x4(w_rgb.x, w_rgb.y, w_rgb.z, w_al);
         let w_sz : f32 = 0.3;
         let w_j : f32 = wow.size_jitter(w_x0, 0.25);
         let w_f : f32 = 1.0;
         let w_hx : f32 = w_sz * w_j * w_f;
-        Size = w_hx;
         let w_ang : f32 = wow.spin(w_age1, (w_x0 * 3.1416 + 1.0), (w_x1 * 0.5 + 2.0), w_neg);
         let w_b : f32 = w_base;
         let w_ct : f32 = wow.cell_time(w_t, 0.0);
@@ -154,6 +150,10 @@ layer w_particles {
         w_cell = wow.cell_index(w_cv, w_b as i32, 3);
         let w_cp : f32x3 = wow.now_to_world(w_p1);
         Position = w_cp;
+        let w_cf : f32 = wow.camera_fade(w_cp);
+        let w_alf : f32 = w_al * w_cf;
+        Color = #f32x4(w_rgb.x, w_rgb.y, w_rgb.z, w_alf);
+        Size = w_hx;
         Rotation = w_ang;
     }
     bind w_head {

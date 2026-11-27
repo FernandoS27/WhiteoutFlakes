@@ -4,10 +4,13 @@ renderer w_head : Billboard {
     EnableRendering = true;
     Atlas = true;
     EnableSize2D = true;
+    Lit = true;
     BillboardingMode = PlaneAligned;
     Diffuse.DiffuseMap = "test_fx/texture0.dds";
     Atlas.Source = 1;
     Atlas.SubDiv = (2, 2);
+    Lit.NormalMap = "_hd.w3mod/textures/normal.dds";
+    Lit.SpecularMap = "_hd.w3mod/textures/orm.dds";
 }
 
 renderer w_still : Billboard {
@@ -15,10 +18,13 @@ renderer w_still : Billboard {
     Diffuse = true;
     EnableRendering = true;
     Atlas = true;
+    Lit = true;
     BillboardingMode = ScreenAligned;
     Diffuse.DiffuseMap = "test_fx/texture0.dds";
     Atlas.Source = 1;
     Atlas.SubDiv = (2, 2);
+    Lit.NormalMap = "_hd.w3mod/textures/normal.dds";
+    Lit.SpecularMap = "_hd.w3mod/textures/orm.dds";
 }
 
 renderer w_tail : Billboard {
@@ -27,10 +33,13 @@ renderer w_tail : Billboard {
     EnableRendering = true;
     Atlas = true;
     EnableSize2D = true;
+    Lit = true;
     BillboardingMode = PlaneAligned;
     Diffuse.DiffuseMap = "test_fx/texture0.dds";
     Atlas.Source = 1;
     Atlas.SubDiv = (2, 2);
+    Lit.NormalMap = "_hd.w3mod/textures/normal.dds";
+    Lit.SpecularMap = "_hd.w3mod/textures/orm.dds";
 }
 
 renderer w_stub : Billboard {
@@ -38,8 +47,11 @@ renderer w_stub : Billboard {
     Diffuse = true;
     EnableRendering = true;
     Atlas = true;
+    Lit = true;
     BillboardingMode = ScreenAligned;
     Diffuse.DiffuseMap = "test_fx/texture0.dds";
     Atlas.Source = 1;
     Atlas.SubDiv = (2, 2);
+    Lit.NormalMap = "_hd.w3mod/textures/normal.dds";
+    Lit.SpecularMap = "_hd.w3mod/textures/orm.dds";
 }

@@ -202,17 +202,17 @@ TEST_CASE("The axis to slice on is where the plane starts, at every level") {
               std::vector<ToolParam>{ToolParam::SliceAxis, ToolParam::SliceMode});
 }
 
-TEST_CASE("Chamfer says it has the two controls the kernel has not built") {
+TEST_CASE("Chamfer says which of its controls the kernel has not built") {
     const edit::ElementTools state;
     const std::vector<edit::ToolField> fields = edit::FieldsOf(ToolId::Chamfer, MeshLevel::Edge, state);
     REQUIRE(fields.size() == 3);
-    // The amount is real; Segments and Open are §3.9's unbuilt pair, described
-    // so both hosts draw them disabled. Hiding them would be a panel claiming
-    // the tool is simpler than it is.
+    // The amount and Segments (CHF-7) are real; Open at an edge is §3.9's
+    // unbuilt one, described so both hosts draw it disabled. Hiding it would be
+    // a panel claiming the tool is simpler than it is.
     CHECK(fields[0].param == ToolParam::Amount);
     CHECK(fields[0].built);
     CHECK(fields[1].param == ToolParam::ChamferSegments);
-    CHECK_FALSE(fields[1].built);
+    CHECK(fields[1].built);
     CHECK(fields[2].param == ToolParam::ChamferOpen);
     CHECK_FALSE(fields[2].built);
     // At a vertex Open is built, and Segments not asked: a vertex has no strip.

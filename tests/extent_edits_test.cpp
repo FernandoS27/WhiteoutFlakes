@@ -14,6 +14,7 @@
 #include "edit/edit_session.h"
 #include "edit/extent_edits.h"
 #include "edit/extents_tool.h"
+#include "io/file_content_provider.h"
 
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>
@@ -24,12 +25,9 @@
 
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -37,7 +35,6 @@
 using namespace whiteout;
 using namespace whiteout::flakes;
 namespace wem = ::whiteout::models::wem;
-namespace fs = std::filesystem;
 using Catch::Approx;
 
 namespace {
@@ -196,17 +193,17 @@ void CheckBox(const wem::Extent& extent, Vector3f lo, Vector3f hi, f32 margin = 
           Approx(std::sqrt(half.x * half.x + half.y * half.y + half.z * half.z)).margin(margin * 2.0f));
 }
 
-fs::path CorpusRoot() {
-    if (const char* v = std::getenv("WDX_TEST_WC3_CORPUS"); v && *v)
-        return fs::path(v);
-    return fs::path("C:/Projects/WhiteoutLib/Corpus/MDL");
-}
-
-std::vector<u8> ReadFile(const fs::path& path) {
-    std::ifstream file(path, std::ios::binary);
-    if (!file)
+/// The HD Footman's file, out of the Warcraft III install's storage (the
+/// loose corpus is gone: the user reads shipped files from CASC); empty where
+/// no install is found.
+std::vector<u8> HdFootmanBytes() {
+    io::FileContentProvider provider;
+    provider.SetGame(ProductId::Wc3);
+    if (!provider.HasCasc())
         return {};
-    return std::vector<u8>((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    provider.SetArtTier(Wc3ArtTier::Reforged);
+    std::optional<std::vector<u8>> bytes = provider.ReadFile("units\\human\\footman\\footman.mdx");
+    return bytes ? std::move(*bytes) : std::vector<u8>{};
 }
 
 } // namespace
@@ -465,11 +462,9 @@ TEST_CASE("an animation recomputed after an edit follows the edit", "[extents]")
 // ---------------------------------------------------------------------------
 
 TEST_CASE("recomputed extents against the shipped ones", "[extents][corpus]") {
-    const fs::path root = CorpusRoot();
-    REQUIRE(fs::exists(root));
-    const fs::path footman = root / "war3.w3mod/_hd.w3mod/units/human/footman/footman.mdx";
-    REQUIRE(fs::exists(footman));
-    const std::vector<u8> bytes = ReadFile(footman);
+    const std::vector<u8> bytes = HdFootmanBytes();
+    if (bytes.empty())
+        SKIP("no Warcraft III storage");
     wem::MdxConverter converter;
     wem::Result<wem::Document> imported = converter.importFromBytes(std::span<const u8>(bytes));
     REQUIRE(imported.ok());

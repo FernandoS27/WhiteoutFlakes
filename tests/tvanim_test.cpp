@@ -1132,11 +1132,13 @@ TEST_CASE("another game's track is read as the export reads it", "[tvanim][v16]"
     const u32 stand = ClipNamed(f.Doc(), "Stand");
     for (const u32 ms : {0u, 1000u}) {
         const edit::TvValues values = f.Sample(subject, stand, ms);
-        const Vector3f* t = KeyAt(animation->translationTracks, ms);
-        const Quaternion* r = KeyAt(animation->rotationTracks, ms);
+        // Stand is the first sequence; the file's timeline need not start at 0.
+        const u32 at = file.sequences[0].intervalStart + ms;
+        const Vector3f* t = KeyAt(animation->translationTracks, at);
+        const Quaternion* r = KeyAt(animation->rotationTracks, at);
+        CAPTURE(ms, animation->translationTracks.timestamps, animation->rotationTracks.timestamps);
         REQUIRE(t != nullptr);
         REQUIRE(r != nullptr);
-        CAPTURE(ms);
         CHECK(values.translation.x == Approx(t->x));
         CHECK(values.translation.y == Approx(t->y));
         CHECK(values.angle == Approx(2.0f * std::atan2(r->z, r->w)).margin(1e-5f));

@@ -1,6 +1,6 @@
 #include "ui/force_channels.h"
 
-#include "edit/physics_forces.h"
+#include "edit/force_values.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 

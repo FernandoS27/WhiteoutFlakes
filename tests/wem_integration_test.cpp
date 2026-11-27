@@ -636,7 +636,11 @@ TEST_CASE("a World of Warcraft event is left out of an .mdx, and a Warcraft III 
     REQUIRE(written.ok());
     REQUIRE(written.model->eventObjects.size() == 1);
     CHECK(written.model->eventObjects[0].node.name == "SNDxDEAT");
-    CHECK(written.model->eventObjects[0].eventTrackTimes == std::vector<u32>{500});
+    // At 500 ms into its sequence, on the timeline the writer lays out (the
+    // first sequence at 1000 ms, `mdx_anim`).
+    REQUIRE_FALSE(written.model->sequences.empty());
+    CHECK(written.model->eventObjects[0].eventTrackTimes ==
+          std::vector<u32>{written.model->sequences[0].intervalStart + 500});
     CHECK(written.model->bones.size() == 2);
     CHECK(written.model->attachments.size() == 1);
     CHECK(written.diagnostics.byCode(wem::DiagCode::NodeKindNotCarried).size() == 1);
@@ -701,7 +705,11 @@ TEST_CASE("an .mdx is written without what editing left behind", "[wem]") {
 
     REQUIRE(written.model->eventObjects.size() == 1);
     CHECK(written.model->eventObjects[0].node.name == "SNDxDEAT");
-    CHECK(written.model->eventObjects[0].eventTrackTimes == std::vector<u32>{500});
+    // At 500 ms into its sequence, on the timeline the writer lays out (the
+    // first sequence at 1000 ms, `mdx_anim`).
+    REQUIRE_FALSE(written.model->sequences.empty());
+    CHECK(written.model->eventObjects[0].eventTrackTimes ==
+          std::vector<u32>{written.model->sequences[0].intervalStart + 500});
     // The one a helper hangs from is written as its placement, so `held`
     // keeps its parent; the other is gone, and with it its pivot.
     REQUIRE(written.model->helpers.size() == 2);
@@ -841,16 +849,18 @@ TEST_CASE("animation survives the round trip, both halves", "[wem]") {
     const auto sequences = built.source->GetSequences();
     REQUIRE(sequences.size() == source.sequences.size());
     CHECK(sequences[0].name == source.sequences[0].name);
-    CHECK(sequences[0].startMs == static_cast<i32>(source.sequences[0].intervalStart));
-    CHECK(sequences[0].endMs == static_cast<i32>(source.sequences[0].intervalEnd));
+    // Its window as long as the file's; where it starts is the writer's
+    // timeline, the first sequence at 1000 ms (`mdx_anim`).
+    CHECK(sequences[0].endMs - sequences[0].startMs ==
+          static_cast<i32>(source.sequences[0].intervalEnd - source.sequences[0].intervalStart));
 
     // The keys themselves, not just the sequence table: the bone that was keyed
     // moves, and it moves the way it was authored. The fixture keys the child
     // bone's z from 0 to 5 across the sequence.
     ClipRef clip;
     clip.sequence = 0;
-    clip.timeMs = static_cast<i32>(source.sequences[0].intervalEnd);
-    clip.elapsedMs = clip.timeMs;
+    clip.timeMs = sequences[0].endMs;
+    clip.elapsedMs = sequences[0].endMs - sequences[0].startMs;
     clip.weight = 1.0f;
     PoseRequest request;
     request.clips = std::span<const ClipRef>(&clip, 1);
@@ -998,6 +1008,9 @@ f32 PoseDelta(renderer::model::IModelSource& before, renderer::model::IModelSour
         clip.weight = 1.0f;
         PoseRequest request;
         request.clips = std::span<const ClipRef>(&clip, 1);
+        // One global clock for both: unset, a global loop runs off the
+        // sequence's absolute time, and the writer lays out its own timeline.
+        request.globalTimeMs = clip.elapsedMs;
         return source.Evaluate(request);
     };
 

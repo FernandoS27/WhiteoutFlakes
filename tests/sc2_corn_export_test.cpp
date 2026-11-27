@@ -966,10 +966,11 @@ TEST_CASE("SC2 export: the hybrid nemesis's rim glow, lightning and tentacles", 
             if (layer.fresnelOpacity <= 0.0f)
                 continue;
             ++rims;
-            // (73, 216, 218) linear, at its peak.
+            // (73, 216, 218) linear, at its peak: the layer's bias 0.1 plus its
+            // scale 0.9, the pair read as the shader reads it.
             CHECK(layer.fresnelColor.x < 0.2f);
             CHECK(layer.fresnelColor.y > 0.9f);
-            CHECK_THAT(layer.fresnelOpacity, WithinAbs(0.9, 1e-4));
+            CHECK_THAT(layer.fresnelOpacity, WithinAbs(1.0, 1e-4));
         }
     CHECK(rims == 1);
     // The ramp's 0.1 floor times the material's 3, the glow facing the camera,

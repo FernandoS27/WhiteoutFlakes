@@ -3,8 +3,11 @@ renderer w_head : Billboard {
     Diffuse = true;
     EnableRendering = true;
     Atlas = true;
+    Lit = true;
     BillboardingMode = ScreenAligned;
     Diffuse.DiffuseMap = "test_fx/texture0.dds";
     Atlas.Source = 1;
     Atlas.SubDiv = (2, 2);
+    Lit.NormalMap = "_hd.w3mod/textures/normal.dds";
+    Lit.SpecularMap = "_hd.w3mod/textures/orm.dds";
 }

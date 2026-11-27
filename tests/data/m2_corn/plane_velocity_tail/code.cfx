@@ -38,7 +38,7 @@ layer w_emitter {
         let w_accum : i32x2 = w_acc;
         let w_base : f32 = w_basecell;
         let w_lod : f32 = wow.lod(w_now);
-        let w_rate : f32 = wow.rate(10.0, 0.0) * w_lod;
+        let w_rate : f32 = max(10.0, 0.0) * w_lod;
         let w_amount : f32 = wow.emit_amount(w_rate, 1.0);
         let w_gen0 : i32x3 = generate(w_accum, w_amount, 1.0, 0.0, 1.0);
         let w_gen : i32x3 = w_gen0;
@@ -71,8 +71,6 @@ layer w_particles {
             "w_pos" : f32x3;
             "w_vel" : f32x3;
             "w_age" : f32;
-            "w_varq" : f32;
-            "w_r0" : f32;
             "w_base" : f32;
             "Enabled" : bool;
         }
@@ -86,15 +84,9 @@ layer w_particles {
         w_pos = w_origin + w_off * w_scale.xxx;
         let w_vb : f32x3 = wow.birth_dir_to_world(w_dir * (w_speed * w_scale).xxx);
         w_vel = w_vb;
-        let w_a : f32 = rand(-1.0, 1.0);
-        let w_dt : f32 = scene.dt;
-        w_age = w_a * w_dt;
-        let w_q : f32 = rand(-1.0, 1.0);
-        w_varq = w_q;
-        let w_d0 : f32 = rand(-1.0, 1.0);
-        w_r0 = w_d0;
+        w_age = 0.0;
         w_base = w_basecell;
-        self.invLife = rcp(wow.life(w_q, 0.0, 1.2));
+        self.invLife = rcp(wow.life(0.0, 0.0, 1.2));
         Enabled = true;
     }
     evolve {
@@ -102,12 +94,9 @@ layer w_particles {
             "w_pos" : f32x3;
             "w_vel" : f32x3;
             "w_age" : f32;
-            "w_varq" : f32;
-            "w_r0" : f32;
             "w_base" : f32;
             "Position" : f32x3;
             "Color" : f32x4;
-            "Size" : f32;
             "w_cell" : f32;
             "w_tcell" : f32;
             "w_color" : samplerCurve3C;
@@ -117,25 +106,21 @@ layer w_particles {
             "w_vup" : f32x3;
             "w_vnormal" : f32x3;
             "w_vsize" : f32x2;
-            "Enabled" : bool;
-            "w_senabled" : bool;
+            "Size" : f32;
             "w_tpos" : f32x3;
             "w_tup" : f32x3;
             "w_tnormal" : f32x3;
             "w_tsize" : f32x2;
-            "w_tenabled" : bool;
-            "w_stenabled" : bool;
+            "w_stsize" : f32;
         }
         let w_p : f32x3 = w_pos;
         let w_v : f32x3 = w_vel;
         let w_ag : f32 = w_age;
-        let w_vq : f32 = w_varq;
-        let w_x0 : f32 = w_r0;
         let w_dt : f32 = scene.dt;
         let w_age1 : f32 = w_ag + w_dt;
         let w_p1 : f32x3 = wow.step_pos(w_p, w_v, 0.0, 0.0, -0.8, 0.0, 0.0, 0.0);
         let w_v1 : f32x3 = wow.step_vel(w_v, 0.0, 0.0, -0.8, 0.0, 0.0, 0.0, 0.0);
-        let w_life : f32 = wow.life(w_vq, 0.0, 1.2);
+        let w_life : f32 = wow.life(0.0, 0.0, 1.2);
         let w_t : f32 = w_age1 / w_life;
         self.lifeRatio = w_t;
         w_pos = w_p1;
@@ -144,12 +129,10 @@ layer w_particles {
         let w_tc : f32 = clamp(w_t, 0.0, 1.0);
         let w_rgb : f32x3 = w_color.sample(w_tc);
         let w_al : f32 = w_alpha.sample(w_tc);
-        Color = #f32x4(w_rgb.x, w_rgb.y, w_rgb.z, w_al);
         let w_sz : f32 = 0.3;
-        let w_j : f32 = wow.size_jitter(w_x0, 0.0);
+        let w_j : f32 = 1.0;
         let w_f : f32 = 1.0;
         let w_hx : f32 = w_sz * w_j * w_f;
-        Size = w_hx;
         let w_b : f32 = w_base;
         let w_ct : f32 = wow.cell_time(w_t, 1.0);
         let w_cv : f32 = w_cells.sample(w_ct);
@@ -164,12 +147,14 @@ layer w_particles {
         let w_still : bool = w_vl2 <= 0.00000023841858;
         let w_moving : bool = w_vl2 > 0.00000023841858;
         Position = w_cp;
+        let w_cf : f32 = wow.camera_fade(w_cp);
+        let w_alf : f32 = w_al * w_cf;
+        Color = #f32x4(w_rgb.x, w_rgb.y, w_rgb.z, w_alf);
         w_vup = wow.velocity_up(w_vw);
         w_vnormal = wow.view_normal();
         let w_valong : f32 = wow.velocity_along(w_vw, w_hx);
-        w_vsize = #f32x2(w_valong, w_hx);
-        Enabled = w_moving;
-        w_senabled = w_still;
+        w_vsize = #f32x2(select(w_moving, w_valong, 0.0), select(w_moving, w_hx, 0.0));
+        Size = select(w_still, w_hx, 0.0);
         let w_tlen : f32 = min(0.5, w_age1);
         let w_tneg : f32 = 0.0 - w_tlen;
         let w_tail : f32x3 = w_vw * w_tneg.xxx;
@@ -186,12 +171,11 @@ layer w_particles {
         let w_tng : f32 = max(sqrt(dot(w_tn, w_tn)), 0.000001);
         w_tup = w_tu;
         w_tnormal = w_tn / w_tng.xxx;
-        w_tsize = #f32x2(w_tl * w_thalf, w_twl);
         let w_tpl2 : f32 = wow.plane_len2(w_tail);
         let w_tlong : bool = w_tpl2 >= 0.00077160494;
         let w_tshort : bool = w_tpl2 < 0.00077160494;
-        w_tenabled = w_tlong;
-        w_stenabled = w_tshort;
+        w_tsize = #f32x2(select(w_tlong, w_tl * w_thalf, 0.0), select(w_tlong, w_twl, 0.0));
+        w_stsize = select(w_tshort, w_hx, 0.0);
     }
     bind w_head {
         "Position" -> Position;
@@ -207,7 +191,7 @@ layer w_particles {
         "Size" -> SizeScale;
         "Color" -> Color;
         "w_cell" -> TextureID;
-        "w_senabled" -> Enabled;
+        "Enabled" -> Enabled;
     }
     bind w_tail {
         "w_tpos" -> Position;
@@ -216,13 +200,13 @@ layer w_particles {
         "w_tnormal" -> Axis1;
         "Color" -> Color;
         "w_tcell" -> TextureID;
-        "w_tenabled" -> Enabled;
+        "Enabled" -> Enabled;
     }
     bind w_stub {
         "Position" -> Position;
-        "Size" -> SizeScale;
+        "w_stsize" -> SizeScale;
         "Color" -> Color;
         "w_tcell" -> TextureID;
-        "w_stenabled" -> Enabled;
+        "Enabled" -> Enabled;
     }
 }

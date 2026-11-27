@@ -3,6 +3,7 @@
 #include "edit/anim_edits.h"
 #include "edit/anim_keys.h"
 #include "edit/auto_ik.h"
+#include "edit/edit_session.h"
 #include "edit/edit_step.h"
 #include "edit/ik_goals.h"
 #include "edit/node_edits.h"
@@ -240,6 +241,10 @@ bool NameLimb(wem::Document& document, u32 model, u32 end, u32 host, const StepS
 }
 
 } // namespace
+
+StepSink CommitTo(EditSession& session) {
+    return [&session](EditStep&& step) { session.Commit(std::move(step)); };
+}
 
 RelinkResult RelinkKeepingMotion(wem::Document& document, u32 model, u32 node, u32 parent, const StepSink& commit) {
     RelinkResult out;

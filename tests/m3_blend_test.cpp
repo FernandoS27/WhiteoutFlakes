@@ -345,11 +345,14 @@ TEST_CASE("An out-of-range clip sequence wraps rather than dropping the layer",
     const f32 inRange = Translation(EvalAt(a, {c}), 0).x;
     REQUIRE(inRange == Approx(10.0f));
 
-    for (i32 raw : {1, -1, 7}) {
+    for (i32 raw : {1, 7}) {
         c.sequence = raw;
         INFO("raw sequence " << raw);
         REQUIRE(Translation(EvalAt(a, {c}), 0).x == Approx(inRange));
     }
+    // But -1 is the bind (pose_request.h), which plays nothing.
+    c.sequence = -1;
+    CHECK(Translation(EvalAt(a, {c}), 0).x == Approx(0.0f));
 }
 
 // ---- Sub-track selection ---------------------------------------------------

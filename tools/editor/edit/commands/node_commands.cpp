@@ -6,7 +6,6 @@
 #include "edit/bone_display.h"
 
 #include "edit/create_commit.h"
-#include "edit/edit_step.h"
 #include "edit/effect_edits.h"
 #include "edit/ik_rebuild.h"
 #include "edit/node_clipboard.h"
@@ -387,8 +386,7 @@ CommandResult NodeLink(CommandContext& context, const json::Value& json) {
         f32 drift = 0.0f;
         session.BeginGroup("Link keeping the motion");
         for (usize i = 0; i < nodes.size(); ++i) {
-            const RelinkResult relink = RelinkKeepingMotion(document, model, nodes[i], into,
-                                                            [&](EditStep&& step) { session.Commit(std::move(step)); });
+            const RelinkResult relink = RelinkKeepingMotion(document, model, nodes[i], into, CommitTo(session));
             if (!relink.ok) {
                 session.EndGroup();
                 return CommandResult::Fail("'" + linked.at(i).asString() + "' was not linked: " + relink.refusal +

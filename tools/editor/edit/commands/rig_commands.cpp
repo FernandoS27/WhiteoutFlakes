@@ -6,7 +6,6 @@
 
 #include "edit/commands/command_args.h"
 #include "edit/commands/element_offer.h"
-#include "edit/edit_step.h"
 #include "edit/ik_rebuild.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
@@ -288,8 +287,7 @@ CommandResult RigRebuildIk(CommandContext& context, const json::Value& json) {
     IkRebuildOptions options;
     options.fitGoals = fit;
     session.BeginGroup("Rebuild IK limbs");
-    const IkRebuildReport report =
-        RebuildIkLimbs(document, model, chosen, options, [&](EditStep&& step) { session.Commit(std::move(step)); });
+    const IkRebuildReport report = RebuildIkLimbs(document, model, chosen, options, CommitTo(session));
     session.EndGroup();
     json::Value limbs = json::Value::array();
     for (const IkRebuiltLimb& limb : report.limbs) {

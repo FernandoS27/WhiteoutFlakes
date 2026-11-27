@@ -26,7 +26,7 @@
 #include "edit/facefx_edit.h"
 #include "edit/node_create.h"
 #include "edit/node_shapes.h"
-#include "edit/physics_forces.h"
+#include "edit/force_values.h"
 #include "edit/sc2_effect_fields.h"
 #include "edit/sc2_events.h"
 #include "export/texture_io.h"

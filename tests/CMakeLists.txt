@@ -36,15 +36,26 @@ include(Catch)
 # program (`particle_sim_test.<case>`), so `-R "^particle_sim_test\."` selects
 # the whole program: without the prefix `-R` matches case TITLES alone, and a
 # filter meant for a suite silently runs whichever cases happen to name it.
+# CornSyrup's library and its cfxlib beside the tests, before discovery starts
+# one: a test that reaches the converters loads the library at start. Copied
+# once for the whole suite, which shares one folder: a copy per test collided
+# with its neighbours' in a parallel build. The folder is the one the tests'
+# RUNTIME_OUTPUT_DIRECTORY properties below name.
+get_property(_wdx_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(_wdx_multi_config)
+    set(_wdx_test_dir "${CMAKE_BINARY_DIR}/tests$<$<NOT:$<OR:$<CONFIG:Debug>,$<CONFIG:Release>>>:/$<CONFIG>>")
+else()
+    set(_wdx_test_dir "${CMAKE_BINARY_DIR}/tests")
+endif()
+add_custom_target(wdx_test_runtime
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${_wdx_test_dir}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${cornsyrup_LIBRARY}" "${_wdx_test_dir}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${cornsyrup_CFXLIB_DIR}" "${_wdx_test_dir}/cfxlib"
+    VERBATIM)
+
 function(wdx_add_test TARGET)
     add_executable(${TARGET} ${ARGN})
-    # CornSyrup's library and its cfxlib beside the test, before discovery
-    # starts it: a test that reaches the converters loads the library at start.
-    add_custom_command(TARGET ${TARGET} PRE_LINK
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${TARGET}>"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${cornsyrup_LIBRARY}" "$<TARGET_FILE_DIR:${TARGET}>"
-        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${cornsyrup_CFXLIB_DIR}" "$<TARGET_FILE_DIR:${TARGET}>/cfxlib"
-        VERBATIM)
+    add_dependencies(${TARGET} wdx_test_runtime)
     set_target_properties(${TARGET} PROPERTIES
         CXX_STANDARD          20
         CXX_STANDARD_REQUIRED ON
@@ -241,6 +252,10 @@ wdx_add_test(node_pick_test node_pick_test.cpp
 wdx_add_edit_test(node_shapes_test node_shapes_test.cpp
                   "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/node_pick.cpp")
 wdx_add_edit_test(bone_display_test bone_display_test.cpp)
+# A force field's body is the Physics wire's, which reads the bake's
+# (export/pose_stage_physics); so is the profile masks' below.
+target_link_libraries(node_shapes_test PRIVATE WhiteoutFlakesConvert)
+target_link_libraries(bone_display_test PRIVATE WhiteoutFlakesConvert)
 # G11 — the Materials workspace (EDIT_MODE_MATERIALS_DESIGN.md §14): make, copy,
 # name and delete materials and textures, each undone to byte-identical
 # reflection, and every value read back where the exporter writes it.
@@ -552,6 +567,7 @@ wdx_add_edit_test(camera_animate_test camera_animate_test.cpp)
 # map, the derive, the journal entry and the selections; the node trees'
 # filter; the PopcornFX and particle emitter 1 gizmos.
 wdx_add_edit_test(profile_mask_test profile_mask_test.cpp)
+target_link_libraries(profile_mask_test PRIVATE WhiteoutFlakesConvert)
 # The Workshop's Track Sets: the sets, their tracks, the clips that play them.
 wdx_add_edit_test(track_set_edits_test track_set_edits_test.cpp)
 # A6 — animations: New, Duplicate, Delete and each field through the journal,

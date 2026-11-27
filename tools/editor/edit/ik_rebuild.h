@@ -26,10 +26,14 @@ namespace whiteout::flakes::edit {
 namespace wem = ::whiteout::models::wem;
 
 struct EditStep; // edit_step.h
+class EditSession; // edit_session.h
 
 /// Where each step of a rebuild goes: committed to a session's journal, or,
 /// unset, nowhere (entering Edit Mode, before there is a journal).
 using StepSink = std::function<void(EditStep&&)>;
+/// A sink committing to @p session, so that a caller need not see every kind
+/// of edit a step holds.
+StepSink CommitTo(EditSession& session);
 
 /// What a relink keeping the motion did.
 struct RelinkResult {

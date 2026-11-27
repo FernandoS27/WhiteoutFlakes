@@ -921,10 +921,8 @@ private:
             renderers_.Line("Atlas.SubDiv = (" + std::to_string(s.columns) + ", " + std::to_string(s.rows) + ");");
         }
         if (lit) {
-            Generated(CornGeneratedTexture::LitOrm);
-            renderers_.Line("Lit.NormalMap = \"Textures/normal.blp\";");
-            renderers_.Line("Lit.SpecularMap = \"" + e_.generatedFolder + "/" +
-                            CornGeneratedName(CornGeneratedTexture::LitOrm) + "\";");
+            renderers_.Line(std::string("Lit.NormalMap = \"") + kWc3LitNormalMap + "\";");
+            renderers_.Line(std::string("Lit.SpecularMap = \"") + kWc3LitOrmMap + "\";");
         }
         if (s.softness > 0.0f)
             renderers_.Line("SoftParticles.SoftnessDistance = " + F(s.softness) + ";");

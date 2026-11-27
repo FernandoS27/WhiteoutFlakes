@@ -110,42 +110,29 @@ fs::path TempTree() {
         t.setSrgb(false);
         return t;
     }
-    if (const f32 gain = D3AlphaLutGain(which); gain > 0.0f) {
-        // `min(1, pow(min(1, g·alpha), 10·ch6))` (`d3_particle.slang`): the
-        // chain's gain clamped as the ROP clamps it, then the tail. The cursor
-        // is channel 6 on rows `y / 255`, row 0 no tail at all, as the
-        // shader's `erode > 0` test leaves it. The alpha is the quad's whole,
-        // the writer's colour alpha folded in (D3_CORN_EXPORT_DESIGN.md §7).
-        // Texel x is alpha x/255, so a clear texel reads exactly 0 however
-        // steep the gain.
-        constexpr u32 kSize = 256;
-        tx::Texture t = tx::Texture::create2D(tx::PixelFormat::RGBA8, kSize, kSize, 1);
-        const std::span<u8> px = t.data();
-        for (u32 y = 0; y < kSize; ++y) {
-            const f32 exponent = 10.0f * static_cast<f32>(y) / 255.0f;
-            for (u32 x = 0; x < kSize; ++x) {
-                const f32 u = std::min(1.0f, gain * static_cast<f32>(x) / static_cast<f32>(kSize - 1));
-                const f32 a = y == 0 ? u : std::min(1.0f, std::pow(u, exponent));
-                const u8 value = static_cast<u8>(std::lround(a * 255.0f));
-                u8* p = px.data() + (static_cast<std::size_t>(y) * kSize + x) * 4;
-                p[0] = value;
-                p[1] = value;
-                p[2] = value;
-                p[3] = 255;
-            }
-        }
-        t.setSrgb(false);
-        return t;
-    }
-    // An ORM of no occlusion, full roughness and no metal: Warcraft III's lit
-    // particle reads roughness and metal from G and B.
-    tx::Texture t = tx::Texture::create2D(tx::PixelFormat::RGBA8, 4, 4, 1);
+    // `min(1, pow(min(1, g·alpha), 10·ch6))` (`d3_particle.slang`): the
+    // chain's gain clamped as the ROP clamps it, then the tail. The cursor
+    // is channel 6 on rows `y / 255`, row 0 no tail at all, as the
+    // shader's `erode > 0` test leaves it. The alpha is the quad's whole,
+    // the writer's colour alpha folded in (D3_CORN_EXPORT_DESIGN.md §7).
+    // Texel x is alpha x/255, so a clear texel reads exactly 0 however
+    // steep the gain.
+    const f32 gain = D3AlphaLutGain(which);
+    constexpr u32 kSize = 256;
+    tx::Texture t = tx::Texture::create2D(tx::PixelFormat::RGBA8, kSize, kSize, 1);
     const std::span<u8> px = t.data();
-    for (std::size_t i = 0; i + 3 < px.size(); i += 4) {
-        px[i + 0] = 255;
-        px[i + 1] = 255;
-        px[i + 2] = 0;
-        px[i + 3] = 0;
+    for (u32 y = 0; y < kSize; ++y) {
+        const f32 exponent = 10.0f * static_cast<f32>(y) / 255.0f;
+        for (u32 x = 0; x < kSize; ++x) {
+            const f32 u = std::min(1.0f, gain * static_cast<f32>(x) / static_cast<f32>(kSize - 1));
+            const f32 a = y == 0 ? u : std::min(1.0f, std::pow(u, exponent));
+            const u8 value = static_cast<u8>(std::lround(a * 255.0f));
+            u8* p = px.data() + (static_cast<std::size_t>(y) * kSize + x) * 4;
+            p[0] = value;
+            p[1] = value;
+            p[2] = value;
+            p[3] = 255;
+        }
     }
     t.setSrgb(false);
     return t;

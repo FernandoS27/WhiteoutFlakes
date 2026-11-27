@@ -115,7 +115,8 @@ std::optional<wem::RigDirections> TwinOf(const std::vector<u8>& bytes) {
 struct Posed {
     u32 vertices = 0;
     u32 overrides = 0;
-    u32 mapped = 0;   ///< Nodes the feed could reach: not billboarded.
+    u32 mapped = 0;   ///< Nodes the feed could reach: numbered by the file, not billboarded.
+    std::vector<std::string> unfed; ///< Of those, the ones the renderer has no node for.
     f32 worst = 0;    ///< Renderer against WEM, as a share of the model.
     f32 furthest = 0; ///< The largest distance a vertex was posed, in units.
     /// Q7: the geosets the armed mode hides, and every node their vertices are
@@ -175,8 +176,13 @@ Posed PoseBothWays(const std::vector<u8>& bytes, const wem::RigDirections& twin,
     for (u32 n = 0; n < model.nodes.size(); ++n) {
         const u32 id = n < map.nodeObjectId.size() ? map.nodeObjectId[n] : wem::kInvalidIndex;
         targets[n] = id == wem::kInvalidIndex ? -1 : hierarchy.ObjectIdToNodeIndex(static_cast<i32>(id));
-        if (!edit::Billboarded(model.nodes, n))
+        // A node the file numbers no object (a camera, the FaceFX actor) has
+        // no renderer node for the feed to reach.
+        if (id != wem::kInvalidIndex && !edit::Billboarded(model.nodes, n)) {
             ++out.mapped;
+            if (targets[n] < 0)
+                out.unfed.push_back(model.nodes.nodes[n].name + " (" + wem::ToString(model.nodes.nodes[n].kind) + ")");
+        }
     }
     const std::vector<NodeOverride> overrides = edit::MdxPoseOverrides(doc, m, pose, targets);
     out.overrides = static_cast<u32>(overrides.size());
@@ -315,6 +321,8 @@ TEST_CASE("the renderer skins the repose the way WEM does", "[repose][mesh][corp
                     optimize ? "on" : "off", posed.vertices, posed.overrides, posed.mapped,
                     static_cast<double>(posed.furthest), static_cast<double>(posed.worst));
         // Every node the feed can reach is mapped onto the actor...
+        for (const std::string& name : posed.unfed)
+            UNSCOPED_INFO("no renderer node for " << name);
         CHECK(posed.overrides == posed.mapped);
         // ...the pose moved the mesh, so the comparison is not of two rests...
         CHECK(posed.furthest > 1.0f);

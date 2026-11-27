@@ -663,19 +663,22 @@ TEST_CASE("a marked node is drawn at weight, in its state colour and no other") 
     std::vector<edit::NodeBodyEdge> litEdges;
     edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, lit, &litEdges, cameras);
     const std::vector<renderer::OverlayVertex>& strokes = lit.Strokes(renderer::OverlayDepth::Front);
-    CHECK(lit.Occluded().empty());
     REQUIRE_FALSE(strokes.empty());
     CHECK(strokes.size() % 6 == 0);
+    // A hardware line under each stroke, so a body that runs far past its node
+    // still shows where the stroke thins below a pixel; in the same colour.
+    CHECK(lit.Occluded().size() >= strokes.size() / 3);
     const u32 chosen =
         edit::NodeStateColorRgba(tree.nodes[3], edit::NodeEmphasis::Near, true, false);
     const auto ch = [chosen](i32 shift) {
         return static_cast<f32>((chosen >> shift) & 0xFFu) / 255.0f;
     };
-    for (const renderer::OverlayVertex& v : strokes) {
-        CHECK(std::abs(v.color.x - ch(0)) < 0.01f);
-        CHECK(std::abs(v.color.y - ch(8)) < 0.01f);
-        CHECK(std::abs(v.color.z - ch(16)) < 0.01f);
-    }
+    for (const auto* list : {&strokes, &lit.Occluded()})
+        for (const renderer::OverlayVertex& v : *list) {
+            CHECK(std::abs(v.color.x - ch(0)) < 0.01f);
+            CHECK(std::abs(v.color.y - ch(8)) < 0.01f);
+            CHECK(std::abs(v.color.z - ch(16)) < 0.01f);
+        }
     // As wide as it says, in the frame's own pixels: the first triangle's two
     // corners at one end are the width apart.
     CHECK((strokes[1].position - strokes[0].position).length() ==
