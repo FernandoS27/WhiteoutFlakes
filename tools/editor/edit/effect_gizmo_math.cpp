@@ -1492,7 +1492,7 @@ Sc2Body Sc2RibbonBody(const wem::Sc2RibbonEmitterPayload& r, const Basis& b, f32
     return out;
 }
 
-Sc2Body Sc2SplineRibbonBody(const wem::Sc2RibbonEmitterPayload& r, const Basis& b, const Basis& end, f32 unit,
+Sc2Body Sc2SplineRibbonBody(const wem::Sc2RibbonEmitterPayload& r, const Basis& b, const Basis* end, f32 unit,
                             f32 marker) {
     Sc2Body out;
     if (r.splinePoints.empty())
@@ -1505,26 +1505,42 @@ Sc2Body Sc2SplineRibbonBody(const wem::Sc2RibbonEmitterPayload& r, const Basis& 
     const auto at = [&](const Basis& frame, const Vector3f& v) {
         return frame.origin + (frame.x * v.x + frame.y * v.y + frame.z * v.z) * unit;
     };
+    const auto mark = [&](const Vector3f& p) {
+        for (const Vector3f& axis : {b.x, b.y, b.z})
+            out.lines.push_back({p - axis * (marker * 0.5f), p + axis * (marker * 0.5f)});
+    };
+    // An end's velocity, out to its control point; its head no longer than a
+    // marker and a half, so a long tangent stays a line with a tip.
+    const auto velocity = [&](const Vector3f& from, const Vector3f& to) {
+        const Vector3f d = to - from;
+        const f32 length = d.length();
+        if (length <= 1e-6f)
+            return;
+        const Vector3f dir = d * (1.0f / length);
+        const f32 head = std::min(length * 0.25f, marker * 1.5f);
+        Vector3f side = cross(dir, std::abs(dir.z) < 0.9f ? Vector3f{0, 0, 1} : Vector3f{1, 0, 0});
+        side = Unit(side) * (head * 0.5f);
+        out.lines.push_back({from, to});
+        out.lines.push_back({to - dir * head + side, to, to - dir * head - side});
+    };
     // RIBBON_RE §3.4's points: the start and its tangent in the emitter's frame,
     // the end tangent and the end in the end bone's.
-    const Vector3f c[4] = {
-        at(b, point.emissionOffset),
-        at(b, vs::MulVecMat3(point.emissionVector, rib) * point.velocityBaseFactor.initValue),
-        at(end, vs::MulVecMat3(point.endTangent, srib) * point.velocityEndFactor.initValue),
-        at(end, vs::MulVecMat3(point.endOffset, srib)),
-    };
+    const Vector3f c0 = at(b, point.emissionOffset);
+    const Vector3f c1 = at(b, vs::MulVecMat3(point.emissionVector, rib) * point.velocityBaseFactor.initValue);
+    mark(c0);
+    velocity(c0, c1);
+    if (!end)
+        return out;
+    const Vector3f c2 = at(*end, vs::MulVecMat3(point.endTangent, srib) * point.velocityEndFactor.initValue);
+    const Vector3f c3 = at(*end, vs::MulVecMat3(point.endOffset, srib));
     std::vector<Vector3f> curve;
     for (int i = 0; i <= 32; ++i) {
         const f32 t = static_cast<f32>(i) / 32.0f, m = 1.0f - t;
-        curve.push_back(c[0] * (m * m * m) + c[1] * (3.0f * t * m * m) + c[2] * (3.0f * t * t * m) +
-                        c[3] * (t * t * t));
+        curve.push_back(c0 * (m * m * m) + c1 * (3.0f * t * m * m) + c2 * (3.0f * t * t * m) + c3 * (t * t * t));
     }
     out.lines.push_back(std::move(curve));
-    for (const Vector3f& p : c)
-        for (const Vector3f& axis : {b.x, b.y, b.z})
-            out.lines.push_back({p - axis * (marker * 0.5f), p + axis * (marker * 0.5f)});
-    out.dashed.push_back({c[0], c[1]});
-    out.dashed.push_back({c[3], c[2]});
+    mark(c3);
+    velocity(c3, c2);
     return out;
 }
 

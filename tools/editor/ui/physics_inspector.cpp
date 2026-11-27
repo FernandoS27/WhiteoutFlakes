@@ -1013,9 +1013,12 @@ void PhysicsInspector::BuildForce(edit::EditSession& session, u32 node) {
         std::snprintf(text, sizeof text, T("physics.force.in_g"), static_cast<double>(field.strength / g));
         ImGui::TextDisabled("%s", text);
     }
-    const auto size = [&](const char* key, f32 wem::ForceFieldPayload::* member) {
-        ImGui::DragFloat(Id(key).c_str(), &(field.*member), std::max(field.*member * 0.01f, 0.01f), 0.0f, 1.0e9f,
-                         "%.4g");
+    // A height and a length whole, as the Art Tools' spinners show them: the
+    // record keeps half of each.
+    const auto size = [&](const char* key, f32 wem::ForceFieldPayload::* member, f32 shown = 1.0f) {
+        f32 whole = field.*member * shown;
+        if (ImGui::DragFloat(Id(key).c_str(), &whole, std::max(whole * 0.01f, 0.01f), 0.0f, 1.0e9f, "%.4g"))
+            field.*member = whole / shown;
         if (settled()) {
             const f32 now = field.*member;
             changeAll([member, now](wem::ForceFieldPayload& each) { each.*member = now; });
@@ -1024,12 +1027,12 @@ void PhysicsInspector::BuildForce(edit::EditSession& session, u32 node) {
     switch (field.volume) {
     case wem::ForceVolume::Box:
         size("physics.force.width", &wem::ForceFieldPayload::width);
-        size("physics.force.length", &wem::ForceFieldPayload::length);
-        size("physics.force.height", &wem::ForceFieldPayload::height);
+        size("physics.force.length", &wem::ForceFieldPayload::length, 2.0f);
+        size("physics.force.height", &wem::ForceFieldPayload::height, 2.0f);
         break;
     case wem::ForceVolume::Cylinder:
         size("physics.force.radius", &wem::ForceFieldPayload::width);
-        size("physics.force.height", &wem::ForceFieldPayload::height);
+        size("physics.force.height", &wem::ForceFieldPayload::height, 2.0f);
         if (ImGui::IsItemHovered())
             ui::Tooltip(T("physics.force.cylinder_height.tip"));
         break;
@@ -1072,6 +1075,12 @@ void PhysicsInspector::BuildForce(edit::EditSession& session, u32 node) {
             each.channels = on ? each.channels | (1u << bit) : each.channels & ~(1u << bit);
         });
     }
+    ImGui::PushItemWidth(-kLabelWidth);
+    if (u32 channels = field.channels; ui::WorldProfileCombo(channels)) {
+        const u32 world = channels & 0xFFFF0000u;
+        changeAll([world](wem::ForceFieldPayload& each) { each.channels = (each.channels & 0xFFFFu) | world; });
+    }
+    ImGui::PopItemWidth();
     // What it reaches, and a way to pick them.
     const std::vector<u32> bodies = edit::BodiesPushedBy(model, field);
     if (bodies.empty()) {

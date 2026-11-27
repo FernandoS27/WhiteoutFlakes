@@ -289,20 +289,22 @@ void EffectOverlay::Build() {
     BuildLenses(*session, effect, stageNode, frame, overlay, *actor);
     // The fields the stage brought, and its own wind and blast (X9, D§11.3),
     // drawn as Physics draws a field: the brought ones in its field colour,
-    // the stage's in its world colour.
+    // the stage's in its world colour. A field shown is drawn as Nodes draws it.
+    const wem::NodeTree& staged = stage->document.models[0].nodes;
+    const edit::wire::Sink sink = [&](const Vector3f& a, const Vector3f& b, u32 rgba) {
+        overlay.AddLine(a, b, Vector4f{static_cast<f32>(rgba & 0xFFu) / 255.0f,
+                                       static_cast<f32>((rgba >> 8) & 0xFFu) / 255.0f,
+                                       static_cast<f32>((rgba >> 16) & 0xFFu) / 255.0f, 1.0f});
+    };
+    const auto draw = [&](u32 node, u32 rgba) {
+        if (node >= staged.size() || node >= pose.frame.size())
+            return;
+        if (const auto* field = std::get_if<wem::ForceFieldPayload>(&staged.nodes[node].payload))
+            edit::wire::Field(sink, *field, field->transform * pose.frame[node] * toRender, rgba);
+    };
+    if (kind == wem::NodeKind::ForceField)
+        draw(stageNode, edit::wire::kField);
     if (kind == wem::NodeKind::Sc2ParticleEmitter || kind == wem::NodeKind::Sc2RibbonEmitter) {
-        const wem::NodeTree& staged = stage->document.models[0].nodes;
-        const edit::wire::Sink sink = [&](const Vector3f& a, const Vector3f& b, u32 rgba) {
-            overlay.AddLine(a, b, Vector4f{static_cast<f32>(rgba & 0xFFu) / 255.0f,
-                                           static_cast<f32>((rgba >> 8) & 0xFFu) / 255.0f,
-                                           static_cast<f32>((rgba >> 16) & 0xFFu) / 255.0f, 1.0f});
-        };
-        const auto draw = [&](u32 node, u32 rgba) {
-            if (node >= staged.size() || node >= pose.frame.size())
-                return;
-            if (const auto* field = std::get_if<wem::ForceFieldPayload>(&staged.nodes[node].payload))
-                edit::wire::Field(sink, *field, pose.frame[node] * toRender, rgba);
-        };
         for (const edit::StageDocument::Emitter& f : stage->fields)
             draw(f.stage, edit::wire::kField);
         draw(stage->blast, edit::wire::kWorld);

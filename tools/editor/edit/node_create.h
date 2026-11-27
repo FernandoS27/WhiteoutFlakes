@@ -24,6 +24,7 @@
 
 #include <span>
 #include <string>
+#include <vector>
 
 namespace whiteout::models::wem {
 struct Model; // model.h
@@ -174,6 +175,10 @@ void SeedHitTestShape(NodeDraft& draft, wem::native::M3HitTestShapeType shape);
 /// Whether the draft's shape stands centred on its node, as every StarCraft II
 /// one does: a height of h then makes it 2h tall.
 bool CentredOnNode(const NodeDraft& draft);
+/// A spline ribbon draft's curve to `draft.end` as the node will draw it once
+/// its end point is made, with both ends' velocity arrows: lines in model
+/// space. None for any other draft.
+std::vector<std::vector<Vector3f>> SplineDraftLines(const NodeDraft& draft);
 
 /// Whether a node of @p tool is always a root: a camera, whose file gives it
 /// no parent — the exporter writes its local translation as its position —

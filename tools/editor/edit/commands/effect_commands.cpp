@@ -1066,7 +1066,8 @@ void RegisterEffectCommands(CommandRegistry& r) {
           "divisions, size_middle, size_end, size_mid_time, twist_end, yaw_amplitude, yaw_frequency, "
           "pitch_amplitude, pitch_frequency, overlay (the waves' phase), noise_amplitude, noise_edge, and a spline's "
           "emission_offset_x/y/z, emission_vector_x/y/z, end_tangent_x/y/z, end_offset_x/y/z, velocity_base_factor, "
-          "velocity_end_factor, spline_yaw_amplitude, spline_pitch_amplitude; a force field: strength, width, "
+          "velocity_end_factor, end_yaw, end_pitch (degrees), spline_yaw_amplitude, spline_pitch_amplitude; a force "
+          "field: strength, width, "
           "height, length; a vertex warp: radius, height, "
           "strength, warp_angular, warp_axial, warp_radial. A keyed field is refused: effect_scale_track or "
           "effect_offset_track edits it.",

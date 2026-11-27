@@ -1680,10 +1680,12 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
                                  Sc2RibbonBody(*ribbon, BasisOf(here.frame), FrameUnit(here.frame), unit * 0.8f),
                                  unit * 0.12f);
                 } else {
+                    // A draft's end point is made with it: Create draws that curve.
                     const u32 end = ribbon->splinePoints.front().node;
-                    const Matrix44f& endFrame = end < count ? frames[end].frame : here.frame;
+                    const std::optional<Basis> endBasis =
+                        end < count ? std::optional<Basis>(BasisOf(frames[end].frame)) : std::nullopt;
                     Sc2BodyLines(Weighted(body, here, cameras),
-                                 Sc2SplineRibbonBody(*ribbon, BasisOf(here.frame), BasisOf(endFrame),
+                                 Sc2SplineRibbonBody(*ribbon, BasisOf(here.frame), endBasis ? &*endBasis : nullptr,
                                                      FrameUnit(here.frame), unit * 0.2f),
                                  unit * 0.12f);
                 }

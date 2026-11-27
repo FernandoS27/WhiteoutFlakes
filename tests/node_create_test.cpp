@@ -24,6 +24,7 @@
 #include "edit/edit_step.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
+#include "edit/physics_forces.h"
 
 #include <whiteout/models/m3/structures.h>
 #include <whiteout/models/wem/converters.h>
@@ -32,6 +33,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -1475,4 +1477,127 @@ TEST_CASE("a hit test drawn by steps exports where it was drawn, at its size", "
         CheckClose(tree.worldBind(i).translation, Vector3f{13, 6, 0});
     }
     CHECK(found);
+}
+
+TEST_CASE("a spline ribbon is made as the Art Tools make one: an arch up to its end point", "[edit][create][tool]") {
+    wem::Document document = DocumentWith(BuildTree());
+    document.declare(wem::ProfileId::Sc2);
+    document.defaultProfile = wem::ProfileId::Sc2;
+    edit::EditSession session(std::move(document), wem::ProfileId::Sc2);
+    edit::NodeDraft draft = edit::BeginDraft(edit::CreateTool::Sc2SplineRibbon, *session.Nodes(), wem::kInvalidNode,
+                                             "Bolt", wem::ProfileId::Sc2);
+
+    // Both ends leave straight up at the Art Tools' speed 100, the factors at
+    // 1 and the norms one over the speed, as every shipped SRIB holds them.
+    const auto& seeded = std::get<wem::Sc2RibbonEmitterPayload>(draft.node.payload);
+    REQUIRE(seeded.splinePoints.size() == 1);
+    const wem::Sc2RibbonSplinePoint& point = seeded.splinePoints[0];
+    CheckClose(point.emissionVector, Vector3f{0, 0, 1});
+    CheckClose(point.endTangent, Vector3f{0, 0, 1});
+    CHECK(point.velocityBaseFactor.initValue == 1.0f);
+    CHECK(point.velocityEndFactor.initValue == 1.0f);
+    CHECK(point.emissionVectorNormFactor == Catch::Approx(0.01f));
+    CHECK(point.velocityNormFactor == Catch::Approx(0.01f));
+    CHECK(seeded.cullMethod == wem::Sc2RibbonCull::Length); // Infinite
+
+    // Placed, and the end under the pointer: Create draws the arch it will be.
+    REQUIRE(edit::AimDraft(draft, *session.Nodes(), FromAbove(0, 0), 0.0f));
+    REQUIRE_FALSE(edit::AdvanceDraft(draft, FromAbove(0, 0)));
+    REQUIRE(edit::AimDraft(draft, *session.Nodes(), FromAbove(4, 0), 0.0f));
+    CheckClose(draft.end, Vector3f{4, 0, 0});
+    const std::vector<std::vector<Vector3f>> lines = edit::SplineDraftLines(draft);
+    const auto curve = std::find_if(lines.begin(), lines.end(), [](const auto& l) { return l.size() == 33; });
+    REQUIRE(curve != lines.end());
+    CheckClose(curve->front(), Vector3f{0, 0, 0});
+    CheckClose(curve->back(), Vector3f{4, 0, 0});
+    // B(1/2) = (C0 + 3 C1 + 3 C2 + C3) / 8: three quarters of the speed up.
+    CheckClose((*curve)[16], Vector3f{2, 0, 0.75f});
+    REQUIRE(edit::AdvanceDraft(draft, FromAbove(4, 0)));
+
+    const u32 made = edit::CommitCreated(session, draft, "Add Spline Ribbon");
+    REQUIRE(made != wem::kInvalidNode);
+    const wem::NodeTree& tree = *session.Nodes();
+    const u32 end = std::get<wem::Sc2RibbonEmitterPayload>(tree.nodes[made].payload).splinePoints[0].node;
+    REQUIRE(end < tree.size());
+    CHECK(tree.nodes[end].name == "Bolt.EndPoint");
+    CheckClose(tree.worldBind(end).translation, Vector3f{4, 0, 0});
+
+    // Written as the Art Tools write it, and the norms follow a tangent edited.
+    auto& ribbon = std::get<wem::Sc2RibbonEmitterPayload>(session.Nodes()->nodes[made].payload);
+    ribbon.splinePoints[0].endTangent = {0, 0, 2};
+    const wem::Result<m3::Model> written = wem::M3Converter{}.toM3(session.Document(), wem::ProfileId::Sc2);
+    REQUIRE(written.ok());
+    REQUIRE(written.value->ribbonEmitters.size() == 1);
+    REQUIRE(written.value->ribbonEmitters[0].splineRibbons.size() == 1);
+    const m3::SplineRibbon& srib = written.value->ribbonEmitters[0].splineRibbons[0];
+    CheckClose(srib.emissionVector, Vector3f{0, 0, 1});
+    CheckClose(srib.endTangent, Vector3f{0, 0, 2});
+    CheckClose(srib.endOffset, Vector3f{0, 0, 0});
+    CHECK(srib.emissionVectorNormFactor == Catch::Approx(0.01f));
+    CHECK(srib.velocityNormFactor == Catch::Approx(0.005f));
+    CHECK(srib.velocityBaseFactor.initValue == 1.0f);
+
+    // Read back, it bends to the same end point.
+    const wem::Result<wem::Document> back = wem::M3Converter{}.fromM3(*written.value, wem::ProfileId::Sc2);
+    REQUIRE(back.ok());
+    const wem::NodeTree& read = back.value->models[0].nodes;
+    bool found = false;
+    for (u32 i = 0; i < read.size(); ++i) {
+        const auto* r = std::get_if<wem::Sc2RibbonEmitterPayload>(&read.nodes[i].payload);
+        if (!r || r->splinePoints.empty())
+            continue;
+        found = true;
+        REQUIRE(r->splinePoints[0].node < read.size());
+        CheckClose(read.worldBind(r->splinePoints[0].node).translation, Vector3f{4, 0, 0});
+    }
+    CHECK(found);
+}
+
+TEST_CASE("a force field is made, shaped and exported as the Art Tools' SC2Force", "[edit][create][tool]") {
+    wem::Document document = DocumentWith(BuildTree());
+    document.declare(wem::ProfileId::Sc2);
+    document.defaultProfile = wem::ProfileId::Sc2;
+    edit::EditSession session(std::move(document), wem::ProfileId::Sc2);
+    const edit::NodeDraft draft =
+        edit::BeginDraft(edit::CreateTool::ForceField, *session.Nodes(), wem::kInvalidNode, {}, wem::ProfileId::Sc2);
+    const u32 made = edit::CommitCreated(session, draft, "Add Force Field");
+    REQUIRE(made != wem::kInvalidNode);
+    const auto exported = [&] {
+        const wem::Result<m3::Model> written = wem::M3Converter{}.toM3(session.Document(), wem::ProfileId::Sc2);
+        REQUIRE(written.ok());
+        REQUIRE(written.value->forces.size() == 1);
+        return written.value->forces[0];
+    };
+
+    // Max's helper as made -- Radial, a sphere of 10, 10 high and 10 long,
+    // pushing 1000 on Local 1, particles and bodies -- through the exporter:
+    // x0.01, a height and a length halved (`ExportForceField`).
+    m3::Force record = exported();
+    CHECK(record.forceType == m3::ForceType::Radial);
+    CHECK(record.forceShape == m3::ForceShape::Sphere);
+    CHECK(record.strength.initValue == Catch::Approx(10.0f));
+    CHECK(record.width.initValue == Catch::Approx(0.1f));
+    CHECK(record.height.initValue == Catch::Approx(0.05f));
+    CHECK(record.length.initValue == Catch::Approx(0.05f));
+    CHECK(static_cast<u32>(record.flags) == 0x18u);
+    CHECK(record.localChannels == 0x1u);
+
+    // A World profile sets the World channels and keeps the Local ones.
+    CHECK(edit::WithWorldProfile(0x00170001u, 0) == 0x00C10001u);
+    CHECK(edit::WorldProfileOf(0x00C10001u) == 0);
+    CHECK(edit::WorldProfileOf(0x00010001u) == -1);
+
+    // Unbounded, it is written with the Art Tools' sizes: 100000 Max units,
+    // a cone's angle past 180 degrees.
+    auto& live = std::get<wem::ForceFieldPayload>(session.Nodes()->nodes[made].payload);
+    live.unbounded = true;
+    record = exported();
+    CHECK(static_cast<u32>(record.flags) == 0x1Cu);
+    CHECK(record.width.initValue == Catch::Approx(1000.0f));
+    CHECK(record.height.initValue == Catch::Approx(500.0f));
+    CHECK(record.length.initValue == Catch::Approx(100000.0f));
+    live.volume = wem::ForceVolume::Cone;
+    CHECK(exported().height.initValue == Catch::Approx(-1.0f));
+    // Its own sizes stay on the node.
+    CHECK(live.width == Catch::Approx(0.1f));
 }

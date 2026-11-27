@@ -173,11 +173,16 @@ void Arrow(const Sink& sink, const Vector3f& a, const Vector3f& b, u32 rgba) {
 }
 
 void Field(const Sink& sink, const wem::ForceFieldPayload& field, const Matrix44f& frame, u32 rgba) {
+    // As the Art Tools' helper draws itself (`CStar2ForceField::Display`): the
+    // volume the game tests, in the field's frame, and a Directional field's
+    // arrow up +Z. Max's sizes are these x100; a height and a length are half.
     const Vector3f o = Origin(frame);
     const Vector3f u = Row(frame, 0).normalized(), v = Row(frame, 1).normalized(), z = Row(frame, 2).normalized();
     const f32 s = ScaleOf(frame);
     const f32 w = std::max(field.width * s, 1e-3f);
-    f32 reach = w;
+    const auto around = [&](f32 polar, f32 azimuth) {
+        return o + (u * std::cos(azimuth) + v * std::sin(azimuth)) * (w * std::sin(polar)) + z * (w * std::cos(polar));
+    };
     switch (field.volume) {
     case wem::ForceVolume::Sphere:
         Circle(sink, o, u, v, w, rgba);
@@ -185,26 +190,43 @@ void Field(const Sink& sink, const wem::ForceFieldPayload& field, const Matrix44
         Circle(sink, o, v, z, w, rgba);
         break;
     case wem::ForceVolume::Hemisphere:
+        // Its dome over +Z, where the game finds what it pushes.
         Circle(sink, o, u, v, w, rgba);
         Circle(sink, o, u, z, w, rgba, 0.0f, kPi);
         Circle(sink, o, v, z, w, rgba, 0.0f, kPi);
         break;
     case wem::ForceVolume::Cone: {
+        // The Art Tools' ConeDome: a cap of the radius, out to the half angle
+        // from +Z, in three rings and twelve meridians, each joined to the tip.
+        constexpr u32 kMeridians = 12, kRings = 3, kArcSteps = 4;
         const f32 angle = ConeAngle(field);
-        const Vector3f rim = o + z * (w * std::cos(angle));
-        const f32 wide = w * std::sin(angle);
-        Circle(sink, rim, u, v, wide, rgba);
-        for (const Vector3f& side : {u, v, u * -1.0f, v * -1.0f})
-            sink(o, rim + side * wide, rgba);
+        for (u32 r = 1; r <= kRings; ++r) {
+            const f32 polar = angle * static_cast<f32>(r) / static_cast<f32>(kRings);
+            Circle(sink, o + z * (w * std::cos(polar)), u, v, w * std::sin(polar), rgba);
+        }
+        for (u32 m = 0; m < kMeridians; ++m) {
+            const f32 azimuth = 2.0f * kPi * static_cast<f32>(m) / static_cast<f32>(kMeridians);
+            Vector3f last = around(0.0f, azimuth);
+            for (u32 k = 1; k <= kRings * kArcSteps; ++k) {
+                const Vector3f at = around(angle * static_cast<f32>(k) / static_cast<f32>(kRings * kArcSteps), azimuth);
+                sink(last, at, rgba);
+                last = at;
+            }
+            sink(o, last, rgba);
+        }
         break;
     }
     case wem::ForceVolume::Cylinder: {
+        // Its height either way of its middle.
+        constexpr u32 kSides = 12;
         const Vector3f h = z * (field.height * s);
         Circle(sink, o + h, u, v, w, rgba);
         Circle(sink, o - h, u, v, w, rgba);
-        for (const Vector3f& side : {u, v, u * -1.0f, v * -1.0f})
-            sink(o - h + side * w, o + h + side * w, rgba);
-        reach = std::max(w, field.height * s);
+        for (u32 k = 0; k < kSides; ++k) {
+            const f32 a = 2.0f * kPi * static_cast<f32>(k) / static_cast<f32>(kSides);
+            const Vector3f side = (u * std::cos(a) + v * std::sin(a)) * w;
+            sink(o - h + side, o + h + side, rgba);
+        }
         break;
     }
     case wem::ForceVolume::Box: {
@@ -218,31 +240,33 @@ void Field(const Sink& sink, const wem::ForceFieldPayload& field, const Matrix44
             for (const u32 bit : {1u, 2u, 4u})
                 if ((k & bit) == 0)
                     sink(corner[k], corner[k | bit], rgba);
-        reach = std::max({half.x, half.y, half.z});
         break;
     }
     default:
         break;
     }
-    // What it does: along its axis, out of its middle (in when it pulls),
-    // round its axis, or against what moves through it.
-    const f32 a = reach * 0.6f;
-    const bool box = field.volume == wem::ForceVolume::Box;
-    if (field.kind == wem::ForceKind::Directional) {
-        Arrow(sink, o - z * a, o + z * a, rgba);
-        Arrow(sink, o - z * a + u * (a * 0.5f), o + z * a + u * (a * 0.5f), rgba);
-        Arrow(sink, o - z * a - u * (a * 0.5f), o + z * a - u * (a * 0.5f), rgba);
-    } else if (field.kind == wem::ForceKind::Radial || (box && field.kind == wem::ForceKind::Vortex)) {
-        const bool pulls = field.strength < 0.0f;
-        for (const Vector3f& d : {u, v, z, u * -1.0f, v * -1.0f, z * -1.0f})
-            pulls ? Arrow(sink, o + d * a, o + d * (a * 0.35f), rgba) : Arrow(sink, o + d * (a * 0.35f), o + d * a, rgba);
-    } else if (field.kind == wem::ForceKind::Vortex) {
-        Circle(sink, o, u, v, a * 0.6f, rgba, 0.0f, kPi * 1.6f);
-        Arrow(sink, o + (u * std::cos(kPi * 1.5f) + v * std::sin(kPi * 1.5f)) * (a * 0.6f),
-              o + (u * std::cos(kPi * 1.6f) + v * std::sin(kPi * 1.6f)) * (a * 0.6f), rgba);
-    } else {
-        for (const f32 k : {-0.3f, 0.3f})
-            sink(o + u * (a * k) - v * (a * 0.4f), o + u * (a * k) + v * (a * 0.4f), rgba);
+    if (field.kind != wem::ForceKind::Directional)
+        return;
+    // Max's arrow (`Star2Gizmo::AddArrow(4, 4, 16)`), one size whatever the
+    // volume's: a shaft 8 units square and 16 long, a head 16 wide to 24 up.
+    constexpr f32 kMaxUnit = 0.01f;
+    const f32 shaft = 4.0f * kMaxUnit * s, head = 8.0f * kMaxUnit * s;
+    const Vector3f neck = o + z * (16.0f * kMaxUnit * s), tip = o + z * (24.0f * kMaxUnit * s);
+    const auto square = [&](const Vector3f& at, f32 r, Vector3f* out) {
+        out[0] = at - u * r - v * r;
+        out[1] = at + u * r - v * r;
+        out[2] = at + u * r + v * r;
+        out[3] = at - u * r + v * r;
+    };
+    Vector3f base[4], top[4], collar[4];
+    square(o, shaft, base);
+    square(neck, shaft, top);
+    square(neck, head, collar);
+    for (u32 k = 0; k < 4; ++k) {
+        sink(base[k], base[(k + 1) % 4], rgba);
+        sink(base[k], top[k], rgba);
+        sink(collar[k], collar[(k + 1) % 4], rgba);
+        sink(collar[k], tip, rgba);
     }
 }
 

@@ -4,6 +4,8 @@
 #include "edit/material_edits.h"
 #include "edit/node_edits.h"
 
+#include <algorithm>
+#include <string>
 #include <utility>
 #include <variant>
 
@@ -52,7 +54,13 @@ u32 CommitCreated(EditSession& session, NodeDraft draft, std::string label) {
         end.kind = wem::NodeKind::Helper;
         end.payload = wem::HelperPayload{};
         end.parent = draft.node.parent;
-        end.name = UniqueNodeName(*tree, "Spline Ribbon End");
+        // Named for its ribbon, as the Art Tools name theirs (and shipped files
+        // keep it): "<ribbon>.EndPoint".
+        end.name = (draft.node.name.empty() ? std::string("Spline Ribbon") : draft.node.name) + ".EndPoint";
+        const bool taken = std::any_of(tree->nodes.begin(), tree->nodes.end(),
+                                       [&](const wem::Node& n) { return !n.removed && n.name == end.name; });
+        if (taken || end.name.size() > 79)
+            end.name = UniqueNodeName(*tree, end.name);
         const wem::Transform parentWorld =
             end.parent < tree->size() ? tree->worldBind(end.parent) : wem::Transform::identity();
         wem::Transform world;

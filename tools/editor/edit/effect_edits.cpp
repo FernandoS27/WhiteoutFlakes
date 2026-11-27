@@ -46,8 +46,10 @@ void SeedEffectMedians(NodeDraft& draft) {
 }
 
 void SeedSplineEnd(NodeDraft& draft, const Vector3f& at) {
+    // Across the stage's first view (`StageOptions::across`), so its arch is
+    // seen side on, not end on.
     if (draft.tool == CreateTool::Sc2SplineRibbon)
-        draft.end = at + Vector3f{1.0f, 0.0f, 0.0f};
+        draft.end = at + Vector3f{0.0f, 1.0f, 0.0f};
 }
 
 NodeDraft EffectDraft(const wem::NodeTree& tree, CreateTool tool, u32 parent, const std::string& name) {
@@ -672,6 +674,11 @@ const EffectField kFields[] = {
      static_cast<u32>(SR::SplineYawAmplitude), false, -kAny},
     {"spline_pitch_amplitude", kRib, [](wem::Node& n) { return &Spline(n).pitchVariation.amplitude.initValue; },
      static_cast<u32>(SR::SplinePitchAmplitude), false, -kAny},
+    // The end's own turn, the Art Tools' end point's Yaw and Pitch (degrees).
+    {"end_yaw", kRib, [](wem::Node& n) { return &Spline(n).yaw.initValue; }, static_cast<u32>(SR::SplineYaw), true,
+     -kAny},
+    {"end_pitch", kRib, [](wem::Node& n) { return &Spline(n).pitch.initValue; }, static_cast<u32>(SR::SplinePitch),
+     true, -kAny},
     {"strength", kFor, [](wem::Node& n) { return &For(n).strength; }, static_cast<u32>(FF::Strength), false, -kAny},
     {"width", kFor, [](wem::Node& n) { return &For(n).width; }, static_cast<u32>(FF::Width), false, 0.0f},
     {"height", kFor, [](wem::Node& n) { return &For(n).height; }, static_cast<u32>(FF::Height), false, 0.0f},

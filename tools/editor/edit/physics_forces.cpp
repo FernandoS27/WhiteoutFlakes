@@ -36,6 +36,19 @@ void SetConeAngle(wem::ForceFieldPayload& field, f32 radians) {
     field.height = std::cos(std::clamp(radians, 0.0f, kPi));
 }
 
+void SetForceVolume(wem::ForceFieldPayload& field, wem::ForceVolume volume) {
+    constexpr f32 kMaxUnit = 0.01f; // a game unit is 100 of Max's
+    const bool was = field.volume == wem::ForceVolume::Cone, now = volume == wem::ForceVolume::Cone;
+    if (was != now) {
+        const f32 spinner = was ? ConeAngle(field) * 180.0f / kPi : field.height * 2.0f / kMaxUnit;
+        if (now)
+            SetConeAngle(field, std::min(spinner, 180.0f) * kPi / 180.0f);
+        else
+            field.height = spinner * kMaxUnit * 0.5f;
+    }
+    field.volume = volume;
+}
+
 wem::ForceFieldPayload NewForceField(wem::ForceKind kind, wem::ForceVolume volume, f32 strength, f32 size) {
     wem::ForceFieldPayload field;
     field.kind = kind;

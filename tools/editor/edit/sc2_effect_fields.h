@@ -140,7 +140,7 @@ std::span<const Sc2FormRow<wem::Sc2ParticleEmitterPayload>> Sc2ParticleRows();
 std::span<const Sc2FormRow<wem::Sc2RibbonEmitterPayload>> Sc2RibbonRows();
 std::span<const Sc2FormRow<wem::Sc2RibbonSplinePoint>> Sc2SplinePointRows();
 /// The ribbon fields a spline ribbon never reads (§13.4): twist and its mid,
-/// drag, Active.
+/// drag, Active, the inherited velocity.
 bool Sc2SplineUnread(std::string_view field);
 
 /// Whether @p row shows for @p payload: its choices allow it, and a never-read

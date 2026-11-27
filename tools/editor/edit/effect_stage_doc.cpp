@@ -401,6 +401,18 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
                 if (const u32 m = wem::Sc2ShapeSectionMesh(entry); m < from.meshes.size() && !Member(sources, m))
                     sources.push_back(m);
     std::vector<u32> sourceBones;
+    // A spline's end rides a bone of its own (D§13.1), elsewhere on the model:
+    // it keeps its chain, so it stands and moves where the model has it, and
+    // Still or a path carries the emitter alone. Under the carrier its local,
+    // and its keys, would be read from the effect's parent.
+    std::vector<u32> splineEnds;
+    for (const u32 n : named)
+        if (const auto* rib = std::get_if<wem::Sc2RibbonEmitterPayload>(&tree.nodes[n].payload))
+            for (const wem::Sc2RibbonSplinePoint& point : rib->splinePoints)
+                if (point.node < tree.size() && !tree.nodes[point.node].removed && !Member(shown, point.node) &&
+                    !Member(splineEnds, point.node))
+                    splineEnds.push_back(point.node);
+    sourceBones.insert(sourceBones.end(), splineEnds.begin(), splineEnds.end());
     // With forces (X9, D§11.3): the model's fields that share a channel with
     // a system shown, on their own bones, as a mesh source's are: the runtime
     // pushes on the stage as in the model, its fallback derived from them.
@@ -522,8 +534,10 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
     // parent (Guldan's root is node 41, its chest node 8).
     for (const u32 n : copied) {
         const u32 up = tree.nodes[n].parent;
-        // A source's bone keeps its own chain under the stage's root.
-        const bool own = chained || (Member(sourceBones, n) && !Member(named, n));
+        // A source's bone keeps its own chain under the stage's root, and so
+        // does a spline's end, which its ribbon names.
+        const bool own =
+            chained || (Member(sourceBones, n) && (!Member(named, n) || Member(splineEnds, n)));
         const u32 parent = own ? (up != wem::kInvalidNode ? remap[up] : 0) : stage.carrier;
         target.nodes.nodes[remap[n]].parent = parent == wem::kInvalidNode ? 0 : parent;
     }

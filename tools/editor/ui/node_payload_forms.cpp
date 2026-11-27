@@ -26,6 +26,7 @@
 #include "edit/facefx_edit.h"
 #include "edit/node_create.h"
 #include "edit/node_shapes.h"
+#include "edit/physics_forces.h"
 #include "edit/sc2_effect_fields.h"
 #include "edit/sc2_events.h"
 #include "export/texture_io.h"
@@ -43,6 +44,7 @@
 #include "ui/curve_editor.h"
 #include "ui/effect_wave_popover.h"
 #include "ui/file_dialogs.h"
+#include "ui/force_channels.h"
 #include "ui/node_overlay.h"
 #include "ui/sc2_forces_form.h"
 #include "ui/texture_view.h"
@@ -266,14 +268,6 @@ constexpr const char* kForceKindKeys[] = {"physics.force.directional", "physics.
 constexpr const char* kForceVolumeKeys[] = {"physics.volume.sphere", "physics.volume.cylinder", "physics.volume.box",
                                             "physics.volume.hemisphere", "physics.volume.cone"};
 
-/// The named World channels; Local 1-16 are the word's low bits.
-constexpr BitName kWorldChannelBits[] = {
-    {1u << 16, "physics.channel.wind"},     {1u << 17, "physics.channel.explosion"},
-    {1u << 18, "physics.channel.energy"},   {1u << 19, "physics.channel.blood"},
-    {1u << 20, "physics.channel.magnetic"}, {1u << 21, "physics.channel.grass"},
-    {1u << 22, "physics.channel.brush"},    {1u << 23, "physics.channel.trees"},
-};
-
 } // namespace
 
 /// The lists of one install, by the key of the install and game they were
@@ -347,11 +341,12 @@ public:
         });
     }
     /// An angle the payload keeps as its cosine (a force cone's half angle):
-    /// degrees on the screen, 0 to 180.
-    void CosineAngle(const char* key, f32& cosine) {
+    /// degrees on the screen, 0 to 180. @p label, where it is not @p key.
+    void CosineAngle(const char* key, f32& cosine, const char* label = nullptr) {
         Live(key, cosine, [&](f32& v) {
             f32 degrees = std::acos(std::clamp(v, -1.0f, 1.0f)) * kRadToDeg;
-            if (!ImGui::DragFloat(T(key), &degrees, 0.5f, 0.0f, 180.0f, "%.2f\xC2\xB0", ImGuiSliderFlags_AlwaysClamp))
+            if (!ImGui::DragFloat(T(label ? label : key), &degrees, 0.5f, 0.0f, 180.0f, "%.2f\xC2\xB0",
+                                  ImGuiSliderFlags_AlwaysClamp))
                 return false;
             v = std::cos(degrees * kDegToRad);
             return true;
@@ -942,6 +937,106 @@ public:
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
             ImGui::SetTooltip("%s", T("edit.field.add_emission_point.tip"));
+        End();
+    }
+
+    /// A spline ribbon end's speed, as the Art Tools' Speed: its tangent's
+    /// length, which they export as 0.01 x the speed. The direction stays; a
+    /// tangent with none takes the rest velocity's, straight up. @p id names
+    /// the record's field, so a key on it is found.
+    void TangentSpeed(const char* id, const char* label, Vector3f& tangent) {
+        Live(id, tangent, [&](Vector3f& v) {
+            const f32 was = v.length();
+            f32 speed = was;
+            if (!ImGui::DragFloat(T(label), &speed, 0.005f, 0.0f, FLT_MAX, "%.3f", ImGuiSliderFlags_AlwaysClamp))
+                return false;
+            v = was > 1e-6f ? v * (speed / was) : Vector3f{0.0f, 0.0f, speed};
+            return true;
+        });
+    }
+
+    /// A force field's shape (`FOR_`), through `edit::SetForceVolume`: a change
+    /// to or from a cone carries its height across as Max's spinner does.
+    void ForceShape(const char* key, wem::ForceFieldPayload& field) {
+        Discrete(key, field, [&](wem::ForceFieldPayload& v) {
+            i32 index = static_cast<i32>(v.volume);
+            if (!ui::KeyCombo(T(key), index, kForceVolumeKeys))
+                return false;
+            edit::SetForceVolume(v, static_cast<wem::ForceVolume>(index));
+            return true;
+        });
+    }
+    /// A force field's size as Max's spinner shows it: @p shown times the
+    /// record's (a height and a length whole, of which the record keeps half),
+    /// greyed where the shape reads none. @p id names the property's track.
+    void ForceSize(const char* id, const char* label, f32& value, f32 shown, bool used) {
+        ImGui::BeginDisabled(!used);
+        Live(id, value, [&](f32& v) {
+            f32 whole = v * shown;
+            if (!ImGui::DragFloat(T(label), &whole, 0.005f, 0.0f, FLT_MAX, "%.4g", ImGuiSliderFlags_AlwaysClamp))
+                return false;
+            v = whole / shown;
+            return true;
+        });
+        ImGui::EndDisabled();
+    }
+    /// A field's channels as the Art Tools' Force Field Selection: Local 1-16,
+    /// the World channels, and a World profile that sets those. The word
+    /// itself under Advanced, so a bit past World 8 still round-trips.
+    void ForceChannels(u32& channels) {
+        ImGui::SeparatorText(T("physics.inspector.channels"));
+        Discrete("physics.inspector.channels", channels, [&](u32& v) {
+            ui::ChannelGridLook look;
+            const f32 cell = ImGui::CalcTextSize("16").x + ImGui::GetStyle().FramePadding.x * 4.0f;
+            const f32 spacing = ImGui::GetStyle().ItemSpacing.x;
+            look.localColumns = ImGui::GetContentRegionAvail().x >= 8.0f * cell + 7.0f * spacing ? 8 : 4;
+            look.localKey = "effects.forces.local";
+            look.worldKey = "effects.forces.world";
+            bool changed = false;
+            if (const i32 bit = ui::ChannelGrid(v, look); bit >= 0) {
+                v ^= 1u << static_cast<u32>(bit);
+                changed = true;
+            }
+            return ui::WorldProfileCombo(v) || changed;
+        });
+        if (ShowingAdvanced())
+            Live("edit.field.flag_word", channels, [&](u32& v) {
+                return ImGui::InputScalar(T("edit.field.flag_word"), ImGuiDataType_U32, &v, nullptr, nullptr, "%08X",
+                                          ImGuiInputTextFlags_CharsHexadecimal);
+            });
+    }
+
+    /// The end of a spline ribbon (§13): the node it bends to and the velocity
+    /// it arrives with, which the Art Tools keep on their end point object.
+    /// Drawn after the Emission rollout, and on the end point's own form.
+    void SplineEnd() {
+        auto* ribbon = std::get_if<wem::Sc2RibbonEmitterPayload>(&tree_.nodes[node_].payload);
+        if (!ribbon || ribbon->splinePoints.empty() || !Begin("edit.rollout.end_point", true))
+            return;
+        wem::Sc2RibbonSplinePoint& point = ribbon->splinePoints.front();
+        const KeyedScope scope = ScopeElement(0);
+        NodeLink("edit.field.end_point", point.node, wem::NodeKind::Count);
+        ImGui::SeparatorText(T("edit.group.end_velocity"));
+        // Each under the record's own key, which its keys and wave are named by.
+        const auto angle = [&](const char* id, const char* label, wem::Sc2Property<f32>& value,
+                               wem::Sc2Variation& wave, const char* waveKey) {
+            // A spline's yaw or pitch wave replaces the value (§13.2).
+            const bool replaced = wave.type != wem::Sc2WaveCurve::None;
+            if (replaced)
+                ImGui::BeginDisabled();
+            Live(id, value.initValue, [&](f32& v) { return ImGui::DragFloat(T(label), &v, 0.5f, 0.0f, 0.0f, "%.2f"); });
+            if (replaced) {
+                ImGui::EndDisabled();
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
+                    ImGui::SetTooltip("%s", T("edit.wave.replaces"));
+            }
+            WaveChip(waveKey, wave, &ribbon->overlay);
+            Null(id, [&] { Float("edit.field.null", value.nullValue, 0.5f); });
+        };
+        angle("edit.field.point_yaw", "edit.field.yaw", point.yaw, point.yawVariation, "edit.field.point_yaw");
+        angle("edit.field.point_pitch", "edit.field.pitch", point.pitch, point.pitchVariation, "edit.field.point_pitch");
+        TangentSpeed("edit.field.end_tangent", "edit.field.speed", point.endTangent);
+        WaveChip("edit.field.velocity", point.velocityVariation, &ribbon->overlay);
         End();
     }
 
@@ -2777,6 +2872,14 @@ void Sc2FieldRow(Fields& f, Payload& p, const edit::Sc2FormRow<Payload>& row) {
     namespace e = edit;
     const char* key = row.key;
     const bool spline = IsSplineRibbon(p);
+    // A spline never reads the ribbon's speed: its start leaves at its start
+    // tangent's, which the Art Tools' Speed sets (§13).
+    if constexpr (std::is_same_v<Payload, wem::Sc2RibbonEmitterPayload>)
+        if (spline && std::string_view(row.field) == "initialSpeed") {
+            const auto scope = f.ScopeElement(0);
+            f.TangentSpeed("edit.field.emission_vector", key, p.splinePoints.front().emissionVector);
+            return;
+        }
     // Our spline sags by acceleration x age squared where the game adds it up
     // each frame (TickSplineSc2's DEVIATION): its Gravity says so.
     const bool sag = spline && std::string_view(row.field) == "gravity";
@@ -2977,15 +3080,26 @@ void Sc2Row(Fields& f, Payload& p, std::span<const edit::Sc2FormRow<Payload>> ro
                 f.Sc2Forces();
         break;
     case K::Derived:
-        // The export derives the pair (L6): shown, never edited, with what the
-        // export will write where the document holds another.
-        if (const u16* stored = e::Sc2Field<u16>(p, row.field)) {
-            u16 written = *stored;
-            if constexpr (!std::is_same_v<Payload, wem::Sc2RibbonSplinePoint>) {
-                written = std::string_view(row.field) == "localForcesFallback"
-                              ? static_cast<u16>(p.localForces & FieldChannels(model))
-                              : p.worldForces;
+        // The export derives them (L6, and a spline's norms from its tangents):
+        // shown, never edited, with what the export will write where the
+        // document holds another.
+        if constexpr (std::is_same_v<Payload, wem::Sc2RibbonSplinePoint>) {
+            if (const f32* stored = e::Sc2Field<f32>(p, row.field)) {
+                const wem::Sc2SplineNorms norms = wem::Sc2SplineNormFactors(p);
+                const f32 written =
+                    std::string_view(row.field) == "emissionVectorNormFactor" ? norms.emissionVector : norms.velocity;
+                ImGui::LabelText(T(row.key), "%.4g", static_cast<double>(*stored));
+                if (std::abs(*stored - written) > written * 1e-3f) {
+                    char text[128];
+                    std::snprintf(text, sizeof(text), T("edit.field.derived_differs.value"),
+                                  static_cast<double>(written));
+                    ImGui::TextDisabled("%s", text);
+                }
             }
+        } else if (const u16* stored = e::Sc2Field<u16>(p, row.field)) {
+            const u16 written = std::string_view(row.field) == "localForcesFallback"
+                                    ? static_cast<u16>(p.localForces & FieldChannels(model))
+                                    : p.worldForces;
             ImGui::LabelText(T(row.key), "%04X", *stored);
             if (written != *stored) {
                 char text[128];
@@ -3094,32 +3208,47 @@ void Sc2ParticleForm(Fields& f, wem::Sc2ParticleEmitterPayload& pe, const wem::M
 
 void Sc2RibbonForm(Fields& f, wem::Sc2RibbonEmitterPayload& ribbon, const wem::Model& model) {
     f.Advanced();
-    // A spline ribbon never reads its twist, drag or Active (§13.4).
-    Sc2Rows(f, ribbon, edit::Sc2RibbonRows(), &ribbon.overlay, model,
-            ribbon.splinePoints.empty() ? NoneUnread : edit::Sc2SplineUnread);
+    // A spline ribbon never reads its twist, drag or Active (§13.4); its end
+    // follows Emission, as the Art Tools' end point object does the ribbon.
+    const bool spline = !ribbon.splinePoints.empty();
+    Sc2Rows(f, ribbon, edit::Sc2RibbonRows(), &ribbon.overlay, model, spline ? edit::Sc2SplineUnread : NoneUnread,
+            spline ? &Fields::SplineEnd : nullptr);
 }
 
-/// `FOR_`, in the Physics workspace's words. A cone's height is its angle's
-/// cosine, which the Physics workspace edits as an angle; here it is left out.
+/// `FOR_` laid out as the Art Tools' SC2Force (Node_SC2Force.html): its type,
+/// shape and sizes, its push, its channels. Each number is the game's, Max's
+/// x 0.01; a height and a length show whole, as Max's spinners do, though the
+/// record keeps half of each (`ExportForceField`). Rows a shape reads none of
+/// are greyed, as Max's are.
 void ForceFieldForm(Fields& f, wem::ForceFieldPayload& field) {
+    using V = wem::ForceVolume;
     f.Enum("physics.menu.force_kind", field.kind, kForceKindKeys);
-    f.Enum("physics.force.volume", field.volume, kForceVolumeKeys);
-    f.Float("physics.force.strength", field.strength, 0.01f, 0.0f, 0.0f, "%.4g");
-    const bool box = field.volume == wem::ForceVolume::Box;
-    f.Float(box ? "physics.force.width" : "physics.force.radius", field.width, 0.005f, 0.0f, 1.0e9f, "%.4g");
-    if (box || field.volume == wem::ForceVolume::Cylinder)
-        f.Float("physics.force.height", field.height, 0.005f, 0.0f, 1.0e9f, "%.4g");
-    // A cone keeps its half angle's cosine where the others keep a height.
-    if (field.volume == wem::ForceVolume::Cone)
-        f.CosineAngle("physics.force.cone_angle", field.height);
-    if (box)
-        f.Float("physics.force.length", field.length, 0.005f, 0.0f, 1.0e9f, "%.4g");
+    f.ForceShape("physics.force.volume", field);
+    const bool box = field.volume == V::Box;
+    {
+        // A size's keys are Simulate's strip's (`NodeTracks`).
+        const auto keyed = f.ScopeWave("physics.list.forces");
+        f.ForceSize("physics.force.width", box ? "physics.force.width" : "physics.force.radius", field.width, 1.0f,
+                    true);
+        // A cone keeps its half angle's cosine where the others keep a height.
+        if (field.volume == V::Cone)
+            f.CosineAngle("physics.force.height", field.height, "physics.force.angle");
+        else
+            f.ForceSize("physics.force.height", "physics.force.height", field.height, 2.0f,
+                        box || field.volume == V::Cylinder);
+        f.ForceSize("physics.force.length", "physics.force.length", field.length, 2.0f, box);
+    }
+    f.Check("physics.force.unbounded", field.unbounded);
+    ImGui::SeparatorText(T("physics.force.group"));
+    {
+        const auto keyed = f.ScopeWave("physics.list.forces");
+        f.Float("physics.force.strength", field.strength, 0.01f, 0.0f, 0.0f, "%.4g");
+    }
     f.Check("physics.force.falloff", field.falloff);
     f.Check("physics.force.height_gradient", field.heightGradient);
-    f.Check("physics.force.unbounded", field.unbounded);
     f.Check("physics.force.affects_particles", field.affectsParticles);
     f.Check("physics.force.affects_bodies", field.affectsBodies);
-    f.Bits("physics.inspector.channels", field.channels, kWorldChannelBits);
+    f.ForceChannels(field.channels);
 }
 
 /// `WRP_`: a twirl, the one kind the game draws.
@@ -3155,6 +3284,23 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
     const std::vector<wem::ProfileId>& carried = session.Document().profiles;
     const bool warcraft = std::any_of(carried.begin(), carried.end(), wem::IsWc3);
     const bool starcraft = wem::IsStarCraft(session.DrawnProfile());
+    // The spline ribbons that end here: the Art Tools' end point object holds
+    // the velocity a ribbon arrives with, so its form edits that ribbon's.
+    std::vector<u32> endOf;
+    for (u32 r = 0; starcraft && r < tree.size(); ++r) {
+        const auto* ribbon = std::get_if<wem::Sc2RibbonEmitterPayload>(&tree.nodes[r].payload);
+        if (r != node && !tree.nodes[r].removed && ribbon && !ribbon->splinePoints.empty() &&
+            ribbon->splinePoints.front().node == node)
+            endOf.push_back(r);
+    }
+    for (const u32 r : endOf) {
+        ImGui::PushID(static_cast<i32>(r));
+        char line[192];
+        std::snprintf(line, sizeof(line), T("edit.panel.spline_end_of"), NodeLabel(tree, r).c_str());
+        ImGui::TextWrapped("%s", line);
+        Fields(*this, session, tree, r).SplineEnd();
+        ImGui::PopID();
+    }
     switch (self.kind) {
     case wem::NodeKind::Bone:
         BoneForm(f, std::get<wem::BonePayload>(self.payload));
@@ -3223,7 +3369,8 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
         VertexWarpForm(f, std::get<wem::VertexWarpPayload>(self.payload));
         break;
     default:
-        ImGui::TextWrapped("%s", T("edit.panel.no_properties"));
+        if (endOf.empty())
+            ImGui::TextWrapped("%s", T("edit.panel.no_properties"));
         break;
     }
     // What StarCraft II hangs on any node, and on a bone its shadow box.

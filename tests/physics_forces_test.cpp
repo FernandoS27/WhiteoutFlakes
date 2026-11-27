@@ -6,6 +6,7 @@
 #include "edit/node_edits.h"
 #include "edit/physics_forces.h"
 #include "edit/physics_list.h"
+#include "edit/physics_wire.h"
 #include "export/pose_stage_physics.h"
 #include "physics_humanoid.h"
 
@@ -268,4 +269,49 @@ TEST_CASE("a field is picked by its node, follows a renumbering, and the list sh
         CHECK(rows.back().pick == pick);
         CHECK(rows.back().state == "physics.channels.local_n");
     }
+}
+
+TEST_CASE("a field is drawn as the Art Tools' helper draws it", "[physics][forces]") {
+    // The lines of @p field at the origin, unit frame.
+    const auto lines = [](const ForceFieldPayload& field) {
+        std::vector<std::pair<Vector3f, Vector3f>> out;
+        edit::wire::Field([&](const Vector3f& a, const Vector3f& b, u32) { out.emplace_back(a, b); }, field,
+                          Matrix44f::identity(), 0);
+        return out;
+    };
+    ForceFieldPayload field = edit::NewForceField(ForceKind::Radial, ForceVolume::Sphere, 10.0f, 2.0f);
+    // A sphere: three great circles of its radius, and nothing for a radial push.
+    const auto sphere = lines(field);
+    for (const auto& [a, b] : sphere) {
+        CHECK(a.length() == Approx(2.0f).epsilon(1e-4));
+        CHECK(b.length() == Approx(2.0f).epsilon(1e-4));
+    }
+    // Directional adds Max's arrow up +Z, one size whatever the volume's.
+    field.kind = ForceKind::Directional;
+    const auto arrow = lines(field);
+    REQUIRE(arrow.size() > sphere.size());
+    f32 top = 0.0f;
+    for (usize i = sphere.size(); i < arrow.size(); ++i)
+        top = std::max({top, arrow[i].first.z, arrow[i].second.z});
+    CHECK(top == Approx(0.24f));
+    // Max keeps a height and a cone's angle in one spinner: Height 10 (the
+    // record's 0.05) reads as 10 degrees, and back.
+    ForceFieldPayload spun = edit::NewForceField(ForceKind::Radial, ForceVolume::Sphere, 10.0f, 0.1f);
+    spun.height = 0.05f;
+    edit::SetForceVolume(spun, ForceVolume::Cone);
+    CHECK(edit::ConeAngle(spun) * 180.0f / kPi == Approx(10.0f));
+    edit::SetForceVolume(spun, ForceVolume::Box);
+    CHECK(spun.volume == ForceVolume::Box);
+    CHECK(spun.height == Approx(0.05f));
+    // A cone dome: a cap of its radius out to its half angle, joined to its tip.
+    field.kind = ForceKind::Radial;
+    field.volume = ForceVolume::Cone;
+    edit::SetConeAngle(field, kPi / 4.0f);
+    for (const auto& [a, b] : lines(field))
+        for (const Vector3f& p : {a, b}) {
+            CHECK(p.length() <= 2.0f + 1e-4f);
+            if (p.length() > 1e-4f) {
+                CHECK(p.z / p.length() >= std::cos(kPi / 4.0f) - 1e-4f);
+            }
+        }
 }

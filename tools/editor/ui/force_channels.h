@@ -31,4 +31,9 @@ struct ChannelGridLook {
 /// bit clicked, or -1.
 i32 ChannelGrid(u32 mask, const ChannelGridLook& look = {});
 
+/// A field's World profile, as the Art Tools' combo: picking one sets
+/// @p channels' World channels to its preset and keeps the Local ones. Shows
+/// Custom where they match none. True when it changed @p channels.
+bool WorldProfileCombo(u32& channels);
+
 } // namespace whiteout::flakes::ui

@@ -1208,7 +1208,7 @@ TEST_CASE("Create on an SC2 model: a system with a material of its own, a spline
     const u32 end = made.splinePoints.front().node;
     REQUIRE(end < session.Nodes()->size());
     CHECK(session.Nodes()->nodes[end].kind == wem::NodeKind::Helper);
-    CHECK(session.Nodes()->worldBind(end).translation.x == 1.0f);
+    CHECK(session.Nodes()->worldBind(end).translation.y == 1.0f);
     CHECK(made.splinePoints.front().velocityEndFactor.initValue == 100.0f * 0.01f);
     CHECK(made.materialSlot == slots);
     REQUIRE(session.Undo());

@@ -35,7 +35,8 @@ CreateTool EffectTool(wem::NodeKind kind);
 void SeedEffectMedians(NodeDraft& draft);
 
 /// What a spline ribbon's second click gives it and New ▾ has none for: its
-/// end, the Art Tools' maximum length (one unit) along X from @p at.
+/// end, the Art Tools' maximum length (one unit) from @p at, along +Y: across
+/// the Effects stage's first view.
 void SeedSplineEnd(NodeDraft& draft, const Vector3f& at);
 
 /// New ▾'s draft: an effect of @p tool under @p parent (the root when

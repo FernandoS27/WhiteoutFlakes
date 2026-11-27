@@ -58,7 +58,8 @@ void Capsule(const Sink& sink, const Vector3f& a, const Vector3f& b, f32 radius,
 void Shape(const Sink& sink, const wem::PhysicsShape& shape, const Matrix44f& node, u32 rgba);
 /// A line from @p a to @p b with a head at @p b.
 void Arrow(const Sink& sink, const Vector3f& a, const Vector3f& b, u32 rgba);
-/// @p field's volume at @p frame (model space), and arrows for its push.
+/// @p field's volume at @p frame (model space, its own turn included), as the
+/// Art Tools draw it, with a Directional field's arrow up +Z.
 void Field(const Sink& sink, const wem::ForceFieldPayload& field, const Matrix44f& frame, u32 rgba);
 /// @p joint's range at @p frame (its holder's side, model space), @p reach
 /// long: a cone and its twist, a hinge's axis and arc, a slider's track, a

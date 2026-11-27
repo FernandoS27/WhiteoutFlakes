@@ -310,12 +310,24 @@ void SeedPayload(CreateTool tool, wem::NodePayload& payload, wem::ProfileId prof
         Rest(ribbon.maxLength, 100.0f * kArtToolsUnit);
         Rest(ribbon.active, 1u);
         if (tool == CreateTool::Sc2SplineRibbon) {
-            // Its end point is named when committed. The two factors are the
-            // ribbon's and the end point's speeds, 100 each; the tangents start
-            // at zero, so it runs straight until one is drawn out.
+            // The Art Tools' arch: both ends leave straight up at speed 100,
+            // which they write as the two tangents, the factors at 1 (every
+            // shipped SRIB). Its end point is named when committed.
+            // Infinite, where the Art Tools start Time based: a timed spline
+            // shows once for its lifetime and never again (RIBBON_RE R8), and
+            // 99.5 % of shipped ones are Infinite. Active it never reads, and
+            // every shipped one rests at 0.
+            ribbon.cullMethod = wem::Sc2RibbonCull::Length;
+            Rest(ribbon.active, 0u);
             wem::Sc2RibbonSplinePoint point;
-            Rest(point.velocityBaseFactor, 100.0f * kArtToolsUnit);
-            Rest(point.velocityEndFactor, 100.0f * kArtToolsUnit);
+            const f32 speed = 100.0f * kArtToolsUnit;
+            point.emissionVector = {0.0f, 0.0f, speed};
+            point.endTangent = {0.0f, 0.0f, speed};
+            Rest(point.velocityBaseFactor, 1.0f);
+            Rest(point.velocityEndFactor, 1.0f);
+            const wem::Sc2SplineNorms norms = wem::Sc2SplineNormFactors(point);
+            point.emissionVectorNormFactor = norms.emissionVector;
+            point.velocityNormFactor = norms.velocity;
             ribbon.splinePoints.push_back(point);
         }
         break;
@@ -588,6 +600,20 @@ void SeedHitTestShape(NodeDraft& draft, wem::native::M3HitTestShapeType shape) {
 bool CentredOnNode(const NodeDraft& draft) {
     return std::holds_alternative<wem::Sc2ParticleEmitterPayload>(draft.node.payload) || HitRecordOf(draft) ||
            std::holds_alternative<wem::ProjectorPayload>(draft.node.payload);
+}
+
+std::vector<std::vector<Vector3f>> SplineDraftLines(const NodeDraft& draft) {
+    const auto* ribbon = std::get_if<wem::Sc2RibbonEmitterPayload>(&draft.node.payload);
+    if (!ribbon || ribbon->splinePoints.empty())
+        return {};
+    // Both stand square to the model, the node where it was placed and its
+    // end point where it will be made (`CommitCreated`).
+    Basis start;
+    start.origin = draft.anchor;
+    Basis end;
+    end.origin = draft.end;
+    const f32 marker = std::max((draft.end - draft.anchor).length(), 1e-3f) * 0.08f;
+    return Sc2SplineRibbonBody(*ribbon, start, &end, 1.0f, marker).lines;
 }
 
 std::string DefaultNodeName(CreateTool tool, const wem::NodeTree& tree, wem::ProfileId profile) {

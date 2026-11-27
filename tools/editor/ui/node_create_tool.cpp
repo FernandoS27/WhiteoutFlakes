@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdio>
 #include <utility>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -410,12 +411,17 @@ void NodeCreateTool::DrawMarks(ImDrawList* dl, const tools::CameraProjection& ca
         return;
     }
     case edit::CreateStep::End: {
-        // The end point is made with the ribbon, so its curve has nothing to
-        // run to yet: the run itself, which a new spline starts straight along.
-        ImVec2 from;
-        ImVec2 to;
-        if (screen(draft_.anchor, &from) && screen(draft_.end, &to))
-            dl->AddLine(from, to, kMark, 1.5f * dpi);
+        // The end point is made with the ribbon, so the node cannot draw its
+        // curve yet: Create does, as it will be, both velocities with it.
+        std::vector<ImVec2> px;
+        for (const std::vector<Vector3f>& line : edit::SplineDraftLines(draft_)) {
+            px.resize(line.size());
+            bool seen = line.size() > 1;
+            for (usize i = 0; seen && i < line.size(); ++i)
+                seen = screen(line[i], &px[i]);
+            if (seen)
+                dl->AddPolyline(px.data(), static_cast<i32>(px.size()), kMark, ImDrawFlags_None, 1.5f * dpi);
+        }
         dot(draft_.anchor);
         dot(draft_.end);
         return;

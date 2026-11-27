@@ -145,6 +145,18 @@ TEST_CASE("X1: the hiding rules hold", "[effects][x1]") {
     CHECK(edit::Sc2SplineUnread("rotationAnimation"));
     CHECK(edit::Sc2SplineUnread("rotationMidTime"));
     CHECK_FALSE(edit::Sc2SplineUnread("sizeAnimation"));
+    // It reads its lifespan only when Time based, and never the inherited
+    // velocity; its Speed is its start tangent's, drawn in that row.
+    CHECK_FALSE(ribbonShown("lifetime"));
+    r.cullMethod = wem::Sc2RibbonCull::Time;
+    CHECK(ribbonShown("lifetime"));
+    CHECK(edit::Sc2SplineUnread("particleVelocity"));
+    CHECK_FALSE(edit::Sc2SplineUnread("initialSpeed"));
+    // The end point, its yaw and pitch are the End point section's alone.
+    const wem::Sc2RibbonSplinePoint point;
+    CHECK_FALSE(edit::Sc2RowShown(RowOf(edit::Sc2SplinePointRows(), "node"), point));
+    CHECK_FALSE(edit::Sc2RowShown(RowOf(edit::Sc2SplinePointRows(), "yaw"), point));
+    CHECK(edit::Sc2RowShown(RowOf(edit::Sc2SplinePointRows(), "endTangent"), point));
 
     // What a ribbon never reads is marked so.
     CHECK(RowOf(ribbons, "killRadius").neverRead);
@@ -173,6 +185,8 @@ TEST_CASE("X1: every wave row drives a field row of its own table, as the design
     // The particle record's `pitch` group drives yaw.
     CHECK(std::string(RowOf(edit::Sc2ParticleRows(), "pitch").drives) == "initialYaw");
     CHECK(std::string(RowOf(edit::Sc2RibbonRows(), "pitch").drives) == "initialPitch");
+    // A spline's end speed wave slides C2, by the end factor (RIBBON_RE §3.4).
+    CHECK(std::string(RowOf(edit::Sc2SplinePointRows(), "velocityVariation").drives) == "velocityEndFactor");
     // The colour wave is never sampled.
     CHECK(RowOf(edit::Sc2ParticleRows(), "color").neverRead);
 }

@@ -256,7 +256,9 @@ constexpr Sc2FormRow<RE> kRibbonRows[] = {
      Sc2Unit::Plain, false, [](const RE& r) { return r.crossSection == wem::Sc2RibbonType::Star; }},
     {"divisions", "edit.field.divisions", R::Emission, K::Field, "edit.section.shape"},
     {"cullMethod", "edit.field.ribbon_end", R::Emission, K::Field, "edit.section.lifetime"},
-    {"lifetime", "edit.field.lifespan", R::Emission, K::Field, "edit.section.lifetime"},
+    // A spline reads its lifespan only when Time based (§13.4).
+    {"lifetime", "edit.field.lifespan", R::Emission, K::Field, "edit.section.lifetime", nullptr, 0, Sc2Unit::Plain,
+     false, [](const RE& r) { return r.splinePoints.empty() || r.cullMethod == wem::Sc2RibbonCull::Time; }},
     {"maxLength", "edit.field.max_length", R::Emission, K::Field, "edit.section.lifetime", nullptr, 0, Sc2Unit::Plain,
      false, [](const RE& r) { return r.cullMethod == wem::Sc2RibbonCull::Length && r.splinePoints.empty(); }},
     {"active", "edit.field.active", R::Emission, K::Field, "edit.section.lifetime"},
@@ -331,21 +333,29 @@ constexpr Sc2FormRow<RE> kRibbonRows[] = {
     {"deprecatedUnknown", "edit.field.legacy_value", R::Advanced, K::Retired},
 };
 
+/// The end point, its yaw and pitch: drawn with the end's speed in the
+/// form's End point section (`SplineEnd`), not again in the record.
+bool InEndPoint(const SP&) {
+    return false;
+}
+
 constexpr Sc2FormRow<SP> kSplineRows[] = {
-    {"node", "edit.field.spline_bone", R::Curve, K::Link},
+    {"node", "edit.field.spline_bone", R::Curve, K::Link, nullptr, nullptr, 0, Sc2Unit::Plain, false, InEndPoint},
     {"emissionOffset", "edit.field.emission_offset", R::Curve},
     {"emissionVector", "edit.field.emission_vector", R::Curve},
     {"endTangent", "edit.field.end_tangent", R::Curve},
     {"endOffset", "edit.field.end_offset", R::Curve},
     {"velocityBaseFactor", "edit.field.velocity_base", R::Curve},
-    {"velocityVariation", "edit.field.velocity", R::Curve, K::Wave, nullptr, "velocityBaseFactor"},
+    // The end's speed wave slides C2, as the end factor does (RIBBON_RE §3.4).
+    {"velocityVariation", "edit.field.velocity", R::Curve, K::Wave, nullptr, "velocityEndFactor"},
     {"velocityEndFactor", "edit.field.velocity_end", R::Curve},
-    {"yaw", "edit.field.point_yaw", R::Curve},
+    {"yaw", "edit.field.point_yaw", R::Curve, K::Field, nullptr, nullptr, 0, Sc2Unit::Plain, false, InEndPoint},
     {"yawVariation", "edit.field.point_yaw", R::Curve, K::Wave, nullptr, "yaw"},
-    {"pitch", "edit.field.point_pitch", R::Curve},
+    {"pitch", "edit.field.point_pitch", R::Curve, K::Field, nullptr, nullptr, 0, Sc2Unit::Plain, false, InEndPoint},
     {"pitchVariation", "edit.field.point_pitch", R::Curve, K::Wave, nullptr, "pitch"},
-    {"emissionVectorNormFactor", "edit.field.vector_norm", R::Advanced},
-    {"velocityNormFactor", "edit.field.velocity_norm", R::Advanced},
+    // The export derives both from the tangents, as the Art Tools do.
+    {"emissionVectorNormFactor", "edit.field.vector_norm", R::Advanced, K::Derived},
+    {"velocityNormFactor", "edit.field.velocity_norm", R::Advanced, K::Derived},
     {"velocity", "edit.field.legacy_value", R::Advanced, K::Retired},
     {"reserved", "edit.field.legacy_value", R::Advanced, K::Retired},
 };
@@ -381,7 +391,7 @@ std::span<const Sc2FormRow<SP>> Sc2SplinePointRows() {
 
 bool Sc2SplineUnread(std::string_view field) {
     return field == "rotationAnimation" || field == "rotationMidTime" || field == "rotationMidHoldTime" ||
-           field == "drag" || field == "active";
+           field == "drag" || field == "active" || field == "particleVelocity";
 }
 
 const char* Sc2RolloutKey(Sc2Rollout rollout) {

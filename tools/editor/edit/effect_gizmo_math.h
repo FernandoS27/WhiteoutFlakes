@@ -560,9 +560,11 @@ Sc2Body Sc2ParticleBody(const wem::Sc2ParticleEmitterPayload& p, const Basis& b,
 /// arrow @p arrow long along the launch when it has a speed.
 Sc2Body Sc2RibbonBody(const wem::Sc2RibbonEmitterPayload& r, const Basis& b, f32 unit, f32 arrow);
 /// A spline ribbon's at rest: the curve from the emitter to its end bone's
-/// frame @p end, by the runtime's turns (`YawPitchBasis`) with no wave, and a
-/// cross @p marker wide at each of its four points.
-Sc2Body Sc2SplineRibbonBody(const wem::Sc2RibbonEmitterPayload& r, const Basis& b, const Basis& end, f32 unit,
+/// frame @p end, by the runtime's turns (`YawPitchBasis`) with no wave, a cross
+/// @p marker wide at each end, and each end's velocity as an arrow out to its
+/// control point, as the Art Tools draw the emitter's and the end point's.
+/// With no @p end (its end point not made yet), the start's arrow alone.
+Sc2Body Sc2SplineRibbonBody(const wem::Sc2RibbonEmitterPayload& r, const Basis& b, const Basis* end, f32 unit,
                             f32 marker);
 
 } // namespace whiteout::flakes::edit

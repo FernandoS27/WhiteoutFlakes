@@ -59,4 +59,26 @@ i32 ChannelGrid(u32 mask, const ChannelGridLook& look) {
     return clicked;
 }
 
+bool WorldProfileCombo(u32& channels) {
+    const i32 current = edit::WorldProfileOf(channels);
+    const char* shown =
+        i18n::tr(current >= 0 ? edit::kWorldProfiles[static_cast<u32>(current)].key : "physics.profile.custom");
+    bool changed = false;
+    if (ImGui::BeginCombo(i18n::tr("physics.force.world_profile"), shown)) {
+        for (u32 i = 0; i < edit::kWorldProfiles.size(); ++i) {
+            ImGui::PushID(static_cast<i32>(i));
+            if (ImGui::Selectable(i18n::tr(edit::kWorldProfiles[i].key), current == static_cast<i32>(i)) &&
+                current != static_cast<i32>(i)) {
+                channels = edit::WithWorldProfile(channels, i);
+                changed = true;
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+        Tooltip(i18n::tr("physics.force.world_profile.tip"));
+    return changed;
+}
+
 } // namespace whiteout::flakes::ui

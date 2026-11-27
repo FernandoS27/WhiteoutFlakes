@@ -88,6 +88,35 @@ inline const char* ForceVolumeKey(wem::ForceVolume volume) {
     }
 }
 
+/// The Art Tools' World profiles (`g_forceFieldWorldProfiles`): a preset of
+/// World channels, named by its catalog key.
+struct WorldProfile {
+    const char* key;
+    u32 channels;
+};
+inline constexpr std::array<WorldProfile, 9> kWorldProfiles = {{
+    {"physics.channel.wind", 0x00C10000u},
+    {"physics.channel.explosion", 0x005B0000u},
+    {"physics.profile.big_explosion", 0x00FB0000u},
+    {"physics.channel.energy", 0x00040000u},
+    {"physics.profile.energy_explosion", 0x00060000u},
+    {"physics.channel.blood", 0x00080000u},
+    {"physics.channel.grass", 0x00600000u},
+    {"physics.channel.brush", 0x00400000u},
+    {"physics.channel.magnetic", 0x00120000u},
+}};
+/// The profile whose World channels @p channels holds exactly, or -1 (Custom).
+inline i32 WorldProfileOf(u32 channels) {
+    for (u32 i = 0; i < kWorldProfiles.size(); ++i)
+        if ((channels & 0xFFFF0000u) == kWorldProfiles[i].channels)
+            return static_cast<i32>(i);
+    return -1;
+}
+/// @p channels with profile @p index's World channels, its Local ones kept.
+inline u32 WithWorldProfile(u32 channels, u32 index) {
+    return index < kWorldProfiles.size() ? (channels & 0xFFFFu) | kWorldProfiles[index].channels : channels;
+}
+
 /// The Create tab's kinds and volumes, in its order.
 inline constexpr std::array<wem::ForceKind, 4> kCreateForceKinds = {
     wem::ForceKind::Directional, wem::ForceKind::Radial, wem::ForceKind::Drag, wem::ForceKind::Vortex};
@@ -126,6 +155,10 @@ f32 OneG(const wem::Document& document);
 /// A cone's opening, radians from its axis: its height is the cosine.
 f32 ConeAngle(const wem::ForceFieldPayload& field);
 void SetConeAngle(wem::ForceFieldPayload& field, f32 radians);
+/// @p field made @p volume as the Art Tools' shape buttons make it: Max keeps
+/// a height and a cone's angle in one spinner, which the export halves as a
+/// height and takes the cosine of as an angle, so the number carries across.
+void SetForceVolume(wem::ForceFieldPayload& field, wem::ForceVolume volume);
 
 /// The field @p kind and @p volume start as, pushing with @p strength on Local 1.
 /// @p size is its width, height and length: a Warcraft III unit in the

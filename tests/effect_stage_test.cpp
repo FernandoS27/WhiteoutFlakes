@@ -760,6 +760,75 @@ TEST_CASE("Emit Always holds a StarCraft II ribbon's Active on when a clip turns
     }
 }
 
+TEST_CASE("A spline ribbon's end stands on the stage where the model has it", "[effects][x8]") {
+    // Every shipped one: the emitter on one bone, its end on another's child.
+    // Moved under the carrier, the end read its local from the emitter's bone.
+    m3::Model model;
+    model.name = "sc2";
+    m3::StandardMaterial standard;
+    standard.name = "bolt";
+    model.standardMaterials.push_back(standard);
+    m3::MaterialMap entry;
+    entry.materialType = m3::MaterialType::Standard;
+    model.materialMaps.push_back(entry);
+    const auto addBone = [&](const char* name, u16 parent, const Vector3f& local, const Vector3f& world) {
+        m3::Bone bone;
+        bone.name = name;
+        bone.parentIndex = parent;
+        bone.position.initValue = local;
+        bone.rotation.initValue = Quaternion{0, 0, 0, 1};
+        bone.scale.initValue = Vector3f{1, 1, 1};
+        model.bones.push_back(bone);
+        m3::InitialReference reference;
+        reference.matrix = Matrix44f::identity();
+        reference.matrix.data[3][0] = -world.x;
+        reference.matrix.data[3][1] = -world.y;
+        reference.matrix.data[3][2] = -world.z;
+        model.initialReference.push_back(reference);
+    };
+    addBone("root", 0xFFFFu, {0, 0, 0}, {0, 0, 0});
+    addBone("hand", 0, {-1, 0, 1}, {-1, 0, 1});
+    addBone("arm", 0, {2, 0, 0}, {2, 0, 0});
+    addBone("tip", 2, {0, 0, 1}, {2, 0, 1});
+    m3::RibbonEmitter ribbon;
+    ribbon.boneIndex = 1;
+    m3::SplineRibbon spline;
+    spline.boneIndex = 3;
+    spline.emissionVector = {0, 0, 1};
+    spline.endTangent = {0, 0, 1};
+    ribbon.splineRibbons.push_back(spline);
+    model.ribbonEmitters.push_back(ribbon);
+    const wem::Result<wem::Document> imported = wem::M3Converter{}.fromM3(model, wem::ProfileId::Sc2);
+    REQUIRE(imported.ok());
+    const wem::NodeTree& tree = imported.value->models[0].nodes;
+    u32 effect = wem::kInvalidNode;
+    for (u32 n = 0; n < tree.size(); ++n)
+        if (std::holds_alternative<wem::Sc2RibbonEmitterPayload>(tree.nodes[n].payload))
+            effect = n;
+    REQUIRE(effect != wem::kInvalidNode);
+    const u32 end = std::get<wem::Sc2RibbonEmitterPayload>(tree.nodes[effect].payload).splinePoints[0].node;
+    REQUIRE(end < tree.size());
+    const Vector3f modelFrom = tree.worldBind(effect).translation;
+    const Vector3f modelTo = tree.worldBind(end).translation;
+    // The fixture is what it says: three units apart (the record's basis is
+    // turned on import, so no one axis is named here).
+    REQUIRE((modelTo - modelFrom).length() == Catch::Approx(3.0f));
+
+    // Still, the default: the emitter and its end where the model has them.
+    const std::optional<edit::StageDocument> stage =
+        edit::BuildEffectStageDocument(*imported.value, 0, wem::ProfileId::Sc2, effect, edit::StageOptions{});
+    REQUIRE(stage);
+    const wem::NodeTree& staged = stage->document.models[0].nodes;
+    REQUIRE(stage->emitters.size() == 1);
+    const u32 stagedEffect = stage->emitters[0].stage;
+    const u32 stagedEnd = std::get<wem::Sc2RibbonEmitterPayload>(staged.nodes[stagedEffect].payload).splinePoints[0].node;
+    REQUIRE(stagedEnd < staged.size());
+    const Vector3f from = staged.worldBind(stagedEffect).translation;
+    const Vector3f to = staged.worldBind(stagedEnd).translation;
+    CHECK((from - modelFrom).length() == Catch::Approx(0.0f).margin(1e-4));
+    CHECK((to - modelTo).length() == Catch::Approx(0.0f).margin(1e-4));
+}
+
 TEST_CASE("G-X5: Mid off writes the Art Tools' 0.996, on gives the last time back, and past 0.9959 reads as off",
           "[effects][x0]") {
     edit::Sc2MidMemory memory;
