@@ -3,6 +3,7 @@
 #include "edit/effect_gizmo_math.h"
 #include "edit/node_edits.h"
 #include "edit/node_limbs.h"
+#include "edit/physics_wire.h"
 
 #include <whiteout/models/wem/anim/m3_math.h>
 
@@ -1687,6 +1688,13 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
                                  unit * 0.12f);
                 }
             }
+            break;
+        case wem::NodeKind::ForceField:
+            // Physics' field body (EDIT_MODE_SC2_EFFECTS_DESIGN.md §16.1): its
+            // volume and its push, in the kind's ink. A Rest one is its symbol.
+            if (const auto* field = std::get_if<wem::ForceFieldPayload>(&node.payload); field && !reduced)
+                wire::Field([&](const Vector3f& a, const Vector3f& b, u32) { body.Line(a, b); }, *field,
+                            field->transform * here.frame, 0);
             break;
         case wem::NodeKind::ParticleEmitter:
         case wem::NodeKind::RibbonEmitter:

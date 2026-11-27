@@ -694,6 +694,10 @@ TEST_CASE("the construction plane faces the view", "[edit][create][tool]") {
     CHECK(edit::FacingPlane(at, {0.1f, 0.95f, -0.3f}).axis == 1); // the front
     CHECK(edit::FacingPlane(at, {-0.95f, 0.2f, -0.2f}).axis == 0); // the side
     CheckClose(edit::FacingPlane(at, {0, 0, -1}).origin, at);
+    // An upright plane faces the eye; the ground faces up, from above or below.
+    CHECK(edit::FacingPlane(at, {0.1f, 0.95f, -0.3f}).toward == -1.0f);
+    CHECK(edit::FacingPlane(at, {-0.95f, 0.2f, -0.2f}).toward == 1.0f);
+    CHECK(edit::FacingPlane(at, {0.1f, 0.9f, 0.4f}).toward == 1.0f);
 }
 
 TEST_CASE("a click places the node on the plane through its parent", "[edit][create][tool]") {
@@ -824,6 +828,125 @@ TEST_CASE("each step measures what its type sizes", "[edit][create][tool]") {
     }
 }
 
+namespace {
+
+/// A pointer at @p target from a camera at @p eye looking along @p forward.
+edit::CreateRay Toward(const Vector3f& eye, const Vector3f& forward, const Vector3f& up, const Vector3f& target) {
+    edit::CreateRay ray;
+    ray.origin = eye;
+    ray.direction = (target - eye).normalized();
+    ray.forward = forward.normalized();
+    ray.up = up.normalized();
+    return ray;
+}
+
+} // namespace
+
+TEST_CASE("a height rises with the corner under the pointer", "[edit][create][tool]") {
+    wem::NodeTree tree = BuildTree();
+    const u32 root = wem::kInvalidNode;
+    // Forty-five degrees down on the origin: a height read up the screen would
+    // lag behind the pointer by the cosine of that.
+    const Vector3f eye{0, -40, 40};
+    const Vector3f forward{0, 1, -1};
+    const Vector3f up{0, 1, 1};
+    const auto at = [&](f32 x, f32 y, f32 z) { return Toward(eye, forward, up, Vector3f{x, y, z}); };
+
+    SECTION("a box: the far corner of its base goes where the pointer goes") {
+        const u32 box = CreateBy(tree, edit::CreateTool::Box, root, {at(0, 0, 0), at(4, 6, 0), at(4, 6, 5)});
+        CheckClose(ShapeOf(tree, box).box.minimum, Vector3f{-2, -3, 0});
+        CheckClose(ShapeOf(tree, box).box.maximum, Vector3f{2, 3, 5});
+    }
+    SECTION("a cylinder: its rim does") {
+        const u32 cylinder =
+            CreateBy(tree, edit::CreateTool::Cylinder, root, {at(0, 0, 0), at(3, 4, 0), at(3, 4, 7)});
+        CHECK(ShapeOf(tree, cylinder).sphere.radius == Catch::Approx(5.0f));
+        CheckClose(ShapeOf(tree, cylinder).box.maximum, Vector3f{0, 0, 7});
+    }
+    SECTION("a StarCraft II box, centred on its node, stands twice the rise") {
+        edit::NodeDraft draft = edit::BeginDraft(edit::CreateTool::Sc2Particle, tree, root, {});
+        edit::SeedSc2Shape(draft, wem::Sc2EmitterShape::Box);
+        for (const edit::CreateRay& ray : {at(0, 0, 0), at(4, 6, 0)}) {
+            REQUIRE(edit::AimDraft(draft, tree, ray, 0.0f));
+            REQUIRE_FALSE(edit::AdvanceDraft(draft, ray));
+        }
+        REQUIRE(edit::AimDraft(draft, tree, at(4, 6, 3), 0.0f));
+        CHECK(std::get<wem::Sc2ParticleEmitterPayload>(draft.node.payload).shapeOuter.initValue.z ==
+              Catch::Approx(6.0f));
+    }
+    SECTION("a camera turned past the end-on view keeps the height it has") {
+        edit::NodeDraft draft = edit::BeginDraft(edit::CreateTool::Box, tree, root, {});
+        for (const edit::CreateRay& ray : {at(0, 0, 0), at(4, 6, 0)}) {
+            REQUIRE(edit::AimDraft(draft, tree, ray, 0.0f));
+            REQUIRE_FALSE(edit::AdvanceDraft(draft, ray));
+        }
+        REQUIRE(edit::AimDraft(draft, tree, at(4, 6, 5), 0.0f));
+        CHECK(draft.rise == Catch::Approx(5.0f));
+        // Now from straight above: the height takes hold again where it was,
+        // and reads up the screen from there.
+        edit::CreateRay above = FromAbove(4, 6);
+        REQUIRE(edit::AimDraft(draft, tree, above, 0.0f));
+        CHECK(draft.rise == Catch::Approx(5.0f));
+        above = FromAbove(4, 8);
+        REQUIRE(edit::AimDraft(draft, tree, above, 0.0f));
+        CHECK(draft.rise == Catch::Approx(7.0f));
+    }
+}
+
+TEST_CASE("a box drawn on a level view grows toward the eye", "[edit][create][tool]") {
+    wem::NodeTree tree = BuildTree();
+    // From the front, looking along +Y: the base on the wall, up the screen
+    // out of it toward the viewer, as on 3ds Max's Front grid.
+    const u32 box = CreateBy(tree, edit::CreateTool::Box, wem::kInvalidNode,
+                             {FromFront(0, 0), FromFront(4, 6), FromFront(4, 9)});
+    CheckClose(tree.worldBind(box).translation, Vector3f{2, 0, 3});
+    CheckClose(ShapeOf(tree, box).box.minimum, Vector3f{-2, -3, -3});
+    CheckClose(ShapeOf(tree, box).box.maximum, Vector3f{2, 0, 3});
+}
+
+TEST_CASE("a step with no size yet waits for the pointer", "[edit][create][tool]") {
+    wem::NodeTree tree = BuildTree();
+    const u32 root = wem::kInvalidNode;
+    SECTION("a box's base") {
+        edit::NodeDraft draft = edit::BeginDraft(edit::CreateTool::Box, tree, root, {});
+        REQUIRE(edit::AimDraft(draft, tree, FromAbove(2, 2), 0.0f));
+        CHECK(edit::StepSized(draft)); // a placement always closes
+        REQUIRE_FALSE(edit::AdvanceDraft(draft, FromAbove(2, 2)));
+        REQUIRE(edit::AimDraft(draft, tree, FromAbove(2, 2), 0.0f));
+        CHECK_FALSE(edit::StepSized(draft));
+        REQUIRE(edit::AimDraft(draft, tree, FromAbove(6, 2), 0.0f));
+        CHECK_FALSE(edit::StepSized(draft)); // a line is not a base
+        REQUIRE(edit::AimDraft(draft, tree, FromAbove(6, 5), 0.0f));
+        CHECK(edit::StepSized(draft));
+        REQUIRE_FALSE(edit::AdvanceDraft(draft, FromAbove(6, 5)));
+        CHECK(edit::StepSized(draft)); // a flat box is a box
+    }
+    SECTION("a sphere's radius, and the way it was measured") {
+        edit::NodeDraft draft = edit::BeginDraft(edit::CreateTool::Sphere, tree, root, {});
+        REQUIRE(edit::AimDraft(draft, tree, FromAbove(0, 0), 0.0f));
+        REQUIRE_FALSE(edit::AdvanceDraft(draft, FromAbove(0, 0)));
+        REQUIRE(edit::AimDraft(draft, tree, FromAbove(0, 0), 0.0f));
+        CHECK_FALSE(edit::StepSized(draft));
+        REQUIRE(edit::AimDraft(draft, tree, FromAbove(0, -3), 0.0f));
+        CHECK(edit::StepSized(draft));
+        CheckClose(draft.reach, Vector3f{0, -1, 0});
+    }
+    SECTION("a PRE2's plane and a ribbon's span") {
+        edit::NodeDraft plane = edit::BeginDraft(edit::CreateTool::Particle2, tree, root, {});
+        REQUIRE(edit::AimDraft(plane, tree, FromAbove(0, 0), 0.0f));
+        REQUIRE_FALSE(edit::AdvanceDraft(plane, FromAbove(0, 0)));
+        REQUIRE(edit::AimDraft(plane, tree, FromAbove(0, 0), 0.0f));
+        CHECK_FALSE(edit::StepSized(plane));
+        edit::NodeDraft ribbon = edit::BeginDraft(edit::CreateTool::Ribbon, tree, root, {});
+        REQUIRE(edit::AimDraft(ribbon, tree, FromAbove(0, 0), 0.0f));
+        REQUIRE_FALSE(edit::AdvanceDraft(ribbon, FromAbove(0, 0)));
+        REQUIRE(edit::AimDraft(ribbon, tree, FromAbove(0, 0), 0.0f));
+        CHECK_FALSE(edit::StepSized(ribbon));
+        REQUIRE(edit::AimDraft(ribbon, tree, FromAbove(0, 2), 0.0f));
+        CHECK(edit::StepSized(ribbon));
+    }
+}
+
 TEST_CASE("a created node is one journal entry, and exports as it was drawn",
           "[edit][create][tool]") {
     wem::Document document = DocumentWith(BuildTree());
@@ -891,11 +1014,13 @@ TEST_CASE("a created projector exports as one the game draws", "[edit][create][t
     edit::EditSession session(std::move(document), wem::ProfileId::Sc2);
     // As the Create tab and MCP's node_add commit it: with its material.
     edit::NodeDraft draft = edit::BeginDraft(edit::CreateTool::Projector, *session.Nodes(), 1, {}, wem::ProfileId::Sc2);
-    for (const edit::CreateRay& ray : {FromAbove(0, 0), FromAbove(1, 1)}) {
+    // A corner, the other corner, its height.
+    for (const edit::CreateRay& ray : {FromAbove(0, 0), FromAbove(1, 1), FromAbove(1, 2)}) {
         REQUIRE(edit::AimDraft(draft, *session.Nodes(), ray, 0.0f));
         if (edit::AdvanceDraft(draft, ray))
             break;
     }
+    REQUIRE(draft.step == edit::StepsOf(draft).size());
     const u32 made = edit::CommitCreated(session, std::move(draft), "Add Projector");
     REQUIRE(made != wem::kInvalidNode);
     const auto& payload = std::get<wem::ProjectorPayload>(session.Nodes()->nodes[made].payload);
@@ -940,11 +1065,13 @@ TEST_CASE("a projector's switch and box are rows in Animations, and a key there 
     document.clips.push_back(stand);
     edit::EditSession session(std::move(document), wem::ProfileId::Sc2);
     edit::NodeDraft draft = edit::BeginDraft(edit::CreateTool::Projector, *session.Nodes(), 1, {}, wem::ProfileId::Sc2);
-    for (const edit::CreateRay& ray : {FromAbove(0, 0), FromAbove(1, 1)}) {
+    // A corner, the other corner, its height.
+    for (const edit::CreateRay& ray : {FromAbove(0, 0), FromAbove(1, 1), FromAbove(1, 2)}) {
         REQUIRE(edit::AimDraft(draft, *session.Nodes(), ray, 0.0f));
         if (edit::AdvanceDraft(draft, ray))
             break;
     }
+    REQUIRE(draft.step == edit::StepsOf(draft).size());
     const u32 made = edit::CommitCreated(session, std::move(draft), "Add Projector");
     REQUIRE(made != wem::kInvalidNode);
 
@@ -1199,4 +1326,153 @@ TEST_CASE("X2: a StarCraft II system is drawn by its shape's steps", "[edit][cre
     CHECK(par(plane).shapeOuter.initValue.y == Catch::Approx(6.0f));
     const edit::NodeDraft point = draw(S::Point, {FromAbove(3, 3)});
     CheckClose(point.node.local.translation, Vector3f{3, 3, 0});
+}
+
+namespace {
+
+/// @p draft clicked at each ray in turn, each click closing a step with a size.
+edit::NodeDraft Clicked(const wem::NodeTree& tree, edit::NodeDraft draft,
+                        std::initializer_list<edit::CreateRay> clicks) {
+    for (const edit::CreateRay& ray : clicks) {
+        REQUIRE(edit::AimDraft(draft, tree, ray, 0.0f));
+        REQUIRE(edit::StepSized(draft));
+        if (edit::AdvanceDraft(draft, ray))
+            return draft;
+    }
+    FAIL("the clicks ran out before the node was finished");
+    return draft;
+}
+
+std::vector<edit::CreateStep> StepList(const edit::NodeDraft& draft) {
+    const std::span<const edit::CreateStep> s = edit::StepsOf(draft);
+    return std::vector<edit::CreateStep>(s.begin(), s.end());
+}
+
+edit::NodeDraft HitTestDraft(const wem::NodeTree& tree, wem::native::M3HitTestShapeType shape) {
+    edit::NodeDraft draft =
+        edit::BeginDraft(edit::CreateTool::HitTest, tree, wem::kInvalidNode, {}, wem::ProfileId::Sc2);
+    edit::SeedHitTestShape(draft, shape);
+    return draft;
+}
+
+const wem::native::M3HitTest& HitRecord(const edit::NodeDraft& draft) {
+    return *std::get<wem::CollisionPayload>(draft.node.payload).shape.sc2;
+}
+
+} // namespace
+
+TEST_CASE("StarCraft II's nodes are drawn by steps, centred on the node", "[edit][create][tool]") {
+    using St = edit::CreateStep;
+    using H = wem::native::M3HitTestShapeType;
+    const wem::NodeTree tree = BuildTree();
+    const auto begin = [&](edit::CreateTool tool) {
+        return edit::BeginDraft(tool, tree, wem::kInvalidNode, {}, wem::ProfileId::Sc2);
+    };
+
+    SECTION("a hit test, by the shape picked for it") {
+        CHECK(StepList(HitTestDraft(tree, H::Sphere)) == std::vector<St>{St::Place, St::Radius});
+        CHECK(StepList(HitTestDraft(tree, H::Box)) == std::vector<St>{St::Place, St::Base, St::Height});
+        CHECK(StepList(HitTestDraft(tree, H::Capsule)) == std::vector<St>{St::Place, St::Radius, St::Height});
+        CHECK(StepList(HitTestDraft(tree, H::Cylinder)) == std::vector<St>{St::Place, St::Radius, St::Height});
+
+        const edit::NodeDraft sphere = Clicked(tree, HitTestDraft(tree, H::Sphere), {FromAbove(10, 10), FromAbove(13, 14)});
+        CheckClose(sphere.node.local.translation, Vector3f{10, 10, 0});
+        CHECK(HitRecord(sphere).sizeX == Catch::Approx(5.0f));
+        // A box's half sizes, WEM's ground axes the record's two swapped, and
+        // the shape around it as the import fills one.
+        const edit::NodeDraft box =
+            Clicked(tree, HitTestDraft(tree, H::Box), {FromAbove(10, 10), FromAbove(16, 2), FromAbove(0, 12)});
+        CheckClose(box.node.local.translation, Vector3f{13, 6, 0});
+        CHECK(HitRecord(box).shapeType == H::Box);
+        CHECK(HitRecord(box).sizeY == Catch::Approx(3.0f));
+        CHECK(HitRecord(box).sizeX == Catch::Approx(4.0f));
+        CHECK(HitRecord(box).sizeZ == Catch::Approx(10.0f));
+        const wem::CollisionShapeDesc& around = std::get<wem::CollisionPayload>(box.node.payload).shape;
+        CHECK(around.kind == wem::CollisionShapeKind::Box);
+        CheckClose(around.box.maximum, Vector3f{3, 4, 10});
+        // A tube's length up Z, end centre to end centre.
+        const edit::NodeDraft capsule =
+            Clicked(tree, HitTestDraft(tree, H::Capsule), {FromAbove(0, 0), FromAbove(3, 4), FromAbove(0, 12)});
+        CHECK(HitRecord(capsule).sizeX == Catch::Approx(5.0f));
+        CHECK(HitRecord(capsule).sizeY == Catch::Approx(16.0f));
+    }
+    SECTION("a projector, its box: the record's X along WEM's Y, its Y along WEM's X") {
+        CHECK(StepList(begin(edit::CreateTool::Projector)) == std::vector<St>{St::Place, St::Base, St::Height});
+        const edit::NodeDraft drawn =
+            Clicked(tree, begin(edit::CreateTool::Projector), {FromAbove(0, 0), FromAbove(4, 6), FromAbove(0, 11)});
+        CheckClose(drawn.node.local.translation, Vector3f{2, 3, 0});
+        const wem::native::M3Projector& r = std::get<wem::ProjectorPayload>(drawn.node.payload).record;
+        CHECK(r.boxOffsetXLeft.initValue == Catch::Approx(-3.0f));
+        CHECK(r.boxOffsetXRight.initValue == Catch::Approx(3.0f));
+        CHECK(r.boxOffsetYFront.initValue == Catch::Approx(-2.0f));
+        CHECK(r.boxOffsetYBack.initValue == Catch::Approx(2.0f));
+        CHECK(r.boxOffsetZBottom.initValue == Catch::Approx(-5.0f));
+        CHECK(r.boxOffsetZTop.initValue == Catch::Approx(5.0f));
+    }
+    SECTION("a ribbon, its width: drawn a quarter of its size either side") {
+        CHECK(StepList(begin(edit::CreateTool::Sc2Ribbon)) == std::vector<St>{St::Place, St::Span});
+        const edit::NodeDraft drawn = Clicked(tree, begin(edit::CreateTool::Sc2Ribbon), {FromAbove(0, 0), FromAbove(0, 3)});
+        CheckClose(std::get<wem::Sc2RibbonEmitterPayload>(drawn.node.payload).sizeAnimation.initValue,
+                   Vector3f{12, 12, 12});
+    }
+    SECTION("a force field, its reach") {
+        CHECK(StepList(begin(edit::CreateTool::ForceField)) == std::vector<St>{St::Place, St::Radius});
+        const edit::NodeDraft drawn = Clicked(tree, begin(edit::CreateTool::ForceField), {FromAbove(0, 0), FromAbove(3, 4)});
+        CHECK(std::get<wem::ForceFieldPayload>(drawn.node.payload).width == Catch::Approx(5.0f));
+    }
+    SECTION("a box on a level view stands on the plane facing it") {
+        edit::NodeDraft draft = begin(edit::CreateTool::Sc2Particle);
+        edit::SeedSc2Shape(draft, wem::Sc2EmitterShape::Box);
+        const edit::NodeDraft drawn = Clicked(tree, draft, {FromFront(0, 0), FromFront(4, 6), FromFront(4, 9)});
+        CheckClose(drawn.node.local.translation, Vector3f{2, 0, 3});
+        CheckClose(std::get<wem::Sc2ParticleEmitterPayload>(drawn.node.payload).shapeOuter.initValue,
+                   Vector3f{4, 6, 6});
+    }
+    SECTION("a projector or a hit test of no height, or a ribbon of no width, waits") {
+        for (edit::NodeDraft draft : {begin(edit::CreateTool::Projector), HitTestDraft(tree, H::Box)}) {
+            for (const edit::CreateRay& ray : {FromAbove(0, 0), FromAbove(4, 6)}) {
+                REQUIRE(edit::AimDraft(draft, tree, ray, 0.0f));
+                REQUIRE_FALSE(edit::AdvanceDraft(draft, ray));
+            }
+            REQUIRE(edit::AimDraft(draft, tree, FromAbove(4, 6), 0.0f));
+            CHECK_FALSE(edit::StepSized(draft));
+        }
+        edit::NodeDraft ribbon = begin(edit::CreateTool::Sc2Ribbon);
+        REQUIRE(edit::AimDraft(ribbon, tree, FromAbove(0, 0), 0.0f));
+        REQUIRE_FALSE(edit::AdvanceDraft(ribbon, FromAbove(0, 0)));
+        REQUIRE(edit::AimDraft(ribbon, tree, FromAbove(0, 0), 0.0f));
+        CHECK_FALSE(edit::StepSized(ribbon));
+    }
+}
+
+TEST_CASE("a hit test drawn by steps exports where it was drawn, at its size", "[edit][create][tool]") {
+    wem::Document document = DocumentWith(BuildTree());
+    document.declare(wem::ProfileId::Sc2);
+    document.defaultProfile = wem::ProfileId::Sc2;
+    edit::EditSession session(std::move(document), wem::ProfileId::Sc2);
+    const edit::NodeDraft drawn = Clicked(*session.Nodes(), HitTestDraft(*session.Nodes(), wem::native::M3HitTestShapeType::Box),
+                                          {FromAbove(10, 10), FromAbove(16, 2), FromAbove(0, 12)});
+    REQUIRE(edit::CommitCreated(session, drawn, "Add Hit Test") != wem::kInvalidNode);
+
+    const wem::Result<m3::Model> written = wem::M3Converter{}.toM3(session.Document(), wem::ProfileId::Sc2);
+    REQUIRE(written.ok());
+    REQUIRE(written.value->fuzzyHitTestObjects.size() == 1);
+    const m3::HitTestShape& shape = written.value->fuzzyHitTestObjects[0];
+    CHECK(shape.shapeType == m3::HitTestShapeType::Box);
+    CHECK(shape.sizeX == Catch::Approx(4.0f));
+    CHECK(shape.sizeY == Catch::Approx(3.0f));
+    CHECK(shape.sizeZ == Catch::Approx(10.0f));
+    // Read back, it stands where it was drawn.
+    const wem::Result<wem::Document> back = wem::M3Converter{}.fromM3(*written.value, wem::ProfileId::Sc2);
+    REQUIRE(back.ok());
+    const wem::NodeTree& tree = back.value->models[0].nodes;
+    bool found = false;
+    for (u32 i = 0; i < tree.size(); ++i) {
+        const auto* collision = std::get_if<wem::CollisionPayload>(&tree.nodes[i].payload);
+        if (!collision || collision->shape.hitTest != wem::Sc2HitTest::Fuzzy)
+            continue;
+        found = true;
+        CheckClose(tree.worldBind(i).translation, Vector3f{13, 6, 0});
+    }
+    CHECK(found);
 }

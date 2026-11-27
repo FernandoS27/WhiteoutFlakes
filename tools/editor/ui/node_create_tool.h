@@ -4,10 +4,12 @@
 // Create's viewport half (EDIT_MODE_DESIGN.md §11.9), the way 3ds Max creates
 // an object: the node in hand follows the pointer, each left click closes a
 // step — place it, then size it — and a right click takes it back, or with
-// nothing in hand ends a bone chain, or puts the tool down.
+// nothing in hand ends a bone chain, or puts the tool down. A shape sized in
+// steps puts the tool down itself once it is made, with the new node selected,
+// as Mesh Create does; a node placed in one click keeps it for the next.
 //
-// A step can also be dragged: press, drag, release closes the step the press
-// opened, which is 3ds Max's own way of drawing a box's base.
+// The press that places a shape can also be dragged: release closes the step
+// it opened, which is 3ds Max's own way of drawing a box's base.
 //
 // The node in hand is never in the document. The overlay appends it for the
 // one frame it draws and takes it back out (`NodeOverlay::Build`), so the
@@ -64,6 +66,12 @@ public:
     }
     void SetSc2Shape(edit::wem::Sc2EmitterShape shape, const edit::wem::NodeTree& tree,
                      const edit::EditSession& session);
+    /// The Hit Test's shape, the same way.
+    edit::wem::native::M3HitTestShapeType HitShape() const {
+        return hitShape_;
+    }
+    void SetHitShape(edit::wem::native::M3HitTestShapeType shape, const edit::wem::NodeTree& tree,
+                     const edit::EditSession& session);
     u32& Parent() {
         return parent_;
     }
@@ -84,9 +92,23 @@ public:
     }
 
     /// What the next left click does and what a right click does, as i18n
-    /// keys: the words beside the pointer, and the panel's.
+    /// keys: the words beside the pointer, and the panel's. While the press
+    /// that placed a shape is dragged, what letting go does.
     const char* StepKey() const;
     const char* RightClickKey() const;
+    /// Which step of how many the node in hand is on, from 1; a count under 2
+    /// is a node placed in one click.
+    u32 StepNumber() const;
+    u32 StepCount() const;
+
+    /// The size the open step is setting, for a plate by the pointer; empty
+    /// when it sets none.
+    std::string Readout() const;
+    /// What the open step measures between, marked in the view: a placement
+    /// as a ring lying in the plane it lands on, a base by its two corners, a
+    /// radius out to its rim, a spline ribbon's run to its end. @p docToRender
+    /// takes the document to the view.
+    void DrawMarks(ImDrawList* dl, const tools::CameraProjection& camera, const Matrix44f& docToRender) const;
 
 private:
     /// The parent the next node hangs off: the last joint of a chain, or the
@@ -95,10 +117,13 @@ private:
     /// A fresh node in hand, at its first step.
     void Restart(const edit::wem::NodeTree& tree, const edit::EditSession& session);
     void Finish(edit::wem::NodeTree& tree, edit::EditSession& session);
+    /// The press that placed a shape is still held, and has moved off it.
+    bool Dragging() const;
 
     bool armed_ = false;
     edit::CreateTool tool_ = edit::CreateTool::Bone;
     edit::wem::Sc2EmitterShape sc2Shape_ = edit::wem::Sc2EmitterShape::Point;
+    edit::wem::native::M3HitTestShapeType hitShape_ = edit::wem::native::M3HitTestShapeType::Sphere;
     /// The buffer the tool was picked on: a node begun on one document tab
     /// cannot land on the next one's tree.
     const edit::EditSession* session_ = nullptr;
@@ -113,6 +138,7 @@ private:
     u32 revision_ = 0;
     u32 numbering_ = 0;
     ImVec2 pressAt_{0, 0};
+    /// The press that placed a shape is held: its release closes the next step.
     bool pressed_ = false;
 
     std::string name_;

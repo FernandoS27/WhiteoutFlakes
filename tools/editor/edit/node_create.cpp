@@ -1,6 +1,7 @@
 #include "edit/node_create.h"
 
 #include "camera_project.h"
+#include "edit/effect_gizmo_math.h"
 #include "edit/node_edits.h"
 #include "edit/portrait.h"
 #include "edit/sc2_events.h"
@@ -120,6 +121,11 @@ constexpr f32 kDiscHeight = 1e-3f;
 /// a Warcraft III file holds its base, its height and its radius, and the game
 /// builds the top straight above the base.
 constexpr u32 kCylinderAxis = 2;
+
+/// How nearly a height's line may run along the view before the height is read
+/// up the screen instead: past it a pixel would be three units of height, and
+/// at the end-on view itself, infinitely many. Mesh Create's number.
+constexpr f32 kEndOn = 0.94f;
 
 Vector3f Axis(u32 axis) {
     Vector3f v{0, 0, 0};
@@ -379,6 +385,122 @@ wem::CollisionShapeDesc* ShapeOf(NodeDraft& draft) {
     return collision ? &collision->shape : nullptr;
 }
 
+/// A hit test's record: what its steps size, and what the export writes.
+const wem::native::M3HitTest* HitRecordOf(const NodeDraft& draft) {
+    const auto* collision = std::get_if<wem::CollisionPayload>(&draft.node.payload);
+    return draft.tool == CreateTool::HitTest && collision && collision->shape.sc2 ? &*collision->shape.sc2 : nullptr;
+}
+wem::native::M3HitTest* HitRecordOf(NodeDraft& draft) {
+    return const_cast<wem::native::M3HitTest*>(HitRecordOf(std::as_const(draft)));
+}
+
+bool Tube(wem::native::M3HitTestShapeType type) {
+    return type == wem::native::M3HitTestShapeType::Capsule || type == wem::native::M3HitTestShapeType::Cylinder;
+}
+
+/// The shape around a hit test's record, filled as the import fills it.
+void MirrorHitTest(wem::CollisionShapeDesc& shape) {
+    const wem::native::M3HitTest& r = *shape.sc2;
+    switch (r.shapeType) {
+    case wem::native::M3HitTestShapeType::Box:
+        shape.kind = wem::CollisionShapeKind::Box;
+        break;
+    case wem::native::M3HitTestShapeType::Capsule:
+        shape.kind = wem::CollisionShapeKind::Capsule;
+        break;
+    case wem::native::M3HitTestShapeType::Cylinder:
+        shape.kind = wem::CollisionShapeKind::Cylinder;
+        break;
+    default:
+        shape.kind = wem::CollisionShapeKind::Sphere;
+        break;
+    }
+    shape.sphere.radius = r.sizeX;
+    shape.height = r.sizeY;
+    shape.box.minimum = Vector3f{-r.sizeY, -r.sizeX, -r.sizeZ};
+    shape.box.maximum = Vector3f{r.sizeY, r.sizeX, r.sizeZ};
+}
+
+/// Write a centred shape's whole @p size along model axis @p axis where its
+/// record keeps it: a system's outer size; a hit test box's half sizes, WEM's
+/// ground axes the record's two swapped, and a tube's length up Z; a
+/// projector's box edges, the record's X along WEM's Y and its Y along WEM's
+/// X (`ProjectorSpace`).
+void SizeCentred(NodeDraft& draft, u32 axis, f32 size) {
+    const f32 half = 0.5f * size;
+    if (auto* par = std::get_if<wem::Sc2ParticleEmitterPayload>(&draft.node.payload)) {
+        par->shapeOuter.initValue.data[axis] = size;
+    } else if (wem::native::M3HitTest* hit = HitRecordOf(draft)) {
+        if (!Tube(hit->shapeType))
+            (axis == 0 ? hit->sizeY : axis == 1 ? hit->sizeX : hit->sizeZ) = half;
+        else if (axis == kCylinderAxis)
+            hit->sizeY = size;
+        MirrorHitTest(std::get<wem::CollisionPayload>(draft.node.payload).shape);
+    } else if (auto* projector = std::get_if<wem::ProjectorPayload>(&draft.node.payload)) {
+        wem::native::M3Projector& r = projector->record;
+        (axis == 0 ? r.boxOffsetYFront : axis == 1 ? r.boxOffsetXLeft : r.boxOffsetZBottom).initValue = -half;
+        (axis == 0 ? r.boxOffsetYBack : axis == 1 ? r.boxOffsetXRight : r.boxOffsetZTop).initValue = half;
+    }
+}
+
+/// Whether a radius is measured where the shape is seen, as a sphere's is,
+/// rather than in its base on Z, as a disc's, a cylinder's or a capsule's.
+bool Round(const NodeDraft& draft) {
+    if (const auto* par = std::get_if<wem::Sc2ParticleEmitterPayload>(&draft.node.payload))
+        return par->emitterShape == wem::Sc2EmitterShape::Sphere;
+    if (const wem::native::M3HitTest* hit = HitRecordOf(draft))
+        return !Tube(hit->shapeType);
+    if (std::holds_alternative<wem::ForceFieldPayload>(draft.node.payload))
+        return true;
+    const auto* collision = std::get_if<wem::CollisionPayload>(&draft.node.payload);
+    return collision && collision->shape.kind == wem::CollisionShapeKind::Sphere;
+}
+
+/// Write the radius a step measured where @p draft's type keeps it.
+bool SetRadius(NodeDraft& draft, f32 radius) {
+    if (auto* par = std::get_if<wem::Sc2ParticleEmitterPayload>(&draft.node.payload)) {
+        par->outerRadius.initValue = radius;
+    } else if (wem::native::M3HitTest* hit = HitRecordOf(draft)) {
+        hit->sizeX = radius;
+        MirrorHitTest(std::get<wem::CollisionPayload>(draft.node.payload).shape);
+    } else if (auto* field = std::get_if<wem::ForceFieldPayload>(&draft.node.payload)) {
+        field->width = radius;
+    } else if (wem::CollisionShapeDesc* shape = ShapeOf(draft)) {
+        shape->sphere.radius = radius;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+/// Whether @p draft is a box: a base, then a height.
+bool BoxShaped(const NodeDraft& draft) {
+    const std::span<const CreateStep> steps = StepsOf(draft);
+    return steps.size() > 1 && steps[1] == CreateStep::Base;
+}
+
+/// The line a height grows along: a box's off its base, the way its plane
+/// faces; a cylinder's or a capsule's up Z.
+Vector3f RiseLine(const NodeDraft& draft) {
+    return BoxShaped(draft) ? Axis(draft.plane.axis) * draft.plane.toward : Axis(kCylinderAxis);
+}
+
+/// Whether a height is read on the upright plane through its own line, which
+/// keeps the corner under the pointer as it rises. A line seen end on has no
+/// such plane, and is read up the screen instead, as 3ds Max reads one.
+bool Upright(const Vector3f& line, const CreateRay& ray) {
+    return std::abs(ray.forward.dot(line)) < kEndOn;
+}
+
+/// The plane a height is measured on: upright through its line and turned to
+/// the camera, or the one facing the camera.
+Vector3f RisePlane(const Vector3f& line, const CreateRay& ray, bool upright) {
+    if (!upright)
+        return ray.forward;
+    const Vector3f across = ray.forward - line * ray.forward.dot(line);
+    return across.length_squared() > 1e-12f ? across.normalized() : ray.forward;
+}
+
 } // namespace
 
 CreateCategory CategoryOf(CreateTool tool) {
@@ -408,9 +530,15 @@ std::span<const CreateStep> StepsOf(CreateTool tool, wem::Sc2EmitterShape shape)
     case CreateTool::Particle2:
         return kPlaneSteps;
     case CreateTool::Ribbon:
+    case CreateTool::Sc2Ribbon:
         return kSpanSteps;
     case CreateTool::Sc2SplineRibbon:
         return kEndSteps;
+    case CreateTool::Projector:
+        return kBoxSteps;
+    case CreateTool::HitTest: // a sphere until its shape is picked
+    case CreateTool::ForceField:
+        return kSphereSteps;
     case CreateTool::Sc2Particle:
         switch (shape) {
         case wem::Sc2EmitterShape::Sphere:
@@ -431,6 +559,11 @@ std::span<const CreateStep> StepsOf(CreateTool tool, wem::Sc2EmitterShape shape)
 }
 
 std::span<const CreateStep> StepsOf(const NodeDraft& draft) {
+    if (const wem::native::M3HitTest* hit = HitRecordOf(draft)) {
+        if (hit->shapeType == wem::native::M3HitTestShapeType::Box)
+            return kBoxSteps;
+        return Tube(hit->shapeType) ? std::span<const CreateStep>(kCylinderSteps) : kSphereSteps;
+    }
     const auto* par = std::get_if<wem::Sc2ParticleEmitterPayload>(&draft.node.payload);
     return StepsOf(draft.tool, par ? par->emitterShape : wem::Sc2EmitterShape::Point);
 }
@@ -438,6 +571,23 @@ std::span<const CreateStep> StepsOf(const NodeDraft& draft) {
 void SeedSc2Shape(NodeDraft& draft, wem::Sc2EmitterShape shape) {
     if (auto* par = std::get_if<wem::Sc2ParticleEmitterPayload>(&draft.node.payload))
         par->emitterShape = shape;
+}
+
+void SeedHitTestShape(NodeDraft& draft, wem::native::M3HitTestShapeType shape) {
+    wem::native::M3HitTest* hit = HitRecordOf(draft);
+    if (!hit)
+        return;
+    // A unit across, as the sphere starts, and a tube a unit long.
+    hit->shapeType = shape;
+    hit->sizeX = 0.5f;
+    hit->sizeY = shape == wem::native::M3HitTestShapeType::Box ? 0.5f : Tube(shape) ? 1.0f : 0.0f;
+    hit->sizeZ = shape == wem::native::M3HitTestShapeType::Box ? 0.5f : 0.0f;
+    MirrorHitTest(std::get<wem::CollisionPayload>(draft.node.payload).shape);
+}
+
+bool CentredOnNode(const NodeDraft& draft) {
+    return std::holds_alternative<wem::Sc2ParticleEmitterPayload>(draft.node.payload) || HitRecordOf(draft) ||
+           std::holds_alternative<wem::ProjectorPayload>(draft.node.payload);
 }
 
 std::string DefaultNodeName(CreateTool tool, const wem::NodeTree& tree, wem::ProfileId profile) {
@@ -463,6 +613,9 @@ CreatePlane FacingPlane(const Vector3f& origin, const Vector3f& viewDirection) {
     CreatePlane plane;
     plane.origin = origin;
     plane.axis = z >= kGroundPitch ? 2u : (x >= y ? 0u : 1u);
+    // An upright plane faces the eye, so a box drawn on it grows toward the
+    // viewer, as on 3ds Max's Front grid.
+    plane.toward = plane.axis != 2 && viewDirection.data[plane.axis] > 0.0f ? -1.0f : 1.0f;
     return plane;
 }
 
@@ -489,7 +642,8 @@ bool AimDraft(NodeDraft& draft, const wem::NodeTree& tree, const CreateRay& ray,
     if (draft.step >= steps.size())
         return false;
     wem::CollisionShapeDesc* shape = ShapeOf(draft);
-    // A StarCraft II system's shape is centred in its own frame, as Shape draws it.
+    // A StarCraft II shape is centred in its own frame, as Shape draws it.
+    const bool centred = CentredOnNode(draft);
     auto* par = std::get_if<wem::Sc2ParticleEmitterPayload>(&draft.node.payload);
     const u32 n = draft.plane.axis;
     Vector3f hit;
@@ -507,24 +661,24 @@ bool AimDraft(NodeDraft& draft, const wem::NodeTree& tree, const CreateRay& ray,
             offset.data[a] = a == draft.plane.axis ? 0.0f : Snapped(offset.data[a], snap);
         Stand(draft, tree, draft.plane.origin + offset);
         draft.corner = draft.anchor;
-        // A sphere's centre is a model-space point, not an offset (§5.2).
-        if (shape && shape->kind == wem::CollisionShapeKind::Sphere)
+        // A sphere's centre is a model-space point, not an offset (§5.2); a
+        // hit test's is its node.
+        if (shape && !centred && shape->kind == wem::CollisionShapeKind::Sphere)
             shape->sphere.center = draft.anchor;
         return true;
     }
     case CreateStep::Base: {
         // From the corner that was placed to the one under the pointer, as a
-        // rectangle is drawn: the node stands in the middle of the two.
+        // rectangle is drawn on the plane facing the view: the node stands in
+        // the middle of the two. A centred box is flat there until its height.
         Vector3f extent;
-        if (par) {
-            if (!SpanBase(draft, tree, ray, 2, snap, &extent))
-                return false;
-            par->shapeOuter.initValue.x = extent.x;
-            par->shapeOuter.initValue.y = extent.y;
+        if ((!shape && !centred) || !SpanBase(draft, tree, ray, n, snap, &extent))
+            return false;
+        if (centred) {
+            for (u32 a = 0; a < 3; ++a)
+                SizeCentred(draft, a, extent.data[a]);
             return true;
         }
-        if (!shape || !SpanBase(draft, tree, ray, n, snap, &extent))
-            return false;
         for (u32 a = 0; a < 3; ++a) {
             shape->box.minimum.data[a] = -0.5f * extent.data[a];
             shape->box.maximum.data[a] = 0.5f * extent.data[a];
@@ -548,53 +702,56 @@ bool AimDraft(NodeDraft& draft, const wem::NodeTree& tree, const CreateRay& ray,
         return true;
     }
     case CreateStep::Radius: {
-        if (par) {
-            // As a collider's: a sphere where it is seen, a disc or a cylinder
-            // in its own base unless that is edge on.
-            const bool round = par->emitterShape == wem::Sc2EmitterShape::Sphere;
-            const bool inBase = !round && n == kCylinderAxis;
-            if (!Hit(ray, draft.anchor, inBase ? Axis(kCylinderAxis) : ray.forward, &hit))
-                return false;
-            Vector3f reach = hit - draft.anchor;
-            if (!round)
-                reach.data[kCylinderAxis] = 0.0f;
-            par->outerRadius.initValue = Snapped(reach.length(), snap);
-            return true;
-        }
-        if (!shape)
-            return false;
-        // A sphere is sized where it is seen, a cylinder in its own base --
-        // which a view from the side sees edge on, so there it is sized across
-        // the view, by how far the pointer is from its axis.
-        const bool sphere = shape->kind == wem::CollisionShapeKind::Sphere;
-        const bool inBase = !sphere && n == kCylinderAxis;
+        // A sphere is sized where it is seen; a disc, a cylinder or a capsule
+        // in its own base -- which a view from the side sees edge on, so there
+        // it is sized across the view, by how far the pointer is from its axis.
+        const bool round = Round(draft);
+        const bool inBase = !round && n == kCylinderAxis;
         if (!Hit(ray, draft.anchor, inBase ? Axis(kCylinderAxis) : ray.forward, &hit))
             return false;
         Vector3f reach = hit - draft.anchor;
-        if (!sphere)
+        if (!round)
             reach.data[kCylinderAxis] = 0.0f;
-        shape->sphere.radius = Snapped(reach.length(), snap);
+        const f32 radius = Snapped(reach.length(), snap);
+        if (!SetRadius(draft, radius))
+            return false;
+        draft.radius = radius;
+        if (reach.length_squared() > 1e-12f)
+            draft.reach = reach.normalized();
         return true;
     }
     case CreateStep::Height: {
-        // As 3ds Max measures one: moving the pointer UP, on the plane facing
-        // the camera through the node. A box grows along the axis the view
-        // looks down the most, so where it lands under the pointer is no
-        // measure at all; a cylinder grows along its own (`kCylinderAxis`).
-        if ((!shape && !par) || !Hit(ray, draft.anchor, ray.forward, &hit))
+        // Along the shape's line, on the upright plane through where the
+        // pointer took hold: the corner under the pointer rises with it, at any
+        // pitch, as Mesh Create's does. A camera turned past the end-on view
+        // mid-step takes hold again on the other plane, keeping the height.
+        if (!shape && !centred)
             return false;
-        const f32 h = Snapped((hit - draft.grab).dot(ray.up), snap);
-        // A StarCraft II shape is centred on its node: up by h is 2h tall.
-        if (par) {
-            par->shapeOuter.initValue.z = 2.0f * std::abs(h);
+        const Vector3f line = RiseLine(draft);
+        const bool upright = Upright(line, ray);
+        if (upright != draft.upright) {
+            draft.upright = upright;
+            if (Hit(ray, draft.grab, RisePlane(line, ray, upright), &hit))
+                draft.grab = hit;
+            draft.held = draft.rise;
+        }
+        if (!Hit(ray, draft.grab, RisePlane(line, ray, upright), &hit))
+            return false;
+        const f32 h = Snapped(draft.held + (hit - draft.grab).dot(upright ? line : ray.up), snap);
+        draft.rise = h;
+        // A centred shape stands h either side of its node, 2h tall: along
+        // its base's normal for a box, up Z for a tube.
+        if (centred) {
+            SizeCentred(draft, BoxShaped(draft) ? n : kCylinderAxis, 2.0f * std::abs(h));
             return true;
         }
         if (shape->kind == wem::CollisionShapeKind::Cylinder) {
             shape->box.minimum = Vector3f{0, 0, 0};
             shape->box.maximum = Axis(kCylinderAxis) * h;
         } else {
-            shape->box.minimum.data[n] = std::min(h, 0.0f);
-            shape->box.maximum.data[n] = std::max(h, 0.0f);
+            const f32 along = h * draft.plane.toward;
+            shape->box.minimum.data[n] = std::min(along, 0.0f);
+            shape->box.maximum.data[n] = std::max(along, 0.0f);
         }
         return true;
     }
@@ -609,14 +766,60 @@ bool AimDraft(NodeDraft& draft, const wem::NodeTree& tree, const CreateRay& ray,
         return true;
     }
     case CreateStep::Span: {
-        auto* ribbon = std::get_if<wem::Wc3RibbonEmitterPayload>(&draft.node.payload);
-        if (!ribbon || !Hit(ray, draft.anchor, ray.forward, &hit))
+        // Out from the node, on the plane facing the view, the same either side.
+        if (!Hit(ray, draft.anchor, ray.forward, &hit))
             return false;
         const f32 reach = Snapped((hit - draft.anchor).length(), snap);
-        ribbon->heightAbove = reach;
-        ribbon->heightBelow = reach;
+        if (auto* ribbon = std::get_if<wem::Wc3RibbonEmitterPayload>(&draft.node.payload)) {
+            ribbon->heightAbove = reach;
+            ribbon->heightBelow = reach;
+            return true;
+        }
+        // A StarCraft II ribbon is drawn a quarter of its size either side, and
+        // one made here keeps that width over its life, as the Art Tools' does.
+        if (auto* ribbon = std::get_if<wem::Sc2RibbonEmitterPayload>(&draft.node.payload)) {
+            const f32 size = Sc2RibbonSizeOf(reach);
+            Rest(ribbon->sizeAnimation, Vector3f{size, size, size});
+            return true;
+        }
+        return false;
+    }
+    }
+    return false;
+}
+
+bool StepSized(const NodeDraft& draft) {
+    const std::span<const CreateStep> steps = StepsOf(draft);
+    if (draft.step >= steps.size())
+        return false;
+    switch (steps[draft.step]) {
+    case CreateStep::Base:
+    case CreateStep::Plane: {
+        // Corner to corner in the plane it is drawn on, the node between them.
+        const u32 n = steps[draft.step] == CreateStep::Plane ? 2u : draft.plane.axis;
+        const Vector3f half = draft.anchor - draft.corner;
+        for (u32 a = 0; a < 3; ++a)
+            if (a != n && !(std::abs(half.data[a]) > 0.0f))
+                return false;
         return true;
     }
+    case CreateStep::Radius:
+        return draft.radius > 0.0f;
+    case CreateStep::Span: {
+        if (const auto* ribbon = std::get_if<wem::Wc3RibbonEmitterPayload>(&draft.node.payload))
+            return ribbon->heightAbove > 0.0f;
+        const auto* ribbon = std::get_if<wem::Sc2RibbonEmitterPayload>(&draft.node.payload);
+        return ribbon && ribbon->sizeAnimation.initValue.x > 0.0f;
+    }
+    case CreateStep::End:
+        return (draft.end - draft.anchor).length_squared() > 0.0f;
+    case CreateStep::Height:
+        // The game builds no projector from an edge at zero (`sub_1025DDE60`),
+        // and a flat hit test is nothing to hit.
+        return draft.rise != 0.0f ||
+               !(HitRecordOf(draft) || std::holds_alternative<wem::ProjectorPayload>(draft.node.payload));
+    case CreateStep::Place:
+        return true;
     }
     return false;
 }
@@ -627,12 +830,26 @@ bool AdvanceDraft(NodeDraft& draft, const CreateRay& ray) {
         return true;
     wem::CollisionShapeDesc* shape = ShapeOf(draft);
     switch (steps[draft.step]) {
-    case CreateStep::Height:
-        if (!Hit(ray, draft.anchor, ray.forward, &draft.grab))
-            draft.grab = draft.anchor;
+    case CreateStep::Height: {
+        // Hold on where the pointer meets the base -- a box's far corner, a
+        // cylinder's rim -- so that is the point that rises under it, and the
+        // first pixel of movement is the first unit of height. A cylinder
+        // sized across a level view had its base edge on: the node stands in.
+        const Vector3f line = RiseLine(draft);
+        Vector3f from = draft.anchor;
+        Vector3f hit;
+        const bool flat = steps[draft.step - 1] == CreateStep::Base || draft.plane.axis == kCylinderAxis;
+        if (flat && Hit(ray, draft.anchor, line, &hit))
+            from = hit;
+        draft.upright = Upright(line, ray);
+        if (!Hit(ray, from, RisePlane(line, ray, draft.upright), &draft.grab))
+            draft.grab = from;
+        draft.rise = 0.0f;
+        draft.held = 0.0f;
         break;
+    }
     case CreateStep::Radius:
-        if (shape && shape->kind == wem::CollisionShapeKind::Cylinder) {
+        if (shape && !HitRecordOf(draft) && shape->kind == wem::CollisionShapeKind::Cylinder) {
             shape->box.minimum = Vector3f{0, 0, 0};
             shape->box.maximum = Axis(kCylinderAxis) * kDiscHeight;
         }

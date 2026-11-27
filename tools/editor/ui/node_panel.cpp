@@ -901,6 +901,26 @@ void NodeInspector::BuildCreateTab(edit::EditSession& session, wem::NodeTree& tr
         }
         ImGui::PopItemWidth();
     }
+    // The Hit Test's shape, the same way; a mesh has no steps to draw it by.
+    if (create.Armed() && create.Tool() == edit::CreateTool::HitTest) {
+        using HitShape = wem::native::M3HitTestShapeType;
+        static constexpr std::pair<HitShape, const char*> kShapes[] = {{HitShape::Sphere, "edit.shape.sphere"},
+                                                                       {HitShape::Box, "edit.shape.box"},
+                                                                       {HitShape::Capsule, "edit.shape.capsule"},
+                                                                       {HitShape::Cylinder, "edit.shape.cylinder"}};
+        ImGui::PushItemWidth(-kLabelWidth);
+        const char* shown = "edit.shape.sphere";
+        for (const auto& [shape, key] : kShapes)
+            if (shape == create.HitShape())
+                shown = key;
+        if (ImGui::BeginCombo(T("edit.create.shape"), T(shown))) {
+            for (const auto& [shape, key] : kShapes)
+                if (ImGui::Selectable(T(key), shape == create.HitShape()))
+                    create.SetHitShape(shape, tree, session);
+            ImGui::EndCombo();
+        }
+        ImGui::PopItemWidth();
+    }
 
     ImGui::SeparatorText(T("edit.create.name_parent"));
     ImGui::PushItemWidth(-kLabelWidth);
@@ -934,6 +954,14 @@ void NodeInspector::BuildCreateTab(edit::EditSession& session, wem::NodeTree& tr
 
     ImGui::Spacing();
     ImGui::Separator();
+    // Which step a shape is on, said here as well as at the pointer, as Mesh
+    // Create's tab says it: the hand is on the mouse, the eye often here.
+    if (create.Armed() && create.StepCount() > 1) {
+        char step[192];
+        std::snprintf(step, sizeof(step), T("edit.mesh.step.of"), static_cast<int>(create.StepNumber()),
+                      static_cast<int>(create.StepCount()), hotkeys::Expand(T(create.StepKey())).c_str());
+        ImGui::TextWrapped("%s", step);
+    }
     ImGui::TextWrapped("%s", create.Armed() ? T(kToolNoteKeys[static_cast<usize>(create.Tool())])
                                             : T("edit.create.pick"));
 }

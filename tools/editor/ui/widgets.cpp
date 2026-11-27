@@ -155,4 +155,15 @@ void DrawPointerHint(ImDrawList* dl, const char* rawText, ImU32 colour, const ch
         dl->AddText(ImVec2(at.x, at.y + first.y), kPointerQuiet, second);
 }
 
+void DrawPointerReadout(ImDrawList* dl, const char* text) {
+    if (!dl || !text || !*text || !ImGui::IsMousePosValid())
+        return;
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const ImVec2 size = ImGui::CalcTextSize(text);
+    const ImVec2 at(mouse.x + 16.0f, mouse.y - 8.0f - size.y);
+    dl->AddRectFilled(ImVec2(at.x - 4.0f, at.y - 2.0f), ImVec2(at.x + size.x + 4.0f, at.y + size.y + 2.0f),
+                      kPointerPlate, 3.0f);
+    dl->AddText(at, IM_COL32(255, 210, 96, 255), text);
+}
+
 } // namespace whiteout::flakes::ui

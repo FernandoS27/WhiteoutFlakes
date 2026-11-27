@@ -2565,14 +2565,8 @@ void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
                         ui::PointerWaiting(), i18n::tr(edit::RightClickKey(draft_)));
     // And the size it is setting, on a plate just above the pointer, where the
     // eye already is.
-    if (shape && !primitiveReadout_.empty()) {
-        const ImVec2 mouse = ImGui::GetIO().MousePos;
-        const ImVec2 size = ImGui::CalcTextSize(primitiveReadout_.c_str());
-        const ImVec2 at(mouse.x + 16.0f, mouse.y - 8.0f - size.y);
-        fg->AddRectFilled(ImVec2(at.x - 4.0f, at.y - 2.0f), ImVec2(at.x + size.x + 4.0f, at.y + size.y + 2.0f),
-                          ui::kPointerPlate, 3.0f);
-        fg->AddText(at, IM_COL32(255, 210, 96, 255), primitiveReadout_.c_str());
-    }
+    if (shape)
+        ui::DrawPointerReadout(fg, primitiveReadout_.c_str());
 }
 
 // None of them asks a question: each either opens a preview Esc cancels or

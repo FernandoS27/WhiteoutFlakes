@@ -3213,13 +3213,16 @@ void NodeOverlay::Build() {
         BeginTween(*session);
 
     // Create first: a click can finish a node, and the node in hand is drawn
-    // where this frame's pointer put it.
-    if (create_.Armed()) {
+    // where this frame's pointer put it. The frame whose click finished a
+    // shape and put the tool down is still Create's, or that click would go
+    // on to pick past the new node.
+    const bool creating = create_.Armed();
+    const Matrix44f docToRender =
+        edit::DocumentToRender(actor->worldTransform, actor->worldScale, session->Document().space);
+    if (creating) {
         linkPick_ = false;
         hovered_ = kNoNode;
-        const Matrix44f toRender = edit::DocumentToRender(actor->worldTransform, actor->worldScale,
-                                                         session->Document().space);
-        create_.Frame(*tree, *session, camera_, Matrix44f::inverse(toRender), blocked);
+        create_.Frame(*tree, *session, camera_, Matrix44f::inverse(docToRender), blocked);
     }
     const DraftInTree draft(*tree, create_.Shown());
 
@@ -3278,14 +3281,17 @@ void NodeOverlay::Build() {
         return;
     }
 
-    if (create_.Armed()) {
+    if (creating) {
         // In place of the gizmo and the picking, as Link's pick is: a click in
         // the view means "here".
         tools::ResetGizmo(tools::GizmoOwner::Nodes);
         hovered_ = kNoNode;
-        if (!blocked && ImGui::IsMousePosValid())
+        if (create_.Armed() && !blocked && ImGui::IsMousePosValid()) {
+            create_.DrawMarks(dl, camera_, docToRender);
             ui::DrawPointerHint(dl, i18n::tr(create_.StepKey()), ui::PointerWaiting(),
-                            i18n::tr(create_.RightClickKey()));
+                                i18n::tr(create_.RightClickKey()));
+            ui::DrawPointerReadout(dl, create_.Readout().c_str());
+        }
         wantsMouse_ = !blocked;
         return;
     }
