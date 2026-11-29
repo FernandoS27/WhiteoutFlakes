@@ -23,6 +23,7 @@
 #include "renderer/scene_manager.h"
 #include "renderer/scene_overlay.h"
 #include "ui/effect_stage.h"
+#include "ui/form_kit.h"
 #include "ui/node_panel.h"
 #include "ui/ui_context.h"
 
@@ -55,9 +56,7 @@ constexpr usize kMaxPaths = 256;
 constexpr int kPathSegments = 8;
 constexpr f32 kPi = 3.14159265358979323846f;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 ImU32 ToU32(const Vector4f& c) {
     return ImGui::ColorConvertFloat4ToU32(ImVec4(c.x, c.y, c.z, c.w));

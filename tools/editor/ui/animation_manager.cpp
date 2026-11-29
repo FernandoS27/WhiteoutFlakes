@@ -12,6 +12,7 @@
 #include "edit/timeline_state.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/game_names_ui.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
@@ -48,16 +49,8 @@ void CheckMark() {
     ImGui::Dummy(ImVec2(h, h));
 }
 
-void Tip(const char* key) {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", i18n::tr(key));
-}
-
-/// @p key's text with the key as its ImGui id: Korean reads Looping and the
-/// Repeat mode both as 반복.
-std::string Id(const char* key) {
-    return std::string(i18n::tr(key)) + "###" + key;
-}
+using form_kit::Id;
+using form_kit::Tip;
 
 /// The global loops among @p clips (@p loops), or the animations.
 std::vector<u32> OfKind(const wem::Document& document, const std::vector<u32>& clips, bool loops) {

@@ -116,11 +116,6 @@ f32 WorldPerPixel(const tools::CameraProjection& camera, const Vector3f& at) {
     return pixels > 1e-6f ? 1.0f / pixels : 0.0f;
 }
 
-/// A cache's key: the session, its edit generation and a body.
-u64 KeyOf(const edit::EditSession& session, u32 body) {
-    return (session.Serial() << 40) ^ (static_cast<u64>(session.Generation()) << 12) ^ body;
-}
-
 /// How long a document unit is in render space.
 f32 ScaleOf(const Matrix44f& toRender) {
     return (transform_point(Vector3f{1, 0, 0}, toRender) - transform_point(Vector3f{0, 0, 0}, toRender)).length();
@@ -326,10 +321,10 @@ Vector3f SoftOverlay::PointAt(const wem::Model& model, u32 mesh, u32 vertex) con
 
 void SoftOverlay::EnsurePoints(edit::EditSession& session, u32 body) {
     edit::SoftState& st = session.State<edit::SoftState>();
-    const u64 key = KeyOf(session, body);
-    if (st.pointsFor == key)
+    const edit::SessionKey key = edit::AtGeneration(session, body);
+    if (!st.pointsFor.Stale(key))
         return;
-    st.pointsFor = key;
+    st.pointsFor.Mark(key);
     st.points = {};
     st.inside.clear();
     st.insideAt.clear();
@@ -760,10 +755,10 @@ bool SoftOverlay::RunKick(edit::EditSession& session, bool blocked) {
 
 void SoftOverlay::EnsureSites(edit::EditSession& session, u32 body) {
     edit::SoftState& st = session.State<edit::SoftState>();
-    const u64 key = KeyOf(session, body);
-    if (st.sitesFor == key)
+    const edit::SessionKey key = edit::AtGeneration(session, body);
+    if (!st.sitesFor.Stale(key))
         return;
-    st.sitesFor = key;
+    st.sitesFor.Mark(key);
     st.sites = edit::SoftSitesOf(session.Document(), session.ModelIndex(), body);
 }
 

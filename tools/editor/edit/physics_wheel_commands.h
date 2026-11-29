@@ -25,7 +25,8 @@
 #include "edit/physics_tune.h"
 #include "edit/physics_select.h"
 #include "edit/physics_tune.h"
-#include "imgui_wheel.h"
+#include "icon.h"
+#include "wheel_check.h"
 #include "whiteout/flakes/types.h"
 
 #include <array>

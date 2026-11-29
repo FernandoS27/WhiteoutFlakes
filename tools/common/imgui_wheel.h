@@ -27,6 +27,7 @@
 // ============================================================================
 
 #include "imgui_ribbon.h"
+#include "wheel_check.h"
 #include "whiteout/flakes/types.h"
 
 #include <imgui.h>
@@ -34,10 +35,6 @@
 #include <span>
 
 namespace whiteout::flakes::tools {
-
-/// Whether an item is a toggle, and if so which way it is thrown. `None` draws
-/// nothing at all, so a ring of plain commands is untouched by this existing.
-enum class WheelCheck : u8 { None, Off, On };
 
 /// One sector of the ring, or one row of the list under it.
 struct WheelItem {

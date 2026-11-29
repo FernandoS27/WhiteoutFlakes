@@ -10,6 +10,7 @@
 #include "localization.h"
 #include "ui/color_theme.h"
 #include "ui/drag_select.h"
+#include "ui/form_kit.h"
 #include "ui/texture_view.h"
 #include "ui/track_controls.h"
 #include "ui/ui_context.h"
@@ -38,9 +39,7 @@ namespace geom = ::whiteout::models::wem::geom;
 namespace uv = ::whiteout::models::wem::geom::uv;
 namespace wem = ::whiteout::models::wem;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 // The element display's two colours (§10.1): a selection and a hover repaint
 // the element itself, in the theme's colours for them (ui/color_theme.h), which

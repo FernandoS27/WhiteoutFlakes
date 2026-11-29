@@ -19,6 +19,7 @@
 #include "capture/export_window.h"
 #include "color_pack.h"
 #include "edit/anim_edits.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/rig_repose.h"
@@ -1207,7 +1208,7 @@ void Ribbon::BuildMeshLevelExtras() {
     // The export setting (§8.2): built in MX2, so it is live. An `.m3` export
     // writes no ladder, so the group is not there (EDIT_MODE_SC2_PROFILE_PLAN.md
     // S3.5).
-    if (session && wem::IsStarCraft(session->DrawnProfile()))
+    if (session && !edit::WritesLevelLadder(session->DrawnProfile()))
         return;
     ui::RibbonGroup(i18n::tr("ribbon.group.lods"), ui::Icon::Lods, [&] {
         const wem::Model* model = session ? &session->Document().models[session->ModelIndex()] : nullptr;

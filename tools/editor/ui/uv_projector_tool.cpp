@@ -10,6 +10,7 @@
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
+#include "ui/form_kit.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
@@ -26,9 +27,7 @@ namespace {
 
 namespace uv = ::whiteout::models::wem::geom::uv;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 constexpr f32 kPi = 3.14159265358979f;
 /// The shape's lines: the cage's blue, the edge that maps to the image's top

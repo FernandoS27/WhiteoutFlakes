@@ -12,6 +12,7 @@
 #include "imgui_theme.h"
 #include "localization.h"
 #include "renderer/model/model_instance.h"
+#include "ui/form_kit.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "ui/wheel_popup.h"
@@ -28,9 +29,7 @@ namespace wem = ::whiteout::models::wem;
 namespace model = renderer::model;
 namespace geom = ::whiteout::models::wem::geom;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 /// What cuts, drawn as wire so the result it made stays visible through it.
 constexpr ImU32 kOperand = IM_COL32(120, 190, 255, 190);

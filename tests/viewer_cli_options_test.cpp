@@ -341,12 +341,20 @@ TEST_CASE("Run modes follow the old dispatch order", "[viewer][cli]") {
     CHECK(modeOf({"m.m3", "--save-m3", "o.m3", "--save-mdx", "o.mdx"}) == RunMode::SaveM3);
     CHECK(modeOf({"m.mdx", "--export-anim", "0", "30", "out"}) == RunMode::CaptureAnimation);
     CHECK(modeOf({"--ui-shot", "s.png"}) == RunMode::UiShot);
+    // The refactor's gates run the shot harness from a shot's state, without
+    // a picture (harness/key_map_check.h, workspace_tour_check.h).
+    CHECK(modeOf({"m.mdx", "--ui-shot-panel", "edit-nodes", "--key-map", "k.txt"}) == RunMode::UiShot);
+    CHECK(modeOf({"m.mdx", "--ui-shot-panel", "edit-nodes", "--workspace-tour", "t.txt"}) == RunMode::UiShot);
+    CHECK(modeOf({"--settings-round-trip", "o.ini"}) == RunMode::SettingsRoundTrip);
+    CHECK(modeOf({"--ui-shot-list", "--ui-shot", "s.png"}) == RunMode::ListShots);
     CHECK(modeOf({"m.mdx", "--material-preview-check", "--export-wem", "o.wem"}) ==
           RunMode::MaterialPreviewCheck);
     CHECK(NeedsWindow(RunMode::Interactive));
     CHECK_FALSE(NeedsWindow(RunMode::ExportWem));
     CHECK_FALSE(NeedsWindow(RunMode::UiShot));
     CHECK_FALSE(NeedsWindow(RunMode::MaterialPreviewCheck));
+    CHECK_FALSE(NeedsWindow(RunMode::SettingsRoundTrip));
+    CHECK_FALSE(NeedsWindow(RunMode::ListShots));
 }
 
 TEST_CASE("The MCP flags: a port, stdio, and both at once", "[viewer][cli][mcp]") {

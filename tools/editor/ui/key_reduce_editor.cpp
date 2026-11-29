@@ -15,6 +15,7 @@
 #include "renderer/core/mesh_overlay.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
+#include "ui/form_kit.h"
 #include "ui/ui_context.h"
 
 #include <whiteout/models/wem/converters.h>
@@ -33,20 +34,9 @@ namespace {
 namespace wem = ::whiteout::models::wem;
 namespace model = renderer::model;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
-
-void Tip(const char* key) {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", T(key));
-}
-
-void Note(const char* key) {
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", T(key));
-    ImGui::PopStyleColor();
-}
+using form_kit::T;
+using form_kit::Note;
+using form_kit::Tip;
 
 std::vector<u32> SelectedNodes(const edit::EditSession& session) {
     std::vector<u32> out;

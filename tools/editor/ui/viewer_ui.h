@@ -84,6 +84,7 @@
 
 namespace whiteout::flakes {
 
+struct ShortcutFrame;
 class ViewerApp;
 
 class ViewerUI {
@@ -177,6 +178,11 @@ public:
     std::string PhysicsStateForShot();
     /// The Physics Test on by @p seconds, as the clock would run it.
     void AdvancePhysicsForShot(f32 seconds);
+    /// The settings saved at the end of the next frame, as a changed setting
+    /// has them saved (`--settings-round-trip`).
+    void MarkSettingsDirty() {
+        ctx_.MarkSettingsDirty();
+    }
 
     /// §7.1: whether the node editor owns the left mouse button. The orbit
     /// camera stands down for it exactly as it does for ImGui.
@@ -202,6 +208,31 @@ private:
     /// Every command key, through the hotkeys registry (ui/hotkeys.h): the
     /// file commands, undo and redo, and each workspace's own.
     void HandleShortcuts();
+    /// `HandleShortcuts`' sections, called in its order. One that answers true
+    /// took the frame's keys. The first three run before its guard: the shell's
+    /// file and view keys, the hold-to-compare, a Mesh drag's Cancel.
+    bool ShellFileKeys(const ImGuiIO& io, bool asking);
+    void HoldReposeCompare(const DocumentState& state, const ImGuiIO& io);
+    bool MeshDragCancelKey(const DocumentState& state, const ImGuiIO& io);
+    bool DeleteKey(const ShortcutFrame& keys, CurveWindow* curves);
+    bool CurveKeys(const ShortcutFrame& keys, CurveWindow* curves);
+    bool AnimationManagerKeys(const ShortcutFrame& keys);
+    bool MaterialKeys(const ShortcutFrame& keys);
+    bool EffectKeys(const ShortcutFrame& keys);
+    bool NodeToolKeys(const ShortcutFrame& keys);
+    bool PhysicsKeys(const ShortcutFrame& keys);
+    void TimelineKeys(const ShortcutFrame& keys);
+    void SceneMergeToolKeys(const ShortcutFrame& keys);
+    void PortraitToolKeys(const ShortcutFrame& keys);
+    void SoftBodyToolKeys(const ShortcutFrame& keys);
+    void FractureToolKeys(const ShortcutFrame& keys);
+    void AnimLayersToolKeys(const ShortcutFrame& keys);
+    bool NodeViewKeys(const ShortcutFrame& keys);
+    bool MeshKeys(const ShortcutFrame& keys);
+    bool UvKeys(const ShortcutFrame& keys);
+    bool NormalsKeys(const ShortcutFrame& keys);
+    bool SkinKeys(const ShortcutFrame& keys);
+    void SaveUndoKeys(const ShortcutFrame& keys);
     /// Carry out last frame's go-to button (`UiContext::GoTo`): the object
     /// selected, its workspace up, on the tab that shows it.
     void FollowGoTo();
@@ -232,6 +263,12 @@ private:
     /// The `edit-curves*` shots (OpenPanelForShot): @p stand is the clip on
     /// the timeline and @p best the node with the most transform keys in it.
     bool OpenCurvesForShot(std::string_view panel, u32 stand, u32 best);
+    /// The blocks of `OpenPanelForShot` that are a workspace's: each takes its own
+    /// names and answers nothing for another's, so the chain goes on.
+    std::optional<bool> OpenEffectsForShot(std::string_view panel);
+    std::optional<bool> OpenNodesForShot(std::string_view panel);
+    std::optional<bool> OpenMaterialsForShot(std::string_view panel);
+    std::optional<bool> OpenAnimationsForShot(std::string_view panel);
     /// The `edit-mesh*` shots (OpenPanelForShot).
     bool OpenMeshForShot(std::string_view panel);
     /// The Skin workspace's shots (EDIT_MODE_SKIN_DESIGN.md §17, S8).

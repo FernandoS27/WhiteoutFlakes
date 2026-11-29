@@ -8,6 +8,7 @@
 #include "export/ogv_video.h"
 #include "gfx/gfx.h"
 #include "harness/harness.h"
+#include "harness/shots/shot_table.h"
 #include "io/file_content_provider.h"
 #include "log_console.h"
 #if WDX_HAVE_MCP
@@ -44,6 +45,8 @@ int main(int argc, char* argv[]) {
     }
     const wf::cli::CliOptions& options = parsed.options;
     const wf::cli::RunMode mode = wf::cli::SelectRunMode(options);
+    if (mode == wf::cli::RunMode::ListShots)
+        return wf::shots::PrintShotList();
 
     // Before anything slow: a model double-clicked while this exe's viewer is
     // up opens there, and this launch is done.

@@ -9,6 +9,7 @@
 #include "export/uv_charts.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/select_glyphs.h"
 #include "ui/ui_context.h"
@@ -31,9 +32,7 @@ namespace {
 namespace uv = ::whiteout::models::wem::geom::uv;
 using hotkeys::Hotkey;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 /// One small button: its word, its glyph, its tooltip, and what it runs.
 struct Command {

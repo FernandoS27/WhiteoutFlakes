@@ -2,6 +2,7 @@
 
 #include "edit/edit_session.h"
 #include "edit/element_selection.h"
+#include "edit/work_time.h"
 
 #include <algorithm>
 #include <chrono>
@@ -87,7 +88,7 @@ void SolveRetopo(RetopoJob& job, const retopo::RetopoControl& control) {
             break;
         }
     }
-    job.seconds = std::chrono::duration<f64>(std::chrono::steady_clock::now() - started).count();
+    job.seconds = WorkSeconds(started);
 }
 
 MeshGeometryEdit FinishRetopo(EditSession& session, const RetopoJob& job) {

@@ -13,6 +13,7 @@
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/fracture_overlay.h"
 #include "ui/hotkeys.h"
 #include "ui/select_glyphs.h"
@@ -39,30 +40,14 @@ namespace {
 namespace wem = ::whiteout::models::wem;
 namespace fr = ::whiteout::models::wem::geom::fracture;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
-
-/// @p key's text with the key as its ImGui id: two keys that read the same in
-/// some language stay two items.
-std::string Id(const char* key) {
-    return std::string(T(key)) + "###" + key;
-}
-
-void Tip(const char* key) {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", T(key));
-}
+using form_kit::T;
+using form_kit::Id;
+using form_kit::NoteText;
+using form_kit::Tip;
 
 void KeyTip(const char* key, hotkeys::Hotkey hotkey) {
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ui::Tooltip(hotkeys::WithKeys(T(key), hotkey).c_str());
-}
-
-void Note(const char* text) {
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", text);
-    ImGui::PopStyleColor();
 }
 
 /// A share of 0..1 as a 0-100 % slider.
@@ -183,10 +168,10 @@ void FractureEditor::BuildOpened(edit::EditSession& session) {
     }
     char line[256];
     if (opened.empty()) {
-        Note(T("fracture.draft.note"));
+        NoteText(T("fracture.draft.note"));
     } else {
         std::snprintf(line, sizeof(line), T("fracture.made.note"), opened.c_str());
-        Note(line);
+        NoteText(line);
     }
     if (!any)
         return;
@@ -278,7 +263,7 @@ void FractureEditor::BuildCommit(bool keepsWhole) {
         }
     }
     if (!f.outcome.empty())
-        Note(f.outcome.c_str());
+        NoteText(f.outcome.c_str());
 }
 
 void FractureEditor::BuildMeshes(edit::EditSession& session) {
@@ -314,7 +299,7 @@ void FractureEditor::BuildMeshes(edit::EditSession& session) {
     Tip("fracture.from_mesh.tip");
 
     if (editing_.targets.empty()) {
-        Note(T("fracture.meshes.none"));
+        NoteText(T("fracture.meshes.none"));
         return;
     }
     // Each target's triangles and open share, once a generation.
@@ -507,15 +492,15 @@ void FractureEditor::BuildBreak(edit::EditSession& session) {
     Percent("fracture.exploded", f.exploded);
     Tip("fracture.exploded.tip");
     if (f.worker && f.worker->Running())
-        Note(T("fracture.status.working"));
+        NoteText(T("fracture.status.working"));
     else if (!f.status.empty())
-        Note(f.status.c_str());
+        NoteText(f.status.c_str());
 }
 
 void FractureEditor::BuildPlanes(edit::EditSession& session) {
     WorkshopState::Fracture& f = ctx_.app.Edit().Workshop().fracture;
     // The keys as bound now, not as shipped.
-    Note(hotkeys::Expand(T("fracture.slices.note")).c_str());
+    NoteText(hotkeys::Expand(T("fracture.slices.note")).c_str());
     if (f.plane >= editing_.planes.size())
         f.plane = ~0u;
     // What the gizmo does to the picked plane.
@@ -532,7 +517,7 @@ void FractureEditor::BuildPlanes(edit::EditSession& session) {
     const bool drafted = f.draft && f.draft->result.ok() && f.draft->settings.planes == editing_.planes;
     i32 removed = -1;
     if (editing_.planes.empty()) {
-        Note(T("fracture.slices.none"));
+        NoteText(T("fracture.slices.none"));
     } else if (ImGui::BeginTable("##fracture.slices", 4, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
         ImGui::TableSetupColumn("##pick", ImGuiTableColumnFlags_WidthStretch, 1.4f);
         ImGui::TableSetupColumn(T("fracture.slices.width"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
@@ -647,7 +632,7 @@ void FractureEditor::BuildPlanes(edit::EditSession& session) {
     Tip("fracture.cut_skeleton.tip");
     if (!editing_.cutSkeleton)
         return;
-    Note(T("fracture.cut_skeleton.note"));
+    NoteText(T("fracture.cut_skeleton.note"));
     // A ragdoll the model has already rides the same bones: cut with them,
     // each piece has its own part of it.
     if (ownBodiesGeneration_ != session.Generation() || ownBodiesSession_ != session.Serial() ||
@@ -669,7 +654,7 @@ void FractureEditor::BuildPlanes(edit::EditSession& session) {
         std::snprintf(made, sizeof(made), T("fracture.cut_ragdoll.made"),
                       static_cast<unsigned>(f.draft->made.parts.size()),
                       static_cast<unsigned>(f.draft->made.joints.size()), static_cast<unsigned>(f.draft->made.severed));
-        Note(made);
+        NoteText(made);
     }
 }
 
@@ -778,7 +763,7 @@ void FractureEditor::BuildFilling(edit::EditSession& session) {
         std::snprintf(line, sizeof(line), T("fracture.filling.readout"), f.draft->result.fillingIslands,
                       static_cast<double>(f.draft->result.fillingDensity * static_cast<f32>(f.draft->spec.mapSize)),
                       f.draft->spec.mapSize);
-        Note(line);
+        NoteText(line);
     }
 }
 
@@ -952,7 +937,7 @@ void FractureEditor::BuildStart(edit::EditSession& session) {
         dirty_ = true;
     Tip("fracture.blast.at.tip");
     if (clip == wem::kInvalidIndex)
-        Note(T("fracture.blast.clip.added"));
+        NoteText(T("fracture.blast.clip.added"));
 
     // What draws until then, and in every other clip: the whole mesh, which
     // the pieces take the place of, or the pieces riding a bone each. Only
@@ -969,7 +954,7 @@ void FractureEditor::BuildStart(edit::EditSession& session) {
             dirty_ = true;
         }
         if (editing_.before == edit::FractureBefore::Auto && !editing_.targets.empty())
-            Note(T(edit::WholeBefore(document, owner, editing_) ? "fracture.before.note.whole"
+            NoteText(T(edit::WholeBefore(document, owner, editing_) ? "fracture.before.note.whole"
                                                                : "fracture.before.note.pieces"));
     }
 
@@ -1028,7 +1013,7 @@ void FractureEditor::BuildStart(edit::EditSession& session) {
     // The centre and its reach, while something reads them.
     if (editing_.UsesCentre()) {
         // The key as bound now, not as shipped. With no push it is only a place.
-        Note(hotkeys::Expand(T(editing_.push != FracturePush::None ? "fracture.blast.note" : "fracture.centre.note"))
+        NoteText(hotkeys::Expand(T(editing_.push != FracturePush::None ? "fracture.blast.note" : "fracture.centre.note"))
                  .c_str());
         Vector3f centre{0, 0, 0};
         f32 radius = 0.0f;
@@ -1122,7 +1107,7 @@ void FractureEditor::BuildSimulate() {
         // What the recording says (§10).
         char line[256];
         if (app.Edit().FractureRecording()) {
-            Note(T("fracture.sim.recording"));
+            NoteText(T("fracture.sim.recording"));
         } else if (f.recording && !f.recording->error.empty()) {
             std::snprintf(line, sizeof(line), T("fracture.sim.failed"), f.recording->error.c_str());
             ui::Warn(ui::kWarnAmber, line);
@@ -1130,7 +1115,7 @@ void FractureEditor::BuildSimulate() {
             const edit::FractureReadout& r = f.readout;
             if (r.settledAt >= 0.0f) {
                 std::snprintf(line, sizeof(line), T("fracture.sim.settled"), static_cast<double>(r.settledAt));
-                Note(line);
+                NoteText(line);
             } else {
                 std::snprintf(line, sizeof(line), T("fracture.sim.moving"), r.movingAtEnd);
                 ui::Warn(ui::kWarnAmber, line);
@@ -1149,7 +1134,7 @@ void FractureEditor::BuildSimulate() {
             }
             if (r.flewFar > 0) {
                 std::snprintf(line, sizeof(line), T("fracture.sim.far"), r.flewFar);
-                Note(line);
+                NoteText(line);
             }
         }
         const char* shows[] = {T("fracture.show.colours"), T("fracture.show.textures")};

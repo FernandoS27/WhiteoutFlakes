@@ -1,0 +1,4 @@
+# A bone with no body picked, the pointer on Add to ragdoll while a ragdoll
+# exists: no tooltip, since the label already says what it does.
+C click 517,326
+hover 1120,491

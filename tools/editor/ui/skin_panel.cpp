@@ -11,6 +11,7 @@
 #include "imgui_palette.h"
 #include "localization.h"
 #include "renderer/core/weight_colour.h"
+#include "ui/form_kit.h"
 #include "ui/skin_overlay.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
@@ -39,9 +40,7 @@ namespace skinning = ::whiteout::models::wem::skinning;
 
 namespace {
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 /// A packed `WeightColour`, r | g<<8 | b<<16, as ImGui reads a colour. The
 /// colour is the overlay's (`SkinOverlay::WeightColourOf`): the views colour a

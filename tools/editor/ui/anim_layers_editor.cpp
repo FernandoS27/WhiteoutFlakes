@@ -8,6 +8,7 @@
 #include "edit/skin_state.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/layer_strip.h"
 #include "ui/ui_context.h"
@@ -31,20 +32,9 @@ namespace wem = ::whiteout::models::wem;
 using tools::CurveGraphResult;
 namespace curves = tools::curves;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
-
-void Note(const char* key) {
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", T(key));
-    ImGui::PopStyleColor();
-}
-
-void Tip(const char* key) {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", T(key));
-}
+using form_kit::T;
+using form_kit::Note;
+using form_kit::Tip;
 
 /// A form row: the label, then the field from a fixed column.
 void Label(const char* key, const char* tip) {

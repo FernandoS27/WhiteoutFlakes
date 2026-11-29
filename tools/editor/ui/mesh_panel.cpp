@@ -19,6 +19,7 @@
 #include "localization.h"
 #include "ui/curve_editor.h"
 #include "ui/element_overlay.h"
+#include "ui/form_kit.h"
 #include "ui/mesh_overlay.h"
 #include "ui/tool_caddy.h"
 #include "ui/ui_context.h"
@@ -50,9 +51,7 @@ constexpr u32 kNoMesh = ~0u;
 /// Latin, and an em dash would draw as a box.
 constexpr const char* kMixed = "--";
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 /// @p key's sentence, with @p hotkey's keys under it; a null @p key leaves
 /// the keys alone.
@@ -488,7 +487,7 @@ void MeshPanel::BuildMeshSection(edit::EditSession& session) {
     // (EDIT_MODE_MODELLING_DESIGN.md §8): what is left to say is whether a
     // mesh is drawn at every level, never reduced. A classic file has nowhere
     // to put it, and an `.m3` export writes no ladder at all.
-    if (!wem::IsStarCraft(session.DrawnProfile())) {
+    if (edit::WritesLevelLadder(session.DrawnProfile())) {
         const bool classic = io::MdxVersionForWemProfile(session.DrawnProfile()) <= 800;
         std::set<bool> every;
         for (const u32 m : picks.Items())
@@ -1179,7 +1178,7 @@ void MeshPanel::BuildRetopology(edit::ElementTools& tools, bool joining) {
 
 void MeshPanel::BuildLodSection(edit::EditSession& session) {
     // An `.m3` export writes no ladder (EDIT_MODE_SC2_PROFILE_PLAN.md S3.5).
-    if (wem::IsStarCraft(session.DrawnProfile()))
+    if (!edit::WritesLevelLadder(session.DrawnProfile()))
         return;
     if (lodsShot_)
         ImGui::SetNextItemOpen(true);

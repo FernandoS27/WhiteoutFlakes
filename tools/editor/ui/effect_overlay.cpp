@@ -25,6 +25,7 @@
 #include "renderer/scene_overlay.h"
 #include "ui/effect_overlay_draw.h"
 #include "ui/effect_stage.h"
+#include "ui/form_kit.h"
 #include "ui/ui_context.h"
 #include "ui/theme_ink.h"
 
@@ -56,9 +57,7 @@ ImU32 Hot() {
 }
 constexpr ImU32 kOutline = IM_COL32(20, 22, 28, 255);
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 } // namespace
 

@@ -14,6 +14,7 @@
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "ui/effect_stage.h"
+#include "ui/form_kit.h"
 #include "ui/node_glyphs.h"
 #include "ui/node_panel.h"
 #include "ui/ui_context.h"
@@ -34,9 +35,7 @@ namespace {
 
 namespace wem = ::whiteout::models::wem;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 bool Matches(const std::string& name, const std::string& filter) {
     if (filter.empty())

@@ -24,6 +24,7 @@
 #include "renderer/render_service.h"
 #include "settings_ini.h"
 #include "ui/auto_camera.h"
+#include "ui/form_kit.h"
 #include "ui/mesh_overlay.h"
 #include "ui/portrait_overlay.h"
 #include "ui/skin_overlay.h"
@@ -116,9 +117,7 @@ constexpr Lens kLenses[] = {
 
 constexpr i32 kHighestLod = 3;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 /// A model camera's name, or its number when the file gave it none.
 std::string CameraName(const std::vector<CameraPreset>& presets, i32 index) {
@@ -401,7 +400,7 @@ void ViewportMenu::BuildMenu(ViewMenu menu, const Frame& frame) {
             !(frame.session && frame.session->Document().carries(edit::wem::ProfileId::Wc3Classic)))
             continue;
         // An `.m3` export writes no ladder, so there is no level to preview.
-        if (row == ViewRow::Lod && frame.session && edit::wem::IsStarCraft(frame.session->DrawnProfile()))
+        if (row == ViewRow::Lod && frame.session && !edit::WritesLevelLadder(frame.session->DrawnProfile()))
             continue;
         // A pivot rig binds at its rest: there is no other pose to draw.
         if (row == ViewRow::BindPose &&

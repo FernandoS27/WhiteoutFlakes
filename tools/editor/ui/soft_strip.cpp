@@ -11,6 +11,7 @@
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/track_controls.h"
 #include "ui/ui_context.h"
@@ -31,9 +32,7 @@ namespace wem = ::whiteout::models::wem;
 using tools::BarPart;
 using tools::ClipBar;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 /// The step the transport's step keys take: a frame at 30 fps.
 constexpr u32 kStepMs = 33;

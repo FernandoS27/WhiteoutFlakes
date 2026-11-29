@@ -56,6 +56,7 @@ IMG = OUT / "img"
 MARKDOWN = GUIDE / "markdown"
 CATALOGS = ROOT / "resources" / "lang"
 HOTKEYS = ROOT / "tools" / "editor" / "ui"
+HOTKEY_ENUM = ROOT / "tools" / "editor" / "edit" / "hotkey.h"
 
 QUALITY = 82  # as the Mill guide's: a fifth of the PNG, and 11 px text still reads
 
@@ -164,12 +165,13 @@ def load_hotkeys() -> dict[str, dict]:
     """
     header = _strip_comments((HOTKEYS / "hotkeys.h").read_text(encoding="utf-8"))
     source = _strip_comments((HOTKEYS / "hotkeys.cpp").read_text(encoding="utf-8"))
+    names = _strip_comments(HOTKEY_ENUM.read_text(encoding="utf-8"))
 
-    enum = re.search(r"enum class Hotkey : u16 \{(.*?)\};", header, re.S)
+    enum = re.search(r"enum class Hotkey : u16 \{(.*?)\};", names, re.S)
     table = re.search(r"constexpr Command kCommands\[\] = \{(.*?)\n\};", source, re.S)
     scopes = re.search(r"enum Scope : u16 \{(.*?)\};", header, re.S)
     if not (enum and table and scopes):
-        raise GuideError("hotkeys.h / hotkeys.cpp no longer have the Hotkey enum, Scope or kCommands where they were")
+        raise GuideError("edit/hotkey.h / hotkeys.h / hotkeys.cpp no longer have the Hotkey enum, Scope or kCommands where they were")
     ids = [n for n in re.findall(r"(\w+)\s*,", enum.group(1)) if n != "Count"]
 
     bits: dict[str, int] = {}

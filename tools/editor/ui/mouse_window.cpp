@@ -3,6 +3,7 @@
 #include "imgui_window_chrome.h"
 #include "localization.h"
 #include "settings_ini.h"
+#include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/mouse_setup.h"
 
@@ -22,9 +23,7 @@ using mouse::Button;
 using mouse::Hand;
 using mouse::Part;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 constexpr const char* kButtonKeys[mouse::kButtons] = {"mouse.button.left", "mouse.button.right", "mouse.button.middle",
                                                       "mouse.button.back", "mouse.button.forward"};

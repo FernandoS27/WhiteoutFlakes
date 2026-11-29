@@ -10,6 +10,7 @@
 #include "edit/edit_units.h"
 #include "edit/effect_view.h"
 #include "edit/ribbon_forecast_view.h"
+#include "edit/work_time.h"
 #include "io/m3/m3_model_adapter.h"
 #include "io/wem/wem_import.h"
 #include "renderer/camera.h"
@@ -368,8 +369,7 @@ void EffectStage::Rebuild(State& state, bool restart) {
     } else {
         Replay(state, state.clock.Steps());
     }
-    state.rebuildMs =
-        std::chrono::duration<f32, std::milli>(std::chrono::steady_clock::now() - started).count();
+    state.rebuildMs = static_cast<f32>(edit::WorkSeconds(started) * 1000.0);
     state.overBudget = state.rebuildMs > kBudgetMs;
 }
 

@@ -12,6 +12,7 @@
 // ============================================================================
 
 #include "edit/soft_edits.h"
+#include "edit/session_key.h"
 #include "edit/soft_preview.h"
 #include "whiteout/flakes/types.h"
 
@@ -47,14 +48,14 @@ struct SoftState {
     /// The view's points of the body shown: welded, with their softness and
     /// how many bones each rides.
     wem::SoftPoints points;
-    u64 pointsFor = ~0ull;
+    KeyMark pointsFor;
     /// The parts found in or against the body's solid (§5.4), and where each
     /// one's points in it are, in document space.
     std::vector<wem::SoftInside> inside;
     std::vector<std::vector<Vector3f>> insideAt;
     /// The sites of the body's Drip (§8.6), as the view and the panel show them.
     std::vector<SoftSite> sites;
-    u64 sitesFor = ~0ull;
+    KeyMark sitesFor;
 
     /// The bodies stepped at the strip's playhead (§10): what the view draws.
     SoftPreview preview;

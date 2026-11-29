@@ -1,0 +1,5 @@
+# A StarCraft II light's Specular flag ticked in its form, then Undo: the
+# flag is off again and Redo is lit, so the tick was in the journal.
+wheel 1100,600 -30
+C click 978,563
+K key ctrl+z

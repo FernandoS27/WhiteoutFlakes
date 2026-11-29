@@ -24,6 +24,7 @@
 #include "renderer/scene_overlay.h"
 #include "ui/effect_overlay_draw.h"
 #include "ui/effect_stage.h"
+#include "ui/form_kit.h"
 #include "ui/ui_context.h"
 
 #include <algorithm>
@@ -44,9 +45,7 @@ using effect_draw::kGuide;
 using effect_draw::kShape;
 using effect_draw::Polyline;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 /// A spline's tools, by slot: Curve, Waves, Look (5) and Field (6).
 constexpr u32 kCurveTool = 0;

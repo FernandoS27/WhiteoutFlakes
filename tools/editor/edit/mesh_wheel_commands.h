@@ -26,7 +26,8 @@
 // ============================================================================
 
 #include "edit/element_selection.h"
-#include "imgui_wheel.h"
+#include "icon.h"
+#include "wheel_check.h"
 #include "whiteout/flakes/types.h"
 
 #include <string>

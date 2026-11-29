@@ -12,6 +12,7 @@
 #include "localization.h"
 #include "storage_explorer.h"
 #include "ui/file_dialogs.h"
+#include "ui/form_kit.h"
 #include "ui/merge_window_common.h"
 #include "ui/node_filter_bar.h"
 #include "ui/node_glyphs.h"
@@ -35,20 +36,9 @@ namespace {
 
 namespace wem = ::whiteout::models::wem;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
-
-void Note(const char* key) {
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", T(key));
-    ImGui::PopStyleColor();
-}
-
-void Tip(const char* key) {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", T(key));
-}
+using form_kit::T;
+using form_kit::Note;
+using form_kit::Tip;
 
 /// What each way of matching is drawn in, so a column of donors reads at a
 /// glance: the sure ones green, the inferred ones blue, the hand's amber.

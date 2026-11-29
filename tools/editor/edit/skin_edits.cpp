@@ -3,6 +3,7 @@
 #include "edit/edit_session.h"
 #include "edit/skin_state.h"
 #include "edit/skin_view.h"
+#include "edit/work_time.h"
 
 #include <algorithm>
 #include <chrono>
@@ -1823,8 +1824,7 @@ void SolveSkinGenerate(SkinGenerateJob& job, const skinning::GenerateControl& co
     job.run = job.method == SkinGenerator::Heat
                   ? skinning::SolveHeat(meshes, job.nodes, job.options, control)
                   : skinning::SolveGeodesic(meshes, job.nodes, job.options, control);
-    job.seconds =
-        std::chrono::duration<f64>(std::chrono::steady_clock::now() - started).count();
+    job.seconds = WorkSeconds(started);
 }
 
 SkinGenerateRun FinishSkinGenerate(wem::Model& model,

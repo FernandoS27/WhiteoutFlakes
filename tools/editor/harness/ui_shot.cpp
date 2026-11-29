@@ -1,8 +1,13 @@
 #include "harness/ui_shot.h"
 
+#include "edit/work_time.h"
+#include "harness/key_map_check.h"
+#include "harness/shots/shot_table.h"
+#include "harness/workspace_tour_check.h"
 #include "io/load_task.h"
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
+#include "renderer/scene_manager.h"
 #include "app/platform_window.h"
 #include "app/viewer_app.h"
 #include "imgui_theme.h"
@@ -231,14 +236,24 @@ bool ReadShotSteps(const std::filesystem::path& path, std::vector<ShotStep>& out
 } // namespace
 
 i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
+    // A name no scenario lists is no shot: one mistyped under a workspace's
+    // prefix would otherwise take that workspace as it opens.
+    if (!shots::IsListedShot(options.panel)) {
+        std::fprintf(stderr, "[uishot] no such shot: %s\n", options.panel.c_str());
+        return 2;
+    }
     // A saved layout in the working directory would move every window.
     ImGui::GetIO().IniFilename = nullptr;
-    // A hover is shot as it settles, not partway through its fade.
+    // A hover is shot as it settles, not partway through its fade; a text
+    // field's caret steady, not on whichever half of its blink the clock says.
     ui::SetMotion(false);
+    ImGui::GetIO().ConfigInputTextCursorBlink = false;
     // In the default theme, or the one asked for: never the settings'.
     ui::SetColorTheme(ui::ColorThemeFromKey(options.theme).value_or(ui::ColorTheme::Aurora));
     app.Window().SetInterfaceTheme(options.interfaceTheme == "light" ? InterfaceTheme::Light : InterfaceTheme::Dark);
     mouse::SetHand(options.hand == "left" ? mouse::Hand::Left : mouse::Hand::Right);
+    // What the work took is the machine's, not the picture's.
+    edit::PinWorkTimesForShot();
     // Before the panel opens, so the first frame is already in its words.
     if (!options.language.empty())
         i18n::Localizer::instance().setLanguage(i18n::languageFromCode(options.language));
@@ -553,6 +568,12 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
         }
     }
 
+    // The gates that start from this state in place of a picture of it.
+    if (!options.keyMap.empty())
+        return RunKeyMap(app, options, placePointer);
+    if (!options.tour.empty())
+        return RunWorkspaceTour(app, options, placePointer);
+
     i32 w = 0;
     i32 h = 0;
     if (const i32 failed = CaptureTo(app, placePointer, options.out, &w, &h))
@@ -582,6 +603,16 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     std::printf("[uishot] %s: %dx%d after %d frame(s) -> %s\n", options.panel.c_str(), w, h,
                 frames, io::PathToUtf8(options.out).c_str());
     return 0;
+}
+
+renderer::Camera& ViewCameraForShot(ViewerApp& app) {
+    if (renderer::Camera* steered = app.Ui().SteeredCamera())
+        return *steered;
+    return app.Service().Scene().Camera();
+}
+
+void MarkSettingsDirtyForShot(ViewerApp& app) {
+    app.Ui().MarkSettingsDirty();
 }
 
 } // namespace whiteout::flakes

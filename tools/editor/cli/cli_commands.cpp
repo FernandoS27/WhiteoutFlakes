@@ -21,6 +21,7 @@
 #include "export/archive_commit.h"
 #include "harness/effect_stage_check.h"
 #include "harness/material_preview_check.h"
+#include "harness/settings_round_trip.h"
 #include "harness/ui_shot.h"
 #include "localization.h"
 #include "renderer/render_service.h"
@@ -480,7 +481,7 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
     }
     const bool uiShot = mode == RunMode::UiShot;
     if (uiShot)
-        app.SetDpiScaleOverride(1.0f);
+        app.SetDpiScaleOverride(options.uiShot.scale);
     const i32 width = uiShot ? options.uiShot.width : ui::kDefaultWindowWidth;
     const i32 height = uiShot ? options.uiShot.height : ui::kDefaultWindowHeight;
     if (!app.Open(width, height, backend, /*visible=*/NeedsWindow(mode))) {
@@ -523,6 +524,8 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
         CloseAndExit(app, RunMaterialPreviewCheck(app));
     case RunMode::EffectStageCheck:
         CloseAndExit(app, RunEffectStageCheck(app, options.effectStageCase));
+    case RunMode::SettingsRoundTrip:
+        CloseAndExit(app, RunSettingsRoundTrip(app, options.settingsRoundTrip));
     case RunMode::ExportWem:
     case RunMode::ExportMdx:
     case RunMode::ExportM3:

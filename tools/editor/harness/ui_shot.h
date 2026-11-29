@@ -366,10 +366,18 @@
 // `--ui-shot-lang <code>` takes the shot in that catalog, whatever the settings
 // say, so a layout can be judged in its longest words. `--ui-shot-width <px>`
 // takes it that wide, for what fits at 1920 as well as at 1280.
+// `--ui-shot-scale <f>` takes it at that display scale; without it every shot
+// is at 1, whatever the monitor.
 // `--ui-shot-theme <key>` takes it in that colour theme (ui/color_theme.h), and
 // without it every shot wears the default one. `--ui-shot-interface light`
 // takes it under the light interface (imgui_theme.h), and without it every
 // shot is of the dark one.
+//
+// `--key-map <out.txt>` and `--workspace-tour <out.txt>` take the shot's state
+// and, in place of the capture, write what every hotkey does from it
+// (harness/key_map_check.h) or what each workspace switch tells the actor
+// (harness/workspace_tour_check.h). Either one runs the shot harness without
+// `--ui-shot`.
 //
 // `--ui-shot-button <left|right>` sends the drag's press through the window as
 // that button of a mouse would arrive, instead of posting a left press to
@@ -447,6 +455,9 @@
 
 namespace whiteout::flakes {
 
+namespace renderer {
+class Camera;
+}
 class ViewerApp;
 
 /// Fixed so a capture does not depend on the display it was taken on.
@@ -508,10 +519,35 @@ struct UiShotOptions {
     /// The window's size.
     i32 width = kUiShotWidth;
     i32 height = kUiShotHeight;
+    /// The display scale the shot is taken at, whatever the monitor's: a size
+    /// in pixels the UI forgets to scale only shows away from 1.
+    f32 scale = 1.0f;
+    /// `--ui-shot-list`: every shot listed, printed, and nothing taken
+    /// (harness/shots/shot_table.h).
+    bool list = false;
+    /// `--key-map <file>`: in place of the capture, every hotkey run from the
+    /// shot's state, a line each (harness/key_map_check.h).
+    std::filesystem::path keyMap;
+    /// `--key-map-from <n>`: the key a resumed run starts at.
+    i32 keyMapFrom = 0;
+    /// `--key-map-workspace <key>`: the workspace the map is taken in, entered
+    /// once the shot's state is set; empty keeps the shot's.
+    std::string keyMapWorkspace;
+    /// `--workspace-tour <file>`: in place of the capture, the workspace tour
+    /// (harness/workspace_tour_check.h).
+    std::filesystem::path tour;
 };
 
 /// Opens the panel, settles, captures one frame and writes it. Returns 0 on
 /// success, 2 for an unusable panel, 3 when the capture or the write fails.
 i32 RunUiShot(ViewerApp& app, const UiShotOptions& options);
+
+/// For the gates beside the shot (harness/key_map_check.h,
+/// settings_round_trip.h), so that they need not include the UI: the camera
+/// the view is drawn with, which is the one the mouse steers when there is
+/// one (`OrbitCameraInput`), and the settings saved at the next frame's end,
+/// as a changed setting has them saved.
+renderer::Camera& ViewCameraForShot(ViewerApp& app);
+void MarkSettingsDirtyForShot(ViewerApp& app);
 
 } // namespace whiteout::flakes

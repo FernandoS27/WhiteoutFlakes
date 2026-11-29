@@ -9,6 +9,7 @@
 #include "edit/physics_list.h"
 #include "edit/transform_options.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
 
@@ -28,9 +29,7 @@ constexpr ImU32 kBand = IM_COL32(255, 242, 170, 230);
 /// A target that already has a holder: legal, and worth a second look.
 constexpr ImU32 kSecondHolder = IM_COL32(255, 176, 60, 240);
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 std::string NodeName(const wem::NodeTree& tree, u32 node) {
     if (node >= tree.size())

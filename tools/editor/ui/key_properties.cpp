@@ -11,6 +11,7 @@
 #include "edit/edit_session.h"
 #include "imgui_timeline.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 
@@ -30,9 +31,7 @@ namespace {
 
 namespace wem = ::whiteout::models::wem;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 /// A tangent of a vector channel, edited in place: one, three or four floats.
 bool DragValue(const char* label, std::vector<u8>& bytes, wem::geom::AttrType type, f32 speed) {

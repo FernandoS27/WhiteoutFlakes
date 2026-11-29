@@ -11,6 +11,7 @@
 #include "localization.h"
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
+#include "ui/form_kit.h"
 #include "ui/ui_context.h"
 #include "wdx_version.h"
 
@@ -75,14 +76,8 @@ const Credit kCredits[] = {
     {"Noto Sans SC / KR", "OFL-1.1"},
 };
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
-
-/// @p key's text with the key as its ImGui id.
-std::string Id(const char* key) {
-    return std::string(T(key)) + "###" + key;
-}
+using form_kit::T;
+using form_kit::Id;
 
 /// __DATE__ ("Oct  8 2026") as 2026-10-08, which reads the same in every
 /// language. The day this file was compiled: the build's day in a release.

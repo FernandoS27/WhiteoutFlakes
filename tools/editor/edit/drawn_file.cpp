@@ -18,6 +18,7 @@
 
 #include <cctype>
 #include <cstring>
+#include <string_view>
 
 // Two arms. The `.mdx` actor is what `toMdx` wrote, so every way across is
 // `MdxExportMapOf`'s numbering. The `.m3` actor is what `toM3` wrote, and its
@@ -552,6 +553,19 @@ bool DrawnElementsStand(const wem::Model& model, u32 mesh, wem::ProfileId profil
 
 u32 M3DrawnEmitter(const wem::M3ExportMap* map, u32 node) {
     return map && node < map->nodeEmitter.size() ? map->nodeEmitter[node] : wem::kInvalidIndex;
+}
+
+bool WritesLevelLadder(wem::ProfileId profile) {
+    return !wem::IsStarCraft(profile);
+}
+
+bool ConvertsOffFrame(wem::ProfileId profile) {
+    const char* format = wem::Profile(profile).formatId;
+    return format && (std::string_view(format) == "mdx" || std::string_view(format) == "m3");
+}
+
+bool MapsElementsPerMesh(wem::ProfileId profile) {
+    return !wem::IsStarCraft(profile);
 }
 
 } // namespace whiteout::flakes::edit

@@ -1,0 +1,6 @@
+# Target Weld's rubber band from a first vertex to the pointer, at display
+# scale 1.25 (its row's): drawn as wide as the scale asks. Measured on
+# edit-mesh-vertex at 1.25 on Kael'thas.
+K key shift+m
+C click 800,391
+hover 1083,596

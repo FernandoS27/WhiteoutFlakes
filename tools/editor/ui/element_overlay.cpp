@@ -2088,7 +2088,7 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
             const Matrix44f toRender =
                 edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
             if (tools::WorldToScreen(camera_, ::whiteout::transform_point(at, toRender), &px))
-                dl->AddLine(px, mouse, Marquee(), 1.6f);
+                dl->AddLine(px, mouse, Marquee(), 1.6f * ImGuiDpiScale());
         }
     }
     if (blocked || !ImGui::IsMouseClicked(ImGuiMouseButton_Left) || !hovered_.Hit())

@@ -22,6 +22,7 @@
 #include "renderer/scene_manager.h"
 #include "texture_thumbnail_cache.h"
 #include "ui/element_overlay.h"
+#include "ui/form_kit.h"
 #include "ui/material_preview_pool.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
@@ -45,9 +46,7 @@ namespace wem = ::whiteout::models::wem;
 
 namespace {
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 /// The square a row's thumbnail takes. The preview pool fills it (§9.7).
 constexpr f32 kThumb = 32.0f;

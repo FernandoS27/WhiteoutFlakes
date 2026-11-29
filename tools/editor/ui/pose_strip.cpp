@@ -7,6 +7,7 @@
 #include "edit/edit_session.h"
 #include "edit/skin_pose.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/skin_overlay.h"
 #include "ui/ui_context.h"
@@ -27,9 +28,7 @@ namespace {
 
 namespace wem = ::whiteout::models::wem;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 /// The strip's switch: the Pose glyph and its words, in the accent while on.
 bool SwitchButton(const char* id, const char* label, bool on) {

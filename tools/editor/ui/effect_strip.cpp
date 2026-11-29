@@ -8,6 +8,7 @@
 #include "imgui_palette.h"
 #include "localization.h"
 #include "ui/effect_stage.h"
+#include "ui/form_kit.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 
@@ -26,9 +27,7 @@ namespace {
 
 namespace wem = ::whiteout::models::wem;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 } // namespace
 

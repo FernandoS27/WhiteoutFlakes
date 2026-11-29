@@ -1,0 +1,11 @@
+# A filter typed in the new cloth's bone list, the cloth made, and the made
+# cloth's bone list opened: it opens unfiltered, every bone listed. The
+# harness types only '/', which no bone name holds.
+C click 1020,454
+C click 1006,623
+C click 1120,505
+K key slash
+K key enter
+C click 1100,200
+C click 1018,671
+C click 1006,417

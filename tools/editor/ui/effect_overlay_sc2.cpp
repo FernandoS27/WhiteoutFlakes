@@ -21,6 +21,7 @@
 #include "renderer/scene_overlay.h"
 #include "ui/effect_overlay_draw.h"
 #include "ui/effect_stage.h"
+#include "ui/form_kit.h"
 #include "ui/ui_context.h"
 
 #include <algorithm>
@@ -41,9 +42,7 @@ using effect_draw::kPi;
 using effect_draw::kShape;
 using effect_draw::Polyline;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 /// A point of the emitter's frame, in the record's units, in render space.
 Vector3f Placed(const edit::Basis& b, f32 unit, const Vector3f& v) {

@@ -23,6 +23,7 @@
 #include "renderer/scene_overlay.h"
 #include "ui/effect_overlay_draw.h"
 #include "ui/effect_stage.h"
+#include "ui/form_kit.h"
 #include "ui/ui_context.h"
 
 #include <algorithm>
@@ -45,9 +46,7 @@ using effect_draw::kShape;
 using effect_draw::Polyline;
 using RibbonType = decltype(rb::Sc2Section{}.xsec);
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 /// The forecast's own tools, by slot: Shape, Flight, Waves, Look (5) and
 /// Field (6).

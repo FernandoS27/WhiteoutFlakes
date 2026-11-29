@@ -20,6 +20,7 @@
 #include "localization.h"
 #include "texture_thumbnail_cache.h"
 #include "ui/file_dialogs.h"
+#include "ui/form_kit.h"
 #include "ui/game_names_ui.h"
 #include "ui/node_glyphs.h"
 #include "ui/node_overlay.h"
@@ -51,15 +52,9 @@ namespace wem = ::whiteout::models::wem;
 
 namespace {
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
-
-/// @p key's text with the key as its ImGui id: two rows that read the same
-/// (the view's Hidden and the file's Hidden flag) stay two items.
-std::string Id(const char* key) {
-    return std::string(T(key)) + "###" + key;
-}
+using form_kit::T;
+using form_kit::Id;
+using form_kit::LitButton;
 
 constexpr f32 kPi = 3.14159265358979323846f;
 constexpr f32 kDegToRad = kPi / 180.0f;
@@ -105,16 +100,6 @@ constexpr const char* kToolNoteKeys[] = {
     "edit.create.note.vertex_warp", "edit.create.note.hit_test", "edit.create.note.projector",
 };
 static_assert(std::size(kToolNoteKeys) == static_cast<usize>(edit::CreateTool::Count));
-
-/// A button drawn lit while what it names is on.
-bool LitButton(const char* label, bool lit, ImVec2 size) {
-    if (lit)
-        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-    const bool pressed = ImGui::Button(label, size);
-    if (lit)
-        ImGui::PopStyleColor();
-    return pressed;
-}
 
 /// Two quaternions that differ only by the sign of every component are the same
 /// rotation, so a euler scratch that produced either one is still current.

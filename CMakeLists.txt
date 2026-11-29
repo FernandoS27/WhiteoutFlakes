@@ -2645,6 +2645,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # the writes, and Save As for a model that stays in its own format.
     tools/editor/export/model_export_service.cpp
     tools/editor/export/mdx_save.cpp
+    tools/editor/export/profile_crossing.cpp
     # Edit Mode (EDIT_MODE_DESIGN.md): the scope gate, the edit buffer and its
     # journal, the one edit they make, and when the actor catches up with them.
     # The first three are device-free, which is where the gates aim.
@@ -2729,6 +2730,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/mesh_edits.cpp
     tools/editor/edit/drag_region.cpp
     tools/editor/edit/mesh_pick.cpp
+    tools/editor/edit/mesh_pose.cpp
     # The Mesh workspace's element levels (EDIT_MODE_MODELLING_DESIGN.md §4):
     # the prepared views, their pick and their selections.
     tools/editor/edit/element_edits.cpp
@@ -2836,7 +2838,6 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/anim_transfer.cpp
     tools/editor/edit/track_set_edits.cpp
     tools/editor/edit/workshop_donor.cpp
-    tools/editor/edit/edit_workshop.cpp
     tools/editor/edit/bone_reduce_tool.cpp
     tools/editor/edit/key_reduce_tool.cpp
     tools/editor/edit/portrait.cpp
@@ -2858,12 +2859,31 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The Profiles workspace: add, delete and activate a profile's material set.
     tools/editor/edit/profile_edits.cpp
     tools/editor/edit/profile_mask.cpp
-    tools/editor/edit/edit_document.cpp
+    tools/editor/edit/host/edit_document.cpp
+    tools/editor/edit/host/feed_host.cpp
+    tools/editor/edit/host/physics_host.cpp
+    tools/editor/edit/host/timeline_host.cpp
+    tools/editor/edit/host/workshop_host.cpp
+    tools/editor/edit/host/soft_host.cpp
+    tools/editor/edit/host/fracture_host.cpp
+    tools/editor/edit/host/profiles_host.cpp
+    tools/editor/edit/host/reposing_host.cpp
     # The options a new tab opens with, kept in the ini's [Edit] section.
     tools/editor/edit/edit_defaults.cpp
     tools/editor/edit/viewport_profile.cpp
     # The UI: the frame and its panels, and the widgets they share.
     tools/editor/ui/viewer_ui.cpp
+    # The keys of each workspace, as ViewerUI::HandleShortcuts calls them.
+    tools/editor/ui/effect_keys.cpp
+    tools/editor/ui/material_keys.cpp
+    tools/editor/ui/node_keys.cpp
+    tools/editor/ui/animation_keys.cpp
+    tools/editor/ui/physics_keys.cpp
+    tools/editor/ui/workshop_keys.cpp
+    tools/editor/ui/mesh_keys.cpp
+    tools/editor/ui/uv_keys.cpp
+    tools/editor/ui/normals_keys.cpp
+    tools/editor/ui/skin_keys.cpp
     tools/editor/ui/menu_bar.cpp
     # The command keys, and Preferences ▸ Hotkeys that rebinds them.
     tools/editor/ui/hotkeys.cpp
@@ -2906,9 +2926,15 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/node_create_tool.cpp
     tools/editor/ui/node_panel.cpp
     tools/editor/ui/node_payload_forms.cpp
+    tools/editor/ui/node_facefx_form.cpp
+    tools/editor/ui/node_event_form.cpp
+    tools/editor/ui/node_visibility_guide.cpp
     tools/editor/ui/node_constraints.cpp
     tools/editor/ui/material_panel.cpp
     tools/editor/ui/material_forms.cpp
+    tools/editor/ui/material_forms_layer.cpp
+    tools/editor/ui/material_forms_sets.cpp
+    tools/editor/ui/material_forms_texture.cpp
     tools/editor/ui/material_forms_sc2.cpp
     tools/editor/ui/texture_view.cpp
     # The Effects workspace (EDIT_MODE_EFFECTS_DESIGN.md): the stage, its panel,
@@ -2957,6 +2983,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/curve_editor.cpp
     tools/editor/ui/curve_tree.cpp
     tools/editor/ui/curve_window.cpp
+    tools/editor/ui/curve_window_sample.cpp
+    tools/editor/ui/curve_window_gestures.cpp
+    tools/editor/ui/curve_window_bars.cpp
     tools/editor/ui/animation_panel.cpp
     tools/editor/ui/animation_manager.cpp
     # The Mesh workspace: picking and the view's hidden set, its right-edge
@@ -2989,6 +3018,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/fracture_editor.cpp
     tools/editor/ui/fracture_overlay.cpp
     tools/editor/ui/soft_editor.cpp
+    tools/editor/ui/soft_effect_forms.cpp
     tools/editor/ui/soft_overlay.cpp
     tools/editor/ui/soft_strip.cpp
     tools/editor/ui/scene_merge_editor.cpp
@@ -3024,6 +3054,11 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/physics_create_tool.cpp
     tools/editor/ui/physics_list_window.cpp
     tools/editor/ui/physics_inspector.cpp
+    tools/editor/ui/physics_inspector_body.cpp
+    tools/editor/ui/physics_inspector_joint.cpp
+    tools/editor/ui/physics_inspector_force.cpp
+    tools/editor/ui/physics_inspector_cloth.cpp
+    tools/editor/ui/physics_inspector_game.cpp
     tools/editor/ui/physics_overlay.cpp
     tools/editor/ui/physics_panel.cpp
     tools/editor/ui/physics_ribbon.cpp
@@ -3050,6 +3085,26 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/localization.cpp
     # `--ui-shot`: the UI captured to a PNG with no visible window.
     tools/editor/harness/ui_shot.cpp
+    # Its scenarios, members of ViewerUI, a file a workspace (MAINTAINABILITY_REDESIGN_PLAN.md §4.2).
+    tools/editor/harness/shots/shot_table.cpp
+    tools/editor/harness/shots/shots_common.cpp
+    tools/editor/harness/shots/shots_shell.cpp
+    tools/editor/harness/shots/shots_animations.cpp
+    tools/editor/harness/shots/shots_effects.cpp
+    tools/editor/harness/shots/shots_materials.cpp
+    tools/editor/harness/shots/shots_mesh.cpp
+    tools/editor/harness/shots/shots_nodes.cpp
+    tools/editor/harness/shots/shots_normals.cpp
+    tools/editor/harness/shots/shots_physics.cpp
+    tools/editor/harness/shots/shots_profiles.cpp
+    tools/editor/harness/shots/shots_skin.cpp
+    tools/editor/harness/shots/shots_uv.cpp
+    tools/editor/harness/shots/shots_workshop.cpp
+    # `--key-map`, `--workspace-tour`, `--settings-round-trip`: the refactor's
+    # gates (MAINTAINABILITY_REDESIGN_PLAN.md §3.3).
+    tools/editor/harness/key_map_check.cpp
+    tools/editor/harness/workspace_tour_check.cpp
+    tools/editor/harness/settings_round_trip.cpp
     # `--bench`: one clip's frame cost, timed in a hidden window.
     tools/editor/harness/frame_bench.cpp
     # `--material-preview-check`: the Materials preview rendered and checked (G14).
@@ -3067,6 +3122,15 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The ribbon widget: generic ImGui, no viewer types, so a second host can
     # take it without taking the viewer with it.
     tools/common/imgui_ribbon.cpp
+    # Its icons, a file a family (icons/glyphs.h).
+    tools/common/icons/curves.cpp
+    tools/common/icons/draw_icon.cpp
+    tools/common/icons/general.cpp
+    tools/common/icons/mesh.cpp
+    tools/common/icons/physics.cpp
+    tools/common/icons/profiles.cpp
+    tools/common/icons/skin.cpp
+    tools/common/icons/spaces.cpp
     # The same for the move / rotate gizmos, beside the view cube, and for the
     # timeline's slider and track bar.
     tools/common/imgui_gizmo.cpp
@@ -3152,34 +3216,26 @@ if(APPLE)
     )
 endif()
 # ---- The edit layer, compiled once (COMPILE_TIME_PLAN.md P3) ----
-# Everything under edit/ is device-free -- no ImGui, no window, no app -- except
-# the files named here, which stay with the viewer. The viewer links this, and
-# so does every test that drives the editor, where each used to compile its own
-# copy. Its commands register by an explicit call (command_registry.h), so a
-# static library drops none; a registration by static initialiser would be.
+# Everything under edit/ but edit/host/ is device-free -- no ImGui context, no
+# window, no app -- and is this library; edit/host/ is EditService, which drives
+# the device, and is the viewer's. (node_pick and node_create name ImGui's
+# ImVec2 and call nothing of it.) The viewer links this, and so does every test
+# that drives the editor, where each used to compile its own copy. Its commands
+# register by an explicit call (command_registry.h), so a static library drops
+# none; a registration by static initialiser would be.
 set(WHITEOUTFLAKES_EDIT_CORE_SOURCES ${WHITEOUTFLAKES_VIEWER_SOURCES})
 list(FILTER WHITEOUTFLAKES_EDIT_CORE_SOURCES INCLUDE REGEX "^tools/editor/edit/")
-list(REMOVE_ITEM WHITEOUTFLAKES_EDIT_CORE_SOURCES
-    # The service that drives the device.
-    tools/editor/edit/edit_document.cpp
-    tools/editor/edit/edit_workshop.cpp
-    # These read ImGui's types.
-    tools/editor/edit/node_pick.cpp
-    tools/editor/edit/node_create.cpp
-    tools/editor/edit/mesh_wheel_commands.cpp
-    tools/editor/edit/normals_wheel_commands.cpp
-    tools/editor/edit/physics_wheel_commands.cpp
-    tools/editor/edit/skin_wheel_commands.cpp
-    tools/editor/edit/uv_wheel_commands.cpp)
+list(FILTER WHITEOUTFLAKES_EDIT_CORE_SOURCES EXCLUDE REGEX "^tools/editor/edit/host/")
 list(REMOVE_ITEM WHITEOUTFLAKES_VIEWER_SOURCES ${WHITEOUTFLAKES_EDIT_CORE_SOURCES})
 add_library(WhiteoutFlakesEditCore STATIC ${WHITEOUTFLAKES_EDIT_CORE_SOURCES})
 set_target_properties(WhiteoutFlakesEditCore PROPERTIES
     CXX_STANDARD          20
     CXX_STANDARD_REQUIRED ON
 )
+# tools/common is public: an edit header names a glyph (common/icon.h).
 target_include_directories(WhiteoutFlakesEditCore
     PUBLIC  "${CMAKE_CURRENT_SOURCE_DIR}/tools/editor"
-    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tools/common")
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/common")
 target_link_libraries(WhiteoutFlakesEditCore PUBLIC WhiteoutFlakesLib)
 if(MSVC)
     target_compile_options(WhiteoutFlakesEditCore PRIVATE

@@ -6,6 +6,7 @@
 #include "edit/texture_sets.h"
 #include "edit/timeline_state.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/texture_view.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
@@ -31,9 +32,7 @@ constexpr const char* kNoneConfirmId = "###tracknoneconfirm";
 constexpr const char* kDefaultValueId = "###trackdefaultvalue";
 constexpr const char* kClearKeysId = "###trackclearkeys";
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 constexpr edit::Controller kControllers[] = {edit::Controller::None,   edit::Controller::Step,
                                              edit::Controller::Linear, edit::Controller::Hermite,

@@ -13,6 +13,7 @@
 #include "io/progress.h"
 #include "localization.h"
 #include "ui/extents_overlay.h"
+#include "ui/form_kit.h"
 #include "ui/ui_context.h"
 
 #include <imgui.h>
@@ -29,20 +30,9 @@ namespace {
 
 namespace wem = ::whiteout::models::wem;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
-
-void Tip(const char* key) {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", T(key));
-}
-
-void Note(const char* key) {
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", T(key));
-    ImGui::PopStyleColor();
-}
+using form_kit::T;
+using form_kit::Note;
+using form_kit::Tip;
 
 /// A dash of the ink a box is drawn in, ahead of the box's check.
 void Swatch(u32 rgba) {

@@ -14,6 +14,7 @@
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/curve_editor.h"
+#include "ui/form_kit.h"
 #include "ui/key_properties.h"
 #include "ui/node_panel.h"
 #include "ui/ui_context.h"
@@ -45,9 +46,7 @@ namespace {
 
 namespace wem = ::whiteout::models::wem;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 bool IsTransform(const wem::TrackTarget& target) {
     return target.kind == wem::TrackTarget::Kind::Node &&

@@ -16,6 +16,7 @@
 #include "color_pack.h"
 #include "string_util.h"
 #include "app/viewer_app.h"
+#include "ui/form_kit.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
 #include "whiteout/flakes/util/path_utf8.h"
@@ -39,9 +40,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 // One formatted label, living as long as the expression that passes it on —
 // ImGui reads the text inside the call it is handed to.

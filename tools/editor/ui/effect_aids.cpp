@@ -24,6 +24,7 @@
 #include "thumbnail_pool.h"
 #include "app/storage_explorer_host.h"
 #include "ui/effect_stage.h"
+#include "ui/form_kit.h"
 #include "ui/material_preview_pool.h"
 #include "ui/texture_view.h"
 #include "ui/ui_context.h"
@@ -49,9 +50,7 @@ namespace {
 namespace wem = ::whiteout::models::wem;
 namespace particle = renderer::particle;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 constexpr int kPaneEdge = 1024;
 constexpr int kRowEdge = 64;

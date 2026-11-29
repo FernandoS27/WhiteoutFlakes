@@ -5,6 +5,7 @@
 // preview.
 
 #include "edit/merge_plan.h"
+#include "ui/form_kit.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>
@@ -19,9 +20,9 @@ namespace whiteout::flakes::merge_ui {
 
 namespace wem = ::whiteout::models::wem;
 
-const char* T(const char* key);
-void Tip(const char* key);
-void Note(const char* key);
+using form_kit::T;
+using form_kit::Tip;
+using form_kit::Note;
 
 /// @p use in words: "Birth → into "Death", stretched, mirrored".
 std::string UseSentence(const edit::MergeClipUse& use, const wem::Document& donor);

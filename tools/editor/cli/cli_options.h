@@ -359,6 +359,9 @@ struct CliOptions {
     /// the text a case's name must hold to run (all when empty).
     bool effectStageCheck = false;
     std::string effectStageCase;
+    /// Where the settings round trip writes what it read
+    /// (harness/settings_round_trip.h); empty runs none.
+    std::filesystem::path settingsRoundTrip;
     /// Force the collision-shape overlay on, so a headless capture shows it.
     bool showCollisions = false;
 
@@ -414,9 +417,12 @@ enum class RunMode : u8 {
     DrawTrace,
     ListClips,
     UiShot,
+    /// `--ui-shot-list`: the shot table printed before anything starts.
+    ListShots,
     FrameBench,
     MaterialPreviewCheck,
     EffectStageCheck,
+    SettingsRoundTrip,
     ExportWem,
     ExportMdx,
     ExportM3,

@@ -11,6 +11,7 @@
 #include "edit/scene_edits.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/portrait_overlay.h"
 #include "ui/ui_context.h"
@@ -35,24 +36,13 @@ constexpr f32 kDegrees = 3.14159265f / 180.0f;
 /// A photographer's lenses, in 35 mm-equivalent millimetres.
 constexpr i32 kLenses[] = {24, 35, 50, 85, 135};
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
-
-void Tip(const char* key) {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", T(key));
-}
+using form_kit::T;
+using form_kit::Note;
+using form_kit::Tip;
 
 void KeyTip(const char* key, hotkeys::Hotkey hotkey) {
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ui::Tooltip(hotkeys::WithKeys(T(key), hotkey).c_str());
-}
-
-void Note(const char* key) {
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", T(key));
-    ImGui::PopStyleColor();
 }
 
 /// The camera as the panel shows it, which every edit here is made on: a field

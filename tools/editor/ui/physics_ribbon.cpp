@@ -15,6 +15,7 @@
 #include "edit/timeline_state.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/physics_cloth_panel.h"
 #include "ui/physics_cloth_tool.h"
@@ -42,15 +43,8 @@ namespace {
 namespace wem = ::whiteout::models::wem;
 using hotkeys::Hotkey;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
-
-/// @p key's text with the key as its ImGui id: two keys that read the same in
-/// some language stay two items.
-std::string Id(const char* key) {
-    return std::string(T(key)) + "###" + key;
-}
+using form_kit::T;
+using form_kit::Id;
 
 /// One small button: its word, its glyph, what it runs, and why it cannot.
 struct Command {

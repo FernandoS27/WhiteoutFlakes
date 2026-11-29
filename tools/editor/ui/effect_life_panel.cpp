@@ -16,6 +16,7 @@
 #include "localization.h"
 #include "renderer/model/model_source_utils.h"
 #include "texture_thumbnail_cache.h"
+#include "ui/form_kit.h"
 #include "ui/texture_view.h"
 #include "ui/theme_ink.h"
 
@@ -33,9 +34,7 @@ namespace {
 namespace wem = ::whiteout::models::wem;
 namespace native = ::whiteout::models::wem::native;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 ImU32 Hot() {
     return ui::Ink(ui::Colors().active);

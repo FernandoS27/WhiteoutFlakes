@@ -7,6 +7,7 @@
 #include "edit/mesh_pick.h"
 #include "edit/scene_edits.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/ui_context.h"
 
 #include <imgui.h>
@@ -22,20 +23,9 @@ namespace {
 
 namespace wem = ::whiteout::models::wem;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
-
-void Tip(const char* key) {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", T(key));
-}
-
-void Note(const char* key) {
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", T(key));
-    ImGui::PopStyleColor();
-}
+using form_kit::T;
+using form_kit::Note;
+using form_kit::Tip;
 
 /// The model's rest size along X, Y and Z: its meshes' positions, or where its
 /// nodes stand when it has no mesh.

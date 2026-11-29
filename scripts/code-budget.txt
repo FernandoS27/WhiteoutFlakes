@@ -1,0 +1,591 @@
+# How long the production files and functions may be, and the census counts
+# (MAINTAINABILITY_REDESIGN.md §3.12; its plan, §3.1). Checked by
+# `python scripts/code-budget.py check` and the `code_budget` ctest. Without a
+# line here a file may be 900 lines and a function 250, and a census word may
+# not appear.
+#
+# A line is a ceiling: the size on the day it was written. Only under an
+# `enforce` prefix does a ceiling fail; elsewhere it is reported. A phase that
+# reshapes a file adds the file here (plan §2.1 rule 12). A ceiling goes down
+# as the piece is cut, and is raised only with the reason beside it.
+#
+#   file    <path> <lines>
+#   item    <path> <name> <lines>
+#   census  <path> <word> <count>
+#   enforce <path prefix>
+
+# ---- enforced ----------------------------------------------------------------
+# M2 (MAINTAINABILITY_REDESIGN_PLAN.md section 4.1): the ribbon, and its icons a file a family.
+enforce tools/common/icons/
+enforce tools/common/imgui_ribbon.cpp
+# M1 (section 4.2): the shot scenarios, a file a workspace, each ending with its table. The
+# long scenarios are ceilings of what the move carried whole; the phases that give each
+# workspace its module cut them (W2d, W3, V1 to V7).
+enforce tools/editor/harness/shots/
+# M3 (section 4.3): HandleShortcuts by section. viewer_ui.cpp, which M1 and M3 brought under
+# both ceilings, and the workspaces' keys, a file each.
+enforce tools/editor/ui/viewer_ui.cpp
+enforce tools/editor/ui/shortcut_frame.h
+enforce tools/editor/ui/animation_keys.cpp
+enforce tools/editor/ui/effect_keys.cpp
+enforce tools/editor/ui/material_keys.cpp
+enforce tools/editor/ui/mesh_keys.cpp
+enforce tools/editor/ui/node_keys.cpp
+enforce tools/editor/ui/normals_keys.cpp
+enforce tools/editor/ui/physics_keys.cpp
+enforce tools/editor/ui/skin_keys.cpp
+enforce tools/editor/ui/uv_keys.cpp
+enforce tools/editor/ui/workshop_keys.cpp
+# M4 (section 4.4): EditService a file a group, under edit/host/. The core keeps the gate,
+# enter and close, the build pipeline, the workspace switch and Tick, whose workspace parts
+# W1 takes out; its ceiling is what the split left.
+enforce tools/editor/edit/host/
+enforce tools/editor/edit/mesh_pose.cpp
+enforce tools/editor/edit/session_key.h
+enforce tools/editor/export/profile_crossing.cpp
+enforce tools/editor/export/profile_crossing.h
+# M5 (section 4.5): the long panels along their sections, and the small kit in ui/form_kit.h.
+# Ceilings: the field kit and the per-kind forms stay in node_payload_forms.cpp until F1;
+# soft_editor.cpp keeps the region, body and clip forms; the nine effect forms are one file, as
+# §4.5 asks; BuildJoint and BuildLayerForm wait for F1, BuildGraph for a step of its own.
+enforce tools/editor/ui/form_kit.h
+enforce tools/editor/ui/physics_widgets.cpp
+enforce tools/editor/ui/physics_widgets.h
+enforce tools/editor/ui/physics_panel.cpp
+enforce tools/editor/ui/physics_panel.h
+enforce tools/editor/ui/physics_inspector.cpp
+enforce tools/editor/ui/physics_inspector_body.cpp
+enforce tools/editor/ui/physics_inspector_cloth.cpp
+enforce tools/editor/ui/physics_inspector_force.cpp
+enforce tools/editor/ui/physics_inspector_game.cpp
+enforce tools/editor/ui/physics_inspector_joint.cpp
+enforce tools/editor/ui/soft_editor.cpp
+enforce tools/editor/ui/soft_effect_forms.cpp
+enforce tools/editor/ui/soft_widgets.h
+enforce tools/editor/ui/node_payload_forms.cpp
+enforce tools/editor/ui/node_fields.h
+enforce tools/editor/ui/node_facefx_form.cpp
+enforce tools/editor/ui/node_event_form.cpp
+enforce tools/editor/ui/node_visibility_guide.cpp
+enforce tools/editor/ui/material_forms.cpp
+enforce tools/editor/ui/material_forms_layer.cpp
+enforce tools/editor/ui/material_forms_sets.cpp
+enforce tools/editor/ui/material_forms_texture.cpp
+enforce tools/editor/ui/material_forms_shared.h
+enforce tools/editor/ui/curve_window.cpp
+enforce tools/editor/ui/curve_window_bars.cpp
+enforce tools/editor/ui/curve_window_gestures.cpp
+enforce tools/editor/ui/curve_window_sample.cpp
+enforce tools/editor/ui/curve_window_shared.h
+
+# ---- files over 900 lines ------------------------------------------------------
+file include/whiteout/flakes/model_types.h 1651
+file src/gfx/d3d11/d3d11_device.cpp 956
+file src/gfx/d3d12/d3d12_device.cpp 2014
+file src/gfx/metal/metal_command_list.mm 967
+file src/gfx/vulkan/vulkan_command_list.cpp 1417
+file src/gfx/webgpu/webgpu_command_list.cpp 917
+file src/gfx/webgpu/webgpu_pipeline.cpp 1009
+file src/io/d3/d3_model_adapter.cpp 1462
+file src/io/d3/d3_types.h 1347
+file src/io/facefx_archive.cpp 1032
+file src/io/file_content_provider.cpp 982
+file src/io/m2/m2_model_adapter.cpp 2513
+file src/io/m3/m3_model_adapter.cpp 3388
+file src/io/mdx_model_adapter.cpp 1580
+file src/io/storage_browser.cpp 938
+file src/io/wem/wem_export.cpp 1534
+file src/public_api/renderer_api.cpp 1156
+file src/renderer/assets/asset_manager.cpp 980
+file src/renderer/corn_effects/corn_effects_gfx_backend.cpp 980
+file src/renderer/frame_ticker.cpp 1296
+file src/renderer/model/model_loader.cpp 3596
+file src/renderer/particle/d3/d3_emitter.cpp 917
+file src/renderer/physics/snowball/src/cloth.cpp 1616
+file src/renderer/physics/snowball/src/cloth_authoring.cpp 907
+file src/renderer/physics/snowball/src/hull.cpp 1266
+file src/renderer/physics/snowball/src/joint.cpp 1569
+file src/renderer/physics/snowball/src/manifold.cpp 1862
+file src/renderer/physics/snowball/src/scene.cpp 1995
+file src/renderer/profiles/diablo3/d3_cloth.cpp 1313
+file src/renderer/profiles/diablo3/d3_particle_shading.cpp 907
+file src/renderer/profiles/diablo3/d3_physics.cpp 1063
+file src/renderer/profiles/diablo3/d3_standard_shading.cpp 1063
+file src/renderer/profiles/diablo3/d3_surface_table.cpp 946
+file src/renderer/profiles/sc2_heroes/m3_standard_shading.cpp 2033
+file src/renderer/profiles/sc2_heroes/sc2_physics.cpp 1621
+file src/renderer/profiles/wow/m2_shading.cpp 1322
+file src/renderer/profiles/wow/wow_physics.cpp 1360
+file src/renderer/profiles/wow/wow_zone_light.cpp 1557
+file src/renderer/render_pipeline.cpp 5708
+file src/renderer/render_service.cpp 2266
+file src/renderer/render_settings.h 1077
+file src/renderer/ribbon/ribbon_build.cpp 977
+file tools/common/imgui_gizmo.cpp 1035
+file tools/common/imgui_ribbon.cpp 1183
+file tools/common/imgui_timeline.cpp 1174
+file tools/editor/capture/export_runner.cpp 958
+file tools/editor/capture/export_window.cpp 1203
+file tools/editor/cli/cli_options.cpp 1076
+file tools/editor/edit/anim_edits.cpp 3188
+file tools/editor/edit/anim_transfer.cpp 1226
+file tools/editor/edit/auto_ik.cpp 1173
+file tools/editor/edit/commands/anim_commands.cpp 1346
+file tools/editor/edit/commands/effect_commands.cpp 1267
+file tools/editor/edit/commands/material_commands.cpp 1256
+file tools/editor/edit/commands/mesh_commands.cpp 1606
+file tools/editor/edit/commands/node_commands.cpp 1120
+file tools/editor/edit/commands/physics_commands.cpp 2498
+file tools/editor/edit/commands/pose_commands.cpp 1185
+file tools/editor/edit/commands/scene_edit_commands.cpp 1129
+file tools/editor/edit/commands/soft_commands.cpp 2002
+file tools/editor/edit/edit_session.cpp 1964
+file tools/editor/edit/effect_gizmo_math.cpp 1547
+file tools/editor/edit/effect_stage_doc.cpp 988
+file tools/editor/edit/element_edits.cpp 3303
+file tools/editor/edit/fracture_edits.cpp 1825
+file tools/editor/edit/host/edit_document.cpp 1811
+file tools/editor/edit/material_edits.cpp 1673
+file tools/editor/edit/merge_plan.cpp 1089
+file tools/editor/edit/node_clipboard.cpp 1375
+file tools/editor/edit/node_create.cpp 964
+file tools/editor/edit/node_edits.cpp 1731
+file tools/editor/edit/node_shapes.cpp 1722
+file tools/editor/edit/physics_create.cpp 1258
+file tools/editor/edit/physics_fit.cpp 1169
+file tools/editor/edit/physics_problems.cpp 1225
+file tools/editor/edit/physics_simulate.cpp 1277
+file tools/editor/edit/physics_tune.cpp 946
+file tools/editor/edit/physics_wheel_commands.cpp 929
+file tools/editor/edit/skin_edits.cpp 1860
+file tools/editor/edit/soft_edits.cpp 2980
+file tools/editor/edit/uv_edits.cpp 3484
+file tools/editor/edit/uv_pick.cpp 1073
+file tools/editor/export/d3_corn_build.cpp 930
+file tools/editor/export/d3_corn_writer.cpp 2019
+file tools/editor/export/effect_card_bake.cpp 1606
+file tools/editor/export/m2_corn_writer.cpp 2069
+file tools/editor/export/m3_export.cpp 2890
+file tools/editor/export/model_export_service.cpp 1168
+file tools/editor/export/multitex_particle_bake.cpp 1063
+file tools/editor/export/pose_stage_physics.cpp 1490
+file tools/editor/export/sc2_corn_build.cpp 1160
+file tools/editor/export/sc2_corn_lanes.cpp 1112
+file tools/editor/export/sc2_corn_sheet.cpp 1112
+file tools/editor/export/sc2_corn_writer.cpp 1087
+file tools/editor/export/sc2_pbr_export.cpp 1506
+file tools/editor/export/sc2_ribbon_writer.cpp 1235
+file tools/editor/export/wc3_to_sc2_export.cpp 2041
+file tools/editor/harness/effect_stage_check.cpp 3915
+# OpenWorkshopForShot (667) and its 73 rows; W3 gives each tool its own scenario.
+file tools/editor/harness/shots/shots_workshop.cpp 979
+file tools/editor/mcp/tool_defs_edit.cpp 1032
+file tools/editor/mcp/tools_edit.cpp 1310
+file tools/editor/mcp/tools_read.cpp 1283
+file tools/editor/ui/animation_manager.cpp 1064
+file tools/editor/ui/animation_panel.cpp 931
+file tools/editor/ui/animation_timeline.cpp 1973
+file tools/editor/ui/curve_tree.cpp 941
+file tools/editor/ui/effect_aids.cpp 1489
+file tools/editor/ui/effect_overlay.cpp 2064
+file tools/editor/ui/effect_stage.cpp 975
+file tools/editor/ui/element_overlay.cpp 5670
+file tools/editor/ui/element_overlay.h 998
+file tools/editor/ui/export_dialogs.cpp 1663
+file tools/editor/ui/fracture_editor.cpp 1166
+file tools/editor/ui/material_forms_sc2.cpp 1363
+file tools/editor/ui/material_panel.cpp 1146
+file tools/editor/ui/mesh_panel.cpp 1485
+file tools/editor/ui/node_overlay.cpp 3335
+file tools/editor/ui/node_panel.cpp 1572
+file tools/editor/ui/node_payload_forms.cpp 1950
+file tools/editor/ui/physics_overlay.cpp 1779
+file tools/editor/ui/physics_ribbon.cpp 1130
+file tools/editor/ui/physics_timeline.cpp 1664
+# 3148: M4's level-ladder question needs edit/drawn_file.h (section 4.4 step 8).
+file tools/editor/ui/ribbon.cpp 3148
+file tools/editor/ui/skin_overlay.cpp 3458
+file tools/editor/ui/skin_panel.cpp 1148
+file tools/editor/ui/soft_editor.cpp 1731
+file tools/editor/ui/soft_effect_forms.cpp 922
+file tools/editor/ui/soft_overlay.cpp 1443
+file tools/editor/ui/tvanim_window.cpp 1429
+file tools/editor/ui/uv_overlay.cpp 1085
+file tools/editor/ui/uv_window.cpp 1428
+file tools/editor/ui/viewport_menu.cpp 1106
+file tools/max_plugin/max_scene_adapter.cpp 2030
+file tools/model_explorer/storage_explorer.cpp 1723
+
+# ---- functions over 250 lines -------------------------------------------------
+item src/gfx/metal/metal_pipeline.mm MetalDevice::CreateGraphicsPipeline 291
+item src/gfx/vulkan/vulkan_pipeline.cpp VulkanDevice::CreateGraphicsPipeline 264
+item src/io/m2/m2_model_adapter.cpp M2ModelAdapter::EvaluateBones 291
+item src/io/mdx_model_adapter.cpp MdxModelAdapter::Evaluate 556
+item src/io/wow/chr_customization_table.cpp ChrCustomizationTable::Load 349
+item src/io/wow/light_tables.cpp LightTables::Load 370
+item src/renderer/core/render_detail.cpp BuildDrawLists 251
+item src/renderer/corn_effects/corn_effects_gfx_backend.cpp CornEffectsGfxBackend::submit 549
+item src/renderer/debug/debug_renderer.cpp DebugRenderer::DrawCollisionShapes 258
+item src/renderer/effect_record/sc2_record.cpp RecordSc2 403
+item src/renderer/mesh_overlay/mesh_overlay_renderer.cpp MeshOverlayRenderer::Emit 253
+item src/renderer/model/model_loader.cpp ModelLoader::TrySpawnForeign 261
+item src/renderer/particle/output/particle_geometry.cpp BuildWowGeometry 361
+item src/renderer/particle/sc2/sc2_kernels_build.cpp ExpandQuad 268
+item src/renderer/physics/snowball/src/cloth_authoring.cpp BuildCloth 539
+item src/renderer/profiles/diablo3/d3_standard_shading.cpp D3StandardShading::Draw 289
+item src/renderer/profiles/sc2_heroes/m3_standard_shading.cpp M3StandardShading::Draw 261
+item src/renderer/profiles/wc3/geoset_pass_hd.h GeosetPassHd::EmitLayersHd 316
+item src/renderer/profiles/wow/m2_shading.cpp M2CombinerShading::Draw 271
+item src/renderer/profiles/wow/wow_physics.cpp WowPhysicsStage::Build 290
+item src/renderer/render_pipeline.cpp RenderPipeline::InitBlsShaders 420
+item src/renderer/render_pipeline.cpp RenderPipeline::RenderTransparentScene 462
+item src/renderer/render_pipeline.cpp RenderPipeline::RenderViewport 1649
+item src/renderer/shadow/shadow_pass.cpp ShadowPass::Run 259
+item tools/common/icons/mesh.cpp DrawModellingGlyph 473
+item tools/common/icons/physics.cpp DrawPhysicsGlyph 301
+item tools/common/icons/skin.cpp DrawSkinGlyph 409
+item tools/common/imgui_clip_bars.cpp ClipBars 287
+item tools/common/imgui_curves.cpp CurveGraph 503
+item tools/common/imgui_gizmo.cpp DrawGizmo 415
+item tools/common/imgui_timeline.cpp KeyRows 332
+item tools/common/imgui_timeline.cpp TrackBar 296
+item tools/common/imgui_wheel.cpp DrawWheel 262
+item tools/editor/edit/anim_transfer.cpp TransferAnimations 385
+item tools/editor/edit/commands/scene_commands.cpp SceneQuery 333
+item tools/editor/edit/commands/scene_edit_commands.cpp PrepareFractureCommand 262
+item tools/editor/edit/commands/selection_query.cpp QueryElements 285
+item tools/editor/edit/effect_stage_doc.cpp BuildEffectStageDocument 493
+item tools/editor/edit/fracture_edits.cpp CutRagdoll 381
+item tools/editor/edit/merge_plan.cpp ApplyMergePlanTo 304
+item tools/editor/edit/node_clipboard.cpp Paste 585
+item tools/editor/edit/node_shapes.cpp BuildNodeShapes 393
+item tools/editor/edit/physics_problems.cpp FindProblems 588
+item tools/editor/edit/physics_wheel_commands.cpp BuildPhysicsSubmenu 397
+item tools/editor/edit/soft_problems.cpp FindSoftProblems 269
+item tools/editor/export/corn_dag/bake_read.cpp ReadBake 421
+item tools/editor/export/corn_dag/evaluator_calls.cpp Evaluator::Call 416
+item tools/editor/export/corn_fit/bake.cpp BakeSprites 319
+item tools/editor/export/corn_fit/orient.cpp Orient 279
+item tools/editor/export/d3_corn_build.cpp CrossD3EffectsToCorn 447
+item tools/editor/export/d3_corn_writer.cpp Writer::WriteSystem 768
+item tools/editor/export/effect_card_bake.cpp BakeEffectCards 390
+item tools/editor/export/m2_corn_writer.cpp Writer::WriteParticles 421
+item tools/editor/export/m3_export.cpp ExportInChain 406
+item tools/editor/export/mdx_export.cpp ExportModelAsMdx 304
+item tools/editor/export/multitex_particle_bake.cpp BakeMultiTexParticle 308
+item tools/editor/export/sc2_corn_build.cpp CrossSc2EmittersToCorn 433
+item tools/editor/export/wc3_to_sc2_export.cpp ReforgedRestatement::Restate 328
+item tools/editor/harness/draw_trace.cpp RunDrawTrace 354
+item tools/editor/harness/live_geometry_check.cpp RunLiveGeometryCheck 321
+item tools/editor/harness/live_skin_check.cpp RunLiveSkinCheck 271
+item tools/editor/harness/shots/shots_animations.cpp ViewerUI::OpenAnimationsForShot 274
+item tools/editor/harness/shots/shots_animations.cpp ViewerUI::OpenCurvesForShot 263
+item tools/editor/harness/shots/shots_effects.cpp ViewerUI::OpenEffectsForShot 291
+item tools/editor/harness/shots/shots_mesh.cpp ViewerUI::OpenMeshForShot 603
+item tools/editor/harness/shots/shots_nodes.cpp ViewerUI::OpenNodesForShot 555
+item tools/editor/harness/shots/shots_physics.cpp ViewerUI::OpenPhysicsForShot 480
+item tools/editor/harness/shots/shots_shell.cpp ViewerUI::OpenPanelForShot 323
+item tools/editor/harness/shots/shots_skin.cpp ViewerUI::OpenSkinForShot 265
+item tools/editor/harness/shots/shots_workshop.cpp ViewerUI::OpenWorkshopForShot 667
+item tools/editor/harness/ui_shot.cpp RunUiShot 353
+item tools/editor/mcp/tools_read.cpp RunRender 385
+item tools/editor/ui/animation_timeline.cpp AnimationTimeline::BuildControls 267
+item tools/editor/ui/curve_window.cpp CurveWindow::BuildGraph 385
+item tools/editor/ui/effect_life_panel.cpp EffectAids::BuildSc2Life 325
+item tools/editor/ui/effect_overlay.cpp EffectOverlay::Build 270
+item tools/editor/ui/effect_overlay.cpp EffectOverlay::RunHandles 454
+item tools/editor/ui/effect_overlay.cpp EffectOverlay::Solve 444
+item tools/editor/ui/effect_overlay_ribbon_sc2.cpp EffectOverlay::BuildSc2Trail 533
+item tools/editor/ui/effect_overlay_sc2.cpp EffectOverlay::BuildSc2Particle 328
+item tools/editor/ui/effect_overlay_spline_sc2.cpp EffectOverlay::BuildSc2Spline 257
+item tools/editor/ui/element_overlay.cpp ElementOverlay::Build 356
+item tools/editor/ui/element_overlay.cpp ElementOverlay::RunTransform 272
+item tools/editor/ui/material_forms_layer.cpp MaterialPanel::BuildLayerForm 269
+item tools/editor/ui/merge_animations_tab.cpp SceneMergeWindow::BuildAnimations 257
+item tools/editor/ui/node_overlay.cpp NodeOverlay::Build 256
+item tools/editor/ui/node_overlay.cpp NodeOverlay::Interact 426
+item tools/editor/ui/node_panel.cpp NodeInspector::BuildReposeTab 427
+item tools/editor/ui/physics_inspector_joint.cpp PhysicsInspector::BuildJoint 348
+item tools/editor/ui/physics_overlay.cpp PhysicsOverlay::Draw 293
+item tools/editor/ui/physics_timeline.cpp PhysicsTimeline::BuildLanes 254
+item tools/editor/ui/physics_wheel.cpp PhysicsWheel::Run 305
+item tools/editor/ui/ribbon.cpp Ribbon::BuildElementLevelGroups 497
+item tools/editor/ui/viewport_menu.cpp ViewportMenu::BuildRow 366
+item tools/max_plugin/max_plugin_ui.cpp MaxPluginUI::BuildSettingsWindow 338
+item tools/model_explorer/explorer_main.cpp main 710
+item tools/model_explorer/storage_explorer.cpp StorageExplorer::BuildGrid 302
+
+# ---- census ------------------------------------------------------------------
+census src/io/m2/m2_model_adapter.h WDX_ENABLE_ 1
+census src/io/wem/wem_export.cpp WDX_ENABLE_ 12
+census src/io/wem/wem_export.cpp dynamic_cast 10
+census src/io/wem/wem_import.cpp WDX_ENABLE_ 6
+census src/io/wem/wem_profiles.cpp WDX_ENABLE_ 7
+census src/io/wem/wem_profiles.h WDX_ENABLE_ 1
+census src/renderer/animation/actor_eval.cpp WDX_ENABLE_ 3
+census src/renderer/core/surface_vocabulary.h WDX_ENABLE_ 1
+census src/renderer/effects/sc2_event_player.cpp WDX_ENABLE_ 2
+census src/renderer/frame_ticker.cpp WDX_ENABLE_ 16
+census src/renderer/frame_ticker.cpp dynamic_cast 1
+census src/renderer/frame_ticker.h WDX_ENABLE_ 3
+census src/renderer/imgui/imgui_renderer.cpp WDX_ENABLE_ 2
+census src/renderer/imgui/imgui_renderer.h WDX_ENABLE_ 4
+census src/renderer/model/model_instance.h WDX_ENABLE_ 2
+census src/renderer/model/model_loader.cpp WDX_ENABLE_ 33
+census src/renderer/model/model_loader.cpp dynamic_cast 4
+census src/renderer/model/model_loader.h WDX_ENABLE_ 9
+census src/renderer/profiles/diablo3/d3_cloth.h WDX_ENABLE_ 1
+census src/renderer/profiles/diablo3/d3_physics.h WDX_ENABLE_ 1
+census src/renderer/profiles/sc2_heroes/sc2_cloth.h WDX_ENABLE_ 1
+census src/renderer/profiles/sc2_heroes/sc2_physics.h WDX_ENABLE_ 1
+census src/renderer/profiles/wow/wow_physics.h WDX_ENABLE_ 1
+census src/renderer/render_pipeline.cpp WDX_ENABLE_ 78
+census src/renderer/render_pipeline.cpp dynamic_cast 3
+census src/renderer/render_pipeline_impl.h WDX_ENABLE_ 11
+census src/renderer/render_service.cpp WDX_ENABLE_ 7
+census src/renderer/render_service.h WDX_ENABLE_ 4
+census src/renderer/render_service_impl.h WDX_ENABLE_ 2
+census src/renderer/scene_manager.cpp WDX_ENABLE_ 2
+census src/renderer/scene_manager.h WDX_ENABLE_ 3
+census src/renderer/shading/shading_registry.h WDX_ENABLE_ 1
+census src/renderer/shading/surface_pass.cpp WDX_ENABLE_ 1
+census tools/common/thumbnail_framing.cpp dynamic_cast 1
+census tools/editor/app/storage_explorer_host.cpp ForShot 1
+census tools/editor/app/storage_explorer_host.h ForShot 1
+census tools/editor/app/viewer_app.cpp WDX_ENABLE_ 2
+census tools/editor/cli/cli_commands.cpp Workspace:: 1
+census tools/editor/cli/cli_commands.cpp WDX_ENABLE_ 1
+census tools/editor/documents/document.h Workspace:: 1
+census tools/editor/documents/model_formats.cpp WDX_ENABLE_ 8
+census tools/editor/documents/playback_controller.cpp Workspace:: 2
+census tools/editor/documents/playback_controller.cpp WDX_ENABLE_ 2
+census tools/editor/documents/playback_controller.cpp dynamic_cast 1
+census tools/editor/documents/workshop_state.h WorkshopState::Tool:: 11
+census tools/editor/documents/workspace.h Workspace:: 1
+census tools/editor/edit/drawn_file.cpp WDX_ENABLE_ 2
+census tools/editor/edit/drawn_file.cpp dynamic_cast 2
+census tools/editor/edit/edit_document.h ForShot 3
+census tools/editor/edit/edit_scope.cpp WDX_ENABLE_ 2
+census tools/editor/edit/edit_scope.cpp dynamic_cast 2
+census tools/editor/edit/host/edit_document.cpp Workspace:: 69
+census tools/editor/edit/host/edit_document.cpp WorkshopState::Tool:: 5
+census tools/editor/edit/host/edit_document.cpp dynamic_cast 1
+census tools/editor/edit/host/feed_host.cpp Workspace:: 13
+census tools/editor/edit/host/feed_host.cpp WorkshopState::Tool:: 1
+census tools/editor/edit/host/fracture_host.cpp Workspace:: 2
+census tools/editor/edit/host/fracture_host.cpp WorkshopState::Tool:: 2
+census tools/editor/edit/host/physics_host.cpp Workspace:: 3
+census tools/editor/edit/host/physics_host.cpp ForShot 2
+census tools/editor/edit/host/soft_host.cpp Workspace:: 3
+census tools/editor/edit/host/soft_host.cpp WorkshopState::Tool:: 3
+census tools/editor/edit/host/soft_host.cpp ForShot 1
+census tools/editor/edit/host/timeline_host.cpp Workspace:: 2
+census tools/editor/edit/host/workshop_host.cpp Workspace:: 2
+census tools/editor/edit/host/workshop_host.cpp WorkshopState::Tool:: 8
+census tools/editor/edit/mesh_steps.cpp ToolId:: 180
+census tools/editor/edit/mesh_steps.h ToolId:: 1
+census tools/editor/edit/model_create.cpp WDX_ENABLE_ 1
+census tools/editor/edit/tool_fields.cpp ToolId:: 138
+census tools/editor/edit/viewport_profile.cpp Workspace:: 13
+census tools/editor/edit/workshop_donor.cpp WDX_ENABLE_ 7
+census tools/editor/export/d3_corn_build.cpp WDX_ENABLE_ 2
+census tools/editor/export/lod_simplify.h WDX_ENABLE_ 1
+census tools/editor/export/m3_export.cpp dynamic_cast 1
+census tools/editor/export/mdx_export.cpp WDX_ENABLE_ 2
+census tools/editor/export/mdx_save.cpp dynamic_cast 2
+census tools/editor/export/model_export_service.cpp WDX_ENABLE_ 20
+census tools/editor/export/model_export_service.cpp dynamic_cast 13
+census tools/editor/export/ogv_video.h WDX_ENABLE_ 1
+census tools/editor/export/retopo_quantize.h WDX_ENABLE_ 1
+census tools/editor/export/uv_charts.h WDX_ENABLE_ 1
+census tools/editor/features/game_features.cpp WDX_ENABLE_ 3
+census tools/editor/features/game_features.h WDX_ENABLE_ 1
+census tools/editor/features/sc2_animation_files.cpp dynamic_cast 1
+census tools/editor/harness/draw_trace.cpp WDX_ENABLE_ 5
+census tools/editor/harness/draw_trace_scenario.cpp WDX_ENABLE_ 11
+census tools/editor/harness/draw_trace_scenario.cpp dynamic_cast 5
+census tools/editor/harness/effect_stage_check.cpp Workspace:: 12
+census tools/editor/harness/effect_stage_check.cpp dynamic_cast 1
+census tools/editor/harness/live_geometry_check.cpp dynamic_cast 1
+census tools/editor/harness/live_skin_check.cpp dynamic_cast 1
+census tools/editor/harness/particle_diff.cpp WDX_ENABLE_ 3
+census tools/editor/harness/shots/shots_animations.cpp Workspace:: 3
+census tools/editor/harness/shots/shots_animations.cpp ForShot 24
+census tools/editor/harness/shots/shots_common.cpp ForShot 2
+census tools/editor/harness/shots/shots_common.h ForShot 2
+census tools/editor/harness/shots/shots_effects.cpp Workspace:: 1
+census tools/editor/harness/shots/shots_effects.cpp ForShot 8
+census tools/editor/harness/shots/shots_materials.cpp Workspace:: 2
+census tools/editor/harness/shots/shots_materials.cpp ForShot 12
+census tools/editor/harness/shots/shots_mesh.cpp Workspace:: 3
+census tools/editor/harness/shots/shots_mesh.cpp ToolId:: 1
+census tools/editor/harness/shots/shots_mesh.cpp ForShot 71
+census tools/editor/harness/shots/shots_nodes.cpp Workspace:: 1
+census tools/editor/harness/shots/shots_nodes.cpp ForShot 17
+census tools/editor/harness/shots/shots_normals.cpp Workspace:: 2
+census tools/editor/harness/shots/shots_normals.cpp ForShot 3
+census tools/editor/harness/shots/shots_physics.cpp Workspace:: 1
+census tools/editor/harness/shots/shots_physics.cpp ForShot 14
+census tools/editor/harness/shots/shots_profiles.cpp Workspace:: 1
+census tools/editor/harness/shots/shots_profiles.cpp ForShot 1
+census tools/editor/harness/shots/shots_shell.cpp Workspace:: 17
+census tools/editor/harness/shots/shots_shell.cpp ForShot 49
+census tools/editor/harness/shots/shots_skin.cpp Workspace:: 2
+census tools/editor/harness/shots/shots_skin.cpp ForShot 9
+census tools/editor/harness/shots/shots_uv.cpp Workspace:: 2
+census tools/editor/harness/shots/shots_uv.cpp ForShot 7
+census tools/editor/harness/shots/shots_workshop.cpp Workspace:: 5
+census tools/editor/harness/shots/shots_workshop.cpp WorkshopState::Tool:: 13
+census tools/editor/harness/shots/shots_workshop.cpp ForShot 9
+census tools/editor/harness/ui_shot.cpp ForShot 8
+census tools/editor/mcp/tools_read.cpp dynamic_cast 1
+census tools/editor/session/storage_session.cpp WDX_ENABLE_ 5
+census tools/editor/ui/animation_keys.cpp Workspace:: 2
+census tools/editor/ui/animation_manager.cpp Workspace:: 2
+census tools/editor/ui/animation_manager.cpp ForShot 2
+census tools/editor/ui/animation_manager.h ForShot 3
+census tools/editor/ui/animation_panel.cpp Workspace:: 2
+census tools/editor/ui/animation_timeline.cpp Workspace:: 1
+census tools/editor/ui/animation_timeline.cpp ForShot 2
+census tools/editor/ui/animation_timeline.h ForShot 2
+census tools/editor/ui/auto_camera.cpp Workspace:: 2
+census tools/editor/ui/boolean_tool.cpp ToolId:: 1
+census tools/editor/ui/create_key_dialog.cpp Workspace:: 1
+census tools/editor/ui/create_key_dialog.cpp ForShot 1
+census tools/editor/ui/create_key_dialog.h ForShot 2
+census tools/editor/ui/curve_editor.cpp Workspace:: 3
+census tools/editor/ui/curve_tree.h ForShot 1
+census tools/editor/ui/curve_window.cpp ForShot 3
+census tools/editor/ui/curve_window.h ForShot 5
+census tools/editor/ui/effect_aids.h ForShot 2
+census tools/editor/ui/effect_keys.cpp Workspace:: 1
+census tools/editor/ui/effect_overlay.cpp Workspace:: 3
+census tools/editor/ui/effect_panel.cpp Workspace:: 4
+census tools/editor/ui/effect_panel.h ForShot 4
+census tools/editor/ui/effect_stage.cpp Workspace:: 2
+census tools/editor/ui/effect_stage.cpp ForShot 1
+census tools/editor/ui/effect_stage.cpp dynamic_cast 1
+census tools/editor/ui/effect_stage.h ForShot 1
+census tools/editor/ui/effect_strip.cpp Workspace:: 1
+census tools/editor/ui/element_overlay.cpp Workspace:: 6
+census tools/editor/ui/element_overlay.cpp ToolId:: 222
+census tools/editor/ui/element_overlay.cpp ForShot 9
+census tools/editor/ui/element_overlay.h ToolId:: 7
+census tools/editor/ui/element_overlay.h ForShot 23
+census tools/editor/ui/export_dialogs.cpp ForShot 1
+census tools/editor/ui/export_dialogs.h ForShot 1
+census tools/editor/ui/extents_overlay.cpp Workspace:: 1
+census tools/editor/ui/extents_overlay.cpp WorkshopState::Tool:: 1
+census tools/editor/ui/fracture_overlay.cpp Workspace:: 1
+census tools/editor/ui/fracture_overlay.cpp WorkshopState::Tool:: 1
+census tools/editor/ui/interface_window.cpp Workspace:: 11
+census tools/editor/ui/interface_window.h ForShot 1
+census tools/editor/ui/key_properties.cpp Workspace:: 1
+census tools/editor/ui/layer_strip.cpp Workspace:: 1
+census tools/editor/ui/layer_strip.cpp WorkshopState::Tool:: 1
+census tools/editor/ui/layer_strip.h ForShot 1
+census tools/editor/ui/material_forms_layer.cpp Workspace:: 2
+census tools/editor/ui/material_forms_sets.cpp Workspace:: 1
+census tools/editor/ui/material_keys.cpp Workspace:: 1
+census tools/editor/ui/material_panel.cpp Workspace:: 2
+census tools/editor/ui/material_panel.h ForShot 5
+census tools/editor/ui/mcp_approval.h WDX_ENABLE_ 1
+census tools/editor/ui/menu_bar.cpp Workspace:: 2
+census tools/editor/ui/mesh_keys.cpp Workspace:: 2
+census tools/editor/ui/mesh_overlay.cpp Workspace:: 3
+census tools/editor/ui/mesh_overlay.h ForShot 2
+census tools/editor/ui/mesh_panel.cpp Workspace:: 4
+census tools/editor/ui/mesh_panel.cpp ToolId:: 14
+census tools/editor/ui/mesh_panel.cpp ForShot 1
+census tools/editor/ui/mesh_panel.h ForShot 5
+census tools/editor/ui/mesh_wheel.cpp Workspace:: 1
+census tools/editor/ui/mesh_wheel.h ForShot 2
+census tools/editor/ui/new_model_dialog.cpp ForShot 1
+census tools/editor/ui/new_model_dialog.h ForShot 1
+census tools/editor/ui/node_fields.h Workspace:: 2
+census tools/editor/ui/node_keys.cpp Workspace:: 7
+census tools/editor/ui/node_list_window.cpp Workspace:: 2
+census tools/editor/ui/node_list_window.h ForShot 2
+census tools/editor/ui/node_overlay.cpp Workspace:: 10
+census tools/editor/ui/node_overlay.cpp WorkshopState::Tool:: 1
+census tools/editor/ui/node_panel.cpp Workspace:: 3
+census tools/editor/ui/node_panel.h ForShot 6
+census tools/editor/ui/node_paste_dialog.cpp Workspace:: 1
+census tools/editor/ui/node_payload_forms.cpp Workspace:: 1
+census tools/editor/ui/node_wheel.cpp Workspace:: 3
+census tools/editor/ui/node_wheel.h ForShot 2
+census tools/editor/ui/normals_keys.cpp Workspace:: 1
+census tools/editor/ui/normals_overlay.cpp Workspace:: 1
+census tools/editor/ui/normals_panel.cpp Workspace:: 2
+census tools/editor/ui/normals_panel.h ForShot 1
+census tools/editor/ui/normals_wheel.h ForShot 2
+census tools/editor/ui/open_dialog.cpp ForShot 1
+census tools/editor/ui/open_dialog.h ForShot 1
+census tools/editor/ui/physics_keys.cpp Workspace:: 1
+census tools/editor/ui/physics_list_window.cpp Workspace:: 1
+census tools/editor/ui/physics_overlay.cpp Workspace:: 2
+census tools/editor/ui/physics_overlay.cpp ForShot 2
+census tools/editor/ui/physics_overlay.h ForShot 2
+census tools/editor/ui/physics_panel.cpp Workspace:: 2
+census tools/editor/ui/physics_ribbon.h ForShot 1
+census tools/editor/ui/physics_test_row.cpp Workspace:: 1
+census tools/editor/ui/physics_timeline.cpp ForShot 1
+census tools/editor/ui/physics_timeline.h ForShot 2
+census tools/editor/ui/physics_wheel.cpp Workspace:: 1
+census tools/editor/ui/physics_wheel.h ForShot 2
+census tools/editor/ui/portrait_overlay.cpp Workspace:: 1
+census tools/editor/ui/portrait_overlay.cpp WorkshopState::Tool:: 1
+census tools/editor/ui/pose_strip.cpp Workspace:: 1
+census tools/editor/ui/profile_panel.cpp Workspace:: 2
+census tools/editor/ui/ribbon.cpp Workspace:: 35
+census tools/editor/ui/ribbon.cpp WorkshopState::Tool:: 6
+census tools/editor/ui/scene_merge_overlay.cpp Workspace:: 1
+census tools/editor/ui/scene_merge_overlay.cpp WorkshopState::Tool:: 1
+census tools/editor/ui/scene_merge_window.cpp ForShot 3
+census tools/editor/ui/scene_merge_window.h ForShot 1
+census tools/editor/ui/settings_general_pages.cpp WDX_ENABLE_ 7
+census tools/editor/ui/settings_window.cpp ForShot 2
+census tools/editor/ui/settings_window.h ForShot 2
+census tools/editor/ui/skin_keys.cpp Workspace:: 1
+census tools/editor/ui/skin_overlay.cpp Workspace:: 1
+census tools/editor/ui/skin_overlay.cpp ForShot 1
+census tools/editor/ui/skin_overlay.cpp dynamic_cast 1
+census tools/editor/ui/skin_overlay.h ForShot 3
+census tools/editor/ui/skin_panel.cpp Workspace:: 2
+census tools/editor/ui/skin_panel.cpp ForShot 1
+census tools/editor/ui/skin_panel.h ForShot 2
+census tools/editor/ui/skin_wheel.cpp Workspace:: 1
+census tools/editor/ui/skin_wheel.h ForShot 2
+census tools/editor/ui/soft_overlay.cpp Workspace:: 1
+census tools/editor/ui/soft_overlay.cpp WorkshopState::Tool:: 1
+census tools/editor/ui/switch_bar.cpp Workspace:: 9
+census tools/editor/ui/switch_bar.cpp WorkshopState::Tool:: 2
+census tools/editor/ui/switch_bar.h ForShot 2
+census tools/editor/ui/tool_caddy.cpp ToolId:: 1
+census tools/editor/ui/tool_caddy.h ToolId:: 3
+census tools/editor/ui/transform_bar.cpp Workspace:: 2
+census tools/editor/ui/tvanim_window.cpp Workspace:: 1
+census tools/editor/ui/ui_layout.cpp Workspace:: 11
+census tools/editor/ui/ui_layout.cpp WorkshopState::Tool:: 2
+census tools/editor/ui/uv_keys.cpp Workspace:: 1
+census tools/editor/ui/uv_overlay.cpp Workspace:: 1
+census tools/editor/ui/uv_panel.cpp Workspace:: 2
+census tools/editor/ui/uv_panel.h ForShot 1
+census tools/editor/ui/uv_window.cpp ForShot 1
+census tools/editor/ui/uv_window.h ForShot 3
+census tools/editor/ui/viewer_ui.cpp Workspace:: 24
+census tools/editor/ui/viewer_ui.cpp WorkshopState::Tool:: 3
+census tools/editor/ui/viewer_ui.h Workspace:: 1
+census tools/editor/ui/viewer_ui.h ForShot 29
+census tools/editor/ui/viewport_menu.cpp Workspace:: 16
+census tools/editor/ui/viewport_menu.cpp WorkshopState::Tool:: 1
+census tools/editor/ui/viewport_menu.h Workspace:: 1
+census tools/editor/ui/viewport_menu.h ForShot 1
+census tools/editor/ui/wheel_popup.cpp ForShot 1
+census tools/editor/ui/workshop_keys.cpp Workspace:: 5
+census tools/editor/ui/workshop_keys.cpp WorkshopState::Tool:: 5
+census tools/editor/ui/workshop_panel.cpp Workspace:: 2
+census tools/editor/ui/workshop_panel.cpp WorkshopState::Tool:: 24
+census tools/editor/ui/workspace_layout.cpp Workspace:: 1
+census tools/editor/ui/workspace_layout.cpp ForShot 3
+census tools/editor/ui/workspace_layout.h ForShot 3

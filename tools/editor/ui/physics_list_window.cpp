@@ -11,6 +11,7 @@
 #include "imgui_ribbon.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/physics_create_tool.h"
 #include "ui/physics_overlay.h"
 #include "ui/ui_context.h"
@@ -33,15 +34,8 @@ namespace wem = ::whiteout::models::wem;
 using Kind = edit::PhysicsPick::Kind;
 using Row = edit::PhysicsListRow;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
-
-/// @p key's text with the key as its ImGui id: two keys that read the same in
-/// some language stay two items.
-std::string Id(const char* key) {
-    return std::string(T(key)) + "###" + key;
-}
+using form_kit::T;
+using form_kit::Id;
 
 const char* ViewKey(edit::PhysicsListView view) {
     switch (view) {

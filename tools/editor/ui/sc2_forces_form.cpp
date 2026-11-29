@@ -7,6 +7,7 @@
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/force_channels.h"
+#include "ui/form_kit.h"
 
 #include <imgui.h>
 
@@ -22,9 +23,7 @@ namespace {
 
 namespace wem = ::whiteout::models::wem;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 /// The game collects this many fields for a system a frame, its own model's
 /// first (`CElementBased_CollectForceFields`).

@@ -260,4 +260,16 @@ bool DrawnElementsStand(const ::whiteout::models::wem::Model& model, u32 mesh,
 /// `RIB_`. `kInvalidIndex` for any other node, or no map.
 u32 M3DrawnEmitter(const ::whiteout::models::wem::M3ExportMap* map, u32 node);
 
+// ---- What a profile's file can do, asked of the format it is drawn as rather than of the
+// game (MAINTAINABILITY_REDESIGN.md §4.10). By profile, since one being staged or added
+// has no drawn file yet: `Arm()` is the last build's.
+/// Whether its format has level ladders at all: an `.mdx`'s (a classic version of one
+/// writes none, which `io::MdxVersionForWemProfile` says).
+bool WritesLevelLadder(::whiteout::models::wem::ProfileId profile);
+/// Whether converting to it reads the document alone, so a worker can: an `.mdx` and an `.m3`.
+bool ConvertsOffFrame(::whiteout::models::wem::ProfileId profile);
+/// Whether a mesh's elements are made on their own (`.mdx`), rather than read out of the
+/// whole model's (`.m3`).
+bool MapsElementsPerMesh(::whiteout::models::wem::ProfileId profile);
+
 } // namespace whiteout::flakes::edit

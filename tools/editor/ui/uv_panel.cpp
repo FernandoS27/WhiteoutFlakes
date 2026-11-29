@@ -12,6 +12,7 @@
 #include "export/uv_charts.h"
 #include "imgui_palette.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/material_panel.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
@@ -39,15 +40,8 @@ namespace geom = ::whiteout::models::wem::geom;
 namespace uv = ::whiteout::models::wem::geom::uv;
 namespace wem = ::whiteout::models::wem;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
-
-/// @p key's text with the key as its ImGui id: two translations that read the
-/// same stay two items.
-std::string Id(const char* key) {
-    return std::string(T(key)) + "###" + key;
-}
+using form_kit::T;
+using form_kit::Id;
 
 /// A catalogue sentence with its numbers, formatted into a string: a
 /// translation is data, and only ever reaches ImGui as text.

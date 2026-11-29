@@ -4,6 +4,7 @@
 #include "edit/physics_tune.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "ui/force_channels.h"
 
 #include <algorithm>
 #include <cctype>
@@ -16,22 +17,6 @@ namespace wem = ::whiteout::models::wem;
 
 static_assert(std::size(kRangeKeys) == static_cast<usize>(edit::RangePreset::Count));
 static_assert(std::size(kPivotKeys) == static_cast<usize>(edit::JoinPivot::Count));
-
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
-
-/// @p key's text with the key as its ImGui id: two keys that read the same in
-/// some language stay two items.
-std::string Id(const char* key) {
-    return std::string(T(key)) + "###" + key;
-}
-
-void Note(const char* key) {
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", T(key));
-    ImGui::PopStyleColor();
-}
 
 const char* StartKey(wem::RigStart start) {
     switch (start) {
@@ -95,14 +80,18 @@ std::string BoneNames(const wem::NodeTree& tree, const std::vector<u32>& bones, 
 /// True when @p bones changed.
 bool BoneChecklist(const char* key, const wem::NodeTree& tree, std::vector<u32>& bones, const char* none) {
     bool changed = false;
+    // One popup is open at a time, so one buffer serves every list; emptied
+    // at each opening, so a filter never carries to another list or document.
+    static char filter[64] = "";
     ImGui::PushID(key);
     ImGui::TextWrapped("%s", BoneNames(tree, bones, none).c_str());
-    if (ImGui::Button(Id(key).c_str()))
+    if (ImGui::Button(Id(key).c_str())) {
         ImGui::OpenPopup("##bones");
+        filter[0] = 0;
+    }
     if (ImGui::IsItemHovered())
         ui::Tooltip(T((std::string(key) + ".tip").c_str()));
     if (ImGui::BeginPopup("##bones")) {
-        static char filter[64] = "";
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
         ImGui::InputTextWithHint("##filter", T("physics.cloth.bones.filter"), filter, sizeof filter);
         ImGui::BeginChild("##list", ImVec2(ImGui::GetFontSize() * 16.0f, ImGui::GetFontSize() * 18.0f));
@@ -137,16 +126,6 @@ bool BoneChecklist(const char* key, const wem::NodeTree& tree, std::vector<u32>&
     return changed;
 }
 
-/// A button drawn lit while what it names is on.
-bool LitButton(const char* label, bool lit, ImVec2 size) {
-    if (lit)
-        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-    const bool pressed = ImGui::Button(label, size);
-    if (lit)
-        ImGui::PopStyleColor();
-    return pressed;
-}
-
 /// A lit button with @p icon before its word.
 bool GlyphButton(const char* label, ui::Icon icon, bool lit, ImVec2 size) {
     const ImGuiStyle& style = ImGui::GetStyle();
@@ -168,6 +147,56 @@ bool GlyphButton(const char* label, ui::Icon icon, bool lit, ImVec2 size) {
 void TipOrRefusal(const char* tip, const char* refusal) {
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ui::Tooltip(T(refusal != nullptr ? refusal : tip));
+}
+
+const char* JointKey(wem::JointKind kind) {
+    switch (kind) {
+    case wem::JointKind::Spherical:
+        return "physics.joint.spherical";
+    case wem::JointKind::Revolute:
+        return "physics.joint.revolute";
+    case wem::JointKind::ConeTwist:
+        return "physics.joint.cone_twist";
+    case wem::JointKind::Weld:
+        return "physics.joint.weld";
+    case wem::JointKind::Prismatic:
+        return "physics.joint.prismatic";
+    default:
+        return "physics.joint.distance";
+    }
+}
+
+const char* ReframeTip(edit::JointFrameOp op) {
+    switch (op) {
+    case edit::JointFrameOp::PivotOnChild:
+        return "physics.pivot.child.tip";
+    case edit::JointFrameOp::PivotOnParent:
+        return "physics.pivot.parent.tip";
+    case edit::JointFrameOp::PivotAtContact:
+        return "physics.pivot.contact.tip";
+    case edit::JointFrameOp::AxisAlongBone:
+        return "physics.axis.along.tip";
+    case edit::JointFrameOp::AxisAcrossBend:
+        return "physics.axis.across.tip";
+    case edit::JointFrameOp::AxisOfHolder:
+        return "physics.axis.holder.tip";
+    case edit::JointFrameOp::AxisOfHeld:
+        return "physics.axis.held.tip";
+    case edit::JointFrameOp::TurnAboutBone:
+        return "physics.axis.turn_bone.tip";
+    case edit::JointFrameOp::TurnAboutUp:
+        return "physics.axis.turn_up.tip";
+    case edit::JointFrameOp::Flip:
+        return "physics.axis.flip.tip";
+    default:
+        return "physics.axis.reset.tip";
+    }
+}
+
+i32 ChannelGridOf(u32 mask, u32 mixed) {
+    ui::ChannelGridLook look;
+    look.mixed = mixed;
+    return ui::ChannelGrid(mask, look);
 }
 
 } // namespace whiteout::flakes::physics_ui

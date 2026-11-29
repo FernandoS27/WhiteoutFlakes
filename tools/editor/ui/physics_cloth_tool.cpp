@@ -64,10 +64,10 @@ bool ClothFaceTool::Run(edit::EditSession& session, bool blocked, bool wholeMesh
     const auto taken = [&](u32 mesh, const std::vector<u32>& faces) -> const std::vector<u32>& {
         if (!wholeMeshes || faces.empty())
             return faces;
-        const u64 key = (session.Serial() << 32) ^ session.Generation();
-        if (wholeMesh_ != mesh || wholeFor_ != key) {
+        const edit::SessionKey key = edit::AtGeneration(session);
+        if (wholeMesh_ != mesh || wholeFor_.Stale(key)) {
             wholeMesh_ = mesh;
-            wholeFor_ = key;
+            wholeFor_.Mark(key);
             whole_.clear();
             const edit::PreparedMesh* prepared = scope.views.Of(mesh);
             if (const wem::Mesh* shown = ViewOf(session, scope.views, mesh); shown && prepared) {

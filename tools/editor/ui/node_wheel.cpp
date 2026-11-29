@@ -16,6 +16,7 @@
 #include "edit/wheel_commands.h"
 #include "localization.h"
 #include "ui/animation_timeline.h"
+#include "ui/form_kit.h"
 #include "ui/node_list_window.h"
 #include "ui/node_overlay.h"
 #include "ui/ui_context.h"
@@ -43,9 +44,7 @@ using namespace edit::wheel;
 constexpr f32 kTwistShareOf[] = {0.0f, -1.0f, 0.25f, 0.5f, 0.75f, 1.0f};
 static_assert(std::size(kTwistShareOf) == kRigCommandCount - kRigTwist0);
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 /// A sector that this workspace does not offer: it draws nothing and refuses,
 /// so every other direction stays where the user last found it. Absent rather

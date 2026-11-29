@@ -7,6 +7,7 @@
 #include "edit/normal_edits.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/normals_overlay.h"
 #include "ui/select_glyphs.h"
@@ -27,9 +28,7 @@ using edit::MeshLevel;
 using edit::NormalsTool;
 using hotkeys::Hotkey;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 /// @p tipKey's words with @p hotkey's keys under them.
 std::string Tip(const char* tipKey, Hotkey hotkey = Hotkey::Count) {

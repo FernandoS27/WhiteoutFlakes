@@ -14,6 +14,7 @@
 #include "imgui_ribbon.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/track_controls.h"
 #include "ui/ui_context.h"
@@ -39,9 +40,7 @@ namespace wem = ::whiteout::models::wem;
 using Kind = edit::SimulateRow::Kind;
 using Pick = edit::PhysicsPick;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 // R§12.1's, as the view draws the bodies; a drop a lighter blue, since the
 // rig rather than the body asked for it.

@@ -9,6 +9,7 @@
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/element_overlay.h"
+#include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
@@ -28,9 +29,7 @@ namespace {
 
 namespace wem = ::whiteout::models::wem;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 constexpr const char* kAskPopup = "##node.paste.ask";
 constexpr const char* kRefusalPopup = "##node.paste.refused";

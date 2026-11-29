@@ -2,6 +2,7 @@
 #include "ui/hotkeys.h"
 
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/ui_metrics.h"
 
 #include <algorithm>
@@ -12,9 +13,7 @@ namespace whiteout::flakes {
 
 namespace {
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 /// A range the plans left open at one end is no scale to aim on: the field
 /// takes it then, as the panel's amount row already decided (§5.4).

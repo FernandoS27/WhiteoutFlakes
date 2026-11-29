@@ -3,6 +3,7 @@
 #include "documents/document.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
@@ -20,9 +21,7 @@ namespace whiteout::flakes {
 
 namespace {
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 struct PanelRow {
     Workspace workspace;

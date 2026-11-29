@@ -12,6 +12,7 @@
 #include "edit/edit_session.h"
 #include "edit/pose_stage_edits.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 
 #include <whiteout/models/wem/anim/stages.h>
 
@@ -29,14 +30,8 @@ namespace wem = ::whiteout::models::wem;
 
 namespace {
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
-
-void Tip(const char* key) {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", T(key));
-}
+using form_kit::T;
+using form_kit::Tip;
 
 constexpr wem::StageKind kKinds[] = {wem::StageKind::Position, wem::StageKind::Orientation,
                                      wem::StageKind::LookAt, wem::StageKind::Link};

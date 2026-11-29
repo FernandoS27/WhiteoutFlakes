@@ -10,6 +10,7 @@
 #include "localization.h"
 #include "renderer/render_service.h"
 #include "settings_ini.h"
+#include "ui/form_kit.h"
 #include "ui/theme_ink.h"
 #include "ui/ui_context.h"
 
@@ -23,9 +24,7 @@ namespace whiteout::flakes {
 
 namespace {
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 struct Words {
     const char* name;

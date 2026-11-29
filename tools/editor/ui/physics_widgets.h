@@ -3,6 +3,7 @@
 // The words and widgets the Physics panels share: the host panel, the
 // inspector, and the panels each mode draws.
 
+#include "ui/form_kit.h"
 #include "whiteout/flakes/types.h"
 
 #include <imgui.h>
@@ -20,11 +21,13 @@ enum class Icon; // imgui_ribbon.h
 namespace edit {
 enum class RangePreset : u8;
 enum class JoinPivot : u8;
+enum class JointFrameOp : u8; // physics_tune.h
 } // namespace edit
 
 namespace physics_ui {
 
 inline constexpr f32 kLabelWidth = 96.0f;
+inline constexpr f32 kDegrees = 180.0f / 3.14159265f;
 
 inline constexpr const char* kRangeKeys[] = {"physics.range.stiff", "physics.range.normal", "physics.range.loose",
                                              "physics.range.free", "physics.range.by_role"};
@@ -38,22 +41,26 @@ inline const char* PivotKey(edit::JoinPivot pivot) {
     return kPivotKeys[static_cast<usize>(pivot)];
 }
 
-const char* T(const char* key);
-/// @p key's text with the key as its ImGui id: two keys that read the same in
-/// some language stay two items.
-std::string Id(const char* key);
-void Note(const char* key);
+using form_kit::T;
+using form_kit::Id;
+using form_kit::Note;
+using form_kit::LitButton;
+
 const char* StartKey(::whiteout::models::wem::RigStart start);
 std::string NodeName(const ::whiteout::models::wem::NodeTree& tree, u32 node);
 bool Contains(const std::vector<u32>& ids, u32 id);
 const char* CageKindKey(::whiteout::models::wem::ClothCageKind kind);
 const char* BakeIntoKey(::whiteout::models::wem::ClothBakeInto into);
+const char* JointKey(::whiteout::models::wem::JointKind kind);
+/// What each Pivot & axes button does (§13.6).
+const char* ReframeTip(edit::JointFrameOp op);
+/// The force channels of @p mask as toggles (R§25.2); a channel in @p mixed,
+/// which the picks disagree on, is marked and unlit. The bit clicked, or -1.
+i32 ChannelGridOf(u32 mask, u32 mixed);
 /// The cloth bones as a line of names and a ▾ that ticks bones in and out,
 /// filtered as typed. True when @p bones changed.
 bool BoneChecklist(const char* key, const ::whiteout::models::wem::NodeTree& tree, std::vector<u32>& bones,
                    const char* none);
-/// A button drawn lit while what it names is on.
-bool LitButton(const char* label, bool lit, ImVec2 size);
 /// A lit button with @p icon before its word.
 bool GlyphButton(const char* label, ui::Icon icon, bool lit, ImVec2 size);
 /// The tooltip of the item just drawn: @p refusal when it cannot run, else @p tip.

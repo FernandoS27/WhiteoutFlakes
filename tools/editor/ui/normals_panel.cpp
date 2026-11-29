@@ -7,6 +7,7 @@
 #include "edit/normal_edits.h"
 #include "imgui_palette.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/normals_overlay.h"
 #include "ui/ui_context.h"
@@ -27,15 +28,8 @@ using edit::NormalsRow;
 using edit::NormalsTool;
 using hotkeys::Hotkey;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
-
-/// @p key's text with the key as its ImGui id: two translations that read the
-/// same stay two items.
-std::string Id(const char* key) {
-    return std::string(T(key)) + "###" + key;
-}
+using form_kit::T;
+using form_kit::Id;
 
 /// A catalogue sentence with its numbers in: a translation is data, and only
 /// ever reaches ImGui as text.

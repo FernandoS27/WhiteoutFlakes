@@ -185,12 +185,16 @@ constexpr std::array kOptions = {
         ROW_INT(uiShot.width)},
     Option{"--ui-shot-height", "", "i", Group::Viewer, "<px>", "--ui-shot: the window's height (800)",
         ROW_INT(uiShot.height)},
+    Option{"--ui-shot-scale", "", "f", Group::Viewer, "<factor>",
+        "--ui-shot: the display scale, whatever the monitor's (1)", ROW_FLOAT(uiShot.scale)},
     Option{"--ui-shot-scene", "", "", Group::Viewer, "",
         "--ui-shot: draw the model under a panel that is not an edit- one", ROW_FLAG(uiShot.scene)},
     Option{"--ui-shot-rects", "", "s", Group::Viewer, "<out.json>",
         "--ui-shot: write where each window of the frame was drawn", ROW_PATH(uiShot.rects)},
     Option{"--ui-shot-steps", "", "s", Group::Viewer, "<file>",
         "--ui-shot: walk these steps first, one a line (see harness/ui_shot.h)", ROW_PATH(uiShot.steps)},
+    Option{"--ui-shot-list", "", "", Group::Viewer, "",
+        "print every shot --ui-shot-panel takes, a JSON object a line, and exit", ROW_FLAG(uiShot.list)},
     Option{"--bench", "", "s", Group::Viewer, "<clip>",
         "time a clip's frames in a hidden window and exit", ROW_STRING(bench.clip)},
     Option{"--bench-frames", "", "i", Group::Viewer, "<n>", "frames --bench times (600)",
@@ -207,6 +211,16 @@ constexpr std::array kOptions = {
         ROW_FLAG(effectStageCheck)},
     Option{"--effect-stage-case", "", "s", Group::Viewer, "<text>",
         "--effect-stage-check: only the cases whose name holds this", ROW_STRING(effectStageCase)},
+    Option{"--key-map", "", "s", Group::Viewer, "<out.txt>",
+        "write what every hotkey does from the --ui-shot-panel state, and exit", ROW_PATH(uiShot.keyMap)},
+    Option{"--key-map-from", "", "i", Group::Viewer, "<n>", "--key-map: resume at this key", ROW_INT(uiShot.keyMapFrom)},
+    Option{"--key-map-workspace", "", "s", Group::Viewer, "<key>",
+        "--key-map: enter this workspace first (nodes, mesh, preview...)", ROW_STRING(uiShot.keyMapWorkspace)},
+    Option{"--workspace-tour", "", "s", Group::Viewer, "<out.txt>",
+        "write what each workspace switch tells the model from the --ui-shot-panel state, and exit",
+        ROW_PATH(uiShot.tour)},
+    Option{"--settings-round-trip", "", "s", Group::Viewer, "<out.ini>",
+        "read the settings file and write it again here, and exit", ROW_PATH(settingsRoundTrip)},
     Option{"--mcp-http", "", "", Group::Viewer, "",
         "serve AI agents over MCP on 127.0.0.1 for this run (Preferences sets the port)", ROW_FLAG(mcpHttp)},
     Option{"--mcp-port", "", "i", Group::Viewer, "<n>", "--mcp-http's port; 0 takes any free one (13390)",
@@ -1038,7 +1052,9 @@ RunMode SelectRunMode(const CliOptions& o) {
         return RunMode::DrawTrace;
     if (o.listClips)
         return RunMode::ListClips;
-    if (!o.uiShot.out.empty())
+    if (o.uiShot.list)
+        return RunMode::ListShots;
+    if (!o.uiShot.out.empty() || !o.uiShot.keyMap.empty() || !o.uiShot.tour.empty())
         return RunMode::UiShot;
     if (!o.bench.clip.empty())
         return RunMode::FrameBench;
@@ -1046,6 +1062,8 @@ RunMode SelectRunMode(const CliOptions& o) {
         return RunMode::MaterialPreviewCheck;
     if (o.effectStageCheck)
         return RunMode::EffectStageCheck;
+    if (!o.settingsRoundTrip.empty())
+        return RunMode::SettingsRoundTrip;
     if (!o.convert.wemPath.empty())
         return RunMode::ExportWem;
     if (!o.convert.mdxPath.empty())

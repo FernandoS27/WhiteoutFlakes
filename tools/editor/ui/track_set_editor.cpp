@@ -10,6 +10,7 @@
 #include "edit/track_set_edits.h"
 #include "imgui_palette.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/node_glyphs.h"
 #include "ui/track_controls.h"
 #include "ui/ui_context.h"
@@ -31,20 +32,9 @@ namespace {
 
 namespace wem = ::whiteout::models::wem;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
-
-void Tip(const char* key) {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", T(key));
-}
-
-void Note(const char* key) {
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", T(key));
-    ImGui::PopStyleColor();
-}
+using form_kit::T;
+using form_kit::Note;
+using form_kit::Tip;
 
 bool Contains(std::string_view text, std::string_view needle) {
     if (needle.empty())

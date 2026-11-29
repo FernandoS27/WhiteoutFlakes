@@ -15,6 +15,7 @@
 
 #include "edit/element_selection.h"
 #include "edit/physics_cloth.h"
+#include "edit/session_key.h"
 #include "ui/drag_select.h"
 #include "whiteout/flakes/types.h"
 
@@ -79,7 +80,7 @@ private:
     std::vector<u32> hover_;
     /// Every face of the mesh last asked whole, until the document moves.
     u32 wholeMesh_ = ~0u;
-    u64 wholeFor_ = 0;
+    edit::KeyMark wholeFor_;
     std::vector<u32> whole_;
 
     struct Key {

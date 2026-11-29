@@ -9,6 +9,7 @@
 #include "io/wem/wem_profiles.h"
 #include "localization.h"
 #include "settings_ini.h"
+#include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
@@ -28,9 +29,8 @@ namespace {
 
 namespace wem = ::whiteout::models::wem;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
+using form_kit::Note;
 
 /// A command that says why when it is refused, rather than greying out mute.
 bool CommandButton(const char* labelKey, const char* tipKey, edit::ProfileRefusal refusal) {
@@ -47,12 +47,6 @@ void Line(const char* formatKey, int value) {
     char line[160];
     std::snprintf(line, sizeof(line), T(formatKey), value);
     ImGui::TextUnformatted(line);
-}
-
-void Note(const char* key) {
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", T(key));
-    ImGui::PopStyleColor();
 }
 
 /// What a Warcraft III model has for a StarCraft set added from it to make:

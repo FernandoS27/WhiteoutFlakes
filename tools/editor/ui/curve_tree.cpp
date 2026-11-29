@@ -8,6 +8,7 @@
 #include "localization.h"
 #include "ui/curve_editor.h"
 #include "ui/curve_window.h"
+#include "ui/form_kit.h"
 #include "ui/node_filter_bar.h"
 
 #include <imgui.h>
@@ -25,9 +26,7 @@ namespace {
 
 namespace wem = ::whiteout::models::wem;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 constexpr edit::Controller kControllers[] = {edit::Controller::None,    edit::Controller::Step,
                                              edit::Controller::Linear,  edit::Controller::Hermite,

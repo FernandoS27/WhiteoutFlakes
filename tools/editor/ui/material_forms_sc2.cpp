@@ -13,6 +13,7 @@
 #include "edit/material_edits.h"
 #include "edit/material_preview.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/texture_view.h"
 
 #include <imgui.h>
@@ -38,9 +39,8 @@ using material_ui::BitCheckbox;
 using material_ui::HexWord;
 using material_ui::KeyedBadge;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
+using form_kit::Note;
 
 constexpr const char* kClassKeys[] = {"mat.m3.class.unit", "mat.m3.class.building", "mat.m3.class.doodad",
                                       "mat.m3.class.fx"};
@@ -217,13 +217,6 @@ KindName KindOf(const native::M3Material& block) {
                 return {"mat.m3.kind.madd", nullptr};
         },
         block.body);
-}
-
-/// A dimmed paragraph under a form's fields.
-void Note(const char* key) {
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", T(key));
-    ImGui::PopStyleColor();
 }
 
 /// The document texture a layer's path names, or `kInvalidIndex`.

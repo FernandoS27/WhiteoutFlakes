@@ -74,6 +74,16 @@ private:
     /// Simulate's Clip and Edit (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3.1).
     void BuildSimulateTabs(edit::EditSession& session);
     void BuildClipTab(edit::EditSession& session);
+    /// The clip tab for one frame, and its sections in their order.
+    struct ClipTabFrame;
+    void BuildClipBake(const ClipTabFrame& tab);
+    /// Returns whether the clip loops, which Match asks too.
+    bool BuildClipPlays(const ClipTabFrame& tab);
+    void BuildClipMatch(const ClipTabFrame& tab, bool loops);
+    void BuildClipAccuracy(const ClipTabFrame& tab);
+    void BuildClipWorld(const ClipTabFrame& tab);
+    void BuildClipMore(const ClipTabFrame& tab);
+    void BuildClipResult(const ClipTabFrame& tab);
     /// The primary body's or rig's state at the playhead, and why (§5.6).
     void BuildAtPlayhead(edit::EditSession& session);
     /// The Clip tab's cloths: each one's *Bake into* and how well its bones

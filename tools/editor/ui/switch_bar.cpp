@@ -15,6 +15,7 @@
 #include "edit/uv_state.h"
 #include "imgui_palette.h"
 #include "localization.h"
+#include "ui/form_kit.h"
 #include "ui/normals_overlay.h"
 #include "ui/theme_ink.h"
 #include "ui/ui_context.h"
@@ -48,9 +49,7 @@ constexpr ImU32 kRim = IM_COL32(255, 255, 255, 30);
 constexpr f32 kOpen = 0.12f;
 constexpr f32 kSlide = 0.06f;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 /// The gizmo's three, wherever the gizmo is the workspace's.
 constexpr std::array<std::pair<ui::Icon, const char*>, 3> kTransformLooks = {{

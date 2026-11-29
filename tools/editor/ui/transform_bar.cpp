@@ -13,6 +13,7 @@
 #include "imgui_palette.h"
 #include "localization.h"
 #include "ui/element_overlay.h"
+#include "ui/form_kit.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
@@ -38,9 +39,7 @@ namespace wem = ::whiteout::models::wem;
 constexpr f32 kDegToRad = 3.14159265358979323846f / 180.0f;
 constexpr f32 kRadToDeg = 180.0f / 3.14159265358979323846f;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 Vector3f Along(u32 axis, f32 amount) {
     return Vector3f{axis == 0 ? amount : 0.0f, axis == 1 ? amount : 0.0f, axis == 2 ? amount : 0.0f};

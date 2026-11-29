@@ -14,21 +14,6 @@
 
 namespace whiteout::flakes::merge_ui {
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
-
-void Tip(const char* key) {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", T(key));
-}
-
-void Note(const char* key) {
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", T(key));
-    ImGui::PopStyleColor();
-}
-
 std::string UseSentence(const edit::MergeClipUse& use, const wem::Document& donor) {
     const std::string from = use.donorClip < donor.clips.size() ? donor.clips[use.donorClip].name : std::string();
     char line[320];

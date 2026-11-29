@@ -2,6 +2,7 @@
 
 #include "edit/physics_forces.h"
 #include "edit/physics_wire.h"
+#include "edit/work_time.h"
 
 #include <whiteout/models/wem/anim/animator.h>
 #include <whiteout/models/wem/anim/stages.h>
@@ -549,7 +550,7 @@ std::shared_ptr<FractureDraft> MakeFractureDraft(const wem::Document& document, 
     FindCracks(*draft);
     PieceLows(*draft);
     draft->shade = Shades(draft->result);
-    draft->seconds = std::chrono::duration<f32>(std::chrono::steady_clock::now() - started).count();
+    draft->seconds = static_cast<f32>(WorkSeconds(started));
     return draft;
 }
 

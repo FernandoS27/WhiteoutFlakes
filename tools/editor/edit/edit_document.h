@@ -27,6 +27,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 
 namespace whiteout::flakes::renderer {
 class RenderService;
@@ -89,9 +90,6 @@ public:
     /// Why the active document cannot be edited, or @ref EditRefusal::None.
     /// @p profile, when given, receives what the entry would use.
     edit::EditRefusal Refusal(::whiteout::models::wem::ProfileId* profile = nullptr) const;
-    bool CanEdit() const {
-        return Refusal() == edit::EditRefusal::None;
-    }
 
     /// The active document's buffer, or null while it is in Preview mode.
     edit::EditSession* Session();
@@ -170,8 +168,6 @@ public:
     /// The body on @p node struck at @p point (document space), gaining
     /// @p velocity there: the test's kick (R§14).
     void KickPhysics(u32 node, const Vector3f& point, const Vector3f& velocity);
-    /// The tilt the current run started with, radians: what Random drew.
-    std::pair<f32, f32> PhysicsTestTilt() const;
     /// A blast, from the next tick, on the World channel the Test's options
     /// name (R§25.4).
     void BlastPhysics();
@@ -714,6 +710,11 @@ private:
     /// its entry. Empty when the rig has no limb the record can name.
     edit::SkinSetupEdit StoreSolvedTPose();
 
+    /// The one writer of `Status`.
+    void SetStatus(std::string line) {
+        status_ = std::move(line);
+    }
+
     renderer::RenderService& service_;
     DocumentManager& documents_;
     PlaybackController& playback_;
@@ -738,7 +739,6 @@ private:
     std::unique_ptr<edit::EditDefaults> defaults_;
     bool defaultsUnsaved_ = false;
     bool keepDefaults_ = true;
-    struct PhysicsPreview;
     /// The actor's host deforms: the Test's or Simulate's cloths in Physics;
     /// elsewhere, a clip baked in full detail through its drivers at the
     /// playhead (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §10.3), @p pose the nodes'.
@@ -760,9 +760,9 @@ private:
     /// The Soft Body tool's playhead: advanced while it plays, and the actor
     /// pinned to its clip and time, as the Skin strip pins it.
     void TickSoftTool(DocumentState& state, renderer::model::Actor& actor, f32 dt);
-    /// What this header names without defining: the physics preview, the
-    /// stages, the recorders and the bake workers (edit_document_impl.h).
-    /// Last, so it goes first: the workers join while the rest is alive.
+    /// What this header names without defining: the core's build in flight and
+    /// each group's state (host/edit_document_impl.h). Last, so it goes first:
+    /// the workers join while the rest is alive.
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

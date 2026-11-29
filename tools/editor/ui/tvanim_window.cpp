@@ -14,6 +14,7 @@
 #include "localization.h"
 #include "ui/animation_manager.h"
 #include "ui/curve_editor.h"
+#include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/live_layer_uv.h"
 #include "ui/ui_context.h"
@@ -36,9 +37,7 @@ namespace {
 namespace wem = ::whiteout::models::wem;
 using edit::TvTrack;
 
-const char* T(const char* key) {
-    return i18n::tr(key);
-}
+using form_kit::T;
 
 constexpr f32 kPi = 3.14159265358979f;
 constexpr TvTrack kTracks[] = {TvTrack::Translation, TvTrack::Rotation, TvTrack::Scale};
