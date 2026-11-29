@@ -8,7 +8,7 @@
 // its value at the playhead, which keys the track when it is changed (§2.3).
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
 #include "edit/ik_goals.h"
 #include "edit/ik_hold.h"
 #include "ui/track_controls.h"

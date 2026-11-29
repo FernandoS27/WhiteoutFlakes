@@ -1,5 +1,9 @@
 #include "edit/anim_tween.h"
 
+#include "edit/anim_clip_read.h"
+#include "edit/anim_key_ops.h"
+#include "edit/anim_key_write.h"
+#include "edit/anim_keys.h"
 #include "edit/anim_sample.h"
 
 #include <algorithm>

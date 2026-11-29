@@ -15,7 +15,7 @@
 // ============================================================================
 
 #include "edit/auto_ik.h"
-#include "edit/skin_edits.h"
+#include "edit/skin_setup_edit.h"
 
 #include <span>
 #include <vector>

@@ -18,7 +18,7 @@
 // ============================================================================
 
 #include "edit/anim_channels.h"
-#include "edit/anim_edits.h"
+#include "edit/anim_key_write.h"
 #include "edit/create_commit.h"
 #include "edit/edit_session.h"
 #include "edit/edit_step.h"

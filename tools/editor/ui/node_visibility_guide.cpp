@@ -2,7 +2,7 @@
 
 #include "ui/node_fields.h"
 
-#include "edit/anim_edits.h"
+#include "edit/anim_clip_read.h"
 #include "edit/corn_guide.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"

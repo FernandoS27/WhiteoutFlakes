@@ -1,10 +1,10 @@
 #include "ui/skin_overlay.h"
+#include "edit/anim_clip_read.h"
 #include "ui/hotkeys.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
-#include "edit/anim_edits.h"
 #include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
@@ -504,7 +504,6 @@ bool SkinOverlay::RunPoseTool(edit::EditSession& session, bool blocked) {
     return result.hovered || result.dragging;
 }
 
-
 // ---- The classic file (§12.6) --------------------------------------------------
 
 bool SkinOverlay::ClassicOffered() const {
@@ -928,7 +927,6 @@ void SkinOverlay::RecallStressRow(usize row) {
         picks.primaryVertex = found.points.front().second;
     }
 }
-
 
 // ---- Joints (§9.3) and saved test poses (§11.5) --------------------------------
 

@@ -14,7 +14,7 @@
 // DOCUMENT space. The overlay moves it to render space and draws it.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_clip_read.h"
 #include "edit/anim_sample.h"
 #include "whiteout/flakes/types.h"
 

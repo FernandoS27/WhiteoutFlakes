@@ -24,7 +24,6 @@
 // `WDX_RIG_WOW_LIMIT` caps the WoW slice (400 by default).
 // ============================================================================
 
-#include "edit/anim_edits.h"
 #include "edit/anim_sample.h"
 
 #include <whiteout/models/mdx/structures.h>

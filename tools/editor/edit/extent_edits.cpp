@@ -1,6 +1,6 @@
 #include "edit/extent_edits.h"
 
-#include "edit/anim_edits.h"
+#include "edit/anim_clip_read.h"
 #include "edit/anim_sample.h"
 
 #include <whiteout/models/wem/geometry/attributes.h>

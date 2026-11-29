@@ -10,7 +10,8 @@
 // Device-free.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_clip_read.h"
+#include "edit/anim_keys.h"
 #include "edit/edit_session.h"
 #include "edit/extent_edits.h"
 #include "edit/extents_tool.h"

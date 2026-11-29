@@ -3,7 +3,7 @@
 #include "app/viewer_app.h"
 #include "documents/playback_controller.h"
 #include "documents/workshop_state.h"
-#include "edit/anim_edits.h"
+#include "edit/anim_clip_read.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/extent_edits.h"

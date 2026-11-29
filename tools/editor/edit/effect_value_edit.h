@@ -8,7 +8,7 @@
 // journal need not link the effect edits.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
 #include "edit/node_edits.h"
 
 #include <whiteout/models/wem/document.h>

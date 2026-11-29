@@ -13,7 +13,8 @@
 // every target that only reads a track.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_clips.h"
+#include "edit/anim_entries.h"
 #include "edit/anim_sample.h"
 #include "edit/node_edits.h"
 

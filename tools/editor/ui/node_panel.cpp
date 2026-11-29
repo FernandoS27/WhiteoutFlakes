@@ -1,4 +1,5 @@
 #include "ui/node_panel.h"
+#include "edit/anim_clip_read.h"
 #include "ui/hotkeys.h"
 
 #include "app/viewer_app.h"
@@ -6,7 +7,6 @@
 #include "documents/repose_state.h"
 #include "edit/rig_repose.h"
 #include "edit/anim_curves.h"
-#include "edit/anim_edits.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/node_create.h"
@@ -277,7 +277,6 @@ void NodeInspector::BuildBody(edit::EditSession& session) {
         wasOpen_ = false;
     }
 }
-
 
 // ---- Reposing (EDIT_MODE_REPOSING_DESIGN.md §6) ------------------------------
 

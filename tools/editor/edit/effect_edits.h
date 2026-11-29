@@ -6,7 +6,7 @@
 // drag would have; and the effect the workspace opens on. Device-free.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
 #include "edit/anim_sample.h"
 #include "edit/effect_value_edit.h"
 #include "edit/node_create.h"

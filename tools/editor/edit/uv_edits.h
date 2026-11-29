@@ -119,6 +119,11 @@ inline bool CommitUvEdit(const ElementScope& scope, UvEdit& edit) {
     return CommitUvEdit(scope.session, edit);
 }
 
+/// A drag or a projection that changed nothing had the file's mesh put back
+/// over the weld by `CommitUvEdit`: each of @p welded that is unmodelled again
+/// is reshaped live, so the actor goes back to it too.
+void FollowPutBack(EditSession& session, std::span<const u32> welded);
+
 // ---- Seams (§5) ------------------------------------------------------------------
 
 /// Marks (or clears) the selected UV edges -- at the Face and Island levels the

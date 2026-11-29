@@ -9,7 +9,7 @@
 // Device-free: the Edit tab lists them, the list window filters by them.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
 #include "edit/physics_edits.h"
 #include "edit/physics_select.h"
 #include "whiteout/flakes/types.h"

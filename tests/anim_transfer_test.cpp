@@ -13,7 +13,8 @@
 // Device-free.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_clip_read.h"
+#include "edit/anim_curves.h"
 #include "edit/anim_sample.h"
 #include "edit/anim_transfer.h"
 #include "edit/edit_session.h"

@@ -1,5 +1,8 @@
 #include "edit/anim_layers.h"
 
+#include "edit/anim_clip_read.h"
+#include "edit/anim_curves.h"
+#include "edit/anim_key_ops.h"
 #include "edit/anim_layers_cache.h"
 #include "edit/anim_mirror.h"
 #include "edit/node_edits.h"

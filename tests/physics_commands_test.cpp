@@ -629,3 +629,61 @@ TEST_CASE("G-M5d physics_death_event_add keys Evt_Simulate in each Death clip on
     edit::EditSession warcraft = Humanoid();
     CHECK_FALSE(Call(warcraft, "physics_death_event_add", "{}").ok);
 }
+
+// ---- The command log's refusals and empty edits (MAINTAINABILITY_REDESIGN_PLAN.md M6) --------
+
+TEST_CASE("Every physics command, called with nothing and with records that do not exist", "[mcp][physics]") {
+    edit::EditSession session = Humanoid();
+    Ok(session, "physics_rig_from_rig", "{}");
+    const std::string nowhere = R"json({"bones":["n999999"],"bodies":[999999],"joints":[999999],"rigs":[999999],
+        "colliders":[999999],"cloths":[999999],"rig":999999,"body":999999,"joint":999999,"cloth":999999,"shape":99,
+        "point":99,"node":"n999999","clip":"c999999","stage":99,"problem":999999,"factor":2,"material":"nothing",
+        "state":"dynamic","preset":"stiff","kind":"sphere","verb":"on","force":"wind","what":"bodies",
+        "mesh":"g999999","a":{"body":999999},"b":{"body":999999},"from":"c999999","to":["c999999"],"name":"x",
+        "fields":{},"spans":[],"switches":[]})json";
+    for (const commands::CommandSpec& spec : commands::Registry().All()) {
+        if (spec.area != "physics")
+            continue;
+        for (const std::string& args : {std::string("{}"), nowhere}) {
+            INFO(spec.name << " " << args);
+            const std::vector<u8> before = wem::ReflectBytes(session.Document());
+            if (!Call(session, spec.name.c_str(), args).ok)
+                CHECK(wem::ReflectBytes(session.Document()) == before);
+        }
+    }
+}
+
+TEST_CASE("A physics setting made a second time changes nothing", "[mcp][physics]") {
+    edit::EditSession session = Humanoid();
+    Ok(session, "physics_rig_from_rig", "{}");
+    const u32 rig = Physics(session).rigs.front().id;
+    const u32 chest = BodyOn(session, physics_fixture::kChest);
+    REQUIRE(!Physics(session).joints.empty());
+    const u32 joint = Physics(session).joints.front().id;
+    const std::string node = Ok(session, "physics_force_add", R"({"kind":"radial"})").data.stringOf("node");
+    const std::string body = R"("bodies":[)" + Id(chest) + "]";
+    const std::pair<const char*, std::string> calls[] = {
+        {"physics_body_state", "{" + body + R"(,"state":"follows"})"},
+        {"physics_body_material", "{" + body + R"(,"material":")" + wem::Sc2PhysicsMaterials()[1].name + R"("})"},
+        {"physics_body_scale", "{" + body + R"(,"factor":1})"},
+        {"physics_lock", "{" + body + "}"},
+        {"physics_joint_retype", R"({"joints":[)" + Id(joint) + R"(],"kind":"weld"})"},
+        {"physics_joint_range", R"({"joints":[)" + Id(joint) + R"(],"preset":"stiff"})"},
+        {"physics_joint_collide", R"({"joints":[)" + Id(joint) + R"(],"collide":true})"},
+        {"physics_joint_frame", R"({"joints":[)" + Id(joint) + R"(],"frame_op":"pivot_on_child"})"},
+        {"physics_force_set", R"({"node":")" + node + R"(","fields":{"strength":5}})"},
+        {"physics_rig_add", R"({"rig":)" + Id(rig) + R"(,"bones":["chest"]})"},
+        {"physics_rig_refit_all", R"({"rig":)" + Id(rig) + "}"},
+        {"physics_rig_balance_masses", "{}"},
+        {"physics_rig_clear_overlaps", "{}"},
+    };
+    for (const auto& [command, args] : calls) {
+        INFO(command << " " << args);
+        Call(session, command, args);
+        const std::vector<u8> before = wem::ReflectBytes(session.Document());
+        const commands::CommandResult again = Call(session, command, args);
+        INFO(again.text << again.error);
+        if (!again.ok || again.text.rfind("Nothing changed", 0) == 0)
+            CHECK(wem::ReflectBytes(session.Document()) == before);
+    }
+}

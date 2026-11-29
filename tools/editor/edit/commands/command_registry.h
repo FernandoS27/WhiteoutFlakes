@@ -17,6 +17,7 @@
 
 #include <whiteout/models/gltf/json.h>
 
+#include <cstddef>
 #include <span>
 #include <string>
 #include <string_view>
@@ -68,12 +69,27 @@ struct CommandResult {
 
 using CommandRun = CommandResult (*)(CommandContext& context, const json::Value& args);
 
+/// Told of every command run, after it: what the command log writes
+/// (MAINTAINABILITY_REDESIGN_PLAN.md M6). Null in the viewer.
+using CommandObserver = void (*)(std::string_view name, const json::Value& args, const CommandResult& result);
+void SetCommandObserver(CommandObserver observer);
+
+/// A command's function as the registry holds it: a call runs it and tells the observer.
+struct CommandRunner {
+    CommandRun function = nullptr;
+    std::string name;
+    CommandResult operator()(CommandContext& context, const json::Value& args) const;
+    friend bool operator==(const CommandRunner& runner, std::nullptr_t) {
+        return runner.function == nullptr;
+    }
+};
+
 struct CommandSpec {
     std::string name;
     std::string summary;
     json::Value schema;
     CommandHints hints;
-    CommandRun run = nullptr;
+    CommandRunner run;
     /// The domain it registered under (`node`, `anim`, `pose`, ...): what
     /// `?ext=<area>` lists.
     std::string area;

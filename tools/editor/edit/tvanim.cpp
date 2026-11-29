@@ -1,5 +1,7 @@
 #include "edit/tvanim.h"
 
+#include "edit/anim_curves.h"
+#include "edit/anim_key_ops.h"
 #include "edit/edit_session.h"
 #include "edit/tvanim_edits.h"
 #include "edit/timeline_state.h"

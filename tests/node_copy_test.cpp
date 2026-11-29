@@ -23,7 +23,7 @@
 // what is checked is the motion the user sees, not the rule that makes it.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_clip_read.h"
 #include "edit/anim_sample.h"
 #include "edit/edit_session.h"
 #include "edit/node_edits.h"

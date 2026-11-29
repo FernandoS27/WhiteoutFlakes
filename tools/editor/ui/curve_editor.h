@@ -8,12 +8,14 @@
 // tells ViewerUI::HandleShortcuts which of them has the keyboard.
 // ============================================================================
 
-#include "edit/anim_edits.h"
 #include "whiteout/flakes/types.h"
+
+#include "edit/anim_channels.h"
 
 #include <memory>
 #include <span>
 #include <vector>
+#include <whiteout/models/wem/anim/clip.h>
 
 namespace whiteout::flakes {
 

@@ -9,7 +9,7 @@
 // bar through it, and the Scene Merger mirrors a donor's clip through it.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>

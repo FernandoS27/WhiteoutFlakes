@@ -2,11 +2,11 @@
 // shots read back.
 
 #include "ui/viewer_ui.h"
+#include "edit/anim_clip_read.h"
 #include "harness/shots/shot_table.h"
 #include "harness/shots/shots_common.h"
 
 #include "app/viewer_app.h"
-#include "edit/anim_edits.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_units.h"

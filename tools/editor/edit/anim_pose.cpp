@@ -1,5 +1,9 @@
 #include "edit/anim_pose.h"
 
+#include "edit/anim_clip_read.h"
+#include "edit/anim_key_write.h"
+#include "edit/anim_keys.h"
+
 #include <whiteout/models/wem/skinning/mirror.h>
 
 #include <algorithm>

@@ -1,11 +1,11 @@
 #include "ui/pose_stage_editor.h"
 
 #include "app/viewer_app.h"
+#include "edit/anim_clip_read.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/pose_stage_edits.h"
 #include "edit/game_stage_preview.h"
-#include "edit/anim_edits.h"
 #include "edit/ik_goals.h"
 #include "edit/ik_rebuild.h"
 #include "edit/rig_edits.h"

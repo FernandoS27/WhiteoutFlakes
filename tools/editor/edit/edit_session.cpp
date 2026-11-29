@@ -1,5 +1,7 @@
 #include "edit/edit_session.h"
 
+#include "edit/anim_curve_keys.h"
+#include "edit/anim_key_ops.h"
 #include "edit/anim_sample.h"
 #include "edit/bone_display.h"
 #include "edit/edit_journal.h"
@@ -7,6 +9,7 @@
 #include "edit/effect_view.h"
 #include "edit/element_selection.h"
 #include "edit/element_view.h"
+#include "edit/geometry_edits.h"
 #include "edit/handle_table.h"
 #include "edit/key_reduce_tool.h"
 #include "edit/list_click.h"
@@ -574,19 +577,14 @@ void EditSession::DropUnchanged(MeshGeometryEdit& edit) {
             return true;
         if (geom::IsModelled(*change.before))
             return wem::SameReflected(*change.before, *change.after);
-        // A first edit: `before` is the file's unwelded mesh, which a welded
-        // one never equals, so it is compared with that mesh prepared -- the
-        // one its gesture wrote, where it kept it. Equal, and the file's mesh
-        // goes back: a mesh nobody modified is never left welded (U2).
-        if (change.prepared) {
-            if (!wem::SameReflected(*change.prepared, *change.after))
-                return false;
-        } else {
-            wem::Mesh prepared = *change.before;
-            geom::PrepareForModelling(prepared);
-            if (!wem::SameReflected(prepared, *change.after))
-                return false;
-        }
+        // A first edit is compared with its mesh untouched, the one its gesture
+        // wrote where it kept it. Equal, and the file's mesh goes back: a mesh
+        // nobody modified is never left welded (U2).
+        const bool same = change.prepared
+                              ? wem::SameReflected(*change.prepared, *change.after)
+                              : wem::SameReflected(UntouchedMesh(*change.before), *change.after);
+        if (!same)
+            return false;
         meshes[change.mesh] = *change.before;
         MoveCounters(change.mesh, true);
         shared_.resize(std::max<usize>(shared_.size(), change.mesh + 1));

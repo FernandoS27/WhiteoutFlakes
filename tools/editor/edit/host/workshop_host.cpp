@@ -7,7 +7,7 @@
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "documents/workshop_state.h"
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
 #include "edit/anim_layers.h"
 #include "edit/bone_reduce_tool.h"
 #include "edit/drawn_file.h"

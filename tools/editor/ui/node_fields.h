@@ -10,7 +10,6 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "edit/anim_curves.h"
-#include "edit/anim_edits.h"
 #include "edit/edit_session.h"
 #include "edit/effect_edits.h"
 #include "edit/node_create.h"

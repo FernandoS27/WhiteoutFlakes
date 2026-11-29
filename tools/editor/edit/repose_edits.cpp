@@ -1,6 +1,7 @@
 #include "edit/repose_edits.h"
 
 #include "edit/rig_repose.h"
+#include "edit/skin_edits.h"
 
 #include <algorithm>
 #include <cmath>

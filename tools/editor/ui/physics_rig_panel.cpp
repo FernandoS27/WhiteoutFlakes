@@ -14,7 +14,6 @@
 #include "edit/physics_cloth.h"
 #include "edit/physics_edits.h"
 #include "edit/physics_forces.h"
-#include "edit/anim_edits.h"
 #include "edit/physics_list.h"
 #include "edit/physics_modes.h"
 #include "edit/physics_simulate.h"
@@ -118,7 +117,6 @@ void CommitMade(edit::EditSession& session, edit::PhysicsEdit edit, const std::v
         session.PhysicsPicks().SetAll(
             edit::PicksOfMade(session.Document().models[session.ModelIndex()].physics, made, Kind::Body));
 }
-
 
 } // namespace
 

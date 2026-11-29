@@ -14,7 +14,7 @@
 // The sampler half is checked against `PoseNodes` itself, so what the test
 // calls a pose is what the markers, the CPU skin and the overrides all see.
 
-#include "edit/anim_edits.h"
+#include "edit/anim_clips.h"
 #include "edit/anim_sample.h"
 #include "edit/edit_session.h"
 #include "edit/skin_edits.h"

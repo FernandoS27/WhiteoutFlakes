@@ -11,7 +11,7 @@
 // Device-free: `toMdx` and `MdxHierarchy` are the renderer's own arithmetic.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_key_write.h"
 #include "edit/anim_sample.h"
 #include "edit/pose_feed.h"
 #include "io/mdx_animation.h"

@@ -1,6 +1,7 @@
 #include "ui/track_controls.h"
 #include "ui/hotkeys.h"
 
+#include "edit/anim_events.h"
 #include "edit/edit_session.h"
 #include "edit/edit_scope.h"
 #include "edit/texture_sets.h"

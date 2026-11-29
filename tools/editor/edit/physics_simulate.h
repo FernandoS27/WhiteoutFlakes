@@ -10,7 +10,7 @@
 // once an edit is released. Device-free: the strip and the host read this.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
 #include "edit/physics_select.h"
 #include "whiteout/flakes/types.h"
 

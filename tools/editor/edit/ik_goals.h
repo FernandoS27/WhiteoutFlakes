@@ -8,7 +8,7 @@
 // journal entry.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
 #include "edit/pose_stage_edits.h"
 
 #include <span>

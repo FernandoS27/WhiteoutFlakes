@@ -6,7 +6,7 @@
 #include "edit/sc2_effect_fields.h"
 
 #include "edit/anim_channels.h"
-#include "edit/anim_edits.h"
+#include "edit/anim_key_write.h"
 #include "edit/anim_sample.h"
 
 #include <catch2/catch_approx.hpp>

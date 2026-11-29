@@ -1,6 +1,7 @@
 #include "edit/geometry_edits.h"
 
 #include <whiteout/models/wem/geometry/attributes.h>
+#include <whiteout/models/wem/geometry/prepare.h>
 #include <whiteout/models/wem/geometry/topology.h>
 #include <whiteout/models/wem/meshes/remove.h>
 #include <whiteout/models/wem/physics/references.h>
@@ -87,6 +88,13 @@ void FollowSoftPlaces(wem::Document& document, u32 model, MeshGeometryEdit& edit
     edit.softBefore = std::move(before);
     edit.softAfter = physics.soft;
     edit.movesSoft = true;
+}
+
+wem::Mesh UntouchedMesh(const wem::Mesh& before) {
+    wem::Mesh untouched = before;
+    if (!wem::geom::IsModelled(untouched))
+        wem::geom::PrepareForModelling(untouched);
+    return untouched;
 }
 
 std::vector<u32> MeshesOf(const MeshGeometryEdit& edit) {

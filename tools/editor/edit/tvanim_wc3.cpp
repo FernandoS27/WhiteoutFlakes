@@ -5,6 +5,7 @@
 // rate reaches the file as keys on a global sequence. The arithmetic itself is
 // WhiteoutLib's (`wem/anim/mdx_uv.h`), which `toMdx` and the rests call too.
 
+#include "edit/anim_clips.h"
 #include "edit/edit_scope.h"
 #include "edit/tvanim.h"
 #include "edit/tvanim_edits.h"

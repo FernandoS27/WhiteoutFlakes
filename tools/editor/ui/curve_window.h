@@ -16,7 +16,10 @@
 // The animation and the playhead are the timeline's (§3.4).
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_curve_keys.h"
+#include "edit/anim_entries.h"
+#include "edit/anim_events.h"
+#include "edit/anim_key_write.h"
 #include "imgui_curves.h"
 #include "ui/track_controls.h"
 #include "whiteout/flakes/types.h"

@@ -1,0 +1,158 @@
+#pragma once
+
+// What element_edits.cpp, element_parts.cpp and element_create.cpp share.
+// Private to them.
+
+#include "edit/element_edits.h"
+#include "edit/element_selection.h"
+#include "edit/geometry_edits.h"
+#include "edit/mesh_pose.h"
+#include "whiteout/flakes/types.h"
+
+#include <whiteout/models/wem/geometry/element_set.h>
+#include <whiteout/models/wem/geometry/modelling.h>
+#include <whiteout/models/wem/geometry/triangulation.h>
+#include <whiteout/models/wem/model.h>
+#include <whiteout/models/wem/profile.h>
+#include <whiteout/models/wem/skinning/points.h>
+
+#include <cstddef>
+#include <span>
+#include <utility>
+#include <vector>
+
+namespace whiteout::flakes::edit::element_detail {
+
+namespace geom = ::whiteout::models::wem::geom;
+namespace skinning = ::whiteout::models::wem::skinning;
+
+inline constexpr f32 kDegrees = 3.14159265358979f / 180.0f;
+
+wem::Model& ModelOf(EditSession& session);
+
+/// Every vertex of @p mesh's selection at @p level, whole points: what a move
+/// takes and a weld merges.
+std::vector<u32> VerticesOf(const ElementScope& scope, u32 mesh, MeshLevel level);
+
+/// The meshes a MOVE acts on: at an element level the ones with a selection at
+/// it, and at the Mesh level the selected meshes themselves (§7.5). Only this
+/// and `VerticesOf` know that the Mesh level has a selection at all; every
+/// other command up there is the panel's or the Mesh overlay's.
+std::vector<u32> MovedMeshes(const ElementScope& scope, MeshLevel level);
+
+/// Every live face touching @p vertices.
+std::vector<u32> FacesAround(const wem::Mesh& mesh, const std::vector<u32>& vertices);
+
+/// Every mesh of @p written back as it was: a refused command writes nothing.
+void Restore(EditSession& session, const std::vector<MeshGeometryEdit::Change>& written);
+
+/// A command's meshes captured and each one's view written on its first edit,
+/// or nothing written and the refusal.
+ToolRefusal CaptureAndWrite(const ElementScope& scope, const std::vector<u32>& meshes,
+                            std::vector<MeshGeometryEdit::Change>& written);
+
+/// A press, journalled at once: the gesture opened and applied in one step,
+/// so it is one entry with the same finish as a preview's Apply.
+ToolRefusal Press(EditSession& session, LiveGesture gesture);
+
+/// The level's own selection of @p mesh, as the library's set.
+geom::ElementSet SelectionSetOf(const ElementSelections& picks, u32 mesh, MeshLevel level);
+
+/// The mesh @p made appended to the model, as its own change in @p edit: its
+/// `before` is null, so undoing the entry takes it away again (§3.16). Made
+/// from mesh @p from, it takes that mesh's `Section` channels and their keys
+/// too -- its geoset alpha and visibility -- as a copy of its own (X17).
+void AppendMesh(EditSession& session, MeshGeometryEdit& edit, wem::Mesh made, u32 from = wem::kInvalidIndex);
+
+/// Every vertex of @p made bound to @p bone, or to the model's first BONE
+/// when that is invalid: a geoset whose vertices name no bone is one the file
+/// has no palette to write and the game has nothing to draw it with.
+void BindWhole(const wem::Model& model, wem::Mesh& made, u32 bone);
+
+/// @p vertices' places, once per point: a crack's twins do not weigh twice.
+std::vector<Vector3f> PlacesOf(const wem::Mesh& mesh, const skinning::PointTable& points,
+                               std::span<const u32> vertices);
+
+/// Q2 over a command's meshes: one whose plan refused is put back as it was
+/// and left out, counted as one part left; the rest go on as one step.
+struct Tally {
+    ToolRefusal said;
+    wem::geom::ModelRefusal first = wem::geom::ModelRefusal::None;
+
+    void Leave(EditSession& session, std::vector<MeshGeometryEdit::Change>& captured, usize i,
+               wem::geom::ModelRefusal why) {
+        wem::Model& model = ModelOf(session);
+        if (captured[i].before && captured[i].mesh < model.meshes.size())
+            model.meshes[captured[i].mesh] = *captured[i].before;
+        captured.erase(captured.begin() + static_cast<std::ptrdiff_t>(i));
+        Count(1, why);
+        if (first == wem::geom::ModelRefusal::None)
+            first = why;
+    }
+    /// The parts a plan itself left (Collapse, Chamfer's border edges).
+    void Done(const wem::geom::ModelPlan& plan) {
+        if (plan.kept > 0 && plan.keptBecause != wem::geom::ModelRefusal::None)
+            Count(plan.kept, plan.keptBecause);
+    }
+    void Count(u32 parts, wem::geom::ModelRefusal why) {
+        said.kept += parts;
+        if (!said.keptKey)
+            said.keptKey = RefusalKey(why);
+    }
+    /// The run's result: the press's own, with what was left.
+    ToolRefusal With(ToolRefusal pressed) const {
+        pressed.kept = said.kept;
+        pressed.keptKey = said.keptKey;
+        return pressed;
+    }
+};
+
+/// A press over @p meshes: each captured and written, @p set taken from it and
+/// @p plan run on that, and all of it one entry. A mesh that refuses is left
+/// as it was (Q2); every one refusing, nothing is written.
+template <class Set, class Plan>
+ToolRefusal PressOver(const ElementScope& scope, MeshLevel level, const std::vector<u32>& meshes, bool renumbers,
+                      Set&& set, Plan&& plan) {
+    EditSession& session = scope.session;
+    if (meshes.empty())
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    LiveGesture gesture;
+    gesture.level = level;
+    gesture.selectionBefore = session.ElementPicks();
+    gesture.renumbers = renumbers;
+    const ToolRefusal written = CaptureAndWrite(scope, meshes, gesture.captured);
+    if (written.Refused())
+        return written;
+    wem::Model& model = ModelOf(session);
+    Tally tally;
+    for (usize i = 0; i < gesture.captured.size();) {
+        const u32 mesh = gesture.captured[i].mesh;
+        wem::Mesh& document = model.meshes[mesh];
+        const geom::ElementSet elements = set(gesture.selectionBefore, mesh, document);
+        wem::geom::ModelPlan made = plan(document, elements);
+        if (made.refused()) {
+            tally.Leave(session, gesture.captured, i, made.refusal);
+            continue;
+        }
+        tally.Done(made);
+        gesture.plans.push_back(std::move(made));
+        ++i;
+    }
+    if (gesture.plans.empty())
+        return {.model = tally.first};
+    return tally.With(Press(session, std::move(gesture)));
+}
+
+/// An element press over `SelectedMeshes`: the level's own selection of each.
+template <class Plan>
+ToolRefusal PressOverSelection(const ElementScope& scope, MeshLevel level, bool renumbers, Plan&& plan) {
+    scope.session.Settle();
+    return PressOver(
+        scope, level, SelectedMeshes(scope, level), renumbers,
+        [&](const ElementSelections& picks, u32 mesh, wem::Mesh&) {
+            return SelectionSetOf(picks, mesh, level);
+        },
+        std::forward<Plan>(plan));
+}
+
+} // namespace whiteout::flakes::edit::element_detail

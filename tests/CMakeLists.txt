@@ -64,6 +64,8 @@ function(wdx_add_test TARGET)
         RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/tests"
     )
     target_link_libraries(${TARGET} PRIVATE WhiteoutFlakesLib Catch2::Catch2WithMain)
+    # command_log.cpp names its file by it.
+    target_compile_definitions(${TARGET} PRIVATE WDX_TEST_NAME="${TARGET}")
     if(MSVC)
         target_compile_options(${TARGET} PRIVATE
             /W3 /EHsc
@@ -609,9 +611,10 @@ target_include_directories(curve_math_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}
 wdx_add_edit_test(extent_edits_test extent_edits_test.cpp)
 # The command registry (MCP_SERVER_PLAN.md M1.2): every editor verb a command.
 # The commands themselves are in the edit layer; this is the source beside it
-# that they call.
+# that they call, and the command log (scripts/command-log.py).
 set(WDX_COMMAND_SOURCES
-    "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp")
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/command_log.cpp")
 # G-S6 runs `clip_sc2` through the registry, which reaches every command.
 target_sources(sc2_entry_test PRIVATE ${WDX_COMMAND_SOURCES})
 target_link_libraries(sc2_entry_test PRIVATE WhiteoutFlakesConvert)
@@ -1341,6 +1344,25 @@ if(WDX_ENABLE_MCP)
     wdx_add_edit_test(soft_commands_test soft_commands_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
                       "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/mcp/command_batch.cpp")
     wdx_add_edit_test(mcp_schema_test mcp_schema_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES})
+    # Every command's name, hints and schema as a file (scripts/schema-diff.py).
+    add_executable(command_schema_dump command_schema_dump.cpp ${WDX_COMMAND_SOURCES})
+    add_dependencies(command_schema_dump wdx_test_runtime)
+    set_target_properties(command_schema_dump PROPERTIES
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+        RUNTIME_OUTPUT_DIRECTORY         "${CMAKE_BINARY_DIR}/tests"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG   "${CMAKE_BINARY_DIR}/tests"
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/tests")
+    target_compile_definitions(command_schema_dump PRIVATE WDX_TEST_NAME="command_schema_dump")
+    target_link_libraries(command_schema_dump PRIVATE WhiteoutFlakesLib WhiteoutFlakesEditCore
+                          WhiteoutFlakesConvert)
+    target_include_directories(command_schema_dump PRIVATE
+                               "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
+                               "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
+                               "${WhiteoutFlakes_SOURCE_DIR}/src")
+    if(MSVC)
+        target_compile_options(command_schema_dump PRIVATE /W3 /EHsc /wd4100 /wd4127 /wd4244 /wd4267)
+    endif()
     # Phase 5: the other workspaces' verbs as commands, each one undo step, and
     # every edit verb reachable or exempt with a reason.
     wdx_add_edit_test(track_commands_test track_commands_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}

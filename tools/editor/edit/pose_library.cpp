@@ -1,5 +1,7 @@
 #include "edit/pose_library.h"
 
+#include "edit/anim_clip_read.h"
+#include "edit/anim_keys.h"
 #include "edit/anim_pose.h"
 #include "edit/anim_sample.h"
 #include "edit/anim_tween.h"

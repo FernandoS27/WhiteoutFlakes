@@ -7,7 +7,7 @@
 // applying a pose is an `AnimEdit`, as Create Key's paste is.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/anim/saved_pose.h>

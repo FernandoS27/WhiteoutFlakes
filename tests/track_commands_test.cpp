@@ -7,7 +7,7 @@
 // removed. Each call one undo step. Headless, over the physics warrior's clips.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_clip_read.h"
 #include "edit/commands/command_registry.h"
 #include "edit/model_create.h"
 #include "mcp/command_batch.h"

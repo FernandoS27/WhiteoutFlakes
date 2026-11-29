@@ -6,7 +6,7 @@
 // and the overlay reach it without Create Key's mirror and node edits.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
 
 #include <span>
 

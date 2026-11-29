@@ -1,6 +1,6 @@
 #include "edit/checkpoint_restore.h"
 
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
 #include "edit/edit_session.h"
 #include "edit/handle_table.h"
 #include "edit/node_edits.h"

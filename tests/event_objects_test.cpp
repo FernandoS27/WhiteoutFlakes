@@ -3,7 +3,7 @@
 // taking a name the user gave it. And a StarCraft II one: the engine's events,
 // its name the Art Tools' way, its keys firing what it says.
 
-#include "edit/anim_edits.h"
+#include "edit/anim_events.h"
 #include "edit/event_objects.h"
 #include "edit/sc2_events.h"
 #include "io/sc2/sc2_event_data.h"

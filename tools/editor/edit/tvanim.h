@@ -13,7 +13,9 @@
 // channel.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_clip_read.h"
+#include "edit/anim_entries.h"
+#include "edit/anim_key_write.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>

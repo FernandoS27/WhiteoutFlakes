@@ -8,6 +8,8 @@
 // Device-free.
 // ============================================================================
 
+#include "edit/anim_clip_read.h"
+#include "edit/anim_clips.h"
 #include "edit/anim_mirror.h"
 #include "edit/anim_transfer.h"
 #include "edit/merge_plan.h"

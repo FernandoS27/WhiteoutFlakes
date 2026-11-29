@@ -2,12 +2,12 @@
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
+#include "edit/anim_clip_read.h"
 #include "edit/bake_status.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/physics_edits.h"
 #include "edit/physics_forces.h"
-#include "edit/anim_edits.h"
 #include "edit/physics_modes.h"
 #include "edit/physics_simulate.h"
 #include "edit/timeline_state.h"

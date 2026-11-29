@@ -77,6 +77,62 @@ enforce tools/editor/ui/curve_window_bars.cpp
 enforce tools/editor/ui/curve_window_gestures.cpp
 enforce tools/editor/ui/curve_window_sample.cpp
 enforce tools/editor/ui/curve_window_shared.h
+# M6 (section 4.6): the commands and the edit libraries, a file a family. Ceilings: the parts
+# of soft_edits.cpp, element_edits.cpp and skin_edits.cpp that §4.6 does not name stay, and
+# edit_session.cpp waits for the session split.
+enforce tools/editor/edit/commands/command_registry.cpp
+enforce tools/editor/edit/commands/command_registry.h
+enforce tools/editor/edit/commands/physics_command_frame.cpp
+enforce tools/editor/edit/commands/physics_command_frame.h
+enforce tools/editor/edit/commands/physics_commands.cpp
+enforce tools/editor/edit/commands/physics_commands_body.cpp
+enforce tools/editor/edit/commands/physics_commands_cloth.cpp
+enforce tools/editor/edit/commands/physics_commands_force.cpp
+enforce tools/editor/edit/commands/physics_commands_joint.cpp
+enforce tools/editor/edit/commands/physics_commands_query.cpp
+enforce tools/editor/edit/commands/physics_commands_rig.cpp
+enforce tools/editor/edit/commands/physics_commands_sim.cpp
+enforce tools/editor/edit/anim_edits.h
+enforce tools/editor/edit/anim_edits_shared.h
+enforce tools/editor/edit/anim_clip_read.cpp
+enforce tools/editor/edit/anim_clip_read.h
+enforce tools/editor/edit/anim_clips.cpp
+enforce tools/editor/edit/anim_clips.h
+enforce tools/editor/edit/anim_curve_keys.cpp
+enforce tools/editor/edit/anim_curve_keys.h
+enforce tools/editor/edit/anim_entries.cpp
+enforce tools/editor/edit/anim_entries.h
+enforce tools/editor/edit/anim_events.cpp
+enforce tools/editor/edit/anim_events.h
+enforce tools/editor/edit/anim_key_ops.cpp
+enforce tools/editor/edit/anim_key_ops.h
+enforce tools/editor/edit/anim_key_write.cpp
+enforce tools/editor/edit/anim_key_write.h
+enforce tools/editor/edit/edit_session.cpp
+enforce tools/editor/edit/element_create.cpp
+enforce tools/editor/edit/element_edits.cpp
+enforce tools/editor/edit/element_edits_shared.h
+enforce tools/editor/edit/element_parts.cpp
+enforce tools/editor/edit/geometry_edits.cpp
+enforce tools/editor/edit/geometry_edits.h
+enforce tools/editor/edit/skin_edits.cpp
+enforce tools/editor/edit/skin_edits.h
+enforce tools/editor/edit/skin_setup_edit.cpp
+enforce tools/editor/edit/skin_setup_edit.h
+enforce tools/editor/edit/soft_drip_edits.cpp
+enforce tools/editor/edit/soft_edits.cpp
+enforce tools/editor/edit/soft_edits_shared.h
+enforce tools/editor/edit/uv_edits.cpp
+enforce tools/editor/edit/uv_edits.h
+enforce tools/editor/edit/uv_edits_arrange.cpp
+enforce tools/editor/edit/uv_edits_check.cpp
+enforce tools/editor/edit/uv_edits_quick.cpp
+enforce tools/editor/edit/uv_edits_seams.cpp
+enforce tools/editor/edit/uv_edits_selection.cpp
+enforce tools/editor/edit/uv_edits_shared.h
+enforce tools/editor/edit/uv_edits_solve.cpp
+enforce tools/editor/edit/uv_edits_unwrap.cpp
+enforce tools/editor/edit/uv_projector.cpp
 
 # ---- files over 900 lines ------------------------------------------------------
 file include/whiteout/flakes/model_types.h 1651
@@ -127,7 +183,6 @@ file tools/common/imgui_timeline.cpp 1174
 file tools/editor/capture/export_runner.cpp 958
 file tools/editor/capture/export_window.cpp 1203
 file tools/editor/cli/cli_options.cpp 1076
-file tools/editor/edit/anim_edits.cpp 3188
 file tools/editor/edit/anim_transfer.cpp 1226
 file tools/editor/edit/auto_ik.cpp 1173
 file tools/editor/edit/commands/anim_commands.cpp 1346
@@ -135,14 +190,13 @@ file tools/editor/edit/commands/effect_commands.cpp 1267
 file tools/editor/edit/commands/material_commands.cpp 1256
 file tools/editor/edit/commands/mesh_commands.cpp 1606
 file tools/editor/edit/commands/node_commands.cpp 1120
-file tools/editor/edit/commands/physics_commands.cpp 2498
 file tools/editor/edit/commands/pose_commands.cpp 1185
 file tools/editor/edit/commands/scene_edit_commands.cpp 1129
 file tools/editor/edit/commands/soft_commands.cpp 2002
-file tools/editor/edit/edit_session.cpp 1964
+file tools/editor/edit/edit_session.cpp 1962
 file tools/editor/edit/effect_gizmo_math.cpp 1547
 file tools/editor/edit/effect_stage_doc.cpp 988
-file tools/editor/edit/element_edits.cpp 3303
+file tools/editor/edit/element_edits.cpp 2336
 file tools/editor/edit/fracture_edits.cpp 1825
 file tools/editor/edit/host/edit_document.cpp 1811
 file tools/editor/edit/material_edits.cpp 1673
@@ -157,9 +211,8 @@ file tools/editor/edit/physics_problems.cpp 1225
 file tools/editor/edit/physics_simulate.cpp 1277
 file tools/editor/edit/physics_tune.cpp 946
 file tools/editor/edit/physics_wheel_commands.cpp 929
-file tools/editor/edit/skin_edits.cpp 1860
-file tools/editor/edit/soft_edits.cpp 2980
-file tools/editor/edit/uv_edits.cpp 3484
+file tools/editor/edit/skin_edits.cpp 1701
+file tools/editor/edit/soft_edits.cpp 2630
 file tools/editor/edit/uv_pick.cpp 1073
 file tools/editor/export/d3_corn_build.cpp 930
 file tools/editor/export/d3_corn_writer.cpp 2019

@@ -4,6 +4,8 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "edit/anim_channels.h"
+#include "edit/anim_curve_keys.h"
+#include "edit/anim_events.h"
 #include "edit/anim_tween.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"

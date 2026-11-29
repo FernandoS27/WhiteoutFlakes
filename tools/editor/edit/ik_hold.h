@@ -6,7 +6,7 @@
 // it solved to stay there. One entry. Device-free.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
 
 #include <optional>
 #include <span>

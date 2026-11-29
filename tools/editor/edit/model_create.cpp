@@ -1,6 +1,6 @@
 #include "edit/model_create.h"
 
-#include "edit/anim_edits.h"
+#include "edit/anim_clips.h"
 #include "edit/edit_scope.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"

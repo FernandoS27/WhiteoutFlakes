@@ -8,7 +8,7 @@
 #include "documents/playback_controller.h"
 #include "documents/repose_state.h"
 #include "documents/workshop_state.h"
-#include "edit/anim_edits.h"
+#include "edit/anim_clip_read.h"
 #include "edit/anim_layers.h"
 #include "edit/anim_layers_cache.h"
 #include "edit/anim_mix.h"

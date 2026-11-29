@@ -11,7 +11,7 @@
 // (EDIT_MODE_MATERIALS_PLAN.md, C12).
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
 #include "edit/anim_transfer.h"
 #include "edit/bone_display.h"
 #include "edit/effect_value_edit.h"

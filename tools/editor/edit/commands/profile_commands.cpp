@@ -11,7 +11,7 @@
 #include "edit/profile_mask.h"
 #include "edit/repose_edits.h"
 #include "edit/rig_repose.h"
-#include "edit/skin_edits.h"
+#include "edit/skin_setup_edit.h"
 #include "edit/tpose_edits.h"
 #include "io/wem/wem_profiles.h"
 #include "localization.h"

@@ -2,7 +2,7 @@
 
 #include "app/viewer_app.h"
 #include "documents/workshop_state.h"
-#include "edit/anim_edits.h"
+#include "edit/anim_clip_read.h"
 #include "edit/anim_sample.h"
 #include "edit/bake_status.h"
 #include "edit/edit_document.h"

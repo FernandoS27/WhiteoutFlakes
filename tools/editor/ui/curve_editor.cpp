@@ -2,8 +2,8 @@
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
+#include "edit/anim_clip_read.h"
 #include "edit/edit_document.h"
-#include "edit/anim_edits.h"
 #include "edit/edit_session.h"
 #include "edit/effect_stage_doc.h"
 #include "edit/timeline_state.h"

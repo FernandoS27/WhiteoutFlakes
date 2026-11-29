@@ -15,6 +15,7 @@
 #include <whiteout/models/wem/rigging/tpose.h>
 #include <whiteout/models/wem/writer.h>
 
+#include "edit/anim_clips.h"
 #include "edit/anim_sample.h"
 #include "edit/auto_ik.h"
 #include "edit/repose_ik.h"

@@ -7,7 +7,7 @@
 // alone. Device-free.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
 #include "edit/anim_sample.h"
 
 #include <span>

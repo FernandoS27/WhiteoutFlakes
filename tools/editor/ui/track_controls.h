@@ -8,7 +8,8 @@
 // tree's menu all draw these, so a track reads and behaves the same in each.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_key_ops.h"
+#include "edit/anim_key_write.h"
 #include "imgui_ribbon.h"
 #include "whiteout/flakes/types.h"
 

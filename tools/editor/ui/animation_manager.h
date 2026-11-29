@@ -13,7 +13,7 @@
 // (ui/animation_window.h), which layers plays and is unchanged.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_clips.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/profile.h>

@@ -78,6 +78,12 @@ void Redo(wem::Document& document, const MeshGeometryEdit& edit, u32 model);
 /// puts it back. The session calls it on every geometry entry it commits.
 void FollowSoftPlaces(wem::Document& document, u32 model, MeshGeometryEdit& edit);
 
+/// @p before as it would be with nothing done to it: a first edit's `before`
+/// is the file's unwelded mesh, which a welded one never equals, so it is
+/// prepared for modelling here, and a modelled mesh is itself. What a commit
+/// compares with to drop an edit that changed nothing.
+wem::Mesh UntouchedMesh(const wem::Mesh& before);
+
 /// The meshes @p edit reshapes, ascending.
 std::vector<u32> MeshesOf(const MeshGeometryEdit& edit);
 

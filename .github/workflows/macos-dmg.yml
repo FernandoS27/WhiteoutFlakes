@@ -190,6 +190,7 @@ jobs:
           # the app dies at launch on whichever Mac is missing one.
           for f in "$APP/Contents/MacOS/WhiteoutFlakes" "$APP"/Contents/MacOS/*.dylib "$APP"/Contents/Frameworks/*.dylib; do
             { lipo "$f" -verify_arch arm64 && lipo "$f" -verify_arch x86_64; } || { echo "::error::not universal: $f ($(lipo -archs "$f"))"; exit 1; }
+            echo "universal OK: $(lipo -archs "$f")  ${f#$APP/}"
           done
 
           # ---- Re-sign WebGPU/Dawn dylib ----
@@ -240,8 +241,8 @@ jobs:
 
       # ---- Pack the .dmg ----------------------------------------------
       # create-dmg wraps hdiutil + applies a nice icon arrangement
-      # (drag-to-Applications). Single-arch + 256x256 icon + ad-hoc sign
-      # → ~70 MB final.
+      # (drag-to-Applications). Universal (arm64 + x86_64) + 256x256 icon +
+      # ad-hoc sign.
       - name: Pack .dmg
         run: |
           # The DMG root is built from its own directory, not `stage/`:

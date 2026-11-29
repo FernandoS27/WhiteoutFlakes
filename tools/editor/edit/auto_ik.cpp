@@ -1,5 +1,7 @@
 #include "edit/auto_ik.h"
 
+#include "edit/anim_clip_read.h"
+#include "edit/anim_keys.h"
 #include "edit/foot_pivots.h"
 #include "edit/node_limbs.h"
 #include "edit/skin_motion.h"

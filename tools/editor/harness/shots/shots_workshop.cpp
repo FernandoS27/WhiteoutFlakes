@@ -1,12 +1,12 @@
 // ViewerUI's shot scenarios for the Workshop workspace and its tools.
 
 #include "ui/viewer_ui.h"
+#include "edit/anim_clip_read.h"
 #include "harness/shots/shot_table.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "edit/anim_channels.h"
-#include "edit/anim_edits.h"
 #include "edit/commands/command_registry.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"

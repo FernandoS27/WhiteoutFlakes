@@ -8,7 +8,7 @@
 // baked into one clip.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
 #include "edit/timeline_state.h"
 #include "whiteout/flakes/types.h"
 

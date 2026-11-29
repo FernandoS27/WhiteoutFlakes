@@ -9,7 +9,7 @@
 // back, as the history tools do.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_keys.h"
 #include "edit/edit_session.h"
 #include "edit/edit_step.h"
 #include "edit/element_selection.h"

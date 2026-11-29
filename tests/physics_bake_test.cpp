@@ -8,6 +8,9 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "edit/anim_channels.h"
+#include "edit/anim_clip_read.h"
+#include "edit/anim_clips.h"
 #include "edit/node_edits.h"
 #include "edit/physics_edits.h"
 #include "edit/physics_problems.h"

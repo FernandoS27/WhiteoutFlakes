@@ -12,7 +12,8 @@
 // this poses it, and keys its target alone where it is picked by that.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
+#include "edit/anim_key_write.h"
 #include "edit/anim_sample.h"
 #include "whiteout/flakes/types.h"
 

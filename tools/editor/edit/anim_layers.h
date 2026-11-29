@@ -24,7 +24,7 @@
 // The layer strip (ui/layer_strip.h) draws each layer as a bar on the output.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
 #include "edit/anim_sample.h"
 #include "whiteout/flakes/types.h"
 

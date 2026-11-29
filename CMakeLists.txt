@@ -2711,6 +2711,14 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/commands/uv_commands.cpp
     tools/editor/edit/commands/effect_commands.cpp
     tools/editor/edit/commands/physics_commands.cpp
+    tools/editor/edit/commands/physics_command_frame.cpp
+    tools/editor/edit/commands/physics_commands_body.cpp
+    tools/editor/edit/commands/physics_commands_joint.cpp
+    tools/editor/edit/commands/physics_commands_rig.cpp
+    tools/editor/edit/commands/physics_commands_cloth.cpp
+    tools/editor/edit/commands/physics_commands_force.cpp
+    tools/editor/edit/commands/physics_commands_sim.cpp
+    tools/editor/edit/commands/physics_commands_query.cpp
     tools/editor/edit/commands/record_commands.cpp
     tools/editor/edit/commands/reflect_json.cpp
     tools/editor/edit/commands/scene_commands.cpp
@@ -2734,6 +2742,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The Mesh workspace's element levels (EDIT_MODE_MODELLING_DESIGN.md §4):
     # the prepared views, their pick and their selections.
     tools/editor/edit/element_edits.cpp
+    tools/editor/edit/element_parts.cpp
+    tools/editor/edit/element_create.cpp
     tools/editor/edit/element_pick.cpp
     tools/editor/edit/element_selection.cpp
     tools/editor/edit/element_refresh.cpp
@@ -2768,11 +2778,19 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # point table, what the panel and the Problems view show, and the journal
     # entries the commands make.
     tools/editor/edit/skin_edits.cpp
+    tools/editor/edit/skin_setup_edit.cpp
     tools/editor/edit/uv_edit.cpp
     tools/editor/edit/uv_sets.cpp
     tools/editor/edit/normal_edits.cpp
     tools/editor/edit/normals_wheel_commands.cpp
     tools/editor/edit/uv_edits.cpp
+    tools/editor/edit/uv_edits_solve.cpp
+    tools/editor/edit/uv_edits_seams.cpp
+    tools/editor/edit/uv_edits_unwrap.cpp
+    tools/editor/edit/uv_edits_arrange.cpp
+    tools/editor/edit/uv_edits_check.cpp
+    tools/editor/edit/uv_edits_quick.cpp
+    tools/editor/edit/uv_edits_selection.cpp
     tools/editor/edit/uv_projector.cpp
     tools/editor/edit/uv_pick.cpp
     tools/editor/edit/uv_wheel_commands.cpp
@@ -2804,6 +2822,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # Workshop ▸ Fracture (EDIT_MODE_FRACTURE_DESIGN.md).
     tools/editor/edit/fracture_edits.cpp
     tools/editor/edit/soft_edits.cpp
+    tools/editor/edit/soft_drip_edits.cpp
     tools/editor/edit/soft_problems.cpp
     tools/editor/edit/soft_preview.cpp
     tools/editor/edit/fracture_draft.cpp
@@ -2831,7 +2850,13 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/mesh_primitive.cpp
     # The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md): a model's
     # clips and the keys in them.
-    tools/editor/edit/anim_edits.cpp
+    tools/editor/edit/anim_clip_read.cpp
+    tools/editor/edit/anim_entries.cpp
+    tools/editor/edit/anim_clips.cpp
+    tools/editor/edit/anim_key_write.cpp
+    tools/editor/edit/anim_key_ops.cpp
+    tools/editor/edit/anim_curve_keys.cpp
+    tools/editor/edit/anim_events.cpp
     tools/editor/edit/tvanim.cpp
     tools/editor/edit/tvanim_sc2.cpp
     tools/editor/edit/tvanim_wc3.cpp

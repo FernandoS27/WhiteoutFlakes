@@ -1,6 +1,7 @@
 #include "ui/physics_ribbon.h"
 
 #include "app/viewer_app.h"
+#include "edit/anim_clip_read.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/element_selection.h"

@@ -11,7 +11,7 @@
 // group heading for nothing at all.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_curves.h"
 #include "edit/node_filter.h"
 #include "ui/track_controls.h"
 #include "whiteout/flakes/types.h"

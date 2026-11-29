@@ -1,5 +1,6 @@
 #include "edit/camera_animate.h"
 
+#include "edit/anim_keys.h"
 #include "edit/edit_scope.h"
 #include "edit/portrait.h"
 

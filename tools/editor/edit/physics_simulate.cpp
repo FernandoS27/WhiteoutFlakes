@@ -1,5 +1,9 @@
 #include "edit/physics_simulate.h"
 
+#include "edit/anim_channels.h"
+#include "edit/anim_clip_read.h"
+#include "edit/anim_curve_keys.h"
+#include "edit/anim_sample.h"
 #include "edit/physics_edits.h"
 #include "edit/physics_forces.h"
 #include "edit/physics_tune.h"

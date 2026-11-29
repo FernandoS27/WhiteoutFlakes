@@ -11,7 +11,8 @@
 // when it is let go.
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
+#include "edit/anim_key_ops.h"
 #include "ui/track_controls.h"
 #include "whiteout/flakes/types.h"
 

@@ -14,7 +14,7 @@
 
 #include "edit/anim_sample.h"
 #include "edit/extent_edits.h"
-#include "edit/skin_edits.h"
+#include "edit/skin_setup_edit.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>

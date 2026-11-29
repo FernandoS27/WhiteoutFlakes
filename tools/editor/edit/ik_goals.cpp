@@ -1,5 +1,8 @@
 #include "edit/ik_goals.h"
 
+#include "edit/anim_clip_read.h"
+#include "edit/anim_key_ops.h"
+#include "edit/anim_keys.h"
 #include "edit/anim_sample.h"
 #include "edit/auto_ik.h"
 

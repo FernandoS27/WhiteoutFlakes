@@ -310,11 +310,7 @@ bool ApplyProjector(EditSession& session, UvProjector& projector) {
     wem::Model& model = session.Document().models[session.ModelIndex()];
     UvRestack(model, projector.stacks, projector.set);
     const bool journalled = CommitUvEdit(session, projector.edit);
-    // A projection that changed nothing put back the file's mesh the weld
-    // replaced: the actor goes back to it too.
-    for (const u32 m : projector.welded)
-        if (m < model.meshes.size() && !geom::IsModelled(model.meshes[m]))
-            session.NoteLiveReshape(m);
+    FollowPutBack(session, projector.welded);
     return journalled;
 }
 

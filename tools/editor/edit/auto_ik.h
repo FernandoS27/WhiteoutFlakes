@@ -22,7 +22,7 @@
 //   anything else  Reach with a chain of N            FK
 // ============================================================================
 
-#include "edit/anim_edits.h"
+#include "edit/anim_key_write.h"
 #include "edit/anim_sample.h"
 #include "edit/edit_session.h"
 #include "edit/transform_options.h"

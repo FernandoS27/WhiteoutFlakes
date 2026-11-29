@@ -1,6 +1,6 @@
 #include "edit/key_reduce_tool.h"
 
-#include "edit/anim_edits.h"
+#include "edit/anim_entries.h"
 #include "edit/edit_session.h"
 
 #include <algorithm>

@@ -5,7 +5,7 @@
 #include "documents/document_loader.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
-#include "edit/anim_edits.h"
+#include "edit/anim_clip_read.h"
 #include "edit/drawn_file.h"
 #include "edit/edit_session.h"
 #include "edit/extent_edits.h"

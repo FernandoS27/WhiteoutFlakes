@@ -30,7 +30,20 @@ std::vector<std::string> Words(std::string_view text) {
     return words;
 }
 
+CommandObserver g_observer = nullptr;
+
 } // namespace
+
+void SetCommandObserver(CommandObserver observer) {
+    g_observer = observer;
+}
+
+CommandResult CommandRunner::operator()(CommandContext& context, const json::Value& args) const {
+    CommandResult result = function(context, args);
+    if (g_observer)
+        g_observer(name, args, result);
+    return result;
+}
 
 void CommandRegistry::Add(std::string name, std::string summary, std::string_view schema, CommandHints hints,
                           CommandRun run) {
@@ -44,7 +57,7 @@ void CommandRegistry::Add(std::string name, std::string summary, std::string_vie
     spec.summary = std::move(summary);
     spec.schema = std::move(*parsed.value);
     spec.hints = hints;
-    spec.run = run;
+    spec.run = {run, spec.name};
     spec.area = area_;
     commands_.push_back(std::move(spec));
 }

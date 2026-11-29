@@ -4,6 +4,7 @@
 #include "documents/document_manager.h"
 #include "documents/repose_state.h"
 #include "edit/anim_cycle.h"
+#include "edit/anim_key_ops.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/node_clipboard.h"

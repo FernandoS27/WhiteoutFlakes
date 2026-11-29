@@ -13,6 +13,7 @@
 // picks.
 // ============================================================================
 
+#include "edit/anim_key_write.h"
 #include "edit/physics_simulate.h"
 #include "imgui_clip_bars.h"
 #include "whiteout/flakes/types.h"
