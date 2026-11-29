@@ -5,11 +5,10 @@
 #include "documents/playback_controller.h"
 #include "documents/repose_state.h"
 #include "documents/workshop_state.h"
-#include "edit/anim_clip_read.h"
+#include "documents/workspace_traits.h"
 #include "edit/drawn_file.h"
 #include "edit/edit_defaults.h"
 #include "edit/edit_units.h"
-#include "edit/effect_edits.h"
 #include "edit/element_selection.h"
 #include "edit/extents_tool.h"
 #include "edit/facefx_edit.h"
@@ -42,7 +41,6 @@
 #include "io/wem/wem_import.h"
 #include "io/wem/wem_profiles.h"
 #include "localization.h"
-#include "renderer/core/weight_slots.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/model/model_loader.h"
 #include "renderer/render_service.h"
@@ -94,21 +92,10 @@ wem::ProfileId PickProfile(const wem::Document& document, bool hd) {
     return document.defaultProfile;
 }
 
-/// The workspaces that pin the actor at its bind: Nodes, Mesh
-/// (EDIT_MODE_MESH_DESIGN.md §2.2) and Skin, whose pose starts at Rest
-/// (EDIT_MODE_SKIN_DESIGN.md §2.2) and is moved from there by the pose strip.
-/// Asked by `Tick` and by `RebuildActor`, which stamps a rebuilt actor before
-/// its first frame.
-bool RestsTheModel(Workspace workspace) {
-    return workspace == Workspace::Nodes || workspace == Workspace::Mesh ||
-           workspace == Workspace::Skin || workspace == Workspace::Uv || workspace == Workspace::Physics ||
-           workspace == Workspace::Normals;
-}
-
 /// Behind by bodies, joints and rigs alone while the actor's rigid stage
 /// waits: the feed shows them, and the rebuild is owed to the way out (K5).
 bool BehindByBodies(DocumentState& state, const model::Actor* actor) {
-    if (!actor || !NativeBodiesHeld(*actor) || state.workspace != Workspace::Physics)
+    if (!actor || !NativeBodiesHeld(*actor) || !TraitsOf(state.workspace).bodiesWait)
         return false;
     edit::EditSession& session = *state.edit;
     return session.Stale() &&
@@ -160,12 +147,6 @@ bool SyncCameras(DocumentState& state, PlaybackController& playback) {
     session.MarkBuilt();
     state.sinceLastEdit = 0.0f;
     return true;
-}
-
-/// Whether the actor is built as clay: the Normals workspace's view of what
-/// the vertex normals alone do.
-bool WantsClay(const DocumentState& state) {
-    return state.mode == ViewerMode::Edit && state.workspace == Workspace::Normals && state.clay;
 }
 
 /// The scratch copy with every PBR material's normal and ORM maps left out,
@@ -237,11 +218,9 @@ bool WriteKept(const DocumentState& state, renderer::RenderService& service, con
     return true;
 }
 
-/// Whether the actor plays the pose stages baked into its tracks: everywhere
-/// but where the editor poses the model itself (`FeedPose`) or rests it.
+/// Whether the actor plays the pose stages baked into its tracks.
 bool BakesStages(const DocumentState& state) {
-    return state.mode != ViewerMode::Edit ||
-           (state.workspace != Workspace::Animations && !RestsTheModel(state.workspace));
+    return state.mode != ViewerMode::Edit || TraitsOf(state.workspace).bakesStages;
 }
 
 /// The view's hidden, frozen and see-through geosets, carried from the old
@@ -295,8 +274,10 @@ void FollowMeshNumbering(DocumentState& state, const std::vector<u32>& meshRemap
         state.edit->FollowGeosetView(state.hiddenGeosets, state.frozenGeosets, state.seeThroughGeosets);
 }
 
-/// The map's node half for the actor already up, which the pose feed names
-/// renderer nodes through: entering a workspace does not always rebuild.
+} // namespace
+
+// ---- What the groups' files share with the core (host/host_shared.h) ----
+
 void StampNodeMap(DocumentState& state) {
     if (!state.edit)
         return;
@@ -304,10 +285,6 @@ void StampNodeMap(DocumentState& state) {
     state.drawn->MapNodes(session.Document(), session.ModelIndex(), session.DrawnProfile());
     state.drawn->SetNodeNumbering(session.Numbering());
 }
-
-} // namespace
-
-// ---- What the groups' files share with the core (host/host_shared.h) ----
 
 /// "Editing as …" — and for `Generic`, what it is drawn as too, since that set
 /// names no game and the view is its Reforged derive.
@@ -333,30 +310,8 @@ std::filesystem::path BesideFile(const edit::EditSession& session, const Documen
     return {};
 }
 
-/// The Mesh workspace is up with an animation's pose chosen in its bar
-/// (mesh_pose.h): the model stands in that pose rather than at its bind.
-/// The Physics workspace on an `.m3` actor: the editor simulates the bodies,
-/// so the actor's own rigid stage waits and the pose feed hands the mesh
-/// their bones (EDIT_MODE_SC2_PHYSICS_PLAN.md U2). Its cloth runs on. So do
-/// the Fracture's preview, whose pieces are the editor's bodies, and the Soft
-/// Body tool, whose deform reads the document's pose.
-bool HoldsNativeBodies(const DocumentState& state) {
-    if (!state.edit || state.mode != ViewerMode::Edit || state.drawn->Arm() != edit::DrawnArm::M3)
-        return false;
-    if (state.workspace == Workspace::Physics)
-        return true;
-    return state.workspace == Workspace::Workshop &&
-           ((state.workshop->tool == WorkshopState::Tool::Fracture && state.workshop->builtPreview != 0) ||
-            state.workshop->tool == WorkshopState::Tool::SoftBody);
-}
-
 bool NativeBodiesHeld(const model::Actor& actor) {
     return (actor.pausedNativeStages & static_cast<u8>(model::NativeStage::Rigid)) != 0;
-}
-
-bool MeshPosed(DocumentState& state) {
-    return state.edit && state.mode == ViewerMode::Edit && state.workspace == Workspace::Mesh &&
-           edit::PoseShown(*state.edit, state.edit->State<edit::MeshPose>());
 }
 
 EditService::Impl::Impl()
@@ -371,6 +326,7 @@ EditService::EditService(renderer::RenderService& service, DocumentManager& docu
       defaults_(std::make_unique<edit::EditDefaults>(edit::LoadEditDefaults())), impl_(std::make_unique<Impl>()) {
     impl_->optimize = LoadConversionOptimize();
     impl_->sc2Entry = LoadSc2EntryChoices();
+    impl_->MakeHosts(*this);
 }
 
 EditService::~EditService() = default;
@@ -785,128 +741,23 @@ void EditService::SetWorkspace(Workspace workspace) {
 
 void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
     model::Actor* actor = playback_.FocusActor();
-    switch (workspace) {
-    case Workspace::Nodes:
-    case Workspace::Mesh:
-    case Workspace::Uv:
-    case Workspace::Normals:
-    case Workspace::Skin:
-    case Workspace::Physics:
-        // The preview goes back to rest with the workspace.
-        if (workspace == Workspace::Physics) {
-            impl_->physics->preview.Stop();
-            ResetPhysicsPreview();
-            ReleasePhysics();
-            // The actor's own physics again, from the bones; the rebuild a body
-            // edit owed is the one below.
-            if (actor) {
-                actor->pausedNativeStages = 0;
-                actor->hostClothWorld = {};
-            }
-        }
-        // The set the UV workspace was drawing goes back to 0: an authoring
-        // set drawn in another workspace would be drawing the wrong thing
-        // (EDIT_MODE_UV_DESIGN.md §9.1).
-        if (workspace == Workspace::Uv && state.edit && state.edit->UvView().set != 0) {
-            state.edit->UvView().set = 0;
-            state.edit->RequestRebuild();
-        }
-        if (workspace == Workspace::Uv && actor)
-            service_.ClearMeshElementFlags(actor->handle, renderer::core::kMeshElementSelected |
-                                                              renderer::core::kMeshElementHovered |
-                                                              renderer::core::kMeshElementSeam |
-                                                              renderer::core::kMeshElementMark |
-                                                              renderer::core::kMeshElementFlagged);
+    HostFrame frame{state, state.edit.get(), actor};
+    impl_->HostOf(workspace).Leave(frame);
+    // What every resting workspace undoes: the actor's rest and held cloth, and
+    // the clock as it was.
+    if (TraitsOf(workspace).restsModel) {
         if (actor) {
             actor->restPose = false;
             actor->holdClothDeform = false;
-            // The weight view and the element states are this workspace's, and
-            // every other one draws the model as it is
-            // (EDIT_MODE_SKIN_DESIGN.md §2.2).
-            if (workspace == Workspace::Skin) {
-                service_.SetWeightView(actor->handle, renderer::core::WeightView{});
-                service_.ClearMeshElementFlags(
-                    actor->handle, renderer::core::kMeshElementSelected |
-                                       renderer::core::kMeshElementHovered |
-                                       renderer::core::kMeshElementLocked |
-                                       renderer::core::kMeshElementFlagged);
-            }
-        }
-        // A render view per mesh is not worth holding for a workspace that is
-        // not up (§12.4).
-        if (workspace == Workspace::Skin) {
-            state.drawn->ClearVertices();
-            state.drawn->SetNodes({});
-            // The hand pose was this workspace's and the actor carries it; so
-            // was Written as ▸ Classic, which built the actor from the classic
-            // file (§11.2, §12.6). Both go with the workspace, and the rebuild
-            // is what puts the session's own file back on screen.
-            if (state.edit) {
-                edit::PoseStripState& pose = state.edit->PoseStrip();
-                const bool posed = !pose.deltas.empty();
-                // A stress test running as the workspace goes put Stretch up;
-                // the view the user had goes back with it, as its Stop does.
-                if (pose.stress.restore)
-                    state.edit->SkinView().view = pose.stress.viewBefore;
-                pose.stress = {};
-                edit::SetTestPose(pose, edit::TestPoseState{});
-                // The overrides themselves are the overlay's to take back: its
-                // next `Build` sees the workspace is gone and removes ITS
-                // entries, which is not the same as emptying the vector (C23).
-                if (posed || state.edit->SkinView().writtenAsClassic)
-                    state.edit->MarkWritten();
-            }
-        }
-        // The element levels' map is this workspace's (§4.2).
-        if (workspace == Workspace::Mesh && !state.drawn->Elements().empty()) {
-            state.drawn->ClearElements();
-            state.drawn->TouchElements();
         }
         if (state.restorePlaying)
             playback_.SetPaused(false);
-        break;
-    case Workspace::Animations:
-        if (actor) {
-            actor->globalClockMs.reset();
-            actor->globalClockHoldsEnd = false;
-            actor->holdClothDeform = false;
-            // The timeline's Loop was the actor's while the workspace was up; the
-            // persisted policy is the user's, and every rebuild stamps it (§4.5).
-            actor->ignoreNonLooping = playback_.LoopNonLooping();
-        }
-        state.timelinePose = {};
-        if (state.edit)
-            state.edit->Timeline().sequence = actor ? actor->animation.ActiveSequenceIndex() : -1;
-        // Game preview is the timeline's: every other workspace poses the
-        // document, and the rebuild puts it back on screen.
-        if (state.edit && state.edit->Timeline().gamePreview) {
-            state.edit->Timeline().gamePreview = false;
-            state.edit->RequestRebuild();
-        }
-        if (state.restorePlaying)
-            playback_.SetPaused(false);
-        break;
-    // The stage stops with the workspace; the model plays again, and the
-    // rebuild below catches it up with every edit made there (§2.3).
-    case Workspace::Effects:
-        if (actor)
-            actor->holdClothDeform = false;
-        if (state.restorePlaying)
-            playback_.SetPaused(false);
-        break;
-    case Workspace::Materials:
-    case Workspace::Profiles:
-    // The preview a Workshop left up goes at the next tick, which sees it is
-    // no longer wanted (`WantedWorkshopPreview`).
-    case Workspace::Workshop:
-    case Workspace::Preview:
-        break;
     }
     // Leaving an editing workspace is one of §10's rebuild moments. Materials
     // neither pauses nor rests the model — materials animate, and an edit is
     // judged in motion (EDIT_MODE_MATERIALS_DESIGN.md §2.2) — but leaving it is
     // a rebuild moment all the same.
-    if (workspace != Workspace::Preview)
+    if (TraitsOf(workspace).leavingRebuilds)
         SyncIfStale();
 }
 
@@ -927,214 +778,32 @@ void EditService::EnsureGeosetElements() {
     drawn.StampElements(session);
 }
 
-void EditService::EnterSkin(DocumentState& state) {
-    edit::EditSession& session = *state.edit;
-    const wem::Model& model = session.Document().models[session.ModelIndex()];
-    session.SkinPicks().Resize(static_cast<u32>(model.meshes.size()));
-    // At rest, whatever an undo stepped in another workspace put back.
-    edit::SetTestPose(session.PoseStrip(), edit::TestPoseState{});
-    // The Bone view needs a bone, and the first one is as good an opening as
-    // the list's own first row (EDIT_MODE_SKIN_DESIGN.md §5.2).
-    if (session.PrimaryBone() == wem::kInvalidNode) {
-        for (u32 n = 0; n < model.nodes.nodes.size(); ++n) {
-            if (model.nodes.nodes[n].kind == wem::NodeKind::Bone) {
-                session.SetPrimaryBone(n);
-                break;
-            }
-        }
-    }
-    // The map's vertex and node halves, for the actor that is already up: a
-    // rebuild fills them again, and entering does not always cause one.
-    state.drawn->MapVertices(session.Document(), session.ModelIndex(), session.DrawnProfile());
-    state.drawn->MapNodes(session.Document(), session.ModelIndex(), session.DrawnProfile());
-    // And the actor's bone streams become writable, so a command shows before
-    // its rebuild (§11.6). A refusal is not an error: the picture then simply
-    // waits the rebuild out, which is what every other workspace does.
-    if (const model::Actor* hero = playback_.FocusActor())
-        service_.EnableLiveSkin(hero->handle);
-}
-
 void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
     DocumentState& state = doc.state;
-    // Preview level is Mesh's and Preview's, which look at the model: every
-    // other workspace edits the document, and so draws it (§8.3).
-    if (workspace != Workspace::Mesh && workspace != Workspace::Preview && state.lodPreview != 0 && state.edit) {
+    // Preview level is Mesh's and Preview's (§8.3).
+    if (!TraitsOf(workspace).keepsLodPreview && state.lodPreview != 0 && state.edit) {
         state.lodPreview = 0;
         state.edit->RequestRebuild();
     }
-    switch (workspace) {
-    case Workspace::Nodes:
-    // Mesh stands still for Nodes' reason and two of its own: at rest a pivot
-    // rig is drawn at its stored positions, which is what the pick is cast
-    // against, and every surface shows the static values the form edits
-    // (EDIT_MODE_MESH_DESIGN.md §2.2).
-    case Workspace::Mesh:
-    // UV picks on the same cast as Mesh does, so it stands still for the same
-    // reason (EDIT_MODE_UV_PLAN.md §13.1).
-    case Workspace::Uv:
-    // And Normals, which picks as both do and shows shading at rest.
-    case Workspace::Normals:
-    // Skin opens at Rest, where every skin matrix of a pivot rig is the
-    // identity and the posed cast is the stored positions; the pose strip
-    // moves it from there (EDIT_MODE_SKIN_DESIGN.md §2.2, §11.1).
-    case Workspace::Skin:
-    // Physics fits and previews from rest (WEM_PHYSICS_DESIGN.md §9).
-    case Workspace::Physics:
-        // The rig Skin draws is its own (`SkinViewOptions::bones`, `depth`):
-        // bones in x-ray, with the node view Nodes and Animations share left
-        // as they have it.
-        if (workspace == Workspace::Skin && state.edit)
-            EnterSkin(state);
-        // Nodes poses its constraints at rest through the pose feed, and
-        // Physics its preview.
-        if (workspace == Workspace::Nodes || workspace == Workspace::Physics)
-            StampNodeMap(state);
-        // The rest pose is the whole point of the workspace: the clock stops,
-        // the actor is pinned at its bind, and `Tick` holds its cloth — a solver
-        // keeps stepping while the clock is paused, and a cape drooping under a
-        // skeleton meant to be at rest is not a rest pose. Held on the actor, not
-        // through the global setting, which is the user's: saved to the ini,
-        // shared by every tab, and never restored for a tab closed from here.
+    HostFrame frame{state, state.edit.get(), playback_.FocusActor()};
+    impl_->HostOf(workspace).Enter(frame);
+    // The rest pose is the whole point of a workspace that rests the model: the
+    // clock stops, the actor is pinned at its bind, and `Tick` holds its cloth
+    // -- a solver keeps stepping while the clock is paused, and a cape drooping
+    // under a skeleton meant to be at rest is not a rest pose. Held on the
+    // actor, not through the global setting, which is the user's: saved to the
+    // ini, shared by every tab, and never restored for a tab closed from here.
+    if (TraitsOf(workspace).restsModel) {
         state.restorePlaying = !playback_.IsPaused();
         playback_.SetPaused(true);
         service_.SetActiveScene(doc.scene);
         service_.RewindScene();
         service_.SceneAt(doc.scene).SetPlaybackState(PlaybackState::Paused);
-        break;
-    case Workspace::Animations:
-        // The model stops at the playhead (EDIT_MODE_ANIMATIONS_DESIGN.md
-        // §2.2): the transport is recorded as Nodes records it and paused, and
-        // `Tick` poses the actor and holds its cloth and global clock.
-        state.restorePlaying = !playback_.IsPaused();
-        playback_.SetPaused(true);
-        ResolveTimelineClip(state);
-        state.timelinePose = {};
-        state.timelineEffects = {};
-        StampNodeMap(state);
-        break;
-    // The view shows the stage, not the model (EDIT_MODE_EFFECTS_DESIGN.md
-    // §2.2): the model's clock stops and its cloth holds, its rebuilds wait
-    // for the way out (`Tick`), and the selection resolves to an effect.
-    case Workspace::Effects:
-        state.restorePlaying = !playback_.IsPaused();
-        playback_.SetPaused(true);
-        if (model::Actor* actor = playback_.FocusActor())
-            actor->holdClothDeform = true;
-        if (state.edit) {
-            edit::EditSession& session = *state.edit;
-            const u32 primary = session.Selection().Primary();
-            const u32 effect = edit::ResolveEffect(session.Document(), session.ModelIndex(), session.DrawnProfile(),
-                                                   primary);
-            if (effect != wem::kInvalidNode && effect != primary)
-                session.FollowSelection(effect);
-        }
-        break;
-    // Profiles neither stops nor rests the model: a set is judged the way it
-    // draws, animated.
-    case Workspace::Materials:
-    case Workspace::Profiles:
-    case Workspace::Preview:
-        break;
-    // The Workshop plays too: its preview is a donor animation in motion.
-    case Workspace::Workshop:
-        TouchWorkshop();
-        break;
     }
 }
 
 std::optional<wem::ProfileId> EditService::SkinAs(const DocumentState& state) const {
-    // Only in the Skin workspace, and only where the session is not already
-    // showing the classic file: a Classic session's item is greyed (§12.6).
-    if (state.workspace != Workspace::Skin || !state.edit)
-        return std::nullopt;
-    if (state.edit->DrawnProfile() == wem::ProfileId::Wc3Classic)
-        return std::nullopt;
-    if (!state.edit->SkinView().writtenAsClassic)
-        return std::nullopt;
-    return wem::ProfileId::Wc3Classic;
-}
-
-/// The Skin workspace's pose (§11.1): Rest, or an animation at a time. Rest is
-/// the actor's own `restPose`, which `Tick` asserts, so there is nothing to do
-/// for it; Animation is the same recipe Animations uses.
-void EditService::TickSkinPose(DocumentState& state, model::Actor& actor) {
-    edit::EditSession& session = *state.edit;
-    edit::PoseStripState& pose = session.PoseStrip();
-    const wem::Document& document = session.Document();
-    // The strip owns the clock in this workspace: entering it paused playback
-    // (the rest pose is the point), and ▶ is what starts it again.
-    const bool wantPlaying = !pose.rest && pose.playing;
-    if (playback_.IsPaused() == wantPlaying)
-        playback_.SetPaused(!wantPlaying);
-    if (pose.rest) {
-        actor.globalClockMs = 0;
-        return;
-    }
-    if (!edit::IsModelClip(document, session.ModelIndex(), pose.clip)) {
-        // A clip deleted since is no clip: the strip falls back to Rest rather
-        // than to a pose nobody asked for.
-        pose.rest = true;
-        pose.playing = false;
-        return;
-    }
-    const wem::Clip& clip = document.clips[pose.clip];
-    const u32 duration = edit::ClipMs(clip);
-    const i32 sequence =
-        edit::IsGlobalLoop(clip)
-            ? -1
-            : state.drawn->Sequence(document, session.ModelIndex(), session.DrawnProfile(), pose.clip);
-
-    edit::PoseRequest request;
-    request.sequence = sequence;
-    request.globalLoop = edit::IsGlobalLoop(clip);
-    if (pose.playing) {
-        // Playing: the scene's clock drives it, and the strip's slider follows
-        // the play rather than driving it.
-        request.clock = edit::PoseRequest::Clock::Free;
-        actor.globalClockMs.reset();
-        if (request.globalLoop) {
-            const i32 now = service_.Scene().GetAnimationTime() - actor.animation.BirthTimeMs();
-            pose.ms = duration > 0 ? static_cast<u32>(std::max(now, 0)) % duration : 0;
-            return;
-        }
-        const std::vector<SequenceInfo> seqs = actor.animation.Sequences();
-        if (sequence >= 0 && sequence < static_cast<i32>(seqs.size())) {
-            const i32 frame = actor.animation.TimeMs() - seqs[static_cast<usize>(sequence)].startMs;
-            pose.ms = std::min(static_cast<u32>(std::max(frame, 0)), duration);
-        }
-        return;
-    }
-    pose.ms = std::min(pose.ms, duration);
-    request.ms = pose.ms;
-    request.clock = edit::PoseRequest::Clock::Pin;
-    edit::PoseActorAt(actor, request);
-}
-
-/// The Mesh workspace's pose (mesh_pose.h): an animation at a time, pinned as
-/// the Skin strip pins a still one. Rest is the actor's `restPose`, which
-/// `Tick` asserts; only a chosen pose comes here.
-void EditService::TickMeshPose(DocumentState& state, model::Actor& actor) {
-    edit::EditSession& session = *state.edit;
-    edit::MeshPose& pose = session.State<edit::MeshPose>();
-    const wem::Document& document = session.Document();
-    // The pose feed names renderer nodes through the build's map, which the
-    // last rebuild may not have kept for this workspace.
-    if (state.drawn->NodeNumbering() != session.Numbering() || state.drawn->NodeHandles().empty())
-        StampNodeMap(state);
-    // A still picture: the clock stays where the bar put it.
-    if (!playback_.IsPaused())
-        playback_.SetPaused(true);
-    const wem::Clip& clip = document.clips[pose.clip];
-    pose.ms = std::min(pose.ms, edit::ClipMs(clip));
-    edit::PoseRequest request;
-    request.sequence = edit::IsGlobalLoop(clip) ? -1
-                                                : state.drawn->Sequence(document, session.ModelIndex(),
-                                                                        session.DrawnProfile(), pose.clip);
-    request.globalLoop = edit::IsGlobalLoop(clip);
-    request.ms = pose.ms;
-    request.clock = edit::PoseRequest::Clock::Pin;
-    edit::PoseActorAt(actor, request);
-    pose.pinned = true;
+    return impl_->HostOf(state.workspace).Builds(state).skinAs;
 }
 
 bool EditService::Apply() {
@@ -1230,86 +899,50 @@ void EditService::Tick(f32 dt) {
 
     // Re-asserted per frame rather than stamped once: a rebuild hands back a
     // new actor, and a document switched away from and back keeps its workspace.
-    // Animations holds the cloth as Nodes does: a solver keeps stepping while
-    // the clock is paused (EDIT_MODE_ANIMATIONS_DESIGN.md §2.2).
     if (model::Actor* actor = playback_.FocusActor()) {
-        // Skin rests the model only while its strip says Rest: the Animation
-        // pose is the whole point of the other radio (§11.1).
-        // So does Mesh, while its bar names an animation.
-        const bool posed =
-            (state.workspace == Workspace::Skin && !state.edit->PoseStrip().rest) || MeshPosed(state);
-        actor->restPose = (RestsTheModel(state.workspace) && !posed) || SoftToolRests(state);
-        // A host's own deforms -- the Test's cloths -- are what the view is for.
-        actor->holdClothDeform =
-            (RestsTheModel(state.workspace) || state.workspace == Workspace::Animations) && actor->hostDeforms.empty();
-        actor->pausedNativeStages = HoldsNativeBodies(state) ? static_cast<u8>(model::NativeStage::Rigid) : u8{0};
-        // Anim Layers owns the actor's sequence and global clock while it is
-        // up; left, the scene's clock has them back. First, so a workspace
-        // that pins them itself below has the last word.
-        const bool layering = state.mode == ViewerMode::Edit && state.workspace == Workspace::Workshop &&
-                              state.workshop->tool == WorkshopState::Tool::AnimLayers;
-        if (layering) {
-            TickWorkshopLayers(state, *actor, dt);
-        } else if (state.workshop->layersPinned) {
-            actor->globalClockMs.reset();
-            state.workshop->layersPinned = false;
-        }
-        // The Soft Body tool pins them too while it is up, and gives them back
-        // the same way.
-        if (!SoftToolUp(state) && state.workshop->soft.pinned) {
-            actor->globalClockMs.reset();
-            state.workshop->soft.pinned = false;
-        }
-        // The Mesh bar's pose gives the clock back the same way, before a
-        // workspace below pins it for itself.
-        if (edit::MeshPose& left = state.edit->State<edit::MeshPose>(); left.pinned && !MeshPosed(state)) {
-            actor->globalClockMs.reset();
-            left.pinned = false;
-        }
-        if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Animations)
-            TickTimeline(state, *actor);
-        if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Skin)
-            TickSkinPose(state, *actor);
-        if (MeshPosed(state))
-            TickMeshPose(state, *actor);
-        TickPhysicsPreview(state, dt);
-        TickSimulate(state, dt);
-        TickFracture(state, dt);
-        if (SoftToolUp(state)) {
-            TickSoftTool(state, *actor, dt);
-            state.workshop->soft.pinned = true;
-        }
+        HostFrame frame{state, state.edit.get(), actor, dt};
+        WorkspaceHost& up = impl_->HostOf(state);
+        // A solver keeps stepping while the clock is paused, so cloth is held
+        // where the model is (EDIT_MODE_ANIMATIONS_DESIGN.md §2.2) -- but a
+        // host's own deforms, the Test's cloths, are what the view is for.
+        const ActorWants wants = up.Wants(frame);
+        actor->restPose = wants.restPose;
+        actor->holdClothDeform = wants.holdCloth && actor->hostDeforms.empty();
+        actor->pausedNativeStages = wants.holdBodies ? static_cast<u8>(model::NativeStage::Rigid) : u8{0};
+        for (WorkspaceHost* host : impl_->clocks)
+            host->Clocks(frame);
+        up.Tick(frame);
         FeedPose(state, *actor);
         FeedNativeCloth(state, *actor);
         ApplyStagePreview(state, *actor);
     }
-    if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes && state.repose->open) {
-        RefreshTPoseTool();
-        RefreshReposeReport();
-    }
+    HostFrame after{state, state.edit.get(), playback_.FocusActor(), dt};
+    impl_->HostOf(state).AfterFeed(after);
 
     // The stage is what the view shows in Effects: the model's rebuilds, all
     // five of them, wait for the way out (EDIT_MODE_EFFECTS_PLAN.md C1).
-    if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Effects)
+    if (state.mode == ViewerMode::Edit && TraitsOf(state.workspace).holdsRebuilds)
         return;
-    // The Workshop's preview is a view too: built when it changes, dropped
-    // when the workspace goes.
-    if (WantedWorkshopPreview(state) != state.workshop->builtPreview) {
+    // The views a build is made with move no revision: the actor is rebuilt as
+    // soon as one differs from what it was built with.
+    const WorkspaceHost& shown = impl_->HostOf(state.workspace);
+    const BuildView view = shown.Builds(state);
+    // The Workshop's preview: built when it changes, dropped when the workspace
+    // goes.
+    if (view.preview != state.workshop->builtPreview) {
         // A spawn that fails is not retried every frame.
         if (!RebuildActor(*doc, /*forced=*/true))
-            state.workshop->builtPreview = WantedWorkshopPreview(state);
+            state.workshop->builtPreview = shown.Builds(state).preview;
         return;
     }
-    // Written as ▸ Classic is a view, not an edit, so it moves no revision:
-    // the actor is rebuilt from the file it asks for as soon as it differs
-    // from the one the actor was built from (§12.6) -- the toggle either way,
-    // and leaving the workspace with it on.
-    if (state.mode == ViewerMode::Edit && SkinAs(state) != state.builtSkinAs) {
+    // Written as ▸ Classic: the actor is rebuilt from the file it asks for --
+    // the toggle either way, and leaving the workspace with it on (§12.6).
+    if (state.mode == ViewerMode::Edit && view.skinAs != state.builtSkinAs) {
         RebuildActor(*doc);
         return;
     }
-    // Clay is a view too: on or off, or left behind with the workspace.
-    if (WantsClay(state) != state.builtClay) {
+    // Clay: on or off, or left behind with the workspace.
+    if (view.clay != state.builtClay) {
         RebuildActor(*doc);
         return;
     }
@@ -1384,7 +1017,7 @@ bool EditService::StageBuild(DocumentState& state, io::WemDocument& staged, io::
     }
     // Clay: the copy without the maps that hide what the normals do. Stamped
     // before the spawn, so a failed one is not retried every frame.
-    state.builtClay = WantsClay(state);
+    state.builtClay = impl_->HostOf(state.workspace).Builds(state).clay;
     if (state.builtClay)
         StageClay(staged.document);
     // The Workshop's preview: a donor animation transferred into the copy.
@@ -1508,13 +1141,11 @@ bool EditService::LandActor(Document& doc, model::Actor* hero, const wem::Docume
     hero->SetTeamColor(static_cast<u8>(team & 0xFFu), static_cast<u8>((team >> 8) & 0xFFu),
                        static_cast<u8>((team >> 16) & 0xFFu));
     playback_.RefreshSequences(state, hero, /*resetSelection=*/false);
-    // In Animations the sequence is the timeline clip's, through the export's
-    // own map: an animation added or deleted since the last build renumbers the
-    // renderer's list, so the old actor's index can name another one (§4.4).
-    const bool animating =
-        state.mode == ViewerMode::Edit && state.workspace == Workspace::Animations;
-    const i32 timelineSequence = animating ? TimelineSequence(state) : -1;
-    const i32 restored = timelineSequence >= 0 ? timelineSequence : sequence;
+    WorkspaceHost& up = impl_->HostOf(state);
+    HostFrame frame{state, session, hero};
+    // The workspace's own sequence, Animations' clip's; else the old actor's.
+    const i32 own = up.Sequence(frame);
+    const i32 restored = own >= 0 ? own : sequence;
     if (restored >= 0 && restored < static_cast<i32>(state.sequences.size()))
         hero->animation.SetActiveSequenceIndex(restored);
     const i32 previewed = state.workshop->previewSequence;
@@ -1522,33 +1153,24 @@ bool EditService::LandActor(Document& doc, model::Actor* hero, const wem::Docume
         hero->animation.SetActiveSequenceIndex(previewed);
     // After the sequence: an animated camera samples the one now playing.
     playback_.RefreshCameraPresets(hero);
-    // Skin rests the model only while its strip says Rest, as `Tick` asserts:
-    // set here too, or the frame between the rebuild and the next tick drops a
-    // posed model back to its bind (§11.1).
-    const bool skinPosed =
-        (state.workspace == Workspace::Skin && !session->PoseStrip().rest) || MeshPosed(state);
-    hero->restPose = (RestsTheModel(state.workspace) && !skinPosed) || SoftToolRests(state);
-    hero->holdClothDeform = RestsTheModel(state.workspace) || animating;
+    // At rest and cloth held as `Tick` asserts: set here too, or the frame
+    // between the rebuild and the next tick drops a posed model back to its
+    // bind (EDIT_MODE_SKIN_DESIGN.md §11.1).
+    const ActorWants wants = up.Wants(frame);
+    hero->restPose = wants.restPose;
+    hero->holdClothDeform = wants.holdCloth;
     // The new actor takes the old one's place and plays nothing for arriving
     // there, the frame before `Tick` poses it included.
     hero->events.Seek();
-    // A rebuild would otherwise drop the model to frame 0 under a playhead that
-    // says otherwise: the next `Tick` poses the new actor there (§4.4).
     state.timelinePose = {};
-    if (animating && !playback_.IsPaused())
-        PoseAtPlayhead(state, *hero);
+    up.Landed(frame);
 
     // The new actor's numbering, and what was keyed by the old one's carried
     // across: the view's hidden set is by geoset id, and a merge since the last
     // build renumbered the meshes those ids were (EDIT_MODE_MESH_DESIGN.md §8).
     edit::DrawnFile built;
     built.Map(session->Document(), session->ModelIndex(), drawn, hero);
-    // A preview with nodes and meshes of its own (the Fracture's draft) is
-    // posed and marked through the staged copy's numbering.
-    if (state.workshop->builtPreview != 0 && state.workshop->tool == WorkshopState::Tool::Fracture)
-        state.workshop->previewDrawn.Map(stagedDocument, session->ModelIndex(), drawn, hero);
-    else
-        state.workshop->previewDrawn.Clear();
+    up.MapPreview(frame, stagedDocument, state.workshop->previewDrawn);
     FollowMeshNumbering(state, session->MeshRemapSinceBuild(), built.Parts());
     state.drawn->SetParts(built.Parts(), built.PartSections());
     state.drawn->AdoptArm(built);
@@ -1562,37 +1184,21 @@ bool EditService::LandActor(Document& doc, model::Actor* hero, const wem::Docume
                                                                                session->ModelIndex(), built.Parts())
                                                 : std::vector<i32>{};
     PaintNoMaterial(state, *hero);
-    // The Skin workspace's half of the map, which builds every mesh's render
-    // view: asked for at a rebuild, never per frame, and only where it is read
-    // (EDIT_MODE_SKIN_DESIGN.md §12.4).
-    const bool skinning = state.workspace == Workspace::Skin;
-    // A rebuild replaces the actor, and the new one is baked like any other
-    // until it is told otherwise (§11.6).
-    if (skinning)
-        service_.EnableLiveSkin(hero->handle);
-    if (skinning)
+    // The maps the workspace reads, made at a rebuild and never per frame
+    // (EDIT_MODE_SKIN_DESIGN.md §12.4, EDIT_MODE_MODELLING_DESIGN.md §4.2).
+    if (wants.vertices)
         state.drawn->MapVertices(session->Document(), session->ModelIndex(), drawn);
     else
         state.drawn->ClearVertices();
-    // Reposing's preview reads the same map, in Nodes
-    // (EDIT_MODE_REPOSING_DESIGN.md §3), so a rebuild while it is armed keeps
-    // it; so does Anim Layers' preview, in the Workshop.
-    const bool layering =
-        state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::AnimLayers;
-    const bool posing = skinning || state.repose->open || state.workspace == Workspace::Animations ||
-                        state.workspace == Workspace::Nodes || state.workspace == Workspace::Physics || layering ||
-                        MeshPosed(state);
+    // Reposing's preview reads the node map too, so a rebuild while it is armed
+    // keeps it (EDIT_MODE_REPOSING_DESIGN.md §3).
+    const bool posing = wants.nodes || state.repose->open;
     state.drawn->SetNodes(posing ? std::vector<u32>(built.NodeHandles().begin(), built.NodeHandles().end())
                                  : std::vector<u32>{});
     state.drawn->SetNodeNumbering(session->Numbering());
-    // The element levels' map, for the same reason and only at a level
-    // (EDIT_MODE_MODELLING_DESIGN.md §4.2): the new actor's drawn elements.
-    const bool atLevel =
-        (state.workspace == Workspace::Mesh && session->Level() != edit::MeshLevel::Mesh) ||
-        state.workspace == Workspace::Uv || state.workspace == Workspace::Normals;
     // The same option the actor was built with, or the map would be the map of
     // geosets that were not drawn (EDIT_MODE_UV_PLAN.md C5).
-    if (atLevel)
+    if (wants.elements)
         state.drawn->MapElements(session->Document(), session->ModelIndex(), drawn, state.builtSecondUvSet);
     else
         state.drawn->ClearElements();

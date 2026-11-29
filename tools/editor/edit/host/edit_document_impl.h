@@ -2,15 +2,18 @@
 
 // ============================================================================
 // What `EditService` holds behind its header (edit_document.h): the core's own
-// members -- the entry's settings and the off-frame build -- and each group's
-// struct by name, defined in a header of its own (host/*_host.h). Included by
-// the files that implement the service, and by nothing else.
+// members -- the entry's settings, the off-frame build and the workspaces'
+// hosts -- and each group's struct by name, defined in a header of its own
+// (host/*_host.h). Included by the files that implement the service, and by
+// nothing else.
 // ============================================================================
 
 #include "edit/edit_document.h"
+#include "edit/host/workspace_host.h"
 #include "io/wem/wem_import.h"
 #include "settings_ini.h"
 
+#include <array>
 #include <future>
 #include <memory>
 #include <optional>
@@ -56,6 +59,24 @@ struct EditService::Impl {
     std::unique_ptr<FractureHost> fracture;
     std::unique_ptr<TimelineHost> timeline;
     std::unique_ptr<SoftHost> soft;
+
+    // ---- The workspaces' hosts (host/workspace_host.h) ----
+    /// What they are handed (host/hosts/workspace_hosts.cpp, shared for its
+    /// type-erased deleter), and they, the i-th workspace i's.
+    struct Drives;
+    std::shared_ptr<Drives> drives;
+    std::array<std::unique_ptr<WorkspaceHost>, kWorkspaceCount> hosts;
+    /// Those that pin the actor's clocks, in the order their `Clocks` run.
+    std::array<WorkspaceHost*, 2> clocks{};
+    void MakeHosts(EditService& service);
+
+    WorkspaceHost& HostOf(Workspace workspace) const {
+        return *hosts[static_cast<u32>(workspace)];
+    }
+    /// The document's workspace up: Preview's while it is viewed.
+    WorkspaceHost& HostOf(const DocumentState& state) const {
+        return HostOf(state.mode == ViewerMode::Edit ? state.workspace : Workspace::Preview);
+    }
 };
 
 } // namespace whiteout::flakes

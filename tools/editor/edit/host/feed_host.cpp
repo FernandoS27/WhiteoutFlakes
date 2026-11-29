@@ -6,12 +6,7 @@
 #include "documents/document_loader.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
-#include "documents/repose_state.h"
-#include "documents/workshop_state.h"
 #include "edit/anim_clip_read.h"
-#include "edit/anim_layers.h"
-#include "edit/anim_layers_cache.h"
-#include "edit/anim_mix.h"
 #include "edit/anim_sample.h"
 #include "edit/drawn_file.h"
 #include "edit/edit_session.h"
@@ -29,9 +24,7 @@
 #include "edit/physics_edits.h"
 #include "edit/physics_modes.h"
 #include "edit/profile_edits.h"
-#include "edit/repose_edits.h"
 #include "edit/sc2_entry.h"
-#include "edit/skin_edits.h"
 #include "edit/skin_pose.h"
 #include "edit/timeline_state.h"
 #include "export/pose_stage_physics.h"
@@ -91,74 +84,19 @@ void EditService::ApplyStagePreview(DocumentState& state, model::Actor& actor) {
 }
 
 void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
-    // The Fracture's draft is posed through its own copy's numbering.
-    if (FeedFracture(state, actor))
-        return;
     edit::EditSession& session = *state.edit;
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
-    std::optional<edit::NodePose> pose;
-    if (state.mode == ViewerMode::Edit && model < document.models.size() && !session.Timeline().gamePreview &&
-        session.Numbering() == state.drawn->NodeNumbering()) {
-        if (state.workspace == Workspace::Animations) {
-            // The mix beside the timeline's clip, when there is one (§7.4).
-            edit::PoseTime at = PlayheadTime();
-            const wem::Mix mix = edit::TimelineMix(document, model, session.Timeline(), at.ms, at.globalMs);
-            if (!session.Timeline().extra.empty())
-                at.mix = &mix;
-            const bool physics = std::any_of(document.models[model].poseStages.begin(),
-                                             document.models[model].poseStages.end(), [](const wem::PoseStage& s) {
-                                                 return s.enabled && wem::IsPhysicsStage(s.kind);
-                                             });
-            pose = physics ? PoseWithPhysics(session, mix, at) : edit::PoseNodes(document, model, at);
-        } else if (state.workspace == Workspace::Skin) {
-            const edit::PoseStripState& strip = session.PoseStrip();
-            const edit::PoseTime at = strip.rest ? edit::PoseTime{}
-                                                 : edit::PoseTime{strip.clip, strip.ms, static_cast<i32>(strip.ms)};
-            if (!strip.rest || !strip.deltas.empty())
-                pose = edit::PoseNodes(document, model, at, strip.deltas);
-        } else if (MeshPosed(state)) {
-            // The bar's animation, by the document's own sampler: the pose the
-            // element levels pick and map edits back through (mesh_pose.h).
-            const edit::MeshPose& chosen = session.State<edit::MeshPose>();
-            pose = edit::PoseNodes(document, model,
-                                   edit::PoseTime{chosen.clip, chosen.ms, static_cast<i32>(chosen.ms)});
-        } else if (state.workspace == Workspace::Workshop &&
-                   state.workshop->tool == WorkshopState::Tool::AnimLayers) {
-            // Anim Layers' output at its playhead, before it is baked.
-            if (edit::IsLayerSource(document, model, state.workshop->layering.main.clip)) {
-                const WorkshopState& ws = *state.workshop;
-                edit::LayerPoseCache& kept = session.State<edit::LayerPoseCache>();
-                kept.Match((session.Serial() << 32) ^ session.Generation(), model, ws.layering);
-                pose = edit::PoseLayers(document, model, ws.layering, ws.layersMs, &kept);
-            }
-        } else if (SoftToolUp(state)) {
-            pose = edit::PoseNodes(document, model, SoftToolTime(state));
-        } else if (state.workspace == Workspace::Physics && !impl_->physics->preview.pose.frame.empty()) {
-            pose = impl_->physics->preview.pose;
-        } else if (state.workspace == Workspace::Physics && !impl_->physics->preview.rest.frame.empty()) {
-            pose = impl_->physics->preview.rest;
-        } else if (state.workspace == Workspace::Nodes) {
-            // Armed, the pending repose: a test pose, so the sampler that shows
-            // the Skin workspace's shows this one. Otherwise, and held for a
-            // look at the rest, the rest with its constraints on: a constrained
-            // node stands where they put it, as the markers draw it.
-            const std::vector<edit::NodeDelta> deltas =
-                state.repose->open && !state.repose->comparing
-                    ? edit::TestPoseDeltas(document.models[model], edit::ReposeSlotOf(document.models[model]))
-                    : std::vector<edit::NodeDelta>{};
-            if (!deltas.empty() || edit::Constrained(document, model)) {
-                // At rest, as `PoseRepose` reads it: no global loop plays.
-                edit::PoseTime rest;
-                rest.globals = false;
-                pose = edit::PoseNodes(document, model, rest, deltas);
-            }
-        }
-    }
+    PoseFeed feed;
+    feed.posable = state.mode == ViewerMode::Edit && model < document.models.size() &&
+                   !session.Timeline().gamePreview && session.Numbering() == state.drawn->NodeNumbering();
+    HostFrame frame{state, &session, &actor};
+    if (!impl_->HostOf(state).Feed(frame, feed))
+        return;
     impl_->soft->positions.clear();
     impl_->soft->normals.clear();
-    if (!pose) {
-        if (!FeedSceneDrag(state, actor))
+    if (!feed.pose) {
+        if (!feed.overridden)
             actor.hostOverrides.clear();
         actor.hostDeforms.clear();
         // The actor plays the copy's own keys, and a soft body's lumps are no
@@ -166,10 +104,9 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
         // from the document's pose where the actor is and the clip's lump
         // tracks. Wherever the model plays, Preview first, so a bake is seen
         // where the model is looked at. Game preview is on the timeline's clock.
-        const bool timed = state.workspace == Workspace::Animations && session.Timeline().gamePreview;
-        if (state.mode == ViewerMode::Edit && model < document.models.size() && (timed || !actor.restPose) &&
+        if (state.mode == ViewerMode::Edit && model < document.models.size() && (feed.timed || !actor.restPose) &&
             session.Numbering() == state.drawn->NodeNumbering() && !document.models[model].physics.soft.empty()) {
-            edit::PoseTime at = timed ? PlayheadTime() : ActorTime(state, actor);
+            edit::PoseTime at = feed.timed ? PlayheadTime() : ActorTime(state, actor);
             if (!edit::IsModelClip(document, model, at.clip) || !SoftKeysIn(session, at.clip))
                 return;
             at.ms = std::min(at.ms, edit::ClipMs(document.clips[at.clip]));
@@ -191,35 +128,18 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
         return;
     }
     actor.hostOverrides =
-        state.drawn->PoseOverrides(document, model, *pose, state.drawn->Targets(actor), NativeBodiesHeld(actor));
-    FeedClothDeforms(state, actor, *pose);
-    // Soft deforms only while something soft can show (soft plan P7): the
-    // tool; a clip that holds a lump's baked track, in Animations and in
-    // Simulate's view of the keys; or Simulate's recording, where the soft
-    // pass ran over it. Otherwise the geosets are skinned as ever.
-    if (SoftToolUp(state)) {
-        FeedSoftDeforms(state, actor, *pose, wem::kInvalidIndex, 0.0f);
-    } else {
-        const edit::PhysicsViewOptions& view = session.PhysicsView();
-        const bool animations = state.workspace == Workspace::Animations;
-        const bool simulate = state.workspace == Workspace::Physics && view.mode == edit::PhysicsMode::Simulate;
-        const bool simulated = simulate && view.sim.showBaked;
-        const u32 clip = session.Timeline().clip;
-        if (simulate && !view.sim.showBaked && !impl_->physics->preview.softDepartures.empty()) {
-            FeedSoftDeforms(state, actor, *pose, wem::kInvalidIndex, 0.0f, /*recorded=*/true);
-        } else if ((animations || simulated) && edit::IsModelClip(document, model, clip) &&
-                   !document.models[model].physics.soft.empty()) {
-            const f32 seconds = simulated ? static_cast<f32>(view.sim.ms) / 1000.0f
-                                          : static_cast<f32>(PlayheadTime().ms) / 1000.0f;
-            FeedSoftDeforms(state, actor, *pose, clip, seconds);
-        }
-    }
+        state.drawn->PoseOverrides(document, model, *feed.pose, state.drawn->Targets(actor), NativeBodiesHeld(actor));
+    FeedClothDeforms(state, actor, *feed.pose);
+    // Soft deforms only while something soft can show (soft plan P7): the host
+    // that posed it says from where. Otherwise the geosets are skinned as ever.
+    if (feed.soft)
+        FeedSoftDeforms(state, actor, *feed.pose, feed.soft->clip, feed.soft->seconds, feed.soft->recorded);
 }
 
 void EditService::FeedNativeCloth(DocumentState& state, model::Actor& actor) {
     model::HostClothWorld& world = actor.hostClothWorld;
     std::vector<ClothWorld::Blast>& blasts = impl_->physics->preview.clothBlasts;
-    if (!HoldsNativeBodies(state) || !impl_->physics->preview.playing ||
+    if (!NativeBodiesHeld(actor) || !impl_->physics->preview.playing ||
         state.edit->PhysicsView().mode == edit::PhysicsMode::Simulate) {
         world = {};
         blasts.clear();
@@ -243,25 +163,18 @@ void EditService::FeedClothDeforms(DocumentState& state, model::Actor& actor, co
     if (model >= document.models.size() || document.models[model].physics.cloths.empty() || pose.frame.empty())
         return;
     const wem::Model& owner = document.models[model];
-    // The cloths moving: the Test's or Simulate's host in Physics; in
-    // Animations, a clip baked in full detail, through its drivers.
+    // The cloths moving, as the up workspace has them: a running host's, or a
+    // clip baked in full detail, through its drivers.
     std::vector<ClothHost::Skinned> skinned;
-    // Simulate shows a baked clip as its keys as Animations plays it.
-    const edit::PhysicsViewOptions& view = session.PhysicsView();
-    const bool keys = state.workspace == Workspace::Animations ||
-                      (state.workspace == Workspace::Physics && view.mode == edit::PhysicsMode::Simulate &&
-                       view.sim.showBaked);
-    if (state.workspace == Workspace::Physics && !keys) {
-        if (!impl_->physics->preview.cloth || impl_->physics->preview.cloth->Empty() || impl_->physics->preview.pose.frame.empty())
-            return;
-        // Where *Active* is off the cloth keeps stepping and stops drawing (§9.4).
-        skinned = impl_->physics->preview.cloth->Skin(document, model, impl_->physics->preview.clothActive);
-    } else if (keys && edit::IsModelClip(document, model, session.Timeline().clip)) {
+    HostFrame frame{state, &session, &actor};
+    const ClothFeed from = impl_->HostOf(state).Cloth(frame);
+    if (from.live) {
+        skinned = from.live->Skin(document, model, from.active);
+    } else if (from.bakedSeconds && edit::IsModelClip(document, model, session.Timeline().clip)) {
         wem::Pose posed;
         posed.frame = pose.frame;
         posed.skinning = pose.skin;
-        const f32 seconds = state.workspace == Workspace::Physics ? static_cast<f32>(view.sim.ms) / 1000.0f
-                                                                   : static_cast<f32>(PlayheadTime().ms) / 1000.0f;
+        const f32 seconds = *from.bakedSeconds;
         for (const wem::Cloth& cloth : owner.physics.cloths) {
             std::vector<u32> particles;
             std::vector<Matrix44f> frames;

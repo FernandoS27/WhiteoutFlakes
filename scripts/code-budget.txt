@@ -37,9 +37,10 @@ enforce tools/editor/ui/skin_keys.cpp
 enforce tools/editor/ui/uv_keys.cpp
 enforce tools/editor/ui/workshop_keys.cpp
 # M4 (section 4.4): EditService a file a group, under edit/host/. The core keeps the gate,
-# enter and close, the build pipeline, the workspace switch and Tick, whose workspace parts
-# W1 takes out; its ceiling is what the split left.
+# enter and close, the build pipeline, the workspace switch and Tick; its ceiling is what W1
+# left once each workspace's part was a host under edit/host/hosts/ (section 5.1).
 enforce tools/editor/edit/host/
+enforce tools/editor/documents/workspace_traits.h
 enforce tools/editor/edit/mesh_pose.cpp
 enforce tools/editor/edit/session_key.h
 enforce tools/editor/export/profile_crossing.cpp
@@ -198,7 +199,7 @@ file tools/editor/edit/effect_gizmo_math.cpp 1547
 file tools/editor/edit/effect_stage_doc.cpp 988
 file tools/editor/edit/element_edits.cpp 2336
 file tools/editor/edit/fracture_edits.cpp 1825
-file tools/editor/edit/host/edit_document.cpp 1811
+file tools/editor/edit/host/edit_document.cpp 1417
 file tools/editor/edit/material_edits.cpp 1673
 file tools/editor/edit/merge_plan.cpp 1089
 file tools/editor/edit/node_clipboard.cpp 1375
@@ -415,18 +416,26 @@ census tools/editor/documents/playback_controller.cpp WDX_ENABLE_ 2
 census tools/editor/documents/playback_controller.cpp dynamic_cast 1
 census tools/editor/documents/workshop_state.h WorkshopState::Tool:: 11
 census tools/editor/documents/workspace.h Workspace:: 1
+census tools/editor/documents/workspace_traits.h Workspace:: 12
 census tools/editor/edit/drawn_file.cpp WDX_ENABLE_ 2
 census tools/editor/edit/drawn_file.cpp dynamic_cast 2
 census tools/editor/edit/edit_document.h ForShot 3
 census tools/editor/edit/edit_scope.cpp WDX_ENABLE_ 2
 census tools/editor/edit/edit_scope.cpp dynamic_cast 2
-census tools/editor/edit/host/edit_document.cpp Workspace:: 69
-census tools/editor/edit/host/edit_document.cpp WorkshopState::Tool:: 5
+census tools/editor/edit/host/edit_document.cpp Workspace:: 3
 census tools/editor/edit/host/edit_document.cpp dynamic_cast 1
-census tools/editor/edit/host/feed_host.cpp Workspace:: 13
-census tools/editor/edit/host/feed_host.cpp WorkshopState::Tool:: 1
+census tools/editor/edit/host/edit_document_impl.h Workspace:: 1
 census tools/editor/edit/host/fracture_host.cpp Workspace:: 2
 census tools/editor/edit/host/fracture_host.cpp WorkshopState::Tool:: 2
+census tools/editor/edit/host/hosts/animations_workspace.cpp Workspace:: 1
+census tools/editor/edit/host/hosts/mesh_workspace.cpp Workspace:: 2
+census tools/editor/edit/host/hosts/nodes_workspace.cpp Workspace:: 1
+census tools/editor/edit/host/hosts/physics_workspace.cpp Workspace:: 1
+census tools/editor/edit/host/hosts/plain_workspaces.cpp Workspace:: 3
+census tools/editor/edit/host/hosts/skin_workspace.cpp Workspace:: 1
+census tools/editor/edit/host/hosts/workshop_workspace.cpp Workspace:: 3
+census tools/editor/edit/host/hosts/workshop_workspace.cpp WorkshopState::Tool:: 6
+census tools/editor/edit/host/hosts/workspace_hosts.cpp Workspace:: 17
 census tools/editor/edit/host/physics_host.cpp Workspace:: 3
 census tools/editor/edit/host/physics_host.cpp ForShot 2
 census tools/editor/edit/host/soft_host.cpp Workspace:: 3

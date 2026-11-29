@@ -20,6 +20,9 @@ namespace whiteout::flakes {
 
 /// The file the session writes beside, or empty.
 std::filesystem::path BesideFile(const edit::EditSession& session, const DocumentState& state);
+/// The drawn map's node half for the actor already up, which the pose feed
+/// names renderer nodes through: entering a workspace does not always rebuild.
+void StampNodeMap(DocumentState& state);
 /// The status line of a profile entered.
 std::string EnteredLine(::whiteout::models::wem::ProfileId profile);
 /// The Workshop's Soft Body is the tool up; it rests the model on no clip; and when it
@@ -27,10 +30,7 @@ std::string EnteredLine(::whiteout::models::wem::ProfileId profile);
 bool SoftToolUp(const DocumentState& state);
 bool SoftToolRests(const DocumentState& state);
 edit::PoseTime SoftToolTime(const DocumentState& state);
-/// The Physics workspace (and two Workshop tools) on an `.m3` actor: its rigid stage waits.
-bool HoldsNativeBodies(const DocumentState& state);
+/// Whether @p actor's own rigid stage waits for the editor's bodies.
 bool NativeBodiesHeld(const renderer::model::Actor& actor);
-/// The Mesh workspace is up with an animation's pose chosen.
-bool MeshPosed(DocumentState& state);
 
 } // namespace whiteout::flakes

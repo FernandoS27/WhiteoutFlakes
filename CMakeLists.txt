@@ -2893,6 +2893,15 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/host/fracture_host.cpp
     tools/editor/edit/host/profiles_host.cpp
     tools/editor/edit/host/reposing_host.cpp
+    # What each workspace asks of EditService (edit/host/workspace_host.h).
+    tools/editor/edit/host/hosts/workspace_hosts.cpp
+    tools/editor/edit/host/hosts/plain_workspaces.cpp
+    tools/editor/edit/host/hosts/nodes_workspace.cpp
+    tools/editor/edit/host/hosts/animations_workspace.cpp
+    tools/editor/edit/host/hosts/mesh_workspace.cpp
+    tools/editor/edit/host/hosts/skin_workspace.cpp
+    tools/editor/edit/host/hosts/physics_workspace.cpp
+    tools/editor/edit/host/hosts/workshop_workspace.cpp
     # The options a new tab opens with, kept in the ini's [Edit] section.
     tools/editor/edit/edit_defaults.cpp
     tools/editor/edit/viewport_profile.cpp

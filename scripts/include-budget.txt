@@ -55,7 +55,8 @@ forbid tools/editor/edit/edit_document.h  externals/WhiteoutLib/include/whiteout
 # 228: M4's files cut from EditService, edit/mesh_pose.cpp and edit/host/*_host.cpp, which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.4).
 # 243: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 260: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
-reach tools/editor/edit/edit_session.h    260
+# 267: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
+reach tools/editor/edit/edit_session.h    267
 # 37: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 47: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 53: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
@@ -70,7 +71,8 @@ reach tools/editor/edit/edit_step.h        53
 # 149: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 156: M4's files cut from EditService, edit/mesh_pose.cpp and edit/host/*_host.cpp, which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.4).
 # 171: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
-reach tools/editor/documents/document.h   171
+# 179: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
+reach tools/editor/documents/document.h   179
 # 89: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 90: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
 # 91: the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
@@ -80,7 +82,8 @@ reach tools/editor/documents/document.h   171
 # 117: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 124: M4's files cut from EditService, edit/mesh_pose.cpp and edit/host/*_host.cpp, which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.4).
 # 139: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
-reach tools/editor/edit/edit_document.h     139
+# 140: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
+reach tools/editor/edit/edit_document.h     140
 # 104: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 105: the game's name pickers read the tab's storage (ui/game_names_ui.cpp, EDIT_MODE_SC2_PROFILE_PLAN.md S6.0).
 # 106: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
@@ -155,7 +158,8 @@ reach tools/editor/edit/extent_edits.h        70
 # 149: M4's files cut from EditService, edit/mesh_pose.cpp and edit/host/*_host.cpp, which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.4).
 # 159: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 170: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
-reach tools/editor/edit/geometry_edits.h     170
+# 171: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
+reach tools/editor/edit/geometry_edits.h     171
 # 35: Create's StarCraft emitters, committed with their material and end point by create_commit.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S5).
 # 36: the TVAnim tool's StarCraft arm, tvanim_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4.11).
 # 39: X6's flipbook: its status reads the layers (edit/effect_life.cpp), and the pane and effect_flipbook play it (ui/effect_life_panel.cpp, edit/commands/effect_commands.cpp) (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
@@ -194,7 +198,8 @@ reach tools/editor/edit/node_edits.h          147
 # 102: M4's files cut from EditService, edit/mesh_pose.cpp and edit/host/*_host.cpp, which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.4).
 # 114: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 122: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
-reach tools/editor/edit/physics_edits.h       122
+# 124: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
+reach tools/editor/edit/physics_edits.h       124
 # 31: Create's StarCraft II camera, aimed by turning its node, edit/node_create.cpp.
 # 32 (31): R.
 # 33: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -244,7 +249,8 @@ reach tools/editor/edit/rig_edits.h           59
 # 103: M4's files cut from EditService, edit/mesh_pose.cpp and edit/host/*_host.cpp, which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.4).
 # 113: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 114: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
-reach tools/editor/edit/scene_edits.h         114
+# 115: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
+reach tools/editor/edit/scene_edits.h         115
 # 57: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 67: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 69: M4's files cut from EditService, edit/mesh_pose.cpp and edit/host/*_host.cpp, which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.4).
@@ -269,14 +275,16 @@ reach tools/editor/edit/uv_sets.h             73
 # 43: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
 # 55: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 65: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
-reach tools/editor/edit/skin_state.h          65
+# 66: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
+reach tools/editor/edit/skin_state.h          66
 # 55 (54): R.
 # 57: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
 # 69: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 79: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 85: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 93: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
-reach tools/editor/edit/uv_state.h            93
+# 94: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
+reach tools/editor/edit/uv_state.h            94
 # 36: the Skin wheel lists the node view's emphasis rows (edit/skin_wheel_commands.cpp).
 # 37: the Soft Body's view takes the selection's inks (edit/node_shapes.h).
 # 39: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -290,7 +298,8 @@ reach tools/editor/edit/node_view.h           65
 # 33: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 36: M4's files cut from EditService, edit/mesh_pose.cpp and edit/host/*_host.cpp, which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.4).
 # 39: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
-reach tools/editor/edit/timeline_state.h      39
+# 41: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
+reach tools/editor/edit/timeline_state.h      41
 # 48: the Soft Body's panel, view and strip read the Workshop's state.
 # 54 (51): R, A.
 # 57: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -335,7 +344,8 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           1
 # 156: M4's files cut from EditService, edit/mesh_pose.cpp and edit/host/*_host.cpp, which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.4).
 # 164: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 175: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
-reach externals/WhiteoutLib/include/whiteout/models/wem/geometry/modelling.h  175
+# 176: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
+reach externals/WhiteoutLib/include/whiteout/models/wem/geometry/modelling.h  176
 # 57: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 67: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 69: M4's files cut from EditService, edit/mesh_pose.cpp and edit/host/*_host.cpp, which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.4).
@@ -357,7 +367,8 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/skinning/ops.h         7
 # 104: M4's files cut from EditService, edit/mesh_pose.cpp and edit/host/*_host.cpp, which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.4).
 # 114: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 115: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
-reach externals/WhiteoutLib/include/whiteout/models/wem/scene_ops.h            115
+# 116: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
+reach externals/WhiteoutLib/include/whiteout/models/wem/scene_ops.h            116
 # 47: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 57: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 59: M4's files cut from EditService, edit/mesh_pose.cpp and edit/host/*_host.cpp, which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.4).
@@ -374,7 +385,8 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/rigging/tpose.h        6
 # 130: M4's files cut from EditService, edit/mesh_pose.cpp and edit/host/*_host.cpp, which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.4).
 # 142: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 150: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
-reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         150
+# 153: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
+reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         153
 # 147: the Soft Body's seven sources, by physics/bake.h.
 # 148: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
 # 149: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
@@ -394,7 +406,8 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         1
 # 216: M4's files cut from EditService, edit/mesh_pose.cpp and edit/host/*_host.cpp, which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.4).
 # 231: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 239: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
-reach externals/WhiteoutLib/include/whiteout/models/wem/anim/animator.h       239
+# 245: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
+reach externals/WhiteoutLib/include/whiteout/models/wem/anim/animator.h       245
 reach externals/WhiteoutLib/include/whiteout/models/wem/anim/stages.h          45
 reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             20
 # 189: the Soft Body's seven sources, by physics/bake.h.
@@ -415,7 +428,8 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             2
 # 253: M4's files cut from EditService, edit/mesh_pose.cpp and edit/host/*_host.cpp, which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.4).
 # 268: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 285: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
-reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         285
+# 291: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
+reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         291
 # 120: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 128 (126): P, R.
 # 129: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).

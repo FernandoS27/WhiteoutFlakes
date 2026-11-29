@@ -583,10 +583,6 @@ private:
     /// transport that entering Animations then records and pauses again.
     void LeaveWorkspace(DocumentState& state, Workspace workspace);
     void EnterWorkspace(Document& doc, Workspace workspace);
-    /// Entering Skin: the selection sized to the meshes, a primary bone if
-    /// there is none, and the on-screen map's vertex half
-    /// (EDIT_MODE_SKIN_DESIGN.md §3.1, §12.4).
-    void EnterSkin(DocumentState& state);
     /// Which clip the timeline shows on entering (§2.2): the one it showed,
     /// unless the active sequence moved since; then the active sequence's clip,
     /// the first animation, or the first global loop.
@@ -604,20 +600,13 @@ private:
     /// particle or trail edge lives is replayed up to it, without drawing, so a
     /// scrub shows what a play arriving there would.
     void ReplayTimelineEffects(DocumentState& state, renderer::model::Actor& actor);
-    /// The Skin workspace's pose strip, asserted per frame as the timeline is
-    /// (EDIT_MODE_SKIN_DESIGN.md §11.1).
-    void TickSkinPose(DocumentState& state, renderer::model::Actor& actor);
-    /// The Mesh workspace's pose, the same way, while its bar names an
-    /// animation (mesh_pose.h).
-    void TickMeshPose(DocumentState& state, renderer::model::Actor& actor);
     /// Anim Layers' share of `Tick`: its playhead played on, and the actor's
     /// own sequence pinned to the main's time under the pose feed's.
     void TickWorkshopLayers(DocumentState& state, renderer::model::Actor& actor, f32 dt);
-    /// The pose feed (WEM_ANIMATION_RUNTIME_DESIGN.md §7.2): the pose the
-    /// workspace shows, from WEM, written as @p actor's host overrides — the
-    /// timeline's in Animations, the pose strip's in Skin, the pending repose
-    /// in Nodes, Anim Layers' output in the Workshop — and none anywhere else,
-    /// which rests the model.
+    /// The pose feed (WEM_ANIMATION_RUNTIME_DESIGN.md §7.2): the pose the up
+    /// workspace's host shows (host/workspace_host.h), from WEM, written as
+    /// @p actor's host overrides, its cloths and soft bodies with it. None
+    /// rests the model.
     void FeedPose(DocumentState& state, renderer::model::Actor& actor);
     /// What StarCraft II's own stages read from their host
     /// (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5): the Pose Stages tool's test
