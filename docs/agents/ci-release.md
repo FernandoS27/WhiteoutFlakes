@@ -24,6 +24,11 @@ CI-equivalent viewer build flags (used by the workflows):
   shaders and is not covered by `WDX_USE_PREBUILT_SHADERS`.
 - Pin the same SDK version across all three jobs so `slangc` emits identical
   shader bytes.
+- **The AppImage builds on `ubuntu-22.04`, and that is its glibc floor** (2.35):
+  the exe and the libraries linuxdeploy bundles are pinned to the build host's
+  symbol versions (`__isoc23_*`, `fmod`, `pthread_*`), so a newer runner raises
+  the floor for every user. The viewer links libstdc++ statically for the same
+  reason. Measure with `objdump -T <elf> | grep -o 'GLIBC_[0-9.]*' | sort -uV`.
 - **CMake floor is 3.20**, and CI runners ship cmake as old as **3.22** (AppVeyor
   Ubuntu). Don't use newer `cmake -E` subcommands — e.g. `copy_directory_if_different`
   (3.26+); use `copy_directory` for POST_BUILD asset staging.

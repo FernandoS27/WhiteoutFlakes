@@ -26,7 +26,7 @@ cmake --build build --config Release --target WhiteoutFlakesStandalone
   POST_BUILD step.
 - Static gfx lib: `WhiteoutFlakesGfx`; engine/adapter lib: `WhiteoutFlakesLib`;
   the editor's device-free layer: `WhiteoutFlakesEditCore` (every source under
-  `tools/editor/edit/` but the few `CMakeLists.txt` names). The viewer
+  `tools/editor/edit/` but `edit/host/`, which is the viewer's). The viewer
   links it, and a test that drives the editor does too (`wdx_add_edit_test`)
   rather than listing those sources.
 

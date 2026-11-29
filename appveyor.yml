@@ -59,14 +59,18 @@ environment:
     # (macOS 13) is now Homebrew "Tier 3": no bottles, so `brew install`
     # source-builds its deps (and migrates the worker's pre-installed
     # powershell cask, dragging in cmake + dotnet) until the job times out.
-    # Sonoma matches the canonical .github/workflows/macos-dmg.yml, which
-    # builds the .dmg on Sonoma (macos-14). Listed first so it builds first.
+    # The canonical .github/workflows/macos-dmg.yml builds the .dmg on GitHub's
+    # macos-15 (Sequoia); Sonoma is the newest image AppVeyor documents.
+    # Listed first so it builds first.
     - APPVEYOR_BUILD_WORKER_IMAGE: macos-sonoma
       JOB_TARGET: macos
     - APPVEYOR_BUILD_WORKER_IMAGE: Ubuntu2204
       JOB_TARGET: wasm
     - APPVEYOR_BUILD_WORKER_IMAGE: Visual Studio 2022
       JOB_TARGET: windows
+    # Same glibc floor (2.35) as linux-appimage.yml's ubuntu-22.04 runner:
+    # keep the two on the same release, since a newer image raises the floor
+    # of the binary this job uploads.
     - APPVEYOR_BUILD_WORKER_IMAGE: Ubuntu2204
       JOB_TARGET: linux
 

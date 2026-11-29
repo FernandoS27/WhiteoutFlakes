@@ -17,7 +17,6 @@
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -286,10 +285,10 @@ void LoadExportRows(std::span<ExportRow> rows) {
         const std::string* s = ini.Get(std::string("Export.") + row.key);
         if (s == nullptr)
             continue;
-        f64 value = 0;
-        const char* end = s->data() + s->size();
-        const auto [at, error] = std::from_chars(s->data(), end, value);
-        if (error == std::errc{} && at == end && std::isfinite(value))
+        // strtod, not from_chars: floating-point from_chars needs macOS 26's libc++.
+        char* end = nullptr;
+        const f64 value = std::strtod(s->c_str(), &end);
+        if (end != s->c_str() && *end == '\0' && std::isfinite(value))
             row.value = value;
     }
 }

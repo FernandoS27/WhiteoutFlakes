@@ -3455,6 +3455,12 @@ if(MSVC)
     )
 endif()
 
+# The AppImage meets distros whose libstdc++ is older than the GCC that built
+# it (GLIBCXX_3.4.32 needs GCC 13), and linuxdeploy never bundles libstdc++.
+if(UNIX AND NOT APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_link_options(WhiteoutFlakesStandalone PRIVATE -static-libstdc++ -static-libgcc)
+endif()
+
 if(WDX_BUILD_WC3_SHADERS OR WDX_USE_PREBUILT_SHADERS)
     add_dependencies(WhiteoutFlakesStandalone Wc3Shaders)
 endif()

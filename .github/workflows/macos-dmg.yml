@@ -13,9 +13,11 @@ env:
 
 jobs:
   dmg:
-    # macos-14 is the Apple Silicon (arm64) runner. The build is universal
+    # macos-15 is an Apple Silicon (arm64) runner. The build is universal
     # (arm64 + x86_64), cross-compiling the Intel slice in the same pass.
-    runs-on: macos-14
+    # (macos-14 is retired: "configuration 'macos-14-arm64-us-default' is not
+    # supported".)
+    runs-on: macos-15
 
     steps:
       - uses: actions/checkout@v4
@@ -32,7 +34,7 @@ jobs:
       - name: Install build deps
         run: |
           brew update
-          # wget for the SDK download (macos-14 ships only curl by default).
+          # wget for the SDK download (the macOS runners ship only curl).
           brew install ninja create-dmg wget
           cmake --version
           ninja --version
