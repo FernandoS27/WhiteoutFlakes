@@ -58,8 +58,6 @@ public:
         DocumentState& state = frame.state;
         state.restorePlaying = !playback_.IsPaused();
         playback_.SetPaused(true);
-        if (frame.actor)
-            frame.actor->holdClothDeform = true;
         if (state.edit) {
             edit::EditSession& session = *state.edit;
             const u32 primary = session.Selection().Primary();
@@ -73,8 +71,6 @@ public:
     /// The stage stops with the workspace; the model plays again, and the
     /// rebuild that follows catches it up with every edit made there (§2.3).
     void Leave(HostFrame& frame) override {
-        if (frame.actor)
-            frame.actor->holdClothDeform = false;
         if (frame.state.restorePlaying)
             playback_.SetPaused(false);
     }

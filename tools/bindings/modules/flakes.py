@@ -54,4 +54,7 @@ CONFIG = ModuleConfig(
     # every transitively-included type from the WhiteoutLib headers that
     # `types.h` re-exports.
     auto_bind=False,
+    # The renderer's enums are settings and states, not values read from a
+    # file, so they stay closed: Rust gets a plain `enum` for each.
+    closed_enums=True,
 )

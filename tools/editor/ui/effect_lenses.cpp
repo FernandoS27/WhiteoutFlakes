@@ -24,7 +24,7 @@
 #include "renderer/scene_overlay.h"
 #include "ui/effect_stage.h"
 #include "ui/form_kit.h"
-#include "ui/node_panel.h"
+#include "ui/services/node_panel.h"
 #include "ui/ui_context.h"
 
 #include <algorithm>

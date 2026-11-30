@@ -17,18 +17,18 @@
 // `CombineOf` into the session's one `PhysicsSelection`.
 //
 // The renderer's own physics overlay draws actor data, and the edit actor is
-// a `toMdx` one that carries none, so this one reads the WEM buffer. Built
-// after the node overlay, which clears the scene overlay every frame.
+// a `toMdx` one that carries none, so this one reads the WEM buffer, onto the
+// scene's lines, which the frame clears before the views (ui/viewer_frame.cpp).
 // ============================================================================
 
 #include "camera_project.h"
-#include "edit/physics_handles.h"
 #include "edit/physics_create.h"
 #include "edit/physics_edits.h"
+#include "edit/physics_handles.h"
 #include "edit/physics_wire.h"
 #include "ui/drag_select.h"
-#include "ui/physics_cloth_tool.h"
 #include "ui/physics_create_tool.h"
+#include "ui/services/physics_cloth_tool.h"
 #include "whiteout/flakes/types.h"
 
 #include <imgui.h>

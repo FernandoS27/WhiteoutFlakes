@@ -9,7 +9,7 @@
 // This half is the arithmetic, and it is device-free: which types exist and
 // under which category, the steps each takes, the node each starts as, and
 // what a pointer ray means to each step. The clicks, the drawing and the
-// journal are the viewport's (ui/node_create_tool.h), so node_create_test
+// journal are the viewport's (ui/services/node_create_tool.h), so node_create_test
 // drives exactly what a click does.
 //
 // Every value here is in the DOCUMENT's space. A ray arrives there already;

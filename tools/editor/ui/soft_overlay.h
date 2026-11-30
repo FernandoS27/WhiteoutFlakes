@@ -28,7 +28,7 @@
 
 #include "camera_project.h"
 #include "edit/physics_edits.h"
-#include "ui/physics_cloth_tool.h"
+#include "ui/services/physics_cloth_tool.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/physics/soft_region.h>

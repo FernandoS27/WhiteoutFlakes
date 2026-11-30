@@ -2907,6 +2907,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/viewport_profile.cpp
     # The UI: the frame and its panels, and the widgets they share.
     tools/editor/ui/viewer_ui.cpp
+    tools/editor/ui/viewer_frame.cpp
     # The keys of each workspace, as ViewerUI::HandleShortcuts calls them.
     tools/editor/ui/effect_keys.cpp
     tools/editor/ui/material_keys.cpp
@@ -2916,7 +2917,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/workshop_keys.cpp
     tools/editor/ui/mesh_keys.cpp
     tools/editor/ui/uv_keys.cpp
-    tools/editor/ui/normals_keys.cpp
+    tools/editor/ui/workspaces/normals/normals_keys.cpp
     tools/editor/ui/skin_keys.cpp
     tools/editor/ui/menu_bar.cpp
     # The command keys, and Preferences ▸ Hotkeys that rebinds them.
@@ -2956,14 +2957,14 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/workspace_layout.cpp
     # The Nodes workspace: the markers and picking over the viewport, Create's
     # clicks in it, the right-edge inspector, and Select from List.
-    tools/editor/ui/node_overlay.cpp
-    tools/editor/ui/node_create_tool.cpp
-    tools/editor/ui/node_panel.cpp
-    tools/editor/ui/node_payload_forms.cpp
-    tools/editor/ui/node_facefx_form.cpp
-    tools/editor/ui/node_event_form.cpp
-    tools/editor/ui/node_visibility_guide.cpp
-    tools/editor/ui/node_constraints.cpp
+    tools/editor/ui/services/node_overlay.cpp
+    tools/editor/ui/services/node_create_tool.cpp
+    tools/editor/ui/services/node_panel.cpp
+    tools/editor/ui/services/node_payload_forms.cpp
+    tools/editor/ui/services/node_facefx_form.cpp
+    tools/editor/ui/services/node_event_form.cpp
+    tools/editor/ui/services/node_visibility_guide.cpp
+    tools/editor/ui/services/node_constraints.cpp
     tools/editor/ui/material_panel.cpp
     tools/editor/ui/material_forms.cpp
     tools/editor/ui/material_forms_layer.cpp
@@ -2992,13 +2993,13 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/effect_strip.cpp
     tools/editor/ui/material_preview_pool.cpp
     tools/editor/ui/node_glyphs.cpp
-    tools/editor/ui/node_list_window.cpp
+    tools/editor/ui/services/node_list_window.cpp
     tools/editor/ui/node_filter_bar.cpp
     # The node wheel (EDIT_MODE_WHEEL_PLAN.md): the quick right click, its two
     # rings, and the commands they run.
-    tools/editor/ui/node_wheel.cpp
+    tools/editor/ui/services/node_wheel.cpp
     # Paste in Nodes: what it asks about another model's materials first.
-    tools/editor/ui/node_paste_dialog.cpp
+    tools/editor/ui/services/node_paste_dialog.cpp
     # The Mesh wheel: the same click over the Mesh workspace, holding the level's
     # own tools (EDIT_MODE_MODELLING_DESIGN.md §5.7).
     tools/editor/ui/mesh_wheel.cpp
@@ -3007,35 +3008,35 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/wheel_popup.cpp
     # The caddy: a tool's controls at the tool, and the rows the Mesh panel
     # draws with them (EDIT_MODE_MODELLING_UX_DESIGN.md §3).
-    tools/editor/ui/boolean_tool.cpp
+    tools/editor/ui/services/boolean_tool.cpp
     tools/editor/ui/tool_caddy.cpp
     # The Animations workspace: the timeline under the view, its (empty)
     # right-edge panel, and Sequences.
     tools/editor/ui/animation_timeline.cpp
-    tools/editor/ui/key_properties.cpp
+    tools/editor/ui/services/key_properties.cpp
     tools/editor/ui/track_controls.cpp
-    tools/editor/ui/curve_editor.cpp
-    tools/editor/ui/curve_tree.cpp
-    tools/editor/ui/curve_window.cpp
-    tools/editor/ui/curve_window_sample.cpp
-    tools/editor/ui/curve_window_gestures.cpp
-    tools/editor/ui/curve_window_bars.cpp
+    tools/editor/ui/services/curve_editor.cpp
+    tools/editor/ui/services/curve_tree.cpp
+    tools/editor/ui/services/curve_window.cpp
+    tools/editor/ui/services/curve_window_sample.cpp
+    tools/editor/ui/services/curve_window_gestures.cpp
+    tools/editor/ui/services/curve_window_bars.cpp
     tools/editor/ui/animation_panel.cpp
-    tools/editor/ui/animation_manager.cpp
+    tools/editor/ui/services/animation_manager.cpp
     # The Mesh workspace: picking and the view's hidden set, its right-edge
     # panel, and the tint a colour drag shows before it rebuilds.
-    tools/editor/ui/mesh_overlay.cpp
+    tools/editor/ui/services/mesh_overlay.cpp
     # ... and its element levels' view half.
     tools/editor/ui/drag_select.cpp
     tools/editor/ui/select_glyphs.cpp
-    tools/editor/ui/element_overlay.cpp
+    tools/editor/ui/services/element_overlay.cpp
     tools/editor/ui/mesh_panel.cpp
     tools/editor/ui/skin_panel.cpp
     tools/editor/ui/skin_overlay.cpp
     tools/editor/ui/bone_picker.cpp
     tools/editor/ui/skin_wheel.cpp
     tools/editor/ui/pose_strip.cpp
-    tools/editor/ui/transform_bar.cpp
+    tools/editor/ui/services/transform_bar.cpp
     tools/editor/ui/profile_panel.cpp
     tools/editor/ui/workshop_panel.cpp
     tools/editor/ui/pose_stage_editor.cpp
@@ -3067,10 +3068,10 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/merge_preview.cpp
     tools/editor/ui/layer_strip.cpp
     # The UV workspace: its 3D view, its window, its panel and its wheel.
-    tools/editor/ui/normals_overlay.cpp
-    tools/editor/ui/normals_panel.cpp
-    tools/editor/ui/normals_ribbon.cpp
-    tools/editor/ui/normals_wheel.cpp
+    tools/editor/ui/workspaces/normals/normals_overlay.cpp
+    tools/editor/ui/workspaces/normals/normals_panel.cpp
+    tools/editor/ui/workspaces/normals/normals_ribbon.cpp
+    tools/editor/ui/workspaces/normals/normals_wheel.cpp
     tools/editor/ui/uv_overlay.cpp
     tools/editor/ui/uv_projector_tool.cpp
     tools/editor/ui/uv_window.cpp
@@ -3084,7 +3085,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/uv_wheel.cpp
     tools/editor/ui/uv_ribbon.cpp
     tools/editor/ui/physics_cloth_panel.cpp
-    tools/editor/ui/physics_cloth_tool.cpp
+    tools/editor/ui/services/physics_cloth_tool.cpp
     tools/editor/ui/physics_create_tool.cpp
     tools/editor/ui/physics_list_window.cpp
     tools/editor/ui/physics_inspector.cpp
@@ -3148,7 +3149,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # and the game follow read this one table.
     tools/editor/documents/model_formats.cpp
     tools/editor/ui/file_dialogs.cpp
-    tools/editor/ui/create_key_dialog.cpp
+    tools/editor/ui/services/create_key_dialog.cpp
     # Shared host utilities live in tools/common (used by the Max plugin too).
     tools/common/cubeb_sound_emitter.cpp
     tools/common/audio_decode.cpp

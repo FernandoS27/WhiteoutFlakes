@@ -31,7 +31,7 @@ enforce tools/editor/ui/effect_keys.cpp
 enforce tools/editor/ui/material_keys.cpp
 enforce tools/editor/ui/mesh_keys.cpp
 enforce tools/editor/ui/node_keys.cpp
-enforce tools/editor/ui/normals_keys.cpp
+enforce tools/editor/ui/workspaces/normals/normals_keys.cpp
 enforce tools/editor/ui/physics_keys.cpp
 enforce tools/editor/ui/skin_keys.cpp
 enforce tools/editor/ui/uv_keys.cpp
@@ -63,21 +63,21 @@ enforce tools/editor/ui/physics_inspector_joint.cpp
 enforce tools/editor/ui/soft_editor.cpp
 enforce tools/editor/ui/soft_effect_forms.cpp
 enforce tools/editor/ui/soft_widgets.h
-enforce tools/editor/ui/node_payload_forms.cpp
-enforce tools/editor/ui/node_fields.h
-enforce tools/editor/ui/node_facefx_form.cpp
-enforce tools/editor/ui/node_event_form.cpp
-enforce tools/editor/ui/node_visibility_guide.cpp
+enforce tools/editor/ui/services/node_payload_forms.cpp
+enforce tools/editor/ui/services/node_fields.h
+enforce tools/editor/ui/services/node_facefx_form.cpp
+enforce tools/editor/ui/services/node_event_form.cpp
+enforce tools/editor/ui/services/node_visibility_guide.cpp
 enforce tools/editor/ui/material_forms.cpp
 enforce tools/editor/ui/material_forms_layer.cpp
 enforce tools/editor/ui/material_forms_sets.cpp
 enforce tools/editor/ui/material_forms_texture.cpp
 enforce tools/editor/ui/material_forms_shared.h
-enforce tools/editor/ui/curve_window.cpp
-enforce tools/editor/ui/curve_window_bars.cpp
-enforce tools/editor/ui/curve_window_gestures.cpp
-enforce tools/editor/ui/curve_window_sample.cpp
-enforce tools/editor/ui/curve_window_shared.h
+enforce tools/editor/ui/services/curve_window.cpp
+enforce tools/editor/ui/services/curve_window_bars.cpp
+enforce tools/editor/ui/services/curve_window_gestures.cpp
+enforce tools/editor/ui/services/curve_window_sample.cpp
+enforce tools/editor/ui/services/curve_window_shared.h
 # M6 (section 4.6): the commands and the edit libraries, a file a family. Ceilings: the parts
 # of soft_edits.cpp, element_edits.cpp and skin_edits.cpp that §4.6 does not name stay, and
 # edit_session.cpp waits for the session split.
@@ -134,6 +134,12 @@ enforce tools/editor/edit/uv_edits_shared.h
 enforce tools/editor/edit/uv_edits_solve.cpp
 enforce tools/editor/edit/uv_edits_unwrap.cpp
 enforce tools/editor/edit/uv_projector.cpp
+# W2 (section 5.2): the frame a phase at a time and what each phase is handed (W2a, W2b),
+# what a workspace is to the shell (W2c), and each workspace's folder as it is made (W2d).
+# ui/services/ is moved as it was; W2f enforces it with the rest of ui/.
+enforce tools/editor/ui/viewer_frame.cpp
+enforce tools/editor/ui/ui_frame.h
+enforce tools/editor/ui/workspaces/
 
 # ---- files over 900 lines ------------------------------------------------------
 file include/whiteout/flakes/model_types.h 1651
@@ -236,23 +242,23 @@ file tools/editor/harness/shots/shots_workshop.cpp 979
 file tools/editor/mcp/tool_defs_edit.cpp 1032
 file tools/editor/mcp/tools_edit.cpp 1310
 file tools/editor/mcp/tools_read.cpp 1283
-file tools/editor/ui/animation_manager.cpp 1064
+file tools/editor/ui/services/animation_manager.cpp 1064
 file tools/editor/ui/animation_panel.cpp 931
 file tools/editor/ui/animation_timeline.cpp 1973
-file tools/editor/ui/curve_tree.cpp 941
+file tools/editor/ui/services/curve_tree.cpp 941
 file tools/editor/ui/effect_aids.cpp 1489
 file tools/editor/ui/effect_overlay.cpp 2064
 file tools/editor/ui/effect_stage.cpp 975
-file tools/editor/ui/element_overlay.cpp 5670
-file tools/editor/ui/element_overlay.h 998
+file tools/editor/ui/services/element_overlay.cpp 5670
+file tools/editor/ui/services/element_overlay.h 998
 file tools/editor/ui/export_dialogs.cpp 1663
 file tools/editor/ui/fracture_editor.cpp 1166
 file tools/editor/ui/material_forms_sc2.cpp 1363
 file tools/editor/ui/material_panel.cpp 1146
 file tools/editor/ui/mesh_panel.cpp 1485
-file tools/editor/ui/node_overlay.cpp 3335
-file tools/editor/ui/node_panel.cpp 1572
-file tools/editor/ui/node_payload_forms.cpp 1950
+file tools/editor/ui/services/node_overlay.cpp 3335
+file tools/editor/ui/services/node_panel.cpp 1572
+file tools/editor/ui/services/node_payload_forms.cpp 1950
 file tools/editor/ui/physics_overlay.cpp 1779
 file tools/editor/ui/physics_ribbon.cpp 1130
 file tools/editor/ui/physics_timeline.cpp 1664
@@ -344,7 +350,7 @@ item tools/editor/harness/shots/shots_workshop.cpp ViewerUI::OpenWorkshopForShot
 item tools/editor/harness/ui_shot.cpp RunUiShot 353
 item tools/editor/mcp/tools_read.cpp RunRender 385
 item tools/editor/ui/animation_timeline.cpp AnimationTimeline::BuildControls 267
-item tools/editor/ui/curve_window.cpp CurveWindow::BuildGraph 385
+item tools/editor/ui/services/curve_window.cpp CurveWindow::BuildGraph 385
 item tools/editor/ui/effect_life_panel.cpp EffectAids::BuildSc2Life 325
 item tools/editor/ui/effect_overlay.cpp EffectOverlay::Build 270
 item tools/editor/ui/effect_overlay.cpp EffectOverlay::RunHandles 454
@@ -352,13 +358,13 @@ item tools/editor/ui/effect_overlay.cpp EffectOverlay::Solve 444
 item tools/editor/ui/effect_overlay_ribbon_sc2.cpp EffectOverlay::BuildSc2Trail 533
 item tools/editor/ui/effect_overlay_sc2.cpp EffectOverlay::BuildSc2Particle 328
 item tools/editor/ui/effect_overlay_spline_sc2.cpp EffectOverlay::BuildSc2Spline 257
-item tools/editor/ui/element_overlay.cpp ElementOverlay::Build 356
-item tools/editor/ui/element_overlay.cpp ElementOverlay::RunTransform 272
+item tools/editor/ui/services/element_overlay.cpp ElementOverlay::Build 356
+item tools/editor/ui/services/element_overlay.cpp ElementOverlay::RunTransform 272
 item tools/editor/ui/material_forms_layer.cpp MaterialPanel::BuildLayerForm 269
 item tools/editor/ui/merge_animations_tab.cpp SceneMergeWindow::BuildAnimations 257
-item tools/editor/ui/node_overlay.cpp NodeOverlay::Build 256
-item tools/editor/ui/node_overlay.cpp NodeOverlay::Interact 426
-item tools/editor/ui/node_panel.cpp NodeInspector::BuildReposeTab 427
+item tools/editor/ui/services/node_overlay.cpp NodeOverlay::Build 256
+item tools/editor/ui/services/node_overlay.cpp NodeOverlay::Interact 426
+item tools/editor/ui/services/node_panel.cpp NodeInspector::BuildReposeTab 427
 item tools/editor/ui/physics_inspector_joint.cpp PhysicsInspector::BuildJoint 348
 item tools/editor/ui/physics_overlay.cpp PhysicsOverlay::Draw 293
 item tools/editor/ui/physics_timeline.cpp PhysicsTimeline::BuildLanes 254
@@ -503,22 +509,22 @@ census tools/editor/harness/ui_shot.cpp ForShot 8
 census tools/editor/mcp/tools_read.cpp dynamic_cast 1
 census tools/editor/session/storage_session.cpp WDX_ENABLE_ 5
 census tools/editor/ui/animation_keys.cpp Workspace:: 2
-census tools/editor/ui/animation_manager.cpp Workspace:: 2
-census tools/editor/ui/animation_manager.cpp ForShot 2
-census tools/editor/ui/animation_manager.h ForShot 3
+census tools/editor/ui/services/animation_manager.cpp Workspace:: 2
+census tools/editor/ui/services/animation_manager.cpp ForShot 2
+census tools/editor/ui/services/animation_manager.h ForShot 3
 census tools/editor/ui/animation_panel.cpp Workspace:: 2
 census tools/editor/ui/animation_timeline.cpp Workspace:: 1
 census tools/editor/ui/animation_timeline.cpp ForShot 2
 census tools/editor/ui/animation_timeline.h ForShot 2
 census tools/editor/ui/auto_camera.cpp Workspace:: 2
-census tools/editor/ui/boolean_tool.cpp ToolId:: 1
-census tools/editor/ui/create_key_dialog.cpp Workspace:: 1
-census tools/editor/ui/create_key_dialog.cpp ForShot 1
-census tools/editor/ui/create_key_dialog.h ForShot 2
-census tools/editor/ui/curve_editor.cpp Workspace:: 3
-census tools/editor/ui/curve_tree.h ForShot 1
-census tools/editor/ui/curve_window.cpp ForShot 3
-census tools/editor/ui/curve_window.h ForShot 5
+census tools/editor/ui/services/boolean_tool.cpp ToolId:: 1
+census tools/editor/ui/services/create_key_dialog.cpp Workspace:: 1
+census tools/editor/ui/services/create_key_dialog.cpp ForShot 1
+census tools/editor/ui/services/create_key_dialog.h ForShot 2
+census tools/editor/ui/services/curve_editor.cpp Workspace:: 3
+census tools/editor/ui/services/curve_tree.h ForShot 1
+census tools/editor/ui/services/curve_window.cpp ForShot 3
+census tools/editor/ui/services/curve_window.h ForShot 5
 census tools/editor/ui/effect_aids.h ForShot 2
 census tools/editor/ui/effect_keys.cpp Workspace:: 1
 census tools/editor/ui/effect_overlay.cpp Workspace:: 3
@@ -529,11 +535,11 @@ census tools/editor/ui/effect_stage.cpp ForShot 1
 census tools/editor/ui/effect_stage.cpp dynamic_cast 1
 census tools/editor/ui/effect_stage.h ForShot 1
 census tools/editor/ui/effect_strip.cpp Workspace:: 1
-census tools/editor/ui/element_overlay.cpp Workspace:: 6
-census tools/editor/ui/element_overlay.cpp ToolId:: 222
-census tools/editor/ui/element_overlay.cpp ForShot 9
-census tools/editor/ui/element_overlay.h ToolId:: 7
-census tools/editor/ui/element_overlay.h ForShot 23
+census tools/editor/ui/services/element_overlay.cpp Workspace:: 6
+census tools/editor/ui/services/element_overlay.cpp ToolId:: 222
+census tools/editor/ui/services/element_overlay.cpp ForShot 9
+census tools/editor/ui/services/element_overlay.h ToolId:: 7
+census tools/editor/ui/services/element_overlay.h ForShot 23
 census tools/editor/ui/export_dialogs.cpp ForShot 1
 census tools/editor/ui/export_dialogs.h ForShot 1
 census tools/editor/ui/extents_overlay.cpp Workspace:: 1
@@ -542,7 +548,7 @@ census tools/editor/ui/fracture_overlay.cpp Workspace:: 1
 census tools/editor/ui/fracture_overlay.cpp WorkshopState::Tool:: 1
 census tools/editor/ui/interface_window.cpp Workspace:: 11
 census tools/editor/ui/interface_window.h ForShot 1
-census tools/editor/ui/key_properties.cpp Workspace:: 1
+census tools/editor/ui/services/key_properties.cpp Workspace:: 1
 census tools/editor/ui/layer_strip.cpp Workspace:: 1
 census tools/editor/ui/layer_strip.cpp WorkshopState::Tool:: 1
 census tools/editor/ui/layer_strip.h ForShot 1
@@ -554,8 +560,8 @@ census tools/editor/ui/material_panel.h ForShot 5
 census tools/editor/ui/mcp_approval.h WDX_ENABLE_ 1
 census tools/editor/ui/menu_bar.cpp Workspace:: 2
 census tools/editor/ui/mesh_keys.cpp Workspace:: 2
-census tools/editor/ui/mesh_overlay.cpp Workspace:: 3
-census tools/editor/ui/mesh_overlay.h ForShot 2
+census tools/editor/ui/services/mesh_overlay.cpp Workspace:: 3
+census tools/editor/ui/services/mesh_overlay.h ForShot 2
 census tools/editor/ui/mesh_panel.cpp Workspace:: 4
 census tools/editor/ui/mesh_panel.cpp ToolId:: 14
 census tools/editor/ui/mesh_panel.cpp ForShot 1
@@ -564,23 +570,23 @@ census tools/editor/ui/mesh_wheel.cpp Workspace:: 1
 census tools/editor/ui/mesh_wheel.h ForShot 2
 census tools/editor/ui/new_model_dialog.cpp ForShot 1
 census tools/editor/ui/new_model_dialog.h ForShot 1
-census tools/editor/ui/node_fields.h Workspace:: 2
+census tools/editor/ui/services/node_fields.h Workspace:: 2
 census tools/editor/ui/node_keys.cpp Workspace:: 7
-census tools/editor/ui/node_list_window.cpp Workspace:: 2
-census tools/editor/ui/node_list_window.h ForShot 2
-census tools/editor/ui/node_overlay.cpp Workspace:: 10
-census tools/editor/ui/node_overlay.cpp WorkshopState::Tool:: 1
-census tools/editor/ui/node_panel.cpp Workspace:: 3
-census tools/editor/ui/node_panel.h ForShot 6
-census tools/editor/ui/node_paste_dialog.cpp Workspace:: 1
-census tools/editor/ui/node_payload_forms.cpp Workspace:: 1
-census tools/editor/ui/node_wheel.cpp Workspace:: 3
-census tools/editor/ui/node_wheel.h ForShot 2
-census tools/editor/ui/normals_keys.cpp Workspace:: 1
-census tools/editor/ui/normals_overlay.cpp Workspace:: 1
-census tools/editor/ui/normals_panel.cpp Workspace:: 2
-census tools/editor/ui/normals_panel.h ForShot 1
-census tools/editor/ui/normals_wheel.h ForShot 2
+census tools/editor/ui/services/node_list_window.cpp Workspace:: 2
+census tools/editor/ui/services/node_list_window.h ForShot 2
+census tools/editor/ui/services/node_overlay.cpp Workspace:: 10
+census tools/editor/ui/services/node_overlay.cpp WorkshopState::Tool:: 1
+census tools/editor/ui/services/node_panel.cpp Workspace:: 3
+census tools/editor/ui/services/node_panel.h ForShot 6
+census tools/editor/ui/services/node_paste_dialog.cpp Workspace:: 1
+census tools/editor/ui/services/node_payload_forms.cpp Workspace:: 1
+census tools/editor/ui/services/node_wheel.cpp Workspace:: 3
+census tools/editor/ui/services/node_wheel.h ForShot 2
+census tools/editor/ui/workspaces/normals/normals_keys.cpp Workspace:: 1
+census tools/editor/ui/workspaces/normals/normals_overlay.cpp Workspace:: 1
+census tools/editor/ui/workspaces/normals/normals_panel.cpp Workspace:: 2
+census tools/editor/ui/workspaces/normals/normals_panel.h ForShot 1
+census tools/editor/ui/workspaces/normals/normals_wheel.h ForShot 2
 census tools/editor/ui/open_dialog.cpp ForShot 1
 census tools/editor/ui/open_dialog.h ForShot 1
 census tools/editor/ui/physics_keys.cpp Workspace:: 1
@@ -625,8 +631,9 @@ census tools/editor/ui/switch_bar.cpp WorkshopState::Tool:: 2
 census tools/editor/ui/switch_bar.h ForShot 2
 census tools/editor/ui/tool_caddy.cpp ToolId:: 1
 census tools/editor/ui/tool_caddy.h ToolId:: 3
-census tools/editor/ui/transform_bar.cpp Workspace:: 2
+census tools/editor/ui/services/transform_bar.cpp Workspace:: 2
 census tools/editor/ui/tvanim_window.cpp Workspace:: 1
+census tools/editor/ui/ui_frame.h Workspace:: 1
 census tools/editor/ui/ui_layout.cpp Workspace:: 11
 census tools/editor/ui/ui_layout.cpp WorkshopState::Tool:: 2
 census tools/editor/ui/uv_keys.cpp Workspace:: 1

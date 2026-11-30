@@ -1,0 +1,85 @@
+#pragma once
+
+// ============================================================================
+// What ViewerUI asks of a workspace (MAINTAINABILITY_REDESIGN.md §4.2): the
+// panels, overlays, wheel and strips that are its alone, and its keys, behind
+// one interface, called in the frame's order (ui/viewer_frame.cpp). What two
+// or more workspaces use is a service (ui/services/), which the shell owns and
+// hands to each workspace that uses it when it is made. A workspace with
+// nothing of its own is this base class.
+// ============================================================================
+
+#include "documents/workspace.h"
+#include "ui/ui_context.h"
+#include "whiteout/flakes/types.h"
+
+struct ImGuiIO;
+
+namespace whiteout::flakes {
+
+struct DocumentState;
+struct ShortcutFrame;
+struct UiFrame;
+struct ViewFrame;
+
+class WorkspaceUi {
+public:
+    explicit WorkspaceUi(Workspace workspace) : workspace_(workspace) {}
+    virtual ~WorkspaceUi() = default;
+    WorkspaceUi(const WorkspaceUi&) = delete;
+    WorkspaceUi& operator=(const WorkspaceUi&) = delete;
+
+    Workspace Id() const {
+        return workspace_;
+    }
+
+    // ---- The frame, in its order ----
+    /// Before the shell's guard on the keys: a held mode, a drag's Cancel.
+    /// True when it took the frame's keys.
+    virtual bool HeldKeys(const DocumentState&, const ImGuiIO&) {
+        return false;
+    }
+    /// Its keys (ui/<name>_keys.cpp); true when one ran.
+    virtual bool Keys(const ShortcutFrame&) {
+        return false;
+    }
+    virtual void Ribbon(UiFrame&) {}
+    /// Its docked panels, strips and timelines.
+    virtual void Panels(UiFrame&) {}
+    /// What steers the camera after the view's bar: Auto Camera.
+    virtual void SteerCamera(UiFrame&) {}
+    /// Its floating windows, among the shell's, before the tray.
+    virtual void Windows(UiFrame&) {}
+    /// Its overlays, then its wheel.
+    virtual void View(ViewFrame&) {}
+    /// Every frame it is not the one shown: what its views published goes.
+    virtual void StandDown(UiFrame&) {}
+
+    // ---- Asked by the shell ----
+    virtual bool WantsMouse() const {
+        return false;
+    }
+    virtual bool WantsScroll() const {
+        return false;
+    }
+    /// Esc, after the tool in hand; true when it put something down.
+    virtual bool Cancel() {
+        return false;
+    }
+    /// Before Undo, Redo or a save: a live edit lands first.
+    virtual void SettleLive() {}
+    /// Last frame's go-to: show the object in its panel.
+    virtual void Show(const UiContext::GoToRequest&) {}
+    /// After the frame's draw data, before the main pass: true when it changed
+    /// the active scene, which the host publishes again.
+    virtual bool RenderOffscreen(f32) {
+        return false;
+    }
+    /// What it holds on the device, freed while the device is alive.
+    virtual void Shutdown() {}
+
+private:
+    Workspace workspace_;
+};
+
+} // namespace whiteout::flakes

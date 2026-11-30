@@ -17,8 +17,8 @@
 #include "edit/tvanim_state.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
-#include "ui/curve_tree.h"
-#include "ui/curve_window.h"
+#include "ui/services/curve_tree.h"
+#include "ui/services/curve_window.h"
 #include "ui/ui_metrics.h"
 
 #include <imgui.h>

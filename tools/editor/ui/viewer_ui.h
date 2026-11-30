@@ -8,37 +8,29 @@
 
 #include "capture/export_window.h"
 #include "ui/about_window.h"
-#include "ui/animation_manager.h"
+#include "ui/animation_panel.h"
+#include "ui/animation_timeline.h"
+#include "ui/animation_window.h"
+#include "ui/auto_camera.h"
 #include "ui/effect_overlay.h"
 #include "ui/effect_panel.h"
 #include "ui/effect_ribbon.h"
 #include "ui/effect_stage.h"
 #include "ui/effect_strip.h"
-#include "ui/animation_panel.h"
-#include "ui/animation_timeline.h"
-#include "ui/layer_strip.h"
-#include "ui/soft_strip.h"
-#include "ui/curve_editor.h"
-#include "ui/element_overlay.h"
-#include "ui/key_properties.h"
-#include "ui/animation_window.h"
 #include "ui/export_dialogs.h"
+#include "ui/extents_overlay.h"
+#include "ui/fracture_overlay.h"
+#include "ui/game_stage_preview_overlay.h"
 #include "ui/hotkeys_window.h"
 #include "ui/interface_window.h"
-#include "ui/mouse_window.h"
-#include "ui/themes_window.h"
+#include "ui/layer_strip.h"
 #include "ui/material_panel.h"
 #include "ui/menu_bar.h"
-#include "ui/mesh_overlay.h"
-#include "ui/new_model_dialog.h"
-#include "ui/skin_overlay.h"
 #include "ui/mesh_panel.h"
-#include "ui/pose_strip.h"
-#include "ui/transform_bar.h"
-#include "ui/profile_panel.h"
-#include "ui/workshop_panel.h"
-#include "ui/skin_panel.h"
-#include "ui/node_list_window.h"
+#include "ui/mesh_wheel.h"
+#include "ui/mouse_window.h"
+#include "ui/new_model_dialog.h"
+#include "ui/open_dialog.h"
 #include "ui/physics_list_window.h"
 #include "ui/physics_overlay.h"
 #include "ui/physics_panel.h"
@@ -47,37 +39,49 @@
 #include "ui/physics_timeline.h"
 #include "ui/physics_wheel.h"
 #include "ui/portrait_overlay.h"
-#include "ui/auto_camera.h"
-#include "ui/extents_overlay.h"
-#include "ui/game_stage_preview_overlay.h"
-#include "ui/fracture_overlay.h"
-#include "ui/soft_overlay.h"
+#include "ui/pose_strip.h"
+#include "ui/profile_panel.h"
+#include "ui/ribbon.h"
 #include "ui/scene_merge_overlay.h"
 #include "ui/scene_merge_window.h"
-#include "ui/node_overlay.h"
-#include "ui/create_key_dialog.h"
-#include "ui/node_paste_dialog.h"
-#include "ui/mesh_wheel.h"
-#include "ui/switch_bar.h"
-#include "ui/node_wheel.h"
-#include "ui/skin_wheel.h"
-#include "ui/node_panel.h"
-#include "ui/open_dialog.h"
+#include "ui/services/animation_manager.h"
+#include "ui/services/create_key_dialog.h"
+#include "ui/services/curve_editor.h"
+#include "ui/services/element_overlay.h"
+#include "ui/services/key_properties.h"
+#include "ui/services/mesh_overlay.h"
+#include "ui/services/node_list_window.h"
+#include "ui/services/node_overlay.h"
+#include "ui/services/node_panel.h"
+#include "ui/services/node_paste_dialog.h"
+#include "ui/services/node_wheel.h"
+#include "ui/services/transform_bar.h"
 #include "ui/settings_window.h"
-#include "ui/ribbon.h"
+#include "ui/skin_overlay.h"
+#include "ui/skin_panel.h"
+#include "ui/skin_wheel.h"
+#include "ui/soft_overlay.h"
+#include "ui/soft_strip.h"
+#include "ui/switch_bar.h"
+#include "ui/themes_window.h"
+#include "ui/tvanim_window.h"
 #include "ui/ui_context.h"
-#include "ui/normals_overlay.h"
-#include "ui/normals_panel.h"
-#include "ui/normals_ribbon.h"
-#include "ui/normals_wheel.h"
+#include "ui/ui_frame.h"
 #include "ui/uv_overlay.h"
 #include "ui/uv_panel.h"
 #include "ui/uv_ribbon.h"
 #include "ui/uv_wheel.h"
-#include "ui/tvanim_window.h"
 #include "ui/uv_window.h"
 #include "ui/viewport_menu.h"
+#include "ui/workshop_panel.h"
+#include "ui/workspaces/normals/normals_overlay.h"
+#include "ui/workspaces/normals/normals_panel.h"
+#include "ui/workspaces/normals/normals_ribbon.h"
+#include "ui/workspaces/normals/normals_wheel.h"
+#include "ui/workspaces/workspace_ui.h"
 
+#include <array>
+#include <memory>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -202,6 +206,17 @@ public:
     }
 
 private:
+    /// `BuildFrame`'s phases (ui/viewer_frame.cpp), called in this order;
+    /// between the first two are the keys, `HandleShortcuts`.
+    void BuildChrome(UiFrame& frame);
+    void BuildRibbonAndTabs(UiFrame& frame);
+    void BuildPanels(UiFrame& frame);
+    void BuildViewBar(UiFrame& frame);
+    void BuildWindows(UiFrame& frame);
+    ViewFrame BuildViewFrame(UiFrame& frame);
+    void BuildViews(ViewFrame& viewFrame);
+    void BuildModals(UiFrame& frame);
+    void FinishFrame(UiFrame& frame);
     /// A host-side widget the renderer has no notion of (imgui_viewcube.h),
     /// offset below the ribbon and, with documents open, the tab strip.
     void BuildViewCube();
@@ -435,6 +450,9 @@ private:
     EffectStrip effectStrip_;
     /// Last: it hosts the menus and drives every panel above it.
     Ribbon ribbon_;
+    /// A workspace's own panels, views and keys, in the enum's order. Made in
+    /// the constructor, the one place that names every workspace.
+    std::array<std::unique_ptr<WorkspaceUi>, kWorkspaceCount> workspaces_;
     /// Whether the KEY is what turned focus mode on, so releasing it turns off
     /// only what it turned on — the viewport menu latches the same bit, and a
     /// latch has to outlive a stray press of `Q` (§6).

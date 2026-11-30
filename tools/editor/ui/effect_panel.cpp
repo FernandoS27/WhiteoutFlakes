@@ -16,7 +16,7 @@
 #include "ui/effect_stage.h"
 #include "ui/form_kit.h"
 #include "ui/node_glyphs.h"
-#include "ui/node_panel.h"
+#include "ui/services/node_panel.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"

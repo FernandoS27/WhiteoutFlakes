@@ -16,10 +16,10 @@
 #include "imgui_palette.h"
 #include "localization.h"
 #include "ui/form_kit.h"
-#include "ui/normals_overlay.h"
 #include "ui/theme_ink.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
+#include "ui/workspaces/normals/normals_overlay.h"
 
 #include <imgui.h>
 

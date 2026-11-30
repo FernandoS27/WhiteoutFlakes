@@ -20,7 +20,7 @@
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "renderer/scene_overlay.h"
-#include "ui/element_overlay.h"
+#include "ui/services/element_overlay.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/wheel_popup.h"

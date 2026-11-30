@@ -224,7 +224,6 @@ void EffectOverlay::Build() {
     }
     renderer::RenderService& service = app.Service();
     renderer::SceneOverlay& overlay = service.SceneAt(scene).Overlay();
-    overlay.Clear();
     const edit::StageDocument* stage = stage_.Stage();
     const u32 effect = stage_.Effect();
     wem::NodeTree* tree = session->Nodes();

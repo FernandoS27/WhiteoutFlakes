@@ -52,8 +52,20 @@ RUST_CRATE = 'bindings/rust/whiteoutflakes'
 BACKENDS = ('c-header', 'c-source', 'rust')
 
 
+# Every exported C function with its signature; see WhiteoutLib's
+# tools/codegen/abilock.py. A removed or changed one fails generation.
+ABI_LOCK = 'tools/bindings/abi.lock'
+
+
 def _load_config(name: str):
     return importlib.import_module(f'tools.bindings.modules.{name}').CONFIG
+
+
+def _read(rel: str) -> str | None:
+    path = REPO_ROOT / rel
+    if not path.is_file():
+        return None
+    return path.read_text(encoding='utf-8').replace('\r\n', '\n')
 
 
 def _write(rel: str, text: str) -> None:
@@ -66,17 +78,15 @@ def _write(rel: str, text: str) -> None:
     print(f'  {rel} ({len(text)} bytes, {len(text.splitlines())} lines)')
 
 
-def _run(backend: str, config, module) -> None:
+def _generate(backend: str, config, module) -> tuple[str, str]:
     from tools.codegen import emit_c
 
     if backend == 'c-header':
-        _write(config.c_header_output_path, emit_c.emit_header(module))
-    elif backend == 'c-source':
-        _write(config.c_source_output_path, emit_c.emit_source(module))
-    elif backend == 'rust':
-        from tools.codegen import emit_rust
-        _write(f'{RUST_CRATE}/src/{config.name}.rs',
-               emit_rust.emit_module(module))
+        return config.c_header_output_path, emit_c.emit_header(module)
+    if backend == 'c-source':
+        return config.c_source_output_path, emit_c.emit_source(module)
+    from tools.codegen import emit_rust
+    return f'{RUST_CRATE}/src/{config.name}.rs', emit_rust.emit_module(module)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -85,6 +95,11 @@ def main(argv: list[str] | None = None) -> int:
                    help='Module under tools/bindings/modules/ (default: flakes)')
     p.add_argument('--backend', choices=BACKENDS + ('all',), default='all',
                    help='"all" runs the full Rust chain (default)')
+    p.add_argument('--check', action='store_true',
+                   help='compare with the tree instead of writing; exit 1 on a difference')
+    p.add_argument('--abi-accept', default='',
+                   help='comma-separated C symbols (or "all") whose removal or '
+                        f'signature change is accepted into {ABI_LOCK}')
     args = p.parse_args(argv)
 
     backends = BACKENDS if args.backend == 'all' else (args.backend,)
@@ -96,9 +111,36 @@ def main(argv: list[str] | None = None) -> int:
     from tools.codegen.parser import parse_module
     module = parse_module(config, REPO_ROOT)
 
+    outputs: dict[str, str] = {}
     for backend in backends:
-        print(f'== {backend} ==')
-        _run(backend, config, module)
+        rel, text = _generate(backend, config, module)
+        outputs[rel] = text
+
+    if 'c-header' in backends:
+        from tools.codegen import abilock
+        accept = {s.strip() for s in args.abi_accept.split(',') if s.strip()}
+        lock, errors = abilock.update(_read(ABI_LOCK) or '',
+                                      {config.c_header_output_path:
+                                       outputs[config.c_header_output_path]}, accept)
+        if errors:
+            for e in errors:
+                print(f'error: ABI lock: {e}', file=sys.stderr)
+            return 1
+        outputs[ABI_LOCK] = lock
+
+    if args.check:
+        differ = [rel for rel, text in outputs.items() if _read(rel) != text]
+        for rel in differ:
+            print(f'differs  {rel}')
+        if differ:
+            print('Run `python -m tools.bindings.codegen` and commit the result.')
+            return 1
+        print(f'ok: {len(outputs)} generated file(s) match the tree')
+        return 0
+
+    for rel, text in outputs.items():
+        if _read(rel) != text:
+            _write(rel, text)
     return 0
 
 

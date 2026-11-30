@@ -11,8 +11,8 @@
 #include "edit/uv_wheel_commands.h"
 #include "imgui_palette.h"
 #include "localization.h"
-#include "ui/element_overlay.h"
-#include "ui/mesh_overlay.h"
+#include "ui/services/element_overlay.h"
+#include "ui/services/mesh_overlay.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 
