@@ -1,6 +1,7 @@
-// ViewerUI's shot scenarios for the Effects workspace.
+// The Effects workspace's shot scenarios: a friend of its module, its panel and
+// the panel's aids.
 
-#include "ui/viewer_ui.h"
+#include "harness/shots/shot_host.h"
 #include "harness/shots/shot_table.h"
 #include "harness/shots/shots_common.h"
 
@@ -14,6 +15,11 @@
 #include "edit/effect_stage_doc.h"
 #include "edit/effect_view.h"
 #include "settings_ini.h"
+#include "ui/services/node_panel.h"
+#include "ui/workspaces/effects/effect_aids.h"
+#include "ui/workspaces/effects/effect_panel.h"
+#include "ui/workspaces/effects/effect_stage.h"
+#include "ui/workspaces/effects/effects_workspace.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -24,10 +30,23 @@
 namespace whiteout::flakes {
 
 namespace wem = ::whiteout::models::wem;
-using shots::ShotPlate;
 using shots::ShotShape;
 
+namespace shots {
+
+/// What EffectsWorkspace, its panel and the panel's aids name a friend.
+struct EffectsShots {
+    static bool Open(const ShotHost& host, std::string_view panel);
+    static bool AfterSettle(const ShotHost& host, std::string_view panel);
+};
+
+} // namespace shots
+
 namespace {
+
+EffectsWorkspace& EffectsOf(const shots::ShotHost& host) {
+    return static_cast<EffectsWorkspace&>(host.Module(Workspace::Effects));
+}
 
 /// X4's shots (EDIT_MODE_SC2_EFFECTS_PLAN.md X4): @p node set up so the tool
 /// has what it draws. -direction-<rule> launches by that rule from a shape that
@@ -128,296 +147,301 @@ void ShotFlight(edit::EditSession& session, u32 node, std::string_view panel, f3
 
 // The Effects workspace (EDIT_MODE_EFFECTS_PLAN.md P1 step 19): on the
 // effect WDX_EFFECT_NAME names, else the first; -empty wants a model with none.
-std::optional<bool> ViewerUI::OpenEffectsForShot(std::string_view panel) {
-    ViewerApp& app = ctx_.app;
-    if (panel.rfind("edit-effects", 0) == 0) {
-        if (!app.Edit().Enter())
-            return false;
-        app.Edit().SetWorkspace(Workspace::Effects);
-        edit::EditSession* session = app.Edit().Session();
-        if (!session)
-            return false;
-        const std::vector<u32> effects =
-            edit::EffectNodes(session->Document(), session->ModelIndex(), session->DrawnProfile());
-        if (panel == "edit-effects-empty")
-            return effects.empty();
-        if (effects.empty())
-            return false;
-        // StarCraft II's (EDIT_MODE_SC2_EFFECTS_PLAN.md §1.1 item 18): the name
-        // picks the kind -- -ribbon- a trail, -spline- a spline ribbon, -field- a
-        // force field, -copy- a PARC, else a particle system -- and the tool,
-        // from one table.
-        if (panel.rfind("edit-effects-sc2", 0) == 0) {
-            // A trailing @rollout opens that rollout of the form alone.
-            if (const usize at = panel.find('@'); at != std::string_view::npos) {
-                nodeInspector_.OpenRolloutForShot(std::string(panel.substr(at + 1)));
-                panel = panel.substr(0, at);
-            }
-            const wem::NodeTree& tree = session->Document().models[session->ModelIndex()].nodes;
-            const bool spline =
-                panel.find("-spline") != std::string::npos && panel.find("-shape-spline") == std::string::npos;
-            const bool trail = !spline && panel.find("-ribbon") != std::string::npos;
-            const bool field = panel.find("-field") != std::string::npos;
-            const bool copy = panel.find("-copy") != std::string::npos;
-            // A ribbon that shows what the shot is of (X8b, X8c): a yaw or
-            // pitch wave, noise, a wave under four segments a cycle.
-            const auto shows = [&](const wem::Sc2RibbonEmitterPayload& r) {
-                const bool lengthEnded = r.cullMethod == wem::Sc2RibbonCull::Length;
-                const f32 p = lengthEnded ? r.maxLength.initValue : r.lifetime.initValue;
-                const auto coarse = [&](const wem::Sc2Variation& w) {
-                    const f32 period = edit::Sc2WavePeriod(w.type, w.frequency.initValue);
-                    return edit::Sc2WavePeriodic(w.type) && period > 0.0f && p > 0.0f && r.divisions / p * period < 4.0f;
-                };
-                if (panel.find("-ribbon-waves") != std::string_view::npos)
-                    return r.yaw.type != wem::Sc2WaveCurve::None || r.pitch.type != wem::Sc2WaveCurve::None;
-                if (panel.find("-spline-cones") != std::string_view::npos) {
-                    const wem::Sc2RibbonSplinePoint& sp = r.splinePoints.front();
-                    return r.yaw.type != wem::Sc2WaveCurve::None || r.pitch.type != wem::Sc2WaveCurve::None ||
-                           sp.yawVariation.type != wem::Sc2WaveCurve::None ||
-                           sp.pitchVariation.type != wem::Sc2WaveCurve::None;
-                }
-                if (panel.find("-ribbon-noise") != std::string_view::npos ||
-                    panel.find("-spline-noise") != std::string_view::npos)
-                    return r.noiseAmplitude > 0.0f;
-                if (panel.find("-ribbon-coarse") != std::string_view::npos)
-                    return coarse(r.yaw) || coarse(r.pitch);
-                return true;
-            };
-            // A -shape- shot draws the radius that plays: one no track holds.
-            const auto radiusKeyed = [&](u32 n) {
-                return panel.find("-shape-") != std::string_view::npos &&
-                       edit::PropertyKeyed(session->Document(), session->ModelIndex(), n,
-                                           static_cast<u32>(wem::Sc2ParticleProperty::OuterRadius));
-            };
-            const auto flipbookShows = [&](const wem::Sc2ParticleEmitterPayload& p) {
-                const edit::Sc2FlipbookStatus status =
-                    edit::Sc2FlipbookOf(session->Document(), session->ModelIndex(), session->Profile(), p);
-                return panel.find("-flipbook-unmapped") != std::string_view::npos
-                           ? status.grid && !status.mapped && status.layer >= 0
-                           : status.Plays();
-            };
-            u32 pick = wem::kInvalidNode;
-            for (const u32 n : effects) {
-                const wem::Node& node = tree.nodes[n];
-                const auto* ribbon = std::get_if<wem::Sc2RibbonEmitterPayload>(&node.payload);
-                const auto* particle = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload);
-                const bool fits = trail    ? ribbon && ribbon->splinePoints.empty() && shows(*ribbon)
-                                  : spline ? ribbon && !ribbon->splinePoints.empty() && shows(*ribbon)
-                                  : field  ? node.kind == wem::NodeKind::ForceField
-                                           : particle && particle->isCopy() == copy && !radiusKeyed(n) &&
-                                                 ((panel.find("-mesh") == std::string_view::npos &&
-                                                   panel.find("-direction-normal") == std::string_view::npos) ||
-                                                  particle->emitterShape == wem::Sc2EmitterShape::Mesh) &&
-                                                 // X4's: one that launches, a noisy one, one that
-                                                 // hits the ground.
-                                                 ((panel.find("-direction-") == std::string_view::npos &&
-                                                   panel.find("-flight-band") == std::string_view::npos &&
-                                                   panel.find("-kill") == std::string_view::npos &&
-                                                   panel.find("-look-") == std::string_view::npos) ||
-                                                  particle->initialSpeed.initValue != 0.0f) &&
-                                                 // X5's: a system that draws models.
-                                                 (panel.find("-models") == std::string_view::npos ||
-                                                  !particle->models.empty()) &&
-                                                 (panel.find("-noise") == std::string_view::npos ||
-                                                  particle->noiseAmplitude > 0.0f) &&
-                                                 (panel.find("-bounce") == std::string_view::npos ||
-                                                  (particle->flags & edit::kSc2CollideTerrain) != 0) &&
-                                                 // X6's: a flipbook that plays, or a grid the
-                                                 // material leaves unmapped.
-                                                 (panel.find("-flipbook") == std::string_view::npos ||
-                                                  flipbookShows(*particle)) &&
-                                                 // X7's: a system with a family.
-                                                 ((panel.find("-family") == std::string_view::npos &&
-                                                   panel.find("-lens-children") == std::string_view::npos &&
-                                                   panel.find("-lens-collisions") == std::string_view::npos) ||
-                                                  particle->collisionSpawn < tree.size() ||
-                                                  particle->trailLink < tree.size()) &&
-                                                 // X9's: a system that takes a field's channel.
-                                                 ((panel.find("-world") == std::string_view::npos &&
-                                                   panel.find("-pushed-by") == std::string_view::npos &&
-                                                   panel.find("-lens-forces") == std::string_view::npos) ||
-                                                  (particle->localForces | particle->worldForces) != 0);
-                if (fits && pick == wem::kInvalidNode)
-                    pick = n;
-            }
-            if (const char* name = std::getenv("WDX_EFFECT_NAME"))
-                for (const u32 n : effects)
-                    if (tree.nodes[n].name == name)
-                        pick = n;
-            if (pick == wem::kInvalidNode)
-                return false;
-            session->Selection().Set(pick);
-            // -shape-<kind>[-shell] (X2): the system drawn as that shape.
-            if (const usize at = panel.find("-shape-"); at != std::string_view::npos && !trail && !spline && !field)
-                ShotShape(*session, pick, panel.substr(at + 7),
-                          std::max(edit::EffectReach(session->Nodes()->nodes[pick]) / 4.5f, 0.2f));
-            // X4's: Direction's rules, Flight's band, Field's three.
-            if (!trail && !spline && !field)
-                ShotFlight(*session, pick, panel, edit::EffectReach(session->Nodes()->nodes[pick]));
-            // -mesh-density, -mesh-pick, -mesh-paint (X3): the sources' view, and
-            // Paint with a patch of black painted round the first source corner.
-            if (panel.find("-mesh") != std::string_view::npos) {
-                edit::EffectViewOptions& view = session->EffectView();
-                view.meshView = panel.find("-mesh-density") != std::string_view::npos ? 1 : 0;
-                view.meshPick = panel.find("-mesh-pick") != std::string_view::npos;
-                view.meshPaint = panel.find("-mesh-paint") != std::string_view::npos;
-                const auto& par = std::get<wem::Sc2ParticleEmitterPayload>(session->Nodes()->nodes[pick].payload);
-                const wem::Model& model = session->Document().models[session->ModelIndex()];
-                const std::vector<edit::SourceFace> faces = edit::SourceFaces(model, par.shapeSections);
-                if (view.meshPaint && !faces.empty()) {
-                    const wem::Mesh& mesh = model.meshes[faces.front().mesh];
-                    const std::span<const Vector3f> rest =
-                        mesh.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
-                    const Vector3f centre = rest[faces.front().vertex[0]];
-                    f32 size = 0.0f;
-                    for (const edit::SourceFace& f : faces)
-                        if (f.mesh == faces.front().mesh)
-                            size = std::max(size, (rest[f.vertex[0]] - centre).length());
-                    edit::WeightStroke stroke(*session, pick);
-                    std::vector<u32> vertices;
-                    std::vector<f32> strength;
-                    for (u32 v = 0; v < rest.size(); ++v)
-                        if (const f32 d = (rest[v] - centre).length(); d < 0.4f * size) {
-                            vertices.push_back(v);
-                            strength.push_back(1.0f - d / (0.4f * size));
-                        }
-                    stroke.Dab(faces.front().mesh, vertices, strength, edit::WeightPaint::Set, 0.0f);
-                    stroke.Commit();
-                }
-            }
-            struct ShotTool {
-                const char* suffix;
-                u32 tool;
-            };
-            static constexpr ShotTool kTools[] = {
-                {"-shape", 0}, {"-spread", 1}, {"-flight", 2}, {"-aim", 3}, {"-ribbon-span", 0}, {"-spline-ribbon", 0},
-                // A trail's (X8), after the particle's Flight they end like.
-                {"-ribbon-forecast", 0}, {"-ribbon-flight", 1}, {"-ribbon-look", 4},
-                // X8b's: Waves and Field; the findings show in every tool.
-                {"-ribbon-waves", 2}, {"-ribbon-noise", 5}, {"-ribbon-coarse", 0}, {"-ribbon-edge-on", 0},
-                {"-ribbon-sweep", 0}, {"-ribbon-flight-lines", 1},
-                // X8c's: a spline's Waves, Look and Field.
-                {"-spline-cones", 2}, {"-spline-look", 4}, {"-spline-noise", 5},
-                // X4's: a system's Direction, Flight and Field.
-                {"-direction-cone", 1}, {"-direction-flat", 1}, {"-direction-radial", 1}, {"-direction-axis", 1},
-                {"-direction-random", 1}, {"-direction-normal", 1}, {"-flight-band", 2}, {"-kill", 5},
-                {"-noise", 5}, {"-bounce", 5}, {"-models", 4},
-            };
-            session->EffectView().tool = 0;
-            for (const ShotTool& t : kTools)
-                if (panel.size() >= std::strlen(t.suffix) &&
-                    panel.compare(panel.size() - std::strlen(t.suffix), std::string::npos, t.suffix) == 0)
-                    session->EffectView().tool = t.tool;
-            // X5's -look-<type>: Look.
-            if (panel.find("-look-") != std::string_view::npos)
-                session->EffectView().tool = 4;
-            // X9's -world: the stage's wind and blast on; -pushed-by: the
-            // form's Forcefield rollout, which lists what pushes the system.
-            if (panel.find("-world") != std::string_view::npos) {
-                session->EffectView().wind = true;
-                session->EffectView().blast = true;
-            }
-            if (panel.find("-pushed-by") != std::string_view::npos)
-                nodeInspector_.OpenRolloutForShot("forcefield");
-            // X6's -life, -flipbook[-unmapped]: the panel at that pane.
-            if (panel.find("-flipbook") != std::string_view::npos)
-                effectPanel_.ScrollToSc2PaneForShot(1);
-            else if (panel.size() >= 5 && panel.compare(panel.size() - 5, 5, "-life") == 0)
-                effectPanel_.ScrollToSc2PaneForShot(2);
-            // -lens-*: that lens on, with what reads beside it.
-            struct ShotLens {
-                const char* name;
-                u32 lenses;
-            };
-            static constexpr ShotLens kLenses[] = {
-                {"-lens-paths", edit::kLensPaths},
-                {"-lens-age", edit::kLensAge},
-                {"-lens-quads", edit::kLensQuads | edit::kLensBounds},
-                {"-lens-cells", edit::kLensCells | edit::kLensAge},
-                {"-lens-edges", edit::kLensEdges | edit::kLensAge},
-                // X7's, a StarCraft II system's.
-                {"-lens-births", edit::kLensBirths},
-                {"-lens-velocity", edit::kLensVelocity},
-                {"-lens-collisions", edit::kLensCollisions},
-                {"-lens-draw-order", edit::kLensDrawOrder | edit::kLensQuads},
-                {"-lens-children", edit::kLensChildren},
-                {"-lens-forces", edit::kLensForces},
-            };
-            for (const ShotLens& lens : kLenses)
-                if (panel.find(lens.name) != std::string_view::npos) {
-                    session->EffectView().lenses = lens.lenses;
-                    // Particles to read, whatever the clip does at the second shot.
-                    session->EffectView().emit = edit::EffectEmit::Always;
-                }
-            // A trail to read, whatever its Active does at the shot's moment.
-            if (trail)
-                session->EffectView().emit = edit::EffectEmit::Always;
-            session->EffectView().sweep = panel.find("-ribbon-sweep") != std::string_view::npos;
-            session->EffectView().flightLines = panel.find("-ribbon-flight-lines") != std::string_view::npos;
-            if (const ViewportMenu::Plate plate = ShotPlate(panel); plate != ViewportMenu::Plate::None)
-                viewportMenu_.HoldOpenForShot(plate);
-            return true;
+bool shots::EffectsShots::Open(const ShotHost& host, std::string_view panel) {
+    ViewerApp& app = host.app;
+    EffectsWorkspace& workspace = EffectsOf(host);
+    if (!app.Edit().Enter())
+        return false;
+    app.Edit().SetWorkspace(Workspace::Effects);
+    edit::EditSession* session = app.Edit().Session();
+    if (!session)
+        return false;
+    const std::vector<u32> effects =
+        edit::EffectNodes(session->Document(), session->ModelIndex(), session->DrawnProfile());
+    if (panel == "edit-effects-empty")
+        return effects.empty();
+    if (effects.empty())
+        return false;
+    // StarCraft II's (EDIT_MODE_SC2_EFFECTS_PLAN.md §1.1 item 18): the name
+    // picks the kind -- -ribbon- a trail, -spline- a spline ribbon, -field- a
+    // force field, -copy- a PARC, else a particle system -- and the tool,
+    // from one table.
+    if (panel.rfind("edit-effects-sc2", 0) == 0) {
+        // A trailing @rollout opens that rollout of the form alone.
+        if (const usize at = panel.find('@'); at != std::string_view::npos) {
+            workspace.panel_.inspector_.OpenRolloutForShot(std::string(panel.substr(at + 1)));
+            panel = panel.substr(0, at);
         }
-        u32 pick = effects.front();
-        // -ribbon-*, -lens-edges: the model's first ribbon; -corn: its first
-        // PopcornFX effect; -prem*: its first PREM.
-        const bool corn = panel == "edit-effects-corn";
-        const bool prem = panel.rfind("edit-effects-prem", 0) == 0;
-        if (panel.find("ribbon") != std::string::npos || panel == "edit-effects-lens-edges" || corn || prem)
-            for (auto it = effects.rbegin(); it != effects.rend(); ++it)
-                if (session->Document().models[session->ModelIndex()].nodes.nodes[*it].kind ==
-                    (corn   ? wem::NodeKind::Wc3CornEmitter
-                     : prem ? wem::NodeKind::Wc3ParticleEmitter1
-                            : wem::NodeKind::Wc3RibbonEmitter))
-                    pick = *it;
-        if (corn)
-            session->EffectView().lenses = edit::kLensPoints | edit::kLensBounds;
+        const wem::NodeTree& tree = session->Document().models[session->ModelIndex()].nodes;
+        const bool spline =
+            panel.find("-spline") != std::string::npos && panel.find("-shape-spline") == std::string::npos;
+        const bool trail = !spline && panel.find("-ribbon") != std::string::npos;
+        const bool field = panel.find("-field") != std::string::npos;
+        const bool copy = panel.find("-copy") != std::string::npos;
+        // A ribbon that shows what the shot is of (X8b, X8c): a yaw or
+        // pitch wave, noise, a wave under four segments a cycle.
+        const auto shows = [&](const wem::Sc2RibbonEmitterPayload& r) {
+            const bool lengthEnded = r.cullMethod == wem::Sc2RibbonCull::Length;
+            const f32 p = lengthEnded ? r.maxLength.initValue : r.lifetime.initValue;
+            const auto coarse = [&](const wem::Sc2Variation& w) {
+                const f32 period = edit::Sc2WavePeriod(w.type, w.frequency.initValue);
+                return edit::Sc2WavePeriodic(w.type) && period > 0.0f && p > 0.0f && r.divisions / p * period < 4.0f;
+            };
+            if (panel.find("-ribbon-waves") != std::string_view::npos)
+                return r.yaw.type != wem::Sc2WaveCurve::None || r.pitch.type != wem::Sc2WaveCurve::None;
+            if (panel.find("-spline-cones") != std::string_view::npos) {
+                const wem::Sc2RibbonSplinePoint& sp = r.splinePoints.front();
+                return r.yaw.type != wem::Sc2WaveCurve::None || r.pitch.type != wem::Sc2WaveCurve::None ||
+                       sp.yawVariation.type != wem::Sc2WaveCurve::None ||
+                       sp.pitchVariation.type != wem::Sc2WaveCurve::None;
+            }
+            if (panel.find("-ribbon-noise") != std::string_view::npos ||
+                panel.find("-spline-noise") != std::string_view::npos)
+                return r.noiseAmplitude > 0.0f;
+            if (panel.find("-ribbon-coarse") != std::string_view::npos)
+                return coarse(r.yaw) || coarse(r.pitch);
+            return true;
+        };
+        // A -shape- shot draws the radius that plays: one no track holds.
+        const auto radiusKeyed = [&](u32 n) {
+            return panel.find("-shape-") != std::string_view::npos &&
+                   edit::PropertyKeyed(session->Document(), session->ModelIndex(), n,
+                                       static_cast<u32>(wem::Sc2ParticleProperty::OuterRadius));
+        };
+        const auto flipbookShows = [&](const wem::Sc2ParticleEmitterPayload& p) {
+            const edit::Sc2FlipbookStatus status =
+                edit::Sc2FlipbookOf(session->Document(), session->ModelIndex(), session->Profile(), p);
+            return panel.find("-flipbook-unmapped") != std::string_view::npos
+                       ? status.grid && !status.mapped && status.layer >= 0
+                       : status.Plays();
+        };
+        u32 pick = wem::kInvalidNode;
+        for (const u32 n : effects) {
+            const wem::Node& node = tree.nodes[n];
+            const auto* ribbon = std::get_if<wem::Sc2RibbonEmitterPayload>(&node.payload);
+            const auto* particle = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload);
+            const bool fits = trail    ? ribbon && ribbon->splinePoints.empty() && shows(*ribbon)
+                              : spline ? ribbon && !ribbon->splinePoints.empty() && shows(*ribbon)
+                              : field  ? node.kind == wem::NodeKind::ForceField
+                                       : particle && particle->isCopy() == copy && !radiusKeyed(n) &&
+                                             ((panel.find("-mesh") == std::string_view::npos &&
+                                               panel.find("-direction-normal") == std::string_view::npos) ||
+                                              particle->emitterShape == wem::Sc2EmitterShape::Mesh) &&
+                                             // X4's: one that launches, a noisy one, one that
+                                             // hits the ground.
+                                             ((panel.find("-direction-") == std::string_view::npos &&
+                                               panel.find("-flight-band") == std::string_view::npos &&
+                                               panel.find("-kill") == std::string_view::npos &&
+                                               panel.find("-look-") == std::string_view::npos) ||
+                                              particle->initialSpeed.initValue != 0.0f) &&
+                                             // X5's: a system that draws models.
+                                             (panel.find("-models") == std::string_view::npos ||
+                                              !particle->models.empty()) &&
+                                             (panel.find("-noise") == std::string_view::npos ||
+                                              particle->noiseAmplitude > 0.0f) &&
+                                             (panel.find("-bounce") == std::string_view::npos ||
+                                              (particle->flags & edit::kSc2CollideTerrain) != 0) &&
+                                             // X6's: a flipbook that plays, or a grid the
+                                             // material leaves unmapped.
+                                             (panel.find("-flipbook") == std::string_view::npos ||
+                                              flipbookShows(*particle)) &&
+                                             // X7's: a system with a family.
+                                             ((panel.find("-family") == std::string_view::npos &&
+                                               panel.find("-lens-children") == std::string_view::npos &&
+                                               panel.find("-lens-collisions") == std::string_view::npos) ||
+                                              particle->collisionSpawn < tree.size() ||
+                                              particle->trailLink < tree.size()) &&
+                                             // X9's: a system that takes a field's channel.
+                                             ((panel.find("-world") == std::string_view::npos &&
+                                               panel.find("-pushed-by") == std::string_view::npos &&
+                                               panel.find("-lens-forces") == std::string_view::npos) ||
+                                              (particle->localForces | particle->worldForces) != 0);
+            if (fits && pick == wem::kInvalidNode)
+                pick = n;
+        }
         if (const char* name = std::getenv("WDX_EFFECT_NAME"))
             for (const u32 n : effects)
-                if (session->Document().models[session->ModelIndex()].nodes.nodes[n].name == name)
+                if (tree.nodes[n].name == name)
                     pick = n;
+        if (pick == wem::kInvalidNode)
+            return false;
         session->Selection().Set(pick);
-        // -area, -spread, -flight: that tool up (§5.3); a ribbon's -length;
-        // -prem is a PREM's Spread, -prem-flight its Flight; -aim, Aim.
-        if (panel == "edit-effects-spread" || panel == "edit-effects-ribbon-length" || panel == "edit-effects-prem")
-            session->EffectView().tool = 1;
-        else if (panel == "edit-effects-flight" || panel == "edit-effects-keyed" ||
-                 panel == "edit-effects-ribbon-fall" || panel == "edit-effects-prem-flight")
-            session->EffectView().tool = 2;
-        else if (panel == "edit-effects-aim")
-            session->EffectView().tool = 3;
-        else
-            session->EffectView().tool = 0;
-        // -siblings, -all: Show ▾ (§3.6).
-        if (panel == "edit-effects-siblings")
-            session->EffectView().show = edit::EffectShow::Siblings;
-        else if (panel == "edit-effects-all")
-            session->EffectView().show = edit::EffectShow::All;
-        // -ribbon-orbit, -ribbon-hand: that motion (§3.4).
-        if (panel == "edit-effects-ribbon-orbit") {
-            session->EffectView().motion = edit::EffectMotion::Orbit;
-            session->EffectView().motionSet = true;
-        } else if (panel == "edit-effects-ribbon-hand") {
-            session->EffectView().motion = edit::EffectMotion::Hand;
-            session->EffectView().motionSet = true;
+        // -shape-<kind>[-shell] (X2): the system drawn as that shape.
+        if (const usize at = panel.find("-shape-"); at != std::string_view::npos && !trail && !spline && !field)
+            ShotShape(*session, pick, panel.substr(at + 7),
+                      std::max(edit::EffectReach(session->Nodes()->nodes[pick]) / 4.5f, 0.2f));
+        // X4's: Direction's rules, Flight's band, Field's three.
+        if (!trail && !spline && !field)
+            ShotFlight(*session, pick, panel, edit::EffectReach(session->Nodes()->nodes[pick]));
+        // -mesh-density, -mesh-pick, -mesh-paint (X3): the sources' view, and
+        // Paint with a patch of black painted round the first source corner.
+        if (panel.find("-mesh") != std::string_view::npos) {
+            edit::EffectViewOptions& view = session->EffectView();
+            view.meshView = panel.find("-mesh-density") != std::string_view::npos ? 1 : 0;
+            view.meshPick = panel.find("-mesh-pick") != std::string_view::npos;
+            view.meshPaint = panel.find("-mesh-paint") != std::string_view::npos;
+            const auto& par = std::get<wem::Sc2ParticleEmitterPayload>(session->Nodes()->nodes[pick].payload);
+            const wem::Model& model = session->Document().models[session->ModelIndex()];
+            const std::vector<edit::SourceFace> faces = edit::SourceFaces(model, par.shapeSections);
+            if (view.meshPaint && !faces.empty()) {
+                const wem::Mesh& mesh = model.meshes[faces.front().mesh];
+                const std::span<const Vector3f> rest =
+                    mesh.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+                const Vector3f centre = rest[faces.front().vertex[0]];
+                f32 size = 0.0f;
+                for (const edit::SourceFace& f : faces)
+                    if (f.mesh == faces.front().mesh)
+                        size = std::max(size, (rest[f.vertex[0]] - centre).length());
+                edit::WeightStroke stroke(*session, pick);
+                std::vector<u32> vertices;
+                std::vector<f32> strength;
+                for (u32 v = 0; v < rest.size(); ++v)
+                    if (const f32 d = (rest[v] - centre).length(); d < 0.4f * size) {
+                        vertices.push_back(v);
+                        strength.push_back(1.0f - d / (0.4f * size));
+                    }
+                stroke.Dab(faces.front().mesh, vertices, strength, edit::WeightPaint::Set, 0.0f);
+                stroke.Commit();
+            }
         }
-        if (panel == "edit-effects-numbers")
-            effectPanel_.ScrollToNumbersForShot();
-        if (const ViewportMenu::Plate plate = ShotPlate(panel); plate != ViewportMenu::Plate::None)
-            viewportMenu_.HoldOpenForShot(plate);
-        if (panel == "edit-effects-lens-paths")
-            session->EffectView().lenses = edit::kLensPaths | edit::kLensAge;
-        else if (panel == "edit-effects-lens-quads")
-            session->EffectView().lenses = edit::kLensQuads | edit::kLensCells | edit::kLensBounds;
-        else if (panel == "edit-effects-lens-edges")
-            session->EffectView().lenses = edit::kLensEdges | edit::kLensAge | edit::kLensRoute;
-        // Backdrop ▾ by its index (Auto, Dark, Grey, Checker, Scene).
-        if (const char* backdrop = std::getenv("WDX_EFFECT_BACKDROP"))
-            session->EffectView().backdrop = static_cast<edit::EffectBackdrop>(
-                std::clamp(std::atoi(backdrop), 0, static_cast<int>(edit::EffectBackdrop::Count) - 1));
+        struct ShotTool {
+            const char* suffix;
+            u32 tool;
+        };
+        static constexpr ShotTool kTools[] = {
+            {"-shape", 0}, {"-spread", 1}, {"-flight", 2}, {"-aim", 3}, {"-ribbon-span", 0}, {"-spline-ribbon", 0},
+            // A trail's (X8), after the particle's Flight they end like.
+            {"-ribbon-forecast", 0}, {"-ribbon-flight", 1}, {"-ribbon-look", 4},
+            // X8b's: Waves and Field; the findings show in every tool.
+            {"-ribbon-waves", 2}, {"-ribbon-noise", 5}, {"-ribbon-coarse", 0}, {"-ribbon-edge-on", 0},
+            {"-ribbon-sweep", 0}, {"-ribbon-flight-lines", 1},
+            // X8c's: a spline's Waves, Look and Field.
+            {"-spline-cones", 2}, {"-spline-look", 4}, {"-spline-noise", 5},
+            // X4's: a system's Direction, Flight and Field.
+            {"-direction-cone", 1}, {"-direction-flat", 1}, {"-direction-radial", 1}, {"-direction-axis", 1},
+            {"-direction-random", 1}, {"-direction-normal", 1}, {"-flight-band", 2}, {"-kill", 5},
+            {"-noise", 5}, {"-bounce", 5}, {"-models", 4},
+        };
+        session->EffectView().tool = 0;
+        for (const ShotTool& t : kTools)
+            if (panel.size() >= std::strlen(t.suffix) &&
+                panel.compare(panel.size() - std::strlen(t.suffix), std::string::npos, t.suffix) == 0)
+                session->EffectView().tool = t.tool;
+        // X5's -look-<type>: Look.
+        if (panel.find("-look-") != std::string_view::npos)
+            session->EffectView().tool = 4;
+        // X9's -world: the stage's wind and blast on; -pushed-by: the
+        // form's Forcefield rollout, which lists what pushes the system.
+        if (panel.find("-world") != std::string_view::npos) {
+            session->EffectView().wind = true;
+            session->EffectView().blast = true;
+        }
+        if (panel.find("-pushed-by") != std::string_view::npos)
+            workspace.panel_.inspector_.OpenRolloutForShot("forcefield");
+        // X6's -life, -flipbook[-unmapped]: the panel at that pane.
+        if (panel.find("-flipbook") != std::string_view::npos)
+            workspace.panel_.aids_.shotPane_ = 1;
+        else if (panel.size() >= 5 && panel.compare(panel.size() - 5, 5, "-life") == 0)
+            workspace.panel_.aids_.shotPane_ = 2;
+        // -lens-*: that lens on, with what reads beside it.
+        struct ShotLens {
+            const char* name;
+            u32 lenses;
+        };
+        static constexpr ShotLens kLenses[] = {
+            {"-lens-paths", edit::kLensPaths},
+            {"-lens-age", edit::kLensAge},
+            {"-lens-quads", edit::kLensQuads | edit::kLensBounds},
+            {"-lens-cells", edit::kLensCells | edit::kLensAge},
+            {"-lens-edges", edit::kLensEdges | edit::kLensAge},
+            // X7's, a StarCraft II system's.
+            {"-lens-births", edit::kLensBirths},
+            {"-lens-velocity", edit::kLensVelocity},
+            {"-lens-collisions", edit::kLensCollisions},
+            {"-lens-draw-order", edit::kLensDrawOrder | edit::kLensQuads},
+            {"-lens-children", edit::kLensChildren},
+            {"-lens-forces", edit::kLensForces},
+        };
+        for (const ShotLens& lens : kLenses)
+            if (panel.find(lens.name) != std::string_view::npos) {
+                session->EffectView().lenses = lens.lenses;
+                // Particles to read, whatever the clip does at the second shot.
+                session->EffectView().emit = edit::EffectEmit::Always;
+            }
+        // A trail to read, whatever its Active does at the shot's moment.
+        if (trail)
+            session->EffectView().emit = edit::EffectEmit::Always;
+        session->EffectView().sweep = panel.find("-ribbon-sweep") != std::string_view::npos;
+        session->EffectView().flightLines = panel.find("-ribbon-flight-lines") != std::string_view::npos;
         return true;
     }
-    return std::nullopt;
+    u32 pick = effects.front();
+    // -ribbon-*, -lens-edges: the model's first ribbon; -corn: its first
+    // PopcornFX effect; -prem*: its first PREM.
+    const bool corn = panel == "edit-effects-corn";
+    const bool prem = panel.rfind("edit-effects-prem", 0) == 0;
+    if (panel.find("ribbon") != std::string::npos || panel == "edit-effects-lens-edges" || corn || prem)
+        for (auto it = effects.rbegin(); it != effects.rend(); ++it)
+            if (session->Document().models[session->ModelIndex()].nodes.nodes[*it].kind ==
+                (corn   ? wem::NodeKind::Wc3CornEmitter
+                 : prem ? wem::NodeKind::Wc3ParticleEmitter1
+                        : wem::NodeKind::Wc3RibbonEmitter))
+                pick = *it;
+    if (corn)
+        session->EffectView().lenses = edit::kLensPoints | edit::kLensBounds;
+    if (const char* name = std::getenv("WDX_EFFECT_NAME"))
+        for (const u32 n : effects)
+            if (session->Document().models[session->ModelIndex()].nodes.nodes[n].name == name)
+                pick = n;
+    session->Selection().Set(pick);
+    // -area, -spread, -flight: that tool up (§5.3); a ribbon's -length;
+    // -prem is a PREM's Spread, -prem-flight its Flight; -aim, Aim.
+    if (panel == "edit-effects-spread" || panel == "edit-effects-ribbon-length" || panel == "edit-effects-prem")
+        session->EffectView().tool = 1;
+    else if (panel == "edit-effects-flight" || panel == "edit-effects-keyed" ||
+             panel == "edit-effects-ribbon-fall" || panel == "edit-effects-prem-flight")
+        session->EffectView().tool = 2;
+    else if (panel == "edit-effects-aim")
+        session->EffectView().tool = 3;
+    else
+        session->EffectView().tool = 0;
+    // -siblings, -all: Show ▾ (§3.6).
+    if (panel == "edit-effects-siblings")
+        session->EffectView().show = edit::EffectShow::Siblings;
+    else if (panel == "edit-effects-all")
+        session->EffectView().show = edit::EffectShow::All;
+    // -ribbon-orbit, -ribbon-hand: that motion (§3.4).
+    if (panel == "edit-effects-ribbon-orbit") {
+        session->EffectView().motion = edit::EffectMotion::Orbit;
+        session->EffectView().motionSet = true;
+    } else if (panel == "edit-effects-ribbon-hand") {
+        session->EffectView().motion = edit::EffectMotion::Hand;
+        session->EffectView().motionSet = true;
+    }
+    if (panel == "edit-effects-numbers")
+        workspace.panel_.aids_.scrollToNumbers_ = true;
+    if (panel == "edit-effects-lens-paths")
+        session->EffectView().lenses = edit::kLensPaths | edit::kLensAge;
+    else if (panel == "edit-effects-lens-quads")
+        session->EffectView().lenses = edit::kLensQuads | edit::kLensCells | edit::kLensBounds;
+    else if (panel == "edit-effects-lens-edges")
+        session->EffectView().lenses = edit::kLensEdges | edit::kLensAge | edit::kLensRoute;
+    // Backdrop ▾ by its index (Auto, Dark, Grey, Checker, Scene).
+    if (const char* backdrop = std::getenv("WDX_EFFECT_BACKDROP"))
+        session->EffectView().backdrop = static_cast<edit::EffectBackdrop>(
+            std::clamp(std::atoi(backdrop), 0, static_cast<int>(edit::EffectBackdrop::Count) - 1));
+    return true;
+}
+
+// The stage held and replayed past its warm start: a shot ticks at no time.
+bool shots::EffectsShots::AfterSettle(const ShotHost& host, std::string_view panel) {
+    if (panel == "edit-effects-empty")
+        return false;
+    f32 seconds = 1.0f;
+    if (const char* advance = std::getenv("WDX_EFFECT_ADVANCE"))
+        seconds = static_cast<f32>(std::atof(advance));
+    EffectsOf(host).stage_.AdvanceForShot(seconds);
+    return true;
 }
 
 namespace shots {
@@ -582,7 +606,7 @@ constexpr ShotInstance kRows[] = {
 
 } // namespace
 
-const ShotScenario kEffectsShots{"effects", kRows};
+const ShotScenario kEffectsShots{"effects", kRows, &EffectsShots::Open, &EffectsShots::AfterSettle};
 
 } // namespace shots
 

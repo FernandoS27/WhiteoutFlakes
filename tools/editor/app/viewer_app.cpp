@@ -29,6 +29,7 @@
 #include "ui/mouse_setup.h"
 #include "ui/ui_metrics.h"
 #include "ui/viewer_ui.h"
+#include "ui/workspaces/effects/effect_stage.h"
 
 #include "renderer/assets/replaceable_texture_manager.h"
 #include "renderer/camera.h"

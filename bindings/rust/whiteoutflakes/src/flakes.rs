@@ -1643,7 +1643,7 @@ impl core::fmt::Debug for PipelineView {
 }
 
 impl PipelineView {
-    /// Create the gfx device. Must succeed before any other pipeline call. Picks the platform-default backend if @p api is `Vulkan` on non-Windows.
+    /// Create the gfx device. Must succeed before any other pipeline call. Picks the platform-default backend if `api` is `Vulkan` on non-Windows.
     pub fn init_device(&mut self, arg: GfxApi) {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
@@ -1696,7 +1696,7 @@ impl PipelineView {
         }
     }
 
-    /// Render the scene's default camera to @p t.
+    /// Render the scene's default camera to `t`.
     pub fn render_frame(&mut self, t: u32) {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
@@ -1704,7 +1704,7 @@ impl PipelineView {
         }
     }
 
-    /// Render the scene seen through @p camera into target @p t. The unit of multi-viewport rendering: call once per (camera, target) pair in a frame, then Present the windowed targets. Cameras come from the scene's camera set (`Renderer::CreateCamera`).
+    /// Render the scene seen through `camera` into target `t`. The unit of multi-viewport rendering: call once per (camera, target) pair in a frame, then Present the windowed targets. Cameras come from the scene's camera set (`Renderer::CreateCamera`).
     pub fn render_viewport(&mut self, t: u32, camera: u32) {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
@@ -1712,7 +1712,7 @@ impl PipelineView {
         }
     }
 
-    /// Present @p t to the window. No-op for headless targets.
+    /// Present `t` to the window. No-op for headless targets.
     pub fn present(&mut self, t: u32) {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
@@ -1785,7 +1785,10 @@ impl SceneView {
     ///
     /// @ref ProductId::Neutral is the starting value and means "not stated" — the renderer falls back to Warcraft III, which is what every existing host gets without calling this.
     ///
-    /// @ref StorageBrowser::Product supplies the value when the host is browsing an install: @code r.Scene().SetProduct(br.Product()); r.Scene().SetCascInstallPath(br.Root()); r.Loader().SpawnUnit(br.ChildPath(name)); @endcode
+    /// @ref StorageBrowser::Product supplies the value when the host is browsing an install:
+    ///
+    /// Example:
+    /// r.Scene().SetProduct(br.Product()); r.Scene().SetCascInstallPath(br.Root()); r.Loader().SpawnUnit(br.ChildPath(name));
     ///
     /// Scoped to *this* scene rather than taking a scene handle, because the public façade is single-scene today (every view routes through one `SceneManager`). It becomes per-scene for free when scene handles reach the public API.
     pub fn product(&self) -> ProductId {
@@ -2277,7 +2280,9 @@ impl core::fmt::Debug for LoaderView {
 }
 
 impl LoaderView {
-    /// Spawn an actor from a path resolvable by the content provider. @return New actor handle, or `0` on failure.
+    /// Spawn an actor from a path resolvable by the content provider.
+    ///
+    /// Returns new actor handle, or `0` on failure.
     pub fn spawn_unit(&mut self, path: &str) -> u32 {
         let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
@@ -2292,7 +2297,9 @@ impl LoaderView {
     ///
     /// Equivalent to `SpawnUnitFromSource` with the library's `CornEffectSource`, and exists because bindings cannot implement @ref IModelSource themselves. The actor carries a single always-on emitter and one looping placeholder sequence to keep it ticking; the effect's own runtime decides whether it loops or plays once.
     ///
-    /// @param path Resolvable by the content provider, exactly like @ref SpawnUnit.
+    /// # Arguments
+    ///
+    /// * `path` - Resolvable by the content provider, exactly like @ref SpawnUnit.
     pub fn spawn_effect(&mut self, path: &str) -> u32 {
         let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
@@ -2367,7 +2374,9 @@ impl AssetsView {
 
     /// Re-queue every slot that has no bytes, so the next `DrainNeeds` surfaces it again.
     ///
-    /// `DrainNeeds` is consumptive: once a need is handed to the host it is the host's, and a slot the host failed to resolve stays on its placeholder forever. `Acquire` cannot undo that — an existing slot just takes a refcount. Call this after something changes what a path can resolve to: a content source added or removed, an IO-settings edit, a directory the user has just granted access to. Retrying a mere network failure does not need it; the host's own retry covers that, and this re-queues every unloaded slot rather than the ones that failed. @return Count re-queued.
+    /// `DrainNeeds` is consumptive: once a need is handed to the host it is the host's, and a slot the host failed to resolve stays on its placeholder forever. `Acquire` cannot undo that — an existing slot just takes a refcount. Call this after something changes what a path can resolve to: a content source added or removed, an IO-settings edit, a directory the user has just granted access to. Retrying a mere network failure does not need it; the host's own retry covers that, and this re-queues every unloaded slot rather than the ones that failed.
+    ///
+    /// Returns count re-queued.
     pub fn retry_unloaded(&mut self) -> u64 {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_flakes_FlakesAssetsView_RetryUnloaded(self.raw.as_ptr()) }
@@ -2615,7 +2624,7 @@ impl DncView {
         }
     }
 
-    /// Advance the DNC clock by @p dt seconds.
+    /// Advance the DNC clock by `dt` seconds.
     pub fn advance(&mut self, dt: f32) {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
@@ -2785,7 +2794,8 @@ impl ReplaceablesView {
 ///
 /// A frame advances in two halves: `SceneView::Update` moves the animation clocks, `Renderer::Tick` moves the particle, PE1, ribbon and corn effects simulations. Both read the state set here, so a host cannot pause one and leave the other running.
 ///
-/// @code r.Playback().Pause();     // freeze mid-animation, particles hang in air r.Playback().Play();      // carry on from that instant r.Playback().Restart();   // rewind to the top and play r.Playback().Stop();      // rewind to the top and hold @endcode
+/// Example:
+/// r.Playback().Pause();     // freeze mid-animation, particles hang in air r.Playback().Play();      // carry on from that instant r.Playback().Restart();   // rewind to the top and play r.Playback().Stop();      // rewind to the top and hold
 pub struct PlaybackView {
     pub(crate) raw: core::ptr::NonNull<ffi::whiteout_FlakesPlaybackView>,
 }
@@ -3076,7 +3086,16 @@ impl ActorView {
 
     /// Stack another play on top of whatever is running.
     ///
-    /// @param sequence   Index into @ref Sequences. @param weight     Contribution before the blend envelope multiplies in. Weights are spent from a budget of 1.0, highest priority first, so a full-weight play on top hides the ones below it. @param speed      Clock rate for this play alone, independent of @ref SetPlaybackSpeed. @param loop       `false` retires the play when the sequence ends. @param blendInMs  Fade-in. `0` starts at full weight. @param blendOutMs Fade-out used when this play stops. `-1` takes the format's default. @return A handle for @ref StopPlay, or `0` if the actor is gone or has no animation source yet.
+    /// # Arguments
+    ///
+    /// * `sequence` - Index into @ref Sequences.
+    /// * `weight` - Contribution before the blend envelope multiplies in. Weights are spent from a budget of 1.0, highest priority first, so a full-weight play on top hides the ones below it.
+    /// * `speed` - Clock rate for this play alone, independent of @ref SetPlaybackSpeed.
+    /// * `loop` - `false` retires the play when the sequence ends.
+    /// * `blendInMs` - Fade-in. `0` starts at full weight.
+    /// * `blendOutMs` - Fade-out used when this play stops. `-1` takes the format's default.
+    ///
+    /// Returns a handle for @ref StopPlay, or `0` if the actor is gone or has no animation source yet.
     pub fn play(
         &mut self,
         sequence: i32,
@@ -3464,7 +3483,9 @@ impl EffectView {
         unsafe { ffi::whiteout_flakes_FlakesEffectView_IsFinished(self.raw.as_ptr()) != 0 }
     }
 
-    /// @name Driving @{ @brief The seed every instance spawns with from now on, so a restart replays the same effect. Takes effect at the next spawn.
+    /// @name Driving @{
+    ///
+    /// The seed every instance spawns with from now on, so a restart replays the same effect. Takes effect at the next spawn.
     pub fn set_fixed_seed(&mut self, seed: u32) {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
@@ -3496,7 +3517,13 @@ impl EffectView {
         }
     }
 
-    /// Hold an attribute at a value over everything the host would send it. @param name The attribute as the effect spells it, `Game.Scale`. @return `false` if the effect declares no such attribute. An effect's attributes are known once it has spawned, so set them then and @ref Restart to run from the first frame with them.
+    /// Hold an attribute at a value over everything the host would send it.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The attribute as the effect spells it, `Game.Scale`.
+    ///
+    /// Returns `false` if the effect declares no such attribute. An effect's attributes are known once it has spawned, so set them then and @ref Restart to run from the first frame with them.
     pub fn set_attribute(&mut self, name: &str, x: f32, y: f32, z: f32, w: f32) -> bool {
         let name_cstr = std::ffi::CString::new(name).unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
@@ -3635,7 +3662,9 @@ impl EffectView {
         }
     }
 
-    /// @name State @{ @brief A hash of every particle's state, for "did this change make the effect behave differently". Reads the live instance, else the newest dying one; `0` with neither.
+    /// @name State @{
+    ///
+    /// A hash of every particle's state, for "did this change make the effect behave differently". Reads the live instance, else the newest dying one; `0` with neither.
     pub fn digest_combined(&self) -> u64 {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_flakes_FlakesEffectView_DigestCombined(self.raw.as_ptr()) }
@@ -3829,7 +3858,7 @@ impl Renderer {
         }
     }
 
-    /// View onto corn emitter @p emitterId of @p actor: its per-layer counts, issues and assets, and the seed, attributes and stop a probe drives it with. Returns an invalid view (`IsValid() == false`) when the actor has no such emitter.
+    /// View onto corn emitter `emitterId` of `actor`: its per-layer counts, issues and assets, and the seed, attributes and stop a probe drives it with. Returns an invalid view (`IsValid() == false`) when the actor has no such emitter.
     pub fn effect(&mut self, actor: u32, emitter_id: i32) -> Option<EffectView> {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
@@ -3843,7 +3872,11 @@ impl Renderer {
 
     /// Per-frame entry point.
     ///
-    /// Drives animation, attachment-graph propagation, particle / PE1 / ribbon / corn-effects simulation, splat decay, DNC advancement. Hosts that drive their own actor evaluation (e.g. the Max plugin, which receives time scrubs from the host timeline) can skip `Tick` and call @ref ActorView::EvaluateAndApply manually. @param dt Elapsed time since the last tick, in seconds.
+    /// Drives animation, attachment-graph propagation, particle / PE1 / ribbon / corn-effects simulation, splat decay, DNC advancement. Hosts that drive their own actor evaluation (e.g. the Max plugin, which receives time scrubs from the host timeline) can skip `Tick` and call @ref ActorView::EvaluateAndApply manually.
+    ///
+    /// # Arguments
+    ///
+    /// * `dt` - Elapsed time since the last tick, in seconds.
     pub fn tick(&mut self, dt: f32) {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
@@ -3864,9 +3897,10 @@ impl Default for Renderer {
 ///
 /// The browser is standalone — it opens its own handle on the archive and needs no `Renderer`. To render what you pick, point a scene at the same install and spawn the path this hands you:
 ///
-/// @code StorageBrowser br; if (!br.OpenAuto(R"(C:\Program Files\Warcraft III)")) return br.LastError(); br.Descend("units"); const auto path = br.ChildPath(br.Files()[0]);
+/// Example:
+/// StorageBrowser br; if (!br.OpenAuto(R"(C:\Program Files\Warcraft III)")) return br.LastError(); br.Descend("units"); const auto path = br.ChildPath(br.Files()[0]);
 ///
-/// r.Scene().SetCascInstallPath(br.Root()); r.Loader().SpawnUnit(path); @endcode
+/// r.Scene().SetCascInstallPath(br.Root()); r.Loader().SpawnUnit(path);
 pub struct StorageBrowser {
     pub(crate) raw: core::ptr::NonNull<ffi::whiteout_FlakesStorageBrowser>,
 }
@@ -3911,9 +3945,9 @@ impl StorageBrowser {
         }
     }
 
-    /// Open @p root as @p kind and build the folder tree.
+    /// Open `root` as `kind` and build the folder tree.
     ///
-    /// For @ref StorageKind::Casc, @p root is the directory holding `.build.info` (or its `Data` subdirectory); for @ref StorageKind::Mpq, the archive file; for @ref StorageKind::Folder, the directory to walk.
+    /// For @ref StorageKind::Casc, `root` is the directory holding `.build.info` (or its `Data` subdirectory); for @ref StorageKind::Mpq, the archive file; for @ref StorageKind::Folder, the directory to walk.
     ///
     /// Enumerating is the expensive part and happens here, once. Returns `false` on failure; @ref GetLastError says why.
     pub fn open(&mut self, root: &str, kind: StorageKind) -> bool {
@@ -3928,7 +3962,7 @@ impl StorageBrowser {
         }
     }
 
-    /// Work out what @p path is and open it.
+    /// Work out what `path` is and open it.
     ///
     /// A directory holding `.build.info` is a CASC install, any other directory is walked as a folder, and a file is treated as an MPQ. What a dialog wants when the user has just typed or dropped a path.
     pub fn open_auto(&mut self, path: &str) -> bool {
@@ -3957,7 +3991,10 @@ impl StorageBrowser {
     ///
     /// For a CASC install this is read from the build config's build-product string; an MPQ or a folder has no such record and reports @ref ProductId::Wc3, which is the only game whose files this browser recognises in those forms. @ref ProductId::Neutral means the storage is closed, or names a product this build does not know.
     ///
-    /// Pair with @ref SceneView::SetProduct to point a scene at the same install you are browsing: @code r.Scene().SetProduct(br.Product()); r.Scene().SetCascInstallPath(br.Root()); @endcode
+    /// Pair with @ref SceneView::SetProduct to point a scene at the same install you are browsing:
+    ///
+    /// Example:
+    /// r.Scene().SetProduct(br.Product()); r.Scene().SetCascInstallPath(br.Root());
     pub fn product(&self) -> ProductId {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
@@ -3994,7 +4031,9 @@ impl StorageBrowser {
         }
     }
 
-    /// @name Navigation @{ @brief Current directory in display form (`\`-separated, empty at the root).
+    /// @name Navigation @{
+    ///
+    /// Current directory in display form (`\`-separated, empty at the root).
     pub fn current_path(&self) -> String {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
@@ -4133,7 +4172,7 @@ impl StorageBrowser {
         }
     }
 
-    /// `true` if @p fileName is an effect (`.pkb` / `.pkfx`) rather than a model, so a host knows which spawn call to make.
+    /// `true` if `fileName` is an effect (`.pkb` / `.pkfx`) rather than a model, so a host knows which spawn call to make.
     pub fn is_effect(&self, file_name: &str) -> bool {
         let file_name_cstr = std::ffi::CString::new(file_name).unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.

@@ -1,19 +1,32 @@
-// ViewerUI's shot scenarios for the Physics workspace, and the answers its
-// shots read back.
+// The Physics workspace's shot scenarios, a friend of its module, and the
+// answers its walked shots read back.
 
-#include "ui/viewer_ui.h"
+#include "harness/shots/shots_physics.h"
 #include "edit/anim_clip_read.h"
+#include "harness/shots/shot_host.h"
 #include "harness/shots/shot_table.h"
 #include "harness/shots/shots_common.h"
 
 #include "app/viewer_app.h"
+#include "camera_project.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_units.h"
+#include "edit/node_edits.h"
+#include "edit/physics_fit.h"
 #include "edit/physics_tune.h"
+#include "edit/timeline_state.h"
+#include "edit/transform_options.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "settings_ini.h"
+#include "ui/workspaces/physics/physics_list_window.h"
+#include "ui/workspaces/physics/physics_overlay.h"
+#include "ui/workspaces/physics/physics_panel.h"
+#include "ui/workspaces/physics/physics_ribbon.h"
+#include "ui/workspaces/physics/physics_timeline.h"
+#include "ui/workspaces/physics/physics_wheel.h"
+#include "ui/workspaces/physics/physics_workspace.h"
 
 #include <imgui.h>
 
@@ -28,10 +41,32 @@
 namespace whiteout::flakes {
 
 namespace wem = ::whiteout::models::wem;
-using shots::ConstrainForShot;
 
-bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
-    ViewerApp& app = ctx_.app;
+namespace {
+
+PhysicsWorkspace& PhysicsOf(const shots::ShotHost& host) {
+    return static_cast<PhysicsWorkspace&>(host.Module(Workspace::Physics));
+}
+
+} // namespace
+
+// *In the game* comes from a worker: a shot waits for it, so its panel never
+// depends on timing.
+bool shots::PhysicsShots::Open(const ShotHost& host, std::string_view panel) {
+    const bool opened = Prepare(host, panel);
+    while (opened && host.app.Edit().Session() != nullptr && !host.app.Edit().PhysicsGameLine().current)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    return opened;
+}
+
+void shots::PhysicsShots::HoldWheel(PhysicsWheel& wheel) {
+    wheel.shotHold_ = true;
+    wheel.shotSubmenu_ = edit::PhysicsSubmenu::None;
+}
+
+bool shots::PhysicsShots::Prepare(const ShotHost& host, std::string_view panel) {
+    ViewerApp& app = host.app;
+    PhysicsWorkspace& workspace = PhysicsOf(host);
     if (!app.Edit().Enter())
         return false;
     app.Edit().SetWorkspace(Workspace::Physics);
@@ -63,13 +98,13 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
             return wem::kInvalidNode;
         };
         if (panel == "edit-physics-rig-tool") {
-            physicsRibbon_.Ragdoll();
+            workspace.ribbon_.Ragdoll();
             const u32 shin = leg(wem::RigRole::Lower);
             const wem::PhysicsBody* body = shin < model.nodes.size() ? physics.firstBodyOn(shin) : nullptr;
             if (body == nullptr)
                 return false;
             session->PhysicsPicks().Set({edit::PhysicsPick::Kind::Body, body->id});
-            physicsOverlay_.Create().ArmBody(wem::PhysicsShapeKind::Capsule, session->PhysicsView());
+            workspace.overlay_.Create().ArmBody(wem::PhysicsShapeKind::Capsule, session->PhysicsView());
             return true;
         }
         const u32 thigh = leg(wem::RigRole::Upper);
@@ -78,14 +113,14 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
         session->PhysicsView().join =
             edit::PhysicsJoinTarget{edit::PhysicsJoinTarget::Kind::NewRagdoll, 0, wem::RigStart::Always};
         session->PhysicsPicks().Set({edit::PhysicsPick::Kind::Bone, thigh});
-        physicsRibbon_.AddBodies();
+        workspace.ribbon_.AddBodies();
         return physics.firstBodyOn(thigh) != nullptr;
     }
     if (starts("edit-physics-mode-") || panel == "edit-physics-test-row") {
         // Each mode on the ragdoll made from the rig, nothing picked: its ribbon
         // groups and its panel; Test's with a Report of two seconds, waited for.
         // -test-row: Rig, the row playing the first animation as it has them.
-        physicsRibbon_.Ragdoll();
+        workspace.ribbon_.Ragdoll();
         session->PhysicsPicks().Clear();
         if (panel == "edit-physics-mode-test") {
             app.Edit().MeasurePhysicsTest(2.0f);
@@ -118,12 +153,12 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
                     continue;
                 app.Edit().SetPhysicsMode(edit::PhysicsMode::Simulate);
                 app.Edit().SetSimulateClip(c);
-                physicsPanel_.ShowTab(PhysicsPanel::Tab::Clip);
+                workspace.panel_.ShowTab(PhysicsPanel::Tab::Clip);
                 return true;
             }
             return false;
         }
-        physicsRibbon_.Ragdoll();
+        workspace.ribbon_.Ragdoll();
         u32 death = wem::kInvalidIndex, once = wem::kInvalidIndex;
         for (u32 c = 0; c < document.clips.size(); ++c) {
             if (document.clips[c].model != session->ModelIndex())
@@ -143,9 +178,9 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
         app.Edit().SetPhysicsMode(edit::PhysicsMode::Simulate);
         app.Edit().SetSimulateClip(death != wem::kInvalidIndex ? death : once);
         session->PhysicsPicks().Set({edit::PhysicsPick::Kind::Body, physics.bodies.front().id});
-        physicsPanel_.ShowTab(panel == "edit-physics-simulate" || panel == "edit-physics-simulate-keyed"
-                                  ? PhysicsPanel::Tab::Edit
-                                  : PhysicsPanel::Tab::Clip);
+        workspace.panel_.ShowTab(panel == "edit-physics-simulate" || panel == "edit-physics-simulate-keyed"
+                                     ? PhysicsPanel::Tab::Edit
+                                     : PhysicsPanel::Tab::Clip);
         return true;
     }
     // The inspector is the Edit tab's.
@@ -153,11 +188,11 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
         panel != "edit-physics-ragdoll-planned" && panel != "edit-physics-test-drop" &&
         panel != "edit-physics-create-force" && panel != "edit-physics-test-wind" &&
         panel != "edit-physics-cloth-choose" && panel.rfind("edit-physics-wheel", 0) != 0)
-        physicsPanel_.ShowTab(PhysicsPanel::Tab::Edit);
+        workspace.panel_.ShowTab(PhysicsPanel::Tab::Edit);
     if (panel.rfind("edit-physics-wheel", 0) == 0 && panel != "edit-physics-wheel-test" &&
         panel != "edit-physics-wheel-cloth" && panel != "edit-physics-wheel-collider") {
         // A ragdoll, and the pick each ring opens on (R§9.3).
-        physicsRibbon_.Ragdoll();
+        workspace.ribbon_.Ragdoll();
         const wem::Model& model = session->Document().models[session->ModelIndex()];
         edit::PhysicsSelection& picks = session->PhysicsPicks();
         picks.Clear();
@@ -174,13 +209,13 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
         } else if (panel != "edit-physics-wheel-empty") {
             return false;
         }
-        physicsWheel_.HoldOpenForShot();
+        HoldWheel(workspace.wheel_);
         return true;
     }
     if (panel == "edit-physics-test-drop" || panel == "edit-physics-wheel-test") {
         // The ragdoll dropped from 50 and tilted, playing (R§14); the wheel's
         // Test ring over it.
-        physicsRibbon_.Ragdoll();
+        workspace.ribbon_.Ragdoll();
         edit::PhysicsTestOptions& test = session->PhysicsView().test;
         test.drop = 50.0f;
         test.tiltX = 30.0f;
@@ -188,13 +223,13 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
         app.Edit().ResetPhysicsPreview();
         app.Edit().SetPhysicsPreview(true);
         if (panel == "edit-physics-wheel-test")
-            physicsWheel_.HoldOpenForShot();
+            HoldWheel(workspace.wheel_);
         return true;
     }
     if (panel == "edit-physics-limit-readout") {
         // The ragdoll and a hinge picked: the script drags its Closes handle,
         // measured on the still, for the readout beside it (R§12.3).
-        physicsRibbon_.Ragdoll();
+        workspace.ribbon_.Ragdoll();
         const wem::PhysicsSet& made = session->Document().models[session->ModelIndex()].physics;
         const auto hinge = std::find_if(made.joints.begin(), made.joints.end(), [](const wem::PhysicsJoint& j) {
             return j.kind == wem::JointKind::Revolute && j.limitEnabled;
@@ -225,10 +260,10 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
         }
         if (bones.empty())
             return false;
-        physicsRibbon_.ChooseFaces();
-        physicsOverlay_.Faces().ByBone(*session, bones, false);
+        workspace.ribbon_.ChooseFaces();
+        workspace.overlay_.Faces().ByBone(*session, bones, false);
         if (panel != "edit-physics-cloth-choose") {
-            physicsRibbon_.MakeCloth();
+            workspace.ribbon_.MakeCloth();
             if (physics.cloths.empty())
                 return false;
         }
@@ -256,9 +291,9 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
             app.Edit().SetPhysicsMode(edit::PhysicsMode::Simulate);
             app.Edit().SetSimulateClip(walk);
             session->PhysicsPicks().Set({edit::PhysicsPick::Kind::Cloth, physics.cloths.front().id});
-            physicsPanel_.ShowTab(panel == "edit-physics-cloth-sim-clip" || panel == "edit-physics-cloth-baked"
-                                      ? PhysicsPanel::Tab::Clip
-                                      : PhysicsPanel::Tab::Edit);
+            workspace.panel_.ShowTab(panel == "edit-physics-cloth-sim-clip" || panel == "edit-physics-cloth-baked"
+                                         ? PhysicsPanel::Tab::Clip
+                                         : PhysicsPanel::Tab::Edit);
             if (panel == "edit-physics-cloth-baked") {
                 wem::Cloth full = physics.cloths.front();
                 if (full.recipe)
@@ -283,7 +318,7 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
     if (panel == "edit-physics-problems") {
         // The ragdoll, a hinge of it let turn freely, nothing picked: the Edit
         // tab's Problems, and the count on the list button (R§15).
-        physicsRibbon_.Ragdoll();
+        workspace.ribbon_.Ragdoll();
         const wem::PhysicsSet& made = session->Document().models[session->ModelIndex()].physics;
         const auto hinge = std::find_if(made.joints.begin(), made.joints.end(), [](const wem::PhysicsJoint& j) {
             return j.kind == wem::JointKind::Revolute;
@@ -298,7 +333,7 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
     if (panel == "edit-physics-body" || panel == "edit-physics-joint-arrows") {
         // The ragdoll, and in the Edit tab a torso body, or a cone-twist with
         // its three arrows (R§11.2, §12.2).
-        physicsRibbon_.Ragdoll();
+        workspace.ribbon_.Ragdoll();
         const wem::PhysicsSet& made = session->Document().models[session->ModelIndex()].physics;
         if (panel == "edit-physics-body") {
             if (made.bodies.size() < 2)
@@ -319,13 +354,13 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
         session->PhysicsView().ragdoll = 0;
         session->PhysicsPicks().SetAll(edit::PointPicks(
             edit::SelectFigure(session->Document().models[session->ModelIndex()], wem::RagdollRecipe{})));
-        physicsPanel_.ShowTab(PhysicsPanel::Tab::Ragdoll);
+        workspace.panel_.ShowTab(PhysicsPanel::Tab::Ragdoll);
         return true;
     }
     if (panel == "edit-physics-force-field") {
         // The ragdoll, and a radial field drawn at the first spine bone,
         // picked: its sphere and arrows, and its inspector (R§25.3).
-        physicsRibbon_.Ragdoll();
+        workspace.ribbon_.Ragdoll();
         const wem::Model& model = session->Document().models[session->ModelIndex()];
         u32 bone = wem::kInvalidNode;
         for (u32 n = 0; n < model.nodes.size() && bone == wem::kInvalidNode; ++n)
@@ -352,8 +387,8 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
     if (panel == "edit-physics-create-force") {
         // A directional field armed, the Create tab at Forces: the hint
         // under the pointer (R§25.3).
-        physicsOverlay_.Create().ArmForce(wem::ForceKind::Directional, wem::ForceVolume::Sphere,
-                                          session->PhysicsView());
+        workspace.overlay_.Create().ArmForce(wem::ForceKind::Directional, wem::ForceVolume::Sphere,
+                                             session->PhysicsView());
         return true;
     }
     if (panel == "edit-physics-world-menu") {
@@ -362,13 +397,13 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
         app.Edit().SetPhysicsMode(edit::PhysicsMode::Test);
         session->PhysicsView().test.wind = true;
         ui::HoldGroupOpen(i18n::tr("physics.test.world"));
-        physicsRibbon_.HoldWorldOpenForShot();
+        workspace.ribbon_.holdWorld_ = true;
         return true;
     }
     if (panel == "edit-physics-test-wind") {
         // The ragdoll falling in a steady wind along +X, a second and a half
         // in: the wind's arrows over it, and the fall pushed along (R§25.4).
-        physicsRibbon_.Ragdoll();
+        workspace.ribbon_.Ragdoll();
         edit::PhysicsTestOptions& test = session->PhysicsView().test;
         test.wind = true;
         test.windHeading = 0.0f;
@@ -403,7 +438,7 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
     if (panel == "edit-physics-create-armed" || panel == "edit-physics-create-drawing") {
         // A capsule armed, drawn by hand: the hint under the pointer, or
         // with a drag held, its ghost from the press (R§7.3, §24.1).
-        physicsOverlay_.Create().ArmBody(wem::PhysicsShapeKind::Capsule, session->PhysicsView());
+        workspace.overlay_.Create().ArmBody(wem::PhysicsShapeKind::Capsule, session->PhysicsView());
         return true;
     }
     if (panel == "edit-physics-constraint" || panel == "edit-physics-constraint-test") {
@@ -411,22 +446,22 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
         if (!ConstrainForShot(*session))
             return false;
         if (panel == "edit-physics-constraint-test") {
-            physicsRibbon_.Ragdoll();
+            workspace.ribbon_.Ragdoll();
             app.Edit().SetPhysicsPreview(true);
         }
         return true;
     }
     if (panel == "edit-physics-ragdoll" || panel == "edit-physics-preview" || panel == "edit-physics-rest") {
-        physicsRibbon_.Ragdoll();
+        workspace.ribbon_.Ragdoll();
         if (panel != "edit-physics-ragdoll")
             app.Edit().SetPhysicsPreview(true);
         return !physics.rigs.empty();
     }
     if (panel == "edit-physics-list") {
         // The ragdoll in the list, nothing picked in the view, a forearm staged.
-        physicsRibbon_.Ragdoll();
+        workspace.ribbon_.Ragdoll();
         session->PhysicsPicks().Clear();
-        physicsList_.Open();
+        workspace.list_.Open();
         return !physics.rigs.empty();
     }
     if (panel == "edit-physics-joint") {
@@ -444,7 +479,7 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
                     break;
                 }
         }
-        physicsRibbon_.AddBodies();
+        workspace.ribbon_.AddBodies();
         const auto hinge = std::find_if(physics.joints.begin(), physics.joints.end(), [](const wem::PhysicsJoint& j) {
             return j.kind == wem::JointKind::Revolute;
         });
@@ -503,22 +538,35 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
         };
         for (const auto& [name, step] : kSteps)
             if (panel == name)
-                physicsPanel_.Cloth().OpenStep(*session, step);
+                workspace.panel_.Cloth().OpenStep(*session, step);
         if (starts("edit-physics-wheel-"))
-            physicsWheel_.HoldOpenForShot();
+            HoldWheel(workspace.wheel_);
         return true;
     }
     return false;
 }
 
-std::optional<ImVec2> ViewerUI::BoneScreenForShot(std::string_view name, bool dot) const {
-    const edit::EditSession* session = ctx_.app.Edit().Session();
+std::optional<ImVec2> shots::PhysicsShots::BoneScreen(const ShotHost& host, std::string_view name, bool dot) {
+    // Where a model-space point, or a node's pivot, stood as the overlay last drew it.
+    const PhysicsOverlay& overlay = PhysicsOf(host).overlay_;
+    const auto pointScreen = [&](const Vector3f& point) -> std::optional<ImVec2> {
+        ImVec2 at;
+        if (!tools::WorldToScreen(overlay.camera_, transform_point(point, overlay.toRender_), &at))
+            return std::nullopt;
+        return at;
+    };
+    const auto nodeScreen = [&](u32 node) -> std::optional<ImVec2> {
+        if (node >= overlay.frames_.size())
+            return std::nullopt;
+        return pointScreen(edit::fit::Origin(overlay.frames_[node]));
+    };
+    const edit::EditSession* session = host.app.Edit().Session();
     const wem::NodeTree* tree = session ? session->Nodes() : nullptr;
     for (u32 n = 0; tree && n < tree->size(); ++n) {
         if (tree->nodes[n].name != name)
             continue;
         if (dot)
-            return physicsOverlay_.NodeScreenForShot(n);
+            return nodeScreen(n);
         // A click is on the skin: the middle of the bone's own cloud, at rest.
         const std::vector<Vector3f> cloud =
             edit::fit::BoneCloud(session->Document().models[session->ModelIndex()], n, 0.25f);
@@ -526,9 +574,9 @@ std::optional<ImVec2> ViewerUI::BoneScreenForShot(std::string_view name, bool do
             Vector3f sum{0, 0, 0};
             for (const Vector3f& p : cloud)
                 sum = sum + p;
-            return physicsOverlay_.PointScreenForShot(sum * (1.0f / static_cast<f32>(cloud.size())));
+            return pointScreen(sum * (1.0f / static_cast<f32>(cloud.size())));
         }
-        const std::optional<ImVec2> pivot = physicsOverlay_.NodeScreenForShot(n);
+        const std::optional<ImVec2> pivot = nodeScreen(n);
         if (!pivot)
             return std::nullopt;
         // Towards the bone the limb goes on to, through its twist bones; else
@@ -545,7 +593,7 @@ std::optional<ImVec2> ViewerUI::BoneScreenForShot(std::string_view name, bool do
                     passenger = passenger < tree->size() ? passenger : c;
                     continue;
                 }
-                const std::optional<ImVec2> at = physicsOverlay_.NodeScreenForShot(c);
+                const std::optional<ImVec2> at = nodeScreen(c);
                 if (at && (role != wem::RigRole::None && role != wem::RigRole::Prop)) {
                     toward = at;
                     found = true;
@@ -562,8 +610,8 @@ std::optional<ImVec2> ViewerUI::BoneScreenForShot(std::string_view name, bool do
     return std::nullopt;
 }
 
-std::string ViewerUI::PhysicsStateForShot() {
-    const edit::EditSession* session = ctx_.app.Edit().Session();
+std::string shots::PhysicsShots::State(const ShotHost& host) {
+    const edit::EditSession* session = host.app.Edit().Session();
     if (!session || session->ModelIndex() >= session->Document().models.size())
         return "no document";
     const wem::Model& model = session->Document().models[session->ModelIndex()];
@@ -571,7 +619,7 @@ std::string ViewerUI::PhysicsStateForShot() {
     static constexpr const char* kTools[] = {"none", "Body", "Joint", "Field", "Auto"};
     static constexpr const char* kKinds[] = {"bone", "body", "joint", "ragdoll", "collider", "cloth", "field"};
     const usize mode = static_cast<usize>(session->PhysicsView().mode);
-    const usize tool = static_cast<usize>(physicsPanel_.Rig().Lit());
+    const usize tool = static_cast<usize>(PhysicsOf(host).panel_.Rig().Lit());
     std::string out = std::string("mode ") + (mode < std::size(kModes) ? kModes[mode] : "?") + ", tool " +
                       (tool < std::size(kTools) ? kTools[tool] : "?") + ", " + std::to_string(model.physics.bodies.size()) +
                       " bodies, " + std::to_string(model.physics.joints.size()) + " joints, " +
@@ -600,8 +648,68 @@ std::string ViewerUI::PhysicsStateForShot() {
     return out;
 }
 
-void ViewerUI::AdvancePhysicsForShot(f32 seconds) {
-    ctx_.app.Edit().AdvancePhysicsPreview(seconds);
+bool shots::PhysicsShots::AfterSettle(const ShotHost& host, std::string_view panel) {
+    PhysicsWorkspace& workspace = PhysicsOf(host);
+    // Simulate's recording, finished, and the playhead 40 % into the clip, or
+    // at WDX_SIM_MS;
+    // -keyed switches the first body there with K, -menu holds its row menu,
+    // -chooser picks the ragdoll and opens *Choose animations…* on it.
+    if (panel.rfind("edit-physics-simulate", 0) == 0 || panel.rfind("edit-physics-cloth-sim", 0) == 0 ||
+        panel == "edit-physics-cloth-baked") {
+        EditService& editor = host.app.Edit();
+        editor.WaitSimulateForShot();
+        const edit::EditSession* session = editor.Session();
+        if (!session || !editor.SimulateRecording())
+            return false;
+        const u32 ms = edit::ClipMs(session->Document().clips[session->Timeline().clip]);
+        const char* at = std::getenv("WDX_SIM_MS");
+        editor.SeekSimulate(at && *at ? std::atoi(at) : static_cast<i32>(ms * 2 / 5));
+        if (panel == "edit-physics-simulate-keyed") {
+            workspace.timeline_.SwitchSelection();
+            editor.WaitSimulateForShot();
+        }
+        if (panel == "edit-physics-simulate-menu")
+            workspace.timeline_.shotMenu_ = true;
+        if (panel == "edit-physics-simulate-chooser") {
+            // The ragdoll and its last body picked, as the view picks: every
+            // member's row reads picked, and the strip scrolls to the last.
+            edit::EditSession* picking = editor.Session();
+            const wem::PhysicsSet& physics = picking->Document().models[picking->ModelIndex()].physics;
+            if (!physics.rigs.empty() && !physics.rigs.front().bodies.empty())
+                picking->PhysicsPicks().SetAll({{edit::PhysicsPick::Kind::Rig, physics.rigs.front().id},
+                                                {edit::PhysicsPick::Kind::Body, physics.rigs.front().bodies.back()}});
+            // *Choose animations…* open on the first body's row.
+            for (const edit::SimulateRow& row :
+                 edit::SimulateRows(picking->Document(), picking->ModelIndex(), picking->Timeline().clip,
+                                    picking->PhysicsView()))
+                if (row.kind == edit::SimulateRow::Kind::Member || row.kind == edit::SimulateRow::Kind::Loose) {
+                    workspace.timeline_.OpenChooser(*picking, workspace.timeline_.TargetsOf(*picking, row));
+                    break;
+                }
+        }
+        if (panel == "edit-physics-simulate-baked" || panel == "edit-physics-cloth-baked") {
+            editor.StartBake({session->Timeline().clip});
+            editor.WaitBakeForShot();
+            editor.WaitSimulateForShot();
+        }
+        // As its keys play: the drivers drawn, the faces through them.
+        if (panel == "edit-physics-cloth-baked")
+            if (edit::EditSession* baked = editor.Session())
+                baked->PhysicsView().sim.showBaked = true;
+        return true;
+    }
+    // A second of the ragdoll falling: the shot's frames take no time.
+    if (panel == "edit-physics-preview" || panel == "edit-physics-rest" || panel == "edit-physics-test-drop" ||
+        panel == "edit-physics-wheel-test" || panel == "edit-physics-test-wind" ||
+        panel == "edit-physics-constraint-test" || panel == "edit-physics-cloth-test") {
+        host.app.Edit().AdvancePhysicsPreview(panel == "edit-physics-rest" ? 5.0f
+                                              : panel == "edit-physics-test-drop" || panel == "edit-physics-test-wind" ||
+                                                        panel == "edit-physics-cloth-test"
+                                                  ? 1.5f
+                                                  : 1.0f);
+        return true;
+    }
+    return false;
 }
 
 namespace shots {
@@ -696,7 +804,7 @@ constexpr ShotInstance kRows[] = {
 
 } // namespace
 
-const ShotScenario kPhysicsShots{"physics", kRows};
+const ShotScenario kPhysicsShots{"physics", kRows, &PhysicsShots::Open, &PhysicsShots::AfterSettle};
 
 } // namespace shots
 

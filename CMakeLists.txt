@@ -2909,14 +2909,14 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/viewer_ui.cpp
     tools/editor/ui/viewer_frame.cpp
     # The keys of each workspace, as ViewerUI::HandleShortcuts calls them.
-    tools/editor/ui/effect_keys.cpp
+    tools/editor/ui/workspaces/effects/effect_keys.cpp
     tools/editor/ui/material_keys.cpp
     tools/editor/ui/node_keys.cpp
     tools/editor/ui/animation_keys.cpp
-    tools/editor/ui/physics_keys.cpp
+    tools/editor/ui/workspaces/physics/physics_keys.cpp
     tools/editor/ui/workshop_keys.cpp
     tools/editor/ui/mesh_keys.cpp
-    tools/editor/ui/uv_keys.cpp
+    tools/editor/ui/workspaces/uv/uv_keys.cpp
     tools/editor/ui/workspaces/normals/normals_keys.cpp
     tools/editor/ui/skin_keys.cpp
     tools/editor/ui/menu_bar.cpp
@@ -2940,6 +2940,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/viewport_menu.cpp
     tools/editor/ui/auto_camera.cpp
     tools/editor/ui/ribbon.cpp
+    tools/editor/ui/ribbon_kit.cpp
     tools/editor/ui/d3_equip_popup.cpp
     tools/editor/ui/tab_bar.cpp
     tools/editor/ui/animation_window.cpp
@@ -2974,23 +2975,24 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/texture_view.cpp
     # The Effects workspace (EDIT_MODE_EFFECTS_DESIGN.md): the stage, its panel,
     # its ribbon groups and its playback strip.
-    tools/editor/ui/effect_stage.cpp
-    tools/editor/ui/effect_overlay.cpp
-    tools/editor/ui/effect_overlay_sc2.cpp
-    tools/editor/ui/effect_overlay_ribbon_sc2.cpp
-    tools/editor/ui/effect_overlay_spline_sc2.cpp
-    tools/editor/ui/effect_overlay_mesh_sc2.cpp
-    tools/editor/ui/effect_overlay_look_sc2.cpp
-    tools/editor/ui/effect_wave_popover.cpp
+    tools/editor/ui/workspaces/effects/effect_stage.cpp
+    tools/editor/ui/workspaces/effects/effect_overlay.cpp
+    tools/editor/ui/workspaces/effects/effect_overlay_sc2.cpp
+    tools/editor/ui/workspaces/effects/effect_overlay_ribbon_sc2.cpp
+    tools/editor/ui/workspaces/effects/effect_overlay_spline_sc2.cpp
+    tools/editor/ui/workspaces/effects/effect_overlay_mesh_sc2.cpp
+    tools/editor/ui/workspaces/effects/effect_overlay_look_sc2.cpp
+    tools/editor/ui/services/effect_wave_popover.cpp
     tools/editor/ui/game_names_ui.cpp
-    tools/editor/ui/effect_aids.cpp
-    tools/editor/ui/effect_life_panel.cpp
+    tools/editor/ui/workspaces/effects/effect_aids.cpp
+    tools/editor/ui/workspaces/effects/effect_life_panel.cpp
     tools/editor/ui/sc2_forces_form.cpp
     tools/editor/ui/force_channels.cpp
-    tools/editor/ui/effect_lenses.cpp
-    tools/editor/ui/effect_panel.cpp
-    tools/editor/ui/effect_ribbon.cpp
-    tools/editor/ui/effect_strip.cpp
+    tools/editor/ui/workspaces/effects/effect_lenses.cpp
+    tools/editor/ui/workspaces/effects/effect_panel.cpp
+    tools/editor/ui/workspaces/effects/effect_ribbon.cpp
+    tools/editor/ui/workspaces/effects/effect_strip.cpp
+    tools/editor/ui/workspaces/effects/effects_workspace.cpp
     tools/editor/ui/material_preview_pool.cpp
     tools/editor/ui/node_glyphs.cpp
     tools/editor/ui/services/node_list_window.cpp
@@ -3037,6 +3039,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/skin_wheel.cpp
     tools/editor/ui/pose_strip.cpp
     tools/editor/ui/services/transform_bar.cpp
+    tools/editor/ui/services/transform_rows.cpp
     tools/editor/ui/profile_panel.cpp
     tools/editor/ui/workshop_panel.cpp
     tools/editor/ui/pose_stage_editor.cpp
@@ -3072,37 +3075,40 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/workspaces/normals/normals_panel.cpp
     tools/editor/ui/workspaces/normals/normals_ribbon.cpp
     tools/editor/ui/workspaces/normals/normals_wheel.cpp
-    tools/editor/ui/uv_overlay.cpp
-    tools/editor/ui/uv_projector_tool.cpp
-    tools/editor/ui/uv_window.cpp
+    tools/editor/ui/workspaces/normals/normals_workspace.cpp
+    tools/editor/ui/workspaces/uv/uv_overlay.cpp
+    tools/editor/ui/workspaces/uv/uv_projector_tool.cpp
+    tools/editor/ui/workspaces/uv/uv_window.cpp
     tools/editor/ui/uv_canvas.cpp
     # The Animations workspace's TVAnim Editor, and the view following its drags.
     tools/editor/ui/tvanim_window.cpp
     tools/editor/ui/live_layer_uv.cpp
     tools/editor/ui/uv_gizmo.cpp
     tools/editor/ui/uv_gizmo_draw.cpp
-    tools/editor/ui/uv_panel.cpp
-    tools/editor/ui/uv_wheel.cpp
-    tools/editor/ui/uv_ribbon.cpp
-    tools/editor/ui/physics_cloth_panel.cpp
+    tools/editor/ui/workspaces/uv/uv_panel.cpp
+    tools/editor/ui/workspaces/uv/uv_wheel.cpp
+    tools/editor/ui/workspaces/uv/uv_ribbon.cpp
+    tools/editor/ui/workspaces/uv/uv_workspace.cpp
+    tools/editor/ui/workspaces/physics/physics_workspace.cpp
+    tools/editor/ui/workspaces/physics/physics_cloth_panel.cpp
     tools/editor/ui/services/physics_cloth_tool.cpp
-    tools/editor/ui/physics_create_tool.cpp
-    tools/editor/ui/physics_list_window.cpp
-    tools/editor/ui/physics_inspector.cpp
-    tools/editor/ui/physics_inspector_body.cpp
-    tools/editor/ui/physics_inspector_joint.cpp
-    tools/editor/ui/physics_inspector_force.cpp
-    tools/editor/ui/physics_inspector_cloth.cpp
-    tools/editor/ui/physics_inspector_game.cpp
-    tools/editor/ui/physics_overlay.cpp
-    tools/editor/ui/physics_panel.cpp
-    tools/editor/ui/physics_ribbon.cpp
-    tools/editor/ui/physics_rig_panel.cpp
-    tools/editor/ui/physics_test_panel.cpp
-    tools/editor/ui/physics_test_row.cpp
-    tools/editor/ui/physics_widgets.cpp
-    tools/editor/ui/physics_timeline.cpp
-    tools/editor/ui/physics_wheel.cpp
+    tools/editor/ui/workspaces/physics/physics_create_tool.cpp
+    tools/editor/ui/workspaces/physics/physics_list_window.cpp
+    tools/editor/ui/workspaces/physics/physics_inspector.cpp
+    tools/editor/ui/workspaces/physics/physics_inspector_body.cpp
+    tools/editor/ui/workspaces/physics/physics_inspector_joint.cpp
+    tools/editor/ui/workspaces/physics/physics_inspector_force.cpp
+    tools/editor/ui/workspaces/physics/physics_inspector_cloth.cpp
+    tools/editor/ui/workspaces/physics/physics_inspector_game.cpp
+    tools/editor/ui/workspaces/physics/physics_overlay.cpp
+    tools/editor/ui/workspaces/physics/physics_panel.cpp
+    tools/editor/ui/workspaces/physics/physics_ribbon.cpp
+    tools/editor/ui/workspaces/physics/physics_rig_panel.cpp
+    tools/editor/ui/workspaces/physics/physics_test_panel.cpp
+    tools/editor/ui/workspaces/physics/physics_test_row.cpp
+    tools/editor/ui/workspaces/physics/physics_widgets.cpp
+    tools/editor/ui/workspaces/physics/physics_timeline.cpp
+    tools/editor/ui/workspaces/physics/physics_wheel.cpp
     tools/editor/ui/live_tint.cpp
     # The scalar settings as descriptors: ini key, read rule, page row, reset.
     tools/editor/settings/setting_descriptors.cpp

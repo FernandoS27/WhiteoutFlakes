@@ -25,6 +25,7 @@
 #include "ui/hotkeys.h"
 #include "ui/tab_bar.h"
 #include "ui/ui_layout.h"
+#include "ui/workspaces/effects/effects_workspace.h"
 
 #include <imgui.h>
 
@@ -35,6 +36,29 @@
 namespace whiteout::flakes {
 
 namespace wem = ::whiteout::models::wem;
+
+namespace {
+
+/// A module's panels, while its workspace is the one shown. Asked where its
+/// panels were built, so a panel before it that switched the workspace counts.
+void PanelsOf(Workspace workspace, UiFrame& frame) {
+    frame.Resolve();
+    if (frame.doc.shown == workspace)
+        frame.Module(workspace).Panels(frame);
+}
+
+/// A module's view while its workspace is the one shown, and its stand-down
+/// every other frame.
+void ViewOf(Workspace workspace, ViewFrame& view) {
+    view.ui.Resolve();
+    WorkspaceUi& module = view.ui.Module(workspace);
+    if (view.ui.doc.shown == workspace)
+        module.View(view);
+    else
+        module.StandDown(view.ui);
+}
+
+} // namespace
 
 void UiFrame::Resolve() {
     Document* active = app.Documents().Active();
@@ -55,7 +79,7 @@ void UiFrame::Resolve() {
 // view hit-tests; everything that moves the camera before anything projects; the
 // modal that may close the editor before the edit state is kept.
 void ViewerUI::BuildFrame() {
-    UiFrame frame{ctx_.app};
+    UiFrame frame{ctx_.app, workspaces_};
     BuildChrome(frame);
     // Before the ribbon, so a key and the button beside it cannot disagree
     // about the journal within one frame.
@@ -100,13 +124,13 @@ void ViewerUI::BuildChrome(UiFrame& frame) {
     }
     // Before the shortcuts, which run the square a side button's bar takes
     // this frame (ui/switch_bar.h).
-    switchBar_.Build();
+    switchBar_.Build(frame);
 }
 
 void ViewerUI::BuildRibbonAndTabs(UiFrame& frame) {
     frame.Resolve();
     ViewerApp& app = frame.app;
-    ribbon_.Build();
+    ribbon_.Build(frame);
     for (const i32 tab : BuildTabBar(app, tabMenuShot_).close)
         QueueTabClose(tab);
 }
@@ -119,21 +143,20 @@ void ViewerUI::BuildPanels(UiFrame& frame) {
     materialPanel_.Build();
     meshPanel_.Build();
     skinPanel_.Build();
-    uvPanel_.Build();
-    normalsPanel_.Build();
+    PanelsOf(Workspace::Uv, frame);
+    PanelsOf(Workspace::Normals, frame);
     poseStrip_.Build();
     transformBar_.Build();
     profilePanel_.Build();
-    physicsPanel_.Build();
+    // Asked whether or not Physics is up, as UV's window is: Simulate's strip
+    // puts back a drag left in flight where it is built.
+    frame.Module(Workspace::Physics).Panels(frame);
     workshopPanel_.Build();
-    effectPanel_.Build();
-    effectStrip_.Build();
+    PanelsOf(Workspace::Effects, frame);
     animationPanel_.Build();
     animationTimeline_.Build();
     layerStrip_.Build();
     softStrip_.Build();
-    physicsTimeline_.Build();
-    physicsTestRow_.Build();
 }
 
 void ViewerUI::BuildViewBar(UiFrame& frame) {
@@ -166,12 +189,14 @@ void ViewerUI::BuildWindows(UiFrame& frame) {
     // double-click in them opens (§3.3, §11.3).
     curveEditor_.Build();
     keyProperties_.Build();
-    // The UV window floats over the view as the curve windows do (§10.1).
-    uvWindow_.Build();
+    // Asked whether or not UV is up: its window ends a drag left in flight
+    // where it is built.
+    frame.Module(Workspace::Uv).Windows(frame);
     // The TVAnim Editor takes its place in the Animations workspace.
     tvAnimWindow_.Build();
     nodeList_.Build();
-    physicsList_.Build();
+    // Asked whether or not Physics is up: its list closes itself where it is built.
+    frame.Module(Workspace::Physics).Windows(frame);
     exportDialogs_.Build();
     openDialog_.Build();
     // Raised by File ▸ New, by the ribbon and by Ctrl+N, consumed here: the
@@ -229,11 +254,13 @@ void ViewerUI::BuildViews(ViewFrame& viewFrame) {
     // the click that dismisses an open ring must not also pick the marker it
     // landed on (EDIT_MODE_WHEEL_PLAN.md §1).
     // A StarCraft II system's Shape handle held or under the pointer in Nodes
-    // last frame stands the node overlay down too (D§16.2).
-    if (nodeWheel_.IsOpen() || effectOverlay_.ClaimsNodes())
+    // last frame stands the node overlay down too (D§16.2). The handles are
+    // Effects' overlay's, asked of its module by name until W2e.
+    EffectsWorkspace& effects = static_cast<EffectsWorkspace&>(uiFrame.Module(Workspace::Effects));
+    if (nodeWheel_.IsOpen() || effects.ClaimsNodes())
         nodeOverlay_.BlockForFrame();
     nodeOverlay_.Build();
-    effectOverlay_.Build();
+    ViewOf(Workspace::Effects, viewFrame);
     // Nodes' Shape handles, on the frame and beside the gizmo the overlay drew.
     {
         EffectOverlay::NodesView view;
@@ -252,7 +279,7 @@ void ViewerUI::BuildViews(ViewFrame& viewFrame) {
                 }
                 given = &view;
             }
-        effectOverlay_.BuildNodes(given);
+        effects.BuildNodes(given);
     }
     // And after it: the wheel is LAST in the right button's queue, so it reads
     // the overlay's own claim on it (Create armed, Link picking) this frame
@@ -298,27 +325,20 @@ void ViewerUI::BuildViews(ViewFrame& viewFrame) {
     // level this one runs Create, which is placed by hand up there too, and the
     // transform gizmo, which moves whole meshes.
     elementOverlay_.Build();
-    // The UV workspace's view, on the element levels' views, after them.
-    uvOverlay_.Build();
-    // And the Normals workspace's, the same way.
-    normalsOverlay_.Build();
+    // The UV workspace's view, on the element levels' views, after them, and
+    // the Normals workspace's the same way, each with its wheel: the wheels
+    // stand down outside their own workspaces.
+    ViewOf(Workspace::Uv, viewFrame);
+    ViewOf(Workspace::Normals, viewFrame);
     // Last in the Mesh workspace's right-button queue, for the node wheel's
     // reason: it reads the element overlay's own claims on the button -- an open
     // preview, an armed click mode -- this frame rather than a frame late.
     meshWheel_.Build();
-    // And the UV wheel, after its overlay, for the same reason.
-    uvWheel_.Build();
-    normalsWheel_.Build();
     // And after it, for the same reason: the skin overlay writes element states
     // and the weight view (EDIT_MODE_SKIN_DESIGN.md §2.6).
     skinOverlay_.Build();
-    // Its wheel claims the mouse ahead of it and is built after it, for the
-    // node wheel's reason.
-    if (physicsWheel_.IsOpen())
-        physicsOverlay_.BlockForFrame();
-    physicsOverlay_.Build();
-    physicsWheel_.Build();
-    physicsOverlay_.BuildStatus();
+    // The Physics workspace's view, its wheel and its status line.
+    ViewOf(Workspace::Physics, viewFrame);
     // The Workshop's Scene Merger, alone in its workspace.
     sceneMergeOverlay_.Build();
     // And its Portrait Maker, which takes the camera the frame renders with.

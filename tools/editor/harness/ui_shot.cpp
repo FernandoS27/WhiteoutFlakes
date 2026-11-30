@@ -1,8 +1,11 @@
 #include "harness/ui_shot.h"
 
+#include "edit/edit_document.h"
 #include "edit/work_time.h"
 #include "harness/key_map_check.h"
+#include "harness/shots/shot_host.h"
 #include "harness/shots/shot_table.h"
+#include "harness/shots/shots_physics.h"
 #include "harness/workspace_tour_check.h"
 #include "io/load_task.h"
 #include "renderer/render_pipeline.h"
@@ -359,7 +362,8 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
         // `x,y`, `@bone` (its skin) or `^bone` (its dot): where it stands now.
         const auto at = [&](const std::string& spec, ImVec2* out) {
             if (!spec.empty() && (spec[0] == '@' || spec[0] == '^')) {
-                const std::optional<ImVec2> found = app.Ui().BoneScreenForShot(spec.substr(1), spec[0] == '^');
+                const std::optional<ImVec2> found =
+                    shots::PhysicsShots::BoneScreen(app.Ui().Shots(), spec.substr(1), spec[0] == '^');
                 if (found)
                     *out = *found;
                 return found.has_value();
@@ -448,7 +452,8 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
                 ImGui::GetIO().AddMouseWheelEvent(0.0f, static_cast<f32>(std::atof(step.args[1].c_str())));
                 tick(2);
             } else if (step.verb == "run" && step.args.size() == 1) {
-                app.Ui().AdvancePhysicsForShot(static_cast<f32>(std::atof(step.args[0].c_str())));
+                // The Physics Test on by that many seconds, as the clock would run it.
+                app.Edit().AdvancePhysicsPreview(static_cast<f32>(std::atof(step.args[0].c_str())));
             } else if (step.verb == "shot" && step.args.size() == 1) {
                 i32 w = 0, h = 0;
                 if (const i32 failed = CaptureTo(app, placePointer, io::FsPathFromUtf8(step.args[0]), &w, &h))
@@ -459,7 +464,7 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
             settle();
             if (step.cost != 0)
                 ++counts[step.cost == 'K' ? 0 : step.cost == 'C' ? 1 : 2];
-            const std::string state = physics ? app.Ui().PhysicsStateForShot() : std::string();
+            const std::string state = physics ? shots::PhysicsShots::State(app.Ui().Shots()) : std::string();
             char where[48] = "";
             if (from.x >= 0.0f)
                 std::snprintf(where, sizeof where, " (at %.0f,%.0f)", static_cast<double>(from.x),

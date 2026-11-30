@@ -10,6 +10,7 @@
 
 #include "whiteout/flakes/types.h"
 
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -34,10 +35,18 @@ struct ShotInstance {
     std::string_view byEye = {};
 };
 
+struct ShotHost;
+
 /// A scenario file's shots.
 struct ShotScenario {
     std::string_view name;
     std::span<const ShotInstance> instances;
+    /// Puts the UI in the state a name it lists shows, for a scenario that is
+    /// not a member of ViewerUI; null while ViewerUI's chain opens its names.
+    bool (*open)(const ShotHost& host, std::string_view panel) = nullptr;
+    /// The half that waits for the model to be on the GPU; true when it did
+    /// something, so the harness settles again.
+    bool (*afterSettle)(const ShotHost& host, std::string_view panel) = nullptr;
 };
 
 extern const ShotScenario kShellShots;
@@ -58,6 +67,12 @@ std::span<const ShotScenario* const> ShotScenarios();
 
 /// Whether some scenario lists @p name: what `--ui-shot-panel` may be given.
 bool IsListedShot(std::string_view name);
+
+/// @p panel opened by the scenario that lists it, where that scenario opens its
+/// own names; nothing where ViewerUI's chain opens them.
+std::optional<bool> OpenListed(const ShotHost& host, std::string_view panel);
+/// The same for the half after the settle.
+std::optional<bool> AfterSettleListed(const ShotHost& host, std::string_view panel);
 
 /// `--ui-shot-list`: every instance on stdout, a JSON object a line. Exit 0.
 i32 PrintShotList();

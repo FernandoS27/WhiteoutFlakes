@@ -1,6 +1,6 @@
-// ViewerUI's shot scenarios for the UV workspace.
+// The UV workspace's shot scenarios: a friend of its module.
 
-#include "ui/viewer_ui.h"
+#include "harness/shots/shot_host.h"
 #include "harness/shots/shot_table.h"
 
 #include "app/viewer_app.h"
@@ -8,10 +8,15 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/uv_edits.h"
+#include "edit/viewport_profile.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "renderer/render_service.h"
 #include "ui/workspace_layout.h"
+#include "ui/workspaces/uv/uv_overlay.h"
+#include "ui/workspaces/uv/uv_panel.h"
+#include "ui/workspaces/uv/uv_window.h"
+#include "ui/workspaces/uv/uv_workspace.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -20,15 +25,26 @@ namespace whiteout::flakes {
 
 namespace wem = ::whiteout::models::wem;
 
+namespace shots {
+
+/// What UvWorkspace, its window and its panel name a friend.
+struct UvShots {
+    static bool Open(const ShotHost& host, std::string_view panel);
+    static bool AfterSettle(const ShotHost& host, std::string_view panel);
+};
+
+} // namespace shots
+
 // The UV workspace (EDIT_MODE_UV_PLAN.md U10). `edit-uv` is the window and
 // the panel as the workspace opens; `-window` selects the biggest island,
 // which the window frames on; `-layout` is that with the panel scrolled to
 // every card unfolded; `-seams` holds the Cut brush, its hover wherever `--ui-shot-pointer`
 // puts the pointer. `-pack`, `-occlusion` and `-redo` edit once the model is
-// on the GPU (EditUvAfterSettleForShot). `-backdrop` lays the texture after
+// on the GPU (`AfterSettle`). `-backdrop` lays the texture after
 // the material's under the layout, its list of images open.
-bool ViewerUI::OpenUvForShot(std::string_view panel) {
-    ViewerApp& app = ctx_.app;
+bool shots::UvShots::Open(const ShotHost& host, std::string_view panel) {
+    ViewerApp& app = host.app;
+    UvWorkspace& uv = static_cast<UvWorkspace&>(host.Module(Workspace::Uv));
     if (!app.Edit().Enter())
         return false;
     app.Edit().SetWorkspace(Workspace::Uv);
@@ -43,7 +59,7 @@ bool ViewerUI::OpenUvForShot(std::string_view panel) {
         return true;
     }
     if (panel == "edit-uv-hover") {
-        uvWindow_.Frame();
+        uv.window_.Frame();
         return true;
     }
     // The window in the tray, and the status line clear above it.
@@ -55,7 +71,7 @@ bool ViewerUI::OpenUvForShot(std::string_view panel) {
         // Every mesh in the window, at the Mesh level with nothing held open:
         // an open drop-down would take the click `--ui-shot-drag` with
         // `--ui-shot-drop` makes, and the list then names the mesh it hit.
-        uvOverlay_.SetMeshLevel(true);
+        uv.overlay_.SetMeshLevel(true);
         session->MeshPicks().Clear();
         return true;
     }
@@ -64,10 +80,10 @@ bool ViewerUI::OpenUvForShot(std::string_view panel) {
         // `-level`, at the Mesh level with its row, which 1280 pixels fold into
         // the drop-down, held open.
         if (panel == "edit-uv-mesh-level") {
-            uvOverlay_.SetMeshLevel(true);
+            uv.overlay_.SetMeshLevel(true);
             ui::HoldGroupOpen(i18n::tr("ribbon.group.selection"));
         }
-        const edit::ElementScope scope = uvOverlay_.Scope(*session);
+        const edit::ElementScope scope = uv.overlay_.Scope(*session);
         u32 best = ~0u;
         usize most = 0;
         for (const u32 m : edit::UvMeshes(scope))
@@ -80,12 +96,12 @@ bool ViewerUI::OpenUvForShot(std::string_view panel) {
             return false;
         session->MeshPicks().Set(best);
         std::fprintf(stderr, "[uishot] edit-uv-mesh: mesh %u alone, %zu faces\n", best, most);
-        uvWindow_.Frame();
+        uv.window_.Frame();
         return true;
     }
     if (panel == "edit-uv-backdrop") {
         const wem::Document& document = session->Document();
-        const std::vector<u32> meshes = edit::UvMeshes(uvOverlay_.Scope(*session));
+        const std::vector<u32> meshes = edit::UvMeshes(uv.overlay_.Scope(*session));
         const u32 own = meshes.empty() ? ~0u
                                        : edit::UvImageOf(document, session->ModelIndex(), session->Profile(),
                                                          meshes.front(), options.set);
@@ -98,15 +114,15 @@ bool ViewerUI::OpenUvForShot(std::string_view panel) {
             }
         std::fprintf(stderr, "[uishot] edit-uv-backdrop: material's %u, shown %s\n", own,
                      options.backdropImage.c_str());
-        uvWindow_.OpenBackdropPickerForShot();
-        uvWindow_.Frame();
+        uv.window_.shotPicker_ = true; // its list of images open, as a click would
+        uv.window_.Frame();
         return true;
     }
     options.level = edit::UvLevel::Island;
     options.autoLevel = false;
     if (panel == "edit-uv" || panel == "edit-uv-redo")
         return true;
-    const edit::ElementScope scope = uvOverlay_.Scope(*session);
+    const edit::ElementScope scope = uv.overlay_.Scope(*session);
     u32 bestMesh = ~0u;
     u32 bestIsland = ~0u;
     usize most = 0;
@@ -139,12 +155,12 @@ bool ViewerUI::OpenUvForShot(std::string_view panel) {
     // line; the projector's caddy has to stay clear of it and over it.
     const bool left = panel == "edit-uv-window-left" || panel == "edit-uv-projector-left";
     if (left)
-        uvWindow_.PlaceForShot(48.0f, 0.42f);
+        uv.window_.shotPlace_ = Vector2f{48.0f, 0.42f};
     if (panel == "edit-uv-window" || panel == "edit-uv-layout" || panel == "edit-uv-window-tools" || gizmo || adjust ||
         left)
-        uvWindow_.Frame();
+        uv.window_.Frame();
     if (panel == "edit-uv-layout")
-        uvPanel_.ScrollToEndForShot();
+        uv.panel_.scrollEnd_ = true;
     if (panel == "edit-uv-window-tools" || panel == "edit-uv-window-left")
         options.tool = edit::UvTool::CutBrush;
     if (cursor) {
@@ -159,7 +175,7 @@ bool ViewerUI::OpenUvForShot(std::string_view panel) {
         options.cursor = low;
     }
     if (gizmo)
-        uvWindow_.SetGizmo(panel == "edit-uv-gizmo-rotate" || cursor ? UvWindow::Gizmo::Rotate
+        uv.window_.SetGizmo(panel == "edit-uv-gizmo-rotate" || cursor ? UvWindow::Gizmo::Rotate
                            : panel == "edit-uv-gizmo-scale"          ? UvWindow::Gizmo::Scale
                            : panel == "edit-uv-gizmo-move"           ? UvWindow::Gizmo::Move
                                                                      : UvWindow::Gizmo::All);
@@ -173,8 +189,9 @@ bool ViewerUI::OpenUvForShot(std::string_view panel) {
 // line counts its islands, the faces turned over and any left off the tile.
 // `-pack` packs every island, so the strip under the tile is empty; `-occlusion`
 // is set 1 after the Occlusion button, with the checker on.
-bool ViewerUI::EditUvAfterSettleForShot(std::string_view panel) {
-    ViewerApp& app = ctx_.app;
+bool shots::UvShots::AfterSettle(const ShotHost& host, std::string_view panel) {
+    ViewerApp& app = host.app;
+    UvWorkspace& uv = static_cast<UvWorkspace&>(host.Module(Workspace::Uv));
     edit::EditSession* session = app.Edit().Session();
     if (!session)
         return false;
@@ -183,32 +200,32 @@ bool ViewerUI::EditUvAfterSettleForShot(std::string_view panel) {
     // A refusal is said, or the shot is a picture of the model unedited.
     const auto refused = [&] {
         std::fprintf(stderr, "[uishot] %.*s: the edit was refused: %s\n", static_cast<int>(panel.size()),
-                     panel.data(), uvOverlay_.Notice().c_str());
+                     panel.data(), uv.overlay_.Notice().c_str());
         return false;
     };
     if (panel == "edit-uv-pack") {
-        if (!uvOverlay_.Run([](const edit::ElementScope& s) { return edit::UvSelect(s, edit::ElementCommand::All); }))
+        if (!uv.overlay_.Run([](const edit::ElementScope& s) { return edit::UvSelect(s, edit::ElementCommand::All); }))
             return refused();
         wem::geom::uv::PackOptions pack = edit::PackOptionsOf(options);
         pack.resolution = 1024;
-        if (!uvOverlay_.Run(
+        if (!uv.overlay_.Run(
                 [pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack, edit::UvPackScope::Everything); }))
             return refused();
         return app.Edit().Apply();
     }
     if (panel == "edit-uv-redo") {
         const f32 detail = options.detail;
-        if (!uvOverlay_.Run([](const edit::ElementScope& s) { return edit::ClearSetCmd(s); }) ||
-            !uvOverlay_.Run([detail](const edit::ElementScope& s) { return edit::SeamsFromShapeCmd(s, detail); }))
+        if (!uv.overlay_.Run([](const edit::ElementScope& s) { return edit::ClearSetCmd(s); }) ||
+            !uv.overlay_.Run([detail](const edit::ElementScope& s) { return edit::SeamsFromShapeCmd(s, detail); }))
             return refused();
         // Unwrap says how many islands a mark left closed, and still did the rest.
-        uvOverlay_.Run([](const edit::ElementScope& s) { return edit::Unwrap(s); });
-        const std::string unwrapNotice = uvOverlay_.Notice();
+        uv.overlay_.Run([](const edit::ElementScope& s) { return edit::Unwrap(s); });
+        const std::string unwrapNotice = uv.overlay_.Notice();
         wem::geom::uv::PackOptions pack = edit::PackOptionsOf(options);
         pack.resolution = 1024;
-        if (!uvOverlay_.Run([pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack); }))
+        if (!uv.overlay_.Run([pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack); }))
             return refused();
-        const edit::ElementScope scope = uvOverlay_.Scope(*session);
+        const edit::ElementScope scope = uv.overlay_.Scope(*session);
         u32 islands = 0;
         u32 flipped = 0;
         u32 outside = 0;
@@ -241,20 +258,20 @@ bool ViewerUI::EditUvAfterSettleForShot(std::string_view panel) {
         }
         std::fprintf(stderr, "[uishot] edit-uv-redo: %u islands, %u faces turned over, %u corners off the tile%s%s\n",
                      islands, flipped, outside, unwrapNotice.empty() ? "" : "; unwrap: ", unwrapNotice.c_str());
-        uvOverlay_.Run([](const edit::ElementScope& s) { return edit::UvSelect(s, edit::ElementCommand::None); });
+        uv.overlay_.Run([](const edit::ElementScope& s) { return edit::UvSelect(s, edit::ElementCommand::None); });
         options.backdrop = edit::UvBackdrop::Checker;
-        uvWindow_.Frame();
+        uv.window_.Frame();
         return app.Edit().Apply();
     }
     if (panel == "edit-uv-hover") {
         // What the window repaints: nothing here is the pointer off the model.
-        const UvOverlay::SharedHover hover = uvOverlay_.ViewHover(*session);
+        const UvOverlay::SharedHover hover = uv.overlay_.ViewHover(*session);
         std::fprintf(stderr, "[uishot] edit-uv-hover: mesh %u face %u under the pointer\n", hover.mesh, hover.face);
         return false;
     }
     if (panel == "edit-uv-overlaps") {
         // The biggest island slid a quarter of the tile, over its neighbours.
-        const edit::ElementScope scope = uvOverlay_.Scope(*session);
+        const edit::ElementScope scope = uv.overlay_.Scope(*session);
         edit::UvTransformGesture gesture;
         if (edit::BeginTransform(scope, gesture).Refused())
             return refused();
@@ -263,9 +280,9 @@ bool ViewerUI::EditUvAfterSettleForShot(std::string_view panel) {
         options.overlaps = true;
         options.level = edit::UvLevel::Face;
         session->UvPicksToChange().ClearAt(edit::UvLevel::Face);
-        uvWindow_.Frame();
+        uv.window_.Frame();
         usize texels = 0;
-        for (const edit::UvProblems::OverlapMap& map : edit::CachedProblems(uvOverlay_.Scope(*session)).overlapMaps)
+        for (const edit::UvProblems::OverlapMap& map : edit::CachedProblems(uv.overlay_.Scope(*session)).overlapMaps)
             texels += map.texels.size();
         std::fprintf(stderr, "[uishot] edit-uv-overlaps: %zu texels covered twice\n", texels);
         return app.Edit().Apply();
@@ -276,10 +293,10 @@ bool ViewerUI::EditUvAfterSettleForShot(std::string_view panel) {
         // or a cylinder round it.
         options.projectAxis = 0;
         const bool round = panel == "edit-uv-projector-cylinder";
-        uvOverlay_.OpenProjector(round ? 1u : 0u);
-        if (!uvOverlay_.ProjectorOpen())
+        uv.overlay_.OpenProjector(round ? 1u : 0u);
+        if (!uv.overlay_.ProjectorOpen())
             return refused();
-        uvWindow_.Frame();
+        uv.window_.Frame();
         // Where it landed: the selection's UV bounds, a degenerate map's tell.
         Vector2f low{1e30f, 1e30f};
         Vector2f high{-1e30f, -1e30f};
@@ -302,7 +319,7 @@ bool ViewerUI::EditUvAfterSettleForShot(std::string_view panel) {
         return true;
     }
     if (panel == "edit-uv-occlusion") {
-        uvPanel_.Occlusion();
+        uv.panel_.Occlusion();
         if (options.set != 1)
             return refused();
         options.backdrop = edit::UvBackdrop::Checker;
@@ -311,16 +328,16 @@ bool ViewerUI::EditUvAfterSettleForShot(std::string_view panel) {
     if (panel == "edit-uv-adjust-project") {
         // A plane over the biggest island, applied: Adjust last's landing row.
         options.projectAxis = 0;
-        uvOverlay_.OpenProjector(0u);
-        if (!uvOverlay_.ProjectorOpen())
+        uv.overlay_.OpenProjector(0u);
+        if (!uv.overlay_.ProjectorOpen())
             return refused();
-        uvOverlay_.ApplyProjector();
+        uv.overlay_.ApplyProjector();
         return true;
     }
     if (panel == "edit-uv-adjust-density") {
         // The biggest island at twice its density: Adjust last's texels field.
         const u32 r = options.packResolution;
-        uvOverlay_.RunSetDensity(2.0f * edit::SelectionDensity(uvOverlay_.Scope(*session), r), r);
+        uv.overlay_.RunSetDensity(2.0f * edit::SelectionDensity(uv.overlay_.Scope(*session), r), r);
         return true;
     }
     return false;
@@ -370,7 +387,7 @@ constexpr ShotInstance kRows[] = {
 
 } // namespace
 
-const ShotScenario kUvShots{"uv", kRows};
+const ShotScenario kUvShots{"uv", kRows, &UvShots::Open, &UvShots::AfterSettle};
 
 } // namespace shots
 

@@ -29,6 +29,9 @@ public:
     NormalsOverlay(UiContext& ctx, ElementOverlay& elements, MeshOverlay& meshes);
 
     void Build();
+    /// Every frame it is not up: what it published goes, and the gizmo is
+    /// given back.
+    void StandDown();
 
     /// The workspace is up on the active document.
     bool Active() const;
@@ -106,7 +109,6 @@ public:
     }
 
 private:
-    void StandDown();
     void Interact(edit::EditSession& session, const edit::ElementScope& scope, bool blocked);
     /// What a click at @p pointer would take: the level, and the pick.
     edit::MeshLevel LevelAt(edit::EditSession& session, ImVec2 pointer, edit::ElementPick& pick) const;

@@ -19,6 +19,9 @@ class NormalsOverlay;
 namespace edit {
 class EditSession;
 }
+namespace shots {
+struct NormalsShots;
+}
 
 class NormalsWheel {
 public:
@@ -26,19 +29,15 @@ public:
 
     /// One frame, after the overlay: the ring is the last claim on the button.
     void Build();
+    /// Down, with the tab it opened on forgotten: every frame it is not up.
+    void StandDown();
     bool IsOpen() const {
         return popup_.IsOpen();
     }
 
-    /// Held open for `--ui-shot` at @p at, with @p submenu over it; the request
-    /// stays set, as `MeshWheel::HoldOpenForShot`'s does.
-    void HoldOpenForShot(edit::NormalsSubmenu submenu, ImVec2 at) {
-        shotHold_ = true;
-        shotSubmenu_ = submenu;
-        shotAt_ = at;
-    }
-
 private:
+    friend struct shots::NormalsShots;
+
     edit::NormalsWheelState State(edit::EditSession& session) const;
     void Run(edit::EditSession& session, u32 id);
 
@@ -48,6 +47,8 @@ private:
     WheelPopup popup_{"##normalswheel"};
     /// The buffer it opened on: a ring opened on one tab never fires on the next.
     const edit::EditSession* session_ = nullptr;
+    /// Held open by a shot (harness/shots/shots_normals.cpp) at `shotAt_`,
+    /// with `shotSubmenu_` over it, until it stands down.
     bool shotHold_ = false;
     edit::NormalsSubmenu shotSubmenu_ = edit::NormalsSubmenu::None;
     ImVec2 shotAt_{-1.0f, -1.0f};

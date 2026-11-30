@@ -27,6 +27,10 @@
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 #include "ui/workspace_layout.h"
+#include "ui/workspaces/effects/effects_workspace.h"
+#include "ui/workspaces/normals/normals_workspace.h"
+#include "ui/workspaces/physics/physics_workspace.h"
+#include "ui/workspaces/uv/uv_workspace.h"
 
 #include <imgui.h>
 #include <nfd.hpp>
@@ -57,14 +61,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
                hotkeys_, mouseWindow_, interfaceWindow_, themesWindow_, aboutWindow_),
       meshOverlay_(ctx_),
       elementOverlay_(ctx_),
-      uvOverlay_(ctx_, elementOverlay_, meshOverlay_), uvWindow_(ctx_, uvOverlay_),
-      tvAnimWindow_(ctx_, curveEditor_, animationManager_), uvPanel_(ctx_, uvOverlay_, materialPanel_),
-      uvWheel_(ctx_, uvOverlay_, uvWindow_, uvPanel_), uvRibbon_(ctx_, uvOverlay_, uvPanel_, uvWindow_),
-      normalsOverlay_(ctx_, elementOverlay_, meshOverlay_), normalsPanel_(ctx_, normalsOverlay_),
-      normalsRibbon_(ctx_, normalsOverlay_), normalsWheel_(ctx_, normalsOverlay_, meshOverlay_),
-      physicsOverlay_(ctx_, elementOverlay_), physicsList_(ctx_, physicsOverlay_), physicsRibbon_(ctx_, physicsOverlay_, physicsList_),
-      physicsPanel_(ctx_, physicsList_, physicsOverlay_, physicsRibbon_),
-      physicsWheel_(ctx_, physicsOverlay_, physicsList_, physicsPanel_, physicsRibbon_),
+      tvAnimWindow_(ctx_, curveEditor_, animationManager_),
       skinOverlay_(ctx_, nodeOverlay_),
       sceneMergeOverlay_(ctx_),
       sceneMergeWindow_(ctx_),
@@ -81,32 +78,42 @@ ViewerUI::ViewerUI(ViewerApp& app)
       nodeWheel_(ctx_, nodeOverlay_, nodeList_, animationTimeline_),
       skinWheel_(ctx_, skinOverlay_),
       meshWheel_(ctx_, elementOverlay_, meshOverlay_, meshPanel_),
-      switchBar_(ctx_, normalsOverlay_),
+      switchBar_(ctx_),
       createKey_(ctx_, nodeOverlay_),
       nodePaste_(ctx_, elementOverlay_),
       materialPanel_(ctx_, curveEditor_, elementOverlay_),
       animationPanel_(ctx_, keyProperties_, curveEditor_),
-      animationTimeline_(ctx_, animationManager_, keyProperties_), layerStrip_(ctx_), softStrip_(ctx_), physicsTimeline_(ctx_),
-      physicsTestRow_(ctx_, physicsRibbon_),
+      animationTimeline_(ctx_, animationManager_, keyProperties_), layerStrip_(ctx_), softStrip_(ctx_),
       meshPanel_(ctx_, meshOverlay_, elementOverlay_, curveEditor_), skinPanel_(ctx_, skinOverlay_),
       poseStrip_(ctx_, skinOverlay_), transformBar_(ctx_, elementOverlay_), profilePanel_(ctx_), workshopPanel_(ctx_, softOverlay_),
-      effectStage_(app), effectOverlay_(ctx_, effectStage_), effectPanel_(ctx_, effectStage_, nodeInspector_, effectOverlay_.Report()), effectRibbon_(ctx_, effectStage_, effectPanel_),
-      effectStrip_(ctx_, effectStage_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
               nodeOverlay_, nodeList_, materialPanel_, animationManager_, curveEditor_, meshPanel_,
-              meshOverlay_, elementOverlay_, skinOverlay_, profilePanel_, uvRibbon_, physicsRibbon_, effectRibbon_,
-              normalsRibbon_) {
+              meshOverlay_, elementOverlay_, skinOverlay_, profilePanel_) {
     // NFD's init / quit can be reference-counted; once, at first UI
     // construction, matches its single-process expectations.
     NFD::Init();
-    // The physics ribbon's ▾ menus are the wheel's rings, which exists after it.
-    physicsRibbon_.SetMenus(physicsWheel_);
-    physicsRibbon_.SetRig(physicsPanel_.Rig());
-    physicsRibbon_.SetCloth(physicsPanel_.Cloth());
     // Every workspace, a module each; one with nothing of its own yet is the
     // base class.
+    const auto place = [this](std::unique_ptr<WorkspaceUi> module) {
+        workspaces_[static_cast<usize>(module->Id())] = std::move(module);
+    };
+    place(std::make_unique<UvWorkspace>(ctx_, elementOverlay_, meshOverlay_, materialPanel_));
+    place(std::make_unique<NormalsWorkspace>(ctx_, elementOverlay_, meshOverlay_));
+    place(std::make_unique<PhysicsWorkspace>(ctx_, elementOverlay_));
+    place(std::make_unique<EffectsWorkspace>(ctx_, nodeInspector_));
     for (u32 i = 0; i < kWorkspaceCount; ++i)
-        workspaces_[i] = std::make_unique<WorkspaceUi>(static_cast<Workspace>(i));
+        if (!workspaces_[i])
+            workspaces_[i] = std::make_unique<WorkspaceUi>(static_cast<Workspace>(i));
+}
+
+EffectStage& ViewerUI::Effects() {
+    return static_cast<EffectsWorkspace&>(Module(Workspace::Effects)).Stage();
+}
+
+renderer::Camera* ViewerUI::SteeredCamera() {
+    if (renderer::Camera* stage = Effects().ViewCamera())
+        return stage;
+    return autoCamera_.Steered();
 }
 
 void ViewerUI::FollowGoTo() {
@@ -237,11 +244,11 @@ void ViewerUI::HandleShortcuts() {
         return;
     if (MaterialKeys(keys))
         return;
-    if (EffectKeys(keys))
+    if (Module(Workspace::Effects).Keys(keys))
         return;
     if (NodeToolKeys(keys))
         return;
-    if (PhysicsKeys(keys))
+    if (Module(Workspace::Physics).Keys(keys))
         return;
     TimelineKeys(keys);
     SceneMergeToolKeys(keys);
@@ -253,9 +260,9 @@ void ViewerUI::HandleShortcuts() {
         return;
     if (MeshKeys(keys))
         return;
-    if (UvKeys(keys))
+    if (Module(Workspace::Uv).Keys(keys))
         return;
-    if (NormalsKeys(keys))
+    if (Module(Workspace::Normals).Keys(keys))
         return;
     if (SkinKeys(keys))
         return;
@@ -350,19 +357,11 @@ bool ViewerUI::DeleteKey(const ShortcutFrame& keys, CurveWindow* curves) {
         // the selection is in, leaving a hole (§3.7).
         else if (state.workspace == Workspace::Mesh && session->Level() == edit::MeshLevel::Mesh)
             meshPanel_.RequestDelete(); // the selected MESHES, after the question (§7.5)
-        // In Simulate, Delete takes spans, never a record (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §5.3).
-        else if (state.workspace == Workspace::Physics &&
-                 session->PhysicsView().mode == edit::PhysicsMode::Simulate)
-            physicsTimeline_.DeleteSelected();
-        // The Test edits nothing by gesture (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §4).
-        else if (state.workspace == Workspace::Physics && session->PhysicsView().mode == edit::PhysicsMode::Test)
-            ran = false;
         else if (state.workspace == Workspace::Physics)
-            physicsRibbon_.Delete();
-        else if (state.workspace == Workspace::Effects && effectStage_.Effect() < session->Nodes()->size()) {
-            session->Selection().Set(effectStage_.Effect());
-            session->RemoveSelected();
-        } else
+            ran = Module(Workspace::Physics).Delete(*session);
+        else if (state.workspace == Workspace::Effects)
+            ran = Module(Workspace::Effects).Delete(*session);
+        else
             ran = false;
         if (ran)
             return true;
@@ -454,7 +453,7 @@ void ViewerUI::BuildViewCube() {
     // Against the 3D view, not the window: in the Nodes workspace the inspector
     // owns the right edge, and a cube anchored there would be drawn over it.
     const ui::Rect view = ui::ViewportRect(ctx_.app);
-    renderer::Camera* stage = effectStage_.ViewCamera();
+    renderer::Camera* stage = Effects().ViewCamera();
     // Each face in the colour of the axis it looks along, the positive side
     // the lighter and both held dark enough for the word on them. Traditional
     // keeps the cube's own six.

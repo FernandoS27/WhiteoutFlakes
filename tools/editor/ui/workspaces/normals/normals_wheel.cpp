@@ -62,12 +62,16 @@ edit::NormalsWheelState NormalsWheel::State(edit::EditSession& session) const {
     return state;
 }
 
+void NormalsWheel::StandDown() {
+    popup_.Close();
+    shotHold_ = false;
+    session_ = nullptr;
+}
+
 void NormalsWheel::Build() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!overlay_.Active() || !session) {
-        popup_.Close();
-        shotHold_ = false;
-        session_ = nullptr;
+        StandDown();
         return;
     }
     if (session != session_) {

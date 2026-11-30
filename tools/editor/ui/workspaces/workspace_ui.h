@@ -13,12 +13,18 @@
 #include "ui/ui_context.h"
 #include "whiteout/flakes/types.h"
 
+#include <vector>
+
 struct ImGuiIO;
 
 namespace whiteout::flakes {
 
+namespace edit {
+class EditSession;
+}
 struct DocumentState;
 struct ShortcutFrame;
+struct SwitchSquare;
 struct UiFrame;
 struct ViewFrame;
 
@@ -77,6 +83,20 @@ public:
     }
     /// What it holds on the device, freed while the device is alive.
     virtual void Shutdown() {}
+
+    // ---- Interim, until the workspace's verbs (V1) ----
+    /// The switch bar's squares (ui/switch_bar.h): Back's levels when the
+    /// first argument is true, else Forward's tools, appended to the list,
+    /// with the one in use written to the last (-1 for none). False where the
+    /// bar still switches over the workspace by name.
+    virtual bool SwitchSquares(bool, edit::EditSession&, std::vector<SwitchSquare>&, i32*) {
+        return false;
+    }
+    /// The shell's Delete in this workspace, which the shell asks by its
+    /// name: true when it took the key, false to let the sections after it run.
+    virtual bool Delete(edit::EditSession&) {
+        return false;
+    }
 
 private:
     Workspace workspace_;

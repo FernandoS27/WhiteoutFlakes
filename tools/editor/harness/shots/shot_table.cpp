@@ -61,6 +61,24 @@ bool IsListedShot(std::string_view name) {
     return false;
 }
 
+std::optional<bool> OpenListed(const ShotHost& host, std::string_view panel) {
+    for (const ShotScenario* scenario : kScenarios)
+        if (scenario->open)
+            for (const ShotInstance& shot : scenario->instances)
+                if (shot.name == panel)
+                    return scenario->open(host, panel);
+    return std::nullopt;
+}
+
+std::optional<bool> AfterSettleListed(const ShotHost& host, std::string_view panel) {
+    for (const ShotScenario* scenario : kScenarios)
+        if (scenario->afterSettle)
+            for (const ShotInstance& shot : scenario->instances)
+                if (shot.name == panel)
+                    return scenario->afterSettle(host, panel);
+    return std::nullopt;
+}
+
 i32 PrintShotList() {
     for (const ShotScenario* scenario : kScenarios) {
         for (const ShotInstance& shot : scenario->instances) {

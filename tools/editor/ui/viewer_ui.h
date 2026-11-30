@@ -7,16 +7,12 @@
 // ============================================================================
 
 #include "capture/export_window.h"
+#include "harness/shots/shot_host.h"
 #include "ui/about_window.h"
 #include "ui/animation_panel.h"
 #include "ui/animation_timeline.h"
 #include "ui/animation_window.h"
 #include "ui/auto_camera.h"
-#include "ui/effect_overlay.h"
-#include "ui/effect_panel.h"
-#include "ui/effect_ribbon.h"
-#include "ui/effect_stage.h"
-#include "ui/effect_strip.h"
 #include "ui/export_dialogs.h"
 #include "ui/extents_overlay.h"
 #include "ui/fracture_overlay.h"
@@ -31,13 +27,6 @@
 #include "ui/mouse_window.h"
 #include "ui/new_model_dialog.h"
 #include "ui/open_dialog.h"
-#include "ui/physics_list_window.h"
-#include "ui/physics_overlay.h"
-#include "ui/physics_panel.h"
-#include "ui/physics_ribbon.h"
-#include "ui/physics_test_row.h"
-#include "ui/physics_timeline.h"
-#include "ui/physics_wheel.h"
 #include "ui/portrait_overlay.h"
 #include "ui/pose_strip.h"
 #include "ui/profile_panel.h"
@@ -67,17 +56,8 @@
 #include "ui/tvanim_window.h"
 #include "ui/ui_context.h"
 #include "ui/ui_frame.h"
-#include "ui/uv_overlay.h"
-#include "ui/uv_panel.h"
-#include "ui/uv_ribbon.h"
-#include "ui/uv_wheel.h"
-#include "ui/uv_window.h"
 #include "ui/viewport_menu.h"
 #include "ui/workshop_panel.h"
-#include "ui/workspaces/normals/normals_overlay.h"
-#include "ui/workspaces/normals/normals_panel.h"
-#include "ui/workspaces/normals/normals_ribbon.h"
-#include "ui/workspaces/normals/normals_wheel.h"
 #include "ui/workspaces/workspace_ui.h"
 
 #include <array>
@@ -89,6 +69,7 @@
 namespace whiteout::flakes {
 
 struct ShortcutFrame;
+class EffectStage;
 class ViewerApp;
 
 class ViewerUI {
@@ -109,35 +90,26 @@ public:
     /// that samples them: the Materials workspace's images and preview cells.
     /// True when it changed the active scene, which the host re-publishes.
     bool RenderOffscreen(f32 dt) {
-        // The UV window's backdrop decodes after the frame that asked for it.
-        uvWindow_.EndFrame();
+        const bool uv = Module(Workspace::Uv).RenderOffscreen(dt);
         tvAnimWindow_.EndFrame();
         const bool materials = materialPanel_.RenderOffscreen(dt);
         nodeInspector_.RenderOffscreen();
-        const bool still = effectPanel_.RenderOffscreen(dt);
-        const bool effects = effectStage_.RenderOffscreen(dt);
-        return sceneMergeWindow_.RenderOffscreen(dt) || materials || still || effects;
+        const bool effects = Module(Workspace::Effects).RenderOffscreen(dt);
+        return sceneMergeWindow_.RenderOffscreen(dt) || materials || effects || uv;
     }
     /// Free what the panels hold on the device, while it is alive.
     void Shutdown() {
         materialPanel_.Shutdown();
         sceneMergeWindow_.Shutdown();
         nodeInspector_.Shutdown();
-        effectPanel_.Shutdown();
-        effectStage_.Shutdown();
+        Module(Workspace::Effects).Shutdown();
     }
 
     /// The Effects workspace's stage, which the main view shows while it is up.
-    EffectStage& Effects() {
-        return effectStage_;
-    }
+    EffectStage& Effects();
     /// What the mouse steers in place of the document's camera: the stage's,
     /// or Auto Animate Camera's stand-in for the model camera. Null for neither.
-    renderer::Camera* SteeredCamera() {
-        if (renderer::Camera* stage = effectStage_.ViewCamera())
-            return stage;
-        return autoCamera_.Steered();
-    }
+    renderer::Camera* SteeredCamera();
 
     /// The window's close button: true when nothing is unsaved and the viewer
     /// may close now. Otherwise the prompt asks about each unsaved tab, and
@@ -173,15 +145,11 @@ public:
     /// The primary selected node's name and where its marker stood, for the
     /// harness's selection line: a gizmo drag is read back by position.
     std::optional<std::pair<std::string, ImVec2>> SelectionScreenForShot() const;
-    /// For a walked use case (`--ui-shot-steps`): where the middle of the bone
-    /// named @p name stands in the Physics view, and one line of what the
-    /// Physics workspace holds -- its mode, the tool in hand, the records and
-    /// the picks.
-    /// With @p dot, the bone's dot instead: its pivot.
-    std::optional<ImVec2> BoneScreenForShot(std::string_view name, bool dot = false) const;
-    std::string PhysicsStateForShot();
-    /// The Physics Test on by @p seconds, as the clock would run it.
-    void AdvancePhysicsForShot(f32 seconds);
+    /// What the harness hands a scenario that is not a member of this class,
+    /// and reads a walked use case's answers through (harness/shots/shot_host.h).
+    shots::ShotHost Shots() const {
+        return {ctx_.app, workspaces_};
+    }
     /// The settings saved at the end of the next frame, as a changed setting
     /// has them saved (`--settings-round-trip`).
     void MarkSettingsDirty() {
@@ -192,11 +160,11 @@ public:
     /// camera stands down for it exactly as it does for ImGui.
     bool EditorWantsMouse() const {
         return nodeOverlay_.WantsMouse() || meshOverlay_.WantsMouse() ||
-               elementOverlay_.WantsMouse() || skinOverlay_.WantsMouse() || uvOverlay_.WantsMouse() ||
-               normalsOverlay_.WantsMouse() ||
-               physicsOverlay_.WantsMouse() || sceneMergeOverlay_.WantsMouse() || portraitOverlay_.WantsMouse() ||
-               fractureOverlay_.WantsMouse() || softOverlay_.WantsMouse() || effectOverlay_.WantsMouse() ||
-               stagePreviewOverlay_.WantsMouse();
+               elementOverlay_.WantsMouse() || skinOverlay_.WantsMouse() || Module(Workspace::Uv).WantsMouse() ||
+               Module(Workspace::Normals).WantsMouse() || Module(Workspace::Physics).WantsMouse() ||
+               sceneMergeOverlay_.WantsMouse() || portraitOverlay_.WantsMouse() ||
+               fractureOverlay_.WantsMouse() || softOverlay_.WantsMouse() ||
+               Module(Workspace::Effects).WantsMouse() || stagePreviewOverlay_.WantsMouse();
     }
     /// The wheel, which only the element levels ever take, and only while a
     /// Connect or Loop Cut preview is reading it as a segment count
@@ -217,6 +185,9 @@ private:
     void BuildViews(ViewFrame& viewFrame);
     void BuildModals(UiFrame& frame);
     void FinishFrame(UiFrame& frame);
+    WorkspaceUi& Module(Workspace workspace) const {
+        return *workspaces_[static_cast<usize>(workspace)];
+    }
     /// A host-side widget the renderer has no notion of (imgui_viewcube.h),
     /// offset below the ribbon and, with documents open, the tab strip.
     void BuildViewCube();
@@ -233,9 +204,7 @@ private:
     bool CurveKeys(const ShortcutFrame& keys, CurveWindow* curves);
     bool AnimationManagerKeys(const ShortcutFrame& keys);
     bool MaterialKeys(const ShortcutFrame& keys);
-    bool EffectKeys(const ShortcutFrame& keys);
     bool NodeToolKeys(const ShortcutFrame& keys);
-    bool PhysicsKeys(const ShortcutFrame& keys);
     void TimelineKeys(const ShortcutFrame& keys);
     void SceneMergeToolKeys(const ShortcutFrame& keys);
     void PortraitToolKeys(const ShortcutFrame& keys);
@@ -244,8 +213,6 @@ private:
     void AnimLayersToolKeys(const ShortcutFrame& keys);
     bool NodeViewKeys(const ShortcutFrame& keys);
     bool MeshKeys(const ShortcutFrame& keys);
-    bool UvKeys(const ShortcutFrame& keys);
-    bool NormalsKeys(const ShortcutFrame& keys);
     bool SkinKeys(const ShortcutFrame& keys);
     void SaveUndoKeys(const ShortcutFrame& keys);
     /// Carry out last frame's go-to button (`UiContext::GoTo`): the object
@@ -263,7 +230,6 @@ private:
     /// The modelling tools' keys in the Mesh workspace
     /// (EDIT_MODE_MODELLING_DESIGN.md §5.2), true when one of them ran.
     bool HandleMeshToolKeys(edit::EditSession& session);
-    bool HandlePhysicsSelectKeys(edit::EditSession& session, bool asking);
     /// What the unsaved-edits prompt is asking before: File ▸ Close Editor,
     /// which reloads the file from disk (§2.1), a tab's close button, or the
     /// viewer closing.
@@ -280,7 +246,6 @@ private:
     bool OpenCurvesForShot(std::string_view panel, u32 stand, u32 best);
     /// The blocks of `OpenPanelForShot` that are a workspace's: each takes its own
     /// names and answers nothing for another's, so the chain goes on.
-    std::optional<bool> OpenEffectsForShot(std::string_view panel);
     std::optional<bool> OpenNodesForShot(std::string_view panel);
     std::optional<bool> OpenMaterialsForShot(std::string_view panel);
     std::optional<bool> OpenAnimationsForShot(std::string_view panel);
@@ -295,18 +260,12 @@ private:
     bool EditSkinAfterSettleForShot(std::string_view panel);
     /// The Profiles workspace's shots.
     bool OpenProfilesForShot(std::string_view panel);
-    bool OpenPhysicsForShot(std::string_view panel);
     bool OpenWorkshopForShot(std::string_view panel);
     /// The workspace layout's shots: the panel dragged, floating, minimized,
     /// a window maximized, the rail reordered.
     bool OpenLayoutForShot(std::string_view panel);
-    /// The UV workspace's shots (EDIT_MODE_UV_PLAN.md U10), and the edits
-    /// three of them make once the model is on the GPU.
-    bool OpenUvForShot(std::string_view panel);
     /// The TVAnim Editor's shots (EDIT_MODE_TVANIM_PLAN.md TV2).
     bool OpenTvAnimForShot(std::string_view panel);
-    bool OpenNormalsForShot(std::string_view panel);
-    bool EditUvAfterSettleForShot(std::string_view panel);
     /// `--ui-shot-panel icons`: every ribbon glyph under its name, over
     /// everything else (EDIT_MODE_SKIN_UX_PLAN.md G-U0).
     void BuildIconSheet();
@@ -347,29 +306,8 @@ private:
     /// The element levels' view half (EDIT_MODE_MODELLING_DESIGN.md §4, §6.2),
     /// built after the mesh overlay, which stands down at a level.
     ElementOverlay elementOverlay_;
-    /// The UV workspace (EDIT_MODE_UV_DESIGN.md §10): its 3D view, which runs
-    /// on the element levels' views; the window over the view; the panel; the
-    /// wheel; and its ribbon groups. After the element overlay they share.
-    UvOverlay uvOverlay_;
-    UvWindow uvWindow_;
     /// The Animations workspace's TVAnim Editor, in the UV window's place.
     TvAnimWindow tvAnimWindow_;
-    UvPanel uvPanel_;
-    UvWheel uvWheel_;
-    UvRibbon uvRibbon_;
-    // The Normals workspace's, on the same element views (EDIT_MODE_NORMALS_DESIGN.md §6).
-    NormalsOverlay normalsOverlay_;
-    NormalsPanel normalsPanel_;
-    NormalsRibbon normalsRibbon_;
-    NormalsWheel normalsWheel_;
-    /// The Physics workspace (WEM_PHYSICS_DESIGN.md §9): its view, its
-    /// right-edge panel, and its ribbon groups, which run its keys too.
-    PhysicsOverlay physicsOverlay_;
-    /// Its Select from List (EDIT_MODE_PHYSICS_REDESIGN.md §6).
-    PhysicsListWindow physicsList_;
-    PhysicsRibbon physicsRibbon_;
-    PhysicsPanel physicsPanel_;
-    PhysicsWheel physicsWheel_;
     /// The Skin workspace's view half (EDIT_MODE_SKIN_DESIGN.md §3, §4): the
     /// posed pick, and the element states and weight view it hands the
     /// renderer. Declared before the menu and the panel, which both read it.
@@ -427,8 +365,6 @@ private:
     AnimationTimeline animationTimeline_;
     LayerStrip layerStrip_;
     SoftStrip softStrip_;
-    PhysicsTimeline physicsTimeline_;
-    PhysicsTestRow physicsTestRow_;
     /// The Mesh workspace's right-edge panel.
     MeshPanel meshPanel_;
     /// The Skin workspace's, which prints what the overlay derived.
@@ -441,13 +377,6 @@ private:
     ProfilePanel profilePanel_;
     /// The Workshop workspace's: the Anim Transfer and its equivalence tree.
     WorkshopPanel workshopPanel_;
-    /// The Effects workspace (EDIT_MODE_EFFECTS_DESIGN.md): its stage, its
-    /// panel, its ribbon groups and its playback strip.
-    EffectStage effectStage_;
-    EffectOverlay effectOverlay_;
-    EffectPanel effectPanel_;
-    EffectRibbon effectRibbon_;
-    EffectStrip effectStrip_;
     /// Last: it hosts the menus and drives every panel above it.
     Ribbon ribbon_;
     /// A workspace's own panels, views and keys, in the enum's order. Made in

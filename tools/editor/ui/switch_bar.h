@@ -27,15 +27,25 @@ namespace whiteout::flakes {
 namespace edit {
 class EditSession;
 }
-class NormalsOverlay;
 struct UiContext;
+struct UiFrame;
+class WorkspaceUi;
+
+/// One square of a bar, as the bar or a workspace's module makes it.
+struct SwitchSquare {
+    ui::Icon icon;
+    const char* name; ///< A catalog key.
+    hotkeys::Hotkey runs;
+    /// Set in place of running `runs`, which is then `Count`.
+    std::optional<edit::TransformSpace> space;
+};
 
 class SwitchBar {
 public:
-    SwitchBar(UiContext& ctx, NormalsOverlay& normals) : ctx_(ctx), normals_(normals) {}
+    explicit SwitchBar(UiContext& ctx) : ctx_(ctx) {}
 
     /// One frame, before the shortcuts run.
-    void Build();
+    void Build(UiFrame& frame);
 
     /// Hold a bar open for `--ui-shot`, the levels' or the tools'. The request
     /// stays set, for `MeshWheel::HoldOpenForShot`'s reason.
@@ -46,18 +56,12 @@ public:
 
 private:
     enum class Bar : u8 { None, Tools, Levels };
-    struct Square {
-        ui::Icon icon;
-        const char* name; ///< A catalog key.
-        hotkeys::Hotkey runs;
-        /// Set in place of running `runs`, which is then `Count`.
-        std::optional<edit::TransformSpace> space;
-    };
+    using Square = SwitchSquare;
 
     /// What @p bar offers where the session stands, and which square is in
     /// use in @p current (-1 for none). Empty where the workspace has nothing
-    /// to switch.
-    std::vector<Square> SquaresOf(Bar bar, edit::EditSession& session, i32* current) const;
+    /// to switch. @p shown is the workspace's module, which may answer for it.
+    std::vector<Square> SquaresOf(Bar bar, edit::EditSession& session, i32* current, WorkspaceUi& shown) const;
     /// One square along, @p by either way, round the ends.
     void Step(i32 by, i32 count);
     /// Down, with nothing taken. The popup itself closes on the next Build.
@@ -66,7 +70,6 @@ private:
     }
 
     UiContext& ctx_;
-    NormalsOverlay& normals_;
     Bar bar_ = Bar::None;
     /// The buffer it opened on: a bar opened on one tab never runs on the next.
     const edit::EditSession* session_ = nullptr;

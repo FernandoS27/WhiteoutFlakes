@@ -34,17 +34,10 @@ class NodeListWindow;
 class NodeOverlay;
 class OpenDialog;
 class ProfilePanel;
-class UvRibbon;
-class NormalsRibbon;
-class PhysicsRibbon;
-class EffectRibbon;
 class SettingsWindow;
 class WowAppearance;
 struct UiContext;
-
-namespace edit {
-struct TransformOptions;
-}
+struct UiFrame;
 
 class Ribbon {
 public:
@@ -53,10 +46,11 @@ public:
            NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel,
            AnimationManager& animationManager, CurveEditor& curveEditor, MeshPanel& meshPanel,
            MeshOverlay& meshOverlay, ElementOverlay& elementOverlay, SkinOverlay& skinOverlay,
-           ProfilePanel& profilePanel, UvRibbon& uvRibbon, PhysicsRibbon& physicsRibbon,
-           EffectRibbon& effectRibbon, NormalsRibbon& normalsRibbon);
+           ProfilePanel& profilePanel);
 
-    void Build();
+    /// The rail, then the groups: the shell's, and the shown workspace's from
+    /// its module.
+    void Build(UiFrame& frame);
 
     /// The active document's mode and workspace, which is what the rail draws
     /// and what decides the group list. Per document, like every other
@@ -108,15 +102,6 @@ private:
     /// The Mesh level's gizmo: Move, Rotate, Scale, Space and the grid snap,
     /// over whole meshes (EDIT_MODE_MODELLING_UX_DESIGN.md §7.5).
     void BuildMeshTransformGroup();
-    /// The Space and Snap rows Nodes has, for the Mesh workspace's gizmos: the
-    /// same four spaces, Parent being the bone the selection is bound to.
-    /// @p spaceTip is Space's tooltip; null has none.
-    void BuildMeshSpaceRows(edit::TransformOptions& gizmo, bool live,
-                            const char* spaceTip = "edit.space.mesh.tip");
-    // ---- The Physics workspace (EDIT_MODE_PHYSICS_REDESIGN.md §10) ----
-    /// Move, Rotate and Scale as glyphs beside Space and Snap, so Selection,
-    /// Create and this stay open at 1280.
-    void BuildCompactTransformGroup();
     // ---- The Mesh workspace's levels (EDIT_MODE_MODELLING_DESIGN.md §5.1) ----
     /// Mesh, Vertex, Edge, Border and Polygon: five toggles, keys 5 and 1-4.
     void BuildMeshLevelGroup();
@@ -150,8 +135,6 @@ private:
     void BuildWowControls(WowAppearance& wow);
     void BuildWmoDoodadSets(WowAppearance& wow);
     void BuildD3Equip();
-    /// The widest caption of the rows in one group, so its controls line up.
-    f32 RowLabelWidth(const char* const* keys, i32 count) const;
     /// The width a column of small buttons needs for @p keys, so a stack of them
     /// is one block rather than a ragged edge.
     f32 ColumnWidth(const char* const* keys, i32 count) const;
@@ -180,11 +163,6 @@ private:
     SkinOverlay& skinOverlay_;
     /// The row the Profiles group acts on, and what Add derives from.
     ProfilePanel& profilePanel_;
-    /// The UV workspace's groups, which live beside its panel and overlay.
-    UvRibbon& uvRibbon_;
-    PhysicsRibbon& physicsRibbon_;
-    EffectRibbon& effectRibbon_;
-    NormalsRibbon& normalsRibbon_;
     /// Whether Rigid per Island drops the "a whole island goes to one bone"
     /// rule. Ribbon state, not the document's: it is how the menu is set, not
     /// how the model is.

@@ -8,18 +8,19 @@ namespace whiteout::flakes {
 
 struct UiContext;
 class NormalsOverlay;
+namespace shots {
+struct NormalsShots;
+}
 
 class NormalsPanel {
 public:
     NormalsPanel(UiContext& ctx, NormalsOverlay& overlay);
 
     void Build();
-    /// The shot's: the Check card open, so its rows are in the picture.
-    void OpenCheckForShot() {
-        open_[3] = true;
-    }
 
 private:
+    friend struct shots::NormalsShots;
+
     UiContext& ctx_;
     NormalsOverlay& overlay_;
     bool open_[4] = {true, false, false, false};

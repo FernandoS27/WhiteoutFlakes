@@ -7,7 +7,6 @@
 #include "edit/edit_session.h"
 #include "edit/element_selection.h"
 #include "edit/node_edits.h"
-#include "edit/normals_state.h"
 #include "edit/physics_edits.h"
 #include "edit/physics_select.h"
 #include "edit/skin_state.h"
@@ -18,8 +17,9 @@
 #include "ui/form_kit.h"
 #include "ui/theme_ink.h"
 #include "ui/ui_context.h"
+#include "ui/ui_frame.h"
 #include "ui/ui_layout.h"
-#include "ui/workspaces/normals/normals_overlay.h"
+#include "ui/workspaces/workspace_ui.h"
 
 #include <imgui.h>
 
@@ -81,7 +81,8 @@ ImU32 Faded(ImU32 col, f32 by) {
 
 } // namespace
 
-std::vector<SwitchBar::Square> SwitchBar::SquaresOf(Bar bar, edit::EditSession& session, i32* current) const {
+std::vector<SwitchBar::Square> SwitchBar::SquaresOf(Bar bar, edit::EditSession& session, i32* current,
+                                                    WorkspaceUi& shown) const {
     ViewerApp& app = ctx_.app;
     const DocumentState& doc = app.Documents().ActiveState();
     std::vector<Square> out;
@@ -102,6 +103,9 @@ std::vector<SwitchBar::Square> SwitchBar::SquaresOf(Bar bar, edit::EditSession& 
         out.push_back({icon, name, runs});
     };
     const bool tools = bar == Bar::Tools;
+    // A workspace whose module makes its own squares.
+    if (shown.SwitchSquares(!tools, session, out, current))
+        return out;
     switch (doc.workspace) {
     case Workspace::Nodes:
     case Workspace::Animations: {
@@ -193,27 +197,6 @@ std::vector<SwitchBar::Square> SwitchBar::SquaresOf(Bar bar, edit::EditSession& 
             add(I::MeshLevel, "skin.pick.mesh", H::Level4, mode == 3);
         }
         break;
-    case Workspace::Normals: {
-        if (!normals_.Active())
-            break;
-        const edit::NormalsViewOptions& view = normals_.Options(session);
-        if (tools) {
-            add(I::Pointer, "edit.normals.tool.select", H::NormalsSelectTool, view.tool == edit::NormalsTool::Select);
-            add(I::Move, "edit.normals.aim", H::NormalsAim, view.tool == edit::NormalsTool::Aim);
-            add(I::Rotate, "edit.normals.rotate", H::NormalsRotate, view.tool == edit::NormalsTool::Rotate);
-        } else {
-            // Auto is lit with the kind it took, as the ribbon's is.
-            const edit::MeshLevel level = session.Level();
-            const bool automatic =
-                view.autoLevel && level != edit::MeshLevel::Mesh && level != edit::MeshLevel::Vertex;
-            add(I::MeshLevel, "edit.mesh.level.mesh", H::LevelMesh, level == edit::MeshLevel::Mesh);
-            add(I::Auto, "edit.normals.level.auto", H::NormalsLevelAuto, automatic);
-            add(I::Vertex, "edit.mesh.level.vertex", H::Level1, level == edit::MeshLevel::Vertex);
-            add(I::Edge, "edit.mesh.level.edge", H::Level2, !automatic && level == edit::MeshLevel::Edge);
-            add(I::Polygon, "edit.mesh.level.polygon", H::Level3, !automatic && level == edit::MeshLevel::Polygon);
-        }
-        break;
-    }
     case Workspace::Workshop:
         // The Scene Merger places a group with the gizmo; the Fracture's view
         // picks meshes or pieces, as Mesh's levels are keyed.
@@ -242,7 +225,7 @@ void SwitchBar::Step(i32 by, i32 count) {
     moved_ = true;
 }
 
-void SwitchBar::Build() {
+void SwitchBar::Build(UiFrame& frame) {
     ViewerApp& app = ctx_.app;
     const DocumentState& doc = app.Documents().ActiveState();
     edit::EditSession* session = app.Edit().Session();
@@ -263,6 +246,7 @@ void SwitchBar::Build() {
     // Another document's buffer: a bar opened on one model never runs on the next.
     if (session != session_)
         Close();
+    WorkspaceUi& shown = frame.Module(doc.workspace);
 
     const ImGuiIO& io = ImGui::GetIO();
     const bool harness = shotHold_;
@@ -274,7 +258,7 @@ void SwitchBar::Build() {
     if (asked != Bar::None && asked == bar_) {
         // Pressed again: one along, and letting go takes it.
         i32 current = -1;
-        Step(1, static_cast<i32>(SquaresOf(bar_, *session, &current).size()));
+        Step(1, static_cast<i32>(SquaresOf(bar_, *session, &current, shown).size()));
         held_ = true;
     } else if (asked != Bar::None) {
         // Not over a question, a menu or a wheel, nor into a drag in flight,
@@ -283,7 +267,7 @@ void SwitchBar::Build() {
                           (!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) &&
                            !io.WantTextInput && !ImGui::IsAnyMouseDown());
         i32 current = -1;
-        if ((free || harness) && !SquaresOf(asked, *session, &current).empty()) {
+        if ((free || harness) && !SquaresOf(asked, *session, &current, shown).empty()) {
             bar_ = asked;
             session_ = session;
             lit_ = std::max(current, 0);
@@ -299,7 +283,7 @@ void SwitchBar::Build() {
         return;
 
     i32 current = -1;
-    const std::vector<Square> squares = SquaresOf(bar_, *session, &current);
+    const std::vector<Square> squares = SquaresOf(bar_, *session, &current, shown);
     const i32 count = static_cast<i32>(squares.size());
     // The row, its name under it and a line of help, centred on the view.
     const f32 font = ImGui::GetFontSize();

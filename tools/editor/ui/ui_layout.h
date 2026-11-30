@@ -96,7 +96,7 @@ using SoftStripRows = LayerStripRows;
 bool SoftStripUp(const ViewerApp& app);
 SoftStripRows SoftStripHeights(const ViewerApp& app);
 
-/// Physics ▸ Simulate's strip (ui/physics_timeline.h): its controls, its
+/// Physics ▸ Simulate's strip (ui/workspaces/physics/physics_timeline.h): its controls, its
 /// ruler and a lane a row, as many as it has or as its top edge was dragged
 /// to, from three to a third of the window (EDIT_MODE_PHYSICS_BAKE_DESIGN.md
 /// §5.1).

@@ -8,6 +8,9 @@
 #include "documents/workspace.h"
 #include "whiteout/flakes/types.h"
 
+#include <memory>
+#include <span>
+
 namespace whiteout::flakes::renderer {
 using SceneId = u32;
 namespace model {
@@ -18,6 +21,7 @@ struct Actor;
 namespace whiteout::flakes {
 
 class ViewerApp;
+class WorkspaceUi;
 struct DocumentState;
 namespace edit {
 class EditSession;
@@ -39,10 +43,15 @@ struct DocFrame {
 /// Fixed for the frame, but for its document part.
 struct UiFrame {
     ViewerApp& app;
+    /// Every workspace's module, in the enum's order.
+    std::span<const std::unique_ptr<WorkspaceUi>> workspaces;
     DocFrame doc;
 
     /// `doc` again, at the start of a phase.
     void Resolve();
+    WorkspaceUi& Module(Workspace workspace) const {
+        return *workspaces[static_cast<usize>(workspace)];
+    }
 };
 
 /// The view phase's: built once everything that moves the camera has run --

@@ -21,7 +21,10 @@ function 250 unless `code-budget.txt` lists a ceiling for it.
 `check` fails only inside a prefix the budget file marks `enforce`; elsewhere
 it reports and passes. It also fails, anywhere, on a quoted #include whose path
 does not match the name on disk letter for letter (Windows cannot see that;
-Linux and macOS can).
+Linux and macOS can). It reports, and does not fail on, a file under
+tools/editor/ui/workspaces/<a>/ that includes one under another workspace's
+folder: a workspace names no other (the plan's section 5.2, W2e), which V1
+enforces once it has taken the last such call.
 
 `snapshot` keeps every item's namespace, name, signature, file and text.
 `same` reads the tree again and lists the items that are new, gone, changed,
@@ -326,6 +329,22 @@ def include_case(tree, path, lines):
     return bad
 
 
+WORKSPACES = 'tools/editor/ui/workspaces/'
+
+
+def crossings(path, lines):
+    """A workspace's file that includes another workspace's."""
+    if not path.startswith(WORKSPACES) or '/' not in path[len(WORKSPACES):]:
+        return []
+    own = path[len(WORKSPACES):].split('/')[0]
+    out = []
+    for n, line in enumerate(lines, 1):
+        m = re.match(r'\s*#\s*include\s*"ui/workspaces/([^/"]+)/', line)
+        if m and m.group(1) != own:
+            out.append(f'{path}:{n}: {own} includes {m.group(1)}\'s files')
+    return out
+
+
 # ---- list, check, census, write -------------------------------------------------
 
 def measure(tree):
@@ -362,6 +381,7 @@ def do_check(tree, argv):
     for path in tree.sources():
         lines = tree.lines(path)
         cases += include_case(tree, path, lines)
+        notes += crossings(path, lines)
         strict = budget.enforced(path)
         found = items(lines)
         total = len(lines)

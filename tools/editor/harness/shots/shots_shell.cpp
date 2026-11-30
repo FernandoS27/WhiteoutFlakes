@@ -3,6 +3,7 @@
 // layout, and the second hook after the model has settled.
 
 #include "ui/viewer_ui.h"
+#include "harness/shots/shot_host.h"
 #include "harness/shots/shot_table.h"
 #include "harness/shots/shots_common.h"
 
@@ -25,10 +26,8 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
-#include <chrono>
 #include <cstdlib>
 #include <optional>
-#include <thread>
 
 namespace whiteout::flakes {
 
@@ -103,8 +102,14 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         app.Explorer().SetOpen(true);
         return true;
     }
-    if (const std::optional<bool> took = OpenEffectsForShot(panel))
-        return *took;
+    // Effects' names first: the plates' block below would take edit-effects-view.
+    if (panel.rfind("edit-effects", 0) == 0) {
+        const bool took = shots::OpenListed(Shots(), panel).value_or(false);
+        // The plate its name asks for, over the stage: the bar is the shell's.
+        if (const ViewportMenu::Plate plate = ShotPlate(panel); took && plate != ViewportMenu::Plate::None)
+            viewportMenu_.HoldOpenForShot(plate);
+        return took;
+    }
     if (panel == "icons" || panel == "icons-2") {
         iconSheet_ = true;
         iconSheetPage_ = panel == "icons" ? 0 : 1;
@@ -372,20 +377,10 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         return OpenSkinForShot(panel);
     if (panel.rfind("edit-profiles", 0) == 0)
         return OpenProfilesForShot(panel);
-    // The Physics workspace (WEM_PHYSICS_DESIGN.md §9, G-E). *In the game* comes
-    // from a worker: a shot waits for it, so its panel never depends on timing.
-    if (panel.rfind("edit-physics", 0) == 0) {
-        const bool opened = OpenPhysicsForShot(panel);
-        while (opened && ctx_.app.Edit().Session() != nullptr && !ctx_.app.Edit().PhysicsGameLine().current)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        return opened;
-    }
-    if (panel.rfind("edit-uv", 0) == 0)
-        return OpenUvForShot(panel);
+    if (const std::optional<bool> took = shots::OpenListed({ctx_.app, workspaces_}, panel))
+        return *took;
     if (panel.rfind("edit-tvanim", 0) == 0)
         return OpenTvAnimForShot(panel);
-    if (panel.rfind("edit-normals", 0) == 0)
-        return OpenNormalsForShot(panel);
     if (panel.rfind("edit-workshop", 0) == 0)
         return OpenWorkshopForShot(panel);
     if (panel.rfind("edit-layout", 0) == 0)
@@ -398,16 +393,6 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
 }
 
 bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {
-    if (panel.rfind("edit-effects", 0) == 0 && panel != "edit-effects-empty") {
-        f32 seconds = 1.0f;
-        if (const char* advance = std::getenv("WDX_EFFECT_ADVANCE"))
-            seconds = static_cast<f32>(std::atof(advance));
-        effectStage_.AdvanceForShot(seconds);
-        // -curves: the Curve Editor on the effect, once the stage has its animation.
-        if (panel == "edit-effects-curves")
-            curveEditor_.OpenTool({}, true);
-        return true;
-    }
     if (panel == "edit-nodes-repose-free-move" || panel == "edit-nodes-repose-apply" ||
         panel == "edit-nodes-repose-clip")
         return ReposeAfterSettleForShot(panel);
@@ -431,59 +416,12 @@ bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {
     }
     if (panel.rfind("edit-skin", 0) == 0)
         return EditSkinAfterSettleForShot(panel);
-    if (panel.rfind("edit-uv", 0) == 0)
-        return EditUvAfterSettleForShot(panel);
-    // Simulate's recording, finished, and the playhead 40 % into the clip, or
-    // at WDX_SIM_MS;
-    // -keyed switches the first body there with K, -menu holds its row menu,
-    // -chooser picks the ragdoll and opens *Choose animations…* on it.
-    if (panel.rfind("edit-physics-simulate", 0) == 0 || panel.rfind("edit-physics-cloth-sim", 0) == 0 ||
-        panel == "edit-physics-cloth-baked") {
-        EditService& editor = ctx_.app.Edit();
-        editor.WaitSimulateForShot();
-        const edit::EditSession* session = editor.Session();
-        if (!session || !editor.SimulateRecording())
-            return false;
-        const u32 ms = edit::ClipMs(session->Document().clips[session->Timeline().clip]);
-        const char* at = std::getenv("WDX_SIM_MS");
-        editor.SeekSimulate(at && *at ? std::atoi(at) : static_cast<i32>(ms * 2 / 5));
-        if (panel == "edit-physics-simulate-keyed") {
-            physicsTimeline_.SwitchSelection();
-            editor.WaitSimulateForShot();
-        }
-        if (panel == "edit-physics-simulate-menu")
-            physicsTimeline_.OpenMenuForShot();
-        if (panel == "edit-physics-simulate-chooser") {
-            // The ragdoll and its last body picked, as the view picks: every
-            // member's row reads picked, and the strip scrolls to the last.
-            edit::EditSession* picking = editor.Session();
-            const wem::PhysicsSet& physics = picking->Document().models[picking->ModelIndex()].physics;
-            if (!physics.rigs.empty() && !physics.rigs.front().bodies.empty())
-                picking->PhysicsPicks().SetAll({{edit::PhysicsPick::Kind::Rig, physics.rigs.front().id},
-                                                {edit::PhysicsPick::Kind::Body, physics.rigs.front().bodies.back()}});
-            physicsTimeline_.OpenChooserForShot();
-        }
-        if (panel == "edit-physics-simulate-baked" || panel == "edit-physics-cloth-baked") {
-            editor.StartBake({session->Timeline().clip});
-            editor.WaitBakeForShot();
-            editor.WaitSimulateForShot();
-        }
-        // As its keys play: the drivers drawn, the faces through them.
-        if (panel == "edit-physics-cloth-baked")
-            if (edit::EditSession* baked = editor.Session())
-                baked->PhysicsView().sim.showBaked = true;
-        return true;
-    }
-    // A second of the ragdoll falling: the shot's frames take no time.
-    if (panel == "edit-physics-preview" || panel == "edit-physics-rest" || panel == "edit-physics-test-drop" ||
-        panel == "edit-physics-wheel-test" || panel == "edit-physics-test-wind" ||
-        panel == "edit-physics-constraint-test" || panel == "edit-physics-cloth-test") {
-        ctx_.app.Edit().AdvancePhysicsPreview(panel == "edit-physics-rest" ? 5.0f
-                                              : panel == "edit-physics-test-drop" || panel == "edit-physics-test-wind" ||
-                                                        panel == "edit-physics-cloth-test"
-                                                  ? 1.5f
-                                                  : 1.0f);
-        return true;
+    if (const std::optional<bool> took = shots::AfterSettleListed({ctx_.app, workspaces_}, panel)) {
+        // -curves: the Curve Editor, the shell's, on the effect once its
+        // scenario has given the stage its animation.
+        if (panel == "edit-effects-curves")
+            curveEditor_.OpenTool({}, true);
+        return *took;
     }
     // The mesh Create made during the settle: selected, so the form under the
     // list shows its material -- none -- and the actor rebuilt, because the

@@ -39,13 +39,13 @@ forbid tools/editor/edit/edit_document.h  externals/WhiteoutLib/include/whiteout
 # 165: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 166: Create's StarCraft emitters, committed with their material and end point by create_commit.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S5).
 # 167: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
-# 168: the StarCraft half of the effect overlay, ui/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
+# 168: the StarCraft half of the effect overlay, ui/workspaces/effects/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
 # 169: the StarCraft effects form tables, edit/sc2_effect_fields.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X1).
-# 170: the StarCraft II trail on the Effects stage, ui/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
-# 171: the StarCraft II spline ribbon on the Effects stage, ui/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
-# 173: X3's mesh sources, edit/effect_mesh_source.cpp and ui/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
-# 174: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
-# 175: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
+# 170: the StarCraft II trail on the Effects stage, ui/workspaces/effects/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
+# 171: the StarCraft II spline ribbon on the Effects stage, ui/workspaces/effects/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
+# 173: X3's mesh sources, edit/effect_mesh_source.cpp and ui/workspaces/effects/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
+# 174: X5's Look, ui/workspaces/effects/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
+# 175: X6's Life and flipbook panes, ui/workspaces/effects/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
 # 176: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
 # 177: the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
 # 194 (184): P, R, A.
@@ -57,7 +57,12 @@ forbid tools/editor/edit/edit_document.h  externals/WhiteoutLib/include/whiteout
 # 260: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
 # 267: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
 # 268: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach tools/editor/edit/edit_session.h    268
+# 269: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+# 270: W2d's ui/workspaces/uv/uv_workspace.cpp: the UV module, which holds the overlay, window, panel, wheel and ribbon (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+# 271: W2d's ui/services/transform_rows.cpp: the gizmo's ribbon rows, which the Mesh and Physics workspaces share, out of ribbon.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+# 272: W2d's ui/workspaces/physics/physics_workspace.cpp: the Physics module's Delete, which reads the session's mode (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+# 273: W2d's Effects module (ui/workspaces/effects/effects_workspace.cpp), whose Delete removes the effect on the stage (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+reach tools/editor/edit/edit_session.h    273
 # 37: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 47: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 53: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
@@ -75,7 +80,8 @@ reach tools/editor/edit/edit_step.h        54
 # 171: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 179: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
 # 180: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach tools/editor/documents/document.h   180
+# 181: W2d's ui/workspaces/physics/physics_workspace.cpp: the Physics module, which holds the overlay, list, ribbon, panel, wheel, strip and test row (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+reach tools/editor/documents/document.h   181
 # 89: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 90: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
 # 91: the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
@@ -87,13 +93,15 @@ reach tools/editor/documents/document.h   180
 # 139: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 140: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
 # 141: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach tools/editor/edit/edit_document.h     141
+# 142: W2d's ui/workspaces/physics/physics_workspace.cpp: the Physics module, which holds the overlay, list, ribbon, panel, wheel, strip and test row (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+# 143: W2d's harness/ui_shot.cpp: a walked use case's run step asks the service for the Physics Test itself, where ViewerUI::AdvancePhysicsForShot did (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+reach tools/editor/edit/edit_document.h     143
 # 104: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 105: the game's name pickers read the tab's storage (ui/game_names_ui.cpp, EDIT_MODE_SC2_PROFILE_PLAN.md S6.0).
 # 106: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
-# 107: the StarCraft half of the effect overlay, ui/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
-# 108: the StarCraft II trail on the Effects stage, ui/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
-# 109: the StarCraft II spline ribbon on the Effects stage, ui/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
+# 107: the StarCraft half of the effect overlay, ui/workspaces/effects/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
+# 108: the StarCraft II trail on the Effects stage, ui/workspaces/effects/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
+# 109: the StarCraft II spline ribbon on the Effects stage, ui/workspaces/effects/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
 # 110: the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
 # 119 (114): P.
 # 122: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -101,19 +109,20 @@ reach tools/editor/edit/edit_document.h     141
 # 139: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 148: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 149: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach tools/editor/app/viewer_app.h        149
+# 150: W2d's ui/workspaces/physics/physics_workspace.cpp: the Physics module, which holds the overlay, list, ribbon, panel, wheel, strip and test row (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+reach tools/editor/app/viewer_app.h        150
 
 # ---- One edit kind each -------------------------------------------------------
 # 126: the Soft Body's sources: a span and a kick's marks are an AnimEdit.
 # 127: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 128: the TVAnim tool's StarCraft arm, tvanim_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4.11).
-# 129: the StarCraft half of the effect overlay, ui/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
-# 130: the StarCraft II trail on the Effects stage, ui/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
-# 131: the StarCraft II spline ribbon on the Effects stage, ui/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
-# 132: X3's mesh sources, edit/effect_mesh_source.cpp and ui/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
-# 133: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
-# 134: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
-# 135: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
+# 129: the StarCraft half of the effect overlay, ui/workspaces/effects/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
+# 130: the StarCraft II trail on the Effects stage, ui/workspaces/effects/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
+# 131: the StarCraft II spline ribbon on the Effects stage, ui/workspaces/effects/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
+# 132: X3's mesh sources, edit/effect_mesh_source.cpp and ui/workspaces/effects/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
+# 133: X5's Look, ui/workspaces/effects/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
+# 134: X6's Life and flipbook panes, ui/workspaces/effects/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
+# 135: X7's family rows (ui/workspaces/effects/effect_panel.cpp) and X6's keyed lanes (ui/workspaces/effects/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
 # 136: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
 # 160 (142): P, R, A, S.
 # 163: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -132,9 +141,9 @@ reach tools/editor/edit/anim_edits.h          24
 # 90: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 91: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 reach tools/editor/edit/anim_transfer.h       91
-# 38: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
-# 39: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
-# 40: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
+# 38: X5's Look, ui/workspaces/effects/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
+# 39: X6's Life and flipbook panes, ui/workspaces/effects/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
+# 40: X7's family rows (ui/workspaces/effects/effect_panel.cpp) and X6's keyed lanes (ui/workspaces/effects/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
 # 42 (41): R.
 # 43: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
 # 56: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
@@ -152,13 +161,13 @@ reach tools/editor/edit/effect_value_edit.h   76
 reach tools/editor/edit/extent_edits.h        71
 # 104: the Soft Body's sources, by scene_edits.h.
 # 105: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
-# 107: the StarCraft half of the effect overlay, ui/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0), and one source already past the line before it.
-# 108: the StarCraft II trail on the Effects stage, ui/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
-# 109: the StarCraft II spline ribbon on the Effects stage, ui/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
-# 111: X3's mesh sources, edit/effect_mesh_source.cpp and ui/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
-# 112: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
-# 113: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
-# 114: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
+# 107: the StarCraft half of the effect overlay, ui/workspaces/effects/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0), and one source already past the line before it.
+# 108: the StarCraft II trail on the Effects stage, ui/workspaces/effects/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
+# 109: the StarCraft II spline ribbon on the Effects stage, ui/workspaces/effects/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
+# 111: X3's mesh sources, edit/effect_mesh_source.cpp and ui/workspaces/effects/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
+# 112: X5's Look, ui/workspaces/effects/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
+# 113: X6's Life and flipbook panes, ui/workspaces/effects/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
+# 114: X7's family rows (ui/workspaces/effects/effect_panel.cpp) and X6's keyed lanes (ui/workspaces/effects/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
 # 121 (120): R.
 # 123: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
 # 136: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
@@ -168,10 +177,12 @@ reach tools/editor/edit/extent_edits.h        71
 # 170: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
 # 171: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
 # 172: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach tools/editor/edit/geometry_edits.h     172
+# 173: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+# 174: W2d's ui/workspaces/uv/uv_workspace.cpp: the UV module, which holds the overlay, window, panel, wheel and ribbon (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+reach tools/editor/edit/geometry_edits.h     174
 # 35: Create's StarCraft emitters, committed with their material and end point by create_commit.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S5).
 # 36: the TVAnim tool's StarCraft arm, tvanim_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4.11).
-# 39: X6's flipbook: its status reads the layers (edit/effect_life.cpp), and the pane and effect_flipbook play it (ui/effect_life_panel.cpp, edit/commands/effect_commands.cpp) (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
+# 39: X6's flipbook: its status reads the layers (edit/effect_life.cpp), and the pane and effect_flipbook play it (ui/workspaces/effects/effect_life_panel.cpp, edit/commands/effect_commands.cpp) (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
 # 43 (42): R.
 # 44: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
 # 56: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
@@ -184,12 +195,12 @@ reach tools/editor/edit/material_edits.h      73
 # 63: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 64: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 reach tools/editor/edit/mesh_edits.h          64
-# 84: the StarCraft half of the effect overlay, ui/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
-# 85: the StarCraft II trail on the Effects stage, ui/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
-# 86: the StarCraft II spline ribbon on the Effects stage, ui/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
-# 88: X3's mesh sources, edit/effect_mesh_source.cpp and ui/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
-# 89: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
-# 90: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
+# 84: the StarCraft half of the effect overlay, ui/workspaces/effects/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
+# 85: the StarCraft II trail on the Effects stage, ui/workspaces/effects/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
+# 86: the StarCraft II spline ribbon on the Effects stage, ui/workspaces/effects/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
+# 88: X3's mesh sources, edit/effect_mesh_source.cpp and ui/workspaces/effects/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
+# 89: X5's Look, ui/workspaces/effects/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
+# 90: X6's Life and flipbook panes, ui/workspaces/effects/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
 # 91: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
 # 100 (94): P, R, A, E, S.
 # 101: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -254,13 +265,13 @@ reach tools/editor/edit/rig_edits.h           60
 # 64: the Soft Body's sources: a Drip's strands are a scene edit, and its three
 # views read the Workshop's state, which holds the merge plan.
 # 65: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
-# 66: the StarCraft half of the effect overlay, ui/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
-# 67: the StarCraft II trail on the Effects stage, ui/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
-# 68: the StarCraft II spline ribbon on the Effects stage, ui/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
-# 69: X3's mesh sources, edit/effect_mesh_source.cpp and ui/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
-# 70: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
-# 71: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
-# 72: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
+# 66: the StarCraft half of the effect overlay, ui/workspaces/effects/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
+# 67: the StarCraft II trail on the Effects stage, ui/workspaces/effects/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
+# 68: the StarCraft II spline ribbon on the Effects stage, ui/workspaces/effects/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
+# 69: X3's mesh sources, edit/effect_mesh_source.cpp and ui/workspaces/effects/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
+# 70: X5's Look, ui/workspaces/effects/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
+# 71: X6's Life and flipbook panes, ui/workspaces/effects/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
+# 72: X7's family rows (ui/workspaces/effects/effect_panel.cpp) and X6's keyed lanes (ui/workspaces/effects/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
 # 75 (74): R.
 # 77: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
 # 90: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
@@ -356,16 +367,17 @@ reach tools/editor/documents/workshop_state.h  63
 # 143: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 144: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
 # 145: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           145
+# 146: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           146
 # 109: the Soft Body's sources, by scene_edits.h.
 # 110: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
-# 112: the StarCraft half of the effect overlay, ui/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0), and one source already past the line before it.
-# 113: the StarCraft II trail on the Effects stage, ui/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
-# 114: the StarCraft II spline ribbon on the Effects stage, ui/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
-# 116: X3's mesh sources, edit/effect_mesh_source.cpp and ui/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
-# 117: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
-# 118: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
-# 119: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
+# 112: the StarCraft half of the effect overlay, ui/workspaces/effects/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0), and one source already past the line before it.
+# 113: the StarCraft II trail on the Effects stage, ui/workspaces/effects/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
+# 114: the StarCraft II spline ribbon on the Effects stage, ui/workspaces/effects/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
+# 116: X3's mesh sources, edit/effect_mesh_source.cpp and ui/workspaces/effects/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
+# 117: X5's Look, ui/workspaces/effects/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
+# 118: X6's Life and flipbook panes, ui/workspaces/effects/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
+# 119: X7's family rows (ui/workspaces/effects/effect_panel.cpp) and X6's keyed lanes (ui/workspaces/effects/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
 # 128 (125): P, R.
 # 130: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
 # 143: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
@@ -375,7 +387,9 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           1
 # 175: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
 # 176: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
 # 177: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach externals/WhiteoutLib/include/whiteout/models/wem/geometry/modelling.h  177
+# 178: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+# 179: W2d's ui/workspaces/uv/uv_workspace.cpp: the UV module, which holds the overlay, window, panel, wheel and ribbon (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+reach externals/WhiteoutLib/include/whiteout/models/wem/geometry/modelling.h  179
 # 57: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 67: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 69: M4's files cut from EditService, edit/mesh_pose.cpp and edit/host/*_host.cpp, which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.4).
@@ -383,13 +397,13 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/geometry/modelling.h  17
 reach externals/WhiteoutLib/include/whiteout/models/wem/skinning/ops.h         78
 # 64: the Soft Body's sources, by scene_edits.h.
 # 65: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
-# 66: the StarCraft half of the effect overlay, ui/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
-# 67: the StarCraft II trail on the Effects stage, ui/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
-# 68: the StarCraft II spline ribbon on the Effects stage, ui/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
-# 69: X3's mesh sources, edit/effect_mesh_source.cpp and ui/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
-# 70: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
-# 71: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
-# 72: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
+# 66: the StarCraft half of the effect overlay, ui/workspaces/effects/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
+# 67: the StarCraft II trail on the Effects stage, ui/workspaces/effects/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
+# 68: the StarCraft II spline ribbon on the Effects stage, ui/workspaces/effects/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
+# 69: X3's mesh sources, edit/effect_mesh_source.cpp and ui/workspaces/effects/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
+# 70: X5's Look, ui/workspaces/effects/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
+# 71: X6's Life and flipbook panes, ui/workspaces/effects/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
+# 72: X7's family rows (ui/workspaces/effects/effect_panel.cpp) and X6's keyed lanes (ui/workspaces/effects/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
 # 76 (75): R.
 # 78: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
 # 91: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
@@ -424,13 +438,13 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         1
 # 148: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
 # 149: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 150: the TVAnim tool's StarCraft arm, tvanim_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4.11).
-# 151: the StarCraft half of the effect overlay, ui/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
-# 152: the StarCraft II trail on the Effects stage, ui/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
-# 153: the StarCraft II spline ribbon on the Effects stage, ui/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
-# 154: X3's mesh sources, edit/effect_mesh_source.cpp and ui/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
-# 155: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
-# 156: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
-# 157: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
+# 151: the StarCraft half of the effect overlay, ui/workspaces/effects/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
+# 152: the StarCraft II trail on the Effects stage, ui/workspaces/effects/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
+# 153: the StarCraft II spline ribbon on the Effects stage, ui/workspaces/effects/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
+# 154: X3's mesh sources, edit/effect_mesh_source.cpp and ui/workspaces/effects/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
+# 155: X5's Look, ui/workspaces/effects/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
+# 156: X6's Life and flipbook panes, ui/workspaces/effects/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
+# 157: X7's family rows (ui/workspaces/effects/effect_panel.cpp) and X6's keyed lanes (ui/workspaces/effects/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
 # 158: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
 # 182 (163): P, R, A, S.
 # 185: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -447,13 +461,13 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             2
 # 189: the Soft Body's seven sources, by physics/bake.h.
 # 191: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), and one source already past the line before it.
 # 193: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
-# 194: the StarCraft half of the effect overlay, ui/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
-# 195: the StarCraft II trail on the Effects stage, ui/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
-# 196: the StarCraft II spline ribbon on the Effects stage, ui/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
-# 198: X3's mesh sources, edit/effect_mesh_source.cpp and ui/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
-# 199: X5's Look, ui/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
-# 200: X6's Life and flipbook panes, ui/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
-# 201: X7's family rows (ui/effect_panel.cpp) and X6's keyed lanes (ui/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
+# 194: the StarCraft half of the effect overlay, ui/workspaces/effects/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
+# 195: the StarCraft II trail on the Effects stage, ui/workspaces/effects/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
+# 196: the StarCraft II spline ribbon on the Effects stage, ui/workspaces/effects/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
+# 198: X3's mesh sources, edit/effect_mesh_source.cpp and ui/workspaces/effects/effect_overlay_mesh_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X3).
+# 199: X5's Look, ui/workspaces/effects/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
+# 200: X6's Life and flipbook panes, ui/workspaces/effects/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
+# 201: X7's family rows (ui/workspaces/effects/effect_panel.cpp) and X6's keyed lanes (ui/workspaces/effects/effect_life_panel.cpp) read edit/effect_edits.h (EDIT_MODE_SC2_EFFECTS_PLAN.md X7).
 # 202: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
 # 219 (208): P, R, A.
 # 222: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -464,7 +478,11 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             2
 # 285: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
 # 291: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
 # 292: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         292
+# 293: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+# 294: W2d's ui/workspaces/uv/uv_workspace.cpp: the UV module, which holds the overlay, window, panel, wheel and ribbon (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+# 295: W2d's ui/workspaces/physics/physics_workspace.cpp: the Physics module, which holds the overlay, list, ribbon, panel, wheel, strip and test row (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+# 296: W2d's Effects module, ui/workspaces/effects/effects_workspace.cpp, a new source that holds the effect overlay by value (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         296
 # 120: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 128 (126): P, R.
 # 129: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -474,7 +492,8 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         29
 # 163: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 164: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
 # 165: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           165
+# 166: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           166
 # 109: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
 # 111: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 112: effect_stage_check's StarCraft cases, which export a created emitter and read it back (EDIT_MODE_SC2_PROFILE_PLAN.md S5).
@@ -486,7 +505,8 @@ reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           16
 # 152: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 153: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
 # 154: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           154
+# 155: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           155
 # 105: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 114 (112): P, R.
 # 115: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -496,7 +516,8 @@ reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           15
 # 146: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 147: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
 # 148: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          148
+# 149: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          149
 # 102: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
 # 104: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 112 (110): P, R.
@@ -507,7 +528,8 @@ reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          14
 # 144: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 145: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
 # 146: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               146
+# 147: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
+reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               147
 
 # ---- The whole picture --------------------------------------------------------
 # Headers under tools/ that reach 100 viewer sources or more.

@@ -7,11 +7,11 @@
 #include "edit/edit_session.h"
 #include "edit/effect_stage_doc.h"
 #include "edit/timeline_state.h"
-#include "ui/effect_stage.h"
 #include "ui/services/curve_tree.h"
 #include "ui/services/curve_window.h"
 #include "ui/ui_context.h"
 #include "ui/viewer_ui.h"
+#include "ui/workspaces/effects/effect_stage.h"
 
 #include <algorithm>
 

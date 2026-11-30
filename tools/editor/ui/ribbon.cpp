@@ -25,7 +25,6 @@
 #include "edit/mesh_edits.h"
 #include "edit/node_commands.h"
 #include "edit/node_edits.h"
-#include "edit/physics_mode.h"
 #include "edit/profile_edits.h"
 #include "edit/rig_repose.h"
 #include "edit/select_combine.h"
@@ -41,7 +40,6 @@
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
 #include "ui/animation_window.h"
-#include "ui/effect_ribbon.h"
 #include "ui/export_dialogs.h"
 #include "ui/fracture_overlay.h"
 #include "ui/hotkeys.h"
@@ -49,9 +47,9 @@
 #include "ui/menu_bar.h"
 #include "ui/mesh_panel.h"
 #include "ui/open_dialog.h"
-#include "ui/physics_ribbon.h"
 #include "ui/portrait_overlay.h"
 #include "ui/profile_panel.h"
+#include "ui/ribbon_kit.h"
 #include "ui/scene_merge_editor.h"
 #include "ui/select_glyphs.h"
 #include "ui/services/animation_manager.h"
@@ -60,17 +58,18 @@
 #include "ui/services/mesh_overlay.h"
 #include "ui/services/node_list_window.h"
 #include "ui/services/node_overlay.h"
+#include "ui/services/transform_rows.h"
 #include "ui/setting_rows.h"
 #include "ui/settings_window.h"
 #include "ui/skin_overlay.h"
 #include "ui/tvanim_window.h"
 #include "ui/ui_context.h"
+#include "ui/ui_frame.h"
 #include "ui/ui_metrics.h"
-#include "ui/uv_ribbon.h"
 #include "ui/widgets.h"
 #include "ui/workshop_panel.h"
 #include "ui/workspace_layout.h"
-#include "ui/workspaces/normals/normals_ribbon.h"
+#include "ui/workspaces/workspace_ui.h"
 #include "whiteout/flakes/util/path_utf8.h"
 #include "whiteout/flakes/util/replaceable_paths.h"
 
@@ -177,20 +176,10 @@ constexpr std::array<u32, 3> kPreviewTilings = {1, 2, 4};
 
 
 using hotkeys::Hotkey;
-
-/// @p text with its `{command}` tokens spelled out, and the keys that run
-/// @p hotkey on a line under it.
-std::string TipText(const char* text, Hotkey hotkey = Hotkey::Count) {
-    const std::string expanded = hotkeys::Expand(text);
-    return hotkey == Hotkey::Count ? expanded : hotkeys::WithKeys(expanded.c_str(), hotkey);
-}
-
-/// A ribbon button says what it does in two words; the tooltip is where the
-/// sentence goes, and the keys that run it.
-void Tip(const char* key, Hotkey hotkey = Hotkey::Count) {
-    if (ImGui::IsItemHovered())
-        ui::Tooltip(TipText(i18n::tr(key), hotkey).c_str());
-}
+using ribbon_kit::RowLabelWidth;
+using ribbon_kit::Tip;
+using ribbon_kit::TipText;
+using transform_rows::BuildMeshSpaceRows;
 
 // Undo and Redo name the group they would step, when it is one: an agent's
 // call, "MCP: mesh_op extrude" (MCP_SERVER_PLAN.md M1.1). A token, not a
@@ -215,15 +204,13 @@ Ribbon::Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow,
                NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel,
                AnimationManager& animationManager, CurveEditor& curveEditor, MeshPanel& meshPanel,
                MeshOverlay& meshOverlay, ElementOverlay& elementOverlay, SkinOverlay& skinOverlay,
-               ProfilePanel& profilePanel, UvRibbon& uvRibbon, PhysicsRibbon& physicsRibbon,
-               EffectRibbon& effectRibbon, NormalsRibbon& normalsRibbon)
+               ProfilePanel& profilePanel)
     : ctx_(ctx), menus_(menus), animationWindow_(animationWindow), openDialog_(openDialog),
       exportDialogs_(exportDialogs), exportWindow_(exportWindow), settings_(settings),
       nodeOverlay_(nodeOverlay), nodeList_(nodeList), materialPanel_(materialPanel),
       animationManager_(animationManager), curveEditor_(curveEditor), meshPanel_(meshPanel),
       meshOverlay_(meshOverlay), elementOverlay_(elementOverlay), skinOverlay_(skinOverlay),
-      profilePanel_(profilePanel), uvRibbon_(uvRibbon), physicsRibbon_(physicsRibbon), effectRibbon_(effectRibbon),
-      normalsRibbon_(normalsRibbon), bonePicker_(skinOverlay) {}
+      profilePanel_(profilePanel), bonePicker_(skinOverlay) {}
 
 bool Ribbon::ShotHolds(const char* popupId) const {
     return shotPopupId_ && std::strcmp(shotPopupId_, popupId) == 0;
@@ -235,13 +222,6 @@ f32 Ribbon::ColumnWidth(const char* const* keys, i32 count) const {
     for (i32 i = 0; i < count; ++i)
         labels.push_back(i18n::tr(keys[i]));
     return ui::RibbonSmallButtonWidth(labels.data(), count);
-}
-
-f32 Ribbon::RowLabelWidth(const char* const* keys, i32 count) const {
-    f32 w = 0.0f;
-    for (i32 i = 0; i < count; ++i)
-        w = std::max(w, ImGui::CalcTextSize(i18n::tr(keys[i])).x);
-    return w + ImGui::GetStyle().ItemSpacing.x;
 }
 
 ViewerMode Ribbon::Mode() const {
@@ -256,8 +236,10 @@ Workspace Ribbon::ActiveWorkspace() const {
     return state.mode == ViewerMode::Edit ? state.workspace : Workspace::Preview;
 }
 
-void Ribbon::Build() {
+void Ribbon::Build(UiFrame& frame) {
     BuildRail();
+    // The rail switches the workspace at once: the groups are the new one's.
+    frame.Resolve();
 
     if (ui::BeginRibbon()) {
         if (ui::BeginRibbonMenus()) {
@@ -314,9 +296,9 @@ void Ribbon::Build() {
             }
         } else if (workspace == Workspace::Uv) {
             // No Playback: the clock is stopped, as in Mesh.
-            uvRibbon_.Build();
+            frame.Module(workspace).Ribbon(frame);
         } else if (workspace == Workspace::Normals) {
-            normalsRibbon_.Build();
+            frame.Module(workspace).Ribbon(frame);
         } else if (workspace == Workspace::Skin) {
             // Tool, Selection, Weights, Generate: most used first, so what a
             // narrow window collapses is what is used least
@@ -327,18 +309,11 @@ void Ribbon::Build() {
             BuildSkinWeightsGroup();
             BuildSkinGenerateGroup();
         } else if (workspace == Workspace::Physics) {
-            // Selection and Create, the gizmo, then Tune, Test and Cloth
-            // (EDIT_MODE_PHYSICS_REDESIGN.md §10). No Playback: the model
-            // rests, and the Test has its own.
-            physicsRibbon_.BuildLeading();
-            // The gizmo is Rig's and Cloth's (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §4).
-            if (const edit::PhysicsMode mode = ctx_.app.Edit().PhysicsModeNow();
-                mode == edit::PhysicsMode::Rig || mode == edit::PhysicsMode::Cloth)
-                BuildCompactTransformGroup();
-            physicsRibbon_.BuildTrailing();
+            // No Playback: the model rests, and the Test has its own.
+            frame.Module(workspace).Ribbon(frame);
         } else if (workspace == Workspace::Effects) {
             // The stage's own: the model is not on screen (EDIT_MODE_EFFECTS_DESIGN.md §2.4).
-            effectRibbon_.Build();
+            frame.Module(workspace).Ribbon(frame);
         } else if (workspace == Workspace::Materials) {
             // The model keeps playing in this workspace (§2.2), so the
             // transport stays; the animation it plays is paired with Tools.
@@ -986,15 +961,9 @@ void Ribbon::BuildMeshGroup() {
 
 namespace {
 
-/// One command of a level, as its row lists it.
-struct LevelCommand {
-    const char* id;
-    ui::Icon icon;
-    const char* nameKey;
-    const char* tipKey; ///< Null for a command whose name says it all.
-    bool menu = false;  ///< It opens its variants (a ▾).
-    Hotkey hotkey = Hotkey::Count; ///< The command whose keys the tooltip names.
-};
+using ribbon_kit::LevelCommand;
+using ribbon_kit::Live;
+using ribbon_kit::Pressed;
 
 /// A row of @p commands, each disabled until its phase, the first starting the
 /// row.
@@ -1024,27 +993,6 @@ bool Previewing(const edit::EditSession* session, edit::LiveTool tool) {
 void LevelNext(const LevelCommand& command) {
     ImGui::SameLine(0.0f, ui::RibbonIconGap());
     LevelRow({&command, 1});
-}
-
-/// One glyph of a level's row, beside the one before it unless it starts it.
-ui::RibbonPress Pressed(bool first, const char* id, ui::Icon icon, bool enabled, bool active = false,
-                        bool menu = false) {
-    if (!first)
-        ImGui::SameLine(0.0f, ui::RibbonIconGap());
-    return ui::RibbonIconButton(id, icon, nullptr, enabled, active, menu);
-}
-
-/// A built command of a level's row: live, lit while @p active, its tooltip
-/// its name and tip (§5.6: a refusal's sentence is the panel's).
-ui::RibbonPress Live(bool first, const LevelCommand& c, bool enabled, bool active = false) {
-    const ui::RibbonPress press = Pressed(first, c.id, c.icon, enabled, active, c.menu);
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-        std::string text = i18n::tr(c.nameKey);
-        if (c.tipKey)
-            text = text + "\n" + i18n::tr(c.tipKey);
-        ui::Tooltip(TipText(text.c_str(), c.hotkey).c_str());
-    }
-    return press;
 }
 
 /// Create's menu, which both the Mesh level's group and the Polygon level's
@@ -1231,39 +1179,6 @@ void Ribbon::BuildMeshLevelExtras() {
     });
 }
 
-// The Space and Snap rows of the Nodes workspace's Transform group, for the
-// Mesh workspace's gizmos: the same four spaces and one snap whose step follows
-// the tool. Local is the selection's own frame (§5.3), Parent the bind frame of
-// the bone the selection is bound to (`AlignToBone`).
-void Ribbon::BuildMeshSpaceRows(edit::TransformOptions& gizmo, bool live, const char* spaceTip) {
-    static constexpr std::array<const char*, 2> kRowKeys = {"edit.space", "edit.snap"};
-    static constexpr std::array<const char*, 4> kSpaceKeys = {"edit.space.local", "edit.space.parent",
-                                                              "edit.space.world", "edit.space.view"};
-    ImGui::BeginDisabled(!live);
-    ui::BeginRibbonRows(2, RowLabelWidth(kRowKeys.data(), static_cast<i32>(kRowKeys.size())));
-    ui::RibbonRow(i18n::tr("edit.space"));
-    i32 space = static_cast<i32>(gizmo.space);
-    ImGui::SetNextItemWidth(ui::kEditSpaceComboWidth);
-    if (ui::KeyCombo("##meshspace", space, kSpaceKeys))
-        gizmo.space = static_cast<edit::TransformSpace>(space);
-    if (spaceTip)
-        Tip(spaceTip);
-    const bool scaling = gizmo.tool == edit::TransformTool::Scale;
-    const bool rotating = gizmo.tool == edit::TransformTool::Rotate;
-    bool& snapOn = scaling ? gizmo.snapScale : rotating ? gizmo.snapRotate : gizmo.snapTranslate;
-    f32& stepValue = scaling ? gizmo.scaleStepPct : rotating ? gizmo.rotateStepDeg : gizmo.translateStep;
-    ui::RibbonRow(i18n::tr("edit.snap"));
-    ImGui::Checkbox("##meshsnap", &snapOn);
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(ui::kEditSnapStepWidth);
-    f32 step = stepValue;
-    if (ImGui::DragFloat("##meshsnapstep", &step, rotating || scaling ? 1.0f : 0.25f, 0.0f, 0.0f,
-                         scaling ? "%.0f %%" : rotating ? "%.0f deg" : "%.2f"))
-        stepValue = std::max(step, rotating || scaling ? 1.0f : 0.01f);
-    ui::EndRibbonRows();
-    ImGui::EndDisabled();
-}
-
 // The gizmo at the Mesh level (UX §7.5): the same three tools, the same Space
 // and the same grid snap as a level's, over whole meshes. What a level's group
 // has and this one does not is everything that names an ELEMENT -- Snap to
@@ -1307,29 +1222,6 @@ void Ribbon::BuildMeshTransformGroup() {
             elementOverlay_.Mirror();
         ui::EndRibbonRows();
         BuildMeshSpaceRows(gizmo, live);
-    });
-}
-
-void Ribbon::BuildCompactTransformGroup() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    static constexpr LevelCommand kTools[] = {
-        {"##pxf.move", ui::Icon::Move, "edit.move", nullptr, false, Hotkey::Move},
-        {"##pxf.rotate", ui::Icon::Rotate, "edit.rotate", nullptr, false, Hotkey::Rotate},
-        {"##pxf.scale", ui::Icon::Scale, "edit.scale", nullptr, false, Hotkey::Scale},
-    };
-    constexpr edit::TransformTool kTool[] = {edit::TransformTool::Move, edit::TransformTool::Rotate,
-                                             edit::TransformTool::Scale};
-    ui::RibbonGroup(i18n::tr("ribbon.group.transform"), ui::Icon::Move, [&] {
-        const bool live = session != nullptr;
-        edit::TransformOptions fallback;
-        edit::TransformOptions& gizmo = session ? session->Gizmo() : fallback;
-        ui::BeginRibbonRows(3, 0.0f);
-        for (usize i = 0; i < 3; ++i)
-            if (Live(true, kTools[i], live, gizmo.tool == kTool[i]) == ui::RibbonPress::Main)
-                gizmo.tool = kTool[i];
-        ui::EndRibbonRows();
-        ImGui::SameLine();
-        BuildMeshSpaceRows(gizmo, live, nullptr);
     });
 }
 

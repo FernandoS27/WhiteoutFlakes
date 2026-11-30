@@ -36,7 +36,7 @@ bool BeginSidePanel(const ViewerApp& app, Workspace workspace, const char* title
 f32 DockedPanelWidth(Workspace workspace);
 
 /// The windows that dock against the view's left, right of the rail: the UV
-/// workspace's (ui/uv_window.h) and the Animations workspace's TVAnim Editor
+/// workspace's (ui/workspaces/uv/uv_window.h) and the Animations workspace's TVAnim Editor
 /// (ui/tvanim_window.h). One is up at a time, and each keeps a placement of
 /// its own.
 enum class LeftPanel : u8 { Uv, TvAnim };
