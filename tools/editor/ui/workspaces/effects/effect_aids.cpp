@@ -24,7 +24,7 @@
 #include "texture_thumbnail_cache.h"
 #include "thumbnail_pool.h"
 #include "ui/form_kit.h"
-#include "ui/material_preview_pool.h"
+#include "ui/services/material_preview_pool.h"
 #include "ui/texture_view.h"
 #include "ui/theme_ink.h"
 #include "ui/ui_context.h"

@@ -11,7 +11,7 @@
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
 #include "renderer/render_settings.h"
-#include "ui/material_preview_pool.h"
+#include "ui/services/material_preview_pool.h"
 
 #include "gfx/gfx.h"
 

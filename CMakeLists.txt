@@ -2910,15 +2910,18 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/viewer_frame.cpp
     # The keys of each workspace, as ViewerUI::HandleShortcuts calls them.
     tools/editor/ui/workspaces/effects/effect_keys.cpp
-    tools/editor/ui/material_keys.cpp
-    tools/editor/ui/node_keys.cpp
-    tools/editor/ui/animation_keys.cpp
+    tools/editor/ui/workspaces/materials/material_keys.cpp
+    tools/editor/ui/services/node_keys.cpp
+    tools/editor/ui/services/node_groups.cpp
+    tools/editor/ui/workspaces/nodes/nodes_workspace.cpp
+    tools/editor/ui/workspaces/nodes/node_ribbon.cpp
+    tools/editor/ui/workspaces/animations/animation_keys.cpp
     tools/editor/ui/workspaces/physics/physics_keys.cpp
-    tools/editor/ui/workshop_keys.cpp
-    tools/editor/ui/mesh_keys.cpp
+    tools/editor/ui/workspaces/workshop/workshop_keys.cpp
+    tools/editor/ui/workspaces/mesh/mesh_keys.cpp
     tools/editor/ui/workspaces/uv/uv_keys.cpp
     tools/editor/ui/workspaces/normals/normals_keys.cpp
-    tools/editor/ui/skin_keys.cpp
+    tools/editor/ui/workspaces/skin/skin_keys.cpp
     tools/editor/ui/menu_bar.cpp
     # The command keys, and Preferences ▸ Hotkeys that rebinds them.
     tools/editor/ui/hotkeys.cpp
@@ -2938,10 +2941,12 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # Help ▸ Guide: the staged guide's page for what the window shows.
     tools/editor/ui/help_guide.cpp
     tools/editor/ui/viewport_menu.cpp
-    tools/editor/ui/auto_camera.cpp
+    tools/editor/ui/workspaces/animations/auto_camera.cpp
     tools/editor/ui/ribbon.cpp
     tools/editor/ui/ribbon_kit.cpp
-    tools/editor/ui/d3_equip_popup.cpp
+    tools/editor/ui/workspaces/preview/d3_equip_popup.cpp
+    tools/editor/ui/workspaces/preview/preview_workspace.cpp
+    tools/editor/ui/workspaces/preview/preview_ribbon.cpp
     tools/editor/ui/tab_bar.cpp
     tools/editor/ui/animation_window.cpp
     tools/editor/ui/settings_window.cpp
@@ -2966,12 +2971,14 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/services/node_event_form.cpp
     tools/editor/ui/services/node_visibility_guide.cpp
     tools/editor/ui/services/node_constraints.cpp
-    tools/editor/ui/material_panel.cpp
-    tools/editor/ui/material_forms.cpp
-    tools/editor/ui/material_forms_layer.cpp
-    tools/editor/ui/material_forms_sets.cpp
-    tools/editor/ui/material_forms_texture.cpp
-    tools/editor/ui/material_forms_sc2.cpp
+    tools/editor/ui/workspaces/materials/material_panel.cpp
+    tools/editor/ui/workspaces/materials/material_forms.cpp
+    tools/editor/ui/workspaces/materials/material_forms_layer.cpp
+    tools/editor/ui/workspaces/materials/material_forms_sets.cpp
+    tools/editor/ui/workspaces/materials/material_forms_texture.cpp
+    tools/editor/ui/workspaces/materials/material_forms_sc2.cpp
+    tools/editor/ui/workspaces/materials/materials_workspace.cpp
+    tools/editor/ui/workspaces/materials/material_ribbon.cpp
     tools/editor/ui/texture_view.cpp
     # The Effects workspace (EDIT_MODE_EFFECTS_DESIGN.md): the stage, its panel,
     # its ribbon groups and its playback strip.
@@ -2993,7 +3000,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/workspaces/effects/effect_ribbon.cpp
     tools/editor/ui/workspaces/effects/effect_strip.cpp
     tools/editor/ui/workspaces/effects/effects_workspace.cpp
-    tools/editor/ui/material_preview_pool.cpp
+    tools/editor/ui/services/material_preview_pool.cpp
     tools/editor/ui/node_glyphs.cpp
     tools/editor/ui/services/node_list_window.cpp
     tools/editor/ui/node_filter_bar.cpp
@@ -3004,7 +3011,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/services/node_paste_dialog.cpp
     # The Mesh wheel: the same click over the Mesh workspace, holding the level's
     # own tools (EDIT_MODE_MODELLING_DESIGN.md §5.7).
-    tools/editor/ui/mesh_wheel.cpp
+    tools/editor/ui/workspaces/mesh/mesh_wheel.cpp
     # The popup both wheels open in: the quick right click, the clamp, the
     # second ring, Esc and the dismissing clicks (EDIT_MODE_SKIN_UX_DESIGN.md §4.5).
     tools/editor/ui/wheel_popup.cpp
@@ -3014,7 +3021,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/tool_caddy.cpp
     # The Animations workspace: the timeline under the view, its (empty)
     # right-edge panel, and Sequences.
-    tools/editor/ui/animation_timeline.cpp
+    tools/editor/ui/workspaces/animations/animation_timeline.cpp
     tools/editor/ui/services/key_properties.cpp
     tools/editor/ui/track_controls.cpp
     tools/editor/ui/services/curve_editor.cpp
@@ -3023,7 +3030,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/services/curve_window_sample.cpp
     tools/editor/ui/services/curve_window_gestures.cpp
     tools/editor/ui/services/curve_window_bars.cpp
-    tools/editor/ui/animation_panel.cpp
+    tools/editor/ui/workspaces/animations/animation_panel.cpp
     tools/editor/ui/services/animation_manager.cpp
     # The Mesh workspace: picking and the view's hidden set, its right-edge
     # panel, and the tint a colour drag shows before it rebuilds.
@@ -3032,44 +3039,53 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/drag_select.cpp
     tools/editor/ui/select_glyphs.cpp
     tools/editor/ui/services/element_overlay.cpp
-    tools/editor/ui/mesh_panel.cpp
-    tools/editor/ui/skin_panel.cpp
-    tools/editor/ui/skin_overlay.cpp
-    tools/editor/ui/bone_picker.cpp
-    tools/editor/ui/skin_wheel.cpp
-    tools/editor/ui/pose_strip.cpp
+    tools/editor/ui/workspaces/mesh/mesh_panel.cpp
+    tools/editor/ui/workspaces/mesh/mesh_workspace.cpp
+    tools/editor/ui/workspaces/mesh/mesh_ribbon.cpp
+    tools/editor/ui/workspaces/mesh/mesh_level_ribbon.cpp
+    tools/editor/ui/workspaces/skin/skin_panel.cpp
+    tools/editor/ui/workspaces/skin/skin_overlay.cpp
+    tools/editor/ui/workspaces/skin/bone_picker.cpp
+    tools/editor/ui/workspaces/skin/skin_wheel.cpp
+    tools/editor/ui/workspaces/skin/pose_strip.cpp
+    tools/editor/ui/workspaces/skin/skin_workspace.cpp
+    tools/editor/ui/workspaces/skin/skin_ribbon.cpp
     tools/editor/ui/services/transform_bar.cpp
     tools/editor/ui/services/transform_rows.cpp
-    tools/editor/ui/profile_panel.cpp
-    tools/editor/ui/workshop_panel.cpp
-    tools/editor/ui/pose_stage_editor.cpp
-    tools/editor/ui/track_set_editor.cpp
-    tools/editor/ui/anim_layers_editor.cpp
-    tools/editor/ui/bone_reduce_editor.cpp
-    tools/editor/ui/key_reduce_editor.cpp
-    tools/editor/ui/scene_rescale_editor.cpp
-    tools/editor/ui/extents_editor.cpp
-    tools/editor/ui/extents_overlay.cpp
-    tools/editor/ui/game_stage_preview_overlay.cpp
-    tools/editor/ui/portrait_editor.cpp
-    tools/editor/ui/portrait_overlay.cpp
-    tools/editor/ui/fracture_editor.cpp
-    tools/editor/ui/fracture_overlay.cpp
-    tools/editor/ui/soft_editor.cpp
-    tools/editor/ui/soft_effect_forms.cpp
-    tools/editor/ui/soft_overlay.cpp
-    tools/editor/ui/soft_strip.cpp
-    tools/editor/ui/scene_merge_editor.cpp
-    tools/editor/ui/scene_merge_overlay.cpp
+    tools/editor/ui/workspaces/profiles/profile_panel.cpp
+    tools/editor/ui/workspaces/profiles/profiles_workspace.cpp
+    tools/editor/ui/workspaces/profiles/profile_ribbon.cpp
+    tools/editor/ui/workspaces/workshop/workshop_panel.cpp
+    tools/editor/ui/workspaces/workshop/workshop_workspace.cpp
+    tools/editor/ui/workspaces/workshop/workshop_ribbon.cpp
+    tools/editor/ui/workspaces/workshop/pose_stages/pose_stage_editor.cpp
+    tools/editor/ui/workspaces/workshop/track_sets/track_set_editor.cpp
+    tools/editor/ui/workspaces/workshop/anim_layers/anim_layers_editor.cpp
+    tools/editor/ui/workspaces/workshop/reduce_bones/bone_reduce_editor.cpp
+    tools/editor/ui/workspaces/workshop/reduce_keys/key_reduce_editor.cpp
+    tools/editor/ui/workspaces/workshop/scene_rescale/scene_rescale_editor.cpp
+    tools/editor/ui/workspaces/workshop/extents/extents_editor.cpp
+    tools/editor/ui/workspaces/workshop/extents/extents_overlay.cpp
+    tools/editor/ui/workspaces/workshop/pose_stages/game_stage_preview_overlay.cpp
+    tools/editor/ui/workspaces/workshop/portrait/portrait_editor.cpp
+    tools/editor/ui/workspaces/workshop/portrait/portrait_overlay.cpp
+    tools/editor/ui/workspaces/workshop/fracture/fracture_editor.cpp
+    tools/editor/ui/workspaces/workshop/fracture/fracture_overlay.cpp
+    tools/editor/ui/workspaces/workshop/soft_body/soft_editor.cpp
+    tools/editor/ui/workspaces/workshop/soft_body/soft_effect_forms.cpp
+    tools/editor/ui/workspaces/workshop/soft_body/soft_overlay.cpp
+    tools/editor/ui/workspaces/workshop/soft_body/soft_strip.cpp
+    tools/editor/ui/workspaces/workshop/scene_merge/scene_merge_editor.cpp
+    tools/editor/ui/workspaces/workshop/scene_merge/scene_merge_overlay.cpp
     # The Merge Options window (EDIT_MODE_SCENE_MERGER_DESIGN.md): its shell,
     # its three tabs, what they share, and its preview cell.
-    tools/editor/ui/scene_merge_window.cpp
-    tools/editor/ui/merge_objects_tab.cpp
-    tools/editor/ui/merge_animations_tab.cpp
-    tools/editor/ui/merge_visibility_tab.cpp
-    tools/editor/ui/merge_window_common.cpp
-    tools/editor/ui/merge_preview.cpp
-    tools/editor/ui/layer_strip.cpp
+    tools/editor/ui/workspaces/workshop/scene_merge/scene_merge_window.cpp
+    tools/editor/ui/workspaces/workshop/scene_merge/merge_objects_tab.cpp
+    tools/editor/ui/workspaces/workshop/scene_merge/merge_animations_tab.cpp
+    tools/editor/ui/workspaces/workshop/scene_merge/merge_visibility_tab.cpp
+    tools/editor/ui/workspaces/workshop/merge_window_common.cpp
+    tools/editor/ui/workspaces/workshop/scene_merge/merge_preview.cpp
+    tools/editor/ui/workspaces/workshop/anim_layers/layer_strip.cpp
     # The UV workspace: its 3D view, its window, its panel and its wheel.
     tools/editor/ui/workspaces/normals/normals_overlay.cpp
     tools/editor/ui/workspaces/normals/normals_panel.cpp
@@ -3081,7 +3097,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/workspaces/uv/uv_window.cpp
     tools/editor/ui/uv_canvas.cpp
     # The Animations workspace's TVAnim Editor, and the view following its drags.
-    tools/editor/ui/tvanim_window.cpp
+    tools/editor/ui/workspaces/animations/tvanim_window.cpp
+    tools/editor/ui/workspaces/animations/animations_workspace.cpp
     tools/editor/ui/live_layer_uv.cpp
     tools/editor/ui/uv_gizmo.cpp
     tools/editor/ui/uv_gizmo_draw.cpp
@@ -3137,6 +3154,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/harness/shots/shots_nodes.cpp
     tools/editor/harness/shots/shots_normals.cpp
     tools/editor/harness/shots/shots_physics.cpp
+    tools/editor/harness/shots/shots_preview.cpp
     tools/editor/harness/shots/shots_profiles.cpp
     tools/editor/harness/shots/shots_skin.cpp
     tools/editor/harness/shots/shots_uv.cpp

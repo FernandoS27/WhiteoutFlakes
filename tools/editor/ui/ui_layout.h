@@ -75,7 +75,7 @@ DopeStripRows DopeStripHeights(const ViewerApp& app);
 /// The whole strip: the timeline's rows, the keys traded for the dope sheet's.
 f32 TimelineStripHeight(const ViewerApp& app);
 
-/// Anim Layers' strip (ui/layer_strip.h): its transport, its ruler, and one
+/// Anim Layers' strip (ui/workspaces/workshop/anim_layers/layer_strip.h): its transport, its ruler, and one
 /// row a bar — the output, the main and each layer — from three rows to as
 /// many as fit a third of the window.
 struct LayerStripRows {
@@ -89,7 +89,7 @@ struct LayerStripRows {
 };
 LayerStripRows LayerStripHeights(const ViewerApp& app);
 
-/// The Soft Body tool's strip (ui/soft_strip.h), up while its panel is on a
+/// The Soft Body tool's strip (ui/workspaces/workshop/soft_body/soft_strip.h), up while its panel is on a
 /// body: its transport, its ruler, and a row an effect, from two rows to as
 /// many as fit a third of the window.
 using SoftStripRows = LayerStripRows;

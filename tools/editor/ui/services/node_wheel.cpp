@@ -16,12 +16,12 @@
 #include "edit/tpose_edits.h"
 #include "edit/wheel_commands.h"
 #include "localization.h"
-#include "ui/animation_timeline.h"
 #include "ui/form_kit.h"
 #include "ui/services/node_list_window.h"
 #include "ui/services/node_overlay.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
+#include "ui/workspaces/animations/animation_timeline.h"
 
 #include <algorithm>
 #include <array>
@@ -112,9 +112,8 @@ std::vector<WheelEntry> EntriesOf(const std::vector<NodeWheel::Command>& command
 
 } // namespace
 
-NodeWheel::NodeWheel(UiContext& ctx, NodeOverlay& overlay, NodeListWindow& list,
-                     AnimationTimeline& timeline)
-    : ctx_(ctx), overlay_(overlay), list_(list), timeline_(timeline) {}
+NodeWheel::NodeWheel(UiContext& ctx, NodeOverlay& overlay, NodeListWindow& list)
+    : ctx_(ctx), overlay_(overlay), list_(list) {}
 
 namespace {
 
@@ -358,7 +357,7 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
         // done once, and the ring closing says it was.
         const edit::EditSession& here = *session;
         const edit::TimelineState& timeline = here.Timeline();
-        const bool keyable = timeline_.CanSetKey();
+        const bool keyable = timeline_->CanSetKey();
         setKeyNote_ = keyable ? std::string() : overlay_.KeyRefusalText(here, edit::KeyTool::Move);
         const u32 at = timeline.ms;
         const bool keyedHere =
@@ -575,7 +574,7 @@ void NodeWheel::Run(Submenu from, u32 id) {
         const edit::PoseTime when = ctx_.app.Edit().PlayheadTime();
         switch (static_cast<PoseCommand>(id)) {
         case kPoseSetKey:
-            timeline_.SetKey();
+            timeline_->SetKey();
             return;
         case kPoseCreateKey:
             ctx_.createKeyRequested = true;

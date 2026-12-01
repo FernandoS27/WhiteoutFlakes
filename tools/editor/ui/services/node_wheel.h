@@ -45,8 +45,12 @@ struct UiContext;
 
 class NodeWheel {
 public:
-    NodeWheel(UiContext& ctx, NodeOverlay& overlay, NodeListWindow& list,
-              AnimationTimeline& timeline);
+    NodeWheel(UiContext& ctx, NodeOverlay& overlay, NodeListWindow& list);
+    /// Set Key's timeline, the Animations workspace's, which hands it over when
+    /// it is made: after this wheel, which ViewerUI makes with the services.
+    void SetTimeline(AnimationTimeline& timeline) {
+        timeline_ = &timeline;
+    }
 
     /// One frame, after the node overlay: it reads the overlay's own claim on
     /// the right button (Create's cancel, Link's pick) and is last in that
@@ -130,7 +134,7 @@ private:
     NodeOverlay& overlay_;
     NodeListWindow& list_;
     /// Set Key is the timeline's, so `Pose ▸` and K are the same command.
-    AnimationTimeline& timeline_;
+    AnimationTimeline* timeline_ = nullptr;
     /// Copy Pose's clipboard. The wheel's own: the one place that copies and
     /// the one place that pastes.
     edit::PoseCopy poseCopy_;

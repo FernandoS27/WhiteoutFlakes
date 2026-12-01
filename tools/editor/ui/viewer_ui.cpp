@@ -21,16 +21,25 @@
 #include "ui/help_guide.h"
 #include "ui/hotkeys.h"
 #include "ui/services/curve_window.h"
+#include "ui/services/node_keys.h"
 #include "ui/shortcut_frame.h"
 #include "ui/tab_bar.h"
 #include "ui/theme_ink.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 #include "ui/workspace_layout.h"
+#include "ui/workspaces/animations/animations_workspace.h"
 #include "ui/workspaces/effects/effects_workspace.h"
+#include "ui/workspaces/materials/materials_workspace.h"
+#include "ui/workspaces/mesh/mesh_workspace.h"
+#include "ui/workspaces/nodes/nodes_workspace.h"
 #include "ui/workspaces/normals/normals_workspace.h"
 #include "ui/workspaces/physics/physics_workspace.h"
+#include "ui/workspaces/preview/preview_workspace.h"
+#include "ui/workspaces/profiles/profiles_workspace.h"
+#include "ui/workspaces/skin/skin_workspace.h"
 #include "ui/workspaces/uv/uv_workspace.h"
+#include "ui/workspaces/workshop/workshop_workspace.h"
 
 #include <imgui.h>
 #include <nfd.hpp>
@@ -61,34 +70,17 @@ ViewerUI::ViewerUI(ViewerApp& app)
                hotkeys_, mouseWindow_, interfaceWindow_, themesWindow_, aboutWindow_),
       meshOverlay_(ctx_),
       elementOverlay_(ctx_),
-      tvAnimWindow_(ctx_, curveEditor_, animationManager_),
-      skinOverlay_(ctx_, nodeOverlay_),
-      sceneMergeOverlay_(ctx_),
-      sceneMergeWindow_(ctx_),
-      portraitOverlay_(ctx_),
-      fractureOverlay_(ctx_),
-      extentsOverlay_(ctx_),
-      stagePreviewOverlay_(ctx_),
-      softOverlay_(ctx_, elementOverlay_),
-      viewportMenu_(ctx_, meshOverlay_, skinOverlay_),
-      autoCamera_(ctx_, exportWindow_),
+      viewportMenu_(ctx_),
       nodeOverlay_(ctx_),
       nodeInspector_(ctx_, nodeOverlay_, curveEditor_),
       nodeList_(ctx_, nodeOverlay_),
-      nodeWheel_(ctx_, nodeOverlay_, nodeList_, animationTimeline_),
-      skinWheel_(ctx_, skinOverlay_),
-      meshWheel_(ctx_, elementOverlay_, meshOverlay_, meshPanel_),
+      nodeWheel_(ctx_, nodeOverlay_, nodeList_),
       switchBar_(ctx_),
       createKey_(ctx_, nodeOverlay_),
       nodePaste_(ctx_, elementOverlay_),
-      materialPanel_(ctx_, curveEditor_, elementOverlay_),
-      animationPanel_(ctx_, keyProperties_, curveEditor_),
-      animationTimeline_(ctx_, animationManager_, keyProperties_), layerStrip_(ctx_), softStrip_(ctx_),
-      meshPanel_(ctx_, meshOverlay_, elementOverlay_, curveEditor_), skinPanel_(ctx_, skinOverlay_),
-      poseStrip_(ctx_, skinOverlay_), transformBar_(ctx_, elementOverlay_), profilePanel_(ctx_), workshopPanel_(ctx_, softOverlay_),
+      transformBar_(ctx_, elementOverlay_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
-              nodeOverlay_, nodeList_, materialPanel_, animationManager_, curveEditor_, meshPanel_,
-              meshOverlay_, elementOverlay_, skinOverlay_, profilePanel_) {
+              animationManager_, curveEditor_) {
     // NFD's init / quit can be reference-counted; once, at first UI
     // construction, matches its single-process expectations.
     NFD::Init();
@@ -97,10 +89,19 @@ ViewerUI::ViewerUI(ViewerApp& app)
     const auto place = [this](std::unique_ptr<WorkspaceUi> module) {
         workspaces_[static_cast<usize>(module->Id())] = std::move(module);
     };
-    place(std::make_unique<UvWorkspace>(ctx_, elementOverlay_, meshOverlay_, materialPanel_));
+    place(std::make_unique<UvWorkspace>(ctx_, elementOverlay_, meshOverlay_));
     place(std::make_unique<NormalsWorkspace>(ctx_, elementOverlay_, meshOverlay_));
     place(std::make_unique<PhysicsWorkspace>(ctx_, elementOverlay_));
     place(std::make_unique<EffectsWorkspace>(ctx_, nodeInspector_));
+    place(std::make_unique<MaterialsWorkspace>(ctx_, curveEditor_, elementOverlay_));
+    place(std::make_unique<ProfilesWorkspace>(ctx_));
+    place(std::make_unique<PreviewWorkspace>(ctx_));
+    place(std::make_unique<AnimationsWorkspace>(ctx_, exportWindow_, animationManager_, keyProperties_, curveEditor_,
+                                                nodeOverlay_, nodeList_, createKey_, nodeWheel_));
+    place(std::make_unique<NodesWorkspace>(ctx_, nodeOverlay_, nodeList_, nodeInspector_, nodeWheel_));
+    place(std::make_unique<SkinWorkspace>(ctx_, nodeOverlay_));
+    place(std::make_unique<MeshWorkspace>(ctx_, elementOverlay_, meshOverlay_, curveEditor_));
+    place(std::make_unique<WorkshopWorkspace>(ctx_, elementOverlay_));
     for (u32 i = 0; i < kWorkspaceCount; ++i)
         if (!workspaces_[i])
             workspaces_[i] = std::make_unique<WorkspaceUi>(static_cast<Workspace>(i));
@@ -113,7 +114,7 @@ EffectStage& ViewerUI::Effects() {
 renderer::Camera* ViewerUI::SteeredCamera() {
     if (renderer::Camera* stage = Effects().ViewCamera())
         return stage;
-    return autoCamera_.Steered();
+    return static_cast<AnimationsWorkspace&>(Module(Workspace::Animations)).SteeredCamera();
 }
 
 void ViewerUI::FollowGoTo() {
@@ -151,14 +152,14 @@ void ViewerUI::FollowGoTo() {
         if (go.index >= document.models[model].materialSlots.size())
             return;
         session->MaterialPicks().slot = go.index;
-        materialPanel_.ShowTab(MaterialPanel::Tab::Materials);
+        Module(Workspace::Materials).Show(go);
         to = Workspace::Materials;
         break;
     case Kind::Texture:
         if (go.index >= document.textures.size())
             return;
         session->MaterialPicks().texture = go.index;
-        materialPanel_.ShowTab(MaterialPanel::Tab::Textures);
+        Module(Workspace::Materials).Show(go);
         to = Workspace::Materials;
         break;
     case Kind::None:
@@ -212,15 +213,15 @@ void ViewerUI::HandleShortcuts() {
     // keyboard or a drag starting mid-hold would swallow the RELEASE, and a
     // held mode that misses its release is a mode stuck on with nothing
     // holding it (§6).
-    HoldIsolateFocus(*session, state, io);
+    node_keys::HoldIsolateFocus(*session, state, io, isolateByKey_);
     // Held shows the rest beside the pose it is being corrected into
     // (R§4.1's hold-to-compare): held, not toggled, for the reason above. Never
     // mid-gesture: the drag would stall with its button down and land wherever
     // the pointer was when the key came up.
-    HoldReposeCompare(state, io);
+    Module(Workspace::Nodes).HeldKeys(state, io);
     // Cancel is the one key a Mesh drag in flight answers: it puts the drag
     // back, the button still down (XFM-2).
-    if (MeshDragCancelKey(state, io))
+    if (Module(Workspace::Mesh).HeldKeys(state, io))
         return;
     // A text field owns every key while it has focus, and a drag in flight is
     // writing the very tree an undo would rewrite under it. Alt is the orbit
@@ -240,31 +241,25 @@ void ViewerUI::HandleShortcuts() {
         return;
     if (CurveKeys(keys, curves))
         return;
-    if (AnimationManagerKeys(keys))
-        return;
-    if (MaterialKeys(keys))
+    if (Module(Workspace::Materials).Keys(keys))
         return;
     if (Module(Workspace::Effects).Keys(keys))
         return;
-    if (NodeToolKeys(keys))
+    if (Module(Workspace::Nodes).Keys(keys))
+        return;
+    if (Module(Workspace::Animations).Keys(keys))
         return;
     if (Module(Workspace::Physics).Keys(keys))
         return;
-    TimelineKeys(keys);
-    SceneMergeToolKeys(keys);
-    PortraitToolKeys(keys);
-    SoftBodyToolKeys(keys);
-    FractureToolKeys(keys);
-    AnimLayersToolKeys(keys);
-    if (NodeViewKeys(keys))
+    if (Module(Workspace::Workshop).Keys(keys))
         return;
-    if (MeshKeys(keys))
+    if (Module(Workspace::Mesh).Keys(keys))
         return;
     if (Module(Workspace::Uv).Keys(keys))
         return;
     if (Module(Workspace::Normals).Keys(keys))
         return;
-    if (SkinKeys(keys))
+    if (Module(Workspace::Skin).Keys(keys))
         return;
     SaveUndoKeys(keys);
 }
@@ -336,27 +331,19 @@ bool ViewerUI::DeleteKey(const ShortcutFrame& keys, CurveWindow* curves) {
     if (editing && Pressed(Hotkey::Delete)) {
         bool ran = true;
         if (state.workspace == Workspace::Nodes)
-            session->RemoveSelected();
+            ran = Module(Workspace::Nodes).Delete(*session);
         else if (state.workspace == Workspace::Materials)
-            materialPanel_.RequestDelete();
+            ran = Module(Workspace::Materials).Delete(*session);
         else if (curves)
             curves->EraseSelected(*session);
-        else if (state.workspace == Workspace::Animations && animationManager_.HadFocus())
-            animationManager_.RequestDelete(); // the picked sequences, asked first when they hold keys
         else if (state.workspace == Workspace::Animations)
-            animationTimeline_.EraseSelectedKeys();
+            ran = Module(Workspace::Animations).Delete(*session);
         else if (state.workspace == Workspace::Profiles)
-            ctx_.app.Edit().RemoveProfile(profilePanel_.Selected(*session));
-        else if (state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::Fracture)
-            ran = FractureOverlay::DeletePlane(ctx_.app); // the picked plane
-        else if (state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::SoftBody)
-            ran = softOverlay_.DeleteSite(); // the picked site of a Drip
+            ran = Module(Workspace::Profiles).Delete(*session);
         else if (state.workspace == Workspace::Workshop)
-            ran = workshopPanel_.EraseSelected();
-        // At an element level Del is a tool key (`MeshToolKeys`): the polygons
-        // the selection is in, leaving a hole (§3.7).
-        else if (state.workspace == Workspace::Mesh && session->Level() == edit::MeshLevel::Mesh)
-            meshPanel_.RequestDelete(); // the selected MESHES, after the question (§7.5)
+            ran = Module(Workspace::Workshop).Delete(*session);
+        else if (state.workspace == Workspace::Mesh)
+            ran = Module(Workspace::Mesh).Delete(*session);
         else if (state.workspace == Workspace::Physics)
             ran = Module(Workspace::Physics).Delete(*session);
         else if (state.workspace == Workspace::Effects)
@@ -405,14 +392,14 @@ void ViewerUI::SaveUndoKeys(const ShortcutFrame& keys) {
     // Nothing live may be under a step: an envelope preview cancelled after an
     // undo would restore over what the undo put back.
     if (Pressed(Hotkey::Undo)) {
-        skinOverlay_.SettleLive();
+        Module(Workspace::Skin).SettleLive();
         // The Fracture's draft steps back through its own history first (§7.2).
         const bool fracture =
             state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::Fracture;
         if (!fracture || !ctx_.app.Edit().UndoFractureSettings())
             session->Undo();
     } else if (Pressed(Hotkey::Redo)) {
-        skinOverlay_.SettleLive();
+        Module(Workspace::Skin).SettleLive();
         session->Redo();
     }
 }

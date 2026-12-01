@@ -235,7 +235,7 @@ ExportOutcome CommitStaged(const CommitPlan& plan, const std::filesystem::path& 
         line = ReplaceAll(std::move(line), io::PathToUtf8(plan.modelFile), archiveName + " > " + plan.inArchive);
     if (!report.ok) {
         outcome.ok = false;
-        outcome.error = report.error + " (" + archiveName + " is unchanged)";
+        outcome.error = report.partial ? report.error : report.error + " (" + archiveName + " is unchanged)";
         return outcome;
     }
     outcome.summary.push_back(Format("Committed %zu file(s) to %s: %zu added, %zu replaced",

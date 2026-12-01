@@ -2,9 +2,9 @@
 
 // What the ribbon's groups are drawn with beside tools/common/imgui_ribbon.h: a
 // tooltip with the keys that run its command, a command's glyph in a row of
-// them, and the width of a column of row labels. The shell's groups
-// (ui/ribbon.cpp) and a service's take the ones they use by name
-// (`using ribbon_kit::Live;`), as a panel takes form_kit's.
+// them, and the widths of a column of row labels and of small buttons. The
+// shell's groups (ui/ribbon.cpp), a service's and a workspace's take the ones
+// they use by name (`using ribbon_kit::Live;`), as a panel takes form_kit's.
 
 #include "edit/hotkey.h"
 #include "imgui_ribbon.h"
@@ -24,6 +24,10 @@ void Tip(const char* key, hotkeys::Hotkey hotkey = hotkeys::Hotkey::Count);
 
 /// The widest caption of the rows in one group, so its controls line up.
 f32 RowLabelWidth(const char* const* keys, i32 count);
+
+/// The width a column of small buttons needs for @p keys, so a stack of them
+/// is one block rather than a ragged edge.
+f32 ColumnWidth(const char* const* keys, i32 count);
 
 /// One command of a level, as its row lists it.
 struct LevelCommand {

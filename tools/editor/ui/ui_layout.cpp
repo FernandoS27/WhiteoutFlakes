@@ -14,9 +14,9 @@
 #include "renderer/camera.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
-#include "ui/tvanim_window.h"
 #include "ui/ui_metrics.h"
 #include "ui/workspace_layout.h"
+#include "ui/workspaces/animations/tvanim_window.h"
 
 #include <algorithm>
 #include <cmath>

@@ -6,6 +6,7 @@
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
 #include "edit/edit_scope.h"
+#include "edit/profile_edits.h"
 #include "edit/uv_edits.h"
 #include "edit/uv_sets.h"
 #include "edit/uv_wheel_commands.h"
@@ -13,7 +14,6 @@
 #include "imgui_palette.h"
 #include "localization.h"
 #include "ui/form_kit.h"
-#include "ui/material_panel.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
@@ -86,8 +86,7 @@ const char* const kRowKeys[] = {"uv.check.overlapping", "uv.check.flipped", "uv.
 
 } // namespace
 
-UvPanel::UvPanel(UiContext& ctx, UvOverlay& overlay, MaterialPanel& materials)
-    : ctx_(ctx), overlay_(overlay), materials_(materials) {}
+UvPanel::UvPanel(UiContext& ctx, UvOverlay& overlay) : ctx_(ctx), overlay_(overlay) {}
 
 void UvPanel::Build() {
     ViewerApp& app = ctx_.app;
@@ -653,7 +652,7 @@ void UvPanel::BuildSets(edit::EditSession& session) {
     // Transfer is Materials' now (§12): the images and the layers it rewrites
     // live there.
     if (ImGui::SmallButton(T("uv.panel.rebake.link"))) {
-        materials_.ShowTexturesTab();
+        ctx_.texturesTabRequested = true;
         ctx_.app.Edit().SetWorkspace(Workspace::Materials);
     }
     if (!report_.empty())

@@ -2,15 +2,34 @@
 
 #include "localization.h"
 #include "renderer/model/model_instance.h"
-#include "texture_thumbnail_cache.h"
 #include "renderer/model/model_source_utils.h"
-#include "ui/material_panel.h"
+#include "texture_thumbnail_cache.h"
 #include "whiteout/flakes/util/replaceable_paths.h"
 
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <string_view>
+
+namespace whiteout::flakes {
+
+namespace {
+
+constexpr ReplaceableTexture kReplaceables[] = {
+    {1, "tex.replaceable.team_colour"},     {2, "tex.replaceable.team_glow"},
+    {11, "tex.replaceable.cliff"},          {31, "tex.replaceable.tree_lordaeron"},
+    {32, "tex.replaceable.tree_ashenvale"}, {33, "tex.replaceable.tree_barrens"},
+    {34, "tex.replaceable.tree_northrend"}, {35, "tex.replaceable.tree_mushroom"},
+    {36, "tex.replaceable.tree_ruins"},     {37, "tex.replaceable.tree_outland"},
+};
+
+} // namespace
+
+std::span<const ReplaceableTexture> KnownReplaceables() {
+    return kReplaceables;
+}
+
+} // namespace whiteout::flakes
 
 namespace whiteout::flakes::ui {
 

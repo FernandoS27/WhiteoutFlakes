@@ -1,7 +1,12 @@
-// ViewerUI's shot scenarios for the Skin workspace.
+// The Skin workspace's shot scenarios (harness/shots/shots_skin.h). A friend of
+// its module.
 
-#include "ui/viewer_ui.h"
+#include "harness/shots/shots_skin.h"
+#include "documents/playback_controller.h"
 #include "edit/anim_clip_read.h"
+#include "edit/node_view.h"
+#include "edit/viewport_profile.h"
+#include "harness/shots/shot_host.h"
 #include "harness/shots/shot_table.h"
 
 #include "app/viewer_app.h"
@@ -14,12 +19,24 @@
 #include "renderer/core/weight_slots.h"
 #include "renderer/render_service.h"
 #include "settings_ini.h"
+#include "ui/workspaces/skin/pose_strip.h"
+#include "ui/workspaces/skin/skin_overlay.h"
+#include "ui/workspaces/skin/skin_wheel.h"
+#include "ui/workspaces/skin/skin_workspace.h"
 
 #include <utility>
 
 namespace whiteout::flakes {
 
 namespace wem = ::whiteout::models::wem;
+
+namespace {
+
+SkinWorkspace& SkinOf(const shots::ShotHost& host) {
+    return static_cast<SkinWorkspace&>(host.Module(Workspace::Skin));
+}
+
+} // namespace
 
 // The Skin workspace (EDIT_MODE_SKIN_DESIGN.md §17, S8). The harness has no
 // pointer, so the primary bone, the selection and the hover are set here.
@@ -90,8 +107,9 @@ namespace wem = ::whiteout::models::wem;
 //                          applied once it has landed (§8.4-8.5). Beside
 //                          `edit-skin-influences`, the shipped weights in the
 //                          same view, they are S7's numbers as a picture.
-bool ViewerUI::EditSkinAfterSettleForShot(std::string_view panel) {
-    ViewerApp& app = ctx_.app;
+bool shots::SkinShots::AfterSettle(const ShotHost& host, std::string_view panel) {
+    ViewerApp& app = host.app;
+    SkinWorkspace& ws = SkinOf(host);
     // The run landed during the settle; the rebuild is what shows all of it.
     // Between frames the active scene is whatever the last one left, so the
     // document's is named before anything is spawned into it.
@@ -102,7 +120,7 @@ bool ViewerUI::EditSkinAfterSettleForShot(std::string_view panel) {
     // F's radial control, begun as the key begins it: at wherever the pointer
     // stands, which is `--ui-shot-pointer` by now.
     if (panel == "edit-skin-radial") {
-        skinOverlay_.BeginRadial(/*strength=*/false);
+        ws.overlay_.BeginRadial(/*strength=*/false);
         return true;
     }
     const bool undo = panel == "edit-skin-undone";
@@ -124,7 +142,7 @@ bool ViewerUI::EditSkinAfterSettleForShot(std::string_view panel) {
         return false;
 
     // The same two bones `edit-skin-rigid` picks, found the same way.
-    const std::span<const u32> counts = skinOverlay_.Frame().pointsPerBone;
+    const std::span<const u32> counts = ws.overlay_.Frame().pointsPerBone;
     u32 best = wem::kInvalidNode;
     u32 most = 0;
     for (u32 n = 0; n < counts.size(); ++n) {
@@ -150,11 +168,11 @@ bool ViewerUI::EditSkinAfterSettleForShot(std::string_view panel) {
     std::vector<u32> all(model.meshes.front().vertexCount());
     for (u32 v = 0; v < all.size(); ++v)
         all[v] = v;
-    skinOverlay_.SelectVertices(0, all);
+    ws.overlay_.SelectVertices(0, all);
     edit::SkinOpRequest request;
     request.op = edit::SkinOp::Rigid;
     request.bone = second;
-    skinOverlay_.RunCommand(request);
+    ws.overlay_.RunCommand(request);
 
     // And back: the undo, then the control's own state, so that everything
     // left in the picture -- the camera, the heat, the selection -- is the
@@ -169,8 +187,9 @@ bool ViewerUI::EditSkinAfterSettleForShot(std::string_view panel) {
     return true;
 }
 
-bool ViewerUI::OpenSkinForShot(std::string_view panel) {
-    ViewerApp& app = ctx_.app;
+bool shots::SkinShots::Open(const ShotHost& host, std::string_view panel) {
+    ViewerApp& app = host.app;
+    SkinWorkspace& ws = SkinOf(host);
     if (!app.Edit().Enter())
         return false;
     app.Edit().SetWorkspace(Workspace::Skin);
@@ -186,10 +205,10 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
     app.Views().Of(Workspace::Skin) = {};
     // The hook runs before the first frame, so the derived state is asked for
     // rather than waited on.
-    skinOverlay_.RefreshForShot();
+    ws.overlay_.RefreshForShot();
 
     // The bone that moves the most points is the one worth showing the heat of.
-    const std::span<const u32> counts = skinOverlay_.Frame().pointsPerBone;
+    const std::span<const u32> counts = ws.overlay_.Frame().pointsPerBone;
     u32 best = wem::kInvalidNode;
     u32 most = 0;
     for (u32 n = 0; n < counts.size(); ++n) {
@@ -211,7 +230,7 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
         view.bones = false;
         // And they frame the model: a shot of a weight picture is no use at
         // whatever distance the file's own camera left the view at.
-        skinOverlay_.FrameOnNextBuild();
+        ws.overlay_.FrameOnNextBuild();
     }
 
     if (panel == "edit-skin-assign" || panel == "edit-skin-generate") {
@@ -225,7 +244,7 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
             std::vector<u32> all(model.meshes.front().vertexCount());
             for (u32 v = 0; v < all.size(); ++v)
                 all[v] = v;
-            skinOverlay_.SelectVertices(0, all);
+            ws.overlay_.SelectVertices(0, all);
         }
         return true;
     }
@@ -262,11 +281,11 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
         std::vector<u32> all(model.meshes.front().vertexCount());
         for (u32 v = 0; v < all.size(); ++v)
             all[v] = v;
-        skinOverlay_.SelectVertices(0, all);
+        ws.overlay_.SelectVertices(0, all);
         edit::SkinOpRequest request;
         request.op = edit::SkinOp::Rigid;
         request.bone = second;
-        skinOverlay_.RunCommand(request);
+        ws.overlay_.RunCommand(request);
         return true;
     }
     if (panel == "edit-skin-handposed") {
@@ -289,7 +308,7 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
             std::vector<u32> all(model.meshes.front().vertexCount());
             for (u32 v = 0; v < all.size(); ++v)
                 all[v] = v;
-            skinOverlay_.SelectVertices(0, all);
+            ws.overlay_.SelectVertices(0, all);
         }
         const edit::TimelineClips clips =
             edit::ListTimelineClips(session->Document(), session->ModelIndex());
@@ -352,10 +371,10 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
         // blend left anywhere (§8.3). Not applied, so what is drawn is the
         // live skin.
         view.view = static_cast<u32>(renderer::core::WeightViewMode::Count);
-        skinOverlay_.SelectNone();
+        ws.overlay_.SelectNone();
         // The run is the subject here, not the question it would ask first.
-        skinOverlay_.SilenceAsksForShot();
-        skinOverlay_.RigidPerIsland(false);
+        ws.overlay_.SilenceAsksForShot();
+        ws.overlay_.RigidPerIsland(false);
         // `-applied` rebuilds, which is the way to tell a geoset the live skin
         // REFUSED (its new bone is outside the spawned palette, §11.6) from a
         // generator that left a blend behind.
@@ -369,17 +388,17 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
         // and `EditAfterSettleForShot` applies -- so what is drawn is the
         // rebuilt model, not the part of the answer the live skin could send.
         view.view = static_cast<u32>(renderer::core::WeightViewMode::Influences);
-        skinOverlay_.SelectNone();
-        skinOverlay_.SilenceAsksForShot();
-        skinOverlay_.Generate(panel == "edit-skin-heat" ? edit::SkinGenerator::Heat
+        ws.overlay_.SelectNone();
+        ws.overlay_.SilenceAsksForShot();
+        ws.overlay_.Generate(panel == "edit-skin-heat" ? edit::SkinGenerator::Heat
                                                         : edit::SkinGenerator::Geodesic);
         return true;
     }
     if (panel == "edit-skin-ask") {
         // Heat asked for with nothing selected, on a model that has weights:
         // UX §9's question, which is the one thing this shot is of.
-        skinOverlay_.SelectNone();
-        skinOverlay_.Generate(edit::SkinGenerator::Heat);
+        ws.overlay_.SelectNone();
+        ws.overlay_.Generate(edit::SkinGenerator::Heat);
         return true;
     }
     if (panel == "edit-skin-sd-group") {
@@ -388,11 +407,11 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
     }
     if (panel == "edit-skin-problems") {
         view.view = static_cast<u32>(renderer::core::WeightViewMode::Problems);
-        const edit::SkinProblems& problems = skinOverlay_.Frame().problems;
+        const edit::SkinProblems& problems = ws.overlay_.Frame().problems;
         for (u32 k = 0; k < edit::kSkinProblemKinds; ++k) {
             if (problems.points[k] == 0)
                 continue;
-            skinOverlay_.SelectProblem(edit::SkinProblemBit(k));
+            ws.overlay_.SelectProblem(edit::SkinProblemBit(k));
             break;
         }
         return true;
@@ -406,7 +425,7 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
         if (panel == "edit-skin-wheel-paint")
             session->SkinTools().tool = edit::SkinTool::Paint;
         // `-view` opens View, whose list ends in the rig's rows.
-        skinWheel_.HoldOpenForShot(panel == "edit-skin-wheel-bones"  ? edit::SkinSubmenu::BonesHere
+        ws.wheel_.HoldOpenForShot(panel == "edit-skin-wheel-bones"  ? edit::SkinSubmenu::BonesHere
                                    : panel == "edit-skin-wheel-view" ? edit::SkinSubmenu::View
                                                                      : edit::SkinSubmenu::None);
         if (panel != "edit-skin-wheel")
@@ -428,11 +447,15 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
                     break;
                 }
         if (!heavy.empty()) {
-            skinPanel_.SelectForShot(m, std::move(heavy));
+            ws.overlay_.SelectVertices(m, std::move(heavy));
             break;
         }
     }
     return true;
+}
+
+std::pair<f32, f32> shots::SkinShots::PoseStripFit(const ShotHost& host) {
+    return SkinOf(host).strip_.Fit();
 }
 
 namespace shots {
@@ -488,7 +511,7 @@ constexpr ShotInstance kRows[] = {
 
 } // namespace
 
-const ShotScenario kSkinShots{"skin", kRows};
+const ShotScenario kSkinShots{"skin", kRows, &SkinShots::Open, &SkinShots::AfterSettle};
 
 } // namespace shots
 

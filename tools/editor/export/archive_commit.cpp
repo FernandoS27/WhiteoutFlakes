@@ -54,6 +54,53 @@ std::optional<std::vector<u8>> ReadFileBytes(const fs::path& path) {
     return bytes;
 }
 
+bool WriteFileBytes(const fs::path& path, std::span<const u8> bytes) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    out.flush();
+    return out.good();
+}
+
+/// Every file under folder @p root, as the archive path it stands at.
+std::vector<std::string> FolderFiles(const fs::path& root) {
+    std::vector<std::string> out;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code fileEc;
+        if (!it->is_regular_file(fileEc))
+            continue;
+        std::string path = ArchivePath(io::PathToUtf8(it->path().lexically_relative(root)));
+        if (!path.empty())
+            out.push_back(std::move(path));
+    }
+    return out;
+}
+
+/// Where archive path @p path stands in folder @p root, each segment spelled
+/// as the folder already spells it: an archive's names have no case, and a
+/// disk that tells `Units` from `units` would otherwise end up holding both.
+fs::path FolderPath(const fs::path& root, std::string_view path) {
+    fs::path out = root;
+    while (!path.empty()) {
+        const usize slash = path.find('\\');
+        const std::string segment(path.substr(0, slash));
+        path.remove_prefix(slash == std::string_view::npos ? path.size() : slash + 1);
+        fs::path next = out / io::FsPathFromUtf8(segment);
+        std::error_code ec;
+        if (!fs::exists(next, ec)) {
+            const std::string want = Lower(segment);
+            for (fs::directory_iterator it(out, ec), end; !ec && it != end; it.increment(ec)) {
+                if (Lower(io::PathToUtf8(it->path().filename())) == want) {
+                    next = it->path();
+                    break;
+                }
+            }
+        }
+        out = std::move(next);
+    }
+    return out;
+}
+
 } // namespace
 
 std::optional<ArchiveKind> ArchiveKindOf(const fs::path& archive, CommitGame game) {
@@ -213,18 +260,19 @@ std::optional<std::string> ExistingModelPath(std::span<const std::string> archiv
 std::string CommitModelPath(const fs::path& archive, ArchiveKind kind, CommitGame game, std::string_view stem,
                             std::string_view mpqFolder) {
     const std::string fallback = DefaultModelPath(kind, game, stem, mpqFolder);
+    // Cut by hand: `fs::path::filename` does not split on `\` off Windows.
+    const std::string leaf = fallback.substr(fallback.find_last_of("\\/") + 1);
+    std::error_code ec;
+    if (fs::is_directory(archive, ec))
+        return ExistingModelPath(FolderFiles(archive), leaf).value_or(fallback);
 #if WHITEOUT_HAS_MPQ
     // Found by the (listfile), the only names an MPQ keeps.
     const std::optional<::whiteout::storages::mpq::Storage> storage =
         ::whiteout::storages::mpq::Storage::open(io::PathToUtf8(archive));
     if (storage) {
-        // Cut by hand: `fs::path::filename` does not split on `\` off Windows.
-        const std::string leaf = fallback.substr(fallback.find_last_of("\\/") + 1);
         if (std::optional<std::string> existing = ExistingModelPath(storage->listFiles(), leaf))
             return *existing;
     }
-#else
-    (void)archive;
 #endif
     return fallback;
 }
@@ -252,7 +300,105 @@ std::vector<StagedFile> CollectStagedFiles(const fs::path& stagingRoot, const fs
     return out;
 }
 
+namespace {
+
+/// @p held, the import list as the archive has it (null when it has none),
+/// with @p paths listed: @p out is what to write back, left empty when the
+/// list already names them all. False for a list that cannot be read, which
+/// is left alone and the commit refused: rewriting it would drop every import
+/// the World Editor listed there.
+bool GrowImportList(const CommitRequest& request, const std::vector<u8>* held, std::span<const std::string> paths,
+                    CommitReport& report, std::vector<u8>& out) {
+    ImportList list;
+    if (held) {
+        std::optional<ImportList> parsed = ParseImportList(*held);
+        if (!parsed) {
+            report.error = std::string("its ") + ImportListName(request.kind) + " could not be read";
+            return false;
+        }
+        list = std::move(*parsed);
+    }
+    report.imported = AddImports(list, paths, ImportFolder(request.kind), request.importFlag);
+    report.importListCreated = !held && report.imported != 0;
+    if (report.imported != 0)
+        out = WriteImportList(list);
+    return true;
+}
+
+/// The commit into a map saved as a folder. Each file is written beside its
+/// place and moved in only once all of them are, so a disk that fills or a
+/// file that will not open leaves the folder as it was.
+CommitReport CommitToFolder(const CommitRequest& request) {
+    CommitReport report;
+    struct Pending {
+        fs::path target;
+        std::vector<u8> bytes;
+    };
+    std::vector<Pending> pending;
+    std::vector<std::string> paths;
+    std::error_code ec;
+    for (const StagedFile& file : request.files) {
+        std::optional<std::vector<u8>> bytes = ReadFileBytes(file.source);
+        if (!bytes) {
+            report.error = "could not read '" + io::PathToUtf8(file.source) + "'";
+            return report;
+        }
+        fs::path target = FolderPath(request.archive, file.archivePath);
+        (fs::exists(target, ec) ? report.replaced : report.added).push_back(file.archivePath);
+        paths.push_back(file.archivePath);
+        pending.push_back({std::move(target), std::move(*bytes)});
+    }
+
+    if (const char* listName = ImportListName(request.kind)) {
+        fs::path listFile = FolderPath(request.archive, listName);
+        std::optional<std::vector<u8>> held;
+        if (fs::exists(listFile, ec))
+            held = ReadFileBytes(listFile).value_or(std::vector<u8>{});
+        std::vector<u8> grown;
+        if (!GrowImportList(request, held ? &*held : nullptr, paths, report, grown))
+            return report;
+        if (!grown.empty())
+            pending.push_back({std::move(listFile), std::move(grown)});
+    }
+
+    const auto beside = [](fs::path path) {
+        path += ".committing";
+        return path;
+    };
+    const auto discard = [&] {
+        for (const Pending& file : pending)
+            fs::remove(beside(file.target), ec);
+    };
+    for (const Pending& file : pending) {
+        fs::create_directories(file.target.parent_path(), ec);
+        if (!WriteFileBytes(beside(file.target), file.bytes)) {
+            report.error = "could not write '" + io::PathToUtf8(file.target) + "'";
+            discard();
+            return report;
+        }
+    }
+    for (usize i = 0; i < pending.size(); ++i) {
+        fs::rename(beside(pending[i].target), pending[i].target, ec);
+        if (ec) {
+            report.error = "could not replace '" + io::PathToUtf8(pending[i].target) + "'";
+            report.partial = i != 0;
+            if (report.partial)
+                report.error += " (" + std::to_string(i) + " of " + std::to_string(pending.size()) +
+                                " files were already written)";
+            discard();
+            return report;
+        }
+    }
+    report.ok = true;
+    return report;
+}
+
+} // namespace
+
 CommitReport CommitToArchive(const CommitRequest& request) {
+    std::error_code ec;
+    if (fs::is_directory(request.archive, ec))
+        return CommitToFolder(request);
     CommitReport report;
 #if WHITEOUT_HAS_MPQ
     namespace mpq = ::whiteout::storages::mpq;
@@ -279,27 +425,17 @@ CommitReport CommitToArchive(const CommitRequest& request) {
         paths.push_back(file.archivePath);
     }
 
-    // A list it cannot read is left alone and the commit refused: rewriting
-    // it would drop every import the World Editor listed there.
     if (const char* listName = ImportListName(request.kind)) {
-        ImportList list;
-        if (storage->fileExists(listName)) {
-            const std::optional<std::vector<u8>> bytes = storage->readFile(listName);
-            std::optional<ImportList> parsed = bytes ? ParseImportList(*bytes) : std::nullopt;
-            if (!parsed) {
-                report.error = std::string("its ") + listName + " could not be read";
-                return report;
-            }
-            list = std::move(*parsed);
-        } else {
-            report.importListCreated = true;
-        }
-        report.imported = AddImports(list, paths, ImportFolder(request.kind), request.importFlag);
-        if (report.imported != 0 && !storage->writeFile(listName, WriteImportList(list))) {
+        std::optional<std::vector<u8>> held;
+        if (storage->fileExists(listName))
+            held = storage->readFile(listName).value_or(std::vector<u8>{});
+        std::vector<u8> grown;
+        if (!GrowImportList(request, held ? &*held : nullptr, paths, report, grown))
+            return report;
+        if (!grown.empty() && !storage->writeFile(listName, grown)) {
             report.error = std::string("could not write ") + listName;
             return report;
         }
-        report.importListCreated = report.importListCreated && report.imported != 0;
     }
 
     if (!storage->save()) {

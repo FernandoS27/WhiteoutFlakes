@@ -14,11 +14,25 @@
 
 #include <imgui.h>
 
+#include <span>
 #include <string>
 
 namespace whiteout::flakes::renderer::model {
 struct Actor;
 }
+
+namespace whiteout::flakes {
+
+/// A replaceable id Warcraft III backs with something, and the catalog key it
+/// is called by (EDIT_MODE_MATERIALS_DESIGN.md §8.1): what New, the texture
+/// form and a row's label offer.
+struct ReplaceableTexture {
+    u32 id;
+    const char* key;
+};
+std::span<const ReplaceableTexture> KnownReplaceables();
+
+} // namespace whiteout::flakes
 
 namespace whiteout::flakes::tools {
 class TextureThumbnailCache;

@@ -17,14 +17,13 @@ namespace whiteout::flakes {
 
 struct UiContext;
 class UvOverlay;
-class MaterialPanel;
 namespace shots {
 struct UvShots;
 }
 
 class UvPanel {
 public:
-    UvPanel(UiContext& ctx, UvOverlay& overlay, MaterialPanel& materials);
+    UvPanel(UiContext& ctx, UvOverlay& overlay);
 
     void Build();
 
@@ -75,7 +74,6 @@ private:
 
     UiContext& ctx_;
     UvOverlay& overlay_;
-    MaterialPanel& materials_;
     Stats stats_;
     std::string report_;
     bool open_[6] = {};

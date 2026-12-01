@@ -1,5 +1,7 @@
 #include "harness/shots/shots_common.h"
 
+#include "app/viewer_app.h"
+#include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/effect_edits.h"
 #include "edit/effect_gizmo_math.h"
@@ -116,6 +118,14 @@ void ShotShape(edit::EditSession& session, u32 node, std::string_view rest, f32 
     else
         par->flags &= ~edit::kSc2ShapeCutout;
     session.MarkWritten();
+}
+
+void SelectMeshesForShot(ViewerApp& app, const std::vector<u32>& meshes) {
+    edit::EditSession* session = app.Edit().Session();
+    if (!session || meshes.empty())
+        return;
+    session->MeshPicks().SetAll(meshes);
+    session->MeshPicks().Add(meshes.front());
 }
 
 } // namespace whiteout::flakes::shots

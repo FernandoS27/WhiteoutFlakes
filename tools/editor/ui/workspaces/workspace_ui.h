@@ -97,6 +97,11 @@ public:
     virtual bool Delete(edit::EditSession&) {
         return false;
     }
+    /// The view's bar's Show All, where the workspace keeps the hidden geosets
+    /// itself: true when it showed them, false to let the bar clear the set.
+    virtual bool ShowAll() {
+        return false;
+    }
 
 private:
     Workspace workspace_;

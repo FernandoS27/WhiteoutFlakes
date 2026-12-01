@@ -1,6 +1,6 @@
-// ViewerUI's shot scenarios for the Materials workspace.
+// The Materials workspace's shot scenarios: a friend of its module and its panel.
 
-#include "ui/viewer_ui.h"
+#include "harness/shots/shot_host.h"
 #include "harness/shots/shot_table.h"
 
 #include "app/storage_explorer_host.h"
@@ -11,6 +11,8 @@
 #include "edit/material_edits.h"
 #include "edit/material_preview.h"
 #include "settings_ini.h"
+#include "ui/workspaces/materials/material_panel.h"
+#include "ui/workspaces/materials/materials_workspace.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -20,10 +22,30 @@ namespace whiteout::flakes {
 
 namespace wem = ::whiteout::models::wem;
 
+namespace shots {
+
+/// What MaterialsWorkspace and its panel name a friend.
+struct MaterialsShots {
+    static bool Open(const ShotHost& host, std::string_view panel);
+};
+
+} // namespace shots
+
 // The Materials workspace: the model keeps playing (§2.2), so the harness's
 // own pause is all that holds the frame still.
-std::optional<bool> ViewerUI::OpenMaterialsForShot(std::string_view panel) {
-    ViewerApp& app = ctx_.app;
+bool shots::MaterialsShots::Open(const ShotHost& host, std::string_view panel) {
+    ViewerApp& app = host.app;
+    MaterialsWorkspace& workspace = static_cast<MaterialsWorkspace&>(host.Module(Workspace::Materials));
+    MaterialPanel& materialPanel = workspace.panel_;
+    // New on a StarCraft model's Materials: the menu of the Art Tools' kinds.
+    if (panel == "edit-materials-new") {
+        if (!app.Edit().Enter())
+            return false;
+        app.Edit().SetWorkspace(Workspace::Materials);
+        materialPanel.shotTab_ = 0;
+        workspace.shotPopup_ = "##materialnew";
+        return true;
+    }
     if (panel == "edit-materials-library") {
         // The Library through the session, then Apply: a new material on the
         // first geoset, a copy of it, and the model rebuilt from the buffer —
@@ -31,7 +53,7 @@ std::optional<bool> ViewerUI::OpenMaterialsForShot(std::string_view panel) {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Materials);
-        materialPanel_.SelectTabForShot(0);
+        materialPanel.shotTab_ = 0;
         edit::EditSession* session = app.Edit().Session();
         if (!session || session->Document().textures.empty())
             return false;
@@ -72,21 +94,21 @@ std::optional<bool> ViewerUI::OpenMaterialsForShot(std::string_view panel) {
         app.Edit().SetWorkspace(Workspace::Materials);
         const bool textures =
             panel == "edit-materials-textures" || panel == "edit-materials-storage-pick" || manyShot;
-        materialPanel_.SelectTabForShot(textures ? 1 : 0);
+        materialPanel.shotTab_ = textures ? 1 : 0;
         if (textures) {
             edit::EditSession* session = app.Edit().Session();
             if (!session || session->Document().textures.empty())
                 return false;
             session->MaterialPicks().texture = 0;
             if (panel == "edit-materials-storage-pick") {
-                materialPanel_.NewTextureFromStorage();
+                materialPanel.NewTextureFromStorage();
                 // WDX_PICK_FILTER narrows the picker to the files a shot selects among.
                 if (const char* filter = std::getenv("WDX_PICK_FILTER"))
                     app.Explorer().FilterPickerForShot(filter);
             }
             if (manyShot)
-                materialPanel_.AddTexturesForShot({"Textures\\Run10.blp", "Textures\\Run2.blp", "Textures\\Run1.blp",
-                                                   session->Document().textures[0].path});
+                materialPanel.shotAdd_ = {"Textures\\Run10.blp", "Textures\\Run2.blp", "Textures\\Run1.blp",
+                                          session->Document().textures[0].path};
             return true;
         }
         edit::EditSession* session = app.Edit().Session();
@@ -105,7 +127,7 @@ std::optional<bool> ViewerUI::OpenMaterialsForShot(std::string_view panel) {
             if (const char* at = std::getenv("WDX_MAT_SLOT"))
                 session->MaterialPicks().slot = static_cast<u32>(std::atoi(at));
             if (const char* at = std::getenv("WDX_M3_SLOT"))
-                materialPanel_.SelectLayerForShot(static_cast<u32>(std::clamp(std::atoi(at), 0, 17)));
+                materialPanel.shotLayer_ = static_cast<u32>(std::clamp(std::atoi(at), 0, 17));
             // WDX_M3_NEW: a material of that kind (displacement, composite,
             // volume_noise, ...) made through New first, over texture 0 and,
             // for a composite, drawing the WDX_MAT_SLOT material; its form is
@@ -119,7 +141,7 @@ std::optional<bool> ViewerUI::OpenMaterialsForShot(std::string_view panel) {
                 if (kind == kinds.end())
                     return false;
                 const u32 before = static_cast<u32>(model.materialSlots.size());
-                materialPanel_.NewM3Material(kind->kind);
+                materialPanel.NewM3Material(kind->kind);
                 if (session->Document().models[session->ModelIndex()].materialSlots.size() == before)
                     return false;
             }
@@ -155,7 +177,7 @@ std::optional<bool> ViewerUI::OpenMaterialsForShot(std::string_view panel) {
             }
         }
         if (panel == "edit-materials-delete")
-            materialPanel_.RequestDelete();
+            materialPanel.RequestDelete();
         if (panel == "edit-materials-options") {
             edit::MaterialPreviewOptions& options = session->PreviewOptions();
             options.shape = edit::PreviewShape::Cylinder;
@@ -163,7 +185,7 @@ std::optional<bool> ViewerUI::OpenMaterialsForShot(std::string_view panel) {
             options.view = DebugView::Normal;
         }
         if (setShot) {
-            materialPanel_.ScrollToLayerFormForShot();
+            materialPanel.shotScrollToLayer_ = true;
             wem::Document& document = session->Document();
             const u32 index = session->ModelIndex();
             const wem::ProfileId profile = session->Profile();
@@ -188,8 +210,8 @@ std::optional<bool> ViewerUI::OpenMaterialsForShot(std::string_view panel) {
                         if (slotShot ? view.kind == edit::TextureSetKind::Single : view.kind != wanted)
                             continue;
                         session->MaterialPicks().slot = slot;
-                        materialPanel_.SelectLayerForShot(layer);
-                        materialPanel_.SelectMapForShot(map);
+                        materialPanel.shotLayer_ = layer;
+                        materialPanel.shotMap_ = map;
                         return true;
                     }
                 }
@@ -198,8 +220,8 @@ std::optional<bool> ViewerUI::OpenMaterialsForShot(std::string_view panel) {
                 if (hdSlot == wem::kInvalidIndex)
                     return false;
                 session->MaterialPicks().slot = hdSlot;
-                materialPanel_.SelectLayerForShot(hdLayer);
-                materialPanel_.SelectMapForShot(1);
+                materialPanel.shotLayer_ = hdLayer;
+                materialPanel.shotMap_ = 1;
                 std::vector<edit::LoopFrame> frames;
                 for (u32 t = 0; t < document.textures.size() && t < 3; ++t)
                     frames.push_back({t, 120});
@@ -237,7 +259,7 @@ std::optional<bool> ViewerUI::OpenMaterialsForShot(std::string_view panel) {
             return true;
         }
         if (layerShot) {
-            materialPanel_.ScrollToLayerFormForShot();
+            materialPanel.shotScrollToLayer_ = true;
             const bool crystal = panel == "edit-materials-layer-crystal";
             if (crystal || panel == "edit-materials-layer-sd-on-hd") {
                 const u32 slot = session->MaterialPicks().slot;
@@ -253,7 +275,7 @@ std::optional<bool> ViewerUI::OpenMaterialsForShot(std::string_view panel) {
         }
         return true;
     }
-    return std::nullopt;
+    return false;
 }
 
 namespace shots {
@@ -300,6 +322,9 @@ constexpr ShotInstance kRows[] = {
      .model = "$SC2/marinetychus.m3",
      .env = "WDX_M3_NEW=composite\nWDX_MAT_SLOT=0"},
 
+    // The StarCraft II forms: New's kinds.
+    {.name = "edit-materials-new", .model = "$SC2/marinetychus.m3"},
+
     // Hovered, the model lights the sections the material under the pointer
     // dresses; measured on edit-materials at 1280 on Kael'thas.
     {.id = "edit-materials-hover", .name = "edit-materials", .args = "--ui-shot-pointer 620 450"},
@@ -307,7 +332,7 @@ constexpr ShotInstance kRows[] = {
 
 } // namespace
 
-const ShotScenario kMaterialsShots{"materials", kRows};
+const ShotScenario kMaterialsShots{"materials", kRows, &MaterialsShots::Open};
 
 } // namespace shots
 

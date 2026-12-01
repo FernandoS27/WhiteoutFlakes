@@ -3,7 +3,8 @@
 // ============================================================================
 // Commit: an export published into a game archive instead of a folder — a
 // Warcraft III map, campaign or MPQ for an `.mdx`, a StarCraft II map, mod or
-// MPQ for an `.m3`. Every one of those is an MPQ.
+// MPQ for an `.m3`. Every one of those is an MPQ, or the folder an editor
+// saves in its place: the same files at the same paths, loose.
 //
 // The export runs as it always does, into a staging folder that stands for the
 // archive's root: a model names its textures, effects and spawned models from
@@ -116,6 +117,7 @@ std::vector<StagedFile> CollectStagedFiles(const std::filesystem::path& stagingR
                                            const std::string& modelArchivePath);
 
 struct CommitRequest {
+    /// The MPQ, or the folder a map was saved as.
     std::filesystem::path archive;
     ArchiveKind kind = ArchiveKind::Mpq;
     std::vector<StagedFile> files;
@@ -131,10 +133,15 @@ struct CommitReport {
     /// Import list entries added, and whether the list had to be created.
     usize imported = 0;
     bool importListCreated = false;
+    /// A folder that stopped part-way, some of its files already in place. An
+    /// MPQ never is.
+    bool partial = false;
 };
 
 /// Write @p request's files into its archive and save it in place. Nothing is
 /// written when any step fails — the archive is replaced whole, or not at all.
+/// A folder gets each file beside its place first and all of them moved in
+/// last, so only a move that fails can leave it part-way.
 CommitReport CommitToArchive(const CommitRequest& request);
 
 } // namespace whiteout::flakes

@@ -19,20 +19,20 @@
 
 namespace whiteout::flakes {
 
-class MeshOverlay;
-class SkinOverlay;
+class WorkspaceUi;
 struct UiContext;
+struct UiFrame;
 namespace edit {
 class EditSession;
 }
 
 class ViewportMenu {
 public:
-    ViewportMenu(UiContext& ctx, MeshOverlay& meshOverlay, SkinOverlay& skinOverlay);
+    explicit ViewportMenu(UiContext& ctx);
 
     /// The plates and, once one is clicked, its menu. Before the node overlay,
     /// so the overlay sees the bar's claim on the mouse.
-    void Build();
+    void Build(UiFrame& ui);
 
     /// View ▸ View Cube.
     bool ShowViewCube() const {
@@ -63,6 +63,9 @@ private:
     struct Frame {
         Workspace workspace = Workspace::Preview;
         edit::EditSession* session = nullptr;
+        /// The shown workspace's module, which Show All asks first; null
+        /// outside `Build`.
+        WorkspaceUi* module = nullptr;
         /// What the app will tell the renderer: the plates and the greyed rows
         /// speak of what is drawn, which a workspace's own surface decides.
         edit::ViewportFrame resolved;
@@ -99,8 +102,6 @@ private:
     void FlagRow(edit::ViewRow row, const Frame& frame, const char* disabledTip = nullptr);
 
     UiContext& ctx_;
-    MeshOverlay& meshOverlay_;
-    SkinOverlay& skinOverlay_;
     std::string viewText_;
     std::string shadingText_;
     bool showViewCube_ = true;

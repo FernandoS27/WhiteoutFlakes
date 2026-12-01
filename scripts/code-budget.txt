@@ -26,16 +26,16 @@ enforce tools/editor/harness/shots/
 # both ceilings, and the workspaces' keys, a file each.
 enforce tools/editor/ui/viewer_ui.cpp
 enforce tools/editor/ui/shortcut_frame.h
-enforce tools/editor/ui/animation_keys.cpp
+enforce tools/editor/ui/workspaces/animations/animation_keys.cpp
 enforce tools/editor/ui/workspaces/effects/effect_keys.cpp
-enforce tools/editor/ui/material_keys.cpp
-enforce tools/editor/ui/mesh_keys.cpp
-enforce tools/editor/ui/node_keys.cpp
+enforce tools/editor/ui/workspaces/materials/material_keys.cpp
+enforce tools/editor/ui/workspaces/mesh/mesh_keys.cpp
+enforce tools/editor/ui/services/node_keys.cpp
 enforce tools/editor/ui/workspaces/normals/normals_keys.cpp
 enforce tools/editor/ui/workspaces/physics/physics_keys.cpp
-enforce tools/editor/ui/skin_keys.cpp
+enforce tools/editor/ui/workspaces/skin/skin_keys.cpp
 enforce tools/editor/ui/workspaces/uv/uv_keys.cpp
-enforce tools/editor/ui/workshop_keys.cpp
+enforce tools/editor/ui/workspaces/workshop/workshop_keys.cpp
 # M4 (section 4.4): EditService a file a group, under edit/host/. The core keeps the gate,
 # enter and close, the build pipeline, the workspace switch and Tick; its ceiling is what W1
 # left once each workspace's part was a host under edit/host/hosts/ (section 5.1).
@@ -60,19 +60,19 @@ enforce tools/editor/ui/workspaces/physics/physics_inspector_cloth.cpp
 enforce tools/editor/ui/workspaces/physics/physics_inspector_force.cpp
 enforce tools/editor/ui/workspaces/physics/physics_inspector_game.cpp
 enforce tools/editor/ui/workspaces/physics/physics_inspector_joint.cpp
-enforce tools/editor/ui/soft_editor.cpp
-enforce tools/editor/ui/soft_effect_forms.cpp
-enforce tools/editor/ui/soft_widgets.h
+enforce tools/editor/ui/workspaces/workshop/soft_body/soft_editor.cpp
+enforce tools/editor/ui/workspaces/workshop/soft_body/soft_effect_forms.cpp
+enforce tools/editor/ui/workspaces/workshop/soft_body/soft_widgets.h
 enforce tools/editor/ui/services/node_payload_forms.cpp
 enforce tools/editor/ui/services/node_fields.h
 enforce tools/editor/ui/services/node_facefx_form.cpp
 enforce tools/editor/ui/services/node_event_form.cpp
 enforce tools/editor/ui/services/node_visibility_guide.cpp
-enforce tools/editor/ui/material_forms.cpp
-enforce tools/editor/ui/material_forms_layer.cpp
-enforce tools/editor/ui/material_forms_sets.cpp
-enforce tools/editor/ui/material_forms_texture.cpp
-enforce tools/editor/ui/material_forms_shared.h
+enforce tools/editor/ui/workspaces/materials/material_forms.cpp
+enforce tools/editor/ui/workspaces/materials/material_forms_layer.cpp
+enforce tools/editor/ui/workspaces/materials/material_forms_sets.cpp
+enforce tools/editor/ui/workspaces/materials/material_forms_texture.cpp
+enforce tools/editor/ui/workspaces/materials/material_forms_shared.h
 enforce tools/editor/ui/services/curve_window.cpp
 enforce tools/editor/ui/services/curve_window_bars.cpp
 enforce tools/editor/ui/services/curve_window_gestures.cpp
@@ -238,13 +238,15 @@ file tools/editor/export/sc2_ribbon_writer.cpp 1235
 file tools/editor/export/wc3_to_sc2_export.cpp 2041
 file tools/editor/harness/effect_stage_check.cpp 3915
 # OpenWorkshopForShot (667) and its 73 rows; W3 gives each tool its own scenario.
-file tools/editor/harness/shots/shots_workshop.cpp 979
+# W2d: 51 lines for the scenario a friend of the Workshop module: its declaration, the module it finds,
+# the Soft Body half after the settle that the shell's chain held, and the headers viewer_ui.h brought it
+file tools/editor/harness/shots/shots_workshop.cpp 1030
 file tools/editor/mcp/tool_defs_edit.cpp 1032
 file tools/editor/mcp/tools_edit.cpp 1310
 file tools/editor/mcp/tools_read.cpp 1283
 file tools/editor/ui/services/animation_manager.cpp 1064
-file tools/editor/ui/animation_panel.cpp 931
-file tools/editor/ui/animation_timeline.cpp 1973
+file tools/editor/ui/workspaces/animations/animation_panel.cpp 931
+file tools/editor/ui/workspaces/animations/animation_timeline.cpp 1948
 file tools/editor/ui/services/curve_tree.cpp 941
 file tools/editor/ui/workspaces/effects/effect_aids.cpp 1489
 # W2d (section 5.2, step 5): the branch Build took outside Effects is StandDown, which the shell asks for; V7 cuts the file.
@@ -253,10 +255,11 @@ file tools/editor/ui/workspaces/effects/effect_stage.cpp 975
 file tools/editor/ui/services/element_overlay.cpp 5670
 file tools/editor/ui/services/element_overlay.h 998
 file tools/editor/ui/export_dialogs.cpp 1663
-file tools/editor/ui/fracture_editor.cpp 1166
-file tools/editor/ui/material_forms_sc2.cpp 1363
-file tools/editor/ui/material_panel.cpp 1146
-file tools/editor/ui/mesh_panel.cpp 1485
+file tools/editor/ui/workspaces/workshop/fracture/fracture_editor.cpp 1166
+file tools/editor/ui/workspaces/materials/material_forms_sc2.cpp 1363
+# W2d (section 5.2): UV's link to Re-bake asks for the Textures tab through the context, taken where the go-to's tab is.
+file tools/editor/ui/workspaces/materials/material_panel.cpp 1150
+file tools/editor/ui/workspaces/mesh/mesh_panel.cpp 1476
 file tools/editor/ui/services/node_overlay.cpp 3335
 file tools/editor/ui/services/node_panel.cpp 1572
 file tools/editor/ui/services/node_payload_forms.cpp 1950
@@ -264,13 +267,13 @@ file tools/editor/ui/workspaces/physics/physics_overlay.cpp 1779
 file tools/editor/ui/workspaces/physics/physics_ribbon.cpp 1130
 file tools/editor/ui/workspaces/physics/physics_timeline.cpp 1664
 # 3148: M4's level-ladder question needs edit/drawn_file.h (section 4.4 step 8).
-file tools/editor/ui/ribbon.cpp 3148
-file tools/editor/ui/skin_overlay.cpp 3458
-file tools/editor/ui/skin_panel.cpp 1148
-file tools/editor/ui/soft_editor.cpp 1731
-file tools/editor/ui/soft_effect_forms.cpp 922
-file tools/editor/ui/soft_overlay.cpp 1443
-file tools/editor/ui/tvanim_window.cpp 1429
+file tools/editor/ui/ribbon.cpp 691
+file tools/editor/ui/workspaces/skin/skin_overlay.cpp 3458
+file tools/editor/ui/workspaces/skin/skin_panel.cpp 1143
+file tools/editor/ui/workspaces/workshop/soft_body/soft_editor.cpp 1731
+file tools/editor/ui/workspaces/workshop/soft_body/soft_effect_forms.cpp 922
+file tools/editor/ui/workspaces/workshop/soft_body/soft_overlay.cpp 1443
+file tools/editor/ui/workspaces/animations/tvanim_window.cpp 1429
 # W2d (section 5.2, step 5): the stand-down the frame calls takes the wheel's block, as Build did.
 file tools/editor/ui/workspaces/uv/uv_overlay.cpp 1086
 file tools/editor/ui/workspaces/uv/uv_window.cpp 1428
@@ -340,20 +343,27 @@ item tools/editor/export/wc3_to_sc2_export.cpp ReforgedRestatement::Restate 328
 item tools/editor/harness/draw_trace.cpp RunDrawTrace 354
 item tools/editor/harness/live_geometry_check.cpp RunLiveGeometryCheck 321
 item tools/editor/harness/live_skin_check.cpp RunLiveSkinCheck 271
-item tools/editor/harness/shots/shots_animations.cpp ViewerUI::OpenAnimationsForShot 274
-item tools/editor/harness/shots/shots_animations.cpp ViewerUI::OpenCurvesForShot 263
+# W2d: one line for the module the scenario finds (was ViewerUI::OpenAnimationsForShot, 274)
+item tools/editor/harness/shots/shots_animations.cpp shots::AnimationsShots::Animations 275
+# W2d: one line for the module the scenario finds (was ViewerUI::OpenCurvesForShot, 263)
+item tools/editor/harness/shots/shots_animations.cpp shots::AnimationsShots::Curves 264
 # W2d (section 5.2, step 6): ViewerUI::OpenEffectsForShot as the scenario's own; the bar's plates are the shell's.
 item tools/editor/harness/shots/shots_effects.cpp shots::EffectsShots::Open 285
-item tools/editor/harness/shots/shots_mesh.cpp ViewerUI::OpenMeshForShot 603
-item tools/editor/harness/shots/shots_nodes.cpp ViewerUI::OpenNodesForShot 555
+# W2d: one line for the module the scenario finds, and the LODs section's hook written out, two lines in two places (was ViewerUI::OpenMeshForShot, 603)
+item tools/editor/harness/shots/shots_mesh.cpp shots::MeshShots::Open 606
+# W2d: one line for the module the scenario finds (was ViewerUI::OpenNodesForShot, 555)
+item tools/editor/harness/shots/shots_nodes.cpp shots::NodesShots::Open 556
 # W2d (section 5.2, step 6): ViewerUI::OpenPhysicsForShot as the scenario's own, which finds its module once.
 item tools/editor/harness/shots/shots_physics.cpp shots::PhysicsShots::Prepare 481
 item tools/editor/harness/shots/shots_shell.cpp ViewerUI::OpenPanelForShot 323
-item tools/editor/harness/shots/shots_skin.cpp ViewerUI::OpenSkinForShot 265
-item tools/editor/harness/shots/shots_workshop.cpp ViewerUI::OpenWorkshopForShot 667
+# W2d: one line for the module the scenario finds (was ViewerUI::OpenSkinForShot, 265)
+item tools/editor/harness/shots/shots_skin.cpp shots::SkinShots::Open 266
+# W2d: one line for the module the scenario finds; the Tool menu's hold is set on it where the
+# ribbon's was (was ViewerUI::OpenWorkshopForShot, 667)
+item tools/editor/harness/shots/shots_workshop.cpp shots::WorkshopShots::Open 668
 item tools/editor/harness/ui_shot.cpp RunUiShot 353
 item tools/editor/mcp/tools_read.cpp RunRender 385
-item tools/editor/ui/animation_timeline.cpp AnimationTimeline::BuildControls 267
+item tools/editor/ui/workspaces/animations/animation_timeline.cpp AnimationTimeline::BuildControls 267
 item tools/editor/ui/services/curve_window.cpp CurveWindow::BuildGraph 385
 item tools/editor/ui/workspaces/effects/effect_life_panel.cpp EffectAids::BuildSc2Life 325
 item tools/editor/ui/workspaces/effects/effect_overlay.cpp EffectOverlay::Build 270
@@ -364,8 +374,8 @@ item tools/editor/ui/workspaces/effects/effect_overlay_sc2.cpp EffectOverlay::Bu
 item tools/editor/ui/workspaces/effects/effect_overlay_spline_sc2.cpp EffectOverlay::BuildSc2Spline 257
 item tools/editor/ui/services/element_overlay.cpp ElementOverlay::Build 356
 item tools/editor/ui/services/element_overlay.cpp ElementOverlay::RunTransform 272
-item tools/editor/ui/material_forms_layer.cpp MaterialPanel::BuildLayerForm 269
-item tools/editor/ui/merge_animations_tab.cpp SceneMergeWindow::BuildAnimations 257
+item tools/editor/ui/workspaces/materials/material_forms_layer.cpp MaterialPanel::BuildLayerForm 269
+item tools/editor/ui/workspaces/workshop/scene_merge/merge_animations_tab.cpp SceneMergeWindow::BuildAnimations 257
 item tools/editor/ui/services/node_overlay.cpp NodeOverlay::Build 256
 item tools/editor/ui/services/node_overlay.cpp NodeOverlay::Interact 426
 item tools/editor/ui/services/node_panel.cpp NodeInspector::BuildReposeTab 427
@@ -373,7 +383,7 @@ item tools/editor/ui/workspaces/physics/physics_inspector_joint.cpp PhysicsInspe
 item tools/editor/ui/workspaces/physics/physics_overlay.cpp PhysicsOverlay::Draw 293
 item tools/editor/ui/workspaces/physics/physics_timeline.cpp PhysicsTimeline::BuildLanes 254
 item tools/editor/ui/workspaces/physics/physics_wheel.cpp PhysicsWheel::Run 305
-item tools/editor/ui/ribbon.cpp Ribbon::BuildElementLevelGroups 497
+item tools/editor/ui/workspaces/mesh/mesh_level_ribbon.cpp MeshWorkspace::BuildElementLevelGroups 497
 item tools/editor/ui/viewport_menu.cpp ViewportMenu::BuildRow 366
 item tools/max_plugin/max_plugin_ui.cpp MaxPluginUI::BuildSettingsWindow 338
 item tools/model_explorer/explorer_main.cpp main 710
@@ -481,49 +491,58 @@ census tools/editor/harness/effect_stage_check.cpp dynamic_cast 1
 census tools/editor/harness/live_geometry_check.cpp dynamic_cast 1
 census tools/editor/harness/live_skin_check.cpp dynamic_cast 1
 census tools/editor/harness/particle_diff.cpp WDX_ENABLE_ 3
-census tools/editor/harness/shots/shots_animations.cpp Workspace:: 3
-census tools/editor/harness/shots/shots_animations.cpp ForShot 24
-census tools/editor/harness/shots/shots_common.cpp ForShot 2
-census tools/editor/harness/shots/shots_common.h ForShot 2
+# W2d: the module a scenario finds by its workspace
+census tools/editor/harness/shots/shots_animations.cpp Workspace:: 4
+census tools/editor/harness/shots/shots_animations.cpp ForShot 19
+# W2d: the Mesh panel's SelectForShot, which Mesh's scenario and the shell's edit-new-mesh share
+census tools/editor/harness/shots/shots_common.cpp ForShot 3
+# W2d: the same, declared
+census tools/editor/harness/shots/shots_common.h ForShot 3
 # W2d (section 5.2, step 6): the scenario finds its module by name, as Physics' does.
 census tools/editor/harness/shots/shots_effects.cpp Workspace:: 2
 census tools/editor/harness/shots/shots_effects.cpp ForShot 3
-census tools/editor/harness/shots/shots_materials.cpp Workspace:: 2
-census tools/editor/harness/shots/shots_materials.cpp ForShot 12
-census tools/editor/harness/shots/shots_mesh.cpp Workspace:: 3
+# W2d (section 5.2, step 6): a scenario finds its module by its workspace; edit-materials-new came from the shell's chain.
+census tools/editor/harness/shots/shots_materials.cpp Workspace:: 4
+census tools/editor/harness/shots/shots_materials.cpp ForShot 1
+# W2d: the module a scenario finds by its workspace
+census tools/editor/harness/shots/shots_mesh.cpp Workspace:: 4
 census tools/editor/harness/shots/shots_mesh.cpp ToolId:: 1
-census tools/editor/harness/shots/shots_mesh.cpp ForShot 71
-census tools/editor/harness/shots/shots_nodes.cpp Workspace:: 1
-census tools/editor/harness/shots/shots_nodes.cpp ForShot 17
+census tools/editor/harness/shots/shots_mesh.cpp ForShot 64
+# W2d: the module a scenario finds by its workspace
+census tools/editor/harness/shots/shots_nodes.cpp Workspace:: 2
+census tools/editor/harness/shots/shots_nodes.cpp ForShot 13
 # W2d (section 5.2, step 6): a scenario finds its module by its workspace (ShotHost::Module).
 census tools/editor/harness/shots/shots_normals.cpp Workspace:: 3
 # W2d (section 5.2, step 6): a scenario finds its module by its workspace (ShotHost::Module).
 census tools/editor/harness/shots/shots_physics.cpp Workspace:: 2
 census tools/editor/harness/shots/shots_physics.cpp ForShot 5
-census tools/editor/harness/shots/shots_profiles.cpp Workspace:: 1
-census tools/editor/harness/shots/shots_profiles.cpp ForShot 1
-census tools/editor/harness/shots/shots_shell.cpp Workspace:: 17
-census tools/editor/harness/shots/shots_shell.cpp ForShot 38
-census tools/editor/harness/shots/shots_skin.cpp Workspace:: 2
-census tools/editor/harness/shots/shots_skin.cpp ForShot 9
+# W2d (section 5.2, step 6): a scenario finds its module by its workspace.
+census tools/editor/harness/shots/shots_profiles.cpp Workspace:: 2
+census tools/editor/harness/shots/shots_shell.cpp Workspace:: 16
+census tools/editor/harness/shots/shots_shell.cpp ForShot 26
+# W2d: the module a scenario finds by its workspace
+census tools/editor/harness/shots/shots_skin.cpp Workspace:: 3
+census tools/editor/harness/shots/shots_skin.cpp ForShot 6
 # W2d (section 5.2, step 6): a scenario finds its module by its workspace (ShotHost::Module).
 census tools/editor/harness/shots/shots_uv.cpp Workspace:: 4
 census tools/editor/harness/shots/shots_uv.cpp ForShot 1
-census tools/editor/harness/shots/shots_workshop.cpp Workspace:: 5
+# W2d: the scenario finds the Workshop module
+census tools/editor/harness/shots/shots_workshop.cpp Workspace:: 6
 census tools/editor/harness/shots/shots_workshop.cpp WorkshopState::Tool:: 13
-census tools/editor/harness/shots/shots_workshop.cpp ForShot 9
+# W2d: the Soft Body half after the settle came from the shell's chain with its three Wait*ForShot calls (OpenWorkshopForShot's name went)
+census tools/editor/harness/shots/shots_workshop.cpp ForShot 11
+census tools/editor/harness/shots/shots_preview.cpp Workspace:: 1
 census tools/editor/harness/ui_shot.cpp ForShot 8
 census tools/editor/mcp/tools_read.cpp dynamic_cast 1
 census tools/editor/session/storage_session.cpp WDX_ENABLE_ 5
-census tools/editor/ui/animation_keys.cpp Workspace:: 2
+# W2d: its keys run in its workspace alone, as the shared ones they call do not know whose they are
+census tools/editor/ui/workspaces/animations/animation_keys.cpp Workspace:: 3
 census tools/editor/ui/services/animation_manager.cpp Workspace:: 2
 census tools/editor/ui/services/animation_manager.cpp ForShot 2
 census tools/editor/ui/services/animation_manager.h ForShot 3
-census tools/editor/ui/animation_panel.cpp Workspace:: 2
-census tools/editor/ui/animation_timeline.cpp Workspace:: 1
-census tools/editor/ui/animation_timeline.cpp ForShot 2
-census tools/editor/ui/animation_timeline.h ForShot 2
-census tools/editor/ui/auto_camera.cpp Workspace:: 2
+census tools/editor/ui/workspaces/animations/animation_panel.cpp Workspace:: 2
+census tools/editor/ui/workspaces/animations/animation_timeline.cpp Workspace:: 1
+census tools/editor/ui/workspaces/animations/auto_camera.cpp Workspace:: 2
 census tools/editor/ui/services/boolean_tool.cpp ToolId:: 1
 census tools/editor/ui/services/create_key_dialog.cpp Workspace:: 1
 census tools/editor/ui/services/create_key_dialog.cpp ForShot 1
@@ -548,36 +567,35 @@ census tools/editor/ui/services/element_overlay.h ToolId:: 7
 census tools/editor/ui/services/element_overlay.h ForShot 23
 census tools/editor/ui/export_dialogs.cpp ForShot 1
 census tools/editor/ui/export_dialogs.h ForShot 1
-census tools/editor/ui/extents_overlay.cpp Workspace:: 1
-census tools/editor/ui/extents_overlay.cpp WorkshopState::Tool:: 1
-census tools/editor/ui/fracture_overlay.cpp Workspace:: 1
-census tools/editor/ui/fracture_overlay.cpp WorkshopState::Tool:: 1
+census tools/editor/ui/workspaces/workshop/extents/extents_overlay.cpp Workspace:: 1
+census tools/editor/ui/workspaces/workshop/extents/extents_overlay.cpp WorkshopState::Tool:: 1
+census tools/editor/ui/workspaces/workshop/fracture/fracture_overlay.cpp Workspace:: 1
+census tools/editor/ui/workspaces/workshop/fracture/fracture_overlay.cpp WorkshopState::Tool:: 1
 census tools/editor/ui/interface_window.cpp Workspace:: 11
 census tools/editor/ui/interface_window.h ForShot 1
 census tools/editor/ui/services/key_properties.cpp Workspace:: 1
-census tools/editor/ui/layer_strip.cpp Workspace:: 1
-census tools/editor/ui/layer_strip.cpp WorkshopState::Tool:: 1
-census tools/editor/ui/layer_strip.h ForShot 1
-census tools/editor/ui/material_forms_layer.cpp Workspace:: 2
-census tools/editor/ui/material_forms_sets.cpp Workspace:: 1
-census tools/editor/ui/material_keys.cpp Workspace:: 1
-census tools/editor/ui/material_panel.cpp Workspace:: 2
-census tools/editor/ui/material_panel.h ForShot 5
+census tools/editor/ui/workspaces/workshop/anim_layers/layer_strip.cpp Workspace:: 1
+census tools/editor/ui/workspaces/workshop/anim_layers/layer_strip.cpp WorkshopState::Tool:: 1
+census tools/editor/ui/workspaces/workshop/anim_layers/layer_strip.h ForShot 1
+census tools/editor/ui/workspaces/materials/material_forms_layer.cpp Workspace:: 2
+census tools/editor/ui/workspaces/materials/material_forms_sets.cpp Workspace:: 1
+census tools/editor/ui/workspaces/materials/material_keys.cpp Workspace:: 1
+census tools/editor/ui/workspaces/materials/material_panel.cpp Workspace:: 2
+census tools/editor/ui/workspaces/materials/materials_workspace.cpp Workspace:: 1
 census tools/editor/ui/mcp_approval.h WDX_ENABLE_ 1
 census tools/editor/ui/menu_bar.cpp Workspace:: 2
-census tools/editor/ui/mesh_keys.cpp Workspace:: 2
+census tools/editor/ui/workspaces/mesh/mesh_keys.cpp Workspace:: 2
 census tools/editor/ui/services/mesh_overlay.cpp Workspace:: 3
 census tools/editor/ui/services/mesh_overlay.h ForShot 2
-census tools/editor/ui/mesh_panel.cpp Workspace:: 4
-census tools/editor/ui/mesh_panel.cpp ToolId:: 14
-census tools/editor/ui/mesh_panel.cpp ForShot 1
-census tools/editor/ui/mesh_panel.h ForShot 5
-census tools/editor/ui/mesh_wheel.cpp Workspace:: 1
-census tools/editor/ui/mesh_wheel.h ForShot 2
+census tools/editor/ui/workspaces/mesh/mesh_panel.cpp Workspace:: 4
+census tools/editor/ui/workspaces/mesh/mesh_panel.cpp ToolId:: 14
+census tools/editor/ui/workspaces/mesh/mesh_wheel.cpp Workspace:: 1
+census tools/editor/ui/workspaces/mesh/mesh_wheel.h ForShot 2
+census tools/editor/ui/workspaces/mesh/mesh_workspace.cpp Workspace:: 1
 census tools/editor/ui/new_model_dialog.cpp ForShot 1
 census tools/editor/ui/new_model_dialog.h ForShot 1
 census tools/editor/ui/services/node_fields.h Workspace:: 2
-census tools/editor/ui/node_keys.cpp Workspace:: 7
+census tools/editor/ui/services/node_keys.cpp Workspace:: 6
 census tools/editor/ui/services/node_list_window.cpp Workspace:: 2
 census tools/editor/ui/services/node_list_window.h ForShot 2
 census tools/editor/ui/services/node_overlay.cpp Workspace:: 10
@@ -601,38 +619,42 @@ census tools/editor/ui/workspaces/physics/physics_panel.cpp Workspace:: 2
 census tools/editor/ui/workspaces/physics/physics_test_row.cpp Workspace:: 1
 census tools/editor/ui/workspaces/physics/physics_wheel.cpp Workspace:: 1
 census tools/editor/ui/workspaces/physics/physics_workspace.cpp Workspace:: 1
-census tools/editor/ui/portrait_overlay.cpp Workspace:: 1
-census tools/editor/ui/portrait_overlay.cpp WorkshopState::Tool:: 1
-census tools/editor/ui/pose_strip.cpp Workspace:: 1
-census tools/editor/ui/profile_panel.cpp Workspace:: 2
-census tools/editor/ui/ribbon.cpp Workspace:: 35
-census tools/editor/ui/ribbon.cpp WorkshopState::Tool:: 6
-census tools/editor/ui/scene_merge_overlay.cpp Workspace:: 1
-census tools/editor/ui/scene_merge_overlay.cpp WorkshopState::Tool:: 1
-census tools/editor/ui/scene_merge_window.cpp ForShot 3
-census tools/editor/ui/scene_merge_window.h ForShot 1
+census tools/editor/ui/workspaces/workshop/portrait/portrait_overlay.cpp Workspace:: 1
+census tools/editor/ui/workspaces/workshop/portrait/portrait_overlay.cpp WorkshopState::Tool:: 1
+census tools/editor/ui/workspaces/skin/pose_strip.cpp Workspace:: 1
+census tools/editor/ui/workspaces/profiles/profile_panel.cpp Workspace:: 2
+census tools/editor/ui/workspaces/profiles/profiles_workspace.cpp Workspace:: 1
+# W2d: Undo and Redo ask the Skin module to settle by name, until W2e asks every workspace
+census tools/editor/ui/ribbon.cpp Workspace:: 33
+census tools/editor/ui/ribbon.cpp WorkshopState::Tool:: 1
+census tools/editor/ui/workspaces/workshop/scene_merge/scene_merge_overlay.cpp Workspace:: 1
+census tools/editor/ui/workspaces/workshop/scene_merge/scene_merge_overlay.cpp WorkshopState::Tool:: 1
+census tools/editor/ui/workspaces/workshop/scene_merge/scene_merge_window.cpp ForShot 3
+census tools/editor/ui/workspaces/workshop/scene_merge/scene_merge_window.h ForShot 1
 census tools/editor/ui/settings_general_pages.cpp WDX_ENABLE_ 7
 census tools/editor/ui/settings_window.cpp ForShot 2
 census tools/editor/ui/settings_window.h ForShot 2
-census tools/editor/ui/skin_keys.cpp Workspace:: 1
-census tools/editor/ui/skin_overlay.cpp Workspace:: 1
-census tools/editor/ui/skin_overlay.cpp ForShot 1
-census tools/editor/ui/skin_overlay.cpp dynamic_cast 1
-census tools/editor/ui/skin_overlay.h ForShot 3
-census tools/editor/ui/skin_panel.cpp Workspace:: 2
-census tools/editor/ui/skin_panel.cpp ForShot 1
-census tools/editor/ui/skin_panel.h ForShot 2
-census tools/editor/ui/skin_wheel.cpp Workspace:: 1
-census tools/editor/ui/skin_wheel.h ForShot 2
-census tools/editor/ui/soft_overlay.cpp Workspace:: 1
-census tools/editor/ui/soft_overlay.cpp WorkshopState::Tool:: 1
+census tools/editor/ui/workspaces/skin/skin_keys.cpp Workspace:: 1
+census tools/editor/ui/workspaces/skin/skin_overlay.cpp Workspace:: 1
+census tools/editor/ui/workspaces/skin/skin_overlay.cpp ForShot 1
+census tools/editor/ui/workspaces/skin/skin_overlay.cpp dynamic_cast 1
+census tools/editor/ui/workspaces/skin/skin_overlay.h ForShot 3
+census tools/editor/ui/workspaces/skin/skin_panel.cpp Workspace:: 2
+census tools/editor/ui/workspaces/skin/skin_panel.h ForShot 1
+census tools/editor/ui/workspaces/skin/skin_wheel.cpp Workspace:: 1
+census tools/editor/ui/workspaces/skin/skin_wheel.h ForShot 2
+census tools/editor/ui/workspaces/skin/skin_workspace.cpp Workspace:: 1
+census tools/editor/ui/workspaces/workshop/soft_body/soft_overlay.cpp Workspace:: 1
+census tools/editor/ui/workspaces/workshop/soft_body/soft_overlay.cpp WorkshopState::Tool:: 1
 census tools/editor/ui/switch_bar.cpp Workspace:: 8
 census tools/editor/ui/switch_bar.cpp WorkshopState::Tool:: 2
 census tools/editor/ui/switch_bar.h ForShot 2
 census tools/editor/ui/tool_caddy.cpp ToolId:: 1
 census tools/editor/ui/tool_caddy.h ToolId:: 3
 census tools/editor/ui/services/transform_bar.cpp Workspace:: 2
-census tools/editor/ui/tvanim_window.cpp Workspace:: 1
+census tools/editor/ui/workspaces/animations/tvanim_window.cpp Workspace:: 1
+# W2d: its Ribbon hands the shared Transform group its own workspace
+census tools/editor/ui/workspaces/animations/animations_workspace.cpp Workspace:: 2
 census tools/editor/ui/ui_frame.h Workspace:: 1
 census tools/editor/ui/ui_layout.cpp Workspace:: 11
 census tools/editor/ui/ui_layout.cpp WorkshopState::Tool:: 2
@@ -644,25 +666,43 @@ census tools/editor/ui/workspaces/uv/uv_workspace.cpp Workspace:: 1
 # W2d (section 5.2): a module's hooks are called where its components were, by its name, until
 # every workspace is a module and a phase calls the shown one's.
 # W2d (section 5.2): Effects' panels and view, and Nodes' Shape handles, asked of its module by name, until W2e.
-census tools/editor/ui/viewer_frame.cpp Workspace:: 11
+# W2d (section 5.2): Materials' and Profiles' panels asked of their modules by name, until W2e.
+# W2d: a module asked by its workspace, where the shell called its components, until W2e folds the asks over the shown one
+# W2d: the Workshop's panels, window and view asked of its module by name, until W2e folds the asks over the shown one
+# W2d: the view cube and the settings file read the Portrait Maker through the Workshop module's type, until W2e
+census tools/editor/ui/viewer_frame.cpp Workspace:: 24
 # W2d (section 5.2): Effects' keys, its stage and its Delete asked of its module by name, until W2e (Delete, V1).
-census tools/editor/ui/viewer_ui.cpp Workspace:: 29
-census tools/editor/ui/viewer_ui.cpp WorkshopState::Tool:: 3
+# W2d (section 5.2): Materials' key asked of its module by name, until W2e.
+# W2d (section 5.2, step 5): Materials' and Profiles' Delete and Materials' go-to asked of their modules by name, until W2e (Delete, V1).
+# W2d: a module asked by its workspace, where the shell called its components, until W2e folds the asks over the shown one
+# W2d: Delete, Undo and Redo ask the Nodes, Animations, Mesh and Skin modules by name until W2e folds them over the shown one
+# W2d: SteeredCamera asks the Animations module for Auto Camera by its type, as Effects() asks for the stage, until W2e
+census tools/editor/ui/viewer_ui.cpp Workspace:: 45
+census tools/editor/ui/viewer_ui.cpp WorkshopState::Tool:: 1
 # W2d (section 5.2, step 5): EditorWantsMouse and RenderOffscreen ask a module by its workspace,
 # until W2e folds them over the shown workspace.
 # W2d (section 5.2, step 5): the shell asks a module by its workspace, until W2e folds EditorWantsMouse over the shown one.
 # W2d (section 5.2, step 5): Effects' mouse, offscreen render and shutdown asked of its module by name, until W2e.
-census tools/editor/ui/viewer_ui.h Workspace:: 8
-census tools/editor/ui/viewer_ui.h ForShot 21
-census tools/editor/ui/viewport_menu.cpp Workspace:: 16
+# W2d (section 5.2, step 5): Materials' offscreen render and shutdown asked of its module by name, until W2e.
+# W2d: the mouse fold and the offscreen pass ask the Skin and Animations modules by name, until W2e folds them
+# W2d: the mouse fold, the offscreen pass and Shutdown ask the Workshop module by name, until W2e folds them over the workspaces
+census tools/editor/ui/viewer_ui.h Workspace:: 15
+census tools/editor/ui/viewer_ui.h ForShot 4
+census tools/editor/ui/viewport_menu.cpp Workspace:: 14
 census tools/editor/ui/viewport_menu.cpp WorkshopState::Tool:: 1
 census tools/editor/ui/viewport_menu.h Workspace:: 1
 census tools/editor/ui/viewport_menu.h ForShot 1
 census tools/editor/ui/wheel_popup.cpp ForShot 1
-census tools/editor/ui/workshop_keys.cpp Workspace:: 5
-census tools/editor/ui/workshop_keys.cpp WorkshopState::Tool:: 5
-census tools/editor/ui/workshop_panel.cpp Workspace:: 2
-census tools/editor/ui/workshop_panel.cpp WorkshopState::Tool:: 24
+census tools/editor/ui/workspaces/workshop/workshop_keys.cpp Workspace:: 5
+census tools/editor/ui/workspaces/workshop/workshop_keys.cpp WorkshopState::Tool:: 5
+census tools/editor/ui/workspaces/workshop/workshop_panel.cpp Workspace:: 2
+census tools/editor/ui/workspaces/workshop/workshop_panel.cpp WorkshopState::Tool:: 24
+census tools/editor/ui/workspaces/workshop/workshop_workspace.cpp Workspace:: 1
+census tools/editor/ui/workspaces/workshop/workshop_workspace.cpp WorkshopState::Tool:: 2
+census tools/editor/ui/workspaces/workshop/workshop_ribbon.cpp WorkshopState::Tool:: 5
 census tools/editor/ui/workspace_layout.cpp Workspace:: 1
 census tools/editor/ui/workspace_layout.cpp ForShot 3
 census tools/editor/ui/workspace_layout.h ForShot 3
+census tools/editor/ui/workspaces/preview/preview_workspace.cpp Workspace:: 1
+census tools/editor/ui/workspaces/nodes/nodes_workspace.cpp Workspace:: 3
+census tools/editor/ui/workspaces/nodes/node_ribbon.cpp Workspace:: 1

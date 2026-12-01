@@ -1,7 +1,9 @@
-// ViewerUI's shot scenarios for the Nodes workspace, and where the selection
-// stands on screen.
+// The Nodes workspace's shot scenarios (harness/shots/shots_nodes.h), and where
+// the selection stands on screen. A friend of its module.
 
-#include "ui/viewer_ui.h"
+#include "harness/shots/shots_nodes.h"
+#include "documents/playback_controller.h"
+#include "harness/shots/shot_host.h"
 #include "harness/shots/shot_table.h"
 #include "harness/shots/shots_common.h"
 
@@ -17,10 +19,16 @@
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
 #include "edit/node_filter.h"
+#include "edit/profile_mask.h"
 #include "edit/repose_ik.h"
 #include "renderer/camera.h"
 #include "renderer/render_service.h"
 #include "settings_ini.h"
+#include "ui/services/node_list_window.h"
+#include "ui/services/node_overlay.h"
+#include "ui/services/node_panel.h"
+#include "ui/services/node_wheel.h"
+#include "ui/workspaces/nodes/nodes_workspace.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <imgui.h>
@@ -40,11 +48,20 @@ using shots::AddSiblingProfileForShot;
 using shots::ConstrainForShot;
 using shots::ShotShape;
 
+namespace {
+
+NodesWorkspace& NodesOf(const shots::ShotHost& host) {
+    return static_cast<NodesWorkspace&>(host.Module(Workspace::Nodes));
+}
+
+} // namespace
+
 // Edit Mode: enter it, then put the workspace in the state the shot wants.
 // Refused for a model §1.1 does not allow, which is what makes the harness
 // see the gate rather than only the chrome.
-std::optional<bool> ViewerUI::OpenNodesForShot(std::string_view panel) {
-    ViewerApp& app = ctx_.app;
+bool shots::NodesShots::Open(const ShotHost& host, std::string_view panel) {
+    ViewerApp& app = host.app;
+    NodesWorkspace& ws = NodesOf(host);
     if (panel == "edit-nodes" || panel == "edit-nodes-selected" || panel == "edit-nodes-xray" ||
         panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
         panel.rfind("edit-nodes-shape", 0) == 0 ||
@@ -95,7 +112,7 @@ std::optional<bool> ViewerUI::OpenNodesForShot(std::string_view panel) {
                              panel.rfind("edit-nodes-facefx", 0) == 0 ||
                              panel.rfind("edit-nodes-event", 0) == 0;
         const bool posing = panel.rfind("edit-nodes-repose", 0) == 0;
-        nodeInspector_.SelectTabForShot(posing ? 2 : editTab ? 1 : 0);
+        ws.nodeInspector_.SelectTabForShot(posing ? 2 : editTab ? 1 : 0);
         if (posing) {
             // Armed as the button arms it. The bare shot is the mode with no
             // pose yet; the rest solve first, so the rows have something to
@@ -108,12 +125,12 @@ std::optional<bool> ViewerUI::OpenNodesForShot(std::string_view panel) {
                 if (!app.Edit().PickTPoseTwin(FsPathFromUtf8(twin)))
                     std::fprintf(stderr, "[uishot] WDX_TPOSE_TWIN=%s holds no rig: the shot has no twin\n", twin);
             if (panel == "edit-nodes-repose-solved")
-                nodeInspector_.OpenReposeTPoseForShot();
+                ws.nodeInspector_.OpenReposeTPoseForShot();
             // The fit shot is the report shot with D5.5's option on, so the
             // drift row that only it can produce has a baseline of its own.
             app.Edit().Repose().favourAnimations = panel == "edit-nodes-repose-fit";
             if (panel == "edit-nodes-repose-clip")
-                nodeInspector_.OpenReposeClipForShot();
+                ws.nodeInspector_.OpenReposeClipForShot();
             if (panel == "edit-nodes-repose-free-move" || panel == "edit-nodes-repose-clip")
                 return true;
             // The report is the dry run's, which the armed mode keeps.
@@ -186,7 +203,7 @@ std::optional<bool> ViewerUI::OpenNodesForShot(std::string_view panel) {
             session->Selection().Set(frame);
             for (const u32 n : tree.subtree(frame))
                 session->Selection().Add(n);
-            nodeOverlay_.FrameSelection();
+            ws.nodeOverlay_.FrameSelection();
             session->Selection().Set(pick);
             if (!aim) {
                 const Matrix44f bind = tree.bindFrame(pick);
@@ -282,7 +299,7 @@ std::optional<bool> ViewerUI::OpenNodesForShot(std::string_view panel) {
                 session->Selection().Set(i);
                 if (panel == "edit-nodes-event-pick") {
                     const char* search = std::getenv("WDX_EVENT_SEARCH");
-                    nodeInspector_.OpenEventPickForShot(search ? search : "");
+                    ws.nodeInspector_.OpenEventPickForShot(search ? search : "");
                 }
                 return true;
             }
@@ -298,7 +315,7 @@ std::optional<bool> ViewerUI::OpenNodesForShot(std::string_view panel) {
                     continue;
                 session->Selection().Set(i);
                 if (panel == "edit-nodes-facefx-pick") {
-                    nodeInspector_.BrowseActorForShot(i);
+                    ws.nodeInspector_.BrowseActorForShot(i);
                     if (const char* filter = std::getenv("WDX_PICK_FILTER"))
                         app.Explorer().FilterPickerForShot(filter);
                 }
@@ -337,8 +354,8 @@ std::optional<bool> ViewerUI::OpenNodesForShot(std::string_view panel) {
         if (panel == "edit-nodes-switch-space") {
             if (session->Nodes()->empty())
                 return false;
+            // Back's bar, held open by the shell, whose bar it is.
             session->Selection().Set(0);
-            switchBar_.HoldOpenForShot(true);
             return true;
         }
         // The node wheel (EDIT_MODE_WHEEL_PLAN.md §2): both rings, and the Copy
@@ -375,7 +392,7 @@ std::optional<bool> ViewerUI::OpenNodesForShot(std::string_view panel) {
                 submenu = NodeWheel::ShotSubmenu::Copy;
             else if (show)
                 submenu = NodeWheel::ShotSubmenu::Show;
-            nodeWheel_.HoldOpenForShot(submenu);
+            ws.nodeWheel_.HoldOpenForShot(submenu);
             return true;
         }
         // A rig with some of it hidden and some of it frozen (§3.1, §3.2): the
@@ -394,7 +411,7 @@ std::optional<bool> ViewerUI::OpenNodesForShot(std::string_view panel) {
                 else
                     view.frozen.Add(i);
             }
-            nodeList_.Open();
+            ws.nodeList_.Open();
             return true;
         }
         // The two emitter gizmos: a PopcornFX emitter's burst and a particle
@@ -485,7 +502,7 @@ std::optional<bool> ViewerUI::OpenNodesForShot(std::string_view panel) {
             std::get<wem::CameraPayload>(shot.node.payload).target = Vector3f{0.0f, -step, height * 0.8f};
             made = made && session->Commit(edit::AddNode(tree, std::move(shot.node)));
             session->Selection().Set(tree.size() - 1);
-            nodeOverlay_.PickCameraPart(*session, edit::CameraPart::Target);
+            ws.nodeOverlay_.PickCameraPart(*session, edit::CameraPart::Target);
             session->View().detail = edit::NodeDetail::All;
             session->Gizmo().tool = edit::TransformTool::Move;
 
@@ -529,15 +546,15 @@ std::optional<bool> ViewerUI::OpenNodesForShot(std::string_view panel) {
                 session->Selection().Set(parent);
                 return app.Edit().Apply();
             }
-            nodeList_.ShowOutsideForShot();
-            nodeList_.Open();
+            ws.nodeList_.ShowOutsideForShot();
+            ws.nodeList_.Open();
             return app.Edit().Apply();
         }
         if (panel == "edit-nodes-list-filter") {
             edit::NodeFilter filter;
             filter.text = "ref";
-            nodeList_.FilterForShot(std::move(filter));
-            nodeList_.Open();
+            ws.nodeList_.FilterForShot(std::move(filter));
+            ws.nodeList_.Open();
             return true;
         }
         if (panel == "edit-nodes-selected" || panel == "edit-nodes-inspect" ||
@@ -565,7 +582,7 @@ std::optional<bool> ViewerUI::OpenNodesForShot(std::string_view panel) {
             session->Selection().Set(pick);
         }
         if (panel == "edit-nodes-list")
-            nodeList_.Open();
+            ws.nodeList_.Open();
         // The gizmo mid-drag (EDIT_MODE_READABILITY_DESIGN.md §9), taken with
         // `--ui-shot-drag` on one of its handles. Snap on at a step a footman
         // spreads over several pixels, so the ticks along the axis are in the
@@ -592,15 +609,18 @@ std::optional<bool> ViewerUI::OpenNodesForShot(std::string_view panel) {
                     if (key == std::string("edit.create.tool.") + named)
                         tool = static_cast<edit::CreateTool>(t);
                 }
-            nodeOverlay_.BeginCreate(tool);
+            ws.nodeOverlay_.BeginCreate(tool);
         }
         return true;
     }
-    return std::nullopt;
+    return false;
 }
 
-bool ViewerUI::ReposeAfterSettleForShot(std::string_view panel) {
-    ViewerApp& app = ctx_.app;
+bool shots::NodesShots::AfterSettle(const ShotHost& host, std::string_view panel) {
+    if (panel != "edit-nodes-repose-free-move" && panel != "edit-nodes-repose-apply" &&
+        panel != "edit-nodes-repose-clip")
+        return false;
+    ViewerApp& app = host.app;
     edit::EditSession* session = app.Edit().Session();
     if (!session || !session->Nodes())
         return false;
@@ -652,11 +672,12 @@ bool ViewerUI::ReposeAfterSettleForShot(std::string_view panel) {
     return true;
 }
 
-std::optional<std::pair<std::string, ImVec2>> ViewerUI::SelectionScreenForShot() const {
-    const edit::EditSession* session = ctx_.app.Edit().Session();
+std::optional<std::pair<std::string, ImVec2>> shots::NodesShots::SelectionScreen(const ShotHost& host) {
+    NodesWorkspace& ws = NodesOf(host);
+    const edit::EditSession* session = host.app.Edit().Session();
     const wem::NodeTree* tree = session ? session->Nodes() : nullptr;
     const u32 node = session ? session->Selection().Primary() : wem::kInvalidNode;
-    const std::optional<ImVec2> at = nodeOverlay_.ScreenOf(node);
+    const std::optional<ImVec2> at = ws.nodeOverlay_.ScreenOf(node);
     if (!tree || node >= tree->size() || !at)
         return std::nullopt;
     return std::pair{tree->nodes[node].name, *at};
@@ -772,7 +793,7 @@ constexpr ShotInstance kRows[] = {
 
 } // namespace
 
-const ShotScenario kNodesShots{"nodes", kRows};
+const ShotScenario kNodesShots{"nodes", kRows, &NodesShots::Open, &NodesShots::AfterSettle};
 
 } // namespace shots
 

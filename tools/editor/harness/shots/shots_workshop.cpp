@@ -1,11 +1,13 @@
 // ViewerUI's shot scenarios for the Workshop workspace and its tools.
 
-#include "ui/viewer_ui.h"
+#include "harness/shots/shot_host.h"
 #include "edit/anim_clip_read.h"
 #include "harness/shots/shot_table.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
+#include "documents/playback_controller.h"
+#include "documents/workshop_state.h"
 #include "edit/anim_channels.h"
 #include "edit/commands/command_registry.h"
 #include "edit/edit_document.h"
@@ -22,6 +24,13 @@
 #include "io/file_content_provider.h"
 #include "localization.h"
 #include "renderer/render_service.h"
+#include "ui/workspaces/workshop/anim_layers/layer_strip.h"
+#include "ui/workspaces/workshop/fracture/fracture_overlay.h"
+#include "ui/workspaces/workshop/portrait/portrait_overlay.h"
+#include "ui/workspaces/workshop/scene_merge/scene_merge_window.h"
+#include "ui/workspaces/workshop/soft_body/soft_overlay.h"
+#include "ui/workspaces/workshop/workshop_panel.h"
+#include "ui/workspaces/workshop/workshop_workspace.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <algorithm>
@@ -36,6 +45,24 @@
 namespace whiteout::flakes {
 
 namespace wem = ::whiteout::models::wem;
+
+namespace shots {
+
+/// What WorkshopWorkspace names a friend.
+struct WorkshopShots {
+    static bool Open(const ShotHost& host, std::string_view panel);
+    static bool AfterSettle(const ShotHost& host, std::string_view panel);
+};
+
+} // namespace shots
+
+namespace {
+
+WorkshopWorkspace& WorkshopOf(const shots::ShotHost& host) {
+    return static_cast<WorkshopWorkspace&>(host.Module(Workspace::Workshop));
+}
+
+} // namespace
 
 // The Workshop workspace. `edit-workshop` is the workspace as it opens, with no
 // donor; `-self` takes the open model's own file as the donor, so every node
@@ -95,8 +122,9 @@ namespace wem = ::whiteout::models::wem;
 // `WDX_SOFT_BONES` confirms *Make the lumps real bones* last. `-soft-open` is
 // the tool on the document as its file came, no body made here: it takes
 // `WDX_SOFT_CLIP`, `WDX_SOFT_MS` and `WDX_SOFT_KICK` alone.
-bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
-    ViewerApp& app = ctx_.app;
+bool shots::WorkshopShots::Open(const ShotHost& host, std::string_view panel) {
+    ViewerApp& app = host.app;
+    WorkshopWorkspace& workshop = WorkshopOf(host);
     if (!app.Edit().Enter())
         return false;
     app.Edit().SetWorkspace(Workspace::Workshop);
@@ -143,7 +171,7 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
     }
     if (panel == "edit-workshop-tools") {
         app.Edit().Workshop().tool = WorkshopState::Tool::SceneRescale;
-        ribbon_.HoldPopupOpen("##workshoptools");
+        workshop.shotPopup_ = "##workshoptools";
         return true;
     }
     // Pose Stages after *Add IK from rig*, the first stage's form under the
@@ -207,13 +235,13 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
             return items;
         };
         if (asked == "model") {
-            softOverlay_.ChooseModel(*session);
+            workshop.softOverlay_.ChooseModel(*session);
         } else if (const std::vector<std::string> slots = listed("material:"); !slots.empty()) {
             std::vector<u32> picked;
             for (u32 s = 0; s < model.materialSlots.size(); ++s)
                 if (std::find(slots.begin(), slots.end(), model.materialSlots[s]) != slots.end())
                     picked.push_back(s);
-            softOverlay_.ChooseMaterials(*session, picked, false);
+            workshop.softOverlay_.ChooseMaterials(*session, picked, false);
         } else {
             std::vector<u32> meshes;
             for (const std::string& item : listed("mesh:"))
@@ -226,18 +254,18 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
                         meshes = {m};
                     }
             }
-            softOverlay_.ChooseMeshes(*session, meshes, false);
+            workshop.softOverlay_.ChooseMeshes(*session, meshes, false);
         }
-        const std::vector<wem::SoftMeshPoints> region = softOverlay_.Chosen(*session);
+        const std::vector<wem::SoftMeshPoints> region = workshop.softOverlay_.Chosen(*session);
         if (region.empty())
             return false;
-        softOverlay_.FrameRegion();
+        workshop.softOverlay_.FrameRegion();
         if (panel == "edit-workshop-soft-choose") {
             ws.soft.choosing = true;
             return true;
         }
         if (panel == "edit-workshop-soft-none") {
-            softOverlay_.Command(*session, edit::ElementCommand::None);
+            workshop.softOverlay_.Command(*session, edit::ElementCommand::None);
             return true;
         }
         if (edit::CanMakeSoft(session->Document(), session->ModelIndex(), region) != nullptr)
@@ -250,7 +278,7 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
         if (!session->Commit(edit::MakeSoft(session->Document(), session->ModelIndex(), session->Profile(), region,
                                             options, &made)))
             return false;
-        softOverlay_.Command(*session, edit::ElementCommand::None);
+        workshop.softOverlay_.Command(*session, edit::ElementCommand::None);
         ws.soft.body = made;
         using Show = WorkshopState::Soft;
         ws.soft.show = panel == "edit-workshop-soft-rest"     ? 0
@@ -285,7 +313,7 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
         if (panel != "edit-workshop-soft-fx")
             return true;
         // The whole body in view, with room for what the effects add to it.
-        softOverlay_.FrameRegion(0.15f);
+        workshop.softOverlay_.FrameRegion(0.15f);
         const char* run = std::getenv("WDX_SOFT_RUN");
         std::string_view rest = run ? run : "";
         while (!rest.empty()) {
@@ -583,17 +611,17 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
                     emitter = static_cast<i32>(n);
         }
         if (tail == "-anims")
-            sceneMergeWindow_.ShowForShot(SceneMergeWindow::Tab::Animations, 1);
+            workshop.sceneMergeWindow_.ShowForShot(SceneMergeWindow::Tab::Animations, 1);
         else if (tail == "-vis")
-            sceneMergeWindow_.ShowForShot(SceneMergeWindow::Tab::Visibility, 1);
+            workshop.sceneMergeWindow_.ShowForShot(SceneMergeWindow::Tab::Visibility, 1);
         else if (tail == "-summary")
-            sceneMergeWindow_.ShowForShot(SceneMergeWindow::Tab::Summary, -1);
+            workshop.sceneMergeWindow_.ShowForShot(SceneMergeWindow::Tab::Summary, -1);
         else if (tail == "-mesh")
-            sceneMergeWindow_.ShowForShot(SceneMergeWindow::Tab::Objects, 0, /*mesh=*/true);
+            workshop.sceneMergeWindow_.ShowForShot(SceneMergeWindow::Tab::Objects, 0, /*mesh=*/true);
         else if (tail == "-emitter" && emitter >= 0)
-            sceneMergeWindow_.ShowForShot(SceneMergeWindow::Tab::Objects, emitter);
+            workshop.sceneMergeWindow_.ShowForShot(SceneMergeWindow::Tab::Objects, emitter);
         else if (tail.empty())
-            sceneMergeWindow_.ShowForShot(SceneMergeWindow::Tab::Objects, 1);
+            workshop.sceneMergeWindow_.ShowForShot(SceneMergeWindow::Tab::Objects, 1);
         else
             return false;
         return true;
@@ -710,7 +738,7 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
         ws.layersPinnedMs = ~0u;
         app.Playback().SetPaused(true);
         if (panel == "edit-workshop-layers-menu")
-            layerStrip_.OpenMenuForShot(1 + static_cast<i32>(ws.layering.layers.size()));
+            workshop.layerStrip_.OpenMenuForShot(1 + static_cast<i32>(ws.layering.layers.size()));
         return panel != "edit-workshop-layers-baked" || app.Edit().BakeWorkshopLayers();
     }
     if (panel == "edit-workshop-storage-pick") {
@@ -761,6 +789,29 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
     if (!app.Edit().PickWorkshopDonor(donor))
         return false;
     return panel != "edit-workshop-transfer" || app.Edit().RunWorkshopTransfer();
+}
+
+// The half after the model is on the GPU: Soft Body's waits.
+bool shots::WorkshopShots::AfterSettle(const ShotHost& host, std::string_view panel) {
+    // Soft Body's view of Simulate (`WDX_SOFT_SIMULATE`): the recording
+    // finished, its soft pass with it, and the playhead at `WDX_SOFT_MS`.
+    if (panel == "edit-workshop-soft-fx" && std::getenv("WDX_SOFT_SIMULATE") != nullptr) {
+        EditService& editor = host.app.Edit();
+        editor.WaitSimulateForShot();
+        if (const char* ms = std::getenv("WDX_SOFT_MS"))
+            editor.SeekSimulate(static_cast<i32>(std::strtol(ms, nullptr, 10)));
+        return true;
+    }
+    // The Soft Body tool's run over its clip is found on a worker: the frame
+    // shot is one that has it.
+    if (panel.rfind("edit-workshop-soft", 0) == 0) {
+        // *Make the lumps real bones* bakes first, on the worker.
+        if (const char* bones = std::getenv("WDX_SOFT_BONES"); bones != nullptr && *bones != 0)
+            host.app.Edit().WaitBakeForShot();
+        host.app.Edit().WaitSoftToolForShot();
+        return true;
+    }
+    return false;
 }
 
 namespace shots {
@@ -972,7 +1023,7 @@ constexpr ShotInstance kRows[] = {
 
 } // namespace
 
-const ShotScenario kWorkshopShots{"workshop", kRows};
+const ShotScenario kWorkshopShots{"workshop", kRows, &WorkshopShots::Open, &WorkshopShots::AfterSettle};
 
 } // namespace shots
 

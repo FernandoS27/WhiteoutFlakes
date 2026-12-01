@@ -54,6 +54,9 @@ public:
     /// File ▸ Commit: an existing archive picked in the native dialog, then
     /// the model's path inside it and the export's own options.
     void CommitMdx();
+    /// The same into a map the World Editor saved as a folder, which the file
+    /// dialog cannot pick.
+    void CommitMdxFolder();
     void CommitM3();
 
     /// The modals; each draws nothing until its dialog opened it.
@@ -263,6 +266,7 @@ private:
     struct CommitChoices {
         CommitGame game = CommitGame::Warcraft3;
         ArchiveKind kind = ArchiveKind::Mpq;
+        bool folder = false;   // a map saved as a folder, not an MPQ
         bool convert = true;
         std::string modelPath; // inside the archive, e.g. war3mapImported\Footman.mdx
         MdxChoices mdx;

@@ -1,6 +1,9 @@
 // ViewerUI's shot scenarios for the Mesh workspace.
 
-#include "ui/viewer_ui.h"
+#include "harness/shots/shot_host.h"
+#include "documents/document_manager.h"
+#include "edit/anim_clip_read.h"
+#include "edit/transform_options.h"
 #include "harness/shots/shot_table.h"
 #include "harness/shots/shots_common.h"
 
@@ -12,9 +15,16 @@
 #include "edit/mesh_pick.h"
 #include "edit/mesh_pose.h"
 #include "edit/mesh_view.h"
+#include "edit/profile_mask.h"
 #include "imgui_ribbon.h"
 #include "io/wem/wem_profiles.h"
 #include "localization.h"
+#include "renderer/render_service.h"
+#include "ui/services/element_overlay.h"
+#include "ui/services/mesh_overlay.h"
+#include "ui/workspaces/mesh/mesh_panel.h"
+#include "ui/workspaces/mesh/mesh_wheel.h"
+#include "ui/workspaces/mesh/mesh_workspace.h"
 
 #include <imgui.h>
 
@@ -26,6 +36,25 @@ namespace whiteout::flakes {
 
 namespace wem = ::whiteout::models::wem;
 using shots::AddSiblingProfileForShot;
+using shots::SelectMeshesForShot;
+
+namespace shots {
+
+/// What MeshWorkspace and its panel name a friend.
+struct MeshShots {
+    static bool Open(const ShotHost& host, std::string_view panel);
+    static bool AfterSettle(const ShotHost& host, std::string_view panel);
+};
+
+} // namespace shots
+
+namespace {
+
+MeshWorkspace& MeshOf(const shots::ShotHost& host) {
+    return static_cast<MeshWorkspace&>(host.Module(Workspace::Mesh));
+}
+
+} // namespace
 
 // The Mesh workspace (EDIT_MODE_MESH_DESIGN.md §14, G20). The harness has no
 // pointer, so the selection and the hover are set here. `edit-mesh` — and
@@ -35,8 +64,9 @@ using shots::AddSiblingProfileForShot;
 // the model hides as ghosts, first hiding the biggest when it hides none;
 // `-merge` opens the popup over the first two meshes Merge accepts, preferring
 // two it has something to say about.
-bool ViewerUI::OpenMeshForShot(std::string_view panel) {
-    ViewerApp& app = ctx_.app;
+bool shots::MeshShots::Open(const ShotHost& host, std::string_view panel) {
+    ViewerApp& app = host.app;
+    MeshWorkspace& ws = MeshOf(host);
     if (!app.Edit().Enter())
         return false;
     app.Edit().SetWorkspace(Workspace::Mesh);
@@ -73,7 +103,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         const std::vector<u32> out = {drawn[1]};
         if (!session->Commit(edit::SetMeshProfiles(session->Document(), model, out, bits, false)))
             return false;
-        meshPanel_.SelectForShot({drawn.front()});
+        SelectMeshesForShot(app, {drawn.front()});
         return app.Edit().Apply();
     }
     // A material in one profile (§6.1): the other Warcraft III profile added,
@@ -99,7 +129,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
             session->Commit(std::move(one.sections));
         }
         session->EndGroup();
-        meshPanel_.SelectForShot({drawn.front()});
+        SelectMeshesForShot(app, {drawn.front()});
         return app.Edit().Apply();
     }
     if (panel == "edit-mesh-hidden") {
@@ -136,14 +166,14 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
                 three.push_back(m);
         if (three.size() < 3)
             return false;
-        meshPanel_.SelectForShot(three);
+        SelectMeshesForShot(app, three);
         return true;
     }
     // The panel's Create tab (§3.16): the five primitives and the shape they
     // are made with, at the Mesh level, where Create makes a new mesh.
     if (panel == "edit-mesh-create") {
         session->SetLevel(edit::MeshLevel::Mesh);
-        meshPanel_.OpenCreateForShot();
+        ws.panel_.shotTab_ = 1;
         return true;
     }
     // The element levels (EDIT_MODE_MODELLING_PLAN.md MV0, MV1): the level's
@@ -165,7 +195,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         if (panel == name) {
             session->SetLevel(level);
             picks.Clear();
-            elementOverlay_.SelectLoopForShot();
+            ws.elementOverlay_.SelectLoopForShot();
             return true;
         }
     }
@@ -183,8 +213,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         if (panel == name) {
             session->SetLevel(edit::MeshLevel::Polygon);
             picks.Clear();
-            elementOverlay_.SelectLoopForShot();
-            meshWheel_.HoldOpenForShot(submenu, ImVec2(420.0f, 300.0f));
+            ws.elementOverlay_.SelectLoopForShot();
+            ws.wheel_.HoldOpenForShot(submenu, ImVec2(420.0f, 300.0f));
             return true;
         }
     }
@@ -194,7 +224,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         if (drawn.size() < 2)
             return false;
         session->SetLevel(edit::MeshLevel::Mesh);
-        meshOverlay_.LookForShot(drawn[0], drawn[1]);
+        ws.meshOverlay_.LookForShot(drawn[0], drawn[1]);
         return true;
     }
     if (panel == "edit-mesh-posed") {
@@ -203,7 +233,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         // the cage and the gizmo with it, and the bar naming the clip.
         session->SetLevel(edit::MeshLevel::Polygon);
         picks.Clear();
-        elementOverlay_.SelectLoopForShot();
+        ws.elementOverlay_.SelectLoopForShot();
         const wem::Document& document = session->Document();
         edit::MeshPose& pose = session->State<edit::MeshPose>();
         for (u32 c = 0; c < document.clips.size(); ++c) {
@@ -229,8 +259,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
     if (panel == "edit-mesh-switch-tools" || panel == "edit-mesh-switch-levels") {
         session->SetLevel(edit::MeshLevel::Polygon);
         picks.Clear();
-        elementOverlay_.SelectLoopForShot();
-        switchBar_.HoldOpenForShot(panel == "edit-mesh-switch-levels");
+        ws.elementOverlay_.SelectLoopForShot();
+        // The bar itself is the shell's, which holds it open.
         return true;
     }
     if (panel == "edit-mesh-wheel-edge") {
@@ -239,8 +269,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         // this is the picture that says so.
         session->SetLevel(edit::MeshLevel::Edge);
         picks.Clear();
-        elementOverlay_.SelectLoopForShot();
-        meshWheel_.HoldOpenForShot(edit::MeshSubmenu::None, ImVec2(420.0f, 300.0f));
+        ws.elementOverlay_.SelectLoopForShot();
+        ws.wheel_.HoldOpenForShot(edit::MeshSubmenu::None, ImVec2(420.0f, 300.0f));
         return true;
     }
     // The element levels' tools (MV2), driven as a drag would drive them: a
@@ -251,8 +281,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         const bool weld = panel == "edit-mesh-weld";
         session->SetLevel(weld ? edit::MeshLevel::Vertex : edit::MeshLevel::Vertex);
         picks.Clear();
-        elementOverlay_.SelectLoopForShot();
-        elementOverlay_.MoveForShot(Vector3f{0.0f, 0.0f, 12.0f}, panel != "edit-mesh-move", weld);
+        ws.elementOverlay_.SelectLoopForShot();
+        ws.elementOverlay_.MoveForShot(Vector3f{0.0f, 0.0f, 12.0f}, panel != "edit-mesh-move", weld);
         return true;
     }
     // The same move made twice: the second release keeps the actor
@@ -261,8 +291,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
     if (panel == "edit-mesh-moved-twice" || panel == "edit-mesh-moved-twice-rebuilt") {
         session->SetLevel(edit::MeshLevel::Vertex);
         picks.Clear();
-        elementOverlay_.SelectLoopForShot();
-        elementOverlay_.MoveForShot(Vector3f{0.0f, 0.0f, 6.0f}, true, false, 2,
+        ws.elementOverlay_.SelectLoopForShot();
+        ws.elementOverlay_.MoveForShot(Vector3f{0.0f, 0.0f, 6.0f}, true, false, 2,
                                     panel == "edit-mesh-moved-twice-rebuilt");
         return true;
     }
@@ -271,14 +301,14 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Edge);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.SelectLoopForShot();
-        elementOverlay_.DivideForShot(4);
+        ws.elementOverlay_.SelectLoopForShot();
+        ws.elementOverlay_.DivideForShot(4);
         return true;
     }
     if (panel == "edit-mesh-primitive") {
         // What Create will make, at the size it will make it (UX §7.6).
         session->SetLevel(edit::MeshLevel::Mesh);
-        elementOverlay_.Primitive(edit::PrimitiveKind::Box);
+        ws.elementOverlay_.Primitive(edit::PrimitiveKind::Box);
         return true;
     }
     if (panel == "edit-mesh-weld-ring") {
@@ -287,7 +317,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Vertex);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.WeldRingForShot(3.0f);
+        ws.elementOverlay_.WeldRingForShot(3.0f);
         return true;
     }
     if (panel == "edit-mesh-hold") {
@@ -303,8 +333,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Edge);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.SelectLoopForShot();
-        elementOverlay_.ExtrudeForShot(0.0f);
+        ws.elementOverlay_.SelectLoopForShot();
+        ws.elementOverlay_.ExtrudeForShot(0.0f);
         return true;
     }
     if (panel == "edit-mesh-step-pick") {
@@ -314,7 +344,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         // to say it beside.
         session->SetLevel(edit::MeshLevel::Polygon);
         picks.Clear();
-        elementOverlay_.Extrude();
+        ws.elementOverlay_.Extrude();
         return true;
     }
     if (panel == "edit-mesh-step-aim") {
@@ -322,7 +352,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Polygon);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.SliceForShot();
+        ws.elementOverlay_.SliceForShot();
         return true;
     }
     if (panel == "edit-mesh-slice") {
@@ -331,7 +361,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Polygon);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.SliceForShot();
+        ws.elementOverlay_.SliceForShot();
         return true;
     }
     if (panel == "edit-mesh-mirror") {
@@ -341,7 +371,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Polygon);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.MirrorForShot(0); // across X, which halves a body
+        ws.elementOverlay_.MirrorForShot(0); // across X, which halves a body
         return true;
     }
     if (panel == "edit-mesh-planar") {
@@ -350,7 +380,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Polygon);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.PlanarForShot(3);
+        ws.elementOverlay_.PlanarForShot(3);
         return true;
     }
     if (panel == "edit-mesh-dissolve") {
@@ -359,7 +389,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Polygon);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.DissolveForShot(edit::ToolId::ToPolygons);
+        ws.elementOverlay_.DissolveForShot(edit::ToolId::ToPolygons);
         return true;
     }
     if (panel == "edit-mesh-bridge") {
@@ -368,7 +398,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Polygon);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.BridgeFacesForShot();
+        ws.elementOverlay_.BridgeFacesForShot();
         return true;
     }
     if (panel == "edit-mesh-gizmo") {
@@ -385,7 +415,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         // loop hangs from turns the gizmo, and the ribbon's Space row says so.
         session->SetLevel(edit::MeshLevel::Polygon);
         picks.Clear();
-        elementOverlay_.SelectLoopForShot();
+        ws.elementOverlay_.SelectLoopForShot();
         session->Gizmo().space = edit::TransformSpace::Parent;
         // The group collapses at the shot's 1280 px; held open, the rows show.
         ui::HoldGroupOpen(i18n::tr("ribbon.group.transform"));
@@ -400,8 +430,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         if (whole)
             picks.Set(drawn.front());
         else
-            elementOverlay_.SelectLoopForShot();
-        elementOverlay_.LatticeForShot(3, Vector3f{0.25f, 0.25f, 0.35f});
+            ws.elementOverlay_.SelectLoopForShot();
+        ws.elementOverlay_.LatticeForShot(3, Vector3f{0.25f, 0.25f, 0.35f});
         return true;
     }
     if (panel == "edit-mesh-mirror-tool" || panel == "edit-mesh-mirrored") {
@@ -410,14 +440,14 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Mesh);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.MirrorToolForShot(0, panel == "edit-mesh-mirrored", true);
+        ws.elementOverlay_.MirrorToolForShot(0, panel == "edit-mesh-mirrored", true);
         return true;
     }
     if (panel == "edit-mesh-delete") {
         // And the question Delete asks before it takes one away (§7.5).
         session->SetLevel(edit::MeshLevel::Mesh);
-        meshPanel_.SelectForShot({drawn.front()});
-        meshPanel_.OpenDeleteForShot();
+        SelectMeshesForShot(app, {drawn.front()});
+        ws.panel_.deleteRequested_ = true;
         return true;
     }
     if (panel == "edit-mesh-created") {
@@ -427,7 +457,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         // mesh does not exist until the overlay has run.
         session->SetLevel(edit::MeshLevel::Mesh);
         picks.Clear();
-        elementOverlay_.CreateNowForShot(edit::PrimitiveKind::Box);
+        ws.elementOverlay_.CreateNowForShot(edit::PrimitiveKind::Box);
         return true;
     }
     if (panel == "edit-mesh-create-mesh") {
@@ -435,8 +465,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         // often made and where Create was a press for a round too long: the
         // shape follows the pointer and waits for the click that places it.
         session->SetLevel(edit::MeshLevel::Mesh);
-        meshPanel_.OpenCreateForShot(); // the tab the button was pressed on
-        elementOverlay_.CreateStepForShot(edit::PrimitiveKind::Box);
+        ws.panel_.shotTab_ = 1; // the tab the button was pressed on
+        ws.elementOverlay_.CreateStepForShot(edit::PrimitiveKind::Box);
         return true;
     }
     if (panel == "edit-mesh-create-place" || panel == "edit-mesh-create-base") {
@@ -447,7 +477,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Polygon);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.CreateStepForShot(edit::PrimitiveKind::Box);
+        ws.elementOverlay_.CreateStepForShot(edit::PrimitiveKind::Box);
         return true;
     }
     if (panel == "edit-mesh-shell") {
@@ -456,7 +486,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Polygon);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.ShellForShot(edit::PrimitiveKind::Cylinder);
+        ws.elementOverlay_.ShellForShot(edit::PrimitiveKind::Cylinder);
         return true;
     }
     if (panel == "edit-mesh-connect") {
@@ -465,8 +495,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Edge);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.SelectLoopForShot();
-        elementOverlay_.ConnectForShot(0.4f, 2);
+        ws.elementOverlay_.SelectLoopForShot();
+        ws.elementOverlay_.ConnectForShot(0.4f, 2);
         return true;
     }
     if (panel == "edit-mesh-chamfer-vertex") {
@@ -475,8 +505,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Edge);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.SelectLoopForShot();
-        elementOverlay_.ChamferVertexForShot();
+        ws.elementOverlay_.SelectLoopForShot();
+        ws.elementOverlay_.ChamferVertexForShot();
         return true;
     }
     if (panel == "edit-mesh-chamfer") {
@@ -484,8 +514,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Edge);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.SelectLoopForShot();
-        elementOverlay_.ChamferForShot(2.0f);
+        ws.elementOverlay_.SelectLoopForShot();
+        ws.elementOverlay_.ChamferForShot(2.0f);
         return true;
     }
     if (panel == "edit-mesh-hinge-fast" || panel == "edit-mesh-hinge-fast-drop" ||
@@ -499,7 +529,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->Gizmo().tool = panel.rfind("edit-mesh-hinge", 0) == 0 ? edit::TransformTool::Rotate
                                                                         : edit::TransformTool::Scale;
         picks.Clear();
-        elementOverlay_.SelectLoopForShot();
+        ws.elementOverlay_.SelectLoopForShot();
         return true;
     }
     if (panel == "edit-mesh-hinge") {
@@ -509,8 +539,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Edge);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.SelectLoopForShot();
-        elementOverlay_.HingeForShot(45.0f);
+        ws.elementOverlay_.SelectLoopForShot();
+        ws.elementOverlay_.HingeForShot(45.0f);
         return true;
     }
     if (panel == "edit-mesh-extrude" || panel == "edit-mesh-extruded" || panel == "edit-mesh-extruded-rebuilt") {
@@ -520,8 +550,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Edge);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.SelectLoopForShot();
-        elementOverlay_.ExtrudeForShot(8.0f, panel == "edit-mesh-extruded"           ? 1
+        ws.elementOverlay_.SelectLoopForShot();
+        ws.elementOverlay_.ExtrudeForShot(8.0f, panel == "edit-mesh-extruded"           ? 1
                                              : panel == "edit-mesh-extruded-rebuilt" ? 2
                                                                                      : 0);
         return true;
@@ -533,8 +563,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Border);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.SelectLoopForShot();
-        elementOverlay_.SelectBorderRunForShot();
+        ws.elementOverlay_.SelectLoopForShot();
+        ws.elementOverlay_.SelectBorderRunForShot();
         return true;
     }
     if (panel == "edit-mesh-extrude-edge") {
@@ -545,8 +575,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Border);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.SelectLoopForShot();
-        elementOverlay_.ExtrudeEdgeForShot(6.0f);
+        ws.elementOverlay_.SelectLoopForShot();
+        ws.elementOverlay_.ExtrudeEdgeForShot(6.0f);
         return true;
     }
     if (panel == "edit-mesh-retopo") {
@@ -555,8 +585,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         // is `EditAfterSettleForShot`'s.
         session->SetLevel(edit::MeshLevel::Mesh);
         picks.Clear();
-        meshPanel_.SelectForShot({drawn.front()});
-        elementOverlay_.Retopologize();
+        SelectMeshesForShot(app, {drawn.front()});
+        ws.elementOverlay_.Retopologize();
         return true;
     }
     if (panel == "edit-mesh-toquads" || panel == "edit-mesh-quads") {
@@ -564,8 +594,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Polygon);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.SelectLoopForShot();
-        elementOverlay_.ToQuadsForShot(panel == "edit-mesh-quads");
+        ws.elementOverlay_.SelectLoopForShot();
+        ws.elementOverlay_.ToQuadsForShot(panel == "edit-mesh-quads");
         return true;
     }
     if (panel == "edit-mesh-lods-preview") {
@@ -575,8 +605,9 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         lods.generate = true;
         session->Commit(edit::SetLodExport(session->Document(), model, lods));
         std::vector<u32> biggest(drawn.begin(), drawn.begin() + std::min<usize>(drawn.size(), 3));
-        meshPanel_.SelectForShot(biggest);
-        meshPanel_.OpenLodsForShot();
+        SelectMeshesForShot(app, biggest);
+        ws.panel_.lodsShot_ = true;
+        ws.panel_.lodsScroll_ = true;
         app.Edit().SetLodPreview(2);
         return true;
     }
@@ -587,7 +618,7 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         lods.generate = true;
         session->Commit(edit::SetLodExport(session->Document(), model, lods));
         app.Edit().SetLodPreview(2);
-        viewportMenu_.HoldOpenForShot(ViewportMenu::Plate::Shading);
+        // The bar itself is the shell's, which holds the plate open.
         return true;
     }
     if (panel == "edit-mesh-lods") {
@@ -597,8 +628,9 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         lods.generate = true;
         session->Commit(edit::SetLodExport(session->Document(), model, lods));
         std::vector<u32> biggest(drawn.begin(), drawn.begin() + std::min<usize>(drawn.size(), 3));
-        meshPanel_.SelectForShot(biggest);
-        meshPanel_.OpenLodsForShot();
+        SelectMeshesForShot(app, biggest);
+        ws.panel_.lodsShot_ = true;
+        ws.panel_.lodsScroll_ = true;
         return true;
     }
     if (panel == "edit-mesh-merge") {
@@ -623,8 +655,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         }
         if (best.empty())
             return false;
-        meshPanel_.SelectForShot(best);
-        meshPanel_.OpenMergeForShot();
+        SelectMeshesForShot(app, best);
+        ws.panel_.mergeRequested_ = true;
         return true;
     }
 
@@ -635,8 +667,35 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
     }
     picks.Set(drawn.front());
     if (drawn.size() > 1)
-        meshOverlay_.HoverForShot(drawn[1]);
+        ws.meshOverlay_.HoverForShot(drawn[1]);
     return true;
+}
+
+// The mesh Create made during the settle: selected, so the form under the list
+// shows its material -- none -- and the actor rebuilt, because the shot ticks
+// dt = 0 and the auto-rebuild's timer never reaches its delay.
+bool shots::MeshShots::AfterSettle(const ShotHost& host, std::string_view panel) {
+    if (panel == "edit-mesh-retopo") {
+        // Unselected, so the shot shows the textures across the new quads.
+        ViewerApp& app = host.app;
+        if (edit::EditSession* session = app.Edit().Session())
+            session->MeshPicks().Clear();
+        app.Service().SetActiveScene(app.Documents().ActiveScene());
+        return app.Edit().Apply();
+    }
+    if (panel == "edit-mesh-created") {
+        ViewerApp& app = host.app;
+        edit::EditSession* session = app.Edit().Session();
+        if (!session)
+            return false;
+        const wem::Model& model = session->Document().models[session->ModelIndex()];
+        if (model.meshes.empty())
+            return false;
+        SelectMeshesForShot(app, {static_cast<u32>(model.meshes.size() - 1)});
+        app.Service().SetActiveScene(app.Documents().ActiveScene());
+        return app.Edit().Apply();
+    }
+    return false;
 }
 
 namespace shots {
@@ -802,7 +861,7 @@ constexpr ShotInstance kRows[] = {
 
 } // namespace
 
-const ShotScenario kMeshShots{"mesh", kRows};
+const ShotScenario kMeshShots{"mesh", kRows, &MeshShots::Open, &MeshShots::AfterSettle};
 
 } // namespace shots
 

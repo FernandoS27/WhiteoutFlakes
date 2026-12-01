@@ -26,8 +26,8 @@
 #include "ui/services/curve_editor.h"
 #include "ui/settings_window.h"
 #include "ui/themes_window.h"
-#include "ui/tvanim_window.h"
 #include "ui/ui_context.h"
+#include "ui/workspaces/animations/tvanim_window.h"
 
 #include <imgui.h>
 
@@ -187,6 +187,9 @@ void MenuBar::BuildFileItems() {
     if (ImGui::BeginMenu(i18n::tr("menu.file.commit"), caps.commitMdx || caps.commitM3)) {
         if (ImGui::MenuItem(i18n::tr("menu.file.commit_mdx"), nullptr, false, caps.commitMdx))
             exportDialogs_.CommitMdx();
+        // A map saved as a folder has no file for that dialog to pick.
+        if (ImGui::MenuItem(i18n::tr("menu.file.commit_mdx_folder"), nullptr, false, caps.commitMdx))
+            exportDialogs_.CommitMdxFolder();
         // Heroes has no map or mod to commit to (EDIT_MODE_SC2_PROFILE_PLAN.md
         // Q12): the row says where its model goes instead.
         const DocumentState& shown = app.Documents().ActiveState();

@@ -23,14 +23,14 @@
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
 #include "settings_ini.h"
-#include "ui/auto_camera.h"
 #include "ui/form_kit.h"
-#include "ui/portrait_overlay.h"
-#include "ui/services/mesh_overlay.h"
-#include "ui/skin_overlay.h"
 #include "ui/ui_context.h"
+#include "ui/ui_frame.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/workspaces/animations/auto_camera.h"
+#include "ui/workspaces/workshop/portrait/portrait_overlay.h"
+#include "ui/workspaces/workspace_ui.h"
 #include "whiteout/flakes/display.h"
 
 #include <imgui.h>
@@ -168,8 +168,7 @@ void ItemTip(const char* key) {
 
 } // namespace
 
-ViewportMenu::ViewportMenu(UiContext& ctx, MeshOverlay& meshOverlay, SkinOverlay& skinOverlay)
-    : ctx_(ctx), meshOverlay_(meshOverlay), skinOverlay_(skinOverlay), showViewCube_(LoadShowViewCube()) {}
+ViewportMenu::ViewportMenu(UiContext& ctx) : ctx_(ctx), showViewCube_(LoadShowViewCube()) {}
 
 ViewportMenu::Frame ViewportMenu::FrameNow() const {
     Frame frame;
@@ -298,7 +297,7 @@ bool ViewportMenu::PlateButton(const char* id, int icon, const char* text, bool 
     return clicked;
 }
 
-void ViewportMenu::Build() {
+void ViewportMenu::Build(UiFrame& ui) {
     // A borderless window of its own, as the view cube is, so hovering it takes
     // the mouse from the camera and the node editor the way a panel does.
     const ui::Rect view = ui::ViewportRect(ctx_.app);
@@ -314,7 +313,8 @@ void ViewportMenu::Build() {
     const bool visible = ImGui::Begin("##viewportlabelwindow", nullptr, kFlags);
     ImGui::PopStyleVar(2);
     if (visible) {
-        const Frame frame = FrameNow();
+        Frame frame = FrameNow();
+        frame.module = &ui.Module(frame.workspace);
         const f32 gap = ImGui::GetStyle().ItemInnerSpacing.x;
         // One plate's menu: opened by its click or held by a shot, and hung
         // under the plate. The anchor is read before anything else is
@@ -1002,11 +1002,8 @@ void ViewportMenu::ShowAllHidden(const Frame& frame) {
     }
     if (state.hiddenGeosets.empty())
         return;
-    if (frame.session && frame.workspace == Workspace::Mesh)
-        meshOverlay_.ShowAll();
-    else if (frame.session && frame.workspace == Workspace::Skin)
-        skinOverlay_.ShowAll();
-    else
+    // Mesh and Skin keep their own hidden set and show it themselves.
+    if (!frame.session || !frame.module || !frame.module->ShowAll())
         state.hiddenGeosets.clear();
 }
 

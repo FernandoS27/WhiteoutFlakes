@@ -1,16 +1,27 @@
-// ViewerUI's shot scenarios for the Profiles workspace.
+// The Profiles workspace's shot scenarios: a friend of its module.
 
-#include "ui/viewer_ui.h"
+#include "harness/shots/shot_host.h"
 #include "harness/shots/shot_table.h"
 
 #include "app/viewer_app.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/profile_edits.h"
+#include "ui/workspaces/profiles/profile_panel.h"
+#include "ui/workspaces/profiles/profiles_workspace.h"
 
 namespace whiteout::flakes {
 
 namespace wem = ::whiteout::models::wem;
+
+namespace shots {
+
+/// What ProfilesWorkspace names a friend.
+struct ProfilesShots {
+    static bool Open(const ShotHost& host, std::string_view panel);
+};
+
+} // namespace shots
 
 // The Profiles workspace. `edit-profiles` is the workspace as it opens and
 // `-add` holds the Add menu open. `-generic` adds Generic, derived from the
@@ -20,8 +31,10 @@ namespace wem = ::whiteout::models::wem;
 // deriving it first on a model without it, so the actor behind the panel is the
 // other file in the other render mode. `-deleted` deletes the Warcraft III
 // profile that is not active, on a model carrying both.
-bool ViewerUI::OpenProfilesForShot(std::string_view panel) {
-    ViewerApp& app = ctx_.app;
+bool shots::ProfilesShots::Open(const ShotHost& host, std::string_view panel) {
+    ViewerApp& app = host.app;
+    ProfilesWorkspace& workspace = static_cast<ProfilesWorkspace&>(host.Module(Workspace::Profiles));
+    ProfilePanel& profilePanel = workspace.panel_;
     if (!app.Edit().Enter())
         return false;
     app.Edit().SetWorkspace(Workspace::Profiles);
@@ -32,21 +45,21 @@ bool ViewerUI::OpenProfilesForShot(std::string_view panel) {
     if (panel == "edit-profiles")
         return true;
     if (panel == "edit-profiles-add") {
-        ribbon_.HoldPopupOpen("##profileadd");
+        workspace.shotPopup_ = "##profileadd";
         return true;
     }
     if (panel == "edit-profiles-cross") {
         const wem::ProfileId profile = wem::IsWc3(active) ? wem::ProfileId::Sc2 : wem::ProfileId::Wc3Reforged;
-        profilePanel_.Select(profile);
-        profilePanel_.RequestAdd(profile, active);
+        profilePanel.Select(profile);
+        profilePanel.RequestAdd(profile, active);
         return true;
     }
     if (panel == "edit-profiles-generic") {
-        profilePanel_.Select(wem::ProfileId::Generic);
+        profilePanel.Select(wem::ProfileId::Generic);
         return app.Edit().AddProfile(wem::ProfileId::Generic, active);
     }
     if (panel == "edit-profiles-generic-only") {
-        profilePanel_.Select(wem::ProfileId::Generic);
+        profilePanel.Select(wem::ProfileId::Generic);
         if (!session->Document().carries(wem::ProfileId::Generic) &&
             !app.Edit().AddProfile(wem::ProfileId::Generic, active))
             return false;
@@ -64,7 +77,7 @@ bool ViewerUI::OpenProfilesForShot(std::string_view panel) {
     if (panel == "edit-profiles-definitive") {
         const wem::ProfileId to = active == wem::ProfileId::Wc3Definitive ? wem::ProfileId::Wc3Reforged
                                                                           : wem::ProfileId::Wc3Definitive;
-        profilePanel_.Select(to);
+        profilePanel.Select(to);
         if (edit::CanConvertProfile(session->Document(), to) != edit::ProfileRefusal::None)
             return true;
         return app.Edit().ConvertProfile(to);
@@ -73,11 +86,11 @@ bool ViewerUI::OpenProfilesForShot(std::string_view panel) {
     if (panel == "edit-profiles-switch") {
         if (!session->Document().carries(other) && !app.Edit().AddProfile(other, active))
             return false;
-        profilePanel_.Select(other);
+        profilePanel.Select(other);
         return app.Edit().ActivateProfile(other);
     }
     if (panel == "edit-profiles-deleted") {
-        profilePanel_.Select(other);
+        profilePanel.Select(other);
         return app.Edit().RemoveProfile(other);
     }
     return false;
@@ -117,7 +130,7 @@ constexpr ShotInstance kRows[] = {
 
 } // namespace
 
-const ShotScenario kProfilesShots{"profiles", kRows};
+const ShotScenario kProfilesShots{"profiles", kRows, &ProfilesShots::Open};
 
 } // namespace shots
 

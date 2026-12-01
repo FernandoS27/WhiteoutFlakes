@@ -520,7 +520,8 @@ constexpr std::array kOptions = {
             return Fail(1, "Unknown cloth detail: " + v[0] + " (low, medium, high, ultra or full)\n");
         }},
     Option{"--commit-mdx", "", "s", Group::Conversion, "<map.w3x|.w3m|.w3n|.mpq>",
-        "write it as Warcraft III into an existing map, campaign or MPQ, list it in war3map.imp, and exit",
+        "write it as Warcraft III into an existing map (the file, or the folder it was saved as), campaign or MPQ, "
+        "list it in war3map.imp, and exit",
         ROW_PATH(convert.commitMdxArchive)},
     Option{"--commit-m3", "", "s", Group::Conversion, "<map.SC2Map|.SC2Mod|.mpq>",
         "write it as StarCraft II into an existing map, mod or MPQ and exit", ROW_PATH(convert.commitM3Archive)},

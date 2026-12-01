@@ -93,7 +93,7 @@ public:
 
     /// The camera steered in place of the active scene's — the Effects
     /// stage's (EDIT_MODE_EFFECTS_DESIGN.md §3.2), or Auto Animate Camera's
-    /// stand-in for the model camera (ui/auto_camera.h) — or null. Published
+    /// stand-in for the model camera (ui/workspaces/animations/auto_camera.h) — or null. Published
     /// per frame; a model camera preset locks only the document's camera.
     void SetViewCamera(renderer::Camera* camera) {
         viewCamera_ = camera;

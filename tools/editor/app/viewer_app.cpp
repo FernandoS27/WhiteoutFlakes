@@ -2,7 +2,6 @@
 
 #if defined(__APPLE__)
 #include "app/mac_app.h"
-#include "settings_ini.h"
 #endif
 #include "app/orbit_camera_input.h"
 #include "app/platform_window.h"
@@ -21,6 +20,7 @@
 #include "io/load_task.h"
 #include "session/storage_session.h"
 #include "settings/setting_descriptors.h"
+#include "settings_ini.h"
 #include "io/file_content_provider.h"
 #if WDX_HAVE_MCP
 #include "mcp/mcp_host.h"

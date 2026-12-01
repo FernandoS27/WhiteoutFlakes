@@ -2,10 +2,9 @@
 
 namespace whiteout::flakes {
 
-UvWorkspace::UvWorkspace(UiContext& ctx, ElementOverlay& elements, MeshOverlay& meshes, MaterialPanel& materials)
-    : WorkspaceUi(Workspace::Uv), overlay_(ctx, elements, meshes), window_(ctx, overlay_),
-      panel_(ctx, overlay_, materials), wheel_(ctx, overlay_, window_, panel_), ribbon_(ctx, overlay_, panel_, window_),
-      meshes_(meshes) {}
+UvWorkspace::UvWorkspace(UiContext& ctx, ElementOverlay& elements, MeshOverlay& meshes)
+    : WorkspaceUi(Workspace::Uv), overlay_(ctx, elements, meshes), window_(ctx, overlay_), panel_(ctx, overlay_),
+      wheel_(ctx, overlay_, window_, panel_), ribbon_(ctx, overlay_, panel_, window_), meshes_(meshes) {}
 
 void UvWorkspace::Ribbon(UiFrame&) {
     ribbon_.Build();

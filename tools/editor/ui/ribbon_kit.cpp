@@ -6,6 +6,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <vector>
 
 namespace whiteout::flakes::ribbon_kit {
 
@@ -26,6 +27,14 @@ f32 RowLabelWidth(const char* const* keys, i32 count) {
     for (i32 i = 0; i < count; ++i)
         w = std::max(w, ImGui::CalcTextSize(i18n::tr(keys[i])).x);
     return w + ImGui::GetStyle().ItemSpacing.x;
+}
+
+f32 ColumnWidth(const char* const* keys, i32 count) {
+    std::vector<const char*> labels;
+    labels.reserve(static_cast<usize>(count));
+    for (i32 i = 0; i < count; ++i)
+        labels.push_back(i18n::tr(keys[i]));
+    return ui::RibbonSmallButtonWidth(labels.data(), count);
 }
 
 ui::RibbonPress Pressed(bool first, const char* id, ui::Icon icon, bool enabled, bool active, bool menu) {

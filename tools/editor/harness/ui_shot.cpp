@@ -5,7 +5,9 @@
 #include "harness/key_map_check.h"
 #include "harness/shots/shot_host.h"
 #include "harness/shots/shot_table.h"
+#include "harness/shots/shots_nodes.h"
 #include "harness/shots/shots_physics.h"
+#include "harness/shots/shots_skin.h"
 #include "harness/workspace_tour_check.h"
 #include "io/load_task.h"
 #include "renderer/render_pipeline.h"
@@ -595,14 +597,14 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     // And whether the Skin workspace's pose strip fits: its last control's
     // right edge against the strip's width.
     if (options.panel.rfind("edit-skin", 0) == 0) {
-        const auto [right, width] = app.Ui().PoseStripFitForShot();
+        const auto [right, width] = shots::SkinShots::PoseStripFit(app.Ui().Shots());
         std::printf("[uishot] strip: last control right = %.0f of %.0f\n", static_cast<double>(right),
                     static_cast<double>(width));
     }
     // Where the selection stands, so a drag is read back by position rather
     // than by a look (EDIT_MODE_SC2_PROFILE_PLAN.md G-S3b).
     if (options.panel.rfind("edit-anim", 0) == 0 || options.panel.rfind("edit-nodes", 0) == 0)
-        if (const auto at = app.Ui().SelectionScreenForShot())
+        if (const auto at = shots::NodesShots::SelectionScreen(app.Ui().Shots()))
             std::printf("[uishot] selection: %s at %.1f %.1f\n", at->first.c_str(), static_cast<double>(at->second.x),
                         static_cast<double>(at->second.y));
     std::printf("[uishot] %s: %dx%d after %d frame(s) -> %s\n", options.panel.c_str(), w, h,

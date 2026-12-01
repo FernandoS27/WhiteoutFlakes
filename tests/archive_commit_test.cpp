@@ -78,6 +78,32 @@ fs::path MakeMap(const fs::path& dir, const char* name, const std::vector<u8>& i
     return path;
 }
 
+/// The same map as the World Editor saves it as a folder: the files loose, the
+/// import folder in a spelling of its own.
+fs::path MakeFolderMap(const fs::path& dir, const char* name, const std::vector<u8>& importList) {
+    const fs::path map = dir / name;
+    WriteAll(map / "war3map.j", Bytes("function main takes nothing returns nothing\nendfunction\n"));
+    WriteAll(map / "War3MapImported" / "OLD.blp", Bytes("old texture"));
+    if (!importList.empty())
+        WriteAll(map / "war3map.imp", importList);
+    return map;
+}
+
+/// Every file under @p root by its path from it, lower-cased: what a disk
+/// calls a file an archive already named differs by case from one to the next.
+std::map<std::string, std::vector<u8>> Snapshot(const fs::path& root) {
+    std::map<std::string, std::vector<u8>> out;
+    for (const fs::directory_entry& entry : fs::recursive_directory_iterator(root)) {
+        if (!entry.is_regular_file())
+            continue;
+        std::string key = entry.path().lexically_relative(root).generic_string();
+        for (char& c : key)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        out[key] = ReadAll(entry.path());
+    }
+    return out;
+}
+
 ImportList OneImport(u8 flag, const std::string& path) {
     ImportList list;
     list.entries.push_back({flag, path});
@@ -395,6 +421,115 @@ TEST_CASE("A commit that cannot finish leaves the archive as it was", "[commit]"
     WriteAll(dir.path / "not-an-archive.w3x", Bytes("plain text"));
     request.archive = dir.path / "not-an-archive.w3x";
     CHECK_FALSE(CommitToArchive(request).ok);
+}
+
+TEST_CASE("A commit into a map saved as a folder replaces, adds and lists its files", "[commit][folder]") {
+    TempDir dir("whiteout_commit_folder");
+    const fs::path map =
+        MakeFolderMap(dir.path, "test.w3x", WriteImportList(OneImport(21, "war3mapImported\\old.blp")));
+    CHECK(CommitModelPath(map, ArchiveKind::Wc3Map, CommitGame::Warcraft3, "Footman", {}) ==
+          "war3mapImported\\Footman.mdx");
+
+    CommitRequest request;
+    request.archive = map;
+    request.kind = ArchiveKind::Wc3Map;
+    request.files = Stage(dir.path / "stage", "war3mapImported\\Units\\Footman.mdx");
+    const CommitReport report = CommitToArchive(request);
+    INFO(report.error);
+    REQUIRE(report.ok);
+    CHECK(report.added ==
+          std::vector<std::string>{"war3mapImported\\Units\\Footman.mdx", "war3mapImported\\Footman_fx\\dust.pkb"});
+    CHECK(report.replaced == std::vector<std::string>{"war3mapImported\\old.blp"});
+    CHECK(report.imported == 2);
+    CHECK_FALSE(report.importListCreated);
+
+    // Loose, at the archive's paths, inside the import folder the map already
+    // had and over the file it held: five files, none left beside its place.
+    const std::map<std::string, std::vector<u8>> files = Snapshot(map);
+    REQUIRE(files.size() == 5);
+    CHECK(files.at("war3mapimported/units/footman.mdx") == Bytes("MDLX model"));
+    CHECK(files.at("war3mapimported/old.blp") == Bytes("new texture"));
+    CHECK(files.at("war3mapimported/footman_fx/dust.pkb") == Bytes("popcorn"));
+    CHECK(files.contains("war3map.j"));
+
+    const std::optional<ImportList> list = ParseImportList(files.at("war3map.imp"));
+    REQUIRE(list.has_value());
+    REQUIRE(list->entries.size() == 3);
+    CHECK(list->entries[1].path == "war3mapImported\\Units\\Footman.mdx");
+    CHECK(list->entries[1].flag == kImportFullPathReforged);
+    CHECK(list->entries[2].path == "war3mapImported\\Footman_fx\\dust.pkb");
+
+    // A second commit of that model defaults to where the folder holds it.
+    CHECK(CommitModelPath(map, ArchiveKind::Wc3Map, CommitGame::Warcraft3, "footman", {}) ==
+          "War3MapImported\\Units\\Footman.mdx");
+    const CommitReport again = CommitToArchive(request);
+    REQUIRE(again.ok);
+    CHECK(again.added.empty());
+    CHECK(again.replaced.size() == 3);
+    CHECK(again.imported == 0);
+    CHECK(Snapshot(map).size() == 5);
+}
+
+TEST_CASE("A folder without an import list gets one; a StarCraft II folder has none", "[commit][folder]") {
+    TempDir dir("whiteout_commit_folder_kinds");
+    const fs::path map = MakeFolderMap(dir.path, "plain.w3m", {});
+    CommitRequest request;
+    request.archive = map;
+    request.kind = ArchiveKind::Wc3Map;
+    request.files = Stage(dir.path / "stage", "war3mapImported\\Footman.mdx");
+    const CommitReport report = CommitToArchive(request);
+    INFO(report.error);
+    REQUIRE(report.ok);
+    CHECK(report.importListCreated);
+    CHECK(report.imported == 3);
+    const std::optional<ImportList> list = ParseImportList(ReadAll(map / "war3map.imp"));
+    REQUIRE(list.has_value());
+    CHECK(list->entries.size() == 3);
+
+    const fs::path sc2 = dir.path / "test.SC2Map";
+    WriteAll(sc2 / "MapInfo", Bytes("map info"));
+    request.archive = sc2;
+    request.kind = ArchiveKind::Sc2Map;
+    request.files = Stage(dir.path / "stage2", "Assets\\Footman.m3");
+    const CommitReport sc2Report = CommitToArchive(request);
+    INFO(sc2Report.error);
+    REQUIRE(sc2Report.ok);
+    CHECK(sc2Report.imported == 0);
+    CHECK_FALSE(fs::exists(sc2 / "war3map.imp"));
+    CHECK(ReadAll(sc2 / "Assets" / "Footman.m3") == Bytes("MDLX model"));
+    CHECK(CommitModelPath(sc2, ArchiveKind::Sc2Map, CommitGame::StarCraft2, "footman", {}) == "Assets\\Footman.m3");
+}
+
+TEST_CASE("A folder commit that cannot finish leaves the folder as it was", "[commit][folder]") {
+    TempDir dir("whiteout_commit_folder_refused");
+    // An import list cut short, as in an archive: nothing is written past it.
+    const fs::path broken = MakeFolderMap(dir.path, "broken.w3m", std::vector<u8>{1, 0, 0, 0, 9, 0, 0, 0, 21, 'a'});
+    CommitRequest request;
+    request.archive = broken;
+    request.kind = ArchiveKind::Wc3Map;
+    request.files = Stage(dir.path / "stage", "war3mapImported\\Footman.mdx");
+    std::map<std::string, std::vector<u8>> before = Snapshot(broken);
+    CommitReport report = CommitToArchive(request);
+    CHECK_FALSE(report.ok);
+    CHECK_FALSE(report.partial);
+    CHECK(report.error.find("war3map.imp") != std::string::npos);
+    CHECK(Snapshot(broken) == before);
+
+    // A file standing where the import folder has to be: the first write
+    // fails, and what was written beside its place is taken away again.
+    const fs::path blocked = dir.path / "blocked.w3x";
+    WriteAll(blocked / "war3map.j", Bytes("script"));
+    WriteAll(blocked / "Sounds" / "a.wav", Bytes("sound"));
+    WriteAll(blocked / "war3mapImported", Bytes("not a folder"));
+    request.archive = blocked;
+    request.files = {{dir.path / "stage" / "Footman.mdx", "Sounds\\Footman.mdx"},
+                     {dir.path / "stage" / "war3mapImported" / "old.blp", "war3mapImported\\old.blp"}};
+    before = Snapshot(blocked);
+    report = CommitToArchive(request);
+    CHECK_FALSE(report.ok);
+    CHECK_FALSE(report.partial);
+    CHECK(report.error.find("could not write") != std::string::npos);
+    CHECK(Snapshot(blocked) == before);
 }
 
 TEST_CASE("An exported model lands in the map beside the files it names", "[commit][export]") {

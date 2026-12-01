@@ -1,0 +1,82 @@
+// The Preview workspace's shot scenarios: the Look group's popups, over the
+// model as the viewer shows it outside Edit Mode. A friend of its module.
+
+#include "harness/shots/shot_host.h"
+#include "harness/shots/shot_table.h"
+
+#include "app/viewer_app.h"
+#include "features/d3_wardrobe.h"
+#include "features/game_features.h"
+#include "features/wow_appearance.h"
+#include "ui/workspaces/preview/preview_workspace.h"
+
+namespace whiteout::flakes {
+
+namespace shots {
+
+/// What PreviewWorkspace names a friend.
+struct PreviewShots {
+    static bool Open(const ShotHost& host, std::string_view panel);
+};
+
+} // namespace shots
+
+// The Look group's Warcraft III rows, which the viewport menu held before
+// (VIEWPORT_MENU_REDESIGN.md §9.1); Diablo III's Equip, World of Warcraft's
+// Customize and a world map object's doodad sets, where the model has them.
+bool shots::PreviewShots::Open(const ShotHost& host, std::string_view panel) {
+    ViewerApp& app = host.app;
+    PreviewWorkspace& workspace = static_cast<PreviewWorkspace&>(host.Module(Workspace::Preview));
+    if (panel == "wc3-look") {
+        workspace.shotPopup_ = "##wc3look";
+        return true;
+    }
+    if (panel == "d3-equip") {
+        workspace.shotPopup_ = "##d3equip";
+        const D3Wardrobe* d3 = app.Features().D3();
+        return d3 && !d3->CharacterSlots().empty();
+    }
+    if (panel == "wow-customize") {
+        workspace.shotPopup_ = "##customize";
+        const WowAppearance* wow = app.Features().Wow();
+        return wow && !wow->CharacterOptions().empty();
+    }
+    if (panel == "wmo-doodads") {
+        workspace.shotPopup_ = "##doodads";
+        const WowAppearance* wow = app.Features().Wow();
+        return wow && !wow->DoodadSets().empty();
+    }
+    return false;
+}
+
+namespace shots {
+
+namespace {
+
+// The shots this file takes, as scripts/ui-shots.ps1 runs them (shot_table.h).
+constexpr ShotInstance kRows[] = {
+    {.name = "wc3-look"},
+
+    // Diablo III's Equip, from the install's storage: at 1280 the Look group
+    // it sits in has folded, and a folded group's popup is not drawn.
+    {.name = "d3-equip",
+     .args = "--ui-shot-width 1600",
+     .model = "Base/Appearance/Barbarian_Male.app"},
+
+    // World of Warcraft's, from the install's storage through the settings' listfile:
+    // a character's Customize, and an inn with two doodad sets or more.
+    {.name = "wow-customize",
+     .args = "--ui-shot-width 1920",
+     .model = "character/human/male/humanmale_hd.m2"},
+    {.name = "wmo-doodads",
+     .args = "--ui-shot-width 1920",
+     .model = "world/wmo/azeroth/buildings/goldshireinn/goldshireinn.wmo"},
+};
+
+} // namespace
+
+const ShotScenario kPreviewShots{"preview", kRows, &PreviewShots::Open};
+
+} // namespace shots
+
+} // namespace whiteout::flakes

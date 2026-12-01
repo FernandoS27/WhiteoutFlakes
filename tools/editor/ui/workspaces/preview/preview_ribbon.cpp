@@ -1,0 +1,262 @@
+// The Preview workspace's Look group: the team colour and the lighting, and
+// each game's own look -- Warcraft III's pipeline, art and tileset, a World of
+// Warcraft model's skin, customization and doodad sets, a Diablo III
+// character's equipment.
+
+#include "ui/workspaces/preview/preview_workspace.h"
+
+#include "app/viewer_app.h"
+#include "color_pack.h"
+#include "documents/document_loader.h"
+#include "documents/document_manager.h"
+#include "documents/model_formats.h"
+#include "documents/playback_controller.h"
+#include "features/d3_wardrobe.h"
+#include "features/game_features.h"
+#include "features/wow_appearance.h"
+#include "imgui_ribbon.h"
+#include "localization.h"
+#include "renderer/assets/replaceable_texture_manager.h"
+#include "renderer/model/model_instance.h"
+#include "renderer/render_service.h"
+#include "ui/ribbon_kit.h"
+#include "ui/ui_metrics.h"
+#include "ui/widgets.h"
+#include "whiteout/flakes/util/replaceable_paths.h"
+
+#include <imgui.h>
+
+#include <array>
+#include <cstdio>
+#include <optional>
+#include <string>
+
+namespace whiteout::flakes {
+
+namespace {
+
+constexpr std::array<const char*, 3> kLightingKeys = {"lighting.ingame", "lighting.glue", "lighting.dynamic"};
+
+using ribbon_kit::RowLabelWidth;
+using ribbon_kit::Tip;
+
+} // namespace
+
+void PreviewWorkspace::Ribbon(UiFrame&) {
+    auto& settings = ctx_.app.Service().Settings();
+    WowAppearance* wow = ctx_.app.Features().Wow();
+    const bool hasSkins = wow && !wow->SkinNames().empty();
+    static constexpr std::array<const char*, 3> kRowKeys = {"toolbar.team", "toolbar.lighting", "toolbar.skin"};
+
+    ui::RibbonGroup(i18n::tr("ribbon.group.look"), ui::Icon::Person, [&] {
+        ui::BeginRibbonRows(hasSkins ? 3 : 2, RowLabelWidth(kRowKeys.data(), static_cast<i32>(kRowKeys.size())));
+
+        renderer::model::Actor* focus = ctx_.app.Playback().FocusActor();
+        // Red when nothing is loaded, which is what a fresh actor wears.
+        tools::Rgb8 team = tools::UnpackBgr(focus ? focus->teamColor : 0x000000FFu);
+        ui::RibbonRow(i18n::tr("toolbar.team"));
+        if (ui::ColorEditRgb8("##team", team, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel) && focus)
+            focus->SetTeamColor(team.r, team.g, team.b);
+
+        i32 lighting = static_cast<i32>(settings.GetLightingMode());
+        ui::RibbonRow(i18n::tr("toolbar.lighting"));
+        ImGui::SetNextItemWidth(ui::kLightingComboWidth);
+        if (ui::KeyCombo("##lighting", lighting, kLightingKeys)) {
+            settings.SetLightingMode(static_cast<LightingMode>(lighting));
+            ctx_.MarkSettingsDirty();
+        }
+
+        if (hasSkins)
+            BuildWowControls(*wow);
+
+        ui::EndRibbonRows();
+
+        // ---- Character customisation ----
+        // A dozen options behind one button rather than a dozen combos: a character
+        // offers skin, face, hair, beard, eyes and more, and no strip has room for
+        // that.
+        if (wow && !wow->CharacterOptions().empty()) {
+            const auto options = wow->CharacterOptions();
+            const bool openCustomize =
+                ui::RibbonButton("##customizebtn", ui::Icon::Person, i18n::tr("toolbar.customize"));
+            const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
+            if (openCustomize)
+                ImGui::OpenPopup("##customize");
+            if (ShotHolds("##customize"))
+                ImGui::OpenPopup("##customize", ImGuiPopupFlags_NoReopen);
+            ui::SetNextPopupUnder(anchor);
+            if (ImGui::BeginPopup("##customize")) {
+                for (const auto& opt : options) {
+                    if (opt.choiceCount == 0)
+                        continue;
+                    char label[128];
+                    std::snprintf(label, sizeof(label), "%s##opt%u", opt.name.c_str(), opt.optionId);
+                    i32 sel = static_cast<i32>(opt.selected);
+                    ImGui::SetNextItemWidth(ui::kCustomizeSliderWidth);
+                    // Mostly unnamed — a skin swatch has a colour, not a name — so
+                    // the choices are numbered rather than labelled.
+                    if (ImGui::SliderInt(label, &sel, 0, static_cast<i32>(opt.choiceCount) - 1))
+                        wow->SetCharacterChoice(opt.optionId, static_cast<u32>(sel));
+                }
+                ImGui::EndPopup();
+            }
+        }
+        if (wow)
+            BuildWmoDoodadSets(*wow);
+        BuildD3Equip();
+        BuildWc3Look();
+    });
+}
+
+// Warcraft III's own look: which pipeline draws it, which of the game's three
+// art overlays its files resolve through, and the tileset its replaceable
+// textures wear. For a Warcraft III model, as Skin is for a WoW one and Equip
+// for a Diablo III one; with nothing open they are what the next file opens as.
+void PreviewWorkspace::BuildWc3Look() {
+    ViewerApp& app = ctx_.app;
+    const DocumentState& state = app.Documents().ActiveState();
+    const std::filesystem::path& path = state.modelPath;
+    // Another game's model is drawn by its own profile and reads none of this.
+    const bool foreign = !path.empty() && !state.edit &&
+                         (IsModelKind(path, ModelKind::ForeignModel) || IsModelKind(path, ModelKind::D3Actor));
+    if (foreign)
+        return;
+    const bool open = ui::RibbonButton("##wc3lookbtn", ui::Icon::Settings, i18n::tr("toolbar.wc3"));
+    const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
+    if (open)
+        ImGui::OpenPopup("##wc3look");
+    if (ShotHolds("##wc3look"))
+        ImGui::OpenPopup("##wc3look", ImGuiPopupFlags_NoReopen);
+    Tip("toolbar.wc3.tip");
+    ui::SetNextPopupUnder(anchor);
+    if (!ImGui::BeginPopup("##wc3look"))
+        return;
+    ImGui::PushItemFlag(ImGuiItemFlags_AutoClosePopups, false);
+    // Both reload the file, which an edit session's buffer is not: there the
+    // session's profile decides the pipeline.
+    const bool editing = state.mode == ViewerMode::Edit;
+    ImGui::BeginDisabled(editing);
+    // "Reforged Graphics": the HD pipeline for every model.
+    bool reforged = app.Loader().ForceHd();
+    if (ImGui::MenuItem(i18n::tr("menu.view.reforged"), nullptr, &reforged)) {
+        app.Loader().SetForceHd(reforged);
+        ctx_.MarkSettingsDirty();
+    }
+    // Which of Warcraft III's three CASC overlays a read resolves through.
+    // Separate from the render mode because 3.0.0 made them separate questions:
+    // Reforged and Definitive are different files drawn the same way. "Follow
+    // Render Mode" is the pre-3.0.0 behaviour (SD ⇒ Classic, HD ⇒ Reforged), and
+    // a storage browse still overrides it per model.
+    ImGui::SeparatorText(i18n::tr("menu.view.art_tier"));
+    struct ArtTierChoice {
+        const char* key;
+        std::optional<Wc3ArtTier> tier;
+    };
+    static const ArtTierChoice kArtTiers[] = {
+        {"menu.view.art_tier_auto", std::nullopt},
+        {"menu.view.art_tier_classic", Wc3ArtTier::Classic},
+        {"menu.view.art_tier_reforged", Wc3ArtTier::Reforged},
+        {"menu.view.art_tier_definitive", Wc3ArtTier::Definitive},
+    };
+    const std::optional<Wc3ArtTier> tier = app.Service().Settings().GetArtTier();
+    for (const ArtTierChoice& choice : kArtTiers)
+        if (ImGui::MenuItem(i18n::tr(choice.key), nullptr, tier == choice.tier) && tier != choice.tier) {
+            app.Loader().SetArtTier(choice.tier);
+            ctx_.MarkSettingsDirty();
+        }
+    ImGui::EndDisabled();
+    if (editing && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", i18n::tr("toolbar.wc3.editing"));
+    // The tileset reloads nothing, so it stays live while editing.
+    if (ImGui::BeginMenu(i18n::tr("menu.view.tileset"))) {
+        const i32 count = static_cast<i32>(io::Tileset::Count);
+        const i32 current = static_cast<i32>(io::GetCurrentTileset());
+        for (i32 i = 0; i < count; ++i)
+            if (ImGui::MenuItem(io::TilesetName(static_cast<io::Tileset>(i)), nullptr, i == current)) {
+                app.Service().Replaceables().SetTileset(static_cast<io::Tileset>(i));
+                ctx_.MarkSettingsDirty();
+            }
+        ImGui::EndMenu();
+    }
+    ImGui::PopItemFlag();
+    ImGui::EndPopup();
+}
+
+// A world map object's furniture comes in MODS sets that the placement turns
+// on; set 0 is always there. Absent for every other model.
+void PreviewWorkspace::BuildWmoDoodadSets(WowAppearance& wow) {
+    const auto sets = wow.DoodadSets();
+    if (sets.empty())
+        return;
+    const bool open = ui::RibbonButton("##doodadsbtn", ui::Icon::Cube, i18n::tr("toolbar.doodads"));
+    const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
+    if (open)
+        ImGui::OpenPopup("##doodads");
+    if (ShotHolds("##doodads"))
+        ImGui::OpenPopup("##doodads", ImGuiPopupFlags_NoReopen);
+    Tip("toolbar.doodads.tip");
+    ui::SetNextPopupUnder(anchor);
+    if (ImGui::BeginPopup("##doodads")) {
+        for (u32 i = 0; i < static_cast<u32>(sets.size()); ++i) {
+            ImGui::PushID(static_cast<i32>(i));
+            bool on = sets[i].active;
+            ImGui::BeginDisabled(i == 0);
+            const std::string label = sets[i].name.empty() ? std::string("##set") : sets[i].name;
+            if (ImGui::Checkbox(label.c_str(), &on))
+                wow.SetDoodadSetActive(i, on);
+            ImGui::EndDisabled();
+            ImGui::PopID();
+        }
+        ImGui::EndPopup();
+    }
+}
+
+// A creature model leaves its skin blank for the game to fill; this is which
+// fill. Absent for every other model, which is most of them.
+void PreviewWorkspace::BuildWowControls(WowAppearance& wow) {
+    const auto skins = wow.SkinNames();
+    const u32 sel = wow.Skin() % static_cast<u32>(skins.size());
+    ui::RibbonRow(i18n::tr("toolbar.skin"));
+    ImGui::SetNextItemWidth(ui::kSkinComboWidth);
+    if (ImGui::BeginCombo("##skin", skins[sel].c_str())) {
+        for (u32 i = 0; i < static_cast<u32>(skins.size()); ++i) {
+            const bool isSel = (i == sel);
+            if (ImGui::Selectable(skins[i].c_str(), isSel))
+                wow.SetSkin(i);
+            if (isSel)
+                ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+    }
+}
+
+// The Diablo III half of the same idea, and the opposite problem: a `.m2`
+// character leaves its geosets blank for the game to fill, while a `.app` ships
+// every armour variant at once for the game to pick between. Absent for every
+// model that is not a player character.
+void PreviewWorkspace::BuildD3Equip() {
+    D3Wardrobe* d3 = ctx_.app.Features().D3();
+    if (!d3)
+        return;
+    const auto slots = d3->CharacterSlots();
+    if (slots.empty())
+        return;
+    // The registry build starts as soon as a character is on screen, so it runs
+    // while the user is still looking at the model and the popup usually opens
+    // ready instead of onto its progress bar.
+    d3->EnsureItemRegistry();
+    const bool openEquip = ui::RibbonButton("##equipbtn", ui::Icon::Person, i18n::tr("toolbar.equip"));
+    const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
+    if (openEquip)
+        ImGui::OpenPopup("##d3equip");
+    if (ShotHolds("##d3equip"))
+        ImGui::OpenPopup("##d3equip", ImGuiPopupFlags_NoReopen);
+    Tip("toolbar.equip.tip");
+    ui::SetNextPopupUnder(anchor);
+    if (ImGui::BeginPopup("##d3equip")) {
+        d3Equip_.Build(*d3, slots);
+        ImGui::EndPopup();
+    }
+}
+
+} // namespace whiteout::flakes

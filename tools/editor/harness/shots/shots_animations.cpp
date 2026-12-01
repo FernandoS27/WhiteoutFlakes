@@ -1,7 +1,9 @@
-// ViewerUI's shot scenarios for the Animations workspace's tools: the TVAnim
-// Editor and the Curve Editor.
+// The Animations workspace's shot scenarios, with its tools': the TVAnim Editor
+// and the Curve Editor. A friend of its module and of the timeline.
 
-#include "ui/viewer_ui.h"
+#include "harness/shots/shot_host.h"
+#include "edit/auto_ik.h"
+#include "edit/transform_options.h"
 #include "harness/shots/shot_table.h"
 #include "harness/shots/shots_common.h"
 
@@ -13,13 +15,23 @@
 #include "edit/material_edits.h"
 #include "edit/node_commands.h"
 #include "edit/node_filter.h"
+#include "edit/texture_sets.h"
 #include "edit/timeline_state.h"
 #include "edit/tvanim_state.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "ui/services/animation_manager.h"
+#include "ui/services/create_key_dialog.h"
+#include "ui/services/curve_editor.h"
 #include "ui/services/curve_tree.h"
 #include "ui/services/curve_window.h"
+#include "ui/services/key_properties.h"
+#include "ui/services/node_wheel.h"
+#include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
+#include "ui/workspaces/animations/animation_timeline.h"
+#include "ui/workspaces/animations/animations_workspace.h"
+#include "ui/workspaces/animations/tvanim_window.h"
 
 #include <imgui.h>
 #include <whiteout/models/wem/anim/rests.h>
@@ -34,6 +46,42 @@ namespace whiteout::flakes {
 
 namespace wem = ::whiteout::models::wem;
 using shots::ConstrainForShot;
+
+namespace shots {
+
+/// What AnimationsWorkspace and its timeline name a friend.
+struct AnimationsShots {
+    static bool Open(const ShotHost& host, std::string_view panel);
+
+private:
+    /// The workspace's own, with the Curve Editor's on it.
+    static bool Animations(const ShotHost& host, std::string_view panel);
+    /// The TVAnim Editor's (EDIT_MODE_TVANIM_PLAN.md TV2).
+    static bool TvAnim(const ShotHost& host, std::string_view panel);
+    /// The `edit-curves*` shots: @p stand is the clip on the timeline and @p best
+    /// the node with the most transform keys in it.
+    static bool Curves(const ShotHost& host, std::string_view panel, u32 stand, u32 best);
+    /// The `edit-anim-keys` shot (§14, A7): the first half's columns selected,
+    /// and the timeline's context menu held open on the first of them.
+    static void OpenKeys(AnimationTimeline& bar);
+};
+
+} // namespace shots
+
+namespace {
+
+AnimationsWorkspace& AnimationsOf(const shots::ShotHost& host) {
+    return static_cast<AnimationsWorkspace&>(host.Module(Workspace::Animations));
+}
+
+} // namespace
+
+// The TVAnim Editor's names, then the rest of the workspace's.
+bool shots::AnimationsShots::Open(const ShotHost& host, std::string_view panel) {
+    if (panel.rfind("edit-tvanim", 0) == 0)
+        return TvAnim(host, panel);
+    return Animations(host, panel);
+}
 
 // The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md §14, A7): the
 // model in its Stand at 40 % and at 0 — two POSES, not two labels, because a
@@ -56,8 +104,9 @@ using shots::ConstrainForShot;
 // translation's first three keys selected with their handles (made Hermite
 // when they are not); `edit-curves-normalized` the first light's intensity
 // and colour together, normalized.
-std::optional<bool> ViewerUI::OpenAnimationsForShot(std::string_view panel) {
-    ViewerApp& app = ctx_.app;
+bool shots::AnimationsShots::Animations(const ShotHost& host, std::string_view panel) {
+    ViewerApp& app = host.app;
+    AnimationsWorkspace& ws = AnimationsOf(host);
     const bool curves = panel == "edit-curves-track" || panel == "edit-curves-rest" || panel == "edit-curves" ||
                         panel == "edit-curves-normalized" || panel == "edit-curves-filters" ||
                         panel == "edit-curves-visibility" || panel == "edit-curves-visibility-multi" ||
@@ -136,7 +185,7 @@ std::optional<bool> ViewerUI::OpenAnimationsForShot(std::string_view panel) {
             return true;
         }
         if (panel == "edit-anim-dialog") {
-            animationManager_.OpenForShot(stand);
+            ws.animationManager_.OpenForShot(stand);
             return true;
         }
         if (panel == "edit-anim-dialog-multi") {
@@ -146,11 +195,11 @@ std::optional<bool> ViewerUI::OpenAnimationsForShot(std::string_view panel) {
                 if (c != stand && picks.size() < 2)
                     picks.push_back(c);
             picks.push_back(stand);
-            animationManager_.PickForShot(std::move(picks), edit::DurationMode::Repeat);
+            ws.animationManager_.PickForShot(std::move(picks), edit::DurationMode::Repeat);
             return true;
         }
         if (panel == "edit-anim-new") {
-            animationManager_.OpenNewForShot();
+            ws.animationManager_.OpenNewForShot();
             return true;
         }
         if (panel == "edit-anim" || panel == "edit-anim-move" || trail) {
@@ -197,8 +246,8 @@ std::optional<bool> ViewerUI::OpenAnimationsForShot(std::string_view panel) {
                 const std::optional<edit::TrackRow> row = edit::EventTrack(document, model, event);
                 if (!row)
                     return false;
-                curveEditor_.OpenTrack(*row);
-                if (CurveWindow* window = curveEditor_.TrackWindow(row->target))
+                ws.curveEditor_.OpenTrack(*row);
+                if (CurveWindow* window = ws.curveEditor_.TrackWindow(row->target))
                     window->AddForShot();
             }
             return true;
@@ -239,7 +288,7 @@ std::optional<bool> ViewerUI::OpenAnimationsForShot(std::string_view panel) {
             edit::SetGhostPoses(session->View(), 1);
         }
         if (curves)
-            return OpenCurvesForShot(panel, stand, best);
+            return Curves(host, panel, stand, best);
         // Auto IK live under Move (EDIT_MODE_AUTO_IK_DESIGN.md §4), on the
         // first leg's End (`-reach`), its knee (`-swivel`) or the Body
         // (`-body`), for `--ui-shot-drag` from that node's marker and
@@ -267,14 +316,14 @@ std::optional<bool> ViewerUI::OpenAnimationsForShot(std::string_view panel) {
         if (panel == "edit-anim-createkey") {
             if (best == wem::kInvalidNode)
                 return false;
-            createKey_.OpenForShot();
+            ws.createKey_.OpenForShot();
             return true;
         }
         // And Multicopy Keys, its list ticked.
         if (panel == "edit-anim-multicopy") {
             if (best == wem::kInvalidNode)
                 return false;
-            createKey_.OpenManyForShot();
+            ws.createKey_.OpenManyForShot();
             return true;
         }
         // §11.2: Ring A in this workspace, with the slot Copy holds in Nodes
@@ -282,7 +331,7 @@ std::optional<bool> ViewerUI::OpenAnimationsForShot(std::string_view panel) {
         if (panel == "edit-anim-wheel-pose") {
             if (best == wem::kInvalidNode)
                 return false;
-            nodeWheel_.HoldOpenForShot(NodeWheel::ShotSubmenu::Pose);
+            ws.nodeWheel_.HoldOpenForShot(NodeWheel::ShotSubmenu::Pose);
             return true;
         }
         if (panel == "edit-anim-frames") {
@@ -293,12 +342,12 @@ std::optional<bool> ViewerUI::OpenAnimationsForShot(std::string_view panel) {
             return best != wem::kInvalidNode;
         }
         if (panel == "edit-anim-keys") {
-            animationTimeline_.OpenKeysForShot();
+            OpenKeys(ws.timeline_);
             return best != wem::kInvalidNode;
         }
         if (panel == "edit-anim-fold") {
             // Wants `--ui-shot-width` narrow enough that the row has folded.
-            animationTimeline_.HoldMoreForShot();
+            ws.timeline_.shotHoldMore_ = true;
             return best != wem::kInvalidNode;
         }
         if (panel == "edit-anim-keyprops") {
@@ -323,12 +372,12 @@ std::optional<bool> ViewerUI::OpenAnimationsForShot(std::string_view panel) {
             const std::vector<u32> times = edit::KeyTimes(session->Document(), stand, channel);
             if (times.size() < 2)
                 return false;
-            keyProperties_.Open({channel, times[1]});
+            ws.keyProperties_.Open({channel, times[1]});
             return true;
         }
         return true;
     }
-    return std::nullopt;
+    return false;
 }
 
 // The TVAnim Editor (EDIT_MODE_TVANIM_PLAN.md TV2), at 40 % of Stand on the
@@ -339,8 +388,9 @@ std::optional<bool> ViewerUI::OpenAnimationsForShot(std::string_view panel) {
 // group's drop-down held open, which at 1280 is the one it shares with Tools.
 // `-loop` is the first layer whose texture animation runs on a global loop, on
 // that loop's own timeline at its last frame, or at WDX_ANIM_MS.
-bool ViewerUI::OpenTvAnimForShot(std::string_view panel) {
-    ViewerApp& app = ctx_.app;
+bool shots::AnimationsShots::TvAnim(const ShotHost& host, std::string_view panel) {
+    ViewerApp& app = host.app;
+    AnimationsWorkspace& ws = AnimationsOf(host);
     if (!app.Edit().Enter())
         return false;
     app.Edit().SetWorkspace(Workspace::Animations);
@@ -366,9 +416,9 @@ bool ViewerUI::OpenTvAnimForShot(std::string_view panel) {
                     app.Edit().SetTimelineClip(static_cast<u32>(owner - document.clips.data()));
                     app.Edit().SeekTimeline(at && *at ? static_cast<u32>(std::max(std::atoi(at), 0))
                                                       : edit::ClipMs(*owner));
-                    ctx_.OpenTvAnim(s, layer.ordinal);
+                    ws.ctx_.OpenTvAnim(s, layer.ordinal);
                     session->State<edit::TvAnimState>().gizmo = edit::TvGizmoMode::All;
-                    tvAnimWindow_.Frame();
+                    ws.tvAnim_.Frame();
                     return true;
                 }
             }
@@ -406,17 +456,18 @@ bool ViewerUI::OpenTvAnimForShot(std::string_view panel) {
     const bool ribbon = panel == "edit-tvanim-ribbon";
     if (panel != "edit-tvanim-empty" && !ribbon && !has)
         session->Commit(edit::AddTextureAnimation(document, model, session->Profile(), slot, ordinal));
-    ctx_.OpenTvAnim(slot, ordinal);
+    ws.ctx_.OpenTvAnim(slot, ordinal);
     session->State<edit::TvAnimState>().gizmo =
         panel == "edit-tvanim-turned" ? edit::TvGizmoMode::Rotate : edit::TvGizmoMode::All;
-    tvAnimWindow_.Frame();
+    ws.tvAnim_.Frame();
     if (ribbon)
         ui::HoldGroupOpen(i18n::tr("ribbon.group.animation"));
     return panel == "edit-tvanim" || panel == "edit-tvanim-turned" || panel == "edit-tvanim-empty" || ribbon;
 }
 
-bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {
-    ViewerApp& app = ctx_.app;
+bool shots::AnimationsShots::Curves(const ShotHost& host, std::string_view panel, u32 stand, u32 best) {
+    ViewerApp& app = host.app;
+    AnimationsWorkspace& ws = AnimationsOf(host);
     edit::EditSession* session = app.Edit().Session();
     if (!session)
         return false;
@@ -442,12 +493,12 @@ bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {
         if (!channel)
             return false;
         const edit::TrackRow row = edit::RowOfChannel(document, model, *channel);
-        curveEditor_.OpenTrack(row);
-        CurveWindow* window = curveEditor_.TrackWindow(row.target);
+        ws.curveEditor_.OpenTrack(row);
+        CurveWindow* window = ws.curveEditor_.TrackWindow(row.target);
         if (!window)
             return false;
         window->SelectForShot(row.target, 1, 1);
-        keyProperties_.Open({channel->id, edit::KeyTimes(document, stand, channel->id)[1]});
+        ws.keyProperties_.Open({channel->id, edit::KeyTimes(document, stand, channel->id)[1]});
         return true;
     }
 
@@ -461,8 +512,8 @@ bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {
             if (keys(channel) == 0)
                 continue;
             const edit::TrackRow row = edit::RowOfChannel(document, model, *channel);
-            curveEditor_.OpenTrack(row);
-            CurveWindow* window = curveEditor_.TrackWindow(row.target);
+            ws.curveEditor_.OpenTrack(row);
+            CurveWindow* window = ws.curveEditor_.TrackWindow(row.target);
             if (!window)
                 return false;
             window->ClearForShot(row);
@@ -494,7 +545,7 @@ bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {
             look(n);
         if (!rest)
             return false;
-        curveEditor_.OpenTrack(*rest);
+        ws.curveEditor_.OpenTrack(*rest);
         // And a track on a global loop's clock, where the model keys one.
         for (const u32 loop : edit::ListTimelineClips(document, model).globalLoops) {
             for (const wem::SubTrackContainer& container : document.clips[loop].containers) {
@@ -504,8 +555,8 @@ bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {
                         continue;
                     // Under the first, so both can be seen.
                     const edit::TrackRow row = edit::RowOfChannel(document, model, *channel);
-                    curveEditor_.OpenTrack(row);
-                    if (CurveWindow* window = curveEditor_.TrackWindow(row.target))
+                    ws.curveEditor_.OpenTrack(row);
+                    if (CurveWindow* window = ws.curveEditor_.TrackWindow(row.target))
                         window->PlaceForShot(ImVec2(ui::kCurveTrackWindowWidth * 0.55f,
                                                     ui::kCurveTrackWindowHeight + ImGui::GetFrameHeight() * 2.0f));
                     return true;
@@ -519,8 +570,8 @@ bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {
     // listing rotations alone and leaving helpers out, so a helper with a bone
     // under it is listed dimmed.
     if (panel == "edit-curves-filters") {
-        curveEditor_.OpenTool({}, false);
-        CurveWindow* tool = curveEditor_.ToolWindow();
+        ws.curveEditor_.OpenTool({}, false);
+        CurveWindow* tool = ws.curveEditor_.ToolWindow();
         if (!tool)
             return false;
         tool->Tree()->SetFollowSelection(false);
@@ -570,8 +621,8 @@ bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {
             return false;
         app.Edit().SetTimelineClip(clip);
         const edit::TrackRow row = edit::RowOfChannel(document, model, *channel);
-        curveEditor_.OpenTrack(row);
-        CurveWindow* window = curveEditor_.TrackWindow(row.target);
+        ws.curveEditor_.OpenTrack(row);
+        CurveWindow* window = ws.curveEditor_.TrackWindow(row.target);
         if (!window)
             return false;
         const wem::SubTrack* track = edit::FindSubTrack(document.clips[clip], channel->id);
@@ -593,8 +644,8 @@ bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {
                 if (row.target.channel != wem::Channel::Visibility ||
                     keys(edit::FindChannel(document.models[model], row.target)) < count)
                     continue;
-                curveEditor_.OpenTrack(row);
-                CurveWindow* window = curveEditor_.TrackWindow(row.target);
+                ws.curveEditor_.OpenTrack(row);
+                CurveWindow* window = ws.curveEditor_.TrackWindow(row.target);
                 if (!window)
                     return false;
                 if (panel == "edit-curves-default")
@@ -619,8 +670,8 @@ bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {
         if (controller != edit::Controller::Hermite && controller != edit::Controller::Bezier &&
             !session->Commit(edit::SetController(document, model, channel->id, edit::Controller::Hermite)))
             return false;
-        curveEditor_.OpenTool({}, true);
-        CurveWindow* tool = curveEditor_.ToolWindow();
+        ws.curveEditor_.OpenTool({}, true);
+        CurveWindow* tool = ws.curveEditor_.ToolWindow();
         if (!tool)
             return false;
         const wem::Node& node = session->Nodes()->nodes[best];
@@ -669,14 +720,38 @@ bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {
             session->Commit(edit::DiffClips(document, model, capture));
         }
         session->Selection().Set(n);
-        curveEditor_.OpenTool(rows);
-        CurveWindow* tool = curveEditor_.ToolWindow();
+        ws.curveEditor_.OpenTool(rows);
+        CurveWindow* tool = ws.curveEditor_.ToolWindow();
         if (!tool)
             return false;
         tool->SetNormalize(true);
         return true;
     }
     return false;
+}
+
+// AnimationTimeline::OpenKeysForShot's, behind the friend.
+void shots::AnimationsShots::OpenKeys(AnimationTimeline& bar) {
+    edit::EditSession* session = bar.ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    edit::TimelineState& timeline = session->Timeline();
+    const std::vector<u32>& nodes = session->Selection().Nodes();
+    const std::vector<edit::TrackColumn> columns = bar.ColumnsNow(*session);
+    if (columns.empty())
+        return;
+    std::vector<u32> firstHalf;
+    for (usize c = 0; c < std::max<usize>(1, columns.size() / 2); ++c)
+        firstHalf.push_back(columns[c].ms);
+    timeline.keys = bar.KeysIn(*session, firstHalf);
+    // Chosen on this node selection: the first frame must not clear it.
+    bar.watchedSession_ = session;
+    bar.watchedNodes_ = nodes;
+    bar.watchedFilter_ = timeline.filter;
+    bar.menuOnColumn_ = true;
+    bar.menuMs_ = firstHalf.front();
+    bar.openMenu_ = true;
+    bar.shotHoldMenu_ = true;
 }
 
 namespace shots {
@@ -785,7 +860,7 @@ constexpr ShotInstance kRows[] = {
 
 } // namespace
 
-const ShotScenario kAnimationsShots{"animations", kRows};
+const ShotScenario kAnimationsShots{"animations", kRows, &AnimationsShots::Open};
 
 } // namespace shots
 

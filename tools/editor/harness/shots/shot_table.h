@@ -61,6 +61,7 @@ extern const ShotScenario kUvShots;
 extern const ShotScenario kAnimationsShots;
 extern const ShotScenario kNormalsShots;
 extern const ShotScenario kWorkshopShots;
+extern const ShotScenario kPreviewShots;
 
 /// Every scenario, in the order the shell tries them.
 std::span<const ShotScenario* const> ShotScenarios();

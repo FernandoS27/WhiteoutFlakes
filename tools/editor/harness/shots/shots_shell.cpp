@@ -16,7 +16,6 @@
 #include "edit/timeline_state.h"
 #include "features/game_features.h"
 #include "features/sc2_animation_files.h"
-#include "features/wow_appearance.h"
 #include "imgui_window_chrome.h"
 #include "renderer/render_service.h"
 #include "ui/hotkeys.h"
@@ -121,15 +120,6 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     // to hold open, not a menu.
     if (panel == "menu-file") {
         ribbon_.HoldPopupOpen("##file");
-        return true;
-    }
-    // New on a StarCraft model's Materials: the menu of the Art Tools' kinds.
-    if (panel == "edit-materials-new") {
-        if (!app.Edit().Enter())
-            return false;
-        app.Edit().SetWorkspace(Workspace::Materials);
-        materialPanel_.SelectTabForShot(0);
-        ribbon_.HoldPopupOpen("##materialnew");
         return true;
     }
     // Edit Model's question: how the conversion optimizes, asked as it runs.
@@ -310,133 +300,39 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         exportWindow_.Open(app.Playback().ActiveSequence());
         return true;
     }
-    // The Look group's Warcraft III rows, which the viewport menu held before
-    // (VIEWPORT_MENU_REDESIGN.md §9.1).
-    if (panel == "wc3-look") {
-        ribbon_.HoldPopupOpen("##wc3look");
-        return true;
-    }
-    if (panel == "d3-equip") {
-        ribbon_.HoldPopupOpen("##d3equip");
-        const D3Wardrobe* d3 = app.Features().D3();
-        return d3 && !d3->CharacterSlots().empty();
-    }
-    if (panel == "wow-customize") {
-        ribbon_.HoldPopupOpen("##customize");
-        const WowAppearance* wow = app.Features().Wow();
-        return wow && !wow->CharacterOptions().empty();
-    }
-    if (panel == "wmo-doodads") {
-        ribbon_.HoldPopupOpen("##doodads");
-        const WowAppearance* wow = app.Features().Wow();
-        return wow && !wow->DoodadSets().empty();
-    }
-    if (const std::optional<bool> took = OpenNodesForShot(panel))
+    // A workspace's listed names, where the first of their blocks stood.
+    if (const std::optional<bool> took = shots::OpenListed(Shots(), panel)) {
+        // The side buttons' bars a workspace's shot holds open are the shell's:
+        // Back's in Nodes (the gizmo's spaces) and at Mesh's Polygon level, and
+        // Forward's there; so is the view's bar, its Shading plate on the LOD row
+        // over the ladder Mesh's shot made.
+        if (*took && (panel == "edit-nodes-switch-space" || panel == "edit-mesh-switch-levels" ||
+                      panel == "edit-mesh-switch-tools"))
+            switchBar_.HoldOpenForShot(panel != "edit-mesh-switch-tools");
+        if (*took && panel == "edit-mesh-lod-bar")
+            viewportMenu_.HoldOpenForShot(ViewportMenu::Plate::Shading);
         return *took;
-    if (const std::optional<bool> took = OpenMaterialsForShot(panel))
-        return *took;
-    if (panel == "edit-mesh" || panel == "edit-mesh-hd" || panel == "edit-mesh-wire" ||
-        panel == "edit-mesh-multi" || panel == "edit-mesh-hidden" || panel == "edit-mesh-merge" ||
-        panel == "edit-mesh-mask" || panel == "edit-mesh-mask-off" || panel == "edit-mesh-material-profile" ||
-        panel == "edit-mesh-lods" || panel == "edit-mesh-vertex" || panel == "edit-mesh-edge" ||
-        panel == "edit-mesh-border" || panel == "edit-mesh-polygon" || panel == "edit-mesh-move" ||
-        panel == "edit-mesh-moved" || panel == "edit-mesh-weld" || panel == "edit-mesh-toquads" ||
-        panel == "edit-mesh-moved-twice" || panel == "edit-mesh-moved-twice-rebuilt" ||
-        panel == "edit-mesh-quads" || panel == "edit-mesh-retopo" || panel == "edit-mesh-lods-preview" ||
-        panel == "edit-mesh-lod-bar" ||
-        panel == "edit-mesh-extrude" || panel == "edit-mesh-extrude-edge" ||
-        panel == "edit-mesh-extruded" || panel == "edit-mesh-extruded-rebuilt" ||
-        panel == "edit-mesh-edge-border" ||
-        panel == "edit-mesh-extrude-fast" || panel == "edit-mesh-extrude-fast-drop" ||
-        panel == "edit-mesh-hinge" ||
-        panel == "edit-mesh-hinge-fast" || panel == "edit-mesh-hinge-fast-drop" ||
-        panel == "edit-mesh-inset-fast" || panel == "edit-mesh-inset-fast-drop" ||
-        panel == "edit-mesh-chamfer" || panel == "edit-mesh-chamfer-vertex" ||
-        panel == "edit-mesh-connect" || panel == "edit-mesh-slice" ||
-        panel == "edit-mesh-weld-ring" || panel == "edit-mesh-divide" ||
-        panel == "edit-mesh-primitive" || panel == "edit-mesh-mirror" ||
-        panel == "edit-mesh-planar" || panel == "edit-mesh-dissolve" ||
-        panel == "edit-mesh-bridge" || panel == "edit-mesh-shell" ||
-        panel == "edit-mesh-create-place" || panel == "edit-mesh-create-base" ||
-        panel == "edit-mesh-create-mesh" || panel == "edit-mesh-created" ||
-        panel == "edit-mesh-gizmo" || panel == "edit-mesh-delete" ||
-        panel == "edit-mesh-lattice" || panel == "edit-mesh-lattice-mesh" ||
-        panel == "edit-mesh-mirror-tool" || panel == "edit-mesh-mirrored" ||
-        panel == "edit-mesh-space" ||
-        panel == "edit-mesh-step-pick" ||
-        panel == "edit-mesh-hold" ||
-        panel == "edit-mesh-step-aim" ||
-        panel == "edit-mesh-switch-tools" || panel == "edit-mesh-switch-levels" ||
-        panel == "edit-mesh-wheel" || panel == "edit-mesh-wheel-edge" ||
-        panel == "edit-mesh-wheel-level" ||
-        panel == "edit-mesh-wheel-select" || panel == "edit-mesh-wheel-planar" || panel == "edit-mesh-wheel-view" ||
-        panel == "edit-mesh-create" || panel == "edit-mesh-posed" || panel == "edit-mesh-see-through")
-        return OpenMeshForShot(panel);
-    // The Skin workspace (EDIT_MODE_SKIN_DESIGN.md §17, S8).
-    if (panel.rfind("edit-skin", 0) == 0)
-        return OpenSkinForShot(panel);
-    if (panel.rfind("edit-profiles", 0) == 0)
-        return OpenProfilesForShot(panel);
-    if (const std::optional<bool> took = shots::OpenListed({ctx_.app, workspaces_}, panel))
-        return *took;
-    if (panel.rfind("edit-tvanim", 0) == 0)
-        return OpenTvAnimForShot(panel);
-    if (panel.rfind("edit-workshop", 0) == 0)
-        return OpenWorkshopForShot(panel);
+    }
     if (panel.rfind("edit-layout", 0) == 0)
         return OpenLayoutForShot(panel);
-    if (const std::optional<bool> took = OpenAnimationsForShot(panel))
-        return *took;
     if (panel == "dialog-wem")
         return openDialog_.OpenForShot();
     return exportDialogs_.OpenForShot(panel);
 }
 
 bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {
-    if (panel == "edit-nodes-repose-free-move" || panel == "edit-nodes-repose-apply" ||
-        panel == "edit-nodes-repose-clip")
-        return ReposeAfterSettleForShot(panel);
-    // Soft Body's view of Simulate (`WDX_SOFT_SIMULATE`): the recording
-    // finished, its soft pass with it, and the playhead at `WDX_SOFT_MS`.
-    if (panel == "edit-workshop-soft-fx" && std::getenv("WDX_SOFT_SIMULATE") != nullptr) {
-        EditService& editor = ctx_.app.Edit();
-        editor.WaitSimulateForShot();
-        if (const char* ms = std::getenv("WDX_SOFT_MS"))
-            editor.SeekSimulate(static_cast<i32>(std::strtol(ms, nullptr, 10)));
-        return true;
-    }
-    // The Soft Body tool's run over its clip is found on a worker: the frame
-    // shot is one that has it.
-    if (panel.rfind("edit-workshop-soft", 0) == 0) {
-        // *Make the lumps real bones* bakes first, on the worker.
-        if (const char* bones = std::getenv("WDX_SOFT_BONES"); bones != nullptr && *bones != 0)
-            ctx_.app.Edit().WaitBakeForShot();
-        ctx_.app.Edit().WaitSoftToolForShot();
-        return true;
-    }
-    if (panel.rfind("edit-skin", 0) == 0)
-        return EditSkinAfterSettleForShot(panel);
-    if (const std::optional<bool> took = shots::AfterSettleListed({ctx_.app, workspaces_}, panel)) {
+    if (const std::optional<bool> took = shots::AfterSettleListed(Shots(), panel)) {
         // -curves: the Curve Editor, the shell's, on the effect once its
         // scenario has given the stage its animation.
         if (panel == "edit-effects-curves")
             curveEditor_.OpenTool({}, true);
         return *took;
     }
-    // The mesh Create made during the settle: selected, so the form under the
-    // list shows its material -- none -- and the actor rebuilt, because the
-    // shot ticks dt = 0 and the auto-rebuild's timer never reaches its delay.
-    // `edit-new-mesh` is the same half, over a model that came from New rather
-    // than from a file: the mesh has to be there and the rebuild has to draw it.
-    if (panel == "edit-mesh-retopo") {
-        // Unselected, so the shot shows the textures across the new quads.
-        ViewerApp& app = ctx_.app;
-        if (edit::EditSession* session = app.Edit().Session())
-            session->MeshPicks().Clear();
-        app.Service().SetActiveScene(app.Documents().ActiveScene());
-        return app.Edit().Apply();
-    }
-    if (panel == "edit-mesh-created" || panel == "edit-new-mesh") {
+    // `edit-new-mesh`: the mesh Create made during the settle, over a model that
+    // came from New rather than from a file, selected and the actor rebuilt, as
+    // Mesh's `edit-mesh-created` does: the mesh has to be there and the rebuild
+    // has to draw it, which the shot's dt = 0 never waits for.
+    if (panel == "edit-new-mesh") {
         ViewerApp& app = ctx_.app;
         edit::EditSession* session = app.Edit().Session();
         if (!session)
@@ -444,7 +340,7 @@ bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {
         const wem::Model& model = session->Document().models[session->ModelIndex()];
         if (model.meshes.empty())
             return false;
-        meshPanel_.SelectForShot({static_cast<u32>(model.meshes.size() - 1)});
+        shots::SelectMeshesForShot(app, {static_cast<u32>(model.meshes.size() - 1)});
         app.Service().SetActiveScene(app.Documents().ActiveScene());
         return app.Edit().Apply();
     }
@@ -466,11 +362,6 @@ constexpr ShotInstance kRows[] = {
     {.name = "edit-new-mesh"},
     {.name = "edit-new-sc2-mesh"},
 
-    // The StarCraft II forms: New's kinds; a material and a MAT_ layer slot
-    // (specular) named; a fresnel written into the diffuse layer; and a
-    // displacement and a composite made through New.
-    {.name = "edit-materials-new", .model = "$SC2/marinetychus.m3"},
-
     // The layout: a panel dragged, floating, minimized; a window maximized; the rail reordered.
     {.name = "edit-layout-wide"},
     {.name = "edit-layout-floating"},
@@ -490,8 +381,8 @@ constexpr ShotInstance kRows[] = {
 
     // The viewport bar (VIEWPORT_MENU_REDESIGN.md): its three plates over Preview
     // and their two submenus; each edit workspace's Shading and Show, which are
-    // that workspace's own rows; the eye off; and what left the bar -- the Look
-    // group's Warcraft III rows, a camera made from the view.
+    // that workspace's own rows; the eye off; and what left the bar -- a camera
+    // made from the view (the Look group's Warcraft III rows are Preview's).
     {.name = "viewport-view"},
     {.name = "viewport-shading"},
     {.name = "viewport-show"},
@@ -523,7 +414,6 @@ constexpr ShotInstance kRows[] = {
     {.name = "edit-nodes-eye"},
     {.name = "edit-skin-eye"},
     {.name = "edit-view-camera"},
-    {.name = "wc3-look"},
     {.name = "dialog-commit-mdx"},
     {.name = "dialog-commit-m3"},
 
@@ -561,21 +451,6 @@ constexpr ShotInstance kRows[] = {
 
     // The Animation window attaches files to a StarCraft II model alone.
     {.name = "animation", .model = "$SC2/marinetychus.m3"},
-
-    // Diablo III's Equip, from the install's storage: at 1280 the Look group
-    // it sits in has folded, and a folded group's popup is not drawn.
-    {.name = "d3-equip",
-     .args = "--ui-shot-width 1600",
-     .model = "Base/Appearance/Barbarian_Male.app"},
-
-    // World of Warcraft's, from the install's storage through the settings' listfile:
-    // a character's Customize, and an inn with two doodad sets or more.
-    {.name = "wow-customize",
-     .args = "--ui-shot-width 1920",
-     .model = "character/human/male/humanmale_hd.m2"},
-    {.name = "wmo-doodads",
-     .args = "--ui-shot-width 1920",
-     .model = "world/wmo/azeroth/buildings/goldshireinn/goldshireinn.wmo"},
 
     // The export and save dialogs, each on the target it writes; a .wem offers
     // both Warcraft III generations, and its open asks which profile.

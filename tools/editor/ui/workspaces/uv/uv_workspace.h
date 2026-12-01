@@ -14,7 +14,6 @@
 namespace whiteout::flakes {
 
 class ElementOverlay;
-class MaterialPanel;
 class MeshOverlay;
 namespace shots {
 struct UvShots;
@@ -22,9 +21,8 @@ struct UvShots;
 
 class UvWorkspace final : public WorkspaceUi {
 public:
-    /// Its view runs on the element views; its panel holds the Materials
-    /// workspace's for a set's image (§10).
-    UvWorkspace(UiContext& ctx, ElementOverlay& elements, MeshOverlay& meshes, MaterialPanel& materials);
+    /// Its view runs on the element views (§10).
+    UvWorkspace(UiContext& ctx, ElementOverlay& elements, MeshOverlay& meshes);
 
     bool Keys(const ShortcutFrame& keys) override;
     void Ribbon(UiFrame& frame) override;

@@ -26,6 +26,8 @@
 #include "ui/tab_bar.h"
 #include "ui/ui_layout.h"
 #include "ui/workspaces/effects/effects_workspace.h"
+#include "ui/workspaces/workshop/portrait/portrait_overlay.h"
+#include "ui/workspaces/workshop/workshop_workspace.h"
 
 #include <imgui.h>
 
@@ -56,6 +58,12 @@ void ViewOf(Workspace workspace, ViewFrame& view) {
         module.View(view);
     else
         module.StandDown(view.ui);
+}
+
+/// The Portrait Maker, which the view cube and the settings file read, asked of
+/// the Workshop's module by its type until W2e.
+const PortraitOverlay& PortraitOf(UiFrame& frame) {
+    return static_cast<const WorkshopWorkspace&>(frame.Module(Workspace::Workshop)).Portrait();
 }
 
 } // namespace
@@ -140,36 +148,42 @@ void ViewerUI::BuildPanels(UiFrame& frame) {
     // Right after the ribbon, per §11: the inspector's claim on the mouse has to
     // be established before the node overlay hit-tests.
     nodeInspector_.Build();
-    materialPanel_.Build();
-    meshPanel_.Build();
-    skinPanel_.Build();
+    // Asked whether or not Materials is up: on leaving it, its panel puts down
+    // a rename, a pick and its hover where it is built.
+    frame.Module(Workspace::Materials).Panels(frame);
+    // Asked whether or not Mesh is up: on leaving it, its panel ends a gesture
+    // and drops what it was asked where it is built.
+    frame.Module(Workspace::Mesh).Panels(frame);
+    PanelsOf(Workspace::Skin, frame);
     PanelsOf(Workspace::Uv, frame);
     PanelsOf(Workspace::Normals, frame);
-    poseStrip_.Build();
     transformBar_.Build();
-    profilePanel_.Build();
+    PanelsOf(Workspace::Profiles, frame);
     // Asked whether or not Physics is up, as UV's window is: Simulate's strip
     // puts back a drag left in flight where it is built.
     frame.Module(Workspace::Physics).Panels(frame);
-    workshopPanel_.Build();
+    // Asked whether or not the Workshop is up: Anim Layers' and Soft Body's
+    // strips put down a drag left in flight where they are built.
+    frame.Module(Workspace::Workshop).Panels(frame);
     PanelsOf(Workspace::Effects, frame);
-    animationPanel_.Build();
-    animationTimeline_.Build();
-    layerStrip_.Build();
-    softStrip_.Build();
+    // Asked whether or not Animations is up: its panel drops a gesture and its
+    // timeline puts back a key move left in flight where they are built.
+    frame.Module(Workspace::Animations).Panels(frame);
 }
 
 void ViewerUI::BuildViewBar(UiFrame& frame) {
     frame.Resolve();
     ViewerApp& app = frame.app;
-    viewportMenu_.Build();
+    viewportMenu_.Build(frame);
     // The cube turns the free camera, so it goes while the view is a model
     // camera's: a click would move a view nobody is looking through.
-    if (viewportMenu_.ShowViewCube() && !app.Playback().ActiveCameraPreset() && !portraitOverlay_.Driving())
+    if (viewportMenu_.ShowViewCube() && !app.Playback().ActiveCameraPreset() && !PortraitOf(frame).Driving())
         BuildViewCube();
     // After the timeline and the bar, which move the playhead and pick the
     // camera, and before every overlay that reads the view it poses.
-    autoCamera_.Build();
+    // Asked whether or not Animations is up: Auto Camera settles a move and
+    // lets the model camera go where it is built.
+    frame.Module(Workspace::Animations).SteerCamera(frame);
 }
 
 void ViewerUI::BuildWindows(UiFrame& frame) {
@@ -183,8 +197,9 @@ void ViewerUI::BuildWindows(UiFrame& frame) {
     aboutWindow_.Build();
     animationWindow_.Build();
     animationManager_.Build();
-    // The Scene Merger's options float over the view, which stays usable.
-    sceneMergeWindow_.Build();
+    // Asked whether or not the Workshop is up: the Scene Merger's options
+    // stay open while their plan is.
+    frame.Module(Workspace::Workshop).Windows(frame);
     // The curve windows float over the view as Key Properties does, which a
     // double-click in them opens (§3.3, §11.3).
     curveEditor_.Build();
@@ -192,8 +207,10 @@ void ViewerUI::BuildWindows(UiFrame& frame) {
     // Asked whether or not UV is up: its window ends a drag left in flight
     // where it is built.
     frame.Module(Workspace::Uv).Windows(frame);
-    // The TVAnim Editor takes its place in the Animations workspace.
-    tvAnimWindow_.Build();
+    // The TVAnim Editor takes its place in the Animations workspace. Asked
+    // whether or not Animations is up: it takes the requests raised for it
+    // elsewhere and puts back a drag where it is built.
+    frame.Module(Workspace::Animations).Windows(frame);
     nodeList_.Build();
     // Asked whether or not Physics is up: its list closes itself where it is built.
     frame.Module(Workspace::Physics).Windows(frame);
@@ -330,28 +347,19 @@ void ViewerUI::BuildViews(ViewFrame& viewFrame) {
     // stand down outside their own workspaces.
     ViewOf(Workspace::Uv, viewFrame);
     ViewOf(Workspace::Normals, viewFrame);
-    // Last in the Mesh workspace's right-button queue, for the node wheel's
-    // reason: it reads the element overlay's own claims on the button -- an open
-    // preview, an armed click mode -- this frame rather than a frame late.
-    meshWheel_.Build();
-    // And after it, for the same reason: the skin overlay writes element states
-    // and the weight view (EDIT_MODE_SKIN_DESIGN.md §2.6).
-    skinOverlay_.Build();
+    // The Mesh workspace's wheel, after the element views' claims on the
+    // button; then the Skin workspace's view, which writes element states and
+    // the weight view, and its wheel. Skin's is asked whether or not it is up:
+    // its overlay ends a gesture, asks its question and stands down where it
+    // is built.
+    ViewOf(Workspace::Mesh, viewFrame);
+    uiFrame.Module(Workspace::Skin).View(viewFrame);
     // The Physics workspace's view, its wheel and its status line.
     ViewOf(Workspace::Physics, viewFrame);
-    // The Workshop's Scene Merger, alone in its workspace.
-    sceneMergeOverlay_.Build();
-    // And its Portrait Maker, which takes the camera the frame renders with.
-    portraitOverlay_.Build();
-    fractureOverlay_.Build();
-    // The Extents tool's boxes.
-    extentsOverlay_.Build();
-    // The Pose Stages tool's test ground and aim point.
-    stagePreviewOverlay_.Build();
-    softOverlay_.Build();
-    // Last in the Skin workspace's right-button queue, as the node wheel is in
-    // Nodes: it reads the overlay's stroke, radial and New Part this frame.
-    skinWheel_.Build();
+    // The Workshop's tools' overlays, last. Asked whether or not it is up:
+    // each puts down what it held where it is built, and Pose Stages' test
+    // ground is drawn in every workspace while it is on.
+    uiFrame.Module(Workspace::Workshop).View(viewFrame);
 }
 
 void ViewerUI::BuildModals(UiFrame& frame) {
@@ -371,7 +379,7 @@ void ViewerUI::FinishFrame(UiFrame& frame) {
     KeepEditState();
     if (ctx_.settingsDirty) {
         SaveSettingsIni(app.Service(), app.Playback().LoopNonLooping(), app.Loader().ForceHd(),
-                        i18n::languageCode(i18n::Localizer::instance().current()), portraitOverlay_.Held(),
+                        i18n::languageCode(i18n::Localizer::instance().current()), PortraitOf(frame).Held(),
                         ViewKeys::Callers);
         // What each workspace's view shows: the states, never what the
         // renderer was last told, which is one workspace's and what it holds.

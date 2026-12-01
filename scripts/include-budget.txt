@@ -14,7 +14,7 @@
 #      anim_tween and dope_rows.cpp (EDIT_MODE_ANIMATION_NEXT_PLAN.md)
 #   E  the StarCraft II events' objects, edit/sc2_events.cpp
 #   S  the pose stages reading IK goals: edit/commands/pose_stage_commands.cpp,
-#      ui/pose_stage_editor.cpp, ui/animation_panel.cpp, ui/services/node_overlay.cpp
+#      ui/workspaces/workshop/pose_stages/pose_stage_editor.cpp, ui/workspaces/animations/animation_panel.cpp, ui/services/node_overlay.cpp
 
 # ---- What the four hubs may include ---------------------------------------------
 # Each names what it hands on and includes only what it holds by value. A new
@@ -38,7 +38,7 @@ forbid tools/editor/edit/edit_document.h  externals/WhiteoutLib/include/whiteout
 # 164: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), and one source already past the line before it.
 # 165: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 166: Create's StarCraft emitters, committed with their material and end point by create_commit.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S5).
-# 167: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
+# 167: the test ground and aim marker, ui/workspaces/workshop/pose_stages/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
 # 168: the StarCraft half of the effect overlay, ui/workspaces/effects/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
 # 169: the StarCraft effects form tables, edit/sc2_effect_fields.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X1).
 # 170: the StarCraft II trail on the Effects stage, ui/workspaces/effects/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
@@ -47,7 +47,7 @@ forbid tools/editor/edit/edit_document.h  externals/WhiteoutLib/include/whiteout
 # 174: X5's Look, ui/workspaces/effects/effect_overlay_look_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X5).
 # 175: X6's Life and flipbook panes, ui/workspaces/effects/effect_life_panel.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
 # 176: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
-# 177: the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
+# 177: the Workshop's Reduce Bones panel, ui/workspaces/workshop/reduce_bones/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
 # 194 (184): P, R, A.
 # 197: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
 # 210: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
@@ -62,7 +62,12 @@ forbid tools/editor/edit/edit_document.h  externals/WhiteoutLib/include/whiteout
 # 271: W2d's ui/services/transform_rows.cpp: the gizmo's ribbon rows, which the Mesh and Physics workspaces share, out of ribbon.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 272: W2d's ui/workspaces/physics/physics_workspace.cpp: the Physics module's Delete, which reads the session's mode (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 273: W2d's Effects module (ui/workspaces/effects/effects_workspace.cpp), whose Delete removes the effect on the stage (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach tools/editor/edit/edit_session.h    273
+# 274: W2d (section 5.2, step 4): the Materials, Profiles and Look groups left ribbon.cpp for their modules' own sources, which each reach what the group reads
+# 275: W2d: the Animations, Nodes, Skin and Mesh modules, a source each that includes what it builds
+# 280: W2d: the groups that left ribbon.cpp, a source each (services/node_groups, Nodes' node_ribbon, Skin's skin_ribbon, Mesh's mesh_ribbon and mesh_level_ribbon)
+# 282: W2d: the Nodes and Mesh modules' Delete runs on the session
+# 283: W2d: the four modules hold their parts by value, so a source that includes a module's header reaches the parts' headers
+reach tools/editor/edit/edit_session.h    283
 # 37: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 47: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 53: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
@@ -70,8 +75,8 @@ reach tools/editor/edit/edit_session.h    273
 reach tools/editor/edit/edit_step.h        54
 # 113: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 114: the game's name pickers read the tab's storage (ui/game_names_ui.cpp, EDIT_MODE_SC2_PROFILE_PLAN.md S6.0).
-# 115: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
-# 116: the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
+# 115: the test ground and aim marker, ui/workspaces/workshop/pose_stages/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
+# 116: the Workshop's Reduce Bones panel, ui/workspaces/workshop/reduce_bones/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
 # 125 (120): P.
 # 127: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
 # 139: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
@@ -81,10 +86,17 @@ reach tools/editor/edit/edit_step.h        54
 # 179: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
 # 180: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 181: W2d's ui/workspaces/physics/physics_workspace.cpp: the Physics module, which holds the overlay, list, ribbon, panel, wheel, strip and test row (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach tools/editor/documents/document.h   181
+# 184: W2d (section 5.2, step 4): the Materials, Profiles and Look groups left ribbon.cpp for their modules' own sources, which each reach what the group reads
+# 185: W2d (section 5.2, step 5): the Profiles module's Delete removes a profile through EditService
+# 186: W2d: the Animations, Nodes, Skin and Mesh modules, a source each that includes what it builds
+# 191: W2d: the groups that left ribbon.cpp, a source each (services/node_groups, Nodes' node_ribbon, Skin's skin_ribbon, Mesh's mesh_ribbon and mesh_level_ribbon)
+# 192: W2d: shots_common's SelectMeshesForShot, the Mesh panel's hook that Mesh's scenario and the shell's edit-new-mesh share, reads the session
+# 193: W2d: the Workshop module, a source that includes what it builds
+# 194: W2d (section 5.2, step 4): the Workshop group left ribbon.cpp for its module's workshop_ribbon.cpp, which reaches what the group reads
+reach tools/editor/documents/document.h   194
 # 89: the Soft Body's panel, view and strip (ui/soft_*.cpp).
-# 90: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
-# 91: the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
+# 90: the test ground and aim marker, ui/workspaces/workshop/pose_stages/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
+# 91: the Workshop's Reduce Bones panel, ui/workspaces/workshop/reduce_bones/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
 # 99 (94): P.
 # 101: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
 # 113: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
@@ -95,14 +107,20 @@ reach tools/editor/documents/document.h   181
 # 141: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 142: W2d's ui/workspaces/physics/physics_workspace.cpp: the Physics module, which holds the overlay, list, ribbon, panel, wheel, strip and test row (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 143: W2d's harness/ui_shot.cpp: a walked use case's run step asks the service for the Physics Test itself, where ViewerUI::AdvancePhysicsForShot did (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach tools/editor/edit/edit_document.h     143
+# 145: W2d (section 5.2, step 4): the Materials, Profiles and Look groups left ribbon.cpp for their modules' own sources, which each reach what the group reads
+# 146: W2d (section 5.2, step 5): the Profiles module's Delete removes a profile through EditService
+# 147: W2d: the Animations, Nodes, Skin and Mesh modules, a source each that includes what it builds
+# 152: W2d: the groups that left ribbon.cpp, a source each (services/node_groups, Nodes' node_ribbon, Skin's skin_ribbon, Mesh's mesh_ribbon and mesh_level_ribbon)
+# 153: W2d: shots_common's SelectMeshesForShot, the Mesh panel's hook that Mesh's scenario and the shell's edit-new-mesh share, reads the session
+# 154: W2d (section 5.2, step 4): the Workshop group left ribbon.cpp for its module's workshop_ribbon.cpp, which reaches what the group reads
+reach tools/editor/edit/edit_document.h     154
 # 104: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 105: the game's name pickers read the tab's storage (ui/game_names_ui.cpp, EDIT_MODE_SC2_PROFILE_PLAN.md S6.0).
-# 106: the test ground and aim marker, ui/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
+# 106: the test ground and aim marker, ui/workspaces/workshop/pose_stages/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
 # 107: the StarCraft half of the effect overlay, ui/workspaces/effects/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
 # 108: the StarCraft II trail on the Effects stage, ui/workspaces/effects/effect_overlay_ribbon_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8).
 # 109: the StarCraft II spline ribbon on the Effects stage, ui/workspaces/effects/effect_overlay_spline_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X8c).
-# 110: the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
+# 110: the Workshop's Reduce Bones panel, ui/workspaces/workshop/reduce_bones/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
 # 119 (114): P.
 # 122: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
 # 134: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
@@ -110,7 +128,14 @@ reach tools/editor/edit/edit_document.h     143
 # 148: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 149: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 150: W2d's ui/workspaces/physics/physics_workspace.cpp: the Physics module, which holds the overlay, list, ribbon, panel, wheel, strip and test row (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach tools/editor/app/viewer_app.h        150
+# 153: W2d (section 5.2, step 4): the Materials, Profiles and Look groups left ribbon.cpp for their modules' own sources, which each reach what the group reads
+# 154: W2d (section 5.2, step 5): the Profiles module's Delete removes a profile through EditService
+# 155: W2d: the Animations, Nodes, Skin and Mesh modules, a source each that includes what it builds
+# 160: W2d: the groups that left ribbon.cpp, a source each (services/node_groups, Nodes' node_ribbon, Skin's skin_ribbon, Mesh's mesh_ribbon and mesh_level_ribbon)
+# 161: W2d: shots_common's SelectMeshesForShot, the Mesh panel's hook that Mesh's scenario and the shell's edit-new-mesh share, reads the session
+# 162: W2d (section 5.2, step 5): the Workshop module's Delete reads the active document's tool
+# 163: W2d (section 5.2, step 4): the Workshop group left ribbon.cpp for its module's workshop_ribbon.cpp, which reaches what the group reads
+reach tools/editor/app/viewer_app.h        163
 
 # ---- One edit kind each -------------------------------------------------------
 # 126: the Soft Body's sources: a span and a kick's marks are an AnimEdit.
@@ -455,7 +480,9 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         1
 # 239: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
 # 245: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
 # 246: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach externals/WhiteoutLib/include/whiteout/models/wem/anim/animator.h       246
+# 248: W2d: the groups that left ribbon.cpp, a source each (services/node_groups, Nodes' node_ribbon, Skin's skin_ribbon, Mesh's mesh_ribbon and mesh_level_ribbon)
+# 249: W2d (section 5.2, step 4): the Workshop group left ribbon.cpp for its module's workshop_ribbon.cpp, which reaches what the group reads
+reach externals/WhiteoutLib/include/whiteout/models/wem/anim/animator.h       249
 reach externals/WhiteoutLib/include/whiteout/models/wem/anim/stages.h          45
 reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             20
 # 189: the Soft Body's seven sources, by physics/bake.h.
@@ -482,7 +509,12 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             2
 # 294: W2d's ui/workspaces/uv/uv_workspace.cpp: the UV module, which holds the overlay, window, panel, wheel and ribbon (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 295: W2d's ui/workspaces/physics/physics_workspace.cpp: the Physics module, which holds the overlay, list, ribbon, panel, wheel, strip and test row (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 296: W2d's Effects module, ui/workspaces/effects/effects_workspace.cpp, a new source that holds the effect overlay by value (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         296
+# 298: W2d (section 5.2, step 4): the Materials, Profiles and Look groups left ribbon.cpp for their modules' own sources, which each reach what the group reads
+# 299: W2d: the Animations, Nodes, Skin and Mesh modules, a source each that includes what it builds
+# 302: W2d: the groups that left ribbon.cpp, a source each (services/node_groups, Nodes' node_ribbon, Skin's skin_ribbon, Mesh's mesh_ribbon and mesh_level_ribbon)
+# 303: W2d: the Workshop module, a source that includes what it builds
+# 304: W2d (section 5.2, step 4): the Workshop group left ribbon.cpp for its module's workshop_ribbon.cpp, which reaches what the group reads
+reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         304
 # 120: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 128 (126): P, R.
 # 129: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -534,8 +566,8 @@ reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               14
 # ---- The whole picture --------------------------------------------------------
 # Headers under tools/ that reach 100 viewer sources or more.
 # 18: ui/live_tint.h and ui/live_layer_uv.h, which every panel reaches through ui/ui_context.h,
-# reach 100 with the Workshop's Reduce Bones panel, ui/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
-# 22 (20): common/imgui_ribbon.h (P, and ui/track_set_editor.cpp) and edit/node_edits.h (P, R, A, E, S) reach 100.
+# reach 100 with the Workshop's Reduce Bones panel, ui/workspaces/workshop/reduce_bones/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
+# 22 (20): common/imgui_ribbon.h (P, and ui/workspaces/workshop/track_sets/track_set_editor.cpp) and edit/node_edits.h (P, R, A, E, S) reach 100.
 # 23: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
 # 24: common/icon.h, the Icon enum split out of common/imgui_ribbon.h, which includes it (MAINTAINABILITY_REDESIGN_PLAN.md M2).
 # 25: documents/document_manager.h, which five of M1's shot scenarios read through app.Documents() (harness/shots/, MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).

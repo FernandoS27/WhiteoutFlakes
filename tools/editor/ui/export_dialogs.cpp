@@ -1320,6 +1320,12 @@ void ExportDialogs::CommitMdx() {
         OpenCommit(std::move(archive), CommitGame::Warcraft3);
 }
 
+void ExportDialogs::CommitMdxFolder() {
+    NFD::UniquePathU8 path;
+    if (NFD::PickFolder(path) == NFD_OKAY)
+        OpenCommit(io::FsPathFromUtf8(path.get()), CommitGame::Warcraft3);
+}
+
 void ExportDialogs::CommitM3() {
     const nfdu8filteritem_t filter = {"StarCraft II map, mod or MPQ", "SC2Map,SC2Mod,mpq"};
     std::filesystem::path archive = PickArchive(filter);
@@ -1334,6 +1340,8 @@ void ExportDialogs::OpenCommit(std::filesystem::path archive, CommitGame game) {
     CommitChoices& o = commit_.Values();
     o.game = game;
     o.kind = ArchiveKindOf(archive, game).value_or(ArchiveKind::Mpq);
+    std::error_code ec;
+    o.folder = std::filesystem::is_directory(archive, ec);
     o.error.clear();
     const std::string stem = io::PathToUtf8(app.Documents().ActiveState().modelPath.stem());
     if (game == CommitGame::Warcraft3) {
@@ -1369,6 +1377,8 @@ void ExportDialogs::CommitRows(CommitChoices& o) {
     ImGui::SameLine();
     ImGui::TextUnformatted(io::PathToUtf8(commit_.Target().filename()).c_str());
     ImGui::TextDisabled("%s", i18n::tr(ArchiveKindKey(o.kind)));
+    if (o.folder)
+        ImGui::TextDisabled("%s", i18n::tr("dialog.commit.folder"));
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 22.0f);
     ImGui::InputText(i18n::tr("dialog.commit.model_path"), &o.modelPath);
     if (ImGui::IsItemHovered())

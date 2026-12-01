@@ -1,7 +1,7 @@
 #pragma once
 
 // ============================================================================
-// The Workshop's Anim Layers (ui/anim_layers_editor.h): a main animation with
+// The Workshop's Anim Layers (ui/workspaces/workshop/anim_layers/anim_layers_editor.h): a main animation with
 // other animations laid over it, each over some of its tracks and at a weight
 // keyed over time, baked into one new animation. What the StarCraft II
 // Cutscene Editor's animation layers play, as a clip any game can carry.
@@ -21,7 +21,7 @@
 // and the baked clip play the same.
 //
 // Session state, as the Anim Transfer's settings are: only the bake is an edit.
-// The layer strip (ui/layer_strip.h) draws each layer as a bar on the output.
+// The layer strip (ui/workspaces/workshop/anim_layers/layer_strip.h) draws each layer as a bar on the output.
 // ============================================================================
 
 #include "edit/anim_entries.h"
