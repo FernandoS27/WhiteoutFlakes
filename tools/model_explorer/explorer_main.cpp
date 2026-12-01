@@ -105,6 +105,7 @@ struct PanelStateFile {
                 st.game = v == "wow"   ? wf::ProductId::Wow
                           : v == "sc2" ? wf::ProductId::Sc2
                           : v == "d3"  ? wf::ProductId::D3
+                          : v == "d2r" ? wf::ProductId::D2r
                           : v == "wc3" ? wf::ProductId::Wc3
                                        : wf::ProductId::Neutral;
             // Not the old "types": that was written when a browse listed
@@ -134,6 +135,7 @@ struct PanelStateFile {
         const char* game = st.game == wf::ProductId::Wow   ? "wow"
                            : st.game == wf::ProductId::Sc2 ? "sc2"
                            : st.game == wf::ProductId::D3  ? "d3"
+                           : st.game == wf::ProductId::D2r ? "d2r"
                            : st.game == wf::ProductId::Wc3 ? "wc3"
                                                            : "";
         f << "game=" << game << "\n";
@@ -703,6 +705,7 @@ int main(int argc, char* argv[]) {
                     wf::tools::EqualsIgnoreCase(syncGame, "sc2")   ? wf::ProductId::Sc2
                     : wf::tools::EqualsIgnoreCase(syncGame, "wc3") ? wf::ProductId::Wc3
                     : wf::tools::EqualsIgnoreCase(syncGame, "d3")  ? wf::ProductId::D3
+                    : wf::tools::EqualsIgnoreCase(syncGame, "d2r") ? wf::ProductId::D2r
                                                                    : wf::ProductId::Wow;
                 panel.Sync(fallback);
                 std::printf("[panel-sync] no keys yet: open=%d empty=%d\n", (int)panel.IsOpen(),

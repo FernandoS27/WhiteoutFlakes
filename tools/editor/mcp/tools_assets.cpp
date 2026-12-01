@@ -275,6 +275,8 @@ const char* GameName(ProductId game) {
         return "sc2";
     case ProductId::D3:
         return "d3";
+    case ProductId::D2r:
+        return "d2r";
     default:
         return "none";
     }
@@ -286,9 +288,11 @@ bool KindMatches(const std::string& name, const std::string& kind) {
     const usize dot = name.rfind('.');
     const std::string ext = dot == std::string::npos ? std::string() : Lower(name.substr(dot));
     if (kind == "texture")
-        return ext == ".blp" || ext == ".dds" || ext == ".tga" || ext == ".png" || ext == ".tex";
+        return ext == ".blp" || ext == ".dds" || ext == ".tga" || ext == ".png" || ext == ".tex" ||
+               ext == ".texture";
     if (kind == "model")
-        return ext == ".mdx" || ext == ".mdl" || ext == ".m3" || ext == ".m2" || ext == ".wmo" || ext == ".app";
+        return ext == ".mdx" || ext == ".mdl" || ext == ".m3" || ext == ".m2" || ext == ".wmo" || ext == ".app" ||
+               ext == ".model";
     return true;
 }
 

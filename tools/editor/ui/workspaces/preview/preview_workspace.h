@@ -4,6 +4,7 @@
 // Edit Mode, and its Look group. Its Playback and Scene groups, and Frame's
 // key, are the shell's.
 
+#include "ui/workspaces/preview/d2r_parts_popup.h"
 #include "ui/workspaces/preview/d3_equip_popup.h"
 #include "ui/workspaces/workspace_ui.h"
 
@@ -31,12 +32,14 @@ private:
     void BuildWowControls(WowAppearance& wow);
     void BuildWmoDoodadSets(WowAppearance& wow);
     void BuildD3Equip();
+    void BuildD2rParts();
     bool ShotHolds(const char* popupId) const {
         return shotPopup_ && std::strcmp(shotPopup_, popupId) == 0;
     }
 
     UiContext& ctx_;
     D3EquipPopup d3Equip_;
+    D2rPartsPopup d2rParts_;
     /// `--ui-shot`'s: one of the group's popups held open, re-requested every
     /// frame, because a window appearing takes focus and closes popups.
     const char* shotPopup_ = nullptr;

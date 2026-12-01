@@ -11,6 +11,7 @@
 #include "documents/document_manager.h"
 #include "documents/model_formats.h"
 #include "documents/playback_controller.h"
+#include "features/d2r_parts.h"
 #include "features/d3_wardrobe.h"
 #include "features/game_features.h"
 #include "features/wow_appearance.h"
@@ -104,6 +105,7 @@ void PreviewWorkspace::Ribbon(UiFrame&) {
         if (wow)
             BuildWmoDoodadSets(*wow);
         BuildD3Equip();
+        BuildD2rParts();
         BuildWc3Look();
     });
 }
@@ -255,6 +257,31 @@ void PreviewWorkspace::BuildD3Equip() {
     ui::SetNextPopupUnder(anchor);
     if (ImGui::BeginPopup("##d3equip")) {
         d3Equip_.Build(*d3, slots);
+        ImGui::EndPopup();
+    }
+}
+
+// Diablo II Resurrected's: a unit ships every variant of every part slot, and
+// a player carries what is chosen for it. Absent for anything but a unit.
+void PreviewWorkspace::BuildD2rParts() {
+    D2rParts* d2r = ctx_.app.Features().D2r();
+    if (!d2r)
+        return;
+    d2r->SyncGroupLabels(i18n::tr("toolbar.d2r_parts.other_clips"), i18n::tr("toolbar.d2r_parts.layers"));
+    const auto slots = d2r->Slots();
+    const auto animation = d2r->Animation();
+    if (slots.empty() && !animation)
+        return;
+    const bool openParts = ui::RibbonButton("##d2rpartsbtn", ui::Icon::Person, i18n::tr("toolbar.d2r_parts"));
+    const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
+    if (openParts)
+        ImGui::OpenPopup("##d2rparts");
+    if (ShotHolds("##d2rparts"))
+        ImGui::OpenPopup("##d2rparts", ImGuiPopupFlags_NoReopen);
+    Tip("toolbar.d2r_parts.tip");
+    ui::SetNextPopupUnder(anchor);
+    if (ImGui::BeginPopup("##d2rparts")) {
+        d2rParts_.Build(*d2r, slots, animation);
         ImGui::EndPopup();
     }
 }

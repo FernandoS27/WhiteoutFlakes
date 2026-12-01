@@ -24,12 +24,18 @@ constexpr bool kD3 = true;
 #else
 constexpr bool kD3 = false;
 #endif
+#if WDX_ENABLE_D2R
+constexpr bool kD2r = true;
+#else
+constexpr bool kD2r = false;
+#endif
 
 constexpr std::string_view kWc3Group = "Warcraft III Model";
 constexpr std::string_view kEffectGroup = "PKB Effect";
 constexpr std::string_view kWemGroup = "WEM model";
 constexpr std::string_view kForeignGroup = "Other Blizzard model";
 constexpr std::string_view kD3Group = "Diablo III model";
+constexpr std::string_view kD2rGroup = "Diablo II Resurrected model";
 
 // Order is the order the extensions appear in "All supported".
 constexpr std::array kFormats = {
@@ -49,6 +55,10 @@ constexpr std::array kFormats = {
     ModelFormat{".m3", ModelKind::ForeignModel, ProductId::Sc2, kForeignGroup, "WDX_ENABLE_M3", kM3},
     ModelFormat{".acr", ModelKind::D3Actor, ProductId::D3, kD3Group, "WDX_ENABLE_D3", kD3},
     ModelFormat{".app", ModelKind::D3Actor, ProductId::D3, kD3Group, "WDX_ENABLE_D3", kD3},
+    // A part, a prop or an item: drawn by its own profile, as `.m2` and `.m3` are.
+    ModelFormat{".model", ModelKind::ForeignModel, ProductId::D2r, kD2rGroup, "WDX_ENABLE_D2R", kD2r},
+    // A unit file, the whole character; the spawn tells it from other JSON.
+    ModelFormat{".json", ModelKind::ForeignModel, ProductId::D2r, kD2rGroup, "WDX_ENABLE_D2R", kD2r, false},
 };
 
 } // namespace
@@ -69,7 +79,7 @@ std::vector<FileFilter> OpenDialogFilters() {
     std::vector<FileFilter> filters;
     filters.push_back({"All supported", {}});
     for (const ModelFormat& f : kFormats) {
-        if (!f.compiled)
+        if (!f.compiled || !f.offered)
             continue;
         const std::string_view bare = f.extension.substr(1);
         std::string& all = filters.front().extensions;

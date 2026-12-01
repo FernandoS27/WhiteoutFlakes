@@ -1,0 +1,47 @@
+# Diablo II Resurrected corpus for the D2R render gate (render-diff.ps1 -D2r).
+#
+# Game paths, read from the install's CASC as the spawn resolves them: under
+# the `data:` root, and at LOD 0 where a name has no `_lodN` suffix (the
+# Fallen's torso is named the way its unit file names it). A lone model has
+# nothing to play and stands in bind pose; a unit plays the `seq=` state.
+#
+# Chosen for spread (D2R_MODELS_PLAN.md P3's gate):
+#
+#   * a character part: skinned, 77 bones on one mesh, an alpha-tested
+#     armour, a hair card and an emissive eye mask
+#   * an item: one rigid mesh whose every tangent is mirrored
+#   * an environment prop: nineteen material groups over two meshes, tiled
+#     UVs and blended decals (blood)
+#
+# Each line frames itself (`dist=`, the camera's distance, and `z=`, its target
+# height, in renderer units): the three differ in size by an order of magnitude.
+#
+# Add to this list when a phase makes a claim these do not exercise.
+
+data/hd/character/enemy/fallen1/torso.model dist=150 z=36
+data/hd/items/weapon/sword/_monsters/fallen_scimitar/fallen_scimitar_lod0.model dist=70 z=12
+data/hd/env/model/act1/barracks/act1_barracks_barrels/l_barrel01_lod0.model dist=400 z=40
+
+# Units (P4), whole, from their unit files, standing in `Neutral` (P5: a unit
+# plays its states, and without `seq=` the first, which is `Death`): the
+# Fallen in its default dress (a scimitar on the right weapon bone, a buckler
+# on the shield bone, its root's scale), and the Barbarian bare in `lit`, then
+# in `hvy` carrying a helm (his hair hidden by its layer change), a sword and a
+# shield.
+data/hd/character/enemy/fallen1.json seq=Neutral dist=170 z=40
+data/hd/character/player/barbarian.json seq=Neutral dist=250 z=60
+data/hd/character/player/barbarian.json seq=Neutral part=*:hvy item=head:data/hd/items/armor/helmet/great_helm.json,rhand:data/hd/items/weapon/sword/broad_sword.json,shield:data/hd/items/armor/shield/kite_shield.json tag=hvy dist=250 z=60
+
+# Animation (P5): `Walk` and `Attack1` for the Fallen and for the Barbarian
+# with a sword in his right hand (weapon class 1hs), each at two times. The
+# trace switches from the first state into `seq=` on its first frame and the
+# golden is taken `frames=` sixtieths later, past the crossfade: the two times
+# of a state, and the two states, must give different goldens.
+data/hd/character/enemy/fallen1.json seq=Walk frames=21 dist=170 z=40
+data/hd/character/enemy/fallen1.json seq=Walk frames=30 dist=170 z=40
+data/hd/character/enemy/fallen1.json seq=Attack1 frames=15 dist=170 z=40
+data/hd/character/enemy/fallen1.json seq=Attack1 frames=30 dist=170 z=40
+data/hd/character/player/barbarian.json seq=Walk class=1hs item=rhand:data/hd/items/weapon/sword/broad_sword.json frames=21 dist=250 z=60
+data/hd/character/player/barbarian.json seq=Walk class=1hs item=rhand:data/hd/items/weapon/sword/broad_sword.json frames=30 dist=250 z=60
+data/hd/character/player/barbarian.json seq=Attack1 class=1hs item=rhand:data/hd/items/weapon/sword/broad_sword.json frames=15 dist=250 z=60
+data/hd/character/player/barbarian.json seq=Attack1 class=1hs item=rhand:data/hd/items/weapon/sword/broad_sword.json frames=30 dist=250 z=60

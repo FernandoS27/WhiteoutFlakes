@@ -1,0 +1,42 @@
+{
+  "_lang": "Português (Brasil)",
+  "eyebrow": "Um jogo",
+  "title": "Diablo II Resurrected",
+  "standfirst": "Um personagem do Diablo II Resurrected abre inteiro, como o jogo o monta: as partes de que é feito, a variante de cada uma que ele veste, o que ele carrega e as animações que os estados dele reproduzem. O programa lê tudo isso do jogo instalado. Ele mostra esses modelos, mas ainda não os edita.",
+
+  "h.open": "Abrir um personagem",
+  "open.p1": "O {{UI:menu.tools.storage_explorer}} lista os arquivos de pacote do jogo, e um clique duplo abre um arquivo de dentro deles. O programa encontra o jogo onde o launcher dele o instalou; {{UI:menu.settings}} pode apontá-lo para outro lugar. Três tipos de arquivo podem ser abertos:",
+  "th.files": "Arquivos",
+  "th.what": "O que são",
+  "open.unit": "Uma unidade: um personagem inteiro. Os arquivos de unidade ficam em <code>data/hd/character</code>, dentro de <code>enemy</code>, <code>npc</code> e <code>player</code>, e cada um tem o nome da sua unidade: o Caído é <code>enemy/fallen1.json</code>, e o Bárbaro, <code>player/barbarian.json</code>.",
+  "open.model": "Um modelo avulso: uma parte, um objeto de cenário ou um item. Não tem animações próprias e fica como foi construído.",
+  "open.texture": "Uma das imagens do jogo.",
+  "open.p2": "Uma unidade abre na primeira variante de cada parte, aquela que o jogo desenha quando nada mais é pedido, e reproduz <code>Neutral</code>: o personagem de pé, à vontade.",
+
+  "h.parts": "Partes e itens",
+  "parts.p1": "O jogo monta um personagem com partes sobre um único esqueleto: uma cabeça, um torso, pernas e braços e, em algumas unidades, mais, até dezesseis. Cada parte tem variantes. As de um jogador são <code>lit</code>, <code>med</code> e <code>hvy</code>, para armadura leve, média e pesada; as de um monstro levam os códigos do lançamento original do jogo. As armas, o escudo e o elmo ficam pendurados em ossos próprios, como o jogo os pendura.",
+  "parts.p2": "{{UI:toolbar.d2r_parts}}, no grupo {{UI:ribbon.group.look}} da faixa de opções, abre um menu com uma linha para cada parte e, para um jogador, uma linha para cada lugar onde se carrega um item. Uma mudança aparece na hora; um item novo carrega a unidade de novo.",
+  "th.row": "Linha",
+  "th.picks": "O que escolhe",
+  "parts.slots.name": "Uma parte, pelo nome que o arquivo da unidade lhe dá",
+  "parts.slots": "Qual variante da parte é desenhada. Uma variante cujos arquivos o jogo não traz fica em cinza. Uma parte da qual a unidade pode abrir mão também oferece {{UI:toolbar.equip.item.none}}.",
+  "parts.head": "O elmo, o diadema ou a pele de um jogador. Um elmo esconde o cabelo embaixo dele, e um diadema não, como no jogo.",
+  "parts.hands": "O que cada mão segura: uma arma ou uma tocha.",
+  "parts.shield": "O escudo de um jogador, ou a cabeça encolhida ou o livro que algumas classes carregam no lugar dele.",
+  "parts.all": "Cada lugar lista primeiro o que costuma ser carregado ali. Com esta opção marcada, ele lista todos os itens do jogo, inclusive os próprios dos monstros. A caixa no topo de cada lista a filtra pelo nome.",
+  "parts.p3": "Um item é segurado como o jogo o segura, pelo osso que o jogo indica para esse lugar. Ele é desenhado na pose em que foi feito, então a corda de um arco não se move com os braços.",
+
+  "h.anim": "Animações",
+  "anim.p1": "As animações de uma unidade são os estados dela, com os nomes que o jogo lhes dá: <code>Neutral</code>, <code>Walk</code>, <code>Attack1</code>, <code>GetHit</code>, <code>Death</code> e os demais. Eles abrem a lista suspensa {{UI:toolbar.animation}} da faixa de opções, e cada um é reproduzido como a animação de qualquer modelo. Um estado reproduz o clipe que o jogo lhe dá para a classe de arma, então o <code>Attack1</code> do Bárbaro é um soco em <code>hth</code> e um golpe de espada em <code>1hs</code>.",
+  "th.control": "Controle",
+  "th.does": "O que faz",
+  "anim.class": "A classe de arma para a qual os estados reproduzem seus clipes: <code>hth</code> para mãos vazias, <code>1hs</code> para um golpe de uma mão, <code>bow</code> e as demais. Só aparecem as classes para as quais a unidade tem clipes, e uma unidade abre naquela para a qual o <code>Neutral</code> dela foi feito. Ela é escolhida aqui: dar uma espada ao personagem não a muda.",
+  "anim.clip": "Quando um estado indica mais de um clipe, qual deles é reproduzido.",
+  "anim.travel": "Desligado, o personagem fica parado no lugar, como o jogo o mantém enquanto o próprio jogo move a unidade. Ligado, o personagem segue o movimento que os clipes dele carregam. O jogo faz a maioria dos clipes no lugar, então para a maioria deles nada muda.",
+  "anim.p2": "Essas linhas ficam no pé do menu {{UI:toolbar.d2r_parts}}, abaixo das partes, e um estado que estava sendo reproduzido continua assim quando uma delas muda. A troca de um estado para o seguinte é mesclada ao longo do tempo que o jogo dá a esse par.",
+  "anim.groups": "Abaixo dos estados, a lista tem dois grupos, e cada nome começa pelo do seu grupo. {{UI:toolbar.d2r_parts.other_clips}} são os clipes dos arquivos da unidade que nenhum estado reproduz. {{UI:toolbar.d2r_parts.layers}} são os clipes que algumas unidades reproduzem por cima dos estados delas; aqui, um deles é reproduzido por cima de <code>Neutral</code> e assume os ossos que move.",
+
+  "h.limits": "O que ainda não faz",
+  "limits.p1": "Os materiais são desenhados com um modelo de luz simples que lê os mapas do próprio jogo: cor, normais, rugosidade, metalicidade e brilho. O sombreador do próprio jogo, com a luz e os efeitos dele, vem a seguir. As partículas e os outros efeitos dos modelos não são desenhados.",
+  "limits.p2": "{{UI:ribbon.edit}} fica em cinza para um modelo do Diablo II Resurrected, e a dica dele diz por quê."
+}

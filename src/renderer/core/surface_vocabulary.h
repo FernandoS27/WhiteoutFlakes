@@ -37,6 +37,7 @@ enum class ShadingModelId : u8 {
     M3Composite = 5,
     D3Standard = 6,
     WmoUber = 7,
+    D2rStandard = 8,
 
     Count,
     None = 0xFF,

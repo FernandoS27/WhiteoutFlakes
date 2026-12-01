@@ -1,5 +1,6 @@
 #include "io/storage_browser.h"
 
+#include "io/d2r/d2r_paths.h"
 #include "io/product_detect.h"
 #include "io/progress.h"
 #include "io/storage/storage_paths.h"
@@ -85,6 +86,38 @@ bool IsWmoGroupName(std::string_view stem) {
     return stem.size() > 4 && stem[stem.size() - 4] == '_' && digits(stem.substr(stem.size() - 3));
 }
 
+// `<name>_lodN` with N anything but 0.
+bool IsLesserLodName(std::string_view stem) {
+    const auto lod = stem.rfind("_lod");
+    if (lod == std::string_view::npos || lod + 4 >= stem.size())
+        return false;
+    const std::string_view n = stem.substr(lod + 4);
+    return std::all_of(n.begin(), n.end(), [](char c) { return c >= '0' && c <= '9'; }) &&
+           n.find_first_not_of('0') != std::string_view::npos;
+}
+
+// A `.json` directly in `data/hd/character/{enemy,npc,player}/`.
+bool IsD2rUnitPath(std::string_view path) {
+    std::string_view segs[5];
+    usize found = 0;
+    usize end = path.size();
+    while (found < 5) {
+        const auto cut = end == 0 ? std::string_view::npos : path.find_last_of("/\\:", end - 1);
+        const usize begin = cut == std::string_view::npos ? 0 : cut + 1;
+        if (begin < end)
+            segs[found++] = path.substr(begin, end - begin);
+        if (cut == std::string_view::npos)
+            break;
+        end = cut;
+    }
+    if (found < 5)
+        return false;
+    const std::string cls = ToLower(std::string(segs[1]));
+    return ToLower(std::string(segs[2])) == "character" && ToLower(std::string(segs[3])) == "hd" &&
+           ToLower(std::string(segs[4])) == "data" &&
+           (cls == "enemy" || cls == "npc" || cls == "player");
+}
+
 } // namespace
 
 BrowseType BrowseTypeOfFile(std::string_view fileName) {
@@ -117,6 +150,12 @@ BrowseType BrowseTypeOfFile(std::string_view fileName) {
     // An actor ships under either name; a model stores the first for both.
     if (ext == "facefx" || ext == "facefx_ingame")
         return BrowseType::FaceFx;
+    if (ext == "texture")
+        return BrowseType::Textures;
+    if (ext == "model")
+        return IsLesserLodName(fileName.substr(0, dot)) ? BrowseType::None : BrowseType::D2rModel;
+    if (ext == "json")
+        return IsD2rUnitPath(fileName) ? BrowseType::D2rUnit : BrowseType::None;
     return BrowseType::None;
 }
 
@@ -136,11 +175,14 @@ BrowseType BrowseTypesFor(ProductId game) {
         return BrowseType::M3 | BrowseType::Textures;
     case ProductId::D3:
         return BrowseType::Actor | BrowseType::Textures;
+    case ProductId::D2r:
+        return BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::Textures;
     default:
         // Nobody said, which is what a loose folder is: show everything rather
         // than guess which half of a mixed directory was meant.
         return BrowseType::Models | BrowseType::Effects | BrowseType::M2 | BrowseType::Wmo |
-               BrowseType::M3 | BrowseType::Actor | BrowseType::Textures | BrowseType::FaceFx;
+               BrowseType::M3 | BrowseType::Actor | BrowseType::Textures | BrowseType::FaceFx |
+               BrowseType::D2rModel | BrowseType::D2rUnit;
     }
 }
 
@@ -230,9 +272,13 @@ const char* BrowseTypeLabel(BrowseType one) {
     case BrowseType::Actor:
         return "Actors (.acr/.app)";
     case BrowseType::Textures:
-        return "Textures (.blp/.dds)";
+        return "Textures"; // one checkbox for every game's image container
     case BrowseType::FaceFx:
         return "FaceFX actors (.facefx)";
+    case BrowseType::D2rModel:
+        return "Models (.model)";
+    case BrowseType::D2rUnit:
+        return "Units (.json)";
     default:
         return "";
     }
@@ -254,7 +300,10 @@ namespace {
 // treat ':' as a folder separator like '\', so each overlay browses as a
 // top-level folder ("_de.w3mod\units\...") instead of being flattened away.
 // Flattening them would collapse three different files into one entry.
-std::string CascToDisplay(std::string_view archivePath) {
+// Diablo II Resurrected's `data:` root drops too: every name carries it.
+std::string CascToDisplay(std::string_view archivePath, ProductId product) {
+    if (product == ProductId::D2r && archivePath.starts_with(kD2rCascRoot))
+        archivePath.remove_prefix(kD2rCascRoot.size());
     std::string p(StripWc3ModRoot(archivePath));
     for (char& c : p)
         if (c == ':' || c == '/')
@@ -475,7 +524,7 @@ void StorageBrowser::Insert(const std::string& original, const std::string& disp
     SplitSegments(display, segs);
     if (segs.empty())
         return;
-    const BrowseType type = BrowseTypeOfFile(segs.back());
+    const BrowseType type = BrowseTypeOfFile(display);
     Node* node = &tree_;
     for (size_t i = 0; i + 1 < segs.size(); ++i) {
         const std::string key = ToLower(segs[i]);
@@ -484,11 +533,12 @@ void StorageBrowser::Insert(const std::string& original, const std::string& disp
         node->holds = node->holds | type;
     }
     const std::string key = ToLower(segs.back());
-    auto [it, fresh] = node->files.emplace(key, Node::File{segs.back(), original, authoritative});
+    auto [it, fresh] =
+        node->files.emplace(key, Node::File{segs.back(), original, type, authoritative});
     // Already there under another spelling. Take this one only when it is the
     // better-identified of the two — see the parameter's note.
     if (!fresh && authoritative && !it->second.authoritative)
-        it->second = Node::File{segs.back(), original, authoritative};
+        it->second = Node::File{segs.back(), original, type, authoritative};
 }
 
 bool StorageBrowser::OpenCasc(const std::string& root, std::string* error,
@@ -565,7 +615,7 @@ bool StorageBrowser::OpenCasc(const std::string& root, std::string* error,
             // walk turns that up. No other product spells a mod chain at all,
             // which makes every one of its entries equal here and leaves the
             // old first-wins behaviour exactly as it was.
-            Insert(std::string(e.path), CascToDisplay(e.path), HasWc3ModChain(e.path));
+            Insert(std::string(e.path), CascToDisplay(e.path, product_), HasWc3ModChain(e.path));
         if ((++seen & 0xFFF) == 0) {
             walk.Worked(0x1000);
             if (walk.Cancelled()) {
@@ -745,8 +795,9 @@ bool StorageBrowser::OpenFolder(const std::string& path, std::string* error) {
             const std::filesystem::directory_entry& entry = *it;
             std::error_code fe;
             if (entry.is_regular_file(fe) && !fe) {
-                const std::string name = PathToUtf8(entry.path().filename());
-                if (Any(BrowseTypeOfFile(name) & available_)) {
+                // The whole path: a unit file is told by its folder.
+                const std::string full = PathToUtf8(entry.path());
+                if (Any(BrowseTypeOfFile(full) & available_)) {
                     // Display relative to the root, with the tree's separator;
                     // the original stays absolute so a provider can open it
                     // directly.
@@ -755,7 +806,7 @@ bool StorageBrowser::OpenFolder(const std::string& path, std::string* error) {
                         for (char& c : rel)
                             if (c == '/')
                                 c = '\\';
-                        Insert(PathToUtf8(entry.path()), rel);
+                        Insert(full, rel);
                     }
                 }
             }
@@ -804,7 +855,7 @@ void StorageBrowser::Refresh() {
                 listing_.folders.push_back(disp);
         }
         for (const auto& [key, file] : node->files) {
-            if (!Any(BrowseTypeOfFile(file.display) & enabled_))
+            if (!Any(file.type & enabled_))
                 continue;
             ++listing_.fileTotal;
             if (!filtered || MatchesFilter(file.display, filter_))
@@ -870,7 +921,7 @@ bool StorageBrowser::MarkTreeMatches(const Node& node, const std::string& path) 
     for (const auto& [key, file] : node.files) {
         // The type mask first: a `.wmo` beside a matching `.m2` must not keep a
         // folder alive that has nothing browsable in it.
-        if (!Any(BrowseTypeOfFile(file.display) & enabled_))
+        if (!Any(file.type & enabled_))
             continue;
         if (MatchesFilter(ChildDisplay(path, file.display), filter_)) {
             ++treeMatches_;
@@ -896,7 +947,7 @@ StorageBrowser::TreeListing StorageBrowser::TreeChildren(const std::string& disp
         out.folders.push_back(disp);
     }
     for (const auto& [key, file] : node->files) {
-        if (!Any(BrowseTypeOfFile(file.display) & enabled_))
+        if (!Any(file.type & enabled_))
             continue;
         if (filtered && !MatchesFilter(ChildDisplay(displayPath, file.display), filter_))
             continue;

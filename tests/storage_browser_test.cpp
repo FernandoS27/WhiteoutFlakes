@@ -14,6 +14,9 @@
 
 #include "io/file_content_provider.h"
 #include "io/storage_browser.h"
+#if WDX_ENABLE_D2R
+#include "io/d2r/d2r_paths.h"
+#endif
 #include "whiteout/flakes/util/path_utf8.h"
 
 #if WHITEOUT_HAS_CASC
@@ -54,17 +57,20 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
           (BrowseType::M2 | BrowseType::Wmo | BrowseType::Textures));
     CHECK(BrowseTypesFor(ProductId::Sc2) == (BrowseType::M3 | BrowseType::Textures));
     CHECK(BrowseTypesFor(ProductId::D3) == (BrowseType::Actor | BrowseType::Textures));
+    CHECK(BrowseTypesFor(ProductId::D2r) ==
+          (BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::Textures));
     // A loose folder has no product record, so it narrows nothing.
     CHECK(BrowseTypesFor(ProductId::Neutral) ==
           (BrowseType::Models | BrowseType::Effects | BrowseType::M2 | BrowseType::Wmo |
-           BrowseType::M3 | BrowseType::Actor | BrowseType::Textures | BrowseType::FaceFx));
+           BrowseType::M3 | BrowseType::Actor | BrowseType::Textures | BrowseType::FaceFx |
+           BrowseType::D2rModel | BrowseType::D2rUnit));
 
     // Every game is walked for its images and lists none of them: there are
     // far more images than models everywhere, so they are what you go looking
     // for rather than what you browse through. A FaceFX actor is not listed
     // either: there is nothing of one to open.
-    for (ProductId game :
-         {ProductId::Wc3, ProductId::Wow, ProductId::Sc2, ProductId::D3, ProductId::Neutral}) {
+    for (ProductId game : {ProductId::Wc3, ProductId::Wow, ProductId::Sc2, ProductId::D3,
+                           ProductId::D2r, ProductId::Neutral}) {
         const BrowseType all = BrowseTypesFor(game);
         INFO(static_cast<unsigned>(all));
         CHECK(Any(all & BrowseType::Textures));
@@ -105,10 +111,28 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
     CHECK(BrowseTypeOfFile("noextension") == BrowseType::None);
     // `.m2` must not be caught by a suffix test that only looks for "m2".
     CHECK(BrowseTypeOfFile("x.m2a") == BrowseType::None);
+    // Diablo II Resurrected: a model at LOD 0 or with no LOD at all; the other
+    // LODs are the same model again.
+    CHECK(BrowseTypeOfFile("data:data\\hd\\character\\enemy\\fallen1\\torso_lod0.model") ==
+          BrowseType::D2rModel);
+    CHECK(BrowseTypeOfFile("a/fence_stone_b01_b_shadproxy.MODEL") == BrowseType::D2rModel);
+    CHECK(BrowseTypeOfFile("a/torso_lod1.model") == BrowseType::None);
+    CHECK(BrowseTypeOfFile("a/door_large02_lod4.model") == BrowseType::None);
+    CHECK(BrowseTypeOfFile("x.texture") == BrowseType::Textures);
+    // A unit file is a `.json` directly in one of three folders, under any
+    // separator; its name alone, or a `.json` anywhere else, is not one.
+    CHECK(BrowseTypeOfFile("data:data\\hd\\character\\enemy\\fallen1.json") == BrowseType::D2rUnit);
+    CHECK(BrowseTypeOfFile("data/hd/character/NPC/akara.json") == BrowseType::D2rUnit);
+    CHECK(BrowseTypeOfFile("data\\hd\\character\\player\\barbarian.json") == BrowseType::D2rUnit);
+    CHECK(BrowseTypeOfFile("fallen1.json") == BrowseType::None);
+    CHECK(BrowseTypeOfFile("data/hd/character/enemy/fallen1/fallen1_state_machine.json") ==
+          BrowseType::None);
+    CHECK(BrowseTypeOfFile("data/hd/items/weapon/axe.json") == BrowseType::None);
 
     // Every offerable bit has a label; the empty mask and combinations do not.
     for (BrowseType t : {BrowseType::Models, BrowseType::Effects, BrowseType::M2, BrowseType::Wmo,
-                         BrowseType::M3, BrowseType::Actor, BrowseType::Textures, BrowseType::FaceFx})
+                         BrowseType::M3, BrowseType::Actor, BrowseType::Textures,
+                         BrowseType::FaceFx, BrowseType::D2rModel, BrowseType::D2rUnit})
         CHECK(std::string(BrowseTypeLabel(t)).size() > 0);
     CHECK(std::string(BrowseTypeLabel(BrowseType::None)).empty());
 }
@@ -406,6 +430,68 @@ TEST_CASE("A StarCraft II browse is .m3 and nothing else", "[browser][casc]") {
     // The same two the loader's LooksLikeM3 admits, spelled the same way.
     const std::string magic(reinterpret_cast<const char*>(bytes->data()), 4);
     CHECK((magic == "43DM" || magic == "33DM"));
+}
+
+#if WDX_ENABLE_D2R
+TEST_CASE("A Diablo II Resurrected game path reads under the data: root", "[browser]") {
+    using whiteout::flakes::io::D2rCascPath;
+    // The game's files name each other without the root; only the storage needs it.
+    CHECK(D2rCascPath("data/hd/character/enemy/fallen1.json") ==
+          "data:data/hd/character/enemy/fallen1.json");
+    // Already the storage's spelling, in any case: left alone.
+    CHECK(D2rCascPath("data:data/hd/x.texture") == "data:data/hd/x.texture");
+    CHECK(D2rCascPath("DATA:data\\hd\\x.texture") == "DATA:data\\hd\\x.texture");
+}
+#endif
+
+TEST_CASE("A Diablo II Resurrected browse is units, models and images", "[browser][casc]") {
+    FileContentProvider probe;
+    const std::string root = probe.GamePath(ProductId::D2r);
+    if (root.empty())
+        SKIP("no Diablo II Resurrected install found");
+
+    StorageBrowser br;
+    std::string error;
+    REQUIRE(br.Open(root, StorageKind::Casc, &error));
+    CHECK(br.Product() == ProductId::D2r);
+    CHECK(br.AvailableTypes() ==
+          (BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::Textures));
+    CHECK(br.EnabledTypes() == (BrowseType::D2rModel | BrowseType::D2rUnit));
+
+    // The `data:` root every name carries is not a folder of its own.
+    br.NavigateTo("data\\hd\\character\\enemy");
+    const auto& units = br.Current().modelFiles;
+    INFO(br.CurrentPath());
+    CHECK(std::find(units.begin(), units.end(), "fallen1.json") != units.end());
+    for (const auto& f : units) {
+        INFO(f);
+        CHECK(f.ends_with(".json"));
+    }
+    std::printf("[browser] d2r enemy units: %zu\n", units.size());
+
+    // A unit's own folder: its models at LOD 0 only, and its textures once asked.
+    br.Descend("fallen1");
+    CHECK(br.Current().modelFiles.size() >= 1);
+    for (const auto& f : br.Current().modelFiles) {
+        INFO(f);
+        CHECK(BrowseTypeOfFile(f) == BrowseType::D2rModel);
+    }
+    br.SetEnabledTypes(BrowseType::Textures);
+    br.Descend("textures");
+    const auto& images = br.Current().modelFiles;
+    REQUIRE(std::find(images.begin(), images.end(), "fallen_alb.texture") != images.end());
+
+    // Read back by the name the browse hands out, as the explorer's provider does.
+    FileContentProvider reader;
+    reader.SetGame(ProductId::D2r);
+    reader.SetInstallPath(br.Root());
+    const std::string archivePath = br.ChildPath("fallen_alb.texture");
+    INFO(archivePath);
+    CHECK(archivePath.starts_with("data:"));
+    auto bytes = reader.ReadFile(archivePath);
+    REQUIRE(bytes);
+    REQUIRE(bytes->size() > 4);
+    CHECK(std::string(reinterpret_cast<const char*>(bytes->data()), 4) == "<DE(");
 }
 
 // ============================================================================

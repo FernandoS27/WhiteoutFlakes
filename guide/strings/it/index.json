@@ -2,7 +2,7 @@
   "_lang": "Italiano",
   "eyebrow": "Capitolo 0",
   "title": "La finestra",
-  "standfirst": "WhiteoutFlakes+ disegna i modelli di Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III come li disegnano i loro giochi, e modifica quelli che sa riscrivere. Questo capitolo dà un nome alle parti della sua finestra. Tutti i capitoli successivi usano questi nomi.",
+  "standfirst": "WhiteoutFlakes+ disegna i modelli di Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm, Diablo III e Diablo II Resurrected come li disegnano i loro giochi, e modifica quelli che sa riscrivere. Questo capitolo dà un nome alle parti della sua finestra. Tutti i capitoli successivi usano questi nomi.",
 
   "alt.preview": "La finestra di WhiteoutFlakes+ con un eroe di Warcraft III in piedi su una griglia, tre schede di documento sopra di esso e otto segni numerati sulle parti che l'elenco qui sotto nomina.",
   "fig.preview": "Un modello appena aperto, in modalità Anteprima. Sono aperti tre file, ognuno in una scheda.",
@@ -112,6 +112,7 @@
   "open.wow": "Modelli e oggetti della mappa del mondo di World of Warcraft.",
   "open.sc2": "Modelli di StarCraft II e Heroes of the Storm. I loro file di animazione (<code>.m3a</code>) si allegano dalla barra multifunzione una volta aperto il modello.",
   "open.d3": "Attori e aspetti di Diablo III.",
+  "open.d2r": "Unità di Diablo II Resurrected, che sono personaggi interi, e i singoli modelli di cui sono fatte. <a href=\"diablo2r.html\">Il capitolo dedicato</a> spiega come si aprono.",
   "open.pkb": "Effetti PopcornFX, come li usa Warcraft III Reforged. Uno si apre da solo, in riproduzione.",
   "open.wem": "Il documento proprio dell'editor. Aprirne uno chiede con quale dei profili che contiene mostrarlo.",
   "open.dcc": "glTF, FBX e OBJ. Aprirne uno mostra le dimensioni che avrà e permette di leggere i suoi numeri in un'altra unità.",

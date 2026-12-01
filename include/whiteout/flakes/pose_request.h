@@ -119,6 +119,13 @@ enum class TransitionStyle : u8 {
     Snapshot = 2,
 };
 
+/// @brief A switch the format times by both of its ends.
+struct SequencePairBlend {
+    i32 from = 0;
+    i32 to = 0;
+    i32 ms = 0;
+};
+
 /// @brief What a bare sequence switch should do, answered by the source.
 ///
 /// A property of how the format's content was authored, not of the render
@@ -144,6 +151,18 @@ struct TransitionPolicy {
                        sequenceBlendInMs[static_cast<usize>(sequence)] >= 0
                    ? sequenceBlendInMs[static_cast<usize>(sequence)]
                    : blendInMs;
+    }
+
+    /// @brief Ramps for a switch from one given sequence to another, ms; a
+    ///        pair not listed falls back to the incoming sequence's. Diablo II
+    ///        Resurrected's state machine times each pair of states.
+    std::vector<SequencePairBlend> pairBlendInMs;
+
+    i32 BlendInFor(i32 from, i32 to) const {
+        for (const SequencePairBlend& p : pairBlendInMs)
+            if (p.from == from && p.to == to)
+                return p.ms;
+        return BlendInFor(to);
     }
 };
 

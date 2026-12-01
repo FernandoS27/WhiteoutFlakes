@@ -8,6 +8,7 @@
 // and ui/ that tests a WDX_ENABLE_* flag.
 // ============================================================================
 
+#include "features/d2r_parts.h"
 #include "features/d3_wardrobe.h"
 #include "features/sc2_animation_files.h"
 #include "features/wow_appearance.h"
@@ -41,11 +42,15 @@ public:
     Sc2AnimationFiles* Sc2() const {
         return sc2_.get();
     }
+    D2rParts* D2r() const {
+        return d2r_.get();
+    }
 
 private:
     std::unique_ptr<WowAppearance> wow_;
     std::unique_ptr<D3Wardrobe> d3_;
     std::unique_ptr<Sc2AnimationFiles> sc2_;
+    std::unique_ptr<D2rParts> d2r_;
 };
 
 } // namespace whiteout::flakes

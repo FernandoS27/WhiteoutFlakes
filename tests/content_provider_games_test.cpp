@@ -86,7 +86,8 @@ TEST_CASE("Every ProductId has a slot", "[provider]") {
     // SetGame, not a benign read — which is exactly the kind of thing a build
     // stays quiet about. Round-tripping every value is what catches it.
     FileContentProvider p;
-    for (ProductId g : {ProductId::Wc3, ProductId::Wow, ProductId::Sc2, ProductId::D3}) {
+    for (ProductId g :
+         {ProductId::Wc3, ProductId::Wow, ProductId::Sc2, ProductId::D3, ProductId::D2r}) {
         p.SetGame(g);
         CHECK(p.Game() == g);
         // Reads the slot's own configured path, which is where an overrun

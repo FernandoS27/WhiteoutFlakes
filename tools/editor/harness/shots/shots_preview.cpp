@@ -5,6 +5,7 @@
 #include "harness/shots/shot_table.h"
 
 #include "app/viewer_app.h"
+#include "features/d2r_parts.h"
 #include "features/d3_wardrobe.h"
 #include "features/game_features.h"
 #include "features/wow_appearance.h"
@@ -22,8 +23,9 @@ struct PreviewShots {
 } // namespace shots
 
 // The Look group's Warcraft III rows, which the viewport menu held before
-// (VIEWPORT_MENU_REDESIGN.md §9.1); Diablo III's Equip, World of Warcraft's
-// Customize and a world map object's doodad sets, where the model has them.
+// (VIEWPORT_MENU_REDESIGN.md §9.1); Diablo III's Equip, Diablo II Resurrected's
+// Parts, World of Warcraft's Customize and a world map object's doodad sets,
+// where the model has them.
 bool shots::PreviewShots::Open(const ShotHost& host, std::string_view panel) {
     ViewerApp& app = host.app;
     PreviewWorkspace& workspace = static_cast<PreviewWorkspace&>(host.Module(Workspace::Preview));
@@ -35,6 +37,11 @@ bool shots::PreviewShots::Open(const ShotHost& host, std::string_view panel) {
         workspace.shotPopup_ = "##d3equip";
         const D3Wardrobe* d3 = app.Features().D3();
         return d3 && !d3->CharacterSlots().empty();
+    }
+    if (panel == "d2r-parts") {
+        workspace.shotPopup_ = "##d2rparts";
+        const D2rParts* d2r = app.Features().D2r();
+        return d2r && !d2r->Slots().empty();
     }
     if (panel == "wow-customize") {
         workspace.shotPopup_ = "##customize";
@@ -62,6 +69,22 @@ constexpr ShotInstance kRows[] = {
     {.name = "d3-equip",
      .args = "--ui-shot-width 1600",
      .model = "Base/Appearance/Barbarian_Male.app"},
+
+    // A Diablo II Resurrected unit's Parts, from its unit file in the
+    // install's storage: the Barbarian's six slots and four places to carry
+    // an item, in both interfaces; and the Fallen's, whose weapon and shield
+    // slots may also carry nothing.
+    {.name = "d2r-parts",
+     .args = "--ui-shot-width 1600 --ui-shot-scene",
+     .model = "data/hd/character/player/barbarian.json"},
+    {.id = "d2r-parts-light",
+     .name = "d2r-parts",
+     .args = "--ui-shot-width 1600 --ui-shot-scene --ui-shot-interface light",
+     .model = "data/hd/character/player/barbarian.json"},
+    {.id = "d2r-parts-fallen",
+     .name = "d2r-parts",
+     .args = "--ui-shot-width 1600 --ui-shot-scene",
+     .model = "data/hd/character/enemy/fallen1.json"},
 
     // World of Warcraft's, from the install's storage through the settings' listfile:
     // a character's Customize, and an inn with two doodad sets or more.

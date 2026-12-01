@@ -143,6 +143,10 @@ option(WDX_ENABLE_M3 "Enable StarCraft II / Heroes .m3 loading (geometry only)" 
 # target unconditionally, so this option only gates our own sources.
 option(WDX_ENABLE_D3 "Enable Diablo III actor loading" ON)
 
+# Diablo II Resurrected, on the same terms: the reader and the `.texture`
+# parser are WhiteoutLib's, so this gates our own sources alone.
+option(WDX_ENABLE_D2R "Enable Diablo II Resurrected loading" ON)
+
 # Rigid-body physics, driven by Snowball — the re-implementation of Blizzard's
 # Domino engine, vendored under src/renderer/physics/snowball. Both games that
 # ship Domino data are covered: WoW's `.m2` cloth and tassels (`.phys`/PFDC) and
@@ -511,6 +515,12 @@ set(SHADER_ENTRIES
     "d3_standard.slang|psD3Standard|fragment|kD3StandardPS"
     # Debug views: both material shapes' terms through debug_view.slang.
     "d3_standard.slang|psD3StandardDebug|fragment|kD3StandardDebugPS"
+    # Diablo II Resurrected's plain PBR over the game's maps (milestone 1), with
+    # the G-buffer twin an opaque draw writes under the HD-shaped frame.
+    "d2r_standard.slang|vsD2rStandard|vertex|kD2rStandardVS"
+    "d2r_standard.slang|vsD2rStandardSkinned|vertex|kD2rStandardSkinnedVS"
+    "d2r_standard.slang|psD2rStandard|fragment|kD2rStandardPS"
+    "d2r_standard.slang|psD2rStandardMrt|fragment|kD2rStandardMrtPS"
     # D3 particles. `Billboard.fx` / `ps_legacy` is a four-stage fixed-function
     # chain with a UV transform per stage; the SD program has one texture and no
     # chain at all. See D3_PARTICLE_DESIGN.md §8.
@@ -1827,6 +1837,23 @@ if(WDX_ENABLE_D3)
     message(STATUS "WhiteoutFlakes: Diablo III actor loading ENABLED")
 endif()
 
+# Diablo II Resurrected, opt-in on the same terms.
+if(WDX_ENABLE_D2R)
+    target_sources(WhiteoutFlakesLib PRIVATE
+        src/io/d2r/d2r_animation.cpp
+        src/io/d2r/d2r_asset_cache.cpp
+        src/io/d2r/d2r_model_adapter.cpp
+        src/io/d2r/d2r_paths.cpp
+        src/io/d2r/d2r_unit_assembly.cpp
+        src/renderer/profiles/diablo2r/d2r_light_rig.cpp
+        src/renderer/profiles/diablo2r/d2r_standard_shading.cpp
+        src/renderer/profiles/diablo2r/d2r_surface_table.cpp
+        src/renderer/profiles/diablo2r/d2r_unit_appearance.cpp
+    )
+    target_compile_definitions(WhiteoutFlakesLib PUBLIC WDX_ENABLE_D2R=1)
+    message(STATUS "WhiteoutFlakes: Diablo II Resurrected loading ENABLED")
+endif()
+
 # ---- Snowball rigid-body physics -----------------------------------------
 #
 # Everything the option adds is behind WDX_HAS_PHYSICS, and the rigid-body path
@@ -2945,6 +2972,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/ribbon.cpp
     tools/editor/ui/ribbon_kit.cpp
     tools/editor/ui/workspaces/preview/d3_equip_popup.cpp
+    tools/editor/ui/workspaces/preview/d2r_parts_popup.cpp
     tools/editor/ui/workspaces/preview/preview_workspace.cpp
     tools/editor/ui/workspaces/preview/preview_ribbon.cpp
     tools/editor/ui/tab_bar.cpp
@@ -3220,6 +3248,9 @@ if(WDX_ENABLE_D3)
     list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES
         tools/editor/features/d3_wardrobe.cpp
         tools/editor/features/d3_outfit_presets.cpp)
+endif()
+if(WDX_ENABLE_D2R)
+    list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES tools/editor/features/d2r_parts.cpp)
 endif()
 # The editor's MCP server (MCP_SERVER_PLAN.md): cpp-httplib is fetched further
 # down and linked into the viewer alone.

@@ -39,6 +39,9 @@ public:
     const std::string& D3() const {
         return d3_;
     }
+    const std::string& D2r() const {
+        return d2r_;
+    }
 
 private:
     std::string wc3_;
@@ -46,6 +49,7 @@ private:
     std::string sc2_;
     std::string hots_;
     std::string d3_;
+    std::string d2r_;
 };
 
 } // namespace whiteout::flakes::io

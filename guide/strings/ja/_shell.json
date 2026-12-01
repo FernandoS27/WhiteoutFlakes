@@ -6,7 +6,7 @@
   "shell.contents": "章",
   "shell.fold": "このセクションのページを表示または非表示にします",
   "shell.footer.built": "画像はプログラムから撮影したもので、コントロールの名前はプログラム自身のカタログから読み込んでいます。そのため、各ページは一緒に配布されたビルドを説明しています。画像のインターフェイスは英語表示です。",
-  "shell.footer.marks": "Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III は Blizzard Entertainment, Inc. の商標です。WhiteoutFlakes+ は独立したプロジェクトであり、Blizzard との提携関係も同社による承認もなく、ユーザーがすでに所有しているアセットだけを読み込みます。",
+  "shell.footer.marks": "Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III、Diablo II Resurrected は Blizzard Entertainment, Inc. の商標です。WhiteoutFlakes+ は独立したプロジェクトであり、Blizzard との提携関係も同社による承認もなく、ユーザーがすでに所有しているアセットだけを読み込みます。",
 
   "_ws": "What a workspace is for, in one line: the window chapter's table and Edit Mode's share them.",
   "ws.preview": "ゲームが描くとおりに再生されるモデルです。ここでは何も編集しません。",

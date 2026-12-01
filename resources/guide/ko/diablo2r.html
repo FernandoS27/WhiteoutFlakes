@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diablo II Resurrected - WhiteoutFlakes+ 가이드</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">가이드</span>
+    </a>
+    <nav aria-label="목차">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>프로그램 창</a>
+<a class="sec" href="index.html#modes">두 가지 모드</a>
+<a class="sec" href="index.html#file">타일과 파일 메뉴</a>
+<a class="sec" href="index.html#menus">메뉴</a>
+<a class="sec" href="index.html#ribbon">리본</a>
+<a class="sec" href="index.html#rail">레일과 작업 공간</a>
+<a class="sec" href="index.html#tabs">문서 탭</a>
+<a class="sec" href="index.html#panels">패널, 창, 트레이</a>
+<a class="sec" href="index.html#open">모델 열기</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>뷰 탐색</a>
+<a class="sec" href="navigation.html#mouse">마우스</a>
+<a class="sec" href="navigation.html#fly">비행</a>
+<a class="sec" href="navigation.html#frame">화면에 맞추기</a>
+<a class="sec" href="navigation.html#cube">뷰 큐브</a>
+<a class="sec" href="navigation.html#menu">뷰 바</a>
+<a class="sec" href="navigation.html#cameras">모델 카메라</a>
+<a class="sec" href="navigation.html#trackpad">Mac의 트랙패드에서</a>
+<a class="sec" href="navigation.html#hand">마우스 설정</a>
+<a class="sec" href="navigation.html#switch">도구와 수준 전환</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>편집 모드</a>
+<button class="fold" type="button" aria-label="이 섹션의 페이지 표시 또는 숨기기" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">열한 개의 작업 공간</a>
+<a class="sec" href="edit-mode.html#enter">들어가기, 저장하기, 나가기</a>
+<a class="sec" href="edit-mode.html#apply">적용, 실행 취소, 다시 실행</a>
+<a class="sec" href="edit-mode.html#select">선택하기</a>
+<a class="sec" href="edit-mode.html#gizmo">이동, 회전, 스케일</a>
+<a class="sec" href="edit-mode.html#wheel">휠</a>
+<a class="sec" href="edit-mode.html#tools">먼저 보여 주고 나중에 바꾸는 도구</a>
+<a class="sec" href="edit-mode.html#keys">작업 공간이 함께 쓰는 키</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>노드</a>
+<a class="sec" href="nodes.html#for">용도</a>
+<a class="sec" href="nodes.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="nodes.html#setup">설정하기</a>
+<a class="sec" href="nodes.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>메시</a>
+<a class="sec" href="mesh.html#for">용도</a>
+<a class="sec" href="mesh.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="mesh.html#setup">설정하기</a>
+<a class="sec" href="mesh.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">용도</a>
+<a class="sec" href="uv.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="uv.html#setup">설정하기</a>
+<a class="sec" href="uv.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>노멀</a>
+<a class="sec" href="normals.html#for">용도</a>
+<a class="sec" href="normals.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="normals.html#setup">설정하기</a>
+<a class="sec" href="normals.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>스킨</a>
+<a class="sec" href="skin.html#for">용도</a>
+<a class="sec" href="skin.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="skin.html#setup">설정하기</a>
+<a class="sec" href="skin.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>물리</a>
+<a class="sec" href="physics.html#for">용도</a>
+<a class="sec" href="physics.html#modes">네 가지 모드</a>
+<a class="sec" href="physics.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="physics.html#setup">설정하기</a>
+<a class="sec" href="physics.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>머티리얼</a>
+<a class="sec" href="materials.html#for">용도</a>
+<a class="sec" href="materials.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="materials.html#setup">설정하기</a>
+<a class="sec" href="materials.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>효과</a>
+<a class="sec" href="effects.html#for">용도</a>
+<a class="sec" href="effects.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="effects.html#setup">설정하기</a>
+<a class="sec" href="effects.html#work">작업 순서</a>
+<a class="sec" href="effects.html#sc2">StarCraft II의 시스템과 리본</a>
+<a class="sec" href="effects.html#popcornfx">M3에서의 Warcraft III PopcornFX 효과</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>애니메이션</a>
+<a class="sec" href="animations.html#for">용도</a>
+<a class="sec" href="animations.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="animations.html#setup">설정하기</a>
+<a class="sec" href="animations.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>프로필</a>
+<a class="sec" href="profiles.html#for">용도</a>
+<a class="sec" href="profiles.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="profiles.html#setup">설정하기</a>
+<a class="sec" href="profiles.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>작업장</a>
+<a class="sec" href="workshop.html#for">용도</a>
+<a class="sec" href="workshop.html#tools">도구</a>
+<a class="sec" href="workshop.html#anim-transfer">애니메이션 전송</a>
+<a class="sec" href="workshop.html#track-sets">트랙 세트</a>
+<a class="sec" href="workshop.html#pose-stages">포즈 단계</a>
+<a class="sec" href="workshop.html#anim-layers">애니메이션 레이어</a>
+<a class="sec" href="workshop.html#reduce-keys">키 줄이기</a>
+<a class="sec" href="workshop.html#soft-body">소프트 바디</a>
+<a class="sec" href="workshop.html#scene-rescale">장면 크기 조정</a>
+<a class="sec" href="workshop.html#scene-merge">장면 병합</a>
+<a class="sec" href="workshop.html#fracture">파쇄</a>
+<a class="sec" href="workshop.html#extents">범위</a>
+<a class="sec" href="workshop.html#reduce-bones">본 줄이기</a>
+<a class="sec" href="workshop.html#portrait">초상화 만들기</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>튜토리얼</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>상자로 만드는 집</a>
+<a class="sec" href="tutorial-house.html#tools">집에 쓰는 것</a>
+<a class="sec" href="tutorial-house.html#new">1. 새 모델</a>
+<a class="sec" href="tutorial-house.html#floor">2. 바닥: 상자</a>
+<a class="sec" href="tutorial-house.html#walls">3. 벽</a>
+<a class="sec" href="tutorial-house.html#roof">4. 지붕</a>
+<a class="sec" href="tutorial-house.html#gable">5. 안으로 들어간 박공</a>
+<a class="sec" href="tutorial-house.html#corners">6. 깎은 모퉁이</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 반대쪽 끝은 대칭으로</a>
+<a class="sec" href="tutorial-house.html#slice">8. 구부릴 점 더 만들기</a>
+<a class="sec" href="tutorial-house.html#bend">9. 구부리기</a>
+<a class="sec" href="tutorial-house.html#next">10. 보관하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>집의 UV 맵</a>
+<a class="sec" href="tutorial-uv.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-uv.html#open">1. 집 열기</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV 작업 공간으로</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 맵이 끊기는 곳 보기</a>
+<a class="sec" href="tutorial-uv.html#base">4. 첫 번째 심: 기단 둘레</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 루프 세 개 더</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 절단 없애기: 박공</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 지붕, 그리고 짧은 모서리들</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 펼치고 패킹하기: 빠른 펼치기</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 고리</a>
+<a class="sec" href="tutorial-uv.html#save">10. 점검하고 저장하기</a>
+<a class="sec" href="tutorial-uv.html#paint">다음에 할 일: 칠하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>집의 머티리얼과 노멀</a>
+<a class="sec" href="tutorial-materials.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-materials.html#open">1. 집 열기</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged용 프로필</a>
+<a class="sec" href="tutorial-materials.html#disk">3. 그림 들여오기</a>
+<a class="sec" href="tutorial-materials.html#material">4. 머티리얼</a>
+<a class="sec" href="tutorial-materials.html#second">5. Classic용 두 번째 머티리얼</a>
+<a class="sec" href="tutorial-materials.html#assign">6. 메시에 머티리얼 입히기</a>
+<a class="sec" href="tutorial-materials.html#look">7. 두 가지 방식으로 더 보기</a>
+<a class="sec" href="tutorial-materials.html#bend">8. 조금 구부리기</a>
+<a class="sec" href="tutorial-materials.html#normals">9. 노멀과 탄젠트</a>
+<a class="sec" href="tutorial-materials.html#save">10. 전체를 보고 저장하기</a>
+<a class="sec" href="tutorial-materials.html#next">다음에 할 일</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>마나 정령</a>
+<a class="sec" href="tutorial-mana.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-mana.html#open">1. 물의 정령 열기</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 편집 모드로, 그리고 머티리얼로</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 프레임 쉰 장 들여오기</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 몸에 첫 프레임 주기</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 노멀 맵에도 똑같이</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 프레임 재생시키기</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 노멀 맵의 세트</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim 편집기 열기</a>
+<a class="sec" href="tutorial-mana.html#global">9. 키를 줄 전역 루프</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 키 두 개</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 부드럽게 떠나고 부드럽게 닿기</a>
+<a class="sec" href="tutorial-mana.html#play">12. 재생하기</a>
+<a class="sec" href="tutorial-mana.html#next">13. 보관하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>그런트의 기본 포즈</a>
+<a class="sec" href="tutorial-repose.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-repose.html#open">1. 그런트 열기</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 편집 모드로, 그리고 노드로</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 포즈 잡기를 켜고 풀기</a>
+<a class="sec" href="tutorial-repose.html#head">4. 머리 들기</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 머리를 정면으로 돌리기</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 손을 바깥으로 벌리기</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 기본 포즈로 만들기</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 재생하기</a>
+<a class="sec" href="tutorial-repose.html#save">그런 다음 저장하기</a>
+<a class="sec" href="tutorial-repose.html#next">다음에 할 일</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>물의 정령을 위한 소프트 바디</a>
+<a class="sec" href="tutorial-soft.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-soft.html#open">1. 물의 정령 열기</a>
+<a class="sec" href="tutorial-soft.html#edit">2. 편집 모드로, 그리고 도구로</a>
+<a class="sec" href="tutorial-soft.html#points">3. 부드러워질 부분 고르기</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. 덩어리</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. 모든 애니메이션에 물결</a>
+<a class="sec" href="tutorial-soft.html#squash">6. 일곱 애니메이션에 찌그러짐과 늘어남</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. 걷기와 공격에 출렁임</a>
+<a class="sec" href="tutorial-soft.html#attack">8. 공격에는 더 강한 찌그러짐을</a>
+<a class="sec" href="tutorial-soft.html#birth">9. 웅덩이에서 솟아오르는 탄생</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Stand 2에 스웨이</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Stand 3에 흔들림과 둥근 덩이</a>
+<a class="sec" href="tutorial-soft.html#death">12. 흘러내리는 죽음</a>
+<a class="sec" href="tutorial-soft.html#bake">13. 굽기</a>
+<a class="sec" href="tutorial-soft.html#preview">14. 재생하기</a>
+<a class="sec" href="tutorial-soft.html#save">15. 저장하기</a>
+<a class="sec" href="tutorial-soft.html#bones">16. 본 살펴보기</a>
+<a class="sec" href="tutorial-soft.html#next">다음에 할 일</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>기사의 손에 쥔 검</a>
+<a class="sec" href="tutorial-sword.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-sword.html#open">1. 기사 열기</a>
+<a class="sec" href="tutorial-sword.html#bone">2. 검의 본 찾기</a>
+<a class="sec" href="tutorial-sword.html#link">3. 검을 두 손에 링크하기</a>
+<a class="sec" href="tutorial-sword.html#rides">4. 검이 손을 따라가는지 보기</a>
+<a class="sec" href="tutorial-sword.html#seat">5. 손잡이를 주먹 안에 넣기</a>
+<a class="sec" href="tutorial-sword.html#copy">6. 다음 애니메이션: 키 복사</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. 나머지 전부: 키 다중 복사</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. 링크에 키를 줄 수 있게 하기</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Stand Ready 1에서는 두 손으로</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: 검을 놓는 손</a>
+<a class="sec" href="tutorial-sword.html#physics">11. 샘플의 물리에 들어 있는 것</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. 죽음 시뮬레이션하기</a>
+<a class="sec" href="tutorial-sword.html#bake">13. 굽기</a>
+<a class="sec" href="tutorial-sword.html#keys">14. 키가 된 죽음</a>
+<a class="sec" href="tutorial-sword.html#save">15. 저장하기</a>
+<a class="sec" href="tutorial-sword.html#next">다음에 할 일</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>기사를 위한 공격</a>
+<a class="sec" href="tutorial-attack.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-attack.html#open">1. 기사 열기</a>
+<a class="sec" href="tutorial-attack.html#donor">2. 원본 고르기</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. 시험하고, 고르고, 전송하기</a>
+<a class="sec" href="tutorial-attack.html#main">4. 메인 애니메이션</a>
+<a class="sec" href="tutorial-attack.html#layer">5. 그 위에 대기 자세 겹치기</a>
+<a class="sec" href="tutorial-attack.html#weight">6. 가중치</a>
+<a class="sec" href="tutorial-attack.html#play">7. 재생하고 사방에서 보기</a>
+<a class="sec" href="tutorial-attack.html#bake">8. 이름을 주고 굽기</a>
+<a class="sec" href="tutorial-attack.html#second">9. 두 번째 공격</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. 키 줄이기</a>
+<a class="sec" href="tutorial-attack.html#bone">11. 검의 본 찾기</a>
+<a class="sec" href="tutorial-attack.html#hands">12. 처음부터 끝까지 두 손으로</a>
+<a class="sec" href="tutorial-attack.html#roll">13. 날이 앞서도록 칼날 돌리기</a>
+<a class="sec" href="tutorial-attack.html#copy">14. 시작한 곳에서 끝내기</a>
+<a class="sec" href="tutorial-attack.html#foot">15. 앞발: 들어 올리기</a>
+<a class="sec" href="tutorial-attack.html#between">16. 사이의 프레임</a>
+<a class="sec" href="tutorial-attack.html#landing">17. 착지</a>
+<a class="sec" href="tutorial-attack.html#filter">18. 두 번째 공격: 회전만</a>
+<a class="sec" href="tutorial-attack.html#cut">19. 베는 방향으로 칼날 눕히기</a>
+<a class="sec" href="tutorial-attack.html#again">20. 다시 줄이기</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. 시퀀스</a>
+<a class="sec" href="tutorial-attack.html#save">22. 저장하기</a>
+<a class="sec" href="tutorial-attack.html#next">다음에 할 일</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-tracksets">
+<a class="ch" href="tutorial-tracksets.html"><span class="n"></span>해병을 위한 트랙 세트</a>
+<a class="sec" href="tutorial-tracksets.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-tracksets.html#open">1. 해병 열기</a>
+<a class="sec" href="tutorial-tracksets.html#edit">2. 편집 모드로</a>
+<a class="sec" href="tutorial-tracksets.html#set">3. 트랙 세트 도구, 그리고 세트 하나</a>
+<a class="sec" href="tutorial-tracksets.html#tracks">4. 다리의 트랙</a>
+<a class="sec" href="tutorial-tracksets.html#uses">5. 세트를 재생하는 애니메이션</a>
+<a class="sec" href="tutorial-tracksets.html#name">6. 세트에 이름 주기</a>
+<a class="sec" href="tutorial-tracksets.html#main">7. 애니메이션 레이어, 그리고 메인 애니메이션</a>
+<a class="sec" href="tutorial-tracksets.html#walk">8. 그 위에 걷기 겹치기</a>
+<a class="sec" href="tutorial-tracksets.html#layer">9. 레이어에 세트 주기</a>
+<a class="sec" href="tutorial-tracksets.html#fill">10. 걷기를 공격의 끝까지 이어 가기</a>
+<a class="sec" href="tutorial-tracksets.html#bake">11. 이름을 주고 굽기</a>
+<a class="sec" href="tutorial-tracksets.html#preview">12. 재생하기</a>
+<a class="sec" href="tutorial-tracksets.html#save">그런 다음 저장하기</a>
+<a class="sec" href="tutorial-tracksets.html#next">다음에 할 일</a>
+</div>
+</div>
+<div class="nav-ch current" data-ch="diablo2r">
+<a class="ch" href="diablo2r.html"><span class="n">3</span>Diablo II Resurrected</a>
+<a class="sec" href="diablo2r.html#open">캐릭터 열기</a>
+<a class="sec" href="diablo2r.html#parts">부위와 아이템</a>
+<a class="sec" href="diablo2r.html#animations">애니메이션</a>
+<a class="sec" href="diablo2r.html#limits">아직 하지 않는 일</a>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="diablo2r">
+<p class="eyebrow">게임</p>
+<h1>Diablo II Resurrected</h1>
+<p class="standfirst">Diablo II Resurrected 캐릭터는 게임이 조립하는 그대로 통째로 열립니다. 캐릭터를 이루는 부위, 각 부위에 쓰인 변형, 들고 있는 것, 그리고 상태들이 재생하는 애니메이션까지입니다. 프로그램은 이 모두를 설치된 게임에서 읽습니다. 이 모델들은 보여 주기만 하며, 아직 편집하지는 않습니다.</p>
+
+<h2 id="open">캐릭터 열기</h2>
+<p><span class="ui">스토리지 탐색기</span>는 게임의 아카이브를 나열하며, 더블 클릭하면 그 안의 파일이 열립니다. 프로그램은 런처가 게임을 설치한 곳에서 게임을 찾으며, <span class="ui">설정</span>에서 다른 위치를 지정할 수 있습니다. 열리는 파일은 세 종류입니다.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>파일</th><th>설명</th></tr></thead>
+    <tbody>
+      <tr><td><code>.json</code></td><td>유닛, 곧 캐릭터 전체입니다. 유닛 파일은 <code>data/hd/character</code> 아래의 <code>enemy</code>, <code>npc</code>, <code>player</code>에 있으며, 각 파일의 이름은 그 유닛을 따릅니다. Fallen은 <code>enemy/fallen1.json</code>, 바바리안은 <code>player/barbarian.json</code>입니다.</td></tr>
+      <tr><td><code>.model</code></td><td>개별 모델 하나. 부위, 소품, 아이템 가운데 하나입니다. 자체 애니메이션이 없으며, 만들어진 모습 그대로 서 있습니다.</td></tr>
+      <tr><td><code>.texture</code></td><td>게임의 그림 하나.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>유닛은 각 부위의 첫 번째 변형, 곧 따로 요청이 없을 때 게임이 그리는 변형으로 열리며, 애니메이션 <code>Neutral</code>을 재생합니다. 캐릭터가 편하게 서 있는 모습입니다.</p>
+
+<h2 id="parts">부위와 아이템</h2>
+<p>게임은 하나의 스켈레톤 위에 부위를 얹어 캐릭터를 만듭니다. 머리, 몸통, 다리, 팔이며, 일부 유닛은 이보다 많아 최대 16개까지입니다. 부위마다 변형이 있습니다. 플레이어의 변형은 <code>lit</code>, <code>med</code>, <code>hvy</code>로, 각각 가벼운 갑옷, 중간 갑옷, 무거운 갑옷입니다. 몬스터의 변형에는 게임 첫 출시 때의 코드가 붙어 있습니다. 무기, 방패, 투구는 게임에서처럼 각자의 본에 매달립니다.</p>
+<p>리본의 <span class="ui">외형</span> 그룹에 있는 <span class="ui">부위</span> 버튼은 부위마다 한 줄, 플레이어라면 아이템을 드는 위치마다 한 줄이 있는 메뉴를 엽니다. 바꾼 내용은 곧바로 보이며, 새 아이템을 고르면 유닛을 다시 불러옵니다.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>줄</th><th>고르는 것</th></tr></thead>
+    <tbody>
+      <tr><td>부위 (유닛 파일 자체의 이름으로)</td><td>부위의 어떤 변형을 그릴지 고릅니다. 게임에 파일이 들어 있지 않은 변형은 회색으로 비활성화됩니다. 유닛에 없어도 되는 부위에는 <span class="ui">(없음)</span>도 있습니다.</td></tr>
+      <tr><td><span class="ui">머리</span></td><td>플레이어의 투구, 서클릿, 가죽. 게임에서처럼 투구는 그 아래의 머리카락을 가리고, 서클릿은 가리지 않습니다.</td></tr>
+      <tr><td><span class="ui">오른손</span>, <span class="ui">왼손</span></td><td>각 손에 드는 것: 무기나 횃불.</td></tr>
+      <tr><td><span class="ui">방패</span></td><td>플레이어의 방패, 또는 일부 클래스가 방패 대신 드는 말린 머리나 책.</td></tr>
+      <tr><td><span class="ui">모든 아이템</span></td><td>각 위치는 먼저 그곳에 보통 드는 것을 나열합니다. 이것을 체크하면 몬스터 전용 아이템까지 포함해 게임에 있는 모든 아이템을 나열합니다. 각 목록 맨 위의 상자는 이름으로 목록을 거릅니다.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>아이템은 게임에서와 같이, 게임이 그 위치에 지정한 본에 붙습니다.아이템은 만들어진 포즈 그대로 그려지므로, 활시위는 팔과 함께 움직이지 않습니다.</p>
+
+<h2 id="animations">애니메이션</h2>
+<p>유닛의 애니메이션은 곧 그 유닛의 상태이며, 이름은 게임이 붙인 그대로입니다. <code>Neutral</code>, <code>Walk</code>, <code>Attack1</code>, <code>GetHit</code>, <code>Death</code> 등이 있습니다. 상태들은 리본의 <span class="ui">애니메이션</span> 목록 맨 앞에 있으며, 어느 모델의 애니메이션과도 똑같이 재생됩니다. 상태는 게임이 무기 클래스별로 정해 준 클립을 재생하므로, 바바리안의 <code>Attack1</code>은 <code>hth</code>에서는 주먹을 날리고 <code>1hs</code>에서는 검을 휘두릅니다.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>컨트롤</th><th>하는 일</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">무기 클래스</span></td><td>상태들이 클립을 재생할 무기 클래스입니다. <code>hth</code>는 맨손, <code>1hs</code>는 한 손 휘두르기이며, 그 밖에 <code>bow</code> 등이 있습니다. 유닛에 클립이 있는 클래스만 나열되며, 유닛은 <code>Neutral</code>이 만들어진 클래스로 열립니다. 클래스는 여기서 고릅니다. 캐릭터에게 검을 쥐여 줘도 바뀌지 않습니다.</td></tr>
+      <tr><td><span class="ui">클립</span></td><td>상태가 클립을 둘 이상 지정할 때, 그 가운데 어느 것을 재생할지 고릅니다.</td></tr>
+      <tr><td><span class="ui">이동</span></td><td>체크하지 않으면, 게임이 유닛을 직접 옮기는 동안 그러듯이 캐릭터를 제자리에 붙잡아 둡니다. 체크하면 캐릭터가 클립에 담긴 움직임을 따라 이동합니다. 게임은 대부분의 클립을 제자리에서 만들기 때문에, 대부분의 클립에서는 달라지는 것이 없습니다.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>이 줄들은 <span class="ui">부위</span> 메뉴 맨 아래, 부위들 밑에 있으며, 이 가운데 하나를 바꿔도 재생 중이던 상태는 계속 재생됩니다. 한 상태에서 다음 상태로 바뀔 때는 게임이 그 두 상태에 지정한 시간에 걸쳐 블렌드됩니다.</p>
+<p>목록의 상태들 아래에는 그룹이 둘 있으며, 각 이름은 소속 그룹의 이름으로 시작합니다. <span class="ui">기타 클립</span>은 유닛의 파일에 있지만 어떤 상태도 재생하지 않는 클립입니다. <span class="ui">레이어</span>는 일부 유닛이 상태 위에 겹쳐 재생하는 클립입니다. 여기서는 클립 하나가 <code>Neutral</code> 위에 재생되며, 그 클립이 움직이는 본을 넘겨받습니다.</p>
+
+<h2 id="limits">아직 하지 않는 일</h2>
+<p>머티리얼은 게임 자체의 맵(색상, 노멀, 러프니스, 메탈니스, 발광)을 읽는 단순한 조명 모델로 그립니다. 조명과 효과를 갖춘 게임 자체의 셰이더는 다음 차례입니다. 모델의 파티클과 그 밖의 효과는 그리지 않습니다.</p>
+<p>Diablo II Resurrected 모델에서는 <span class="ui">모델 편집</span> 버튼이 회색으로 비활성화되며, 툴팁이 그 이유를 알려 줍니다.</p>
+
+</article>
+    <footer>
+      <p>그림은 프로그램에서 직접 찍은 것이고 컨트롤 이름은 프로그램의 카탈로그에서 읽어 온 것이므로, 각 페이지는 함께 제공된 빌드를 설명합니다. 그림 속 인터페이스는 영어로 되어 있습니다.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm, Diablo III, Diablo II Resurrected는 Blizzard Entertainment, Inc.의 상표입니다. WhiteoutFlakes+는 독립 프로젝트로, Blizzard와 제휴하지 않았고 Blizzard의 보증도 받지 않았으며, 사용자가 이미 소유한 애셋만 읽습니다.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

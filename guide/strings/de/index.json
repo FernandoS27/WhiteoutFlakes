@@ -2,7 +2,7 @@
   "_lang": "Deutsch",
   "eyebrow": "Kapitel 0",
   "title": "Das Fenster",
-  "standfirst": "WhiteoutFlakes+ zeichnet Modelle aus Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm und Diablo III so, wie ihre Spiele sie zeichnen, und bearbeitet die, die es zurückschreiben kann. Dieses Kapitel benennt die Teile seines Fensters. Alle späteren Kapitel verwenden diese Namen.",
+  "standfirst": "WhiteoutFlakes+ zeichnet Modelle aus Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm, Diablo III und Diablo II Resurrected so, wie ihre Spiele sie zeichnen, und bearbeitet die, die es zurückschreiben kann. Dieses Kapitel benennt die Teile seines Fensters. Alle späteren Kapitel verwenden diese Namen.",
 
   "alt.preview": "Das WhiteoutFlakes+-Fenster mit einem Warcraft-III-Helden, der auf einem Gitter steht, darüber drei Dokument-Tabs, und acht nummerierte Markierungen an den Teilen, die die Liste darunter benennt.",
   "fig.preview": "Ein Modell, wie es sich öffnet, im Vorschaumodus. Drei Dateien sind geöffnet, jede in einem Tab.",
@@ -112,6 +112,7 @@
   "open.wow": "Modelle und Weltkartenobjekte aus World of Warcraft.",
   "open.sc2": "Modelle aus StarCraft II und Heroes of the Storm. Ihre Animationsdateien (<code>.m3a</code>) werden über das Menüband angehängt, sobald das Modell geöffnet ist.",
   "open.d3": "Actors und Appearances aus Diablo III.",
+  "open.d2r": "Einheiten aus Diablo II Resurrected, also ganze Figuren, und die einzelnen Modelle, aus denen sie gebaut sind. <a href=\"diablo2r.html\">Das Kapitel zum Spiel</a> sagt, wie sie sich öffnen.",
   "open.pkb": "PopcornFX-Effekte, wie Warcraft III Reforged sie verwendet. Ein solcher Effekt öffnet sich für sich allein und spielt.",
   "open.wem": "Das eigene Dokument des Editors. Beim Öffnen wird gefragt, als welches der Profile, die es trägt, es gezeigt werden soll.",
   "open.dcc": "glTF, FBX und OBJ. Beim Öffnen wird die Größe gezeigt, die das Modell haben wird, und seine Zahlen lassen sich als eine andere Einheit lesen.",

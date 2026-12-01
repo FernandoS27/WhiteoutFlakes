@@ -148,6 +148,10 @@ TEST_CASE("build-product strings normalise to a ProductId") {
     CHECK(io::ProductIdFromBuildProduct("d3") == ProductId::D3);
     CHECK(io::ProductIdFromBuildProduct("d3t") == ProductId::D3);
     CHECK(io::ProductIdFromBuildProduct("d3b") == ProductId::D3);
+    // Diablo II Resurrected's install leaves the `.build.info` Product column
+    // empty; its build config says `build-product = Fenway`, `build-uid = osi`.
+    CHECK(io::ProductIdFromBuildProduct("Fenway") == ProductId::D2r);
+    CHECK(io::ProductIdFromBuildProduct("osi") == ProductId::D2r);
 }
 
 TEST_CASE("product detection is case-insensitive and fails closed") {
@@ -174,6 +178,7 @@ TEST_CASE("ProductId holds the values the C ABI emits") {
     CHECK(static_cast<int>(ProductId::Wow) == 2);
     CHECK(static_cast<int>(ProductId::Sc2) == 3);
     CHECK(static_cast<int>(ProductId::D3) == 4);
+    CHECK(static_cast<int>(ProductId::D2r) == 5);
 }
 
 // ---------------------------------------------------------------------------

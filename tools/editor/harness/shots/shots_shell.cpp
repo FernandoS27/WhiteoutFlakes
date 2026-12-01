@@ -71,6 +71,24 @@ bool ViewerUI::OpenLayoutForShot(std::string_view panel) {
     return true;
 }
 
+namespace {
+
+// A game's settings page, and its storage half (`-io`).
+struct SettingsShot {
+    std::string_view name;
+    ProductId game;
+    bool io;
+};
+constexpr SettingsShot kSettings[] = {
+    {"settings-wc3", ProductId::Wc3, false}, {"settings-wc3-io", ProductId::Wc3, true},
+    {"settings-sc2", ProductId::Sc2, false}, {"settings-sc2-io", ProductId::Sc2, true},
+    {"settings-wow", ProductId::Wow, false}, {"settings-wow-io", ProductId::Wow, true},
+    {"settings-d3", ProductId::D3, false},   {"settings-d3-io", ProductId::D3, true},
+    {"settings-d2r", ProductId::D2r, false}, {"settings-d2r-io", ProductId::D2r, true},
+};
+
+} // namespace
+
 bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     // Whatever the user arranged, a shot is of the default layout.
     ui::UseDefaultLayoutForShot();
@@ -83,17 +101,6 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                                    {"menu-preferences", "menu.preferences"},
                                    {"menu-language", "menu.language"},
                                    {"menu-help", "menu.help"}};
-    struct SettingsShot {
-        std::string_view name;
-        ProductId game;
-        bool io;
-    };
-    constexpr SettingsShot kSettings[] = {
-        {"settings-wc3", ProductId::Wc3, false}, {"settings-wc3-io", ProductId::Wc3, true},
-        {"settings-sc2", ProductId::Sc2, false}, {"settings-sc2-io", ProductId::Sc2, true},
-        {"settings-wow", ProductId::Wow, false}, {"settings-wow-io", ProductId::Wow, true},
-        {"settings-d3", ProductId::D3, false},   {"settings-d3-io", ProductId::D3, true},
-    };
 
     ViewerApp& app = ctx_.app;
     // The Storage Explorer where the settings left it, over whatever is open.
@@ -441,6 +448,8 @@ constexpr ShotInstance kRows[] = {
     {.name = "settings-wow-io"},
     {.name = "settings-d3"},
     {.name = "settings-d3-io"},
+    {.name = "settings-d2r"},
+    {.name = "settings-d2r-io"},
     {.name = "hotkeys"},
     {.name = "hotkeys-conflict"},
     {.name = "themes"},
@@ -451,6 +460,14 @@ constexpr ShotInstance kRows[] = {
 
     // The Animation window attaches files to a StarCraft II model alone.
     {.name = "animation", .model = "$SC2/marinetychus.m3"},
+
+    // A Diablo II Resurrected model is drawn and nothing more yet: Save As,
+    // Export and Edit Model are greyed, and the pointer on Edit Model says why.
+    // Named the way its unit file names it, from the install's storage.
+    {.id = "d2r-view-only",
+     .name = "main",
+     .args = "--ui-shot-width 1600 --ui-shot-scene --ui-shot-pointer 376 62",
+     .model = "data/hd/character/enemy/fallen1/torso.model"},
 
     // The export and save dialogs, each on the target it writes; a .wem offers
     // both Warcraft III generations, and its open asks which profile.

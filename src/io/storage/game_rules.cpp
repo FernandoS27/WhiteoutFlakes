@@ -36,7 +36,7 @@ std::vector<std::string> ToVector(const char* const* names, usize count) {
     return out;
 }
 
-// ---- The four forms --------------------------------------------------------
+// ---- The five forms --------------------------------------------------------
 //
 // Each one says what its game has and nothing else. A reader should be able to
 // tell what Warcraft III does differently from World of Warcraft by reading
@@ -82,10 +82,18 @@ void ConfigureSc2(StorageBuilder& b, const StorageConfig& c, const std::atomic<W
 
 // CASC only, one root, and ids that are SNO ids. The game ships its own name
 // table (CoreTOC), so there is no mod chain, no asset-prefix retry, no
-// community listfile and no TACT keys — the plainest of the four.
+// community listfile and no TACT keys.
 void ConfigureD3(StorageBuilder& b, const StorageConfig& c, const std::atomic<Wc3ArtTier>*) {
     if (!c.ignoreCasc)
         b.FileIds().Casc(c.installPath);
+}
+
+// CASC only and one root, read by name: the plainest of the five. Every name
+// sits under the `data:` root (`data:data/hd/...`), which a game path gains
+// through d2r/d2r_paths.h.
+void ConfigureD2r(StorageBuilder& b, const StorageConfig& c, const std::atomic<Wc3ArtTier>*) {
+    if (!c.ignoreCasc)
+        b.Casc(c.installPath);
 }
 
 } // namespace
@@ -103,6 +111,9 @@ std::unique_ptr<GameStorage> BuildGameStorage(const StorageConfig& config,
         break;
     case ProductId::D3:
         ConfigureD3(b, config, artTier);
+        break;
+    case ProductId::D2r:
+        ConfigureD2r(b, config, artTier);
         break;
     default:
         // Neutral included: a scene with nothing loaded reads Warcraft III,
@@ -123,6 +134,7 @@ std::vector<std::string> DefaultArchives(ProductId game) {
         // that have never existed.
         return {};
     case ProductId::D3:
+    case ProductId::D2r:
         // Same, for the same reason.
         return {};
     default:

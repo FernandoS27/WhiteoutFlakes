@@ -5,6 +5,7 @@
 
 #include <whiteout/textures/blp/blp.h>
 #include <whiteout/textures/bmp/parser.h>
+#include <whiteout/textures/d2r_texture/parser.h>
 #include <whiteout/textures/dds/parser.h>
 #include <whiteout/textures/jpeg/parser.h>
 #include <whiteout/textures/png/parser.h>
@@ -124,6 +125,9 @@ inline std::string SniffTextureExtension(std::span<const u8> b) {
     // is the whole of how a `.tex` gets dispatched.
     if (b.size() >= 4 && b[0] == 0xEF && b[1] == 0xBE && b[2] == 0xAD && b[3] == 0xDE)
         return ".tex";
+    // Diablo II Resurrected's `<DE(`.
+    if (tag("<DE("))
+        return ".texture";
     // TGA has no leading magic; a caller with no extension and no match is
     // better served by its own fallback than by a guess.
     return {};
@@ -166,6 +170,10 @@ inline std::optional<whiteout::textures::Texture> DispatchTextureParser(const st
         // things that make the container non-obvious: the planar/shuffled
         // block-compressed layout, and cubemaps.
         whiteout::textures::tex::Parser p;
+        return parse(p);
+    }
+    if (ext == ".texture") {
+        whiteout::textures::d2r_texture::Parser p;
         return parse(p);
     }
     return std::nullopt;

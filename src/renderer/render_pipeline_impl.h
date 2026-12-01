@@ -31,6 +31,9 @@
 #include "renderer/profiles/diablo3/d3_projected_layer.h"
 #include "renderer/profiles/diablo3/d3_standard_shading.h"
 #endif
+#if WDX_ENABLE_D2R
+#include "renderer/profiles/diablo2r/d2r_standard_shading.h"
+#endif
 
 #include <array>
 #include <memory>
@@ -164,6 +167,10 @@ struct RenderPipeline::Impl {
     u32 frameSceneColorCount_ = 0;
     gfx::TextureHandle frameSceneDepth_ = gfx::TextureHandle::Invalid;
 #endif
+#if WDX_ENABLE_D2R
+    // Concrete for m3Shading_'s reason: CleanupGFX calls its ReleaseGpu.
+    std::unique_ptr<profiles::diablo2r::D2rStandardShading> d2rShading_;
+#endif
 
     // The two WC3 frames, declared. ValidateProfile runs once when they are
     // built, so a declaration that contradicts itself fails at init rather
@@ -180,6 +187,9 @@ struct RenderPipeline::Impl {
 #endif
 #if WDX_ENABLE_D3
     std::unique_ptr<core::IRenderProfile> d3Profile_;
+#endif
+#if WDX_ENABLE_D2R
+    std::unique_ptr<core::IRenderProfile> d2rProfile_;
 #endif
 
     // Interned MeshBuffer layouts. Holds no GPU objects, so it outlives

@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diablo II Resurrected - Руководство WhiteoutFlakes+</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">Руководство</span>
+    </a>
+    <nav aria-label="Главы">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Окно</a>
+<a class="sec" href="index.html#modes">Два режима</a>
+<a class="sec" href="index.html#file">Плитка и меню «Файл»</a>
+<a class="sec" href="index.html#menus">Меню</a>
+<a class="sec" href="index.html#ribbon">Лента</a>
+<a class="sec" href="index.html#rail">Рейка и рабочие области</a>
+<a class="sec" href="index.html#tabs">Вкладки документов</a>
+<a class="sec" href="index.html#panels">Панели, окна и трей</a>
+<a class="sec" href="index.html#open">Открытие модели</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Перемещение по виду</a>
+<a class="sec" href="navigation.html#mouse">Мышь</a>
+<a class="sec" href="navigation.html#fly">Полёт</a>
+<a class="sec" href="navigation.html#frame">Вписывание в кадр</a>
+<a class="sec" href="navigation.html#cube">Куб вида</a>
+<a class="sec" href="navigation.html#menu">Панель вида</a>
+<a class="sec" href="navigation.html#cameras">Камеры модели</a>
+<a class="sec" href="navigation.html#trackpad">На трекпаде Mac</a>
+<a class="sec" href="navigation.html#hand">Настройка мыши</a>
+<a class="sec" href="navigation.html#switch">Смена инструмента и уровня</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Режим правки</a>
+<button class="fold" type="button" aria-label="Показать или скрыть страницы этого раздела" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Одиннадцать рабочих областей</a>
+<a class="sec" href="edit-mode.html#enter">Вход, сохранение, выход</a>
+<a class="sec" href="edit-mode.html#apply">«Применить», «Отменить» и «Вернуть»</a>
+<a class="sec" href="edit-mode.html#select">Выделение</a>
+<a class="sec" href="edit-mode.html#gizmo">«Переместить», «Поворот» и «Масштаб»</a>
+<a class="sec" href="edit-mode.html#wheel">Кольцо</a>
+<a class="sec" href="edit-mode.html#tools">Инструменты, которые сначала показывают, а потом меняют</a>
+<a class="sec" href="edit-mode.html#keys">Клавиши, общие для рабочих областей</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Узлы</a>
+<a class="sec" href="nodes.html#for">Для чего она нужна</a>
+<a class="sec" href="nodes.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="nodes.html#setup">Настройка</a>
+<a class="sec" href="nodes.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Меш</a>
+<a class="sec" href="mesh.html#for">Для чего она нужна</a>
+<a class="sec" href="mesh.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="mesh.html#setup">Настройка</a>
+<a class="sec" href="mesh.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Для чего она нужна</a>
+<a class="sec" href="uv.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="uv.html#setup">Настройка</a>
+<a class="sec" href="uv.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Нормали</a>
+<a class="sec" href="normals.html#for">Для чего она нужна</a>
+<a class="sec" href="normals.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="normals.html#setup">Настройка</a>
+<a class="sec" href="normals.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Скин</a>
+<a class="sec" href="skin.html#for">Для чего она нужна</a>
+<a class="sec" href="skin.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="skin.html#setup">Настройка</a>
+<a class="sec" href="skin.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Физика</a>
+<a class="sec" href="physics.html#for">Для чего она нужна</a>
+<a class="sec" href="physics.html#modes">Четыре режима</a>
+<a class="sec" href="physics.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="physics.html#setup">Настройка</a>
+<a class="sec" href="physics.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Материалы</a>
+<a class="sec" href="materials.html#for">Для чего она нужна</a>
+<a class="sec" href="materials.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="materials.html#setup">Настройка</a>
+<a class="sec" href="materials.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Эффекты</a>
+<a class="sec" href="effects.html#for">Для чего она нужна</a>
+<a class="sec" href="effects.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="effects.html#setup">Настройка</a>
+<a class="sec" href="effects.html#work">Как идёт работа</a>
+<a class="sec" href="effects.html#sc2">Системы и ленты StarCraft II</a>
+<a class="sec" href="effects.html#popcornfx">Эффекты PopcornFX из Warcraft III в M3</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Анимации</a>
+<a class="sec" href="animations.html#for">Для чего она нужна</a>
+<a class="sec" href="animations.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="animations.html#setup">Настройка</a>
+<a class="sec" href="animations.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Профили</a>
+<a class="sec" href="profiles.html#for">Для чего она нужна</a>
+<a class="sec" href="profiles.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="profiles.html#setup">Настройка</a>
+<a class="sec" href="profiles.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Мастерская</a>
+<a class="sec" href="workshop.html#for">Для чего она нужна</a>
+<a class="sec" href="workshop.html#tools">Инструменты</a>
+<a class="sec" href="workshop.html#anim-transfer">Перенос анимаций</a>
+<a class="sec" href="workshop.html#track-sets">Наборы дорожек</a>
+<a class="sec" href="workshop.html#pose-stages">Этапы позы</a>
+<a class="sec" href="workshop.html#anim-layers">Слои анимации</a>
+<a class="sec" href="workshop.html#reduce-keys">Сократить ключи</a>
+<a class="sec" href="workshop.html#soft-body">Мягкое тело</a>
+<a class="sec" href="workshop.html#scene-rescale">Масштаб сцены</a>
+<a class="sec" href="workshop.html#scene-merge">Объединение сцены</a>
+<a class="sec" href="workshop.html#fracture">Разрушение</a>
+<a class="sec" href="workshop.html#extents">Габариты</a>
+<a class="sec" href="workshop.html#reduce-bones">Сократить кости</a>
+<a class="sec" href="workshop.html#portrait">Создание портрета</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Уроки</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Дом из коробки</a>
+<a class="sec" href="tutorial-house.html#tools">Что нужно для дома</a>
+<a class="sec" href="tutorial-house.html#new">1. Новая модель</a>
+<a class="sec" href="tutorial-house.html#floor">2. Пол: коробка</a>
+<a class="sec" href="tutorial-house.html#walls">3. Стены</a>
+<a class="sec" href="tutorial-house.html#roof">4. Крыша</a>
+<a class="sec" href="tutorial-house.html#gable">5. Утопленный фронтон</a>
+<a class="sec" href="tutorial-house.html#corners">6. Скошенные углы</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Другой торец — отражением</a>
+<a class="sec" href="tutorial-house.html#slice">8. Больше точек для изгиба</a>
+<a class="sec" href="tutorial-house.html#bend">9. Изгиб</a>
+<a class="sec" href="tutorial-house.html#next">10. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>UV-развёртка для дома</a>
+<a class="sec" href="tutorial-uv.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-uv.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-uv.html#enter">2. В рабочую область UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Посмотрите, где развёртка разрывается</a>
+<a class="sec" href="tutorial-uv.html#base">4. Первый шов: вокруг основания</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Ещё три петли</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Уберите разрез: фронтон</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Крыша и короткие рёбра</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Развернуть и упаковать: «Быстрая развёртка»</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Кольца</a>
+<a class="sec" href="tutorial-uv.html#save">10. Проверьте и сохраните</a>
+<a class="sec" href="tutorial-uv.html#paint">Что дальше: раскрасьте его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Материалы и нормали для дома</a>
+<a class="sec" href="tutorial-materials.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-materials.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Профиль для Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Внесите рисунок</a>
+<a class="sec" href="tutorial-materials.html#material">4. Материал</a>
+<a class="sec" href="tutorial-materials.html#second">5. Второй материал, для Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Дайте мешу его материал</a>
+<a class="sec" href="tutorial-materials.html#look">7. Посмотрите на него ещё двумя способами</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Немного изогните его</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Нормали и касательные</a>
+<a class="sec" href="tutorial-materials.html#save">10. Посмотрите на него целиком и сохраните</a>
+<a class="sec" href="tutorial-materials.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Элементаль маны</a>
+<a class="sec" href="tutorial-mana.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-mana.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-mana.html#edit">2. В режим правки и в «Материалы»</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Внесите пятьдесят кадров</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Дайте телу первый кадр</a>
+<a class="sec" href="tutorial-mana.html#normal">5. То же для карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Запустите кадры</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Набор карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Откройте редактор TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Глобальный цикл для ключей</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Два ключа</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Плавный разгон и торможение</a>
+<a class="sec" href="tutorial-mana.html#play">12. Проиграйте</a>
+<a class="sec" href="tutorial-mana.html#next">13. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Поза покоя для бугая</a>
+<a class="sec" href="tutorial-repose.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-repose.html#open">1. Откройте бугая</a>
+<a class="sec" href="tutorial-repose.html#edit">2. В режим правки и в «Узлы»</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Включите «Позирование» и вычислите позу</a>
+<a class="sec" href="tutorial-repose.html#head">4. Поднимите голову</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Поверните голову вперёд</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Отведите кисти в стороны</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Сделайте позу покоем</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Проиграйте</a>
+<a class="sec" href="tutorial-repose.html#save">Затем сохраните</a>
+<a class="sec" href="tutorial-repose.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Мягкое тело для водного элементаля</a>
+<a class="sec" href="tutorial-soft.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-soft.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-soft.html#edit">2. В режим правки и к инструменту</a>
+<a class="sec" href="tutorial-soft.html#points">3. Выберите, что станет мягким</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Комы</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Рябь, во всех анимациях</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Сжатие и растяжение, в семи анимациях</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Дрожание — для ходьбы и атаки</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Для атаки — сжатие посильнее</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Рождение из лужи</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Покачивание для Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Колыхание и сплав для Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Смерть, которая стекает каплями</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Запекание</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Проиграйте</a>
+<a class="sec" href="tutorial-soft.html#save">15. Сохраните</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Посмотрите на кости</a>
+<a class="sec" href="tutorial-soft.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>Меч в руке рыцаря</a>
+<a class="sec" href="tutorial-sword.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-sword.html#open">1. Откройте рыцаря</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Найдите кость меча</a>
+<a class="sec" href="tutorial-sword.html#link">3. Свяжите меч с руками</a>
+<a class="sec" href="tutorial-sword.html#rides">4. Посмотрите, как меч идёт за рукой</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Посадите рукоять в кулак</a>
+<a class="sec" href="tutorial-sword.html#copy">6. Следующая анимация: Копировать ключ</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. Все остальные: Мультикопия ключей</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Пусть связь принимает ключи</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Две руки в Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: рука отпускает меч</a>
+<a class="sec" href="tutorial-sword.html#physics">11. Что есть в физике образца</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Симулируйте смерть</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Запекание</a>
+<a class="sec" href="tutorial-sword.html#keys">14. Смерть — ключами</a>
+<a class="sec" href="tutorial-sword.html#save">15. Сохраните</a>
+<a class="sec" href="tutorial-sword.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>Атака для рыцаря</a>
+<a class="sec" href="tutorial-attack.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-attack.html#open">1. Откройте рыцаря</a>
+<a class="sec" href="tutorial-attack.html#donor">2. Выберите донора</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. Попробуйте, выберите, перенесите</a>
+<a class="sec" href="tutorial-attack.html#main">4. Основная анимация</a>
+<a class="sec" href="tutorial-attack.html#layer">5. Наложите на неё стойку</a>
+<a class="sec" href="tutorial-attack.html#weight">6. Вес</a>
+<a class="sec" href="tutorial-attack.html#play">7. Проиграйте её со всех сторон</a>
+<a class="sec" href="tutorial-attack.html#bake">8. Дайте имя и запеките</a>
+<a class="sec" href="tutorial-attack.html#second">9. Вторая атака</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. Сократить ключи</a>
+<a class="sec" href="tutorial-attack.html#bone">11. Найдите кость меча</a>
+<a class="sec" href="tutorial-attack.html#hands">12. Обе руки — от начала до конца</a>
+<a class="sec" href="tutorial-attack.html#roll">13. Разверните клинок лезвием вперёд</a>
+<a class="sec" href="tutorial-attack.html#copy">14. Закончите там, где начали</a>
+<a class="sec" href="tutorial-attack.html#foot">15. Передняя стопа: поднимите её</a>
+<a class="sec" href="tutorial-attack.html#between">16. Кадры в промежутках</a>
+<a class="sec" href="tutorial-attack.html#landing">17. Постановка стопы</a>
+<a class="sec" href="tutorial-attack.html#filter">18. Вторая атака: только поворот</a>
+<a class="sec" href="tutorial-attack.html#cut">19. Уложите клинок в удар</a>
+<a class="sec" href="tutorial-attack.html#again">20. Сократите ещё раз</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. Последовательности</a>
+<a class="sec" href="tutorial-attack.html#save">22. Сохраните</a>
+<a class="sec" href="tutorial-attack.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-tracksets">
+<a class="ch" href="tutorial-tracksets.html"><span class="n"></span>Набор дорожек для морпеха</a>
+<a class="sec" href="tutorial-tracksets.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-tracksets.html#open">1. Откройте морпеха</a>
+<a class="sec" href="tutorial-tracksets.html#edit">2. В режим правки</a>
+<a class="sec" href="tutorial-tracksets.html#set">3. Инструмент «Наборы дорожек» и набор</a>
+<a class="sec" href="tutorial-tracksets.html#tracks">4. Дорожки ног</a>
+<a class="sec" href="tutorial-tracksets.html#uses">5. Анимации, которые его проигрывают</a>
+<a class="sec" href="tutorial-tracksets.html#name">6. Дайте набору имя</a>
+<a class="sec" href="tutorial-tracksets.html#main">7. «Слои анимации» и основная анимация</a>
+<a class="sec" href="tutorial-tracksets.html#walk">8. Наложите на неё ходьбу</a>
+<a class="sec" href="tutorial-tracksets.html#layer">9. Дайте слою набор</a>
+<a class="sec" href="tutorial-tracksets.html#fill">10. Доведите ходьбу до конца атаки</a>
+<a class="sec" href="tutorial-tracksets.html#bake">11. Дайте имя и запеките</a>
+<a class="sec" href="tutorial-tracksets.html#preview">12. Проиграйте её</a>
+<a class="sec" href="tutorial-tracksets.html#save">Затем сохраните</a>
+<a class="sec" href="tutorial-tracksets.html#next">Что дальше</a>
+</div>
+</div>
+<div class="nav-ch current" data-ch="diablo2r">
+<a class="ch" href="diablo2r.html"><span class="n">3</span>Diablo II Resurrected</a>
+<a class="sec" href="diablo2r.html#open">Открытие персонажа</a>
+<a class="sec" href="diablo2r.html#parts">Части и предметы</a>
+<a class="sec" href="diablo2r.html#animations">Анимации</a>
+<a class="sec" href="diablo2r.html#limits">Чего программа пока не делает</a>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="diablo2r">
+<p class="eyebrow">Игра</p>
+<h1>Diablo II Resurrected</h1>
+<p class="standfirst">Персонаж Diablo II Resurrected открывается целиком, так, как его собирает игра: части, из которых он построен, вариант каждой из них, который он носит, то, что он несёт, и анимации, которые проигрывают его состояния. Всё это программа читает из установленной игры. Она показывает эти модели, но пока не правит их.</p>
+
+<h2 id="open">Открытие персонажа</h2>
+<p><span class="ui">Обозреватель хранилища</span> перечисляет архивы игры, а двойной щелчок открывает файл прямо из них. Программа находит игру там, куда её установил лаунчер; в окне <span class="ui">Настройки</span> можно указать другое место. Открываются три вида файлов:</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Файлы</th><th>Что это</th></tr></thead>
+    <tbody>
+      <tr><td><code>.json</code></td><td>Юнит: персонаж целиком. Файлы юнитов лежат в <code>data/hd/character</code>, в папках <code>enemy</code>, <code>npc</code> и <code>player</code>, и каждый назван по своему юниту: Падший — это <code>enemy/fallen1.json</code>, Варвар — <code>player/barbarian.json</code>.</td></tr>
+      <tr><td><code>.model</code></td><td>Одна модель сама по себе: часть, объект окружения или предмет. Собственных анимаций у неё нет, и она стоит такой, какой её построили.</td></tr>
+      <tr><td><code>.texture</code></td><td>Одно из изображений игры.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Юнит открывается в первом варианте каждой части — том, который игра рисует, когда ничего другого не просят, — и проигрывает <code>Neutral</code> из списка «Анимация»: персонаж спокойно стоит на месте.</p>
+
+<h2 id="parts">Части и предметы</h2>
+<p>Игра собирает персонажа из частей на одном скелете: голова, торс, ноги и руки, а у некоторых юнитов частей больше, до шестнадцати. У каждой части есть варианты. Варианты игрока — <code>lit</code>, <code>med</code> и <code>hvy</code>, то есть лёгкая, средняя и тяжёлая броня; варианты монстров носят коды первого выпуска игры. Оружие, щит и шлем висят на собственных костях, как их подвешивает игра.</p>
+<p>Кнопка <span class="ui">Части</span> в группе <span class="ui">Вид</span> на ленте открывает меню со строкой для каждой части, а у игрока — ещё и со строкой для каждого места, где носят предмет. Изменение видно сразу; новый предмет заново загружает юнит.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Строка</th><th>Что выбирает</th></tr></thead>
+    <tbody>
+      <tr><td>Часть, под именем из самого файла юнита</td><td>Какой вариант части рисуется. Вариант, файлов которого игра не поставляет, серый. Часть, без которой юнит может обойтись, предлагает ещё и <span class="ui">(ничего)</span>.</td></tr>
+      <tr><td><span class="ui">Голова</span></td><td>Шлем, обруч или шкура игрока. Шлем прячет под собой волосы, а обруч нет, как и в игре.</td></tr>
+      <tr><td><span class="ui">Правая рука</span>, <span class="ui">Левая рука</span></td><td>Что держит каждая рука: оружие или факел.</td></tr>
+      <tr><td><span class="ui">Щит</span></td><td>Щит игрока либо высушенная голова или книга, которые некоторые классы носят вместо него.</td></tr>
+      <tr><td><span class="ui">Все предметы</span></td><td>Каждое место сначала перечисляет то, что обычно носят именно там. Когда стоит этот флажок, в нём перечислены все предметы игры, в том числе собственные предметы монстров. Поле вверху каждого списка фильтрует его по имени.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Предмет держится так же, как в игре: на кости, которую игра назначает этому месту. Он рисуется в той позе, в которой был сделан, поэтому тетива лука не движется вместе с руками.</p>
+
+<h2 id="animations">Анимации</h2>
+<p>Анимации юнита — это его состояния, под теми именами, которые даёт им игра: <code>Neutral</code>, <code>Walk</code>, <code>Attack1</code>, <code>GetHit</code>, <code>Death</code> и остальные. Они стоят в начале списка <span class="ui">Анимация</span> на ленте, и каждое проигрывается так же, как анимация любой модели. Состояние проигрывает тот клип, который игра даёт ему для класса оружия, поэтому <code>Attack1</code> Варвара в <code>hth</code> бьёт кулаком, а в <code>1hs</code> рубит мечом.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Элемент управления</th><th>Что делает</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Класс оружия</span></td><td>Класс оружия, для которого состояния проигрывают свои клипы: <code>hth</code> — пустые руки, <code>1hs</code> — удар одной рукой, <code>bow</code> и остальные. В списке только те классы, для которых у юнита есть клипы, и юнит открывается в том, для которого сделан его <code>Neutral</code>. Класс выбирается здесь: если дать персонажу меч, класс не изменится.</td></tr>
+      <tr><td><span class="ui">Клип</span></td><td>Если состояние называет больше одного клипа — какой из них проигрывается.</td></tr>
+      <tr><td><span class="ui">Перемещаться</span></td><td>Без флажка персонаж удерживается на месте, как его держит игра, пока сама передвигает юнит. С флажком персонаж следует за движением, которое несут его клипы. Большинство клипов игра делает на месте, так что для большинства из них ничего не меняется.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Эти строки находятся внизу меню <span class="ui">Части</span>, под частями, и состояние, которое проигрывалось, продолжает проигрываться, когда одна из них меняется. Переход от одного состояния к следующему плавно смешивается за то время, которое игра задаёт для этой пары.</p>
+<p>Под состояниями в списке две группы, и каждое имя в них начинается с имени своей группы. <span class="ui">Другие клипы</span> — это клипы из файлов юнита, которые не проигрывает ни одно состояние. <span class="ui">Слои</span> — это клипы, которые некоторые юниты проигрывают поверх своих состояний; здесь такой клип играет поверх <code>Neutral</code> и забирает себе кости, которые он двигает.</p>
+
+<h2 id="limits">Чего программа пока не делает</h2>
+<p>Материалы рисуются простой моделью освещения, которая читает собственные карты игры: цвет, нормали, шероховатость, металличность и свечение. Собственный шейдер игры, с её светом и эффектами, — следующий шаг. Частицы моделей и другие эффекты не рисуются.</p>
+<p>Кнопка <span class="ui">Править модель</span> серая для модели Diablo II Resurrected, и её подсказка объясняет почему.</p>
+
+</article>
+    <footer>
+      <p>Снимки сделаны в самой программе, а названия её элементов управления взяты из её собственных каталогов, поэтому страница описывает ту сборку, с которой она поставляется. На снимках интерфейс показан на английском языке.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm, Diablo III и Diablo II Resurrected — товарные знаки Blizzard Entertainment, Inc. WhiteoutFlakes+ — независимый проект: он не связан с Blizzard и не одобрен ею и читает только те ресурсы, которые уже принадлежат пользователю.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

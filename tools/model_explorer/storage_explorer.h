@@ -46,7 +46,9 @@ namespace whiteout::flakes::tools {
 // an image). Texture is the one kind that is not drawn as a scene: it has no
 // actor, no camera and no animation — the file is already the picture. A
 // FaceFX actor has no picture at all: its preview is the bones it binds.
-enum class StorageFileKind { Mdx, Mdl, Pkb, Pkfx, M2, M3, Texture, Wmo, FaceFx };
+// D2rModel and D2rUnit have no thumbnail yet: a plate, which opens in the
+// viewer when activated (a unit file as the whole character).
+enum class StorageFileKind { Mdx, Mdl, Pkb, Pkfx, M2, M3, Texture, Wmo, FaceFx, D2rModel, D2rUnit };
 
 // Handed to the activate callback when a file is double-clicked. `path` (the
 // CASC-native archive path) and `provider` (the storage it lives in, the

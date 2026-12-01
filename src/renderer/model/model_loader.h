@@ -66,6 +66,8 @@ class M2ModelAdapter;
 class M3ModelAdapter;
 class WmoModelAdapter;
 class D3ModelAdapter;
+class D2rAssetCache;
+class D2rModelAdapter;
 struct WemDocument;
 struct WemSourceResult;
 } // namespace whiteout::flakes::io
@@ -76,6 +78,9 @@ namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 class Sc2LightRigs;
 class Sc2ModelCatalog;
 } // namespace whiteout::flakes::renderer::profiles::sc2_heroes
+namespace whiteout::flakes::renderer::profiles::diablo2r {
+class D2rUnitAppearance;
+}
 
 namespace whiteout::flakes::renderer::animation {
 struct SkinningData;
@@ -444,6 +449,25 @@ public:
     /// child `.acr` is an actor like any other and has its own effects.
     void SetupD3Actor(Actor& actor, const std::shared_ptr<io::D3ModelAdapter>& d3);
 #endif
+#if WDX_ENABLE_D2R
+    // Every parsed Diablo II Resurrected file, shared across actors: a unit
+    // draws parts out of other units' folders and every part reads one
+    // skeleton (D2R_MODELS_PLAN.md §3).
+    io::D2rAssetCache& D2rCache();
+
+    // What each Diablo II Resurrected unit wears, by unit file. A caller
+    // reaching through it includes d2r_unit_appearance.h.
+    profiles::diablo2r::D2rUnitAppearance& D2rUnits();
+
+    /// @brief The Diablo II Resurrected adapter @p actorHandle draws through, or null.
+    std::shared_ptr<io::D2rModelAdapter> D2rAdapterOf(u32 actorHandle);
+
+    /// @brief Show what @p actorHandle's unit now wears and plays, in place
+    ///        (a new clip list rebinds its driver). False when the actor is
+    ///        gone, is not a unit, or carries other player items than its
+    ///        unit's choices name: the host's cue to reload.
+    bool RestyleD2rUnit(u32 actorHandle);
+#endif
 
 private:
     // The per-format half of a spawn: the surface table, the surface list and
@@ -609,6 +633,12 @@ private:
     // outside the cache that budgets those.
     std::unordered_map<u64, std::weak_ptr<io::D3ModelAdapter>> d3Drawables_;
     std::unique_ptr<profiles::diablo3::D3CharacterAppearance> d3Characters_;
+#endif
+#if WDX_ENABLE_D2R
+    // Diablo II Resurrected's parsed files, shared by every part and unit that
+    // names them. Lazy, as D3's cache is.
+    std::unique_ptr<io::D2rAssetCache> d2rCache_;
+    std::unique_ptr<profiles::diablo2r::D2rUnitAppearance> d2rUnits_;
 #endif
 #if WDX_ENABLE_M2
     std::unique_ptr<profiles::wow::WowReplaceableTextures> wowReplaceables_;

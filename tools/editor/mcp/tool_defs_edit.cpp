@@ -800,8 +800,10 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
         t.name = "doc_open";
         t.title = "Open a document";
         t.description =
-            "Opens a model file (.mdx, .mdl, .wem, .m3, .m2, .gltf/.glb, .fbx, .obj) or a path inside an opened "
-            "game storage in a new tab, makes it active, and enters Edit Mode. Converting to the editor's document "
+            "Opens a model file (.mdx, .mdl, .wem, .m3, .m2, .gltf/.glb, .fbx, .obj, a Diablo II Resurrected .model) or a path inside an opened "
+            "game storage in a new tab, makes it active, and enters Edit Mode. A Diablo II Resurrected unit file "
+            "(data/hd/character/enemy/fallen1.json) opens the whole character, and so does a monster's name "
+            "(fallen2) while that game's storage is open. Converting to the editor's document "
             "keeps every mesh and node as the file has them unless optimize is true. Only Warcraft III Classic, "
             "Reforged and Generic documents are editable; others open for rendering.";
         t.annotations = {false, false, false, true};
@@ -914,7 +916,7 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
         if (SetSchema(t, R"({"type":"object","properties":{
             "query":{"type":"string","minLength":1},
             "kind":{"type":"string","enum":["texture","model","any"],"default":"any"},
-            "game":{"type":"string","enum":["wc3","wow","sc2","d3"]},
+            "game":{"type":"string","enum":["wc3","wow","sc2","d3","d2r"]},
             "limit":{"type":"integer","minimum":1,"maximum":500,"default":50}},
             "required":["query"],"additionalProperties":false})",
                       errors))

@@ -8,6 +8,9 @@
 #if WDX_ENABLE_M3
 #include "io/m3/m3_model_adapter.h"
 #endif
+#if WDX_ENABLE_D2R
+#include "io/d2r/d2r_model_adapter.h"
+#endif
 
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/document.h>
@@ -28,6 +31,8 @@ const char* EditRefusalKey(EditRefusal refusal) {
         return "edit.refused.retargeted";
     case EditRefusal::NoModel:
         return "edit.refused.no_model";
+    case EditRefusal::ViewOnly:
+        return "edit.refused.view_only";
     case EditRefusal::None:
         break;
     }
@@ -105,6 +110,12 @@ EditRefusal EditRefusalForLoaded(const DocumentState& state, const renderer::mod
         return answer(EditRefusal::NoModel, wem::ProfileId::Count);
     const auto* source =
         dynamic_cast<const renderer::model::IModelSource*>(actor->animation.Source().get());
+#if WDX_ENABLE_D2R
+    // A model, but one nothing converts to WEM yet: said as such rather than
+    // as "no model here", which would be the wrong reason.
+    if (dynamic_cast<const io::D2rModelAdapter*>(source) != nullptr)
+        return answer(EditRefusal::ViewOnly, wem::ProfileId::Count);
+#endif
     // An effect is not a model: `CanExportModelToWem` already says so, and
     // answering "the profile is out of scope" for a `.pkb` would be a lie about
     // which condition failed.

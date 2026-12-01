@@ -40,6 +40,7 @@
 #include <whiteout/models/wem/converters.h>
 #include "renderer/core/weight_slots.h"
 #include "documents/playback_controller.h"
+#include "renderer/frame_ticker.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
@@ -621,6 +622,72 @@ ToolResult SheetResult(const Sheet& sheet, const std::string& title, const std::
     return result;
 }
 
+/// A view-only document's actor posed @p ms into sequence @p index, its clock
+/// stopped there, as the agent's copy is posed (AgentScene::Pose).
+void PoseShown(renderer::RenderService& service, renderer::SceneId sceneId, renderer::model::Actor& actor,
+               i32 index, i32 ms) {
+    renderer::SceneManager& scene = service.SceneAt(sceneId);
+    const auto sequences = actor.animation.Sequences();
+    if (index < 0 || static_cast<usize>(index) >= sequences.size())
+        return;
+    const i32 at = sequences[static_cast<usize>(index)].startMs + ms;
+    actor.playbackSpeed = 0.0f;
+    actor.restPose = false;
+    actor.events.Seek();
+    actor.cursor.actorTimeMs = 0;
+    actor.animation.CutToSequenceIndex(index);
+    actor.animation.Playlist().Restart(0);
+    actor.animation.Advance(0, actor.ignoreNonLooping);
+    actor.animation.Playlist().SetPrimaryTimeMs(at, 0, sequences);
+    actor.animation.Advance(0, actor.ignoreNonLooping);
+    actor.animation.SetTimeMs(at);
+    scene.Update(0.0f);
+    service.Ticker().Tick(scene, 0.0f);
+}
+
+/// A strip of a view-only document's own sequences: with no Edit Mode there
+/// is no copy to stage, so the user's actor is posed per tile and put back
+/// after, at the sequence and time it was playing (C12 kept by a restore).
+ToolResult ViewerStrip(renderer::RenderService& service, AgentRenderer& renderer, SheetRequest request,
+                       const std::vector<StripRow>& rows, const Document& doc, const std::string& shading) {
+    renderer::model::Actor* actor = service.SceneAt(doc.scene).Actors().Find(doc.state.focusActor);
+    if (!actor)
+        return ErrorResult("The document has nothing on screen to render.");
+    const ViewSpec view = request.views.front();
+    request.views.clear();
+    std::vector<std::pair<i32, i32>> poses;
+    for (const StripRow& row : rows)
+        for (const u32 ms : row.times) {
+            ViewSpec one = view;
+            one.label = rows.size() > 1 ? row.name + " " + std::to_string(ms) : std::to_string(ms) + " ms";
+            request.views.push_back(one);
+            poses.emplace_back(static_cast<i32>(row.clip), static_cast<i32>(ms));
+        }
+    const i32 wasSequence = actor->animation.ActiveSequenceIndex();
+    const i32 wasTime = actor->animation.TimeMs();
+    const i32 wasClock = actor->cursor.actorTimeMs;
+    const f32 wasSpeed = actor->playbackSpeed;
+    const bool wasRest = actor->restPose;
+    request.prepareTile = [&](usize tile) {
+        if (tile < poses.size())
+            PoseShown(service, doc.scene, *actor, poses[tile].first, poses[tile].second);
+    };
+    const Sheet sheet = renderer.Render(request);
+
+    const auto sequences = actor->animation.Sequences();
+    actor->cursor.actorTimeMs = wasClock;
+    actor->animation.CutToSequenceIndex(wasSequence);
+    actor->animation.Playlist().Restart(wasClock);
+    actor->animation.Advance(wasClock, actor->ignoreNonLooping);
+    actor->animation.Playlist().SetPrimaryTimeMs(wasTime, wasClock, sequences);
+    actor->animation.Advance(wasClock, actor->ignoreNonLooping);
+    actor->playbackSpeed = wasSpeed;
+    actor->restPose = wasRest;
+    if (!sheet.error.empty())
+        return ErrorResult("Render failed: " + sheet.error + ".");
+    return SheetResult(sheet, doc.title, shading, "");
+}
+
 /// Bones as a render draws them: links and joints in cyan.
 void DrawBones(SheetOverlay& overlay, const wem::Document& document, u32 model, u32 clip, u32 ms) {
     std::vector<Vector3f> joints;
@@ -690,6 +757,8 @@ ToolOutcome RunRender(ToolContext& context) {
     std::vector<u32> focus;
     std::optional<TrailSpec> trail;
     std::shared_ptr<const wem::Document> then;
+    // A strip of a view-only document's own sequences, on the user's actor.
+    bool viewerStrip = false;
 
     // A render never shows a stale picture: the actor catches up first (R§5.5).
     if (edit::EditSession* session = app.Edit().Session()) {
@@ -842,23 +911,74 @@ ToolOutcome RunRender(ToolContext& context) {
         // The rest pose's bones; a pose sheet and a strip draw each tile's own.
         if (bones && !poseSheet && !filmstrip)
             DrawBones(request.overlay, document, model, wem::kInvalidIndex, 0);
-    } else if (shading == "selection" || frameSelection || privateScene || bones || args.find("focus") ||
-               args.find("trail")) {
+    } else if (shading == "selection" || frameSelection || poseSheet || weights || compare || bones ||
+               args.find("focus") || args.find("trail")) {
         outcome.result = ErrorResult("Selection, bones, focus, trails, weights, pose sheets and comparisons need the "
                                      "document in Edit Mode.");
         return outcome;
+    } else if (filmstrip) {
+        // A view-only document (a Diablo II Resurrected unit): its own
+        // sequences, by the names the viewer lists them by.
+        const renderer::model::Actor* actor = app.Playback().FocusActor();
+        if (!actor || !actor->animation.HasSource()) {
+            outcome.result = ErrorResult("clip: the document has nothing on screen that plays.");
+            return outcome;
+        }
+        if (args.find("clip") && args.find("clips")) {
+            outcome.result = ErrorResult("Give clip or clips, not both.");
+            return outcome;
+        }
+        std::vector<std::string> names;
+        if (const json::Value* list = args.find("clips"))
+            for (usize i = 0; i < list->size(); ++i)
+                names.push_back(list->at(i).asString());
+        else
+            names.push_back(args.stringOf("clip"));
+        const u32 frames = args.find("frames") ? std::clamp(args.u32Of("frames"), 1u, 16u)
+                           : names.size() == 1 ? 8u
+                                               : (std::max)(4u, 16u / static_cast<u32>(names.size()));
+        const auto sequences = actor->animation.Sequences();
+        for (const std::string& name : names) {
+            const auto found = std::find_if(sequences.begin(), sequences.end(),
+                                            [&](const SequenceInfo& s) { return s.name == name; });
+            if (found == sequences.end()) {
+                outcome.result = ErrorResult("clip: the document plays no sequence called '" + name +
+                                             "'; editor_status names the one playing.");
+                return outcome;
+            }
+            StripRow row;
+            row.clip = static_cast<u32>(found - sequences.begin());
+            row.name = name;
+            const u32 duration = static_cast<u32>((std::max)(found->endMs - found->startMs, 0));
+            if (const json::Value* times = args.find("ms")) {
+                for (usize i = 0; i < times->size(); ++i)
+                    row.times.push_back(
+                        std::min(duration, static_cast<u32>(std::max(0.0, times->at(i).asNumber()))));
+            } else {
+                const u32 steps = found->nonLooping ? (std::max)(frames - 1, 1u) : frames;
+                for (u32 i = 0; i < frames; ++i)
+                    row.times.push_back(frames == 1 ? 0 : std::min(duration, duration * i / steps));
+            }
+            strip.push_back(std::move(row));
+        }
+        request.refit = false;
+        if (strip.size() > 1)
+            request.columns = static_cast<i32>(strip.front().times.size());
+        viewerStrip = true;
     }
     if ((poseSheet || filmstrip) && request.views.size() > 1)
         request.views.resize(1);
 
     McpHost* host = &context.host;
     outcome.render = [&app, host, request, shading, privateScene, poseSheet, bones, weights, weightBone, strip, focus,
-                      trail, then, compareId]() mutable -> ToolResult {
+                      trail, then, compareId, viewerStrip]() mutable -> ToolResult {
         Document* doc = app.Documents().Active();
         if (!doc)
             return ErrorResult("The document closed before it could be rendered.");
         request.scene = doc->scene;
         request.actor = doc->state.focusActor;
+        if (viewerStrip)
+            return ViewerStrip(app.Service(), host->Renderer(), request, strip, *doc, shading);
         if (!privateScene) {
             const Sheet sheet = host->Renderer().Render(request);
             if (!sheet.error.empty())

@@ -402,6 +402,27 @@ TEST_CASE("The draw trace takes a camera pitch and target height", "[viewer][cli
     CHECK(set.cameraTargetZ == 240.0f);
 }
 
+TEST_CASE("The draw trace dresses a Diablo II Resurrected unit", "[viewer][cli]") {
+    const ParseResult dressed = Parse(std::vector<std::string>{
+        "data/hd/character/player/barbarian.json", "--d2r-part", "*=hvy", "--d2r-part", "rhand=none",
+        "--d2r-item", "head=data/hd/items/armor/helmet/great_helm.json", "--d2r-item", "shield=x.json",
+        "--d2r-weapon-class", "1hs"});
+    REQUIRE_FALSE(dressed.exitCode.has_value());
+    const AnimScenario& anim = dressed.options.drawTraceOptions.anim;
+    CHECK(anim.d2rWeaponClass == "1hs");
+    REQUIRE(anim.d2rParts.size() == 2);
+    CHECK(anim.d2rParts[0] == std::pair<std::string, std::string>{"*", "hvy"});
+    CHECK(anim.d2rParts[1] == std::pair<std::string, std::string>{"rhand", "none"});
+    REQUIRE(anim.d2rItems.size() == 2);
+    CHECK(anim.d2rItems[0] == std::pair<i32, std::string>{0, "data/hd/items/armor/helmet/great_helm.json"});
+    CHECK(anim.d2rItems[1].first == 7);
+    for (const char* bad : {"hands=x.json", "head", "head="}) {
+        const ParseResult r = Parse(std::vector<std::string>{"m.json", "--d2r-item", bad});
+        REQUIRE(r.exitCode.has_value());
+        CHECK(*r.exitCode != 0);
+    }
+}
+
 TEST_CASE("The MDX export takes an effect-card mode", "[viewer][cli]") {
     const auto mode = [](const char* value) {
         return Parse(std::vector<std::string>{"m.m2", "--export-mdx", "o.mdx",

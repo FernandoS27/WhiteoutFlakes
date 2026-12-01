@@ -2,7 +2,7 @@
   "_lang": "한국어",
   "eyebrow": "0장",
   "title": "프로그램 창",
-  "standfirst": "WhiteoutFlakes+는 Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm, Diablo III의 모델을 각 게임이 그리는 그대로 그리고, 다시 써낼 수 있는 모델은 편집도 합니다. 이 장에서는 창의 각 부분에 이름을 붙입니다. 이후의 모든 장이 이 이름을 씁니다.",
+  "standfirst": "WhiteoutFlakes+는 Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm, Diablo III, Diablo II Resurrected의 모델을 각 게임이 그리는 그대로 그리고, 다시 써낼 수 있는 모델은 편집도 합니다. 이 장에서는 창의 각 부분에 이름을 붙입니다. 이후의 모든 장이 이 이름을 씁니다.",
 
   "alt.preview": "WhiteoutFlakes+ 창. Warcraft III 영웅이 격자 위에 서 있고, 그 위에 문서 탭 세 개가 있으며, 아래 목록에서 이름을 붙이는 부분마다 번호 표시가 여덟 개 있습니다.",
   "fig.preview": "미리보기 모드로 막 열린 모델. 파일 세 개가 각각 탭으로 열려 있습니다.",
@@ -112,6 +112,7 @@
   "open.wow": "World of Warcraft 모델과 월드 맵 오브젝트.",
   "open.sc2": "StarCraft II와 Heroes of the Storm 모델. 애니메이션 파일(<code>.m3a</code>)은 모델을 연 다음 리본에서 연결합니다.",
   "open.d3": "Diablo III 액터와 외형.",
+  "open.d2r": "Diablo II Resurrected 유닛, 곧 캐릭터 전체와, 그 유닛을 이루는 개별 모델. 여는 방법은 <a href=\"diablo2r.html\">이 게임의 장</a>에서 설명합니다.",
   "open.pkb": "Warcraft III Reforged가 쓰는 PopcornFX 효과. 효과 하나가 단독으로 열려 재생됩니다.",
   "open.wem": "편집기 자체의 문서. 열 때 문서가 가진 프로필 가운데 어느 것으로 표시할지 묻습니다.",
   "open.dcc": "glTF, FBX, OBJ. 열 때 모델이 갖게 될 크기를 보여 주고, 수치를 다른 단위로 읽게 할 수 있습니다.",

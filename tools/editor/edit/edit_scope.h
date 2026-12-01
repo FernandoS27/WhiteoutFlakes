@@ -60,6 +60,9 @@ enum class EditRefusal : u8 {
     Retargeted,
     /// There is nothing here to edit: an effect, or an empty document.
     NoModel,
+    /// A format the viewer draws but converts to nothing yet (Diablo II
+    /// Resurrected), so there is no WEM document to edit.
+    ViewOnly,
 };
 
 /// The i18n key that says why, one per condition. Empty for @ref

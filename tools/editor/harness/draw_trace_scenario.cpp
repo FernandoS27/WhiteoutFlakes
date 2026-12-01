@@ -19,6 +19,9 @@
 #include "io/d3/d3_model_adapter.h"
 #include "renderer/profiles/diablo3/d3_surface_table.h"
 #endif
+#if WDX_ENABLE_D2R
+#include "renderer/profiles/diablo2r/d2r_unit_appearance.h"
+#endif
 
 #include <algorithm>
 #include <cstdio>
@@ -47,6 +50,50 @@ i32 ResolveSequenceSpec(const std::vector<SequenceInfo>& seqs, const std::string
             return static_cast<i32>(i);
     }
     return -1;
+}
+
+void DressD2rUnit(renderer::RenderService& renderer, const cli::AnimScenario& anim,
+                  const std::filesystem::path& model) {
+#if WDX_ENABLE_D2R
+    auto& units = renderer.Loader().D2rUnits();
+    const std::string unit = io::PathToUtf8(model);
+    for (const auto& [location, item] : anim.d2rItems) {
+        units.SetItem(unit, location, item);
+        std::cout << "[dtrace] scenario: item at " << location << " = " << item << std::endl;
+    }
+    // Before the spawn, so the clip list the driver binds is already the class's.
+    if (!anim.d2rWeaponClass.empty()) {
+        units.SetWeaponClass(unit, anim.d2rWeaponClass);
+        std::cout << "[dtrace] scenario: weapon class " << anim.d2rWeaponClass << std::endl;
+    }
+#else
+    (void)renderer;
+    (void)anim;
+    (void)model;
+#endif
+}
+
+void ApplyD2rParts(renderer::RenderService& renderer, Actors spawned, const cli::AnimScenario& anim,
+                   const std::filesystem::path& model) {
+#if WDX_ENABLE_D2R
+    if (anim.d2rParts.empty())
+        return;
+    auto& units = renderer.Loader().D2rUnits();
+    const std::string unit = io::PathToUtf8(model);
+    for (const auto& [slot, variant] : anim.d2rParts) {
+        units.SetVariantByName(unit, slot, variant);
+        std::cout << "[dtrace] scenario: part " << slot << " = " << variant << std::endl;
+    }
+    // Through the restyle a host's pick takes, where the unit stands.
+    for (auto* a : spawned)
+        if (!renderer.Loader().RestyleD2rUnit(a->handle))
+            std::cerr << "[dtrace] --d2r-part: the restyle declined (not a unit file?)" << std::endl;
+#else
+    (void)renderer;
+    (void)spawned;
+    (void)anim;
+    (void)model;
+#endif
 }
 
 void ApplyD3Outfit(renderer::RenderService& renderer, renderer::SceneManager& scene, Actors spawned,

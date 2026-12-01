@@ -1,0 +1,42 @@
+{
+  "_lang": "Français",
+  "eyebrow": "Un jeu",
+  "title": "Diablo II Resurrected",
+  "standfirst": "Un personnage de Diablo II Resurrected s'ouvre en entier, tel que le jeu l'assemble : les parties dont il est fait, la variante de chacune qu'il revêt, ce qu'il porte, et les animations que jouent ses états. Le programme lit tout cela dans le jeu installé. Il affiche ces modèles, mais ne les modifie pas encore.",
+
+  "h.open": "Ouvrir un personnage",
+  "open.p1": "L'{{UI:menu.tools.storage_explorer}} liste les archives du jeu, et un double-clic ouvre un fichier qu'elles contiennent. Le programme trouve le jeu là où son lanceur l'a installé ; {{UI:menu.settings}} permet de le faire pointer ailleurs. Trois sortes de fichiers s'ouvrent :",
+  "th.files": "Fichiers",
+  "th.what": "Ce qu'ils sont",
+  "open.unit": "Une unité : un personnage entier. Les fichiers d'unité se trouvent dans <code>data/hd/character</code>, sous <code>enemy</code>, <code>npc</code> et <code>player</code>, et chacun porte le nom de son unité : le Déchu est <code>enemy/fallen1.json</code>, le Barbare <code>player/barbarian.json</code>.",
+  "open.model": "Un modèle seul : une partie, un élément de décor ou un objet. Il n'a pas d'animations à lui et reste tel qu'il a été construit.",
+  "open.texture": "L'une des images du jeu.",
+  "open.p2": "Une unité s'ouvre dans la première variante de chaque partie, celle que le jeu dessine quand rien d'autre n'est demandé, et joue <code>Neutral</code> : le personnage debout, détendu.",
+
+  "h.parts": "Parties et objets",
+  "parts.p1": "Le jeu construit un personnage avec des parties posées sur un même squelette : une tête, un torse, des jambes et des bras, et pour certaines unités davantage, jusqu'à seize. Chaque partie existe en plusieurs variantes. Celles d'un joueur sont <code>lit</code>, <code>med</code> et <code>hvy</code>, pour une armure légère, moyenne et lourde ; celles d'un monstre portent les codes de la première version du jeu. Les armes, le bouclier et le heaume pendent à des os qui leur sont propres, comme le jeu les y accroche.",
+  "parts.p2": "{{UI:toolbar.d2r_parts}}, dans le groupe {{UI:ribbon.group.look}} du ruban, ouvre un menu avec une ligne pour chaque partie et, pour un joueur, une ligne pour chaque emplacement où se porte un objet. Un changement se voit tout de suite ; un nouvel objet recharge l'unité.",
+  "th.row": "Ligne",
+  "th.picks": "Ce qu'elle choisit",
+  "parts.slots.name": "Une partie, sous le nom que lui donne le fichier d'unité",
+  "parts.slots": "Quelle variante de la partie est dessinée. Une variante dont le jeu ne livre pas les fichiers est grisée. Une partie dont l'unité peut se passer propose aussi {{UI:toolbar.equip.item.none}}.",
+  "parts.head": "Le heaume, le diadème ou la peau d'un joueur. Un heaume cache les cheveux en dessous, un diadème non, comme dans le jeu.",
+  "parts.hands": "Ce que tient chaque main : une arme, ou une torche.",
+  "parts.shield": "Le bouclier d'un joueur, ou la tête réduite ou le livre que certaines classes portent à sa place.",
+  "parts.all": "Chaque emplacement liste d'abord ce qui s'y porte d'habitude. Quand cette case est cochée, il liste tous les objets du jeu, ceux des monstres compris. Le champ en haut de chaque liste la filtre par nom.",
+  "parts.p3": "Un objet est tenu comme le jeu le tient, par l'os que le jeu désigne pour cet emplacement. Il est dessiné dans la pose où il a été fait, si bien que la corde d'un arc ne bouge pas avec les bras.",
+
+  "h.anim": "Animations",
+  "anim.p1": "Les animations d'une unité sont ses états, sous les noms que le jeu leur donne : <code>Neutral</code>, <code>Walk</code>, <code>Attack1</code>, <code>GetHit</code>, <code>Death</code> et les autres. Ils viennent en tête de la liste déroulante {{UI:toolbar.animation}} du ruban, et chacun se joue comme l'animation de n'importe quel modèle. Un état joue le clip que le jeu lui donne pour la classe d'arme : ainsi l'<code>Attack1</code> du Barbare est un coup de poing en <code>hth</code> et un coup d'épée en <code>1hs</code>.",
+  "th.control": "Contrôle",
+  "th.does": "Ce qu'il fait",
+  "anim.class": "La classe d'arme pour laquelle les états jouent leurs clips : <code>hth</code> pour les mains nues, <code>1hs</code> pour un coup à une main, <code>bow</code> et les autres. Seules les classes pour lesquelles l'unité a des clips sont listées, et une unité s'ouvre dans celle pour laquelle son <code>Neutral</code> est fait. Elle se choisit ici : donner une épée au personnage ne la change pas.",
+  "anim.clip": "Quand un état désigne plus d'un clip, lequel est joué.",
+  "anim.travel": "Désactivé, le personnage est maintenu sur place, comme le jeu le maintient pendant qu'il déplace lui-même l'unité. Activé, le personnage suit le mouvement que portent ses clips. Le jeu fait la plupart de ses clips sur place, donc pour la plupart d'entre eux rien ne change.",
+  "anim.p2": "Ces lignes sont au bas du menu {{UI:toolbar.d2r_parts}}, sous les parties, et un état qui était joué continue de l'être quand l'une d'elles change. Le passage d'un état au suivant se fait en fondu, sur la durée que le jeu donne à ce couple.",
+  "anim.groups": "Sous les états, la liste a deux groupes, et chaque nom commence par celui de son groupe. {{UI:toolbar.d2r_parts.other_clips}} sont les clips des fichiers de l'unité qu'aucun état ne joue. {{UI:toolbar.d2r_parts.layers}} sont les clips que certaines unités jouent par-dessus leurs états ; ici, l'un d'eux se joue par-dessus <code>Neutral</code> et prend la main sur les os qu'il bouge.",
+
+  "h.limits": "Ce qu'il ne fait pas encore",
+  "limits.p1": "Les matériaux sont dessinés avec un modèle d'éclairage simple qui lit les textures propres au jeu : couleur, normales, rugosité, métallicité et lueur. Le shader propre au jeu, avec sa lumière et ses effets, vient ensuite. Les particules et les autres effets des modèles ne sont pas dessinés.",
+  "limits.p2": "{{UI:ribbon.edit}} est grisé pour un modèle Diablo II Resurrected, et son infobulle dit pourquoi."
+}

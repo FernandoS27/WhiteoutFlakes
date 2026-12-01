@@ -52,6 +52,10 @@ struct ModelFormat {
     /// kept out of the Open dialogs: offering a file the loader will refuse is
     /// worse than not listing it.
     bool compiled;
+    /// Whether the Open dialogs list it. A Diablo II Resurrected unit file is
+    /// a `.json` among thousands of others: it opens by path and from the
+    /// Storage Explorer, and the dialog does not offer every JSON file.
+    bool offered = true;
 };
 
 std::span<const ModelFormat> ModelFormats();

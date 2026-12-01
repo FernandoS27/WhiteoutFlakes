@@ -7,6 +7,7 @@
 #include "cli/cli_options.h"
 #include "export/ogv_video.h"
 #include "gfx/gfx.h"
+#include "harness/draw_trace_scenario.h"
 #include "harness/harness.h"
 #include "harness/shots/shot_table.h"
 #include "io/file_content_provider.h"
@@ -102,8 +103,8 @@ int main(int argc, char* argv[]) {
     if (const auto& name = options.drawTraceOptions.game; !name.empty()) {
         const auto game = wf::cli::TraceGameFromName(name);
         if (!game) {
-            std::cerr << "[dtrace] --draw-trace-game: expected wc3|wow|sc2|heroes|d3, got '" << name << "'"
-                      << std::endl;
+            std::cerr << "[dtrace] --draw-trace-game: expected wc3|wow|sc2|heroes|d3|d2r, got '"
+                      << name << "'" << std::endl;
             return 2;
         }
         traceGame = *game;
@@ -138,6 +139,10 @@ int main(int argc, char* argv[]) {
         renderer.Settings().SetSceneHdrInSd(true);
     if (trace.debugView >= 0)
         renderer.Settings().SetHdDebugMode(trace.debugView);
+    // So is a unit's dress: `--d2r-item` and `--d2r-weapon-class` reach the
+    // viewer an MCP agent drives, which has no Parts popup to click.
+    if (mode != wf::cli::RunMode::DrawTrace && !options.model.empty())
+        wf::harness::draw_trace::DressD2rUnit(renderer, trace.anim, options.model);
     if (mode == wf::cli::RunMode::DrawTrace)
         return wf::harness::RunDrawTrace(gate, trace, options.attachAnims, options.wemProfile, traceGame);
 

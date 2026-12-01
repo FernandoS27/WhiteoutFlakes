@@ -107,6 +107,7 @@ TEST_CASE("Each game's archive rules are its own", "[storage]") {
     CHECK(DefaultArchives(ProductId::Sc2).empty());
     // Diablo III likewise: CASC only, one root, and its own name table.
     CHECK(DefaultArchives(ProductId::D3).empty());
+    CHECK(DefaultArchives(ProductId::D2r).empty());
 
     const auto wow = DefaultArchives(ProductId::Wow);
     REQUIRE_FALSE(wow.empty());
@@ -118,6 +119,7 @@ TEST_CASE("Each game's archive rules are its own", "[storage]") {
     CHECK(ScanArchives(ProductId::Wc3, "D:/nowhere") == wc3);
     CHECK(ScanArchives(ProductId::Sc2, "D:/nowhere").empty());
     CHECK(ScanArchives(ProductId::D3, "D:/nowhere").empty());
+    CHECK(ScanArchives(ProductId::D2r, "D:/nowhere").empty());
     // A WoW install that is not there yields nothing rather than the static
     // list — reporting archives that cannot be opened would be a lie.
     CHECK(ScanArchives(ProductId::Wow, "D:/nowhere").empty());

@@ -2,7 +2,7 @@
   "_lang": "简体中文",
   "eyebrow": "第 0 章",
   "title": "窗口",
-  "standfirst": "WhiteoutFlakes+ 按各自游戏绘制的样子绘制 Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm 和 Diablo III 的模型，并能编辑其中它可以写回的那些。本章给窗口的各个部分定下名称，后面的每一章都使用这些名称。",
+  "standfirst": "WhiteoutFlakes+ 按各自游戏绘制的样子绘制 Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III 和 Diablo II Resurrected 的模型，并能编辑其中它可以写回的那些。本章给窗口的各个部分定下名称，后面的每一章都使用这些名称。",
 
   "alt.preview": "WhiteoutFlakes+ 的窗口：一个 Warcraft III 英雄站在地面网格上，上方有三个文档选项卡，下面列表提到的各个部分上有八个带编号的标记。",
   "fig.preview": "模型刚打开时的样子，处于预览模式。打开了三个文件，各占一个选项卡。",
@@ -112,6 +112,7 @@
   "open.wow": "World of Warcraft 的模型和世界地图对象。",
   "open.sc2": "StarCraft II 和 Heroes of the Storm 的模型。它们的动画文件（<code>.m3a</code>）在模型打开后从功能区附加。",
   "open.d3": "Diablo III 的角色和外观。",
+  "open.d2r": "Diablo II Resurrected 的单位（即完整的角色），以及组成它们的单个模型。<a href=\"diablo2r.html\">该游戏的章节</a>说明它们如何打开。",
   "open.pkb": "PopcornFX 特效，即 Warcraft III Reforged 所用的那种。可以单独打开，打开即播放。",
   "open.wem": "编辑器自己的文档。打开时会询问按它带有的哪个配置来显示。",
   "open.dcc": "glTF、FBX 和 OBJ。打开时会显示模型将有的大小，并可让其中的数值按另一种单位读取。",

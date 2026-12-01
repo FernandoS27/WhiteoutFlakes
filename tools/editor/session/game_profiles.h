@@ -25,11 +25,12 @@ struct GameProfile {
     const char* ptrProductCode;
 };
 
-inline constexpr std::array<GameProfile, 4> kGameProfiles = {{
+inline constexpr std::array<GameProfile, 5> kGameProfiles = {{
     {ProductId::Wc3, "Warcraft III", false, "w3t"},
     {ProductId::Sc2, "StarCraft II / Storm", true, nullptr},
     {ProductId::Wow, "World of Warcraft", false, nullptr},
     {ProductId::D3, "Diablo III", true, nullptr},
+    {ProductId::D2r, "Diablo II Resurrected", true, nullptr},
 }};
 
 /// @p game's row; Warcraft III's for a product with none.

@@ -22,7 +22,7 @@ InstallLocator::InstallLocator() {
     namespace BG = whiteout::utils;
     auto games = BG::findBlizzardGames();
 
-    // One pass, five products. `Data/` presence is the tie-breaker for
+    // One pass, six products. `Data/` presence is the tie-breaker for
     // Warcraft III only, because a Reforged install and a stale classic one
     // both report as WarcraftIII and only the former has content we can open;
     // the others have no such ambiguity.
@@ -57,6 +57,10 @@ InstallLocator::InstallLocator() {
             if (d3_.empty())
                 d3_ = info.path;
             break;
+        case BG::BlizzardGame::DiabloIIResurrected:
+            if (d2r_.empty())
+                d2r_ = info.path;
+            break;
         default:
             break;
         }
@@ -73,6 +77,7 @@ InstallLocator::InstallLocator() {
     report("StarCraft II", sc2_);
     report("Heroes of the Storm", hots_);
     report("Diablo III", d3_);
+    report("Diablo II Resurrected", d2r_);
     if (wc3_.empty())
         std::printf("[FileContentProvider] Warcraft III installation not found.\n");
 #endif
@@ -89,6 +94,8 @@ const std::string& InstallLocator::PathFor(ProductId game) const {
         return sc2_;
     case ProductId::D3:
         return d3_;
+    case ProductId::D2r:
+        return d2r_;
     default:
         return kEmpty;
     }

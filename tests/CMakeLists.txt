@@ -1208,6 +1208,17 @@ if(WDX_ENABLE_D3)
         endif()
     endif()
 endif()
+if(WDX_ENABLE_D2R)
+    # One part, one item and one prop through the adapter, on the installed
+    # game: counts, bounds, UVs, tangent signs, the basis and the bitangent.
+    wdx_add_test(d2r_geometry_test d2r_geometry_test.cpp)
+    # Units put together from their unit files, and what the appearance shows
+    # of them; `[.d2r-sweep]` assembles every unit file the install ships.
+    wdx_add_test(d2r_unit_adapter_test d2r_unit_adapter_test.cpp)
+    # What a unit plays: the bind composition against the stored binds, the
+    # clip list from the state machine, crossfades and root motion.
+    wdx_add_test(d2r_animation_test d2r_animation_test.cpp)
+endif()
 # The settle helper the SC2 and D3 stages share, against a bare Snowball scene.
 if(WDX_ENABLE_PHYSICS AND (WDX_ENABLE_M2 OR WDX_ENABLE_M3 OR WDX_ENABLE_D3))
     wdx_add_test(rig_settle_test rig_settle_test.cpp)

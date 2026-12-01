@@ -48,6 +48,8 @@ const char* GameName(ProductId game, bool heroes) {
         return "sc2";
     case ProductId::D3:
         return "d3";
+    case ProductId::D2r:
+        return "d2r";
     case ProductId::Wc3:
         return "wc3";
     default:
@@ -68,6 +70,8 @@ ProductId GameFromName(const std::string& name) {
         return ProductId::Sc2;
     if (name == "d3")
         return ProductId::D3;
+    if (name == "d2r")
+        return ProductId::D2r;
     if (name == "wc3")
         return ProductId::Wc3;
     return ProductId::Neutral;

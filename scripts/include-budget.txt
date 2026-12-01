@@ -93,7 +93,8 @@ reach tools/editor/edit/edit_step.h        54
 # 192: W2d: shots_common's SelectMeshesForShot, the Mesh panel's hook that Mesh's scenario and the shell's edit-new-mesh share, reads the session
 # 193: W2d: the Workshop module, a source that includes what it builds
 # 194: W2d (section 5.2, step 4): the Workshop group left ribbon.cpp for its module's workshop_ribbon.cpp, which reaches what the group reads
-reach tools/editor/documents/document.h   194
+# 195: features/d2r_parts.cpp, Diablo II Resurrected's Parts, which reads the focus actor off the active tab as d3_wardrobe.cpp does (D2R_MODELS_PLAN.md P4).
+reach tools/editor/documents/document.h   195
 # 89: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 90: the test ground and aim marker, ui/workspaces/workshop/pose_stages/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
 # 91: the Workshop's Reduce Bones panel, ui/workspaces/workshop/reduce_bones/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).

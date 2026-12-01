@@ -26,7 +26,8 @@ i32 RunSettingsRoundTrip(ViewerApp& app, const std::filesystem::path& out) {
 
     // Every section the app does not hold in hand, read from the file the run
     // began with...
-    constexpr ProductId kGames[] = {ProductId::Wc3, ProductId::Wow, ProductId::Sc2, ProductId::D3};
+    constexpr ProductId kGames[] = {ProductId::Wc3, ProductId::Wow, ProductId::Sc2, ProductId::D3,
+                                    ProductId::D2r};
     std::vector<IoPathOverrides> installs;
     for (const ProductId game : kGames)
         installs.push_back(LoadIoPathOverrides(game));

@@ -148,6 +148,14 @@ param(
     # trap that made the first -M3Anim recording vacuous.
     [switch]$D3,
 
+    # The Diablo II Resurrected arm (D2R_MODELS_PLAN.md P3): its own corpus file
+    # and baselines (`d2r`). Its lines are game paths (`data/hd/...model`), read
+    # from the install's CASC as the spawn resolves them — under the `data:`
+    # root, LOD 0 where the name has no suffix. PROGRESSIVE, for -D3's reason:
+    # every D2R phase legitimately changes what D2R draws (P4 dresses, P5
+    # animates, milestone 2 shades as the game does).
+    [switch]$D2r,
+
     # The glTF arm (GLTF_DESIGN §11 gate 6). Each WC3 corpus model is exported
     # to `.glb` by the viewer itself — the exporter is byte-stable, so the
     # export is part of what the baseline pins — and the trace then opens the
@@ -242,8 +250,8 @@ if (-not (Test-Path $BaselineDir)) {
 
 $mode = if ($Hd) { 'hd' } else { 'sd' }
 if ($Unlit) { $mode += '_unlit' }
-if ((@($M2, $Wmo, $M3, $M3Anim, $M3Ribbon, $M3Particle, $Sc2Mat, $D3, $Gltf, $Fbx, $Obj) | Where-Object { $_ }).Count -gt 1) {
-    Write-Error '-M2, -Wmo, -M3, -M3Anim, -M3Ribbon, -M3Particle, -Sc2Mat, -D3, -Gltf, -Fbx and -Obj are separate arms: pass one of them.'
+if ((@($M2, $Wmo, $M3, $M3Anim, $M3Ribbon, $M3Particle, $Sc2Mat, $D3, $D2r, $Gltf, $Fbx, $Obj) | Where-Object { $_ }).Count -gt 1) {
+    Write-Error '-M2, -Wmo, -M3, -M3Anim, -M3Ribbon, -M3Particle, -Sc2Mat, -D3, -D2r, -Gltf, -Fbx and -Obj are separate arms: pass one of them.'
     exit 2
 }
 if ($Solvers -and -not $M3Anim) {
@@ -337,6 +345,13 @@ if ($D3) {
         $CorpusFile = "$PSScriptRoot/../tools/particle_diff/corpus_d3.txt"
     }
 }
+if ($D2r) {
+    # The product picks the frame, so -Hd changes nothing here and is not keyed.
+    $mode = 'd2r' + ($mode -replace '^(sd|hd)', '')
+    if (-not $PSBoundParameters.ContainsKey('CorpusFile')) {
+        $CorpusFile = "$PSScriptRoot/../tools/particle_diff/corpus_d2r.txt"
+    }
+}
 if ($Gltf) {
     # The WC3 corpus defaults stand: the arm's inputs are the same models the
     # plain arms draw, just round-tripped through glTF first.
@@ -377,7 +392,7 @@ $entries = Get-Content $CorpusFile |
     Where-Object { $_ -ne '' } |
     ForEach-Object {
         $line = $_
-        $e = [ordered]@{ Path = $line; Seq = ''; Switch = ''; Layer = ''; Blend = ''; Weight = ''; Anim = ''; Subtrack = ''; NoGlobals = $false; D3Equip = @(); D3Dyes = @(); D3Sheathed = $false; Tag = ''; Light = ''; Area = ''; Camera = [ordered]@{} }
+        $e = [ordered]@{ Path = $line; Seq = ''; Switch = ''; Layer = ''; Blend = ''; Weight = ''; Anim = ''; Subtrack = ''; NoGlobals = $false; D3Equip = @(); D3Dyes = @(); D3Sheathed = $false; D2rParts = @(); D2rItems = @(); D2rClass = ''; Frames = ''; Tag = ''; Light = ''; Area = ''; Camera = [ordered]@{} }
         # Any corpus line may carry `|seq=<name>` after the path. `|` and not
         # whitespace, because the WC3/WoW corpora have paths with spaces in
         # them — this is what lets the bare arms pin a model in the one
@@ -428,6 +443,36 @@ $entries = Get-Content $CorpusFile |
                 }
             }
         }
+        # The D2R corpus frames each line: `dist=` and `z=`, the camera's
+        # distance and target height, since a scimitar and a barracks stack
+        # differ by an order of magnitude. A unit file also takes
+        # `part=slot:variant[,...]` (slot `*` for every slot offering it),
+        # `item=place:item.json[,...]` (head, rhand, lhand, shield) and `tag=`
+        # to name the baseline, so two dresses of one unit do not collide.
+        # P5 adds `seq=` (a state, played from the trace's first frame),
+        # `class=` (the weapon class its states play for) and `frames=` (how
+        # far in the golden is taken, 1/60 s each): two offsets of one state
+        # are two baselines, and a frozen pose shows as two equal goldens.
+        if ($D2r -and ($line -match '\s')) {
+            $tok = $line -split '\s+'
+            $e.Path = $tok[0]
+            for ($t = 1; $t -lt $tok.Count; $t++) {
+                if ($tok[$t] -notmatch '^(?<k>dist|z|part|item|tag|seq|class|frames)=(?<v>.+)$') {
+                    Write-Error "Unknown D2R scenario token '$($tok[$t])' in: $line"
+                    exit 2
+                }
+                $k = $Matches.k; $v = $Matches.v
+                switch ($k) {
+                    'part'   { $e.D2rParts += @($v -split ',' | ForEach-Object { $_ -replace ':', '=' }) }
+                    'item'   { $e.D2rItems += @($v -split ',' | ForEach-Object { $_ -replace ':', '=' }) }
+                    'tag'    { $e.Tag = $v }
+                    'seq'    { $e.Seq = $v }
+                    'class'  { $e.D2rClass = $v }
+                    'frames' { $e.Frames = $v }
+                    default  { $e.Camera[$k] = $v }
+                }
+            }
+        }
         # The ribbon and particle arms share this scenario grammar: a carrier
         # names the `seq=` clip that fires its emitter. Their corpus paths have
         # no spaces.
@@ -464,7 +509,7 @@ foreach ($entry in $entries) {
     $rel = $entry.Path
     $storage = Get-M3Storage $rel
     # A storage path: a miss shows up as a failed spawn, not here.
-    $stored = $wow -or $storage -or $D3
+    $stored = $wow -or $storage -or $D3 -or $D2r
     $model = if ($stored) { $rel } else { Join-Path $CorpusRoot $rel }
     if (-not $stored -and -not (Test-Path $model)) {
         Write-Host "SKIP (missing): $rel" -ForegroundColor DarkYellow
@@ -486,8 +531,10 @@ foreach ($entry in $entries) {
     # so a baseline keeps its name across the move to CASC.
     $keyPath = if ($storage) { (@{ sc2 = 'Sc2M3'; heroes = 'HotSM3' })[$storage] + '/' + ($rel -split '/')[-1] }
                else { $rel }
-    $key = (($keyPath -replace '[\\/ ]', '_') -replace '\.(mdx|m2|m3|app|acr|wmo)$', '') + "_$mode"
+    $key = (($keyPath -replace '[\\/ ]', '_') -replace '\.(mdx|m2|m3|app|acr|wmo|model|json)$', '') + "_$mode"
     if ($entry.Seq)  { $key += '_' + ($entry.Seq -replace '[^A-Za-z0-9]', '') }
+    if ($entry.D2rClass) { $key += '_' + ($entry.D2rClass -replace '[^A-Za-z0-9]', '') }
+    if ($entry.Frames) { $key += '_f' + ($entry.Frames -replace '[^0-9]', '') }
     if ($entry.Anim) { $key += '_' + ([IO.Path]::GetFileNameWithoutExtension($entry.Anim) -replace '[^A-Za-z0-9]', '') }
     # Sub-track and globals join the key so the shield-on and shield-off runs of
     # one model are two baselines. `layer=` deliberately does NOT — three
@@ -519,7 +566,8 @@ foreach ($entry in $entries) {
     }
 
     $distance = if ($entry.Camera.Contains('dist')) { $entry.Camera['dist'] } else { $CameraDistance }
-    $argv = @('--draw-trace', $model, '--trace-frames', $Frames,
+    $frameCount = if ($entry.Frames) { $entry.Frames } else { $Frames }
+    $argv = @('--draw-trace', $model, '--trace-frames', $frameCount,
               '--draw-trace-camera-distance', $distance)
     if ($Wmo) {
         $argv += @('--draw-trace-instances', 1)
@@ -571,6 +619,14 @@ foreach ($entry in $entries) {
     if ($wow) { $argv += @('--draw-trace-game', 'wow', '--listfile', $Listfile, '--tact-keys', $TactKeys) }
     if ($storage) { $argv += @('--draw-trace-game', $storage) }
     if ($D3) { $argv += @('--draw-trace-game', 'd3') }
+    if ($D2r) {
+        # One placement: a barracks stack is wider than the instance spacing.
+        $argv += @('--draw-trace-game', 'd2r', '--draw-trace-instances', 1)
+        if ($entry.Camera.Contains('z')) { $argv += @('--draw-trace-camera-target-z', $entry.Camera['z']) }
+        foreach ($p in $entry.D2rParts) { $argv += @('--d2r-part', $p) }
+        foreach ($i in $entry.D2rItems) { $argv += @('--d2r-item', $i) }
+        if ($entry.D2rClass) { $argv += @('--d2r-weapon-class', $entry.D2rClass) }
+    }
     if ($WowShadows -ge 0) { $argv += @('--draw-trace-wow-shadows', $WowShadows) }
     if ($WowSsao -ge 0) { $argv += @('--draw-trace-wow-ssao', $WowSsao) }
     if ($entry.Light) { $argv += @('--draw-trace-wow-light', $entry.Light) }

@@ -86,6 +86,8 @@ enum class TraceShadingModel : u8 {
     // A Diablo III pass drawn through its reconstructed retail programs; the
     // PSO key's permutes are their slot-table indices.
     D3Retail = 12,
+    // Diablo II Resurrected's plain PBR (D2rStandardShading).
+    D2rStandard = 13,
     None = 255,
 };
 

@@ -223,6 +223,7 @@ enum class ProductId : u8 {
     Wow = 2, ///< World of Warcraft.
     Sc2 = 3, ///< StarCraft II.
     D3 = 4,  ///< Diablo III.
+    D2r = 5, ///< Diablo II Resurrected.
 };
 
 /// @brief Per-material flag bits driving render-state setup.

@@ -66,6 +66,10 @@ inline ProductId ProductIdFromBuildProduct(std::string_view name) {
         // CDN code and the build-uid prefix.
         {"diablo3", ProductId::D3}, {"d3", ProductId::D3},
         {"d3t", ProductId::D3},     {"d3b", ProductId::D3},
+        // Diablo II Resurrected. "fenway" is the measured build-product (the
+        // install's `.build.info` leaves its Product column empty); "osi" is
+        // the CDN code and the build-uid.
+        {"fenway", ProductId::D2r}, {"osi", ProductId::D2r},
     };
     for (const Entry& e : kTable) {
         if (k == e.key)

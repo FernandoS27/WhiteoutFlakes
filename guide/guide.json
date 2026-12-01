@@ -6,6 +6,7 @@
     {"id": "edit-mode",
      "parts": ["nodes", "mesh", "uv", "normals", "skin", "physics", "materials", "effects", "animations",
                "profiles", "workshop"]},
-    {"id": "tutorials", "open": true, "parts": ["tutorial-house", "tutorial-uv", "tutorial-materials", "tutorial-mana", "tutorial-repose", "tutorial-soft", "tutorial-sword", "tutorial-attack", "tutorial-tracksets"]}
+    {"id": "tutorials", "open": true, "parts": ["tutorial-house", "tutorial-uv", "tutorial-materials", "tutorial-mana", "tutorial-repose", "tutorial-soft", "tutorial-sword", "tutorial-attack", "tutorial-tracksets"]},
+    "diablo2r"
   ]
 }

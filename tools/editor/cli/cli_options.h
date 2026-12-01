@@ -96,6 +96,13 @@ struct AnimScenario {
     /// (EVisualSlot ordinal, dye row), applied after the equips.
     std::vector<std::pair<i32, i32>> d3Dyes;
     bool d3Sheathed = false;
+    /// Dress a Diablo II Resurrected unit before the spawn: (slot, variant),
+    /// slot `*` for every slot offering the variant.
+    std::vector<std::pair<std::string, std::string>> d2rParts;
+    /// A player's items: (attach location, item unit file).
+    std::vector<std::pair<i32, std::string>> d2rItems;
+    /// The weapon class a unit's states play for (`1hs`); empty for its own.
+    std::string d2rWeaponClass;
     /// A world map object's doodad sets to turn on besides set 0.
     std::vector<u16> wmoDoodadSets;
     /// Print the skinning plumbing and a per-frame pose hash. A frozen palette

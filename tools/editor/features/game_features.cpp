@@ -15,6 +15,12 @@ std::unique_ptr<D3Wardrobe> MakeD3Wardrobe(renderer::RenderService&, io::LoadTas
     return nullptr;
 }
 #endif
+#if !WDX_ENABLE_D2R
+std::unique_ptr<D2rParts> MakeD2rParts(renderer::RenderService&, DocumentManager&, DocumentLoader&,
+                                       PlaybackController&) {
+    return nullptr;
+}
+#endif
 #if !WDX_ENABLE_M3
 std::unique_ptr<Sc2AnimationFiles> MakeSc2AnimationFiles(renderer::RenderService&, DocumentManager&,
                                                          PlaybackController&) {
@@ -26,6 +32,7 @@ GameFeatures::GameFeatures(renderer::RenderService& service, io::LoadTaskRunner&
                            PlaybackController& playback, DocumentLoader& loader)
     : wow_(MakeWowAppearance(service, documents, loader)),
       d3_(MakeD3Wardrobe(service, tasks, documents, loader)),
-      sc2_(MakeSc2AnimationFiles(service, documents, playback)) {}
+      sc2_(MakeSc2AnimationFiles(service, documents, playback)),
+      d2r_(MakeD2rParts(service, documents, loader, playback)) {}
 
 } // namespace whiteout::flakes

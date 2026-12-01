@@ -122,6 +122,13 @@ enum class BrowseType : u32 {
     // Not drawable either, and nothing to browse through: a host lists them
     // only to fill that one field.
     FaceFx = 1u << 7,
+    // Diablo II Resurrected's `.model` at its most detailed: `<name>_lod0.model`,
+    // or one with no `_lodN` at all. The other LODs are the same model again.
+    D2rModel = 1u << 8,
+    // Diablo II Resurrected's unit files: a `.json` directly in
+    // `data/hd/character/{enemy,npc,player}/`. The folder is what says so, as
+    // every other `.json` in the install is something else.
+    D2rUnit = 1u << 9,
 };
 
 constexpr BrowseType operator|(BrowseType a, BrowseType b) {
@@ -159,6 +166,8 @@ BrowseType DefaultEnabledTypes(BrowseType available);
 const char* BrowseTypeLabel(BrowseType one);
 
 // Which type @p fileName is, or None when it is not something to browse for.
+// A unit file is told by its folder, so that one needs the whole path (any
+// separator, ':' included); a bare `.json` name is None.
 BrowseType BrowseTypeOfFile(std::string_view fileName);
 
 // Does @p name pass the free-text filter @p pattern? The syntax is the one a
@@ -392,6 +401,9 @@ private:
         struct File {
             std::string display; // name as the user sees it
             std::string archive; // original archive path, for the provider
+            // Classified once, from the whole path: a unit file's name alone
+            // does not say what it is.
+            BrowseType type = BrowseType::None;
             // This spelling identifies the file rather than merely reaching it
             // — see Insert. A non-authoritative entry is a placeholder the real
             // one displaces if the walk turns it up later.

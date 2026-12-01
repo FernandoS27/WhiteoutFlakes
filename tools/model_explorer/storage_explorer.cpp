@@ -56,10 +56,15 @@ StorageFileKind KindOf(const std::string& name) {
         return StorageFileKind::Wmo;
     if (ext == "m3")
         return StorageFileKind::M3;
-    if (ext == "blp" || ext == "dds" || ext == "tga")
+    if (ext == "blp" || ext == "dds" || ext == "tga" || ext == "texture")
         return StorageFileKind::Texture;
     if (ext == "facefx" || ext == "facefx_ingame")
         return StorageFileKind::FaceFx;
+    if (ext == "model")
+        return StorageFileKind::D2rModel;
+    // The browser lists a `.json` only when it is a unit file.
+    if (ext == "json")
+        return StorageFileKind::D2rUnit;
     return StorageFileKind::Mdx;
 }
 
@@ -69,6 +74,12 @@ bool IsEffectKind(StorageFileKind k) {
 
 bool IsTextureKind(StorageFileKind k) {
     return k == StorageFileKind::Texture;
+}
+
+// Nothing to render or decode: the cell is its name on a plate.
+bool IsPlateKind(StorageFileKind k) {
+    return k == StorageFileKind::FaceFx || k == StorageFileKind::D2rModel ||
+           k == StorageFileKind::D2rUnit;
 }
 
 // Checkerboard behind a texture cell, so a transparent one reads as
@@ -128,8 +139,8 @@ struct BrowseTarget {
     bool heroes;
 };
 constexpr BrowseTarget kGames[] = {
-    {ProductId::Wc3, false}, {ProductId::Wow, false},   {ProductId::Sc2, false},
-    {ProductId::Sc2, true},  {ProductId::D3, false},
+    {ProductId::Wc3, false}, {ProductId::Wow, false}, {ProductId::Sc2, false},
+    {ProductId::Sc2, true},  {ProductId::D3, false},  {ProductId::D2r, false},
 };
 
 // Icon zoom range. The floor is the point where a thumbnail still reads as a
@@ -207,6 +218,8 @@ const char* GameLabel(ProductId game, bool heroes = false) {
         return "Warcraft III";
     case ProductId::D3:
         return "Diablo III";
+    case ProductId::D2r:
+        return "Diablo II Resurrected";
     default:
         return "(folder)";
     }
@@ -625,7 +638,8 @@ void StorageExplorer::BuildFilterBar() {
     const float rightEdge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
     for (io::BrowseType type :
          {io::BrowseType::Models, io::BrowseType::Effects, io::BrowseType::M2, io::BrowseType::Wmo,
-          io::BrowseType::M3, io::BrowseType::Actor, io::BrowseType::Textures}) {
+          io::BrowseType::M3, io::BrowseType::Actor, io::BrowseType::D2rUnit,
+          io::BrowseType::D2rModel, io::BrowseType::Textures}) {
         if (!Any(available & type))
             continue;
         const char* label = io::BrowseTypeLabel(type);
@@ -1227,8 +1241,7 @@ void StorageExplorer::BuildGrid() {
         const StorageFileKind kind = KindOf(file);
         const bool isEffect = IsEffectKind(kind);
         const bool isTexture = IsTextureKind(kind);
-        // Nothing to render or decode: the cell is its name on a plate.
-        const bool isActor = kind == StorageFileKind::FaceFx;
+        const bool isPlate = IsPlateKind(kind);
         beginCell();
         ImGui::PushID(idx++);
         ImGui::BeginGroup();
@@ -1242,7 +1255,7 @@ void StorageExplorer::BuildGrid() {
         // dimensions to letterbox with; a model cell renders square into its
         // own target and has none.
         const TextureThumbnail* image = nullptr;
-        if (onScreen && !isActor) {
+        if (onScreen && !isPlate) {
             if (isTexture) {
                 image = &textures_->Acquire(archivePath, frameCounter_);
                 tex = image->texture;
@@ -1290,7 +1303,7 @@ void StorageExplorer::BuildGrid() {
                 ImGui::SetItemTooltip("%s", image->error.c_str());
             } else {
                 dl->AddRectFilled(p0, p1, placeholderColor, 4.0f);
-                if (isActor) {
+                if (kind == StorageFileKind::FaceFx) {
                     const ImVec2 sz = ImGui::CalcTextSize("FaceFX");
                     dl->AddText(ImVec2(p0.x + (cell - sz.x) * 0.5f, p0.y + (cell - sz.y) * 0.5f),
                                 ImGui::GetColorU32(ImGuiCol_TextDisabled, gridAlpha), "FaceFX");
@@ -1613,6 +1626,10 @@ void StorageExplorer::BuildPreviewPane() {
 
     if (selectedKind_ == StorageFileKind::FaceFx) {
         BuildActorPreview();
+        ImGui::EndChild();
+        return;
+    }
+    if (IsPlateKind(selectedKind_)) {
         ImGui::EndChild();
         return;
     }

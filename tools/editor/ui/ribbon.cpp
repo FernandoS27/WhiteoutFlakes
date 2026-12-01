@@ -466,7 +466,10 @@ void Ribbon::BuildEditGroup(UiFrame& frame) {
             }
             if (ShotHolds("##editmodel"))
                 ImGui::OpenPopup("##editentry", ImGuiPopupFlags_NoReopen);
-            Tip(caps.editable ? "ribbon.edit.tip" : caps.editRefusalKey);
+            // On the greyed button too: the refusal is what its tooltip is for,
+            // and a disabled item answers no plain hover.
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ui::Tooltip(TipText(i18n::tr(caps.editable ? "ribbon.edit.tip" : caps.editRefusalKey)).c_str());
             ui::SetNextPopupUnder(anchor);
             if (ImGui::BeginPopup("##editentry")) {
                 ImGui::TextUnformatted(i18n::tr(starcraft ? "ribbon.edit.sc2" : "ribbon.edit.optimize"));

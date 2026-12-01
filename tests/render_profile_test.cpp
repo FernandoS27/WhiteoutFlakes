@@ -18,6 +18,9 @@
 #if WDX_ENABLE_D3
 #include "profiles/diablo3/diablo3_profile.h"
 #endif
+#if WDX_ENABLE_D2R
+#include "profiles/diablo2r/diablo2r_profile.h"
+#endif
 
 using namespace whiteout::flakes::renderer::core;
 namespace gfx = whiteout::flakes::gfx;
@@ -405,6 +408,23 @@ TEST_CASE("Diablo III keeps WC3's on-screen scale, not the other profiles' 100")
     whiteout::flakes::renderer::profiles::diablo3::Diablo3Profile d3(settings);
     REQUIRE(d3.WorldScale() == 17.0f);
     REQUIRE(d3.SourceSpace() == wfr::CoordSpace::Blizzard);
+}
+#endif
+
+#if WDX_ENABLE_D2R
+TEST_CASE("Diablo II Resurrected frames its Barbarian as Diablo III frames its own") {
+    // The 7.57 ft Barbarian at 14.4 lands at 109, where Diablo III's 6.4-unit
+    // one does at 17; the adapter's basis is what makes the space Blizzard's.
+    // HD's shape: linear, a float scene and a G-buffer, no shadow map.
+    RenderSettings settings;
+    whiteout::flakes::renderer::profiles::diablo2r::Diablo2rProfile d2r(settings);
+    REQUIRE(d2r.WorldScale() == 14.4f);
+    REQUIRE(d2r.SourceSpace() == wfr::CoordSpace::Blizzard);
+    REQUIRE(d2r.LinearShading());
+    REQUIRE(d2r.SceneColorFormat() == gfx::Format::R11G11B10_FLOAT);
+    auto v = ValidateProfile(d2r);
+    INFO(v.error);
+    CHECK(v.ok);
 }
 #endif
 

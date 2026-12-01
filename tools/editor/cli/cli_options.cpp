@@ -776,7 +776,7 @@ constexpr std::array kOptions = {
         ROW_INT(drawTraceOptions.wowWaterDetail)},
     Option{"--draw-trace-wow-area", "", "i", Group::Gates, "<row>", "AreaTable row: the units' ambient multiplier",
         ROW_INT(drawTraceOptions.wowArea)},
-    Option{"--draw-trace-game", "", "s", Group::Gates, "<game>", "wc3 | wow | sc2 | heroes | d3: resolve SNO/ids through that install",
+    Option{"--draw-trace-game", "", "s", Group::Gates, "<game>", "wc3 | wow | sc2 | heroes | d3 | d2r: resolve SNO/ids through that install",
         ROW_STRING(drawTraceOptions.game)},
     Option{"--draw-trace-distance-tol", "", "f", Group::Gates, "<units>", "compare distances with a tolerance",
         ROW_FLOAT(drawTraceOptions.distanceTol)},
@@ -899,6 +899,33 @@ constexpr std::array kOptions = {
         }},
     Option{"--d3-sheathed", "", "", Group::Gates, "", "sheathe the equipped weapons",
         ROW_FLAG(drawTraceOptions.anim.d3Sheathed)},
+    Option{"--d2r-part", "", "s", Group::Gates, "<slot>=<variant>",
+        "dress a Diablo II Resurrected unit: `*` is every slot, `none` empties an attachment slot (repeatable)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            const auto eq = v[0].find('=');
+            if (eq == std::string::npos || eq == 0 || eq + 1 == v[0].size())
+                return Usage("--d2r-part", "expected <slot>=<variant>, got '" + v[0] + "'");
+            o.drawTraceOptions.anim.d2rParts.emplace_back(v[0].substr(0, eq), v[0].substr(eq + 1));
+            return Status{};
+        }},
+    Option{"--d2r-item", "", "s", Group::Gates, "<place>=<item>",
+        "give a Diablo II Resurrected player an item unit file: head, rhand, lhand or shield (repeatable)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            const auto eq = v[0].find('=');
+            const std::string place = eq == std::string::npos ? v[0] : v[0].substr(0, eq);
+            const i32 location = place == "head"    ? 0
+                                 : place == "rhand"  ? 5
+                                 : place == "lhand"  ? 6
+                                 : place == "shield" ? 7
+                                                     : -1;
+            if (eq == std::string::npos || location < 0 || eq + 1 == v[0].size())
+                return Usage("--d2r-item", "expected head|rhand|lhand|shield=<item>, got '" + v[0] + "'");
+            o.drawTraceOptions.anim.d2rItems.emplace_back(location, v[0].substr(eq + 1));
+            return Status{};
+        }},
+    Option{"--d2r-weapon-class", "", "s", Group::Gates, "<class>",
+        "play a Diablo II Resurrected unit's states for a weapon class: hth, 1hs, bow, ...",
+        ROW_STRING(drawTraceOptions.anim.d2rWeaponClass)},
 };
 // clang-format on
 
@@ -1033,6 +1060,8 @@ std::optional<ProductId> TraceGameFromName(std::string_view name) {
         return ProductId::Sc2;
     if (name == "d3")
         return ProductId::D3;
+    if (name == "d2r")
+        return ProductId::D2r;
     return std::nullopt;
 }
 

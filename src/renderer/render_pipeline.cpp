@@ -42,6 +42,9 @@
 #if WDX_ENABLE_D3
 #include "renderer/profiles/diablo3/diablo3_profile.h"
 #endif
+#if WDX_ENABLE_D2R
+#include "renderer/profiles/diablo2r/diablo2r_profile.h"
+#endif
 #include "renderer/profiles/wc3/wc3_shading.h"
 #include "renderer/profiles/wc3/wc3_sun.h"
 #include "renderer/profiles/wow/wow_soft_fade.h"
@@ -2280,6 +2283,10 @@ void RenderPipeline::CleanupGFX() {
             impl_->d3Particles_->ReleaseGpu();
         if (impl_->d3Projected_)
             impl_->d3Projected_->ReleaseGpu();
+#endif
+#if WDX_ENABLE_D2R
+        if (impl_->d2rShading_)
+            impl_->d2rShading_->ReleaseGpu();
 #endif
 
         // Tear down CornEffects FIRST — its emitters hold references
@@ -4540,6 +4547,10 @@ shading::IShadingModel& RenderPipeline::ActiveShadingModel() {
         impl_->d3Particles_ = std::make_unique<profiles::diablo3::D3ParticleShading>(rs_);
         impl_->d3Projected_ = std::make_unique<profiles::diablo3::D3ProjectedLayer>(rs_);
 #endif
+#if WDX_ENABLE_D2R
+        impl_->d2rShading_ = std::make_unique<profiles::diablo2r::D2rStandardShading>(rs_);
+        impl_->shadingModels_.Register(impl_->d2rShading_.get());
+#endif
     }
     // This is RenderMode's whole remaining job: choosing between the two WC3
     // shading models. It is a legitimate use of the mode — SD and HD are two
@@ -4672,6 +4683,20 @@ core::IRenderProfile& RenderPipeline::ProfileForMode(RenderMode mode) {
                          vd3.error.c_str());
         impl_->d3Profile_ = std::move(d3);
 #endif
+#if WDX_ENABLE_D2R
+        auto d2r = std::make_unique<profiles::diablo2r::Diablo2rProfile>(rs_.Settings());
+        d2r->SetShadingModels({impl_->d2rShading_.get(), impl_->unlitShading_.get()});
+        // HD's gates: each pass runs when its service exists.
+        d2r->SetPassPredicate(core::PassSlot::Gtao,
+                              [this] { return rs_.GetGtaoService() != nullptr; });
+        d2r->SetPassPredicate(core::PassSlot::Bloom,
+                              [this] { return rs_.GetPostProcessService() != nullptr; });
+        const auto vd2r = core::ValidateProfile(*d2r);
+        if (!vd2r.ok)
+            std::fprintf(stderr, "[profile] invalid Diablo II Resurrected render profile: %s\n",
+                         vd2r.error.c_str());
+        impl_->d2rProfile_ = std::move(d2r);
+#endif
     }
 #if WDX_ENABLE_M2
     // The scene's product selects the frame. This is what SceneView::SetProduct
@@ -4687,6 +4712,10 @@ core::IRenderProfile& RenderPipeline::ProfileForMode(RenderMode mode) {
 #if WDX_ENABLE_D3
     if (impl_->d3Profile_ && rs_.Scene().Product() == ProductId::D3)
         return *impl_->d3Profile_;
+#endif
+#if WDX_ENABLE_D2R
+    if (impl_->d2rProfile_ && rs_.Scene().Product() == ProductId::D2r)
+        return *impl_->d2rProfile_;
 #endif
     return (mode == RenderMode::HD) ? *impl_->wc3HdProfile_ : *impl_->wc3SdProfile_;
 }

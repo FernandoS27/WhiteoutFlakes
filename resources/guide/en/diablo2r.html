@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diablo II Resurrected - WhiteoutFlakes+ Guide</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapters">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>The window</a>
+<a class="sec" href="index.html#modes">Two modes</a>
+<a class="sec" href="index.html#file">The tile and the File menu</a>
+<a class="sec" href="index.html#menus">The menus</a>
+<a class="sec" href="index.html#ribbon">The ribbon</a>
+<a class="sec" href="index.html#rail">The rail and the workspaces</a>
+<a class="sec" href="index.html#tabs">Document tabs</a>
+<a class="sec" href="index.html#panels">Panels, windows and the tray</a>
+<a class="sec" href="index.html#open">Opening a model</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Moving around the view</a>
+<a class="sec" href="navigation.html#mouse">The mouse</a>
+<a class="sec" href="navigation.html#fly">Flying</a>
+<a class="sec" href="navigation.html#frame">Framing</a>
+<a class="sec" href="navigation.html#cube">The View Cube</a>
+<a class="sec" href="navigation.html#menu">The view bar</a>
+<a class="sec" href="navigation.html#cameras">Model cameras</a>
+<a class="sec" href="navigation.html#trackpad">On a Mac&#x27;s trackpad</a>
+<a class="sec" href="navigation.html#hand">Setting up the mouse</a>
+<a class="sec" href="navigation.html#switch">Switching tools and levels</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Edit Mode</a>
+<button class="fold" type="button" aria-label="Show or hide this section&#x27;s pages" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">The eleven workspaces</a>
+<a class="sec" href="edit-mode.html#enter">Getting in, saving, getting out</a>
+<a class="sec" href="edit-mode.html#apply">Apply, Undo and Redo</a>
+<a class="sec" href="edit-mode.html#select">Selecting</a>
+<a class="sec" href="edit-mode.html#gizmo">Move, Rotate and Scale</a>
+<a class="sec" href="edit-mode.html#wheel">The wheel</a>
+<a class="sec" href="edit-mode.html#tools">Tools that show first and change after</a>
+<a class="sec" href="edit-mode.html#keys">Keys the workspaces share</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodes</a>
+<a class="sec" href="nodes.html#for">What it is for</a>
+<a class="sec" href="nodes.html#controls">The controls that matter most</a>
+<a class="sec" href="nodes.html#setup">Setting it up</a>
+<a class="sec" href="nodes.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">What it is for</a>
+<a class="sec" href="mesh.html#controls">The controls that matter most</a>
+<a class="sec" href="mesh.html#setup">Setting it up</a>
+<a class="sec" href="mesh.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">What it is for</a>
+<a class="sec" href="uv.html#controls">The controls that matter most</a>
+<a class="sec" href="uv.html#setup">Setting it up</a>
+<a class="sec" href="uv.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normals</a>
+<a class="sec" href="normals.html#for">What it is for</a>
+<a class="sec" href="normals.html#controls">The controls that matter most</a>
+<a class="sec" href="normals.html#setup">Setting it up</a>
+<a class="sec" href="normals.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Skin</a>
+<a class="sec" href="skin.html#for">What it is for</a>
+<a class="sec" href="skin.html#controls">The controls that matter most</a>
+<a class="sec" href="skin.html#setup">Setting it up</a>
+<a class="sec" href="skin.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physics</a>
+<a class="sec" href="physics.html#for">What it is for</a>
+<a class="sec" href="physics.html#modes">Four modes</a>
+<a class="sec" href="physics.html#controls">The controls that matter most</a>
+<a class="sec" href="physics.html#setup">Setting it up</a>
+<a class="sec" href="physics.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materials</a>
+<a class="sec" href="materials.html#for">What it is for</a>
+<a class="sec" href="materials.html#controls">The controls that matter most</a>
+<a class="sec" href="materials.html#setup">Setting it up</a>
+<a class="sec" href="materials.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effects</a>
+<a class="sec" href="effects.html#for">What it is for</a>
+<a class="sec" href="effects.html#controls">The controls that matter most</a>
+<a class="sec" href="effects.html#setup">Setting it up</a>
+<a class="sec" href="effects.html#work">How the work goes</a>
+<a class="sec" href="effects.html#sc2">StarCraft II&#x27;s systems and ribbons</a>
+<a class="sec" href="effects.html#popcornfx">Warcraft III&#x27;s PopcornFX effects in an M3</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animations</a>
+<a class="sec" href="animations.html#for">What it is for</a>
+<a class="sec" href="animations.html#controls">The controls that matter most</a>
+<a class="sec" href="animations.html#setup">Setting it up</a>
+<a class="sec" href="animations.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profiles</a>
+<a class="sec" href="profiles.html#for">What it is for</a>
+<a class="sec" href="profiles.html#controls">The controls that matter most</a>
+<a class="sec" href="profiles.html#setup">Setting it up</a>
+<a class="sec" href="profiles.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Workshop</a>
+<a class="sec" href="workshop.html#for">What it is for</a>
+<a class="sec" href="workshop.html#tools">The tools</a>
+<a class="sec" href="workshop.html#anim-transfer">Anim Transfer</a>
+<a class="sec" href="workshop.html#track-sets">Track Sets</a>
+<a class="sec" href="workshop.html#pose-stages">Pose Stages</a>
+<a class="sec" href="workshop.html#anim-layers">Anim Layers</a>
+<a class="sec" href="workshop.html#reduce-keys">Reduce Keys</a>
+<a class="sec" href="workshop.html#soft-body">Soft Body</a>
+<a class="sec" href="workshop.html#scene-rescale">Scene Rescaler</a>
+<a class="sec" href="workshop.html#scene-merge">Scene Merger</a>
+<a class="sec" href="workshop.html#fracture">Fracture</a>
+<a class="sec" href="workshop.html#extents">Extents</a>
+<a class="sec" href="workshop.html#reduce-bones">Reduce Bones</a>
+<a class="sec" href="workshop.html#portrait">Portrait Maker</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorials</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>A house from a box</a>
+<a class="sec" href="tutorial-house.html#tools">What the house uses</a>
+<a class="sec" href="tutorial-house.html#new">1. A new model</a>
+<a class="sec" href="tutorial-house.html#floor">2. The floor: a box</a>
+<a class="sec" href="tutorial-house.html#walls">3. The walls</a>
+<a class="sec" href="tutorial-house.html#roof">4. The roof</a>
+<a class="sec" href="tutorial-house.html#gable">5. A recessed gable</a>
+<a class="sec" href="tutorial-house.html#corners">6. Bevelled corners</a>
+<a class="sec" href="tutorial-house.html#mirror">7. The other end, by mirror</a>
+<a class="sec" href="tutorial-house.html#slice">8. More points to bend</a>
+<a class="sec" href="tutorial-house.html#bend">9. Bend it</a>
+<a class="sec" href="tutorial-house.html#next">10. Keep it</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>A UV map for the house</a>
+<a class="sec" href="tutorial-uv.html#tools">What it uses</a>
+<a class="sec" href="tutorial-uv.html#open">1. Open the house</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Into the UV workspace</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. See where the map breaks</a>
+<a class="sec" href="tutorial-uv.html#base">4. The first seam: round the base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Three more loops</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Take a cut out: the gable</a>
+<a class="sec" href="tutorial-uv.html#roof">7. The roof, and the short edges</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Flatten and pack: Quick unwrap</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Rings</a>
+<a class="sec" href="tutorial-uv.html#save">10. Check, and save</a>
+<a class="sec" href="tutorial-uv.html#paint">What next: paint it</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Materials and normals for the house</a>
+<a class="sec" href="tutorial-materials.html#tools">What it uses</a>
+<a class="sec" href="tutorial-materials.html#open">1. Open the house</a>
+<a class="sec" href="tutorial-materials.html#profile">2. A profile for Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Bring in the painting</a>
+<a class="sec" href="tutorial-materials.html#material">4. The material</a>
+<a class="sec" href="tutorial-materials.html#second">5. A second material, for Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Give the mesh its material</a>
+<a class="sec" href="tutorial-materials.html#look">7. Look at it two more ways</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Bend it a little</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normals and tangents</a>
+<a class="sec" href="tutorial-materials.html#save">10. See it whole, and save</a>
+<a class="sec" href="tutorial-materials.html#next">What next</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>A mana elemental</a>
+<a class="sec" href="tutorial-mana.html#tools">What it uses</a>
+<a class="sec" href="tutorial-mana.html#open">1. Open the Water Elemental</a>
+<a class="sec" href="tutorial-mana.html#edit">2. Into Edit Mode, and to Materials</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Bring in the fifty frames</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Give the body the first frame</a>
+<a class="sec" href="tutorial-mana.html#normal">5. The same for the normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Set the frames playing</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. The normal map&#x27;s set</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Open the TVAnim Editor</a>
+<a class="sec" href="tutorial-mana.html#global">9. A global loop to key it on</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Two keys</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Ease it in and out</a>
+<a class="sec" href="tutorial-mana.html#play">12. Play it</a>
+<a class="sec" href="tutorial-mana.html#next">13. Keep it</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>A rest pose for the grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">What it uses</a>
+<a class="sec" href="tutorial-repose.html#open">1. Open the grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. Into Edit Mode, and to Nodes</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Turn on Reposing, and solve</a>
+<a class="sec" href="tutorial-repose.html#head">4. Lift the head</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Turn the head to the front</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Bring the hands out</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Make it the rest</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Play it</a>
+<a class="sec" href="tutorial-repose.html#save">Then save it</a>
+<a class="sec" href="tutorial-repose.html#next">What next</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>A soft body for the water elemental</a>
+<a class="sec" href="tutorial-soft.html#tools">What it uses</a>
+<a class="sec" href="tutorial-soft.html#open">1. Open the water elemental</a>
+<a class="sec" href="tutorial-soft.html#edit">2. Into Edit Mode, and to the tool</a>
+<a class="sec" href="tutorial-soft.html#points">3. Choose what goes soft</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. The lumps</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. A ripple, in every animation</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Squash and stretch, in seven animations</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. A jiggle, for the walk and the attack</a>
+<a class="sec" href="tutorial-soft.html#attack">8. A stronger squash for the attack</a>
+<a class="sec" href="tutorial-soft.html#birth">9. A birth out of a puddle</a>
+<a class="sec" href="tutorial-soft.html#sway">10. A sway for Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. A wobble and a blob for Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. A death that drips</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Bake</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Play it</a>
+<a class="sec" href="tutorial-soft.html#save">15. Save it</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Look at the bones</a>
+<a class="sec" href="tutorial-soft.html#next">What next</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>A sword in the knight&#x27;s hand</a>
+<a class="sec" href="tutorial-sword.html#tools">What it uses</a>
+<a class="sec" href="tutorial-sword.html#open">1. Open the knight</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Find the sword&#x27;s bone</a>
+<a class="sec" href="tutorial-sword.html#link">3. Link the sword to the hands</a>
+<a class="sec" href="tutorial-sword.html#rides">4. See it ride the hand</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Seat the grip in the fist</a>
+<a class="sec" href="tutorial-sword.html#copy">6. The next animation: Copy Key</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. All the others: Multicopy Keys</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Let the link be keyed</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Two hands in Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: the hand lets go</a>
+<a class="sec" href="tutorial-sword.html#physics">11. What the sample&#x27;s physics holds</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Simulate the death</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Bake</a>
+<a class="sec" href="tutorial-sword.html#keys">14. The death, as keys</a>
+<a class="sec" href="tutorial-sword.html#save">15. Save it</a>
+<a class="sec" href="tutorial-sword.html#next">What next</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>An attack for the knight</a>
+<a class="sec" href="tutorial-attack.html#tools">What it uses</a>
+<a class="sec" href="tutorial-attack.html#open">1. Open the knight</a>
+<a class="sec" href="tutorial-attack.html#donor">2. Pick the donor</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. Try, choose, transfer</a>
+<a class="sec" href="tutorial-attack.html#main">4. A main animation</a>
+<a class="sec" href="tutorial-attack.html#layer">5. Lay the stance over it</a>
+<a class="sec" href="tutorial-attack.html#weight">6. The weight</a>
+<a class="sec" href="tutorial-attack.html#play">7. Play it, from every side</a>
+<a class="sec" href="tutorial-attack.html#bake">8. Name it and bake</a>
+<a class="sec" href="tutorial-attack.html#second">9. The second attack</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. Reduce Keys</a>
+<a class="sec" href="tutorial-attack.html#bone">11. Find the sword&#x27;s bone</a>
+<a class="sec" href="tutorial-attack.html#hands">12. Both hands, all the way through</a>
+<a class="sec" href="tutorial-attack.html#roll">13. Turn the blade so that its edge leads</a>
+<a class="sec" href="tutorial-attack.html#copy">14. End where it began</a>
+<a class="sec" href="tutorial-attack.html#foot">15. The front foot: lift it</a>
+<a class="sec" href="tutorial-attack.html#between">16. The frames between</a>
+<a class="sec" href="tutorial-attack.html#landing">17. The landing</a>
+<a class="sec" href="tutorial-attack.html#filter">18. The second attack: rotation alone</a>
+<a class="sec" href="tutorial-attack.html#cut">19. Lay the blade into the cut</a>
+<a class="sec" href="tutorial-attack.html#again">20. Reduce again</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. Sequences</a>
+<a class="sec" href="tutorial-attack.html#save">22. Save it</a>
+<a class="sec" href="tutorial-attack.html#next">What next</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-tracksets">
+<a class="ch" href="tutorial-tracksets.html"><span class="n"></span>A track set for the marine</a>
+<a class="sec" href="tutorial-tracksets.html#tools">What it uses</a>
+<a class="sec" href="tutorial-tracksets.html#open">1. Open the marine</a>
+<a class="sec" href="tutorial-tracksets.html#edit">2. Into Edit Mode</a>
+<a class="sec" href="tutorial-tracksets.html#set">3. The Track Sets tool, and a set</a>
+<a class="sec" href="tutorial-tracksets.html#tracks">4. The tracks of the legs</a>
+<a class="sec" href="tutorial-tracksets.html#uses">5. The animations that play it</a>
+<a class="sec" href="tutorial-tracksets.html#name">6. Name the set</a>
+<a class="sec" href="tutorial-tracksets.html#main">7. Anim Layers, and a main animation</a>
+<a class="sec" href="tutorial-tracksets.html#walk">8. Lay the walk over it</a>
+<a class="sec" href="tutorial-tracksets.html#layer">9. Give the layer the set</a>
+<a class="sec" href="tutorial-tracksets.html#fill">10. Run the walk to the end of the attack</a>
+<a class="sec" href="tutorial-tracksets.html#bake">11. Name it and bake</a>
+<a class="sec" href="tutorial-tracksets.html#preview">12. Play it</a>
+<a class="sec" href="tutorial-tracksets.html#save">Then save it</a>
+<a class="sec" href="tutorial-tracksets.html#next">What next</a>
+</div>
+</div>
+<div class="nav-ch current" data-ch="diablo2r">
+<a class="ch" href="diablo2r.html"><span class="n">3</span>Diablo II Resurrected</a>
+<a class="sec" href="diablo2r.html#open">Opening a character</a>
+<a class="sec" href="diablo2r.html#parts">Parts and items</a>
+<a class="sec" href="diablo2r.html#animations">Animations</a>
+<a class="sec" href="diablo2r.html#limits">What it does not do yet</a>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="diablo2r">
+<p class="eyebrow">A game</p>
+<h1>Diablo II Resurrected</h1>
+<p class="standfirst">A Diablo II Resurrected character opens whole, as the game puts it together: the parts it is built from, the variant of each that it wears, what it carries, and the animations its states play. The program reads all of it from the installed game. It shows these models, and does not edit them yet.</p>
+
+<h2 id="open">Opening a character</h2>
+<p><span class="ui">Storage Explorer</span> lists the game's archives, and a double click opens a file out of them. The program finds the game where its launcher installed it; <span class="ui">Settings</span> can point it somewhere else. Three kinds of file open:</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Files</th><th>What they are</th></tr></thead>
+    <tbody>
+      <tr><td><code>.json</code></td><td>A unit: a whole character. The unit files sit in <code>data/hd/character</code>, under <code>enemy</code>, <code>npc</code> and <code>player</code>, and each is named after its unit: Fallen is <code>enemy/fallen1.json</code>, the Barbarian <code>player/barbarian.json</code>.</td></tr>
+      <tr><td><code>.model</code></td><td>One model alone: a part, a prop or an item. It has no animations of its own and stands as it was built.</td></tr>
+      <tr><td><code>.texture</code></td><td>One of the game's pictures.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>A unit opens in the first variant of each part, the one the game draws when nothing else is asked for, and plays <code>Neutral</code>: the character standing at ease.</p>
+
+<h2 id="parts">Parts and items</h2>
+<p>The game builds a character out of parts on one skeleton: a head, a torso, legs and arms, and for some units more, up to sixteen. Each part comes in variants. A player's are <code>lit</code>, <code>med</code> and <code>hvy</code>, for light, medium and heavy armour; a monster's carry the codes of the game's first release. The weapons, the shield and the helm hang from bones of their own, as the game hangs them.</p>
+<p><span class="ui">Parts</span>, in the ribbon's <span class="ui">Look</span> group, opens a menu with a row for each part and, for a player, a row for each place an item is carried. A change shows at once; a new item loads the unit again.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Row</th><th>Picks</th></tr></thead>
+    <tbody>
+      <tr><td>A part, by the unit file's own name</td><td>Which variant of the part is drawn. A variant whose files the game does not ship is greyed. A part the unit can do without also offers <span class="ui">(nothing)</span>.</td></tr>
+      <tr><td><span class="ui">Head</span></td><td>A player's helm, circlet or pelt. A helm hides the hair under it, and a circlet does not, as in the game.</td></tr>
+      <tr><td><span class="ui">Right hand</span>, <span class="ui">Left hand</span></td><td>What each hand holds: a weapon, or a torch.</td></tr>
+      <tr><td><span class="ui">Shield</span></td><td>A player's shield, or the shrunken head or book that some classes carry in its place.</td></tr>
+      <tr><td><span class="ui">All items</span></td><td>Each place first lists what is usually carried there. With this ticked it lists every item the game has, monsters' own too. The box at the top of each list filters it by name.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>An item is held as the game holds it, by the bone the game names for that place. It is drawn in the pose it was made in, so a bow's string does not move with the arms.</p>
+
+<h2 id="animations">Animations</h2>
+<p>A unit's animations are its states, by the names the game gives them: <code>Neutral</code>, <code>Walk</code>, <code>Attack1</code>, <code>GetHit</code>, <code>Death</code> and the rest. They head the list in the ribbon's <span class="ui">Animation</span> box, and one plays as any model's animation does. A state plays the clip the game gives it for the weapon class, so the Barbarian's <code>Attack1</code> punches in <code>hth</code> and swings a sword in <code>1hs</code>.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Weapon class</span></td><td>The weapon class the states play their clips for: <code>hth</code> for empty hands, <code>1hs</code> for a one-handed swing, <code>bow</code> and the rest. Only the classes the unit has clips for are listed, and a unit opens in the one its <code>Neutral</code> is made for. It is picked here: giving the character a sword does not change it.</td></tr>
+      <tr><td><span class="ui">Clip</span></td><td>When a state names more than one clip, which of them plays.</td></tr>
+      <tr><td><span class="ui">Travel</span></td><td>Off, the character is held on the spot, as the game holds it while it moves the unit itself. On, the character follows the motion its clips carry. The game makes most of its clips on the spot, so for most of them nothing changes.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>These rows are at the foot of the <span class="ui">Parts</span> menu, under the parts, and a state that was playing keeps playing when one of them changes. A switch from one state to the next blends over the time the game gives that pair.</p>
+<p>Under the states the list has two groups, each name starting with its group's. <span class="ui">Other clips</span> are the clips in the unit's files that no state plays. <span class="ui">Layers</span> are the clips some units play over their states; here one plays over <code>Neutral</code> and takes over the bones it moves.</p>
+
+<h2 id="limits">What it does not do yet</h2>
+<p>The materials are drawn with a plain light model that reads the game's own maps: colour, normals, roughness, metalness and glow. The game's own shader, with its light and its effects, comes next. The models' particles and other effects are not drawn.</p>
+<p><span class="ui">Edit Model</span> is greyed for a Diablo II Resurrected model, and its tooltip says why.</p>
+
+</article>
+    <footer>
+      <p>The pictures are taken from the program and the names of its controls are read from its own catalogs, so a page describes the build it came with.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm, Diablo III and Diablo II Resurrected are trademarks of Blizzard Entertainment, Inc. WhiteoutFlakes+ is an independent project, not affiliated with or endorsed by Blizzard, and reads only assets the user already owns.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

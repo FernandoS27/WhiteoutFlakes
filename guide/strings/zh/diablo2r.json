@@ -1,0 +1,42 @@
+{
+  "_lang": "简体中文",
+  "eyebrow": "游戏",
+  "title": "Diablo II Resurrected",
+  "standfirst": "Diablo II Resurrected 的角色会完整地打开，就像游戏把它组装起来那样：构成它的部件、每个部件所用的变体、它携带的东西，以及它的各个状态播放的动画。这些全都由程序从已安装的游戏中读取。程序会显示这些模型，但目前还不能编辑它们。",
+
+  "h.open": "打开角色",
+  "open.p1": "{{UI:menu.tools.storage_explorer}}列出游戏的归档文件，双击即可从中打开一个文件。程序会在游戏启动器安装游戏的位置找到它；{{UI:menu.settings}}可以把它指向别的位置。可以打开三种文件：",
+  "th.files": "文件",
+  "th.what": "是什么",
+  "open.unit": "单位，即一个完整的角色。单位文件位于 <code>data/hd/character</code> 下的 <code>enemy</code>、<code>npc</code> 和 <code>player</code> 中，每个文件都以它的单位命名：沉沦魔是 <code>enemy/fallen1.json</code>，野蛮人是 <code>player/barbarian.json</code>。",
+  "open.model": "单独的一个模型：一个部件、一个道具或一件物品。它没有自己的动画，保持制作时的样子。",
+  "open.texture": "游戏中的一张图片。",
+  "open.p2": "单位打开时，每个部件都用第一个变体，也就是没有其他要求时游戏绘制的那个，并播放它的{{UIT:toolbar.animation}} <code>Neutral</code>：角色放松地站着。",
+
+  "h.parts": "部件和物品",
+  "parts.p1": "游戏用同一副骨架上的部件来组装角色：头、躯干、腿和手臂，有些单位还有更多，最多十六个。每个部件都有几种变体。玩家的变体是 <code>lit</code>、<code>med</code> 和 <code>hvy</code>，分别对应轻型、中型和重型护甲；怪物的变体沿用游戏最初版本的代码。武器、盾牌和头盔像在游戏中一样，挂在各自的骨骼上。",
+  "parts.p2": "功能区{{UI:ribbon.group.look}}组中的{{UI:toolbar.d2r_parts}}会打开一个菜单，每个部件占一行；如果是玩家，每个携带物品的位置也各占一行。改动会立即显示；换上新物品会重新加载单位。",
+  "th.row": "行",
+  "th.picks": "选择的内容",
+  "parts.slots.name": "部件，按单位文件自己的名称",
+  "parts.slots": "绘制该部件的哪个变体。游戏没有附带其文件的变体会变灰。单位可以不带的部件还提供{{UI:toolbar.equip.item.none}}。",
+  "parts.head": "玩家的头盔、头环或毛皮。头盔会遮住下面的头发，头环则不会，与游戏中一样。",
+  "parts.hands": "每只手拿着什么：武器，或火把。",
+  "parts.shield": "玩家的盾牌，或某些职业拿来代替盾牌的干缩人头或书。",
+  "parts.all": "每个位置先列出通常携带在那里的东西。勾选此项后，会列出游戏中的所有物品，连怪物专用的也包括在内。每个列表顶部的筛选框按名称筛选列表。",
+  "parts.p3": "物品的拿法与游戏中一样，挂在游戏为该位置指定的骨骼上。物品按制作时的姿势绘制，所以弓弦不会随手臂移动。",
+
+  "h.anim": "动画",
+  "anim.p1": "单位的动画就是它的状态，名称沿用游戏的叫法：<code>Neutral</code>、<code>Walk</code>、<code>Attack1</code>、<code>GetHit</code>、<code>Death</code> 等等。它们排在功能区{{UI:toolbar.animation}}下拉框列表的最前面，播放方式与任何模型的动画相同。状态播放的是游戏按武器类别给它指定的片段，所以野蛮人的 <code>Attack1</code> 在 <code>hth</code> 下是出拳，在 <code>1hs</code> 下是挥剑。",
+  "th.control": "控件",
+  "th.does": "作用",
+  "anim.class": "各状态按哪个武器类别播放片段：<code>hth</code> 表示空手，<code>1hs</code> 表示单手挥砍，还有 <code>bow</code> 等等。只列出单位有片段的类别，单位打开时使用它的 <code>Neutral</code> 所对应的类别。类别在这里选择：给角色一把剑并不会改变它。",
+  "anim.clip": "当一个状态指定了多个片段时，播放其中哪一个。",
+  "anim.travel": "不勾选时，角色固定在原地，就像游戏自己移动单位时那样。勾选时，角色跟随片段所带的运动移动。游戏的大多数片段都是在原地制作的，所以对其中大多数来说没有变化。",
+  "anim.p2": "这几行位于{{UI:toolbar.d2r_parts}}菜单底部、部件的下方；其中一项改变时，正在播放的状态会继续播放。从一个状态切换到下一个状态时，会在游戏为这一对状态给出的时间内混合过渡。",
+  "anim.groups": "在各状态下方，列表还有两个组，每个名称都以所属组的名称开头。{{UI:toolbar.d2r_parts.other_clips}}是单位文件中没有任何状态播放的片段。{{UI:toolbar.d2r_parts.layers}}是某些单位叠加在状态之上播放的片段；在这里，一个片段叠加在 <code>Neutral</code> 上播放，并接管它所移动的骨骼。",
+
+  "h.limits": "目前还不能做的事",
+  "limits.p1": "材质用一个简单的光照模型绘制，读取游戏自己的贴图：颜色、法线、粗糙度、金属度和发光。游戏自己的着色器，连同它的光照和特效，是下一步的工作。模型的粒子和其他特效不会绘制。",
+  "limits.p2": "对 Diablo II Resurrected 模型，{{UI:ribbon.edit}}会变灰，它的工具提示会说明原因。"
+}

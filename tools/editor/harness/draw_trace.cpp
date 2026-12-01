@@ -422,6 +422,7 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
     // folder would otherwise overwrite it.
     scene.SetPE1BasePath(ctx.contentRoot.empty() ? ctx.model.parent_path()
                                                  : io::FsPathFromUtf8(ctx.contentRoot));
+    draw_trace::DressD2rUnit(renderer, anim, ctx.model);
     const std::vector<model::Actor*> spawned =
         SpawnInstances(renderer, scene, ctx.model, o.instances, o.perturbSeed, wemProfile);
     if (spawned.empty()) {
@@ -430,6 +431,7 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
     }
     model::Actor& hero = *spawned.front();
     draw_trace::ApplyD3Outfit(renderer, scene, spawned, anim, ctx.model, ctx.contentRoot);
+    draw_trace::ApplyD2rParts(renderer, spawned, anim, ctx.model);
     draw_trace::ApplyWmoDoodadSets(renderer, spawned, anim);
     if (const auto failed = draw_trace::AttachAnimations(scene, spawned, attachAnims))
         return *failed;

@@ -43,6 +43,18 @@ void ApplyD3Outfit(renderer::RenderService& renderer, renderer::SceneManager& sc
                    const cli::AnimScenario& anim, const std::filesystem::path& model,
                    const std::string& contentRoot);
 
+/// Give a Diablo II Resurrected player its `--d2r-item`s and a unit its
+/// `--d2r-weapon-class`, BEFORE the spawn: the items are part of what the unit
+/// is put together from, the class picks the clip list. Keyed by @p model,
+/// so it takes a unit file's path. A no-op without them or D2R compiled out.
+void DressD2rUnit(renderer::RenderService& renderer, const cli::AnimScenario& anim,
+                  const std::filesystem::path& model);
+
+/// Choose its `--d2r-part`s after the spawn, through the restyle the Parts
+/// popup takes, before the settle.
+void ApplyD2rParts(renderer::RenderService& renderer, Actors spawned, const cli::AnimScenario& anim,
+                   const std::filesystem::path& model);
+
 /// Turn a world map object's doodad sets on, before the settle. A no-op
 /// without `--wmo-doodad-sets` or `.m2` support compiled out.
 void ApplyWmoDoodadSets(renderer::RenderService& renderer, Actors spawned,

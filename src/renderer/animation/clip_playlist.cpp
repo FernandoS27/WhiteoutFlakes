@@ -289,8 +289,9 @@ PlayHandle ClipPlaylist::StartPrimary(i32 nowMs, i32 blendInMs) {
 
 void ClipPlaylist::BlendToRequested(i32 nowMs, std::span<const SequenceInfo> seqs) {
     const i32 n = (i32)seqs.size();
-    const i32 blendIn = policy_.BlendInFor(((requestedSequence_ % n) + n) % n);
     PlayState* old = Primary();
+    const i32 blendIn =
+        policy_.BlendInFor(((old->desc.sequence % n) + n) % n, ((requestedSequence_ % n) + n) % n);
 
     switch (policy_.style) {
     case TransitionStyle::Layered:

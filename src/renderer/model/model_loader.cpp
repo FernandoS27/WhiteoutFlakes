@@ -54,6 +54,15 @@
 #include "renderer/profiles/diablo3/d3_physics.h"
 #endif
 #endif
+#if WDX_ENABLE_D2R
+#include "io/d2r/d2r_animation.h"
+#include "io/d2r/d2r_asset_cache.h"
+#include "io/d2r/d2r_model_adapter.h"
+#include "io/d2r/d2r_paths.h"
+#include "io/d2r/d2r_unit_assembly.h"
+#include "renderer/profiles/diablo2r/d2r_surface_table.h"
+#include "renderer/profiles/diablo2r/d2r_unit_appearance.h"
+#endif
 #if WDX_ENABLE_M2
 #include <whiteout/models/m2/types.h>
 #include "io/m2/m2_model_adapter.h"
@@ -123,6 +132,8 @@ const char* ProductName(::whiteout::flakes::ProductId p) {
         return "StarCraft II";
     case ::whiteout::flakes::ProductId::D3:
         return "Diablo III";
+    case ::whiteout::flakes::ProductId::D2r:
+        return "Diablo II Resurrected";
     default:
         return "no product";
     }
@@ -176,6 +187,49 @@ std::vector<Vertex> MakeUv1Vertices(const std::vector<Vertex>& base,
 
 ModelLoader::ModelLoader(RenderService& rs) : rs_(rs) {}
 ModelLoader::~ModelLoader() = default;
+
+#if WDX_ENABLE_D2R
+io::D2rAssetCache& ModelLoader::D2rCache() {
+    if (!d2rCache_)
+        d2rCache_ = std::make_unique<io::D2rAssetCache>(rs_.Scene().ActiveContentProvider());
+    return *d2rCache_;
+}
+
+profiles::diablo2r::D2rUnitAppearance& ModelLoader::D2rUnits() {
+    if (!d2rUnits_)
+        d2rUnits_ = std::make_unique<profiles::diablo2r::D2rUnitAppearance>();
+    return *d2rUnits_;
+}
+
+std::shared_ptr<io::D2rModelAdapter> ModelLoader::D2rAdapterOf(u32 actorHandle) {
+    Actor* actor = rs_.Scene().Actors().Find(actorHandle);
+    if (!actor)
+        return nullptr;
+    return std::dynamic_pointer_cast<io::D2rModelAdapter>(actor->animation.Source());
+}
+
+bool ModelLoader::RestyleD2rUnit(u32 actorHandle) {
+    Actor* actor = rs_.Scene().Actors().Find(actorHandle);
+    if (!actor)
+        return false;
+    auto unit = std::dynamic_pointer_cast<io::D2rModelAdapter>(actor->animation.Source());
+    // A player's items are geometry the unit was assembled with: another item
+    // is another assembly, so the host reloads.
+    if (!unit || !D2rUnits().ItemsCurrent(*unit))
+        return false;
+    const io::D2rAnimation* animation = unit->Animation();
+    const u32 generation = animation ? animation->Generation() : 0;
+    if (!D2rUnits().Apply(*unit))
+        return false;
+    // Another weapon class is another clip list: the driver re-reads it.
+    if (animation && animation->Generation() != generation)
+        actor->animation.Bind(actor->animation.Source());
+    // Which geosets draw is frame state, read on the next Evaluate; the box
+    // the shadow fits follows what is shown.
+    actor->bounds = unit->GetBounds();
+    return true;
+}
+#endif
 
 #if WDX_ENABLE_D3
 namespace {
@@ -1951,6 +2005,34 @@ void BuildD3Surfaces(Actor& actor) {
 } // namespace
 #endif
 
+#if WDX_ENABLE_D2R
+namespace {
+// One surface per geoset, in geoset order (BuildD2rSurfaceTable).
+void BuildD2rSurfaces(Actor& actor) {
+    const auto* table =
+        static_cast<const profiles::diablo2r::D2rSurfaceTable*>(actor.render.surfaceTable.get());
+    if (!table)
+        return;
+    auto& surfaces = actor.render.surfaces;
+    surfaces.clear();
+    surfaces.reserve(table->Count());
+    for (u32 g = 0; g < table->Count(); ++g) {
+        core::SurfaceKey key;
+        key.model = core::ShadingModelId::D2rStandard;
+        key.surface = g;
+        key.blend = table->Surface(g)->blend;
+        const u32 begin = static_cast<u32>(surfaces.size());
+        surfaces.push_back(key);
+        auto it = actor.render.stagedGeosets.find(static_cast<i32>(g));
+        if (it != actor.render.stagedGeosets.end()) {
+            it->second.surfaceBegin = begin;
+            it->second.surfaceCount = 1;
+        }
+    }
+}
+} // namespace
+#endif
+
 Actor* ModelLoader::SpawnUnit(const ContentRef& ref, const Matrix44f& initialTm) {
     // Format detection by content, not by name. A fileDataID has no extension
     // to branch on, and that is exactly the reference a chunked `.m2` names
@@ -1979,6 +2061,39 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
     if (!provider)
         return nullptr;
     auto bytes = provider->ReadFile(ref);
+#if WDX_ENABLE_D2R
+    // A Diablo II Resurrected model named the way the game's own files name
+    // one (no `data:` root, no LOD suffix) reads under its storage name.
+    std::optional<ContentRef> d2rRef;
+    if ((!bytes || bytes->empty()) && ref.IsPath() && io::D2rIsModelPath(ref.path)) {
+        for (const std::string& candidate : io::D2rModelCandidates(ref.path)) {
+            bytes = provider->ReadFile(candidate);
+            if (bytes && !bytes->empty()) {
+                d2rRef = ContentRef::FromPath(candidate);
+                break;
+            }
+        }
+    }
+    // A unit file by its game path, which reads under the storage's root.
+    if ((!bytes || bytes->empty()) && ref.IsPath() && io::D2rIsUnitFilePath(ref.path)) {
+        const std::string stored = io::D2rCascPath(ref.path);
+        bytes = provider->ReadFile(stored);
+        if (bytes && !bytes->empty())
+            d2rRef = ContentRef::FromPath(stored);
+    }
+    // A bare name (`fallen2`) is a monster, drawn by the unit monsters.json
+    // names for it. No other game's files go by a name with no extension.
+    if ((!bytes || bytes->empty()) && ref.IsPath() && !ref.path.empty() &&
+        ref.path.find_first_of("/\\.:") == std::string::npos) {
+        auto& cache = D2rCache();
+        cache.SetContentProvider(provider);
+        if (const auto unit = io::D2rUnitForMonster(cache, ref.path)) {
+            bytes = provider->ReadFile(io::D2rCascPath(*unit));
+            if (bytes && !bytes->empty())
+                d2rRef = ContentRef::FromPath(*unit);
+        }
+    }
+#endif
     if (!bytes || bytes->empty())
         return nullptr;
     const std::span<const ::whiteout::u8> data(bytes->data(), bytes->size());
@@ -2024,7 +2139,7 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
         return nullptr;
     }
 
-#if WDX_ENABLE_M2 || WDX_ENABLE_M3 || WDX_ENABLE_D3
+#if WDX_ENABLE_M2 || WDX_ENABLE_M3 || WDX_ENABLE_D3 || WDX_ENABLE_D2R
 
     // Detection settles the scene's product. A model of a given format having
     // been recognised is direct evidence of one, and it outranks whatever the
@@ -2066,10 +2181,19 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
 #else
     constexpr bool isD3 = false;
 #endif
+#if WDX_ENABLE_D2R
+    // Granny's magic AND the game's own type tag: Granny alone is not a game.
+    // A unit file is JSON that says what it is.
+    const bool isD2rUnit = !isM2 && !isWmo && !isM3 && !isD3 && io::LooksLikeD2rUnit(data);
+    const bool isD2r = isD2rUnit || (!isM2 && !isWmo && !isM3 && !isD3 && io::LooksLikeD2r(data));
+#else
+    constexpr bool isD2r = false;
+#endif
     const ProductId product = isM2 || isWmo ? ProductId::Wow
                               : isM3        ? ProductId::Sc2
-                              : isD3 ? ProductId::D3
-                                     : ProductId::Neutral;
+                              : isD3        ? ProductId::D3
+                              : isD2r       ? ProductId::D2r
+                                            : ProductId::Neutral;
     if (product == ProductId::Neutral)
         return nullptr;
 
@@ -2208,6 +2332,25 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
         source = d3;
     }
 #endif
+#if WDX_ENABLE_D2R
+    if (isD2r) {
+        auto& cache = D2rCache();
+        cache.SetContentProvider(provider);
+        const ContentRef& named = d2rRef ? *d2rRef : ref;
+        if (isD2rUnit) {
+            // The whole character, with the items its unit's choices carry;
+            // which variant of each slot shows is the appearance's, before the
+            // surface table and the template's bounds read it.
+            auto& units = D2rUnits();
+            auto unit = io::AssembleD2rUnit(named.path, data, cache, units.ItemsFor(named.path));
+            if (unit)
+                units.Apply(*unit);
+            source = unit;
+        } else {
+            source = io::D2rModelAdapter::LoadModel(named, data, cache);
+        }
+    }
+#endif
     if (!source)
         return nullptr;
 
@@ -2279,6 +2422,16 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
         // its age.
         actor.animation.SetBirthTimeMs(rs_.Scene().GetAnimationTime());
         SetupD3Actor(actor, d3);
+        return;
+    }
+#endif
+#if WDX_ENABLE_D2R
+    if (auto* d2r = dynamic_cast<io::D2rModelAdapter*>(source.get())) {
+        // The table off the adapter's geosets, as D3's is built off its
+        // appearance: per-material data does not fit MaterialData.
+        actor.render.surfaceTable = profiles::diablo2r::BuildD2rSurfaceTable(*d2r);
+        BuildD2rSurfaces(actor);
+        actor.shadingModel = core::ShadingModelId::D2rStandard;
         return;
     }
 #endif
