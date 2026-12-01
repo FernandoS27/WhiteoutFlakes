@@ -25,6 +25,9 @@
 #if WDX_ENABLE_M2
 #include "io/m2/m2_model_adapter.h"
 #endif
+#if WDX_ENABLE_D2R
+#include "io/d2r/d2r_paths.h"
+#endif
 
 #include <whiteout/models/mdx/writer.h>
 #include <whiteout/models/wem/retarget.h>
@@ -102,6 +105,14 @@ fs::path OutputRelPath(const std::string& fileName, const std::string& modelStem
                        const char* extension, const fs::path& prefix, const char* folder) {
     fs::path relative;
     if (!fileName.empty() && fileName[0] != '#') {
+#if WDX_ENABLE_D2R
+        // Diablo II Resurrected's storage root is no folder a file can sit in.
+        if (io::D2rIsCascPath(fileName)) {
+            relative = io::FsPathFromUtf8(io::D2rGamePathKey(fileName));
+            relative.replace_extension(extension);
+            return prefix / (folder != nullptr && *folder != '\0' ? io::FsPathFromUtf8(folder) / relative : relative);
+        }
+#endif
         relative = io::FsPathFromUtf8(export_text::ForwardSlashes(fileName));
         relative.replace_extension(extension);
     } else {
@@ -171,6 +182,14 @@ public:
     /// or tileset that no file backs, in either game.
     void ExportModelTextures(::whiteout::mdx::Model& model, const io::ExportProgress& progress) {
         const std::vector<bool> used = MdxTexturesUsed(model);
+        // A Diablo II Resurrected packed map keeps a glow mask in its alpha,
+        // where Reforged reads where team colour lands: written cleared.
+        packedMaps_.assign(model.textures.size(), false);
+        for (const ::whiteout::mdx::Material& material : model.materials)
+            for (const ::whiteout::mdx::Layer& layer : material.layers)
+                for (const ::whiteout::mdx::Layer::SubTexture& sub : layer.subTextures)
+                    if (sub.slot == ::whiteout::mdx::Layer::SlotType::ORMMap && sub.textureId < packedMaps_.size())
+                        packedMaps_[sub.textureId] = true;
         progress.Begin(io::ExportStage::WritingTextures, static_cast<u32>(model.textures.size()));
         for (std::size_t i = 0; i < model.textures.size(); ++i) {
             progress.Step(static_cast<u32>(i));
@@ -301,7 +320,15 @@ private:
             ++counters.failed;
             return false;
         }
-        const TextureDecode decoded = DecodeTexture(file->bytes, file->extension);
+        TextureDecode decoded = DecodeTexture(file->bytes, file->extension);
+#if WDX_ENABLE_D2R
+        if (decoded.texture && index < packedMaps_.size() && packedMaps_[index] && io::D2rIsCascPath(key)) {
+            decoded.texture->format(::whiteout::textures::PixelFormat::RGBA8);
+            const std::span<u8> texels = decoded.texture->mipData(0);
+            for (std::size_t t = 3; t < texels.size(); t += 4)
+                texels[t] = 0;
+        }
+#endif
         const EncodedTexture encoded = decoded.texture
                                            ? EncodeForWc3(*decoded.texture, request_.options.profile)
                                            : EncodedTexture{{}, decoded.problem};
@@ -333,6 +360,8 @@ private:
     std::string stem_;
     /// Relative path (UTF-8) → whether it was written.
     std::map<std::string, bool> written_;
+    /// Per model texture: bound as a packed occlusion/roughness/metalness map.
+    std::vector<bool> packedMaps_;
 };
 
 /// A World of Warcraft model an emitter names (GPID / RPID), parsed through

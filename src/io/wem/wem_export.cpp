@@ -19,6 +19,10 @@
 #include "io/m3/m3_model_adapter.h"
 #include <whiteout/models/m3/engine_compat.h>
 #endif
+#if WDX_ENABLE_D2R
+#include "io/d2r/d2r_model_adapter.h"
+#include "io/d2r/d2r_wem_export.h"
+#endif
 #if WDX_ENABLE_D3
 #include <whiteout/models/wem/d3_converter.h>
 #include "io/d3/d3_asset_provider.h"
@@ -415,6 +419,10 @@ bool CanExportModelToWem(const renderer::model::IModelSource& source) {
     if (dynamic_cast<const D3ModelAdapter*>(&source))
         return true;
 #endif
+#if WDX_ENABLE_D2R
+    if (dynamic_cast<const D2rModelAdapter*>(&source))
+        return true;
+#endif
     return false;
 }
 
@@ -609,6 +617,22 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
         // dressed Barbarian exports naked — the same argument the look above
         // already makes, one level down.
         BakeD3Dressing(*d3, *result.document);
+        finish(result);
+        return result;
+    }
+#endif
+
+#if WDX_ENABLE_D2R
+    // From the adapter, which holds what is drawn: the shown variants, the
+    // grafted items and the poses (d2r_wem_export.h).
+    if (auto* d2r = dynamic_cast<D2rModelAdapter*>(&source)) {
+        result.formatId = "d2r";
+        wem::Document document;
+        if (!ExportD2rToWem(*d2r, document, result.diagnostics)) {
+            result.error = "the Diablo II Resurrected model did not convert";
+            return result;
+        }
+        result.document = std::move(document);
         finish(result);
         return result;
     }

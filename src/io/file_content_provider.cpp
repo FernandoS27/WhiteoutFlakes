@@ -21,6 +21,10 @@
 #include "whiteout/flakes/types.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#if WDX_ENABLE_D2R
+#include "io/d2r/d2r_paths.h"
+#endif
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -323,6 +327,22 @@ struct FileContentProvider::Impl {
                     std::shared_lock sg(storageMu);
                     ReadStorage(req->ref.path, result, &games[static_cast<usize>(other)]);
                 }
+#if WDX_ENABLE_D2R
+                // Diablo II Resurrected's storage roots every name at `data:`
+                // and no other game's does, so such a path is read there
+                // whichever game is active: a `.wem` of a unit names its
+                // textures so.
+                if (!result.ok && other != ProductId::D2r &&
+                    active.load(std::memory_order_acquire) != ProductId::D2r && D2rIsCascPath(req->ref.path)) {
+                    {
+                        std::unique_lock sg(storageMu);
+                        Configure(ProductId::D2r);
+                    }
+                    EnsureStorage(false, nullptr, ProductId::D2r);
+                    std::shared_lock sg(storageMu);
+                    ReadStorage(req->ref.path, result, &games[static_cast<usize>(ProductId::D2r)]);
+                }
+#endif
             }
 
             // Re-check cancellation between IO and delivery so a Cancel that

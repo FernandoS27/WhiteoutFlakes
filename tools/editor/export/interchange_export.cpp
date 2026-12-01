@@ -57,11 +57,25 @@ void KeepChannel(tx::Texture& texture, wem::ImageChannel channel) {
     }
 }
 
+/// A DXT5nm map filled the other way: red saturated and blue empty on nearly
+/// every texel, x in alpha (Diablo II Resurrected's `_nrm`). A map that keeps
+/// x in red never holds +1 there everywhere.
+bool StoresXInAlpha(const tx::Texture& texture) {
+    const std::span<const u8> pixels = texture.mipData(0);
+    std::size_t filled = 0;
+    for (std::size_t i = 0; i + 3 < pixels.size(); i += 4)
+        filled += pixels[i] >= 250 && pixels[i + 2] <= 5 ? 1 : 0;
+    const std::size_t texels = pixels.size() / 4;
+    return texels != 0 && filled * 100 >= texels * 98;
+}
+
 } // namespace
 
 void RestateNormal(tx::Texture& texture, NormalPacking packing) {
     if (packing == NormalPacking::None)
         return;
+    if (packing == NormalPacking::Auto && StoresXInAlpha(texture))
+        packing = NormalPacking::XInAlpha;
     if (packing == NormalPacking::XInAlpha) {
         if (std::optional<tx::Texture> restated =
                 tx::pbr::ConvertNormalXInAlpha(texture, tx::pbr::NormalRestatement{}))

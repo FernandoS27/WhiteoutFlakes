@@ -16,6 +16,10 @@ namespace whiteout::flakes::io {
 /// The root every name in Diablo II Resurrected's storage starts with.
 inline constexpr std::string_view kD2rCascRoot = "data:";
 
+/// @brief Whether @p path starts with the storage's root, in any case. No
+///        other game's storage names a file under it.
+bool D2rIsCascPath(std::string_view path);
+
 /// @brief @p gamePath as the storage names it: `data/hd/x.texture` becomes
 ///        `data:data/hd/x.texture`. A path that already starts with the root is
 ///        returned as it is.

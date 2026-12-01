@@ -111,8 +111,8 @@ EditRefusal EditRefusalForLoaded(const DocumentState& state, const renderer::mod
     const auto* source =
         dynamic_cast<const renderer::model::IModelSource*>(actor->animation.Source().get());
 #if WDX_ENABLE_D2R
-    // A model, but one nothing converts to WEM yet: said as such rather than
-    // as "no model here", which would be the wrong reason.
+    // A model that exports through WEM but has no Edit Mode: said as such
+    // rather than as "no model here", which would be the wrong reason.
     if (dynamic_cast<const io::D2rModelAdapter*>(source) != nullptr)
         return answer(EditRefusal::ViewOnly, wem::ProfileId::Count);
 #endif

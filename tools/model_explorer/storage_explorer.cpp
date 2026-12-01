@@ -78,8 +78,7 @@ bool IsTextureKind(StorageFileKind k) {
 
 // Nothing to render or decode: the cell is its name on a plate.
 bool IsPlateKind(StorageFileKind k) {
-    return k == StorageFileKind::FaceFx || k == StorageFileKind::D2rModel ||
-           k == StorageFileKind::D2rUnit;
+    return k == StorageFileKind::FaceFx;
 }
 
 // Checkerboard behind a texture cell, so a transparent one reads as

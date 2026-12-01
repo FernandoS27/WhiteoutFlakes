@@ -461,13 +461,15 @@ constexpr ShotInstance kRows[] = {
     // The Animation window attaches files to a StarCraft II model alone.
     {.name = "animation", .model = "$SC2/marinetychus.m3"},
 
-    // A Diablo II Resurrected model is drawn and nothing more yet: Save As,
-    // Export and Edit Model are greyed, and the pointer on Edit Model says why.
+    // A Diablo II Resurrected model is drawn and exported, not edited: Save As
+    // and Edit Model are greyed, and the pointer on Edit Model says why.
     // Named the way its unit file names it, from the install's storage.
     {.id = "d2r-view-only",
      .name = "main",
      .args = "--ui-shot-width 1600 --ui-shot-scene --ui-shot-pointer 376 62",
      .model = "data/hd/character/enemy/fallen1/torso.model"},
+    // A unit's export, through WEM like every other game's.
+    {.id = "d2r-export", .name = "dialog-gltf", .model = "data/hd/character/enemy/fallen1.json"},
 
     // The export and save dialogs, each on the target it writes; a .wem offers
     // both Warcraft III generations, and its open asks which profile.

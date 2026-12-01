@@ -406,6 +406,7 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
         staged.document == &stagedDocument) {
         DropHeightNormals(stagedDocument, profile, provider, result.diagnostics);
         SynthesizeOrm(stagedDocument, profile, provider, result.diagnostics);
+        RestateD2rOrms(stagedDocument, profile, provider, result.diagnostics);
     }
     const wem::Document* source = staged.document;
     // A viewed file plays what an export would (soft design §12): its soft

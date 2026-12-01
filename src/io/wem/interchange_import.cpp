@@ -20,6 +20,11 @@
 #include <whiteout/textures/tga/parser.h>
 #include <whiteout/textures/tiff/parser.h>
 
+#if WDX_ENABLE_D2R
+#include "io/d2r/d2r_paths.h"
+#include <whiteout/textures/d2r_texture/parser.h>
+#endif
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -654,6 +659,52 @@ struct ScalarMap {
         }
     }
     return dropped;
+}
+
+::whiteout::u32 RestateD2rOrms(wem::Document& document, wem::ProfileId profile, IContentProvider* provider,
+                               wem::Diagnostics& diagnostics) {
+#if WDX_ENABLE_D2R
+    if (provider == nullptr)
+        return 0;
+    ::whiteout::u32 restated = 0;
+    std::unordered_map<::whiteout::u32, bool> done; // by texture, each read once
+    for (wem::Model& model : document.models) {
+        wem::ProfileMaterialSet* set = model.setFor(profile);
+        if (set == nullptr)
+            continue;
+        for (wem::Material& material : set->materials) {
+            const wem::PbrDeferredBody* body = material.Common().pbr();
+            const wem::TextureInput* orm = body != nullptr ? body->find(wem::PbrSlot::Orm) : nullptr;
+            if (orm == nullptr || orm->texture >= document.textures.size() ||
+                !D2rIsCascPath(document.textures[orm->texture].path) || done.count(orm->texture) != 0)
+                continue;
+            const ::whiteout::u32 texture = orm->texture;
+            done.emplace(texture, true);
+            const std::optional<std::vector<::whiteout::u8>> bytes =
+                provider->ReadFile(ContentRef::FromPath(document.textures[texture].path));
+            std::optional<::whiteout::textures::Texture> image =
+                bytes ? ::whiteout::textures::d2r_texture::Parser().parse(*bytes) : std::nullopt;
+            if (!image) {
+                diagnostics.warn(wem::DiagCode::TextureUnresolved,
+                                 material.name + ": '" + document.textures[texture].path +
+                                     "' could not be read; its glow mask stands as team colour");
+                continue;
+            }
+            image->format(::whiteout::textures::PixelFormat::RGBA8);
+            const std::span<::whiteout::u8> texels = image->mipData(0);
+            for (std::size_t i = 3; i < texels.size(); i += 4)
+                texels[i] = 0;
+            const std::vector<::whiteout::u8> png = ::whiteout::textures::png::Writer().write(*image);
+            if (!PlaceEmbedded(document, texture, EmbeddedFolder(*bytes), png, diagnostics))
+                continue;
+            ++restated;
+        }
+    }
+    return restated;
+#else
+    (void)document, (void)profile, (void)provider, (void)diagnostics;
+    return 0;
+#endif
 }
 
 // ---- any of them -------------------------------------------------------------

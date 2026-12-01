@@ -107,6 +107,14 @@ std::shared_ptr<WemDocument> ParseGltfDocument(std::span<const ::whiteout::u8> d
 ::whiteout::u32 DropHeightNormals(wem::Document& document, wem::ProfileId profile, IContentProvider* provider,
                                   wem::Diagnostics& diagnostics);
 
+/// @brief Every packed map of @p profile's set read from Diablo II
+///        Resurrected's storage, copied to the embedded-image cache with its
+///        alpha cleared. The game's alpha is a glow mask; Reforged reads the
+///        same channel as where team colour lands. Returns how many it copied:
+///        none in a build without the game.
+::whiteout::u32 RestateD2rOrms(wem::Document& document, wem::ProfileId profile, IContentProvider* provider,
+                               wem::Diagnostics& diagnostics);
+
 // ---- units -------------------------------------------------------------------
 
 /// OBJ declares no unit; its numbers are read as this unless asked otherwise.

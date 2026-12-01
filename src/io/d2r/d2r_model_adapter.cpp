@@ -412,6 +412,16 @@ const std::string& D2rModelAdapter::NodeName(usize n) const {
     return n < nodes_.size() ? nodes_[n].name : kNone;
 }
 
+const Matrix44f& D2rModelAdapter::NodeLocalBind(usize n) const {
+    static const Matrix44f kIdentity = Matrix44f::identity();
+    return n < nodes_.size() ? nodes_[n].localBind : kIdentity;
+}
+
+const Matrix44f& D2rModelAdapter::BindPalette(usize n) const {
+    static const Matrix44f kIdentity = Matrix44f::identity();
+    return n < bindPalette_.size() ? bindPalette_[n] : kIdentity;
+}
+
 // ---------------------------------------------------------------------------
 // Geometry
 // ---------------------------------------------------------------------------
@@ -474,6 +484,43 @@ std::vector<MeshData> D2rModelAdapter::GetMeshes() {
             break;
     }
     return bounds;
+}
+
+::whiteout::flakes::ModelBounds D2rModelAdapter::GetFramingBounds(i32 sequence) {
+    if (!animation_ || sequence < 0 || static_cast<usize>(sequence) >= animation_->Sequences().size())
+        return GetBounds();
+    const ClipRef play{.sequence = sequence};
+    PoseRequest req;
+    req.clips = std::span<const ClipRef>(&play, 1);
+    const FrameState fs = Evaluate(req);
+    std::vector<Matrix44f> palette(nodes_.size());
+    for (usize n = 0; n < nodes_.size(); ++n)
+        palette[n] = nodes_[n].inverseBind * fs.boneWorldMatrices[n];
+
+    ::whiteout::flakes::ModelBounds bounds;
+    for (usize g = 0; g < geosets_.size(); ++g) {
+        if (g < geosetHidden_.size() && geosetHidden_[g])
+            continue;
+        const Geoset& geoset = geosets_[g];
+        const d2r::Mesh& mesh = parts_[geoset.part].model->meshes[geoset.mesh];
+        for (const u32 v : CompactGroup(mesh, mesh.groups[geoset.group], nullptr)) {
+            i32 nodes[4];
+            f32 weights[4];
+            InfluenceOf(geoset.part, geoset.mesh, v, nodes, weights);
+            const Vector3f q = ToRenderer(mesh.positions[v]);
+            Vector3f s{0, 0, 0};
+            f32 total = 0.0f;
+            for (int lane = 0; lane < 4; ++lane) {
+                if (weights[lane] <= 0.0f)
+                    continue;
+                const Vector3f t = TransformPoint(palette[static_cast<usize>(nodes[lane])], q);
+                s = {s.x + t.x * weights[lane], s.y + t.y * weights[lane], s.z + t.z * weights[lane]};
+                total += weights[lane];
+            }
+            Grow(bounds, total > 0.0f ? Vector3f{s.x / total, s.y / total, s.z / total} : q);
+        }
+    }
+    return bounds.valid ? bounds : GetBounds();
 }
 
 // ---------------------------------------------------------------------------
@@ -575,8 +622,7 @@ i32 D2rModelAdapter::RestSequence() const {
     return animation_ ? animation_->Rest() : -1;
 }
 
-FrameState D2rModelAdapter::Evaluate(const PoseRequest& req) const {
-    FrameState fs;
+std::vector<Matrix44f> D2rModelAdapter::PoseLocals(const PoseRequest& req) const {
     // The unit's own bones take the sampled locals (Maya space under the
     // basis, as their bind locals are); the basis keeps the unit's root
     // transform, and grafts keep their bind locals and follow their bones.
@@ -588,6 +634,12 @@ FrameState D2rModelAdapter::Evaluate(const PoseRequest& req) const {
         for (usize b = 0; b < pose.size() && b < animNodes_.size(); ++b)
             if (animNodes_[b] > 0)
                 locals[static_cast<usize>(animNodes_[b])] = D2rLocalMatrix(pose[b]);
+    return locals;
+}
+
+FrameState D2rModelAdapter::Evaluate(const PoseRequest& req) const {
+    FrameState fs;
+    const std::vector<Matrix44f> locals = PoseLocals(req);
     // Parents first, so one forward walk composes the pose.
     fs.boneWorldMatrices.assign(nodes_.size(), Matrix44f::identity());
     for (usize i = 0; i < nodes_.size(); ++i) {

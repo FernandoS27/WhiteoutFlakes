@@ -151,6 +151,9 @@ public:
     /// @brief The bind-pose box of the geosets not held back: what is shown
     ///        frames the view and fits the shadow, not the whole wardrobe.
     ::whiteout::flakes::ModelBounds GetBounds() override;
+    /// @brief The shown geosets posed at @p sequence's first frame: a unit's
+    ///        bind pose stands with its arms out, which no state plays.
+    ::whiteout::flakes::ModelBounds GetFramingBounds(i32 sequence) override;
 
     // ---- IAnimationSource ----
 
@@ -190,6 +193,17 @@ public:
     usize NodeCount() const {
         return nodes_.size();
     }
+    /// @brief Node @p n's parent; -1 for the basis.
+    i32 NodeParent(usize n) const {
+        return n < nodes_.size() ? nodes_[n].parent : -1;
+    }
+    /// @brief Node @p n's bind local, relative to its parent.
+    const Matrix44f& NodeLocalBind(usize n) const;
+    /// @brief What a vertex bound to node @p n moves by at bind: its inverse
+    ///        bind times its bind world, one matrix for all of a skeleton's nodes.
+    const Matrix44f& BindPalette(usize n) const;
+    /// @brief Every node's local for @p req, which Evaluate composes.
+    std::vector<Matrix44f> PoseLocals(const PoseRequest& req) const;
     /// @brief The graft node @p n belongs to, or -1 for the unit's own: the
     ///        basis, then the unit skeleton (a clip's `root` group drives
     ///        those by name and nothing else). A graft's first node is the

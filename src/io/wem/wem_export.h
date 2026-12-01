@@ -117,7 +117,7 @@ std::string DescribeOptimizeReport(const wem::OptimizeReport& report);
 struct WemExportResult {
     /// Absent on failure; @ref error then says why.
     std::optional<wem::Document> document;
-    /// The converter that ran — "mdx", "m2", "m3", "d3".
+    /// The converter that ran — "mdx", "m2", "m3", "d3", "d2r".
     std::string formatId;
     /// Conversion diagnostics. Non-empty is normal: a lossy conversion that
     /// succeeded and one that failed are different states and both have

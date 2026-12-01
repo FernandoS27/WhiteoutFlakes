@@ -1845,6 +1845,7 @@ if(WDX_ENABLE_D2R)
         src/io/d2r/d2r_model_adapter.cpp
         src/io/d2r/d2r_paths.cpp
         src/io/d2r/d2r_unit_assembly.cpp
+        src/io/d2r/d2r_wem_export.cpp
         src/renderer/profiles/diablo2r/d2r_light_rig.cpp
         src/renderer/profiles/diablo2r/d2r_standard_shading.cpp
         src/renderer/profiles/diablo2r/d2r_surface_table.cpp

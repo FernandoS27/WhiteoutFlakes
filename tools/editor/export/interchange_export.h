@@ -40,7 +40,8 @@ enum class NormalPacking : u8 {
 /// Restate @p texture as an interchange format reads a normal map. StarCraft
 /// II's maps are DXT5nm (`m3_standard.slang` decodes `.ag`), and a two-channel
 /// map (BC5, as Reforged ships) decodes with blue at zero — every DCC reads both
-/// as normals pointing into the surface.
+/// as normals pointing into the surface. Diablo II Resurrected's are DXT5nm
+/// with red filled, which `Auto` tells by the texels.
 void RestateNormal(::whiteout::textures::Texture& texture, NormalPacking packing);
 
 /// PNG-encode one decoded texture, restated for its binding.

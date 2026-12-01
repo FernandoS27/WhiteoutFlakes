@@ -10,6 +10,10 @@
 #include "io/wem/wem_export.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#if WDX_ENABLE_D2R
+#include "io/d2r/d2r_paths.h"
+#endif
+
 #include <whiteout/models/gltf/writer.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/textures/pbr_bake.h>
@@ -79,6 +83,40 @@ std::vector<NormalPacking> NormalPackings(const gltf::Asset& asset, bool authore
     return out;
 }
 
+/// Which images a material binds as its metallic-roughness or occlusion map.
+std::vector<u8> PackedMapUse(const gltf::Asset& asset) {
+    std::vector<u8> use(asset.images.size(), 0);
+    const auto mark = [&](const gltf::TextureInfo& info) {
+        if (info.present() && info.index < asset.textures.size() && asset.textures[info.index].source < use.size())
+            use[asset.textures[info.index].source] = 1;
+    };
+    for (const gltf::Material& material : asset.materials) {
+        mark(material.pbr.metallicRoughnessTexture);
+        mark(material.occlusionTexture);
+    }
+    return use;
+}
+
+/// @p ref as the PNG one glTF image holds. Diablo II Resurrected's packed map
+/// keeps a glow mask in its alpha, which glTF reads nothing from and a reader
+/// of Reforged's packing takes for where team colour lands: it goes cleared.
+EncodedTexture EncodeImage(io::IContentProvider& provider, const wem::TextureRef& ref, NormalPacking packing,
+                           bool packedMap) {
+#if WDX_ENABLE_D2R
+    if (packedMap && io::D2rIsCascPath(ref.path)) {
+        TextureDecode decoded = ReadDecodedTexture(provider, ContentRefOf(ref));
+        if (!decoded.texture)
+            return {{}, decoded.problem};
+        decoded.texture->format(tx::PixelFormat::RGBA8);
+        const std::span<u8> texels = decoded.texture->mipData(0);
+        for (std::size_t i = 3; i < texels.size(); i += 4)
+            texels[i] = 0;
+        return EncodePng(std::move(*decoded.texture), NormalPacking::None);
+    }
+#endif
+    return EncodeAsPng(provider, ref, packing);
+}
+
 /// Append @p png to buffer 0 at the next aligned offset and point @p image at it.
 void EmbedImage(gltf::Asset& asset, gltf::Image& image, const std::vector<u8>& png) {
     if (asset.buffers.empty()) {
@@ -112,6 +150,7 @@ void ExportImages(const GltfExportRequest& request, const wem::Document& documen
     const ExportSubject& subject = request.subject;
     const fs::path targetDir = subject.outPath.parent_path();
     const std::vector<NormalPacking> packings = NormalPackings(asset, authoredXInAlpha);
+    const std::vector<u8> packed = PackedMapUse(asset);
     TextureExportCounters& counters = report.textures;
     const io::ExportProgress& progress = io::ProgressOr(subject.progress);
     progress.Begin(io::ExportStage::WritingTextures, static_cast<u32>(asset.images.size()));
@@ -127,7 +166,8 @@ void ExportImages(const GltfExportRequest& request, const wem::Document& documen
         if (const auto found = baked.find(*index); found != baked.end()) {
             png = EncodePng(found->second.texture, NormalPacking::None);
         } else if (subject.provider != nullptr) {
-            png = EncodeAsPng(*subject.provider, document.textures[*index], packings[imageIndex]);
+            png = EncodeImage(*subject.provider, document.textures[*index], packings[imageIndex],
+                              packed[imageIndex] != 0);
         }
         if (!png) {
             report.diagnostics.warn(wem::DiagCode::TextureUnresolved,

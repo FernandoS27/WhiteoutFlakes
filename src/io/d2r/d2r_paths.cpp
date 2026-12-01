@@ -35,6 +35,10 @@ bool HasLodSuffix(std::string_view stem) {
 
 } // namespace
 
+bool D2rIsCascPath(std::string_view path) {
+    return HasCascRoot(path);
+}
+
 std::string D2rCascPath(std::string_view gamePath) {
     if (HasCascRoot(gamePath))
         return std::string(gamePath);
