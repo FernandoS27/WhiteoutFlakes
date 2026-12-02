@@ -6,8 +6,8 @@
 // adapter (D2rModelAdapter). Shaped on Wc3HdProfile: D2R is a PBR game whose
 // colour maps are sRGB (texture format 62) and whose shading is linear, so the
 // frame is HD's — a float scene, one MRT G-buffer pass feeding GTAO, bloom and
-// a tonemap. No shadow map: nothing casts one yet, and a target no pass writes
-// is what ValidateProfile rejects.
+// a tonemap — behind the game's key-light shadow map (ShadowRule::D2r), which
+// the scene pass samples while the viewer's shadows are on.
 
 #include "core/render_profile.h"
 #include "renderer/render_settings.h"
@@ -39,14 +39,20 @@ public:
             TargetDesc{TargetSlot::Depth, gfx::Format::D24_UNORM_S8_UINT, 1.0f},
             TargetDesc{TargetSlot::LinearDepth, gfx::Format::R32_FLOAT, 1.0f},
             TargetDesc{TargetSlot::Normal, gfx::Format::R8G8B8A8_UNORM, 1.0f},
+            TargetDesc{TargetSlot::ShadowMap, gfx::Format::D32_FLOAT, 1.0f},
             TargetDesc{TargetSlot::AmbientOcclusion, gfx::Format::R8G8B8A8_UNORM, 1.0f},
             TargetDesc{TargetSlot::Bloom, gfx::Format::R11G11B10_FLOAT, 0.5f},
             TargetDesc{TargetSlot::Backbuffer, gfx::Format::R8G8B8A8_UNORM, 1.0f},
         };
+        passes_.push_back({PassSlot::ShadowMap,
+                           [] { return false; }, // replaced via SetPassPredicate
+                           0,
+                           0,
+                           TargetBit(TargetSlot::ShadowMap)});
         passes_.push_back({PassSlot::GBuffer,
                            nullptr,
                            0,
-                           0,
+                           TargetBit(TargetSlot::ShadowMap),
                            TargetBits({TargetSlot::SceneColor, TargetSlot::Depth,
                                        TargetSlot::LinearDepth, TargetSlot::Normal})});
         passes_.push_back({PassSlot::TransparentScene,
@@ -59,6 +65,15 @@ public:
                            TargetBits({TargetSlot::LinearDepth, TargetSlot::Normal}),
                            0,
                            TargetBits({TargetSlot::AmbientOcclusion, TargetSlot::SceneColor})});
+        // The game's SMAA, where it runs: after the transparents, before bloom.
+        passes_.push_back({PassSlot::Antialias,
+                           [this] {
+                               return settings_.GetD2rAntialiasing() !=
+                                      RenderSettings::D2rAntialiasing::Off;
+                           },
+                           TargetBits({TargetSlot::SceneColor, TargetSlot::LinearDepth}),
+                           0,
+                           TargetBit(TargetSlot::SceneColor)});
         passes_.push_back({PassSlot::Bloom,
                            [this] { return settings_.BloomEnabled(); },
                            TargetBit(TargetSlot::SceneColor),
@@ -86,6 +101,14 @@ public:
     }
     bool LinearShading() const override {
         return true;
+    }
+    core::ShadowRule Shadows() const override {
+        return core::ShadowRule::D2r;
+    }
+    core::TonemapRule Tonemap() const override {
+        // The game's own SDR display transform, not Reforged's ACES fit, which
+        // lifts a mid grey by half again (d2r_tonemap.slang).
+        return core::TonemapRule::D2r;
     }
     f32 WorldScale() const override {
         return kD2rUnitsToRendererUnits;

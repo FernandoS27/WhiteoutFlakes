@@ -302,6 +302,14 @@ public:
     bool IsMirror() const {
         return mirror_.has_value();
     }
+    /// @brief Shift every projection by @p ndc in clip space, as a temporal
+    ///        anti-aliasing frame does (a quarter pixel is 0.5 / width).
+    void SetProjectionJitter(const Vector2f& ndc) {
+        jitter_ = ndc;
+    }
+    Vector2f ProjectionJitter() const {
+        return jitter_;
+    }
     void SetOrbitalMode() {
         mode_ = Mode::Orbital;
         // A model camera's roll and lens leave with its pose.
@@ -336,10 +344,10 @@ public:
         if (mirror_)
             return mirror_->views.projLH;
         if (IsOrthographic())
-            return Orthographic(aspect, 1.0f);
+            return Jittered(Orthographic(aspect, 1.0f));
         if (fovVertical_ > 0.0f)
-            return Matrix44f::perspective_fov_lh(fovVertical_, aspect, zNear_, zFar_);
-        return Matrix44f::perspective_diag_sgcompat(fovDiagonal_, aspect, zNear_, zFar_);
+            return Jittered(Matrix44f::perspective_fov_lh(fovVertical_, aspect, zNear_, zFar_));
+        return Jittered(Matrix44f::perspective_diag_sgcompat(fovDiagonal_, aspect, zNear_, zFar_));
     }
 
     /// The vertical field of view the projection has at @p aspect.
@@ -351,8 +359,8 @@ public:
         if (mirror_)
             return mirror_->views.projRH;
         if (IsOrthographic())
-            return Orthographic(aspect, -1.0f);
-        return Matrix44f::perspective_fov_rh(VerticalFovAt(aspect), aspect, zNear_, zFar_);
+            return Jittered(Orthographic(aspect, -1.0f));
+        return Jittered(Matrix44f::perspective_fov_rh(VerticalFovAt(aspect), aspect, zNear_, zFar_));
     }
 
     CameraMatrices Compute(f32 aspect) const {
@@ -399,6 +407,17 @@ private:
         const f32 cosP = cosf(pitch_);
         return Vector3f(target_.x + distance * cosP * cosf(yaw_), target_.y + distance * cosP * sinf(yaw_),
                         target_.z + distance * sinf(pitch_));
+    }
+
+    // Clip x and y gain the jitter times w (row vectors: P * T).
+    Matrix44f Jittered(Matrix44f p) const {
+        if (jitter_.x == 0.0f && jitter_.y == 0.0f)
+            return p;
+        for (int r = 0; r < 4; ++r) {
+            p.data[r][0] += jitter_.x * p.data[r][3];
+            p.data[r][1] += jitter_.y * p.data[r][3];
+        }
+        return p;
     }
 
     // Clip z runs 0 at the near plane to 1 at the far one, as the perspective
@@ -506,6 +525,7 @@ private:
 
     bool hasDepthOfField_ = false;
     std::optional<Mirror> mirror_;
+    Vector2f jitter_{0.0f, 0.0f};
     f32 dofFocusDistance_ = 0.0f;
     f32 dofFocusScale_ = 0.0f;
 };

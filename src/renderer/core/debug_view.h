@@ -83,6 +83,8 @@ struct DebugFrame {
     bool deferredLights = true;
     bool bloom = true;
     bool dof = true;
+    // A profile's anti-aliasing, and the jitter its temporal half draws with.
+    bool antialias = true;
     bool refraction = true;
     bool distortion = true;
     // False replaces the tonemap with a straight copy.
@@ -107,6 +109,7 @@ inline constexpr DebugFrame ResolveDebugFrameView(DebugView v) {
 
     f.bloom = false;
     f.dof = false;
+    f.antialias = false;
     f.refraction = false;
     f.distortion = false;
     f.effects = false;

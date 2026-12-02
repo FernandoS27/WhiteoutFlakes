@@ -3,6 +3,7 @@
 #include "core/render_detail.h"
 #include "core/render_profile.h"
 #include "core/surface_table.h"
+#include "io/d2r/d2r_hair_table.h"
 #include "renderer/assets/sampler_asset_manager.h"
 #include "renderer/assets/texture_asset_manager.h"
 #include "renderer/camera.h"
@@ -40,6 +41,16 @@ constexpr gfx::BlendDesc kAlphaBlend = {.enable = true,
 
 Vector4f Xyz0(const Vector3f& v) {
     return {v.x, v.y, v.z, 0.0f};
+}
+
+gfx::TextureHandle MakeDepth(gfx::IGFXDevice& gfx, i32 size) {
+    gfx::TextureDesc td{};
+    td.width = size;
+    td.height = size;
+    td.arraySize = 1;
+    td.format = gfx::Format::D32_FLOAT;
+    td.usage = gfx::TextureUsage::DepthStencil | gfx::TextureUsage::ShaderResource;
+    return gfx.CreateTexture(td, nullptr);
 }
 
 // d2r_fx.slang's output modes: the program premultiplies where it should.
@@ -102,6 +113,9 @@ void D2rStandardShading::Init() {
     ps_ = mk(gfx::ShaderStage::Pixel, WDX_D2R_BLOB(D2rStandardPS));
     psMrt_ = mk(gfx::ShaderStage::Pixel, WDX_D2R_BLOB(D2rStandardMrtPS));
     psFx_ = mk(gfx::ShaderStage::Pixel, WDX_D2R_BLOB(D2rFxMeshPS));
+    psHair_ = mk(gfx::ShaderStage::Pixel, WDX_D2R_BLOB(D2rHairPS));
+    psHairMrt_ = mk(gfx::ShaderStage::Pixel, WDX_D2R_BLOB(D2rHairMrtPS));
+    psCaster_ = mk(gfx::ShaderStage::Pixel, WDX_D2R_BLOB(D2rShadowCasterPS));
 #undef WDX_D2R_BLOB
 
     // One map per draw, so the CB ring needs room for a busy frame.
@@ -121,6 +135,18 @@ void D2rStandardShading::Init() {
         .size = sizeof(D2rPassCb),
         .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
     });
+    casterPassCb_ = gfxDev->CreateBuffer({
+        .size = sizeof(D2rPassCb),
+        .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
+    });
+    shadowFallback_ = MakeDepth(*gfxDev, 1);
+}
+
+gfx::TextureHandle D2rStandardShading::ShadowMap() {
+    auto* gfxDev = rs_.Pipeline().Gfx();
+    if (shadowMap_ == gfx::TextureHandle::Invalid && gfxDev)
+        shadowMap_ = MakeDepth(*gfxDev, kShadowResolution);
+    return shadowMap_;
 }
 
 void D2rStandardShading::ReleaseGpu() {
@@ -131,12 +157,24 @@ void D2rStandardShading::ReleaseGpu() {
         if (pso != gfx::PipelineHandle::Invalid)
             gfxDev->Destroy(pso);
     psos_.clear();
-    for (gfx::BufferHandle* b : {&drawCb_, &passCb_, &fxCb_}) {
+    for (auto& [key, gpu] : hairTables_)
+        if (gpu.texture != gfx::TextureHandle::Invalid)
+            gfxDev->Destroy(gpu.texture);
+    hairTables_.clear();
+    for (gfx::BufferHandle* b : {&drawCb_, &passCb_, &casterPassCb_, &fxCb_}) {
         if (*b != gfx::BufferHandle::Invalid)
             gfxDev->Destroy(*b);
         *b = gfx::BufferHandle::Invalid;
     }
-    vs_ = vsSkinned_ = vsFx_ = vsFxSkinned_ = ps_ = psMrt_ = psFx_ = gfx::ShaderHandle::Invalid;
+    for (gfx::TextureHandle* t : {&shadowMap_, &shadowFallback_}) {
+        if (*t != gfx::TextureHandle::Invalid)
+            gfxDev->Destroy(*t);
+        *t = gfx::TextureHandle::Invalid;
+    }
+    boundPassCb_ = gfx::BufferHandle::Invalid;
+    passShadow_ = gfx::TextureHandle::Invalid;
+    vs_ = vsSkinned_ = vsFx_ = vsFxSkinned_ = ps_ = psMrt_ = psFx_ = psHair_ = psHairMrt_ = psCaster_ =
+        gfx::ShaderHandle::Invalid;
     initTried_ = false;
 }
 
@@ -187,7 +225,11 @@ gfx::PipelineHandle D2rStandardShading::GetOrBuildPso(const PsoKey& key) {
 
     gfx::GraphicsPipelineDesc desc{};
     desc.vs = key.fxDisplaced ? (key.skinned ? vsFxSkinned_ : vsFx_) : (key.skinned ? vsSkinned_ : vs_);
-    desc.ps = key.fxMode != 0xFF ? psFx_ : key.mrt ? psMrt_ : ps_;
+    desc.ps = key.caster           ? psCaster_
+              : key.fxMode != 0xFF ? psFx_
+              : key.hair           ? (key.mrt ? psHairMrt_ : psHair_)
+              : key.mrt            ? psMrt_
+                                   : ps_;
     if (desc.vs == gfx::ShaderHandle::Invalid || desc.ps == gfx::ShaderHandle::Invalid)
         return gfx::PipelineHandle::Invalid;
     desc.inputLayout = std::span<const gfx::InputElement>(elements);
@@ -213,10 +255,44 @@ gfx::PipelineHandle D2rStandardShading::GetOrBuildPso(const PsoKey& key) {
     // The MRT entry writes the attachments; a blended draw declares them only
     // to satisfy the pass and must leave the G-buffer alone.
     desc.extraColorWrite = key.mrt;
+    if (key.caster) {
+        // Both faces, as a card or an open shell casts from either side; the
+        // slope bias and the receiver's normal offset keep a lit face off its
+        // own depth. Unclipped, so a caster before the near plane still lays.
+        desc.blend = {};
+        desc.blend.colorWrite = false;
+        desc.blend.alphaWrite = false;
+        desc.depthStencil.depthWrite = true;
+        desc.rasterizer.cull = gfx::CullMode::None;
+        desc.rasterizer.depthClip = false;
+        desc.rasterizer.slopeScaledDepthBias = 2.0f;
+    }
 
     const auto pso = gfxDev->CreateGraphicsPipeline(desc);
     psos_.emplace(key, pso);
     return pso;
+}
+
+gfx::TextureHandle D2rStandardShading::HairTableTexture(const std::shared_ptr<const io::D2rHairTable>& table) {
+    if (!table)
+        return gfx::TextureHandle::Invalid;
+    if (auto it = hairTables_.find(table.get()); it != hairTables_.end())
+        return it->second.texture;
+    auto* gfxDev = rs_.Pipeline().Gfx();
+    if (!gfxDev)
+        return gfx::TextureHandle::Invalid;
+    const std::vector<u16> layers = io::D2rHairTableLayers(*table);
+    gfx::TextureDesc desc;
+    desc.width = static_cast<i32>(io::D2rHairTable::kSize);
+    desc.height = static_cast<i32>(io::D2rHairTable::kSize);
+    desc.mipLevels = static_cast<i32>(io::D2rHairTable::kMips);
+    desc.arraySize = static_cast<i32>(io::D2rHairTable::kSize);
+    desc.format = gfx::Format::R16G16B16A16_FLOAT;
+    desc.usage = gfx::TextureUsage::ShaderResource;
+    // A failed upload is remembered too: the surface then draws as a plain one.
+    const gfx::TextureHandle texture = gfxDev->CreateTexture(desc, layers.data());
+    hairTables_[table.get()] = {table, texture};
+    return texture;
 }
 
 bool D2rStandardShading::ResolveSkinned(const render_detail::RenderableView& view,
@@ -238,11 +314,26 @@ bool D2rStandardShading::BeginPass(const core::PassContext& ctx,
     if (!IsAvailable())
         return false;
     passDrawsSurfaces_ = ctx.debug.drawSurfaces;
+    // A table only this cache still holds belongs to nothing loaded.
+    std::erase_if(hairTables_, [&](const auto& entry) {
+        if (entry.second.table.use_count() > 1)
+            return false;
+        if (entry.second.texture != gfx::TextureHandle::Invalid)
+            rs_.Pipeline().Gfx()->Destroy(entry.second.texture);
+        return true;
+    });
 
     const Vector3f eye = ctx.cameraPos;
     const D2rLightRig rig = D2rViewerLightRig(eye, rs_.Pipeline().FrameCamera().GetTarget());
     auto* gfxDev = rs_.Pipeline().Gfx();
-    if (auto* c = static_cast<D2rPassCb*>(gfxDev->MapBuffer(passCb_))) {
+    // The casters see from the light, and never sample the map they lay.
+    const bool caster = ctx.pass == core::PassSlot::ShadowMap;
+    boundPassCb_ = caster ? casterPassCb_ : passCb_;
+    const RenderPipeline::KeyShadowCascade key =
+        caster ? RenderPipeline::KeyShadowCascade{} : rs_.Pipeline().FrameKeyShadow();
+    const bool shadowed = key.map != gfx::TextureHandle::Invalid;
+    passShadow_ = shadowed ? key.map : shadowFallback_;
+    if (auto* c = static_cast<D2rPassCb*>(gfxDev->MapBuffer(boundPassCb_))) {
         c->view = ctx.view.transpose();
         c->projection = ctx.projection.transpose();
         c->cameraPosWS = {eye.x, eye.y, eye.z, 1.0f};
@@ -251,6 +342,8 @@ bool D2rStandardShading::BeginPass(const core::PassContext& ctx,
         c->keyColor = Xyz0(rig.keyColor);
         c->fillDir = Xyz0(rig.fillDir);
         c->fillColor = Xyz0(rig.fillColor);
+        c->backDir = Xyz0(rig.backDir);
+        c->backColor = Xyz0(rig.backColor);
         c->skyColor = Xyz0(rig.skyColor);
         c->groundColor = Xyz0(rig.groundColor);
         // The effects' lights, as the effects' own lit programs take them.
@@ -261,7 +354,12 @@ bool D2rStandardShading::BeginPass(const core::PassContext& ctx,
         std::memcpy(c->effectLightPos, lights.pos, sizeof(c->effectLightPos));
         std::memcpy(c->effectLightColor, lights.color, sizeof(c->effectLightColor));
         std::memcpy(c->effectLightFalloff, lights.falloff, sizeof(c->effectLightFalloff));
-        gfxDev->UnmapBuffer(passCb_);
+        // The game's taps lie two texels out, its normal offset 0.05 ft.
+        const f32 worldScale = ctx.profile ? ctx.profile->WorldScale() : 1.0f;
+        c->shadowMatrix = key.worldToShadow.transpose();
+        c->shadowParams = {shadowed ? 1.0f : 0.0f, 2.0f / static_cast<f32>(kShadowResolution),
+                           0.05f * worldScale, 0.0f};
+        gfxDev->UnmapBuffer(boundPassCb_);
     }
     return true;
 }
@@ -270,7 +368,7 @@ void D2rStandardShading::Draw(const render_detail::DrawItem& item, const core::P
     if (!item.view || item.geoIdx < 0 || !item.view->geosets)
         return;
     if (ctx.pass != core::PassSlot::OpaqueColor && ctx.pass != core::PassSlot::GBuffer &&
-        ctx.pass != core::PassSlot::TransparentScene)
+        ctx.pass != core::PassSlot::TransparentScene && ctx.pass != core::PassSlot::ShadowMap)
         return;
     // A view that leaves the surfaces to the overlay draws none here.
     if (!passDrawsSurfaces_)
@@ -283,6 +381,10 @@ void D2rStandardShading::Draw(const render_detail::DrawItem& item, const core::P
     const D2rSurface* surf = table ? table->Surface(item.key.surface) : nullptr;
     if (!surf)
         return;
+    if (ctx.pass == core::PassSlot::ShadowMap) {
+        DrawCaster(item, geo, *surf);
+        return;
+    }
     if (surf->fxEffect >= 0) {
         if (ctx.pass == core::PassSlot::TransparentScene || ctx.pass == core::PassSlot::OpaqueColor)
             DrawFx(item, geo, surf->fxEffect);
@@ -311,6 +413,12 @@ void D2rStandardShading::Draw(const render_detail::DrawItem& item, const core::P
     key.mrt = !key.blended && key.extraRtvCount >= 2;
     gfx::BufferHandle paletteCb = gfx::BufferHandle::Invalid;
     key.skinned = ResolveSkinned(*item.view, geo, paletteCb);
+    const gfx::TextureHandle hairTable = HairTableTexture(surf->hair.table);
+    key.hair = hairTable != gfx::TextureHandle::Invalid && psHair_ != gfx::ShaderHandle::Invalid &&
+               psHairMrt_ != gfx::ShaderHandle::Invalid;
+    // The blended twin is the hair program's alone.
+    if (surf->hairFringe && !key.hair)
+        return;
     const gfx::PipelineHandle pso = GetOrBuildPso(key);
     if (pso == gfx::PipelineHandle::Invalid)
         return;
@@ -324,12 +432,17 @@ void D2rStandardShading::Draw(const render_detail::DrawItem& item, const core::P
     const bool albedo = bound(surf->albedo);
     const bool normal = bound(surf->normal);
     const bool orm = bound(surf->orm);
+    const D2rHairSurface& hair = surf->hair;
+    const bool hrt = key.hair && bound(hair.hrt);
+    const bool flow = key.hair && bound(hair.flow);
     if (auto* c = static_cast<D2rDrawCb*>(gfxDev->MapBuffer(drawCb_))) {
         c->world = item.view->worldTransform.transpose();
         c->params0 = {surf->alphaThreshold, surf->alphaScale * geo.geosetAlpha * item.view->parentVisibility,
                       surf->twoSided ? 1.0f : 0.0f, surf->emissive};
         c->params1 = {albedo ? 1.0f : 0.0f, normal ? 1.0f : 0.0f, orm ? 1.0f : 0.0f,
                       key.blended ? 1.0f : 0.0f};
+        c->params2 = {hair.rootInfluence, hair.heightInfluence, hair.thickness, hair.diffuse};
+        c->params3 = {hair.specular, hrt ? 1.0f : 0.0f, flow ? 1.0f : 0.0f, surf->hairFringe ? 1.0f : 0.0f};
         gfxDev->UnmapBuffer(drawCb_);
     }
 
@@ -346,6 +459,9 @@ void D2rStandardShading::Draw(const render_detail::DrawItem& item, const core::P
         cmd->BindConstantBuffer(stage, 0, passCb_);
         cmd->BindConstantBuffer(stage, 1, drawCb_);
     }
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 11,
+                            passShadow_ != gfx::TextureHandle::Invalid ? passShadow_ : shadowFallback_);
+    cmd->BindSampler(gfx::ShaderStage::Pixel, 3, rs_.Samplers().ShadowComparison());
     // Every slot every draw: binding fewer than the compiled PS kept is a
     // descriptor nothing writes.
     const auto& defaults = rs_.Textures().GetDefaults();
@@ -356,6 +472,15 @@ void D2rStandardShading::Draw(const render_detail::DrawItem& item, const core::P
                                 on[slot] ? item.view->textures->Get(ids[slot]) : defaults.White);
     cmd->BindSampler(gfx::ShaderStage::Pixel, 0,
                      rs_.Samplers().WrapVariant(0x3u, rs_.Settings().TextureAnisotropy()));
+    if (key.hair) {
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, 13,
+                                hrt ? item.view->textures->Get(hair.hrt) : defaults.White);
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, 14,
+                                flow ? item.view->textures->Get(hair.flow) : defaults.White);
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, 15, hairTable);
+        // The game's s5 wraps; the program blends layers and mips itself.
+        cmd->BindSampler(gfx::ShaderStage::Pixel, 2, rs_.Samplers().WrapVariant(assets::WrapMode::WrapWrap));
+    }
 
     if (debug::DrawTraceEnabled()) {
         debug::TraceDraw d;
@@ -368,7 +493,8 @@ void D2rStandardShading::Draw(const render_detail::DrawItem& item, const core::P
         d.texIds[2] = surf->orm;
         d.psoKey = debug::TracePsoKey({
             .psPermute = (key.blended ? 1u : 0u) | (key.mrt ? 0x100u : 0u) |
-                         (key.skinned ? 0x200u : 0u) | (key.twoSided ? 0x400u : 0u),
+                         (key.skinned ? 0x200u : 0u) | (key.twoSided ? 0x400u : 0u) |
+                         (key.hair ? 0x800u : 0u),
             .vertexLayout = key.layoutId,
             .extraRtvCount = key.extraRtvCount,
         });
@@ -378,6 +504,56 @@ void D2rStandardShading::Draw(const render_detail::DrawItem& item, const core::P
                              : 0;
         debug::RecordUnlitDraw(d, *item.view, geo, ctx);
     }
+    cmd->DrawIndexed(geo.indexCount);
+}
+
+void D2rStandardShading::DrawCaster(const render_detail::DrawItem& item, const GPUGeoset& geo,
+                                    const D2rSurface& surf) {
+    // What lays depth casts: an effect's copy, a decal and the hair's blended
+    // twin do not.
+    if (surf.fxEffect >= 0 || surf.hairFringe || surf.blend == core::BlendClass::Transparent ||
+        psCaster_ == gfx::ShaderHandle::Invalid)
+        return;
+    auto* gfxDev = rs_.Pipeline().Gfx();
+    auto* cmd = gfxDev ? gfxDev->GetImmediateContext() : nullptr;
+    if (!cmd)
+        return;
+    PsoKey key;
+    key.dsv = gfx::Format::D32_FLOAT;
+    key.layoutId = geo.layoutId;
+    key.stride = geo.baseStride;
+    key.caster = true;
+    gfx::BufferHandle paletteCb = gfx::BufferHandle::Invalid;
+    key.skinned = ResolveSkinned(*item.view, geo, paletteCb);
+    const gfx::PipelineHandle pso = GetOrBuildPso(key);
+    if (pso == gfx::PipelineHandle::Invalid)
+        return;
+
+    const bool albedo = surf.albedo >= 0 && item.view->textures &&
+                        item.view->textures->Get(surf.albedo) != gfx::TextureHandle::Invalid;
+    if (auto* c = static_cast<D2rDrawCb*>(gfxDev->MapBuffer(drawCb_))) {
+        c->world = item.view->worldTransform.transpose();
+        c->params0 = {surf.alphaThreshold, 1.0f, surf.twoSided ? 1.0f : 0.0f, 0.0f};
+        c->params1 = {albedo ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
+        c->params2 = {};
+        c->params3 = {};
+        gfxDev->UnmapBuffer(drawCb_);
+    }
+    cmd->BindPipeline(pso);
+    cmd->BindVertexBuffer(0, geo.Stream(core::StreamId::Base), geo.baseStride);
+    if (key.skinned) {
+        cmd->BindVertexBuffer(1, geo.boneVb, sizeof(BoneVertex));
+        cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 2, paletteCb);
+    }
+    cmd->BindIndexBuffer(geo.ib, gfx::Format::R32_UINT);
+    for (const gfx::ShaderStage stage : {gfx::ShaderStage::Vertex, gfx::ShaderStage::Pixel}) {
+        cmd->BindConstantBuffer(stage, 0, casterPassCb_);
+        cmd->BindConstantBuffer(stage, 1, drawCb_);
+    }
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0,
+                            albedo ? item.view->textures->Get(surf.albedo) : rs_.Textures().GetDefaults().White);
+    cmd->BindSampler(gfx::ShaderStage::Pixel, 0,
+                     rs_.Samplers().WrapVariant(0x3u, rs_.Settings().TextureAnisotropy()));
     cmd->DrawIndexed(geo.indexCount);
 }
 
@@ -416,6 +592,8 @@ void D2rStandardShading::DrawFx(const render_detail::DrawItem& item, const GPUGe
         c->world = item.view->worldTransform.transpose();
         c->params0 = {0.0f, 1.0f, 1.0f, 0.0f};
         c->params1 = {0.0f, 0.0f, 0.0f, 1.0f};
+        c->params2 = {};
+        c->params3 = {};
         gfxDev->UnmapBuffer(drawCb_);
     }
     if (auto* c = static_cast<D2rFxMeshCb*>(gfxDev->MapBuffer(fxCb_))) {

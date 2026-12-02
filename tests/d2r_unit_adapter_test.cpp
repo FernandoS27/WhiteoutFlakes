@@ -327,6 +327,52 @@ TEST_CASE("Diablo II Resurrected units assemble as the unit file says", "[d2r][i
         CHECK(withHead("data/hd/items/armor/helmet/great_helm.json") == 0);
     }
 
+    SECTION("The Paladin's Holy Shield is a shield variant he does not wear until chosen") {
+        auto paladin = Assemble(*install, "data/hd/character/player/paladin.json");
+        REQUIRE(paladin);
+        const D2rUnitLayout* layout = paladin->UnitLayout();
+        REQUIRE(layout);
+        const i32 shield = SlotNamed(*layout, "shield");
+        REQUIRE(shield >= 0);
+        const D2rUnitLayout::Slot& slot = layout->slots[static_cast<usize>(shield)];
+        REQUIRE(slot.variants.size() == 1);
+        CHECK(slot.variants[0].name == "hsh");
+        CHECK(slot.variants[0].parts.empty());
+        REQUIRE(slot.variants[0].effects.size() == 1);
+        const u32 fx = slot.variants[0].effects[0];
+        CHECK(paladin->Effects()[fx].path.find("fx_holyshield") != std::string::npos);
+        // Nothing equipped: the classic game's empty shield.
+        CHECK(slot.defaultVariant == -1);
+        CHECK(slot.canBeEmpty);
+
+        D2rUnitAppearance appearance;
+        REQUIRE(appearance.Apply(*paladin));
+        CHECK(appearance.EffectVisibility(*paladin, appearance.ChoicesFor(*paladin))[fx] == 1);
+        appearance.SetVariant(*paladin, static_cast<u32>(shield), 0);
+        CHECK(appearance.EffectVisibility(*paladin, appearance.ChoicesFor(*paladin))[fx] == 0);
+    }
+
+    SECTION("A monster's variant effects play with their variant alone") {
+        auto mage = Assemble(*install, "data/hd/character/enemy/necromage.json");
+        REQUIRE(mage);
+        const D2rUnitLayout* layout = mage->UnitLayout();
+        REQUIRE(layout);
+        const i32 s = SlotNamed(*layout, "special4");
+        REQUIRE(s >= 0);
+        const D2rUnitLayout::Slot& slot = layout->slots[static_cast<usize>(s)];
+        REQUIRE(slot.variants.size() == 4);
+        // A monster still wears its first.
+        CHECK(slot.defaultVariant == 0);
+        D2rUnitAppearance appearance;
+        const auto hidden = appearance.EffectVisibility(*mage, appearance.ChoicesFor(*mage));
+        for (usize v = 0; v < slot.variants.size(); ++v) {
+            INFO(slot.variants[v].name);
+            REQUIRE_FALSE(slot.variants[v].effects.empty());
+            for (const u32 fx : slot.variants[v].effects)
+                CHECK(hidden[fx] == (v == 0 ? 0 : 1));
+        }
+    }
+
     SECTION("A monster name draws through monsters.json") {
         const auto unit = ::whiteout::flakes::io::D2rUnitForMonster(*install->cache, "fallen3");
         REQUIRE(unit);

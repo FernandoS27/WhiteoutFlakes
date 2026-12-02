@@ -2016,7 +2016,8 @@ void BuildD3Surfaces(Actor& actor) {
 
 #if WDX_ENABLE_D2R
 namespace {
-// One surface per geoset, in geoset order (BuildD2rSurfaceTable).
+// One surface per geoset, in geoset order (BuildD2rSurfaceTable), and a hair
+// geoset's blended twin after its own.
 void BuildD2rSurfaces(Actor& actor) {
     const auto* table =
         static_cast<const profiles::diablo2r::D2rSurfaceTable*>(actor.render.surfaceTable.get());
@@ -2025,17 +2026,25 @@ void BuildD2rSurfaces(Actor& actor) {
     auto& surfaces = actor.render.surfaces;
     surfaces.clear();
     surfaces.reserve(table->Count());
-    for (u32 g = 0; g < table->Count(); ++g) {
+    auto push = [&](u32 s) {
         core::SurfaceKey key;
         key.model = core::ShadingModelId::D2rStandard;
-        key.surface = g;
-        key.blend = table->Surface(g)->blend;
-        const u32 begin = static_cast<u32>(surfaces.size());
+        key.surface = s;
+        key.blend = table->Surface(s)->blend;
         surfaces.push_back(key);
+    };
+    for (u32 g = 0; g < table->Count(); ++g) {
+        const auto* surface = table->Surface(g);
+        if (surface->hairFringe)
+            continue;
+        const u32 begin = static_cast<u32>(surfaces.size());
+        push(g);
+        if (surface->fringe >= 0)
+            push(static_cast<u32>(surface->fringe));
         auto it = actor.render.stagedGeosets.find(static_cast<i32>(g));
         if (it != actor.render.stagedGeosets.end()) {
             it->second.surfaceBegin = begin;
-            it->second.surfaceCount = 1;
+            it->second.surfaceCount = static_cast<u32>(surfaces.size()) - begin;
         }
     }
 }

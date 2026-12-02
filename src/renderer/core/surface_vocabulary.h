@@ -135,6 +135,9 @@ enum class PassSlot : u8 {
     /// World of Warcraft's ASSAO (12.1's `SSAO_Render`): the AO the shadow
     /// mask carries, from the depth copy and the prepass normals.
     Ssao = 21,
+    /// A profile's own anti-aliasing on the finished scene, before bloom and
+    /// the tonemap: Diablo II Resurrected's SMAA (d2r_antialiasing.h).
+    Antialias = 22,
 
     Count,
 };
@@ -326,13 +329,15 @@ enum class UnlitLightingModel : u8 { Flat = 0, Lambert = 1, BlinnPhong = 2 };
 enum class DrawSortRule : u8 { Wc3 = 0, M2 = 1, D3 = 2 };
 
 // Which client's shadow map the ShadowMap slot runs: Warcraft III's cascades
-// (shadow::ShadowPass), or WoW 12.1's (profiles/wow/wow_shadow).
-enum class ShadowRule : u8 { Wc3 = 0, Wow = 1, Sc2 = 2 };
+// (shadow::ShadowPass), WoW 12.1's (profiles/wow/wow_shadow), StarCraft II's
+// key cascade, or Diablo II Resurrected's key-light map.
+enum class ShadowRule : u8 { Wc3 = 0, Wow = 1, Sc2 = 2, D2r = 3 };
 
 // Which tonemap the Tonemap slot runs: Reforged's (the BLS program),
-// StarCraft II's operators at the light rig's constants (sc2_tonemap.slang), or
-// none at all — a gamma scene the slot only copies out (Diablo III).
-enum class TonemapRule : u8 { Bls = 0, Sc2 = 1, None = 2 };
+// StarCraft II's operators at the light rig's constants (sc2_tonemap.slang),
+// none at all — a gamma scene the slot only copies out (Diablo III) — or
+// Diablo II Resurrected's SDR display transform (d2r_tonemap.slang).
+enum class TonemapRule : u8 { Bls = 0, Sc2 = 1, None = 2, D2r = 3 };
 
 // Which bloom the Bloom slot runs: Reforged's threshold bloom on the float
 // scene, or Diablo III's alpha-masked one (d3_postfx.slang).

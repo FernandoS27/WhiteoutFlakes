@@ -73,6 +73,7 @@ void SettingsWindow::BuildProfilePage(ProductId game) {
         {ProductId::Wow, &SettingsWindow::BuildWowPage},
         {ProductId::Sc2, &SettingsWindow::BuildSc2Page},
         {ProductId::D3, &SettingsWindow::BuildD3Page},
+        {ProductId::D2r, &SettingsWindow::BuildD2rPage},
     };
     for (const ProfilePage& page : kProfilePages) {
         if (page.product == game) {
@@ -322,6 +323,35 @@ void SettingsWindow::BuildD3Page() {
         ctx_.MarkSettingsDirty();
     if (ui::SettingCheckbox(render, settings::kD3Bloom))
         ctx_.MarkSettingsDirty();
+}
+
+// The game's own Anti Aliasing setting, its FXAA aside.
+void SettingsWindow::BuildD2rPage() {
+    RenderSettings& render = ctx_.app.Service().Settings();
+    using Mode = RenderSettings::D2rAntialiasing;
+    struct Choice {
+        Mode mode;
+        const char* key;
+    };
+    static constexpr Choice kChoices[] = {{Mode::Off, "settings.general.d2r_aa.off"},
+                                          {Mode::Smaa, "settings.general.d2r_aa.smaa"},
+                                          {Mode::SmaaT2x, "settings.general.d2r_aa.t2x"}};
+    const Mode current = render.GetD2rAntialiasing();
+    const char* preview = kChoices[0].key;
+    for (const Choice& c : kChoices) {
+        if (c.mode == current)
+            preview = c.key;
+    }
+    if (ImGui::BeginCombo(i18n::tr("settings.general.d2r_aa"), i18n::tr(preview))) {
+        for (const Choice& c : kChoices) {
+            if (ImGui::Selectable(i18n::tr(c.key), c.mode == current)) {
+                render.SetD2rAntialiasing(c.mode);
+                ctx_.MarkSettingsDirty();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.d2r_aa.tip"));
 }
 
 void SettingsWindow::BuildSc2Page() {

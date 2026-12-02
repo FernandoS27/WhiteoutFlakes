@@ -91,9 +91,33 @@ struct PaletteLayoutDecision {
 // (we still rewrite it; it just doesn't matter because the lane has
 // no contribution).
 //
-// Path B fires when actorPaletteSize > kActorPaletteCap. In that case
-// nothing in `skinWeights` is touched; the renderer keeps the per-
-// geoset palette path.
+// Path B fires when actorPaletteSize > kActorPaletteCap. Geosets keep their
+// own palettes; only global-indexed ones are touched (LocalizeGlobalIndices).
+//
+// A global-indexed geoset (D3, D2R) brings no subset, so on Path B it would
+// have no palette and draw at its bind pose (Diablo II's 264-node Diablo).
+// It gets one here: the nodes its lanes name, in first-use order, and its
+// lanes rewritten to slots in it.
+inline void LocalizeGlobalIndices(model::SkinWeightData& sw) {
+    std::unordered_map<i32, i32> slotOf;
+    sw.subsetNodeIndices.clear();
+    for (auto& inf : sw.influences) {
+        for (i32 k = 0; k < 4; ++k) {
+            if (!(inf.weight[k] > 0.0f) || inf.boneIdx[k] < 0) {
+                inf.boneIdx[k] = 0;
+                continue;
+            }
+            const auto [it, added] = slotOf.try_emplace(inf.boneIdx[k], static_cast<i32>(slotOf.size()));
+            if (added)
+                sw.subsetNodeIndices.push_back(inf.boneIdx[k]);
+            inf.boneIdx[k] = it->second;
+        }
+    }
+    if (sw.subsetNodeIndices.empty())
+        sw.subsetNodeIndices.push_back(0);
+    sw.globalVertexIndices = false;
+}
+
 inline PaletteLayoutDecision DecidePaletteLayoutAndRewrite(
     i32 nodeCount, std::vector<model::SkinWeightData>& skinWeights) {
     PaletteLayoutDecision result;
@@ -107,13 +131,16 @@ inline PaletteLayoutDecision DecidePaletteLayoutAndRewrite(
     result.actorPaletteSize = nodeCount + totalGroupAverages;
 
     if (result.actorPaletteSize > kActorPaletteCap || paletteLocal) {
-        // Path B: leave skinWeights untouched.
+        // Path B: per-geoset palettes; only global indices are rewritten.
         //
         // Forced, not merely chosen, when a geoset's vertex indices are
         // already palette-local: Path A rewrites `influences[].boneIdx` to
         // global slots, and a source that keeps its indices in a baked blob
         // has no `influences` to rewrite. Taking Path A there would point
         // every vertex at the wrong bone with nothing to catch it.
+        for (auto& sw : skinWeights)
+            if (sw.globalVertexIndices && !sw.influences.empty())
+                LocalizeGlobalIndices(sw);
         return result;
     }
 

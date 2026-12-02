@@ -52,6 +52,7 @@ namespace whiteout::flakes::io {
 
 class D2rAnimation;
 class D2rAssetCache;
+struct D2rHairTable;
 struct D2rUnitLayout;
 
 /// @brief The baked vertex record GetMeshes uploads: position, normal, UV and
@@ -117,6 +118,11 @@ public:
         i32 albedo = -1;
         i32 normal = -1;
         i32 orm = -1;
+        /// A StandardHair material's: its HRT and flow maps, and its lighting
+        /// table once LoadHairTables found it.
+        i32 hrt = -1;
+        i32 flow = -1;
+        std::shared_ptr<const D2rHairTable> hairTable;
     };
 
     /// @brief Open one `.model` the caller already read. @p ref is its
@@ -208,6 +214,8 @@ public:
     const models::d2r::Material* MaterialOf(usize g) const;
     /// @brief The maps geoset @p g samples.
     GeosetMaps MapsOf(usize g) const;
+    /// @brief Find each hair material's lighting table through @p cache.
+    void LoadHairTables(D2rAssetCache& cache);
 
     /// @brief Which geosets are held back, one byte each; empty draws them all.
     void SetGeosetHidden(std::vector<u8> hidden) {
@@ -215,6 +223,11 @@ public:
     }
     std::span<const u8> GeosetHidden() const {
         return geosetHidden_;
+    }
+    /// @brief Which effects are held back (a variant not worn), one byte
+    ///        each; empty plays them all.
+    void SetEffectHidden(std::vector<u8> hidden) {
+        effectHidden_ = std::move(hidden);
     }
 
     /// @brief Node @p n's name; the basis node is node 0.
@@ -306,6 +319,7 @@ private:
     std::vector<GeosetMaps> maps_;
     std::vector<Texture> textures_;
     std::vector<u8> geosetHidden_;
+    std::vector<u8> effectHidden_;
     /// Per part, per mesh: each binding's node.
     std::vector<std::vector<std::vector<i32>>> meshBones_;
     /// Per part: the node a mesh with no binding rides.

@@ -1218,6 +1218,9 @@ if(WDX_ENABLE_D2R)
     # What a unit plays: the bind composition against the stored binds, the
     # clip list from the state machine, crossfades and root motion.
     wdx_add_test(d2r_animation_test d2r_animation_test.cpp)
+    # Hair tables: the mips the game builds below a baked table, the layers
+    # the viewer uploads, and a shipped hair material reaching its table.
+    wdx_add_test(d2r_hair_test d2r_hair_test.cpp)
     # A unit as a Generic WEM document: what is shown, its materials, a clip
     # per sequence, and the poses the adapter plays.
     wdx_add_test(d2r_wem_export_test d2r_wem_export_test.cpp)

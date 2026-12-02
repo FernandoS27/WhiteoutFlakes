@@ -49,10 +49,18 @@ std::unique_ptr<D2rSurfaceTable> BuildD2rSurfaceTable(const io::D2rModelAdapter&
                 s.alphaThreshold = threshold > 0.0f ? threshold : 0.5f;
                 break;
             case d2r::Technique::StandardHair:
-                // Cards of strands. The hair program blends them over a
-                // depth-tested cut; a cut alone is milestone 1's stand-in.
+                // Cards of strands, cut at a half. The game blends what the
+                // cut drops through its OIT pass, which the viewer lacks.
                 s.alphaThreshold = 0.5f;
                 s.twoSided = true;
+                s.hair.hrt = maps.hrt;
+                s.hair.flow = maps.flow;
+                s.hair.table = maps.hairTable;
+                s.hair.rootInfluence = m->scalar("RootInfluence").value_or(0.125f);
+                s.hair.heightInfluence = m->scalar("HeightInfluence").value_or(0.125f);
+                s.hair.thickness = m->scalar("Thickness").value_or(2.0f);
+                s.hair.diffuse = m->scalar("Diffuse").value_or(1.0f);
+                s.hair.specular = m->scalar("Specular").value_or(1.0f);
                 break;
             case d2r::Technique::Grunge:
             case d2r::Technique::Glass:
@@ -67,6 +75,17 @@ std::unique_ptr<D2rSurfaceTable> BuildD2rSurfaceTable(const io::D2rModelAdapter&
                 s.blend = core::BlendClass::AlphaKey;
         }
         table->Surfaces().push_back(std::move(s));
+    }
+    // Strands under the cut, which the game blends through its OIT pass; a
+    // sorted blend stands in for it.
+    for (usize g = 0; g < count; ++g) {
+        if (!table->Surfaces()[g].hair.table)
+            continue;
+        D2rSurface twin = table->Surfaces()[g];
+        twin.blend = core::BlendClass::Transparent;
+        twin.hairFringe = true;
+        table->Surfaces()[g].fringe = static_cast<i32>(table->Surfaces().size());
+        table->Surfaces().push_back(std::move(twin));
     }
     return table;
 }

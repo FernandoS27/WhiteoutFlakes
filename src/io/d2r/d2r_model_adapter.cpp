@@ -136,7 +136,9 @@ std::shared_ptr<D2rModelAdapter> D2rModelAdapter::LoadModel(const ContentRef& re
     }
     std::vector<Part> parts;
     parts.push_back({ref.path, std::move(model)});
-    return std::make_shared<D2rModelAdapter>(std::move(parts));
+    auto adapter = std::make_shared<D2rModelAdapter>(std::move(parts));
+    adapter->LoadHairTables(cache);
+    return adapter;
 }
 
 D2rModelAdapter::D2rModelAdapter(std::vector<Part> parts,
@@ -367,6 +369,12 @@ void D2rModelAdapter::BuildGeosets() {
                         maps.normal = TextureFor(*t, true);
                     if (const std::string* t = material.texture("ORMTexture"))
                         maps.orm = TextureFor(*t, true);
+                    if (material.technique == d2r::Technique::StandardHair) {
+                        if (const std::string* t = material.texture("HRTTexture"))
+                            maps.hrt = TextureFor(*t, true);
+                        if (const std::string* t = material.texture("FlowTexture"))
+                            maps.flow = TextureFor(*t, true);
+                    }
                 }
                 maps_.push_back(maps);
 
@@ -406,6 +414,17 @@ const d2r::Material* D2rModelAdapter::MaterialOf(usize g) const {
 
 D2rModelAdapter::GeosetMaps D2rModelAdapter::MapsOf(usize g) const {
     return g < maps_.size() ? maps_[g] : GeosetMaps{};
+}
+
+void D2rModelAdapter::LoadHairTables(D2rAssetCache& cache) {
+    for (usize g = 0; g < maps_.size(); ++g) {
+        const d2r::Material* m = MaterialOf(g);
+        if (!m || m->technique != d2r::Technique::StandardHair)
+            continue;
+        // SelfShadowing is 1 where the material leaves it out, as in the game.
+        if (const std::string* path = m->string("ReflectanceTexture"))
+            maps_[g].hairTable = cache.HairTable(*path, m->scalar("SelfShadowing").value_or(1.0f));
+    }
 }
 
 const std::string& D2rModelAdapter::NodeName(usize n) const {
@@ -758,6 +777,7 @@ FrameState D2rModelAdapter::Evaluate(const PoseRequest& req) const {
             cs.emitterId = static_cast<i32>(i);
             cs.transform = m;
             cs.scale = 1.0f;
+            cs.visibility = i < effectHidden_.size() && effectHidden_[i] ? 0.0f : 1.0f;
             cs.attributes = {{"MonsterState", modeBits}};
             if (!e.timeline.empty()) {
                 // How many times the heaviest clip reading its timeline has

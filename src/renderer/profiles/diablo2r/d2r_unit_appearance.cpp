@@ -27,7 +27,7 @@ std::vector<i32> Resolve(const Layout& layout,
             const Layout::Slot& slot = layout.slots[s];
             if (slotName != "*" && slot.name != slotName)
                 continue;
-            if (variantName == "none" && slot.attachment) {
+            if (variantName == "none" && slot.canBeEmpty) {
                 variants[s] = D2rUnitAppearance::kNone;
                 continue;
             }
@@ -104,10 +104,30 @@ std::vector<u8> D2rUnitAppearance::Visibility(const io::D2rModelAdapter& adapter
     return hidden;
 }
 
+std::vector<u8> D2rUnitAppearance::EffectVisibility(const io::D2rModelAdapter& adapter,
+                                                    const Choices& choices) const {
+    std::vector<u8> hidden(adapter.Effects().size(), 0);
+    const Layout* layout = adapter.UnitLayout();
+    if (!layout)
+        return hidden;
+    for (usize s = 0; s < layout->slots.size(); ++s) {
+        const i32 chosen = s < choices.variants.size() ? choices.variants[s] : kNone;
+        const auto& variants = layout->slots[s].variants;
+        for (usize v = 0; v < variants.size(); ++v)
+            if (static_cast<i32>(v) != chosen)
+                for (const u32 fx : variants[v].effects)
+                    if (fx < hidden.size())
+                        hidden[fx] = 1;
+    }
+    return hidden;
+}
+
 bool D2rUnitAppearance::Apply(io::D2rModelAdapter& adapter) const {
     if (!IsUnit(adapter))
         return false;
-    adapter.SetGeosetHidden(Visibility(adapter, ChoicesFor(adapter)));
+    const Choices choices = ChoicesFor(adapter);
+    adapter.SetGeosetHidden(Visibility(adapter, choices));
+    adapter.SetEffectHidden(EffectVisibility(adapter, choices));
     if (io::D2rAnimation* animation = adapter.Animation()) {
         const std::string& unit = adapter.UnitLayout()->unitKey;
         animation->SetGroupLabels(otherLabel_, layerLabel_);
@@ -151,7 +171,7 @@ void D2rUnitAppearance::SetVariant(const io::D2rModelAdapter& adapter, u32 slot,
     const Layout::Slot& s = layout->slots[slot];
     if (variant != kNone && (variant < 0 || static_cast<usize>(variant) >= s.variants.size()))
         return;
-    if (variant == kNone && !s.attachment)
+    if (variant == kNone && !s.canBeEmpty)
         return;
     std::vector<i32> variants = ChoicesFor(adapter).variants;
     variants[slot] = variant;

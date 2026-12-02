@@ -140,6 +140,43 @@ struct RenderTarget {
     gfx::TextureHandle bloomScratchA = gfx::TextureHandle::Invalid;
     gfx::TextureHandle bloomScratchB = gfx::TextureHandle::Invalid;
 
+    // Diablo II Resurrected's SMAA (profiles/diablo2r/d2r_antialiasing.h): its
+    // passes' targets and the temporal history, per target as GTAO's is. Made
+    // on first use at the target's size; not part of any other frame.
+    struct D2rSmaaState {
+        gfx::TextureHandle edges = gfx::TextureHandle::Invalid;
+        gfx::TextureHandle neighbour = gfx::TextureHandle::Invalid;
+        gfx::TextureHandle output = gfx::TextureHandle::Invalid;
+        // Ping-ponged by `frame`: this frame's, then the last one's.
+        gfx::TextureHandle velocity[2] = {gfx::TextureHandle::Invalid, gfx::TextureHandle::Invalid};
+        gfx::TextureHandle depth[2] = {gfx::TextureHandle::Invalid, gfx::TextureHandle::Invalid};
+        gfx::TextureHandle history[2] = {gfx::TextureHandle::Invalid, gfx::TextureHandle::Invalid};
+        // The game's four, written in turn.
+        gfx::TextureHandle luma[4] = {gfx::TextureHandle::Invalid, gfx::TextureHandle::Invalid,
+                                      gfx::TextureHandle::Invalid, gfx::TextureHandle::Invalid};
+        i32 width = 0;
+        i32 height = 0;
+        // Counts the temporal frames: its low bit picks the jitter and the
+        // ping-pong, its low two bits the luma history written.
+        u32 frame = 0;
+        // How many frames in a row the temporal pass has run, so the history
+        // it reads was written; any other frame resets it.
+        u32 run = 0;
+        Matrix44f prevViewProj = Matrix44f::identity();
+
+        void Release(gfx::IGFXDevice& gfx) {
+            for (gfx::TextureHandle* t : {&edges, &neighbour, &output, &velocity[0], &velocity[1], &depth[0],
+                                          &depth[1], &history[0], &history[1], &luma[0], &luma[1], &luma[2],
+                                          &luma[3]}) {
+                if (*t != gfx::TextureHandle::Invalid)
+                    gfx.Destroy(*t);
+                *t = gfx::TextureHandle::Invalid;
+            }
+            width = height = 0;
+            run = 0;
+        }
+    } d2rSmaa;
+
     i32 width = 0;
     i32 height = 0;
 };

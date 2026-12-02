@@ -45,7 +45,7 @@ public:
         /// Per variant: whether anything of it is shipped to draw.
         std::vector<bool> drawn;
         i32 selected = 0;        ///< Into @ref variants, or -1 for nothing.
-        bool canBeEmpty = false; ///< An attachment slot may carry nothing.
+        bool canBeEmpty = false; ///< It may carry nothing (D2rUnitLayout::Slot::canBeEmpty).
     };
     /// Empty unless the focus actor is a Diablo II Resurrected unit.
     virtual std::vector<SlotRow> Slots() const = 0;

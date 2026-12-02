@@ -53,6 +53,9 @@ public:
 
     /// @brief One byte per geoset, set where @p choices hide it. Pure.
     std::vector<u8> Visibility(const io::D2rModelAdapter& adapter, const Choices& choices) const;
+    /// @brief One byte per effect, set where it belongs to a variant
+    ///        @p choices do not wear. Pure.
+    std::vector<u8> EffectVisibility(const io::D2rModelAdapter& adapter, const Choices& choices) const;
 
     /// @brief Hide what the unit's choices hide, and set what it plays (its
     ///        weapon class, root motion, group labels). False, and nothing

@@ -34,6 +34,8 @@ struct UnitDefinition;
 
 namespace whiteout::flakes::io {
 
+struct D2rHairTable;
+
 /// @brief A Granny file as Diablo II Resurrected ships it: the 64-bit
 ///        little-endian magic and the game's type tag `0x80000039`. A
 ///        `.model`, a `.skeleton` or an `.animations` alike.
@@ -73,6 +75,11 @@ public:
     ///        storage does not ship it.
     const models::d2r::MonsterAliases* Monsters();
 
+    /// @brief A hair material's lighting table (its `ReflectanceTexture`) with
+    ///        the mips the game builds for @p selfShadowing; null when it is
+    ///        not shipped or not a table.
+    std::shared_ptr<const D2rHairTable> HairTable(std::string_view path, f32 selfShadowing);
+
     /// @brief The file's bytes through the storage, under the `data:` root.
     std::optional<std::vector<u8>> ReadBytes(std::string_view path);
 
@@ -90,6 +97,7 @@ private:
     std::unordered_map<std::string, std::shared_ptr<const models::d2r::UnitDefinition>> units_;
     std::unordered_map<std::string, std::shared_ptr<const models::d2r::StateMachine>> machines_;
     std::unordered_map<std::string, std::shared_ptr<const models::d2r::AnimationSet>> animations_;
+    std::unordered_map<std::string, std::shared_ptr<const D2rHairTable>> hairTables_;
     std::shared_ptr<const models::d2r::MonsterAliases> monsters_;
 };
 

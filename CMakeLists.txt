@@ -517,15 +517,20 @@ set(SHADER_ENTRIES
     "d3_standard.slang|psD3StandardDebug|fragment|kD3StandardDebugPS"
     # Diablo II Resurrected's plain PBR over the game's maps (milestone 1), with
     # the G-buffer twin an opaque draw writes under the HD-shaped frame.
-    "d2r_standard.slang|vsD2rStandard|vertex|kD2rStandardVS"
-    "d2r_standard.slang|vsD2rStandardSkinned|vertex|kD2rStandardSkinnedVS"
-    "d2r_standard.slang|psD2rStandard|fragment|kD2rStandardPS"
-    "d2r_standard.slang|psD2rStandardMrt|fragment|kD2rStandardMrtPS"
+    "d2r_standard.slang|vsD2rStandard|vertex|kD2rStandardVS|stages"
+    "d2r_standard.slang|vsD2rStandardSkinned|vertex|kD2rStandardSkinnedVS|stages"
+    "d2r_standard.slang|psD2rStandard|fragment|kD2rStandardPS|stages"
+    "d2r_standard.slang|psD2rStandardMrt|fragment|kD2rStandardMrtPS|stages"
+    # Its hair program, lit through the material's table (ps_hair_p).
+    "d2r_standard.slang|psD2rHair|fragment|kD2rHairPS|stages"
+    "d2r_standard.slang|psD2rHairMrt|fragment|kD2rHairMrtPS|stages"
+    # Its key-light shadow casters, cut where the colour pass cuts.
+    "d2r_standard.slang|psD2rShadowCaster|fragment|kD2rShadowCasterPS|stages"
     # An object effect drawing its model with the effect's material (ModelInstanceTracking).
-    "d2r_standard.slang|psD2rFxMesh|fragment|kD2rFxMeshPS"
+    "d2r_standard.slang|psD2rFxMesh|fragment|kD2rFxMeshPS|stages"
     # And its vertices pushed by the material's VertexDisplacement.
-    "d2r_standard.slang|vsD2rFxTracked|vertex|kD2rFxTrackedVS"
-    "d2r_standard.slang|vsD2rFxTrackedSkinned|vertex|kD2rFxTrackedSkinnedVS"
+    "d2r_standard.slang|vsD2rFxTracked|vertex|kD2rFxTrackedVS|stages"
+    "d2r_standard.slang|vsD2rFxTrackedSkinned|vertex|kD2rFxTrackedSkinnedVS|stages"
     # Diablo II Resurrected's effect material (Diablo_Uber), over cornflakes'
     # quads and a side stream of each particle's material inputs.
     "d2r_fx.slang|vsD2rFx|vertex|kD2rFxVS"
@@ -548,6 +553,16 @@ set(SHADER_ENTRIES
     # StarCraft II's tonemap (hdr.fx + pstonemap.fx), the Sc2Heroes frame's.
     "sc2_tonemap.slang|vsSc2Tonemap|vertex|kSc2TonemapVS"
     "sc2_tonemap.slang|psSc2Tonemap|fragment|kSc2TonemapPS"
+    # Diablo II Resurrected's display transform (its SDR table), the Diablo2r frame's.
+    "d2r_tonemap.slang|vsD2rTonemap|vertex|kD2rTonemapVS"
+    "d2r_tonemap.slang|psD2rTonemap|fragment|kD2rTonemapPS"
+    # Its SMAA (the Anti Aliasing setting), on the scene before bloom.
+    "d2r_smaa.slang|vsD2rSmaa|vertex|kD2rSmaaVS"
+    "d2r_smaa.slang|psD2rSmaaVelocity|fragment|kD2rSmaaVelocityPS"
+    "d2r_smaa.slang|psD2rSmaaEdges|fragment|kD2rSmaaEdgesPS"
+    "d2r_smaa.slang|psD2rSmaaBlend|fragment|kD2rSmaaBlendPS"
+    "d2r_smaa.slang|psD2rSmaaResolve|fragment|kD2rSmaaResolvePS"
+    "d2r_smaa.slang|psD2rSmaaCopy|fragment|kD2rSmaaCopyPS"
     # StarCraft II's screen mask: the key's filtered shadow and the AO.
     "sc2_screen_mask.slang|vsSc2ScreenMask|vertex|kSc2ScreenMaskVS"
     "sc2_screen_mask.slang|psSc2ScreenMask|fragment|kSc2ScreenMaskPS"
@@ -628,6 +643,10 @@ foreach(entry IN LISTS SHADER_ENTRIES)
         elseif(flag_set STREQUAL "wmo")
             set(entry_flags -warnings-disable 39001)
             list(APPEND entry_deps "${SHADER_SRC_DIR}/wmo_uber.slang")
+        elseif(flag_set STREQUAL "stages")
+            # A register number each stage holds its own resource at
+            # (d2r_standard's vertex and pixel t11).
+            set(entry_flags -warnings-disable 39001)
         elseif(flag_set STREQUAL "overlay")
             set(entry_flags -warnings-disable 39001)
             list(APPEND entry_deps "${SHADER_SRC_DIR}/mesh_overlay.slang"
@@ -1863,10 +1882,12 @@ if(WDX_ENABLE_D2R)
     target_sources(WhiteoutFlakesLib PRIVATE
         src/io/d2r/d2r_animation.cpp
         src/io/d2r/d2r_asset_cache.cpp
+        src/io/d2r/d2r_hair_table.cpp
         src/io/d2r/d2r_model_adapter.cpp
         src/io/d2r/d2r_paths.cpp
         src/io/d2r/d2r_unit_assembly.cpp
         src/io/d2r/d2r_wem_export.cpp
+        src/renderer/profiles/diablo2r/d2r_antialiasing.cpp
         src/renderer/profiles/diablo2r/d2r_standard_shading.cpp
         src/renderer/profiles/diablo2r/d2r_surface_table.cpp
         src/renderer/profiles/diablo2r/d2r_unit_appearance.cpp

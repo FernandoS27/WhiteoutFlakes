@@ -37,6 +37,8 @@ struct D2rPassData
     float4 keyColor;
     float4 fillDir;
     float4 fillColor;
+    float4 backDir;
+    float4 backColor;
     float4 skyColor;    // ambient from +Z
     float4 groundColor; // ambient from -Z
     // The lights D2R effects hold (their Light renderers): .x the count.
@@ -44,6 +46,10 @@ struct D2rPassData
     float4 effectLightPos[16];     // .xyz world, .w range
     float4 effectLightColor[16];   // .rgb colour times power / 4 pi, .w falloff exponent
     float4 effectLightFalloff[16]; // .x 0.092903 x feet per unit squared
+    // The key light's shadow map: world to its clip space (row vectors, depth
+    // 0..1), and .x on, .y the taps' spacing in UV, .z the normal offset.
+    float4x4 shadowMatrix;
+    float4 shadowParams;
 }
 
 struct D2rDrawData
@@ -54,6 +60,10 @@ struct D2rDrawData
     float4 params0;
     // .x albedo bound, .y normal map bound, .z ORM bound, .w blended
     float4 params1;
+    // Hair: .x RootInfluence, .y HeightInfluence, .z Thickness, .w Diffuse
+    float4 params2;
+    // Hair: .x Specular, .y HRT bound, .z flow bound, .w the blended twin
+    float4 params3;
 }
 
 struct D2rBoneData
@@ -78,6 +88,9 @@ static const int WF_PS_BIND_OFFSET = 16;
 [[vk::binding(WF_PS_BIND_OFFSET + 1, 1)]] Texture2D texNormal : register(t1);
 [[vk::binding(WF_PS_BIND_OFFSET + 2, 1)]] Texture2D texOrm : register(t2);
 [[vk::binding(WF_PS_BIND_OFFSET + 0, 2)]] SamplerState sampWrap : register(s0);
+// The pixel stage's t11: the vertex stage's is the tracked mesh's displacement.
+[[vk::binding(WF_PS_BIND_OFFSET + 11, 1)]] DepthTexture2DArray texShadow : register(t11);
+[[vk::binding(WF_PS_BIND_OFFSET + 3, 2)]] SamplerComparisonState sampShadow : register(s3);
 
 // ---- Vertex side -----------------------------------------------------------
 //
@@ -200,6 +213,32 @@ float3 D2rHemisphere(float3 dir)
     return lerp(pass.groundColor.rgb, pass.skyColor.rgb, saturate(dir.z * 0.5 + 0.5));
 }
 
+// The key light's shadow as `ps_models_p` and `ps_hair_p` read it at the
+// default quality (filter mode 3): the point pushed 0.05 ft along @p n, then
+// eight Poisson taps two texels out, averaged.
+static const float2 kD2rShadowTaps[8] = {
+    float2(-0.942016244, -0.399062157), float2(0.945586085, -0.768907249),
+    float2(-0.0941841006, -0.929388702), float2(0.344959378, 0.293877602),
+    float2(-0.915885806, 0.457714319), float2(-0.815442324, -0.879124641),
+    float2(-0.382775426, 0.276768446), float2(0.974843979, 0.756483793),
+};
+
+float D2rKeyShadow(float3 worldPos, float3 n)
+{
+    if (pass.shadowParams.x == 0.0)
+        return 1.0;
+    let p = mul(float4(worldPos + n * pass.shadowParams.z, 1.0), pass.shadowMatrix);
+    let uv = float2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+    if (any(uv < 0.0) || any(uv > 1.0))
+        return 1.0;
+    let depth = clamp(p.z, 1e-5, 1.0);
+    float sum = 0.0;
+    [unroll]
+    for (int i = 0; i < 8; ++i)
+        sum += texShadow.SampleCmpLevelZero(sampShadow, float3(uv + kD2rShadowTaps[i] * pass.shadowParams.y, 0.0), depth);
+    return sum * 0.125;
+}
+
 struct D2rShade
 {
     float4 color;
@@ -245,11 +284,12 @@ D2rShade ShadeD2r(PSInput input, bool isFront)
     let v = normalize(pass.cameraPosWS.xyz - input.worldPos);
     let ndotv = max(dot(n, v), 1e-4);
 
+    let keyShadow = D2rKeyShadow(input.worldPos, n);
     float3 color = float3(0.0, 0.0, 0.0);
-    for (int i = 0; i < 2; ++i)
+    for (int i = 0; i < 3; ++i)
     {
-        let l = (i == 0) ? pass.keyDir.xyz : pass.fillDir.xyz;
-        let radiance = (i == 0) ? pass.keyColor.rgb : pass.fillColor.rgb;
+        let l = (i == 0) ? pass.keyDir.xyz : (i == 1) ? pass.fillDir.xyz : pass.backDir.xyz;
+        let radiance = (i == 0) ? pass.keyColor.rgb * keyShadow : (i == 1) ? pass.fillColor.rgb : pass.backColor.rgb;
         let ndotl = saturate(dot(n, l));
         if (ndotl <= 0.0)
             continue;
@@ -329,6 +369,202 @@ MrtOut psD2rStandardMrt(PSInput input, bool isFront : SV_IsFrontFace)
         nVS = -nVS;
     o.normal = float4(nVS * 0.5 + 0.5, 0.0);
     return o;
+}
+
+// ---- Hair ---------------------------------------------------------------------
+//
+// `ps_hair_p` (ALPHA_THRESHOLD, data/hd/shaders/ps_hair_p.bin): no ambient and
+// no cubemap; each light looks up the material's table (d2r_hair_table.h) by
+// the azimuth between light and eye about the strand and their longitudinal
+// angles, at a mip deeper toward the root. Strands run along the flow map. The
+// game weighs the strand axes by the surface axes' components in its world
+// (Maya's, Y up) rather than the other way round, so the frame is built there.
+
+[[vk::binding(WF_PS_BIND_OFFSET + 13, 1)]] Texture2D texHairHrt : register(t13);
+[[vk::binding(WF_PS_BIND_OFFSET + 14, 1)]] Texture2D texHairFlow : register(t14);
+// The 64^3 table as 64 layers; layer z holds slice z of each mip.
+[[vk::binding(WF_PS_BIND_OFFSET + 15, 1)]] Texture2DArray texHairTable : register(t15);
+[[vk::binding(WF_PS_BIND_OFFSET + 2, 2)]] SamplerState sampHairTable : register(s2);
+
+float3 D2rGameAxes(float3 v)
+{
+    return float3(v.y, v.z, v.x);
+}
+
+// The game's arccosine: the cubic fit times sqrt(1 - |x|), mirrored below 0.
+float D2rAcos(float x)
+{
+    let a = abs(x);
+    let r = (((-0.0187293 * a + 0.0742610) * a - 0.2121144) * a + 1.5707288) * sqrt(max(1.0 - a, 0.0));
+    return x < 0.0 ? kPi - r : r;
+}
+
+// normalize(), but a strand seen end-on stays finite.
+float2 D2rUnit2(float2 v)
+{
+    return v * rsqrt(max(dot(v, v), 1e-12));
+}
+
+// One mip of the volume: bilinear within a layer, linear across two, wrapping.
+float4 D2rHairTableMip(float3 uvw, float mip)
+{
+    let n = 64.0 / exp2(mip);
+    let t = uvw.z * n - 0.5;
+    let lower = floor(t);
+    let k0 = lower - n * floor(lower / n);
+    let k1 = k0 + 1.0 >= n ? 0.0 : k0 + 1.0;
+    let a = texHairTable.SampleLevel(sampHairTable, float3(uvw.xy, k0), mip);
+    let b = texHairTable.SampleLevel(sampHairTable, float3(uvw.xy, k1), mip);
+    return lerp(a, b, t - lower);
+}
+
+float4 D2rHairTableSample(float3 uvw, float lod)
+{
+    let l = clamp(lod, 0.0, 5.0);
+    let m0 = floor(l);
+    let m1 = min(m0 + 1.0, 5.0);
+    return lerp(D2rHairTableMip(uvw, m0), D2rHairTableMip(uvw, m1), l - m0);
+}
+
+struct D2rHairPixel
+{
+    float3 fx; // the game's strand frame, in its axes
+    float3 fy;
+    float3 fz;
+    float2 eyeXz;  // the eye ray about the strand, its azimuth part normalised
+    float thetaV;
+    float lod;
+    float3 albedo;
+    float3 toEye;  // the renderer's axes
+}
+
+// A light's table entry, Diffuse and Specular applied; @p l points to it.
+float4 D2rHairLobes(D2rHairPixel h, float3 l)
+{
+    let lg = D2rGameAxes(l);
+    let ls = normalize(float3(dot(lg, h.fx), dot(lg, h.fy), dot(lg, h.fz)));
+    let phi = D2rAcos(dot(h.eyeXz, D2rUnit2(ls.xz)));
+    let thetaL = kPi * 0.5 - D2rAcos(ls.y);
+    let uvw = float3(phi / kPi, h.thetaV / kPi + 0.5, thetaL / kPi + 0.5);
+    return D2rHairTableSample(uvw, h.lod) * float4(draw.params2.www, draw.params3.x);
+}
+
+// What a light adds: the table's colour lobes on the albedo, its white lobe
+// facing the eye. @p wrap scales the colour lobes (the point lights' and the
+// light grid's half-wrapped N.L; 1 for the directional ones).
+float3 D2rHairLight(D2rHairPixel h, float3 l, float3 radiance, float wrap)
+{
+    let s = D2rHairLobes(h, l);
+    return radiance * (s.rgb * wrap * h.albedo + s.a * saturate(dot(l, h.toEye)));
+}
+
+float D2rHairWrap(D2rHairPixel h, float3 l)
+{
+    return saturate(dot(h.fz, D2rGameAxes(l))) * 0.85 + 0.15;
+}
+
+D2rShade ShadeD2rHair(PSInput input)
+{
+    float4 albedo = float4(1.0, 1.0, 1.0, 1.0);
+    if (draw.params1.x != 0.0)
+        albedo = texAlbedo.Sample(sampWrap, input.uv);
+    // The cut keeps what reaches the threshold; the blended twin (ALPHA_BLEND)
+    // what does not, at twice its alpha.
+    let fringe = draw.params3.w != 0.0;
+    if (fringe ? (albedo.a >= draw.params0.x || albedo.a <= 0.0) : albedo.a < draw.params0.x)
+        discard;
+    // Unbound maps read as a strand along the card at its tip, fully lit.
+    float4 hrt = float4(1.0, 0.0, 0.0, 1.0);
+    if (draw.params3.y != 0.0)
+        hrt = texHairHrt.Sample(sampWrap, input.uv);
+    float3 flow = float3(0.0, 1.0, 0.0);
+    if (draw.params3.z != 0.0)
+        flow = normalize(texHairFlow.Sample(sampWrap, input.uv).xyz * 2.0 - 1.0);
+
+    let e0 = normalize(float3(flow.y, -flow.x, 0.0));
+    let e2 = normalize(cross(e0, flow));
+    let n = normalize(D2rGameAxes(input.normalWS));
+    let t = normalize(D2rGameAxes(input.tangentWS.xyz));
+    let b = input.tangentWS.w * cross(t, n);
+
+    D2rHairPixel h;
+    h.fx = e0 * t.x + flow * t.y + e2 * t.z;
+    h.fy = e0 * b.x + flow * b.y + e2 * b.z;
+    h.fz = e0 * n.x + flow * n.y + e2 * n.z;
+    h.toEye = normalize(pass.cameraPosWS.xyz - input.worldPos);
+    let ray = -D2rGameAxes(h.toEye);
+    let vs = normalize(float3(dot(ray, h.fx), dot(ray, h.fy), dot(ray, h.fz)));
+    h.eyeXz = D2rUnit2(vs.xz);
+    h.thetaV = kPi * 0.5 - D2rAcos(vs.y);
+    // HRT: x height, y root.
+    h.lod = (1.0 - hrt.y * draw.params2.x) * (1.0 + draw.params2.y * (hrt.x - 1.0)) * draw.params2.z;
+    h.albedo = albedo.rgb;
+
+    // Pushed along the strand frame's normal, back in the renderer's axes.
+    let keyShadow = D2rKeyShadow(input.worldPos, float3(h.fz.z, h.fz.x, h.fz.y));
+    float3 color = D2rHairLight(h, pass.keyDir.xyz, pass.keyColor.rgb * keyShadow, 1.0);
+    color += D2rHairLight(h, pass.fillDir.xyz, pass.fillColor.rgb, 1.0);
+    color += D2rHairLight(h, pass.backDir.xyz, pass.backColor.rgb, 1.0);
+
+    let effectLights = min(int(pass.effectLightInfo.x), 16);
+    for (int i = 0; i < effectLights; ++i)
+    {
+        let toLight = pass.effectLightPos[i].xyz - input.worldPos;
+        let d2 = dot(toLight, toLight);
+        let d = sqrt(d2);
+        let range = pass.effectLightPos[i].w;
+        if (d >= range || d <= 1e-5)
+            continue;
+        let l = toLight / d;
+        var window = max(1.0 - pow(d / range, pass.effectLightColor[i].w), 0.0);
+        window *= window;
+        let falloff = window / (1.0 + d2 * pass.effectLightFalloff[i].x);
+        color += D2rHairLight(h, l, pass.effectLightColor[i].rgb * falloff, D2rHairWrap(h, l));
+    }
+
+    // The light grid's stand-in: the sky, from above, lit as the grid's light.
+    let up = float3(0.0, 0.0, 1.0);
+    color += D2rHairLight(h, up, pass.skyColor.rgb, D2rHairWrap(h, up));
+    // Where HRT's alpha falls short of 1 the game adds the albedo unlit.
+    color += (1.0 - hrt.a) * albedo.rgb;
+
+    D2rShade s;
+    // .y carries a fade; the cut is otherwise opaque.
+    let fade = draw.params1.w != 0.0 ? draw.params0.y : 1.0;
+    s.color = float4(color, saturate((fringe ? 2.0 * albedo.a : 1.0) * fade));
+    s.normalWS = normalize(input.normalWS);
+    return s;
+}
+
+[shader("fragment")]
+float4 psD2rHair(PSInput input, bool isFront : SV_IsFrontFace) : SV_Target0
+{
+    return ShadeD2rHair(input).color;
+}
+
+[shader("fragment")]
+MrtOut psD2rHairMrt(PSInput input, bool isFront : SV_IsFrontFace)
+{
+    let s = ShadeD2rHair(input);
+    MrtOut o;
+    o.color = s.color;
+    o.linearDepth = dot(input.worldPos, pass.depthAxis.xyz) + pass.depthAxis.w;
+    let nv = mul(float4(s.normalWS, 0.0), pass.view).xyz;
+    var nVS = normalize(float3(nv.xy, dot(s.normalWS, pass.depthAxis.xyz)));
+    if (nVS.z > 0.0)
+        nVS = -nVS;
+    o.normal = float4(nVS * 0.5 + 0.5, 0.0);
+    return o;
+}
+
+// A key-light shadow caster: depth only, cut where the surface's alpha test
+// cuts (`ps_alpha_threshold_shadows_p`; `ps_hair_shadows_p` at the hair's half).
+[shader("fragment")]
+void psD2rShadowCaster(PSInput input, bool isFront : SV_IsFrontFace)
+{
+    let a = texAlbedo.Sample(sampWrap, input.uv).a;
+    if (draw.params0.x > 0.0 && draw.params1.x != 0.0 && a < draw.params0.x)
+        discard;
 }
 
 // ---- An object effect's tracked mesh ----------------------------------------

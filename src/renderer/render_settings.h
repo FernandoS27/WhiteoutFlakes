@@ -684,6 +684,17 @@ public:
         d3BloomEnabled_.store(on);
     }
 
+    // ---- Anti-aliasing (Diablo II Resurrected) ----
+    // The game's Anti Aliasing setting, numbered as it is; its 1 (FXAA) is not
+    // ported. SmaaT2x is the game's default.
+    enum class D2rAntialiasing : u8 { Off = 0, Smaa = 2, SmaaT2x = 3 };
+    D2rAntialiasing GetD2rAntialiasing() const {
+        return d2rAntialiasing_.load();
+    }
+    void SetD2rAntialiasing(D2rAntialiasing mode) {
+        d2rAntialiasing_.store(mode);
+    }
+
     // ---- Retail programs (Diablo III) ----
     // On by default: a pass draws through its reconstructed retail programs
     // where the bundles carry them. Off draws every pass through
@@ -1017,6 +1028,7 @@ private:
     std::atomic<bool> d3DistortionEnabled_{true};
     std::atomic<bool> d3DistortionDebugBuffer_{false};
     std::atomic<bool> d3BloomEnabled_{true};
+    std::atomic<D2rAntialiasing> d2rAntialiasing_{D2rAntialiasing::SmaaT2x};
     std::atomic<bool> d3RetailPrograms_{true};
     std::atomic<u32> textureAnisotropy_{16};
     std::atomic<bool> multiTexParticlesEnabled_{true};

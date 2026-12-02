@@ -398,3 +398,42 @@ TEST_CASE("D3 global bone indices survive the per-actor palette rewrite", "[d3][
     // is zero and the model would draw perfectly while never deforming.
     CHECK(nonZeroLanes > 0);
 }
+
+// Path B, the same sources: past 256 nodes the per-actor palette is off, and a
+// geoset is drawn through its own palette, which a global-indexed geoset (D3,
+// D2R) never had. Diablo II's Diablo (264 nodes) drew at his bind pose. Each
+// such geoset now gets the nodes it names as its subset, its lanes renumbered
+// into it, and the global flag cleared.
+TEST_CASE("Global bone indices get a palette of their own past 256 nodes", "[d3][skinning]") {
+    using flakes::renderer::model::SkinWeightData;
+    constexpr i32 kNodes = 300;
+    std::vector<SkinWeightData> weights(2);
+    weights[0].geosetId = 0;
+    weights[0].globalVertexIndices = true;
+    weights[0].influences.resize(3);
+    const i32 nodes[3][2] = {{290, 5}, {5, 299}, {120, 290}};
+    for (int v = 0; v < 3; ++v) {
+        weights[0].influences[v].boneIdx[0] = nodes[v][0];
+        weights[0].influences[v].weight[0] = 0.75f;
+        weights[0].influences[v].boneIdx[1] = nodes[v][1];
+        weights[0].influences[v].weight[1] = 0.25f;
+        weights[0].influences[v].boneIdx[2] = 7; // weightless: no slot
+    }
+    weights[1].geosetId = 1; // a geoset with its own subset is left alone
+    weights[1].subsetNodeIndices = {3, 4};
+    weights[1].influences.resize(1);
+    weights[1].influences[0].boneIdx[0] = 1;
+    weights[1].influences[0].weight[0] = 1.0f;
+
+    const auto decision = flakes::renderer::animation::DecidePaletteLayoutAndRewrite(kNodes, weights);
+    REQUIRE_FALSE(decision.usesPerActorPalette);
+    const auto& sw = weights[0];
+    CHECK_FALSE(sw.globalVertexIndices);
+    CHECK(sw.subsetNodeIndices == std::vector<i32>{290, 5, 299, 120});
+    for (int v = 0; v < 3; ++v)
+        for (int k = 0; k < 2; ++k)
+            CHECK(sw.subsetNodeIndices[sw.influences[v].boneIdx[k]] == nodes[v][k]);
+    CHECK(sw.influences[0].boneIdx[2] == 0);
+    CHECK(weights[1].subsetNodeIndices == std::vector<i32>{3, 4});
+    CHECK(weights[1].influences[0].boneIdx[0] == 1);
+}

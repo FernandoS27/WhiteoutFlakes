@@ -3,6 +3,7 @@
 #include "core/render_detail.h"
 #include "core/render_profile.h"
 #include "core/vertex_layout.h"
+#include "camera.h"
 #include "frame_capture.h"
 #include "render_pipeline.h"
 #include "renderer/corn_effects/corn_effects_gfx_backend.h"
@@ -32,6 +33,8 @@
 #include "renderer/profiles/diablo3/d3_standard_shading.h"
 #endif
 #if WDX_ENABLE_D2R
+#include "renderer/profiles/diablo2r/d2r_antialiasing.h"
+#include "renderer/profiles/diablo2r/d2r_light_rig.h"
 #include "renderer/profiles/diablo2r/d2r_standard_shading.h"
 #endif
 
@@ -95,6 +98,11 @@ struct RenderPipeline::Impl {
     // single camera; once viewports own a camera (Phase 3) RenderViewport sets
     // it to the viewport's active camera so each viewport renders from its own.
     const Camera* activeCamera_ = nullptr;
+    // A frame that draws jittered (Diablo II Resurrected's SMAA T2x) renders
+    // from this copy of the camera, shifted; activeCamera_ points at it and
+    // frameBaseCamera_ at the camera it copied. Null on any other frame.
+    Camera jitterCamera_;
+    const Camera* frameBaseCamera_ = nullptr;
 
     // Whether the in-flight viewport composites the host ImGui draw data.
     // Published from Viewport::drawImGui at the top of RenderViewport; the
@@ -170,6 +178,8 @@ struct RenderPipeline::Impl {
 #if WDX_ENABLE_D2R
     // Concrete for m3Shading_'s reason: CleanupGFX calls its ReleaseGpu.
     std::unique_ptr<profiles::diablo2r::D2rStandardShading> d2rShading_;
+    // The frame's Antialias pass: the game's SMAA.
+    std::unique_ptr<profiles::diablo2r::D2rAntialiasing> d2rAntialiasing_;
 #endif
 
     // The two WC3 frames, declared. ValidateProfile runs once when they are
@@ -314,6 +324,11 @@ struct RenderPipeline::Impl {
     // The REF_ mirrors' targets, one per mirror a frame renders, kept.
     std::vector<RenderTargetId> sc2MirrorTargets_;
 #endif
+#if WDX_ENABLE_D2R
+    // Diablo II Resurrected's key-light map, as this frame drew it.
+    profiles::diablo2r::D2rKeyShadow frameD2rShadow_;
+    bool frameD2rShadowOn_ = false;
+#endif
     // A REF_ mirror's view is being rendered (RenderSc2Mirrors): its own frame,
     // which renders no mirrors, no post and nothing of the host's.
     bool mirrorPass_ = false;
@@ -415,11 +430,13 @@ struct RenderPipeline::Impl {
     bls::BlsShader* blsTonemapPs_ = nullptr;
     gfx::BufferHandle tonemapVB_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle tonemapPsCb_ = gfx::BufferHandle::Invalid;
-    // StarCraft II's tonemap (sc2_tonemap.slang), built on first use.
-    gfx::ShaderHandle sc2TonemapVs_ = gfx::ShaderHandle::Invalid;
-    gfx::ShaderHandle sc2TonemapPs_ = gfx::ShaderHandle::Invalid;
-    gfx::BufferHandle sc2TonemapCb_ = gfx::BufferHandle::Invalid;
-    std::vector<std::pair<gfx::Format, gfx::PipelineHandle>> sc2TonemapPSOs_;
+    // A profile's own tonemap program (sc2_tonemap.slang, d2r_tonemap.slang),
+    // built on first use for the rule it was built for.
+    core::TonemapRule profileTonemapRule_ = core::TonemapRule::Bls;
+    gfx::ShaderHandle profileTonemapVs_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle profileTonemapPs_ = gfx::ShaderHandle::Invalid;
+    gfx::BufferHandle profileTonemapCb_ = gfx::BufferHandle::Invalid;
+    std::vector<std::pair<gfx::Format, gfx::PipelineHandle>> profileTonemapPSOs_;
     gfx::SamplerHandle tonemapSampler_ = gfx::SamplerHandle::Invalid;
 
     // ---- Optional frame capture (PNG / GIF export) ----

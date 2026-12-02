@@ -12,6 +12,7 @@
 
 #include "whiteout/flakes/types.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace whiteout::flakes::renderer::core {
@@ -128,10 +129,109 @@ inline f32 Sc2TonemapInverse(f32 y, u8 op, f32 exposure, f32 whitePoint) {
     }
 }
 
-// The curve a frame's tonemap applies: the HD frame's ACES at an exposure, or
-// StarCraft II's operator at its rig's constants.
+// ---- Diablo II Resurrected ------------------------------------------------
+
+namespace detail {
+inline f32 D2rPqEncode(f32 y) {
+    const f32 p = std::pow(std::abs(y), 0.159302f);
+    return std::pow((p * 18.851562f + 0.835938f) / (p * 18.6875f + 1.0f), 78.84375f);
+}
+inline f32 D2rPqDecode(f32 e) {
+    const f32 p = std::pow(std::abs(e), 0.012683f);
+    const f32 n = p - 0.835938f;
+    return std::pow((n > 0.0f ? n : 0.0f) / (18.851562f - p * 18.6875f), 6.277395f);
+}
+inline f32 D2rShoulder(f32 i) {
+    if (i >= 1.0f)
+        return 0.602558f;
+    if (i <= 0.0f)
+        return 0.000001f;
+    const f32 t = (i - 0.403838f) * 1.677395f;
+    const f32 t2 = t * t, t3 = t2 * t;
+    f32 e = i >= 0.403838f ? (2.0f * t3 - 3.0f * t2 + 1.0f) * 0.403838f + (t3 - 2.0f * t2 + t) * 0.596162f +
+                                 (3.0f * t2 - 2.0f * t3) * 0.602558f
+                           : i;
+    const f32 k = (1.0f - e) * (1.0f - e);
+    return e + k * k * 0.000001f;
+}
+inline void Mul3(const f32 m[9], const f32 v[3], f32 out[3]) {
+    for (i32 r = 0; r < 3; ++r)
+        out[r] = m[r * 3] * v[0] + m[r * 3 + 1] * v[1] + m[r * 3 + 2] * v[2];
+}
+} // namespace detail
+
+// d2r_tonemap.slang's D2rDisplay on the CPU: linear Rec.709 scene in, linear
+// display colour out (before sRGB), clamped to [0, 1].
+inline void D2rDisplay(const f32 in[3], f32 out[3]) {
+    static constexpr f32 kToAp1[9] = {0.613191f, 0.339512f, 0.047366f, 0.070207f, 0.916336f,
+                                      0.013450f, 0.020619f, 0.109567f, 0.869607f};
+    static constexpr f32 kWide[9] = {1.370413f, -0.329291f, -0.063683f, -0.083434f, 1.097091f,
+                                     -0.010862f, -0.025793f, -0.098626f, 1.203694f};
+    static constexpr f32 kAp1To2020[9] = {1.025799f, -0.020053f, -0.005771f, -0.002235f, 1.004583f,
+                                          -0.002352f, -0.005014f, -0.025293f, 1.030440f};
+    static constexpr f32 kToLms[9] = {0.412109f, 0.523926f, 0.063965f, 0.166748f, 0.720459f,
+                                      0.112793f, 0.024170f, 0.075439f, 0.900391f};
+    static constexpr f32 kFromLms[9] = {3.436610f, -2.506450f, 0.069845f, -0.791330f, 1.983600f,
+                                        -0.192271f, -0.025950f, -0.098914f, 1.124860f};
+    static constexpr f32 kTo709[9] = {1.660532f, -0.587643f, -0.072840f, -0.124554f, 1.132903f,
+                                      -0.008348f, -0.018151f, -0.100579f, 1.118581f};
+    f32 ap1[3], wide[3], c[3], c2020[3], lms[3], p[3];
+    detail::Mul3(kToAp1, in, ap1);
+    const f32 y = ap1[0] * 0.272229f + ap1[1] * 0.674082f + ap1[2] * 0.053690f;
+    const f32 inv = 1.0f / (y > 0.00001f ? y : 0.00001f);
+    f32 dd = 0.0f;
+    for (i32 k = 0; k < 3; ++k)
+        dd += (ap1[k] * inv - 1.0f) * (ap1[k] * inv - 1.0f);
+    const f32 w = (1.0f - std::exp2(-4.0f * y * y)) * (1.0f - std::exp2(-4.0f * dd));
+    detail::Mul3(kWide, ap1, wide);
+    for (i32 k = 0; k < 3; ++k)
+        c[k] = ap1[k] + w * (wide[k] - ap1[k]);
+    detail::Mul3(kAp1To2020, c, c2020);
+    detail::Mul3(kToLms, c2020, lms);
+    for (i32 k = 0; k < 3; ++k)
+        p[k] = detail::D2rPqEncode(lms[k] * 0.008f);
+    const f32 i = 0.5f * (p[0] + p[1]);
+    const f32 e = detail::D2rShoulder(i);
+    const f32 r = std::min(i / e, e / i);
+    const f32 s = r * r * r * r * std::abs(r);
+    const f32 ct = s * (1.613770f * p[0] - 3.323486f * p[1] + 1.709717f * p[2]);
+    const f32 cp = s * (4.378174f * p[0] - 4.245605f * p[1] - 0.132568f * p[2]);
+    const f32 q[3] = {e + 0.008609f * ct + 0.111030f * cp, e - 0.008609f * ct - 0.111030f * cp,
+                      e + 0.560031f * ct - 0.320627f * cp};
+    f32 l[3], back[3];
+    for (i32 k = 0; k < 3; ++k)
+        l[k] = detail::D2rPqDecode(q[k]) * 125.0f;
+    detail::Mul3(kFromLms, l, back);
+    detail::Mul3(kTo709, back, out);
+    for (i32 k = 0; k < 3; ++k)
+        out[k] = out[k] < 0.0f ? 0.0f : (out[k] > 1.0f ? 1.0f : out[k]);
+}
+
+// The scene colour D2rDisplay maps onto display colour @p d (linear). The
+// transform is close to the identity below its knee, so a few corrections from
+// the display colour itself converge; past white (1) nothing maps, and the
+// colour is held under it.
+inline void D2rDisplayInverse(const f32 d[3], f32 out[3]) {
+    f32 target[3];
+    for (i32 k = 0; k < 3; ++k) {
+        target[k] = d[k] < 0.0f ? 0.0f : (d[k] > 0.995f ? 0.995f : d[k]);
+        out[k] = target[k];
+    }
+    for (i32 it = 0; it < 24; ++it) {
+        f32 got[3];
+        D2rDisplay(out, got);
+        for (i32 k = 0; k < 3; ++k) {
+            out[k] += target[k] - got[k];
+            out[k] = out[k] < 0.0f ? 0.0f : out[k];
+        }
+    }
+}
+
+// The curve a frame's tonemap applies: the HD frame's ACES at an exposure,
+// StarCraft II's operator at its rig's constants, or Diablo II Resurrected's
+// display transform at an exposure.
 struct DisplayCurve {
-    enum class Kind : u8 { Aces, Sc2 };
+    enum class Kind : u8 { Aces, Sc2, D2r };
     Kind kind = Kind::Aces;
     f32 exposure = 1.0f;
     u8 sc2Operator = 1;
@@ -168,6 +268,14 @@ inline void HdrClearColorFor(const DisplayCurve& c, f32 rgb[3]) {
             rgb[k] = HdrForDisplay(rgb[k], c.exposure);
         return;
     }
+    if (c.kind == DisplayCurve::Kind::D2r) {
+        const f32 d[3] = {SrgbToLinear(rgb[0]), SrgbToLinear(rgb[1]), SrgbToLinear(rgb[2])};
+        D2rDisplayInverse(d, rgb);
+        const f32 inv = c.exposure > 1e-6f ? 1.0f / c.exposure : 1.0f;
+        for (i32 k = 0; k < 3; ++k)
+            rgb[k] *= inv;
+        return;
+    }
     const f32 d[3] = {rgb[0], rgb[1], rgb[2]};
     detail::Sc2SceneFor(c, d, rgb);
 }
@@ -177,6 +285,22 @@ inline void HdrClearColorFor(const DisplayCurve& c, f32 rgb[3]) {
 inline void HdrMarkColorFor(const DisplayCurve& c, f32 rgb[3]) {
     if (c.kind == DisplayCurve::Kind::Aces) {
         HdrSceneColorFor(rgb, c.exposure);
+        return;
+    }
+    if (c.kind == DisplayCurve::Kind::D2r) {
+        // The same hue, dimmed until no channel needs a scene value past 1.
+        f32 lin[3] = {SrgbToLinear(rgb[0]), SrgbToLinear(rgb[1]), SrgbToLinear(rgb[2])};
+        f32 peak[3];
+        const f32 one[3] = {1.0f, 1.0f, 1.0f};
+        D2rDisplay(one, peak);
+        const f32 brightest = std::max({lin[0], lin[1], lin[2]});
+        const f32 scale = brightest > peak[0] ? peak[0] / brightest : 1.0f;
+        for (i32 k = 0; k < 3; ++k)
+            lin[k] *= scale;
+        D2rDisplayInverse(lin, rgb);
+        const f32 inv = c.exposure > 1e-6f ? 1.0f / c.exposure : 1.0f;
+        for (i32 k = 0; k < 3; ++k)
+            rgb[k] *= inv;
         return;
     }
     const f32 d[3] = {rgb[0], rgb[1], rgb[2]};

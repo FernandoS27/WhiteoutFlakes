@@ -134,6 +134,40 @@ TEST_CASE("The ACES curve keeps its own clear", "[sc2-tonemap]") {
     CHECK(rgb[2] == core::HdrForDisplay(0.8f, 1.3f));
 }
 
+// Diablo II Resurrected's SDR display transform (d2r_tonemap.slang), whose
+// table the game builds in cs_generate_sdr_lut_c: a grey under the knee (0.42)
+// comes out as itself, the shoulder reaches white near 1.17, and the clear
+// behind a background colour resolves back to that colour.
+TEST_CASE("D2R's display transform passes a mid grey and rolls off at white", "[d2r-tonemap]") {
+    for (const f32 g : {0.02f, 0.18f, 0.4f}) {
+        const f32 in[3] = {g, g, g};
+        f32 out[3];
+        core::D2rDisplay(in, out);
+        for (const f32 v : out)
+            CHECK_THAT(v, WithinRel(g, 0.01f));
+    }
+    const f32 bright[3] = {1.0f, 1.0f, 1.0f};
+    f32 out[3];
+    core::D2rDisplay(bright, out);
+    CHECK_THAT(out[0], WithinAbs(0.896f, 0.002f)); // on the shoulder
+
+    const f32 white[3] = {1.3f, 1.3f, 1.3f};
+    core::D2rDisplay(white, out);
+    CHECK_THAT(out[0], WithinAbs(1.0f, 1e-6));
+}
+
+TEST_CASE("D2R's clear resolves back to the background colour", "[d2r-tonemap]") {
+    core::DisplayCurve curve = core::DisplayCurve::Aces(1.0f);
+    curve.kind = core::DisplayCurve::Kind::D2r;
+    const f32 background[3] = {0.2f, 0.22f, 0.27f};
+    f32 scene[3] = {background[0], background[1], background[2]};
+    core::HdrClearColorFor(curve, scene);
+    f32 display[3];
+    core::D2rDisplay(scene, display);
+    for (int k = 0; k < 3; ++k)
+        CHECK_THAT(display[k], WithinAbs(core::SrgbToLinear(background[k]), 1e-4));
+}
+
 // Synthetic, in the shipped files' spellings: <SLightInfo> defaults, a class
 // default with an empty entry, a record with no parent=, a child, a second
 // mod's field-by-field edit, attributes and X/Y/Z components.

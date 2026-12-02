@@ -29,6 +29,7 @@ const char* SlotName(PassSlot s) {
     case PassSlot::LightBuffer: return "LightBuffer";
     case PassSlot::ShadowMask: return "ShadowMask";
     case PassSlot::Ssao: return "Ssao";
+    case PassSlot::Antialias: return "Antialias";
     default: return "?";
     }
 }

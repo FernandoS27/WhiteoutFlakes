@@ -1,5 +1,6 @@
 #include "io/d2r/d2r_asset_cache.h"
 
+#include "io/d2r/d2r_hair_table.h"
 #include "io/d2r/d2r_paths.h"
 
 #include <whiteout/models/d2r/parser.h>
@@ -37,6 +38,7 @@ void D2rAssetCache::Clear() {
     units_.clear();
     machines_.clear();
     animations_.clear();
+    hairTables_.clear();
     monsters_.reset();
 }
 
@@ -147,6 +149,26 @@ std::shared_ptr<const d2r::AnimationSet> D2rAssetCache::Animations(std::string_v
     }
     animations_[key] = set;
     return set;
+}
+
+std::shared_ptr<const D2rHairTable> D2rAssetCache::HairTable(std::string_view path, f32 selfShadowing) {
+    // The game keys its table by file name alone, so the first material to
+    // load it picks the mips; keying on the value too keeps load order out.
+    const std::string file = D2rGamePathKey(path);
+    const std::string key = file + "|" + std::to_string(selfShadowing);
+    if (auto it = hairTables_.find(key); it != hairTables_.end())
+        return it->second;
+    std::shared_ptr<const D2rHairTable> table;
+    if (const auto bytes = ReadBytes(file); bytes && !bytes->empty()) {
+        std::string error;
+        table = BuildD2rHairTable(*bytes, selfShadowing, &error);
+        if (!table)
+            std::fprintf(stderr, "[d2r] '%s': %s\n", file.c_str(), error.c_str());
+    } else {
+        std::fprintf(stderr, "[d2r] '%s' is not shipped\n", file.c_str());
+    }
+    hairTables_[key] = table;
+    return table;
 }
 
 const d2r::MonsterAliases* D2rAssetCache::Monsters() {

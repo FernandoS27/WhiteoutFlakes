@@ -81,10 +81,10 @@ public:
             row.slot = static_cast<u32>(s);
             for (const io::D2rUnitLayout::Variant& v : slot.variants) {
                 row.variants.push_back(v.name);
-                row.drawn.push_back(!v.parts.empty());
+                row.drawn.push_back(!v.parts.empty() || !v.effects.empty());
             }
             row.selected = s < choices.variants.size() ? choices.variants[s] : 0;
-            row.canBeEmpty = slot.attachment;
+            row.canBeEmpty = slot.canBeEmpty;
             out.push_back(std::move(row));
         }
         return out;

@@ -18,9 +18,24 @@
 
 namespace whiteout::flakes::io {
 class D2rModelAdapter;
-}
+struct D2rHairTable;
+} // namespace whiteout::flakes::io
 
 namespace whiteout::flakes::renderer::profiles::diablo2r {
+
+/// A StandardHair material, which the hair program lights through its table
+/// (`ps_hair_p`). Without a table it draws as the standard surface.
+struct D2rHairSurface {
+    i32 hrt = -1;  ///< Height, root and (alpha) the lit share.
+    i32 flow = -1; ///< The strands' direction, in tangent space.
+    std::shared_ptr<const io::D2rHairTable> table;
+    // The material's values, with the game's defaults.
+    f32 rootInfluence = 0.125f;
+    f32 heightInfluence = 0.125f;
+    f32 thickness = 2.0f;
+    f32 diffuse = 1.0f;
+    f32 specular = 1.0f;
+};
 
 struct D2rSurface {
     /// Indices into the adapter's GetTextures(); -1 where the material names
@@ -41,6 +56,12 @@ struct D2rSurface {
     /// A copy of the model an object effect draws with its own material (D2R's
     /// ModelInstanceTracking): the effect's emitter; -1 for the model's own.
     i32 fxEffect = -1;
+    D2rHairSurface hair;
+    /// A hair surface's blended twin, appended after the geosets' own: the
+    /// strands the cut drops, drawn as the game's ALPHA_BLEND hair program
+    /// draws them. -1 for none; `hairFringe` marks the twin itself.
+    i32 fringe = -1;
+    bool hairFringe = false;
 };
 
 class D2rSurfaceTable final : public core::ISurfaceTable {
@@ -65,7 +86,8 @@ private:
     std::vector<D2rSurface> surfaces_;
 };
 
-/// @brief One surface per geoset of @p adapter, in geoset order.
+/// @brief One surface per geoset of @p adapter, in geoset order, then each
+///        hair surface's blended twin.
 std::unique_ptr<D2rSurfaceTable> BuildD2rSurfaceTable(const io::D2rModelAdapter& adapter);
 
 } // namespace whiteout::flakes::renderer::profiles::diablo2r

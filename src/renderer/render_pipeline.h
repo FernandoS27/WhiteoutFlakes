@@ -420,9 +420,10 @@ private:
     // `copyOnly` replaces the tonemap with a straight copy (debug channel views).
     void RunTonemapPass(const RenderTarget& target, gfx::TextureHandle dstColor,
                         bool copyOnly = false);
-    // StarCraft II's tonemap for @p dstFormat; Invalid when the frame's
-    // profile runs Reforged's.
-    gfx::PipelineHandle Sc2TonemapPso(gfx::Format dstFormat);
+    // The frame profile's own tonemap (StarCraft II's, Diablo II
+    // Resurrected's) for @p dstFormat; Invalid when it runs Reforged's.
+    gfx::PipelineHandle ProfileTonemapPso(gfx::Format dstFormat);
+    void ReleaseProfileTonemap();
     bool InitBlsShaders(gfx::GfxApi api);
     void ShutdownBlsShaders();
     bool RenderSplatsBls();
@@ -445,6 +446,9 @@ private:
     // whether the main map was (false when the backend cannot begin a pass).
     bool RenderSc2ShadowCasters(const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map,
                                 bool& drawn);
+    // Diablo II Resurrected's surfaces into the key light's @p map. False
+    // when nothing could be drawn.
+    bool RenderD2rShadowCasters(const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map);
     // StarCraft II's REF_ mirrors for @p vp, whose target is @p width x
     // @p height: each visible reflective actor's scene seen through its plane,
     // rendered as a viewport of its own ahead of @p vp's (sc2/sc2_mirror.h),

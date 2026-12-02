@@ -22,11 +22,17 @@ struct D2rUnitLayout {
         std::string name;       ///< `lit`, `hvy`, `ssd`, ...
         std::string itemPath;   ///< An attachment's item unit file; empty for a model.
         std::vector<u32> parts; ///< The adapter's parts it draws; empty when nothing is shipped.
+        /// The adapter's effects it plays (its entities' and its item's); they
+        /// play only while it is worn.
+        std::vector<u32> effects;
     };
     struct Slot {
         std::string name;
-        /// Its variants attach items, so it may also carry nothing.
+        /// Its variants attach items.
         bool attachment = false;
+        /// It may carry nothing: an attachment slot, or a player's slot with no
+        /// `lit` (the Paladin's `shield`, whose one variant is Holy Shield's).
+        bool canBeEmpty = false;
         std::vector<Variant> variants;
         /// What it wears until a host chooses (§6 Q2); -1 for nothing.
         i32 defaultVariant = 0;

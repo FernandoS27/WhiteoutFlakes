@@ -6,6 +6,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
+
 #include "core/render_profile.h"
 #include "profiles/wc3/wc3_profile.h"
 #include "renderer/render_settings.h"
@@ -19,7 +21,10 @@
 #include "profiles/diablo3/diablo3_profile.h"
 #endif
 #if WDX_ENABLE_D2R
+#include "profiles/diablo2r/d2r_antialiasing.h"
+#include "profiles/diablo2r/d2r_light_rig.h"
 #include "profiles/diablo2r/diablo2r_profile.h"
+#include "renderer/camera.h"
 #endif
 
 using namespace whiteout::flakes::renderer::core;
@@ -415,7 +420,8 @@ TEST_CASE("Diablo III keeps WC3's on-screen scale, not the other profiles' 100")
 TEST_CASE("Diablo II Resurrected frames its Barbarian as Diablo III frames its own") {
     // The 7.57 ft Barbarian at 14.4 lands at 109, where Diablo III's 6.4-unit
     // one does at 17; the adapter's basis is what makes the space Blizzard's.
-    // HD's shape: linear, a float scene and a G-buffer, no shadow map.
+    // HD's shape: linear, a float scene and a G-buffer, behind the key
+    // light's shadow map.
     RenderSettings settings;
     whiteout::flakes::renderer::profiles::diablo2r::Diablo2rProfile d2r(settings);
     REQUIRE(d2r.WorldScale() == 14.4f);
@@ -425,6 +431,119 @@ TEST_CASE("Diablo II Resurrected frames its Barbarian as Diablo III frames its o
     auto v = ValidateProfile(d2r);
     INFO(v.error);
     CHECK(v.ok);
+}
+
+TEST_CASE("Diablo II Resurrected anti-aliases where the game does, a quarter pixel either way") {
+    // After the transparents and the AO, before bloom (sub_14087C5D0 runs SMAA
+    // ahead of its bloom and tonemap); on while the setting is not Off.
+    using Mode = RenderSettings::D2rAntialiasing;
+    RenderSettings settings;
+    whiteout::flakes::renderer::profiles::diablo2r::Diablo2rProfile d2r(settings);
+    int at = -1, gtao = -1, bloom = -1;
+    const auto passes = d2r.Passes();
+    for (int i = 0; i < static_cast<int>(passes.size()); ++i) {
+        if (passes[i].slot == PassSlot::Antialias)
+            at = i;
+        if (passes[i].slot == PassSlot::Gtao)
+            gtao = i;
+        if (passes[i].slot == PassSlot::Bloom)
+            bloom = i;
+    }
+    REQUIRE(at > gtao);
+    REQUIRE(at < bloom);
+    CHECK(settings.GetD2rAntialiasing() == Mode::SmaaT2x);
+    CHECK(passes[at].Enabled());
+    settings.SetD2rAntialiasing(Mode::Off);
+    CHECK_FALSE(passes[at].Enabled());
+
+    // The game's table (0x141D02190), alternating by frame, and the shift the
+    // camera takes: 2 * pixels / size, y up as clip space has it.
+    namespace d2r_ns = whiteout::flakes::renderer::profiles::diablo2r;
+    CHECK(d2r_ns::D2rSmaaJitterPixels(0).x == -0.25f);
+    CHECK(d2r_ns::D2rSmaaJitterPixels(0).y == 0.25f);
+    CHECK(d2r_ns::D2rSmaaJitterPixels(1).x == 0.25f);
+    CHECK(d2r_ns::D2rSmaaJitterPixels(1).y == -0.25f);
+    const whiteout::Vector2f ndc = d2r_ns::D2rSmaaJitterNdc(1, 1920, 1080);
+    CHECK(ndc.x == 0.5f / 1920.0f);
+    CHECK(ndc.y == -0.5f / 1080.0f);
+
+    // Every point moves by the shift in NDC, near or far, in either projection.
+    for (const bool ortho : {false, true}) {
+        wfr::Camera cam;
+        cam.SetOrthographic(ortho);
+        const auto project = [](const whiteout::Matrix44f& p, float x, float y, float z) {
+            float c[4] = {};
+            const float v[4] = {x, y, z, 1.0f};
+            for (int col = 0; col < 4; ++col)
+                for (int r = 0; r < 4; ++r)
+                    c[col] += v[r] * p.data[r][col];
+            return whiteout::Vector2f{c[0] / c[3], c[1] / c[3]};
+        };
+        const whiteout::Matrix44f plain = cam.ProjectionRH(16.0f / 9.0f);
+        cam.SetProjectionJitter(ndc);
+        const whiteout::Matrix44f shifted = cam.ProjectionRH(16.0f / 9.0f);
+        for (const float z : {-5.0f, -50.0f, -500.0f}) {
+            const auto a = project(plain, 3.0f, -2.0f, z);
+            const auto b = project(shifted, 3.0f, -2.0f, z);
+            CHECK(std::abs((b.x - a.x) - ndc.x) < 1e-7f);
+            CHECK(std::abs((b.y - a.y) - ndc.y) < 1e-7f);
+        }
+    }
+}
+
+TEST_CASE("Diablo II Resurrected lays its key light's shadow map before the scene reads it") {
+    namespace d2r_ns = whiteout::flakes::renderer::profiles::diablo2r;
+    RenderSettings settings;
+    d2r_ns::Diablo2rProfile d2r(settings);
+    CHECK(d2r.Shadows() == ShadowRule::D2r);
+    int shadow = -1, gbuffer = -1;
+    const auto passes = d2r.Passes();
+    for (int i = 0; i < static_cast<int>(passes.size()); ++i) {
+        if (passes[i].slot == PassSlot::ShadowMap)
+            shadow = i;
+        if (passes[i].slot == PassSlot::GBuffer)
+            gbuffer = i;
+    }
+    REQUIRE(shadow >= 0);
+    REQUIRE(shadow < gbuffer);
+    // Off until the pipeline hands it the viewer's switch; valid either way,
+    // since the scene reads the map only if it was drawn.
+    CHECK_FALSE(passes[shadow].Enabled());
+    CHECK(ValidateProfile(d2r).ok);
+    d2r.SetPassPredicate(PassSlot::ShadowMap, [] { return true; });
+    CHECK(d2r.Passes()[shadow].Enabled());
+    CHECK(ValidateProfile(d2r).ok);
+
+    // The map: the sphere's centre mid-map and mid-depth, the light's side
+    // nearer, texels no finer than the floor and the view on whole texels.
+    const auto apply = [](const whiteout::Matrix44f& m, const whiteout::Vector3f& p) {
+        float c[4] = {};
+        const float v[4] = {p.x, p.y, p.z, 1.0f};
+        for (int col = 0; col < 4; ++col)
+            for (int r = 0; r < 4; ++r)
+                c[col] += v[r] * m.data[r][col];
+        return whiteout::Vector3f{c[0] / c[3], c[1] / c[3], c[2] / c[3]};
+    };
+    const whiteout::Vector3f center{10.0f, -20.0f, 60.0f};
+    const whiteout::Vector3f toLight{-0.6f, 0.0f, 0.8f};
+    const float floorTexel = 0.05f * 14.4f;
+    const auto f = d2r_ns::D2rKeyShadowFrame(center, 50.0f, toLight, 2048, floorTexel);
+    CHECK(f.texel == floorTexel);
+    CHECK(std::abs(f.halfExtent - 1024.0f * floorTexel) < 1e-3f);
+    const whiteout::Matrix44f vp = f.view * f.proj;
+    const auto c = apply(vp, center);
+    CHECK(std::abs(c.x) * f.halfExtent <= 0.5f * f.texel + 1e-3f);
+    CHECK(std::abs(c.y) * f.halfExtent <= 0.5f * f.texel + 1e-3f);
+    CHECK(std::abs(c.z - 0.5f) < 1e-4f);
+    const auto lit = apply(vp, {center.x + toLight.x * 50.0f, center.y, center.z + toLight.z * 50.0f});
+    CHECK(std::abs(lit.z - 0.25f) < 1e-4f);
+    const float sx = f.view.data[3][0] / f.texel;
+    const float sy = f.view.data[3][1] / f.texel;
+    CHECK(std::abs(sx - std::round(sx)) < 1e-3f);
+    CHECK(std::abs(sy - std::round(sy)) < 1e-3f);
+    // A scene wider than the floor's map gets texels to cover it.
+    const auto wide = d2r_ns::D2rKeyShadowFrame(center, 2000.0f, toLight, 2048, floorTexel);
+    CHECK(std::abs(wide.halfExtent - 2000.0f) < 1e-2f);
 }
 #endif
 

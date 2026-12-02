@@ -192,6 +192,14 @@ RenderPipeline::KeyShadowCascade RenderPipeline::FrameKeyShadow() const {
         c.halfExtent = f.halfExtent;
     }
 #endif
+#if WDX_ENABLE_D2R
+    if (impl_->frameD2rShadowOn_ && impl_->d2rShading_) {
+        const auto& f = impl_->frameD2rShadow_;
+        c.map = impl_->d2rShading_->ShadowMap();
+        c.worldToShadow = f.view * f.proj;
+        c.halfExtent = f.halfExtent;
+    }
+#endif
     return c;
 }
 
@@ -202,8 +210,10 @@ bls::BlsShaderCache* RenderPipeline::ShaderCache() {
 core::DisplayCurve RenderPipeline::FrameDisplayCurve() {
     const f32 exposure = rs_.Settings().GetTonemapExposure();
     core::DisplayCurve c = core::DisplayCurve::Aces(exposure);
-#if WDX_ENABLE_M3
     core::IRenderProfile& profile = ActiveProfile();
+    if (profile.Tonemap() == core::TonemapRule::D2r)
+        c.kind = core::DisplayCurve::Kind::D2r;
+#if WDX_ENABLE_M3
     if (profile.Tonemap() == core::TonemapRule::Sc2) {
         // The host's exposure scales the rig's, so its 1 is the game's look.
         const auto& rig = rs_.Loader().Sc2LightRigs().Rig(rs_.Settings(), rs_.Scene().Sc2EventLight());
@@ -2016,6 +2026,7 @@ void RenderPipeline::DestroyTarget(RenderTargetId id) {
     impl_->gfx_->Destroy(t.bloomScratchB);
     impl_->gfx_->Destroy(t.faceColor);
     impl_->gfx_->Destroy(t.faceDepth);
+    t.d2rSmaa.Release(*impl_->gfx_);
     if (t.swap != gfx::SwapChainHandle::Invalid) {
         // color / colorLinear are owned by the swap-chain — released with it.
         impl_->gfx_->DestroySwapChain(t.swap);
@@ -2055,6 +2066,7 @@ void RenderPipeline::ResizePrimaryTarget(i32 w, i32 h) {
     impl_->gfx_->Destroy(t.bloomScratchB);
     impl_->gfx_->Destroy(t.faceColor);
     impl_->gfx_->Destroy(t.faceDepth);
+    t.d2rSmaa.Release(*impl_->gfx_);
 
     if (t.swap != gfx::SwapChainHandle::Invalid) {
         impl_->gfx_->ResizeSwapChain(t.swap, w, h);
@@ -2171,15 +2183,9 @@ void RenderPipeline::CleanupGFX() {
         for (auto& [fmt, pso] : impl_->debugCopyPSOs_)
             impl_->gfx_->Destroy(pso);
         impl_->debugCopyPSOs_.clear();
-        for (auto& [fmt, pso] : impl_->sc2TonemapPSOs_)
-            impl_->gfx_->Destroy(pso);
-        impl_->sc2TonemapPSOs_.clear();
-        impl_->gfx_->Destroy(impl_->sc2TonemapVs_);
-        impl_->gfx_->Destroy(impl_->sc2TonemapPs_);
-        impl_->gfx_->Destroy(impl_->sc2TonemapCb_);
-        impl_->sc2TonemapVs_ = gfx::ShaderHandle::Invalid;
-        impl_->sc2TonemapPs_ = gfx::ShaderHandle::Invalid;
-        impl_->sc2TonemapCb_ = gfx::BufferHandle::Invalid;
+        ReleaseProfileTonemap();
+        impl_->gfx_->Destroy(impl_->profileTonemapCb_);
+        impl_->profileTonemapCb_ = gfx::BufferHandle::Invalid;
         impl_->gfx_->Destroy(impl_->debugCopyVs_);
         impl_->gfx_->Destroy(impl_->debugCopyPs_);
         impl_->debugCopyVs_ = gfx::ShaderHandle::Invalid;
@@ -2287,6 +2293,8 @@ void RenderPipeline::CleanupGFX() {
 #if WDX_ENABLE_D2R
         if (impl_->d2rShading_)
             impl_->d2rShading_->ReleaseGpu();
+        if (impl_->d2rAntialiasing_)
+            impl_->d2rAntialiasing_->ReleaseGpu();
 #endif
 
         // Tear down CornEffects FIRST — its emitters hold references
@@ -2344,6 +2352,7 @@ void RenderPipeline::CleanupGFX() {
             impl_->gfx_->Destroy(t.bloomScratchB);
             impl_->gfx_->Destroy(t.faceColor);
             impl_->gfx_->Destroy(t.faceDepth);
+            t.d2rSmaa.Release(*impl_->gfx_);
         }
     }
     impl_->targets_.clear();
@@ -2753,6 +2762,22 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         impl_->frameDebugTarget_.targetEncodesSrgb =
             sceneToHdr && outFmt != gfx::Format::Unknown && StripSrgb(outFmt) != outFmt;
     }
+    impl_->frameBaseCamera_ = nullptr;
+#if WDX_ENABLE_D2R
+    // Diablo II Resurrected's SMAA T2x draws each frame a quarter pixel off,
+    // the other way on the next: the whole frame renders from a shifted copy of
+    // the camera. A frame that does not breaks the history its resolve reads.
+    if (&profile == impl_->d2rProfile_.get() && dbg.antialias && !mirror &&
+        rs_.Settings().GetD2rAntialiasing() == RenderSettings::D2rAntialiasing::SmaaT2x) {
+        impl_->frameBaseCamera_ = &FrameCamera();
+        impl_->jitterCamera_ = FrameCamera();
+        impl_->jitterCamera_.SetProjectionJitter(
+            profiles::diablo2r::D2rSmaaJitterNdc(target.d2rSmaa.frame, target.width, target.height));
+        impl_->activeCamera_ = &impl_->jitterCamera_;
+    } else {
+        target.d2rSmaa.run = 0;
+    }
+#endif
     if (dbg.overlay.Any() || impl_->meshOverlay_) {
         const f32 aspect = Height() > 0 ? static_cast<f32>(Width()) / static_cast<f32>(Height()) : 1.0f;
         MeshOverlay().BeginFrame(dbg, impl_->frameDebugTarget_, Width(), Height(),
@@ -2975,6 +3000,33 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         shadow::ShadowPass(rs_).Run(*rs_.GetShadowService());
     };
 
+    // The sphere around every actor's box, for a key light's map to cover;
+    // false when no box is valid.
+    [[maybe_unused]] auto actorsSphere = [&](Vector3f& center, f32& radius) {
+        Vector3f lo{1e30f, 1e30f, 1e30f}, hi{-1e30f, -1e30f, -1e30f};
+        for (const auto& [h, actor] : rs_.Scene().Actors().All()) {
+            if (!actor || !actor->bounds.valid)
+                continue;
+            const Matrix44f& m = actor->ScaledWorldTransform();
+            for (i32 k = 0; k < 8; ++k) {
+                const Vector3f c{(k & 1) ? actor->bounds.max.x : actor->bounds.min.x,
+                                 (k & 2) ? actor->bounds.max.y : actor->bounds.min.y,
+                                 (k & 4) ? actor->bounds.max.z : actor->bounds.min.z};
+                const Vector3f w{c.x * m.data[0][0] + c.y * m.data[1][0] + c.z * m.data[2][0] + m.data[3][0],
+                                 c.x * m.data[0][1] + c.y * m.data[1][1] + c.z * m.data[2][1] + m.data[3][1],
+                                 c.x * m.data[0][2] + c.y * m.data[1][2] + c.z * m.data[2][2] + m.data[3][2]};
+                lo = {std::min(lo.x, w.x), std::min(lo.y, w.y), std::min(lo.z, w.z)};
+                hi = {std::max(hi.x, w.x), std::max(hi.y, w.y), std::max(hi.z, w.z)};
+            }
+        }
+        if (lo.x > hi.x)
+            return false;
+        center = {(lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (lo.z + hi.z) * 0.5f};
+        const Vector3f e{hi.x - center.x, hi.y - center.y, hi.z - center.z};
+        radius = std::max(1.0f, std::sqrt(e.x * e.x + e.y * e.y + e.z * e.z));
+        return true;
+    };
+
 #if WDX_ENABLE_M3
     // StarCraft II's key-light cascade (D7), around what the camera looks at,
     // along the rig's key: only when the rig casts directional shadows.
@@ -2998,27 +3050,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         f32 radius = 150.0f;
         if (camera.GetMode() == Camera::Mode::Orbital)
             radius = std::max(50.0f, camera.GetDistance() * 0.6f);
-        Vector3f lo{1e30f, 1e30f, 1e30f}, hi{-1e30f, -1e30f, -1e30f};
-        for (const auto& [h, actor] : rs_.Scene().Actors().All()) {
-            if (!actor || !actor->bounds.valid)
-                continue;
-            const Matrix44f& m = actor->ScaledWorldTransform();
-            for (i32 k = 0; k < 8; ++k) {
-                const Vector3f c{(k & 1) ? actor->bounds.max.x : actor->bounds.min.x,
-                                 (k & 2) ? actor->bounds.max.y : actor->bounds.min.y,
-                                 (k & 4) ? actor->bounds.max.z : actor->bounds.min.z};
-                const Vector3f w{c.x * m.data[0][0] + c.y * m.data[1][0] + c.z * m.data[2][0] + m.data[3][0],
-                                 c.x * m.data[0][1] + c.y * m.data[1][1] + c.z * m.data[2][1] + m.data[3][1],
-                                 c.x * m.data[0][2] + c.y * m.data[1][2] + c.z * m.data[2][2] + m.data[3][2]};
-                lo = {std::min(lo.x, w.x), std::min(lo.y, w.y), std::min(lo.z, w.z)};
-                hi = {std::max(hi.x, w.x), std::max(hi.y, w.y), std::max(hi.z, w.z)};
-            }
-        }
-        if (lo.x <= hi.x) {
-            center = {(lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (lo.z + hi.z) * 0.5f};
-            const Vector3f e{hi.x - center.x, hi.y - center.y, hi.z - center.z};
-            radius = std::max(1.0f, std::sqrt(e.x * e.x + e.y * e.y + e.z * e.z));
-        }
+        actorsSphere(center, radius);
         const auto frame = profiles::sc2_heroes::Sc2KeyShadowFrame(center, radius, rig.keyDir);
         bool drawn = false;
         impl_->frameSc2TransparentShadow_ = RenderSc2ShadowCasters(frame.view, frame.proj, map, drawn);
@@ -3062,6 +3094,30 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         v.compare = rs_.Samplers().ShadowComparison();
         if (mask->Run(cmd, v, target.shadowMask))
             impl_->frameShadowMask_ = target.shadowMask;
+    };
+#endif
+
+#if WDX_ENABLE_D2R
+    // Diablo II Resurrected's key-light map, over the actors, along the viewer
+    // rig's key, its texels no finer than 0.05 ft (the game's normal offset).
+    auto runD2rShadowPass = [&] {
+        auto* d2r = impl_->d2rShading_.get();
+        const gfx::TextureHandle map = d2r ? d2r->ShadowMap() : gfx::TextureHandle::Invalid;
+        Vector3f center;
+        f32 radius = 0.0f;
+        if (map == gfx::TextureHandle::Invalid || !actorsSphere(center, radius))
+            return;
+        WDX_CPU_ZONE("D2rShadowPass");
+        WDX_GPU_ZONE(cmd, "D2rShadowPass");
+        const Camera& camera = FrameCamera();
+        const auto rig = profiles::diablo2r::D2rViewerLightRig(camera.GetSource(), camera.GetTarget());
+        const auto frame = profiles::diablo2r::D2rKeyShadowFrame(
+            center, radius, rig.keyDir, profiles::diablo2r::D2rStandardShading::kShadowResolution,
+            0.05f * profile.WorldScale());
+        if (!RenderD2rShadowCasters(frame.view, frame.proj, map))
+            return;
+        impl_->frameD2rShadow_ = frame;
+        impl_->frameD2rShadowOn_ = true;
     };
 #endif
 
@@ -4103,6 +4159,9 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     impl_->frameSc2TransparentShadow_ = false;
     impl_->frameSc2Ao_ = false;
 #endif
+#if WDX_ENABLE_D2R
+    impl_->frameD2rShadowOn_ = false;
+#endif
     // A mirror's view is the scene and what lays it: the game's Reflection pass
     // keeps no local lights, distortion or fog, and its view no post.
     const auto mirrorKeeps = [](core::PassSlot slot) {
@@ -4152,6 +4211,10 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             else if (profile.Shadows() == core::ShadowRule::Sc2)
                 runSc2ShadowPass();
 #endif
+#if WDX_ENABLE_D2R
+            else if (profile.Shadows() == core::ShadowRule::D2r)
+                runD2rShadowPass();
+#endif
             else
                 runShadowPass();
             break;
@@ -4198,6 +4261,30 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             if (dbg.bloom)
                 runBloomPass();
             break;
+        case core::PassSlot::Antialias:
+#if WDX_ENABLE_D2R
+            if (dbg.antialias && impl_->d2rAntialiasing_) {
+                WDX_CPU_ZONE("Antialias");
+                WDX_GPU_ZONE(cmd, "Antialias");
+                using Mode = RenderSettings::D2rAntialiasing;
+                profiles::diablo2r::D2rAntialiasing::Frame f;
+                f.mode = rs_.Settings().GetD2rAntialiasing();
+                // The temporal half needs the frame to have been drawn jittered.
+                if (f.mode == Mode::SmaaT2x && !impl_->frameBaseCamera_)
+                    f.mode = Mode::Smaa;
+                const f32 aspect =
+                    target.height > 0 ? static_cast<f32>(target.width) / static_cast<f32>(target.height) : 1.0f;
+                const Camera& cam = FrameCamera();
+                const Camera& base = impl_->frameBaseCamera_ ? *impl_->frameBaseCamera_ : cam;
+                const Matrix44f view = cam.GetViewMatrix();
+                const Matrix44f proj = cam.ProjectionRH(aspect);
+                f.viewProj = view * proj;
+                f.viewProjUnjittered = base.GetViewMatrix() * base.ProjectionRH(aspect);
+                f.depthAxis = DepthCopyViewAxis(view, proj, cam.GetSource());
+                impl_->d2rAntialiasing_->Run(*cmd, target, f);
+            }
+#endif
+            break;
         case core::PassSlot::Tonemap:
             runTonemapPass();
             break;
@@ -4229,14 +4316,33 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     }
 }
 
-gfx::PipelineHandle RenderPipeline::Sc2TonemapPso(gfx::Format dstFormat) {
+void RenderPipeline::ReleaseProfileTonemap() {
+    for (auto& [fmt, pso] : impl_->profileTonemapPSOs_)
+        impl_->gfx_->Destroy(pso);
+    impl_->profileTonemapPSOs_.clear();
+    impl_->gfx_->Destroy(impl_->profileTonemapVs_);
+    impl_->gfx_->Destroy(impl_->profileTonemapPs_);
+    impl_->profileTonemapVs_ = gfx::ShaderHandle::Invalid;
+    impl_->profileTonemapPs_ = gfx::ShaderHandle::Invalid;
+    impl_->profileTonemapRule_ = core::TonemapRule::Bls;
+}
+
+gfx::PipelineHandle RenderPipeline::ProfileTonemapPso(gfx::Format dstFormat) {
+    const core::TonemapRule rule = ActiveProfile().Tonemap();
 #if WDX_ENABLE_M3
-    if (ActiveProfile().Tonemap() != core::TonemapRule::Sc2)
+    const bool sc2 = rule == core::TonemapRule::Sc2;
+#else
+    const bool sc2 = false;
+#endif
+    if (!sc2 && rule != core::TonemapRule::D2r)
         return gfx::PipelineHandle::Invalid;
-    for (const auto& [fmt, cached] : impl_->sc2TonemapPSOs_)
+    // One profile's programs at a time: a tab switch to the other game rebuilds.
+    if (impl_->profileTonemapRule_ != rule)
+        ReleaseProfileTonemap();
+    for (const auto& [fmt, cached] : impl_->profileTonemapPSOs_)
         if (fmt == dstFormat)
             return cached;
-    if (impl_->sc2TonemapVs_ == gfx::ShaderHandle::Invalid) {
+    if (impl_->profileTonemapVs_ == gfx::ShaderHandle::Invalid) {
         using namespace whiteout::flakes::Shaders;
         auto mk = [&](gfx::ShaderStage stage, const u8* dxbc, usize dxbcN, const u8* spv, usize spvN,
                       const u8* wgsl, usize wgslN, const u8* mtl, usize mtlN) {
@@ -4251,26 +4357,31 @@ gfx::PipelineHandle RenderPipeline::Sc2TonemapPso(gfx::Format dstFormat) {
                 return impl_->gfx_->CreateShader(stage, dxbc, dxbcN);
             }
         };
-        impl_->sc2TonemapVs_ =
-            mk(gfx::ShaderStage::Vertex, kSc2TonemapVS, sizeof(kSc2TonemapVS), kSc2TonemapVSSpv,
-               sizeof(kSc2TonemapVSSpv), kSc2TonemapVSWgsl, sizeof(kSc2TonemapVSWgsl),
-               kSc2TonemapVSMtl, sizeof(kSc2TonemapVSMtl));
-        impl_->sc2TonemapPs_ =
-            mk(gfx::ShaderStage::Pixel, kSc2TonemapPS, sizeof(kSc2TonemapPS), kSc2TonemapPSSpv,
-               sizeof(kSc2TonemapPSSpv), kSc2TonemapPSWgsl, sizeof(kSc2TonemapPSWgsl),
-               kSc2TonemapPSMtl, sizeof(kSc2TonemapPSMtl));
-        impl_->sc2TonemapCb_ = impl_->gfx_->CreateBuffer({
-            .size = 32,
-            .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
-        });
+#define WDX_TONEMAP_BLOB(name)                                                                     \
+    k##name, sizeof(k##name), k##name##Spv, sizeof(k##name##Spv), k##name##Wgsl,                   \
+        sizeof(k##name##Wgsl), k##name##Mtl, sizeof(k##name##Mtl)
+        if (sc2) {
+            impl_->profileTonemapVs_ = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(Sc2TonemapVS));
+            impl_->profileTonemapPs_ = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(Sc2TonemapPS));
+        } else {
+            impl_->profileTonemapVs_ = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(D2rTonemapVS));
+            impl_->profileTonemapPs_ = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(D2rTonemapPS));
+        }
+#undef WDX_TONEMAP_BLOB
+        impl_->profileTonemapRule_ = rule;
+        if (impl_->profileTonemapCb_ == gfx::BufferHandle::Invalid)
+            impl_->profileTonemapCb_ = impl_->gfx_->CreateBuffer({
+                .size = 32,
+                .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
+            });
     }
-    if (impl_->sc2TonemapVs_ == gfx::ShaderHandle::Invalid ||
-        impl_->sc2TonemapPs_ == gfx::ShaderHandle::Invalid ||
-        impl_->sc2TonemapCb_ == gfx::BufferHandle::Invalid)
+    if (impl_->profileTonemapVs_ == gfx::ShaderHandle::Invalid ||
+        impl_->profileTonemapPs_ == gfx::ShaderHandle::Invalid ||
+        impl_->profileTonemapCb_ == gfx::BufferHandle::Invalid)
         return gfx::PipelineHandle::Invalid;
     gfx::GraphicsPipelineDesc d;
-    d.vs = impl_->sc2TonemapVs_;
-    d.ps = impl_->sc2TonemapPs_;
+    d.vs = impl_->profileTonemapVs_;
+    d.ps = impl_->profileTonemapPs_;
     d.topology = gfx::PrimitiveTopology::TriangleList;
     d.blend.enable = false;
     d.depthStencil.depthTest = false;
@@ -4281,12 +4392,8 @@ gfx::PipelineHandle RenderPipeline::Sc2TonemapPso(gfx::Format dstFormat) {
     d.dsvFormat = impl_->depthStencilFormat_;
     const gfx::PipelineHandle pso = impl_->gfx_->CreateGraphicsPipeline(d);
     if (pso != gfx::PipelineHandle::Invalid)
-        impl_->sc2TonemapPSOs_.emplace_back(dstFormat, pso);
+        impl_->profileTonemapPSOs_.emplace_back(dstFormat, pso);
     return pso;
-#else
-    (void)dstFormat;
-    return gfx::PipelineHandle::Invalid;
-#endif
 }
 
 void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHandle dstColor,
@@ -4305,14 +4412,14 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
                                                          : kSdSceneFormat);
     if (target.swap != gfx::SwapChainHandle::Invalid && dstColor == target.colorLinear)
         dstFormat = StripSrgb(dstFormat);
-    const gfx::PipelineHandle sc2Pso =
-        copyOnly ? gfx::PipelineHandle::Invalid : Sc2TonemapPso(dstFormat);
-    if (sc2Pso == gfx::PipelineHandle::Invalid &&
+    const gfx::PipelineHandle profilePso =
+        copyOnly ? gfx::PipelineHandle::Invalid : ProfileTonemapPso(dstFormat);
+    if (profilePso == gfx::PipelineHandle::Invalid &&
         (!impl_->blsSpriteVs_ || !impl_->blsTonemapPs_ ||
          impl_->blsSpriteVs_->permuteHandles.empty() ||
          impl_->blsTonemapPs_->permuteHandles.empty()))
         return;
-    gfx::PipelineHandle pso = sc2Pso;
+    gfx::PipelineHandle pso = profilePso;
     auto& psoCache = copyOnly ? impl_->debugCopyPSOs_ : impl_->tonemapPSOs_;
     for (const auto& [fmt, cached] : psoCache) {
         if (pso == gfx::PipelineHandle::Invalid && fmt == dstFormat) {
@@ -4403,9 +4510,11 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
     }
 
     cmd->BindPipeline(pso);
-    if (sc2Pso != gfx::PipelineHandle::Invalid) {
+    if (profilePso != gfx::PipelineHandle::Invalid) {
         const core::DisplayCurve curve = FrameDisplayCurve();
-        if (void* mapped = impl_->gfx_->MapBuffer(impl_->sc2TonemapCb_)) {
+        if (void* mapped = impl_->gfx_->MapBuffer(impl_->profileTonemapCb_)) {
+            // sc2_tonemap.slang's and d2r_tonemap.slang's block: the D2R
+            // program reads the exposure and the sRGB flag alone.
             const f32 cb[8] = {curve.exposure,
                                curve.sc2WhitePoint,
                                static_cast<f32>(curve.sc2Operator),
@@ -4415,9 +4524,9 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
                                0.0f,
                                0.0f};
             std::memcpy(mapped, cb, sizeof(cb));
-            impl_->gfx_->UnmapBuffer(impl_->sc2TonemapCb_);
+            impl_->gfx_->UnmapBuffer(impl_->profileTonemapCb_);
         }
-        cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, impl_->sc2TonemapCb_);
+        cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, impl_->profileTonemapCb_);
         cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, target.hdrColor);
         cmd->BindSampler(gfx::ShaderStage::Pixel, 0, impl_->tonemapSampler_);
         cmd->Draw(3, 0);
@@ -4550,6 +4659,7 @@ shading::IShadingModel& RenderPipeline::ActiveShadingModel() {
 #if WDX_ENABLE_D2R
         impl_->d2rShading_ = std::make_unique<profiles::diablo2r::D2rStandardShading>(rs_);
         impl_->shadingModels_.Register(impl_->d2rShading_.get());
+        impl_->d2rAntialiasing_ = std::make_unique<profiles::diablo2r::D2rAntialiasing>(rs_);
 #endif
     }
     // This is RenderMode's whole remaining job: choosing between the two WC3
@@ -4691,6 +4801,11 @@ core::IRenderProfile& RenderPipeline::ProfileForMode(RenderMode mode) {
                               [this] { return rs_.GetGtaoService() != nullptr; });
         d2r->SetPassPredicate(core::PassSlot::Bloom,
                               [this] { return rs_.GetPostProcessService() != nullptr; });
+        // The viewer's shadow switch, as Warcraft III's maps take it.
+        d2r->SetPassPredicate(core::PassSlot::ShadowMap, [this] {
+            auto* svc = rs_.GetShadowService();
+            return impl_->d2rShading_ != nullptr && svc && svc->IsEnabled();
+        });
         const auto vd2r = core::ValidateProfile(*d2r);
         if (!vd2r.ok)
             std::fprintf(stderr, "[profile] invalid Diablo II Resurrected render profile: %s\n",
@@ -4987,6 +5102,60 @@ void RenderPipeline::RenderSc2Prepass() {
     }
     pass.Finish(ctx);
     traceCtx = {};
+#endif
+}
+
+bool RenderPipeline::RenderD2rShadowCasters(const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map) {
+#if WDX_ENABLE_D2R
+    auto* cmd = impl_->gfx_ ? impl_->gfx_->GetImmediateContext() : nullptr;
+    shading::IShadingModel& active = ActiveShadingModel();
+    if (!cmd || !impl_->d2rShading_ || !active.IsAvailable() || rs_.Scene().Actors().All().empty())
+        return false;
+    // Out of the colour draws' slot before it is drawn into again.
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 11, gfx::TextureHandle::Invalid);
+    if (!cmd->BeginDepthSlicePass(map, 0, 1.0f, 0))
+        return false;
+    constexpr i32 kRes = profiles::diablo2r::D2rStandardShading::kShadowResolution;
+    cmd->SetViewport({0.0f, 0.0f, static_cast<f32>(kRes), static_cast<f32>(kRes), 0.0f, 1.0f});
+    const Matrix44f invView = Matrix44f::inverse(view);
+    const Vector3f eye = {invView.data[3][0], invView.data[3][1], invView.data[3][2]};
+    render_detail::M2SortCamera m2Camera;
+    // Not culled to the view: a caster off screen still throws its shadow on.
+    auto collected = render_detail::BuildDrawLists(
+        rs_.Scene().Actors().All(), ComputeSelectedLod(), eye, active, rs_.Settings().DebugUnlitOddGeosets(),
+        &impl_->shadingModels_, M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera),
+        render_detail::DrawCull::None);
+
+    core::PassContext ctx;
+    ctx.pass = core::PassSlot::ShadowMap;
+    ctx.viewportWidth = kRes;
+    ctx.viewportHeight = kRes;
+    ctx.cameraPos = eye;
+    ctx.view = view;
+    ctx.projection = proj;
+    ctx.profile = &ActiveProfile();
+
+    auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
+    traceCtx = {};
+    traceCtx.pass = debug::TracePassSlot::ShadowMap;
+    shading::SurfacePass pass(impl_->shadingModels_);
+    // A fading surface sorts with the blended ones and still casts.
+    for (const auto* items : {&collected.lists.opaque, &collected.lists.transparent})
+        for (usize i = 0; i < items->size(); ++i) {
+            if ((*items)[i].key.model != core::ShadingModelId::D2rStandard)
+                continue;
+            traceCtx.sortOrder = static_cast<i32>(i);
+            pass.Submit((*items)[i], ctx, collected);
+        }
+    pass.Finish(ctx);
+    traceCtx = {};
+    cmd->EndRenderPass();
+    return true;
+#else
+    (void)view;
+    (void)proj;
+    (void)map;
+    return false;
 #endif
 }
 

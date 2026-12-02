@@ -88,12 +88,17 @@ std::string StemOf(std::string_view path) {
 
 // §6 Q2: `lit` where the slot has it, else the first variant listed; an
 // attachment slot the first listed. Among the variants that draw something
-// first, so a stale reference does not undress the slot.
-i32 DefaultVariant(const Layout::Slot& slot) {
+// first, so a stale reference does not undress the slot. A player is dressed
+// as the classic game dresses one with nothing equipped: `lit`, and nothing
+// in a slot that has none (items and skill states fill those).
+i32 DefaultVariant(const Layout::Slot& slot, bool player) {
+    if (player && std::none_of(slot.variants.begin(), slot.variants.end(),
+                               [](const Layout::Variant& v) { return v.name == "lit"; }))
+        return -1;
     for (const bool drawnOnly : {true, false}) {
         i32 first = -1;
         for (usize v = 0; v < slot.variants.size(); ++v) {
-            if (drawnOnly && slot.variants[v].parts.empty())
+            if (drawnOnly && slot.variants[v].parts.empty() && slot.variants[v].effects.empty())
                 continue;
             if (first < 0)
                 first = static_cast<i32>(v);
@@ -199,6 +204,9 @@ public:
     }
     std::vector<D2rModelAdapter::Effect> TakeEffects() {
         return std::move(effects_);
+    }
+    usize EffectCount() const {
+        return effects_.size();
     }
 
     std::vector<D2rModelAdapter::Part> TakeParts() {
@@ -320,14 +328,22 @@ std::shared_ptr<D2rModelAdapter> AssembleD2rUnit(std::string_view path, std::spa
     for (const d2r::Entity* e : unit.baseModels())
         assembler.AddModel(*e->model, assembler.GraftOf(*e), {});
 
-    for (const std::string& slotName : unit.slots()) {
+    // A slot's entities, effect-only ones too: they play with their variant.
+    std::vector<std::string> slotNames;
+    for (const d2r::Entity& e : unit.entities)
+        if (!e.slot.empty() && (e.model || e.attachment || e.vfx || e.objectEffect) &&
+            std::find(slotNames.begin(), slotNames.end(), e.slot) == slotNames.end())
+            slotNames.push_back(e.slot);
+    for (const std::string& slotName : slotNames) {
         Layout::Slot slot;
         slot.name = slotName;
         const i32 s = static_cast<i32>(layout->slots.size());
         const std::optional<i32> location = d2r::slotLocation(slotName);
-        for (const d2r::Entity* e : unit.slotEntities(slotName)) {
-            if (!e->model && !e->attachment)
+        for (const d2r::Entity& entity : unit.entities) {
+            const d2r::Entity* e = &entity;
+            if (e->slot != slotName || (!e->model && !e->attachment && !e->vfx && !e->objectEffect))
                 continue;
+            const usize firstEffect = assembler.EffectCount();
             // Entities naming one variant are one variant: Izual's torso is
             // five models, all `lit`.
             auto found =
@@ -369,10 +385,15 @@ std::shared_ptr<D2rModelAdapter> AssembleD2rUnit(std::string_view path, std::spa
                     ++layout->census.itemsMissing;
                 }
             }
+            assembler.AddEffects(*e, -1);
+            for (usize fx = firstEffect; fx < assembler.EffectCount(); ++fx)
+                variant.effects.push_back(static_cast<u32>(fx));
         }
         if (slot.variants.empty())
             continue;
-        slot.defaultVariant = DefaultVariant(slot);
+        const bool player = layout->playerClass.has_value();
+        slot.defaultVariant = DefaultVariant(slot, player);
+        slot.canBeEmpty = slot.attachment || slot.defaultVariant < 0;
         layout->slots.push_back(std::move(slot));
     }
 
@@ -408,9 +429,11 @@ std::shared_ptr<D2rModelAdapter> AssembleD2rUnit(std::string_view path, std::spa
         }
     }
 
-    // The unit's own effects, once its models are in (an object effect names one).
+    // The unit's own effects, once its models are in (an object effect names
+    // one); a slot's went in with their variant.
     for (const d2r::Entity& e : unit.entities)
-        assembler.AddEffects(e, -1);
+        if (e.slot.empty())
+            assembler.AddEffects(e, -1);
 
     if (!skeleton || assembler.Empty()) {
         std::fprintf(stderr, "[d2r] '%s': nothing to draw (%s)\n", layout->name.c_str(),
@@ -433,6 +456,7 @@ std::shared_ptr<D2rModelAdapter> AssembleD2rUnit(std::string_view path, std::spa
         adapter->Grafts().size(), census.modelsMissing, census.itemsMissing,
         census.attachBonesByCase, census.attachBonesMissing, adapter->BonesBoundToRoot());
     adapter->SetUnitLayout(std::move(layout));
+    adapter->LoadHairTables(cache);
     // What it plays: its state machine's states, on its own skeleton, and the
     // effects its clips spawn.
     std::vector<D2rModelAdapter::Effect> effects = assembler.TakeEffects();
